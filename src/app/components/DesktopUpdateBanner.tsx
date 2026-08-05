@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import Button from "./Button";
 import {
   DESKTOP_UPDATE_EVENT,
   checkForShellUpdate,
@@ -78,21 +79,27 @@ export default function DesktopUpdateBanner() {
               {error ? t("version.desktopUpdateBannerError") : t("version.desktopUpdateBannerDesc")}
             </p>
           </div>
-          <button
+          {/* Installieren ist die Haupt-Aktion des Banners → volle Stufe aus dem
+              Knopf-Baustein (0.1.7). Vorher trug der Knopf die Akzent-Fläche von
+              Hand und damit auch Höhe, Rundung und Fokus-Ring aus eigenen Klassen. */}
+          <Button
+            variant="primary"
+            size="sm"
             onClick={handleInstall}
             disabled={installing}
             aria-label={t("version.desktopUpdateBannerInstall")}
-            className="shrink-0 min-h-[44px] min-w-[44px] bg-accent text-accent-fg hover:brightness-110 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-60 font-semibold text-sm px-3 py-2 rounded-xl transition-colors"
           >
             {installing ? t("version.desktopUpdateBannerInstalling") : t("version.desktopUpdateBannerInstall")}
-          </button>
-          <button
+          </Button>
+          {/* Wegklicken ist die leise Stufe (0.1.7) — derselbe Schließ-Knopf wie überall. */}
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => setDismissed(true)}
             aria-label={t("version.desktopUpdateBannerDismissAria")}
-            className="shrink-0 min-h-[44px] min-w-[44px] text-fg-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none px-2 rounded-lg"
           >
-            ×
-          </button>
+            <X size={18} aria-hidden="true" />
+          </Button>
         </div>
       </div>
     </div>

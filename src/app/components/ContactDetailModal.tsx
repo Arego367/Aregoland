@@ -682,17 +682,19 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
             {/* Zu Liste hinzufügen */}
             <div className="mt-8">
-               <button
+               {/* Werkzeug-Knopf mit Zustand (0.1.7): zu ist die leise Stufe, auf
+                   die weiche Akzent-Tönung — die volle Fläche gehört der einen
+                   Haupt-Aktion, nicht einem Auf/Zu-Schalter. */}
+               <Button
+                 variant={showListSelector ? "soft" : "secondary"}
+                 size="lg"
+                 block
+                 aria-expanded={showListSelector}
                  onClick={() => setShowListSelector(!showListSelector)}
-                 className={`w-full py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-all ${
-                    showListSelector
-                    ? "bg-accent text-accent-fg shadow-lg shadow-accent/20"
-                    : "bg-surface text-fg-muted hover:bg-surface-2"
-                 }`}
                >
                  <ListPlus size={20} aria-hidden="true" />
-                 <span className="font-medium">{t('contactDetail.addToList')}</span>
-               </button>
+                 {t('contactDetail.addToList')}
+               </Button>
 
                {showListSelector && (
                  <div className="mt-3 bg-surface border border-line rounded-xl overflow-hidden animate-slideUpAndFade">

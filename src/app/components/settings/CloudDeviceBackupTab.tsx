@@ -673,13 +673,16 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             <>
               <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{toStorage ? t('settings.deviceStorageConfirmTitleOn') : t('settings.deviceStorageConfirmTitleOff')}</AlertDialogTitle>
               <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">{toStorage ? t('settings.deviceStorageConfirmBodyOn', { device: label }) : t('settings.deviceStorageConfirmBodyOff', { device: label })}</AlertDialogDescription>
+              {/* Bestätigen ist die Haupt-Aktion des Dialogs, Abbrechen die
+                  Gegenwahl daneben (0.1.7/0.1.8) — beide aus dem Knopf-Baustein,
+                  vorher die Flächen von Hand. */}
               <div className="flex flex-col gap-2">
-                <button onClick={confirmCloudModeChange} disabled={busy} className="w-full bg-accent hover:brightness-110 disabled:opacity-50 text-accent-fg font-semibold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                <Button variant="primary" size="lg" block onClick={confirmCloudModeChange} disabled={busy}>
                   {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
                   {toStorage ? t('settings.deviceStorageConfirmBtnOn') : t('settings.deviceStorageConfirmBtnOff')}
-                </button>
+                </Button>
                 <AlertDialogCancel asChild>
-                  <button disabled={busy} className="w-full bg-surface-2 hover:brightness-110 disabled:opacity-50 text-fg font-medium py-3 px-4 rounded-xl transition-colors border border-line focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg-muted">{t('common.cancel')}</button>
+                  <Button variant="secondary" size="lg" block disabled={busy}>{t('common.cancel')}</Button>
                 </AlertDialogCancel>
               </div>
             </>

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Download, ExternalLink } from "lucide-react";
+import { Download, ExternalLink, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import Button from "./Button";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { openPlayStore } from "@/app/lib/native/bridge";
 
@@ -56,22 +57,30 @@ export default function NativeUpdateBanner() {
             <div className="bg-accent-soft p-2 rounded-lg shrink-0" aria-hidden="true">
               <Download size={20} className="text-accent" />
             </div>
-            <button
+            {/* Aktualisieren ist die Haupt-Aktion des Banners → volle Stufe aus dem
+                Knopf-Baustein (0.1.7). Vorher trug der Knopf die Akzent-Fläche von
+                Hand und damit auch Höhe, Rundung und Fokus-Ring aus eigenen Klassen. */}
+            <Button
+              variant="primary"
+              size="sm"
+              className="flex-1"
               onClick={handleOpen}
               disabled={opening}
               aria-label={t("version.nativeUpdateOpenAria")}
-              className="flex-1 min-h-[44px] bg-accent hover:bg-accent/90 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-60 text-accent-fg font-semibold text-sm px-3 py-2 rounded-xl transition-colors flex items-center justify-center gap-1"
             >
               <ExternalLink size={14} aria-hidden="true" />
               {opening ? t("version.nativeUpdateOpening") : t("version.nativeUpdateOpen")}
-            </button>
-            <button
+            </Button>
+            {/* Wegklicken ist eine leise Aktion, kein Akzent (0.1.7): nackte
+                Akzent-Schrift zeigt auf dem Handy keine Fläche zum Tippen. */}
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => setDismissed(true)}
               aria-label={t("version.nativeUpdateDismissAria")}
-              className="shrink-0 min-h-[44px] min-w-[44px] text-accent hover:text-fg focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none px-2 rounded-lg"
             >
-              ×
-            </button>
+              <X size={18} aria-hidden="true" />
+            </Button>
           </div>
         </div>
       </div>

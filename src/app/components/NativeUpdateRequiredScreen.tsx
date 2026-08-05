@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Download, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import Button from "./Button";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { openPlayStore } from "@/app/lib/native/bridge";
 
@@ -75,16 +76,21 @@ export default function NativeUpdateRequiredScreen() {
         >
           <Download size={32} />
         </div>
-        <button
+        {/* Der einzige Ausgang dieses Blocks ist die Haupt-Aktion → volle Stufe
+            aus dem Knopf-Baustein (0.1.7). Vorher die Akzent-Fläche von Hand,
+            samt eigener Höhe, Rundung und Fokus-Ring. */}
+        <Button
+          variant="primary"
+          size="lg"
+          block
           onClick={handleOpen}
           disabled={opening}
           autoFocus
           aria-label={t("version.nativeUpdateOpenAria")}
-          className="w-full min-h-[44px] bg-accent hover:bg-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:opacity-60 text-accent-fg font-medium py-3 rounded-xl flex items-center justify-center gap-2"
         >
           <ExternalLink size={16} aria-hidden="true" />
           {opening ? t("version.nativeUpdateOpening") : t("version.nativeUpdateOpen")}
-        </button>
+        </Button>
       </div>
     </div>
   );

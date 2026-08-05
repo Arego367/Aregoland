@@ -43,6 +43,7 @@ import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
 import { MEDIA_SURFACE } from "../MediaOverlay";
 import SettingsCard from "../SettingsCard";
+import Tabs from "../Tabs";
 import Toggle from "../Toggle";
 import NoticeBox from "../NoticeBox";
 import HelpLink from "../HelpLink";
@@ -122,16 +123,27 @@ function resolveVerwalterName(
   return sharedName || serverName || contactName || trim(server?.al_id) || trim(contact?.alId) || vid;
 }
 
-// Deutsche Labels für die Start-Bildschirm-Auswahl (Reihenfolge wie START_SCREENS).
-const START_SCREEN_LABELS: Record<string, string> = {
-  dashboard: "Übersicht (Dashboard)",
-  menschen: "Menschen",
-  calendar: "Kalender",
-  spaces: "Haus",
-  discover: "Entdecken",
-  world: "Welt",
-  cloud: "Wolke",
+// Übersetzung der Oberflächen-Texte. Diese Datei bekommt `t` als Prop; die
+// Helfer ausserhalb der Komponente nehmen es als ersten Parameter.
+type TranslateFn = (key: string, opts?: Record<string, unknown>) => string;
+
+// Übersetzungs-Schlüssel der Start-Bildschirm-Auswahl (Reihenfolge wie
+// START_SCREENS) — dieselben Schlüssel wie in der eigenen Start-Bildschirm-
+// Einstellung (StartScreenSettingsTab), damit dort und hier dasselbe Wort steht.
+const START_SCREEN_LABEL_KEYS: Record<string, string> = {
+  dashboard: "settings.dashboardDefault",
+  menschen: "dashboard.menschen",
+  calendar: "dashboard.calendar",
+  spaces: "dashboard.spacesLabel",
+  discover: "dashboard.discover",
+  world: "dashboard.world",
+  cloud: "dashboard.cloud",
 };
+
+function startScreenLabel(t: TranslateFn, id: string): string {
+  const key = START_SCREEN_LABEL_KEYS[id];
+  return key ? t(key) : id;
+}
 
 // Aktivitäts-Historie (368b): Zeitpunkt einer Kind-Aktivität / -Anfrage als
 // deutsches Datum „TT.MM.JJJJ". Die Verwalter-Sicht ist „Entscheiden + Historie
@@ -147,18 +159,20 @@ function formatActivityDate(ts: number): string {
 // den ART-Typ (`kategorie` + `aktion`) in einen kurzen deutschen Satz, sodass
 // die Zeile „Kontakt-Freigabe, am 4.6." lesbar ist. Der ausführliche Verlauf
 // mit Namen lebt lokal beim Verwalter-Gerät (kommt mit dem Geräte-Abgleich).
-function auditEntryLabel(kategorie: string, aktion: string): string {
+function auditEntryLabel(t: TranslateFn, kategorie: string, aktion: string): string {
   switch (kategorie) {
-    case "contact_approval": return "Kontakt-Freigabe";
-    case "calendar_sub_approval": return "Raum-Kalender freigegeben";
-    case "language": return "Sprache geändert";
-    case "start_screen": return "Startbildschirm geändert";
-    case "notifications": return "Benachrichtigungen geändert";
-    case "world": return "Welt angepasst";
-    case "visibility": return "Sichtbarkeit geändert";
+    case "contact_approval": return t("settings.childAuditKindContact");
+    case "calendar_sub_approval": return t("settings.childAuditKindCalendarSub");
+    case "language": return t("settings.childAuditKindLanguage");
+    case "start_screen": return t("settings.childAuditKindStartScreen");
+    case "notifications": return t("settings.childAuditKindNotifications");
+    case "world": return t("settings.childAuditKindWorld");
+    case "visibility": return t("settings.childAuditKindVisibility");
     case "guardian_access":
-      return aktion === "deactivated" ? "Verwalter-Zugriff deaktiviert" : "Verwalter-Zugriff aktiviert";
-    case "export": return "Daten-Export";
+      return aktion === "deactivated"
+        ? t("settings.childAuditKindGuardianAccessOff")
+        : t("settings.childAuditKindGuardianAccessOn");
+    case "export": return t("settings.childAuditKindExport");
     default: return kategorie;
   }
 }
@@ -166,18 +180,13 @@ function auditEntryLabel(kategorie: string, aktion: string): string {
 // 417o/503c: /child-unlink-Fehlercode → ehrliche, konkrete deutsche Meldung.
 // Wird sowohl beim Lösen der ganzen Verknüpfung (alle Geräte) als auch beim
 // Entfernen eines einzelnen Geräts genutzt.
-function unlinkErrorMessage(code: string): string {
+function unlinkErrorMessage(t: TranslateFn, code: string): string {
   switch (code) {
-    case "invalid_signature":
-      return "Geht gerade nicht: Dein Verwalter-Konto lässt sich nicht bestätigen. Bitte richte dein Konto einmal neu ein (abmelden und neu anmelden) und versuche es dann erneut.";
-    case "not_guardian":
-      return "Du bist nicht als Verwalter dieses Kindes hinterlegt.";
-    case "timestamp_expired":
-      return "Die Uhrzeit deines Geräts weicht zu stark ab. Bitte Datum und Uhrzeit prüfen und erneut versuchen.";
-    case "child_not_found":
-      return "Dieses Gerät ist nicht mehr verknüpft.";
-    default:
-      return "Konnte nicht entfernt werden.";
+    case "invalid_signature": return t("settings.childUnlinkErrorSignature");
+    case "not_guardian": return t("settings.childUnlinkErrorNotGuardian");
+    case "timestamp_expired": return t("settings.childUnlinkErrorTimestamp");
+    case "child_not_found": return t("settings.childUnlinkErrorNotFound");
+    default: return t("settings.childUnlinkErrorGeneric");
   }
 }
 
@@ -185,7 +194,7 @@ type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "qu
 
 interface FamilyTabProps {
   onBack: () => void;
-  t: (key: string, opts?: Record<string, unknown>) => string;
+  t: TranslateFn;
   onFskUpdated?: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
@@ -685,7 +694,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Verbinden zum Kind trägt (peerProfiles). Der Server erfährt ihn nicht.
     const commitChildDeviceRename = (deviceId: string) => {
       if (!setPeerDeviceName(deviceId, renameDeviceValue)) {
-        showAppToast({ text: 'Bitte einen Namen eingeben.', type: 'warning' });
+        showAppToast({ text: t('settings.childDeviceRenameEmpty'), type: 'warning' });
         return;
       }
       setRenamingDeviceId(null);
@@ -793,7 +802,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         identity, groupDevices.map(d => d.child_id), kategorie, aktion, payload,
       );
       if (res.missingKey) {
-        showAppToast({ text: 'Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
+        showAppToast({ text: t('settings.childSettingNoKey'), type: 'danger', durationMs: 4000 });
       }
       setChildSettingSaving(false);
     };
@@ -811,7 +820,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       // 417e: gelernter/Kontakt-Schlüssel zählt (Server liefert seit 374 keinen).
       // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
       if (!groupDevices.some(d => getChildPublicKey(d.child_id))) {
-        showAppToast({ text: 'Konnte Einstellung nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
+        showAppToast({ text: t('settings.childSettingNoKey'), type: 'danger', durationMs: 4000 });
         return;
       }
       const next = { ...childGuardianSettings, ...patch };
@@ -841,7 +850,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
       const hasAnyKey = groupDevices.some(d => getChildPublicKey(d.child_id));
       if (!hasAnyKey) {
-        showAppToast({ text: 'Konnte FSK nicht sicher senden — Schlüssel des Kindes fehlt.', type: 'danger', durationMs: 4000 });
+        showAppToast({ text: t('settings.childFskNoKey'), type: 'danger', durationMs: 4000 });
         return;
       }
       setChildSettingSaving(true);
@@ -902,9 +911,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setLinkedChildren(prev => prev.map(c =>
             (c.group_id ?? c.child_id) === groupId ? { ...c, fsk_stufe: level } : c
           ));
-          showAppToast({ text: level === 6 ? 'FSK 6 fürs Kind gesetzt' : 'FSK 0 fürs Kind gesetzt', type: 'success', durationMs: 2600 });
+          showAppToast({ text: t('settings.childFskSet', { level }), type: 'success', durationMs: 2600 });
         } else {
-          showAppToast({ text: 'FSK konnte nicht gesetzt werden.', type: 'danger', durationMs: 4000 });
+          showAppToast({ text: t('settings.childFskSetFailed'), type: 'danger', durationMs: 4000 });
         }
       } catch (err) {
         console.error('child-settings/update FSK Netzwerkfehler:', err);
@@ -915,20 +924,20 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const currentNotif: ChildNotifSettings = childGuardianSettings.notifications ?? DEFAULT_CHILD_NOTIF;
     const toggleChildNotif = (key: keyof ChildNotifSettings) => {
       const next: ChildNotifSettings = { ...currentNotif, [key]: !currentNotif[key] };
-      pushGuardianSetting('notifications', JSON.stringify(next), { notifications: next }, 'Benachrichtigungen ans Kind übernommen');
+      pushGuardianSetting('notifications', JSON.stringify(next), { notifications: next }, t('settings.childNotifApplied'));
     };
     // 446f: Verwalter setzt Ruhezeiten fürs Kind (Schule, Schlaf). Das Kind sieht
     // sie, kann sie aber nicht abschalten — sie kommen E2E über den Verwalter-Kanal.
     const currentQuietHours: QuietHoursSettings = childGuardianSettings.quiet_hours ?? QUIET_HOURS_DEFAULTS;
     const setChildQuietHours = (next: QuietHoursSettings) => {
-      pushGuardianSetting('quiet_hours', JSON.stringify(next), { quiet_hours: next }, 'Ruhezeiten ans Kind übernommen');
+      pushGuardianSetting('quiet_hours', JSON.stringify(next), { quiet_hours: next }, t('settings.childQuietHoursApplied'));
     };
     // 552h: Verwalter schaltet die Haus-„Gefällt-mir"/Upvote-Zähler fürs Kind frei.
     // Default aus (EU-Leitlinie 6.3.1.9) — der Schalter setzt 'room_likes' E2E ans Kind.
     const childRoomLikes = childGuardianSettings.room_likes === true;
     const toggleChildRoomLikes = () => {
       const next = !childRoomLikes;
-      pushGuardianSetting('room_likes', next ? 'true' : 'false', { room_likes: next }, next ? 'Gefällt-mir im Haus freigeschaltet' : 'Gefällt-mir im Haus deaktiviert');
+      pushGuardianSetting('room_likes', next ? 'true' : 'false', { room_likes: next }, t(next ? 'settings.childRoomLikesOn' : 'settings.childRoomLikesOff'));
     };
     // 838: Verwalter erlaubt/sperrt das Öffnen von Links fürs FSK-0/6-Kind. Default
     // aus — bis der Verwalter freigibt, sieht das Kind Links als reinen Text. Wirkt
@@ -937,21 +946,21 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const childAllowLinks = childGuardianSettings.allow_links === true;
     const toggleChildAllowLinks = () => {
       const next = !childAllowLinks;
-      pushGuardianSetting('allow_links', next ? 'true' : 'false', { allow_links: next }, next ? 'Links für dein Kind erlaubt' : 'Links für dein Kind gesperrt');
+      pushGuardianSetting('allow_links', next ? 'true' : 'false', { allow_links: next }, t(next ? 'settings.childAllowLinksOn' : 'settings.childAllowLinksOff'));
     };
     // 694 (Aras-Grundsatz): Verwalter-Welt-Hebel — nur bei FSK-0/6-Kindern. Der
     // Verwalter darf die Welt (öffentlicher Feed) zusätzlich begrenzen ("limited",
     // nur FSK-0-Inhalte) oder ganz abschalten ("off"). Ab FSK 12 verschwindet der
     // Hebel — das echte Alter bestimmt, kein Verwalter-Eingriff mehr.
     const childWorldMode: 'on' | 'limited' | 'off' = childGuardianSettings.world ?? 'on';
-    const WORLD_MODE_LABELS: Record<'on' | 'limited' | 'off', string> = {
-      on: 'Welt an — normal, nach Alter gefiltert',
-      limited: 'Welt begrenzt — nur die harmlosesten Inhalte',
-      off: 'Welt aus — kein öffentlicher Feed',
+    const WORLD_MODE_LABEL_KEYS: Record<'on' | 'limited' | 'off', string> = {
+      on: 'settings.childWorldModeOn',
+      limited: 'settings.childWorldModeLimited',
+      off: 'settings.childWorldModeOff',
     };
     const setChildWorldMode = (mode: 'on' | 'limited' | 'off') => {
       if (mode === childWorldMode) return;
-      pushGuardianSetting('world', mode, { world: mode }, `Welt: „${WORLD_MODE_LABELS[mode]}" ans Kind übernommen`);
+      pushGuardianSetting('world', mode, { world: mode }, t('settings.childWorldApplied', { mode: t(WORLD_MODE_LABEL_KEYS[mode]) }));
     };
     // 569a: Diagnose-Schalter fürs Kind entfernt — das Kind schaltet die Diagnose
     // auf seinem eigenen Gerät selbst (sie enthält keine Info über das Kind).
@@ -1189,11 +1198,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setSelectedChild(null);
           setFamilyRefreshBump(v => v + 1);
         } else {
-          showAppToast({ text: unlinkErrorMessage(lastErr), type: 'danger', durationMs: 7000 });
+          showAppToast({ text: unlinkErrorMessage(t, lastErr), type: 'danger', durationMs: 7000 });
         }
       } catch (err) {
         console.error('child-unlink Fehler:', err);
-        showAppToast({ text: 'Verknüpfung konnte nicht gelöst werden — keine Verbindung zum Server.', type: 'danger', durationMs: 5000 });
+        showAppToast({ text: t('settings.childUnlinkNetworkError'), type: 'danger', durationMs: 5000 });
       }
       setUnlinking(false);
     };
@@ -1213,12 +1222,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setFamilyRefreshBump(v => v + 1);
         } else {
           setRemoveDeviceTarget(null);
-          showAppToast({ text: unlinkErrorMessage(r.code ?? ''), type: 'danger', durationMs: 7000 });
+          showAppToast({ text: unlinkErrorMessage(t, r.code ?? ''), type: 'danger', durationMs: 7000 });
         }
       } catch (err) {
         console.error('child-unlink (Gerät) Fehler:', err);
         setRemoveDeviceTarget(null);
-        showAppToast({ text: 'Gerät konnte nicht entfernt werden — keine Verbindung zum Server.', type: 'danger', durationMs: 5000 });
+        showAppToast({ text: t('settings.childDeviceRemoveNetworkError'), type: 'danger', durationMs: 5000 });
       }
       setRemovingDevice(false);
     };
@@ -1249,17 +1258,22 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           onOpenHelp={onOpenHelp}
         />
 
-        <div className="flex border-b border-line bg-background sticky top-16 z-10">
-          {[
-            { id: 'profile' as const, label: 'Profil', icon: Pencil },
-            { id: 'settings' as const, label: 'Einstellungen', icon: Settings },
-            { id: 'audit' as const, label: 'Aktivit\u00e4t', icon: History },
-          ].map(tab => (
-            <button key={tab.id} onClick={() => { setChildSettingsView(tab.id); if (tab.id === 'audit') loadAuditLog(); }}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-sm font-medium transition-colors border-b-2 ${childSettingsView === tab.id ? 'text-accent border-accent' : 'text-fg-muted border-transparent hover:text-fg'}`}>
-              <tab.icon size={14} /> {tab.label}
-            </button>
-          ))}
+        {/* Reiter-Leiste aus dem Baustein (0.1.35) \u2014 vorher eine seiten-eigene
+            Leiste mit Unterstrich, ohne Reiter-Rollen und ohne Pfeiltasten.
+            Ohne Symbole: mit ihnen brauchen die drei Reiter 374 px und laufen
+            auf einem 390-px-Schirm rechts \u00fcber den Rand; die W\u00f6rter allein
+            passen (302 px). Symbole sind am Reiter freiwillig (0.1.35). */}
+        <div className="border-b border-line bg-background sticky top-16 z-10 px-4 py-2">
+          <Tabs<'profile' | 'settings' | 'audit'>
+            value={childSettingsView}
+            onChange={(v) => { setChildSettingsView(v); if (v === 'audit') loadAuditLog(); }}
+            ariaLabel={childDisplayName}
+            options={[
+              { value: 'profile', label: t('common.profile') },
+              { value: 'settings', label: t('common.settings') },
+              { value: 'audit', label: t('settings.childActivity') },
+            ]}
+          />
         </div>
 
         <div className="flex-1 overflow-y-auto p-4">
@@ -1282,7 +1296,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <div
                   role="button"
                   tabIndex={0}
-                  aria-label="Profilbild ändern"
+                  aria-label={t('settings.childAvatarChange')}
                   onClick={() => childAvatarInputRef.current?.click()}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); childAvatarInputRef.current?.click(); } }}
                   className="relative group cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -1293,7 +1307,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   {/* Ebene AUF dem Kind-Profilbild → Aufschrift auf Medien (0.1.27). */}
                   <div className={`absolute inset-0 ${MEDIA_SURFACE} rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity`}><Camera size={24} aria-hidden="true" /></div>
                   <div className="absolute bottom-0 end-0 bg-icon-pink-solid p-1.5 rounded-full border-3 border-background text-white"><Camera size={12} aria-hidden="true" /></div>
-                  {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-background" aria-label="Avatar entfernen"><X size={10} aria-hidden="true" /></Button>}
+                  {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-background" aria-label={t('settings.childAvatarRemove')}><X size={10} aria-hidden="true" /></Button>}
                   <input ref={childAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleChildAvatarUpload} />
                 </div>
               </div>
@@ -1326,7 +1340,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div key={idx} className="bg-surface-2 border border-line rounded-xl p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-icon-blue">{addr.label}</span>
-                      <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} aria-label="Adresse entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>
+                      <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childAddressRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>
                     </div>
                     {/* Der Strassen-Platzhalter stand als `Stra\u00dfe` im
                         JSX-Attribut — dort werden Escape-Folgen NICHT aufgeloest,
@@ -1350,7 +1364,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               {/* Social Media */}
               <SettingsCard className={`space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-2 mb-1"><LinkIcon size={16} className="text-icon-violet" /><h3 className="font-medium text-sm">{t('profile.socialMedia')}</h3>{isFsk16Plus && <Lock size={12} className="text-warning ms-auto" />}</div>
-                {isFsk16Plus && <p className="text-[10px] text-warning">Ab FSK 16 wird Social Media vom Kind selbst verwaltet</p>}
+                {isFsk16Plus && <p className="text-[10px] text-warning">{t('settings.childSocialFsk16Hint')}</p>}
                 {childSocialLinks.map((link, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     {/* Die Plattform steht fest und war nur als Nur-Lese-Feld
@@ -1358,7 +1372,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         (0.1.37). Jetzt schlichter Text. */}
                     <span className="w-20 shrink-0 text-xs text-fg-muted truncate">{link.platform}</span>
                     <TextField value={link.username} onChange={v => { if (!isFsk16Plus) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: v } : l)); }} readOnly={isFsk16Plus} ariaLabel={t('settings.familySocialUsername')} placeholder="@username" size="sm" className="flex-1" />
-                    {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label="Social-Media-Eintrag entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
+                    {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childSocialRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
                 {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => [...prev, { platform: 'instagram', username: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addSocial')}</button>}
@@ -1367,7 +1381,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               {/* Kontaktdaten */}
               <SettingsCard className={`space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
                 <div className="flex items-center gap-2 mb-1"><Phone size={16} className="text-icon-green" /><h3 className="font-medium text-sm">{t('profile.contact')}</h3>{isFsk16Plus && <Lock size={12} className="text-warning ms-auto" />}</div>
-                {isFsk16Plus && <p className="text-[10px] text-warning">Ab FSK 16 werden Kontaktdaten vom Kind selbst verwaltet</p>}
+                {isFsk16Plus && <p className="text-[10px] text-warning">{t('settings.childContactFsk16Hint')}</p>}
                 {childContactEntries.map((entry, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <SelectField
@@ -1378,13 +1392,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       size="sm"
                       className="w-28"
                       options={[
-                        { value: 'phone', label: 'Telefon' },
-                        { value: 'mobile', label: 'Handy' },
-                        { value: 'email', label: 'E-Mail' },
+                        { value: 'phone', label: t('settings.childContactTypePhone') },
+                        { value: 'mobile', label: t('settings.childContactTypeMobile') },
+                        { value: 'email', label: t('settings.childContactTypeEmail') },
                       ]}
                     />
                     <TextField value={entry.value} onChange={v => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: v } : c)); }} readOnly={isFsk16Plus} ariaLabel={t('settings.familyContactValue')} placeholder={t('settings.familyContactValue')} inputMode={entry.type === 'email' ? 'email' : 'tel'} size="sm" className="flex-1" />
-                    {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label="Kontakt-Eintrag entfernen" className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
+                    {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childContactRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
                 {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => [...prev, { type: 'mobile', label: 'Privat', value: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addContact')}</button>}
@@ -1403,7 +1417,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </SettingsCard>
 
               <Button onClick={handleSaveChildProfile} disabled={childNameSaving} block size="lg">
-                <Save size={18} /> {childNameSaving ? '...' : 'Profil speichern'}
+                <Save size={18} aria-hidden="true" /> {childNameSaving ? '...' : t('settings.childProfileSave')}
               </Button>
 
               <NoticeBox tone="accent" icon={<Bell size={18} aria-hidden="true" />}>
@@ -1426,7 +1440,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   die Karte zeigt nur noch einen Hinweis. */}
               <CollapsibleSection
                 variant="card"
-                title="Altersfreigabe (FSK)"
+                title={t('settings.childFskCardTitle')}
                 leading={<SectionTile icon={ShieldCheck} tone="green" />}
                 isOpen={openChildSection === 'fsk'}
                 onToggle={() => toggleChildSection('fsk')}
@@ -1434,32 +1448,32 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <div className="p-3 space-y-3">
                   {childFsk >= 12 ? (
                     <NoticeBox tone="info" icon={<ShieldCheck size={18} aria-hidden="true" />}>
-                      Dein Kind hat sich selbst mit dem digitalen Altersnachweis ausgewiesen (FSK {childFsk}). Ab FSK 12 bestimmt es seine Altersfreigabe und die Welt selbst — hier gibt es für dich nichts mehr einzustellen.
+                      {t('settings.childFskSelfVerifiedNotice', { level: childFsk })}
                     </NoticeBox>
                   ) : (
                     <>
-                      <p className="text-xs text-fg-muted">Du entscheidest, ob dein Kind nur Inhalte ab 0 (für die Kleinsten) oder ab 6 Jahren sieht. Höhere Stufen (12/16/18) kommen später über den digitalen Altersnachweis (EUDI) — die stellt das Kind dann selbst.</p>
+                      <p className="text-xs text-fg-muted">{t('settings.childFskChoiceDesc')}</p>
                       <ChoicePills<'0' | '6'>
-                        ariaLabel="Altersfreigabe fürs Kind wählen"
+                        ariaLabel={t('settings.childFskChoiceAria')}
                         value={(String(activeChild.fsk_stufe ?? 0)) as '0' | '6'}
                         onChange={(v) => void pushFskLevel(Number(v) as 0 | 6)}
                         options={[
-                          { value: '0', label: 'FSK 0 · unter 6 Jahren' },
-                          { value: '6', label: 'FSK 6 · ab 6 Jahren' },
+                          { value: '0', label: t('settings.childFskOption0') },
+                          { value: '6', label: t('settings.childFskOption6') },
                         ]}
                       />
                       {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
                       <div className="pt-1">
-                        <p className="text-xs font-medium text-fg mb-1">Welt (öffentlicher Feed)</p>
-                        <p className="text-xs text-fg-muted mb-2">Du kannst die Welt für dein Kind zusätzlich begrenzen oder ganz abschalten.</p>
+                        <p className="text-xs font-medium text-fg mb-1">{t('settings.childWorldTitle')}</p>
+                        <p className="text-xs text-fg-muted mb-2">{t('settings.childWorldDesc')}</p>
                         <ChoicePills<'on' | 'limited' | 'off'>
-                          ariaLabel="Welt fürs Kind einstellen"
+                          ariaLabel={t('settings.childWorldAria')}
                           value={childWorldMode}
                           onChange={(v) => setChildWorldMode(v)}
                           options={[
-                            { value: 'on', label: 'An' },
-                            { value: 'limited', label: 'Begrenzt' },
-                            { value: 'off', label: 'Aus' },
+                            { value: 'on', label: t('settings.childWorldOptionOn') },
+                            { value: 'limited', label: t('settings.childWorldOptionLimited') },
+                            { value: 'off', label: t('settings.childWorldOptionOff') },
                           ]}
                         />
                       </div>
@@ -1469,54 +1483,61 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </CollapsibleSection>
               <CollapsibleSection
                 variant="card"
-                title="Verwalter-Einstellungen"
+                title={t('settings.childGuardianSettingsTitle')}
                 leading={<SectionTile icon={Settings} tone="pink" />}
                 isOpen={openChildSection === 'guardianSettings'}
                 onToggle={() => toggleChildSection('guardianSettings')}
               >
                 <div className="p-3 space-y-3">
-                  <p className="text-xs text-fg-muted">Einstellungen für das Kinderkonto ändern.</p>
+                  <p className="text-xs text-fg-muted">{t('settings.childGuardianSettingsDesc')}</p>
                   <SettingsCard padding="none" className="divide-y divide-line">
                     <ActionRow
                       icon={<Bell size={16} aria-hidden="true" />}
                       iconTone="accent"
-                      title="Benachrichtigungen"
-                      subtitle={[currentNotif.push && 'Push', currentNotif.messages && 'Nachrichten', currentNotif.calls && 'Anrufe', currentNotif.sounds && 'Töne'].filter(Boolean).join(', ') || 'Alle aus'}
-                      actionLabel="Ändern"
-                      actionAriaLabel={`Benachrichtigungen für ${childDisplayName} ändern`}
+                      title={t('settings.childNotifRowTitle')}
+                      subtitle={[
+                        currentNotif.push && t('settings.childNotifPartPush'),
+                        currentNotif.messages && t('settings.childNotifPartMessages'),
+                        currentNotif.calls && t('settings.childNotifPartCalls'),
+                        currentNotif.sounds && t('settings.childNotifPartSounds'),
+                      ].filter(Boolean).join(', ') || t('settings.childNotifAllOff')}
+                      actionLabel={t('common.change')}
+                      actionAriaLabel={t('settings.childNotifChangeAria', { name: childDisplayName })}
                       onAction={() => setSettingDialog('notifications')}
                     />
                     <ActionRow
                       icon={<Moon size={16} aria-hidden="true" />}
                       iconTone="accent"
-                      title="Ruhezeiten"
-                      subtitle={currentQuietHours.enabled && currentQuietHours.windows.length > 0 ? `${currentQuietHours.windows.length} Zeitfenster aktiv` : 'Aus'}
-                      actionLabel="Ändern"
-                      actionAriaLabel={`Ruhezeiten für ${childDisplayName} ändern`}
+                      title={t('settings.childQuietHoursRowTitle')}
+                      subtitle={currentQuietHours.enabled && currentQuietHours.windows.length > 0
+                        ? t('settings.childQuietHoursActive', { count: currentQuietHours.windows.length })
+                        : t('settings.childQuietHoursOff')}
+                      actionLabel={t('common.change')}
+                      actionAriaLabel={t('settings.childQuietHoursChangeAria', { name: childDisplayName })}
                       onAction={() => setSettingDialog('quiet_hours')}
                     />
                     <ActionRow
                       icon={<Globe size={16} aria-hidden="true" />}
                       iconTone="accent"
-                      title="Sprache"
-                      subtitle={childGuardianSettings.language ? languageName(childGuardianSettings.language) : 'Noch nicht gesetzt'}
-                      actionLabel="Ändern"
-                      actionAriaLabel={`App-Sprache für ${childDisplayName} ändern`}
+                      title={t('settings.childLanguageRowTitle')}
+                      subtitle={childGuardianSettings.language ? languageName(childGuardianSettings.language) : t('settings.childNotSetYet')}
+                      actionLabel={t('common.change')}
+                      actionAriaLabel={t('settings.childLanguageChangeAria', { name: childDisplayName })}
                       onAction={() => { setLangQuery(''); setSettingDialog('language'); }}
                     />
                     <ActionRow
                       icon={<LayoutGrid size={16} aria-hidden="true" />}
                       iconTone="accent"
-                      title="Start-Bildschirm"
-                      subtitle={childGuardianSettings.start_screen ? (START_SCREEN_LABELS[childGuardianSettings.start_screen] ?? childGuardianSettings.start_screen) : 'Noch nicht gesetzt'}
-                      actionLabel="Ändern"
-                      actionAriaLabel={`Start-Bildschirm für ${childDisplayName} ändern`}
+                      title={t('settings.childStartScreenRowTitle')}
+                      subtitle={childGuardianSettings.start_screen ? startScreenLabel(t, childGuardianSettings.start_screen) : t('settings.childNotSetYet')}
+                      actionLabel={t('common.change')}
+                      actionAriaLabel={t('settings.childStartScreenChangeAria', { name: childDisplayName })}
                       onAction={() => setSettingDialog('start_screen')}
                     />
                   </SettingsCard>
                   <SettingRow
-                    title="Anrufe"
-                    description={childCallsEnabled ? 'Anrufe erlaubt' : 'Anrufe deaktiviert'}
+                    title={t('settings.childCallsRowTitle')}
+                    description={t(childCallsEnabled ? 'settings.childCallsOn' : 'settings.childCallsOff')}
                     checked={childCallsEnabled}
                     onChange={() => void handleToggleCallsEnabled()}
                     disabled={childSettingSaving}
@@ -1525,8 +1546,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       (EU-Leitlinie 6.3.1.9). Der Verwalter schaltet die Zähler hier
                       bewusst frei. */}
                   <SettingRow
-                    title="Gefällt-mir im Haus"
-                    description={childRoomLikes ? 'Dein Kind sieht und nutzt die Gefällt-mir-Knöpfe' : 'Aus — keine Gefällt-mir-Zähler im Haus'}
+                    title={t('settings.childRoomLikesRowTitle')}
+                    description={t(childRoomLikes ? 'settings.childRoomLikesDescOn' : 'settings.childRoomLikesDescOff')}
                     checked={childRoomLikes}
                     onChange={toggleChildRoomLikes}
                     disabled={childSettingSaving}
@@ -1536,8 +1557,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       FSK 12 entscheidet das Kind selbst, darum nur für FSK < 12. */}
                   {childFsk < 12 && (
                     <SettingRow
-                      title="Links erlauben"
-                      description={childAllowLinks ? 'Dein Kind kann Links antippen und öffnen' : 'Aus — Links werden deinem Kind nur als Text gezeigt'}
+                      title={t('settings.childAllowLinksRowTitle')}
+                      description={t(childAllowLinks ? 'settings.childAllowLinksDescOn' : 'settings.childAllowLinksDescOff')}
                       checked={childAllowLinks}
                       onChange={toggleChildAllowLinks}
                       disabled={childSettingSaving}
@@ -1559,7 +1580,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   kanonisches Pendant); Erfolg/Fehler laufen über NoticeBox. */}
               <CollapsibleSection
                 variant="card"
-                title="Kontakte freigeben"
+                title={t('settings.childReleaseTitle')}
                 leading={<SectionTile icon={UserPlus} tone="green" />}
                 isOpen={openChildSection === 'releaseContacts'}
                 onToggle={() => toggleChildSection('releaseContacts')}
@@ -1567,19 +1588,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <div className="p-3 space-y-3">
                 {childFsk < 12 ? (
                   <>
-                    <p className="text-xs text-fg-muted">Gib {childDisplayName} einen deiner eigenen Kontakte. Dein Kind bekommt ihn sofort — ohne dass es selbst etwas bestätigen muss.</p>
+                    <p className="text-xs text-fg-muted">{t('settings.childReleaseDesc', { name: childDisplayName })}</p>
                     {releaseDone && (
                       <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                        {releaseDone} ist jetzt bei {childDisplayName} freigegeben.
+                        {t('settings.childReleaseDone', { contact: releaseDone, name: childDisplayName })}
                       </NoticeBox>
                     )}
                     {releaseFailed && (
                       <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
-                        Das Freigeben hat nicht geklappt. Bitte gleich nochmal versuchen.
+                        {t('settings.childReleaseFailed')}
                       </NoticeBox>
                     )}
                     {releasableContacts.length === 0 ? (
-                      <p className="text-xs text-fg-muted text-center py-4">Du hast noch keine eigenen Kontakte, die du freigeben kannst. Füge zuerst selbst jemanden hinzu.</p>
+                      <p className="text-xs text-fg-muted text-center py-4">{t('settings.childReleaseEmpty')}</p>
                     ) : (
                       <SettingsCard padding="none" className="divide-y divide-line max-h-72 overflow-y-auto">
                       {releasableContacts.map(c => {
@@ -1591,11 +1612,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           // Zurückziehen (vorher nur deaktiviert). Nicht-freigegebene
                           // wie bisher zum Freigeben.
                           <button key={c.deviceId} onClick={() => already ? setRevokeReleaseTarget({ deviceId: c.deviceId, name: nm }) : void handleReleaseContact(c)} disabled={busy || releaseBusyId !== null || revokeReleaseBusy}
-                            aria-label={already ? `${nm} bei ${childDisplayName} nicht mehr freigeben — Freigabe zurückziehen` : `${nm} bei ${childDisplayName} freigeben`}
+                            aria-label={t(already ? 'settings.childReleaseRevokeAria' : 'settings.childReleaseGrantAria', { contact: nm, name: childDisplayName })}
                             className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
                             <div className="flex items-center gap-3 min-w-0">
                               <div className="w-9 h-9 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-xs shrink-0" aria-hidden="true">{(nm[0] || '?').toUpperCase()}</div>
-                              <div className="min-w-0"><p className="text-sm font-medium truncate">{nm}</p>{already && <p className="text-xs text-fg-muted">Freigegeben — tippen zum Zurückziehen</p>}</div>
+                              <div className="min-w-0"><p className="text-sm font-medium truncate">{nm}</p>{already && <p className="text-xs text-fg-muted">{t('settings.childReleasedHint')}</p>}</div>
                             </div>
                             {already ? <UserMinus size={18} className="text-danger shrink-0" aria-hidden="true" /> : busy ? <span className="text-xs text-fg-muted" aria-hidden="true">…</span> : <Plus size={18} className="text-accent shrink-0" aria-hidden="true" />}
                           </button>
@@ -1606,7 +1627,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </>
                 ) : (
                   <NoticeBox tone="accent" icon={<UserPlus size={18} aria-hidden="true" />}>
-                    Ab FSK 12 entscheidet {childDisplayName} selbst über Kontakte. Öffne den Kontakt in „Menschen" und nutze „Teilen" — dein Kind nimmt ihn dann selbst an.
+                    {t('settings.childReleaseFsk12Notice', { name: childDisplayName })}
                   </NoticeBox>
                 )}
                 </div>
@@ -1617,15 +1638,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   Karte, Schalter je Raum als kanonische SettingRow. */}
               <CollapsibleSection
                 variant="card"
-                title="Sichtbare Kalender-Layer"
+                title={t('settings.childCalendarLayersTitle')}
                 leading={<SectionTile icon={Layers} tone="blue" />}
                 isOpen={openChildSection === 'calendarLayers'}
                 onToggle={() => toggleChildSection('calendarLayers')}
               >
                 <div className="p-3 space-y-3">
-                  <p className="text-xs text-fg-muted">Wähle aus, welche Raum-Kalender im Kalender deines Kindes erscheinen.</p>
+                  <p className="text-xs text-fg-muted">{t('settings.childCalendarLayersDesc')}</p>
                   {parentSpaces.length === 0 ? (
-                    <p className="text-xs text-fg-muted text-center py-4">Du bist in keinen Räumen — sobald du einem Raum beitrittst, kannst du hier festlegen, ob dein Kind den Kalender-Layer sieht.</p>
+                    <p className="text-xs text-fg-muted text-center py-4">{t('settings.childCalendarLayersEmpty')}</p>
                   ) : (
                     // Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38),
                     // Form `list`. Vorher eine Schalter-Zeile je Raum ohne
@@ -1642,10 +1663,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         }))}
                         value={childVisibleSpaceIds ?? parentSpaces.map(sp => sp.id)}
                         onChange={handleSetVisibleSpaces}
-                        ariaLabel="Sichtbare Kalender-Layer"
+                        ariaLabel={t('settings.childCalendarLayersTitle')}
                         form="list"
                         selectAll
-                        summary={`${(childVisibleSpaceIds ?? parentSpaces.map(sp => sp.id)).length} von ${parentSpaces.length} Kalendern`}
+                        summary={t('settings.childCalendarLayersSummary', {
+                          selected: (childVisibleSpaceIds ?? parentSpaces.map(sp => sp.id)).length,
+                          total: parentSpaces.length,
+                        })}
                       />
                     </SettingsCard>
                   )}
@@ -1653,8 +1677,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </CollapsibleSection>
 
               <NoticeBox tone="warning" icon={<ShieldCheck size={18} aria-hidden="true" />}>
-                <p className="font-medium">Kinderschutz aktiv</p>
-                <p>FSK-Feature-Locks koennen nicht umgangen werden. E2E-Verschluesselung bleibt aktiv. Kein Zugriff auf Chat-Inhalte.</p>
+                <p className="font-medium">{t('settings.childProtectionTitle')}</p>
+                <p>{t('settings.childProtectionDesc')}</p>
               </NoticeBox>
 
               {/* 503c: Geräte des Kindes — ein Kind kann mehrere Geräte haben (alle
@@ -1665,15 +1689,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   nur dessen Verwalter-Slot) und darunter „Umbenennen". */}
               <CollapsibleSection
                 variant="card"
-                title="Geräte"
+                title={t('settings.childDevicesTitle')}
                 leading={<SectionTile icon={Smartphone} tone="cyan" />}
                 isOpen={openChildSection === 'devices'}
                 onToggle={() => toggleChildSection('devices')}
               >
                 <div className="p-3 space-y-3">
                   <p className="text-xs text-fg-muted">{groupDevices.length > 1
-                    ? `${childDisplayName} ist auf ${groupDevices.length} Geräten angemeldet. Du kannst ein einzelnes Gerät entfernen — die anderen bleiben mit dir verknüpft.`
-                    : `${childDisplayName} ist auf einem Gerät angemeldet.`}</p>
+                    ? t('settings.childDevicesMulti', { name: childDisplayName, count: groupDevices.length })
+                    : t('settings.childDevicesSingle', { name: childDisplayName })}</p>
                   {/* 941 (Schritt B+C): Steckbrief statt AL-ID. Vorher stand hier
                       in JEDER Zeile derselbe Text (die AL-ID gehört der PERSON,
                       nicht dem Gerät) — Aras konnte nicht erkennen, welches Gerät
@@ -1683,7 +1707,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <SettingsCard padding="none" className="divide-y divide-line">
                     {groupDevices.map((d) => {
                       const card = childDeviceCards.get(d.child_id);
-                      const label = card?.label ?? 'Gerät';
+                      const label = card?.label ?? t('settings.childDeviceFallbackLabel');
                       // 717: Gruppen-Repräsentant = ältestes Gerät des Kindes (der
                       // Server liefert es als group_id) — das ist zugleich das
                       // automatisch gewählte Hauptgerät.
@@ -1692,9 +1716,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       const KindIcon = deviceKindIcon(card?.kind);
                       const details = [
                         card?.art,
-                        seen ? `zuletzt gesehen ${seen}` : null,
-                        card?.appVersion ? `App ${card.appVersion}` : null,
-                        isRepresentative ? 'Hauptgerät' : null,
+                        seen ? t('settings.childDeviceLastSeen', { when: seen }) : null,
+                        card?.appVersion ? t('settings.childDeviceAppVersion', { version: card.appVersion }) : null,
+                        isRepresentative ? t('settings.childDeviceMain') : null,
                       ].filter(Boolean).join(' · ');
                       const isRenamingThis = renamingDeviceId === d.child_id;
                       return (
@@ -1702,9 +1726,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           <ActionRow
                             icon={<KindIcon size={16} aria-hidden="true" />}
                             title={label}
-                            subtitle={details || 'Steckbrief noch nicht angekommen'}
-                            actionLabel="Entfernen"
-                            actionAriaLabel={`Gerät ${label} von ${childDisplayName} entfernen`}
+                            subtitle={details || t('settings.childDeviceNoCard')}
+                            actionLabel={t('common.delete')}
+                            actionAriaLabel={t('settings.childDeviceRemoveAria', { device: label, name: childDisplayName })}
                             actionVariant="danger"
                             onAction={() => setRemoveDeviceTarget({ deviceId: d.child_id, label })}
                           />
@@ -1719,20 +1743,20 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                                 size="sm"
                                 className="flex-1 min-w-0"
                               />
-                              <Button size="icon" onClick={() => commitChildDeviceRename(d.child_id)} aria-label="Namen speichern">
+                              <Button size="icon" onClick={() => commitChildDeviceRename(d.child_id)} aria-label={t('settings.childDeviceRenameSave')}>
                                 <Check size={16} aria-hidden="true" />
                               </Button>
-                              <Button variant="secondary" size="icon" onClick={() => setRenamingDeviceId(null)} aria-label="Umbenennen abbrechen">
+                              <Button variant="secondary" size="icon" onClick={() => setRenamingDeviceId(null)} aria-label={t('settings.childDeviceRenameCancel')}>
                                 <X size={16} aria-hidden="true" />
                               </Button>
                             </div>
                           ) : (
                             <ActionRow
                               icon={<Pencil size={16} aria-hidden="true" />}
-                              title="Umbenennen"
+                              title={t('settings.childDeviceRenameRowTitle')}
                               subtitle={label}
-                              actionLabel="Ändern"
-                              actionAriaLabel={`Gerät ${label} umbenennen`}
+                              actionLabel={t('common.change')}
+                              actionAriaLabel={t('settings.childDeviceRenameRowAria', { device: label })}
                               onAction={() => { setRenamingDeviceId(d.child_id); setRenameDeviceValue(label); }}
                             />
                           )}
@@ -1762,21 +1786,21 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   Gefahr-Aktion als kanonische ActionRow. */}
               <CollapsibleSection
                 variant="card"
-                title="Verknüpfung lösen"
+                title={t('settings.childUnlinkTitle')}
                 leading={<SectionTile icon={Trash2} tone="pink" />}
                 isOpen={openChildSection === 'unlink'}
                 onToggle={() => toggleChildSection('unlink')}
               >
                 <div className="p-3 space-y-3">
-                  <p className="text-xs text-fg-muted">Entfernt {childDisplayName} aus deiner Familie. Das Kinderkonto selbst bleibt bestehen — es ist danach nur nicht mehr mit dir verknüpft. Du kannst es jederzeit neu verknüpfen.</p>
+                  <p className="text-xs text-fg-muted">{t('settings.childUnlinkDesc', { name: childDisplayName })}</p>
                   <SettingsCard padding="none">
                     <ActionRow
                       icon={<Trash2 size={16} aria-hidden="true" />}
                       iconTone="danger"
-                      title="Verknüpfung lösen"
-                      subtitle={`${childDisplayName} aus der Familie entfernen`}
-                      actionLabel="Lösen"
-                      actionAriaLabel={`Verknüpfung zu ${childDisplayName} lösen`}
+                      title={t('settings.childUnlinkTitle')}
+                      subtitle={t('settings.childUnlinkRowSubtitle', { name: childDisplayName })}
+                      actionLabel={t('settings.childUnlinkAction')}
+                      actionAriaLabel={t('settings.childUnlinkRowAria', { name: childDisplayName })}
                       actionVariant="danger"
                       onAction={() => setShowUnlinkConfirm(true)}
                     />
@@ -1789,22 +1813,24 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             {childSettingsView === 'audit' && <>
               <SettingsCard padding="none">
                 <div className="p-4 border-b border-line flex items-center justify-between">
-                  <div className="flex items-center gap-2"><History size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">Aenderungsverlauf</h3></div>
-                  <button onClick={loadAuditLog} className="text-xs text-accent hover:brightness-110">Aktualisieren</button>
+                  <div className="flex items-center gap-2"><History size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">{t('settings.childAuditTitle')}</h3></div>
+                  {/* Nachladen ist eine leichte Aktion → `ghost` (0.1.7); nackte
+                      Akzent-Schrift zeigt auf dem Handy keine Fläche zum Tippen. */}
+                  <Button variant="ghost" size="sm" onClick={loadAuditLog}>{t('common.refresh')}</Button>
                 </div>
                 {childAuditLoading ? (
-                  <div className="p-8 text-center text-fg-muted text-sm">Lade...</div>
+                  <div className="p-8 text-center text-fg-muted text-sm">{t('common.loading')}</div>
                 ) : childAuditLog.length === 0 ? (
                   <div className="p-8 text-center text-fg-muted text-sm">
                     <History size={32} className="mx-auto mb-2 opacity-30" />
-                    Noch keine Aenderungen protokolliert.
+                    {t('settings.childAuditEmpty')}
                   </div>
                 ) : (
                   <div className="divide-y divide-line max-h-96 overflow-y-auto">
                     {childAuditLog.map(entry => (
                       <div key={entry.id} className="p-3 hover:bg-surface-2">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs font-medium text-accent bg-accent-soft px-2 py-0.5 rounded">{auditEntryLabel(entry.kategorie, entry.aktion)}</span>
+                          <span className="text-xs font-medium text-accent bg-accent-soft px-2 py-0.5 rounded">{auditEntryLabel(t, entry.kategorie, entry.aktion)}</span>
                           <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
                         {/* 368l: Klartext-Name aus dem lokalen, geräte-synchronen Detail-Verlauf
@@ -1812,7 +1838,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         {auditDetailMap.get(entry.id) && (
                           <p className="text-xs text-fg">{auditDetailMap.get(entry.id)}</p>
                         )}
-                        <p className="text-[10px] text-fg-muted mt-0.5">von {entry.guardian_id === identity?.deviceId ? 'dir' : 'einem anderen Verwalter'}</p>
+                        <p className="text-[10px] text-fg-muted mt-0.5">{t('settings.childAuditBy', { who: t(entry.guardian_id === identity?.deviceId ? 'settings.childAuditByYou' : 'settings.childAuditByOther') })}</p>
                       </div>
                     ))}
                   </div>
@@ -1835,16 +1861,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   }
                 } catch (err) { console.error('DSGVO-Export Fehler:', err); }
               }} className="w-full bg-surface-2 text-fg hover:brightness-110 font-medium py-3 rounded-2xl transition-colors flex items-center justify-center gap-2 text-sm">
-                <Download size={16} /> DSGVO-Datenexport (Art. 20)
+                <Download size={16} aria-hidden="true" /> {t('settings.childExportGdpr')}
               </button>
             </>}
           </div>
         </div>
 
         {/* Aufgabe 80: Sprache wählen */}
-        <CenteredDialog open={settingDialog === 'language'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="App-Sprache fürs Kind wählen">
-          <DialogTitle className="text-lg font-bold mb-1">App-Sprache wählen</DialogTitle>
-          <DialogDescription className="text-sm text-fg-muted mb-3">Diese Sprache wird auf dem Gerät deines Kindes eingestellt.</DialogDescription>
+        <CenteredDialog open={settingDialog === 'language'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel={t('settings.childLanguageDialogAria')}>
+          <DialogTitle className="text-lg font-bold mb-1">{t('settings.childLanguageDialogTitle')}</DialogTitle>
+          <DialogDescription className="text-sm text-fg-muted mb-3">{t('settings.childLanguageDialogDesc')}</DialogDescription>
           {/* Such-Form (0.1.37): Lupe und Leeren-Kreuz kommen vom Baustein.
               Der Name stand hier fest im Code statt in der Uebersetzung. */}
           <TextField
@@ -1861,8 +1887,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               const active = childGuardianSettings.language === l.code;
               return (
                 <button key={l.code}
-                  onClick={() => { pushGuardianSetting('language', l.code, { language: l.code }, `Sprache „${l.name}" ans Kind übernommen`); setSettingDialog(null); }}
-                  aria-label={`Sprache ${l.name} wählen`}
+                  onClick={() => { pushGuardianSetting('language', l.code, { language: l.code }, t('settings.childLanguageApplied', { name: l.name })); setSettingDialog(null); }}
+                  aria-label={t('settings.childLanguagePickAria', { name: l.name })}
                   className={`w-full flex items-center gap-3 p-3 rounded-xl text-start min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? 'bg-accent-soft border border-accent/40' : 'hover:bg-surface-2 border border-transparent'}`}>
                   <span className="text-2xl" aria-hidden="true">{l.flag}</span>
                   <span className="flex-1 text-sm font-medium">{l.name}</span>
@@ -1874,39 +1900,39 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         </CenteredDialog>
 
         {/* 478: Freigabe eines Kontakts zurückziehen — Bestätigung */}
-        <CenteredDialog open={!!revokeReleaseTarget} onClose={() => { if (!revokeReleaseBusy) setRevokeReleaseTarget(null); }} size="sm" ariaLabel="Kontakt-Freigabe zurückziehen">
+        <CenteredDialog open={!!revokeReleaseTarget} onClose={() => { if (!revokeReleaseBusy) setRevokeReleaseTarget(null); }} size="sm" ariaLabel={t('settings.childRevokeDialogAria')}>
           <div className="flex items-center gap-3 mb-1">
             <div className="p-3 bg-danger-soft rounded-full text-danger shrink-0" aria-hidden="true"><UserMinus size={22} /></div>
-            <DialogTitle className="text-lg font-bold">Freigabe zurückziehen</DialogTitle>
+            <DialogTitle className="text-lg font-bold">{t('settings.childRevokeDialogTitle')}</DialogTitle>
           </div>
           <DialogDescription className="text-sm text-fg-muted mb-4">
-            {revokeReleaseTarget?.name} wird bei {childDisplayName} entfernt. Die beiden können sich danach nicht mehr schreiben oder anrufen.
+            {t('settings.childRevokeDialogDesc', { contact: revokeReleaseTarget?.name ?? '', name: childDisplayName })}
           </DialogDescription>
           <div className="flex flex-col gap-2">
             <Button variant="danger" block disabled={revokeReleaseBusy}
               onClick={() => { if (revokeReleaseTarget) void handleRevokeRelease(revokeReleaseTarget.deviceId); }}>
-              {revokeReleaseBusy ? 'Wird zurückgezogen…' : 'Freigabe zurückziehen'}
+              {revokeReleaseBusy ? t('settings.childRevokeBusy') : t('settings.childRevokeDialogTitle')}
             </Button>
             <Button variant="ghost" block disabled={revokeReleaseBusy} className="border border-line text-fg-muted"
               onClick={() => setRevokeReleaseTarget(null)}>
-              Abbrechen
+              {t('common.cancel')}
             </Button>
           </div>
         </CenteredDialog>
 
         {/* Aufgabe 80: Start-Bildschirm wählen */}
-        <CenteredDialog open={settingDialog === 'start_screen'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Start-Bildschirm fürs Kind wählen">
-          <DialogTitle className="text-lg font-bold mb-1">Start-Bildschirm wählen</DialogTitle>
-          <DialogDescription className="text-sm text-fg-muted mb-3">Diese Ansicht erscheint, wenn dein Kind die App öffnet.</DialogDescription>
+        <CenteredDialog open={settingDialog === 'start_screen'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel={t('settings.childStartScreenDialogAria')}>
+          <DialogTitle className="text-lg font-bold mb-1">{t('settings.childStartScreenDialogTitle')}</DialogTitle>
+          <DialogDescription className="text-sm text-fg-muted mb-3">{t('settings.childStartScreenDialogDesc')}</DialogDescription>
           <div className="space-y-1">
             {START_SCREENS.map(screen => {
               const active = childGuardianSettings.start_screen === screen;
               return (
                 <button key={screen}
-                  onClick={() => { pushGuardianSetting('start_screen', screen, { start_screen: screen }, `Start-Bildschirm „${START_SCREEN_LABELS[screen]}" ans Kind übernommen`); setSettingDialog(null); }}
-                  aria-label={`Start-Bildschirm ${START_SCREEN_LABELS[screen]} wählen`}
+                  onClick={() => { pushGuardianSetting('start_screen', screen, { start_screen: screen }, t('settings.childStartScreenApplied', { name: startScreenLabel(t, screen) })); setSettingDialog(null); }}
+                  aria-label={t('settings.childStartScreenPickAria', { name: startScreenLabel(t, screen) })}
                   className={`w-full flex items-center gap-3 p-3 rounded-xl text-start min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? 'bg-accent-soft border border-accent/40' : 'hover:bg-surface-2 border border-transparent'}`}>
-                  <span className="flex-1 text-sm font-medium">{START_SCREEN_LABELS[screen]}</span>
+                  <span className="flex-1 text-sm font-medium">{startScreenLabel(t, screen)}</span>
                   {active && <Check size={16} className="text-accent" aria-hidden="true" />}
                 </button>
               );
@@ -1915,11 +1941,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         </CenteredDialog>
 
         {/* Aufgabe 80: Benachrichtigungen schalten */}
-        <CenteredDialog open={settingDialog === 'notifications'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel="Benachrichtigungen fürs Kind">
+        <CenteredDialog open={settingDialog === 'notifications'} onClose={() => setSettingDialog(null)} size="sm" ariaLabel={t('settings.childNotifDialogAria')}>
           {/* Schließen sitzt im Kopf (0.1.8) — die Schalter greifen sofort, ein
               „Fertig" unten wäre nur ein zweiter Ausgang, der wie die Haupt-Aktion aussieht. */}
           <div className="flex items-start gap-2 mb-1">
-            <DialogTitle className="flex-1 text-lg font-bold">Benachrichtigungen</DialogTitle>
+            <DialogTitle className="flex-1 text-lg font-bold">{t('settings.childNotifDialogTitle')}</DialogTitle>
             <button
               type="button"
               onClick={() => setSettingDialog(null)}
@@ -1929,27 +1955,27 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <X size={20} aria-hidden="true" />
             </button>
           </div>
-          <DialogDescription className="text-sm text-fg-muted mb-3">Schalte einzeln an oder aus, was dein Kind auf dem Gerät bekommt.</DialogDescription>
+          <DialogDescription className="text-sm text-fg-muted mb-3">{t('settings.childNotifDialogDesc')}</DialogDescription>
           <div className="divide-y divide-line">
             {([
-              { key: 'push' as const, label: 'Push-Benachrichtigungen', desc: 'Mitteilungen auf dem Sperrbildschirm' },
-              { key: 'messages' as const, label: 'Nachrichten', desc: 'Hinweis bei neuen Nachrichten' },
-              { key: 'calls' as const, label: 'Anrufe', desc: 'Hinweis bei eingehenden Anrufen' },
-              { key: 'sounds' as const, label: 'Töne', desc: 'Akustische Signale' },
+              { key: 'push' as const, label: t('settings.childNotifPushTitle'), desc: t('settings.childNotifPushDesc') },
+              { key: 'messages' as const, label: t('settings.childNotifMessagesTitle'), desc: t('settings.childNotifMessagesDesc') },
+              { key: 'calls' as const, label: t('settings.childNotifCallsTitle'), desc: t('settings.childNotifCallsDesc') },
+              { key: 'sounds' as const, label: t('settings.childNotifSoundsTitle'), desc: t('settings.childNotifSoundsDesc') },
             ]).map(item => (
               <div key={item.key} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0"><p className="text-sm font-medium">{item.label}</p><p className="text-xs text-fg-muted">{item.desc}</p></div>
-                <Toggle checked={currentNotif[item.key]} onChange={() => toggleChildNotif(item.key)} disabled={childSettingSaving} aria-label={`${item.label} ${currentNotif[item.key] ? 'ausschalten' : 'einschalten'}`} />
+                <Toggle checked={currentNotif[item.key]} onChange={() => toggleChildNotif(item.key)} disabled={childSettingSaving} aria-label={t(currentNotif[item.key] ? 'settings.childNotifToggleOffAria' : 'settings.childNotifToggleOnAria', { label: item.label })} />
               </div>
             ))}
           </div>
         </CenteredDialog>
 
         {/* Aufgabe 446f: Ruhezeiten fürs Kind setzen (Kinderschutz) */}
-        <CenteredDialog open={settingDialog === 'quiet_hours'} onClose={() => setSettingDialog(null)} size="md" ariaLabel="Ruhezeiten fürs Kind">
+        <CenteredDialog open={settingDialog === 'quiet_hours'} onClose={() => setSettingDialog(null)} size="md" ariaLabel={t('settings.childQuietHoursDialogAria')}>
           {/* Schließen im Kopf (0.1.8) — gesetzte Ruhezeiten sind sofort gespeichert. */}
           <div className="flex items-start gap-2 mb-1">
-            <DialogTitle className="flex-1 text-lg font-bold">Ruhezeiten</DialogTitle>
+            <DialogTitle className="flex-1 text-lg font-bold">{t('settings.childQuietHoursDialogTitle')}</DialogTitle>
             <button
               type="button"
               onClick={() => setSettingDialog(null)}
@@ -1959,7 +1985,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               <X size={20} aria-hidden="true" />
             </button>
           </div>
-          <DialogDescription className="text-sm text-fg-muted mb-3">Zeitfenster, in denen dein Kind nicht benachrichtigt wird (z.B. Schule, Schlaf). Dein Kind sieht die Ruhezeiten, kann sie aber nicht abschalten.</DialogDescription>
+          <DialogDescription className="text-sm text-fg-muted mb-3">{t('settings.childQuietHoursDialogDesc')}</DialogDescription>
           <QuietHoursEditor value={currentQuietHours} onChange={setChildQuietHours} disabled={childSettingSaving} t={t} />
         </CenteredDialog>
 
@@ -1967,28 +1993,28 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             den Online-Status gibt es nicht mehr. */}
 
         {/* 417k: Verknüpfung lösen — Bestätigung */}
-        <CenteredDialog open={showUnlinkConfirm} onClose={() => setShowUnlinkConfirm(false)} size="sm" ariaLabel="Verknüpfung lösen bestätigen">
-          <DialogTitle className="text-lg font-bold mb-1">Verknüpfung lösen?</DialogTitle>
+        <CenteredDialog open={showUnlinkConfirm} onClose={() => setShowUnlinkConfirm(false)} size="sm" ariaLabel={t('settings.childUnlinkConfirmAria')}>
+          <DialogTitle className="text-lg font-bold mb-1">{t('settings.childUnlinkConfirmTitle')}</DialogTitle>
           <DialogDescription className="text-sm text-fg-muted mb-4">
-            {childDisplayName} wird aus deiner Familie entfernt. Das Kinderkonto selbst bleibt bestehen. Du kannst es später jederzeit neu verknüpfen.
+            {t('settings.childUnlinkConfirmDesc', { name: childDisplayName })}
           </DialogDescription>
           <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => setShowUnlinkConfirm(false)} disabled={unlinking}>Abbrechen</Button>
-            <Button variant="danger" onClick={() => void handleUnlinkChild()} disabled={unlinking || !trusted} title={!trusted ? t('deviceTrust.actionLockedHint') : undefined}>{unlinking ? '...' : 'Verknüpfung lösen'}</Button>
+            <Button variant="secondary" onClick={() => setShowUnlinkConfirm(false)} disabled={unlinking}>{t('common.cancel')}</Button>
+            <Button variant="danger" onClick={() => void handleUnlinkChild()} disabled={unlinking || !trusted} title={!trusted ? t('deviceTrust.actionLockedHint') : undefined}>{unlinking ? '...' : t('settings.childUnlinkTitle')}</Button>
           </div>
         </CenteredDialog>
 
         {/* 503c: Einzelnes Gerät entfernen — Bestätigung */}
-        <CenteredDialog open={!!removeDeviceTarget} onClose={() => setRemoveDeviceTarget(null)} size="sm" ariaLabel="Gerät entfernen bestätigen">
-          <DialogTitle className="text-lg font-bold mb-1">Gerät entfernen?</DialogTitle>
+        <CenteredDialog open={!!removeDeviceTarget} onClose={() => setRemoveDeviceTarget(null)} size="sm" ariaLabel={t('settings.childDeviceRemoveConfirmAria')}>
+          <DialogTitle className="text-lg font-bold mb-1">{t('settings.childDeviceRemoveConfirmTitle')}</DialogTitle>
           <DialogDescription className="text-sm text-fg-muted mb-4">
             {groupDevices.length > 1
-              ? `Das Gerät ${removeDeviceTarget?.label} wird von ${childDisplayName} entfernt. Die anderen Geräte bleiben mit dir verknüpft.`
-              : `Das ist das einzige Gerät von ${childDisplayName}. Entfernst du es, ist das Kind nicht mehr mit dir verknüpft. Das Konto selbst bleibt bestehen.`}
+              ? t('settings.childDeviceRemoveConfirmMulti', { device: removeDeviceTarget?.label ?? '', name: childDisplayName })
+              : t('settings.childDeviceRemoveConfirmSingle', { name: childDisplayName })}
           </DialogDescription>
           <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => setRemoveDeviceTarget(null)} disabled={removingDevice}>Abbrechen</Button>
-            <Button variant="danger" onClick={() => { if (removeDeviceTarget) void handleRemoveDevice(removeDeviceTarget.deviceId); }} disabled={removingDevice}>{removingDevice ? '...' : 'Gerät entfernen'}</Button>
+            <Button variant="secondary" onClick={() => setRemoveDeviceTarget(null)} disabled={removingDevice}>{t('common.cancel')}</Button>
+            <Button variant="danger" onClick={() => { if (removeDeviceTarget) void handleRemoveDevice(removeDeviceTarget.deviceId); }} disabled={removingDevice}>{removingDevice ? '...' : t('settings.childDeviceRemoveAction')}</Button>
           </div>
         </CenteredDialog>
       </div>
@@ -2058,13 +2084,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>
                       </div>
+                      {/* Annehmen ist die Haupt-Aktion der Anfrage, Ablehnen die
+                          Gegenwahl daneben (0.1.7) — beide aus dem Knopf-Baustein,
+                          vorher die Flächen von Hand. */}
                       <div className="flex gap-2">
-                        <button onClick={() => handleAcceptRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-accent text-accent-fg hover:brightness-110 py-2 rounded-xl text-xs font-medium transition-colors">
-                          <Check size={14} /> {t('settings.parentInboxAccept')}
-                        </button>
-                        <button onClick={() => handleRejectRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-surface-2 text-fg hover:brightness-110 py-2 rounded-xl text-xs font-medium transition-colors">
-                          <X size={14} /> {t('settings.parentInboxReject')}
-                        </button>
+                        <Button variant="primary" size="sm" className="flex-1" onClick={() => handleAcceptRequest(req)}>
+                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                        </Button>
+                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectRequest(req)}>
+                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                        </Button>
                       </div>
                     </div>
                   );
@@ -2103,13 +2132,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
                         </div>
                       </div>
+                      {/* Gleiches Paar wie im Eltern-Postfach (0.1.7): Annehmen voll,
+                          Ablehnen als Gegenwahl daneben. */}
                       <div className="flex gap-2">
-                        <button onClick={() => handleAcceptCalendarRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-accent text-accent-fg hover:brightness-110 py-2 rounded-xl text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                        <Button variant="primary" size="sm" className="flex-1" onClick={() => handleAcceptCalendarRequest(req)}>
                           <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
-                        </button>
-                        <button onClick={() => handleRejectCalendarRequest(req)} className="flex-1 flex items-center justify-center gap-1.5 bg-surface-2 text-fg hover:brightness-110 py-2 rounded-xl text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                        </Button>
+                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectCalendarRequest(req)}>
                           <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   );
@@ -2336,8 +2367,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           {isChildAccount && (loadFsk()?.level ?? 6) >= 16 && identity && (
             <SettingsCard className="space-y-3">
               <SettingRow
-                title="Verwalter-Einstellungen erlauben"
-                description="Dein Verwalter kann Einstellungen an deinem Konto aendern"
+                title={t('settings.childSelfDeterminationTitle')}
+                description={t('settings.childSelfDeterminationDesc')}
                 checked={childVerwalterEinstellungenErlaubt}
                 disabled={selfDeterminationSaving}
                 onChange={async () => {
@@ -2358,16 +2389,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 }}
               />
               <NoticeBox tone="warning" icon={<AlertTriangle size={12} aria-hidden="true" />}>
-                Ab FSK 16 kannst du selbst entscheiden ob dein Verwalter Einstellungen aendern darf.
+                {t('settings.childSelfDeterminationHint')}
               </NoticeBox>
             </SettingsCard>
           )}
 
           {isChildAccount && (loadFsk()?.level ?? 6) >= 12 && identity && (
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">Aenderungsverlauf</h3>
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.childAuditTitle')}</h3>
               <SettingsCard>
-                <button onClick={async () => {
+                {/* Echte Neben-Aktion mit eigener Fläche → `secondary` (0.1.7).
+                    Vorher nackte Akzent-Schrift ohne erkennbaren Knopf. */}
+                <Button variant="secondary" size="sm" block onClick={async () => {
                   if (!identity) return;
                   setChildAuditLoading(true);
                   try {
@@ -2378,15 +2411,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     if (resp.ok) { const data = await resp.json(); setChildAuditLog(data.audits ?? []); }
                   } catch (err) { console.error('audit-log Fehler:', err); }
                   setChildAuditLoading(false);
-                }} className="w-full flex items-center justify-center gap-2 py-2 text-sm text-accent hover:brightness-110">
-                  <History size={16} /> Aenderungsverlauf anzeigen
-                </button>
+                }}>
+                  <History size={16} aria-hidden="true" /> {t('settings.childAuditShow')}
+                </Button>
                 {childAuditLog.length > 0 && (
                   <div className="mt-3 divide-y divide-line max-h-64 overflow-y-auto">
                     {childAuditLog.map(entry => (
                       <div key={entry.id} className="py-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-medium text-accent">{auditEntryLabel(entry.kategorie, entry.aktion)}</span>
+                          <span className="text-xs font-medium text-accent">{auditEntryLabel(t, entry.kategorie, entry.aktion)}</span>
                           <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
                       </div>
@@ -2398,7 +2431,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           )}
 
           {!isChildAccount && (!showAddChild ? (
-            <button
+            /* „Kind hinzufügen" ist die Haupt-Aktion der Seite → volle Stufe aus
+               dem Knopf-Baustein (0.1.7). Gesperrt sieht er grau aus (Neben-Stufe),
+               bleibt aber anklickbar: der Klick erklärt per Hinweis, was fehlt —
+               darum `aria-disabled` statt `disabled`. */
+            <Button
+              variant={isFsk18 && trusted ? "primary" : "secondary"}
+              size="lg"
+              block
+              className={isFsk18 && trusted ? undefined : "text-fg-muted border border-line cursor-not-allowed"}
               onClick={() => {
                 if (!isFsk18) {
                   showAppToast({ text: t('settings.addChildFsk18Required'), type: 'warning', durationMs: 3000 });
@@ -2412,16 +2453,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 handleGenerateQR();
               }}
               aria-disabled={!isFsk18 || !trusted}
-              className={`w-full font-semibold py-3.5 rounded-2xl transition-all flex items-center justify-center gap-3 active:scale-98 ${isFsk18 && trusted ? 'bg-accent text-accent-fg hover:brightness-110 shadow-lg' : 'bg-surface-2 text-fg-muted border border-line cursor-not-allowed'}`}
             >
-              <QrCode size={20} /> {t('settings.addChild')}
-            </button>
+              <QrCode size={20} aria-hidden="true" /> {t('settings.addChild')}
+            </Button>
           ) : (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
               <SettingsCard padding="lg" className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-lg">{t('settings.addChild')}</h3>
-                <button onClick={() => { setShowAddChild(false); setChildLinkCode(null); }} aria-label="Schließen" className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><X size={20} aria-hidden="true" /></button>
+                <button onClick={() => { setShowAddChild(false); setChildLinkCode(null); }} aria-label={t('common.close')} className="p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><X size={20} aria-hidden="true" /></button>
               </div>
               <NoticeBox tone="accent" icon={<Shield size={16} aria-hidden="true" />}>
                 {t('settings.addChildFskHint')}
@@ -2432,20 +2472,24 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div className="flex items-center gap-2 text-xs text-fg-muted"><QrCode size={14} aria-hidden="true" /><span>{t('settings.addChildScanInstruction')}</span></div>
                   {/* Fallback ohne Kamera (Support #84): das Kind kann diesen Code auch
                       abtippen/einfügen (FamilyTab → „Kein QR? Code eingeben"). */}
-                  <button
-                    type="button"
+                  {/* Kopieren ist eine leichte Aktion → `ghost` (0.1.7). Der Code
+                      selbst ist die Aufschrift und muss umbrechen dürfen, darum
+                      `whitespace-normal` gegen die Vorgabe des Bausteins. */}
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => {
                       void navigator.clipboard?.writeText(childLinkCode).then(
                         () => showAppToast({ text: t('settings.fskParentCodeCopied'), type: 'success', durationMs: 2000 }),
                         () => {},
                       );
                     }}
-                    className="flex items-center gap-2 max-w-full min-h-[44px] text-xs text-accent hover:brightness-110 rounded px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="max-w-full whitespace-normal py-2 text-xs"
                     aria-label={t('settings.fskParentShareCode')}
                   >
                     <LinkIcon size={13} aria-hidden="true" className="shrink-0" />
                     <span className="font-mono break-all">{childLinkCode}</span>
-                  </button>
+                  </Button>
                 </div>
               )}
               </SettingsCard>
@@ -2476,13 +2520,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     <p className="text-xs text-fg-muted text-center">{t('settings.fskParentScanHint')}</p>
                     {/* Ohne Kamera: den Verknüpfungscode vom Elternteil eintippen/einfügen (Support #84). */}
                     {!parentManualOpen ? (
-                      <button
-                        type="button"
+                      /* Zweiter Weg neben dem Scannen — leichte Aktion, also
+                         `ghost` (0.1.7) statt nackter Akzent-Schrift. */
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        block
+                        className="text-xs"
                         onClick={() => { setParentManualOpen(true); setParentScanError(null); }}
-                        className="w-full min-h-[44px] text-center text-xs text-accent hover:brightness-110 py-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         {t('settings.fskParentManualToggle')}
-                      </button>
+                      </Button>
                     ) : (
                       <div className="space-y-2">
                         <TextField

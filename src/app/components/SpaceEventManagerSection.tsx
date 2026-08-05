@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Calendar as CalendarIcon } from "lucide-react";
 import Button from "./Button";
+import ChoicePills from "./ChoicePills";
 import TextField from "./TextField";
 import { ToggleTrack } from "./Toggle";
 import { EntityManagerRow } from "./EntityManagerSheet";
@@ -150,26 +151,18 @@ export default function SpaceEventManagerSection({
         {t("spaces.events.layerHint")}
       </div>
 
-      {/* Filter-Pille */}
-      <div className="flex gap-2">
-        {(["upcoming", "all"] as const).map((opt) => (
-          <button
-            key={opt}
-            onClick={() => setFilter(opt)}
-            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-              filter === opt
-                ? "bg-accent text-accent-fg"
-                : "bg-surface text-fg-muted hover:text-fg"
-            }`}
-          >
-            {t(
-              opt === "upcoming"
-                ? "spaces.events.filterUpcoming"
-                : "spaces.events.filterAll",
-            )}
-          </button>
-        ))}
-      </div>
+      {/* Genau eine aus wenigen → Auswahl-Pillen (0.1.15). Vorher eine eigene
+          Reihe, deren gewählte Pille die volle Akzent-Fläche trug: „ausgewählt"
+          ist die weiche Tönung, und die kommt aus dem Baustein (0.1.7). */}
+      <ChoicePills<"upcoming" | "all">
+        options={[
+          { value: "upcoming", label: t("spaces.events.filterUpcoming") },
+          { value: "all", label: t("spaces.events.filterAll") },
+        ]}
+        value={filter}
+        onChange={setFilter}
+        ariaLabel={t("spaces.events.filterAria")}
+      />
 
       {/* Liste */}
       <div className="space-y-2">

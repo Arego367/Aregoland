@@ -1982,10 +1982,14 @@ function FromSpacesSection({
                       bei proofRequired läuft der Abschluss über Nachweis-Upload +
                       Verwalter-Akzeptanz, nicht über direktes Abhaken. */}
                   {task.status === "in_progress" && !task.proofRequired && (
+                    /* Fläche, Hover und Fokus-Ring kommen aus der Variante
+                       (`primary` ist die Vorgabe, 0.1.7) — vorher stand dieselbe
+                       Akzent-Fläche noch einmal von Hand daneben und hätte einen
+                       Umbau am Baustein nicht mitgemacht. */
                     <Button
                       size="sm"
                       onClick={() => onStatusChange(space.id, task.id, "done")}
-                      className="bg-accent hover:bg-accent focus-visible:ring-accent text-xs"
+                      className="text-xs"
                     >
                       {t("spaces.roomTasks.actionDone")}
                     </Button>
@@ -2574,13 +2578,20 @@ function ContainerBubble({
                     />
                   </div>
                 ) : (
-                  <button
-                    type="button"
+                  /* Eine Zeile anhängen ist eine leichte Aktion → `ghost`
+                     (0.1.7). Vorher nackte Akzent-Schrift ohne Fläche, deren
+                     `hover:text-accent` sich selbst setzte und darum nirgends
+                     eine Rückmeldung gab. Der gestrichelte Anlege-Knopf darunter
+                     (`AddEntryButton`, 0.4) ist eine andere Form und bleibt. */
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    block
                     onClick={() => setAdding(true)}
-                    className="flex items-center gap-2 px-2 py-1.5 text-sm text-accent hover:text-accent w-full text-start"
+                    className="justify-start"
                   >
-                    <Plus size={14} /> {t("day.addItem")}
-                  </button>
+                    <Plus size={14} aria-hidden="true" /> {t("day.addItem")}
+                  </Button>
                 )
               )}
               {onCreateEntry && createEntryLabel && (
@@ -3144,6 +3155,9 @@ function MultiTapCounter({
     onIncrement();
   };
 
+  // Beim Überfahren wird nur die Fläche kräftiger, nicht voll gefüllt — dieselbe
+  // Stufe wie die weiche Knopf-Variante (0.1.7). `hover:bg-accent` stand hier
+  // voll gedeckt unter `text-accent`: die Zahl verschwand beim Überfahren.
   return (
     <button
       type="button"
@@ -3154,7 +3168,7 @@ function MultiTapCounter({
       onTouchStart={(e) => { e.stopPropagation(); start(); }}
       onTouchEnd={cancel}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
-      className="mt-0.5 inline-flex items-center justify-center h-4 px-1.5 rounded-full text-[10px] font-bold bg-accent-soft border border-accent/30 text-accent shrink-0 hover:bg-accent"
+      className="mt-0.5 inline-flex items-center justify-center h-4 px-1.5 rounded-full text-[10px] font-bold bg-accent-soft border border-accent/30 text-accent shrink-0 hover:bg-accent/25"
       aria-label={t("day.multiTapIncrement")}
       title={`${t("day.multiTapIncrement")} · ${t("day.multiTapDecrement")}`}
     >
