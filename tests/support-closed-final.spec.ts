@@ -32,6 +32,13 @@ const ISSUE = 4242;
 /** Was der Nutzer geschrieben hat und was das Team geantwortet hat — bleibt lesbar. */
 const EIGENER_TEXT = "Der Anruf klingelt bei mir nicht.";
 const TEAM_TEXT = "Danke fuer die Meldung! Wir schauen uns das an.";
+/**
+ * Der Abschluss-Kommentar der Kommandozentrale, wie er im lokalen Speicher eines
+ * Anliegens liegt, das VOR dem Server-Filter abgerufen wurde: mit dem unsichtbaren
+ * Marker in der ersten Zeile. Der darf beim Anzeigen nicht durchschlagen.
+ */
+const ABSCHIED_TEXT = "Dieses Anliegen wurde automatisch geschlossen.";
+const ABSCHIED_MIT_MARKER = `<!-- al-closed-final -->\n${ABSCHIED_TEXT}`;
 
 type MountOptions = Parameters<typeof import("./support-attach-settings.mount")["mount"]>[0];
 
@@ -51,6 +58,9 @@ const ticketStorage = (finalClosed: boolean): Record<string, string> => ({
       messages: [
         { id: "me-1", from: "me", text: EIGENER_TEXT, ts: "2026-08-01T09:00:00.000Z" },
         { id: "7", from: "team", text: TEAM_TEXT, ts: "2026-08-01T10:00:00.000Z" },
+        ...(finalClosed
+          ? [{ id: "8", from: "team", text: ABSCHIED_MIT_MARKER, ts: "2026-08-01T11:00:00.000Z" }]
+          : []),
       ],
     },
   ]),
@@ -110,6 +120,13 @@ test.describe("990 — endgültig abgeschlossenes Anliegen", () => {
     // Regel 3 — der bisherige Verlauf steht vollständig da.
     await expect(page.getByText(EIGENER_TEXT)).toBeVisible();
     await expect(page.getByText(TEAM_TEXT)).toBeVisible();
+
+    // Der unsichtbare Marker aus dem Abschluss-Kommentar darf NIRGENDS auf dem Schirm
+    // stehen — die Sprechblase zeigt reinen Text, ein HTML-Kommentar verschwindet dort
+    // nicht von selbst. Der lesbare Satz daneben bleibt.
+    await expect(page.getByText(ABSCHIED_TEXT)).toBeVisible();
+    await expect(page.locator(`${HOST}`)).not.toContainText("al-closed-final");
+    await expect(page.locator(`${HOST}`)).not.toContainText("<!--");
 
     // Regel 2 — der Grund steht im Klartext da, ohne Fachwörter.
     const hinweis = page.getByText(/endgültig abgeschlossen/);

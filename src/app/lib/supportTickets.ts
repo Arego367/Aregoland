@@ -54,6 +54,26 @@ export type SupportTicket = {
   misses?: number;
 };
 
+/**
+ * 990 — Der unsichtbare Marker, mit dem die Kommandozentrale einen endgültigen
+ * Abschluss kennzeichnet. Er ist ein Merkmal für uns, nichts für den Nutzer.
+ *
+ * NICHT OFFENSICHTLICH, warum das hier nochmal steht: Der Server schneidet ihn beim
+ * Ausliefern schon heraus — aber Anliegen, die VOR dieser Änderung abgerufen wurden,
+ * tragen ihn noch im lokalen Speicher. Team-Antworten werden als REINER TEXT
+ * angezeigt (bewusst, siehe Sprechblase), ein HTML-Kommentar verschwindet dort also
+ * nicht von selbst: er stünde wörtlich in der Blase. Darum wird beim Anzeigen
+ * nochmal gefiltert.
+ *
+ * Toleranz wie auf beiden anderen Seiten (Signaling-Server, Kommandozentrale):
+ * Leerraum und Groß/Klein egal.
+ */
+const SUPPORT_FINAL_MARKER = /<!--\s*al-closed-final\s*-->/gi;
+
+/** Den Endgültig-Marker aus einem Text entfernen — für die Anzeige. */
+export const stripSupportFinalMarker = (text: string): string =>
+  text.replace(SUPPORT_FINAL_MARKER, "").trim();
+
 export const SUPPORT_TICKETS_KEY = "aregoland_support_tickets";
 const LEGACY_TICKET_KEY = "aregoland_support_ticket";
 

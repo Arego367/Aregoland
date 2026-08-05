@@ -27,6 +27,7 @@ import {
   markSupportTicketRead,
   notifySupportUnreadChanged,
   noteSupportTicketChecked,
+  stripSupportFinalMarker,
 } from "@/app/lib/supportTickets";
 import TextField from "./TextField";
 import CollapsibleSection from "./CollapsibleSection";
@@ -723,7 +724,12 @@ export default function SupportChatTab({
                             kontrollieren. Ein nicht-klickbarer Link lockt niemanden auf eine
                             Betrugsseite; darum wird hier bewusst nicht formatiert
                             (0 App Modul.md 0.1.28). */}
-                        <div className="whitespace-pre-wrap">{m.text}</div>
+                        {/* 990: Der Endgültig-Marker wird beim Anzeigen weggeschnitten.
+                            Neue Antworten kommen schon ohne ihn (der Server filtert),
+                            Anliegen aus der Zeit davor liegen aber noch MIT ihm im
+                            lokalen Speicher — und hier steht reiner Text, ein HTML-
+                            Kommentar verschwindet also nicht von selbst. */}
+                        <div className="whitespace-pre-wrap">{stripSupportFinalMarker(m.text)}</div>
                         {/* 657b: Zeitstempel wie im Messenger — Uhrzeit, plus Datum wenn
                             nicht von heute. `title`/`aria-label` tragen den vollen Zeitpunkt
                             für Screenreader. */}

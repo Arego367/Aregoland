@@ -104,7 +104,7 @@ import {
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate } from 'crypto';
 import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 // 990 — Erkennung „Anliegen endgültig abgeschlossen" (siehe support-final.js).
-import { supportTicketFinalClosed } from './support-final.js';
+import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-final.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -10928,9 +10928,13 @@ const server = createServer(async (req, res) => {
       // Beiträge; limit großzügig gesetzt).
       const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments?limit=50`, { headers: authHeaders });
       const comments = cRes.ok ? await cRes.json() : [];
+      // 990: Der Endgültig-Marker wird hier herausgeschnitten — er ist ein Merkmal für
+      // uns, nichts für den Nutzer. Die App zeigt Team-Antworten als REINEN TEXT, ein
+      // HTML-Kommentar stünde dort also wörtlich in der Sprechblase. Beurteilt wird
+      // weiter unten auf den ROHEN `comments` (dort steckt der Marker noch drin).
       const replies = (Array.isArray(comments) ? comments : [])
         .filter(c => !String(c.body || '').includes(SUPPORT_USER_MARKER))
-        .map(c => ({ id: c.id, body: String(c.body || '').trim(), created_at: c.created_at }))
+        .map(c => ({ id: c.id, body: stripSupportFinalMarker(c.body), created_at: c.created_at }))
         .filter(c => c.body.length > 0);
 
       // 990 — `final` sagt der App, ob dieses Anliegen ENDGÜLTIG zu ist (Abschluss-
