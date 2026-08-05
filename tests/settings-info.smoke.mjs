@@ -1,7 +1,7 @@
 // Unit-Tests für den Einstellungs-Sammler (diagnostics.ts, getSettingsInfo/buildSettingsBlock).
 //
 // Der Sammler legt die Schalter-Stellungen des Nutzers einem Support-Anliegen bei.
-// Zwei Zusagen müssen dabei halten, und beide sind still brechbar:
+// Drei Zusagen müssen dabei halten, und alle drei sind still brechbar:
 //
 //   • POSITIV-LISTE: Nur ausbuchstabierte Zeilen gehen mit. Der Test füllt den
 //     Speicher mit realistischen Einstellungen, in denen überall Kennungen und
@@ -12,6 +12,12 @@
 //   • „(Standard)“-Marke: Eine nie angefasste Einstellung muss als Standard
 //     markiert sein, eine bewusst gesetzte NICHT — sonst kann der Support nicht
 //     unterscheiden, ob ein „aus“ gewollt war oder nur nie eingeschaltet wurde.
+//   • KEIN KIND ERKENNBAR: Aus dem Block darf sich nicht ablesen lassen, ob das
+//     Konto einem Kind gehört. Das Heikle ist nicht der Wert, sondern die
+//     STRUKTUR — eine Zeile, die nur bei Kindern (oder nur bei Erwachsenen)
+//     auftaucht, verrät genauso viel wie ihr Inhalt, und auch die Standard-Marke
+//     kann verraten, wenn ihr Vergleichswert am Konto-Typ hängt. Der Test
+//     vergleicht darum den ganzen Zeilen-Aufbau Kind gegen Erwachsen.
 //
 // Läuft als:  npx tsx tests/settings-info.smoke.mjs
 
@@ -111,7 +117,6 @@ ok(rowFor(rows, "Nachrichten")?.value === "aus", "Nachrichten: aus wird gemeldet
 ok(rowFor(rows, "Ton")?.value === "aus", "Ton: aus wird gemeldet");
 ok(rowFor(rows, "Weck-Meldung je Art")?.value === "alle an", "Weck-Arten unangetastet → alle an");
 ok(rowFor(rows, "Push-Trigger (Aufgaben & Listen)")?.value === "aus: Aufgabe erledigt", "Push-Trigger nennt nur den ausgeschalteten");
-ok(rowFor(rows, "FSK-Stufe")?.value === "FSK 16", "FSK-Stufe wird gemeldet");
 ok(rowFor(rows, "Erscheinungsbild")?.value === "hell", "Erscheinungsbild wird gemeldet");
 ok(rowFor(rows, "Schriftgröße")?.value === "groß", "Schriftgröße auf deutsch");
 ok(rowFor(rows, "Startbildschirm")?.value === "Menschen", "Startbildschirm auf deutsch");
@@ -136,29 +141,71 @@ const emptyRows = getSettingsInfo();
 const emptyBlock = buildSettingsBlock();
 ok(emptyRows.length > 0, "Leerer Speicher liefert trotzdem die volle Liste");
 ok(
-  emptyRows.filter((r) => !r.isDefault).every((r) => ["System-Berechtigung", "Weck-Kanal", "Kind-Konto"].includes(r.label)),
+  emptyRows.filter((r) => !r.isDefault).every((r) => ["System-Berechtigung", "Weck-Kanal"].includes(r.label)),
   "Ohne gespeicherte Wahl ist alles als Standard markiert (außer System-Zuständen)",
 );
 ok(emptyBlock.includes("Häuser stummgeschaltet: 0 von 0 (Standard)"), "Ohne Häuser: 0 von 0");
 ok(emptyBlock.includes("Speicher-Limit: unbegrenzt (Standard)"), "Ohne Limit: unbegrenzt");
 
-// ── 6. Kind-Konto: Verwalter-Sperren nur als Kategorie ──────────────────────
-put("aregoland_identity", { deviceId: POISON.deviceId, is_child: true, guardians: [{ id: POISON.contactId, name: POISON.displayName }] });
-put("aregoland_fsk", { level: 6, verified: true, method: "parent" });
-put("aregoland_child_world_mode", "off");
-put("aregoland_child_room_likes", "false"); // "true" hieße freigegeben — hier: Verwalter hat NICHT freigegeben
-put("aregoland_child_settings", { calls_enabled: false, visibleSpaceIds: [POISON.spaceId] });
-const childRows = getSettingsInfo();
-const childBlock = buildSettingsBlock();
-ok(rowFor(childRows, "Kind-Konto")?.value === "ja", "Kind-Konto erkannt");
-ok(rowFor(childRows, "Anrufe fürs Kind erlaubt")?.value === "aus", "Verwalter-Sperre Anrufe sichtbar");
-ok(
-  rowFor(childRows, "Fürs Kind gesperrt")?.value === "Gefällt-mir, Welt (aus), Anrufe, Links",
-  "Sperren nur als Kategorie",
+// ── 6. Kind-Konto ist NICHT erkennbar ───────────────────────────────────────
+// Aras (959d): „Nimm auch FSK Stufe raus, das kann man identifizieren ob es ein
+// Kind ist oder nicht." Geprüft wird das Prinzip, nicht die eine Zeile: derselbe
+// Speicher-Zustand einmal als Erwachsener und einmal als Kind (mit allem, was ein
+// Verwalter zustellen kann) muss denselben BLOCK-AUFBAU liefern.
+const asAccount = (identity, extra = {}) => {
+  store.clear();
+  put("aregoland_identity", identity);
+  put("aregoland_notifications", { messages: false });
+  put("aregoland_spaces", [{ id: "s-1", name: POISON.spaceName }]);
+  for (const [k, v] of Object.entries(extra)) put(k, v);
+  return { rows: getSettingsInfo(), block: buildSettingsBlock() };
+};
+
+const adult = asAccount({ deviceId: POISON.deviceId, is_child: false });
+// Ein Kind mit FSK 6, gesperrter Welt, verbotenen Anrufen und Verwalter-Links —
+// also allem, was früher eine eigene Zeile oder einen Zusatz erzeugt hat.
+const child = asAccount(
+  { deviceId: POISON.deviceId, is_child: true, guardians: [{ id: POISON.contactId, name: POISON.displayName }] },
+  {
+    aregoland_fsk: { level: 6, verified: true, method: "parent" },
+    aregoland_child_world_mode: "off",
+    aregoland_child_room_likes: "false",
+    aregoland_child_settings: { calls_enabled: false, visibleSpaceIds: [POISON.spaceId] },
+    aregoland_child_allow_links: "true",
+  },
 );
-ok(rowFor(childRows, "Push (Hauptschalter)")?.value === "aus", "Kind-Standard: Push aus (EU-Leitlinie)");
+
+const shape = (rows) => rows.map((r) => `${r.group}|${r.label}`).join("\n");
+ok(shape(child.rows) === shape(adult.rows), "Kind und Erwachsener haben denselben Zeilen-Aufbau");
+ok(
+  child.block.split("\n").filter((l) => l.startsWith("— ")).join() ===
+    adult.block.split("\n").filter((l) => l.startsWith("— ")).join(),
+  "Kind und Erwachsener haben dieselben Gruppen",
+);
+ok(!child.rows.some((r) => r.group === "account"), "Die Gruppe Konto gibt es nicht mehr");
+
+// Kein Wort, an dem ein Kind hängt — weder Zeile noch Zusatz.
+for (const trace of ["FSK", "Kind", "Verwalter", "gesperrt", "Gefällt-mir", "eingeschränkt"]) {
+  ok(!child.block.includes(trace), `Kind-Spur bleibt draußen: ${trace}`);
+}
+
+// Die Standard-Marke darf nicht verraten: bei Kind-Konten ist Push-aus der
+// eingebaute Default. Hinge der Vergleichswert daran, hiesse "Push: aus
+// (Standard)" zwangsläufig Kind — die Marke selbst wäre der Verräter.
+const childPush = rowFor(child.rows, "Push (Hauptschalter)");
+ok(childPush?.value === "aus", "Kind-Default Push aus wird als Wert gemeldet");
+ok(childPush?.isDefault === false, "Push-Zeile trägt beim Kind KEINE Standard-Marke");
+ok(!child.block.includes("Push (Hauptschalter): aus (Standard)"), "Push-Standard-Marke verrät kein Kind");
+// Gegenprobe, dass die Marke überhaupt noch etwas misst: beim Erwachsenen mit
+// unangetastetem Push steht sie.
+ok(
+  adult.block.includes("Push (Hauptschalter): an (Standard)"),
+  "Beim Erwachsenen bleibt die Push-Standard-Marke erhalten",
+);
+
+// Und weiterhin keine Kennungen — auch nicht die des Verwalters.
 for (const [name, value] of Object.entries(POISON)) {
-  ok(!childBlock.includes(value), `Kind-Konto — Gift-Wert bleibt draußen: ${name}`);
+  ok(!child.block.includes(value), `Kind-Konto — Gift-Wert bleibt draußen: ${name}`);
 }
 
 // ── 7. „(Standard)" überlebt das Schreiben GANZER Objekte ───────────────────

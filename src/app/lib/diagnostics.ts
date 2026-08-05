@@ -70,12 +70,7 @@ import {
 // 959 — Quellen des Einstellungs-Sammlers ({@link getSettingsInfo}). Bewusst die
 // vorhandenen Loader, nicht roher localStorage-Zugriff: sie kennen Standardwerte,
 // Normalisierung und Verwalter-Vorrang (z.B. getRoomFloatingSettings, areLinksAllowed).
-import {
-  loadNotifSettings,
-  defaultPushEnabled,
-  NOTIF_SETTINGS_DEFAULTS,
-  type NotifSettings,
-} from "@/app/lib/notif-settings";
+import { loadNotifSettings, NOTIF_SETTINGS_DEFAULTS, type NotifSettings } from "@/app/lib/notif-settings";
 import {
   loadPushTriggerSettings,
   PUSH_TRIGGER_DEFAULTS,
@@ -83,15 +78,7 @@ import {
 } from "@/app/lib/push-triggers";
 import { getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
 import { getHelperConfig, listEnabledHelperSpaces } from "@/app/lib/space-helper";
-import {
-  isChildAccount,
-  loadChildCallsEnabled,
-  loadChildWorldMode,
-  loadFskLevel,
-  areChildRoomLikesBlocked,
-  CHILD_ALLOW_LINKS_KEY,
-} from "@/app/lib/child-lock";
-import { areLinksAllowed, isLinksLockedByGuardian } from "@/app/lib/allow-links";
+import { areLinksAllowed } from "@/app/lib/allow-links";
 import { isLinkSafetyEnabled } from "@/app/lib/link-safety";
 import { loadDiscoverableFields, DISCOVERABLE_KEY } from "@/app/lib/directory";
 import { loadStorageLimit, formatBytes } from "@/app/lib/storage-limit";
@@ -632,6 +619,20 @@ function storagePersistLine(): string {
  * was mitgeht" wirklich, was es sagt. Über i18n übersetzte Labels würden die
  * Vorschau vom tatsächlich Gesendeten trennen — und der Support liest deutsch.
  *
+ * NICHTS, WORAN MAN EIN KIND-KONTO ERKENNT (Aras). Kein FSK-Wert, kein
+ * „Kind-Konto ja/nein", keine Verwalter-Sperren, kein „vom Verwalter gesetzt".
+ * Der Sammler fasst dafür GAR KEIN Kind-Merkmal mehr an (kein Import aus
+ * `child-lock`) — was nicht gelesen wird, kann nicht rausrutschen.
+ *
+ * Das Heikle dabei: ABWESENHEIT verrät genauso viel wie ein Wert. Eine Zeile, die
+ * nur bei Erwachsenen steht (oder nur bei Kindern), sagt dasselbe wie ihr Inhalt.
+ * Der Block hat darum bei JEDEM Konto denselben Zeilen-Aufbau — gleiche Gruppen,
+ * gleiche Zeilen, gleiche Reihenfolge; nur die Werte dürfen sich unterscheiden.
+ * Eine neue Zeile also NIE in ein `if` hängen. Dieselbe Falle steckt in der
+ * „(Standard)"-Marke: ihr Vergleichswert darf nicht vom Konto-Typ abhängen (siehe
+ * Push-Hauptschalter). Preis, den Aras kennt: bei einem Kind sieht der Support
+ * nicht mehr, ob der Verwalter etwas gesperrt hat.
+ *
  * KEIN NETZ, KEIN SERVER: alles kommt aus dem localStorage dieses Geräts bzw. aus
  * Browser-Zuständen (Berechtigung, Hülle). Der Sammler schreibt nichts.
  */
@@ -639,9 +640,9 @@ function storagePersistLine(): string {
 /** Marker-/Trenn-Kopf des Einstellungs-Blocks (auch De-Dupe-Marker). */
 export const SETTINGS_INFO_MARKER = "════ Meine Einstellungen (ohne persönliche Kennungen) ════";
 
-// Schlüssel ohne eigene exportierte Konstante in ihrem Modul — hier benannt, damit
-// die „(Standard)"-Erkennung sie prüfen kann. Wird einer davon umbenannt, meldet
-// diese Liste den Wert danach als Standard; die Herkunft steht deshalb dabei.
+// Schlüssel, die hier roh gelesen werden (ihr Modul führt keine exportierte
+// Konstante). Wird einer davon umbenannt, meldet die Liste still den Standard —
+// die Herkunft steht deshalb dabei.
 /** Profil-Sichtbarkeit (`MenschenSettingsTab.tsx`, `loadPrivacyVisibility`). */
 const PRIVACY_VISIBILITY_KEY = "aregoland_privacy_visibility";
 /** Wolke-Sicherung an/aus (`cloud-backup-engine.ts`, `isCloudBackupEnabled`). */
@@ -661,7 +662,6 @@ export type SettingsGroupId =
   | "calls"
   | "links"
   | "visibility"
-  | "account"
   | "storage"
   | "display";
 
@@ -671,7 +671,6 @@ export const SETTINGS_GROUPS: ReadonlyArray<{ id: SettingsGroupId; title: string
   { id: "calls", title: "Anrufe & Netz" },
   { id: "links", title: "Links" },
   { id: "visibility", title: "Sichtbarkeit" },
-  { id: "account", title: "Konto" },
   { id: "storage", title: "Speicher & Wolke" },
   { id: "display", title: "Darstellung" },
 ];
@@ -680,7 +679,7 @@ export interface SettingsInfoRow {
   group: SettingsGroupId;
   /** Deutsches Label — steht so in der Liste UND im gesendeten Block. */
   label: string;
-  /** Fertiger Wert-Text ("an", "aus", "FSK 12", "2 von 7 Häusern stumm"). */
+  /** Fertiger Wert-Text ("an", "aus", "2 von 7 Häusern stumm"). */
   value: string;
   /**
    * true = der Nutzer hat diese Einstellung nie angefasst, der Wert ist der
@@ -703,15 +702,6 @@ function readStoredObject(key: string): Record<string, unknown> | null {
       : null;
   } catch {
     return null;
-  }
-}
-
-/** Steht dieser Schlüssel überhaupt im Speicher? Nein = der Standard greift. */
-function isStoredKey(key: string): boolean {
-  try {
-    return localStorage.getItem(key) !== null;
-  } catch {
-    return false;
   }
 }
 
@@ -882,7 +872,12 @@ export function getSettingsInfo(): SettingsInfoRow[] {
 
   // ── Benachrichtigungen ──────────────────────────────────────────────────────
   const notif = loadNotifSettings();
-  add("notifications", "Push (Hauptschalter)", onOff(notif.push), onOff(defaultPushEnabled()));
+  // Vergleichswert bewusst FEST (nicht `defaultPushEnabled()`): der echte Default
+  // hängt am Konto-Typ (Kind aus, Erwachsen an). Mit ihm hieße „Push: aus
+  // (Standard)" zwangsläufig Kind-Konto und „Push: aus" ohne Marke Erwachsener —
+  // die Marke selbst wäre der Verräter. So trägt nur „an" die Marke, und ein
+  // „aus" sieht bei jedem Konto gleich aus.
+  add("notifications", "Push (Hauptschalter)", onOff(notif.push), onOff(NOTIF_SETTINGS_DEFAULTS.push));
   add("notifications", "Nachrichten", onOff(notif.messages), onOff(NOTIF_SETTINGS_DEFAULTS.messages));
   add("notifications", "Anrufe", onOff(notif.calls), onOff(NOTIF_SETTINGS_DEFAULTS.calls));
   add("notifications", "Ton", onOff(notif.sounds), onOff(NOTIF_SETTINGS_DEFAULTS.sounds));
@@ -935,12 +930,6 @@ export function getSettingsInfo(): SettingsInfoRow[] {
   add("notifications", "Häuser stummgeschaltet", `${spaces.muted} von ${spaces.total}`, `0 von ${spaces.total}`);
 
   // ── Anrufe & Netz ───────────────────────────────────────────────────────────
-  const isChild = isChildAccount();
-  if (isChild) {
-    // Nur beim Kind-Konto sinnvoll: beim Erwachsenen gibt es keinen Verwalter-Wert.
-    // Ohne zugestellten Wert gilt „erlaubt" (fail-open, wie areChildCallsBlocked).
-    add("calls", "Anrufe fürs Kind erlaubt", loadChildCallsEnabled() === false ? "aus" : "an", "an");
-  }
   const helperSpaces = listEnabledHelperSpaces();
   add("calls", "Netzwerk-Helfer aktiv", inHouses(helperSpaces.length), inHouses(0));
   // Nur die ANZAHL der Häuser mit erlaubtem Mobilfunk-Relay, nie welche.
@@ -948,16 +937,11 @@ export function getSettingsInfo(): SettingsInfoRow[] {
   add("calls", "Mobilfunk-Relay erlaubt", inHouses(relaySpaces.length), inHouses(0));
 
   // ── Links ───────────────────────────────────────────────────────────────────
-  // „vom Verwalter gesetzt" nur, wenn der Verwalter WIRKLICH einen Wert
-  // zugestellt hat. Sonst behauptete die Zeile bei jedem gesperrten Kind eine
-  // Verwalter-Entscheidung, die es nie gab (der Wert ist dann nur der Default).
-  const linksFromGuardian = isLinksLockedByGuardian() && isStoredKey(CHILD_ALLOW_LINKS_KEY);
-  add(
-    "links",
-    "Links erlauben",
-    `${onOff(areLinksAllowed())}${linksFromGuardian ? " (vom Verwalter gesetzt)" : ""}`,
-    "aus",
-  );
+  // Nur an/aus. Der frühere Zusatz „(vom Verwalter gesetzt)" ist raus: er stand
+  // ausschließlich bei Kind-Konten und war damit ein Kind-Verräter. Welche Quelle
+  // den Wert liefert (Selbst-Wert oder Verwalter), entscheidet `areLinksAllowed`
+  // intern — nach außen sieht die Zeile bei jedem Konto gleich aus.
+  add("links", "Links erlauben", onOff(areLinksAllowed()), "aus");
   add("links", "Links auf Gefahren prüfen", onOff(isLinkSafetyEnabled()), "aus");
 
   // ── Sichtbarkeit ────────────────────────────────────────────────────────────
@@ -995,24 +979,6 @@ export function getSettingsInfo(): SettingsInfoRow[] {
     }),
     privacyLine((_field, fallback) => VISIBILITY_LABELS[fallback]),
   );
-
-  // ── Konto ───────────────────────────────────────────────────────────────────
-  add("account", "Kind-Konto", isChild ? "ja" : "nein", null);
-  add("account", "FSK-Stufe", `FSK ${loadFskLevel()}`, "FSK 0");
-  if (isChild) {
-    // Nur die KATEGORIE einer Sperre, nie wer sie gesetzt hat. Bewusst „fürs
-    // Kind gesperrt" und nicht „vom Verwalter gesperrt": ein Teil davon ist der
-    // eingebaute Schutz-Standard (Gefällt-mir und Links sind fürs gesperrte Kind
-    // von Haus aus zu), nicht die Entscheidung eines Verwalters. Die Zeile sagt,
-    // was WIRKT — das sucht der Support.
-    const blocked: string[] = [];
-    if (areChildRoomLikesBlocked()) blocked.push("Gefällt-mir");
-    const world = loadChildWorldMode();
-    if (world !== "on") blocked.push(`Welt (${world === "off" ? "aus" : "eingeschränkt"})`);
-    if (loadChildCallsEnabled() === false) blocked.push("Anrufe");
-    if (isLinksLockedByGuardian() && !areLinksAllowed()) blocked.push("Links");
-    add("account", "Fürs Kind gesperrt", blocked.length ? blocked.join(", ") : "nichts", null);
-  }
 
   // ── Speicher & Wolke ────────────────────────────────────────────────────────
   const limit = loadStorageLimit();

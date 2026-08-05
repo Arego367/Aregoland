@@ -121,6 +121,16 @@ test.describe("Support-Chat: „Meine Einstellungen beilegen“", () => {
     expect(shown, "Haus-Name auf dem Schirm").not.toContain("Familie Geheimhaus");
     expect(attached).toContain("Häuser stummgeschaltet: 1 von 1");
 
+    // ── Kein Kind erkennbar (959d): die FSK-Stufe liegt im Speicher, darf aber
+    // weder im Anhang noch auf dem Schirm auftauchen — genauso wenig wie irgendein
+    // anderes Kind-Merkmal. Den vollständigen Beweis (gleicher Zeilen-Aufbau bei
+    // Kind und Erwachsenem) führt tests/settings-info.smoke.mjs; hier zählt, dass
+    // die Zusage auch am echt gerenderten Bildschirm hält.
+    for (const trace of ["FSK", "Kind", "Verwalter"]) {
+      expect(attached, `Kind-Spur im Anhang: ${trace}`).not.toContain(trace);
+      expect(shown, `Kind-Spur auf dem Schirm: ${trace}`).not.toContain(trace);
+    }
+
     // ── Punkt 3: zählt in der Kopfzeile mit.
     // Die Zahl steht zweimal da (Kurz-Stand in der Titelzeile + Satz darunter);
     // hier die aufgeklappte Fassung, damit der Treffer eindeutig ist.
