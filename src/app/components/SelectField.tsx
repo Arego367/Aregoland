@@ -114,7 +114,7 @@ export default function SelectField<V extends string | number>({
           // Mindestbreite = Breite des Feldes (statt der 220 px des Menüs), damit
           // ein schmales Feld in einer dichten Zeile die Liste nicht aufbläht.
           className={cn(
-            menuContentClass("dropdown"),
+            menuContentClass(),
             "min-w-[var(--radix-dropdown-menu-trigger-width)]",
           )}
         >

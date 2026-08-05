@@ -347,3 +347,97 @@ test.describe('Aufklapp-Bereich, Variante inline (0.1.36)', () => {
     expect(box!.height, 'Aufklapp-Kopf unter 44 px hoch').toBeGreaterThanOrEqual(44);
   });
 });
+
+/**
+ * Das Halte-Menü (0.1.33) — dasselbe Menü, anderer Auslöser.
+ *
+ * Warum es diese Gruppe gibt: Der Auslöser ist Eigenbau. Radix' fertiges
+ * Kontextmenü hängt sich an den DRUCKPUNKT und legt sich an dessen seitliche
+ * Kante; wo dort weder rechts noch links Platz ist, fällt es aus dem Fenster,
+ * und das waagerechte Zurückschieben ist bei einer seitlichen Kante genau die
+ * Achse, die Radix abschaltet. Auf 390 px traf das jeden Druck zwischen etwa
+ * x=169 und x=221 — die Mitte einer Zeile über die volle Breite. Das Menü hängt
+ * darum jetzt am ELEMENT und an dessen Unterkante.
+ *
+ * Der Preis: Radix' Aufklapp-Menü geht von sich aus schon auf einen KURZEN
+ * Druck auf. Dass das abgeschaltet bleibt, ist der wichtigste Test hier — sonst
+ * öffnet jeder Tipp auf eine Aufgaben-Zeile das Menü statt der Aufgabe.
+ */
+test.describe('Halte-Menü (0.1.33)', () => {
+  const ROW = `${HOST} [aria-label="Zeile 2 oeffnen"]`;
+
+  /** Drücken und liegen lassen — als Finger, denn nur der löst das Halten aus. */
+  async function halten(page: Page, ms = 900): Promise<void> {
+    const ziel = page.locator(ROW);
+    const box = await ziel.boundingBox();
+    expect(box, 'Zeile nicht gefunden').not.toBeNull();
+    const finger = {
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+      button: 0,
+      clientX: Math.round(box!.x + box!.width / 2),
+      clientY: Math.round(box!.y + box!.height / 2),
+    };
+    await ziel.dispatchEvent('pointerdown', { ...finger, buttons: 1 });
+    await page.waitForTimeout(ms);
+    await ziel.dispatchEvent('pointerup', { ...finger, buttons: 0 });
+    await page.waitForTimeout(300);
+  }
+
+  test('langes Drücken öffnet es und der Eintrag löst aus', async ({ page }) => {
+    await mount(page);
+    await halten(page);
+
+    await page.getByRole('menuitem', { name: 'Antworten' }).click();
+    expect(await fired(page)).toEqual(['hold:reply']);
+  });
+
+  test('ein Tipp öffnet es NICHT — er bedient die Zeile', async ({ page }) => {
+    await mount(page);
+    // Kurz drücken und gleich loslassen: das ist die normale Bedienung. Ginge
+    // hier das Menü auf, waere jede Zeile der App unbenutzbar geworden.
+    await halten(page, 120);
+
+    expect(
+      await page.getByRole('menuitem').count(),
+      'ein kurzer Tipp hat das Halte-Menü geöffnet',
+    ).toBe(0);
+    // Und der Knopf IN der Zeile tut weiter, was er soll.
+    await page.locator(ROW).click();
+    expect(await fired(page)).toEqual(['row:open']);
+  });
+
+  test('Rechtsklick öffnet es — der Weg mit der Maus', async ({ page }) => {
+    await mount(page);
+    await page.locator(ROW).click({ button: 'right' });
+
+    await expect(page.getByRole('menuitem', { name: 'Antworten' })).toBeVisible();
+  });
+
+  test('eine gehaltene Maustaste öffnet es nicht', async ({ page }) => {
+    await mount(page);
+    const box = await page.locator(ROW).boundingBox();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(900);
+    await page.mouse.up();
+
+    // Mit der Maus ist der Rechtsklick der Weg; ein gehaltener Linksklick ist
+    // beim Markieren von Text ganz normal und darf nichts aufklappen.
+    expect(await page.getByRole('menuitem').count(), 'gehaltene Maustaste hat aufgeklappt').toBe(0);
+  });
+
+  test('auf Handy-Breite bleibt es im Fenster', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mount(page);
+    await halten(page);
+
+    const flaeche = page.getByRole('menu');
+    await expect(flaeche).toBeVisible();
+    const box = await stableBoundingBox(flaeche);
+    // Der alte Bau lag hier bei x=-15 und schnitt die Einträge links ab.
+    expect(box.x, 'Menü ragt über den linken Fensterrand').toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, 'Menü ragt über den rechten Fensterrand').toBeLessThanOrEqual(390);
+  });
+});

@@ -13,7 +13,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Trash2, Pencil } from 'lucide-react';
 import SelectField from '@/app/components/SelectField';
-import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
+import AppMenu, { AppContextMenu, AppMenuDotsButton } from '@/app/components/AppMenu';
 import MultiSelect from '@/app/components/MultiSelect';
 import CollapsibleSection from '@/app/components/CollapsibleSection';
 import i18n from '@/i18n/i18n';
@@ -73,6 +73,27 @@ function Harness() {
         },
       ],
     }),
+    // Das Halte-Menü (0.1.33) an einer Zeile ueber die volle Breite — genau die
+    // Form, in der es in der Tages-Ansicht und im Chat haengt. Der Knopf DARIN
+    // ist Absicht: ein Tipp auf ihn muss die Zeile oeffnen und NICHT das Menue.
+    React.createElement(
+      AppContextMenu,
+      {
+        actions: [
+          { id: 'reply', label: 'Antworten', icon: Pencil, onClick: () => fired.push('hold:reply') },
+          { id: 'remove', label: 'Entfernen', icon: Trash2, danger: true, onClick: () => fired.push('hold:remove') },
+        ],
+      },
+      React.createElement(
+        'div',
+        { style: { display: 'flex', width: 300, padding: 8 } },
+        React.createElement(
+          'button',
+          { type: 'button', 'aria-label': 'Zeile 2 oeffnen', onClick: () => fired.push('row:open') },
+          'Zeile 2',
+        ),
+      ),
+    ),
     React.createElement(MultiSelect, {
       value: days,
       onChange: (v: string[]) => {

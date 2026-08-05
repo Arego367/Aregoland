@@ -1,7 +1,6 @@
-import { forwardRef, type ReactNode } from "react";
+import { forwardRef, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, MoreVertical } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import * as ContextMenu from "@radix-ui/react-context-menu";
 import Button from "./Button";
 import { cn } from "./ui/utils";
 
@@ -54,20 +53,18 @@ export interface AppMenuAction {
 }
 
 /**
- * Fläche des Menüs. `kind` wählt nur die passende Radix-Höhen-Variable —
- * Aufklapp-Menü und Halte-Menü sehen identisch aus.
+ * Fläche des Menüs — eine für alle. Aufklapp-Menü und Halte-Menü sind
+ * dasselbe Radix-Menü, also gibt es auch nur EINE Höhen-Variable.
  *
  * `z-[71]`: ein Menü liegt IMMER über dem, was es geöffnet hat — auch über
  * einem gestapelten Blatt (`AppDialog` layer="stacked", z-[70]), aus dem heraus
  * es aufgeht. Gleichzeitig bleibt es UNTER dem Sicherheits-Tor (z-[75]) und dem
  * Sperr-Schirm (z-[80]): erst entsperren, dann bedienen.
  */
-export function menuContentClass(kind: "dropdown" | "context", className?: string) {
+export function menuContentClass(className?: string) {
   return cn(
     "min-w-[220px] overflow-y-auto bg-surface rounded-xl shadow-2xl p-2 border border-line z-[71]",
-    kind === "dropdown"
-      ? "max-h-[var(--radix-dropdown-menu-content-available-height)]"
-      : "max-h-[var(--radix-context-menu-content-available-height)]",
+    "max-h-[var(--radix-dropdown-menu-content-available-height)]",
     className,
   );
 }
@@ -85,31 +82,9 @@ function itemToneClass(action: AppMenuAction) {
   return "text-fg data-[highlighted]:bg-accent data-[highlighted]:text-accent-fg";
 }
 
-/** Die Radix-Bausteine — identisch benannt bei Aufklapp- und Halte-Menü. */
-interface MenuPrimitives {
-  Item: React.ElementType<any>;
-  Separator: React.ElementType<any>;
-  Label: React.ElementType<any>;
-  Group: React.ElementType<any>;
-}
-
-const DROPDOWN_PARTS: MenuPrimitives = {
-  Item: DropdownMenu.Item,
-  Separator: DropdownMenu.Separator,
-  Label: DropdownMenu.Label,
-  Group: DropdownMenu.Group,
-};
-
-const CONTEXT_PARTS: MenuPrimitives = {
-  Item: ContextMenu.Item,
-  Separator: ContextMenu.Separator,
-  Label: ContextMenu.Label,
-  Group: ContextMenu.Group,
-};
-
 /** Rendert eine Aktion als Menü-Eintrag — rekursiv für Gruppen. */
-function MenuAction({ action, parts }: { action: AppMenuAction; parts: MenuPrimitives }) {
-  const { Item, Separator, Label, Group } = parts;
+function MenuAction({ action }: { action: AppMenuAction }) {
+  const { Item, Separator, Label, Group } = DropdownMenu;
   const Icon = action.icon;
   const sep = action.separatorBefore ? <Separator className="h-px bg-line my-1" /> : null;
 
@@ -126,7 +101,7 @@ function MenuAction({ action, parts }: { action: AppMenuAction; parts: MenuPrimi
             <span>{action.label}</span>
           </Label>
           {action.submenu.map((sub) => (
-            <MenuAction key={sub.id} action={sub} parts={parts} />
+            <MenuAction key={sub.id} action={sub} />
           ))}
         </Group>
       </>
@@ -168,18 +143,11 @@ function MenuAction({ action, parts }: { action: AppMenuAction; parts: MenuPrimi
 }
 
 /** Eine Liste Aktionen als Menü-Einträge — gemeinsam für Aufklapp- und Halte-Menü. */
-function MenuActions({
-  actions,
-  kind = "dropdown",
-}: {
-  actions: AppMenuAction[];
-  kind?: "dropdown" | "context";
-}) {
-  const parts = kind === "context" ? CONTEXT_PARTS : DROPDOWN_PARTS;
+function MenuActions({ actions }: { actions: AppMenuAction[] }) {
   return (
     <>
       {actions.map((action) => (
-        <MenuAction key={action.id} action={action} parts={parts} />
+        <MenuAction key={action.id} action={action} />
       ))}
     </>
   );
@@ -221,7 +189,7 @@ export default function AppMenu({
           side={side}
           sideOffset={sideOffset}
           collisionPadding={12}
-          className={menuContentClass("dropdown", contentClassName)}
+          className={menuContentClass(contentClassName)}
         >
           {label && (
             <DropdownMenu.Label className="px-2 py-2 text-xs font-semibold text-fg-muted uppercase tracking-wider">
@@ -235,10 +203,48 @@ export default function AppMenu({
   );
 }
 
+/** Wie lange der Finger liegen bleiben muss, bis das Halte-Menü aufgeht. */
+const HOLD_MS = 700;
+
+/**
+ * Nur Finger und Stift lösen das Halten aus — mit der Maus ist der Rechtsklick
+ * der Weg. Eine gehaltene Maustaste klappt bewusst nichts auf.
+ */
+function whenTouchOrPen(handler: () => void) {
+  return (event: React.PointerEvent) => {
+    if (event.pointerType !== "mouse") handler();
+  };
+}
+
 /**
  * Das Halte-/Rechtsklick-Menü — gleiche Fläche, gleiche Einträge wie das
  * Aufklapp-Menü, nur ein anderer Auslöser (langes Drücken bzw. Rechtsklick auf
  * den umschlossenen Inhalt).
+ *
+ * **Warum das Aufklapp-Menü darunter liegt und nicht Radix' Kontextmenü.**
+ * Radix' Kontextmenü hängt sich an den DRUCKPUNKT — einen Anker ohne Breite und
+ * Höhe — und legt sich fest an dessen SEITLICHE Kante (`side: "right"`, im
+ * Fremd-Code fest verdrahtet, von außen nicht zu ändern). Passt es rechts nicht,
+ * klappt es nach links. Passt es dort auch nicht, fällt es aus dem Fenster: das
+ * waagerechte Zurückschieben ist bei einer seitlichen Kante die *cross*-Achse,
+ * und die schaltet Radix ab (`shift({ mainAxis: true, crossAxis: false })`).
+ * Auf 390 px Breite traf das jeden Druck zwischen etwa x=169 und x=221 — die
+ * Fläche ist 220 px breit, rechts vom Finger passt sie ab x=169 nicht mehr,
+ * links vom Finger erst ab x=222. Genau dort landet der Daumen auf einer
+ * Aufgaben-Zeile über die volle Breite. `sticky` und `collisionPadding` greifen
+ * dagegen nicht, beide sitzen hinter derselben abgeschalteten Achse.
+ *
+ * Darum hängt das Menü jetzt am umschlossenen ELEMENT (echter Anker mit Breite)
+ * und an dessen UNTERKANTE. Dort ist die waagerechte Richtung die Haupt-Achse,
+ * also schiebt Radix von selbst ins Fenster zurück — dieselbe Mechanik, mit der
+ * jedes andere Menü der App seit jeher sauber liegt.
+ *
+ * Der Auslöser bleibt derselbe: langes Drücken mit Finger oder Stift,
+ * Rechtsklick mit der Maus. Beides bauen wir selbst, weil Radix' Aufklapp-Menü
+ * von sich aus schon auf einen KURZEN Druck aufgeht — und ein Tipp auf eine
+ * Aufgaben-Zeile soll die Aufgabe öffnen, nicht das Menü. `disabled` schaltet
+ * genau diese beiden eingebauten Auslöser ab (kurzer Druck, Enter/Leertaste) und
+ * sonst nichts; geöffnet wird über den eigenen Zustand.
  */
 export function AppContextMenu({
   actions,
@@ -247,18 +253,69 @@ export function AppContextMenu({
   actions: AppMenuAction[];
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const holdTimer = useRef(0);
+  const clearHold = useCallback(() => window.clearTimeout(holdTimer.current), []);
+  // Ein Finger, der beim Abbau der Zeile noch liegt, würde das Menü einer
+  // längst verschwundenen Zeile aufklappen.
+  useEffect(() => clearHold, [clearHold]);
+
   return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Content
+    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger
+        asChild
+        disabled
+        // Wir wollen von Radix nur den ANKER, nicht seine Knopf-Bedeutung: der
+        // umschlossene Inhalt ist eine Zeile bzw. eine Chat-Blase, kein Knopf.
+        // Radix trägt seine Knopf-Eigenschaften vor den eigenen auf, darum lassen
+        // sie sich hier abräumen. `aria-haspopup` und `aria-expanded` sind auf
+        // einem gewöhnlichen Behälter nicht erlaubt (sie gelten nur an echten
+        // Bedienelementen), `type` gehört an einen Knopf, und `data-disabled`
+        // würde behaupten, die ganze Zeile sei gesperrt — was Prüfwerkzeuge
+        // glauben und dann still über ihren Inhalt hinweglesen. Das blosse
+        // `disabled` bleibt stehen (Radix trägt es nach den eigenen auf); auf
+        // einem Behälter ist es wirkungslos — es zählt nur an Formular-Elementen,
+        // die Sprachausgabe liest `aria-disabled`, und `:disabled` greift dort
+        // ebenfalls nicht.
+        type={undefined}
+        aria-haspopup={undefined}
+        aria-expanded={undefined}
+        {...{ "data-disabled": undefined }}
+        style={{ WebkitTouchCallout: "none" }}
+        onContextMenu={(event: React.MouseEvent) => {
+          clearHold();
+          event.preventDefault();
+          setOpen(true);
+        }}
+        onPointerDown={whenTouchOrPen(() => {
+          clearHold();
+          holdTimer.current = window.setTimeout(() => setOpen(true), HOLD_MS);
+        })}
+        // Wer wischt oder loslässt, hält nicht: sonst klappt das Menü mitten im
+        // Rollen der Liste auf.
+        onPointerMove={whenTouchOrPen(clearHold)}
+        onPointerUp={whenTouchOrPen(clearHold)}
+        onPointerCancel={whenTouchOrPen(clearHold)}
+      >
+        {children}
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          side="bottom"
+          align="start"
+          sideOffset={4}
           collisionPadding={12}
-          className={menuContentClass("context", "animate-in fade-in zoom-in-95 duration-200")}
+          // Ohne das benennt Radix das Menü nach seinem Auslöser — hier also nach
+          // dem GANZEN Zeilen- bzw. Nachrichtentext. Die Sprachausgabe läse vor
+          // dem ersten Eintrag die komplette Nachricht vor. Ein Menü braucht
+          // keinen eigenen Namen; seine Einträge tragen ihn.
+          aria-labelledby={undefined}
+          className={menuContentClass("animate-in fade-in zoom-in-95 duration-200")}
         >
-          <MenuActions actions={actions} kind="context" />
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
+          <MenuActions actions={actions} />
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
