@@ -2958,7 +2958,13 @@ export default function CalendarScreen({
               aria-expanded={showYearPicker}
               className="px-2 text-xs font-bold whitespace-nowrap"
             >
-              {MONTHS[selectedDate.getMonth()]} {selectedDate.getFullYear()}
+              {/* Kurzform aus `Intl`, nicht als deutscher Text festgeschrieben:
+                  `month: "short"` + `year: "2-digit"` — auf Deutsch „Aug. 26",
+                  in jeder anderen Sprache das, was dort üblich ist. Der volle
+                  Monatsname („August 2026") machte die Datums-Gruppe 35 px
+                  breiter als in Tage/Alltag und war der Grund, warum der Kopf
+                  ausgerechnet im Monat nicht einzeilig stand. */}
+              {selectedDate.toLocaleDateString(i18n.language, { month: 'short', year: '2-digit' })}
             </Button>
             <button type="button" className={NAV_ARROW_CLS} onClick={() => navigate(1)} aria-label={t('common.next', { defaultValue: 'Naechster' })}>
               <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />

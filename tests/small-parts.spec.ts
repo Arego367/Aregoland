@@ -636,3 +636,88 @@ test.describe('Auswahl-Pillen gesperrt (0.1.15)', () => {
     expect(box.height).toBeGreaterThanOrEqual(44);
   });
 });
+
+/**
+ * Die Reiter-Leiste (0.1.35) in beiden Formen.
+ *
+ * Warum das hier steht: `size="compact"` ist eine **gerechnete** Untergrenze,
+ * keine Vorliebe — waagerecht `px-1`, damit auch das kürzeste Wort seine 44 px
+ * hält, und senkrecht eine durchsichtige Verlängerung, damit die Leiste flacher
+ * BAUT als sie zu treffen ist (0.3). Beides sieht man dem Code nicht an und auf
+ * dem Schirm auch nicht: 43 px sehen aus wie 44. Wer den Abstand später
+ * „vereinheitlicht", merkt ohne diesen Abschnitt nichts.
+ *
+ * Die Beschriftungen sind absichtlich sehr kurz („A", „B", „Ok") — mit den
+ * Kalender-Wörtern prüfte der Test nur diesen einen Fall.
+ */
+test.describe('Reiter-Leiste (0.1.35)', () => {
+  const SCHMAL = '#tabs-compact';
+  const VOLL = '#tabs-full';
+
+  /** Trefferfläche (der Knopf) und sichtbare Fläche (die Pille darin). */
+  async function reiter(page: Page, wo: string) {
+    return page.evaluate((sel) => {
+      const list = document.querySelector<HTMLElement>(`${sel} [role="tablist"]`);
+      if (!list) return null;
+      const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+      return {
+        leisteHoch: list.getBoundingClientRect().height,
+        treffer: tabs.map((t) => {
+          const b = t.getBoundingClientRect();
+          return { name: (t.textContent ?? '').trim(), w: b.width, h: b.height };
+        }),
+        sichtbar: tabs.map((t) => {
+          const b = (t.firstElementChild as HTMLElement).getBoundingClientRect();
+          return b.height;
+        }),
+      };
+    }, wo);
+  }
+
+  test('schmal: jeder Reiter hält 44 × 44 — auch beim kürzesten Wort', async ({ page }) => {
+    await mount(page);
+    const r = await reiter(page, SCHMAL);
+    expect(r, 'schmale Reiter-Leiste nicht gefunden').not.toBeNull();
+    expect(r!.treffer).toHaveLength(3);
+    for (const t of r!.treffer) {
+      expect(t.h, `Reiter „${t.name}" unter 44 px hoch`).toBeGreaterThanOrEqual(43.5);
+      expect(t.w, `Reiter „${t.name}" unter 44 px breit`).toBeGreaterThanOrEqual(43.5);
+    }
+    // „A" ist ein Zeichen breit — ohne die Untergrenze fiele genau der durch.
+    expect(r!.treffer[0].name).toBe('A');
+  });
+
+  test('schmal: sichtbar flacher als zu treffen — und flach wie der Nachbar', async ({ page }) => {
+    await mount(page);
+    const r = await reiter(page, SCHMAL);
+    for (const h of r!.sichtbar) {
+      expect(h, 'die sichtbare Pille ist nicht flacher als die Trefferfläche').toBeLessThan(40);
+    }
+    // Die Leiste baut so flach wie das Bedienteil daneben (44 px Trefferfläche,
+    // ~22 px sichtbar) — sonst steht sie als zweiter Kopf über dem Inhalt.
+    const nachbar = await page.locator('#reiter-nachbar').boundingBox();
+    expect(r!.leisteHoch, 'die schmale Leiste baut so hoch wie eine volle')
+      .toBeLessThan(nachbar!.height);
+  });
+
+  test('voll: gleich breite Reiter, ebenfalls 44 px', async ({ page }) => {
+    await mount(page);
+    const r = await reiter(page, VOLL);
+    const breiten = r!.treffer.map((t) => Math.round(t.w));
+    expect(new Set(breiten).size, `volle Reiter nicht gleich breit: ${breiten}`).toBe(1);
+    for (const t of r!.treffer) {
+      expect(t.h, `Reiter „${t.name}" unter 44 px hoch`).toBeGreaterThanOrEqual(43.5);
+    }
+  });
+
+  test('ein Tipp auf den schon aktiven Reiter meldet nichts', async ({ page }) => {
+    await mount(page);
+    const aktiv = page.locator(SCHMAL).getByRole('tab', { name: 'A', exact: true });
+    await expect(aktiv).toHaveAttribute('aria-selected', 'true');
+    await aktiv.click();
+    expect(await fired(page), 'der aktive Reiter hat gemeldet').toEqual([]);
+    // Ein echter Wechsel meldet sehr wohl.
+    await page.locator(SCHMAL).getByRole('tab', { name: 'B', exact: true }).click();
+    expect(await fired(page)).toEqual(['reiter-schmal:b']);
+  });
+});

@@ -99,6 +99,12 @@ export default function Tabs<V extends string>({
       {options.map((opt) => {
         const active = opt.value === value;
         const Icon = opt.icon;
+        const inhalt = (
+          <>
+            {Icon && <Icon size={16} aria-hidden="true" />}
+            <span>{opt.label}</span>
+          </>
+        );
         return (
           <button
             key={opt.value}
@@ -110,20 +116,45 @@ export default function Tabs<V extends string>({
             onClick={() => wechsleZu(opt.value)}
             className={cn(
               "inline-flex items-center justify-center gap-2",
-              // Voll: gleich breite Reiter ueber die Zeile. Schmal: so breit wie
-              // die Beschriftung. Hoehe und Schriftgroesse bleiben in BEIDEN
-              // Formen gleich — geknappt wird nur der Innenabstand (0.1.35).
-              schmal ? "px-1" : "flex-1 px-3",
-              "min-h-[44px] text-sm font-semibold rounded-lg",
+              // Die 44 px sind in BEIDEN Formen die TREFFERflaeche (0.3).
+              // Schmal traegt der Knopf sie unsichtbar: `-my-2` nimmt der Zeile
+              // 16 px Hoehe wieder ab, sodass die Leiste so flach BAUT wie die
+              // Bedienteile neben ihr — getroffen wird trotzdem auf 44 px.
+              // Die sichtbare Pille sitzt dann im `<span>` darin.
+              "min-h-[44px] text-sm font-semibold",
+              // `min-w-[44px]` ist im schmalen Fall PFLICHT, nicht Zierde: die
+              // Breite kommt dort allein aus der Beschriftung, und ein
+              // einzelnes Zeichen ergaebe sonst einen 19 px breiten Reiter.
+              // Mit den Kalender-Woertern fiel das nicht auf — „Tage" ist
+              // zufaellig breit genug. Voll regelt `flex-1` die Breite.
+              schmal ? "-my-2 min-w-[44px]" : "flex-1 px-3 rounded-lg",
               "transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-              active
-                ? "bg-accent text-accent-fg shadow-lg shadow-accent/30"
-                : "text-fg-muted hover:text-fg hover:bg-fg/5",
+              schmal
+                ? "rounded-md"
+                : active
+                  ? "bg-accent text-accent-fg shadow-lg shadow-accent/30"
+                  : "text-fg-muted hover:text-fg hover:bg-fg/5",
             )}
           >
-            {Icon && <Icon size={16} aria-hidden="true" />}
-            <span>{opt.label}</span>
+            {schmal ? (
+              // Sichtbare Flaeche NUR hier: waagerecht `px-1` (die Untergrenze
+              // aus 0.1.35, damit auch das kuerzeste Wort seine 44 px Breite
+              // haelt), senkrecht knapp — den leeren Raum gibt die Leiste her,
+              // nicht die Schrift und nicht das Tap-Ziel.
+              <span
+                className={cn(
+                  "inline-flex items-center justify-center gap-2 px-1 py-0.5 rounded-md w-full",
+                  active
+                    ? "bg-accent text-accent-fg"
+                    : "text-fg-muted hover:text-fg",
+                )}
+              >
+                {inhalt}
+              </span>
+            ) : (
+              inhalt
+            )}
           </button>
         );
       })}

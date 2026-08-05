@@ -30,6 +30,7 @@ import ColorPicker from '@/app/components/ColorPicker';
 import ReadoutField from '@/app/components/ReadoutField';
 import IconPicker from '@/app/components/IconPicker';
 import ChoicePills from '@/app/components/ChoicePills';
+import Tabs from '@/app/components/Tabs';
 import { toPaletteTone } from '@/app/lib/palette-color';
 import i18n from '@/i18n/i18n';
 
@@ -86,6 +87,18 @@ const PATH = [
   { id: 'd', label: 'Fjorde' },
 ];
 
+/**
+ * Absichtlich SEHR kurze Reiter-Namen — „A" ist ein Zeichen breit. Mit den
+ * Kalender-Woertern („Monat / Tage / Alltag") pruefte der Test nur diesen einen
+ * Fall; die 44 px muessen aber auch dann halten, wenn die Schrift fast nichts
+ * beitraegt (0.1.35, `px-1` ist die gerechnete Untergrenze).
+ */
+const KURZE_REITER = [
+  { value: 'a', label: 'A' },
+  { value: 'b', label: 'B' },
+  { value: 'c', label: 'Ok' },
+];
+
 /** Drei kurze Beschriftungen — ohne Zahl darin (0.1.15). */
 const RSVP_OPTIONS = [
   { value: 'yes', label: 'Ja' },
@@ -96,6 +109,8 @@ const RSVP_OPTIONS = [
 function Harness() {
   const [tags, setTags] = useState<string[]>(['Urlaub', 'Rezept']);
   const [rsvp, setRsvp] = useState<string>('no');
+  const [reiterSchmal, setReiterSchmal] = useState<string>('a');
+  const [reiterVoll, setReiterVoll] = useState<string>('a');
   const [color, setColor] = useState<string>(toPaletteTone('#22c55e'));
   const [icon, setIcon] = useState<string>('Newspaper');
   const [zeichen, setZeichen] = useState<string>('🏠');
@@ -346,6 +361,54 @@ function Harness() {
         onChange: (v: string) => {
           setRsvp(v);
           fired.push(`zusage:${v}`);
+        },
+      }),
+    ),
+    // ---- Reiter-Leiste, beide Formen (0.1.35) ----------------------------
+    // Schmal steht in einer Werkzeug-Leiste NEBEN etwas anderem — darum hier
+    // ein Nachbar mit 44 px, an dem sich die sichtbare Hoehe messen laesst.
+    React.createElement(
+      'div',
+      {
+        key: 'tabs-compact',
+        id: 'tabs-compact',
+        style: { display: 'flex', alignItems: 'center', gap: 8, width: 340, marginTop: 24 },
+      },
+      React.createElement(Tabs, {
+        size: 'compact',
+        options: KURZE_REITER,
+        value: reiterSchmal,
+        ariaLabel: 'Ansicht schmal',
+        onChange: (v: string) => {
+          setReiterSchmal(v);
+          fired.push(`reiter-schmal:${v}`);
+        },
+      }),
+      React.createElement(
+        'button',
+        {
+          key: 'nachbar',
+          type: 'button',
+          id: 'reiter-nachbar',
+          className: 'inline-flex items-center justify-center min-h-[44px]',
+        },
+        React.createElement(
+          'span',
+          { className: 'px-1.5 py-0.5 rounded-sm text-xs font-semibold border border-line' },
+          'Heute',
+        ),
+      ),
+    ),
+    React.createElement(
+      'div',
+      { key: 'tabs-full', id: 'tabs-full', style: { width: 340, marginTop: 24 } },
+      React.createElement(Tabs, {
+        options: KURZE_REITER,
+        value: reiterVoll,
+        ariaLabel: 'Ansicht voll',
+        onChange: (v: string) => {
+          setReiterVoll(v);
+          fired.push(`reiter-voll:${v}`);
         },
       }),
     ),
