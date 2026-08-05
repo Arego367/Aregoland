@@ -6127,13 +6127,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 {Array.from(selectedTags).map(tag => (
                   <span key={tag} className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-accent-soft text-accent ring-1 ring-accent/50">
                     {tag}
-                    <button onClick={() => toggleTag(tag)} aria-label="Entfernen" className="hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><X size={12} aria-hidden="true" /></button>
+                    {/* Sagt WELCHES Schlagwort weg soll — die Kreuze stehen
+                        nebeneinander, ein blosses „Entfernen" waere fuer die
+                        Sprachausgabe mehrfach derselbe Name. */}
+                    <button
+                      onClick={() => toggleTag(tag)}
+                      aria-label={t('spaces.tagRemove', { tag })}
+                      className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -my-2 shrink-0 hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                    ><X size={12} aria-hidden="true" /></button>
                   </span>
                 ))}
-                <button onClick={() => setShowTagPicker(true)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-surface text-fg-muted hover:bg-surface-2 hover:text-fg transition-all flex items-center gap-1">
-                  <Plus size={12}  aria-hidden="true" /> Tag
-                </button>
+                <Button variant="secondary" size="sm" onClick={() => setShowTagPicker(true)} className="text-xs">
+                  <Plus size={12} aria-hidden="true" /> {t('spaces.tagAdd')}
+                </Button>
               </div>
               <AnimatePresence>
                 {showTagPicker && (
@@ -7413,12 +7419,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <>
                   {/* Filter chips */}
-                  <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {/* Waagerecht scrollende Auswahl-Reihe — „Ankündigung" passt
+                      mit den drei Nachbarn nicht in eine Zeile, damit scheiden
+                      die einzeiligen Auswahl-Pillen aus (0.1.15). Bis es dafuer
+                      einen Baustein gibt, wenigstens die Rollen und das Mass
+                      von Hand: 44 px, `radiogroup`/`radio`, Fokus-Ring. */}
+                  <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1" role="radiogroup" aria-label={t('spaces.newsFilterAria')}>
                     {(["all", "announcement", "news", "event"] as const).map(f => (
                       <button
                         key={f}
+                        type="button"
+                        role="radio"
+                        aria-checked={newsFilter === f}
                         onClick={() => setNewsFilter(f)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
+                        className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                           newsFilter === f ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-surface text-fg-muted hover:bg-surface-2"
                         }`}
                       >
@@ -8697,11 +8711,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {canManage && !isMe && member.role !== "founder" && (
                       <div className="space-y-1.5">
                         <p className="text-xs text-fg-muted font-medium">{t('spaces.assignRole')}</p>
-                        <div className="flex flex-wrap gap-1.5">
+                        {/* Eine Wahl aus einer Menge, die mit den eigenen Rollen
+                            des Hauses waechst — sie bricht um und kann darum
+                            keine einzeiligen Auswahl-Pillen sein (0.1.15).
+                            Eingebaute und eigene Rollen tragen dieselbe Semantik
+                            und dasselbe Mass; vorher hatte nur die zweite
+                            Haelfte der Reihe ihre 44 px. */}
+                        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('spaces.assignRole')}>
                           {ROLE_ORDER.filter(r => r !== "founder").map(r => (
                             <button key={r}
+                              type="button"
+                              role="radio"
+                              aria-checked={member.role === r}
                               onClick={() => handleChangeRole(member.deviceId, r)}
-                              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                              className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                                 member.role === r
                                   ? `${ROLE_COLORS[r].bg} ${ROLE_COLORS[r].text} ring-1 ring-current`
                                   : "bg-surface text-fg-muted hover:bg-surface-2"
@@ -8711,9 +8734,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           ))}
                           {allCustomRoles.map(cr => (
                             <button key={cr.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={member.role === (cr.name as SpaceRole)}
                               onClick={() => handleChangeRole(member.deviceId, cr.name as SpaceRole)}
-                              aria-pressed={member.role === (cr.name as SpaceRole)}
-                              className={`min-h-[44px] px-2 py-1.5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                              className={`inline-flex items-center justify-center min-h-[44px] px-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                                 member.role === (cr.name as SpaceRole)
                                   ? "bg-surface-2 ring-1 ring-accent"
                                   : "bg-surface hover:bg-surface-2"
@@ -9336,17 +9361,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Reguläre Mitglieder sehen den Toggle nicht und die Zieh-Fläche greift einfach nichts.
               const editToggle = canEditOrg ? (
                 <div className="flex items-center justify-end mb-2">
-                  <button
+                  {/* Ein Umschalter, kein Auswahl-Feld: `aria-pressed` sagt der
+                      Sprachausgabe, ob der Bearbeiten-Modus gerade an ist —
+                      die Beschriftung wechselt ohnehin mit. */}
+                  <Button
+                    variant={organigramEditMode ? 'soft' : 'secondary'}
+                    size="sm"
+                    aria-pressed={organigramEditMode}
                     onClick={() => setOrganigramEditMode(prev => !prev)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                      organigramEditMode
-                        ? "bg-icon-indigo-soft text-icon-indigo ring-1 ring-icon-indigo/50"
-                        : "bg-surface text-fg-muted hover:bg-surface-2"
-                    }`}
+                    className="text-xs"
                   >
-                    {organigramEditMode ? <Check size={12}  aria-hidden="true" /> : <Edit2 size={12}  aria-hidden="true" />}
+                    {organigramEditMode ? <Check size={12} aria-hidden="true" /> : <Edit2 size={12} aria-hidden="true" />}
                     <span>{t(organigramEditMode ? 'spaces.organigram.editMode.disable' : 'spaces.organigram.editMode.enable')}</span>
-                  </button>
+                  </Button>
                 </div>
               ) : null;
 
