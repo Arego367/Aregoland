@@ -1,0 +1,66 @@
+# Werkzeugkette, mit der wir ausliefern — festgenagelt.
+#
+# WOFÜR. Aus unserem Quellcode muss sich die veröffentlichte Android-Datei Byte
+# für Byte wieder herstellen lassen; nur so ist belegbar, dass die App auf dem
+# Gerät zu unserem offenen Quellcode gehört. Das geht nur, wenn feststeht,
+# WOMIT gebaut wurde: ein anderer rustc erzeugt anderen Maschinencode, ein
+# anderes cargo-tauri erzeugt ein anderes Android-Projekt, ein anderes Node
+# bringt andere Zeitzonen-/Sprachdaten mit und damit ein anderes Web-Bündel.
+# Ohne diese Datei wäre „womit haben wir gebaut" in einem Jahr Detektivarbeit
+# am Bau-Rechner — die Werkzeug-Fassungen dort wandern weiter.
+#
+# WER LIEST SIE. `desktop/android-release.sh` liest sie zu Beginn und bricht ab,
+# wenn ein Werkzeug abweicht. Es gibt keinen Ausweich-Schalter: eine Abweichung
+# ist entweder ein Versehen (dann gehört sie behoben) oder eine bewusste
+# Änderung (dann gehört sie hier hinein — als eigener Commit, damit im Verlauf
+# steht, ab wann mit was gebaut wurde).
+#
+# WIE ANPASSEN. Werkzeug auf dem Bau-Rechner installieren, Wert hier eintragen,
+# committen. Ab diesem Commit lässt sich alles Ältere nicht mehr mit dem neuen
+# Wert nachbauen — wer einen alten Stand nachbaut, nimmt die Datei aus dessen
+# Commit.
+#
+# Alle Werte sind der abgelesene Stand des Bau-Servers, nicht geraten.
+
+# Rust. Doppelt geführt, absichtlich: rustup liest `rust-toolchain.toml` (und
+# installiert die Fassung notfalls selbst), das Skript prüft hier gegen. Weichen
+# die beiden Dateien voneinander ab, bricht der Build ab — sonst würde eine
+# halbe Änderung stillschweigend die andere aushebeln.
+AREGOLAND_TOOLCHAIN_RUST="1.96.0"
+
+# cargo-tauri. Erzeugt `gen/android` bei jedem Bau komplett neu. Eine andere
+# Fassung heißt: anderes Android-Projekt, andere AGP-/Gradle-Fassung, anderes
+# Ergebnis. Nachinstallieren: cargo install tauri-cli@<fassung> --locked
+AREGOLAND_TOOLCHAIN_TAURI_CLI="2.11.2"
+
+# Node. Baut das Web-Bündel, das die Hülle einbettet. Die Zeit- und
+# Sprachdaten (ICU) reisen mit Node mit — das sichtbare Bau-Datum der App wird
+# damit formatiert.
+AREGOLAND_TOOLCHAIN_NODE="24.18.0"
+
+# pnpm. Bereits über `packageManager` in package.json festgenagelt: pnpm 10
+# wechselt von selbst auf diese Fassung, sobald es im Repo läuft. Der Wert hier
+# muss deshalb mit package.json übereinstimmen; das Skript prüft beides.
+AREGOLAND_TOOLCHAIN_PNPM="10.33.2"
+
+# Java. Geprüft wird die Hauptnummer — sie entscheidet, welche Bytecode-Fassung
+# Gradle und Kotlin erzeugen. Beobachteter Stand des Bau-Servers: 17.0.19
+# (OpenJDK, Ubuntu).
+AREGOLAND_TOOLCHAIN_JAVA_MAJOR="17"
+
+# Android-NDK. Übersetzt und bindet den Rust-Kern für die vier ABIs.
+AREGOLAND_TOOLCHAIN_NDK="27.3.13750724"
+
+# Android-Build-Tools (aapt2, d8, zipalign, apksigner) — sie erzeugen und
+# signieren die Datei, die auf dem Handy landet.
+#
+# ACHTUNG, offener Zielkonflikt: Das Signatur-Kopier-Verfahren, mit dem F-Droid
+# einen Nachbau gegen unsere veröffentlichte Datei prüft, funktioniert mit 34
+# und scheitert ab 35. Trotzdem steht hier 35.0.0, weil 34 heute nicht baubar
+# ist: cargo-tauri erzeugt das Projekt mit AGP 8.11.0, und dessen
+# Mindest-Fassung IST 35.0.0 (nachgelesen im AGP-Jar, `ToolsRevisionUtils`).
+# Ein Eintrag „34.0.0" würde von AGP stillschweigend hochgezogen — ein Pflock,
+# der nicht hält, wäre schlimmer als keiner. Wenn die F-Droid-Fassung ansteht,
+# ist das der Punkt, an dem es klemmt: dann braucht es ein cargo-tauri mit
+# älterem AGP oder einen anderen Prüfweg.
+AREGOLAND_TOOLCHAIN_BUILD_TOOLS="35.0.0"

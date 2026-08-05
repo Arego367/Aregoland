@@ -149,11 +149,23 @@ rm -f "${NATIVE_VERSION_HANDOFF}"
 # Asset-Namen für die Forgejo-Upload-URL (?name=…) percent-encoden (wie release.sh).
 urlencode() { jq -rn --arg s "$1" '$s|@uri'; }
 
+# Festgenagelte Werkzeugkette einlesen (Deckblatt 985). Ab hier gelten die
+# Fassungen aus dem Repo, nicht das, was auf dem Bau-Rechner zufällig liegt.
+TOOLCHAIN_LOCK="${REPO_ROOT}/toolchain.lock"
+[[ -f "${TOOLCHAIN_LOCK}" ]] || fail "toolchain.lock fehlt (${TOOLCHAIN_LOCK}) — ohne festgelegte Werkzeug-Fassungen ist das Ergebnis nicht nachbaubar."
+set -a; . "${TOOLCHAIN_LOCK}"; set +a
+# Fehlt ein Eintrag, soll das hier auffallen — sonst stirbt das Skript weiter
+# unten an einer nichtssagenden „unbound variable"-Meldung.
+for _k in RUST TAURI_CLI NODE PNPM JAVA_MAJOR NDK BUILD_TOOLS; do
+  _v="AREGOLAND_TOOLCHAIN_${_k}"
+  [[ -n "${!_v:-}" ]] || fail "toolchain.lock: ${_v} fehlt oder ist leer."
+done
+
 # Toolchain in den PATH/Env holen (non-login-Shell aus SSH-Workflow).
 [[ -f "${HOME}/.cargo/env" ]] && . "${HOME}/.cargo/env"
 : "${ANDROID_HOME:=/opt/android-sdk}"
 export ANDROID_HOME
-: "${NDK_HOME:=${ANDROID_HOME}/ndk/27.3.13750724}"
+: "${NDK_HOME:=${ANDROID_HOME}/ndk/${AREGOLAND_TOOLCHAIN_NDK}}"
 export NDK_HOME
 export ANDROID_NDK_ROOT="${NDK_HOME}"
 if [[ -z "${JAVA_HOME:-}" ]]; then
@@ -162,6 +174,75 @@ if [[ -z "${JAVA_HOME:-}" ]]; then
 fi
 log "ANDROID_HOME=${ANDROID_HOME} NDK_HOME=${NDK_HOME} JAVA_HOME=${JAVA_HOME}"
 [[ -d "${NDK_HOME}" ]] || fail "Android-NDK fehlt: ${NDK_HOME} (Server-Setup 497l)"
+
+# ── Werkzeugkette nachmessen (Deckblatt 985) ────────────────────────────────
+#
+# Vorher war außer pnpm nichts festgelegt: Rust, cargo-tauri, Node, Java und die
+# Build-Tools kamen aus dem, was auf dem Bau-Rechner installiert war. Jede
+# dieser Stellen allein macht den Nachbau unmöglich — ein anderer rustc erzeugt
+# anderen Maschinencode, ein anderes cargo-tauri ein anderes Android-Projekt.
+# Und still: am Build wäre nichts rot geworden, das Artefakt wäre nur ein
+# anderes gewesen.
+#
+# Darum hier hart prüfen, BEVOR irgendetwas gebaut wird. Kein Ausweich-Schalter
+# und kein automatisches Nachinstallieren: die Fassungen des Bau-Rechners
+# ändert ein Mensch bewusst, und dann gehört der neue Wert in toolchain.lock.
+toolcheck() {   # <Name> <erwartet> <gefunden> <so behebst du es>
+  local name="$1" want="$2" got="$3" hint="$4"
+  if [[ "${got}" != "${want}" ]]; then
+    fail "Werkzeug '${name}': erwartet ${want}, gefunden ${got:-<nichts>}. ${hint} Oder — wenn die neue Fassung gewollt ist — toolchain.lock nachziehen und committen (ab dann ist alles Ältere nur noch mit dem alten Wert nachbaubar)."
+  fi
+  log "  ${name}: ${got}"
+}
+log "Werkzeugkette prüfen (toolchain.lock)…"
+
+# Rust. rust-toolchain.toml und toolchain.lock müssen dasselbe sagen — sonst
+# hebelt eine halb durchgezogene Änderung die andere Datei aus. Der erste
+# rustc-Aufruf kann die festgenagelte Fassung erst herunterladen; das dauert
+# beim ersten Mal ein paar Minuten und passiert genau einmal.
+RUST_TOOLCHAIN_FILE="${REPO_ROOT}/rust-toolchain.toml"
+[[ -f "${RUST_TOOLCHAIN_FILE}" ]] || fail "rust-toolchain.toml fehlt (${RUST_TOOLCHAIN_FILE}) — ohne sie baut jede Maschine mit ihrem eigenen rustc."
+RUST_CHANNEL="$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "${RUST_TOOLCHAIN_FILE}" | head -n1)"
+[[ "${RUST_CHANNEL}" == "${AREGOLAND_TOOLCHAIN_RUST}" ]] \
+  || fail "rust-toolchain.toml sagt '${RUST_CHANNEL}', toolchain.lock sagt '${AREGOLAND_TOOLCHAIN_RUST}' — beide Dateien müssen dieselbe Rust-Fassung nennen."
+toolcheck "rustc" "${AREGOLAND_TOOLCHAIN_RUST}" \
+  "$(rustc --version 2>/dev/null | awk '{print $2}')" \
+  "Nachinstallieren: rustup toolchain install ${AREGOLAND_TOOLCHAIN_RUST}."
+
+# cargo-tauri erzeugt gen/android bei JEDEM Bau neu — eine andere Fassung heißt
+# anderes Projekt, andere AGP-/Gradle-Fassung, anderes Artefakt.
+toolcheck "cargo-tauri" "${AREGOLAND_TOOLCHAIN_TAURI_CLI}" \
+  "$(cargo tauri --version 2>/dev/null | head -n1 | awk '{print $NF}')" \
+  "Nachinstallieren: cargo install tauri-cli@${AREGOLAND_TOOLCHAIN_TAURI_CLI} --locked."
+
+# Node baut das Web-Bündel, das die Hülle einbettet.
+toolcheck "node" "${AREGOLAND_TOOLCHAIN_NODE}" \
+  "$(node --version 2>/dev/null | sed 's/^v//')" \
+  "Auf dem Bau-Rechner die passende Node-Fassung installieren (Repo-Stand steht in .nvmrc)."
+
+# pnpm hängt an package.json (`packageManager`) — pnpm 10 wechselt von selbst
+# auf diese Fassung, sobald es im Repo läuft. Darum im Repo messen, nicht
+# irgendwo, und beide Quellen gegeneinander halten.
+PKG_MANAGER="$(jq -r '.packageManager // ""' "${REPO_ROOT}/package.json" 2>/dev/null)"
+[[ "${PKG_MANAGER}" == "pnpm@${AREGOLAND_TOOLCHAIN_PNPM}" ]] \
+  || fail "package.json sagt packageManager='${PKG_MANAGER}', toolchain.lock sagt pnpm ${AREGOLAND_TOOLCHAIN_PNPM} — beide müssen dieselbe pnpm-Fassung nennen."
+toolcheck "pnpm" "${AREGOLAND_TOOLCHAIN_PNPM}" \
+  "$( cd "${REPO_ROOT}" && pnpm --version 2>/dev/null | tail -n1 )" \
+  "pnpm 10 wechselt eigentlich selbst auf die Fassung aus package.json — schlägt das fehl, fehlt dem Bau-Rechner der Netz-Zugang dafür."
+
+# Java entscheidet, welche Bytecode-Fassung Gradle und Kotlin erzeugen. Geprüft
+# wird das JDK, das Gradle wirklich nimmt (JAVA_HOME), nicht irgendein java im
+# PATH.
+JAVA_VERSION_FULL="$("${JAVA_HOME}/bin/java" -version 2>&1 | head -n1 | sed -E 's/.*version "([^"]+)".*/\1/')"
+toolcheck "java (Hauptnummer)" "${AREGOLAND_TOOLCHAIN_JAVA_MAJOR}" "${JAVA_VERSION_FULL%%.*}" \
+  "JDK ${AREGOLAND_TOOLCHAIN_JAVA_MAJOR} installieren oder JAVA_HOME darauf zeigen lassen (gefunden: ${JAVA_VERSION_FULL})."
+
+# NDK und Build-Tools: hier zählt der Ordner-Name, das IST die Fassung.
+toolcheck "Android-NDK" "${AREGOLAND_TOOLCHAIN_NDK}" "$(basename "${NDK_HOME}")" \
+  "NDK ${AREGOLAND_TOOLCHAIN_NDK} über den SDK-Manager installieren (oder NDK_HOME nicht überschreiben)."
+[[ -d "${ANDROID_HOME}/build-tools/${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}" ]] \
+  || fail "Android-Build-Tools ${AREGOLAND_TOOLCHAIN_BUILD_TOOLS} fehlen unter ${ANDROID_HOME}/build-tools — nachinstallieren (sdkmanager \"build-tools;${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}\")."
+log "  Android-Build-Tools: ${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}"
 
 # Formate parsen.
 build_apk=false; build_aab=false
@@ -258,11 +339,12 @@ EOF
 # Die Anker stammen aus dem deterministischen Tauri-Android-Template; bricht der
 # Patch (Anker nicht gefunden), scheitert der Build laut statt unsigniert zu
 # liefern.
-python3 - "${GRADLE_DIR}/app/build.gradle.kts" "${AREGOLAND_TARGET_SDK:-36}" <<'PYEOF'
+python3 - "${GRADLE_DIR}/app/build.gradle.kts" "${AREGOLAND_TARGET_SDK:-36}" "${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}" <<'PYEOF'
 import re
 import sys
 path = sys.argv[1]
 required_sdk = int(sys.argv[2])
+required_build_tools = sys.argv[3]
 src = open(path, encoding="utf-8").read()
 
 # Ziel-API-Level erzwingen (Aufgabe 892). Google Play verlangt ab 31.08.2026,
@@ -294,6 +376,29 @@ def raise_sdk(text, key):
 
 src = raise_sdk(src, "compileSdk")
 src = raise_sdk(src, "targetSdk")
+
+# Build-Tools festnageln (Deckblatt 985). aapt2, d8, zipalign und apksigner
+# stammen daraus — sie erzeugen und signieren die Datei, die auf dem Handy
+# landet. Bislang stand die Fassung nirgends: AGP nahm seinen eigenen Vorgabe-
+# Wert, also das, was gerade im SDK lag. Ein SDK-Update auf dem Bau-Rechner
+# hätte damit still ein anders gebautes Artefakt erzeugt.
+#
+# Der Wert kommt aus toolchain.lock. Steht die Zeile schon im Template, wird sie
+# überschrieben; sonst kommt sie direkt hinter `compileSdk`.
+def pin_build_tools(text, version):
+    pat = re.compile(r"^(\s*)buildToolsVersion\s*=\s*\"[^\"]*\"\s*$", re.MULTILINE)
+    m = pat.search(text)
+    if m:
+        print(f"buildToolsVersion -> {version} (Template-Zeile ersetzt)")
+        return text[:m.start()] + f"{m.group(1)}buildToolsVersion = \"{version}\"" + text[m.end():]
+    anchor = re.compile(r"^(\s*)compileSdk\s*=\s*\d+\s*$", re.MULTILINE)
+    m2 = anchor.search(text)
+    if not m2:
+        sys.exit("PATCH-FEHLER: 'compileSdk = <zahl>' als Anker für buildToolsVersion nicht gefunden")
+    print(f"buildToolsVersion = {version} eingefügt")
+    return text[:m2.end()] + f"\n{m2.group(1)}buildToolsVersion = \"{version}\"" + text[m2.end():]
+
+src = pin_build_tools(src, required_build_tools)
 
 # `Properties()` (java.util.Properties) muss importiert sein — das generierte
 # Tauri-Android-Template importiert es nicht zwangsläufig. Kotlin-DSL verlangt
@@ -360,7 +465,11 @@ for key in ("compileSdk", "targetSdk"):
     if not m or int(m.group(1)) < required_sdk:
         sys.exit(f"PATCH-FEHLER: {key} steht nach dem Patch auf "
                  f"{m.group(1) if m else 'FEHLT'}, gefordert ist >= {required_sdk}")
-print(f"signingConfig injiziert, Ziel-API-Level >= {required_sdk} gesetzt")
+if not re.search(r"^\s*buildToolsVersion\s*=\s*\"" + re.escape(required_build_tools) + r"\"\s*$",
+                 final, re.MULTILINE):
+    sys.exit(f"PATCH-FEHLER: buildToolsVersion steht nach dem Patch nicht auf '{required_build_tools}'")
+print(f"signingConfig injiziert, Ziel-API-Level >= {required_sdk}, "
+      f"Build-Tools {required_build_tools} gesetzt")
 PYEOF
 
 # Schritt 4b — gradle.properties des generierten Projekts zähmen (Aufgabe 927).
@@ -565,6 +674,26 @@ else
   # Kein harter Abbruch: der Pfad der AGP-Zwischenstufe ist nicht vertraglich
   # zugesichert. Der verbindliche Nachweis lief bereits im Gradle-Patch oben.
   log "Ziel-API-Level: gemergtes Manifest nicht gefunden — Gradle-Patch bleibt der Nachweis"
+fi
+
+# 1b) Welche Build-Tools hat Gradle WIRKLICH genommen (Deckblatt 985)? Der
+#     Pflock im Gradle-Patch ist nur so viel wert, wie AGP ihn beachtet: liegt
+#     die festgenagelte Fassung unter der Mindest-Fassung des Plugins, zieht AGP
+#     stillschweigend hoch — dann steht in toolchain.lock etwas anderes, als
+#     gebaut wurde, und der Nachbau scheitert an einer unsichtbaren Stelle.
+#     Gemessen an den Zwischenständen, weil dort die aufgerufenen Werkzeuge mit
+#     vollem Pfad auftauchen.
+BUILD_TOOLS_USED="$(grep -rhoE "build-tools/[0-9]+\.[0-9]+\.[0-9]+" \
+                      "${GRADLE_DIR}/app/build/intermediates" 2>/dev/null \
+                    | sed 's|build-tools/||' | sort -u | head -n2)"
+if [[ -z "${BUILD_TOOLS_USED}" ]]; then
+  # Kein harter Abbruch: dass die Werkzeug-Pfade in den Zwischenständen stehen,
+  # ist nicht zugesichert. Der Pflock im Gradle-Patch bleibt der Nachweis.
+  log "Build-Tools: in den Zwischenständen nicht ablesbar — Gradle-Patch bleibt der Nachweis"
+elif [[ "${BUILD_TOOLS_USED}" != "${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}" ]]; then
+  fail "Build-Tools: gebaut wurde mit $(echo "${BUILD_TOOLS_USED}" | tr '\n' ' '), festgenagelt ist ${AREGOLAND_TOOLCHAIN_BUILD_TOOLS} (toolchain.lock). Meist heißt das: die Mindest-Fassung des Android-Gradle-Plugins liegt inzwischen höher und zieht den Wert hoch. Dann toolchain.lock auf die tatsächlich gebaute Fassung nachziehen — ein Pflock, der nicht hält, ist schlimmer als keiner."
+else
+  log "Build-Tools geprüft: gebaut mit ${BUILD_TOOLS_USED} (wie festgenagelt)"
 fi
 
 # 2) 16-KB-Speicherseiten aller nativen Bibliotheken. Eine .so mit 4-KB-

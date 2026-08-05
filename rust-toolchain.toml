@@ -1,0 +1,32 @@
+# Rust-Fassung festgenagelt — rustup liest diese Datei von selbst und schaltet
+# jeden `cargo`/`rustc`-Aufruf in diesem Baum auf genau diese Fassung um; fehlt
+# sie auf der Maschine, holt rustup sie nach.
+#
+# WARUM eine feste Nummer statt „stable": Ein anderer rustc erzeugt anderen
+# Maschinencode. Solange hier „stable" stünde, würde derselbe Commit vor und
+# nach jedem Rust-Release ein anderes Ergebnis liefern — die veröffentlichte
+# Android-Datei wäre nicht mehr nachbaubar, und der Beweis „die App auf dem
+# Gerät gehört zu diesem Quellcode" wäre nicht zu führen.
+#
+# Die Fassung steht zusätzlich in `toolchain.lock` (mit der übrigen
+# Werkzeugkette). `desktop/android-release.sh` prüft, dass beide Dateien
+# dasselbe sagen — eine halb durchgezogene Änderung fällt damit auf, statt
+# stillschweigend zu wirken.
+#
+# `targets` deckt alles ab, wofür wir ausliefern: die vier Android-ABIs und
+# Windows (Desktop-Bau über cargo-xwin). Das Linux-Ziel des Bau-Servers kommt
+# mit der Werkzeugkette selbst. Profil „minimal" spart die Handbücher; clippy
+# und rustfmt sind ausdrücklich dabei, damit Werkzeug-Aufrufe nicht ins Leere
+# laufen.
+
+[toolchain]
+channel = "1.96.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+targets = [
+  "aarch64-linux-android",
+  "armv7-linux-androideabi",
+  "i686-linux-android",
+  "x86_64-linux-android",
+  "x86_64-pc-windows-msvc",
+]
