@@ -423,6 +423,25 @@ SMOKE_TESTS=(
   # rot): monotonen Merge aus dem LWW-Sieger-Zweig -> 2 rot; Zukunfts-Kappung
   # raus -> 1 rot; Absender-Pruefung im Empfang raus -> 1 rot. Ohne Browser (~2 s).
   tests/space-member-seen.smoke.mjs
+  # HAUS — Inaktive aufraeumen (903): Der Gruender stuft inaktive Mitglieder in
+  # einem Zug auf Gast herab oder entfernt sie. Drei Sachen duerfen hier NIE
+  # kippen, und alle drei gehen lautlos kaputt:
+  #   (1) Gruender, Erbfolge und das eigene Geraet sind unantastbar — und zwar
+  #       nicht nur in der Anzeige, sondern auch beim Anwenden: eine veraltete
+  #       Entscheidungs-Liste darf sie nicht treffen. Ein Haus ohne Gruender und
+  #       ohne Erben hat niemanden mehr, der es verwalten kann.
+  #   (2) "Kein Lebenszeichen bekannt" ist NICHT "inaktiv". Faellt der eigene
+  #       Topf weg, steht am Tag der Einfuehrung das ganze Haus als "seit
+  #       Ewigkeiten inaktiv" da und EIN Klick raeumt es leer.
+  #   (3) Herabstufen muss die ROLLEN-LISTE setzen, nicht nur die abgeleitete
+  #       Primaer-Rolle: `normalizeMemberRoles` leitet `role` aus `roles` ab —
+  #       wer nur `role` setzt, dessen Herabstufung ist beim naechsten Laden
+  #       wieder weg, und der signierte Rollen-Nachweis traegt die alte Rolle.
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
+  # rot): Guards beim Anwenden raus -> 5 rot; nur `role` statt `roles` -> 4 rot;
+  # "ohne Lebenszeichen" in den Zeitraum-Topf -> 5 rot; Tombstone weggelassen ->
+  # 1 rot. Ohne Browser (~2 s).
+  tests/space-member-cleanup.smoke.mjs
   # HAUS — Anzeigename im Mitglieder-Tab (Support #89): Der Roster-Eintrag traegt
   # sehr oft keinen brauchbaren Namen (namenloses Konto schickt seine Geraete-ID
   # als displayName mit; ein privates Konto ohne Verzeichnis-Eintrag schickt gar

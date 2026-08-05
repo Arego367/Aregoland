@@ -1,0 +1,199 @@
+/**
+ * Inaktive Haus-Mitglieder aufräumen (Deckblatt 903) — echte Oberfläche.
+ *
+ * Der Smoke-Test (`space-member-cleanup.smoke.mjs`) sichert Auswahl, Guards und
+ * Roster-Rechnung ohne Browser. Hier läuft die Strecke, die der Gründer sieht:
+ *
+ *  - Der Knopf steht im Mitglieder-Tab, das Blatt listet die Stillen mit ihrem
+ *    „Zuletzt hier" und lässt pro Person wählen.
+ *  - Gründer und Erbfolge stehen nicht in der Liste; wer kein Lebenszeichen
+ *    hat, steht in einem eigenen Abschnitt mit eigener Erklärung.
+ *  - „Entfernen" wirkt wirklich (samt Tombstone), „Gast" wirkt wirklich — und
+ *    zwar so, dass es einen NEUSTART überlebt. Das ist der Kern: wer nur die
+ *    abgeleitete Primär-Rolle setzt, dessen Herabstufung dreht die
+ *    Rollen-Normalisierung beim nächsten Laden zurück.
+ *
+ *  - EAA: Die Auswahl-Reihe je Person trägt einen Screenreader-Namen, der die
+ *    PERSON nennt — sonst klingen in einer Liste alle Reihen gleich („Behalten,
+ *    Gast, Entfernen" dreimal hintereinander, ohne zu wissen, für wen).
+ *    Tap-Ziele der Pillen ≥ 44 px.
+ */
+
+import { test, expect, type Page } from '@playwright/test';
+
+const SPACE_ID = `test-space-cleanup-${Date.now()}`;
+const DAY = 24 * 60 * 60 * 1000;
+
+function buildSpace(ownerId: string) {
+  const now = new Date().toISOString();
+  const seen = (days: number) => new Date(Date.now() - days * DAY).toISOString();
+  return {
+    id: SPACE_ID,
+    name: 'Aufräum Test',
+    description: 'Test',
+    template: 'club',
+    color: 'from-blue-600 via-purple-600 to-indigo-700',
+    founderId: ownerId,
+    createdAt: now,
+    visibility: 'private',
+    fsk: 18,
+    // Erbfolge: Erika erbt — sie darf im Blatt nicht auftauchen, obwohl sie
+    // genauso lange still ist wie die anderen.
+    heirOrder: ['user-erika'],
+    members: [
+      { deviceId: ownerId, displayName: 'Aras', role: 'founder', roles: ['founder'], joinedAt: now, lastSeen: seen(400) },
+      { deviceId: 'user-erika', displayName: 'Erika', role: 'admin', roles: ['admin'], joinedAt: now, lastSeen: seen(300) },
+      { deviceId: 'user-berta', displayName: 'Berta', role: 'admin', roles: ['admin'], joinedAt: now, lastSeen: seen(245) },
+      { deviceId: 'user-carl', displayName: 'Carl', role: 'admin', roles: ['admin', 'Lehrer'], joinedAt: now, lastSeen: seen(300) },
+      { deviceId: 'user-dora', displayName: 'Dora', role: 'admin', roles: ['admin'], joinedAt: now, lastSeen: seen(2) },
+      { deviceId: 'user-emil', displayName: 'Emil', role: 'admin', roles: ['admin'], joinedAt: now },
+    ],
+    removedMembers: [],
+    posts: [],
+    channels: [{
+      id: `ch-global-${SPACE_ID}`, spaceId: SPACE_ID, name: 'Global', isGlobal: true,
+      readRoles: ['founder', 'admin', 'guest'], writeRoles: ['founder', 'admin'],
+      public: true, createdAt: now, unreadCount: 0,
+    }],
+    rooms: [],
+    customRoles: [{
+      id: 'role-lehrer', name: 'Lehrer', color: '#22c55e',
+      permissions: {
+        inviteMembers: false, removeMembers: false, manageChats: false, postNews: false,
+        createEvents: false, viewSettings: false, visibleSettingsSections: [],
+        manageSchedule: false, reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false,
+      },
+    }],
+    tags: [],
+    features: {
+      channels: true, rooms: true, tasks: true, events: true, news: true, timetable: true,
+      absence: true, customRoles: true, fsk: true, publicVisibility: true, identityRule: true,
+    },
+  };
+}
+
+async function seedAndOpenMembers(page: Page): Promise<string> {
+  await page.route('**/whoami/**', route => route.abort());
+  await page.goto('/');
+  await page.waitForLoadState('domcontentloaded');
+  await page.waitForFunction(() => !!localStorage.getItem('aregoland_identity'), undefined, { timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  const verstanden = page.locator('text=Verstanden').first();
+  if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();
+  await page.waitForTimeout(500);
+
+  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId);
+  const space = buildSpace(ownerId);
+  await page.evaluate(({ space }) => {
+    localStorage.setItem('aregoland_spaces', JSON.stringify([space]));
+    localStorage.setItem('aregoland_spaces_order', JSON.stringify([space.id]));
+    const fsk = { level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self' };
+    localStorage.setItem('aregoland_fsk', JSON.stringify(fsk));
+  }, { space });
+  await page.reload();
+  await page.waitForTimeout(1500);
+  const verstanden2 = page.locator('text=Verstanden').first();
+  if (await verstanden2.isVisible({ timeout: 2000 }).catch(() => false)) await verstanden2.click();
+  await page.waitForTimeout(500);
+
+  await page.locator('text=Haus').first().click();
+  await page.waitForTimeout(800);
+  await page.getByText('Aufräum Test').first().click();
+  await page.waitForTimeout(1000);
+  await page.getByText('Mitglieder', { exact: true }).first().click();
+  await page.waitForTimeout(800);
+  return ownerId;
+}
+
+async function openCleanup(page: Page) {
+  await page.getByRole('button', { name: 'Inaktive aufräumen' }).first().click();
+  await page.waitForTimeout(600);
+}
+
+/** Wählt in der Reihe einer Person die Aktion. */
+async function choose(page: Page, name: string, action: string) {
+  await page.getByRole('radiogroup', { name: `Was soll mit ${name} passieren?` })
+    .getByRole('radio', { name: action, exact: true }).click();
+  await page.waitForTimeout(300);
+}
+
+async function roster(page: Page) {
+  return page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('aregoland_spaces') || '[]');
+    return {
+      members: (s[0]?.members ?? []).map((m: { deviceId: string; role: string; roles?: string[] }) => ({ id: m.deviceId, role: m.role, roles: m.roles })),
+      removed: (s[0]?.removedMembers ?? []).map((r: { deviceId: string }) => r.deviceId),
+    };
+  });
+}
+
+test('Aufräum-Blatt zeigt die Stillen, schont Gründer und Erbfolge', async ({ page }) => {
+  test.setTimeout(90_000);
+  await seedAndOpenMembers(page);
+  await openCleanup(page);
+
+  // Vorgabe 6 Monate: Berta (245 T) und Carl (300 T) sind drin, Dora (2 T) nicht.
+  await expect(page.getByRole('radiogroup', { name: 'Was soll mit Berta passieren?' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Was soll mit Carl passieren?' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Was soll mit Dora passieren?' })).toHaveCount(0);
+
+  // Gründer und Erbin stehen nicht zur Wahl — obwohl beide länger still sind.
+  await expect(page.getByRole('radiogroup', { name: 'Was soll mit Aras passieren?' })).toHaveCount(0);
+  await expect(page.getByRole('radiogroup', { name: 'Was soll mit Erika passieren?' })).toHaveCount(0);
+  await expect(page.getByText(/stehen hier nicht zur Wahl|steht hier nicht zur Wahl/)).toBeVisible();
+
+  // Wer kein Lebenszeichen hat, steht getrennt und mit eigener Erklärung da.
+  await expect(page.getByText('Ohne Lebenszeichen')).toBeVisible();
+  await expect(page.getByText(/nur, dass wir es nicht wissen/)).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Was soll mit Emil passieren?' })).toBeVisible();
+
+  // EAA: Die Pillen halten ihr Tap-Ziel.
+  const pille = page.getByRole('radiogroup', { name: 'Was soll mit Berta passieren?' }).getByRole('radio').first();
+  const box = await pille.boundingBox();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('Zeitraum filtert nur die Ansicht', async ({ page }) => {
+  test.setTimeout(90_000);
+  await seedAndOpenMembers(page);
+  await openCleanup(page);
+
+  // 1 Jahr: niemand ist so lange still (der Älteste ist 300 Tage weg).
+  await page.getByRole('radio', { name: '1 Jahr', exact: true }).click();
+  await page.waitForTimeout(400);
+  await expect(page.getByText('Niemand war so lange nicht mehr hier.')).toBeVisible();
+  // Der Topf „ohne Lebenszeichen" hängt NICHT am Zeitraum.
+  await expect(page.getByRole('radiogroup', { name: 'Was soll mit Emil passieren?' })).toBeVisible();
+
+  // Und der Roster ist unberührt — Ansehen ändert nichts.
+  const r = await roster(page);
+  expect(r.members).toHaveLength(6);
+  expect(r.removed).toHaveLength(0);
+});
+
+test('Entfernen und Herabstufen wirken — und überleben einen Neustart', async ({ page }) => {
+  test.setTimeout(120_000);
+  await seedAndOpenMembers(page);
+  await openCleanup(page);
+
+  await choose(page, 'Berta', 'Entfernen');
+  await choose(page, 'Carl', 'Gast');
+  await page.getByRole('button', { name: '2 Änderungen übernehmen' }).click();
+  await page.waitForTimeout(1500);
+
+  const nachher = await roster(page);
+  expect(nachher.members.map(m => m.id)).not.toContain('user-berta');
+  expect(nachher.removed).toContain('user-berta');
+  const carl = nachher.members.find(m => m.id === 'user-carl');
+  expect(carl?.role).toBe('guest');
+  // Der Kern: die ROLLEN-LISTE, nicht nur die abgeleitete Primär-Rolle.
+  expect(carl?.roles).toEqual(['guest']);
+
+  // Neustart: die Rollen-Normalisierung darf die Herabstufung nicht zurückdrehen.
+  await page.reload();
+  await page.waitForTimeout(2500);
+  const nachNeustart = await roster(page);
+  const carl2 = nachNeustart.members.find(m => m.id === 'user-carl');
+  expect(carl2?.role).toBe('guest');
+  expect(nachNeustart.members.map(m => m.id)).not.toContain('user-berta');
+});
