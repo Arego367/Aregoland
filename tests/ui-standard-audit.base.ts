@@ -136,15 +136,31 @@ export function heute(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * Eine freistehende Aufgabe, faellig heute.
+ *
+ * `status: 'open'` ist der Punkt, an dem der erste Anlauf haengenblieb. Der
+ * Bestand trug frueher ein `done: false` — ein Feld, das es an `Task` GAR NICHT
+ * gibt (dort fuehrt `status: 'open' | 'snoozed' | 'done'`). `loadTasks()` gab
+ * die Aufgabe darum brav heraus, aber die Tages-Ansicht baut ihre Liste in
+ * `dayTaskItems` (DayView.tsx) und fragt dort auf HEUTE `t.status === "open"`
+ * ab. Ein fehlendes Feld ist weder `open` noch `snoozed` noch `done` — die
+ * Aufgabe fiel durch jeden Zweig und die Ansicht meldete „0 offen · 0 insg",
+ * obwohl der Bestand richtig dastand. Genau das war der gesuchte dritte Filter.
+ *
+ * Auch `notes` und `priority: 'normal'` waren erfunden: die Notiz heisst
+ * `description`, und `priority` ist eine ZAHL (Mittelwert, wenn sie fehlt).
+ * Erfundene Felder sind hier nicht harmlos — sie sehen im Bestand vollstaendig
+ * aus und verdecken, dass das echte Feld fehlt.
+ */
 export const TASK = {
   id: 'task-1',
   title: 'Brot holen',
-  done: false,
+  status: 'open',
   createdAt: '2026-03-02T09:00:00.000Z',
   updatedAt: '2026-03-02T09:00:00.000Z',
   dueDate: heute(),
-  notes: 'Vollkorn, beim Baecker in der Hauptstrasse.',
-  priority: 'normal',
+  description: 'Vollkorn, beim Baecker in der Hauptstrasse.',
 };
 
 /** Zustand, den die Dialoge beim Rendern aus dem Speicher lesen. */
@@ -167,10 +183,9 @@ export function seedStorage(): void {
   // Ein volles Haus, nicht nur Name und Kennung: der Haus-Schirm liest Mitglieder,
   // Kanaele und Raeume und zeigt ohne die nur Zurueck und Menue.
   localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE]));
-  // Eine freistehende Aufgabe, faellig heute. `loadTasks()` liefert sie
-  // nachweislich (1 Stueck) — die Tages-Ansicht zeigt sie trotzdem nicht
-  // („Aufgaben 0 offen · 0 insg"). Es gibt also noch einen dritten Filter, den
-  // ich nicht gefunden habe; der Bestand steht schon richtig da.
+  // Eine freistehende Aufgabe, faellig heute — die Zeile, an der das Halte-Menue
+  // der Tages-Ansicht haengt. Sie MUSS `status: 'open'` tragen, sonst zeigt die
+  // Ansicht „0 offen · 0 insg" (siehe TASK).
   localStorage.setItem('aregoland_tasks', JSON.stringify([TASK]));
   // Eine Gruppe mit Mitgliedern — das Gruppen-Profil liest Meta und Mitglieder
   // aus zwei getrennten Toepfen und zeigt ohne beide nichts.
@@ -325,6 +340,20 @@ async function mountCase(cases: AuditCases, caseId: string, dark: boolean): Prom
   await unmountCase();
   const host = document.createElement('div');
   host.id = HOST_ID;
+  // Dieselbe Hoehen-Bindung, die die echte App ihrem `#root` gibt
+  // (`src/styles/app-lock.css`): `height: 100%` als Bezug fuer die `h-full`-Kette
+  // der Schirme, `overflow: hidden` dagegen, dass etwas darunter herausquillt.
+  //
+  // Ohne sie hat der nackte Einhaeng-Punkt gar keine Hoehe, die `h-full`-Kette
+  // loest ins Leere auf und ein ganzer Schirm waechst auf seine INHALTS-Hoehe:
+  // die Tages-Ansicht mass 1228 px in einem 844 px hohen Fenster. Ihre eigene
+  // Roll-Flaeche (`flex-1 overflow-y-auto`) wuchs mit statt zu rollen — das
+  // untere Drittel des Schirms war damit weder sichtbar noch erreichbar, und
+  // jeder Druckpunkt dort unten lag AUSSERHALB des Fensters. Ein Menue, das sich
+  // an so einen Punkt haengt, ragt selbstverstaendlich heraus; der Ueberlauf-
+  // Befund waere frei erfunden.
+  host.style.height = '100%';
+  host.style.overflow = 'hidden';
   document.body.appendChild(host);
   root = createRoot(host);
   root.render(entry.render());

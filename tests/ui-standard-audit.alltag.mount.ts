@@ -117,6 +117,26 @@ export const CASES: AuditCases = {
     open: ['button:has-text("Neuer Termin")'],
     render: () => React.createElement(CalendarScreen, NAV as never),
   },
+  /**
+   * Das Halte-Menue an einer Aufgaben-Zeile der Tages-Ansicht (Schlummern:
+   * morgen / Wochenende / naechste Woche).
+   *
+   * Der ganze Kalender-Schirm, nicht nur die Zeile: das Menue haengt an einer
+   * Zeile, die die Tages-Ansicht erst aus dem Bestand baut — einzeln
+   * hingestellt gaebe es sie gar nicht. Der Schirm schlaegt von sich aus im
+   * Alltag auf, ein Reiter-Wechsel ist nicht noetig, und die Aufgaben-Karte
+   * steht offen (`loadDayCollapseDefault()` liefert ohne Einstellung „open").
+   *
+   * GEHALTEN, nicht geklickt: das Halte-Menue (0.1.33) horcht auf einen Finger,
+   * der liegen bleibt — ein Klick oeffnet es nie (siehe `halten()` in der Suite).
+   * Gehalten wird der Titel-Knopf der Zeile; er liegt IM Ausloeser, das
+   * Druck-Ereignis steigt von dort zu ihm auf.
+   */
+  'alltag/aufgabe-halte-menue': {
+    deck: '912',
+    open: [{ hold: 'button[aria-label="Aufgabe öffnen"]' }],
+    render: () => React.createElement(CalendarScreen, NAV as never),
+  },
 };
 
 export const { mountCase, caseTrigger, caseIds, unmountCase } = makeCaseApi(CASES);
