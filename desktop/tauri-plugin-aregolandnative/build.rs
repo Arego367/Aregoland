@@ -18,6 +18,8 @@ const COMMANDS: &[&str] = &[
     "set_reminders",
     "call_readiness",
     "open_full_screen_intent_settings",
+    "battery_unrestricted",
+    "request_battery_unrestricted",
     "has_hardware_key",
     "generate_hardware_key",
     "sign_with_hardware_key",

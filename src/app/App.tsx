@@ -160,6 +160,9 @@ import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { initNestCaptureManager } from "@/app/lib/nest/nest-capture-manager";
 import { flushNativeColdStartCalls, suppressSystemIncomingCallUi } from "@/app/lib/native/bridge";
+// 956: Akku-Ausnahme — einmal fragen, damit Android die App nicht schlafen legt
+// und wartende Nachrichten liegen bleiben.
+import { scheduleBatteryExemptionAsk } from "@/app/lib/battery-exemption";
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import {
   ensureRootFolderOnStart as ensureDesktopRootFolderOnStart,
@@ -2744,9 +2747,16 @@ export default function App() {
     // stehen, der Tauri-Hülle „bereit" melden — gepufferte Kaltstart-Anruf-Events
     // (Antippen der Anruf-Benachrichtigung bei beendeter App) werden nachgespült.
     flushNativeColdStartCalls();
+    // 956: Einmalig — und nur einmalig — fragen, ob die App vom Akku-Sparen
+    // ausgenommen werden darf. Legt Android sie schlafen, geht eine wartende
+    // Nachricht nicht raus; das ist die Wurzel von „Meldung da, Nachricht nicht".
+    // Der Dialog gehört dem Betriebssystem, wir stoßen ihn nur an. Details und
+    // die Begründung für „nur einmal" stehen in battery-exemption.ts.
+    const stopBatteryAsk = scheduleBatteryExemptionAsk();
     return () => {
       window.removeEventListener('aregolandnative:call-accepted', onAccepted);
       window.removeEventListener('aregolandnative:call-rejected', onRejected);
+      stopBatteryAsk();
     };
   }, [acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage, manager]);
 

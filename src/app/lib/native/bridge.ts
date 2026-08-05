@@ -498,6 +498,41 @@ export function nativeOpenFullScreenIntentSettings(): void {
   void invokeNativePlugin<void>('open_full_screen_intent_settings').catch(() => {});
 }
 
+/**
+ * 956: Ist die App vom Akku-Sparen ausgenommen?
+ *
+ * WARUM das zählt: Eine Nachricht liegt IMMER beim Absender und fließt nur P2P.
+ * Legt Android die App schlafen, geht sie nicht raus — das ist die Wurzel von
+ * „Meldung da, Nachricht nicht" (Deckblatt 956). Wer die App vom Akku-Sparen
+ * ausnimmt, wird seltener und weniger hart eingefroren; bei Samsung fällt das
+ * besonders ins Gewicht.
+ *
+ * `null` außerhalb der nativen Hülle — Browser und PC kennen kein Akku-Sparen,
+ * dort blendet die Einstellungs-Seite den Hinweis aus.
+ */
+export async function nativeBatteryUnrestricted(): Promise<boolean | null> {
+  if (!hasTauriAndroidShell()) return null;
+  try {
+    const r = await invokeNativePlugin<{ unrestricted?: boolean }>('battery_unrestricted');
+    return r?.unrestricted !== false;
+  } catch {
+    // Kommt die Auskunft nicht, keinen Hinweis zeigen: Er würde zu einem Dialog
+    // führen, über den wir nichts wissen.
+    return null;
+  }
+}
+
+/**
+ * 956: Fragt den Nutzer, ob die App vom Akku-Sparen ausgenommen werden darf —
+ * System-Dialog für genau diese App, ein Tipp auf „Zulassen" genügt. Findet die
+ * Hülle den Dialog nicht (Hersteller-Build), führt sie ihn stattdessen auf die
+ * System-Liste bzw. die App-Detail-Seite. No-Op im Browser/auf dem PC.
+ */
+export function nativeRequestBatteryUnrestricted(): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('request_battery_unrestricted').catch(() => {});
+}
+
 // ── Anruf über dem Sperrbildschirm (Aufgabe 440am) ───────────────────────────
 
 /**

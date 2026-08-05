@@ -17,6 +17,8 @@ permissions = [
     "allow-set-reminders",
     "allow-call-readiness",
     "allow-open-full-screen-intent-settings",
+    "allow-battery-unrestricted",
+    "allow-request-battery-unrestricted",
     "allow-has-hardware-key",
     "allow-generate-hardware-key",
     "allow-sign-with-hardware-key",

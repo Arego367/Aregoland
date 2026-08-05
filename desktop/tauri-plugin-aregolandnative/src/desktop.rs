@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 use tauri::{plugin::PluginApi, AppHandle, Runtime};
 
 use crate::models::{
-    CallReadiness, HardwareKeyResult, MediaBytesResult, SetRemindersResult, ShellInfo,
+    BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, SetRemindersResult, ShellInfo,
     SignatureResult,
 };
 use crate::Error;
@@ -79,6 +79,16 @@ impl<R: Runtime> AregolandNative<R> {
     }
 
     pub fn open_full_screen_intent_settings(&self) -> crate::Result<()> {
+        Ok(())
+    }
+
+    // 956: Akku-Sparen gibt es auf dem PC nicht — die App gilt als ausgenommen,
+    // und es gibt nichts zu fragen.
+    pub fn battery_unrestricted(&self) -> crate::Result<BatteryState> {
+        Ok(BatteryState { unrestricted: true })
+    }
+
+    pub fn request_battery_unrestricted(&self) -> crate::Result<()> {
         Ok(())
     }
 

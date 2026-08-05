@@ -79,6 +79,8 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::set_reminders,
             commands::call_readiness,
             commands::open_full_screen_intent_settings,
+            commands::battery_unrestricted,
+            commands::request_battery_unrestricted,
             commands::has_hardware_key,
             commands::generate_hardware_key,
             commands::sign_with_hardware_key,

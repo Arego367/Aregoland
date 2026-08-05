@@ -696,6 +696,90 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
+    // ── Akku-Ausnahme (956) ──────────────────────────────────────────────────
+    //
+    // WARUM: Eine Nachricht liegt beim Absender und fließt nur P2P. Legt Android
+    // die App schlafen, geht sie nicht raus — das ist die Wurzel von „Meldung da,
+    // Nachricht nicht". Wer die App vom Akku-Sparen ausnimmt, wird seltener und
+    // weniger hart eingefroren. Samsung greift dabei erfahrungsgemäß härter durch
+    // als andere Hersteller.
+    //
+    // Die App hat den Nutzer bis 956 NIE danach gefragt — das war schlicht eine
+    // ungenutzte Möglichkeit. Sie kostet ihn nichts Dauerhaftes: ein Dialog, ein
+    // Tipp, danach nie wieder (kein Hinweis in der Leiste, kein Dauer-Dienst).
+
+    /**
+     * Ist diese App vom Akku-Sparen ausgenommen? Reines Nachsehen — dafür braucht
+     * es keine Berechtigung. Vor Android 6 gab es die Sparmaßnahme nicht, dort
+     * gilt die App als ausgenommen.
+     */
+    @Command
+    fun batteryUnrestricted(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("unrestricted", isBatteryUnrestricted())
+        invoke.resolve(ret)
+    }
+
+    private fun isBatteryUnrestricted(): Boolean =
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) true
+            else {
+                val pm = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
+                pm.isIgnoringBatteryOptimizations(activity.packageName)
+            }
+        } catch (t: Throwable) {
+            // Lieber „ausgenommen" annehmen als einen Hinweis zeigen, der nichts
+            // bewirkt: Kommt die Auskunft nicht, hilft auch der Dialog nicht.
+            Log.w(TAG, "batteryUnrestricted check failed", t)
+            true
+        }
+
+    /**
+     * Fragt den Nutzer, ob die App vom Akku-Sparen ausgenommen werden darf.
+     *
+     * Erster Weg: der System-Dialog für GENAU DIESE App (ein Tipp auf „Zulassen"
+     * genügt). Er verlangt die Berechtigung REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+     * im Manifest.
+     *
+     * Zweiter Weg als Auffangnetz: die System-LISTE aller Apps. Die braucht keine
+     * Berechtigung, verlangt dem Nutzer aber das Suchen ab. Sie greift, wenn der
+     * Dialog auf einem Hersteller-Build fehlt oder die Berechtigung nicht zieht —
+     * dann steht der Nutzer wenigstens an der richtigen Stelle statt vor nichts.
+     *
+     * Kein No-Op bei schon erteilter Ausnahme: Ruft die Oberfläche das auf, will
+     * der Nutzer die Stelle sehen. Ob es nötig ist, entscheidet sie vorher über
+     * [batteryUnrestricted].
+     */
+    @Command
+    fun requestBatteryUnrestricted(invoke: Invoke) {
+        val uri = Uri.parse("package:${activity.packageName}")
+        val direkt = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, uri)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            activity.startActivity(direkt)
+        } catch (t: Throwable) {
+            Log.w(TAG, "battery dialog unavailable, falling back to list", t)
+            try {
+                activity.startActivity(
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (t2: Throwable) {
+                // Letzte Stufe: die App-Detail-Seite. Von dort führt jeder
+                // Hersteller-Build irgendwie zur Akku-Einstellung.
+                try {
+                    activity.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (t3: Throwable) {
+                    Log.w(TAG, "requestBatteryUnrestricted failed", t3)
+                }
+            }
+        }
+        invoke.resolve()
+    }
+
     // ── Hardware-Schlüssel (Aufgabe 497o) ────────────────────────────────────
     //
     // AndroidKeyStore-Hardware-Schlüssel (ECDSA P-256, StrongBox/TEE, Attestation).

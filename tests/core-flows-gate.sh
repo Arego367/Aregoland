@@ -224,6 +224,15 @@ SMOKE_TESTS=(
   #        App, Service Worker, native Huelle) — faellt eine aus, ist der Fehler
   #        zurueck, ohne dass etwas rot wuerde. Gegenproben im Kopf der Datei.
   tests/delivery-wake.smoke.mjs
+  # CHAT — die Akku-Ausnahme (956). Legt Android die App schlafen, geht eine
+  #        wartende Nachricht nicht raus; die App fragt darum EINMAL, ob sie
+  #        ausgenommen werden darf. Zwei Eigenschaften muessen halten, sonst
+  #        wird aus dem Hebel eine Plage: einmal heisst einmal (sonst erzieht
+  #        der Dialog den Nutzer zum Wegtippen), und wer schon ausgenommen ist,
+  #        wird nicht gefragt. Dazu die Kette ueber sechs Dateien (Kotlin,
+  #        Manifest, Rust, Befehlsliste, Berechtigungen, Oberflaeche) — faellt
+  #        eine aus, tippt der Nutzer ins Leere. Gegenproben im Kopf der Datei.
+  tests/battery-exemption.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs

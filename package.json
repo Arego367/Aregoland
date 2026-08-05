@@ -29,6 +29,7 @@
     "test:desktop-update-gate": "tsx tests/desktop-update-gate.smoke.mjs",
     "test:call-not-notification": "tsx tests/call-not-notification.smoke.mjs",
     "test:delivery-wake": "tsx tests/delivery-wake.smoke.mjs",
+    "test:battery-exemption": "tsx tests/battery-exemption.smoke.mjs",
     "test:storage-limit": "tsx tests/storage-limit.smoke.mjs",
     "test:device-keep-mode": "tsx tests/device-keep-mode.smoke.mjs",
     "test:media-preview": "tsx tests/media-preview.smoke.mjs",

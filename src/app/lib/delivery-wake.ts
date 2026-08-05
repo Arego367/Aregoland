@@ -183,8 +183,18 @@ const lastDeliveryWakeByPeer = new Map<string, number>();
  * Wie lange wir einem LIVE eingetroffenen Weckruf Zeit geben, die Leitung von
  * allein aufzubauen, bevor wir zurückwecken. Der Absender hat gerade gesendet,
  * ist also meist noch wach — dann kommt P2P in dieser Spanne zustande und der
- * zusätzliche Push entfällt komplett. Bemessen an den echten Aufbauzeiten aus
- * der Anruf-Diagnose (ICE lag dort bei 1–5 s).
+ * zusätzliche Push entfällt komplett.
+ *
+ * Bemessen an den ECHTEN Aufbauzeiten des Chat-Kanals, nachgerechnet aus zwei
+ * Geräte-Mitschnitten: „connecting → Kanal offen" lag bei 0,2 s in der Mitte und
+ * 1,8 s im langsamsten von 36 Fällen; „Leitung offen → Kanal offen" bei 0,6–0,8 s
+ * in der Mitte, 18 von 20 unter 5 s. Die Frist liegt also rund das Dreifache über
+ * dem Normalfall — großzügig genug, dass ein zäher Aufbau sie nicht sprengt, und
+ * kurz genug, dass niemand lange vor einem leeren Chat sitzt.
+ *
+ * (Vorher stand hier als Begründung „ICE 1–5 s aus der Anruf-Diagnose" — das war
+ * die Anruf-Strecke, nicht dieser Kanal. Die Zahl bleibt, die Herleitung stimmt
+ * jetzt.)
  */
 const LIVE_WAKE_GRACE_MS = 5_000;
 

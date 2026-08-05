@@ -7,7 +7,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::models::{
-    CallReadiness, HardwareKeyResult, MediaBytesResult, SetRemindersResult, ShellInfo,
+    BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, SetRemindersResult, ShellInfo,
     SignatureResult,
 };
 use crate::AregolandNativeExt;
@@ -84,6 +84,19 @@ pub(crate) fn call_readiness<R: Runtime>(app: AppHandle<R>) -> Result<CallReadin
 #[tauri::command]
 pub(crate) fn open_full_screen_intent_settings<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     app.aregolandnative().open_full_screen_intent_settings()
+}
+
+/// 956: Ist die App vom Akku-Sparen ausgenommen? Reines Nachsehen. Desktop -> true.
+#[tauri::command]
+pub(crate) fn battery_unrestricted<R: Runtime>(app: AppHandle<R>) -> Result<BatteryState> {
+    app.aregolandnative().battery_unrestricted()
+}
+
+/// 956: Fragt den Nutzer, ob die App vom Akku-Sparen ausgenommen werden darf
+/// (System-Dialog, sonst die System-Liste als Auffangnetz). Desktop -> No-Op.
+#[tauri::command]
+pub(crate) fn request_battery_unrestricted<R: Runtime>(app: AppHandle<R>) -> Result<()> {
+    app.aregolandnative().request_battery_unrestricted()
 }
 
 // ── Hardware-Schlüssel (Aufgabe 497o) ────────────────────────────────────────

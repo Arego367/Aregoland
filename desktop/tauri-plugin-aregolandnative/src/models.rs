@@ -65,6 +65,16 @@ pub struct CallReadiness {
     pub post_notifications: bool,
 }
 
+/// Antwort von `battery_unrestricted` (956). `unrestricted: true` heißt: Der
+/// Nutzer hat die App vom Akku-Sparen ausgenommen — Android legt sie dann
+/// seltener und weniger hart schlafen, wartende Nachrichten gehen also eher
+/// raus. Desktop-Stub liefert true (dort gibt es kein Akku-Sparen).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BatteryState {
+    pub unrestricted: bool,
+}
+
 /// Antwort von `set_reminders` (Aufgabe 907). `local: true` heißt: Die Hülle
 /// stellt aus dem gespiegelten Plan ihre EIGENEN Wecker — die Erinnerung kommt
 /// ohne Netz und ohne Server. Nur dann darf das Frontend die Zeitpunkt-Liste

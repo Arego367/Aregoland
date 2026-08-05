@@ -92,6 +92,21 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!--
+      Akku-Ausnahme (956): erlaubt den System-Dialog „vom Akku-Sparen ausnehmen?"
+      fuer GENAU DIESE App (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) — ein Tipp
+      statt Suchen in einer Liste. Wir FRAGEN nur; erteilt wird sie vom Nutzer, und
+      die App laeuft ohne sie normal weiter (nur haeufiger eingefroren, dann kommen
+      wartende Nachrichten spaeter an).
+      Ohne die Berechtigung faellt requestBatteryUnrestricted auf die System-LISTE
+      zurueck, die keine braucht — die Funktion bleibt also in jedem Fall erreichbar.
+      HINWEIS fuer den Live-Gang: Google Play prueft diese Berechtigung gesondert
+      (eingeschraenkte Nutzung). Im geschlossenen Test-Kanal greift die Pruefung
+      nicht; vor der oeffentlichen Veroeffentlichung gehoert sie begruendet oder
+      der Listen-Weg als alleiniger Weg gewaehlt.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!--
       Laufender-Anruf-Vordergrunddienst (Aufgabe 558): ohne ihn gibt Android ab
       Android 11 das Mikrofon/Kamera der WebView nicht frei, wenn der Anruf vom
       Sperrbildschirm oder geschlossen angenommen wird -> getUserMedia scheitert

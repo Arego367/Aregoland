@@ -11,7 +11,7 @@ use tauri::{
 };
 
 use crate::models::{
-    BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, MediaBytesResult,
+    BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, MediaBytesResult,
     SetRemindersResult, ShellInfo, SignatureResult,
 };
 
@@ -206,6 +206,17 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn open_full_screen_intent_settings(&self) -> crate::Result<()> {
         self.0
             .run_mobile_plugin::<serde_json::Value>("openFullScreenIntentSettings", ())?;
+        Ok(())
+    }
+
+    pub fn battery_unrestricted(&self) -> crate::Result<BatteryState> {
+        let r: BatteryState = self.0.run_mobile_plugin("batteryUnrestricted", ())?;
+        Ok(r)
+    }
+
+    pub fn request_battery_unrestricted(&self) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("requestBatteryUnrestricted", ())?;
         Ok(())
     }
 

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { Bell, BellRing, ListChecks, Moon, MessageSquare, ShieldAlert, PhoneCall, Send, CheckCircle2, AlertTriangle, Hourglass } from "lucide-react";
+import { Bell, BellRing, ListChecks, Moon, MessageSquare, ShieldAlert, PhoneCall, Send, CheckCircle2, BatteryWarning, AlertTriangle, Hourglass } from "lucide-react";
 import { isChildAccount } from "@/app/lib/child-lock";
 import {
   hasTauriAndroidShell,
   nativeCallReadiness,
   nativeOpenFullScreenIntentSettings,
+  nativeBatteryUnrestricted,
+  nativeRequestBatteryUnrestricted,
 } from "@/app/lib/native/bridge";
 import AppHeader from "../AppHeader";
 import Button from "../Button";
@@ -118,6 +120,30 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     };
     // Auch nach dem Umschalten der Anruf-Benachrichtigung neu prüfen.
   }, [notif.calls]);
+
+  // 956: Legt Android die App schlafen, geht eine wartende Nachricht nicht raus —
+  // die Nachricht liegt beim Absender und fließt nur P2P. Wer die App vom
+  // Akku-Sparen ausnimmt, wird seltener und weniger hart eingefroren. Die App
+  // fragt beim Start EINMAL von selbst (battery-exemption.ts); hier steht der
+  // Weg zum Nachholen, solange die Ausnahme fehlt. `null` = keine native Hülle
+  // (Browser/PC kennen kein Akku-Sparen) → gar nichts zeigen.
+  const [batteryUnrestricted, setBatteryUnrestricted] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!hasTauriAndroidShell()) return;
+    let alive = true;
+    const check = () => {
+      void nativeBatteryUnrestricted().then((r) => { if (alive) setBatteryUnrestricted(r); });
+    };
+    check();
+    // Kehrt der Nutzer aus den System-Einstellungen zurück, erneut prüfen — hat
+    // er die Ausnahme erteilt, wird aus dem Hinweis von selbst die Bestätigung.
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
   // 510l: Struktur A — aufklappbare Karten, nur eine gleichzeitig offen.
   const [openSection, setOpenSection] = useState<
     "basics" | "test" | "types" | "triggers" | "content" | "quiet" | null
@@ -342,6 +368,32 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                       {t("settings.notifCallFullScreenAction")}
                     </Button>
                   </div>
+                </NoticeBox>
+              )}
+              {/* 956: Akku-Ausnahme. Ohne sie legt Android die App schlafen und
+                  eine wartende Nachricht geht erst beim nächsten Öffnen raus.
+                  Hängt bewusst NICHT am Benachrichtigungs-Schalter: Es geht um
+                  die Zustellung selbst, nicht um Meldungen. */}
+              {batteryUnrestricted === false && (
+                <NoticeBox tone="warning" icon={<BatteryWarning size={16} aria-hidden="true" />}>
+                  <div className="space-y-2">
+                    <p>{t("settings.notifBatteryHint")}</p>
+                    <Button
+                      variant="warn"
+                      size="sm"
+                      onClick={() => nativeRequestBatteryUnrestricted()}
+                    >
+                      {t("settings.notifBatteryAction")}
+                    </Button>
+                  </div>
+                </NoticeBox>
+              )}
+              {/* Bewusst der neutrale Ton: „ist erledigt" ist eine Information,
+                  keine Warnung — und NoticeBox kennt (0 App Modul.md 0.1) nur
+                  info/accent/warning/danger. Keine neue Variante im Screen. */}
+              {batteryUnrestricted === true && (
+                <NoticeBox tone="info" icon={<CheckCircle2 size={16} aria-hidden="true" />}>
+                  {t("settings.notifBatteryDone")}
                 </NoticeBox>
               )}
             </div>
