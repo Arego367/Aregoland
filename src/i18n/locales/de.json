@@ -4215,7 +4215,6 @@
     "officialSupportDiagSendNone": "Zurzeit keine Aufzeichnung eingeschaltet — unter Hilfe → Diagnose auswählen.",
     "officialSupportSettingsToggle": "Meine Einstellungen beilegen",
     "officialSupportSettingsDesc": "Bleibt an, bis du sie wieder ausschaltest. Legt nur deine Schalter-Stellungen bei (z.B. ob Benachrichtigungen an sind) — damit wir sehen, woran es liegen kann. Keine Namen, keine Geräte-Nummer, keine Zugangsdaten. Alles, was mitgeht, steht unten.",
-    "officialSupportSettingsDefaultMark": "(Standard)",
     "officialSupportAttachPreviewLabel": "Vorschau: was beim Senden mitgeht",
     "officialSupportAttachPreviewEmpty": "Nichts ausgewählt — es geht nur deine Nachricht mit.",
     "officialSupportAttachedNote": "Technische Infos / Diagnose beigelegt",

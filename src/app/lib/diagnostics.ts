@@ -70,19 +70,20 @@ import {
 // 959 — Quellen des Einstellungs-Sammlers ({@link getSettingsInfo}). Bewusst die
 // vorhandenen Loader, nicht roher localStorage-Zugriff: sie kennen Standardwerte,
 // Normalisierung und Verwalter-Vorrang (z.B. getRoomFloatingSettings, areLinksAllowed).
-import { loadNotifSettings, NOTIF_SETTINGS_DEFAULTS, type NotifSettings } from "@/app/lib/notif-settings";
-import {
-  loadPushTriggerSettings,
-  PUSH_TRIGGER_DEFAULTS,
-  type PushTriggerKey,
-} from "@/app/lib/push-triggers";
+import { loadNotifSettings, type NotifSettings } from "@/app/lib/notif-settings";
+import { loadPushTriggerSettings, type PushTriggerKey } from "@/app/lib/push-triggers";
 import { getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
 import { getHelperConfig, listEnabledHelperSpaces } from "@/app/lib/space-helper";
 import { areLinksAllowed } from "@/app/lib/allow-links";
+// Effektiv-Leser der drei Zustände, die ein Verwalter setzen KANN. Bewusst nur
+// diese drei und NICHT `isChildAccount`/`loadFskLevel`: sie liefern für jedes
+// Konto ohne Verwalter-Vorgabe den erlaubenden Wert, verraten also den Konto-Typ
+// nicht — anders als ein Merkmal, das es nur bei Kind-Konten gibt.
+import { areChildCallsBlocked, areChildRoomLikesBlocked, loadChildWorldMode } from "@/app/lib/child-lock";
 import { isLinkSafetyEnabled } from "@/app/lib/link-safety";
 import { loadDiscoverableFields, DISCOVERABLE_KEY } from "@/app/lib/directory";
 import { loadStorageLimit, formatBytes } from "@/app/lib/storage-limit";
-import { loadTheme, DEFAULT_THEME } from "@/app/lib/theme";
+import { loadTheme } from "@/app/lib/theme";
 import { loadDashboardTilePrefs } from "@/app/lib/dashboard-tiles";
 import { LANGUAGE_CODES, LANGUAGES } from "@/app/lib/languages";
 
@@ -619,19 +620,27 @@ function storagePersistLine(): string {
  * was mitgeht" wirklich, was es sagt. Über i18n übersetzte Labels würden die
  * Vorschau vom tatsächlich Gesendeten trennen — und der Support liest deutsch.
  *
- * NICHTS, WORAN MAN EIN KIND-KONTO ERKENNT (Aras). Kein FSK-Wert, kein
- * „Kind-Konto ja/nein", keine Verwalter-Sperren, kein „vom Verwalter gesetzt".
- * Der Sammler fasst dafür GAR KEIN Kind-Merkmal mehr an (kein Import aus
- * `child-lock`) — was nicht gelesen wird, kann nicht rausrutschen.
+ * NUR DER WERT, NIE DAS WER/WARUM (Aras: „Diese einstellung ist an/aus. Wer oder
+ * warum oder wie sollte uns doch egal sein"). Eine Zeile ist Label + Wert, sonst
+ * nichts. Auch eine Einstellung, die ein Verwalter für ein Kind gesperrt hat,
+ * steht mit ihrem Wert drin — sie SOLL drinstehen, denn genau sie erklärt „bei mir
+ * geht Anrufen nicht". Nur der Zusatz fehlt: kein „gesperrt", kein „vom Verwalter",
+ * kein „(Standard)". Auch „Standard" ist ein Warum — darum trägt keine Zeile mehr
+ * eine solche Marke.
+ *
+ * Gelesen wird immer der EFFEKTIVE Zustand, nie der Konto-Typ. Die Leser
+ * (`areChildCallsBlocked`, `loadChildWorldMode`, `areChildRoomLikesBlocked`,
+ * `areLinksAllowed`) liefern für ein Konto ohne Verwalter-Vorgabe von selbst den
+ * erlaubenden Wert — deshalb braucht keine Zeile ein `if`. Draußen bleiben
+ * FSK-Stufe und „Kind-Konto ja/nein": das sind keine Einstellungen, sondern
+ * Konto-Merkmale, an denen man ein Kind erkennt (Aras).
  *
  * Das Heikle dabei: ABWESENHEIT verrät genauso viel wie ein Wert. Eine Zeile, die
  * nur bei Erwachsenen steht (oder nur bei Kindern), sagt dasselbe wie ihr Inhalt.
  * Der Block hat darum bei JEDEM Konto denselben Zeilen-Aufbau — gleiche Gruppen,
  * gleiche Zeilen, gleiche Reihenfolge; nur die Werte dürfen sich unterscheiden.
- * Eine neue Zeile also NIE in ein `if` hängen. Dieselbe Falle steckt in der
- * „(Standard)"-Marke: ihr Vergleichswert darf nicht vom Konto-Typ abhängen (siehe
- * Push-Hauptschalter). Preis, den Aras kennt: bei einem Kind sieht der Support
- * nicht mehr, ob der Verwalter etwas gesperrt hat.
+ * Eine neue Zeile also NIE in ein `if` hängen, und keine Zeile aus etwas bauen,
+ * das es nur bei einem Konto-Typ gibt.
  *
  * KEIN NETZ, KEIN SERVER: alles kommt aus dem localStorage dieses Geräts bzw. aus
  * Browser-Zuständen (Berechtigung, Hülle). Der Sammler schreibt nichts.
@@ -660,7 +669,7 @@ const START_SCREEN_KEY = "aregoland_start_screen";
 export type SettingsGroupId =
   | "notifications"
   | "calls"
-  | "links"
+  | "content"
   | "visibility"
   | "storage"
   | "display";
@@ -669,7 +678,7 @@ export type SettingsGroupId =
 export const SETTINGS_GROUPS: ReadonlyArray<{ id: SettingsGroupId; title: string }> = [
   { id: "notifications", title: "Benachrichtigungen" },
   { id: "calls", title: "Anrufe & Netz" },
-  { id: "links", title: "Links" },
+  { id: "content", title: "Inhalte" },
   { id: "visibility", title: "Sichtbarkeit" },
   { id: "storage", title: "Speicher & Wolke" },
   { id: "display", title: "Darstellung" },
@@ -681,12 +690,6 @@ export interface SettingsInfoRow {
   label: string;
   /** Fertiger Wert-Text ("an", "aus", "2 von 7 Häusern stumm"). */
   value: string;
-  /**
-   * true = der Nutzer hat diese Einstellung nie angefasst, der Wert ist der
-   * eingebaute Standard. Wichtig für den Support (Aras): sonst sieht man nicht,
-   * ob ein „aus" gewollt war oder nur nie eingeschaltet wurde.
-   */
-  isDefault: boolean;
 }
 
 const onOff = (on: boolean) => (on ? "an" : "aus");
@@ -858,29 +861,18 @@ const VISIBILITY_LABELS: Record<string, string> = {
  */
 export function getSettingsInfo(): SettingsInfoRow[] {
   const rows: SettingsInfoRow[] = [];
-  // `standard` ist der Wert, den diese Einstellung OHNE Zutun des Nutzers hätte.
-  // Die Marke entsteht aus dem VERGLEICH, nicht daraus, ob ein Schlüssel im
-  // Speicher steht: Die echten Schreibwege legen ganze Objekte ab (ein Tippen auf
-  // „Ton" schreibt alle 14 Benachrichtigungs-Felder), und manche Schalter LÖSCHEN
-  // ihren Schlüssel beim Ausschalten (allow-links, link-safety). „Steht im
-  // Speicher" hieße darum weder „angefasst" noch „nicht angefasst". Für den
-  // Support zählt ohnehin genau diese Frage: steht hier der Normalzustand oder
-  // etwas Abweichendes? `standard = null` heißt: es gibt keinen Standard-Begriff
-  // (System-Zustände wie die Berechtigung).
-  const add = (group: SettingsGroupId, label: string, value: string, standard: string | null) =>
-    rows.push({ group, label, value, isDefault: standard !== null && value === standard });
+  // Eine Zeile ist NUR Label + Wert. Kein „Standard", kein „gesperrt", kein „vom
+  // Verwalter" — jede solche Beifügung ist ein Warum, und das geht den Support
+  // nichts an (Aras: „Wer oder warum oder wie sollte uns doch egal sein").
+  const add = (group: SettingsGroupId, label: string, value: string) =>
+    rows.push({ group, label, value });
 
   // ── Benachrichtigungen ──────────────────────────────────────────────────────
   const notif = loadNotifSettings();
-  // Vergleichswert bewusst FEST (nicht `defaultPushEnabled()`): der echte Default
-  // hängt am Konto-Typ (Kind aus, Erwachsen an). Mit ihm hieße „Push: aus
-  // (Standard)" zwangsläufig Kind-Konto und „Push: aus" ohne Marke Erwachsener —
-  // die Marke selbst wäre der Verräter. So trägt nur „an" die Marke, und ein
-  // „aus" sieht bei jedem Konto gleich aus.
-  add("notifications", "Push (Hauptschalter)", onOff(notif.push), onOff(NOTIF_SETTINGS_DEFAULTS.push));
-  add("notifications", "Nachrichten", onOff(notif.messages), onOff(NOTIF_SETTINGS_DEFAULTS.messages));
-  add("notifications", "Anrufe", onOff(notif.calls), onOff(NOTIF_SETTINGS_DEFAULTS.calls));
-  add("notifications", "Ton", onOff(notif.sounds), onOff(NOTIF_SETTINGS_DEFAULTS.sounds));
+  add("notifications", "Push (Hauptschalter)", onOff(notif.push));
+  add("notifications", "Nachrichten", onOff(notif.messages));
+  add("notifications", "Anrufe", onOff(notif.calls));
+  add("notifications", "Ton", onOff(notif.sounds));
   const wakeKinds: ReadonlyArray<[string, keyof NotifSettings]> = [
     ["Kontakte", "contact"],
     ["Kalender", "calendar"],
@@ -892,18 +884,8 @@ export function getSettingsInfo(): SettingsInfoRow[] {
     ["Haus/Raum", "spaces"],
     ["Erinnerungen", "reminders"],
   ];
-  add(
-    "notifications",
-    "Weck-Meldung je Art",
-    offListValue(wakeKinds.map(([l, k]) => [l, notif[k]])),
-    offListValue(wakeKinds.map(([l, k]) => [l, NOTIF_SETTINGS_DEFAULTS[k]])),
-  );
-  add(
-    "notifications",
-    "Erinnerung nennt den Termin",
-    onOff(notif.reminderTitle),
-    onOff(NOTIF_SETTINGS_DEFAULTS.reminderTitle),
-  );
+  add("notifications", "Weck-Meldung je Art", offListValue(wakeKinds.map(([l, k]) => [l, notif[k]])));
+  add("notifications", "Erinnerung nennt den Termin", onOff(notif.reminderTitle));
 
   const triggers = loadPushTriggerSettings();
   const triggerLabels: ReadonlyArray<[string, PushTriggerKey]> = [
@@ -919,33 +901,40 @@ export function getSettingsInfo(): SettingsInfoRow[] {
     "notifications",
     "Push-Trigger (Aufgaben & Listen)",
     offListValue(triggerLabels.map(([l, k]) => [l, triggers[k]])),
-    offListValue(triggerLabels.map(([l, k]) => [l, PUSH_TRIGGER_DEFAULTS[k]])),
   );
 
-  // System-Zustände: keine gespeicherte Wahl, also auch kein „Standard".
-  add("notifications", "System-Berechtigung", notificationPermission(), null);
-  add("notifications", "Weck-Kanal", wakeChannelLabel(), null);
+  add("notifications", "System-Berechtigung", notificationPermission());
+  add("notifications", "Weck-Kanal", wakeChannelLabel());
 
   const spaces = countSpacesWithMutedNotifications();
-  add("notifications", "Häuser stummgeschaltet", `${spaces.muted} von ${spaces.total}`, `0 von ${spaces.total}`);
+  add("notifications", "Häuser stummgeschaltet", `${spaces.muted} von ${spaces.total}`);
 
   // ── Anrufe & Netz ───────────────────────────────────────────────────────────
+  // Der EFFEKTIVE Zustand, nicht der Konto-Typ: `areChildCallsBlocked` liefert für
+  // jedes Konto ohne Verwalter-Vorgabe schlicht „nicht gesperrt" → „an". Deshalb
+  // steht die Zeile bei JEDEM Konto und braucht kein `if`.
+  add("calls", "Anrufen erlaubt", onOff(!areChildCallsBlocked()));
   const helperSpaces = listEnabledHelperSpaces();
-  add("calls", "Netzwerk-Helfer aktiv", inHouses(helperSpaces.length), inHouses(0));
+  add("calls", "Netzwerk-Helfer aktiv", inHouses(helperSpaces.length));
   // Nur die ANZAHL der Häuser mit erlaubtem Mobilfunk-Relay, nie welche.
   const relaySpaces = helperSpaces.filter((id) => getHelperConfig(id).mobileData);
-  add("calls", "Mobilfunk-Relay erlaubt", inHouses(relaySpaces.length), inHouses(0));
+  add("calls", "Mobilfunk-Relay erlaubt", inHouses(relaySpaces.length));
 
-  // ── Links ───────────────────────────────────────────────────────────────────
-  // Nur an/aus. Der frühere Zusatz „(vom Verwalter gesetzt)" ist raus: er stand
-  // ausschließlich bei Kind-Konten und war damit ein Kind-Verräter. Welche Quelle
-  // den Wert liefert (Selbst-Wert oder Verwalter), entscheidet `areLinksAllowed`
-  // intern — nach außen sieht die Zeile bei jedem Konto gleich aus.
-  add("links", "Links erlauben", onOff(areLinksAllowed()), "aus");
-  add("links", "Links auf Gefahren prüfen", onOff(isLinkSafetyEnabled()), "aus");
+  // ── Inhalte ─────────────────────────────────────────────────────────────────
+  // Alle vier über ihren Effektiv-Leser: welche Quelle den Wert liefert (Selbst-
+  // Wahl oder Verwalter-Vorgabe), entscheiden die Leser intern — nach außen ist
+  // es einfach der Zustand der Einstellung.
+  add("content", "Links erlauben", onOff(areLinksAllowed()));
+  add("content", "Links auf Gefahren prüfen", onOff(isLinkSafetyEnabled()));
+  const world = loadChildWorldMode();
+  // Drei Stufen statt zwei: „eingeschränkt" als „aus" zu melden wäre falsch (die
+  // Welt läuft ja), als „an" ebenso (sie läuft eben nicht ganz) — und genau danach
+  // fragt der Support.
+  add("content", "Welt", world === "off" ? "aus" : world === "limited" ? "eingeschränkt" : "an");
+  add("content", "Gefällt-mir", onOff(!areChildRoomLikesBlocked()));
 
   // ── Sichtbarkeit ────────────────────────────────────────────────────────────
-  add("visibility", "Im Verzeichnis auffindbar", onOff(readFlag(DISCOVERABLE_KEY, "true")), "aus");
+  add("visibility", "Im Verzeichnis auffindbar", onOff(readFlag(DISCOVERABLE_KEY, "true")));
   const fields = loadDiscoverableFields();
   add(
     "visibility",
@@ -957,7 +946,6 @@ export function getSettingsInfo(): SettingsInfoRow[] {
       ["Nachname", fields.lastName],
       ["Spitzname", fields.nickname],
     ]),
-    "alle an",
   );
   const privacy = readStoredObject(PRIVACY_VISIBILITY_KEY);
   // Nur die Stufe je Bereich; die `*Cats`-Listen (gewählte Kontakt-Kategorien)
@@ -968,50 +956,38 @@ export function getSettingsInfo(): SettingsInfoRow[] {
     ["Kontakt", "contact", "custom"],
     ["Sozial", "social", "all"],
   ];
-  const privacyLine = (pick: (field: string, fallback: string) => string) =>
-    privacyAreas.map(([title, field, fallback]) => `${title}: ${pick(field, fallback)}`).join(" · ");
   add(
     "visibility",
     "Profil sichtbar für",
-    privacyLine((field, fallback) => {
-      const v = privacy?.[field];
-      return (typeof v === "string" ? labelFrom(VISIBILITY_LABELS, v) : null) ?? VISIBILITY_LABELS[fallback];
-    }),
-    privacyLine((_field, fallback) => VISIBILITY_LABELS[fallback]),
+    privacyAreas
+      .map(([title, field, fallback]) => {
+        const v = privacy?.[field];
+        const level = (typeof v === "string" ? labelFrom(VISIBILITY_LABELS, v) : null) ?? VISIBILITY_LABELS[fallback];
+        return `${title}: ${level}`;
+      })
+      .join(" · "),
   );
 
   // ── Speicher & Wolke ────────────────────────────────────────────────────────
   const limit = loadStorageLimit();
-  add("storage", "Speicher-Limit", limit === null ? "unbegrenzt" : formatBytes(limit), "unbegrenzt");
-  add("storage", "Wolke-Sicherung", onOff(readFlag(CLOUD_BACKUP_ENABLED_KEY, "true")), "aus");
+  add("storage", "Speicher-Limit", limit === null ? "unbegrenzt" : formatBytes(limit));
+  add("storage", "Wolke-Sicherung", onOff(readFlag(CLOUD_BACKUP_ENABLED_KEY, "true")));
   const providers = cloudProviderKinds();
-  add(
-    "storage",
-    "Wolke-Anbieter-Art",
-    providers.length ? providers.join(", ") : "keiner eingerichtet",
-    "keiner eingerichtet",
-  );
+  add("storage", "Wolke-Anbieter-Art", providers.length ? providers.join(", ") : "keiner eingerichtet");
 
   // ── Darstellung ─────────────────────────────────────────────────────────────
   // Ohne eigene Wahl läuft die App auf Deutsch (resolveInitialLanguage in
   // i18n.ts wertet nur diesen Schlüssel aus, keine Gerätesprache).
   const storedLang = readStoredValue(LANGUAGE_KEY);
-  const lang = storedLang && LANGUAGE_CODES.has(storedLang) ? storedLang : "de";
-  add("display", "Sprache", languageLabel(lang), languageLabel("de"));
+  add("display", "Sprache", languageLabel(storedLang && LANGUAGE_CODES.has(storedLang) ? storedLang : "de"));
   const theme = loadTheme();
-  add("display", "Erscheinungsbild", theme.dark ? "dunkel" : "hell", DEFAULT_THEME.dark ? "dunkel" : "hell");
-  add(
-    "display",
-    "Schriftgröße",
-    labelFrom(FONT_SIZE_LABELS, theme.fontSize) ?? FONT_SIZE_LABELS.normal,
-    FONT_SIZE_LABELS[DEFAULT_THEME.fontSize],
-  );
-  add("display", "Bewegung reduziert", onOff(theme.reduceMotion), onOff(DEFAULT_THEME.reduceMotion));
+  add("display", "Erscheinungsbild", theme.dark ? "dunkel" : "hell");
+  add("display", "Schriftgröße", labelFrom(FONT_SIZE_LABELS, theme.fontSize) ?? FONT_SIZE_LABELS.normal);
+  add("display", "Bewegung reduziert", onOff(theme.reduceMotion));
   add(
     "display",
     "Startbildschirm",
     labelFrom(START_SCREEN_LABELS, readStoredValue(START_SCREEN_KEY)) ?? START_SCREEN_LABELS.dashboard,
-    START_SCREEN_LABELS.dashboard,
   );
   // Nur die festen Modul-Namen der ausgeblendeten Kacheln — eigene Beschriftungen
   // (`customLabel`) sind Freitext und bleiben draußen.
@@ -1019,7 +995,7 @@ export function getSettingsInfo(): SettingsInfoRow[] {
     .filter((pref) => !pref.visible)
     .map((pref) => labelFrom(TILE_LABELS, pref.id))
     .filter((label): label is string => !!label);
-  add("display", "Ausgeblendete Module", hidden.length ? hidden.join(", ") : "keine", "keine");
+  add("display", "Ausgeblendete Module", hidden.length ? hidden.join(", ") : "keine");
 
   return rows;
 }
@@ -1050,9 +1026,7 @@ export function buildSettingsBlock(): string {
     const groupRows = rows.filter((r) => r.group === group.id);
     if (!groupRows.length) continue;
     lines.push(`— ${group.title} —`);
-    for (const r of groupRows) {
-      lines.push(`${r.label}: ${r.value}${r.isDefault ? " (Standard)" : ""}`);
-    }
+    for (const r of groupRows) lines.push(`${r.label}: ${r.value}`);
   }
   return lines.join("\n");
 }

@@ -1000,10 +1000,10 @@ export default function SupportChatTab({
                             {groupRows.map((r) => (
                               <li key={r.label} className="flex justify-between gap-3">
                                 <span className="text-fg-muted">{r.label}</span>
-                                <span className="text-fg-muted text-end break-all">
-                                  {r.value}
-                                  {r.isDefault && ` ${t("spaces.officialSupportSettingsDefaultMark")}`}
-                                </span>
+                                {/* `break-words` statt `break-all` wie in der Technik-Liste: die
+                                    Werte sind hier deutsche Sätze („Persönliches: alle · Adresse:
+                                    ausgewählte …"), die sonst mitten im Wort umbrechen. */}
+                                <span className="text-fg-muted text-end break-words">{r.value}</span>
                               </li>
                             ))}
                           </ul>

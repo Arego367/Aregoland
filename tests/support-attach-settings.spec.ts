@@ -113,22 +113,22 @@ test.describe("Support-Chat: „Meine Einstellungen beilegen“", () => {
 
     // ── Der belegte Fall aus dem Anlass: „Nachrichten: aus" geht wirklich mit.
     expect(attached).toContain("Nachrichten: aus");
-    // ── Und der Standard bleibt als solcher markiert.
-    expect(attached).toMatch(/Anrufe: an \(Standard\)/);
 
     // ── Häuser nur als Anzahl: der Haus-Name darf nirgends auftauchen.
     expect(attached, "Haus-Name im Anhang").not.toContain("Familie Geheimhaus");
     expect(shown, "Haus-Name auf dem Schirm").not.toContain("Familie Geheimhaus");
     expect(attached).toContain("Häuser stummgeschaltet: 1 von 1");
 
-    // ── Kein Kind erkennbar (959d): die FSK-Stufe liegt im Speicher, darf aber
-    // weder im Anhang noch auf dem Schirm auftauchen — genauso wenig wie irgendein
-    // anderes Kind-Merkmal. Den vollständigen Beweis (gleicher Zeilen-Aufbau bei
-    // Kind und Erwachsenem) führt tests/settings-info.smoke.mjs; hier zählt, dass
-    // die Zusage auch am echt gerenderten Bildschirm hält.
-    for (const trace of ["FSK", "Kind", "Verwalter"]) {
-      expect(attached, `Kind-Spur im Anhang: ${trace}`).not.toContain(trace);
-      expect(shown, `Kind-Spur auf dem Schirm: ${trace}`).not.toContain(trace);
+    // ── Nur Label + Wert, kein Wer/Warum (959g), und kein Konto-Merkmal (959d).
+    // Die FSK-Stufe liegt im Speicher, darf aber weder im Anhang noch auf dem
+    // Schirm auftauchen. „Verwalter" wird bewusst nur als Wendung „vom Verwalter"
+    // geprüft — „Familie/Verwalter" ist eine legitime Weck-Meldungs-Art. Den
+    // vollständigen Beweis (gleicher Zeilen-Aufbau bei Kind und Erwachsenem)
+    // führt tests/settings-info.smoke.mjs; hier zählt, dass es am echt
+    // gerenderten Bildschirm hält.
+    for (const trace of ["FSK", "Kind-Konto", "vom Verwalter", "gesperrt", "(Standard)"]) {
+      expect(attached, `Wer/Warum im Anhang: ${trace}`).not.toContain(trace);
+      expect(shown, `Wer/Warum auf dem Schirm: ${trace}`).not.toContain(trace);
     }
 
     // ── Punkt 3: zählt in der Kopfzeile mit.

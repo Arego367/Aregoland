@@ -9,15 +9,15 @@
 //     Beschriftung, EUDI-Hash, Geräte-ID) und prüft, dass KEINE davon im Block
 //     auftaucht. Reißt jemand später einen Negativ-Filter ein oder gibt ein
 //     ganzes Objekt aus, fällt genau das hier auf.
-//   • „(Standard)“-Marke: Eine nie angefasste Einstellung muss als Standard
-//     markiert sein, eine bewusst gesetzte NICHT — sonst kann der Support nicht
-//     unterscheiden, ob ein „aus“ gewollt war oder nur nie eingeschaltet wurde.
+//   • NUR DER WERT, NIE DAS WER/WARUM: Eine Zeile ist Label + Wert, sonst nichts.
+//     Auch eine vom Verwalter gesperrte Einstellung steht mit ihrem Wert drin —
+//     sie SOLL drinstehen, denn genau sie erklärt „bei mir geht Anrufen nicht".
+//     Kein „gesperrt", kein „vom Verwalter", kein „(Standard)".
 //   • KEIN KIND ERKENNBAR: Aus dem Block darf sich nicht ablesen lassen, ob das
 //     Konto einem Kind gehört. Das Heikle ist nicht der Wert, sondern die
 //     STRUKTUR — eine Zeile, die nur bei Kindern (oder nur bei Erwachsenen)
-//     auftaucht, verrät genauso viel wie ihr Inhalt, und auch die Standard-Marke
-//     kann verraten, wenn ihr Vergleichswert am Konto-Typ hängt. Der Test
-//     vergleicht darum den ganzen Zeilen-Aufbau Kind gegen Erwachsen.
+//     auftaucht, verrät genauso viel wie ihr Inhalt. Der Test vergleicht darum
+//     den ganzen Zeilen-Aufbau Kind gegen Erwachsen.
 //
 // Läuft als:  npx tsx tests/settings-info.smoke.mjs
 
@@ -129,29 +129,35 @@ ok(rowFor(rows, "Häuser stummgeschaltet")?.value === "1 von 2", "Stumme Häuser
 ok(rowFor(rows, "Netzwerk-Helfer aktiv")?.value === "in 1 Haus", "Netzwerk-Helfer nur als Anzahl");
 ok(rowFor(rows, "Mobilfunk-Relay erlaubt")?.value === "in 1 Haus", "Mobilfunk-Relay nur als Anzahl");
 
-// ── 4. „(Standard)“-Marke trennt gewollt von nie-angefasst ──────────────────
-ok(rowFor(rows, "Nachrichten")?.isDefault === false, "Bewusst gesetztes „aus“ ist NICHT Standard");
-ok(rowFor(rows, "Push (Hauptschalter)")?.isDefault === true, "Nie angefasster Hauptschalter ist Standard");
-ok(block.includes("Push (Hauptschalter): an (Standard)"), "Standard-Marke steht im Block");
-ok(!block.includes("Nachrichten: aus (Standard)"), "Gesetzter Wert trägt KEINE Standard-Marke");
+// ── 4. Nur Label + Wert — kein Warum ────────────────────────────────────────
+// Aras (959g): „Diese einstellung ist an/aus. Wer oder warum oder wie sollte uns
+// doch egal sein." Also weder eine Standard-Marke noch ein Sperr-Hinweis.
+ok(rows.every((r) => !("isDefault" in r)), "Zeilen tragen keine Standard-Marke mehr");
+for (const zusatz of ["(Standard)", "gesperrt", "vom Verwalter"]) {
+  ok(!block.includes(zusatz), `Kein Warum im Block: ${zusatz}`);
+}
+ok(
+  block.split("\n").filter((l) => !l.startsWith("—") && !l.startsWith("═")).every((l) => /^[^:]+: .+$/.test(l)),
+  "Jede Zeile ist genau Label + Wert",
+);
 
-// ── 5. Leerer Speicher: nur Standardwerte, kein Absturz ─────────────────────
+// ── 5. Leerer Speicher: erlaubende Werte, kein Absturz ──────────────────────
 store.clear();
 const emptyRows = getSettingsInfo();
 const emptyBlock = buildSettingsBlock();
 ok(emptyRows.length > 0, "Leerer Speicher liefert trotzdem die volle Liste");
-ok(
-  emptyRows.filter((r) => !r.isDefault).every((r) => ["System-Berechtigung", "Weck-Kanal"].includes(r.label)),
-  "Ohne gespeicherte Wahl ist alles als Standard markiert (außer System-Zuständen)",
-);
-ok(emptyBlock.includes("Häuser stummgeschaltet: 0 von 0 (Standard)"), "Ohne Häuser: 0 von 0");
-ok(emptyBlock.includes("Speicher-Limit: unbegrenzt (Standard)"), "Ohne Limit: unbegrenzt");
+ok(emptyBlock.includes("Häuser stummgeschaltet: 0 von 0"), "Ohne Häuser: 0 von 0");
+ok(emptyBlock.includes("Speicher-Limit: unbegrenzt"), "Ohne Limit: unbegrenzt");
+// Die Werte, die ein Verwalter setzen kann, stehen auch ohne jede Vorgabe da —
+// dann eben erlaubend. Sonst wäre ihre Anwesenheit selbst ein Kind-Hinweis.
+ok(rowFor(emptyRows, "Anrufen erlaubt")?.value === "an", "Ohne Vorgabe: Anrufen erlaubt an");
+ok(rowFor(emptyRows, "Welt")?.value === "an", "Ohne Vorgabe: Welt an");
+ok(rowFor(emptyRows, "Gefällt-mir")?.value === "an", "Ohne Vorgabe: Gefällt-mir an");
 
-// ── 6. Kind-Konto ist NICHT erkennbar ───────────────────────────────────────
-// Aras (959d): „Nimm auch FSK Stufe raus, das kann man identifizieren ob es ein
-// Kind ist oder nicht." Geprüft wird das Prinzip, nicht die eine Zeile: derselbe
-// Speicher-Zustand einmal als Erwachsener und einmal als Kind (mit allem, was ein
-// Verwalter zustellen kann) muss denselben BLOCK-AUFBAU liefern.
+// ── 6. Gesperrte Werte sichtbar, Konto-Typ nicht ───────────────────────────
+// Aras (959g): „Wir sehen doch alle Einstellungen also alles was auch ein
+// Verwalter gesperrt hat … für uns sollte das einfach als Neutral aussehen."
+// Also beides zugleich: die Werte MÜSSEN da sein, der Konto-Typ darf es nicht.
 const asAccount = (identity, extra = {}) => {
   store.clear();
   put("aregoland_identity", identity);
@@ -162,8 +168,7 @@ const asAccount = (identity, extra = {}) => {
 };
 
 const adult = asAccount({ deviceId: POISON.deviceId, is_child: false });
-// Ein Kind mit FSK 6, gesperrter Welt, verbotenen Anrufen und Verwalter-Links —
-// also allem, was früher eine eigene Zeile oder einen Zusatz erzeugt hat.
+// Ein Kind mit allem, was ein Verwalter sperren kann.
 const child = asAccount(
   { deviceId: POISON.deviceId, is_child: true, guardians: [{ id: POISON.contactId, name: POISON.displayName }] },
   {
@@ -171,10 +176,31 @@ const child = asAccount(
     aregoland_child_world_mode: "off",
     aregoland_child_room_likes: "false",
     aregoland_child_settings: { calls_enabled: false, visibleSpaceIds: [POISON.spaceId] },
-    aregoland_child_allow_links: "true",
   },
 );
 
+// (a) Die Sperren sind SICHTBAR — genau das braucht der Support, um zu sagen
+//     „diese Einstellung muss an sein".
+ok(rowFor(child.rows, "Anrufen erlaubt")?.value === "aus", "Gesperrte Anrufe stehen als aus im Block");
+ok(rowFor(child.rows, "Welt")?.value === "aus", "Abgeschaltete Welt steht als aus im Block");
+ok(rowFor(child.rows, "Gefällt-mir")?.value === "aus", "Gesperrtes Gefällt-mir steht als aus im Block");
+ok(rowFor(child.rows, "Links erlauben")?.value === "aus", "Gesperrte Links stehen als aus im Block");
+// Zwischenstufe der Welt bleibt eine eigene Aussage — „an" oder „aus" wäre falsch.
+const limited = asAccount(
+  { deviceId: POISON.deviceId, is_child: true, guardians: [{ id: POISON.contactId }] },
+  { aregoland_fsk: { level: 6 }, aregoland_child_world_mode: "limited" },
+);
+ok(rowFor(limited.rows, "Welt")?.value === "eingeschränkt", "Eingeschränkte Welt wird als solche gemeldet");
+
+// (b) Aber ohne jedes Wer/Warum.
+// „Verwalter" nicht als blosses Wort pruefen: „Familie/Verwalter" ist eine
+// legitime Weck-Meldungs-Art und stuende im Block, sobald jemand sie ausschaltet.
+for (const zusatz of ["gesperrt", "vom Verwalter", "(Standard)", "Kind-Konto", "FSK"]) {
+  ok(!child.block.includes(zusatz), `Kein Warum beim Kind-Konto: ${zusatz}`);
+}
+
+// (c) Und der Aufbau ist derselbe wie beim Erwachsenen — sonst verriete schon die
+//     Anwesenheit einer Zeile den Konto-Typ.
 const shape = (rows) => rows.map((r) => `${r.group}|${r.label}`).join("\n");
 ok(shape(child.rows) === shape(adult.rows), "Kind und Erwachsener haben denselben Zeilen-Aufbau");
 ok(
@@ -182,61 +208,17 @@ ok(
     adult.block.split("\n").filter((l) => l.startsWith("— ")).join(),
   "Kind und Erwachsener haben dieselben Gruppen",
 );
-ok(!child.rows.some((r) => r.group === "account"), "Die Gruppe Konto gibt es nicht mehr");
+// Beim Erwachsenen stehen dieselben Zeilen erlaubend da — die Zeile selbst ist
+// also kein Hinweis, nur ihr Wert.
+ok(rowFor(adult.rows, "Anrufen erlaubt")?.value === "an", "Beim Erwachsenen: Anrufen erlaubt an");
+ok(rowFor(adult.rows, "Welt")?.value === "an", "Beim Erwachsenen: Welt an");
 
-// Kein Wort, an dem ein Kind hängt — weder Zeile noch Zusatz.
-for (const trace of ["FSK", "Kind", "Verwalter", "gesperrt", "Gefällt-mir", "eingeschränkt"]) {
-  ok(!child.block.includes(trace), `Kind-Spur bleibt draußen: ${trace}`);
-}
-
-// Die Standard-Marke darf nicht verraten: bei Kind-Konten ist Push-aus der
-// eingebaute Default. Hinge der Vergleichswert daran, hiesse "Push: aus
-// (Standard)" zwangsläufig Kind — die Marke selbst wäre der Verräter.
-const childPush = rowFor(child.rows, "Push (Hauptschalter)");
-ok(childPush?.value === "aus", "Kind-Default Push aus wird als Wert gemeldet");
-ok(childPush?.isDefault === false, "Push-Zeile trägt beim Kind KEINE Standard-Marke");
-ok(!child.block.includes("Push (Hauptschalter): aus (Standard)"), "Push-Standard-Marke verrät kein Kind");
-// Gegenprobe, dass die Marke überhaupt noch etwas misst: beim Erwachsenen mit
-// unangetastetem Push steht sie.
-ok(
-  adult.block.includes("Push (Hauptschalter): an (Standard)"),
-  "Beim Erwachsenen bleibt die Push-Standard-Marke erhalten",
-);
-
-// Und weiterhin keine Kennungen — auch nicht die des Verwalters.
+// (d) Und weiterhin keine Kennungen — auch nicht die des Verwalters.
 for (const [name, value] of Object.entries(POISON)) {
   ok(!child.block.includes(value), `Kind-Konto — Gift-Wert bleibt draußen: ${name}`);
 }
 
-// ── 7. „(Standard)" überlebt das Schreiben GANZER Objekte ───────────────────
-// Die echten Schreibwege legen nie ein einzelnes Feld ab: ein Tippen auf „Ton"
-// schreibt alle 14 Benachrichtigungs-Felder, `saveTheme` schreibt das ganze
-// Theme. Würde die Marke daran hängen, ob ein Feld im Speicher STEHT, verlöre
-// jede unangetastete Zeile sie beim ersten Tippen — der Support läse dann
-// „bewusst abgeschaltet", wo nie jemand war.
-store.clear();
-put("aregoland_identity", { deviceId: POISON.deviceId, is_child: false });
-put("aregoland_notifications", {
-  push: true, messages: true, calls: true, sounds: false, contact: true, calendar: true,
-  task: true, list: true, files: true, moments: true, family: true, spaces: true,
-  reminders: true, reminderTitle: false,
-});
-put("aregoland_theme", {
-  accent: "violet", bgTint: "neutral", textTint: "neutral", iconVivid: "standard",
-  fontSize: "normal", font: "system", roundness: "normal", density: "normal", reduceMotion: false,
-});
-put("aregoland_dark_mode", "true");
-const wholeRows = getSettingsInfo();
-ok(rowFor(wholeRows, "Ton")?.isDefault === false, "Ganzes Objekt: der gekippte Schalter ist NICHT Standard");
-ok(rowFor(wholeRows, "Nachrichten")?.isDefault === true, "Ganzes Objekt: unangetasteter Nachbar bleibt Standard");
-ok(
-  rowFor(wholeRows, "Erinnerung nennt den Termin")?.isDefault === true,
-  "Ganzes Objekt: unangetastetes Aus bleibt Standard",
-);
-ok(rowFor(wholeRows, "Schriftgröße")?.isDefault === true, "Ganzes Theme: unangetastete Schriftgröße bleibt Standard");
-ok(rowFor(wholeRows, "Erscheinungsbild")?.isDefault === true, "Ganzes Theme: unangetastetes Dunkel bleibt Standard");
-
-// ── 8. Prototyp-Schlüssel im Speicher: Text, kein Objekt/keine Funktion ─────
+// ── 7. Prototyp-Schlüssel im Speicher: Text, kein Objekt/keine Funktion ─────
 // Ein gespeichertes "__proto__"/"constructor" trifft bei einem direkten
 // Tabellen-Zugriff die Prototyp-Kette. Das Ergebnis wäre ein Objekt bzw. eine
 // Funktion — in der Werte-Liste des Support-Chats ein Absturz ("Objects are not
@@ -261,14 +243,13 @@ for (const evil of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
   ok(rowFor(evilRows, "Startbildschirm")?.value === "Startseite", `Prototyp-Schlüssel "${evil}": Startbildschirm fällt auf den Standard`);
 }
 
-// ── 9. Positiv-Listen kennen die Alt-Werte ─────────────────────────────────
+// ── 8. Positiv-Listen kennen die Alt-Werte ─────────────────────────────────
 store.clear();
 put("aregoland_identity", { deviceId: POISON.deviceId, is_child: false });
 put("aregoland_start_screen", "community"); // Alt-Wert, den die Boot-Migration umschreibt
 put("aregoland_cloud_index_providers", [{ id: "a", provider: "s3", label: POISON.cloudAccount }]);
 const legacyRows = getSettingsInfo();
 ok(rowFor(legacyRows, "Startbildschirm")?.value === "Haus", "Alt-Wert des Startbildschirms wird erkannt");
-ok(rowFor(legacyRows, "Startbildschirm")?.isDefault === false, "Alt-Wert gilt nicht als Standard");
 ok(rowFor(legacyRows, "Wolke-Anbieter-Art")?.value === "S3", "Alt-Kennung des Anbieters wird erkannt");
 ok(!buildSettingsBlock().includes(POISON.cloudAccount), "Alt-Kennung: Konto bleibt trotzdem draußen");
 
