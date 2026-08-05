@@ -58,19 +58,32 @@ jobs:
       # (flock). Alle server-seitigen Build-Workflows teilen sich den Checkout
       # /root/Aregoland und desktop/src-tauri/target — der Lock verhindert, dass
       # zwei cargo-tauri-Builds gleichzeitig im selben target/ laufen (Fehler #36).
+      #
+      # 1800 s (30 min) gegen 6,4 min gemessenen p95 auf dem Bau-Server (6 Laeufe
+      # seit dem Umzug, alle zwischen 6,1 und 6,4 min — Faktor ~4,7). Ohne die
+      # Grenze haelt ein haengender Cross-Compile den geteilten Lock unbegrenzt
+      # und legt damit auch Deploy und Android still.
       - name: Build desktop bundles + upload to release (unter Build-Lock)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
+              echo "[build-lock] Halter: desktop-release.yml, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
-              git fetch origin --tags
-              git reset --hard ${{ github.sha }}
-              DESKTOP_PLATFORMS=windows,linux ./desktop/release.sh "${{ github.ref_name }}"
+              timeout 300 git fetch origin --tags
+              timeout 300 git reset --hard ${{ github.sha }}
+              rc=0
+              DESKTOP_PLATFORMS=windows,linux timeout -k 60s 1800s ./desktop/release.sh "${{ github.ref_name }}" || rc=$?
+              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+                echo "[build-timeout] Desktop-Bau lief ueber 1800s ohne Ende und wurde abgebrochen."
+                echo "[build-timeout] Das ist KEIN Bau-Fehler — es hat sich etwas aufgehaengt."
+                echo "[build-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+              fi
+              exit $rc
             '
 
       # Aufgabe 493: Ohne diese Meldung scheiterte ein Desktop-Build STILL — der

@@ -94,20 +94,27 @@ jobs:
               # `git reset --hard` hier auf einen laufenden Build im selben Baum.
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
               echo "[build-lock] erhalten — serialisiert gegen deploy/desktop/android auf /root/Aregoland."
+              echo "[build-lock] Halter: call-tests.yml, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -euo pipefail
               cd /root/Aregoland
-              git fetch origin main
-              git reset --hard ${{ github.sha }}
+              timeout 300 git fetch origin main
+              timeout 300 git reset --hard ${{ github.sha }}
+              # Die beiden Smokes bekommen dieselben 300 s wie im Gate (run_guarded
+              # in tests/core-flows-gate.sh) — call-log.smoke.mjs laeuft dort mit
+              # genau dieser Grenze. Beide brauchen regulaer wenige Sekunden; die
+              # Grenze trifft nur den Fall aus #66, in dem der esbuild-Unterprozess
+              # von tsx stirbt und node ewig auf eine Antwort wartet.
+              #
               # 440ae: Anrufverlauf-Helfer (calls.ts) als schneller Unit-Smoke
               # vor dem teuren Browser-Lauf — bricht direkt ab, wenn die
               # In-Chat-Anruf-Logik kaputt ist.
-              npx tsx tests/call-log.smoke.mjs
+              timeout -k 30s 300s npx tsx tests/call-log.smoke.mjs
               # 905a: Die verschleierte Anruf-Raum-Kennung gibt es dreimal
               # (Vermittler, App, native Hülle). Laufen sie auseinander, klingelt
               # kein Handy mehr — und ohne diesen Wächter faellt das nicht auf.
-              npx tsx tests/call-room-token.smoke.mjs
+              timeout -k 30s 300s npx tsx tests/call-room-token.smoke.mjs
               # Vite-Dienst (5173): auf dem Bau-Server gibt es keine systemd-Unit,
               # Playwright startet ihn selbst aus der webServer-Config (Kaltstart
               # ist hier der Regelfall). Die ausgelieferte App wird nicht gebraucht.
@@ -131,7 +138,23 @@ jobs:
               # (weniger Worker gegen WebRTC-CPU-Stau + Retries gegen Rest-Flaky).
               # Der SSH-Login traegt die CI-Variable des Runners NICHT mit, darum
               # hier explizit. --reporter=line meldet Retries als "flaky" im Log.
-              CI=1 npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts tests/test-448bx-notification-click.spec.ts tests/space-call-reconnect.spec.ts tests/p2p-renegotiate.spec.ts --reporter=line
+              #
+              # 1800 s (30 min) fuer den ganzen Browser-Lauf. Dieser Workflow hat
+              # als einziger KEINE brauchbare eigene Historie: er ist manuell und
+              # lief zuletzt am 20.06.2026 — vor dem Umzug auf den Bau-Server und
+              # mit kuerzerer Spec-Liste, die alten Zahlen taugen nicht. Die Grenze
+              # steht darum auf gemessenen Zahlen derselben sechs Specs aus dem
+              # Gate-Lauf auf DIESEM Server: 26 Tests, 161 s Spannen zusammen,
+              # mit 2 Arbeitern rund 2–3 min, mit CI-Wiederholungen 5–8 min.
+              # Faktor ~4 auf den ungünstigen Fall.
+              rc=0
+              CI=1 timeout -k 60s 1800s npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts tests/test-448bx-notification-click.spec.ts tests/space-call-reconnect.spec.ts tests/p2p-renegotiate.spec.ts --reporter=line || rc=$?
+              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+                echo "[call-timeout] Anruf-Lauf lief ueber 1800s ohne Ende und wurde abgebrochen."
+                echo "[call-timeout] Das sind KEINE roten Tests — sie haben gar nicht geantwortet."
+                echo "[call-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+              fi
+              exit $rc
             ' 2>&1 | tee /tmp/call-e2e.log
 
       - name: Test rot → KZ-Aufgabe an Developer

@@ -69,24 +69,30 @@ jobs:
       # jedem Android-Release AUCH die Web-Version in tauri.conf.json → dieser
       # Workflow startet gleichzeitig mit dem Android-Build und baute bisher
       # parallel im selben target/ (Fehler #36). Der Lock serialisiert das.
+      #
+      # 1800 s (30 min) gegen 7,6 min gemessenen p95 auf dem Bau-Server (6 echte
+      # Bauten seit dem Umzug; Laeufe ohne Versionswechsel steigen nach 2 s aus).
+      # Faktor ~4. Ohne die Grenze haelt ein haengender Bau den geteilten Lock
+      # unbegrenzt und legt damit auch Deploy und Android still.
       - name: Bei neuer Version automatisch bauen + Release anlegen (unter Build-Lock)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
+              echo "[build-lock] Halter: desktop-autobuild.yml, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
-              git fetch origin --tags --quiet
-              git reset --hard ${{ github.sha }}
+              timeout 300 git fetch origin --tags --quiet
+              timeout 300 git reset --hard ${{ github.sha }}
               VER=$(grep -m1 "\"version\"" desktop/src-tauri/tauri.conf.json \
                     | sed -E "s/.*: *\"([^\"]+)\".*/\1/")
               [ -n "$VER" ] || { echo "[auto-build] Version nicht gefunden in tauri.conf.json"; exit 1; }
               TAG="desktop-v$VER"
               set -a; . secrets/forgejo.env; set +a
-              CODE=$(curl -sk -o /dev/null -w "%{http_code}" \
+              CODE=$(curl -sk --max-time 60 -o /dev/null -w "%{http_code}" \
                 -H "Authorization: token $FORGEJO_TOKEN" \
                 "$FORGEJO_BASE/api/v1/repos/$FORGEJO_REPO/releases/tags/$TAG")
               if [ "$CODE" = "200" ]; then
@@ -94,7 +100,14 @@ jobs:
                 exit 0
               fi
               echo "[auto-build] Neue Desktop-Version $VER — baue Release $TAG…"
-              DESKTOP_PLATFORMS=windows,linux ./desktop/release.sh "$TAG"
+              rc=0
+              DESKTOP_PLATFORMS=windows,linux timeout -k 60s 1800s ./desktop/release.sh "$TAG" || rc=$?
+              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+                echo "[build-timeout] Desktop-Auto-Bau lief ueber 1800s ohne Ende und wurde abgebrochen."
+                echo "[build-timeout] Das ist KEIN Bau-Fehler — es hat sich etwas aufgehaengt."
+                echo "[build-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+              fi
+              exit $rc
             '
 
       # Wie desktop-release.yml: ein gescheiterter Auto-Build darf NICHT still

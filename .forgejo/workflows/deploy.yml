@@ -109,7 +109,7 @@ jobs:
           # erreichen kann: `git fetch` (Netz-Haenger), Lint/Typecheck und die
           # Playwright-Phase. Sie ist noetig, weil alles hier unter dem GETEILTEN
           # Build-Lock laeuft — haengt irgendetwas davon, wartet jeder folgende Bau
-          # (Deploy, Desktop, Android) vergeblich seine 3600 s ab und meldet
+          # (Deploy, Desktop, Android) vergeblich seine 5400 s ab und meldet
           # "anderer Build haengt", ohne dass irgendwo der Schuldige stuende.
           #
           # Genau so lief #66: der Runner-Job war laengst weg, aber die Prozess-
@@ -122,7 +122,7 @@ jobs:
           # Wiederholungen). Faktor ~2,5 — auch ein Lauf, in dem reichlich
           # Playwright-Tests wiederholt werden, reisst die Grenze nicht.
           #
-          # Bewusst UNTER den 3600 s Lock-Wartezeit, und dieser Abstand ist der
+          # Bewusst UNTER den 5400 s Lock-Wartezeit, und dieser Abstand ist der
           # eigentliche Zweck: der Lock wird wieder frei, BEVOR der naechste
           # wartende Bau aufgibt — der laeuft dann durch, statt rot zu melden.
           # Wer die Grenze hochsetzt, muss den Abstand erhalten (sonst ist die
@@ -131,12 +131,13 @@ jobs:
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
+              echo "[build-lock] Halter: deploy.yml Kern-Ablauf-Gate, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -euo pipefail
               cd /root/Aregoland
               timeout 300 git fetch origin main
-              git reset --hard ${{ github.sha }}
+              timeout 300 git reset --hard ${{ github.sha }}
               rc=0
               timeout -k 60s 2700s bash tests/core-flows-gate.sh || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
@@ -230,6 +231,10 @@ jobs:
       # Bauen auf dem BAU-Server. Erzeugt dist-dev/ + dist-app/ samt OTA-/Shell-
       # Bundle und version.json, ruehrt aber weder nginx noch das Signaling-Volume
       # an — beides gehoert dem App-Server (--build-only).
+      #
+      # 900 s gegen 91 s gemessenen p95 (112 Laeufe, Faktor ~10). Das Archiv
+      # bekommt seine eigene Schranke, weil auch tar auf einer vollen Platte
+      # unbegrenzt haengen kann — und es laeuft noch unter dem Lock.
       - name: Beide Oberflächen auf dem Bau-Server bauen
         if: needs.detect-changes.outputs.frontend_changed == 'true'
         run: |
@@ -237,17 +242,25 @@ jobs:
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
+              echo "[build-lock] Halter: deploy.yml Oberflächen-Bau, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
-              git fetch origin main
-              git reset --hard origin/main
-              ./restart-frontend.sh all --build-only
+              timeout 300 git fetch origin main
+              timeout 300 git reset --hard origin/main
+              rc=0
+              timeout -k 60s 900s ./restart-frontend.sh all --build-only || rc=$?
+              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+                echo "[build-timeout] Oberflächen-Bau lief ueber 900s ohne Ende und wurde abgebrochen."
+                echo "[build-timeout] Das ist KEIN Bau-Fehler — es hat sich etwas aufgehaengt."
+                echo "[build-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+              fi
+              [ $rc -eq 0 ] || exit $rc
               # Archiv NOCH UNTER DEM LOCK schnueren: danach ist es unveraenderlich
               # und ein Release-Bau, der gleich darauf den Lock bekommt, kann den
               # Inhalt nicht mehr unter dem Transfer wegziehen.
-              tar -czf /tmp/aregoland-dist.tgz dist-dev dist-app
+              timeout -k 60s 600s tar -czf /tmp/aregoland-dist.tgz dist-dev dist-app
               echo "[build] Archiv: $(du -h /tmp/aregoland-dist.tgz | cut -f1)"
             '
 
@@ -280,6 +293,11 @@ jobs:
 
       # Ausliefern auf dem APP-Server: einschwenken, Signaling-Volume nachziehen,
       # systemd-Units, Vite stoppen, nginx reload. Baut nichts (--publish-only).
+      #
+      # 600 s gegen 2 s gemessenen p95 (112 Laeufe; im Log 0,5 s reine Arbeit).
+      # Die Grenze ist absurd weit gefasst, und das ist Absicht: sie soll NUR
+      # echte Haenger treffen. Das Skript fasst hier systemd und nginx an — genau
+      # die koennen im Fehlerfall blockieren, statt zurueckzukommen.
       - name: Auf dem App-Server ausliefern
         if: needs.detect-changes.outputs.frontend_changed == 'true'
         run: |
@@ -287,15 +305,23 @@ jobs:
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
+              echo "[build-lock] Halter: deploy.yml Ausliefern, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
-              git fetch origin main
+              timeout 300 git fetch origin main
               # Das Skript selbst und die systemd-Units kommen aus dem Checkout —
               # der muss also auch hier auf dem Deploy-Stand sein. Die uebertragenen
               # dist-incoming-*/ sind ungetrackt und ueberleben den Reset.
-              git reset --hard origin/main
-              ./restart-frontend.sh all --publish-only
+              timeout 300 git reset --hard origin/main
+              rc=0
+              timeout -k 60s 600s ./restart-frontend.sh all --publish-only || rc=$?
+              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+                echo "[publish-timeout] Ausliefern lief ueber 600s ohne Ende und wurde abgebrochen."
+                echo "[publish-timeout] Das ist KEIN Auslieferungs-Fehler — es hat sich etwas aufgehaengt."
+                echo "[publish-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+              fi
+              exit $rc
             '
 
       - name: Pull main (signaling-only change)
@@ -305,12 +331,13 @@ jobs:
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
+              echo "[build-lock] Halter: deploy.yml Pull main, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
-              git fetch origin main
-              git reset --hard origin/main
+              timeout 300 git fetch origin main
+              timeout 300 git reset --hard origin/main
             '
 
       # Laeuft bei JEDEM Push — die Entscheidung faellt auf dem App-Server am
@@ -443,21 +470,36 @@ jobs:
           done
           [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
+      # Der Not-/Hand-Weg: baut UND liefert auf einer Maschine aus. 900 s fuer den
+      # Frontend-Teil gegen 48 s p95 / 106 s max (506 Laeufe des frueheren
+      # Kombi-Schritts auf dieser Maschine). 1200 s fuers Signaling, weil dort ein
+      # Container-Image gebaut wird und der Paket-Spiegel bekanntermassen haengen
+      # kann — dann soll es abbrechen statt den Lock zu halten.
       - name: Full dev + app redeploy
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
+              echo "[build-lock] Halter: deploy.yml Voll-Deploy (Hand), seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
-              git fetch origin main
-              git reset --hard origin/main
-              ./restart-frontend.sh all
-              ./restart-signaling.sh all
-              nginx -t && nginx -s reload
+              timeout 300 git fetch origin main
+              timeout 300 git reset --hard origin/main
+              rc=0
+              timeout -k 60s 900s ./restart-frontend.sh all || rc=$?
+              if [ $rc -eq 0 ]; then
+                timeout -k 60s 1200s ./restart-signaling.sh all || rc=$?
+              fi
+              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+                echo "[deploy-timeout] Voll-Deploy lief ueber seine Grenze und wurde abgebrochen."
+                echo "[deploy-timeout] Das ist KEIN Deploy-Fehler — es hat sich etwas aufgehaengt."
+                echo "[deploy-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+              fi
+              [ $rc -eq 0 ] || exit $rc
+              timeout 60 nginx -t && timeout 60 nginx -s reload
             '
 
       - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)

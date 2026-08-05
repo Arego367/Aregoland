@@ -87,18 +87,37 @@ jobs:
       # (fehlende icons/32x32.png mitten im Build). Der Lock serialisiert die
       # Builds: reset+Build laufen als eine Einheit, kein anderer Build fasst
       # den Checkout an, solange der Lock gehalten wird.
+      #
+      # Die weiteste Grenze im Haus: 3600 s (60 min) gegen 30,6 min gemessenen p95
+      # auf dem Bau-Server, Faktor 2,0. Der Bau ist strukturell teuer — acht
+      # Cargo-Laeufe hintereinander (4 Android-ABIs x AAB+APK) zu je 1,7–2,6 min,
+      # dazu Gradle und der Play-Upload. Die Streuung ist winzig (29,1 bis 30,6 min
+      # ueber alle Laeufe seit dem Umzug), der Faktor 2 also reichlich.
+      #
+      # Gemessen mit WARMEM Rust-Cache — nur die 39 eigenen Crates werden neu
+      # uebersetzt, die Abhaengigkeiten liegen im 27-GB-Cache. Ein geleerter Cache
+      # spraengte die Grenze; das ist aber ein Infrastruktur-Ereignis, kein
+      # normaler Bau. Dann bricht er sichtbar mit klarer Meldung ab und der
+      # zweite Anlauf laeuft wieder warm durch — deutlich besser als ein Haenger,
+      # der stumm die ganze Auslieferung blockiert.
+      #
+      # Diese 60 min sind der Grund, warum die Lock-Wartefrist auf 5400 s steht:
+      # die Grenze MUSS darunter bleiben, sonst gibt der naechste wartende Bau
+      # auf, bevor der Lock frei wird — und dann ist die Bremse fuer alle anderen
+      # wirkungslos.
       - name: Build signed APK/AAB, Forgejo-Release + Play-Console-Upload (unter Build-Lock)
         run: |
           ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 3600 9 || { echo "[build-lock] Lock nach 3600s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
+              echo "[build-lock] Halter: android-tauri-release.yml, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -euo pipefail
               cd /root/Aregoland
-              git fetch origin --tags
-              git reset --hard ${{ github.sha }}
+              timeout 300 git fetch origin --tags
+              timeout 300 git reset --hard ${{ github.sha }}
               # versionCode nur überschreiben, wenn per Dispatch ausdrücklich
               # angegeben. Beim Tag-Push (Eingabe leer) gilt der committete Wert
               # aus tauri.android.conf.json (Aufgabe 504s — kein hartes 620 mehr,
@@ -107,7 +126,15 @@ jobs:
               [ -n "$VC" ] && export AREGOLAND_VERSION_CODE="$VC"
               # AAB (Play-Console-Auto-Upload, Aufgabe 659) + APK (Sideload-Test).
               export AREGOLAND_ANDROID_FORMATS=aab,apk
-              ./desktop/android-release.sh "${{ github.ref_name }}"
+              rc=0
+              timeout -k 120s 3600s ./desktop/android-release.sh "${{ github.ref_name }}" || rc=$?
+              if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+                echo "[build-timeout] Android-Bau lief ueber 3600s ohne Ende und wurde abgebrochen."
+                echo "[build-timeout] Das ist KEIN Bau-Fehler — er braucht regulaer ~30 min, hier hat sich etwas aufgehaengt."
+                echo "[build-timeout] Haeufigster echter Grund fuer einen langsamen (nicht haengenden) Lauf: geleerter Rust-Cache."
+                echo "[build-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+              fi
+              exit $rc
             '
 
       # Deckblatt 952 — der Update-Hinweis der App hängt an genau diesem Schritt.
