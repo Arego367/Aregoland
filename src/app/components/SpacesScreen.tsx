@@ -6065,10 +6065,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         ersetzt (0.1.42): sie sind in beiden Themes gemessen und
                         wandern mit dem Erscheinungsbild mit. Die alten Verlaufs-
                         Werte bleiben lesbar — `toPaletteTone` bildet sie ab. */}
+                    {/* Die Wahl schließt das Feld NICHT (0.1.42): die Pfeiltasten
+                        wählen beim Wandern mit, ein Zuklappen beim Wechsel machte
+                        die Tastatur-Bedienung beim ersten Tastendruck unbrauchbar.
+                        Geschlossen wird über denselben Knopf, der geöffnet hat —
+                        wie bei der Symbol-Reihe darüber. */}
                     <div className="mt-2 bg-surface border border-line rounded-xl p-3">
                       <ColorPicker
                         value={toPaletteTone(spaceBanner?.value)}
-                        onChange={tone => { setSpaceBanner({ type: "color", value: tone }); setShowBannerPicker(false); }}
+                        onChange={tone => setSpaceBanner({ type: "color", value: tone })}
                         ariaLabel={t('spaces.bannerColorAria')}
                       />
                     </div>
@@ -9564,12 +9569,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <AnimatePresence>
                             {showBannerPicker && (
                               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                                {/* Bleibt nach der Wahl offen, wie beim Anlegen und
+                                    wie die Symbol-Reihe darüber (0.1.42). */}
                                 <div className="bg-surface border border-line rounded-xl p-3">
                                   <ColorPicker
                                     value={toPaletteTone(selectedSpace.color)}
                                     onChange={tone => {
                                       saveAppearance(selectedSpace.id, { ...app, banner: { type: "color", value: tone } });
-                                      saveSettings({ ...selectedSpace, color: tone }); setShowBannerPicker(false);
+                                      saveSettings({ ...selectedSpace, color: tone });
                                     }}
                                     ariaLabel={t('spaces.bannerColorAria')}
                                   />
