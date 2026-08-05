@@ -5000,6 +5000,7 @@
     "tagAdd": "Schlagwort",
     "tagRemove": "Schlagwort {{tag}} entfernen",
     "newsFilterAria": "Beiträge filtern",
+    "postBadgeAria": "Art des Beitrags",
     "manageRoleMembers": "Mitglieder verwalten ({{count}})",
     "manageRoleMembersTitle": "Mitglieder der Rolle „{{role}}\"",
     "manageRoleMembersHint": "Hier hängst du Mitglieder an diese Rolle oder nimmst sie heraus. Wer die Rolle trägt, sieht alle Räume und Kanäle, die für sie freigeschaltet sind.",

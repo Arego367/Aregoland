@@ -7419,27 +7419,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return (
                 <>
                   {/* Filter chips */}
-                  {/* Waagerecht scrollende Auswahl-Reihe — „Ankündigung" passt
-                      mit den drei Nachbarn nicht in eine Zeile, damit scheiden
-                      die einzeiligen Auswahl-Pillen aus (0.1.15). Bis es dafuer
-                      einen Baustein gibt, wenigstens die Rollen und das Mass
-                      von Hand: 44 px, `radiogroup`/`radio`, Fokus-Ring. */}
-                  <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1" role="radiogroup" aria-label={t('spaces.newsFilterAria')}>
-                    {(["all", "announcement", "news", "event"] as const).map(f => (
-                      <button
-                        key={f}
-                        type="button"
-                        role="radio"
-                        aria-checked={newsFilter === f}
-                        onClick={() => setNewsFilter(f)}
-                        className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                          newsFilter === f ? "bg-accent-soft text-accent ring-1 ring-accent/50" : "bg-surface text-fg-muted hover:bg-surface-2"
-                        }`}
-                      >
-                        {f === "all" ? t('spaces.filterAll') : BADGE_STYLES[f]?.label ?? f}
-                      </button>
-                    ))}
-                  </div>
+                  {/* Auswahl-FELD statt Pillen: die vier Beschriftungen brauchen
+                      46/103/81/64 px — gleich breit verteilt bekaeme jede nur
+                      ~83 px und „Ankündigung" wuerde abgeschnitten (0.1.15,
+                      gemessen). Die Beschriftung wird dafuer nicht gekuerzt. */}
+                  <SelectField
+                    value={newsFilter}
+                    onChange={setNewsFilter}
+                    options={(["all", "announcement", "news", "event"] as const).map(f => ({
+                      value: f,
+                      label: f === "all" ? t('spaces.filterAll') : BADGE_STYLES[f]?.label ?? f,
+                    }))}
+                    ariaLabel={t('spaces.newsFilterAria')}
+                    size="sm"
+                    className="mb-1"
+                  />
 
                   {/* Create post button */}
                   {canPost && !showCreatePost && (
@@ -7480,13 +7474,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             size="sm"
                           />
                           <div className="flex items-center gap-2">
-                            {(["announcement", "news", "event"] as const).map(b => (
-                              <button key={b} onClick={() => setPostBadge(b)}
-                                aria-pressed={postBadge === b}
-                                className={`min-h-[44px] px-2 py-1.5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${postBadge === b ? "bg-surface-2 ring-1 ring-accent" : "bg-surface hover:bg-surface-2"}`}>
-                                <Badge tone={BADGE_STYLES[b].tone}>{BADGE_STYLES[b].label}</Badge>
-                              </button>
-                            ))}
+                            {/* Drei feste, kurze Beitragsarten — einzeilige
+                                Auswahl-Pillen. Die Art-Farben fallen weg:
+                                „ausgewaehlt" hat app-weit EINE Farbe (0.1.15),
+                                am fertigen Beitrag bleibt das Schildchen bunt.
+                                `aria-pressed` war hier ohnehin falsch — es ist
+                                eine Wahl, kein Umschalter. */}
+                            <ChoicePills
+                              options={(["announcement", "news", "event"] as const).map(b => ({
+                                value: b,
+                                label: BADGE_STYLES[b].label,
+                              }))}
+                              value={postBadge}
+                              onChange={setPostBadge}
+                              ariaLabel={t('spaces.postBadgeAria')}
+                              className="flex-1 min-w-0"
+                            />
                             <button onClick={() => setPostPinned(!postPinned)}
                               aria-label="Anpinnen"
                               aria-pressed={postPinned}
@@ -8710,43 +8713,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                     {canManage && !isMe && member.role !== "founder" && (
                       <div className="space-y-1.5">
-                        <p className="text-xs text-fg-muted font-medium">{t('spaces.assignRole')}</p>
-                        {/* Eine Wahl aus einer Menge, die mit den eigenen Rollen
-                            des Hauses waechst — sie bricht um und kann darum
-                            keine einzeiligen Auswahl-Pillen sein (0.1.15).
-                            Eingebaute und eigene Rollen tragen dieselbe Semantik
-                            und dasselbe Mass; vorher hatte nur die zweite
-                            Haelfte der Reihe ihre 44 px. */}
-                        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('spaces.assignRole')}>
-                          {ROLE_ORDER.filter(r => r !== "founder").map(r => (
-                            <button key={r}
-                              type="button"
-                              role="radio"
-                              aria-checked={member.role === r}
-                              onClick={() => handleChangeRole(member.deviceId, r)}
-                              className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                                member.role === r
-                                  ? `${ROLE_COLORS[r].bg} ${ROLE_COLORS[r].text} ring-1 ring-current`
-                                  : "bg-surface text-fg-muted hover:bg-surface-2"
-                              }`}>
-                              {t(`spaces.role_${r}`)}
-                            </button>
-                          ))}
-                          {allCustomRoles.map(cr => (
-                            <button key={cr.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={member.role === (cr.name as SpaceRole)}
-                              onClick={() => handleChangeRole(member.deviceId, cr.name as SpaceRole)}
-                              className={`inline-flex items-center justify-center min-h-[44px] px-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                                member.role === (cr.name as SpaceRole)
-                                  ? "bg-surface-2 ring-1 ring-accent"
-                                  : "bg-surface hover:bg-surface-2"
-                              }`}>
-                              <Badge tone={roleBadgeTone(cr.name, selectedSpace.customRoles)}>{cr.name}</Badge>
-                            </button>
-                          ))}
-                        </div>
+                        <p className="text-xs text-fg-muted font-medium" id={`assign-role-${member.deviceId}`}>{t('spaces.assignRole')}</p>
+                        {/* Auswahl-FELD, keine Pillen: eingebaute UND eigene Rollen
+                            stehen hier zusammen, und die eigenen wachsen mit dem
+                            Haus — die Breite ist damit nie garantiert (0.1.15).
+                            Der Farbpunkt ist Zierrat, tragend ist der Name. */}
+                        <SelectField
+                          value={member.role}
+                          onChange={next => handleChangeRole(member.deviceId, next as SpaceRole)}
+                          options={[
+                            ...ROLE_ORDER.filter(r => r !== "founder").map(r => ({
+                              value: r as string,
+                              label: t(`spaces.role_${r}`),
+                              icon: <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleBadgeTone(r, selectedSpace.customRoles))}`} aria-hidden="true" />,
+                            })),
+                            ...allCustomRoles.map(cr => ({
+                              value: cr.name,
+                              label: cr.name,
+                              icon: <span className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleBadgeTone(cr.name, selectedSpace.customRoles))}`} aria-hidden="true" />,
+                            })),
+                          ]}
+                          ariaLabelledBy={`assign-role-${member.deviceId}`}
+                          size="sm"
+                        />
                       </div>
                     )}
 
@@ -12348,22 +12337,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
 
                         {/* Child selector (if multiple children) */}
+                        {/* Auswahl-FELD: die Menge sind die eigenen Kinder, sie
+                            waechst mit den Daten (0.1.15). Die Knopf-Reihe davor
+                            mass ausserdem nur 22 px hoch. */}
                         {childIds.length > 1 && (
-                          <div className="flex gap-1.5 flex-wrap">
-                            {childIds.map(cid => (
-                              <button
-                                key={cid}
-                                onClick={() => setDayPlanChildId(cid)}
-                                className={`px-2.5 py-1 rounded-lg text-[10px] font-medium border transition-all ${
-                                  selectedChild === cid
-                                    ? "border-icon-indigo bg-icon-indigo-soft text-icon-indigo"
-                                    : "border-line bg-surface text-fg-muted"
-                                }`}
-                              >
-                                {childProfiles[cid]?.name ?? cid.slice(0, 8)}
-                              </button>
-                            ))}
-                          </div>
+                          <SelectField
+                            value={selectedChild ?? null}
+                            onChange={setDayPlanChildId}
+                            options={childIds.map(cid => ({
+                              value: cid,
+                              label: childProfiles[cid]?.name ?? cid.slice(0, 8),
+                            }))}
+                            ariaLabel={t('spaces.childScheduleTitle')}
+                            size="sm"
+                          />
                         )}
 
                         {/* Holiday notice */}
@@ -12863,34 +12850,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {bookingStep === 2 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.bookingSlotDuration")}</p>
-                  <div className="grid grid-cols-5 gap-2">
-                    {[10, 15, 20, 30, 60].map(d => (
-                      <button
-                        key={d}
-                        onClick={() => setBookingSlotDuration(d)}
-                        className={`py-2.5 text-sm font-medium rounded-xl border transition-all ${
-                          bookingSlotDuration === d
-                            ? "border-accent bg-accent-soft text-accent"
-                            : "border-line bg-surface text-fg-muted hover:bg-surface-2"
-                        }`}
-                      >{d} min</button>
-                    ))}
-                  </div>
+                  {/* Fuenf feste, kurze Werte in einer Zeile — Auswahl-Pillen.
+                      Das Raster davor mass 40 px hoch. */}
+                  <ChoicePills
+                    options={[10, 15, 20, 30, 60].map(d => ({ value: String(d), label: `${d} min` }))}
+                    value={String(bookingSlotDuration)}
+                    onChange={v => setBookingSlotDuration(Number(v))}
+                    ariaLabel={t('spaces.bookingSlotDuration')}
+                  />
                   <div>
                     <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.bookingBreakBetween")}</label>
-                    <div className="grid grid-cols-4 gap-2">
-                      {[0, 5, 10, 15].map(b => (
-                        <button
-                          key={b}
-                          onClick={() => setBookingBreakMin(b)}
-                          className={`py-2 text-sm font-medium rounded-xl border transition-all ${
-                            bookingBreakMin === b
-                              ? "border-accent bg-accent-soft text-accent"
-                              : "border-line bg-surface text-fg-muted hover:bg-surface-2"
-                          }`}
-                        >{b === 0 ? t("spaces.bookingNoBreak") : `${b} min`}</button>
-                      ))}
-                    </div>
+                    {/* Vier feste Werte, kurze Woerter — Auswahl-Pillen. Das
+                        Raster davor mass 34 px hoch. */}
+                    <ChoicePills
+                      options={[0, 5, 10, 15].map(b => ({
+                        value: String(b),
+                        label: b === 0 ? t("spaces.bookingNoBreak") : `${b} min`,
+                      }))}
+                      value={String(bookingBreakMin)}
+                      onChange={v => setBookingBreakMin(Number(v))}
+                      ariaLabel={t("spaces.bookingBreakBetween")}
+                    />
                   </div>
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setBookingStep(1)} className="flex-1">{t("common.back")}</Button>
@@ -13452,28 +13432,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 <div>
                   <label className="text-[10px] text-fg-muted mb-1.5 block uppercase tracking-wider">{t('spaces.reportTargetRole')}</label>
-                  {/* Umbrechende Reihe, weil die Menge mit den eigenen Rollen des
-                      Hauses waechst — darum keine einzeiligen Pillen (0.1.15).
-                      Die Auswahl-Rollen und das 44-px-Mass tragen die Knoepfe
-                      hier selbst. */}
-                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('spaces.reportTargetRole')}>
-                    {targetRoles.map(r => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={reportTargetRole === r.id}
-                        onClick={() => setReportTargetRole(r.id)}
-                        className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                          reportTargetRole === r.id
-                            ? "bg-accent-soft text-accent ring-1 ring-accent/50"
-                            : "bg-surface text-fg-muted hover:bg-surface-2"
-                        }`}
-                      >
-                        {r.label}
-                      </button>
-                    ))}
-                  </div>
+                  {/* Auswahl-FELD, keine Pillen: die Menge waechst mit den eigenen
+                      Rollen des Hauses, damit ist die Breite nie garantiert
+                      (0.1.15). Der Farbpunkt ist Zierrat — was die Rolle ist,
+                      sagt ihr Name. */}
+                  <SelectField
+                    value={reportTargetRole}
+                    onChange={setReportTargetRole}
+                    options={targetRoles.map(r => ({
+                      value: r.id,
+                      label: r.label,
+                      icon: (
+                        <span
+                          className={`w-3 h-3 rounded-full shrink-0 ${roleDotClass(roleBadgeTone(r.id, selectedSpace.customRoles))}`}
+                          aria-hidden="true"
+                        />
+                      ),
+                    }))}
+                    ariaLabel={t('spaces.reportTargetRole')}
+                    size="sm"
+                  />
                   <p className="text-[10px] text-fg-muted mt-1.5">{t('spaces.reportTargetRoleHint')}</p>
                 </div>
 
@@ -13572,44 +13550,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               <div>
                 <label className="text-[10px] text-fg-muted mb-1.5 block uppercase tracking-wider">{t('spaces.softBlockScopeLabel')}</label>
-                <div className="flex flex-col gap-1.5">
-                  {(['space-post', 'space-call'] as SoftBlockScope[]).map(s => (
-                    <button
-                      key={s}
-                      onClick={() => setSoftBlockScope(s)}
-                      className={`text-start px-3 py-2 rounded-lg text-xs transition-all ${
-                        softBlockScope === s
-                          ? "bg-danger-soft text-danger ring-1 ring-danger/50"
-                          : "bg-surface text-fg-muted hover:bg-surface-2"
-                      }`}
-                    >
-                      <div className="font-medium">{t(`spaces.softBlockScope_${s}`)}</div>
-                      <div className="text-[10px] text-fg-muted mt-0.5">{t(`spaces.softBlockScope_${s}_desc`)}</div>
-                    </button>
-                  ))}
-                </div>
+                {/* Zwei feste Moeglichkeiten MIT Erklaertext, gestapelt — das ist
+                    der Fall der Auswahl-Karten (0.1.16), nicht der Pillen. */}
+                <RadioCardGroup
+                  options={(['space-post', 'space-call'] as SoftBlockScope[]).map(s => ({
+                    value: s,
+                    label: t(`spaces.softBlockScope_${s}`),
+                    description: t(`spaces.softBlockScope_${s}_desc`),
+                  }))}
+                  value={softBlockScope}
+                  onChange={setSoftBlockScope}
+                  ariaLabel={t('spaces.softBlockScopeLabel')}
+                />
               </div>
 
               <div>
                 <label className="text-[10px] text-fg-muted mb-1.5 block uppercase tracking-wider">{t('spaces.softBlockDurationLabel')}</label>
-                <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('spaces.softBlockDurationLabel')}>
-                  {[1, 2, 7, 30].map(d => (
-                    <button
-                      key={d}
-                      type="button"
-                      role="radio"
-                      aria-checked={softBlockDays === d}
-                      onClick={() => setSoftBlockDays(d)}
-                      className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        softBlockDays === d
-                          ? "bg-danger-soft text-danger ring-1 ring-danger/50"
-                          : "bg-surface text-fg-muted hover:bg-surface-2"
-                      }`}
-                    >
-                      {t('spaces.softBlockDurationDays', { count: d })}
-                    </button>
-                  ))}
-                </div>
+                {/* Vier feste, kurze Werte — einzeilige Auswahl-Pillen. NICHT das
+                    Dauer-Feld (0.1.18): das ist fuer frei eingebbare Zeitfenster,
+                    hier sind es Vorgaben. */}
+                <ChoicePills
+                  options={[1, 2, 7, 30].map(d => ({ value: String(d), label: t('spaces.softBlockDurationDays', { count: d }) }))}
+                  value={String(softBlockDays)}
+                  onChange={v => setSoftBlockDays(Number(v))}
+                  ariaLabel={t('spaces.softBlockDurationLabel')}
+                />
                 <p className="text-[10px] text-fg-muted mt-1.5">{t('spaces.softBlockDurationHint')}</p>
               </div>
 

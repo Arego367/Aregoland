@@ -272,6 +272,22 @@ export const CASES: AuditCases = {
     open: ['button:has-text("Termine anlegen")'],
     render: () => spacesScreen({ spaceId: 'space-1' }),
   },
+  'haus/termine-anlegen-schritt2': {
+    deck: '911',
+    // Der Assistent hat vier Schritte; gemessen wurde bisher nur der erste.
+    // „Weiter" bleibt gesperrt, solange kein Name dasteht — darum der
+    // `fill`-Schritt.
+    open: [
+      'button:has-text("Termine anlegen")',
+      // Ueber die Ebene, nicht ueber den Namen: das Feld traegt seine
+      // Beschriftung als `<label htmlFor>`, ein CSS-Pfad auf `aria-label`
+      // findet es darum nie. Der erste `input` des Dialogs IST der Name.
+      { fill: '[role="dialog"] input', text: 'Elternabend' },
+      'button:has-text("Weiter")',
+      'button:has-text("Weiter")',
+    ],
+    render: () => spacesScreen({ spaceId: 'space-1' }),
+  },
   'haus/slot-buchen': {
     deck: '911',
     open: ['button:has-text("Slot buchen")'],

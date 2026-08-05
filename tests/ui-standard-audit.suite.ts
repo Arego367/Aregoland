@@ -194,7 +194,15 @@ async function measure(page: Page, modul: string, caseId: string, dark: boolean)
       continue;
     }
     if (typeof step !== 'string') {
-      const feld = page.locator(`#${MOUNT_HOST} ${step.fill}`).first();
+      // Erst IM Fall suchen, dann im ganzen Dokument — GENAU wie beim Klick
+      // darunter. Der Rueckfall ist keine Kosmetik: ein Feld in einem Dialog
+      // haengt per Portal am Dokument-Rumpf und liegt damit AUSSERHALB des
+      // Mount-Punkts. Ohne ihn fand das Fuellen im Buchungs-Assistenten sein
+      // Feld nicht, die beiden „Weiter" danach liefen ins Leere — und der Fall
+      // blieb trotzdem GRUEN, weil Schritt 1 des Assistenten ja eine Ebene mit
+      // Bedienelementen ist. Er mass still die falsche Seite.
+      const imFall = page.locator(`#${MOUNT_HOST} ${step.fill}`);
+      const feld = (await imFall.count()) > 0 ? imFall.first() : page.locator(step.fill).first();
       try {
         await feld.fill(step.text, { timeout: 8_000 });
       } catch {
