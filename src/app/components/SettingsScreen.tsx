@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
 import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette } from "lucide-react";
 import AppHeader from "./AppHeader";
+import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
 import { listProfiles, getActiveProfileId } from "@/app/lib/profiles";
@@ -370,20 +371,26 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
 // Zeigt das aktive Profil als kleinen Chip; Klick führt in den Profile-Tab.
 // Nur sichtbar wenn der Nutzer mehr als ein Profil hat — reduziert Lärm.
 function ProfileChip({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation();
   const profiles = listProfiles();
-  if (profiles.length < 2) return null;
   const activeId = getActiveProfileId();
   const active = profiles.find(p => p.id === activeId);
-  if (!active) return null;
+  if (profiles.length < 2 || !active) return null;
+  // Standard-Knopf, grau (0.1.7) — vorher eine violette Fläche aus der
+  // Icon-Palette, die die Akzent-Wahl des Nutzers nicht mitnimmt. Der
+  // Screenreader-Name sagt, was ein Druck bewirkt; der sichtbare Text nennt
+  // nur das aktive Profil.
   return (
-    <button
+    <Button
+      variant="secondary"
+      size="sm"
       onClick={onClick}
-      className="flex items-center gap-1.5 px-3 py-1.5 bg-icon-violet-soft border border-icon-violet/30 text-icon-violet hover:brightness-110 rounded-full text-xs font-medium transition-colors"
-      title="Profil wechseln"
+      className="rounded-full"
+      aria-label={t("settings.profileChipAria", { name: active.name })}
     >
-      <Users size={12} aria-hidden="true" />
+      <Users size={14} aria-hidden="true" />
       <span className="max-w-[120px] truncate">{active.name}</span>
-    </button>
+    </Button>
   );
 }
 

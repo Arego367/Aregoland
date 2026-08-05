@@ -46,6 +46,7 @@ import {
   KeyRound, Lock, Users, FolderLock,
 } from 'lucide-react';
 import Button from '@/app/components/Button';
+import RadioCardGroup from '@/app/components/RadioCardGroup';
 import Toggle from '@/app/components/Toggle';
 import Breadcrumb from '@/app/components/Breadcrumb';
 import TextField from '@/app/components/TextField';
@@ -1683,16 +1684,20 @@ export default function SpaceCloudTab({
                       Delegierter mit gültigem manage-Nachweis) → an
                       `effectiveCanDelete`. */}
                   {effectiveCanDelete && (
-                    <button
-                      type="button"
+                    /* Wiederherstellen ist die harmlose Neben-Aktion neben dem
+                       endgültigen Löschen — grauer Standard-Knopf (0.1.7),
+                       kein Palette-Ton. */
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => void handleSpaceRestore(file)}
                       disabled={busy === `restore-${file.id}`}
                       aria-label={t('spaceCloud.trash.restoreAria', { name: file.name })}
-                      className="flex items-center gap-2 px-3 py-2 text-xs text-icon-teal bg-icon-teal-soft hover:bg-icon-teal-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] min-w-[44px]"
+                      className="min-w-[44px]"
                     >
                       <Undo2 size={14} aria-hidden="true" />
                       <span className="hidden sm:inline">{t('spaceCloud.trash.restore')}</span>
-                    </button>
+                    </Button>
                   )}
                   {effectiveCanDelete && (
                     <Button
@@ -2126,35 +2131,29 @@ export default function SpaceCloudTab({
         </DialogDescription>
 
         <div className="flex-1 overflow-y-auto space-y-4">
-          {/* Modus-Wahl: alle Mitglieder oder eingeschränkt. */}
-          <div role="radiogroup" aria-label={t('spaceCloud.share.modeAria')} className="space-y-2">
-            <button
-              type="button"
-              role="radio"
-              aria-checked={shareMode === 'all'}
-              onClick={() => setShareMode('all')}
-              className={`w-full flex items-start gap-3 p-3 rounded-lg text-start border transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] ${shareMode === 'all' ? 'border-icon-teal bg-icon-teal-soft' : 'border-line bg-background hover:bg-surface'}`}
-            >
-              <Users size={18} aria-hidden="true" className="text-icon-teal shrink-0 mt-0.5" />
-              <span>
-                <span className="block text-sm text-fg font-medium">{t('spaceCloud.share.modeAll')}</span>
-                <span className="block text-xs text-fg-muted mt-0.5">{t('spaceCloud.share.modeAllHint')}</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={shareMode === 'restricted'}
-              onClick={() => setShareMode('restricted')}
-              className={`w-full flex items-start gap-3 p-3 rounded-lg text-start border transition-colors focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] ${shareMode === 'restricted' ? 'border-icon-teal bg-icon-teal-soft' : 'border-line bg-background hover:bg-surface'}`}
-            >
-              <Lock size={18} aria-hidden="true" className="text-warning shrink-0 mt-0.5" />
-              <span>
-                <span className="block text-sm text-fg font-medium">{t('spaceCloud.share.modeRestricted')}</span>
-                <span className="block text-xs text-fg-muted mt-0.5">{t('spaceCloud.share.modeRestrictedHint')}</span>
-              </span>
-            </button>
-          </div>
+          {/* Modus-Wahl: alle Mitglieder oder eingeschränkt. Auswahl-Karten aus
+              dem Baustein (0.1.16) — wenige Möglichkeiten mit Erklärtext. Der
+              gewählte Eintrag trägt die weiche Akzent-Tönung des Bausteins,
+              keinen Palette-Ton (0.1.7). */}
+          <RadioCardGroup<'all' | 'restricted'>
+            ariaLabel={t('spaceCloud.share.modeAria')}
+            value={shareMode}
+            onChange={setShareMode}
+            options={[
+              {
+                value: 'all',
+                label: t('spaceCloud.share.modeAll'),
+                description: t('spaceCloud.share.modeAllHint'),
+                icon: <Users size={18} />,
+              },
+              {
+                value: 'restricted',
+                label: t('spaceCloud.share.modeRestricted'),
+                description: t('spaceCloud.share.modeRestrictedHint'),
+                icon: <Lock size={18} />,
+              },
+            ]}
+          />
 
           {shareMode === 'restricted' && (
             <>

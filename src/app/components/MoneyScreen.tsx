@@ -24,6 +24,7 @@ import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Euro, Copy, Check, Server } from "lucide-react";
 import AppHeader from "./AppHeader";
+import Button from "./Button";
 import QrCodeTile from "./QrCodeTile";
 import NoticeBox from "./NoticeBox";
 import DeviceConfirmBanner from "./settings/DeviceConfirmBanner";
@@ -88,19 +89,19 @@ function CopyField({ label, hint, value, copyAriaLabel, onCopy, copied }: CopyFi
         <div className="flex-1 min-w-0 bg-surface-2 border border-line rounded-xl px-3 py-2.5 flex items-center">
           <span className="font-mono text-sm tracking-wide text-fg break-all">{value}</span>
         </div>
-        <button
-          type="button"
+        {/* Kopier-Knopf: Standard-Knopf, grau (0.1.7). Den Erfolg melden Symbol
+             und Text („Kopiert"), nicht die Farbe — eine grüne Fläche aus der
+             Icon-Palette wäre eine Knopf-Farbe, die die Akzent-Wahl des Nutzers
+             nicht mitnimmt, und Farbe allein trägt ohnehin nie die Bedeutung. */}
+        <Button
+          variant="secondary"
           onClick={onCopy}
           aria-label={copyAriaLabel}
-          className={`shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center gap-1.5 px-3 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-            copied
-              ? "bg-icon-green-soft border-icon-green/30 text-icon-green"
-              : "bg-surface border-line text-fg hover:bg-surface-2"
-          }`}
+          className="min-w-[44px]"
         >
           {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-          <span className="text-sm font-medium">{copied ? t("money.copied") : t("money.copy")}</span>
-        </button>
+          <span>{copied ? t("money.copied") : t("money.copy")}</span>
+        </Button>
       </div>
       {hint && <p className="text-xs text-fg-muted leading-relaxed ms-0.5">{hint}</p>}
     </div>

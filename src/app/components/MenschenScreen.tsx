@@ -582,37 +582,46 @@ export default function MenschenScreen({
                       </button>
 
                       {/* 343a: Kontakt-Anfragen bekommen statt Anruf-Knöpfen die
-                           Inline-Aktion „Antworten" — öffnet den Ja/Nein/Blockieren-Dialog. */}
+                           Inline-Aktion „Antworten" — öffnet den Ja/Nein/Blockieren-Dialog.
+                           Alle drei Inline-Aktionen sind Neben-Aktionen am
+                           Listen-Eintrag: Standard-Knopf, grau (0.1.7). Der Ton
+                           der Zeile (Streifen, Fläche, Schildchen) sagt schon,
+                           worum es geht — der Knopf malt ihn nicht nach, sonst
+                           trüge er eine Farbe, die die Akzent-Wahl des Nutzers
+                           nicht mitnimmt. */}
                       {isRequest ? (
-                        <button
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
-                          className="flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-icon-violet hover:text-fg bg-icon-violet-soft hover:bg-icon-violet-soft rounded-lg transition-colors shrink-0 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           title={t("menschen.contactRequestAnswer")}
                           aria-label={t("menschen.contactRequestOpen", { name: entry.name })}
                         >
                           <UserPlus size={16} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.contactRequestAnswer")}</span>
-                        </button>
+                        </Button>
                       ) : isShare ? (
-                        <button
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
-                          className="flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-icon-cyan hover:text-fg bg-icon-cyan-soft hover:bg-icon-cyan-soft rounded-lg transition-colors shrink-0 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           title={t("menschen.contactShareView")}
                           aria-label={t("menschen.contactShareOpen", { name: entry.name })}
                         >
                           <UserPlus size={16} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.contactShareView")}</span>
-                        </button>
+                        </Button>
                       ) : isPendingShare ? (
-                        <button
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={(e) => { e.stopPropagation(); onAvatarTap(entry); }}
-                          className="flex items-center gap-1.5 px-3 py-2 min-h-[44px] text-icon-green hover:text-fg bg-icon-green-soft hover:bg-icon-green-soft rounded-lg transition-colors shrink-0 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           title={t("menschen.pendingShareView")}
                           aria-label={t("menschen.pendingShareOpen", { name: entry.name })}
                         >
                           <Share2 size={16} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.pendingShareView")}</span>
-                        </button>
+                        </Button>
                       ) : isUnknown ? (
                         <Button
                           variant="soft"

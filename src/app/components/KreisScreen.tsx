@@ -1070,18 +1070,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             )}
             {live.text && <p className="text-sm text-fg whitespace-pre-wrap">{live.text}</p>}
 
-            {/* Herz — Kind-Gate wie im Haus: bei Sperre weder Knopf noch Zähler. */}
+            {/* Herz — Kind-Gate wie im Haus: bei Sperre weder Knopf noch Zähler.
+                 Gesetztes Herz = weiche AKZENT-Tönung aus dem Knopf-Baustein
+                 (0.1.7), nicht der Palette-Ton „pink": ein Knopf trägt nie eine
+                 Fläche aus der Icon-Palette, die bewegt sich nicht mit dem
+                 Erscheinungsbild. Gefülltes Symbol + `aria-pressed` tragen den
+                 Zustand zusätzlich ohne Farbe. */}
             {!snapshot.likesBlocked && identity && (
-              <button
-                type="button"
+              <Button
+                variant={myHeart ? "soft" : "secondary"}
+                size="sm"
                 onClick={() => toggleMomentHeart(live, !myHeart)}
                 aria-pressed={myHeart}
                 aria-label={myHeart ? t("kreis.momentUnlikeAria") : t("kreis.momentLikeAria")}
-                className={`flex items-center gap-2 px-3 py-2 min-h-[44px] rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${myHeart ? "bg-icon-pink-soft text-icon-pink" : "bg-surface-2 text-fg-muted hover:text-fg"}`}
               >
                 <Heart size={16} aria-hidden="true" fill={myHeart ? "currentColor" : "none"} />
                 {activeHearts(live).length}
-              </button>
+              </Button>
             )}
 
             {/* Kommentare — Insert-only, Union per Id. */}
@@ -1347,13 +1352,11 @@ function PocketMoneySection({
                   : t("kreis.pocketPayoutConfirmQ", { amount: formatCents(e.amountCents) })}
               </span>
               {!canConfigure && (
-                <button
-                  type="button"
-                  onClick={() => onConfirmReceived(e)}
-                  className="min-h-[44px] px-3 rounded-lg bg-accent text-accent-fg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
+                /* Die eine Handlung an dieser Quittung → Haupt-Aktion aus dem
+                   Knopf-Baustein (0.1.7), nicht von Hand gemalte Akzent-Fläche. */
+                <Button size="sm" onClick={() => onConfirmReceived(e)}>
                   {t("kreis.pocketReceived")}
-                </button>
+                </Button>
               )}
             </div>
           ))}
@@ -1367,14 +1370,15 @@ function PocketMoneySection({
               </span>
               {canConfigure ? (
                 <>
-                  <button
-                    type="button"
+                  {/* Auflösen ist die Haupt-Aktion der Zeile → Knopf-Baustein
+                       (0.1.7), nicht von Hand gemalte Akzent-Fläche. */}
+                  <Button
+                    size="sm"
                     onClick={() => onResolveRequest(r, "done")}
                     aria-label={r.kind === "cash" ? t("kreis.pocketMarkPaidAria") : t("kreis.pocketWishDoneAria")}
-                    className="min-h-[44px] px-3 rounded-lg bg-accent text-accent-fg text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     {r.kind === "cash" ? t("kreis.pocketMarkPaid") : t("kreis.pocketWishDone")}
-                  </button>
+                  </Button>
                   <button
                     type="button"
                     onClick={() => onResolveRequest(r, "declined")}

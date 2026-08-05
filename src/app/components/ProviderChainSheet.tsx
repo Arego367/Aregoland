@@ -25,6 +25,7 @@ import {
 } from '@/app/components/ui/AppDialog';
 import { GripVertical, Plus, Settings2, Trash2, X } from 'lucide-react';
 import Button from '@/app/components/Button';
+import RadioCardGroup from '@/app/components/RadioCardGroup';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import { SortableList, useSortableItem } from '@/app/components/ui/DragDrop';
 import {
@@ -543,14 +544,14 @@ export function ProviderChainSheet({
                 ))}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 mt-3">
-                <button
-                  type="button"
-                  onClick={onManageWallet}
-                  className="flex items-center gap-2 text-sm text-icon-teal hover:text-icon-teal hover:bg-icon-teal-soft rounded px-2 py-1 focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
-                >
+                {/* Neben-Aktion → grauer Standard-Knopf (0.1.7). Vorher: farbige
+                    Schrift, die erst beim Überfahren eine Palette-Fläche bekam —
+                    auf dem Handy gibt es kein Überfahren, dort war nie eine
+                    Fläche zu sehen. */}
+                <Button variant="secondary" size="sm" onClick={onManageWallet}>
                   <Plus size={14} aria-hidden="true" />
                   <span>{t('cloud.providers.addNewCentral')}</span>
-                </button>
+                </Button>
                 <button
                   type="button"
                   onClick={() => setAddOpen(false)}
@@ -723,39 +724,36 @@ function AccountPicker({ provider, currentAccountId, accounts, onPick, onClose, 
           {t('cloud.providers.account.empty', { provider: providerDisplayName(provider) })}
         </p>
       ) : null}
-      <div className="flex flex-col gap-1">
-        {accounts.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            onClick={() => onPick(a.id)}
-            aria-pressed={a.id === currentAccountId}
-            className={`text-start px-3 py-2 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] ${
-              a.id === currentAccountId
-                ? 'bg-icon-teal-soft border border-icon-teal/30 text-fg'
-                : 'bg-surface hover:bg-surface-2 text-fg border border-line'
-            }`}
-          >
-            <div className="text-sm font-medium">{a.label || providerDisplayName(provider)}</div>
-            <div className="text-xs text-fg-muted">
-              {a.last_test_ok === undefined
+      {/* Genau EIN Konto aus wenigen, jedes mit Erklärzeile → Auswahl-Karten aus
+          dem Baustein (0.1.16). Das gewählte Konto trägt die Akzent-Rolle des
+          Bausteins, keinen Palette-Ton (0.1.7); zugleich stimmt damit die
+          Sprachausgabe (echte Auswahl-Gruppe statt `aria-pressed`). */}
+      {accounts.length > 0 && (
+        <RadioCardGroup
+          ariaLabel={t('cloud.providers.account.pick', { provider: providerDisplayName(provider) })}
+          value={currentAccountId ?? ''}
+          onChange={onPick}
+          options={accounts.map((a) => ({
+            value: a.id,
+            label: a.label || providerDisplayName(provider),
+            description:
+              a.last_test_ok === undefined
                 ? t('cloud.providers.statusUnknown')
                 : a.last_test_ok
                   ? t('cloud.providers.statusOk')
-                  : t('cloud.providers.statusFailed')}
-            </div>
-          </button>
-        ))}
-      </div>
+                  : t('cloud.providers.statusFailed'),
+          }))}
+        />
+      )}
       <div className="flex flex-wrap gap-2 justify-end pt-1">
         {onManageWallet ? (
-          <button
-            type="button"
-            onClick={onManageWallet}
-            className="px-3 py-2 text-sm text-icon-teal hover:text-icon-teal hover:bg-icon-teal-soft rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
-          >
+          /* Neben-Aktion → grauer Standard-Knopf (0.1.7). Vorher: farbige
+             Schrift, die erst beim Überfahren eine Palette-Fläche bekam — auf
+             dem Handy gibt es kein Überfahren, dort war nie eine Fläche zu
+             sehen. */
+          <Button variant="secondary" size="sm" onClick={onManageWallet}>
             {t('cloud.providers.account.manage')}
-          </button>
+          </Button>
         ) : null}
         {/* Kein Dialog-Fuß, sondern der Zuklapper des eingebetteten Auswahl-Feldes
             — das Feld hat kein eigenes X, also bleibt dieser Weg (0.1.8). */}

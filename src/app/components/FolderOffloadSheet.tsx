@@ -13,9 +13,10 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
-import { Plus, PackageOpen, X, Check } from 'lucide-react';
+import { Plus, PackageOpen, X } from 'lucide-react';
 import TextField from '@/app/components/TextField';
 import Button from '@/app/components/Button';
+import MultiSelect from '@/app/components/MultiSelect';
 import Badge from '@/app/components/Badge';
 import {
   type OffloadFilter,
@@ -58,11 +59,6 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
       setLocalError(null);
     }
   }, [open, initialFilter]);
-
-  const toggleKind = (k: OffloadKind): void => {
-    setKinds((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
-    setLocalError(null);
-  };
 
   const addExtension = (): void => {
     const ext = normalizeExtension(draft);
@@ -134,32 +130,20 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
         </div>
       )}
 
-      {/* Vorlagen — Datei-Arten */}
+      {/* Vorlagen — Datei-Arten. Mehrere aus einer festen Menge → Baustein
+          Mehrfachauswahl (0.1.38): die gewählte Pille trägt die weiche
+          Akzent-Tönung des Bausteins, keinen Palette-Ton (0.1.7). Der Stand
+          steht als Text darunter, nicht nur farbig. */}
       <div className="mt-4">
         <div className="text-sm font-medium text-fg">{t('cloud.offload.kindsLabel')}</div>
-        <ul className="mt-2 flex flex-wrap gap-2" aria-label={t('cloud.offload.kindsLabel') as string}>
-          {OFFLOAD_KINDS.map((k) => {
-            const active = kinds.includes(k);
-            return (
-              <li key={k}>
-                <button
-                  type="button"
-                  onClick={() => toggleKind(k)}
-                  disabled={busy}
-                  aria-pressed={active}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-50 ${
-                    active
-                      ? 'border-icon-teal/30 bg-icon-teal-soft text-icon-teal'
-                      : 'border-line bg-surface text-fg hover:bg-fg/10'
-                  }`}
-                >
-                  {active && <Check className="h-4 w-4" aria-hidden="true" />}
-                  {kindLabel(k)}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <MultiSelect<OffloadKind>
+          className="mt-2"
+          options={OFFLOAD_KINDS.map((k) => ({ value: k, label: kindLabel(k), disabled: busy }))}
+          value={kinds}
+          onChange={(next) => { setKinds(next); setLocalError(null); }}
+          ariaLabel={t('cloud.offload.kindsLabel') as string}
+          summary={t('cloud.offload.kindsSummary', { n: kinds.length, total: OFFLOAD_KINDS.length }) as string}
+        />
       </div>
 
       {/* Eigene Datei-Endungen */}

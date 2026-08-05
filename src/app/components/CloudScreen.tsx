@@ -1419,16 +1419,20 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         )}
                       </div>
                     </div>
-                    <button
-                      type="button"
+                    {/* Wiederherstellen ist die harmlose Neben-Aktion neben dem
+                         endgültigen Löschen — grauer Standard-Knopf (0.1.7),
+                         kein Palette-Ton. */}
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => void handleRestore(file)}
                       disabled={busy === `restore-${file.id}`}
                       aria-label={t('cloud.trash.restoreAria', { name: file.name })}
-                      className="flex items-center gap-2 px-3 py-2 text-sm text-icon-teal bg-icon-teal-soft hover:bg-icon-teal-soft disabled:opacity-40 rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px] min-w-[44px]"
+                      className="min-w-[44px]"
                     >
                       <Undo2 size={16} aria-hidden="true" />
                       <span className="hidden sm:inline">{t('cloud.trash.restore')}</span>
-                    </button>
+                    </Button>
                     <Button
                       variant="soft"
                       tone="danger"
