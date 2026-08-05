@@ -1,4 +1,11 @@
-import { useEffect, useId, useState, type FocusEventHandler } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FocusEventHandler } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  decimalSeparator,
+  formatNumberValue,
+  parseNumberText,
+  sanitizeNumberInput,
+} from "@/app/lib/number-field-format";
 
 /**
  * NumberField (0 App Modul.md 0.1.31) — kanonisches Zahlen-Eingabefeld: der
@@ -7,10 +14,24 @@ import { useEffect, useId, useState, type FocusEventHandler } from "react";
  * Aufrufer deutet das, z.B. „Unbegrenzt"). Ersetzt die pro Seite inline
  * zusammengebauten rohen `<input type="number">`-Felder.
  *
- * Controlled über `value` (Zahl | `null`), aber mit lokalem Text-Puffer, damit
- * Tippen (leer, Kommastelle, halbe Eingabe) ungestört bleibt und der äußere Wert
- * die Eingabe nicht mitten im Tippen überschreibt. Komma wird als Punkt gedeutet;
- * `min`/`max` begrenzen; ungültige Eingabe lässt den Wert unberührt.
+ * VERBINDLICH: das Feld ist ein gewöhnliches Textfeld und deutet die Zahl
+ * selbst — kein natives `<input type="number">`, aus demselben Grund, aus dem
+ * das native `<select>` beim Auswahl-Feld (0.1.32) rausflog. Die native Form
+ * brachte zwei echte Schäden mit:
+ *
+ * 1. Der Browser räumte den getippten Wert auf, bevor der Baustein ihn sah. Ob
+ *    „2,50" eingebbar war, entschied die Sprache des BROWSERS statt der
+ *    eingestellten App-Sprache, die den Platzhalter „2,50" hinschreibt — passte
+ *    beides nicht zusammen, wurde aus „2,50" still „250" und rutschte so unter
+ *    jeder Obergrenze durch.
+ * 2. Mausrad und Pfeiltasten verstellten den Wert, solange das Feld den Fokus
+ *    hatte — in einem scrollbaren Bogen unbemerkt. Ohne native Form gibt es
+ *    keine Spinner und nichts zu verstellen.
+ *
+ * Controlled über `value`, aber mit lokalem Text-Puffer, damit Tippen (leer,
+ * Kommastelle, halbe Eingabe) ungestört bleibt und der äußere Wert die Eingabe
+ * nicht mitten im Tippen überschreibt. Die Deutung selbst liegt in
+ * `number-field-format.ts` (rein, ohne Oberfläche prüfbar).
  */
 interface NumberFieldProps {
   /** Aktueller Wert oder `null` (leeres Feld). */
@@ -23,9 +44,22 @@ interface NumberFieldProps {
   unit?: string;
   /** Platzhalter bei leerem Feld, z.B. „Unbegrenzt". */
   placeholder?: string;
+  /**
+   * Nachkommastellen erlaubt (Vorgabe **aus**). Aus → nur Ziffern,
+   * `inputMode="numeric"`; an → Komma UND Punkt als Trenner,
+   * `inputMode="decimal"`. Geldbeträge, Tempo (MB/s) und Kapazität sind
+   * `decimal`, Stückzahlen und Minuten nicht.
+   */
+  decimal?: boolean;
+  /**
+   * Semantik-Hinweise für den Aufrufer — das Feld kappt NICHT bei jedem
+   * Tastendruck, sonst stört es das Tippen (z.B. die „0" vor „0,5"). Wer die
+   * Grenzen durchsetzen will, tut es im `onChange`. Das Einzige, was `min` am
+   * Feld selbst bewirkt: ist es ≥ 0, nimmt das Feld gar kein Minus an — eine
+   * negative Zahl kann dort nicht gemeint sein.
+   */
   min?: number;
   max?: number;
-  step?: number;
   /** Feste Id fürs Feld (für eine sichtbare `<label htmlFor>`); sonst automatisch. */
   id?: string;
   disabled?: boolean;
@@ -44,39 +78,52 @@ export default function NumberField({
   ariaLabel,
   unit,
   placeholder,
+  decimal = false,
   min,
-  max,
-  step,
   id,
   disabled,
   onBlur,
   className,
 }: NumberFieldProps) {
+  const { i18n } = useTranslation();
   const autoId = useId();
   const inputId = id ?? autoId;
-  const [text, setText] = useState(() => (value === null ? "" : String(value)));
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  // Der Trenner der APP-Sprache, nicht der des Browsers — genau darum geht es.
+  const separator = useMemo(() => decimalSeparator(i18n.language), [i18n.language]);
+  const allowNegative = min === undefined || min < 0;
+  const [text, setText] = useState(() => formatNumberValue(value, separator));
 
-  // Von außen geänderten Wert übernehmen — aber NUR, wenn er sich vom aktuell
-  // Getippten unterscheidet (sonst würde ein gleicher Wert das Tippen stören).
+  // Von außen geänderten Wert übernehmen — aber NUR, wenn er etwas anderes
+  // meint als das gerade Getippte (sonst würde ein gleicher Wert das Tippen
+  // stören). Wechselt nur die Sprache, wird der Trenner umgeschrieben, solange
+  // niemand im Feld tippt.
   useEffect(() => {
-    const cur = text.trim() === "" ? null : Number(text.replace(",", "."));
-    if (cur !== value) setText(value === null ? "" : String(value));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
-
-  const handle = (raw: string) => {
-    setText(raw);
-    const trimmed = raw.trim();
-    if (trimmed === "") {
-      onChange(null);
+    const shown = formatNumberValue(value, separator);
+    if (parseNumberText(text) !== value) {
+      setText(shown);
       return;
     }
-    const n = Number(trimmed.replace(",", "."));
-    if (!Number.isFinite(n)) return; // ungültig → Text bleibt, kein Wert nach außen
-    // Nicht bei jedem Tastendruck kappen (das stört das Tippen, z.B. „0" vor
-    // „0,5"); `min`/`max` sind Feld-Hinweise (Spinner), der Aufrufer prüft die
-    // Semantik. Negatives fängt der Aufrufer/`min` ab.
-    onChange(n);
+    if (shown !== text && inputRef.current !== document.activeElement) setText(shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, separator]);
+
+  const handle = (raw: string) => {
+    const cleaned = sanitizeNumberInput(raw, { decimal, allowNegative });
+    setText(cleaned);
+    const parsed = parseNumberText(cleaned);
+    // Halbe Eingabe („-", „,") → Text bleibt stehen, kein Wert nach außen.
+    if (parsed === undefined) return;
+    onChange(parsed);
+  };
+
+  // Beim Verlassen steht der Trenner der App-Sprache da: was der Nutzer stehen
+  // lässt, ist dann auch die Form, in der das Feld die Zahl von außen zeigt.
+  // Eine halbe Eingabe fällt auf den echten Wert zurück.
+  const handleBlur: FocusEventHandler<HTMLInputElement> = (e) => {
+    const parsed = parseNumberText(text);
+    setText(formatNumberValue(parsed === undefined ? value : parsed, separator));
+    onBlur?.(e);
   };
 
   return (
@@ -88,16 +135,18 @@ export default function NumberField({
     >
       <input
         id={inputId}
-        type="number"
-        inputMode="decimal"
+        ref={inputRef}
+        // Textfeld, KEIN `type="number"` — siehe Kopf. Für Hilfstechnik ist es
+        // damit ein Textfeld mit Beschriftung, kein `spinbutton`; die Grenzen
+        // sagt die Hilfszeile des Aufrufers, nicht das Feld.
+        type="text"
+        inputMode={decimal ? "decimal" : "numeric"}
+        autoComplete="off"
         value={text}
         onChange={(e) => handle(e.target.value)}
-        onBlur={onBlur}
+        onBlur={handleBlur}
         aria-label={ariaLabel}
         placeholder={placeholder}
-        min={min}
-        max={max}
-        step={step}
         disabled={disabled}
         className="flex-1 min-w-0 bg-transparent px-3 min-h-[44px] text-fg placeholder:text-fg-muted focus:outline-none disabled:opacity-50"
       />

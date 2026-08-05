@@ -1603,7 +1603,6 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
           <NumberField
             ariaLabel={t("spaces.roomTasks.fieldReward")}
             min={0}
-            step={1}
             value={form.rewardPoints}
             onChange={(n) => update("rewardPoints", Math.max(0, Math.floor(n ?? 0)))}
             unit={t("spaces.roomTasks.fieldRewardSuffix")}

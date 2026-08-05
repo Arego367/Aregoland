@@ -112,7 +112,7 @@ export function StorageLimitSettingsSections({
           unit={t("settings.storageLimit.unit")}
           placeholder={t("settings.storageLimit.unlimited")}
           min={0}
-          step={0.5}
+          decimal
         />
         <p className="text-[11px] text-fg-muted">{t("settings.storageLimit.fieldHint")}</p>
 

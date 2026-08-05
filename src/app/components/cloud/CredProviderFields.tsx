@@ -122,6 +122,7 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
           ariaLabel={t('cloud.providers.setup.capacityPlaceholder')}
           placeholder={t('cloud.providers.setup.capacityPlaceholder')}
           min={0}
+          decimal
           className="flex-1"
         />
         <SelectField<CapacityUnit>

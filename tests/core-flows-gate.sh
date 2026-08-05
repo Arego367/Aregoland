@@ -1185,6 +1185,27 @@ PLAYWRIGHT_TESTS=(
   #       zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne WebRTC → ~4 s,
   #       deterministisch.
   tests/field-border-contrast.spec.ts
+  # ZAHLEN-FELD OHNE NATIVE FORM (0 App Modul.md 0.1.31) — der stille
+  #       Zahlendreher beim Geld. Solange das Feld ein `<input type="number">`
+  #       war, raeumte der BROWSER den getippten Wert auf, bevor der Baustein
+  #       ihn sah: ob „2,50" eingebbar ist, entschied damit die Sprache des
+  #       Browsers und nicht die eingestellte App-Sprache, die den Platzhalter
+  #       „2,50" hinschreibt. Passte beides nicht zusammen, wurde aus „2,50"
+  #       ein „250" — unter jeder Obergrenze durch und so gespeichert. Dazu
+  #       verstellten Mausrad und Pfeiltasten den Wert bei Fokus, und die
+  #       Geld-Boegen sind scrollbar. Am JSX sieht man von beidem nichts; nur
+  #       der echt gerenderte Baustein zeigt es. Geprueft: kein `type="number"`
+  #       und kein `spinbutton`, „2,50" bleibt 2,5 (der Testbrowser laeuft auf
+  #       Englisch), Punkt und Komma gelten beide, ohne `decimal` kommt gar kein
+  #       Trenner ins Feld, Rad und Pfeile aendern nichts, angezeigt wird im
+  #       Trenner der App-Sprache (de „2,5" / en „2.5"), `min` >= 0 nimmt kein
+  #       Minus, leer meldet `null`, dazu Name + Antipp-Groesse >= 44 px +
+  #       sichtbarer Fokus. Gegenprobe vor dem Eintragen: `type` zurueck auf
+  #       `number` → 6 von 9 rot (darunter der Geld-Test); Trenner-Filter und
+  #       Vorzeichen-Filter ausgehebelt → die zugehoerigen 2 rot;
+  #       zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne WebRTC →
+  #       ~14 s, deterministisch.
+  tests/number-field.spec.ts
   # HILFE-VERWEIS, SPRUNG INS KAPITEL (0 App Modul.md 0.1.34) — die Haelfte, die
   #       man am Code NICHT sieht. Der Verweis loest die dauersichtbaren
   #       Erklaer-Boxen ab; die Erklaerung steht nur noch in der Anleitung. Damit

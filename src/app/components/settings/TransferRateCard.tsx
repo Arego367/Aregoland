@@ -156,6 +156,7 @@ function RateControl({
             unit={t("cloud.transfer.customUnit")}
             placeholder={t("cloud.transfer.customPlaceholder")}
             min={0}
+            decimal
             className="flex-1"
           />
         </div>

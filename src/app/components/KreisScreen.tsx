@@ -1462,7 +1462,7 @@ function PocketActionSheet({
                 onChange={setAmount}
                 min={0}
                 max={1000}
-                step={0.01}
+                decimal
                 placeholder="2,50"
               />
             </div>
@@ -1553,7 +1553,7 @@ function PocketMoneySheet({
               onChange={setAmount}
               min={0}
               max={1000}
-              step={0.01}
+              decimal
               placeholder="2,50"
             />
           </div>
@@ -2715,7 +2715,7 @@ function BudgetConfigSheet({ target, myDeviceId, onClose, onSaved }: {
               onChange={setAmount}
               min={0}
               max={1000}
-              step={0.01}
+              decimal
               placeholder="200,00"
             />
           </div>
@@ -2795,7 +2795,7 @@ function BudgetSpendSheet({ target, myDeviceId, onClose, onSaved }: {
               onChange={setAmount}
               min={0}
               max={1000}
-              step={0.01}
+              decimal
               placeholder="12,50"
             />
           </div>
@@ -2918,7 +2918,7 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
             value={amount}
             onChange={setAmount}
             min={0}
-            step={0.01}
+            decimal
             placeholder="0,00"
           />
         </div>
@@ -2965,7 +2965,6 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
                     ariaLabel={t("kreis.costSharesAria", { name: m.id === identity.deviceId ? t("kreis.costPayerMe") : m.name })}
                     placeholder="1"
                     min={1}
-                    step={1}
                     className="w-20 shrink-0"
                   />
                 )}

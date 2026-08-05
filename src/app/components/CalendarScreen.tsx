@@ -7609,7 +7609,6 @@ function ConflictModal({
                         ariaLabel={t('calendar.duration')}
                         min={5}
                         max={1440}
-                        step={5}
                         value={propDuration}
                         onChange={(raw) => setPropDuration(Math.max(5, Math.round(raw ?? 60)))}
                       />

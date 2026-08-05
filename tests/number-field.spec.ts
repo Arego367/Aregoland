@@ -1,0 +1,190 @@
+import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
+
+/**
+ * Das kanonische Zahlen-Feld aus `0 App Modul.md` 0.1.31 — der Baustein, der
+ * das native `<input type="number">` ablöst.
+ *
+ * Warum es diesen Test gibt: Der Schaden ist genau die Sorte, die man am Code
+ * nicht sieht. Beim nativen Feld räumte der BROWSER den getippten Wert auf,
+ * bevor der Baustein ihn sah — ob „2,50" eingebbar war, entschied damit die
+ * Sprache des Browsers und nicht die eingestellte App-Sprache, die den
+ * Platzhalter „2,50" hinschreibt. Passte beides nicht zusammen, wurde aus
+ * „2,50" still „250": ein Zahlendreher, der beim Geld unter jeder Obergrenze
+ * durchrutschte und so gespeichert wurde. Dazu verstellten Mausrad und
+ * Pfeiltasten den Wert, solange das Feld den Fokus hatte — in einem scrollbaren
+ * Bogen unbemerkt. Beides sieht man dem JSX nicht an; nur der echt gerenderte
+ * Baustein zeigt es.
+ *
+ * Geprüft wird am gerenderten Baustein:
+ *   - es ist KEIN natives Zahlen-Feld (kein `type="number"`, kein `spinbutton`)
+ *   - „2,50" bleibt 2,5 — der Browser läuft hier auf Englisch, das Feld nicht
+ *   - Punkt und Komma gelten beide als Trenner
+ *   - ohne `decimal` kommt gar kein Trenner ins Feld
+ *   - Mausrad über dem fokussierten Feld verstellt den Wert NICHT             → der zweite Schaden
+ *   - Pfeil hoch/runter verstellen den Wert NICHT                             → WCAG 3.2.2
+ *   - angezeigt wird im Trenner der APP-Sprache (de „2,5" / en „2.5")
+ *   - `min` ≥ 0 nimmt kein Minus an, leeres Feld meldet `null`
+ *   - Beschriftung, Antipp-Größe ≥ 44 px, sichtbarer Fokus                    → EAA
+ *
+ * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
+ * (playwright.config.ts + assert-own-dev-server.ts), nicht gegen ein Deployment.
+ */
+
+const HOST = '#number-field-test-host';
+
+async function mount(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/number-field.mount.ts');
+    await m.mountNumberFields();
+  });
+  await page.locator(HOST).getByLabel('Betrag in Euro').waitFor();
+}
+
+/** Was der Baustein wirklich nach außen gemeldet hat. */
+async function fired(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const m = await import('/tests/number-field.mount.ts');
+    return m.readFired();
+  });
+}
+
+async function setLanguage(page: Page, lng: string): Promise<void> {
+  await page.evaluate(async (l) => {
+    const m = await import('/tests/number-field.mount.ts');
+    await m.setLanguage(l);
+  }, lng);
+}
+
+test.describe('Zahlen-Feld (0.1.31)', () => {
+  test.beforeEach(async ({ page }) => {
+    await mount(page);
+  });
+
+  test('kein natives Zahlen-Feld', async ({ page }) => {
+    const host = page.locator(HOST);
+
+    // Kein `type="number"` — sonst gehört die Deutung wieder dem Browser.
+    expect(await host.locator('input[type="number"]').count()).toBe(0);
+    await expect(host.getByLabel('Betrag in Euro')).toHaveAttribute('type', 'text');
+
+    // Für Hilfstechnik ein Textfeld mit Namen, KEIN `spinbutton`: Grenzen sagt
+    // die Hilfszeile des Aufrufers, nicht das Feld.
+    expect(await host.getByRole('spinbutton').count()).toBe(0);
+    expect(await host.getByRole('textbox').count()).toBe(3);
+
+    // Die Bildschirm-Tastatur richtet sich nach `decimal`.
+    await expect(host.getByLabel('Betrag in Euro')).toHaveAttribute('inputmode', 'decimal');
+    await expect(host.getByLabel('Anzahl')).toHaveAttribute('inputmode', 'numeric');
+  });
+
+  test('„2,50" bleibt 2,50 — auch wenn der Browser Englisch spricht', async ({ page }) => {
+    const amount = page.locator(HOST).getByLabel('Betrag in Euro');
+    await amount.click();
+    await amount.pressSequentially('2,50');
+
+    // Der getippte Text bleibt stehen (niemand fasst ihn während des Tippens an)…
+    await expect(amount).toHaveValue('2,50');
+    // …und nach außen geht 2,5 — NICHT 250.
+    expect(await fired(page)).toContain('amount:2.5');
+    expect(await fired(page)).not.toContain('amount:250');
+  });
+
+  test('Punkt gilt genauso als Trenner', async ({ page }) => {
+    const amount = page.locator(HOST).getByLabel('Betrag in Euro');
+    await amount.click();
+    await amount.pressSequentially('2.50');
+    expect(await fired(page)).toContain('amount:2.5');
+
+    // Beim Verlassen steht der Trenner der App-Sprache da.
+    await amount.blur();
+    await expect(amount).toHaveValue('2,5');
+  });
+
+  test('ohne Nachkommastellen kommt gar kein Trenner ins Feld', async ({ page }) => {
+    const count = page.locator(HOST).getByLabel('Anzahl');
+    await count.click();
+    await count.fill('');
+    await count.pressSequentially('4,');
+    await expect(count).toHaveValue('4');
+    await count.pressSequentially('.');
+    await expect(count).toHaveValue('4');
+    await count.pressSequentially('2');
+    await expect(count).toHaveValue('42');
+    expect(await fired(page)).toContain('count:42');
+  });
+
+  test('Mausrad über dem Feld verstellt den Wert nicht', async ({ page }) => {
+    const rate = page.locator(HOST).getByLabel('Tempo');
+    await rate.click();
+    await expect(rate).toBeFocused();
+    await expect(rate).toHaveValue('2,5');
+
+    await rate.hover();
+    await page.mouse.wheel(0, 200);
+    await page.waitForTimeout(150);
+
+    await expect(rate).toHaveValue('2,5');
+    expect(await fired(page)).toEqual([]);
+  });
+
+  test('Pfeiltasten verstellen den Wert nicht', async ({ page }) => {
+    const rate = page.locator(HOST).getByLabel('Tempo');
+    await rate.click();
+    await rate.press('ArrowUp');
+    await rate.press('ArrowUp');
+    await rate.press('ArrowDown');
+    await expect(rate).toHaveValue('2,5');
+    expect(await fired(page)).toEqual([]);
+  });
+
+  test('angezeigt wird im Trenner der App-Sprache', async ({ page }) => {
+    const rate = page.locator(HOST).getByLabel('Tempo');
+    await expect(rate).toHaveValue('2,5');
+
+    await setLanguage(page, 'en');
+    await expect(rate).toHaveValue('2.5');
+
+    await setLanguage(page, 'de');
+    await expect(rate).toHaveValue('2,5');
+
+    // Der Wert selbst hat sich dabei nie geändert — nur seine Schreibweise.
+    expect(await fired(page)).toEqual([]);
+  });
+
+  test('kein Minus wo es keins geben kann, leer meldet null', async ({ page }) => {
+    const amount = page.locator(HOST).getByLabel('Betrag in Euro');
+    await amount.click();
+    await amount.pressSequentially('-5');
+    await expect(amount).toHaveValue('5');
+    expect(await fired(page)).not.toContain('amount:-5');
+
+    await amount.fill('');
+    await expect(amount).toHaveValue('');
+    expect(await fired(page)).toContain('amount:null');
+  });
+
+  test('Beschriftung, Antipp-Größe und sichtbarer Fokus', async ({ page }) => {
+    const host = page.locator(HOST);
+
+    // Jedes Feld trägt einen Namen (EAA) — sonst fände `getByLabel` es nicht.
+    for (const label of ['Betrag in Euro', 'Anzahl', 'Tempo']) {
+      const box = await stableBoundingBox(host.getByLabel(label));
+      expect(box.height, `${label}: Antipp-Größe`).toBeGreaterThanOrEqual(44);
+    }
+
+    // Die Einheit ist Aufschrift, kein zweiter Name im Baum.
+    await expect(host.getByText('MB/s')).toHaveAttribute('aria-hidden', 'true');
+
+    // Fokus sichtbar: die Hülle bekommt den Ring, nicht das nackte Feld.
+    const rate = host.getByLabel('Tempo');
+    await rate.focus();
+    const ring = await rate.evaluate((el) => {
+      const shell = el.parentElement!;
+      const cs = getComputedStyle(shell);
+      return parseFloat(cs.outlineWidth) > 0 || cs.boxShadow !== 'none';
+    });
+    expect(ring).toBe(true);
+  });
+});
