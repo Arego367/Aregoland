@@ -29,6 +29,29 @@ const DAYS = [
   { value: 'mi', label: 'Mittwoch', shortLabel: 'Mi' },
 ];
 
+/**
+ * Sieben Wochentage in einem Rahmen bekannter Breite — daran haengt der
+ * Form-Rueckfall der Mehrfachauswahl (0.1.38): 7 x 44 + 6 x 4 = 332 px. Die
+ * Reihe darueber (`DAYS`, drei Eintraege) loest ihn nie aus und taugt deshalb
+ * nicht zum Pruefen.
+ */
+const WOCHENTAGE = [
+  { value: 'mo', label: 'Montag', shortLabel: 'Mo' },
+  { value: 'di', label: 'Dienstag', shortLabel: 'Di' },
+  { value: 'mi', label: 'Mittwoch', shortLabel: 'Mi' },
+  { value: 'do', label: 'Donnerstag', shortLabel: 'Do' },
+  { value: 'fr', label: 'Freitag', shortLabel: 'Fr' },
+  { value: 'sa', label: 'Samstag', shortLabel: 'Sa' },
+  { value: 'so', label: 'Sonntag', shortLabel: 'So' },
+];
+
+/** Breite des Rahmens um die Wochentage — der Test stellt sie zur Laufzeit um. */
+export const WOCHENTAGE_RAHMEN_ID = 'ms-wochentage-rahmen';
+
+/** Rahmen um die erste (dreitägige) Mehrfachauswahl — beide tragen dieselben
+ *  Wochentags-Namen, darum greift jeder Test über SEINEN Rahmen. */
+export const TAGE_RAHMEN_ID = 'ms-tage-rahmen';
+
 const MEMBERS = [
   { value: 'anna', label: 'Anna' },
   { value: 'ben', label: 'Ben' },
@@ -43,6 +66,7 @@ const FRUITS = [
 ];
 
 function Harness() {
+  const [wochentage, setWochentage] = useState<string[]>(['mo', 'di']);
   const [fruit, setFruit] = useState<string>('apfel');
   const [days, setDays] = useState<string[]>(['mo']);
   const [members, setMembers] = useState<string[]>(['anna']);
@@ -94,17 +118,40 @@ function Harness() {
         ),
       ),
     ),
-    React.createElement(MultiSelect, {
-      value: days,
-      onChange: (v: string[]) => {
-        setDays(v);
-        fired.push(`days:${v.join('+')}`);
-      },
-      ariaLabel: 'Wochentage',
-      requireOne: true,
-      summary: `${days.length} von ${DAYS.length} Tagen gewählt`,
-      options: DAYS,
-    }),
+    React.createElement(
+      'div',
+      { key: 'ms-days', id: TAGE_RAHMEN_ID },
+      React.createElement(MultiSelect, {
+        value: days,
+        onChange: (v: string[]) => {
+          setDays(v);
+          fired.push(`days:${v.join('+')}`);
+        },
+        ariaLabel: 'Wochentage',
+        requireOne: true,
+        summary: `${days.length} von ${DAYS.length} Tagen gewählt`,
+        options: DAYS,
+      }),
+    ),
+    // Dritte Mehrfachauswahl: sieben Wochentage in einem Rahmen, dessen Breite
+    // der Test zur Laufzeit umstellt. Nur so laesst sich pruefen, dass der
+    // Baustein SELBST von Pillen auf die Liste faellt, wenn die Pillen ihr
+    // Tap-Ziel nicht mehr halten koennten (0.1.38) — sichtbar wird das sonst
+    // nur auf schmalen Geraeten, die keiner von uns benutzt.
+    React.createElement(
+      'div',
+      { key: 'ms-tage', id: WOCHENTAGE_RAHMEN_ID, style: { width: 400 } },
+      React.createElement(MultiSelect, {
+        value: wochentage,
+        onChange: (v: string[]) => {
+          setWochentage(v);
+          fired.push(`wochentage:${v.join('+')}`);
+        },
+        ariaLabel: 'Wochentage der Ansicht',
+        form: 'pills',
+        options: WOCHENTAGE,
+      }),
+    ),
     // Zweite Form derselben Mehrfachauswahl: Liste mit Häkchen plus
     // Sammel-Schalter „alle / keine" (0.1.38).
     React.createElement(MultiSelect, {

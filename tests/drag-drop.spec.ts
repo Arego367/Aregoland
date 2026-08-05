@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 /**
  * Ziehen & Ablegen aus Eigenbau (`src/app/components/ui/DragDrop.tsx`).
@@ -190,7 +191,7 @@ test.describe('Ziehen & Ablegen (Eigenbau)', () => {
     // brauchbar, darum über das Attribut greifen.
     await expect(page.locator(`[id="${describedBy}"]`)).toContainText('Pfeiltasten');
     // EAA: Griff mindestens 44×44 px.
-    const box = await grip.boundingBox();
+    const box = await stableBoundingBox(grip);
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
   });

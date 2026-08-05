@@ -218,10 +218,15 @@ test.describe('Menü (0.1.33)', () => {
 });
 
 test.describe('Mehrfachauswahl (0.1.38)', () => {
+  // Im Pruefstand stehen ZWEI Mehrfachauswahlen mit Wochentags-Namen: diese
+  // dreitaegige und die siebentaegige des Form-Rueckfalls weiter unten. Jeder
+  // Test greift darum ueber SEINEN Rahmen, nicht ueber den blossen Namen.
+  const TAGE = '#ms-tage-rahmen';
+
   test('mehrere gleichzeitig aktiv — anders als beim Auswahl-Feld', async ({ page }) => {
     await mount(page);
-    const mo = page.getByRole('button', { name: 'Montag', exact: true });
-    const di = page.getByRole('button', { name: 'Dienstag', exact: true });
+    const mo = page.locator(TAGE).getByRole('button', { name: 'Montag', exact: true });
+    const di = page.locator(TAGE).getByRole('button', { name: 'Dienstag', exact: true });
 
     await expect(mo, 'Vorauswahl fehlt').toHaveAttribute('aria-pressed', 'true');
     await expect(di).toHaveAttribute('aria-pressed', 'false');
@@ -237,10 +242,10 @@ test.describe('Mehrfachauswahl (0.1.38)', () => {
     await mount(page);
     // „Montag" ist der einzige gesetzte Eintrag; ein Klick darauf darf die
     // Gruppe nicht leer zurücklassen (`requireOne`).
-    await page.getByRole('button', { name: 'Montag', exact: true }).click({ force: true });
+    await page.locator(TAGE).getByRole('button', { name: 'Montag', exact: true }).click({ force: true });
 
     expect(await fired(page), 'letzte Wahl war abwählbar').toEqual([]);
-    await expect(page.getByRole('button', { name: 'Montag', exact: true }))
+    await expect(page.locator(TAGE).getByRole('button', { name: 'Montag', exact: true }))
       .toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -249,14 +254,16 @@ test.describe('Mehrfachauswahl (0.1.38)', () => {
     // Farbe allein trägt nie die Bedeutung (0.3) — wer Farben nicht
     // unterscheidet, muss den Stand lesen können.
     await expect(page.locator(HOST)).toContainText('1 von 3 Tagen gewählt');
-    await page.getByRole('button', { name: 'Dienstag', exact: true }).click();
+    await page.locator(TAGE).getByRole('button', { name: 'Dienstag', exact: true }).click();
     await expect(page.locator(HOST)).toContainText('2 von 3 Tagen gewählt');
   });
 
   test('jede Pille ist mindestens 44×44 px groß', async ({ page }) => {
     await mount(page);
     for (const name of ['Montag', 'Dienstag', 'Mittwoch']) {
-      const box = await boxOf(page, name, 'button');
+      const box = await stableBoundingBox(
+        page.locator(TAGE).getByRole('button', { name, exact: true }),
+      );
       expect(box.height, `Pille „${name}" unter 44 px hoch`).toBeGreaterThanOrEqual(44);
       expect(box.width, `Pille „${name}" unter 44 px breit`).toBeGreaterThanOrEqual(44);
     }
@@ -444,5 +451,106 @@ test.describe('Halte-Menü (0.1.33)', () => {
     // Der alte Bau lag hier bei x=-15 und schnitt die Einträge links ab.
     expect(box.x, 'Menü ragt über den linken Fensterrand').toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, 'Menü ragt über den rechten Fensterrand').toBeLessThanOrEqual(390);
+  });
+});
+
+/**
+ * Der Form-Rückfall der Mehrfachauswahl (0.1.38): passt die Pillen-Reihe nicht
+ * mehr, rendert der Baustein die Liste mit Häkchen — von selbst, ohne dass der
+ * Aufrufer misst.
+ *
+ * Warum das hier steht und nicht nur in einer Messung: sichtbar wird die
+ * Umschaltung ausschliesslich auf schmalen Geräten. Fällt sie beim nächsten
+ * Umbau am Baustein weg, merkt es hier niemand — die Pillen hingen dann wieder
+ * über den Rand, so wie vor Aufgabe 978.
+ *
+ * Gebraucht werden `n × 44 + (n−1) × 4` px (Rechnung in 0.1.15). Bei sieben
+ * Wochentagen sind das 332 px; der Rahmen im Prüfstand lässt sich zur Laufzeit
+ * umstellen, damit beide Seiten der Grenze in EINEM Test vorkommen.
+ */
+test.describe('Mehrfachauswahl — Form-Rückfall (0.1.38)', () => {
+  const RAHMEN = '#ms-wochentage-rahmen';
+  const GRUPPE = `${RAHMEN} [role="group"]`;
+
+  /** Rahmen-Breite umstellen und der Messung des Bausteins Zeit geben. */
+  async function breite(page: Page, px: number) {
+    await page.evaluate((w) => {
+      const el = document.getElementById('ms-wochentage-rahmen');
+      if (el) el.style.width = `${w}px`;
+    }, px);
+    await page.waitForTimeout(150);
+  }
+
+  /** Welche Form steht gerade da — und hält jeder Eintrag sein Tap-Ziel? */
+  async function form(page: Page) {
+    return page.evaluate((sel) => {
+      const g = document.querySelector<HTMLElement>(sel);
+      if (!g) return null;
+      const kids = [...g.children].map((c) => {
+        const b = c.getBoundingClientRect();
+        return { w: b.width, h: b.height, top: Math.round(b.top), right: b.right, rolle: c.getAttribute('role') ?? '' };
+      });
+      const gb = g.getBoundingClientRect();
+      return {
+        form: kids[0]?.rolle === 'checkbox' ? 'liste' : 'pillen',
+        anzahl: kids.length,
+        zeilen: new Set(kids.map((k) => k.top)).size,
+        zuKlein: kids.filter((k) => k.w < 43.5 || k.h < 43.5).length,
+        ueberRand: kids.some((k) => k.right > gb.right + 1),
+      };
+    }, GRUPPE);
+  }
+
+  test('breit genug: Pillen in EINER Zeile, keine unter 44 px', async ({ page }) => {
+    await mount(page);
+    await breite(page, 400);
+    const r = await form(page);
+    expect(r, 'Wochentage-Gruppe nicht gefunden').not.toBeNull();
+    expect(r!.form, 'bei 400 px gehören dort Pillen hin').toBe('pillen');
+    expect(r!.anzahl).toBe(7);
+    expect(r!.zeilen, 'die Pillen-Reihe bricht nicht um').toBe(1);
+    expect(r!.zuKlein, 'jede Pille hält 44 × 44 px').toBe(0);
+    expect(r!.ueberRand, 'nichts hängt über den Rand').toBe(false);
+  });
+
+  test('zu schmal: der Baustein fällt selbst auf die Liste', async ({ page }) => {
+    await mount(page);
+    await breite(page, 300);
+    const r = await form(page);
+    expect(r!.form, 'bei 300 px passen sieben Pillen nicht — dann die Liste').toBe('liste');
+    expect(r!.anzahl).toBe(7);
+    expect(r!.zeilen, 'die Liste stellt jeden Eintrag in eine eigene Zeile').toBe(7);
+    expect(r!.zuKlein, 'auch jede Listen-Zeile hält 44 px').toBe(0);
+    expect(r!.ueberRand, 'nichts hängt über den Rand').toBe(false);
+  });
+
+  test('die Grenze liegt auf dem gerechneten Pixel', async ({ page }) => {
+    await mount(page);
+    // 7 × 44 + 6 × 4 = 332. Genau darauf noch Pillen …
+    await breite(page, 332);
+    expect((await form(page))!.form, 'auf 332 px passen die Pillen gerade noch').toBe('pillen');
+    // … einen Pixel darunter nicht mehr.
+    await breite(page, 331);
+    expect((await form(page))!.form, 'auf 331 px nicht mehr').toBe('liste');
+  });
+
+  test('der Rückfall ist keine Einbahnstrasse — wird es wieder breit, kommen die Pillen zurück', async ({ page }) => {
+    await mount(page);
+    await breite(page, 300);
+    expect((await form(page))!.form).toBe('liste');
+    await breite(page, 420);
+    const r = await form(page);
+    expect(r!.form, 'zurück auf Pillen').toBe('pillen');
+    expect(r!.zeilen).toBe(1);
+    expect(r!.zuKlein).toBe(0);
+  });
+
+  test('in beiden Formen bleibt die Auswahl dieselbe', async ({ page }) => {
+    await mount(page);
+    // Vorbelegt sind Mo und Di — die Umschaltung darf daran nichts ändern.
+    await breite(page, 400);
+    await expect(page.locator(`${GRUPPE} [aria-pressed="true"]`)).toHaveCount(2);
+    await breite(page, 300);
+    await expect(page.locator(`${GRUPPE} [aria-checked="true"]`)).toHaveCount(2);
   });
 });

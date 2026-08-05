@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 /**
  * Der Zeitblock-Editor (5 Alltag Modul.md 5.10) am echt gerenderten Sheet.
@@ -92,7 +93,7 @@ test('Schließen über das X im Kopf — Name, Tap-Ziel, Tastatur', async ({ pag
 
   // EAA: Tap-Ziel mindestens 44×44 px. Erst messen, wenn das Sheet steht —
   // die Einfahr-Animation liefert sonst Zwischen-Größen.
-  const box = await close.boundingBox();
+  const box = await stableBoundingBox(close);
   expect(box).not.toBeNull();
   expect(box!.width).toBeGreaterThanOrEqual(44);
   expect(box!.height).toBeGreaterThanOrEqual(44);

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 /**
  * Die Gesamt-Listen im Alltag (5 Alltag Modul.md 5.65) — je ein Vollbild-
@@ -40,7 +41,7 @@ test('Aufgaben: Erledigtes oben, „jetzt"-Anlegeknopf, Offenes unten', async ({
   await expect(page.getByText('Jetzt', { exact: true })).toBeVisible();
   const create = page.getByRole('button', { name: 'Neue Aufgabe' });
   await expect(create).toBeVisible();
-  const cb = await create.boundingBox();
+  const cb = await stableBoundingBox(create);
   expect(cb!.height, 'Anlege-Knopf zu niedrig (EAA 44px)').toBeGreaterThanOrEqual(44);
 
   const done = page.getByRole('button', { name: /Erledigte Aufgabe/ });
@@ -51,7 +52,7 @@ test('Aufgaben: Erledigtes oben, „jetzt"-Anlegeknopf, Offenes unten', async ({
   await expect(nodate).toBeVisible();
 
   // EAA: jede Zeile trägt einen Screenreader-Namen und ein 44px-Tap-Ziel.
-  const rb = await done.boundingBox();
+  const rb = await stableBoundingBox(done);
   expect(rb!.height, 'Aufgaben-Zeile zu niedrig (EAA 44px)').toBeGreaterThanOrEqual(44);
 
   // Kern-Vorgabe: Erledigtes ÜBER „jetzt", Offenes UNTER „jetzt".

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 /**
  * Erst-Start von außen (Aufgabe 896, Schritt C).
@@ -75,7 +76,7 @@ test.describe('Erst-Start von außen', () => {
     const feld = page.locator('#onboarding-name');
     await expect(feld).toBeVisible();
     // EAA: Touch-Ziel und zugänglicher Name (das Feld trägt ein echtes <label>).
-    const box = await feld.boundingBox();
+    const box = await stableBoundingBox(feld);
     expect(box!.height).toBeGreaterThanOrEqual(44);
     await expect(page.getByLabel('Wie sollen dich andere nennen?')).toBeVisible();
 

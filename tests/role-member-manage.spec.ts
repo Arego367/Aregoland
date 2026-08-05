@@ -11,6 +11,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 const SPACE_ID = `test-space-rolemgmt-${Date.now()}`;
 
@@ -153,7 +154,7 @@ test('EAA: Add/Remove-Knöpfe benannt, >=44px, Fokus-Ring; Deko aria-hidden', as
   await expect(addBtn).toBeVisible();
 
   // Touch-Ziel >= 44px.
-  const box = await addBtn.boundingBox();
+  const box = await stableBoundingBox(addBtn);
   expect(box).not.toBeNull();
   expect(box!.height).toBeGreaterThanOrEqual(44);
 

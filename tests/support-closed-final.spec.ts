@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { stableBoundingBox } from "./stable-box";
 
 /**
  * 990 — Ein ENDGÜLTIG abgeschlossenes Anliegen ist schreibgeschützt
@@ -178,7 +179,7 @@ test.describe("990 — endgültig abgeschlossenes Anliegen", () => {
 
     // Der Weg nach vorn ist per Tastatur erreichbar und groß genug zum Antippen.
     const knopf = neuesAnliegen(page).last();
-    const box = await knopf.boundingBox();
+    const box = await stableBoundingBox(knopf);
     expect(box).not.toBeNull();
     expect(box!.height).toBeGreaterThanOrEqual(44);
     await knopf.focus();

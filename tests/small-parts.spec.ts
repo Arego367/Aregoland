@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { stableBoundingBox } from './stable-box';
+import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 /**
  * Die kleinen Bausteine aus `0 App Modul.md`: Schildchen (0.1.39), Pfadleiste
@@ -27,6 +27,10 @@ async function mount(page: Page): Promise<void> {
     await m.mountSmallParts();
   });
   await page.locator(HOST).getByText('FSK 12').waitFor();
+  // Mehrere Pruefungen hier lesen gerechnete STILE (die Warn-Toenung des
+  // Balkens) oder gerenderten Text — ohne das App-CSS liefern beide
+  // Browser-Standardwerte, und der Test wird unter Last zufaellig rot.
+  await waitForAppCss(page);
 }
 
 /** Was der Nutzer wirklich ausgelöst hat (Aufrufe, nicht Anzeige). */

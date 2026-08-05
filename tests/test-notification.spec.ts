@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 /**
  * Der Knopf „Test-Benachrichtigung senden" (Einstellungen → Benachrichtigungen).
@@ -136,7 +137,7 @@ test('EAA: Screenreader-Name, Tap-Ziel und vorgelesener Stand', async ({ page })
   await mount(page, ['calendar']);
 
   const knopf = page.getByRole('button', { name: 'Test-Benachrichtigung an dieses Gerät senden' });
-  const box = await knopf.boundingBox();
+  const box = await stableBoundingBox(knopf);
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 

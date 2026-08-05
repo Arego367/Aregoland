@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { stableBoundingBox } from "./stable-box";
 
 /**
  * Der Schalter „Meine Einstellungen beilegen" im Beilegen-Bereich des Support-Chats
@@ -167,7 +168,7 @@ test.describe("Support-Chat: „Meine Einstellungen beilegen“", () => {
     // Bereichs; ohne stabile Messung fiele der Wert mitten in die Bewegung
     // (bekannter Fehlmess-Fall) — darum warten, bis sich der Kasten nicht mehr
     // ändert.
-    const box = await stableBox(page, toggle);
+    const box = await stableBoundingBox(toggle);
     expect(box.width, `Tap-Ziel zu schmal: ${box.width}px`).toBeGreaterThanOrEqual(44);
     expect(box.height, `Tap-Ziel zu flach: ${box.height}px`).toBeGreaterThanOrEqual(44);
 
@@ -179,17 +180,3 @@ test.describe("Support-Chat: „Meine Einstellungen beilegen“", () => {
   });
 });
 
-/** Kasten erst messen, wenn er sich zwei Runden lang nicht mehr bewegt hat. */
-async function stableBox(
-  page: Page,
-  locator: ReturnType<Page["getByRole"]>,
-): Promise<{ width: number; height: number }> {
-  let last = { width: -1, height: -1 };
-  for (let i = 0; i < 20; i++) {
-    const box = await locator.boundingBox();
-    if (box && box.width === last.width && box.height === last.height) return last;
-    if (box) last = { width: box.width, height: box.height };
-    await page.waitForTimeout(100);
-  }
-  return last;
-}

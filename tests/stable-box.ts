@@ -1,4 +1,39 @@
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+
+/**
+ * Wartet, bis das App-CSS wirklich im Dokument steht.
+ *
+ * Warum: Der Entwickler-Server spritzt das Stylesheet per JavaScript nach. Bis
+ * dahin zeichnet der Browser native Elemente — ein Knopf ist 21 px hoch statt
+ * 44, und `getComputedStyle` liefert Browser-Standardwerte statt der Rollen aus
+ * dem Farb-System. Auf einer flotten Maschine ist das CSS praktisch immer
+ * rechtzeitig da; unter paralleler Last kommt die Messung regelmaessig zuerst.
+ *
+ * `stableBoundingBox` prueft das fuer seine eigene Messung mit. Wer STILE oder
+ * gerenderten Text liest statt Groessen, braucht dieselbe Schranke — dafuer ist
+ * dieser Helfer da, aufzurufen einmal am Ende des Mountens.
+ *
+ * Geprueft wird mit einem eigenen Element und der Tailwind-Klasse `hidden`:
+ * ohne das App-CSS ist ein solches div `display: block`, mit ihm `none`.
+ */
+export async function waitForAppCss(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve) => {
+      const probe = document.createElement('div');
+      probe.className = 'hidden';
+      document.body.appendChild(probe);
+      const check = () => {
+        if (getComputedStyle(probe).display === 'none') {
+          probe.remove();
+          resolve();
+          return;
+        }
+        requestAnimationFrame(check);
+      };
+      check();
+    });
+  });
+}
 
 /**
  * Misst die Groesse eines Elements ERST, wenn sie sich nicht mehr aendert.

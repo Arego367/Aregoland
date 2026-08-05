@@ -20,6 +20,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 const SPACE_ID = `test-space-cleanup-${Date.now()}`;
 const DAY = 24 * 60 * 60 * 1000;
@@ -149,7 +150,7 @@ test('Aufräum-Blatt zeigt die Stillen, schont Gründer und Erbfolge', async ({ 
 
   // EAA: Die Pillen halten ihr Tap-Ziel.
   const pille = page.getByRole('radiogroup', { name: 'Was soll mit Berta passieren?' }).getByRole('radio').first();
-  const box = await pille.boundingBox();
+  const box = await stableBoundingBox(pille);
   expect(box!.height).toBeGreaterThanOrEqual(44);
 });
 

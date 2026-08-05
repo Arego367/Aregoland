@@ -7745,7 +7745,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               aria-label="Anpinnen"
                               aria-pressed={postPinned}
                               variant={postPinned ? "soft" : "ghost"}
-                              tone="warning"
+                              tone="accent"
                               size="icon"
                               className="ms-auto">
                               <Pin size={16} aria-hidden="true" />
@@ -7904,7 +7904,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </Button>
                           {canManagePost && (
                             <>
-                              <Button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? "Lösen" : "Anpinnen"} aria-pressed={post.pinned} variant={post.pinned ? "soft" : "ghost"} tone="warning" size="icon"><Pin size={14} aria-hidden="true" /></Button>
+                              <Button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? "Lösen" : "Anpinnen"} aria-pressed={post.pinned} variant={post.pinned ? "soft" : "ghost"} tone="accent" size="icon"><Pin size={14} aria-hidden="true" /></Button>
                               <button onClick={() => handleDeletePost(post.id)} aria-label={t('common.delete')} className="text-xs text-fg-muted hover:text-danger ms-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><Trash2 size={14} aria-hidden="true" /></button>
                             </>
                           )}

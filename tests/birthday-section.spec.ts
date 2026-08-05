@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 /**
  * Die Geburtstags-Sektion im Profil (4 Menschen Modul.md 4.66), am echt
@@ -71,7 +72,7 @@ test('Die drei Datums-Schalter sind da, benannt und bedienbar', async ({ page })
     await expect(sw).toHaveAttribute('aria-checked', 'true');
 
     // EAA: Tap-Ziel mindestens 44×44.
-    const box = await sw.boundingBox();
+    const box = await stableBoundingBox(sw);
     expect(box, `Schalter „${name}" hat keine Box`).not.toBeNull();
     expect(box!.width, `Schalter „${name}" zu schmal`).toBeGreaterThanOrEqual(44);
     expect(box!.height, `Schalter „${name}" zu niedrig`).toBeGreaterThanOrEqual(44);
