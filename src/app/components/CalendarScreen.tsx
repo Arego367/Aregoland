@@ -23,6 +23,7 @@ import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
 import Tabs from "./Tabs";
 import MultiSelect from "./MultiSelect";
+import Badge from "./Badge";
 import DurationInput from "./DurationInput";
 import {
   loadDurationPresets, formatDurationMinutes,
@@ -2882,59 +2883,29 @@ export default function CalendarScreen({
           EAA-konform. Auf sehr schmalen Handys bricht die Zeile per `flex-wrap`
           sauber um, statt rechts abgeschnitten zu werden. */}
       <div className="px-1 pt-2 pb-2 flex flex-wrap items-center justify-between gap-1 bg-background">
-        {/* Segment-Umschalter (links): Monat / Tage / Alltag als EIN verbundener
-            Block — geteilte Umrandung + dünne Trenner (`divide-x`), aktives Segment
-            per `bg-accent` hervorgehoben. Genau eine Ansicht aktiv. Dezente
-            Außen-Rundung (`rounded-md`), Enden per `rounded-s/e-md`; kein
-            `overflow-hidden`, damit das Tage-Einstellungs-Menü ausklappen kann. */}
-        <div className="inline-flex items-stretch rounded-md border border-line divide-x divide-line">
-        {/* Monat — erstes Segment (linke Ecken gerundet) */}
-        <button
-          type="button"
-          onClick={() => { setView("month"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          aria-pressed={view === "month"}
-          className={`relative inline-flex items-center justify-center min-h-[44px] px-1.5 rounded-s-md text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${view === "month" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
-        >
-          {t('calendar.month')}
-        </button>
+        {/* Ansicht wählen — Reiter-Leiste (0.1.35). Vorher ein seiten-eigener
+            Segment-Block (`divide-x`, eigene Rundung, `text-xs`) ohne
+            Pfeiltasten-Bedienung und ohne Reiter-Rollen; der Katalog lässt
+            keine zweite Reiter-Umsetzung zu. Die volle Akzent-Fläche bleibt:
+            der aktive Reiter setzt sie IM Baustein (0.1.7).
 
-        {/* Tage — Doppel-Tipp: erster Tipp wechselt Ansicht, zweiter klappt die
-            Ansichts-Einstellungen darunter auf (der Aufklapper selbst ist im
-            Tage-Modus immer sichtbar, siehe unten — der Doppel-Tipp ist nur der
-            schnelle zweite Weg, nicht mehr der einzige).
-            Mittleres Segment (keine Ecken-Rundung). `flex`, damit der Knopf die volle
-            Segment-Höhe füllt und der Trenner durchgeht. */}
-        <div className="relative flex">
-          <button
-            type="button"
-            aria-pressed={view === "days"}
-            aria-expanded={view === "days" ? showDaysTabMenu : undefined}
-            onClick={() => {
-              if (view !== "days") {
-                setView("days");
-                setShowDaysTabMenu(false);
-              } else {
-                setShowDaysTabMenu(!showDaysTabMenu);
-              }
-            }}
-            className={`relative inline-flex items-center justify-center gap-1 min-h-[44px] px-1.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${view === "days" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
-          >
-            {t('calendar.days')}
-            {view === "days" && <Settings size={12} aria-hidden="true" />}
-          </button>
-
-        </div>
-
-        {/* Alltag — letztes Segment (rechte Ecken gerundet) */}
-        <button
-          type="button"
-          aria-pressed={view === "alltag"}
-          onClick={() => { setView("alltag"); setShowDaysTabMenu(false); setShowYearPicker(false); }}
-          className={`relative inline-flex items-center justify-center min-h-[44px] px-1.5 rounded-e-md text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${view === "alltag" ? "bg-accent text-accent-fg" : "text-fg hover:bg-fg/10"}`}
-        >
-          {t('calendar.alltag')}
-        </button>
-        </div>
+            Der frühere Doppel-Tipp auf „Tage" ist dabei weggefallen — ein
+            zweiter Tipp auf denselben Reiter darf nicht etwas anderes bedeuten
+            als der erste (dieselbe Überlegung wie bei der doppelt belegten
+            Pille, 0.1.15). Verloren geht nichts: die Ansichts-Einstellungen
+            stehen im Tage-Modus ohnehin als eigener, immer sichtbarer
+            Aufklapper darunter, und genau der war der Grund, warum der
+            unsichtbare Doppel-Tipp nicht mehr der einzige Weg sein musste. */}
+        <Tabs<View>
+          value={view}
+          onChange={(v) => { setView(v); setShowDaysTabMenu(false); setShowYearPicker(false); }}
+          ariaLabel={t('calendar.viewSwitchLabel')}
+          options={[
+            { value: "month", label: t('calendar.month') },
+            { value: "days", label: t('calendar.days') },
+            { value: "alltag", label: t('calendar.alltag') },
+          ]}
+        />
 
         {/* Datums-Steuerung (rechts) — per `justify-between` am äußeren Container an den
             rechten Rand gebunden, optisch getrennt vom Ansicht-Umschalter links. „Heute"
@@ -4522,6 +4493,9 @@ export function EventFormModal({
   const [recCount, setRecCount] = useState<number>(initialParsed?.count ?? 10);
   const [recUntil, setRecUntil] = useState<string>(initialParsed?.until ?? '');
   const weekdaysShort = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
+  // Vollform fuer die Sprachausgabe — die Mehrfachauswahl (0.1.38) zeigt die
+  // Kurzform auf der Pille und liest die Vollform vor.
+  const weekdaysFull = t('calendar.weekdaysFull', { returnObjects: true }) as string[];
   const showWeekdayPicker = recurrence === 'WEEKLY' || (recurrence === 'custom' && customRecUnit === 'weeks');
 
   // Labels
@@ -5008,27 +4982,22 @@ export function EventFormModal({
           isOpen={openSection === 'recurrence'}
           onToggle={() => toggleSection('recurrence')}
         >
-          <div className="flex flex-wrap gap-2 mb-3">
-            {RECURRENCES.map((r) => (
-              <button
-                key={r.value}
-                onClick={() => setRecurrence(r.value)}
-                className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                  recurrence === r.value ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
-                }`}
-              >
-                {t(r.labelKey)}
-              </button>
-            ))}
-            <button
-              onClick={() => setRecurrence('custom')}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                recurrence === 'custom' ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
-              }`}
-            >
-              {t('calendar.recurCustom')}
-            </button>
-          </div>
+          {/* Auswahl-FELD (0.1.32), nicht Pillen: sechs Möglichkeiten, darunter
+              „Wöchentlich" und „Monatlich" — die Reihe stand vorher auf
+              `flex-wrap`, und genau das ist das Erkennungszeichen, dass hier ein
+              Auswahl-Feld hingehört (0.1.15). „Eigene" ist dabei der dokumentierte
+              letzte Eintrag, der daneben die freien Felder freischaltet; die
+              Knöpfe massen zudem mit `py-1.5` nur 30 px. */}
+          <SelectField<RecurrenceFreq | "none" | "custom">
+            className="mb-3"
+            value={recurrence}
+            onChange={setRecurrence}
+            ariaLabel={t('calendar.recurrence')}
+            options={[
+              ...RECURRENCES.map((r) => ({ value: r.value, label: t(r.labelKey) })),
+              { value: 'custom' as const, label: t('calendar.recurCustom') },
+            ]}
+          />
           {recurrence === 'custom' && (
             <div className="flex items-center gap-2">
               <NumberField
@@ -5056,50 +5025,40 @@ export function EventFormModal({
           {showWeekdayPicker && (
             <div className="mt-3">
               <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurWeekdays')}</p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label={t('calendar.recurWeekdays')}>
-                {BYDAY_ORDER.map((code, i) => {
-                  const active = selectedWeekdays.includes(code);
-                  return (
-                    <button
-                      key={code}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setSelectedWeekdays((prev) =>
-                        active ? prev.filter((c) => c !== code) : [...prev, code],
-                      )}
-                      className={`min-w-[44px] min-h-[44px] px-3 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        active ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
-                      }`}
-                    >
-                      {weekdaysShort[i]}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Mehrfachauswahl (0.1.38), Form `pills`: mehrere Tage gleichzeitig
+                  aus einer festen Menge von sieben. Vorher eine eigene Knopf-Reihe,
+                  deren gewählte Tage voll tönten — „ausgewählt" ist die weiche
+                  Akzent-Tönung (0.1.7). Der Baustein bringt ausserdem die Vollform
+                  für die Sprachausgabe mit: vorher stand dort nur „Mo". */}
+              <MultiSelect<string>
+                options={BYDAY_ORDER.map((code, i) => ({
+                  value: code as string,
+                  label: weekdaysFull[i] ?? weekdaysShort[i],
+                  shortLabel: weekdaysShort[i],
+                }))}
+                value={selectedWeekdays}
+                onChange={setSelectedWeekdays}
+                ariaLabel={t('calendar.recurWeekdays')}
+                summary={t('calendar.recurWeekdaysSummary', { count: selectedWeekdays.length })}
+              />
             </div>
           )}
           {recurrence !== 'none' && (
             <div className="mt-3">
               <p className="text-xs font-bold text-fg-muted mb-2">{t('calendar.recurEnd')}</p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label={t('calendar.recurEnd')}>
-                {([
-                  { value: 'never', labelKey: 'calendar.recurEndNever' },
-                  { value: 'count', labelKey: 'calendar.recurEndAfter' },
-                  { value: 'until', labelKey: 'calendar.recurEndOn' },
-                ] as const).map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={recEnd === opt.value}
-                    onClick={() => setRecEnd(opt.value)}
-                    className={`min-h-[44px] px-3 py-1.5 rounded-full text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                      recEnd === opt.value ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:text-fg"
-                    }`}
-                  >
-                    {t(opt.labelKey)}
-                  </button>
-                ))}
-              </div>
+              {/* Auswahl-Pillen (0.1.15): drei kurze Beschriftungen, eine Wahl.
+                  Gemessen auf 375 px — „Nach Anzahl" braucht 84 px und bekommt 98.
+                  Der gewählte Eintrag tönt weich statt voll (0.1.7). */}
+              <ChoicePills
+                options={[
+                  { value: 'never' as const, label: t('calendar.recurEndNever') },
+                  { value: 'count' as const, label: t('calendar.recurEndAfter') },
+                  { value: 'until' as const, label: t('calendar.recurEndOn') },
+                ]}
+                value={recEnd}
+                onChange={setRecEnd}
+                ariaLabel={t('calendar.recurEnd')}
+              />
               {recEnd === 'count' && (
                 <div className="mt-3 flex items-center gap-2">
                   <NumberField
@@ -5190,13 +5149,23 @@ export function EventFormModal({
             <label className="text-xs text-fg-muted font-bold mb-2 block">{t('calendar.invitees')}</label>
             {selectedInvitees.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
+                {/* Schildchen mit Entfernen-Kreuz (0.1.39). Vorher eine selbst
+                    gebaute Mini-Pille, deren Kreuz 12 × 12 px maß und an jedem
+                    Chip gleich „Löschen" hieß — bei fünf Kreuzen nebeneinander
+                    sagte die Sprachausgabe fünfmal dasselbe. Der Baustein macht
+                    das Schildchen 44 px hoch und der Name nennt den Menschen. */}
                 {selectedInvitees.map((id) => {
                   const c = contacts.find((ct) => ct.deviceId === id);
+                  const name = pickerLabel(id, c?.displayName);
                   return (
-                    <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-accent-soft text-accent text-xs font-medium">
-                      {pickerLabel(id, c?.displayName)}
-                      <button onClick={() => toggleInvitee(id)} aria-label={t('common.delete')} className="hover:text-fg"><X size={12} aria-hidden="true" /></button>
-                    </span>
+                    <Badge
+                      key={id}
+                      tone="accent"
+                      onRemove={() => toggleInvitee(id)}
+                      removeLabel={t('calendar.inviteeRemove', { name })}
+                    >
+                      {name}
+                    </Badge>
                   );
                 })}
               </div>
@@ -5769,15 +5738,26 @@ function DndSettingsForm({
           {selected.length === 0 && (
             <span className="text-xs text-fg-muted px-1 py-1">{t('calendar.dndContactsPlaceholder')}</span>
           )}
+          {/* Schildchen mit Entfernen-Kreuz (0.1.39) — 44 px statt der früheren
+              10 px, und der Name sagt, WEN das Kreuz wegnimmt. Der Ton bleibt
+              die Kennung „Liste oder Mensch", die auch die Users-Glyphe trägt.
+              Der Kasten darum öffnet beim Klick die Liste; der Baustein reicht
+              kein Ereignis an `onRemove` durch, darum fängt die Hülle den Klick
+              ab, sobald er aus einem Knopf kommt — sonst klappte die Liste beim
+              Entfernen zusätzlich auf. */}
           {selected.map((id) => (
-            <span key={id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-              kindFor(id) === 'list' ? 'bg-icon-violet-soft text-icon-violet' : 'bg-accent-soft text-accent'
-            }`}>
-              {kindFor(id) === 'list' && <Users size={10} aria-hidden="true" />}
-              {labelFor(id)}
-              <button onClick={(e) => { e.stopPropagation(); removeEntry(id); }} aria-label={t('common.delete')} className="hover:text-fg ms-0.5">
-                <X size={10} aria-hidden="true" />
-              </button>
+            <span
+              key={id}
+              onClick={(e) => { if ((e.target as HTMLElement).closest('button')) e.stopPropagation(); }}
+            >
+              <Badge
+                tone={kindFor(id) === 'list' ? 'violet' : 'accent'}
+                icon={kindFor(id) === 'list' ? Users : undefined}
+                onRemove={() => removeEntry(id)}
+                removeLabel={t('calendar.dndEntryRemove', { name: labelFor(id) })}
+              >
+                {labelFor(id)}
+              </Badge>
             </span>
           ))}
         </div>

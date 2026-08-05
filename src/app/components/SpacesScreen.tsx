@@ -7616,21 +7616,45 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <span className="flex items-center gap-1.5 text-icon-violet"><Calendar size={14}  aria-hidden="true" /> {new Date(post.eventDate + "T00:00").toLocaleDateString()}{post.eventTime ? ` · ${post.eventTime}` : ""}</span>
                                 {post.eventLocation && <span className="flex items-center gap-1.5 text-fg-muted"><Home size={14}  aria-hidden="true" /> {post.eventLocation}</span>}
                               </div>
-                              {/* RSVP */}
-                              <div className="flex gap-2">
-                                {(["yes", "no", "maybe"] as const).map(r => {
-                                  const myRsvp = post.rsvp?.[identity?.deviceId ?? ""];
-                                  const count = Object.values(post.rsvp ?? {}).filter(v => v === r).length;
-                                  const isSelected = myRsvp === r;
-                                  const colors = r === "yes" ? "bg-accent-soft text-accent ring-accent/50" : r === "no" ? "bg-danger-soft text-danger ring-danger/50" : "bg-warning-soft text-warning ring-warning/50";
-                                  return (
-                                    <button key={r} onClick={() => handleRsvp(post.id, r)} disabled={!canReact}
-                                      className={`flex-1 py-2 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed ${isSelected ? `${colors} ring-1` : `bg-surface text-fg-muted ${canReact ? "hover:bg-surface-2" : ""}`}`}>
-                                      {t(`spaces.rsvp_${r}`)} {count > 0 && <span className="ms-1 opacity-70">({count})</span>}
-                                    </button>
-                                  );
-                                })}
-                              </div>
+                              {/* Zusage — Auswahl-Pillen (0.1.15). Die drei
+                                  Antworten trugen vorher je eine eigene
+                                  Bedeutungs-Farbe (Ja accent, Nein danger,
+                                  Vielleicht warning); „ausgewählt" hat app-weit
+                                  EINE Farbe (0.1.7). Gesperrt wird über das
+                                  `disabled` des Bausteins, nicht über einen im
+                                  `onClick` verschluckten Tipp. */}
+                              {(() => {
+                                const myRsvp = post.rsvp?.[identity?.deviceId ?? ""];
+                                const answers = Object.values(post.rsvp ?? {});
+                                // Der Stand ist das ERGEBNIS und gehört nicht auf
+                                // die Pille (0.1.15) — er steht als Text darunter,
+                                // und nur die Antworten, die es wirklich gibt.
+                                const tally = ([
+                                  ["yes", "spaces.rsvpCountYes"],
+                                  ["no", "spaces.rsvpCountNo"],
+                                  ["maybe", "spaces.rsvpCountMaybe"],
+                                ] as const)
+                                  .map(([r, key]) => ({ count: answers.filter(v => v === r).length, key }))
+                                  .filter(x => x.count > 0)
+                                  .map(x => t(x.key, { count: x.count }));
+                                return (
+                                  <>
+                                    <ChoicePills<"yes" | "no" | "maybe" | "">
+                                      options={(["yes", "no", "maybe"] as const).map(r => ({
+                                        value: r,
+                                        label: t(`spaces.rsvp_${r}`),
+                                      }))}
+                                      value={myRsvp ?? ""}
+                                      onChange={(r) => { if (r) handleRsvp(post.id, r); }}
+                                      ariaLabel={t('spaces.rsvpLabel')}
+                                      disabled={!canReact}
+                                    />
+                                    <p className="text-[11px] text-fg-muted">
+                                      {tally.length > 0 ? tally.join(" · ") : t('spaces.rsvpCountNone')}
+                                    </p>
+                                  </>
+                                );
+                              })()}
                             </div>
                           )}
                         </div>
