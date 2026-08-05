@@ -671,7 +671,10 @@ export interface SpaceSyncPayload {
   // 863: `roleGrant` = Gründer-signierter Rollen-Nachweis dieses Mitglieds
   // (space-role-signature.ts). Optional/abwärtskompatibel — fehlt er, grandfathert
   // der Empfänger die lokal bekannten Rollen und verwirft eine ungeprüfte Elevation.
-  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant }[];
+  // `lastSeen` = Lebenszeichen „zuletzt hier" (vom Mitglied selbst gesetzt,
+  // beim Empfang monoton gemergt — `mergeSpaceRoster`). Reist mit dem Roster
+  // mit, statt einen eigenen Sync auszulösen.
+  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; lastSeen?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant }[];
   // Entfernungs-Tombstones des Rosters. Semantik der FELD-Anwesenheit: trägt
   // der Payload das Feld (auch leer), spricht der Sender Tombstones — der
   // Empfänger merged den Roster per Union + LWW + Tombstones statt zu ersetzen

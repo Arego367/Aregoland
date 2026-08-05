@@ -38,6 +38,7 @@ import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSec
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
+import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
 import { noteGuardianPresence } from "@/app/lib/guardian-relay-outbox";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -1416,7 +1417,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // mitschicken — sonst antwortet ausgerechnet der Anfrage-Pfad,
                 // über den ein frisches Gerät seinen Erst-Stand holt, ohne die
                 // Punkte-Bilanz der Kinder.
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
+                // 903: `lastSeen` (Lebenszeichen) aus demselben Grund — dieser
+                // Responder ist der Weg, über den ein Gerät nach längerer Pause
+                // den Roster nachlädt. Fehlte das Feld hier, käme genau dort ein
+                // Haus an, in dem alle verwaist aussehen.
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
                 // Entfernungs-Tombstones wie buildSyncPayload: immer als Array
                 // (Feld-Anwesenheit = „Sender spricht Tombstones"), Inhalt nur
                 // an Mitglieder.
@@ -1528,7 +1533,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
@@ -1588,6 +1593,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Absender-ID, KEIN Voll-Sync-Merge.
             if (isCrossOwnerDeliveryMessage(payload)) {
               applyIncomingCrossOwnerDelivery(payload, encSender).catch(() => {});
+              return;
+            }
+            // 903: Ebenso reist das Lebenszeichen („zuletzt hier") über denselben
+            // Envelope — eine Randnotiz am Roster-Eintrag des Absenders, KEIN
+            // Voll-Sync-Merge. Gegen die authentifizierte Absender-ID: jeder darf
+            // nur sein eigenes setzen.
+            if (isSpaceMemberSeenMessage(payload)) {
+              applyIncomingMemberSeen(payload, encSender);
               return;
             }
             handleMessage(ws, {

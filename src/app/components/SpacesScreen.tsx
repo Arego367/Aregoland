@@ -51,6 +51,7 @@ import ReportsTab from "./spaces/ReportsTab";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder } from "@/app/lib/space-heirs";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
+import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
 import { setSpaceBan, listSpaceBansForSpace, revokeSpaceBan, type SpaceBan } from "@/app/lib/space-bans";
@@ -1178,6 +1179,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       requestAbsenceSyncFrom(selectedSpace.founderId, selectedSpace.id, identity.deviceId).catch(() => {});
     }
   }, [selectedSpace?.id, selectedSpace?.founderId, identity?.deviceId]);
+
+  // 903: Lebenszeichen — beim Öffnen eines Hauses den eigenen Roster-Eintrag
+  // stempeln („zuletzt hier") und den Stempel dem Gründer schicken. Der eigene
+  // Takt-Schutz (6h) steckt in `markSpaceVisited`, hier ist bewusst keine
+  // Bedingung nötig. Bumpt KEINE Space-Version und löst keinen Voll-Sync aus —
+  // sonst funkt sich ein großes Haus mit jedem Öffnen selbst zu (Card 6.23).
+  useEffect(() => {
+    if (!selectedSpace || !identity) return;
+    markSpaceVisited(selectedSpace.id);
+  }, [selectedSpace?.id, identity?.deviceId]);
 
   // Aufgabe 189f: nach eingehendem Abwesenheits-Sync die eigene Melde-Liste
   // (Rücknahme-Ansicht im Melde-Dialog) live nachziehen.
@@ -8710,6 +8721,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
               };
 
+              // 903: „Zuletzt hier" — das Lebenszeichen in Alltagsdeutsch. Grob
+              // gerundet (heute/gestern/Tage/Monate/Jahre): der Stempel wird nur
+              // alle 6h aufgefrischt, eine Uhrzeit wäre gelogene Genauigkeit.
+              // Ohne Stempel steht „unbekannt", NICHT „nie" — das Mitglied kann
+              // vor der Einführung aktiv gewesen sein. Die drei Abstands-Texte
+              // laufen über `count` (i18n-Mehrzahl), sonst stünde bei einem
+              // Monat „vor 1 Monaten".
+              const formatLastSeen = (member: { lastSeen?: string }) => {
+                const days = daysSinceLastSeen(member);
+                if (days === null) return t('spaces.lastSeenUnknown');
+                if (days === 0) return t('spaces.lastSeenToday');
+                if (days === 1) return t('spaces.lastSeenYesterday');
+                if (days < 31) return t('spaces.lastSeenDays', { count: days });
+                if (days < 365) return t('spaces.lastSeenMonths', { count: Math.floor(days / 30) });
+                return t('spaces.lastSeenYears', { count: Math.floor(days / 365) });
+              };
+
               const allCustomRoles = selectedSpace.customRoles ?? [];
               // kidMarkBump bewusst referenziert, damit der Re-Render nach Toggle greift
               void kidMarkBump;
@@ -8766,6 +8794,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-fg-muted">{t('spaces.joinedAt')}</span>
                       <span className="text-fg-muted">{formatJoinDate(member.joinedAt)}</span>
+                    </div>
+
+                    {/* 903: Lebenszeichen. Steht bei jedem Mitglied, nicht nur
+                        beim Gründer — die Mitglieder-Liste selbst sieht ohnehin
+                        nur, wer im Haus ist. */}
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-fg-muted">{t('spaces.lastSeen')}</span>
+                      <span className="text-fg-muted">{formatLastSeen(member)}</span>
                     </div>
 
                     {canManage && !isMe && member.role !== "founder" && (

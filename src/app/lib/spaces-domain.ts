@@ -67,6 +67,24 @@ export interface SpaceMember {
    */
   updatedAt?: string;
   /**
+   * Lebenszeichen: wann dieses Mitglied das Haus zuletzt GEÖFFNET hat. Wird vom
+   * Mitglied selbst gesetzt (`markSpaceVisited`, `space-member-seen.ts`, Takt
+   * 6h) und beim Empfang MONOTON gemergt (nur der spätere Stempel gewinnt,
+   * `maxIso` — wie `joinedAt`), damit ein alter Sync die Anzeige nicht
+   * zurückdreht.
+   *
+   * BEWUSST NICHT an `updatedAt` gehängt: das ist der LWW-Anker des
+   * Roster-Merges und bumpt bei jedem Rollenwechsel — daran gehängt sähe jeder
+   * aktiv aus, dessen Rolle mal jemand angefasst hat.
+   *
+   * Der Stempel ist selbst gesetzt und nicht signiert — man kann sich „aktiv"
+   * schummeln. Die einzige Folge wäre, dass ein Gründer einen nicht aufräumt;
+   * dagegen wird bewusst nichts gebaut. Die Gegenrichtung (jemanden fälschlich
+   * als inaktiv hinstellen) ist durch die Monotonie ausgeschlossen — ein
+   * älterer Stempel gewinnt nie.
+   */
+  lastSeen?: string;
+  /**
    * 1172c: Belohnungs-Ledger pro Kind in diesem Raum — die Wahrheit hinter
    * Punkten/Sternen/Serie. Ein Eintrag pro gutgeschriebenem Aufgaben-Vorkommen,
    * geschrieben von `awardRoomTaskCompletion` (`room-tasks.ts`). Punkte, Serie
@@ -1106,7 +1124,11 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // 863: `roleGrant` (Gründer-signierter Rollen-Nachweis) mit-syncen, sonst
     // könnte der Empfänger die Rollen nicht autorisieren und würde sie
     // grandfathern/auf guest kappen. Nur an Mitglieder (wie der Roster).
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}) })),
+    // `lastSeen` (Lebenszeichen „zuletzt hier") reist mit dem Roster mit — es
+    // löst KEINEN eigenen Sync aus, sondern fährt in dem mit, der ohnehin
+    // fährt. So bleibt ein großes Haus bei linearem Verkehr statt sich mit
+    // Heartbeats selbst zuzufunken.
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}) })),
     // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
     // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
     // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
@@ -1409,8 +1431,14 @@ export function mergeSpaceMembers(
     const normalized = normalizeMemberRoles(inc);
     if (!local) return normalized;
     const rewardAwards = mergeRewardAwards(local.rewardAwards, inc.rewardAwards);
+    // Lebenszeichen monoton statt ersetzt: ein Alt-Client kennt das Feld gar
+    // nicht und schickt es nie mit — die Voll-Ersetzung löschte sonst bei jedem
+    // seiner Syncs das „zuletzt hier" aller Mitglieder, und jedes aktive Haus
+    // mit einem einzigen Alt-Gerät sähe dauerhaft verwaist aus.
+    const lastSeen = maxIso(local.lastSeen, inc.lastSeen);
     return {
       ...normalized,
+      ...(lastSeen ? { lastSeen } : {}),
       ...(rewardAwards ? { rewardAwards } : {}),
       // Bestandsfelder sind strikt lokal (reisen nicht) — der eingehende Stand
       // hat dazu nichts zu sagen, also den lokalen durchreichen.
@@ -1480,13 +1508,18 @@ function clampFutureIso(iso: string, nowMs: number): string {
   return t > nowMs + CLOCK_SKEW_TOLERANCE_MS ? new Date(nowMs).toISOString() : iso;
 }
 
-/** Klemmt beide Zeit-Anker eines eingehenden Mitglieds (`updatedAt`,
- * `joinedAt`) gegen die Zukunft — ein manipulierter Ewigkeits-Stempel darf
- * weder den LWW noch die Re-Join-Prüfung dauerhaft gewinnen. */
-function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string }>(m: M, nowMs: number): M {
+/** Klemmt die Zeit-Anker eines eingehenden Mitglieds (`updatedAt`, `joinedAt`,
+ * `lastSeen`) gegen die Zukunft — ein manipulierter Ewigkeits-Stempel darf
+ * weder den LWW noch die Re-Join-Prüfung dauerhaft gewinnen. Beim Lebenszeichen
+ * (`lastSeen`) würde er das Mitglied sonst für immer „aktiv" halten: der Merge
+ * ist monoton, ein Stempel im Jahr 9999 wäre nie wieder einzuholen. */
+function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string; lastSeen?: string }>(m: M, nowMs: number): M {
   const updatedAt = m.updatedAt ? clampFutureIso(m.updatedAt, nowMs) : m.updatedAt;
   const joinedAt = m.joinedAt ? clampFutureIso(m.joinedAt, nowMs) : m.joinedAt;
-  return (updatedAt === m.updatedAt && joinedAt === m.joinedAt) ? m : { ...m, updatedAt, joinedAt };
+  const lastSeen = m.lastSeen ? clampFutureIso(m.lastSeen, nowMs) : m.lastSeen;
+  return (updatedAt === m.updatedAt && joinedAt === m.joinedAt && lastSeen === m.lastSeen)
+    ? m
+    : { ...m, updatedAt, joinedAt, lastSeen };
 }
 
 /**
@@ -1653,10 +1686,17 @@ export function mergeSpaceRoster(
     const rewardAwards = mergeRewardAwards(localM.rewardAwards, inc.rewardAwards);
     // joinedAt monoton (jüngster Beitritt gewinnt), unabhängig vom LWW.
     const joinedAt = maxIso(localM.joinedAt, inc.joinedAt);
+    // Lebenszeichen ebenso monoton (späteres „zuletzt hier" gewinnt) und
+    // ebenfalls unabhängig vom `updatedAt`-LWW: sonst drehte ein Sync mit
+    // frischerem `updatedAt`, aber altem/fehlendem `lastSeen` (z.B. ein
+    // Rollenwechsel von einem Gerät, das das Lebenszeichen noch nicht kennt)
+    // die Anzeige zurück und ein aktives Mitglied sähe verwaist aus.
+    const lastSeen = maxIso(localM.lastSeen, inc.lastSeen);
     if (memberStamp(inc) >= memberStamp(localM)) {
       byId.set(inc.deviceId, {
         ...normalizeMemberRoles(inc),
         ...(joinedAt ? { joinedAt } : {}),
+        ...(lastSeen ? { lastSeen } : {}),
         ...(rewardAwards ? { rewardAwards } : {}),
         ...(inc.is_child === undefined && localM.is_child !== undefined ? { is_child: localM.is_child } : {}),
         points: localM.points,
@@ -1664,7 +1704,7 @@ export function mergeSpaceRoster(
         lastTaskDoneDay: localM.lastTaskDoneDay,
       });
     } else {
-      byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(rewardAwards ? { rewardAwards } : {}) });
+      byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...(rewardAwards ? { rewardAwards } : {}) });
     }
   }
 

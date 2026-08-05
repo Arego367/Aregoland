@@ -405,6 +405,24 @@ SMOKE_TESTS=(
   tests/space-cloud-index-sync.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
+  # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim
+  # Oeffnen seinen eigenen Roster-Eintrag, der Gruender sieht daran, wer seit
+  # Monaten nicht mehr da war. Drei Sachen koennen hier still kaputtgehen und
+  # tun es lautlos:
+  #   (1) Der Stempel darf NICHT am `updatedAt`-LWW haengen und muss MONOTON
+  #       gemergt werden — sonst dreht jeder Rollenwechsel von einem Geraet, das
+  #       das Feld nicht kennt, die Anzeige zurueck und ein aktives Mitglied
+  #       sieht verwaist aus. Genau das ist die Sorte Fehler, die erst auffaellt,
+  #       wenn jemand faelschlich aufgeraeumt wurde.
+  #   (2) Ein Zukunfts-Stempel waere bei einem monotonen Merge NIE wieder
+  #       einzuholen — "aktiv bis in alle Ewigkeit".
+  #   (3) Das Lebenszeichen darf keinen Voll-Sync und keinen Versions-Bump
+  #       ausloesen (Fan-Out: ein 300er-Haus wuerde sich sonst selbst zufunken)
+  #       und geht an GENAU einen Empfaenger, den Gruender.
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
+  # rot): monotonen Merge aus dem LWW-Sieger-Zweig -> 2 rot; Zukunfts-Kappung
+  # raus -> 1 rot; Absender-Pruefung im Empfang raus -> 1 rot. Ohne Browser (~2 s).
+  tests/space-member-seen.smoke.mjs
   # HAUS — Anzeigename im Mitglieder-Tab (Support #89): Der Roster-Eintrag traegt
   # sehr oft keinen brauchbaren Namen (namenloses Konto schickt seine Geraete-ID
   # als displayName mit; ein privates Konto ohne Verzeichnis-Eintrag schickt gar
