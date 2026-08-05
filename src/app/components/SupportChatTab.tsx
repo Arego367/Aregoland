@@ -31,6 +31,7 @@ import {
 import TextField from "./TextField";
 import CollapsibleSection from "./CollapsibleSection";
 import ReadoutField from "./ReadoutField";
+import NoticeBox from "./NoticeBox";
 
 /**
  * 570a — Support-Chat. Aus dem Aregoland-Official-Raum (6.10, SpacesScreen) in die
@@ -226,6 +227,13 @@ export default function SupportChatTab({
     setSupportResult(null);
   }, []);
 
+  // 990: Ist das gezeigte Anliegen endgültig abgeschlossen? Dann ist es
+  // schreibgeschützt — Eingabe weg, Hinweis statt dessen. Das Urteil kommt vom
+  // Server (`final` aus /support/replies, siehe supportTickets.ts); die App legt
+  // es nicht selbst fest und leitet es auch NICHT aus `state === "closed"` ab.
+  // Ohne Anliegen (frische Meldung) nie gesperrt.
+  const supportFinalClosed = supportTicket?.finalClosed === true;
+
   // 625j: Anliegen geöffnet = gelesen. Sobald der Chat ein Anliegen mit bereits
   // vorliegenden Team-Antworten zeigt, `lastTeamId` hochsetzen — das räumt den
   // ungelesen-Punkt (Anliegen-Übersicht + Profil-Avatar) weg. Neue Antworten, die
@@ -398,6 +406,17 @@ export default function SupportChatTab({
       }
     };
 
+    // 990: Der Server hat abgelehnt, weil das Anliegen endgültig abgeschlossen ist (409).
+    // Trifft den Fall, den die Oberfläche allein nicht abdecken kann: ein Tab, der schon
+    // offen stand, als das Anliegen verabschiedet wurde. Deshalb hier nicht nur meckern,
+    // sondern die Sperre lokal nachziehen — dann verschwindet die Eingabe sofort und der
+    // Hinweis mit dem Weg zum neuen Anliegen steht da. Der getippte Text bleibt stehen
+    // (wie bei jedem anderen Sende-Fehler), er lässt sich ins neue Anliegen kopieren.
+    const onFinalClosedRejected = () => {
+      setSupportResult({ kind: "error", text: t("spaces.officialSupportErrClosedFinal") });
+      if (activeTicket) persistSupportTicket({ ...activeTicket, state: "closed", finalClosed: true });
+    };
+
     try {
       // Ohne Anhang → schlanker Ein-Schritt-Weg (nur Text) über /support.
       if (filesSnapshot.length === 0) {
@@ -421,6 +440,8 @@ export default function SupportChatTab({
           else setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
         } else if (res.status === 429) {
           setSupportResult({ kind: "error", text: t("spaces.officialSupportErrRate") });
+        } else if (res.status === 409) {
+          onFinalClosedRejected();
         } else {
           setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
         }
@@ -446,10 +467,12 @@ export default function SupportChatTab({
         }),
       });
       if (!openRes.ok) {
-        setSupportResult({
-          kind: "error",
-          text: openRes.status === 429 ? t("spaces.officialSupportErrRate") : t("spaces.officialSupportErrSend"),
-        });
+        if (openRes.status === 409) onFinalClosedRejected();
+        else
+          setSupportResult({
+            kind: "error",
+            text: openRes.status === 429 ? t("spaces.officialSupportErrRate") : t("spaces.officialSupportErrSend"),
+          });
         setSupportSending(false);
         return;
       }
@@ -519,7 +542,8 @@ export default function SupportChatTab({
         },
       );
       if (!finRes.ok) {
-        setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
+        if (finRes.status === 409) onFinalClosedRejected();
+        else setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
         setSupportSending(false);
         return;
       }
@@ -541,7 +565,7 @@ export default function SupportChatTab({
   // gleich noch einmal abfragt.
   useEffect(() => {
     const ticket = supportTicket;
-    if (!ticket || !ticket.token || ticket.state === "closed") return;
+    if (!ticket || !ticket.token) return;
     let cancelled = false;
     const poll = async () => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
@@ -557,6 +581,8 @@ export default function SupportChatTab({
           ? data.replies
           : [];
         const nextState: "open" | "closed" = data.state === "closed" ? "closed" : "open";
+        // 990: „endgültig abgeschlossen" beurteilt allein der Server.
+        const nextFinal = data.final === true;
         setSupportTicket((prev) => {
           if (!prev || prev.issueNumber !== ticket.issueNumber) return prev;
           const knownTeamIds = new Set(prev.messages.filter((m) => m.from === "team").map((m) => m.id));
@@ -568,12 +594,17 @@ export default function SupportChatTab({
               text: String(r.body || ""),
               ts: r.created_at || new Date().toISOString(),
             }));
-          if (newTeam.length === 0 && nextState === prev.state) return prev;
+          if (newTeam.length === 0 && nextState === prev.state && nextFinal === (prev.finalClosed === true)) {
+            return prev;
+          }
           const maxId = replies.reduce((m, r) => Math.max(m, r.id || 0), prev.lastTeamId);
           const newestTeamTs = newTeam.reduce((ts, m) => (m.ts > ts ? m.ts : ts), prev.updatedAt);
           const merged: SupportTicket = {
             ...prev,
             state: nextState,
+            // 990: immer setzen — ein wieder geöffnetes Anliegen muss die Sperre
+            // auch wieder verlieren (Regel 6).
+            finalClosed: nextFinal,
             lastTeamId: maxId,
             messages: [...prev.messages, ...newTeam],
             updatedAt: newTeam.length ? newestTeamTs : prev.updatedAt,
@@ -595,10 +626,15 @@ export default function SupportChatTab({
       }
     };
     poll();
-    const iv = setInterval(poll, 25000);
+    // Der 25-s-Takt gilt nur für ein LAUFENDES Anliegen. Ein geschlossenes fragt
+    // beim Öffnen genau EINMAL nach und danach nicht mehr — 990 braucht diesen einen
+    // Abruf, damit die Sperre sofort stimmt (ob es endgültig zu ist, weiß nur der
+    // Server) und eine Wiedereröffnung auffällt. Vorher wurde ein geschlossenes
+    // Anliegen gar nicht abgefragt. Den Rest macht der sparsame Hintergrund-Abruf.
+    const iv = ticket.state === "closed" ? null : setInterval(poll, 25000);
     return () => {
       cancelled = true;
-      clearInterval(iv);
+      if (iv) clearInterval(iv);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supportTicket?.issueNumber, supportTicket?.token, supportTicket?.state]);
@@ -716,17 +752,39 @@ export default function SupportChatTab({
             </div>
           )}
 
-          {/* 618: Abgeschlossenes Anliegen NICHT mehr hart sperren. Es ist „dasselbe"
-              Anliegen — der Nutzer kann es jederzeit wieder aufnehmen, indem er erneut
-              schreibt (der Server öffnet das Issue dann wieder). Hinweis bleibt, die
-              Eingabe darunter bleibt sichtbar. Ein frisches Anliegen geht weiter über
-              „Neues Anliegen" oben im Verlauf. */}
-          {supportTicket && supportTicket.state === "closed" && (
+          {/* 618: Ein nach der Team-Antwort geschlossenes Anliegen wird NICHT gesperrt.
+              Es ist „dasselbe" Anliegen — der Nutzer nimmt es durch erneutes Schreiben
+              wieder auf (der Server öffnet das Issue dann wieder). Hinweis bleibt, die
+              Eingabe darunter bleibt sichtbar. */}
+          {supportTicket && supportTicket.state === "closed" && !supportFinalClosed && (
             <div className="bg-warning-soft border border-warning/30 rounded-xl px-3 py-2 flex items-start gap-2">
               <Info size={14} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
               <p className="flex-1 text-[11px] text-warning leading-relaxed">
                 {t("spaces.officialSupportReopenHint")}
               </p>
+            </div>
+          )}
+
+          {/* 990: ENDGÜLTIG abgeschlossen — hier liest niemand mehr mit, deshalb ist die
+              Eingabe darunter weg (nicht nur ausgegraut). Der Verlauf bleibt vollständig
+              stehen, gesperrt wird nur das Schreiben. Der Weg zum neuen Anliegen steht
+              direkt IM Hinweis, damit niemand erst oben im Verlauf danach suchen muss. */}
+          {supportFinalClosed && (
+            /* `role="status"` liegt außen: die Box ersetzt die Eingabe und taucht auch
+               nachträglich auf (409 nach dem Absenden aus einem alten Tab) — dann muss
+               die Sprachausgabe sie ansagen. Die Box selbst ist der kanonische
+               Hinweis-Baustein (0.1.12), kein Eigenbau-Kasten. */
+            <div role="status">
+              <NoticeBox tone="warning" icon={<Info size={14} />}>
+                <div className="space-y-2">
+                  <p>{t("spaces.officialSupportClosedFinalNotice")}</p>
+                  {/* „Leise" (0.1.7) statt weich-amber: eine weiche Warn-Fläche läge auf
+                      der gleichfarbigen Fläche der Box und wäre unsichtbar. */}
+                  <Button variant="secondary" size="sm" onClick={startNewTicket}>
+                    {t("spaces.officialSupportNewTicket")}
+                  </Button>
+                </div>
+              </NoticeBox>
             </div>
           )}
 
@@ -781,6 +839,10 @@ export default function SupportChatTab({
               Pfeil, Auf-/Zu-Geste, `aria-expanded` und die Verbindung zum Inhalt
               (`aria-controls`) gehoeren dem Baustein; der Stand steht als
               `summary` in der Titelzeile, zugeklappt lesbar. */}
+          {/* 990: Bei einem endgültig abgeschlossenen Anliegen ist auch dieser Bereich
+              weg. Er stellt nur zusammen, was beim SENDEN mitgeht — ohne Eingabe darunter
+              wäre er eine Vorbereitung für etwas, das nicht mehr stattfinden kann. */}
+          {!supportFinalClosed && (
           <div className="bg-surface border border-line rounded-xl px-3 py-2.5">
             <CollapsibleSection
               variant="inline"
@@ -966,10 +1028,14 @@ export default function SupportChatTab({
               </div>
             </CollapsibleSection>
           </div>
+          )}
 
-          {/* 618: Eingabe immer sichtbar — auch bei abgeschlossenem Anliegen, damit
-              es sich durch erneutes Schreiben wieder aufnehmen lässt. */}
-          {(
+          {/* 618: Eingabe bleibt bei einem nach der Team-Antwort geschlossenen Anliegen
+              sichtbar, damit es sich durch erneutes Schreiben wieder aufnehmen lässt.
+              990: Bei einem ENDGÜLTIG abgeschlossenen Anliegen ist sie weg — Feld,
+              Anhang-Knopf und Senden-Knopf verschwinden ganz. Ein gesperrtes Feld
+              stehen zu lassen wäre eine Einladung, die ins Leere führt. */}
+          {!supportFinalClosed && (
             <div>
               {/* multiple: mehrere Fotos in EINER Auswahl. Der Handler haengt an die
                   bestehende Auswahl an und kappt bei SUPPORT_MAX_FILES, mehrfaches

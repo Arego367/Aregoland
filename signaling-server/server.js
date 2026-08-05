@@ -103,6 +103,8 @@ import {
 } from './storage.js';
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate } from 'crypto';
 import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
+// 990 — Erkennung „Anliegen endgültig abgeschlossen" (siehe support-final.js).
+import { supportTicketFinalClosed } from './support-final.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -10336,6 +10338,23 @@ const server = createServer(async (req, res) => {
         }
       }
 
+      // 990 — Bestehendes Anliegen: VOR jedem Schreiben prüfen, ob es endgültig
+      // abgeschlossen ist (Abschluss-Kommentar + geschlossen). Muss vor Schritt 2
+      // (Anhang-Upload) und Schritt 3 (Kommentar) stehen, sonst lägen Anhänge in
+      // einem Anliegen, dessen Nachricht danach abgelehnt wird. Kann das Issue nicht
+      // geladen werden, wird NICHT gesperrt — dann scheitert Schritt 3 wie bisher.
+      // Das Issue wird gleich in Schritt 3 weiterverwendet (spart einen Abruf).
+      let existingIssue = null;
+      if (isComment) {
+        const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
+        existingIssue = iRes.ok ? await iRes.json() : null;
+        if (await supportTicketFinalClosed(repoUrl, authHeaders, issueNumber, existingIssue)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'ticket_closed_final' }));
+          return;
+        }
+      }
+
       // Schritt 2: Screenshots als Issue-Assets hochladen, Markdown sammeln.
       // 651c: RÜCKFALL-Pfad für ältere App-Bundles, die Fotos noch als base64 im Body
       // mitschicken. Neue Bundles nutzen den Stream-Weg (/support/attachment) und senden
@@ -10391,15 +10410,15 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'forgejo_comment_failed', detail: errText.slice(0, 200) }));
           return;
         }
-        // html_url des Issues nachladen für die Rückantwort
-        const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
-        if (iRes.ok) {
-          const issue = await iRes.json();
-          htmlUrl = issue.html_url;
+        // html_url aus dem oben (990) bereits geladenen Issue.
+        if (existingIssue) {
+          htmlUrl = existingIssue.html_url;
           // 618: Ein bestehendes Anliegen ist „dasselbe" — schreibt der Nutzer erneut,
           // wird ein bereits geschlossenes Issue wieder geöffnet (Reaktivierung), damit
-          // das Team es erneut sieht. Bei offenem Issue passiert nichts.
-          if (issue.state === 'closed') {
+          // das Team es erneut sieht. Bei offenem Issue passiert nichts. 990: Das gilt
+          // nur noch für den Routine-Abschluss — endgültig abgeschlossene Anliegen sind
+          // oben schon mit 409 abgewiesen und kommen hier gar nicht an.
+          if (existingIssue.state === 'closed') {
             await fetch(`${repoUrl}/issues/${issueNumber}`, {
               method: 'PATCH',
               headers: { ...authHeaders, 'Content-Type': 'application/json' },
@@ -10504,6 +10523,13 @@ const server = createServer(async (req, res) => {
           return;
         }
         const issue = await iRes.json();
+        // 990 — Endgültig abgeschlossen? Dann hier abbrechen, BEVOR das Anliegen
+        // wieder geöffnet wird und bevor auch nur eine Datei daran gestreamt wird.
+        if (await supportTicketFinalClosed(repoUrl, authHeaders, existing, issue)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'ticket_closed_final' }));
+          return;
+        }
         if (issue.state === 'closed') {
           await fetch(`${repoUrl}/issues/${existing}`, {
             method: 'PATCH',
@@ -10744,6 +10770,17 @@ const server = createServer(async (req, res) => {
       } else {
         // Bestehendes Anliegen: Kommentar mit Nachricht + Links anhängen, geschlossenes
         // Issue wieder öffnen.
+        // 990 — Zustand ZUERST holen und prüfen: ein endgültig abgeschlossenes Anliegen
+        // wird abgewiesen, bevor der Kommentar entsteht. Ein alter Client, der /support/open
+        // übersprungen hat oder dessen Sendung dort schon abgelehnt wurde, kommt hier nicht
+        // vorbei. Kann das Issue nicht geladen werden, wird NICHT gesperrt (harmlose Richtung).
+        const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
+        const issue = iRes.ok ? await iRes.json() : null;
+        if (await supportTicketFinalClosed(repoUrl, authHeaders, issueNumber, issue)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'ticket_closed_final' }));
+          return;
+        }
         const commentBody = `${message}${linkBlock}${footer}`;
         const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments`, {
           method: 'POST',
@@ -10756,9 +10793,7 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'forgejo_comment_failed', detail: errText.slice(0, 200) }));
           return;
         }
-        const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
-        if (iRes.ok) {
-          const issue = await iRes.json();
+        if (issue) {
           htmlUrl = issue.html_url;
           if (issue.state === 'closed') {
             await fetch(`${repoUrl}/issues/${issueNumber}`, {
@@ -10898,8 +10933,15 @@ const server = createServer(async (req, res) => {
         .map(c => ({ id: c.id, body: String(c.body || '').trim(), created_at: c.created_at }))
         .filter(c => c.body.length > 0);
 
+      // 990 — `final` sagt der App, ob dieses Anliegen ENDGÜLTIG zu ist (Abschluss-
+      // Kommentar + geschlossen) und deshalb nicht mehr beschrieben werden darf. Die
+      // Kommentare sind hier schon geladen, es kostet also keinen weiteren Abruf.
+      // Nur `state: 'closed'` reicht der App NICHT als Sperr-Grund — siehe
+      // supportTicketFinalClosed.
+      const final = await supportTicketFinalClosed(repoUrl, authHeaders, issueNumber, issue, comments);
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, state: issue.state === 'closed' ? 'closed' : 'open', replies }));
+      res.end(JSON.stringify({ ok: true, state: issue.state === 'closed' ? 'closed' : 'open', final, replies }));
     } catch (e) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));

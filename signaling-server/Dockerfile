@@ -17,7 +17,10 @@ WORKDIR /home/node/app
 
 COPY --from=builder --chown=node:node /build/node_modules ./node_modules
 COPY --chown=node:node package.json package-lock.json ./
-COPY --chown=node:node server.js storage.js db.js web-push.js ./
+# ACHTUNG: Die Dateien stehen hier EINZELN, nicht als `COPY . .`. Ein neues Modul,
+# das server.js importiert, muss hier mit rein — sonst startet der Container gar
+# nicht (ERR_MODULE_NOT_FOUND), und zwar erst im Deploy, nicht beim Testen.
+COPY --chown=node:node server.js storage.js db.js web-push.js support-final.js ./
 
 # Persistentes Volume für SQLite (WAL: Datei wird vom OS-Locking-Layer geteilt
 # zwischen den signaling-prod- und signaling-dev-Containern, die beide das gleiche

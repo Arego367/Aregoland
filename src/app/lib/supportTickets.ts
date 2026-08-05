@@ -21,6 +21,21 @@ export type SupportTicket = {
   issueNumber: number;
   token: string;
   state: "open" | "closed";
+  /**
+   * 990 — ENDGÜLTIG abgeschlossen: hier liest niemand mehr mit, das Anliegen ist
+   * schreibgeschützt.
+   *
+   * NICHT OFFENSICHTLICH: Das ist NICHT dasselbe wie `state === "closed"`. Ein
+   * Anliegen wird auch nach jeder Team-Antwort geschlossen — dort liest weiter
+   * jemand mit, und Nachhaken nimmt es wieder auf (618). Erst wenn es nach langer
+   * Stille endgültig verabschiedet wurde (Abschluss-Kommentar), ist Schluss.
+   * Unterscheiden kann das nur der Server; die App übernimmt sein Urteil aus dem
+   * Feld `final` von `/support/replies` und entscheidet das nicht selbst.
+   *
+   * Folgt dem Anliegen, wird nicht eingebrannt: wird es wieder geöffnet, kommt
+   * `final: false` zurück und das Anliegen ist wieder beschreibbar.
+   */
+  finalClosed?: boolean;
   messages: SupportMsg[];
   lastTeamId: number;
   /** ISO — letzte lokale Aktivität (Eigen-Nachricht oder Team-Antwort). Sortiert die Übersicht. */
@@ -66,6 +81,9 @@ const sanitizeTicket = (raw: unknown): SupportTicket | null => {
     issueNumber: t.issueNumber,
     token: t.token,
     state: t.state === "closed" ? "closed" : "open",
+    // 990: nur mitführen, wenn gesetzt — ein Bestands-Anliegen ohne das Feld gilt
+    // als beschreibbar, bis der nächste Abruf das Gegenteil sagt.
+    ...(t.finalClosed === true ? { finalClosed: true as const } : {}),
     messages,
     lastTeamId: typeof t.lastTeamId === "number" ? t.lastTeamId : 0,
     updatedAt,
@@ -301,6 +319,10 @@ export const refreshSupportTicket = async (
       ? data.replies
       : [];
     const nextState: "open" | "closed" = data.state === "closed" ? "closed" : "open";
+    // 990: Das Urteil „endgültig zu" fällt allein der Server (er sieht den Abschluss-
+    // Kommentar). Fehlt das Feld (alter Server), bleibt das Anliegen beschreibbar.
+    const nextFinal = data.final === true;
+    const wasFinal = ticket.finalClosed === true;
     const knownTeamIds = new Set(ticket.messages.filter((m) => m.from === "team").map((m) => m.id));
     const newTeam: SupportMsg[] = replies
       .filter((r) => !knownTeamIds.has(String(r.id)))
@@ -310,11 +332,19 @@ export const refreshSupportTicket = async (
         text: String(r.body || ""),
         ts: r.created_at || new Date().toISOString(),
       }));
-    if (newTeam.length === 0 && nextState === ticket.state) return { ticket: noteAttempt(false), newTeam: [] };
+    // 990: `finalClosed` gehört in diesen Vergleich — sonst käme eine reine
+    // Sperr-Änderung (Zustand schon `closed`, jetzt zusätzlich verabschiedet) nie
+    // im Speicher an und die Sperre bliebe unsichtbar.
+    if (newTeam.length === 0 && nextState === ticket.state && nextFinal === wasFinal) {
+      return { ticket: noteAttempt(false), newTeam: [] };
+    }
     const newestTs = newTeam.reduce((ts, m) => (m.ts > ts ? m.ts : ts), ticket.updatedAt);
     const merged: SupportTicket = {
       ...ticket,
       state: nextState,
+      // Immer setzen, nie nur bei true: ein wieder geöffnetes Anliegen muss ein
+      // stehengebliebenes `true` auch wieder loswerden (Regel 6).
+      finalClosed: nextFinal,
       messages: [...ticket.messages, ...newTeam],
       updatedAt: newTeam.length ? newestTs : ticket.updatedAt,
       checkedAt: Date.now(),

@@ -1518,6 +1518,20 @@ PLAYWRIGHT_TESTS=(
   # aus attachCount entfernt, aria-label am Toggle entfernt → je rot,
   # zurueckgedreht → gruen.
   tests/support-attach-settings.spec.ts
+  # SUPPORT — endgueltig abgeschlossenes Anliegen ist schreibgeschuetzt (990).
+  # Hier stehen sich ZWEI Anforderungen gegenueber, und beide brechen still — die
+  # Seite sieht in jedem Fall normal aus. Ein Anliegen, das nach der Team-Antwort
+  # geschlossen wurde, muss WEITER beschreibbar sein (618: sonst kann niemand mehr
+  # auf eine frische Antwort nachhaken). Ein nach langer Stille verabschiedetes
+  # darf es NICHT mehr sein (sonst schreibt jemand ins Nichts und wartet auf eine
+  # Antwort, die nie kommt). Beide Zustaende heissen im Server nur "closed";
+  # unterschieden werden sie am Abschluss-Kommentar, den der Server im Feld
+  # `final` meldet. Der Test faengt den Abruf ab und prueft beide Richtungen plus
+  # die Rueckkehr nach Wiedereroeffnung, dazu die EAA-Pflichten am echten DOM.
+  # Ohne WebRTC → ~10 s. Gegenproben vor dem Eintragen: Sperre an state statt
+  # finalClosed gehaengt, Bedingung um den Eingabe-Block entfernt, finalClosed im
+  # Poll weggelassen → je rot, zurueckgedreht → gruen.
+  tests/support-closed-final.spec.ts
 )
 
 echo
