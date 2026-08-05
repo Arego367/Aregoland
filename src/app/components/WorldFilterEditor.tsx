@@ -6,6 +6,7 @@ import {
   DialogTitle,
   ConfirmDialog,
 } from "./ui/AppDialog";
+import Badge from "./Badge";
 import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import Toggle from "./Toggle";
@@ -239,53 +240,57 @@ export default function WorldFilterEditor({
                 placeholder={t("world.fieldShowsSearch")}
               />
               {showQuery.length > 0 ? (
-                <div className="mt-2 space-y-1">
+                <div className="mt-2">
                   {matchingShows.length === 0 ? (
                     <p className="text-xs text-fg-muted">{t("world.fieldShowsNoMatches")}</p>
                   ) : (
-                    matchingShows.map((s) => {
-                      const active = draft.shows.includes(s.id);
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() =>
-                            update("shows", toggleInList(draft.shows, s.id))
-                          }
-                          aria-pressed={active}
-                          className={`w-full text-start min-h-[44px] px-3 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                            active
-                              ? "bg-accent text-accent-fg"
-                              : "bg-surface text-fg-muted hover:bg-surface-2"
-                          }`}
-                        >
-                          {s.name}
-                          <span className="ms-2 text-xs text-fg-muted">
-                            {broadcasters.find((b) => b.id === s.broadcaster)?.name}
-                          </span>
-                        </button>
-                      );
-                    })
+                    /* Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38),
+                       Form „Liste mit Häkchen": wie viele Treffer die Suche
+                       bringt, ist offen. Von Hand war die gewählte Zeile die
+                       VOLLE Akzent-Fläche — das ist die Lautstärke der EINEN
+                       Haupt-Aktion, nicht der Zustand „gewählt" (0.1.7).
+                       Der Sender steht mit im Namen: der Baustein trägt eine
+                       Beschriftung je Zeile, und ohne ihn wären zwei gleich
+                       heißende Sendungen nicht auseinanderzuhalten.
+                       `value` führt AUCH Sendungen, die gerade nicht im Treffer-
+                       Fenster stehen — der Baustein zeigt nur seine Möglichkeiten
+                       an und lässt die übrigen unangetastet stehen. */
+                    <MultiSelect
+                      form="list"
+                      ariaLabel={t("world.fieldShows")}
+                      options={matchingShows.map((s) => {
+                        // Kennt die Quelle den Sender nicht, bleibt es beim
+                        // blossen Namen — ein Trenner ins Leere liest sich als
+                        // abgeschnittener Text.
+                        const sender = broadcasters.find((b) => b.id === s.broadcaster)?.name;
+                        return { value: s.id, label: sender ? `${s.name} · ${sender}` : s.name };
+                      })}
+                      value={draft.shows}
+                      onChange={(next) => update("shows", next)}
+                      summary={t("world.fieldShowsSummary", { count: draft.shows.length })}
+                    />
                   )}
                 </div>
               ) : draft.shows.length > 0 ? (
+                /* Die schon gewählten Sendungen sind hier keine Auswahl mehr,
+                   sondern Merkmale am Filter, die man wieder abnehmen kann —
+                   also Schildchen mit Entfernen-Kreuz (0.1.39). Von Hand waren
+                   es voll getönte Knöpfe: ein gewählter Eintrag in der
+                   Lautstärke der Haupt-Aktion (0.1.7), und das Kreuz darin war
+                   nur 14 px gross. Das Schildchen bringt beides mit — weiche
+                   Tönung und ein 44-px-Kreuz. */
                 <div className="mt-2 flex flex-wrap gap-2">
                   {draft.shows.map((id) => {
                     const show = allShows.find((s) => s.id === id);
                     if (!show) return null;
                     return (
-                      <button
+                      <Badge
                         key={id}
-                        type="button"
-                        onClick={() =>
-                          update("shows", toggleInList(draft.shows, id))
-                        }
-                        aria-label={t("world.fieldShowsRemove", { name: show.name })}
-                        className="min-h-[44px] px-3 rounded-xl bg-accent text-accent-fg text-sm font-medium flex items-center gap-1.5"
+                        onRemove={() => update("shows", toggleInList(draft.shows, id))}
+                        removeLabel={t("world.fieldShowsRemove", { name: show.name })}
                       >
                         {show.name}
-                        <X size={14} aria-hidden="true" />
-                      </button>
+                      </Badge>
                     );
                   })}
                 </div>

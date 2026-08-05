@@ -52,6 +52,31 @@ export const CASES: AuditCases = {
     deck: '915',
     render: () => React.createElement(WorldFilterEditor, { filter: WORLD_FILTER, onClose: NOOP } as never),
   },
+  // Der Sendungs-Bereich des Filters, in seinen ZWEI Zustaenden. Der Fall oben
+  // misst ihn nie: `WORLD_FILTER` fuehrt keine Sendung, dort steht nur der
+  // Hinweissatz. Genau hier sassen die zwei Eigenbauten — die gewaehlte
+  // Trefferzeile und das gewaehlte Schildchen, beide in der vollen
+  // Akzent-Flaeche (Lautstaerke der Haupt-Aktion, 0.1.7).
+  'welt/filter-sendungen': {
+    deck: '915',
+    // Leeres Suchfeld → die gewaehlten Sendungen stehen als Schildchen (0.1.39)
+    // mit Entfernen-Kreuz.
+    render: () =>
+      React.createElement(WorldFilterEditor, {
+        filter: { ...WORLD_FILTER, shows: ['tagesschau', 'tatort'] },
+        onClose: NOOP,
+      } as never),
+  },
+  'welt/filter-sendungssuche': {
+    deck: '915',
+    // Suchfeld gefuellt → die Treffer stehen als Mehrfachauswahl (0.1.38).
+    open: [{ fill: 'input[placeholder="Sendung oder Person hinzufügen"]', text: 'ta' }],
+    render: () =>
+      React.createElement(WorldFilterEditor, {
+        filter: { ...WORLD_FILTER, shows: ['tagesschau'] },
+        onClose: NOOP,
+      } as never),
+  },
   'welt/listen-editor': {
     deck: '915',
     render: () => React.createElement(WorldListEditor, { list: WORLD_LIST, onClose: NOOP } as never),

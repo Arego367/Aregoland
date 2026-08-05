@@ -8,6 +8,7 @@ import AppHeader from "./AppHeader";
 import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import SettingRow from "./SettingRow";
+import RadioCardGroup from "./RadioCardGroup";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -118,26 +119,27 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             />
 
             {/* Category */}
+            {/* Genau EINE aus fünf, jede mit Symbol und Erklärtext → Auswahl-Karten
+                (0.1.16). Von Hand trug die gewählte Kachel die VOLLE Akzent-Fläche;
+                die gehört der EINEN Haupt-Aktion — hier dem „Erstellen" darunter —
+                und nicht einem gewählten Eintrag (0.1.7). Die Pillen-Reihe (0.1.15)
+                scheidet aus: gemessen braucht sie mit diesen fünf Beschriftungen
+                617 px („Freundschaften" allein 117 px), der Behälter hier ist auf
+                einem 375-px-Handy 343 px breit. Die Erklärtexte standen bisher nur
+                in der Übersicht; die Karte zeigt sie da, wo gewählt wird. */}
             <div className="space-y-2">
               <div className="text-sm font-medium text-fg-muted ms-1">{t('discover.category')}</div>
-              <div className="grid grid-cols-2 gap-2">
-                {CATEGORIES.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                    aria-pressed={selectedCategory === cat.id}
-                    className={`flex items-center gap-2 p-3 min-h-[44px] rounded-xl border transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                      selectedCategory === cat.id
-                        ? "bg-accent border-accent text-accent-fg"
-                        : "bg-surface border-line text-fg-muted hover:bg-surface-2"
-                    }`}
-                  >
-                    <cat.icon size={16} aria-hidden="true" />
-                    <span className="text-sm font-medium">{cat.label}</span>
-                  </button>
-                ))}
-              </div>
+              <RadioCardGroup<ConnectCategory>
+                ariaLabel={t('discover.category')}
+                value={selectedCategory}
+                onChange={setSelectedCategory}
+                options={CATEGORIES.map((cat) => ({
+                  value: cat.id,
+                  label: cat.label,
+                  description: cat.description,
+                  icon: <cat.icon size={16} />,
+                }))}
+              />
             </div>
 
             {/* Description */}

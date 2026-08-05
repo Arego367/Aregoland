@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import SelectField from "./SelectField";
+import MultiSelect from "./MultiSelect";
 import { useTranslation } from "react-i18next";
 import {
   Calendar as CalendarIcon,
@@ -1411,13 +1412,6 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
     onChange({ ...form, [key]: value });
   };
 
-  const toggleAssignee = (id: string) => {
-    const next = form.assignedTo.includes(id)
-      ? form.assignedTo.filter((x) => x !== id)
-      : [...form.assignedTo, id];
-    update("assignedTo", next);
-  };
-
   return (
     <div className="space-y-3">
       <TextField
@@ -1439,32 +1433,41 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
       />
 
       <div>
-        <label className="block text-[11px] text-fg-muted mb-1 font-medium">
+        {/* Kein `<label>` mehr: es hing an keinem Bedienelement (`htmlFor` fehlte)
+            und war damit nur fett gesetzter Text. Den Screenreader-Namen trägt
+            jetzt die Gruppe selbst (`ariaLabel`). */}
+        <p className="block text-[11px] text-fg-muted mb-1 font-medium">
           {t("spaces.roomTasks.fieldAssigned")}
-        </label>
+        </p>
         {members.length === 0 ? (
           <div className="text-[11px] text-fg-muted italic">
             {t("spaces.roomTasks.noMembers")}
           </div>
         ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {members.map((m) => {
-              const active = form.assignedTo.includes(m.deviceId);
-              return (
-                <button
-                  key={m.deviceId}
-                  onClick={() => toggleAssignee(m.deviceId)}
-                  className={`px-2 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                    active
-                      ? "bg-accent border-accent text-accent-fg"
-                      : "bg-background border-line text-fg-muted hover:border-line"
-                  }`}
-                >
-                  {m.displayName}
-                </button>
-              );
+          /* Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38), Form
+             „Liste mit Häkchen": wie viele Mitglieder ein Raum hat, ist offen,
+             und Anzeigenamen sind beliebig lang — die Pillen-Reihe trägt das
+             nicht. Von Hand war der gewählte Name die VOLLE Akzent-Fläche
+             (`bg-accent text-accent-fg`); das ist die Lautstärke der EINEN
+             Haupt-Aktion und kein Auswahl-Zustand (0.1.7), gewählt ist die
+             weiche Tönung aus dem Baustein. Der bringt zugleich 44 px,
+             `aria-checked` und den Stand als Wörter mit — vorher trug die
+             Pille `px-2 py-1` (weit unter dem Tap-Ziel) und meldete der
+             Sprachausgabe ihren Zustand überhaupt nicht. */
+          <MultiSelect
+            form="list"
+            ariaLabel={t("spaces.roomTasks.fieldAssigned")}
+            options={members.map((m) => ({ value: m.deviceId, label: m.displayName }))}
+            value={form.assignedTo}
+            onChange={(next) => update("assignedTo", next)}
+            // Gezählt wird die Schnittmenge mit den Mitgliedern: in
+            // `assignedTo` kann jemand stehen, der den Raum inzwischen
+            // verlassen hat — „3 von 2" wäre kein Stand, sondern ein Fehler.
+            summary={t("spaces.roomTasks.fieldAssignedSummary", {
+              count: form.assignedTo.filter((id) => members.some((m) => m.deviceId === id)).length,
+              total: members.length,
             })}
-          </div>
+          />
         )}
       </div>
 
@@ -1549,32 +1552,35 @@ function RoomTaskFormFields({ form, members, onChange, rewardActive }: RoomTaskF
           <span className="text-xs text-fg-muted flex-1">{t("spaces.roomTasks.fieldProofRequired")}</span>
         </div>
         {form.proofRequired && (
+          /* Genau EINE aus zwei. Von Hand trug die gewählte Möglichkeit die
+             VOLLE Akzent-Fläche — die gehört der EINEN Haupt-Aktion, nicht
+             einem gewählten Eintrag (0.1.7). Es wurde das Auswahl-Feld (0.1.32)
+             und nicht die Pillen-Reihe (0.1.15), obwohl es nur zwei sind: die
+             Reihe bricht nicht um und macht beide Pillen gleich breit —
+             gemessen braucht „Aufgabensteller + Bearbeiter" allein 200 px, die
+             Reihe damit 408 px, und der Behälter hier ist auf einem 375-px-Handy
+             309 px breit, im `ms-6` noch 24 px weniger. Passt nicht in EINE
+             Zeile, also Feld. Nebenbei hielten die alten Pillen mit `py-1` das
+             Tap-Ziel nicht und trugen keine Auswahl-Rollen. */
           <div className="ms-6">
-            <div className="text-[11px] text-fg-muted mb-1">
+            <label
+              id={`${fieldIdBase}-proof-visibility-label`}
+              htmlFor={`${fieldIdBase}-proof-visibility`}
+              className="block text-[11px] text-fg-muted mb-1"
+            >
               {t("spaces.roomTasks.fieldProofVisibility")}
-            </div>
-            <div className="flex gap-1.5">
-              <button
-                onClick={() => update("proofVisibility", "requester_and_assignee")}
-                className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                  form.proofVisibility === "requester_and_assignee"
-                    ? "bg-accent border-accent text-accent-fg"
-                    : "bg-background border-line text-fg-muted hover:border-line"
-                }`}
-              >
-                {t("spaces.roomTasks.proofVisibilityRequester")}
-              </button>
-              <button
-                onClick={() => update("proofVisibility", "whole_space")}
-                className={`px-3 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                  form.proofVisibility === "whole_space"
-                    ? "bg-accent border-accent text-accent-fg"
-                    : "bg-background border-line text-fg-muted hover:border-line"
-                }`}
-              >
-                {t("spaces.roomTasks.proofVisibilityWholeSpace")}
-              </button>
-            </div>
+            </label>
+            <SelectField<FormState["proofVisibility"]>
+              id={`${fieldIdBase}-proof-visibility`}
+              ariaLabelledBy={`${fieldIdBase}-proof-visibility-label`}
+              size="sm"
+              value={form.proofVisibility}
+              onChange={(v) => update("proofVisibility", v)}
+              options={[
+                { value: "requester_and_assignee", label: t("spaces.roomTasks.proofVisibilityRequester") },
+                { value: "whole_space", label: t("spaces.roomTasks.proofVisibilityWholeSpace") },
+              ]}
+            />
           </div>
         )}
       </div>

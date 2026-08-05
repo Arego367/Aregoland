@@ -67,6 +67,21 @@ export const CASES: AuditCases = {
         React.createElement(StartScreenSettingsSections, { openSection: 'startTiles', onToggle: NOOP } as never),
       ),
   },
+  'konto/startseite-wetterstunden': {
+    deck: '914',
+    // Die Vorschau-Stunden im Wetter-Kopf. Das aufgeklappte Auswahl-Feld (0.1.32)
+    // haengt per Portal am Dokument-Rumpf — ohne diesen Fall wird es NIE gemessen;
+    // die Karte darueber steht mit zugeklapptem Feld da. Genau hier sass bis zur
+    // Umstellung eine umbrechende Eigenbau-Reihe, deren gewaehlte Stunde in der
+    // vollen Akzent-Flaeche stand (Lautstaerke der Haupt-Aktion, 0.1.7).
+    open: ['#start-weather-header-hours'],
+    render: () =>
+      React.createElement(
+        'div',
+        { style: { padding: 16 } },
+        React.createElement(StartScreenSettingsSections, { openSection: 'startWeather', onToggle: NOOP } as never),
+      ),
+  },
   'konto/geraet-bestaetigen': {
     deck: '914',
     // Der Balken zeigt sich nur auf einem noch unbestaetigten Geraet — UND der

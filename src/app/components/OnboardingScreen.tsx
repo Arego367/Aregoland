@@ -34,6 +34,7 @@ import {
 import { recoverAccountFromNest, recordRecoveredDeposit } from "@/app/lib/nest/nest-recovery";
 import { getNestByteTransport, normalizeNestEndpointUrl } from "@/app/lib/nest/nest-byte-transport";
 import Button from "./Button";
+import ChoicePills from "./ChoicePills";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import PrivacyPolicy from "./PrivacyPolicy";
@@ -625,29 +626,20 @@ export default function OnboardingScreen({ onComplete }: Props) {
               />
 
               <p className="text-sm font-medium text-fg">{t("onboarding.eudiPickAge")}</p>
-              <div
-                role="radiogroup"
-                aria-label={t("onboarding.eudiPickAge")}
-                className="grid grid-cols-4 gap-2"
-              >
-                {EUDI_LEVELS.map((level) => {
-                  const active = eudiLevel === level;
-                  return (
-                    <button
-                      key={level}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setEudiLevel(level)}
-                      className={`min-h-[44px] py-3 rounded-xl font-medium text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        active ? "bg-accent text-accent-fg ring-1 ring-accent" : "bg-surface-2 text-fg-muted hover:brightness-110"
-                      }`}
-                    >
-                      FSK {level}
-                    </button>
-                  );
-                })}
-              </div>
+              {/* Genau EINE aus vier, kurze Beschriftung → Auswahl-Pillen (0.1.15).
+                  Von Hand war die gewählte Stufe die VOLLE Akzent-Fläche — die
+                  gehört der EINEN Haupt-Aktion (hier „Alter bestätigen" darunter)
+                  und ist kein Auswahl-Zustand (0.1.7); gewählt ist die weiche
+                  Tönung aus dem Baustein. Gemessen braucht die Reihe 288 px, der
+                  Behälter hier ist auf einem 375-px-Handy 335 px breit — sie hält
+                  also EINE Zeile. Der Pillen-Wert muss ein String sein, die
+                  FSK-Stufe ist eine Zahl. */}
+              <ChoicePills<string>
+                ariaLabel={t("onboarding.eudiPickAge")}
+                value={String(eudiLevel)}
+                onChange={(v) => setEudiLevel(Number(v) as (typeof EUDI_LEVELS)[number])}
+                options={EUDI_LEVELS.map((level) => ({ value: String(level), label: `FSK ${level}` }))}
+              />
 
               <NoticeBox tone="info">
                 <p>{t("onboarding.eudiHint")}</p>

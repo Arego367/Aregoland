@@ -22,6 +22,7 @@ import CircleOfPeople from "../icons/CircleOfPeople";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
 import Toggle from "../Toggle";
 import TextField from "../TextField";
+import SelectField from "../SelectField";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import Button from "../Button";
@@ -334,38 +335,36 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
             <div className="p-4 space-y-3">
               {/* 438: Anzahl der Stunden-Vorschau im Dashboard-Kopf (0 = aus). */}
               <div className="space-y-2 pb-1">
-                <p className="text-sm font-medium text-fg">{t("startScreen.weatherHeaderHoursTitle")}</p>
-                <p className="text-xs text-fg-muted leading-relaxed">{t("startScreen.weatherHeaderHoursDesc")}</p>
-                <div
-                  role="radiogroup"
-                  aria-label={t("startScreen.weatherHeaderHoursTitle")}
-                  className="flex flex-wrap gap-2"
+                <label
+                  id="start-weather-header-hours-label"
+                  htmlFor="start-weather-header-hours"
+                  className="block text-sm font-medium text-fg"
                 >
-                  {headerHoursOptions.map((n) => {
-                    const selected = n === headerHours;
-                    const label =
+                  {t("startScreen.weatherHeaderHoursTitle")}
+                </label>
+                <p className="text-xs text-fg-muted leading-relaxed">{t("startScreen.weatherHeaderHoursDesc")}</p>
+                {/* Genau EINE aus sieben → Auswahl-Feld (0.1.32). Von Hand trug die
+                    gewählte Stunde die VOLLE Akzent-Fläche — die gehört der EINEN
+                    Haupt-Aktion und ist kein Auswahl-Zustand (0.1.7). Die
+                    Pillen-Reihe (0.1.15) scheidet aus, und das `flex-wrap` an der
+                    Eigenbau-Reihe war schon ihr Erkennungszeichen: die Reihe bricht
+                    nicht um, gemessen braucht sie hier 377 px (nur Ziffern) bzw.
+                    650 px (mit „Stunden"), der Behälter ist auf einem 375-px-Handy
+                    309 px breit. Im Feld steht zugleich das ganze Wort statt der
+                    nackten Ziffer, die vorher nur im Screenreader-Namen stand. */}
+                <SelectField<number>
+                  id="start-weather-header-hours"
+                  ariaLabelledBy="start-weather-header-hours-label"
+                  value={headerHours}
+                  onChange={changeHeaderHours}
+                  options={headerHoursOptions.map((n) => ({
+                    value: n,
+                    label:
                       n === 0
                         ? t("startScreen.weatherHeaderHoursOff")
-                        : t("startScreen.weatherHeaderHoursValue", { count: n });
-                    return (
-                      <button
-                        key={n}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        aria-label={label}
-                        onClick={() => changeHeaderHours(n)}
-                        className={`min-h-[44px] min-w-[44px] px-3 rounded-xl border text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-accent ${
-                          selected
-                            ? "bg-accent text-accent-fg border-accent"
-                            : "bg-surface-2 text-fg border-line hover:brightness-110"
-                        }`}
-                      >
-                        {n === 0 ? t("startScreen.weatherHeaderHoursOff") : n}
-                      </button>
-                    );
-                  })}
-                </div>
+                        : t("startScreen.weatherHeaderHoursValue", { count: n }),
+                  }))}
+                />
               </div>
               <div className="h-px bg-line" />
               <div className="flex items-start justify-between gap-3">
