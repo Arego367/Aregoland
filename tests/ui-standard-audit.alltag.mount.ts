@@ -1,0 +1,122 @@
+/**
+ * Faelle des UI-Standard-Pruefers — Bereich ALLTAG (Modul-Deckblatt 912).
+ *
+ * Gemessen werden die ECHTEN Dialoge, Blaetter und Menues des Moduls, je mit
+ * einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere Listen messen
+ * nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts` — hier steht
+ * nur, was DIESEN Bereich betrifft. Ablauf und Regeln: `ui-standard-audit.suite.ts`.
+ */
+import React from 'react';
+
+import TaskEditorModal from '@/app/components/TaskEditorModal';
+import TaskListEditorModal from '@/app/components/TaskListEditorModal';
+import IcsExportModal from '@/app/components/IcsExportModal';
+import SlotRequestForm from '@/app/components/SlotRequestForm';
+import SlotPickerModal from '@/app/components/SlotPickerModal';
+import WeekPlanDialog from '@/app/components/WeekPlanDialog';
+import CalendarScreen from '@/app/components/CalendarScreen';
+import { TaskApprovalReportDialog, TaskApprovalDecideDialog } from '@/app/components/TaskApprovalDialogs';
+
+import { makeCaseApi, CONTACTS, IDENTITY, NAV, NOOP, TASK, type AuditCases } from './ui-standard-audit.base';
+
+const TASK_LIST = {
+  id: 'list-1',
+  title: 'Einkaufen',
+  items: [],
+  createdAt: '2026-03-01T09:00:00.000Z',
+  updatedAt: '2026-03-01T09:00:00.000Z',
+  invitedMembers: [{ deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', addedAt: '2026-03-01T09:00:00.000Z' }],
+};
+
+export const CASES: AuditCases = {
+  'alltag/aufgaben-editor': {
+    deck: '912',
+    render: () =>
+      React.createElement(TaskEditorModal, {
+        initial: TASK,
+        lists: [TASK_LIST],
+        myDeviceId: IDENTITY.deviceId,
+        contacts: CONTACTS.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName })),
+        allTasks: [TASK],
+        onSave: NOOP,
+        onClose: NOOP,
+        onDelete: NOOP,
+      } as never),
+  },
+  'alltag/listen-editor': {
+    deck: '912',
+    render: () =>
+      React.createElement(TaskListEditorModal, {
+        initial: TASK_LIST,
+        myDeviceId: IDENTITY.deviceId,
+        contacts: CONTACTS.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName })),
+        onSave: NOOP,
+        onDelete: NOOP,
+        onClose: NOOP,
+      } as never),
+  },
+  'alltag/kalender-ausfuhr': {
+    deck: '912',
+    render: () => React.createElement(IcsExportModal, { onClose: NOOP } as never),
+  },
+  'alltag/termin-anfrage': {
+    deck: '912',
+    render: () => React.createElement(SlotRequestForm, { onClose: NOOP, outboxTotal: 2, outboxPendingCount: 1, onOpenOutbox: NOOP } as never),
+  },
+  'alltag/termin-auswahl': {
+    deck: '912',
+    render: () =>
+      React.createElement(SlotPickerModal, {
+        requestId: 'req-1',
+        peerDeviceId: 'AL-TEST-ANNA-0002',
+        peerName: 'Anna Bergmann',
+        candidates: [
+          { date: '2026-03-16', start: '10:00', end: '11:00' },
+          { date: '2026-03-17', start: '14:30', end: '15:30' },
+        ],
+        note: 'Passt dir einer der beiden Termine?',
+        allowCounter: true,
+        timeBlocks: [],
+        allEvents: [],
+        onClose: NOOP,
+        onAnswer: NOOP,
+      } as never),
+  },
+  'alltag/wochenplan': {
+    deck: '912',
+    render: () =>
+      React.createElement(WeekPlanDialog, {
+        open: true,
+        onClose: NOOP,
+        day: '2026-03-16',
+        todayIso: '2026-03-16',
+        allMeals: [],
+        recipes: [],
+        timeBlocks: [],
+        blockTypeCatalog: [],
+      } as never),
+  },
+  'alltag/erledigung-melden': {
+    deck: '912',
+    render: () =>
+      React.createElement(TaskApprovalReportDialog, { task: TASK, onSubmit: NOOP, onClose: NOOP } as never),
+  },
+  'alltag/erledigung-entscheiden': {
+    deck: '912',
+    render: () =>
+      React.createElement(TaskApprovalDecideDialog, {
+        task: TASK,
+        member: { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', status: 'reported' },
+        onApprove: NOOP,
+        onReject: NOOP,
+        onClose: NOOP,
+      } as never),
+  },
+  'alltag/neuer-termin': {
+    deck: '912',
+    open: ['button:has-text("Neuer Termin")'],
+    render: () => React.createElement(CalendarScreen, NAV as never),
+  },
+};
+
+export const { mountCase, caseTrigger, caseIds, unmountCase } = makeCaseApi(CASES);

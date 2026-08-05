@@ -1,0 +1,372 @@
+/**
+ * Gemeinsamer Grund-Bestand des UI-Standard-Pruefers (Doku 0.1.8).
+ *
+ * Die Faelle des Pruefers liegen nach MODUL-BEREICHEN getrennt in eigenen
+ * Dateien (`ui-standard-audit.<bereich>.mount.ts`) — so faehrt Playwright sie
+ * parallel und zwei Leute, die gleichzeitig an verschiedenen Modulen messen,
+ * fassen nie dieselbe Datei an. Was alle Bereiche BRAUCHEN, steht darum hier an
+ * EINER Stelle: die Test-Identitaet mit echtem Schluesselpaar, `seedStorage()`,
+ * der Einhaeng-Punkt und das Auf-/Abbauen eines Falls. Vier Kopien davon liefen
+ * garantiert auseinander.
+ *
+ * Liegt bewusst unter tests/ (nicht src/), wird aber vom Vite-Dev-Server
+ * ausgeliefert und transformiert — so loesen sich die nackten Import-Namen
+ * (react, @/…) wie im echten App-Code auf. Vorbild: `text-field.mount.ts`.
+ */
+import type { ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import i18n from '@/i18n/i18n';
+import { applyTheme, loadTheme, saveTheme } from '@/app/lib/theme';
+import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
+
+export const HOST_ID = 'ui-standard-audit-host';
+
+export const NOOP = (): void => undefined;
+
+/**
+ * Die Kopf-Rueckrufe, die praktisch jeder Schirm verlangt (Zurueck, Profil,
+ * QR-Code, Einstellungen, Hilfe). Einmal hier statt in jedem Fall neu.
+ */
+export const NAV = {
+  onBack: NOOP,
+  onOpenProfile: NOOP,
+  onOpenQRCode: NOOP,
+  onOpenSettings: NOOP,
+  onOpenHelp: NOOP,
+};
+
+/** Ein Testkontakt mit gueltigem Schluessel-Platzhalter. */
+export const PUBLIC_KEY_JWK = {
+  kty: 'EC',
+  crv: 'P-256',
+  x: 'f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU',
+  y: 'x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0',
+} as JsonWebKey;
+
+/**
+ * Die eigene Identitaet — mit ECHTEM Schluesselpaar.
+ *
+ * Ein blosser oeffentlicher Schluessel reicht nicht: mehrere Schirme (Haus,
+ * Kreis, Haus-Wolke, Gruppen-Profil, Chat) holen sich beim Aufbau den
+ * Signatur-Schluessel und brechen ohne privaten Teil mit
+ * `software_identity_missing_private_key` ab — sie rendern dann GAR NICHTS.
+ * Das sieht man dem Dokument nicht an: „Zurueck" und „Menue" stehen trotzdem
+ * da, aber die kommen aus der ausgeblendeten App im `#root`, nicht aus dem
+ * gemessenen Fall.
+ *
+ * Die Geraete-Kennung bleibt bewusst die feste Test-Kennung (statt aus dem
+ * Schluessel abgeleitet): Kontakte, Haus-Mitglieder und Gruenderschaft zeigen
+ * alle darauf, und ein bei jedem Lauf anderer Wert wuerde diese Bezuege
+ * zerreissen.
+ */
+export const IDENTITY: {
+  deviceId: string;
+  displayName: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk?: JsonWebKey;
+  createdAt: string;
+  keyType: string;
+} = {
+  deviceId: 'AL-TEST-SELBST-0001',
+  displayName: 'Ich selbst',
+  publicKeyJwk: PUBLIC_KEY_JWK,
+  createdAt: '2026-01-01T08:00:00.000Z',
+  keyType: 'jwk',
+};
+
+/** Einmal je Seite erzeugt und dann wiederverwendet — Schluessel sind teuer. */
+let keyPairReady: Promise<void> | null = null;
+function ensureRealKeyPair(): Promise<void> {
+  keyPairReady ??= (async () => {
+    const pair = await generateIdentityKeyPair();
+    const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+    IDENTITY.publicKeyJwk = publicKeyJwk;
+    IDENTITY.privateKeyJwk = privateKeyJwk;
+  })();
+  return keyPairReady;
+}
+
+export const CONTACTS = [
+  { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', publicKeyJwk: PUBLIC_KEY_JWK, addedAt: '2026-02-01T08:00:00.000Z', alId: 'AL-TEST-ANNA-0002' },
+  { deviceId: 'AL-TEST-BENE-0003', displayName: 'Bene Christensen', publicKeyJwk: PUBLIC_KEY_JWK, addedAt: '2026-02-02T08:00:00.000Z', alId: 'AL-TEST-BENE-0003' },
+  { deviceId: 'AL-TEST-CARO-0004', displayName: 'Caro Delfs', publicKeyJwk: PUBLIC_KEY_JWK, addedAt: '2026-02-03T08:00:00.000Z', alId: 'AL-TEST-CARO-0004' },
+];
+
+export const SPACE = {
+  id: 'space-1',
+  name: 'Familie Wilkat',
+  description: 'Unser Haus fuer alles Familiaere.',
+  template: 'family',
+  color: 'blue',
+  founderId: 'AL-TEST-SELBST-0001',
+  members: [
+    { deviceId: 'AL-TEST-SELBST-0001', displayName: 'Ich selbst', role: 'founder', roles: ['founder'], joinedAt: '2026-01-02T08:00:00.000Z' },
+    { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', role: 'admin', roles: ['admin'], joinedAt: '2026-01-03T08:00:00.000Z' },
+    { deviceId: 'AL-TEST-BENE-0003', displayName: 'Bene Christensen', role: 'member', roles: [], joinedAt: '2026-01-04T08:00:00.000Z' },
+  ],
+  posts: [],
+  channels: [
+    {
+      id: 'chan-1', spaceId: 'space-1', name: 'Allgemein', isGlobal: true,
+      readRoles: [], writeRoles: [], createdAt: '2026-01-02T08:00:00.000Z',
+    },
+  ],
+  rooms: [
+    {
+      id: 'room-1', spaceId: 'space-1', name: 'Wohnzimmer', creatorId: 'AL-TEST-SELBST-0001',
+      memberIds: ['AL-TEST-SELBST-0001', 'AL-TEST-ANNA-0002'], channels: [],
+      createdAt: '2026-01-05T08:00:00.000Z',
+    },
+  ],
+  customRoles: [],
+  tags: [],
+  createdAt: '2026-01-02T08:00:00.000Z',
+  visibility: 'private',
+  fsk: 6,
+};
+
+/**
+ * Heute als `YYYY-MM-DD`. Die Tages-Ansicht zeigt nur, was auf den GERADE
+ * gewaehlten Tag faellt — und der ist beim Aufschlagen heute. Mit einem festen
+ * Datum im Bestand steht dort gar keine Zeile, an der ein Halte-Menue haengen
+ * koennte; genau daran scheiterte der erste Anlauf.
+ */
+export function heute(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export const TASK = {
+  id: 'task-1',
+  title: 'Brot holen',
+  done: false,
+  createdAt: '2026-03-02T09:00:00.000Z',
+  updatedAt: '2026-03-02T09:00:00.000Z',
+  dueDate: heute(),
+  notes: 'Vollkorn, beim Baecker in der Hauptstrasse.',
+  priority: 'normal',
+};
+
+/** Zustand, den die Dialoge beim Rendern aus dem Speicher lesen. */
+export function seedStorage(): void {
+  localStorage.setItem('aregoland_identity', JSON.stringify(IDENTITY));
+  localStorage.setItem('aregoland_contacts', JSON.stringify(CONTACTS));
+  localStorage.setItem('aregoland_al_id', 'AL-TEST-SELBST-0001');
+  // Ohne EUDI-Anker zeigen mehrere Einstellungs-Seiten statt ihres Inhalts nur
+  // ein Tor („Zur FSK-Sektion") — dahinter gaebe es keinen Dialog zu messen.
+  localStorage.setItem('aregoland_eudi_hash', 'ui-standard-audit-anker');
+  localStorage.setItem('aregoland_device_trusted', 'true');
+  localStorage.setItem(
+    'aregoland_fsk',
+    JSON.stringify({ level: 18, verified: true, verifiedAt: '2026-01-01T08:00:00.000Z', method: 'eudi', eudiHash: 'ui-standard-audit' }),
+  );
+  localStorage.setItem(
+    'aregoland_contact_categories',
+    JSON.stringify({ 'AL-TEST-ANNA-0002': ['friends'], 'AL-TEST-BENE-0003': ['work'] }),
+  );
+  // Ein volles Haus, nicht nur Name und Kennung: der Haus-Schirm liest Mitglieder,
+  // Kanaele und Raeume und zeigt ohne die nur Zurueck und Menue.
+  localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE]));
+  // Eine freistehende Aufgabe, faellig heute. `loadTasks()` liefert sie
+  // nachweislich (1 Stueck) — die Tages-Ansicht zeigt sie trotzdem nicht
+  // („Aufgaben 0 offen · 0 insg"). Es gibt also noch einen dritten Filter, den
+  // ich nicht gefunden habe; der Bestand steht schon richtig da.
+  localStorage.setItem('aregoland_tasks', JSON.stringify([TASK]));
+  // Eine Gruppe mit Mitgliedern — das Gruppen-Profil liest Meta und Mitglieder
+  // aus zwei getrennten Toepfen und zeigt ohne beide nichts.
+  localStorage.setItem(
+    'aregoland_group_meta',
+    JSON.stringify({ 'group-1': { id: 'group-1', name: 'Wandergruppe', createdAt: '2026-02-10T08:00:00.000Z' } }),
+  );
+  localStorage.setItem(
+    'aregoland_group_members',
+    JSON.stringify({
+      'group-1': [
+        { deviceId: 'AL-TEST-SELBST-0001', displayName: 'Ich selbst', role: 'owner' },
+        { deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann' },
+        { deviceId: 'AL-TEST-BENE-0003', displayName: 'Bene Christensen' },
+      ],
+    }),
+  );
+  // Verknuepfte Kinder — ohne die zeigen Familien-Gruppen und der
+  // Familien-Reiter gar nichts an.
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: 'AL-TEST-KIND-0009', displayName: 'Mia Wilkat', firstName: 'Mia', lastName: 'Wilkat', alId: 'AL-TEST-KIND-0009', fsk: 6 },
+      // ZWEITES Kind mit Absicht: „Kind hinzufuegen" in den Familien-Gruppen
+      // ist GESPERRT, solange jedes bekannte Kind schon in der Gruppe sitzt —
+      // der Knopf steht dann zwar da, laesst sich aber nicht druecken.
+      { childId: 'AL-TEST-KIND-0010', displayName: 'Noah Wilkat', firstName: 'Noah', lastName: 'Wilkat', alId: 'AL-TEST-KIND-0010', fsk: 12 },
+    ]),
+  );
+  // Ohne Vorlage bleibt der Vorlagen-Bereich im Haus leer — dann gibt es auch
+  // kein Anwenden-Blatt zu oeffnen.
+  localStorage.setItem(
+    'aregoland_room_task_templates_space-1',
+    JSON.stringify([
+      {
+        id: 'tpl-1',
+        spaceId: 'space-1',
+        name: 'Wochen-Putzplan',
+        description: 'Jede Woche dasselbe — einmal anlegen, immer wieder anwenden.',
+        items: [
+          { title: 'Bad putzen', relativeDueDays: 0, defaultRole: 'Kassenwart' },
+          { title: 'Muell rausbringen', relativeDueDays: 2 },
+        ],
+        createdAt: '2026-03-01T09:00:00.000Z',
+        updatedAt: '2026-03-01T09:00:00.000Z',
+        createdBy: 'AL-TEST-SELBST-0001',
+      },
+    ]),
+  );
+  // Ohne Eintrag hat das Tagebuch nichts zum Aufschlagen — die Lese-Ansicht
+  // ginge gar nicht auf und die Messung liefe ins Leere.
+  localStorage.setItem(
+    'aregoland_diary_entries',
+    JSON.stringify([
+      {
+        id: 'diary-1',
+        date: '2026-03-14',
+        title: 'Ein langer Tag',
+        text: 'Heute war viel los. Erst der Einkauf, dann das Treffen mit Anna im Park.',
+        mood: 'good',
+        photos: [],
+        voices: [],
+        createdAt: '2026-03-14T19:00:00.000Z',
+        updatedAt: '2026-03-14T19:00:00.000Z',
+      },
+    ]),
+  );
+}
+
+/** Ein gemessener Fall. */
+export interface AuditCase {
+  /** Modul-Deckblatt, aus dem der Fall stammt. */
+  deck: string;
+  /**
+   * Baut den echten Schirm auf. Die Eigenschaften gehen bewusst als `as never`
+   * hinein — ein Mess-Fall stellt den Schirm hin, er baut seine Typen nicht
+   * nach. Darum steht hier `ReactElement<any, any>`: bei manchen Komponenten
+   * faellt `createElement` dadurch auf `FunctionComponentElement<never>`, was
+   * das engere `ReactElement` ablehnt. Ein Element MUSS es trotzdem sein —
+   * gaebe ein Fall Text oder nichts zurueck, faellt er weiter durch.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  render: () => ReactElement<any, any>;
+  /** Weg zum Dialog: Auswahl-Pfade, die der Reihe nach gedrueckt werden. */
+  open?: string[];
+  /**
+   * Nachschlag auf den Grund-Bestand, nur fuer diesen Fall. Fuer Schirme, die
+   * genau das Gegenteil des Normalfalls brauchen — der Geraete-Bestaetigungs-
+   * Balken zum Beispiel zeigt sich NUR auf einem noch unbestaetigten Geraet und
+   * verschwindet stumm, solange `aregoland_device_trusted` auf `true` steht.
+   */
+  seed?: () => void;
+}
+
+/** Alle Faelle eines Bereichs. Schluessel ist die Kennung im Bericht. */
+export type AuditCases = Record<string, AuditCase>;
+
+/** Was eine Bereichs-Datei nach aussen gibt; die Spec ruft genau das auf. */
+export interface CaseApi {
+  mountCase: (caseId: string, dark: boolean) => Promise<void>;
+  caseTrigger: (caseId: string) => string[];
+  caseIds: () => string[];
+  unmountCase: () => Promise<void>;
+}
+
+let root: Root | null = null;
+
+/**
+ * Einen Fall aufbauen und anzeigen.
+ *
+ * Die echte App wird ausgeblendet statt entfernt — sonst liegt sie unter dem
+ * Dialog und faengt Klicks ab (Vorbild `restore-choice-dialog.mount.ts`).
+ */
+async function mountCase(cases: AuditCases, caseId: string, dark: boolean): Promise<void> {
+  const entry = cases[caseId];
+  if (!entry) throw new Error(`Unbekannter Fall: ${caseId}`);
+
+  await ensureRealKeyPair();
+  seedStorage();
+  entry.seed?.();
+  await i18n.changeLanguage('de');
+  // Erst SPEICHERN, dann anwenden. Die App laeuft im ausgeblendeten `#root`
+  // weiter und wendet ihr gespeichertes Theme beim Hochfahren selbst an —
+  // wuerde hier nur angewendet, ueberschriebe sie den ersten Fall wieder mit
+  // ihrem Standard (dunkel) und der „Hell"-Durchgang maesse in Wahrheit Dunkel.
+  const cfg = { ...loadTheme(), dark };
+  saveTheme(cfg);
+  applyTheme(cfg);
+
+  for (const id of ['root', 'boot-splash']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+
+  await unmountCase();
+  const host = document.createElement('div');
+  host.id = HOST_ID;
+  document.body.appendChild(host);
+  root = createRoot(host);
+  root.render(entry.render());
+  await new Promise((resolve) => setTimeout(resolve, 250));
+}
+
+/** Aufraeumen zwischen zwei Faellen — sonst stapeln sich die Portal-Ebenen. */
+async function unmountCase(): Promise<void> {
+  if (root) {
+    root.unmount();
+    root = null;
+  }
+  document.getElementById(HOST_ID)?.remove();
+
+  // Den Nachlass des Dialog-Primitivs wegräumen. Solange ein Dialog offen ist,
+  // legt es `pointer-events: none` auf den Dokument-Rumpf (damit nichts
+  // dahinter anklickbar ist) und versteckt die Geschwister vor der
+  // Sprachausgabe. Beides raeumt es beim SCHLIESSEN wieder weg — wird der Baum
+  // aber mitten im offenen Zustand abgebaut, laeuft dieses Aufraeumen nie.
+  //
+  // Folge, und die war teuer zu finden: der Rumpf bleibt fuer immer
+  // klick-taub. Jeder spaetere Fall scheiterte dann still am ersten echten
+  // Klick und fiel auf das blosse Klick-Ereignis zurueck — das oeffnet ein
+  // Menue nicht, weil das auf `pointerdown` horcht. Einzeln lief jeder Fall,
+  // im Durchgang gingen genau die Menue-Faelle nicht auf.
+  document.body.style.pointerEvents = '';
+  document.body.removeAttribute('data-scroll-locked');
+  for (const el of Array.from(document.querySelectorAll('[aria-hidden="true"]'))) {
+    if (el.parentElement === document.body) el.removeAttribute('aria-hidden');
+  }
+  // Verwaiste Portal-Ebenen (Menue/Dialog), die ohne ihren Baum stehen blieben.
+  for (const el of Array.from(document.body.children)) {
+    if (el.matches('[data-radix-popper-content-wrapper]') || el.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) {
+      if (el.id !== 'root' && el.id !== 'boot-splash' && el.tagName !== 'SCRIPT') el.remove();
+    }
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, 60));
+}
+
+/**
+ * Die vier Aufrufe, die jede Bereichs-Datei nach aussen gibt — gebunden an ihre
+ * eigenen Faelle. Eine Zeile am Ende jeder `*.mount.ts`:
+ *
+ *   export const { mountCase, caseTrigger, caseIds, unmountCase } = makeCaseApi(CASES);
+ */
+export function makeCaseApi(cases: AuditCases): CaseApi {
+  return {
+    mountCase: (caseId, dark) => mountCase(cases, caseId, dark),
+    /**
+     * Weg zum Dialog: die Ausloeser, die der Reihe nach gedrueckt werden muessen.
+     *
+     * Meist einer (der Knopf, der den Dialog aufmacht), manchmal zwei — steckt
+     * der Knopf in einer zugeklappten Karte, muss erst die Karte auf. Gedrueckt
+     * wird von der Spec aus mit ECHTEN Klicks: `element.click()` reicht nicht,
+     * das Menue-Primitiv horcht auf `pointerdown`.
+     */
+    caseTrigger: (caseId) => cases[caseId]?.open ?? [],
+    caseIds: () => Object.keys(cases),
+    unmountCase,
+  };
+}
