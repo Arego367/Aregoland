@@ -52,6 +52,28 @@ async function setupApp(page: any) {
 // Timeout.
 test.describe.configure({ timeout: 90_000 });
 
+/**
+ * Wartezeit fuer alles, was auf den fertigen App-Start wartet (Kachel-Raster da,
+ * Chat-Liste da). Bewusst NICHT die 10 s, die hier vorher standen.
+ *
+ * Fehler #68 lief genau daran auf: der Rahmen oben wurde fuer #38/#39 auf 90 s
+ * geoeffnet, die Warte-Zeiten INNEN blieben aber bei 10 s. Eine solche Zahl
+ * waechst nicht mit — sie ist die erste, die reisst, sobald der Bau-Server
+ * langsamer ist als beim Aufschreiben. So fiel „Gruppen-Chat hat keine
+ * Anruf-Knoepfe" durch alle drei Versuche, obwohl an der App nichts kaputt war:
+ * die Kachel war zum Ablauf der 10 s schlicht noch nicht gerendert (Playwright
+ * kam ueber „waiting for getByTestId(...)" nicht hinaus).
+ *
+ * Gemessen: vom `goto` bis zur sichtbaren Kachel ~1,1 s auf einer ruhigen
+ * 8-Kern-Maschine, ~4,0 s bei dreifacher Ueberlast. Der Bau-Server hat 2 Kerne
+ * und 3 GB, faehrt das Gate mit 2 Arbeitern neben den echten WebRTC-Tests und
+ * lagert dabei auf die Platte aus — dort ist ein Vielfaches davon normal.
+ * 30 s decken das mit Reserve ab und bleiben klar unter dem 90-s-Rahmen: ein
+ * ECHTER Bruch (Kachel weg, Chat kommt nicht) faellt weiter mit seiner eigenen
+ * Meldung durch, nur eben 20 s spaeter.
+ */
+const BOOT_WAIT_MS = 30_000;
+
 test.describe('Ring-Timeout', () => {
 
   test('RING_TIMEOUT_MS ist 30 Sekunden', async ({ page }) => {
@@ -257,7 +279,9 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
 
     // 1:1-Chats liegen unter der „Menschen"-Kachel (eigene Chat-Kachel gibt es
     // nicht mehr). Kein stilles catch: kommt die Kachel nicht, ist der Test rot.
-    await page.getByTestId('dashboard-tile-menschen').click({ timeout: 10_000 });
+    //
+    // Die Wartezeit ist mit Absicht gross, siehe BOOT_WAIT_MS.
+    await page.getByTestId('dashboard-tile-menschen').click({ timeout: BOOT_WAIT_MS });
 
     return seed;
   }
@@ -270,7 +294,7 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
    */
   async function openChat(page: any, name: string) {
     const chatItem = page.getByText(name).first();
-    await expect(chatItem, `Chat „${name}" kam nicht hoch`).toBeVisible({ timeout: 10_000 });
+    await expect(chatItem, `Chat „${name}" kam nicht hoch`).toBeVisible({ timeout: BOOT_WAIT_MS });
     await chatItem.click();
   }
 

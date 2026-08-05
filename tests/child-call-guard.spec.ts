@@ -39,6 +39,24 @@ import { test, expect, type Page } from '@playwright/test';
  * Ort. Und die Haus-Runde, die server-seitig ohnehin hart gated ist.
  */
 
+/**
+ * Wartezeit fuer alles, was auf den fertigen App-Start wartet (Kachel-Raster da,
+ * Chat-Liste da) — plus der passend geoeffnete Test-Rahmen darunter.
+ *
+ * Hier stand dieselbe 10-s-Zahl, an der Fehler #68 in `call-edge-cases.spec.ts`
+ * hochging (gleiches Muster: Menschen-Kachel klicken, Chat aufgehen sehen). Der
+ * Bau-Server hat 2 Kerne und 3 GB, faehrt das Gate mit 2 Arbeitern neben den
+ * echten WebRTC-Tests und lagert dabei auf die Platte aus; der App-Start braucht
+ * dort ein Vielfaches der ~1,1 s einer ruhigen Maschine. 10 s sind damit eine
+ * Muenze, kein Grenzwert — dieser Test war die naechste Kachel in derselben Reihe.
+ *
+ * Der Rahmen muss mitwachsen: bei den 30 s aus der Voreinstellung liefe die
+ * groessere Wartezeit ins Leere, weil vorher das Test-Timeout zuschlaegt. Ein
+ * ECHTER Bruch faellt weiter mit seiner eigenen Meldung durch, nur spaeter.
+ */
+const BOOT_WAIT_MS = 30_000;
+test.describe.configure({ timeout: 90_000 });
+
 /** Toast-Text des Gates (i18n `groupCall.callsDisabled`). */
 const BLOCKED_TOAST = 'Anrufe sind bei dir ausgeschaltet.';
 /** Text des CallOverlay im Zustand `dialing` — Beleg, dass ein Anruf WIRKLICH losging. */
@@ -138,9 +156,9 @@ async function deliverCallsSetting(page: Page, enabled: boolean): Promise<void> 
 
 /** Oeffnet den Chat des geseeten Kontakts. Der Chat MUSS aufgehen — sonst ist der Test rot. */
 async function openChat(page: Page, name: string): Promise<void> {
-  await page.getByTestId('dashboard-tile-menschen').click({ timeout: 10_000 });
+  await page.getByTestId('dashboard-tile-menschen').click({ timeout: BOOT_WAIT_MS });
   const chatItem = page.getByText(name).first();
-  await expect(chatItem, `Chat „${name}" kam nicht hoch`).toBeVisible({ timeout: 10_000 });
+  await expect(chatItem, `Chat „${name}" kam nicht hoch`).toBeVisible({ timeout: BOOT_WAIT_MS });
   await chatItem.click();
 }
 
