@@ -266,13 +266,16 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                         className="flex-1 basis-32"
                       />
                       {candidates.length > 1 && (
-                        <button
+                        <Button
+                          variant="soft"
+                          tone="danger"
+                          size="sm"
                           onClick={() => removeCandidate(c.id)}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-fg-muted hover:text-danger hover:bg-danger-soft shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          className="min-w-[44px] px-0"
                           aria-label={t("common.delete")}
                         >
                           <Trash2 size={14} aria-hidden="true" />
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </div>

@@ -513,13 +513,16 @@ function TemplateFormCard({
                 </div>
               </div>
               {form.items.length > 1 && (
-                <button
+                <Button
+                  variant="soft"
+                  tone="danger"
+                  size="sm"
                   onClick={() => removeItem(idx)}
-                  className="p-1 rounded text-fg-muted hover:text-danger hover:bg-danger-soft transition-colors"
+                  className="min-w-[44px] px-0"
                   aria-label={t("spaces.taskTemplates.removeItem")}
                 >
                   <X size={14} aria-hidden="true" />
-                </button>
+                </Button>
               )}
             </div>
           </div>

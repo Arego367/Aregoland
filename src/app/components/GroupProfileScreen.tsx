@@ -269,9 +269,10 @@ export default function GroupProfileScreen({
             </h3>
             {iAmOwner && !isSystem && (
               <Button
+                variant="soft"
                 size="sm"
                 onClick={() => setPickerOpen(true)}
-                className="bg-accent-soft hover:bg-accent-soft text-accent hover:text-fg text-xs"
+                className="text-xs"
               >
                 <UserPlus size={14} aria-hidden="true" />
                 {t("groupProfile.addMember")}
@@ -311,14 +312,16 @@ export default function GroupProfileScreen({
                     </div>
                   </button>
                   {iAmOwner && !isMe && !isSystem && (
-                    <button
+                    <Button
+                      variant="soft"
+                      tone="danger"
+                      size="icon"
                       onClick={() => setRemoveConfirm(m)}
-                      className="p-2 text-fg-muted hover:text-danger hover:bg-danger-soft rounded-full transition-colors"
                       aria-label={t("groupProfile.removeMember")}
                       title={t("groupProfile.removeMember")}
                     >
                       <X size={16} aria-hidden="true" />
-                    </button>
+                    </Button>
                   )}
                 </li>
               );
@@ -353,13 +356,10 @@ export default function GroupProfileScreen({
         {/* Gruppe verlassen — bei System-Gruppen gesperrt (Beziehung entscheidet). */}
         {!isSystem && (
         <section className="px-4 py-4">
-          <button
-            onClick={() => setLeaveConfirm(true)}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-danger-soft hover:bg-danger-soft text-danger rounded-xl text-sm font-medium transition-colors"
-          >
+          <Button variant="soft" tone="danger" block onClick={() => setLeaveConfirm(true)}>
             <LogOut size={16} aria-hidden="true" />
             {t("groupProfile.leaveGroup")}
-          </button>
+          </Button>
         </section>
         )}
       </div>

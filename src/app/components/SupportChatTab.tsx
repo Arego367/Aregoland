@@ -623,13 +623,19 @@ export default function SupportChatTab({
               <div className="flex-1 text-[11px] text-warning leading-relaxed">
                 {t("spaces.officialSupportPublicWarn")}
               </div>
-              <button
+              {/* Wegklicken ist „leise" (0.1.7), nicht die Warn-Bedeutung der
+                  Box: der Ghost-Knopf trägt keine Bedeutungs-Farbe. Eine weiche
+                  Warn-Fläche wäre hier ohnehin unsichtbar — sie läge auf der
+                  gleichfarbigen Fläche der Box. */}
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={dismissSupportHint}
-                className="text-warning hover:text-warning shrink-0 focus-visible:ring-2 focus-visible:ring-warning rounded"
+                className="-my-1 min-w-[44px] px-0"
                 aria-label={t("spaces.officialSupportDismissHint")}
               >
                 <X size={14} aria-hidden="true" />
-              </button>
+              </Button>
             </div>
           )}
 

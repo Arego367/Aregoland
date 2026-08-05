@@ -131,13 +131,16 @@ export default function ReportsTab({
             <div className="text-[11px] text-fg-muted">
               {t('spaces.permanentBanStatusBody')}
             </div>
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
+              block
               onClick={() => handleRevokePermanentBan(r, attachedBan)}
-              className="w-full py-1.5 bg-surface hover:bg-surface-2 text-fg-muted text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+              className="text-xs font-medium"
             >
               <Unlock size={12} aria-hidden="true" />
               {t('spaces.permanentBanRevoke')}
-            </button>
+            </Button>
           </div>
         ) : attachedBlock ? (
           <div className="bg-danger-soft border border-danger/30 rounded-lg px-2.5 py-2 space-y-1.5">
@@ -148,40 +151,52 @@ export default function ReportsTab({
             <div className="text-[11px] text-fg-muted">
               {t('spaces.softBlockStatusBody', { date: formatBlockExpiry(attachedBlock.expires_at) })}
             </div>
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
+              block
               onClick={() => handleRevokeSoftBlock(r, attachedBlock)}
-              className="w-full py-1.5 bg-surface hover:bg-surface-2 text-fg-muted text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+              className="text-xs font-medium"
             >
               <Unlock size={12} aria-hidden="true" />
               {t('spaces.softBlockRevoke')}
-            </button>
+            </Button>
             {canSetSoftBlock && (
-              <button
+              <Button
+                variant="soft"
+                tone="danger"
+                size="sm"
+                block
                 onClick={() => handleOpenPermanentBanBagatelle(r)}
-                className="w-full py-1.5 bg-danger-soft hover:bg-danger-soft text-danger ring-1 ring-danger/50 text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                className="text-xs font-medium"
               >
                 <Ban size={12} aria-hidden="true" />
                 {t('spaces.permanentBanSet')}
-              </button>
+              </Button>
             )}
           </div>
         ) : (
           <div className="flex flex-col gap-1.5">
             {!seen && (
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
+                block
                 onClick={() => handleMarkReportSeen(r.id)}
-                className="w-full py-1.5 bg-surface hover:bg-surface-2 text-fg-muted text-xs font-medium rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                className="text-xs font-medium"
               >
                 <Check size={12} aria-hidden="true" />
                 {t('spaces.reportMarkSeen')}
-              </button>
+              </Button>
             )}
             {canSetSoftBlock && (
               <Button
+                variant="soft"
+                tone="danger"
                 size="sm"
                 onClick={() => handleOpenSoftBlockBagatelle(r)}
                 block
-                className="bg-danger-soft hover:bg-danger-soft text-danger ring-1 ring-danger/50 focus-visible:ring-danger text-xs font-medium"
+                className="text-xs font-medium"
               >
                 <Lock size={12} aria-hidden="true" />
                 {t('spaces.softBlockSet')}
@@ -189,10 +204,12 @@ export default function ReportsTab({
             )}
             {canSetSoftBlock && (
               <Button
+                variant="soft"
+                tone="danger"
                 size="sm"
                 onClick={() => handleOpenPermanentBanBagatelle(r)}
                 block
-                className="bg-danger-soft hover:bg-danger-soft text-danger ring-1 ring-danger/50 focus-visible:ring-danger text-xs font-medium"
+                className="text-xs font-medium"
               >
                 <Ban size={12} aria-hidden="true" />
                 {t('spaces.permanentBanSet')}

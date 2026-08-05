@@ -252,9 +252,9 @@ const TaskListEditorModal: FC<Props> = ({
               </Button>
             ) : (
               <Button
-                variant="secondary"
+                variant="soft"
+                tone="danger"
                 onClick={() => setConfirmDelete(true)}
-                className="text-danger hover:bg-danger-soft"
               >
                 <Trash2 size={16} aria-hidden="true" /> {t("day.editorDelete")}
               </Button>

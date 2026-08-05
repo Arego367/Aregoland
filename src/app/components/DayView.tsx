@@ -3030,15 +3030,17 @@ function ItemRow({
           eigener Knopf, öffnet den Bestätigen/Ablehnen-Dialog. Außerhalb des
           Titel-Buttons (kein Button im Button). */}
       {onOpenApproval && reportedMembers.map((m) => (
-        <button
+        <Button
           key={m.deviceId}
-          type="button"
+          variant="soft"
+          tone="warning"
+          size="sm"
           onClick={() => onOpenApproval(master, m, master.recurrence ? day : undefined)}
-          className="ms-8 mb-1 flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl text-xs font-semibold bg-warning-soft border border-warning/30 text-warning hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="ms-8 mb-1 text-xs"
         >
           <Clock3 size={12} aria-hidden="true" />
           {t("day.approvalReviewButton", { name: m.name })}
-        </button>
+        </Button>
       ))}
       {subs.length > 0 && (
         <div className="space-y-1">

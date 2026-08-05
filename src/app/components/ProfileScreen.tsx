@@ -665,9 +665,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   />
                   {profile.birthday && (
                     <Button
-                      variant="ghost"
+                      variant="soft"
+                      tone="danger"
                       onClick={() => update({ birthday: "" })}
-                      className="w-11 h-11 rounded-lg px-0 text-fg-muted hover:text-danger hover:bg-danger-soft"
+                      className="w-11 h-11 rounded-lg px-0"
                       aria-label={t('birthday.clear')}
                     >
                       <Trash2 size={16} aria-hidden="true" />
@@ -799,12 +800,12 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                         <span className="text-sm font-semibold text-accent">{addr.label}</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <button onClick={() => openEditAddress(idx)} className="p-1.5 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg transition-colors" aria-label={t('common.edit')}>
+                        <Button variant="ghost" size="sm" onClick={() => openEditAddress(idx)} className="min-w-[44px] px-0" aria-label={t('common.edit')}>
                           <Pencil size={14} aria-hidden="true" />
-                        </button>
-                        <button onClick={() => removeAddress(idx)} className="p-1.5 text-fg-muted hover:text-danger hover:bg-danger-soft rounded-lg transition-colors" aria-label={t('common.delete')}>
+                        </Button>
+                        <Button variant="soft" tone="danger" size="sm" onClick={() => removeAddress(idx)} className="min-w-[44px] px-0" aria-label={t('common.delete')}>
                           <Trash2 size={14} aria-hidden="true" />
-                        </button>
+                        </Button>
                       </div>
                     </div>
                     <div className="text-sm text-fg-muted ps-[22px]">
@@ -964,13 +965,16 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       size="sm"
                       className="flex-1"
                     />
-                    <button
+                    <Button
+                      variant="soft"
+                      tone="danger"
+                      size="sm"
                       onClick={() => removeSocialLink(idx)}
-                      className="shrink-0 p-2 text-fg-muted hover:text-danger hover:bg-danger-soft rounded-lg transition-colors"
+                      className="min-w-[44px] px-0"
                       aria-label={t('common.delete')}
                     >
                       <Trash2 size={16} aria-hidden="true" />
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
@@ -1035,12 +1039,12 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       <div className="text-xs text-fg-muted">{ct.label} · {entry.label}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <button onClick={() => openEditContact(idx)} className="p-1.5 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-lg transition-colors" aria-label={t('common.edit')}>
+                      <Button variant="ghost" size="sm" onClick={() => openEditContact(idx)} className="min-w-[44px] px-0" aria-label={t('common.edit')}>
                         <Pencil size={14} aria-hidden="true" />
-                      </button>
-                      <button onClick={() => removeContact(idx)} className="p-1.5 text-fg-muted hover:text-danger hover:bg-danger-soft rounded-lg transition-colors" aria-label={t('common.delete')}>
+                      </Button>
+                      <Button variant="soft" tone="danger" size="sm" onClick={() => removeContact(idx)} className="min-w-[44px] px-0" aria-label={t('common.delete')}>
                         <Trash2 size={14} aria-hidden="true" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );

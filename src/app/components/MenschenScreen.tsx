@@ -614,15 +614,17 @@ export default function MenschenScreen({
                           <span className="max-[420px]:hidden">{t("menschen.pendingShareView")}</span>
                         </button>
                       ) : isUnknown ? (
-                        <button
+                        <Button
+                          variant="soft"
+                          tone="warning"
+                          size="sm"
                           onClick={(e) => { e.stopPropagation(); handleBlockUnknown(entry); }}
-                          className="flex items-center gap-1.5 px-3 py-2 text-warning hover:text-fg bg-warning-soft hover:bg-warning-soft rounded-lg transition-colors shrink-0 text-sm font-medium"
                           title={t("menschen.blockBtn")}
                           aria-label={t("menschen.blockBtn")}
                         >
                           <Ban size={14} aria-hidden="true" />
                           <span className="max-[420px]:hidden">{t("menschen.blockBtn")}</span>
-                        </button>
+                        </Button>
                       ) : (
                         /* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe; 1021i: hideCallButtons pro Raum; 1021t: hideCallButtons pro Gruppe) */
                         !isRoom && !hiddenCallIds.has(entry.id) && !(entry.kind === "group" && hiddenGroupIds.has(entry.id)) && (

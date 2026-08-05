@@ -658,7 +658,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                     {privacyVis[key] === "custom" && (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {selectedCats.length === 0 ? (
-                          <button onClick={() => setCatPickerKey(key)} className="text-xs text-warning hover:underline">{t('settings.visSelectCategories')}</button>
+                          <Button variant="soft" tone="warning" size="sm" onClick={() => setCatPickerKey(key)} className="text-xs">{t('settings.visSelectCategories')}</Button>
                         ) : (
                           <>
                             {selectedCats.map(catId => {

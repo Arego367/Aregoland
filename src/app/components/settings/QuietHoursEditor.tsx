@@ -81,15 +81,17 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
                   size="sm"
                   className="flex-1 min-w-0"
                 />
-                <button
-                  type="button"
+                <Button
+                  variant="soft"
+                  tone="danger"
+                  size="sm"
                   onClick={() => removeWindow(w.id)}
                   disabled={disabled}
                   aria-label={t("settings.quietHoursRemove")}
-                  className="shrink-0 p-2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-danger hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="min-w-[44px] px-0"
                 >
                   <Trash2 size={18} aria-hidden="true" />
-                </button>
+                </Button>
               </div>
 
               {/* Uhrzeit-Form des Bausteins (0.1.37) statt des nativen
