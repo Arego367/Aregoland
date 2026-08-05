@@ -12,12 +12,30 @@ export interface TabOption<V extends string> {
   ariaLabel?: string;
 }
 
+/**
+ * Zwei Formen, beide hier definiert (0.1.35):
+ *
+ * * `full` (Vorgabe) — die Leiste hat eine EIGENE Zeile und teilt sie in gleich
+ *   breite Reiter (`flex-1`). So steht sie ueber dem Inhalt, den sie umschaltet.
+ * * `compact` — der Umschalter sitzt in einer Werkzeug-Leiste NEBEN anderen
+ *   Bedienteilen (Datums-Navigation, Suchfeld). Dann ist er so breit wie seine
+ *   Beschriftungen, nicht wie der Bildschirm: kein `flex-1`, knapperer
+ *   Innenabstand.
+ *
+ * Was sich zwischen den Formen NICHT aendert: 44 px Tap-Ziel, `text-sm`, die
+ * Reiter-Rollen und die Pfeiltasten-Bedienung. Knapper wird der Abstand — nie
+ * die Schrift und nie das Tap-Ziel.
+ */
+export type TabsSize = "full" | "compact";
+
 interface TabsProps<V extends string> {
   value: V;
   onChange: (v: V) => void;
   options: TabOption<V>[];
   /** Aria-Label fuer das gesamte Tab-List-Element (sonst weglassen, wenn ein sichtbares Label in der Naehe existiert). */
   ariaLabel?: string;
+  /** Form der Leiste (0.1.35). Vorgabe `full`. */
+  size?: TabsSize;
   /** Container-Klasse (Margins). */
   className?: string;
 }
@@ -38,8 +56,10 @@ export default function Tabs<V extends string>({
   onChange,
   options,
   ariaLabel,
+  size = "full",
   className,
 }: TabsProps<V>) {
+  const schmal = size === "compact";
   const activeIndex = Math.max(0, options.findIndex((o) => o.value === value));
 
   // Ein Tipp auf den schon aktiven Reiter meldet NICHTS (0.1.35). Sonst liegt
@@ -67,7 +87,14 @@ export default function Tabs<V extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={handleKey}
-      className={cn("flex gap-1 bg-surface rounded-xl p-1", className)}
+      className={cn(
+        "flex gap-1 bg-surface rounded-xl",
+        // Schmal sitzt die Leiste neben anderen Bedienteilen und darf die Zeile
+        // nicht fuellen: `inline-flex` haelt sie auf Inhaltsbreite, sonst
+        // streckte ein Flex-Elternteil sie wieder auf die volle Breite.
+        schmal ? "inline-flex p-0.5" : "p-1",
+        className,
+      )}
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -82,8 +109,12 @@ export default function Tabs<V extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => wechsleZu(opt.value)}
             className={cn(
-              "flex-1 inline-flex items-center justify-center gap-2",
-              "min-h-[44px] px-3 text-sm font-semibold rounded-lg",
+              "inline-flex items-center justify-center gap-2",
+              // Voll: gleich breite Reiter ueber die Zeile. Schmal: so breit wie
+              // die Beschriftung. Hoehe und Schriftgroesse bleiben in BEIDEN
+              // Formen gleich — geknappt wird nur der Innenabstand (0.1.35).
+              schmal ? "px-1" : "flex-1 px-3",
+              "min-h-[44px] text-sm font-semibold rounded-lg",
               "transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
               active

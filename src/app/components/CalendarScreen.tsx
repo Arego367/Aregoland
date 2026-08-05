@@ -2890,14 +2890,14 @@ export default function CalendarScreen({
           (Sektion „Räume-Termine im Alltag"). Header-Toolbar bleibt aufgeräumt:
           Plus, Heute, Suche, Avatar. */}
 
-      {/* Kopf-Zeile: ZWEI Zeilen, und zwar gewollt (0.1.35 — „Die Leiste bekommt
-          eine eigene Zeile, sie wird nicht schmal gemacht"). Oben die
-          Reiter-Leiste über die volle Breite, darunter die Datums-Steuerung.
-          Gemessen: die Leiste braucht 221 px, zusammen mit der Datums-Gruppe
-          passt das auf keiner verbreiteten Handy-Breite in eine Zeile. Statt
-          das per `flex-wrap` als Umbruch aussehen zu lassen, sind es jetzt zwei
-          saubere Zeilen. */}
-      <div className="px-1 pt-2 pb-2 flex flex-col gap-1 bg-background">
+      {/* Kopf-Zeile: EINE Zeile — links der Ansichts-Umschalter, rechts die
+          Datums-Steuerung; `flex-wrap` bricht die Datums-Gruppe nur dort um, wo
+          der Platz wirklich nicht reicht. Möglich wird das durch die schmale
+          Form der Reiter-Leiste (0.1.35, `size="compact"`): sie ist so breit
+          wie ihre Beschriftungen statt wie der Bildschirm. Die volle Form hatte
+          hier über die ganze Breite gestanden und die Datums-Gruppe in eine
+          halbleere zweite Zeile gedrückt. */}
+      <div className="px-1 pt-2 pb-2 flex flex-wrap items-center justify-between gap-1 bg-background">
         {/* Ansicht wählen — Reiter-Leiste (0.1.35). Vorher ein seiten-eigener
             Segment-Block (`divide-x`, eigene Rundung, `text-xs`) ohne
             Pfeiltasten-Bedienung und ohne Reiter-Rollen; der Katalog lässt
@@ -2912,6 +2912,7 @@ export default function CalendarScreen({
             Aufklapper darunter, und genau der war der Grund, warum der
             unsichtbare Doppel-Tipp nicht mehr der einzige Weg sein musste. */}
         <Tabs<View>
+          size="compact"
           value={view}
           onChange={(v) => { setView(v); setShowDaysTabMenu(false); setShowYearPicker(false); }}
           ariaLabel={t('calendar.viewSwitchLabel')}
@@ -2922,14 +2923,10 @@ export default function CalendarScreen({
           ]}
         />
 
-        {/* Datums-Steuerung — ZWEITE Zeile, „Heute" links, die Navigation rechts.
-            Vorher stand sie neben der Reiter-Leiste in einer `flex-wrap`-Zeile und
-            fiel auf jeder Handy-Breite als Umbruch nach unten: ein 221-px-Block
-            mit einem Loch daneben. Zweizeilig ist der Kopf so oder so (0.1.35 —
-            die Leiste wird nicht schmal gemacht), also sind es jetzt zwei
-            gewollte Zeilen. „Heute" ist eine flache Pille; Datum in gleicher
-            Typo; Pfeile flach ohne Ballon (NAV_ARROW_CLS). */}
-        <div className="flex items-center justify-between gap-0.5">
+        {/* Datums-Steuerung — rechte Gruppe derselben Zeile: „Heute", dann die
+            Navigation. „Heute" ist eine flache Pille; Datum in gleicher Typo;
+            Pfeile flach ohne Ballon (NAV_ARROW_CLS). */}
+        <div className="flex items-center gap-0.5">
         <button
           type="button"
           onClick={goToday}
