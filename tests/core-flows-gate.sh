@@ -442,6 +442,26 @@ SMOKE_TESTS=(
   # "ohne Lebenszeichen" in den Zeitraum-Topf -> 5 rot; Tombstone weggelassen ->
   # 1 rot. Ohne Browser (~2 s).
   tests/space-member-cleanup.smoke.mjs
+  # KONTO — Abschied beim Loeschen (903): Wer sein Konto loescht, verabschiedet
+  # sich vorher bei allem, woran es haengt. Das Wesentliche ist die EINE
+  # Anmelde-Stelle (`account-farewell.ts`): wer spaeter eine neue Sache baut,
+  # traegt sie dort ein und muss nirgends sonst dran denken. Genau das verrottet
+  # lautlos — ein Kanal, der aus der Liste faellt, faellt niemandem auf, weil
+  # das Loeschen ja trotzdem funktioniert. Der Test nagelt fest:
+  #   (1) Kontakte UND Haeuser sind angemeldet.
+  #   (2) Ein werfender Kanal haelt die anderen nicht auf, und ein HAENGENDER
+  #       blockiert nicht ewig — sonst hielte ein nicht antwortender Netz-Aufruf
+  #       das Loeschen des eigenen Kontos unbegrenzt auf.
+  #   (3) Die Haus-Seite ist der vorhandene Entfernungs-Tombstone (erreicht ueber
+  #       den Roster-Merge auch die, die gerade offline waren) und laesst
+  #       Gruender-Haeuser aus (dort wird der Tombstone verworfen, Senden waere
+  #       wirkungslos). Gegen den ECHTEN `mergeSpaceRoster` geprueft, nicht nur
+  #       gegen die gebaute Nutzlast.
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
+  # rot): Gruender-Ausnahme raus -> 1 rot; Tombstone weggelassen -> 3 rot;
+  # Fehler-Auffangen je Kanal raus -> 1 rot. Ohne Browser, ~7 s (davon 6 s die
+  # echte Kappungs-Messung).
+  tests/account-farewell.smoke.mjs
   # HAUS — Anzeigename im Mitglieder-Tab (Support #89): Der Roster-Eintrag traegt
   # sehr oft keinen brauchbaren Namen (namenloses Konto schickt seine Geraete-ID
   # als displayName mit; ein privates Konto ohne Verzeichnis-Eintrag schickt gar

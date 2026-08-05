@@ -197,7 +197,8 @@ import { useDeviceRevocationWatch } from "@/app/hooks/use-device-revocation-watc
 import { POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED } from "@/app/auth/device-revocation";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
-import { useProfileBroadcast, broadcastAccountDeletion } from "@/app/hooks/use-profile-broadcast";
+import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
+import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
 
@@ -1260,12 +1261,13 @@ export default function App() {
   const triggerAccountAutoReset = useCallback(async () => {
     if (autoResetTriggered.current) return;
     autoResetTriggered.current = true;
-    // Aufgabe 74: Auch auf dem Auto-Reset-Pfad (dieses Gerät erfährt, dass das
-    // Konto serverseitig gelöscht wurde) den noch verbundenen Kontakten die
-    // Löschung über den profile_share-Kanal melden — erreicht Kontakte, die beim
-    // Auslösen auf einem anderen Gerät offline waren. Vor disconnect/Wipe und
-    // awaitbar, damit die Nachrichten den DataChannel verlassen.
-    try { await broadcastAccountDeletion(manager, identity?.deviceId); } catch { /* Best-Effort */ }
+    // Aufgabe 74 / 903: Auch auf dem Auto-Reset-Pfad (dieses Gerät erfährt, dass
+    // das Konto serverseitig gelöscht wurde) verabschieden — bei ALLEM, woran
+    // das Konto hängt (Kontakte, Häuser, was später dazukommt). Die Liste der
+    // Kanäle steht an EINER Stelle (`account-farewell.ts`), hier wird nur
+    // ausgelöst. Vor disconnect/Wipe und awaitbar, damit die Nachrichten
+    // rausgehen; `sayFarewell` wirft nie und kappt sich selbst nach 6 s.
+    if (identity?.deviceId) await sayFarewell({ manager, myDeviceId: identity.deviceId });
     try { (window as any).__aregolandWs?.close?.(); } catch {}
     try { manager.disconnectAll(); } catch {}
     await wipeLocalAccount();
@@ -3164,11 +3166,12 @@ export default function App() {
           onResetAccount={async () => {
             // Aufgabe 19: Konto-Reset wipet alles und lädt neu — der Mount-Effect
             // erzeugt anschließend silent eine neue Identität.
-            // Aufgabe 74: VOR dem Wipe den verbundenen Kontakten die Konto-Löschung
-            // über denselben profile_share-Lösch-Kanal wie 69a melden (mit Grund
-            // 'account_deleted'). Awaiten, damit die Nachrichten den DataChannel
-            // verlassen, bevor wir trennen und neu laden.
-            try { await broadcastAccountDeletion(manager, identity?.deviceId); } catch { /* Best-Effort, Reset läuft trotzdem */ }
+            // Aufgabe 74 / 903: VOR dem Wipe bei allem verabschieden, woran das
+            // Konto hängt — Kontakte, Häuser, und was später dazukommt. Welche
+            // Kanäle das sind, steht an EINER Stelle (`account-farewell.ts`);
+            // hier wird nur ausgelöst. Danach ist alles lokal weg, es gäbe
+            // nichts mehr, wovon man sich verabschieden könnte.
+            if (identity?.deviceId) await sayFarewell({ manager, myDeviceId: identity.deviceId });
             manager.disconnectAll();
             localStorage.clear();
             sessionStorage.clear();

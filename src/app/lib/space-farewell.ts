@@ -1,0 +1,115 @@
+/**
+ * Abschied vom Haus — „ich bin weg, tschüss".
+ *
+ * Wer sein Konto löscht, verabschiedet sich vorher bei allem, woran er hängt
+ * (Aras, Deckblatt 903). Für Kontakte lief das schon; hier ist die Haus-Seite.
+ * Angemeldet wird der Kanal an der EINEN Stelle: `account-farewell.ts`.
+ *
+ * **Der Abschied ist der vorhandene Entfernungs-Tombstone** (`removedMembers`,
+ * Card 6.23), kein neuer Nachrichtentyp: das Gerät schickt jedem Mitglied einen
+ * ganz normalen Haus-Sync, in dem es selbst nicht mehr im Roster steht und ein
+ * Tombstone auf die eigene Geräte-ID sitzt. Das hat drei Vorteile gegenüber
+ * einer eigenen „ich gehe"-Nachricht:
+ *
+ * - Der Tombstone **reist im Roster-Merge weiter**. Wer im Moment des
+ *   Abschieds offline war, erfährt es später von einem anderen Mitglied —
+ *   ohne dass irgendetwas auf dem Server liegen bleibt.
+ * - Ein alter Peer-Stand kann den Weggegangenen **nicht wiederbeleben** (genau
+ *   dafür gibt es den Tombstone).
+ * - Kein Empfangs-Code nötig: jedes bestehende Gerät versteht ihn schon.
+ *
+ * **Häuser, in denen ich Gründer bin, werden ausgelassen.** Ein Tombstone auf
+ * den Gründer wird beim Empfänger verworfen — ein Haus verliert seinen Gründer
+ * nie per Tombstone (`mergeSpaceRoster`), sonst könnte ein Mit-Mitglied ein
+ * ganzes Haus enthaupten. Für diesen Fall gibt es die Erbfolge: entweder
+ * server-getrieben nach einem Hard-Delete (Card 6.72) oder nach Ablauf der
+ * Inaktivitäts-Frist über das ausbleibende Lebenszeichen (Card 6.26/6.81).
+ * Hier etwas zu senden wäre wirkungslos — und ein Weg, der es doch könnte,
+ * bräuchte eine Unterschrift, sonst behauptet jeder „der Gründer ist weg".
+ *
+ * **Best-Effort, mit Absicht.** Erreicht wird nur, wer gerade erreichbar ist;
+ * beim automatischen Aufräumen nach 180/365 Tagen läuft gar kein Gerät mehr,
+ * das tschüss sagen könnte. Das ist gewollt und kein Fehler — es gibt dafür
+ * keinen Server-Puffer (eiserne Regel). Die Lücke fängt das Lebenszeichen ab:
+ * wer sich nicht verabschieden konnte, fällt dem Gründer irgendwann als „seit
+ * Monaten nicht mehr hier" auf (Card 6.81/6.82).
+ */
+
+import { SpaceVersionStore } from '@/app/lib/gossip';
+import { sendSpaceSync } from '@/app/lib/spaces-api';
+import {
+  AREGOLAND_OFFICIAL_ID,
+  addRemovedMember,
+  buildSyncPayload,
+  loadSpaces,
+  type Space,
+} from '@/app/lib/spaces-domain';
+
+/** Ein Haus, von dem sich dieses Gerät verabschieden kann. */
+export interface SpaceFarewellPlan {
+  spaceId: string;
+  /** Der Haus-Stand OHNE mich, mit Tombstone auf meine Geräte-ID. */
+  space: Space;
+  /** An wen der Abschied geht (alle übrigen Mitglieder, ohne mich). */
+  recipients: string[];
+}
+
+/**
+ * Rechnet aus, von welchen Häusern sich dieses Gerät verabschiedet und wie der
+ * Stand aussieht, den die anderen bekommen. Reine Rechnung — kein Senden.
+ *
+ * Ausgelassen werden: das offizielle Haus (kein echter Roster), Häuser ohne
+ * eigene Mitgliedschaft, Häuser ohne weitere Mitglieder (niemand da, dem man
+ * tschüss sagen könnte) und Häuser, in denen ich Gründer bin (Begründung am
+ * Modul-Kopf).
+ */
+export function planSpaceFarewell(spaces: readonly Space[], myDeviceId: string, nowMs = Date.now()): SpaceFarewellPlan[] {
+  if (!myDeviceId) return [];
+  const stamp = new Date(nowMs).toISOString();
+  const plans: SpaceFarewellPlan[] = [];
+  for (const space of spaces) {
+    if (!space?.id || space.id === AREGOLAND_OFFICIAL_ID) continue;
+    const members = space.members ?? [];
+    const me = members.find(m => m?.deviceId === myDeviceId);
+    if (!me) continue;
+    // Gründer: der Tombstone würde beim Empfänger ohnehin verworfen.
+    if (space.founderId === myDeviceId || me.role === 'founder') continue;
+    const recipients = members
+      .map(m => m?.deviceId)
+      .filter((id): id is string => !!id && id !== myDeviceId && id !== 'aregoland');
+    if (recipients.length === 0) continue;
+    plans.push({
+      spaceId: space.id,
+      space: {
+        ...space,
+        members: members.filter(m => m?.deviceId !== myDeviceId),
+        removedMembers: addRemovedMember(space.removedMembers, myDeviceId, stamp),
+      },
+      recipients,
+    });
+  }
+  return plans;
+}
+
+/**
+ * Verabschiedet sich bei allen Häusern. Wird von `sayFarewell`
+ * (`account-farewell.ts`) gerufen, nicht direkt.
+ *
+ * Die Space-Version wird HOCHGEZÄHLT, bevor der Stand gebaut wird: ein Austritt
+ * ist eine echte Roster-Änderung, und mit frischer Version läuft sie beim
+ * Empfänger über den normalen Annahme-Pfad statt nur über den
+ * Versions-Gate-Bypass.
+ */
+export async function saySpaceFarewell(myDeviceId: string): Promise<void> {
+  const plans = planSpaceFarewell(loadSpaces(), myDeviceId);
+  const sends: Promise<unknown>[] = [];
+  for (const plan of plans) {
+    const myRole = (loadSpaces().find(s => s.id === plan.spaceId)?.members ?? [])
+      .find(m => m.deviceId === myDeviceId)?.role ?? 'guest';
+    SpaceVersionStore.increment(plan.spaceId, myDeviceId, myRole);
+    for (const recipient of plan.recipients) {
+      sends.push(sendSpaceSync(recipient, buildSyncPayload(plan.space, recipient)).catch(() => {}));
+    }
+  }
+  await Promise.all(sends);
+}
