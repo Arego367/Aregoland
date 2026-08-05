@@ -1616,6 +1616,24 @@ PLAYWRIGHT_TESTS=(
   # aus attachCount entfernt, aria-label am Toggle entfernt → je rot,
   # zurueckgedreht → gruen.
   tests/support-attach-settings.spec.ts
+  # SUPPORT — Anhang OHNE MIME-Typ (34/651a, eingetragen mit 993). Der Android-
+  # System-Picker liefert content://-URIs, deren MIME der WebView oft nicht
+  # aufloest (File.type === ""). Genau dieser Fall brach schon einmal: das Foto
+  # verschwand beim Anhaengen still, ohne Fehler — die Oberflaeche sieht dabei
+  # normal aus, es meldet sich niemand. Zwei Stellen muessen zusammen halten und
+  # sind je fuer sich brechbar: kein erneuter MIME-Filter beim Auswaehlen, und im
+  # Sende-Weg der Ersatz des fehlenden MIME (Foto -> image/png, Video an der
+  # Endung -> video/mp4). Sonst geht der Anhang mit leerem Content-Type raus und
+  # kommt am Anliegen nicht als Bild an. Nichts sonst deckt das ab — und auf
+  # Android faellt es erst beim Nutzer auf. Der Test rendert den echten
+  # SupportChatTab (Mount-Helfer), baut die Datei IM Browser (Playwrights
+  # setInputFiles wuerde den MIME aus dem Namen ableiten und genau am Pruefziel
+  # vorbeilaufen) und faengt den dreistufigen Sende-Weg ab. Ohne WebRTC → ~8 s.
+  # Gegenproben vor dem Eintragen: MIME-Filter im Auswahl-Handler wieder
+  # eingebaut → beide rot; `f.type ||`-Ersatz im Sende-Weg entfernt → beide rot;
+  # Endungs-Erkennung in isVideoFile entfernt → Video rot; je zurueckgedreht →
+  # gruen.
+  tests/support-attach.spec.ts
   # SUPPORT — endgueltig abgeschlossenes Anliegen ist schreibgeschuetzt (990).
   # Hier stehen sich ZWEI Anforderungen gegenueber, und beide brechen still — die
   # Seite sieht in jedem Fall normal aus. Ein Anliegen, das nach der Team-Antwort

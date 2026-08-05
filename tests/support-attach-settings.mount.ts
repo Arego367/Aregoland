@@ -1,5 +1,7 @@
 /**
- * Test-Helfer zu `support-attach-settings.spec.ts`. Liegt bewusst unter tests/
+ * Test-Helfer zu `support-attach-settings.spec.ts` und `support-attach.spec.ts`
+ * (beide rendern denselben Support-Chat, nur mit unterschiedlichem Prüfziel —
+ * Beilegen-Schalter dort, Anhang ohne MIME-Typ hier). Liegt bewusst unter tests/
  * (nicht src/), wird aber vom Vite-Dev-Server ausgeliefert und transformiert — so
  * lösen sich die nackten Import-Namen (react, @/…) wie im echten App-Code auf. Nur
  * der Dev-Server lädt das; in den Produktions-Build geht es nicht ein.
