@@ -83,17 +83,20 @@ interface AppHeaderProps {
  * Ergebnis, dass der Inhalt je nach Seite unterschiedlich weit unter der
  * Trennlinie begann. Jetzt eine Stelle; wer sie ändert, ändert sie überall.
  *
- * `pt-3` ist Tailwinds Abstands-Einheit und leitet aus `--spacing` ab (0.1.2) —
- * die Dichte-Einstellung des Nutzers nimmt den Abstand also mit, statt an einer
- * harten Pixelzahl vorbeizulaufen. Bei normaler Dichte sind das 12 px statt der
- * bisherigen 16.
+ * `pt-3` ist eine Abstands-Stufe; die rechnen ohnehin aus der Dichte-Rolle
+ * (`--spacing`, 0.1.2), die Einstellung des Nutzers nimmt den Abstand also mit.
+ * Das galt schon für das abgelöste `p-4` — verboten ist nicht die Stufe,
+ * sondern die freie Pixelzahl (`pt-[13px]`). Bei normaler Dichte sind es jetzt
+ * 12 px statt der bisherigen 16.
  *
  * Gilt für den **scrollenden Seiten-Körper** (`flex-1 overflow-y-auto`), und
  * nur OBEN. Links, rechts und unten bleibt jede Seite bei dem, was sie hat —
  * der untere Rand war ausdrücklich nicht Teil des Auftrags. Werkzeug- und
  * Such-Leisten direkt unter dem Kopf behalten ebenfalls ihre eigene, oben und
  * unten gleiche Polsterung: sie sind Kopf-Zubehör, nicht der Inhalt, und eine
- * einseitig geänderte Leiste stünde schief.
+ * einseitig geänderte Leiste stünde schief. Woran man sie erkennt (0.1.1): eine
+ * Leiste, die den Inhalt darunter UMSCHALTET oder FILTERT, gehört zum Kopf;
+ * eine Fläche, die SELBST Inhalt zeigt, ist der Körper.
  */
 export const SCREEN_BODY_TOP = "pt-3";
 
