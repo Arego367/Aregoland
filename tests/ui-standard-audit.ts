@@ -162,6 +162,33 @@ function isDisabled(el: Element): boolean {
 }
 
 /**
+ * Reine Deko — steckt in einem Teilbaum, den ein `aria-hidden="true"` weiter
+ * OBEN schon von der Sprachausgabe ausgenommen hat.
+ *
+ * `isHidden` sieht nur das Element selbst. Ein Icon-Slot ist aber typischerweise
+ * `<span aria-hidden="true"><span class="text-base">🎄</span></span>`: der
+ * aeussere Span traegt die Markierung, gemessen wird der innere — und der faellt
+ * durch, obwohl er fuer die Sprachausgabe gar nicht existiert.
+ *
+ * Fuer den KONTRAST ist das ein Scheinbefund, und zwar doppelt: der Mindestwert
+ * aus WCAG 1.4.3 gilt fuer TEXT, nicht fuer Zierrat, und bei einem Emoji misst
+ * er ohnehin die falsche Sache — ein Emoji wird als eigener Farb-Glyph
+ * gezeichnet, die `color`-Eigenschaft faerbt es gar nicht. Gemeldet wurde also
+ * der Kontrast einer Farbe, die man auf dem Schirm nirgends sieht.
+ *
+ * BEWUSST nur im Kontrast-Durchgang. Bei Tap-Ziel und Namen bleibt so ein
+ * Element scharf gestellt: ein BEDIENELEMENT unter `aria-hidden` ist kein
+ * Scheinbefund, sondern ein echter Fehler (fuer die Sprachausgabe unerreichbar)
+ * — den darf diese Ausnahme nicht zudecken.
+ */
+function isDecorative(el: Element): boolean {
+  for (let n: Element | null = el.parentElement; n; n = n.parentElement) {
+    if (n.getAttribute('aria-hidden') === 'true') return true;
+  }
+  return false;
+}
+
+/**
  * Ein `<a>` mitten im Fliesstext ist kein eigenstaendiges Tap-Ziel (WCAG 2.5.8,
  * Ausnahme „inline"). Sonst meldet jeder Link in einem Satz 20 px Hoehe.
  */
@@ -317,7 +344,7 @@ export function auditPortals(): AuditResult {
       // Nur Blatt-Knoten mit eigenem Text: sonst wird derselbe Satz einmal pro
       // Eltern-Ebene gemeldet, mit der Farbe der falschen Ebene.
       if (!text || el.children.length > 0) continue;
-      if (isHidden(el) || isDisabled(el)) continue;
+      if (isHidden(el) || isDisabled(el) || isDecorative(el)) continue;
       const cs = getComputedStyle(el);
       const bg = backgroundOf(el, toRgb);
       // Deckkraft der ganzen Kette (opacity-80 usw.) auf die Schrift anrechnen.

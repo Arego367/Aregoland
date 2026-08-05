@@ -5356,6 +5356,7 @@
     "timetableRoomPlaceholder": "z.B. A104",
     "timetableStart": "Beginn",
     "timetableEnd": "Ende",
+    "timetableWeekdayLabel": "Wochentag anzeigen",
     "timetableStatusLabel": "Status",
     "timetableSubTeacher": "Vertretungslehrer",
     "timetableSubTeacherPlaceholder": "z.B. Herr Schmidt",

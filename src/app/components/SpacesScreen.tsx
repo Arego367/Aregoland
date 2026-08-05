@@ -11843,22 +11843,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
                   </div>
 
-                  {/* Weekday selector */}
-                  <div className="flex gap-1.5">
-                    {WEEKDAYS.map(wd => (
-                      <button
-                        key={wd.key}
-                        onClick={() => setTimetableDay(wd.key)}
-                        className={`flex-1 py-2 rounded-lg text-xs font-medium border transition-all ${
-                          timetableDay === wd.key
-                            ? "border-icon-indigo bg-icon-indigo-soft text-icon-indigo"
-                            : "border-line bg-surface text-fg-muted hover:border-line"
-                        }`}
-                      >
-                        {wd.short}
-                      </button>
-                    ))}
-                  </div>
+                  {/* Weekday selector — EIN Tag aus fünf, also Auswahl-Pillen. */}
+                  <ChoicePills
+                    options={WEEKDAYS.map(wd => ({ value: String(wd.key), label: wd.short }))}
+                    value={String(timetableDay)}
+                    onChange={v => setTimetableDay(Number(v))}
+                    ariaLabel={t('spaces.timetableWeekdayLabel')}
+                  />
 
                   {/* Entry list */}
                   {entries.length === 0 ? (
@@ -12067,18 +12058,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   </div>
                                   <div>
                                     <label className="text-xs text-fg-muted mb-1 block">{t('spaces.schoolHolidayTypeLabel')}</label>
-                                    <div className="flex gap-1.5">
-                                      {(["holiday", "closure", "teacher_day"] as const).map(tp => (
-                                        <button key={tp} type="button" onClick={() => setHdType(tp)}
-                                          className={`flex-1 py-2 rounded-lg text-xs font-medium border transition-all ${
-                                            hdType === tp
-                                              ? "border-icon-indigo bg-icon-indigo-soft text-icon-indigo"
-                                              : "border-line bg-surface text-fg-muted"
-                                          }`}>
-                                          {hdTypeIcon(tp)} {t(`spaces.schoolHolidayType_${tp}`)}
-                                        </button>
-                                      ))}
-                                    </div>
+                                    {/* Auswahl-KARTEN, keine Pillen: „Pädagogischer
+                                        Tag" sprengt auf Handy-Breite jede einzeilige
+                                        Pillen-Reihe (Breiten-Regel in 0.1.15). */}
+                                    <RadioCardGroup
+                                      options={(["holiday", "closure", "teacher_day"] as const).map(tp => ({
+                                        value: tp,
+                                        label: t(`spaces.schoolHolidayType_${tp}`),
+                                        icon: <span className="text-base leading-none">{hdTypeIcon(tp)}</span>,
+                                      }))}
+                                      value={hdType}
+                                      onChange={setHdType}
+                                      ariaLabel={t('spaces.schoolHolidayTypeLabel')}
+                                    />
                                   </div>
                                 </div>
                                 <div className="flex gap-2 pt-1">
@@ -12441,25 +12433,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             {/* Status selector */}
                             <div>
                               <label className="text-xs text-fg-muted mb-1 block">{t('spaces.timetableStatusLabel')}</label>
-                              <div className="flex gap-1.5">
-                                {(["normal", "cancelled", "substitution"] as const).map(s => (
-                                  <button
-                                    key={s}
-                                    type="button"
-                                    onClick={() => setTtStatus(s)}
-                                    aria-pressed={ttStatus === s}
-                                    className={`flex-1 min-h-[44px] py-2 rounded-lg text-xs font-medium border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                                      ttStatus === s
-                                        ? s === "normal" ? "border-accent bg-accent-soft text-accent"
-                                          : s === "cancelled" ? "border-danger bg-danger-soft text-danger"
-                                          : "border-warning bg-warning-soft text-warning"
-                                        : "border-line bg-surface text-fg-muted"
-                                    }`}
-                                  >
-                                    {statusLabel(s)}
-                                  </button>
-                                ))}
-                              </div>
+                              {/* Drei kurze Beschriftungen, eine Wahl — Auswahl-Pillen.
+                                  Die frueheren drei Bedeutungs-Farben (accent/danger/
+                                  warning) fallen dabei bewusst weg: „ausgewaehlt" hat
+                                  app-weit EINE Farbe (0.1.15), und was der Eintrag
+                                  bedeutet, sagt sein Wort — nicht die Faerbung. Am
+                                  fertigen Eintrag bleibt das Schildchen farbig. */}
+                              <ChoicePills
+                                options={(["normal", "cancelled", "substitution"] as const).map(s => ({
+                                  value: s,
+                                  label: statusLabel(s),
+                                }))}
+                                value={ttStatus}
+                                onChange={setTtStatus}
+                                ariaLabel={t('spaces.timetableStatusLabel')}
+                              />
                             </div>
 
                             {/* Substitution fields */}
