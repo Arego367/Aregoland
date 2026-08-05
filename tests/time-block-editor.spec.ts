@@ -69,7 +69,19 @@ test('Anlegen bleibt der eine sichtbare Weg', async ({ page }) => {
 
   // Er klappt die Anlege-Form auf — der Weg führt also wirklich zum Ziel.
   await add.click();
-  await expect(page.getByLabel('z.B. Arbeit, Pilates, Schule…')).toBeVisible();
+
+  // Gesucht wird über die SICHTBARE Beschriftung „Name". Der Beispieltext
+  // („z.B. Arbeit, Pilates, Schule…") ist seit 0.1.37 nur noch Platzhalter und
+  // nicht mehr die Beschriftung — daran suchte dieser Test vorher und fand
+  // nichts mehr. Ein Feld „Name" hat aber auch der aufgeklappte Editor eines
+  // bestehenden Blocks, darum eng auf die Anlege-Karte eingegrenzt: sie ist der
+  // innerste Kasten, der die Überschrift „Zeitblock hinzufügen" UND den Knopf
+  // trägt, der den Block wirklich anlegt.
+  const anlegeForm = page.getByRole('dialog').locator('div')
+    .filter({ has: page.getByText('Zeitblock hinzufügen', { exact: true }) })
+    .filter({ has: page.getByRole('button', { name: '+ Zeitblock hinzufügen' }) })
+    .last();
+  await expect(anlegeForm.getByLabel('Name', { exact: true })).toBeVisible();
 });
 
 test('Schließen über das X im Kopf — Name, Tap-Ziel, Tastatur', async ({ page }) => {

@@ -1272,6 +1272,30 @@ PLAYWRIGHT_TESTS=(
   #       Test 4 rot; beides zurueckgedreht -> gruen. Ohne Browser-Anmeldung und
   #       ohne WebRTC -> ~13 s, deterministisch.
   tests/event-duration.spec.ts
+  # VERWALTUNGS-BLATT — die Sheet-Huelle EntityManagerSheet.tsx traegt SECHS
+  #       Verwalter im Alltag (Termine, Aufgaben, Listen, Zeitbloecke,
+  #       Geburtstage, Termin-Anfragen); geprueft wird sie am Zeitblock-Editor
+  #       (5 Alltag Modul.md 5.10). Anlass war Support #90: unten stand ein
+  #       blauer "Fertig"-Knopf, der nur schliesst — er sah aus wie die
+  #       Haupt-Aktion, wurde gedrueckt, und der Zeitblock wurde nie angelegt.
+  #       Genau die "leise kaputt"-Klasse: am Bild sieht man einem Knopf nicht
+  #       an, dass er nichts tut. Geprueft: kein beschrifteter Fuss-Knopf, der
+  #       bloss schliesst (0 App Modul.md 0.1.8), der Anlege-Weg klappt die Form
+  #       wirklich auf und ihr Namensfeld traegt die SICHTBARE Beschriftung
+  #       (0.1.37), und das X im Kopf hat Screenreader-Namen, 44x44 px (EAA) und
+  #       loest per Enter aus (WCAG 2.1.1).
+  #       Gegenprobe vor dem Eintragen: Fuss-Knopf "Fertig" wieder eingebaut ->
+  #       Test 1 rot; Beschriftung des Namensfeldes entfernt -> Test 2 rot;
+  #       Anlege-Form klappt nicht mehr auf -> Test 2 rot; 44-px-Mindestmass am X
+  #       entfernt -> Test 3 rot; alles zurueckgedreht -> gruen. Ohne
+  #       Browser-Anmeldung und ohne WebRTC -> ~5 s, deterministisch.
+  #
+  #       Stand vorher: die Datei lief in KEINEM Lauf mit und war dadurch still
+  #       rot (der Anlege-Test suchte das Namensfeld noch am Platzhalter, den der
+  #       0.1.37-Umbau zur echten Beschriftung gemacht hat). Genau der Grund, aus
+  #       dem sie jetzt hier steht — ein Pruefwerkzeug, das nie scharf laeuft,
+  #       verrottet.
+  tests/time-block-editor.spec.ts
   # ENTWUERFE IM ECHTEN BROWSER — die Haelfte von Support #91, die man am Code
   #       NICHT sieht: ob getippter Text einen Neuaufbau der Oberflaeche wirklich
   #       uebersteht. Faehrt den Ticket-Fall ab (tippen → App in den Hintergrund →
