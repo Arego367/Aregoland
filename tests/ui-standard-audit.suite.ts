@@ -77,11 +77,64 @@ interface Measurement {
 }
 
 /**
- * Ein Schritt auf dem Weg zum Dialog — Auswahl-Pfad zum Druecken, oder ein Feld
- * mit dem Text, der hineingehoert (Spiegel von `AuditStep` in
- * `ui-standard-audit.base.ts`).
+ * Ein Schritt auf dem Weg zum Dialog — Auswahl-Pfad zum Druecken, ein Feld mit
+ * dem Text, der hineingehoert, oder etwas, das lange gehalten werden muss
+ * (Spiegel von `AuditStep` in `ui-standard-audit.base.ts`).
  */
-type AuditStep = string | { fill: string; text: string };
+type AuditStep = string | { fill: string; text: string } | { hold: string };
+
+/**
+ * Wie lange ein Finger liegen bleibt, bis das Halte-Menue aufgeht.
+ *
+ * Das Menue-Primitiv wartet 700 ms; die 100 ms Zugabe sind der Puffer, damit
+ * ein langsamer Lauf nicht knapp darunter landet und der Fall stumm leer bleibt.
+ */
+const HALTE_DAUER = 800;
+
+/**
+ * Lange DRUECKEN — der Ausloeser des Halte-Menues (0.1.33), z.B. an einer
+ * Chat-Nachricht.
+ *
+ * Warum nicht einfach klicken: das Menue horcht auf `pointerdown` und startet
+ * dort eine Stoppuhr; erst wenn der Zeiger 700 ms LIEGEN BLEIBT, geht es auf.
+ * Ein Klick ist beides in einem Wimpernschlag, die Stoppuhr wird beim `pointerup`
+ * wieder geloescht — das Menue geht nie auf.
+ *
+ * Und `pointerType: 'touch'` ist nicht Beiwerk, sondern die Bedingung: das
+ * Primitiv startet die Stoppuhr AUSDRUECKLICH nur fuer Finger und Stift
+ * (`whenTouchOrPen`). Eine gehaltene Maustaste laesst es kalt — mit der Maus
+ * oeffnet man dasselbe Menue per Rechtsklick. Playwrights `mouse.down()` meldet
+ * sich als Maus und faellt darum durch; die Ereignisse gehen hier von Hand raus.
+ *
+ * Die Koordinaten sind echt (Mitte des Elements), nicht 0/0: das Menue haengt
+ * sich an den Druckpunkt, und aus der Ecke heraus haette es einen Platz, den es
+ * im echten Gebrauch nie hat — der Ueberlauf-Befund waere frei erfunden.
+ */
+async function halten(page: Page, selektor: string): Promise<void> {
+  const ziel = page.locator(`#${MOUNT_HOST} ${selektor}`).first();
+  let box: { x: number; y: number; width: number; height: number } | null = null;
+  try {
+    await ziel.scrollIntoViewIfNeeded({ timeout: 8_000 });
+    box = await ziel.boundingBox({ timeout: 8_000 });
+  } catch {
+    return; // wie beim Klick: den Fall aufgeben, nicht den Durchgang
+  }
+  if (!box) return;
+
+  const finger = {
+    pointerId: 1,
+    pointerType: 'touch',
+    isPrimary: true,
+    button: 0,
+    clientX: Math.round(box.x + box.width / 2),
+    clientY: Math.round(box.y + box.height / 2),
+  };
+  await ziel.dispatchEvent('pointerdown', { ...finger, buttons: 1 });
+  await page.waitForTimeout(HALTE_DAUER);
+  // Loslassen gehoert dazu: ein Finger, der nie hochgeht, laesst das Primitiv in
+  // einem halben Zustand zurueck, und der naechste Fall erbt ihn.
+  await ziel.dispatchEvent('pointerup', { ...finger, buttons: 0 });
+}
 
 /** Was eine Bereichs-Datei (`*.mount.ts`) im Browser bereitstellt. */
 interface MountModule {
@@ -135,6 +188,11 @@ async function measure(page: Page, modul: string, caseId: string, dark: boolean)
     // bleibt, bis etwas eingetippt ist („Kanal anlegen" tut ohne Namen gar
     // nichts) — der Dialog dahinter waere sonst unerreichbar, ohne dass es an
     // ihm laege.
+    if (typeof step !== 'string' && 'hold' in step) {
+      await halten(page, step.hold);
+      await page.waitForTimeout(500);
+      continue;
+    }
     if (typeof step !== 'string') {
       const feld = page.locator(`#${MOUNT_HOST} ${step.fill}`).first();
       try {

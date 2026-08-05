@@ -241,10 +241,10 @@ export function seedStorage(): void {
 }
 
 /**
- * Ein Schritt auf dem Weg zum Dialog: entweder ein Auswahl-Pfad zum Druecken
- * oder ein Feld, das erst gefuellt werden muss.
+ * Ein Schritt auf dem Weg zum Dialog: ein Auswahl-Pfad zum Druecken, ein Feld,
+ * das erst gefuellt werden muss, oder etwas, das lange GEHALTEN werden muss.
  */
-export type AuditStep = string | { fill: string; text: string };
+export type AuditStep = string | { fill: string; text: string } | { hold: string };
 
 /** Ein gemessener Fall. */
 export interface AuditCase {
@@ -267,6 +267,10 @@ export interface AuditCase {
    * FUELLEN (`{ fill, text }`) — noetig, wo der Knopf davor gesperrt bleibt, bis
    * etwas eingetippt ist: „Kanal anlegen" prueft `channelName.trim()` und tut
    * ohne Namen gar nichts, der Dialog dahinter waere sonst unerreichbar.
+   *
+   * Oder etwas lange HALTEN (`{ hold }`) — der Ausloeser des Halte-Menues
+   * (0.1.33). Ein Klick oeffnet es NICHT: es horcht auf einen Finger, der
+   * liegen bleibt.
    */
   open?: AuditStep[];
   /**
