@@ -12,8 +12,96 @@ import AddParticipantSheet from '@/app/components/AddParticipantSheet';
 import { EntityManagerSheet } from '@/app/components/EntityManagerSheet';
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
 import SpaceCloudTab from '@/app/components/SpaceCloudTab';
+import SpacesScreen from '@/app/components/SpacesScreen';
 
-import { makeCaseApi, IDENTITY, NOOP, SPACE, type AuditCases } from './ui-standard-audit.base';
+import { makeCaseApi, heute, IDENTITY, NAV, NOOP, SPACE, type AuditCases } from './ui-standard-audit.base';
+
+/**
+ * Die vier tief liegenden Dialoge des Haus-Schirms haengen NICHT an einer
+ * eigenen Komponente — sie stehen als Zustands-Zweige mitten im
+ * `SpacesScreen` (14 000 Zeilen). Gemessen werden sie darum am ganzen Schirm.
+ *
+ * Der Weg dorthin waere von Hand vier bis sechs Klicks lang (Haus-Liste →
+ * Haus → Reiter → Sektion → Knopf). Die ersten beiden nimmt der `deepLink` ab:
+ * dieselbe Eingangstuer, die die App aus einer Benachrichtigung heraus nutzt,
+ * springt direkt in Haus + Reiter. Der Rest bleibt echtes Klicken, damit die
+ * Bedingungen (Rechte, gesperrte Knoepfe) wirklich durchlaufen werden.
+ */
+function spacesScreen(deepLink?: { spaceId: string; tab?: string }) {
+  return React.createElement(SpacesScreen, { ...NAV, deepLink: deepLink ?? null, onShowToast: NOOP } as never);
+}
+
+/**
+ * Ein Haus mit UNTER-Raum. Nur so hat die Raum-Loeschung ueberhaupt ihre
+ * zweite Stufe: ohne Nachfahren loescht Stufe 1 direkt durch, mit Nachfahren
+ * fuehrt „Weiter" auf die Doppel-Bestaetigung.
+ *
+ * Steht hier und nicht in `SPACE` (Grund-Bestand): ein zusaetzlicher Raum
+ * wuerde sonst in jeden anderen Bereich durchschlagen, der dasselbe Haus
+ * benutzt.
+ */
+const SPACE_WITH_SUBROOM = {
+  ...SPACE,
+  rooms: [
+    ...SPACE.rooms,
+    {
+      id: 'room-2',
+      spaceId: 'space-1',
+      parentRoomId: 'room-1',
+      name: 'Spielecke',
+      creatorId: 'AL-TEST-SELBST-0001',
+      memberIds: ['AL-TEST-SELBST-0001'],
+      channels: [],
+      createdAt: '2026-01-06T08:00:00.000Z',
+    },
+  ],
+};
+
+/**
+ * Eine Buchungs-Vorlage MIT Anfrage — Grundlage der drei Buchungs-Faelle
+ * (Posteingang, Vorlage bearbeiten, Vorlage loeschen).
+ *
+ * Drei Bedingungen muessen zugleich stimmen, sonst steht die Karte gar nicht
+ * da: `createdBy` ist die eigene Kennung (nur der Ersteller sieht Stift,
+ * Muelleimer und Posteingang), `date` liegt hoechstens 30 Tage zurueck (aelteres
+ * raeumt `purgeExpiredTemplates` beim Aufschlagen des Hauses selbst weg) und es
+ * gibt mindestens eine Anfrage (ohne die fehlt der Posteingangs-Knopf).
+ */
+function seedBooking(): void {
+  const tmpl = {
+    id: 'booking-tpl-1',
+    spaceId: 'space-1',
+    title: 'Elternsprechtag',
+    createdBy: IDENTITY.deviceId,
+    date: heute(),
+    startTime: '14:00',
+    endTime: '15:00',
+    slotDuration: 15,
+    slotFlex: 'flexible',
+    breakBetween: 0,
+    maxBookingsPerMember: 2,
+    slots: [
+      { id: 'slot-1', templateId: 'booking-tpl-1', startTime: '14:00', endTime: '14:15', status: 'free' },
+      { id: 'slot-2', templateId: 'booking-tpl-1', startTime: '14:15', endTime: '14:30', status: 'free' },
+    ],
+    createdAt: '2026-03-01T09:00:00.000Z',
+  };
+  localStorage.setItem('aregoland_booking_templates', JSON.stringify([tmpl]));
+  localStorage.setItem(
+    'aregoland_booking_requests',
+    JSON.stringify([
+      {
+        id: 'booking-req-1',
+        templateId: 'booking-tpl-1',
+        requestedBy: 'AL-TEST-ANNA-0002',
+        preferredTimes: ['14:00', '14:15'],
+        message: 'Am liebsten gleich zu Beginn — danach muss ich weiter.',
+        status: 'pending',
+        createdAt: '2026-03-02T09:00:00.000Z',
+      },
+    ]),
+  );
+}
 
 export const CASES: AuditCases = {
   'haus/teilnehmer-blatt': {
@@ -64,6 +152,80 @@ export const CASES: AuditCases = {
         customRoleNames: ['Kassenwart'],
         canManage: true,
       } as never),
+  },
+
+  // ── Die vier Dialoge im SpacesScreen selbst ──
+
+  'haus/rollen-verwaltung': {
+    deck: '911',
+    // Einstellungen → Sektion „Rollen & Rechte" aufklappen → Mitglieder der
+    // Rolle. Die Sektion ist gegatet (`canSeeSection`/`canManageRoles`); die
+    // Test-Identitaet ist Gruenderin des Hauses und kommt darum durch.
+    open: ['button:has-text("Rollen & Rechte")', 'button:has-text("Mitglieder verwalten")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'settings' }),
+  },
+  'haus/raum-loeschen': {
+    deck: '911',
+    // Chats → Raum aufschlagen → „Raum löschen". Stufe 1 der Sicherheitsabfrage.
+    open: ['button:has-text("Wohnzimmer")', 'button:has-text("Raum löschen")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'chats' }),
+    seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_SUBROOM])),
+  },
+  'haus/raum-loeschen-doppelt': {
+    deck: '911',
+    // Wie oben, plus „Weiter" — Stufe 2 kommt nur, wenn Unter-Raeume dranhaengen.
+    open: ['button:has-text("Wohnzimmer")', 'button:has-text("Raum löschen")', 'button:has-text("Weiter")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'chats' }),
+    seed: () => localStorage.setItem('aregoland_spaces', JSON.stringify([SPACE_WITH_SUBROOM])),
+  },
+  'haus/buchungs-posteingang': {
+    deck: '911',
+    // Uebersicht → Vorlagen-Karte → „Anfragen". EXAKT auf den Text, nicht per
+    // `has-text`: „Termin anfragen" auf derselben Karte enthaelt das Wort auch
+    // und steht davor.
+    open: ['button:has(span:text-is("Anfragen"))'],
+    render: () => spacesScreen({ spaceId: 'space-1' }),
+    seed: seedBooking,
+  },
+  'haus/buchungs-slot-zuweisen': {
+    deck: '911',
+    // Der Zuweisungs-Zweig im Posteingang: erst die Anfrage annehmen, dann
+    // steht die Slot-Liste mit ihren eigenen Knoepfen im selben Blatt.
+    open: ['button:has(span:text-is("Anfragen"))', 'button:has-text("Annehmen")'],
+    render: () => spacesScreen({ spaceId: 'space-1' }),
+    seed: seedBooking,
+  },
+  'haus/vorlage-bearbeiten': {
+    deck: '911',
+    // Symbol-Knopf ohne Text — nur ueber `aria-label` zu treffen.
+    open: ['[aria-label="Vorlage bearbeiten"]'],
+    render: () => spacesScreen({ spaceId: 'space-1' }),
+    seed: seedBooking,
+  },
+  'haus/vorlage-loeschen': {
+    deck: '911',
+    open: ['[aria-label="Vorlage löschen"]'],
+    render: () => spacesScreen({ spaceId: 'space-1' }),
+    seed: seedBooking,
+  },
+  'haus/organigramm-mitglied': {
+    deck: '911',
+    // Organigramm → „Bearbeiten" → am Raum-Knoten „Mitglied zuweisen". Die
+    // beiden Organigramm-Blaetter sind die Tastatur-Alternative zum Ziehen mit
+    // der Maus; ohne den Bearbeiten-Modus stehen ihre Ausloeser gar nicht da.
+    open: ['button:has-text("Bearbeiten")', 'button:has-text("Mitglied zuweisen")'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'organigram' }),
+  },
+  'haus/organigramm-rolle': {
+    deck: '911',
+    open: ['button:has-text("Bearbeiten")', '[aria-label^="Rolle von"]'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'organigram' }),
+  },
+  'haus/schulferien': {
+    deck: '911',
+    // Stundenplan → „Ferien & Schließtage" → Plus. Symbol-Knopf ohne Text.
+    open: ['[aria-label="Eintrag hinzufügen"]'],
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'timetable' }),
   },
 };
 

@@ -291,13 +291,28 @@ export function auditPortals(): AuditResult {
   const layers = portalLayers();
   const viewportWidth = document.documentElement.clientWidth;
   const findings: Finding[] = [];
-  const seen = new Set<Element>();
+  // ZWEI Merklisten, nicht eine.
+  //
+  // Beide Durchgaenge merken sich, was sie schon hatten — sonst meldet eine
+  // geschachtelte Ebene (Menue in einem Dialog) dasselbe Element zweimal. Mit
+  // EINER gemeinsamen Liste frisst aber der Kontrast-Durchgang dem Tap-/Namens-
+  // Durchgang die Elemente weg: ein Knopf, der nur Text traegt und KEIN
+  // Kind-Element (`<Button>Abbrechen</Button>`), ist fuer den Kontrast ein
+  // Blatt-Knoten, landet in der Liste und wird danach uebersprungen.
+  //
+  // Folge, und die war teuer: Tap-Ziel und Screenreader-Name wurden an genau
+  // diesen Knoepfen NIE gemessen. Betroffen war jeder reine Text-Knopf — also
+  // beide Knoepfe jedes `ConfirmDialog` (0.1.8) und damit die haeufigste
+  // Dialog-Form der App. Nach aussen sah das nicht nach einem Fehler aus,
+  // sondern nach einem leeren Dialog: „Ebenen 1, Bedienelemente 0".
+  const seenContrast = new Set<Element>();
+  const seenInteractive = new Set<Element>();
   let interactives = 0;
 
   for (const layer of layers) {
     // --- 1. Kontrast --------------------------------------------------------
     for (const el of Array.from(layer.querySelectorAll('*'))) {
-      if (seen.has(el)) continue;
+      if (seenContrast.has(el)) continue;
       const text = (el.textContent ?? '').trim();
       // Nur Blatt-Knoten mit eigenem Text: sonst wird derselbe Satz einmal pro
       // Eltern-Ebene gemeldet, mit der Farbe der falschen Ebene.
@@ -327,13 +342,13 @@ export function auditPortals(): AuditResult {
           detail: `${ratio.toFixed(2)}:1 bei ${Math.round(size)}px${bold ? ' fett' : ''} (noetig ${need}:1)`,
         });
       }
-      seen.add(el);
+      seenContrast.add(el);
     }
 
     // --- 2./3. Tap-Ziel + Screenreader-Name ---------------------------------
     for (const el of Array.from(layer.querySelectorAll(INTERACTIVE))) {
-      if (seen.has(el)) continue;
-      seen.add(el);
+      if (seenInteractive.has(el)) continue;
+      seenInteractive.add(el);
       if (isProxyInput(el)) continue;
 
       // Auf nichts zusammengedrueckt. Ein Bedienelement, das zwar gezeichnet
