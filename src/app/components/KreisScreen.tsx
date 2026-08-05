@@ -1309,14 +1309,14 @@ function PocketMoneySection({
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-xl font-bold text-fg">{formatCents(balance)}</span>
             {canConfigure && (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={onConfigure}
-                className="min-h-[44px] px-2 text-xs font-semibold text-accent rounded-lg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 aria-label={t("kreis.pocketChangeAria", { name: childName })}
               >
                 {t("kreis.pocketChange")}
-              </button>
+              </Button>
             )}
           </div>
           <p className="text-xs text-fg-muted">{pocketRhythmLine(t, config)}</p>
@@ -1334,13 +1334,12 @@ function PocketMoneySection({
                   </span>
                 </div>
               ))}
-              <button
-                type="button"
-                onClick={onOpenLedger}
-                className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
+              {/* „Mehr zeigen" ist die leise Stufe (0.1.7): kein Akzent ohne
+                   Fläche — auf dem Handy gibt es kein Überfahren, dort bliebe
+                   nackte blaue Schrift ohne erkennbaren Knopf. */}
+              <Button variant="ghost" size="sm" block onClick={onOpenLedger} className="justify-start">
                 {t("kreis.pocketLedgerAll", { count: ledger.length })}
-              </button>
+              </Button>
             </div>
           )}
           {/* Schwebende Bargeld-Quittungen: das Kind bestätigt „erhalten". */}
@@ -1680,13 +1679,10 @@ function GroupAreaExtras({ title, icon, rows, moreCount, onOpenMore, addLabel, a
       </div>
       {rows.length > 0 && <div className="space-y-1">{rows}</div>}
       {moreCount > 0 && (
-        <button
-          type="button"
-          onClick={onOpenMore}
-          className="w-full py-2 min-h-[44px] text-xs font-semibold text-accent text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
+        /* Leise Stufe wie „Alle Buchungen zeigen" (0.1.7) — kein Akzent ohne Fläche. */
+        <Button variant="ghost" size="sm" block onClick={onOpenMore} className="justify-start">
           {t("kreis.childSharedMore", { count: moreCount })}
-        </button>
+        </Button>
       )}
       <button
         type="button"
@@ -1969,13 +1965,12 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce }: {
                 )}
               </span>
               {!claimed ? (
-                <button
-                  type="button"
-                  onClick={() => claim(it.id, true)}
-                  className="shrink-0 min-h-[44px] px-2.5 text-xs font-semibold text-accent hover:bg-accent-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
-                >
+                /* Echte Neben-Aktion an der Zeile → grauer Standard-Knopf
+                   (0.1.7). Vorher Akzent-Schrift, die erst beim Überfahren eine
+                   Fläche bekam — auf dem Handy also nie. */
+                <Button variant="secondary" size="sm" onClick={() => claim(it.id, true)}>
                   {t("kreis.bringClaim")}
-                </button>
+                </Button>
               ) : mine ? (
                 <button
                   type="button"
@@ -2107,13 +2102,11 @@ function BringComposeSheet({ group, identity, memberDeviceIds, onClose }: {
               ariaLabel={t("kreis.bringItemPlaceholder")}
             />
           ))}
-          <button
-            type="button"
-            onClick={() => setItems((p) => [...p, ""])}
-            className="min-h-[44px] text-xs font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
-          >
+          {/* Noch eine Zeile anhängen — leichte Aktion, also `ghost` (0.1.7).
+              Akzent-Schrift ohne Fläche ist keine erlaubte Stufe. */}
+          <Button variant="ghost" size="sm" onClick={() => setItems((p) => [...p, ""])}>
             + {t("kreis.bringMoreItems")}
-          </button>
+          </Button>
         </div>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">{t("common.cancel")}</Button>
@@ -2316,13 +2309,10 @@ function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
               ariaLabel={t("kreis.pollOptionPlaceholder")}
             />
           ))}
-          <button
-            type="button"
-            onClick={() => setOptions((p) => [...p, ""])}
-            className="min-h-[44px] text-xs font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
-          >
+          {/* Noch eine Option anhängen — leichte Aktion, also `ghost` (0.1.7). */}
+          <Button variant="ghost" size="sm" onClick={() => setOptions((p) => [...p, ""])}>
             + {t("kreis.pollMoreOptions")}
-          </button>
+          </Button>
         </div>
         <SettingRow title={t("kreis.pollMultiLabel")} description={t("kreis.pollMultiDesc")} checked={multi} onChange={setMulti} />
         <TextField
@@ -3080,13 +3070,10 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
             <div key={a.key} className="rounded-xl bg-surface-2 border border-line px-3 py-1">
               <SettingRow title={a.label} description={a.desc} checked={enabled.has(a.key)} onChange={(on) => toggle(a.key, on)} />
               {hidden.has(a.key) && (
-                <button
-                  type="button"
-                  onClick={() => unhide(a.key)}
-                  className="mb-2 min-h-[44px] flex items-center gap-1.5 text-xs font-semibold text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
-                >
+                /* Leichte Aktion → `ghost` (0.1.7), nicht Akzent-Schrift ohne Fläche. */
+                <Button variant="ghost" size="sm" onClick={() => unhide(a.key)} className="mb-2">
                   {t("kreis.areaUnhide")}
-                </button>
+                </Button>
               )}
             </div>
           ))}
