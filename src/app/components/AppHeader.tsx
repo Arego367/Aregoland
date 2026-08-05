@@ -67,6 +67,19 @@ interface AppHeaderProps {
    */
   backgroundClass?: string;
 
+  /**
+   * Aufschrift-Klasse für die neutralen Kopf-Elemente (Titel, Zurück-Pfeil),
+   * wenn die Fläche darunter vom NUTZER gewählt ist — heute nur die Haus-Farbe
+   * (0.1.42). Ohne Angabe bleibt es bei den Theme-Rollen wie überall sonst.
+   *
+   * Gehört zusammen mit `backgroundClass`: wer die Fläche setzt, setzt auch die
+   * Aufschrift darauf. Wir bessern hier nichts nach — kein aufgezwungener
+   * Kontrast, keine automatische Tönung (0.1.2, gleiche Linie wie beim
+   * Kopf-Hintergrundbild). Das Profil-Menü und seine Einträge bleiben
+   * unberührt: das Menü bringt seine eigene Fläche mit.
+   */
+  inkClass?: string;
+
   // Account-Menü (Pflicht)
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
@@ -110,6 +123,7 @@ export default function AppHeader({
   actions,
   callActions,
   backgroundClass,
+  inkClass,
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
@@ -200,14 +214,20 @@ export default function AppHeader({
             aria-label={t("common.back")}
             className="-ms-2"
           >
-            <BackIcon className="rtl-mirror" size={22} aria-hidden="true" />
+            {/* Die Aufschrift-Farbe sitzt am SYMBOL, nicht am Knopf. Am Knopf
+                stünde sie neben der `text-fg-muted` der ghost-Variante, und
+                welche der beiden gewinnt, entscheidet die Reihenfolge im
+                erzeugten Stylesheet — nicht die im class-Attribut; dazu zöge
+                `hover:text-fg` sie beim Überfahren ohnehin wieder weg. Am
+                eigenen Element gibt es den Streit gar nicht erst. */}
+            <BackIcon className={`rtl-mirror ${inkClass ?? ""}`} size={22} aria-hidden="true" />
           </Button>
         )}
         {leadingContent ?? (
           <>
             {titleIcon && <div className="shrink-0">{titleIcon}</div>}
             {title ? (
-              <h1 className="text-lg font-bold text-fg truncate">{title}</h1>
+              <h1 className={`text-lg font-bold truncate ${inkClass ?? "text-fg"}`}>{title}</h1>
             ) : (
               srTitle && <h1 className="sr-only">{srTitle}</h1>
             )}

@@ -2,6 +2,7 @@
 
 import type { MenschenEntry } from "@/app/lib/menschen";
 import { countUnseenChannels } from "@/app/lib/space-chat-unread";
+import { loadSpaceTextColor } from "@/app/lib/spaces-domain";
 
 const ROOM_FLOATING_KEY = "aregoland_room_floating";
 const SPACES_KEY = "aregoland_spaces";
@@ -257,6 +258,9 @@ export function loadFloatingRoomEntries(): MenschenEntry[] {
       roomId: space.id,
       roomChannelId: latest?.channelId,
       roomColor: space.color,
+      // 0.1.42: Die Fläche trägt die Haus-Farbe — die Aufschrift darauf gehört
+      // mit zu dieser Wahl. Ohne Wahl bleibt der Avatar bei Weiß.
+      roomTextColor: loadSpaceTextColor(space.id),
     };
     result.push(entry);
   }

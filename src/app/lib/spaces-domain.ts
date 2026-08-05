@@ -18,6 +18,7 @@ import { getHolidaysBySpace, getConfigsBySpace } from "@/app/lib/school-schedule
 import { getAbsencesBySpace } from "@/app/lib/member-absence";
 import { loadTemplatesForSpace } from "@/app/lib/room-task-templates";
 import { loadSpaceImageRefs } from "@/app/lib/space-image-refs";
+import { toSpaceTextColor, type SpaceTextColor } from "@/app/lib/space-text-color";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { type OrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -410,6 +411,11 @@ export type SpaceAppearance = {
   // im Typ vorgesehen, aber von keiner Oberfläche erzeugbar und nirgends
   // gerendert — toter Pfad, entfernt.
   banner?: { type: "color"; value: string };
+  // Schriftfarbe auf der Haus-Farbe (0.1.42, space-text-color.ts). Fehlt das
+  // Feld, hat das Haus nichts gewählt und jede der fünf Flächen bleibt bei dem,
+  // was sie ohnehin trägt — ein Haus, das die Einstellung nie angefasst hat,
+  // sieht damit unverändert aus.
+  textColor?: SpaceTextColor;
 };
 
 export interface SpaceInvitePayload {
@@ -813,7 +819,7 @@ export async function resizeIconImage(file: File): Promise<string | null> {
  */
 export function sanitizeAppearance(raw: unknown): SpaceAppearance | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const a = raw as { icon?: { type?: string; value?: unknown }; banner?: { type?: string; value?: unknown } };
+  const a = raw as { icon?: { type?: string; value?: unknown }; banner?: { type?: string; value?: unknown }; textColor?: unknown };
   const out: SpaceAppearance = {};
   if (a.icon && typeof a.icon.value === "string") {
     const typeOk = a.icon.type === "emoji" || a.icon.type === "image";
@@ -823,7 +829,21 @@ export function sanitizeAppearance(raw: unknown): SpaceAppearance | undefined {
   if (a.banner && typeof a.banner.value === "string" && a.banner.type === "color") {
     out.banner = { type: "color", value: a.banner.value };
   }
-  return (out.icon || out.banner) ? out : undefined;
+  // Schriftfarbe: nur die zwei bekannten Wörter, alles andere fällt auf „nichts
+  // gewählt". Der Sync-Sender ist jedes Mitglied — ein erfundener Wert würde
+  // sonst als Klassen-Name in die Oberfläche wandern.
+  const textColor = toSpaceTextColor(a.textColor);
+  if (textColor) out.textColor = textColor;
+  return (out.icon || out.banner || out.textColor) ? out : undefined;
+}
+
+/**
+ * Gewählte Schriftfarbe eines Hauses — der eine Lese-Weg für die Flächen, die
+ * die volle Haus-Farbe tragen (Haus-Kachel, Haus-Kopf, Wurzel-Kachel im
+ * Knoten-Baum, Raum-Avatar, Haus-Marker). `undefined` = nichts gewählt.
+ */
+export function loadSpaceTextColor(spaceId: string): SpaceTextColor | undefined {
+  return toSpaceTextColor(loadAppearance(spaceId).textColor);
 }
 
 // Aufgabe 1171b: Lokaler „gesehen"-Status pro Empfänger. Wird NICHT mitgesendet —
@@ -1100,6 +1120,8 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
   const inlineAppearance: SpaceAppearance = {};
   if (appearance.icon?.type === "emoji") inlineAppearance.icon = appearance.icon;
   if (appearance.banner) inlineAppearance.banner = appearance.banner;
+  // Schriftfarbe reist inline wie die Banner-Farbe — ein Wort, keine Bytes.
+  if (appearance.textColor) inlineAppearance.textColor = appearance.textColor;
   const imageRefs = loadSpaceImageRefs(space.id);
   const spaceImages = (imageRefs.icon || imageRefs.emojiBundle)
     ? { icon: imageRefs.icon, emojiBundle: imageRefs.emojiBundle }
@@ -1168,7 +1190,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
-    appearance: (inlineAppearance.icon || inlineAppearance.banner) ? inlineAppearance : undefined,
+    appearance: (inlineAppearance.icon || inlineAppearance.banner || inlineAppearance.textColor) ? inlineAppearance : undefined,
     // 814: Refs auf die verschlüsselten Haus-Bilder im Objekt-Speicher
     // (Icon + Emoji-Bündel) — der Empfänger lädt die Bytes einmal nach
     // (ensureSpaceImagesLoaded) und hält sie in seinen lokalen Stores.

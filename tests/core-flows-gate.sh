@@ -540,6 +540,14 @@ SMOKE_TESTS=(
   # rutscht — genau die Regression, die den Sync sechs Wochen stumm getoetet
   # hat (Icon+20 Emojis: ~347 KB inline vs. ~5 KB mit Refs).
   tests/space-image-sync.smoke.mjs
+  # GERAETE-ABGLEICH — die Schriftfarbe des Hauses (0.1.42). Der Wert reist im
+  # selben Sync, und dessen Sender ist JEDES Mitglied: eine Positiv-Liste per
+  # TABELLE[wert] wuerde bei "__proto__" ein Objekt liefern, das weder ?? noch ||
+  # abfaengt (React stuerzt ab). Zweitens haelt der Test fest, dass "nichts
+  # gewaehlt" ein eigener Zustand bleibt — faellt er still auf "hell", faerben
+  # sich Haus-Kachel und Haus-Kopf bei jedem Haus um, das die Einstellung nie
+  # angefasst hat. Gegenproben im Kopf der Datei. Ohne Browser (~1 s).
+  tests/space-text-color.smoke.mjs
   # GERAETE-ABGLEICH — die /space-sync-LEITUNG selbst (Server-Subprozess):
   # E2E-Envelope-Relay, fail-closed-Auth, und die Body-Groessengrenze (815).
   # Die Groesse MUSS im Gate stehen: die alte pauschale 8-KiB-Grenze hat jeden
@@ -1290,6 +1298,20 @@ PLAYWRIGHT_TESTS=(
   #       zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne WebRTC → ~4 s,
   #       deterministisch.
   tests/field-border-contrast.spec.ts
+  # SCHRIFTFARBE DES HAUSES (0 App Modul.md 0.1.42) — die Flaeche gehoert dem
+  #       Nutzer, also auch die Aufschrift darauf. Gemessen wird die FARBE am
+  #       Bildpunkt der echten Haus-Kachel, nicht der Klassen-Name: ein
+  #       `text-white` neben einer Text-Rolle im selben Attribut sieht richtig
+  #       aus und verliert trotzdem, weil ueber die Reihenfolge im ERZEUGTEN
+  #       Stylesheet entschieden wird und nicht ueber die im class-Attribut —
+  #       am JSX sieht man davon nichts. Geprueft in beiden Erscheinungsbildern
+  #       (die Aufschrift darf NICHT mitkippen, der Grund darunter ist ein
+  #       fester Mittelton), dazu der Bestandsschutz: ohne eigene Wahl bleibt
+  #       die Kachel bei der Text-Rolle, sonst faerbt sich jedes Haus um, das
+  #       die Einstellung nie angefasst hat. Gegenprobe vor dem Eintragen:
+  #       Aufschrift-Klasse in `renderSpaceCard` entfernt → beide rot;
+  #       zurueckgedreht → gruen. Ohne Anmeldung und ohne WebRTC → ~12 s.
+  tests/space-text-color.spec.ts
   # ZAHLEN-FELD OHNE NATIVE FORM (0 App Modul.md 0.1.31) — der stille
   #       Zahlendreher beim Geld. Solange das Feld ein `<input type="number">`
   #       war, raeumte der BROWSER den getippten Wert auf, bevor der Baustein

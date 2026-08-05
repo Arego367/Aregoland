@@ -23,6 +23,7 @@
     "test:menschen": "tsx tests/menschen-build.smoke.mjs",
     "test:room-task-rewards": "tsx tests/room-task-rewards.smoke.mjs",
     "test:space-image-sync": "tsx tests/space-image-sync.smoke.mjs",
+    "test:space-text-color": "tsx tests/space-text-color.smoke.mjs",
     "test:space-member-name": "tsx tests/space-member-name.smoke.mjs",
     "test:calls": "tsx tests/call-log.smoke.mjs",
     "test:call-room-token": "tsx tests/call-room-token.smoke.mjs",

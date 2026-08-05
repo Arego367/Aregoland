@@ -115,6 +115,7 @@ import Button from "./Button";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField from "./TextField";
 import { PALETTE_SOLID_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
+import { spaceTextClass } from "@/app/lib/space-text-color";
 import SelectField from "./SelectField";
 import { AppContextMenu, type AppMenuAction } from "./AppMenu";
 import NoticeBox from "./NoticeBox";
@@ -2157,9 +2158,11 @@ function SpaceMarker({
   // `bg-gradient-to-br blue` gab es die Klasse nicht und der Marker blieb leer.
   // Ohne eigene Farbe bleibt er neutral, statt über den Rückfall des Ton-
   // Umrechners still blau zu werden. Auf dem satten Ton ist die Aufschrift
-  // weiss (0.1.2), auf der neutralen Fläche die Text-Rolle.
+  // weiss (0.1.2) — es sei denn, das Haus hat für seine Farb-Fläche eine
+  // eigene Schriftfarbe gewählt (0.1.42); auf der neutralen Fläche gilt
+  // weiterhin die Text-Rolle, denn die Farbe dort stammt nicht vom Haus.
   const surface = space.color
-    ? `${PALETTE_SOLID_CLASS[toPaletteTone(space.color)]} text-white`
+    ? `${PALETTE_SOLID_CLASS[toPaletteTone(space.color)]} ${spaceTextClass(space.textColor) ?? "text-white"}`
     : "bg-surface-2 text-fg";
   return (
     <div

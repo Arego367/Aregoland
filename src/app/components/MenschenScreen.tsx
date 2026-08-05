@@ -30,6 +30,7 @@ import { listSoftBlocks, formatBlockExpiry, type SoftBlock } from "@/app/lib/sof
 import { listSpaceBansForUser, type SpaceBan } from "@/app/lib/space-bans";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
+import { spaceTextClass, type SpaceTextColor } from "@/app/lib/space-text-color";
 
 interface MenschenScreenProps {
   onBack: () => void;
@@ -85,12 +86,19 @@ function getInitials(name: string): string {
  * Klasse nicht, die Fläche blieb damit leer. `toPaletteTone` verträgt beides —
  * ein Bestands-Verlauf wird auf seinen Ton abgebildet. Alles ohne eigene Farbe
  * zieht aus der Icon-Palette (0.1.2): Räume violett wie ihr Raum-Marker,
- * Personen blau wie die Anruf-Zeile. Die Aufschrift darauf ist immer weiss.
+ * Personen blau wie die Anruf-Zeile.
+ *
+ * Die Aufschrift ist weiss — die gewaehlte Schriftfarbe des Hauses (0.1.42)
+ * gilt NUR auf der Flaeche, die auch seine Farbe traegt. Auf dem violetten
+ * Rueckfall und bei Personen setzen WIR die Farbe, und dort bleibt es bei der
+ * dokumentierten Paarung aus 0.1.2 (das ist dieselbe Trennung wie beim
+ * Haus-Marker in `DayView`). Sonst zoege eine dunkle Wahl die Aufschrift auf
+ * einer Flaeche mit, die das Haus nie gewaehlt hat.
  */
-function avatarSurfaceFor(isRoom: boolean, roomColor?: string): string {
+function avatarSurfaceFor(isRoom: boolean, roomColor?: string, roomTextColor?: SpaceTextColor): string {
   if (!isRoom) return "bg-icon-blue-solid text-white";
   return roomColor
-    ? `${PALETTE_SOLID_CLASS[toPaletteTone(roomColor)]} text-white`
+    ? `${PALETTE_SOLID_CLASS[toPaletteTone(roomColor)]} ${spaceTextClass(roomTextColor) ?? "text-white"}`
     : "bg-icon-violet-solid text-white";
 }
 
@@ -440,7 +448,7 @@ export default function MenschenScreen({
                   const roomMuted = isRoom && entry.roomId
                     ? getRoomFloatingSettings(entry.roomId).notifications === "muted"
                     : false;
-                  const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor);
+                  const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor, entry.roomTextColor);
                   // 343a: Eingehende Kontakt-Anfrage — eigener Marker, hat Vorrang
                   // vor der „Unbekannt"-Markierung.
                   const isRequest = entry.contactRequest === true;
@@ -791,7 +799,7 @@ function SearchSection({ title, count, children }: { title: string; count: numbe
 function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; query: string; t: (k: string, p?: Record<string, unknown>) => string; onSelect?: (e: MenschenEntry) => void }) {
   const initials = getInitials(entry.name);
   const isRoom = entry.kind === "room";
-  const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor);
+  const avatarSurface = avatarSurfaceFor(isRoom, entry.roomColor, entry.roomTextColor);
   return (
     <li
       role="button"

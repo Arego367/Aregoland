@@ -15,6 +15,8 @@
 import type { RoomTask } from '@/app/types';
 import { loadRoomTasks } from '@/app/lib/room-tasks';
 import { loadLinkedChildren, type CachedLinkedChild } from '@/app/lib/guardian-children';
+import { loadSpaceTextColor } from '@/app/lib/spaces-domain';
+import type { SpaceTextColor } from '@/app/lib/space-text-color';
 
 const SPACES_KEY = 'aregoland_spaces';
 
@@ -23,6 +25,11 @@ export interface AggregatorSpaceLite {
   name: string;
   /** Tailwind-Gradient-Klassen-String (z.B. `from-blue-600 to-cyan-500`). */
   color?: string;
+  /**
+   * Vom Haus gewählte Schriftfarbe auf seiner Farb-Fläche (0.1.42). Fehlt sie,
+   * bleibt der Marker bei Weiß.
+   */
+  textColor?: SpaceTextColor;
   template?: string;
 }
 
@@ -82,6 +89,8 @@ export function loadMyAssignedRoomTasks(myId: string): AggregatedRoomTask[] {
           id: s.id,
           name: s.name ?? s.id,
           color: s.color,
+          // 0.1.42: Aufschrift auf der Haus-Farbe — Wahl des Hauses, ohne Wahl weiss.
+          textColor: loadSpaceTextColor(s.id),
           template: s.template,
         },
       });
@@ -136,6 +145,7 @@ export function loadChildrenAssignedRoomTasks(myId: string): ChildRoomTasksBundl
             id: s.id,
             name: s.name ?? s.id,
             color: s.color,
+            textColor: loadSpaceTextColor(s.id),
             template: s.template,
           },
         });

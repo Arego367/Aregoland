@@ -77,6 +77,7 @@ import ProgressBar from "./ProgressBar";
 import MultiSelect from "./MultiSelect";
 import RadioCardGroup from "./RadioCardGroup";
 import { PALETTE_SOLID_CLASS, toPaletteTone, type PaletteTone } from "@/app/lib/palette-color";
+import { spaceTextClass, spaceTextMutedClass, type SpaceTextColor } from "@/app/lib/space-text-color";
 import Tabs from "./Tabs";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField, { type TextFieldElement } from "./TextField";
@@ -208,6 +209,7 @@ import {
   saveSpaces,
   loadAppearance,
   saveAppearance,
+  loadSpaceTextColor,
   resizeIconImage,
   isReportSeen,
   markReportSeen,
@@ -5447,6 +5449,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // (Reorder.Item) und statischer Liste (plain div).
   const renderSpaceCard = (space: Space) => {
     const isOfficial = space.id === AREGOLAND_OFFICIAL_ID;
+    // EIN Griff in den Erscheinungsbild-Speicher pro Kachel, nicht zwei. Dort
+    // liegen auch die Bild-Icons als dataURL — jeder Griff parst den ganzen
+    // Topf, und die Liste rendert ihn einmal pro Haus.
+    const app = isOfficial ? null : loadAppearance(space.id);
+    // Schriftfarbe, die das Haus für seine Farb-Fläche gewählt hat (0.1.42).
+    // `undefined` = nichts gewählt, dann bleibt die Kachel bei den Text-Rollen
+    // wie bisher. Gefahr/Warnung unten bleiben in JEDEM Fall unangetastet.
+    const inkClass = spaceTextClass(app?.textColor);
+    const inkMutedClass = spaceTextMutedClass(app?.textColor);
     return (
       <div
         /* Voll-deckender Palette-Ton statt roher Verlaufs-Klassen (0.1.42).
@@ -5463,7 +5474,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         >
           {/* Icon */}
           {(() => {
-            const app = isOfficial ? null : loadAppearance(space.id);
             if (isOfficial) return <img src="/aregoland_space_icon_notxt.svg" alt="Aregoland" className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
             if (app?.icon?.type === "image") return <img src={app.icon.value} className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
             if (app?.icon?.type === "emoji") return <div className={`shrink-0 w-14 h-14 rounded-xl ${MEDIA_SURFACE} backdrop-blur-sm flex items-center justify-center text-2xl`}>{app.icon.value}</div>;
@@ -5471,7 +5481,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           })()}
           {/* Text-Block */}
           <div className="flex-1 min-w-0 flex flex-col justify-center">
-            <h3 className="text-base font-bold truncate flex items-center gap-1.5">
+            <h3 className={`text-base font-bold truncate flex items-center gap-1.5 ${inkClass ?? ""}`}>
               {space.name}
               {!isOfficial && (() => {
                 const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
@@ -5484,7 +5494,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return null;
               })()}
             </h3>
-            {space.description && <p className="text-xs text-fg-muted mt-0.5 line-clamp-1">{space.description}</p>}
+            {space.description && <p className={`text-xs mt-0.5 line-clamp-1 ${inkMutedClass ?? "text-fg-muted"}`}>{space.description}</p>}
             {!isOfficial && (() => {
               const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
               if (ps === "suspended" || ps === "deleted_pending") {
@@ -7023,6 +7033,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onOpenSettings={onOpenSettings}
               onOpenHelp={onOpenHelp}
               backgroundClass={PALETTE_SOLID_CLASS[toPaletteTone(selectedSpace.color)]}
+              /* Wer die Fläche wählt, wählt auch die Aufschrift darauf (0.1.42).
+                 Ohne Wahl bleibt der Kopf bei den Theme-Rollen wie bisher. */
+              inkClass={spaceTextClass(loadSpaceTextColor(selectedSpace.id))}
               actions={[
                 // 1293: Laufenden Space-Call verlassen — nur in overview bei aktivem Call.
                 ...(activeTab === "overview" && spaceCallState === "active"
@@ -9632,9 +9645,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div className="bg-surface rounded-xl border border-icon-indigo/30 px-3 py-3 flex items-center gap-3">
                     {/* Voll-deckende Palette-Kachel (0.1.42) statt roher Verlaufs-Klassen;
                         die Aufschrift darauf ist weiß, das ist die dokumentierte Paarung
-                        (0.1.2) — `text-fg` wäre im Hell-Theme dunkel auf sattem Ton. */}
+                        (0.1.2) — `text-fg` wäre im Hell-Theme dunkel auf sattem Ton.
+                        Hat das Haus eine eigene Schriftfarbe gewählt, gilt seine. */}
                     <div className={`w-10 h-10 rounded-xl ${PALETTE_SOLID_CLASS[toPaletteTone(selectedSpace.color)]} flex items-center justify-center shrink-0`}>
-                      <Home size={18} className="text-white"  aria-hidden="true" />
+                      <Home size={18} className={spaceTextClass(loadSpaceTextColor(selectedSpace.id)) ?? "text-white"}  aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider">{t('spaces.organigram.houseRoot')}</div>
@@ -9904,6 +9918,42 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </motion.div>
                             )}
                           </AnimatePresence>
+                          {/* Schriftfarbe auf der Haus-Farbe (0.1.42). Sitzt bei
+                              der Banner-Farbe, weil beides zusammen EINE Wahl ist:
+                              wer die Fläche setzt, setzt auch die Aufschrift. Wir
+                              bessern nichts nach — das Haus entscheidet selbst.
+                              „Standard" ist ein eigener Zustand und nicht „hell":
+                              die fünf Flächen tragen ohne Wahl nicht dasselbe (Kachel
+                              und Kopf die Text-Rolle, die kleinen Kacheln Weiß), ein
+                              Vorgabewert würde also Bestand umfärben. */}
+                          <div className="space-y-1.5 pt-1">
+                            {/* Kein `<label>`: die Auswahl-Reihe ist eine
+                                `radiogroup` und trägt ihren Namen selbst
+                                (`ariaLabel`) — ein Label ohne zugehöriges
+                                Bedienelement wäre für die Sprachausgabe nur
+                                loser Text. */}
+                            <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.textColor')}</p>
+                            <ChoicePills<SpaceTextColor | "default">
+                              options={[
+                                { value: "default", label: t('spaces.textColorDefault') },
+                                { value: "light", label: t('spaces.textColorLight') },
+                                { value: "dark", label: t('spaces.textColorDark') },
+                              ]}
+                              value={app.textColor ?? "default"}
+                              onChange={choice => {
+                                const { textColor: _drop, ...rest } = app;
+                                saveAppearance(
+                                  selectedSpace.id,
+                                  choice === "default" ? rest : { ...rest, textColor: choice },
+                                );
+                                // Version-Bump, damit die Wahl zu den anderen
+                                // Mitgliedern reist — wie bei der Banner-Farbe.
+                                saveSettings({ ...selectedSpace });
+                              }}
+                              ariaLabel={t('spaces.textColorAria')}
+                            />
+                            <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.textColorHint')}</p>
+                          </div>
                           {appearanceError && (
                             <p role="alert" className="text-xs text-danger">{appearanceError}</p>
                           )}

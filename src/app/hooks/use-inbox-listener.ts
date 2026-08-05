@@ -1390,7 +1390,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                   const inline: typeof a = {};
                   if (a.icon?.type === 'emoji') inline.icon = a.icon;
                   if (a.banner) inline.banner = a.banner;
-                  return (inline.icon || inline.banner) ? inline : undefined;
+                  // Schriftfarbe (0.1.42) reist inline mit — sonst sähe der
+                  // Empfänger die Haus-Farbe, aber nicht die Aufschrift darauf.
+                  if (a.textColor) inline.textColor = a.textColor;
+                  return (inline.icon || inline.banner || inline.textColor) ? inline : undefined;
                 } catch { return undefined; }
               })();
               const imageRefs = loadSpaceImageRefs(space.id);
@@ -2105,7 +2108,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const localIcon = (JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}')[msg.space_id] ?? {}).icon;
                 if (localIcon?.type === 'image') cleanAppearance.icon = localIcon;
               }
-              if (cleanAppearance.icon || cleanAppearance.banner) {
+              if (cleanAppearance.icon || cleanAppearance.banner || cleanAppearance.textColor) {
                 const allApp = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
                 allApp[msg.space_id] = cleanAppearance;
                 localStorage.setItem(APPEARANCE_KEY, JSON.stringify(allApp));

@@ -9,6 +9,7 @@ import { looksLikeInternalControlText } from "@/app/lib/internal-control-types";
 import { loadCallLog, getCallsSeenAt, type CallLogEntry } from "@/app/lib/calls";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta } from "@/app/lib/menschen-group-members";
+import type { SpaceTextColor } from "@/app/lib/space-text-color";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
 import { loadSharedContactProfiles, loadDeletedAccountContacts } from "@/app/lib/shared-contact-profiles";
@@ -49,6 +50,11 @@ export interface MenschenEntry {
   roomChannelId?: string;
   /** Bei kind="room": Avatar-Farb-Klassen (Tailwind gradient) für Fallback. */
   roomColor?: string;
+  /**
+   * Bei kind="room": vom Haus gewählte Schriftfarbe auf seiner Farb-Fläche
+   * (0.1.42). Fehlt sie, bleibt der Avatar bei Weiß wie bisher.
+   */
+  roomTextColor?: SpaceTextColor;
   /** 343a: Eintrag ist eine eingehende Kontakt-Anfrage (noch nicht beantwortet). */
   contactRequest?: boolean;
   /** 343b: Eintrag ist eine eingehende Kontakt-Empfehlung („Teilen", noch offen). */

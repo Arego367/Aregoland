@@ -711,7 +711,10 @@ export interface SpaceSyncPayload {
   rooms?: { id: string; spaceId: string; name: string; creatorId?: string; moderatorId?: string; memberIds: string[]; channels: unknown[]; createdAt: string; parentRoomId?: string; orgVisibility?: 'all' | 'house_members' | 'room_members' | 'none'; visibleRoles?: string[]; cloudFolderId?: string }[];
   // 814: Inline nur noch die Nicht-Bild-Anteile (Emoji-Icon + Banner-Farbe).
   // Bild-Icons kommen inline nur noch von Alt-Clients (Abwärtskompatibilität).
-  appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string } };
+  // `textColor` ist die vom Haus gewählte Schriftfarbe auf seiner Farb-Fläche
+  // (0.1.42). Weit getippt, weil hier fremde Daten ankommen — verengt wird sie
+  // erst in `sanitizeAppearance` auf die zwei bekannten Wörter.
+  appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string }; textColor?: string };
   // 814: Refs auf die verschlüsselten Haus-Bilder im Objekt-Speicher —
   // Bild-Icon + Custom-Emoji-Bündel reisen NICHT mehr als Base64 im Payload,
   // der Empfänger lädt sie einmal pro Stand nach (space-image-transfer.ts).
