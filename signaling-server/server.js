@@ -780,6 +780,10 @@ async function initDb() {
   // Sperrfrist (ein Wechsel je 24 h) hängt daran — es ist KEINE Historie: die
   // alte AL-ID steht nirgends. Für Bestands-Datenbanken nachrüsten.
   try { db.run(`ALTER TABLE al_id_registry ADD COLUMN changed_at TEXT`); } catch {}
+  // 1000: Suche nach der AL-ID (statt nach der Geräte-ID). Jede frische Vergabe
+  // fragt jetzt „ist diese Nummer schon belegt?" (drawFreshAlId → isAlIdTaken),
+  // und al_id ist seit 376a nicht mehr UNIQUE, hatte also keinen Index mehr.
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_registry_al_id ON al_id_registry(al_id)`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS al_id_counters (
       kind      TEXT PRIMARY KEY,
@@ -1257,6 +1261,10 @@ async function initDb() {
                 SELECT device_id, al_id, kind, seq, created_at FROM al_id_registry`);
         db.run(`DROP TABLE al_id_registry`);
         db.run(`ALTER TABLE al_id_registry_new RENAME TO al_id_registry`);
+        // 1000: Das DROP nimmt die Indizes der alten Tabelle mit — den Index auf
+        // al_id (Vergabe fragt „schon belegt?") hier gleich wieder mitziehen,
+        // sonst fehlt er bis zum nächsten Serverstart.
+        db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_registry_al_id ON al_id_registry(al_id)`);
         db.run('COMMIT');
       } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
     }
@@ -4260,6 +4268,73 @@ function encodeCrockfordBase32(seq) {
   return out;
 }
 
+// Aufgabe 1000 (Aras' Entscheidung aus 960): Personen-AL-IDs mit weniger als
+// FÜNF Zeichen sind VORRAT. Die vergeben nur wir von Hand (Crowdfunding-
+// Belohnung, Geschenk, eigene offizielle Konten) — der Zähler nie. Er beginnt
+// deshalb bei der ersten fünfstelligen Zahl: 32^4 = 1.048.576 -> "10000".
+// AL-1 … AL-ZZZZ (gut eine Million Stück) bleiben damit unvergeben.
+//
+// Das ist eine UNTERGRENZE, kein bloßer Startwert: eine Bestands-Datenbank, deren
+// Zähler noch mitten im Vorrat steht (Testphase), springt beim nächsten Zug
+// hierher hoch, statt den Vorrat weiter aufzufressen. Schon vergebene kurze IDs
+// bleiben gültig, es wird nichts umgezogen — nur die künftige Vergabe verschiebt
+// sich. Häuser (kind='space', "AL-H-…") sind NICHT betroffen: dort gibt es keinen
+// Vorrat-Gedanken, ihr Zähler läuft weiter ab AL_ID_SEQ_START.
+const AL_ID_PERSON_SEQ_START = 32 ** 4; // 1.048.576 -> "10000", die erste 5-stellige
+
+// Ist diese AL-ID irgendwo in Gebrauch? Beide Verzeichnisse, in denen eine AL-ID
+// wirklich hängt: die Geräte-Zeilen (al_id_registry, auch Häuser) und der
+// Konto-Anker (al_id_account_anchor). Kommt später ein weiteres Verzeichnis dazu,
+// in dem eine AL-ID belegt sein kann (etwa vorgemerkte Wunsch-/Vorrat-Nummern),
+// gehört es HIER dazu — sonst vergibt drawFreshAlId sie ein zweites Mal.
+function isAlIdTaken(alId) {
+  try {
+    const reg = db.exec(`SELECT 1 FROM al_id_registry WHERE al_id = ? LIMIT 1`, [alId]);
+    if (reg.length && reg[0].values.length) return true;
+    const anchor = db.exec(`SELECT 1 FROM al_id_account_anchor WHERE al_id = ? LIMIT 1`, [alId]);
+    if (anchor.length && anchor[0].values.length) return true;
+  } catch {}
+  return false;
+}
+
+// Aufgabe 1000: die EINE Stelle, die eine frische AL-ID aus dem Zähler zieht.
+// Erstvergabe (assignAlIdIfAbsent), Konto-Anker (resolveAccountAlId) und Wechsel
+// (changeAlIdForAccount) laufen alle hier durch — sonst stünde die Vorrat-Grenze
+// an drei Stellen und liefe auseinander. Liefert { alId, seq } und schreibt den
+// Zähler weiter. Zwei Dinge passieren hier:
+//  * Untergrenze je kind (Personen ab 5 Zeichen, Häuser ab 1) — siehe
+//    AL_ID_PERSON_SEQ_START.
+//  * Schon BELEGTE Nummern überspringen. Der reine Zählerstand genügt nicht,
+//    sobald es AL-IDs gibt, die nicht aus dem Zähler stammen (die von Hand
+//    vergebenen Vorrat-/Wunsch-IDs) — die gäbe er sonst ein zweites Mal aus, und
+//    zwei Menschen trügen dieselbe AL-ID.
+// Der Zähler läuft dabei nur VORWÄRTS: eine durch einen Wechsel (997a) frei
+// gewordene Nummer bleibt tot, sonst wären AL-IDs handelbar.
+// Erwartet eine offene Transaktion des Aufrufers (BEGIN IMMEDIATE), damit zwei
+// parallele Prozesse nicht dieselbe Sequenz ziehen.
+function drawFreshAlId(kind) {
+  const normKind = kind === 'space' ? 'space' : 'person';
+  const prefix = normKind === 'space' ? 'AL-H-' : 'AL-';
+  const floor = normKind === 'space' ? AL_ID_SEQ_START : AL_ID_PERSON_SEQ_START;
+  const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = ?`, [normKind]);
+  const stored = (counterRows.length && counterRows[0].values.length)
+    ? Number(counterRows[0].values[0][0])
+    : AL_ID_SEQ_START;
+  let seq = Math.max(Number.isFinite(stored) ? stored : AL_ID_SEQ_START, floor);
+  let alId = prefix + encodeCrockfordBase32(seq);
+  for (let guard = 0; guard < 1000 && isAlIdTaken(alId); guard++) {
+    seq += 1;
+    alId = prefix + encodeCrockfordBase32(seq);
+  }
+  if (isAlIdTaken(alId)) throw new Error('no free al_id');
+  db.run(
+    `INSERT INTO al_id_counters (kind, next_seq) VALUES (?, ?)
+     ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,
+    [normKind, seq + 1]
+  );
+  return { alId, seq };
+}
+
 // Aufgabe 359 / 376a: Vergibt einem Profil/Haus EINMALIG eine öffentliche AL-ID
 // und gibt sie zurück. first-wins: existiert schon eine Zeile für diese ID, wird
 // deren al_id geliefert (nie neu gezogen) — die AL-ID ist damit unveränderlich.
@@ -4305,14 +4380,11 @@ function resolveAccountAlId(eudiHash) {
     alId = canon[0].values[0][0];
     seq = canon[0].values[0][1];
   } else {
-    const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = 'person'`);
-    seq = (counterRows.length && counterRows[0].values.length) ? counterRows[0].values[0][0] : AL_ID_SEQ_START;
-    alId = 'AL-' + encodeCrockfordBase32(seq);
-    db.run(
-      `INSERT INTO al_id_counters (kind, next_seq) VALUES ('person', ?)
-       ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,
-      [seq + 1]
-    );
+    // 1000: über drawFreshAlId, damit auch der Anker-Pfad die Vorrat-Grenze hält
+    // (Personen ab 5 Zeichen) — hier steht bewusst keine zweite Zähler-Logik.
+    const fresh = drawFreshAlId('person');
+    alId = fresh.alId;
+    seq = fresh.seq;
   }
   db.run(
     `INSERT INTO al_id_account_anchor (eudi_hash, al_id, seq, created_at) VALUES (?, ?, ?, ?)
@@ -4384,16 +4456,7 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
         );
         assigned = acctAlId;
       } else {
-        const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = ?`, [normKind]);
-        const seq = (counterRows.length && counterRows[0].values.length)
-          ? counterRows[0].values[0][0]
-          : AL_ID_SEQ_START;
-        const alId = (normKind === 'space' ? 'AL-H-' : 'AL-') + encodeCrockfordBase32(seq);
-        db.run(
-          `INSERT INTO al_id_counters (kind, next_seq) VALUES (?, ?)
-           ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,
-          [normKind, seq + 1]
-        );
+        const { alId, seq } = drawFreshAlId(normKind);
         db.run(
           `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, ?, ?, ?)`,
           [deviceId, alId, normKind, seq, new Date().toISOString()]
@@ -4429,20 +4492,6 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
 //    überschrieben, kein Umzugs-Verzeichnis, keine Historie. Wer die alte ID
 //    notiert hat, findet den Menschen darüber nicht mehr — das ist der Sinn.
 const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-
-// Ist diese AL-ID irgendwo in Gebrauch? Reine Sicherung gegen einen Zähler-
-// Rückfall (fehlende al_id_counters-Zeile → AL_ID_SEQ_START): eine schon
-// vergebene Nummer darf ein Wechsel NIE ein zweites Mal ausgeben, sonst wäre die
-// alte ID doch wieder handelbar.
-function isAlIdTaken(alId) {
-  try {
-    const reg = db.exec(`SELECT 1 FROM al_id_registry WHERE al_id = ? LIMIT 1`, [alId]);
-    if (reg.length && reg[0].values.length) return true;
-    const anchor = db.exec(`SELECT 1 FROM al_id_account_anchor WHERE al_id = ? LIMIT 1`, [alId]);
-    if (anchor.length && anchor[0].values.length) return true;
-  } catch {}
-  return false;
-}
 
 // Tauscht die AL-ID des Kontos, an dem `deviceId` hängt, gegen eine frische.
 // Liefert { alId, changedAt } oder { error, nextAt? }:
@@ -4497,22 +4546,11 @@ function changeAlIdForAccount(deviceId) {
     }
 
     // Frische Sequenz ziehen. Der Zähler bleibt die einzige Quelle — niemand
-    // wählt seine Nummer, deshalb ist die neue so zufällig wie die alte.
-    const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = 'person'`);
-    let seq = (counterRows.length && counterRows[0].values.length)
-      ? counterRows[0].values[0][0]
-      : AL_ID_SEQ_START;
-    let alId = 'AL-' + encodeCrockfordBase32(seq);
-    for (let guard = 0; guard < 1000 && isAlIdTaken(alId); guard++) {
-      seq += 1;
-      alId = 'AL-' + encodeCrockfordBase32(seq);
-    }
-    if (isAlIdTaken(alId)) throw new Error('no free al_id');
-    db.run(
-      `INSERT INTO al_id_counters (kind, next_seq) VALUES ('person', ?)
-       ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,
-      [seq + 1]
-    );
+    // wählt seine Nummer, deshalb ist die neue so zufällig wie die alte. Er
+    // überspringt dabei belegte Nummern und beginnt frühestens bei der ersten
+    // fünfstelligen (Vorrat, 1000): auch eine gewechselte AL-ID greift nie in den
+    // Vorrat, sonst käme man über den Wechsel doch an eine kurze Nummer.
+    const { alId, seq } = drawFreshAlId('person');
 
     if (eudiHash) {
       // Der Anker führt — er überlebt den Wegfall aller App-Geräte (607s) und

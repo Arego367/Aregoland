@@ -21,8 +21,17 @@
 // Nummer wird nie wieder vergeben (der Zähler läuft nur vorwärts) — sonst wären
 // AL-IDs handelbar. Was der Wechsel NICHT anlegt: eine Zuordnung alt→neu.
 //
+// 1000 zieht eine Untergrenze ein: der Zähler vergibt nur noch AL-IDs mit
+// mindestens FÜNF Zeichen (ab "AL-10000"). Alles darunter — AL-1 bis AL-ZZZZ — ist
+// Vorrat, den nur wir von Hand vergeben. Das gilt für JEDEN Vergabe-Weg
+// (Erstvergabe, Konto-Anker, Wechsel) und ist eine Untergrenze, kein Startwert:
+// eine Bestands-Datenbank mit kleinem Zählerstand springt hoch, statt den Vorrat
+// weiter aufzufressen. Häuser (AL-H-…) sind davon nicht betroffen (public-space-auth).
+//
 // Geprüft:
 //   1. Erstes Personen-Gerät → AL-ID + Anker-Zeile mit genau dieser AL-ID.
+//      Der Zähler steht dabei künstlich mitten im Vorrat (next_seq=5) und muss
+//      trotzdem "AL-10000" liefern (1000).
 //   2. Zweites Personen-Gerät → erbt dieselbe AL-ID (kein frischer Zug).
 //   3. ALLE App-Geräte entfernt (nur ein Nest bleibt als Speicher-Gerät übrig) →
 //      ein NEUES Personen-Gerät koppelt → erbt via Anker die URSPRÜNGLICHE AL-ID,
@@ -36,6 +45,11 @@
 //   8. Abgespaltenes Profil (is_separated=1, kein Anker) wechselt ebenfalls —
 //      ohne die AL-ID des Hauptkontos anzufassen.
 //   9. Speicher-Gerät (Nest) kann nicht wechseln (hat keine Personen-AL-ID).
+//  11. 1000: Der Zähler überspringt eine schon BELEGTE Nummer (von Hand vergebene
+//      Vorrat-/Wunsch-ID) statt sie ein zweites Mal auszugeben.
+//  12. 1000: Ein Bestands-Konto mit kurzer AL-ID aus der Testphase behält sie —
+//      der Schnitt gilt nur für die künftige Vergabe, umgezogen wird nichts.
+//      Nebenbei in 1/5/7/8: JEDE frisch gezogene AL-ID hat mindestens 5 Zeichen.
 //
 // Lauf: node signaling-server/al-id-account-anchor.smoke.mjs
 
@@ -105,6 +119,21 @@ function withDb(fn) {
   sdb.pragma('journal_mode = WAL');
   try { return fn(sdb); } finally { sdb.close(); }
 }
+// 1000: Der Vorrat sind die AL-IDs mit weniger als 5 Zeichen — aus dem Zähler
+// darf keine davon kommen, egal auf welchem Vergabe-Weg.
+function assertAusDemZaehler(alId, label) {
+  const kern = String(alId ?? '').replace(/^AL-/, '');
+  assertEq(kern.length >= 5, true, `${label} (${alId}, ${kern.length} Zeichen)`);
+}
+// Spiegelt encodeCrockfordBase32 aus server.js — nur damit der Test die Nummer
+// ausrechnen kann, die als nächste dran wäre.
+function crockford(seq) {
+  const A = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  let n = Number(seq), out = '';
+  if (n === 0) return '0';
+  while (n > 0) { out = A[n % 32] + out; n = Math.floor(n / 32); }
+  return out;
+}
 
 let failed = false;
 try {
@@ -113,12 +142,23 @@ try {
 
   const EUDI = 'eudi-hash-607s-anchor-test';
 
+  // 1000: Zähler künstlich mitten in den Vorrat setzen — so sieht eine Bestands-
+  // Datenbank aus der Testphase aus (dort stand er bei einstelligen Werten). Die
+  // Untergrenze muss ihn beim nächsten Zug hochziehen; wäre sie nur ein Startwert
+  // für leere Zähler, käme hier "AL-5" heraus und der Vorrat wäre wieder offen.
+  withDb((s) => s.prepare(
+    `INSERT INTO al_id_counters (kind, next_seq) VALUES ('person', 5)
+       ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`).run());
+
   // ── 1) Erstes Personen-Gerät → AL-ID + Anker. ───────────────────────────────
   const a = await makeIdentity();
   const r1 = await post('/identity/link', await signIdentityLink(a, EUDI, { device_name: 'Handy A' }));
   assertEq(r1.status, 200, '1 Personen-Gerät A akzeptiert');
   const accountAlId = r1.json?.al_id;
   assertEq(typeof accountAlId === 'string' && accountAlId.startsWith('AL-'), true, '1 A bekommt AL-ID');
+  // Erstes Personen-Gerät dieser frischen DB → seq 32^4 = 1.048.576 → "AL-10000",
+  // die erste fünfstellige Nummer (1000).
+  assertEq(accountAlId, 'AL-10000', '1 erste vergebene AL-ID liegt über dem Vorrat');
 
   let sdb = new Database(TEST_DB);
   sdb.pragma('journal_mode = WAL');
@@ -194,6 +234,7 @@ try {
   const alId2 = ch1.json?.al_id;
   assertEq(typeof alId2 === 'string' && alId2.startsWith('AL-'), true, '5 frische AL-ID geliefert');
   assertEq(alId2 !== accountAlId, true, `5 neue AL-ID ist eine andere (${accountAlId} → ${alId2})`);
+  assertAusDemZaehler(alId2, '5 auch die gewechselte AL-ID liegt über dem Vorrat');
   assertEq(await whoamiAlId(c), alId2, '5 /whoami des wechselnden Geräts liefert die neue AL-ID');
   assertEq(await whoamiAlId(d), alId2, '5 Geschwister-Gerät D trägt dieselbe neue AL-ID');
   withDb((s) => {
@@ -224,6 +265,7 @@ try {
   assertEq(ch3.status, 200, '7 Wechsel nach abgelaufener Sperrfrist erlaubt');
   const alId3 = ch3.json?.al_id;
   assertEq(alId3 !== alId2 && alId3 !== accountAlId, true, `7 wieder eine frische AL-ID (${alId3})`);
+  assertAusDemZaehler(alId3, '7 auch die zweite gewechselte AL-ID liegt über dem Vorrat');
   withDb((s) => {
     // Kein Handel mit AL-IDs: eine freigewordene Nummer darf nirgends wieder
     // auftauchen — weder als Anker noch an einem Gerät.
@@ -247,9 +289,11 @@ try {
     '8 S2 abgespalten');
   const sepAlIdBefore = await whoamiAlId(s2);
   assertEq(sepAlIdBefore !== sMainAlId, true, `8 abgespaltenes Profil hat eine eigene AL-ID (${sepAlIdBefore})`);
+  assertAusDemZaehler(sepAlIdBefore, '8 eigene AL-ID des abgespaltenen Profils liegt über dem Vorrat');
   const ch4 = await post('/identity/change-al-id', await signAlIdChange(s2));
   assertEq(ch4.status, 200, '8 abgespaltenes Profil darf wechseln (ohne Anker)');
   assertEq(ch4.json?.al_id !== sepAlIdBefore, true, `8 frische AL-ID fürs abgespaltene Profil (${ch4.json?.al_id})`);
+  assertAusDemZaehler(ch4.json?.al_id, '8 auch dort liegt die gewechselte AL-ID über dem Vorrat');
   assertEq(await whoamiAlId(s1), sMainAlId, '8 Hauptprofil-AL-ID vom Wechsel unberührt');
   assertEq((await post('/identity/change-al-id', await signAlIdChange(s2))).status, 429,
     '8 Sperrfrist greift auch ohne Anker');
@@ -270,6 +314,41 @@ try {
   assertEq(strangerRes.json?.error, 'no_al_id', '10 mit klarem Grund');
   withDb((s) => assertEq(s.prepare(`SELECT al_id FROM al_id_registry WHERE device_id = ?`).get(stranger.id), undefined,
     '10 und bekommt dabei auch keine angelegt'));
+
+  // ── 11) 1000: Der Zähler überspringt eine schon BELEGTE Nummer. ────────────
+  // Ab dem Vorrat-Schnitt gibt es AL-IDs, die NICHT aus dem Zähler stammen (die
+  // von Hand vergebenen Vorrat-/Wunsch-IDs). Läuft er blind hoch, gibt er so eine
+  // ein zweites Mal aus und zwei Menschen tragen dieselbe AL-ID. Hier wird genau
+  // die Nummer besetzt, die als nächste dran wäre — die frische Vergabe muss die
+  // übernächste liefern.
+  const nextSeq = withDb((s) =>
+    s.prepare(`SELECT next_seq FROM al_id_counters WHERE kind = 'person'`).get()?.next_seq);
+  assertEq(typeof nextSeq === 'number' && nextSeq > 0, true, `11 Zählerstand gelesen (${nextSeq})`);
+  const belegt = 'AL-' + crockford(nextSeq);
+  withDb((s) => s.prepare(
+    `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'person', ?, ?)`
+  ).run('vorrat-von-hand-vergeben', belegt, nextSeq, new Date().toISOString()));
+  const g = await makeIdentity();
+  const r11 = await post('/identity/link', await signIdentityLink(g, 'eudi-hash-1000-belegte-nummer', { device_name: 'Handy G' }));
+  assertEq(r11.status, 200, '11 neues Konto akzeptiert');
+  assertEq(r11.json?.al_id, 'AL-' + crockford(nextSeq + 1), `11 belegte Nummer ${belegt} übersprungen`);
+  withDb((s) => assertEq(
+    s.prepare(`SELECT device_id FROM al_id_registry WHERE al_id = ?`).get(belegt)?.device_id,
+    'vorrat-von-hand-vergeben', '11 die belegte Nummer bleibt bei ihrem Besitzer'));
+
+  // ── 12) 1000: Der Schnitt gilt nur für die künftige VERGABE. Ein Konto, das aus
+  //       der Testphase eine kurze AL-ID trägt, behält sie — es wird nichts
+  //       umgezogen und nichts neu vergeben. (Konto von Schritt 11 künstlich auf
+  //       eine einstellige AL-ID gesetzt, wie sie der alte Zähler ausgab.)
+  const KURZ_EUDI = 'eudi-hash-1000-belegte-nummer';
+  withDb((s) => {
+    s.prepare(`UPDATE al_id_account_anchor SET al_id = 'AL-9', seq = 9 WHERE eudi_hash = ?`).run(KURZ_EUDI);
+    s.prepare(`UPDATE al_id_registry SET al_id = 'AL-9', seq = 9 WHERE device_id = ?`).run(g.id);
+  });
+  assertEq(await whoamiAlId(g), 'AL-9', '12 kurze Bestands-AL-ID bleibt unangetastet');
+  const g2 = await makeIdentity();
+  const r12 = await post('/identity/link', await signIdentityLink(g2, KURZ_EUDI, { device_name: 'Handy G2' }));
+  assertEq(r12.json?.al_id, 'AL-9', '12 auch ein neues Gerät erbt die kurze Konto-AL-ID (Anker führt)');
 
   console.log('\nALL PASS');
 } catch (e) {

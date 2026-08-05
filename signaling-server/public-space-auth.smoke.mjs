@@ -172,6 +172,10 @@ async function run() {
       // Aufgabe 359 (Schritt P): Haus bekommt eine eigene AL-H-ID (Crockford-Base32,
       // ohne I/L/O/U). Erstes Haus dieser frischen DB → seq 1 → "AL-H-1".
       assertTrue(typeof data.al_id === 'string' && /^AL-H-[0-9A-HJKMNP-TV-Z]+$/.test(data.al_id), `al_id-Format: ${data.al_id}`);
+      // Aufgabe 1000: Der Vorrat-Schnitt (Personen-AL-IDs erst ab 5 Zeichen) gilt
+      // NUR für Menschen. Häuser haben keinen Vorrat-Gedanken — ihr Zähler beginnt
+      // unverändert bei 1, das erste Haus heißt weiterhin "AL-H-1".
+      assertEq(data.al_id, 'AL-H-1', 'Häuser-Zähler unverändert ab 1');
       assignedAlId = data.al_id;
     });
 
