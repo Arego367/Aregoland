@@ -1,7 +1,21 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import Toggle from "./Toggle";
 import { cn } from "./ui/utils";
+
+// Was eine Pillen-Reihe an Platz braucht: je Pille die 44-px-Untergrenze des
+// Tap-Ziels (0.3) plus der knappe Abstand dazwischen. Reine Rechnung aus der
+// ZAHL der Eintraege — sie haengt nicht von der gerade gezeigten Form ab, und
+// genau darum kann sich der Rueckfall unten nicht aufschaukeln (0.1.38).
+const PILLE_MIN_PX = 44;
+const PILLEN_ABSTAND_PX = 4;
+
+/** Platz, den `n` Pillen einzeilig brauchen (Rechnung aus 0.1.15). */
+export function pillenBreite(n: number): number {
+  if (n <= 0) return 0;
+  return n * PILLE_MIN_PX + (n - 1) * PILLEN_ABSTAND_PX;
+}
 
 // Mehrfachauswahl (`0 App Modul.md` 0.1.38) — für MEHRERE aus einer festen
 // Menge: Wochentage einer Wiederholung, Filter, Rechte, angehakte Mitglieder.
@@ -64,7 +78,7 @@ export default function MultiSelect<V extends string | number>({
   value,
   onChange,
   ariaLabel,
-  form = "pills",
+  form: gewuenschteForm = "pills",
   summary,
   requireOne,
   selectAll,
@@ -72,6 +86,38 @@ export default function MultiSelect<V extends string | number>({
 }: MultiSelectProps<V>) {
   const { t } = useTranslation();
   const pick = (v: V) => onChange(toggled(value, v, !!requireOne));
+
+  // GEMESSEN WIRD DER BEHAELTER, nicht die gerenderte Reihe (0.1.38): die
+  // Huelle ist genauso breit, egal welche Form gerade drinsteht — die Messung
+  // kann die Form also nicht beeinflussen, die sie gerade bestimmt hat.
+  const huelleRef = useRef<HTMLDivElement>(null);
+  const [behaelterBreite, setBehaelterBreite] = useState<number | null>(null);
+
+  // Erste Messung VOR dem Zeichnen, damit nicht kurz die falsche Form aufblitzt.
+  useLayoutEffect(() => {
+    const el = huelleRef.current;
+    if (el) setBehaelterBreite(el.getBoundingClientRect().width);
+  }, []);
+
+  useEffect(() => {
+    const el = huelleRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const beobachter = new ResizeObserver((eintraege) => {
+      for (const e of eintraege) setBehaelterBreite(e.contentRect.width);
+    });
+    beobachter.observe(el);
+    return () => beobachter.disconnect();
+  }, []);
+
+  // Passt die Pillen-Reihe nicht, schaltet der Baustein SELBST auf die Liste um
+  // (0.1.38) — umbrechen und scrollen sind aus (0.1.15), unter 44 px darf keine
+  // Pille (0.3), also bleibt nur die andere Form. Der Aufrufer misst nichts.
+  // Solange noch nicht gemessen ist (`null`), bleibt es bei der Wunsch-Form.
+  const gebraucht = pillenBreite(options.length);
+  const form =
+    gewuenschteForm === "pills" && behaelterBreite !== null && behaelterBreite < gebraucht
+      ? "list"
+      : gewuenschteForm;
 
   // Der Sammel-Schalter greift nur, was der Nutzer auch einzeln umschalten
   // könnte: gesperrte Einträge bleiben, wie sie sind — weder reißt „alle" sie
@@ -97,7 +143,7 @@ export default function MultiSelect<V extends string | number>({
   };
 
   return (
-    <div className={className}>
+    <div ref={huelleRef} className={className}>
       {selectAll && (
         <div className="flex items-center gap-3 mb-2">
           <div className="flex-1 min-w-0">

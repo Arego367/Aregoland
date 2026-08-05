@@ -42,13 +42,24 @@ export default function Tabs<V extends string>({
 }: TabsProps<V>) {
   const activeIndex = Math.max(0, options.findIndex((o) => o.value === value));
 
+  // Ein Tipp auf den schon aktiven Reiter meldet NICHTS (0.1.35). Sonst liegt
+  // bei jedem Aufrufer dieselbe geladene Waffe: im Kalender hat genau dieser
+  // Aufruf zweimal eine zweite Bedeutung erzeugt — erst klappte der zweite Tipp
+  // die Ansichts-Einstellungen auf, nach dem Umbau klappte er sie zu. Die Regel
+  // „ein Reiter wechselt die Ansicht, sonst nichts" setzt darum der Baustein
+  // durch, statt sie jedem Handler als Merksatz zu ueberlassen.
+  const wechsleZu = (v: V) => {
+    if (v === value) return;
+    onChange(v);
+  };
+
   const handleKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
     const dir = e.key === "ArrowRight" ? 1 : -1;
     const n = options.length;
     const next = (activeIndex + dir + n) % n;
-    onChange(options[next].value);
+    wechsleZu(options[next].value);
   };
 
   return (
@@ -69,7 +80,7 @@ export default function Tabs<V extends string>({
             aria-selected={active}
             aria-label={opt.ariaLabel}
             tabIndex={active ? 0 : -1}
-            onClick={() => onChange(opt.value)}
+            onClick={() => wechsleZu(opt.value)}
             className={cn(
               "flex-1 inline-flex items-center justify-center gap-2",
               "min-h-[44px] px-3 text-sm font-semibold rounded-lg",

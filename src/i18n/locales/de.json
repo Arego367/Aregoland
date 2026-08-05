@@ -2898,6 +2898,7 @@
     "searchFilterLabel": "Etikett",
     "searchFilterInvitee": "Eingeladen",
     "searchFilterClearAll": "Alle Filter entfernen",
+    "searchFilterRemove": "Filter „{{filter}}\" entfernen",
     "recurrence": "Wiederholung",
     "recurNone": "Keine",
     "recurDaily": "Täglich",

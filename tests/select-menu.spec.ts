@@ -342,9 +342,14 @@ test.describe('Aufklapp-Bereich, Variante inline (0.1.36)', () => {
 
   test('der Aufklapp-Kopf ist mindestens 44 px hoch', async ({ page }) => {
     await mount(page);
-    const box = await page.getByRole('button', { name: /Ansicht einstellen/ }).boundingBox();
-    expect(box, 'Aufklapp-Kopf nicht gefunden').not.toBeNull();
-    expect(box!.height, 'Aufklapp-Kopf unter 44 px hoch').toBeGreaterThanOrEqual(44);
+    // Wie die uebrigen Tap-Ziel-Pruefungen ueber `stableBoundingBox` (siehe
+    // `boxOf` oben): direkt gemessen fiel die Zahl unter Last mitten in die
+    // Einblend-Animation und meldete eine Zwischengroesse — ein Fehler, den es
+    // im fertigen Bild nie gibt. Die eine Stelle hier war als einzige noch roh.
+    const kopf = page.getByRole('button', { name: /Ansicht einstellen/ });
+    await expect(kopf, 'Aufklapp-Kopf nicht gefunden').toBeVisible();
+    const box = await stableBoundingBox(kopf);
+    expect(box.height, 'Aufklapp-Kopf unter 44 px hoch').toBeGreaterThanOrEqual(44);
   });
 });
 

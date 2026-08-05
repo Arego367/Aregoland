@@ -6334,9 +6334,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <Plus size={14} aria-hidden="true" />
                         </button>
                       </div>
-                      <button onClick={() => setShowTagPicker(false)} className="w-full text-center text-xs text-fg-muted hover:text-fg-muted pt-1">
+                      <Button variant="ghost" size="sm" block onClick={() => setShowTagPicker(false)} className="mt-1 text-xs font-normal">
                         {t('common.close') || "Schließen"}
-                      </button>
+                      </Button>
                     </div>
                   </motion.div>
                 )}
@@ -7741,12 +7741,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               ariaLabel={t('spaces.postBadgeAria')}
                               className="flex-1 min-w-0"
                             />
-                            <button onClick={() => setPostPinned(!postPinned)}
+                            <Button onClick={() => setPostPinned(!postPinned)}
                               aria-label="Anpinnen"
                               aria-pressed={postPinned}
-                              className={`ms-auto p-2 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${postPinned ? "bg-warning-soft text-warning" : "text-fg-muted hover:text-fg-muted"}`}>
+                              variant={postPinned ? "soft" : "ghost"}
+                              tone="warning"
+                              size="icon"
+                              className="ms-auto">
                               <Pin size={16} aria-hidden="true" />
-                            </button>
+                            </Button>
                           </div>
                           {/* Event-specific fields */}
                           {postBadge === "event" && (
@@ -7892,14 +7895,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <ThumbsUp size={14} aria-hidden="true" /> {post.upvotes.length || ""}
                           </Button>
                           )}
-                          <button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
+                          <Button onClick={() => setExpandedComments(prev => { const n = new Set(prev); if (n.has(post.id)) n.delete(post.id); else n.add(post.id); return n; })}
                             aria-label="Kommentare"
-                            className="flex items-center gap-1.5 text-xs font-medium text-fg-muted hover:text-fg-muted transition-colors">
+                            variant="ghost"
+                            size="sm"
+                            className="text-xs font-medium">
                             <MessageSquare size={14} aria-hidden="true" /> {post.comments.length || ""}
-                          </button>
+                          </Button>
                           {canManagePost && (
                             <>
-                              <button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? "Lösen" : "Anpinnen"} aria-pressed={post.pinned} className={`text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded ${post.pinned ? "text-warning" : "text-fg-muted hover:text-fg-muted"}`}><Pin size={14} aria-hidden="true" /></button>
+                              <Button onClick={() => handleTogglePin(post.id)} aria-label={post.pinned ? "Lösen" : "Anpinnen"} aria-pressed={post.pinned} variant={post.pinned ? "soft" : "ghost"} tone="warning" size="icon"><Pin size={14} aria-hidden="true" /></Button>
                               <button onClick={() => handleDeletePost(post.id)} aria-label={t('common.delete')} className="text-xs text-fg-muted hover:text-danger ms-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"><Trash2 size={14} aria-hidden="true" /></button>
                             </>
                           )}
@@ -8306,9 +8311,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="px-4 py-2 border-b border-line max-h-40 overflow-y-auto">
                             <div className="flex items-center justify-between mb-2">
                               <span className="text-[10px] font-bold text-fg-muted uppercase tracking-wider">{t('spaces.customEmoji_pickerHeader')}</span>
-                              <button onClick={() => setShowEmojiPicker(false)} aria-label={t('common.close')} className="text-fg-muted hover:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
+                              <Button variant="ghost" size="icon" onClick={() => setShowEmojiPicker(false)} aria-label={t('common.close')}>
                                 <X size={12} aria-hidden="true" />
-                              </button>
+                              </Button>
                             </div>
                             {customEmojis.length === 0 ? (
                               <p className="text-[10px] text-fg-muted text-center py-2">{t('spaces.customEmoji_pickerEmpty')}</p>
@@ -8352,9 +8357,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="px-4 py-3">
                             <div className="flex items-center gap-1.5">
                               <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" />
-                              <button onClick={() => fileInputRef.current?.click()} aria-label="Datei anhängen" className="p-2 text-fg-muted hover:text-fg-muted hover:bg-fg/5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                              <Button variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()} aria-label="Datei anhängen">
                                 <Paperclip size={18} aria-hidden="true" />
-                              </button>
+                              </Button>
                               <Button
                                 type="button"
                                 onClick={() => setShowEmojiPicker(p => !p)}
@@ -9932,10 +9937,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               className="hover:text-fg transition-colors"><X size={11}  aria-hidden="true" /></button>
                           </span>
                         ))}
-                        <button onClick={() => setShowSettingsTagPicker(p => !p)}
-                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-surface text-fg-muted hover:bg-surface-2 hover:text-fg-muted transition-all flex items-center gap-1">
+                        <Button onClick={() => setShowSettingsTagPicker(p => !p)}
+                          variant="secondary"
+                          size="sm"
+                          aria-expanded={showSettingsTagPicker}
+                          className="text-[11px] font-medium">
                           <Plus size={11}  aria-hidden="true" /> Tag
-                        </button>
+                        </Button>
                       </div>
                       <AnimatePresence>
                         {showSettingsTagPicker && (
@@ -9987,9 +9995,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <Plus size={14}  aria-hidden="true" />
                                 </button>
                               </div>
-                              <button onClick={() => setShowSettingsTagPicker(false)} className="w-full text-center text-xs text-fg-muted hover:text-fg-muted pt-1">
+                              <Button variant="ghost" size="sm" block onClick={() => setShowSettingsTagPicker(false)} className="mt-1 text-xs font-normal">
                                 {t('common.close') || "Schließen"}
-                              </button>
+                              </Button>
                             </div>
                           </motion.div>
                         )}

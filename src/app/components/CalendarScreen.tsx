@@ -2665,49 +2665,62 @@ export default function CalendarScreen({
           <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-b border-line bg-background">
             {hasActiveSearchFilters && (
               <div className="px-4 pt-2.5 flex flex-wrap gap-1.5">
-                {(searchDateFrom || searchDateTo) && (
-                  <button
-                    onClick={() => { setSearchDateFrom(""); setSearchDateTo(""); }}
-                    className="inline-flex items-center gap-1 bg-accent-soft text-accent text-[11px] font-medium px-2 py-1 rounded-full hover:bg-accent-soft transition-colors"
-                  >
-                    {`${t('calendar.searchFilterDate')}: ${searchDateFrom || '…'} – ${searchDateTo || '…'}`}
-                    <X size={11} aria-hidden="true" />
-                  </button>
-                )}
+                {/* Schildchen mit Entfernen-Kreuz (0.1.39). Vorher war die GANZE
+                    Pille der Entfernen-Knopf — sowas trifft man beim Tippen
+                    versehentlich, und dass sie löscht, sah man ihr nicht an
+                    (derselbe Gedanke wie beim Löschen-Kreuz mitten in einer
+                    Auswahl-Liste, 0.1.32). Jetzt löscht nur das Kreuz, und es
+                    misst 44 px statt 11. */}
+                {(searchDateFrom || searchDateTo) && (() => {
+                  const text = `${t('calendar.searchFilterDate')}: ${searchDateFrom || '…'} – ${searchDateTo || '…'}`;
+                  return (
+                    <Badge
+                      tone="accent"
+                      onRemove={() => { setSearchDateFrom(""); setSearchDateTo(""); }}
+                      removeLabel={t('calendar.searchFilterRemove', { filter: text })}
+                    >
+                      {text}
+                    </Badge>
+                  );
+                })()}
                 {searchLabels.map((id) => {
                   const lbl = searchLabelsList.find((l) => l.id === id);
                   if (!lbl) return null;
+                  const text = `${t('calendar.searchFilterLabel')}: ${lbl.name}`;
                   return (
-                    <button
+                    <Badge
                       key={`pill-label-${id}`}
-                      onClick={() => setSearchLabels((prev) => prev.filter((x) => x !== id))}
-                      className="inline-flex items-center gap-1 bg-accent-soft text-accent text-[11px] font-medium px-2 py-1 rounded-full hover:bg-accent-soft transition-colors"
+                      tone="accent"
+                      onRemove={() => setSearchLabels((prev) => prev.filter((x) => x !== id))}
+                      removeLabel={t('calendar.searchFilterRemove', { filter: text })}
                     >
-                      {`${t('calendar.searchFilterLabel')}: ${lbl.name}`}
-                      <X size={11} aria-hidden="true" />
-                    </button>
+                      {text}
+                    </Badge>
                   );
                 })}
                 {searchInvitees.map((id) => {
                   const c = searchContactsList.find((sc) => sc.deviceId === id);
                   if (!c) return null;
+                  const text = `${t('calendar.searchFilterInvitee')}: ${pickerLabel(c.deviceId, c.displayName)}`;
                   return (
-                    <button
+                    <Badge
                       key={`pill-inv-${id}`}
-                      onClick={() => setSearchInvitees((prev) => prev.filter((x) => x !== id))}
-                      className="inline-flex items-center gap-1 bg-accent-soft text-accent text-[11px] font-medium px-2 py-1 rounded-full hover:bg-accent-soft transition-colors"
+                      tone="accent"
+                      onRemove={() => setSearchInvitees((prev) => prev.filter((x) => x !== id))}
+                      removeLabel={t('calendar.searchFilterRemove', { filter: text })}
                     >
-                      {`${t('calendar.searchFilterInvitee')}: ${pickerLabel(c.deviceId, c.displayName)}`}
-                      <X size={11} aria-hidden="true" />
-                    </button>
+                      {text}
+                    </Badge>
                   );
                 })}
-                <button
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={resetSearchFilters}
-                  className="inline-flex items-center gap-1 text-[11px] text-fg-muted hover:text-fg px-2 py-1 transition-colors"
+                  className="text-[11px] font-normal"
                 >
                   {t('calendar.searchFilterClearAll')}
-                </button>
+                </Button>
               </div>
             )}
             {/* Suchzeile. Lupe und Leeren-Kreuz gehören der Such-Form des
@@ -2900,16 +2913,7 @@ export default function CalendarScreen({
             unsichtbare Doppel-Tipp nicht mehr der einzige Weg sein musste. */}
         <Tabs<View>
           value={view}
-          onChange={(v) => {
-            // Ein zweiter Tipp auf den AKTIVEN Reiter tut nichts (0.1.35 — „Ein
-            // Reiter wechselt die Ansicht, sonst nichts"). Ohne diese Schranke
-            // klappte er die offenen Ansichts-Einstellungen wieder zu: das wäre
-            // wieder eine zweite Bedeutung beim zweiten Tipp, nur andersherum.
-            if (v === view) return;
-            setView(v);
-            setShowDaysTabMenu(false);
-            setShowYearPicker(false);
-          }}
+          onChange={(v) => { setView(v); setShowDaysTabMenu(false); setShowYearPicker(false); }}
           ariaLabel={t('calendar.viewSwitchLabel')}
           options={[
             { value: "month", label: t('calendar.month') },
@@ -5650,7 +5654,7 @@ function EventDetailModal({
                 size="sm"
                 onClick={() => setShowConfirm(false)}
                 block
-                className="text-fg-muted hover:text-fg-muted text-xs font-normal"
+                className="text-xs font-normal"
               >
                 {t('common.cancel')}
               </Button>
@@ -6371,9 +6375,9 @@ function BlockTypeManager({
     <CenteredDialog open onClose={onClose} layer="stacked" size="md" ariaLabel={t('calendar.manageTypes')}>
       <div className="flex items-center justify-between mb-4">
         <DialogTitle className="text-lg font-bold text-fg">{t('calendar.manageTypes')}</DialogTitle>
-        <button onClick={onClose} aria-label={t('common.close')} className="p-1 rounded-full hover:bg-surface-2 text-fg-muted hover:text-fg-muted focus-visible:ring-2 focus-visible:ring-accent">
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('common.close')}>
           <X size={18} aria-hidden="true" />
-        </button>
+        </Button>
       </div>
 
       {editingId === null ? (
@@ -6588,9 +6592,9 @@ export function TimeBlockEditor({
         <SettingsCard className="space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-xs text-fg-muted font-bold uppercase">{t('calendar.addTimeBlock')}</p>
-            <button onClick={closeForm} aria-label={t('common.close')} className="p-1 rounded-full hover:bg-surface-2 text-fg-muted hover:text-fg-muted">
+            <Button variant="ghost" size="icon" onClick={closeForm} aria-label={t('common.close')}>
               <X size={14} aria-hidden="true" />
-            </button>
+            </Button>
           </div>
 
           {/* Name */}
