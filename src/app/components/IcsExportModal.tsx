@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, X, Check, FileText, Calendar, Cake, Timer, Share2 } from "lucide-react";
 import Button from "./Button";
+import RadioCardGroup from "./RadioCardGroup";
 import TextField from "./TextField";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import {
@@ -278,19 +279,20 @@ export default function IcsExportModal({ onClose }: Props) {
 
         {/* ── Zeitraum ───────────────────────────────────────────────────── */}
         <Section title={t("calendar.icsExportRange")} subtitle={t("calendar.icsExportRangeHint")}>
-          <div className="grid grid-cols-2 gap-2">
-            {(["thisYear", "last12", "next12", "custom"] as RangePreset[]).map(p => (
-              <button
-                key={p}
-                onClick={() => setRangePreset(p)}
-                className={`px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                  rangePreset === p ? "bg-accent text-accent-fg" : "bg-surface text-fg-muted hover:bg-surface-2"
-                }`}
-              >
-                {t(`calendar.icsExportRange_${p}`)}
-              </button>
-            ))}
-          </div>
+          {/* Auswahl-Karten statt Pillen: die vier Beschriftungen („Nächste 12
+              Monate" …) passen auf Handy-Breite nicht in EINE Zeile, und eine
+              umgebrochene Pillen-Reihe liest sich als Absatz statt als Auswahl
+              (Breiten-Regel in 0.1.15). Das frühere 2×2-Raster war ein
+              Eigenbau-Stück aus rohen Knöpfen und mass 166 × 32 px. */}
+          <RadioCardGroup
+            options={(["thisYear", "last12", "next12", "custom"] as RangePreset[]).map(p => ({
+              value: p,
+              label: t(`calendar.icsExportRange_${p}`),
+            }))}
+            value={rangePreset}
+            onChange={setRangePreset}
+            ariaLabel={t("calendar.icsExportRange")}
+          />
           {rangePreset === "custom" && (
             <div className="mt-3 grid grid-cols-2 gap-2">
               <TextField
