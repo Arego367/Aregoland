@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Globe, LayoutGrid } from "lucide-react";
+import { Globe, LayoutGrid, Lock } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import ChoicePills from "../ChoicePills";
 import RadioCardGroup from "../RadioCardGroup";
+import GuardianLockNotice from "../GuardianLockNotice";
+import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
+import { loadChildWorldMode, type ChildWorldMode } from "@/app/lib/child-lock";
 import {
   listFilters,
   listLists,
@@ -31,7 +34,7 @@ interface WorldSettingsTabProps {
 const DISPLAY_MODES: WorldDisplayMode[] = ["cards", "rows", "grid", "list"];
 
 // Struktur A (0 App Modul.md 0.1.5): nur eine Sektion gleichzeitig offen.
-type SectionKey = "displayMode" | "startEntity";
+type SectionKey = "displayMode" | "startEntity" | "guardianWorld";
 // Sentinel für „kein Start-Ziel" in der echten radiogroup (Wert muss string sein).
 const START_OFF = "__off__";
 
@@ -48,6 +51,18 @@ export default function WorldSettingsTab({
   const [entities, setEntities] = useState<WorldEntity[]>(() => loadEntities());
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const toggleSection = (key: SectionKey) => setOpenSection((cur) => (cur === key ? null : key));
+  // 989: Verwalter-Welt-Hebel (694) — nur beim Kind und nur wenn gesetzt.
+  const worldLock = useGuardianLock("world");
+  const [worldMode, setWorldMode] = useState<ChildWorldMode>(() => loadChildWorldMode());
+  useEffect(() => {
+    const sync = () => setWorldMode(loadChildWorldMode());
+    window.addEventListener("aregoland-world-mode-changed", sync);
+    window.addEventListener("aregoland-fsk-updated", sync);
+    return () => {
+      window.removeEventListener("aregoland-world-mode-changed", sync);
+      window.removeEventListener("aregoland-fsk-updated", sync);
+    };
+  }, []);
 
   useEffect(() => {
     const refresh = () => {
@@ -91,6 +106,36 @@ export default function WorldSettingsTab({
 
       <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-lg mx-auto space-y-4">
+          {/* 989: Hat der Verwalter die Welt fürs Kind begrenzt (694: „on" /
+              „limited" / „off"), soll das Kind das SEHEN — bisher wirkte der
+              Hebel unsichtbar. Die Karte erscheint nur, wenn er gesetzt ist;
+              die Auswahl steht sichtbar da, ist aber gesperrt. */}
+          {worldLock.locked && (
+            <CollapsibleSection
+              variant="card"
+              title={t("settings.guardianLock.worldTitle")}
+              leading={<SectionTile icon={Lock} tone="amber" />}
+              isOpen={openSection === "guardianWorld"}
+              onToggle={() => toggleSection("guardianWorld")}
+            >
+              <div className="p-3 space-y-3">
+                <p className="text-xs text-fg-muted">{t("settings.guardianLock.worldDesc")}</p>
+                <ChoicePills<ChildWorldMode>
+                  ariaLabel={t("settings.guardianLock.worldTitle")}
+                  value={worldMode}
+                  onChange={() => {}}
+                  disabled
+                  options={[
+                    { value: "on", label: t("settings.guardianLock.worldOn") },
+                    { value: "limited", label: t("settings.guardianLock.worldLimited") },
+                    { value: "off", label: t("settings.guardianLock.worldOff") },
+                  ]}
+                />
+                <GuardianLockNotice kategorie="world" />
+              </div>
+            </CollapsibleSection>
+          )}
+
           {/* Anzeige-Form — aufklappbare Karte (Struktur A), ChoicePills innen. */}
           <CollapsibleSection
             variant="card"

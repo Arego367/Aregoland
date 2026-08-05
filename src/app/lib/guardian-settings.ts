@@ -24,6 +24,7 @@ import {
   type QuietHoursSettings,
 } from "@/app/lib/quiet-hours";
 import { loadNotifSettings, saveNotifSettings } from "@/app/lib/notif-settings";
+import { recordGuardianLock } from "@/app/lib/guardian-locks";
 
 // Start-Bildschirm-Auswahl — identische Whitelist wie die Migration in App.tsx
 // und das eigene Start-Screen-Setting (StartScreenSettingsTab).
@@ -90,13 +91,21 @@ export const GUARDIAN_SETTING_CATEGORIES = [
  * - `changed`: Der effektive Wert war vorher ANDERS. Nur dann bekommt das Kind
  *   eine Meldung ("Dein Verwalter hat … angepasst"). Verhindert die falsche
  *   Meldung bei jedem Sync/jeder Re-Zustellung mit gleichem Wert (Forgejo #51).
+ * - `ignored`: Quittiert, aber NICHT übernommen (Selbstbestimmung ab FSK 12,
+ *   veralteter FSK-Auftrag). Für den Verwalter sieht das aus wie `applied` —
+ *   die gehaltene Zustellung endet. Nur der Sperr-Merker (989) unterscheidet:
+ *   ein ignorierter Auftrag darf beim Kind keinen Hinweis erzeugen, der
+ *   behauptet, es dürfe etwas nicht.
  */
 export interface GuardianApplyResult {
   applied: boolean;
   changed: boolean;
+  ignored?: boolean;
 }
 
 const NOT_APPLIED: GuardianApplyResult = { applied: false, changed: false };
+/** Quittiert, aber bewusst nicht übernommen (siehe `ignored`). */
+const ACKED_ONLY: GuardianApplyResult = { applied: true, changed: false, ignored: true };
 
 /**
  * Wendet eine vom Verwalter gesetzte Einstellung auf DIESEM (Kind-)Gerät an.
@@ -105,8 +114,25 @@ const NOT_APPLIED: GuardianApplyResult = { applied: false, changed: false };
  * Meldet über {@link GuardianApplyResult}, ob übernommen (`applied`) und ob sich
  * der Wert dabei wirklich geändert hat (`changed`) — nur `changed` löst die
  * Kind-Meldung aus.
+ *
+ * 989: `guardianId` (Absender des Pakets) wird bei jeder ECHTEN Übernahme als
+ * Sperr-Merker festgehalten. Daraus baut die Einstellungs-Seite den Hinweis
+ * „von deinem Verwalter <Name> eingestellt" — der Name selbst kommt aus dem
+ * lokalen Kontakt-Eintrag und verlässt das Gerät nie. Fehlt die ID (Alt-Paket),
+ * bleibt der Merker namenlos; die Sperre gilt trotzdem.
  */
-export function applyGuardianSetting(kategorie: string, payload: string): GuardianApplyResult {
+export function applyGuardianSetting(
+  kategorie: string,
+  payload: string,
+  guardianId?: string,
+): GuardianApplyResult {
+  const result = applyGuardianSettingValue(kategorie, payload);
+  if (result.applied && !result.ignored) recordGuardianLock(kategorie, guardianId);
+  return result;
+}
+
+/** Reine Übernahme ohne Merker-Pflege — der Kern von {@link applyGuardianSetting}. */
+function applyGuardianSettingValue(kategorie: string, payload: string): GuardianApplyResult {
   try {
     // 987 (Aras-Grundsatz aus 921): Ab FSK 12 hat KEINE Verwalter-Einstellung
     // mehr Wirkung — ausnahmslos, für jede Kategorie. Der Auftrag wird nicht
@@ -121,7 +147,7 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
     // durch /child-settings/update läuft. Eine Regel, die nur an einer Stelle
     // greift, ist keine (Lehre aus 863).
     if (isChildSelfDetermined()) {
-      return { applied: true, changed: false };
+      return ACKED_ONLY;
     }
     switch (kategorie) {
       case "language": {
@@ -212,7 +238,7 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
         // gehaltene Zustellung endet). Deckt auch den FRISCHEN Auftrag ab, den der
         // reine Stale-Zeitvergleich noch durchgelassen hätte.
         if (isGuardianFskLocked(loadFsk())) {
-          return { applied: true, changed: false };
+          return ACKED_ONLY;
         }
         // 694 Stale-Auftrag-Schutz: Ein veralteter, nie quittierter Auftrag darf
         // einen neueren/EUDI-verbürgten Zustand nicht mehr herunterstufen. Er wird
@@ -220,7 +246,7 @@ export function applyGuardianSetting(kategorie: string, payload: string): Guardi
         // `applied` quittiert — damit der Verwalter die veraltete gehaltene
         // Zustellung löscht und nicht endlos nachliefert.
         if (isStaleGuardianFsk(loadFsk(), nextLevel, order.ts)) {
-          return { applied: true, changed: false };
+          return ACKED_ONLY;
         }
         // Forgejo #51: Ob sich WIRKLICH etwas geändert hat, wird gegen den ZULETZT
         // vom Verwalter zugestellten FSK-Wert geprüft — NICHT gegen den live
@@ -363,6 +389,7 @@ export async function applyGuardianSettingEncrypted(
   payloadEncrypted: string,
   myPrivateKeyJwk: JsonWebKey,
   myDeviceId: string,
+  guardianId?: string,
 ): Promise<GuardianApplyResult> {
   let plaintext: string;
   try {
@@ -375,7 +402,7 @@ export async function applyGuardianSettingEncrypted(
     // Entschlüsselung fehlgeschlagen (fremder Sender / beschädigt) — nicht anwenden.
     return NOT_APPLIED;
   }
-  return applyGuardianSetting(kategorie, plaintext);
+  return applyGuardianSetting(kategorie, plaintext, guardianId);
 }
 
 /** Kind-seitiger Bestätigungstext (einfache Sprache) je Kategorie. */

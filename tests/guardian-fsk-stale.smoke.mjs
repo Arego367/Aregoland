@@ -13,6 +13,9 @@
 //     greift NIE (weder alt noch frisch), wird aber quittiert; ein stale Auftrag
 //     lässt den Zustand unangetastet; ein frischer 0↔6-Auftrag greift; alte blanke
 //     "6"-Payloads (in-flight) laufen weiter durch.
+//   • 989: Ein nur QUITTIERTER (nicht übernommener) Auftrag trägt zusätzlich
+//     `ignored: true`. Daran hängt der Sperr-Hinweis beim Kind: ein Auftrag, der
+//     gar nicht gewirkt hat, darf nicht behaupten, das Kind dürfe etwas nicht.
 //   • applyGuardianSetting('world', …) + loadChildWorldMode(): der Welt-Hebel wird
 //     übernommen und verschwindet ab FSK 12.
 //
@@ -103,7 +106,7 @@ console.log("\n── applyGuardianSetting('fsk') ──");
   store.clear();
   saveFsk(eudiAt(12, T2));
   const stale = applyGuardianSetting("fsk", JSON.stringify({ level: 6, ts: T1 }));
-  eq(stale, { applied: true, changed: false }, "stale 6-Auftrag: applied (quittiert), changed=false");
+  eq(stale, { applied: true, changed: false, ignored: true }, "stale 6-Auftrag: applied (quittiert), nicht übernommen (ignored)");
   eq(loadFsk().level, 12, "EUDI-12 bleibt unangetastet — kein Herunterstufen auf 6");
   eq(loadFsk().method, "eudi", "Methode bleibt eudi");
 
@@ -112,7 +115,7 @@ console.log("\n── applyGuardianSetting('fsk') ──");
   store.clear();
   saveFsk(eudiAt(12, T1));
   const fresh = applyGuardianSetting("fsk", JSON.stringify({ level: 6, ts: T2 }));
-  eq(fresh, { applied: true, changed: false }, "frischer 6-Auftrag gegen 12+: quittiert, greift NICHT");
+  eq(fresh, { applied: true, changed: false, ignored: true }, "frischer 6-Auftrag gegen 12+: quittiert, nicht übernommen (ignored)");
   eq(loadFsk().level, 12, "EUDI-12 bleibt — kein Herunterstufen durch frischen Auftrag");
   eq(loadFsk().method, "eudi", "Methode bleibt eudi");
 
@@ -152,7 +155,7 @@ console.log("\n── isGuardianFskLocked ──");
   store.clear();
   saveFsk(eudiAt(16, T2));
   const blockedLegacy = applyGuardianSetting("fsk", "0");
-  eq(blockedLegacy, { applied: true, changed: false }, "blanke \"0\" gegen EUDI-16: quittiert, greift NICHT");
+  eq(blockedLegacy, { applied: true, changed: false, ignored: true }, "blanke \"0\" gegen EUDI-16: quittiert, nicht übernommen (ignored)");
   eq(loadFsk().level, 16, "EUDI-16 bleibt");
 }
 

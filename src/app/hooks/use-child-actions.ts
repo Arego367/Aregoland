@@ -7,6 +7,7 @@ import { savePersistedChat, loadPersistedChats, removePersistedChat, type Contac
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
+import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
@@ -534,7 +535,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // in den stummen, unbestätigten Zustand (verified=false) — sonst behielte
       // ein gelöstes Kind seine vom Verwalter gesetzte FSK-Stufe. Eine eigene
       // EUDI-Bestätigung bleibt erhalten (relockAfterGuardianLoss prüft das).
-      if (getVerwalter().length === 0) relockAfterGuardianLoss();
+      if (getVerwalter().length === 0) {
+        relockAfterGuardianLoss();
+        // 989: Ohne Verwalter gibt es niemanden mehr, der etwas gesetzt haben
+        // kann — die Sperr-Merker weg, sonst nennt ein Hinweis später einen
+        // Namen, der nichts mehr zu sagen hat.
+        clearGuardianLocks();
+      }
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
       showFlashToast('Ein Verwalter hat die Verknüpfung gelöst.', 'blue');
     }
@@ -736,6 +743,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           id.accountType = 'adult';
           localStorage.setItem('aregoland_identity', JSON.stringify(id));
         }
+        // 989: eigenständig → keine Verwalter-Sperren mehr, auch keine Merker.
+        clearGuardianLocks();
         window.dispatchEvent(new Event('aregoland-profile-updated'));
       } catch {}
       showFlashToast('Du bist jetzt volljährig — dein Konto ist eigenständig!', 'green', { durationMs: 6000 });
@@ -795,7 +804,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Aufgabe 154f: payload_encrypted ist echt E2E-verschlüsselt — lokal mit dem
     // eigenen Private-Key entschlüsseln, bevor die Einstellung angewendet wird.
     if (identity?.privateKeyJwk) {
-      void applyGuardianSettingEncrypted(kategorie, payload, identity.privateKeyJwk, identity.deviceId)
+      // 989: `guardianId` wandert mit — bei echter Übernahme wird gemerkt, WER
+      // die Kategorie gesetzt hat. Daraus baut die Einstellungs-Seite beim Kind
+      // den Sperr-Hinweis mit dem Namen aus dem lokalen Kontakt-Eintrag.
+      void applyGuardianSettingEncrypted(kategorie, payload, identity.privateKeyJwk, identity.deviceId, guardianId)
         .then((result) => {
           // 483h: Erst NACH erfolgreicher Übernahme dem Verwalter quittieren
           // (signiert) → er löscht die gehaltene Zustellung. Kein Server-Puffer mehr.

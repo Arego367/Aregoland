@@ -17,7 +17,9 @@ import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
+import GuardianLockNotice from "../GuardianLockNotice";
 import RadioCardGroup, { type RadioCardOption } from "../RadioCardGroup";
+import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import {
   CHILD_ALLOWED_TRIGGERS,
@@ -94,6 +96,9 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     { kind: "caller" } | { kind: "preview"; level: ChatPreviewLevel } | null
   >(null);
   const child = isChildAccount();
+  // 989: Hat der Verwalter die Benachrichtigungen fürs Kind gesetzt, sind die
+  // vier Grund-Schalter sichtbar, aber gesperrt (Hinweis darunter).
+  const { locked: notifLocked } = useGuardianLock("notifications");
   // 650a: Auf der nativen Android-Hülle klingelt der eingehende Anruf am
   // GESPERRTEN Bildschirm nur, wenn die Full-Screen-Intent-Sonderberechtigung
   // (Android 14+) erteilt ist — sonst degradiert Android ihn zu einer stummen
@@ -339,6 +344,9 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
             onToggle={() => toggleSection("basics")}
           >
             <div className="p-3 space-y-3">
+              {/* 989: Genau diese vier Schalter setzt der Verwalter beim Kind
+                  (guardian-settings 'notifications'). Hat er sie gesetzt, stehen
+                  sie sichtbar da, sind aber gesperrt — mit Hinweis darunter. */}
               {toggleItems.map(({ key, label, desc }) => (
                 <SettingRow
                   key={key}
@@ -346,8 +354,10 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                   description={desc}
                   checked={effectiveChecked(key)}
                   onChange={() => toggleNotif(key)}
+                  disabled={notifLocked}
                 />
               ))}
+              <GuardianLockNotice kategorie="notifications" />
               {pushBlocked && (
                 <NoticeBox tone="danger">
                   {t("settings.notifBlocked")}
@@ -618,11 +628,11 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 onChange={(next) => { setQuiet(next); saveQuietHours(next); }}
                 t={t}
               />
+              {/* 989: Hinweis kommt aus dem gemeinsamen Baustein (mit Namen des
+                  Verwalters); die Fenster darunter bleiben schreibgeschützt. */}
+              <GuardianLockNotice kategorie="quiet_hours" />
               {guardianQuiet && guardianQuiet.enabled && guardianQuiet.windows.length > 0 && (
                 <>
-                  <NoticeBox tone="info" icon={<Moon size={16} aria-hidden="true" />}>
-                    {t("settings.quietHoursGuardianHint")}
-                  </NoticeBox>
                   <SettingsCard padding="md">
                     <ul className="space-y-1.5">
                       {guardianQuiet.windows.map((w) => (

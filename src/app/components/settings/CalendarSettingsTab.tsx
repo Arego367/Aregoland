@@ -31,6 +31,7 @@ import ChoicePills from "../ChoicePills";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import GuardianLockNotice from "../GuardianLockNotice";
 import NumberField from "../NumberField";
 import ColorPicker from "../ColorPicker";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
@@ -387,6 +388,12 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
           >
             <div className="p-3 space-y-3">
               <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.spaceLayersDesc')}</p>
+              {/* 989: Hat der Verwalter eine Auswahl gesetzt (`visibleSpaceIds`),
+                  steht in dieser Liste ohnehin nur, was er freigegeben hat — der
+                  Alltag filtert die Layer-Liste beim Abgleich (CalendarScreen).
+                  Bisher fehlte dem Kind jede Erklärung, warum ein Haus fehlt;
+                  der Hinweis sagt es und nennt den Verwalter. */}
+              <GuardianLockNotice kategorie="visible_spaces" />
               {layers.length === 0 && subscriptions.length === 0 ? (
                 <p className="text-xs text-fg-muted italic">{t('calendarSettings.spaceLayersEmpty')}</p>
               ) : (

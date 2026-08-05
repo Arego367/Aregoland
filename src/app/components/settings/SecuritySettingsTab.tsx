@@ -16,6 +16,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import GuardianLockNotice from "../GuardianLockNotice";
 import HelpLink from "../HelpLink";
 import StatusCard from "../StatusCard";
 import DurationInput from "../DurationInput";
@@ -244,11 +245,9 @@ export default function SecuritySettingsTab({
                 onChange={(next) => { setSelfLinksAllowed(next); setAllowLinks(next); }}
                 disabled={linksLockedByGuardian}
               />
-              {linksLockedByGuardian && (
-                <NoticeBox tone="warning" icon={<Lock size={16} aria-hidden="true" />}>
-                  {t('settings.allowLinksGuardianHint')}
-                </NoticeBox>
-              )}
+              {/* 989: derselbe Hinweis wie bisher, jetzt aus dem gemeinsamen
+                  Baustein — mit dem Namen des Verwalters, der ihn gesetzt hat. */}
+              <GuardianLockNotice kategorie="allow_links" />
             </div>
           </CollapsibleSection>
 

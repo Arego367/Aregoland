@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
 import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
-import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED } from "@/app/lib/child-lock";
+import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED, areChildCallsBlocked } from "@/app/lib/child-lock";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { localContactNickname } from "@/app/lib/app-helpers";
@@ -31,9 +31,12 @@ import Button from "../Button";
 import TextField from "../TextField";
 import SectionTile from "../SectionTile";
 import NoticeBox from "../NoticeBox";
+import GuardianLockNotice from "../GuardianLockNotice";
+import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
+import SettingRow from "../SettingRow";
 import {
   loadRejectTemplates,
   addRejectTemplate,
@@ -95,7 +98,7 @@ function loadTabs(): { id: string; label: string }[] {
 // 469: „Online-Status" (Schalter) entfernt — die Funktion gibt es nicht mehr.
 // 470: „contactRequest" als eigene Sektion entfernt — der Schalter sitzt jetzt in
 // der „discoverability"-Box (gekoppelt mit der Suche-Auffindbarkeit).
-type SectionKey = "menschenTabs" | "menschenSort" | "childSafeReset" | "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates";
+type SectionKey = "menschenTabs" | "menschenSort" | "childSafeReset" | "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates" | "guardianCalls";
 
 // Aufgabe 358g: „Öffentlich auffindbar" ist aus „Datenschutz & Sicherheit" hierher
 // (Einstellungen → Menschen) gewandert. Die Verzeichnis-Logik liegt jetzt in
@@ -147,6 +150,19 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   // Sektion klappt sie wieder zu; Klick auf eine andere schließt die vorige.
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
   const toggleSection = (key: SectionKey) => setOpenSection((cur) => (cur === key ? null : key));
+
+  // 989: Verwalter-Hauptschalter „Anrufe" sichtbar machen (gesperrt + Hinweis).
+  const callsLock = useGuardianLock("calls");
+  const [callsBlocked, setCallsBlocked] = useState(() => areChildCallsBlocked());
+  useEffect(() => {
+    const sync = () => setCallsBlocked(areChildCallsBlocked());
+    window.addEventListener("aregoland-child-settings-update", sync);
+    window.addEventListener("aregoland-fsk-updated", sync);
+    return () => {
+      window.removeEventListener("aregoland-child-settings-update", sync);
+      window.removeEventListener("aregoland-fsk-updated", sync);
+    };
+  }, []);
 
   // 448t: „Ablehnen mit Nachricht"-Vorlagen (Default + selbst angelegte).
   const [rejectTemplates, setRejectTemplates] = useState<RejectTemplate[]>(() => loadRejectTemplates());
@@ -357,6 +373,32 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
       />
       <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
+
+          {/* 989: Der Verwalter-Hauptschalter „Anrufe" (aus = weder anrufen noch
+                angerufen werden) wirkte bisher unsichtbar — der Anruf-Knopf war
+                einfach weg. Jetzt steht er sichtbar hier, gesperrt, mit Hinweis
+                wer ihn gesetzt hat. Nur wenn der Verwalter ihn wirklich gesetzt
+                hat; sonst sieht die Seite aus wie bisher. */}
+          {callsLock.locked && (
+            <CollapsibleSection
+              variant="card"
+              title={t('settings.guardianLock.callsRow')}
+              leading={<SectionTile icon={Phone} tone="amber" />}
+              isOpen={openSection === "guardianCalls"}
+              onToggle={() => toggleSection("guardianCalls")}
+            >
+              <div className="p-3 space-y-3">
+                <SettingRow
+                  title={t('settings.guardianLock.callsRow')}
+                  description={t('settings.guardianLock.callsRowDesc')}
+                  checked={!callsBlocked}
+                  onChange={() => {}}
+                  disabled
+                />
+                <GuardianLockNotice kategorie="calls" />
+              </div>
+            </CollapsibleSection>
+          )}
 
           {/* 471: „Reiter" + „Sortieren" sind aus dem Drei-Punkte-Menü der
                 Menschen-Liste hierher gewandert. Oben platziert, weil sie die

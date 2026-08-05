@@ -13,8 +13,9 @@
 
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Home, Bell, BellOff, AtSign } from "lucide-react";
+import { Home, Bell, BellOff, AtSign, Lock } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
+import { areChildRoomLikesBlocked } from "@/app/lib/child-lock";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import {
   getRoomFloatingSettings,
@@ -38,11 +39,15 @@ import SettingsCard from "../SettingsCard";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
-import type { SectionTileTone } from "../SectionTile";
+import GuardianLockNotice from "../GuardianLockNotice";
+import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
+import SectionTile, { type SectionTileTone } from "../SectionTile";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import SpaceAttachmentStorageSection from "./SpaceAttachmentStorageSection";
 
 const SPACES_KEY = "aregoland_spaces";
+/** Akkordeon-Schlüssel der Verwalter-Karte (Struktur A: eine Karte offen). */
+const GUARDIAN_LIKES_KEY = "__guardianRoomLikes";
 
 interface MinimalSpaceMember {
   deviceId: string;
@@ -83,8 +88,21 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   const [spaces, setSpaces] = useState<MinimalSpace[]>(loadSpacesLocal);
   const identity = loadIdentity();
   const myId = identity?.deviceId ?? "";
+  // 989: Verwalter-Freigabe der „Gefällt mir"-Zähler (552h) sichtbar machen.
+  const roomLikesLock = useGuardianLock("room_likes");
+  const [likesBlocked, setLikesBlocked] = useState(() => areChildRoomLikesBlocked());
 
   useEffect(() => subscribeSpacesChanged(() => setSpaces(loadSpacesLocal())), []);
+
+  useEffect(() => {
+    const sync = () => setLikesBlocked(areChildRoomLikesBlocked());
+    window.addEventListener("aregoland-room-likes-changed", sync);
+    window.addEventListener("aregoland-fsk-updated", sync);
+    return () => {
+      window.removeEventListener("aregoland-room-likes-changed", sync);
+      window.removeEventListener("aregoland-fsk-updated", sync);
+    };
+  }, []);
 
   const mySpaces = spaces.filter(s => s.members?.some(m => m.deviceId === myId));
 
@@ -104,6 +122,32 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
           <p className="text-xs text-fg-muted leading-relaxed px-1">
             {t('hausSettings.intro')}
           </p>
+
+          {/* 989: „Gefällt mir" im Haus liegt beim Kind ganz beim Verwalter
+              (552h, DSA Art. 28 — ab Werk zu, bis er freigibt). Bisher wirkte
+              das unsichtbar: der Knopf war einfach weg. Jetzt steht der Schalter
+              sichtbar da — gesperrt, mit Hinweis, wer ihn gesetzt hat. Gilt fürs
+              ganze Konto, darum über der Häuser-Liste. */}
+          {roomLikesLock.locked && (
+            <CollapsibleSection
+              variant="card"
+              title={t('settings.guardianLock.roomLikesRow')}
+              leading={<SectionTile icon={Lock} tone="amber" />}
+              isOpen={openSpaceId === GUARDIAN_LIKES_KEY}
+              onToggle={() => setOpenSpaceId(openSpaceId === GUARDIAN_LIKES_KEY ? null : GUARDIAN_LIKES_KEY)}
+            >
+              <div className="p-3 space-y-3">
+                <SettingRow
+                  title={t('settings.guardianLock.roomLikesRow')}
+                  description={t('settings.guardianLock.roomLikesRowDesc')}
+                  checked={!likesBlocked}
+                  onChange={() => {}}
+                  disabled
+                />
+                <GuardianLockNotice kategorie="room_likes" />
+              </div>
+            </CollapsibleSection>
+          )}
 
           {mySpaces.length === 0 ? (
             <SettingsCard padding="xl" className="text-center">

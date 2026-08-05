@@ -9,6 +9,7 @@ import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
 import Button from "../Button";
 import StatusCard from "../StatusCard";
 import NoticeBox from "../NoticeBox";
+import GuardianLockNotice from "../GuardianLockNotice";
 import HelpLink from "../HelpLink";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -73,6 +74,12 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
             title={`FSK ${fsk?.level ?? 0} — ${fsk?.verified ? t('settings.fskVerified') : t('settings.fskNotVerified')}`}
             description={t('settings.fskCurrentStatus')}
           />
+
+          {/* 989: Steht die Stufe vom Verwalter (FSK 0/6, method „parent"), sagt
+              das der Hinweis samt Namen. Bewusst OHNE Sperre: der eigene Weg
+              nach oben (EUDI) bleibt offen — der Verwalter justiert nur 0↔6,
+              ab FSK 12 hat er ohnehin nichts mehr zu sagen (694/987). */}
+          <GuardianLockNotice kategorie="fsk" />
 
           {/* Testphase-Hinweis (555a/555d): die freie FSK-Wahl ist jetzt gewollt
               und normal — kein Mangel. Der echte EUDI-Bind kommt erst zum Live-

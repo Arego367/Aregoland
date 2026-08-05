@@ -8,7 +8,9 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import GuardianLockNotice from "../GuardianLockNotice";
 import RadioCardGroup from "../RadioCardGroup";
+import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import { AppLockSettingsSections } from "./AppLockTab";
 import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
 import { StorageLimitSettingsSections } from "./StorageLimitTab";
@@ -292,6 +294,9 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
     icon: <span className="text-xl" aria-hidden="true">{l.flag}</span>,
   }));
 
+  // 989: Sprache vom Verwalter gesetzt → Auswahl sichtbar, aber gesperrt.
+  const { locked: languageLocked } = useGuardianLock("language");
+
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
@@ -318,13 +323,18 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
             <div className="p-3 space-y-3">
               <p className="text-xs text-fg-muted">{t('settings.languageDesc')}</p>
               <div className="max-h-80 overflow-y-auto">
+                {/* 989: Hat der Verwalter die Sprache fürs Kind gesetzt, bleibt
+                    die Liste sichtbar (die gewählte Sprache behält ihre
+                    Hervorhebung), ist aber gesperrt — Hinweis darunter. */}
                 <RadioCardGroup
                   ariaLabel={t('settings.language')}
                   value={selectedLang}
                   onChange={applyLanguage}
                   options={languageOptions}
+                  disabled={languageLocked}
                 />
               </div>
+              <GuardianLockNotice kategorie="language" />
             </div>
           </CollapsibleSection>
 

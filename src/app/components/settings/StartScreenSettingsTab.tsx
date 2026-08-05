@@ -26,6 +26,8 @@ import SelectField from "../SelectField";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import Button from "../Button";
+import GuardianLockNotice from "../GuardianLockNotice";
+import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import { CenteredDialog, DialogTitle } from "../ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import {
@@ -115,10 +117,17 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   const [headerHours, setHeaderHours] = useState<number>(() => loadWeatherHeaderHours(deviceId));
 
   const toggleSectionOpen = onToggle;
+  // 989: Start-Bildschirm vom Verwalter gesetzt → Auswahl sichtbar, aber gesperrt.
+  const { locked: startScreenLocked } = useGuardianLock("start_screen");
 
   useEffect(() => {
     const saved = localStorage.getItem("aregoland_start_screen");
     if (saved) setStartScreen(saved);
+    // Der Verwalter kann den Wert im laufenden Betrieb setzen — dann steht in
+    // der Liste sonst weiter die alte Auswahl, obwohl die App schon umgestellt ist.
+    const sync = () => setStartScreen(localStorage.getItem("aregoland_start_screen") ?? "dashboard");
+    window.addEventListener("aregoland-start-screen-changed", sync);
+    return () => window.removeEventListener("aregoland-start-screen-changed", sync);
   }, []);
 
   const handleStartScreenChange = (id: string) => {
@@ -242,9 +251,20 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
       >
             <div className="p-4 space-y-2">
               <p className="text-xs text-fg-muted leading-relaxed">{t("settings.startScreenDesc")}</p>
-              <div role="radiogroup" aria-label={t("settings.startScreen")} className="space-y-2">
+              {/* 989: Hat der Verwalter den Start-Bildschirm fürs Kind gesetzt,
+                  bleibt die Liste sichtbar (die gewählte Seite behält ihre
+                  Hervorhebung), ist aber gesperrt — Hinweis darunter. Gesperrt
+                  wird am Element, nicht im Klick-Handler: sonst wäre der Zustand
+                  für Sprachausgabe und Tastatur gar nicht da. */}
+              <div
+                role="radiogroup"
+                aria-label={t("settings.startScreen")}
+                aria-disabled={startScreenLocked || undefined}
+                className="space-y-2"
+              >
                 {startScreenOptions.map((opt) => {
                   const selected = opt.id === startScreen;
+                  const disabled = opt.disabled || startScreenLocked;
                   return (
                     <button
                       key={opt.id}
@@ -252,15 +272,15 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
                       role="radio"
                       aria-checked={selected}
                       onClick={() => {
-                        if (opt.disabled) return;
+                        if (disabled) return;
                         handleStartScreenChange(opt.id);
                       }}
-                      disabled={opt.disabled}
+                      disabled={disabled}
                       className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border transition-colors min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent ${
-                        opt.disabled
+                        disabled && !selected
                           ? "border-line opacity-40 cursor-not-allowed"
                           : selected
-                            ? "bg-accent-soft border-accent"
+                            ? `bg-accent-soft border-accent${disabled ? " cursor-not-allowed" : ""}`
                             : "bg-surface-2 border-line hover:brightness-110"
                       }`}
                     >
@@ -282,6 +302,7 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
                   );
                 })}
               </div>
+              <GuardianLockNotice kategorie="start_screen" />
             </div>
           </CollapsibleSection>
 
