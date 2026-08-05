@@ -294,6 +294,25 @@ export async function signIdentityLink(identity, eudiHash, extra = {}) {
   };
 }
 
+// 997a: Liefert den fertigen Body für POST /identity/change-al-id mit gültiger
+// Inhaber-Signatur. Spiegelbild von signAlIdChange im Client
+// (src/app/auth/identity.ts): Signatur über `<device_id>al_id_change<ts>`.
+// `withKey: false` lässt den Public-Key weg (reiner Live-WS-Pfad).
+// `signedTimestamp` überschreibt NUR den signierten Teil (Manipulations-
+// Gegenprobe: signiert wird ts A, gesendet ts B → der Server muss ablehnen).
+export async function signAlIdChange(identity, { withKey = true, signedTimestamp = null } = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'al_id_change' + (signedTimestamp ?? timestamp);
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  const body = {
+    device_id: identity.id,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+  if (withKey) body.public_key_jwk = identity.jwk;
+  return body;
+}
+
 // Aufgabe 593a: Spiegelbild von signIdentitySeparate im Client. Der Caller
 // signiert `<device_id>identity_separate<hash><target><ts>` (target = neue bzw.
 // zu markierende Geräte-ID).

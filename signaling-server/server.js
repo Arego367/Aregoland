@@ -759,18 +759,27 @@ async function initDb() {
   // mit gleichem al_id-Wert) — ein Mensch hat damit über alle seine Geräte EINE
   // AL-ID. Abgespaltene Profile (is_separated=1) und Häuser ziehen je eine eigene.
   // Deshalb ist al_id NICHT mehr UNIQUE (geteilt innerhalb eines Profils); die
-  // Vergabe bleibt fortlaufend (al_id_counters je kind), unveränderlich
-  // (first-wins, kein Setz-/Änder-Endpoint). Dargestellt als Crockford-Base32
-  // (ohne I/L/O/U), damit man die ID fehlerfrei vorlesen kann.
+  // Vergabe bleibt fortlaufend (al_id_counters je kind) und first-wins — nichts
+  // vergibt beiläufig eine zweite. 997a hebt die Unveränderlichkeit gezielt auf:
+  // POST /identity/change-al-id tauscht die AL-ID gegen eine FRISCHE aus dem
+  // Zähler. Frei setzen kann sie niemand, und die alte Nummer wird nie wieder
+  // vergeben (der Zähler läuft nur vorwärts) — es gibt also keinen Handel mit
+  // AL-IDs. Dargestellt als Crockford-Base32 (ohne I/L/O/U), damit man die ID
+  // fehlerfrei vorlesen kann.
   db.run(`
     CREATE TABLE IF NOT EXISTS al_id_registry (
       device_id  TEXT PRIMARY KEY,
       al_id         TEXT NOT NULL,
       kind          TEXT NOT NULL,
       seq           INTEGER NOT NULL,
-      created_at    TEXT NOT NULL
+      created_at    TEXT NOT NULL,
+      changed_at    TEXT
     )
   `);
+  // 997a: Zeitpunkt des letzten AL-ID-Wechsels (NULL = nie gewechselt). Nur die
+  // Sperrfrist (ein Wechsel je 24 h) hängt daran — es ist KEINE Historie: die
+  // alte AL-ID steht nirgends. Für Bestands-Datenbanken nachrüsten.
+  try { db.run(`ALTER TABLE al_id_registry ADD COLUMN changed_at TEXT`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS al_id_counters (
       kind      TEXT PRIMARY KEY,
@@ -791,9 +800,16 @@ async function initDb() {
       eudi_hash  TEXT PRIMARY KEY,
       al_id      TEXT NOT NULL,
       seq        INTEGER NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      changed_at TEXT
     )
   `);
+  // 997a: Der Anker ist ab jetzt schwenkbar (POST /identity/change-al-id) — er
+  // trägt immer GENAU EINE, die aktuelle Konto-AL-ID. `changed_at` hält nur den
+  // Zeitpunkt des letzten Schwenks für die 24-h-Sperrfrist; die alte AL-ID wird
+  // überschrieben und nirgends aufbewahrt (kein Umzugs-Verzeichnis, keine
+  // Zuordnung alt→neu). Für Bestands-Datenbanken nachrüsten.
+  try { db.run(`ALTER TABLE al_id_account_anchor ADD COLUMN changed_at TEXT`); } catch {}
   // 358n: Pairing-Codes (Mein Code → + Kontakt) dauerhaft ablegen. Vorher lebten
   // sie nur in der In-Memory-Map `codes`; jeder Server-Neustart/Deploy wischte
   // alle offenen Codes → der Empfänger sah „Code nicht gefunden". Jetzt überlebt
@@ -1224,14 +1240,21 @@ async function initDb() {
     if (/al_id\s+TEXT\s+UNIQUE/i.test(ddl)) {
       db.run('BEGIN IMMEDIATE');
       try {
+        // 997a: `changed_at` gehört mit in die neu gefasste Tabelle — sonst
+        // nähme dieses Umfassen die Spalte wieder weg (die ALTER-Nachrüstung
+        // oben lief davor) und jeder AL-ID-Wechsel liefe danach auf Fehler.
+        // Werte werden nicht übernommen: eine Datenbank, die noch das alte
+        // UNIQUE trägt, ist von vor 376a — dort hat nie jemand gewechselt.
         db.run(`CREATE TABLE al_id_registry_new (
           device_id  TEXT PRIMARY KEY,
           al_id         TEXT NOT NULL,
           kind          TEXT NOT NULL,
           seq           INTEGER NOT NULL,
-          created_at    TEXT NOT NULL
+          created_at    TEXT NOT NULL,
+          changed_at    TEXT
         )`);
-        db.run(`INSERT INTO al_id_registry_new SELECT device_id, al_id, kind, seq, created_at FROM al_id_registry`);
+        db.run(`INSERT INTO al_id_registry_new (device_id, al_id, kind, seq, created_at)
+                SELECT device_id, al_id, kind, seq, created_at FROM al_id_registry`);
         db.run(`DROP TABLE al_id_registry`);
         db.run(`ALTER TABLE al_id_registry_new RENAME TO al_id_registry`);
         db.run('COMMIT');
@@ -4388,6 +4411,142 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
     } catch {}
   }
   return assigned;
+}
+
+// ── AL-ID wechseln (Aufgabe 997a) ───────────────────────────────────────────
+// Ein Konto tauscht seine AL-ID gegen eine FRISCHE. Nötig, weil die Vergabe ein
+// fortlaufender Zähler in Crockford-Base32 ist: eine Nummer kann in irgendeiner
+// der 27 Sprachen übel klingen, und eine Sperrliste über alle Sprachen ist nicht
+// baubar. Der Ausweg ist derselbe wie beim Wunschkennzeichen — melden und neu
+// ziehen.
+//
+// Zwei Eigenschaften, die nicht verhandelbar sind:
+//  * Die alte Nummer bleibt TOT. Der Zähler läuft nur vorwärts, die frei
+//    gewordene ID wird nie wieder vergeben. Sonst könnten zwei Leute einen
+//    Wechsel verabreden und eine Wunsch-ID weiterreichen — Aras will keinen
+//    Handel mit AL-IDs.
+//  * Es gibt KEINE Zuordnung alt→neu (Grundsatz S2). Der Anker wird
+//    überschrieben, kein Umzugs-Verzeichnis, keine Historie. Wer die alte ID
+//    notiert hat, findet den Menschen darüber nicht mehr — das ist der Sinn.
+const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+// Ist diese AL-ID irgendwo in Gebrauch? Reine Sicherung gegen einen Zähler-
+// Rückfall (fehlende al_id_counters-Zeile → AL_ID_SEQ_START): eine schon
+// vergebene Nummer darf ein Wechsel NIE ein zweites Mal ausgeben, sonst wäre die
+// alte ID doch wieder handelbar.
+function isAlIdTaken(alId) {
+  try {
+    const reg = db.exec(`SELECT 1 FROM al_id_registry WHERE al_id = ? LIMIT 1`, [alId]);
+    if (reg.length && reg[0].values.length) return true;
+    const anchor = db.exec(`SELECT 1 FROM al_id_account_anchor WHERE al_id = ? LIMIT 1`, [alId]);
+    if (anchor.length && anchor[0].values.length) return true;
+  } catch {}
+  return false;
+}
+
+// Tauscht die AL-ID des Kontos, an dem `deviceId` hängt, gegen eine frische.
+// Liefert { alId, changedAt } oder { error, nextAt? }:
+//   'storage_device'  — Speicher-Gerät (Nest) hat nie eine Personen-AL-ID
+//                       (gleicher Ausschluss wie in assignAlIdIfAbsent).
+//   'no_al_id'        — es gibt gar nichts zu wechseln.
+//   'too_soon'        — Sperrfrist (Aras 960m): ein Wechsel je 24 h, server-seitig
+//                       durchgesetzt. `nextAt` = ms-Epoch, ab wann es wieder geht.
+//   'change_failed'   — Schreibfehler, alter Stand bleibt (Rollback).
+//
+// Geltungsbereich: hängt das Gerät an einem Konto (eudi_hash, nicht abgespalten),
+// schwenkt der Konto-Anker UND jede Personen-Zeile der verknüpften Geräte — alle
+// Geräte des Menschen tragen danach dieselbe neue AL-ID. Ein abgespaltenes
+// Profil (is_separated=1) hat keinen Anker; dort schwenkt nur seine eigene Zeile.
+// Verwaiste Zeilen abgekoppelter Alt-Geräte bleiben bewusst liegen: sie gehören
+// nicht mehr zum Konto und dürfen die neue ID nicht mitbekommen.
+function changeAlIdForAccount(deviceId) {
+  if (!db || !deviceId) return { error: 'no_al_id' };
+  if (isStorageDeviceId(deviceId)) return { error: 'storage_device' };
+  // Wechseln setzt voraus, dass es etwas zu wechseln GIBT. Bewusst kein Anlegen
+  // hier: sonst wäre dieser Endpunkt ein zweiter Vergabe-Weg, über den sich mit
+  // frisch erzeugten Schlüsseln beliebig viele Nummern aus dem Zähler ziehen
+  // ließen. Angelegt wird eine AL-ID nur auf den bekannten Wegen (WS-Login,
+  // /whoami, /identity/link).
+  const own = db.exec(
+    `SELECT 1 FROM al_id_registry WHERE device_id = ? AND kind = 'person' LIMIT 1`,
+    [deviceId]
+  );
+  if (!own.length || !own[0].values.length) return { error: 'no_al_id' };
+  // Bindung ans Konto heilen, bevor geschwenkt wird — trägt das Gerät noch eine
+  // eigene statt der Konto-AL-ID (607s-Rebind), zieht assignAlIdIfAbsent sie
+  // zuerst auf den Anker. Öffnet eine eigene Transaktion, muss also VOR dem
+  // BEGIN IMMEDIATE hier laufen.
+  assignAlIdIfAbsent(deviceId, 'person');
+
+  const eudiHash = findEudiHashForDeviceId(deviceId);
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  let result = { error: 'change_failed' };
+  db.run('BEGIN IMMEDIATE');
+  try {
+    // Sperrfrist INNERHALB der Transaktion lesen, sonst kommen zwei parallele
+    // Anfragen beide durch und ziehen zwei Nummern.
+    const guardRows = eudiHash
+      ? db.exec(`SELECT changed_at FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash])
+      : db.exec(`SELECT changed_at FROM al_id_registry WHERE device_id = ? AND kind = 'person'`, [deviceId]);
+    const lastRaw = (guardRows.length && guardRows[0].values.length) ? guardRows[0].values[0][0] : null;
+    const lastMs = lastRaw ? new Date(lastRaw).getTime() : NaN;
+    if (Number.isFinite(lastMs) && now - lastMs < AL_ID_CHANGE_COOLDOWN_MS) {
+      db.run('ROLLBACK');
+      return { error: 'too_soon', nextAt: lastMs + AL_ID_CHANGE_COOLDOWN_MS };
+    }
+
+    // Frische Sequenz ziehen. Der Zähler bleibt die einzige Quelle — niemand
+    // wählt seine Nummer, deshalb ist die neue so zufällig wie die alte.
+    const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = 'person'`);
+    let seq = (counterRows.length && counterRows[0].values.length)
+      ? counterRows[0].values[0][0]
+      : AL_ID_SEQ_START;
+    let alId = 'AL-' + encodeCrockfordBase32(seq);
+    for (let guard = 0; guard < 1000 && isAlIdTaken(alId); guard++) {
+      seq += 1;
+      alId = 'AL-' + encodeCrockfordBase32(seq);
+    }
+    if (isAlIdTaken(alId)) throw new Error('no free al_id');
+    db.run(
+      `INSERT INTO al_id_counters (kind, next_seq) VALUES ('person', ?)
+       ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,
+      [seq + 1]
+    );
+
+    if (eudiHash) {
+      // Der Anker führt — er überlebt den Wegfall aller App-Geräte (607s) und
+      // ist damit die Stelle, an der die Konto-AL-ID wirklich hängt.
+      db.run(
+        `INSERT INTO al_id_account_anchor (eudi_hash, al_id, seq, created_at, changed_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(eudi_hash) DO UPDATE SET
+           al_id = excluded.al_id, seq = excluded.seq, changed_at = excluded.changed_at`,
+        [eudiHash, alId, seq, nowIso, nowIso]
+      );
+      db.run(
+        `UPDATE al_id_registry SET al_id = ?, seq = ?, changed_at = ?
+          WHERE kind = 'person' AND device_id IN (
+            SELECT device_id FROM eudi_identity_link
+             WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
+          )`,
+        [alId, seq, nowIso, eudiHash]
+      );
+    } else {
+      db.run(
+        `UPDATE al_id_registry SET al_id = ?, seq = ?, changed_at = ?
+          WHERE device_id = ? AND kind = 'person'`,
+        [alId, seq, nowIso, deviceId]
+      );
+    }
+    db.run('COMMIT');
+    result = { alId, changedAt: nowIso };
+  } catch (err) {
+    try { db.run('ROLLBACK'); } catch {}
+    console.error('[al-id] Wechsel fehlgeschlagen:', err?.message || err);
+    result = { error: 'change_failed' };
+  }
+  return result;
 }
 
 // 379a: storePending und der (bereits ungenutzte) deliverToInbox sind entfallen.
@@ -14472,6 +14631,102 @@ const server = createServer(async (req, res) => {
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/change-al-id — AL-ID gegen eine frische tauschen (997a) ───
+  // Body: { device_id, signature, timestamp, public_key_jwk? }.
+  //
+  // Warum es das gibt: Die AL-ID kommt aus einem fortlaufenden Zähler in
+  // Crockford-Base32. Eine Nummer kann in irgendeiner der 27 Sprachen übel
+  // klingen, und eine vollständige Sperrliste über alle Sprachen ist nicht
+  // baubar — also muss man seine ID wechseln können (wie beim Wunschkennzeichen).
+  //
+  // Nur der Kontoinhaber: Signatur über `<device_id>al_id_change<ts>`, geprüft
+  // gegen den live im WS-Login bewiesenen ODER einen mitgelieferten selbst-
+  // zertifizierenden Public-Key (verifyIdentityOwnership, gleiche Bauart wie
+  // /identity/link und /identity/separate). Der ts ist mitsigniert und muss
+  // frisch sein (±5 min) — sonst ließe sich ein abgefangener Aufruf beliebig oft
+  // wiederholen und der Zähler hochtreiben.
+  //
+  // Sperrfrist (Aras 960m): ein Wechsel je 24 h, HIER durchgesetzt und nicht nur
+  // in der Oberfläche versteckt. Zu früh → 429 mit next_change_at, damit die App
+  // sagen kann, ab wann es wieder geht.
+  if (req.method === 'POST' && req.url === '/identity/change-al-id') {
+    try {
+      const body = await readBody(req);
+      const { device_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id, signature und timestamp erforderlich' }));
+        return;
+      }
+      const alTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(alTsAge) || alTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const alKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (alKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: alKeyErr, message: suppliedKeyAnchorMessage(alKeyErr) }));
+        return;
+      }
+      const alDataToVerify = device_id + 'al_id_change' + timestamp;
+      if (!(await verifyIdentityOwnership(device_id, signature, alDataToVerify, public_key_jwk))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Wechsel nicht vom Konto-Inhaber autorisiert' }));
+        return;
+      }
+      const changed = changeAlIdForAccount(device_id);
+      if (changed.error === 'too_soon') {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'change_too_soon',
+          next_change_at: new Date(changed.nextAt).toISOString(),
+          retry_after_ms: Math.max(0, changed.nextAt - Date.now()),
+        }));
+        return;
+      }
+      if (changed.error === 'storage_device') {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'storage_device_has_no_al_id' }));
+        return;
+      }
+      if (changed.error || !changed.alId) {
+        res.writeHead(changed.error === 'no_al_id' ? 404 : 500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: changed.error || 'change_failed' }));
+        return;
+      }
+      // Die anderen Geräte desselben Kontos tragen ab sofort dieselbe neue AL-ID.
+      // Sind sie online, sagen wir es ihnen sofort — sonst sähen sie bis zum
+      // nächsten /whoami die alte. Reine Zustands-Meldung, kein Inhalt.
+      try {
+        const eudiHash = findEudiHashForDeviceId(device_id);
+        if (eudiHash) {
+          const notice = JSON.stringify({ type: 'al_id_changed', al_id: changed.alId });
+          const linked = db.exec(
+            `SELECT device_id FROM eudi_identity_link
+              WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0 AND device_id != ?`,
+            [eudiHash, device_id]
+          );
+          if (linked.length) {
+            for (const [id] of linked[0].values) {
+              const sockets = onlineUsers.get(id);
+              if (!sockets) continue;
+              for (const ws of sockets) {
+                if (ws.readyState === 1) { try { ws.send(notice); } catch {} }
+              }
+            }
+          }
+        }
+      } catch {}
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, al_id: changed.alId, changed_at: changed.changedAt }));
     } catch {
       res.writeHead(400); res.end();
     }
