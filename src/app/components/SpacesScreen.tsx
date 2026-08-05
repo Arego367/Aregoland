@@ -5776,34 +5776,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             harten Block aus 154o). Ein bereits freigegebenes Abo kann das Kind
                             wieder beenden. */}
                         {subscribedSpaceIds.has(ps.space_id) ? (
-                          <button
+                          <Button
+                            variant="soft"
+                            tone="accent"
+                            size="sm"
                             onClick={async () => {
                               await unsubscribeFromSpaceCalendar(ps.space_id);
                             }}
-                            className="text-[10px] font-bold text-icon-violet px-2 py-1 bg-icon-violet-soft rounded-lg hover:bg-icon-violet-soft transition-colors flex items-center gap-1"
+                            className="text-[10px] font-bold"
                           >
                             <Calendar size={10}  aria-hidden="true" /> {t('calendar.unsubscribeCalendar')}
-                          </button>
+                          </Button>
                         ) : isChildCalendarSubscribeRequiresApproval() ? (
-                          <button
+                          <Button
+                            variant="soft"
+                            tone="accent"
+                            size="sm"
                             onClick={() => {
                               requestChildCalendarSubscription({ id: ps.space_id, name: ps.name });
                               if (onShowToast) onShowToast(t('calendar.subscribeRequested'), "info");
                             }}
-                            className="text-[10px] font-bold text-icon-violet px-2 py-1 bg-icon-violet-soft rounded-lg hover:bg-icon-violet-soft transition-colors flex items-center gap-1"
+                            className="text-[10px] font-bold"
                           >
                             <Calendar size={10}  aria-hidden="true" /> {t('calendar.requestCalendar')}
-                          </button>
+                          </Button>
                         ) : (
-                          <button
+                          <Button
+                            variant="soft"
+                            tone="accent"
+                            size="sm"
                             onClick={async () => {
                               const sub = await subscribeToSpaceCalendar({ id: ps.space_id, name: ps.name, color: "purple" });
                               if (!sub && onShowToast) onShowToast(t('calendar.subscribeFailed'), "warning");
                             }}
-                            className="text-[10px] font-bold text-icon-violet px-2 py-1 bg-icon-violet-soft rounded-lg hover:bg-icon-violet-soft transition-colors flex items-center gap-1"
+                            className="text-[10px] font-bold"
                           >
                             <Calendar size={10}  aria-hidden="true" /> {t('calendar.subscribeCalendar')}
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -6615,14 +6624,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       type="button"
                       onClick={() => { if (!isCurrent) handleChangeRole(member.deviceId, r as SpaceRole); setOrgChangeRoleMember(null); }}
                       aria-current={isCurrent ? 'true' : undefined}
-                      className={`w-full flex items-center gap-2 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent transition-colors ${isCurrent ? 'bg-icon-indigo-soft ring-1 ring-icon-indigo/50' : 'bg-surface hover:bg-surface'}`}
+                      className={`w-full flex items-center gap-2 rounded-lg p-2 text-start min-h-[44px] focus-visible:ring-2 focus-visible:ring-accent transition-colors ${isCurrent ? 'bg-accent-soft ring-1 ring-accent/50' : 'bg-surface hover:bg-surface'}`}
                       aria-label={t('spaces.organigram.editMode.changeRoleAria', { name, role: label })}
                     >
                       <Badge tone={roleBadgeTone(String(r), selectedSpace.customRoles)} className="shrink-0" ariaLabel="">
                         {label}
                       </Badge>
                       <span className="flex-1" />
-                      {isCurrent && <span className="text-[10px] text-icon-indigo shrink-0">{t('spaces.organigram.editMode.currentRoleBadge')}</span>}
+                      {isCurrent && <span className="text-[10px] text-accent shrink-0">{t('spaces.organigram.editMode.currentRoleBadge')}</span>}
                     </button>
                   </li>
                 );
@@ -8433,17 +8442,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   onClick={() => persistVisibility(opt.id)}
                                   className={`w-full flex items-start gap-2.5 p-2.5 rounded-xl border transition-all text-start ${
                                     selected
-                                      ? 'border-icon-indigo/30 bg-icon-indigo-soft text-icon-indigo'
+                                      ? 'border-accent/30 bg-accent-soft text-accent'
                                       : 'border-line bg-surface text-fg-muted hover:border-line'
                                   }`}
                                   title={t(`spaces.organigram.visibilityDesc_${opt.id}`)}
                                 >
-                                  <span className={`mt-0.5 shrink-0 ${selected ? 'text-icon-indigo' : 'text-fg-muted'}`}>{opt.icon}</span>
+                                  <span className={`mt-0.5 shrink-0 ${selected ? 'text-accent' : 'text-fg-muted'}`} aria-hidden="true">{opt.icon}</span>
                                   <span className="flex-1 min-w-0">
                                     <span className="block text-xs font-semibold">{t(`spaces.organigram.visibility_${opt.id}`)}</span>
-                                    <span className={`block text-[10px] mt-0.5 leading-snug ${selected ? 'text-icon-indigo' : 'text-fg-muted'}`}>{t(`spaces.organigram.visibilityDesc_${opt.id}`)}</span>
+                                    <span className={`block text-[10px] mt-0.5 leading-snug ${selected ? 'text-accent' : 'text-fg-muted'}`}>{t(`spaces.organigram.visibilityDesc_${opt.id}`)}</span>
                                   </span>
-                                  {selected && <Check size={14} className="text-icon-indigo shrink-0 mt-0.5"  aria-hidden="true" />}
+                                  {selected && <Check size={14} className="text-accent shrink-0 mt-0.5"  aria-hidden="true" />}
                                 </button>
                               );
                             })}
@@ -8980,7 +8989,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
-                              <button
+                              <Button
+                                size="icon"
                                 onClick={async () => {
                                   if (!identity) return;
                                   const ok = await respondJoinRequest({
@@ -9046,13 +9056,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     }).catch(() => {});
                                   }
                                 }}
-                                aria-label="Annehmen"
-                                className="px-3 py-1.5 bg-accent hover:bg-accent text-accent-fg text-xs font-bold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                                aria-label={t('common.accept')}
                               >
                                 <Check size={14} aria-hidden="true" />
-                              </button>
+                              </Button>
                               <Button
-                                size="sm"
+                                size="icon"
                                 onClick={async () => {
                                   if (!identity) return;
                                   const ok = await respondJoinRequest({
@@ -9068,7 +9077,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 }}
                                 variant="soft"
                                 tone="danger"
-                                className="text-xs font-bold"
                                 aria-label={t('common.reject')}
                               >
                                 <X size={14} aria-hidden="true" />
@@ -9256,7 +9264,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <button
                                 type="button"
                                 onClick={() => setOrgAddMemberRoomId(node.room.id)}
-                                className="w-full flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-dashed border-icon-indigo/30 bg-icon-indigo-soft hover:bg-icon-indigo-soft text-[12px] font-medium text-icon-indigo focus-visible:ring-2 focus-visible:ring-accent transition-colors"
+                                className="w-full flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-dashed border-accent/30 bg-accent-soft hover:bg-accent/25 text-[12px] font-medium text-accent focus-visible:ring-2 focus-visible:ring-accent transition-colors"
                                 aria-label={t('spaces.organigram.editMode.assignMemberAriaRoom', { room: node.room.name })}
                               >
                                 <UserPlus size={14} aria-hidden="true" />
@@ -9297,7 +9305,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                             <button
                                               type="button"
                                               onClick={() => setOrgChangeRoleMember({ deviceId: m.deviceId, name })}
-                                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md text-fg-muted hover:text-icon-indigo hover:bg-icon-indigo-soft focus-visible:ring-2 focus-visible:ring-accent transition-colors"
+                                              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-md text-fg-muted hover:text-accent hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent transition-colors"
                                               aria-label={t('spaces.organigram.editMode.changeRoleAriaButton', { name })}
                                             >
                                               <Edit2 size={14} aria-hidden="true" />
@@ -11064,46 +11072,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                                 {/* Schalter-Picker */}
                                 <div className="space-y-1">
-                                  <label className="text-[11px] text-fg-muted">{t('spaces.protectionFieldLabel')}</label>
-                                  <div className="grid grid-cols-2 gap-2">
-                                    {([
-                                      { id: "fsk" as ProtectionField, label: t('spaces.protectionFieldFsk') },
-                                      { id: "featureFsk" as ProtectionField, label: t('spaces.protectionFieldFeatureFsk') },
-                                    ]).map(opt => (
-                                      <button key={opt.id} onClick={() => setProtectionField(opt.id)}
-                                        className={`py-2 px-3 rounded-xl text-[11px] font-medium transition-all text-start ${protectionField === opt.id ? 'bg-accent-soft text-accent ring-2 ring-accent' : 'bg-surface text-fg-muted hover:bg-surface-2'}`}>
-                                        {opt.label}
-                                      </button>
-                                    ))}
-                                  </div>
+                                  <label htmlFor="spaceProtectionField" className="text-[11px] text-fg-muted">{t('spaces.protectionFieldLabel')}</label>
+                                  {/* Auswahl-FELD statt Pillen-Reihe (0.1.32): die
+                                      beiden Beschriftungen („FSK-Modul ausschalten")
+                                      reissen auf 375 px die einzeilige Pillen-Reihe.
+                                      Die früheren Knöpfe massen mit `py-2` ausserdem
+                                      nur 30 px statt des 44er-Tap-Ziels. */}
+                                  <SelectField
+                                    id="spaceProtectionField"
+                                    value={protectionField}
+                                    onChange={setProtectionField}
+                                    options={[
+                                      { value: "fsk" as ProtectionField, label: t('spaces.protectionFieldFsk') },
+                                      { value: "featureFsk" as ProtectionField, label: t('spaces.protectionFieldFeatureFsk') },
+                                    ]}
+                                    size="sm"
+                                  />
                                 </div>
 
                                 {/* Zielwert je nach Schalter */}
                                 <div className="space-y-1">
                                   <label className="text-[11px] text-fg-muted">{t('spaces.protectionTargetLabel')}</label>
                                   {protectionField === "fsk" && (
-                                    <div role="radiogroup" aria-label={t('spaces.protectionTargetLabel')} className="grid grid-cols-3 gap-2">
-                                      {([6, 12, 16] as const).map(level => {
-                                        const active = fskAntragStufe === level;
-                                        const activeClass = level === 6
-                                          ? 'bg-accent-soft text-accent ring-2 ring-accent'
-                                          : level === 12
-                                            ? 'bg-warning-soft text-warning ring-2 ring-warning'
-                                            : 'bg-warning-soft text-warning ring-2 ring-warning';
-                                        return (
-                                          <button
-                                            key={level}
-                                            type="button"
-                                            role="radio"
-                                            aria-checked={active}
-                                            onClick={() => setFskAntragStufe(level)}
-                                            className={`inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${active ? activeClass : 'bg-surface text-fg-muted hover:bg-surface-2'}`}
-                                          >
-                                            FSK {level}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
+                                    /* Auswahl-Pillen (0.1.15): drei kurze Beschriftungen,
+                                       eine Wahl. Die Stufen 12 und 16 trugen als
+                                       „ausgewählt" die Warn-Farbe — eine Bedeutungs-
+                                       Farbe sagt hier nichts über die Stufe (12 und 16
+                                       waren identisch gefärbt) und „ausgewählt" hat
+                                       app-weit EINE Farbe (0.1.7). */
+                                    <ChoicePills
+                                      options={([6, 12, 16] as const).map(level => ({
+                                        value: String(level),
+                                        label: `FSK ${level}`,
+                                      }))}
+                                      value={String(fskAntragStufe)}
+                                      onChange={(level) => setFskAntragStufe(Number(level) as 6 | 12 | 16)}
+                                      ariaLabel={t('spaces.protectionTargetLabel')}
+                                    />
                                   )}
                                   {protectionField === "featureFsk" && (
                                     <div className="bg-surface rounded-xl px-3 py-2 text-xs text-fg-muted">{t('spaces.protectionTargetFeatureOff')}</div>
@@ -12623,48 +12628,46 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {absenceIsParent && absenceStep === 0 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceSelectChild")}</p>
-                  <div className="space-y-2">
-                    {absenceLinkedChildren.map(child => (
-                      <button
-                        key={child.child_id}
-                        onClick={() => { setAbsenceSelectedChild(child.child_id); setAbsenceStep(1); }}
-                        className={`w-full flex items-center gap-3 p-3 rounded-xl border transition-all ${
-                          absenceSelectedChild === child.child_id
-                            ? "border-warning bg-warning-soft"
-                            : "border-line bg-surface hover:bg-surface"
-                        }`}
-                      >
-                        <div className="w-10 h-10 rounded-full bg-surface-2 flex items-center justify-center text-sm font-bold text-fg">
-                          {(child.firstName || child.displayName || child.al_id)?.[0]?.toUpperCase() ?? "?"}
-                        </div>
-                        <span className="text-sm font-medium text-fg">{child.firstName || child.displayName || child.al_id || t("menschen.unknownLabel")}</span>
-                        <ChevronRight size={16} className="ms-auto text-fg-muted rtl-mirror" aria-hidden="true" />
-                      </button>
-                    ))}
-                  </div>
+                  {/* Auswahl-Karten (0.1.16): eine aus wenigen, jede mit Zeichen
+                      und Namen. Die frühere Knopf-Liste tönte den gewählten
+                      Eintrag in der Warn-Farbe — „ausgewählt" trägt app-weit EINE
+                      Farbe (0.1.7), und eine Warnung ist die Kind-Wahl nicht. */}
+                  <RadioCardGroup
+                    options={absenceLinkedChildren.map(child => {
+                      const childName = child.firstName || child.displayName || child.al_id;
+                      return {
+                        value: child.child_id,
+                        label: childName || t("menschen.unknownLabel"),
+                        icon: (
+                          <span className="block w-5 text-center text-sm font-bold">
+                            {childName?.[0]?.toUpperCase() ?? "?"}
+                          </span>
+                        ),
+                      };
+                    })}
+                    value={absenceSelectedChild ?? ""}
+                    onChange={(childId) => { setAbsenceSelectedChild(childId); setAbsenceStep(1); }}
+                    ariaLabel={t("spaces.absenceSelectChild")}
+                  />
                 </div>
               )}
 
               {absenceIsParent && absenceStep === 1 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceSelectType")}</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {([
-                      { type: "sick" as const, icon: Heart, label: t("spaces.absenceTypeSick"), color: "red" },
-                      { type: "other" as const, icon: Info, label: t("spaces.absenceTypeOther"), color: "gray" },
-                    ]).map(opt => (
-                      <button
-                        key={opt.type}
-                        onClick={() => { setAbsenceType(opt.type); setAbsenceStep(2); }}
-                        className={`flex flex-col items-center gap-2 p-4 rounded-xl border transition-all ${
-                          absenceType === opt.type ? `border-${opt.color}-500 bg-${opt.color}-500/10` : "border-line bg-surface hover:bg-surface"
-                        }`}
-                      >
-                        <opt.icon size={24} className={`text-${opt.color}-400`} />
-                        <span className="text-xs font-medium text-fg">{opt.label}</span>
-                      </button>
-                    ))}
-                  </div>
+                  {/* Auswahl-Karten (0.1.16). Die früheren Kacheln setzten ihre
+                      Aktiv-Farbe aus einem Namen zusammen (`border-${color}-500`);
+                      solche zusammengesetzten Klassen entstehen beim Bau gar nicht
+                      erst — der gewählte Eintrag blieb also ungefärbt. */}
+                  <RadioCardGroup
+                    options={[
+                      { value: "sick" as const, label: t("spaces.absenceTypeSick"), icon: <Heart size={18} /> },
+                      { value: "other" as const, label: t("spaces.absenceTypeOther"), icon: <Info size={18} /> },
+                    ]}
+                    value={absenceType === "other" ? "other" : "sick"}
+                    onChange={(type) => { setAbsenceType(type); setAbsenceStep(2); }}
+                    ariaLabel={t("spaces.absenceSelectType")}
+                  />
                 </div>
               )}
 
@@ -12700,45 +12703,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {!absenceIsParent && absenceStep === 0 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceSelectType")}</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {([
-                      { type: "sick" as const, icon: Heart, label: t("spaces.absenceTypeSick"), color: "text-danger", border: "border-danger bg-danger-soft" },
-                      { type: "homeoffice" as const, icon: Home, label: t("spaces.absenceTypeHomeoffice"), color: "text-accent", border: "border-accent bg-accent-soft" },
-                      { type: "vacation" as const, icon: Calendar, label: t("spaces.absenceTypeVacation"), color: "text-accent", border: "border-accent bg-accent-soft" },
-                      { type: "other" as const, icon: Info, label: t("spaces.absenceTypeOther"), color: "text-fg-muted", border: "border-line bg-surface-2" },
-                    ]).map(opt => (
-                      <button
-                        key={opt.type}
-                        onClick={() => { setAbsenceType(opt.type); setAbsenceStep(1); }}
-                        className={`flex flex-col items-center gap-2 p-4 rounded-xl border transition-all ${
-                          absenceType === opt.type ? opt.border : "border-line bg-surface hover:bg-surface"
-                        }`}
-                      >
-                        <opt.icon size={24} className={opt.color} />
-                        <span className="text-xs font-medium text-fg">{opt.label}</span>
-                      </button>
-                    ))}
-                  </div>
+                  {/* Auswahl-Karten (0.1.16). Die früheren Kacheln färbten den
+                      gewählten Eintrag je Art in einer Bedeutungs-Farbe (rot für
+                      „krank", blau für Heimarbeit) — „ausgewählt" ist weder
+                      Gefahr noch Warnung und trägt app-weit EINE Farbe (0.1.7).
+                      Was die Art bedeutet, sagt ihr Wort. */}
+                  <RadioCardGroup
+                    options={[
+                      { value: "sick" as const, label: t("spaces.absenceTypeSick"), icon: <Heart size={18} /> },
+                      { value: "homeoffice" as const, label: t("spaces.absenceTypeHomeoffice"), icon: <Home size={18} /> },
+                      { value: "vacation" as const, label: t("spaces.absenceTypeVacation"), icon: <Calendar size={18} /> },
+                      { value: "other" as const, label: t("spaces.absenceTypeOther"), icon: <Info size={18} /> },
+                    ]}
+                    value={absenceType}
+                    onChange={(type) => { setAbsenceType(type); setAbsenceStep(1); }}
+                    ariaLabel={t("spaces.absenceSelectType")}
+                  />
                 </div>
               )}
 
               {!absenceIsParent && absenceStep === 1 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceSelectPeriod")}</p>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setAbsenceRangeMode("today")}
-                      className={`flex-1 py-2.5 text-sm font-medium rounded-xl border transition-all ${
-                        absenceRangeMode === "today" ? "border-warning bg-warning-soft text-warning" : "border-line bg-surface text-fg-muted hover:bg-surface-2"
-                      }`}
-                    >{t("spaces.absenceToday")}</button>
-                    <button
-                      onClick={() => setAbsenceRangeMode("range")}
-                      className={`flex-1 py-2.5 text-sm font-medium rounded-xl border transition-all ${
-                        absenceRangeMode === "range" ? "border-warning bg-warning-soft text-warning" : "border-line bg-surface text-fg-muted hover:bg-surface-2"
-                      }`}
-                    >{t("spaces.absenceDateRange")}</button>
-                  </div>
+                  {/* Auswahl-Pillen (0.1.15): zwei kurze Wörter, eine Wahl. Die
+                      frühere Warn-Tönung als „ausgewählt" fällt weg (0.1.7) —
+                      ein gewählter Zeitraum ist keine Warnung. Die Knöpfe waren
+                      mit `py-2.5` ausserdem unter dem 44er-Tap-Ziel. */}
+                  <ChoicePills
+                    options={[
+                      { value: "today" as const, label: t("spaces.absenceToday") },
+                      { value: "range" as const, label: t("spaces.absenceDateRange") },
+                    ]}
+                    value={absenceRangeMode}
+                    onChange={setAbsenceRangeMode}
+                    ariaLabel={t("spaces.absenceSelectPeriod")}
+                  />
                   {absenceRangeMode === "range" && (
                     <div className="flex gap-2">
                       <TextField
@@ -12903,39 +12902,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {bookingStep === 3 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.bookingSlotFlex")}</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {([
-                      { value: "fixed" as const, icon: Lock, label: t("spaces.bookingFlexFixed"), desc: t("spaces.bookingFlexFixedDesc"), color: "blue" },
-                      { value: "flexible" as const, icon: Clock, label: t("spaces.bookingFlexFlexible"), desc: t("spaces.bookingFlexFlexibleDesc"), color: "green" },
-                    ]).map(opt => (
-                      <button
-                        key={opt.value}
-                        onClick={() => setBookingSlotFlex(opt.value)}
-                        className={`flex flex-col items-center gap-2 p-4 rounded-xl border transition-all ${
-                          bookingSlotFlex === opt.value ? `border-${opt.color}-500 bg-${opt.color}-500/10` : "border-line bg-surface hover:bg-surface"
-                        }`}
-                      >
-                        <opt.icon size={24} className={`text-${opt.color}-400`} />
-                        <span className="text-xs font-medium text-fg">{opt.label}</span>
-                        <span className="text-[10px] text-fg-muted text-center">{opt.desc}</span>
-                      </button>
-                    ))}
-                  </div>
+                  {/* Auswahl-Karten (0.1.16): zwei Möglichkeiten mit Symbol und
+                      Erklärzeile. Die früheren Kacheln setzten ihre Aktiv-Farbe
+                      aus einem Namen zusammen (`border-${color}-500`) — solche
+                      zusammengesetzten Klassen entstehen beim Bau gar nicht erst,
+                      der gewählte Eintrag blieb also ungefärbt. */}
+                  <RadioCardGroup
+                    options={[
+                      { value: "fixed" as const, label: t("spaces.bookingFlexFixed"), description: t("spaces.bookingFlexFixedDesc"), icon: <Lock size={18} /> },
+                      { value: "flexible" as const, label: t("spaces.bookingFlexFlexible"), description: t("spaces.bookingFlexFlexibleDesc"), icon: <Clock size={18} /> },
+                    ]}
+                    value={bookingSlotFlex}
+                    onChange={setBookingSlotFlex}
+                    ariaLabel={t("spaces.bookingSlotFlex")}
+                  />
                   <div>
                     <label className="text-[10px] text-fg-muted mb-1 block">{t("spaces.bookingMaxPerMemberLabel")}</label>
-                    <div className="grid grid-cols-5 gap-2">
-                      {[1, 2, 3, 5, 10].map(n => (
-                        <button
-                          key={n}
-                          onClick={() => setBookingMaxPerMember(n)}
-                          className={`py-2 text-sm font-medium rounded-xl border transition-all ${
-                            bookingMaxPerMember === n
-                              ? "border-accent bg-accent-soft text-accent"
-                              : "border-line bg-surface text-fg-muted hover:bg-surface-2"
-                          }`}
-                        >{n}</button>
-                      ))}
-                    </div>
+                    {/* Auswahl-Pillen (0.1.15): fünf kurze Zahlen, eine Wahl. Die
+                        früheren Knöpfe massen mit `py-2` nur 32 px. */}
+                    <ChoicePills
+                      options={[1, 2, 3, 5, 10].map(n => ({ value: String(n), label: String(n) }))}
+                      value={String(bookingMaxPerMember)}
+                      onChange={(n) => setBookingMaxPerMember(Number(n))}
+                      ariaLabel={t("spaces.bookingMaxPerMemberLabel")}
+                    />
                     <p className="text-[10px] text-fg-muted mt-1">{t("spaces.bookingMaxPerMemberDesc")}</p>
                   </div>
                   <div className="flex gap-2">

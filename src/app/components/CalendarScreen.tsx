@@ -2641,18 +2641,21 @@ export default function CalendarScreen({
 
       {/* 1190 — Eltern-Banner: pending Kind-Vorschläge */}
       {!isChild && proposalInbox.filter((p) => !p.resolved).length > 0 && (
-        <button
+        <Button
+          variant="soft"
+          tone="accent"
+          block
           onClick={() => setShowProposalInbox(true)}
-          className="w-full flex items-center justify-between px-4 py-2.5 bg-icon-pink-soft hover:bg-icon-pink-soft border-b border-icon-pink/30 text-icon-pink transition-colors"
+          className="justify-between rounded-none border-b border-accent/30 font-medium"
         >
-          <span className="flex items-center gap-2 text-sm font-medium">
-            <Inbox size={16} />
+          <span className="flex items-center gap-2 text-sm font-medium min-w-0 truncate">
+            <Inbox size={16} className="shrink-0" aria-hidden="true" />
             {t('calendar.proposal.bannerLabel', { count: proposalInbox.filter((p) => !p.resolved).length })}
           </span>
-          <span className="min-w-[20px] h-5 bg-icon-pink-solid text-white text-[11px] font-bold rounded-full flex items-center justify-center px-1.5">
+          <span className="min-w-[20px] h-5 bg-accent text-accent-fg text-[11px] font-bold rounded-full flex items-center justify-center px-1.5 shrink-0">
             {proposalInbox.filter((p) => !p.resolved).length}
           </span>
-        </button>
+        </Button>
       )}
 
       {/* Expandable search bar */}
@@ -5190,7 +5193,7 @@ export function EventFormModal({
                 {selectedInvitees.map((id) => {
                   const c = contacts.find((ct) => ct.deviceId === id);
                   return (
-                    <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-icon-violet-soft text-icon-violet text-xs font-medium">
+                    <span key={id} className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-accent-soft text-accent text-xs font-medium">
                       {pickerLabel(id, c?.displayName)}
                       <button onClick={() => toggleInvitee(id)} aria-label={t('common.delete')} className="hover:text-fg"><X size={12} aria-hidden="true" /></button>
                     </span>
@@ -5219,11 +5222,11 @@ export function EventFormModal({
                       onClick={() => toggleInvitee(c.deviceId)}
                       aria-pressed={selected}
                       className={`w-full flex items-center justify-between p-2 min-h-[44px] rounded-lg text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        selected ? "bg-icon-violet-soft text-icon-violet" : "text-fg-muted hover:bg-surface-2"
+                        selected ? "bg-accent-soft text-accent" : "text-fg-muted hover:bg-surface-2"
                       }`}
                     >
                       <span className="truncate">{pickerLabel(c.deviceId, c.displayName)}</span>
-                      {selected && <Check size={14} className="text-icon-violet shrink-0" aria-hidden="true" />}
+                      {selected && <Check size={14} className="text-accent shrink-0" aria-hidden="true" />}
                     </button>
                   );
                 })}
@@ -5310,7 +5313,7 @@ export function EventFormModal({
           onClick={() => setShielded((s) => !s)}
           className={`w-full mb-3 px-4 py-3 rounded-xl border text-sm transition-colors flex items-start gap-3 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             shielded
-              ? "bg-icon-violet-soft border-icon-violet/30 text-icon-violet"
+              ? "bg-accent-soft border-accent/30 text-accent"
               : "bg-surface border-line text-fg-muted hover:bg-surface-2"
           }`}
         >
@@ -5319,7 +5322,7 @@ export function EventFormModal({
           </span>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 font-bold">
-              <EyeOff size={14} />
+              <EyeOff size={14} aria-hidden="true" />
               {t('calendar.shieldedToggle')}
             </div>
             <p className="text-xs text-fg-muted mt-0.5">
@@ -5333,23 +5336,24 @@ export function EventFormModal({
             Lite-Verhalten (nichts versendet). Auswahl [] = alle bekommen
             blocked-only („Geblockt"-Marker), niemand sieht Title/Ort. */}
         {shielded && selectedInvitees.length > 0 && (
-          <div className="mb-3 p-3 rounded-xl border border-icon-violet/30 bg-icon-violet-soft">
+          <div className="mb-3 p-3 rounded-xl border border-accent/30 bg-accent-soft">
             <div className="flex items-start justify-between gap-3 mb-2">
               <div>
-                <p className="text-xs font-bold text-icon-violet">{t('calendar.shieldedRecipientsTitle')}</p>
+                <p className="text-xs font-bold text-accent">{t('calendar.shieldedRecipientsTitle')}</p>
                 <p className="text-[11px] text-fg-muted mt-0.5">{t('calendar.shieldedRecipientsDesc')}</p>
               </div>
-              <button
-                type="button"
+              {/* Ein/Aus als benannter Knopf (0.1.7): die Beschriftung sagt, was
+                  ein Druck bewirkt. Vorher ein Eigenbau-Pillchen mit `py-1`
+                  (22 px) in einem Palette-Ton. */}
+              <Button
+                variant={shieldedRecipients === undefined ? "secondary" : "soft"}
+                tone="accent"
+                size="sm"
                 onClick={() => setShieldedRecipients((cur) => (cur === undefined ? [] : undefined))}
-                className={`text-[11px] font-bold px-2 py-1 rounded-full shrink-0 ${
-                  shieldedRecipients === undefined
-                    ? 'bg-surface-2 text-fg-muted'
-                    : 'bg-icon-violet-soft text-icon-violet'
-                }`}
+                className="text-[11px] font-bold shrink-0"
               >
                 {shieldedRecipients === undefined ? t('calendar.shieldedRecipientsActivate') : t('calendar.shieldedRecipientsActive')}
-              </button>
+              </Button>
             </div>
             {shieldedRecipients !== undefined && (
               <div className="space-y-1">
@@ -5366,12 +5370,13 @@ export function EventFormModal({
                           return set.includes(id) ? set.filter((x) => x !== id) : [...set, id];
                         })
                       }
-                      className={`w-full flex items-center justify-between p-2 rounded-lg text-sm transition-all ${
-                        checked ? 'bg-icon-violet-soft text-icon-violet' : 'text-fg-muted hover:bg-surface-2'
+                      aria-pressed={checked}
+                      className={`w-full flex items-center justify-between p-2 min-h-[44px] rounded-lg text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                        checked ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:bg-surface-2'
                       }`}
                     >
                       <span className="truncate">{pickerLabel(id, c?.displayName)}</span>
-                      {checked && <Check size={14} className="text-icon-violet shrink-0" />}
+                      {checked && <Check size={14} className="text-accent shrink-0" aria-hidden="true" />}
                     </button>
                   );
                 })}
@@ -5758,7 +5763,7 @@ function DndSettingsForm({
           aria-haspopup="listbox"
           aria-label={t('calendar.dndAllowedContacts')}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPickerOpen(!pickerOpen); } }}
-          className={`min-h-[38px] flex flex-wrap gap-1.5 p-1.5 rounded-lg border border-line bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-icon-violet ${pickerOpen ? 'border-icon-violet' : ''}`}
+          className={`min-h-[44px] flex flex-wrap items-center gap-1.5 p-1.5 rounded-lg border border-line bg-surface cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${pickerOpen ? 'border-accent' : ''}`}
           onClick={() => setPickerOpen(!pickerOpen)}
         >
           {selected.length === 0 && (
@@ -5801,13 +5806,17 @@ function DndSettingsForm({
                   <button
                     key={e.id}
                     onClick={(ev) => { ev.stopPropagation(); toggleEntry(e.id); }}
-                    className={`w-full flex items-center gap-2 px-3 py-2 text-xs text-start transition-colors ${
-                      isSelected ? 'bg-icon-violet-soft text-icon-violet' : 'text-fg-muted hover:bg-surface'
+                    aria-pressed={isSelected}
+                    className={`w-full flex items-center gap-2 px-3 min-h-[44px] text-xs text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+                      isSelected ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:bg-surface'
                     }`}
                   >
-                    {e.kind === 'list' && <Users size={12} className="text-icon-violet shrink-0" />}
+                    {/* Die Users-Glyphe bleibt im Modul-Ton: sie kennzeichnet
+                        „das ist eine Liste" und ist damit eine Kennung, keine
+                        Knopf-Farbe (0.1.7). */}
+                    {e.kind === 'list' && <Users size={12} className="text-icon-violet shrink-0" aria-hidden="true" />}
                     <span className="flex-1 truncate">{e.label}</span>
-                    {isSelected && <Check size={12} className="text-icon-violet shrink-0" />}
+                    {isSelected && <Check size={12} className="text-accent shrink-0" aria-hidden="true" />}
                   </button>
                 );
               })}
@@ -7219,12 +7228,11 @@ function BirthdayImportPanel({
           <p className="text-sm text-fg-muted text-center py-6">{t('calendar.bdNoContacts')}</p>
         ) : (
           <>
-            <button
-              onClick={selectAll}
-              className="text-xs text-icon-pink hover:text-icon-pink font-medium mb-1"
-            >
+            {/* Vorher ein durchsichtiger Knopf aus nackter Palette-Schrift —
+                ohne erkennbare Fläche und ohne Tap-Ziel (0.1.7). */}
+            <Button variant="ghost" size="sm" onClick={selectAll} className="mb-1 text-xs font-medium">
               {t('calendar.bdSelectAll')}
-            </button>
+            </Button>
             {filteredContacts.map(({ contact, parsed }) => {
               const selected = selectedContactIds.has(contact.id);
               return (
@@ -7232,17 +7240,14 @@ function BirthdayImportPanel({
                   key={contact.id}
                   onClick={() => toggleContact(contact.id)}
                   aria-pressed={selected}
-                  className={`w-full flex items-center gap-3 p-3 rounded-xl transition-colors text-start ${
-                    selected ? 'bg-icon-pink-soft ring-1 ring-icon-pink' : 'bg-surface hover:bg-surface-2'
+                  className={`w-full flex items-center gap-3 p-3 min-h-[44px] rounded-xl transition-colors text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    selected ? 'bg-accent-soft ring-1 ring-accent' : 'bg-surface hover:bg-surface-2'
                   }`}
                 >
-                  {/* Haken auf voll-deckender Palette-Fläche: die Aufschrift dort
-                      ist immer weiss (0.1.2), `text-fg` wäre im Hellmodus dunkel
-                      auf dem Mittelton. */}
                   <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                    selected ? 'border-icon-pink bg-icon-pink-solid' : 'border-line'
+                    selected ? 'border-accent bg-accent' : 'border-line'
                   }`}>
-                    {selected && <Check size={12} className="text-white" aria-hidden="true" />}
+                    {selected && <Check size={12} className="text-accent-fg" aria-hidden="true" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-fg truncate">{contact.name}</p>
@@ -7498,19 +7503,18 @@ function ConflictModal({
                   {p.note && <div className="text-xs text-fg-muted mt-1">{p.note}</div>}
                   <div className="flex gap-2 mt-2">
                     {p.kind === 'counter' && (
-                      <button
-                        onClick={() => onApplyIncomingAlt(p)}
-                        className="px-3 py-1.5 rounded-lg bg-accent hover:bg-accent/90 text-accent-fg text-xs font-bold"
-                      >
+                      <Button size="sm" onClick={() => onApplyIncomingAlt(p)} className="text-xs font-bold">
                         {t('calendar.altApply')}
-                      </button>
+                      </Button>
                     )}
-                    <button
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => onDismissIncomingAlt(p)}
-                      className="px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold"
+                      className="text-xs font-bold"
                     >
                       {t('calendar.altDismiss')}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -7827,20 +7831,19 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
                 )}
                 {!isDeclining ? (
                   <div className="flex gap-2 pt-1">
-                    <button
-                      onClick={() => onApprove(entry)}
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-accent hover:bg-accent text-accent-fg text-xs font-bold flex items-center justify-center gap-1.5"
-                    >
-                      <Check size={14} />
+                    <Button size="sm" onClick={() => onApprove(entry)} className="flex-1 text-xs font-bold">
+                      <Check size={14} aria-hidden="true" />
                       {t('calendar.proposal.approve')}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       onClick={() => { setDeclineFor(entry.proposalId); setDeclineNote(""); }}
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-surface-2 hover:bg-surface-2 text-fg-muted text-xs font-bold flex items-center justify-center gap-1.5"
+                      className="flex-1 text-xs font-bold"
                     >
-                      <XCircle size={14} />
+                      <XCircle size={14} aria-hidden="true" />
                       {t('calendar.proposal.decline')}
-                    </button>
+                    </Button>
                   </div>
                 ) : (
                   <div className="space-y-2 pt-1 border-t border-line">
