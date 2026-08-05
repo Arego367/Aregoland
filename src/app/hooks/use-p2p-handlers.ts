@@ -57,6 +57,8 @@ import {
   isRosterPeer,
 } from "@/app/lib/device-roster-share";
 import { flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
+import { checkStalledOutboxAccounts } from "@/app/lib/outbox-stall-check";
+import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import {
   addInvitation,
   loadInvitations,
@@ -716,6 +718,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const me = loadIdentity();
           const peerId = getPeerIdFromRoomId(roomId, me?.deviceId);
           if (peerId) clearMessageWakeupThrottle(peerId);
+          // 999b: Eine stehende Verbindung ist der stärkste Beleg, dass dieses
+          // Gerät lebt — rein lokal vermerken (kein Server-Verlauf, siehe
+          // device-last-seen). Damit weiß der gedrosselte Tombstone-Rundgang,
+          // von wem er zuletzt etwas gehört hat, und fragt gar nicht erst nach.
+          if (peerId && isDeviceId(peerId)) markDeviceSeen(peerId);
         }
         // Geräte-Liste VOR den Aufgaben-Paketen nachreichen (explizit gekettet,
         // die Flushes laufen sonst nebenläufig): die Absender-Bindung der
@@ -1409,7 +1416,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // 757bh): Text/Datei + Momente/Familien-Gruppe/-Runde/Taschengeld/Gruppen-Inhalte.
       // Unverbundene Rooms frisch anstoßen (deren 'connected'-Flush reicht dann alle
       // Typen nach); VERBUNDENE direkt mit ALLEN Typen flushen (757bj: nicht nur Text).
-      for (const roomId of await getRoomsWithPending()) {
+      const roomsWithPending = await getRoomsWithPending();
+      // 999a: Derselbe Durchlauf trägt den Zustell-Stau nach. Liegt an einem Kontakt
+      // seit Tagen etwas fest, wird EINMAL gefragt, ob sein Konto überhaupt noch
+      // existiert — nur ein eindeutiges HTTP 410 markiert ihn dann als „Gelöschtes
+      // Konto". Nebenläufig: die Frage darf das Nachreichen nicht aufhalten, und die
+      // wartende Sendung bleibt in jedem Fall unangetastet liegen.
+      checkStalledOutboxAccounts(roomsWithPending, loadIdentity()?.deviceId)
+        .catch(() => { /* die Frage ist Beiwerk — ihr Scheitern hält nichts auf */ });
+      for (const roomId of roomsWithPending) {
         if (manager.isConnected(roomId)) flushAllPendingTypes(roomId);
         else manager.ensureFreshConnection(roomId);
       }

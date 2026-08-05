@@ -11,8 +11,16 @@
  *
  * Erkennung: Der Server meldet ein gelöschtes/getombstonetes Gerät über
  * `GET /whoami/<id>` mit HTTP 410 (`account_deleted`) — reine Presence-Auflösung,
- * kein neuer Server-Speicher, keine Registry-Änderung. Ein lebendes (auch nur
- * offline) Gerät liefert 200 und bleibt unangetastet; 404/Netzfehler verwerfen nie.
+ * kein neuer Server-Speicher, keine Registry-Änderung ({@link account-existence}).
+ * Ein lebendes (auch nur offline) Gerät liefert 200 und bleibt unangetastet;
+ * 404/Netzfehler verwerfen nie.
+ *
+ * Rhythmus (999b): Der Rundgang läuft NICHT mehr bei jedem App-Start, sondern
+ * höchstens alle {@link SWEEP_INTERVAL_MS} — und auch dann nur für Geräte, von
+ * denen seit {@link HEARD_RECENTLY_MS} nichts mehr kam. Wer gerade noch verbunden
+ * war oder angerufen hat, lebt sichtbar; den fragt niemand nach. Auf Vorrat wird
+ * hier nichts geprüft: ein vergessener Kontakt darf liegen bleiben (Aras, 903c).
+ * Der Merker, wann zuletzt gelaufen wurde, liegt rein lokal auf dem Gerät.
  *
  * Tilgung je totem Gerät = die volle lokale Räumung wie beim Kontakt-Entfernen
  * (buildMenschenEntries speist Einträge aus Kontakten, PersistedChats UND Anruf-Log
@@ -37,20 +45,32 @@ import { loadCallLog, removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/l
 import { removeSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { deriveRoomId } from "@/app/auth/share";
 import { isDeviceId } from "@/app/auth/crypto";
+import { isDeletedAccount } from "@/app/lib/account-existence";
+import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
+
+/** Wann der Rundgang zuletzt gelaufen ist — rein lokal, `localStorage.clear()` räumt mit. */
+const LAST_SWEEP_KEY = "aregoland_tombstone_sweep_at";
+/** 999b (Aras): „z.B. alle 7 Tage oder so" statt bei jedem Start. */
+export const SWEEP_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+/** 999b (Aras): „und nur wenn nichts gehört von ihm" — sonst gar nicht erst fragen. */
+export const HEARD_RECENTLY_MS = 7 * 24 * 60 * 60 * 1000;
 
 let sweptThisSession = false;
 
-/**
- * Ist die bekannte Geräte-ID server-seitig getombstonet (gelöscht)? Nur ein
- * eindeutiges HTTP 410 zählt — 200/404/Netzfehler lassen das Gerät in Ruhe.
- */
-async function isTombstoned(deviceId: string): Promise<boolean> {
+function lastSweepAt(): number {
   try {
-    const resp = await fetch(`/whoami/${encodeURIComponent(deviceId)}`);
-    return resp.status === 410;
+    const raw = Number(localStorage.getItem(LAST_SWEEP_KEY) ?? "");
+    return Number.isFinite(raw) && raw > 0 ? raw : 0;
   } catch {
-    return false;
+    return 0; // kein Speicher lesbar → wie „noch nie gelaufen"
   }
+}
+
+function noteSweepStarted(at: number): void {
+  // Bewusst VOR den Server-Fragen: bricht der Lauf ab (App geschlossen, Netz weg),
+  // soll der nächste Start nicht sofort wieder losfragen. Was liegen blieb, holt
+  // das nächste Fenster — der Rundgang ist ein Hausmeister, kein Notdienst.
+  try { localStorage.setItem(LAST_SWEEP_KEY, String(at)); } catch { /* Quota — dann eben jeden Start */ }
 }
 
 /**
@@ -74,14 +94,29 @@ function purgeDeadDeviceLocally(selfDeviceId: string, id: string): void {
 }
 
 /**
- * Einmal je Sitzung: alle bekannten Verwalter-/Kontakt-/Roster-/Chat-/Anruf-Geräte
- * gegen den Server-Tombstone prüfen und eindeutig gelöschte restlos verwerfen.
- * Best-effort, nebenläufig zum Start; gibt zurück, ob etwas entfernt wurde
- * (dann Personen-Liste neu bauen — Event `aregoland-contacts-changed`).
+ * Höchstens alle {@link SWEEP_INTERVAL_MS} (und nie zweimal je Sitzung): alle
+ * bekannten Verwalter-/Kontakt-/Roster-/Chat-/Anruf-Geräte, von denen länger
+ * nichts kam, gegen den Server-Tombstone prüfen und eindeutig gelöschte restlos
+ * verwerfen. Best-effort, nebenläufig zum Start; gibt zurück, ob etwas entfernt
+ * wurde (dann Personen-Liste neu bauen — Event `aregoland-contacts-changed`).
  */
 export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise<boolean> {
   if (sweptThisSession) return false;
+  // Offline hat der Rundgang nichts zu suchen: jede Frage liefe ins Leere und
+  // verbrauchte trotzdem das nächste 7-Tage-Fenster. Dann lieber beim nächsten
+  // Start erneut versuchen (Sitzungs-Riegel bewusst NICHT gesetzt).
+  try { if (navigator.onLine === false) return false; } catch { /* kein navigator */ }
+  const now = Date.now();
+  const last = lastSweepAt();
+  // Beim allerersten Mal (kein Merker) sofort laufen; sonst erst nach Ablauf des
+  // Fensters. Eine in der Zukunft liegende Marke (Gerätezeit zurückgestellt) gilt
+  // als abgelaufen, sonst schwiege der Rundgang für immer.
+  if (last > 0 && last <= now && now - last < SWEEP_INTERVAL_MS) {
+    sweptThisSession = true;
+    return false;
+  }
   sweptThisSession = true;
+  noteSweepStarted(now);
 
   const candidates = new Set<string>();
   try {
@@ -93,8 +128,20 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
   try {
     for (const chat of loadPersistedChats()) if (!chat.isGroup && chat.id) candidates.add(chat.id);
   } catch { /* kein Chat-Store */ }
+  // Eingehende Anrufe sind ein zweiter Beleg „von dem kam was" — beim Durchgehen
+  // des Logs gleich mitnehmen, damit dafür nichts ein zweites Mal geladen wird.
+  const lastIncomingCall = new Map<string, number>();
   try {
-    for (const call of loadCallLog()) if (call.contactId) candidates.add(call.contactId);
+    for (const call of loadCallLog()) {
+      if (!call.contactId) continue;
+      candidates.add(call.contactId);
+      // Ein verpasster Anruf zählt genauso: er kam von DORT, das Konto lebte also.
+      if (call.direction === 'outgoing') continue;
+      const at = Number(call.timestamp);
+      if (Number.isFinite(at) && at > (lastIncomingCall.get(call.contactId) ?? 0)) {
+        lastIncomingCall.set(call.contactId, at);
+      }
+    }
   } catch { /* kein Anruf-Log */ }
   const guardians = new Set<string>();
   try {
@@ -103,12 +150,28 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
   if (selfDeviceId) candidates.delete(selfDeviceId);
   if (!candidates.size) return false;
 
+  /**
+   * Kam von diesem Gerät zuletzt etwas? Zwei rein lokale Beobachtungen: die
+   * hergestellte P2P-Verbindung / empfangene Geräte-Liste (device-last-seen) und
+   * ein eingehender Anruf. Beides beweist, dass das Konto lebt — dann bleibt die
+   * Frage an den Server aus (999b). Kein Server-Verlauf, nichts Geteiltes.
+   */
+  const heardRecently = (id: string): boolean => {
+    const call = lastIncomingCall.get(id) ?? 0;
+    if (call > 0 && call <= now && now - call < HEARD_RECENTLY_MS) return true;
+    const seen = getDeviceLastSeen(id);
+    if (!seen) return false;
+    const t = Date.parse(seen);
+    return Number.isFinite(t) && t <= now && now - t < HEARD_RECENTLY_MS;
+  };
+
   let changed = false;
   for (const id of candidates) {
     // Nur echte Geräte-IDs prüfen (keine Mock-/Gruppen-IDs), Konto-Löschungs-
     // Markierte gewollt stehen lassen (74: „Gelöschtes Konto" bleibt sichtbar).
     if (!isDeviceId(id) || isDeletedAccountContact(id)) continue;
-    if (!(await isTombstoned(id))) continue;
+    if (heardRecently(id)) continue;
+    if (!(await isDeletedAccount(id))) continue;
 
     // Verwalter-Sonderfall: Kind nie ohne Verwalter zurücklassen.
     if (guardians.has(id)) {
@@ -123,4 +186,9 @@ export async function pruneTombstonedKnownDevices(selfDeviceId: string): Promise
     try { window.dispatchEvent(new CustomEvent("aregoland-contacts-changed")); } catch { /* kein window */ }
   }
   return changed;
+}
+
+/** Nur für Tests: den Sitzungs-Riegel zurücksetzen (der Zeit-Merker bleibt). */
+export function resetTombstoneSweepSession(): void {
+  sweptThisSession = false;
 }

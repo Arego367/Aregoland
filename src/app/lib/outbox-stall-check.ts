@@ -1,0 +1,167 @@
+/**
+ * Träge Konto-Prüfung bei Zustell-Stau (999a).
+ *
+ * Es wird NICHT auf Vorrat geprüft, ob ein Kontakt-Konto noch existiert. Ein
+ * vergessener Kontakt darf einfach liegen bleiben — niemand räumt ihn weg und
+ * niemand meldet ihn (Aras, 903c). Gefragt wird nur, wenn es drauf ankommt:
+ * wenn etwas an diesen Kontakt seit TAGEN nicht rausgeht.
+ *
+ * Auslöser: eine Sendung, die seit mehr als {@link STALL_AFTER_MS} in der
+ * lokalen Outbox liegt, ohne dass eine Verbindung zustande kam. Dann einmal
+ * `GET /whoami/<id>` ({@link account-existence}); NUR bei einem eindeutigen
+ * HTTP 410 wird der Kontakt als „Gelöschtes Konto" markiert
+ * ({@link markContactAccountDeleted}), damit der Nutzer nicht weiter ins Leere
+ * schreibt. 404 und Netzfehler ändern nichts.
+ *
+ * Die wartende Sendung bleibt dabei UNANGETASTET in der Outbox. Die Prüfung
+ * erklärt nur, warum nichts ankommt — sie ist kein Aufräumer. Ein Server-Puffer
+ * kommt ohnehin nicht in Frage (S2): was wartet, wartet hier.
+ *
+ * Der Stau-Zähler hängt am Kontakt (Geräte-ID), nicht an der einzelnen Nachricht:
+ *  - taucht ein Kontakt neu in der Warte-Liste auf, startet seine Uhr,
+ *  - geht irgendetwas an ihn raus (Outbox leer), fällt sein Eintrag weg,
+ *  - nach einer eindeutigen Server-Antwort ruht er {@link RECHECK_AFTER_MS} lang.
+ * Die Uhr zählt also die Zeit, in der die App es wirklich versucht hat — eine
+ * Woche mit geschlossener App ist kein Stau.
+ *
+ * Rein lokal pro Gerät; `localStorage.clear()` beim Konto-Reset räumt mit.
+ */
+import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
+import { isDeviceId } from "@/app/auth/crypto";
+import { fetchAccountStatus } from "@/app/lib/account-existence";
+import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
+import { isDeletedAccountContact, markContactAccountDeleted } from "@/app/lib/shared-contact-profiles";
+
+const LEDGER_KEY = "aregoland_outbox_stall";
+
+/** „Einige Tage" (Aras): so lange muss etwas festhängen, bevor überhaupt gefragt wird. */
+export const STALL_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+/**
+ * Frühestens so viel später wird derselbe Kontakt erneut gefragt. Der Stau
+ * dauert an, die Frage soll trotzdem nicht bei jedem Wieder-Online rausgehen —
+ * „wird damit keiner zugespammt" (Aras).
+ */
+export const RECHECK_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface StallEntry {
+  /** Seit wann dieser Kontakt ununterbrochen mit Wartendem in der Outbox steht. */
+  since: number;
+  /** Wann zuletzt eine eindeutige Server-Antwort kam (fehlt = noch nie gefragt). */
+  checkedAt?: number;
+}
+
+type StallLedger = Record<string, StallEntry>;
+
+/**
+ * Innerhalb einer Sitzung wird ein Kontakt höchstens einmal gefragt. Fängt den
+ * Netzfehler-Fall ab: der schreibt `checkedAt` bewusst NICHT fort, sonst würde
+ * ein Aussetzer das 7-Tage-Fenster verbrennen — ohne diesen Riegel liefe die
+ * Frage dann bei jedem Flush erneut.
+ */
+const askedThisSession = new Set<string>();
+
+function loadLedger(): StallLedger {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LEDGER_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" ? (parsed as StallLedger) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLedger(ledger: StallLedger): void {
+  try {
+    if (Object.keys(ledger).length === 0) localStorage.removeItem(LEDGER_KEY);
+    else localStorage.setItem(LEDGER_KEY, JSON.stringify(ledger));
+  } catch { /* Quota — dann startet die Uhr eben neu */ }
+}
+
+/** Alle Kontakt-Geräte, an die aus diesen Rooms gerade etwas wartet. */
+function waitingPeers(rooms: Iterable<string>, selfDeviceId: string): Set<string> {
+  const peers = new Set<string>();
+  for (const roomId of rooms) {
+    const peerId = getPeerIdFromRoomId(roomId, selfDeviceId);
+    // Nur echte Geräte-IDs: Gruppen-/Mock-Rooms haben kein Konto zum Fragen.
+    if (peerId && peerId !== selfDeviceId && isDeviceId(peerId)) peers.add(peerId);
+  }
+  return peers;
+}
+
+/**
+ * Haben wir dieses Gerät kürzlich nachweislich live gesehen? Dann lebt sein
+ * Konto offensichtlich und die Frage an den Server erübrigt sich. Quelle ist
+ * das rein lokale Merkbuch ({@link device-last-seen}), das bei jeder
+ * hergestellten P2P-Verbindung fortgeschrieben wird.
+ */
+function seenRecently(deviceId: string, now: number): boolean {
+  const at = getDeviceLastSeen(deviceId);
+  if (!at) return false;
+  const t = Date.parse(at);
+  return Number.isFinite(t) && t <= now && now - t < STALL_AFTER_MS;
+}
+
+/**
+ * Führt den Stau-Merker nach und fragt für die fälligen Kontakte EINMAL beim
+ * Server nach, ob ihr Konto noch existiert.
+ *
+ * `rooms` sind die Rooms mit Wartendem — dieselbe Liste, die der zentrale
+ * Wieder-Online-Flush ohnehin schon gebildet hat (kein zweiter Durchlauf über
+ * den Speicher). Gibt zurück, ob ein Kontakt neu als „Gelöschtes Konto"
+ * markiert wurde (dann ist die Personen-Liste schon angestoßen).
+ */
+export async function checkStalledOutboxAccounts(
+  rooms: Iterable<string>,
+  selfDeviceId: string | null | undefined,
+): Promise<boolean> {
+  if (!selfDeviceId) return false;
+  const now = Date.now();
+  const ledger = loadLedger();
+  const waiting = waitingPeers(rooms, selfDeviceId);
+
+  // Merker nachführen: wer nichts mehr wartend hat, ist bedient — Uhr weg.
+  let dirty = false;
+  for (const peerId of Object.keys(ledger)) {
+    if (!waiting.has(peerId)) { delete ledger[peerId]; dirty = true; }
+  }
+  for (const peerId of waiting) {
+    const entry = ledger[peerId];
+    // Uhr starten — und eine in der Zukunft liegende (Gerätezeit zurückgestellt)
+    // zurückholen, sonst liefe sie nie ab.
+    if (!entry || typeof entry.since !== "number" || entry.since > now) {
+      ledger[peerId] = { since: now, ...(entry?.checkedAt ? { checkedAt: entry.checkedAt } : {}) };
+      dirty = true;
+    }
+  }
+  if (dirty) saveLedger(ledger);
+
+  let marked = false;
+  for (const peerId of waiting) {
+    const entry = ledger[peerId];
+    if (!entry) continue;
+    if (now - entry.since < STALL_AFTER_MS) continue;                        // noch kein Stau
+    if (isDeletedAccountContact(peerId)) continue;                           // schon markiert
+    if (typeof entry.checkedAt === "number" && entry.checkedAt <= now
+        && now - entry.checkedAt < RECHECK_AFTER_MS) continue;               // ruht noch
+    if (seenRecently(peerId, now)) continue;                                 // lebt nachweislich
+    if (askedThisSession.has(peerId)) continue;
+    askedThisSession.add(peerId);
+
+    const status = await fetchAccountStatus(peerId);
+    if (status === null) continue; // keine Antwort → keine Aussage, Merker unberührt
+    entry.checkedAt = Date.now();
+    saveLedger(ledger);
+    // NUR die eindeutige 410 markiert. Die wartende Sendung bleibt liegen —
+    // sie geht raus, falls das Konto doch je wieder erreichbar ist.
+    if (status === 410) { markContactAccountDeleted(peerId); marked = true; }
+  }
+
+  if (marked) {
+    try { window.dispatchEvent(new CustomEvent("aregoland-contacts-changed")); } catch { /* kein window */ }
+  }
+  return marked;
+}
+
+/** Nur für Tests: den Sitzungs-Riegel zurücksetzen. */
+export function resetOutboxStallSession(): void {
+  askedThisSession.clear();
+}

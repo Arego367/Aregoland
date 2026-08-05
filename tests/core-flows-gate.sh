@@ -255,6 +255,15 @@ SMOKE_TESTS=(
   # lokal wartet, mit dem NEUESTEN Text nachgeht und danach aus der Outbox ist —
   # die Voraussetzung dafuer, dass sendEdit ueberhaupt geriegelt werden DARF.
   tests/edit-pending-outbox.smoke.mjs
+  # MENSCHEN — traege Konto-Pruefung (999): Es wird NICHT auf Vorrat geprueft, ob
+  # ein Kontakt-Konto noch existiert; ein vergessener Kontakt darf liegen bleiben.
+  # Gefragt wird nur beim Zustell-Stau (etwas liegt seit MEHREREN TAGEN in der
+  # Outbox) und im Rundgang, der hoechstens alle 7 TAGE laeuft. Genau daran sieht
+  # man am fertigen Verhalten nichts: eine zurueckgedrehte Drossel faellt erst
+  # Wochen spaeter als Server-Last auf, und ein zu scharfes "geloescht" haengt an
+  # der Unterscheidung 410 (Grabstein) vs. 404 (Grabstein abgelaufen) — die eine
+  # markiert, die andere nie. Der Test stellt die Uhr statt zu warten.
+  tests/lazy-account-check.smoke.mjs
   # Haus-Chat: fail-closed + was den Klartext-Rahmen verlaesst. Die
   # Allowlist-Pruefung darin faengt jedes NEUE Feld, das jemand versehentlich
   # am Ciphertext vorbei ins Wire haengt — genau so ist `mediaId` reingeraten.
