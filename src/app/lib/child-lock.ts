@@ -81,6 +81,36 @@ export function loadFskLevel(): number {
 }
 
 /**
+ * 987 (Aras-Grundsatz aus 921): Ab dieser Altersfreigabe ist das Konto
+ * eigenständig — der Verwalter kann an KEINER Einstellung mehr etwas tun.
+ */
+export const SELF_DETERMINATION_FSK = 12;
+
+/**
+ * DIE eine Regel für „ab 12 bestimmt das Kind selbst" (987).
+ *
+ * Ab Altersfreigabe 12 hat das Kind sein (später EUDI-verbürgtes) eigenes Alter;
+ * ab da wirkt keine Verwalter-Vorgabe mehr — weder eine frisch zugestellte noch
+ * eine, die aus der Zeit davor noch gespeichert ist. Das ist Aras' Grundsatz
+ * „kindersicher von Grund auf, nicht weil ein Verwalter es sicher einstellt":
+ * die Voreinstellungen des eigenständigen Kontos gelten, nicht der alte
+ * Verwalter-Wert.
+ *
+ * Hängt bewusst an der FSK-STUFE, nicht an {@link isChildAccount} — ein Konto,
+ * das sich auf 12+ ausgewiesen hat, ist eigenständig, egal ob noch eine
+ * Verwalter-Verknüpfung besteht (die bleibt bis 18 bestehen und darf weiterhin
+ * gelöst werden, beidseitig — siehe Deckblatt 987 Schritt H).
+ *
+ * Zwei Riegel, beide nötig (fail-closed, Muster 2.5.1): der Server weist den
+ * Verwalter-Auftrag ab (`child_self_verified`), und die Lese-/Übernahme-Seite
+ * hier ignoriert ihn, falls er doch ankommt (der offene Inbox-Relay
+ * authentifiziert den Absender nicht).
+ */
+export function isChildSelfDetermined(): boolean {
+  return loadFskLevel() >= SELF_DETERMINATION_FSK;
+}
+
+/**
  * True, wenn die FSK-Stufe EUDI-verbürgt ist (echte Alters-Bestätigung über die
  * EUDI-Karte), nicht nur selbst angegeben oder vom Verwalter gesetzt. Die
  * Alters-Erreichbarkeit (Fremd-Erreichbarkeit, alters-gematchte Auffindbarkeit
@@ -217,9 +247,18 @@ export function isChildStrangerScreened(): boolean {
  * {@link CHILD_ROOM_LIKES_KEY} ("true" = frei). Erwachsene sind NIE gesperrt.
  * Steuert das Verstecken des Like-Knopfs + -Zählers im Haus-News-Feed
  * (SpacesScreen) sowie den Guard im Upvote-Handler (P2P-Sync-Pfad).
+ *
+ * 987: Ab FSK 12 ({@link isChildSelfDetermined}) NIE mehr gesperrt. Diese
+ * Kategorie ist ab Werk ZU, bis der Verwalter freigibt — nimmt man dem Verwalter
+ * ab 12 den Hebel, ohne hier die Voreinstellung zu drehen, säße ein 12-Jähriger
+ * dauerhaft fest (die Sperre bliebe stehen und niemand könnte sie mehr lösen).
+ * Ab 12 gilt die Voreinstellung des eigenständigen Kontos: frei. Der gespeicherte
+ * Verwalter-Wert bleibt unangetastet — fällt das Konto je wieder unter 12, greift
+ * er erneut (gleiches Muster wie {@link loadChildWorldMode}).
  */
 export function areChildRoomLikesBlocked(): boolean {
   if (!isChildAccount()) return false;
+  if (isChildSelfDetermined()) return false;
   try {
     return localStorage.getItem(CHILD_ROOM_LIKES_KEY) !== "true";
   } catch {
@@ -242,7 +281,7 @@ export type ChildWorldMode = "on" | "limited" | "off";
  */
 export function loadChildWorldMode(): ChildWorldMode {
   if (!isChildAccount()) return "on";
-  if (loadFskLevel() >= 12) return "on"; // ab FSK 12 kein Verwalter-Eingriff
+  if (isChildSelfDetermined()) return "on"; // ab FSK 12 kein Verwalter-Eingriff (987)
   try {
     const raw = localStorage.getItem(CHILD_WORLD_MODE_KEY);
     return raw === "off" || raw === "limited" ? raw : "on";
@@ -292,9 +331,17 @@ export function loadChildCallsEnabled(): boolean | undefined {
  * zu {@link areChildRoomLikesBlocked}, dessen Default AUS ist und das darum
  * umgekehrt fail-closed geht. Dass das Gerät hier fail-open ist, ist tragbar,
  * weil die harte Sperre server-seitig sitzt und ohne localStorage auskommt.
+ *
+ * 987: Ab FSK 12 ({@link isChildSelfDetermined}) NIE mehr gesperrt — „Anrufen
+ * ganz abschalten" ist der Hebel, der am spürbarsten ins Leben eingreift, und ab
+ * 12 gehört er dem Kind. Ein vom Verwalter vor der Hochstufung gesetztes `false`
+ * darf nicht als Sperre stehen bleiben; der gespeicherte Wert wird nur ignoriert,
+ * nicht gelöscht. Der Server macht dasselbe an seinen beiden Durchsetzungs-
+ * Stellen (Weck-Ruf, Haus-Beitritt).
  */
 export function areChildCallsBlocked(): boolean {
   if (!isChildAccount()) return false;
+  if (isChildSelfDetermined()) return false;
   return loadChildCallsEnabled() === false;
 }
 

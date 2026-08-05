@@ -56,7 +56,7 @@
  *  POST /child-settings/account-anchor  → Verwalter holt den Konto-Anker seines Kindes (< FSK 12, ECDSA-signiert)
  *  POST /child-settings/approve-contact → Verwalter genehmigt fremden Kontakt für Kind (ECDSA-signiert)
  *  GET  /child-settings/audit/:child_id  → Audit-Log abrufen (Verwalter + Kind ab FSK 12)
- *  POST /child-settings/self-determination → Kind ab FSK 16 deaktiviert Verwalter-Zugriff
+ *  POST /child-settings/remove-guardian → Kind ab FSK 12 entfernt einen Verwalter (987h)
  *  (483h: GET /child-settings/pending entfernt — kein Server-Offline-Puffer mehr;
  *   Verwalter→Kind-Zustellung läuft P2P Hold-und-Pull, guardian-delivery-outbox.ts)
  *  GET  /child-settings/export/:child_id  → DSGVO Art. 20 Datenexport
@@ -906,8 +906,18 @@ async function initDb() {
   try { db.run(`ALTER TABLE user_auth ADD COLUMN guardian_2 TEXT DEFAULT NULL`); } catch {}
   // Migration: nickname_self_edit Spalte
   try { db.run(`ALTER TABLE user_auth ADD COLUMN nickname_self_edit INTEGER NOT NULL DEFAULT 0`); } catch {}
-  // Migration: guardian_settings_allowed Spalte (Selbstbestimmung ab FSK 16)
-  try { db.run(`ALTER TABLE user_auth ADD COLUMN guardian_settings_allowed INTEGER DEFAULT 1`); } catch {}
+  // 987b: Spalte `guardian_settings_allowed` (der Schalter „Verwalter-Einstellungen
+  // erlauben", ab FSK 16) ist WEG — samt Endpunkt und Oberfläche. Sie war ein
+  // zweiter Schalter für dieselbe Aussage: ab FSK 12 wirkt ohnehin keine
+  // Verwalter-Einstellung mehr (isChildSelfDetermined), sie stand also immer auf
+  // „aus". Die frühere ADD-COLUMN-Migration steht nicht mehr hier — Bestands-
+  // Datenbanken tragen die Spalte noch; das folgende DROP räumt sie ab (still
+  // übersprungen, wenn sie nie existierte oder SQLite zu alt ist — sie wird
+  // nirgends mehr gelesen oder geschrieben, ein Rest wäre also nur tot).
+  // Beide Namen abräumen: die Umbenennung oben (verwalter_einstellungen_erlaubt →
+  // guardian_settings_allowed) kann bei ganz alten Datenbanken fehlgeschlagen sein.
+  try { db.run(`ALTER TABLE user_auth DROP COLUMN guardian_settings_allowed`); } catch {}
+  try { db.run(`ALTER TABLE user_auth DROP COLUMN verwalter_einstellungen_erlaubt`); } catch {}
   // Migration: Kinderschutz Phase 1 — Anruf-Einstellungen
   try { db.run(`ALTER TABLE user_auth ADD COLUMN calls_enabled INTEGER NOT NULL DEFAULT 1`); } catch {}
   // Aufgabe 24d hat hier DEFAULT 2 gesetzt — passt nur für stark eingeschränkte
@@ -5756,6 +5766,75 @@ function isGuardianMatch(requesterId, v1, v2) {
   if (v1 === requesterId || v2 === requesterId) return true;
   const linked = getLinkedDeviceIds(requesterId);
   return (v1 != null && linked.has(v1)) || (v2 != null && linked.has(v2));
+}
+
+/**
+ * 987 (Aras-Grundsatz aus 921): Ab dieser Altersfreigabe ist das Kind
+ * eigenständig — der Verwalter kann an seinem Konto nichts mehr einstellen.
+ */
+const SELF_DETERMINATION_FSK = 12;
+
+/**
+ * DIE eine Server-Regel für „ab 12 bestimmt das Kind selbst" (987).
+ *
+ * Ab FSK 12 hat das Kind sein (später EUDI-verbürgtes) eigenes Alter; ab da wird
+ * JEDER Verwalter-Auftrag an seinem Konto abgewiesen — Einstellungen, Profil,
+ * Kontakt-Freigabe, Kalender-Freigabe, Datenexport. NICHT betroffen ist das Lösen
+ * der Verknüpfung: das darf jede Seite jederzeit (Aras 987k), dort steht
+ * bewusst KEIN Riegel.
+ *
+ * Kontoweit gemessen (`getAccountFsk`, Aufgabe 36) und nicht nur an der eigenen
+ * Zeile: hat ein Kind zwei Geräte und weist sich auf einem als 12+ aus, ist der
+ * MENSCH eigenständig — sonst bliebe das zweite Gerät ein offenes Hintertürchen
+ * für genau die Aufträge, die diese Regel verbietet.
+ */
+function isChildSelfDetermined(childId) {
+  return getAccountFsk(childId) >= SELF_DETERMINATION_FSK;
+}
+
+/**
+ * 987b: Effektive Kind-Schalter — DIE Lese-Stelle für `nickname_self_edit`,
+ * `calls_enabled` und `max_call_participants`.
+ *
+ * Der Grund, warum es diesen Umweg gibt: die drei Werte stehen als Spalten in
+ * `user_auth` und bleiben dort stehen, wenn ein Kind auf 12 hochstuft. Nimmt man
+ * dem Verwalter ab 12 den Hebel, ohne hier die Voreinstellung zu drehen, friert
+ * sein letzter Stand ein — ein Kind, dem mit 11 das Anrufen abgeschaltet wurde,
+ * käme mit 12 nie wieder heran, weil niemand den Schalter mehr umlegen darf.
+ * Ab FSK 12 gilt deshalb die Voreinstellung des eigenständigen Kontos: Spitzname
+ * frei, Anrufe an, kein Teilnehmer-Deckel (der Wert der Mesh-Grenze wirkt im
+ * Haus-Beitritt wie „keine Begrenzung", siehe dort).
+ *
+ * Die Spalten bleiben unangetastet — greift die Verwalter-Aufsicht je wieder
+ * (Konto fällt unter 12), gilt der alte Wert erneut. Gleiches Muster wie
+ * `loadChildWorldMode` auf dem Gerät.
+ */
+function effectiveChildSwitches(childId, nicknameSelfEdit, callsEnabled, maxCallParticipants) {
+  if (isChildSelfDetermined(childId)) {
+    return {
+      nickname_self_edit: true,
+      calls_enabled: true,
+      max_call_participants: MAX_SPACE_CALL_PARTICIPANTS,
+    };
+  }
+  return {
+    nickname_self_edit: !!nicknameSelfEdit,
+    calls_enabled: !!callsEnabled,
+    max_call_participants: maxCallParticipants ?? 2,
+  };
+}
+
+/**
+ * 987: Einheitliche Abweisung eines Verwalter-Auftrags an einem eigenständigen
+ * Kind-Konto. Gleicher Fehlercode wie der FSK-Riegel seit 694
+ * (`child_self_verified`) — die Clients kennen ihn schon.
+ */
+function denyChildSelfDetermined(res, message) {
+  res.writeHead(403, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({
+    error: 'child_self_verified',
+    message: message || 'Ab FSK 12 bestimmt das Kind selbst — kein Verwalter-Eingriff.',
+  }));
 }
 
 /**
@@ -11643,14 +11722,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
       }
-      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [deviceId]);
+      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2, nickname_self_edit, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [deviceId]);
       if (!rows.length || !rows[0].values.length) {
         // Konto nie existent (z.B. WS-Auth-Insert wurde verpasst) — 404 für normalen Fall.
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [ownFsk, guardian_1, guardian_2, nickname_self_edit, guardian_settings_allowed, calls_enabled, max_call_participants] = rows[0].values[0];
+      const [ownFsk, guardian_1, guardian_2, nickname_self_edit, calls_enabled, max_call_participants] = rows[0].values[0];
       // Aufgabe 36: FSK ist kontoweit — höchsten Wert über alle verknüpften Geräte melden.
       const fsk_stufe = Math.max(typeof ownFsk === 'number' ? ownFsk : 0, getAccountFsk(deviceId));
       const is_child = !!(guardian_1 || guardian_2);
@@ -11711,10 +11790,12 @@ const server = createServer(async (req, res) => {
         device_id: deviceId,
         al_id,
         fsk_stufe,
-        nickname_self_edit: !!nickname_self_edit,
-        guardian_settings_allowed: guardian_settings_allowed === null ? true : !!guardian_settings_allowed,
-        calls_enabled: !!calls_enabled,
-        max_call_participants: max_call_participants ?? 2,
+        // 987b: effektive Schalter — ab FSK 12 gilt die Voreinstellung des
+        // eigenständigen Kontos. /whoami ist der Boot-Weg, über den das Kind-Gerät
+        // `calls_enabled` in seinen lokalen Speicher zieht (child-lock); käme hier
+        // der eingefrorene Verwalter-Stand, schriebe der Boot die aufgehobene Sperre
+        // gleich wieder hin. `guardian_settings_allowed` entfällt (Schalter weg).
+        ...effectiveChildSwitches(deviceId, nickname_self_edit, calls_enabled, max_call_participants),
         // Aufgabe 593a: Geräte-Vertrauensmodell — ist DIESES Gerät EUDI-bestätigt?
         // Unsensibel (nur der eigene Vertrauensstatus), daher in der Basis-Antwort.
         // Der Client spiegelt das lokal und gated kritische Aktionen entsprechend.
@@ -11775,8 +11856,11 @@ const server = createServer(async (req, res) => {
           const cid = r[0];
           const h = anchorByChild.get(cid);
           return {
-            child_id: cid, fsk_stufe: r[1], nickname_self_edit: !!r[2],
-            calls_enabled: !!r[3], max_call_participants: r[4] ?? 2,
+            child_id: cid, fsk_stufe: r[1],
+            // 987b: effektive Schalter — so zeigt die Verwalter-Liste bei einem
+            // 12+-Kind nicht mehr den eingefrorenen alten Stand („Anrufe aus"),
+            // sondern was wirklich gilt. Die Karte ist dort ohnehin nur noch Anzeige.
+            ...effectiveChildSwitches(cid, r[2], r[3], r[4]),
             al_id: r[5] ?? null,
             // 503c: Gruppen-Schlüssel (child_id des primären Geräts). Gleicher Wert
             // = dasselbe Kind, mehrere Geräte. Ohne Anker = eigene Gruppe (= child_id).
@@ -12020,6 +12104,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
         return;
       }
+      // 987e (Aras 987d: „gilt für alles, insbesondere für 17-Jährige"): Ab FSK 12
+      // ändert nur noch das Kind selbst sein Profil. Vorher hatte dieser Weg gar
+      // kein Alters-Gate — ein Verwalter konnte den Namen eines 17-Jährigen
+      // umschreiben. Wer eigenständig ist, heißt nicht, wie ein anderer es einträgt.
+      // Der Haupt-Weg (E2E `child_profile_sync`) hat denselben Riegel auf dem
+      // Kind-Gerät; dieser Endpunkt ist nur noch der Alt-Client-Rest (368j).
+      if (isChildSelfDetermined(child_id)) {
+        denyChildSelfDetermined(res, 'Ab FSK 12 ändert nur das Kind selbst sein Profil — kein Verwalter-Eingriff.');
+        return;
+      }
       // Aufgabe 368j (A3): Der Kind-Name wird NICHT mehr im Server-Klartext
       // (user_directory) abgelegt. Der dauerhafte Name läuft Ende-zu-Ende —
       // Device-Sync zwischen den eigenen Verwalter-Geräten (368i) und PWCv1 ans
@@ -12087,7 +12181,7 @@ const server = createServer(async (req, res) => {
       }
       // Verwalter-Berechtigung prüfen
       const rows = db.exec(
-        `SELECT guardian_1, guardian_2, fsk_stufe, guardian_settings_allowed FROM user_auth WHERE device_id = ?`,
+        `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
         [child_id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -12095,15 +12189,25 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [v1, v2, kindFsk, einstellungenErlaubt] = rows[0].values[0];
+      const [v1, v2] = rows[0].values[0];
       if (!isGuardianMatch(guardian_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
       }
-      if (!einstellungenErlaubt) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'guardian_settings_disabled', message: 'Kind hat Verwalter-Einstellungen deaktiviert' }));
+      // 987 (Aras-Grundsatz aus 921): Ab FSK 12 hat KEINE Verwalter-Einstellung
+      // mehr Wirkung — nicht mehr nur die Altersfreigabe (das war der Stand seit
+      // 694), sondern jede der zehn Kategorien. Vorher wurden Welt und Links hier
+      // angenommen und gespeichert, wirkten beim Kind aber nicht: ein Auftrag, der
+      // ins Leere läuft, sieht für den Verwalter aus wie einer, der greift.
+      // Deckungsgleich zum Kind-Client (applyGuardianSetting) und zum
+      // ausgeblendeten Verwalter-UI (FamilyTab).
+      //
+      // 987b: Der frühere Riegel `guardian_settings_allowed` („Verwalter-
+      // Einstellungen erlauben", ab FSK 16) ist damit ERSATZLOS weg — ab 12 wäre
+      // er ohnehin immer aus, ein zweiter Schalter für dieselbe Aussage.
+      if (isChildSelfDetermined(child_id)) {
+        denyChildSelfDetermined(res, 'Ab FSK 12 bestimmt das Kind seine Einstellungen selbst — kein Verwalter-Eingriff.');
         return;
       }
       // FSK-Kategorie (Aufgabe 369): Der Verwalter darf FSK 0 oder 6 fürs Kind
@@ -12126,21 +12230,11 @@ const server = createServer(async (req, res) => {
           }));
           return;
         }
-        // 694 (Aras-Grundsatz): Ab FSK 12 greift KEIN Verwalter-FSK-Auftrag mehr —
-        // weder alt noch frisch. Das (später EUDI-verbürgte) Alter des Kindes
-        // bestimmt die FSK; der Verwalter justiert nur im Bereich 0↔6. Steht das
-        // Kind schon auf 12/16/18, ist ein 0/6-Auftrag ein Downgrade-Versuch — der
-        // Server (autoritativer FSK-Anker fürs Inbox-Routing) weist ihn ab. Deckungs-
-        // gleich zur Kind-Client-Sperre (isGuardianFskLocked) und zum ausgeblendeten
-        // Verwalter-UI (FamilyTab).
-        if (Number(kindFsk) >= 12) {
-          res.writeHead(403, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({
-            error: 'child_self_verified',
-            message: 'Ab FSK 12 bestimmt das Kind seine Altersfreigabe selbst — kein Verwalter-Eingriff.',
-          }));
-          return;
-        }
+        // 694/987: Der Downgrade-Schutz „ab FSK 12 kein Verwalter-FSK-Auftrag"
+        // steckt jetzt im allgemeinen `isChildSelfDetermined`-Riegel weiter oben —
+        // er gilt für ALLE Kategorien, also erst recht für diese. Deckungsgleich
+        // zur Kind-Client-Sperre (isGuardianFskLocked / isChildSelfDetermined) und
+        // zum ausgeblendeten Verwalter-UI (FamilyTab).
         // Server-Wahrheit direkt setzen — hoch ODER runter, der Verwalter
         // entscheidet (nicht monoton wie die EUDI-Hochstufung). Kinder haben
         // keine EUDI-Geräte-Verknüpfung, daher ist die eigene user_auth-Zeile
@@ -12436,6 +12530,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
       }
+      // 987a (Aras' Regel, 4 Menschen 4.26): Ab FSK 12 entscheidet das Kind selbst
+      // über seine Kontakte. Gebaut war davon bisher NUR eine Ansichts-Sperre (die
+      // Verwalter-Oberfläche blendete „Kontakte freigeben" ab 12 aus) — hier und
+      // auf dem Kind-Gerät wurde das Alter nie geprüft, eine trotzdem abgeschickte
+      // Freigabe kam durch und wurde übernommen. Eine versteckte Regel ist keine
+      // Regel (Lehre aus 863).
+      if (isChildSelfDetermined(child_id)) {
+        denyChildSelfDetermined(res, 'Ab FSK 12 entscheidet das Kind selbst über seine Kontakte — keine Verwalter-Freigabe.');
+        return;
+      }
       // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
       const rateCheck = checkGuardianRateLimit(parent_id, 'contact_approval');
       if (!rateCheck.allowed) {
@@ -12570,6 +12674,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
       }
+      // 987g: Ab FSK 12 entscheidet das Kind selbst, wer seinen Kalender abonnieren
+      // darf — der Verwalter gibt nichts mehr frei. Gleiche Stelle im Ablauf und
+      // gleiche Bauform wie die Kontakt-Freigabe oben (dieselbe Regel, derselbe
+      // Riegel). Der Abo-Wunsch-Weg über die Verwalter-Inbox ist ohnehin nur für
+      // Kinder unter 12 gebaut (154q).
+      if (isChildSelfDetermined(child_id)) {
+        denyChildSelfDetermined(res, 'Ab FSK 12 entscheidet das Kind selbst über seine Kalender — keine Verwalter-Freigabe.');
+        return;
+      }
       // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
       const rateCheck = checkGuardianRateLimit(parent_id, 'calendar_sub_approval');
       if (!rateCheck.allowed) {
@@ -12685,59 +12798,109 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /child-settings/self-determination — Kind deaktiviert Verwalter-Zugriff (ab FSK 16) ──
-  if (req.method === 'POST' && req.url === '/child-settings/self-determination') {
+  // 987b: POST /child-settings/self-determination ENTFERNT (mit dem Schalter
+  // „Verwalter-Einstellungen erlauben", ab FSK 16). Er war ein zweiter Schalter für
+  // dieselbe Aussage: ab FSK 12 wirkt ohnehin keine Verwalter-Einstellung mehr
+  // (isChildSelfDetermined), er wäre also immer aus gewesen. An seiner Stelle steht
+  // jetzt der Weg, der wirklich fehlte — das Kind entfernt einen Verwalter selbst.
+
+  // ── POST /child-settings/remove-guardian — Kind entfernt einen Verwalter (ab FSK 12) ──
+  //
+  // 987h (Aras 987k): „Wenn ein Kind kein Bock auf Elternteil hat, kann er ihn
+  // entfernen." Eine Verwalter-Verknüpfung kann ab Altersfreigabe 12 JEDE Seite
+  // beenden: der Verwalter über /child-unlink (in jedem Alter, dort steht bewusst
+  // KEIN Alters-Riegel) und das Kind hier. Ohne Zustimmung der Gegenseite.
+  //
+  // Grenzen:
+  //  * Nur ab FSK 12 (kontoweit). Darunter ist das Kind nicht eigenständig — dort
+  //    bleibt das Lösen allein beim Verwalter.
+  //  * Nur der Kontoinhaber selbst, nachgewiesen über seinen Identitäts-Schlüssel
+  //    (live per WS bewiesen ODER selbst-zertifizierend mitgeliefert — Kinder stehen
+  //    NIE im Verzeichnis, ohne diesen zweiten Pfad ginge es meist gar nicht).
+  //  * Geleert wird nur der Slot des GENANNTEN Verwalters (slot-genau, geräte-
+  //    übergreifend über denselben Menschen) — ein zweiter Verwalter bleibt.
+  //
+  // Auch der LETZTE Verwalter darf gehen (Aras 987l): das Kind-Konto bleibt bestehen
+  // und läuft mit seinen Einstellungen weiter. Die Rück-Sperre auf FSK 0 aus
+  // /child-unlink (441l) greift hier nicht — sie gilt nur unter FSK 12, und wer hier
+  // ankommt, steht per Definition darüber. Das Konto ist von Grund auf sicher
+  // eingestellt, nicht durch den Verwalter.
+  if (req.method === 'POST' && req.url === '/child-settings/remove-guardian') {
     try {
       const body = await readBody(req);
-      const { child_id, guardian_settings_allowed, signature, timestamp } = JSON.parse(body);
-      if (!child_id || guardian_settings_allowed === undefined || !signature || !timestamp) {
+      const { child_id, guardian_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!child_id || !guardian_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_id, guardian_settings_allowed, signature, timestamp erforderlich' }));
+        res.end(JSON.stringify({ error: 'child_id, guardian_id, signature, timestamp erforderlich' }));
         return;
       }
-      // ECDSA-Signaturverifikation des Kindes
-      const valid = await verifyEcdsaSignature(child_id, signature, child_id + 'self_determination' + timestamp);
-      if (!valid) {
+      const rgTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(rgTsAge) || rgTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Der zu entfernende Verwalter hängt IM signierten String — sonst ließe sich
+      // ein abgefangener Aufruf innerhalb des 5-Minuten-Fensters auf den ANDEREN
+      // Verwalter ummünzen (gleiche Härtung wie childSwitchesSignedValues, 986).
+      const rgData = child_id + 'remove_guardian' + guardian_id + timestamp;
+      // Ein mitgelieferter Key muss zur Kind-ID hashen (96 Bit), sonst zählt er
+      // nicht — gezielter Fehlercode wie bei /fsk/eudi-upgrade.
+      const rgKeyErr = await suppliedKeyAnchorError(child_id, public_key_jwk);
+      if (rgKeyErr) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        res.end(JSON.stringify({ error: rgKeyErr, message: suppliedKeyAnchorMessage(rgKeyErr) }));
         return;
       }
-      // FSK prüfen: >= 16
-      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
-      if (!rows.length || !rows[0].values.length) {
+      if (!await verifyIdentityOwnership(child_id, signature, rgData, public_key_jwk)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Nicht vom Kontoinhaber autorisiert' }));
+        return;
+      }
+      const rgRows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
+      if (!rgRows.length || !rgRows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [fsk, v1, v2] = rows[0].values[0];
-      if (fsk < 16) {
+      if (!isChildSelfDetermined(child_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'fsk_zu_niedrig', message: 'Selbstbestimmung erst ab FSK 16' }));
+        res.end(JSON.stringify({
+          error: 'fsk_zu_niedrig',
+          message: 'Einen Verwalter selbst entfernen geht ab Altersfreigabe 12.',
+        }));
         return;
       }
-      const erlaubt = guardian_settings_allowed ? 1 : 0;
-      db.run(`UPDATE user_auth SET guardian_settings_allowed = ? WHERE device_id = ?`, [erlaubt, child_id]);
-      // Audit-Log
-      const now = new Date().toISOString();
-      const auditAktion = erlaubt ? 'activated' : 'deactivated';
+      const [rgV1, rgV2] = rgRows[0].values[0];
+      // Slot-genau matchen wie in /child-unlink: derselbe Mensch kann mit mehreren
+      // Geräten im Slot stehen, das Kind kennt aber nur eine ID davon.
+      const rgLinked = getLinkedDeviceIds(guardian_id);
+      const rgSlot1 = rgV1 != null && (rgV1 === guardian_id || rgLinked.has(rgV1));
+      const rgSlot2 = rgV2 != null && (rgV2 === guardian_id || rgLinked.has(rgV2));
+      if (!rgSlot1 && !rgSlot2) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian', message: 'Dieser Mensch ist kein Verwalter dieses Kontos' }));
+        return;
+      }
+      if (rgSlot1) db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE device_id = ?`, [child_id]);
+      if (rgSlot2) db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE device_id = ?`, [child_id]);
+      // Audit-Log: Art + Datum, kein Inhalt (368g). Handelnder ist das Kind selbst.
       db.run(
         `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [child_id, child_id, auditAktion, 'guardian_access', now]
+        [child_id, child_id, 'removed_by_child', 'guardian_link', new Date().toISOString()]
       );
-      // Verwalter benachrichtigen
-      const notify = JSON.stringify({
-        type: 'guardian_access_changed',
-        child_id,
-        guardian_settings_allowed: !!erlaubt,
-      });
-      for (const parentId of [v1, v2].filter(Boolean)) {
-        const parentSockets = onlineUsers.get(parentId);
-        let delivered = false;
-        if (parentSockets) {
-          for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
-        }
-        if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
+      // Beide Seiten benachrichtigen — dieselben Nachrichten wie /child-unlink,
+      // damit die vorhandenen Handler (handleChildUnlinked) ohne Sonderfall greifen:
+      // alle Geräte des Ex-Verwalters verlieren das Kind aus ihrer Liste, die
+      // anderen Geräte des Kindes entfernen den Verwalter lokal.
+      pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
+      const rgChildNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
+      const rgChildSockets = onlineUsers.get(child_id);
+      let rgDelivered = false;
+      if (rgChildSockets) {
+        for (const ws of rgChildSockets) { if (ws.readyState === 1) { ws.send(rgChildNotify); rgDelivered = true; } }
       }
+      if (!rgDelivered) wakeupTargetDevices(child_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -12775,7 +12938,7 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT fsk_stufe, guardian_1, guardian_2, guardian_settings_allowed FROM user_auth WHERE device_id = ?`,
+        `SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -12783,10 +12946,21 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [fsk, v1, v2, einstellungenErlaubt] = rows[0].values[0];
-      const isVerwalter = isGuardianMatch(requesterId, v1, v2);
-      const isSelf = requesterId === kindId && fsk >= 12;
+      const [fsk, v1, v2] = rows[0].values[0];
+      // 987f (Aras 987d): Ab FSK 12 lädt nur noch das Kind SELBST seine Daten
+      // herunter. Vorher hatte der Export gar kein Alters-Gate — ein Verwalter
+      // konnte die Daten eines 17-Jährigen ziehen. Das Auskunftsrecht wandert
+      // damit nicht weg, es wechselt den Inhaber: der Eigen-Weg (`isSelf`, unten)
+      // existiert schon und ist im Kind-Konto unter Wolke → „Deine Daten"
+      // erreichbar (gdpr-export.ts holt diesen Verlauf mit).
+      const selfDetermined = isChildSelfDetermined(kindId);
+      const isVerwalter = !selfDetermined && isGuardianMatch(requesterId, v1, v2);
+      const isSelf = requesterId === kindId && fsk >= SELF_DETERMINATION_FSK;
       if (!isVerwalter && !isSelf) {
+        if (selfDetermined && isGuardianMatch(requesterId, v1, v2)) {
+          denyChildSelfDetermined(res, 'Ab FSK 12 lädt nur das Kind selbst seine Daten herunter.');
+          return;
+        }
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'access_denied' }));
         return;
@@ -12817,7 +12991,9 @@ const server = createServer(async (req, res) => {
           child_id: kindId,
           export_zeitstempel: now,
           guardian_relations: guardianRelations,
-          einstellungen_erlaubt: !!einstellungenErlaubt,
+          // 987b: `einstellungen_erlaubt` (guardian_settings_allowed) entfällt —
+          // der Schalter „Verwalter-Einstellungen erlauben" gibt es nicht mehr,
+          // ab FSK 12 ist ohnehin nichts mehr erlaubt.
           fsk_stufe: fsk,
           audit_log: auditLog,
         },
@@ -12983,13 +13159,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, guardian_1, guardian_2, guardian_settings_allowed, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [childId]);
+      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, guardian_1, guardian_2, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [childId]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [fsk_stufe, nickname_self_edit, v1, v2, einstellungen_erlaubt, calls_enabled, max_call_participants] = rows[0].values[0];
+      const [fsk_stufe, nickname_self_edit, v1, v2, calls_enabled, max_call_participants] = rows[0].values[0];
       // Zugriffsprüfung: Inhaber selbst, Verwalter des Ziels, ODER ein Kind,
       // dessen Verwalter das Ziel ist (FamilyTab zeigt dem Kind den
       // Verwalter-Namen — Ziel ist dann ein Verwalter des Anfragenden).
@@ -13039,11 +13215,11 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         fsk_stufe,
-        nickname_self_edit: !!nickname_self_edit,
-        guardian_settings_allowed: einstellungen_erlaubt === null ? true : !!einstellungen_erlaubt,
+        // 987b: effektive Werte — ab FSK 12 die Voreinstellung des eigenständigen
+        // Kontos, nicht der eingefrorene Verwalter-Stand. `guardian_settings_allowed`
+        // entfällt (der Schalter „Verwalter-Einstellungen erlauben" ist weg).
+        ...effectiveChildSwitches(childId, nickname_self_edit, calls_enabled, max_call_participants),
         guardian_1: v1, guardian_2: v2,
-        calls_enabled: !!calls_enabled,
-        max_call_participants: max_call_participants ?? 2,
         // Namensfelder nur für ein Erwachsenen-Ziel; für ein Kind bleiben sie leer
         // (Server-blind, 368j). Der Client fällt dann auf Device-Sync/PWCv1 zurück.
         firstName: dir[0] ?? '', lastName: dir[1] ?? '', nickname: dir[2] ?? '', displayName: dir[3] ?? '',
@@ -13105,22 +13281,26 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Verwalter-Check
-      const rows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`, [child_id]);
+      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [v1, v2, fsk] = rows[0].values[0];
+      const [v1, v2] = rows[0].values[0];
       if (!isGuardianMatch(parent_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian' }));
         return;
       }
-      // Ab FSK 16 kann der Toggle nicht mehr gesetzt werden
-      if (fsk >= 16) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'fsk_16_plus', message: 'Ab FSK 16 darf das Kind den Spitznamen immer selbst ändern' }));
+      // 987: Ab FSK 12 sind auch diese drei Schalter Sache des Kindes — Anrufen,
+      // Teilnehmer-Obergrenze und „Spitzname selbst ändern". Der frühere Riegel
+      // stand erst bei 16 und nur für den Spitznamen; „Anrufen ganz abschalten"
+      // (der Hebel, der am spürbarsten ins Leben eingreift) lief bis 15 durch.
+      // Die Durchsetzungs-Stellen (Weck-Ruf, Haus-Beitritt) ignorieren ab 12
+      // zusätzlich einen ALT gesetzten Wert, damit keine Sperre stehen bleibt.
+      if (isChildSelfDetermined(child_id)) {
+        denyChildSelfDetermined(res, 'Ab FSK 12 bestimmt das Kind diese Schalter selbst — kein Verwalter-Eingriff.');
         return;
       }
       if (nickname_self_edit !== undefined) {
@@ -13540,6 +13720,7 @@ const server = createServer(async (req, res) => {
       );
       const [fskStufe, v1, v2, callsEnabled, maxCallParticipants] =
         rows.length && rows[0].values.length ? rows[0].values[0] : [6, null, null, 1, 2];
+      const recoverSwitches = effectiveChildSwitches(deviceId, undefined, callsEnabled, maxCallParticipants);
 
       // Profildaten aus user_directory laden (falls vorhanden). Aufgabe 368j (A3):
       // Für ein Kind-Konto (guardian_1/2 gesetzt) hält der Server keinen Klartext-
@@ -13584,8 +13765,10 @@ const server = createServer(async (req, res) => {
         is_child: !!(v1 || v2),
         guardian_1: v1,
         guardian_2: v2,
-        calls_enabled: !!callsEnabled,
-        max_call_participants: maxCallParticipants ?? 2,
+        // 987b: effektive Werte — ein wiederhergestelltes 12+-Konto startet mit
+        // seinen eigenständigen Voreinstellungen, nicht mit dem alten Verwalter-Stand.
+        calls_enabled: recoverSwitches.calls_enabled,
+        max_call_participants: recoverSwitches.max_call_participants,
         linked_identities: linkedWithOnline,
       }));
     } catch {
@@ -15221,7 +15404,12 @@ const server = createServer(async (req, res) => {
       const arow = authRows.length && authRows[0].values.length ? authRows[0].values[0] : null;
       const v1 = arow ? arow[0] : null;
       const v2 = arow ? arow[1] : null;
-      const callsEnabled = arow ? arow[2] : 1;
+      // 987b: Ab FSK 12 zählt der eingefrorene Verwalter-Wert nicht mehr — sonst
+      // bliebe ein mit 11 abgeschaltetes Anrufen für immer aus, weil der Verwalter
+      // den Schalter ab 12 nicht mehr umlegen darf. Effektiver Wert statt Spalte.
+      const callsEnabled = arow
+        ? (effectiveChildSwitches(target_device_id, undefined, arow[2], undefined).calls_enabled ? 1 : 0)
+        : 1;
       const isChildTarget = !!(v1 || v2);
       if (isChildTarget && callsEnabled === 0) {
         // Anrufe für dieses Kind vom Verwalter ganz abgeschaltet → kein Push.
@@ -15243,7 +15431,10 @@ const server = createServer(async (req, res) => {
       );
       const crow = callerRows.length && callerRows[0].values.length ? callerRows[0].values[0] : null;
       const isChildCaller = !!(crow && (crow[0] || crow[1]));
-      const callerCallsEnabled = crow ? crow[2] : 1;
+      // 987b: wie beim Angerufenen — ab FSK 12 gilt der effektive Wert.
+      const callerCallsEnabled = crow
+        ? (effectiveChildSwitches(device_id, undefined, crow[2], undefined).calls_enabled ? 1 : 0)
+        : 1;
       if (isChildCaller && callerCallsEnabled === 0) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'calls_disabled' }));
@@ -15955,7 +16146,11 @@ wss.on('connection', (ws, req) => {
           [session.device_id]
         );
         if (authRows.length && authRows[0].values.length) {
-          const [callsEnabled, maxParticipants] = authRows[0].values[0];
+          // 987b: effektive Werte — ab FSK 12 hebt das eigenständige Konto den
+          // Verwalter-Deckel auf (Anrufe an, kein Teilnehmer-Limit). Sonst bliebe
+          // eine mit 11 gesetzte Sperre für immer stehen.
+          const { calls_enabled: callsEnabled, max_call_participants: maxParticipants } =
+            effectiveChildSwitches(session.device_id, undefined, authRows[0].values[0][0], authRows[0].values[0][1]);
           if (!callsEnabled) {
             ws.send(JSON.stringify({ type: 'space_call_error', error: 'calls_disabled', message: 'Anrufe sind deaktiviert' }));
             return;

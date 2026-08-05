@@ -70,17 +70,19 @@ interface Seeded {
 /**
  * Legt ein KIND-Konto mit einem beidseitig bestaetigten Kontakt und dessen Chat an.
  *
- * FSK 12 mit Absicht: ein Kind auf FSK 0/6 ist zusaetzlich hart gelockt
- * (`isChildLocked` → `filterEntriesForChildLock`) und saehe nur verwalter-
- * genehmigte Kontakte — der geseete Chat fiele aus der Liste und der Test
- * scheiterte an einer Regel, um die es hier gar nicht geht. Auf FSK 12 sieht das
- * Kind seine volle Liste; `areChildCallsBlocked()` haengt ohnehin nicht am
- * FSK-Level, sondern nur an `is_child` + dem Schalter.
+ * FSK 6 als Voreinstellung — 987: DORT lebt der Verwalter-Schalter. Ab FSK 12
+ * bestimmt das Kind selbst (`isChildSelfDetermined`), da greift kein
+ * Verwalter-Hebel mehr; wer 12 seeded, prueft die AUFHEBUNG der Regel (siehe den
+ * letzten Test unten). Frueher stand hier 12, weil ein FSK-0/6-Kind zusaetzlich
+ * hart gelockt ist (`isChildLocked` → `filterEntriesForChildLock`) und nur
+ * verwalter-genehmigte Kontakte saehe — deshalb markiert der Seed den Kontakt
+ * jetzt als genehmigt (`aregoland_guardian_approved`). Das ist ohnehin der echte
+ * Zustand eines FSK-6-Kindes: seine Kontakte hat der Verwalter freigegeben.
  *
  * Die Geraete-ID kommt aus der ECHTEN Ableitung der App (`deriveDeviceIdFromJwk`),
  * nicht frei erfunden — gleiche Falle wie in call-edge-cases.spec.ts.
  */
-async function seedChildWithChat(page: Page): Promise<Seeded> {
+async function seedChildWithChat(page: Page, { fsk = 6 }: { fsk?: number } = {}): Promise<Seeded> {
   await page.goto('/');
 
   const seed = await page.evaluate(async () => {
@@ -104,13 +106,17 @@ async function seedChildWithChat(page: Page): Promise<Seeded> {
 
   // Seed VOR dem naechsten Laden setzen — sonst legt der App-Bootstrap eine
   // eigene Identitaet an, bevor er ihn sieht.
-  await page.addInitScript((s: Seeded & { me: Record<string, unknown> }) => {
+  await page.addInitScript((s: Seeded & { me: Record<string, unknown>; fsk: number }) => {
     // `is_child` schreibt die App sonst ueber setKindStatus(); hier direkt auf den
     // Blob, weil der Verwalter-Anbindungs-Weg fuer diesen Test nichts beitraegt.
     localStorage.setItem('aregoland_identity', JSON.stringify({ ...s.me, is_child: true }));
     localStorage.setItem('aregoland_fsk', JSON.stringify({
-      level: 12, verified: true, verifiedAt: new Date().toISOString(), method: 'self',
+      level: s.fsk, verified: true, verifiedAt: new Date().toISOString(), method: 'self',
     }));
+    // Auf FSK 0/6 sieht das Kind nur verwalter-genehmigte Kontakte — ohne diese
+    // Zeile fiele der geseete Chat aus der Liste und der Test scheiterte an einer
+    // Regel, um die es hier gar nicht geht.
+    localStorage.setItem('aregoland_guardian_approved', JSON.stringify([s.peer.deviceId]));
     localStorage.setItem('aregoland_contacts', JSON.stringify([{
       deviceId: s.peer.deviceId,
       displayName: s.peer.displayName,
@@ -131,7 +137,7 @@ async function seedChildWithChat(page: Page): Promise<Seeded> {
       sortKey: Date.now(),
       unreadCount: 0,
     }]));
-  }, seed);
+  }, { ...seed, fsk });
 
   await page.goto('/');
   const verstanden = page.getByRole('button', { name: 'Verstanden' }).first();
@@ -272,6 +278,24 @@ test.describe('Verwalter-Schalter „Anrufe" — 1:1-Anruf in der laufenden App'
 
     // Der Wähl-Schirm kommt hoch (ChatScreen setzt outgoingDialing sofort, noch vor
     // jedem P2P) — Beleg, dass derselbe Klick ohne Sperre wirklich einen Anruf startet.
+    await expect(page.getByText(DIALING_TEXT)).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText(BLOCKED_TOAST)).toHaveCount(0);
+  });
+
+  // 987 (Aras-Grundsatz aus 921): Ab Altersfreigabe 12 ist das Kind eigenstaendig —
+  // „Anrufen ganz abschalten" ist der Hebel, der am spuerbarsten ins Leben eingreift,
+  // und ab 12 gehoert er dem Kind. Entscheidend ist der SELBE Ablauf wie im Test
+  // darueber, nur eine Stufe hoeher: die Zustellung laeuft, aber sie wirkt nicht.
+  // Das ist zugleich die Absicherung gegen die eingefrorene Sperre — ein mit 11
+  // gesetztes „aus" darf ab 12 nicht stehen bleiben, weil es niemand mehr loesen
+  // koennte (der Verwalter darf den Schalter ab 12 nicht mehr anfassen).
+  test('Ab Altersfreigabe 12 sperrt der Verwalter-Schalter nicht mehr', async ({ page }) => {
+    const seed = await seedChildWithChat(page, { fsk: 12 });
+    await deliverCallsSetting(page, false);
+    await openChat(page, seed.peer.displayName);
+
+    await page.getByLabel('Sprachanruf starten').click();
+
     await expect(page.getByText(DIALING_TEXT)).toBeVisible({ timeout: 5000 });
     await expect(page.getByText(BLOCKED_TOAST)).toHaveCount(0);
   });

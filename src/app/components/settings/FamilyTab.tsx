@@ -3,7 +3,8 @@ import SelectField from "@/app/components/SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
-import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, type LinkedChild } from "@/app/auth/identity";
+import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, type LinkedChild } from "@/app/auth/identity";
+import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk } from "@/app/auth/fsk";
 import { signData } from "@/app/auth/crypto";
@@ -217,6 +218,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
     catch { return false; }
   }, []);
+  // 987: Bin ICH ab FSK 12 eigenständig? Steuert die Kind-Sicht dieser Seite
+  // (Verwalter selbst entfernen). Die Verwalter-Sicht misst die Stufe des KINDES
+  // separat (`isSelfDetermined` in der Kind-Detailansicht).
+  const childSelfDetermined = isChildSelfDetermined();
 
   const [linkedChildren, setLinkedChildren] = useState<LinkedChild[]>(
     // 11.16: Sofort-Stand aus dem geräte-synchronen Cache (aregoland_linked_children),
@@ -279,10 +284,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // + geräte-synchron gepflegt. JOIN über die Server-Audit-ID (entry.id).
   const [auditDetailMap, setAuditDetailMap] = useState<Map<number, string>>(new Map());
   const [childSettingSaving, setChildSettingSaving] = useState(false);
-  const [childVerwalterEinstellungenErlaubt, setChildVerwalterEinstellungenErlaubt] = useState(true);
   // 417k: „Verknüpfung lösen" (Kind aus der Familie entfernen) + Bestätigungsdialog.
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
   const [unlinking, setUnlinking] = useState(false);
+  // 987h: Kind-Seite — einen Verwalter selbst entfernen (ab FSK 12). Ziel öffnet
+  // den Bestätigungs-Dialog; das Lösen ist endgültig, darum nie ohne Rückfrage.
+  const [removeGuardianTarget, setRemoveGuardianTarget] = useState<{ id: string; name: string } | null>(null);
+  const [removingGuardian, setRemovingGuardian] = useState(false);
   // 503c: ein EINZELNES Gerät eines Kindes entfernen (Verwalter-Slot nur dieses
   // Geräts lösen). removeDeviceTarget öffnet den Bestätigungs-Dialog.
   const [removeDeviceTarget, setRemoveDeviceTarget] = useState<{ deviceId: string; label: string } | null>(null);
@@ -298,7 +306,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [settingDialog, setSettingDialog] = useState<GuardianSettingDialog>(null);
   const [childGuardianSettings, setChildGuardianSettings] = useState<ChildGuardianSettings>({});
   const [langQuery, setLangQuery] = useState("");
-  const [selfDeterminationSaving, setSelfDeterminationSaving] = useState(false);
   // Struktur A (510i): Akkordeon im Kind-Einstellungen-Tab — nur eine Karte
   // gleichzeitig offen, wie auf der Menschen-Einstellungsseite (Referenz).
   type ChildSection = "fsk" | "guardianSettings" | "releaseContacts" | "calendarLayers" | "devices" | "unlink";
@@ -405,6 +412,52 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   };
   const handleRejectRequest = (req: PendingChildRequest) => {
     rejectPendingChildRequest(req.id);
+  };
+
+  // 987h (Aras 987k): Das Kind entfernt einen Verwalter selbst — ab FSK 12, ohne
+  // dessen Zustimmung. Signiert mit dem eigenen Identitäts-Schlüssel; der
+  // Public-Key reist mit (selbst-zertifizierend), weil Kind-Konten NIE im
+  // Verzeichnis stehen und der Server ohne offene WS-Verbindung sonst keinen
+  // Schlüssel zum Prüfen hätte. Die Server-Antwort schickt beiden Seiten ein
+  // `child_unlinked` — die lokale Aufräum-Arbeit (Verwalter aus der Identität,
+  // Familien-Gruppen des Ex-Verwalters) macht der vorhandene Handler dafür.
+  const handleRemoveGuardian = async () => {
+    if (!identity || !removeGuardianTarget || removingGuardian) return;
+    setRemovingGuardian(true);
+    try {
+      const ts = new Date().toISOString();
+      const sig = await signData(
+        getSigningKey(identity),
+        identity.deviceId + 'remove_guardian' + removeGuardianTarget.id + ts,
+      );
+      const resp = await fetch('/child-settings/remove-guardian', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          child_id: identity.deviceId,
+          guardian_id: removeGuardianTarget.id,
+          signature: sig,
+          timestamp: ts,
+          public_key_jwk: identity.publicKeyJwk,
+        }),
+      });
+      if (resp.ok) {
+        // Lokal sofort nachziehen — der eigene `child_unlinked`-Push kommt über
+        // den offenen WS, aber die Liste soll nicht darauf warten.
+        removeVerwalter(removeGuardianTarget.id);
+        setVerwalterNames(prev => prev.filter(v => v.id !== removeGuardianTarget.id));
+        setRemoveGuardianTarget(null);
+        showAppToast({ text: t('settings.childRemoveGuardianDone', { name: removeGuardianTarget.name }), type: 'success', durationMs: 3000 });
+      } else {
+        const err = await resp.json().catch(() => ({}));
+        console.error('remove-guardian Fehler:', resp.status, err);
+        showAppToast({ text: t('settings.childRemoveGuardianFailed'), type: 'danger', durationMs: 5000 });
+      }
+    } catch (err) {
+      console.error('remove-guardian Netzwerkfehler:', err);
+      showAppToast({ text: t('settings.childRemoveGuardianFailed'), type: 'danger', durationMs: 5000 });
+    }
+    setRemovingGuardian(false);
   };
 
   // 154q: Verwalter genehmigt einen Kalender-Abo-Wunsch eines FSK-<12-Kindes.
@@ -553,7 +606,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           });
           setLinkedChildren(enriched);
         }
-        if (data?.guardian_settings_allowed !== undefined) setChildVerwalterEinstellungenErlaubt(!!data.guardian_settings_allowed);
+        // 987b: `guardian_settings_allowed` gibt es nicht mehr (Schalter, Feld und
+        // Endpunkt sind weg) — ab FSK 12 wirkt ohnehin keine Verwalter-Einstellung.
         const guardianIds = [data?.guardian_1, data?.guardian_2].filter(Boolean) as string[];
         if (guardianIds.length > 0) {
           // Aufgabe 285: /child-settings/:id gibt Profildaten nur noch signiert
@@ -681,6 +735,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const groupDevices = linkedChildren.filter(c => (c.group_id ?? c.child_id) === groupId);
     const childFsk = Math.max(activeChild.fsk_stufe ?? 0, ...groupDevices.map(d => d.fsk_stufe ?? 0));
     const isFsk16Plus = childFsk >= 16;
+    // 987 (Aras-Grundsatz aus 921): Ab FSK 12 ist das Kind eigenständig — der
+    // Verwalter kann an SEINEM Konto nichts mehr ändern. Diese Seite wird ab hier
+    // zur reinen Anzeige: Profil nur lesen, Einstellungen nur ein Hinweis, kein
+    // Datenexport. NICHT betroffen: „Verknüpfung lösen" (der Verwalter darf sich
+    // jederzeit selbst herausnehmen, egal welche Stufe — Aras 987k) und die
+    // Geräte-Liste (Anzeige + der eigene Slot).
+    const isSelfDetermined = childFsk >= SELF_DETERMINATION_FSK;
+    // Spitzname/Social/Kontaktdaten waren schon ab 16 schreibgeschützt; ab 12
+    // kommt der Rest des Profils dazu.
+    const nickLocked = isFsk16Plus || isSelfDetermined;
+    const socialLocked = isFsk16Plus || isSelfDetermined;
+    const contactLocked = isFsk16Plus || isSelfDetermined;
 
     // 941 (Schritt B): Steckbrief je Kind-Gerät — Name, Art, App-Version aus der
     // vom Kind geteilten Geräte-Liste, „zuletzt gesehen" aus dem eigenen
@@ -1303,7 +1369,22 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
             {/* PROFIL TAB */}
             {childSettingsView === 'profile' && <>
+              {/* 987e: Ab FSK 12 ändert nur noch das Kind selbst sein Profil —
+                  Name, Bild, Status, Adressen. Die Felder bleiben sichtbar (der
+                  Verwalter darf wissen, was eingetragen ist), aber nur zum Lesen.
+                  Nicht bloß ausblenden: der Server weist die Änderung ohnehin ab
+                  (child_self_verified) — eine versteckte Regel ist keine Regel (863). */}
+              {isSelfDetermined && (
+                <NoticeBox tone="info" icon={<ShieldCheck size={18} aria-hidden="true" />}>
+                  {t('settings.childProfileSelfDeterminedNotice', { name: childDisplayName, level: childFsk })}
+                </NoticeBox>
+              )}
               <div className="flex justify-center">
+                {isSelfDetermined ? (
+                  <div className="w-24 h-24 rounded-full border-4 border-line shadow-xl bg-icon-pink-solid flex items-center justify-center overflow-hidden">
+                    {childAvatarBase64 ? <img src={childAvatarBase64} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl font-bold text-fg select-none">{childInitial}</span>}
+                  </div>
+                ) : (
                 <div
                   role="button"
                   tabIndex={0}
@@ -1321,13 +1402,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-background" aria-label={t('settings.childAvatarRemove')}><X size={10} aria-hidden="true" /></Button>}
                   <input ref={childAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleChildAvatarUpload} />
                 </div>
+                )}
               </div>
 
               <SettingsCard className="space-y-3">
-                <div className="flex items-center gap-2 mb-1"><Pencil size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">{t('profile.personalData')}</h3></div>
+                <div className="flex items-center gap-2 mb-1"><Pencil size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">{t('profile.personalData')}</h3>{isSelfDetermined && <Lock size={12} className="text-warning ms-auto" />}</div>
                 <div className="grid grid-cols-2 gap-2">
-                  <TextField value={childFirstName} onChange={setChildFirstName} ariaLabel={t('settings.childFirstName')} placeholder={t('settings.childFirstName')} size="sm" />
-                  <TextField value={childLastName} onChange={setChildLastName} ariaLabel={t('settings.childLastName')} placeholder={t('settings.childLastName')} size="sm" />
+                  <TextField value={childFirstName} onChange={setChildFirstName} ariaLabel={t('settings.childFirstName')} placeholder={t('settings.childFirstName')} readOnly={isSelfDetermined} size="sm" />
+                  <TextField value={childLastName} onChange={setChildLastName} ariaLabel={t('settings.childLastName')} placeholder={t('settings.childLastName')} readOnly={isSelfDetermined} size="sm" />
                 </div>
                 {/* Der Sperr-Hinweis haengt als `hint` am Feld (0.1.37) statt als
                     loser Absatz darunter; das Schloss-Symbol daneben entfaellt —
@@ -1337,11 +1419,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   onChange={setChildNickname}
                   ariaLabel={t('settings.childNickname')}
                   placeholder={t('settings.childNickname')}
-                  readOnly={isFsk16Plus}
-                  hint={isFsk16Plus ? t('settings.childNicknameFsk16Hint') : undefined}
+                  readOnly={nickLocked}
+                  hint={isSelfDetermined ? undefined : (isFsk16Plus ? t('settings.childNicknameFsk16Hint') : undefined)}
                   size="sm"
                 />
-                <TextField value={childStatus} onChange={setChildStatus} ariaLabel={t('profile.statusPlaceholder')} placeholder={t('profile.statusPlaceholder')} size="sm" />
+                <TextField value={childStatus} onChange={setChildStatus} ariaLabel={t('profile.statusPlaceholder')} placeholder={t('profile.statusPlaceholder')} readOnly={isSelfDetermined} size="sm" />
               </SettingsCard>
 
               {/* Adressen */}
@@ -1351,54 +1433,56 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div key={idx} className="bg-surface-2 border border-line rounded-xl p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-icon-blue">{addr.label}</span>
-                      <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childAddressRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>
+                      {!isSelfDetermined && <button onClick={() => setChildAddresses(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childAddressRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                     </div>
                     {/* Der Strassen-Platzhalter stand als `Stra\u00dfe` im
                         JSX-Attribut — dort werden Escape-Folgen NICHT aufgeloest,
                         der Nutzer las die Zeichenkette wortwoertlich. Jetzt kommen
                         alle vier Platzhalter aus der Uebersetzung. */}
                     <div className="grid grid-cols-3 gap-2">
-                      <TextField value={addr.street} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, street: v } : a))} ariaLabel={t('profile.street')} placeholder={t('profile.street')} size="sm" className="col-span-2" />
-                      <TextField value={addr.houseNumber} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, houseNumber: v } : a))} ariaLabel={t('profile.houseNumber')} placeholder={t('profile.houseNumber')} size="sm" />
+                      <TextField value={addr.street} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, street: v } : a))} ariaLabel={t('profile.street')} placeholder={t('profile.street')} readOnly={isSelfDetermined} size="sm" className="col-span-2" />
+                      <TextField value={addr.houseNumber} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, houseNumber: v } : a))} ariaLabel={t('profile.houseNumber')} placeholder={t('profile.houseNumber')} readOnly={isSelfDetermined} size="sm" />
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <TextField value={addr.zipCode} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, zipCode: v } : a))} ariaLabel={t('profile.zip')} placeholder={t('profile.zip')} inputMode="numeric" size="sm" />
-                      <TextField value={addr.city} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, city: v } : a))} ariaLabel={t('profile.city')} placeholder={t('profile.city')} size="sm" className="col-span-2" />
+                      <TextField value={addr.zipCode} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, zipCode: v } : a))} ariaLabel={t('profile.zip')} placeholder={t('profile.zip')} readOnly={isSelfDetermined} inputMode="numeric" size="sm" />
+                      <TextField value={addr.city} onChange={v => setChildAddresses(prev => prev.map((a, i) => i === idx ? { ...a, city: v } : a))} ariaLabel={t('profile.city')} placeholder={t('profile.city')} readOnly={isSelfDetermined} size="sm" className="col-span-2" />
                     </div>
                   </div>
                 ))}
-                <button onClick={() => setChildAddresses(prev => [...prev, { label: 'Zuhause', street: '', houseNumber: '', zipCode: '', city: '', country: 'Deutschland' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium">
-                  <Plus size={14} /> {t('profile.addAddress')}
-                </button>
+                {!isSelfDetermined && (
+                  <button onClick={() => setChildAddresses(prev => [...prev, { label: 'Zuhause', street: '', houseNumber: '', zipCode: '', city: '', country: 'Deutschland' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium">
+                    <Plus size={14} /> {t('profile.addAddress')}
+                  </button>
+                )}
               </SettingsCard>
 
               {/* Social Media */}
-              <SettingsCard className={`space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
-                <div className="flex items-center gap-2 mb-1"><LinkIcon size={16} className="text-icon-violet" /><h3 className="font-medium text-sm">{t('profile.socialMedia')}</h3>{isFsk16Plus && <Lock size={12} className="text-warning ms-auto" />}</div>
-                {isFsk16Plus && <p className="text-[10px] text-warning">{t('settings.childSocialFsk16Hint')}</p>}
+              <SettingsCard className={`space-y-3 ${socialLocked ? 'opacity-60' : ''}`}>
+                <div className="flex items-center gap-2 mb-1"><LinkIcon size={16} className="text-icon-violet" /><h3 className="font-medium text-sm">{t('profile.socialMedia')}</h3>{socialLocked && <Lock size={12} className="text-warning ms-auto" />}</div>
+                {isFsk16Plus && !isSelfDetermined && <p className="text-[10px] text-warning">{t('settings.childSocialFsk16Hint')}</p>}
                 {childSocialLinks.map((link, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     {/* Die Plattform steht fest und war nur als Nur-Lese-Feld
                         gebaut — ein Feld, in das man nichts tippen kann, ist keins
                         (0.1.37). Jetzt schlichter Text. */}
                     <span className="w-20 shrink-0 text-xs text-fg-muted truncate">{link.platform}</span>
-                    <TextField value={link.username} onChange={v => { if (!isFsk16Plus) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: v } : l)); }} readOnly={isFsk16Plus} ariaLabel={t('settings.familySocialUsername')} placeholder="@username" size="sm" className="flex-1" />
-                    {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childSocialRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
+                    <TextField value={link.username} onChange={v => { if (!socialLocked) setChildSocialLinks(prev => prev.map((l, i) => i === idx ? { ...l, username: v } : l)); }} readOnly={socialLocked} ariaLabel={t('settings.familySocialUsername')} placeholder="@username" size="sm" className="flex-1" />
+                    {!socialLocked && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childSocialRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
-                {!isFsk16Plus && <button onClick={() => setChildSocialLinks(prev => [...prev, { platform: 'instagram', username: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addSocial')}</button>}
+                {!socialLocked && <button onClick={() => setChildSocialLinks(prev => [...prev, { platform: 'instagram', username: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addSocial')}</button>}
               </SettingsCard>
 
               {/* Kontaktdaten */}
-              <SettingsCard className={`space-y-3 ${isFsk16Plus ? 'opacity-60' : ''}`}>
-                <div className="flex items-center gap-2 mb-1"><Phone size={16} className="text-icon-green" /><h3 className="font-medium text-sm">{t('profile.contact')}</h3>{isFsk16Plus && <Lock size={12} className="text-warning ms-auto" />}</div>
-                {isFsk16Plus && <p className="text-[10px] text-warning">{t('settings.childContactFsk16Hint')}</p>}
+              <SettingsCard className={`space-y-3 ${contactLocked ? 'opacity-60' : ''}`}>
+                <div className="flex items-center gap-2 mb-1"><Phone size={16} className="text-icon-green" /><h3 className="font-medium text-sm">{t('profile.contact')}</h3>{contactLocked && <Lock size={12} className="text-warning ms-auto" />}</div>
+                {isFsk16Plus && !isSelfDetermined && <p className="text-[10px] text-warning">{t('settings.childContactFsk16Hint')}</p>}
                 {childContactEntries.map((entry, idx) => (
                   <div key={idx} className="flex items-center gap-2">
                     <SelectField
                       value={entry.type}
-                      onChange={type => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, type } : c)); }}
-                      disabled={isFsk16Plus}
+                      onChange={type => { if (!contactLocked) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, type } : c)); }}
+                      disabled={contactLocked}
                       ariaLabel={t('settings.familyContactType')}
                       size="sm"
                       className="w-28"
@@ -1408,32 +1492,41 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         { value: 'email', label: t('settings.childContactTypeEmail') },
                       ]}
                     />
-                    <TextField value={entry.value} onChange={v => { if (!isFsk16Plus) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: v } : c)); }} readOnly={isFsk16Plus} ariaLabel={t('settings.familyContactValue')} placeholder={t('settings.familyContactValue')} inputMode={entry.type === 'email' ? 'email' : 'tel'} size="sm" className="flex-1" />
-                    {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childContactRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
+                    <TextField value={entry.value} onChange={v => { if (!contactLocked) setChildContactEntries(prev => prev.map((c, i) => i === idx ? { ...c, value: v } : c)); }} readOnly={contactLocked} ariaLabel={t('settings.familyContactValue')} placeholder={t('settings.familyContactValue')} inputMode={entry.type === 'email' ? 'email' : 'tel'} size="sm" className="flex-1" />
+                    {!contactLocked && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childContactRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
-                {!isFsk16Plus && <button onClick={() => setChildContactEntries(prev => [...prev, { type: 'mobile', label: 'Privat', value: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addContact')}</button>}
+                {!contactLocked && <button onClick={() => setChildContactEntries(prev => [...prev, { type: 'mobile', label: 'Privat', value: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addContact')}</button>}
               </SettingsCard>
 
-              {/* Spitzname-Toggle */}
-              <SettingsCard className="space-y-3">
-                <SettingRow
-                  title={t('settings.childNicknameSelfEdit')}
-                  description={t('settings.childNicknameSelfEditHint')}
-                  checked={childNickSelfEdit || isFsk16Plus}
-                  onChange={() => void handleToggleNickSelfEdit()}
-                  disabled={isFsk16Plus}
-                />
-                {isFsk16Plus && <NoticeBox tone="accent">{t('settings.childNicknameFsk16Auto')}</NoticeBox>}
-              </SettingsCard>
+              {/* Spitzname-Toggle. 987b: Ab FSK 12 fällt er ganz weg — er ist einer
+                  der drei Schalter aus POST /child-settings, die der Server dort
+                  nicht mehr annimmt; das Kind ändert seinen Spitznamen ohnehin
+                  selbst (effectiveChildSwitches meldet nickname_self_edit=true). */}
+              {!isSelfDetermined && (
+                <SettingsCard className="space-y-3">
+                  <SettingRow
+                    title={t('settings.childNicknameSelfEdit')}
+                    description={t('settings.childNicknameSelfEditHint')}
+                    checked={childNickSelfEdit || isFsk16Plus}
+                    onChange={() => void handleToggleNickSelfEdit()}
+                    disabled={isFsk16Plus}
+                  />
+                  {isFsk16Plus && <NoticeBox tone="accent">{t('settings.childNicknameFsk16Auto')}</NoticeBox>}
+                </SettingsCard>
+              )}
 
-              <Button onClick={handleSaveChildProfile} disabled={childNameSaving} block size="lg">
-                <Save size={18} aria-hidden="true" /> {childNameSaving ? '...' : t('settings.childProfileSave')}
-              </Button>
+              {!isSelfDetermined && (
+                <Button onClick={handleSaveChildProfile} disabled={childNameSaving} block size="lg">
+                  <Save size={18} aria-hidden="true" /> {childNameSaving ? '...' : t('settings.childProfileSave')}
+                </Button>
+              )}
 
-              <NoticeBox tone="accent" icon={<Bell size={18} aria-hidden="true" />}>
-                {t('settings.childActionInfo')}
-              </NoticeBox>
+              {!isSelfDetermined && (
+                <NoticeBox tone="accent" icon={<Bell size={18} aria-hidden="true" />}>
+                  {t('settings.childActionInfo')}
+                </NoticeBox>
+              )}
 
               <SettingsCard>
                 {/* 417: Öffentliche Aregoland-ID (AL-…) statt interner Geräte-ID —
@@ -1445,10 +1538,25 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
 
             {/* EINSTELLUNGEN TAB */}
             {childSettingsView === 'settings' && <>
+              {/* 987b (Aras-Grundsatz aus 921): Ab FSK 12 hat KEINE Verwalter-
+                  Einstellung mehr Wirkung. Vorher stand hier die volle Bedienung —
+                  Welt und Links wurden angenommen und gespeichert, wirkten beim Kind
+                  aber nicht, und Anrufe/Gefällt-mir griffen sogar wirklich. Jetzt
+                  bleibt an dieser Stelle nur der Hinweis; alles andere darunter
+                  entfällt (Altersfreigabe, Verwalter-Einstellungen, Kontakte
+                  freigeben, Kalender-Ebenen). Sichtbar bleiben die Geräte-Karte
+                  (Anzeige) und „Verknüpfung lösen" — die darf jede Seite jederzeit. */}
+              {isSelfDetermined && (
+                <NoticeBox tone="info" icon={<ShieldCheck size={18} aria-hidden="true" />}>
+                  <p className="font-medium">{t('settings.childSettingsSelfDeterminedTitle', { level: childFsk })}</p>
+                  <p>{t('settings.childSettingsSelfDeterminedDesc', { name: childDisplayName })}</p>
+                </NoticeBox>
+              )}
+              {!isSelfDetermined && <>
               {/* Aufgabe 369 / 694: Altersfreigabe (FSK 0/6) + Welt-Hebel — nur bei
-                  FSK-0/6-Kindern. Ab FSK 12 hat sich das Kind selbst (später per
-                  EUDI) ausgewiesen; dann kein Verwalter-Eingriff mehr (Aras-Grundsatz),
-                  die Karte zeigt nur noch einen Hinweis. */}
+                  FSK-0/6-Kindern. Ab FSK 12 ist die ganze Karte weg (987b, siehe
+                  Hinweis oben) — der frühere „hat sich selbst ausgewiesen"-Zweig in
+                  dieser Karte ist damit entfallen. */}
               <CollapsibleSection
                 variant="card"
                 title={t('settings.childFskCardTitle')}
@@ -1457,11 +1565,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 onToggle={() => toggleChildSection('fsk')}
               >
                 <div className="p-3 space-y-3">
-                  {childFsk >= 12 ? (
-                    <NoticeBox tone="info" icon={<ShieldCheck size={18} aria-hidden="true" />}>
-                      {t('settings.childFskSelfVerifiedNotice', { level: childFsk })}
-                    </NoticeBox>
-                  ) : (
                     <>
                       <p className="text-xs text-fg-muted">{t('settings.childFskChoiceDesc')}</p>
                       <ChoicePills<'0' | '6'>
@@ -1489,7 +1592,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         />
                       </div>
                     </>
-                  )}
                 </div>
               </CollapsibleSection>
               <CollapsibleSection
@@ -1565,16 +1667,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   />
                   {/* 838: Links erlauben — für FSK-0/6-Kinder steuert der Verwalter,
                       ob Links klickbar sind (Default aus = Links als reiner Text). Ab
-                      FSK 12 entscheidet das Kind selbst, darum nur für FSK < 12. */}
-                  {childFsk < 12 && (
-                    <SettingRow
-                      title={t('settings.childAllowLinksRowTitle')}
-                      description={t(childAllowLinks ? 'settings.childAllowLinksDescOn' : 'settings.childAllowLinksDescOff')}
-                      checked={childAllowLinks}
-                      onChange={toggleChildAllowLinks}
-                      disabled={childSettingSaving}
-                    />
-                  )}
+                      FSK 12 entscheidet das Kind selbst; die ganze Karte ist dort
+                      ohnehin weg (987b), darum hier kein eigener FSK-Zweig mehr. */}
+                  <SettingRow
+                    title={t('settings.childAllowLinksRowTitle')}
+                    description={t(childAllowLinks ? 'settings.childAllowLinksDescOn' : 'settings.childAllowLinksDescOff')}
+                    checked={childAllowLinks}
+                    onChange={toggleChildAllowLinks}
+                    disabled={childSettingSaving}
+                  />
                   {/* 569a: Diagnose-Schalter fürs Kind entfernt — das Kind schaltet
                       die Diagnose selbst (Hilfe → Diagnose), sie enthält keine Info
                       über das Kind, nur technische Geräte-/Verbindungs-Schritte. */}
@@ -1585,7 +1686,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   seiner eigenen Kontakte. Schließt die Lücke aus Aufgabe 464: ein
                   „Teilen" auf ein gelocktes Kind verschwand still; hier ist der
                   sichtbare, freigebende Weg in den Einstellungen. Nur für gelockte
-                  Kinder (FSK < 12) — ab 12 entscheidet das Kind selbst (Teilen). */}
+                  Kinder (FSK < 12) — ab 12 entscheidet das Kind selbst (Teilen).
+                  987a: Die Karte ist ab 12 ganz weg (nicht mehr nur ihr Inhalt), und
+                  vor allem greift die Regel jetzt WIRKLICH — Server und Kind-Gerät
+                  weisen eine trotzdem abgeschickte Freigabe ab. Vorher war sie nur
+                  hier ausgeblendet, also gar keine Regel (863). */}
               {/* 464/510i: „Kontakte freigeben" als aufklappbare Karte (Struktur A).
                   Die Freigabe-/Widerruf-Liste ist ein Spezial-Listenfeld (kein
                   kanonisches Pendant); Erfolg/Fehler laufen über NoticeBox. */}
@@ -1597,7 +1702,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 onToggle={() => toggleChildSection('releaseContacts')}
               >
                 <div className="p-3 space-y-3">
-                {childFsk < 12 ? (
                   <>
                     <p className="text-xs text-fg-muted">{t('settings.childReleaseDesc', { name: childDisplayName })}</p>
                     {releaseDone && (
@@ -1636,11 +1740,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       </SettingsCard>
                     )}
                   </>
-                ) : (
-                  <NoticeBox tone="accent" icon={<UserPlus size={18} aria-hidden="true" />}>
-                    {t('settings.childReleaseFsk12Notice', { name: childDisplayName })}
-                  </NoticeBox>
-                )}
                 </div>
               </CollapsibleSection>
 
@@ -1691,6 +1790,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 <p className="font-medium">{t('settings.childProtectionTitle')}</p>
                 <p>{t('settings.childProtectionDesc')}</p>
               </NoticeBox>
+              </>}
 
               {/* 503c: Geräte des Kindes — ein Kind kann mehrere Geräte haben (alle
                   mit demselben Account-Anker). Hier listet der Verwalter sie und kann
@@ -1855,6 +1955,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </div>
                 )}
               </SettingsCard>
+              {/* 987f (Aras 987d): Ab FSK 12 lädt nur noch das Kind SELBST seine
+                  Daten herunter — der Verwalter-Export ist weg, der Server weist ihn
+                  ab (child_self_verified). Das Recht geht nicht verloren, es wechselt
+                  den Inhaber: das Kind holt denselben Verlauf über Wolke → „Deine
+                  Daten" (gdpr-export.ts zieht ihn mit). Der Verlauf bleibt hier
+                  sichtbar — lesen darf der Verwalter, herunterladen nicht mehr. */}
+              {isSelfDetermined ? (
+                <NoticeBox tone="info" icon={<Download size={18} aria-hidden="true" />}>
+                  {t('settings.childExportSelfDeterminedNotice', { name: childDisplayName })}
+                </NoticeBox>
+              ) : (
               <button onClick={async () => {
                 if (!identity) return;
                 try {
@@ -1874,6 +1985,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               }} className="w-full bg-surface-2 text-fg hover:brightness-110 font-medium py-3 rounded-2xl transition-colors flex items-center justify-center gap-2 text-sm">
                 <Download size={16} aria-hidden="true" /> {t('settings.childExportGdpr')}
               </button>
+              )}
             </>}
           </div>
         </div>
@@ -2078,6 +2190,20 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
                   const Icon = req.kind === 'call' ? Phone : req.kind === 'connect' ? UserPlus : MessageSquare;
                   const initial = (req.fromDisplayName[0] || '?').toUpperCase();
+                  // 987a: Ab FSK 12 entscheidet das Kind selbst über seine Kontakte.
+                  // Der Fremd-Schutz bleibt (437i: unaufgeforderte Kontaktversuche
+                  // von Unbekannten laufen bis FSK 16 über die Verwalter), aber der
+                  // Verwalter kann den Fremden ab 12 nicht mehr durchreichen — der
+                  // Server lehnt die Freigabe ab. Statt eines Knopfes, der ins Leere
+                  // liefe, steht hier der Grund. Das Kind fügt selbst hinzu.
+                  // Kontoweit gemessen wie in der Kind-Detailansicht: FSK gehört dem
+                  // MENSCHEN, nicht dem Gerät (Aufgabe 36). Eine noch nicht
+                  // nachgezogene Zeile eines Zweitgeräts darf hier nicht dazu führen,
+                  // dass „Annehmen" wieder auftaucht — der Server lehnte es ohnehin ab.
+                  const reqGroupId = linkedChildren.find(c => c.child_id === req.childId)?.group_id ?? req.childId;
+                  const childSelfDetermined = linkedChildren
+                    .filter(c => (c.group_id ?? c.child_id) === reqGroupId)
+                    .some(c => (c.fsk_stufe ?? 0) >= SELF_DETERMINATION_FSK);
                   return (
                     <div key={req.id} className="p-4 space-y-3">
                       <div className="flex items-start gap-3">
@@ -2098,6 +2224,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       {/* Annehmen ist die Haupt-Aktion der Anfrage, Ablehnen die
                           Gegenwahl daneben (0.1.7) — beide aus dem Knopf-Baustein,
                           vorher die Flächen von Hand. */}
+                      {childSelfDetermined ? (
+                        <>
+                          <NoticeBox tone="info" icon={<ShieldCheck size={16} aria-hidden="true" />}>
+                            {t('settings.parentInboxSelfDetermined', { name: childName })}
+                          </NoticeBox>
+                          <Button variant="secondary" size="sm" block onClick={() => handleRejectRequest(req)}>
+                            <X size={14} aria-hidden="true" /> {t('settings.parentInboxDismiss')}
+                          </Button>
+                        </>
+                      ) : (
                       <div className="flex gap-2">
                         <Button variant="primary" size="sm" className="flex-1" onClick={() => handleAcceptRequest(req)}>
                           <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
@@ -2106,6 +2242,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                         </Button>
                       </div>
+                      )}
                     </div>
                   );
                 })}
@@ -2361,49 +2498,50 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             </CollapsibleSection>
           )}
 
+          {/* 987h (Aras 987k): „Wenn ein Kind kein Bock auf Elternteil hat, kann er
+              ihn entfernen." Ab Altersfreigabe 12 kann das Kind einen Verwalter
+              allein entfernen — ohne dessen Zustimmung, serverseitig durchgesetzt
+              (/child-settings/remove-guardian). Auch der LETZTE darf gehen: das
+              Konto bleibt bestehen und läuft normal weiter, es ist von Grund auf
+              sicher eingestellt (Aras 987l). Umgekehrt darf der Verwalter sich
+              jederzeit selbst herausnehmen, in jedem Alter — dort steht bewusst
+              kein Riegel. */}
           {isChildAccount && guardianNames.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.myVerwalter')}</h3>
-              <SettingsCard padding="none">
+              <SettingsCard padding="none" className="divide-y divide-line">
                 {guardianNames.map(v => (
-                  <div key={v.id} className="p-4 border-b border-line last:border-0 flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm">{(v.name[0] || '?').toUpperCase()}</div>
-                    <div><div className="font-medium">{v.name}</div><div className="text-xs text-fg-muted">{t('settings.guardianRole')}</div></div>
-                  </div>
+                  childSelfDetermined ? (
+                    <ActionRow
+                      key={v.id}
+                      icon={<UserMinus size={16} aria-hidden="true" />}
+                      iconTone="danger"
+                      title={v.name}
+                      subtitle={t('settings.guardianRole')}
+                      actionLabel={t('settings.childRemoveGuardianAction')}
+                      actionAriaLabel={t('settings.childRemoveGuardianAria', { name: v.name })}
+                      actionVariant="danger"
+                      onAction={() => setRemoveGuardianTarget({ id: v.id, name: v.name })}
+                    />
+                  ) : (
+                    <div key={v.id} className="p-4 flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-sm">{(v.name[0] || '?').toUpperCase()}</div>
+                      <div><div className="font-medium">{v.name}</div><div className="text-xs text-fg-muted">{t('settings.guardianRole')}</div></div>
+                    </div>
+                  )
                 ))}
               </SettingsCard>
+              {childSelfDetermined && (
+                <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.childRemoveGuardianHint')}</p>
+              )}
             </div>
           )}
 
-          {isChildAccount && (loadFsk()?.level ?? 6) >= 16 && identity && (
-            <SettingsCard className="space-y-3">
-              <SettingRow
-                title={t('settings.childSelfDeterminationTitle')}
-                description={t('settings.childSelfDeterminationDesc')}
-                checked={childVerwalterEinstellungenErlaubt}
-                disabled={selfDeterminationSaving}
-                onChange={async () => {
-                  if (!identity || selfDeterminationSaving) return;
-                  setSelfDeterminationSaving(true);
-                  const newVal = !childVerwalterEinstellungenErlaubt;
-                  try {
-                    const ts = new Date().toISOString();
-                    const sig = await signData(getSigningKey(identity), identity.deviceId + 'self_determination' + ts);
-                    const resp = await fetch('/child-settings/self-determination', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ child_id: identity.deviceId, guardian_settings_allowed: newVal, signature: sig, timestamp: ts }),
-                    });
-                    if (resp.ok) setChildVerwalterEinstellungenErlaubt(newVal);
-                  } catch (err) { console.error('self-determination Fehler:', err); }
-                  setSelfDeterminationSaving(false);
-                }}
-              />
-              <NoticeBox tone="warning" icon={<AlertTriangle size={12} aria-hidden="true" />}>
-                {t('settings.childSelfDeterminationHint')}
-              </NoticeBox>
-            </SettingsCard>
-          )}
+          {/* 987b: Der Schalter „Verwalter-Einstellungen erlauben" (ab FSK 16) ist
+              ERSATZLOS weg — samt Server-Feld und Endpunkt. Ab FSK 12 wirkt ohnehin
+              keine Verwalter-Einstellung mehr, er wäre also immer aus gewesen: ein
+              zweiter Schalter für dieselbe Aussage, der nur den Eindruck erweckte,
+              es gäbe noch etwas zu erlauben. */}
 
           {isChildAccount && (loadFsk()?.level ?? 6) >= 12 && identity && (
             <div className="space-y-2">
@@ -2575,6 +2713,25 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           />
 
         </div>
+
+        {/* 987h: Verwalter selbst entfernen — endgültig, darum mit Rückfrage. */}
+        <CenteredDialog
+          open={!!removeGuardianTarget}
+          onClose={() => { if (!removingGuardian) setRemoveGuardianTarget(null); }}
+          size="sm"
+          ariaLabel={t('settings.childRemoveGuardianConfirmAria')}
+        >
+          <DialogTitle className="text-lg font-bold mb-1">{t('settings.childRemoveGuardianConfirmTitle')}</DialogTitle>
+          <DialogDescription className="text-sm text-fg-muted mb-4">
+            {t('settings.childRemoveGuardianConfirmDesc', { name: removeGuardianTarget?.name ?? '' })}
+          </DialogDescription>
+          <div className="flex gap-2 justify-end">
+            <Button variant="secondary" onClick={() => setRemoveGuardianTarget(null)} disabled={removingGuardian}>{t('common.cancel')}</Button>
+            <Button variant="danger" onClick={() => void handleRemoveGuardian()} disabled={removingGuardian}>
+              {removingGuardian ? '...' : t('settings.childRemoveGuardianAction')}
+            </Button>
+          </div>
+        </CenteredDialog>
       </div>
     </div>
   );

@@ -19,6 +19,7 @@
  * Wochentag-Konvention wie bei TimeBlock: 0 = Montag … 6 = Sonntag.
  */
 import { nativeSetQuietHours } from "@/app/lib/native/bridge";
+import { isChildSelfDetermined } from "@/app/lib/child-lock";
 
 export interface QuietWindow {
   id: string;
@@ -70,8 +71,20 @@ export function loadQuietHours(): QuietHoursSettings {
   return parse(localStorage.getItem(QUIET_HOURS_KEY));
 }
 
+/**
+ * Verwalter-Ruhezeiten — die EINE Lese-Stelle (aktiv?/aktives Fenster/gerüstete
+ * Fenster gehen alle hierdurch).
+ *
+ * 987: Ab FSK 12 ({@link isChildSelfDetermined}) gibt es keine mehr. Das Kind
+ * kann Verwalter-Ruhezeiten nicht abschalten — bliebe ein vor der Hochstufung
+ * gesetztes Fenster stehen, wäre das Kind ab 12 dauerhaft in einer Ruhezeit
+ * gefangen, die niemand mehr lösen kann (der Verwalter darf sie ab 12 nicht mehr
+ * ändern). Der gespeicherte Wert bleibt liegen und greift wieder, falls das Konto
+ * je unter 12 zurückfällt. Die EIGENEN Ruhezeiten sind davon unberührt.
+ */
 export function loadGuardianQuietHours(): QuietHoursSettings {
   if (typeof localStorage === "undefined") return { ...QUIET_HOURS_DEFAULTS };
+  if (isChildSelfDetermined()) return { ...QUIET_HOURS_DEFAULTS };
   return parse(localStorage.getItem(QUIET_HOURS_GUARDIAN_KEY));
 }
 

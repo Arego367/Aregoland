@@ -4,7 +4,7 @@ import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/shar
 import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
-import { markVerwalterApproved, unmarkVerwalterApproved } from "@/app/lib/child-lock";
+import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -137,7 +137,6 @@ export interface ChildActionHandlers {
   handleChildContactApproved: (msg: any) => void;
   handleChildContactRevoked: (msg: any) => void;
   handleChildSettingsUpdate: (msg: any) => void;
-  handleGuardianAccessChanged: (msg: any) => void;
   handleGuardianRelay: (msg: any) => void;
   handleStrangerRequest: (msg: any) => void;
   handleChildRequestDecision: (msg: any) => void;
@@ -176,6 +175,17 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // eine Warnung (genau der Befund 467d: HTTP 200 + delivered:true, aber kein
     // Kontakt und keine Console-Meldung). Jetzt loggen sie, welcher Riegel greift.
     if (!identity) { console.warn('[467] applyApprovedContact: keine Identität geladen — verworfen'); return false; }
+    // 987 (Aras' Regel aus 4.26): Ab FSK 12 entscheidet das Kind selbst über seine
+    // Kontakte — eine Verwalter-Freigabe wird NICHT mehr übernommen, auch wenn sie
+    // echt signiert ist und ankommt. Der Server weist sie schon ab
+    // (`child_self_verified`); dieser Riegel deckt den Weg ab, den der Server nicht
+    // sieht: die gehaltene Zustellung des Verwalter-Geräts über den offenen
+    // Inbox-Relay. Vorher war die Regel NUR in der Verwalter-Oberfläche versteckt
+    // (ausgeblendete Karte) — eine versteckte Regel ist keine Regel (Lehre aus 863).
+    if (isChildSelfDetermined()) {
+      console.warn('[987] child_contact_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Kontakte');
+      return false;
+    }
     const contactId = typeof payload.contact_device_id === 'string' ? payload.contact_device_id : null;
     if (!contactId || contactId === identity.deviceId) {
       console.warn('[467] applyApprovedContact: contact_device_id fehlt oder ist das eigene Gerät — verworfen', { contactId, self: identity.deviceId });
@@ -579,6 +589,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
       return;
     }
+    // 987: Ab FSK 12 ändert nur noch das Kind selbst sein Profil. Ab hier geht es
+    // ums EIGENE Profil (der Zweig oben war das zweite Verwalter-Gerät) — eine
+    // Verwalter-Namensänderung wird nicht mehr übernommen. Der Server weist den
+    // Aufruf schon ab; das hier deckt den offenen Inbox-Relay ab.
+    if (isChildSelfDetermined()) {
+      console.warn('[987] child_profile_updated verworfen — ab FSK 12 ändert nur das Kind selbst sein Profil');
+      return;
+    }
     try {
       const profile = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}');
       if (msg.firstName !== undefined) profile.firstName = msg.firstName;
@@ -620,6 +638,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     if (!profile || typeof profile !== 'object') return;
     const isMe = msg.child_id === identity.deviceId;
+    // 987: Ab FSK 12 ändert nur noch das Kind selbst sein Profil (Name, Bild,
+    // Status, Adressen) — ein Verwalter-Sync fürs EIGENE Konto wird verworfen.
+    // Der `else`-Zweig (ich bin der zweite Verwalter, fremdes Kind-Profil) bleibt
+    // unberührt: der läuft immer auf einem Verwalter-Gerät, das ohnehin ab 12
+    // steht, und ist reines Spiegeln zwischen Verwaltern — keine Fremdbestimmung.
+    if (isMe && isChildSelfDetermined()) {
+      console.warn('[987] child_profile_sync verworfen — ab FSK 12 ändert nur das Kind selbst sein Profil');
+      return;
+    }
     let stored = false;
     if (isMe) {
       // Ich bin das Kind — Profil übernehmen
@@ -1026,6 +1053,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // + space_name_encrypted).
   const handleChildCalendarSubApproved: ChildActionHandlers['handleChildCalendarSubApproved'] = async (msg) => {
     if (!identity) return;
+    // 987: Ab FSK 12 entscheidet das Kind selbst, wessen Kalender es abonniert —
+    // eine Verwalter-Freigabe wird nicht mehr übernommen, auch echt signiert nicht.
+    // Gleiche Bauform wie bei der Kontakt-Freigabe oben (derselbe Zustellweg, also
+    // derselbe Riegel).
+    if (isChildSelfDetermined()) {
+      console.warn('[987] child_calendar_sub_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Kalender');
+      return;
+    }
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : null;
     if (!spaceId) return;
     const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
@@ -1089,17 +1124,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
-  // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
-  const handleGuardianAccessChanged: ChildActionHandlers['handleGuardianAccessChanged'] = (msg) => {
-    window.dispatchEvent(new CustomEvent('aregoland-guardian-access-changed', { detail: msg }));
-    showFlashToast(
-      msg.guardian_settings_allowed
-        ? 'Dein Kind hat Verwalter-Einstellungen wieder aktiviert.'
-        : 'Dein Kind hat Verwalter-Einstellungen deaktiviert.',
-      msg.guardian_settings_allowed ? 'green' : 'orange',
-      { durationMs: 5000 },
-    );
-  };
+  // 987b: handleGuardianAccessChanged ENTFERNT. Der Schalter „Verwalter-
+  // Einstellungen erlauben" (ab FSK 16) gibt es nicht mehr — samt Server-Feld und
+  // Endpunkt —, also kommt auch die Meldung `guardian_access_changed` nie mehr.
+  // Ab FSK 12 wirkt ohnehin keine Verwalter-Einstellung (isChildSelfDetermined).
 
   return {
     applyApprovedContact,
@@ -1115,7 +1143,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildContactApproved,
     handleChildContactRevoked,
     handleChildSettingsUpdate,
-    handleGuardianAccessChanged,
     handleGuardianRelay,
     handleStrangerRequest,
     handleChildRequestDecision,

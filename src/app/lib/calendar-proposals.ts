@@ -6,6 +6,7 @@
  */
 
 import type { CalendarEvent } from "@/app/types";
+import { isChildSelfDetermined } from "@/app/lib/child-lock";
 
 const OUTBOX_KEY = "aregoland_calendar_proposals_outbox";
 const INBOX_KEY = "aregoland_calendar_proposals_inbox";
@@ -138,8 +139,16 @@ const CHILD_SETTINGS_KEY = "aregoland_child_settings";
  * Liest die `visibleSpaceIds`-Whitelist aus den Kind-Einstellungen.
  * Rückgabe `null` bedeutet "keine Whitelist gesetzt" — alle Räume sichtbar.
  * Rückgabe `[]` bedeutet "Whitelist leer" — keine Räume sichtbar.
+ *
+ * 987: Ab FSK 12 ({@link isChildSelfDetermined}) gibt es keine Whitelist mehr —
+ * das Kind sieht alle seine Räume. Eine vom Verwalter vor der Hochstufung
+ * gesetzte Liste ist eine Sperre, die das Kind selbst nicht lösen kann; bliebe
+ * sie stehen, wäre ein 12-Jähriger dauerhaft in einer Auswahl gefangen, die
+ * niemand mehr ändern darf. Der gespeicherte Wert bleibt liegen (greift wieder,
+ * falls das Konto je unter 12 zurückfällt).
  */
 export function loadVisibleSpaceIds(): string[] | null {
+  if (isChildSelfDetermined()) return null;
   try {
     const settings = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
     if (!Array.isArray(settings.visibleSpaceIds)) return null;

@@ -4,6 +4,7 @@ import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriang
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
 import { loadIdentity, isChildAccount, loadAlId, saveAlId } from "@/app/auth/identity";
+import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import { MEDIA_SURFACE } from "./MediaOverlay";
@@ -281,7 +282,13 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       .catch(() => {});
   }, [identity]);
   // Kind: darf Nickname ändern?
-  const canEditNickname = !isChild || fskLevel >= 16 || nickSelfEdit;
+  // 987b: Ab FSK 12 immer ja. Der Schalter „Spitzname selbst ändern" ist einer der
+  // drei Verwalter-Schalter, die ab 12 wegfallen — bliebe er auf „aus" stehen,
+  // säße ein 12-Jähriger dauerhaft fest, weil ihn niemand mehr umlegen darf. Der
+  // Server meldet in /whoami ohnehin schon den effektiven Wert
+  // (effectiveChildSwitches); die lokale Stufe zieht hier nach, damit es auch ohne
+  // Server-Antwort sofort greift (fail-open, es geht um die eigene Freiheit).
+  const canEditNickname = !isChild || fskLevel >= SELF_DETERMINATION_FSK || nickSelfEdit;
   const [showPlatformPicker, setShowPlatformPicker] = useState(false);
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [editingAddressIdx, setEditingAddressIdx] = useState<number | null>(null);

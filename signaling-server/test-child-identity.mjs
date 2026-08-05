@@ -362,3 +362,98 @@ export async function signIdentityUnlink(callerIdentity, eudiHash, targetDeviceI
     ...extra,
   };
 }
+
+// 987h: Liefert den fertigen Body für POST /child-settings/remove-guardian mit
+// gültiger Kind-Signatur. Spiegelbild von handleRemoveGuardian im Client
+// (FamilyTab.tsx): Signatur über `<child_id>remove_guardian<guardian_id><ts>`,
+// dazu der selbst-zertifizierende Kind-Public-Key (Kind-Konten stehen NIE im
+// Verzeichnis, ohne den Key ginge es ohne offene WS-Verbindung gar nicht).
+// `signedGuardianId` überschreibt NUR den signierten Teil (Manipulations-
+// Gegenprobe: signiert wird Verwalter A, gesendet Verwalter B → muss ablehnen).
+export async function signRemoveGuardian(childIdentity, guardianId, { withKey = true, signedGuardianId = null } = {}) {
+  const timestamp = new Date().toISOString();
+  const data = childIdentity.id + 'remove_guardian' + (signedGuardianId ?? guardianId) + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, childIdentity.priv, new TextEncoder().encode(data));
+  const body = {
+    child_id: childIdentity.id,
+    guardian_id: guardianId,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+  if (withKey) body.public_key_jwk = childIdentity.jwk;
+  return body;
+}
+
+// 987: Liefert den fertigen Body für POST /child-settings/update mit gültiger
+// Verwalter-Signatur. Spiegelbild von sendGuardianSettingToChildDevices im
+// Client (src/app/lib/guardian-settings-send.ts): Signatur über
+// `<child_id><kategorie><ts>`, geprüft gegen den live im WS-Login bewiesenen
+// Schlüssel — der Verwalter muss also online sein.
+export async function signGuardianSettingUpdate(guardianIdentity, childId, kategorie, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = childId + kategorie + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
+  return {
+    guardian_id: guardianIdentity.id,
+    child_id: childId,
+    kategorie,
+    aktion: 'update',
+    payload_encrypted: '',
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+}
+
+// 987a: Liefert den fertigen Body für POST /child-settings/approve-contact mit
+// gültiger Verwalter-Signatur. Spiegelbild von approveContactForChild im Client
+// (src/app/lib/contact-grants.ts): Signatur über
+// `<child_id>approve_contact<contact_device_id><ts><ciphertext>` — der leere
+// Ciphertext ('') zählt mit.
+export async function signApproveContact(guardianIdentity, childId, contactDeviceId) {
+  const timestamp = new Date().toISOString();
+  const data = childId + 'approve_contact' + contactDeviceId + timestamp + '';
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
+  return {
+    parent_id: guardianIdentity.id,
+    child_id: childId,
+    contact_device_id: contactDeviceId,
+    display_name_encrypted: '',
+    parent_public_key_jwk: guardianIdentity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+}
+
+// 987g: Liefert den fertigen Body für POST /child-settings/approve-calendar-subscription
+// mit gültiger Verwalter-Signatur. Spiegelbild von approveCalendarSubscriptionForChild
+// (src/app/lib/calendar-subscriptions.ts): Signatur über
+// `<child_id>approve_calendar_sub<space_id><ts><ciphertext>`.
+export async function signApproveCalendarSub(guardianIdentity, childId, spaceId) {
+  const timestamp = new Date().toISOString();
+  const data = childId + 'approve_calendar_sub' + spaceId + timestamp + '';
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
+  return {
+    parent_id: guardianIdentity.id,
+    child_id: childId,
+    space_id: spaceId,
+    space_name_encrypted: '',
+    parent_public_key_jwk: guardianIdentity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+}
+
+// 987f: Signiert den Query-String für GET /child-settings/export/:child_id.
+// Spiegelbild des Clients (FamilyTab „DSGVO-Datenexport" bzw. gdpr-export.ts):
+// Signatur über `<child_id>export<ts>`.
+export async function signChildExportQuery(requesterIdentity, childId) {
+  const timestamp = new Date().toISOString();
+  const data = childId + 'export' + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, requesterIdentity.priv, new TextEncoder().encode(data));
+  return `?${new URLSearchParams({
+    requester_id: requesterIdentity.id,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  })}`;
+}

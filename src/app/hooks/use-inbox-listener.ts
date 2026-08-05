@@ -1171,12 +1171,6 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // Verwalter: Kind hat Verwalter-Zugriff geaendert (Selbstbestimmung ab FSK 16)
-        if (msg.type === 'guardian_access_changed' && msg.child_id !== undefined) {
-          child.handleGuardianAccessChanged(msg);
-          return;
-        }
-
         // Kontakt-Entfernung über Inbox empfangen
         if (msg.type === 'contact_removed' && typeof msg.deviceId === 'string') {
           const removedId = msg.deviceId;

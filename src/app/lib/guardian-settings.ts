@@ -12,7 +12,12 @@ import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-pro
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { applyGuardianFsk, loadFsk, isStaleGuardianFsk, isGuardianFskLocked } from "@/app/auth/fsk";
-import { loadChildCallsEnabled, saveChildCallsEnabled, CHILD_ALLOW_LINKS_KEY } from "@/app/lib/child-lock";
+import {
+  loadChildCallsEnabled,
+  saveChildCallsEnabled,
+  isChildSelfDetermined,
+  CHILD_ALLOW_LINKS_KEY,
+} from "@/app/lib/child-lock";
 import {
   saveGuardianQuietHours,
   loadGuardianQuietHours,
@@ -103,6 +108,21 @@ const NOT_APPLIED: GuardianApplyResult = { applied: false, changed: false };
  */
 export function applyGuardianSetting(kategorie: string, payload: string): GuardianApplyResult {
   try {
+    // 987 (Aras-Grundsatz aus 921): Ab FSK 12 hat KEINE Verwalter-Einstellung
+    // mehr Wirkung — ausnahmslos, für jede Kategorie. Der Auftrag wird nicht
+    // angewendet, aber als `applied` QUITTIERT: sonst hielte das Verwalter-Gerät
+    // ihn in seiner Outbox und stellte ihn bis in alle Ewigkeit neu zu
+    // (guardian-delivery-outbox wartet auf die Kind-Quittung). Genau die Form,
+    // die der FSK-Zweig unten seit 694 schon einzeln hatte — jetzt für alle.
+    //
+    // Der Server weist den Auftrag ohnehin schon ab (`child_self_verified`);
+    // dieser Riegel deckt den zweiten Weg ab, den der Server nicht sieht: die
+    // gehaltene Zustellung des Verwalter-Geräts über den Inbox-Relay, die nicht
+    // durch /child-settings/update läuft. Eine Regel, die nur an einer Stelle
+    // greift, ist keine (Lehre aus 863).
+    if (isChildSelfDetermined()) {
+      return { applied: true, changed: false };
+    }
     switch (kategorie) {
       case "language": {
         const code = (payload ?? "").trim();

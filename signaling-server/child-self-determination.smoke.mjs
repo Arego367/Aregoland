@@ -1,0 +1,242 @@
+// Smoke-Test Deckblatt 987 — ab Altersfreigabe 12 kein Verwalter-Eingriff mehr.
+//
+// Aras' Grundsatz (Idee 921): „Ab Altersfreigabe 12 hat das Kind sein EUDI und ist
+// eigenständig — der Verwalter kann an den Einstellungen nichts mehr tun." Der Code
+// hielt das nicht ein: von 13 Verwalter-Hebeln griffen bei einem 12- bis 15-jährigen
+// Kind noch zehn. Hart abgewiesen wurde nur die Altersfreigabe; Kontakt-Freigabe,
+// Kalender-Freigabe, Profil und Datenexport prüften das Alter überhaupt nicht — die
+// Regel lebte allein als ausgeblendete Karte in der Verwalter-Oberfläche. Eine
+// versteckte Regel ist keine Regel (Lehre aus 863).
+//
+// Dieser Test klagt ein, dass der Server die Regel wirklich durchsetzt, und wird
+// wieder rot, wenn jemand einen der Riegel herausnimmt:
+//   1. Ausgangslage FSK 6: Verwalter darf alles (Gegenprobe — der Test sperrt
+//      nicht einfach immer).
+//   2. Kind stuft sich per EUDI auf 12.
+//   3. /child-settings/update (jede Kategorie)      → 403 child_self_verified.
+//   4. /child-settings (die drei Schalter)          → 403 child_self_verified.
+//   5. /child-settings/approve-contact              → 403 child_self_verified.
+//   6. /child-settings/approve-calendar-subscription→ 403 child_self_verified.
+//   7. /child-profile                               → 403 child_self_verified.
+//   8. /child-settings/export (Verwalter)           → 403 child_self_verified,
+//      derselbe Export für das KIND selbst          → 200.
+//   9. Keine stehengebliebene Sperre: das mit FSK 6 abgeschaltete Anrufen ist ab
+//      12 wieder an (/whoami meldet den effektiven Wert), sonst säße das Kind
+//      dauerhaft fest.
+//  10. /child-unlink bleibt OHNE Alters-Riegel — der Verwalter darf sich jederzeit
+//      selbst herausnehmen (Aras 987k). Hier darf NIE ein 403 stehen.
+//  11. /child-settings/remove-guardian: das Kind entfernt einen Verwalter selbst.
+//      Unsigniert / fremd signiert / auf einen anderen Verwalter ummünzen → ab.
+//      Unter FSK 12 → fsk_zu_niedrig. Echt signiert ab 12 → 200, Verwalter weg.
+//
+// Gegenprobe (dass der Test nicht bloß mitläuft): `isChildSelfDetermined` in
+// server.js auf `return false` setzen → 3–9 werden rot.
+//
+// Lauf: node signaling-server/child-self-determination.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import {
+  makeChildIdentity, makeIdentity, signChildLink, signChildSettings, signChildUnlink,
+  signEudiUpgrade, signGuardianSettingUpdate, signApproveContact, signApproveCalendarSub,
+  signChildExportQuery, signRemoveGuardian, online,
+} from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-child-self-determination-smoke.db';
+const TEST_PORT = '30748';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+let childExit = null;
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function get(path) {
+  const r = await fetch(`${BASE}${path}`);
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+/** Unsensible Basis-Antwort von /whoami — kein Eigentümer-Nachweis nötig. */
+async function whoami(id) {
+  return (await get(`/whoami/${encodeURIComponent(id)}`)).json;
+}
+
+let failed = false;
+let sockets = [];
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const guardian = await makeIdentity();     // echter Verwalter
+  const guardian2 = await makeIdentity();    // zweiter Verwalter (Slot 2)
+  const someone = await makeIdentity();      // Kontakt, den der Verwalter freigeben will
+  const childIdent = await makeChildIdentity();
+  const childId = childIdent.id;
+
+  // Signaturen werden gegen den live im WS-Login bewiesenen Schlüssel geprüft
+  // (374) — wer unterschreibt, muss online sein und bleiben.
+  sockets = [
+    await online(TEST_PORT, guardian, { fsk: 18 }),
+    await online(TEST_PORT, guardian2, { fsk: 18 }),
+    await online(TEST_PORT, someone, { fsk: 18 }),
+    await online(TEST_PORT, childIdent, { fsk: 6 }),
+  ];
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, 'child-link (Verwalter 1)');
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian2.id))).status, 200, 'child-link (Verwalter 2)');
+
+  // ── 1) Gegenprobe: mit FSK 6 darf der Verwalter alles ────────────────────
+  assertEq((await post('/child-settings/update', await signGuardianSettingUpdate(guardian, childId, 'world'))).status,
+    200, '1a FSK 6: Welt-Hebel geht');
+  assertEq((await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false }))).status,
+    200, '1b FSK 6: Anrufen abschalten geht');
+  assertEq((await whoami(childId))?.calls_enabled, false, '1c FSK 6: Anrufen ist aus');
+  assertEq((await post('/child-settings/approve-contact', await signApproveContact(guardian, childId, someone.id))).status,
+    200, '1d FSK 6: Kontakt-Freigabe geht');
+  assertEq((await post('/child-settings/approve-calendar-subscription', await signApproveCalendarSub(guardian, childId, 'raum-1'))).status,
+    200, '1e FSK 6: Kalender-Freigabe geht');
+  assertEq((await post('/child-profile', { child_id: childId, parent_id: guardian.id, firstName: 'Neu' })).status,
+    200, '1f FSK 6: Profil ändern geht');
+  assertEq((await get(`/child-settings/export/${encodeURIComponent(childId)}${await signChildExportQuery(guardian, childId)}`)).status,
+    200, '1g FSK 6: Verwalter-Export geht');
+
+  // ── 11a) Unter FSK 12 kann das Kind KEINEN Verwalter entfernen ───────────
+  const tooYoung = await post('/child-settings/remove-guardian', await signRemoveGuardian(childIdent, guardian2.id));
+  assertEq(tooYoung.status, 403, '11a FSK 6: Kind entfernt Verwalter → 403');
+  assertEq(tooYoung.json?.error, 'fsk_zu_niedrig', '11a FSK 6 → fsk_zu_niedrig');
+
+  // ── 2) Das Kind weist sich als 12 aus ────────────────────────────────────
+  assertEq((await post('/fsk/eudi-upgrade', await signEudiUpgrade(childIdent, 12))).status, 200, '2 EUDI-Hochstufung auf 12');
+  assertEq((await whoami(childId))?.fsk_stufe, 12, '2 FSK steht auf 12');
+
+  // ── 3) Einstellungen: JEDE Kategorie, nicht nur die Altersfreigabe ───────
+  // Vorher wurden Welt und Links hier angenommen und gespeichert, wirkten beim
+  // Kind aber nicht — ein Auftrag, der ins Leere läuft, sieht für den Verwalter
+  // aus wie einer, der greift.
+  for (const kategorie of ['language', 'start_screen', 'notifications', 'quiet_hours',
+    'visible_spaces', 'fsk', 'room_likes', 'world', 'calls', 'allow_links']) {
+    const r = await post('/child-settings/update',
+      await signGuardianSettingUpdate(guardian, childId, kategorie, kategorie === 'fsk' ? { fsk_level: 0 } : {}));
+    assertEq(r.status, 403, `3 Kategorie ${kategorie} → 403`);
+    assertEq(r.json?.error, 'child_self_verified', `3 Kategorie ${kategorie} → child_self_verified`);
+  }
+  assertEq((await whoami(childId))?.fsk_stufe, 12, '3 FSK ist NICHT heruntergestuft worden');
+
+  // ── 4) Die drei Schalter aus POST /child-settings ────────────────────────
+  const switches = await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false, nickname_self_edit: false }));
+  assertEq(switches.status, 403, '4 Kind-Schalter → 403');
+  assertEq(switches.json?.error, 'child_self_verified', '4 Kind-Schalter → child_self_verified');
+
+  // ── 5) Kontakt-Freigabe (987a) ───────────────────────────────────────────
+  const contact = await post('/child-settings/approve-contact', await signApproveContact(guardian, childId, someone.id));
+  assertEq(contact.status, 403, '5 Kontakt-Freigabe → 403');
+  assertEq(contact.json?.error, 'child_self_verified', '5 Kontakt-Freigabe → child_self_verified');
+
+  // ── 6) Kalender-Freigabe (987g) ──────────────────────────────────────────
+  const cal = await post('/child-settings/approve-calendar-subscription', await signApproveCalendarSub(guardian, childId, 'raum-2'));
+  assertEq(cal.status, 403, '6 Kalender-Freigabe → 403');
+  assertEq(cal.json?.error, 'child_self_verified', '6 Kalender-Freigabe → child_self_verified');
+
+  // ── 7) Profil (987e) — galt vorher in JEDEM Alter, auch mit 17 ───────────
+  const prof = await post('/child-profile', { child_id: childId, parent_id: guardian.id, firstName: 'Fremdbestimmt' });
+  assertEq(prof.status, 403, '7 Profil ändern → 403');
+  assertEq(prof.json?.error, 'child_self_verified', '7 Profil ändern → child_self_verified');
+
+  // ── 8) Datenexport (987f) — Recht wechselt den Inhaber, es geht nicht weg ─
+  const exportByGuardian = await get(`/child-settings/export/${encodeURIComponent(childId)}${await signChildExportQuery(guardian, childId)}`);
+  assertEq(exportByGuardian.status, 403, '8a Verwalter-Export → 403');
+  assertEq(exportByGuardian.json?.error, 'child_self_verified', '8a Verwalter-Export → child_self_verified');
+  const exportBySelf = await get(`/child-settings/export/${encodeURIComponent(childId)}${await signChildExportQuery(childIdent, childId)}`);
+  assertEq(exportBySelf.status, 200, '8b Kind exportiert selbst → 200');
+  assertEq(Array.isArray(exportBySelf.json?.export?.audit_log), true, '8b Eigen-Export enthält den Verwalter-Verlauf');
+
+  // ── 9) Keine stehengebliebene Sperre ─────────────────────────────────────
+  // Das Anrufen wurde in Schritt 1b mit FSK 6 abgeschaltet. Nähme man dem
+  // Verwalter ab 12 den Hebel, ohne die Voreinstellung zu drehen, käme das Kind
+  // nie wieder heran — niemand dürfte den Schalter mehr umlegen.
+  const me = await whoami(childId);
+  assertEq(me?.calls_enabled, true, '9a Anrufen ist ab 12 wieder an (keine eingefrorene Sperre)');
+  assertEq(me?.nickname_self_edit, true, '9b Spitzname ab 12 immer selbst änderbar');
+  assertEq(me?.guardian_settings_allowed, undefined, '9c Schalter „Verwalter-Einstellungen erlauben" ist weg');
+
+  // ── 10) Verknüpfung lösen bleibt beidseitig frei (Aras 987k) ─────────────
+  // Hier steht bewusst KEIN Alters-Riegel: der Verwalter darf sich jederzeit
+  // selbst herausnehmen, egal welche Stufe. Ein 403 wäre hier ein Fehler.
+  assertEq((await post('/child-unlink', await signChildUnlink(guardian2, childId))).status,
+    200, '10 Verwalter 2 nimmt sich selbst heraus → 200 (kein Alters-Riegel)');
+
+  // ── 11) Das Kind entfernt seinen Verwalter selbst (987h) ─────────────────
+  const naked = await post('/child-settings/remove-guardian', { child_id: childId, guardian_id: guardian.id });
+  assertEq(naked.status, 400, '11b unsigniert → 400');
+
+  const foreign = await signRemoveGuardian(childIdent, guardian.id);
+  foreign.signature = (await signRemoveGuardian(someone, guardian.id)).signature;
+  const foreignResp = await post('/child-settings/remove-guardian', foreign);
+  assertEq(foreignResp.status, 403, '11c fremde Unterschrift → 403');
+  assertEq(foreignResp.json?.error, 'invalid_signature', '11c fremde Unterschrift → invalid_signature');
+
+  // Ummünzen: signiert wird Verwalter 2, gesendet Verwalter 1. Ohne den
+  // mitsignierten guardian_id ließe sich ein abgefangener Aufruf im
+  // 5-Minuten-Fenster auf den ANDEREN Verwalter umbiegen.
+  const swapped = await signRemoveGuardian(childIdent, guardian.id, { signedGuardianId: guardian2.id });
+  const swappedResp = await post('/child-settings/remove-guardian', swapped);
+  assertEq(swappedResp.status, 403, '11d Ummünzen auf anderen Verwalter → 403');
+  assertEq(swappedResp.json?.error, 'invalid_signature', '11d Ummünzen → invalid_signature');
+
+  const stale = await signRemoveGuardian(childIdent, guardian.id);
+  stale.timestamp = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  assertEq((await post('/child-settings/remove-guardian', stale)).status, 400, '11e alter Zeitstempel → 400');
+
+  // Auch der LETZTE Verwalter darf gehen (Aras 987l) — Verwalter 2 ist oben
+  // schon raus, das hier ist der letzte. Das Konto bleibt bestehen.
+  assertEq((await post('/child-settings/remove-guardian', await signRemoveGuardian(childIdent, guardian.id))).status,
+    200, '11f echt signiert ab FSK 12 → 200');
+  const after = await whoami(childId);
+  assertEq(after?.fsk_stufe, 12, '11g Konto bleibt bestehen und behält seine eigene Stufe');
+  const nowNoGuardian = await post('/child-settings/remove-guardian', await signRemoveGuardian(childIdent, guardian.id));
+  assertEq(nowNoGuardian.status, 404, '11h derselbe Verwalter noch einmal → 404 (ist keiner mehr)');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.stack || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  try { for (const s of sockets) s.close(); } catch {}
+  try { child.kill('SIGTERM'); } catch {}
+  await new Promise((r) => setTimeout(r, 200));
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

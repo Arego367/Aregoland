@@ -226,6 +226,36 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<un
 }
 
 /**
+ * 987f: Holt den Verwalter-Verlauf zum EIGENEN Konto (wer hat wann was an meinem
+ * Konto getan) — derselbe Datensatz, den bisher nur der Verwalter über
+ * `/child-settings/export/:child_id` ziehen konnte. Ab FSK 12 weist der Server
+ * den Verwalter-Export ab und gibt ihn nur noch dem Kontoinhaber selbst heraus
+ * (`isSelf`, ab FSK 12). Damit dabei kein Recht verloren geht, holt der Eigen-
+ * Export ihn hier mit: das Kind bekommt über Wolke → „Deine Daten" alles, was
+ * der Verwalter vorher hatte, und mehr.
+ *
+ * Fehlschlag (unter FSK 12, kein Kind-Konto, offline) → null; der übrige Export
+ * bleibt davon unberührt.
+ */
+export async function fetchOwnGuardianAuditData(identity: UserIdentity): Promise<unknown | null> {
+  try {
+    const ts = new Date().toISOString();
+    const sig = await signData(getSigningKey(identity), identity.deviceId + "export" + ts);
+    const params = new URLSearchParams({
+      requester_id: identity.deviceId,
+      signature: sig,
+      timestamp: ts,
+    });
+    const resp = await fetch(`/child-settings/export/${encodeURIComponent(identity.deviceId)}?${params}`);
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    return data?.export ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Wie collectGdprExport, aber inkl. der server-seitigen Konto-Daten (Art. 15).
  * Ohne Identität (nicht eingeloggt) oder bei nicht erreichbarem Server entfällt
  * die Server-Kategorie — der lokale Export bleibt vollständig erhalten.
@@ -233,11 +263,18 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<un
 export async function collectGdprExportFull(identity: UserIdentity | null): Promise<GdprExportResult> {
   const base = collectGdprExport();
   if (!identity) return base;
-  const serverData = await fetchServerAccountData(identity);
+  const [serverData, guardianData] = await Promise.all([
+    fetchServerAccountData(identity),
+    fetchOwnGuardianAuditData(identity),
+  ]);
   if (serverData) {
     // Defensives Netz auch über die Server-Daten (der Server hält zwar kein
     // privates Schlüsselmaterial, aber die Export-Garantie gilt überall gleich).
     base.categories.push({ category: "server_konto", data: stripPrivateJwksDeep(serverData) });
+  }
+  if (guardianData) {
+    // 987f: Verwalter-Verknüpfungen + Verwalter-Verlauf zum eigenen Konto.
+    base.categories.push({ category: "verwalter_verlauf", data: stripPrivateJwksDeep(guardianData) });
   }
   return base;
 }
