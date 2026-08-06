@@ -52,12 +52,14 @@ Mischt mehrere Patches zu einem und prüft VOR dem Anwenden gegen die deutsche Q
 Token, HTML-Tags, leere Werte, zurückgelassenes Deutsch, Anführungszeichen und den
 Launch-Codename. Drift-Korrekturen gewinnen bei Überschneidung.
 
-```
-node scripts/i18n/drift.mjs <lang> [--all|--only-critical]
-```
-Älteres, signalbasiertes Verfahren. `staleage.mjs` ist genauer und billiger; `drift.mjs`
-ist noch nützlich, um den Block der Sicherheits- und Datenschutz-Texte gezielt
-herauszuziehen (`--only-critical`).
+### `drift.mjs` — ABGERÄUMT, nicht mehr benutzen
+
+Das ältere, signalbasierte Verfahren: es riet an Textmerkmalen, welche Übersetzung
+veraltet sein könnte. Bei Arabisch waren 96 % der Treffer Fehlalarm — das ist verbrannte
+Zeit. Der Sprachen-Loop hat es deshalb ausdrücklich abgeräumt (`Agenten/Wartungs-Loop.md`);
+**`staleage.mjs` ersetzt es vollständig** und ist zugleich genauer und billiger. Die Datei
+liegt nur noch hier, um alte Befunde nachvollziehen zu können. In älteren 840er-Schritten
+wird sie noch empfohlen — dort gilt der Loop-Eintrag, nicht der Schritt.
 
 ## Feste Regeln
 
