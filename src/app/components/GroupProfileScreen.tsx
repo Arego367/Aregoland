@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
+import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import { showAppToast } from "@/app/lib/app-toast";
 import { useTranslation } from "react-i18next";
 import {
-  ArrowLeft, MessageCircle, Phone, Video, Pencil, Check, X, UserPlus,
+  MessageCircle, Phone, Video, Pencil, Check, X, UserPlus,
   Users as UsersIcon, Crown, Shield, LogOut, Trash2, Copy,
 } from "lucide-react";
 import {
@@ -37,6 +37,11 @@ interface GroupProfileScreenProps {
   onOpenMember: (member: GroupMember) => void;
   /** Wird gerufen, nachdem die Gruppe verlassen wurde — App.tsx soll zurück zur Menschen-Liste. */
   onGroupLeft: () => void;
+  // Konto-Menü des globalen Kopfes (0.1.1) — jede Seite reicht es durch.
+  onOpenProfile: () => void;
+  onOpenQRCode: () => void;
+  onOpenSettings: () => void;
+  onOpenHelp?: () => void;
   /** Hook für „Mitglied hinzufügen / entfernen / Meta-Update" — App.tsx schickt die jeweiligen P2P-Events. */
   onMemberAdded?: (member: GroupMember) => void;
   onMemberRemoved?: (deviceId: string) => void;
@@ -58,6 +63,10 @@ export default function GroupProfileScreen({
   onStartCall,
   onOpenMember,
   onGroupLeft,
+  onOpenProfile,
+  onOpenQRCode,
+  onOpenSettings,
+  onOpenHelp,
   onMemberAdded,
   onMemberRemoved,
   onMetaUpdated,
@@ -144,12 +153,14 @@ export default function GroupProfileScreen({
   if (!meta) {
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg">
-        <header className="px-4 py-3 flex items-center gap-2 bg-background border-b border-line">
-          <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-fg-muted" aria-label={t("common.back")}>
-            <ArrowLeft className="rtl-mirror" size={22} aria-hidden="true" />
-          </Button>
-          <h1 className="text-lg font-bold truncate">{t("groupProfile.notFound")}</h1>
-        </header>
+        <AppHeader
+          title={t("groupProfile.notFound")}
+          onBack={onBack}
+          onOpenProfile={onOpenProfile}
+          onOpenQRCode={onOpenQRCode}
+          onOpenSettings={onOpenSettings}
+          onOpenHelp={onOpenHelp}
+        />
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
           <UsersIcon size={48} className="text-fg-muted mb-3" aria-hidden="true" />
           <p className="text-sm text-fg-muted">{t("groupProfile.notFoundDesc")}</p>
@@ -160,15 +171,19 @@ export default function GroupProfileScreen({
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg">
-      {/* Header */}
-      <header className="px-4 py-3 flex items-center gap-2 bg-background border-b border-line sticky top-0 z-10">
-        <Button variant="ghost" size="icon" onClick={onBack} className="-ms-2 text-fg-muted" aria-label={t("common.back")}>
-          <ArrowLeft className="rtl-mirror" size={22} aria-hidden="true" />
-        </Button>
-        <h1 className="text-lg font-bold truncate flex-1">{t("groupProfile.title")}</h1>
-      </header>
+      {/* Der EINE globale Kopf (0.1.1) — kein Eigenbau: nur so wandern
+          Kopf-Personalisierung (Zurück-Symbol, Profil-Größe, Hintergrundbild)
+          und das Profil-Menü mit, und ein künftiger Kopf-Umbau greift auch hier. */}
+      <AppHeader
+        title={t("groupProfile.title")}
+        onBack={onBack}
+        onOpenProfile={onOpenProfile}
+        onOpenQRCode={onOpenQRCode}
+        onOpenSettings={onOpenSettings}
+        onOpenHelp={onOpenHelp}
+      />
 
-      <div className="flex-1 overflow-y-auto">
+      <div className={`flex-1 overflow-y-auto ${SCREEN_BODY_TOP}`}>
         {/* Group Avatar + Name */}
         <section className={`${SCREEN_EDGE} py-8 flex flex-col items-center text-center border-b border-line`}>
           <button

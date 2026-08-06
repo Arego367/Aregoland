@@ -3275,6 +3275,10 @@ export default function App() {
           groupId={groupProfileData.groupId}
           myDeviceId={identity.deviceId}
           onBack={() => setCurrentScreen("menschen")}
+          onOpenProfile={() => navigateTo("profile")}
+          onOpenQRCode={() => navigateTo("qrcode")}
+          onOpenSettings={() => navigateTo("settings")}
+          onOpenHelp={openHelp}
           onStartChat={() => {
             const persisted = loadPersistedChats().find((c) => c.id === groupProfileData.groupId);
             const meta = loadGroupMeta(groupProfileData.groupId);

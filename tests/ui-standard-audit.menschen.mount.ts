@@ -156,6 +156,10 @@ export const CASES: AuditCases = {
         onStartCall: NOOP,
         onOpenMember: NOOP,
         onGroupLeft: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
       } as never),
   },
   'menschen/sperrliste': {
