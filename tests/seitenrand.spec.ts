@@ -47,15 +47,28 @@ const NAMED_EXCEPTIONS: { screen: string; edgePx: number; why: string }[] = [
     edgePx: 8,
     why: 'Monatsgitter: sieben Spalten müssen nebeneinander passen, 16 px machten jede gut 4 px schmaler (0.1.50).',
   },
-  {
-    screen: 'calendar',
-    edgePx: 4,
-    why:
-      'Werkzeug-Leiste des Kalenders (schmale Reiter-Form, 0.1.35): Reiter + Datums-Gruppe brauchen 373 px und ' +
-      'stehen ab 390 px Fensterbreite einzeilig. Auf 16 px blieben davon 358 übrig — der Kopf bräche auf zwei ' +
-      'Zeilen. Bewusst offen: das ist der sichtbarste Rest-Versatz der App (12 px gegen den Kopf).',
-  },
 ];
+
+/**
+ * Die schmalste Fensterbreite, auf der die Kalender-Werkzeugleiste einzeilig
+ * bleiben muss.
+ *
+ * Sie stand auf 4 px statt 16 — der grösste Versatz der App —, und die
+ * Begründung war Platz: mit der „Heute"-Pille brauchte sie 377 px und war auf
+ * 16 px erst ab 406 px Fensterbreite einzeilig, also auf keinem gängigen Handy.
+ * „Heute" ist darum ins Profil-Menü gewandert (0.1.1); übrig bleiben Reiter
+ * (169) + Datums-Gruppe (bis 151) = 320 px.
+ *
+ * Damit steht sie ab 360 px in einer Zeile. Auf **320 px** (Altgerät) bleibt sie
+ * zweizeilig: dort sind nur 288 px zu haben, und die 32 px Differenz wären nur
+ * über die Reiter selbst zu holen — die stehen aber schon fast auf ihrem
+ * 44-px-Tap-Ziel (0.3). Das ist bewusst so und keine Lücke: eine Leiste, die
+ * umbricht, ist bedienbar; eine mit zu kleinen Tap-Zielen nicht.
+ */
+const CALENDAR_BAR_SINGLE_LINE_FROM = 360;
+
+/** Höhe der Leiste in einer Zeile; zwei Zeilen sind 96. */
+const CALENDAR_BAR_ONE_LINE_MAX_H = 72;
 
 /**
  * Randbündig (Stufe 0) ist erlaubt und gewollt — aber nur, wenn der Rand eine
@@ -326,6 +339,43 @@ test.describe('Seitenrand (0.1.50)', () => {
     const search = page.getByRole('searchbox', { name: 'Menschen, Nachrichten und Anrufe durchsuchen' });
     await expect(search, 'Such-Leiste nicht aufgeklappt — dann prüft dieser Test sie nicht').toBeVisible();
     await expectEdgesAligned(page, 'menschen');
+  });
+
+  /**
+   * Der Gegenbeweis zur Ausrede „die Leiste ist zu breit für den Rand".
+   *
+   * Sie war es — mit der „Heute"-Pille. Ohne sie passt sie, und dieser Test hält
+   * beides fest: der Rand ist der normale (das prüft schon der Kalender-Fall
+   * oben), UND sie bleibt dabei einzeilig. Ohne die zweite Hälfte könnte jemand
+   * die Pille zurückholen: der Rand bliebe grün, die Leiste bräche um, und die
+   * nächste Runde endete wieder bei „dann eben eine Ausnahme".
+   */
+  test(`Kalender-Werkzeugleiste bleibt ab ${CALENDAR_BAR_SINGLE_LINE_FROM} px einzeilig`, async ({ page }) => {
+    await openApp(page);
+    await page.getByTestId('dashboard-tile-calendar').click();
+    await page.waitForSelector('header button[aria-label]', { state: 'visible' });
+
+    // Alltag ist die breiteste der drei Ansichten (Wochentag im Datum).
+    await page.getByRole('tab', { name: 'Alltag' }).click();
+    await page.setViewportSize({ width: CALENDAR_BAR_SINGLE_LINE_FROM, height: 800 });
+
+    const height = await page.evaluate(() => {
+      const bar = [...document.querySelectorAll('div')].find(
+        (d) =>
+          d.className.includes('flex-wrap') &&
+          d.className.includes('justify-between') &&
+          d.querySelector('[role="tablist"]'),
+      );
+      return bar ? Math.round(bar.getBoundingClientRect().height) : null;
+    });
+
+    expect(height, 'Kalender-Werkzeugleiste nicht gefunden — dann prüft dieser Test nichts').not.toBeNull();
+    expect(
+      height!,
+      `Die Kalender-Werkzeugleiste ist auf ${CALENDAR_BAR_SINGLE_LINE_FROM} px umgebrochen (${height} px hoch). ` +
+        `Sie steht auf dem normalen Seitenrand (0.1.50) und muss dort einzeilig bleiben — ` +
+        `wer ihr etwas hinzufügt, nimmt dafür etwas anderes heraus.`,
+    ).toBeLessThanOrEqual(CALENDAR_BAR_ONE_LINE_MAX_H);
   });
 
   test('Einstellungen: die aufgeklappte Such-Leiste steht auf der Kante', async ({ page }) => {

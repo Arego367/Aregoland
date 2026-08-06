@@ -15,7 +15,7 @@ import {
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, CalendarCheck, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
@@ -2590,6 +2590,18 @@ export default function CalendarScreen({
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
         actions={[
+          // „Heute" — springt in der aktiven Ansicht auf den heutigen Tag/Monat.
+          // Stand früher als flache Pille in der Werkzeug-Leiste darunter und ist
+          // von dort ins Menü gewandert, damit die Leiste auf dem Seitenrand
+          // stehen kann (0.1.50) und trotzdem einzeilig bleibt — die Rechnung
+          // steht an der Leiste. Ganz oben, weil es die häufigste der Aktionen
+          // ist und im Menü sonst hinter den selteneren stünde.
+          {
+            id: "today",
+            label: t('calendar.today'),
+            icon: CalendarCheck,
+            onClick: goToday,
+          },
           // Slot-Anfragen-Postfach: nur sichtbar wenn etwas ansteht; Zähler steht
           // im Label. Wandert wie jede Seiten-Aktion ins Überlauf-Menü (0.1.1).
           ...(slotActionCount > 0
@@ -2898,7 +2910,7 @@ export default function CalendarScreen({
           wie ihre Beschriftungen statt wie der Bildschirm. Die volle Form hatte
           hier über die ganze Breite gestanden und die Datums-Gruppe in eine
           halbleere zweite Zeile gedrückt. */}
-      <div className="px-1 pt-2 pb-2 flex flex-wrap items-center justify-between gap-1 bg-background">
+      <div className={`${SCREEN_EDGE} pt-2 pb-2 flex flex-wrap items-center justify-between gap-1 bg-background`}>
         {/* Ansicht wählen — Reiter-Leiste (0.1.35). Vorher ein seiten-eigener
             Segment-Block (`divide-x`, eigene Rundung, `text-xs`) ohne
             Pfeiltasten-Bedienung und ohne Reiter-Rollen; der Katalog lässt
@@ -2924,25 +2936,18 @@ export default function CalendarScreen({
           ]}
         />
 
-        {/* Datums-Steuerung — rechte Gruppe derselben Zeile: „Heute", dann die
-            Navigation. „Heute" ist eine flache Pille; Datum in gleicher Typo;
-            Pfeile flach ohne Ballon (NAV_ARROW_CLS). */}
-        <div className="flex items-center gap-0.5">
-        <button
-          type="button"
-          onClick={goToday}
-          aria-label={t('calendar.today')}
-          className="relative shrink-0 inline-flex items-center justify-center min-h-[44px] rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs font-semibold whitespace-nowrap border border-line text-fg hover:bg-fg/10 transition-colors">
-            {t('calendar.today')}
-          </span>
-        </button>
-
-        {/* Navigations-Anzeige — Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum;
+        {/* Datums-Steuerung — rechte Gruppe derselben Zeile.
+            Monat: Pfeile + Monat/Jahr; Tage: Pfeile + Anker-Datum;
             Alltag: Pfeile + Wochentag/Tag/Monat (1112). 1356: 44×44 Icon-Knoepfe.
-            Eigene Gruppe, damit `justify-between` oben nur „Heute" und diese
-            Gruppe auseinanderzieht — nicht jeden Pfeil einzeln. */}
+
+            „Heute" saß früher als flache Pille davor und ist in das
+            Profil-Menü gewandert (0.1.1: Seiten-Aktionen gehören dorthin). Grund
+            ist der Seitenrand (0.1.50): die Leiste stand auf 4 px statt 16 und
+            fluchtete damit als einzige Fläche der App nicht mit dem Kopf. Auf
+            16 px gemessen brauchen Reiter (169) + Datums-Gruppe (151) 320 px
+            plus Abstand; die Pille kostete weitere 57. Mit ihr wäre die Leiste
+            erst ab 406 px Fensterbreite einzeilig gewesen — also auf KEINEM
+            gängigen Handy. Ohne sie steht sie ab 360 px in einer Zeile. */}
         <div className="flex items-center gap-0.5">
         {view === "month" && (
           <>
@@ -3029,7 +3034,6 @@ export default function CalendarScreen({
             </button>
           </>
         )}
-        </div>
         </div>
       </div>
 
