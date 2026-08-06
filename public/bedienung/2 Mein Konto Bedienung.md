@@ -93,10 +93,10 @@ Avatar → „Einstellungen". Oben im Header: eine **Lupe** („Einstellungen du
 * **FSK Verifizierung** — Alter bestätigen (siehe oben)
 * **Profile** — mehrere Profile anlegen und wechseln
 * **Geräte** — deine verknüpften Geräte verwalten
-* **Sicherheit** — Schalter gegen Geräteverlust und Diebstahl
+* **Sicherheit** — alle Schlösser an einem Ort: App-Sperre (Biometrie, PIN), automatische Sperre bei Untätigkeit und die Schalter gegen Geräteverlust und Diebstahl
 
 **APP**
-* **App Einstellungen** — bündelt die **Sprache**, die **App-Sperre** (Biometrie oder PIN beim App-Start), die **Startseite** (was beim App-Start zuerst kommt), die App-Aktualisierung und das **Speicher-Limit** (wie viel Platz die App auf dem Gerät belegen darf)
+* **App Einstellungen** — bündelt die **Sprache**, die **Startseite** (was beim App-Start zuerst kommt), die App-Aktualisierung und das **Speicher-Limit** (wie viel Platz die App auf dem Gerät belegen darf)
 * **Erscheinungsbild** — eine eigene Seite fürs ganze Aussehen der App (siehe unten), neben „App Einstellungen"
 * **Benachrichtigungen** — Push, Nachrichten, Anrufe, Töne, Aufgaben-Trigger, Ruhezeiten, und was in Benachrichtigungen erscheint
 
@@ -295,13 +295,15 @@ Auffrischen geht jederzeit auch von Hand: in der Einstellung über **„Listen a
 
 ### Schalter gegen Geräteverlust
 
-Unter **Konto → Sicherheit** stehen unter den beiden Link-Schaltern noch **zwei Schalter und ein Notknopf** für den Fall, dass dein Gerät verloren geht oder gestohlen wird. Alle drei sind **freiwillig** und **von Anfang an aus** — du entscheidest, ob du sie brauchst.
+Auf derselben Seite (**Konto → Sicherheit**) stehen **zwei Schalter und ein Notknopf** für den Fall, dass dein Gerät verloren geht oder gestohlen wird. Alle drei sind **freiwillig** und **von Anfang an aus** — du entscheidest, ob du sie brauchst.
 
-Sie arbeiten anders als die **App-Sperre** mit PIN oder Fingerabdruck (siehe nächstes Kapitel): Hier gibt es **nichts einzugeben**. Die App macht zu, solange eine Bedingung nicht stimmt, und geht von selbst wieder auf, sobald sie wieder stimmt. Alles passiert **nur auf deinem Gerät** — kein Server weiß davon und kein Server steuert es.
+Sie arbeiten anders als die **App-Sperre** mit PIN oder Fingerabdruck (siehe nächstes Kapitel): Normalerweise gibt es hier **nichts einzugeben** — die App macht zu, solange eine Bedingung nicht stimmt, und geht von selbst wieder auf, sobald sie wieder stimmt. Nur bei der zweiten Sperre kannst du das umstellen (siehe dort). Alles passiert **nur auf deinem Gerät** — kein Server weiß davon und kein Server steuert es.
 
 **Kein Internet → App gesperrt.** Ist der Schalter an, geht die App zu, sobald dein Gerät nicht mehr ins Netz kommt. Geprüft wird nicht nur, ob das Gerät selbst „online" meldet, sondern ob unser Server auch wirklich antwortet. Kommt die Verbindung zurück, öffnet sich die App von allein — du musst nichts tun. *Wofür:* Ein Dieb schaltet ein gestohlenes Handy als Erstes in den Flugmodus, damit man es nicht mehr orten oder sperren kann. Mit diesem Schalter sperrt er sich damit selbst aus.
 
 **Letzter Kontakt zu lange her → App gesperrt.** Dein Gerät merkt sich, wann es zuletzt Kontakt zum Server oder zu einem deiner anderen Geräte hatte. Liegt das länger zurück als das Fenster, das du einstellst, geht die App zu. Das Fenster wählst du frei — von Minuten bis Tage, voreingestellt **ein Tag**. Auch hier gilt: Der nächste Kontakt öffnet die App sofort wieder. *Wofür:* gegen ein Gerät, das dauerhaft aus dem Verkehr gezogen wird.
+
+**„Nur mit EUDI-Hash wieder öffnen".** In derselben Karte steht ein zusätzlicher Schalter. Ist er an, geht diese Sperre **nicht mehr von allein auf** — auch dann nicht, wenn das Gerät wieder online ist. Du brauchst dann deinen EUDI-Hash, den du direkt am Gerät eingibst. *Wofür:* sonst reicht es einem Dieb, das gestohlene Gerät wieder ans Netz zu hängen, und die Sperre fällt. Einschalten geht nur ab **FSK 18** und erst, nachdem du den Hash einmal von Hand eingegeben hast — wer ihn nicht zur Hand hat, soll sich gar nicht erst aussperren können. Ausschalten kannst du ihn jederzeit wieder. Diese Regel gilt, solange EUDI noch nicht überall verfügbar ist.
 
 Zwei Dinge dazu, nach denen oft gefragt wird:
 
@@ -314,7 +316,7 @@ Zwei Dinge dazu, nach denen oft gefragt wird:
 
 ### App-Sperre einschalten (Biometrie oder PIN)
 
-Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt drin. Wer eine zusätzliche Hürde will, schaltet in Einstellungen → APP → **App Einstellungen** (Abschnitt App-Sperre) Biometrie und/oder PIN ein:
+Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt drin. Wer eine zusätzliche Hürde will, schaltet in Einstellungen → KONTO → **Sicherheit** Biometrie und/oder PIN ein:
 
 * **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie (nur wenn das Gerät es anbietet).
 * **PIN** — mindestens 4 Ziffern, nur als nicht rückrechenbarer Prüfwert (Hash) auf dem Gerät gespeichert — nie im Klartext und nicht wieder auslesbar.
