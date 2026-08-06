@@ -10,19 +10,35 @@
 //      dieselbe Reihenfolge bilden.
 // Gründer selbst und das alte gelöschte Gründer-Konto kommen nie in die Liste.
 
+/**
+ * Wer darf übernehmen, wenn der Gründer weg ist?
+ *   `listOnly`        — nur die benannte Erbfolge. Steht niemand drauf (oder ist
+ *                       keiner mehr Verwalter), gibt es keinen Erben.
+ *   `listThenAdmins`  — erst die Liste, dann die übrigen Verwalter (nach
+ *                       Geräte-Kennung sortiert, damit alle Geräte dieselbe
+ *                       Reihenfolge bilden).
+ * Die Einstellung am Haus füttert diesen Modus; bis dahin geben die Aufrufer
+ * ihren bisherigen Wert fest mit — die Inaktivitäts-Nachfolge `listOnly`, die
+ * Erben-Übergabe `listThenAdmins`.
+ */
+export type HeirMode = "listOnly" | "listThenAdmins";
+
 interface HeirCandidate {
   deviceId: string;
 }
 
 interface MemberLike {
   deviceId: string;
-  role: string;
+  // Optional, weil die Aufrufer aus verschiedenen Quellen kommen (Sync-Payload,
+  // localStorage-Bestand); ein Mitglied ohne Rolle ist schlicht kein Verwalter.
+  role?: string;
 }
 
 export function buildEffectiveHeirOrder(
   members: MemberLike[] | undefined,
   heirOrder: string[] | undefined,
   oldFounderId: string,
+  mode: HeirMode = "listThenAdmins",
 ): string[] {
   const adminIds = new Set(
     (members ?? [])
@@ -37,6 +53,7 @@ export function buildEffectiveHeirOrder(
     seen.add(id);
     result.push(id);
   }
+  if (mode === "listOnly") return result;
   const fallback: string[] = [];
   for (const id of adminIds) {
     if (seen.has(id)) continue;
@@ -55,8 +72,9 @@ export function getCurrentHeirAtIndex(
   heirOrder: string[] | undefined,
   oldFounderId: string,
   currentHeirIndex: number,
+  mode: HeirMode = "listThenAdmins",
 ): string | null {
-  const list = buildEffectiveHeirOrder(members, heirOrder, oldFounderId);
+  const list = buildEffectiveHeirOrder(members, heirOrder, oldFounderId, mode);
   if (currentHeirIndex < 0 || currentHeirIndex >= list.length) return null;
   return list[currentHeirIndex];
 }
@@ -68,8 +86,41 @@ export function isCurrentHeir(
   heirOrder: string[] | undefined,
   oldFounderId: string,
   currentHeirIndex: number,
+  mode: HeirMode = "listThenAdmins",
 ): boolean {
-  return getCurrentHeirAtIndex(members, heirOrder, oldFounderId, currentHeirIndex) === myDeviceId;
+  return getCurrentHeirAtIndex(members, heirOrder, oldFounderId, currentHeirIndex, mode) === myDeviceId;
+}
+
+/**
+ * Die Inaktivitäts-Nachfolge kennt zusätzlich eine Staffel: Erbe an Position N
+ * darf erst `N * staggerDays` NACH Ablauf der Gründer-Frist übernehmen, damit
+ * ein vorrangiger, aber selbst verschwundener Erbe automatisch übersprungen
+ * wird. Die Rechnung steht hier, weil sie an ZWEI Stellen identisch gebraucht
+ * wird — im Nachfolge-Takt (darf ich jetzt übernehmen?) und in der Empfänger-
+ * Prüfung (durfte der, der es getan hat?). Liefen die auseinander, lehnte der
+ * Empfänger legitime Übernahmen ab und das Haus zerfiele in zwei Stände.
+ * `-1` = kommt nicht in Frage.
+ */
+export function heirStaggerIndex(args: {
+  members: MemberLike[] | undefined;
+  heirOrder: string[] | undefined;
+  founderId: string;
+  candidateId: string;
+  mode?: HeirMode;
+}): number {
+  return buildEffectiveHeirOrder(args.members, args.heirOrder, args.founderId, args.mode ?? "listOnly")
+    .indexOf(args.candidateId);
+}
+
+export function isHeirDueAt(args: {
+  staggerIndex: number;
+  founderSilentMs: number;
+  inactivityDays: number;
+  staggerDays: number;
+}): boolean {
+  if (args.staggerIndex < 0) return false;
+  const dueDays = args.inactivityDays + args.staggerIndex * args.staggerDays;
+  return args.founderSilentMs >= dueDays * 24 * 60 * 60 * 1000;
 }
 
 export type { HeirCandidate, MemberLike };

@@ -49,7 +49,7 @@ import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
-import { isCurrentHeir, buildEffectiveHeirOrder } from "@/app/lib/space-heirs";
+import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt } from "@/app/lib/space-heirs";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
@@ -2374,7 +2374,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (now - mountedAt < SUCCESSION_STARTUP_GRACE_MS) return space;
         const days = space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS;
         const heirOrder = space.heirOrder ?? [];
-        if (!space.founderLastSeen || heirOrder.length === 0) return space;
+        if (!space.founderLastSeen) return space;
         const ageMs = now - new Date(space.founderLastSeen).getTime();
         const DAY_MS = 24 * 60 * 60 * 1000;
         if (ageMs < days * DAY_MS) return space;
@@ -2389,12 +2389,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Übernahmen, kein gespaltenes Haus. Übernimmt ein vorrangiger Erbe,
         // setzt das founderLastSeen frisch und alle nachrangigen sehen wieder
         // einen aktiven Gründer.
-        const adminIds = new Set((space.members ?? []).filter(m => m.role === "admin").map(m => m.deviceId));
-        const adminHeirs = heirOrder.filter(aid => adminIds.has(aid));
-        const myIndex = adminHeirs.indexOf(myId);
-        if (myIndex < 0) return space;
-        const myThresholdMs = (days + myIndex * SUCCESSION_HEIR_STAGGER_DAYS) * DAY_MS;
-        if (ageMs < myThresholdMs) return space;
+        // Erbenliste und Staffel kommen aus der gemeinsamen Ableitung in
+        // `space-heirs.ts` — dieselbe, die die Empfänger-Prüfung beim Sync
+        // benutzt (`isLegitimateSuccessionA`) und die Erben-Übergabe. Hier
+        // NICHTS nachbauen: liefen die Stellen auseinander, verwürfen die
+        // Empfänger eine legitime Übernahme und das Haus zerfiele in zwei Stände.
+        const myIndex = heirStaggerIndex({
+          members: space.members, heirOrder, founderId: space.founderId, candidateId: myId,
+        });
+        if (!isHeirDueAt({
+          staggerIndex: myIndex, founderSilentMs: ageMs,
+          inactivityDays: days, staggerDays: SUCCESSION_HEIR_STAGGER_DAYS,
+        })) return space;
         // Ich übernehme.
         const oldFounderId = space.founderId;
         mutated = true;

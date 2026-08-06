@@ -53,7 +53,7 @@
 import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
-import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
+import { getCurrentHeirAtIndex, heirStaggerIndex, isHeirDueAt } from "@/app/lib/space-heirs";
 import {
   DEFAULT_INACTIVITY_SUCCESSION_DAYS,
   SUCCESSION_HEIR_STAGGER_DAYS,
@@ -799,18 +799,27 @@ export function isLegitimateSuccessionA(args: {
 }): boolean {
   const { localMembers, heirOrder, localFounderId, founderLastSeen, newFounderId, now } = args;
   if (!newFounderId || newFounderId === localFounderId) return false;
-  const order = heirOrder ?? [];
-  if (!founderLastSeen || order.length === 0) return false;
+  // Ohne Zeitanker keine Nachfolge (fail-closed).
+  if (!founderLastSeen) return false;
   const lastTs = Date.parse(founderLastSeen);
   if (!Number.isFinite(lastTs)) return false;
   const ageMs = now - lastTs;
   const days = args.inactivityDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS;
   if (ageMs < days * DAY_MS) return false;
-  const adminIds = new Set(localMembers.filter((m) => m.role === "admin").map((m) => m.deviceId));
-  const adminHeirs = order.filter((id) => adminIds.has(id));
-  const k = adminHeirs.indexOf(newFounderId);
-  if (k < 0) return false;
-  return ageMs >= (days + k * SUCCESSION_HEIR_STAGGER_DAYS) * DAY_MS;
+  // Erbenliste und Staffel kommen aus derselben Ableitung wie im Nachfolge-Takt
+  // (`space-heirs.ts`) — hier NICHTS nachbauen, sonst laufen Takt und Prüfung
+  // auseinander und der Empfänger verwirft legitime Übernahmen.
+  return isHeirDueAt({
+    staggerIndex: heirStaggerIndex({
+      members: localMembers,
+      heirOrder,
+      founderId: localFounderId,
+      candidateId: newFounderId,
+    }),
+    founderSilentMs: ageMs,
+    inactivityDays: days,
+    staggerDays: SUCCESSION_HEIR_STAGGER_DAYS,
+  });
 }
 
 /**
@@ -866,7 +875,7 @@ export async function resolveIncomingFounderId(args: {
   }
   if (args.founderDeletion) {
     const expected = getCurrentHeirAtIndex(
-      args.localMembers as { deviceId: string; role: string }[],
+      args.localMembers,
       args.heirOrder,
       args.founderDeletion.oldFounderId,
       args.founderDeletion.currentHeirIndex,
