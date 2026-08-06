@@ -161,3 +161,38 @@ export function alIdWordBlock(alId) {
   for (const p of RESERVED) if (core.includes(p)) return 'reserved';
   return null;
 }
+
+// ── Wunsch-AL-ID: was überhaupt eine sein kann (Aufgabe 1001b) ──────────────
+
+// Mindestens FÜNF Zeichen. Alles darunter ist Vorrat, den nur wir vergeben —
+// dieselbe Grenze, ab der auch der Zähler zieht (AL_ID_PERSON_SEQ_START).
+export const AL_ID_WISH_MIN_LEN = 5;
+// Obergrenze, damit eine AL-ID vorlesbar und anzeigbar bleibt: der Zähler baut
+// auf absehbare Zeit fünf- bis siebenstellige Nummern, zwölf ist reichlich Platz
+// für einen Namen und passt noch in jede Zeile.
+export const AL_ID_WISH_MAX_LEN = 12;
+
+/**
+ * Bringt eine getippte Wunsch-AL-ID auf die Form, in der sie gespeichert wird.
+ *
+ * Liefert `{ core }` (ohne Präfix, in Großbuchstaben) oder `{ error }` mit
+ * `'invalid'` (Zeichen, die keine AL-ID haben kann), `'too_short'` oder
+ * `'too_long'`.
+ *
+ * Ein mitgetipptes `AL-` wird abgeschnitten — die meisten schreiben ihre ID so,
+ * wie sie sie sehen. Genau EINMAL: aus `AL-AL-X` wird `AL-X`, und das fällt
+ * wegen des Bindestrichs durch. Groß-/Kleinschreibung wird vereinheitlicht (die
+ * App zeigt AL-IDs überall groß); die Wahl zwischen `O` und `0` bleibt dagegen
+ * stehen — das ist die Schreibweise, die sich der Mensch ausgesucht hat.
+ * Nicht gesäubert, sondern abgelehnt: wer `AL-MEIN-ID` tippt, soll erfahren,
+ * dass der Bindestrich nicht geht, statt stillschweigend `AL-MEINID` zu bekommen.
+ */
+export function normalizeWishAlId(raw) {
+  let s = String(raw ?? '').trim().toUpperCase();
+  if (s.startsWith('AL-')) s = s.slice(3);
+  if (!s) return { error: 'invalid' };
+  if (!/^[A-Z0-9]+$/.test(s)) return { error: 'invalid' };
+  if (s.length < AL_ID_WISH_MIN_LEN) return { error: 'too_short' };
+  if (s.length > AL_ID_WISH_MAX_LEN) return { error: 'too_long' };
+  return { core: s };
+}

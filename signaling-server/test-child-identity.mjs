@@ -313,6 +313,25 @@ export async function signAlIdChange(identity, { withKey = true, signedTimestamp
   return body;
 }
 
+// 1001b: Wunsch-AL-ID. Signatur über `<device_id>al_id_wish<al_id><ts>` — die
+// gewünschte ID ist MITSIGNIERT, sonst ließe sich ein abgefangener Aufruf auf
+// eine andere ID umbiegen. `signedAlId`/`signedTimestamp` überschreiben NUR den
+// signierten Teil (Manipulations-Gegenprobe: signiert wird A, gesendet B → der
+// Server muss ablehnen).
+export async function signAlIdWish(identity, alId, { withKey = true, signedAlId = null, signedTimestamp = null } = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'al_id_wish' + (signedAlId ?? alId) + (signedTimestamp ?? timestamp);
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  const body = {
+    device_id: identity.id,
+    al_id: alId,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+  if (withKey) body.public_key_jwk = identity.jwk;
+  return body;
+}
+
 // Aufgabe 593a: Spiegelbild von signIdentitySeparate im Client. Der Caller
 // signiert `<device_id>identity_separate<hash><target><ts>` (target = neue bzw.
 // zu markierende Geräte-ID).

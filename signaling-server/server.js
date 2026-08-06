@@ -108,7 +108,7 @@ import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 // 990 — Erkennung „Anliegen endgültig abgeschlossen" (siehe support-final.js).
 import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-final.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
-import { canonAlId, alIdCanonSql, alIdWordBlock } from './al-id-policy.js';
+import { canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId } from './al-id-policy.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -4542,7 +4542,14 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
 //    notiert hat, findet den Menschen darüber nicht mehr — das ist der Sinn.
 const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
-// Tauscht die AL-ID des Kontos, an dem `deviceId` hängt, gegen eine frische.
+// Tauscht die AL-ID des Kontos, an dem `deviceId` hängt — gegen eine frische aus
+// dem Zähler (`wish = null`) oder gegen eine selbst ausgesuchte (1001b).
+//
+// Beide Wege laufen bewusst durch DIESELBE Funktion: Sperrfrist, Anker-Schwenk
+// und das Nachziehen aller Konto-Geräte sind Wort für Wort dasselbe, und ein
+// zweiter Schreibweg würde irgendwann davon abweichen. Verschieden ist nur, WOHER
+// die neue Nummer kommt — und die Prüfungen, die es nur beim Aussuchen gibt.
+//
 // Liefert { alId, changedAt } oder { error, nextAt? }:
 //   'storage_device'  — Speicher-Gerät (Nest) hat nie eine Personen-AL-ID
 //                       (gleicher Ausschluss wie in assignAlIdIfAbsent).
@@ -4550,6 +4557,13 @@ const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 //   'too_soon'        — Sperrfrist (Aras 960m): ein Wechsel je 24 h, server-seitig
 //                       durchgesetzt. `nextAt` = ms-Epoch, ab wann es wieder geht.
 //   'change_failed'   — Schreibfehler, alter Stand bleibt (Rollback).
+// Nur beim Wunsch:
+//   'not_adult'       — erst ab FSK 18, server-autoritativ aus user_auth geprüft.
+//   'invalid'         — Zeichen, die keine AL-ID haben kann.
+//   'too_short'       — unter fünf Zeichen (Vorrat, nur von uns vergeben).
+//   'too_long'        — über AL_ID_WISH_MAX_LEN.
+//   'blocked'         — steht auf einer der beiden Sperrlisten (1001a).
+//   'taken'           — in vereinheitlichter Form schon vergeben.
 //
 // Geltungsbereich: hängt das Gerät an einem Konto (eudi_hash, nicht abgespalten),
 // schwenkt der Konto-Anker UND jede Personen-Zeile der verknüpften Geräte — alle
@@ -4557,7 +4571,7 @@ const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 // Profil (is_separated=1) hat keinen Anker; dort schwenkt nur seine eigene Zeile.
 // Verwaiste Zeilen abgekoppelter Alt-Geräte bleiben bewusst liegen: sie gehören
 // nicht mehr zum Konto und dürfen die neue ID nicht mitbekommen.
-function changeAlIdForAccount(deviceId) {
+function changeAlIdForAccount(deviceId, wish = null) {
   if (!db || !deviceId) return { error: 'no_al_id' };
   if (isStorageDeviceId(deviceId)) return { error: 'storage_device' };
   // Wechseln setzt voraus, dass es etwas zu wechseln GIBT. Bewusst kein Anlegen
@@ -4570,6 +4584,25 @@ function changeAlIdForAccount(deviceId) {
     [deviceId]
   );
   if (!own.length || !own[0].values.length) return { error: 'no_al_id' };
+
+  // Wunsch: die Prüfungen, die es nur beim Aussuchen gibt. Alle VOR der
+  // Transaktion, damit ein abgelehnter Wunsch die Sperrfrist nicht verbraucht —
+  // wer sich vertippt, soll es gleich noch einmal versuchen dürfen.
+  let wishAlId = null;
+  if (wish !== null) {
+    // FSK 18 wird HIER entschieden, aus user_auth (getAccountFsk) — nie aus dem
+    // Aufruf. Das ist die einzige Stelle, die Kinder und Jugendliche von
+    // Wunsch-AL-IDs fernhält; stünde die Prüfung in der App, wäre sie keine.
+    if (getAccountFsk(deviceId) < 18) return { error: 'not_adult' };
+    const norm = normalizeWishAlId(wish);
+    if (norm.error) return { error: norm.error };
+    wishAlId = 'AL-' + norm.core;
+    // Beide Sperrlisten, in vereinheitlichter Form (1001a). Verboten und
+    // reserviert kommen als EIN Grund zurück: welche der beiden Listen greift,
+    // geht den Fragenden nichts an.
+    if (alIdWordBlock(wishAlId)) return { error: 'blocked' };
+  }
+
   // Bindung ans Konto heilen, bevor geschwenkt wird — trägt das Gerät noch eine
   // eigene statt der Konto-AL-ID (607s-Rebind), zieht assignAlIdIfAbsent sie
   // zuerst auf den Anker. Öffnet eine eigene Transaktion, muss also VOR dem
@@ -4594,12 +4627,32 @@ function changeAlIdForAccount(deviceId) {
       return { error: 'too_soon', nextAt: lastMs + AL_ID_CHANGE_COOLDOWN_MS };
     }
 
-    // Frische Sequenz ziehen. Der Zähler bleibt die einzige Quelle — niemand
-    // wählt seine Nummer, deshalb ist die neue so zufällig wie die alte. Er
-    // überspringt dabei belegte Nummern und beginnt frühestens bei der ersten
-    // fünfstelligen (Vorrat, 1000): auch eine gewechselte AL-ID greift nie in den
-    // Vorrat, sonst käme man über den Wechsel doch an eine kurze Nummer.
-    const { alId, seq } = drawFreshAlId('person');
+    let alId;
+    let seq;
+    if (wishAlId) {
+      // Frei? Die Frage muss INNERHALB der Transaktion stehen: zwei Menschen, die
+      // im selben Moment dieselbe AL-ID wollen, kämen sonst beide durch und
+      // trügen danach dieselbe Nummer. isAlIdTaken vergleicht in
+      // vereinheitlichter Form (AL-LOL und AL-101 sind dieselbe ID) und deckt
+      // beide Verzeichnisse ab — auch die eigene aktuelle AL-ID zählt als
+      // vergeben, ein Wunsch auf die eigene Nummer ändert also nichts.
+      if (isAlIdTaken(wishAlId)) { db.run('ROLLBACK'); return { error: 'taken' }; }
+      alId = wishAlId;
+      // seq = 0 heißt „nicht aus dem Zähler". Die Spalte ist NOT NULL und dient
+      // nur dazu, die älteste AL-ID eines Kontos zu finden (resolveAccountAlId);
+      // eine ausgesuchte hat keine Sequenz und ist immer die aktuelle.
+      seq = 0;
+      // Der Zähler braucht hier NICHTS zu lernen: er fragt bei jedem Zug selbst
+      // „schon belegt?" (drawFreshAlId → isAlIdTaken) und findet die Wunsch-ID in
+      // al_id_registry bzw. am Anker — in derselben vereinheitlichten Form.
+    } else {
+      // Frische Sequenz ziehen. Der Zähler bleibt die einzige Quelle — er
+      // überspringt dabei belegte und gesperrte Nummern und beginnt frühestens
+      // bei der ersten fünfstelligen (Vorrat, 1000): auch eine gewechselte AL-ID
+      // greift nie in den Vorrat, sonst käme man über den Wechsel doch an eine
+      // kurze Nummer.
+      ({ alId, seq } = drawFreshAlId('person'));
+    }
 
     if (eudiHash) {
       // Der Anker führt — er überlebt den Wegfall aller App-Geräte (607s) und
@@ -4634,6 +4687,32 @@ function changeAlIdForAccount(deviceId) {
     result = { error: 'change_failed' };
   }
   return result;
+}
+
+// Die anderen Geräte desselben Kontos tragen ab sofort dieselbe neue AL-ID. Sind
+// sie online, sagen wir es ihnen sofort — sonst sähen sie bis zum nächsten
+// /whoami die alte. Reine Zustands-Meldung, kein Inhalt. Wechsel (997a) und
+// Wunsch (1001b) benutzen dieselbe Meldung; sie sieht von außen gleich aus, weil
+// sie dasselbe bedeutet: „deine AL-ID ist jetzt diese".
+function notifyAlIdChanged(deviceId, alId) {
+  try {
+    const eudiHash = findEudiHashForDeviceId(deviceId);
+    if (!eudiHash) return;
+    const notice = JSON.stringify({ type: 'al_id_changed', al_id: alId });
+    const linked = db.exec(
+      `SELECT device_id FROM eudi_identity_link
+        WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0 AND device_id != ?`,
+      [eudiHash, deviceId]
+    );
+    if (!linked.length) return;
+    for (const [id] of linked[0].values) {
+      const sockets = onlineUsers.get(id);
+      if (!sockets) continue;
+      for (const ws of sockets) {
+        if (ws.readyState === 1) { try { ws.send(notice); } catch {} }
+      }
+    }
+  } catch {}
 }
 
 // 379a: storePending und der (bereits ungenutzte) deliverToInbox sind entfallen.
@@ -14789,31 +14868,135 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: changed.error || 'change_failed' }));
         return;
       }
-      // Die anderen Geräte desselben Kontos tragen ab sofort dieselbe neue AL-ID.
-      // Sind sie online, sagen wir es ihnen sofort — sonst sähen sie bis zum
-      // nächsten /whoami die alte. Reine Zustands-Meldung, kein Inhalt.
-      try {
-        const eudiHash = findEudiHashForDeviceId(device_id);
-        if (eudiHash) {
-          const notice = JSON.stringify({ type: 'al_id_changed', al_id: changed.alId });
-          const linked = db.exec(
-            `SELECT device_id FROM eudi_identity_link
-              WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0 AND device_id != ?`,
-            [eudiHash, device_id]
-          );
-          if (linked.length) {
-            for (const [id] of linked[0].values) {
-              const sockets = onlineUsers.get(id);
-              if (!sockets) continue;
-              for (const ws of sockets) {
-                if (ws.readyState === 1) { try { ws.send(notice); } catch {} }
-              }
-            }
-          }
-        }
-      } catch {}
+      notifyAlIdChanged(device_id, changed.alId);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, al_id: changed.alId, changed_at: changed.changedAt }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/wish-al-id — AL-ID selbst aussuchen (1001b) ──────────────
+  // Body: { device_id, al_id, signature, timestamp, public_key_jwk? }.
+  //
+  // Aras' Entscheidung: ein Erwachsener darf sich seine AL-ID aussuchen, statt die
+  // nächste Nummer vom Zähler zu bekommen. Was dagegen hält, steht in
+  // changeAlIdForAccount: ab FSK 18 (server-autoritativ), mindestens fünf Zeichen
+  // (alles darunter ist Vorrat, den nur wir vergeben), und die beiden Sperrlisten.
+  //
+  // Eigener Endpunkt statt eines Zusatzfeldes an /identity/change-al-id, weil die
+  // gewünschte ID MITSIGNIERT sein muss: Signatur über
+  // `<device_id>al_id_wish<al_id><ts>`. Sonst ließe sich ein abgefangener Aufruf
+  // auf eine andere ID umbiegen. Geprüft wie bei den übrigen verändernden
+  // Identitäts-Aufrufen (verifyIdentityOwnership, vorab suppliedKeyAnchorError);
+  // der Zeitstempel ist mitsigniert und muss frisch sein (±5 min).
+  //
+  // Signiert wird die ID so, wie sie ankommt — vereinheitlicht wird erst NACH der
+  // Prüfung, sonst signierte der Client etwas anderes, als der Server verifiziert.
+  //
+  // Sperrfrist: dieselbe wie beim Wechsel (ein Mal je 24 h). Ein Wunsch IST ein
+  // Wechsel — liefe er an der Frist vorbei, könnte man über Wunsch/Wechsel im
+  // Wechselschritt beliebig oft eine neue AL-ID bekommen und Aras' Regel wäre hin.
+  if (req.method === 'POST' && req.url === '/identity/wish-al-id') {
+    try {
+      const body = await readBody(req);
+      const { device_id, al_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !al_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id, al_id, signature und timestamp erforderlich' }));
+        return;
+      }
+      const wishTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(wishTsAge) || wishTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const wishKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (wishKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: wishKeyErr, message: suppliedKeyAnchorMessage(wishKeyErr) }));
+        return;
+      }
+      const wishDataToVerify = device_id + 'al_id_wish' + al_id + timestamp;
+      if (!(await verifyIdentityOwnership(device_id, signature, wishDataToVerify, public_key_jwk))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Wunsch nicht vom Konto-Inhaber autorisiert' }));
+        return;
+      }
+      const wished = changeAlIdForAccount(device_id, al_id);
+      if (wished.error === 'too_soon') {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'change_too_soon',
+          next_change_at: new Date(wished.nextAt).toISOString(),
+          retry_after_ms: Math.max(0, wished.nextAt - Date.now()),
+        }));
+        return;
+      }
+      // Jeder Ablehnungsgrund kommt einzeln zurück, damit die App einen passenden
+      // Satz zeigen kann statt „ging nicht". Welche der beiden Sperrlisten
+      // gegriffen hat, sagt sie nicht — nach außen ist beides `blocked`.
+      const wishStatus = {
+        taken: 409, blocked: 400, too_short: 400, too_long: 400, invalid: 400,
+        not_adult: 403, storage_device: 403, no_al_id: 404,
+      };
+      if (wished.error || !wished.alId) {
+        res.writeHead(wishStatus[wished.error] || 500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: wished.error || 'change_failed' }));
+        return;
+      }
+      notifyAlIdChanged(device_id, wished.alId);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, al_id: wished.alId, changed_at: wished.changedAt }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/al-id-available — ist dieser Wunsch zu haben? (1001b) ────
+  // Body: { al_id }. Header `x-session-token`. Antwort { available, reason? }.
+  //
+  // Für die Sofort-Rückmeldung im Eingabefeld: der Mensch soll beim Tippen sehen,
+  // ob seine Wunsch-ID zu haben ist, statt erst nach dem Abschicken.
+  //
+  // Warum KEINE Signatur, anders als beim Setzen: eine Signatur je Tastendruck
+  // wäre bei einer WebAuthn-/Keystore-Identität ein Nutzer-Touch je Tastendruck.
+  // Ausgewiesen wird sich deshalb mit dem Session-Token aus dem signierten
+  // WS-Login (240e) — genau die Trag-Form, für die er gebaut ist. Kein neuer
+  // Vertrauensanker, und offen im Netz steht der Endpunkt damit auch nicht: ohne
+  // angemeldetes Konto ab FSK 18 kann niemand durchprobieren, welche AL-IDs es
+  // gibt.
+  //
+  // Die Antwort ist eine Auskunft, keine Reservierung: zwischen „frei" und dem
+  // Abschicken kann jemand schneller sein. Verbindlich entscheidet allein
+  // /identity/wish-al-id in seiner Transaktion.
+  if (req.method === 'POST' && req.url === '/identity/al-id-available') {
+    try {
+      const askerSession = resolveSessionToken(req.headers['x-session-token']);
+      if (!askerSession || !askerSession.authOwner) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'session_token_required' }));
+        return;
+      }
+      if (getAccountFsk(askerSession.deviceId) < 18) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_adult' }));
+        return;
+      }
+      const { al_id } = JSON.parse(await readBody(req));
+      const norm = normalizeWishAlId(al_id);
+      if (norm.error) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ available: false, reason: norm.error }));
+        return;
+      }
+      const candidate = 'AL-' + norm.core;
+      const reason = alIdWordBlock(candidate) ? 'blocked' : (isAlIdTaken(candidate) ? 'taken' : null);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(reason ? { available: false, reason } : { available: true, al_id: candidate }));
     } catch {
       res.writeHead(400); res.end();
     }
