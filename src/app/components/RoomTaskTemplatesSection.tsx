@@ -6,7 +6,6 @@ import {
   PlayCircle,
   Pencil,
   Trash2,
-  Plus,
   X,
 } from "lucide-react";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
@@ -26,6 +25,7 @@ import {
 } from "@/app/lib/room-task-templates";
 import { fanOutRoomTaskUpsert } from "@/app/lib/room-tasks";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import type { RoomTaskTemplate, RoomTaskTemplateItem } from "@/app/types";
 
 // ── RoomTaskTemplatesSection ───────────────────────────────────────────────
@@ -342,12 +342,11 @@ export default function RoomTaskTemplatesSection({
           ))}
 
           {canManage && !showAddForm && (
-            <button
+            <AddEntryButton
+              size="sm"
+              label={t("spaces.taskTemplates.create")}
               onClick={handleStartAdd}
-              className="w-full py-2.5 rounded-xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-xs font-semibold transition-colors"
-            >
-              + {t("spaces.taskTemplates.create")}
-            </button>
+            />
           )}
 
           {canManage && showAddForm && (
@@ -527,13 +526,11 @@ function TemplateFormCard({
             </div>
           </div>
         ))}
-        <button
+        <AddEntryButton
+          size="sm"
+          label={t("spaces.taskTemplates.addItem")}
           onClick={addItem}
-          className="w-full py-1.5 rounded-lg border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-xs font-medium flex items-center justify-center gap-1 transition-colors"
-        >
-          <Plus size={12} aria-hidden="true" />
-          {t("spaces.taskTemplates.addItem")}
-        </button>
+        />
       </div>
 
       <div className="flex gap-2 pt-1">

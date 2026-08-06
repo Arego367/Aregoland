@@ -67,6 +67,7 @@ import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
 import NoticeBox from "./NoticeBox";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
@@ -8716,17 +8717,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     )}
                     {canManage && (
-                      <button
+                      <AddEntryButton
+                        className="mt-2"
+                        label={t('spaces.createRoomInParent', { parent: openRoom.name })}
                         onClick={() => {
                           setRoomName("");
                           setRoomMemberIds(new Set());
                           setPendingParentRoomId(openRoom.id);
                           setShowCreateRoom(true);
                         }}
-                        className="w-full py-3 mt-2 rounded-2xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-sm font-bold transition-colors flex items-center justify-center gap-2"
-                      >
-                        <Plus size={14}  aria-hidden="true" /> {t('spaces.createRoomInParent', { parent: openRoom.name })}
-                      </button>
+                      />
                     )}
                     {/* 1196e: Sichtbarkeits-Picker für das Organigramm.
                        Sichtbar für Raum-Manager (creator/moderator) oder Haus-Founder/Admin.
@@ -8892,17 +8892,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </button>
                         ))}
                         {canManage && (
-                          <button
+                          <AddEntryButton
+                            label={t('spaces.createRoomInHouse')}
                             onClick={() => {
                               setRoomName("");
                               setRoomMemberIds(new Set());
                               setPendingParentRoomId(null);
                               setShowCreateRoom(true);
                             }}
-                            className="w-full py-3 rounded-2xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-sm font-bold transition-colors flex items-center justify-center gap-2"
-                          >
-                            <Plus size={14}  aria-hidden="true" /> {t('spaces.createRoomInHouse')}
-                          </button>
+                          />
                         )}
                       </div>
                     );
@@ -9500,12 +9498,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* + Mitglied einladen — nur für Gründer/Admin */}
                   {canManage && (
-                    <button
+                    <AddEntryButton
+                      className="mt-3"
+                      label={t('spaces.inviteMember')}
                       onClick={handleOpenInvite}
-                      className="w-full min-h-[44px] py-3 mt-3 rounded-2xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    >
-                      + {t('spaces.inviteMember')}
-                    </button>
+                    />
                   )}
                 </div>
               );
@@ -9608,15 +9605,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="border-t border-line px-3 py-2 space-y-2">
                             {/* 526b: Tastatur-Alternative zum „Mitglied auf Raum ziehen". */}
                             {editActive && (
-                              <button
-                                type="button"
+                              <AddEntryButton
+                                size="sm"
+                                icon={UserPlus}
+                                label={t('spaces.organigram.editMode.assignMemberButton')}
+                                ariaLabel={t('spaces.organigram.editMode.assignMemberAriaRoom', { room: node.room.name })}
                                 onClick={() => setOrgAddMemberRoomId(node.room.id)}
-                                className="w-full flex items-center justify-center gap-1.5 min-h-[44px] rounded-lg border border-dashed border-accent/30 bg-accent-soft hover:bg-accent/25 text-[12px] font-medium text-accent focus-visible:ring-2 focus-visible:ring-accent transition-colors"
-                                aria-label={t('spaces.organigram.editMode.assignMemberAriaRoom', { room: node.room.name })}
-                              >
-                                <UserPlus size={14} aria-hidden="true" />
-                                {t('spaces.organigram.editMode.assignMemberButton')}
-                              </button>
+                              />
                             )}
                             {!node.showMembers && (
                               <p className="text-[11px] text-fg-muted italic">{t('spaces.organigram.membersHidden')}</p>
@@ -10260,14 +10255,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             </div>
                           ) : (
                             <>
-                              <button
-                                type="button"
+                              <AddEntryButton
+                                size="sm"
+                                label={t('spaces.customEmoji_addBtn')}
                                 onClick={() => emojiFileRef.current?.click()}
-                                className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-surface border border-line border-dashed hover:border-accent/50 hover:bg-accent-soft transition-all"
-                              >
-                                <Plus size={14} className="text-fg-muted"  aria-hidden="true" />
-                                <span className="text-xs text-fg-muted font-medium">{t('spaces.customEmoji_addBtn')}</span>
-                              </button>
+                              />
                               {newEmojiUploadError && (
                                 <p className="text-[10px] text-danger px-0.5">{newEmojiUploadError}</p>
                               )}
@@ -10406,11 +10398,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <SettingsSection id="chats" icon={<MessageCircle size={16} aria-hidden="true" />} title={t('spaces.manageChats')} visible={canSeeSection("chats")} isOpen={settingsOpen["chats"] ?? false} onToggle={() => toggleSection("chats")}>
                     {/* Create Channel button */}
                       {!showCreateChannel && (
-                        <button onClick={() => { resetChannelForm(); setShowCreateChannel(true); }}
-                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-surface border border-line border-dashed hover:border-accent/50 hover:bg-accent-soft transition-all">
-                          <Plus size={16} className="text-fg-muted"  aria-hidden="true" />
-                          <span className="text-xs text-fg-muted font-medium">{t('spaces.createChat')}</span>
-                        </button>
+                        <AddEntryButton
+                          size="sm"
+                          label={t('spaces.createChat')}
+                          onClick={() => { resetChannelForm(); setShowCreateChannel(true); }}
+                        />
                       )}
 
                       {/* Create Channel form */}
@@ -10686,11 +10678,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                       {/* Rolle erstellen / bearbeiten — 225e: nur mit Schreibrecht manageRoles. */}
                       {canManageRoles && (!showCreateRole ? (
-                        <button onClick={() => setShowCreateRole(true)}
-                          className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-surface border border-line border-dashed hover:border-accent/50 hover:bg-accent-soft transition-all">
-                          <Plus size={16} className="text-fg-muted"  aria-hidden="true" />
-                          <span className="text-xs text-fg-muted font-medium">{t('spaces.createRole')}</span>
-                        </button>
+                        <AddEntryButton
+                          size="sm"
+                          label={t('spaces.createRole')}
+                          onClick={() => setShowCreateRole(true)}
+                        />
                       ) : (
                         <div className="bg-surface border border-accent/30 rounded-xl p-4 space-y-3">
                           <div className="flex items-center justify-between">

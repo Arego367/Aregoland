@@ -14,6 +14,7 @@ import {
   Users as UsersIcon,
 } from "lucide-react";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
 import Toggle, { ToggleTrack } from "./Toggle";
@@ -508,15 +509,13 @@ export default function RoomTaskManagerSection({
 
       {/* + Aufgabe (nur für Berechtigte) */}
       {canCreate && !showAddForm && (
-        <button
+        <AddEntryButton
+          label={t("spaces.roomTasks.add")}
           onClick={() => {
             setAddForm(EMPTY_FORM);
             setShowAddForm(true);
           }}
-          className="w-full min-h-[44px] py-3 rounded-2xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          + {t("spaces.roomTasks.add")}
-        </button>
+        />
       )}
       {canCreate && showAddForm && (
         <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
