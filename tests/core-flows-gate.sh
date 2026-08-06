@@ -1343,6 +1343,15 @@ PLAYWRIGHT_TESTS=(
   #       Handy-Version draussen ist, die niemand mehr bedienen kann. Ohne
   #       Browser-Anmeldung und ohne WebRTC → ~10 s, deterministisch.
   tests/eaa-basics.spec.ts
+  # Seitenrand — Kopf, Leiste und Inhalt auf DERSELBEN senkrechten Linie
+  #       (0 App Modul.md 0.1.50). Gemessen wird die gezeichnete Kante
+  #       (`padding-inline` aus getComputedStyle), nicht der Klassenname: `p-4`
+  #       und `px-4` sind dasselbe, und derselbe Klassenname ergibt in zwei
+  #       Elternteilen zwei Kanten. Dieselbe Bruchart wie die EAA-Basics — den
+  #       Ausloeser (Such-Leisten auf 12 zwischen Kopf und Liste auf 16) hat
+  #       monatelang niemand gemeldet, bis Aras die App durchgegangen ist.
+  #       Ohne WebRTC, 11 Faelle, ~25 s.
+  tests/seitenrand.spec.ts
   # EAA — Toast mit Aktions-Knoepfen an der Tastatur. Der Toast-Baustein
   #       (0 App Modul.md 0.1.20) traegt die Antwort-Knoepfe auf Anfragen, die
   #       eine Antwort brauchen: „Annehmen"/„Ablehnen" einer Haus-Beitrittsanfrage,
