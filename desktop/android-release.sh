@@ -18,19 +18,17 @@
 # Generiertes Projekt: `cargo tauri android init` erzeugt gen/android bei JEDEM
 # Build frisch (gen/ ist gitignored) — kein Hineinpfuschen ins generierte
 # Projekt (CEO 497j B). Die Release-Signierung wird hier ins generierte
-# app/build.gradle.kts injiziert (Standard-Tauri-Android-Signier-Weg), die
-# nativen Zusatzstücke (Brücke, Hardware-Schlüssel, FCM, Anruf …) kommen in
-# späteren Schritten als eigenes Tauri-Plugin dazu.
+# app/build.gradle.kts injiziert (Standard-Tauri-Android-Signier-Weg); die
+# nativen Zusatzstücke (Brücke, Hardware-Schlüssel, FCM, Anruf …) sind als
+# eigenes Tauri-Plugin eingebaut (desktop/tauri-plugin-aregolandnative).
 #
 # Usage:  ./android-release.sh <tag>          # z.B. ./android-release.sh android-tauri-v0.4.3
 #
 # Env:
-#   AREGOLAND_VERSION_CODE   versionCode (Default 620 — > 619 der Kotlin-Hülle,
-#                            damit Aras in-place per Sideload aktualisieren kann).
-#                            Pro Release +1 (Aufgabe 497t).
-#   AREGOLAND_ANDROID_FORMATS  Komma-Liste aus { apk, aab }. Default: apk
-#                            (Schritt 497m liefert ein Test-APK; AAB kommt mit
-#                            der Auslieferung 497t).
+#   AREGOLAND_VERSION_CODE   versionCode. Ohne Override gilt der committete Wert
+#                            aus tauri.android.conf.json (dort pro Release +1).
+#   AREGOLAND_ANDROID_FORMATS  Komma-Liste aus { apk, aab }. Default: apk;
+#                            der Release-Workflow setzt aab,apk.
 #
 # Server-Voraussetzungen (Aufgabe 497l):
 #   - rustup + stable + Android-Targets (aarch64/armv7/i686/x86_64-linux-android)
@@ -822,14 +820,20 @@ else
   NOTES=$(cat <<NOTE
 **Aregoland für Android (Tauri-Hülle) — ${TAG}**
 
-Erste Android-App aus der gemeinsamen Tauri-Hülle (Aufgabe 497, Schritt 497m
-Gerüst). Lädt live https://app.aregoland.eu im nativen WebView — kein
-eingepacktes Bundle, Aktualisierung der Web-App ohne neuen App-Download.
+Android-App aus der gemeinsamen Tauri-Hülle (dieselbe wie beim Desktop). Die
+Oberfläche ist EINGEBETTET: \`frontendDist\` zeigt auf den lokalen Bundle-Ordner
+\`dist\`, und \`build.rs\` bricht den Bau ab, wenn dort eine Remote-URL stünde.
+Die App lädt ihre Oberfläche also nicht live nach.
 
-> Interner Test-Build (Sideload). versionCode \`${VERSION_CODE}\` (> 619 der
-> Kotlin-Hülle) — auf einem Gerät mit der alten Kotlin-App installiert sich das
-> als In-Place-Update. Die nativen Zusatzstücke (Brücke, Hardware-Schlüssel,
-> FCM, Kamera, Anruf) folgen in den nächsten Schritten.
+Neuer Web-Stand kommt über den signierten OTA-Weg: die Hülle prüft beim Start
+im Hintergrund das Manifest von https://app.aregoland.eu, lädt das Bundle nur
+bei gültiger minisign-Signatur und serviert es ab dem NÄCHSTEN Kaltstart (kein
+Tausch mitten in der laufenden Sitzung). Die nativen Teile (Brücke,
+Hardware-Schlüssel, FCM/Weckruf, Anruf, Widgets) sind fest eingebaut — eine
+Änderung daran braucht diesen Bau hier, sie kommt nicht per OTA.
+
+> Interner Test-Build. Das AAB lädt der Bau selbst in den Play-Track
+> \`internal\`, das APK ist für Sideload.
 
 | Datei | Zweck |
 |-------|-------|

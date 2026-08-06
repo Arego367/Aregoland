@@ -4,8 +4,9 @@
 Native Hülle fuer Store-Releases. Einzige Hülle ist die gemeinsame **Tauri-Hülle**
 (`desktop/src-tauri`), die Desktop (Windows/Mac/Linux) und Mobil (Android, iOS
 geplant) abdeckt. Die Web-Codebase laeuft in der System-WebView (Tauri/wry) und
-wird **live** von `https://app.aregoland.eu` geladen — kein eingepacktes Bundle,
-kein OTA. Die alte Kotlin-Eigenbau-Hülle (`android/`) ist entfernt (Aufgabe 508p).
+ist als Bundle **eingebettet** (Weg A) — neuer Web-Stand kommt über den
+signierten OTA-Weg, nicht per Live-Nachladen. Die alte Kotlin-Eigenbau-Hülle
+(`android/`) ist entfernt (Aufgabe 508p).
 
 ## Status
 `aktiv` (Android via Tauri), `geplant` (iOS — gleiche Tauri-Hülle)
@@ -13,8 +14,8 @@ kein OTA. Die alte Kotlin-Eigenbau-Hülle (`android/`) ist entfernt (Aufgabe 508
 ## Code-Anker
 - **Tauri-Hülle (geteilt):** `desktop/src-tauri` — Rust-Schicht, Tauri 2.
   Kanonische Doku: [`desktop/README.md`](../../desktop/README.md).
-- **Config:** `desktop/src-tauri/tauri.conf.json` (`frontendDist` = Remote-URL
-  `https://app.aregoland.eu`) und `desktop/src-tauri/tauri.android.conf.json`
+- **Config:** `desktop/src-tauri/tauri.conf.json` (`frontendDist` = lokaler
+  Bundle-Ordner `../../dist`) und `desktop/src-tauri/tauri.android.conf.json`
   (Android-`identifier` `eu.aregoland.app`, `minSdkVersion 24`, `versionCode`).
 - **Native Android-Zusatzcode:** Tauri-Plugin
   `desktop/tauri-plugin-aregolandnative/` — Rust in `src/`
@@ -29,13 +30,25 @@ kein OTA. Die alte Kotlin-Eigenbau-Hülle (`android/`) ist entfernt (Aufgabe 508
   bringt seine Zusatzstücke per Manifest-Merge ein (kein Eingriff ins generierte
   Projekt).
 
-## Web-Inhalt — live, kein OTA
-Die WebView laedt `https://app.aregoland.eu` direkt (Desktop wie Mobil). Es gibt
-kein lokales Bundle und keinen Eigenbau-Update-Mechanismus: der Web-Inhalt ist
-immer aktuell, die native Hülle aktualisiert der Play Store (Android) bzw. der
-Desktop-Selbst-Updater. Same-Origin (Cookies, IndexedDB, WebStorage) gilt unter
-der echten Endpoint-Origin. Ein Build-Guard in `desktop/src-tauri/build.rs`
-bricht den Build, falls `frontendDist` nicht exakt `https://app.aregoland.eu` ist.
+## Web-Inhalt — eingebettet, Update per signiertem OTA
+Die WebView lädt das EINGEBETTETE Bundle unter dem lokalen Origin
+`tauri.localhost` (Desktop wie Mobil) — nichts wird live nachgeladen. Ein
+Build-Guard in `desktop/src-tauri/build.rs` bricht den Build, falls
+`frontendDist` nicht exakt der lokale Ordner `../../dist` ist, und verbietet dort
+jede Remote-URL. Das eingebettete Bundle ist damit die Vertrauensbasis.
+
+Neuen Web-Stand holt die Hülle selbst: `src-tauri/src/ota_downloader.rs` prüft
+beim Start im Hintergrund das Manifest (`GET /version` über den nativen
+HTTP-Weg), lädt das Bundle-Archiv nur bei gültiger **minisign-Signatur** gegen
+den im Build verdrahteten Pubkey und entpackt es atomar nach
+`<app-data>/ota-bundle/<commit>/`. Serviert wird es ab dem NÄCHSTEN Start — die
+laufende Sitzung bleibt auf ihre Version gepinnt (`src-tauri/src/ota_assets.rs`),
+kein Tausch mitten drin. Die native Hülle selbst aktualisiert der Play Store
+(Android) bzw. der Desktop-Selbst-Updater.
+
+Weil der Origin lokal ist, laufen Backend-Aufrufe nicht mehr same-origin: die
+Adresse liefert `src/app/lib/server-base.ts`, der Transport geht über den
+nativen HTTP-Weg (`src/app/lib/native/http.ts`, CORS-frei).
 
 ## Build & Release
 Build und Pipeline (Android-AAB/APK via `desktop/android-release.sh`, Workflow
@@ -62,7 +75,8 @@ spiegelt die Plugin-Events auf die bestehenden `aregolandnative:*`-window-Events
 Detail-Doku in [push.md](push.md).
 
 ## Abhaengigkeiten
-- Nutzt: bestehende Web-Codebase via `app.aregoland.eu`
+- Nutzt: bestehende Web-Codebase als eingebettetes Bundle (+ signiertes
+  OTA-Bundle von `app.aregoland.eu`)
 - Genutzt von: [Web-Engine](web-engine.md), [Build-Pipeline](build-pipeline.md),
   [Push-Pipeline](push.md)
 

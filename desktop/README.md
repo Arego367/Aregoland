@@ -8,32 +8,42 @@ Seit Aufgabe 497 deckt **dieselbe** Tauri-Hülle (`src-tauri`) neben Windows/Mac
 **Android** ab (iOS folgt) — sie ist die einzige Android-Hülle (die frühere Kotlin-Eigenbau-Hülle
 `android/` ist entfernt, Aufgabe 508p).
 Desktop und Mobil teilen sich Rust-Code, Konfiguration und Werkzeugkette; pro Plattform kommen
-nur die nativen Zusatzstücke dazu. Der WebView lädt überall live `https://app.aregoland.eu`.
+nur die nativen Zusatzstücke dazu. Der WebView lädt überall das EINGEBETTETE Web-Bundle;
+neuer Web-Stand kommt über den signierten OTA-Weg, nicht per Live-Nachladen.
 
 ## Aufbau
 
 - `src-tauri/` — Tauri-Rust-Schicht (Hauptfenster, Dateisystem-Bridge, Wurzel-Ordner-Auswahl)
-- `src-tauri/tauri.conf.json` — Tauri-2-Konfiguration. `frontendDist` ist die Remote-URL
-  `https://app.aregoland.eu` (Aufgabe 481a): Der Desktop lädt die Live-Seite — analog zur
-  nativen Android-WebView —, statt einen eingefrorenen Build mitzuliefern. Damit ist der
-  Desktop immer automatisch aktuell und trägt keinen lokal manipulierbaren App-Code.
-  `src-tauri/build.rs` enthält dazu einen Build-Guard (analog Android `WEBVIEW_URL_PRODUCTION`),
-  der den Build bricht, falls `frontendDist` nicht exakt `https://app.aregoland.eu` ist.
-  Die live geladene Seite erhält über `capabilities/default.json` -> `remote.urls` IPC-Zugriff
-  auf die `desktop_*`-Wolke-Bridge.
+- `src-tauri/tauri.conf.json` — Tauri-2-Konfiguration. `frontendDist` ist der lokale
+  Bundle-Ordner `../../dist` (Weg A, Aufgabe 799v; der frühere Remote-URL-Weg aus 481a ist
+  umgedreht): Die Oberfläche wird EINGEBETTET ausgeliefert — Desktop wie Android — und läuft
+  unter dem lokalen Origin `tauri.localhost`. `src-tauri/build.rs` enthält dazu einen
+  Build-Guard, der den Build bricht, falls `frontendDist` nicht exakt `../../dist` ist, und
+  jede Remote-URL verbietet (kein Nachladen fremder Oberfläche — das eingebettete Bundle ist
+  die Vertrauensbasis). Das lokale `main`-Fenster bekommt den IPC-Zugriff auf die
+  `desktop_*`-Wolke-Bridge über `windows: ["main"]` in `capabilities/default.json`; der
+  frühere `remote.urls`-Eintrag entfällt.
+- **Web-Update ohne Store:** `src-tauri/src/ota_downloader.rs` holt beim Start im Hintergrund
+  das Manifest (`GET /version`) und übernimmt ein neues Bundle NUR bei gültiger
+  minisign-Signatur; serviert wird es ab dem nächsten Start (`src-tauri/src/ota_assets.rs`
+  pinnt die laufende Sitzung). Die Hülle selbst aktualisiert der Play Store bzw. der
+  Desktop-Selbst-Updater.
 
 ## Lokaler Build
 
 Voraussetzungen: Node 20+, pnpm, Rust stable + cargo, Tauri-CLI (`cargo install tauri-cli --version "^2"`).
 
 ```bash
-cd /pfad/zu/aregoland/desktop/src-tauri
+cd /pfad/zu/aregoland
+pnpm install && pnpm exec vite build --outDir dist --emptyOutDir   # Web-Bundle nach dist/
+cd desktop/src-tauri
 cargo tauri build                # nativer Build (.AppImage/.deb auf Linux, .exe/.msi auf Windows)
 ```
 
-Kein `pnpm build`/`dist-app` nötig: `frontendDist` ist die Remote-URL `https://app.aregoland.eu`,
-es wird kein lokales Web-Bundle eingepackt. Für lokales Entwickeln gegen einen Dev-Server nutzt
-`tauri dev` weiterhin `devUrl` (`http://localhost:5173`).
+Der Web-Build ist PFLICHT und läuft zuerst: `frontendDist` zeigt auf `../../dist`, die Hülle
+bettet genau diesen Ordner ein (die Release-Skripte `release.sh`/`android-release.sh` machen den
+`vite build` selbst). Für lokales Entwickeln gegen einen Dev-Server nutzt `tauri dev` weiterhin
+`devUrl` (`http://localhost:5173`).
 
 ## Android (Tauri-Mobil, Aufgabe 497)
 
@@ -43,21 +53,24 @@ Dieselbe `src-tauri`-Hülle baut auch die Android-App. Plattform-spezifische Wer
 - `identifier = eu.aregoland.app` — gleiche `applicationId` wie die alte Kotlin-APK, sonst
   erkennt Android das bestehende Konto nicht wieder. (Desktop bleibt `eu.aregoland.desktop`.)
 - `productName = Aregoland` — App-Name auf dem Gerät (Desktop: „Aregoland Desktop").
-- `bundle.android.minSdkVersion = 24`, `bundle.android.versionCode` (Default `620`, > `619` der
-  Kotlin-Hülle → installiert sich als In-Place-Update; pro Release +1, Aufgabe 497t).
+- `bundle.android.minSdkVersion = 24`, `bundle.android.versionCode` — der committete Wert hier
+  ist die einzige Quelle; `desktop/android-next-release.sh` hebt ihn pro Release um +1.
+  (Env `AREGOLAND_VERSION_CODE` überschreibt ihn nur für einen einzelnen Lauf.)
 
 Die reinen Desktop-Plugins (`tauri-plugin-updater`/`-process`/`-window-state`) sind in
 `Cargo.toml` per `target.'cfg(not(android|ios))'` ausgeklammert und in `lib.rs` mit
 `#[cfg(desktop)]` umschlossen — auf Mobil gibt es keinen Eigenbau-Selbst-Updater (die Hülle
-aktualisiert der Play Store, der Web-Inhalt ist live; CEO 497g/497j). Die Capabilities sind
+aktualisiert der Play Store, der Web-Inhalt kommt per signiertem OTA; CEO 497g/497j).
+Die Capabilities sind
 getrennt: `capabilities/default.json` (`platforms: [linux, macOS, windows]`) und
 `capabilities/mobile.json` (`platforms: [android, iOS]`, ohne Updater/Window-State).
 
 Das generierte Android-Projekt (`gen/android`) wird **nicht** eingecheckt (`.gitignore`): der
 Build erzeugt es bei jedem Lauf frisch mit `cargo tauri android init`, kein Hineinpfuschen ins
 generierte Projekt (CEO 497j). Die nativen Zusatzstücke (Brücke statt `window.AregoNative`,
-Hardware-Schlüssel, FCM, Kamera, Anruf) kommen in den Folgeschritten 497n–497s als eigenes
-Tauri-Plugin dazu — nicht durch Edits in `gen/android`.
+Hardware-Schlüssel, FCM, Kamera, Anruf, Widgets) sind als eigenes Tauri-Plugin eingebaut
+(`desktop/tauri-plugin-aregolandnative/`) und kommen per Manifest-Merge ins generierte Projekt
+— nicht durch Edits in `gen/android`.
 
 Lokaler Android-Build (Server-Setup wie Aufgabe 497l: Android-SDK/NDK, JDK 17, Rust-Android-
 Targets, `cargo-tauri`):
@@ -76,17 +89,21 @@ Forgejo-Action `.forgejo/workflows/desktop-release.yml` baut auf Tag `desktop-v*
 Aregoland-Server (`desktop/release.sh`).
 
 **Android:** `.forgejo/workflows/android-tauri-release.yml` baut auf Tag
-`android-tauri-v*` (oder `workflow_dispatch` mit `version_code`-Eingabe) das
-signierte APK und hängt es samt `SHA256SUMS` ans Forgejo-Release — Aras zieht es
-zum Sideload-Test aufs Handy (stückweise, Aras 497h). Build per SSH auf dem
-Server über `desktop/android-release.sh`: setzt `versionCode` in
-`tauri.android.conf.json` (Env `AREGOLAND_VERSION_CODE`), erzeugt `gen/android`
-frisch, baut das Icon-Set, injiziert die Release-Signierung (Keystore aus
-`secrets/keystore.env`) ins generierte `app/build.gradle.kts` und lädt das
-`*-universal-release.apk` hoch. Kein Play-Console-Auto-Upload (interne
-Testphase; Aras lädt selbst — Dev-Job = Bauen + Release). Einziger
-Android-Build-Workflow ist `android-tauri-release.yml`; die frühere
-Kotlin-Eigenbau-Hülle samt ihrer Workflows ist entfernt (Aufgabe 508p).
+`android-tauri-v*` (oder `workflow_dispatch` mit `version_code`-Eingabe)
+signiertes AAB **und** APK (`AREGOLAND_ANDROID_FORMATS=aab,apk`) und hängt sie
+samt `SHA256SUMS` ans Forgejo-Release. Build per SSH auf dem Bau-Server über
+`desktop/android-release.sh`: setzt `versionCode`/`versionName` in
+`tauri.android.conf.json` bzw. `tauri.conf.json` (versionName aus dem Tag),
+baut das Web-Bundle (`vite build → dist/`) für die eingebettete Hülle, erzeugt
+`gen/android` frisch, baut das Icon-Set, injiziert die Release-Signierung
+(Keystore aus `secrets/keystore.env`) ins generierte `app/build.gradle.kts` und
+lädt die Artefakte hoch. Danach lädt derselbe Lauf das AAB automatisch in den
+Play-Track `internal` (Dienstkonto `secrets/play-service-account.json`, Aufgabe
+658/659; fehlt der Schlüssel, wird sauber übersprungen). Angestoßen wird ein
+Release über `desktop/android-next-release.sh` (nächster `0.0.x`-Tag +
+versionCode +1). Einziger Android-Build-Workflow ist
+`android-tauri-release.yml`; die frühere Kotlin-Eigenbau-Hülle samt ihrer
+Workflows ist entfernt (Aufgabe 508p).
 
 `DESKTOP_PLATFORMS` wählt die Plattformen (Komma-Liste aus `windows`, `linux`).
 Der Skript-Default ist `windows`; die beiden CI-Workflows (`desktop-release.yml`
