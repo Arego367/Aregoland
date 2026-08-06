@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Utensils, Trash2 } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import TextField from "./TextField";
 import type { Recipe, RecipeIngredient } from "@/app/types";
 import {
@@ -135,13 +136,11 @@ function RecipeForm({
             </div>
           </div>
         ))}
-        <button
-          type="button"
+        <AddEntryButton
+          size="sm"
+          label={t("cookbook.ingredientAdd")}
           onClick={addIngredientRow}
-          className="w-full min-h-[44px] py-2 rounded-lg border border-dashed border-line text-fg-muted hover:text-fg text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          + {t("cookbook.ingredientAdd")}
-        </button>
+        />
       </div>
 
       <div className="flex gap-2 pt-1">

@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { ShoppingCart, Check, PackageCheck, Trash2, X, Plus, Store, Users, UserPlus } from "lucide-react";
 import { EntityManagerSheet } from "./EntityManagerSheet";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import TextField from "./TextField";
 import type { ShoppingItem, ShoppingMember } from "@/app/types";
 import {
@@ -285,15 +286,16 @@ function ShareSection({ myDeviceId }: { myDeviceId: string }) {
             </span>
           );
         })}
-        <button
-          type="button"
-          onClick={() => setPickerOpen((v) => !v)}
+        {/* Steht als Chip zwischen den Namens-Chips — darum nicht über die
+            ganze Breite und rund wie sie (0.1.49 + `rounded-full`). */}
+        <AddEntryButton
+          block={false}
+          className="rounded-full text-sm"
+          icon={UserPlus}
+          label={t("shopping.shareAdd")}
           aria-expanded={pickerOpen}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full border border-dashed border-line text-sm text-fg-muted hover:text-accent hover:border-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-        >
-          <UserPlus size={16} aria-hidden="true" />
-          {t("shopping.shareAdd")}
-        </button>
+          onClick={() => setPickerOpen((v) => !v)}
+        />
       </div>
       {others.length === 0 && !pickerOpen && (
         <p className="text-xs text-fg-muted px-1 mt-2">{t("shopping.shareNobody")}</p>

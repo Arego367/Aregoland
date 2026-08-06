@@ -11,6 +11,9 @@ import React from 'react';
 import TaskEditorModal from '@/app/components/TaskEditorModal';
 import TaskListEditorModal from '@/app/components/TaskListEditorModal';
 import IcsExportModal from '@/app/components/IcsExportModal';
+import IcsImportModal from '@/app/components/IcsImportModal';
+import CookbookManager from '@/app/components/CookbookManager';
+import ShoppingListManager from '@/app/components/ShoppingListManager';
 import SlotRequestForm from '@/app/components/SlotRequestForm';
 import SlotPickerModal from '@/app/components/SlotPickerModal';
 import WeekPlanDialog from '@/app/components/WeekPlanDialog';
@@ -75,6 +78,25 @@ export const CASES: AuditCases = {
   'alltag/kalender-ausfuhr': {
     deck: '912',
     render: () => React.createElement(IcsExportModal, { onClose: NOOP } as never),
+  },
+  // Die Ablege-Flaeche der ICS-Einfuhr — die einzige Stelle mit
+  // `form="drop"` am Anlege-Knopf (0.1.49). Sie traegt zwei Textzeilen auf
+  // einer getoenten Flaeche; ob die zweite Zeile den Kontrast noch haelt, sieht
+  // man nur am gerenderten Blatt.
+  'alltag/kalender-einfuhr': {
+    deck: '912',
+    render: () => React.createElement(IcsImportModal, { onImport: NOOP, onClose: NOOP } as never),
+  },
+  // Kochbuch und Einkaufsliste tragen den Anlege-Knopf in seiner kleinen Form
+  // (Zutat anhaengen) und als Chip zwischen Namens-Chips (Teilen).
+  'alltag/kochbuch': {
+    deck: '912',
+    open: ['button:has-text("Rezept")'],
+    render: () => React.createElement(CookbookManager, { onClose: NOOP } as never),
+  },
+  'alltag/einkaufsliste': {
+    deck: '912',
+    render: () => React.createElement(ShoppingListManager, { onClose: NOOP } as never),
   },
   'alltag/termin-anfrage': {
     deck: '912',

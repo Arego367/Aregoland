@@ -19,6 +19,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, Ca
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
 import Tabs from "./Tabs";
@@ -6405,10 +6406,7 @@ function BlockTypeManager({
               </div>
             );
           })}
-          <button onClick={startNew}
-            className="w-full mt-2 py-2 rounded-xl border border-dashed border-line text-sm font-bold text-fg-muted hover:text-fg hover:border-line focus-visible:ring-2 focus-visible:ring-accent flex items-center justify-center gap-1.5">
-            <Plus size={14} aria-hidden="true" /> {t('calendar.addType')}
-          </button>
+          <AddEntryButton className="mt-2" label={t('calendar.addType')} onClick={startNew} />
         </div>
       ) : (
         <div className="space-y-4">

@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Upload, X, FileText, Check } from "lucide-react";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
+import { cn } from "./ui/utils";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import type { CalendarEvent } from "@/app/types";
 import { parseIcs } from "@/app/lib/ics-import";
@@ -118,8 +120,14 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
           <div className="space-y-3">
             <p className="text-sm text-fg-muted">{t("calendar.icsImportIntro")}</p>
 
-            <button
-              type="button"
+            {/* Ablege-Fläche (0.1.49, `form="drop"`). „Datei schwebt darüber"
+                weiß nur diese Stelle — der Zustand kommt darum als Klasse. */}
+            <AddEntryButton
+              form="drop"
+              icon={Upload}
+              label={t("calendar.icsImportDrop")}
+              hint={t("calendar.icsImportPickHint")}
+              className={cn("cursor-pointer", dragActive && "border-accent bg-accent-soft")}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragActive(true);
@@ -127,17 +135,7 @@ export default function IcsImportModal({ onImport, onClose }: Props) {
               onDragLeave={() => setDragActive(false)}
               onDrop={onDrop}
               onClick={() => fileInputRef.current?.click()}
-              aria-label={t("calendar.icsImportDrop")}
-              className={`w-full flex flex-col items-center justify-center gap-2 px-6 py-10 rounded-2xl border-2 border-dashed cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                dragActive
-                  ? "border-accent bg-accent-soft"
-                  : "border-line hover:border-line bg-surface"
-              }`}
-            >
-              <Upload size={32} className="text-fg-muted" aria-hidden="true" />
-              <p className="text-sm font-medium text-fg-muted">{t("calendar.icsImportDrop")}</p>
-              <p className="text-xs text-fg-muted">{t("calendar.icsImportPickHint")}</p>
-            </button>
+            />
             <input
               ref={fileInputRef}
               type="file"

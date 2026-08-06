@@ -3,6 +3,7 @@ import { Plus, type LucideIcon } from "lucide-react";
 import { cn } from "./ui/utils";
 
 export type AddEntryButtonSize = "sm" | "md";
+export type AddEntryButtonForm = "row" | "drop";
 
 interface AddEntryButtonProps
   extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "children"> {
@@ -16,6 +17,15 @@ interface AddEntryButtonProps
    * nebeneinander stehen. Beide halten das 44-px-Tap-Ziel (EAA).
    */
   size?: AddEntryButtonSize;
+  /**
+   * `row` (Default) ist die Zeile: Symbol und Aufschrift nebeneinander.
+   * `drop` ist die hohe Ablege-Fläche für einen Datei-Wurf — dieselbe
+   * gestrichelte Karte, nur gestapelt, mit großem Symbol und Platz zum
+   * Fallenlassen. `size` wirkt dort nicht.
+   */
+  form?: AddEntryButtonForm;
+  /** Zweite, leisere Zeile unter der Aufschrift. Nur bei `form="drop"`. */
+  hint?: string;
   /** Volle Breite. Default an; aus, wenn mehrere nebeneinander stehen. */
   block?: boolean;
   /**
@@ -36,6 +46,12 @@ const SIZE: Record<AddEntryButtonSize, string> = {
 
 const ICON_SIZE: Record<AddEntryButtonSize, number> = { sm: 14, md: 18 };
 
+// Die Ablege-Fläche: gestapelt, hoch genug zum Zielen mit der Maus, Symbol in
+// Wurf-Größe. Zweiter Rand-Strich (`border-2`), weil eine gestrichelte Linie
+// über diese Fläche sonst kaum noch zu sehen ist.
+const DROP = "flex-col min-h-[44px] px-6 py-10 text-sm rounded-2xl gap-2 border-2";
+const DROP_ICON = 32;
+
 /**
  * Der gestrichelte „+ hinzufügen"-Knopf — das Anlege-Muster (0.4) als Baustein.
  * Steht dauerhaft sichtbar unter dem Bereich, den er füllt, und öffnet direkt
@@ -53,12 +69,28 @@ const ICON_SIZE: Record<AddEntryButtonSize, number> = { sm: 14, md: 18 };
  * `hover:border-line` auf sich selbst und `hover:bg-surface` auf eine Fläche,
  * die schon `bg-surface` war — drei Klassen, die zusammen gar keine
  * Rückmeldung gaben (0.1.7).
+ *
+ * `form="drop"` ist dieselbe Karte als Ablege-Fläche (ICS-Einfuhr): gestapelt,
+ * großes Symbol, optionale zweite Zeile. Den Zustand „Datei schwebt darüber"
+ * setzt der Aufrufer per `className` — das weiß nur er.
  */
 const AddEntryButton = forwardRef<HTMLButtonElement, AddEntryButtonProps>(
   function AddEntryButton(
-    { label, icon: Icon = Plus, size = "md", block = true, ariaLabel, className, type, ...rest },
+    {
+      label,
+      icon: Icon = Plus,
+      size = "md",
+      form = "row",
+      hint,
+      block = true,
+      ariaLabel,
+      className,
+      type,
+      ...rest
+    },
     ref,
   ) {
+    const drop = form === "drop";
     return (
       <button
         ref={ref}
@@ -70,13 +102,14 @@ const AddEntryButton = forwardRef<HTMLButtonElement, AddEntryButtonProps>(
           "hover:bg-accent-soft transition-colors",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
           "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent",
-          SIZE[size],
+          drop ? DROP : SIZE[size],
           block && "w-full",
           className,
         )}
         {...rest}
       >
-        <Icon size={ICON_SIZE[size]} aria-hidden="true" /> {label}
+        <Icon size={drop ? DROP_ICON : ICON_SIZE[size]} aria-hidden="true" /> {label}
+        {drop && hint && <span className="text-xs font-normal text-fg-muted">{hint}</span>}
       </button>
     );
   },
