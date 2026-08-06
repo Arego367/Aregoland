@@ -38,9 +38,9 @@ Oben in der Tab-Bar stehen drei Tabs nebeneinander: **Monat**, **Tage** und **Al
 
 Pfeile **Vor/Zurück** rechts neben dem Datum oben — in **Monat** blätterst du Monat für Monat, in **Tage** rückt das Raster um die sichtbare Tagespanne weiter. Im **Alltag**-Tab steuerst du den Tag direkt in der Sektionsansicht.
 
-### Heute-Button
+### Zurück zu heute
 
-Der **Heute**-Knopf — eine umrandete Pille in normaler Textfarbe, in der Tab-Zeile zwischen dem Alltag-Tab und dem Datum — springt zum heutigen Datum. Pro Tab leicht unterschiedlich:
+**Heute** steht im Menü hinter deinem Profilbild oben rechts, unten bei den Aktionen dieser Seite. Ein Tipp darauf springt zum heutigen Datum. Pro Tab leicht unterschiedlich:
 
 * **Monat** → springt zum aktuellen Monat
 * **Tage** → springt zum heutigen Tag im Raster (rollend wieder ab heute)
