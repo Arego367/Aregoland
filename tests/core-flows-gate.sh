@@ -1718,6 +1718,26 @@ PLAYWRIGHT_TESTS=(
   # Die drei Specs hier zusammen: ohne WebRTC ~28 s unter Gate-Bedingungen (CI=1),
   # deterministisch — kein Retry noetig.
   tests/lock-screen.spec.ts
+  # SICHERHEIT — der Notausgang aus beiden Sperren oben (1033, R3: die
+  # Notfall-Hilfe ist unantastbar). Die Schwester der beiden Specs davor, und der
+  # Grund, warum sie mitkommt: PIN-Sperre und Gate decken die ganze App zu und
+  # hatten GAR keinen Weg zur Notfall-Hilfe — beim Gate ist das der schaerfste
+  # Fall, denn es sperrt zu, WEIL kein Internet da ist, und eine Telefonnummer
+  # ist genau das, was ohne Internet noch funktioniert. Am Sperrbildschirm mit
+  # Hash-Eingabe gab es einen Knopf, der ins Leere fuehrte: er wechselte auf den
+  # Hilfe-Bildschirm, und der wird INNERHALB der App-Schale gezeichnet, also
+  # unter dem Sperr-Overlay. Der Knopf feuerte brav sein Ereignis, der Nutzer sah
+  # nichts — ein Test auf „wurde ausgeloest" war dabei gruen. Diese Spec prueft
+  # darum, dass die Nummern SICHTBAR sind, dass die Sperre dabei nichts freigibt
+  # (`onUnlock` bleibt ungerufen) und dass der Weg OHNE Netz traegt: nach dem
+  # Mounten wird jede weitere Anfrage abgeschnitten, was dann noch erscheint, lag
+  # schon im Buendel. Ohne WebRTC → ~6 s.
+  #
+  # Gegenproben vor dem Eintragen (jedes Mal wie erwartet): Knopf im Ziffern-Pad
+  # entfernt → genau der eine Fall rot, die vier anderen gruen; Knopf im Gate
+  # entfernt → dessen drei rot, die PIN-Faelle gruen; das gemeinsame Panel auf
+  # `return null` → alle 5 rot; zurueckgedreht → alle 5 gruen.
+  tests/lock-emergency.spec.ts
   # SICHERHEIT — die Seite, auf der die Sperre ANGEHT (1016). Ohne sie deckte das
   # Gate nur die Tuer und nicht das Schloss: hier werden PIN und Biometrie gesetzt.
   # Beide Bruchrichtungen sind still und beide sind teuer — „der Nutzer glaubt, er

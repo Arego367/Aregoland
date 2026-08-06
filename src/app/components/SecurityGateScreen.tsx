@@ -1,8 +1,12 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { WifiOff, ShieldAlert } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SecurityGateReason } from "@/app/hooks/use-security-gate";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
+import LockEmergencyPanel, {
+  LockEmergencyButton,
+  LOCK_EMERGENCY_TITLE_ID,
+} from "./LockEmergencyPanel";
 
 /**
  * Sicherheits-Gate-Bildschirm (Aufgabe 574e, Schalter 1).
@@ -14,6 +18,13 @@ import { useFocusTrap } from "@/app/hooks/use-focus-trap";
  *
  * Liegt als `fixed`-Vollbild außerhalb der App-Schale → rückt sich per
  * `safe-area` selbst um die System-Streifen ein (0 App Modul.md 0.3).
+ *
+ * Der Weg zur Notfall-Hilfe steht auch hier (0 App Modul.md 0.27, R3) — und
+ * gerade hier zählt er am meisten: Dieser Bildschirm sperrt zu, WEIL keine
+ * Verbindung besteht, und eine Telefonnummer ist genau das, was ohne Internet
+ * noch funktioniert. Bis 1033c gab es von hier gar keinen Weg dorthin, auch
+ * keinen kaputten. Die Liste liegt lokal (`emergencyContacts.ts`) und wird IN
+ * dieser Überlagerung gezeigt, ohne dass das Gate beiseite tritt.
  *
  * NICHT zuständig für `stale-contact-eudi` (1011c): die eskalierte Tage-Sperre
  * hebt sich gerade NICHT von selbst, sie will den EUDI-Hash. Dafür rendert
@@ -45,6 +56,7 @@ const REASONS: Record<SelfHealingReason, { Icon: LucideIcon; title: string; body
 export default function SecurityGateScreen({ reason }: Props) {
   const { Icon, title, body } = REASONS[reason];
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [emergency, setEmergency] = useState(false);
 
   // EAA (Aufgabe 574o): echter Focus-Trap zu `aria-modal`. Das Gate hat selbst
   // kein fokussierbares Element — ohne JS-Trap könnte der Tastatur-Fokus per Tab
@@ -60,33 +72,43 @@ export default function SecurityGateScreen({ reason }: Props) {
       className="fixed inset-0 z-[75] bg-background flex items-center justify-center safe-area focus:outline-none"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="security-gate-title"
-      aria-describedby="security-gate-body"
+      aria-labelledby={emergency ? LOCK_EMERGENCY_TITLE_ID : "security-gate-title"}
+      aria-describedby={emergency ? undefined : "security-gate-body"}
     >
-      <div className="bg-surface border border-line rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
-        <div className="flex flex-col items-center">
-          <div className="bg-warning-soft p-3 rounded-2xl text-warning mb-3" aria-hidden="true">
-            <Icon size={28} />
-          </div>
-          <h2 id="security-gate-title" className="text-lg font-bold text-fg">
-            {title}
-          </h2>
-          <p id="security-gate-body" className="text-sm text-fg-muted mt-2 leading-relaxed">
-            {body}
-          </p>
-          <div
-            className="mt-4 flex items-center justify-center gap-2 text-xs text-fg-muted"
-            role="status"
-            aria-live="polite"
-          >
-            <span
-              className="inline-block w-2 h-2 rounded-full bg-warning animate-pulse motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-            <span>Warte auf Verbindung…</span>
+      {emergency ? (
+        <LockEmergencyPanel onBack={() => setEmergency(false)} />
+      ) : (
+        <div className="bg-surface border border-line rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
+          <div className="flex flex-col items-center">
+            <div className="bg-warning-soft p-3 rounded-2xl text-warning mb-3" aria-hidden="true">
+              <Icon size={28} />
+            </div>
+            <h2 id="security-gate-title" className="text-lg font-bold text-fg">
+              {title}
+            </h2>
+            <p id="security-gate-body" className="text-sm text-fg-muted mt-2 leading-relaxed">
+              {body}
+            </p>
+            <div
+              className="mt-4 flex items-center justify-center gap-2 text-xs text-fg-muted"
+              role="status"
+              aria-live="polite"
+            >
+              <span
+                className="inline-block w-2 h-2 rounded-full bg-warning animate-pulse motion-reduce:animate-none"
+                aria-hidden="true"
+              />
+              <span>Warte auf Verbindung…</span>
+            </div>
+
+            {/* Der einzige Knopf auf diesem Bildschirm — hier gibt es sonst
+                nichts zu bedienen. Damit bekommt der Fokus-Trap oben auch ein
+                Ziel: bisher hielt er den Tabulator auf einer Fläche fest, auf der
+                gar nichts fokussierbar war. */}
+            <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-5" />
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

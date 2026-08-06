@@ -11,6 +11,10 @@ import {
 import { recoverAppLockByEudiHash } from "@/app/auth/app-lock-recovery";
 import Button from "./Button";
 import TextField from "./TextField";
+import LockEmergencyPanel, {
+  LockEmergencyButton,
+  LOCK_EMERGENCY_TITLE_ID,
+} from "./LockEmergencyPanel";
 
 /**
  * App-Sperre-Bildschirm (Aufgabe 1258 Sub c).
@@ -20,6 +24,13 @@ import TextField from "./TextField";
  * (sofern eingeschaltet). Erfolgreiche Entsperrung ruft `onUnlock()`.
  *
  * Alle sichtbaren Texte und aria-Labels liegen unter i18n `appLock.*`.
+ *
+ * Der Weg zur Notfall-Hilfe steht in BEIDEN Ansichten — PIN-Pad und
+ * EUDI-Wiederherstellung (0 App Modul.md 0.27, R3). Diese Sperre deckt die
+ * ganze App zu und hatte bis 1033c gar keinen Weg dorthin, auch keinen kaputten:
+ * wer seine PIN vergessen hat und den Hash nicht zur Hand, saß vor einer Wand.
+ * Geöffnet wird die Liste IN dieser Überlagerung (`LockEmergencyPanel`), auf
+ * derselben Ebene — die Sperre tritt dabei nicht beiseite und gibt nichts frei.
  */
 interface Props {
   onUnlock: () => void;
@@ -40,6 +51,11 @@ export default function LockScreen({ onUnlock }: Props) {
   const [recoveryHash, setRecoveryHash] = useState("");
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
+
+  // Notfall-Hilfe (0.27). Liegt neben `recovery`, weil beide dasselbe tun: den
+  // Inhalt dieser Überlagerung tauschen. Der PIN-Stand bleibt dabei stehen —
+  // die Sperre wird nicht abgebaut, nur anders bemalt.
+  const [emergency, setEmergency] = useState(false);
 
   const tryBiometric = async () => {
     if (busy) return;
@@ -133,6 +149,24 @@ export default function LockScreen({ onUnlock }: Props) {
 
   const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
+  // Vor beiden Ansichten: die Notfall-Hilfe deckt die Sperre nicht ab, sie IST
+  // die Sperre — gleiche Ebene (`z-[80]`), gleiche Vollbild-Fläche, kein
+  // Bildschirm-Wechsel. Zurück führt der Knopf im Panel auf die Ansicht, aus der
+  // sie geöffnet wurde (PIN-Pad oder Wiederherstellung, beide Zustände stehen
+  // noch).
+  if (emergency) {
+    return (
+      <div
+        className="fixed inset-0 z-[80] bg-background flex items-center justify-center safe-area"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={LOCK_EMERGENCY_TITLE_ID}
+      >
+        <LockEmergencyPanel onBack={() => setEmergency(false)} />
+      </div>
+    );
+  }
+
   if (recovery) {
     return (
       <div
@@ -194,6 +228,11 @@ export default function LockScreen({ onUnlock }: Props) {
             <ArrowLeft size={18} aria-hidden="true" />
             <span>{t("appLock.recoveryBack")}</span>
           </Button>
+
+          {/* Auch hier, nicht nur im PIN-Pad: wer bis zur Wiederherstellung
+              durchgeklickt ist, kommt gerade nicht in die App — und das ist der
+              Moment, in dem eine Telefonnummer zählt (R3). */}
+          <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-2" />
         </div>
       </div>
     );
@@ -318,6 +357,8 @@ export default function LockScreen({ onUnlock }: Props) {
         >
           {t("appLock.lockedOut")}
         </Button>
+
+        <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-2" />
       </div>
     </div>
   );
