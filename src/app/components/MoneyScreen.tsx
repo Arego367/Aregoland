@@ -173,16 +173,17 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               bestätigten Gerät sitzt. */}
           <DeviceConfirmBanner />
 
-          {/* Stand des Bereichs, bevor irgendetwas anderes kommt: hier wird
-              gerade nicht weitergebaut. Neutraler Ton — eine Einordnung, kein
-              Hinweis, den man befolgen müsste. */}
-          <NoticeBox tone="info" icon={<Info size={14} />}>
-            {t("money.devPausedNotice")}
-          </NoticeBox>
-
           {/* Freiwilligkeit ganz oben — niemand muss hier etwas tun. */}
           <NoticeBox tone="accent">
             {t("money.voluntaryNotice")}
+          </NoticeBox>
+
+          {/* Direkt darunter, woran der Bereich ist: hier wird gerade nicht
+              weitergebaut. Neutraler Ton — eine Einordnung, kein Hinweis, den
+              man befolgen müsste. Reihenfolge wie in der Anleitung
+              (`9 Geld Bedienung.md`): erst freiwillig, dann der Stand. */}
+          <NoticeBox tone="info" icon={<Info size={14} />}>
+            {t("money.devPausedNotice")}
           </NoticeBox>
 
           {/* Leitsatz in einfachem Deutsch. */}

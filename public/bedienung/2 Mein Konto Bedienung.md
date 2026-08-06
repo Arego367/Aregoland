@@ -331,7 +331,7 @@ Es gibt **keine Backup-Datei** und **kein Backup-Passwort**. Du musst nichts anl
 
 * **Automatischer Abgleich** — läuft immer, ohne Schalter, ohne Einrichten. Deine Geräte gleichen sich von selbst ab. Solange **ein** Gerät da ist, ist alles da.
 * **Deine Geräte** — jedes mit einer Rolle: Hauptgerät, Dauer-Sicherung oder Abbild. Umbenennen und einzelne entfernen. (Das Hauptgerät wählt die App automatisch — das älteste Gerät; einen „Hauptgerät wechseln"-Knopf gibt es nicht mehr.)
-* **Zusätzliche Sicherung** — eine Frage, drei Antworten: **ein eigenes Gerät** (ein PC hält dauerhaft alles — souverän und kostenlos), **eine Cloud** (immer erreichbar, z.B. dein eigener Speicher bei Hetzner) oder **nichts, nur Abgleich**. Der Abgleich läuft so oder so.
+* **Zusätzliche Sicherung** — eine Frage, drei Antworten: **ein eigenes Gerät** (ein PC hält dauerhaft alles — alles bleibt bei dir), **eine Cloud** (immer erreichbar, z.B. dein eigener Speicher bei Hetzner) oder **nichts, nur Abgleich**. Der Abgleich läuft so oder so.
 * **Umfang** — was gesichert wird. Eine Zeile pro Kachel (siehe unten).
 
 **Was gesichert wird: eine Zeile pro Kachel**

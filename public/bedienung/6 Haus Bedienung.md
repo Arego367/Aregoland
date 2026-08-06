@@ -62,14 +62,6 @@ Du bist automatisch der **Gründer**.
 
 **Jedes Haus entsteht mit den strengsten Schutz-Schaltern:** FSK 18, nur Spitznamen erlaubt, FSK-Schutz und Anzeigename-Schutz immer an. Möchtest du einen Schalter lockern (Haus für jüngere Nutzer öffnen, Klarnamen erlauben, FSK-Schutz ausschalten), gehst du **nach dem Erstellen** in den Haus-Einstellungen den Antrags-Pfad **„Schutz-Schalter beantragen"** (siehe unten). Eine direkte Lockerung beim Anlegen ist bewusst nicht möglich — das ist das gemeinsame Schutzschild für Kinder.
 
-### Was ein Haus kostet
-
-**Nichts.** Ein eigenes Haus zu gründen und zu betreiben ist kostenlos — keine Monatsgebühr, keine Probezeit, kein Aufladen. Dein Haus wird nicht gesperrt oder gelöscht, weil etwas nicht bezahlt wurde. Es gibt nichts, was du dafür tun musst.
-
-Das gilt, solange die Serverkosten gedeckt sind. Sollte das eines Tages nicht mehr reichen, kommt ein Abo — dann sagen wir rechtzeitig Bescheid.
-
-Wer die Serverkosten freiwillig mittragen möchte, findet im Geld-Bereich eine Konto-Nummer zum Überweisen: `Bedienung/9 Geld Bedienung.md`. Das ist eine reine Spende — sie schaltet nichts frei und ändert nichts an deinem Haus.
-
 ### Schutz-Schalter beantragen
 
 In den Haus-Einstellungen → **„Schutz-Schalter beantragen"**. Das Formular fragt: **Welcher Schalter?** (FSK-Stufe senken / FSK-Modul ausschalten), **Gewünschter Wert** (FSK 6 / 12 / 16), **Name der Institution**, **Webseite**, **Offizielle E-Mail**, **Begründung** — dann **„Antrag absenden"**. Aregoland prüft jeden Antrag von Hand (das Team sieht ihn sich an). Wird ein gelockerter Schutz 30 Tage nicht bestätigt, fällt das Haus automatisch auf FSK 18 zurück.
@@ -263,7 +255,7 @@ Einstellungen → **„Haus löschen"** (nur Gründer). Mehrstufige Bestätigung
 
 ### Aregoland in Zahlen anschauen (Transparenz)
 
-Im **Aregoland-Haus** (ganz oben in deiner Haus-Liste) gibt es die Kachel **„Transparenz"**. Tipp drauf — du siehst die aktuellen Zahlen: wie viele Geräte-IDs es gibt, wie viele EUDI-Hashes verknüpft sind, wie viele **Räume** aktiv sind und was die Server kosten. Die Abo-Zahl und die Einnahmen-Schätzung stehen auf 0 — es gibt keine Abos mehr, Aregoland ist kostenlos. Unten steht „Stand vom XX.XX.XXXX · Aktualisierung 1× pro Stunde".
+Im **Aregoland-Haus** (ganz oben in deiner Haus-Liste) gibt es die Kachel **„Transparenz"**. Tipp drauf — du siehst die aktuellen Zahlen: wie viele Geräte-IDs es gibt, wie viele EUDI-Hashes verknüpft sind, wie viele **Räume** aktiv sind und was die Server kosten. Unten steht „Stand vom XX.XX.XXXX · Aktualisierung 1× pro Stunde".
 
 Datenschutz-Hinweis: Solange eine Kategorie weniger als 10 Einträge hat, steht dort „weniger als 10" statt der exakten Zahl. Das schützt einzelne Personen davor, durch die Zahlen wiedererkannt zu werden — gerade während Aregoland in der Solo-Phase ist.
 
@@ -297,9 +289,6 @@ Das Haus ist die Außen-Klammer (Mitglieder, Rollen, FSK). Räume sind die Berei
 
 Kann jedes Haus öffentlich werden?
 Ja, der Gründer kann „Öffentlich auffindbar" anschalten. Default ist privat. Privates Haus = nur per Einladung.
-
-Was kostet ein Haus?
-Nichts. Häuser sind kostenlos — keine Monatsgebühr, keine Probezeit, keine Sperre und keine Löschung wegen Nichtzahlung. Details oben unter „Was ein Haus kostet".
 
 Was ist der Unterschied zwischen Gründer und Admin?
 Beide haben technisch dieselben Rechte. Gründer ist der Schöpfer des Hauses (unveränderlich, außer Übergabe). Es gibt nur **einen** Gründer, aber mehrere Admins.
