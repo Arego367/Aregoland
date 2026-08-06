@@ -9,6 +9,7 @@ import {
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
 import { recoverAppLockByEudiHash } from "@/app/auth/app-lock-recovery";
+import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
 import TextField from "./TextField";
 import LockEmergencyPanel, {
@@ -31,6 +32,16 @@ import LockEmergencyPanel, {
  * wer seine PIN vergessen hat und den Hash nicht zur Hand, saß vor einer Wand.
  * Geöffnet wird die Liste IN dieser Überlagerung (`LockEmergencyPanel`), auf
  * derselben Ebene — die Sperre tritt dabei nicht beiseite und gibt nichts frei.
+ *
+ * ── Ein Overlay, drei Inhalte ────────────────────────────────────────────────
+ * Alle drei Ansichten (Ziffern-Pad, EUDI-Wiederherstellung, Notfall-Hilfe)
+ * teilen sich EIN `fixed inset-0`-Element; getauscht wird nur, was darin steht.
+ * Das ist die Bedingung dafür, dass die Fokus-Falle trägt: sie merkt sich beim
+ * Mounten IHREN Container, und der Hook läuft bei einem Ansichts-Wechsel nicht
+ * neu. Drei eigene Container (früherer Stand) hätten den Trap auf einem längst
+ * abgehängten Element zurückgelassen — er hielte den Tabulator dann nirgends
+ * mehr. Gleiche Bauweise wie `AccountLockedModal` und `SecurityGateScreen`
+ * (0 App Modul.md 0.1.51).
  */
 interface Props {
   onUnlock: () => void;
@@ -44,6 +55,21 @@ export default function LockScreen({ onUnlock }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const bioAutoTried = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Sperr-Integrität + EAA (Aufgabe 1036): Das Overlay deckt die App optisch zu,
+  // die App darunter bleibt aber im DOM. `aria-modal` sagt nur der Sprachausgabe,
+  // was sie überspringen soll — den Tabulator hält es nicht auf. Ohne Trap lief
+  // der Fokus vom Ziffern-Pad weiter in die gesperrte App: gemessen wanderte er
+  // nach der letzten Zeile des Pads auf einen Knopf HINTER der Sperre. Wer mit
+  // der Tastatur arbeitet, bediente damit weiter, was die Sperre zuhält — die
+  // Sperre war ein Vorhang. Derselbe Trap sichert `AccountLockedModal` und
+  // `SecurityGateScreen`.
+  //
+  // Steht VOR dem Biometrie-Effekt, damit der Fokus im ersten Durchgang auf den
+  // noch bedienbaren Biometrie-Knopf fällt (der Auto-Versuch stellt ihn danach
+  // kurz auf `disabled`; der Trap holt den Fokus beim nächsten Tab zurück).
+  useFocusTrap(dialogRef);
 
   // Aufgabe 316b: Wiederherstellungs-Pfad für Aussperrer (PIN vergessen, keine
   // Biometrie). Eigentümer-Nachweis über den EUDI-Hash hebt die Sperre auf.
@@ -149,32 +175,30 @@ export default function LockScreen({ onUnlock }: Props) {
 
   const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
-  // Vor beiden Ansichten: die Notfall-Hilfe deckt die Sperre nicht ab, sie IST
-  // die Sperre — gleiche Ebene (`z-[80]`), gleiche Vollbild-Fläche, kein
-  // Bildschirm-Wechsel. Zurück führt der Knopf im Panel auf die Ansicht, aus der
-  // sie geöffnet wurde (PIN-Pad oder Wiederherstellung, beide Zustände stehen
-  // noch).
-  if (emergency) {
-    return (
-      <div
-        className="fixed inset-0 z-[80] bg-background flex items-center justify-center safe-area"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={LOCK_EMERGENCY_TITLE_ID}
-      >
+  // Ein Overlay für alle drei Ansichten (siehe Kopf): gleiche Ebene (`z-[80]`),
+  // gleiche Vollbild-Fläche, gleiche Fokus-Falle. Die Notfall-Hilfe deckt die
+  // Sperre nicht ab, sie IST die Sperre; zurück führt der Knopf im Panel auf die
+  // Ansicht, aus der sie geöffnet wurde (PIN-Pad oder Wiederherstellung, beide
+  // Zustände stehen noch). Beschriftet wird der Dialog von der Überschrift, die
+  // gerade wirklich im DOM steht — sonst zeigt `aria-labelledby` ins Leere.
+  return (
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-[80] bg-background flex items-center justify-center safe-area focus:outline-none"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={
+        emergency
+          ? LOCK_EMERGENCY_TITLE_ID
+          : recovery
+            ? "app-lock-recovery-title"
+            : "app-lock-title"
+      }
+    >
+      {emergency ? (
         <LockEmergencyPanel onBack={() => setEmergency(false)} />
-      </div>
-    );
-  }
-
-  if (recovery) {
-    return (
-      <div
-        className="fixed inset-0 z-[80] bg-background flex items-center justify-center safe-area"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="app-lock-recovery-title"
-      >
+      ) : recovery ? (
         <div className="bg-background border border-line rounded-2xl p-6 w-full max-w-sm shadow-2xl">
           <div className="flex flex-col items-center text-center mb-5">
             <div className="bg-accent-soft p-3 rounded-2xl text-accent mb-3" aria-hidden="true">
@@ -234,132 +258,123 @@ export default function LockScreen({ onUnlock }: Props) {
               Moment, in dem eine Telefonnummer zählt (R3). */}
           <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-2" />
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-[80] bg-background flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="app-lock-title"
-    >
-      <div className="bg-background border border-line rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-        <div className="flex flex-col items-center text-center mb-6">
-          <div className="bg-accent-soft p-3 rounded-2xl text-accent mb-3" aria-hidden="true">
-            <Lock size={26} />
-          </div>
-          <h2 id="app-lock-title" className="text-lg font-bold text-fg">
-            {t("appLock.title")}
-          </h2>
-          <p className="text-sm text-fg-muted mt-1">
-            {t("appLock.subtitle")}
-          </p>
-        </div>
-
-        {bioEnabled && (
-          <Button
-            onClick={tryBiometric}
-            disabled={busy}
-            block
-            className="mb-4"
-            aria-label={t("appLock.unlockBiometric")}
-          >
-            <Fingerprint size={20} aria-hidden="true" />
-            <span>{t("appLock.unlockBiometric")}</span>
-          </Button>
-        )}
-
-        {pinEnabled && (
-          <>
-            {bioEnabled && (
-              <div className="my-3 text-center text-xs text-fg-muted">{t("appLock.orEnterPin")}</div>
-            )}
-            <div
-              className="flex justify-center gap-2 mb-3"
-              role="status"
-              aria-live="polite"
-              aria-label={t("appLock.pinInputAria", { count: pin.length })}
-            >
-              {Array.from({ length: Math.max(pin.length, PIN_MIN_DIGITS) }).map((_, i) => (
-                <span
-                  key={i}
-                  className={`w-3 h-3 rounded-full ${i < pin.length ? "bg-accent" : "bg-surface-2"}`}
-                  aria-hidden="true"
-                />
-              ))}
+      ) : (
+        <div className="bg-background border border-line rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+          <div className="flex flex-col items-center text-center mb-6">
+            <div className="bg-accent-soft p-3 rounded-2xl text-accent mb-3" aria-hidden="true">
+              <Lock size={26} />
             </div>
+            <h2 id="app-lock-title" className="text-lg font-bold text-fg">
+              {t("appLock.title")}
+            </h2>
+            <p className="text-sm text-fg-muted mt-1">
+              {t("appLock.subtitle")}
+            </p>
+          </div>
 
-            <div className="grid grid-cols-3 gap-2">
-              {digits.map((d) => (
+          {bioEnabled && (
+            <Button
+              onClick={tryBiometric}
+              disabled={busy}
+              block
+              className="mb-4"
+              aria-label={t("appLock.unlockBiometric")}
+            >
+              <Fingerprint size={20} aria-hidden="true" />
+              <span>{t("appLock.unlockBiometric")}</span>
+            </Button>
+          )}
+
+          {pinEnabled && (
+            <>
+              {bioEnabled && (
+                <div className="my-3 text-center text-xs text-fg-muted">{t("appLock.orEnterPin")}</div>
+              )}
+              <div
+                className="flex justify-center gap-2 mb-3"
+                role="status"
+                aria-live="polite"
+                aria-label={t("appLock.pinInputAria", { count: pin.length })}
+              >
+                {Array.from({ length: Math.max(pin.length, PIN_MIN_DIGITS) }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`w-3 h-3 rounded-full ${i < pin.length ? "bg-accent" : "bg-surface-2"}`}
+                    aria-hidden="true"
+                  />
+                ))}
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {digits.map((d) => (
+                  <Button
+                    key={d}
+                    variant="secondary"
+                    size="lg"
+                    onClick={() => appendDigit(d)}
+                    disabled={busy}
+                    className="text-xl"
+                    aria-label={t("appLock.digitAria", { digit: d })}
+                  >
+                    {d}
+                  </Button>
+                ))}
+                <div />
                 <Button
-                  key={d}
                   variant="secondary"
                   size="lg"
-                  onClick={() => appendDigit(d)}
+                  onClick={() => appendDigit("0")}
                   disabled={busy}
                   className="text-xl"
-                  aria-label={t("appLock.digitAria", { digit: d })}
+                  aria-label={t("appLock.digitAria", { digit: "0" })}
                 >
-                  {d}
+                  0
                 </Button>
-              ))}
-              <div />
-              <Button
-                variant="secondary"
-                size="lg"
-                onClick={() => appendDigit("0")}
-                disabled={busy}
-                className="text-xl"
-                aria-label={t("appLock.digitAria", { digit: "0" })}
-              >
-                0
-              </Button>
-              <Button
-                variant="secondary"
-                size="lg"
-                onClick={removeDigit}
-                disabled={busy || pin.length === 0}
-                aria-label={t("appLock.deleteDigitAria")}
-              >
-                <Delete size={20} aria-hidden="true" />
-              </Button>
-            </div>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onClick={removeDigit}
+                  disabled={busy || pin.length === 0}
+                  aria-label={t("appLock.deleteDigitAria")}
+                >
+                  <Delete size={20} aria-hidden="true" />
+                </Button>
+              </div>
 
-            <Button
-              onClick={onPinSubmit}
-              disabled={busy || pin.length < PIN_MIN_DIGITS}
-              block
-              className="mt-4"
+              <Button
+                onClick={onPinSubmit}
+                disabled={busy || pin.length < PIN_MIN_DIGITS}
+                block
+                className="mt-4"
+              >
+                {t("appLock.unlock")}
+              </Button>
+            </>
+          )}
+
+          {error && (
+            <p
+              role="alert"
+              className="mt-4 text-sm text-danger text-center"
             >
-              {t("appLock.unlock")}
-            </Button>
-          </>
-        )}
+              {error}
+            </p>
+          )}
 
-        {error && (
-          <p
-            role="alert"
-            className="mt-4 text-sm text-danger text-center"
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={openRecovery}
+            disabled={busy}
+            block
+            className="mt-4 text-fg-muted"
           >
-            {error}
-          </p>
-        )}
+            {t("appLock.lockedOut")}
+          </Button>
 
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={openRecovery}
-          disabled={busy}
-          block
-          className="mt-4 text-fg-muted"
-        >
-          {t("appLock.lockedOut")}
-        </Button>
-
-        <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-2" />
-      </div>
+          <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-2" />
+        </div>
+      )}
     </div>
   );
 }

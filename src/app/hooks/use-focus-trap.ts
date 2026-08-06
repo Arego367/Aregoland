@@ -19,8 +19,10 @@ import { useEffect, type RefObject } from "react";
  *    Element, sonst auf den Container selbst (der braucht dafür `tabIndex={-1}`).
  *    Hat schon etwas darin den Fokus (z.B. ein Feld mit `autoFocus`), bleibt er
  *    dort — sonst risse der Trap den Nutzer aus dem Eingabefeld.
- *  • Tab/Shift+Tab laufen im Kreis. Gibt es nichts Fokussierbares, bleibt der
- *    Fokus auf dem Container.
+ *  • Tab/Shift+Tab laufen im Kreis — auch von einem Element aus, das selbst
+ *    nicht in der Tab-Reihenfolge steht (Container oder angesprungene
+ *    Überschrift). Gibt es nichts Fokussierbares, bleibt der Fokus auf dem
+ *    Container.
  *  • Beim Unmounten geht der Fokus dorthin zurück, wo er herkam.
  *
  * Gefangen wird in der CAPTURE-Phase: so greift der Trap auch dann, wenn ein
@@ -66,6 +68,30 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true):
       if (!node.contains(document.activeElement)) {
         e.preventDefault();
         first.focus();
+        return;
+      }
+      // Der Fokus steht im Overlay, aber auf etwas, das selbst NICHT in der
+      // Tab-Reihenfolge liegt: dem Container (`tabIndex={-1}`) oder einer
+      // Überschrift, die eine Ansicht beim Öffnen anspringt, damit die
+      // Sprachausgabe sie vorliest (`LockEmergencyPanel`). Von dort tabbte der
+      // Browser nach Dokument-Reihenfolge weiter — und weil vor so einer
+      // Überschrift nichts Fokussierbares mehr im Overlay liegt, landete
+      // Shift+Tab auf dem ersten Knopf DAHINTER. Gemessen (Aufgabe 1036):
+      // Notfall-Hilfe öffnen, einmal Shift+Tab, und der Fokus stand auf der
+      // gesperrten App. Die Ränder unten greifen dabei nicht, weil das
+      // fokussierte Element weder `first` noch `last` ist.
+      const active = document.activeElement as HTMLElement;
+      if (!focusable.includes(active)) {
+        e.preventDefault();
+        const following = (el: HTMLElement) =>
+          active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+        const preceding = (el: HTMLElement) =>
+          active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING;
+        const next = e.shiftKey
+          ? [...focusable].reverse().find(preceding)
+          : focusable.find(following);
+        // Nichts davor/danach → im Kreis ans andere Ende.
+        (next ?? (e.shiftKey ? last : first)).focus();
         return;
       }
       if (e.shiftKey && document.activeElement === first) {

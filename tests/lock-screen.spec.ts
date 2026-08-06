@@ -24,6 +24,8 @@ import path from 'node:path';
  *     der Ausgesperrte.
  *   - jedes Bedien-Element trägt einen Screenreader-Namen        → WCAG 4.1.2
  *   - Tap-Ziele mindestens 44×44 px                              → EAA
+ *   - der Tabulator kommt in KEINER der drei Ansichten hinter die Sperre → R5,
+ *     und weil eine durchtabbare Sperre keine ist (Aufgabe 1036)
  *
  * Grenze der Deutsch-Suche: `germanFragments()` kennt nur Deutsch, das in
  * `de.json` steht. Sie schlägt an, wenn ein übersetzter Text wieder fest
@@ -71,7 +73,11 @@ const blankRouted = new WeakSet<Page>();
 
 const de = JSON.parse(
   fs.readFileSync(path.resolve(import.meta.dirname, '../src/i18n/locales/de.json'), 'utf8'),
-) as { appLock: Record<string, string> };
+) as {
+  appLock: Record<string, string>;
+  settings: Record<string, string>;
+  lockEmergency: Record<string, string>;
+};
 
 /**
  * Die literalen Bruchstücke der deutschen appLock-Texte, ohne die
@@ -339,5 +345,140 @@ test.describe('Sperr-Bildschirm — EAA', () => {
     await openRecovery(page);
     // Nachweis-Feld + „App-Sperre entfernen" + „Zurück zur Sperre".
     expectAccessible(await controls(page), 3);
+  });
+});
+
+/**
+ * Die Fokus-Falle (Aufgabe 1036).
+ *
+ * Warum es diese Fälle gibt: Das Overlay deckt die App optisch zu — die App
+ * darunter bleibt aber im DOM und damit per Tabulator erreichbar. `role="dialog"`
+ * und `aria-modal="true"` sagen nur der Sprachausgabe, was sie überspringen soll;
+ * den Tabulator halten sie nicht auf. Gemessen lief der Fokus vom Ziffern-Pad
+ * geradewegs auf einen Knopf HINTER der Sperre weiter: wer mit der Tastatur
+ * arbeitet, bediente damit die App, die die Sperre zuhalten soll. Eine Sperre,
+ * die man durchtabben kann, ist keine — und für Tastatur-Nutzer ist der
+ * Bildschirm ohne Falle ein Irrgarten (R5).
+ *
+ * Gemessen wird gegen echte Köder: zwei Knöpfe im DOM, einer VOR und einer HINTER
+ * dem Overlay. Ohne die Falle fängt der eine den Tabulator vorwärts, der andere
+ * rückwärts ein. Geprüft in allen drei Ansichten — Ziffern-Pad,
+ * EUDI-Wiederherstellung und Notfall-Hilfe —, denn alle drei decken die ganze App
+ * zu. Schwester-Prüfung am `AccountLockedModal`: `last-contact-eudi.spec.ts`.
+ */
+const BEHIND_BEFORE = 'e2e-behind-before';
+const BEHIND_AFTER = 'e2e-behind-after';
+const DIALOG = `${HOST} [role="dialog"]`;
+
+/**
+ * Zwei Köder-Knöpfe außerhalb des Overlays — einer vor, einer hinter ihm im DOM.
+ * Sie stehen für die App, die unter der Sperre weiterlebt. Erst NACH `mount()`
+ * setzen: das `page.goto()` darin räumt den Rumpf leer.
+ */
+async function putButtonsBehind(page: Page): Promise<void> {
+  await page.evaluate(([beforeId, afterId]) => {
+    for (const id of [beforeId, afterId]) document.getElementById(id)?.remove();
+    const before = document.createElement('button');
+    before.id = beforeId;
+    before.textContent = 'app-davor';
+    document.body.insertBefore(before, document.body.firstChild);
+    const after = document.createElement('button');
+    after.id = afterId;
+    after.textContent = 'app-dahinter';
+    document.body.appendChild(after);
+  }, [BEHIND_BEFORE, BEHIND_AFTER]);
+}
+
+/** Wo der Fokus gerade steht — und ob das noch im Sperr-Dialog ist. */
+async function focusNow(page: Page): Promise<{ inside: boolean; who: string }> {
+  return page.evaluate((sel) => {
+    const dialog = document.querySelector(sel);
+    const active = document.activeElement as HTMLElement | null;
+    return {
+      inside: !!active && !!dialog && dialog.contains(active),
+      who:
+        active === document.body
+          ? 'document.body'
+          : `${active?.tagName.toLowerCase() ?? '?'}#${active?.id ?? ''} „${(
+              active?.getAttribute('aria-label') ??
+              active?.textContent ??
+              ''
+            )
+              .trim()
+              .slice(0, 30)}"`,
+    };
+  }, DIALOG);
+}
+
+/**
+ * Erst rückwärts, dann einmal ganz herum: der Fokus muss bei JEDEM Schritt im
+ * Overlay bleiben. 20 Schritte reichen über den längsten Kreis — das Ziffern-Pad
+ * hat 14 Bedien-Elemente.
+ *
+ * Rückwärts steht ZUERST, und das ist kein Schönheitsfehler: direkt nach dem
+ * Öffnen einer Ansicht steht der Fokus ganz vorne (erstes Bedien-Element oder die
+ * angesprungene Überschrift der Notfall-Hilfe) — nur von dort aus stößt Shift+Tab
+ * an den vorderen Rand. Vorwärts zuerst hätte den Fokus mitten in die Liste
+ * geschoben, und in der Notfall-Hilfe mit ihren gut 40 Anlaufstellen wäre danach
+ * kein Rand mehr erreichbar gewesen: der Fall wäre grün geblieben, ohne je etwas
+ * zu messen (genau so lief er in der ersten Gegenprobe).
+ */
+async function expectTabStaysInside(page: Page, label: string): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Shift+Tab');
+    const at = await focusNow(page);
+    expect(at.inside, `Fokus nach ${i + 1}× Shift+Tab außerhalb ${label}: ${at.who}`).toBe(true);
+  }
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab');
+    const at = await focusNow(page);
+    expect(at.inside, `Fokus nach ${i + 1}× Tab außerhalb ${label}: ${at.who}`).toBe(true);
+  }
+}
+
+test.describe('Sperr-Bildschirm — Fokus-Falle', () => {
+  test('Ziffern-Pad: der Tabulator kommt nicht hinter die Sperre', async ({ page }) => {
+    await mount(page, { language: 'de', pin: true });
+    await putButtonsBehind(page);
+
+    // Schon beim Mounten holt die Falle den Fokus herein. Ohne sie stünde er auf
+    // `document.body`, und der erste Tabulator liefe in die App dahinter.
+    const start = await focusNow(page);
+    expect(start.inside, `Fokus nach dem Öffnen der Sperre außerhalb: ${start.who}`).toBe(true);
+
+    await expectTabStaysInside(page, 'des Ziffern-Pads');
+  });
+
+  test('EUDI-Wiederherstellung: der Tabulator kommt nicht hinter die Sperre', async ({ page }) => {
+    await mount(page, { language: 'de', pin: true });
+    await putButtonsBehind(page);
+    await page.getByRole('button', { name: de.appLock.lockedOut }).click();
+    await expect(page.getByText(de.appLock.recoveryTitle)).toBeVisible();
+
+    await expectTabStaysInside(page, 'der Wiederherstellung');
+  });
+
+  test('Notfall-Hilfe: der Tabulator kommt nicht hinter die Sperre', async ({ page }) => {
+    // Der schärfste Fall: die Liste ersetzt den INHALT des Overlays. Ein Trap,
+    // der am ausgetauschten Element hinge, hielte hier gar nichts mehr.
+    await mount(page, { language: 'de', pin: true });
+    await putButtonsBehind(page);
+    await page.getByRole('button', { name: de.settings.accountLockedEmergencyBtn }).click();
+    await expect(page.locator(DIALOG).getByText(de.lockEmergency.title)).toBeVisible();
+
+    await expectTabStaysInside(page, 'der offenen Notfall-Hilfe');
+  });
+
+  test('Biometrie: der Auto-Versuch lässt den Fokus nicht hinter die Sperre', async ({ page }) => {
+    // Beim Mounten läuft der Biometrie-Versuch, und solange er läuft, stehen alle
+    // Knöpfe auf `disabled` — ein fokussierter Knopf verliert dabei den Fokus an
+    // `document.body`. Die Falle muss ihn beim nächsten Tabulator trotzdem
+    // einfangen, sonst reißt genau in diesem Fenster die Sperre auf.
+    await mount(page, { language: 'de', pin: true, biometric: true });
+    await putButtonsBehind(page);
+    // Der Auto-Versuch ist durch, sobald seine Fehlermeldung steht.
+    await expect(page.locator(`${HOST} [role="alert"]`)).toBeVisible();
+
+    await expectTabStaysInside(page, 'der Sperre mit Biometrie');
   });
 });
