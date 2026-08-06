@@ -208,6 +208,32 @@ SMOKE_TESTS=(
   #        Gegenprobe vor dem Eintragen: Auffuellen in src/i18n/i18n.ts
   #        abgeschaltet -> rot (12 gefallen), zurueckgedreht -> gruen.
   tests/plural-forms.smoke.mjs
+  # FESTE ZAHL IN EINER ZAHLFORM (1032) — dasselbe Thema, anderer Fehler: in der
+  #        Einzahl-Form stand die Ziffer fest im Text statt im Platzhalter
+  #        ("1 Eintrag" statt "{{count}} Eintrag"). Auf Deutsch faellt das nie
+  #        auf, weil die Einzahl-Form dort GENAU die 1 meint. In sechs Sprachen
+  #        meint sie mehr: hr/lt/lv/ru/uk nehmen sie fuer jede Zahl auf 1 ausser
+  #        11 (21, 31, 41 ...), sl fuer 1, 101, 201 — dort stand bei 21
+  #        Eintraegen woertlich "1 zapis" auf dem Schirm. Auch das die leise
+  #        Sorte: es fehlt nichts, der Satz ist uebersetzt und grammatisch
+  #        richtig, nur die Zahl darin ist falsch. Und es waechst nach, weil die
+  #        Ziffer in der deutschen Quelle steht und mit abgeschrieben wird.
+  #        Der Test prueft darum zweimal: Regel 1 auf den Dateien (keine feste
+  #        Ziffer in einer Zahlform, alle 27 Sprachen — faengt die Quelle, bevor
+  #        sie sich verteilt) und Regel 2 auf der Laufzeit (was t() liefert,
+  #        zeigt keine andere Zahl als die eingegebene, 119583 Proben in ~1,5 s).
+  #        Eine Ausnahme, mit Grund und auf ihre Zahl beschraenkt: die 7 in
+  #        "{{count}} von 7 Tagen gewaehlt" ist die Woche, nicht die Anzahl.
+  #        Gegenprobe vor dem Eintragen (jedes Mal rot, zurueckgedreht gruen):
+  #        "1 zapis" in hr.json zurueck -> beide Regeln rot (9 Proben:
+  #        21/31/41/51/101/121/201/1001/1021); "1 Eintrag" in de.json zurueck ->
+  #        Regel 1 rot, Regel 2 gruen (dort ist die Ziffer unsichtbar — genau
+  #        darum braucht es die Datei-Regel); "1 Tag" in de.json zurueck ->
+  #        Regel 1 rot (die Zahl steht dort im endungslosen Eintrag); Ausnahme
+  #        auf einen erfundenen Schluessel gedreht -> die 7 rot UND Ausnahme als
+  #        verwaist gemeldet; Begruendung geleert/gekuerzt, Zahlen-Liste geleert
+  #        -> rot.
+  tests/plural-hardcoded-number.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
   #        erschien die Karte "App-Aktualisierung" am Handy, wo das

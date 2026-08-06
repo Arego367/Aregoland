@@ -63,6 +63,7 @@
     "test:help-link": "tsx tests/help-link.smoke.mjs",
     "test:no-price-claims": "tsx tests/no-price-claims.smoke.mjs",
     "test:plural-forms": "tsx tests/plural-forms.smoke.mjs",
+    "test:plural-hardcoded-number": "tsx tests/plural-hardcoded-number.smoke.mjs",
     "test:chat-media-migration": "tsx tests/chat-media-migration.smoke.mjs",
     "test:chat-history-quota": "tsx tests/chat-history-quota.smoke.mjs",
     "test:space-chat-quota": "tsx tests/space-chat-quota.smoke.mjs",
