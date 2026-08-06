@@ -178,22 +178,14 @@ export async function mountSettings(opts: MountOptions): Promise<void> {
   await new Promise((r) => setTimeout(r, 250));
 }
 
-/** Ob der Notfall-Knopf gedrückt wurde — R3 ist der Grund für diesen Merker. */
-let emergencyOpened = false;
-export function wasEmergencyOpened(): boolean {
-  return emergencyOpened;
-}
-
 export async function mountLockedModal(opts: MountOptions): Promise<void> {
   seed(opts);
-  emergencyOpened = false;
   const host = await prepareHost();
   mounted = createRoot(host);
   mounted.render(
     React.createElement(AccountLockedModal, {
       variant: 'stale-contact',
       onUnlock: noop,
-      onOpenEmergencyContacts: () => { emergencyOpened = true; },
     }),
   );
   await new Promise((r) => setTimeout(r, 250));

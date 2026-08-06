@@ -2907,18 +2907,14 @@ export default function App() {
   }, []);
 
   /**
-   * Weg zur Notfall-Hilfe aus einem Sperrbildschirm heraus (R3). Beide Sperren
-   * mit Hash-Eingabe zeigen denselben Knopf — eine Sperre, die sich nicht von
-   * selbst öffnet, darf niemanden von der Notfall-Hilfe abschneiden.
-   *
-   * Bewusst KEIN `useCallback`: `navigateTo` liest `currentScreen`, um das
-   * Rückkehr-Ziel zu merken. Eingefroren zeigte der Knopf irgendwann auf den
-   * Bildschirm von vorhin.
+   * Kein Weg von hier zur Notfall-Hilfe mehr (1033): Der frühere
+   * `openEmergencyContacts()` wechselte auf den Hilfe-Bildschirm — und der wird
+   * INNERHALB der App-Schale gezeichnet, also unter jedem Sperr-Overlay. Wer den
+   * Knopf drückte, sah nichts. Die Sperren zeigen die Anlaufstellen seitdem in
+   * sich selbst (`LockEmergencyPanel`, 0 App Modul.md 0.27) und brauchen von der
+   * App gar nichts dafür — das ist der Punkt: eine Sperre, um die man auf einen
+   * App-Bildschirm herumgehen kann, ist keine.
    */
-  const openEmergencyContacts = () => {
-    navigateTo("help");
-    setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
-  };
 
   // 574g/685: Wächter für die Geräte-Selbstlöschung — immer aktiv. Holt an
   // „jetzt online"-Momenten das signierte Widerruf-Flag und säubert dieses
@@ -3006,7 +3002,6 @@ export default function App() {
         variant="device-removed"
         zClass="z-[90]"
         onUnlock={() => { try { window.location.reload(); } catch { setDeviceLocked(false); } }}
-        onOpenEmergencyContacts={openEmergencyContacts}
       />
     )}
     {appLocked && !deviceLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
@@ -3026,7 +3021,6 @@ export default function App() {
           // Änderungs-Event — das Gate wertet daraufhin neu aus und rendert
           // dieses Overlay nicht mehr. Hier bleibt darum nichts zu tun.
           onUnlock={() => {}}
-          onOpenEmergencyContacts={openEmergencyContacts}
         />
       ) : (
         <SecurityGateScreen reason={securityGate.reason} />
@@ -3070,10 +3064,7 @@ export default function App() {
       <UpdateRequiredScreen />
       <NativeUpdateRequiredScreen />
       {accountLocked && (
-        <AccountLockedModal
-          onUnlock={() => setAccountLocked(false)}
-          onOpenEmergencyContacts={openEmergencyContacts}
-        />
+        <AccountLockedModal onUnlock={() => setAccountLocked(false)} />
       )}
       {currentScreen === "dashboard" && (
         <DashboardScreen

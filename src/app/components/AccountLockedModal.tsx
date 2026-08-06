@@ -1,12 +1,16 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Lock, ShieldCheck, Phone } from "lucide-react";
+import { Lock, ShieldCheck } from "lucide-react";
 import { getEudiHash } from "@/app/auth/identity";
 import { unlockLastContactByEudi } from "@/app/auth/security-lock";
 import { clearDeviceLock } from "@/app/auth/device-lock";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
 import TextField from "./TextField";
+import LockEmergencyPanel, {
+  LockEmergencyButton,
+  LOCK_EMERGENCY_TITLE_ID,
+} from "./LockEmergencyPanel";
 
 /**
  * Aufsperren per EUDI-Hash (Aufgabe 1070 Sub f; 585ah: Trigger neu in
@@ -28,10 +32,13 @@ import TextField from "./TextField";
  *    Erinnerung, keine Funktion (`device-lock.ts`). Aufgehoben über
  *    `clearDeviceLock()`.
  *
- * Der Notfall-Knopf steht in BEIDEN Fällen da. Eine Sperre, die sich nicht mehr
+ * Der Notfall-Knopf steht in ALLEN Fällen da. Eine Sperre, die sich nicht mehr
  * von selbst öffnet, darf niemanden von der Notfall-Hilfe abschneiden — das ist
  * keine Bequemlichkeit, sondern die Bedingung, unter der es diese Sperre
- * überhaupt geben darf.
+ * überhaupt geben darf. Er öffnet die Anlaufstellen IN diesem Overlay
+ * (`LockEmergencyPanel`, 0 App Modul.md 0.27); die Sperre tritt dabei nicht
+ * beiseite. Vorher wechselte er auf den Hilfe-Bildschirm — der liegt unter
+ * diesem Overlay, wer drückte, sah nichts (1033).
  *
  * Privacy: kein Persistenz-Effekt. Die Sperre wird nach erfolgreicher
  * Bestätigung sofort aufgehoben; Identitätsdaten bleiben unverändert lokal.
@@ -49,7 +56,6 @@ interface Props {
    */
   zClass?: string;
   onUnlock: () => void;
-  onOpenEmergencyContacts: () => void;
 }
 
 export const SELF_LOCK_KEY = "aregoland_self_lock";
@@ -70,11 +76,11 @@ export default function AccountLockedModal({
   variant = "self",
   zClass = "z-[70]",
   onUnlock,
-  onOpenEmergencyContacts,
 }: Props) {
   const { t } = useTranslation();
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [emergency, setEmergency] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
 
   // EAA + Sperr-Integrität (1011c): Das Overlay deckt die App optisch zu, die
@@ -126,55 +132,56 @@ export default function AccountLockedModal({
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-labelledby="account-locked-title"
+      aria-labelledby={emergency ? LOCK_EMERGENCY_TITLE_ID : "account-locked-title"}
       className={`fixed inset-0 ${zClass} bg-background flex items-center justify-center safe-area focus:outline-none`}
     >
-      <div className="bg-background border border-warning/30 rounded-2xl p-6 w-full max-w-md shadow-2xl">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="bg-warning-soft p-2 rounded-lg text-warning">
-            <Lock size={22} aria-hidden="true" />
+      {/* Der Inhalt wird getauscht, das Overlay bleibt stehen (0.27): gleiche
+          Ebene, gleiche Fokus-Falle, kein Bildschirm-Wechsel. Die Sperre gibt
+          dabei nichts frei — der Riegel liegt weiter, und zurück führt der
+          Knopf im Panel. */}
+      {emergency ? (
+        <LockEmergencyPanel onBack={() => setEmergency(false)} />
+      ) : (
+        <div className="bg-background border border-warning/30 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="bg-warning-soft p-2 rounded-lg text-warning">
+              <Lock size={22} aria-hidden="true" />
+            </div>
+            <h2 id="account-locked-title" className="text-lg font-bold text-fg">{texts.title}</h2>
           </div>
-          <h2 id="account-locked-title" className="text-lg font-bold text-fg">{texts.title}</h2>
+          <p className="text-sm text-fg-muted mb-2 leading-relaxed">
+            {texts.body}
+          </p>
+          <p className="text-xs text-fg-muted mb-4 leading-relaxed">
+            {texts.hint}
+          </p>
+          {/* Eingabefeld (0.1.37) statt eines rohen Feldes. Das trug `py-2` und blieb
+              damit unter dem Tap-Ziel von 44 px; der Baustein bringt es mit. Die
+              Fehlerzeile gehört ebenfalls ihm — sie ersetzt die Hilfszeile, hängt
+              über `aria-describedby` am Feld und trägt neben der Gefahr-Rolle ein
+              Warn-Zeichen, weil Farbe allein die Bedeutung nie trägt (0.3). */}
+          <TextField
+            ariaLabel={t('settings.accountLockedHashLabel')}
+            value={input}
+            onChange={(v) => { setInput(v); setError(null); }}
+            placeholder={t('settings.accountLockedHashLabel')}
+            error={error ?? undefined}
+            charwise
+            autoFocus
+            className="mb-3"
+          />
+          <div className="flex gap-2">
+            <Button
+              onClick={tryUnlock}
+              disabled={!input.trim()}
+              className="flex-1 bg-warning hover:bg-warning disabled:bg-warning disabled:opacity-40 focus-visible:ring-warning"
+            >
+              <ShieldCheck size={14} aria-hidden="true" /> {t('settings.accountLockedUnlockBtn')}
+            </Button>
+            <LockEmergencyButton onClick={() => setEmergency(true)} className="flex-1" />
+          </div>
         </div>
-        <p className="text-sm text-fg-muted mb-2 leading-relaxed">
-          {texts.body}
-        </p>
-        <p className="text-xs text-fg-muted mb-4 leading-relaxed">
-          {texts.hint}
-        </p>
-        {/* Eingabefeld (0.1.37) statt eines rohen Feldes. Das trug `py-2` und blieb
-            damit unter dem Tap-Ziel von 44 px; der Baustein bringt es mit. Die
-            Fehlerzeile gehört ebenfalls ihm — sie ersetzt die Hilfszeile, hängt
-            über `aria-describedby` am Feld und trägt neben der Gefahr-Rolle ein
-            Warn-Zeichen, weil Farbe allein die Bedeutung nie trägt (0.3). */}
-        <TextField
-          ariaLabel={t('settings.accountLockedHashLabel')}
-          value={input}
-          onChange={(v) => { setInput(v); setError(null); }}
-          placeholder={t('settings.accountLockedHashLabel')}
-          error={error ?? undefined}
-          charwise
-          autoFocus
-          className="mb-3"
-        />
-        <div className="flex gap-2">
-          <Button
-            onClick={tryUnlock}
-            disabled={!input.trim()}
-            className="flex-1 bg-warning hover:bg-warning disabled:bg-warning disabled:opacity-40 focus-visible:ring-warning"
-          >
-            <ShieldCheck size={14} aria-hidden="true" /> {t('settings.accountLockedUnlockBtn')}
-          </Button>
-          <Button
-            variant="danger"
-            onClick={onOpenEmergencyContacts}
-            className="flex-1"
-            title={t('settings.accountLockedEmergencyTitle')}
-          >
-            <Phone size={14} aria-hidden="true" /> {t('settings.accountLockedEmergencyBtn')}
-          </Button>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

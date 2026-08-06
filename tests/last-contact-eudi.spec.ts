@@ -35,7 +35,7 @@ const DIALOG = '[role="dialog"]';
 
 const de = JSON.parse(
   fs.readFileSync(path.resolve(import.meta.dirname, '../src/i18n/locales/de.json'), 'utf8'),
-) as { settings: Record<string, string> };
+) as { settings: Record<string, string>; lockEmergency: Record<string, string> };
 
 type Mount = typeof import('./last-contact-eudi.mount');
 type MountOptions = Parameters<Mount['mountGate']>[0];
@@ -158,16 +158,53 @@ test.describe('Tage-Sperre — Aufsperren per EUDI-Hash', () => {
     await expect.poll(() => latched(page)).toBe(false);
   });
 
-  test('Notfall-Hilfe bleibt vom Sperrbildschirm aus erreichbar', async ({ page }) => {
+  test('Notfall-Hilfe öffnet sich IM Sperrbildschirm', async ({ page }) => {
+    // Der Kern von 1033: Vorher wechselte der Knopf auf den Hilfe-Bildschirm —
+    // der wird innerhalb der App-Schale gezeichnet und lag damit UNTER diesem
+    // Overlay. Der Knopf feuerte also brav sein Ereignis, und der Nutzer sah
+    // trotzdem nichts. Darum prüft dieser Test nicht mehr, ob etwas ausgelöst
+    // wird, sondern ob die Nummern wirklich SICHTBAR sind (R3).
     await mount(page, 'lockedModal', { eudiEscalation: true, latched: true });
-    const emergency = page.locator(`${HOST} button`, { hasText: de.settings.accountLockedEmergencyBtn });
-    await expect(emergency).toBeVisible();
-    await emergency.click();
-    const opened = await page.evaluate(async () => {
-      const m = await import('/tests/last-contact-eudi.mount.ts');
-      return m.wasEmergencyOpened();
-    });
-    expect(opened, 'Notfall-Knopf löst nichts aus').toBe(true);
+    const dialog = page.locator(`${HOST} [role="dialog"]`);
+    const field = page.locator(`${HOST} input`).first();
+
+    await page.locator(`${HOST} button`, { hasText: de.settings.accountLockedEmergencyBtn }).click();
+
+    // Die Liste steht in DERSELBEN Überlagerung — nicht dahinter.
+    await expect(dialog.getByText(de.lockEmergency.title)).toBeVisible();
+    await expect(dialog.getByRole('link', { name: /112/ }).first()).toBeVisible();
+    await expect(field).toHaveCount(0);
+
+    // Der Knopf, der hierher führte, ist weg — ohne Zutun fiele der Fokus auf
+    // `document.body`, und wer mit der Sprachausgabe arbeitet, stünde im Nichts.
+    expect(
+      await page.evaluate(() => document.activeElement?.id ?? ''),
+      'Fokus liegt nicht auf der Überschrift der Notfall-Hilfe',
+    ).toBe('lock-emergency-title');
+
+    // Und die Sperre gibt dabei nichts frei: Riegel liegt weiter, das Overlay
+    // deckt weiter zu.
+    expect(await latched(page), 'Der Notfall-Weg hat die Sperre aufgehoben').toBe(true);
+    await expect(dialog).toHaveAttribute('aria-modal', 'true');
+
+    // Zurück führt sichtbar auf die Aufsperr-Ansicht.
+    await dialog.getByRole('button', { name: de.lockEmergency.back }).click();
+    await expect(field).toBeVisible();
+  });
+
+  test('Notfall-Hilfe trägt ohne Netz', async ({ page }) => {
+    // Die schärfste Bedingung aus 0.27: Die Geräte-Sperre hält `fetch` und
+    // `WebSocket` zu, das Offline-Gate steht per Definition ohne Verbindung. Ein
+    // nachzuladendes Stück wäre dort ein Fehlschlag statt einer Hotline. Hier
+    // wird nach dem Mounten JEDE weitere Anfrage abgeschnitten — was danach noch
+    // erscheint, lag schon im Bundle.
+    await mount(page, 'lockedModal', { eudiEscalation: true, latched: true });
+    await page.route('**/*', (route) => route.abort());
+
+    await page.locator(`${HOST} button`, { hasText: de.settings.accountLockedEmergencyBtn }).click();
+    const dialog = page.locator(`${HOST} [role="dialog"]`);
+    await expect(dialog.getByRole('link', { name: /110/ }).first()).toBeVisible();
+    await expect(dialog.getByRole('link', { name: /112/ }).first()).toBeVisible();
   });
 
   test('der Sperrbildschirm sagt, dass Online-Sein hier nicht reicht', async ({ page }) => {
@@ -297,11 +334,11 @@ interface Control {
   h: number;
 }
 
-async function controls(page: Page, root: string): Promise<Control[]> {
-  return page.evaluate((sel) => {
+async function controls(page: Page, root: string, within = 'button, input'): Promise<Control[]> {
+  return page.evaluate(([sel, pick]) => {
     const el = document.querySelector(sel);
     if (!el) throw new Error(`Nicht gemountet: ${sel}`);
-    return [...el.querySelectorAll('button, input')].map((n) => {
+    return [...el.querySelectorAll(pick)].map((n) => {
       const r = n.getBoundingClientRect();
       const labelled = n.id ? document.querySelector(`label[for="${n.id}"]`) : null;
       return {
@@ -311,7 +348,7 @@ async function controls(page: Page, root: string): Promise<Control[]> {
         h: Math.round(r.height),
       };
     });
-  }, root);
+  }, [root, within] as const);
 }
 
 function expectAccessible(found: Control[], atLeast: number): void {
@@ -352,6 +389,17 @@ test.describe('Tage-Sperre — EAA', () => {
     expectAccessible(await controls(page, HOST), 3);
   });
 
+  test('Notfall-Hilfe: Namen und Tap-Ziele der Anlaufstellen', async ({ page }) => {
+    // Hier gemessen wird auch das, was sonst durchrutscht: die Nummern und Wege
+    // sind `a`-Elemente, keine Knöpfe. Im Notfall sind sie das Wichtigste auf
+    // dem Bildschirm — eine Hotline, die man nicht trifft, ist keine (R5).
+    await mount(page, 'lockedModal', { eudiEscalation: true, latched: true });
+    await page.locator(`${HOST} button`, { hasText: de.settings.accountLockedEmergencyBtn }).click();
+    await expect(page.locator(`${HOST}`).getByText(de.lockEmergency.title)).toBeVisible();
+    // Acht Kategorien mit über 20 Anlaufstellen + der Rückweg.
+    expectAccessible(await controls(page, HOST, 'a, button'), 20);
+  });
+
   test('Sperrbildschirm: der Tabulator kommt nicht dahinter', async ({ page }) => {
     // Das Overlay deckt die App optisch zu, die App darunter bleibt aber im DOM.
     // Ohne Fokus-Falle liefe der Tabulator dahinter — dann bedient man die
@@ -362,13 +410,22 @@ test.describe('Tage-Sperre — EAA', () => {
 
     // Einmal ganz herum tabben: der Fokus muss bei jedem Schritt im Dialog
     // bleiben (Feld → Entsperren → Notfall → wieder Feld).
-    for (let i = 0; i < 5; i++) {
-      await page.keyboard.press('Tab');
-      const inside = await page.evaluate(
-        (sel) => document.querySelector(sel)?.contains(document.activeElement) ?? false,
-        `${HOST} [role="dialog"]`,
-      );
-      expect(inside, `Fokus nach ${i + 1}× Tab außerhalb des Sperrbildschirms`).toBe(true);
-    }
+    const stayedInside = async (label: string) => {
+      for (let i = 0; i < 5; i++) {
+        await page.keyboard.press('Tab');
+        const inside = await page.evaluate(
+          (sel) => document.querySelector(sel)?.contains(document.activeElement) ?? false,
+          `${HOST} [role="dialog"]`,
+        );
+        expect(inside, `Fokus nach ${i + 1}× Tab außerhalb ${label}`).toBe(true);
+      }
+    };
+    await stayedInside('des Sperrbildschirms');
+
+    // Und mit offener Notfall-Hilfe genauso: die Sperre tritt nicht beiseite,
+    // also darf auch der Tabulator nicht plötzlich dahinter kommen.
+    await page.locator(`${HOST} button`, { hasText: de.settings.accountLockedEmergencyBtn }).click();
+    await expect(dialog.getByText(de.lockEmergency.title)).toBeVisible();
+    await stayedInside('der offenen Notfall-Hilfe');
   });
 });
