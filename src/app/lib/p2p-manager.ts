@@ -40,7 +40,6 @@ import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { loadIdentity } from '@/app/auth/identity';
-import { resolveCallSecurity } from '@/app/lib/call-security';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
@@ -73,6 +72,15 @@ export type P2PStatus =
   | 'connected'
   | 'disconnected'
   | 'error';
+
+/**
+ * Transport-Schicht, auf der die Signale einer Pair-Room tatsächlich laufen —
+ * Rückgabe von `getCallChannelSecurity`:
+ *  - 'signal' = geprüfte, ID-gebundene Signal-Sitzung (der Normalweg)
+ *  - 'ecdh'   = nur server-vermittelter Schlüssel, ungeprüft
+ *  - null     = noch keine Sitzung ausgehandelt
+ */
+export type CallTransport = 'signal' | 'ecdh' | null;
 
 export interface P2PIdentityInfo {
   deviceId: string;
@@ -1948,10 +1956,11 @@ export class P2PManager {
    *  - 'ecdh'   = nur server-vermittelter ECDH-Schlüssel (ungeprüft, das schwache
    *    Erstkontakt-Fenster, MITM-fähig).
    *  - null     = noch keine Session ausgehandelt.
-   * Quelle für den sichtbaren Verschlüsselungs-Status im Anruf-Bildschirm und für
-   * die Kind-fail-closed-Sperre (siehe sendCallSignal / dispatchCallSignal).
+   * Es gibt KEINE sichtbare Anzeige dafür (Aras 454cm) — dies ist allein die
+   * Quelle des fail-closed: Chat (`chatFailClosed`) und Anruf (`sendCallSignal` /
+   * `dispatchCallSignal`) lassen nur `'signal'` durch.
    */
-  getCallChannelSecurity(roomId: string): 'signal' | 'ecdh' | null {
+  getCallChannelSecurity(roomId: string): CallTransport {
     const c = this.conns.get(roomId);
     if (!c) return null;
     if (c.signalSession) return 'signal';
@@ -2015,21 +2024,21 @@ export class P2PManager {
 
   /**
    * 454az/454cn — Chat fail-closed (analog zum Anruf-fail-closed 454g): Eine
-   * 1:1-Nachricht darf NICHT über eine ungeprüfte ('unprotected' / reine ECDH-
-   * Leitung) oder 'changed' (Schlüsselwechsel der Gegenseite, möglicher Angriff)
-   * Linie hinausgehen. Der Aufrufer hält sie dann still in der Pending-Queue
+   * 1:1-Nachricht darf NICHT über eine ungeprüfte Leitung hinausgehen — nur die
+   * geprüfte, ID-gebundene Signal-Sitzung zählt, eine reine ECDH-Leitung (oder
+   * gar keine) nicht. Der Aufrufer hält sie dann still in der Pending-Queue
    * zurück (send() liefert false), bis die geprüfte Signal-Linie steht — kein
    * stilles Senden über die unsichere Leitung. 454cn: gilt für ALLE Konten
    * (ursprünglich 454az nur Kind) — die geprüfte Linie ist Pflicht, darum gibt
    * es auch keine Sicherheits-Anzeige mehr (Aras 454cm).
+   *
+   * Bleibt `async`: an ~50 Stellen mit `await` gerufen, und der Wächter
+   * `tests/content-send-fail-closed.smoke.mjs` prüft genau diese Aufrufe.
    */
   private async chatFailClosed(roomId: string): Promise<boolean> {
     if (!roomId.includes(':')) return false;
-    const transport = this.getCallChannelSecurity(roomId);
-    if (transport !== 'signal') return true; // keine Leitung / nur ECDH → ungeprüft
-    // Signal-Transport steht — die Sicherheitsnummer drauflegen: 'changed' = blocken.
-    const level = await resolveCallSecurity('signal', this.peerForRoom(roomId));
-    return level === 'changed';
+    // keine Leitung / nur ECDH → ungeprüft → nichts geht raus.
+    return this.getCallChannelSecurity(roomId) !== 'signal';
   }
 
   /**

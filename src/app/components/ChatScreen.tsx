@@ -43,7 +43,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import AppHeader from "./AppHeader";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import type { P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
+import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
 import { type CallState, type CallType, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
@@ -62,7 +62,6 @@ import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/ap
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
-import { type CallTransport } from "@/app/lib/call-security";
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -1316,8 +1315,8 @@ export default function ChatScreen({
   // UND Anruf, alle Konten). Die geprüfte Signal-Linie ist durch die ID-Bindung
   // (454r/454af/454ax) und das fail-closed-Senden ohnehin Pflicht, ein Status
   // wäre nur Online-Status-artiges Rauschen (Aras 454cm). Die Sicherheits-Logik
-  // (getCallChannelSecurity/resolveCallSecurity) lebt weiter unter der Haube im
-  // P2PManager (fail-closed), wird hier aber nicht mehr für eine Anzeige gelesen.
+  // (getCallChannelSecurity) lebt weiter unter der Haube im P2PManager
+  // (fail-closed), wird hier aber nicht mehr für eine Anzeige gelesen.
 
   // ── Call-Recording ──────────────────────────────────────────────────────────
   // Recording-Signale gehen an den GEWINNER des Anrufs (das Gerät, mit dem das

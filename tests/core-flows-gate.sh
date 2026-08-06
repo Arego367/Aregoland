@@ -247,10 +247,8 @@ SMOKE_TESTS=(
   #        eine aus, tippt der Nutzer ins Leere. Gegenproben im Kopf der Datei.
   tests/battery-exemption.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
-  #        + Sicherheitsnummer-Algorithmus (MITM-Schutz, treibt fail-closed)
   tests/mls.smoke.mjs
   tests/mls.fullimpl.smoke.mjs
-  tests/safety-number.smoke.mjs
   tests/mls.clientconfig-reload.smoke.mjs
   # CHAT — fail-closed-Riegel auf ALLEN Inhalts-Sends (886): Nutzer-Inhalt geht nie
   # ueber die ungepruefte (reine ECDH-) Leitung raus. Der Waechter darin ordnet JEDE

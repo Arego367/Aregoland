@@ -46,3 +46,17 @@
     for (const k of stale) localStorage.removeItem(k);
   } catch { /* ignore */ }
 })();
+
+/**
+ * Die Sicherheitsnummern-Bestätigung ist entfallen (Aras-Linie: die Arego-ID IST
+ * der Fingerabdruck des Schlüssels, ein Abgleich von Hand legt nichts drauf).
+ * Der Topf `aregoland_contact_verifications` hat weder Schreiber noch Leser mehr;
+ * auf Bestandsgeräten liegen dort noch Einträge aus der Zeit mit Oberfläche. Hier
+ * einmalig wegräumen, damit sie nicht als Karteileiche in die Sicherung wandern.
+ * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
+ */
+(function dropContactVerifications() {
+  try {
+    localStorage.removeItem('aregoland_contact_verifications');
+  } catch { /* ignore */ }
+})();
