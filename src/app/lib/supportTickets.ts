@@ -259,6 +259,33 @@ const HOUR = 60 * MINUTE;
 export const SUPPORT_CHECK_MISS_LIMIT = 3;
 
 /**
+ * 1018l — Hat dieses Anliegen den Faden zum Server verloren?
+ *
+ * Der Server hält je Anliegen einen Antwort-Schlüssel, mit dem die App die
+ * Team-Antworten abholt. Seit 1018d hat der eine Frist: 30 Tage nach dem
+ * Schließen des Anliegens, und als äußerer Deckel 30 Tage ohne jeden Abruf.
+ * Danach beantwortet `/support/replies` mit 404 — die App kommt an neue
+ * Antworten nicht mehr heran.
+ *
+ * NICHT OFFENSICHTLICH — was dabei NICHT passiert: Das Anliegen verschwindet
+ * nicht. Es bleibt vollständig in der Übersicht stehen, der ganze Verlauf ist
+ * weiter lesbar, und geschrieben werden kann auch noch (`POST /support` verlangt
+ * keinen Schlüssel und vergibt bei dieser Gelegenheit einen frischen). Verloren
+ * geht ausschließlich das ABHOLEN neuer Antworten. Vor 1018l stand darüber
+ * nirgends ein Wort: die Übersicht zeigte weiter „Wartet auf Antwort" für einen
+ * Faden, auf dem nie wieder eine ankommen konnte.
+ *
+ * Warum der Zähler und nicht ein eigenes Feld: Alle drei Wege, auf denen der
+ * Faden reißen kann (Schlüssel abgelaufen → 404, Schlüssel passt nicht → 403,
+ * Anliegen serverseitig fort), enden in derselben Lage und sind für den Nutzer
+ * dasselbe. `misses` zählt genau diese Antworten und wird von jedem geglückten
+ * Abruf und von jedem Schreiben wieder auf 0 gesetzt — der Zustand heilt also
+ * von selbst, sobald der Faden wieder steht.
+ */
+export const supportTicketDetached = (ticket: SupportTicket): boolean =>
+  (ticket.misses ?? 0) >= SUPPORT_CHECK_MISS_LIMIT;
+
+/**
  * 924 — Wie lange dieses Anliegen nach einem Abruf Ruhe hat.
  *
  * NICHT OFFENSICHTLICH, warum es das gibt: Ein Gerät kann viele Dutzend Anliegen

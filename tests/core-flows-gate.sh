@@ -915,6 +915,20 @@ SMOKE_TESTS=(
   #       vor dem Eintragen: Deckel entfernt, 404-Bremse entfernt, Vorfahrt entfernt,
   #       Wiederbelebungs-Schutz entfernt → je rot, zurueckgedreht → gruen.
   tests/support-poll.smoke.mjs
+  # ABGELAUFENER ANTWORT-SCHLUESSEL (1018l): Seit 1018d hat der Antwort-Schluessel
+  #       eines Support-Anliegens eine Frist (30 Tage). Was vorher ein Sonderfall war
+  #       — /support/replies antwortet 404 — ist damit der Regelfall. Zwei Dinge
+  #       daran waren nicht in Ordnung: der Nutzer erfuhr nichts (die Uebersicht
+  #       zeigte weiter "Wartet auf Antwort" fuer einen Faden, auf dem nie wieder
+  #       eine ankommen konnte), und Schreiben heilte den Faden NICHT — der
+  #       Text-Sende-Weg warf den frisch vergebenen Schluessel weg und uebergab hart
+  #       `null`, das Anliegen blieb dauerhaft einseitig. Der Test nagelt die
+  #       Schwelle fest, trennt echten Schluessel-Ablauf von Funkloch/Bremse (sonst
+  #       meldet ein Netz-Aussetzer einen gerissenen Faden), prueft die Heilung und
+  #       haelt die beiden Aufrufstellen fest. Gegenproben vor dem Eintragen:
+  #       Schluessel wieder weggeworfen, misses-Reset entfernt, Uebersicht-Reihenfolge
+  #       gedreht, Schwelle um eins verschoben → je rot, zurueckgedreht → gruen.
+  tests/support-key-expiry.smoke.mjs
   # EINSTELLUNGS-SAMMLER am Support-Anliegen (959): Der Nutzer kann seine
   #       Schalter-Stellungen beilegen, damit der Support sieht, dass z.B. die
   #       Nachrichten-Meldungen aus sind. Was mitgeht, ist eine POSITIV-LISTE im

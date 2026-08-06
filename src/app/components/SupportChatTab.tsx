@@ -28,6 +28,7 @@ import {
   notifySupportUnreadChanged,
   noteSupportTicketChecked,
   stripSupportFinalMarker,
+  supportTicketDetached,
   SUPPORT_DRAFT_KEY,
 } from "@/app/lib/supportTickets";
 import TextField from "./TextField";
@@ -235,6 +236,12 @@ export default function SupportChatTab({
   // es nicht selbst fest und leitet es auch NICHT aus `state === "closed"` ab.
   // Ohne Anliegen (frische Meldung) nie gesperrt.
   const supportFinalClosed = supportTicket?.finalClosed === true;
+  // 1018l: Der Antwort-Schlüssel ist weg (Frist abgelaufen) — neue Team-Antworten
+  // lassen sich nicht mehr abholen. Beim endgültig abgeschlossenen Anliegen NICHT
+  // zeigen: dort kommt ohnehin nichts mehr und die Eingabe ist weg, der Hinweis
+  // liefe ins Leere und stünde neben der Abschluss-Box.
+  const supportDetached =
+    !!supportTicket && !supportFinalClosed && supportTicketDetached(supportTicket);
 
   // 625j: Anliegen geöffnet = gelesen. Sobald der Chat ein Anliegen mit bereits
   // vorliegenden Team-Antworten zeigt, `lastTeamId` hochsetzen — das räumt den
@@ -390,6 +397,14 @@ export default function SupportChatTab({
           state: "open",
           messages: [...activeTicket.messages, meMsg],
           updatedAt: meMsg.ts,
+          // 1018l: Der Fehlgriff-Zähler gehört zurück auf null. Schreiben belegt,
+          // dass der Faden wieder steht — der Server hat die Nachricht ja
+          // angenommen und dabei ggf. einen frischen Schlüssel vergeben. Ohne
+          // dieses Zurücksetzen bliebe der „Faden gerissen"-Hinweis stehen
+          // (`...activeTicket` schleppt `misses` sonst mit) und das Anliegen
+          // würde weiter nur einmal am Tag abgefragt, obwohl gerade eine Antwort
+          // unterwegs sein kann.
+          misses: 0,
         });
       } else {
         persistSupportTicket({
@@ -436,7 +451,18 @@ export default function SupportChatTab({
         });
         if (res.ok) {
           const data = await res.json();
-          if (activeTicket) onSent(activeTicket.issueNumber, null);
+          // 1018l: Den Schlüssel aus der Antwort AUCH beim bestehenden Anliegen
+          // durchreichen — hier stand vorher hart `null`. Seit die Schlüssel eine
+          // 30-Tage-Frist haben (1018d), ist das der Regelfall statt eines
+          // Sonderfalls: Ist der alte abgelaufen, vergibt der Server beim
+          // Schreiben einen frischen und gibt ihn hier zurück. Wurde er
+          // weggeworfen, behielt das Anliegen seinen toten Schlüssel und blieb
+          // dauerhaft einseitig — schreiben ging, Antworten kamen nie wieder an.
+          // `onSent` überschreibt nur bei einem echten Wert (`replyToken || alt`),
+          // der Normalfall (Server schickt `null`, alter Schlüssel gilt weiter)
+          // bleibt also unverändert. Der Anhang-Weg unten macht es schon so.
+          if (activeTicket)
+            onSent(activeTicket.issueNumber, typeof data.reply_token === "string" ? data.reply_token : null);
           else if (Number.isInteger(data.issue_number) && data.issue_number > 0)
             onSent(data.issue_number, typeof data.reply_token === "string" ? data.reply_token : null);
           else setSupportResult({ kind: "error", text: t("spaces.officialSupportErrSend") });
@@ -766,12 +792,41 @@ export default function SupportChatTab({
               Es ist „dasselbe" Anliegen — der Nutzer nimmt es durch erneutes Schreiben
               wieder auf (der Server öffnet das Issue dann wieder). Hinweis bleibt, die
               Eingabe darunter bleibt sichtbar. */}
-          {supportTicket && supportTicket.state === "closed" && !supportFinalClosed && (
+          {supportTicket && supportTicket.state === "closed" && !supportFinalClosed && !supportDetached && (
             <div className="bg-warning-soft border border-warning/30 rounded-xl px-3 py-2 flex items-start gap-2">
               <Info size={14} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
               <p className="flex-1 text-[11px] text-warning leading-relaxed">
                 {t("spaces.officialSupportReopenHint")}
               </p>
+            </div>
+          )}
+
+          {/* 1018l: Der Antwort-Schlüssel ist abgelaufen (30-Tage-Frist aus 1018d) —
+              die App kommt an NEUE Antworten nicht mehr heran. Ohne diesen Hinweis
+              stünde der Faden einfach still da: lesbar, beschreibbar, aber ohne dass
+              je wieder etwas ankommt, und in der Übersicht bis 1018l sogar weiter mit
+              „Wartet auf Antwort".
+
+              Steht ANSTELLE des Wieder-aufnehmen-Hinweises darüber, nicht zusätzlich:
+              beide enden im selben Rat („schreib einfach weiter"), zwei gestapelte
+              Kästen mit derselben Aussage sind nur Lärm. Dieser hier sagt mehr, also
+              gewinnt er.
+
+              Ton `info`, nicht `warning`: es ist nichts kaputt und nichts verloren —
+              der Verlauf steht vollständig, Schreiben führt den Faden fort. Eine
+              Warnfarbe würde einen Schaden behaupten, den es nicht gibt.
+
+              Die Eingabe darunter bleibt (anders als bei `finalClosed`) — sie ist
+              genau der Weg aus diesem Zustand heraus. */}
+          {supportDetached && (
+            /* `role="status"` außen wie beim endgültigen Abschluss: der Hinweis kann
+               auch nachträglich auftauchen, während der Faden offen vor einem liegt
+               (der Hintergrund-Abruf zählt den dritten Fehlgriff voll) — dann muss die
+               Sprachausgabe ihn ansagen. */
+            <div role="status">
+              <NoticeBox tone="info" icon={<Info size={14} />}>
+                {t("spaces.officialSupportDetachedNotice")}
+              </NoticeBox>
             </div>
           )}
 

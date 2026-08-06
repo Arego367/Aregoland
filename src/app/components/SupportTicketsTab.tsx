@@ -11,6 +11,7 @@ import {
   refreshSupportTicket,
   hasUnreadReply,
   supportTicketSubject,
+  supportTicketDetached,
 } from "@/app/lib/supportTickets";
 import Badge, { type BadgeTone } from "./Badge";
 
@@ -83,7 +84,14 @@ export default function SupportTicketsTab({
     setTickets(sortByUpdated(next));
   };
 
+  // 1018l: „Faden gerissen" steht VOR allem anderen. Der Antwort-Schlüssel hat seit
+  // 1018d eine 30-Tage-Frist; ist sie um, kann auf diesem Anliegen nie wieder eine
+  // Antwort ankommen. Bis hierher zeigte die Liste in genau dem Fall weiter „Wartet
+  // auf Antwort" — der Nutzer wartete auf etwas, das nicht mehr kommen konnte. Ein
+  // stiller Faden, der wie ein lebender aussieht, ist irreführender als einer, der
+  // ehrlich sagt, was mit ihm ist.
   const statusLabel = (ticket: SupportTicket): string => {
+    if (supportTicketDetached(ticket)) return t("help.ticketsStatusDetached");
     if (ticket.state === "closed") return t("help.ticketsStatusClosed");
     return ticket.messages.some((m) => m.from === "team")
       ? t("help.ticketsStatusReplied")
@@ -91,7 +99,12 @@ export default function SupportTicketsTab({
   };
   // Der Ton kommt jetzt als Baustein-Ton statt als selbst gebautes Klassen-Paar
   // (0.1.39) — dieselben drei Rollen, nur nicht mehr von Hand zusammengesetzt.
+  // 1018l: „Faden gerissen" ist `neutral`, nicht `warning` — es ist nichts kaputt
+  // und nichts verloren, der Verlauf steht vollständig und Schreiben führt den Faden
+  // fort. Ein Warn-Ton würde einen Schaden behaupten, den es nicht gibt, und stünde
+  // dazu lauter da als das „Wartet auf Antwort", das wirklich auf etwas wartet.
   const statusTone = (ticket: SupportTicket): BadgeTone => {
+    if (supportTicketDetached(ticket)) return "neutral";
     if (ticket.state === "closed") return "neutral";
     return ticket.messages.some((m) => m.from === "team") ? "accent" : "warning";
   };
