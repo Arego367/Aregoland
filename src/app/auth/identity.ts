@@ -13,6 +13,7 @@ import {
 } from "./crypto";
 import { initFsk, loadFsk, saveFsk, type FskStatus } from "./fsk";
 import { getShellInfo, nativeDeleteHardwareKey } from "@/app/lib/native/bridge";
+import { getSessionToken } from "./session-token";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 
 /**
@@ -615,6 +616,133 @@ export async function changeAlIdOnServer(identity: UserIdentity): Promise<AlIdCh
   } catch {
     // Signieren abgebrochen (WebAuthn-Touch weggeklickt) oder kein Netz.
     return { ok: false, reason: 'failed' };
+  }
+}
+
+/**
+ * 1001: Kürzeste Wunsch-AL-ID. Alles darunter ist Vorrat, den nur wir vergeben.
+ * Hier nur, um beim Tippen nicht schon nach dem ersten Buchstaben beim Server
+ * nachzufragen — entscheiden tut die Zahl der Server (`AL_ID_WISH_MIN_LEN`).
+ */
+export const AL_ID_WISH_MIN_LEN = 5;
+
+/** Warum eine Wunsch-AL-ID nicht geht. Wortgleich mit den Gründen des Servers. */
+export type AlIdWishReason =
+  /** Schon vergeben — auch in einer anderen Schreibweise (AL-LOL ist AL-101). */
+  | 'taken'
+  /** Steht auf einer der beiden Sperrlisten. */
+  | 'blocked'
+  /** Unter AL_ID_WISH_MIN_LEN Zeichen. */
+  | 'too_short'
+  /** Länger als der Server erlaubt. */
+  | 'too_long'
+  /** Zeichen, die keine AL-ID haben kann (Bindestrich, Leerzeichen, Umlaut). */
+  | 'invalid'
+  /** Erst ab FSK 18 — sollte nie ankommen, der Bereich ist darunter unsichtbar. */
+  | 'not_adult'
+  /** Konto/Gerät hat gar keine AL-ID (Speicher-Gerät, oder noch keine vergeben). */
+  | 'no_al_id'
+  /** Signieren abgebrochen, Server nicht erreichbar, oder sonst etwas schiefgelaufen. */
+  | 'failed';
+
+/** Ergebnis einer Wunsch-AL-ID — genau ein Fall trifft zu. */
+export type AlIdWishResult =
+  /** Geschafft: `alId` ist die neue, ab sofort gültige ID (schon lokal gespiegelt). */
+  | { ok: true; alId: string }
+  /** Sperrfrist läuft noch (geteilt mit dem Wechsel). `nextAt` kann fehlen. */
+  | { ok: false; reason: 'too_soon'; nextAt: Date | null }
+  | { ok: false; reason: AlIdWishReason };
+
+/**
+ * 1001: Signiert eine POST /identity/wish-al-id-Anfrage. Die gewünschte ID ist
+ * MITSIGNIERT (`<device_id>al_id_wish<al_id><ts>`) — sonst ließe sich ein
+ * abgefangener Aufruf auf eine andere ID umbiegen. Signiert wird der Text so,
+ * wie er gesendet wird; vereinheitlicht wird erst der Server.
+ */
+export async function signAlIdWish(
+  identity: UserIdentity,
+  alId: string,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(
+    getSigningKey(identity), identity.deviceId + 'al_id_wish' + alId + timestamp,
+  );
+  return { signature, timestamp };
+}
+
+/**
+ * 1001: Gibt dem Konto eine selbst ausgesuchte AL-ID. Erst ab FSK 18, ab fünf
+ * Zeichen, und nicht, was auf einer der Sperrlisten steht — entschieden wird das
+ * alles am Server. Bei Erfolg wird die neue ID gleich lokal gespiegelt, damit
+ * Profil und QR-Anzeige über `aregoland-al-id-updated` sofort nachziehen.
+ * Wirft nie — jeder Fehlschlag kommt als `ok: false` mit einem Grund zurück.
+ */
+export async function wishAlIdOnServer(identity: UserIdentity, alId: string): Promise<AlIdWishResult> {
+  try {
+    const { signature, timestamp } = await signAlIdWish(identity, alId);
+    const res = await fetch('/identity/wish-al-id', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        device_id: identity.deviceId,
+        al_id: alId,
+        signature,
+        timestamp,
+        public_key_jwk: identity.publicKeyJwk,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && typeof data?.al_id === 'string' && data.al_id) {
+      saveAlId(data.al_id);
+      return { ok: true, alId: data.al_id };
+    }
+    if (res.status === 429) {
+      const raw = typeof data?.next_change_at === 'string' ? new Date(data.next_change_at) : null;
+      return { ok: false, reason: 'too_soon', nextAt: raw && !Number.isNaN(raw.getTime()) ? raw : null };
+    }
+    // Der Server nennt den Grund beim Namen — nur was wir nicht kennen, wird
+    // zu 'failed'. Sonst stünde am Ende „hat nicht geklappt" statt „schon vergeben".
+    const known: AlIdWishReason[] = ['taken', 'blocked', 'too_short', 'too_long', 'invalid', 'not_adult', 'no_al_id'];
+    const reason = known.find((r) => r === data?.error);
+    return { ok: false, reason: reason ?? 'failed' };
+  } catch {
+    // Signieren abgebrochen (WebAuthn-Touch weggeklickt) oder kein Netz.
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+/** Auskunft, ob eine Wunsch-AL-ID zu haben ist. */
+export type AlIdAvailability =
+  | { available: true; alId: string }
+  | { available: false; reason: AlIdWishReason };
+
+/**
+ * 1001: Fragt beim Tippen, ob eine Wunsch-AL-ID zu haben ist. Ausgewiesen wird
+ * sich mit dem Session-Token aus dem signierten WS-Login — KEINE Signatur, die
+ * wäre bei einer WebAuthn-/Keystore-Identität ein Nutzer-Touch je Tastendruck.
+ *
+ * Das ist eine Auskunft, keine Reservierung: zwischen „frei" und dem Abschicken
+ * kann jemand schneller sein. Liefert `null`, wenn nicht gefragt werden konnte
+ * (kein Token, kein Netz) — dann sagt die Oberfläche nichts, statt etwas
+ * Falsches zu behaupten, und der Server entscheidet beim Abschicken.
+ */
+export async function checkAlIdAvailable(alId: string): Promise<AlIdAvailability | null> {
+  try {
+    const token = getSessionToken();
+    if (!token) return null;
+    const res = await fetch('/identity/al-id-available', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': token },
+      body: JSON.stringify({ al_id: alId }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (data?.available === true && typeof data.al_id === 'string') return { available: true, alId: data.al_id };
+    const known: AlIdWishReason[] = ['taken', 'blocked', 'too_short', 'too_long', 'invalid'];
+    const reason = known.find((r) => r === data?.reason);
+    return reason ? { available: false, reason } : null;
+  } catch {
+    return null;
   }
 }
 

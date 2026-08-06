@@ -14,6 +14,8 @@ import '@/i18n/i18n';
 const PROFILE_KEY = 'aregoland_profile';
 const IDENTITY_KEY = 'aregoland_identity';
 const AL_ID_KEY = 'aregoland_al_id';
+const FSK_KEY = 'aregoland_fsk';
+const SESSION_TOKEN_KEY = 'aregoland_session_token';
 
 const EMPTY_PROFILE = {
   firstName: 'Test', lastName: 'Mensch', nickname: '', status: '',
@@ -32,8 +34,16 @@ const EMPTY_PROFILE = {
  *
  * `alId` ist die AL-ID, die das Profil beim Öffnen zeigt (null = noch keine).
  * Der Aufrufer stubbt `/identity/change-al-id` und `/whoami/*` per `page.route`.
+ *
+ * 1001: `fskLevel` entscheidet, ob „AL-ID aussuchen" überhaupt erscheint (erst ab
+ * 18) — ohne Angabe bleibt das Konto auf 0 wie bisher. Das `session_token` ist
+ * der Ausweis für die Sofort-Auskunft beim Tippen; ohne ihn fragt die App gar
+ * nicht erst.
  */
-export async function mountAlIdSection(alId: string | null): Promise<string> {
+export async function mountAlIdSection(
+  alId: string | null,
+  { fskLevel = 0, sessionToken = null }: { fskLevel?: number; sessionToken?: string | null } = {},
+): Promise<string> {
   const pair = await crypto.subtle.generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
   );
@@ -53,6 +63,11 @@ export async function mountAlIdSection(alId: string | null): Promise<string> {
   }));
   if (alId) localStorage.setItem(AL_ID_KEY, alId);
   else localStorage.removeItem(AL_ID_KEY);
+  localStorage.setItem(FSK_KEY, JSON.stringify({
+    level: fskLevel, verified: fskLevel > 0, verifiedAt: null, method: fskLevel > 0 ? 'eudi' : null,
+  }));
+  if (sessionToken) localStorage.setItem(SESSION_TOKEN_KEY, sessionToken);
+  else localStorage.removeItem(SESSION_TOKEN_KEY);
 
   document.getElementById('al-id-host')?.remove();
   const host = document.createElement('div');

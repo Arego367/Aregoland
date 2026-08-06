@@ -3,7 +3,11 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
-import { loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer } from "@/app/auth/identity";
+import {
+  loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer,
+  wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN,
+  type AlIdAvailability, type AlIdWishReason,
+} from "@/app/auth/identity";
 import { appendSupportDraft } from "@/app/lib/supportTickets";
 import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -272,6 +276,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const [reportLang, setReportLang] = useState("");
   const [reportMeaning, setReportMeaning] = useState("");
   const [reportError, setReportError] = useState<string | null>(null);
+  // ── 1001: AL-ID aussuchen (erst ab FSK 18) ─────────────────────────────────
+  const [showIdWish, setShowIdWish] = useState(false);
+  const [wishInput, setWishInput] = useState("");
+  const [wishBusy, setWishBusy] = useState(false);
+  // Auskunft des Servers zur gerade getippten ID. `null` = noch nichts gefragt
+  // oder nicht zu erreichen — dann sagt die Oberfläche NICHTS, statt etwas
+  // Falsches zu behaupten.
+  const [wishCheck, setWishCheck] = useState<AlIdAvailability | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -470,6 +482,77 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     });
   };
 
+  /**
+   * 1001: Der getippte Wunsch ohne mitgetipptes „AL-" und in Großbuchstaben —
+   * dieselbe Form, die der Server speichert. Nur fürs Anzeigen und um zu wissen,
+   * ab wann sich das Fragen lohnt; entschieden wird alles am Server.
+   */
+  const wishCore = wishInput.trim().toUpperCase().replace(/^AL-/, "");
+  const wishLongEnough = wishCore.length >= AL_ID_WISH_MIN_LEN;
+
+  /**
+   * 1001: Sofort-Rückmeldung beim Tippen. Kurz abwarten (der Mensch tippt
+   * weiter), dann EINE Frage an den Server. Die Antwort auf einen alten Stand
+   * wird verworfen — sonst überholt eine langsame Antwort eine schnellere und
+   * das Feld zeigt das Urteil über einen Text, der gar nicht mehr dasteht.
+   * Kürzer als die Mindestlänge wird gar nicht erst gefragt: „zu kurz" weiß die
+   * App selbst, dafür braucht es kein Netz.
+   */
+  useEffect(() => {
+    if (!showIdWish) return;
+    // Erst das alte Urteil wegräumen: es galt für einen Text, der nicht mehr
+    // dasteht. Sonst stünde „schon vergeben" noch eine halbe Sekunde unter der
+    // frisch getippten ID und der Knopf bliebe solange gesperrt.
+    setWishCheck(null);
+    if (!wishLongEnough) return;
+    let aktuell = true;
+    const timer = setTimeout(async () => {
+      const res = await checkAlIdAvailable(wishCore);
+      if (aktuell) setWishCheck(res);
+    }, 400);
+    return () => { aktuell = false; clearTimeout(timer); };
+  }, [showIdWish, wishCore, wishLongEnough]);
+
+  const openIdWish = () => {
+    setWishInput("");
+    setWishCheck(null);
+    setShowIdWish(true);
+  };
+
+  /**
+   * 1001: Setzt die ausgesuchte AL-ID. Der Server entscheidet — die Auskunft
+   * beim Tippen ist nur eine Auskunft, zwischen ihr und dem Abschicken kann
+   * jemand schneller gewesen sein. Jeder Grund bekommt seinen eigenen Satz;
+   * eine technische Meldung sieht der Nutzer nie.
+   */
+  const handleWishAlId = async () => {
+    if (!identity || wishBusy || !wishLongEnough) return;
+    setWishBusy(true);
+    const res = await wishAlIdOnServer(identity, wishCore);
+    setWishBusy(false);
+    if (res.ok) {
+      setShowIdWish(false);
+      showAppToast({ type: "success", text: t('profile.idWishDone', { id: res.alId }) });
+      return;
+    }
+    if (res.reason === 'too_soon') {
+      setShowIdWish(false);
+      showAppToast({
+        type: "warning",
+        text: res.nextAt
+          ? t('profile.idChangeTooSoonAt', { when: res.nextAt.toLocaleString(i18n.language) })
+          : t('profile.idChangeTooSoon'),
+      });
+      return;
+    }
+    // Grund am Feld stehen lassen (das Blatt bleibt offen) — der Mensch soll
+    // gleich etwas anderes eintippen können, ohne den Weg neu zu öffnen.
+    setWishCheck({ available: false, reason: res.reason });
+  };
+
+  /** 1001: Ablehnungs-Grund als Satz. Für jeden Grund einer, nie „Fehler 409". */
+  const wishReasonText = (reason: AlIdWishReason): string => t(`profile.idWishReason.${reason}`);
+
   const openIdReport = () => {
     // Die eigene ID ist der häufigste Fall und steht darum schon drin — sie lässt
     // sich überschreiben, um eine fremde zu melden.
@@ -655,7 +738,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 <span className="text-lg font-medium text-fg-muted">{t('profile.idPending')}</span>
               )}
             </div>
-            <p className="text-xs text-fg-muted mt-2">{t('profile.idUnique')}</p>
+            {/*
+              1001: Für Erwachsene stimmt „aussuchen kannst du sie nicht" nicht
+              mehr. Zwei Sätze statt einem — der Kinder-Satz sagt weiterhin nichts
+              vom Aussuchen (kein „ab 18 möglich", das weckt nur Begehrlichkeiten).
+            */}
+            <p className="text-xs text-fg-muted mt-2">
+              {t(fskLevel >= 18 ? 'profile.idUniqueAdult' : 'profile.idUnique')}
+            </p>
             {/*
               997b: Wechseln und Melden. Beides sind Neben-Aktionen an der Anzeige,
               also die leisen Stufen (0.1.7) — „wechseln" weich im Warn-Ton, weil
@@ -672,6 +762,18 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               >
                 {t('profile.idChange')}
               </Button>
+              {/*
+                1001: „Aussuchen" gibt es erst ab FSK 18 — darunter erscheint der
+                Knopf gar nicht. Bewusst OHNE Hinweis „ab 18 möglich": das weckt
+                bei Kindern nur Begehrlichkeiten. Melden (oben) bleibt für alle.
+                Die Sichtbarkeit ist reine Höflichkeit; entschieden wird die
+                Altersgrenze am Server, aus user_auth.
+              */}
+              {fskLevel >= 18 && (
+                <Button variant="secondary" size="sm" onClick={openIdWish}>
+                  {t('profile.idWish')}
+                </Button>
+              )}
               <Button variant="secondary" size="sm" onClick={openIdReport}>
                 {t('profile.idReport')}
               </Button>
@@ -694,6 +796,66 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             cancelLabel={t('common.cancel')}
             onConfirm={handleChangeAlId}
           />
+
+          {/*
+            1001: AL-ID aussuchen. Kein Bestätigungs-Dialog obendrauf — dass die
+            bisherige ID danach nicht mehr gilt, steht als Warn-Hinweis IM Blatt,
+            und der eine hervorgehobene Knopf ist die Bestätigung (0.1.8).
+          */}
+          <BottomSheet
+            open={showIdWish}
+            onClose={() => setShowIdWish(false)}
+            ariaLabel={t('profile.idWishTitle')}
+          >
+            <div className="flex items-center justify-between px-5 py-3">
+              <DialogTitle className="font-bold text-lg text-fg">{t('profile.idWishTitle')}</DialogTitle>
+              <DialogClose asChild>
+                <Button variant="ghost" size="icon" aria-label={t('common.close')}>
+                  <X size={20} aria-hidden="true" />
+                </Button>
+              </DialogClose>
+            </div>
+            <div className="px-5 pb-6 space-y-4">
+              <NoticeBox tone="warning" icon={<AlertTriangle size={14} />}>
+                {t('profile.idWishWarn')}
+              </NoticeBox>
+              <TextField
+                value={wishInput}
+                onChange={setWishInput}
+                label={t('profile.idWishLabel')}
+                hint={t('profile.idWishHint')}
+                placeholder={t('profile.idWishPlaceholder')}
+                error={wishCheck && !wishCheck.available ? wishReasonText(wishCheck.reason) : undefined}
+                charwise
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                maxLength={20}
+                disabled={wishBusy}
+              />
+              {/*
+                Die frohe Botschaft. `role="status"` meldet sie dem Screenreader
+                nach, ohne ihn zu unterbrechen — den Gegenfall (abgelehnt) trägt
+                schon das Feld selbst über `error` (0.1.37).
+              */}
+              {wishCheck?.available && (
+                <p role="status" className="flex items-start gap-2 text-sm text-accent">
+                  <Check size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                  {t('profile.idWishFree', { id: wishCheck.alId })}
+                </p>
+              )}
+              <NoticeBox tone="info" icon={<AlertCircle size={14} />}>
+                {t('profile.idWishReserved')}
+              </NoticeBox>
+              <Button
+                block
+                onClick={handleWishAlId}
+                disabled={wishBusy || !wishLongEnough || (wishCheck ? !wishCheck.available : false)}
+              >
+                {t('profile.idWishSubmit')}
+              </Button>
+            </div>
+          </BottomSheet>
 
           {/* 997b: Melde-Formular. Geht an den Support, nicht an eine Automatik. */}
           <BottomSheet

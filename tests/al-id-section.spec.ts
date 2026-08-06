@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 /**
- * AL-ID wechseln und melden im Profil (997b, `2 Mein Konto Modul.md` 2.1.12 /
- * 2.1.13), am echt gerenderten `ProfileScreen`.
+ * AL-ID wechseln, melden und aussuchen im Profil (997b/1001, `2 Mein Konto
+ * Modul.md` 2.1.12 / 2.1.13 / 2.1.16), am echt gerenderten `ProfileScreen`.
  *
  * Der Server-Teil (997a) hat seine eigene Regression
  * (`signaling-server/al-id-account-anchor.smoke.mjs`). Hier wird geprüft, was
@@ -15,6 +15,10 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
  *     nicht als stiller Nicht-Effekt.
  *   - Die Meldung schickt NICHTS von selbst ab: sie legt den Text vor und
  *     biegt in den Support ab, wo ein Mensch entscheidet.
+ *   - Das Aussuchen (1001) erscheint erst ab FSK 18 — und darunter gibt es auch
+ *     KEINEN Hinweis darauf, dass es das ab 18 gäbe.
+ *   - Jede Ablehnung kommt als Satz beim Nutzer an, nie als Fehlercode.
+ *   - Über Preise steht dort nichts (Grundsatz P8).
  *   - Jeder Knopf hat einen Screenreader-Namen (WCAG 4.1.2) und ein Tap-Ziel
  *     von mindestens 44×44 px (EAA).
  *
@@ -25,19 +29,48 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
 const OLD_ID = 'AL-7K3';
 const NEW_ID = 'AL-9QT';
 
-/** Antwort-Attrappe für den Wechsel-Endpunkt; `null` = Route nicht bedienen. */
-type ChangeStub = { status: number; body: Record<string, unknown> } | null;
+/** Antwort-Attrappe für einen Endpunkt; `null` = Route nicht bedienen. */
+type Stub = { status: number; body: Record<string, unknown> } | null;
 
-async function mount(page: Page, alId: string | null, stub: ChangeStub = null): Promise<void> {
+interface MountOpts {
+  /** Attrappe für POST /identity/change-al-id (997b). */
+  change?: Stub;
+  /** Attrappe für POST /identity/wish-al-id (1001). */
+  wish?: Stub;
+  /**
+   * Attrappe für die Sofort-Auskunft (1001) — bekommt die angefragte ID und
+   * antwortet je nachdem, damit ein Test „frei" und „vergeben" nacheinander
+   * durchspielen kann.
+   */
+  available?: (alId: string) => Record<string, unknown>;
+  /** FSK-Stufe des Kontos. „Aussuchen" gibt es erst ab 18. */
+  fskLevel?: number;
+  /** Ausweis für die Sofort-Auskunft. Ohne ihn fragt die App gar nicht erst. */
+  sessionToken?: string | null;
+}
+
+async function mount(page: Page, alId: string | null, opts: MountOpts = {}): Promise<void> {
   // /whoami würde die gestellte AL-ID sonst gleich wieder überschreiben.
   await page.route('**/whoami/**', (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ al_id: alId }) }));
-  if (stub) {
+  if (opts.change) {
     await page.route('**/identity/change-al-id', (route) =>
-      route.fulfill({ status: stub.status, contentType: 'application/json', body: JSON.stringify(stub.body) }));
+      route.fulfill({ status: opts.change!.status, contentType: 'application/json', body: JSON.stringify(opts.change!.body) }));
+  }
+  if (opts.wish) {
+    await page.route('**/identity/wish-al-id', (route) =>
+      route.fulfill({ status: opts.wish!.status, contentType: 'application/json', body: JSON.stringify(opts.wish!.body) }));
+  }
+  if (opts.available) {
+    await page.route('**/identity/al-id-available', (route) => {
+      const gefragt = String(route.request().postDataJSON()?.al_id ?? '');
+      return route.fulfill({
+        status: 200, contentType: 'application/json', body: JSON.stringify(opts.available!(gefragt)),
+      });
+    });
   }
   await page.goto('/');
-  await page.evaluate(async (id) => {
+  await page.evaluate(async ({ id, fskLevel, sessionToken }) => {
     let m: typeof import('./al-id-section.mount');
     try {
       m = await import('/tests/al-id-section.mount.ts');
@@ -48,8 +81,8 @@ async function mount(page: Page, alId: string | null, stub: ChangeStub = null): 
       // index.html mit HTTP 200, und der Import platzt erst beim Auswerten.
       throw new Error(`Mount-Helfer nicht ladbar — liefert der Dev-Server diesen Arbeitsordner aus? ${String(e)}`);
     }
-    await m.mountAlIdSection(id);
-  }, alId);
+    await m.mountAlIdSection(id, { fskLevel, sessionToken });
+  }, { id: alId, fskLevel: opts.fskLevel ?? 0, sessionToken: opts.sessionToken ?? null });
   await waitForAppCss(page);
 }
 
@@ -86,7 +119,7 @@ test('Ohne AL-ID gibt es nichts zu wechseln — der Knopf ist gesperrt', async (
 });
 
 test('Der Wechsel warnt vorher — und die neue ID steht sofort in der Anzeige', async ({ page }) => {
-  await mount(page, OLD_ID, { status: 200, body: { ok: true, al_id: NEW_ID } });
+  await mount(page, OLD_ID, { change: { status: 200, body: { ok: true, al_id: NEW_ID } } });
 
   await expect(host(page).getByText(OLD_ID, { exact: true })).toBeVisible();
   await changeBtn(page).click();
@@ -109,7 +142,7 @@ test('Der Wechsel warnt vorher — und die neue ID steht sofort in der Anzeige',
 });
 
 test('Abbrechen wechselt nichts', async ({ page }) => {
-  await mount(page, OLD_ID, { status: 200, body: { ok: true, al_id: NEW_ID } });
+  await mount(page, OLD_ID, { change: { status: 200, body: { ok: true, al_id: NEW_ID } } });
 
   await changeBtn(page).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Abbrechen' }).click();
@@ -121,8 +154,7 @@ test('Abbrechen wechselt nichts', async ({ page }) => {
 test('Die Sperrfrist kommt als Satz mit Zeitpunkt an, nicht als stiller Nicht-Effekt', async ({ page }) => {
   const next = new Date(Date.now() + 20 * 60 * 60 * 1000);
   await mount(page, OLD_ID, {
-    status: 429,
-    body: { error: 'change_too_soon', next_change_at: next.toISOString() },
+    change: { status: 429, body: { error: 'change_too_soon', next_change_at: next.toISOString() } },
   });
 
   await changeBtn(page).click();
@@ -133,7 +165,7 @@ test('Die Sperrfrist kommt als Satz mit Zeitpunkt an, nicht als stiller Nicht-Ef
 });
 
 test('Scheitert der Wechsel, sagt die App es — statt so zu tun, als sei nichts gewesen', async ({ page }) => {
-  await mount(page, OLD_ID, { status: 500, body: { error: 'change_failed' } });
+  await mount(page, OLD_ID, { change: { status: 500, body: { error: 'change_failed' } } });
 
   await changeBtn(page).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Wechseln' }).click();
@@ -215,4 +247,154 @@ test('Ein schon getippter Support-Entwurf geht durch die Meldung nicht verloren'
     JSON.parse(localStorage.getItem('aregoland_draft:support-message') ?? '{}').v as string);
   expect(draft.startsWith('Mein halb getippter Text'), 'Der eigene Text muss vorne stehen bleiben').toBe(true);
   expect(draft).toContain('AL-ID melden');
+});
+
+// ── 1001: AL-ID aussuchen ────────────────────────────────────────────────────
+
+const wishBtn = (page: Page) => host(page).getByRole('button', { name: 'AL-ID aussuchen' });
+const wishSheet = (page: Page) => page.getByRole('dialog', { name: 'AL-ID aussuchen' });
+const wishField = (page: Page) => wishSheet(page).getByLabel('Deine Wunsch-AL-ID');
+const wishSubmit = (page: Page) => wishSheet(page).getByRole('button', { name: 'AL-ID übernehmen' });
+
+test('Unter 18 gibt es das Aussuchen nicht — und keinen Hinweis, dass es das gäbe', async ({ page }) => {
+  await mount(page, OLD_ID, { fskLevel: 16, sessionToken: 'tok' });
+
+  await expect(wishBtn(page)).toHaveCount(0);
+  // Melden bleibt für alle sichtbar.
+  await expect(reportBtn(page)).toBeVisible();
+  // Der Satz unter der ID bleibt der alte — und nirgends steht „ab 18".
+  await expect(host(page).getByText(/Aussuchen kannst du sie nicht/)).toBeVisible();
+  await expect(host(page).getByText(/ab 18/i), 'kein Hinweis, der Begehrlichkeiten weckt').toHaveCount(0);
+});
+
+test('Ab 18 steht „AL-ID aussuchen" da, benannt und groß genug zum Tippen', async ({ page }) => {
+  await mount(page, OLD_ID, { fskLevel: 18, sessionToken: 'tok' });
+
+  const btn = wishBtn(page);
+  await expect(btn).toBeVisible();
+  await stableBoundingBox(btn);
+  const box = await btn.boundingBox();
+  expect(box!.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+  expect(box!.width, 'EAA-Tap-Ziel mindestens 44 px breit').toBeGreaterThanOrEqual(44);
+  // Für Erwachsene stimmt „aussuchen kannst du sie nicht" nicht mehr.
+  await expect(host(page).getByText(/Du kannst sie dir aussuchen/)).toBeVisible();
+});
+
+test('Das Blatt sagt, warum kurze IDs nicht gehen — und kein Wort über Preise', async ({ page }) => {
+  await mount(page, OLD_ID, { fskLevel: 18, sessionToken: 'tok' });
+  await wishBtn(page).click();
+
+  const sheet = wishSheet(page);
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('AL-IDs mit weniger als 5 Zeichen sind reserviert und werden nicht frei vergeben.');
+  // Dass die bisherige ID danach tot ist, muss VORHER dastehen.
+  await expect(sheet).toContainText('gilt danach nicht mehr');
+  await expect(sheet).toContainText('Kontakte bleiben');
+  // Grundsatz P8: über Preise sagen wir nichts — auch kein „aktuell kostenlos".
+  const text = (await sheet.innerText()).toLowerCase();
+  for (const wort of ['kostenlos', 'kostet', 'kosten', 'preis', 'euro', '€', 'gratis', 'bezahl', 'kaufen']) {
+    expect(text.includes(wort), `„${wort}" darf im Aussuch-Blatt nicht vorkommen (P8)`).toBe(false);
+  }
+});
+
+test('Beim Tippen sagt die App sofort, ob die Wunsch-ID frei ist', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 18,
+    sessionToken: 'tok',
+    available: (id) => ({ available: true, al_id: `AL-${id}` }),
+  });
+  await wishBtn(page).click();
+  await wishField(page).fill('SONNE23');
+
+  await expect(wishSheet(page).getByRole('status')).toContainText('AL-SONNE23 ist frei.');
+  await expect(wishSubmit(page)).toBeEnabled();
+});
+
+test('Vergeben und gesperrt bekommen je einen Satz, nie einen Fehlercode', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 18,
+    sessionToken: 'tok',
+    available: (id) => (id === 'AREG0X'
+      ? { available: false, reason: 'blocked' }
+      : { available: false, reason: 'taken' }),
+  });
+  await wishBtn(page).click();
+
+  await wishField(page).fill('BANANE');
+  await expect(wishSheet(page)).toContainText('Diese AL-ID ist schon vergeben.');
+  await expect(wishSubmit(page)).toBeDisabled();
+
+  // Aras' Probe: die Null muss genauso abprallen wie das O.
+  await wishField(page).fill('Areg0X');
+  await expect(wishSheet(page)).toContainText('Dieses Wort geht nicht.');
+  await expect(wishSubmit(page)).toBeDisabled();
+});
+
+test('Zu kurz fragt gar nicht erst beim Server nach und lässt sich nicht abschicken', async ({ page }) => {
+  let gefragt = 0;
+  await mount(page, OLD_ID, {
+    fskLevel: 18,
+    sessionToken: 'tok',
+    available: () => { gefragt += 1; return { available: true, al_id: 'AL-EGAL' }; },
+  });
+  await wishBtn(page).click();
+  await wishField(page).fill('ABCD');
+
+  await expect(wishSubmit(page)).toBeDisabled();
+  // Bewusst warten: die Frage käme mit Verzögerung, „noch nicht da" wäre kein Beweis.
+  await page.waitForTimeout(900);
+  expect(gefragt, 'unter der Mindestlänge braucht es keine Frage ans Netz').toBe(0);
+  // Und es steht kein Fehler am Feld — beim Tippen der ersten Zeichen wäre das Nörgeln.
+  await expect(wishSheet(page).getByRole('alert')).toHaveCount(0);
+});
+
+test('Der ausgesuchte Wunsch steht sofort in der Anzeige, das Blatt geht zu', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 18,
+    sessionToken: 'tok',
+    available: (id) => ({ available: true, al_id: `AL-${id}` }),
+    wish: { status: 200, body: { ok: true, al_id: 'AL-SONNE23' } },
+  });
+  await wishBtn(page).click();
+  await wishField(page).fill('SONNE23');
+  await expect(wishSubmit(page)).toBeEnabled();
+  await wishSubmit(page).click();
+
+  await expect(wishSheet(page)).toBeHidden();
+  await expect(host(page).getByText('AL-SONNE23', { exact: true })).toBeVisible();
+  await expect(host(page).getByText(OLD_ID, { exact: true })).toHaveCount(0);
+  await expect(host(page).getByText('Deine neue AL-ID: AL-SONNE23')).toBeVisible();
+});
+
+test('Schnappt jemand die ID im letzten Moment weg, bleibt das Blatt offen und sagt warum', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 18,
+    sessionToken: 'tok',
+    // Die Auskunft sagt „frei" — verbindlich ist erst das Abschicken.
+    available: (id) => ({ available: true, al_id: `AL-${id}` }),
+    wish: { status: 409, body: { error: 'taken' } },
+  });
+  await wishBtn(page).click();
+  await wishField(page).fill('SONNE23');
+  await wishSubmit(page).click();
+
+  await expect(wishSheet(page)).toBeVisible();
+  await expect(wishSheet(page)).toContainText('Diese AL-ID ist schon vergeben.');
+  await expect(host(page).getByText(OLD_ID, { exact: true }), 'die AL-ID darf sich nicht geändert haben').toBeVisible();
+});
+
+test('Die Sperrfrist kommt auch beim Aussuchen als Satz mit Zeitpunkt an', async ({ page }) => {
+  const next = new Date(Date.now() + 20 * 60 * 60 * 1000);
+  await mount(page, OLD_ID, {
+    fskLevel: 18,
+    sessionToken: 'tok',
+    available: (id) => ({ available: true, al_id: `AL-${id}` }),
+    wish: { status: 429, body: { error: 'change_too_soon', next_change_at: next.toISOString() } },
+  });
+  await wishBtn(page).click();
+  await wishField(page).fill('SONNE23');
+  await wishSubmit(page).click();
+
+  await expect(host(page).getByText(/Wechseln geht einmal am Tag\. Ab .+ wieder\./)).toBeVisible();
+  await expect(host(page).getByText(OLD_ID, { exact: true })).toBeVisible();
 });
