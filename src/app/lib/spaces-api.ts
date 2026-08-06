@@ -353,6 +353,51 @@ export async function claimFounderAnchor(
   }
 }
 
+/**
+ * Spiegelt „was passiert, wenn der Gründer weg ist" auf den Server. Der Server
+ * entscheidet das im Moment der Konto-Löschung und kennt die P2P-Haus-Daten
+ * nicht — ohne diesen Aufruf bliebe seine Seite auf dem Standard stehen.
+ */
+export async function pushFounderGoneAction(
+  spaceId: string, deviceId: string, action: 'transfer' | 'dissolve', auth: SpaceOwnerAuth,
+): Promise<boolean> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-founder-gone-action|${spaceId}|${deviceId}|${action}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/founder-gone-action`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ device_id: deviceId, action, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
+    });
+    // 404 = der Server kennt das Haus nicht (keine Abo-Zeile) — dann gibt es dort
+    // auch nichts zu entscheiden, das gilt als erledigt.
+    return res.ok || res.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+const GONE_ACTION_MIRROR_KEY = 'aregoland_space_gone_action_mirror';
+
+/**
+ * Spiegelt nur, wenn der Server-Stand vom lokalen abweicht — gemerkt wird der
+ * zuletzt ERFOLGREICH gespiegelte Wert. Deckt damit auch den Fall ab, dass der
+ * Aufruf beim Umstellen in der Oberfläche fehlschlug (offline, Server weg): der
+ * nächste Takt holt ihn nach. Ohne den Merker würde jedes Haus bei jedem Takt
+ * eine Signatur und einen Aufruf verbrennen.
+ */
+export async function maybeMirrorFounderGoneAction(
+  spaceId: string, deviceId: string, action: 'transfer' | 'dissolve', auth: SpaceOwnerAuth,
+): Promise<void> {
+  let map: Record<string, string> = {};
+  try { map = JSON.parse(localStorage.getItem(GONE_ACTION_MIRROR_KEY) ?? '{}'); } catch { map = {}; }
+  if (map[spaceId] === action) return;
+  if (!await pushFounderGoneAction(spaceId, deviceId, action, auth)) return;
+  map[spaceId] = action;
+  try { localStorage.setItem(GONE_ACTION_MIRROR_KEY, JSON.stringify(map)); } catch { /* Speicher voll — nächster Takt versucht es erneut */ }
+}
+
 const ANCHOR_CLAIM_KEY = 'aregoland_space_anchor_claims';
 const ANCHOR_CLAIM_RETRY_MS = 24 * 60 * 60 * 1000;
 
@@ -820,6 +865,11 @@ export interface SpaceSyncPayload {
   founderLastSeen?: string;
   heirOrder?: string[];
   inactivitySuccessionDays?: number;
+  // Die zwei Erbfolge-Einstellungen des Gründers. Reisen mit, damit beide Wege
+  // auf ALLEN Geräten dieselbe Antwort geben — läuft eines auseinander, verwirft
+  // die Empfänger-Prüfung eine legitime Übernahme (fail-closed).
+  founderGoneAction?: import('./space-heirs').FounderGoneAction;
+  heirEligibility?: import('./space-heirs').HeirMode;
   // Aufgabe 863: Vom abgebenden Gründer signierte manuelle Übergabe. Der Empfänger
   // akzeptiert einen `founderId`-Wechsel nur mit gültiger Übergabe ODER
   // re-derivierter Nachfolge (`resolveIncomingFounderId`).

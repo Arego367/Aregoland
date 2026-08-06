@@ -51,7 +51,7 @@ import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custo
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
 import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
-import { getCurrentHeirAtIndex } from "@/app/lib/space-heirs";
+import { getCurrentHeirAtIndex, normalizeFounderGoneAction, normalizeHeirMode } from "@/app/lib/space-heirs";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
@@ -955,7 +955,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Wechsel kommt zusätzlich über den P2P-Space-Sync des neuen
               // Gründers an.
               const expectedHeir = (oldFounderId && fd && typeof fd.currentHeirIndex === 'number')
-                ? getCurrentHeirAtIndex(existing[idx].members, existing[idx].heirOrder, oldFounderId, fd.currentHeirIndex)
+                ? getCurrentHeirAtIndex(
+                    existing[idx].members, existing[idx].heirOrder, oldFounderId, fd.currentHeirIndex,
+                    // Einstellung des Hauses aus dem lokalen Stand — der Server
+                    // kennt sie nicht und schickt sie im Broadcast auch nicht mit.
+                    normalizeHeirMode(existing[idx].heirEligibility),
+                  )
                 : null;
               if (!expectedHeir || expectedHeir !== newFounderId) {
                 return;
@@ -1490,6 +1495,8 @@ export function useInboxListener(args: InboxListenerArgs) {
                 founderLastSeen: space.founderLastSeen,
                 heirOrder: space.heirOrder ?? [],
                 inactivitySuccessionDays: space.inactivitySuccessionDays ?? 90,
+                founderGoneAction: normalizeFounderGoneAction(space.founderGoneAction),
+                heirEligibility: normalizeHeirMode(space.heirEligibility),
                 // 200b: Versions-Meta mitsenden, damit der Empfänger den Vollsync
                 // versionsbasiert prüft (LWW) statt ihn bedingungslos zu übernehmen.
                 versionMeta: SpaceVersionStore.get(space.id),
@@ -1632,6 +1639,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               heirOrder: snap863?.heirOrder,
               founderLastSeen: snap863?.founderLastSeen,
               inactivityDays: snap863?.inactivitySuccessionDays,
+              // Erbfolge-Einstellungen aus dem LOKALEN Stand — nicht aus der
+              // eingehenden Nachricht: sonst könnte ein Absender die Prüfung mit
+              // einer selbst gewählten Einstellung weich machen.
+              founderGoneAction: snap863?.founderGoneAction,
+              heirEligibility: snap863?.heirEligibility,
               founderDeletion: snap863?.founderDeletion ? { oldFounderId: snap863.founderDeletion.oldFounderId, currentHeirIndex: snap863.founderDeletion.currentHeirIndex } : null,
               now: Date.now(),
             });
@@ -1888,6 +1900,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               founderLastSeen: monotonicFounderLastSeen(existing[idx]?.founderLastSeen, msg.founderLastSeen),
               heirOrder: msg.heirOrder ?? existing[idx]?.heirOrder ?? [],
               inactivitySuccessionDays: msg.inactivitySuccessionDays ?? existing[idx]?.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
+              // Erbfolge-Einstellungen: was mitkommt gewinnt, sonst der lokale
+              // Stand. Ein unbekannter Wert fällt in der Normalisierung auf den
+              // Standard — ein Alt-Client ohne die Felder ändert nichts.
+              founderGoneAction: normalizeFounderGoneAction(msg.founderGoneAction ?? existing[idx]?.founderGoneAction),
+              heirEligibility: normalizeHeirMode(msg.heirEligibility ?? existing[idx]?.heirEligibility),
               // 863: Signierte Übergabe nur behalten/propagieren, wenn sie den
               // aktuellen Wechsel begründet hat; eine Nachfolge (oder ein anderer
               // Wechsel) räumt eine veraltete Übergabe ab.

@@ -670,6 +670,13 @@ async function initDb() {
       updated_at      TEXT NOT NULL
     )
   `);
+  // Was passiert, wenn der Gründer weg ist — der Server-Spiegel der Haus-
+  // Einstellung. Er MUSS hier stehen: die Entscheidung fällt im Moment der
+  // Konto-Löschung auf dem Server, und der kennt die P2P-Haus-Daten nicht.
+  // Setzt nur der eingetragene Gründer, signiert (POST /spaces/:id/founder-gone-action).
+  // Bestands-Häuser bekommen den Standard 'transfer' — die Umstellung gilt
+  // bewusst rückwirkend für alle (heute lösen sich alle auf).
+  try { db.run(`ALTER TABLE space_subscriptions ADD COLUMN founder_gone_action TEXT NOT NULL DEFAULT 'transfer'`); } catch {}
   // Häuser sind kostenlos (SPACE_PAY_ENFORCEMENT = false): Bestands-Zeilen aus
   // der Abo-Zeit einmalig entschärfen. Jedes Haus wird 'active' ohne Ablauf —
   // auch eines, das schon in Karenz/Sperre/Lösch-Vormerk stand oder dessen
@@ -2152,69 +2159,61 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // 550a: pending_call_permits ist entfernt — nichts mehr zu löschen.
   try { db.run(`DELETE FROM invite_registry WHERE founder_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM join_requests WHERE user_id = ? OR gruender_id = ?`, [deviceId, deviceId]); } catch {}
-  // Aufgabe 1209: Bei reason='unpaid' (Hard-Delete am Tag 37 der Pay-Achse,
-  // siehe 9.12) bleiben die Räume des Gründers stehen und gehen in eine
-  // 60-Tage-Erben-Übergabe-Frist mit 14-Tage-Pro-Erbe-Fenster. Erster Erbe
-  // laut heirOrder (6.26) bzw. Admin-Fallback bekommt das Angebot. Cron-Tick
-  // stuft weiter oder löscht nach 60 Tagen. Pay-Tick überspringt diese Räume
-  // (paid_until eingefroren). Server kennt heirOrder + Mitglieder nicht (P2P)
-  // — die Clients entscheiden lokal anhand des current_heir_index.
-  // Bei anderen reasons (manual, auto_cleanup) gehen die Räume wie
-  // bisher direkt mit weg — das ist die User-/System-bewusste Entscheidung,
-  // den Account vollständig loszuwerden, da soll auch nichts hängenbleiben.
-  if (reason === 'unpaid') {
+  // Was mit den Häusern des Gründers passiert, entscheidet die Einstellung AM
+  // HAUS — nicht mehr der Löschgrund. Ob das Konto über `manual` (Konto
+  // zurücksetzen), `auto_cleanup` (Inaktivität) oder `unpaid` verschwindet,
+  // spielt keine Rolle (Aras: „Grund egal").
+  //   * `transfer` (Standard, auch für Bestands-Häuser): das Haus bleibt stehen
+  //     und geht in die 60-Tage-Erben-Übergabe mit 14-Tage-Fenster pro Erbe.
+  //     Erster Erbe laut Erbfolge bzw. Verwalter-Fallback bekommt das Angebot;
+  //     der Cron-Tick stuft weiter oder löscht nach 60 Tagen. Der Server kennt
+  //     Erbfolge + Mitglieder nicht (P2P) — die Clients entscheiden lokal
+  //     anhand des `current_heir_index`.
+  //   * `dissolve`: das Haus geht mit dem Konto weg, wie bisher.
+  // 1017b: Welche Häuser diesem Konto gehören, muss VOR den Löschungen
+  // feststehen — danach ist die Zuordnung Gründer→Haus weg und die Anhänge
+  // dieser Häuser wären nicht mehr auffindbar.
+  const ownSpaceIds = collectFounderSpaceIds(deviceId);
+  const spacesToTransfer = [];
+  const spacesToDissolve = [];
+  for (const spaceId of ownSpaceIds) {
+    if (founderGoneActionFor(spaceId) === 'transfer') spacesToTransfer.push(spaceId);
+    else spacesToDissolve.push(spaceId);
+  }
+
+  // ── Weitergeben ───────────────────────────────────────────────────────────
+  for (const spaceId of spacesToTransfer) {
     try {
-      const spaceIds = new Set();
+      insertFounderDeletion(spaceId, deviceId, reason);
+      const fd = loadFounderDeletion(spaceId);
+      if (!fd) continue;
+      broadcastToAllOnline({
+        type: 'space_founder_deleted',
+        space_id: spaceId,
+        old_founder_id: deviceId,
+        founder_deleted_at: fd.founder_deleted_at ?? new Date().toISOString(),
+        grace_ends_at: fd.grace_ends_at,
+        current_heir_index: fd.current_heir_index,
+        current_heir_window_ends_at: fd.current_heir_window_ends_at,
+        reason,
+      });
+    } catch (err) {
+      console.error('[Heir] Übergabe-Zeile fehlgeschlagen für', spaceId, err.message);
+    }
+  }
+
+  // ── Auflösen ──────────────────────────────────────────────────────────────
+  if (spacesToDissolve.length) {
+    let publicDissolved = 0;
+    for (const spaceId of spacesToDissolve) {
       try {
-        const publicRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
-        if (publicRows.length) {
-          for (const row of publicRows[0].values) {
-            if (row[0]) spaceIds.add(row[0]);
-          }
-        }
+        const row = db.exec(`SELECT space_id FROM public_spaces WHERE space_id = ?`, [spaceId]);
+        if (row.length && row[0].values.length) publicDissolved += 1;
       } catch {}
-      try {
-        const subRows = db.exec(`SELECT space_id FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]);
-        if (subRows.length) {
-          for (const row of subRows[0].values) {
-            if (row[0]) spaceIds.add(row[0]);
-          }
-        }
-      } catch {}
-      for (const spaceId of spaceIds) {
-        insertFounderDeletion(spaceId, deviceId, reason);
-      }
-      if (spaceIds.size > 0) {
-        const nowIso = new Date().toISOString();
-        for (const spaceId of spaceIds) {
-          const fd = loadFounderDeletion(spaceId);
-          if (!fd) continue;
-          broadcastToAllOnline({
-            type: 'space_founder_deleted',
-            space_id: spaceId,
-            old_founder_id: deviceId,
-            founder_deleted_at: fd.founder_deleted_at ?? nowIso,
-            grace_ends_at: fd.grace_ends_at,
-            current_heir_index: fd.current_heir_index,
-            current_heir_window_ends_at: fd.current_heir_window_ends_at,
-            reason,
-          });
-        }
-      }
-    } catch {}
-  } else {
-    // 1017b: Welche Häuser diesem Konto gehören, muss VOR den Löschungen
-    // feststehen — danach ist die Zuordnung Gründer→Haus weg und die Anhänge
-    // dieser Häuser wären nicht mehr auffindbar.
-    const ownSpaceIds = collectFounderSpaceIds(deviceId);
-    try {
-      const spaceRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
-      if (spaceRows.length && spaceRows[0].values.length) {
-        bumpLifetimeCounter('spaces_deleted', spaceRows[0].values.length);
-      }
-      db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
-    } catch {}
-    // 1018c: Der haus-gebundene Abbau läuft über `ownSpaceIds`, NICHT über
+      try { db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [spaceId]); } catch {}
+    }
+    if (publicDissolved) bumpLifetimeCounter('spaces_deleted', publicDissolved);
+    // 1018c: Der haus-gebundene Abbau läuft über die Haus-Liste, NICHT über
     // `public_spaces` — sonst blieben die rein privaten Häuser des Gründers außen
     // vor, die der Server allein über die Abo-Zeile kennt. Genau daran hing die
     // FSK-Freigabe eines privaten Hauses bisher unbefristet fest: die Schleife
@@ -2222,17 +2221,18 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
     // 1020: Die AL-H-ID jedes mitgelöschten Hauses fällt mit — dieselbe Grenze wie
     // beim Anhang-Purge: hier verschwindet das Haus wirklich, beim bloßen
     // Verzeichnis-Abgang (Wartungs-Tick, DELETE /spaces/<id>) nicht.
-    for (const spaceId of ownSpaceIds) {
+    for (const spaceId of spacesToDissolve) {
       purgeSpaceBoundRows(spaceId);
+      // Die Abo-Zeile ist der Gründer-Anker; beim aufgelösten Haus fällt sie mit.
+      // NUR hier — bei einem weitergegebenen Haus muss sie stehen bleiben, sonst
+      // wüsste der Server nach der Übergabe nicht mehr, dass es das Haus gibt.
+      try { db.run(`DELETE FROM space_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
     }
-    // Doppelter Boden: eine Abo-Zeile, die `collectFounderSpaceIds` nicht als
-    // eigenes Haus gemeldet hat, darf den Gründer trotzdem nicht überleben.
-    try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]); } catch {}
     // 1017b: Das Haus ist weg — seine Anhänge im Plattform-Fallback-Eimer sind
     // damit unerreichbar und müssen mit. Das trifft auch Anhänge, die andere
     // Mitglieder hochgeladen haben: ohne Haus kommt niemand mehr an sie heran,
     // sie lägen sonst für immer im Eimer.
-    for (const spaceId of ownSpaceIds) {
+    for (const spaceId of spacesToDissolve) {
       await purgeAttachments(collectAttachmentKeys({ spaceId }));
     }
   }
@@ -3061,6 +3061,21 @@ function declineHeirOnServer(spaceId, declinerId) {
 // (der Client versucht es weiter); eine längere Frist verschiebt nur, wann die
 // Geräte überhaupt wechseln.
 const FOUNDER_ANCHOR_SILENCE_DAYS = 90;
+
+// Server-Spiegel der Haus-Einstellung „was passiert, wenn der Gründer weg ist".
+// Die Entscheidung fällt im Moment der Konto-Löschung HIER, und der Server kennt
+// die P2P-Haus-Daten nicht — darum die eigene Spalte am Gründer-Anker. Ein
+// unbekannter Wert und ein Haus ohne Abo-Zeile fallen auf 'transfer': das ist
+// der Standard, und im Zweifel bleibt ein Haus lieber stehen, als dass es die
+// Arbeit seiner Mitglieder mitnimmt.
+function founderGoneActionFor(spaceId) {
+  if (!db || !spaceId) return 'transfer';
+  try {
+    const rows = db.exec(`SELECT founder_gone_action FROM space_subscriptions WHERE space_id = ?`, [spaceId]);
+    if (rows.length && rows[0].values.length && rows[0].values[0][0] === 'dissolve') return 'dissolve';
+  } catch {}
+  return 'transfer';
+}
 
 // Letztes Lebenszeichen, das der Server dem Anker-Gründer zuordnen kann:
 // Konto-Heartbeat (dieselbe Spalte, an der auch der Auto-Cleanup misst) und der
@@ -8673,6 +8688,72 @@ const server = createServer(async (req, res) => {
       }));
     } catch (err) {
       console.error('[Founder-Anchor] Fehler:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad_request' }));
+    }
+    return;
+  }
+
+  // Server-Spiegel der Haus-Einstellung „was passiert, wenn der Gründer weg
+  // ist" setzen. Nur der eingetragene Gründer, signiert (Muster `register-space`):
+  // `space-founder-gone-action|<space_id>|<device_id>|<action>|<ts>`. Ohne diesen
+  // Spiegel könnte der Server die Entscheidung nicht treffen — er kennt die
+  // P2P-Haus-Daten nicht.
+  const goneActionMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/founder-gone-action$/);
+  if (goneActionMatch) {
+    const spaceId = decodeURIComponent(goneActionMatch[1]);
+    try {
+      const body = await readBody(req);
+      const { device_id, action, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
+      if (!device_id || (action !== 'transfer' && action !== 'dissolve')) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id und action (transfer|dissolve) erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const goneCanonical = `space-founder-gone-action|${spaceId}|${device_id}|${action}|${timestamp}`;
+      const goneJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(device_id, signature, goneCanonical, goneJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Ohne Abo-Zeile gibt es nichts zu spiegeln: sie IST der Gründer-Anker.
+      // Kein Anlegen — ein dem Server unbekanntes privates Haus soll durch diesen
+      // Aufruf nicht erst entstehen; der Client legt sie beim Erstellen an.
+      const sub = loadSpaceSubscription(spaceId);
+      if (!sub) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_space' }));
+        return;
+      }
+      if (sub.gruender_id !== device_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nicht der Gründer' }));
+        return;
+      }
+      try {
+        db.run(`UPDATE space_subscriptions SET founder_gone_action = ?, updated_at = ? WHERE space_id = ?`,
+          [action, new Date().toISOString(), spaceId]);
+      } catch (err) {
+        console.error('[Founder-Gone-Action] Update fehlgeschlagen für', spaceId, err.message);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'update_failed' }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, space_id: spaceId, action }));
+    } catch (err) {
+      console.error('[Founder-Gone-Action] Fehler:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'bad_request' }));
     }

@@ -11,6 +11,8 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { resolveKnownMemberName } from "@/app/lib/app-helpers";
 import type { FskLevel } from "@/app/auth/fsk";
+import type { HeirMode, FounderGoneAction } from "@/app/lib/space-heirs";
+import { normalizeFounderGoneAction, normalizeHeirMode } from "@/app/lib/space-heirs";
 import type { RoomTaskAward } from "@/app/types";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
 import { getEntriesBySpace } from "@/app/lib/timetable";
@@ -331,6 +333,16 @@ export interface Space {
   founderLastSeen?: string;
   heirOrder?: string[];
   inactivitySuccessionDays?: number;
+  // Was passiert, wenn der Gründer weg ist — vom Gründer gesetzt, Sync wie
+  // andere Space-Felder (LWW über versionMeta). `transfer` (Standard, auch für
+  // Bestands-Häuser): das Haus bleibt stehen und wird weitergegeben — auf den
+  // Geräten nach Inaktivität, auf dem Server nach Konto-Löschung. `dissolve`:
+  // das Haus geht mit dem Gründer weg, und auch die Inaktivitäts-Nachfolge
+  // greift nicht (sonst wäre die Wahl wirkungslos).
+  founderGoneAction?: FounderGoneAction;
+  // Wer übernehmen darf. Füttert die EINE Erben-Ableitung in `space-heirs.ts`
+  // und gilt damit für beide Wege. Standard `listThenAdmins`.
+  heirEligibility?: HeirMode;
   // Aufgabe 863: Vom ABGEBENDEN Gründer signierte manuelle Übergabe. Reist im
   // Sync mit; der Empfänger akzeptiert den `founderId`-Wechsel nur mit gültiger
   // Übergabe ODER re-derivierter Nachfolge (`resolveIncomingFounderId` in
@@ -1320,6 +1332,10 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     founderLastSeen: space.founderLastSeen,
     heirOrder: space.heirOrder ?? [],
     inactivitySuccessionDays: space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS,
+    // Die zwei Erbfolge-Einstellungen reisen mit — beide Wege müssen auf allen
+    // Geräten dieselbe Antwort geben.
+    founderGoneAction: normalizeFounderGoneAction(space.founderGoneAction),
+    heirEligibility: normalizeHeirMode(space.heirEligibility),
     // 863: Signierte manuelle Übergabe mitschicken (falls vorhanden), damit der
     // Empfänger einen `founderId`-Wechsel als berechtigt anerkennen kann.
     founderTransfer: space.founderTransfer,

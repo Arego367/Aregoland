@@ -206,7 +206,14 @@ const seenRecently = new Date(NOW - 10 * DAY).toISOString();  // 10 Tage weg (< 
   ok(isLegitimateSuccessionA({ localMembers: roster, heirOrder: [HEIR], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, newFounderId: HEIR, now: NOW }), "Erbe (Pos 0) nach Fristablauf → Nachfolge legitim");
   ok(!isLegitimateSuccessionA({ localMembers: roster, heirOrder: [HEIR], localFounderId: founder.deviceId, founderLastSeen: seenRecently, inactivityDays: 90, newFounderId: HEIR, now: NOW }), "Gründer noch aktiv (Frist nicht gerissen) → keine Nachfolge");
   ok(!isLegitimateSuccessionA({ localMembers: roster, heirOrder: [HEIR], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, newFounderId: attacker.deviceId, now: NOW }), "Nicht-Erbe (nicht in heirOrder/kein Admin) → keine Nachfolge");
-  ok(!isLegitimateSuccessionA({ localMembers: roster, heirOrder: [], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, newFounderId: HEIR, now: NOW }), "leere heirOrder → keine Nachfolge");
+  // Leere Erbfolge-Liste: was dann gilt, entscheidet die Haus-Einstellung „wer
+  // darf übernehmen". Standard ist „Erbfolge, dann alle Verwalter" — dann rückt
+  // der Verwalter-Fallback nach (früher tat eine leere Liste gar nichts, und ein
+  // neu erstelltes Haus startet mit leerer Liste; die Umstellung ist gewollt).
+  // Bei „nur die benannte Erbfolge" bleibt es beim alten Verhalten.
+  ok(isLegitimateSuccessionA({ localMembers: roster, heirOrder: [], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, newFounderId: HEIR, now: NOW }), "leere Erbfolge + Standard → Verwalter-Fallback greift");
+  ok(!isLegitimateSuccessionA({ localMembers: roster, heirOrder: [], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, heirEligibility: "listOnly", newFounderId: HEIR, now: NOW }), "leere Erbfolge + „nur die benannte Erbfolge“ → keine Nachfolge");
+  ok(!isLegitimateSuccessionA({ localMembers: roster, heirOrder: [HEIR], localFounderId: founder.deviceId, founderLastSeen: seenLongAgo, inactivityDays: 90, founderGoneAction: "dissolve", newFounderId: HEIR, now: NOW }), "Haus auf „auflösen“ → keine Nachfolge");
 }
 {
   // Über resolveIncomingFounderId: legitime Nachfolge greift, applyRosterRoles schwenkt die Rollen.

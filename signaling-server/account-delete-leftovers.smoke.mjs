@@ -185,10 +185,23 @@ seedSpace(HAUS, 'Haus Eins', A);
 seedSpace(DECOY, 'Haus X', FREMD);
 
 // Nur eine Abo-Zeile, kein Verzeichnis-Eintrag — das rein private Haus von A.
+// `founder_gone_action = 'dissolve'`: Dieser Smoke prüft, was NACH dem Abbau
+// eines Hauses liegen bleibt — also muss das Haus auch wirklich abgebaut werden.
+// Seit der Erbfolge-Einstellung ist der Standard „weitergeben"; ein Haus auf
+// Standard geht bei der Konto-Löschung NICHT weg, sondern in die 60-Tage-
+// Übergabe (dort fällt es erst am Ende der Frist, über den Erben-Tick).
+// Die Entscheidung selbst prüft `founder-gone-action.smoke.mjs`.
 db.run(
-  `INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, created_at, updated_at)
-   VALUES (?, ?, 'active', ?, ?)`,
+  `INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, founder_gone_action, created_at, updated_at)
+   VALUES (?, ?, 'active', 'dissolve', ?, ?)`,
   [PRIVAT_HAUS, A, NOW_ISO, NOW_ISO]
+);
+// HAUS kennt der Server über das Verzeichnis; die Abo-Zeile trägt nur die
+// Einstellung (auch das ist ein realer Fall: sie ist der Gründer-Anker).
+db.run(
+  `INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, founder_gone_action, created_at, updated_at)
+   VALUES (?, ?, 'active', 'dissolve', ?, ?)`,
+  [HAUS, A, NOW_ISO, NOW_ISO]
 );
 
 // 1020: Der Gründer von DIREKT_HAUS muss eine echte, selbst-zertifizierende

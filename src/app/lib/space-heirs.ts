@@ -23,6 +23,28 @@
  */
 export type HeirMode = "listOnly" | "listThenAdmins";
 
+/**
+ * Was passiert, wenn der Gründer weg ist?
+ *   `transfer` — das Haus bleibt stehen und wird weitergegeben.
+ *   `dissolve` — das Haus geht mit dem Gründer weg.
+ * Gilt für BEIDE Wege: die Inaktivitäts-Nachfolge auf den Geräten und die
+ * Erben-Übergabe nach Konto-Löschung. Bei `dissolve` greift auch die Nachfolge
+ * auf den Geräten nicht — sonst wäre die Wahl wirkungslos.
+ */
+export type FounderGoneAction = "transfer" | "dissolve";
+
+export const DEFAULT_FOUNDER_GONE_ACTION: FounderGoneAction = "transfer";
+export const DEFAULT_HEIR_MODE: HeirMode = "listThenAdmins";
+
+/** Positiv-Liste statt Tabellen-Zugriff: ein unbekannter Wert fällt auf den Standard. */
+export function normalizeFounderGoneAction(value: unknown): FounderGoneAction {
+  return value === "dissolve" ? "dissolve" : DEFAULT_FOUNDER_GONE_ACTION;
+}
+
+export function normalizeHeirMode(value: unknown): HeirMode {
+  return value === "listOnly" ? "listOnly" : DEFAULT_HEIR_MODE;
+}
+
 interface HeirCandidate {
   deviceId: string;
 }
@@ -108,7 +130,9 @@ export function heirStaggerIndex(args: {
   candidateId: string;
   mode?: HeirMode;
 }): number {
-  return buildEffectiveHeirOrder(args.members, args.heirOrder, args.founderId, args.mode ?? "listOnly")
+  // Standard wie überall sonst — ein abweichender Vorgabewert wäre genau die
+  // Drift, gegen die diese eine Ableitung gebaut ist.
+  return buildEffectiveHeirOrder(args.members, args.heirOrder, args.founderId, args.mode ?? DEFAULT_HEIR_MODE)
     .indexOf(args.candidateId);
 }
 

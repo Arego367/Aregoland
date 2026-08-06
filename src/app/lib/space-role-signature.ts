@@ -53,7 +53,11 @@
 import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
-import { getCurrentHeirAtIndex, heirStaggerIndex, isHeirDueAt } from "@/app/lib/space-heirs";
+import {
+  getCurrentHeirAtIndex, heirStaggerIndex, isHeirDueAt,
+  normalizeFounderGoneAction, normalizeHeirMode,
+  type FounderGoneAction, type HeirMode,
+} from "@/app/lib/space-heirs";
 import {
   DEFAULT_INACTIVITY_SUCCESSION_DAYS,
   SUCCESSION_HEIR_STAGGER_DAYS,
@@ -794,11 +798,16 @@ export function isLegitimateSuccessionA(args: {
   localFounderId: string;
   founderLastSeen: string | undefined;
   inactivityDays: number | undefined;
+  founderGoneAction?: FounderGoneAction;
+  heirEligibility?: HeirMode;
   newFounderId: string;
   now: number;
 }): boolean {
   const { localMembers, heirOrder, localFounderId, founderLastSeen, newFounderId, now } = args;
   if (!newFounderId || newFounderId === localFounderId) return false;
+  // Steht das Haus auf „auflösen", gibt es keine Nachfolge — auch nicht auf den
+  // Geräten. Sonst wäre die Wahl des Gründers wirkungslos.
+  if (normalizeFounderGoneAction(args.founderGoneAction) === "dissolve") return false;
   // Ohne Zeitanker keine Nachfolge (fail-closed).
   if (!founderLastSeen) return false;
   const lastTs = Date.parse(founderLastSeen);
@@ -815,6 +824,7 @@ export function isLegitimateSuccessionA(args: {
       heirOrder,
       founderId: localFounderId,
       candidateId: newFounderId,
+      mode: normalizeHeirMode(args.heirEligibility),
     }),
     founderSilentMs: ageMs,
     inactivityDays: days,
@@ -843,6 +853,8 @@ export async function resolveIncomingFounderId(args: {
   heirOrder: string[] | undefined;
   founderLastSeen: string | undefined;
   inactivityDays: number | undefined;
+  founderGoneAction?: FounderGoneAction;
+  heirEligibility?: HeirMode;
   founderDeletion?: { oldFounderId: string; currentHeirIndex: number } | null;
   now: number;
 }): Promise<{ founderId: string; changed: boolean; oldFounderId?: string; via: string }> {
@@ -867,6 +879,8 @@ export async function resolveIncomingFounderId(args: {
       localFounderId: local,
       founderLastSeen: args.founderLastSeen,
       inactivityDays: args.inactivityDays,
+      founderGoneAction: args.founderGoneAction,
+      heirEligibility: args.heirEligibility,
       newFounderId: incoming,
       now: args.now,
     })
@@ -879,6 +893,7 @@ export async function resolveIncomingFounderId(args: {
       args.heirOrder,
       args.founderDeletion.oldFounderId,
       args.founderDeletion.currentHeirIndex,
+      normalizeHeirMode(args.heirEligibility),
     );
     if (expected && expected === incoming) {
       return { founderId: incoming, changed: true, oldFounderId: local, via: "succession-b" };

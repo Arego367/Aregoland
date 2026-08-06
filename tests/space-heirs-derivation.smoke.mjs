@@ -30,7 +30,8 @@ globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { buildEffectiveHeirOrder, getCurrentHeirAtIndex, heirStaggerIndex, isHeirDueAt } =
+const { buildEffectiveHeirOrder, getCurrentHeirAtIndex, heirStaggerIndex, isHeirDueAt,
+        normalizeFounderGoneAction, normalizeHeirMode } =
   await import("../src/app/lib/space-heirs.ts");
 const { isLegitimateSuccessionA } = await import("../src/app/lib/space-role-signature.ts");
 const { DEFAULT_INACTIVITY_SUCCESSION_DAYS, SUCCESSION_HEIR_STAGGER_DAYS } =
@@ -143,6 +144,37 @@ check("ohne Zeitanker verwirft der Empfänger (fail-closed)", () => {
     localMembers: members, heirOrder, localFounderId: FOUNDER,
     founderLastSeen: undefined, inactivityDays: 90, newFounderId: "AC-ZORA", now: Date.now(),
   }), false, "ohne founderLastSeen keine Nachfolge");
+});
+
+// ── Die zwei Einstellungen steuern beide Wege ────────────────────────────────
+
+check("„auflösen“: keine Nachfolge auf den Geräten (sonst wäre die Wahl wirkungslos)", () => {
+  const gemeinsam = {
+    localMembers: members, heirOrder, localFounderId: FOUNDER,
+    founderLastSeen: new Date(Date.now() - 999 * DAY_MS).toISOString(),
+    inactivityDays: DEFAULT_INACTIVITY_SUCCESSION_DAYS, newFounderId: "AC-ZORA", now: Date.now(),
+  };
+  assertEq(isLegitimateSuccessionA({ ...gemeinsam, founderGoneAction: "transfer" }), true, "weitergeben");
+  assertEq(isLegitimateSuccessionA({ ...gemeinsam, founderGoneAction: "dissolve" }), false, "auflösen");
+  assertEq(isLegitimateSuccessionA(gemeinsam), true, "ohne Angabe gilt der Standard (weitergeben)");
+});
+
+check("„wer darf übernehmen“ wirkt auf die Nachfolge auf den Geräten", () => {
+  // `alina` steht nicht in der Liste — nur mit Verwalter-Fallback ist sie Erbin.
+  const gemeinsam = {
+    localMembers: members, heirOrder, localFounderId: FOUNDER,
+    founderLastSeen: new Date(Date.now() - 999 * DAY_MS).toISOString(),
+    inactivityDays: DEFAULT_INACTIVITY_SUCCESSION_DAYS, newFounderId: "AC-ALINA", now: Date.now(),
+  };
+  assertEq(isLegitimateSuccessionA({ ...gemeinsam, heirEligibility: "listOnly" }), false, "nur die Erbfolge");
+  assertEq(isLegitimateSuccessionA({ ...gemeinsam, heirEligibility: "listThenAdmins" }), true, "dann alle Verwalter");
+});
+
+check("unbekannte Werte fallen auf den Standard (kein Absturz, kein Zufall)", () => {
+  assertEq(normalizeFounderGoneAction("__proto__"), "transfer", "Aktion");
+  assertEq(normalizeFounderGoneAction(undefined), "transfer", "Aktion fehlt");
+  assertEq(normalizeHeirMode("constructor"), "listThenAdmins", "Modus");
+  assertEq(normalizeHeirMode(null), "listThenAdmins", "Modus fehlt");
 });
 
 // ── Die Erben-Übergabe greift auf dieselbe Liste ─────────────────────────────

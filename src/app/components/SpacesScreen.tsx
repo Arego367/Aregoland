@@ -48,8 +48,8 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
-import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt } from "@/app/lib/space-heirs";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode, DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE } from "@/app/lib/space-heirs";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
@@ -2372,6 +2372,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Auto-Succession-Prüfung — erst nach der Start-Schonfrist (203b/BEFUND A),
         // damit die frische Synchronisierung vor einer möglichen Übernahme da ist.
         if (now - mountedAt < SUCCESSION_STARTUP_GRACE_MS) return space;
+        // Steht das Haus auf „auflösen", gibt es keine Nachfolge — auch nicht
+        // hier auf den Geräten. Sonst wäre die Wahl des Gründers wirkungslos:
+        // das Haus würde weitergegeben, statt mit ihm zu verschwinden.
+        if (normalizeFounderGoneAction(space.founderGoneAction) === "dissolve") return space;
         const days = space.inactivitySuccessionDays ?? DEFAULT_INACTIVITY_SUCCESSION_DAYS;
         const heirOrder = space.heirOrder ?? [];
         if (!space.founderLastSeen) return space;
@@ -2396,6 +2400,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Empfänger eine legitime Übernahme und das Haus zerfiele in zwei Stände.
         const myIndex = heirStaggerIndex({
           members: space.members, heirOrder, founderId: space.founderId, candidateId: myId,
+          mode: normalizeHeirMode(space.heirEligibility),
         });
         if (!isHeirDueAt({
           staggerIndex: myIndex, founderSilentMs: ageMs,
@@ -2451,6 +2456,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (sp.id === AREGOLAND_OFFICIAL_ID) continue;
           if (sp.founderId !== myId) continue;
           maybeClaimFounderAnchor(sp.id, myId, anchorAuth).catch(() => {});
+          // Die Einstellung „was passiert, wenn ich weg bin" muss der Server
+          // kennen — er entscheidet danach im Moment der Konto-Löschung. Der
+          // Abgleich läuft hier mit, damit auch ein fehlgeschlagener Aufruf aus
+          // der Oberfläche nachgeholt wird; gespiegelt wird nur bei Abweichung.
+          maybeMirrorFounderGoneAction(
+            sp.id, myId, normalizeFounderGoneAction(sp.founderGoneAction), anchorAuth,
+          ).catch(() => {});
         }
       } catch { /* ohne Signier-Schlüssel kein Anker-Nachzug — der Takt läuft weiter */ }
       if (!mutated) return;
@@ -2851,6 +2863,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       founderLastSeen: new Date().toISOString(),
       heirOrder: [],
       inactivitySuccessionDays: DEFAULT_INACTIVITY_SUCCESSION_DAYS,
+      // Ein neues Haus wird weitergegeben und lässt notfalls jeden Verwalter
+      // übernehmen — so überlebt es den Gründer. Beides kann er umstellen.
+      founderGoneAction: DEFAULT_FOUNDER_GONE_ACTION,
+      heirEligibility: DEFAULT_HEIR_MODE,
     };
     const updated = [...spaces, space];
     setSpaces(updated);
@@ -7200,19 +7216,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {selectedSpace.founderDeletion && identity && (() => {
               const fd = selectedSpace.founderDeletion!;
               const myId = identity.deviceId;
+              const heirMode = normalizeHeirMode(selectedSpace.heirEligibility);
               const amHeir = isCurrentHeir(
                 myId,
                 selectedSpace.members,
                 selectedSpace.heirOrder,
                 fd.oldFounderId,
                 fd.currentHeirIndex,
+                heirMode,
               );
               const nowMs = Date.now();
               const graceMs = new Date(fd.graceEndsAt).getTime();
               const windowMs = new Date(fd.currentHeirWindowEndsAt).getTime();
               const daysToGrace = Math.max(0, Math.ceil((graceMs - nowMs) / (24 * 60 * 60 * 1000)));
               const daysToWindow = Math.max(0, Math.ceil((windowMs - nowMs) / (24 * 60 * 60 * 1000)));
-              const effectiveHeirs = buildEffectiveHeirOrder(selectedSpace.members, selectedSpace.heirOrder, fd.oldFounderId);
+              const effectiveHeirs = buildEffectiveHeirOrder(selectedSpace.members, selectedSpace.heirOrder, fd.oldFounderId, heirMode);
               const noHeirsAtAll = effectiveHeirs.length === 0;
               const handleAccept = async () => {
                 if (!confirm(t('spaces.heirAcceptConfirm', { name: selectedSpace.name }))) return;
