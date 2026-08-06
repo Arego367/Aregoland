@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Ievietot failus jomai „{{area}}“ Nest",
     "nestStorageCardTitle": "Nest krātuves ierīce",
     "nestStorageNone": "Vēl nav ievadīta neviena adrese",
-    "nestStorageCount_one": "Viena adrese",
-    "nestStorageCount_other": "{{count}} adreses",
     "nestStorageHint": "Ja tev ir iestatīta vienmēr ieslēgta krātuves ierīce (piem., neliels serveris), ievadi šeit tās adresi. Tā to parādīs tev startējot. Tavs Nest vienmēr patur VISU — fotogrāfijas, failus un visu lietotnes stāvokli — un ir fiksētais centrs: izmaiņas uzreiz nonāk tur, tavas pārējās ierīces tās paņem no turienes. Bez izvēles, bez apkārtceļa caur serveri.",
     "nestStorageAddLabel": "Krātuves ierīces adrese",
     "nestStoragePlaceholder": "https://mans-nest.example.com:8443",

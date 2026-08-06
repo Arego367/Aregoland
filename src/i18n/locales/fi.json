@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Lisää tiedostot alueelle ”{{area}}” Nestiin",
     "nestStorageCardTitle": "Nest-tallennuslaite",
     "nestStorageNone": "Osoitetta ei ole vielä lisätty",
-    "nestStorageCount_one": "Yksi osoite",
-    "nestStorageCount_other": "{{count}} osoitetta",
     "nestStorageHint": "Jos olet asettanut aina päällä olevan tallennuslaitteen (esim. pienen palvelimen), lisää sen osoite tähän. Se näyttää sen sinulle käynnistyksessä. Nestisi säilyttää aina KAIKEN — kuvat, tiedostot ja koko sovelluksen tilan — ja on kiinteä keskuspiste: muutokset menevät heti sinne, muut laitteesi hakevat ne sieltä. Ilman valintaa, ilman kiertotietä palvelimen kautta.",
     "nestStorageAddLabel": "Tallennuslaitteen osoite",
     "nestStoragePlaceholder": "https://mein-nest.example.com:8443",

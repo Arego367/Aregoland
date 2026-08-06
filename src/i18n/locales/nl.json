@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Bestanden voor «{{area}}» in het Nest leggen",
     "nestStorageCardTitle": "Nest-opslagapparaat",
     "nestStorageNone": "Nog geen adres ingevoerd",
-    "nestStorageCount_one": "Eén adres",
-    "nestStorageCount_other": "{{count}} adressen",
     "nestStorageHint": "Heb je een altijd-aan opslagapparaat (bijv. een kleine server) ingericht, vul dan hier zijn adres in. Het wordt bij de start getoond. Jouw Nest bewaart altijd ALLES — foto's, bestanden en de hele app-stand — en is het vaste draaipunt: wijzigingen gaan meteen daarheen, je andere apparaten halen ze daar op. Geen keuze nodig, geen omweg via een server.",
     "nestStorageAddLabel": "Adres van het opslagapparaat",
     "nestStoragePlaceholder": "https://mijn-nest.example.com:8443",

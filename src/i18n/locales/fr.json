@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Mettre des fichiers pour « {{area}} » dans le Nest",
     "nestStorageCardTitle": "Appareil de stockage Nest",
     "nestStorageNone": "Aucune adresse enregistrée encore",
-    "nestStorageCount_one": "Une adresse",
-    "nestStorageCount_other": "{{count}} adresses",
     "nestStorageHint": "Si tu as configuré un appareil de stockage toujours allumé (p. ex. un petit serveur), tu enregistres ici son adresse. Il te la montre au démarrage. Ton Nest garde toujours TOUT — photos, fichiers et tout l'état de l'application — et il est la plaque tournante fixe : les modifications y vont aussitôt, tes autres appareils les y récupèrent. Sans sélection, sans détour par un serveur.",
     "nestStorageAddLabel": "Adresse de l'appareil de stockage",
     "nestStoragePlaceholder": "https://mon-nest.example.com:8443",

@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Meter archivos de «{{area}}» en el Nest",
     "nestStorageCardTitle": "Dispositivo de almacenamiento Nest",
     "nestStorageNone": "Aún no hay ninguna dirección registrada",
-    "nestStorageCount_one": "Una dirección",
-    "nestStorageCount_other": "{{count}} direcciones",
     "nestStorageHint": "Si has configurado un dispositivo de almacenamiento siempre encendido (p. ej. un pequeño servidor), introduce aquí su dirección. Te la muestra al iniciarse. Tu Nest siempre lo mantiene TODO — fotos, archivos y todo el estado de la app — y es el punto central fijo: los cambios van allí de inmediato, tus otros dispositivos los recogen de ahí. Sin selección, sin rodeo por un servidor.",
     "nestStorageAddLabel": "Dirección del dispositivo de almacenamiento",
     "nestStoragePlaceholder": "https://mi-nest.example.com:8443",

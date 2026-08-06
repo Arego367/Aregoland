@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "إضافة ملفات «{{area}}» إلى Nest",
     "nestStorageCardTitle": "جهاز تخزين Nest",
     "nestStorageNone": "لم يتم إدخال أي عنوان بعد",
-    "nestStorageCount_one": "عنوان واحد",
-    "nestStorageCount_other": "{{count}} عنوان",
     "nestStorageHint": "إذا أعددت جهاز تخزين يعمل دائماً (مثل خادم صغير)، فأدخل عنوانه هنا. يعرض لك الجهاز العنوان عند بدء تشغيله. يحتفظ Nest الخاص بك دائماً بكل شيء — الصور والملفات وكامل حالة التطبيق — وهو نقطة الارتكاز الثابتة: تنتقل التغييرات إليه فوراً، وتجلبها أجهزتك الأخرى من هناك. بدون اختيار، وبدون المرور عبر خادم.",
     "nestStorageAddLabel": "عنوان جهاز التخزين",
     "nestStoragePlaceholder": "https://nest.example.com:8443",

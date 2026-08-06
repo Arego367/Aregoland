@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Colocar ficheiros de «{{area}}» no Nest",
     "nestStorageCardTitle": "Dispositivo de armazenamento Nest",
     "nestStorageNone": "Ainda nenhum endereço registado",
-    "nestStorageCount_one": "Um endereço",
-    "nestStorageCount_other": "{{count}} endereços",
     "nestStorageHint": "Se tiveres um dispositivo de armazenamento sempre ligado (p. ex. um pequeno servidor), regista aqui o seu endereço. Ele mostra-to no arranque. O teu Nest guarda sempre TUDO — fotos, ficheiros e todo o estado da app — e é o ponto central fixo: as alterações vão logo para lá, os teus outros dispositivos vão buscá-las a partir daí. Sem seleção, sem desvio por um servidor.",
     "nestStorageAddLabel": "Endereço do dispositivo de armazenamento",
     "nestStoragePlaceholder": "https://mein-nest.example.com:8443",

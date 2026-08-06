@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Položi datoteke za «{{area}}» v Nest",
     "nestStorageCardTitle": "Naprava za shrambo Nest",
     "nestStorageNone": "Še ni vpisanega naslova",
-    "nestStorageCount_one": "En naslov",
-    "nestStorageCount_other": "{{count}} naslovov",
     "nestStorageHint": "Če si nastavil(a) vedno vklopljeno napravo za shrambo (npr. majhen strežnik), tukaj vpiši njen naslov. Ob zagonu ti ga prikaže. Tvoj Nest vedno hrani VSE — fotografije, datoteke in celotno stanje App — in je stalno stičišče: spremembe gredo takoj tja, tvoje druge naprave jih pridobijo od tam. Brez izbire, brez ovinka prek strežnika.",
     "nestStorageAddLabel": "Naslov naprave za shrambo",
     "nestStoragePlaceholder": "https://mein-nest.example.com:8443",

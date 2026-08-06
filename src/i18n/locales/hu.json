@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "A(z) „{{area}}” fájljainak behelyezése a Nestbe",
     "nestStorageCardTitle": "Nest tárolóeszköz",
     "nestStorageNone": "Még nincs cím megadva",
-    "nestStorageCount_one": "Egy cím",
-    "nestStorageCount_other": "{{count}} cím",
     "nestStorageHint": "Ha van egy folyamatosan bekapcsolt tárolóeszközöd (pl. egy kis szerver), itt add meg a címét. Az eszköz induláskor kiírja neked a címet. A Nested mindig MINDENT megőriz — a fotókat, a fájlokat és a teljes alkalmazás-állapotot —, és ez az állandó központ: a változások azonnal odakerülnek, a többi eszközöd pedig onnan hozza le őket. Válogatás nélkül, szerveren keresztüli kerülőút nélkül.",
     "nestStorageAddLabel": "A tárolóeszköz címe",
     "nestStoragePlaceholder": "https://sajat-nest.example.com:8443",

@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Qiegħed fajls għal “{{area}}” fin-Nest",
     "nestStorageCardTitle": "Apparat tal-ħażna Nest",
     "nestStorageNone": "Għad ma ddaħħal l-ebda indirizz",
-    "nestStorageCount_one": "Indirizz wieħed",
-    "nestStorageCount_other": "{{count}} indirizzi",
     "nestStorageHint": "Jekk issettjajt apparat tal-ħażna li jibqa’ dejjem mixgħul (eż. server żgħir), daħħal hawn l-indirizz tiegħu. Huwa juri l-indirizz meta jibda. In-Nest tiegħek dejjem iżomm KOLLOX — ritratti, fajls u l-istat sħiħ tal-app — u huwa ċ-ċentru fiss: il-bidliet imorru hemm mill-ewwel, u l-apparati l-oħra tiegħek jiġbruhom minn hemm. Mingħajr għażla, mingħajr ma jgħaddi minn server.",
     "nestStorageAddLabel": "Indirizz tal-apparat tal-ħażna",
     "nestStoragePlaceholder": "https://nest-tieghi.example.com:8443",

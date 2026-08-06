@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Vložit soubory pro «{{area}}» do Nestu",
     "nestStorageCardTitle": "Úložné zařízení Nest",
     "nestStorageNone": "Zatím nezadaná žádná adresa",
-    "nestStorageCount_one": "Jedna adresa",
-    "nestStorageCount_other": "{{count}} adres",
     "nestStorageHint": "Máš-li nastavené trvale zapnuté úložné zařízení (např. malý server), zadej sem jeho adresu. Zobrazí ti ji při spuštění. Tvůj Nest vždy uchovává VŠE — fotky, soubory a celý stav aplikace — a je pevným centrem: změny tam jdou okamžitě, tvá ostatní zařízení si je odtud stahují. Bez výběru, bez oklik přes server.",
     "nestStorageAddLabel": "Adresa úložného zařízení",
     "nestStoragePlaceholder": "https://mein-nest.example.com:8443",

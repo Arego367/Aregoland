@@ -2252,8 +2252,6 @@
     "nestManualButtonAria": "Put files for „{{area}}“ into the Nest",
     "nestStorageCardTitle": "Nest storage device",
     "nestStorageNone": "No address entered yet",
-    "nestStorageCount_one": "One address",
-    "nestStorageCount_other": "{{count}} addresses",
     "nestStorageHint": "If you have set up an always-on storage device (e.g. a small server), enter its address here. It shows the address when it starts. Your Nest always keeps EVERYTHING — photos, files and the full app state — and is the fixed hub: changes go there immediately and your other devices fetch them from there. No selection needed, no detour via a server.",
     "nestStorageAddLabel": "Address of the storage device",
     "nestStoragePlaceholder": "https://my-nest.example.com:8443",

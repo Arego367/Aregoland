@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Įdėti failus į Nest sričiai „{{area}}“",
     "nestStorageCardTitle": "Nest saugyklos įrenginys",
     "nestStorageNone": "Dar neįvestas joks adresas",
-    "nestStorageCount_one": "Vienas adresas",
-    "nestStorageCount_other": "{{count}} adresai",
     "nestStorageHint": "Jei turite visada įjungtą saugyklos įrenginį (pvz., mažą serverį), čia įveskite jo adresą. Jis bus rodomas paleidžiant. Jūsų Nest visada laiko VISKĄ — nuotraukas, failus ir visą programėlės būseną — ir yra fiksuotas mazgas: pakeitimai iškart keliauja ten, kiti jūsų įrenginiai juos pasiima iš ten. Be pasirinkimo, be aplinkkelio per serverį.",
     "nestStorageAddLabel": "Saugyklos įrenginio adresas",
     "nestStoragePlaceholder": "https://mano-nest.example.com:8443",

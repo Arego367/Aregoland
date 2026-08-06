@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Umieść pliki dla «{{area}}» w Nest",
     "nestStorageCardTitle": "Urządzenie pamięci Nest",
     "nestStorageNone": "Jeszcze nie wprowadzono adresu",
-    "nestStorageCount_one": "Jeden adres",
-    "nestStorageCount_other": "{{count}} adresów",
     "nestStorageHint": "Jeśli masz stale włączone urządzenie pamięci (np. mały serwer), wprowadź tutaj jego adres. Aplikacja pokaże go przy starcie. Twój Nest zawsze przechowuje WSZYSTKO — zdjęcia, pliki i cały stan aplikacji — i jest stałym centrum: zmiany trafiają tam natychmiast, a Twoje pozostałe urządzenia pobierają je stamtąd. Bez wyboru, bez okrężnej drogi przez serwer.",
     "nestStorageAddLabel": "Adres urządzenia pamięci",
     "nestStoragePlaceholder": "https://mein-nest.example.com:8443",

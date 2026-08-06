@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Pane „{{area}}“ failid Nesti",
     "nestStorageCardTitle": "Nesti salvestusseade",
     "nestStorageNone": "Aadressi pole veel sisestatud",
-    "nestStorageCount_one": "Üks aadress",
-    "nestStorageCount_other": "{{count}} aadressi",
     "nestStorageHint": "Kui oled seadistanud alati-sees salvestusseadme (nt väikese serveri), sisesta siia selle aadress. Rakendus näitab seda sulle käivitamisel. Sinu Nest hoiab alati KÕIKE — fotosid, faile ja kogu rakenduse seisu — ning on kindel keskus: muudatused lähevad kohe sinna, sinu teised seadmed toovad need sealt. Ilma valikuta, ilma kõrvaltee-serverita.",
     "nestStorageAddLabel": "Salvestusseadme aadress",
     "nestStoragePlaceholder": "https://mein-nest.example.com:8443",

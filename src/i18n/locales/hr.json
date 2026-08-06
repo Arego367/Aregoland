@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Stavi datoteke za «{{area}}» u Nest",
     "nestStorageCardTitle": "Nest uređaj za pohranu",
     "nestStorageNone": "Još nema unesene adrese",
-    "nestStorageCount_one": "Jedna adresa",
-    "nestStorageCount_other": "{{count}} adresa",
     "nestStorageHint": "Ako imaš stalno uključen uređaj za pohranu (npr. mali poslužitelj), ovdje unosiš njegovu adresu. Prikazat će ti je pri pokretanju. Tvoj Nest uvijek zadržava SVE — fotografije, datoteke i cijelo stanje App-a — i predstavlja stalno čvorište: promjene odmah idu onamo, tvoji drugi uređaji ih odande preuzimaju. Bez odabira, bez zaobilaznog puta preko poslužitelja.",
     "nestStorageAddLabel": "Adresa uređaja za pohranu",
     "nestStoragePlaceholder": "https://mein-nest.example.com:8443",

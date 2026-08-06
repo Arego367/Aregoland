@@ -2481,8 +2481,6 @@
     "nestManualButtonAria": "Pune fișiere pentru « {{area}} » în Nest",
     "nestStorageCardTitle": "Dispozitiv de stocare Nest",
     "nestStorageNone": "Încă nicio adresă introdusă",
-    "nestStorageCount_one": "O adresă",
-    "nestStorageCount_other": "{{count}} adrese",
     "nestStorageHint": "Dacă ai configurat un dispozitiv de stocare mereu pornit (de ex. un server mic), introdu aici adresa lui. Ți-o va afișa la pornire. Nest-ul tău păstrează mereu TOTUL — fotografii, fișiere și întreaga stare a aplicației — și este placa turnantă fixă: modificările ajung imediat acolo, iar celelalte dispozitive ale tale le preiau de acolo. Fără selecție, fără ocol printr-un server.",
     "nestStorageAddLabel": "Adresa dispozitivului de stocare",
     "nestStoragePlaceholder": "https://mein-nest.example.com:8443",

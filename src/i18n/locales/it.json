@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Metti file per «{{area}}» nel Nest",
     "nestStorageCardTitle": "Dispositivo di archiviazione Nest",
     "nestStorageNone": "Ancora nessun indirizzo registrato",
-    "nestStorageCount_one": "Un indirizzo",
-    "nestStorageCount_other": "{{count}} indirizzi",
     "nestStorageHint": "Se hai configurato un dispositivo di archiviazione sempre acceso (ad es. un piccolo server), registri qui il suo indirizzo. Te lo mostra all'avvio. Il tuo Nest conserva sempre TUTTO — foto, file e tutto lo stato dell'app — ed è lo snodo fisso: le modifiche vanno subito lì, i tuoi altri dispositivi le recuperano da lì. Senza selezione, senza deviazioni tramite un server.",
     "nestStorageAddLabel": "Indirizzo del dispositivo di archiviazione",
     "nestStoragePlaceholder": "https://mio-nest.example.com:8443",

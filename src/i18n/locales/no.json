@@ -2200,8 +2200,6 @@
     "nestManualButtonAria": "Legg filer for «{{area}}» i Nestet",
     "nestStorageCardTitle": "Nest-lagringsenhet",
     "nestStorageNone": "Ingen adresse registrert ennå",
-    "nestStorageCount_one": "Én adresse",
-    "nestStorageCount_other": "{{count}} adresser",
     "nestStorageHint": "Har du satt opp en alltid-på lagringsenhet (f.eks. en liten server), registrerer du adressen her. Den vises deg ved oppstart. Nestet ditt holder alltid ALT — bilder, filer og hele app-status — og er det faste knutepunktet: endringer går dit med en gang, de andre enhetene dine henter dem derfra. Uten valg, uten omvei via en server.",
     "nestStorageAddLabel": "Adresse til lagringsenheten",
     "nestStoragePlaceholder": "https://mitt-nest.example.com:8443",
