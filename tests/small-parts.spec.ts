@@ -4,9 +4,10 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
 /**
  * Die kleinen Bausteine aus `0 App Modul.md`: Schildchen (0.1.39), Pfadleiste
  * (0.1.40), Fortschrittsbalken (0.1.41), Farb-Auswahl (0.1.42), Ablesefeld
- * (0.1.46) und Symbol-Auswahl (0.1.47). Sie lösen die überall einzeln
- * zusammengesetzten Mini-Pillen, Ordner-Ketten, Balken, den nativen Farbwähler
- * und die selbstgebauten Symbol-Raster ab.
+ * (0.1.46), Symbol-Auswahl (0.1.47) und der Anlege-Knopf (0.1.49). Sie lösen
+ * die überall einzeln zusammengesetzten Mini-Pillen, Ordner-Ketten, Balken, den
+ * nativen Farbwähler, die selbstgebauten Symbol-Raster und die dreißig von Hand
+ * nachgebauten gestrichelten „+"-Knöpfe ab.
  *
  * Warum es diesen Test gibt: Diese Bausteine tragen ihre Bedeutung zu einem
  * großen Teil über Farbe und Position — genau das, was ein Screenreader nicht
@@ -719,5 +720,135 @@ test.describe('Reiter-Leiste (0.1.35)', () => {
     // Ein echter Wechsel meldet sehr wohl.
     await page.locator(SCHMAL).getByRole('tab', { name: 'B', exact: true }).click();
     expect(await fired(page)).toEqual(['reiter-schmal:b']);
+  });
+});
+
+test.describe('Anlege-Knopf (0.1.49)', () => {
+  const HOST_ADD = '#add-entry';
+
+  /**
+   * Der Knopf blendet seine Farben über (`transition-colors`, 150 ms). Wer
+   * direkt nach dem Mounten misst, liest einen Zwischenwert der Überblendung
+   * und hält ihn für die Rollen-Farbe — dieselbe Falle wie bei den Tap-Zielen
+   * mitten in der Animation. Also erst warten, dann messen.
+   */
+  async function settled(page: Page, ariaLabel: string): Promise<void> {
+    await page.evaluate(async (name) => {
+      const m = await import('/tests/small-parts.mount.ts');
+      await m.waitColorsSettled(name);
+    }, ariaLabel);
+  }
+
+  /** Fläche und Aufschrift, wie sie auf dem Grund darunter WIRKLICH ankommen. */
+  async function look(page: Page, ariaLabel: string): Promise<{ flaeche: number[]; schrift: number[] }> {
+    return page.evaluate(async (name) => {
+      const m = await import('/tests/small-parts.mount.ts');
+      return m.readAddEntryLook(name);
+    }, ariaLabel);
+  }
+
+  /** Größter Kanal-Abstand zweier Farben — 0 heißt „für das Auge dasselbe". */
+  const abstand = (a: number[], b: number[]) =>
+    Math.max(...[0, 1, 2].map((i) => Math.abs(a[i] - b[i])));
+
+  test('trägt „+ {label}", und der Screenreader-Name ist das Label', async ({ page }) => {
+    await mount(page);
+    const knopf = page.locator(HOST_ADD).getByRole('button', { name: 'Neuer Termin' });
+    await expect(knopf).toBeVisible();
+    await expect(knopf).toHaveText(/Neuer Termin/);
+
+    // Das Symbol ist Schmuck — die Sprachausgabe darf es nicht mitlesen.
+    const iconVersteckt = await knopf.locator('svg').first().getAttribute('aria-hidden');
+    expect(iconVersteckt, 'das „+"-Symbol ist nicht aria-hidden').toBe('true');
+  });
+
+  test('ein eigener Screenreader-Name schlägt die Aufschrift', async ({ page }) => {
+    await mount(page);
+    // Sichtbar steht „Bar" — allein wäre das für eine Sprachausgabe nicht zu
+    // verstehen. Der Knopf heißt darum anders, als er beschriftet ist.
+    const knopf = page.locator(HOST_ADD).getByRole('button', { name: 'Bargeld eintragen' });
+    await expect(knopf).toBeVisible();
+    await expect(knopf).toHaveText(/Bar/);
+  });
+
+  test('Tap-Ziel ≥ 44 px — in beiden Größen', async ({ page }) => {
+    await mount(page);
+    for (const name of ['Neuer Termin', 'Wunsch', 'Bargeld eintragen']) {
+      const knopf = page.locator(HOST_ADD).getByRole('button', { name });
+      const box = await stableBoundingBox(knopf);
+      expect(box!.height, `„${name}" unter 44 px hoch`).toBeGreaterThanOrEqual(43.5);
+      expect(box!.width, `„${name}" unter 44 px breit`).toBeGreaterThanOrEqual(43.5);
+    }
+  });
+
+  test('gestrichelte Umrandung und Akzent-Schrift — nicht gemutet', async ({ page }) => {
+    await mount(page);
+    await settled(page, 'Neuer Termin');
+    const stil = await page.locator(HOST_ADD).getByRole('button', { name: 'Neuer Termin' })
+      .evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const probe = document.createElement('span');
+        probe.className = 'text-accent';
+        el.appendChild(probe);
+        const akzent = getComputedStyle(probe).color;
+        probe.className = 'text-fg-muted';
+        const gemutet = getComputedStyle(probe).color;
+        probe.remove();
+        return { stil: cs.borderStyle, farbe: cs.color, akzent, gemutet };
+      });
+    expect(stil.stil, 'die Umrandung ist nicht gestrichelt').toBe('dashed');
+    // Die Aufschrift trägt die Akzent-Rolle — sie ist das Zeichen für „hier
+    // wird gehandelt" (0.1.2). Ein gemuteter Knopf sieht aus wie Fließtext.
+    expect(stil.farbe, `Aufschrift ${stil.farbe} statt Akzent ${stil.akzent}`).toBe(stil.akzent);
+    expect(stil.farbe).not.toBe(stil.gemutet);
+  });
+
+  test('Überfahren gibt wirklich eine SICHTBARE Rückmeldung', async ({ page }) => {
+    await mount(page);
+    const knopf = page.locator(HOST_ADD).getByRole('button', { name: 'Neuer Termin' });
+    const ruhe = await look(page, 'Neuer Termin');
+    await knopf.hover();
+    const drueber = await look(page, 'Neuer Termin');
+    // Genau die Falle der Vorlage in `DayView`: sie setzte Schrift- und
+    // Randfarbe auf sich selbst und malte `bg-surface` auf eine Karte, die
+    // schon `bg-surface` war — drei Klassen, null Rückmeldung. Am
+    // `backgroundColor` des Knopfs SIEHT man das nicht: der springt brav von
+    // „durchsichtig" auf „Fläche". Erst auf den Grund gerechnet kommt heraus,
+    // dass dieselbe Farbe herauskommt wie vorher.
+    expect(abstand(ruhe.flaeche, drueber.flaeche), `Fläche ruhend ${ruhe.flaeche} → überfahren ${drueber.flaeche}: für das Auge dasselbe`)
+      .toBeGreaterThan(3);
+  });
+
+  test('gesperrt: kein Auslösen, keine Tönung', async ({ page }) => {
+    await mount(page);
+    const knopf = page.locator(HOST_ADD).getByRole('button', { name: 'Gesperrt' });
+    await expect(knopf).toBeDisabled();
+    const ruhe = await look(page, 'Gesperrt');
+    await knopf.hover({ force: true }).catch(() => {});
+    const drueber = await look(page, 'Gesperrt');
+    expect(abstand(ruhe.flaeche, drueber.flaeche), 'der gesperrte Knopf tönt beim Überfahren').toBeLessThanOrEqual(1);
+    await knopf.click({ force: true, timeout: 3000 }).catch(() => {});
+    expect(await fired(page), 'der gesperrte Knopf hat ausgelöst').toEqual([]);
+  });
+
+  test('der Knopf meldet, was er anlegt — jeder für sich', async ({ page }) => {
+    await mount(page);
+    await page.locator(HOST_ADD).getByRole('button', { name: 'Neuer Termin' }).click();
+    await page.locator(HOST_ADD).getByRole('button', { name: 'Wunsch' }).click();
+    expect(await fired(page)).toEqual(['anlegen:termin', 'anlegen:wunsch']);
+  });
+
+  test('die Aufschrift hält WCAG-AA — ruhend UND beim Überfahren, in beiden Erscheinungsbildern', async ({ page }) => {
+    await mount(page);
+    for (const dark of [false, true]) {
+      const m = await page.evaluate(async (d) => {
+        const mod = await import('/tests/small-parts.mount.ts');
+        return mod.measureAddEntryContrast(d);
+      }, dark);
+      const wo = dark ? 'dunkel' : 'hell';
+      expect(m.ruhe, `${wo}: Aufschrift auf der Karte nur ${m.ruhe}:1`).toBeGreaterThanOrEqual(4.5);
+      expect(m.ueberfahren, `${wo}: Aufschrift auf der Tönung ${m.toenung} nur ${m.ueberfahren}:1`)
+        .toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

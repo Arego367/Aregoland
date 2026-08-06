@@ -112,6 +112,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { localContactNickname, resolveMemberName } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField from "./TextField";
 import { PALETTE_SOLID_CLASS, PALETTE_TEXT_CLASS, toPaletteTone } from "@/app/lib/palette-color";
@@ -1578,33 +1579,6 @@ function yearsSince(b: CalendarBirthday): number {
   if (!b.year) return 0;
   return new Date().getFullYear() - b.year;
 }
-
-/**
- * Einheitlicher „+ hinzufügen"-Knopf unter einem Alltag-Bereich (Termine,
- * Aufgaben, Listen). Ein Look app-weit fürs Anlegen (Anlege-Muster,
- * 0 App Modul 0.4): gestrichelte Karte, blaues „+ {label}". Öffnet die jeweilige
- * Erstellungs-Maske direkt. Der Stift bleibt getrennt und heißt überall
- * „Bearbeiten".
- */
-function AddEntryButton({
-  label,
-  onClick,
-}: {
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:text-accent hover:border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-      <Plus size={18} aria-hidden="true" /> {label}
-    </button>
-  );
-}
-
 
 /**
  * Essensplan-Sektion (5.61) — Akkordeon-Bubble wie EventsSection: zeigt das Essen

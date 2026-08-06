@@ -6,8 +6,8 @@
  *
  * Gemountet werden die kleinen Bausteine aus `0 App Modul.md`: Schildchen
  * (0.1.39), Pfadleiste (0.1.40), Fortschrittsbalken (0.1.41), Farb-Auswahl
- * (0.1.42), Ablesefeld (0.1.46) und Symbol-Auswahl (0.1.47). Sie hängen an
- * keinem Screen — geprüft wird der Baustein selbst.
+ * (0.1.42), Ablesefeld (0.1.46), Symbol-Auswahl (0.1.47) und der Anlege-Knopf
+ * (0.1.49). Sie hängen an keinem Screen — geprüft wird der Baustein selbst.
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -22,7 +22,10 @@ import {
   Film,
   Bookmark,
   Filter,
+  UserPlus,
 } from 'lucide-react';
+import AddEntryButton from '@/app/components/AddEntryButton';
+import { applyTheme, loadTheme } from '@/app/lib/theme';
 import Badge from '@/app/components/Badge';
 import Breadcrumb from '@/app/components/Breadcrumb';
 import ProgressBar from '@/app/components/ProgressBar';
@@ -423,7 +426,212 @@ function Harness() {
         onChange: (v: string) => fired.push(`gesperrt:${v}`),
       }),
     ),
+
+    // ---- Anlege-Knopf (0.1.49) --------------------------------------------
+    // Der Knopf steht überall UNTER einem Bereich, also auf dessen Fläche —
+    // darum sitzt er hier in einer echten `bg-surface`-Karte. Genau darauf war
+    // die Vorlage in `DayView` blind: ihr `hover:bg-surface` malte Fläche auf
+    // dieselbe Fläche.
+    React.createElement(
+      'div',
+      {
+        key: 'add-entry',
+        id: 'add-entry',
+        className: 'bg-surface rounded-2xl border border-line p-3 space-y-2',
+        style: { width: 340, marginTop: 24 },
+      },
+      React.createElement(AddEntryButton, {
+        key: 'md',
+        label: 'Neuer Termin',
+        onClick: () => fired.push('anlegen:termin'),
+      }),
+      // Zwei nebeneinander in der kleinen Größe — der Fall, für den es `sm` und
+      // `block={false}` gibt (Taschengeld-Zeile im Kreis).
+      React.createElement(
+        'div',
+        { key: 'row', className: 'flex gap-1.5' },
+        React.createElement(AddEntryButton, {
+          key: 'wish',
+          size: 'sm',
+          block: false,
+          className: 'flex-1',
+          label: 'Wunsch',
+          onClick: () => fired.push('anlegen:wunsch'),
+        }),
+        React.createElement(AddEntryButton, {
+          key: 'cash',
+          size: 'sm',
+          block: false,
+          className: 'flex-1',
+          icon: UserPlus,
+          label: 'Bar',
+          ariaLabel: 'Bargeld eintragen',
+          onClick: () => fired.push('anlegen:bar'),
+        }),
+      ),
+      React.createElement(AddEntryButton, {
+        key: 'locked',
+        label: 'Gesperrt',
+        disabled: true,
+        onClick: () => fired.push('anlegen:gesperrt'),
+      }),
+    ),
   );
+}
+
+/**
+ * Wartet, bis die FARBEN eines Elements stehen. Der Knopf trägt
+ * `transition-colors` (150 ms) — wer direkt nach einem Erscheinungsbild-Wechsel
+ * misst, liest einen Zwischenwert der Überblendung und hält ihn für die
+ * Rollen-Farbe. Genau daran ging die erste Fassung dieser Messung baden: sie las
+ * im HELLEN eine Aufschrift mit L 0.678 (das ist der DUNKEL-Wert 0.70, kurz
+ * nach dem Start der Überblendung) und meldete 3,12:1 statt der echten 5,6:1.
+ *
+ * Wie {@link stableBoundingBox} für Größen: erst alle laufenden Übergänge
+ * abwarten, dann als Netz drei Frames mit unveränderter Farbe.
+ */
+async function settled(el: HTMLElement): Promise<void> {
+  const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+  await nextFrame();
+  await nextFrame();
+  const running = el.getAnimations?.({ subtree: true }) ?? [];
+  await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
+  await new Promise<void>((resolve) => {
+    let last = '';
+    let stable = 0;
+    const tick = () => {
+      const cs = getComputedStyle(el);
+      const now = `${cs.color}|${cs.backgroundColor}|${cs.borderColor}`;
+      if (now === last) {
+        stable += 1;
+        if (stable >= 3) {
+          resolve();
+          return;
+        }
+      } else {
+        stable = 0;
+        last = now;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/** {@link settled} für den Prüfstand: wartet auf die Farben eines Knopfs. */
+export async function waitColorsSettled(ariaLabel: string): Promise<void> {
+  const el = document.querySelector<HTMLElement>(`#add-entry button[aria-label="${ariaLabel}"]`);
+  if (!el) throw new Error(`kein Knopf „${ariaLabel}" im Prüfstand`);
+  await settled(el);
+}
+
+/**
+ * Farb-String → sRGB. Über ein 1×1-Canvas statt per Regex: das Theme rechnet in
+ * `oklch()`, dessen L/C/H ein Zahlen-Regex als R/G/B missdeuten würde.
+ */
+function makeToRgb() {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 1;
+  const ctx = cv.getContext('2d', { willReadFrequently: true })!;
+  return (color: string): [number, number, number, number] => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = '#000';
+    ctx.fillStyle = color; // ungültig → bleibt #000, fällt als Ausreisser auf
+    ctx.globalCompositeOperation = 'copy';
+    ctx.fillRect(0, 0, 1, 1);
+    const d = ctx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  };
+}
+const relLum = (c: number[]) => {
+  const f = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+};
+const over = (fg: [number, number, number, number], bg: number[]) =>
+  [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3]));
+const ratio = (fg: number[], bg: number[]) => {
+  const a = relLum(fg);
+  const b = relLum(bg);
+  const [hi, lo] = a > b ? [a, b] : [b, a];
+  return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+};
+
+/**
+ * Die Fläche, die der Nutzer an dieser Stelle WIRKLICH sieht: die eigene
+ * Fläche des Elements auf die seiner Vorfahren gerechnet, bis eine deckt.
+ *
+ * Der Umweg ist der Kern der Sache. `getComputedStyle(btn).backgroundColor`
+ * beantwortet nur, was am Knopf steht — ein `hover:bg-surface` auf einer Karte,
+ * die schon `bg-surface` ist, ändert diesen Wert von „durchsichtig" auf
+ * „Fläche" und sieht nach Rückmeldung aus, während im Bild nichts passiert.
+ * Gerechnet sieht man den Unterschied: dieselbe Farbe wie vorher.
+ */
+function sichtbareFlaeche(el: HTMLElement, toRgb: ReturnType<typeof makeToRgb>): number[] {
+  const kette: [number, number, number, number][] = [];
+  let node: HTMLElement | null = el;
+  while (node) {
+    const c = toRgb(getComputedStyle(node).backgroundColor);
+    kette.push(c);
+    if (c[3] >= 1) break;
+    node = node.parentElement;
+  }
+  // Von unten (deckend) nach oben zusammenrechnen.
+  let unten: number[] = kette.length ? kette[kette.length - 1].slice(0, 3) : [255, 255, 255];
+  for (let i = kette.length - 2; i >= 0; i--) unten = over(kette[i], unten);
+  return unten;
+}
+
+/**
+ * Kontrast der Aufschrift am ECHTEN Knopf — im Ruhezustand und mit der
+ * Überfahr-Tönung, in beiden Erscheinungsbildern. Die Tönung ist der Punkt:
+ * eine Fläche, die beim Überfahren kräftiger wird, darf die Schrift darauf
+ * nicht unter WCAG-AA drücken (0.1.2).
+ */
+export async function measureAddEntryContrast(
+  dark: boolean,
+): Promise<{ ruhe: number; ueberfahren: number; toenung: string }> {
+  applyTheme({ ...loadTheme(), dark });
+  const host = document.getElementById('add-entry')!;
+  const btn = host.querySelector('button')!;
+  await settled(btn);
+
+  const toRgb = makeToRgb();
+  const karte = sichtbareFlaeche(host, toRgb);
+  const schrift = over(toRgb(getComputedStyle(btn).color), karte);
+
+  // Die Überfahr-Tönung steht als Klasse, nicht als Zustand — der Wert kommt
+  // aus dem erzeugten Stylesheet, damit hier wirklich `hover:bg-accent-soft`
+  // gemessen wird und nicht ein von Hand nachgeschriebener Farbwert.
+  const probe = document.createElement('div');
+  probe.className = 'bg-accent-soft';
+  host.appendChild(probe);
+  const toenung = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+
+  return {
+    ruhe: ratio(schrift, karte),
+    ueberfahren: ratio(schrift, over(toRgb(toenung), karte)),
+    toenung,
+  };
+}
+
+/**
+ * Was am Knopf zu SEHEN ist — Fläche und Aufschrift, beide auf den Grund
+ * darunter gerechnet. Zweimal aufgerufen (ruhend / überfahren) zeigt es, ob
+ * eine Rückmeldung wirklich ankommt.
+ */
+export async function readAddEntryLook(
+  ariaLabel: string,
+): Promise<{ flaeche: number[]; schrift: number[] }> {
+  const btn = document.querySelector<HTMLElement>(`#add-entry button[aria-label="${ariaLabel}"]`);
+  if (!btn) throw new Error(`kein Knopf „${ariaLabel}" im Prüfstand`);
+  await settled(btn);
+  const toRgb = makeToRgb();
+  const flaeche = sichtbareFlaeche(btn, toRgb);
+  return { flaeche, schrift: over(toRgb(getComputedStyle(btn).color), flaeche) };
 }
 
 export async function mountSmallParts(): Promise<void> {
