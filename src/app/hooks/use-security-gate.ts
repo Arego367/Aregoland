@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   getSecurityLockSettings,
   isContactStale,
+  isLastContactLatched,
   isServerReachable,
+  latchLastContactLock,
   recordContact,
   SECURITY_CONTACT_EVENT,
   SECURITY_LOCK_CHANGED_EVENT,
@@ -30,10 +32,20 @@ import {
  *  • Ein gemächlicher Tick erkennt das Ablaufen des Fensters auch im offenen
  *    Zustand (rein lokal, kein Netz).
  *
+ * Eskalation von Schalter 2 (1011c, `lastContactEudiEnabled`): Läuft das Fenster
+ * mit eingeschalteter Eskalation ab, **rastet** die Sperre ein (Riegel im
+ * Speicher) und der Grund heißt `stale-contact-eudi`. Ab da gilt: kein
+ * Selbst-Öffnen mehr — weder durch einen frischen Kontakt noch durch einen
+ * frischen Zeitstempel. Nur der lokal verglichene EUDI-Hash hebt sie auf
+ * (`AccountLockedModal`, `unlockLastContactByEudi`). Ohne den Riegel wäre die
+ * Eskalation wirkungslos: ein wieder online gebrachtes Gerät stempelt sofort
+ * einen frischen Kontakt, und die Sperre fiele von allein — genau der Fall, den
+ * sie schließen soll.
+ *
  * KEIN aggressives Eigen-Polling: Schalter 1 ist event-getrieben (Netz-Ping nur
  * bei Events bzw. solange gesperrt), Schalter 2 vergleicht nur Zeitstempel.
  */
-export type SecurityGateReason = "offline" | "stale-contact";
+export type SecurityGateReason = "offline" | "stale-contact" | "stale-contact-eudi";
 
 export interface SecurityGateState {
   gated: boolean;
@@ -59,10 +71,41 @@ export function useSecurityGate(): SecurityGateState {
       );
     };
 
-    // Volle Auswertung (darf das Netz pingen): Schalter 1 zuerst (er liefert die
-    // klar handlungsweisende Meldung „verbinde dich"), dann Schalter 2 (lokal).
+    /**
+     * Steht der Riegel der eskalierten Tage-Sperre? Nur dann, wenn die Sperre
+     * UND ihre Eskalation auch wirklich eingeschaltet sind — ein übrig
+     * gebliebener Riegel zu einer abgeschalteten Sperre darf niemanden
+     * aussperren (`setSecurityLockSettings` räumt ihn beim Ausschalten ohnehin
+     * weg; das hier ist der Gürtel zum Hosenträger).
+     */
+    const latched = (settings: ReturnType<typeof getSecurityLockSettings>) =>
+      settings.lastContactLockEnabled && settings.lastContactEudiEnabled && isLastContactLatched();
+
+    /**
+     * Welcher Grund gilt beim abgelaufenen Fenster — und bei eingeschalteter
+     * Eskalation wird dabei der Riegel eingelegt. Das Einlegen gehört genau
+     * hierher: es ist der Moment, in dem die Bedingung zuschlägt. Später ist der
+     * Zustand womöglich schon wieder frisch (das Gerät geht online), und dann
+     * gäbe es nichts mehr einzulegen.
+     */
+    const staleReason = (
+      settings: ReturnType<typeof getSecurityLockSettings>,
+    ): SecurityGateReason => {
+      if (!settings.lastContactEudiEnabled) return "stale-contact";
+      latchLastContactLock();
+      return "stale-contact-eudi";
+    };
+
+    // Volle Auswertung (darf das Netz pingen). Reihenfolge: der Riegel zuerst —
+    // er ist die einzige Sperre, die sich NICHT von selbst hebt, und seine
+    // Meldung („gib deinen Hash ein") ist die einzige, die weiterhilft. Dann
+    // Schalter 1 (klar handlungsweisend: „verbinde dich"), dann Schalter 2.
     const evaluate = async () => {
       const settings = getSecurityLockSettings();
+      if (latched(settings)) {
+        apply({ gated: true, reason: "stale-contact-eudi" });
+        return;
+      }
       if (!settings.offlineLockEnabled && !settings.lastContactLockEnabled) {
         apply(OPEN);
         return;
@@ -80,7 +123,7 @@ export function useSecurityGate(): SecurityGateState {
       }
       // Schalter 2: rein lokaler Zeitstempel-Vergleich.
       if (settings.lastContactLockEnabled && isContactStale(settings.lastContactWindowMs)) {
-        apply({ gated: true, reason: "stale-contact" });
+        apply({ gated: true, reason: staleReason(settings) });
         return;
       }
       apply(OPEN);
@@ -90,16 +133,24 @@ export function useSecurityGate(): SecurityGateState {
     // im offenen Zustand. Sperrt nur, öffnet nie (das Öffnen läuft über Events).
     const watchStaleLocal = () => {
       const settings = getSecurityLockSettings();
+      if (latched(settings)) {
+        apply({ gated: true, reason: "stale-contact-eudi" });
+        return;
+      }
       if (!settings.lastContactLockEnabled) return;
       if (isContactStale(settings.lastContactWindowMs)) {
-        apply({ gated: true, reason: "stale-contact" });
+        apply({ gated: true, reason: staleReason(settings) });
       }
     };
 
     // Beim Wegfall des Netzes sofort sperren — ohne auf den (dann ohnehin
-    // scheiternden) Fetch zu warten.
+    // scheiternden) Fetch zu warten. Steht der Riegel, bleibt seine Meldung
+    // stehen: „verbinde dich" wäre dort ein falscher Rat, denn Verbinden hilft
+    // gegen den Riegel nichts.
     const onOffline = () => {
-      if (getSecurityLockSettings().offlineLockEnabled) {
+      const settings = getSecurityLockSettings();
+      if (latched(settings)) return;
+      if (settings.offlineLockEnabled) {
         apply({ gated: true, reason: "offline" });
       }
     };
@@ -108,7 +159,13 @@ export function useSecurityGate(): SecurityGateState {
       if (document.visibilityState === "visible") void evaluate();
     };
     // Ein gültiger Kontakt beweist Erreichbarkeit UND Frische → Gate auf, kein Ping.
-    const onContact = () => { apply(OPEN); };
+    // ABER: gegen den eingerasteten Riegel richtet er nichts aus. Das ist der
+    // ganze Zweck der Eskalation — ein gestohlenes Gerät ans Netz zu hängen darf
+    // die Sperre nicht öffnen.
+    const onContact = () => {
+      if (latched(getSecurityLockSettings())) return;
+      apply(OPEN);
+    };
 
     void evaluate();
 

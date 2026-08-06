@@ -28,10 +28,16 @@ import {
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogCancel,
+  CenteredDialog,
+  DialogTitle,
+  DialogDescription,
 } from "@/app/components/ui/AppDialog";
+import TextField from "../TextField";
 import { setSelfLock } from "../AccountLockedModal";
 import { AppLockSettingsSections } from "./AppLockTab";
 import { hasTauriAndroidShell } from "@/app/lib/native/bridge";
+import { getEudiHash } from "@/app/auth/identity";
+import { loadFsk } from "@/app/auth/fsk";
 import {
   getSecurityLockSettings,
   setSecurityLockSettings,
@@ -124,6 +130,66 @@ export default function SecuritySettingsTab({
     setSecurityLockSettings(next);
   };
 
+  // ── Eskalation der Tage-Sperre (1011c) ──────────────────────────────────────
+  // Wer sie einschaltet, will, dass die Sperre NICHT mehr von selbst aufgeht —
+  // sie verlangt dann den EUDI-Hash. Das ist der einzige Schalter der Seite, mit
+  // dem man sich dauerhaft aussperren kann. Er hat darum zwei Bedingungen:
+  //
+  //  1. FSK 18 (Aras' Entscheidung, Schritt D). Ein Kind hat keine Daten, für
+  //     die sich das Risiko lohnt, nie wieder ins eigene Konto zu kommen.
+  //     Übergangsregel, solange EUDI noch nicht wirklich verfügbar ist.
+  //  2. Nachgewiesener Hash-Besitz — der Nutzer tippt den Hash einmal von Hand
+  //     ein (Dialog unten). Die bloße Anwesenheits-Prüfung `getEudiHash() !== null`
+  //     schützt NIEMANDEN: die App würfelt den Hash bei jedem neuen Konto selbst,
+  //     jedes Konto hat also einen, und fast keiner hat ihn abgeschrieben.
+  //
+  // Bereits eingeschaltet lässt sich der Schalter IMMER wieder ausschalten, auch
+  // unter FSK 18 — gesperrt ist nur das Einschalten. Sonst wäre ein späterer
+  // FSK-Wechsel eine Falle, aus der man nicht mehr herauskommt.
+  const [fskLevel, setFskLevel] = useState<number>(() => loadFsk()?.level ?? 0);
+  const eudiEscalationAllowed = fskLevel >= 18;
+  const [eudiSetupOpen, setEudiSetupOpen] = useState(false);
+  // Zwei Schritte: erst den Hash ZEIGEN (Gelegenheit, ihn wegzuschreiben), dann
+  // abfragen — beim Abfragen steht er NICHT mehr auf dem Schirm. Abschreiben und
+  // gleich wieder ablesen wäre kein Nachweis, sondern eine Formalie.
+  const [eudiSetupStep, setEudiSetupStep] = useState<"show" | "confirm">("show");
+  const [eudiInput, setEudiInput] = useState("");
+  const [eudiError, setEudiError] = useState<string | null>(null);
+  const storedEudiHash = getEudiHash();
+
+  const toggleLastContactEudi = (next: boolean) => {
+    if (!next) {
+      update({ ...settings, lastContactEudiEnabled: false });
+      return;
+    }
+    setEudiInput("");
+    setEudiError(null);
+    setEudiSetupStep("show");
+    setEudiSetupOpen(true);
+  };
+
+  const confirmLastContactEudi = () => {
+    const stored = getEudiHash();
+    if (!stored) {
+      setEudiError(t('settings.accountLockedNoHash'));
+      return;
+    }
+    // Vergleich rein lokal — wie im AccountLockedModal. Nichts geht an den Server.
+    if (eudiInput.trim() !== stored) {
+      setEudiError(t('settings.accountLockedHashMismatch'));
+      return;
+    }
+    update({ ...settings, lastContactEudiEnabled: true });
+    setEudiSetupOpen(false);
+    setEudiInput("");
+  };
+
+  const closeEudiSetup = () => {
+    setEudiSetupOpen(false);
+    setEudiInput("");
+    setEudiError(null);
+  };
+
   // „Links erlauben" (838). Standard AUS für alle. Ein FSK-0/6-Kind (mit Verwalter)
   // kann den Schalter nicht selbst umlegen — dann steuert ihn der Verwalter, und der
   // Schalter ist hier gesperrt + Hinweis. Der effektive Zustand kommt aus
@@ -133,11 +199,17 @@ export default function SecuritySettingsTab({
   const linksLockedByGuardian = isLinksLockedByGuardian();
   useEffect(() => {
     const sync = () => setAllowLinks(areLinksAllowed());
+    // Die FSK-Stufe hängt am selben Ereignis (sie entscheidet über die
+    // Eskalation der Tage-Sperre) — eine Stufen-Änderung muss hier ankommen,
+    // ohne dass die Seite neu geöffnet wird.
+    const syncFsk = () => setFskLevel(loadFsk()?.level ?? 0);
     window.addEventListener(ALLOW_LINKS_EVENT, sync);
     window.addEventListener("aregoland-fsk-updated", sync);
+    window.addEventListener("aregoland-fsk-updated", syncFsk);
     return () => {
       window.removeEventListener(ALLOW_LINKS_EVENT, sync);
       window.removeEventListener("aregoland-fsk-updated", sync);
+      window.removeEventListener("aregoland-fsk-updated", syncFsk);
     };
   }, []);
 
@@ -318,6 +390,35 @@ export default function SecuritySettingsTab({
                     onChange={(ms) => update({ ...settings, lastContactWindowMs: ms })}
                   />
                 </div>
+              )}
+
+              {/* Eskalation (1011c) — nur sichtbar, wenn die Tage-Sperre
+                  überhaupt an ist; sie hängt an ihr wie das Zeitfenster
+                  darüber. Unter FSK 18 steht der Schalter sichtbar, aber
+                  gesperrt, mit einem Satz warum (Muster wie beim gesperrten
+                  „Links erlauben"): verstecken hieße, den Sicherheits-Zustand
+                  zu verschweigen. Schon eingeschaltet bleibt er bedienbar, sonst
+                  wäre ein FSK-Wechsel eine Falle. */}
+              {settings.lastContactLockEnabled && (
+                <>
+                  <SettingRow
+                    title={t('settings.securityLockLastContactEudiRow')}
+                    description={t('settings.securityLockLastContactEudiRowDesc')}
+                    checked={settings.lastContactEudiEnabled}
+                    onChange={toggleLastContactEudi}
+                    disabled={!settings.lastContactEudiEnabled && !eudiEscalationAllowed}
+                  />
+                  {!eudiEscalationAllowed && !settings.lastContactEudiEnabled && (
+                    <NoticeBox tone="info" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                      {t('settings.securityLockLastContactEudiFskHint')}
+                    </NoticeBox>
+                  )}
+                  {settings.lastContactEudiEnabled && (
+                    <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                      {t('settings.securityLockLastContactEudiActive')}
+                    </NoticeBox>
+                  )}
+                </>
               )}
             </div>
           </CollapsibleSection>
@@ -515,6 +616,87 @@ export default function SecuritySettingsTab({
 
         </div>
       </div>
+
+      {/* Einrichtungs-Sperre der Eskalation (1011c) — zwei Schritte.
+          Schritt 1 zeigt den Hash: wer ihn nie gesehen hat, bekommt hier die
+          Gelegenheit, ihn wegzuschreiben. Schritt 2 fragt ihn ab, OHNE ihn noch
+          anzuzeigen — abschreiben und im selben Atemzug wieder ablesen wäre kein
+          Nachweis. Der Vergleich läuft rein lokal (wie im AccountLockedModal);
+          nichts davon geht an einen Server. */}
+      <CenteredDialog open={eudiSetupOpen} onClose={closeEudiSetup} size="sm">
+        <DialogTitle className="text-lg font-bold mb-1">
+          {t('settings.securityLockLastContactEudiSetupTitle')}
+        </DialogTitle>
+        <DialogDescription className="text-sm text-fg-muted mb-4">
+          {t('settings.securityLockLastContactEudiSetupBody')}
+        </DialogDescription>
+
+        <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+          {t('settings.securityLockLastContactEudiSetupNotice')}
+        </NoticeBox>
+
+        {eudiSetupStep === "show" ? (
+          <div className="mt-3 space-y-3">
+            {storedEudiHash ? (
+              <>
+                <p className="text-xs text-fg-muted">
+                  {t('settings.securityLockLastContactEudiSetupShow')}
+                </p>
+                <p className="text-xs text-fg font-mono break-all bg-surface-2 rounded-xl p-3">
+                  {storedEudiHash}
+                </p>
+              </>
+            ) : (
+              <NoticeBox tone="danger" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                {t('settings.accountLockedNoHash')}
+              </NoticeBox>
+            )}
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={closeEudiSetup} className="flex-1">
+                {t('common.cancel')}
+              </Button>
+              <Button
+                onClick={() => setEudiSetupStep("confirm")}
+                disabled={!storedEudiHash}
+                className="flex-1"
+              >
+                {t('settings.securityLockLastContactEudiSetupSaved')}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-3 space-y-3">
+            <p className="text-xs text-fg-muted">
+              {t('settings.securityLockLastContactEudiSetupConfirm')}
+            </p>
+            <TextField
+              id="securityLastContactEudiProof"
+              label={t('settings.accountLockedHashLabel')}
+              value={eudiInput}
+              onChange={(v) => { setEudiInput(v); setEudiError(null); }}
+              error={eudiError ?? undefined}
+              charwise
+              autoFocus
+            />
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => { setEudiSetupStep("show"); setEudiError(null); }}
+                className="flex-1"
+              >
+                {t('settings.securityLockLastContactEudiSetupBack')}
+              </Button>
+              <Button
+                onClick={confirmLastContactEudi}
+                disabled={!eudiInput.trim()}
+                className="flex-1"
+              >
+                {t('settings.securityLockLastContactEudiSetupConfirmBtn')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </CenteredDialog>
 
       <CenteredAlertDialog open={lockConfirmOpen} onOpenChange={setLockConfirmOpen}>
         <div className="flex justify-center mb-4">

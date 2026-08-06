@@ -2889,7 +2889,23 @@ export default function App() {
   // 574e Schalter 1: Sicherheits-Gate gegen Geräteverlust. Reversible Sperre,
   // getrennt von der PIN/Biometrie-App-Sperre — sie hebt sich von selbst, sobald
   // die Bedingung wieder erfüllt ist (z.B. Internet zurück). Rein lokal.
+  // 1011c: bis auf die eskalierte Tage-Sperre (`stale-contact-eudi`), die den
+  // EUDI-Hash verlangt.
   const securityGate = useSecurityGate();
+
+  /**
+   * Weg zur Notfall-Hilfe aus einem Sperrbildschirm heraus (R3). Beide Sperren
+   * mit Hash-Eingabe zeigen denselben Knopf — eine Sperre, die sich nicht von
+   * selbst öffnet, darf niemanden von der Notfall-Hilfe abschneiden.
+   *
+   * Bewusst KEIN `useCallback`: `navigateTo` liest `currentScreen`, um das
+   * Rückkehr-Ziel zu merken. Eingefroren zeigte der Knopf irgendwann auf den
+   * Bildschirm von vorhin.
+   */
+  const openEmergencyContacts = () => {
+    navigateTo("help");
+    setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
+  };
 
   // 574g/685: Wächter für die Geräte-Selbstlöschung — immer aktiv. Holt an
   // „jetzt online"-Momenten das signierte Widerruf-Flag und säubert dieses
@@ -2969,9 +2985,25 @@ export default function App() {
     {appLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
     {/* 574e: Sicherheits-Gate (kein Internet → gesperrt). Liegt unter dem
         PIN/Biometrie-LockScreen (z-[80] > z-[75]): erst entsperren, dann zeigt
-        sich ggf. das Gate. Hebt sich von selbst, sobald wieder Verbindung. */}
+        sich ggf. das Gate. Hebt sich von selbst, sobald wieder Verbindung.
+        1011c: Ausnahme ist die ESKALIERTE Tage-Sperre — die hebt sich nicht von
+        selbst, sondern will den EUDI-Hash. Dafür steht hier das
+        `AccountLockedModal` (derselbe Aufsperr-Weg wie beim Selbst-Lock, samt
+        Notfall-Knopf), nicht der Gate-Bildschirm. */}
     {securityGate.gated && securityGate.reason && !appLocked && (
-      <SecurityGateScreen reason={securityGate.reason} />
+      securityGate.reason === "stale-contact-eudi" ? (
+        <AccountLockedModal
+          variant="stale-contact"
+          // Aufheben verbucht `unlockLastContactByEudi()` im Modal selbst
+          // (Riegel weg + frischer Kontakt-Stempel) und feuert dabei das
+          // Änderungs-Event — das Gate wertet daraufhin neu aus und rendert
+          // dieses Overlay nicht mehr. Hier bleibt darum nichts zu tun.
+          onUnlock={() => {}}
+          onOpenEmergencyContacts={openEmergencyContacts}
+        />
+      ) : (
+        <SecurityGateScreen reason={securityGate.reason} />
+      )
     )}
     {showOnboarding && identity && !appLocked && !profilePicker && (
       <OnboardingScreen
@@ -3013,10 +3045,7 @@ export default function App() {
       {accountLocked && (
         <AccountLockedModal
           onUnlock={() => setAccountLocked(false)}
-          onOpenEmergencyContacts={() => {
-            navigateTo("help");
-            setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
-          }}
+          onOpenEmergencyContacts={openEmergencyContacts}
         />
       )}
       {currentScreen === "dashboard" && (

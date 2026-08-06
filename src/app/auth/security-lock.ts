@@ -11,6 +11,18 @@
  *  1. Kein Internet → App gesperrt (574e).
  *  2. Letzter Kontakt zu lange her → gesperrt (574f).
  *
+ * Ausnahme von „hebt sich von selbst" — die **Eskalation von Schalter 2**
+ * (1011c, `lastContactEudiEnabled`, Default AUS): wer sie einschaltet, will
+ * gerade NICHT, dass die Sperre von allein aufgeht. Sonst reichte es, ein
+ * gestohlenes Gerät wieder online zu bringen, und die Tage-Sperre fiele. Ist sie
+ * an und das Fenster läuft ab, **rastet** die Sperre ein (`aregoland_last_contact_locked`)
+ * und geht nur noch über den lokal verglichenen EUDI-Hash auf
+ * (`AccountLockedModal`). Der Riegel liegt bewusst im Speicher und nicht nur im
+ * Arbeitsspeicher: sonst wäre ein Neustart der Weg daran vorbei.
+ *
+ * Schalter 1 bleibt davon unberührt und hebt sich weiter von selbst — die zwei
+ * Sperren sind unabhängig.
+ *
  * Der frühere „Schalter 4" (Selbstlöschung auf signiertes Entkopplungs-Signal,
  * 574g) ist seit 685 KEIN Opt-in mehr: ein aus dem Konto entferntes Gerät
  * säubert sich immer (Aras-Entscheidung). Die Mechanik lebt unverändert in
@@ -22,12 +34,14 @@
  * da?". Kein eigener Inhalt, kein Server-Zustand.
  *
  * Speicher (localStorage):
- *   aregoland_security_lock   = { offlineLockEnabled, lastContactLockEnabled, lastContactWindowMs }
- *   aregoland_last_contact    = Zeitstempel (ms) des letzten gültigen Server-/Geräte-Kontakts
+ *   aregoland_security_lock        = { offlineLockEnabled, lastContactLockEnabled, lastContactWindowMs, lastContactEudiEnabled }
+ *   aregoland_last_contact         = Zeitstempel (ms) des letzten gültigen Server-/Geräte-Kontakts
+ *   aregoland_last_contact_locked  = Zeitstempel (ISO) — die eskalierte Tage-Sperre ist eingerastet
  */
 
 const STORAGE_KEY = "aregoland_security_lock";
 const LAST_CONTACT_KEY = "aregoland_last_contact";
+const LAST_CONTACT_LATCH_KEY = "aregoland_last_contact_locked";
 
 /** Standard-Fenster für Schalter 2 (1 Tag), wenn der Nutzer noch nichts gewählt hat. */
 const DEFAULT_CONTACT_WINDOW_MS = 86_400_000;
@@ -50,12 +64,21 @@ export interface SecurityLockSettings {
   lastContactLockEnabled: boolean;
   /** Schalter 2: erlaubtes Fenster ohne Kontakt in Millisekunden. */
   lastContactWindowMs: number;
+  /**
+   * Eskalation von Schalter 2 (1011c): Die Tage-Sperre öffnet sich NICHT mehr
+   * von selbst, sondern verlangt den lokal verglichenen EUDI-Hash. Default AUS.
+   * Einschalten geht nur mit FSK 18 und nachgewiesenem Hash-Besitz — das
+   * entscheidet die Oberfläche (`SecuritySettingsTab`), nicht dieses Modul: hier
+   * steht nur, was gilt, nicht wer es setzen darf.
+   */
+  lastContactEudiEnabled: boolean;
 }
 
 const DEFAULTS: SecurityLockSettings = {
   offlineLockEnabled: false,
   lastContactLockEnabled: false,
   lastContactWindowMs: DEFAULT_CONTACT_WINDOW_MS,
+  lastContactEudiEnabled: false,
 };
 
 export function getSecurityLockSettings(): SecurityLockSettings {
@@ -69,6 +92,7 @@ export function getSecurityLockSettings(): SecurityLockSettings {
       lastContactLockEnabled: !!parsed.lastContactLockEnabled,
       lastContactWindowMs:
         Number.isFinite(windowMs) && windowMs > 0 ? windowMs : DEFAULT_CONTACT_WINDOW_MS,
+      lastContactEudiEnabled: !!parsed.lastContactEudiEnabled,
     };
   } catch {
     return { ...DEFAULTS };
@@ -82,6 +106,15 @@ export function setSecurityLockSettings(next: SecurityLockSettings): void {
   // augenblicklich sperren (Abwesenheit eines Bezugspunkts ist KEIN Verlust).
   if (next.lastContactLockEnabled && getLastContactStamp() <= 0) {
     recordContact();
+  }
+  // Wird die Tage-Sperre oder ihre Eskalation ausgeschaltet, fällt auch ein
+  // eingerasteter Riegel. Sonst bliebe ein Riegel zu einer Sperre stehen, die es
+  // nicht mehr gibt — und der einzige Weg daran vorbei wäre der Hash, obwohl der
+  // Nutzer die Sperre gerade abgeschaltet hat. Umschalten ist nur aus der
+  // ENTsperrten App möglich (der Riegel legt die ganze App still), es öffnet
+  // also keine Hintertür.
+  if (!next.lastContactLockEnabled || !next.lastContactEudiEnabled) {
+    clearLastContactLatch();
   }
   // Live-Nachzug: das Gate (use-security-gate.ts) hängt an diesem Event und
   // wertet sofort neu aus, statt auf den nächsten Tick zu warten.
@@ -154,6 +187,74 @@ export function isContactStale(windowMs: number): boolean {
     return false;
   }
   return Date.now() - last >= windowMs;
+}
+
+// ── Eskalation von Schalter 2: der eingerastete Riegel (1011c) ────────────────
+
+/**
+ * Ist die eskalierte Tage-Sperre eingerastet?
+ *
+ * Der Riegel ist der Kern der Eskalation. Ohne ihn hinge die Sperre weiter am
+ * Zustand „letzter Kontakt zu alt" — und der ist in dem Moment vorbei, in dem
+ * das Gerät wieder online geht (`recordContact()` läuft an den ohnehin
+ * vorhandenen Erfolgs-Stellen). Genau das soll die Eskalation verhindern: ein
+ * Diebesgerät ans Netz zu hängen darf die Sperre nicht aufheben. Der Riegel
+ * liegt darum im Speicher (überlebt Neustart) und geht NUR über den Hash weg.
+ */
+export function isLastContactLatched(): boolean {
+  try {
+    return localStorage.getItem(LAST_CONTACT_LATCH_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** Riegel einlegen — idempotent, der erste Zeitpunkt bleibt stehen. */
+export function latchLastContactLock(): void {
+  try {
+    if (localStorage.getItem(LAST_CONTACT_LATCH_KEY) === null) {
+      localStorage.setItem(LAST_CONTACT_LATCH_KEY, new Date().toISOString());
+    }
+  } catch {
+    // Quota o.ä. — dann bleibt es beim reinen Zustands-Vergleich.
+  }
+}
+
+/** Riegel aufheben. Ruft NICHT von selbst auf — nur der Hash-Nachweis tut das. */
+export function clearLastContactLatch(): void {
+  try {
+    localStorage.removeItem(LAST_CONTACT_LATCH_KEY);
+  } catch {
+    // nichts zu tun
+  }
+}
+
+/**
+ * Der Nutzer hat sich am eingerasteten Riegel mit seinem EUDI-Hash ausgewiesen.
+ *
+ * Der Vergleich selbst läuft im `AccountLockedModal` — rein lokal gegen
+ * `getEudiHash()`, nichts geht an den Server. Hier wird nur das Ergebnis
+ * verbucht: Riegel weg UND ein frischer Kontakt-Stempel. Der Stempel muss sein,
+ * sonst wäre der letzte Kontakt weiterhin zu alt und die Sperre rastete beim
+ * nächsten Tick sofort wieder ein — der Nachweis wäre wirkungslos.
+ *
+ * Der Stempel wird hier an der 2-Sekunden-Drossel von `recordContact()` VORBEI
+ * geschrieben: ein Gerät, das gerade online ist, hat womöglich Millisekunden
+ * zuvor gestempelt, und dann verschluckte die Drossel genau den Schreibvorgang,
+ * auf den es hier ankommt.
+ */
+export function unlockLastContactByEudi(): void {
+  clearLastContactLatch();
+  try {
+    localStorage.setItem(LAST_CONTACT_KEY, String(Date.now()));
+  } catch {
+    // Quota o.ä. — best effort, das Gate wertet gleich ohnehin neu aus.
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(SECURITY_LOCK_CHANGED_EVENT));
+  } catch {
+    // kein window (SSR/Test) — egal.
+  }
 }
 
 /**

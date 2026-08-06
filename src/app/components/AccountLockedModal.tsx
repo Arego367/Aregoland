@@ -1,23 +1,41 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Lock, ShieldCheck, Phone } from "lucide-react";
 import { getEudiHash } from "@/app/auth/identity";
+import { unlockLastContactByEudi } from "@/app/auth/security-lock";
+import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
 import TextField from "./TextField";
 
 /**
- * Selbst-Lock-Modal (Aufgabe 1070 Sub f; 585ah: Trigger neu in
+ * Aufsperren per EUDI-Hash (Aufgabe 1070 Sub f; 585ah: Trigger neu in
  * SecuritySettingsTab → „Gerät jetzt sperren").
  *
- * Wird über das `aregoland_self_lock`-localStorage-Flag ausgelöst (gesetzt vom
- * Notknopf im Sicherheit-Tab) und blockiert die ganze App, bis der Nutzer
- * seinen EUDI-Hash lokal bestätigt. Vergleich passiert clientseitig — der Hash
- * wird nicht an den Server gesendet.
+ * Blockiert die ganze App, bis der Nutzer seinen EUDI-Hash lokal bestätigt. Der
+ * Vergleich passiert clientseitig gegen `getEudiHash()` — der Hash wird NICHT an
+ * den Server gesendet, und es gibt keine Fern-Sperre und kein Fern-Löschen.
  *
- * Privacy: kein Persistenz-Effekt. Lock wird nach erfolgreicher Bestätigung
- * sofort entfernt; Identitätsdaten bleiben unverändert lokal liegen.
+ * Zwei Sperren nutzen denselben Weg (1011c) — deshalb die `variant`:
+ *  • `self` (Vorgabe) — der Notknopf „Gerät jetzt sperren", ausgelöst über das
+ *    `aregoland_self_lock`-Flag.
+ *  • `stale-contact` — die eskalierte Tage-Sperre: das Gerät hatte zu lange
+ *    keinen Kontakt, und der Nutzer hat eingestellt, dass sie sich NICHT von
+ *    selbst öffnen soll. Aufgehoben wird sie über `unlockLastContactByEudi()`
+ *    (Riegel weg + frischer Kontakt-Stempel), nicht über das Selbst-Lock-Flag.
+ *
+ * Der Notfall-Knopf steht in BEIDEN Fällen da. Eine Sperre, die sich nicht mehr
+ * von selbst öffnet, darf niemanden von der Notfall-Hilfe abschneiden — das ist
+ * keine Bequemlichkeit, sondern die Bedingung, unter der es diese Sperre
+ * überhaupt geben darf.
+ *
+ * Privacy: kein Persistenz-Effekt. Die Sperre wird nach erfolgreicher
+ * Bestätigung sofort aufgehoben; Identitätsdaten bleiben unverändert lokal.
  */
+export type AccountLockVariant = "self" | "stale-contact";
+
 interface Props {
+  /** Welche Sperre steht. Vorgabe: der manuelle Selbst-Lock. */
+  variant?: AccountLockVariant;
   onUnlock: () => void;
   onOpenEmergencyContacts: () => void;
 }
@@ -36,10 +54,36 @@ export function isSelfLocked(): boolean {
   return localStorage.getItem(SELF_LOCK_KEY) !== null;
 }
 
-export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }: Props) {
+export default function AccountLockedModal({
+  variant = "self",
+  onUnlock,
+  onOpenEmergencyContacts,
+}: Props) {
   const { t } = useTranslation();
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // EAA + Sperr-Integrität (1011c): Das Overlay deckt die App optisch zu, die
+  // App darunter bleibt aber im DOM. Ohne Trap wandert der Tabulator dahinter —
+  // dann bedient man eine gesperrte App blind weiter, und die Sperre ist nur
+  // noch ein Vorhang. Derselbe Trap sichert den `SecurityGateScreen`.
+  useFocusTrap(dialogRef);
+
+  // Nur Titel/Text/Hinweis unterscheiden sich — Eingabe, Vergleich, Fehler und
+  // Notfall-Knopf sind bei beiden Sperren dieselben.
+  const texts =
+    variant === "stale-contact"
+      ? {
+          title: t('settings.staleContactLockedTitle'),
+          body: t('settings.staleContactLockedBody'),
+          hint: t('settings.staleContactLockedHint'),
+        }
+      : {
+          title: t('settings.accountLockedTitle'),
+          body: t('settings.accountLockedBody'),
+          hint: t('settings.accountLockedHint'),
+        };
 
   const tryUnlock = () => {
     const stored = getEudiHash();
@@ -51,24 +95,32 @@ export default function AccountLockedModal({ onUnlock, onOpenEmergencyContacts }
       setError(t('settings.accountLockedHashMismatch'));
       return;
     }
-    clearSelfLock();
+    if (variant === "stale-contact") unlockLastContactByEudi();
+    else clearSelfLock();
     onUnlock();
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-background flex items-center justify-center safe-area">
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="account-locked-title"
+      className="fixed inset-0 z-[70] bg-background flex items-center justify-center safe-area focus:outline-none"
+    >
       <div className="bg-background border border-warning/30 rounded-2xl p-6 w-full max-w-md shadow-2xl">
         <div className="flex items-center gap-3 mb-4">
           <div className="bg-warning-soft p-2 rounded-lg text-warning">
             <Lock size={22} aria-hidden="true" />
           </div>
-          <h2 className="text-lg font-bold text-fg">{t('settings.accountLockedTitle')}</h2>
+          <h2 id="account-locked-title" className="text-lg font-bold text-fg">{texts.title}</h2>
         </div>
         <p className="text-sm text-fg-muted mb-2 leading-relaxed">
-          {t('settings.accountLockedBody')}
+          {texts.body}
         </p>
         <p className="text-xs text-fg-muted mb-4 leading-relaxed">
-          {t('settings.accountLockedHint')}
+          {texts.hint}
         </p>
         {/* Eingabefeld (0.1.37) statt eines rohen Feldes. Das trug `py-2` und blieb
             damit unter dem Tap-Ziel von 44 px; der Baustein bringt es mit. Die
