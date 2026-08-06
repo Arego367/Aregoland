@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
 import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette } from "lucide-react";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import SettingsCard from "./SettingsCard";
 import ListRow from "./ListRow";
@@ -153,7 +153,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
       />
 
       {searchOpen && (
-        <div className="px-3 py-2 bg-background border-b border-line">
+        <div className={`${SCREEN_EDGE} py-2 bg-background border-b border-line`}>
           {/* Lupe und Leeren-Kreuz bringt die Such-Form des Bausteins selbst mit
               (0.1.37) — samt Fokus-Rueckgabe ins Feld nach dem Leeren. */}
           <div className="max-w-lg mx-auto">

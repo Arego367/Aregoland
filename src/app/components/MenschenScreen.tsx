@@ -4,7 +4,7 @@ import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
   Search, UserPlus, Ban, Lock, Share2,
 } from "lucide-react";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Badge from "./Badge";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -391,7 +391,7 @@ export default function MenschenScreen({
 
       {/* 1259: Suchleiste — nur sichtbar wenn Lupe aktiv oder Query befüllt. */}
       {searchBarVisible && (
-        <div className="px-3 py-2 bg-background border-b border-line">
+        <div className={`${SCREEN_EDGE} py-2 bg-background border-b border-line`}>
           {/* Such-Form des Eingabefelds (0.1.37) — Lupe und Leeren-Kreuz bringt
               der Baustein mit, kein eigener Nachbau. */}
           <TextField

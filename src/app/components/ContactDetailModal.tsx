@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from 'react-i18next';
+import { SCREEN_EDGE } from "@/app/components/AppHeader";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import Button from "@/app/components/Button";
 import Badge from "@/app/components/Badge";
@@ -370,7 +371,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
             </div>
           </div>
 
-          <div className="px-6 pb-8 pt-4 flex-1 overflow-y-auto no-scrollbar">
+          <div className={`${SCREEN_EDGE} pb-8 pt-4 flex-1 overflow-y-auto no-scrollbar`}>
 
             {/* Name & Role */}
             <div className="flex flex-col items-center mb-6 w-full">

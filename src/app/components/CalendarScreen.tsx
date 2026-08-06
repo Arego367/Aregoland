@@ -17,7 +17,7 @@ import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
@@ -7492,7 +7492,7 @@ function ConflictModal({
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 30, stiffness: 350 }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-background rounded-t-3xl border-t border-line p-5 pb-[calc(1.25rem_+_env(safe-area-inset-bottom))]"
+        className={`w-full max-w-lg max-h-[90vh] overflow-y-auto bg-background rounded-t-3xl border-t border-line py-5 ${SCREEN_EDGE} pb-[calc(1.25rem_+_env(safe-area-inset-bottom))]`}
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold flex items-center gap-2 text-danger">
@@ -7716,13 +7716,13 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
         className="w-full sm:max-w-md bg-background border border-icon-pink/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30">
+        <div className={`${SCREEN_EDGE} py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30`}>
           <h2 className="text-base font-bold text-icon-pink">{t('calendar.proposal.title')}</h2>
           <button onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg p-1 rounded-full">
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="px-5 py-4 space-y-3">
+        <div className={`${SCREEN_EDGE} py-4 space-y-3`}>
           <TextField
             label={t('calendar.proposal.fieldTitle')}
             value={title}
@@ -7787,7 +7787,7 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
             </div>
           )}
         </div>
-        <div className="px-5 py-3 bg-background border-t border-line flex gap-2 justify-end">
+        <div className={`${SCREEN_EDGE} py-3 bg-background border-t border-line flex gap-2 justify-end`}>
           <Button variant="secondary" size="sm" onClick={onClose}>
             {t('common.cancel')}
           </Button>
@@ -7823,13 +7823,13 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
         className="w-full sm:max-w-lg max-h-[90vh] flex flex-col bg-background border border-icon-pink/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30">
+        <div className={`${SCREEN_EDGE} py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30`}>
           <h2 className="text-base font-bold text-icon-pink">{t('calendar.proposal.inboxTitle')}</h2>
           <button onClick={onClose} aria-label={t('common.close')} className="text-icon-pink hover:text-fg p-1 rounded-full">
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="px-5 py-4 space-y-3 overflow-y-auto">
+        <div className={`${SCREEN_EDGE} py-4 space-y-3 overflow-y-auto`}>
           {inbox.length === 0 ? (
             <p className="text-sm text-fg-muted text-center py-6">{t('calendar.proposal.inboxEmpty')}</p>
           ) : inbox.map((entry) => {

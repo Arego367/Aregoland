@@ -35,6 +35,7 @@ import {
   DialogClose,
 } from '@/app/components/ui/AppDialog';
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
+import { SCREEN_EDGE } from './AppHeader';
 import {
   Cloud, Folder, FileText, Plus, FolderPlus,
   Upload, Pencil, Trash2, Download, FolderInput, ChevronRight, Loader2, X,
@@ -1588,7 +1589,7 @@ export default function SpaceCloudTab({
 
       {/* 1253b (Card 10.18): Tag-Filter — nur in Unter-Ordnern sichtbar. */}
       {currentParentId !== null && !showTrash && (
-        <div className="px-3 py-2 border-b border-line">
+        <div className={`${SCREEN_EDGE} py-2 border-b border-line`}>
           {/* Suchform des Eingabefelds (0.1.37) — Lupe und Leeren-Kreuz gehören
               dem Baustein; das Kreuz hielt hier vorher nur 32 px. */}
           <TextField

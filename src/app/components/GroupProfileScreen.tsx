@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SCREEN_EDGE } from "./AppHeader";
 import { showAppToast } from "@/app/lib/app-toast";
 import { useTranslation } from "react-i18next";
 import {
@@ -169,7 +170,7 @@ export default function GroupProfileScreen({
 
       <div className="flex-1 overflow-y-auto">
         {/* Group Avatar + Name */}
-        <section className="px-6 py-8 flex flex-col items-center text-center border-b border-line">
+        <section className={`${SCREEN_EDGE} py-8 flex flex-col items-center text-center border-b border-line`}>
           <button
             onClick={() => showAppToast({ text: t("groupProfile.avatarSoon"), type: 'info', durationMs: 2400 })}
             className="relative group"

@@ -9,6 +9,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
+import { CARD_EDGE } from "./AppHeader";
 import { X, Plus, Trash2, UserPlus, Send, Inbox, Repeat2 } from "lucide-react";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -181,7 +182,7 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                 </button>
               ) : (
                 <div className="bg-surface rounded-xl border border-line overflow-hidden">
-                  <div className="p-2 border-b border-line">
+                  <div className={`py-2 ${CARD_EDGE} border-b border-line`}>
                     <TextField
                       form="search"
                       value={filter}

@@ -13,6 +13,7 @@ import { useState, useMemo } from 'react';
 import { X, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { BottomSheet, DialogTitle } from '@/app/components/ui/AppDialog';
+import { SCREEN_EDGE } from './AppHeader';
 import { loadContacts, type StoredContact } from '@/app/auth/contacts';
 import { localContactNickname } from '@/app/lib/app-helpers';
 import TextField from './TextField';
@@ -88,7 +89,7 @@ export default function AddParticipantSheet({
         </div>
 
         {/* Kontaktliste */}
-        <div className="flex-1 overflow-y-auto px-2 pb-6">
+        <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-6`}>
           {filtered.length === 0 ? (
             <p className="text-center text-fg-muted text-sm py-8">
               {search.trim() ? t('call.noContactsFound') : t('call.noContacts')}

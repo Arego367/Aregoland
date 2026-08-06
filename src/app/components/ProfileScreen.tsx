@@ -34,7 +34,7 @@ import {
 } from "@/app/lib/birthday";
 import { loadFsk } from "@/app/auth/fsk";
 import { broadcastOwnProfile } from "@/app/lib/own-profile-sync";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose, ConfirmDialog } from "@/app/components/ui/AppDialog";
 import TextField from "./TextField";
 import MultiSelect from "./MultiSelect";
@@ -711,7 +711,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
 
       <div className="flex-1 overflow-y-auto">
-        <div className="p-6 max-w-lg mx-auto w-full flex flex-col items-center">
+        <div className={`py-6 ${SCREEN_EDGE} max-w-lg mx-auto w-full flex flex-col items-center`}>
 
           {/* Avatar Section */}
           <div
@@ -1366,7 +1366,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     </Button>
                   </DialogClose>
                 </div>
-                <div className="flex-1 overflow-y-auto px-5 pb-8">
+                <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-8`}>
                   <div className="grid grid-cols-2 gap-2">
                     {PLATFORMS.map((p) => (
                       <button

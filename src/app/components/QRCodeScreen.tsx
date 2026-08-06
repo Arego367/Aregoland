@@ -1,5 +1,5 @@
 import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw } from "lucide-react";
-import AppHeader from "./AppHeader";
+import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
 import SettingsCard from "./SettingsCard";
@@ -588,7 +588,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       />
 
       {/* Mode Switcher — Tabs-Komponente aus 1356 */}
-      <div className="px-6 pt-4">
+      <div className={`${SCREEN_EDGE} pt-4`}>
         <Tabs<"display" | "scan">
           value={mode}
           onChange={(v) => { if (v === "display") { stopScanner(); } setMode(v); }}
@@ -601,7 +601,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
         />
       </div>
 
-      <div className="flex-1 flex flex-col items-center p-6 overflow-y-auto">
+      <div className={`flex-1 flex flex-col items-center py-6 ${SCREEN_EDGE} overflow-y-auto`}>
 
         {/* ── DISPLAY MODE — bei FSK < 12 gesperrt (328c) ── */}
         {mode === "display" && myCodeBlocked && (
