@@ -5124,15 +5124,15 @@
       },
       {
         "q": "Hvad sker der med mine data, når jeg nulstiller kontoen?",
-        "a": "Alt, der identificerer dig på serveren, slettes: din Aregoland-profilpost, dine push-tokens, din katalogpost, din cloud-backup på Hetzner. Rum, du var grundlægger af, opløses — rum, du kun var medlem af, forbliver (du ryger bare ud). Lokalt tømmes hele app-lageret. I 30 dage bliver kun dit gamle AL-ID tilbage som «gravsten» (uden data), så offline-enheder, der senere kommer online, genkender «kontoen findes ikke længere» og rydder sig selv op automatisk. Efter 30 dage er også det væk."
+        "a": "Alt, der identificerer dig på serveren, slettes: din Aregoland-profilpost, dine push-tokens, din katalogpost. Rum, du var grundlægger af, opløses — rum, du kun var medlem af, forbliver (du ryger bare ud). Lokalt tømmes hele app-lageret. I 30 dage bliver kun dit gamle AL-ID tilbage som «gravsten» (uden data), så offline-enheder, der senere kommer online, genkender «kontoen findes ikke længere» og rydder sig selv op automatisk. Efter 30 dage er også det væk."
       },
       {
         "q": "Hvad bevares, og hvad er væk for altid?",
-        "a": "Væk for altid: AL-ID, din profil, cloud-backup, push-tokens, nøglemateriale, katalogpost, grundlagte rum, forbindelsen mellem EUDI og AL-ID. Bevares: beskeder, du har sendt tidligere, ligger stadig på modtagernes enheder — Aregoland kan ikke kalde dem tilbage. Den, der har gemt dig som kontakt, ser dine gamle profildata, indtil vedkommende selv sletter dem. Rum, du kun var medlem af, findes videre uden dig. Din EUDI-hash forbliver din — du kan når som helst oprette en ny Aregoland-konto med den samme EUDI-wallet (nyt ID, ingen forbindelse til det gamle)."
+        "a": "Væk for altid: AL-ID, din profil, push-tokens, katalogpost, grundlagte rum, forbindelsen mellem EUDI og AL-ID. Bevares: beskeder, du har sendt tidligere, ligger stadig på modtagernes enheder — Aregoland kan ikke kalde dem tilbage. Den, der har gemt dig som kontakt, ser dine gamle profildata, indtil vedkommende selv sletter dem. Rum, du kun var medlem af, findes videre uden dig. Din EUDI-hash forbliver din — du kan når som helst oprette en ny Aregoland-konto med den samme EUDI-wallet (nyt ID, ingen forbindelse til det gamle)."
       },
       {
         "q": "Hvor længe opbevares serverdata?",
-        "a": "Aregolands princip er «så lidt som muligt, så kort som muligt». Kategorier: Aregoland-profil → indtil sletning. Profil-cache (katalogsøgning) → 3 dage. Push-tokens → 90 dage efter sidste heartbeat. Rum-medlemskab → 30 dage efter rummets sidste aktivitets-heartbeat. Invitationer (QR-koder) → 3 dage. Værgens revisionslog → 90 dage (GDPR art. 15). Cloud-backup → indtil du erstatter den eller sletter kontoen. «Gravsten» for slettede ID'er → 30 dage. Offline-beskeder → gemmes slet ikke på serveren (ingen store-and-forward; de venter lokalt hos afsenderen). Nginx-adgangslogs → skrives slet ikke (webserveren logger ikke adgange). Ingen analytics, ingen tracking-pixel."
+        "a": "Aregolands princip er «så lidt som muligt, så kort som muligt». Kategorier: Aregoland-profil → indtil sletning. Profil-cache (katalogsøgning) → 3 dage. Push-tokens → 90 dage efter sidste heartbeat. Invitationer (QR-koder) → 3 dage. Værgens revisionslog → 90 dage (GDPR art. 15). «Gravsten» for slettede ID'er → 30 dage. Offline-beskeder → gemmes slet ikke på serveren (ingen store-and-forward; de venter lokalt hos afsenderen). Nginx-adgangslogs → skrives slet ikke (webserveren logger ikke adgange). Ingen analytics, ingen tracking-pixel."
       },
       {
         "q": "Hvad sker der ved tab af enhed uden EUDI?",
