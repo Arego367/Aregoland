@@ -130,6 +130,38 @@ const KNOWN_COMMITS_PATH = `${VERSION_DATA_DIR}/known-commits-${INSTANCE_ID}.log
 const KNOWN_COMMITS_LIMIT = 20;
 const INACTIVITY_DAYS = 30;
 
+// ── Aufbewahrungs-Fristen der Datenarten, die Konto und Haus überleben (1018d) ──
+//
+// R6 verlangt für JEDE Datenart eine feste Frist, nach der sie von selbst
+// verschwindet. Vier Datenarten hatten gar keine: Sperren/Banns, die EUDI-Hash-
+// Spur, Raum-Adress-Anträge und die Support-Antwort-Schlüssel. Sie bekommen hier
+// eine — und zwar keine gewürfelte:
+//
+// SECHS MONATE überall dort, wo wir eine Entscheidung ÜBER EINEN MENSCHEN
+// getroffen haben oder eine Identitäts-Spur halten. Der DSA nennt diese Zahl
+// zweimal unabhängig voneinander:
+//   * Art. 20 gibt dem Betroffenen MINDESTENS sechs Monate, um gegen eine
+//     Moderations-Entscheidung Beschwerde einzulegen. Kürzer dürfen wir eine
+//     Sperre nicht wegräumen — sonst könnten wir eine fristgerechte Beschwerde
+//     gar nicht mehr prüfen.
+//   * Art. 30 lässt Unternehmer-Angaben genau sechs Monate nach Ende des
+//     Verhältnisses stehen und verlangt danach die Löschung.
+// Länger als sechs Monate müssen wir in keinem der beiden Fälle.
+//
+// Die Impressumspflicht (§ 5 DDG) erzwingt NICHTS Längeres: sie verlangt, das
+// Impressum anzuzeigen, SOLANGE der Dienst läuft — eine Aufbewahrungspflicht
+// danach gibt es nicht. Die sechs Monate kommen also auch beim Raum-Adress-
+// Antrag aus dem DSA, nicht aus § 5 DDG.
+//
+// 182 Tage = ein halbes Jahr auf Tagesbasis. Bewusst NICHT „180" wie die
+// Konto-Inaktivität: dort ist die 6-Monats-Angabe eine Hausnummer, hier ist sie
+// eine Rechtsfrist, die nicht zu kurz ausfallen darf.
+const DSA_DECISION_RETENTION_MS = 182 * 24 * 60 * 60 * 1000;
+// Der Support-Antwort-Schlüssel ist keine Entscheidung über einen Menschen,
+// sondern ein reiner Zugangs-Prüfwert. Ist sein Anliegen erledigt, hat er keinen
+// Grund weiterzuleben — kein Gesetz verlangt hier mehr.
+const SUPPORT_TOKEN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 // ── FSK-Senkung eines Hauses: nur per Hand, kein Selbst-Freischalten (366ad) ──
 //
 // Aras-Entscheidung (366ab/366ac/366ad): Ein Haus kann seine Altersfreigabe
@@ -902,6 +934,19 @@ async function initDb() {
       created_at   TEXT NOT NULL
     )
   `);
+  // 1018d (R6): Der Schlüssel geht mit dem geschlossenen Anliegen, spätestens 30
+  // Tage danach. Dafür braucht die Zeile zwei Zeitstempel, die es bisher nicht gab:
+  //   * `closed_at` — wann der Server das Anliegen zuletzt als `closed` gesehen hat
+  //     (gesetzt beim Antwort-Abruf, geleert beim Wiederöffnen). Das ist der
+  //     eigentliche Startpunkt der Frist.
+  //   * `last_used_at` — wann der Schlüssel zuletzt benutzt wurde. Er ist der
+  //     ÄUSSERE Deckel: ein Anliegen, das nie geschlossen wird und das auch
+  //     niemand mehr abruft, liefe sonst wieder auf „keine feste Frist" hinaus.
+  //     Eine lebende App fragt ihr offenes Anliegen spätestens alle 6 Stunden ab
+  //     (`supportCheckIntervalMs`), ein geschlossenes alle 12 — 30 Tage erreicht
+  //     also nur, wer wirklich weg ist.
+  try { db.run(`ALTER TABLE support_reply_tokens ADD COLUMN last_used_at TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE support_reply_tokens ADD COLUMN closed_at TEXT DEFAULT NULL`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS fsk_approved_spaces (
       space_id          TEXT PRIMARY KEY,
@@ -1639,6 +1684,14 @@ async function initDb() {
   // weiterhin „Antrag abgelehnt: <Grund>" anzeigen kann (Reason kommt vom
   // /admin/space-url-reject-Body).
   try { db.run(`ALTER TABLE space_url_requests ADD COLUMN rejection_reason TEXT DEFAULT NULL`); } catch {}
+  // 1018d (R6): Ein genehmigter Antrag geht „mit der Adresse, danach sechs
+  // Monate". Der Zeitpunkt, an dem die Adresse wegfiel, stand nirgends — die
+  // `public_space_urls`-Zeile verschwindet ersatzlos (Raum-Löschung, Verzeichnis-
+  // Abgang), `updated_at` bleibt dabei auf dem Tag der Genehmigung stehen. Ohne
+  // eigene Spalte könnte die Frist also gar nicht anlaufen. Der Wartungs-Lauf
+  // stempelt hier EINMAL, sobald er einen genehmigten Antrag ohne aktive Adresse
+  // sieht; ab dann läuft die halbe Jahresfrist.
+  try { db.run(`ALTER TABLE space_url_requests ADD COLUMN address_removed_at TEXT DEFAULT NULL`); } catch {}
   // Aufgabe 521d (Eiserne Regel): Alt-Bestand säubern — bereits abgelehnte
   // Anträge dürfen keine personenbezogenen Impressum-Daten mehr halten (keine
   // Nutzer-Einwilligung). Einmaliger Lauf; betrifft nur Zeilen, die noch Daten
@@ -1989,6 +2042,83 @@ function collectFounderSpaceIds(deviceId) {
   return Array.from(spaceIds);
 }
 
+// ── Die Lösch-Kette eines Hauses an EINER Stelle (1018c) ─────────────────────
+//
+// Fünf Datenarten hängen an einem Haus und haben deshalb keinen eigenen Timer:
+// FSK-Freigaben, Gründer-Anker, Beitritts-Anfragen + Kanal-Lesekreise,
+// Haus-Knoten und die Anhänge im Rückfall-Speicher. Nach R6 ist das nur dann
+// eine Frist, wenn die Kette WIRKLICH hält — eine Zeile, deren Haus fällt, die
+// selbst aber stehen bleibt, ist weiterhin fristlos.
+//
+// NICHT OFFENSICHTLICH — es gab bisher ZWEI Abbau-Pfade, die je eine andere
+// Teilmenge räumten: `deleteSpaceCompletely` (Erben-/Pay-Tick) und die
+// Haus-Schleife im Konto-Reset des Gründers. `space_channel_acl` und
+// `space_nodes` standen in KEINEM von beiden — sie überlebten jedes gelöschte
+// Haus. Genau deshalb liegt der Abbau jetzt in dieser einen Funktion: eine
+// künftig hinzukommende haus-gebundene Tabelle wird an einer Stelle eingetragen
+// und gilt damit für beide Pfade, statt in einem davon vergessen zu werden.
+//
+// NICHT hier aufgerufen wird der 30-Tage-Inaktivitäts-Lauf des Wartungs-Ticks.
+// Der ist ein bloßer VERZEICHNIS-Abgang: er nimmt das Haus aus der öffentlichen
+// Suche, das Haus selbst lebt P2P weiter (dieselbe Grenze, die schon für die
+// Haus-AL-ID und den Anhang-Purge gilt, siehe 1020/1017b). Würde er diese Zeilen
+// mitreißen, verlöre ein bloß stilles Haus seinen Gründer-Anker und seine
+// Knoten. Die Kette endet für diese fünf deshalb nicht bei den 30 Tagen des
+// Verzeichnis-Eintrags, sondern beim Konto des Gründers (180 bzw. 365 Tage ohne
+// Lebenszeichen) — das ist die Endzahl, die auf der öffentlichen Seite steht.
+//
+// Die Anhang-Blobs bleiben ABSICHTLICH draußen: sie liegen im Object Storage,
+// ihr Abbau ist asynchron, und beide Aufrufer erledigen ihn bereits selbst mit
+// `purgeAttachments` (der eine synchron-feuernd, der andere awaitend). Diese
+// Funktion ist rein synchron, damit sie auch in den beiden synchronen Tick-Pfaden
+// aufgerufen werden kann, ohne ein unbeachtetes Promise zu erzeugen.
+export function purgeSpaceBoundRows(spaceId) {
+  if (!db || !spaceId) return;
+  const sid = String(spaceId);
+  // Gründer-Anker (trägt auch rein private Häuser).
+  try { db.run(`DELETE FROM space_subscriptions WHERE space_id = ?`, [sid]); } catch {}
+  // FSK-Freigabe. Ein Wiederbeleben durch `reconcileFskApprovals` droht nur,
+  // solange die Haus-ID noch in der per Hand gepflegten Freigabe-Liste steht;
+  // dann legt der nächste Server-Start eine Zeile für ein Haus an, das es nicht
+  // mehr gibt. Das ist ein Listen-Pflegefall der Betreiber-Hand, kein Grund, die
+  // Zeile eines abgebauten Hauses stehen zu lassen (366ad verbietet nur das
+  // Löschen nach ABLAUF im Tick — dort käme sie mit frischem Lebenszeichen
+  // zurück und die Freigabe wäre ungewollt wieder scharf).
+  try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [sid]); } catch {}
+  // Offene Beitritts-Anfragen.
+  try { db.run(`DELETE FROM join_requests WHERE space_id = ?`, [sid]); } catch {}
+  // Kanal-Lesekreise — Listen von Geräte-IDs. Standen in keinem Abbau-Pfad.
+  try { db.run(`DELETE FROM space_channel_acl WHERE space_id = ?`, [sid]); } catch {}
+  // Haus-Knoten samt ihren offenen Kopplungs-Anfragen. Die Anfragen tragen keine
+  // `space_id` (sie entstehen, BEVOR ein Knoten einem Haus zugeordnet ist) — sie
+  // hängen über `claimed_node_id` an den Knoten dieses Hauses. Deshalb erst die
+  // Anfragen über die Knoten-IDs, dann die Knoten selbst; umgekehrt wäre die
+  // Zuordnung schon weg. Nicht eingelöste Anfragen laufen ohnehin über ihre
+  // eigene 24-Stunden-Frist aus (`cleanupExpiredPairingTokens`).
+  try {
+    db.run(
+      `DELETE FROM space_node_pending_claims
+        WHERE claimed_node_id IN (SELECT id FROM space_nodes WHERE space_id = ?)`,
+      [sid]
+    );
+  } catch {}
+  try { db.run(`DELETE FROM space_nodes WHERE space_id = ?`, [sid]); } catch {}
+  // Haus-Bann-Liste. Sie ist eine Entscheidung über einen Menschen und hat
+  // deshalb ihre eigene Sechs-Monats-Frist (1018d) — aber ohne das Haus, für das
+  // sie gilt, hat sie überhaupt keinen Zweck mehr und geht sofort.
+  try { db.run(`DELETE FROM aregoland_space_bans WHERE space_id = ?`, [sid]); } catch {}
+  // Raum-Adress-Antrag samt der vergebenen Adresse. Der Antrag trägt bei
+  // `pending`/`approved` die Impressum-Angaben (Name, Anschrift, Kontakt) — die
+  // dürfen ein abgebautes Haus keine Sekunde überleben.
+  try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [sid]); } catch {}
+  try { db.run(`DELETE FROM space_url_requests WHERE space_id = ?`, [sid]); } catch {}
+  // Kalender-Anhängsel und die Haus-AL-ID räumen beide Aufrufer schon selbst;
+  // hier doppelt gemoppelt, damit ein dritter Aufrufer nichts vergisst.
+  try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [sid]); } catch {}
+  try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [sid]); } catch {}
+  try { db.run(`DELETE FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [sid]); } catch {}
+}
+
 // Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
 async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
@@ -2080,32 +2210,24 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
     try {
       const spaceRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
       if (spaceRows.length && spaceRows[0].values.length) {
-        const spacesRemoved = spaceRows[0].values.length;
-        for (const row of spaceRows[0].values) {
-          const spaceId = row[0];
-          if (!spaceId) continue;
-          try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
-          try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]); } catch {}
-          try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
-          try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [spaceId]); } catch {}
-        }
-        db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
-        try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]); } catch {}
-        bumpLifetimeCounter('spaces_deleted', spacesRemoved);
+        bumpLifetimeCounter('spaces_deleted', spaceRows[0].values.length);
       }
-      // Falls space_subscriptions ohne public_spaces-Eintrag existieren (rein
-      // private Räume), separat aufräumen.
-      try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]); } catch {}
+      db.run(`DELETE FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
     } catch {}
+    // 1018c: Der haus-gebundene Abbau läuft über `ownSpaceIds`, NICHT über
+    // `public_spaces` — sonst blieben die rein privaten Häuser des Gründers außen
+    // vor, die der Server allein über die Abo-Zeile kennt. Genau daran hing die
+    // FSK-Freigabe eines privaten Hauses bisher unbefristet fest: die Schleife
+    // darüber lief nur über `public_spaces`.
     // 1020: Die AL-H-ID jedes mitgelöschten Hauses fällt mit — dieselbe Grenze wie
     // beim Anhang-Purge: hier verschwindet das Haus wirklich, beim bloßen
-    // Verzeichnis-Abgang (Wartungs-Tick, DELETE /spaces/<id>) nicht. Die Liste ist
-    // `ownSpaceIds` aus `collectFounderSpaceIds` (beide Quellen, VOR den
-    // Löschungen eingesammelt); nur über `public_spaces` zu laufen ließe die
-    // Häuser stehen, die der Server allein über die Abo-Zeile kennt.
+    // Verzeichnis-Abgang (Wartungs-Tick, DELETE /spaces/<id>) nicht.
     for (const spaceId of ownSpaceIds) {
-      try { db.run(`DELETE FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [spaceId]); } catch {}
+      purgeSpaceBoundRows(spaceId);
     }
+    // Doppelter Boden: eine Abo-Zeile, die `collectFounderSpaceIds` nicht als
+    // eigenes Haus gemeldet hat, darf den Gründer trotzdem nicht überleben.
+    try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]); } catch {}
     // 1017b: Das Haus ist weg — seine Anhänge im Plattform-Fallback-Eimer sind
     // damit unerreichbar und müssen mit. Das trifft auch Anhänge, die andere
     // Mitglieder hochgeladen haben: ohne Haus kommt niemand mehr an sie heran,
@@ -2135,6 +2257,30 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // überleben (607s). Er fällt am Ende von deleteAccountForUser, wenn ALLE IDs
   // des Kontos durch sind.
   try { db.run(`DELETE FROM al_id_registry WHERE device_id = ?`, [deviceId]); } catch {}
+  // 1018d: Der Geräte-Widerruf ist ein Sicherheits-Zustand, kein Urteil über einen
+  // Menschen — er bekommt deshalb KEINEN eigenen Timer, sondern geht mit dem
+  // Konto. Bisher ging er gar nicht: auf `device_revocation` gab es nirgends ein
+  // DELETE, das signierte „dieses Gerät gehört nicht mehr zum Konto" blieb für
+  // immer stehen. Beide Spalten müssen weg — Aussteller und Ziel liegen per
+  // Endpunkt-Prüfung (`not_same_account`) immer unter DEMSELBEN EUDI-Hash, sind
+  // also stets Geräte genau dieses einen Kontos. Eine Zeile, deren Aussteller
+  // gelöscht ist, nennt sonst weiter die Aregoland-ID eines toten Kontos.
+  try { db.run(`DELETE FROM device_revocation WHERE target_device_id = ? OR issuer_device_id = ?`, [deviceId, deviceId]); } catch {}
+  // 1018d: Kontakt-Sperren, die dieses Konto gesetzt hat oder die gegen es
+  // gerichtet sind. Sie haben zwar ihre eigene Sechs-Monats-Frist nach dem
+  // Aufheben, aber sobald eine der beiden Seiten gelöscht ist, kann die Sperre
+  // niemanden mehr schützen — sie nennt nur noch zwei IDs, eine davon tot.
+  try { db.run(`DELETE FROM aregoland_contact_bans WHERE blocker_id = ? OR target_id = ?`, [deviceId, deviceId]); } catch {}
+  // 1018d: Zeit-Sperre und Haus-Bann gegen dieses Konto. Auch hier gilt: das
+  // gesperrte Konto existiert nicht mehr, es gibt nichts mehr auszusperren.
+  try { db.run(`DELETE FROM aregoland_soft_blocks WHERE device_id = ?`, [deviceId]); } catch {}
+  try { db.run(`DELETE FROM aregoland_space_bans WHERE device_id = ?`, [deviceId]); } catch {}
+  // 1018c: Raum-Adress-Anträge dieses Gründers. Der haus-gebundene Abbau oben
+  // erwischt sie über die `space_id`; diese Zeile fängt den Fall, dass der Server
+  // das zugehörige Haus gar nicht (mehr) kennt — der Antrag trägt bei
+  // `pending`/`approved` Name, Anschrift und Kontakt und darf unter keinen
+  // Umständen ohne sein Konto weiterleben.
+  try { db.run(`DELETE FROM space_url_requests WHERE gruender_id = ?`, [deviceId]); } catch {}
   // Eigentlicher user_auth-Eintrag zuletzt
   try { db.run(`DELETE FROM user_auth WHERE device_id = ?`, [deviceId]); } catch {}
 
@@ -2530,22 +2676,19 @@ function deleteSpaceCompletely(spaceId, reason) {
   // in zwei rein synchronen Tick-Pfaden (Heir-Tick, Pay-Tick) und darf nicht async
   // werden, sonst würde aus jedem Aufruf ein unbeachtetes Promise.
   const attachmentKeys = collectAttachmentKeys({ spaceId });
-  try { db.run(`DELETE FROM space_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
   try { db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [spaceId]); } catch {}
-  try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
-  try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]); } catch {}
-  try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]); } catch {}
-  try { db.run(`DELETE FROM join_requests WHERE space_id = ?`, [spaceId]); } catch {}
-  // Aufgabe 1207: aktiven Slug mit-entfernen, damit aregoland.eu/<slug> 404 gibt.
-  try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [spaceId]); } catch {}
+  // 1018c: Alles Haus-Gebundene (Gründer-Anker, FSK-Freigabe, Beitritts-Anfragen,
+  // Kanal-Lesekreise, Haus-Knoten, Bann-Liste, Raum-Adresse samt Antrag, Kalender-
+  // Anhängsel, Haus-AL-ID) läuft über die eine gemeinsame Kette. Vorher standen
+  // hier nur sechs der Tabellen einzeln — `space_channel_acl` und `space_nodes`
+  // fehlten, sie überlebten jedes gelöschte Haus.
   // 1020: Die AL-H-ID fällt mit dem Haus. Eine Zeile `space_id → AL-H-…` für ein
   // Haus, das es nicht mehr gibt, dient keinem der vier Zwecke, die S2 dem Server
   // zugesteht — sie ist Server-Wissen ohne Auftrag, unabhängig davon, ob ein
   // Mensch darin steht. Doppelvergabe droht nicht: `al_id_counters` läuft nur
   // vorwärts, eine gelöschte Haus-Nummer zieht der Zähler nie erneut.
-  // `kind = 'space'` steht in der Bedingung, damit hier unter keinen Umständen
-  // eine gleichnamige Personen-Zeile getroffen wird.
-  try { db.run(`DELETE FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [spaceId]); } catch {}
+  // Aufgabe 1207: aktiver Slug mit-entfernt, damit aregoland.eu/<slug> 404 gibt.
+  purgeSpaceBoundRows(spaceId);
   // 1017b: Das Haus ist weg — seine Anhänge im Plattform-Fallback-Eimer sind
   // unerreichbar und würden sonst für immer liegen bleiben.
   if (attachmentKeys.length) {
@@ -2987,6 +3130,175 @@ function markExpiredSoftBlocks() {
     console.error('[Soft-Block-1176] Expire-Tick fehlgeschlagen:', err.message);
     return 0;
   }
+}
+
+// ── Die Fristen der vier Datenarten, die Konto UND Haus überleben (1018d) ─────
+//
+// Sperren/Banns, EUDI-Hash-Spur, Raum-Adress-Anträge und Support-Schlüssel
+// hatten bis hier gar keine Frist — auf keine der Tabellen gab es irgendwo ein
+// DELETE. `markExpiredSoftBlocks` setzte eine abgelaufene Zeit-Sperre nur auf
+// `status = 'expired'`; die Zeile blieb für immer stehen. Das ist der Rest von
+// R6, den die Lösch-Kette (1018c) nicht abdecken kann: hier ist kein Elternteil
+// da, mit dem etwas mitgehen könnte.
+//
+// Läuft im stündlichen Wartungs-Lauf, NACH `markExpiredSoftBlocks` — der setzt
+// erst den Status, danach räumt dieser Lauf. Die Reihenfolge ist aber nicht
+// kritisch: die Bedingungen unten hängen an den ZEITSTEMPELN, nicht am Status.
+// Ein Lauf, der aus irgendeinem Grund ohne den Expire-Schritt käme, räumt
+// trotzdem richtig.
+export function runRetentionSweep1018() {
+  if (!db) return;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const decisionCutoff = new Date(nowMs - DSA_DECISION_RETENTION_MS).toISOString();
+  const supportCutoff = new Date(nowMs - SUPPORT_TOKEN_RETENTION_MS).toISOString();
+
+  // ── Sperren und Banns: sechs Monate nach ABLAUF bzw. AUFHEBUNG ──────────────
+  // Eine noch laufende Sperre bleibt — ihr Zweck besteht fort. Gezählt wird ab
+  // dem Moment, in dem sie aufhört zu wirken, weil ab da die DSA-Beschwerdefrist
+  // des Betroffenen läuft (Art. 20: mindestens sechs Monate). Würden wir früher
+  // räumen, könnten wir eine fristgerechte Beschwerde nicht mehr prüfen.
+  //
+  // Zeit-Sperre: `expires_at` ist NOT NULL, also immer vorhanden. Zurückgenommene
+  // Sperren tragen zusätzlich `revoked_at`. `MAX` nimmt bewusst den SPÄTEREN der
+  // beiden Zeitpunkte — nie den früheren. Eine vor Ablauf zurückgenommene Sperre
+  // wirkt zwar nur bis zur Rücknahme, aber die Beschwerdefrist bezieht sich auf
+  // die ENTSCHEIDUNG, sie zu verhängen; der spätere Anker läuft also nie zu kurz.
+  // Eine noch laufende Sperre (`expires_at` in der Zukunft) fällt damit von selbst
+  // nicht unter den Schnitt und bleibt stehen, solange sie wirkt.
+  try {
+    db.run(
+      `DELETE FROM aregoland_soft_blocks
+        WHERE MAX(expires_at, COALESCE(revoked_at, expires_at)) < ?`,
+      [decisionCutoff]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Soft-Blocks räumen fehlgeschlagen:', err.message);
+  }
+  // Haus-Bann und Kontakt-Sperre kennen kein `expires_at` — sie gelten, bis
+  // jemand sie aufhebt. Nur die aufgehobenen haben also überhaupt einen
+  // Startpunkt; eine aktive Sperre bleibt so lange, wie sie jemanden schützt.
+  // (Ihr zweiter Ausgang ist die Lösch-Kette: der Haus-Bann fällt mit dem Haus,
+  // die Kontakt-Sperre mit einem der beiden Konten.)
+  try {
+    db.run(
+      `DELETE FROM aregoland_space_bans WHERE revoked_at IS NOT NULL AND revoked_at < ?`,
+      [decisionCutoff]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Haus-Banns räumen fehlgeschlagen:', err.message);
+  }
+  try {
+    db.run(
+      `DELETE FROM aregoland_contact_bans WHERE revoked_at IS NOT NULL AND revoked_at < ?`,
+      [decisionCutoff]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Kontakt-Sperren räumen fehlgeschlagen:', err.message);
+  }
+
+  // ── EUDI-Hash-Spur: sechs Monate, oder früher bei Neuanmeldung ──────────────
+  // Der zweite Weg (Neuanmeldung desselben Hashes löscht die Spur sofort) bleibt
+  // unverändert bestehen — er ist der Regelfall, das hier ist der Deckel für
+  // alle, die nie wiederkommen. Die Spur ist eine Identitäts-Spur: derselbe
+  // Sechs-Monats-Maßstab wie bei den Sperren.
+  try {
+    db.run(`DELETE FROM deleted_eudi_traces WHERE deleted_at < ?`, [decisionCutoff]);
+  } catch (err) {
+    console.error('[Retention-1018] EUDI-Spuren räumen fehlgeschlagen:', err.message);
+  }
+
+  // ── Raum-Adress-Anträge samt Impressum-Angaben ──────────────────────────────
+  // Genehmigt → mit der Adresse, danach sechs Monate. Der Wegfall der Adresse
+  // hat keinen eigenen Zeitstempel (die `public_space_urls`-Zeile verschwindet
+  // ersatzlos), deshalb wird er hier einmalig gestempelt. Ab dann läuft die Frist.
+  try {
+    db.run(
+      `UPDATE space_url_requests
+          SET address_removed_at = ?
+        WHERE status = 'approved'
+          AND address_removed_at IS NULL
+          AND space_id NOT IN (SELECT space_id FROM public_space_urls)`,
+      [nowIso]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Adress-Wegfall stempeln fehlgeschlagen:', err.message);
+  }
+  // Abgelehnt → sechs Monate ab der Ablehnung. Auch eine Ablehnung ist eine
+  // Entscheidung, gegen die man sich beschweren darf; `updated_at` trägt bei
+  // `status = 'rejected'` genau deren Zeitpunkt. (Die Impressum-Felder sind bei
+  // abgelehnten Anträgen ohnehin schon geleert — 521d.)
+  try {
+    db.run(
+      `DELETE FROM space_url_requests WHERE status = 'rejected' AND updated_at < ?`,
+      [decisionCutoff]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Abgelehnte Adress-Anträge räumen fehlgeschlagen:', err.message);
+  }
+  try {
+    db.run(
+      `DELETE FROM space_url_requests
+        WHERE status = 'approved' AND address_removed_at IS NOT NULL AND address_removed_at < ?`,
+      [decisionCutoff]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Genehmigte Adress-Anträge räumen fehlgeschlagen:', err.message);
+  }
+  // Unentschiedene Anträge: sechs Monate ohne jede Bewegung. Sie stehen NICHT in
+  // der Vorlage aus 1018d — sie sind der Rest, den R6 sonst offen ließe: ein
+  // Antrag, den niemand je entscheidet, trüge Name, Anschrift und Kontakt
+  // unbefristet weiter. Ein lebender Antrag ist davon nicht betroffen; jede
+  // Bewegung daran (Forgejo-Nummer, Genehmigung, Ablehnung) setzt `updated_at`.
+  try {
+    db.run(
+      `DELETE FROM space_url_requests WHERE status = 'pending' AND updated_at < ?`,
+      [decisionCutoff]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Offene Adress-Anträge räumen fehlgeschlagen:', err.message);
+  }
+
+  // ── Support-Antwort-Schlüssel: 30 Tage ──────────────────────────────────────
+  // Mit dem geschlossenen Anliegen weg, spätestens 30 Tage danach. `closed_at`
+  // setzt der Antwort-Abruf, sobald er das Anliegen als geschlossen sieht (und
+  // leert es beim Wiederöffnen) — das ist der gemeinte Startpunkt.
+  // `last_used_at` ist der äußere Deckel für Anliegen, die nie geschlossen
+  // werden: 30 Tage ohne jede Benutzung des Schlüssels. Eine lebende App fragt
+  // ihr offenes Anliegen spätestens alle 6 Stunden ab, ein geschlossenes alle 12
+  // (`supportCheckIntervalMs`) — 30 Tage erreicht also nur, wer wirklich weg ist.
+  // Alt-Zeilen ohne beide Stempel fallen über `created_at` zurück.
+  //
+  // Das Wiederöffnen zerbricht daran NICHT: `POST /support` mit bekannter
+  // Anliegen-Nummer verlangt gar keinen Schlüssel, sieht die fehlende Zeile,
+  // vergibt einen frischen und gibt ihn als `reply_token` zurück; der Client
+  // merkt ihn (SupportChatTab, `openData.reply_token`). Der Antwort-Abruf davor
+  // läuft in ein 404, das der Client als Fehlgriff zählt und das Anliegen nach
+  // drei Versuchen still legt (`SUPPORT_CHECK_MISS_LIMIT`) — kein Fehler-Bild,
+  // kein kaputtes Anliegen.
+  try {
+    db.run(
+      `DELETE FROM support_reply_tokens
+        WHERE (closed_at IS NOT NULL AND closed_at < ?)
+           OR COALESCE(last_used_at, created_at) < ?`,
+      [supportCutoff, supportCutoff]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Support-Schlüssel räumen fehlgeschlagen:', err.message);
+  }
+
+  // KEIN Waisen-Lauf über `space_nodes`/`space_channel_acl` — bewusst nicht.
+  // „Haus dem Server unbekannt" ist NICHT dasselbe wie „Haus gelöscht": die
+  // Knoten-Kopplung (`POST /space-node/claim`) prüft gar nicht, ob die
+  // übergebene `space_id` im Verzeichnis oder in den Abo-Zeilen steht. Ein rein
+  // privates Haus, von dem der Server nur die Knoten kennt, ist damit ein
+  // normaler Betriebsfall — ein Lauf „lösche alles ohne public_spaces-/
+  // space_subscriptions-Zeile" würde dessen LEBENDE Knoten wegräumen. Diese
+  // beiden Tabellen gehen ausschließlich über die Lösch-Kette
+  // (`purgeSpaceBoundRows`), also mit dem Haus bzw. dem Konto seines Gründers.
+  // Es bleibt dieselbe Blindstelle, die schon für die Anhänge dokumentiert ist:
+  // ein Haus, von dem der Server weder Verzeichnis- noch Abo-Zeile hat, kann er
+  // beim Abbau auch nicht finden.
 }
 
 // Aufgabe 240b (Audit 6.65 Befund B3): Nur die beiden Scopes, die auch
@@ -3621,6 +3933,14 @@ export function runMaintenanceTick() {
   // Aufgabe 1176: Soft-Blocks mit abgelaufenem expires_at auf 'expired' setzen.
   try { markExpiredSoftBlocks(); } catch (err) {
     console.error('[Soft-Block-1176] Tick-Aufruf fehlgeschlagen:', err.message);
+  }
+  // 1018d: Die vier Datenarten, die Konto und Haus überleben, auf ihre Frist
+  // bringen — Sperren/Banns (6 Monate nach Wirkungsende), EUDI-Hash-Spur
+  // (6 Monate), Raum-Adress-Anträge (6 Monate) und Support-Schlüssel (30 Tage).
+  // Läuft NACH markExpiredSoftBlocks, damit eine gerade abgelaufene Sperre im
+  // selben Lauf schon den richtigen Status trägt.
+  try { runRetentionSweep1018(); } catch (err) {
+    console.error('[Retention-1018] Tick-Aufruf fehlgeschlagen:', err.message);
   }
   // Aufgabe 1217a: Abgelaufene/verbrauchte Pairing-Tokens entfernen (24h-Retention).
   try { cleanupExpiredPairingTokens(); } catch (err) {
@@ -11124,16 +11444,31 @@ const server = createServer(async (req, res) => {
         // seit 566b haben eines; fehlt es (Alt-Ticket vor 566b), hier eines vergeben und
         // zurückgeben — der Client merkt es dann lokal. Existiert schon eines, NICHT
         // überschreiben (das lokal gemerkte des Clients bleibt gültig) → reply_token null.
+        // 1018d: Genau hier landet auch, wessen Schlüssel nach 30 Tagen Ruhe
+        // abgelaufen ist — der Fall ist vom Alt-Ticket-Fall (vor 566b) nicht zu
+        // unterscheiden und wird deshalb schon richtig behandelt: fehlt die
+        // Zeile, wird ein frischer Schlüssel vergeben und zurückgegeben, der
+        // Client merkt ihn. Das Wiederöffnen zerbricht an der Frist also nicht.
         let mintedToken = null;
         try {
           const rows = db.exec(`SELECT 1 FROM support_reply_tokens WHERE issue_number = ?`, [existing]);
           const hasToken = rows.length && rows[0].values.length;
+          const nowIso = new Date().toISOString();
           if (!hasToken) {
             mintedToken = nodeRandomBytes(24).toString('hex');
             const tokenHash = nodeCreateHash('sha256').update(mintedToken).digest('hex');
             db.run(
-              `INSERT OR REPLACE INTO support_reply_tokens (issue_number, token_hash, created_at) VALUES (?, ?, ?)`,
-              [existing, tokenHash, new Date().toISOString()],
+              `INSERT OR REPLACE INTO support_reply_tokens (issue_number, token_hash, created_at, last_used_at, closed_at) VALUES (?, ?, ?, ?, NULL)`,
+              [existing, tokenHash, nowIso, nowIso],
+            );
+          } else {
+            // 1018d: Der Nutzer schreibt gerade — das Anliegen läuft wieder.
+            // `closed_at` muss weg, sonst räumt der Wartungs-Lauf den Schlüssel
+            // eines aktiven Gesprächs weg, weil noch der alte Abschluss darin
+            // steht (das Issue wird ein paar Zeilen weiter oben wieder geöffnet).
+            db.run(
+              `UPDATE support_reply_tokens SET last_used_at = ?, closed_at = NULL WHERE issue_number = ?`,
+              [nowIso, existing],
             );
           }
         } catch (e) {
@@ -11526,6 +11861,29 @@ const server = createServer(async (req, res) => {
       // Nur `state: 'closed'` reicht der App NICHT als Sperr-Grund — siehe
       // supportTicketFinalClosed.
       const final = await supportTicketFinalClosed(repoUrl, authHeaders, issueNumber, issue, comments);
+
+      // 1018d (R6): Der Schlüssel geht mit dem geschlossenen Anliegen, spätestens
+      // 30 Tage danach. Dieser Abruf ist die einzige Stelle, an der der Server
+      // erfährt, ob das Anliegen offen oder zu ist — hier wird der Startpunkt der
+      // Frist gesetzt. `closed_at` wird beim Wiederöffnen ausdrücklich wieder
+      // geleert: sonst liefe die Frist eines längst wieder laufenden Gesprächs
+      // aus dem alten Abschluss weiter. `last_used_at` ist der äußere Deckel für
+      // Anliegen, die nie geschlossen werden.
+      // COALESCE lässt ein bereits gesetztes `closed_at` stehen — sonst schöbe
+      // jeder Abruf eines geschlossenen Anliegens die Frist um weitere 30 Tage
+      // nach hinten und sie liefe nie ab.
+      try {
+        const closed = issue.state === 'closed';
+        db.run(
+          `UPDATE support_reply_tokens
+              SET last_used_at = ?,
+                  closed_at = CASE WHEN ? = 1 THEN COALESCE(closed_at, ?) ELSE NULL END
+            WHERE issue_number = ?`,
+          [new Date().toISOString(), closed ? 1 : 0, new Date().toISOString(), issueNumber]
+        );
+      } catch (e) {
+        console.warn('[support] Aufbewahrungs-Stempel fehlgeschlagen:', String(e?.message || e));
+      }
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, state: issue.state === 'closed' ? 'closed' : 'open', final, replies }));

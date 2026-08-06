@@ -275,9 +275,17 @@
     <p>
       Aregoland speichert das technisch notwendige Minimum, damit Routing zwischen Geräten
       und Kinderschutz funktionieren. Folgende Tabelle listet alle Server-Datenkategorien
-      mit Aufbewahrungsdauer und Zweck — auch die, für die es heute keine feste Frist gibt.
-      Wo „keine feste Frist" steht, verschwindet der Eintrag nicht von allein: er fällt weg,
-      wenn das jeweils genannte Ereignis eintritt.
+      mit Aufbewahrungsdauer und Zweck. <strong>Jede Kategorie hat eine Frist</strong> —
+      es gibt keine, die einfach für immer liegen bleibt.
+    </p>
+    <p>
+      Manche Kategorien haben keine eigene Uhr, sondern hängen an einem Haus oder an
+      einem Konto: sie verschwinden in dem Moment, in dem das verschwindet. Dort steht
+      die Kette samt ihrer Endzahl. Wichtig dabei: die <em>30 Tage ohne Aktivität</em>
+      betreffen nur den <em>öffentlichen Verzeichnis-Eintrag</em> eines Hauses — das
+      Haus selbst lebt danach weiter, es ist nur nicht mehr auffindbar. Die letzte
+      Endzahl für alles, was an einem Haus hängt, ist deshalb das Konto seines
+      Gründers: 6 Monate ohne Lebenszeichen, mit EUDI-Wallet 1 Jahr.
     </p>
     <table class="retention-table">
       <thead>
@@ -310,12 +318,12 @@
         </tr>
         <tr>
           <td>Offene Beitritts-Anfragen und Kanal-Lesekreise eines Hauses</td>
-          <td>Keine feste Frist. Eine Beitritts-Anfrage fällt weg, sobald der Gründer sie entscheidet, das Haus gelöscht wird oder eines der beiden Konten gelöscht wird. Lesekreise werden ersetzt, wenn der Gründer sie neu setzt.</td>
+          <td>Geht mit dem Haus — und das Haus geht spätestens mit dem Konto seines Gründers (6 Monate ohne Lebenszeichen, mit EUDI-Wallet 1 Jahr). Vorher schon weg: sobald der Gründer die Anfrage entscheidet oder eines der beiden Konten gelöscht wird. Lesekreise werden außerdem ersetzt, wenn der Gründer sie neu setzt.</td>
           <td>Beitritt freigeben, Kanäle auf einen Lesekreis begrenzen</td>
         </tr>
         <tr>
           <td>Gründer-Anker der Häuser (wer welches Haus gegründet hat)</td>
-          <td>Keine feste Frist. Fällt weg, wenn das Haus gelöscht wird oder der Gründer sein Konto löscht.</td>
+          <td>Geht mit dem Haus — und das Haus geht spätestens mit dem Konto seines Gründers (6 Monate ohne Lebenszeichen, mit EUDI-Wallet 1 Jahr).</td>
           <td>Gründer-Rechte prüfen — auch bei privaten Häusern</td>
         </tr>
         <tr>
@@ -335,7 +343,7 @@
         </tr>
         <tr>
           <td>Haus-Knoten (eigene Server-Hardware eines Hauses): offener Schlüssel, Bezeichnung, Raum-Zuschnitt — plus offene Kopplungs-Anfragen</td>
-          <td>Kopplungs-Anfragen: bis zum Ablauf, eingelöste nach 24 Stunden. Der Knoten-Eintrag selbst: keine feste Frist — ein zurückgezogener Knoten wird als widerrufen markiert, die Zeile bleibt stehen.</td>
+          <td>Kopplungs-Anfragen: bis zum Ablauf, eingelöste nach 24 Stunden. Der Knoten-Eintrag selbst geht mit dem Haus — und das Haus geht spätestens mit dem Konto seines Gründers (6 Monate ohne Lebenszeichen, mit EUDI-Wallet 1 Jahr). Solange das Haus läuft, bleibt auch ein zurückgezogener Knoten als widerrufen vermerkt: nur so lässt sich sein alter Schlüssel nicht wiederverwenden.</td>
           <td>Eigene Haus-Hardware anmelden und wiedererkennen</td>
         </tr>
         <tr>
@@ -355,12 +363,12 @@
         </tr>
         <tr>
           <td>FSK-Freigaben für Räume</td>
-          <td>Keine feste Frist. Nach 30 Tagen ohne Lebenszeichen des Hauses <em>gilt</em> die Freigabe nicht mehr — es zählt wieder FSK 18. Der Eintrag selbst bleibt stehen, bis das Haus aus der Freigabe-Liste genommen wird oder der Gründer sein Konto löscht.</td>
+          <td>Geht mit dem Haus — und das Haus geht spätestens mit dem Konto seines Gründers (6 Monate ohne Lebenszeichen, mit EUDI-Wallet 1 Jahr). Unabhängig davon <em>gilt</em> die Freigabe schon nach 30 Tagen ohne Lebenszeichen des Hauses nicht mehr: dann zählt wieder FSK 18. Vorher schon weg, sobald das Haus aus der Freigabe-Liste genommen wird.</td>
           <td>FSK-Stufen-Durchsetzung (Kinderschutz)</td>
         </tr>
         <tr>
           <td>Sperren und Widerrufe: Konto-Sperren auf Zeit, Haus-Banns, Kontakt-Sperren, Geräte-Widerrufe (signiertes Flag „dieses Gerät gehört nicht mehr zum Konto")</td>
-          <td>Keine feste Frist. Eine abgelaufene Zeit-Sperre wird als abgelaufen markiert, die Zeile bleibt stehen.</td>
+          <td>6 Monate, nachdem die Sperre aufgehört hat zu wirken — also nach ihrem Ablauf oder nachdem sie zurückgenommen wurde. Solange sie wirkt, bleibt sie. Die 6 Monate sind kein Hausgebrauch: der EU-Digital-Services-Act gibt jedem <strong>mindestens sechs Monate</strong> Zeit, sich gegen eine solche Entscheidung zu beschweren — so lange müssen wir sie noch nachvollziehen können. Geräte-Widerrufe haben keine eigene Uhr, sie gehen mit dem Konto (6 Monate ohne Lebenszeichen, mit EUDI-Wallet 1 Jahr). Kontakt-Sperren und Haus-Banns gehen außerdem sofort, sobald das Konto bzw. das Haus verschwindet, um das es geht.</td>
           <td>Missbrauchsprävention, verlorene Geräte aussperren</td>
         </tr>
         <tr>
@@ -370,22 +378,22 @@
         </tr>
         <tr>
           <td>EUDI-Hash-Spur nach einer automatischen Gruppen-Löschung</td>
-          <td>Keine feste Frist. Bleibt liegen, bis sich derselbe EUDI-Hash neu registriert — dann sofort weg.</td>
+          <td>6 Monate — oder früher: sobald sich derselbe EUDI-Hash neu registriert, ist die Spur sofort weg.</td>
           <td>Hinweis „du hattest hier schon einmal eine ID" beim Wiederkommen</td>
         </tr>
         <tr>
           <td>Anträge auf eine eigene Raum-Adresse (<code>aregoland.eu/…</code>) samt der gesetzlich verlangten Impressum-Angaben: Name, Anschrift, Kontakt</td>
-          <td>Keine feste Frist. Die vergebene Adresse fällt weg, wenn der Raum gelöscht wird; der Antrag samt Impressum-Angaben bleibt gespeichert.</td>
+          <td>6 Monate. Genehmigter Antrag: die Adresse fällt mit dem Raum weg, der Antrag 6 Monate danach. Abgelehnter Antrag: 6 Monate ab der Ablehnung — auch eine Ablehnung ist eine Entscheidung, gegen die man sich beschweren darf (dieselben 6 Monate aus dem EU-Digital-Services-Act wie bei den Sperren). Unentschiedener Antrag: 6 Monate ohne jede Bewegung. In jedem Fall sofort weg, sobald der Raum oder das Konto des Antragstellers verschwindet. Die Impressumspflicht selbst verlangt nichts Längeres — sie sagt nur, dass das Impressum sichtbar sein muss, <em>solange</em> die Adresse läuft.</td>
           <td>Impressumspflicht für öffentlich erreichbare Raum-Adressen</td>
         </tr>
         <tr>
           <td>Raum-Anhänge im Rückfall-Speicher (verschlüsselte Datei plus Vermerk, wer sie hochgeladen hat) — nur für Häuser ohne eigenen Anhang-Speicher</td>
-          <td>Keine feste Frist. Weg, wenn der Hochlader den Anhang löscht — und in jedem Fall, wenn sein Konto gelöscht wird oder das Haus verschwindet, zu dem der Anhang gehört. Datei und Vermerk gehen dabei zusammen; eine Datei, die niemand mehr löschen könnte, bleibt nicht liegen. Ausnahme: rein private Häuser, von denen der Server nichts weiß, kann er beim Löschen auch nicht mit abräumen.</td>
+          <td>Geht mit dem Haus oder mit dem Konto des Hochladers — je nachdem, was zuerst kommt; beides spätestens nach 6 Monaten ohne Lebenszeichen (mit EUDI-Wallet 1 Jahr). Vorher schon weg, sobald der Hochlader den Anhang löscht. Datei und Vermerk gehen dabei zusammen; eine Datei, die niemand mehr löschen könnte, bleibt nicht liegen. Ausnahme: rein private Häuser, von denen der Server nichts weiß, kann er beim Löschen auch nicht mit abräumen.</td>
           <td>Anhänge in Raum-Aufgaben, wenn das Haus keinen eigenen Speicher hat</td>
         </tr>
         <tr>
           <td>Support-Antwort-Schlüssel (ein Prüfwert je Support-Ticket)</td>
-          <td>Keine feste Frist</td>
+          <td>30 Tage, nachdem das Anliegen geschlossen wurde. Ein Anliegen, das offen bleibt, aber 30 Tage lang von niemandem mehr abgerufen wird, verliert seinen Schlüssel ebenfalls. Schreibst du danach wieder, bekommt dein Anliegen einfach einen neuen Schlüssel — es geht nichts verloren.</td>
           <td>Nur wer das Ticket geschrieben hat, kann darauf antworten</td>
         </tr>
         <tr>
