@@ -451,6 +451,31 @@ SMOKE_TESTS=(
   # "ohne Lebenszeichen" in den Zeitraum-Topf -> 5 rot; Tombstone weggelassen ->
   # 1 rot. Ohne Browser (~2 s).
   tests/space-member-cleanup.smoke.mjs
+  # HAUS — Rolle zuweisen (1004): Das Auswahl-Feld „Rolle zuweisen" im
+  # Mitglieder-Tab ist eine EINFACH-Auswahl, also heisst es Ersetzen — was dort
+  # gewaehlt wurde, ist danach die Rolle. Dieselbe Bruchart wie beim Aufraeumen
+  # oben, nur auf dem taeglichen Weg, und sie war live: das Feld schrieb nur die
+  # abgeleitete `role`. Man sah die neue Rolle sofort, beim naechsten Laden war
+  # sie wieder weg — und der signierte Rollen-Nachweis (863) trug die alte, die
+  # Aenderung erreichte also kein anderes Geraet. Nichts davon meldet sich.
+  #   (1) Zuweisen setzt die ROLLEN-LISTE und ueberlebt Speichern + Neuladen.
+  #   (2) `memberRoleList` (die Quelle des Nachweises) traegt die NEUE Rolle.
+  #   (3) Die Liste wird nie leer — ohne Rolle heisst guest.
+  #   (4) Gefragt wird, sobald das Mitglied MEHR ALS EINE Rolle traegt (dann
+  #       nimmt Ersetzen ihm etwas, das der Rollen-Manager vergeben hat) — und
+  #       nur dann: ein einfacher Wechsel Admin -> Gast fragt nicht. Gemessen an
+  #       der ganzen Liste, nicht an der angezeigten Primaer-Rolle: sonst faellt
+  #       eine Zweit-Rolle genau dann lautlos weg, wenn die Anzeige gleich
+  #       bleibt — also genau dann, wenn keiner es sieht.
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
+  # rot): nur `role` statt der Liste -> 10 rot; Verlust an der Primaer-Rolle
+  # statt an der Liste gemessen -> 3 rot; leere Liste zugelassen -> 1 rot;
+  # Rueckfrage an der Primaer-Rolle statt an der Anzahl -> 3 rot; nie gefragt
+  # -> 2 rot. Ohne Browser (~2 s).
+  # Die Oberflaechen-Strecke dazu (Feld, Rueckfrage, Abbruch, Neustart) liegt in
+  # `tests/space-role-assign.spec.ts` — wie beim Aufraeumen oben laeuft der
+  # Browser-Teil ausserhalb dieses Gates.
+  tests/space-role-assign.smoke.mjs
   # KONTO — Abschied beim Loeschen (903): Wer sein Konto loescht, verabschiedet
   # sich vorher bei allem, woran es haengt. Das Wesentliche ist die EINE
   # Anmelde-Stelle (`account-farewell.ts`): wer spaeter eine neue Sache baut,

@@ -578,6 +578,56 @@ export function removeMemberRole<M extends SpaceMember>(member: M, roleId: Space
 }
 
 /**
+ * Rolle ZUWEISEN: die Rollen-Liste wird auf GENAU diese eine Rolle gesetzt.
+ * Das Gegenstück zu `addMemberRole` (Rolle dazu) und `removeMemberRole` (Rolle
+ * weg) — für das Einfach-Auswahlfeld „Rolle zuweisen": was dort gewählt wurde,
+ * IST danach die Rolle des Mitglieds. Zweit-Rollen fallen dabei bewusst weg;
+ * wer mehrere behalten will, vergibt sie im Rollen-Manager (`addMemberRole`).
+ *
+ * Warum die LISTE und nicht nur `role`: `roles` ist die Wahrheit. Bei jedem
+ * `loadSpaces` leitet `normalizeMemberRoles` die Primär-`role` daraus ab, und
+ * der signierte Rollen-Nachweis liest `memberRoleList`. Wer nur `role` setzt,
+ * dessen Zuweisung ist beim nächsten Laden wieder weg und propagiert auf kein
+ * anderes Gerät.
+ *
+ * Die Liste bleibt nie leer — ohne Rolle fiele ein Mitglied aus jedem
+ * Rollen-Filter und wäre unsichtbar; ohne Rolle heißt darum `guest` (gleiche
+ * Regel wie `removeMemberRole`).
+ */
+export function setMemberRole<M extends SpaceMember>(member: M, roleId: SpaceRole | string): M {
+  const roles: (SpaceRole | string)[] = [roleId || "guest"];
+  return { ...member, roles, role: primaryRole(roles) as SpaceRole };
+}
+
+/**
+ * Welche Rollen eine Zuweisung (`setMemberRole`) dem Mitglied wegnehmen würde.
+ * Das ist der Text der Rückfrage — sie nennt jede Rolle, die wegfällt.
+ */
+export function rolesDroppedBySet(
+  member: Pick<SpaceMember, "role" | "roles">,
+  roleId: SpaceRole | string,
+): (SpaceRole | string)[] {
+  return memberRoleList(member).filter(r => r !== roleId);
+}
+
+/**
+ * Muss vor dem Zuweisen gefragt werden? Ja, sobald das Mitglied MEHR ALS EINE
+ * Rolle trägt: „Ersetzen" nimmt ihm dann etwas, das ein anderer Bildschirm (der
+ * Rollen-Manager) bewusst vergeben hat — und das darf nicht stillschweigend
+ * verschwinden.
+ *
+ * Der Normalfall — genau eine Rolle, auch jeder Gast aus dem Wartezimmer —
+ * läuft ohne Rückfrage durch: ein einfacher Rollen-Wechsel (Admin → Gast) ist
+ * genau das, was das Feld verspricht, und soll nicht nachfragen.
+ */
+export function assignNeedsConfirm(
+  member: Pick<SpaceMember, "role" | "roles">,
+  roleId: SpaceRole | string,
+): boolean {
+  return memberRoleList(member).length > 1 && rolesDroppedBySet(member, roleId).length > 0;
+}
+
+/**
  * Normalisiert ein (evtl. aus Sync/Bestand stammendes) Mitglied auf das
  * `roles`-Schema: füllt `roles` aus `role` auf, mappt das Alt-Label `member`
  * auf `guest` (in `role` UND `roles`) und leitet `role` als Primär-Rolle ab.

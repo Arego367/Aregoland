@@ -232,6 +232,9 @@ import {
   memberRoleList,
   addMemberRole,
   removeMemberRole,
+  setMemberRole,
+  rolesDroppedBySet,
+  assignNeedsConfirm,
   addRemovedMember,
   clearRemovedMember,
 } from "@/app/lib/spaces-domain";
@@ -904,6 +907,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Name) — `null` = Sheet zu. Add/Remove laufen über addMemberRole/
   // removeMemberRole (multi-role).
   const [manageRoleTarget, setManageRoleTarget] = useState<string | null>(null);
+  // 1004c: Rückfrage vor einer Zuweisung, die Rollen wegnimmt. „Rolle zuweisen"
+  // ERSETZT die Rollen-Liste — trägt das Mitglied noch andere Rollen, sollen die
+  // nicht stillschweigend verschwinden. `null` = keine Rückfrage offen; der
+  // Normalfall (genau eine Rolle) läuft ohne Dialog durch.
+  const [pendingRoleAssign, setPendingRoleAssign] = useState<
+    { spaceId: string; deviceId: string; newRole: SpaceRole; name: string; dropped: (SpaceRole | string)[] } | null
+  >(null);
   const [editingChannelId, setEditingChannelId] = useState<string | null>(null);
   // 1173b: Confirmation-Dialog beim Kanal-Erstellen ohne eigene
   // Sicht-Permission. `pendingCreateChannel === "create"` → neuer Kanal,
@@ -2918,23 +2928,41 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return members.map(m => m.deviceId === deviceId ? { ...m, roleGrant: grant } : m);
   };
 
-  const handleChangeRole = async (deviceId: string, newRole: SpaceRole) => {
+  // Die Gründer-Rolle hängt am `founderId`-Anker und wechselt ausschließlich
+  // über die Übergabe (863) — weder heraus noch hinein über das Zuweisen-Feld.
+  // Das Feld im Mitglieder-Tab blendet den Gründer ohnehin aus; der
+  // Organigramm-Weg bietet aber JEDES Mitglied an, und ohne diese Sperre nähme
+  // eine Zuweisung dem Gründer seine Rolle, während `founderId` weiter auf ihn
+  // zeigt — ein Haus mit einem Gründer, der keiner mehr ist.
+  const roleAssignBlocked = (space: Space, member: SpaceMember, newRole: SpaceRole) =>
+    newRole === "founder" || member.deviceId === space.founderId || memberHasRole(member, "founder");
+
+  // 1004c: „Rolle zuweisen" heißt ERSETZEN — führt die Zuweisung aus, nachdem
+  // `handleChangeRole` sie freigegeben (und bei Bedarf rückgefragt) hat. Die
+  // Gründer-Sperre steht hier NOCH einmal: zwischen Rückfrage und Bestätigung
+  // kann ein Sync den Roster verändert haben, und dies ist die schreibende
+  // Stelle.
+  const applyRoleChange = async (deviceId: string, newRole: SpaceRole) => {
     if (!selectedSpace || !identity) return;
     const member = selectedSpace.members.find(m => m.deviceId === deviceId);
     if (!member) return;
-    const oldRole = member.role;
-    // 197b: Leerlauf-Schutz — Klick auf die bereits aktive Rolle erzeugt keinen
-    // Post, keine Versions-Erhöhung und keinen Sync mehr.
-    if (oldRole === newRole) return;
+    if (roleAssignBlocked(selectedSpace, member, newRole)) return;
 
     // 197b: Anzeige-Label für die Rolle. Built-in-Rollen (ROLE_ORDER) bekommen
     // das übersetzte Label, Custom-Rollen führen ihren eigenen Namen (= newRole).
     const roleLabel = (ROLE_ORDER as string[]).includes(newRole) ? t(`spaces.role_${newRole}`) : newRole;
 
-    // Mitgliederliste aktualisieren. `updatedAt` = LWW-Anker des Roster-Merges:
-    // ohne frischen Stempel verlöre der Rollenwechsel gegen jeden Peer-Stand
-    // mit jüngerem Eintrag desselben Mitglieds.
-    const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...m, role: newRole, updatedAt: new Date().toISOString() } : m);
+    // 1004: Die Rollen-LISTE schreiben (`setMemberRole`), nicht nur die
+    // abgeleitete `role`. `roles` ist die Wahrheit: `normalizeMemberRoles`
+    // rechnet `role` bei JEDEM `loadSpaces` daraus neu aus — eine Zuweisung, die
+    // nur `role` setzt, ist nach dem nächsten Laden wieder weg. Und schwerer:
+    // der signierte Rollen-Nachweis unten (863, `attachRoleGrant` →
+    // `memberRoleList`) läse dann die ALTE Rolle, die Änderung erreichte also
+    // kein anderes Gerät.
+    // `updatedAt` = LWW-Anker des Roster-Merges: ohne frischen Stempel verlöre
+    // der Rollenwechsel gegen jeden Peer-Stand mit jüngerem Eintrag desselben
+    // Mitglieds.
+    const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...setMemberRole(m, newRole), updatedAt: new Date().toISOString() } : m);
 
     // Automatischer Neuigkeiten-Post
     const rolePost: SpacePost = {
@@ -2979,6 +3007,40 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (deviceId !== identity.deviceId) {
       sendSpaceSync(deviceId, buildSyncPayload(updated, deviceId)).catch(() => {});
     }
+  };
+
+  // Einstieg für JEDEN Weg, der eine Rolle zuweist: das Auswahl-Feld im
+  // Mitglieder-Tab, der Organigramm-Picker und das Rolle-auf-Mitglied-Ziehen.
+  //
+  // 1004c: „Rolle zuweisen" ERSETZT die Rollen-Liste — was gewählt wurde, ist
+  // danach die Rolle des Mitglieds. Das ist auch der Sicherheits-Teil: wer einen
+  // Admin auf Gast setzt, will ihm die Rechte nehmen; bliebe eine Zweit-Rolle
+  // stehen, wäre es eine Herabstufung, die nicht herabstuft. Trägt das Mitglied
+  // mehr als eine Rolle, fragt der Dialog vorher nach, welche wegfallen — der
+  // Normalfall (genau eine Rolle) läuft ohne Rückfrage durch.
+  const handleChangeRole = async (deviceId: string, newRole: SpaceRole) => {
+    if (!selectedSpace || !identity) return;
+    const member = selectedSpace.members.find(m => m.deviceId === deviceId);
+    if (!member) return;
+
+    if (roleAssignBlocked(selectedSpace, member, newRole)) {
+      onShowToast?.(t('spaces.founderRoleLocked'), "warning");
+      return;
+    }
+
+    // 197b: Leerlauf-Schutz — trägt das Mitglied schon GENAU diese eine Rolle,
+    // gibt es keinen Post, keine Versions-Erhöhung und keinen Sync.
+    const dropped = rolesDroppedBySet(member, newRole);
+    if (dropped.length === 0 && memberHasRole(member, newRole)) return;
+
+    // Gefragt wird nur, wenn wirklich etwas verlorengeht, das woanders vergeben
+    // wurde: mehr als eine Rolle. Ein einfacher Wechsel (Admin → Gast) ist genau
+    // das, was das Feld verspricht — der läuft ohne Rückfrage durch.
+    if (assignNeedsConfirm(member, newRole)) {
+      setPendingRoleAssign({ spaceId: selectedSpace.id, deviceId, newRole, name: memberDisplayName(member), dropped });
+      return;
+    }
+    await applyRoleChange(deviceId, newRole);
   };
 
   // 187k (Weg 2): eine ZUSÄTZLICHE Rolle an ein Mitglied hängen, ohne die
@@ -13742,6 +13804,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         cancelLabel={t("common.cancel")}
         variant="destructive"
         onConfirm={confirmDeleteTemplate}
+      />
+
+      {/* ── 1004c: ROLLE ZUWEISEN — Rückfrage, wenn Rollen wegfallen (Modul 6.46) ──
+          „Rolle zuweisen" ersetzt die ganze Rollen-Liste. Hat das Mitglied nur
+          eine Rolle (der Normalfall, auch jeder Gast aus dem Wartezimmer), wird
+          ohne Dialog gespeichert — er erscheint nur, wenn wirklich etwas
+          wegfällt, und nennt dann genau was. `layer="stacked"`, weil die
+          Zuweisung auch aus dem Organigramm-Blatt heraus kommen kann: dessen
+          Ausblende-Nachlauf läge sonst über dem Dialog. */}
+      <ConfirmDialog
+        open={pendingRoleAssign !== null}
+        onOpenChange={(o) => { if (!o) setPendingRoleAssign(null); }}
+        layer="stacked"
+        title={t("spaces.assignRoleReplaceTitle")}
+        description={pendingRoleAssign ? t("spaces.assignRoleReplaceBody", {
+          name: pendingRoleAssign.name,
+          role: t(`spaces.role_${pendingRoleAssign.newRole}`, pendingRoleAssign.newRole),
+          dropped: pendingRoleAssign.dropped.map(r => t(`spaces.role_${r}`, r as string)).join(", "),
+        }) : null}
+        confirmLabel={t("spaces.assignRoleReplaceConfirm")}
+        cancelLabel={t("common.cancel")}
+        onConfirm={() => {
+          const pending = pendingRoleAssign;
+          setPendingRoleAssign(null);
+          // Bestätigt wird, was gefragt wurde: steht inzwischen ein anderes Haus
+          // offen, gehört die Zuweisung nicht dorthin.
+          if (pending && pending.spaceId === selectedSpace?.id) void applyRoleChange(pending.deviceId, pending.newRole);
+        }}
       />
 
       {/* ── 1171b: REPORT BOTTOM-SHEET (Nachricht oder Mitglied melden) ── */}
