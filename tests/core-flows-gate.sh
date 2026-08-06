@@ -194,6 +194,20 @@ SMOKE_TESTS=(
   #        Preis-Satz auf der Hauptseite zurueck -> rot, Raum-Abo wieder
   #        eingeschaltet -> rot, jeweils zurueckgedreht -> gruen.
   tests/no-price-claims.smoke.mjs
+  # ZAHLFORMEN (1023) — deutscher Einschub im fremdsprachigen Satz. i18next
+  #        sucht je nach Zahl eine bestimmte Form (_one/_few/_many/_other).
+  #        Unsere Texte geben nur zwei her; Deutsch und Englisch brauchen genau
+  #        die zwei, Rumaenisch eine dritte fuer 2-19, Russisch/Polnisch drei,
+  #        Arabisch sechs. Fehlt die gesuchte Form, faellt i18next auf Deutsch
+  #        zurueck: "2 Mitglieder" mitten im rumaenischen Satz, bei den
+  #        haeufigsten Texten ueberhaupt. Die leise Sorte: unsere Sprach-Tests
+  #        zaehlen, ob ein Text FEHLT — hier fehlt nichts, er wird nur bei
+  #        bestimmten Zahlen nicht gefunden. Der Test misst darum nicht die
+  #        Dateien, sondern was t() liefert, gegen eine zweite i18next-Instanz
+  #        mit den rohen Sprachdateien (= Stand vor der Reparatur).
+  #        Gegenprobe vor dem Eintragen: Auffuellen in src/i18n/i18n.ts
+  #        abgeschaltet -> rot (12 gefallen), zurueckgedreht -> gruen.
+  tests/plural-forms.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
   #        erschien die Karte "App-Aktualisierung" am Handy, wo das
