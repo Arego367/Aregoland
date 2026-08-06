@@ -5379,6 +5379,7 @@
     "publicUrlStatusNoneHint": "Du hast noch keine öffentliche URL beantragt.",
     "publicUrlStatusPending": "Antrag in Prüfung (Issue #{{number}})",
     "publicUrlStatusPendingHint": "Wir prüfen deinen Antrag für „{{slug}}\".",
+    "publicUrlPendingExpiryHint": "Falls wir uns ein halbes Jahr lang nicht melden, läuft dein Antrag von selbst ab — deine Angaben (Name, Anschrift, Kontakt) werden dann gelöscht. Wir heben nichts länger auf, als es gebraucht wird. Du kannst danach jederzeit neu beantragen.",
     "publicUrlStatusActive": "Aktiv",
     "publicUrlStatusRejected": "Antrag abgelehnt",
     "publicUrlStatusRejectedHint": "Du kannst einen neuen Antrag stellen.",

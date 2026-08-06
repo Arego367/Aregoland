@@ -206,6 +206,20 @@ db.run(
    VALUES ('SB-FRUEH-ZURUECK', 'AL-X', 'space-post', 'HAUS', '', 'AL-MOD', ?, ?, 'revoked', ?)`,
   [ago(300), ahead(60), ago(200)]
 );
+// E (1018p): Die Eskalations-Leiter darf der Aufräum-Lauf NICHT untergraben.
+// `suggestSoftBlockDurationDays` schlägt die nächste Sperr-Dauer anhand der
+// Sperren der letzten 30 bzw. 90 Tage vor (gezählt über `set_at`). Räumte die
+// Frist eine Sperre weg, die noch in diesem Fenster liegt, fiele die Leiter
+// still auf Stufe 1 zurück — ein Wiederholungstäter bekäme wieder einen Tag
+// statt dreißig, und niemandem fiele auf, warum. Heute kann das nicht passieren
+// (182 Tage Aufbewahrung > 90 Tage Zählfenster), aber genau diese Zahl könnte
+// jemand später senken. Diese Sperre liegt mit 89 Tagen knapp INNERHALB des
+// Fensters und muss den Lauf überleben.
+db.run(
+  `INSERT INTO aregoland_soft_blocks (id, device_id, scope, scope_target, reason, set_by, set_at, expires_at, status)
+   VALUES ('SB-IN-ESKALATIONSFENSTER', 'AL-WIEDERHOLER', 'space-post', 'HAUS', '', 'AL-MOD', ?, ?, 'expired')`,
+  [ago(89), ago(88)]
+);
 
 // — Haus-Banns — (an einem Haus, das der Sweep nicht anfasst)
 db.run(
@@ -314,6 +328,10 @@ expect(alive('aregoland_soft_blocks', 'id', 'SB-LAEUFT'), 'Zeit-Sperre, läuft n
 expect(alive('aregoland_soft_blocks', 'id', 'SB-170'), 'Zeit-Sperre, 170 Tage abgelaufen: bleibt (Beschwerdefrist)');
 expect(!alive('aregoland_soft_blocks', 'id', 'SB-200'), 'Zeit-Sperre, 200 Tage abgelaufen: weg');
 expect(alive('aregoland_soft_blocks', 'id', 'SB-FRUEH-ZURUECK'), 'Zeit-Sperre, früh zurückgenommen aber später ablaufend: bleibt');
+expect(
+  alive('aregoland_soft_blocks', 'id', 'SB-IN-ESKALATIONSFENSTER'),
+  'Zeit-Sperre im 90-Tage-Eskalationsfenster: bleibt (sonst fällt die Stufen-Leiter still zurück)',
+);
 
 expect(alive('aregoland_space_bans', 'id', 'BANN-AKTIV'), 'Haus-Bann, aktiv: bleibt');
 expect(alive('aregoland_space_bans', 'id', 'BANN-170'), 'Haus-Bann, 170 Tage aufgehoben: bleibt');

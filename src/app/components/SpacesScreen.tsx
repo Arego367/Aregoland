@@ -11014,6 +11014,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               )}
                             </div>
                           )}
+                          {/* 1018p: Ein wartender Antrag läuft seit 1018d nach sechs Monaten
+                              ohne Bewegung ab — samt der Impressum-Angaben (Name, Anschrift,
+                              Kontakt), die darin stehen. Danach liefert der Server für diesen
+                              Raum wieder `request: null`, und dieser ganze Block fällt zurück
+                              auf „noch keine Adresse beantragt".
+
+                              NICHT OFFENSICHTLICH, warum der Hinweis VORHER kommt und nicht
+                              hinterher: Nach dem Ablauf ist die Zeile weg — es gibt nichts
+                              mehr, woraus sich ein „dein Antrag ist abgelaufen" ableiten
+                              ließe. Ein Grabstein dafür wäre eine neue Datenart mit eigener
+                              Frist, also genau das, was dieses Deckblatt abbaut. Deshalb
+                              sagen wir es, solange der Antrag noch läuft: dann weiß der
+                              Nutzer beim leeren Formular, was passiert ist, statt zu rätseln.
+
+                              Ton `info` wie beim ruhenden Support-Faden (1018l) — es geht
+                              nichts kaputt und nichts verloren, der Weg hinaus (neu stellen)
+                              steht im Text. */}
+                          {urlRequest && status === "pending" && (
+                            <NoticeBox tone="info">{t('spaces.publicUrlPendingExpiryHint')}</NoticeBox>
+                          )}
                           {urlRequest && status === "approved" && slug && (
                             <div className="space-y-2">
                               <div className="flex items-center gap-3 bg-accent-soft border border-accent/30 rounded-xl p-3">
