@@ -43,6 +43,13 @@ interface MountOpts {
    * durchspielen kann.
    */
   available?: (alId: string) => Record<string, unknown>;
+  /**
+   * 1031: Lässt die Sofort-Auskunft absichtlich trödeln. Nur so liegt sie beim
+   * Abschicken noch in der Luft — genau die Lage, in der sie früher die Absage
+   * des Servers überschrieb. Ohne die Bremse entschied der Zufall, ob der Test
+   * den Fehler überhaupt zu sehen bekam.
+   */
+  availableDelayMs?: number;
   /** FSK-Stufe des Kontos. „Aussuchen" gibt es erst ab 18. */
   fskLevel?: number;
   /** Ausweis für die Sofort-Auskunft. Ohne ihn fragt die App gar nicht erst. */
@@ -62,8 +69,9 @@ async function mount(page: Page, alId: string | null, opts: MountOpts = {}): Pro
       route.fulfill({ status: opts.wish!.status, contentType: 'application/json', body: JSON.stringify(opts.wish!.body) }));
   }
   if (opts.available) {
-    await page.route('**/identity/al-id-available', (route) => {
+    await page.route('**/identity/al-id-available', async (route) => {
       const gefragt = String(route.request().postDataJSON()?.al_id ?? '');
+      if (opts.availableDelayMs) await new Promise((r) => setTimeout(r, opts.availableDelayMs));
       return route.fulfill({
         status: 200, contentType: 'application/json', body: JSON.stringify(opts.available!(gefragt)),
       });
@@ -408,12 +416,22 @@ test('Der ausgesuchte Wunsch steht sofort in der Anzeige, das Blatt geht zu', as
   await expect(host(page).getByText('Deine neue AL-ID: AL-SONNE23')).toBeVisible();
 });
 
+/**
+ * 1031: Die Auskunft beim Tippen und das Urteil des Servers sind zwei
+ * verschiedene Dinge — und das Urteil ist das spätere und das verbindliche.
+ * Wer innerhalb der 400 ms nach dem letzten Tastendruck abschickt, hatte die
+ * Auskunft noch unterwegs; sie kam nach der Absage an und schrieb „ist frei"
+ * über eine ID, die der Server gerade abgelehnt hatte. Die Absage sah damit aus
+ * wie eine Zusage. Die Auskunft wird hier absichtlich ausgebremst, damit dieser
+ * Ablauf jedes Mal eintritt statt nur in jedem vierten Lauf.
+ */
 test('Schnappt jemand die ID im letzten Moment weg, bleibt das Blatt offen und sagt warum', async ({ page }) => {
   await mount(page, OLD_ID, {
     fskLevel: 18,
     sessionToken: 'tok',
     // Die Auskunft sagt „frei" — verbindlich ist erst das Abschicken.
     available: (id) => ({ available: true, al_id: `AL-${id}` }),
+    availableDelayMs: 1200,
     wish: { status: 409, body: { error: 'taken' } },
   });
   await wishBtn(page).click();
@@ -423,6 +441,54 @@ test('Schnappt jemand die ID im letzten Moment weg, bleibt das Blatt offen und s
   await expect(wishSheet(page)).toBeVisible();
   await expect(wishSheet(page)).toContainText('Diese AL-ID ist schon vergeben.');
   await expect(host(page).getByText(OLD_ID, { exact: true }), 'die AL-ID darf sich nicht geändert haben').toBeVisible();
+
+  // Bewusst über die Bremse hinaus warten: „steht noch da" ist erst dann ein
+  // Beweis, wenn die nachlaufende Auskunft ihre Gelegenheit gehabt hätte.
+  await page.waitForTimeout(1800);
+  await expect(wishSheet(page)).toContainText('Diese AL-ID ist schon vergeben.');
+  await expect(wishSheet(page).getByRole('status'), 'kein „ist frei" über der Absage').toHaveCount(0);
+  await expect(wishSubmit(page), 'derselbe Wunsch bleibt gesperrt, bis etwas anderes dasteht').toBeDisabled();
+});
+
+test('Nach der Absage öffnet ein anderer Wunsch den Weg wieder', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 18,
+    sessionToken: 'tok',
+    available: (id) => ({ available: true, al_id: `AL-${id}` }),
+    wish: { status: 409, body: { error: 'taken' } },
+  });
+  await wishBtn(page).click();
+  await wishField(page).fill('SONNE23');
+  await wishSubmit(page).click();
+  await expect(wishSheet(page)).toContainText('Diese AL-ID ist schon vergeben.');
+  await expect(wishSubmit(page)).toBeDisabled();
+
+  // Die Absage galt jenem Text, nicht diesem — sonst säße der Mensch fest.
+  await wishField(page).fill('MONDLICHT');
+  await expect(wishSheet(page).getByRole('status')).toContainText('AL-MONDLICHT ist frei.');
+  await expect(wishSheet(page)).not.toContainText('Diese AL-ID ist schon vergeben.');
+  await expect(wishSubmit(page)).toBeEnabled();
+});
+
+test('„Hat nicht geklappt" ist kein Nein zum Wunsch — derselbe Versuch geht noch einmal', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 18,
+    sessionToken: 'tok',
+    available: (id) => ({ available: true, al_id: `AL-${id}` }),
+    // Netz weg oder Unterschrift weggeklickt: über den Text sagt das nichts.
+    wish: { status: 500, body: { error: 'wish_failed' } },
+  });
+  await wishBtn(page).click();
+  await wishField(page).fill('SONNE23');
+  // Erst die Auskunft abwarten und DANN abschicken: sonst liefe noch eine
+  // Auskunft mit, die den Knopf von selbst wieder aufmacht — der Test bewiese
+  // dann nicht, dass die Absage ihn offen lässt.
+  await expect(wishSheet(page).getByRole('status')).toContainText('AL-SONNE23 ist frei.');
+  await wishSubmit(page).click();
+
+  await expect(wishSheet(page)).toContainText('Das hat nicht geklappt. Versuch es später noch einmal.');
+  // Wer „versuch es noch einmal" liest, muss es auch noch einmal drücken können.
+  await expect(wishSubmit(page)).toBeEnabled();
 });
 
 test('Die Sperrfrist kommt auch beim Aussuchen als Satz mit Zeitpunkt an', async ({ page }) => {

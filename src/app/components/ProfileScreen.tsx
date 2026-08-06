@@ -285,6 +285,13 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // oder nicht zu erreichen — dann sagt die Oberfläche NICHTS, statt etwas
   // Falsches zu behaupten.
   const [wishCheck, setWishCheck] = useState<AlIdAvailability | null>(null);
+  /**
+   * 1031: Das Urteil des Servers vom Abschicken — bewusst NEBEN der Auskunft
+   * beim Tippen, und zusammen mit dem Text, für den es gilt. Beides in denselben
+   * Zustand zu schreiben hieß: die 400-ms-Auskunft feuerte nach der Absage und
+   * stellte „ist frei" unter eine ID, die der Server gerade abgelehnt hatte.
+   */
+  const [wishDenied, setWishDenied] = useState<{ core: string; reason: AlIdWishReason } | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -492,6 +499,13 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   const wishLongEnough = wishCore.length >= AL_ID_WISH_MIN_LEN;
 
   /**
+   * 1031: Steht das Urteil des Servers noch? Es gehört zu genau dem Text, der
+   * abgeschickt wurde. Tippt der Mensch etwas anderes, ist es hinfällig; tippt
+   * er wieder dasselbe, gilt es wieder — dazu hat der Server ja schon gesprochen.
+   */
+  const wishDeniedNow = wishDenied && wishDenied.core === wishCore ? wishDenied : null;
+
+  /**
    * 1001: Sofort-Rückmeldung beim Tippen. Kurz abwarten (der Mensch tippt
    * weiter), dann EINE Frage an den Server. Die Antwort auf einen alten Stand
    * wird verworfen — sonst überholt eine langsame Antwort eine schnellere und
@@ -506,17 +520,25 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     // frisch getippten ID und der Knopf bliebe solange gesperrt.
     setWishCheck(null);
     if (!wishLongEnough) return;
+    // 1031: Zu genau diesem Text hat der Server schon Nein gesagt. Das ist das
+    // verbindliche Urteil, eine Auskunft trägt nichts mehr dazu bei. Wichtiger
+    // noch: dieser Neu-Lauf räumt über sein Aufräumen einen noch laufenden
+    // Wecker samt unterwegs befindlicher Antwort weg — die Absage kommt genau
+    // dann, wenn jemand innerhalb der 400 ms nach dem letzten Tastendruck
+    // abschickt, also mitten in die laufende Auskunft hinein.
+    if (wishDeniedNow) return;
     let aktuell = true;
     const timer = setTimeout(async () => {
       const res = await checkAlIdAvailable(wishCore);
       if (aktuell) setWishCheck(res);
     }, 400);
     return () => { aktuell = false; clearTimeout(timer); };
-  }, [showIdWish, wishCore, wishLongEnough]);
+  }, [showIdWish, wishCore, wishLongEnough, wishDeniedNow]);
 
   const openIdWish = () => {
     setWishInput("");
     setWishCheck(null);
+    setWishDenied(null);
     setShowIdWish(true);
   };
 
@@ -528,8 +550,11 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
    */
   const handleWishAlId = async () => {
     if (!identity || wishBusy || !wishLongEnough) return;
+    // 1031: Den abgeschickten Text festhalten — das Urteil gehört zu IHM, nicht
+    // zu dem, was beim Eintreffen der Antwort im Feld steht.
+    const core = wishCore;
     setWishBusy(true);
-    const res = await wishAlIdOnServer(identity, wishCore);
+    const res = await wishAlIdOnServer(identity, core);
     setWishBusy(false);
     if (res.ok) {
       setShowIdWish(false);
@@ -548,11 +573,32 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     }
     // Grund am Feld stehen lassen (das Blatt bleibt offen) — der Mensch soll
     // gleich etwas anderes eintippen können, ohne den Weg neu zu öffnen.
-    setWishCheck({ available: false, reason: res.reason });
+    setWishDenied({ core, reason: res.reason });
   };
 
   /** 1001: Ablehnungs-Grund als Satz. Für jeden Grund einer, nie „Fehler 409". */
   const wishReasonText = (reason: AlIdWishReason): string => t(`profile.idWishReason.${reason}`);
+
+  /**
+   * 1031: Was am Feld steht. Das Urteil des Servers zuerst — es ist das spätere
+   * und das verbindliche; die Auskunft beim Tippen darf es nie überholen. Die
+   * Rangfolge steht hier im Anzeigen und nicht in der Reihenfolge zweier
+   * Schreiber, weil nur so KEINE Reihenfolge sie umdrehen kann.
+   */
+  const wishError = wishDeniedNow
+    ? wishReasonText(wishDeniedNow.reason)
+    : wishCheck && !wishCheck.available ? wishReasonText(wishCheck.reason) : undefined;
+  /** Die frohe Botschaft gilt nur, solange keine Absage zu diesem Text steht. */
+  const wishFreeId = !wishDeniedNow && wishCheck?.available ? wishCheck.alId : null;
+  /**
+   * 1031: „Hat nicht geklappt" ist kein Urteil über den Text — da war das Netz
+   * weg oder die Unterschrift weggeklickt. Derselbe Wunsch muss dann noch einmal
+   * drückbar sein (der Satz sagt genau das). Jede andere Absage gilt genau
+   * diesem Text und bleibt gesperrt, bis der Mensch etwas anderes eintippt.
+   */
+  const wishBlocked = wishDeniedNow
+    ? wishDeniedNow.reason !== 'failed'
+    : wishCheck ? !wishCheck.available : false;
 
   const openIdReport = () => {
     // Die eigene ID ist der häufigste Fall und steht darum schon drin — sie lässt
@@ -826,7 +872,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 label={t('profile.idWishLabel')}
                 hint={t('profile.idWishHint')}
                 placeholder={t('profile.idWishPlaceholder')}
-                error={wishCheck && !wishCheck.available ? wishReasonText(wishCheck.reason) : undefined}
+                error={wishError}
                 charwise
                 autoCapitalize="characters"
                 autoCorrect="off"
@@ -839,10 +885,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 nach, ohne ihn zu unterbrechen — den Gegenfall (abgelehnt) trägt
                 schon das Feld selbst über `error` (0.1.37).
               */}
-              {wishCheck?.available && (
+              {wishFreeId && (
                 <p role="status" className="flex items-start gap-2 text-sm text-accent">
                   <Check size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
-                  {t('profile.idWishFree', { id: wishCheck.alId })}
+                  {t('profile.idWishFree', { id: wishFreeId })}
                 </p>
               )}
               <NoticeBox tone="info" icon={<AlertCircle size={14} />}>
@@ -851,7 +897,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               <Button
                 block
                 onClick={handleWishAlId}
-                disabled={wishBusy || !wishLongEnough || (wishCheck ? !wishCheck.available : false)}
+                disabled={wishBusy || !wishLongEnough || wishBlocked}
               >
                 {t('profile.idWishSubmit')}
               </Button>
