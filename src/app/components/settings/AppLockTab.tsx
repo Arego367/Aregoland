@@ -41,13 +41,20 @@ import TextField from "../TextField";
  * `SettingRow` für den Schalter, Fehler als `NoticeBox`. Referenz ist die
  * Menschen-Einstellungsseite.
  *
- * Aufgabe 514a: Die App-Sperre war eine eigene Top-Level-Seite (AppLockTab)
- * und ist nun unter App-Einstellungen (AppSettingsTab) einsortiert — sie wirkt
- * auf die ganze App auf diesem Gerät, gehört also zu den App-weiten Sachen.
- * Exportiert als `AppLockSettingsSections({ openSection, onToggle })`, die sich
- * den Akkordeon-Zustand der App-Einstellungsseite teilen (nur eine Karte offen,
- * Schlüssel `appLockBio`/`appLockPin`, app-weit eindeutig). Vorbild ist 513b
+ * Aufgabe 514a: Die App-Sperre war eine eigene Top-Level-Seite (AppLockTab) und
+ * wurde als Kartengruppe eingehängt — exportiert als
+ * `AppLockSettingsSections({ openSection, onToggle })`, die sich den Akkordeon-
+ * Zustand der aufnehmenden Seite teilen (nur eine Karte offen, Schlüssel
+ * `appLockBio`/`appLockPin`/`appLockAuto`, app-weit eindeutig). Vorbild ist 513b
  * (`ThemeSettingsSections`). PIN-Setup-Modal über AppDialog/CenteredDialog.
+ *
+ * Aufgabe 1011b: Aufnehmende Seite ist jetzt der Sicherheits-Bereich
+ * (`SecuritySettingsTab`, Konto → Sicherheit), nicht mehr die App-Einstellungen
+ * — PIN, Biometrie, Untätigkeits-Sperre, Verbindungs-Sperren und Selbst-Sperre
+ * stehen dort zusammen. Ein Thema gehört nicht auf zwei Seiten verteilt.
+ * Der Ehrlichkeits-Hinweis der Plattform (`settings.securityLockSoftwareOnly` /
+ * `…HardwareBacked`) steht dort direkt über diesen Karten: er erklärt genau
+ * sie — im Browser liegt der Schlüssel als Software.
  *
  * Alle sichtbaren Texte, Toasts und aria-Labels liegen unter i18n
  * `appLock.settings*` — nichts steht fest im Code. Das zählt hier so viel wie

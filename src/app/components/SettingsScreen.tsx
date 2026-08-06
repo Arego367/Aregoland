@@ -222,11 +222,12 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
                 />
               )}
 
-              {/* Sicherheit (574e): nutzer-wählbare Schalter gegen Geräteverlust/
-                  Diebstahl (kein Internet → gesperrt u.a.). 608e: aus der
-                  aufgelösten Gruppe „Privatsphäre & Sicherheit" nach „Konto"
-                  gewandert — schützt das Gerät/Konto, und die Geräte sitzen schon
-                  hier. */}
+              {/* Sicherheit (574e): der EINE Ort für alle Schlösser — PIN,
+                  Biometrie, Sperre bei Untätigkeit (1011b von den App-
+                  Einstellungen hierher), die beiden Verbindungs-Sperren und die
+                  Selbst-Sperre. 608e: aus der aufgelösten Gruppe „Privatsphäre &
+                  Sicherheit" nach „Konto" gewandert — schützt das Gerät/Konto,
+                  und die Geräte sitzen schon hier. */}
               {rowVisible('Sicherheit') && (
                 <ListRow
                   onClick={() => setActiveSubmenu("security")}
@@ -245,9 +246,10 @@ export default function SettingsScreen({ onBack, onResetAccount, onFskUpdated, o
               Einstellungen + Benachrichtigungen. Die frühere Gruppe „Privatsphäre
               & Sicherheit" ist aufgelöst: ihr einziger Eintrag „Sicherheit" sitzt
               jetzt unter „Konto".
-              App-Sperre (514a) lebt als Karte in „App-Einstellungen"; Datenschutz-
-              Sachen (Daten löschen, DSGVO-Export) liegen in der Wolke, Profil-
-              Sichtbarkeit in Menschen. */}
+              App-Sperre (514a) lebt seit 1011b als Kartengruppe im Sicherheits-
+              Bereich (Gruppe „Konto"), nicht mehr in „App-Einstellungen";
+              Datenschutz-Sachen (Daten löschen, DSGVO-Export) liegen in der
+              Wolke, Profil-Sichtbarkeit in Menschen. */}
           {groupVisible([t('settings.appSettings'), t('settings.appearanceSection'), t('settings.notifications')]) && (
           <div>
             <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 mb-2">{t('settings.groupApp')}</h3>

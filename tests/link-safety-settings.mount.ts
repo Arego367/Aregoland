@@ -122,8 +122,14 @@ export async function mountLinkSafetySettings(opts: MountOptions): Promise<void>
   document.getElementById(HOST_ID)?.remove();
   const host = document.createElement('div');
   host.id = HOST_ID;
-  // Feste Höhe: die Seite ist ein Vollbild-Layout (flex h-full).
-  host.style.height = '900px';
+  // Die Seite ist ein Vollbild-Layout (flex h-full) und braucht darum eine Höhe.
+  // GENAU das Fenster, nicht mehr: bei einer festen 900-px-Höhe ragt der untere
+  // Teil der Seite unter den Fensterrand, und Playwright scrollt zwar den
+  // inneren Bereich, bekommt eine tiefstehende Karte aber nie ins Bild
+  // („element is outside of the viewport"). Genau daran starb dieser Test, als
+  // die Sicherheits-Seite mit 1011b um drei Karten länger wurde — an der Länge
+  // der Seite, nicht an der Sache, die hier gemessen wird.
+  host.style.height = '100vh';
   document.body.appendChild(host);
 
   const noop = () => {};

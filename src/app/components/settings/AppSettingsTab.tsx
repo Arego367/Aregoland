@@ -11,7 +11,6 @@ import NoticeBox from "../NoticeBox";
 import GuardianLockNotice from "../GuardianLockNotice";
 import RadioCardGroup from "../RadioCardGroup";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
-import { AppLockSettingsSections } from "./AppLockTab";
 import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
 import { StorageLimitSettingsSections } from "./StorageLimitTab";
 import {
@@ -33,16 +32,21 @@ import {
 } from "@/app/lib/desktop-background";
 
 // Struktur A (0 App Modul.md 0.1.5, Aufgabe 510e): EINE Liste aus
-// `CollapsibleSection variant="card"` — Sprache (teal), Startseite, App-Sperre
-// und, nur in der Desktop-Hülle, Update (blau). Referenz ist die Menschen-
-// Einstellungsseite.
+// `CollapsibleSection variant="card"` — Sprache (teal), Startseite,
+// Speicher-Limit und, nur in der Desktop-Hülle, Update (blau). Referenz ist die
+// Menschen-Einstellungsseite.
 //
 // Erscheinungsbild (643a): NICHT mehr hier. Alles zum Aussehen liegt jetzt auf
 // einer eigenen Top-Level-Seite (`AppearanceTab`), erreichbar über den Eintrag
-// „Erscheinungsbild" in der Gruppe „App" (SettingsScreen). Diese Seite trägt nur
-// die App-weiten Einstellungen: Sprache, Startseite, App-Sperre, Desktop-Update.
-// Der Akkordeon-Zustand ist seitenweit geteilt (`openSection`); Schlüssel sind
-// app-weit eindeutige Strings.
+// „Erscheinungsbild" in der Gruppe „App" (SettingsScreen).
+//
+// App-Sperre (1011b): NICHT mehr hier. Biometrie, PIN und die Sperre bei
+// Untätigkeit liegen im Sicherheits-Bereich (Konto → Sicherheit), zusammen mit
+// den Verbindungs-Sperren und der Selbst-Sperre — ein Thema, ein Ort.
+//
+// Diese Seite trägt nur die App-weiten Einstellungen: Sprache, Startseite,
+// Speicher-Limit, Desktop-Update/Hintergrundbetrieb. Der Akkordeon-Zustand ist
+// seitenweit geteilt (`openSection`); Schlüssel sind app-weit eindeutige Strings.
 type SectionKey = string | null;
 
 /**
@@ -345,10 +349,10 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
               Zustand der Seite. */}
           <StartScreenSettingsSections openSection={openSection} onToggle={toggleSection} />
 
-          {/* App-Sperre (514a) — geräte-lokale Sperre mit Biometrie/PIN, beide
-              freiwillig. War eine eigene Top-Level-Seite, jetzt hier einsortiert
-              (App-weite Sache); teilt sich den Akkordeon-Zustand der Seite. */}
-          <AppLockSettingsSections openSection={openSection} onToggle={toggleSection} />
+          {/* App-Sperre (Biometrie/PIN/Untätigkeit) stand hier bis 1011b und
+              liegt jetzt im Sicherheits-Bereich (Konto → Sicherheit) — alle
+              Schlösser an einem Ort. Kein Verweis-Stub hier: wer eine Sperre
+              sucht, findet sie dort komplett. */}
 
           {/* Speicher-Limit (851) — geräte-lokale Obergrenze für den belegten
               Platz + Warnung/Nicht-doppeln; teilt sich den Akkordeon-Zustand. */}

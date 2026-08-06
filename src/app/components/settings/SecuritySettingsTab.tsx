@@ -30,6 +30,7 @@ import {
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import { setSelfLock } from "../AccountLockedModal";
+import { AppLockSettingsSections } from "./AppLockTab";
 import { hasTauriAndroidShell } from "@/app/lib/native/bridge";
 import {
   getSecurityLockSettings,
@@ -60,18 +61,36 @@ import { formatBytes } from "@/app/lib/storage-limit";
 /**
  * Sicherheit-Einstellungen (Aufgabe 574e).
  *
- * Eigene Top-Level-Seite (Struktur A, 0 App Modul.md 0.1.5) für die nutzer-
- * wählbaren Schalter gegen Geräteverlust/Diebstahl — jeder optional, Default
- * AUS, alles rein lokal. Trägt das gemeinsame Gerüst (NoticeBox-Plattform-
- * Ehrlichkeit + Kartenliste): Schalter 1 (kein Internet → gesperrt, 574e) und
- * Schalter 2 (letzter Kontakt zu lange her, 574f). Der frühere Schalter 4
- * (Selbstlöschung bei Verlust) ist seit 685 Standard-Verhalten ohne Opt-in —
- * Mechanik in `auth/device-revocation.ts`, das Melden „Gerät verloren" sitzt in
- * `CloudDeviceBackupTab`; hier gibt es dazu keine Karte mehr.
+ * Eigene Top-Level-Seite (Struktur A, 0 App Modul.md 0.1.5) für alle Schlösser
+ * — jedes optional, Default AUS, alles rein lokal.
  *
- * Abgrenzung zur App-Sperre (`AppLockTab`, PIN/Biometrie): dort gibt es etwas
- * zu entsperren; hier ist die Sperre rein zustandsabhängig und hebt sich von
- * selbst (`SecurityGateScreen`).
+ * Aufgabe 1011b: EIN Ort für das ganze Thema. Die App-Sperre (Biometrie, PIN,
+ * automatische Sperre) lag bis dahin unter „App-Einstellungen"
+ * (`AppSettingsTab`) und ist jetzt hier eingehängt — dasselbe Thema gehört
+ * nicht auf zwei Seiten verteilt. Reihenfolge von gerätenah nach
+ * zustandsabhängig:
+ *
+ *  1. Plattform-Ehrlichkeit — was die Schlösser auf DIESEM Gerät wert sind.
+ *  2. App-Sperre (`AppLockSettingsSections`): Biometrie, PIN, Untätigkeit.
+ *  3. Verbindungs-Sperren: Schalter 1 (kein Internet → gesperrt, 574e),
+ *     Schalter 2 (letzter Kontakt zu lange her, 574f).
+ *  4. Selbst-Sperre — dieses Gerät jetzt sperren (585ah).
+ *  5. Links erlauben / Links auf Gefahren prüfen — anderes Thema (was darf
+ *     angezeigt/geprüft werden), steht darum unter den Schlössern.
+ *
+ * Die Plattform-Ehrlichkeit stand früher über den Verbindungs-Sperren, erklärt
+ * aber genau PIN/Biometrie (im Browser liegt der Schlüssel als Software) — sie
+ * steht jetzt sichtbar bei ihnen, außerhalb jeder Karte, damit sie nicht in
+ * einem zugeklappten Akkordeon verschwindet.
+ *
+ * Der frühere Schalter 4 (Selbstlöschung bei Verlust) ist seit 685
+ * Standard-Verhalten ohne Opt-in — Mechanik in `auth/device-revocation.ts`, das
+ * Melden „Gerät verloren" sitzt in `CloudDeviceBackupTab`; hier gibt es dazu
+ * keine Karte mehr.
+ *
+ * Abgrenzung innerhalb der Seite: bei der App-Sperre gibt es etwas zu
+ * entsperren (PIN/Biometrie); die Verbindungs-Sperren sind rein
+ * zustandsabhängig und heben sich von selbst (`SecurityGateScreen`).
  */
 interface SecuritySettingsTabProps {
   t: (key: string, opts?: Record<string, unknown>) => string;
@@ -93,6 +112,8 @@ export default function SecuritySettingsTab({
   onOpenSearch,
 }: SecuritySettingsTabProps) {
   // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
+  // Die App-Sperre-Karten teilen sich diesen Zustand (Schlüssel `appLockBio`/
+  // `appLockPin`/`appLockAuto`, app-weit eindeutig).
   const [openSection, setOpenSection] = useState<string | null>(null);
   const toggleSection = (key: string) =>
     setOpenSection(prev => (prev === key ? null : key));
@@ -224,9 +245,117 @@ export default function SecuritySettingsTab({
       <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
 
+          {/* Zustand DIESES Geraets — gilt gerade und muss gelesen werden,
+              bleibt darum stehen (0.1.12). 1011b: steht jetzt ganz oben, direkt
+              ueber Biometrie/PIN — genau die erklaert er (im Browser liegt der
+              Schluessel als Software). Bewusst ausserhalb der Karten, sonst
+              waere er im zugeklappten Akkordeon unsichtbar. Das Bedienungs-
+              Kapitel greift ihn am Ende nochmal auf. */}
+          {hardwareBacked ? (
+            <NoticeBox tone="accent" icon={<Smartphone size={16} aria-hidden="true" />}>
+              {t('settings.securityLockHardwareBacked')}
+            </NoticeBox>
+          ) : (
+            <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+              {t('settings.securityLockSoftwareOnly')}
+            </NoticeBox>
+          )}
+
+          {/* App-Sperre (514a, hierher 1011b) — Biometrie, PIN, automatische
+              Sperre bei Untaetigkeit. Lag bis 1011b unter „App-Einstellungen";
+              es ist dasselbe Thema wie der Rest dieser Seite. Teilt sich den
+              Akkordeon-Zustand der Seite. */}
+          <AppLockSettingsSections openSection={openSection} onToggle={toggleSection} />
+
+          {/* Schalter 1 — kein Internet → App gesperrt. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.securityLockOfflineTitle')}
+            leading={<SectionTile icon={WifiOff} tone="cyan" />}
+            isOpen={openSection === "offline"}
+            onToggle={() => toggleSection("offline")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                {t('settings.securityLockOfflineDesc')}
+              </p>
+              <SettingRow
+                title={t('settings.securityLockOfflineRow')}
+                description={t('settings.securityLockOfflineRowDesc')}
+                checked={settings.offlineLockEnabled}
+                onChange={(next) => update({ ...settings, offlineLockEnabled: next })}
+              />
+            </div>
+          </CollapsibleSection>
+
+          {/* Schalter 2 — letzter Kontakt zu lange her → App gesperrt. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.securityLockLastContactTitle')}
+            leading={<SectionTile icon={Clock} tone="amber" />}
+            isOpen={openSection === "lastContact"}
+            onToggle={() => toggleSection("lastContact")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                {t('settings.securityLockLastContactDesc')}
+              </p>
+              <SettingRow
+                title={t('settings.securityLockLastContactRow')}
+                description={t('settings.securityLockLastContactRowDesc')}
+                checked={settings.lastContactLockEnabled}
+                onChange={(next) => update({ ...settings, lastContactLockEnabled: next })}
+              />
+              {settings.lastContactLockEnabled && (
+                <div className="ps-1">
+                  <label className="block text-xs text-fg-muted mb-1" htmlFor="securityLastContact">
+                    {t('settings.securityLockLastContactWindowLabel')}
+                  </label>
+                  <DurationInput
+                    id="securityLastContact"
+                    ariaLabel={t('settings.securityLockLastContactWindowAria')}
+                    valueMs={settings.lastContactWindowMs}
+                    onChange={(ms) => update({ ...settings, lastContactWindowMs: ms })}
+                  />
+                </div>
+              )}
+            </div>
+          </CollapsibleSection>
+
+          {/* Manueller Notknopf — dieses Gerät jetzt sperren (585ah). */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.selfLockTitle')}
+            leading={<SectionTile icon={Lock} tone="indigo" />}
+            isOpen={openSection === "selfLock"}
+            onToggle={() => toggleSection("selfLock")}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                {t('settings.selfLockDesc')}
+              </p>
+              <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                {t('settings.selfLockNotice')}
+              </NoticeBox>
+              <SettingsCard padding="none">
+                <ActionRow
+                  icon={<Lock size={16} aria-hidden="true" />}
+                  iconTone="danger"
+                  title={t('settings.selfLockRow')}
+                  subtitle={t('settings.selfLockRowDesc')}
+                  actionLabel={t('settings.selfLockBtn')}
+                  actionAriaLabel={t('settings.selfLockBtn')}
+                  actionVariant="danger"
+                  onAction={() => setLockConfirmOpen(true)}
+                />
+              </SettingsCard>
+            </div>
+          </CollapsibleSection>
+
           {/* „Links erlauben" (838) — Standard AUS. Ein FSK-0/6-Kind kann den
               Schalter nicht selbst umlegen: dann steuert ihn der Verwalter, und
-              der Schalter ist hier gesperrt + Hinweis. */}
+              der Schalter ist hier gesperrt + Hinweis. 1011b: steht jetzt unter
+              den Schloessern — anderes Thema (was darf angezeigt werden). */}
           <CollapsibleSection
             variant="card"
             title={t('settings.allowLinksTitle')}
@@ -376,107 +505,7 @@ export default function SecuritySettingsTab({
 
           {/* Die Erklaerung „wofuer sind diese Schloesser" stand hier als
               dauerhafte Box. Sie steht jetzt in der Anleitung („Schalter gegen
-              Geraeteverlust"); der Hilfe-Verweis unten am Seiten-Ende zeigt
-              darauf (0.1.12/0.1.34). */}
-
-          {/* Zustand DIESES Geraets — gilt gerade und muss gelesen werden,
-              bleibt darum stehen (0.1.12). Das Kapitel greift ihn am Ende
-              nochmal auf. */}
-          {hardwareBacked ? (
-            <NoticeBox tone="accent" icon={<Smartphone size={16} aria-hidden="true" />}>
-              {t('settings.securityLockHardwareBacked')}
-            </NoticeBox>
-          ) : (
-            <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
-              {t('settings.securityLockSoftwareOnly')}
-            </NoticeBox>
-          )}
-
-          {/* Schalter 1 — kein Internet → App gesperrt. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.securityLockOfflineTitle')}
-            leading={<SectionTile icon={WifiOff} tone="cyan" />}
-            isOpen={openSection === "offline"}
-            onToggle={() => toggleSection("offline")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.securityLockOfflineDesc')}
-              </p>
-              <SettingRow
-                title={t('settings.securityLockOfflineRow')}
-                description={t('settings.securityLockOfflineRowDesc')}
-                checked={settings.offlineLockEnabled}
-                onChange={(next) => update({ ...settings, offlineLockEnabled: next })}
-              />
-            </div>
-          </CollapsibleSection>
-
-          {/* Schalter 2 — letzter Kontakt zu lange her → App gesperrt. */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.securityLockLastContactTitle')}
-            leading={<SectionTile icon={Clock} tone="amber" />}
-            isOpen={openSection === "lastContact"}
-            onToggle={() => toggleSection("lastContact")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.securityLockLastContactDesc')}
-              </p>
-              <SettingRow
-                title={t('settings.securityLockLastContactRow')}
-                description={t('settings.securityLockLastContactRowDesc')}
-                checked={settings.lastContactLockEnabled}
-                onChange={(next) => update({ ...settings, lastContactLockEnabled: next })}
-              />
-              {settings.lastContactLockEnabled && (
-                <div className="ps-1">
-                  <label className="block text-xs text-fg-muted mb-1" htmlFor="securityLastContact">
-                    {t('settings.securityLockLastContactWindowLabel')}
-                  </label>
-                  <DurationInput
-                    id="securityLastContact"
-                    ariaLabel={t('settings.securityLockLastContactWindowAria')}
-                    valueMs={settings.lastContactWindowMs}
-                    onChange={(ms) => update({ ...settings, lastContactWindowMs: ms })}
-                  />
-                </div>
-              )}
-            </div>
-          </CollapsibleSection>
-
-          {/* Manueller Notknopf — dieses Gerät jetzt sperren (585ah). */}
-          <CollapsibleSection
-            variant="card"
-            title={t('settings.selfLockTitle')}
-            leading={<SectionTile icon={Lock} tone="indigo" />}
-            isOpen={openSection === "selfLock"}
-            onToggle={() => toggleSection("selfLock")}
-          >
-            <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">
-                {t('settings.selfLockDesc')}
-              </p>
-              <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                {t('settings.selfLockNotice')}
-              </NoticeBox>
-              <SettingsCard padding="none">
-                <ActionRow
-                  icon={<Lock size={16} aria-hidden="true" />}
-                  iconTone="danger"
-                  title={t('settings.selfLockRow')}
-                  subtitle={t('settings.selfLockRowDesc')}
-                  actionLabel={t('settings.selfLockBtn')}
-                  actionAriaLabel={t('settings.selfLockBtn')}
-                  actionVariant="danger"
-                  onAction={() => setLockConfirmOpen(true)}
-                />
-              </SettingsCard>
-            </div>
-          </CollapsibleSection>
-
+              Geraeteverlust"); der Hilfe-Verweis zeigt darauf (0.1.12/0.1.34). */}
           <HelpLink
             file="2 Mein Konto Bedienung.md"
             section="Schalter gegen Geräteverlust"
