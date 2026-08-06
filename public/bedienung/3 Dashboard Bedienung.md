@@ -80,7 +80,7 @@ Nach dem Start landest du auf dem Dashboard.
 
 **Kacheln:** Standardmäßig ein 2-spaltiges Raster (auf 3 Spalten umstellbar unter **Einstellungen → Erscheinungsbild → „Kacheln pro Reihe"**) mit den Modul-Kacheln in dieser Standard-Reihenfolge: **Menschen, Alltag, Kreis, Haus, Welt, Entdecken, Geld, Wolke, Tagebuch** (Tagebuch steht bewusst ganz am Ende). Tipp auf eine Kachel öffnet das Modul.
 
-* **Geld** ist eine aktive Kachel und öffnet den Geld-Bereich — aktuell eine Vorschau (Platzhalter-IBAN und -QR, es wird noch nichts bezahlt). Einen „BALD"-Hinweis gibt es dort nicht.
+* **Geld** ist eine aktive Kachel und öffnet den Geld-Bereich. Die Konto-Nummer (IBAN) und der Überweisungscode dort sind **echt** — wer möchte, kann wirklich etwas überweisen; abgebucht wird nichts, du überweist selbst in deiner Bank-App. Der Bereich wird zurzeit nicht weiterentwickelt. Einen „BALD"-Hinweis gibt es dort nicht.
 * Die **Menschen**-Kachel trägt bei ungelesenen Chats ein rotes Zähler-Badge.
 
 Reihenfolge und Sichtbarkeit der Kacheln stellst du unter **Einstellungen → Startseite → Dashboard-Kacheln** ein (Schalter pro Kachel + Ziehen zum Sortieren). Über den Personalisieren-Knopf pro Kachel kannst du außerdem **Name, Farbe, Symbol und ein eigenes Bild** der Kachel ändern — und pro Kachel wieder auf Standard zurücksetzen.
