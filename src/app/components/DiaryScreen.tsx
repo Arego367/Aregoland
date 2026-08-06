@@ -22,6 +22,7 @@ import CollapsibleSection from "./CollapsibleSection";
 import FormattedText from "./FormattedText";
 import SectionTile from "./SectionTile";
 import NoticeBox from "./NoticeBox";
+import AddEntryButton from "./AddEntryButton";
 import SettingRow from "./SettingRow";
 import Button from "./Button";
 import Badge from "./Badge";
@@ -715,14 +716,14 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               ) : atQuestionLimit ? (
                 <NoticeBox tone="info">{t("diary.dailyMax")}</NoticeBox>
               ) : (
-                <button
-                  type="button"
+                /* Das Anlege-Muster (0.4) kommt aus dem Baustein, nicht von
+                   Hand. Der Nachbau hier trug `hover:text-accent`,
+                   `hover:border-line` und `hover:bg-surface` — alle drei auf
+                   den Wert, den sie schon hatten, also gar keine Rückmeldung. */
+                <AddEntryButton
+                  label={t("diary.dailyAdd")}
                   onClick={() => { setAddingQuestion(true); setEditingQuestionId(null); setQuestionDraft(""); }}
-                  aria-label={t("diary.dailyAdd")}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:text-accent hover:border-line hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <Plus size={18} aria-hidden="true" /> {t("diary.dailyAdd")}
-                </button>
+                />
               )}
             </div>
           </CollapsibleSection>

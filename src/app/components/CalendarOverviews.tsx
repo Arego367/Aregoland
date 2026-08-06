@@ -18,8 +18,9 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Plus, Clock, ListChecks, Check } from "lucide-react";
+import { Clock, ListChecks, Check } from "lucide-react";
 import { FullScreenDialog } from "./ui/AppDialog";
+import AddEntryButton from "./AddEntryButton";
 import { expandRecurrence } from "@/app/lib/rrule";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import type { CalendarEvent, Task, TaskList } from "@/app/types";
@@ -119,14 +120,11 @@ function OverviewShell({
             </span>
             <span className="h-px flex-1 bg-accent/40" />
           </div>
-          <button
-            type="button"
-            onClick={onCreate}
-            aria-label={createLabel}
-            className="mt-2 w-full flex items-center justify-center gap-2 min-h-[44px] px-4 py-3 rounded-2xl border-2 border-dashed border-accent/50 text-accent font-semibold hover:bg-accent-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <Plus size={18} aria-hidden="true" /> {createLabel}
-          </button>
+          {/* Anlege-Muster aus dem Baustein (0.4). Der Nachbau hier zog dazu
+              seine eigene Umrandung — `border-2 border-dashed border-accent/50`
+              statt der einfachen `border-line` des Musters. Die geht mit auf:
+              ein Muster, das an jeder Stelle anders aussieht, ist keins. */}
+          <AddEntryButton className="mt-2" label={createLabel} onClick={onCreate} />
         </div>
         {futureRows}
         {isEmpty && (
