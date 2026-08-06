@@ -194,22 +194,51 @@
       <p>
         <strong>Ein einzelnes Gerät aus deinem Konto entfernen — von einem anderen
         deiner Geräte aus.</strong> Wenn ein Smartphone verloren oder gestohlen
-        wurde, kannst du dessen Aregoland-ID gezielt sperren, ohne dein restliches
-        Konto anzutasten.
+        wurde, kannst du dessen Aregoland-ID gezielt sperren. Dein Konto bleibt,
+        deine anderen Geräte behalten alles.
       </p>
       <h3>So geht's:</h3>
       <ol>
         <li>Aregoland-App auf einem deiner anderen verknüpften Geräte öffnen</li>
         <li>Mein Konto → <strong>Geräte</strong></li>
         <li>Das verlorene Gerät in der Liste auswählen</li>
-        <li>Aktion <strong>„Als geklaut melden"</strong> → zweistufige Bestätigung</li>
+        <li>Aktion <strong>„Als verloren melden"</strong> → Bestätigung</li>
       </ol>
       <p>
-        Das gemeldete Gerät wird sofort aus deinem Konto gelöst und bekommt auf
-        dem Server ein signiertes „gehört nicht mehr zum Konto"-Flag. Sobald es
-        online geht (oder falls es bereits online ist), räumt es sich damit selbst
-        auf — alle lokalen Daten werden gewipt, der Finder oder Dieb sieht nur
-        noch einen leeren Welcome-Screen.
+        Das gemeldete Gerät wird sofort aus deinem Konto gelöst. Im selben Zug
+        wechseln deine übrigen Geräte auf einen frischen Abgleich-Schlüssel — ab
+        diesem Moment kommt das gemeldete Gerät an nichts Neues mehr heran, egal
+        was auf ihm läuft und ob es je wieder online geht. <strong>Das ist der
+        Teil, der wirklich schützt</strong>, und er wirkt auf deiner Seite, ohne
+        Zutun des verlorenen Geräts.
+      </p>
+      <p>
+        Zusätzlich hinterlegen wir auf dem Server ein signiertes „gehört nicht
+        mehr zum Konto"-Flag. Sobald das gemeldete Gerät das nächste Mal Kontakt
+        hat, holt es dieses Flag, prüft die Unterschrift selbst gegen seine
+        eigene Geräte-Liste und <strong>sperrt sich</strong>: Ab dann tut die App
+        dort gar nichts mehr — keine Verbindung, keine Erinnerungen, keine
+        Funktion, nur noch ein Sperrbildschirm. Aufgemacht wird er allein mit
+        deinem EUDI-Nachweis; niemand sonst kann das, wir auch nicht. Klappt das
+        Hinterlegen des Flags gerade nicht (kein Netz, Server nicht erreichbar),
+        bleibt das Gerät trotzdem aus dem Konto draußen — die Meldung sagt dir
+        dann, dass die Sperre noch aussteht.
+      </p>
+      <p>
+        <strong>Gelöscht wird auf dem gemeldeten Gerät nichts.</strong> Das ist
+        Absicht: Ein Fern-Löschbefehl wäre eine Waffe — was wir von außen
+        auslösen könnten, könnte auch jemand auslösen, der unseren Server
+        übernimmt. Deshalb legt eine Meldung von außen das Gerät nur still. Was
+        auf einem Gerät liegt, wirft nur weg, wer es in der Hand hat: Am Gerät
+        selbst geht das über <em>Mein Konto → Geräte → dieses Gerät → Gerät
+        entfernen</em> — es nimmt das Gerät aus dem Konto und leert seinen
+        Zwischenspeicher, aber erst nach deinem EUDI-Nachweis. Ein bloßer
+        Tastendruck löscht dort nichts.
+      </p>
+      <p>
+        Und ebenso ehrlich: Die Sperre hält jeden auf, der die App benutzt — sie
+        hält niemanden auf, der den Speicher des Geräts direkt ausliest. Schütze
+        dein Gerät darum mit einem starken Sperrcode.
       </p>
       <p>
         <strong>Der Konto-Eintrag dieses Geräts bleibt dabei zunächst stehen.</strong>
