@@ -7760,15 +7760,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                   {/* Create post button */}
                   {canPost && !showCreatePost && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => setShowCreatePost(true)}
-                      block
-                      className="justify-start gap-3 bg-surface border border-line border-dashed hover:border-accent/50 hover:bg-accent-soft text-fg-muted font-medium"
-                    >
-                      <Plus size={18} className="text-fg-muted" aria-hidden="true" />
-                      <span>{t('spaces.createPost')}</span>
-                    </Button>
+                    <AddEntryButton label={t('spaces.createPost')} onClick={() => setShowCreatePost(true)} />
                   )}
 
                   {/* Create post form */}

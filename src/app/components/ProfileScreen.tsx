@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
-import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Plus, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
+import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslation, Trans } from 'react-i18next';
 import {
@@ -12,6 +12,7 @@ import { appendSupportDraft } from "@/app/lib/supportTickets";
 import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import { MEDIA_SURFACE } from "./MediaOverlay";
 import ChoicePills from "./ChoicePills";
 import SettingsCard from "./SettingsCard";
@@ -1150,15 +1151,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
               {/* Add address button */}
               {!showAddressForm && (
-                <Button
-                  variant="ghost"
-                  onClick={() => openAddAddress()}
-                  block
-                  className="py-3 bg-surface border border-line border-dashed text-fg-muted hover:text-fg hover:border-accent/50 hover:bg-accent-soft font-medium"
-                >
-                  <Plus size={16} />
-                  {t('profile.addAddress')}
-                </Button>
+                <AddEntryButton label={t('profile.addAddress')} onClick={() => openAddAddress()} />
               )}
 
               {/* Address form (inline) */}
@@ -1311,15 +1304,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               })}
 
               {/* Add button */}
-              <Button
-                variant="ghost"
-                onClick={() => setShowPlatformPicker(true)}
-                block
-                className="py-3 bg-surface border border-line border-dashed text-fg-muted hover:text-fg hover:border-accent/50 hover:bg-accent-soft font-medium"
-              >
-                <Plus size={16} />
-                {t('profile.addSocial')}
-              </Button>
+              <AddEntryButton label={t('profile.addSocial')} onClick={() => setShowPlatformPicker(true)} />
 
               {/* Platform Picker — BottomSheet (1356/AppDialog) */}
               <BottomSheet
@@ -1383,15 +1368,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
               {/* Add contact button */}
               {!showContactForm && (
-                <Button
-                  variant="ghost"
-                  onClick={openAddContact}
-                  block
-                  className="py-3 bg-surface border border-line border-dashed text-fg-muted hover:text-fg hover:border-accent/50 hover:bg-accent-soft font-medium"
-                >
-                  <Plus size={16} />
-                  {t('profile.addContact')}
-                </Button>
+                <AddEntryButton label={t('profile.addContact')} onClick={openAddContact} />
               )}
 
               {/* Contact form (inline) */}
