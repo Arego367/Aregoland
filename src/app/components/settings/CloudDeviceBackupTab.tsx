@@ -148,10 +148,6 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // Hauptgerät-/Modus-Wechsel) statt als Trigger-Wrapper, damit die Zeile eine
   // kanonische ActionRow sein kann.
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
-  // 574g Schalter 4: „Gerät als verloren melden" — eigene Bestätigung, da
-  // destruktiver als das normale Entfernen (löst die Selbstlöschung aus, sofern
-  // das Ziel-Gerät Schalter 4 eingeschaltet hat).
-  const [reportLostTarget, setReportLostTarget] = useState<string | null>(null);
   // 1029: „Dieses Gerät entfernen" leert den Zwischenspeicher — das passiert erst
   // nach ausdrücklicher EUDI-Bestätigung, nicht auf einen Tastendruck (Aras
   // 1018n: „Nicht einfach alles löschen wenn es nur gedrückt wird"). Steht hier
@@ -244,8 +240,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setBusyId(null);
     }
   };
-  // 685/1029: Ein ANDERES Gerät ablösen — Entfernen und „Als verloren melden"
-  // teilen sich denselben wirksamen Ablauf:
+  // 685/1029: Ein ANDERES Gerät ablösen — der EINE Weg dafür (seit 1029i gibt es
+  // keine zweite Aktion mehr, siehe unten bei der Zeile):
   //  1. Ablösen (unlink) — Registry-Eintrag weg.
   //  2. Konto-Geheimnis-Rotation der verbleibenden Geräte — das entfernte kommt
   //     an nichts Neues mehr heran (account-secret-rotation.ts). DAS ist der
@@ -343,11 +339,6 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setSelfRemoveConfirm(true);
       return;
     }
-    await removeOtherDevice(device);
-  };
-  // 574g/685: „Als verloren melden" — wie das Entfernen, mit klarer Verlust-/
-  // Diebstahl-Rahmung.
-  const reportLostDevice = async (device: LinkedDevice) => {
     await removeOtherDevice(device);
   };
   // 717: Das Hauptgerät wählt die App automatisch (ältestes Personen-Gerät) —
@@ -680,27 +671,30 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                         />
                       )}
 
-                      {/* Aktionen — Entfernen / Verloren melden. Das Hauptgerät wählt
-                          die App automatisch (ältestes Personen-Gerät), kein Schalter. */}
+                      {/* Aktionen — EIN Weg (1029i). „Als verloren melden" ist
+                          entfallen: seit dem Sperr-Umbau (1029) lief sie durch
+                          exakt denselben Ablauf wie das Entfernen, und ein
+                          Unterschied, den die Oberfläche behauptet und die App
+                          nicht einlöst, gehört weg (Aras 1018n: „uns ist es egal
+                          ob es geklaut ist oder nicht").
+                          Das WORT bleibt, nur nicht als eigener Knopf: der
+                          Untertitel nennt den Verlust-Fall, damit ihn im Ernstfall
+                          noch findet, wer nach „verloren" sucht und nicht nach
+                          „entfernen". Beim eigenen Gerät steht dort stattdessen,
+                          was hier wirklich passiert (Konto verlassen + leeren).
+                          Beide Untertitel bleiben KURZ — `ActionRow` schneidet
+                          die Zeile ab (`truncate`), und ein abgeschnittener
+                          Hinweis hilft genau dem nicht, für den er da ist.
+                          Das Hauptgerät wählt die App automatisch (ältestes
+                          Personen-Gerät), kein Schalter. */}
                       <SettingsCard padding="none" className="divide-y divide-line">
-                        {!isOwn && (
-                          <ActionRow
-                            icon={<ShieldOff size={16} aria-hidden="true" />}
-                            iconTone="danger"
-                            title={t('settings.deviceReportLostRow')}
-                            subtitle={t('settings.deviceReportLostSubtitle')}
-                            actionLabel={t('settings.deviceReportLostAction')}
-                            actionVariant="danger"
-                            actionAriaLabel={t('settings.deviceReportLostAria', { device: label })}
-                            onAction={() => setReportLostTarget(device.deviceId)}
-                            disabled={busy || !trusted}
-                            disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
-                          />
-                        )}
                         <ActionRow
                           icon={<Trash2 size={16} aria-hidden="true" />}
                           iconTone="danger"
                           title={t('settings.deviceRemoveRow')}
+                          subtitle={isOwn
+                            ? t('settings.deviceRemoveOwnSubtitle')
+                            : t('settings.deviceRemoveSubtitle')}
                           actionLabel={t('settings.deviceRemove')}
                           actionVariant="danger"
                           actionAriaLabel={t('settings.deviceRemoveAria', { device: label })}
@@ -867,36 +861,6 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             </Button>
           </AlertDialogCancel>
         </div>
-      </CenteredAlertDialog>
-
-      {/* 574g: „Als verloren melden" — eigene, deutlich gerahmte Bestätigung. */}
-      <CenteredAlertDialog
-        open={reportLostTarget !== null}
-        onOpenChange={(next) => { if (next) return; if (busyId === reportLostTarget) return; setReportLostTarget(null); }}
-      >
-        <div className="flex justify-center mb-4">
-          <div className="bg-danger-soft p-4 rounded-2xl"><ShieldOff size={32} className="text-danger" aria-hidden="true" /></div>
-        </div>
-        {(() => {
-          const td = devices.find(d => d.deviceId === reportLostTarget);
-          const busy = busyId === reportLostTarget;
-          const label = td ? deviceLabel(td.deviceId) : (reportLostTarget ? deviceLabel(reportLostTarget) : '');
-          return (
-            <>
-              <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">{t('settings.deviceReportLostConfirmTitle')}</AlertDialogTitle>
-              <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">{t('settings.deviceReportLostConfirmBody', { device: label })}</AlertDialogDescription>
-              <div className="flex flex-col gap-2">
-                <Button variant="danger" disabled={busy} onClick={() => { if (td) reportLostDevice(td); setReportLostTarget(null); }} block>
-                  {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
-                  {t('settings.deviceReportLostConfirmBtn')}
-                </Button>
-                <AlertDialogCancel asChild>
-                  <Button variant="secondary" disabled={busy} className="border border-line" block>{t('common.cancel')}</Button>
-                </AlertDialogCancel>
-              </div>
-            </>
-          );
-        })()}
       </CenteredAlertDialog>
     </div>
   );
