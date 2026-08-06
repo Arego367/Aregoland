@@ -17,7 +17,7 @@ import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
-import AppHeader, { SCREEN_EDGE } from "./AppHeader";
+import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
@@ -5810,7 +5810,8 @@ function DndSettingsForm({
                 autoFocus
               />
             </div>
-            <div className="overflow-y-auto flex-1">
+            {/* Randbündig (0.1.50, Stufe 0) in der Auswahl-Karte — Zeile trägt ihren Rand selbst. */}
+            <div className={`overflow-y-auto flex-1 ${FLUSH_EDGE}`}>
               {filtered.length === 0 && (
                 <p className="text-xs text-fg-muted text-center py-3">—</p>
               )}

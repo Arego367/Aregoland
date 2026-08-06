@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, X } from "lucide-react";
 import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
+import { FLUSH_EDGE } from "./AppHeader";
 import Button from "./Button";
 import TextField from "./TextField";
 import type { UserIdentity } from "@/app/auth/identity";
@@ -164,7 +165,9 @@ export default function NewGroupModal({
           {t("kreis.newGroup.membersLabel", { n: picked.size })}
         </p>
       </div>
-      <ul className="flex-1 overflow-y-auto divide-y divide-line">
+      {/* Randbündig (0.1.50, Stufe 0): der Trennstrich läuft bis an den Rand, die
+          Zeile trägt ihren Rand selbst (`px-4`). Kein vergessenes Polster. */}
+      <ul className={`flex-1 overflow-y-auto divide-y divide-line ${FLUSH_EDGE}`}>
         {contacts.length === 0 && (
           <li className="px-4 py-8 text-center text-sm text-fg-muted">
             {t("kreis.newGroup.noContacts")}

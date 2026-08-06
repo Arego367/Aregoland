@@ -34,7 +34,7 @@ import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersi
 import FileTagsSheet from '@/app/components/FileTagsSheet';
 import FolderOffloadSheet from '@/app/components/FolderOffloadSheet';
 import { type OffloadFilter } from '@/app/lib/cloud-offload';
-import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
+import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
 import Breadcrumb from '@/app/components/Breadcrumb';
 import Button from '@/app/components/Button';
 import TextField from '@/app/components/TextField';
@@ -2176,7 +2176,10 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
             className="pb-2 border-b border-line"
           />
 
-          <div className="flex-1 overflow-y-auto py-2">
+          {/* Randbündig (0.1.50, Stufe 0) im schon gepolsterten Dialog: die
+              Ordner-Pille reicht bis an dessen Rand und fluchtet mit dem Titel;
+              ihren eigenen Rand trägt sie als Innen-Stufe (`p-3`). */}
+          <div className={`flex-1 overflow-y-auto py-2 ${FLUSH_EDGE}`}>
             {loading ? (
               <div className="flex items-center justify-center py-6 gap-2 text-fg-muted">
                 <Loader2 size={18} className="animate-spin" aria-hidden="true" />

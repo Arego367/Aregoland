@@ -35,7 +35,7 @@ import {
   DialogClose,
 } from '@/app/components/ui/AppDialog';
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
-import { SCREEN_EDGE } from './AppHeader';
+import { FLUSH_EDGE, SCREEN_EDGE } from './AppHeader';
 import {
   Cloud, Folder, FileText, Plus, FolderPlus,
   Upload, Pencil, Trash2, Download, FolderInput, ChevronRight, Loader2, X,
@@ -2581,7 +2581,9 @@ function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target
             className="pb-2 border-b border-line"
           />
 
-          <div className="flex-1 overflow-y-auto py-2">
+          {/* Randbündig (0.1.50, Stufe 0) im schon gepolsterten Dialog — wie in
+              der Wolke: Pille fluchtet mit dem Titel, Innen-Stufe `p-3`. */}
+          <div className={`flex-1 overflow-y-auto py-2 ${FLUSH_EDGE}`}>
             {loading ? (
               <div className="flex items-center justify-center py-6 gap-2 text-fg-muted">
                 <Loader2 size={18} className="animate-spin" aria-hidden="true" />

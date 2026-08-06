@@ -4,7 +4,7 @@ import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff, X,
   Search, UserPlus, Ban, Lock, Share2,
 } from "lucide-react";
-import AppHeader, { SCREEN_EDGE } from "./AppHeader";
+import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import Badge from "./Badge";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -406,7 +406,10 @@ export default function MenschenScreen({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto">
+      {/* Randbündig (0.1.50, Stufe 0): die Kontakt-Liste scrollt bis an den Rand,
+          damit Tipp-Fläche und Trennstrich dort ankommen. Den Rand trägt die
+          Zeile selbst (`px-4`) — hier fehlt also nichts. */}
+      <div className={`flex-1 overflow-y-auto ${FLUSH_EDGE}`}>
         {searchActive && isCrisisQuery(searchQuery) ? (
           <div className="p-4">
             <CrisisHelpCard />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { SCREEN_EDGE } from "./AppHeader";
+import { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import { showAppToast } from "@/app/lib/app-toast";
 import { useTranslation } from "react-i18next";
 import {
@@ -587,7 +587,8 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
           autoFocus
         />
       </div>
-      <ul className="flex-1 overflow-y-auto divide-y divide-line">
+      {/* Randbündig (0.1.50, Stufe 0) — Trennstrich bis an den Rand, Zeile trägt ihren Rand selbst. */}
+      <ul className={`flex-1 overflow-y-auto divide-y divide-line ${FLUSH_EDGE}`}>
         {candidates.length === 0 && (
           <li className="px-4 py-8 text-center text-sm text-fg-muted">
             {contacts.length === 0

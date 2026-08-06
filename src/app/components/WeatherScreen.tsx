@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import AppHeader from './AppHeader';
+import AppHeader, { FLUSH_EDGE } from './AppHeader';
 import Button from './Button';
 import ChoicePills from './ChoicePills';
 import CollapsibleSection from './CollapsibleSection';
@@ -688,7 +688,8 @@ export default function WeatherScreen({
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto">
+        {/* Randbündig (0.1.50, Stufe 0) — Trefferzeile trägt ihren Rand selbst. */}
+        <div className={`flex-1 overflow-y-auto ${FLUSH_EDGE}`}>
           {searching && (
             <p className="px-4 py-6 text-sm text-fg-muted">{t('weather.searching')}</p>
           )}
