@@ -58,8 +58,9 @@ const REACT_PREAMBLE = `
   </script>
 `;
 
-/** EAA-Minimum fuer Touch-Ziele (WCAG 2.5.5). CallOverlay.tsx sagt es selbst zu:
- *  „p-3 = 48px Touch-Ziel (EAA-Minimum 44px)". Bisher klagte das niemand ein. */
+/** EAA-Minimum fuer Touch-Ziele (WCAG 2.5.5). Die Leiste liegt mit `icon-lg`
+ *  (56 px, Button 0.1.7) deutlich darueber; gemessen wird trotzdem gegen das
+ *  Minimum — der Test soll halten, egal welche Groesse die Leiste traegt. */
 const MIN_TOUCH_PX = 44;
 
 async function openHarness(page: Page): Promise<void> {
@@ -285,8 +286,9 @@ test.describe('CallOverlay — echte Komponente', () => {
    * waere unter Last falsch rot — das Gate blockiert dann einen gesunden Deploy.
    * Der Ausblend-Weg hat seinen eigenen Test unten.
    *
-   * Die Auswahl deckt beide Knopf-Bauteile ab: `ControlButton` (p-3 sm:p-4) und
-   * den Annehmen-Knopf, der der `Button`-Baustein ist (w-16 h-16).
+   * Die Auswahl deckt beide Knopf-Bauteile ab: den `CallControlButton` der
+   * Leiste und den Annehmen-Knopf — beide sind `Button` (0.1.7) in der Groesse
+   * `icon-lg` (56 px), keiner malt sich seine Groesse mehr selbst.
    */
   const STABLE_STATES: { name: string; props: MountProps; minButtons: number }[] = [
     { name: 'eingehender Video-Anruf', props: { callState: 'incoming', callType: 'video' }, minButtons: 2 },

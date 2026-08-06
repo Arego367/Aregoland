@@ -1153,8 +1153,8 @@ PLAYWRIGHT_TESTS=(
   # Gegenprobe vor dem Eintragen (drei Mal Quelltext gebrochen, jedes Mal rot):
   # CallOverlay auf `return null` ausgebaut → 16 von 17 rot (der 17. ist die
   # CallManager-Gegenprobe, die bewusst ohne Overlay auskommt); srcObject-Bindung
-  # entfernt (die echte 504g-Regression) → rot; Polsterung der Knoepfe entfernt →
-  # Touch-Ziel-Test rot.
+  # entfernt (die echte 504g-Regression) → rot; Groesse der Knoepfe ausgebaut
+  # (`icon-lg` von 56 auf 24 px) → alle drei Touch-Ziel-Tests rot.
   #
   # Touch-Ziele werden NUR in Zustaenden mit stabiler Steuerleiste gemessen: im
   # aktiven Video-Anruf blendet sie nach 3 s aus, ein Messen im Rennen gegen diese

@@ -11,9 +11,10 @@ import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Cir
 import { motion, AnimatePresence } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
-import { MediaScrim, MediaLabel, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from '@/app/components/MediaOverlay';
+import { MediaScrim, MediaLabel, MEDIA_SURFACE } from '@/app/components/MediaOverlay';
 import { OVERLAY_BG } from '@/app/components/ui/AppDialog';
 import Button from '@/app/components/Button';
+import CallControlButton from '@/app/components/CallControlButton';
 import { CallTone } from '@/app/lib/call-tone';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { logCallDiag } from '@/app/lib/call-diagnostics';
@@ -64,38 +65,6 @@ interface CallOverlayProps {
   instant?: boolean;
 }
 
-// ── Control-Button ──────────────────────────────────────────────────────────
-
-interface ControlButtonProps {
-  icon: React.ReactNode;
-  onClick: () => void;
-  active?: boolean;
-  danger?: boolean;
-  label: string;
-}
-
-function ControlButton({ icon, onClick, active, danger, label }: ControlButtonProps) {
-  // p-3 = 48px Touch-Ziel (EAA-Minimum 44px) auf schmalen Schirmen; ab sm größer.
-  // Der ruhende Knopf liegt auf dem Videobild → Aufschrift auf Medien (0.1.27):
-  // eigene Fläche, weisse Glyphe. `text-fg` wäre im Hell-Theme dunkel und auf
-  // der 60-%-Fläche kaum zu sehen.
-  return (
-    <button
-      onClick={onClick}
-      aria-label={label}
-      className={`p-3 sm:p-4 rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${
-        danger
-          ? 'bg-danger text-danger-fg shadow-lg shadow-danger/30 hover:bg-danger'
-          : active
-          ? 'bg-danger text-danger-fg'
-          : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
-      }`}
-    >
-      {icon}
-    </button>
-  );
-}
-
 // ── CallControls ────────────────────────────────────────────────────────────
 // Erweiterbar: später kommen Desktop teilen, Effekte, Layout-Wechsel etc.
 
@@ -124,51 +93,56 @@ function CallControls({
   speakerSupported, isSpeaker, onToggleSpeaker,
 }: CallControlsProps) {
   const { t } = useTranslation();
-  // flex-wrap + kompakte Lücke: bis zu 6 Knöpfe (Mikro, Kamera, Lautsprecher,
-  // Teilnehmer, Aufnahme, Auflegen) passen auch auf 360px-Schirme in eine Reihe.
+  // flex-wrap: bis zu 6 Knöpfe (Mikro, Kamera, Lautsprecher, Teilnehmer,
+  // Aufnahme, Auflegen) — was auf einem schmalen Schirm nicht mehr in die Reihe
+  // passt, rutscht in die zweite, statt aus dem Bild zu laufen.
   return (
     <div className="relative flex flex-wrap justify-center gap-3 sm:gap-5">
-      <ControlButton
+      <CallControlButton
         icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
         onClick={onToggleMute}
-        active={isMuted}
+        // Stumm ist ein echter Warn-Zustand (dich hört gerade keiner) → voll rot
+        // (0.1.27). Das durchgestrichene Mikro trägt ihn mit, nicht die Farbe allein.
+        state={isMuted ? 'warn' : 'off'}
         label={isMuted ? t('call.micOn') : t('call.micOff')}
       />
       {callType === 'video' && !cameraUnavailable && (
-        <ControlButton
+        <CallControlButton
           icon={isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
           onClick={onToggleCamera}
-          active={isCameraOff}
+          state={isCameraOff ? 'warn' : 'off'}
           label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
         />
       )}
       {callState === 'active' && speakerSupported && onToggleSpeaker && (
-        <ControlButton
+        <CallControlButton
           icon={isSpeaker ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
           onClick={onToggleSpeaker}
-          active={isSpeaker}
+          // Lautsprecher an ist KEINE Warnung — heller An-Zustand statt rot (0.1.27).
+          state={isSpeaker ? 'on' : 'off'}
           label={isSpeaker ? t('call.speakerOff') : t('call.speakerOn')}
         />
       )}
       {callState === 'active' && onAddParticipant && (
-        <ControlButton
+        <CallControlButton
           icon={<UserPlus size={24} aria-hidden="true" />}
           onClick={onAddParticipant}
           label={t('call.addParticipant')}
         />
       )}
       {onRecordToggle && (
-        <ControlButton
+        <CallControlButton
           icon={recording?.isRecording ? <Square size={24} aria-hidden="true" /> : <Circle size={24} aria-hidden="true" />}
           onClick={onRecordToggle}
-          active={recording?.isRecording || recording?.consent === 'requesting'}
+          // Laufende Aufnahme warnt (es wird mitgeschnitten) → rot, wie überall.
+          state={recording?.isRecording || recording?.consent === 'requesting' ? 'warn' : 'off'}
           label={recording?.isRecording ? t('call.recordStop') : t('call.recordStart')}
         />
       )}
-      <ControlButton
+      <CallControlButton
         icon={<PhoneOff size={24} aria-hidden="true" />}
         onClick={onHangup}
-        danger
+        state="hangup"
         label={t('call.hangup')}
       />
     </div>
@@ -642,16 +616,21 @@ export default function CallOverlay({
                 darüber. */}
             <MediaScrim side="bottom" />
             {callState === 'incoming' ? (
+              /* Annehmen und Ablehnen sind gleich groß (`icon-lg`, 56 px) — so
+                 steht es in jeder Anruf-App, und keiner der beiden malt sich
+                 seine Größe selbst. Annehmen ist die Haupt-Aktion (Akzent,
+                 `Button` 0.1.7), Ablehnen die Gefahr-Aktion. */
               <div className="relative flex justify-center gap-16">
-                <ControlButton
+                <CallControlButton
                   icon={<PhoneOff size={28} aria-hidden="true" />}
                   onClick={onReject}
-                  danger
+                  state="hangup"
                   label={t('call.reject')}
                 />
                 <Button
+                  size="icon-lg"
                   onClick={onAccept}
-                  className="w-16 h-16 px-0 rounded-full bg-accent hover:bg-accent focus-visible:ring-accent shadow-lg shadow-accent/30"
+                  className="shadow-lg shadow-accent/30"
                   aria-label={callType === 'video' ? t('call.acceptVideo') : t('call.accept')}
                 >
                   {callType === 'video'
@@ -666,10 +645,10 @@ export default function CallOverlay({
                  eines gerade angenommenen Anrufs ('connecting', bevor der Chat
                  den echten Anruf übernimmt). */
               <div className="relative flex justify-center">
-                <ControlButton
+                <CallControlButton
                   icon={<PhoneOff size={24} aria-hidden="true" />}
                   onClick={onHangup}
-                  danger
+                  state="hangup"
                   // Ausgehend heißt der Knopf „Abbrechen" (es kam noch kein Anruf
                   // zustande), im Aufbau eines ANGENOMMENEN Anrufs „Auflegen" —
                   // der Nutzer hat schon zugesagt. Der Screenreader liest genau das.

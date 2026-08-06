@@ -21,7 +21,8 @@ import { loadFsk } from '@/app/auth/fsk';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import Button from './Button';
-import { MediaScrim, MediaLabel, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from './MediaOverlay';
+import CallControlButton from './CallControlButton';
+import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -203,8 +204,9 @@ function ParticipantTile({
         <div className="absolute top-2 end-2 flex gap-1.5">
           <Button
             variant="ghost"
+            size="icon"
             onClick={(e) => { e.stopPropagation(); onMute(); }}
-            className={`w-11 h-11 min-h-[44px] px-0 rounded-full ${MEDIA_SURFACE} hover:bg-danger hover:text-danger-fg`}
+            className={`${MEDIA_SURFACE} hover:bg-danger hover:text-danger-fg`}
             title="Stummschalten"
             aria-label="Stummschalten"
           >
@@ -212,8 +214,9 @@ function ParticipantTile({
           </Button>
           <Button
             variant="ghost"
+            size="icon"
             onClick={(e) => { e.stopPropagation(); onKick(); }}
-            className={`w-11 h-11 min-h-[44px] px-0 rounded-full ${MEDIA_SURFACE} hover:bg-danger hover:text-danger-fg`}
+            className={`${MEDIA_SURFACE} hover:bg-danger hover:text-danger-fg`}
             title="Entfernen"
             aria-label="Entfernen"
           >
@@ -580,56 +583,50 @@ export default function SpaceCallOverlay({
             className="absolute bottom-0 inset-x-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
             onClick={e => e.stopPropagation()}
           >
-            {/* Leiste liegt auf dem Videobild → 0.1.27: Scrim + weisse Aufschrift. */}
+            {/* Leiste liegt auf dem Videobild → 0.1.27: Scrim + weisse Aufschrift.
+                Dieselben Knöpfe wie im 1:1-Anruf — ein gemeinsamer Baustein
+                (`CallControlButton`), keine seiten-eigenen Kreise mehr.
+                `flex-wrap`: bis zu 7 Knöpfe laufen auf einem schmalen Schirm
+                sonst aus dem Bild, statt in die zweite Reihe zu rutschen. */}
             <MediaScrim side="bottom" />
-            <div className="relative flex justify-center gap-5">
-              {/* Mic */}
-              <button
+            <div className="relative flex flex-wrap justify-center gap-3 sm:gap-5">
+              {/* Mic — stumm ist ein echter Warn-Zustand (0.1.27) → voll rot */}
+              <CallControlButton
                 onClick={handleToggleMic}
-                className={`p-4 rounded-full transition-colors ${
-                  isMuted ? 'bg-danger text-danger-fg' : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
-                }`}
-                aria-label={isMuted ? t('call.micOn') : t('call.micOff')}
-              >
-                {isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
-              </button>
+                state={isMuted ? 'warn' : 'off'}
+                label={isMuted ? t('call.micOn') : t('call.micOff')}
+                icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
+              />
 
               {/* Camera (nur bei Video-Call) */}
               {isVideoCall && !cameraUnavailable && (
-                <button
+                <CallControlButton
                   onClick={handleToggleCamera}
-                  className={`p-4 rounded-full transition-colors ${
-                    isCameraOff ? 'bg-danger text-danger-fg' : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
-                  }`}
-                  aria-label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
-                >
-                  {isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
-                </button>
+                  state={isCameraOff ? 'warn' : 'off'}
+                  label={isCameraOff ? t('call.cameraOn') : t('call.cameraOff')}
+                  icon={isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
+                />
               )}
 
               {/* Kamera wechseln (nur bei Video-Call) */}
               {isVideoCall && !cameraUnavailable && (
-                <button
+                <CallControlButton
                   onClick={onSwitchCamera}
-                  className={`p-4 rounded-full ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} transition-colors`}
-                  aria-label={t('spaceCall.switchCamera')}
-                >
-                  <RotateCcw size={24} aria-hidden="true" />
-                </button>
+                  label={t('spaceCall.switchCamera')}
+                  icon={<RotateCcw size={24} aria-hidden="true" />}
+                />
               )}
 
-              {/* Screen Share — FSK >= 16 Gate + Browser-Detection */}
-              <button
+              {/* Screen Share — FSK >= 16 Gate + Browser-Detection.
+                  Teilen läuft ist KEIN Warn-Zustand → heller An-Zustand statt
+                  Akzent-Blau (0.1.27); `MonitorOff` trägt ihn mit. Gesperrt
+                  bleibt der Knopf auf der Medien-Fläche und wird nur
+                  abgeblendet — eine Theme-Fläche gehört nicht aufs Videobild. */}
+              <CallControlButton
                 onClick={onToggleScreenShare}
                 disabled={!screenShareSupported || !canScreenShare}
-                className={`p-4 rounded-full transition-colors ${
-                  !screenShareSupported || !canScreenShare
-                    ? 'bg-surface text-fg-muted cursor-not-allowed'
-                    : isScreenSharing
-                    ? 'bg-accent text-accent-fg'
-                    : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
-                }`}
-                aria-label={
+                state={isScreenSharing ? 'on' : 'off'}
+                label={
                   !screenShareSupported ? t('call.screenShareNotSupported') :
                   !canScreenShare ? t('call.screenShareFskRequired') :
                   isScreenSharing ? t('call.screenShareStop') : t('call.screenShare')
@@ -638,43 +635,36 @@ export default function SpaceCallOverlay({
                   !screenShareSupported ? t('call.screenShareNotSupported') :
                   !canScreenShare ? t('call.screenShareFskRequired') : undefined
                 }
-              >
-                {isScreenSharing ? <MonitorOff size={24} aria-hidden="true" /> : <Monitor size={24} aria-hidden="true" />}
-              </button>
+                icon={isScreenSharing ? <MonitorOff size={24} aria-hidden="true" /> : <Monitor size={24} aria-hidden="true" />}
+              />
 
-              {/* Lautsprecher/Hörer (504o) — nur auf nativer Android-Hülle */}
+              {/* Lautsprecher/Hörer (504o) — nur auf nativer Android-Hülle.
+                  Lautsprecher an warnt nicht → hell, nicht rot (0.1.27). */}
               {speakerSupported && callState === 'active' && (
-                <button
+                <CallControlButton
                   onClick={toggleSpeaker}
-                  className={`p-4 rounded-full transition-colors ${
-                    speaker ? 'bg-danger text-danger-fg' : `${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER}`
-                  }`}
-                  aria-label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
-                >
-                  {speaker ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
-                </button>
+                  state={speaker ? 'on' : 'off'}
+                  label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
+                  icon={speaker ? <Volume2 size={24} aria-hidden="true" /> : <VolumeX size={24} aria-hidden="true" />}
+                />
               )}
 
               {/* Teilnehmer hinzufügen */}
               {onAddParticipant && (
-                <button
+                <CallControlButton
                   onClick={onAddParticipant}
-                  className={`p-4 rounded-full ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} transition-colors`}
-                  aria-label={t('call.addParticipant')}
-                >
-                  <UserPlus size={24} aria-hidden="true" />
-                </button>
+                  label={t('call.addParticipant')}
+                  icon={<UserPlus size={24} aria-hidden="true" />}
+                />
               )}
 
               {/* Auflegen */}
-              <Button
-                variant="danger"
+              <CallControlButton
                 onClick={onLeave}
-                className="w-14 h-14 px-0 rounded-full shadow-lg shadow-danger/30"
-                aria-label={t('call.hangup')}
-              >
-                <PhoneOff size={24} aria-hidden="true" />
-              </Button>
+                state="hangup"
+                label={t('call.hangup')}
+                icon={<PhoneOff size={24} aria-hidden="true" />}
+              />
             </div>
             {/* Hinweis wenn Screen Share nicht verfuegbar */}
             {!screenShareSupported && (

@@ -2,7 +2,7 @@ import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { cn } from "./ui/utils";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "warn" | "soft";
-export type ButtonSize = "sm" | "md" | "lg" | "icon";
+export type ButtonSize = "sm" | "md" | "lg" | "icon" | "icon-lg";
 
 /** Bedeutungs-Ton der weichen Variante (0.1.7). Nur bei `variant="soft"`. */
 export type ButtonTone = "accent" | "warning" | "danger";
@@ -61,6 +61,10 @@ const SIZE: Record<ButtonSize, string> = {
   md: "min-h-[44px] px-4 py-2.5 text-sm rounded-xl gap-2",
   lg: "min-h-[48px] px-5 py-3 text-base rounded-xl gap-2",
   icon: "w-11 h-11 rounded-full",
+  // 56 px statt 44: fuer Leisten, die man im Gehen und ohne Hinsehen trifft —
+  // heute die Anruf-Leiste (0.1.27). 44 waere dort ein Rueckschritt. Wer 56
+  // braucht, nimmt diese Groesse, statt sich `p-4 rounded-full` selbst zu malen.
+  "icon-lg": "w-14 h-14 rounded-full",
 };
 
 /**
@@ -69,7 +73,7 @@ const SIZE: Record<ButtonSize, string> = {
  * (amber, Aufgabe 1356 — FSK-Banner, Hinweise) und Soft (weiche Toenung in
  * einem Bedeutungs-Ton). Touch-Ziel mindestens 44 px in jeder Groesse (EAA).
  * `size="icon"` liefert einen runden 44×44-Icon-Knopf (Back, Plus, Search,
- * Close).
+ * Close), `size="icon-lg"` den runden 56×56 fuer die Anruf-Leiste (0.1.27).
  *
  * Drei Lautstaerken fuer dieselbe Bedeutung (0.1.7): VOLL (`primary`/`warn`/
  * `danger`) fuer die eine Haupt-Aktion, WEICH (`soft` + `tone`) fuer dieselbe

@@ -29,6 +29,25 @@ export const MEDIA_SURFACE = 'bg-black/60 text-white' /* rollen-umbau: nicht anf
 /** Zusatz für anklickbare Aufschriften; bleibt beim Überfahren über der Norm. */
 export const MEDIA_SURFACE_HOVER = 'hover:bg-black/75'
 
+/**
+ * Der EINGESCHALTETE Gegenpol zu MEDIA_SURFACE (0.1.27).
+ *
+ * Die weiche Akzent-Tönung, mit der ein Werkzeug-Knopf sonst „an" zeigt (0.1.7),
+ * lebt davon, dass unter ihr die Theme-Fläche liegt — über einem Videobild ist
+ * sie praktisch unsichtbar. Auf Medien wird „an" darum UMGEKEHRT: deckend weisse
+ * Fläche, dunkles Symbol. Kein Akzent-Blau — Blau ist app-weit die EINE
+ * Haupt-Aktion (in der Anruf-Leiste das Auflegen, nicht das Teilen).
+ *
+ * Deckend, damit das dunkle Symbol 21:1 hat, egal was darunter liegt. Der Rand
+ * in derselben 60-%-Schwarz-Fläche: über einem WEISSEN Foto bliebe sonst zwar
+ * das Symbol lesbar, die Knopf-Form aber verschwände — der Nutzer muss sehen,
+ * wo er tippen kann. Beim Fokus färbt der Fokus-Ring genau diesen Rand um.
+ */
+export const MEDIA_SURFACE_ON = 'bg-white text-black ring-2 ring-black/60'
+
+/** Zusatz für den eingeschalteten Zustand; bleibt deckend, nur leicht gedämpft. */
+export const MEDIA_SURFACE_ON_HOVER = 'hover:bg-white/85'
+
 interface MediaScrimProps {
   /** An welcher Kante der Verlauf ansetzt. */
   side?: 'top' | 'bottom'
