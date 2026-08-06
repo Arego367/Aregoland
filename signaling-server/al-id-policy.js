@@ -1,0 +1,163 @@
+/**
+ * Aregoland Signaling — AL-ID-Politik (Aufgabe 1001a)
+ *
+ * Zwei Dinge, die bei JEDER AL-ID-Vergabe greifen — beim Zähler wie beim Wunsch:
+ *
+ *  1. Die VEREINHEITLICHTE FORM (canonAlId). Ohne sie sind beide Listen unten
+ *     wertlos: `Areg0` rutschte an `AREGO` vorbei und `Fuck` an `FUCK`.
+ *  2. Zwei getrennte SPERRLISTEN — verboten (Schimpfwörter) und reserviert
+ *     (unsere eigenen Namen).
+ *
+ * Warum eine eigene Datei und nicht in server.js: die Wortlisten sind Inhalt,
+ * kein Ablauf — sie werden gepflegt, nicht gelesen. Achtung, das kostet einen
+ * Eintrag in der COPY-Liste des Dockerfiles (sonst ERR_MODULE_NOT_FOUND erst
+ * im Deploy).
+ */
+
+// ── Die vereinheitlichte Form ───────────────────────────────────────────────
+//
+// Alles auf Großbuchstaben, `O` zählt wie `0`, `I` und `L` wie `1`.
+//
+// Das ist NICHT frei erfunden, sondern genau die Lese-Regel von Crockford-Base32
+// (dem Alphabet, aus dem der Zähler die AL-IDs baut): beim Entziffern werden i/l
+// als 1 und o als 0 gelesen, damit eine ID fehlerfrei vorlesbar ist. Die Sperre
+// benutzt dieselbe Regel — wer `AL-AREG0` liest, sagt „AL-AREGO".
+//
+// Bewusst NICHT weiter gefaltet (kein 3→E, 5→S, 4→A): dieselbe Form entscheidet
+// auch, ob eine AL-ID noch FREI ist (isAlIdTaken). Jede zusätzliche Faltung
+// verschmilzt zwei bis dahin verschiedene AL-IDs zu einer und verkleinert den
+// Vorrat. Leetspeak-Umgehungen fängt stattdessen der Melde-Weg (2.1.13).
+//
+// `U` bleibt ebenfalls ungefaltet: Crockford lässt es im Alphabet weg (der Zähler
+// gibt nie ein U aus), kennt aber keine Lese-Regel dafür — und bei einem Wunsch
+// ist U ein ganz normaler Buchstabe.
+export function canonAlId(alId) {
+  return String(alId ?? '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1');
+}
+
+// Dieselbe Faltung als SQL-Ausdruck — für die Frage „ist diese AL-ID belegt?",
+// die gegen die gespeicherte Schreibweise laufen muss (`AL-LOL` und `AL-101` sind
+// dieselbe ID, nur eine kann existieren). Beide Formen stehen HIER beieinander,
+// damit sie nicht auseinanderlaufen; ein Unterschied zwischen JS und SQL würde
+// als doppelt vergebene AL-ID enden. Die Reihenfolge muss zu canonAlId passen:
+// erst UPPER, dann O→0, dann I/L→1.
+export const alIdCanonSql = (col) =>
+  `REPLACE(REPLACE(REPLACE(UPPER(${col}),'O','0'),'I','1'),'L','1')`;
+
+// Der Kern einer AL-ID ohne Präfix: "AL-10000" → "10000", "AL-H-42" → "42".
+// Gegen die Listen wird nur der Kern geprüft, nie das Präfix — sonst träfe ein
+// Muster quer über die Präfix-Grenze (das "AL-" wird zu "A1-") und ein Eintrag
+// wie `AL` legte die ganze Vergabe lahm.
+export function alIdCore(alId) {
+  const s = String(alId ?? '').trim().toUpperCase();
+  if (s.startsWith('AL-H-')) return s.slice(5);
+  if (s.startsWith('AL-')) return s.slice(3);
+  return s;
+}
+
+// ── Liste 1: verboten ───────────────────────────────────────────────────────
+//
+// Schimpfwörter und Beleidigungen. Wird NIE vergeben — an niemanden, auch nicht
+// von Hand, auch nicht gegen Geld (Aras: „Schimpfwörter haben auf unsere App
+// nichts zu suchen").
+//
+// Deutsch und Englisch, dazu die größten weiteren Sprachen unserer Nutzerbasis
+// (Türkisch, Russisch, Polnisch, Arabisch, Rumänisch, Italienisch, Spanisch,
+// Französisch) — jeweils lateinisch umgeschrieben, denn eine AL-ID kennt nur
+// A–Z und 0–9.
+//
+// Die Liste ist mit Absicht ÜBERSCHAUBAR. Vollständig über 27 Sprachen ist sie
+// nicht baubar; sie fängt das Offensichtliche ab, den Rest fängt der Melde-Weg
+// (2.1.13) als zweite Stufe.
+//
+// Grenze der Liste: Schimpfwörter und Beleidigungen. Keine Zahlen-Codes, keine
+// Anspielungen, keine Themen-Wörter — das wäre endlos und träfe zu viel
+// Harmloses. Auch dafür ist der Melde-Weg da.
+export const AL_ID_BLOCKED_WORDS = [
+  // Deutsch
+  'ARSCH', 'FICK', 'FOTZE', 'HURE', 'NUTTE', 'WICHSER', 'SCHEISS',
+  'SCHWANZ', 'MUSCHI', 'TITTE', 'PISS', 'NAZI', 'HITLER',
+  // Englisch
+  'FUCK', 'SHIT', 'BITCH', 'CUNT', 'WHORE', 'SLUT', 'DICK', 'COCK',
+  'ASSHOLE', 'PUSSY', 'TWAT', 'WANKER', 'BASTARD', 'RETARD', 'RAPIST',
+  'NIGGA', 'NIGGER', 'FAGGOT',
+  // Türkisch
+  'SIKTIR', 'OROSPU', 'YARRAK', 'AMCIK',
+  // Russisch (umgeschrieben)
+  'SUKA', 'BLYAT', 'PIZDA',
+  // Polnisch — 'KURW' fängt kurwa UND skurwysyn
+  'KURW', 'CHUJ', 'PIERDOL',
+  // Arabisch (umgeschrieben)
+  'KAHBA', 'SHARMUTA',
+  // Rumänisch
+  'PULA', 'MUIE',
+  // Italienisch
+  'CAZZO', 'STRONZO', 'VAFFAN',
+  // Spanisch
+  'PUTA', 'MIERDA', 'COJONES', 'PENDEJO', 'CABRON',
+  // Französisch
+  'MERDE', 'CONNARD', 'ENCULE', 'SALOPE',
+];
+
+// ── Liste 2: reserviert ─────────────────────────────────────────────────────
+//
+// Nicht frei wählbar, aber von uns vergebbar — unsere eigenen Namen und alles,
+// womit sich jemand als Aregoland oder als Notdienst ausgeben könnte. Der
+// Unterschied zu Liste 1: diese Wörter sind nicht schlimm, sie gehören nur uns.
+export const AL_ID_RESERVED_WORDS = [
+  'AREGO',      // Aras' Spitzname — fängt auch AREGOLAND
+  'AREGOLAND',  // steht ausdrücklich da, obwohl AREGO es schon deckt
+  'SUPPORT', 'TEAM', 'ADMIN', 'SYSTEM', 'OFFIZIELL',
+  // Ein Kind muss sich darauf verlassen können, dass hinter diesen Namen keine
+  // beliebige Person steckt (R3).
+  'HILFE', 'HELP', 'NOTRUF', 'NOTFALL', 'POLIZEI',
+];
+
+// Kürzestes zulässiges Muster. Muster wirken als Teilstück (siehe unten), und
+// alles unter vier Zeichen trifft zu viel Harmloses: „HUY" läge sonst in jedem
+// vietnamesischen Namen (HUYEN, HUYNH). Kürzeres gehört nicht in die Liste,
+// sondern in den Melde-Weg.
+const AL_ID_PATTERN_MIN_LEN = 4;
+
+function prepare(words, listName) {
+  return words.map((w) => {
+    const p = canonAlId(w);
+    if (!/^[A-Z0-9]+$/.test(p)) {
+      throw new Error(`al-id-policy: „${w}" (${listName}) enthält Zeichen, die in keiner AL-ID vorkommen können`);
+    }
+    if (p.length < AL_ID_PATTERN_MIN_LEN) {
+      throw new Error(`al-id-policy: „${w}" (${listName}) ist kürzer als ${AL_ID_PATTERN_MIN_LEN} Zeichen und würde zu viel sperren`);
+    }
+    return p;
+  });
+}
+
+// Beim Laden geprüft und in die vereinheitlichte Form gebracht: die Listen oben
+// stehen lesbar da (FOTZE, nicht F0TZE), verglichen wird gefaltet. Ein
+// fehlerhafter Eintrag lässt den Server gar nicht erst starten — das fällt im
+// Gate auf (al-id-policy.smoke.mjs), nicht erst im Betrieb.
+const BLOCKED = prepare(AL_ID_BLOCKED_WORDS, 'verboten');
+const RESERVED = prepare(AL_ID_RESERVED_WORDS, 'reserviert');
+
+/**
+ * Steht dieser AL-ID eine der beiden Listen im Weg?
+ *
+ * Liefert `null` (frei), `'blocked'` (Liste 1, nie vergeben) oder `'reserved'`
+ * (Liste 2, nur von uns vergebbar).
+ *
+ * Einträge sind MUSTER, keine exakten Wörter: `AREGO` sperrt auch `AREGOO`,
+ * `XAREGO` und `MEINAREGO` — alles, was das Muster enthält. Dass dabei auch mal
+ * ein harmloses Wort mitgesperrt wird (`PEACOCK` enthält `COCK`), ist gewollt:
+ * die App ist für Kinder, und ein abgelehnter Wunsch ist ein kleiner Ärger, eine
+ * durchgerutschte Beleidigung nicht.
+ *
+ * Verboten schlägt reserviert — ein Wort, das in beiden Listen stünde, ist
+ * verboten, nicht bloß reserviert (es soll auch von Hand nicht vergeben werden).
+ */
+export function alIdWordBlock(alId) {
+  const core = canonAlId(alIdCore(alId));
+  if (!core) return null;
+  for (const p of BLOCKED) if (core.includes(p)) return 'blocked';
+  for (const p of RESERVED) if (core.includes(p)) return 'reserved';
+  return null;
+}

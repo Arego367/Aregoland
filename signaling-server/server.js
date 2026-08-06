@@ -107,6 +107,8 @@ import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHas
 import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 // 990 — Erkennung „Anliegen endgültig abgeschlossen" (siehe support-final.js).
 import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-final.js';
+// 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
+import { canonAlId, alIdCanonSql, alIdWordBlock } from './al-id-policy.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -784,6 +786,12 @@ async function initDb() {
   // fragt jetzt „ist diese Nummer schon belegt?" (drawFreshAlId → isAlIdTaken),
   // und al_id ist seit 376a nicht mehr UNIQUE, hatte also keinen Index mehr.
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_registry_al_id ON al_id_registry(al_id)`); } catch {}
+  // 1001a: Dieselbe Suche noch einmal über die VEREINHEITLICHTE Form (O wie 0,
+  // I/L wie 1) — „ist diese AL-ID belegt?" fragt seit 1001a danach, denn
+  // `AL-LOL` und `AL-101` sind dieselbe ID. Ein Ausdrucks-Index passt nur, wenn
+  // der Ausdruck in Index und Abfrage Zeichen für Zeichen gleich ist; beide
+  // kommen deshalb aus alIdCanonSql().
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_registry_canon ON al_id_registry(${alIdCanonSql('al_id')})`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS al_id_counters (
       kind      TEXT PRIMARY KEY,
@@ -814,6 +822,9 @@ async function initDb() {
   // überschrieben und nirgends aufbewahrt (kein Umzugs-Verzeichnis, keine
   // Zuordnung alt→neu). Für Bestands-Datenbanken nachrüsten.
   try { db.run(`ALTER TABLE al_id_account_anchor ADD COLUMN changed_at TEXT`); } catch {}
+  // 1001a: „belegt?" fragt beide Verzeichnisse, also braucht auch der Anker den
+  // Index über die vereinheitlichte Form.
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_anchor_canon ON al_id_account_anchor(${alIdCanonSql('al_id')})`); } catch {}
   // 358n: Pairing-Codes (Mein Code → + Kontakt) dauerhaft ablegen. Vorher lebten
   // sie nur in der In-Memory-Map `codes`; jeder Server-Neustart/Deploy wischte
   // alle offenen Codes → der Empfänger sah „Code nicht gefunden". Jetzt überlebt
@@ -1261,10 +1272,12 @@ async function initDb() {
                 SELECT device_id, al_id, kind, seq, created_at FROM al_id_registry`);
         db.run(`DROP TABLE al_id_registry`);
         db.run(`ALTER TABLE al_id_registry_new RENAME TO al_id_registry`);
-        // 1000: Das DROP nimmt die Indizes der alten Tabelle mit — den Index auf
-        // al_id (Vergabe fragt „schon belegt?") hier gleich wieder mitziehen,
-        // sonst fehlt er bis zum nächsten Serverstart.
+        // 1000: Das DROP nimmt die Indizes der alten Tabelle mit — die Indizes für
+        // die Vergabe-Frage „schon belegt?" hier gleich wieder mitziehen, sonst
+        // fehlen sie bis zum nächsten Serverstart. Beide: exakt (1000) und über
+        // die vereinheitlichte Form (1001a).
         db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_registry_al_id ON al_id_registry(al_id)`);
+        db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_registry_canon ON al_id_registry(${alIdCanonSql('al_id')})`);
         db.run('COMMIT');
       } catch (e) { try { db.run('ROLLBACK'); } catch {} throw e; }
     }
@@ -1288,7 +1301,10 @@ async function initDb() {
           [eudiHash]
         );
         if (!canon.length || !canon[0].values.length) continue;
-        const [canonAlId, canonSeq] = canon[0].values[0];
+        // Nicht `canonAlId` nennen — so heißt seit 1001a die importierte
+        // Falt-Funktion, und eine gleichnamige Variable hier würde sie in diesem
+        // Block verdecken.
+        const [canonicalAlId, canonicalSeq] = canon[0].values[0];
         const ids = db.exec(
           `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
           [eudiHash]
@@ -1296,7 +1312,7 @@ async function initDb() {
         if (ids.length) for (const [id] of ids[0].values) {
           db.run(
             `UPDATE al_id_registry SET al_id = ?, seq = ? WHERE device_id = ? AND kind = 'person'`,
-            [canonAlId, canonSeq, id]
+            [canonicalAlId, canonicalSeq, id]
           );
         }
       }
@@ -4287,11 +4303,21 @@ const AL_ID_PERSON_SEQ_START = 32 ** 4; // 1.048.576 -> "10000", die erste 5-ste
 // Konto-Anker (al_id_account_anchor). Kommt später ein weiteres Verzeichnis dazu,
 // in dem eine AL-ID belegt sein kann (etwa vorgemerkte Wunsch-/Vorrat-Nummern),
 // gehört es HIER dazu — sonst vergibt drawFreshAlId sie ein zweites Mal.
+//
+// 1001a: Verglichen wird über die VEREINHEITLICHTE Form (canonAlId — O wie 0,
+// I/L wie 1), nicht mehr Zeichen für Zeichen. `AL-LOL` und `AL-101` sind dieselbe
+// AL-ID; ohne diese Prüfung könnte sich jemand die Schreibweise einer schon
+// vergebenen Nummer wünschen und zwei Menschen wären nicht mehr auseinander-
+// zuhalten. Der SQL-Ausdruck kommt aus alIdCanonSql, damit er zu canonAlId und
+// zum Ausdrucks-Index (idx_*_canon) passt.
 function isAlIdTaken(alId) {
+  const canon = canonAlId(alId);
   try {
-    const reg = db.exec(`SELECT 1 FROM al_id_registry WHERE al_id = ? LIMIT 1`, [alId]);
+    const reg = db.exec(
+      `SELECT 1 FROM al_id_registry WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`, [canon]);
     if (reg.length && reg[0].values.length) return true;
-    const anchor = db.exec(`SELECT 1 FROM al_id_account_anchor WHERE al_id = ? LIMIT 1`, [alId]);
+    const anchor = db.exec(
+      `SELECT 1 FROM al_id_account_anchor WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`, [canon]);
     if (anchor.length && anchor[0].values.length) return true;
   } catch {}
   return false;
@@ -4308,6 +4334,11 @@ function isAlIdTaken(alId) {
 //    sobald es AL-IDs gibt, die nicht aus dem Zähler stammen (die von Hand
 //    vergebenen Vorrat-/Wunsch-IDs) — die gäbe er sonst ein zweites Mal aus, und
 //    zwei Menschen trügen dieselbe AL-ID.
+//  * GESPERRTE Nummern überspringen (1001a). Der Zähler kann von sich aus ein
+//    Schimpfwort ausgeben (ARSCH und SCHE1SS stehen im Crockford-Alphabet), und
+//    eine reservierte Nummer wie AREG0 soll er nicht verschenken — vergeben wird
+//    die nur von uns, absichtlich. Beide Listen greifen also auch hier, nicht nur
+//    beim Wunsch.
 // Der Zähler läuft dabei nur VORWÄRTS: eine durch einen Wechsel (997a) frei
 // gewordene Nummer bleibt tot, sonst wären AL-IDs handelbar.
 // Erwartet eine offene Transaktion des Aufrufers (BEGIN IMMEDIATE), damit zwei
@@ -4321,12 +4352,30 @@ function drawFreshAlId(kind) {
     ? Number(counterRows[0].values[0][0])
     : AL_ID_SEQ_START;
   let seq = Math.max(Number.isFinite(stored) ? stored : AL_ID_SEQ_START, floor);
+  // Zwei getrennte Zähler, weil die beiden Sprünge verschieden teuer und
+  // verschieden lang sind:
+  //  * Wort-Sprünge sind reine Zeichenvergleiche (keine Datenbank) und können am
+  //    Stück VIELE sein: ein Muster am Anfang sperrt einen ganzen Block
+  //    hintereinander (bei 6-stelligen Nummern sind "TEAM00".."TEAMZZ" 1024 in
+  //    Folge). Ein gemeinsames Limit von 1000 hätte den Zähler dort stehen
+  //    lassen und niemand bekäme mehr eine AL-ID.
+  //  * Belegt-Sprünge kosten je zwei Datenbank-Abfragen und sollten praktisch nie
+  //    vorkommen — dort bleibt die kleine Schranke, damit ein Fehler laut wird,
+  //    statt den Server zu beschäftigen.
+  let wordSkips = 0;
+  let takenSkips = 0;
   let alId = prefix + encodeCrockfordBase32(seq);
-  for (let guard = 0; guard < 1000 && isAlIdTaken(alId); guard++) {
+  for (;;) {
+    if (alIdWordBlock(alId)) {
+      if (++wordSkips > 200000) throw new Error('no free al_id');
+    } else if (isAlIdTaken(alId)) {
+      if (++takenSkips > 1000) throw new Error('no free al_id');
+    } else {
+      break;
+    }
     seq += 1;
     alId = prefix + encodeCrockfordBase32(seq);
   }
-  if (isAlIdTaken(alId)) throw new Error('no free al_id');
   db.run(
     `INSERT INTO al_id_counters (kind, next_seq) VALUES (?, ?)
      ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`,

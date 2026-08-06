@@ -50,6 +50,10 @@
 //  12. 1000: Ein Bestands-Konto mit kurzer AL-ID aus der Testphase behält sie —
 //      der Schnitt gilt nur für die künftige Vergabe, umgezogen wird nichts.
 //      Nebenbei in 1/5/7/8: JEDE frisch gezogene AL-ID hat mindestens 5 Zeichen.
+//  13.–15. 1001a: Die beiden Sperrlisten greifen auch beim ZÄHLER, nicht nur beim
+//      Wunsch — er überspringt eine verbotene (AL-ARSCH) und eine reservierte
+//      (AL-AREG0) Nummer. Und „belegt" gilt über die vereinheitlichte Form: ist
+//      AL-AOBCD von Hand vergeben, ist AL-A0BCD nicht mehr frei.
 //
 // Lauf: node signaling-server/al-id-account-anchor.smoke.mjs
 
@@ -127,12 +131,34 @@ function assertAusDemZaehler(alId, label) {
 }
 // Spiegelt encodeCrockfordBase32 aus server.js — nur damit der Test die Nummer
 // ausrechnen kann, die als nächste dran wäre.
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 function crockford(seq) {
-  const A = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
   let n = Number(seq), out = '';
   if (n === 0) return '0';
-  while (n > 0) { out = A[n % 32] + out; n = Math.floor(n / 32); }
+  while (n > 0) { out = CROCKFORD[n % 32] + out; n = Math.floor(n / 32); }
   return out;
+}
+// Rückwärts: welcher Zählerstand ergibt genau diese Nummer? Damit lässt sich der
+// Zähler gezielt VOR eine bestimmte AL-ID stellen (1001a: „springt er über die
+// gesperrte hinweg?").
+function crockfordSeq(s) {
+  let n = 0;
+  for (const c of String(s)) {
+    const i = CROCKFORD.indexOf(c);
+    if (i < 0) throw new Error(`„${s}" ist keine Crockford-Nummer (${c})`);
+    n = n * 32 + i;
+  }
+  return n;
+}
+// Stellt den Personen-Zähler auf einen bestimmten Stand und zieht dann über ein
+// frisches Konto die nächste AL-ID.
+async function naechsteVergebeneAlId(zaehlerStand, eudiHash, name) {
+  withDb((s) => s.prepare(
+    `INSERT INTO al_id_counters (kind, next_seq) VALUES ('person', ?)
+       ON CONFLICT(kind) DO UPDATE SET next_seq = excluded.next_seq`).run(zaehlerStand));
+  const ident = await makeIdentity();
+  const r = await post('/identity/link', await signIdentityLink(ident, eudiHash, { device_name: name }));
+  return r.json?.al_id;
 }
 
 let failed = false;
@@ -349,6 +375,35 @@ try {
   const g2 = await makeIdentity();
   const r12 = await post('/identity/link', await signIdentityLink(g2, KURZ_EUDI, { device_name: 'Handy G2' }));
   assertEq(r12.json?.al_id, 'AL-9', '12 auch ein neues Gerät erbt die kurze Konto-AL-ID (Anker führt)');
+
+  // ── 13) 1001a: Der Zähler überspringt eine VERBOTENE Nummer. ──────────────
+  // Das Crockford-Alphabet enthält A, R, S, C und H — der Zähler kann also von
+  // sich aus „AL-ARSCH" ausgeben. Die Sperrliste greift auch hier, nicht nur beim
+  // Wunsch: der Zähler wird genau davor gestellt und muss darüber hinweggehen.
+  assertEq(await naechsteVergebeneAlId(crockfordSeq('ARSCH'), 'eudi-hash-1001a-verboten', 'Handy V'),
+    'AL-ARSCJ', '13 der Zähler vergibt kein Schimpfwort (AL-ARSCH übersprungen)');
+  withDb((s) => assertEq(s.prepare(`SELECT COUNT(*) AS n FROM al_id_registry WHERE al_id = 'AL-ARSCH'`).get()?.n, 0,
+    '13 die verbotene Nummer liegt nirgends'));
+
+  // ── 14) 1001a: Der Zähler überspringt eine RESERVIERTE Nummer. ────────────
+  // „AREG0" ist in vereinheitlichter Form „AREGO" (Aras' Spitzname). Verschenken
+  // soll der Zähler die nicht — vergeben wird sie nur von uns, absichtlich.
+  assertEq(await naechsteVergebeneAlId(crockfordSeq('AREG0'), 'eudi-hash-1001a-reserviert', 'Handy R'),
+    'AL-AREG1', '14 der Zähler verschenkt keine reservierte Nummer (AL-AREG0 übersprungen)');
+
+  // ── 15) 1001a: „Belegt" gilt über die vereinheitlichte Form. ──────────────
+  // Eine von Hand vergebene Vorrat-ID kann Buchstaben tragen, die der Zähler nie
+  // ausgibt (hier das O in „AOBCD"). Verglichen der Zähler Zeichen für Zeichen,
+  // gäbe er „A0BCD" aus — dieselbe AL-ID ein zweites Mal, zwei Menschen mit
+  // derselben Nummer.
+  withDb((s) => s.prepare(
+    `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'person', ?, ?)`
+  ).run('vorrat-mit-buchstabe-o', 'AL-AOBCD', crockfordSeq('A0BCD'), new Date().toISOString()));
+  assertEq(await naechsteVergebeneAlId(crockfordSeq('A0BCD'), 'eudi-hash-1001a-schreibweise', 'Handy S'),
+    'AL-A0BCE', '15 AL-A0BCD gilt als belegt, weil AL-AOBCD vergeben ist');
+  withDb((s) => assertEq(
+    s.prepare(`SELECT device_id FROM al_id_registry WHERE al_id = 'AL-AOBCD'`).get()?.device_id,
+    'vorrat-mit-buchstabe-o', '15 die von Hand vergebene Nummer bleibt bei ihrem Besitzer'));
 
   console.log('\nALL PASS');
 } catch (e) {
