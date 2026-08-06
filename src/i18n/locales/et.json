@@ -5119,14 +5119,6 @@
         "a": "Iga seanss loob uued ECDH-võtmed (P-256). Neist tuletatakse AES-256-GCM seansivõti. Iga sõnum saab oma juhusliku IV. See tagab, et iga seanss on omaette kaitstud — kompromiteeritud võti ei mõjuta varasemaid seansse."
       },
       {
-        "q": "Mis juhtub minu andmetega konto lähtestamisel?",
-        "a": "Kustutatakse kõik, mis sind serveris tuvastab: sinu Aregolandi profiilikirje, sinu push-tokenid, sinu kataloogikirje. Majad, kus olid asutaja, lõpetatakse — majad, kus olid ainult liige, jäävad alles (sa lihtsalt lendad sealt välja). Kohalikult tühjendatakse kogu rakenduse salvestusruum. 30 päevaks jääb alles vaid sinu vana AL-ID „hauakivina“ (ilma andmeteta), et võrguühenduseta seadmed, mis hiljem võrku lähevad, tuvastaksid „Kontot enam ei ole“ ja koristaksid end ise automaatselt. 30 päeva pärast on ka see kadunud."
-      },
-      {
-        "q": "Mis säilib, mis kaob jäädavalt?",
-        "a": "Jäädavalt kaob: AL-ID, sinu profiil, push-tokenid, kataloogikirje, asutatud majad, EUDI ja AL-ID vaheline seos. Säilib: sõnumid, mille sa minevikus saatsid, jäävad edasi saaja seadmetesse — Aregoland ei saa neid tagasi kutsuda. Kes on sind kontaktina salvestanud, näeb sinu vanu profiiliandmeid, kuni ta need ise kustutab. Majad, kus olid ainult liige, jätkavad tegutsemist ka ilma sinuta. Sinu EUDI-räsi jääb sinuks — sa saad igal ajal luua uue Aregolandi konto sama EUDI-rahakotiga (uus ID, seost vanaga ei ole)."
-      },
-      {
         "q": "Kui kaua serveriandmeid säilitatakse?",
         "a": "Aregolandi põhimõte on „võimalikult vähe, võimalikult lühikest aega“. Kategooriad: Aregolandi profiil → kuni kustutamiseni. Profiili vahemälu (kataloogiotsing) → 3 päeva. Push-tokenid → 90 päeva pärast viimast heartbeat'i. Kutsed (QR-koodid) → 3 päeva. Eestkostja auditilogi → 90 päeva (GDPR art 15). Kustutatud ID-de „hauakivi“ → 30 päeva. Võrguühenduseta sõnumid → neid ei salvestata serveripoolselt üldse (store-and-forward puudub; need ootavad kohapeal saatja juures). Nginx'i juurdepääsulogid → ei kirjutata üldse (veebiserver ei logi juurdepääse). Ei mingit analüütikat, ei mingit jälgimispikslit."
       },

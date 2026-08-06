@@ -5119,14 +5119,6 @@
         "a": "Chaque session génère de nouvelles clés ECDH (P-256). On en dérive une clé de session AES-256-GCM. Chaque message reçoit sa propre IV aléatoire. Cela offre une confidentialité persistante (forward secrecy) par session — une clé compromise n'affecte pas les sessions passées."
       },
       {
-        "q": "Que deviennent mes données lors de la réinitialisation du compte ?",
-        "a": "Tout ce qui t'identifie sur le serveur est supprimé : ton entrée de profil Aregoland, tes jetons push, ton entrée d'annuaire. Les salles dont tu étais fondateur sont dissoutes — les salles où tu n'étais que membre restent (tu es seulement exclu). En local, tout le stockage de l'application est vidé. Il ne reste pendant 30 jours que ton ancienne AL-ID comme « pierre tombale » (sans données), pour que les appareils hors ligne qui se connectent plus tard reconnaissent « le compte n'existe plus » et se nettoient automatiquement. Après 30 jours, cela disparaît aussi."
-      },
-      {
-        "q": "Qu'est-ce qui est conservé, qu'est-ce qui disparaît définitivement ?",
-        "a": "Disparaît définitivement : AL-ID, ton profil, les jetons push, l'entrée d'annuaire, les salles fondées, l'association EUDI-vers-AL-ID. Reste conservé : les messages que tu as envoyés par le passé restent sur les appareils des destinataires — Aregoland ne peut pas les rappeler. Celui qui t'a enregistré comme contact voit tes anciennes données de profil jusqu'à ce qu'il les supprime lui-même. Les salles où tu n'étais que membre continuent d'exister sans toi. Ton hash EUDI reste le tien — tu peux à tout moment créer un nouveau compte Aregoland avec le même portefeuille EUDI (nouvel ID, aucun lien avec l'ancien)."
-      },
-      {
         "q": "Combien de temps les données du serveur sont-elles conservées ?",
         "a": "Le principe d'Aregoland est « le moins possible, le plus brièvement possible ». Catégories : profil Aregoland → jusqu'à la suppression. Cache de profil (recherche d'annuaire) → 3 jours. Jetons push → 90 jours après le dernier battement. Invitations (codes QR) → 3 jours. Journal d'audit du tuteur → 90 jours (art. 15 RGPD). « Pierre tombale » des ID supprimés → 30 jours. Messages hors ligne → pas du tout stockés côté serveur (pas de store-and-forward ; ils attendent en local chez l'expéditeur). Journaux d'accès Nginx → ne sont pas écrits du tout (le serveur web ne journalise pas les accès). Pas d'analytics, pas de pixel de suivi."
       },

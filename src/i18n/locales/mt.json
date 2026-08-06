@@ -5119,14 +5119,6 @@
         "a": "Kull sessjoni tiġġenera ċwievet ECDH ġodda (P-256). Minnhom tiġi dderivata ċavetta tas-sessjoni AES-256-GCM. Kull messaġġ jieħu IV każwali tiegħu stess. Dan joffri Forward Secrecy għal kull sessjoni — ċavetta kompromessa ma taffettwax is-sessjonijiet li għaddew."
       },
       {
-        "q": "X’jiġri mid-data tiegħi meta nirrisettja l-kont?",
-        "a": "Jitħassar kollox li jidentifikak fuq is-server: id-daħla tal-profil Aregoland tiegħek, it-tokens tal-push tiegħek, id-daħla tiegħek fid-direttorju. Il-kmamar li fihom kont Fundatur jinħallu — il-kmamar li fihom kont biss membru jibqgħu (int biss toħroġ minnhom). Lokalment titbattal il-ħażna kollha tal-app. Għal 30 jum tibqa’ biss l-AL-ID l-antika tiegħek bħala “ġebla tal-qabar” (mingħajr data), biex apparati offlajn li jikkonnettjaw onlajn aktar tard jagħrfu “Il-kont ma għadux jeżisti” u jnaddfu lilhom infushom awtomatikament. Wara 30 jum jisparixxi dan ukoll."
-      },
-      {
-        "q": "X’jibqa’ u x’jisparixxi għal dejjem?",
-        "a": "Jisparixxi għal dejjem: l-AL-ID, il-profil tiegħek, it-tokens tal-push, id-daħla fid-direttorju, il-kmamar li waqqaft, ir-rabta bejn l-EUDI u l-AL-ID. Jibqa’: il-messaġġi li bgħatt fl-imgħoddi jibqgħu fuq l-apparati ta’ min irċevihom — Aregoland ma jistax jiġbidhom lura. Dawk li żammewk bħala kuntatt jaraw id-data l-antika tal-profil tiegħek sakemm iħassruha huma stess. Il-kmamar li fihom kont biss membru jibqgħu jeżistu mingħajrek. Il-hash EUDI tiegħek jibqa’ tiegħek — tista’ toħloq kont Aregoland ġdid fi kwalunkwe ħin bl-istess EUDI Wallet (ID ġdida, l-ebda rabta ma’ dik l-antika)."
-      },
-      {
         "q": "Kemm iddum tinżamm id-data fuq is-server?",
         "a": "Il-filtru ta’ Aregoland huwa “kemm jista’ jkun ftit, kemm jista’ jkun għal żmien qasir”. Kategoriji: profil Aregoland → sat-tħassir. Cache tal-profil (tfittxija fid-direttorju) → 3 ijiem. Tokens tal-push → 90 jum wara l-aħħar heartbeat. Stediniet (Kodiċi QR) → 3 ijiem. Log tal-awditjar tal-Kustodju → 90 jum (GDPR Art. 15). “Ġebla tal-qabar” ta’ IDs imħassra → 30 jum. Messaġġi offlajn → ma jinħażnu bl-ebda mod fuq is-server (l-ebda store-and-forward; jistennew lokalment għand min jibgħat). Logs tal-aċċess ta’ Nginx → ma jinkitbu xejn (is-server tal-web ma jirreġistrax l-aċċessi). L-ebda analitika, l-ebda pixel tat-traċċar."
       },

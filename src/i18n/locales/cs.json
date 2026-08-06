@@ -5119,14 +5119,6 @@
         "a": "Každá relace generuje nové klíče ECDH (P-256). Z nich se odvodí klíč relace AES-256-GCM. Každá zpráva dostane vlastní náhodný IV. To poskytuje dopřednou bezpečnost (forward secrecy) pro každou relaci — kompromitovaný klíč se netýká předchozích relací."
       },
       {
-        "q": "Co se stane s mými daty při resetu účtu?",
-        "a": "Vše, co tě na serveru identifikuje, se smaže: tvůj záznam profilu Aregoland, tvé push tokeny, tvůj záznam v adresáři. Místnosti, jejichž jsi byl zakladatel, se rozpustí — místnosti, kde jsi byl jen členem, zůstanou (jen z nich vypadneš). Místně se vymaže celé úložiště aplikace. Zůstane jen tvé staré AL-ID po dobu 30 dnů jako «náhrobek» (bez dat), aby offline zařízení, která se později připojí, poznala «účet už neexistuje» a sama se uklidila. Po 30 dnech zmizí i to."
-      },
-      {
-        "q": "Co zůstane zachováno a co je nenávratně pryč?",
-        "a": "Nenávratně pryč: AL-ID, tvůj profil, push tokeny, záznam v adresáři, založené místnosti, propojení EUDI s AL-ID. Zůstává zachováno: zprávy, které jsi v minulosti odeslal, zůstávají na zařízeních příjemců — Aregoland je nedokáže stáhnout zpět. Kdo si tě uložil jako kontakt, vidí tvá stará profilová data, dokud si je sám nesmaže. Místnosti, kde jsi byl jen členem, existují dál bez tebe. Tvůj EUDI hash zůstává tvůj — kdykoli si můžeš vytvořit nový účet Aregoland se stejnou peněženkou EUDI (nové ID, žádné propojení se starým)."
-      },
-      {
         "q": "Jak dlouho se uchovávají data na serveru?",
         "a": "Zásada Aregolandu je «co nejméně, co nejkratší dobu». Kategorie: profil Aregoland → do smazání. Mezipaměť profilu (vyhledávání v adresáři) → 3 dny. Push tokeny → 90 dnů po posledním heartbeatu. Pozvánky (QR kódy) → 3 dny. Protokol auditu opatrovníka → 90 dnů (GDPR čl. 15). «Náhrobek» smazaných ID → 30 dnů. Offline zprávy → na serveru se vůbec neukládají (žádné store-and-forward; čekají místně u odesílatele). Přístupové protokoly Nginx → se vůbec nezapisují (webový server přístupy nezaznamenává). Žádná analytika, žádný sledovací pixel."
       },

@@ -5119,14 +5119,6 @@
         "a": "Katrai sesijai tiek ģenerētas jaunas ECDH atslēgas (P-256). No tām tiek atvasināta AES-256-GCM sesijas atslēga. Katra ziņa saņem savu nejaušo IV. Tas katrai sesijai nodrošina forward secrecy — kompromitēta atslēga neietekmē iepriekšējās sesijas."
       },
       {
-        "q": "Kas notiek ar maniem datiem, atiestatot kontu?",
-        "a": "Viss, kas tevi identificē serverī, tiek dzēsts: tavs Aregoland profila ieraksts, tavi push tokeni, tavs kataloga ieraksts. Istabas, kurās biji dibinātājs, tiek likvidētas — istabas, kurās biji tikai dalībnieks, paliek (tu no tām vienkārši izkrīti). Lokāli tiek iztukšota visa lietotnes krātuve. 30 dienas paliek tikai tavs vecais AL-ID kā „kapakmens\" (bez datiem), lai bezsaistes ierīces, kas vēlāk nonāk tiešsaistē, atpazītu „konts vairs neeksistē\" un automātiski sakārtotos. Pēc 30 dienām pazūd arī tas."
-      },
-      {
-        "q": "Kas paliek, kas pazūd neatgriezeniski?",
-        "a": "Neatgriezeniski pazūd: AL-ID, tavs profils, push tokeni, kataloga ieraksts, tavas dibinātās istabas, EUDI un AL-ID saite. Paliek: ziņas, ko esi nosūtījis pagātnē, joprojām paliek saņēmēju ierīcēs — Aregoland tās nevar atsaukt. Kas tevi saglabājis kā kontaktu, redz tavus vecos profila datus, kamēr pats tos nedzēš. Istabas, kurās biji tikai dalībnieks, turpina pastāvēt bez tevis. Tavs EUDI hash paliek tavs — tu jebkurā laikā vari izveidot jaunu Aregoland kontu ar to pašu EUDI maku (jauns ID, bez saiknes ar veco)."
-      },
-      {
         "q": "Cik ilgi tiek glabāti servera dati?",
         "a": "Aregoland princips ir „cik vien iespējams maz, cik vien iespējams īsu laiku\". Kategorijas: Aregoland profils → līdz dzēšanai. Profila kešatmiņa (kataloga meklēšana) → 3 dienas. Push tokeni → 90 dienas pēc pēdējā heartbeat signāla. Ielūgumi (QR kodi) → 3 dienas. Aizbildņa audita žurnāls → 90 dienas (VDAR 15. pants). Dzēsto ID „kapakmens\" → 30 dienas. Bezsaistes ziņas → serverī vispār netiek glabātas (nav store-and-forward; tās gaida lokāli pie sūtītāja). Nginx piekļuves žurnāli → netiek rakstīti nemaz (tīmekļa serveris nereģistrē piekļuves). Nav analītikas, nav izsekošanas pikseļa."
       },

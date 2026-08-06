@@ -5119,14 +5119,6 @@
         "a": "Hver økt genererer nye ECDH-nøkler (P-256). Fra dem utledes en AES-256-GCM øktnøkkel. Hver melding får sin egen tilfeldige IV. Det gir forward secrecy per økt — en kompromittert nøkkel påvirker ikke tidligere økter."
       },
       {
-        "q": "Hva skjer med dataene mine når jeg tilbakestiller kontoen?",
-        "a": "Alt som identifiserer deg på serveren, slettes: Aregoland-profiloppføringen din, push-tokenene dine, katalogoppføringen din. Rom du var grunnlegger av, oppløses — rom du bare var medlem av, blir værende (du blir bare kastet ut). Lokalt tømmes hele app-lageret. I 30 dager blir bare den gamle AL-ID-en din igjen som «gravstein» (uten data), slik at offline-enheter som senere kommer på nett, gjenkjenner «kontoen finnes ikke lenger» og rydder opp i seg selv automatisk. Etter 30 dager er også det borte."
-      },
-      {
-        "q": "Hva bevares, og hva er borte for godt?",
-        "a": "Borte for godt: AL-ID, profilen din, push-tokener, katalogoppføring, grunnlagte rom, koblingen mellom EUDI og AL-ID. Bevares: meldinger du har sendt tidligere, ligger fortsatt på mottakernes enheter — Aregoland kan ikke kalle dem tilbake. Den som har lagret deg som kontakt, ser de gamle profildataene dine til vedkommende selv sletter dem. Rom du bare var medlem av, finnes videre uten deg. EUDI-hashen din forblir din — du kan når som helst opprette en ny Aregoland-konto med den samme EUDI-wallet (ny ID, ingen kobling til den gamle)."
-      },
-      {
         "q": "Hvor lenge oppbevares serverdata?",
         "a": "Aregolands prinsipp er «så lite som mulig, så kort som mulig». Kategorier: Aregoland-profil → til sletting. Profil-cache (katalogsøk) → 3 dager. Push-tokener → 90 dager etter siste heartbeat. Invitasjoner (QR-koder) → 3 dager. Vergens revisjonslogg → 90 dager (GDPR art. 15). «Gravstein» for slettede ID-er → 30 dager. Offline-meldinger → lagres ikke på serveren i det hele tatt (ingen store-and-forward; de venter lokalt hos avsenderen). Nginx-tilgangslogger → skrives ikke i det hele tatt (webserveren logger ikke tilganger). Ingen analyse, ingen sporingspiksel."
       },

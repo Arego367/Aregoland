@@ -5795,14 +5795,6 @@
         "a": "Fiecare sesiune generează noi chei ECDH (P-256). Din acestea se derivă o cheie de sesiune AES-256-GCM. Fiecare mesaj primește propriul IV aleatoriu. Aceasta oferă forward secrecy per sesiune — o cheie compromisă nu afectează sesiunile anterioare."
       },
       {
-        "q": "Ce se întâmplă cu datele mele la resetarea contului?",
-        "a": "Tot ce te identifică pe server este șters: intrarea profilului tău Aregoland, tokenurile tale push, intrarea ta din director. Camerele în care ai fost fondator sunt desființate — camerele în care ai fost doar membru rămân (doar ieși din ele). Local, întreaga memorie a aplicației este golită. Timp de 30 de zile rămâne doar vechiul tău AL-ID ca «piatră funerară» (fără date), pentru ca dispozitivele offline care se conectează mai târziu să recunoască «contul nu mai există» și să se curețe automat. După 30 de zile, dispare și acesta."
-      },
-      {
-        "q": "Ce rămâne și ce dispare definitiv?",
-        "a": "Dispare definitiv: AL-ID, profilul tău, tokenurile push, intrarea din director, camerele fondate, legătura dintre EUDI și AL-ID. Rămâne: mesajele pe care le-ai trimis în trecut se află în continuare pe dispozitivele destinatarilor — Aregoland nu le poate rechema. Cine te-a salvat drept contact vede vechile tale date de profil până le șterge el însuși. Camerele în care ai fost doar membru există în continuare fără tine. Hashul tău EUDI rămâne al tău — poți crea oricând un nou cont Aregoland cu același portofel EUDI (ID nou, fără legătură cu cel vechi)."
-      },
-      {
         "q": "Cât timp sunt păstrate datele de pe server?",
         "a": "Principiul Aregoland este «cât mai puțin posibil, cât mai scurt posibil». Categorii: profil Aregoland → până la ștergere. Cache de profil (căutare în director) → 3 zile. Tokenuri push → 90 de zile după ultimul heartbeat. Invitații (coduri QR) → 3 zile. Jurnal de audit al tutorelui → 90 de zile (GDPR art. 15). «Piatra funerară» a ID-urilor șterse → 30 de zile. Mesaje offline → nu sunt stocate deloc pe server (fără store-and-forward; așteaptă local la expeditor). Jurnale de acces Nginx → nu sunt scrise deloc (serverul web nu înregistrează accesările). Fără analytics, fără pixel de urmărire."
       },

@@ -5119,14 +5119,6 @@
         "a": "Cada sessão gera novas chaves ECDH (P-256). A partir delas é derivada uma chave de sessão AES-256-GCM. Cada mensagem recebe uma IV aleatória própria. Isto oferece forward secrecy por sessão — uma chave comprometida não afeta as sessões passadas."
       },
       {
-        "q": "O que acontece aos meus dados ao repor a conta?",
-        "a": "Tudo o que te identifica no servidor é eliminado: a tua entrada de perfil Aregoland, os teus tokens push, a tua entrada de diretório. As salas de que eras fundador são dissolvidas — as salas de que eras apenas membro mantêm-se (só sais delas). Localmente, todo o armazenamento da app é limpo. Durante 30 dias fica apenas a tua antiga AL-ID como «lápide» (sem dados), para que os dispositivos offline que fiquem online mais tarde reconheçam «a conta já não existe» e se limpem automaticamente. Passados 30 dias, também isso desaparece."
-      },
-      {
-        "q": "O que se mantém e o que desaparece definitivamente?",
-        "a": "Desaparece definitivamente: AL-ID, o teu perfil, tokens push, entrada de diretório, salas fundadas, associação entre EUDI e AL-ID. Mantém-se: as mensagens que enviaste no passado continuam nos dispositivos dos destinatários — o Aregoland não as pode revogar. Quem te guardou como contacto vê os teus dados de perfil antigos até os eliminar. As salas de que eras apenas membro continuam a existir sem ti. O teu hash EUDI continua teu — podes criar a qualquer momento uma nova conta Aregoland com a mesma carteira EUDI (novo ID, sem associação à antiga)."
-      },
-      {
         "q": "Durante quanto tempo são conservados os dados no servidor?",
         "a": "O princípio do Aregoland é «o menos possível, o mais breve possível». Categorias: perfil Aregoland → até à eliminação. Cache de perfil (pesquisa no diretório) → 3 dias. Tokens push → 90 dias após o último heartbeat. Convites (códigos QR) → 3 dias. Registo de auditoria do tutor → 90 dias (RGPD art. 15.º). «Lápide» de IDs eliminados → 30 dias. Mensagens offline → não são de todo guardadas do lado do servidor (sem store-and-forward; aguardam localmente no remetente). Registos de acesso Nginx → não são escritos de todo (o servidor web não regista os acessos). Sem análises, sem pixel de rastreio."
       },

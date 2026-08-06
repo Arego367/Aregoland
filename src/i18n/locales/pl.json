@@ -5119,14 +5119,6 @@
         "a": "Każda sesja generuje nowe klucze ECDH (P-256). Z nich wyprowadzany jest klucz sesji AES-256-GCM. Każda wiadomość otrzymuje własny losowy IV. Zapewnia to poufność wprzód (forward secrecy) dla każdej sesji — skompromitowany klucz nie dotyczy poprzednich sesji."
       },
       {
-        "q": "Co dzieje się z moimi danymi przy resetowaniu konta?",
-        "a": "Wszystko, co identyfikuje Cię na serwerze, zostaje usunięte: Twój wpis profilu Aregoland, Twoje tokeny push, Twój wpis w katalogu. Pokoje, których byłeś założycielem, zostają rozwiązane — pokoje, w których byłeś tylko członkiem, pozostają (tylko z nich wypadasz). Lokalnie czyszczona jest cała pamięć aplikacji. Pozostaje tylko Twój stary AL-ID przez 30 dni jako «nagrobek» (bez danych), aby urządzenia offline, które połączą się później, rozpoznały «konto już nie istnieje» i same się uporządkowały. Po 30 dniach znika i to."
-      },
-      {
-        "q": "Co zostaje zachowane, a co jest bezpowrotnie utracone?",
-        "a": "Bezpowrotnie utracone: AL-ID, Twój profil, tokeny push, wpis w katalogu, założone pokoje, powiązanie EUDI z AL-ID. Zostaje zachowane: wiadomości, które wysłałeś w przeszłości, pozostają na urządzeniach odbiorców — Aregoland nie może ich odwołać. Kto zapisał Cię jako kontakt, widzi Twoje stare dane profilowe, dopóki sam ich nie usunie. Pokoje, w których byłeś tylko członkiem, istnieją dalej bez Ciebie. Twój hash EUDI pozostaje Twój — w każdej chwili możesz utworzyć nowe konto Aregoland z tym samym portfelem EUDI (nowy ID, brak powiązania ze starym)."
-      },
-      {
         "q": "Jak długo przechowywane są dane na serwerze?",
         "a": "Zasada Aregolandu to «jak najmniej, jak najkrócej». Kategorie: profil Aregoland → do usunięcia. Pamięć podręczna profilu (wyszukiwanie w katalogu) → 3 dni. Tokeny push → 90 dni po ostatnim heartbeacie. Zaproszenia (kody QR) → 3 dni. Dziennik audytu opiekuna → 90 dni (GDPR art. 15). «Nagrobek» usuniętych ID → 30 dni. Wiadomości offline → w ogóle nie są przechowywane na serwerze (brak store-and-forward; czekają lokalnie u nadawcy). Dzienniki dostępu Nginx → w ogóle nie są zapisywane (serwer WWW nie rejestruje dostępów). Brak analityki, brak piksela śledzącego."
       },

@@ -5119,14 +5119,6 @@
         "a": "Varje session genererar nya ECDH-nycklar (P-256). Från dem härleds en AES-256-GCM-sessionsnyckel. Varje meddelande får sin egen slumpmässiga IV. Det ger forward secrecy per session — en komprometterad nyckel påverkar inte tidigare sessioner."
       },
       {
-        "q": "Vad händer med mina data när jag återställer kontot?",
-        "a": "Allt som identifierar dig på servern raderas: din Aregoland-profilpost, dina push-token, din katalogpost. Rum som du var grundare av löses upp — rum där du bara var medlem blir kvar (du kastas bara ut). Lokalt töms hela app-lagringen. Kvar blir i 30 dagar bara din gamla AL-ID som «gravsten» (utan data), så att offline-enheter som senare går online känner igen «kontot finns inte längre» och städar upp sig själva automatiskt. Efter 30 dagar är även det borta."
-      },
-      {
-        "q": "Vad bevaras, vad är borta för gott?",
-        "a": "Borta för gott: AL-ID, din profil, push-token, katalogpost, grundade rum, kopplingen mellan EUDI och AL-ID. Bevaras: meddelanden som du har skickat tidigare ligger kvar på mottagarnas enheter — Aregoland kan inte återkalla dem. Den som har sparat dig som kontakt ser dina gamla profildata tills personen själv raderar dem. Rum där du bara var medlem finns kvar utan dig. Din EUDI-hash förblir din — du kan när som helst skapa ett nytt Aregoland-konto med samma EUDI-wallet (ny ID, ingen koppling till den gamla)."
-      },
-      {
         "q": "Hur länge sparas serverdata?",
         "a": "Aregolands princip är «så lite som möjligt, så kort som möjligt». Kategorier: Aregoland-profil → till radering. Profil-cache (katalogsökning) → 3 dagar. Push-token → 90 dagar efter senaste heartbeat. Inbjudningar (QR-koder) → 3 dagar. Vårdnadshavarens granskningslogg → 90 dagar (GDPR art. 15). «Gravsten» för raderade ID:n → 30 dagar. Offline-meddelanden → lagras inte alls på servern (ingen store-and-forward; de väntar lokalt hos avsändaren). Nginx-åtkomstloggar → skrivs inte alls (webbservern loggar inte åtkomster). Ingen analys, ingen spårningspixel."
       },
