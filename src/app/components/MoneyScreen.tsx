@@ -165,7 +165,9 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       <p className="sr-only" role="status" aria-live="polite">{liveMsg}</p>
 
       <div className="flex-1 overflow-y-auto p-4 pb-24">
-        <div className="max-w-md mx-auto space-y-5">
+        {/* Standard-Spalte (0.1.50) — vorher `max-w-md`, also 64 px schmaler als
+            die Nachbarseiten bei gleichem Rand. */}
+        <div className="max-w-lg mx-auto space-y-5">
 
           {/* 593a: Geld-Bereich — auf unbestätigtem Gerät Hinweis + Weg zur
               Bestätigung. Hier wird zwar nur eine Konto-Nummer angezeigt, aber

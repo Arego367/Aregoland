@@ -39,39 +39,45 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
         onOpenHelp={onOpenHelp}
       />
 
-      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20 space-y-3`}>
-        <p className="text-sm text-fg-muted mb-4">
-          {t("help.securityFaqIntro")}
-        </p>
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
+        {/* Standard-Spalte (0.1.50): Frage-Antwort-Karten, kein Fließtext am
+            Stück — darum `max-w-lg` wie überall, nicht die Lesebreite. Die
+            Fläche bleibt außen herum voll breit, damit der Rollbalken am
+            Fensterrand sitzt wie auf jeder anderen Seite. */}
+        <div className="max-w-lg mx-auto space-y-3">
+          <p className="text-sm text-fg-muted mb-4">
+            {t("help.securityFaqIntro")}
+          </p>
 
-        {securityFaqItems.map((item, i) => {
-          const heading = blockHeadingFor(i);
-          return (
-          <div key={i} className="space-y-3">
-          {heading && (
-            <h2 className={`text-xs font-semibold uppercase tracking-wide text-fg-muted ${i === 0 ? '' : 'pt-3'}`}>
-              {heading}
-            </h2>
-          )}
-          {/* Zeile IN einer Karte → Variante `slim` (0.1.36), kleines Icon im
-              `leading`-Slot. Der selbst gedrehte Pfeil, die fehlende Verbindung
-              zum Inhalt (`aria-controls`) und der harte Auf-/Zu-Schnitt ohne
-              Geste kommen jetzt vom Baustein. */}
-          <SettingsCard padding="none">
-            <CollapsibleSection
-              variant="slim"
-              title={item.q}
-              titleClassName="font-medium text-sm"
-              leading={<Shield size={18} className="text-warning shrink-0" aria-hidden="true" />}
-              isOpen={openIdx === i}
-              onToggle={() => setOpenIdx(openIdx === i ? null : i)}
-            >
-              <p className="text-sm text-fg-muted leading-relaxed ps-7">{item.a}</p>
-            </CollapsibleSection>
-          </SettingsCard>
-          </div>
-          );
-        })}
+          {securityFaqItems.map((item, i) => {
+            const heading = blockHeadingFor(i);
+            return (
+            <div key={i} className="space-y-3">
+            {heading && (
+              <h2 className={`text-xs font-semibold uppercase tracking-wide text-fg-muted ${i === 0 ? '' : 'pt-3'}`}>
+                {heading}
+              </h2>
+            )}
+            {/* Zeile IN einer Karte → Variante `slim` (0.1.36), kleines Icon im
+                `leading`-Slot. Der selbst gedrehte Pfeil, die fehlende Verbindung
+                zum Inhalt (`aria-controls`) und der harte Auf-/Zu-Schnitt ohne
+                Geste kommen jetzt vom Baustein. */}
+            <SettingsCard padding="none">
+              <CollapsibleSection
+                variant="slim"
+                title={item.q}
+                titleClassName="font-medium text-sm"
+                leading={<Shield size={18} className="text-warning shrink-0" aria-hidden="true" />}
+                isOpen={openIdx === i}
+                onToggle={() => setOpenIdx(openIdx === i ? null : i)}
+              >
+                <p className="text-sm text-fg-muted leading-relaxed ps-7">{item.a}</p>
+              </CollapsibleSection>
+            </SettingsCard>
+            </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

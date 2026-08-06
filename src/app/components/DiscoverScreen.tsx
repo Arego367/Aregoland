@@ -108,7 +108,9 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
         {renderHeader(t('discover.createSpace'), () => setView("overview"))}
 
         <div className="flex-1 overflow-y-auto p-4 pb-24">
-          <div className="max-w-md mx-auto space-y-6">
+          {/* Standard-Spalte (0.1.50) — die Übersicht desselben Bildschirms stand
+              schon auf `max-w-lg`, das Anlegen-Formular auf `max-w-md`. */}
+          <div className="max-w-lg mx-auto space-y-6">
 
             {/* Name */}
             <TextField

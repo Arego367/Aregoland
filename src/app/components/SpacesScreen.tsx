@@ -7196,7 +7196,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
         {/* Tab Content */}
         <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
-          <div className="space-y-4">
+          {/* Standard-Spalte (0.1.50) — ohne Deckel lief das Haus-Detail am
+              breiten Fenster über die volle Fensterbreite, während die
+              Nachbarseite bei 512 px endete. */}
+          <div className="space-y-4 max-w-lg mx-auto">
 
             {/* 1171a: Vorraum-Banner für Gäste */}
             {(() => {

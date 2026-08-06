@@ -610,7 +610,9 @@ export function AddContactScreen({
             <p className="text-sm text-icon-pink leading-relaxed">{t('childLock.addContactBlocked')}</p>
           </div>
         ) : (
-          <div className="max-w-xl mx-auto space-y-3">
+          // Standard-Spalte (0.1.50) — vorher `max-w-xl`, das war 64 px breiter
+          // als jede Nachbarseite bei gleichem Rand.
+          <div className="max-w-lg mx-auto space-y-3">
             {/* + Kontakt — Code/QR von jemandem einlesen */}
             <CollapsibleSection
               variant="card"
