@@ -467,11 +467,16 @@ SMOKE_TESTS=(
   #       der ganzen Liste, nicht an der angezeigten Primaer-Rolle: sonst faellt
   #       eine Zweit-Rolle genau dann lautlos weg, wenn die Anzeige gleich
   #       bleibt — also genau dann, wenn keiner es sieht.
+  #   (5) Dieselbe Regel auf dem Uebergabe-Weg (`applyFounderHandover`): neuer
+  #       Gruender `['founder']`, alter `['admin']`. Wurde nur `role` gesetzt,
+  #       stand nach dem naechsten Laden wieder der ALTE Gruender als Gruender
+  #       da, waehrend `founderId` schon gewechselt hatte.
   # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
   # rot): nur `role` statt der Liste -> 10 rot; Verlust an der Primaer-Rolle
   # statt an der Liste gemessen -> 3 rot; leere Liste zugelassen -> 1 rot;
   # Rueckfrage an der Primaer-Rolle statt an der Anzahl -> 3 rot; nie gefragt
-  # -> 2 rot. Ohne Browser (~2 s).
+  # -> 2 rot; Uebergabe schreibt nur `role` -> 4 rot; Herabstufung ohne
+  # Gruender-Pruefung -> 1 rot; immer stempeln -> 1 rot. Ohne Browser (~2 s).
   # Die Oberflaechen-Strecke dazu (Feld, Rueckfrage, Abbruch, Neustart) liegt in
   # `tests/space-role-assign.spec.ts` — wie beim Aufraeumen oben laeuft der
   # Browser-Teil ausserhalb dieses Gates.

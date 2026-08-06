@@ -46,7 +46,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { registerFamilyVerbund } from "@/app/lib/person-identity";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, applyFounderHandover, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
@@ -963,11 +963,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               existing[idx] = {
                 ...existing[idx],
                 founderId: newFounderId,
-                members: (existing[idx].members ?? []).map((m: any) => {
-                  if (m.deviceId === newFounderId) return { ...m, role: 'founder' };
-                  if (m.deviceId === oldFounderId) return { ...m, role: 'admin' };
-                  return m;
-                }),
+                // Rolle UND Rollen-Liste setzen: `roles` ist die Wahrheit, aus
+                // der `loadSpaces` die `role` neu ableitet — sonst steht nach
+                // dem nächsten Laden wieder der alte Gründer als Gründer da.
+                // Ohne `stamp`: dieser Pfad wendet einen fremden Broadcast an
+                // und fasst den LWW-Anker bewusst nicht an.
+                members: applyFounderHandover(existing[idx].members ?? [], { newFounderId, oldFounderId }),
                 founderDeletion: undefined,
               };
               delete existing[idx].founderDeletion;

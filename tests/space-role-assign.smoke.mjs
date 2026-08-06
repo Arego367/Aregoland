@@ -14,6 +14,9 @@
 //     wird aus `memberRoleList` gebaut. Trüge er die alte, propagierte die
 //     Änderung auf kein anderes Gerät.
 //   • Die Liste bleibt nie leer — ohne Rolle heißt `guest`.
+//   • Dieselbe Regel gilt für die Gründer-Übergabe (`applyFounderHandover`):
+//     neuer Gründer `['founder']`, alter `['admin']` — Rolle UND Liste, sonst
+//     steht nach dem nächsten Laden wieder der alte Gründer da.
 //   • Gefragt wird vorher (`assignNeedsConfirm`), sobald das Mitglied MEHR ALS
 //     EINE Rolle trägt — dann nimmt Ersetzen ihm etwas, das der Rollen-Manager
 //     bewusst vergeben hat. Der Normalfall (genau eine Rolle) läuft ohne
@@ -45,7 +48,7 @@ globalThis.dispatchEvent = () => true;
 globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const { setMemberRole, rolesDroppedBySet, assignNeedsConfirm, memberRoleList, normalizeMemberRoles, saveSpaces, loadSpaces } =
+const { setMemberRole, rolesDroppedBySet, assignNeedsConfirm, applyFounderHandover, memberRoleList, normalizeMemberRoles, saveSpaces, loadSpaces } =
   await import("../src/app/lib/spaces-domain.ts");
 
 let failed = 0;
@@ -59,6 +62,8 @@ const iso = (ms) => new Date(ms).toISOString();
 const ZWEI = "zwei@a";   // trägt zwei Rollen: admin + Lehrer
 const EINE = "eine@a";   // trägt nur admin
 const ALT = "alt@a";     // Alt-Datensatz ohne `roles` (vor 187i / von Alt-Client)
+const ALT_G = "alt-gruender@a";  // Gründer vor der Übergabe
+const NEU_G = "neu-gruender@a";  // Gründer nach der Übergabe
 
 function members() {
   return [
@@ -147,6 +152,47 @@ function reload(list, deviceId) {
   ok(rolesDroppedBySet(zwei, "guest").join(",") === "admin,Lehrer", "Die Rückfrage nennt beide Rollen, die wegfallen");
   ok(rolesDroppedBySet(zwei, "admin").join(",") === "Lehrer", "…und bei gleicher Primär-Rolle genau die Zweit-Rolle");
   ok(rolesDroppedBySet(alt, "guest").join(",") === "admin", "Auch ohne `roles`-Feld wird der Verlust benannt");
+}
+
+// ── 7. Gründer-Übergabe schreibt die Liste mit ──────────────────────────────
+
+{
+  // Dieselbe Bruchart auf dem Übergabe-Weg: die vier Schreibstellen (Auto-
+  // Übernahme, manuelle Übergabe, Erbe nimmt an, Übernahme-Broadcast) setzten
+  // nur `role`. Ergebnis nach dem Neuladen: der ALTE Gründer stand wieder als
+  // Gründer da und der neue als Admin — während `founderId` schon gewechselt
+  // war. Der Empfangspfad (`applyRosterRoles`) setzt beides längst so.
+  const roster = [
+    { deviceId: ALT_G, displayName: "Alt", role: "founder", roles: ["founder"], joinedAt: iso(NOW) },
+    { deviceId: NEU_G, displayName: "Neu", role: "admin", roles: ["admin", "Lehrer"], joinedAt: iso(NOW) },
+    // Zwei Rollen, damit man SIEHT, ob dieses Mitglied fälschlich angefasst wird.
+    { deviceId: EINE, displayName: "Eine", role: "admin", roles: ["admin", "Hausmeister"], joinedAt: iso(NOW) },
+  ];
+  const nach = applyFounderHandover(roster, { newFounderId: NEU_G, oldFounderId: ALT_G, stamp: iso(NOW) });
+  const neu = nach.find((m) => m.deviceId === NEU_G);
+  const alt = nach.find((m) => m.deviceId === ALT_G);
+
+  ok(JSON.stringify(neu.roles) === '["founder"]' && neu.role === "founder", "Der neue Gründer trägt Rolle UND Liste founder");
+  ok(JSON.stringify(alt.roles) === '["admin"]' && alt.role === "admin", "Der alte Gründer wird auf admin herabgestuft — auch in der Liste");
+  ok(neu.updatedAt === iso(NOW) && alt.updatedAt === iso(NOW), "Beide Wechsel stempeln den LWW-Anker frisch");
+  ok(nach.find((m) => m.deviceId === EINE).roles.join(",") === "admin,Hausmeister", "Alle anderen bleiben unangetastet");
+
+  // Die entscheidende Probe, wieder: das Neuladen.
+  const wieder = reload(nach, NEU_G);
+  const wiederAlt = loadSpaces()[0].members.find((m) => m.deviceId === ALT_G);
+  ok(wieder.role === "founder", "Der neue Gründer ist auch nach dem Neuladen der Gründer");
+  ok(wiederAlt.role === "admin", "Und der alte ist es nicht mehr");
+
+  // Ohne Stempel bleibt `updatedAt` unberührt — der Broadcast-Pfad wendet einen
+  // fremden Stand an und darf den LWW-Anker nicht verschieben.
+  const ohne = applyFounderHandover(roster, { newFounderId: NEU_G, oldFounderId: ALT_G });
+  ok(ohne.every((m) => m.updatedAt === undefined), "Ohne Stempel wird der LWW-Anker nicht angefasst");
+
+  // Wer die Gründer-Rolle gar nicht trägt, wird nicht herabgestuft — sonst
+  // machte ein falscher `oldFounderId` aus einem beliebigen Mitglied einen Admin.
+  const falsch = applyFounderHandover(roster, { newFounderId: NEU_G, oldFounderId: EINE, stamp: iso(NOW) });
+  ok(falsch.find((m) => m.deviceId === EINE).roles.join(",") === "admin,Hausmeister", "Ein Nicht-Gründer wird durch die Übergabe nicht angefasst");
+  ok(falsch.find((m) => m.deviceId === ALT_G).roles.join(",") === "founder", "…und ein nicht genannter Gründer bleibt, was er ist");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

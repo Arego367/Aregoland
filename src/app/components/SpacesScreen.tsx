@@ -237,6 +237,7 @@ import {
   assignNeedsConfirm,
   addRemovedMember,
   clearRemovedMember,
+  applyFounderHandover,
 } from "@/app/lib/spaces-domain";
 // Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
 // die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
@@ -2421,10 +2422,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           founderId: myId,
           founderLastSeen: new Date(now).toISOString(),
           // `updatedAt` = LWW-Anker des Roster-Merges — beide Rollen-Wechsel stempeln.
-          members: (space.members ?? []).map(m => {
-            if (m.deviceId === myId) return { ...m, role: "founder" as SpaceRole, updatedAt: new Date(now).toISOString() };
-            if (m.deviceId === oldFounderId) return { ...m, role: "admin" as SpaceRole, updatedAt: new Date(now).toISOString() };
-            return m;
+          members: applyFounderHandover(space.members ?? [], {
+            newFounderId: myId, oldFounderId, stamp: new Date(now).toISOString(),
           }),
         };
       });
@@ -5365,10 +5364,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // founderLastSeen und heilt sich erst beim nächsten 6h-Heartbeat.
       founderLastSeen: new Date().toISOString(),
       // `updatedAt` = LWW-Anker des Roster-Merges — beide Rollen-Wechsel stempeln.
-      members: selectedSpace.members.map(m => {
-        if (m.deviceId === toDeviceId) return { ...m, role: "founder" as SpaceRole, updatedAt: new Date().toISOString() };
-        if (m.deviceId === identity.deviceId && m.role === "founder") return { ...m, role: "admin" as SpaceRole, updatedAt: new Date().toISOString() };
-        return m;
+      members: applyFounderHandover(selectedSpace.members, {
+        newFounderId: toDeviceId, oldFounderId: identity.deviceId, stamp: new Date().toISOString(),
       }),
     };
     updateSpace(updated);
@@ -7190,10 +7187,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   founderId: myId,
                   founderLastSeen: new Date().toISOString(),
                   // `updatedAt` = LWW-Anker des Roster-Merges — beide Rollen-Wechsel stempeln.
-                  members: selectedSpace.members.map(m => {
-                    if (m.deviceId === myId) return { ...m, role: "founder" as SpaceRole, updatedAt: new Date().toISOString() };
-                    if (m.deviceId === fd.oldFounderId) return { ...m, role: "admin" as SpaceRole, updatedAt: new Date().toISOString() };
-                    return m;
+                  members: applyFounderHandover(selectedSpace.members, {
+                    newFounderId: myId, oldFounderId: fd.oldFounderId, stamp: new Date().toISOString(),
                   }),
                   founderDeletion: undefined,
                 };

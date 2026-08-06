@@ -628,6 +628,38 @@ export function assignNeedsConfirm(
 }
 
 /**
+ * Gründer-Wechsel im Roster: der neue Gründer trägt danach `['founder']`, der
+ * bisherige `['admin']` — Rolle UND Liste.
+ *
+ * Warum die Liste: `roles` ist die Wahrheit, `normalizeMemberRoles` leitet
+ * `role` bei jedem `loadSpaces` daraus ab. Wer bei der Übergabe nur `role`
+ * setzt, bei dem stehen nach dem nächsten Laden wieder der alte Gründer als
+ * Gründer und der neue als Admin da — während `founderId` längst gewechselt hat.
+ * Der Empfangspfad (`applyRosterRoles`, `space-role-signature.ts`) setzt beides
+ * schon so; die schreibenden Stellen ziehen hier nach, damit lokal dasselbe
+ * steht wie bei den Empfängern.
+ *
+ * Herabgestuft wird nur, wer die Gründer-Rolle wirklich trägt. `stamp` setzt den
+ * LWW-Anker `updatedAt` — weglassen, wo der Aufrufer ihn bewusst nicht anfasst.
+ */
+export function applyFounderHandover<M extends SpaceMember>(
+  members: readonly M[],
+  args: { newFounderId: string; oldFounderId?: string; stamp?: string },
+): M[] {
+  const { newFounderId, oldFounderId, stamp } = args;
+  const stamped = stamp ? { updatedAt: stamp } : {};
+  return members.map(m => {
+    if (m.deviceId === newFounderId) {
+      return { ...m, role: "founder" as SpaceRole, roles: ["founder"], ...stamped };
+    }
+    if (oldFounderId && m.deviceId === oldFounderId && memberHasRole(m, "founder")) {
+      return { ...m, role: "admin" as SpaceRole, roles: ["admin"], ...stamped };
+    }
+    return m;
+  });
+}
+
+/**
  * Normalisiert ein (evtl. aus Sync/Bestand stammendes) Mitglied auf das
  * `roles`-Schema: füllt `roles` aus `role` auf, mappt das Alt-Label `member`
  * auf `guest` (in `role` UND `roles`) und leitet `role` als Primär-Rolle ab.
