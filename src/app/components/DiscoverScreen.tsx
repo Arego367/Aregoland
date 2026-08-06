@@ -154,8 +154,9 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
 
             {/* Verification Toggle */}
             <SettingsCard padding="md">
-              {/* Kein „Premium"-Etikett mehr — Aregoland ist kostenlos, es
-                  gibt keinen Bezahl-Tarif, den dieser Schalter bräuchte. */}
+              {/* Kein „Premium"-Etikett mehr — es gibt keinen Bezahl-Tarif, den
+                  dieser Schalter bräuchte, und die App macht keine Aussage über
+                  Preise (Grundsatz P8). */}
               <SettingRow
                 title={t('discover.verifiedOnly')}
                 checked={requireVerification}

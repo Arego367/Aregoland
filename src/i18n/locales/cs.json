@@ -601,7 +601,6 @@
   "money": {
     "title": "Peníze",
     "introTitle": "Pomoz zaplatit servery",
-    "intro": "Aregoland vybírá jen provozní náklady — žádný zisk, žádná reklama, žádný platební poskytovatel. Tvůj příspěvek dorazí ze 100 % — posíláš platbu přímo na účet, běžně ze své banky.",
     "ibanLabel": "Číslo účtu (IBAN)",
     "copy": "Kopírovat",
     "copied": "Zkopírováno",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Nebezpečná zóna",
     "modulePlaceholderText": "Zde budou brzy nastavení pro {{module}}.",
     "modulePlaceholderWorld": "Svět se buduje. Veřejný modul Aregoland přijde — vizi najdeš v dokumentaci modulu.",
-    "modulePlaceholderMoney": "Peníze přijdou s platbou přes EUDI peněženku. Jakmile bude EU peněženka dostupná na trhu, poběží přes ni v Aregolandu domácí účetnictví a platby v souladu s EU — bez údajů o kreditní kartě, bez třetích stran.",
     "advancedSection": "Pokročilé",
     "dangerZoneMoreInfo": "Více informací o mazání",
     "menschenTabs": "Záložky",
@@ -5189,14 +5187,6 @@
       {
         "q": "Co se stane při ztrátě zařízení bez EUDI?",
         "a": "Bez peněženky EUDI visí tvé AL-ID jen na tom jednom zařízení. Pokud je zařízení pryč a nemáš místní zálohu, je ID pryč — nikdo (ani tým Aregolandu) ho nedokáže obnovit, protože soukromý klíč existoval jen na ztraceném zařízení. Zařízení také nemůžeš «nahlásit jako ukradené», protože by k tomu byla potřeba druhá kotva. Automatické vyčištění po 90 dnech účet sám odstraní. Pro okamžité smazání: napiš e-mail na support@aregoland.de. Poučení: s peněženkou EUDI máš vždy druhou kotvu pro obnovení — bezpečnost proti ztrátě zařízení, ne sledování."
-      },
-      {
-        "q": "Jak funguje automatické mazání při nečinnosti?",
-        "a": "Aregoland se při delší nečinnosti tiše vypne — bez varování přes push nebo e-mail. Dvě pevné lhůty: den 14 bez spuštění aplikace (heartbeat) → automatické obnovení předplatného se vypne. Účet zůstává; můžeš se vrátit, jen předplatné je zrušené. Den 90 bez heartbeatu → úplné smazání jako při ručním «resetu účtu». Při více zařízeních pod stejnou peněženkou EUDI se počítá nejaktivnější zařízení: dokud je jakékoli zařízení dostupné, žádný časovač neběží. Důvod: server tiše zapomíná — žádné notifikační servery, žádné e-mailové připomínky, žádné sledování, kdo kdy co zapomene."
-      },
-      {
-        "q": "Co se stane s mým předplatným, když se účet smaže?",
-        "a": "Při ručním resetu účtu se předplatné okamžitě zruší — automatické obnovení vypnuto, žádný nový pokus o stržení platby. Již probíhající zaplacené období předplatného zůstane otevřené (zaplatil jsi, službu jsi měl), ale po vypršení se neobnoví. Při automatickém vyčištění po dni 14 se vypne jen automatické obnovení — zaplacené období zůstane otevřené pro případ, že se v následujících 76 dnech přece jen vrátíš. Po dni 90 je účet úplně pryč a s ním i předplatné — žádné nesplacené částky. Aregoland zatím nemá napojení na Google Play Billing — předplatná běží přes vlastní server. Jakmile bude Google Play Billing v provozu, zrušení se navíc nahlásí do Google API."
       }
     ],
     "bedienung": {

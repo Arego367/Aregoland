@@ -601,7 +601,6 @@
   "money": {
     "title": "Novac",
     "introTitle": "Pomozi platiti poslužitelje",
-    "intro": "Aregoland ubire samo troškove rada — bez dobiti, bez oglašavanja, bez pružatelja platnih usluga. Tvoj doprinos stiže 100 % — uplaćuješ izravno na račun, sasvim uobičajeno iz svoje banke.",
     "ibanLabel": "Broj računa (IBAN)",
     "copy": "Kopiraj",
     "copied": "Kopirano",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Opasna zona",
     "modulePlaceholderText": "Ovdje uskoro dolaze postavke za {{module}}.",
     "modulePlaceholderWorld": "Svijet je u izgradnji. Javni Aregoland modul dolazi — viziju pronalaziš u dokumentaciji modula.",
-    "modulePlaceholderMoney": "Novac dolazi s plaćanjem putem EUDI novčanika. Čim EU novčanik postane dostupan na tržištu, Aregoland će putem njega voditi kućno knjigovodstvo i plaćanje sukladno EU propisima — bez podataka o kreditnoj kartici, bez trećih pružatelja usluga.",
     "advancedSection": "Napredno",
     "dangerZoneMoreInfo": "Više informacija o brisanju",
     "menschenTabs": "Kartice",
@@ -5189,14 +5187,6 @@
       {
         "q": "Što se događa kod gubitka uređaja bez EUDI?",
         "a": "Bez EUDI novčanika tvoj AL-ID visi samo na tom jednom uređaju. Ako uređaja više nema, a nemaš lokalnu sigurnosnu kopiju, ID je izgubljen — nitko (ni Aregoland tim) ga ne može obnoviti jer je privatni ključ postojao samo na izgubljenom uređaju. Uređaj također ne možeš «prijaviti kao ukraden» jer bi za to bilo potrebno drugo sidro. Automatsko čišćenje nakon 90 dana samo uklanja račun. Za trenutačno brisanje: napiši e-poštu na support@aregoland.de. Pouka: s EUDI novčanikom uvijek imaš drugo sidro za obnovu — sigurnost od gubitka uređaja, ne nadzor."
-      },
-      {
-        "q": "Kako funkcionira automatsko brisanje pri neaktivnosti?",
-        "a": "Aregoland se pri dužoj neaktivnosti tiho isključuje — bez upozorenja putem push obavijesti ili e-pošte. Dva čvrsta roka: dan 14 bez pokretanja aplikacije (heartbeat) → automatsko produženje pretplate se isključuje. Račun ostaje; možeš se vratiti, samo je pretplata otkazana. Dan 90 bez heartbeata → potpuno brisanje kao pri ručnom «ponovnom postavljanju računa». Kod više uređaja pod istim EUDI novčanikom broji se najaktivniji uređaj: dok je bilo koji uređaj dostupan, nijedan brojač ne teče. Razlog: poslužitelj tiho zaboravlja — bez poslužitelja za obavijesti, bez e-mail podsjetnika, bez praćenja tko kada što zaboravi."
-      },
-      {
-        "q": "Što se događa s mojom pretplatom kad se račun izbriše?",
-        "a": "Pri ručnom ponovnom postavljanju računa pretplata se odmah otkazuje — automatsko produženje isključeno, bez novog pokušaja naplate. Već tekuće, plaćeno razdoblje pretplate ostaje otvoreno (platio si, imao si uslugu), ali se nakon isteka ne obnavlja. Kod automatskog čišćenja nakon dana 14 isključuje se samo automatsko produženje — plaćeno razdoblje ostaje otvoreno za slučaj da se ipak vratiš u sljedećih 76 dana. Nakon dana 90 račun je potpuno izbrisan, a s njim i pretplata — bez nepodmirenih iznosa. Aregoland trenutno nema poveznicu s Google Play Billingom — pretplate idu preko vlastitog poslužitelja. Čim Google Play Billing bude dostupan, otkazivanje se dodatno prijavljuje u Google API."
       }
     ],
     "bedienung": {

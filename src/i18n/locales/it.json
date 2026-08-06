@@ -601,7 +601,6 @@
   "money": {
     "title": "Soldi",
     "introTitle": "Aiuta a pagare i server",
-    "intro": "Aregoland incassa solo i costi di gestione — nessun profitto, nessuna pubblicità, nessun fornitore di pagamenti. Il tuo contributo arriva al 100 %: bonifichi direttamente sul conto, in modo del tutto normale dalla tua banca.",
     "ibanLabel": "Numero di conto (IBAN)",
     "copy": "Copia",
     "copied": "Copiato",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Zona pericolosa",
     "modulePlaceholderText": "Qui arriveranno presto le impostazioni per {{module}}.",
     "modulePlaceholderWorld": "Mondo è in costruzione. Il modulo pubblico di Aregoland arriva — trovi la visione nella documentazione del modulo.",
-    "modulePlaceholderMoney": "Soldi arriva con il pagamento tramite il portafoglio EUDI. Non appena il portafoglio UE sarà disponibile sul mercato, Aregoland farà passare da lì la contabilità domestica e il pagamento conforme all'UE — senza dati di carta di credito, senza terze parti.",
     "advancedSection": "Avanzate",
     "dangerZoneMoreInfo": "Più informazioni sull'eliminazione",
     "menschenTabs": "Schede",
@@ -5189,14 +5187,6 @@
       {
         "q": "Cosa succede in caso di perdita del dispositivo senza EUDI?",
         "a": "Senza portafoglio EUDI la tua AL-ID è legata solo a quell'unico dispositivo. Se il dispositivo sparisce e non hai un backup locale, l'ID è perso — nessuno (nemmeno il team di Aregoland) può ripristinarlo, perché la chiave privata esisteva solo sul dispositivo perso. Non puoi nemmeno «segnalare il dispositivo come rubato», perché servirebbe un secondo àncora. La pulizia automatica dopo 90 giorni rimuove l'account da sola. Per un'eliminazione immediata: scrivi un'e-mail a support@aregoland.de. Lezione: con il portafoglio EUDI hai sempre un secondo àncora di ripristino — sicurezza contro la perdita del dispositivo, non sorveglianza."
-      },
-      {
-        "q": "Come funziona l'eliminazione automatica in caso di inattività?",
-        "a": "Aregoland si spegne in silenzio in caso di inattività prolungata — senza avviso via push o e-mail. Due scadenze fisse: giorno 14 senza avvio dell'app (heartbeat) → il rinnovo automatico dell'abbonamento viene disattivato. L'account resta; puoi tornare, è solo l'abbonamento a essere disdetto. Giorno 90 senza heartbeat → eliminazione completa come con la «reimpostazione dell'account» manuale. Con più dispositivi sotto lo stesso portafoglio EUDI conta il dispositivo più attivo: finché un qualsiasi dispositivo è raggiungibile, nessun timer parte. Motivo: il server dimentica in silenzio — nessun server di notifiche, nessun promemoria via e-mail, nessun tracciamento di chi dimentica cosa e quando."
-      },
-      {
-        "q": "Cosa succede al mio abbonamento quando l'account viene eliminato?",
-        "a": "Con la reimpostazione manuale dell'account l'abbonamento viene disdetto subito — rinnovo automatico spento, nessun nuovo tentativo di addebito. Un periodo di abbonamento già in corso e pagato resta valido (hai pagato, hai avuto il servizio), ma alla scadenza non viene rinnovato. Con la pulizia automatica dopo il giorno 14 viene disattivato solo il rinnovo automatico — il periodo pagato resta valido, nel caso in cui nei successivi 76 giorni tu torni comunque. Dopo il giorno 90 l'account è completamente sparito, e con esso l'abbonamento — nessun importo in sospeso. Aregoland attualmente non ha un collegamento con Google Play Billing — gli abbonamenti passano dal server proprio. Appena Google Play Billing sarà attivo, la disdetta verrà segnalata anche all'API di Google."
       }
     ],
     "bedienung": {

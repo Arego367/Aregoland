@@ -601,7 +601,6 @@
   "money": {
     "title": "Dinheiro",
     "introTitle": "Ajuda a pagar os servidores",
-    "intro": "O Aregoland recebe apenas os custos de funcionamento — sem lucro, sem publicidade, sem prestador de pagamentos. A tua contribuição chega a 100 %: transferes diretamente para a conta, normalmente a partir do teu banco.",
     "ibanLabel": "Número de conta (IBAN)",
     "copy": "Copiar",
     "copied": "Copiado",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Zona de perigo",
     "modulePlaceholderText": "Em breve há aqui definições para {{module}}.",
     "modulePlaceholderWorld": "O Mundo está em construção. O módulo público do Aregoland está a chegar — a visão encontras na documentação do módulo.",
-    "modulePlaceholderMoney": "O Dinheiro chega com o pagamento pela carteira EUDI. Assim que a carteira EU estiver disponível no mercado, o Aregoland fará por ela a contabilidade doméstica e o pagamento em conformidade com a UE — sem dados de cartão de crédito, sem terceiros.",
     "advancedSection": "Avançado",
     "dangerZoneMoreInfo": "Mais informações sobre a eliminação",
     "menschenTabs": "Separadores",
@@ -5189,14 +5187,6 @@
       {
         "q": "O que acontece em caso de perda do dispositivo sem EUDI?",
         "a": "Sem carteira EUDI, a tua AL-ID está ligada apenas àquele dispositivo. Se o dispositivo desaparecer e não tiveres uma cópia de segurança local, o ID está perdido — ninguém (nem sequer a equipa do Aregoland) o pode restaurar, porque a chave privada existia apenas no dispositivo perdido. Também não podes «denunciar o dispositivo como roubado», porque para isso seria necessária uma segunda âncora. A limpeza automática ao fim de 90 dias remove a conta sozinha. Para eliminação imediata: envia um e-mail para support@aregoland.de. Lição: com a carteira EUDI tens sempre uma segunda âncora de restauro — segurança contra a perda do dispositivo, não vigilância."
-      },
-      {
-        "q": "Como funciona a eliminação automática por inatividade?",
-        "a": "O Aregoland desliga-se em silêncio em caso de inatividade prolongada — sem aviso por push ou e-mail. Dois prazos fixos: dia 14 sem abrir a app (heartbeat) → a renovação automática da subscrição é desligada. A conta mantém-se; podes voltar, apenas a subscrição foi cancelada. Dia 90 sem heartbeat → eliminação completa como na «reposição da conta» manual. Com vários dispositivos sob a mesma carteira EUDI conta o dispositivo mais ativo: enquanto qualquer dispositivo estiver acessível, nenhum temporizador corre. Motivo: o servidor esquece em silêncio — sem servidores de notificação, sem lembretes por e-mail, sem rastreio de quem esquece o quê e quando."
-      },
-      {
-        "q": "O que acontece à minha subscrição quando a conta é eliminada?",
-        "a": "Na reposição manual da conta, a subscrição é cancelada de imediato — renovação automática desligada, sem nova tentativa de débito. Um período de subscrição já em curso e pago mantém-se aberto (pagaste, tiveste o serviço), mas não é renovado após o fim. Na limpeza automática ao fim do dia 14, apenas a renovação automática é desligada — o período pago mantém-se aberto, caso ainda voltes nos 76 dias seguintes. Passado o dia 90, a conta está completamente eliminada, e a subscrição com ela — sem valores em aberto. O Aregoland atualmente não tem ligação ao Google Play Billing — as subscrições passam pelo servidor próprio. Assim que o Google Play Billing estiver ativo, o cancelamento é adicionalmente comunicado à API da Google."
       }
     ],
     "bedienung": {

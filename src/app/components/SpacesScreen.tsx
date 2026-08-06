@@ -6426,8 +6426,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </div>
             </div>
 
-            {/* Premium-Hinweis: Raum-Abo = 1 €/Monat, 7 Tage Trial. Häuser sind
-                kostenlos → stillgelegt (siehe PAY_ENFORCEMENT_ENABLED). */}
+            {/* Preis-Hinweis zum Raum-Abo — stillgelegt, siehe
+                PAY_ENFORCEMENT_ENABLED. Solange das Flag aus ist, sagt die App
+                nichts darüber, was ein Haus kostet (Grundsatz P8). */}
             {PAY_ENFORCEMENT_ENABLED && (
               <div className="bg-warning-soft border border-warning/30 rounded-xl p-4 flex gap-3">
                 <Sparkles size={20} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
@@ -11733,9 +11734,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   )}
 
                   {/* ━━ Gruppe 4.5: Raum-Abo — nur Gründer ━━
-                      Häuser sind kostenlos → der ganze Abschnitt (Status,
-                      Verlängern-Regler, Einzahlen, Gutschein) ist stillgelegt.
-                      Kommt zurück, sobald PAY_ENFORCEMENT_ENABLED wieder an ist. */}
+                      Stillgelegt: der ganze Abschnitt (Status, Verlängern-
+                      Regler, Einzahlen, Gutschein) hängt an
+                      PAY_ENFORCEMENT_ENABLED und ist aus. Solange das so ist,
+                      steht hier nichts über Preise (Grundsatz P8). */}
                   {PAY_ENFORCEMENT_ENABLED && myRole === "founder" && (() => {
                     const payState = ensureSpacePayState(selectedSpace);
                     const status = effectiveSpacePayStatus(payState);

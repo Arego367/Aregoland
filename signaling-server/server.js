@@ -3450,7 +3450,7 @@ function runMaintenanceTick() {
   // Lebenszeichen wieder an (steht ja noch in der Hand-Liste) → Freigabe
   // ungewollt wiederbelebt. Entfernen einer Freigabe geschieht ausschließlich
   // über die Hand-Liste (Reconcile löscht dann die Zeile).
-  // Auto-Cleanup 14d/180d/365d (Aufgabe 1212, abgelöst 1137c): Inaktivitäts-Fristen
+  // Auto-Cleanup 180d/365d (Aufgabe 1212, abgelöst 1137c): Inaktivitäts-Fristen
   // durchsetzen. EUDI-Gruppen-Ebene wenn EUDI-Hash vorhanden, sonst pro Aregoland-ID.
   // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
   runAutoCleanup1137c().catch((err) => {

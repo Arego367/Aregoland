@@ -601,7 +601,6 @@
   "money": {
     "title": "Pengar",
     "introTitle": "Hjälp till att betala för servrarna",
-    "intro": "Aregoland tar bara in driftskostnaderna — ingen vinst, ingen reklam, ingen betaltjänstleverantör. Ditt bidrag når fram till 100 %: Du överför direkt till kontot, precis som vanligt från din bank.",
     "ibanLabel": "Kontonummer (IBAN)",
     "copy": "Kopiera",
     "copied": "Kopierat",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Farozon",
     "modulePlaceholderText": "Här kommer snart inställningar för {{module}}.",
     "modulePlaceholderWorld": "Värld byggs upp. Den offentliga Aregoland-modulen kommer — visionen hittar du i moduldokumentationen.",
-    "modulePlaceholderMoney": "Pengar kommer med EUDI-wallet-betalning. Så snart EU-plånboken är tillgänglig på marknaden kommer Aregoland att låta hushållsbokföringen och EU-konform betalning gå via den — utan kreditkortsuppgifter, utan tredjepartsleverantörer.",
     "advancedSection": "Avancerat",
     "dangerZoneMoreInfo": "Mer information om radering",
     "menschenTabs": "Flikar",
@@ -5189,14 +5187,6 @@
       {
         "q": "Vad händer vid enhetsförlust utan EUDI?",
         "a": "Utan EUDI-wallet hänger din AL-ID bara på den ena enheten. Är enheten borta och du inte har någon lokal säkerhetskopia är ID:n borta — ingen (inte heller Aregoland-teamet) kan återställa den, eftersom den privata nyckeln bara fanns på den förlorade enheten. Du kan inte heller «anmäla enheten som stulen», eftersom det skulle kräva ett andra ankare. Automatisk uppstädning efter 90 dagar tar bort kontot av sig själv. För omedelbar radering: skicka ett e-postmeddelande till support@aregoland.de. Lärdom: med EUDI-wallet har du alltid ett andra återställningsankare — säkerhet mot enhetsförlust, inte övervakning."
-      },
-      {
-        "q": "Hur fungerar den automatiska raderingen vid inaktivitet?",
-        "a": "Aregoland stänger av sig tyst vid längre inaktivitet — utan varning via push eller e-post. Två fasta frister: dag 14 utan att appen öppnas (heartbeat) → automatisk förnyelse av abonnemanget stängs av. Kontot blir kvar; du kan komma tillbaka, abonnemanget är bara uppsagt. Dag 90 utan heartbeat → fullständig radering som vid manuell «återställ konto». Med flera enheter under samma EUDI-wallet räknas den mest aktiva enheten: så länge någon enhet är nåbar går ingen timer. Skäl: servern glömmer tyst — inga aviseringsservrar, inga e-postpåminnelser, ingen spårning av vem som glömmer vad när."
-      },
-      {
-        "q": "Vad händer med mitt abonnemang när kontot raderas?",
-        "a": "Vid manuell kontoåterställning sägs abonnemanget upp direkt — automatisk förnyelse av, inget nytt debiteringsförsök. En redan pågående, betald abonnemangsperiod förblir öppen (du har betalat, du hade tjänsten) men förnyas inte efter att den löpt ut. Vid den automatiska uppstädningen efter dag 14 stängs bara den automatiska förnyelsen av — den betalda perioden förblir öppen, om du ändå kommer tillbaka inom de närmaste 76 dagarna. Efter dag 90 är kontot helt borta, och abonnemanget med det — inga utestående belopp längre. Aregoland har för närvarande ingen Google Play Billing-koppling — abonnemang går via den egna servern. Så snart Google Play Billing är live meddelas avbokningen även till Google-API:et."
       }
     ],
     "bedienung": {

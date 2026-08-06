@@ -601,7 +601,6 @@
   "money": {
     "title": "Argent",
     "introTitle": "Aide à payer les serveurs",
-    "intro": "Aregoland ne perçoit que les frais de fonctionnement — pas de bénéfice, pas de publicité, pas de prestataire de paiement. Ta contribution arrive à 100 % : tu vires directement sur le compte, tout à fait normalement depuis ta banque.",
     "ibanLabel": "Numéro de compte (IBAN)",
     "copy": "Copier",
     "copied": "Copié",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Zone dangereuse",
     "modulePlaceholderText": "Les réglages pour {{module}} arriveront bientôt ici.",
     "modulePlaceholderWorld": "Monde est en construction. Le module public d'Aregoland arrive — tu trouves la vision dans la documentation du module.",
-    "modulePlaceholderMoney": "Argent arrivera avec le paiement par le portefeuille EUDI. Dès que le portefeuille EU sera disponible sur le marché, Aregoland fera passer par là la comptabilité du foyer et le paiement conforme à l'UE — sans données de carte de crédit, sans tiers.",
     "advancedSection": "Avancé",
     "dangerZoneMoreInfo": "Plus d'infos sur la suppression",
     "menschenTabs": "Onglets",
@@ -5189,14 +5187,6 @@
       {
         "q": "Que se passe-t-il en cas de perte de l'appareil sans EUDI ?",
         "a": "Sans portefeuille EUDI, ton AL-ID ne dépend que de cet unique appareil. Si l'appareil est perdu et que tu n'as pas de sauvegarde locale, l'ID est perdu — personne (pas même l'équipe Aregoland) ne peut la restaurer, car la clé privée n'existait que sur l'appareil perdu. Tu ne peux pas non plus « signaler l'appareil comme volé », car cela nécessiterait un second ancrage. Le nettoyage automatique après 90 jours retire le compte automatiquement. Pour une suppression immédiate : écris un e-mail à support@aregoland.de. Leçon : avec le portefeuille EUDI, tu as toujours un second ancrage de récupération — une sécurité contre la perte de l'appareil, pas de la surveillance."
-      },
-      {
-        "q": "Comment fonctionne la suppression automatique en cas d'inactivité ?",
-        "a": "Aregoland s'éteint en silence après une inactivité prolongée — sans avertissement par push ni par e-mail. Deux délais fixes : jour 14 sans ouverture de l'application (battement) → le renouvellement automatique de l'abonnement est désactivé. Le compte reste ; tu peux revenir, l'abonnement est seulement résilié. Jour 90 sans battement → suppression complète, comme lors de la « réinitialisation du compte » manuelle. Avec plusieurs appareils sous le même portefeuille EUDI, c'est l'appareil le plus actif qui compte : tant qu'un appareil est joignable, aucun minuteur ne tourne. Raison : le serveur oublie en silence — pas de serveurs de notification, pas de rappels par e-mail, aucun suivi de qui oublie quoi et quand."
-      },
-      {
-        "q": "Que devient mon abonnement quand le compte est supprimé ?",
-        "a": "Lors de la réinitialisation manuelle du compte, l'abonnement est résilié immédiatement — renouvellement automatique désactivé, pas de nouvelle tentative de prélèvement. Une période d'abonnement déjà en cours et payée reste ouverte (tu as payé, tu as eu le service), mais n'est pas renouvelée à son terme. Lors du nettoyage automatique après le jour 14, seul le renouvellement automatique est désactivé — la période payée reste ouverte au cas où tu reviendrais dans les 76 jours suivants. Après le jour 90, le compte disparaît complètement, et l'abonnement avec — plus aucun montant en attente. Aregoland n'a actuellement pas d'intégration avec la facturation Google Play — les abonnements passent par le serveur propre. Dès que la facturation Google Play sera active, la résiliation sera en plus signalée à l'API de Google."
       }
     ],
     "bedienung": {

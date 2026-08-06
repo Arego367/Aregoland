@@ -21,7 +21,9 @@ const MODULE_CONFIG: Record<ModuleSettingsId, ModuleConfig> = {
   spaces:    { labelKey: "dashboard.spacesLabel", icon: LayoutGrid,   iconBg: "bg-icon-amber-soft",  iconColor: "text-icon-amber" },
   world:     { labelKey: "dashboard.world",     icon: Globe,          iconBg: "bg-icon-green-soft",  iconColor: "text-icon-green",  bodyKey: "settings.modulePlaceholderWorld", comingSoon: true },
   discover:  { labelKey: "dashboard.discover",  icon: HeartHandshake, iconBg: "bg-icon-indigo-soft", iconColor: "text-icon-indigo" },
-  money:     { labelKey: "dashboard.pay",       icon: Euro,           iconBg: "bg-icon-green-soft",  iconColor: "text-icon-green",  bodyKey: "settings.modulePlaceholderMoney", comingSoon: true },
+  // Geld ohne BALD-Schildchen: der Bereich wird zurzeit nicht weitergebaut und
+  // wie es weitergeht ist offen (Grundsatz P8) — „bald" wäre eine Zusage.
+  money:     { labelKey: "dashboard.pay",       icon: Euro,           iconBg: "bg-icon-green-soft",  iconColor: "text-icon-green",  bodyKey: "money.devPausedNotice" },
   cloud:     { labelKey: "dashboard.cloud",     icon: Cloud,          iconBg: "bg-icon-teal-soft",   iconColor: "text-icon-teal" },
 };
 

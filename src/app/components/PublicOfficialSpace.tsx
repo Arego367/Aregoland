@@ -213,9 +213,8 @@ export default function PublicOfficialSpace() {
                   <Heart size={14} className="text-accent" aria-hidden="true" /> Projekt unterstützen
                 </h3>
                 <p className="text-sm text-fg-muted leading-relaxed mb-2">
-                  Aregoland ist und bleibt für 1€ pro Monat nutzbar — kein Datenhunger, keine Werbung, keine Kompromisse.
-                  Wenn du die Entwicklung zusätzlich unterstützen möchtest, freue ich mich sehr über deinen freiwilligen
-                  Beitrag.
+                  Kein Datenhunger, keine Werbung, keine Kompromisse. Wenn du die Entwicklung unterstützen möchtest,
+                  freue ich mich sehr über deinen freiwilligen Beitrag.
                 </p>
                 <p className="text-sm text-fg-muted leading-relaxed">
                   Den freiwilligen Beitrag kannst du in der App im Bereich „Geld" leisten.

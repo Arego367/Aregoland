@@ -601,7 +601,6 @@
   "money": {
     "title": "Denar",
     "introTitle": "Pomagaj plačati strežnike",
-    "intro": "Aregoland pobira le stroške delovanja — brez dobička, brez oglasov, brez ponudnika plačil. Tvoj prispevek prispe 100-odstotno: nakažeš neposredno na račun, povsem običajno prek svoje banke.",
     "ibanLabel": "Številka računa (IBAN)",
     "copy": "Kopiraj",
     "copied": "Kopirano",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Nevarno območje",
     "modulePlaceholderText": "Tukaj bodo kmalu nastavitve za {{module}}.",
     "modulePlaceholderWorld": "Svet je v izgradnji. Javni modul Aregoland prihaja — vizijo najdeš v dokumentaciji modula.",
-    "modulePlaceholderMoney": "Denar pride s plačilom prek denarnice EUDI. Takoj ko bo denarnica EU na voljo na trgu, bo Aregoland prek nje izvajal gospodinjsko knjigovodstvo in plačila, skladna z EU — brez podatkov kreditne kartice, brez tretjih ponudnikov.",
     "advancedSection": "Napredno",
     "dangerZoneMoreInfo": "Več informacij o brisanju",
     "menschenTabs": "Zavihki",
@@ -5189,14 +5187,6 @@
       {
         "q": "Kaj se zgodi ob izgubi naprave brez EUDI?",
         "a": "Brez denarnice EUDI je tvoj AL-ID vezan samo na tisto eno napravo. Če naprave ni več in nimaš lokalne varnostne kopije, je ID izgubljen — nihče (tudi ekipa Aregolanda ne) ga ne more obnoviti, ker je zasebni ključ obstajal samo na izgubljeni napravi. Naprave tudi ne moreš «prijaviti kot ukradene», ker bi bilo za to potrebno drugo sidro. Samodejno čiščenje po 90 dneh račun samo odstrani. Za takojšen izbris: napiši e-pošto na support@aregoland.de. Nauk: z denarnico EUDI imaš vedno drugo sidro za obnovitev — varnost pred izgubo naprave, ne nadzor."
-      },
-      {
-        "q": "Kako deluje samodejno brisanje ob nedejavnosti?",
-        "a": "Aregoland se ob daljši nedejavnosti tiho izklopi — brez opozorila prek potiska ali e-pošte. Dva stalna roka: dan 14 brez zagona aplikacije (heartbeat) → samodejno podaljševanje naročnine se izklopi. Račun ostane; lahko se vrneš, samo naročnina je preklicana. Dan 90 brez heartbeata → popoln izbris kot pri ročni «ponastavitvi računa». Pri več napravah pod isto denarnico EUDI se šteje najbolj dejavna naprava: dokler je katera koli naprava dosegljiva, noben časovnik ne teče. Razlog: strežnik tiho pozablja — brez strežnikov za obvestila, brez e-poštnih opomnikov, brez sledenja, kdo kdaj kaj pozabi."
-      },
-      {
-        "q": "Kaj se zgodi z mojo naročnino, ko se račun izbriše?",
-        "a": "Pri ročni ponastavitvi računa se naročnina takoj prekliče — samodejno podaljševanje izklopljeno, brez novega poskusa bremenitve. Že tekoče, plačano obdobje naročnine ostane odprto (plačal si, storitev si imel), a se po poteku ne obnovi. Pri samodejnem čiščenju po dnevu 14 se izklopi samo samodejno podaljševanje — plačano obdobje ostane odprto, če bi se v naslednjih 76 dneh vseeno vrnil. Po dnevu 90 je račun popolnoma izbrisan, z njim tudi naročnina — brez neporavnanih zneskov. Aregoland trenutno nima povezave z Google Play Billing — naročnine tečejo prek lastnega strežnika. Takoj ko bo Google Play Billing na voljo, bo preklic dodatno sporočen v Google API."
       }
     ],
     "bedienung": {

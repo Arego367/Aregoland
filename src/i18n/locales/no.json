@@ -601,7 +601,6 @@
   "money": {
     "title": "Penger",
     "introTitle": "Hjelp til med å betale for serverne",
-    "intro": "Aregoland tar bare inn driftskostnadene — ingen fortjeneste, ingen reklame, ingen betalingsformidler. Bidraget ditt kommer 100 % frem: Du overfører direkte til kontoen, helt vanlig fra banken din.",
     "ibanLabel": "Kontonummer (IBAN)",
     "copy": "Kopier",
     "copied": "Kopiert",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Faresone",
     "modulePlaceholderText": "Her kommer snart innstillinger for {{module}}.",
     "modulePlaceholderWorld": "Verden er under oppbygging. Den offentlige Aregoland-modulen kommer — visjonen finner du i modul-dokumentasjonen.",
-    "modulePlaceholderMoney": "Penger kommer med EUDI-lommebok-betaling. Så snart EU-lommeboken er tilgjengelig i markedet, lar Aregoland husholdnings-regnskapet og EU-konform betaling gå gjennom den — uten kredittkort-data, uten tredjeparter.",
     "advancedSection": "Avansert",
     "dangerZoneMoreInfo": "Mer info om sletting",
     "menschenTabs": "Faner",
@@ -5189,14 +5187,6 @@
       {
         "q": "Hva skjer ved tap av enhet uten EUDI?",
         "a": "Uten EUDI-wallet henger AL-ID-en din bare på den ene enheten. Er enheten borte og du ikke har en lokal sikkerhetskopi, er ID-en borte — ingen (heller ikke Aregoland-teamet) kan gjenopprette den, fordi den private nøkkelen bare fantes på den tapte enheten. Du kan heller ikke «melde enheten stjålet», fordi det ville kreve et annet anker. Automatisk opprydding etter 90 dager rydder bort kontoen av seg selv. For umiddelbar sletting: send en e-post til support@aregoland.de. Lærdom: med EUDI-wallet har du alltid et annet gjenopprettingsanker — sikkerhet mot tap av enhet, ikke overvåking."
-      },
-      {
-        "q": "Hvordan fungerer den automatiske slettingen ved inaktivitet?",
-        "a": "Aregoland slår seg stille av ved lengre inaktivitet — uten varsel via push eller e-post. To faste frister: dag 14 uten å åpne appen (heartbeat) → automatisk fornyelse av abonnementet slås av. Kontoen blir værende; du kan komme tilbake, bare abonnementet er sagt opp. Dag 90 uten heartbeat → fullstendig sletting som ved manuell «tilbakestill konto». Med flere enheter under samme EUDI-wallet teller den mest aktive enheten: så lenge en enhet er tilgjengelig, går ingen timer. Grunn: serveren glemmer stille — ingen varslingsservere, ingen e-postpåminnelser, ingen sporing av hvem som glemmer hva når."
-      },
-      {
-        "q": "Hva skjer med abonnementet mitt når kontoen slettes?",
-        "a": "Ved manuell kontotilbakestilling sies abonnementet opp med en gang — automatisk fornyelse av, ingen nytt trekkforsøk. En allerede pågående, betalt abonnementsperiode blir stående åpen (du har betalt, du hadde tjenesten), men fornyes ikke etter utløp. Ved den automatiske oppryddingen etter dag 14 slås bare den automatiske fornyelsen av — den betalte perioden blir stående åpen, i tilfelle du likevel kommer tilbake i løpet av de neste 76 dagene. Etter dag 90 er kontoen helt borte, og abonnementet med den — ingen utestående beløp mer. Aregoland har foreløpig ingen Google Play Billing-kobling — abonnementer går via den egen serveren. Så snart Google Play Billing er live, meldes avbestillingen også til Google-API-et."
       }
     ],
     "bedienung": {

@@ -5,14 +5,16 @@
  * Standard-Überweisung per GiroCode/EPC-QR + Copy-Paste von Empfänger, IBAN
  * und Verwendungszweck, damit jeder Euro zu 100 % ankommt.
  *
- * Aregoland ist kostenlos — es gibt kein Abo, keine Sperre und keine
- * Lastschrift. Nichts wird von hier aus abgebucht: der Nutzer überweist selbst
- * in seiner Banking-App, oder er lässt es. IBAN und QR-Code sind echt.
+ * Der Bildschirm sagt NICHTS darüber, was Aregoland kostet oder kosten wird
+ * (Grundsatz P8) — er zeigt nur die Konto-Nummer und den freiwilligen Weg
+ * dorthin. Es gibt keine Sperre und keine Lastschrift; nichts wird von hier
+ * aus abgebucht: der Nutzer überweist selbst in seiner Banking-App, oder er
+ * lässt es. IBAN und QR-Code sind echt.
  *
  * KEINE Personen-Kennung im Verwendungszweck. Früher stand dort die AL-ID des
- * Spenders — ein Rest aus der Abo-Zeit, als eine Einzahlung einem Konto
- * zugeordnet werden musste. Das Abo ist weg, also hat die Kennung dort nichts
- * mehr verloren: sie läge sonst dauerhaft bei zwei Banken neben Klarnamen und
+ * Spenders — ein Rest aus der Zeit, als eine Einzahlung einem Konto zugeordnet
+ * werden musste. Diese Zuordnung gibt es nicht mehr, also hat die Kennung dort
+ * nichts mehr verloren: sie läge sonst dauerhaft bei zwei Banken neben Klarnamen und
  * Kontonummer, und der Spender bekäme sie nie wieder aus dem Bankverkehr
  * heraus. Zusätzlich soll eine Spende erkennbar nichts bewirken — sonst greift
  * Googles Ausnahme von der Bezahl-System-Pflicht nicht mehr.
@@ -22,7 +24,7 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Euro, Copy, Check, Server } from "lucide-react";
+import { Euro, Copy, Check, Server, Info } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import QrCodeTile from "./QrCodeTile";
@@ -170,6 +172,13 @@ export default function MoneyScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               wer sie zum Überweisen abliest, soll wissen, ob er auf einem
               bestätigten Gerät sitzt. */}
           <DeviceConfirmBanner />
+
+          {/* Stand des Bereichs, bevor irgendetwas anderes kommt: hier wird
+              gerade nicht weitergebaut. Neutraler Ton — eine Einordnung, kein
+              Hinweis, den man befolgen müsste. */}
+          <NoticeBox tone="info" icon={<Info size={14} />}>
+            {t("money.devPausedNotice")}
+          </NoticeBox>
 
           {/* Freiwilligkeit ganz oben — niemand muss hier etwas tun. */}
           <NoticeBox tone="accent">

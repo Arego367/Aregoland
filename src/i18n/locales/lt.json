@@ -601,7 +601,6 @@
   "money": {
     "title": "Pinigai",
     "introTitle": "Padėkite apmokėti serverius",
-    "intro": "Aregoland renka tik veiklos išlaidas — jokio pelno, jokios reklamos, jokio mokėjimų paslaugų teikėjo. Jūsų įnašas pasiekia adresatą 100 % — pervedate tiesiai į sąskaitą, kaip įprasta iš savo banko.",
     "ibanLabel": "Sąskaitos numeris (IBAN)",
     "copy": "Kopijuoti",
     "copied": "Nukopijuota",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Pavojinga zona",
     "modulePlaceholderText": "Čia netrukus atsiras {{module}} nustatymai.",
     "modulePlaceholderWorld": "Pasaulis dar kuriamas. Netrukus atsiras viešasis Aregoland modulis — viziją rasite modulio dokumentacijoje.",
-    "modulePlaceholderMoney": "Pinigų modulis atsiras kartu su EUDI piniginės mokėjimais. Kai tik ES piniginė bus prieinama rinkoje, Aregoland per ją leis tvarkyti namų ūkio apskaitą ir ES reikalavimus atitinkančius mokėjimus — be kreditinės kortelės duomenų, be trečiųjų šalių paslaugų.",
     "advancedSection": "Išplėstiniai",
     "dangerZoneMoreInfo": "Daugiau informacijos apie trynimą",
     "menschenTabs": "Skirtukai",
@@ -5189,14 +5187,6 @@
       {
         "q": "Kas atsitinka praradus įrenginį be EUDI?",
         "a": "Be EUDI piniginės jūsų AL-ID priklauso tik nuo vieno įrenginio. Jei įrenginys dingsta, o vietinės atsarginės kopijos neturite, ID prarandamas — niekas (net Aregoland komanda) negali jo atkurti, nes privatusis raktas egzistavo tik prarastame įrenginyje. Įrenginio taip pat negalite „pažymėti kaip pavogto“, nes tam reikėtų antrojo inkaro. Automatinis išvalymas po 90 dienų paskyrą pašalina automatiškai. Jei norite ištrinti nedelsiant, parašykite el. laišką adresu support@aregoland.de. Pamoka: turėdami EUDI piniginę visada turite antrąjį atkūrimo inkarą — tai apsauga nuo įrenginio praradimo, o ne sekimo priemonė."
-      },
-      {
-        "q": "Kaip veikia automatinis ištrynimas esant neaktyvumui?",
-        "a": "Ilgesnį laiką trunkant neaktyvumui, Aregoland tyliai išjungia paskyrą — be jokio įspėjimo push pranešimu ar el. laišku. Du fiksuoti terminai: 14-oji diena be programėlės paleidimo (heartbeat) → išjungiamas prenumeratos automatinis pratęsimas. Paskyra išlieka; galite grįžti, tiesiog prenumerata atšaukta. 90-oji diena be heartbeat signalo → visiškas ištrynimas, taip pat, kaip ir rankiniu būdu pasirinkus „nustatyti paskyrą iš naujo“. Kai naudojami keli įrenginiai su ta pačia EUDI pinigine, skaičiuojamas aktyviausias įrenginys: kol pasiekiamas bent vienas įrenginys, laikmatis neveikia. Priežastis: serveris pamiršta tyliai — nėra pranešimų serverio, jokių priminimų el. paštu, jokio sekimo, kas kada ką pamiršta."
-      },
-      {
-        "q": "Kas atsitinka su mano prenumerata, kai paskyra ištrinama?",
-        "a": "Rankiniu būdu nustatant paskyrą iš naujo, prenumerata iškart nutraukiama — automatinis pratęsimas išjungiamas, jokio naujo nurašymo bandymo. Jau vykstantis, apmokėtas prenumeratos laikotarpis lieka galioti (jūs sumokėjote, jūs gavote paslaugą), tačiau pasibaigus nebeatnaujinamas. Automatinio išvalymo metu po 14-os dienos išjungiamas tik automatinis pratęsimas — apmokėtas laikotarpis lieka galioti, jei per artimiausias 76 dienas vis dėlto sugrįžtumėte. Po 90-os dienos paskyra visiškai dingsta, taigi ir prenumerata — jokių neapmokėtų sumų nebelieka. Aregoland šiuo metu neturi Google Play Billing integracijos — prenumeratos tvarkomos per nuosavą serverį. Kai tik Google Play Billing pradės veikti, atšaukimas papildomai bus perduodamas ir Google API."
       }
     ],
     "bedienung": {

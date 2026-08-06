@@ -623,7 +623,6 @@
   "money": {
     "title": "Money",
     "introTitle": "Help pay for the servers",
-    "intro": "Aregoland costs you nothing — no subscription, no ads, no payment provider. If you'd like to, you can chip in for the server costs. Your contribution arrives in full: you transfer it straight to the account, just like a normal bank transfer.",
     "qrAria": "Transfer code (GiroCode) for a donation",
     "qrCaption": "Transfer code (GiroCode). Many banking apps can read it and fill in the transfer for you — you decide the amount yourself.",
     "ibanLabel": "Account number (IBAN)",
@@ -636,7 +635,6 @@
     "copyPurposeAria": "Copy reference",
     "copiedIban": "Account number copied",
     "copiedPurpose": "Reference copied",
-    "voluntaryNotice": "Voluntary — you don't have to pay anything. Aregoland stays free as long as the server costs are covered. If one day they aren't, a subscription will follow — until then nothing changes for you.",
     "purposeValue": "Donation",
     "recipientLabel": "Recipient",
     "recipientHint": "This is the account holder. The name has to appear exactly like this in your transfer, otherwise your bank will warn you that it doesn't match the account.",
@@ -2111,7 +2109,6 @@
     "groupDangerZone": "Danger Zone",
     "modulePlaceholderText": "Settings for {{module}} are coming here soon.",
     "modulePlaceholderWorld": "World is being built. The public Aregoland module is coming — you'll find the vision in the module docs.",
-    "modulePlaceholderMoney": "Money comes with EUDI Wallet payment. As soon as the EU Wallet is available on the market, Aregoland will run household bookkeeping and EU-compliant payment through it — no credit card details, no third parties.",
     "advancedSection": "Advanced",
     "dangerZoneMoreInfo": "More info on deleting",
     "menschenTabs": "Tabs",
@@ -3892,7 +3889,6 @@
     "officialAboutBackgroundP1": "Aregoland grew out of a simple question: why isn't there an app you can truly trust?",
     "officialAboutBackgroundP2": "As a single father of two daughters in primary school, I wanted to create a place where families can communicate safely with one another — without data hunger, without addictive algorithms, without compromising on privacy. Aregoland is not a startup. It is a project born of conviction, built in the evening hours alongside a full-time job.",
     "officialAboutSupportTitle": "Support the project",
-    "officialAboutSupportText": "Aregoland is free — no data hunger, no ads, no compromises. It stays free as long as I can cover the server costs, which is what voluntary donations help with. But nobody has to.",
     "officialAboutSupportButton": "Go to the Money section",
     "officialNewsEmpty": "No news at the moment.",
     "officialTabOverview": "Aregoland",
@@ -5243,14 +5239,6 @@
       {
         "q": "What happens if I lose my device without EUDI?",
         "a": "Without an EUDI wallet, your AL-ID is tied to that one device only. If the device is gone and you have no local backup, the ID is gone — no one (not even the Aregoland team) can restore it, because the private key only existed on the lost device. You also can't „report it as stolen\", because that would require a second anchor. Auto-cleanup after 90 days removes the account automatically. For immediate deletion: send an email to support@aregoland.de. Lesson: with an EUDI wallet you always have a second recovery anchor — security against device loss, not surveillance."
-      },
-      {
-        "q": "How does automatic deletion on inactivity work?",
-        "a": "After prolonged inactivity, Aregoland shuts down quietly — without warning by push or email. Two fixed deadlines: day 14 without an app start (heartbeat) → subscription auto-renewal is switched off. The account stays; you can come back, only the subscription is cancelled. Day 90 without a heartbeat → full deletion like a manual „reset account\". With several devices under the same EUDI wallet, the most active device counts: as long as any device is reachable, no timer runs. Reasoning: the server forgets quietly — no notification servers, no email reminders, no tracking of who forgets what and when."
-      },
-      {
-        "q": "What happens to my subscription when the account is deleted?",
-        "a": "On a manual account reset, the subscription is cancelled immediately — auto-renewal off, no new billing attempt. An already running, paid subscription period stays open (you paid, you had the service), but won't be renewed after it ends. On auto-cleanup after day 14, only auto-renewal is switched off — the paid period stays open in case you come back within the next 76 days. After day 90 the account is completely gone, and so is the subscription — no outstanding amounts. Aregoland currently has no Google Play Billing integration — subscriptions run via our own server. Once Google Play Billing is live, the cancellation is additionally reported to the Google API."
       }
     ],
     "bedienung": {

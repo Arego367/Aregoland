@@ -601,7 +601,6 @@
   "money": {
     "title": "Geld",
     "introTitle": "Help mee om de servers te betalen",
-    "intro": "Aregoland int alleen de bedrijfskosten — geen winst, geen reclame, geen betaaldienstverlener. Jouw bijdrage komt voor 100 % aan: je maakt het rechtstreeks over naar de rekening, gewoon vanuit je bank.",
     "ibanLabel": "Rekeningnummer (IBAN)",
     "copy": "Kopiëren",
     "copied": "Gekopieerd",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Gevarenzone",
     "modulePlaceholderText": "Hier komen binnenkort instellingen voor {{module}}.",
     "modulePlaceholderWorld": "Wereld is in opbouw. De openbare Aregoland-module komt eraan — de visie vind je in de moduledocumentatie.",
-    "modulePlaceholderMoney": "Geld komt met de EUDI-wallet-betaling. Zodra de EU-wallet op de markt beschikbaar is, laat Aregoland de huishoudboekhouding en EU-conforme betaling daarover lopen — zonder creditcardgegevens, zonder derde partijen.",
     "advancedSection": "Geavanceerd",
     "dangerZoneMoreInfo": "Meer info over verwijderen",
     "menschenTabs": "Tabbladen",
@@ -5189,14 +5187,6 @@
       {
         "q": "Wat gebeurt er bij verlies van het apparaat zonder EUDI?",
         "a": "Zonder EUDI-wallet hangt je AL-ID alleen aan dat ene apparaat. Is het apparaat weg en heb je geen lokale back-up, dan is de ID weg — niemand (ook het Aregoland-team niet) kan hem herstellen, want de privésleutel bestond alleen op het verloren apparaat. Je kunt het apparaat ook niet «als gestolen melden», omdat daarvoor een tweede anker nodig zou zijn. Automatische opschoning na 90 dagen ruimt het account vanzelf op. Voor onmiddellijke verwijdering: stuur een e-mail naar support@aregoland.de. Les: met de EUDI-wallet heb je altijd een tweede herstelanker — veiligheid tegen apparaatverlies, geen toezicht."
-      },
-      {
-        "q": "Hoe werkt de automatische verwijdering bij inactiviteit?",
-        "a": "Aregoland schakelt bij langere inactiviteit stil uit — zonder waarschuwing via push of e-mail. Twee vaste termijnen: dag 14 zonder de app te openen (heartbeat) → automatische verlenging van het abonnement wordt uitgeschakeld. Het account blijft; je kunt terugkomen, alleen het abonnement is opgezegd. Dag 90 zonder heartbeat → volledige verwijdering zoals bij het handmatige «account resetten». Bij meerdere apparaten onder dezelfde EUDI-wallet telt het actiefste apparaat: zolang een apparaat bereikbaar is, loopt er geen timer. Reden: de server vergeet stil — geen notificatieservers, geen e-mailherinneringen, geen tracking van wie wat wanneer vergeet."
-      },
-      {
-        "q": "Wat gebeurt er met mijn abonnement als het account wordt verwijderd?",
-        "a": "Bij het handmatig resetten van het account wordt het abonnement meteen opgezegd — automatische verlenging uit, geen nieuwe afschrijvingspoging. Een reeds lopende, betaalde abonnementsperiode blijft open (je hebt betaald, je had de service), maar wordt na afloop niet verlengd. Bij de automatische opschoning na dag 14 wordt alleen de automatische verlenging uitgeschakeld — de betaalde periode blijft open, voor het geval je in de volgende 76 dagen toch nog terugkomt. Na dag 90 is het account volledig weg, en het abonnement daarmee ook — geen openstaande bedragen meer. Aregoland heeft momenteel geen koppeling met Google Play Billing — abonnementen lopen via de eigen server. Zodra Google Play Billing live is, wordt de opzegging ook aan de Google-API gemeld."
       }
     ],
     "bedienung": {

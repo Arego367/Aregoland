@@ -601,7 +601,6 @@
   "money": {
     "title": "Bani",
     "introTitle": "Ajută la plata serverelor",
-    "intro": "Aregoland strânge doar costurile de funcționare — fără profit, fără reclame, fără furnizor de plăți. Contribuția ta ajunge 100% la destinație: transferi direct în cont, normal, de la banca ta.",
     "ibanLabel": "Număr de cont (IBAN)",
     "copy": "Copiază",
     "copied": "Copiat",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Zonă periculoasă",
     "modulePlaceholderText": "Aici vor apărea în curând setările pentru {{module}}.",
     "modulePlaceholderWorld": "Lume este în construcție. Modulul public Aregoland urmează să vină — viziunea o găsești în documentația modulului.",
-    "modulePlaceholderMoney": "Bani vine odată cu plata prin portofelul EUDI. De îndată ce portofelul UE va fi disponibil pe piață, Aregoland va derula prin el contabilitatea gospodăriei și plățile conforme UE — fără date de card de credit, fără furnizori terți.",
     "advancedSection": "Avansat",
     "dangerZoneMoreInfo": "Mai multe informații despre ștergere",
     "menschenTabs": "File",
@@ -5189,14 +5187,6 @@
       {
         "q": "Ce se întâmplă la pierderea dispozitivului fără EUDI?",
         "a": "Fără portofel EUDI, AL-ID-ul tău depinde doar de acel dispozitiv. Dacă dispozitivul dispare și nu ai o copie de rezervă locală, ID-ul este pierdut — nimeni (nici măcar echipa Aregoland) nu îl poate restaura, deoarece cheia privată exista doar pe dispozitivul pierdut. Nici nu poți «raporta dispozitivul ca furat», pentru că ar fi nevoie de o a doua ancoră. Curățarea automată după 90 de zile elimină contul de la sine. Pentru ștergere imediată: trimite un e-mail la support@aregoland.de. Lecția: cu portofelul EUDI ai mereu o a doua ancoră de restaurare — siguranță împotriva pierderii dispozitivului, nu supraveghere."
-      },
-      {
-        "q": "Cum funcționează ștergerea automată la inactivitate?",
-        "a": "Aregoland se oprește în tăcere la inactivitate prelungită — fără avertisment prin push sau e-mail. Două termene fixe: ziua 14 fără pornirea aplicației (heartbeat) → reînnoirea automată a abonamentului este oprită. Contul rămâne; poți reveni, doar abonamentul este anulat. Ziua 90 fără heartbeat → ștergere completă ca la «resetarea contului» manuală. Cu mai multe dispozitive sub același portofel EUDI contează dispozitivul cel mai activ: cât timp orice dispozitiv este accesibil, niciun cronometru nu rulează. Motiv: serverul uită în tăcere — fără servere de notificare, fără mementouri prin e-mail, fără urmărirea cine uită ce și când."
-      },
-      {
-        "q": "Ce se întâmplă cu abonamentul meu când contul este șters?",
-        "a": "La resetarea manuală a contului, abonamentul este anulat imediat — reînnoire automată oprită, fără o nouă încercare de debitare. O perioadă de abonament deja în curs și plătită rămâne deschisă (ai plătit, ai avut serviciul), dar nu este reînnoită după expirare. La curățarea automată după ziua 14, doar reînnoirea automată este oprită — perioada plătită rămâne deschisă, în caz că totuși revii în următoarele 76 de zile. După ziua 90, contul este complet șters, iar abonamentul odată cu el — fără sume restante. Aregoland nu are momentan o conectare la Google Play Billing — abonamentele trec prin serverul propriu. Imediat ce Google Play Billing este activ, anularea este comunicată suplimentar către API-ul Google."
       }
     ],
     "bedienung": {

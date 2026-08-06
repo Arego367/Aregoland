@@ -659,7 +659,7 @@
   "money": {
     "title": "Geld",
     "introTitle": "Hilf mit, die Server zu zahlen",
-    "intro": "Aregoland kostet dich nichts — kein Abo, keine Werbung, kein Zahlungsdienstleister. Wer möchte, gibt freiwillig etwas für die Serverkosten dazu. Dein Beitrag kommt zu 100 % an: Du überweist ganz normal von deiner Bank aufs Konto.",
+    "intro": "Wer möchte, gibt freiwillig etwas für die Serverkosten dazu — ohne Werbung und ohne Zahlungsdienstleister dazwischen. Dein Beitrag kommt zu 100 % an: Du überweist ganz normal von deiner Bank aufs Konto.",
     "qrAria": "Überweisungscode (GiroCode) für eine Spende",
     "qrCaption": "Überweisungscode (GiroCode). Viele Banking-Apps lesen ihn und füllen die Überweisung schon aus — wie viel es sein soll, setzt du selbst.",
     "ibanLabel": "Konto-Nummer (IBAN)",
@@ -672,7 +672,8 @@
     "copyPurposeAria": "Verwendungszweck kopieren",
     "copiedIban": "Konto-Nummer kopiert",
     "copiedPurpose": "Verwendungszweck kopiert",
-    "voluntaryNotice": "Freiwillig — du musst nichts zahlen. Aregoland bleibt kostenlos, solange die Serverkosten gedeckt sind. Reicht es eines Tages nicht mehr, kommt ein Abo — bis dahin ändert sich für dich nichts.",
+    "voluntaryNotice": "Freiwillig — niemand muss hier etwas tun. Wie viel du gibst, entscheidest du selbst; es hängt nichts davon ab.",
+    "devPausedNotice": "Dieser Bereich wird zurzeit nicht weiterentwickelt. Wie es damit weitergeht, ist offen — im Moment geht es darum, dass die App stabil und funktionstüchtig läuft.",
     "purposeValue": "Spende",
     "recipientLabel": "Empfänger",
     "recipientHint": "Das ist der Kontoinhaber. Der Name muss so in der Überweisung stehen, sonst warnt deine Bank, dass er nicht zum Konto passt.",
@@ -1811,7 +1812,7 @@
     "notifBlocked": "Benachrichtigungen wurden im Browser blockiert. Bitte erlaube sie in den Browser-Einstellungen.",
     "notifCallFullScreenHint": "Damit ein Anruf auch bei gesperrtem Bildschirm sofort klingelt und annehmbar ist, braucht Aregoland die Erlaubnis für Vollbild-Benachrichtigungen. Ohne sie erscheint nur ein stummer Hinweis in der Leiste.",
     "notifCallFullScreenAction": "Vollbild-Anrufe erlauben",
-    "notifBatteryHint": "Damit eine Nachricht auch dann rausgeht, wenn dein Handy gesperrt ist, darf Android Aregoland nicht schlafen legen. Nimm die App einmal vom Akku-Sparen aus — das kostet dich nichts weiter und du wirst nie wieder gefragt.",
+    "notifBatteryHint": "Damit eine Nachricht auch dann rausgeht, wenn dein Handy gesperrt ist, darf Android Aregoland nicht schlafen legen. Nimm die App einmal vom Akku-Sparen aus — einmal getippt, und du wirst nie wieder gefragt.",
     "notifBatteryAction": "Vom Akku-Sparen ausnehmen",
     "notifBatteryDone": "Aregoland ist vom Akku-Sparen ausgenommen.",
     "notifTypesTitle": "Weitere Benachrichtigungen",
@@ -2318,7 +2319,6 @@
     "groupDangerZone": "Gefahrenzone",
     "modulePlaceholderText": "Hier kommen bald Einstellungen für {{module}}.",
     "modulePlaceholderWorld": "Welt ist im Aufbau. Das öffentliche Aregoland-Modul kommt — die Vision findest du in der Modul-Doku.",
-    "modulePlaceholderMoney": "Geld kommt mit der EUDI-Wallet-Zahlung. Sobald die EU-Wallet im Markt verfügbar ist, wird Aregoland die Haushalts-Buchhaltung und EU-konforme Zahlung darüber laufen lassen — ohne Kreditkartendaten, ohne Drittanbieter.",
     "advancedSection": "Erweitert",
     "dangerZoneMoreInfo": "Mehr Infos zum Löschen",
     "menschenTabs": "Reiter",
@@ -4405,7 +4405,7 @@
     "officialAboutBackgroundP1": "Aregoland entstand aus einer einfachen Frage: Warum gibt es keine App, der man wirklich vertrauen kann?",
     "officialAboutBackgroundP2": "Als alleinerziehender Vater von zwei Töchtern im Grundschulalter wollte ich einen Ort schaffen, an dem Familien sicher miteinander kommunizieren können — ohne Datenhunger, ohne Algorithmen die süchtig machen, ohne Kompromisse beim Datenschutz. Aregoland ist kein Startup. Es ist ein Projekt aus Überzeugung, gebaut in den Abendstunden neben einem Vollzeitjob.",
     "officialAboutSupportTitle": "Projekt unterstützen",
-    "officialAboutSupportText": "Aregoland ist kostenlos — kein Datenhunger, keine Werbung, keine Kompromisse. Kostenlos bleibt es, solange ich die Serverkosten decken kann; darum hilft jede freiwillige Spende. Muss aber niemand.",
+    "officialAboutSupportText": "Kein Datenhunger, keine Werbung, keine Kompromisse. Die Server kosten Geld — darum hilft jede freiwillige Spende. Muss aber niemand.",
     "officialAboutSupportButton": "Zum Geld-Bereich",
     "officialNewsEmpty": "Zurzeit keine Neuigkeiten.",
     "officialTabOverview": "Aregoland",
@@ -5847,15 +5847,11 @@
       },
       {
         "q": "Was passiert bei Geräteverlust ohne EUDI?",
-        "a": "Ohne EUDI-Wallet hängt deine AL-ID nur an dem einen Gerät. Ist das Gerät weg und du hast kein lokales Backup, ist die ID weg — niemand (auch nicht das Aregoland-Team) kann sie wiederherstellen, weil der private Schlüssel nur auf dem verlorenen Gerät existierte. Du kannst das Gerät auch nicht „als geklaut melden\", weil dafür ein zweiter Anker nötig wäre. Auto-Cleanup nach 90 Tagen räumt das Konto automatisch weg. Für sofortige Löschung: schreib eine E-Mail an support@aregoland.de. Lehre: Mit EUDI-Wallet hast du immer einen zweiten Wiederherstellungs-Anker — Sicherheit gegen Geräteverlust, nicht Überwachung."
+        "a": "Ohne EUDI-Wallet hängt deine AL-ID nur an dem einen Gerät. Ist das Gerät weg und du hast kein lokales Backup, ist die ID weg — niemand (auch nicht das Aregoland-Team) kann sie wiederherstellen, weil der private Schlüssel nur auf dem verlorenen Gerät existierte. Du kannst das Gerät auch nicht „als geklaut melden\", weil dafür ein zweiter Anker nötig wäre. Auto-Cleanup nach 180 Tagen räumt das Konto automatisch weg. Für sofortige Löschung: schreib eine E-Mail an support@aregoland.de. Lehre: Mit EUDI-Wallet hast du immer einen zweiten Wiederherstellungs-Anker — Sicherheit gegen Geräteverlust, nicht Überwachung."
       },
       {
         "q": "Wie funktioniert die automatische Löschung bei Inaktivität?",
-        "a": "Aregoland schaltet bei längerer Inaktivität still ab — ohne Warnung per Push oder Mail. Zwei feste Fristen: Tag 14 ohne App-Start (Heartbeat) → Abo-Auto-Verlängerung wird abgeschaltet. Konto bleibt; du kannst zurückkommen, das Abo ist nur abbestellt. Tag 90 ohne Heartbeat → komplette Löschung wie beim manuellen „Konto zurücksetzen\". Bei mehreren Geräten unter derselben EUDI-Wallet zählt das aktivste Gerät: solange irgendein Gerät erreichbar ist, läuft kein Timer. Begründung: Server vergisst still — keine Notifikations-Server, keine Mail-Erinnerungen, kein Tracking wer wann was vergisst."
-      },
-      {
-        "q": "Was passiert mit meinem Abo, wenn das Konto gelöscht wird?",
-        "a": "Beim manuellen Konto-Reset wird das Abo sofort gekündigt — Auto-Verlängerung aus, kein neuer Abbuchungs-Versuch. Eine bereits laufende, bezahlte Abo-Periode bleibt offen (du hast bezahlt, du hattest den Service), wird aber nach Ablauf nicht erneuert. Beim Auto-Cleanup nach Tag 14 wird nur die Auto-Verlängerung abgeschaltet — die bezahlte Periode bleibt offen, falls du in den nächsten 76 Tagen doch noch zurückkommst. Nach Tag 90 ist das Konto komplett weg, Abo damit auch — keine offenen Beträge mehr. Aregoland hat aktuell keine Google-Play-Billing-Anbindung — Abos laufen über den eigenen Server. Sobald Google Play Billing live ist, wird der Cancel zusätzlich an die Google-API gemeldet."
+        "a": "Aregoland schaltet bei längerer Inaktivität still ab — ohne Warnung per Push oder Mail. Maßgeblich ist dein letztes Lebenszeichen, also der letzte App-Start. Ohne EUDI-Wallet: nach 180 Tagen ohne Lebenszeichen wird das Konto komplett gelöscht, wie beim manuellen „Konto zurücksetzen\". Mit EUDI-Wallet: nach 365 Tagen — länger, weil du dein Konto über die Wallet wiederbeleben kannst. Bei mehreren Geräten unter derselben EUDI-Wallet zählt das aktivste Gerät: solange irgendein Gerät erreichbar ist, läuft kein Timer. Begründung: Server vergisst still — keine Notifikations-Server, keine Mail-Erinnerungen, kein Tracking wer wann was vergisst."
       }
     ],
     "bedienung": {

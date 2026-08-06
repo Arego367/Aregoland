@@ -601,7 +601,6 @@
   "money": {
     "title": "Flus",
     "introTitle": "Għin biex jitħallsu s-servers",
-    "intro": "Aregoland jiġbor biss l-ispejjeż operattivi — l-ebda profitt, l-ebda reklami, l-ebda fornitur tal-ħlas. Il-kontribuzzjoni tiegħek tasal 100 %: tittrasferixxi direttament fuq il-kont, bħas-soltu mill-bank tiegħek.",
     "ibanLabel": "Numru tal-kont (IBAN)",
     "copy": "Ikkopja",
     "copied": "Ikkupjat",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Żona ta’ periklu",
     "modulePlaceholderText": "Hawn dalwaqt jiġi l-issettjar għal {{module}}.",
     "modulePlaceholderWorld": "Id-Dinja għadha qed tinbena. Il-modulu pubbliku ta’ Aregoland ġej — il-viżjoni ssibha fid-dokumentazzjoni tal-moduli.",
-    "modulePlaceholderMoney": "Il-Flus jiġu bil-ħlas permezz tal-kartiera EUDI. Hekk kif il-kartiera tal-UE tkun disponibbli fis-suq, Aregoland se tmexxi minn hemm il-kontabilità tad-dar u l-ħlas konformi mal-UE — mingħajr data ta’ karti tal-kreditu, mingħajr fornituri terzi.",
     "advancedSection": "Avvanzat",
     "dangerZoneMoreInfo": "Aktar informazzjoni dwar it-tħassir",
     "menschenTabs": "Tabs",
@@ -5189,14 +5187,6 @@
       {
         "q": "X’jiġri jekk titlef l-apparat mingħajr EUDI?",
         "a": "Mingħajr EUDI Wallet, l-AL-ID tiegħek tiddependi biss minn dak l-apparat wieħed. Jekk l-apparat jintilef u ma jkollokx backup lokali, l-ID tintilef — ħadd (lanqas it-tim ta’ Aregoland) ma jista’ jirkupraha, għax iċ-ċavetta privata kienet teżisti biss fuq l-apparat mitluf. Lanqas tista’ “tirrapporta l-apparat bħala misruq”, għax għal dan ikun hemm bżonn tieni ankra. It-tindif awtomatiku wara 90 jum ineħħi l-kont waħdu. Għal tħassir immedjat: ibgħat email lil support@aregoland.de. It-tagħlima: bl-EUDI Wallet dejjem ikollok tieni ankra ta’ rkupru — sigurtà kontra t-telf tal-apparat, mhux sorveljanza."
-      },
-      {
-        "q": "Kif jaħdem it-tħassir awtomatiku meta ma jkunx hemm attività?",
-        "a": "Meta ma jkunx hemm attività għal żmien twil, Aregoland jitfi kollox bil-kwiet — mingħajr twissija b’notifika push jew bl-email. Żewġ skadenzi fissi: jum 14 mingħajr ftuħ tal-app (heartbeat) → it-tiġdid awtomatiku tal-abbonament jintefa. Il-kont jibqa’; tista’ terġa’ lura, l-abbonament biss ikun ikkanċellat. Jum 90 mingħajr heartbeat → tħassir sħiħ, bħal meta tagħżel manwalment “Irrisettja l-kont”. Jekk ikollok diversi apparati taħt l-istess EUDI Wallet, jgħodd l-aktar apparat attiv: sakemm xi apparat ikun jista’ jintlaħaq, ma jaħdem l-ebda timer. Ir-raġuni: is-server jinsa bil-kwiet — l-ebda servers tan-notifiki, l-ebda tfakkiriet bl-email, l-ebda traċċar ta’ min jinsa xiex u meta."
-      },
-      {
-        "q": "X’jiġri mill-abbonament tiegħi meta jitħassar il-kont?",
-        "a": "Meta tirrisettja l-kont manwalment, l-abbonament jiġi kkanċellat mill-ewwel — it-tiġdid awtomatiku mitfi, l-ebda tentattiv ġdid ta’ ħlas. Perjodu ta’ abbonament li diġà beda u li tħallas jibqa’ miftuħ (int ħallast, int kellek is-servizz), imma ma jiġġeddidx meta jiskadi. Bit-tindif awtomatiku wara jum 14 jintefa biss it-tiġdid awtomatiku — il-perjodu mħallas jibqa’ miftuħ, f’każ li fis-76 jum ta’ wara xorta terġa’ tiġi lura. Wara jum 90 il-kont ikun spiċċa għalkollox, u miegħu l-abbonament ukoll — l-ebda ammonti pendenti aktar. Bħalissa Aregoland m’għandu l-ebda integrazzjoni ma’ Google Play Billing — l-abbonamenti jgħaddu mis-server tagħna stess. Hekk kif Google Play Billing ikun ħaj, il-kanċellazzjoni tiġi rrappurtata wkoll lill-API ta’ Google."
       }
     ],
     "bedienung": {

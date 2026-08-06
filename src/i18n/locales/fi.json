@@ -601,7 +601,6 @@
   "money": {
     "title": "Raha",
     "introTitle": "Auta maksamaan palvelimia",
-    "intro": "Aregoland kerää vain käyttökulut — ei voittoa, ei mainoksia, ei maksupalveluntarjoajaa. Panoksesi menee perille 100-prosenttisesti: siirrät rahat suoraan tilille, aivan tavallisesti omasta pankistasi.",
     "ibanLabel": "Tilinumero (IBAN)",
     "copy": "Kopioi",
     "copied": "Kopioitu",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Vaaravyöhyke",
     "modulePlaceholderText": "Tänne tulee pian asetuksia kohteelle {{module}}.",
     "modulePlaceholderWorld": "Maailma on rakenteilla. Julkinen Aregoland-moduuli on tulossa — vision löydät moduulidokumentaatiosta.",
-    "modulePlaceholderMoney": "Raha tulee EUDI-lompakkomaksun myötä. Heti kun EU-lompakko on saatavilla markkinoilla, Aregoland hoitaa kotitalouden kirjanpidon ja EU-vaatimusten mukaisen maksamisen sen kautta — ilman luottokorttitietoja, ilman kolmansia osapuolia.",
     "advancedSection": "Lisäasetukset",
     "dangerZoneMoreInfo": "Lisätietoja poistamisesta",
     "menschenTabs": "Välilehdet",
@@ -5189,14 +5187,6 @@
       {
         "q": "Mitä tapahtuu, jos laite katoaa ilman EUDI-lompakkoa?",
         "a": "Ilman EUDI-lompakkoa AL-ID:si on sidottu vain siihen yhteen laitteeseen. Jos laite katoaa eikä sinulla ole paikallista varmuuskopiota, ID on poissa — kukaan (ei edes Aregoland-tiimi) ei voi palauttaa sitä, koska yksityinen avain oli olemassa vain kadonneella laitteella. Et voi myöskään ilmoittaa laitetta \"varastetuksi\", koska siihen tarvittaisiin toinen ankkuri. 90 päivän automaattinen siivous poistaa tilin automaattisesti. Välitöntä poistoa varten: lähetä sähköpostia osoitteeseen support@aregoland.de. Opetus: EUDI-lompakon kanssa sinulla on aina toinen palautusankkuri — turvaa laitteen katoamista vastaan, ei valvontaa varten."
-      },
-      {
-        "q": "Miten automaattinen poisto toimii, kun tiliä ei käytetä?",
-        "a": "Aregoland sammuu hiljaa pidemmän käyttämättömyyden jälkeen — ilman push- tai sähköposti-ilmoitusta. Kaksi kiinteää määräaikaa: Päivä 14 ilman sovelluksen käynnistystä (heartbeat) → tilauksen automaattinen uusinta kytketään pois päältä. Tili säilyy; voit palata takaisin, vain tilaus on peruttu. Päivä 90 ilman heartbeatia → täydellinen poisto, aivan kuten painiketta \"Nollaa tili\" käytettäessä. Jos samalla EUDI-lompakolla on useita laitteita, ratkaisee aktiivisin laite: niin kauan kuin jokin laite on tavoitettavissa, ajastin ei käy. Perustelu: palvelin unohtaa hiljaa — ei ilmoituspalvelimia, ei sähköposti-muistutuksia, ei seurantaa siitä, kuka unohtaa mitä ja milloin."
-      },
-      {
-        "q": "Mitä tilauksellesi tapahtuu, kun tili poistetaan?",
-        "a": "Manuaalisessa tilin nollauksessa tilaus perutaan välittömästi — automaattinen uusinta pois päältä, ei uusia veloitusyrityksiä. Jo käynnissä oleva, maksettu tilausjakso jää voimaan (olet maksanut, olet saanut palvelun), mutta sitä ei uusita jakson päätyttyä. Päivän 14 automaattisessa siivouksessa kytketään pois päältä vain automaattinen uusinta — maksettu jakso jää voimaan siltä varalta, että palaat seuraavien 76 päivän aikana. Päivän 90 jälkeen tili on kokonaan poissa, ja tilaus sen mukana — ei enää avoimia summia. Aregolandilla ei ole tällä hetkellä Google Play Billing -yhteyttä — tilaukset hoidetaan omalla palvelimella. Heti kun Google Play Billing on käytössä, peruutus ilmoitetaan lisäksi Googlen API:lle."
       }
     ],
     "bedienung": {

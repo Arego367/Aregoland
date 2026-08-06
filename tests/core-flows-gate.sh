@@ -181,6 +181,19 @@ SMOKE_TESTS=(
   #        Gegenprobe vor dem Eintragen: erfundenes Kapitel im Verweis -> rot,
   #        Touch-Ziel entfernt -> rot, zurueckgedreht -> gruen.
   tests/help-link.smoke.mjs
+  # KEINE PREIS-AUSSAGEN (Grundsatz P8): Aregoland sagt nicht, was es kostet
+  #        oder kosten wird — auch nicht "ist kostenlos". Die Zusage ist genau
+  #        die Sorte, die im Alltag zurueckkriecht: ein freundlicher Halbsatz
+  #        ("kostet dich nichts", "1 EUR pro Monat") rutscht in einen neuen
+  #        Text, faellt keinem auf und steht dann als Versprechen in der App,
+  #        das spaeter zurueckgenommen werden muesste. Der Test liest die
+  #        Quell-Sprache und die zwei Bildschirme mit fest eingebautem Text und
+  #        haelt zusaetzlich die Bedingung fest, unter der die stillgelegten
+  #        Raum-Abo-Texte ausgenommen sind (PAY_ENFORCEMENT_ENABLED aus).
+  #        Gegenprobe vor dem Eintragen: alter money.intro zurueck -> rot, alter
+  #        Preis-Satz auf der Hauptseite zurueck -> rot, Raum-Abo wieder
+  #        eingeschaltet -> rot, jeweils zurueckgedreht -> gruen.
+  tests/no-price-claims.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
   #        erschien die Karte "App-Aktualisierung" am Handy, wo das

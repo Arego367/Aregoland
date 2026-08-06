@@ -601,7 +601,6 @@
   "money": {
     "title": "Pieniądze",
     "introTitle": "Pomóż opłacić serwery",
-    "intro": "Aregoland pobiera tylko koszty utrzymania — bez zysku, bez reklam, bez dostawcy płatności. Twój wkład trafia w 100% do celu: przelewasz bezpośrednio na konto, tak jak zwykle w swoim banku.",
     "ibanLabel": "Numer konta (IBAN)",
     "copy": "Kopiuj",
     "copied": "Skopiowano",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Strefa zagrożenia",
     "modulePlaceholderText": "Tutaj wkrótce pojawią się ustawienia dla {{module}}.",
     "modulePlaceholderWorld": "Świat jest w budowie. Publiczny moduł Aregoland nadchodzi — wizję znajdziesz w dokumentacji modułu.",
-    "modulePlaceholderMoney": "Pieniądze pojawią się wraz z płatnością przez portfel EUDI. Gdy tylko portfel UE będzie dostępny na rynku, Aregoland poprowadzi przez niego księgowość domową i płatności zgodne z UE — bez danych karty kredytowej, bez dostawców zewnętrznych.",
     "advancedSection": "Zaawansowane",
     "dangerZoneMoreInfo": "Więcej informacji o usuwaniu",
     "menschenTabs": "Zakładki",
@@ -5189,14 +5187,6 @@
       {
         "q": "Co dzieje się przy utracie urządzenia bez EUDI?",
         "a": "Bez portfela EUDI Twój AL-ID wisi tylko na tym jednym urządzeniu. Jeśli urządzenie zniknie, a nie masz lokalnej kopii zapasowej, ID przepada — nikt (również zespół Aregolandu) nie może go odzyskać, ponieważ klucz prywatny istniał tylko na utraconym urządzeniu. Nie możesz też «zgłosić urządzenia jako skradzionego», ponieważ wymagałoby to drugiej kotwicy. Automatyczne czyszczenie po 90 dniach samo usuwa konto. W celu natychmiastowego usunięcia: napisz e-mail na support@aregoland.de. Nauka: z portfelem EUDI masz zawsze drugą kotwicę odzyskiwania — bezpieczeństwo przed utratą urządzenia, nie inwigilacja."
-      },
-      {
-        "q": "Jak działa automatyczne usuwanie przy nieaktywności?",
-        "a": "Aregoland przy dłuższej nieaktywności cicho się wyłącza — bez ostrzeżenia przez push lub e-mail. Dwa stałe terminy: dzień 14 bez uruchomienia aplikacji (heartbeat) → automatyczne odnawianie subskrypcji zostaje wyłączone. Konto pozostaje; możesz wrócić, subskrypcja jest tylko anulowana. Dzień 90 bez heartbeatu → pełne usunięcie jak przy ręcznym «resetowaniu konta». Przy wielu urządzeniach pod tym samym portfelem EUDI liczy się najaktywniejsze urządzenie: dopóki jakiekolwiek urządzenie jest dostępne, żaden licznik nie działa. Powód: serwer cicho zapomina — brak serwerów powiadomień, brak przypomnień e-mail, brak śledzenia, kto kiedy co zapomina."
-      },
-      {
-        "q": "Co dzieje się z moją subskrypcją, gdy konto zostaje usunięte?",
-        "a": "Przy ręcznym resetowaniu konta subskrypcja jest natychmiast anulowana — automatyczne odnawianie wyłączone, brak nowej próby pobrania płatności. Już trwający, opłacony okres subskrypcji pozostaje otwarty (zapłaciłeś, miałeś usługę), ale po wygaśnięciu nie jest odnawiany. Przy automatycznym czyszczeniu po dniu 14 wyłączane jest tylko automatyczne odnawianie — opłacony okres pozostaje otwarty na wypadek, gdybyś jednak wrócił w ciągu następnych 76 dni. Po dniu 90 konto jest całkowicie usunięte, a wraz z nim subskrypcja — brak niespłaconych kwot. Aregoland nie ma obecnie połączenia z Google Play Billing — subskrypcje działają przez własny serwer. Gdy tylko Google Play Billing będzie działać, anulowanie zostanie dodatkowo zgłoszone do API Google."
       }
     ],
     "bedienung": {

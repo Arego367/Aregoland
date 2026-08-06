@@ -601,7 +601,6 @@
   "money": {
     "title": "Nauda",
     "introTitle": "Palīdzi apmaksāt serverus",
-    "intro": "Aregoland iekasē tikai darbības izmaksas — bez peļņas, bez reklāmas, bez maksājumu pakalpojumu sniedzēja. Tavs ieguldījums nonāk pilnā apmērā (100 %): tu pārskaiti tieši uz kontu, tāpat kā parasti, no savas bankas.",
     "ibanLabel": "Konta numurs (IBAN)",
     "copy": "Kopēt",
     "copied": "Nokopēts",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Bīstamā zona",
     "modulePlaceholderText": "Šeit drīz parādīsies {{module}} iestatījumi.",
     "modulePlaceholderWorld": "Pasaule tiek veidota. Nāks publiskais Aregoland modulis — vīziju atradīsi moduļa dokumentācijā.",
-    "modulePlaceholderMoney": "Nauda parādīsies līdz ar EUDI maka maksājumiem. Tiklīdz ES maks būs pieejams tirgū, Aregoland caur to nodrošinās mājsaimniecības grāmatvedību un ES prasībām atbilstošus maksājumus — bez kredītkartes datiem, bez trešo pušu pakalpojumiem.",
     "advancedSection": "Papildu",
     "dangerZoneMoreInfo": "Vairāk informācijas par dzēšanu",
     "menschenTabs": "Cilnes",
@@ -5189,14 +5187,6 @@
       {
         "q": "Kas notiek, ja pazaudēju ierīci bez EUDI?",
         "a": "Bez EUDI maka tavs AL-ID ir piesaistīts tikai vienai ierīcei. Ja ierīce ir pazudusi un tev nav lokālas dublējumkopijas, ID vairs nav — neviens (arī ne Aregoland komanda) to nevar atjaunot, jo privātā atslēga eksistēja tikai pazaudētajā ierīcē. Tu arī nevari ierīci „pieteikt kā nozagtu\", jo tam būtu vajadzīgs otrs enkurs. Automātiskā tīrīšana pēc 90 dienām pati aizvāc kontu. Lai dzēstu nekavējoties: raksti e-pastu uz support@aregoland.de. Mācība: ar EUDI maku tev vienmēr ir otrs atjaunošanas enkurs — drošība pret ierīces pazaudēšanu, nevis novērošana."
-      },
-      {
-        "q": "Kā darbojas automātiskā dzēšana neaktivitātes gadījumā?",
-        "a": "Ilgākas neaktivitātes gadījumā Aregoland klusi izslēdzas — bez brīdinājuma push paziņojumā vai e-pastā. Divi fiksēti termiņi: 14. diena bez lietotnes palaišanas (heartbeat) → abonementa automātiskā pagarināšana tiek izslēgta. Konts paliek; tu vari atgriezties, abonements ir tikai atcelts. 90. diena bez heartbeat → pilnīga dzēšana, tāpat kā manuāli „atiestatot kontu\". Ja vienam EUDI makam pieder vairākas ierīces, vērā tiek ņemta aktīvākā ierīce: kamēr kaut viena ierīce ir sasniedzama, taimeris nedarbojas. Pamatojums: serveris klusi aizmirst — nav paziņojumu serveru, nav e-pasta atgādinājumu, netiek izsekots, kurš, kad un ko aizmirst."
-      },
-      {
-        "q": "Kas notiek ar manu abonementu, ja konts tiek dzēsts?",
-        "a": "Veicot manuālu konta atiestatīšanu, abonements nekavējoties tiek atcelts — automātiskā pagarināšana izslēgta, jauna maksājuma mēģinājuma nav. Jau uzsākts, apmaksāts abonementa periods paliek spēkā (tu esi samaksājis, tev bija pieejams pakalpojums), bet pēc beigām netiek atjaunots. Automātiskajā tīrīšanā pēc 14. dienas tiek izslēgta tikai automātiskā pagarināšana — apmaksātais periods paliek spēkā, ja nākamo 76 dienu laikā tomēr atgriezies. Pēc 90. dienas konts ir pilnībā pazudis, un abonements līdz ar to arī — vairs nav nesamaksātu summu. Aregoland pašlaik nav savienojuma ar Google Play Billing — abonementi darbojas caur savu serveri. Tiklīdz Google Play Billing būs aktīvs, atcelšana papildus tiks paziņota arī Google API."
       }
     ],
     "bedienung": {

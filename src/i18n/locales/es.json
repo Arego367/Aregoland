@@ -601,7 +601,6 @@
   "money": {
     "title": "Dinero",
     "introTitle": "Ayuda a pagar los servidores",
-    "intro": "Aregoland solo ingresa los costes de funcionamiento: sin beneficio, sin publicidad, sin pasarela de pago. Tu aportación llega al 100 %: transfieres directamente a la cuenta, de forma normal desde tu banco.",
     "ibanLabel": "Número de cuenta (IBAN)",
     "copy": "Copiar",
     "copied": "Copiado",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Zona de peligro",
     "modulePlaceholderText": "Aquí llegarán pronto los ajustes de {{module}}.",
     "modulePlaceholderWorld": "El Mundo está en construcción. El módulo público de Aregoland llegará — la visión la encuentras en la documentación del módulo.",
-    "modulePlaceholderMoney": "El dinero llega con el pago mediante la cartera EUDI. En cuanto la cartera de la UE esté disponible en el mercado, Aregoland hará por ella la contabilidad doméstica y el pago conforme a la UE — sin datos de tarjeta de crédito, sin terceros.",
     "advancedSection": "Avanzado",
     "dangerZoneMoreInfo": "Más información sobre el borrado",
     "menschenTabs": "Pestañas",
@@ -5189,14 +5187,6 @@
       {
         "q": "¿Qué pasa si pierdo el dispositivo sin EUDI?",
         "a": "Sin cartera EUDI, tu AL-ID depende solo de ese único dispositivo. Si el dispositivo desaparece y no tienes una copia de seguridad local, la ID se pierde — nadie (tampoco el equipo de Aregoland) puede restaurarla, porque la clave privada solo existía en el dispositivo perdido. Tampoco puedes «denunciar el dispositivo como robado», porque para eso haría falta un segundo anclaje. La limpieza automática a los 90 días retira la cuenta por sí sola. Para un borrado inmediato: escribe un correo a support@aregoland.de. Lección: con la cartera EUDI siempre tienes un segundo anclaje de recuperación — seguridad frente a la pérdida del dispositivo, no vigilancia."
-      },
-      {
-        "q": "¿Cómo funciona el borrado automático por inactividad?",
-        "a": "Aregoland se apaga en silencio tras una inactividad prolongada — sin aviso por push ni por correo. Dos plazos fijos: día 14 sin abrir la app (latido) → se desactiva la renovación automática de la suscripción. La cuenta se mantiene; puedes volver, la suscripción solo queda cancelada. Día 90 sin latido → borrado completo, como en el «restablecer la cuenta» manual. Con varios dispositivos bajo la misma cartera EUDI cuenta el dispositivo más activo: mientras haya algún dispositivo accesible, ningún temporizador corre. Motivo: el servidor olvida en silencio — sin servidores de notificación, sin recordatorios por correo, sin rastrear quién olvida qué y cuándo."
-      },
-      {
-        "q": "¿Qué pasa con mi suscripción cuando se borra la cuenta?",
-        "a": "Al restablecer la cuenta manualmente, la suscripción se cancela de inmediato — renovación automática desactivada, sin nuevo intento de cobro. Un periodo de suscripción ya en curso y pagado se mantiene abierto (has pagado, has tenido el servicio), pero no se renueva al vencer. En la limpieza automática tras el día 14 solo se desactiva la renovación automática — el periodo pagado se mantiene abierto por si vuelves en los siguientes 76 días. Pasado el día 90, la cuenta desaparece por completo y la suscripción con ella — sin importes pendientes. Aregoland no tiene actualmente conexión con la facturación de Google Play — las suscripciones van por el servidor propio. En cuanto la facturación de Google Play esté activa, la cancelación se comunicará además a la API de Google."
       }
     ],
     "bedienung": {

@@ -601,7 +601,6 @@
   "money": {
     "title": "Pénz",
     "introTitle": "Segíts kifizetni a szervereket",
-    "intro": "Az Aregoland csak az üzemeltetési költségeket szedi be — nincs nyereség, nincs reklám, nincs fizetési szolgáltató. A hozzájárulásod 100%-ban megérkezik: közvetlenül a bankszámlára utalsz, egészen egyszerűen a bankodból.",
     "ibanLabel": "Számlaszám (IBAN)",
     "copy": "Másolás",
     "copied": "Másolva",
@@ -2083,7 +2082,6 @@
     "groupDangerZone": "Veszélyzóna",
     "modulePlaceholderText": "Hamarosan itt lesznek a(z) {{module}} modul beállításai.",
     "modulePlaceholderWorld": "A Világ még épül. A nyilvános Aregoland-modul érkezik — a jövőképet a modul dokumentációjában találod.",
-    "modulePlaceholderMoney": "A Pénz az EUDI-tárcás fizetéssel érkezik. Amint az EU-tárca elérhető lesz a piacon, az Aregoland azon keresztül futtatja majd a háztartási könyvelést és az EU-konform fizetést — bankkártyaadatok nélkül, harmadik fél szolgáltató nélkül.",
     "advancedSection": "Haladó",
     "dangerZoneMoreInfo": "További tudnivalók a törlésről",
     "menschenTabs": "Lapok",
@@ -5189,14 +5187,6 @@
       {
         "q": "Mi történik EUDI nélkül, ha elveszik az eszköz?",
         "a": "EUDI-Wallet nélkül az AL-ID-d csak ahhoz az egy eszközhöz kötődik. Ha az eszköz elveszik, és nincs helyi biztonsági mentésed, az ID is elveszik — senki (még az Aregoland csapata sem) tudja visszaállítani, mert a privát kulcs csak az elveszett eszközön létezett. Az eszközt „lopottként bejelenteni” sem tudod, mert ehhez egy második horgony kellene. A 90 nap utáni automatikus takarítás magától eltakarítja a fiókot. Azonnali törléshez: írj egy e-mailt a support@aregoland.de címre. Tanulság: EUDI-Wallettel mindig van egy második visszaállítási horgonyod — ez az eszközvesztés elleni biztonság, nem megfigyelés."
-      },
-      {
-        "q": "Hogyan működik az inaktivitás miatti automatikus törlés?",
-        "a": "Hosszabb inaktivitás esetén az Aregoland csendben lekapcsol — push- vagy e-mail-figyelmeztetés nélkül. Két rögzített határidő van: 14. nap alkalmazásindítás (életjel) nélkül → az előfizetés automatikus megújítása kikapcsol. A fiók megmarad; visszatérhetsz, csak az előfizetés van lemondva. 90. nap életjel nélkül → teljes törlés, ugyanúgy, mint a kézi „fiók alaphelyzetbe állítása” esetén. Ha ugyanahhoz az EUDI-Wallethez több eszköz tartozik, a legaktívabb eszköz számít: amíg bármelyik eszköz elérhető, egyetlen időzítő sem fut. Az indoklás: a szerver csendben felejt — nincsenek értesítési szerverek, nincsenek e-mailes emlékeztetők, és nincs követés arról, hogy ki mikor mit felejt el."
-      },
-      {
-        "q": "Mi történik az előfizetésemmel, ha törlik a fiókot?",
-        "a": "A kézi fiók-alaphelyzetbe állításnál az előfizetés azonnal felmondásra kerül — az automatikus megújítás kikapcsol, és nincs újabb terhelési kísérlet. A már futó, kifizetett előfizetési időszak érvényben marad (fizettél, megkaptad a szolgáltatást), de lejárta után nem újul meg. A 14. nap utáni automatikus takarításnál csak az automatikus megújítás kapcsol ki — a kifizetett időszak érvényben marad, arra az esetre, ha a következő 76 napban mégis visszatérnél. A 90. nap után a fiók teljesen eltűnik, vele az előfizetés is — nincs több nyitott összeg. Az Aregoland-nak jelenleg nincs Google Play Billing-kapcsolata — az előfizetések a saját szerveren keresztül futnak. Amint a Google Play Billing élesben működik, a lemondás a Google API felé is bejelentésre kerül."
       }
     ],
     "bedienung": {
