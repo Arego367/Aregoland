@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BookmarkPlus, Eye, EyeOff, Plus, Check, ChevronDown } from "lucide-react";
-import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import AppMenu, { AppMenuDotsButton } from "./AppMenu";
@@ -182,7 +182,7 @@ export default function WorldContentView({
         }
       />
 
-      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto">
           {loading ? (
             <p className="text-sm text-fg-muted text-center py-8">{t("world.loading")}</p>

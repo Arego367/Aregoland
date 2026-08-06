@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from 'react-i18next';
-import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import HelpLink from "../HelpLink";
 import { ThemeSettingsSections } from "./ThemeTab";
 
@@ -34,7 +34,7 @@ export default function AppearanceTab({ onBack, onOpenProfile, onOpenQRCode, onO
         onOpenSettings={onOpenSettings}
         onOpenHelp={onOpenHelp}
       />
-      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
           <ThemeSettingsSections openSection={openSection} onToggle={toggleSection} />
           <HelpLink

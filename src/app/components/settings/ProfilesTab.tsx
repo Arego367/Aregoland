@@ -36,7 +36,7 @@ import {
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
-import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
@@ -201,7 +201,7 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
           onOpenSettings={onOpenSettings}
           onOpenHelp={onOpenHelp}
         />
-        <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
           <div className="max-w-lg mx-auto space-y-4">
             <NoticeBox tone="warning" icon={<Info size={20} aria-hidden="true" />}>
               <p>

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, Inbox } from "lucide-react";
-import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import { useSupportUnread } from "@/app/hooks/use-support-unread";
 import { HELP_TARGET_EVENT, peekHelpTarget, takeHelpTarget, type HelpTarget } from "@/app/lib/help-target";
@@ -172,7 +172,7 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
         onOpenHelp={goMain}
       />
 
-      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
           <SettingsCard padding="none">
             <button

@@ -22,7 +22,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence } from "motion/react";
 import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2, LayoutGrid, Award, Timer, Plus } from "lucide-react";
-import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -239,7 +239,7 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
         onOpenHelp={onOpenHelp}
       />
 
-      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
 
           {/* Belohnung (5.60): Punkte für erledigte Aufgaben + Wochen-Serie.

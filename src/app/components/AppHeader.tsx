@@ -117,6 +117,57 @@ interface AppHeaderProps {
  */
 export const SCREEN_BODY_TOP = "pt-2";
 
+/**
+ * Der Seitenrand — die senkrechte Kante, app-weit EINE (0.1.50).
+ *
+ * Der waagerechte Bruder von `SCREEN_BODY_TOP` darüber, aus demselben Befund:
+ * nachgezählt stand der Wert app-weit an rund 1470 Stellen einzeln im Code,
+ * ohne gemeinsame Stelle. Derselbe Wert an vielen Stellen ist kein Standard,
+ * sondern eine wiederholte Zahl — und dann rutscht eine davon ab, ohne dass es
+ * jemandem auffällt.
+ *
+ * Warum getrennt vom senkrechten und nicht eine Konstante für beides: oben ist
+ * der Wert nur Luft (darf schrumpfen, Maßstab ist die vollste Seite, darum
+ * 8 px), hier ist er eine KANTE. Titel im Kopf, Leiste darunter, Text im
+ * Inhalt und die Kante jeder Karte stehen auf derselben senkrechten Linie;
+ * weicht eine Ebene um 4 px ab, sieht man das sofort als Versatz — dreifach
+ * übereinander. Genau das war der Auslöser (Such-Leisten auf 12 zwischen Kopf
+ * und Liste auf 16).
+ *
+ * Drei Stufen, mehr gibt es nicht. Ein vierter Wert kommt nicht dazu, ohne
+ * dass er in 0.1.50 steht — sonst ist der nächste Durchgang derselbe wie
+ * dieser. Weggefallen sind damit 8, 12, 20 und 24 px als SEITENRAND; 12 bleibt
+ * ausschließlich die Innen-Stufe der Karte, 8 ausschließlich das
+ * Kalender-Monatsgitter (die eine namentlich eingetragene Ausnahme).
+ *
+ * Alle drei sind Abstands-Stufen, keine freien Pixelzahlen (`px-[15px]`) — die
+ * Stufen rechnen aus der Dichte-Rolle (`--spacing`, 0.1.2), die Einstellung des
+ * Nutzers nimmt den Rand also mit.
+ *
+ * Diese hier ist Stufe „Rand" — 16 px, der Regelfall: Kopf, Leisten unter dem
+ * Kopf, scrollender Seiten-Körper, Blätter und Dialoge, die äußere Kante jeder
+ * Karte. Die beiden anderen Stufen stehen direkt darunter.
+ */
+export const SCREEN_EDGE = "px-4";
+
+/**
+ * Stufe „Innen" — 12 px. Der Rand INNERHALB einer Karte, die selbst schon am
+ * Rand steht; Text steht damit bei 28 px. Nur der waagerechte Anteil: eine
+ * Karte, die auch senkrecht polstert, schreibt wie bisher `p-3` (dieselben
+ * 12 px seitlich). Das ist die einzige erlaubte zweite Stufe.
+ */
+export const CARD_EDGE = "px-3";
+
+/**
+ * Stufe „Randbündig" — 0. NUR dort, wo der Rand eine Ebene tiefer wandert,
+ * nicht dort, wo er verschwindet: die Zeile trägt ihn dann selbst und steht auf
+ * denselben `SCREEN_EDGE`, damit Hover-Fläche und Trennstrich bis an den Rand
+ * laufen, der Text aber in der Flucht bleibt. Absichtlich eine leere Klasse und
+ * kein weggelassenes Attribut — so ist am Aufrufer les- und prüfbar, dass hier
+ * jemand randbündig WOLLTE und nicht die Polsterung vergessen hat.
+ */
+export const FLUSH_EDGE = "";
+
 export default function AppHeader({
   title,
   srTitle,
@@ -195,7 +246,7 @@ export default function AppHeader({
 
   return (
     <header
-      className={`relative px-4 h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundClass ?? "bg-background"}`}
+      className={`relative ${SCREEN_EDGE} h-16 flex items-center sticky top-0 z-20 border-b border-line ${backgroundClass ?? "bg-background"}`}
     >
       {/* 723a: Kopf-Hintergrundbild — eigenes Foto hinter dem Kopf-Inhalt.
           Bewusst OHNE erzwungene Lesbarkeits-Tönung (Prinzip 0.1.1: Werkzeuge

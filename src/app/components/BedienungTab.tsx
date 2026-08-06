@@ -4,7 +4,7 @@ import { BookOpen, ChevronRight } from "lucide-react";
 import bedienungIndex from "../data/bedienung-index.generated";
 import { HELP_TARGET_EVENT, type HelpTarget } from "@/app/lib/help-target";
 import { sectionAnchor } from "@/app/lib/text-format";
-import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import FormattedText from "./FormattedText";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
@@ -100,7 +100,7 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
           onOpenHelp={onOpenHelp}
         />
 
-        <div className={`flex-1 overflow-y-auto px-4 ${SCREEN_BODY_TOP} pb-20`}>
+        <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-20`}>
           <article className="max-w-2xl mx-auto">
             {/* `anchors`: Überschriften bekommen Sprungmarken, damit der
                 Hilfe-Verweis (0.1.34) ein Kapitel ansteuern kann. */}

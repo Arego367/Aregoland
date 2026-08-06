@@ -34,7 +34,7 @@ import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersi
 import FileTagsSheet from '@/app/components/FileTagsSheet';
 import FolderOffloadSheet from '@/app/components/FolderOffloadSheet';
 import { type OffloadFilter } from '@/app/lib/cloud-offload';
-import AppHeader, { SCREEN_BODY_TOP } from "@/app/components/AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
 import Breadcrumb from '@/app/components/Breadcrumb';
 import Button from '@/app/components/Button';
 import TextField from '@/app/components/TextField';
@@ -1217,7 +1217,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           onOpenSettings={onOpenSettings}
           onOpenHelp={onOpenHelp}
         />
-        <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
+        <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
           <div className="max-w-lg mx-auto">
             <AddNestCard t={t} onLinked={() => setNestView('home')} />
           </div>

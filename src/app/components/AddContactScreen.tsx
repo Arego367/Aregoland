@@ -6,7 +6,7 @@ import {
   ShieldCheck, AlertCircle, Loader2, CheckCircle2, Camera,
   Search, ArrowDownAZ, ArrowDownZA,
 } from 'lucide-react';
-import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
+import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import CollapsibleSection from './CollapsibleSection';
 import SectionTile from './SectionTile';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
@@ -600,7 +600,7 @@ export function AddContactScreen({
         onOpenHelp={onOpenHelp}
       />
 
-      <div className={`flex-1 overflow-y-auto px-4 pb-4 ${SCREEN_BODY_TOP}`}>
+      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         {childLocked ? (
           <div className="max-w-sm mx-auto mt-6 bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-6 text-center space-y-3">
             <div className="w-14 h-14 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
