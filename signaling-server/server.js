@@ -14428,8 +14428,14 @@ const server = createServer(async (req, res) => {
           if (v.verified && v.securityLevel) securityLevelValue = v.securityLevel; // verifiziertes Level hat Vorrang
         }
       } else if (typeof attestation === 'string' && attestation.length > 0 && keyMaterialValue) {
-        // WebAuthn: weiterhin nur Format-Plausibilität (Voll-Verifikation = eigenes Thema).
-        attestationVerified = validateAttestationFormat(keyMaterialValue, attestation) ? 1 : 0;
+        // WebAuthn: NICHT als „verifiziert" zählen (1011m). Der Format-Check sagt
+        // nur „sieht aus wie CBOR mit Map-Header" — das erfüllt jeder Client, der
+        // 32 beliebige Bytes schickt. Ein `attestation_verified = 1` daraus wäre
+        // eine Behauptung im Gewand eines Beweises. Nur eine echte Ketten-
+        // Verifikation (Android, oben) darf das Flag setzen.
+        // Der Format-Check bleibt als Eingangs-Plausibilität stehen; sein
+        // Ergebnis entscheidet nur, ob wir den Wert überhaupt annehmen.
+        validateAttestationFormat(keyMaterialValue, attestation);
       }
       const hasAttestationInput = attestationVerified === 1 || keyMaterialValue || securityLevelValue;
       const linkExists = db.exec(
@@ -14770,7 +14776,9 @@ const server = createServer(async (req, res) => {
           if (v.verified && v.securityLevel) securityLevelValue = v.securityLevel; // verifiziertes Level hat Vorrang
         }
       } else if (typeof attestation === 'string' && attestation.length > 0 && keyMaterialValue) {
-        attestationVerified = validateAttestationFormat(keyMaterialValue, attestation) ? 1 : 0;
+        // Wie bei /eudi/register (1011m): der Format-Check ist keine Verifikation
+        // und darf `attestation_verified` nicht setzen.
+        validateAttestationFormat(keyMaterialValue, attestation);
       }
       const hasHardwareInput = attestationVerified === 1 || keyMaterialValue || securityLevelValue;
       // Prüfen ob diese Aregoland-ID schon unter einem anderen EUDI verknüpft ist

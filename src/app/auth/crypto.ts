@@ -392,7 +392,33 @@ export async function createWebAuthnCredential(opts: {
       userVerification: "preferred",
       residentKey: "preferred",
     },
-    attestation: "direct",
+    /**
+     * KEINE Attestierung anfordern (1011m, Aras-Entscheidung).
+     *
+     * Zwei Dinge werden hier oft verwechselt. Das eine ist, dass der private
+     * Schlüssel im Sicherheits-Chip liegt und ihn nie verlässt — das ist der
+     * ganze Gewinn, und `"none"` ändert daran NICHTS. Das andere ist das
+     * Prüf-Zeugnis nach außen („Attestierung"), mit dem das Gerät einem Dritten
+     * beweist, dass der Schlüssel echt in Hardware liegt.
+     *
+     * Das Zeugnis hat einen Preis, den der Nutzer nicht bezahlt sieht: Für ein
+     * TPM-Zeugnis holt sich Windows die nötige Bescheinigung beim Hersteller,
+     * und das Zeugnis hängt an einer geräte-eindeutigen Kennung. Genau gegen
+     * diese Bauart richtet sich die Kritik von Datenschützern seit Jahren
+     * (Trusted Computing, zuletzt „Web Environment Integrity") — sie schützt
+     * nicht den Nutzer vor Angreifern, sondern einen Dritten vor dem Nutzer.
+     *
+     * Und wir zahlen den Preis für nichts: Unser Server hat die WebAuthn-
+     * Attestierung nie wirklich verifiziert (nur eine Format-Plausibilität, die
+     * jeder Client erfüllt — siehe `validateAttestationFormat` in server.js).
+     * `"direct"` kaufte also kein Stück Sicherheit ein.
+     *
+     * Der Android-Pfad bleibt unberührt: dort wird die Kette wirklich gegen den
+     * Google-Root geprüft, und die Prüfung macht UNSER Server — vom Gerät des
+     * Nutzers geht dafür nichts zusätzlich hinaus. Damit gilt überall dieselbe
+     * Regel: fürs Zeugnis verlässt nichts zusätzlich das Gerät.
+     */
+    attestation: "none",
     timeout: 60_000,
   };
   const cred = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null;
