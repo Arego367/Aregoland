@@ -2939,6 +2939,31 @@ function runHeirTransitionTick() {
   return { advanced, expired };
 }
 
+// Schwenkt den Server-Anker eines Hauses auf einen neuen Gründer. Der Anker
+// steht in ZWEI Tabellen (`public_spaces.gruender_id` für den Verzeichnis-
+// Eintrag, `space_subscriptions.gruender_id` als Gründer-Anker auch für rein
+// private Häuser); beide müssen zusammen wandern, sonst beantwortet der Server
+// „wer ist Gründer" je nach Endpunkt verschieden. Die offenen Beitritts-
+// Anfragen ziehen mit, damit der neue Gründer sie beantworten kann.
+// Legt NIE eine Zeile an — ein Haus, das der Server nicht kennt, bekommt hier
+// auch keinen Eintrag (er dürfte von einem privaten Haus nichts erfahren).
+function swingFounderAnchor(spaceId, newFounderId, oldFounderId) {
+  const nowIso = new Date().toISOString();
+  try {
+    db.run(`UPDATE public_spaces SET gruender_id = ? WHERE space_id = ?`, [newFounderId, spaceId]);
+  } catch {}
+  try {
+    db.run(`UPDATE space_subscriptions SET gruender_id = ?, updated_at = ? WHERE space_id = ?`,
+      [newFounderId, nowIso, spaceId]);
+  } catch {}
+  if (oldFounderId) {
+    try {
+      db.run(`UPDATE join_requests SET gruender_id = ? WHERE space_id = ? AND gruender_id = ?`,
+        [newFounderId, spaceId, oldFounderId]);
+    } catch {}
+  }
+}
+
 // Heir akzeptiert die Übernahme: Server schwenkt gruender_id in public_spaces
 // + space_subscriptions auf den neuen Founder, markiert status='heir_accepted'.
 // Der Client triggert P2P-Sync an alle Mitglieder (Founder-Wechsel auf der
@@ -2963,17 +2988,7 @@ function acceptHeirOnServer(spaceId, newFounderId) {
   // gruender_id-Swap in public_spaces + space_subscriptions, damit die
   // bestehenden Server-Pfade (Pay-Top-Up, FSK-Heartbeat, Calendar-Feed etc.)
   // auf den neuen Founder zeigen.
-  try {
-    db.run(`UPDATE public_spaces SET gruender_id = ? WHERE space_id = ?`, [newFounderId, spaceId]);
-  } catch {}
-  try {
-    db.run(`UPDATE space_subscriptions SET gruender_id = ?, updated_at = ? WHERE space_id = ?`,
-      [newFounderId, nowIso, spaceId]);
-  } catch {}
-  try {
-    db.run(`UPDATE join_requests SET gruender_id = ? WHERE space_id = ? AND gruender_id = ?`,
-      [newFounderId, spaceId, row.old_founder_id]);
-  } catch {}
+  swingFounderAnchor(spaceId, newFounderId, row.old_founder_id);
   broadcastToAllOnline({
     type: 'space_heir_accepted',
     space_id: spaceId,
@@ -3014,6 +3029,97 @@ function declineHeirOnServer(spaceId, declinerId) {
     declined_by: declinerId,
   });
   return { ok: true, current_heir_index: nextIndex, current_heir_window_ends_at: nextWindowEnd };
+}
+
+// ── Server-Anker folgt dem Gründer-Wechsel ──────────────────────────────────
+// Ein Haus wechselt den Gründer auf drei Wegen: manuelle Übergabe (der Gründer
+// gibt ab), Inaktivitäts-Nachfolge auf den Geräten (6.26) und Erben-Übergabe
+// nach Konto-Löschung (6.72). Nur der dritte Weg läuft über den Server und
+// bewegte bisher den Anker; die ersten beiden ließen ihn auf dem alten Gründer
+// stehen. Folge: der neue Gründer konnte den Verzeichnis-Eintrag nicht mehr
+// pflegen (`POST /spaces` weist ihn mit 403 ab), kein Abo/Auto-Verlängerung
+// setzen, keine Kanal-Freigabeliste veröffentlichen, keine Gründer-Aktionen in
+// der Haus-Wolke ausführen und keinen FSK-Heartbeat senden — und der
+// Verzeichnis-Eintrag fiel 30 Tage nach dem letzten Lebenszeichen des ALTEN
+// Gründers aus der Suche, obwohl das Haus einen aktiven Gründer hat.
+//
+// Der Server kann die Erbfolge nicht prüfen (er kennt weder Mitglieder noch
+// `heirOrder` — P2P). Er prüft darum nur, was er selbst weiß, und lässt die
+// Legitimität wie bei `heir-accept` von den Clients validieren:
+//   * Abgabe  — signiert vom EINGETRAGENEN Anker-Gründer. Wer den Anker hält,
+//     darf ihn weitergeben; gleiche Autorität wie beim Verzeichnis-Eintrag.
+//   * Anspruch — signiert vom neuen Gründer, aber nur, wenn der Anker-Gründer
+//     nachweislich lange still ist. Solange er Lebenszeichen sendet, ist der
+//     Anker unbeweglich.
+// Läuft gerade eine Erben-Übergabe (`awaiting_heir`), bleibt der Anker diesem
+// Weg vorbehalten — dafür ist `heir-accept` da.
+//
+// Schwelle: der Standard der Inaktivitäts-Nachfolge (`inactivitySuccessionDays`,
+// 90 Tage). Die ist eine Haus-Einstellung, die der Server nicht kennt — er
+// nimmt darum den Standardwert. Hat ein Haus eine KÜRZERE Frist eingestellt,
+// übernimmt der Erbe auf den Geräten früher und der Anker zieht am Tag 90 nach
+// (der Client versucht es weiter); eine längere Frist verschiebt nur, wann die
+// Geräte überhaupt wechseln.
+const FOUNDER_ANCHOR_SILENCE_DAYS = 90;
+
+// Letztes Lebenszeichen, das der Server dem Anker-Gründer zuordnen kann:
+// Konto-Heartbeat (dieselbe Spalte, an der auch der Auto-Cleanup misst) und der
+// 3-Tage-Heartbeat des Verzeichnis-Eintrags. Der JÜNGERE der beiden zählt —
+// konservativ, damit ein noch irgendwo aktiver Gründer seinen Anker behält.
+// `null` = überhaupt kein Lebenszeichen bekannt (z.B. Konto schon gelöscht).
+function lastFounderSignOfLifeMs(deviceId, spaceId) {
+  let newest = null;
+  const consider = (value) => {
+    if (!value) return;
+    const ts = new Date(value).getTime();
+    if (!Number.isFinite(ts)) return;
+    if (newest === null || ts > newest) newest = ts;
+  };
+  try {
+    const rows = db.exec(`SELECT letzter_heartbeat FROM user_auth WHERE device_id = ?`, [deviceId]);
+    if (rows.length && rows[0].values.length) consider(rows[0].values[0][0]);
+  } catch {}
+  try {
+    const rows = db.exec(
+      `SELECT letzte_aktivitaet FROM public_spaces WHERE space_id = ? AND gruender_id = ?`,
+      [spaceId, deviceId]
+    );
+    if (rows.length && rows[0].values.length) consider(rows[0].values[0][0]);
+  } catch {}
+  return newest;
+}
+
+// Führt den Anker-Wechsel aus. `mode` ist 'give' (Absender ist der eingetragene
+// Anker-Gründer) oder 'claim' (Absender behauptet, Nachfolger zu sein).
+// Die Signatur des Absenders ist VOR dem Aufruf geprüft.
+function moveFounderAnchor(spaceId, { mode, actorId, newFounderId }) {
+  if (!db || !spaceId || !actorId) return { ok: false, error: 'bad_input' };
+  const anchorId = getSpaceFounderId(spaceId);
+  // Kein Anker = der Server kennt das Haus nicht. Dann gibt es auch nichts zu
+  // schwenken; eine Zeile anzulegen würde ein bisher unbekanntes (privates)
+  // Haus erst auf dem Server sichtbar machen.
+  if (!anchorId) return { ok: false, error: 'unknown_space' };
+  // Eine laufende Erben-Übergabe hat Vorrang — sonst ließe sich der Erben-Weg
+  // samt Erbfolge-Prüfung der Clients über den Anker umgehen.
+  const deletion = loadFounderDeletion(spaceId);
+  if (deletion && deletion.status === 'awaiting_heir') {
+    return { ok: false, error: 'heir_transfer_running' };
+  }
+  const target = mode === 'give' ? newFounderId : actorId;
+  if (!target) return { ok: false, error: 'bad_input' };
+  if (target === anchorId) return { ok: true, anchor: anchorId, unchanged: true };
+  if (mode === 'give') {
+    if (actorId !== anchorId) return { ok: false, error: 'not_anchor' };
+  } else {
+    // Anspruch-Form: `target` ist der Absender, der Gleichstand mit dem Anker ist
+    // oben schon als `unchanged` beantwortet.
+    const lastSeen = lastFounderSignOfLifeMs(anchorId, spaceId);
+    if (lastSeen !== null && Date.now() - lastSeen < FOUNDER_ANCHOR_SILENCE_DAYS * DAY_MS) {
+      return { ok: false, error: 'founder_active' };
+    }
+  }
+  swingFounderAnchor(spaceId, target, anchorId);
+  return { ok: true, anchor: target, old_anchor: anchorId };
 }
 
 // Broadcast an alle Online-Sockets. Wird für die Heir-Signale benutzt: Server
@@ -8500,6 +8606,73 @@ const server = createServer(async (req, res) => {
       }));
     } catch (err) {
       console.error('[Heir-1209] decline error:', err.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'bad_request' }));
+    }
+    return;
+  }
+
+  // Server-Anker dem Gründer-Wechsel nachziehen. Zwei Formen, beide mit
+  // Besitz-Nachweis der `device_id` (ECDSA-P-256, Skew ±5 min):
+  //   * Abgabe   — Body mit `new_founder_id`; Absender MUSS der eingetragene
+  //     Anker-Gründer sein. Kanonisch:
+  //     `space-founder-anchor-give|<space_id>|<device_id>|<new_founder_id>|<ts>`
+  //   * Anspruch — Body ohne `new_founder_id`; greift nur, wenn der Anker-
+  //     Gründer die Stille-Schwelle gerissen hat. Kanonisch:
+  //     `space-founder-anchor-claim|<space_id>|<device_id>|<ts>`
+  // Die Erbfolge selbst prüft der Server NICHT (kennt Mitglieder/`heirOrder`
+  // nicht) — genau wie bei `heir-accept` validieren die Clients lokal, wer
+  // Gründer sein darf. Der Anker sagt nur, wen der SERVER für zuständig hält.
+  const founderAnchorMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/founder-anchor$/);
+  if (founderAnchorMatch) {
+    const spaceId = decodeURIComponent(founderAnchorMatch[1]);
+    try {
+      const body = await readBody(req);
+      const { device_id, new_founder_id, signature, timestamp, public_key_jwk } = JSON.parse(body || '{}');
+      if (!device_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const mode = new_founder_id ? 'give' : 'claim';
+      const anchorCanonical = mode === 'give'
+        ? `space-founder-anchor-give|${spaceId}|${device_id}|${new_founder_id}|${timestamp}`
+        : `space-founder-anchor-claim|${spaceId}|${device_id}|${timestamp}`;
+      const anchorJwk = public_key_jwk && typeof public_key_jwk === 'object' ? public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(device_id, signature, anchorCanonical, anchorJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const result = moveFounderAnchor(spaceId, { mode, actorId: device_id, newFounderId: new_founder_id });
+      if (!result.ok) {
+        const status = result.error === 'unknown_space' ? 404
+          : result.error === 'not_anchor' ? 403
+          : result.error === 'bad_input' ? 400
+          : 409;
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: result.error }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        space_id: spaceId,
+        anchor: result.anchor,
+        unchanged: result.unchanged === true,
+      }));
+    } catch (err) {
+      console.error('[Founder-Anchor] Fehler:', err.message);
       res.writeHead(400, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'bad_request' }));
     }

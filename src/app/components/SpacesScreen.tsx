@@ -48,7 +48,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder } from "@/app/lib/space-heirs";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
@@ -2428,6 +2428,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           }),
         };
       });
+      // Server-Anker nachziehen: Der Server führt den Gründer in eigenen Zeilen
+      // (Verzeichnis-Eintrag + Abo-Zeile) und erfährt von einem Wechsel auf den
+      // Geräten sonst nie. Läuft für JEDES Haus, in dem ich Gründer bin — nicht
+      // nur für eine gerade erfolgte Übernahme: der Server gibt den Anker erst
+      // frei, wenn der alte Gründer die Stille-Schwelle gerissen hat, und ein
+      // vor dieser Änderung übernommenes Haus hätte sonst nie eine Gelegenheit.
+      // `maybeClaimFounderAnchor` klopft höchstens einmal am Tag an und hört
+      // nach dem ersten Erfolg ganz auf (bei passendem Anker also genau einmal).
+      // Der try/catch ist Absicht: `getSigningKey` wirft bei einer unvollständigen
+      // Identität. Das darf den Takt NICHT abbrechen — sonst risse ein Anker-
+      // Nachzug den Gründer-Heartbeat und die Nachfolge gleich mit.
+      try {
+        const anchorAuth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+        for (const sp of next) {
+          if (sp.id === AREGOLAND_OFFICIAL_ID) continue;
+          if (sp.founderId !== myId) continue;
+          maybeClaimFounderAnchor(sp.id, myId, anchorAuth).catch(() => {});
+        }
+      } catch { /* ohne Signier-Schlüssel kein Anker-Nachzug — der Takt läuft weiter */ }
       if (!mutated) return;
       saveSpaces(next);
       setSpaces(next);
@@ -5370,6 +5389,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }),
     };
     updateSpace(updated);
+    // Server-Anker mit übergeben: Verzeichnis-Eintrag und Abo-Zeile führen den
+    // Gründer server-seitig. Ohne diesen Aufruf behielte der ABGEBENDE die
+    // Gründer-Rechte auf dem Server, und der neue könnte den Verzeichnis-
+    // Eintrag nicht mehr pflegen. Ich bin hier noch der eingetragene Anker,
+    // also darf ich ihn weitergeben.
+    // Gekapselt, damit ein fehlender Signier-Schlüssel nicht die Sender-Key-
+    // Rotation darunter verschluckt — die Übergabe selbst steht schon.
+    try {
+      giveFounderAnchor(selectedSpace.id, identity.deviceId, toDeviceId, {
+        signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk,
+      }).catch(() => {});
+    } catch { /* ohne Signier-Schlüssel bleibt der Anker stehen; der Takt des Nachfolgers holt ihn nach */ }
     // 182j: Die Gründer-Übergabe stuft den alten Gründer auf admin herab — verliert
     // er dadurch Lese-Zugriff auf founder-only-Kanäle, rotieren deren Sender-Keys.
     if (identity.isMainDevice) {

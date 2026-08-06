@@ -301,6 +301,80 @@ export async function declineHeir(spaceId: string, deviceId: string, auth: Space
   }
 }
 
+// ── Server-Anker dem Gründer-Wechsel nachziehen ──────────────────────────────
+// Der Server führt den Gründer eines Hauses in eigenen Zeilen (Verzeichnis-
+// Eintrag + Abo-Zeile). Wechselt der Gründer auf den Geräten — manuelle
+// Übergabe oder Inaktivitäts-Nachfolge —, erfährt der Server davon nichts und
+// hält weiter den alten fest; der neue Gründer verliert dadurch alle
+// Gründer-Rechte auf dem Server. Diese beiden Aufrufe ziehen den Anker nach.
+
+/** Anker abgeben: der aktuelle Gründer übergibt ihn an `newFounderId`. */
+export async function giveFounderAnchor(
+  spaceId: string, deviceId: string, newFounderId: string, auth: SpaceOwnerAuth,
+): Promise<boolean> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-founder-anchor-give|${spaceId}|${deviceId}|${newFounderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/founder-anchor`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ device_id: deviceId, new_founder_id: newFounderId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Anker beanspruchen: ich bin auf den Geräten Gründer geworden. Der Server gibt
+ * ihn nur frei, wenn der eingetragene Gründer nachweislich lange still ist —
+ * bis dahin antwortet er `409 founder_active`. `false` heißt also „noch nicht",
+ * nicht „endgültig gescheitert"; der Aufrufer versucht es später erneut.
+ */
+export async function claimFounderAnchor(
+  spaceId: string, deviceId: string, auth: SpaceOwnerAuth,
+): Promise<boolean> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-founder-anchor-claim|${spaceId}|${deviceId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/founder-anchor`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ device_id: deviceId, signature, timestamp, public_key_jwk: auth.publicKeyJwk }),
+    });
+    // 404 = der Server kennt das Haus nicht (rein privat, nie registriert) —
+    // dann gibt es auch nichts nachzuziehen, das gilt als erledigt.
+    return res.ok || res.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+const ANCHOR_CLAIM_KEY = 'aregoland_space_anchor_claims';
+const ANCHOR_CLAIM_RETRY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Beansprucht den Anker höchstens einmal am Tag und merkt sich den Erfolg, damit
+ * ein Haus mit längst passendem Anker nicht bei jedem Takt anklopft. Nötig, weil
+ * der Server den Anker erst freigibt, wenn der alte Gründer die Stille-Schwelle
+ * gerissen hat — das kann nach der Übernahme auf den Geräten noch dauern.
+ */
+export async function maybeClaimFounderAnchor(
+  spaceId: string, deviceId: string, auth: SpaceOwnerAuth,
+): Promise<void> {
+  let map: Record<string, string> = {};
+  try { map = JSON.parse(localStorage.getItem(ANCHOR_CLAIM_KEY) ?? '{}'); } catch { map = {}; }
+  const entry = map[spaceId];
+  if (entry === 'ok') return;
+  if (entry && Date.now() - new Date(entry).getTime() < ANCHOR_CLAIM_RETRY_MS) return;
+  const ok = await claimFounderAnchor(spaceId, deviceId, auth);
+  map[spaceId] = ok ? 'ok' : new Date().toISOString();
+  try { localStorage.setItem(ANCHOR_CLAIM_KEY, JSON.stringify(map)); } catch { /* Speicher voll — nächster Takt versucht es erneut */ }
+}
+
 /** Alle einzigartigen Tags aus öffentlichen Spaces abrufen */
 export async function fetchPublicTags(): Promise<string[]> {
   try {
