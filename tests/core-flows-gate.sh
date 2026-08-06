@@ -1866,6 +1866,48 @@ PLAYWRIGHT_TESTS=(
   # finalClosed gehaengt, Bedingung um den Eingabe-Block entfernt, finalClosed im
   # Poll weggelassen → je rot, zurueckgedreht → gruen.
   tests/support-closed-final.spec.ts
+  # MEIN KONTO — die AL-ID: wechseln, melden, aussuchen (997b/1001/1031), am echt
+  # gerenderten ProfileScreen. Aufgenommen auf CEO-Entscheid (1035); bis dahin lief
+  # die Datei in KEINEM Lauf mit, weil sie einen Wettlauf-Flake trug — der ist mit
+  # 1031 weg (Ursache behoben UND der Test entzufallt, siehe die Bremse unten).
+  #
+  # Dieselbe Klasse wie eaa-basics und security-gate-574e: kein Kern-Ablauf,
+  # sondern Zusicherungen, die der Quelltext ausdruecklich gibt und deren Bruch
+  # keiner bemerkt, bis eine Handy-Version draussen ist — „AL-ID aussuchen"
+  # erscheint erst ab FSK 18 und darunter steht auch kein Wort davon (ein „ab 18"
+  # weckt bei Kindern nur Begehrlichkeiten), ueber Preise steht im Blatt nichts
+  # (P8, wortweise geprueft), jede Ablehnung kommt als Satz statt als Fehlercode,
+  # dazu Screenreader-Namen und 44-px-Tap-Ziele. Und der Sende-Knopf des
+  # Melde-Blattes an VIER Fenstergroessen (Support #100/1024: bei 375 × 667 blieb
+  # er mit 0,6 px im Bild — eine einzelne Groesse haette den Fehler gruen
+  # gemeldet).
+  #
+  # Das tragende Bauteil, das nicht wegfallen darf: `availableDelayMs` in der
+  # Attrappe der Spec bremst die Sofort-Auskunft absichtlich aus. Nur so liegt sie
+  # beim Abschicken noch in der Luft — genau die Lage, in der sie frueher die
+  # Absage des Servers ueberschrieb (1031). Ohne die Bremse entscheidet der Zufall,
+  # ob der Test den Fehler ueberhaupt zu sehen bekommt (vorher fiel er in 2 von 8
+  # Laeufen): wer sie rausnimmt, macht genau diesen Eintrag zum Flake.
+  #
+  # Gegenproben vor dem Eintragen (Quelltext gebrochen, danach zurueckgedreht und
+  # wieder gruen): Anzeige-Rangfolge in ProfileScreen.tsx gedreht (wishCheck vor
+  # wishDeniedNow) UND der Abbruch `if (wishDeniedNow) return;` im Tipp-Effekt
+  # entfernt → der Wettlauf-Test rot mit genau dem gemeldeten Endstand („ist frei"
+  # ueber der Absage, Knopf wieder offen); `failed` als sperrender Grund gewertet →
+  # „hat nicht geklappt" rot (Knopf disabled); FSK-Gate `fskLevel >= 18` auf `>= 0`
+  # → „Unter 18" rot; ein Preis-Wort in `profile.idWishReserved` → die P8-Wortliste
+  # rot. Zum ersten Punkt, weil es beim naechsten Anfassen sonst falsch
+  # zusammengereimt wird: die beiden Schichten halten JEDE FUER SICH — nur die
+  # Rangfolge gedreht bleibt gruen, weil der Effekt-Abbruch die unterwegs
+  # befindliche Antwort wegraeumt. Keine der beiden ist darum entbehrlich.
+  #
+  # Billige, deterministische Klasse: kein WebRTC, kein Anruf-Aufbau, kein echter
+  # Signaling-Server — nur der gerenderte ProfileScreen mit Attrappen fuer drei
+  # Endpunkte. 24 Tests, ~50 s unter Gate-Bedingungen (CI=1); die sechs
+  # wettlauf-relevanten Tests 8x wiederholt = 48 von 48 gruen. Kommt spaeter
+  # WebRTC, ein echter Signaling-Server oder ein Anruf-Aufbau dazu, faellt diese
+  # Aufnahme-Begruendung — dann gehoert die Datei wieder raus (Schritt an ceo).
+  tests/al-id-section.spec.ts
 )
 
 echo
