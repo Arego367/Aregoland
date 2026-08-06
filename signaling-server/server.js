@@ -2097,6 +2097,15 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
       // private Räume), separat aufräumen.
       try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]); } catch {}
     } catch {}
+    // 1020: Die AL-H-ID jedes mitgelöschten Hauses fällt mit — dieselbe Grenze wie
+    // beim Anhang-Purge: hier verschwindet das Haus wirklich, beim bloßen
+    // Verzeichnis-Abgang (Wartungs-Tick, DELETE /spaces/<id>) nicht. Die Liste ist
+    // `ownSpaceIds` aus `collectFounderSpaceIds` (beide Quellen, VOR den
+    // Löschungen eingesammelt); nur über `public_spaces` zu laufen ließe die
+    // Häuser stehen, die der Server allein über die Abo-Zeile kennt.
+    for (const spaceId of ownSpaceIds) {
+      try { db.run(`DELETE FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [spaceId]); } catch {}
+    }
     // 1017b: Das Haus ist weg — seine Anhänge im Plattform-Fallback-Eimer sind
     // damit unerreichbar und müssen mit. Das trifft auch Anhänge, die andere
     // Mitglieder hochgeladen haben: ohne Haus kommt niemand mehr an sie heran,
@@ -2529,6 +2538,14 @@ function deleteSpaceCompletely(spaceId, reason) {
   try { db.run(`DELETE FROM join_requests WHERE space_id = ?`, [spaceId]); } catch {}
   // Aufgabe 1207: aktiven Slug mit-entfernen, damit aregoland.eu/<slug> 404 gibt.
   try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [spaceId]); } catch {}
+  // 1020: Die AL-H-ID fällt mit dem Haus. Eine Zeile `space_id → AL-H-…` für ein
+  // Haus, das es nicht mehr gibt, dient keinem der vier Zwecke, die S2 dem Server
+  // zugesteht — sie ist Server-Wissen ohne Auftrag, unabhängig davon, ob ein
+  // Mensch darin steht. Doppelvergabe droht nicht: `al_id_counters` läuft nur
+  // vorwärts, eine gelöschte Haus-Nummer zieht der Zähler nie erneut.
+  // `kind = 'space'` steht in der Bedingung, damit hier unter keinen Umständen
+  // eine gleichnamige Personen-Zeile getroffen wird.
+  try { db.run(`DELETE FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [spaceId]); } catch {}
   // 1017b: Das Haus ist weg — seine Anhänge im Plattform-Fallback-Eimer sind
   // unerreichbar und würden sonst für immer liegen bleiben.
   if (attachmentKeys.length) {
@@ -3559,7 +3576,12 @@ function loadSpaceAclVersion(spaceId) {
 }
 
 // Cronjob: täglich inaktive Spaces löschen (älter als 30 Tage) + abgelaufene Directory-Einträge (3 Tage)
-function runMaintenanceTick() {
+// 1020: exportiert wie `runAutoCleanup1137c` — der Smoke
+// `account-delete-leftovers.smoke.mjs` prüft daran die Gegenrichtung (was ein
+// Verzeichnis-Abgang NICHT anfassen darf) und über den mitlaufenden Heir-Tick
+// den echten Haus-Abbau. Produktiv läuft die Funktion weiterhin nur über den
+// Stunden-Takt unten; den Export nutzt sonst niemand.
+export function runMaintenanceTick() {
   if (!db) return;
   const spaceCutoff = new Date(Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000).toISOString();
   // Aufgabe 1138: Inaktivitäts-Löschung in den Lifetime-Counter eintragen, bevor die Zeile weg ist.

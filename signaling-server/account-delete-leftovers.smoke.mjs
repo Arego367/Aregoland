@@ -14,14 +14,31 @@
 //   deleteAccountForUser — pro Gerät gelöscht würde er 607s zerstören („nur noch
 //   ein Nest übrig").
 //
+//   1020 — die AL-ID des HAUSES (`al_id_registry` mit `kind='space'`). Sie fällt
+//   mit dem Haus: eine Zeile `space_id → AL-H-…` für ein Haus, das es nicht mehr
+//   gibt, dient keinem der vier Zwecke, die S2 dem Server zugesteht. Entscheidend
+//   ist hier die GRENZE, und dieser Smoke prüft beide Seiten davon:
+//     * echter Haus-Abbau → Zeile weg. Das ist `purgeSingleDeviceId` (Zweig
+//       manual/auto_cleanup) und `deleteSpaceCompletely` (Pay-/Erben-Tick).
+//     * bloßer Verzeichnis-Abgang → Zeile BLEIBT. Das ist der Wartungs-Tick
+//       (30 Tage ohne Lebenszeichen) und `DELETE /spaces/<id>`. Dort lebt das Haus
+//       P2P weiter, und die AL-H-ID ist first-wins und wird nie neu gezogen (6.15)
+//       — sie muss einen Verzeichnis-Abgang samt Wiedereintritt überstehen. Ein
+//       Haus, das nach der Rückkehr eine neue Nummer trägt, wäre der schlimmere
+//       Fehler. Diese Hälfte ist die, die später still kaputtgehen kann.
+//
 // Aufbau: Server in-process auf einer Test-DB (wie auto-cleanup.smoke.mjs), ein
 // Mock-S3-Endpunkt protokolliert die DeleteObject-Aufrufe. Ausgelöst wird die
-// Löschung über den echten Pfad `runAutoCleanup1137c` (365-Tage-Gruppe).
+// Löschung über die echten Pfade: `runAutoCleanup1137c` (365-Tage-Gruppe),
+// `runMaintenanceTick` (Verzeichnis-Abgang nach 30 Tagen + Erben-Tick, der nach
+// abgelaufener 60-Tage-Frist `deleteSpaceCompletely` ruft) und eine echte,
+// signierte `DELETE /spaces/<id>`-Anfrage über HTTP.
 //
 // Lauf: `node signaling-server/account-delete-leftovers.smoke.mjs`.
 
 import { unlinkSync, existsSync } from 'fs';
 import { createServer } from 'http';
+import { makeIdentity } from './test-child-identity.mjs';
 
 const TEST_DB = '/tmp/aregoland-delete-leftovers-smoke.db';
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -43,16 +60,40 @@ const mockS3 = createServer((req, res) => {
 });
 await new Promise((r) => mockS3.listen(MOCK_S3_PORT, '127.0.0.1', r));
 
+// 1020: fester Horch-Port statt '0'. `DELETE /spaces/<id>` liegt inline im
+// Request-Handler — es gibt keine aufrufbare Funktion dafür, der Weg führt nur
+// über eine echte HTTP-Anfrage. Eigener Port, mit keinem anderen Smoke geteilt.
+const TEST_PORT = 30828;
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
 process.env.DB_PATH = TEST_DB;
-process.env.PORT = '0';
+process.env.PORT = String(TEST_PORT);
 process.env.S3_ENDPOINT = `http://127.0.0.1:${MOCK_S3_PORT}`;
 process.env.S3_REGION = 'eu-central';
 process.env.S3_ACCESS_KEY = 'test';
 process.env.S3_SECRET_KEY = 'test';
 process.env.S3_BUCKET = 'test';
 
-const { runAutoCleanup1137c } = await import('./server.js');
+const { runAutoCleanup1137c, runMaintenanceTick } = await import('./server.js');
 const { openDb } = await import('./db.js');
+
+// Der Import gibt zurück, sobald das Modul durch ist — `server.listen` läuft noch.
+// Vor der ersten HTTP-Anfrage kurz auf den Horch-Port warten.
+{
+  const deadline = Date.now() + 8000;
+  let ready = false;
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
+      if (r.ok) { ready = true; break; }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!ready) {
+    console.error(`Server horcht nicht auf ${BASE} — Smoke abgebrochen.`);
+    process.exit(1);
+  }
+}
 
 const db = openDb(TEST_DB);
 
@@ -77,6 +118,18 @@ const FREMD = 'AL-LEBT-1';
 const HAUS = 'haus_eins';    // gehört A, wird mit dem Konto gelöscht
 const DECOY = 'hausXeins';   // gehört FREMD, muss unangetastet bleiben
 const FREMDHAUS = 'fremdhaus';
+
+// 1020: die Häuser für die Grenze zwischen „Haus weg" und „nur aus dem Verzeichnis
+// raus". ERBE_HAUS läuft über den Erben-Tick in `deleteSpaceCompletely` (echter
+// Abbau), die beiden anderen gehen nur aus dem öffentlichen Verzeichnis.
+const ERBE_HAUS = 'haus_erbe';       // 60-Tage-Erbenfrist abgelaufen → echter Abbau
+const SCHLAF_HAUS = 'haus_schlaf';   // 30 Tage still → Verzeichnis-Abgang, Haus lebt P2P weiter
+const DIREKT_HAUS = 'haus_direkt';   // Gründer nimmt es selbst aus dem Verzeichnis
+const ERBE_ALT_GRUENDER = 'AL-ERBE-ALT'; // gelöschter Gründer von ERBE_HAUS
+// Rein privates Haus von A: der Server kennt es NUR über die Abo-Zeile, nicht über
+// das öffentliche Verzeichnis. Wer beim Konto-Reset nur über `public_spaces` läuft,
+// lässt genau diese AL-H-ID stehen.
+const PRIVAT_HAUS = 'haus_privat';
 
 const seedAuth = (id, hbAgo, eudiHash) => db.run(
   `INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat, eudi_hash) VALUES (?, 18, ?, ?)`,
@@ -112,19 +165,55 @@ seedLink(EUDI_LEBT, FREMD);
 seedAlId(A, 'AL-10000', 'person', 1048576);
 seedAlId(B, 'AL-10000', 'person', 1048576);
 seedAlId(FREMD, 'AL-10001', 'person', 1048577);
-seedAlId(HAUS, 'AL-H-5', 'space', 5); // Haus-AL-ID: eigenes Deckblatt, hier nur beobachtet
+// 1020: Haus-AL-IDs (kind='space') — eine je Prüfrichtung.
+seedAlId(HAUS, 'AL-H-5', 'space', 5);
+seedAlId(DECOY, 'AL-H-6', 'space', 6);
+seedAlId(ERBE_HAUS, 'AL-H-7', 'space', 7);
+seedAlId(SCHLAF_HAUS, 'AL-H-8', 'space', 8);
+seedAlId(DIREKT_HAUS, 'AL-H-9', 'space', 9);
+seedAlId(PRIVAT_HAUS, 'AL-H-A', 'space', 10);
 seedAnchor(EUDI_TOT, 'AL-10000', 1048576);
 seedAnchor(EUDI_LEBT, 'AL-10001', 1048577);
 
-db.run(
+const seedSpace = (spaceId, name, founderId, lastActivityIso = NOW_ISO) => db.run(
   `INSERT INTO public_spaces (space_id, name, gruender_id, erstellt_am, letzte_aktivitaet)
    VALUES (?, ?, ?, ?, ?)`,
-  [HAUS, 'Haus Eins', A, NOW_ISO, NOW_ISO]
+  [spaceId, name, founderId, NOW_ISO, lastActivityIso]
 );
+
+seedSpace(HAUS, 'Haus Eins', A);
+seedSpace(DECOY, 'Haus X', FREMD);
+
+// Nur eine Abo-Zeile, kein Verzeichnis-Eintrag — das rein private Haus von A.
 db.run(
-  `INSERT INTO public_spaces (space_id, name, gruender_id, erstellt_am, letzte_aktivitaet)
-   VALUES (?, ?, ?, ?, ?)`,
-  [DECOY, 'Haus X', FREMD, NOW_ISO, NOW_ISO]
+  `INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, created_at, updated_at)
+   VALUES (?, ?, 'active', ?, ?)`,
+  [PRIVAT_HAUS, A, NOW_ISO, NOW_ISO]
+);
+
+// 1020: Der Gründer von DIREKT_HAUS muss eine echte, selbst-zertifizierende
+// Identität sein — `DELETE /spaces/<id>` verlangt seit 193b einen ECDSA-Nachweis
+// über `delete-space|<space_id>|<gruender_id>|<ts>`. Frischer Heartbeat, damit
+// der Auto-Cleanup das Konto nicht wegräumt und die Löschung aus dem falschen
+// Grund gelingt.
+const gruender = await makeIdentity();
+seedAuth(gruender.id, 1 * D, null);
+seedSpace(DIREKT_HAUS, 'Haus Direkt', gruender.id);
+
+// 30 Tage ohne Lebenszeichen: der Wartungs-Tick nimmt NUR den Verzeichnis-Eintrag
+// weg (INACTIVITY_DAYS). Das Haus selbst lebt P2P weiter.
+seedSpace(SCHLAF_HAUS, 'Haus Schlaf', FREMD, iso(40 * D));
+
+// Erben-Übergabe mit abgelaufener 60-Tage-Frist: der Erben-Tick im Wartungs-Tick
+// ruft `finalDeleteSpaceAfterGrace` → `deleteSpaceCompletely`. Das ist der ECHTE
+// Abbau — hier muss die AL-H-ID fallen.
+seedSpace(ERBE_HAUS, 'Haus Erbe', ERBE_ALT_GRUENDER);
+db.run(
+  `INSERT INTO space_founder_deleted
+     (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
+      current_heir_index, current_heir_window_ends_at, status, reason)
+   VALUES (?, ?, ?, ?, 0, ?, 'awaiting_heir', 'unpaid')`,
+  [ERBE_HAUS, ERBE_ALT_GRUENDER, iso(70 * D), iso(10 * D), iso(10 * D)]
 );
 
 const K_EIGEN_IM_EIGENEN_HAUS = `room-task-attachments/${HAUS}/att1`;
@@ -146,12 +235,16 @@ console.log('--- runAutoCleanup1137c ---', result);
 // feuert asynchron. Kurz nachlaufen lassen, damit auch der zweite Weg ankommt.
 await new Promise((r) => setTimeout(r, 300));
 
+// Als Funktionen, nicht als einmalige Momentaufnahme: der 1020-Teil unten löst
+// nach diesen Asserts noch zwei weitere Lösch-Wege aus und muss danach frisch lesen.
+const readCol = (sql) => new Set((db.exec(sql)[0]?.values || []).map((r) => r[0]));
+const alIdRows = () => readCol(`SELECT device_id FROM al_id_registry`);
+const spaceRows = () => readCol(`SELECT space_id FROM public_spaces`);
+
 const owners = new Set(
   (db.exec(`SELECT s3_key FROM room_task_attachment_owners`)[0]?.values || []).map((r) => r[0])
 );
-const alIds = new Set(
-  (db.exec(`SELECT device_id FROM al_id_registry`)[0]?.values || []).map((r) => r[0])
-);
+const alIds = alIdRows();
 const anchors = new Set(
   (db.exec(`SELECT eudi_hash FROM al_id_account_anchor`)[0]?.values || []).map((r) => r[0])
 );
@@ -181,10 +274,55 @@ expect(!alIds.has(B), 'AL-ID-Zeile Gerät B: mit dem Konto weg');
 expect(alIds.has(FREMD), 'AL-ID-Zeile des lebenden Kontos: bleibt');
 expect(!anchors.has(EUDI_TOT), 'Konto-Anker des gelöschten Kontos: weg');
 expect(anchors.has(EUDI_LEBT), 'Konto-Anker des lebenden Kontos: bleibt');
-// Haus-AL-IDs (kind='space') hängen nicht am Personen-Konto — eigenes Deckblatt
-// (aufgefallen bei 1017a). Hier nur festgehalten, damit die Änderung sichtbar
-// wird, falls jemand sie später mitnimmt.
-expect(alIds.has(HAUS), 'Haus-AL-ID bleibt (bekannter Rest, eigenes Deckblatt)');
+
+console.log('\n--- 1020: Haus-AL-ID fällt beim echten Haus-Abbau ---');
+expect(!alIds.has(HAUS), 'Konto-Reset: AL-H-ID des mitgelöschten Hauses weg');
+expect(!alIds.has(PRIVAT_HAUS), 'Konto-Reset: AL-H-ID des rein privaten Hauses weg (nur Abo-Zeile)');
+expect(alIds.has(DECOY), 'AL-H-ID eines fremden, lebenden Hauses: bleibt');
+
+// Jetzt die andere Seite der Grenze. Drei Wege werden ausgelöst und danach EINMAL
+// nachgelesen:
+//   (a) DELETE /spaces/<id>        → nur Verzeichnis-Abgang, AL-H-ID bleibt
+//   (b) 30 Tage still im Tick      → nur Verzeichnis-Abgang, AL-H-ID bleibt
+//   (c) Erben-Frist im selben Tick → echter Abbau (deleteSpaceCompletely),
+//       AL-H-ID fällt. Derselbe Aufruf hängt am Pay-Tick.
+console.log('\n--- 1020: Verzeichnis-Abgang vs. echter Abbau ---');
+
+// (a) Der Gründer nimmt sein Haus selbst aus dem Verzeichnis — echte, signierte
+//     HTTP-Anfrage, weil der Handler inline im Request-Handler liegt.
+const deleteTs = Date.now();
+const deleteSig = Buffer.from(
+  await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    gruender.priv,
+    new TextEncoder().encode(`delete-space|${DIREKT_HAUS}|${gruender.id}|${deleteTs}`)
+  )
+).toString('base64');
+const deleteRes = await fetch(`${BASE}/spaces/${encodeURIComponent(DIREKT_HAUS)}`, {
+  method: 'DELETE',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    gruender_id: gruender.id,
+    signature: deleteSig,
+    timestamp: deleteTs,
+    gruender_public_key_jwk: gruender.jwk,
+  }),
+});
+expect(deleteRes.status === 200, `DELETE /spaces/<id>: 200 (war ${deleteRes.status})`);
+
+// (b) 30 Tage ohne Lebenszeichen + Erben-Frist abgelaufen — beides im Wartungs-Tick.
+runMaintenanceTick();
+await new Promise((r) => setTimeout(r, 300));
+
+const alIdsNachher = alIdRows();
+const spacesNachher = spaceRows();
+
+expect(!spacesNachher.has(DIREKT_HAUS), 'DELETE /spaces/<id>: Verzeichnis-Eintrag weg');
+expect(alIdsNachher.has(DIREKT_HAUS), 'DELETE /spaces/<id>: AL-H-ID BLEIBT (Haus lebt P2P weiter)');
+expect(!spacesNachher.has(SCHLAF_HAUS), '30-Tage-Tick: Verzeichnis-Eintrag weg');
+expect(alIdsNachher.has(SCHLAF_HAUS), '30-Tage-Tick: AL-H-ID BLEIBT (Haus lebt P2P weiter)');
+expect(!spacesNachher.has(ERBE_HAUS), 'Erben-Frist abgelaufen: Verzeichnis-Eintrag weg');
+expect(!alIdsNachher.has(ERBE_HAUS), 'Erben-Frist abgelaufen: AL-H-ID weg (deleteSpaceCompletely)');
 
 const zweiterLauf = await runAutoCleanup1137c();
 expect(zweiterLauf.deleted === 0, 'zweiter Lauf: nichts mehr zu löschen (Idempotenz)');
