@@ -139,12 +139,24 @@ for (const lng of SPRACHEN) {
   const veraendert = Object.keys(eigen).filter((k) => eigen[k] !== gefuellt[k]);
   ok(veraendert.length === 0, `${lng}: vorhandene Texte unverändert (abweichend: ${veraendert.slice(0, 3).join(", ")})`);
 }
-// day.miniChatHeader hat als einziger Text eine eigene Null-Form. Die ist in
-// allen 27 Sprachen übersetzt und muss bei 0 gewinnen — auch in Sprachen, in
-// denen die Null sonst zur Mehrzahl zählt.
-for (const lng of ["ar", "ro", "ru", "pl", "lv"]) {
+// day.miniChatHeader hat als einziger Text eine eigene Null-Form. Die muss bei
+// 0 gewinnen — auch in Sprachen, in denen die Null sonst zur Mehrzahl zählt.
+for (const lng of ["ar", "ro", "ru", "pl"]) {
   const nullForm = nachher.t("day.miniChatHeader", { count: 0, lng });
   ok(nullForm === flach(roh[lng])["day.miniChatHeader_zero"], `${lng}: eigene Null-Form bleibt bei 0 stehen`);
+}
+// Lettisch ist der eine Fall, wo es die Null-Form NICHT geben darf: `_zero`
+// gilt dort nicht nur für 0, sondern auch für jede Zehnerzahl und für 11–19 und
+// 111–119 (39 Zahlen bis 200) — als einzige der 27 Sprachen. Der Satz „keine
+// Nachrichten" erschien damit bei 13 Nachrichten, und das ist keine schiefe
+// Zahl mehr, sondern eine Leugnung. Die Null-Form ist darum aus `lv.json`
+// gestrichen; der endungslose Eintrag zählt jetzt auch bei 0 mit. Dass dabei
+// nicht der DEUTSCHE Rückfall greift, ist der Punkt, an dem die Reparatur
+// kippen könnte — deshalb steht er hier fest.
+ok(!("day.miniChatHeader_zero" in flach(roh.lv)), "lv: keine eigene Null-Form (sie gälte dort auch für 13)");
+for (const count of [0, 10, 13, 20, 30, 50, 110]) {
+  const text = nachher.t("day.miniChatHeader", { count, lng: "lv" });
+  ok(text.includes(String(count)) && !/Nachricht/.test(text), `lv bei ${count}: lettisch und mit der richtigen Zahl (${text})`);
 }
 
 // ===== 4. Deutsch und Englisch bleiben, wie sie sind =====

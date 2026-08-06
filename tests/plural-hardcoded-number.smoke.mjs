@@ -47,7 +47,8 @@
 //   AUSNAHMEN — feste Zahlen, die richtig sind. Heute genau eine: die 7 in
 //     „{{count}} von 7 Tagen gewählt", auf diese Zahl beschränkt.
 //   AUSNAHMEN_OHNE_ZAHL — bekannte Verstöße gegen Regel 3, die nur mit
-//     Sprachkenntnis zu beheben sind. Heute zwei, beide weitergemeldet.
+//     Sprachkenntnis zu beheben sind. Heute genau einer:
+//     `settings.nestSafetyDevices`, liegt beim Wartungs-Loop.
 //
 // Läuft als:  npx tsx tests/plural-hardcoded-number.smoke.mjs
 import { readFileSync } from "node:fs";
@@ -243,7 +244,6 @@ for (const [text, erwartet] of [["1001", 1001], ["21", 21], ["7", 7]]) {
 // wie 1".
 const AUSNAHMEN_OHNE_ZAHL = new Map([
   ["settings.nestSafetyDevices", { grund: "Bekannter Fehler, liegt beim Wartungs-Loop: die Eins steht ausgeschrieben da (Auf einem Gerät), und sie herauszuziehen heisst den Satz je Sprache neu zu formulieren — Übersetzungsarbeit, keine Reparatur." }],
-  ["day.miniChatHeader", { sprachen: ["lv"], grund: "Bekannter Fehler, Entscheidung liegt beim CEO: Lettisch ist die einzige Sprache mit weiter Null-Form, darum sagt Nav ziņu dort auch bei 10 bis 20 Nachrichten -- keine Nachrichten. Beide Auswege brauchen eine Entscheidung: Null-Form für Lettisch streichen (wahr, aber bei 0 holprig) oder lettisch neu formulieren." }],
 ]);
 
 // Welche Endung gilt in welcher Sprache auch für eine Zahl größer 1.

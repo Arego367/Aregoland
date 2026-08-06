@@ -205,8 +205,17 @@ SMOKE_TESTS=(
   #        bestimmten Zahlen nicht gefunden. Der Test misst darum nicht die
   #        Dateien, sondern was t() liefert, gegen eine zweite i18next-Instanz
   #        mit den rohen Sprachdateien (= Stand vor der Reparatur).
+  #        Haelt seit 1032 zusaetzlich die LETTISCHE Null-Form fest: `_zero`
+  #        gilt dort als einziger der 27 Sprachen nicht nur fuer 0, sondern fuer
+  #        jede Zehnerzahl plus 11-19 und 111-119 — "Nav zinu" (keine
+  #        Nachrichten) stand darum bei 13 Nachrichten da. Der Eintrag ist nur
+  #        aus lv.json gestrichen; dass danach der lettische endungslose Eintrag
+  #        greift und NICHT die deutsche Null-Form, ist die Stelle, an der die
+  #        Reparatur kippen koennte, und steht deshalb als Prueflauf drin.
   #        Gegenprobe vor dem Eintragen: Auffuellen in src/i18n/i18n.ts
-  #        abgeschaltet -> rot (12 gefallen), zurueckgedreht -> gruen.
+  #        abgeschaltet -> rot (12 gefallen); lettische Null-Form wieder
+  #        eingesetzt -> rot; lettischen endungslosen Eintrag entfernt -> rot
+  #        mit deutschem Text ("13 Nachrichten"); jeweils zurueck -> gruen.
   tests/plural-forms.smoke.mjs
   # FESTE ZAHL IN EINER ZAHLFORM (1032) — dasselbe Thema, anderer Fehler: in der
   #        Einzahl-Form stand die Ziffer fest im Text statt im Platzhalter
@@ -225,11 +234,14 @@ SMOKE_TESTS=(
   #        Regel 3 auf die Zahl, die GAR NICHT dasteht: eine Form, die auch fuer
   #        eine Zahl groesser 1 gilt, MUSS die Zahl nennen. Welche Formen weit
   #        sind, leitet der Test aus den CLDR-Regeln selbst ab (Intl.PluralRules)
-  #        statt aus einer Sprach-Liste von Hand — und findet damit mehr als die
-  #        sechs bekannten: Lettisch hat eine weite NULL-Form (_zero gilt auch
-  #        fuer 10-20), darum sagt die App dort bei 13 Nachrichten "keine
-  #        Nachrichten". Zwei Ausnahme-Listen, je Eintrag mit Grund und je mit
-  #        zwei Prueflaeufen gesichert (Begruendung da; Ausnahme nicht verwaist).
+  #        statt aus einer Sprach-Liste von Hand — und fand damit mehr als die
+  #        sechs bekannten: Lettisch hat als einzige der 27 eine weite NULL-Form
+  #        (_zero gilt dort fuer jede Zehnerzahl plus 11-19 und 111-119), darum
+  #        sagte die App dort bei 13 Nachrichten "keine Nachrichten". Behoben,
+  #        indem die Null-Form NUR aus lv.json gestrichen wurde; festgehalten in
+  #        plural-forms.smoke.mjs (siehe dort). Zwei Ausnahme-Listen, je Eintrag
+  #        mit Grund und je mit zwei Prueflaeufen gesichert (Begruendung da;
+  #        Ausnahme nicht verwaist).
   #        Gegenprobe vor dem Eintragen (jedes Mal rot, zurueckgedreht gruen):
   #        "1 zapis" in hr.json zurueck -> Regel 1+2 rot (9 Proben:
   #        21/31/41/51/101/121/201/1001/1021); "1 Eintrag" in de.json zurueck ->
