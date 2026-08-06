@@ -6,6 +6,14 @@
  */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+// Dieselben Stil-Wurzeln, die auch main-app.tsx lädt (Tailwind + theme.css +
+// die App-Schale). Der Test rendert auf einer LEEREN Seite, damit die App nicht
+// bootet (lock-screen.spec.ts, `BLANK`) — dadurch bringt niemand sonst die
+// Stile mit, und ohne sie hätten die Knöpfe keine Größe: die Touch-Ziel-Prüfung
+// (EAA, ≥ 44 px) misst die ECHTEN Klassen des Sperr-Bildschirms, nicht nackte
+// Knöpfe.
+import '@/styles/index.css';
+import '@/styles/app-lock.css';
 import LockScreen from '@/app/components/LockScreen';
 import i18n from '@/i18n/i18n';
 
@@ -44,6 +52,10 @@ export async function mountLockScreen(opts: MountOptions): Promise<void> {
   if (opts.biometric) state.biometric = { credentialIdB64: 'Y3JlZA' };
   localStorage.setItem(LOCK_KEY, JSON.stringify(state));
 
+  // Trägt nur, weil die App auf der leeren Seite nicht bootet (siehe `BLANK` in
+  // lock-screen.spec.ts): sonst legte ihre Startkette hier gleich wieder ein
+  // Konto an. Weg muss der Schlüssel trotzdem — die vorigen Mounts derselben
+  // Seite haben ihn womöglich gesetzt.
   localStorage.removeItem(IDENTITY_KEY);
   if (opts.identity) {
     localStorage.setItem(

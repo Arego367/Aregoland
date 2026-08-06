@@ -37,6 +37,38 @@ import path from 'node:path';
 
 const HOST = '#lock-host';
 
+/**
+ * Leere Seite auf dem Vite-Origin: die Modul-Importe gehen an den echten
+ * Dev-Server, aber die App bootet NICHT. Genau daran hing der Fall „kein lokales
+ * Konto" (Aufgabe 1016): gegen `page.goto('/')` lief die Startkette der App mit,
+ * und die legt ohne Konto still eines an (`App.tsx` → `createIdentity("")`,
+ * Aufgabe 19). Gemessen: der Mount-Helfer räumte `aregoland_identity` weg, rund
+ * 160 ms später schrieb die Startkette ein frisches hinein — beim Absenden fand
+ * `recoverAppLockByEudiHash()` also doch ein Konto und antwortete `wrong_account`
+ * statt `error`. Ein Aufräumen VOR dem Rendern kann das nicht halten, solange
+ * nebenher eine App läuft, die schreibt; ohne App-Boot gibt es keinen Schreiber
+ * mehr. Muster wie call-overlay-ui.spec.ts.
+ */
+const BLANK = '/e2e-lock-screen-blank';
+
+/**
+ * React-Refresh-Vorspann, den @vitejs/plugin-react sonst in die index.html
+ * einhängt. Ohne ihn bricht der erste JSX-Import mit „can't detect preamble" —
+ * die leere Seite bekommt ihn nicht von allein. Wortlaut aus der Vite-Doku.
+ */
+const REACT_PREAMBLE = `
+  <script type="module">
+    import RefreshRuntime from "/@react-refresh"
+    RefreshRuntime.injectIntoGlobalHook(window)
+    window.$RefreshReg$ = () => {}
+    window.$RefreshSig$ = () => (type) => type
+    window.__vite_plugin_react_preamble_installed__ = true
+  </script>
+`;
+
+/** Die leere Seite je Page nur einmal eintragen — `mount()` läuft mehrfach pro Test. */
+const blankRouted = new WeakSet<Page>();
+
 const de = JSON.parse(
   fs.readFileSync(path.resolve(import.meta.dirname, '../src/i18n/locales/de.json'), 'utf8'),
 ) as { appLock: Record<string, string> };
@@ -62,7 +94,16 @@ async function mount(
   page: Page,
   opts: { language: string; pin?: boolean; biometric?: boolean; identity?: boolean },
 ): Promise<void> {
-  await page.goto('/');
+  if (!blankRouted.has(page)) {
+    await page.route(`**${BLANK}`, (r) =>
+      r.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><html><head>${REACT_PREAMBLE}</head><body></body></html>`,
+      }),
+    );
+    blankRouted.add(page);
+  }
+  await page.goto(BLANK);
   await page.evaluate(async (o) => {
     let m: typeof import('./lock-screen.mount');
     try {
@@ -223,6 +264,14 @@ test.describe('Sperr-Bildschirm — Übersetzung', () => {
     expectNoGerman(await shownText(page));
 
     // 3. Kein lokales Konto → die Wiederherstellung steigt hart aus.
+    //
+    // Die Antwort-Attrappe aus Fall 2 bleibt bewusst stehen: der Server sagt hier
+    // also weiter „Nachweis gehört zu Gerät X". Dass trotzdem `error` erwartet
+    // wird, ist genau der Punkt — ohne lokales Konto steigt
+    // `recoverAppLockByEudiHash()` aus, BEVOR es überhaupt vergleicht. Wer die
+    // Attrappe hier entfernt, macht den Fall wertlos: die Anfrage liefe dann ins
+    // Leere, der `catch` würde ebenfalls `error` melden, und der Test wäre grün,
+    // ohne den Zweig „kein Konto" je berührt zu haben.
     await mount(page, { language: 'en', pin: true, identity: false });
     await submitRecovery(page, 'egal-welcher-hash');
     await expect(page.locator(`${HOST} [role="alert"]`)).toHaveText('Recovery failed. Please try again.');

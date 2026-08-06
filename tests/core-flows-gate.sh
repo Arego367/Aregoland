@@ -1589,6 +1589,51 @@ PLAYWRIGHT_TESTS=(
   # es im gebauten Stand nicht geben kann. (2) Gewartet wird auf den
   # Kontakt-Stempel, nie auf eine feste Frist.
   tests/security-gate-574e.spec.ts
+  # SICHERHEIT — der SPERR-BILDSCHIRM, an dem man sich aussperrt (1016). Genau die
+  # Lage wie beim Gate darueber, nur schaerfer: die Spec stand in KEINEM Gate und
+  # war auf main unbemerkt ROT — der Fall „kein lokales Konto" der Wiederherstellung
+  # fiel monatelang durch, ohne dass je ein Deploy angehalten haette. Wer sich hier
+  # aussperrt, kommt nicht mehr rein: die Wiederherstellung ist EUDI-ONLY
+  # (app-lock-recovery.ts) — bewusst keine Hintertuer, kein Verwalter, keine
+  # E-Mail. Ein stiller Bruch heisst hier also nicht „unbequem", sondern „Konto
+  # weg". Dazu die Bruchart, wegen der es die Spec ueberhaupt gibt: die Texte lagen
+  # fest verdrahtet auf Deutsch im Code — wer die App auf Englisch stellte, stand am
+  # Tor vor deutschem Text, ausgerechnet da, wo er ohne Verstehen nicht weiterkommt.
+  #
+  # Wer die Spec anfasst, EIN Ding muss so bleiben: sie mountet den echten
+  # LockScreen auf einer LEEREN Seite, die App bootet dabei nicht. Das ist keine
+  # Kosmetik — gegen `page.goto('/')` schrieb die Startkette der App ~160 ms nach
+  # dem Aufraeumen wieder ein Konto (`createIdentity("")`), und genau an diesem
+  # Wettrennen war der Fall „kein lokales Konto" rot (gemessen in 1016).
+  #
+  # Gegenprobe vor dem Eintragen (jedes Mal wie erwartet): LockScreen auf
+  # `return null` ausgebaut -> alle 10 rot (die Spec misst wirklich die Komponente
+  # und nicht ihr eigenes Geruest); die Ursache zurueckgebaut (`page.goto('/')`
+  # statt der leeren Seite) -> genau der 1016er Fall wieder rot, mit der
+  # Original-Meldung „wrong_account".
+  #
+  # Die drei Specs hier zusammen: ohne WebRTC ~28 s unter Gate-Bedingungen (CI=1),
+  # deterministisch — kein Retry noetig.
+  tests/lock-screen.spec.ts
+  # SICHERHEIT — die Seite, auf der die Sperre ANGEHT (1016). Ohne sie deckte das
+  # Gate nur die Tuer und nicht das Schloss: hier werden PIN und Biometrie gesetzt.
+  # Beide Bruchrichtungen sind still und beide sind teuer — „der Nutzer glaubt, er
+  # hat eine Sperre, hat aber keine" und „er setzt eine, die er nicht mehr los
+  # wird". Dieselbe Deutsch-Suche und dieselben EAA-Messungen wie am
+  # Sperr-Bildschirm. Gegenprobe vor dem Eintragen: AppLockSettingsSections auf
+  # `return null` ausgebaut -> alle 12 rot.
+  tests/app-lock-settings.spec.ts
+  # SICHERHEIT — Link-Pruefung: es wird GESAGT, wenn sie nicht schuetzt (1016).
+  # Schwester der beiden darueber, und der Grund, warum sie mitkommt: die Seite gibt
+  # ein Schutz-Versprechen ab, und der teuerste Bruch ist nicht „Schutz faellt aus",
+  # sondern „Schutz faellt aus und die Seite sagt weiter, alles sei gut". Ein
+  # vorgetaeuschter Schutz ist schlimmer als offen gar keiner (S6: kein stilles
+  # Herabstufen; S7: ein Versprechen ohne Beweis ist Werbung). Der Test haelt genau
+  # das fest: ein gescheiterter Abruf wird gesagt, ein Schalter ohne Liste bekommt
+  # einen Lade-Knopf statt stiller Wirkungslosigkeit, alter Bestand wird als alt
+  # ausgewiesen. Gegenprobe vor dem Eintragen: SecuritySettingsTab auf `return null`
+  # ausgebaut -> alle 7 rot.
+  tests/link-safety-settings.spec.ts
   # ALLTAG — Sendeseite des Weck-Rufs bei Rueckzuegen (Deckblatt "Rueckzuege
   # erreichen den Empfaenger nicht"): Aufgabe-zurueckziehen, Austritt,
   # Termin-Absage und Moment-Rueckzug muessen bei fehlgeschlagenem Versand
