@@ -6,7 +6,6 @@ import { DIR, flatten, WORK } from "./lib.mjs";
 
 const de = flatten(JSON.parse(fs.readFileSync(`${DIR}/de.json`, "utf8")));
 const lang = process.argv[2];
-const lo = flatten(JSON.parse(fs.readFileSync(`${DIR}/${lang}.json`, "utf8")));
 const enFiles = process.argv[3].split(",");
 const staleFile = process.argv[4];
 
