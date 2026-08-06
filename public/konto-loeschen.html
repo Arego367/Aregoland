@@ -88,6 +88,12 @@
       border-bottom: 1px solid rgba(75, 85, 99, 0.4);
       vertical-align: top;
       color: #d1d5db;
+      /* Lange Bezeichner (z.B. signaling-server/server.js) dürfen umbrechen —
+         sonst erzwingt die Tabelle auf schmalen Geräten Querscrollen (WCAG 1.4.10).
+         Zuerst sauber trennen (lang="de" am <html>), hart brechen nur als Notnagel. */
+      -webkit-hyphens: auto;
+      hyphens: auto;
+      overflow-wrap: anywhere;
     }
     .retention-table th {
       color: #f3f4f6;
@@ -146,17 +152,16 @@
       <h2>1. Konto endgültig zurücksetzen</h2>
       <p>
         <strong>Endgültige Löschung direkt aus der App.</strong> Entfernt deine
-        Aregoland-ID samt Server-Eintrag, kündigt das Abo, entkoppelt den
-        EUDI-Wallet und löst alle unter demselben EUDI-Hash verknüpften
-        Geräte mit auf. Nach dieser Aktion ist <strong>keine Wiederherstellung
-        mehr möglich</strong>.
+        Aregoland-ID samt Server-Eintrag, entkoppelt den EUDI-Wallet und löst
+        alle unter demselben EUDI-Hash verknüpften Geräte mit auf. Nach dieser
+        Aktion ist <strong>keine Wiederherstellung mehr möglich</strong>.
       </p>
       <h3>So geht's:</h3>
       <ol>
         <li>Aregoland-App öffnen</li>
         <li>Mein Konto → Einstellungen → Gefahrenzone → <strong>Konto zurücksetzen</strong></li>
         <li>Zweistufige Bestätigung — zwei aufeinanderfolgende Warn-Dialoge, der letzte Schritt ist nicht umkehrbar</li>
-        <li>Sofort danach ist alles weg: lokale Daten, Server-Eintrag, alle verknüpften Geräte, Abo gekündigt, EUDI-Wallet entkoppelt</li>
+        <li>Sofort danach ist alles weg: lokale Daten, Server-Eintrag, alle verknüpften Geräte, EUDI-Wallet entkoppelt</li>
         <li>Andere online Geräte werden per Lösch-Ping sofort zurückgesetzt; offline Geräte resetten sich beim nächsten Start automatisch</li>
         <li>Die App startet wieder im Welcome-Screen</li>
       </ol>
@@ -165,9 +170,9 @@
     <div class="section-card">
       <h2>2. Nur lokal löschen</h2>
       <p>
-        <strong>Nur App-Cache leeren — Konto und Abo bleiben.</strong> Entfernt
+        <strong>Nur App-Cache leeren — das Konto bleibt.</strong> Entfernt
         ausschließlich die lokalen App-Daten auf diesem Gerät (App-Cache,
-        IndexedDB, Service-Worker-Caches). Deine Aregoland-ID, dein Abo, deine
+        IndexedDB, Service-Worker-Caches). Deine Aregoland-ID, deine
         EUDI-Verknüpfung und alle anderen verknüpften Geräte bleiben unverändert.
       </p>
       <h3>So geht's:</h3>
@@ -200,13 +205,22 @@
         <li>Aktion <strong>„Als geklaut melden"</strong> → zweistufige Bestätigung</li>
       </ol>
       <p>
-        Die Aregoland-ID des gemeldeten Geräts wird sofort vom Server entfernt.
-        Sobald das verlorene Gerät online geht (oder falls es bereits online ist),
-        räumt es sich automatisch auf — alle lokalen Daten werden gewipt, der
-        Finder oder Dieb sieht nur noch einen leeren Welcome-Screen.
+        Das gemeldete Gerät wird sofort aus deinem Konto gelöst und bekommt auf
+        dem Server ein signiertes „gehört nicht mehr zum Konto"-Flag. Sobald es
+        online geht (oder falls es bereits online ist), räumt es sich damit selbst
+        auf — alle lokalen Daten werden gewipt, der Finder oder Dieb sieht nur
+        noch einen leeren Welcome-Screen.
       </p>
       <p>
-        <strong>Andere Geräte bleiben unverändert.</strong> Abo läuft weiter,
+        <strong>Der Konto-Eintrag dieses Geräts bleibt dabei zunächst stehen.</strong>
+        Anders als beim Zurücksetzen (Punkt 1) wird er nicht sofort gelöscht — die
+        Meldung nimmt dem Gerät den Zugang, nicht seinen Server-Eintrag. Da die
+        EUDI-Verknüpfung gelöst ist, greift für ihn danach die 6-Monats-Frist aus
+        Punkt 4: ohne Heartbeat ist er dann endgültig weg. Wenn du nicht so lange
+        warten möchtest, schreib uns — siehe unten.
+      </p>
+      <p>
+        <strong>Andere Geräte bleiben unverändert.</strong> Die
         EUDI-Verknüpfung bleibt, deine anderen Aregoland-IDs unter demselben
         EUDI-Hash sind unberührt.
       </p>
@@ -220,7 +234,6 @@
         dein Konto automatisch nach Inaktivität aus — kein Zutun nötig:
       </p>
       <ul>
-        <li><strong>Tag 14 ohne Heartbeat:</strong> Abo-Auto-Renewal wird abgeschaltet. Das Abo wird nicht weiter verlängert. Das Konto bleibt — du kannst jederzeit zurückkommen.</li>
         <li><strong>Ohne EUDI-Wallet — 6 Monate ohne Heartbeat:</strong> Konto endgültig weg. Aregoland-ID, Server-Eintrag, verknüpfte Daten — alles wie bei der manuellen „Konto zurücksetzen"-Aktion (Punkt 1).</li>
         <li><strong>Mit EUDI-Wallet — 1 Jahr ohne Heartbeat:</strong> Konto endgültig weg. Längere Frist, weil du mit deiner EUDI-Wallet jederzeit eine neue Aregoland-ID anlegen kannst und Aregoland dich beim Anlegen daran erinnert, dass du hier schon mal warst.</li>
       </ul>
@@ -244,15 +257,14 @@
 
     <h2>Was bei „Konto zurücksetzen" und Auto-Cleanup gemeinsam passiert</h2>
     <p>
-      Manueller Reset (Punkt 1), Geklaut-Meldung pro Gerät (Punkt 3) und
-      Auto-Cleanup nach längerer Inaktivität (Punkt 4) nutzen denselben
-      Server-Code-Pfad. Konkret heißt das:
+      Manueller Reset (Punkt 1) und Auto-Cleanup nach längerer Inaktivität
+      (Punkt 4) nutzen denselben Server-Code-Pfad. Konkret heißt das:
     </p>
     <ul>
       <li>Die Aregoland-ID wird auf dem Server entfernt → niemand kann dich mehr adressieren</li>
       <li>Du verschwindest aus den Räumen deiner Kontakte</li>
       <li>Push-Notifications werden eingestellt</li>
-      <li>Abo wird gekündigt (außer bei Geklaut-Meldung pro Gerät — da bleibt das Abo unter dem EUDI-Hash erhalten)</li>
+      <li>Häuser, die du gegründet hast, werden beim Konto-Reset (Punkt 1) und beim Auto-Cleanup (Punkt 4) mit gelöscht — samt Kalender-Abos, Beitritts-Anfragen und vergebener Raum-Adresse</li>
       <li>Lokale Daten werden bei „Konto zurücksetzen" automatisch gewipt (alle Aregoland-Storage-Keys, IndexedDB, Service-Worker-Caches); bei Geräteverlust sind sie kryptographisch unzugänglich</li>
       <li>Verknüpfte Geräte unter dem gemeinsamen EUDI-Hash werden mit aufgelöst — online über einen Lösch-Ping, offline beim nächsten Start (HTTP 410 vom Server, „Auto-Reset")</li>
     </ul>
@@ -261,7 +273,9 @@
     <p>
       Aregoland speichert das technisch notwendige Minimum, damit Routing zwischen Geräten
       und Kinderschutz funktionieren. Folgende Tabelle listet alle Server-Datenkategorien
-      mit Aufbewahrungsdauer und Zweck.
+      mit Aufbewahrungsdauer und Zweck — auch die, für die es heute keine feste Frist gibt.
+      Wo „keine feste Frist" steht, verschwindet der Eintrag nicht von allein: er fällt weg,
+      wenn das jeweils genannte Ereignis eintritt.
     </p>
     <table class="retention-table">
       <thead>
@@ -273,34 +287,104 @@
       </thead>
       <tbody>
         <tr>
-          <td>Aregoland-ID, Public Key, EUDI-Hash, Heartbeat-Zeitstempel</td>
-          <td>Tag 14 ohne Heartbeat: Abo-Auto-Renewal aus. Ohne EUDI: 6 Monate ohne Heartbeat → ID gelöscht. Mit EUDI: 1 Jahr ohne Heartbeat → ID gelöscht (Hash-Spur bleibt für Wiederbeleben-Hinweis). Mit EUDI-Wallet zählt das Maximum über alle verknüpften Geräte unter demselben Hash.</td>
+          <td>Konto-Eintrag: Aregoland-ID, EUDI-Hash, Heartbeat-Zeitstempel, FSK-Stufe, Verwalter-Verknüpfung, ein paar Konto-Schalter (z.&nbsp;B. „Anrufe erlaubt"). Dazu die Geräte-Verknüpfung unter einem EUDI-Hash (Gerätename, letzter Kontakt).</td>
+          <td>Ohne EUDI-Wallet: 6 Monate ohne Heartbeat → gelöscht. Mit EUDI-Wallet: 1 Jahr ohne Heartbeat → gelöscht; dabei zählt der jüngste Heartbeat über alle unter demselben Hash verknüpften Geräte.</td>
           <td>Routing zwischen Geräten, Kinderschutz, Missbrauchsprävention</td>
         </tr>
         <tr>
-          <td>Raum-Mitgliedschaften (öffentliche Spaces)</td>
-          <td>30 Tage ohne Heartbeat</td>
-          <td>Raum-Anzeige, Mitglieder-Routing</td>
+          <td>AL-ID-Vergabe (welche AL-ID zu welcher Aregoland-ID bzw. zu welchem EUDI-Hash gehört)</td>
+          <td>Keine feste Frist. Die Zuordnung bleibt auch nach einer Konto-Löschung stehen; sie wird nur ersetzt, wenn ein Gerät vom Konto abgespalten wird.</td>
+          <td>Eindeutige Kurzkennung, die nicht doppelt vergeben wird</td>
         </tr>
         <tr>
-          <td>User-Directory (Adressbuch-Discovery)</td>
-          <td>3 Tage ohne Update</td>
+          <td>Verzeichnis-Eintrag zum Gefundenwerden (Anzeigename, Vor-/Nachname, Spitzname)</td>
+          <td>3 Tage ohne Aktualisierung</td>
           <td>Kontakt finden per Nutzername</td>
         </tr>
         <tr>
-          <td>Push-Subscriptions (FCM/Web-Push-Tokens)</td>
-          <td>90 Tage ohne Update</td>
-          <td>Push-Benachrichtigungen zustellen</td>
+          <td>Öffentliche Raum-Einträge (Name, Beschreibung, Sprache, Schlagworte, Mitgliederzahl, Gründer, FSK-Stufe), dazu Kalender-Abo und Kalender-Feed öffentlicher Räume und die vergebene Raum-Adresse</td>
+          <td>30 Tage ohne Aktivität → Eintrag gelöscht; Kalender-Abo, Feed und Raum-Adresse gehen im selben Lauf mit. Der Server speichert <strong>keine</strong> Mitglieder-Liste — nur die Anzahl.</td>
+          <td>Raum-Suche, Beitritt, Kalender-Abo</td>
         </tr>
         <tr>
-          <td>FSK-Genehmigungen für Räume</td>
-          <td>30 Tage ohne Heartbeat</td>
+          <td>Offene Beitritts-Anfragen und Kanal-Lesekreise eines Hauses</td>
+          <td>Keine feste Frist. Eine Beitritts-Anfrage fällt weg, sobald der Gründer sie entscheidet, das Haus gelöscht wird oder eines der beiden Konten gelöscht wird. Lesekreise werden ersetzt, wenn der Gründer sie neu setzt.</td>
+          <td>Beitritt freigeben, Kanäle auf einen Lesekreis begrenzen</td>
+        </tr>
+        <tr>
+          <td>Gründer-Anker der Häuser (wer welches Haus gegründet hat)</td>
+          <td>Keine feste Frist. Fällt weg, wenn das Haus gelöscht wird oder der Gründer sein Konto löscht.</td>
+          <td>Gründer-Rechte prüfen — auch bei privaten Häusern</td>
+        </tr>
+        <tr>
+          <td>Einladungs-Codes für Häuser (Kurzcode, Haus-Name, Rolle, Gründer)</td>
+          <td>3 Tage ohne Lebenszeichen; abgelaufene Codes sofort</td>
+          <td>Einladung ans richtige Haus leiten</td>
+        </tr>
+        <tr>
+          <td>Kurzcodes fürs Verbinden zweier eigener Geräte</td>
+          <td>5 Minuten; beim Einlösen sofort weg</td>
+          <td>Geräte-Kopplung</td>
+        </tr>
+        <tr>
+          <td>Haus-Knoten (eigene Server-Hardware eines Hauses): offener Schlüssel, Bezeichnung, Raum-Zuschnitt — plus offene Kopplungs-Anfragen</td>
+          <td>Kopplungs-Anfragen: bis zum Ablauf, eingelöste nach 24 Stunden. Der Knoten-Eintrag selbst: keine feste Frist — ein zurückgezogener Knoten wird als widerrufen markiert, die Zeile bleibt stehen.</td>
+          <td>Eigene Haus-Hardware anmelden und wiedererkennen</td>
+        </tr>
+        <tr>
+          <td>Push-Adressen (FCM/Web-Push-Tokens)</td>
+          <td>90 Tage ohne Aktualisierung</td>
+          <td>Weckruf zustellen (inhaltsfrei — der Text steht nur auf dem Gerät)</td>
+        </tr>
+        <tr>
+          <td>Erinnerungs-Weckzeiten (nur Zeitpunkt und Aregoland-ID, kein Inhalt)</td>
+          <td>Bis zum Wecken; Reste spätestens 24 Stunden nach dem Termin</td>
+          <td>Erinnerung auch bei geschlossener App auslösen</td>
+        </tr>
+        <tr>
+          <td>Verwalter-Protokoll (Eltern-Aktionen)</td>
+          <td>90 Tage</td>
+          <td>Nachvollziehbarkeit Eltern-Kontrolle</td>
+        </tr>
+        <tr>
+          <td>FSK-Freigaben für Räume</td>
+          <td>Keine feste Frist. Nach 30 Tagen ohne Lebenszeichen des Hauses <em>gilt</em> die Freigabe nicht mehr — es zählt wieder FSK 18. Der Eintrag selbst bleibt stehen, bis das Haus aus der Freigabe-Liste genommen wird oder der Gründer sein Konto löscht.</td>
           <td>FSK-Stufen-Durchsetzung (Kinderschutz)</td>
         </tr>
         <tr>
-          <td>Verwalter-Audit-Log (Eltern-Aktionen)</td>
-          <td>90 Tage</td>
-          <td>Nachvollziehbarkeit Eltern-Kontrolle</td>
+          <td>Sperren und Widerrufe: Konto-Sperren auf Zeit, Haus-Banns, Kontakt-Sperren, Geräte-Widerrufe (signiertes Flag „dieses Gerät gehört nicht mehr zum Konto")</td>
+          <td>Keine feste Frist. Eine abgelaufene Zeit-Sperre wird als abgelaufen markiert, die Zeile bleibt stehen.</td>
+          <td>Missbrauchsprävention, verlorene Geräte aussperren</td>
+        </tr>
+        <tr>
+          <td>Grabsteine gelöschter Aregoland-IDs</td>
+          <td>30 Tage</td>
+          <td>Gelöschte Geräte sicher auf „Konto weg" laufen lassen, statt sie wiederzubeleben</td>
+        </tr>
+        <tr>
+          <td>EUDI-Hash-Spur nach einer automatischen Gruppen-Löschung</td>
+          <td>Keine feste Frist. Bleibt liegen, bis sich derselbe EUDI-Hash neu registriert — dann sofort weg.</td>
+          <td>Hinweis „du hattest hier schon einmal eine ID" beim Wiederkommen</td>
+        </tr>
+        <tr>
+          <td>Anträge auf eine eigene Raum-Adresse (<code>aregoland.eu/…</code>) samt der gesetzlich verlangten Impressum-Angaben: Name, Anschrift, Kontakt</td>
+          <td>Keine feste Frist. Die vergebene Adresse fällt weg, wenn der Raum gelöscht wird; der Antrag samt Impressum-Angaben bleibt gespeichert.</td>
+          <td>Impressumspflicht für öffentlich erreichbare Raum-Adressen</td>
+        </tr>
+        <tr>
+          <td>Raum-Anhänge im Rückfall-Speicher (verschlüsselte Datei plus Vermerk, wer sie hochgeladen hat) — nur für Häuser ohne eigenen Anhang-Speicher</td>
+          <td>Keine feste Frist. Weg, wenn der Hochlader den Anhang löscht.</td>
+          <td>Anhänge in Raum-Aufgaben, wenn das Haus keinen eigenen Speicher hat</td>
+        </tr>
+        <tr>
+          <td>Support-Antwort-Schlüssel (ein Prüfwert je Support-Ticket)</td>
+          <td>Keine feste Frist</td>
+          <td>Nur wer das Ticket geschrieben hat, kann darauf antworten</td>
+        </tr>
+        <tr>
+          <td>Anonyme Zählerstände für die öffentliche Statistik (z.&nbsp;B. wie viele IDs insgesamt angelegt wurden)</td>
+          <td>Dauerhaft — reine Summen, kein Personenbezug</td>
+          <td>Öffentliche Transparenz-Zahlen</td>
         </tr>
         <tr>
           <td>Nginx Zugriffs-Logs</td>
@@ -310,8 +394,11 @@
       </tbody>
     </table>
     <p>
-      Cleanup läuft stündlich als Cronjob im Signaling-Server. Wo „Inaktivität" steht,
-      ist gemeint: in diesem Zeitraum hat der Server keinen Heartbeat vom Gerät gesehen.
+      Der Aufräum-Lauf läuft stündlich im Signaling-Server. Wo „ohne Heartbeat" oder
+      „ohne Aktivität" steht, ist gemeint: in diesem Zeitraum hat der Server kein
+      Lebenszeichen vom Gerät bzw. vom Raum gesehen. Aregoland ist quelloffen — der
+      Code, der diese Fristen durchsetzt, ist öffentlich einsehbar
+      (<code>signaling-server/server.js</code>).
     </p>
 
     <h2>Was Aregoland gar nicht erst speichert</h2>
@@ -319,7 +406,7 @@
       <li>Keine privaten Inhalte (Chats, Termine, Aufgaben) — die liegen nur auf den Geräten der Nutzer (P2P/E2E)</li>
       <li>Keine Klar-Identitäten (Name, Adresse, E-Mail, Telefonnummer)</li>
       <li>Bei EUDI-Verifizierung: nur der Hash, nie die echten Daten</li>
-      <li>Kein Werbe- oder Tracking-Profil — Aregoland finanziert sich über Abo, nicht über Daten</li>
+      <li>Kein Werbe- oder Tracking-Profil — deine Daten sind bei uns keine Ware</li>
     </ul>
 
     <div class="support">
