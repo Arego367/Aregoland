@@ -5800,7 +5800,7 @@
       },
       {
         "q": "Was passiert mit meinen Daten beim Konto zurücksetzen?",
-        "a": "Alles, was dich auf dem Server identifiziert, wird gelöscht: dein Aregoland-Profil-Eintrag, deine Push-Tokens, dein Verzeichnis-Eintrag, dein Cloud-Backup auf Hetzner. Räume, in denen du Gründer warst, werden aufgelöst — Räume, in denen du nur Mitglied warst, bleiben (du fliegst nur raus). Lokal wird der ganze App-Speicher geleert. Übrig bleibt 30 Tage lang nur deine alte AL-ID als „Grabstein\" (ohne Daten), damit Offline-Geräte die später online gehen erkennen „Konto existiert nicht mehr\" und sich automatisch aufräumen. Nach 30 Tagen ist auch das weg."
+        "a": "Alles, was dich auf dem Server identifiziert, wird gelöscht: dein Aregoland-Profil-Eintrag, deine Push-Tokens, dein Verzeichnis-Eintrag, dein Cloud-Backup auf Hetzner. Räume, in denen du Gründer warst, werden aufgelöst — Räume, in denen du nur Mitglied warst, bleiben (du fliegst nur raus). Lokal wird der ganze App-Speicher geleert. Deine AL-ID-Zuordnung wird mit gelöscht — der Server merkt sich nicht, welche Nummer zu dir gehört hat. Übrig bleibt 30 Tage lang nur deine alte Aregoland-ID als „Grabstein\" (ohne Daten), damit Offline-Geräte die später online gehen erkennen „Konto existiert nicht mehr\" und sich automatisch aufräumen. Nach 30 Tagen ist auch das weg."
       },
       {
         "q": "Was bleibt erhalten, was ist endgültig weg?",

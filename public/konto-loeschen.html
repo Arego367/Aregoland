@@ -264,7 +264,9 @@
       <li>Die Aregoland-ID wird auf dem Server entfernt → niemand kann dich mehr adressieren</li>
       <li>Du verschwindest aus den Räumen deiner Kontakte</li>
       <li>Push-Notifications werden eingestellt</li>
-      <li>Häuser, die du gegründet hast, werden beim Konto-Reset (Punkt 1) und beim Auto-Cleanup (Punkt 4) mit gelöscht — samt Kalender-Abos, Beitritts-Anfragen und vergebener Raum-Adresse</li>
+      <li>Häuser, die du gegründet hast, werden beim Konto-Reset (Punkt 1) und beim Auto-Cleanup (Punkt 4) mit gelöscht — samt Kalender-Abos, Beitritts-Anfragen, vergebener Raum-Adresse und den Anhang-Dateien, die im Rückfall-Speicher zu diesen Häusern liegen</li>
+      <li>Anhänge, die du selbst in Raum-Aufgaben hochgeladen hast, werden aus dem Rückfall-Speicher gelöscht — die Datei, nicht nur der Vermerk</li>
+      <li>Deine AL-ID-Zuordnung wird gelöscht — der Server merkt sich nicht, welche Nummer einmal zu deinem Konto gehört hat</li>
       <li>Lokale Daten werden bei „Konto zurücksetzen" automatisch gewipt (alle Aregoland-Storage-Keys, IndexedDB, Service-Worker-Caches); bei Geräteverlust sind sie kryptographisch unzugänglich</li>
       <li>Verknüpfte Geräte unter dem gemeinsamen EUDI-Hash werden mit aufgelöst — online über einen Lösch-Ping, offline beim nächsten Start (HTTP 410 vom Server, „Auto-Reset")</li>
     </ul>
@@ -293,7 +295,7 @@
         </tr>
         <tr>
           <td>AL-ID-Vergabe (welche AL-ID zu welcher Aregoland-ID bzw. zu welchem EUDI-Hash gehört)</td>
-          <td>Keine feste Frist. Die Zuordnung bleibt auch nach einer Konto-Löschung stehen; sie wird nur ersetzt, wenn ein Gerät vom Konto abgespalten wird.</td>
+          <td>Geht mit dem Konto: beim Zurücksetzen und beim Auto-Cleanup wird die Zuordnung mit gelöscht — keine Frist, kein Rest. Ersetzt wird sie außerdem, wenn ein Gerät vom Konto abgespalten wird.</td>
           <td>Eindeutige Kurzkennung, die nicht doppelt vergeben wird</td>
         </tr>
         <tr>
@@ -378,7 +380,7 @@
         </tr>
         <tr>
           <td>Raum-Anhänge im Rückfall-Speicher (verschlüsselte Datei plus Vermerk, wer sie hochgeladen hat) — nur für Häuser ohne eigenen Anhang-Speicher</td>
-          <td>Keine feste Frist. Weg, wenn der Hochlader den Anhang löscht.</td>
+          <td>Keine feste Frist. Weg, wenn der Hochlader den Anhang löscht — und in jedem Fall, wenn sein Konto gelöscht wird oder das Haus verschwindet, zu dem der Anhang gehört. Datei und Vermerk gehen dabei zusammen; eine Datei, die niemand mehr löschen könnte, bleibt nicht liegen. Ausnahme: rein private Häuser, von denen der Server nichts weiß, kann er beim Löschen auch nicht mit abräumen.</td>
           <td>Anhänge in Raum-Aufgaben, wenn das Haus keinen eigenen Speicher hat</td>
         </tr>
         <tr>

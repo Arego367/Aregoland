@@ -1907,6 +1907,88 @@ function pushAccountDeletedAndClose(deviceId) {
   }
 }
 
+// ── 1017b: Anhang-Blobs beim Löschen mit abräumen ───────────────────────────
+//
+// Die Eigentums-Zeile (room_task_attachment_owners) allein zu löschen genügt
+// nicht: die verschlüsselte Datei bliebe unbefristet im Plattform-Fallback-Eimer
+// liegen — und OHNE Eigentums-Zeile bekäme sie danach auch niemand mehr weg, weil
+// /room-task-attachments/delete genau auf `uploader_id` prüft. Eine Nutzer-Datei,
+// die keiner mehr löschen kann, ist das Gegenteil von S2 und R6.
+//
+// Der früher hier angenommene „Haus-/Storage-Lösch-Pfad" räumt keine Dateien:
+// deleteSpaceCompletely fasste S3 nie an, und die 30-Tage-Regel im Wartungs-Tick
+// entfernt nur den öffentlichen Verzeichnis-Eintrag, nicht das Haus. Darum
+// passiert es hier — an den beiden Stellen, an denen wirklich etwas verschwindet
+// (Konto-Löschung und Haus-Abbau).
+//
+// Schlüssel-Format: room-task-attachments/<spaceId>/<attachmentId> (siehe
+// /room-task-attachments/upload-url). Der Präfix-Vergleich läuft über substr(),
+// nicht über LIKE: `_` ist ein LIKE-Platzhalter und in spaceId erlaubt (safe-
+// Regex beim Mint) — mit LIKE träfe „haus_eins" auch „hausXeins" und risse
+// fremde Anhänge mit.
+function collectAttachmentKeys({ uploaderId = null, spaceId = null } = {}) {
+  if (!db) return [];
+  try {
+    let rows;
+    if (uploaderId) {
+      rows = db.exec(
+        `SELECT s3_key FROM room_task_attachment_owners WHERE uploader_id = ?`,
+        [uploaderId]
+      );
+    } else if (spaceId) {
+      const prefix = `room-task-attachments/${spaceId}/`;
+      rows = db.exec(
+        `SELECT s3_key FROM room_task_attachment_owners WHERE substr(s3_key, 1, ?) = ?`,
+        [prefix.length, prefix]
+      );
+    } else {
+      return [];
+    }
+    if (!rows.length) return [];
+    return rows[0].values.map((row) => row[0]).filter(Boolean).map(String);
+  } catch {
+    return [];
+  }
+}
+
+// Löscht die Blobs UND ihre Eigentums-Zeilen. Ein fehlgeschlagener Blob-Löschversuch
+// wird protokolliert, bricht den Konto-/Haus-Abbau aber nicht ab — genau wie beim
+// Backup-Blob in purgeSingleDeviceId. Die Eigentums-Zeile fällt trotzdem: sie
+// nennt die Aregoland-ID des Hochladers, und die darf eine Konto-Löschung nicht
+// überleben (R6). Bleibt dabei ausnahmsweise ein Blob liegen, steht der Schlüssel
+// im Log.
+async function purgeAttachments(keys) {
+  for (const key of keys) {
+    try {
+      await deleteFile(key);
+    } catch (err) {
+      console.error('[Attachment-Purge] Anhang-Blob konnte nicht entfernt werden:', key, err.message);
+    }
+    try { db.run(`DELETE FROM room_task_attachment_owners WHERE s3_key = ?`, [key]); } catch {}
+  }
+}
+
+// Alle Häuser, die der Server dieser Gründer-ID zuordnen kann — dieselben zwei
+// Quellen, die auch getSpaceFounderId abfragt (öffentliches Verzeichnis + Abo-
+// Zeile, letztere trägt rein private Häuser). Ein privates Haus ohne beide Zeilen
+// kennt der Server nicht; dessen Anhänge kann auch dieser Pfad nicht finden.
+function collectFounderSpaceIds(deviceId) {
+  const spaceIds = new Set();
+  try {
+    const publicRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
+    if (publicRows.length) {
+      for (const row of publicRows[0].values) if (row[0]) spaceIds.add(String(row[0]));
+    }
+  } catch {}
+  try {
+    const subRows = db.exec(`SELECT space_id FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]);
+    if (subRows.length) {
+      for (const row of subRows[0].values) if (row[0]) spaceIds.add(String(row[0]));
+    }
+  } catch {}
+  return Array.from(spaceIds);
+}
+
 // Entfernt alle Server-Spuren einer einzelnen Aregoland-ID. Idempotent.
 async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // Backup-Blob aus Object Storage (Hetzner) entfernen, falls vorhanden
@@ -1991,6 +2073,10 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
       }
     } catch {}
   } else {
+    // 1017b: Welche Häuser diesem Konto gehören, muss VOR den Löschungen
+    // feststehen — danach ist die Zuordnung Gründer→Haus weg und die Anhänge
+    // dieser Häuser wären nicht mehr auffindbar.
+    const ownSpaceIds = collectFounderSpaceIds(deviceId);
     try {
       const spaceRows = db.exec(`SELECT space_id FROM public_spaces WHERE gruender_id = ?`, [deviceId]);
       if (spaceRows.length && spaceRows[0].values.length) {
@@ -2011,14 +2097,35 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
       // private Räume), separat aufräumen.
       try { db.run(`DELETE FROM space_subscriptions WHERE gruender_id = ?`, [deviceId]); } catch {}
     } catch {}
+    // 1017b: Das Haus ist weg — seine Anhänge im Plattform-Fallback-Eimer sind
+    // damit unerreichbar und müssen mit. Das trifft auch Anhänge, die andere
+    // Mitglieder hochgeladen haben: ohne Haus kommt niemand mehr an sie heran,
+    // sie lägen sonst für immer im Eimer.
+    for (const spaceId of ownSpaceIds) {
+      await purgeAttachments(collectAttachmentKeys({ spaceId }));
+    }
   }
   // Verwalter-Verknüpfung in fremden user_auth-Zeilen lösen (Kind verliert Eltern,
   // wenn Eltern-Konto gelöscht wird).
   try { db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE guardian_1 = ?`, [deviceId]); } catch {}
   try { db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE guardian_2 = ?`, [deviceId]); } catch {}
-  // 208c: Nachweis-Eigentums-Einträge dieses Hochladers lösen (reine Metadaten;
-  // die Blobs selbst räumt der Haus-/Storage-Lösch-Pfad).
+  // 208c: Nachweis-Eigentums-Einträge dieses Hochladers lösen — 1017b: samt der
+  // Dateien selbst. Der früher hier angenommene „Haus-/Storage-Lösch-Pfad" räumt
+  // keine Blobs; ohne diese Zeile bliebe die Datei unbefristet im Eimer und
+  // niemand könnte sie mehr löschen (siehe purgeAttachments).
+  await purgeAttachments(collectAttachmentKeys({ uploaderId: deviceId }));
+  // Doppelter Boden — im Normalfall ein Nulltreffer: purgeAttachments hat die
+  // Zeilen schon entfernt. Steht hier trotzdem, damit auf keinem denkbaren Weg ein
+  // Eigentums-Vermerk mit der Aregoland-ID eines gelöschten Kontos zurückbleibt.
   try { db.run(`DELETE FROM room_task_attachment_owners WHERE uploader_id = ?`, [deviceId]); } catch {}
+  // 1017a: Die AL-ID-Zuordnung überlebt die Konto-Löschung NICHT (R6) — sie geht
+  // mit dem Konto, ohne Frist. Doppelvergabe entsteht dadurch nicht: al_id_counters
+  // läuft nur vorwärts, eine gelöschte Nummer zieht der Zähler nie erneut.
+  // NUR die Geräte-Zeile: der kontoweite Anker (al_id_account_anchor) darf hier
+  // nicht fallen — er ist genau dafür da, den Wegfall einzelner App-Geräte zu
+  // überleben (607s). Er fällt am Ende von deleteAccountForUser, wenn ALLE IDs
+  // des Kontos durch sind.
+  try { db.run(`DELETE FROM al_id_registry WHERE device_id = ?`, [deviceId]); } catch {}
   // Eigentlicher user_auth-Eintrag zuletzt
   try { db.run(`DELETE FROM user_auth WHERE device_id = ?`, [deviceId]); } catch {}
 
@@ -2060,9 +2167,21 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
 // (`POST /account/delete`) als auch vom Auto-Cleanup (Aufgabe 1137c) genutzt.
 // `reason` fließt in den 1138-Lifetime-Counter.
 async function deleteAccountForUser(initiatorDeviceId, { reason = 'manual' } = {}) {
-  const { ids } = collectDeviceIdsForDeletion(initiatorDeviceId);
+  const { eudiHash, ids } = collectDeviceIdsForDeletion(initiatorDeviceId);
   for (const id of ids) {
     await purgeSingleDeviceId(id, { reason });
+  }
+  // 1017a: Der kontoweite AL-ID-Anker fällt erst HIER — nach der Schleife. Er
+  // überlebt bewusst den Wegfall einzelner Geräte (607s: „nur noch ein Nest
+  // übrig"), aber nicht das Konto: collectDeviceIdsForDeletion hat gerade ALLE
+  // IDs dieses EUDI-Hashes geräumt (auch Speicher-Geräte), der Anker ist danach
+  // verwaist. Ein Verzeichnis, das den EUDI-Hash eines Menschen dauerhaft mit
+  // seiner alten Nummer verknüpft, nachdem er „lösch mich" gesagt hat, ist genau
+  // der Rest, den R6 meint. Passt auch zu /eudi/recover: „Wiederbeleben = neue
+  // Aregoland-ID unter diesem EUDI-Hash, alte ID bleibt gelöscht" — solange der
+  // Anker stand, holte resolveAccountAlId die alte AL-ID trotzdem zurück.
+  if (eudiHash) {
+    try { db.run(`DELETE FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]); } catch {}
   }
   return { deleted_count: ids.length };
 }
@@ -2397,6 +2516,11 @@ function upsertSpaceSubscription(spaceId, gruenderId, fields = {}) {
 
 // Maintenance: pro Raum Pay-Status aus paid_until ableiten, deleted_pending → hartes Löschen.
 function deleteSpaceCompletely(spaceId, reason) {
+  // 1017b: Anhang-Schlüssel des Hauses VOR den DB-Löschungen einsammeln (synchron).
+  // Das eigentliche Löschen läuft danach asynchron weiter — diese Funktion hängt
+  // in zwei rein synchronen Tick-Pfaden (Heir-Tick, Pay-Tick) und darf nicht async
+  // werden, sonst würde aus jedem Aufruf ein unbeachtetes Promise.
+  const attachmentKeys = collectAttachmentKeys({ spaceId });
   try { db.run(`DELETE FROM space_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
   try { db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [spaceId]); } catch {}
   try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [spaceId]); } catch {}
@@ -2405,6 +2529,13 @@ function deleteSpaceCompletely(spaceId, reason) {
   try { db.run(`DELETE FROM join_requests WHERE space_id = ?`, [spaceId]); } catch {}
   // Aufgabe 1207: aktiven Slug mit-entfernen, damit aregoland.eu/<slug> 404 gibt.
   try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [spaceId]); } catch {}
+  // 1017b: Das Haus ist weg — seine Anhänge im Plattform-Fallback-Eimer sind
+  // unerreichbar und würden sonst für immer liegen bleiben.
+  if (attachmentKeys.length) {
+    purgeAttachments(attachmentKeys).catch((err) => {
+      console.error('[Attachment-Purge] Haus-Anhänge fehlgeschlagen für', spaceId, err.message);
+    });
+  }
   bumpLifetimeCounter(reason === 'unpaid' ? 'spaces_deleted_unpaid' : 'spaces_deleted', 1);
 }
 
