@@ -841,26 +841,6 @@
       "issueNote": "Begrundelse",
       "issueNoteEmpty": "(ingen angivelse)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Sikkerhed: bekræftet. Tryk for at se sikkerhedsnummeret.",
-        "encrypted": "Sikkerhed: krypteret, endnu ikke bekræftet. Tryk for at bekræfte.",
-        "unprotected": "Sikkerhed: sikker forbindelse er endnu ikke oprettet. Tryk for mere.",
-        "changed": "Bemærk: Sikkerhedsnummeret har ændret sig. Tryk for at kontrollere.",
-        "unknown": "Sikker forbindelse oprettes. Tryk for at kontrollere sikkerheden."
-      },
-      "banner": {
-        "changed": {
-          "title": "Sikkerhedsnummeret har ændret sig",
-          "text": "Nøglen for {{name}} er ny. Det sker ved en ny enhed — men kan også betyde, at nogen prøver at lytte med. Sammenlign sikkerhedsnummeret, før I skriver videre.",
-          "action": "Kontroller"
-        },
-        "unprotected": {
-          "title": "Sikker forbindelse er endnu ikke oprettet",
-          "text": "Jeres beskeder er allerede krypteret, men den bekræftede forbindelse til {{name}} er lige ved at blive oprettet. Som regel er den klar efter et øjeblik."
-        }
-      }
-    },
     "today": "I dag",
     "edited": "redigeret",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} anbefalet til {{target}}",
     "shareContactSuccessHint": "{{target}} ser nu anbefalingen og kan selv starte en anmodning.",
     "shareContactError": "Anbefalingen lykkedes ikke. Prøv igen om lidt."
-  },
-  "safetyNumber": {
-    "title": "Sikkerhedstjek",
-    "cardTitle": "Sikkerhedstjek",
-    "intro": "Her kan du sikre dig, at du virkelig skriver med {{name}} — og at ingen sidder hemmeligt imellem.",
-    "computing": "Tal beregnes…",
-    "numberLabel": "Jeres fælles sikkerhedsnummer",
-    "explain": "Denne talrække tilhører kun jer to. Hvis du og den anden person har præcis de samme tal, er I forbundet direkte. Sammenlign dem, når I er sammen, eller læs dem højt for hinanden i telefonen. Hurtigst: Scan hinandens billede ovenfor.",
-    "verified": "Kontrolleret — I har sammenlignet tallene.",
-    "justVerified": "Super! Nu markeret som sikker.",
-    "changed": "Tallene har ændret sig. Sammenlign dem med {{name}} igen.",
-    "unverified": "Endnu ikke kontrolleret.",
-    "scanOther": "Scan den andens billede",
-    "scanHint": "Hold kameraet hen mod den anden persons billede.",
-    "scanNotRecognized": "Det var ikke et sikkerhedsbillede. Prøv igen.",
-    "mismatch": "Tallene er IKKE ens. Tal sammen — måske er noget galt. Markér ikke kontakten som kontrolleret nu.",
-    "confirmMatch": "Tallene stemmer overens",
-    "unverify": "Fortryd kontrol",
-    "cardHint": "Sørg for, at du virkelig er forbundet med {{name}}, og at ingen lytter med i det skjulte.",
-    "cardHintChanged": "Nøglen for {{name}} har ændret sig. Tjek venligst sikkerhedsnummeret igen.",
-    "badgeVerified": "Kontrolleret",
-    "badgeChanged": "Kontrollér igen",
-    "badgeUnverified": "Ikke kontrolleret",
-    "openButton": "Kontrollér sikkerhed",
-    "openButtonVerified": "Se sikkerhedsnummer"
   },
   "birthday": {
     "section": "Fødselsdag",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Mistet videoopkald",
     "logNoAnswer": "Intet svar",
     "security": {
-      "verified": "Kontrolleret & sikker",
-      "encrypted": "Sikkert krypteret",
-      "unprotected": "Endnu ikke sikret",
-      "changed": "Kontroller sikkerhed igen",
-      "unknown": "Linjen sikres …",
       "childBlockedToast": "Sikker linje er endnu ikke klar — opkald er ikke muligt lige nu. Prøv igen om lidt."
     }
   },

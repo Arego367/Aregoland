@@ -841,26 +841,6 @@
       "issueNote": "Zdůvodnění",
       "issueNoteEmpty": "(neuvedeno)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Zabezpečení: ověřeno. Klepnutím zobrazíš bezpečnostní číslo.",
-        "encrypted": "Zabezpečení: šifrováno, zatím neověřeno. Klepnutím ověříš.",
-        "unprotected": "Zabezpečení: bezpečné spojení zatím není navázáno. Klepnutím zobrazíš více informací.",
-        "changed": "Pozor: bezpečnostní číslo se změnilo. Klepnutím ověříš.",
-        "unknown": "Bezpečné spojení se navazuje. Klepnutím ověříš zabezpečení."
-      },
-      "banner": {
-        "changed": {
-          "title": "Bezpečnostní číslo se změnilo",
-          "text": "Klíč uživatele {{name}} je nový. To se stává při novém zařízení — ale může to také znamenat, že se tě někdo snaží odposlouchávat. Porovnej si bezpečnostní číslo, než budeš pokračovat v psaní.",
-          "action": "Ověřit"
-        },
-        "unprotected": {
-          "title": "Bezpečné spojení zatím není navázáno",
-          "text": "Tvé zprávy jsou už šifrované, ale ověřené spojení s uživatelem {{name}} se teprve navazuje. Obvykle je za chvíli hotovo."
-        }
-      }
-    },
     "today": "Dnes",
     "edited": "upraveno",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} doporučen(a) kontaktu {{target}}",
     "shareContactSuccessHint": "{{target}} teď vidí doporučení a může sám poslat žádost.",
     "shareContactError": "Doporučení se nepodařilo. Zkus to prosím znovu."
-  },
-  "safetyNumber": {
-    "title": "Bezpečnostní kontrola",
-    "cardTitle": "Bezpečnostní kontrola",
-    "intro": "Tady se můžeš ujistit, že opravdu píšeš s {{name}} — a že se mezi vás nikdo tajně nevmísil.",
-    "computing": "Čísla se počítají…",
-    "numberLabel": "Vaše společné bezpečnostní číslo",
-    "explain": "Tato řada čísel patří jen vám dvěma. Pokud máš ty i druhá osoba přesně stejná čísla, jste přímo propojeni. Porovnejte je, když jste spolu, nebo si je přečtěte navzájem po telefonu. Nejrychlejší je: naskenujte si navzájem obrázek nahoře.",
-    "verified": "Ověřeno — čísla jste porovnali.",
-    "justVerified": "Super! Teď je to označeno jako bezpečné.",
-    "changed": "Čísla se změnila. Porovnejte je prosím s {{name}} ještě jednou.",
-    "unverified": "Zatím neověřeno.",
-    "scanOther": "Naskenovat obrázek druhé osoby",
-    "scanHint": "Namiř kameru na obrázek druhé osoby.",
-    "scanNotRecognized": "To nebyl bezpečnostní obrázek. Zkuste to znovu.",
-    "mismatch": "Čísla NEJSOU stejná. Domluvte se — možná něco nesouhlasí. Neoznačuj teď kontakt jako ověřený.",
-    "confirmMatch": "Čísla souhlasí",
-    "unverify": "Zrušit ověření",
-    "cardHint": "Ujisti se, že jsi opravdu propojen/a s {{name}} a nikdo tajně neodposlouchává.",
-    "cardHintChanged": "Klíč uživatele {{name}} se změnil. Zkontroluj prosím bezpečnostní číslo ještě jednou.",
-    "badgeVerified": "Ověřeno",
-    "badgeChanged": "Znovu ověřit",
-    "badgeUnverified": "Neověřeno",
-    "openButton": "Ověřit zabezpečení",
-    "openButtonVerified": "Zobrazit bezpečnostní číslo"
   },
   "birthday": {
     "section": "Narozeniny",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Zmeškaný videohovor",
     "logNoAnswer": "Bez odpovědi",
     "security": {
-      "verified": "Ověřeno a zabezpečeno",
-      "encrypted": "Bezpečně šifrováno",
-      "unprotected": "Zatím nezabezpečeno",
-      "changed": "Znovu ověřit zabezpečení",
-      "unknown": "Linka se zabezpečuje …",
       "childBlockedToast": "Zabezpečená linka ještě není připravena — hovor teď není možný. Zkus to za chvíli znovu."
     }
   },

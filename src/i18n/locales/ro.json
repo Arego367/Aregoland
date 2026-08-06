@@ -841,26 +841,6 @@
       "issueNote": "Motiv",
       "issueNoteEmpty": "(fără detalii)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Securitate: verificată. Atinge pentru a vedea numărul de securitate.",
-        "encrypted": "Securitate: criptată, încă neverificată. Atinge pentru a verifica.",
-        "unprotected": "Securitate: conexiunea sigură nu este încă pregătită. Atinge pentru mai multe detalii.",
-        "changed": "Atenție: numărul de securitate s-a schimbat. Atinge pentru a verifica.",
-        "unknown": "Se stabilește o conexiune sigură. Atinge pentru a verifica securitatea."
-      },
-      "banner": {
-        "changed": {
-          "title": "Numărul de securitate s-a schimbat",
-          "text": "Cheia persoanei {{name}} este nouă. Asta se întâmplă când apare un dispozitiv nou, dar poate însemna și că cineva vrea să asculte pe ascuns. Comparați numărul de securitate înainte să continuați să scrieți.",
-          "action": "Verifică"
-        },
-        "unprotected": {
-          "title": "Conexiunea sigură nu este încă pregătită",
-          "text": "Mesajele voastre sunt deja criptate, dar conexiunea verificată cu persoana {{name}} tocmai se stabilește. De obicei apare după un moment."
-        }
-      }
-    },
     "today": "Astăzi",
     "edited": "editat",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} recomandat lui {{target}}",
     "shareContactSuccessHint": "{{target}} vede acum recomandarea și poate trimite singur o cerere.",
     "shareContactError": "Recomandarea nu a funcționat. Te rugăm să încerci din nou imediat."
-  },
-  "safetyNumber": {
-    "title": "Verificare de siguranță",
-    "cardTitle": "Verificare de siguranță",
-    "intro": "Aici te poți asigura că într-adevăr scrii cu {{name}} — și că nimeni nu se strecoară pe ascuns între voi.",
-    "computing": "Se calculează numerele…",
-    "numberLabel": "Numărul vostru comun de siguranță",
-    "explain": "Acest șir de numere vă aparține doar vouă doi. Dacă la tine și la cealaltă persoană apar exact aceleași numere, sunteți conectați direct. Comparați-le când sunteți împreună sau citiți-vi-le la telefon. Cel mai rapid: scanați-vă reciproc imaginea de mai sus.",
-    "verified": "Verificat — ați comparat numerele.",
-    "justVerified": "Super! Acum e marcat ca sigur.",
-    "changed": "Numerele s-au schimbat. Te rugăm să le compari din nou cu {{name}}.",
-    "unverified": "Nu este verificat încă.",
-    "scanOther": "Scanează imaginea celuilalt",
-    "scanHint": "Îndreaptă camera spre imaginea celeilalte persoane.",
-    "scanNotRecognized": "Aceasta nu a fost o imagine de siguranță. Încercați din nou.",
-    "mismatch": "Numerele NU sunt identice. Vorbiți între voi — poate ceva nu este în regulă. Nu marca acum contactul ca verificat.",
-    "confirmMatch": "Numerele coincid",
-    "unverify": "Anulează verificarea",
-    "cardHint": "Asigură-te că ești într-adevăr conectat cu {{name}} și că nimeni nu ascultă pe ascuns.",
-    "cardHintChanged": "Cheia lui {{name}} s-a schimbat. Te rugăm să verifici din nou numărul de siguranță.",
-    "badgeVerified": "Verificat",
-    "badgeChanged": "Verifică din nou",
-    "badgeUnverified": "Neverificat",
-    "openButton": "Verifică siguranța",
-    "openButtonVerified": "Vezi numărul de siguranță"
   },
   "birthday": {
     "section": "Zi de naștere",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Apel video pierdut",
     "logNoAnswer": "Niciun răspuns",
     "security": {
-      "verified": "Verificat și sigur",
-      "encrypted": "Criptat în siguranță",
-      "unprotected": "Încă nesecurizat",
-      "changed": "Verifică din nou securitatea",
-      "unknown": "Linia se securizează …",
       "childBlockedToast": "Linia sigură nu este încă gata — apelul nu este posibil acum. Încearcă din nou imediat."
     }
   },

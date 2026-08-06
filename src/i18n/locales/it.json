@@ -841,26 +841,6 @@
       "issueNote": "Motivazione",
       "issueNoteEmpty": "(nessuna indicazione)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Sicurezza: verificata. Tocca per vedere il numero di sicurezza.",
-        "encrypted": "Sicurezza: cifrata, non ancora verificata. Tocca per verificare.",
-        "unprotected": "Sicurezza: la connessione sicura non è ancora pronta. Tocca per saperne di più.",
-        "changed": "Attenzione: il numero di sicurezza è cambiato. Tocca per verificare.",
-        "unknown": "Connessione sicura in fase di creazione. Tocca per verificare la sicurezza."
-      },
-      "banner": {
-        "changed": {
-          "title": "Il numero di sicurezza è cambiato",
-          "text": "La chiave di {{name}} è nuova. Succede con un nuovo dispositivo — ma può anche voler dire che qualcuno vuole origliare. Confrontate il numero di sicurezza prima di continuare a scrivere.",
-          "action": "Verifica"
-        },
-        "unprotected": {
-          "title": "La connessione sicura non è ancora pronta",
-          "text": "I vostri messaggi sono già cifrati, ma la connessione verificata con {{name}} si sta appena creando. Di solito è pronta dopo un momento."
-        }
-      }
-    },
     "today": "Oggi",
     "edited": "modificato",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} consigliato a {{target}}",
     "shareContactSuccessHint": "{{target}} vede ora il consiglio e può avviare una richiesta autonomamente.",
     "shareContactError": "Il consiglio non è riuscito. Riprova tra poco."
-  },
-  "safetyNumber": {
-    "title": "Controllo di sicurezza",
-    "cardTitle": "Controllo di sicurezza",
-    "intro": "Qui puoi assicurarti di scrivere davvero con {{name}} — e che nessuno sia nascosto in mezzo.",
-    "computing": "Calcolo dei numeri…",
-    "numberLabel": "Il vostro numero di sicurezza comune",
-    "explain": "Questa serie di numeri appartiene solo a voi due. Se da te e dall'altra persona compaiono esattamente gli stessi numeri, siete connessi direttamente. Confrontateli quando siete insieme, oppure leggeteveli al telefono. Il modo più veloce: scansionate a vicenda l'immagine qui sopra.",
-    "verified": "Verificato — avete confrontato i numeri.",
-    "justVerified": "Ottimo! Ora contrassegnato come sicuro.",
-    "changed": "I numeri sono cambiati. Confrontateli di nuovo con {{name}}.",
-    "unverified": "Non ancora verificato.",
-    "scanOther": "Scansiona l'immagine dell'altro",
-    "scanHint": "Punta la fotocamera sull'immagine dell'altra persona.",
-    "scanNotRecognized": "Quella non era un'immagine di sicurezza. Riprovate.",
-    "mismatch": "I numeri NON sono uguali. Mettetevi d'accordo — forse qualcosa non va. Per ora non contrassegnare il contatto come verificato.",
-    "confirmMatch": "I numeri coincidono",
-    "unverify": "Annulla la verifica",
-    "cardHint": "Assicurati di essere davvero connesso con {{name}} e che nessuno ascolti di nascosto.",
-    "cardHintChanged": "La chiave di {{name}} è cambiata. Controlla di nuovo il numero di sicurezza.",
-    "badgeVerified": "Verificato",
-    "badgeChanged": "Verifica di nuovo",
-    "badgeUnverified": "Non verificato",
-    "openButton": "Controlla la sicurezza",
-    "openButtonVerified": "Vedi il numero di sicurezza"
   },
   "birthday": {
     "section": "Compleanno",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Videochiamata persa",
     "logNoAnswer": "Nessuna risposta",
     "security": {
-      "verified": "Verificata e sicura",
-      "encrypted": "Cifrata in modo sicuro",
-      "unprotected": "Non ancora protetta",
-      "changed": "Verifica di nuovo la sicurezza",
-      "unknown": "Messa in sicurezza della linea …",
       "childBlockedToast": "La linea sicura non è ancora pronta — chiamata non possibile al momento. Riprova tra poco."
     }
   },

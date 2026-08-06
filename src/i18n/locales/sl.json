@@ -841,26 +841,6 @@
       "issueNote": "Utemeljitev",
       "issueNoteEmpty": "(brez navedbe)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Varnost: preverjeno. Tapni za ogled varnostne številke.",
-        "encrypted": "Varnost: šifrirano, še ni preverjeno. Tapni za preverjanje.",
-        "unprotected": "Varnost: varna povezava še ni vzpostavljena. Tapni za več.",
-        "changed": "Pozor: varnostna številka se je spremenila. Tapni za preverjanje.",
-        "unknown": "Varna povezava se vzpostavlja. Tapni za preverjanje varnosti."
-      },
-      "banner": {
-        "changed": {
-          "title": "Varnostna številka se je spremenila",
-          "text": "Ključ osebe {{name}} je nov. To se zgodi pri novi napravi, lahko pa tudi pomeni, da nekdo želi prisluškovati. Preden nadaljujeta s pisanjem, primerjajta varnostno številko.",
-          "action": "Preveri"
-        },
-        "unprotected": {
-          "title": "Varna povezava še ni vzpostavljena",
-          "text": "Vajina sporočila so že šifrirana, vendar se preverjena povezava z osebo {{name}} šele vzpostavlja. Običajno je vzpostavljena v trenutku."
-        }
-      }
-    },
     "today": "Danes",
     "edited": "urejeno",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} priporočen osebi {{target}}",
     "shareContactSuccessHint": "{{target}} zdaj vidi priporočilo in lahko sam sproži zahtevo.",
     "shareContactError": "Priporočanje ni uspelo. Prosimo, poskusi takoj znova."
-  },
-  "safetyNumber": {
-    "title": "Varnostno preverjanje",
-    "cardTitle": "Varnostno preverjanje",
-    "intro": "Tukaj se lahko prepričaš, da res pišeš z {{name}} — in da nihče skrivaj ne prisluškuje vmes.",
-    "computing": "Številke se izračunavajo …",
-    "numberLabel": "Vajina skupna varnostna številka",
-    "explain": "To zaporedje številk pripada samo vama dvema. Če se pri tebi in pri drugi osebi prikažejo popolnoma enake številke, sta neposredno povezana. Primerjajta jih, ko sta skupaj, ali si ju preberita po telefonu. Najhitreje: medsebojno skenirajta zgornjo sliko.",
-    "verified": "Preverjeno — primerjala sta številke.",
-    "justVerified": "Super! Zdaj označeno kot varno.",
-    "changed": "Številke so se spremenile. Prosimo, znova jih primerjaj z {{name}}.",
-    "unverified": "Še ni preverjeno.",
-    "scanOther": "Skeniraj sliko druge osebe",
-    "scanHint": "Usmeri kamero na sliko druge osebe.",
-    "scanNotRecognized": "To ni bila varnostna slika. Poskusita znova.",
-    "mismatch": "Številke NISO enake. Pogovorita se — morda nekaj ni v redu. Stika zdaj ne označi kot preverjenega.",
-    "confirmMatch": "Številke se ujemajo",
-    "unverify": "Prekliči preverjanje",
-    "cardHint": "Prepričaj se, da si res povezan z {{name}} in da nihče skrivaj ne prisluškuje.",
-    "cardHintChanged": "Ključ osebe {{name}} se je spremenil. Prosimo, znova preveri varnostno številko.",
-    "badgeVerified": "Preverjeno",
-    "badgeChanged": "Znova preveri",
-    "badgeUnverified": "Ni preverjeno",
-    "openButton": "Preveri varnost",
-    "openButtonVerified": "Poglej varnostno številko"
   },
   "birthday": {
     "section": "Rojstni dan",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Zamujen videoklic",
     "logNoAnswer": "Brez odgovora",
     "security": {
-      "verified": "Preverjeno in varno",
-      "encrypted": "Varno šifrirano",
-      "unprotected": "Še ni zavarovano",
-      "changed": "Znova preveri varnost",
-      "unknown": "Linija se zavaruje …",
       "childBlockedToast": "Varna linija še ni vzpostavljena — klic trenutno ni mogoč. Poskusi znova čez trenutek."
     }
   },

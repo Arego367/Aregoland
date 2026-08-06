@@ -841,26 +841,6 @@
       "issueNote": "Perustelu",
       "issueNoteEmpty": "(ei annettu)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Turvallisuus: tarkistettu. Napauta nähdäksesi turvanumeron.",
-        "encrypted": "Turvallisuus: salattu, ei vielä tarkistettu. Napauta tarkistaaksesi.",
-        "unprotected": "Turvallisuus: turvallinen yhteys ei ole vielä valmis. Napauta saadaksesi lisätietoja.",
-        "changed": "Huomio: turvanumero on muuttunut. Napauta tarkistaaksesi.",
-        "unknown": "Turvallista yhteyttä muodostetaan. Napauta tarkistaaksesi turvallisuuden."
-      },
-      "banner": {
-        "changed": {
-          "title": "Turvanumero on muuttunut",
-          "text": "{{name}}n avain on uusi. Näin käy uuden laitteen yhteydessä — mutta se voi tarkoittaa myös, että joku haluaa kuunnella salaa. Vertailkaa turvanumero keskenänne, ennen kuin jatkatte kirjoittamista.",
-          "action": "Tarkista"
-        },
-        "unprotected": {
-          "title": "Turvallinen yhteys ei ole vielä valmis",
-          "text": "Viestinne ovat jo salattuja, mutta tarkistettu yhteys {{name}}n kanssa on vasta muodostumassa. Yleensä se on valmis hetken kuluttua."
-        }
-      }
-    },
     "today": "Tänään",
     "edited": "muokattu",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} suositeltu käyttäjälle {{target}}",
     "shareContactSuccessHint": "{{target}} näkee nyt suosituksen ja voi itse lähettää pyynnön.",
     "shareContactError": "Suositteleminen ei onnistunut. Yritä kohta uudelleen."
-  },
-  "safetyNumber": {
-    "title": "Turvatarkistus",
-    "cardTitle": "Turvatarkistus",
-    "intro": "Täällä voit varmistaa, että kirjoitat todella {{name}}n kanssa — eikä kukaan ole salaa välissä.",
-    "computing": "Lukuja lasketaan…",
-    "numberLabel": "Teidän yhteinen turvanumeronne",
-    "explain": "Tämä numerosarja kuuluu vain teille kahdelle. Jos sinulla ja toisella henkilöllä on täsmälleen samat numerot, olette suoraan yhteydessä toisiinne. Vertailkaa niitä, kun olette yhdessä, tai lukekaa ne toisillenne puhelimessa. Nopeinta: skannatkaa yllä oleva kuva toisiltanne.",
-    "verified": "Tarkistettu — olette vertailleet numerot.",
-    "justVerified": "Mahtavaa! Nyt merkitty turvalliseksi.",
-    "changed": "Numerot ovat muuttuneet. Vertailkaa ne vielä kerran {{name}}n kanssa.",
-    "unverified": "Ei vielä tarkistettu.",
-    "scanOther": "Skannaa toisen kuva",
-    "scanHint": "Suuntaa kamera toisen henkilön kuvaan.",
-    "scanNotRecognized": "Tämä ei ollut turvakuva. Yrittäkää uudelleen.",
-    "mismatch": "Numerot EIVÄT ole samat. Keskustelkaa asiasta — jokin voi olla vialla. Älä merkitse yhteystietoa nyt tarkistetuksi.",
-    "confirmMatch": "Numerot täsmäävät",
-    "unverify": "Peru tarkistus",
-    "cardHint": "Varmista, että olet todella yhteydessä {{name}}n kanssa eikä kukaan kuuntele salaa.",
-    "cardHintChanged": "{{name}}n avain on muuttunut. Tarkista turvanumero vielä kerran.",
-    "badgeVerified": "Tarkistettu",
-    "badgeChanged": "Tarkista uudelleen",
-    "badgeUnverified": "Ei tarkistettu",
-    "openButton": "Tarkista turvallisuus",
-    "openButtonVerified": "Näytä turvanumero"
   },
   "birthday": {
     "section": "Syntymäpäivä",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Vastaamaton videopuhelu",
     "logNoAnswer": "Ei vastausta",
     "security": {
-      "verified": "Tarkistettu ja turvallinen",
-      "encrypted": "Turvallisesti salattu",
-      "unprotected": "Ei vielä suojattu",
-      "changed": "Tarkista turvallisuus uudelleen",
-      "unknown": "Yhteyttä suojataan …",
       "childBlockedToast": "Suojattu yhteys ei ole vielä valmis — puhelu ei onnistu juuri nyt. Yritä kohta uudelleen."
     }
   },

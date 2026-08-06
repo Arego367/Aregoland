@@ -841,26 +841,6 @@
       "issueNote": "Obrazloženje",
       "issueNoteEmpty": "(nije navedeno)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Sigurnost: provjereno. Dodirni za prikaz sigurnosnog broja.",
-        "encrypted": "Sigurnost: šifrirano, još nije provjereno. Dodirni za provjeru.",
-        "unprotected": "Sigurnost: sigurna veza još nije uspostavljena. Dodirni za više.",
-        "changed": "Pozor: sigurnosni broj se promijenio. Dodirni za provjeru.",
-        "unknown": "Sigurna veza se uspostavlja. Dodirni za provjeru sigurnosti."
-      },
-      "banner": {
-        "changed": {
-          "title": "Sigurnosni broj se promijenio",
-          "text": "Ključ korisnika {{name}} je nov. To se događa kod novog uređaja — ali može značiti i da netko želi prisluškivati. Usporedite sigurnosni broj prije nego što nastavite pisati.",
-          "action": "Provjeri"
-        },
-        "unprotected": {
-          "title": "Sigurna veza još nije uspostavljena",
-          "text": "Vaše poruke su već šifrirane, ali provjerena veza s korisnikom {{name}} se tek uspostavlja. Obično je spremna za koji trenutak."
-        }
-      }
-    },
     "today": "Danas",
     "edited": "uređeno",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} preporučen osobi {{target}}",
     "shareContactSuccessHint": "{{target}} sada vidi preporuku i može pokrenuti zahtjev.",
     "shareContactError": "Preporuka nije uspjela. Pokušaj ponovno odmah."
-  },
-  "safetyNumber": {
-    "title": "Provjera sigurnosti",
-    "cardTitle": "Provjera sigurnosti",
-    "intro": "Ovdje se možeš uvjeriti da doista pišeš s {{name}} — i da nitko tajno ne prisluškuje.",
-    "computing": "Brojevi se izračunavaju…",
-    "numberLabel": "Vaš zajednički sigurnosni broj",
-    "explain": "Ovaj niz brojeva pripada samo vama dvoma. Ako su kod tebe i kod druge osobe točno isti brojevi, izravno ste povezani. Usporedite ih kad ste zajedno ili ih pročitajte jedno drugome telefonom. Najbrže: skenirajte međusobno sliku iznad.",
-    "verified": "Provjereno — usporedili ste brojeve.",
-    "justVerified": "Super! Sada označeno kao sigurno.",
-    "changed": "Brojevi su se promijenili. Usporedite ih s {{name}} još jednom.",
-    "unverified": "Još nije provjereno.",
-    "scanOther": "Skeniraj sliku druge osobe",
-    "scanHint": "Usmjeri kameru na sliku druge osobe.",
-    "scanNotRecognized": "To nije bila sigurnosna slika. Pokušajte ponovno.",
-    "mismatch": "Brojevi NISU isti. Dogovorite se — možda nešto nije u redu. Ne označavaj sada kontakt kao provjeren.",
-    "confirmMatch": "Brojevi se podudaraju",
-    "unverify": "Poništi provjeru",
-    "cardHint": "Provjeri da si doista povezan/a s {{name}} i da nitko tajno ne prisluškuje.",
-    "cardHintChanged": "Ključ korisnika {{name}} se promijenio. Provjeri sigurnosni broj još jednom.",
-    "badgeVerified": "Provjereno",
-    "badgeChanged": "Provjeri ponovno",
-    "badgeUnverified": "Nije provjereno",
-    "openButton": "Provjeri sigurnost",
-    "openButtonVerified": "Pogledaj sigurnosni broj"
   },
   "birthday": {
     "section": "Rođendan",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Propušteni video poziv",
     "logNoAnswer": "Nema odgovora",
     "security": {
-      "verified": "Provjereno i sigurno",
-      "encrypted": "Sigurno šifrirano",
-      "unprotected": "Još nije osigurano",
-      "changed": "Ponovno provjeri sigurnost",
-      "unknown": "Linija se osigurava …",
       "childBlockedToast": "Sigurna linija još nije uspostavljena — poziv trenutačno nije moguć. Pokušaj ponovno za trenutak."
     }
   },

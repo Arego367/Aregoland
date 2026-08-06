@@ -841,26 +841,6 @@
       "issueNote": "Põhjendus",
       "issueNoteEmpty": "(andmed puuduvad)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Turvalisus: kontrollitud. Puuduta, et vaadata turvanumbrit.",
-        "encrypted": "Turvalisus: krüpteeritud, veel kontrollimata. Puuduta, et kontrollida.",
-        "unprotected": "Turvalisus: turvaline ühendus pole veel loodud. Puuduta, et rohkem teada saada.",
-        "changed": "Tähelepanu: turvanumber on muutunud. Puuduta, et kontrollida.",
-        "unknown": "Turvalist ühendust luuakse. Puuduta, et turvalisust kontrollida."
-      },
-      "banner": {
-        "changed": {
-          "title": "Turvanumber on muutunud",
-          "text": "{{name}} võti on uus. See juhtub uue seadme puhul — aga võib tähendada ka seda, et keegi tahab pealt kuulata. Võrdle turvanumbrit, enne kui jätkad kirjutamist.",
-          "action": "Kontrolli"
-        },
-        "unprotected": {
-          "title": "Turvaline ühendus pole veel loodud",
-          "text": "Teie sõnumid on juba krüpteeritud, aga kontrollitud ühendus kasutajaga {{name}} alles luuakse. Tavaliselt on see hetke pärast olemas."
-        }
-      }
-    },
     "today": "Täna",
     "edited": "muudetud",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} soovitatud kontaktile {{target}}",
     "shareContactSuccessHint": "{{target}} näeb nüüd soovitust ja saab ise päringu käivitada.",
     "shareContactError": "Soovitamine ei õnnestunud. Palun proovi kohe uuesti."
-  },
-  "safetyNumber": {
-    "title": "Turvakontroll",
-    "cardTitle": "Turvakontroll",
-    "intro": "Siin saad veenduda, et sa tõesti kirjutad kasutajaga {{name}} — ja keegi ei ole salaja vahele tulnud.",
-    "computing": "Numbreid arvutatakse…",
-    "numberLabel": "Teie ühine turvanumber",
-    "explain": "See numbrijada kuulub ainult teile kahele. Kui sinul ja teisel inimesel on täpselt samad numbrid, olete otse ühendatud. Võrrelge neid, kui olete koos, või lugege need üksteisele telefonis ette. Kõige kiirem viis: skaneerige teineteise ülalolevat pilti.",
-    "verified": "Kontrollitud — võrdlesite numbreid.",
-    "justVerified": "Super! Nüüd märgitud turvaliseks.",
-    "changed": "Numbrid on muutunud. Palun võrrelge neid kasutajaga {{name}} veel kord.",
-    "unverified": "Veel kontrollimata.",
-    "scanOther": "Skaneeri teise poole pilti",
-    "scanHint": "Suuna kaamera teise inimese pildile.",
-    "scanNotRecognized": "See ei olnud turvapilt. Proovige uuesti.",
-    "mismatch": "Numbrid EI OLE samad. Rääkige omavahel läbi — võib-olla on midagi valesti. Ära märgi kontakti praegu kontrollituks.",
-    "confirmMatch": "Numbrid klapivad",
-    "unverify": "Tühista kontroll",
-    "cardHint": "Veendu, et oled tõesti ühendatud kasutajaga {{name}} ja keegi ei kuula salaja pealt.",
-    "cardHintChanged": "Kasutaja {{name}} võti on muutunud. Palun kontrolli turvanumbrit veel kord.",
-    "badgeVerified": "Kontrollitud",
-    "badgeChanged": "Kontrolli uuesti",
-    "badgeUnverified": "Kontrollimata",
-    "openButton": "Kontrolli turvalisust",
-    "openButtonVerified": "Vaata turvanumbrit"
   },
   "birthday": {
     "section": "Sünnipäev",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Vastamata videokõne",
     "logNoAnswer": "Ei vastatud",
     "security": {
-      "verified": "Kontrollitud ja turvaline",
-      "encrypted": "Turvaliselt krüpteeritud",
-      "unprotected": "Veel kaitsmata",
-      "changed": "Kontrolli turvalisust uuesti",
-      "unknown": "Liini kaitstakse …",
       "childBlockedToast": "Turvaline liin pole veel valmis — kõne pole praegu võimalik. Proovi kohe uuesti."
     }
   },

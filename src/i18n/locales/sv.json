@@ -841,26 +841,6 @@
       "issueNote": "Motivering",
       "issueNoteEmpty": "(ingen uppgift)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Säkerhet: kontrollerad. Tryck för att se säkerhetsnumret.",
-        "encrypted": "Säkerhet: krypterad, ännu inte kontrollerad. Tryck för att kontrollera.",
-        "unprotected": "Säkerhet: säker anslutning är inte upprättad ännu. Tryck för mer.",
-        "changed": "Obs: säkerhetsnumret har ändrats. Tryck för att kontrollera.",
-        "unknown": "Säker anslutning håller på att upprättas. Tryck för att kontrollera säkerheten."
-      },
-      "banner": {
-        "changed": {
-          "title": "Säkerhetsnumret har ändrats",
-          "text": "Nyckeln för {{name}} är ny. Det händer när någon får en ny enhet — men kan också betyda att någon vill avlyssna. Jämför säkerhetsnumret innan ni fortsätter skriva.",
-          "action": "Kontrollera"
-        },
-        "unprotected": {
-          "title": "Säker anslutning är inte upprättad ännu",
-          "text": "Era meddelanden är redan krypterade, men den kontrollerade anslutningen till {{name}} håller precis på att upprättas. Oftast är den klar efter en liten stund."
-        }
-      }
-    },
     "today": "Idag",
     "edited": "redigerat",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} rekommenderad till {{target}}",
     "shareContactSuccessHint": "{{target}} ser nu rekommendationen och kan själv skicka en förfrågan.",
     "shareContactError": "Det gick inte att rekommendera. Försök igen om en stund."
-  },
-  "safetyNumber": {
-    "title": "Säkerhetskontroll",
-    "cardTitle": "Säkerhetskontroll",
-    "intro": "Här kan du försäkra dig om att du verkligen skriver med {{name}} — och att ingen sitter emellan i hemlighet.",
-    "computing": "Siffrorna beräknas…",
-    "numberLabel": "Ert gemensamma säkerhetsnummer",
-    "explain": "Den här talserien tillhör bara er två. Om exakt samma siffror visas hos dig och hos den andra personen är ni direkt anslutna. Jämför dem när ni är tillsammans, eller läs upp dem för varandra i telefon. Snabbast: skanna varandras bild ovan.",
-    "verified": "Kontrollerat — ni har jämfört siffrorna.",
-    "justVerified": "Toppen! Nu markerat som säkert.",
-    "changed": "Siffrorna har ändrats. Jämför dem med {{name}} igen.",
-    "unverified": "Ännu inte kontrollerat.",
-    "scanOther": "Skanna den andra personens bild",
-    "scanHint": "Rikta kameran mot den andra personens bild.",
-    "scanNotRecognized": "Det där var ingen säkerhetsbild. Försök igen.",
-    "mismatch": "Siffrorna är INTE lika. Prata med varandra — något kanske inte stämmer. Markera inte kontakten som kontrollerad nu.",
-    "confirmMatch": "Siffrorna stämmer överens",
-    "unverify": "Återkalla kontrollen",
-    "cardHint": "Försäkra dig om att du verkligen är ansluten till {{name}} och att ingen lyssnar i hemlighet.",
-    "cardHintChanged": "Nyckeln för {{name}} har ändrats. Kontrollera säkerhetsnumret igen.",
-    "badgeVerified": "Kontrollerat",
-    "badgeChanged": "Kontrollera igen",
-    "badgeUnverified": "Inte kontrollerat",
-    "openButton": "Kontrollera säkerhet",
-    "openButtonVerified": "Visa säkerhetsnummer"
   },
   "birthday": {
     "section": "Födelsedag",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Missat videosamtal",
     "logNoAnswer": "Inget svar",
     "security": {
-      "verified": "Kontrollerad & säker",
-      "encrypted": "Säkert krypterad",
-      "unprotected": "Ännu inte säkrad",
-      "changed": "Kontrollera säkerheten igen",
-      "unknown": "Linjen säkras …",
       "childBlockedToast": "Säker linje är inte klar än — samtal är inte möjligt just nu. Försök igen om en stund."
     }
   },

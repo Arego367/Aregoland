@@ -841,26 +841,6 @@
       "issueNote": "Raġuni",
       "issueNoteEmpty": "(l-ebda indikazzjoni)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Sigurtà: ivverifikata. Ittappja biex tara n-numru tas-sigurtà.",
-        "encrypted": "Sigurtà: iċċifrata, għadha mhix ivverifikata. Ittappja biex tivverifika.",
-        "unprotected": "Sigurtà: il-konnessjoni sigura għadha mhix lesta. Ittappja għal aktar.",
-        "changed": "Attenzjoni: in-numru tas-sigurtà nbidel. Ittappja biex tivverifika.",
-        "unknown": "Il-konnessjoni sigura qed tiġi stabbilita. Ittappja biex tivverifika s-sigurtà."
-      },
-      "banner": {
-        "changed": {
-          "title": "In-numru tas-sigurtà nbidel",
-          "text": "Iċ-ċavetta ta’ {{name}} hija ġdida. Dan jiġri meta jkun hemm apparat ġdid — imma jista’ jfisser ukoll li xi ħadd qed jipprova jisma’ l-konversazzjoni tagħkom. Qabblu n-numru tas-sigurtà qabel tkomplu tiktbu.",
-          "action": "Ivverifika"
-        },
-        "unprotected": {
-          "title": "Il-konnessjoni sigura għadha mhix lesta",
-          "text": "Il-messaġġi tagħkom diġà huma ċċifrati, imma l-konnessjoni vverifikata ma’ {{name}} għadha qed tiġi stabbilita. Ġeneralment tkun lesta wara ftit mumenti."
-        }
-      }
-    },
     "today": "Illum",
     "edited": "editjat",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} ġie rrakkomandat lil {{target}}",
     "shareContactSuccessHint": "{{target}} issa jara r-rakkomandazzjoni u jista’ jibda talba hu stess.",
     "shareContactError": "Ir-rakkomandazzjoni ma rnexxietx. Jekk jogħġbok erġa’ pprova mill-ewwel."
-  },
-  "safetyNumber": {
-    "title": "Kontroll tas-sigurtà",
-    "cardTitle": "Kontroll tas-sigurtà",
-    "intro": "Hawnhekk tista’ tiżgura li tassew qed tikteb ma’ {{name}} — u li ħadd mhu bilqiegħda bejnietkom bil-moħbi.",
-    "computing": "In-numri qed jiġu kkalkulati…",
-    "numberLabel": "In-numru tas-sigurtà komuni tagħkom",
-    "explain": "Din is-sensiela ta’ numri tappartjeni lilkom it-tnejn biss. Jekk għandek int u għand il-persuna l-oħra jidhru eżattament l-istess numri, intom konnessi direttament. Qabbluhom meta tkunu flimkien, jew aqrawhom lil xulxin bit-telefon. L-aktar mod mgħaġġel: skennjaw l-istampa ta’ fuq ta’ xulxin.",
-    "verified": "Ivverifikat — qabbiltu n-numri.",
-    "justVerified": "Tajjeb ħafna! Issa mmarkat bħala sigur.",
-    "changed": "In-numri nbidlu. Jekk jogħġbok erġgħu qabbluhom ma’ {{name}}.",
-    "unverified": "Għadu mhux ivverifikat.",
-    "scanOther": "Skennja l-istampa tal-persuna l-oħra",
-    "scanHint": "Ippunta l-kamera lejn l-istampa tal-persuna l-oħra.",
-    "scanNotRecognized": "Dik ma kinitx stampa tas-sigurtà. Erġgħu pprovaw.",
-    "mismatch": "In-numri MHUMIEX l-istess. Tkellmu bejnietkom — forsi hemm xi ħaġa mhix f’postha. Timmarkax dan il-kuntatt bħala vverifikat bħalissa.",
-    "confirmMatch": "In-numri jaqblu",
-    "unverify": "Neħħi l-verifika",
-    "cardHint": "Żgura li tassew int konness ma’ {{name}} u li ħadd mhu qed jisma’ bil-moħbi.",
-    "cardHintChanged": "Iċ-ċavetta ta’ {{name}} inbidlet. Jekk jogħġbok erġa’ ċċekkja n-numru tas-sigurtà.",
-    "badgeVerified": "Ivverifikat",
-    "badgeChanged": "Erġa’ vverifika",
-    "badgeUnverified": "Mhux ivverifikat",
-    "openButton": "Iċċekkja s-sigurtà",
-    "openButtonVerified": "Ara n-numru tas-sigurtà"
   },
   "birthday": {
     "section": "Għeluq snin",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Sejħa tal-vidjo mitlufa",
     "logNoAnswer": "L-ebda tweġiba",
     "security": {
-      "verified": "Ivverifikata u sigura",
-      "encrypted": "Iċċifrata b’mod sigur",
-      "unprotected": "Għadha mhix sigura",
-      "changed": "Erġa’ vverifika s-sigurtà",
-      "unknown": "Il-linja qed tiġi żgurata …",
       "childBlockedToast": "Il-linja sigura għadha mhix lesta — is-sejħa mhix possibbli bħalissa. Erġa’ pprova ftit ieħor."
     }
   },

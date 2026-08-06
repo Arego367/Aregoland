@@ -841,26 +841,6 @@
       "issueNote": "Toelichting",
       "issueNoteEmpty": "(niet opgegeven)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Beveiliging: geverifieerd. Tik om het beveiligingsnummer te bekijken.",
-        "encrypted": "Beveiliging: versleuteld, nog niet geverifieerd. Tik om te controleren.",
-        "unprotected": "Beveiliging: veilige verbinding is er nog niet. Tik voor meer info.",
-        "changed": "Let op: het beveiligingsnummer is veranderd. Tik om te controleren.",
-        "unknown": "Veilige verbinding wordt opgebouwd. Tik om de beveiliging te controleren."
-      },
-      "banner": {
-        "changed": {
-          "title": "Het beveiligingsnummer is veranderd",
-          "text": "De sleutel van {{name}} is nieuw. Dat gebeurt bij een nieuw apparaat — maar het kan ook betekenen dat iemand wil meeluisteren. Vergelijk het beveiligingsnummer voordat jullie verder schrijven.",
-          "action": "Controleren"
-        },
-        "unprotected": {
-          "title": "Veilige verbinding is er nog niet",
-          "text": "Jullie berichten zijn al versleuteld, maar de geverifieerde verbinding met {{name}} wordt nu pas opgebouwd. Meestal is die er na een moment."
-        }
-      }
-    },
     "today": "Vandaag",
     "edited": "bewerkt",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} aanbevolen bij {{target}}",
     "shareContactSuccessHint": "{{target}} ziet nu de aanbeveling en kan zelf een aanvraag starten.",
     "shareContactError": "Het aanbevelen is niet gelukt. Probeer het zo meteen nog eens."
-  },
-  "safetyNumber": {
-    "title": "Veiligheidscontrole",
-    "cardTitle": "Veiligheidscontrole",
-    "intro": "Hier kun je zeker weten dat je echt met {{name}} schrijft — en dat niemand er stiekem tussenin zit.",
-    "computing": "Cijfers worden berekend…",
-    "numberLabel": "Jullie gezamenlijke veiligheidsnummer",
-    "explain": "Deze reeks cijfers hoort alleen bij jullie twee. Als bij jou en bij de andere persoon precies dezelfde cijfers staan, zijn jullie direct verbonden. Vergelijk ze wanneer jullie samen zijn, of lees ze elkaar voor aan de telefoon. Het snelst: scan elkaars afbeelding hierboven.",
-    "verified": "Gecontroleerd — jullie hebben de cijfers vergeleken.",
-    "justVerified": "Super! Nu als veilig gemarkeerd.",
-    "changed": "De cijfers zijn veranderd. Vergelijk ze nog een keer met {{name}}.",
-    "unverified": "Nog niet gecontroleerd.",
-    "scanOther": "Afbeelding van de ander scannen",
-    "scanHint": "Houd de camera op de afbeelding van de andere persoon.",
-    "scanNotRecognized": "Dat was geen veiligheidsafbeelding. Probeer het nog een keer.",
-    "mismatch": "De cijfers zijn NIET gelijk. Overleg samen — misschien klopt er iets niet. Markeer het contact nu niet als gecontroleerd.",
-    "confirmMatch": "Cijfers komen overeen",
-    "unverify": "Controle ongedaan maken",
-    "cardHint": "Zorg ervoor dat je echt met {{name}} verbonden bent en dat niemand stiekem meeluistert.",
-    "cardHintChanged": "De sleutel van {{name}} is veranderd. Controleer het veiligheidsnummer nog een keer.",
-    "badgeVerified": "Gecontroleerd",
-    "badgeChanged": "Opnieuw controleren",
-    "badgeUnverified": "Niet gecontroleerd",
-    "openButton": "Veiligheid controleren",
-    "openButtonVerified": "Veiligheidsnummer bekijken"
   },
   "birthday": {
     "section": "Verjaardag",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Gemiste video-oproep",
     "logNoAnswer": "Geen antwoord",
     "security": {
-      "verified": "Gecontroleerd & veilig",
-      "encrypted": "Veilig versleuteld",
-      "unprotected": "Nog niet beveiligd",
-      "changed": "Veiligheid opnieuw controleren",
-      "unknown": "Lijn wordt beveiligd …",
       "childBlockedToast": "Veilige lijn staat nog niet — bellen is nu niet mogelijk. Probeer het zo meteen nog eens."
     }
   },

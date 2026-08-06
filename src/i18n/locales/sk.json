@@ -841,26 +841,6 @@
       "issueNote": "Zdôvodnenie",
       "issueNoteEmpty": "(neuvedené)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Zabezpečenie: overené. Ťuknutím zobrazíš bezpečnostné číslo.",
-        "encrypted": "Zabezpečenie: šifrované, zatiaľ neoverené. Ťuknutím overíš.",
-        "unprotected": "Zabezpečenie: bezpečné spojenie zatiaľ nie je nadviazané. Ťuknutím zobrazíš viac informácií.",
-        "changed": "Pozor: bezpečnostné číslo sa zmenilo. Ťuknutím overíš.",
-        "unknown": "Bezpečné spojenie sa nadväzuje. Ťuknutím overíš zabezpečenie."
-      },
-      "banner": {
-        "changed": {
-          "title": "Bezpečnostné číslo sa zmenilo",
-          "text": "Kľúč používateľa {{name}} je nový. To sa stáva pri novom zariadení — ale môže to tiež znamenať, že sa ťa niekto snaží odpočúvať. Porovnaj si bezpečnostné číslo, skôr než budeš pokračovať v písaní.",
-          "action": "Overiť"
-        },
-        "unprotected": {
-          "title": "Bezpečné spojenie zatiaľ nie je nadviazané",
-          "text": "Tvoje správy sú už šifrované, ale overené spojenie s používateľom {{name}} sa len nadväzuje. Zvyčajne je za chvíľu hotové."
-        }
-      }
-    },
     "today": "Dnes",
     "edited": "upravené",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} odporučený pre {{target}}",
     "shareContactSuccessHint": "{{target}} teraz vidí odporúčanie a môže sám poslať žiadosť.",
     "shareContactError": "Odporučenie sa nepodarilo. Skús to prosím znova."
-  },
-  "safetyNumber": {
-    "title": "Kontrola bezpečnosti",
-    "cardTitle": "Kontrola bezpečnosti",
-    "intro": "Tu si môžeš overiť, že naozaj píšeš s {{name}} — a že medzi vami nikto tajne nesedí.",
-    "computing": "Počítajú sa čísla…",
-    "numberLabel": "Vaše spoločné bezpečnostné číslo",
-    "explain": "Tento rad čísel patrí len vám dvom. Ak sú u teba a u druhej osoby presne rovnaké čísla, ste spojení priamo. Porovnajte si ich, keď ste spolu, alebo si ich prečítajte navzájom po telefóne. Najrýchlejšie: naskenujte si navzájom obrázok vyššie.",
-    "verified": "Overené — porovnali ste si čísla.",
-    "justVerified": "Super! Teraz označené ako bezpečné.",
-    "changed": "Čísla sa zmenili. Porovnaj si ich prosím s {{name}} ešte raz.",
-    "unverified": "Zatiaľ neoverené.",
-    "scanOther": "Naskenovať obrázok druhej osoby",
-    "scanHint": "Namier kameru na obrázok druhej osoby.",
-    "scanNotRecognized": "To nebol bezpečnostný obrázok. Skúste to ešte raz.",
-    "mismatch": "Čísla NIE sú rovnaké. Dohodnite sa — možno niečo nesedí. Neoznačuj teraz tento kontakt ako overený.",
-    "confirmMatch": "Čísla súhlasia",
-    "unverify": "Zrušiť overenie",
-    "cardHint": "Uisti sa, že si naozaj spojený s {{name}} a že nikto tajne nepočúva.",
-    "cardHintChanged": "Kľúč používateľa {{name}} sa zmenil. Over si prosím bezpečnostné číslo ešte raz.",
-    "badgeVerified": "Overené",
-    "badgeChanged": "Overiť znova",
-    "badgeUnverified": "Neoverené",
-    "openButton": "Overiť bezpečnosť",
-    "openButtonVerified": "Zobraziť bezpečnostné číslo"
   },
   "birthday": {
     "section": "Narodeniny",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Zmeškaný videohovor",
     "logNoAnswer": "Žiadna odpoveď",
     "security": {
-      "verified": "Overené a bezpečné",
-      "encrypted": "Bezpečne šifrované",
-      "unprotected": "Zatiaľ nezabezpečené",
-      "changed": "Znova overiť bezpečnosť",
-      "unknown": "Linka sa zabezpečuje …",
       "childBlockedToast": "Bezpečná linka ešte nie je pripravená — hovor teraz nie je možný. Skús to o chvíľu znova."
     }
   },

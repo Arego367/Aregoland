@@ -841,26 +841,6 @@
       "issueNote": "Priežastis",
       "issueNoteEmpty": "(nenurodyta)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Saugumas: patikrinta. Palieskite, kad peržiūrėtumėte saugumo numerį.",
-        "encrypted": "Saugumas: šifruota, dar nepatikrinta. Palieskite, kad patikrintumėte.",
-        "unprotected": "Saugumas: saugus ryšys dar nesukurtas. Palieskite, kad sužinotumėte daugiau.",
-        "changed": "Dėmesio: saugumo numeris pasikeitė. Palieskite, kad patikrintumėte.",
-        "unknown": "Kuriamas saugus ryšys. Palieskite, kad patikrintumėte saugumą."
-      },
-      "banner": {
-        "changed": {
-          "title": "Saugumo numeris pasikeitė",
-          "text": "{{name}} turi naują raktą. Taip nutinka naudojant naują įrenginį — bet gali reikšti ir tai, kad kažkas nori jūsų klausytis. Prieš tęsdami susirašinėjimą, palyginkite saugumo numerį.",
-          "action": "Patikrinti"
-        },
-        "unprotected": {
-          "title": "Saugus ryšys dar nesukurtas",
-          "text": "Jūsų žinutės jau šifruojamos, bet patikrintas ryšys su naudotoju {{name}} dar tik kuriamas. Paprastai jis atsiranda po akimirkos."
-        }
-      }
-    },
     "today": "Šiandien",
     "edited": "redaguota",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} rekomenduotas kontaktui {{target}}",
     "shareContactSuccessHint": "{{target}} dabar mato rekomendaciją ir gali pats pradėti užklausą.",
     "shareContactError": "Rekomenduoti nepavyko. Prašome bandyti dar kartą."
-  },
-  "safetyNumber": {
-    "title": "Saugumo patikra",
-    "cardTitle": "Saugumo patikra",
-    "intro": "Čia galite įsitikinti, kad tikrai rašote su {{name}} — ir niekas slapta neįsiterpia.",
-    "computing": "Skaičiai skaičiuojami…",
-    "numberLabel": "Jūsų bendras saugumo numeris",
-    "explain": "Ši skaičių seka priklauso tik jums dviem. Jei pas jus ir kitą asmenį rodomi lygiai tie patys skaičiai, esate tiesiogiai sujungti. Palyginkite juos, kai būsite kartu, arba perskaitykite juos vienas kitam telefonu. Greičiausias būdas: nuskaitykite vienas kito paveikslėlį viršuje.",
-    "verified": "Patikrinta — palyginote skaičius.",
-    "justVerified": "Puiku! Dabar pažymėta kaip saugu.",
-    "changed": "Skaičiai pasikeitė. Palyginkite juos su {{name}} dar kartą.",
-    "unverified": "Dar nepatikrinta.",
-    "scanOther": "Nuskaityti kito asmens paveikslėlį",
-    "scanHint": "Nukreipkite kamerą į kito asmens paveikslėlį.",
-    "scanNotRecognized": "Tai nebuvo saugumo paveikslėlis. Bandykite dar kartą.",
-    "mismatch": "Skaičiai NESUTAMPA. Pasitarkite tarpusavyje — galbūt kažkas negerai. Kol kas nežymėkite šio kontakto kaip patikrinto.",
-    "confirmMatch": "Skaičiai sutampa",
-    "unverify": "Atšaukti patikrinimą",
-    "cardHint": "Įsitikinkite, kad tikrai esate sujungti su {{name}} ir niekas slapta neklauso.",
-    "cardHintChanged": "{{name}} raktas pasikeitė. Patikrinkite saugumo numerį dar kartą.",
-    "badgeVerified": "Patikrinta",
-    "badgeChanged": "Patikrinti iš naujo",
-    "badgeUnverified": "Nepatikrinta",
-    "openButton": "Patikrinti saugumą",
-    "openButtonVerified": "Peržiūrėti saugumo numerį"
   },
   "birthday": {
     "section": "Gimtadienis",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Praleistas vaizdo skambutis",
     "logNoAnswer": "Neatsiliepta",
     "security": {
-      "verified": "Patikrinta ir saugu",
-      "encrypted": "Saugiai užšifruota",
-      "unprotected": "Dar neapsaugota",
-      "changed": "Patikrinti saugumą iš naujo",
-      "unknown": "Ryšys saugomas…",
       "childBlockedToast": "Saugus ryšys dar nepasiruošęs — skambutis šiuo metu negalimas. Pabandykite dar kartą netrukus."
     }
   },

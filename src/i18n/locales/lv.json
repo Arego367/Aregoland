@@ -841,26 +841,6 @@
       "issueNote": "Pamatojums",
       "issueNoteEmpty": "(nav norādīts)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Drošība: pārbaudīta. Pieskaries, lai apskatītu drošības numuru.",
-        "encrypted": "Drošība: šifrēta, vēl nav pārbaudīta. Pieskaries, lai pārbaudītu.",
-        "unprotected": "Drošība: droša savienojuma vēl nav. Pieskaries, lai uzzinātu vairāk.",
-        "changed": "Uzmanību: drošības numurs ir mainījies. Pieskaries, lai pārbaudītu.",
-        "unknown": "Tiek izveidots drošs savienojums. Pieskaries, lai pārbaudītu drošību."
-      },
-      "banner": {
-        "changed": {
-          "title": "Drošības numurs ir mainījies",
-          "text": "{{name}} atslēga ir jauna. Tā notiek, ja lieto jaunu ierīci — bet var nozīmēt arī to, ka kāds grib noklausīties. Salīdziniet drošības numuru, pirms turpināt rakstīt.",
-          "action": "Pārbaudīt"
-        },
-        "unprotected": {
-          "title": "Droša savienojuma vēl nav",
-          "text": "Jūsu ziņas jau ir šifrētas, bet pārbaudītais savienojums ar {{name}} vēl tikai veidojas. Parasti tas ir gatavs pēc brīža."
-        }
-      }
-    },
     "today": "Šodien",
     "edited": "rediģēts",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} ieteikts kontaktam {{target}}",
     "shareContactSuccessHint": "{{target}} tagad redz ieteikumu un var savā vārdā sākt pieprasījumu.",
     "shareContactError": "Ieteikšana neizdevās. Lūdzu, mēģini vēlreiz."
-  },
-  "safetyNumber": {
-    "title": "Drošības pārbaude",
-    "cardTitle": "Drošības pārbaude",
-    "intro": "Šeit vari pārliecināties, ka tiešām saraksties ar {{name}} — un ka neviens slepeni nestāv jums pa vidu.",
-    "computing": "Skaitļi tiek aprēķināti…",
-    "numberLabel": "Jūsu kopīgais drošības numurs",
-    "explain": "Šī skaitļu virkne pieder tikai jums abiem. Ja tev un otrai personai ir tieši tādi paši skaitļi, jūs esat savienoti tieši. Salīdziniet tos, kad esat kopā, vai nolasiet tos viens otram pa tālruni. Ātrāk: noskenējiet viens otram augstāk redzamo attēlu.",
-    "verified": "Pārbaudīts — jūs salīdzinājāt skaitļus.",
-    "justVerified": "Super! Tagad atzīmēts kā drošs.",
-    "changed": "Skaitļi ir mainījušies. Lūdzu, salīdziniet tos ar {{name}} vēlreiz.",
-    "unverified": "Vēl nav pārbaudīts.",
-    "scanOther": "Skenēt otras personas attēlu",
-    "scanHint": "Turi kameru pret otras personas attēlu.",
-    "scanNotRecognized": "Tas nebija drošības attēls. Mēģiniet vēlreiz.",
-    "mismatch": "Skaitļi NAV vienādi. Sazinieties savā starpā — iespējams, kaut kas nav kārtībā. Neatzīmē kontaktu tagad kā pārbaudītu.",
-    "confirmMatch": "Skaitļi sakrīt",
-    "unverify": "Atsaukt pārbaudi",
-    "cardHint": "Pārliecinies, ka tiešām esi savienots ar {{name}} un neviens slepeni nenoklausās.",
-    "cardHintChanged": "{{name}} atslēga ir mainījusies. Lūdzu, pārbaudi drošības numuru vēlreiz.",
-    "badgeVerified": "Pārbaudīts",
-    "badgeChanged": "Pārbaudīt no jauna",
-    "badgeUnverified": "Nav pārbaudīts",
-    "openButton": "Pārbaudīt drošību",
-    "openButtonVerified": "Skatīt drošības numuru"
   },
   "birthday": {
     "section": "Dzimšanas diena",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Neatbildēts videozvans",
     "logNoAnswer": "Nav atbildes",
     "security": {
-      "verified": "Pārbaudīts un drošs",
-      "encrypted": "Droši šifrēts",
-      "unprotected": "Vēl nav nodrošināts",
-      "changed": "Pārbaudīt drošību no jauna",
-      "unknown": "Līnija tiek nodrošināta …",
       "childBlockedToast": "Droša līnija vēl nav gatava — zvans pašlaik nav iespējams. Mēģini vēlreiz pēc brīža."
     }
   },

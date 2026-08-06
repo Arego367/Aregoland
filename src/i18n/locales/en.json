@@ -873,26 +873,6 @@
       "issueNote": "Reason",
       "issueNoteEmpty": "(not provided)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Security: verified. Tap to view the safety number.",
-        "encrypted": "Security: encrypted, not yet verified. Tap to verify.",
-        "unprotected": "Security: the secure connection isn't ready yet. Tap for more.",
-        "changed": "Warning: the safety number has changed. Tap to verify.",
-        "unknown": "Setting up the secure connection. Tap to check the security."
-      },
-      "banner": {
-        "changed": {
-          "title": "The safety number has changed",
-          "text": "{{name}}'s key is new. This happens with a new device — but it could also mean someone is trying to listen in. Compare your safety number before you carry on chatting.",
-          "action": "Verify"
-        },
-        "unprotected": {
-          "title": "The secure connection isn't ready yet",
-          "text": "Your messages are already encrypted, but the verified connection to {{name}} is still being set up. It's usually ready after a moment."
-        }
-      }
-    },
     "today": "Today",
     "edited": "edited",
     "menu": {
@@ -1122,31 +1102,6 @@
     "shareContactSuccess": "Recommended {{contact}} to {{target}}",
     "shareContactSuccessHint": "{{target}} now sees the recommendation and can start a request themselves.",
     "shareContactError": "Recommending didn't work. Please try again in a moment."
-  },
-  "safetyNumber": {
-    "title": "Safety check",
-    "cardTitle": "Safety check",
-    "intro": "Here you can make sure you're really chatting with {{name}} — and that nobody is secretly sitting in between.",
-    "computing": "Working out the numbers…",
-    "numberLabel": "Your shared safety number",
-    "explain": "This row of numbers belongs only to the two of you. If you and the other person both see exactly the same numbers, you're connected directly. Compare them when you're together, or read them out over the phone. The quickest way: scan each other's picture above.",
-    "verified": "Checked — you've compared the numbers.",
-    "justVerified": "Great! Marked as safe now.",
-    "changed": "The numbers have changed. Please compare them with {{name}} again.",
-    "unverified": "Not checked yet.",
-    "scanOther": "Scan the other person's picture",
-    "scanHint": "Point the camera at the other person's picture.",
-    "scanNotRecognized": "That wasn't a safety picture. Try again.",
-    "mismatch": "The numbers are NOT the same. Talk it over — something might be wrong. Don't mark this contact as checked right now.",
-    "confirmMatch": "The numbers match",
-    "unverify": "Undo check",
-    "cardHint": "Make sure you're really connected to {{name}} and nobody is secretly listening in.",
-    "cardHintChanged": "{{name}}'s key has changed. Please check the safety number again.",
-    "badgeVerified": "Checked",
-    "badgeChanged": "Check again",
-    "badgeUnverified": "Not checked",
-    "openButton": "Check security",
-    "openButtonVerified": "View safety number"
   },
   "birthday": {
     "section": "Birthday",
@@ -3106,11 +3061,6 @@
     "logMissedVideo": "Missed video call",
     "logNoAnswer": "No answer",
     "security": {
-      "verified": "Checked & safe",
-      "encrypted": "Safely encrypted",
-      "unprotected": "Not secured yet",
-      "changed": "Check security again",
-      "unknown": "Securing the line …",
       "childBlockedToast": "The line isn't secure yet — you can't make this call right now. Try again in a moment."
     }
   },

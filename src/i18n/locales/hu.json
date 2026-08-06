@@ -841,26 +841,6 @@
       "issueNote": "Indoklás",
       "issueNoteEmpty": "(nincs megadva)"
     },
-    "security": {
-      "iconLabel": {
-        "verified": "Biztonság: ellenőrizve. Koppints a biztonsági szám megtekintéséhez.",
-        "encrypted": "Biztonság: titkosítva, még nincs ellenőrizve. Koppints az ellenőrzéshez.",
-        "unprotected": "Biztonság: a biztonságos kapcsolat még nem áll készen. Koppints a részletekért.",
-        "changed": "Figyelem: a biztonsági szám megváltozott. Koppints az ellenőrzéshez.",
-        "unknown": "Biztonságos kapcsolat kiépítése folyamatban. Koppints a biztonság ellenőrzéséhez."
-      },
-      "banner": {
-        "changed": {
-          "title": "A biztonsági szám megváltozott",
-          "text": "{{name}} kulcsa új. Ez új eszköz esetén előfordul — de azt is jelentheti, hogy valaki hallgatózni akar. Hasonlítsátok össze a biztonsági számot, mielőtt tovább írtok egymásnak.",
-          "action": "Ellenőrzés"
-        },
-        "unprotected": {
-          "title": "A biztonságos kapcsolat még nem áll készen",
-          "text": "Az üzeneteitek már titkosítva vannak, de a(z) {{name}} felhasználóval való ellenőrzött kapcsolat még csak most épül ki. Általában egy pillanat múlva elkészül."
-        }
-      }
-    },
     "today": "Ma",
     "edited": "szerkesztve",
     "menu": {
@@ -1090,31 +1070,6 @@
     "shareContactSuccess": "{{contact}} ajánlva neki: {{target}}",
     "shareContactSuccessHint": "{{target}} mostantól látja az ajánlást, és maga indíthat kérést.",
     "shareContactError": "Az ajánlás nem sikerült. Kérjük, próbáld meg mindjárt újra."
-  },
-  "safetyNumber": {
-    "title": "Biztonsági ellenőrzés",
-    "cardTitle": "Biztonsági ellenőrzés",
-    "intro": "Itt meggyőződhetsz róla, hogy valóban {{name}} az, akivel írsz — és senki nem ül közétek titokban.",
-    "computing": "Számok kiszámítása…",
-    "numberLabel": "A közös biztonsági számotok",
-    "explain": "Ez a számsor csak kettőtökhöz tartozik. Ha nálad és a másik személynél pontosan ugyanazok a számok állnak, akkor közvetlenül vagytok összekapcsolva. Hasonlítsátok össze őket, amikor együtt vagytok, vagy olvassátok fel egymásnak telefonon. A leggyorsabb: olvassátok be kölcsönösen a fenti képet.",
-    "verified": "Ellenőrizve — összehasonlítottátok a számokat.",
-    "justVerified": "Szuper! Mostantól biztonságosként van megjelölve.",
-    "changed": "A számok megváltoztak. Kérjük, egyeztessétek újra őket. A másik fél: {{name}}.",
-    "unverified": "Még nincs ellenőrizve.",
-    "scanOther": "A másik fél képének beolvasása",
-    "scanHint": "Irányítsd a kamerát a másik személy képére.",
-    "scanNotRecognized": "Ez nem biztonsági kép volt. Próbáljátok meg még egyszer.",
-    "mismatch": "A számok NEM egyeznek. Beszéljétek meg — lehet, hogy valami nincs rendben. Most ne jelöld ellenőrzöttként a névjegyet.",
-    "confirmMatch": "A számok egyeznek",
-    "unverify": "Ellenőrzés visszavonása",
-    "cardHint": "Győződj meg róla, hogy valóban {{name}} az, akivel kapcsolatban állsz, és senki nem hallgatózik titokban.",
-    "cardHintChanged": "A(z) {{name}} nevű személy kulcsa megváltozott. Kérjük, ellenőrizd újra a biztonsági számot.",
-    "badgeVerified": "Ellenőrizve",
-    "badgeChanged": "Újraellenőrzés",
-    "badgeUnverified": "Nincs ellenőrizve",
-    "openButton": "Biztonság ellenőrzése",
-    "openButtonVerified": "Biztonsági szám megtekintése"
   },
   "birthday": {
     "section": "Születésnap",
@@ -3054,11 +3009,6 @@
     "logMissedVideo": "Nem fogadott videóhívás",
     "logNoAnswer": "Nincs válasz",
     "security": {
-      "verified": "Ellenőrizve és biztonságos",
-      "encrypted": "Biztonságosan titkosítva",
-      "unprotected": "Még nincs védve",
-      "changed": "Biztonság újraellenőrzése",
-      "unknown": "A vonal biztosítása folyamatban …",
       "childBlockedToast": "A biztonságos vonal még nem áll készen — a hívás most nem lehetséges. Próbáld meg mindjárt újra."
     }
   },
