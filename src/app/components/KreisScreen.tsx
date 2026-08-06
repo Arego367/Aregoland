@@ -38,6 +38,7 @@ import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
 import NewGroupModal from "./NewGroupModal";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import Badge from "./Badge";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
@@ -966,7 +967,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {/* Kind-Einstieg in den Verwalter-Verknüpfungs-Flow (Scan + Code).
                     Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
                     ein Kind sonst nicht mehr erreichbar (Support #84). */}
-                <DashedAddButton onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
+                <AddEntryButton className="mt-2" onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
                 {/* Gemeinsame Runde + Familien-Momente laufen jetzt über die Familien-
                     Gruppe oben (757l Teil 2) — der frühere pro-Kind-Teilen-Silo fiel weg. */}
                 <p className="text-xs text-fg-muted">{t("kreis.childFamilyHint")}</p>
@@ -1294,13 +1295,11 @@ function PocketMoneySection({
       </h4>
       {!config ? (
         canConfigure ? (
-          <button
-            type="button"
+          <AddEntryButton
+            size="sm"
+            label={t("kreis.pocketSetup", { name: childName })}
             onClick={onConfigure}
-            className="w-full min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            + {t("kreis.pocketSetup", { name: childName })}
-          </button>
+          />
         ) : (
           <p className="text-xs text-fg-muted">{t("kreis.pocketEmptyChild")}</p>
         )
@@ -1394,29 +1393,29 @@ function PocketMoneySection({
           ))}
           <div className="flex gap-1.5">
             {canConfigure ? (
-              <button
-                type="button"
+              <AddEntryButton
+                size="sm"
+                block={false}
+                className="flex-1"
+                label={t("kreis.pocketExpense")}
                 onClick={() => onAction("expense")}
-                className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                + {t("kreis.pocketExpense")}
-              </button>
+              />
             ) : (
               <>
-                <button
-                  type="button"
+                <AddEntryButton
+                  size="sm"
+                  block={false}
+                  className="flex-1"
+                  label={t("kreis.pocketWish")}
                   onClick={() => onAction("wish")}
-                  className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  + {t("kreis.pocketWish")}
-                </button>
-                <button
-                  type="button"
+                />
+                <AddEntryButton
+                  size="sm"
+                  block={false}
+                  className="flex-1"
+                  label={t("kreis.pocketCash")}
                   onClick={() => onAction("cash")}
-                  className="flex-1 min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  + {t("kreis.pocketCash")}
-                </button>
+                />
               </>
             )}
           </div>
@@ -1684,14 +1683,7 @@ function GroupAreaExtras({ title, icon, rows, moreCount, onOpenMore, addLabel, a
           {t("kreis.childSharedMore", { count: moreCount })}
         </Button>
       )}
-      <button
-        type="button"
-        onClick={onAdd}
-        aria-label={addAria}
-        className="w-full min-h-[44px] px-2 rounded-xl border border-dashed border-line text-xs font-medium text-fg-muted hover:text-fg hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      >
-        + {addLabel}
-      </button>
+      <AddEntryButton size="sm" label={addLabel} ariaLabel={addAria} onClick={onAdd} />
     </div>
   );
 }
@@ -1731,7 +1723,7 @@ function GroupMomentsSection({ moments, likesBlocked, onOpenMoment, canShare, on
           ))}
         </div>
       )}
-      {canShare && <DashedAddButton onClick={onShare} label={t("kreis.familyMomentsShare")} />}
+      {canShare && <AddEntryButton className="mt-2" onClick={onShare} label={t("kreis.familyMomentsShare")} />}
     </div>
   );
 }
@@ -1820,7 +1812,7 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
           ))}
         </ul>
       )}
-      {canAdd && <DashedAddButton onClick={onAdd} label={t("kreis.pinboardAdd")} />}
+      {canAdd && <AddEntryButton className="mt-2" onClick={onAdd} label={t("kreis.pinboardAdd")} />}
     </div>
   );
 }
@@ -2056,7 +2048,7 @@ function GroupBringSection({ lists, myDeviceId, myName, canAdd, onCreate, onAnno
           ))}
         </div>
       )}
-      {canAdd && <DashedAddButton onClick={onCreate} label={t("kreis.bringAdd")} />}
+      {canAdd && <AddEntryButton className="mt-2" onClick={onCreate} label={t("kreis.bringAdd")} />}
     </div>
   );
 }
@@ -2256,7 +2248,7 @@ function GroupPollSection({ polls, myDeviceId, myName, canAdd, onCreate, onAnnou
           ))}
         </div>
       )}
-      {canAdd && <DashedAddButton onClick={onCreate} label={t("kreis.pollAdd")} />}
+      {canAdd && <AddEntryButton className="mt-2" onClick={onCreate} label={t("kreis.pollAdd")} />}
     </div>
   );
 }
@@ -2462,7 +2454,7 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, o
         </div>
       )}
 
-      {canAdd && <DashedAddButton onClick={onCreate} label={t("kreis.costAdd")} />}
+      {canAdd && <AddEntryButton className="mt-2" onClick={onCreate} label={t("kreis.costAdd")} />}
     </div>
   );
 }
@@ -2565,7 +2557,7 @@ function GroupBudgetSection({ groupId, myDeviceId, onConfigure, onSpend, onOpenL
       {!mine ? (
         <>
           <p className="text-xs text-fg-muted">{t("kreis.budgetEmpty")}</p>
-          <DashedAddButton onClick={onConfigure} label={t("kreis.budgetSetUp")} />
+          <AddEntryButton className="mt-2" onClick={onConfigure} label={t("kreis.budgetSetUp")} />
         </>
       ) : (
         <>
@@ -2614,7 +2606,7 @@ function GroupBudgetSection({ groupId, myDeviceId, onConfigure, onSpend, onOpenL
             </button>
           )}
 
-          <DashedAddButton onClick={onSpend} label={t("kreis.budgetAddExpense")} />
+          <AddEntryButton className="mt-2" onClick={onSpend} label={t("kreis.budgetAddExpense")} />
           <button
             type="button"
             onClick={onConfigure}
@@ -3562,16 +3554,3 @@ function MomentComposeSheet({
   );
 }
 
-/** „+ hinzufügen"-Knopf — Anlege-Muster 0.4 (gestrichelte Karte, Akzent-Plus). */
-function DashedAddButton({ onClick, label }: { onClick: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className="mt-2 w-full flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl border border-dashed border-line text-sm font-semibold text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-      <Plus size={18} aria-hidden="true" /> {label}
-    </button>
-  );
-}
