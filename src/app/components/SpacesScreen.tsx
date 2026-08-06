@@ -49,7 +49,9 @@ import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
-import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode, DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE } from "@/app/lib/space-heirs";
+import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
+  DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
+  type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
@@ -11996,9 +11998,89 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         const clamped = Math.max(1, Math.min(3650, Math.round(val)));
                         updateSpace({ ...selectedSpace, inactivitySuccessionDays: clamped });
                       };
+                      const goneAction = normalizeFounderGoneAction(selectedSpace.founderGoneAction);
+                      const heirMode = normalizeHeirMode(selectedSpace.heirEligibility);
+                      const setGoneAction = (next: FounderGoneAction) => {
+                        if (next === goneAction) return;
+                        updateSpace({ ...selectedSpace, founderGoneAction: next });
+                        // Der Server entscheidet danach im Moment der Konto-Löschung und
+                        // kennt die Haus-Daten nicht — die Wahl muss zu ihm. Klappt der
+                        // Aufruf gerade nicht (offline), holt der Nachfolge-Takt ihn nach.
+                        if (!identity) return;
+                        try {
+                          maybeMirrorFounderGoneAction(selectedSpace.id, identity.deviceId, next, {
+                            signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk,
+                          }).catch(() => {});
+                        } catch { /* ohne Signier-Schlüssel bleibt die lokale Wahl stehen */ }
+                      };
+                      const setHeirMode = (next: HeirMode) => {
+                        if (next === heirMode) return;
+                        updateSpace({ ...selectedSpace, heirEligibility: next });
+                      };
                       return (
                         <div className="bg-surface rounded-xl border border-warning/30 p-4 space-y-3">
                           <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.heirsDesc')}</p>
+
+                          <div className="space-y-2">
+                            <p className="text-xs font-semibold text-fg">{t('spaces.founderGoneTitle')}</p>
+                            <RadioCardGroup<FounderGoneAction>
+                              ariaLabel={t('spaces.founderGoneTitle')}
+                              value={goneAction}
+                              onChange={setGoneAction}
+                              options={[
+                                {
+                                  value: "transfer",
+                                  label: t('spaces.founderGoneTransfer'),
+                                  description: t('spaces.founderGoneTransferDesc', { grace: HEIR_GRACE_DAYS, window: HEIR_WINDOW_DAYS }),
+                                },
+                                {
+                                  value: "dissolve",
+                                  label: t('spaces.founderGoneDissolve'),
+                                  description: t('spaces.founderGoneDissolveDesc'),
+                                },
+                              ]}
+                            />
+                            {goneAction === "dissolve" && (
+                              <NoticeBox tone="warning">{t('spaces.founderGoneDissolveWarn')}</NoticeBox>
+                            )}
+                          </div>
+
+                          <div className="pt-2 border-t border-line space-y-2">
+                            <p className="text-xs font-semibold text-fg">{t('spaces.heirEligibilityTitle')}</p>
+                            <RadioCardGroup<HeirMode>
+                              ariaLabel={t('spaces.heirEligibilityTitle')}
+                              value={heirMode}
+                              onChange={setHeirMode}
+                              options={[
+                                {
+                                  value: "listThenAdmins",
+                                  label: t('spaces.heirEligibilityListThenAdmins'),
+                                  description: t('spaces.heirEligibilityListThenAdminsDesc'),
+                                },
+                                {
+                                  value: "listOnly",
+                                  label: t('spaces.heirEligibilityListOnly'),
+                                  description: t('spaces.heirEligibilityListOnlyDesc'),
+                                },
+                              ]}
+                            />
+                            {/* Die leere Liste ist eine Falle in beide Richtungen — der
+                                Hinweis hängt darum am Zustand und steht direkt an der
+                                Wahl, nicht als Dauer-Text daneben. */}
+                            {goneAction === "transfer" && effective.length === 0 && (
+                              <NoticeBox tone={heirMode === "listOnly" ? "warning" : "info"}>
+                                {heirMode === "listOnly"
+                                  ? t('spaces.heirEligibilityEmptyWarn')
+                                  : t('spaces.heirEligibilityEmptyInfo')}
+                              </NoticeBox>
+                            )}
+                            {goneAction === "dissolve" && (
+                              <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.heirEligibilityMoot')}</p>
+                            )}
+                          </div>
+
+                          <div className="pt-2 border-t border-line space-y-2">
+                          <p className="text-xs font-semibold text-fg">{t('spaces.heirsOrderTitle')}</p>
                           {effective.length === 0 ? (
                             <p className="text-xs text-fg-muted italic">{t('spaces.heirsEmpty')}</p>
                           ) : (
@@ -12031,6 +12113,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               })}
                             </ol>
                           )}
+                          </div>
                           <div className="pt-2 border-t border-line space-y-2">
                             <label htmlFor="space-heirs-days" className="block text-xs text-fg-muted">{t('spaces.heirsDaysLabel')}</label>
                             <NumberField

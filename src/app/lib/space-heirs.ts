@@ -33,6 +33,15 @@ export type HeirMode = "listOnly" | "listThenAdmins";
  */
 export type FounderGoneAction = "transfer" | "dissolve";
 
+/**
+ * Spiegel der Server-Fristen der Erben-Übergabe (`HEIR_GRACE_DAYS`,
+ * `HEIR_WINDOW_DAYS` in `signaling-server/server.js`). Der Server führt sie —
+ * hier stehen sie NUR, um sie in der Oberfläche zu benennen; nichts rechnet
+ * client-seitig damit. Ändern sich die Fristen, gehören beide Stellen umgelegt.
+ */
+export const HEIR_GRACE_DAYS = 60;
+export const HEIR_WINDOW_DAYS = 14;
+
 export const DEFAULT_FOUNDER_GONE_ACTION: FounderGoneAction = "transfer";
 export const DEFAULT_HEIR_MODE: HeirMode = "listThenAdmins";
 
