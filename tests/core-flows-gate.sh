@@ -218,21 +218,29 @@ SMOKE_TESTS=(
   #        Sorte: es fehlt nichts, der Satz ist uebersetzt und grammatisch
   #        richtig, nur die Zahl darin ist falsch. Und es waechst nach, weil die
   #        Ziffer in der deutschen Quelle steht und mit abgeschrieben wird.
-  #        Der Test prueft darum zweimal: Regel 1 auf den Dateien (keine feste
+  #        Der Test prueft darum dreimal: Regel 1 auf den Dateien (keine feste
   #        Ziffer in einer Zahlform, alle 27 Sprachen — faengt die Quelle, bevor
-  #        sie sich verteilt) und Regel 2 auf der Laufzeit (was t() liefert,
-  #        zeigt keine andere Zahl als die eingegebene, 119583 Proben in ~1,5 s).
-  #        Eine Ausnahme, mit Grund und auf ihre Zahl beschraenkt: die 7 in
-  #        "{{count}} von 7 Tagen gewaehlt" ist die Woche, nicht die Anzahl.
+  #        sie sich verteilt), Regel 2 auf der Laufzeit (was t() liefert, zeigt
+  #        keine andere Zahl als die eingegebene, 118422 Proben in ~1,5 s) und
+  #        Regel 3 auf die Zahl, die GAR NICHT dasteht: eine Form, die auch fuer
+  #        eine Zahl groesser 1 gilt, MUSS die Zahl nennen. Welche Formen weit
+  #        sind, leitet der Test aus den CLDR-Regeln selbst ab (Intl.PluralRules)
+  #        statt aus einer Sprach-Liste von Hand — und findet damit mehr als die
+  #        sechs bekannten: Lettisch hat eine weite NULL-Form (_zero gilt auch
+  #        fuer 10-20), darum sagt die App dort bei 13 Nachrichten "keine
+  #        Nachrichten". Zwei Ausnahme-Listen, je Eintrag mit Grund und je mit
+  #        zwei Prueflaeufen gesichert (Begruendung da; Ausnahme nicht verwaist).
   #        Gegenprobe vor dem Eintragen (jedes Mal rot, zurueckgedreht gruen):
-  #        "1 zapis" in hr.json zurueck -> beide Regeln rot (9 Proben:
+  #        "1 zapis" in hr.json zurueck -> Regel 1+2 rot (9 Proben:
   #        21/31/41/51/101/121/201/1001/1021); "1 Eintrag" in de.json zurueck ->
   #        Regel 1 rot, Regel 2 gruen (dort ist die Ziffer unsichtbar — genau
   #        darum braucht es die Datei-Regel); "1 Tag" in de.json zurueck ->
   #        Regel 1 rot (die Zahl steht dort im endungslosen Eintrag); Ausnahme
   #        auf einen erfundenen Schluessel gedreht -> die 7 rot UND Ausnahme als
   #        verwaist gemeldet; Begruendung geleert/gekuerzt, Zahlen-Liste geleert
-  #        -> rot.
+  #        -> rot; beide Regel-3-Ausnahmen einzeln entfernt -> 6 bzw. 1 Verstoss;
+  #        CLDR-Ableitung auf n=2 beschnitten -> die drei Selbstpruefungen rot;
+  #        Platzhalter aus ru kreis.memberCount_one entfernt -> Regel 3 rot.
   tests/plural-hardcoded-number.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,

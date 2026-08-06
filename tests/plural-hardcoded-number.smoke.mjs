@@ -1,4 +1,5 @@
-// Smoke-Test: keine feste Zahl in einer Zahlform.
+// Smoke-Test: die Zahl in einer Zahlform stimmt — sie steht nicht fest im Text,
+// und sie fehlt nicht.
 //
 // Der Fehler, den dieser Test festhält: in der Einzahl-Form stand die Ziffer
 // fest im Text statt im Platzhalter — `diary.entriesSummary_one` = „1 Eintrag",
@@ -14,7 +15,7 @@
 // in der deutschen Quelle, aus der übersetzt wird, also schreibt der nächste
 // Sprach-Durchgang sie wieder mit ab.
 //
-// Der Test prüft darum zweimal, an zwei verschiedenen Stellen:
+// Der Test prüft darum dreimal, an drei verschiedenen Stellen:
 //
 //   Regel 1 (Dateien) — greift SOFORT, auch in der Quelle. Eine Zahlform darf
 //     keine alleinstehende Ziffer tragen, wenn irgendeine Form desselben
@@ -30,14 +31,23 @@
 //     der fehlenden Formen aus 0.26 — sonst prüfte der Test einen Zustand, den
 //     kein Nutzer je sieht.
 //
-// Ausgeschriebene Zahlen („Entrata waħda", „Auf einem Gerät") fängt keine der
-// beiden Regeln, und das ist Absicht: in den meisten Sprachen ist der Satz so
-// richtig, und wo er es nicht ist, hilft nur Umformulieren — das ist
-// Übersetzungsarbeit und läuft über den Wartungs-Loop.
+//   Regel 3 (Dateien) — greift die Zahl, die GAR NICHT dasteht. Regel 1 und 2
+//     fangen die falsche Zahl; „Auf einem Gerät" trägt keine, läuft an beiden
+//     vorbei und sagt in Russisch bei 21 Geräten trotzdem „auf einem".
+//     Mechanisch, ohne ein Wort Sprachkenntnis: eine Form, die auch für eine
+//     Zahl größer 1 gilt, muss die Zahl nennen. Welche Formen weit sind, sagen
+//     die CLDR-Regeln selbst — keine Sprach-Liste von Hand.
 //
-// Ausnahmen stehen in AUSNAHMEN, je mit Grund und je auf die eine Zahl
-// beschränkt, die dort richtig ist — die Anzahl selbst bleibt geprüft. Heute ist
-// es genau eine: die 7 in „{{count}} von 7 Tagen gewählt".
+// Ausgeschriebene Zahlen („Entrata waħda") sind darum nur dort ein Fehler, wo
+// die Form auch für mehr als eins gilt. In Maltesisch, Deutsch oder Finnisch
+// meint `_one` genau die 1, der Satz ist richtig und bleibt unangetastet.
+//
+// Zwei Ausnahme-Listen, je mit Grund, jede mit zwei Prüfpunkten abgesichert
+// (Begründung vorhanden; Ausnahme deckt noch etwas ab):
+//   AUSNAHMEN — feste Zahlen, die richtig sind. Heute genau eine: die 7 in
+//     „{{count}} von 7 Tagen gewählt", auf diese Zahl beschränkt.
+//   AUSNAHMEN_OHNE_ZAHL — bekannte Verstöße gegen Regel 3, die nur mit
+//     Sprachkenntnis zu beheben sind. Heute zwei, beide weitergemeldet.
 //
 // Läuft als:  npx tsx tests/plural-hardcoded-number.smoke.mjs
 import { readFileSync } from "node:fs";
@@ -206,6 +216,80 @@ for (const [text, erwartet] of [["1001", 1001], ["21", 21], ["7", 7]]) {
   ok(treffer?.length === 1 && zahlWert(treffer[0]) === erwartet, `${text} wird als eine Zahl ${erwartet} gelesen`);
 }
 
+// ===== Regel 3: eine weite Form MUSS die Zahl nennen (Datei-Ebene) =========
+// Regel 1 und 2 fangen die falsche Zahl. Diese fängt die fehlende:
+// `settings.nestSafetyDevices_one` = „Auf einem Gerät" trägt gar keine Ziffer,
+// läuft an Regel 1 vorbei und zeigt in Russisch bei 21 Geräten trotzdem „auf
+// einem Gerät". Regel 2 sieht es auch nicht — da steht ja keine falsche Zahl,
+// da steht gar keine.
+//
+// Die Regel ist rein mechanisch, ohne ein Wort Sprachkenntnis: **eine Form, die
+// auch für eine Zahl größer 1 gilt, muss die Zahl nennen.** Deutsch darf „Eine
+// Datei" schreiben, weil `_one` dort nur die 1 meint; Russisch darf es nicht,
+// weil `_one` dort auch 21 und 101 meint.
+//
+// WELCHE Formen weit sind, sagen die CLDR-Regeln selbst (`Intl.PluralRules`) —
+// keine Sprach-Liste von Hand. Das ist dieselbe Überlegung wie beim Auffüllen in
+// 0.26: leitet man es woanders her, laufen Regel und Wirklichkeit auseinander.
+// Und es findet mehr als eine Liste der „sechs Sprachen mit weitem `_one`"
+// gefunden hätte: Lettisch hat eine weite NULL-Form (`_zero` gilt für 0 und für
+// 10–20, 110–120 …), und genau dort sagt die App bei 13 Nachrichten „keine
+// Nachrichten".
+//
+// Die Schwelle ist „größer 1", nicht „mehr als eine Zahl". Sonst fielen auch
+// Französisch und Portugiesisch darunter, deren `_one` für 0 UND 1 gilt: dort
+// wäre die Aussage bei 0 zwar auch schief, aber die Oberflächen zeigen
+// Zähl-Texte fast nie mit 0, und der Fehler ist ein anderer als „21 sieht aus
+// wie 1".
+const AUSNAHMEN_OHNE_ZAHL = new Map([
+  ["settings.nestSafetyDevices", { grund: "Bekannter Fehler, liegt beim Wartungs-Loop: die Eins steht ausgeschrieben da (Auf einem Gerät), und sie herauszuziehen heisst den Satz je Sprache neu zu formulieren — Übersetzungsarbeit, keine Reparatur." }],
+  ["day.miniChatHeader", { sprachen: ["lv"], grund: "Bekannter Fehler, Entscheidung liegt beim CEO: Lettisch ist die einzige Sprache mit weiter Null-Form, darum sagt Nav ziņu dort auch bei 10 bis 20 Nachrichten -- keine Nachrichten. Beide Auswege brauchen eine Entscheidung: Null-Form für Lettisch streichen (wahr, aber bei 0 holprig) oder lettisch neu formulieren." }],
+]);
+
+// Welche Endung gilt in welcher Sprache auch für eine Zahl größer 1.
+const weiteFormen = {};
+for (const lng of SPRACHEN) {
+  const regeln = new Intl.PluralRules(lng);
+  const weit = new Set();
+  for (let n = 2; n <= 1000; n++) weit.add(`_${regeln.select(n)}`);
+  weiteFormen[lng] = weit;
+}
+// Ohne diese Prüfpunkte könnte die Ableitung still leerlaufen (andere ICU-Daten,
+// kaputtes `Intl`) und Regel 3 wäre grün, weil sie nichts mehr ansieht.
+ok(weiteFormen.ru.has("_one"), "Russisch: _one gilt auch für Zahlen über 1 (21, 31 …)");
+ok(weiteFormen.sl.has("_one"), "Slowenisch: _one gilt auch für Zahlen über 1 (101, 201 …)");
+ok(weiteFormen.lv.has("_zero"), "Lettisch: _zero gilt auch für Zahlen über 1 (10–20 …)");
+ok(!weiteFormen.de.has("_one") && !weiteFormen.en.has("_one"), "Deutsch und Englisch: _one meint nur die 1");
+ok(SPRACHEN.every((l) => weiteFormen[l].size > 0), "jede Sprache hat mindestens eine weite Form");
+
+const platzhalter = (s) => new Set([...s.matchAll(/\{\{\s*([A-Za-z0-9_]+)/g)].map((m) => m[1]));
+const ohneZahl = [];
+let weiteGeprueft = 0;
+for (const lng of SPRACHEN) {
+  const bundle = roh[lng];
+  const basen = new Set(zahlformen(bundle).map((f) => f.basis));
+  for (const basis of basen) {
+    // Vorbild ist die „alles andere"-Form, ersatzweise der endungslose Eintrag —
+    // dort steht, welche Platzhalter dieser Text zum Zählen benutzt.
+    const vorbild = [`${basis}_other`, basis].map((k) => bundle[k]).find((v) => typeof v === "string" && /\{\{/.test(v));
+    if (!vorbild) continue;
+    const noetig = platzhalter(vorbild);
+    for (const suffix of SUFFIXE) {
+      if (!weiteFormen[lng].has(suffix)) continue;
+      const wert = bundle[basis + suffix];
+      if (typeof wert !== "string") continue;
+      weiteGeprueft++;
+      const ausnahme = AUSNAHMEN_OHNE_ZAHL.get(basis);
+      if (ausnahme && (!ausnahme.sprachen || ausnahme.sprachen.includes(lng))) continue;
+      const fehlt = [...noetig].filter((t) => !platzhalter(wert).has(t));
+      if (fehlt.length > 0) ohneZahl.push(`${lng} ${basis}${suffix} = ${JSON.stringify(wert)} — es fehlt {{${fehlt.join("}} {{")}}} (Vorbild: ${JSON.stringify(vorbild)})`);
+    }
+  }
+}
+for (const f of ohneZahl) console.error(`     ! ${f}`);
+ok(ohneZahl.length === 0, `jede weite Zahlform nennt die Zahl (${ohneZahl.length} tun es nicht)`);
+ok(weiteGeprueft > 500, `es wurden überhaupt weite Formen angesehen (${weiteGeprueft})`);
+
 // Jede Ausnahme braucht einen Grund — sonst ist sie später nicht von einem
 // übersehenen Fehler zu unterscheiden.
 let ohneGrund = 0;
@@ -215,6 +299,30 @@ for (const [k, e] of AUSNAHMEN) {
   if (!gut) { ohneGrund++; console.error(`     ! Ausnahme unvollständig (Zahlen + Begründung nötig): ${k}`); }
 }
 ok(ohneGrund === 0, "jede Ausnahme nennt ihre Zahlen und trägt eine Begründung");
+
+let ohneGrund3 = 0;
+for (const [k, e] of AUSNAHMEN_OHNE_ZAHL) {
+  const gut = typeof e?.grund === "string" && e.grund.trim().length >= 20
+    && (e.sprachen === undefined || (Array.isArray(e.sprachen) && e.sprachen.length > 0 && e.sprachen.every((l) => SPRACHEN.includes(l))));
+  if (!gut) { ohneGrund3++; console.error(`     ! Ausnahme unvollständig (Begründung, ggf. gültige Sprachen): ${k}`); }
+}
+ok(ohneGrund3 === 0, "jede Regel-3-Ausnahme trägt eine Begründung und nennt gültige Sprachen");
+
+// Auch die Regel-3-Ausnahmen dürfen nicht verwaisen: deckt eine nichts mehr ab,
+// ist der Text repariert worden und die Ausnahme hält nur noch ein Loch offen.
+let tote3 = 0;
+for (const [basis, e] of AUSNAHMEN_OHNE_ZAHL) {
+  const gebraucht = SPRACHEN.filter((l) => !e.sprachen || e.sprachen.includes(l)).some((lng) => {
+    const bundle = roh[lng];
+    const vorbild = [`${basis}_other`, basis].map((k) => bundle[k]).find((v) => typeof v === "string" && /\{\{/.test(v));
+    if (!vorbild) return false;
+    const noetig = platzhalter(vorbild);
+    return SUFFIXE.filter((s) => weiteFormen[lng].has(s))
+      .some((s) => typeof bundle[basis + s] === "string" && [...noetig].some((t) => !platzhalter(bundle[basis + s]).has(t)));
+  });
+  if (!gebraucht) { tote3++; console.error(`     ! Regel-3-Ausnahme deckt nichts mehr ab, bitte streichen: ${basis}`); }
+}
+ok(tote3 === 0, "keine Regel-3-Ausnahme ist verwaist");
 
 // …und sie muss noch gebraucht werden. Eine Ausnahme, die nichts mehr abdeckt,
 // ist nur noch ein Loch, das keiner bemerkt: sie stünde weiter da und ließe
