@@ -42,6 +42,7 @@ import { Html5Qrcode } from "html5-qrcode";
 import AppHeader, { SCREEN_BODY_TOP } from "../AppHeader";
 import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
+import AddEntryButton from "../AddEntryButton";
 import { MEDIA_SURFACE } from "../MediaOverlay";
 import SettingsCard from "../SettingsCard";
 import Tabs from "../Tabs";
@@ -1450,9 +1451,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   </div>
                 ))}
                 {!isSelfDetermined && (
-                  <button onClick={() => setChildAddresses(prev => [...prev, { label: 'Zuhause', street: '', houseNumber: '', zipCode: '', city: '', country: 'Deutschland' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium">
-                    <Plus size={14} /> {t('profile.addAddress')}
-                  </button>
+                  <AddEntryButton size="sm" label={t('profile.addAddress')} onClick={() => setChildAddresses(prev => [...prev, { label: 'Zuhause', street: '', houseNumber: '', zipCode: '', city: '', country: 'Deutschland' }])} />
                 )}
               </SettingsCard>
 
@@ -1470,7 +1469,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     {!socialLocked && <button onClick={() => setChildSocialLinks(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childSocialRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
-                {!socialLocked && <button onClick={() => setChildSocialLinks(prev => [...prev, { platform: 'instagram', username: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addSocial')}</button>}
+                {!socialLocked && <AddEntryButton size="sm" label={t('profile.addSocial')} onClick={() => setChildSocialLinks(prev => [...prev, { platform: 'instagram', username: '' }])} />}
               </SettingsCard>
 
               {/* Kontaktdaten */}
@@ -1496,7 +1495,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     {!contactLocked && <button onClick={() => setChildContactEntries(prev => prev.filter((_, i) => i !== idx))} aria-label={t('settings.childContactRemove')} className="p-1 text-fg-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 size={12} aria-hidden="true" /></button>}
                   </div>
                 ))}
-                {!contactLocked && <button onClick={() => setChildContactEntries(prev => [...prev, { type: 'mobile', label: 'Privat', value: '' }])} className="w-full flex items-center justify-center gap-2 py-2.5 border border-line border-dashed rounded-xl text-fg-muted hover:text-fg hover:border-accent text-xs font-medium"><Plus size={14} /> {t('profile.addContact')}</button>}
+                {!contactLocked && <AddEntryButton size="sm" label={t('profile.addContact')} onClick={() => setChildContactEntries(prev => [...prev, { type: 'mobile', label: 'Privat', value: '' }])} />}
               </SettingsCard>
 
               {/* Spitzname-Toggle. 987b: Ab FSK 12 fällt er ganz weg — er ist einer

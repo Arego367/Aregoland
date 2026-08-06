@@ -65,7 +65,12 @@ test('kein Fuß-Knopf, der nur schließt', async ({ page }) => {
 test('Anlegen bleibt der eine sichtbare Weg', async ({ page }) => {
   await mount(page, [BLOCK]);
 
-  const add = page.getByRole('button', { name: '+ Zeitblock hinzufügen' });
+  // Der gestrichelte Anlege-Knopf kommt seit dem Auszug aus dem Baustein
+  // (0 App Modul.md 0.1.49): das „+" ist dort ein Symbol und ausdrücklich
+  // `aria-hidden`, der Screenreader-Name ist das nackte Label. Darum steht hier
+  // kein „+" mehr — und `exact`, damit die Suche nicht auch den Knopf UNTEN im
+  // Anlege-Formular trifft, der weiterhin „+ Zeitblock hinzufügen" heißt.
+  const add = page.getByRole('button', { name: 'Zeitblock hinzufügen', exact: true });
   await expect(add).toBeVisible();
 
   // Er klappt die Anlege-Form auf — der Weg führt also wirklich zum Ziel.

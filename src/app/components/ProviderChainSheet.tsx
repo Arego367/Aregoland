@@ -25,6 +25,7 @@ import {
 } from '@/app/components/ui/AppDialog';
 import { GripVertical, Plus, Settings2, Trash2, X } from 'lucide-react';
 import Button from '@/app/components/Button';
+import AddEntryButton from '@/app/components/AddEntryButton';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import { SortableList, useSortableItem } from '@/app/components/ui/DragDrop';
@@ -585,15 +586,12 @@ export function ProviderChainSheet({
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => setAddOpen(true)}
+            <AddEntryButton
+              className="mb-4"
+              label={t('cloud.providers.add')}
               disabled={busy}
-              className="w-full mb-4 flex items-center justify-center gap-2 px-4 py-3 bg-background hover:bg-surface-2 border border-dashed border-line text-fg-muted rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none disabled:opacity-40 min-h-[44px]"
-            >
-              <Plus size={16} aria-hidden="true" />
-              <span>{t('cloud.providers.add')}</span>
-            </button>
+              onClick={() => setAddOpen(true)}
+            />
           )}
 
           {!walletMode ? (

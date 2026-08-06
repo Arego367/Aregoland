@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Trash2, X } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import CollapsibleSection from "./CollapsibleSection";
+import AddEntryButton from "./AddEntryButton";
 
 // ── EntityManagerSheet ──────────────────────────────────────────────────────
 //
@@ -83,12 +84,7 @@ export function EntityManagerSheet({
         )}
 
         {!showAddForm ? (
-          <button
-            onClick={handleAddClick}
-            className="w-full min-h-[44px] py-3 rounded-2xl border border-dashed border-line text-fg-muted hover:text-fg hover:border-line text-sm font-bold transition-colors mb-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            + {addLabel}
-          </button>
+          <AddEntryButton className="mb-4" label={addLabel} onClick={handleAddClick} />
         ) : renderAddForm ? (
           <div className="mb-4">{renderAddForm(() => setShowAddForm(false))}</div>
         ) : null}

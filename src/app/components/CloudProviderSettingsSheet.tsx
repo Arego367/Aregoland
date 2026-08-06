@@ -22,9 +22,10 @@ import {
   DialogDescription,
   DialogClose,
 } from '@/app/components/ui/AppDialog';
-import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { Check, Cloud, ExternalLink, FolderClosed, HardDrive, Loader2, Pencil, RefreshCw, Trash2, X } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import Button from '@/app/components/Button';
+import AddEntryButton from '@/app/components/AddEntryButton';
 import ProgressBar from '@/app/components/ProgressBar';
 import TextField from '@/app/components/TextField';
 import type { SigningKey } from '@/app/auth/crypto';
@@ -547,14 +548,11 @@ export function CloudProviderSettingsSheet({
           </ul>
 
           {addState.kind === 'idle' ? (
-            <button
-              type="button"
+            <AddEntryButton
+              className="mb-4"
+              label={t('cloud.providers.addProvider')}
               onClick={() => setAddState({ kind: 'picking' })}
-              className="w-full mb-4 flex items-center justify-center gap-2 px-4 py-3 bg-background hover:bg-surface-2 border border-dashed border-line text-fg-muted rounded-lg focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
-            >
-              <Plus size={16} aria-hidden="true" />
-              <span>{t('cloud.providers.addProvider')}</span>
-            </button>
+            />
           ) : null}
 
           {addState.kind === 'picking' ? (

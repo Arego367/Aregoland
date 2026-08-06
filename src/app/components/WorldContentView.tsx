@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { BookmarkPlus, Eye, EyeOff, Plus, Check, ChevronDown } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP } from "./AppHeader";
 import Button from "./Button";
+import AddEntryButton from "./AddEntryButton";
 import AppMenu, { AppMenuDotsButton } from "./AppMenu";
 import SettingsCard from "./SettingsCard";
 import { CenteredDialog, DialogTitle } from "./ui/AppDialog";
@@ -642,16 +643,7 @@ function PickListSheet({
               />
             </button>
           ))}
-          <button
-            type="button"
-            onClick={startNewList}
-            className="w-full flex items-center gap-3 p-3 rounded-xl border-2 border-dashed border-line hover:border-accent hover:bg-surface text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
-          >
-            <Plus size={16} aria-hidden="true" className="text-fg-muted" />
-            <span className="text-sm text-fg-muted font-medium">
-              {t("world.pickListCreate")}
-            </span>
-          </button>
+          <AddEntryButton label={t("world.pickListCreate")} onClick={startNewList} />
         </div>
         <div className="mt-5 flex justify-end">
           <Button variant="secondary" onClick={onClose}>
