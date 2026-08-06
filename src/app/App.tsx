@@ -193,6 +193,7 @@ import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useAutoLock } from "@/app/hooks/use-auto-lock";
 import { useSecurityGate } from "@/app/hooks/use-security-gate";
+import { isDeviceLocked, DEVICE_LOCK_CHANGED_EVENT } from "@/app/auth/device-lock";
 import { useDeviceRevocationWatch } from "@/app/hooks/use-device-revocation-watch";
 import { POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED } from "@/app/auth/device-revocation";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
@@ -2893,6 +2894,18 @@ export default function App() {
   // EUDI-Hash verlangt.
   const securityGate = useSecurityGate();
 
+  // 1029: Geräte-Sperre — dieses Gerät wurde aus dem Konto entfernt. Die härteste
+  // der Sperren: die App tut gar nichts mehr. Netz und WebSocket sind schon vor
+  // dem ersten Render dicht (`installDeviceLockNetworkGate` in main-app.tsx),
+  // Wecker sind geräumt; hier bleibt nur, den Aufsperr-Bildschirm ÜBER alles
+  // andere zu legen und den Rest der Oberfläche gar nicht erst zu zeigen.
+  const [deviceLocked, setDeviceLocked] = useState<boolean>(() => isDeviceLocked());
+  useEffect(() => {
+    const sync = () => setDeviceLocked(isDeviceLocked());
+    window.addEventListener(DEVICE_LOCK_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(DEVICE_LOCK_CHANGED_EVENT, sync);
+  }, []);
+
   /**
    * Weg zur Notfall-Hilfe aus einem Sperrbildschirm heraus (R3). Beide Sperren
    * mit Hash-Eingabe zeigen denselben Knopf — eine Sperre, die sich nicht von
@@ -2982,7 +2995,21 @@ export default function App() {
   return (
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
-    {appLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
+    {/* 1029: Geräte-Sperre ganz oben (z-[90] > PIN-Sperre z-[80] > Gate z-[75]).
+        Sie legt die App still, also darf keine andere Sperre und keine
+        Oberfläche davor stehen. Aufgesperrt wird über den lokal verglichenen
+        EUDI-Hash — danach neu laden, damit der normale Start wieder alles
+        aufbaut (Verbindungen, Wecker), statt eine halb tote Sitzung
+        weiterzuführen. */}
+    {deviceLocked && (
+      <AccountLockedModal
+        variant="device-removed"
+        zClass="z-[90]"
+        onUnlock={() => { try { window.location.reload(); } catch { setDeviceLocked(false); } }}
+        onOpenEmergencyContacts={openEmergencyContacts}
+      />
+    )}
+    {appLocked && !deviceLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
     {/* 574e: Sicherheits-Gate (kein Internet → gesperrt). Liegt unter dem
         PIN/Biometrie-LockScreen (z-[80] > z-[75]): erst entsperren, dann zeigt
         sich ggf. das Gate. Hebt sich von selbst, sobald wieder Verbindung.
@@ -2990,7 +3017,7 @@ export default function App() {
         selbst, sondern will den EUDI-Hash. Dafür steht hier das
         `AccountLockedModal` (derselbe Aufsperr-Weg wie beim Selbst-Lock, samt
         Notfall-Knopf), nicht der Gate-Bildschirm. */}
-    {securityGate.gated && securityGate.reason && !appLocked && (
+    {securityGate.gated && securityGate.reason && !appLocked && !deviceLocked && (
       securityGate.reason === "stale-contact-eudi" ? (
         <AccountLockedModal
           variant="stale-contact"

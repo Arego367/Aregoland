@@ -1,15 +1,18 @@
 /**
- * Geräte-Selbstlöschung auf signiertes Entkopplungs-/Verlust-Signal
- * (Aufgabe 574; seit 685 IMMER aktiv, kein Opt-in-Schalter mehr).
+ * Geräte-Sperre auf signiertes Entfernungs-Signal (Aufgabe 574 → 685 → 1029).
  *
- * Wird dieses Gerät von einem ANDEREN Konto-Gerät aktiv entkoppelt oder als
- * verloren gemeldet, löscht es sich beim nächsten Kontakt selbst
- * (`wipeLocalAccount`) — aber NUR auf ein eindeutiges, kryptografisch
- * signiertes Signal, NIEMALS durch Server-Schweigen. Aras-Entscheidung (685):
- * Ein entferntes Gerät gehört nicht mehr zum Konto und darf dessen Daten nicht
- * behalten — die Säuberung ist darum Standard-Verhalten, nicht mehr der
- * frühere „Schalter 4"-Opt-in (der entfiel; die harte Signatur-Bedingung
- * unten bleibt unverändert bestehen).
+ * Wird dieses Gerät von einem ANDEREN Konto-Gerät aus dem Konto entfernt, sperrt
+ * es sich beim nächsten Kontakt selbst (`lockDevice`) — aber NUR auf ein
+ * eindeutiges, kryptografisch signiertes Signal, NIEMALS durch Server-Schweigen.
+ *
+ * ── 1029: gesperrt, nicht gelöscht ───────────────────────────────────────────
+ * Bis 1029 löschte sich das entfernte Gerät hier selbst (`wipeLocalAccount`).
+ * Aras (1018n) hat das umgedreht: „Sofort wird EUDI Sperre auf dieses Gerät
+ * gesendet" — und getrennt davon der Weg AUF dem Gerät selbst, wo geleert wird,
+ * aber erst nach ausdrücklicher Bestätigung. Der Grund ist S9: ein
+ * Fern-Löschbefehl ist eine Waffe, und wer den Server übernimmt, darf keine
+ * vorfinden. Ein Signal von außen darf darum nur noch stilllegen. Was auf dem
+ * Gerät liegt, entscheidet allein, wer am Gerät steht.
  *
  * ── Warum das sicher ist (HARTE, nicht verhandelbare Bedingung) ──────────────
  * Der Server ist nur ein blinder Briefkasten (Hold-und-Pull): ein Konto-Gerät
@@ -23,10 +26,16 @@
  * nicht in das Roster einschleusen.
  *
  * Folge: ein ausgefallener, leerer, gehackter oder gelöschter Server kann KEINE
- * Löschung erzwingen. Server schweigt / liefert Müll / liefert einen fremden
- * Schlüssel → die Signatur verifiziert nicht gegen das lokale Roster → KEIN
- * Wipe. Abwesenheit/Unsicherheit löscht nie; sie kann höchstens SPERREN
- * (Schalter 1/2), das ist ein anderer Mechanismus.
+ * Sperre erzwingen. Server schweigt / liefert Müll / liefert einen fremden
+ * Schlüssel → die Signatur verifiziert nicht gegen das lokale Roster → KEINE
+ * Sperre. Abwesenheit/Unsicherheit sperrt nie.
+ *
+ * ── Das Entfernen hängt NICHT daran, dass dieses Signal ankommt ──────────────
+ * Ein entferntes Gerät ist meistens offline (ein gestohlenes fast immer). Der
+ * Teil, der wirklich schützt, ist die andere Seite: die verbleibenden Geräte
+ * lösen das Konto-Geheimnis neu ab (`account-secret-rotation.ts`), das entfernte
+ * kommt damit an nichts Neues mehr heran — egal, was auf ihm läuft. Die Sperre
+ * hier greift zusätzlich, sobald es das nächste Mal auftaucht.
  *
  * Plattform-Ehrlichkeit: auf der Android-Hülle liegt der Schlüssel im Hardware-
  * Keystore (`unlockedDeviceRequired`), im Browser/Desktop als Software-JWK. Das
@@ -37,13 +46,14 @@
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { wipeLocalAccount } from "@/app/auth/account-deletion";
+import { isDeviceLocked, lockDevice } from "@/app/auth/device-lock";
 
 /**
- * 685: Nach dem Wipe (der ALLES leert) wird genau dieser eine Merker gesetzt,
+ * 685: Nach einem Wipe (der ALLES leert) wird genau dieser eine Merker gesetzt,
  * damit die frisch gestartete App dem Nutzer einmalig sagen kann, WARUM das
  * Gerät leer ist („aus dem Konto entfernt — zurückgesetzt"). App.tsx liest und
- * löscht ihn beim Boot.
+ * löscht ihn beim Boot. Seit 1029 nur noch auf dem Weg AUF dem Gerät selbst
+ * (Geräte-Liste, nach EUDI-Bestätigung) — von außen wird nicht mehr gelöscht.
  */
 export const POST_RESET_NOTICE_KEY = "aregoland_post_reset_notice";
 export const POST_RESET_NOTICE_DEVICE_REMOVED = "device_removed";
@@ -63,10 +73,16 @@ function revocationData(targetDeviceId: string, issuerDeviceId: string, issuedAt
  * AUSSTELLER-Seite: meldet ein anderes Konto-Gerät als entkoppelt/verloren.
  * Signiert das Widerruf-Token mit dem eigenen Geräte-Schlüssel und hinterlegt es
  * im Server-Briefkasten. Gibt `true` zurück, wenn der Server das Flag angenommen
- * hat. Seit 685 PFLICHT-Schritt vor dem Entfernen: schlägt das Flag fehl, bricht
- * die Geräte-Liste das Entfernen ab — sonst bliebe das entfernte Gerät ohne
- * Säuberungs-Befehl (genau der 685-Bug). Der Server stößt das online-Ziel nach
- * Annahme zusätzlich live an (`device_revoked`-Push, reiner Weckruf).
+ * hat. Der Server stößt das online-Ziel nach Annahme zusätzlich live an
+ * (`device_revoked`-Push, reiner Weckruf).
+ *
+ * 1029: Das Hinterlegen ist BEMÜHEN, keine Bedingung mehr. Bis hierher brach die
+ * Geräte-Liste das Entfernen ab, wenn das Flag nicht durchkam (685) — damals
+ * musste es durch, weil daran der Säuberungs-Befehl hing. Jetzt trägt das Flag
+ * nur noch die Sperre, und die ist der kleinere Teil des Schutzes: Wer sein
+ * Gerät loswerden will, muss das auch können, wenn der Server gerade nicht
+ * antwortet. Was wirklich schützt (Ablösen + neues Konto-Geheimnis), läuft
+ * unabhängig davon.
  *
  * Hinweis: bei Hardware-Schlüssel-Konten (WebAuthn/Android-Keystore) verlangt
  * `signData` einen bewussten Biometrie-Touch — passt, „als verloren melden" ist
@@ -123,14 +139,15 @@ interface RevocationFlag {
 
 /**
  * ZIEL-Seite: prüft, ob für DIESES Gerät ein gültiger Widerruf hinterlegt ist,
- * und löscht sich bei positivem, verifiziertem Signal selbst.
+ * und sperrt sich bei positivem, verifiziertem Signal selbst (1029 — vorher:
+ * löschte sich).
  *
- * Seit 685 IMMER aktiv (kein Schalter mehr) — Entfernen soll spürbar wirken.
- * Gedrosselt; `force` (Server-Live-Anstoß `device_revoked`) umgeht die Drossel.
- * Holt das Flag vom Server und verifiziert die Signatur AUSSCHLIESSLICH gegen
- * das lokale, P2P-aufgebaute Konto-Geräte-Roster — niemals gegen einen vom
- * Server gelieferten Schlüssel. Jeder Zweifel (kein Flag, unbekannter
- * Aussteller, ungültige Signatur, Server stumm/Fehler) endet ohne Löschung.
+ * Immer aktiv (kein Schalter) — Entfernen soll spürbar wirken. Gedrosselt;
+ * `force` (Server-Live-Anstoß `device_revoked`) umgeht die Drossel. Holt das
+ * Flag vom Server und verifiziert die Signatur AUSSCHLIESSLICH gegen das lokale,
+ * P2P-aufgebaute Konto-Geräte-Roster — niemals gegen einen vom Server
+ * gelieferten Schlüssel. Jeder Zweifel (kein Flag, unbekannter Aussteller,
+ * ungültige Signatur, Server stumm/Fehler) endet ohne Sperre.
  */
 export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<void> {
   const now = Date.now();
@@ -139,6 +156,9 @@ export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<
 
   const identity = loadIdentity();
   if (!identity) return;
+  // Schon gesperrt → nichts mehr zu tun. (Der Netz-Riegel würde die Anfrage
+  // ohnehin abweisen; das hier spart den Fehlschlag.)
+  if (isDeviceLocked()) return;
 
   let flag: RevocationFlag | null = null;
   try {
@@ -180,25 +200,12 @@ export async function maybeCheckRevocation(opts?: { force?: boolean }): Promise<
   } catch {
     return;
   }
-  if (!valid) return; // ungültige Signatur → KEIN Wipe.
+  if (!valid) return; // ungültige Signatur → KEINE Sperre.
 
-  // Positives, kryptografisch verifiziertes Verlust-Signal eines bekannten
-  // Konto-Geräts → dieses Gerät löscht sich und startet leer neu.
-  try {
-    await wipeLocalAccount();
-  } catch {
-    // Best-Effort — der Reload startet ohnehin sauber neu.
-  }
-  // 685: NACH dem Wipe den einen Hinweis-Merker setzen — die frisch gestartete
-  // App zeigt dann einmalig, warum dieses Gerät leer ist.
-  try {
-    localStorage.setItem(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED);
-  } catch {
-    // Quota/Storage — dann eben ohne Hinweis, der Reset selbst zählt.
-  }
-  try {
-    window.location.reload();
-  } catch {
-    // kein window (SSR/Test) — egal.
-  }
+  // Positives, kryptografisch verifiziertes Entfernungs-Signal eines bekannten
+  // Konto-Geräts → dieses Gerät legt sich still. Es wird NICHT gelöscht: was
+  // hier liegt, wirft nur weg, wer am Gerät steht (S9, Aras 1018n).
+  // `lockDevice` räumt die Wecker, setzt den Riegel und lädt neu — danach steht
+  // der Netz-Riegel von der ersten Zeile an.
+  await lockDevice("removed");
 }

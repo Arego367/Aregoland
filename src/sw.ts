@@ -266,6 +266,39 @@ function notifTypeOn(p: NotifPrefsLite, kind: string | undefined): boolean {
   }
 }
 
+// ── Geräte-Sperre (1029) ────────────────────────────────────────────────────
+// Ist das Gerät aus dem Konto entfernt worden, tut die App gar nichts mehr —
+// auch der Service Worker nicht. Er lebt getrennt von der Seite, sieht den
+// localStorage NICHT und feuert Erinnerungen auch bei zugemachtem Tab; ohne
+// diesen Merker klingelte eine gesperrte App munter weiter. Die Seite schiebt
+// den Stand bei jedem Start und bei jeder Änderung nach (`SET_DEVICE_LOCK`).
+const DEVICE_LOCK_STORE_KEY = "deviceLock";
+
+async function saveDeviceLock(locked: boolean): Promise<void> {
+  const db = await openNpDB();
+  const tx = db.transaction(NP_STORE, "readwrite");
+  tx.objectStore(NP_STORE).put(locked, DEVICE_LOCK_STORE_KEY);
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Im Zweifel NICHT gesperrt: ein kaputter Speicher darf niemanden aussperren. */
+async function isDeviceLocked(): Promise<boolean> {
+  try {
+    const db = await openNpDB();
+    const tx = db.transaction(NP_STORE, "readonly");
+    return await new Promise((resolve, reject) => {
+      const req = tx.objectStore(NP_STORE).get(DEVICE_LOCK_STORE_KEY);
+      req.onsuccess = () => resolve(req.result === true);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return false;
+  }
+}
+
 function openNpDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(NP_DB_NAME, 1);
@@ -305,6 +338,11 @@ async function loadNotifPrefs(): Promise<NotifPrefsLite> {
 // ── Fire Due Reminders ──────────────────────────────────────────────────────
 
 async function fireDueReminders(): Promise<number> {
+  // 1029: Gesperrtes Gerät → keine Erinnerungen. Anders als beim abgeschalteten
+  // Schalter darunter wird hier NICHTS aus dem Plan geräumt: die Sperre nimmt dem
+  // Gerät die Funktion, sie soll ihm nicht die Termine wegwerfen. Nach dem
+  // Aufsperren räumt der normale Abgleich die längst vergangenen weg.
+  if (await isDeviceLocked()) return 0;
   const due = await getDueReminders();
   if (due.length === 0) return 0;
   const prefs = await loadNotifPrefs();
@@ -397,6 +435,13 @@ self.addEventListener("message", (event) => {
   // für den Fall, dass eine SW zwischen install und claim hängt.
   if (data.type === "SKIP_WAITING") {
     self.skipWaiting();
+  }
+
+  // 1029: Riegel der Geräte-Sperre. Die Seite schickt ihn bei jedem Start und bei
+  // jeder Änderung; der Worker legt ihn ab, weil er den localStorage nicht sieht
+  // und auch bei zugemachter Seite feuern würde.
+  if (data.type === "SET_DEVICE_LOCK") {
+    event.waitUntil(saveDeviceLock(data.locked === true));
   }
 
   // 446f: Aktive Ruhezeit-Fenster cachen, damit der Push-Handler sie auch ohne
@@ -536,6 +581,24 @@ self.addEventListener("push", (event) => {
   }
 
   event.waitUntil((async () => {
+    // 1029: Gesperrtes Gerät. Der Server kennt die Push-Anmeldung noch (abmelden
+    // ginge nur über das Netz, und genau das ist zu), also kommen Wecksignale
+    // weiter an — beantwortet wird keines: kein Anruf-Fenster, keine Erinnerung,
+    // kein Nachzug der App. Web-Push verlangt trotzdem eine sichtbare Reaktion
+    // (userVisibleOnly), darum die eine stille, inhaltsfreie Meldung, die sagt,
+    // was Sache ist. Sie verrät nichts über den Anlass.
+    if (await isDeviceLocked()) {
+      await self.registration.showNotification("Aregoland ist gesperrt", {
+        body: "Dieses Gerät wurde aus dem Konto entfernt.",
+        icon: "/favicon.ico",
+        badge: "/pwa-192x192.png",
+        tag: "device-locked",
+        silent: true,
+        data: { type: "device-locked" },
+      });
+      return;
+    }
+
     if (data._t === "callcancel") {
       // 424n: Anrufer hat aufgelegt, bevor angenommen wurde — die noch klingelnde
       // Anruf-Notification wegräumen. userVisibleOnly verlangt zwar normalerweise

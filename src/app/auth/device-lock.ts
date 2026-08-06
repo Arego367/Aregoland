@@ -1,0 +1,272 @@
+/**
+ * Geräte-Sperre (Aufgabe 1029).
+ *
+ * Wird ein Gerät aus dem Konto entfernt, wird es **gesperrt — nicht gelöscht**.
+ * Aras (1018n): „einer geht in sein Profil und entfernt das Gerät aus seiner
+ * Liste. Sofort wird EUDI Sperre auf dieses Gerät gesendet." Und zur Sperre
+ * selbst (1018b): „solange die App per EUDI gesperrt ist, macht sie gar nichts …
+ * also gar keine Verbindung mit Internet oder Funktionen."
+ *
+ * ── Warum sperren und nicht löschen (S9) ─────────────────────────────────────
+ * Ein Fern-Löschbefehl ist eine Waffe: Was der Server auslösen kann, kann auch
+ * ein übernommener Server auslösen. Darum trägt der Weg von außen (ein anderes
+ * Konto-Gerät entfernt dieses hier) nur noch eine Sperre. Geleert wird ein Gerät
+ * ausschließlich AUF ihm selbst, nach ausdrücklicher Bestätigung (S10) — siehe
+ * `CloudDeviceBackupTab`.
+ *
+ * ── Was die Sperre wirklich leistet (S7, ehrlich) ────────────────────────────
+ * Sie hält jeden auf, der die App benutzt: keine Verbindung, keine Erinnerung,
+ * keine Funktion, nur der Aufsperr-Bildschirm. Sie hält NIEMANDEN auf, der den
+ * Gerätespeicher direkt ausliest — der Aufsperr-Vergleich läuft gegen den lokal
+ * liegenden EUDI-Hash. Genau das steht auch im Sperrbildschirm, statt mehr zu
+ * versprechen.
+ *
+ * ── Der Riegel liegt im Speicher, nicht im Arbeitsspeicher ───────────────────
+ * Sonst wäre ein Neustart der Weg daran vorbei. Gleiche Bauart wie der Riegel
+ * der eskalierten Tage-Sperre (`security-lock.ts`).
+ *
+ * Speicher (localStorage):
+ *   aregoland_device_lock = { reason, at }
+ */
+
+import { nativeSetReminders } from "@/app/lib/native/bridge";
+
+export const DEVICE_LOCK_KEY = "aregoland_device_lock";
+
+/**
+ * Warum das Gerät gesperrt ist. Heute genau ein Grund — der Wert steht trotzdem
+ * im Speicher, damit der Sperrbildschirm nicht raten muss, wenn ein zweiter
+ * dazukommt.
+ */
+export type DeviceLockReason = "removed";
+
+export interface DeviceLockState {
+  reason: DeviceLockReason;
+  /** Wann die Sperre eingelegt wurde (ISO). */
+  at: string;
+}
+
+/** Feuert, wenn die Sperre einrastet oder aufgeht — die Oberfläche hängt daran. */
+export const DEVICE_LOCK_CHANGED_EVENT = "aregoland-device-lock-changed";
+
+/**
+ * Der Riegel wird beim ersten Lesen in ein Modul-Feld gespiegelt und danach bei
+ * jedem Setzen/Lösen nachgeführt. Grund: der Netz-Riegel unten sitzt in
+ * `window.fetch` und im WebSocket-Konstruktor — dort darf kein `localStorage`-
+ * Lesevorgang pro Aufruf hängen (das läuft auf JEDEM Netz-Aufruf der App).
+ */
+let cachedLocked: boolean | null = null;
+
+export function getDeviceLock(): DeviceLockState | null {
+  try {
+    const raw = localStorage.getItem(DEVICE_LOCK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DeviceLockState>;
+    // Nur bekannte Gründe akzeptieren: ein unlesbarer/fremder Wert darf niemanden
+    // aussperren, sonst wäre ein kaputter Speicher-Eintrag eine Dauersperre.
+    if (parsed.reason !== "removed") return null;
+    return { reason: "removed", at: typeof parsed.at === "string" ? parsed.at : "" };
+  } catch {
+    return null;
+  }
+}
+
+/** Ist dieses Gerät gesperrt? Heiß gelesen — darum der Modul-Spiegel. */
+export function isDeviceLocked(): boolean {
+  if (cachedLocked === null) cachedLocked = getDeviceLock() !== null;
+  return cachedLocked;
+}
+
+/**
+ * Sperre einlegen — der eine Weg dorthin.
+ *
+ * Reihenfolge mit Absicht:
+ *  1. Wecker räumen, SOLANGE noch alles läuft. Die eigene Hülle stellt ihre
+ *     Android-Wecker aus dem gespiegelten Plan (`reminder-sync.ts`); ein leerer
+ *     Plan löscht sie. Das muss VOR dem Riegel passieren — danach ist die
+ *     Brücke zwar noch da, aber wir wollen den Zustand nicht davon abhängig
+ *     machen, in welcher Reihenfolge die Hülle antwortet.
+ *  2. Riegel setzen (überlebt den Neustart).
+ *  3. Dem Service Worker Bescheid geben — er feuert Erinnerungen auch bei
+ *     zugemachter Seite und liest den Riegel nicht aus dem localStorage.
+ *  4. Neu laden. Das ist der ehrlichste Weg, ALLE offenen Leitungen (WebRTC,
+ *     Signaling-WS, Inbox) zu kappen: nach dem Neustart steht der Netz-Riegel
+ *     von der ersten Zeile an, und es baut sich gar nichts erst auf.
+ *
+ * Der Plan selbst bleibt liegen — beim Aufsperren stellt der normale Abgleich
+ * die Wecker wieder. Gesperrt heißt gesperrt, nicht vergessen.
+ */
+export async function lockDevice(reason: DeviceLockReason): Promise<void> {
+  try {
+    await clearLocalReminderAlarms();
+  } catch {
+    // Keine Hülle / kein Plan — dann gibt es auch nichts zu räumen.
+  }
+  try {
+    localStorage.setItem(
+      DEVICE_LOCK_KEY,
+      JSON.stringify({ reason, at: new Date().toISOString() } satisfies DeviceLockState),
+    );
+  } catch {
+    // Quota o.ä. — dann greift wenigstens die Sperre dieser Sitzung.
+  }
+  cachedLocked = true;
+  notifyServiceWorker(true);
+  mirrorToNativeShell();
+  emitChanged();
+  try {
+    window.location.reload();
+  } catch {
+    // kein window (SSR/Test) — der Riegel liegt, das genügt hier.
+  }
+}
+
+/**
+ * Sperre aufheben. Ruft NUR der Sperrbildschirm auf, und nur nach bestandenem
+ * EUDI-Hash-Vergleich (der läuft rein lokal, `AccountLockedModal`). Es gibt
+ * keinen Server-Weg hier hinein — niemand kann für den Nutzer aufsperren, wir
+ * auch nicht (S4).
+ */
+export function clearDeviceLock(): void {
+  try {
+    localStorage.removeItem(DEVICE_LOCK_KEY);
+  } catch {
+    // nichts zu tun
+  }
+  cachedLocked = false;
+  notifyServiceWorker(false);
+  mirrorToNativeShell();
+  emitChanged();
+}
+
+/**
+ * Riegel-Stand in die eigene Android-Hülle spiegeln. Ihr FCM-Dienst zeigt sonst
+ * am gesperrten Gerät weiter Anrufe und Nachrichten an — er lebt außerhalb der
+ * WebView und weiß von sich aus nichts von der Sperre.
+ *
+ * Der Stand reist im selben gespiegelten Satz wie die Benachrichtigungs-Schalter
+ * (`notif-settings.ts`). Der Import läuft absichtlich zur Laufzeit: `notif-settings`
+ * liest von hier den Sperr-Zustand, ein fester Import ginge also im Kreis.
+ */
+function mirrorToNativeShell(): void {
+  void import("@/app/lib/notif-settings")
+    .then((m) => m.syncNotifSettingsToBackground())
+    .catch(() => {});
+}
+
+function emitChanged(): void {
+  try {
+    window.dispatchEvent(new CustomEvent(DEVICE_LOCK_CHANGED_EVENT));
+  } catch {
+    // kein window (SSR/Test) — egal.
+  }
+}
+
+/**
+ * Alle lokal gestellten Wecker löschen (Erinnerungen an Termine und Aufgaben).
+ *
+ * Für die eigene Android-Hülle ist das ein leerer Plan — sie räumt daraufhin
+ * ihre Wecker. Ohne Netz, ohne Server. Der Service-Worker-Weg (Browser) hängt
+ * nicht am Plan, sondern am Riegel selbst: der SW fragt vor jedem Feuern nach
+ * (`notifyServiceWorker`).
+ */
+async function clearLocalReminderAlarms(): Promise<void> {
+  await nativeSetReminders("[]");
+}
+
+/**
+ * Riegel-Stand an den Service Worker melden. Er lebt getrennt von der Seite,
+ * sieht den localStorage nicht und feuert Erinnerungen auch bei zugemachtem Tab
+ * — ohne diese Nachricht klingelte eine gesperrte App weiter.
+ *
+ * Best-effort und idempotent: Bei jedem Start wird der Stand erneut geschickt
+ * (`syncDeviceLockToServiceWorker`), damit ein frisch installierter oder neu
+ * gestarteter Worker nicht mit einem veralteten Bild dasteht.
+ */
+function notifyServiceWorker(locked: boolean): void {
+  const msg = { type: "SET_DEVICE_LOCK", locked };
+  try {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    if (sw.controller) {
+      sw.controller.postMessage(msg);
+      return;
+    }
+    // Beim Start ist der Controller oft noch nicht gesetzt (erster Besuch, harter
+    // Neuladen). Dann über die Registrierung nachreichen. In unseren eigenen
+    // Hüllen löst `ready` NIE auf (dort gibt es bewusst keinen Service Worker) —
+    // der Rückruf feuert dann einfach nicht, was richtig ist: dort feuert auch
+    // kein Service Worker Erinnerungen.
+    void sw.ready.then((reg) => reg.active?.postMessage(msg)).catch(() => {});
+  } catch {
+    // Kein Service Worker verfügbar — dort feuert er auch nichts.
+  }
+}
+
+/**
+ * Beim App-Start den Riegel-Stand in die Hintergrund-Pfade durchreichen —
+ * Service Worker (Browser) und eigene Hülle (Android). Beide leben getrennt von
+ * der Seite und würden sonst mit einem veralteten Bild dastehen, etwa nach einer
+ * Neuinstallation des Workers oder wenn die Hülle ihre Ablage verloren hat.
+ */
+export function syncDeviceLockToServiceWorker(): void {
+  notifyServiceWorker(isDeviceLocked());
+  mirrorToNativeShell();
+}
+
+// ── Netz-Riegel ──────────────────────────────────────────────────────────────
+
+let gateInstalled = false;
+
+/**
+ * „Gar keine Verbindung mit Internet" (1018b) — an EINER Stelle durchgesetzt,
+ * nicht in ~145 Aufrufstellen einzeln.
+ *
+ * Zwei Türen führen aus der App hinaus, beide werden hier zugehalten:
+ *  • `window.fetch` — jeder HTTP-Aufruf (Identität, Push, Wolke, Version …).
+ *  • `window.WebSocket` — Signaling, Inbox, Anruf-Leitungen. Über sie läuft
+ *    auch das WebRTC-Signaling; ohne sie kommt keine P2P-Verbindung zustande.
+ *
+ * Warum das die Anzeige nicht kaputt macht: Die Oberfläche selbst lädt NICHT
+ * über `window.fetch`. Gebündeltes JS/CSS holt der Browser (bzw. die Hülle aus
+ * dem eingebetteten Bundle), Nachlade-Stücke laufen über `import()`, Bilder und
+ * Schriften über Element-Ladevorgänge. Der Sperrbildschirm zeichnet sich also
+ * auch bei komplett dichtem Riegel.
+ *
+ * Was bewusst WEITER geht: die Notfall-Hilfe (R3). Sie braucht kein Netz — die
+ * Anlaufstellen liegen lokal, gewählt wird über einen `tel:`-Link. Der Riegel
+ * kann sie darum gar nicht treffen.
+ *
+ * Wird VOR dem ersten Netz-Aufruf installiert (`main-app.tsx`). Er sitzt außen
+ * um den Bundle-Integritäts-Wrapper: ist gesperrt, wird nicht einmal mehr ein
+ * Kopfzeilen-Wert gebaut.
+ */
+export function installDeviceLockNetworkGate(): void {
+  if (gateInstalled) return;
+  gateInstalled = true;
+  // Einmal warmlaufen, damit der erste Netz-Aufruf nicht auf den localStorage wartet.
+  isDeviceLocked();
+
+  const origFetch = window.fetch.bind(window);
+  window.fetch = ((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (isDeviceLocked()) return Promise.reject(new Error("Aregoland: Gerät gesperrt"));
+    return origFetch(input as RequestInfo, init);
+  }) as typeof window.fetch;
+
+  const OrigWebSocket = window.WebSocket;
+  function GatedWebSocket(this: unknown, url: string | URL, protocols?: string | string[]) {
+    if (isDeviceLocked()) throw new Error("Aregoland: Gerät gesperrt");
+    return new OrigWebSocket(url, protocols);
+  }
+  // Prototyp teilen, damit `instanceof WebSocket` und die Zustands-Konstanten
+  // (CONNECTING/OPEN/…) unverändert gelten — der Riegel darf nichts umbauen,
+  // nur zuhalten.
+  GatedWebSocket.prototype = OrigWebSocket.prototype;
+  Object.defineProperties(GatedWebSocket, {
+    CONNECTING: { value: OrigWebSocket.CONNECTING },
+    OPEN: { value: OrigWebSocket.OPEN },
+    CLOSING: { value: OrigWebSocket.CLOSING },
+    CLOSED: { value: OrigWebSocket.CLOSED },
+  });
+  window.WebSocket = GatedWebSocket as unknown as typeof WebSocket;
+}

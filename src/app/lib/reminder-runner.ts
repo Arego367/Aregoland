@@ -27,6 +27,7 @@ import { readAllReminders, removeReminder, type StoredReminder } from '@/app/lib
 import { hasTauriAndroidShell } from '@/app/lib/native/bridge';
 import { presentDesktopWindow } from '@/app/lib/desktop-background';
 import { isEmbeddedShell } from '@/app/lib/server-base';
+import { isDeviceLocked } from '@/app/auth/device-lock';
 import { logDiag } from '@/app/lib/diagnostics';
 
 /** Takt der Fällig-Prüfung. */
@@ -95,6 +96,12 @@ let running = false;
 /** Eine Runde: fällige Erinnerungen zeigen und aus dem Plan nehmen. */
 async function tick(): Promise<void> {
   if (running) return;
+  // 1029: Gesperrtes Gerät → keine Erinnerungen. Vor dem Lesen abbrechen, damit
+  // der Plan unangetastet liegen bleibt: die Sperre nimmt dem Gerät die
+  // Funktion, sie soll ihm nicht die Termine wegräumen (unten hakt der Läufer
+  // Fälliges ab, auch wenn er es nicht zeigt — genau das darf hier nicht
+  // passieren).
+  if (isDeviceLocked()) return;
   running = true;
   try {
     const { show, drop } = selectDueReminders(await readAllReminders(), Date.now());

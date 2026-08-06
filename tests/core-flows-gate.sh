@@ -959,6 +959,21 @@ SMOKE_TESTS=(
   #       Anbieter-Art, Haus-Namen statt Anzahl, Standard-Marke immer an, eigene
   #       Kachel-Beschriftung statt Modul-Name → je rot, zurueckgedreht → gruen.
   tests/settings-info.smoke.mjs
+  # GERAETE-SPERRE (1029): Wird ein Geraet aus dem Konto entfernt, legt es sich
+  #       still — "gar keine Verbindung mit Internet oder Funktionen" (Aras
+  #       1018b). Das ist genau die Sorte Versprechen, die still brechen kann:
+  #       Der Riegel haengt an ZWEI Tueren (window.fetch und der
+  #       WebSocket-Konstruktor), und faellt nur eine weg, laeuft das Signaling
+  #       weiter — die App sieht gesperrt aus und telefoniert trotzdem. Die
+  #       Gegenrichtung ist genauso wichtig: ein kaputter oder halber
+  #       Speicher-Eintrag darf NIE sperren, sonst sperrt ein Schreibfehler
+  #       jemanden dauerhaft aus seinem eigenen Konto aus. Dazu, dass der Riegel
+  #       im Speicher liegt (ein Neuladen darf nicht daran vorbeifuehren) und
+  #       dass die WebSocket-Konstanten unveraendert bleiben (der Riegel haelt
+  #       zu, er baut nichts um). Gegenproben vor dem Eintragen:
+  #       WebSocket-Riegel entfernt, fetch-Riegel entfernt, unbekannter Grund als
+  #       gueltig akzeptiert → je rot, zurueckgedreht → gruen.
+  tests/device-lock.smoke.mjs
 )
 
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Lock, ShieldCheck, Phone } from "lucide-react";
 import { getEudiHash } from "@/app/auth/identity";
 import { unlockLastContactByEudi } from "@/app/auth/security-lock";
+import { clearDeviceLock } from "@/app/auth/device-lock";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -15,13 +16,17 @@ import TextField from "./TextField";
  * Vergleich passiert clientseitig gegen `getEudiHash()` — der Hash wird NICHT an
  * den Server gesendet, und es gibt keine Fern-Sperre und kein Fern-Löschen.
  *
- * Zwei Sperren nutzen denselben Weg (1011c) — deshalb die `variant`:
+ * Drei Sperren nutzen denselben Weg (1011c, 1029) — deshalb die `variant`:
  *  • `self` (Vorgabe) — der Notknopf „Gerät jetzt sperren", ausgelöst über das
  *    `aregoland_self_lock`-Flag.
  *  • `stale-contact` — die eskalierte Tage-Sperre: das Gerät hatte zu lange
  *    keinen Kontakt, und der Nutzer hat eingestellt, dass sie sich NICHT von
  *    selbst öffnen soll. Aufgehoben wird sie über `unlockLastContactByEudi()`
  *    (Riegel weg + frischer Kontakt-Stempel), nicht über das Selbst-Lock-Flag.
+ *  • `device-removed` (1029) — dieses Gerät wurde aus dem Konto entfernt. Als
+ *    einzige der drei legt sie die App wirklich still: kein Netz, keine
+ *    Erinnerung, keine Funktion (`device-lock.ts`). Aufgehoben über
+ *    `clearDeviceLock()`.
  *
  * Der Notfall-Knopf steht in BEIDEN Fällen da. Eine Sperre, die sich nicht mehr
  * von selbst öffnet, darf niemanden von der Notfall-Hilfe abschneiden — das ist
@@ -31,11 +36,18 @@ import TextField from "./TextField";
  * Privacy: kein Persistenz-Effekt. Die Sperre wird nach erfolgreicher
  * Bestätigung sofort aufgehoben; Identitätsdaten bleiben unverändert lokal.
  */
-export type AccountLockVariant = "self" | "stale-contact";
+export type AccountLockVariant = "self" | "stale-contact" | "device-removed";
 
 interface Props {
   /** Welche Sperre steht. Vorgabe: der manuelle Selbst-Lock. */
   variant?: AccountLockVariant;
+  /**
+   * Stapel-Ebene des Overlays. Vorgabe `z-[70]` (unter PIN-Sperre und
+   * Sicherheits-Gate). Die Geräte-Sperre (1029) liegt bewusst darüber: sie ist
+   * die einzige, die die App wirklich stilllegt — eine PIN-Abfrage davor wäre
+   * eine Tür vor einer zugemauerten Wand.
+   */
+  zClass?: string;
   onUnlock: () => void;
   onOpenEmergencyContacts: () => void;
 }
@@ -56,6 +68,7 @@ export function isSelfLocked(): boolean {
 
 export default function AccountLockedModal({
   variant = "self",
+  zClass = "z-[70]",
   onUnlock,
   onOpenEmergencyContacts,
 }: Props) {
@@ -71,7 +84,7 @@ export default function AccountLockedModal({
   useFocusTrap(dialogRef);
 
   // Nur Titel/Text/Hinweis unterscheiden sich — Eingabe, Vergleich, Fehler und
-  // Notfall-Knopf sind bei beiden Sperren dieselben.
+  // Notfall-Knopf sind bei allen drei Sperren dieselben.
   const texts =
     variant === "stale-contact"
       ? {
@@ -79,11 +92,17 @@ export default function AccountLockedModal({
           body: t('settings.staleContactLockedBody'),
           hint: t('settings.staleContactLockedHint'),
         }
-      : {
-          title: t('settings.accountLockedTitle'),
-          body: t('settings.accountLockedBody'),
-          hint: t('settings.accountLockedHint'),
-        };
+      : variant === "device-removed"
+        ? {
+            title: t('settings.deviceRemovedLockedTitle'),
+            body: t('settings.deviceRemovedLockedBody'),
+            hint: t('settings.deviceRemovedLockedHint'),
+          }
+        : {
+            title: t('settings.accountLockedTitle'),
+            body: t('settings.accountLockedBody'),
+            hint: t('settings.accountLockedHint'),
+          };
 
   const tryUnlock = () => {
     const stored = getEudiHash();
@@ -96,6 +115,7 @@ export default function AccountLockedModal({
       return;
     }
     if (variant === "stale-contact") unlockLastContactByEudi();
+    else if (variant === "device-removed") clearDeviceLock();
     else clearSelfLock();
     onUnlock();
   };
@@ -107,7 +127,7 @@ export default function AccountLockedModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-locked-title"
-      className="fixed inset-0 z-[70] bg-background flex items-center justify-center safe-area focus:outline-none"
+      className={`fixed inset-0 ${zClass} bg-background flex items-center justify-center safe-area focus:outline-none`}
     >
       <div className="bg-background border border-warning/30 rounded-2xl p-6 w-full max-w-md shadow-2xl">
         <div className="flex items-center gap-3 mb-4">

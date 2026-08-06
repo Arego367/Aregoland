@@ -17,6 +17,7 @@
  */
 
 import { nativeSetNotifPrefs } from "@/app/lib/native/bridge";
+import { isDeviceLocked } from "@/app/auth/device-lock";
 import { isChildAccount } from "@/app/lib/child-lock";
 
 export interface NotifSettings {
@@ -122,7 +123,12 @@ export function saveNotifSettings(settings: NotifSettings): void {
  * No-Op, wo es die jeweilige Hülle nicht gibt.
  */
 export function syncNotifSettingsToBackground(): void {
-  const payload = JSON.stringify(loadNotifSettings());
+  // 1029: Der Sperr-Zustand reist im selben gespiegelten Satz mit — er ist kein
+  // Schalter des Nutzers, aber er wirkt an genau denselben Stellen (Hülle und
+  // Service Worker zeigen sonst am gesperrten Gerät weiter Anrufe und
+  // Nachrichten an). Ein zweiter Kanal dafür wäre eine zweite Stelle, die man
+  // vergessen kann.
+  const payload = JSON.stringify({ ...loadNotifSettings(), deviceLocked: isDeviceLocked() });
   try {
     nativeSetNotifPrefs(payload);
   } catch {

@@ -36,6 +36,12 @@ object NotifPrefsStore {
     private const val KEY_FAMILY = "family"
     private const val KEY_SPACES = "spaces"
     private const val KEY_REMINDERS = "reminders"
+    // 1029: Geräte-Sperre. Kein Schalter des Nutzers, sondern ein Zustand:
+    // Ist dieses Gerät aus dem Konto entfernt worden, tut die App gar nichts
+    // mehr — auch die Hülle nicht. Reist im selben gespiegelten JSON mit,
+    // damit es dafür keinen zweiten Kanal braucht. Default FALSCH: eine Hülle,
+    // die noch nichts gespiegelt bekommen hat, sperrt niemanden aus.
+    private const val KEY_DEVICE_LOCKED = "deviceLocked"
     private const val TAG = "AregoNotifPrefs"
 
     /** JSON-Objekt { push, messages, calls, sounds, contact, calendar, task, list,
@@ -59,6 +65,7 @@ object NotifPrefsStore {
                 .putBoolean(KEY_FAMILY, o.optBoolean(KEY_FAMILY, true))
                 .putBoolean(KEY_SPACES, o.optBoolean(KEY_SPACES, true))
                 .putBoolean(KEY_REMINDERS, o.optBoolean(KEY_REMINDERS, true))
+                .putBoolean(KEY_DEVICE_LOCKED, o.optBoolean(KEY_DEVICE_LOCKED, false))
                 .apply()
         } catch (t: Throwable) {
             Log.w(TAG, "save failed", t)
@@ -67,6 +74,19 @@ object NotifPrefsStore {
 
     private fun flag(ctx: Context, key: String): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(key, true)
+
+    /**
+     * 1029: Ist dieses Gerät gesperrt (aus dem Konto entfernt)? Dann zeigt die
+     * Hülle NICHTS mehr — kein Klingeln, keine Nachricht, keinen Weckruf. Die
+     * Sperre steht über allen Schaltern: sie ist kein „will ich nicht", sondern
+     * „dieses Gerät gehört nicht mehr dazu".
+     *
+     * Default FALSCH (anders als die Schalter oben, die auf AN stehen): Solange
+     * nichts gespiegelt wurde, gilt „nicht gesperrt" — ein leerer Speicher darf
+     * niemanden aussperren.
+     */
+    fun deviceLocked(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DEVICE_LOCKED, false)
 
     /** Master: ist Push überhaupt erlaubt? */
     fun pushEnabled(ctx: Context): Boolean = flag(ctx, KEY_PUSH)

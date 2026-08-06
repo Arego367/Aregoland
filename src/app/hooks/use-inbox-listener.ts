@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth/identity";
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
+import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
 import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { recordContact } from "@/app/auth/security-lock";
@@ -178,6 +179,10 @@ export function useInboxListener(args: InboxListenerArgs) {
     // gescannt hat, den bezeugten Anker vom Erstgerät P2P lernt, muss der Satz als
     // Sync-Topf laufen. Idempotent (registerJsonArrayPot überschreibt denselben Topf).
     initGuardianAnchorSync();
+    // 1029: Dito für die Notiz „ein Gerät wurde aus dem Konto entfernt" — sie
+    // soll auf ALLEN verbleibenden Geräten stehen, nicht nur auf dem, an dem
+    // jemand das Entfernen ausgelöst hat (S6).
+    initRemovedDeviceSync();
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
     let unmounted = false;

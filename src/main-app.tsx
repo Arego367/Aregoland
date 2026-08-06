@@ -21,11 +21,21 @@
   import { initStorageMirror } from "./app/lib/native/storage-mirror";
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
   import { isEmbeddedShell } from "./app/lib/server-base";
+  import { installDeviceLockNetworkGate, syncDeviceLockToServiceWorker } from "./app/auth/device-lock";
 
   // 1261d: Vor dem ersten fetch — wickelt window.fetch ein, sodass jedes
   // Same-Origin-Request den lokalen Bundle-Commit mitschickt. Der Signaling-
   // Server vergleicht gegen seine known-commits-Liste und loggt Unbekannte.
   installBundleIntegrityHeader();
+
+  // 1029: Netz-Riegel der Geräte-Sperre — bewusst NACH dem Integritäts-Wrapper,
+  // damit er AUSSEN liegt: ist das Gerät gesperrt, wird gar kein Aufruf mehr
+  // gebaut. Ein gesperrtes Gerät hält weder eine HTTP- noch eine WebSocket-
+  // Verbindung; ohne Signaling kommt auch keine P2P-Leitung zustande.
+  installDeviceLockNetworkGate();
+  // Der Service Worker feuert Erinnerungen auch bei zugemachter Seite und sieht
+  // den localStorage nicht — ihm den Riegel-Stand bei jedem Start zureichen.
+  syncDeviceLockToServiceWorker();
 
   // Support #54: Sicherheitsnetz — sollte der native Bridge-Init unerwartet
   // hängen (Render käme dann nie), den Boot-Splash trotzdem lösen, statt den

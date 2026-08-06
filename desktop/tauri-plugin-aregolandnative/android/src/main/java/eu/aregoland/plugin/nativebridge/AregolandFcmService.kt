@@ -49,6 +49,19 @@ class AregolandFcmService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        // 1029: Ist dieses Gerät aus dem Konto entfernt worden, tut die App gar
+        // nichts mehr — die Hülle eingeschlossen. Der Push-Vermittler kennt die
+        // Anmeldung noch (abmelden ginge nur über das Netz, und genau das ist zu),
+        // also kommen Wecksignale weiter an; beantwortet wird keines. Ganz oben,
+        // VOR jeder Auflösung und vor jedem Broadcast: nichts klingelt, nichts
+        // wird angezeigt, die WebView wird nicht geweckt. Anders als Firebase es
+        // für sichtbare Meldungen verlangt, ist hier gar nichts zu zeigen —
+        // Android nimmt einem stillen Data-Push das nicht übel.
+        if (NotifPrefsStore.deviceLocked(applicationContext)) {
+            Log.d(TAG, "onMessageReceived: Gerät gesperrt — Push verworfen")
+            return
+        }
+
         val data = remoteMessage.data
         val payload = JSONObject().apply {
             data.forEach { (k, v) -> put(k, v) }

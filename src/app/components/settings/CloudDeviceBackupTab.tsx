@@ -59,6 +59,12 @@ import { buildDeviceCards, type DeviceCard } from "@/app/lib/device-directory";
 import { deviceKindIcon, formatDeviceLastSeen } from "@/app/components/settings/device-list-parts";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT } from "@/app/lib/device-sync";
+import {
+  getRemovedDeviceNotes,
+  noteDeviceRemoved,
+  dismissRemovedDeviceNote,
+  REMOVED_DEVICES_CHANGED_EVENT,
+} from "@/app/lib/removed-devices";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import {
   setDeviceKeepMode,
@@ -146,6 +152,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // destruktiver als das normale Entfernen (löst die Selbstlöschung aus, sofern
   // das Ziel-Gerät Schalter 4 eingeschaltet hat).
   const [reportLostTarget, setReportLostTarget] = useState<string | null>(null);
+  // 1029: „Dieses Gerät entfernen" leert den Zwischenspeicher — das passiert erst
+  // nach ausdrücklicher EUDI-Bestätigung, nicht auf einen Tastendruck (Aras
+  // 1018n: „Nicht einfach alles löschen wenn es nur gedrückt wird"). Steht hier
+  // ein Wert, ist die Rückfrage beantwortet und die Hash-Eingabe offen.
+  const [selfRemoveConfirm, setSelfRemoveConfirm] = useState(false);
+  const [selfRemoveHash, setSelfRemoveHash] = useState("");
+  const [selfRemoveError, setSelfRemoveError] = useState<string | null>(null);
   // 510q: Akkordeon — genau eine Karte gleichzeitig offen (Geräte-Karten je
   // deviceId, plus die „Zusätzliche Sicherung"-Karte). Referenz: Menschen-Seite.
   const [openSection, setOpenSection] = useState<string | null>(null);
@@ -157,6 +170,14 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     const handler = () => setSyncBroken(loadSyncDecryptFailure() !== null);
     window.addEventListener(DEVICE_SYNC_BROKEN_EVENT, handler);
     return () => window.removeEventListener(DEVICE_SYNC_BROKEN_EVENT, handler);
+  }, []);
+  // 1029 (S6): Notizen über entfernte Geräte. Sie reisen P2P mit — deshalb auch
+  // auf das Änderungs-Ereignis hören und nicht nur einmal beim Öffnen lesen.
+  const [removedNotes, setRemovedNotes] = useState(() => getRemovedDeviceNotes());
+  useEffect(() => {
+    const handler = () => setRemovedNotes(getRemovedDeviceNotes());
+    window.addEventListener(REMOVED_DEVICES_CHANGED_EVENT, handler);
+    return () => window.removeEventListener(REMOVED_DEVICES_CHANGED_EVENT, handler);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -223,29 +244,35 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setBusyId(null);
     }
   };
-  // 685: Ein ANDERES Gerät ablösen — Entfernen und „Als verloren melden" teilen
-  // sich denselben wirksamen Ablauf:
-  //  1. Widerruf-Flag hinterlegen (PFLICHT, solange beide noch verknüpft sind).
-  //     Der Server stößt das online-Ziel sofort an; ein offline-Ziel holt das
-  //     Flag beim nächsten Start und säubert sich dann (device-revocation.ts,
-  //     seit 685 ohne Opt-in). Schlägt das Flag fehl → ABBRUCH, sonst bliebe
-  //     das entfernte Gerät ohne Säuberungs-Befehl (genau der 685-Bug).
-  //  2. Ablösen (unlink) — Registry-Eintrag weg.
-  //  3. Konto-Geheimnis-Rotation der verbleibenden Geräte — das entfernte kommt
-  //     an nichts Neues mehr heran (account-secret-rotation.ts).
+  // 685/1029: Ein ANDERES Gerät ablösen — Entfernen und „Als verloren melden"
+  // teilen sich denselben wirksamen Ablauf:
+  //  1. Ablösen (unlink) — Registry-Eintrag weg.
+  //  2. Konto-Geheimnis-Rotation der verbleibenden Geräte — das entfernte kommt
+  //     an nichts Neues mehr heran (account-secret-rotation.ts). DAS ist der
+  //     Teil, der wirklich schützt: er wirkt auf DIESER Seite und ist nicht
+  //     davon abhängig, dass das entfernte Gerät je wieder auftaucht.
+  //  3. Sperr-Flag hinterlegen — das entfernte Gerät legt sich damit still,
+  //     sobald es das nächste Mal Kontakt hat (device-revocation.ts → 1029:
+  //     Sperre, kein Fern-Löschen).
+  //  4. Ereignis merken, damit ALLE verbleibenden Geräte zeigen, dass hier eines
+  //     entfernt wurde (S6) — nicht nur das, an dem gerade jemand steht.
+  //
+  // 1029: Schritt 3 ist BEMÜHEN, keine Bedingung. Bis hierher brach das
+  // Entfernen ab, wenn das Flag nicht durchkam (685) — damals hing daran der
+  // Säuberungs-Befehl. Jetzt trägt es nur die Sperre, und der Nutzer muss sein
+  // Gerät auch loswerden können, wenn der Server gerade nicht antwortet.
+  // Klappt es nicht, steht es als Hinweis da statt als stiller Fehlschlag (S6).
   const removeOtherDevice = async (device: LinkedDevice) => {
     setBusyId(device.deviceId);
     try {
       const flagOk = await reportDeviceRevoked(device.deviceId).catch(() => false);
-      if (!flagOk) {
-        setError(t('settings.deviceRemoveSignalFailed'));
-        return;
-      }
       const remaining = await unlinkDevice(device.deviceId);
       const rotationTargets = remaining
         .filter(d => !d.isSeparated && d.deviceId !== device.deviceId)
         .map(d => d.deviceId);
       await beginAccountSecretRotation(rotationTargets);
+      noteDeviceRemoved(device.deviceId, deviceLabel(device.deviceId), flagOk);
+      if (!flagOk) setError(t('settings.deviceRemoveSignalFailed'));
       await refresh();
     } catch {
       setError(t('settings.deviceRemoveFailed'));
@@ -253,24 +280,67 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setBusyId(null);
     }
   };
+  /**
+   * 685/1029: Eigenes Gerät entfernen = DIESES Gerät verlässt das Konto und
+   * leert seinen Zwischenspeicher.
+   *
+   * Läuft ERST, wenn der EUDI-Hash eingegeben und lokal verglichen wurde — der
+   * Aufrufer ist die Hash-Eingabe unten, nicht die ActionRow. Aras (1018n):
+   * „Bestätigung durch EUDI zum Löschen. Nicht einfach alles löschen wenn es nur
+   * gedrückt wird." Die Bestätigung IST hier die Funktion: ohne sie wäre das ein
+   * Knopf, der Daten vernichtet, weil jemand danebengegriffen hat.
+   *
+   * Reihenfolge: erst ablösen (das Entfernen muss auf der anderen Seite
+   * ankommen, sonst ist das Gerät nur lokal leer und im Konto weiter drin),
+   * dann leeren. Ein Sperr-Flag braucht es nicht — wir säubern ja selbst; und
+   * die verbleibenden Geräte brauchen keine Rotation, dieses Gerät vergisst das
+   * Geheimnis mit dem Wipe. Nach dem Reload startet die App leer.
+   */
+  const removeOwnDevice = async () => {
+    if (!ownDeviceId) return;
+    setBusyId(ownDeviceId);
+    try {
+      await unlinkDevice(ownDeviceId);
+    } catch {
+      setError(t('settings.deviceRemoveFailed'));
+      setBusyId(null);
+      return;
+    }
+    try { await wipeLocalAccount(); } catch { /* Reload startet trotzdem sauber */ }
+    try { localStorage.setItem(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED); } catch { /* ohne Hinweis */ }
+    window.location.reload();
+  };
+
+  /**
+   * 1029: Der EUDI-Vergleich vor dem Leeren. Rein lokal gegen `getEudiHash()` —
+   * nichts geht an den Server, und niemand außer dem Halter des Hashes kann das
+   * auslösen, wir auch nicht.
+   *
+   * Ehrlich benannte Grenze (S7): Bis zum echten Wallet-Bind (~2027) ist der
+   * Hash ein lokal liegender Wert. Er hält jeden auf, der den Knopf nur drückt —
+   * er hält niemanden auf, der den Gerätespeicher direkt ausliest. Genau das,
+   * und nicht mehr, verspricht auch der Text daneben.
+   */
+  const confirmSelfRemoveByEudi = async () => {
+    const stored = getEudiHash();
+    if (!stored) {
+      setSelfRemoveError(t('settings.accountLockedNoHash'));
+      return;
+    }
+    if (selfRemoveHash.trim() !== stored) {
+      setSelfRemoveError(t('settings.accountLockedHashMismatch'));
+      return;
+    }
+    setSelfRemoveConfirm(false);
+    await removeOwnDevice();
+  };
+
   const removeDevice = async (device: LinkedDevice) => {
     if (device.deviceId === ownDeviceId) {
-      // 685: Eigenes Gerät entfernen = DIESES Gerät verlässt das Konto. Nach dem
-      // Ablösen sofort lokal säubern — die Konto-Daten gehören nicht mehr auf
-      // dieses Gerät (kein Widerruf-Flag nötig, wir säubern ja selbst; die
-      // verbleibenden Geräte brauchen keine Rotation, dieses Gerät vergisst das
-      // Geheimnis mit dem Wipe). Nach dem Reload startet die App leer.
-      setBusyId(device.deviceId);
-      try {
-        await unlinkDevice(device.deviceId);
-      } catch {
-        setError(t('settings.deviceRemoveFailed'));
-        setBusyId(null);
-        return;
-      }
-      try { await wipeLocalAccount(); } catch { /* Reload startet trotzdem sauber */ }
-      try { localStorage.setItem(POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED); } catch { /* ohne Hinweis */ }
-      window.location.reload();
+      // Kein Löschen auf Tastendruck: erst die EUDI-Bestätigung öffnen.
+      setSelfRemoveHash("");
+      setSelfRemoveError(null);
+      setSelfRemoveConfirm(true);
       return;
     }
     await removeOtherDevice(device);
@@ -423,6 +493,34 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           />
 
           {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
+
+          {/* 1029 (S6): „Hier wurde ein Gerät entfernt." Steht auf ALLEN
+              verbleibenden Geräten (die Notiz reist P2P mit, removed-devices.ts),
+              nicht nur auf dem, an dem jemand es ausgelöst hat — sonst wäre das
+              Verschwinden aus der Liste ein stiller Zustandswechsel. Bleibt
+              stehen, bis der Nutzer sie wegklickt, längstens zwei Wochen. */}
+          {removedNotes.map((note) => (
+            <div key={note.id} role="status">
+              <StatusCard
+                tone="warning"
+                icon={<ShieldOff size={20} aria-hidden="true" />}
+                title={t('settings.deviceRemovedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                description={note.lockSignalSent
+                  ? t('settings.deviceRemovedNoteDesc')
+                  : t('settings.deviceRemovedNoteDescNoSignal')}
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => dismissRemovedDeviceNote(note.id)}
+                    aria-label={t('settings.deviceRemovedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                  >
+                    {t('settings.deviceRemovedNoteDismiss')}
+                  </Button>
+                }
+              />
+            </div>
+          ))}
 
           {/* GERÄTE-LISTE — 510q: Struktur A. Jedes Gerät ist eine eigene
               aufklappbare Karte (SectionTile mit dem Symbol der Geraete-Art,
@@ -693,9 +791,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       {/* Gerät entfernen — Bestätigung. Kanonischer ConfirmDialog (destructive):
           zustands-gesteuert, passt zur ActionRow. Die Beschreibung nennt die
           Konsequenz (eigenes Gerät vs. anderes Gerät).
-          EUDI-Ausbau (~2027, Aras 685): Sobald echtes EUDI verfügbar ist, soll
-          das Entfernen zusätzlich per EUDI-Wallet bestätigt werden. Bis dahin
-          genügt diese Sicherheits-Rückfrage — die freie Wahl ist Testphase. */}
+          1029: Beim EIGENEN Gerät ist das nur die erste Stufe — danach kommt die
+          EUDI-Bestätigung unten, und erst die leert wirklich. */}
       {(() => {
         const td = devices.find(d => d.deviceId === removeTarget);
         const isOwn = removeTarget === ownDeviceId;
@@ -708,7 +805,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             description={isOwn
               ? t('settings.deviceRemoveConfirmOwn')
               : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId) : '' })}
-            confirmLabel={t('settings.deviceRemove')}
+            // 1029: Beim eigenen Gerät öffnet dieser Knopf nur die
+            // EUDI-Bestätigung — geleert wird hier noch nichts, und das steht
+            // auch drauf („Weiter") statt eines Knopfes, der so aussieht, als
+            // wäre danach alles weg.
+            confirmLabel={isOwn ? t('settings.deviceRemoveSelfNext') : t('settings.deviceRemove')}
             cancelLabel={t('common.cancel')}
             variant="destructive"
             busy={busy}
@@ -716,6 +817,57 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           />
         );
       })()}
+
+      {/* 1029: EUDI-Bestätigung vor dem Leeren des eigenen Geräts. Aras (1018n):
+          „Bestätigung durch EUDI zum Löschen. Nicht einfach alles löschen wenn es
+          nur gedrückt wird." Kein Ablauf-Timer, kein „wenn du nicht
+          widersprichst" — es braucht ein ausdrückliches Ja (S10), und zwar eines,
+          das nur der Halter des Hashes geben kann.
+          Bausteine: CenteredAlertDialog + TextField + Button (0 App Modul.md),
+          derselbe Weg wie im Sperrbildschirm. */}
+      <CenteredAlertDialog
+        open={selfRemoveConfirm}
+        onOpenChange={(next) => { if (next) return; if (busyId === ownDeviceId) return; setSelfRemoveConfirm(false); }}
+      >
+        <div className="flex justify-center mb-4">
+          <div className="bg-danger-soft p-4 rounded-2xl"><Trash2 size={32} className="text-danger" aria-hidden="true" /></div>
+        </div>
+        <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
+          {t('settings.deviceSelfRemoveEudiTitle')}
+        </AlertDialogTitle>
+        <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-2">
+          {t('settings.deviceSelfRemoveEudiBody')}
+        </AlertDialogDescription>
+        {/* Ehrlich, was die Bestätigung leistet — und was nicht (S7). */}
+        <p className="text-xs text-fg-muted text-center leading-relaxed mb-4">
+          {t('settings.deviceSelfRemoveEudiHint')}
+        </p>
+        <TextField
+          ariaLabel={t('settings.accountLockedHashLabel')}
+          value={selfRemoveHash}
+          onChange={(v) => { setSelfRemoveHash(v); setSelfRemoveError(null); }}
+          placeholder={t('settings.accountLockedHashLabel')}
+          error={selfRemoveError ?? undefined}
+          charwise
+          className="mb-3"
+        />
+        <div className="flex flex-col gap-2">
+          <Button
+            variant="danger"
+            block
+            disabled={!selfRemoveHash.trim() || busyId === ownDeviceId}
+            onClick={() => { void confirmSelfRemoveByEudi(); }}
+          >
+            {busyId === ownDeviceId && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+            {t('settings.deviceSelfRemoveEudiConfirm')}
+          </Button>
+          <AlertDialogCancel asChild>
+            <Button variant="secondary" disabled={busyId === ownDeviceId} className="border border-line" block>
+              {t('common.cancel')}
+            </Button>
+          </AlertDialogCancel>
+        </div>
+      </CenteredAlertDialog>
 
       {/* 574g: „Als verloren melden" — eigene, deutlich gerahmte Bestätigung. */}
       <CenteredAlertDialog
