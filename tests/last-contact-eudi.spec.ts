@@ -33,6 +33,34 @@ const HOST = '#last-contact-eudi-host';
 const GATE = '#gate-state';
 const DIALOG = '[role="dialog"]';
 
+/**
+ * Leere Seite auf dem Vite-Origin: die Modul-Importe gehen an den echten
+ * Dev-Server, aber die App bootet NICHT. Bis Aufgabe 1037 lief hier
+ * `page.goto('/')` mit einem `display:none` auf `#root` — die App bootete also
+ * mit und wurde nur versteckt. Das hat den Tabulator-Fall unten blind gemacht,
+ * gleich doppelt: es gab kein „dahinter" mehr (versteckte Elemente stehen in
+ * keiner Tab-Reihenfolge), und die versteckte App rendert bei dieser Aussaat
+ * ihre EIGENE Eskalations-Sperre samt Fokus-Falle, deren `keydown`-Lauscher am
+ * `document` hängt und mangels sichtbarer Ziele jeden Tabulator schluckt. Ohne
+ * App-Boot gibt es weder das eine noch das andere. Muster wie
+ * `lock-screen.spec.ts`/`lock-emergency.spec.ts`.
+ */
+const BLANK = '/e2e-last-contact-eudi-blank';
+
+/** React-Refresh-Vorspann, den die leere Seite sonst nicht bekommt (Vite-Doku). */
+const REACT_PREAMBLE = `
+  <script type="module">
+    import RefreshRuntime from "/@react-refresh"
+    RefreshRuntime.injectIntoGlobalHook(window)
+    window.$RefreshReg$ = () => {}
+    window.$RefreshSig$ = () => (type) => type
+    window.__vite_plugin_react_preamble_installed__ = true
+  </script>
+`;
+
+/** Die leere Seite je Page nur einmal eintragen — `mount()` läuft mehrfach pro Test. */
+const blankRouted = new WeakSet<Page>();
+
 const de = JSON.parse(
   fs.readFileSync(path.resolve(import.meta.dirname, '../src/i18n/locales/de.json'), 'utf8'),
 ) as { settings: Record<string, string>; lockEmergency: Record<string, string> };
@@ -45,7 +73,16 @@ async function mount(
   which: 'gate' | 'settings' | 'lockedModal',
   opts: MountOptions,
 ): Promise<void> {
-  await page.goto('/');
+  if (!blankRouted.has(page)) {
+    await page.route(`**${BLANK}`, (r) =>
+      r.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><html><head>${REACT_PREAMBLE}</head><body></body></html>`,
+      }),
+    );
+    blankRouted.add(page);
+  }
+  await page.goto(BLANK);
   await page.evaluate(
     async ({ which: w, opts: o }) => {
       let m: Mount;
@@ -360,6 +397,130 @@ function expectAccessible(found: Control[], atLeast: number): void {
   }
 }
 
+/**
+ * Die Fokus-Falle am `AccountLockedModal` (Aufgaben 1036/1037).
+ *
+ * Warum gegen KÖDER gemessen wird: `role="dialog"` und `aria-modal="true"` sagen
+ * nur der Sprachausgabe, was sie überspringen soll — den Tabulator halten sie
+ * nicht auf. Prüfen lässt sich das nur, wenn es überhaupt ein „dahinter" gibt.
+ * Bis 1037 gab es das hier nicht: der Mount-Helfer versteckte die App per
+ * `display:none`, versteckte Elemente stehen in keiner Tab-Reihenfolge, und
+ * damit lag zwangsläufig ALLES Fokussierbare im Dialog. Der Fall war grün, ohne
+ * je etwas zu messen. Darum jetzt zwei echte Knöpfe im Rumpf, einer VOR und
+ * einer HINTER dem Overlay: ohne die Falle fängt der eine den Tabulator vorwärts,
+ * der andere rückwärts ein. Muster aus `lock-screen.spec.ts`.
+ */
+const BEHIND_BEFORE = 'e2e-behind-before';
+const BEHIND_AFTER = 'e2e-behind-after';
+const LOCK_DIALOG = `${HOST} [role="dialog"]`;
+
+/** Dieselbe Auswahl, die auch die Falle benutzt (`use-focus-trap.ts`). */
+const FOCUSABLE =
+  'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+/**
+ * Zwei Köder-Knöpfe außerhalb des Overlays — einer vor, einer hinter ihm im DOM.
+ * Sie stehen für die App, die unter der Sperre weiterlebt. Erst NACH `mount()`
+ * setzen: das `page.goto()` darin räumt den Rumpf leer.
+ */
+async function putButtonsBehind(page: Page): Promise<void> {
+  await page.evaluate(([beforeId, afterId]) => {
+    for (const id of [beforeId, afterId]) document.getElementById(id)?.remove();
+    const before = document.createElement('button');
+    before.id = beforeId;
+    before.textContent = 'app-davor';
+    document.body.insertBefore(before, document.body.firstChild);
+    const after = document.createElement('button');
+    after.id = afterId;
+    after.textContent = 'app-dahinter';
+    document.body.appendChild(after);
+  }, [BEHIND_BEFORE, BEHIND_AFTER]);
+}
+
+/**
+ * Wo der Fokus gerade steht: ob noch im Overlay, und an welcher Stelle der
+ * Tab-Reihenfolge. `index` ist -1, wenn das fokussierte Element selbst nicht in
+ * der Reihenfolge liegt (Container, angesprungene Überschrift) — daran hängt die
+ * Kreis-Erkennung unten.
+ */
+async function focusNow(page: Page): Promise<{ inside: boolean; index: number; who: string }> {
+  return page.evaluate(
+    ([sel, focusableSel]) => {
+      const dialog = document.querySelector(sel);
+      const active = document.activeElement as HTMLElement | null;
+      const stops = dialog ? [...dialog.querySelectorAll<HTMLElement>(focusableSel)] : [];
+      return {
+        inside: !!active && !!dialog && dialog.contains(active),
+        index: active ? stops.indexOf(active) : -1,
+        who:
+          active === document.body
+            ? 'document.body'
+            : `${active?.tagName.toLowerCase() ?? '?'}#${active?.id ?? ''} „${(
+                active?.getAttribute('aria-label') ??
+                active?.textContent ??
+                ''
+              )
+                .trim()
+                .slice(0, 30)}"`,
+      };
+    },
+    [LOCK_DIALOG, FOCUSABLE] as const,
+  );
+}
+
+/** Wie viele Halte die Tab-Reihenfolge des Overlays gerade hat. */
+async function tabStops(page: Page): Promise<number> {
+  return page.evaluate(
+    ([sel, focusableSel]) => document.querySelector(sel)?.querySelectorAll(focusableSel).length ?? 0,
+    [LOCK_DIALOG, FOCUSABLE] as const,
+  );
+}
+
+/**
+ * Erst rückwärts an den vorderen Rand, dann einmal GANZ herum: der Fokus muss
+ * bei jedem Schritt im Overlay bleiben, und der Kreis muss sich schließen.
+ *
+ * Rückwärts steht ZUERST, und das ist kein Schönheitsfehler: direkt nach dem
+ * Öffnen einer Ansicht steht der Fokus ganz vorne (das Nachweis-Feld bzw. die
+ * angesprungene Überschrift der Notfall-Hilfe) — nur von dort aus stößt
+ * Shift+Tab überhaupt an den vorderen Rand. Vorwärts zuerst hätte den Fokus
+ * mitten in die Liste geschoben, und in der Notfall-Hilfe mit ihren gut 40
+ * Anlaufstellen wäre danach kein Rand mehr erreichbar gewesen.
+ *
+ * Vorwärts wird bis zum Anker zurückgezählt statt eine feste Zahl Schritte zu
+ * gehen: so ist auch der HINTERE Rand wirklich berührt — ohne die Falle liefe
+ * genau dort der Tabulator auf den Köder-Knopf hinter dem Overlay.
+ */
+async function expectTabRunsInCircle(page: Page, label: string): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Shift+Tab');
+    const at = await focusNow(page);
+    expect(at.inside, `Fokus nach ${i + 1}× Shift+Tab außerhalb ${label}: ${at.who}`).toBe(true);
+  }
+
+  // Anker ist der Stand NACH dem ersten Tab: aus einer angesprungenen Überschrift
+  // heraus steht der Fokus vorher neben der Tab-Reihenfolge, dorthin kommt der
+  // Kreis nie zurück.
+  await page.keyboard.press('Tab');
+  const anchor = await focusNow(page);
+  expect(anchor.inside, `Fokus nach 1× Tab außerhalb ${label}: ${anchor.who}`).toBe(true);
+  expect(
+    anchor.index,
+    `Fokus nach 1× Tab neben der Tab-Reihenfolge ${label}: ${anchor.who}`,
+  ).toBeGreaterThanOrEqual(0);
+
+  const stops = await tabStops(page);
+  expect(stops, `Keine Tab-Reihenfolge in ${label} — der Fall misst nichts`).toBeGreaterThan(1);
+  let closed = false;
+  for (let i = 0; i < stops && !closed; i++) {
+    await page.keyboard.press('Tab');
+    const at = await focusNow(page);
+    expect(at.inside, `Fokus nach ${i + 2}× Tab außerhalb ${label}: ${at.who}`).toBe(true);
+    closed = at.index === anchor.index;
+  }
+  expect(closed, `Der Tabulator läuft in ${label} nicht im Kreis (${stops} Halte)`).toBe(true);
+}
+
 test.describe('Tage-Sperre — EAA', () => {
   test('Nachweis-Dialog: Namen und Tap-Ziele in beiden Schritten', async ({ page }) => {
     await mount(page, 'settings', { fskLevel: 18, lastContactLock: true });
@@ -405,27 +566,25 @@ test.describe('Tage-Sperre — EAA', () => {
     // Ohne Fokus-Falle liefe der Tabulator dahinter — dann bedient man die
     // gesperrte App blind weiter, und die Sperre wäre nur ein Vorhang.
     await mount(page, 'lockedModal', { eudiEscalation: true, latched: true });
-    const dialog = page.locator(`${HOST} [role="dialog"]`);
+    await putButtonsBehind(page);
+    const dialog = page.locator(LOCK_DIALOG);
     await expect(dialog).toHaveAttribute('aria-modal', 'true');
 
-    // Einmal ganz herum tabben: der Fokus muss bei jedem Schritt im Dialog
-    // bleiben (Feld → Entsperren → Notfall → wieder Feld).
-    const stayedInside = async (label: string) => {
-      for (let i = 0; i < 5; i++) {
-        await page.keyboard.press('Tab');
-        const inside = await page.evaluate(
-          (sel) => document.querySelector(sel)?.contains(document.activeElement) ?? false,
-          `${HOST} [role="dialog"]`,
-        );
-        expect(inside, `Fokus nach ${i + 1}× Tab außerhalb ${label}`).toBe(true);
-      }
-    };
-    await stayedInside('des Sperrbildschirms');
+    // Schon beim Mounten steht der Fokus im Overlay (das Nachweis-Feld trägt
+    // `autoFocus`, sonst holt ihn die Falle herein). Ohne das stünde er auf
+    // `document.body`, und der erste Tabulator liefe in die App dahinter.
+    const start = await focusNow(page);
+    expect(start.inside, `Fokus nach dem Öffnen der Sperre außerhalb: ${start.who}`).toBe(true);
+
+    await expectTabRunsInCircle(page, 'des Sperrbildschirms');
 
     // Und mit offener Notfall-Hilfe genauso: die Sperre tritt nicht beiseite,
-    // also darf auch der Tabulator nicht plötzlich dahinter kommen.
+    // also darf auch der Tabulator nicht plötzlich dahinter kommen. Der schärfere
+    // Fall von beiden — die Liste ersetzt den INHALT des Overlays, und der Fokus
+    // steht danach auf der angesprungenen Überschrift, die selbst gar nicht in
+    // der Tab-Reihenfolge liegt.
     await page.locator(`${HOST} button`, { hasText: de.settings.accountLockedEmergencyBtn }).click();
     await expect(dialog.getByText(de.lockEmergency.title)).toBeVisible();
-    await stayedInside('der offenen Notfall-Hilfe');
+    await expectTabRunsInCircle(page, 'der offenen Notfall-Hilfe');
   });
 });

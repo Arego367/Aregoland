@@ -6,6 +6,9 @@
  * (react, @/…) wie im echten App-Code auf. Nur der Dev-Server lädt das; in den
  * Produktions-Build geht es nicht ein. Vorbild: `app-lock-settings.mount.ts`.
  *
+ * Gemountet wird auf eine LEERE Seite ohne App-Boot (`BLANK` in der Spec).
+ * Begründung siehe `prepareHost()`.
+ *
  * Drei Mount-Punkte, weil die Eskalation an drei Stellen sitzt:
  *  • `mountGate()` — eine winzige Sonde um `useSecurityGate()`. Hier wird die
  *    eigentliche Sicherheits-Aussage gemessen: ein frischer Kontakt öffnet die
@@ -16,6 +19,13 @@
  */
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+// Dieselben Stil-Wurzeln, die sonst `main-app.tsx` mitbringt. Der Test rendert
+// auf einer LEEREN Seite (`BLANK` in der Spec), dort bootet die App nicht — die
+// Stile bringt also niemand sonst. Ohne sie hätten die Knöpfe keine Größe, und
+// die Tap-Ziel-Prüfung (EAA, ≥ 44 px) mäße nackte Knöpfe statt der echten
+// Klassen. Muster: `lock-screen.mount.ts`.
+import '@/styles/index.css';
+import '@/styles/app-lock.css';
 import SecuritySettingsTab from '@/app/components/settings/SecuritySettingsTab';
 import AccountLockedModal from '@/app/components/AccountLockedModal';
 import { useSecurityGate } from '@/app/hooks/use-security-gate';
@@ -92,16 +102,22 @@ function seed(opts: MountOptions): void {
   localStorage.setItem(APP_LOCK_KEY, '{}');
 }
 
-/** Host-Knoten vorbereiten: echte App ausblenden, alten Mount abräumen. */
+/**
+ * Host-Knoten vorbereiten: alten Mount abräumen, frischen Knoten anhängen.
+ *
+ * Hier stand bis Aufgabe 1037 ein `display:none` auf `#root`/`#boot-splash` —
+ * die echte App bootete mit und wurde nur versteckt. Das machte den Tabulator-
+ * Fall blind: was versteckt ist, steht in keiner Tab-Reihenfolge, also lagen
+ * ALLE fokussierbaren Elemente der Seite im Dialog und „kommt nicht dahinter"
+ * war trivial erfüllt — mit Falle wie ohne. Schlimmer noch: die versteckte App
+ * rendert bei dieser Aussaat ihre eigene Eskalations-Sperre samt Fokus-Falle.
+ * Deren Container ist `display:none`, sie findet darin nichts Fokussierbares und
+ * hält den Fokus per `preventDefault()` fest — es bewegte sich bei Tab
+ * überhaupt nichts mehr. Seither mountet die Spec auf einer LEEREN Seite ohne
+ * App-Boot (`BLANK`), und hier ist nichts mehr zu verstecken.
+ */
 async function prepareHost(): Promise<HTMLElement> {
   await i18n.changeLanguage('de');
-
-  // Die echte App aus dem Weg räumen: sonst hängt die Seite unter ihr und liegt
-  // außerhalb des sichtbaren Bereichs — Playwright kann dann nicht klicken.
-  for (const id of ['root', 'boot-splash']) {
-    const el = document.getElementById(id);
-    if (el) el.style.display = 'none';
-  }
 
   mounted?.unmount();
   mounted = null;
