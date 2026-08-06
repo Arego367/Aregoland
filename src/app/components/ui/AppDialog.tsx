@@ -298,6 +298,21 @@ export interface BottomSheetProps {
 
 /**
  * Bottom-Sheet — kommt von unten und bleibt unten. Für Mobile-Flows.
+ *
+ * Das Blatt ist auf 92 % der Fensterhöhe gedeckelt und **rollt**, sobald sein
+ * Inhalt darüber hinauswächst — wie CenteredDialog, AdaptiveSheet und
+ * CenteredAlertDialog, die alle schon `max-h-… overflow-y-auto` tragen. Ohne das
+ * Rollen war der Deckel eine Abschneide-Kante: was nicht mehr in die 92 % passte,
+ * lag unterhalb des Fensterrands und war weder zu sehen noch zu erreichen — es
+ * gab nichts, was dorthin hätte rollen können. Getroffen hat es zuerst den
+ * untersten Knopf, also überall genau die Haupt-Aktion („Weiter zum Support" im
+ * Melde-Blatt an der AL-ID, Support #100: auf 320 × 568 lag er 126 px unter dem
+ * Rand, auf 375 × 667 endete er 0,6 px darüber — sichtbar nur aus Zufall).
+ *
+ * `flex flex-col` bleibt: Blätter mit eigenem Kopf und eigener Roll-Fläche
+ * (`flex-1 overflow-y-auto`, z.B. TaskEditorModal, IcsImportModal) füllen die
+ * Höhe genau aus, ihr Inhalt rollt weiter innen und dieses äußere Rollen springt
+ * dort nie an.
  */
 export function BottomSheet(props: BottomSheetProps): JSX.Element {
   const {
@@ -321,7 +336,7 @@ export function BottomSheet(props: BottomSheetProps): JSX.Element {
       contentClassName={cn(
         'fixed inset-x-0 bottom-0',
         contentZ(layer),
-        'max-h-[92vh] flex flex-col',
+        'max-h-[92vh] flex flex-col overflow-y-auto',
         CARD_BASE,
         'rounded-t-2xl border-t',
         // 501a: Safe-Area unten — das Sheet sitzt am unteren Rand, dort wo die

@@ -249,6 +249,48 @@ test('Ein schon getippter Support-Entwurf geht durch die Meldung nicht verloren'
   expect(draft).toContain('AL-ID melden');
 });
 
+/**
+ * Support #100 (1024): Auf einem kleinen Schirm lag der Sende-Knopf des
+ * Melde-Blattes UNTERHALB des Fensterrands und war nicht bloß abgeschnitten,
+ * sondern unerreichbar — das Blatt deckelt sich auf 92 % der Fensterhöhe, konnte
+ * aber nicht rollen (`BottomSheet`, 0.1.8). Auf 320 × 568 fehlten 126 px, auf
+ * 375 × 667 ging es nur aus Zufall (0,6 px übrig) — deshalb wirkte derselbe
+ * Bildschirm mal kaputt, mal heil.
+ *
+ * Geprüft wird an mehreren Fenstergrößen, denn genau EINE Größe hätte den Fehler
+ * damals nicht gesehen. „Erreichbar" heißt: hinrollen und wirklich drücken
+ * können — sichtbar allein reicht nicht.
+ */
+for (const fenster of [
+  { name: 'schmal', width: 320, height: 568 },
+  { name: 'mittel', width: 375, height: 667 },
+  { name: 'breit und niedrig', width: 425, height: 568 },
+  { name: 'sehr niedrig', width: 320, height: 400 },
+]) {
+  test(`Der Sende-Knopf der Meldung steht ganz im Bild — ${fenster.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: fenster.width, height: fenster.height });
+    await mount(page, OLD_ID);
+    await reportBtn(page).click();
+
+    const sheet = page.getByRole('dialog', { name: 'AL-ID melden' });
+    await expect(sheet).toBeVisible();
+    const submit = sheet.getByRole('button', { name: 'Weiter zum Support' });
+    await submit.scrollIntoViewIfNeeded();
+    await stableBoundingBox(submit);
+
+    const box = (await submit.boundingBox())!;
+    expect(box.y, 'Knopf ragt oben aus dem Fenster').toBeGreaterThanOrEqual(-1);
+    expect(box.y + box.height, 'Knopf ragt unten aus dem Fenster').toBeLessThanOrEqual(fenster.height + 1);
+    expect(box.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+    // Die Beschriftung muss IN den Knopf passen — ein Knopf ohne lesbaren Text
+    // ist derselbe Fehler noch einmal, nur waagerecht.
+    const eng = await submit.evaluate((b) => b.scrollWidth > b.clientWidth + 1);
+    expect(eng, 'Beschriftung passt nicht in den Knopf').toBe(false);
+    // Sichtbar reicht nicht: er muss auch drückbar sein (nichts liegt darüber).
+    await submit.click({ trial: true });
+  });
+}
+
 // ── 1001: AL-ID aussuchen ────────────────────────────────────────────────────
 
 const wishBtn = (page: Page) => host(page).getByRole('button', { name: 'AL-ID aussuchen' });
