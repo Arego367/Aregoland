@@ -1042,15 +1042,20 @@ echo "── Phase 1b: Signaling-Server-Smokes (alle, per Glob) ─────�
 # irgendwann als Zufalls-Rot.
 # Gesucht wird nur, wo einem Port-Bezeichner wirklich eine Zahl zugewiesen wird
 # (`TEST_PORT = '30754'`, `MOCK_PORT: 30890`) bzw. der Port an `spawnServer` geht.
+# Ein EINZELNES Anhaengsel hinter `PORT` zaehlt mit (`PORT_A = '30822'`, `PORT2`):
+# so nummeriert ein Smoke seine zwei Server durch, und ohne das war die Wache
+# genau dort blind — turn-credentials.smoke.mjs kam mit 30822/30823 an beiden
+# Wachen vorbei, ein Doppel-Port waere dort unbemerkt durchgelaufen.
 # Nicht: eine Wartezeit wie `PORT_TIMEOUT_MS = 60000` — hinter `PORT` muesste dafuer
-# direkt `=`/`:` stehen, dort steht aber `_TIMEOUT_MS`.
+# direkt `=`/`:` stehen (oder ein einzelnes Zeichen davor), dort steht aber
+# `_TIMEOUT_MS`; sonst gaebe die 60000 ein falsches Rot als "fluechtiger Port".
 #
 # Das `|| true` an jedem grep ist Absicht und darf nicht wegfallen: findet ein grep
 # nichts, endet es mit 1 — unter `set -euo pipefail` (Zeile 27) risse das die
 # Zuweisung und damit das ganze Gate mit, und zwar ausgerechnet im Gutfall (kein
 # schlechter Port da). Genau der Fehlalarm, gegen den die Wache gebaut ist.
 PORT_SITES=$( { \
-  grep -rnoE "[A-Za-z_]*[Pp][Oo][Rr][Tt][[:space:]]*[:=][[:space:]]*['\"]?[0-9]+" \
+  grep -rnoE "[A-Za-z_]*[Pp][Oo][Rr][Tt](_?[A-Za-z0-9])?[[:space:]]*[:=][[:space:]]*['\"]?[0-9]+" \
     --include="*.smoke.mjs" signaling-server/ || true ; \
   grep -rnoE "spawnServer\([^,]*,[[:space:]]*[0-9]+" \
     --include="*.smoke.mjs" signaling-server/ || true ; \

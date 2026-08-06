@@ -30,7 +30,11 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 
 // Mock-S3 VOR dem Server-Import: storage.js baut seinen Default-Adapter beim
 // Laden aus den Umgebungs-Variablen.
-const MOCK_S3_PORT = 30812;
+// Eigener, mit keinem anderen Smoke geteilter Port. Vorher stand hier 30812 —
+// den horcht schon separated-profile-cluster-control ab, und geteilte Ports
+// fallen zufaellig mit EADDRINUSE um, wenn der Vorgaenger seinen noch haelt
+// (Wache in tests/core-flows-gate.sh, Phase 1b).
+const MOCK_S3_PORT = 30827;
 const deletedKeys = [];
 const mockS3 = createServer((req, res) => {
   if (req.method === 'DELETE') deletedKeys.push(decodeURIComponent((req.url || '').split('?')[0]));
