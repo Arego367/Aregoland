@@ -78,6 +78,25 @@ const ADAPTIVE_ANIM = 'data-[state=open]:animate-in data-[state=closed]:animate-
 // bleibt ein schwarzer Schleier — der wirkt in beiden Themes.
 const CARD_BASE = 'bg-surface border border-line shadow-2xl text-fg focus:outline-none';
 
+/**
+ * Der Rand eines Blattes/Dialogs — dieselben drei Stufen wie überall (0.1.50).
+ *
+ * Ein Blatt ist auf dem Handy volle Breite und steht damit in derselben Flucht
+ * wie die Seite darunter; es ist keine eigene Welt. Vorher waren die Stufen
+ * 0 / 16 / 24 px und damit **zwei weitere Zahlen für dieselbe Sache** — jetzt
+ * 0 / 12 / 16, also `FLUSH_EDGE` / `CARD_EDGE` / `SCREEN_EDGE` aus `AppHeader`.
+ *
+ * Warum hier die Werte nochmal stehen und nicht die Konstanten importiert
+ * werden: die drei dort sind **waagerecht** (`px-*`), der Dialog polstert aber
+ * rundum (`p-*`) — importieren ginge nur für den waagerechten Anteil und würde
+ * dafür die `ui/`-Grundschicht von einem zusammengesetzten Bauteil (`AppHeader`)
+ * abhängig machen. Die Kopplung ist darum sprachlich, nicht technisch:
+ * **ändert sich eine Stufe in 0.1.50, ändert sie sich hier mit** — und die
+ * rem-Werte im Safe-Area-`calc()` weiter unten gehören dazu.
+ */
+const DIALOG_PAD_COMPACT = 'p-3';
+const DIALOG_PAD_DEFAULT = 'p-4';
+
 const SIZE_MAX_WIDTH: Record<Size, string> = {
   sm: 'max-w-sm',
   md: 'max-w-md',
@@ -253,7 +272,7 @@ export function CenteredDialog(props: CenteredDialogProps): JSX.Element {
     children,
   } = props;
 
-  const padCls = padding === 'none' ? '' : padding === 'compact' ? 'p-4' : 'p-6';
+  const padCls = padding === 'none' ? '' : padding === 'compact' ? DIALOG_PAD_COMPACT : DIALOG_PAD_DEFAULT;
   const radiusCls = radius === '3xl' ? 'rounded-3xl' : 'rounded-2xl';
 
   return (
@@ -389,17 +408,20 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
     children,
   } = props;
 
-  const padCls = padding === 'none' ? '' : padding === 'compact' ? 'p-4' : 'p-6';
+  const padCls = padding === 'none' ? '' : padding === 'compact' ? DIALOG_PAD_COMPACT : DIALOG_PAD_DEFAULT;
   // 501a: Safe-Area unten — auf Mobile sitzt das Sheet am unteren Rand (System-
   // Navigationsleiste). Bottom-Padding = Grund-Abstand + System-Streifen, damit
   // der untere Inhalt frei bleibt; auf Web/Desktop ist der Inset 0 → nur der
   // Grund-Abstand. Ab `sm:` ist das Sheet zentriert, der Wert schadet dort nicht.
+  // Die Grund-Abstände sind die Stufen oben in rem: 0,75rem = 12 px, 1rem = 16 px.
+  // Wer die Stufen ändert, ändert sie HIER MIT — sonst steht unten ein anderer
+  // Abstand als an den drei anderen Seiten.
   const safeBottomCls =
     padding === 'none'
       ? 'pb-[env(safe-area-inset-bottom)]'
       : padding === 'compact'
-        ? 'pb-[calc(1rem_+_env(safe-area-inset-bottom))]'
-        : 'pb-[calc(1.5rem_+_env(safe-area-inset-bottom))]';
+        ? 'pb-[calc(0.75rem_+_env(safe-area-inset-bottom))]'
+        : 'pb-[calc(1rem_+_env(safe-area-inset-bottom))]';
 
   return (
     <DialogShell
@@ -481,8 +503,8 @@ export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
     padding === 'none'
       ? 'pb-[env(safe-area-inset-bottom)]'
       : padding === 'compact'
-        ? 'px-4 pt-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))]'
-        : 'px-6 pt-6 pb-[calc(1.5rem_+_env(safe-area-inset-bottom))]';
+        ? 'px-3 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))]'
+        : 'px-4 pt-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))]';
 
   return (
     <DialogShell
@@ -614,7 +636,11 @@ export function CenteredAlertDialog(props: CenteredAlertDialogProps): JSX.Elemen
           SIZE_MAX_WIDTH[size],
           'max-h-[90vh] overflow-y-auto',
           CARD_BASE,
-          'rounded-2xl p-6',
+          // Kein `padding`-Prop hier — der Warn-Dialog hat immer die Rand-Stufe.
+          // Stand vorher hart auf `p-6` und wäre bei der Umstellung auf 0.1.50
+          // als einziger Dialog auf 24 px zurückgeblieben.
+          'rounded-2xl',
+          DIALOG_PAD_DEFAULT,
           CENTER_ANIM,
           className,
         )}
