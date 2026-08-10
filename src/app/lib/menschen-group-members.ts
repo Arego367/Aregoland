@@ -16,6 +16,8 @@
  */
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 import { GROUP_ROOM_PREFIX, isGroupRoomId } from "@/app/lib/room-id";
+import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 
 export type GroupMemberRole = "owner" | "admin" | "member";
 
@@ -41,6 +43,13 @@ export interface GroupMeta {
    * automatisch gebildete Gruppe mehr; eine Gruppe legt der Mensch an.
    */
   system?: { kind: "safe-space"; childId: string };
+  /**
+   * LWW-Anker des Geräte-Abgleichs (ISO). Wird bei jeder lokalen Änderung an
+   * Meta ODER Mitgliedern neu gestempelt — beide reisen als EIN Datensatz zu
+   * meinen anderen Geräten (Sync-Topf `group`, siehe unten). Optional, weil
+   * Bestands-Gruppen ihn noch nicht tragen; er entsteht beim ersten Schreiben.
+   */
+  updatedAt?: string;
 }
 
 const MEMBERS_KEY = "aregoland_group_members";
@@ -96,7 +105,13 @@ export function saveGroupMembers(groupId: string, members: GroupMember[]): void 
   const all = readAllMembers();
   all[groupId] = members;
   writeAllMembers(all);
+  // Der LWW-Anker sitzt an der META, die Mitglieder reisen mit ihr — eine
+  // Mitglieder-Änderung MUSS ihn darum mit anheben. Ohne das trüge der neue
+  // Stand den alten Zeitpunkt und das Zweitgerät wiese ihn als „nicht neuer"
+  // ab: der neue Mitgliedsstand käme nie an.
+  touchGroupMeta(groupId);
   dispatchChanged(groupId);
+  broadcastGroup(groupId);
 }
 
 export function addGroupMember(groupId: string, member: GroupMember): GroupMember[] {
@@ -129,6 +144,13 @@ export function setGroupMemberRole(groupId: string, deviceId: string, role: Grou
   saveGroupMembers(groupId, next);
 }
 
+/**
+ * Mitglieder-Liste wegwerfen. BEWUSST ohne Geräte-Abgleich: die einzigen Aufrufer
+ * (`leaveGroup`, der Safe-Space-Abbau) löschen unmittelbar danach auch die Meta —
+ * und die ist der Anker des Abgleichs, ihre Lösch-Notiz trägt die ganze Gruppe.
+ * Ein Broadcast hier schickte erst eine Gruppe OHNE Mitglieder los und gleich
+ * darauf die Lösch-Notiz.
+ */
 export function deleteGroupMembers(groupId: string): void {
   const all = readAllMembers();
   if (!(groupId in all)) return;
@@ -196,9 +218,10 @@ export function loadGroupMeta(groupId: string): GroupMeta | null {
 
 export function saveGroupMeta(meta: GroupMeta): void {
   const all = readAllMeta();
-  all[meta.id] = meta;
+  all[meta.id] = { ...meta, updatedAt: new Date().toISOString() };
   writeAllMeta(all);
   dispatchChanged(meta.id);
+  broadcastGroup(meta.id);
 }
 
 export function deleteGroupMeta(groupId: string): void {
@@ -207,6 +230,161 @@ export function deleteGroupMeta(groupId: string): void {
   delete all[groupId];
   writeAllMeta(all);
   dispatchChanged(groupId);
+  // Die Meta ist der Anker: ihre Lösch-Notiz nimmt die Gruppe auf ALLEN meinen
+  // Geräten weg. Verlassen/Auflösen ist eine Konto-Entscheidung, keine des einen
+  // Geräts, an dem ich gerade sitze.
+  if (!applying) syncRemove(POT_GROUP, groupId);
+}
+
+// ── Geräte-Abgleich: eine Gruppe liegt auf ALLEN meinen Geräten ─────────────
+//
+// Aras 1039a: „Auf mein Handy habe ich ein Familien Kreis da und noch ein Test
+// einen aber auf Windows App sehe ich die beiden nicht." Die Ursache liegt im
+// Zuschnitt des Gruppen-Fanouts: `buildGroupRecipients` schickt jedes
+// `group_event` an die MITGLIEDER — und meine eigenen Zweitgeräte stehen dort
+// nie drin (Mitglied ist die kanonische Kennung einer PERSON, nicht jedes ihrer
+// Geräte). Meta, Mitglieder-Liste und Chat-Eintrag blieben darum auf dem Gerät
+// liegen, an dem die Gruppe entstand.
+//
+// Der richtige Weg ist NICHT der Mitglieder-Fanout (er richtet sich an andere
+// Menschen), sondern der Daten-Verteiler: eigener Stand zwischen eigenen
+// Geräten, LWW, ohne Server (2.7.12). Meta + Mitglieder reisen als EIN
+// Datensatz — sie ändern sich immer zusammen, und zwei Töpfe könnten in einer
+// halben Gruppe stranden (Karte ohne Mitglieder oder umgekehrt).
+//
+// Der Chat-Eintrag (`PersistedChat`) wird beim Empfang mitgezogen: ohne ihn
+// stünde die Gruppe zwar im Speicher, aber in keiner Liste.
+
+const POT_GROUP = "group";
+
+/** Was zwischen meinen Geräten reist: die Meta samt ihrer Mitglieder-Liste. */
+export interface SyncedGroup extends GroupMeta {
+  members: GroupMember[];
+  updatedAt: string;
+}
+
+/** true, WÄHREND ein fremder Stand übernommen wird — dann nie zurücksenden. */
+let applying = false;
+
+function collectGroup(groupId: string): SyncedGroup | null {
+  const meta = readAllMeta()[groupId];
+  if (!meta) return null;
+  return { ...meta, updatedAt: meta.updatedAt ?? new Date().toISOString(), members: loadGroupMembers(groupId) };
+}
+
+/**
+ * Den LWW-Anker der Gruppe auf jetzt setzen (ohne Broadcast — den löst der
+ * Aufrufer aus). Bewusst nicht über {@link saveGroupMeta}: das riefe sich selbst.
+ */
+function touchGroupMeta(groupId: string): void {
+  if (applying) return;
+  const all = readAllMeta();
+  const meta = all[groupId];
+  if (!meta) return;
+  all[groupId] = { ...meta, updatedAt: new Date().toISOString() };
+  writeAllMeta(all);
+}
+
+/** Den vollen Stand einer Gruppe an meine anderen Geräte geben. */
+function broadcastGroup(groupId: string): void {
+  if (applying) return;
+  const group = collectGroup(groupId);
+  if (!group) return; // Mitglieder ohne Meta sind ein halber Stand — nichts zu sagen
+  syncUpsert(POT_GROUP, group);
+}
+
+function isValidGroupShape(g: Partial<SyncedGroup>): boolean {
+  if (!g || typeof g.id !== "string" || !g.id) return false;
+  if (typeof g.name !== "string") return false;
+  if (typeof g.updatedAt !== "string") return false;
+  if (!Array.isArray(g.members)) return false;
+  return g.members.every((m) => m && typeof m.deviceId === "string" && !!m.deviceId);
+}
+
+/**
+ * Fremden (= eigenen, von einem anderen Gerät kommenden) Stand übernehmen.
+ * Schreibt DIREKT in den Speicher, nicht über `saveGroupMeta`/`saveGroupMembers`:
+ * die stempeln `updatedAt` neu und würden den Stand zurückschicken — eine
+ * Endlosschleife, und der LWW-Vergleich hätte keinen festen Anker mehr.
+ */
+function applyIncomingGroup(raw: unknown): boolean {
+  const g = raw as SyncedGroup;
+  if (!isValidGroupShape(g)) return false;
+  const metaMap = readAllMeta();
+  const local = metaMap[g.id];
+  if (local && Date.parse(local.updatedAt ?? "") >= (Date.parse(g.updatedAt) || 0)) return false;
+  const { members, ...meta } = g;
+  applying = true;
+  try {
+    metaMap[g.id] = meta;
+    writeAllMeta(metaMap);
+    const allMembers = readAllMembers();
+    allMembers[g.id] = members;
+    writeAllMembers(allMembers);
+    // Ohne Chat-Eintrag stünde die Gruppe in keiner Liste. Name/Bild ziehen mit,
+    // damit ein Umbenennen auf dem einen Gerät auf dem anderen ankommt; der
+    // Verlaufs-Zustand (Vorschau, Ungelesen, Sortierung) bleibt lokal — den
+    // spiegelt der Chat-Spiegel, nicht dieser Topf.
+    const chat = loadPersistedChats().find((c) => c.id === g.id);
+    savePersistedChat({
+      id: g.id,
+      name: meta.name,
+      avatarUrl: meta.avatar ?? chat?.avatarUrl ?? "",
+      isGroup: true,
+      lastMessage: chat?.lastMessage ?? "",
+      time: chat?.time ?? "",
+      sortKey: chat?.sortKey ?? Date.now(),
+      unreadCount: chat?.unreadCount ?? 0,
+      roomId: g.id,
+    });
+    dispatchChanged(g.id);
+  } finally {
+    applying = false;
+  }
+  return true;
+}
+
+/** Lösch-Notiz eines anderen eigenen Geräts: Gruppe hier restlos abbauen. */
+function applyRemoveGroup(groupId: string): boolean {
+  const metaMap = readAllMeta();
+  const allMembers = readAllMembers();
+  const had = groupId in metaMap || groupId in allMembers;
+  if (!had) return false;
+  applying = true;
+  try {
+    delete metaMap[groupId];
+    writeAllMeta(metaMap);
+    delete allMembers[groupId];
+    writeAllMembers(allMembers);
+    removePersistedChat(groupId);
+    dispatchChanged(groupId);
+  } finally {
+    applying = false;
+  }
+  return true;
+}
+
+let wired = false;
+
+/** Am Daten-Verteiler anmelden (App-Start, wie die anderen Töpfe). */
+export function initGroupSync(): void {
+  if (wired) return;
+  wired = true;
+  registerSyncPot<SyncedGroup>({
+    pot: POT_GROUP,
+    idOf: (g) => g.id,
+    updatedAtOf: (g) => g.updatedAt ?? "",
+    applyUpsert: (g) => applyIncomingGroup(g),
+    applyRemove: (id) => applyRemoveGroup(id),
+    readState: () => {
+      const out: SyncedGroup[] = [];
+      for (const id of Object.keys(readAllMeta())) {
+        const g = collectGroup(id);
+        if (g) out.push(g);
+      }
+      return out;
+    },
+  });
 }
 
 // ── Group-ID-Format ─────────────────────────────────────────────────────────

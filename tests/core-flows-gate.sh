@@ -811,6 +811,21 @@ SMOKE_TESTS=(
   # Datensatz ohne Karte wird nicht angelegt → 9 rot; Alt-Speicher bleibt
   # liegen → 3 rot; Weiche auf nur-`group-` gedreht → 6 rot.
   tests/family-group-migrate.smoke.mjs
+  # GERAETE-ABGLEICH — eine Gruppe liegt auf ALLEN meinen Geraeten (1039g).
+  # Aras' Befund 1039a: „auf mein Handy habe ich ein Familien Kreis da und noch
+  # ein Test einen aber auf Windows App sehe ich die beiden nicht." Der Gruppen-
+  # Fanout richtet sich an die MITGLIEDER, und die eigenen Zweitgeraete stehen
+  # dort nie drin — Meta, Mitglieder und Chat-Eintrag blieben auf dem Geraet
+  # liegen, an dem die Gruppe entstand. Jetzt reist der volle Stand ueber den
+  # Daten-Verteiler (Topf `group`). Die Bruchart ist leise: es fehlt nichts
+  # sichtbar, die Gruppe ist auf dem zweiten Geraet einfach nicht da. Prueft
+  # Senden (Anlegen/Aendern/Verlassen), Empfangen (Meta + Mitglieder + Chat-
+  # Eintrag), LWW und dass ein uebernommener Stand nicht zurueckgeschickt wird.
+  # Gegenproben vor dem Eintragen: Topf gar nicht angemeldet → Test bricht ab
+  # (kein Stand da); Chat-Eintrag beim Empfang nicht angelegt → 2 rot; LWW-Anker
+  # bei Mitglieder-Aenderung nicht angehoben → 1 rot; uebernommener Stand neu
+  # gestempelt (Echo) → 2 rot; Loesch-Notiz raeumt nur die Meta → 2 rot.
+  tests/group-device-sync.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
   # lokalen Gruppen-Verlauf ab — ein aus der Gruppe ENTFERNTES Mitglied konnte

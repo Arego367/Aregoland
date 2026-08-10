@@ -2321,16 +2321,23 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // `group_msg` wie `group_file` (beide laufen durch diesen Rückruf).
       //
       // Autoritative Mitgliederliste ist `loadGroupMembers` (live über
-      // `onGroupEvent`), exakte Geräte-Zuordnung wie dort. Die Bootstrap-Ausnahme
-      // (unbekannte Gruppe bringt ihre Mitgliederliste selbst mit) steckt in
-      // `isGroupMessageSenderAuthorized`. Seit dem Familien-Rückbau (Aras 1039b)
-      // gibt es hier nur noch EINE Sorte: die früheren Familien sind normale
-      // Gruppen mit derselben Autorität (`family-group-migrate.ts`).
+      // `onGroupEvent`); die Bootstrap-Ausnahme (unbekannte Gruppe bringt ihre
+      // Mitgliederliste selbst mit) steckt in `isGroupMessageSenderAuthorized`.
+      // Seit dem Familien-Rückbau (Aras 1039b) gibt es hier nur noch EINE Sorte.
+      //
+      // Zuordnung KONTO-gebunden (`isSenderAccountBound`), nicht geräte-exakt:
+      // ein Mitglieds-Eintrag trägt die kanonische Kennung einer PERSON, aber
+      // seit dem Gruppen-Geräte-Abgleich (1039g) liegt dieselbe Gruppe auf ALLEN
+      // Geräten ihrer Mitglieder — schreibt jemand von seinem Zweitgerät, käme
+      // er bei exaktem Vergleich nicht durch, obwohl er legitim Mitglied ist.
+      // `matches` gilt NUR für die Mitglieds-Zuordnung; die Transport-Bindung
+      // (Absender == verifizierter Pair-Peer) bleibt exakt.
       if (!isGroupMessageSenderAuthorized({
         transportPeer: getPeerIdFromRoomId(connRoomId, me.deviceId),
         senderDeviceId: msg.senderDeviceId,
         priorMembers: loadGroupMembers(msg.groupId),
         broughtMembers: msg.members,
+        matches: isSenderAccountBound,
       })) return;
 
       if (msg.groupMeta && !loadGroupMeta(msg.groupId)) {
@@ -2566,9 +2573,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const transportPeer = getPeerIdFromRoomId(connRoomId, me.deviceId);
       if (!transportPeer || transportPeer !== evt.senderDeviceId) return;
 
-      // (2) Rolle des Absenders im eigenen Spiegel nachschlagen.
+      // (2) Rolle des Absenders im eigenen Spiegel nachschlagen — KONTO-gebunden
+      // (1039g): der Eintrag trägt die kanonische Kennung der Person, gehandelt
+      // wird aber von irgendeinem ihrer Geräte. Rein geräte-exakt verglichen
+      // verlöre ein Eigentümer seine Rechte, sobald er am Zweitgerät sitzt.
       const members = loadGroupMembers(evt.groupId);
-      const senderRole = members.find((m) => m.deviceId === evt.senderDeviceId)?.role;
+      const senderRole = members.find(
+        (m) => m.deviceId === evt.senderDeviceId || isSenderAccountBound(m.deviceId, evt.senderDeviceId),
+      )?.role;
       const senderPrivileged = senderRole === 'owner' || senderRole === 'admin';
 
       if (evt.action === 'group_announce') {
@@ -2681,9 +2693,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           role: evt.member.role ?? 'member',
         });
       } else if (evt.action === 'left' && evt.memberDeviceId) {
-        // Selbst-Austritt: man darf ausschließlich sich selbst austragen.
+        // Selbst-Austritt: man darf ausschließlich sich selbst austragen (exakt).
         if (evt.memberDeviceId !== evt.senderDeviceId) return;
-        removeGroupMember(evt.groupId, evt.memberDeviceId);
+        // Ausgetragen wird der KANONISCHE Eintrag: wer von seinem Zweitgerät geht,
+        // meldet dessen Kennung, in meiner Liste steht aber die der Person (1039g).
+        // Ohne die Auflösung liefe der Austritt ins Leere und der Ausgetretene
+        // stünde bei allen anderen weiter in der Gruppe.
+        const leaving = members.find(
+          (m) => m.deviceId === evt.memberDeviceId || isSenderAccountBound(m.deviceId, evt.memberDeviceId!),
+        )?.deviceId ?? evt.memberDeviceId;
+        removeGroupMember(evt.groupId, leaving);
       } else if (evt.action === 'member_removed' && evt.memberDeviceId) {
         // Fremd-Entfernung nur durch Owner/Admin; der Owner ist geschützt.
         if (!senderPrivileged) return;
