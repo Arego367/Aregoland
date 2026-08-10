@@ -6,7 +6,8 @@ import { useTranslation, Trans } from 'react-i18next';
 import {
   loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer,
   wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN,
-  type AlIdAvailability, type AlIdWishReason,
+  redeemAlIdVoucherOnServer,
+  type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason,
 } from "@/app/auth/identity";
 import { appendSupportDraft } from "@/app/lib/supportTickets";
 import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
@@ -292,6 +293,21 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
    * stellte „ist frei" unter eine ID, die der Server gerade abgelehnt hatte.
    */
   const [wishDenied, setWishDenied] = useState<{ core: string; reason: AlIdWishReason } | null>(null);
+  // ── 1042b: Gutschein einlösen (für ALLE Konten, auch unter FSK 18) ──────────
+  // Anders als beim Aussuchen sucht sich hier niemand etwas aus: die AL-ID steht
+  // schon auf dem Gutschein und ist von uns geprüft. Darum gibt es hier keine
+  // Alters-Schranke — und keine Sofort-Auskunft beim Tippen, die wäre eine
+  // Einladung zum Durchprobieren.
+  const [showIdVoucher, setShowIdVoucher] = useState(false);
+  const [voucherInput, setVoucherInput] = useState("");
+  const [voucherBusy, setVoucherBusy] = useState(false);
+  /**
+   * Das Urteil des Servers zum ABGESCHICKTEN Code — samt dem Code, für den es
+   * gilt (dieselbe Trennung wie beim Wunsch, 1031). Tippt der Mensch etwas
+   * anderes, ist es hinfällig; sonst stünde „schon eingelöst" unter einem
+   * frisch getippten Code.
+   */
+  const [voucherDenied, setVoucherDenied] = useState<{ code: string; reason: AlIdVoucherReason } | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -600,6 +616,52 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     ? wishDeniedNow.reason !== 'failed'
     : wishCheck ? !wishCheck.available : false;
 
+  const openIdVoucher = () => {
+    setVoucherInput("");
+    setVoucherDenied(null);
+    setShowIdVoucher(true);
+  };
+
+  /**
+   * 1042b: Löst den getippten Gutschein ein. Es gibt hier NICHTS auszusuchen —
+   * welche AL-ID dabei herauskommt, steht auf dem Gutschein. Der Code wird
+   * geschickt, wie er getippt wurde (groß/klein, mit oder ohne Striche); aufgeräumt
+   * wird er am Server, der genau das prüfen muss, was signiert wurde.
+   */
+  const handleRedeemVoucher = async () => {
+    const code = voucherInput.trim();
+    if (!identity || voucherBusy || !code) return;
+    setVoucherBusy(true);
+    const res = await redeemAlIdVoucherOnServer(identity, code);
+    setVoucherBusy(false);
+    if (res.ok) {
+      setShowIdVoucher(false);
+      showAppToast({ type: "success", text: t('profile.idVoucherDone', { id: res.alId }) });
+      return;
+    }
+    // Der Grund bleibt am Feld stehen und das Blatt offen — wer sich vertippt
+    // hat, soll gleich weitertippen können, ohne den Weg neu zu öffnen.
+    setVoucherDenied({ code, reason: res.reason });
+  };
+
+  /**
+   * Steht das Urteil noch? Es gehört zu genau dem Code, der abgeschickt wurde.
+   * Tippt der Mensch etwas anderes, ist es hinfällig.
+   */
+  const voucherDeniedNow =
+    voucherDenied && voucherDenied.code === voucherInput.trim() ? voucherDenied : null;
+  /** Jede Ablehnung ist ein Satz, nie ein Fehlercode. */
+  const voucherError = voucherDeniedNow
+    ? t(`profile.idVoucherReason.${voucherDeniedNow.reason}`)
+    : undefined;
+  /**
+   * „Hat nicht geklappt" und „zu viele Versuche" sind kein Urteil über den Code —
+   * da war das Netz weg, die Unterschrift weggeklickt oder die Bremse dran.
+   * Derselbe Code muss dann noch einmal drückbar sein (die Sätze sagen genau das).
+   */
+  const voucherBlocked =
+    !!voucherDeniedNow && voucherDeniedNow.reason !== 'failed' && voucherDeniedNow.reason !== 'rate_limit';
+
   const openIdReport = () => {
     // Die eigene ID ist der häufigste Fall und steht darum schon drin — sie lässt
     // sich überschreiben, um eine fremde zu melden.
@@ -821,6 +883,21 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                   {t('profile.idWish')}
                 </Button>
               )}
+              {/*
+                1042b: „Gutschein einlösen" steht für ALLE da — anders als das
+                Aussuchen, das erst ab 18 auftaucht. Hier sucht sich niemand etwas
+                aus: die AL-ID steht schon auf dem Gutschein und ist von uns
+                geprüft, also darf auch ein Kind ein Geschenk einlösen. Gesperrt
+                nur, solange gar keine AL-ID da ist — genauso wie das Wechseln.
+              */}
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={openIdVoucher}
+                disabled={!uniqueId || voucherBusy}
+              >
+                {t('profile.idVoucher')}
+              </Button>
               <Button variant="secondary" size="sm" onClick={openIdReport}>
                 {t('profile.idReport')}
               </Button>
@@ -900,6 +977,53 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 disabled={wishBusy || !wishLongEnough || wishBlocked}
               >
                 {t('profile.idWishSubmit')}
+              </Button>
+            </div>
+          </BottomSheet>
+
+          {/*
+            1042b: Gutschein einlösen. Aufgebaut wie das Aussuchen-Blatt (0.1.8):
+            Warn-Hinweis, ein Feld, ein hervorgehobener Knopf — der IST die
+            Bestätigung, ein Dialog obendrauf wäre eine Ebene zu viel. Kein Wort
+            über Geld (P8): kein Preis, kein „geschenkt", kein „kostenlos".
+          */}
+          <BottomSheet
+            open={showIdVoucher}
+            onClose={() => setShowIdVoucher(false)}
+            ariaLabel={t('profile.idVoucherTitle')}
+          >
+            <div className="flex items-center justify-between px-5 py-3">
+              <DialogTitle className="font-bold text-lg text-fg">{t('profile.idVoucherTitle')}</DialogTitle>
+              <DialogClose asChild>
+                <Button variant="ghost" size="icon" aria-label={t('common.close')}>
+                  <X size={20} aria-hidden="true" />
+                </Button>
+              </DialogClose>
+            </div>
+            <div className="px-5 pb-6 space-y-4">
+              <NoticeBox tone="warning" icon={<AlertTriangle size={14} />}>
+                {t('profile.idVoucherWarn')}
+              </NoticeBox>
+              <TextField
+                value={voucherInput}
+                onChange={setVoucherInput}
+                label={t('profile.idVoucherLabel')}
+                hint={t('profile.idVoucherHint')}
+                placeholder={t('profile.idVoucherPlaceholder')}
+                error={voucherError}
+                charwise
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                maxLength={24}
+                disabled={voucherBusy}
+              />
+              <Button
+                block
+                onClick={handleRedeemVoucher}
+                disabled={voucherBusy || !voucherInput.trim() || voucherBlocked}
+              >
+                {t('profile.idVoucherSubmit')}
               </Button>
             </div>
           </BottomSheet>

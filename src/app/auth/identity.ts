@@ -746,6 +746,97 @@ export async function checkAlIdAvailable(alId: string): Promise<AlIdAvailability
   }
 }
 
+/** Warum ein AL-ID-Gutschein nicht eingelöst werden konnte. */
+export type AlIdVoucherReason =
+  /** Diesen Code gibt es nicht — auch ein unlesbarer Code landet hier. */
+  | 'unknown_voucher'
+  /** Schon eingelöst. Ein Gutschein gilt genau einmal. */
+  | 'voucher_used'
+  /** Die AL-ID vom Gutschein hat inzwischen jemand anderes. */
+  | 'taken'
+  /** Sollte nie ankommen: der Gutschein trägt ein Wort von der Sperrliste. */
+  | 'blocked'
+  /** Dieses Gerät hat gar keine AL-ID (Speicher-Gerät, oder noch keine vergeben). */
+  | 'no_al_id'
+  /** Zu viele Fehlversuche in kurzer Zeit. */
+  | 'rate_limit'
+  /** Signieren abgebrochen, Server nicht erreichbar, oder sonst etwas schiefgelaufen. */
+  | 'failed';
+
+/** Ergebnis einer Gutschein-Einlösung — genau ein Fall trifft zu. */
+export type AlIdVoucherResult =
+  /** Geschafft: `alId` ist die neue, ab sofort gültige ID (schon lokal gespiegelt). */
+  | { ok: true; alId: string }
+  | { ok: false; reason: AlIdVoucherReason };
+
+/**
+ * 1042: Signiert eine POST /identity/redeem-al-id-voucher-Anfrage. Der Code ist
+ * MITSIGNIERT (`<device_id>al_id_voucher<code><ts>`) — sonst ließe sich ein
+ * abgefangener Aufruf auf einen fremden Gutschein umbiegen. Signiert wird der
+ * Code so, wie er gesendet wird; vereinheitlicht wird erst der Server.
+ */
+export async function signAlIdVoucher(
+  identity: UserIdentity,
+  code: string,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(
+    getSigningKey(identity), identity.deviceId + 'al_id_voucher' + code + timestamp,
+  );
+  return { signature, timestamp };
+}
+
+/**
+ * 1042: Löst einen AL-ID-Gutschein ein. Danach trägt das Konto genau die AL-ID,
+ * die auf dem Gutschein steht — auch eine, die sich niemand aussuchen könnte.
+ * Der Gutschein ist damit verbraucht.
+ *
+ * Der Code darf getippt werden, wie er dem Menschen einfällt: groß, klein, mit
+ * oder ohne die Striche der Druckform. Aufgeräumt wird er erst am Server (er
+ * muss ja genau das prüfen, was signiert wurde).
+ *
+ * Bei Erfolg wird die neue ID gleich lokal gespiegelt, damit Profil und
+ * QR-Anzeige über `aregoland-al-id-updated` sofort nachziehen. Wirft nie — jeder
+ * Fehlschlag kommt als `ok: false` mit einem Grund zurück, damit die Oberfläche
+ * einen passenden Satz zeigen kann statt einer technischen Meldung.
+ */
+export async function redeemAlIdVoucherOnServer(
+  identity: UserIdentity,
+  code: string,
+): Promise<AlIdVoucherResult> {
+  try {
+    const { signature, timestamp } = await signAlIdVoucher(identity, code);
+    const res = await fetch('/identity/redeem-al-id-voucher', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        device_id: identity.deviceId,
+        code,
+        signature,
+        timestamp,
+        public_key_jwk: identity.publicKeyJwk,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && typeof data?.al_id === 'string' && data.al_id) {
+      saveAlId(data.al_id);
+      return { ok: true, alId: data.al_id };
+    }
+    if (res.status === 429) return { ok: false, reason: 'rate_limit' };
+    // Der Server nennt den Grund beim Namen — nur was wir nicht kennen, wird zu
+    // 'failed'. Sonst stünde am Ende „hat nicht geklappt" statt „schon eingelöst".
+    // `storage_device` fällt bewusst mit auf 'no_al_id': für den Menschen davor
+    // ist beides dasselbe („dieses Gerät hat keine AL-ID").
+    if (data?.error === 'storage_device') return { ok: false, reason: 'no_al_id' };
+    const known: AlIdVoucherReason[] = ['unknown_voucher', 'voucher_used', 'taken', 'blocked', 'no_al_id'];
+    const reason = known.find((r) => r === data?.error);
+    return { ok: false, reason: reason ?? 'failed' };
+  } catch {
+    // Signieren abgebrochen (WebAuthn-Touch weggeklickt) oder kein Netz.
+    return { ok: false, reason: 'failed' };
+  }
+}
+
 // ── Kind-Konten ──────────────────────────────────────────────────────────────
 
 /** Prüft ob das aktuelle Konto ein Kind-Konto ist */

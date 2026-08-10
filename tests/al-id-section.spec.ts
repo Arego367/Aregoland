@@ -38,6 +38,12 @@ interface MountOpts {
   /** Attrappe für POST /identity/wish-al-id (1001). */
   wish?: Stub;
   /**
+   * 1042b: Attrappe für POST /identity/redeem-al-id-voucher — bekommt den
+   * gesendeten Code und antwortet je nachdem, damit ein Test „falsch getippt"
+   * und „richtig" nacheinander durchspielen kann.
+   */
+  voucher?: (code: string) => Stub;
+  /**
    * Attrappe für die Sofort-Auskunft (1001) — bekommt die angefragte ID und
    * antwortet je nachdem, damit ein Test „frei" und „vergeben" nacheinander
    * durchspielen kann.
@@ -67,6 +73,16 @@ async function mount(page: Page, alId: string | null, opts: MountOpts = {}): Pro
   if (opts.wish) {
     await page.route('**/identity/wish-al-id', (route) =>
       route.fulfill({ status: opts.wish!.status, contentType: 'application/json', body: JSON.stringify(opts.wish!.body) }));
+  }
+  if (opts.voucher) {
+    await page.route('**/identity/redeem-al-id-voucher', (route) => {
+      const geschickt = String(route.request().postDataJSON()?.code ?? '');
+      const antwort = opts.voucher!(geschickt);
+      if (!antwort) return route.continue();
+      return route.fulfill({
+        status: antwort.status, contentType: 'application/json', body: JSON.stringify(antwort.body),
+      });
+    });
   }
   if (opts.available) {
     await page.route('**/identity/al-id-available', async (route) => {
@@ -505,4 +521,171 @@ test('Die Sperrfrist kommt auch beim Aussuchen als Satz mit Zeitpunkt an', async
 
   await expect(host(page).getByText(/Wechseln geht einmal am Tag\. Ab .+ wieder\./)).toBeVisible();
   await expect(host(page).getByText(OLD_ID, { exact: true })).toBeVisible();
+});
+
+// ── 1042b: Gutschein einlösen ───────────────────────────────────────────────
+//
+// Der Unterschied zum Aussuchen, den die Oberfläche halten muss: hier sucht sich
+// NIEMAND etwas aus — die AL-ID steht schon auf dem Gutschein und ist von uns
+// geprüft. Darum steht der Weg allen offen, auch unter FSK 18. Und darum darf hier
+// erst recht kein Wort über Geld stehen (P8): ein Gutschein trägt eine AL-ID,
+// keinen Betrag.
+
+const VOUCHER_CODE = '4KQ7-W1XM-9TB2';
+const voucherBtn = (page: Page) => host(page).getByRole('button', { name: 'Gutschein einlösen' });
+const voucherSheet = (page: Page) => page.getByRole('dialog', { name: 'Gutschein einlösen' });
+const voucherField = (page: Page) => voucherSheet(page).getByLabel('Dein Gutschein-Code');
+const voucherSubmit = (page: Page) => voucherSheet(page).getByRole('button', { name: 'Gutschein einlösen' });
+
+test('Den Gutschein können ALLE einlösen — auch ein Kind, benannt und groß genug zum Tippen', async ({ page }) => {
+  await mount(page, OLD_ID, { fskLevel: 6 });
+
+  const btn = voucherBtn(page);
+  await expect(btn, 'unter 18 gibt es kein Aussuchen, aber sehr wohl das Einlösen').toBeVisible();
+  await expect(wishBtn(page), 'Gegenprobe: das Aussuchen bleibt unter 18 weg').toHaveCount(0);
+  await stableBoundingBox(btn);
+  const box = await btn.boundingBox();
+  expect(box!.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+  expect(box!.width, 'EAA-Tap-Ziel mindestens 44 px breit').toBeGreaterThanOrEqual(44);
+});
+
+test('Ohne AL-ID gibt es nichts einzulösen — der Knopf ist gesperrt', async ({ page }) => {
+  await mount(page, null);
+  await expect(voucherBtn(page)).toBeDisabled();
+});
+
+test('Das Gutschein-Blatt warnt vorher — und sagt kein Wort über Geld', async ({ page }) => {
+  await mount(page, OLD_ID, { fskLevel: 6 });
+  await voucherBtn(page).click();
+
+  const sheet = voucherSheet(page);
+  await expect(sheet).toBeVisible();
+  // Dass die bisherige ID danach tot ist, muss VORHER dastehen — derselbe klare
+  // Hinweis wie beim Wechseln.
+  await expect(sheet).toContainText('gilt danach nicht mehr');
+  await expect(sheet).toContainText('Kontakte bleiben');
+  // Grundsatz P8: kein Preis, und auch kein „geschenkt"/„kostenlos" — über Geld
+  // sagen wir gar nichts, in keine Richtung.
+  const text = (await sheet.innerText()).toLowerCase();
+  for (const wort of ['kostenlos', 'kostet', 'kosten', 'preis', 'euro', '€', 'gratis',
+                      'bezahl', 'kaufen', 'geschenk', 'gutschrift', 'guthaben', 'wert']) {
+    expect(text.includes(wort), `„${wort}" darf im Gutschein-Blatt nicht vorkommen (P8)`).toBe(false);
+  }
+});
+
+// Das Blatt hat mit Warn-Kasten, Feld und Knopf genug Höhe, um auf einem kleinen
+// Schirm unter den 92-%-Deckel des BottomSheet zu rutschen — genau das ist dem
+// Melde-Blatt schon passiert (2.1.13). Darum an mehreren Größen messen, dass der
+// Knopf im Bild steht und drückbar ist; eine einzelne Größe hätte den Fehler
+// damals grün gemeldet.
+for (const [name, w, h] of [['schmal', 320, 568], ['mittel', 375, 667], ['sehr niedrig', 320, 400]] as const) {
+  test(`Der Einlösen-Knopf steht ganz im Bild — ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await mount(page, OLD_ID, { fskLevel: 6 });
+    await voucherBtn(page).click();
+    // Erst tippen: ohne Code ist der Knopf gesperrt, und ein gesperrter Knopf
+    // ließe sich nicht auf „drückbar" prüfen.
+    await voucherField(page).fill(VOUCHER_CODE);
+
+    const btn = voucherSubmit(page);
+    await expect(btn).toBeVisible();
+    // „Erreichbar" heißt hinrollen und drücken können — genau wie beim
+    // Melde-Blatt (2.1.13); das Blatt selbst scrollt.
+    await btn.scrollIntoViewIfNeeded();
+    await stableBoundingBox(btn);
+    const box = (await btn.boundingBox())!;
+    expect(box.y, 'Knopf ragt oben aus dem Fenster').toBeGreaterThanOrEqual(-1);
+    expect(box.y + box.height, 'Knopf ragt unten aus dem Fenster').toBeLessThanOrEqual(h + 1);
+    expect(box.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+    const eng = await btn.evaluate((b) => b.scrollWidth > b.clientWidth + 1);
+    expect(eng, 'Beschriftung passt nicht in den Knopf').toBe(false);
+    await btn.click({ trial: true });
+  });
+}
+
+test('Der eingelöste Gutschein steht sofort in der Anzeige, das Blatt geht zu', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 200, body: { ok: true, al_id: 'AL-Arego' } }),
+  });
+  await expect(host(page).getByText(OLD_ID, { exact: true })).toBeVisible();
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+
+  await expect(voucherSheet(page)).toBeHidden();
+  // Die Anzeige-Schreibweise vom Gutschein bleibt stehen — nicht großgebügelt.
+  await expect(host(page).getByText('AL-Arego', { exact: true })).toBeVisible();
+  await expect(host(page).getByText(OLD_ID, { exact: true })).toHaveCount(0);
+  await expect(host(page).getByText('Deine neue AL-ID: AL-Arego')).toBeVisible();
+});
+
+test('Der getippte Code darf beliebig aussehen — geschickt wird, was dasteht', async ({ page }) => {
+  let gesehen = '';
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: (code) => { gesehen = code; return { status: 200, body: { ok: true, al_id: 'AL-Arego' } }; },
+  });
+  await voucherBtn(page).click();
+  // Klein getippt, mit Leerzeichen statt Strichen — aufräumen tut der Server, der
+  // muss ja genau das prüfen, was unterschrieben wurde.
+  await voucherField(page).fill('  4kq7 w1xm 9tb2  ');
+  await voucherSubmit(page).click();
+
+  await expect(voucherSheet(page)).toBeHidden();
+  expect(gesehen, 'die Eingabe reist unverbogen zum Server (nur außen getrimmt)').toBe('4kq7 w1xm 9tb2');
+});
+
+test('Jede Absage ist ein Satz, nie ein Fehlercode — und das Blatt bleibt offen', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: (code) => code.startsWith('X')
+      ? { status: 409, body: { error: 'voucher_used' } }
+      : { status: 404, body: { error: 'unknown_voucher' } },
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+
+  const sheet = voucherSheet(page);
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('Diesen Gutschein gibt es nicht.');
+  await expect(sheet).not.toContainText('404');
+  await expect(sheet).not.toContainText('unknown_voucher');
+  // Zu DIESEM Code hat der Server gesprochen — nicht noch einmal drücken lassen.
+  await expect(voucherSubmit(page)).toBeDisabled();
+  // Ein anderer Code macht den Weg wieder auf, und bekommt seinen eigenen Satz.
+  await voucherField(page).fill('XXXX-XXXX-XXXX');
+  await expect(voucherSubmit(page)).toBeEnabled();
+  await voucherSubmit(page).click();
+  await expect(sheet).toContainText('Dieser Gutschein wurde schon eingelöst.');
+  // Und die AL-ID hat sich bei alldem nicht gerührt.
+  await expect(host(page).getByText(OLD_ID, { exact: true })).toBeVisible();
+});
+
+test('„Hat nicht geklappt" ist kein Nein zum Gutschein — derselbe Code geht noch einmal', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 500, body: { error: 'change_failed' } }),
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+
+  await expect(voucherSheet(page)).toContainText('Das hat nicht geklappt. Versuch es später noch einmal.');
+  // Wer „versuch es noch einmal" liest, muss es auch noch einmal drücken können.
+  await expect(voucherSubmit(page)).toBeEnabled();
+});
+
+test('Zu viele Versuche kommen als Satz an — und sperren den Code nicht für immer', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 429, body: { error: 'rate_limit' } }),
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+
+  await expect(voucherSheet(page)).toContainText('Das waren zu viele Versuche. Probier es in einer Stunde noch einmal.');
+  await expect(voucherSubmit(page)).toBeEnabled();
 });
