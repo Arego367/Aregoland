@@ -5406,6 +5406,35 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null) {
     console.error('[al-id] Wechsel fehlgeschlagen:', err?.message || err);
     result = { error: 'change_failed' };
   }
+  // 1042f: Heißt ein verwaltetes Kind auf einmal anders, erfahren es seine
+  // Verwalter — bei JEDER ausdrücklichen Änderung, egal über welchen Weg.
+  //
+  // Warum HIER und nicht in den drei Endpunkten: die Regel hängt an der Sache,
+  // nicht am Weg. Diese Funktion IST die Definition von „ausdrückliche AL-ID-
+  // Änderung" — Wechsel (997a), Wunsch (1001b) und Gutschein (1042a) laufen alle
+  // durch sie, und ein künftiger vierter Weg tut es auch. Hinge die Meldung an
+  // den Endpunkten, fiele er still durch. Genau das war der Fall beim Wunsch: er
+  // ist an FSK 18 gebunden, und FSK ist in der Testphase Selbstauskunft — ein
+  // Kind-Konto konnte sich selbst hochsetzen und daran vorbeiziehen.
+  //
+  // Umgekehrt meldet die technische Heilung bewusst NICHT: Konto-Anker-Rebind und
+  // Geräte-Kopplung laufen über assignAlIdIfAbsent, nicht hier. Dort entscheidet
+  // niemand etwas, es zieht nur eine Geräte-Zeile auf die AL-ID nach, die der
+  // Verwalter längst kennt.
+  //
+  // Dasselbe gilt für die Meldung an die EIGENEN Geräte des Menschen
+  // (notifyAlIdChanged): sie stand bis 1042f dreimal in den Endpunkten. Nach
+  // demselben Argument gehört sie hierher — sonst erreichte ein künftiger vierter
+  // Weg zwar die Verwalter, aber nicht die Geschwister-Geräte. Beide Meldungen
+  // hängen jetzt an der Änderung, nicht am Weg.
+  //
+  // Nur bei Erfolg, und NACH der Transaktion: die Änderung ist festgeschrieben,
+  // eine misslungene Meldung darf sie nicht kippen (beide Funktionen schlucken
+  // darum selbst alles).
+  if (result.alId) {
+    notifyAlIdChanged(deviceId, result.alId);
+    notifyGuardiansOfAlIdChange(deviceId, result.alId);
+  }
   return result;
 }
 
@@ -5435,34 +5464,88 @@ function notifyAlIdChanged(deviceId, alId) {
   } catch {}
 }
 
-// 1042a: Löst ein KIND einen Gutschein ein, erfährt sein Verwalter davon — über
-// denselben Weg, auf dem ihn heute schon Profil-Änderungen des Kindes erreichen
+// 1042a/1042f: Ändert ein KIND seine AL-ID, erfahren es seine Verwalter — über
+// denselben Weg, auf dem sie heute schon Profil-Änderungen des Kindes erreichen
 // (`child_profile_self_edit`, 2.1.11). Grund: Die AL-ID ist der Ersatz-Anzeigename;
 // heißt das Kind auf einmal anders, muss der Verwalter das mitbekommen.
+//
+// Aufgerufen wird das an EINER Stelle — am Ende von changeAlIdForAccount, also
+// bei jeder ausdrücklichen Änderung (Wechsel, Wunsch, Gutschein und was noch
+// dazukommt). Die Begründung für diesen Ort steht dort.
 //
 // Bewusst dieselbe Nachricht statt einer neuen Sorte: der Empfangs-Weg beim
 // Verwalter (alle seine Geräte, live oder Weck-Ruf) ist gebaut und geprüft, und
 // eine zweite Sorte für dieselbe Aussage liefe irgendwann davon weg.
 //
 // Kein Kind-Konto (kein Verwalter eingetragen) → nichts zu tun. Der Aufruf ist
-// still: eine misslungene Benachrichtigung darf die Einlösung nicht kippen, sie
+// still: eine misslungene Benachrichtigung darf die Änderung nicht kippen, sie
 // ist schon festgeschrieben.
 function notifyGuardiansOfAlIdChange(deviceId, alId) {
   try {
     if (!db || !deviceId) return;
-    const rows = db.exec(
-      `SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
+    // Verwalter KONTOWEIT suchen, nicht nur in der Zeile des auslösenden Geräts.
+    // Die Verwalter-Beziehung ist ein Merkmal des MENSCHEN (eudi_hash), nicht des
+    // einzelnen Geräts — genauso wie die FSK (siehe propagateGuardianToNewDevice
+    // und getAccountFsk). Ein Zweitgerät, dessen user_auth-Zeile den Verwalter
+    // (noch) nicht trägt, ändert nichts daran, dass das KONTO verwaltet ist.
+    // Ohne diese Sicht fiele eine Änderung von genau diesem Gerät still durch —
+    // und das ist kein Randfall: `/child-link` zieht den Verwalter NICHT auf schon
+    // vorhandene Geschwister-Geräte nach, nur `/identity/link` propagiert ihn auf
+    // NEUE. Wer sein zweites Gerät koppelt, BEVOR ein Verwalter dazukommt, hat
+    // genau diese Lage.
+    const eudiHash = findEudiHashForDeviceId(deviceId);
+    // Die FSK kommt aus DERSELBEN Abfrage (kontoweites Maximum, wie getAccountFsk)
+    // statt aus einem zweiten Aufruf: ein zusätzlicher Datenbank-Zugriff wäre eine
+    // zweite Stelle, an der diese Meldung scheitern kann — und dann bekäme KEIN
+    // Verwalter etwas, obwohl es nur um ein Zusatzfeld ginge.
+    const rows = eudiHash
+      ? db.exec(
+          `SELECT ua.guardian_1, ua.guardian_2, ua.fsk_stufe
+             FROM eudi_identity_link eil
+             JOIN user_auth ua ON ua.device_id = eil.device_id
+            WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND eil.is_storage_device = 0
+              AND (ua.guardian_1 IS NOT NULL OR ua.guardian_2 IS NOT NULL)`,
+          [eudiHash])
+      : db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
     if (!rows.length || !rows[0].values.length) return;
-    const [g1, g2, fsk] = rows[0].values[0];
-    const guardians = [g1, g2].filter(Boolean);
-    if (!guardians.length) return;
+    const guardians = new Set();
+    let fsk = 0;
+    for (const [g1, g2, stufe] of rows[0].values) {
+      if (g1) guardians.add(g1);
+      if (g2) guardians.add(g2);
+      if (typeof stufe === 'number' && stufe > fsk) fsk = stufe;
+    }
+    if (!guardians.size) return;
     const payload = JSON.stringify({
       type: 'child_profile_self_edit',
       child_id: deviceId,
       profile: { alId },
-      fsk_stufe: typeof fsk === 'number' ? fsk : 6,
+      fsk_stufe: fsk,
     });
-    for (const parentId of guardians) pushToGuardianDevices(parentId, payload);
+    // Zusammengefasst wird auf der Ebene der ZIEL-GERÄTE, nicht der Verwalter-IDs.
+    // Ein Verwalter kann mit MEHREREN seiner Geräte-IDs eingetragen sein (`/child-link`
+    // prüft nur, ob die ID schon steht — nicht, ob sie demselben Menschen gehört wie
+    // die andere), und pushToGuardianDevices fächert jede davon auf denselben
+    // Geräte-Verbund auf. Auf Verwalter-IDs zusammengefasst bekäme dieser Mensch
+    // die Meldung dann doppelt.
+    const ziele = new Set();
+    for (const parentId of guardians) {
+      for (const id of getLinkedDeviceIds(parentId)) ziele.add(id);
+    }
+    for (const id of ziele) {
+      const sockets = onlineUsers.get(id);
+      let delivered = false;
+      if (sockets) {
+        for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(payload); delivered = true; } catch {} } }
+      }
+      // Offline → nur der inhaltsfreie Weck-Ruf, kein Server-Puffer (eiserne Regel).
+      // Damit gilt: ist der Verwalter gerade nirgends erreichbar, ist DIESER Hinweis
+      // weg — anders als bei den Verwalter→Kind-Zustellungen gibt es hier keinen
+      // Absender, der ihn wiederholen könnte (die Meldung entsteht im Server).
+      // Die ANZEIGE heilt trotzdem: die Kind-AL-ID kommt aus `linked_children` und
+      // zieht beim nächsten Anmelden nach. Nur der Hinweis ist einmalig.
+      if (!delivered) wakeupTargetDevices(id);
+    }
   } catch {}
 }
 
@@ -15701,7 +15784,18 @@ const server = createServer(async (req, res) => {
         // Gerät jetzt is_separated=1 ist, zieht assignAlIdIfAbsent eine eigene.
         try {
           db.run(`DELETE FROM al_id_registry WHERE device_id = ?`, [target_device_id]);
-          assignAlIdIfAbsent(target_device_id, 'person');
+          const frisch = assignAlIdIfAbsent(target_device_id, 'person');
+          // 1042f: Das Abspalten ist der vierte Weg zu einer neuen AL-ID — und
+          // anders als Kopplung oder Anker-Heilung ist es eine ausdrückliche
+          // Entscheidung des Menschen. Also meldet es wie Wechsel, Wunsch und
+          // Gutschein (die Regel steht bei changeAlIdForAccount). Es läuft nur
+          // nicht durch jene Funktion, weil hier keine Konto-AL-ID schwenkt,
+          // sondern eine Zeile aus dem Verbund fällt und frisch zieht.
+          //
+          // Verwalter bleiben beim Abspalten in user_auth stehen: der Verwalter
+          // sieht das Gerät weiter in `linked_children`, und ab sofort mit der
+          // NEUEN AL-ID. Ohne Meldung hieße sein Kind dort still anders.
+          if (frisch) notifyGuardiansOfAlIdChange(target_device_id, frisch);
         } catch {}
       } else if (action === 'create') {
         if (!new_device_id) {
@@ -15805,7 +15899,8 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: changed.error || 'change_failed' }));
         return;
       }
-      notifyAlIdChanged(device_id, changed.alId);
+      // Gemeldet (eigene Geräte + Verwalter) hat schon changeAlIdForAccount — die
+      // Meldungen hängen an der Änderung, nicht am Weg (1042f).
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, al_id: changed.alId, changed_at: changed.changedAt }));
     } catch {
@@ -15884,7 +15979,6 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: wished.error || 'change_failed' }));
         return;
       }
-      notifyAlIdChanged(device_id, wished.alId);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, al_id: wished.alId, changed_at: wished.changedAt }));
     } catch {
@@ -15985,8 +16079,6 @@ const server = createServer(async (req, res) => {
       // Ein Zurücksetzen per Erfolg ist unbedenklich — dafür braucht es einen
       // gültigen Code, und den errät niemand.
       voucherRedeemRateLimit.delete(device_id);
-      notifyAlIdChanged(device_id, redeemed.alId);
-      notifyGuardiansOfAlIdChange(device_id, redeemed.alId);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, al_id: redeemed.alId, changed_at: redeemed.changedAt }));
     } catch {

@@ -719,19 +719,33 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // die angezeigte Kind-AL-ID kommt aus `linkedChildren` vom Server und zieht
     // beim nächsten Anmelden von selbst nach.
     const neueAlId = typeof msg.profile?.alId === 'string' ? msg.profile.alId.trim() : '';
-    if (neueAlId) {
-      showFlashToast(`Dein Kind hat jetzt die AL-ID ${neueAlId}.`, 'blue', { durationMs: 6000 });
-      return;
-    }
+    // 1042f: Der Name des Kindes gehört in den Satz. Ein Verwalter mit zwei
+    // Kindern erführe sonst, dass eines von beiden jetzt anders heißt — nur nicht
+    // welches. Der Name wird VOR dem Speichern gelesen: danach zeigte er bei einer
+    // Namens-Änderung schon den neuen.
+    const wer = getChildDisplayName(msg.child_id ?? '');
     try {
       // 368i: über den Device-Sync-Chokepoint speichern (lokal + Cache + Geräte).
+      // Die AL-ID gehört NICHT hier hinein: sie kommt aus `linkedChildren` vom
+      // Server und zieht beim nächsten Anmelden von selbst nach.
       const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };
       if (msg.profile.nickname !== undefined) patch.nickname = msg.profile.nickname;
       if (msg.profile.socialLinks !== undefined) patch.socialLinks = msg.profile.socialLinks;
       if (msg.profile.contactEntries !== undefined) patch.contactEntries = msg.profile.contactEntries;
-      persistChildProfile(msg.child_id, patch);
-      window.dispatchEvent(new Event('aregoland-child-profile-updated'));
+      // Nur schreiben, wenn wirklich ein Profil-Feld dabei war. Eine reine
+      // AL-ID-Meldung trüge sonst einen Eintrag mit nichts als `updatedAt` in den
+      // Geräte-Sync.
+      if (Object.keys(patch).length > 1) {
+        persistChildProfile(msg.child_id, patch);
+        window.dispatchEvent(new Event('aregoland-child-profile-updated'));
+      }
     } catch {}
+    // Bewusst KEIN früher Ausstieg beim AL-ID-Zweig: käme je eine Nachricht mit
+    // AL-ID UND Profil-Feldern, gingen die Felder sonst still verloren.
+    if (neueAlId) {
+      showFlashToast(`${wer} hat jetzt die AL-ID ${neueAlId}.`, 'blue', { durationMs: 6000 });
+      return;
+    }
     showFlashToast('Dein Kind hat sein Profil bearbeitet.', 'blue');
   };
 
