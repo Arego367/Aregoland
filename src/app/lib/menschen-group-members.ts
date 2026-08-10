@@ -15,7 +15,7 @@
  * Mitglieder- und Metadaten-Schicht.
  */
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
-import { GROUP_ROOM_PREFIX, isGroupRoomId, isFamilyGroupRoomId } from "@/app/lib/room-id";
+import { GROUP_ROOM_PREFIX, isGroupRoomId } from "@/app/lib/room-id";
 
 export type GroupMemberRole = "owner" | "admin" | "member";
 
@@ -34,9 +34,13 @@ export interface GroupMeta {
   /**
    * System-Gruppe (11.11): automatisch aus einer Beziehung abgeleitet und
    * verwaltet — Mitglieder/Name/Verlassen sind in der UI gesperrt.
-   * `safe-space` = geschützter Raum Kind + Verwalter, `childId` ist das Kind.
+   * `safe-space` = geschützter Raum Kind + Verwalter, `childId` ist das Kind;
+   * wird nicht mehr erzeugt und beim Start abgebaut (`safe-space.ts`).
+   * Die frühere Marke `family` fiel mit dem Familien-Rückbau weg (Aras 1039b) —
+   * `family-group-migrate.ts` nimmt sie den bestehenden Karten ab. Es gibt keine
+   * automatisch gebildete Gruppe mehr; eine Gruppe legt der Mensch an.
    */
-  system?: { kind: "safe-space"; childId: string } | { kind: "family" };
+  system?: { kind: "safe-space"; childId: string };
 }
 
 const MEMBERS_KEY = "aregoland_group_members";
@@ -191,23 +195,10 @@ export function loadGroupMeta(groupId: string): GroupMeta | null {
 }
 
 export function saveGroupMeta(meta: GroupMeta): void {
-  // Familien-Gruppen (`fg-…`, room-id.ts) sind IMMER System-Gruppen: ihre
-  // Verwaltung liegt bei `family-group.ts` (Ersteller-Autorität), nicht bei
-  // der Gruppen-UI. Hier zentral erzwungen, weil das Wire-Format der
-  // Gruppen-Pakete nur `{name, avatar}` trägt — der Empfangs-Bootstrap
-  // (use-p2p-handlers legt unbekannte Gruppen aus dem Paket an) würde eine
-  // Familien-Gruppe sonst als normale Gruppe anlegen: sie erschiene in der
-  // Menschen-Liste statt im Kreis, und „Gruppe verlassen" stünde offen —
-  // dessen `left`-Event beschnitte die materialisierten Mitglieder-Spiegel
-  // der anderen, bis deren nächster Kreis-Besuch sie zurückschreibt.
-  const normalized: GroupMeta =
-    !meta.system && isFamilyGroupRoomId(meta.id)
-      ? { ...meta, system: { kind: "family" } }
-      : meta;
   const all = readAllMeta();
-  all[normalized.id] = normalized;
+  all[meta.id] = meta;
   writeAllMeta(all);
-  dispatchChanged(normalized.id);
+  dispatchChanged(meta.id);
 }
 
 export function deleteGroupMeta(groupId: string): void {
@@ -230,9 +221,8 @@ export function generateGroupId(): string {
 
 /**
  * Ist die Id ein Gruppen-Raum? Delegiert an die zentrale Weiche (`room-id.ts`)
- * und schließt damit auch Familien-Gruppen (`fg-…`) ein — die sind als
- * reguläre Gruppen materialisiert (Meta + Mitglieder + Chat,
- * `family-group-materialize.ts`) und laufen über denselben Mitglieder-Fanout.
+ * und schließt damit auch das Alt-Präfix `fg-` ein — die früheren Familien sind
+ * seit dem Rückbau (Aras 1039b) normale Gruppen und behalten ihre Kennung.
  */
 export function isGroupId(id: string): boolean {
   return isGroupRoomId(id);

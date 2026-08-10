@@ -405,7 +405,6 @@ const PENDING_PREFIX = 'aregoland_pend_';
  */
 const ROOM_PENDING_PREFIXES = [
   'aregoland_moments_pending_',
-  'aregoland_family_group_pending_',
   'aregoland_family_round_pending_',
   'aregoland_pocket_money_pending_',
   'aregoland_group_areas_pending_',

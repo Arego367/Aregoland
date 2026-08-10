@@ -1014,24 +1014,6 @@ export interface FamilyRoundMessage {
   };
 }
 
-/**
- * Familien-Gruppe (11.15): der ERSTELLER (Verwalter) teilt einem Mitglied die
- * explizite Familien-Einheit mit — reine Geräte-Kennungen, kein Server. Ersetzt
- * die frühere abgeleitete „Geschwister"-Runde; das Publikum eines Kind-Moments
- * ist die Mitgliedschaft seiner Gruppe(n).
- */
-export interface FamilyGroupMessage {
-  _t: 'family_group';
-  senderDeviceId: string;
-  group: {
-    id: string;
-    creatorId: string;
-    name?: string;
-    members: { deviceId: string; role: 'guardian' | 'child' }[];
-    updatedAt: string;
-  };
-}
-
 /** Taschengeld-Buchung (Ausgabe/Auszahlungs-Quittung) Kind ↔ Verwalter. */
 export interface PocketMoneyEntryMessage {
   _t: 'pocket_money_entry';
@@ -1578,7 +1560,6 @@ export class P2PManager {
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
   private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => void) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
-  private familyGroupCb: ((roomId: string, msg: FamilyGroupMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
   private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
@@ -1856,7 +1837,6 @@ export class P2PManager {
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
   onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => void) { this.familyRewardCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
-  onFamilyGroup(cb: (roomId: string, msg: FamilyGroupMessage) => void) { this.familyGroupCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => void) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
@@ -2785,18 +2765,6 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_round');
-      c.channel.send(encrypted);
-      return true;
-    } catch { return false; }
-  }
-
-  /** Verteilt eine Familien-Gruppe (11.15) an ein Mitglied (Ersteller → Mitglied). */
-  async sendFamilyGroup(roomId: string, msg: FamilyGroupMessage): Promise<boolean> {
-    const c = this.conns.get(roomId);
-    if (!this.isEncryptionReady(c)) return false;
-    if (await this.chatFailClosed(roomId)) return false;
-    try {
-      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'family_group');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -4368,10 +4336,9 @@ export class P2PManager {
             if (fr._t === 'family_round') this.familyRoundCb?.(c.roomId, fr);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'family_group') {
-          try {
-            const fg = JSON.parse(text) as FamilyGroupMessage;
-            if (fg._t === 'family_group') this.familyGroupCb?.(c.roomId, fg);
-          } catch { /* ignorieren */ }
+          // Rückgebaute Sorte (Aras 1039b): ein noch nicht aktualisiertes Gerät
+          // kann diesen Umschlag weiter schicken. Still verwerfen — nur nicht
+          // durchfallen lassen, sonst landete er als roher Text im Chat.
         } else if (msg.t === 'task_invite') {
           try {
             const invite = JSON.parse(text) as TaskInviteMessage;

@@ -796,49 +796,31 @@ SMOKE_TESTS=(
   # Gegenprobe vor dem Eintragen: Roh-Stueckgroesse nicht mehr durch 3 teilbar
   # → 3 rot; Wiederaufnahme fest auf 0 → 3 rot; Teil-Ablegen entfernt → 4 rot.
   tests/chat-file-transfer.smoke.mjs
-  # CHAT — Familien-Gruppe haengt am normalen Gruppen-Pfad: die zentrale
-  # Raum-Kennungs-Weiche (room-id.ts) muss `fg-…` als Gruppen-Raum erkennen,
-  # sonst hat der Familien-Chat weder Verlauf noch Verbindung noch Versand —
-  # und zwar LEISE (die Karte steht da, der Chat geht auf, nur bleibt nichts).
-  # Prueft Materialisierung + isGroupId + saveHistory/loadHistory fuer fg-.
-  # Gegenprobe vor dem Eintragen: Weiche auf nur-`group-` gedreht → 2 rot.
-  tests/family-group-materialize.smoke.mjs
-  # CHAT — Familien-Gruppe kommt beim MIT-VERWALTER an (882). Der Nachweis
-  # "der Ersteller ist Mit-Verwalter eines meiner Kinder" haengt an der vom KIND
-  # gesendeten Verwalter-Liste (family_round). Die reist auf einer EIGENEN Leitung
-  # und kann NACH der Gruppe eintreffen — dann verwarf der Empfang sie endgueltig
-  # (der Ersteller sendet nur beim eigenen App-Start erneut, der Empfaenger fragt
-  # nie nach), und seit der Haertung 860b sah der zweite Elternteil damit auch den
-  # Familien-Chat nicht. Jetzt wartet so eine Gruppe im Wartetopf und wird
-  # angenommen, sobald die Runde da ist; die Autoritaet bleibt gleich streng.
-  # Prueft Transport-/Ersteller-Bindung, die vier Berechtigungs-Wege, Entfernen nur
-  # per NEUERER Fassung, den Renn-Fall Ende-zu-Ende, dass eine Entfernung WAEHREND
-  # des Wartens sitzt (der wartende Alt-Stand darf die Mitgliedschaft nicht
-  # wiederbeleben), die Grenzen des Wartetopfs (kein Fluten, Deckel, Verfall) und
-  # die Loesch-Notiz. Dazu 882c: wo der Nachweis NIE entstehen kann (Kind dauerhaft
-  # offline; eingeladenes Mitglied ohne eigene Verknuepfung zum Kind), entscheidet
-  # der MENSCH ueber das bestehende Zustimmungs-Gate (share-consent.ts) — vor dem Ja
-  # ist die Familie nirgends, ein Nein sperrt den Nachweis-Weg NICHT aus, und eine
-  # Entfernung bzw. ein spaeter eintreffender Nachweis raeumt die offene Frage weg.
-  # Gegenproben vor dem Eintragen: Wartetopf raus (= alter Zustand) → 8 rot;
-  # Mit-Verwalter-Nachweis aus der Berechtigung → 6 rot; Transport-/Ersteller-Bindung
-  # raus → 3 rot; wartender Stand wird nicht mehr ueberholt → 5 rot; aelterer Stand
-  # legt sich ueber den neueren → 1 rot; Verfalls-Frist aus → 1 rot; Frage raus
-  # (ask->drop) → 14 rot; Mitgliedschaft als Vorbedingung der Frage raus → 3 rot;
-  # Wartetopf-Grenze raus → 2 rot; Share-isKnown auf false → 2 rot; Annehmen
-  # uebernimmt nichts → 1 rot.
-  tests/family-group-hold.smoke.mjs
+  # CHAT — Familien-Rueckbau mit Bestandsschutz (1039f, Aras 1039b): es gibt
+  # keine automatisch gebildete Familien-Gruppe mehr, bestehende Familien laufen
+  # als NORMALE Gruppen weiter und behalten dabei ihre Kennung (`fg-…`). Zwei
+  # Bruecharten, beide leise: (a) die Umstellung greift nicht — dann steht die
+  # Karte weiter gesperrt da (kein Umbenennen, keine Mitglieder, kein Verlassen)
+  # oder fehlt auf einem Geraet, das den Kreis nie geoeffnet hatte, ganz;
+  # (b) die zentrale Raum-Kennungs-Weiche (room-id.ts) erkennt `fg-…` nicht mehr
+  # als Gruppen-Raum — dann hat die migrierte Gruppe weder Verlauf noch
+  # Verbindung noch Versand, waehrend die Karte weiter dasteht und der Chat
+  # aufgeht. Prueft beides plus das Abraeumen der Alt-Speicher (Datensaetze,
+  # Wartetopf, Sende-Warteschlangen, offene Aufnahme-Frage) und Idempotenz.
+  # Gegenproben vor dem Eintragen: System-Marke bleibt stehen → 1 rot;
+  # Datensatz ohne Karte wird nicht angelegt → 9 rot; Alt-Speicher bleibt
+  # liegen → 3 rot; Weiche auf nur-`group-` gedreht → 6 rot.
+  tests/family-group-migrate.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
-  # lokalen Gruppen-Verlauf ab — ein aus der Gruppe/Familie ENTFERNTES Mitglied
-  # konnte weiter in den Verlauf aller anderen schreiben, solange seine
-  # 1:1-Leitung stand (der group_event-Pfad prueft Rechte, group_msg pruefte
-  # nichts). isGroupMessageSenderAuthorized gated jetzt mit Transport-Bindung
+  # lokalen Gruppen-Verlauf ab — ein aus der Gruppe ENTFERNTES Mitglied konnte
+  # weiter in den Verlauf aller anderen schreiben, solange seine 1:1-Leitung
+  # stand (der group_event-Pfad prueft Rechte, group_msg pruefte nichts).
+  # isGroupMessageSenderAuthorized gated jetzt mit Transport-Bindung
   # (senderDeviceId == verifizierter Pair-Peer, exakt) UND Mitgliedschaft gegen
-  # die autoritative Liste (bekannte Gruppe: loadGroupMembers bzw.
-  # getFamilyGroup().members) oder — bei unbekannter Gruppe — die mitgelieferte
-  # Liste (Bootstrap). Gegenprobe vor dem Eintragen: Funktion auf `return true`
-  # verkuerzt → 7 rot.
+  # die autoritative Liste (bekannte Gruppe: loadGroupMembers) oder — bei
+  # unbekannter Gruppe — die mitgelieferte Liste (Bootstrap).
+  # Gegenprobe vor dem Eintragen: Funktion auf `return true` verkuerzt → 7 rot.
   tests/group-message-guard.smoke.mjs
   # CHAT — Rueckholung des Verlaufs beim Kontakt (901). Vier Dinge duerfen hier
   # NIE verrutschen: (a) ohne ausdrueckliches "Ja" geht nichts raus und ein "Nein"

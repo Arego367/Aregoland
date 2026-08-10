@@ -87,7 +87,7 @@ const CONTENT_SENDS = [
   'sendMoment', 'sendMomentReact', 'sendMomentComment',
   // Familien-/Gruppen-Inhalte (11.x) — je eigene Outbox
   'sendPocketMoneyConfig', 'sendPocketMoneyEntry', 'sendPocketMoneyRequest',
-  'sendFamilyReward', 'sendFamilyRound', 'sendFamilyGroup', 'sendGroupAreaConfig',
+  'sendFamilyReward', 'sendFamilyRound', 'sendGroupAreaConfig',
   'sendPinboard', 'sendBringList', 'sendShoppingList', 'sendPoll',
   'sendCostItem', 'sendBudgetItem', 'sendAttachment',
   // Profil/Geräte-Liste — Nachlieferung ist der Neu-Versand bei jedem 'connected'

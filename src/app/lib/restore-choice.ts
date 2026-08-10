@@ -145,7 +145,6 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "allow_links",
       "link_safety",
       "blocked",
-      "family_group",
       "nest_placement",
       "cloud_folder_secret",
       "space_folder_secret",

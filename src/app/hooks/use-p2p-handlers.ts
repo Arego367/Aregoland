@@ -139,13 +139,10 @@ import { applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers,
 import { applyReceivedPoll, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { applyReceivedCostItem, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
-import { gateIncomingShare, registerShareHandler, isSenderMyGuardian, shareIdOf, removePendingShare, reconcilePendingShares } from "@/app/lib/share-consent";
+import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/app/lib/share-consent";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
-import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
-import { applyIncomingFamilyGroup, loadFamilyGroupPending, removeFamilyGroupPending, getFamilyGroup, deleteFamilyGroup, holdFamilyGroup, dropHeldFamilyGroupUpTo, releaseHeldFamilyGroups, familyGroupShareHandler, type FamilyGroup, type FamilyGroupSharePayload } from "@/app/lib/family-group";
-import { decideIncomingFamilyGroup, type FamilyGroupDecision } from "@/app/lib/family-group-gate";
-import { isFamilyGroupRoomId } from "@/app/lib/room-id";
+import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
 import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
@@ -300,12 +297,6 @@ registerShareHandler("task_list", {
     handleTaskListInvite(d.msg, me.deviceId, me.displayName, d.peerId);
   },
 });
-// 882c: Aufnahme in eine Familien-Gruppe, wenn der Mit-Verwalter-Nachweis fehlt.
-// `isKnown`/`apply` liegen bei der Familien-Gruppe selbst (family-group.ts), damit
-// Empfang und Test dieselbe Definition benutzen. Kein `onDecline`: ein Nein ist
-// rein lokal, der Ersteller erfährt nichts (er darf mich später erneut aufnehmen,
-// und der Nachweis-Weg bleibt davon unberührt).
-registerShareHandler("family_group", familyGroupShareHandler);
 registerShareHandler("calendar", {
   isKnown: (p) => {
     const eventId = (p as { invite: { eventId: string } }).invite.eventId;
@@ -986,18 +977,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
-    // Familien-Gruppen (11.15) — pro Peer-Room nachreichen (nur der Ersteller).
-    async function flushPendingFamilyGroup(roomId: string) {
-      const items = loadFamilyGroupPending(roomId);
-      for (const group of items) {
-        const me = loadIdentity();
-        if (!me) return;
-        const ok = await manager.sendFamilyGroup(roomId, { _t: 'family_group', senderDeviceId: me.deviceId, group });
-        if (ok) removeFamilyGroupPending(roomId, group);
-        else break;
-      }
-    }
-
     // Räume-Aufgaben-Outbox (1158a) — pro Peer-Room nachreichen
     async function flushPendingRoomTasks(roomId: string) {
       const items = loadRoomTaskPending(roomId);
@@ -1377,7 +1356,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         .then(() => flushPendingMoments(roomId))
         .then(() => flushPendingPocketMoney(roomId))
         .then(() => flushPendingFamilyRound(roomId))
-        .then(() => flushPendingFamilyGroup(roomId))
         .then(() => flushPendingGroupAreas(roomId))
         .then(() => flushPendingPinboard(roomId))
         .then(() => flushPendingBring(roomId))
@@ -2171,105 +2149,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       applyIncomingFamilyRound(msg.round);
     });
 
-    // Familien-Gruppe (11.15) empfangen. Die ganze Entscheidung liegt in der
-    // reinen Funktion `decideIncomingFamilyGroup` (family-group-gate.ts, dort
-    // steht auch die Begründung jeder Prüfung) — hier wird sie nur mit dem
-    // lokalen Stand gefüttert und ihr Urteil ausgeführt. Dieselbe Funktion
-    // bewertet später den Wartetopf neu, damit Erst-Empfang und Nachzügler
-    // garantiert nach denselben Regeln laufen.
-    const familyGroupCheck = (group: FamilyGroup, senderDeviceId: string, transportPeer: string | null): FamilyGroupDecision => {
-      const me = loadIdentity();
-      if (!me) return { verdict: "drop", authentic: false, iAmMember: false, proofPossible: false };
-      const local = getFamilyGroup(group.id);
-      return decideIncomingFamilyGroup({
-        group,
-        localGroup: local ? { creatorId: local.creatorId, updatedAt: local.updatedAt } : null,
-        myDeviceId: me.deviceId,
-        senderDeviceId,
-        transportPeer,
-        iAmChild: isChildAccount(),
-        myGuardianIds: getVerwalter(),
-        isMyChild: (deviceId) => isMyChild(deviceId),
-        guardiansOfChild: (childId) => getFamilyRound(childId)?.guardianIds ?? [],
-        bound: (claimedId, deviceId) => isSenderAccountBound(claimedId, deviceId),
-      });
-    };
-
-    manager.onFamilyGroup((roomId, msg) => {
-      if (!msg?.group) return;
-      const me = loadIdentity();
-      if (!me) return;
-      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      const group = msg.group;
-      const shareId = shareIdOf("family_group", group.id);
-      const { verdict, authentic, iAmMember, proofPossible } = familyGroupCheck(group, msg.senderDeviceId, peerId);
-      if (verdict === "apply") {
-        applyIncomingFamilyGroup(group);
-        // Der Nachweis liegt vor → eine noch offene Frage ist gegenstandslos.
-        removePendingShare(shareId);
-      } else if (verdict === "remove") {
-        // Ich war Mitglied, bin es in dieser NEUEREN (autorisierten) Fassung nicht mehr →
-        // entfernt: Gruppe lokal fallen lassen (fällt aus meinem Publikum) + Lösch-Notiz an
-        // meine eigenen Geräte.
-        deleteFamilyGroup(group.id);
-      } else if (verdict === "ask") {
-        // 882c: Der Nachweis fehlt → der MENSCH entscheidet, über dasselbe
-        // Zustimmungs-Gate wie jedes andere Teilen (864). Parallel wandert die
-        // Gruppe in den Wartetopf, WENN der Nachweis noch entstehen kann: kommt
-        // er, heilt es still — auch nach einem versehentlichen Nein (die
-        // Ablehn-Notiz gilt nur für die Frage, nie für den Nachweis-Weg).
-        if (proofPossible) holdFamilyGroup(group, msg.senderDeviceId);
-        const payload: FamilyGroupSharePayload = { group, senderDeviceId: msg.senderDeviceId };
-        if (gateIncomingShare({
-          kind: 'family_group',
-          objectId: group.id,
-          fromDeviceId: msg.senderDeviceId,
-          peerId,
-          title: group.name ?? '',
-          payload,
-        }) === 'apply') {
-          applyIncomingFamilyGroup(group);
-          dropHeldFamilyGroupUpTo(group.id, group.updatedAt);
-        }
-      }
-      if (verdict !== "ask" && authentic) {
-        // Jeder ECHTE Stand des Erstellers überholt einen älteren wartenden — auch
-        // der, der mich aus der Gruppe nimmt, und auch einer, der mangels Nachweis
-        // gerade nichts bewirkt. Sonst könnte der Wartetopf später eine
-        // zurückgenommene Mitgliedschaft wiederbeleben.
-        dropHeldFamilyGroupUpTo(group.id, group.updatedAt);
-        // Und er überholt eine noch offene Frage: bin ich in dieser echten Fassung
-        // kein Mitglied (mehr), ist die Aufnahme gegenstandslos — die Frage muss
-        // weg, sonst nimmt jemand später eine längst zurückgenommene an. Ohne
-        // Ablehn-Notiz: eine spätere echte Aufnahme darf wieder fragen.
-        if (!iAmMember) removePendingShare(shareId);
-      }
-    });
-
-    // 882: Wartetopf neu bewerten. Auslöser ist neues Nachweis-Material — eine
-    // eingetroffene Familien-Runde (`family_round`, P2P vom Kind ODER vom eigenen
-    // Zweitgerät über den Sync-Topf; beide Wege feuern dieses Ereignis). Damit
-    // heilt der Rennfall von selbst: kam die Gruppe VOR der Runde, wird sie
-    // angenommen, sobald die Runde da ist — ohne dass der Ersteller sie erneut
-    // schicken müsste (das täte er erst beim nächsten eigenen App-Start).
-    const releaseHeldFamilyGroupsNow = () => {
-      // Ohne Identität ist keine Autoritäts-Prüfung möglich — dann NICHT bewerten
-      // (sonst fiele der ganze Topf als „nicht berechtigt" heraus).
-      if (!loadIdentity()) return;
-      const applied = releaseHeldFamilyGroups((held) => {
-        // Transport-Peer: der beim Empfang verifizierte Absender. Die Prüfung
-        // selbst lief damals live; jetzt zählt nur noch die Autorität.
-        const { verdict, proofPossible } = familyGroupCheck(held.group, held.senderDeviceId, held.senderDeviceId);
-        if (verdict === "apply") return "apply";
-        // Weiter warten nur, solange der Nachweis überhaupt noch kommen kann.
-        return verdict === "ask" && proofPossible ? "keep" : "drop";
-      });
-      // 882c: Der Nachweis kam doch noch → eine offene Aufnahme-Frage ist
-      // gegenstandslos und verschwindet von selbst (die Familie ist jetzt bekannt).
-      if (applied > 0) reconcilePendingShares();
-    };
-    window.addEventListener(FAMILY_ROUND_EVENT, releaseHeldFamilyGroupsNow);
-
     // Absender-Bindung: die im Paket behauptete Mitglieds-ID muss KONTO-weit
     // zum verifizierten Peer der Transport-Pair-Room gehören (Zweitgerät
     // spricht legitim für den Erstgeräte-Eintrag) — sonst könnte ein Mitglied
@@ -2432,48 +2311,26 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = loadIdentity();
       if (!me) return;
       // `group_file_start` validiert die groupId nicht (anders als `group_msg`,
-      // das sie im Dispatch erzwingt). Ein Paket ohne groupId ließe die
-      // Sorten-Weiche `isFamilyGroupRoomId(undefined)` unten werfen — früh raus.
+      // das sie im Dispatch erzwingt) — ein Paket ohne Gruppe früh raus.
       if (!msg.groupId) return;
 
       // 860: Absender-Mitgliedschaft durchsetzen, BEVOR irgendetwas gespeichert
       // wird (Meta, Mitglieder-Bootstrap, Kontaktname, Verlauf). Ein aus der
-      // Gruppe/Familie entferntes Mitglied darf nicht länger in den Verlauf aller
+      // Gruppe entferntes Mitglied darf nicht länger in den Verlauf aller
       // anderen schreiben, nur weil seine 1:1-Leitung noch steht. Gilt für
       // `group_msg` wie `group_file` (beide laufen durch diesen Rückruf).
       //
-      // Autoritative Mitgliederliste je Sorte — NICHT der (nur beim Kreis-Screen
-      // materialisierte) `loadGroupMembers`-Spiegel für Familien-Gruppen, sonst
-      // würde eine veraltete Projektion ein frisch aufgenommenes Familien-
-      // Mitglied fälschlich abweisen:
-      //   - normale `group-`: `loadGroupMembers` (live über `onGroupEvent`),
-      //     exakte Geräte-Zuordnung wie dort;
-      //   - Familien-`fg-`: `getFamilyGroup().members` (live über `onFamilyGroup`),
-      //     konto-gebundene Zuordnung (`isSenderAccountBound`) wie dort — ein
-      //     Zweitgerät spricht legitim für den kanonischen Mitglieder-Eintrag.
-      // Die Bootstrap-Ausnahme (unbekannte Gruppe bringt ihre Mitgliederliste
-      // selbst mit) steckt in `isGroupMessageSenderAuthorized` — sie gilt aber NUR
-      // für normale `group-`. Familien-`fg-` verbieten den Bootstrap (860b):
-      // ihre Mitgliedschaft wird einzig über die autoritative `getFamilyGroup`-
-      // Liste (Pfad `onFamilyGroup`, gated) gelernt, NIE aus einer Chat-Nachricht.
-      // Sonst schriebe ein entferntes Ex-Mitglied bei einem Empfänger, dessen
-      // fg-Autorität (noch) leer ist, dauerhaft weiter (die mitgelieferte Liste
-      // ist absender-kontrolliert; ein per Chat gebootstrappter fg-Eintrag wäre
-      // ohnehin eine hohle Hülle ohne Momente-Publikum/Verwalter-Auflösung). Leere
-      // fg-Autorität → fail-closed verwerfen; heilt sich, sobald `onFamilyGroup`
-      // die Familie bringt — dann trägt die Autorität und der reguläre Bootstrap
-      // unten legt die Karte an.
-      const isFamilyGroup = isFamilyGroupRoomId(msg.groupId);
-      const priorMembers = isFamilyGroup
-        ? (getFamilyGroup(msg.groupId)?.members ?? [])
-        : loadGroupMembers(msg.groupId);
+      // Autoritative Mitgliederliste ist `loadGroupMembers` (live über
+      // `onGroupEvent`), exakte Geräte-Zuordnung wie dort. Die Bootstrap-Ausnahme
+      // (unbekannte Gruppe bringt ihre Mitgliederliste selbst mit) steckt in
+      // `isGroupMessageSenderAuthorized`. Seit dem Familien-Rückbau (Aras 1039b)
+      // gibt es hier nur noch EINE Sorte: die früheren Familien sind normale
+      // Gruppen mit derselben Autorität (`family-group-migrate.ts`).
       if (!isGroupMessageSenderAuthorized({
         transportPeer: getPeerIdFromRoomId(connRoomId, me.deviceId),
         senderDeviceId: msg.senderDeviceId,
-        priorMembers,
+        priorMembers: loadGroupMembers(msg.groupId),
         broughtMembers: msg.members,
-        matches: isFamilyGroup ? isSenderAccountBound : undefined,
-        allowBootstrap: !isFamilyGroup,
       })) return;
 
       if (msg.groupMeta && !loadGroupMeta(msg.groupId)) {
@@ -3533,11 +3390,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // anstoßen; danach zieht der Flush noch unverbundene Pending-Rooms aktiv hoch.
     const initialFlushTimer = setTimeout(() => {
       void flushAllPending();
-      // 882: Beim Start EINMAL den Familien-Gruppen-Wartetopf bewerten. Die Runde,
-      // die den Nachweis bringt, kann in einer FRÜHEREN Sitzung eingetroffen sein
-      // (oder während des Starts über den Geräte-Abgleich) — ohne diesen Durchgang
-      // läge die wartende Gruppe bis zur nächsten Runde herum.
-      releaseHeldFamilyGroupsNow();
     }, 4000);
 
     // Der Tap auf eine Benachrichtigung (nativ wie Service Worker) läuft NICHT
@@ -3556,7 +3408,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
-      window.removeEventListener(FAMILY_ROUND_EVENT, releaseHeldFamilyGroupsNow);
       clearTimeout(initialFlushTimer);
       manager.disconnectAll();
     };

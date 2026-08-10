@@ -3,7 +3,7 @@
 // Vorbestehender Befund aller Gruppen-Chats (`group-` wie `fg-`): Der
 // group_msg-/group_file-Empfang (`onGroupMessage`, use-p2p-handlers.ts) legte
 // eingehende Pakete UNGEPRÜFT im lokalen Gruppen-Verlauf ab — er sah nur die
-// mitgeführte groupId. Ein aus der Gruppe/Familie ENTFERNTES Mitglied konnte
+// mitgeführte groupId. Ein aus der Gruppe ENTFERNTES Mitglied konnte
 // darum weiter in den Verlauf aller anderen schreiben, solange seine
 // 1:1-Pair-Leitungen standen. (Der group_event-Pfad prüft Rechte, der
 // group_msg-Pfad prüfte nichts.)
@@ -12,10 +12,12 @@
 // Empfang mit zwei Riegeln — Transport-Bindung (senderDeviceId == verifizierter
 // Pair-Room-Peer, exakt) UND Mitgliedschaft gegen die AUTORITATIVE Liste
 // (bekannte Gruppe) bzw. die mitgelieferte Liste (Bootstrap unbekannter
-// Gruppen). Der Aufrufer wählt Autorität + Zuordnung je Sorte: normale Gruppe →
-// loadGroupMembers + exakte Geräte-Gleichheit; Familien-Gruppe →
-// getFamilyGroup().members + konto-gebundene Zuordnung (isSenderAccountBound),
-// damit ein Zweitgerät für den kanonischen Mitglieder-Eintrag sprechen darf.
+// Gruppen). Der Aufrufer waehlt Autoritaet + Zuordnung: heute loadGroupMembers
+// + exakte Geraete-Gleichheit. Beide Stellschrauben bleiben geprueft, weil die
+// Funktion sie anbietet — eine konto-gebundene Zuordnung (`matches`) laesst ein
+// Zweitgeraet fuer den kanonischen Mitglieder-Eintrag sprechen, und ein
+// gesperrter Bootstrap (`allowBootstrap:false`) laesst eine leere Autoritaet
+// fail-closed verwerfen, statt der absender-kontrollierten Liste zu glauben.
 //
 // Gegenprobe (rot ohne den Fix):
 //  - In group-message-guard.ts die Funktion auf `return true` verkürzen →
@@ -23,10 +25,10 @@
 //  - Nur die Transport-Bindung entfernen (transportPeer-Vergleich streichen) →
 //    Test 3 wird rot.
 //  - `matches` fest auf exakte Gleichheit zwingen (Konto-Bindung ignorieren) →
-//    der fg-Mehrgerät-Test 10 wird rot (Zweitgerät verworfen).
+//    der Mehrgeraet-Test 10 wird rot (Zweitgeraet verworfen).
 //  - Den allowBootstrap-Riegel entfernen (`if (args.allowBootstrap === false)
-//    return false;` streichen) → Test 12 wird rot (fg-Bootstrap wieder
-//    fälschlich akzeptiert — die 860b-Härtung).
+//    return false;` streichen) → Test 12 wird rot (gesperrter Bootstrap wieder
+//    faelschlich akzeptiert).
 //
 // Lauf:  npx tsx tests/group-message-guard.smoke.mjs
 
@@ -54,7 +56,7 @@ const mem = (deviceId, role = "member") => ({ deviceId, displayName: deviceId, r
 const peerId = (room, myId) =>
   !myId || !room.includes(":") ? null : room.split(":").find((p) => p !== myId) ?? null;
 
-// Stub für isSenderAccountBound (Familien-Zuordnung): Geräte mit gleichem
+// Stub für isSenderAccountBound (konto-gebundene Zuordnung): Geräte mit gleichem
 // Konto-Kürzel gehören derselben Person; sonst exakte Gleichheit.
 const ACCOUNT = { [ALICE]: "A", [ALICE2]: "A", [BOB]: "B", [MALLORY]: "M", [ME]: "ME" };
 const accountBound = (a, b) => a === b || (!!ACCOUNT[a] && ACCOUNT[a] === ACCOUNT[b]);
@@ -138,13 +140,13 @@ ok(
   }) === false,
 );
 
-// ── Familien-Gruppen (fg-): Autorität = getFamilyGroup().members, Zuordnung ──
-// konto-gebunden (matches = isSenderAccountBound-Stub). Mitglieder-Einträge
-// tragen die kanonische Geräte-ID; gesendet wird auch mal vom Zweitgerät.
+// ── Konto-gebundene Zuordnung (matches = isSenderAccountBound-Stub) ─────────
+// Mitglieder-Eintraege tragen die kanonische Geraete-ID; gesendet wird auch mal
+// vom Zweitgeraet desselben Kontos.
 
-// ── 8) fg: kanonisches Mitglied darf schreiben ──────────────────────────────
+// ── 8) kanonisches Mitglied darf schreiben ─────────────────────────────────
 ok(
-  "fg-Gruppe: kanonisches Mitglied darf schreiben",
+  "Konto-Bindung: kanonisches Mitglied darf schreiben",
   isGroupMessageSenderAuthorized({
     transportPeer: peerId(`${ME}:${ALICE}`, ME),
     senderDeviceId: ALICE,
@@ -153,9 +155,9 @@ ok(
   }) === true,
 );
 
-// ── 9) fg: Ex-Mitglied (nicht in Autorität, kein Konto-Bezug) → verworfen ───
+// ── 9) Ex-Mitglied (nicht in Autoritaet, kein Konto-Bezug) → verworfen ─────
 ok(
-  "fg-Gruppe: entferntes Familien-Mitglied wird verworfen",
+  "Konto-Bindung: entferntes Mitglied wird verworfen",
   isGroupMessageSenderAuthorized({
     transportPeer: peerId(`${ME}:${MALLORY}`, ME),
     senderDeviceId: MALLORY,
@@ -165,11 +167,11 @@ ok(
   }) === false,
 );
 
-// ── 10) fg: Zweitgerät desselben Kontos spricht fürs kanonische Mitglied ────
+// ── 10) Zweitgeraet desselben Kontos spricht fuers kanonische Mitglied ─────
 // Alice steht als ALICE im Spiegel, sendet aber von ihrem Zweitgerät ALICE2.
 // Ohne Konto-Bindung (nur exakt) würde das legitime Zweitgerät verworfen.
 ok(
-  "fg-Gruppe: Zweitgerät desselben Kontos wird akzeptiert (Konto-Bindung)",
+  "Konto-Bindung: Zweitgerät desselben Kontos wird akzeptiert",
   isGroupMessageSenderAuthorized({
     transportPeer: peerId(`${ME}:${ALICE2}`, ME), // echte Leitung = Zweitgerät
     senderDeviceId: ALICE2,
@@ -178,9 +180,9 @@ ok(
   }) === true,
 );
 
-// ── 11) fg: Fremdes Zweitgerät ohne Konto-Bezug → verworfen ─────────────────
+// ── 11) Fremdes Geraet ohne Konto-Bezug → verworfen ────────────────────────
 ok(
-  "fg-Gruppe: fremdes Gerät ohne Konto-Bezug wird verworfen",
+  "Konto-Bindung: fremdes Gerät ohne Konto-Bezug wird verworfen",
   isGroupMessageSenderAuthorized({
     transportPeer: peerId(`${ME}:${MALLORY}`, ME),
     senderDeviceId: MALLORY,
@@ -189,41 +191,41 @@ ok(
   }) === false,
 );
 
-// ── 12) fg-Bootstrap VERBOTEN (860b): leere fg-Autorität → verworfen, auch mit
-// mitgelieferter Liste. fg-Mitgliedschaft kommt NUR aus getFamilyGroup (Pfad
-// onFamilyGroup), nie aus der Chat-Nachricht — sonst schriebe ein entferntes
-// Ex-Mitglied bei einem Empfänger ohne gefüllte fg-Autorität dauerhaft weiter.
-// Der Aufrufer (use-p2p-handlers) setzt für fg- `allowBootstrap:false`.
+// ── 12) Gesperrter Bootstrap (860b): leere Autoritaet → verworfen, auch mit
+// mitgelieferter Liste. Der Riegel ist fuer jeden Aufrufer da, dessen
+// Mitgliedschaft NUR aus einer eigenen autoritativen Quelle kommen darf — sonst
+// schriebe ein entferntes Ex-Mitglied bei einem Empfaenger mit noch leerer
+// Autoritaet dauerhaft weiter (die mitgelieferte Liste ist absender-kontrolliert).
 ok(
   "fg-Bootstrap verboten: leere Autorität wird verworfen (allowBootstrap:false)",
   isGroupMessageSenderAuthorized({
     transportPeer: peerId(`${ME}:${ALICE2}`, ME),
     senderDeviceId: ALICE2,
-    priorMembers: [], // Familie (noch) unbekannt → keine Autorität
+    priorMembers: [], // Gruppe (noch) unbekannt → keine Autorität
     broughtMembers: [mem(ALICE, "admin"), mem(ME)], // Selbst-Auskunft wird IGNORIERT
     matches: accountBound,
     allowBootstrap: false,
   }) === false,
 );
 
-// ── 13) fg bekannt: allowBootstrap:false ändert NICHTS, solange die Autorität
-// (getFamilyGroup) gefüllt ist — der Riegel trifft nur den Leer-/Bootstrap-Fall,
-// nicht den Normalbetrieb einer bekannten Familie. Zweitgerät kommt durch.
+// ── 13) Bekannte Gruppe: allowBootstrap:false aendert NICHTS, solange die
+// Autoritaet gefuellt ist — der Riegel trifft nur den Leer-/Bootstrap-Fall,
+// nicht den Normalbetrieb. Zweitgeraet kommt durch.
 ok(
-  "fg bekannt: gefüllte Autorität trägt trotz allowBootstrap:false",
+  "bekannte Gruppe: gefüllte Autorität trägt trotz allowBootstrap:false",
   isGroupMessageSenderAuthorized({
     transportPeer: peerId(`${ME}:${ALICE2}`, ME),
     senderDeviceId: ALICE2,
-    priorMembers: [mem(ALICE, "admin"), mem(ME)], // Familie bekannt → Autorität da
+    priorMembers: [mem(ALICE, "admin"), mem(ME)], // Gruppe bekannt → Autorität da
     broughtMembers: [mem(ALICE, "admin"), mem(ME)],
     matches: accountBound,
     allowBootstrap: false,
   }) === true,
 );
 
-// ── 14) Normale Gruppe: Bootstrap bleibt erlaubt (allowBootstrap default/true) —
-// die 860b-Härtung gilt NUR für fg-, normale Gruppen lernen sich weiter per
-// Erst-Nachricht (loadGroupMembers ist server-blind, kein anderer Lern-Pfad).
+// ── 14) Normale Gruppe: Bootstrap bleibt erlaubt (allowBootstrap default/true).
+// So laeuft der heutige Empfang: Gruppen lernen sich per Erst-Nachricht
+// (loadGroupMembers ist server-blind, es gibt keinen anderen Lern-Pfad).
 ok(
   "normale Gruppe: Bootstrap bleibt erlaubt (allowBootstrap:true)",
   isGroupMessageSenderAuthorized({

@@ -68,8 +68,7 @@ import {
 } from "@/app/lib/group-budget";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
 import { familyRewardBalance, todayLocalDay as familyRewardToday, FAMILY_REWARD_EVENT } from "@/app/lib/family-rewards";
-import { FAMILY_GROUP_EVENT } from "@/app/lib/family-group";
-import { materializeFamilyGroups, isFamilyGroup } from "@/app/lib/family-group-materialize";
+import { isLegacyFamilyGroupId } from "@/app/lib/room-id";
 import {
   GROUP_AREAS_EVENT,
   visibleGroupAreas,
@@ -255,21 +254,18 @@ interface KreisScreenProps {
 }
 
 /**
- * Gruppen-Chats aufgeteilt: normale Gruppen (für die Kreis-Zuordnung) vs.
- * Safe-Space-Räume (System-Gruppen, je Kind-Id) — erkannt am `system`-Flag
- * der Gruppen-Meta. Safe-Space-Räume hängen NICHT in den Kreis-Listen,
- * sondern nur an der Kind-Karte.
+ * Alle Gruppen-Chats des Kreises. Ausgenommen sind allein System-Gruppen
+ * (Alt-Bestände des früheren Safe-Space-Raums, erkannt am `system`-Flag der
+ * Gruppen-Meta) — die werden nicht mehr erzeugt.
  */
 function loadKreisGroupChats(): PersistedChat[] {
   const groupChats: PersistedChat[] = [];
   for (const c of loadPersistedChats()) {
     if (!c.isGroup) continue;
-    // Familien-Gruppen (11.15) sind seit 757l reguläre Gruppen-Karten und bleiben
-    // in der Liste. Andere System-Gruppen (Alt-Bestände des früheren Safe-Space)
-    // gehören nicht hierher — sie werden nicht mehr erzeugt und beim Start
-    // aufgeräumt; dieser Filter fängt noch nicht abgebaute Reste ab.
-    const meta = loadGroupMeta(c.id);
-    if (meta?.system && meta.system.kind !== "family") continue;
+    // System-Gruppen (Alt-Bestände des früheren Safe-Space) gehören nicht
+    // hierher — sie werden nicht mehr erzeugt und beim Start aufgeräumt; dieser
+    // Filter fängt noch nicht abgebaute Reste ab.
+    if (loadGroupMeta(c.id)?.system) continue;
     groupChats.push(c);
   }
   return groupChats;
@@ -326,7 +322,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
     window.addEventListener(POCKET_MONEY_EVENT, refresh);
     window.addEventListener(FAMILY_ROUND_EVENT, refresh);
-    window.addEventListener(FAMILY_GROUP_EVENT, refresh);
     window.addEventListener(GROUP_AREAS_EVENT, refresh);
     window.addEventListener(PINBOARD_EVENT, refresh);
     window.addEventListener(BRING_EVENT, refresh);
@@ -347,7 +342,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
       window.removeEventListener(POCKET_MONEY_EVENT, refresh);
       window.removeEventListener(FAMILY_ROUND_EVENT, refresh);
-      window.removeEventListener(FAMILY_GROUP_EVENT, refresh);
       window.removeEventListener(GROUP_AREAS_EVENT, refresh);
       window.removeEventListener(PINBOARD_EVENT, refresh);
       window.removeEventListener(BRING_EVENT, refresh);
@@ -357,25 +351,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(ATTACHMENT_EVENT, refresh);
     };
   }, []);
-
-  // Familien-Gruppen (11.15) als reguläre Gruppen-Karten spiegeln (757l Teil 2):
-  // einmal beim Öffnen und immer, wenn sich die Familien-Zusammensetzung ändert.
-  // materialize schreibt PersistedChat + GroupMeta(family) + Mitglieder und löst
-  // dabei „group-members-changed" aus → der Snapshot-Refresh oben zieht die frisch
-  // projizierte Familien-Karte nach. Bewusst NICHT im loadSnapshot/refresh selbst
-  // (das lauscht auf group-members-changed → Endlosschleife).
-  useEffect(() => {
-    const dev = identity?.deviceId;
-    if (!dev) return;
-    const project = () => { materializeFamilyGroups(dev, resolveSenderDisplayName, ownDisplayName(), (creatorName) => t("kreis.familyOf", { name: creatorName })); };
-    project();
-    window.addEventListener(FAMILY_GROUP_EVENT, project);
-    window.addEventListener("aregoland-linked-children-updated", project);
-    return () => {
-      window.removeEventListener(FAMILY_GROUP_EVENT, project);
-      window.removeEventListener("aregoland-linked-children-updated", project);
-    };
-  }, [identity?.deviceId, t]);
 
   /** Alle Geräte einer Person (inkl. der Kennung selbst). */
   const devicesOfPerson = useCallback((id: string): string[] => {
@@ -621,12 +596,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       const devices = groupMemberDevicesById[chat.id] ?? new Set<string>();
       map[chat.id] = snapshot.moments.filter((m) => {
         if (m.family) {
-          // Familien-Moment (11.15): erscheint in der/den Familien-Karte(n), deren
-          // Mitglied der Autor ist — nach Autor-Zugehörigkeit gefiltert, NICHT nach
-          // Empfängern (ein Kind getrennter Eltern sendet an die Vereinigung mehrerer
-          // Familien; die Karte grenzt allein über ihre Mitglieder-Runde ab). Nie in
-          // einer Nicht-Familien-Gruppe (isFamilyGroup-Sperre) → 609cc bleibt dicht.
-          return isFamilyGroup(chat.id) && devices.has(m.authorDeviceId);
+          // Alt-Bestand: ein früherer Familien-Moment. Er bleibt sichtbar, aber
+          // nur in der Gruppe, in der er entstanden ist — erkannt am Alt-Präfix
+          // der Kennung (`fg-`) und daran, dass der Autor in ihrer Mitglieder-
+          // Runde liegt. Nach Autor-Zugehörigkeit gefiltert, NICHT nach Empfängern
+          // (ein Kind getrennter Eltern sendete an die Vereinigung mehrerer
+          // Familien). Nie in einer anderen Gruppe → 609cc bleibt dicht.
+          return isLegacyFamilyGroupId(chat.id) && devices.has(m.authorDeviceId);
         }
         if (!devices.has(m.authorDeviceId)) return false;
         const recipients = m.recipients ?? [];
@@ -821,18 +797,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   costs: costCount(chat.id) > 0,
                   budget: budgetCount(chat.id) > 0,
                 };
-                // Familien-Karte: Kern-Bereiche standardmäßig sichtbar (Momente +
-                // gemeinsame Runde), damit die Familie ohne „Bereiche verwalten" reich
-                // ist (ersetzt den früheren pro-Kind-Silo) UND ein kind-gesperrtes Kind
-                // seinen ersten Familien-Moment teilen kann — sonst wäre der Momente-
-                // Bereich leer/unsichtbar und die Teilen-Aktion unerreichbar. Rein lokal
-                // (kein synced Config-Schreiben); persönliches Ausblenden sticht weiter.
-                if (isFamilyGroup(chat.id)) {
-                  activity.moments = true;
-                  activity.events = true;
-                  activity.tasks = true;
-                  activity.lists = true;
-                }
                 const memberDevicesWithMe = Array.from(groupMemberDevicesById[chat.id] ?? new Set<string>());
                 const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
                 const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
@@ -871,10 +835,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     sections.push(
                       <GroupMomentsSection key="moments" moments={gMoments} likesBlocked={snapshot.likesBlocked}
                         onOpenMoment={(m) => setMomentView(m)}
-                        /* Familien-Karte: Teilen auch bei aktiver Kind-Sperre erlaubt — die
-                           Familie ist die strengste mögliche Runde (Übernahme aus dem früheren
-                           composeFamily). Sonst nur, wenn Gruppen erlaubt sind. */
-                        canShare={canCreateGroup || isFamilyGroup(chat.id)} onShare={() => setComposeGroup(chat)}
+                        canShare={canCreateGroup} onShare={() => setComposeGroup(chat)}
                         onHide={() => hideArea("moments")} groupName={chat.name} />,
                     );
                   } else if (area === "pinboard") {
@@ -968,8 +929,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     Seit 609cm die Settings-„Familie"-Zeile entfiel, war dies für
                     ein Kind sonst nicht mehr erreichbar (Support #84). */}
                 <AddEntryButton className="mt-2" onClick={onLinkGuardian} label={t("kreis.linkGuardian")} />
-                {/* Gemeinsame Runde + Familien-Momente laufen jetzt über die Familien-
-                    Gruppe oben (757l Teil 2) — der frühere pro-Kind-Teilen-Silo fiel weg. */}
+                {/* Gemeinsame Termine/Aufgaben/Listen und Momente laufen über eine
+                    ganz normale Gruppe (Aras 1039b) — es gibt keine automatisch
+                    gebildete Familien-Gruppe mehr. */}
                 <p className="text-xs text-fg-muted">{t("kreis.childFamilyHint")}</p>
                 {identity && (
                   <div className="rounded-2xl bg-surface-2 border border-line overflow-hidden">
@@ -997,9 +959,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               onToggle={() => setKinderOpen((v) => !v)}
             >
               <div className="p-4 space-y-3">
-                {/* „Kinder"-Sub-Sektion (757l Teil 2): je Kind nur noch Taschengeld +
-                    „Verwalten". Gemeinsame Termine/Aufgaben/Listen, Chat und Momente
-                    laufen jetzt über die Familien-Gruppe oben — kein pro-Kind-Silo mehr. */}
+                {/* „Kinder"-Sub-Sektion: je Kind nur noch Taschengeld + „Verwalten".
+                    Chat, gemeinsame Termine/Aufgaben/Listen und Momente laufen über
+                    eine selbst angelegte Gruppe oben (Aras 1039b). */}
                 <p className="text-xs text-fg-muted">{t("kreis.childrenSubHint")}</p>
                 <div className="space-y-2">
                   {snapshot.children.map((child) => (

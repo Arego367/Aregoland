@@ -26,6 +26,9 @@ export const INTERNAL_CONTROL_TYPES: ReadonlySet<string> = new Set([
   'pocket_money_config', 'pocket_money_entry', 'pocket_money_request',
   'family_reward',
   'family_round',
+  // Rückgebaute Sorte (Aras 1039b): wird nicht mehr gesendet, bleibt aber im Netz
+  // — ein noch nicht aktualisiertes Gerät schickt sie weiter, und sie darf nie als
+  // roher Text in der Unterhaltung landen.
   'family_group',
   'group_areas',
   'pinboard_post',

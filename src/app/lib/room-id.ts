@@ -4,10 +4,10 @@
  *
  * Vorher rieten zwei Stellen unabhängig per String-Präfix (`chats.ts` →
  * `isStorableRoom`, `menschen-group-members.ts` → `isGroupId`) und kannten
- * beide nur `group-` — die Familien-Gruppe (`fg-…`) fiel überall durch: kein
+ * beide nur `group-` — Gruppen mit `fg-`-Kennung fielen überall durch: kein
  * Verlauf, keine Verbindung beim Öffnen, kein Senden. Eine neue Gruppen-Sorte
- * bekommt ihr Präfix HIER und ist damit überall zugleich bekannt; die
- * Erzeuger (`generateGroupId`, `newGroupId`) ziehen dieselben Konstanten.
+ * bekommt ihr Präfix HIER und ist damit überall zugleich bekannt; der Erzeuger
+ * (`generateGroupId`) zieht dieselbe Konstante.
  *
  * Zum Kontrast: eine 1:1-Pair-Room heißt `idA:idB` (mit `:`); ein
  * Gruppen-Raum trägt ein Sorten-Präfix und hat kein `:`.
@@ -17,19 +17,20 @@
 export const GROUP_ROOM_PREFIX = "group-";
 
 /**
- * Präfix der Familien-Gruppen (`family-group.ts` → `newGroupId`). Als reguläre
- * Gruppen-Karte materialisiert (`family-group-materialize.ts`: PersistedChat +
- * GroupMeta(family) + Mitglieder) — der Chat läuft danach über den normalen
- * Gruppen-Pfad (Fanout über die Mitglieder-Pair-Rooms, Verlauf lokal).
+ * Alt-Präfix der früheren Familien-Gruppen. Die Sorte selbst gibt es seit dem
+ * Rückbau (Aras 1039b) nicht mehr — bestehende Familien sind zu NORMALEN Gruppen
+ * geworden (`family-group-migrate.ts`) und behalten dabei ihre Kennung, damit
+ * Chat-Verlauf, Momente und geteilte Inhalte hängen bleiben. Das Präfix wird
+ * darum nicht mehr erzeugt, muss aber weiter als Gruppen-Raum gelten.
  */
-export const FAMILY_GROUP_ROOM_PREFIX = "fg-";
+export const LEGACY_FAMILY_GROUP_ROOM_PREFIX = "fg-";
 
-/** Ist die `roomId` speziell ein Familien-Gruppen-Raum? */
-export function isFamilyGroupRoomId(roomId: string): boolean {
-  return roomId.startsWith(FAMILY_GROUP_ROOM_PREFIX);
+/** Trägt die Id das Alt-Präfix einer zur normalen Gruppe gewordenen Familie? */
+export function isLegacyFamilyGroupId(id: string): boolean {
+  return id.startsWith(LEGACY_FAMILY_GROUP_ROOM_PREFIX);
 }
 
 /** Ist die `roomId` ein Gruppen-Raum (gleich welcher Sorte)? */
 export function isGroupRoomId(roomId: string): boolean {
-  return roomId.startsWith(GROUP_ROOM_PREFIX) || isFamilyGroupRoomId(roomId);
+  return roomId.startsWith(GROUP_ROOM_PREFIX) || isLegacyFamilyGroupId(roomId);
 }

@@ -14,11 +14,10 @@ import { AppLockSettingsSections } from '@/app/components/settings/AppLockTab';
 import ProfilesTab from '@/app/components/settings/ProfilesTab';
 import { StartScreenSettingsSections } from '@/app/components/settings/StartScreenSettingsTab';
 import DeviceConfirmBanner from '@/app/components/settings/DeviceConfirmBanner';
-import FamilyGroupsManager from '@/app/components/settings/FamilyGroupsManager';
 import FamilyTab from '@/app/components/settings/FamilyTab';
 import ProfileScreen from '@/app/components/ProfileScreen';
 
-import { makeCaseApi, IDENTITY, NAV, NOOP, type AuditCases } from './ui-standard-audit.base';
+import { makeCaseApi, NAV, NOOP, type AuditCases } from './ui-standard-audit.base';
 
 export const CASES: AuditCases = {
   'konto/erscheinungsbild-speichern': {
@@ -93,19 +92,6 @@ export const CASES: AuditCases = {
     },
     open: ['button:has-text("Gerät bestätigen")'],
     render: () => React.createElement(DeviceConfirmBanner, {} as never),
-  },
-  'konto/familien-gruppen': {
-    deck: '914',
-    // „Kind/Verwalter hinzufuegen" sind hier IMMER gesperrt: die Gruppe nimmt
-    // jedes verknuepfte Kind von selbst auf, also bleibt nie ein Kandidat
-    // uebrig. Das Umbenennen ist der Dialog, der offen steht.
-    open: ['button[aria-label*="umbenennen"]'],
-    render: () =>
-      React.createElement(
-        'div',
-        { style: { padding: 16 } },
-        React.createElement(FamilyGroupsManager, { identity: IDENTITY, t: i18n.t.bind(i18n) } as never),
-      ),
   },
   'konto/kind-ruhezeiten': {
     deck: '914',

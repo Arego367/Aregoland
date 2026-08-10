@@ -122,7 +122,7 @@ import { initPocketMoneySync } from "@/app/lib/pocket-money";
 import { initDiarySync } from "@/app/lib/diary";
 import { initGroupAreasSync } from "@/app/lib/group-areas";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
-import { initFamilyGroupSync, ensureFamilyGroupsBootstrap, familyGroupsOwnedBy } from "@/app/lib/family-group";
+import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
 import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
 import CallOverlay from "@/app/components/CallOverlay";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
@@ -136,7 +136,7 @@ import { initWorldSync } from "@/app/lib/world-sync";
 import { initChildProfileSync } from "@/app/lib/child-profile-sync";
 import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
 import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
-import { initAccountDevices, getAccountRoster } from "@/app/lib/account-devices";
+import { initAccountDevices } from "@/app/lib/account-devices";
 import { initAccountKeySync } from "@/app/lib/account-key";
 import { initChatMirrorSync } from "@/app/lib/chat-mirror-sync";
 import { initCallRingSync, notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
@@ -182,7 +182,7 @@ import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manag
 import { sendMessageWakeup, sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
-import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, ownDisplayName } from "@/app/lib/app-helpers";
 import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notification-target";
 import { notificationStartState, resolveTargetChat } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
@@ -1166,7 +1166,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initFamilyRoundSync(); initFamilyGroupSync(); initCalendarSync(); initTasksSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
@@ -2112,13 +2112,24 @@ export default function App() {
       // Alt-Bestände des früheren Safe-Space-Raums restlos abbauen (sonst bleibt
       // der Geister-Kontakt „Geschützter Raum <Kind>" unter Menschen — Bug 609cu).
       purgeSafeSpaceGroups();
-      // Familien-Runde (11.15): das KIND sendet seine Verwalter-Liste (guardianIds)
+      // Familien-Rückbau (Aras 1039b): bestehende Familien-Gruppen sind ab jetzt
+      // ganz normale Gruppen — System-Marke weg, Mitglieder/Verlauf/Momente
+      // bleiben. Läuft bei jedem Start, findet nach dem ersten Mal nichts mehr.
+      migrateFamilyGroupsToNormalGroups(
+        identity.deviceId,
+        resolveSenderDisplayName,
+        // Nicht `identity.displayName`: der kann auf der rohen Geräte-ID stehen
+        // (757ae) — dann trüge mein Mitglieder-Eintrag eine Kennung als Namen.
+        ownDisplayName(),
+        // Nur nötig, wo noch gar keine Karte lag (Gerät, das den Kreis nie
+        // geöffnet hatte) — der bisherige Karten-Name bleibt sonst stehen.
+        (creatorName) => i18n.t("kreis.familyOf", { name: creatorName }),
+      );
+      // Familien-Runde (11.14): das KIND sendet seine Verwalter-Liste (guardianIds)
       // an die Verwalter — Autorität über seine Verwalter, Basis für die
-      // Mit-Verwalter-Erkennung (Taschengeld). Familien-Momente laufen NICHT mehr
-      // über die abgeleitete Geschwister-Runde, sondern über EXPLIZITE Familien-
-      // Gruppen (11.15): der VERWALTER (Ersteller) verteilt jede seiner Gruppen an
-      // ihre Mitglieder. Idempotent, LWW beim Empfänger. In den nächsten Tick
-      // verschoben: der Send-Listener wird erst NACH diesem Effekt registriert.
+      // Mit-Verwalter-Erkennung (Taschengeld). Sie hängt NICHT an einer Gruppe und
+      // bleibt darum unberührt. In den nächsten Tick verschoben: der Send-Listener
+      // wird erst NACH diesem Effekt registriert.
       setTimeout(() => {
         const index = buildPersonIndex();
         // Kind → Verwalter: die eigene Verwalter-Liste (Taschengeld-Autorität).
@@ -2137,30 +2148,6 @@ export default function App() {
               // Ohne die Markierung bekam das Handy bei JEDEM App-Start eine
               // „Neue Familien-Meldung", obwohl nichts passiert war.
               detail: { round, targetDeviceIds: Array.from(targets), silent: true },
-            }));
-          }
-        }
-        // Verwalter → Mitglieder: Familien-Gruppen. Erst Default-Gruppe/Abgleich
-        // sicherstellen (nur Hauptgerät), dann jede Konto-Gruppe an ihre Mitglieder-
-        // Geräte (ohne mich) verteilen — von jedem eigenen Gerät aus, damit die
-        // Gruppe auch ankommt, wenn das Hauptgerät offline ist.
-        if (loadLinkedChildren().length > 0) {
-          const myDeviceIds = [identity.deviceId, ...getAccountRoster().map((d) => d.deviceId)];
-          ensureFamilyGroupsBootstrap(identity.deviceId, {
-            myDeviceIds,
-            isMain: loadIdentity()?.isMainDevice !== false,
-          });
-          for (const group of familyGroupsOwnedBy(myDeviceIds)) {
-            const targets = new Set<string>();
-            for (const m of group.members) {
-              targets.add(m.deviceId);
-              for (const d of index.devicesOf(m.deviceId)) targets.add(d.deviceId);
-            }
-            targets.delete(identity.deviceId);
-            if (targets.size === 0) continue;
-            window.dispatchEvent(new CustomEvent("aregoland-send-family-group", {
-              // Start-Abgleich, kein Ereignis — siehe oben.
-              detail: { group, targetDeviceIds: Array.from(targets), silent: true },
             }));
           }
         }

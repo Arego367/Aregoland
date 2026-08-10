@@ -52,7 +52,6 @@ import HelpLink from "../HelpLink";
 import StatusCard from "../StatusCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
-import FamilyGroupsManager from "./FamilyGroupsManager";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import ReplaceChildDeviceCard from "./ReplaceChildDeviceCard";
@@ -246,7 +245,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // setzt es zusätzlich durch.
   const trusted = useDeviceTrust();
   const [showAddChild, setShowAddChild] = useState(false);
-  const [familyGroupsOpen, setFamilyGroupsOpen] = useState(true);
   const [childLinkCode, setChildLinkCode] = useState<string | null>(null);
   const [selectedChild, setSelectedChild] = useState<string | null>(initialChildId ?? null);
   const [childFirstName, setChildFirstName] = useState("");
@@ -2473,28 +2471,6 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 </SettingsCard>
               )}
             </div>
-          )}
-
-          {/* Familien-Gruppen (11.15/11.16): Aufnahme-Zuordnung + Verwaltung. */}
-          {!isChildAccount && identity && linkedChildren.length > 0 && (
-            <CollapsibleSection
-              variant="card"
-              title={t('familyGroups.sectionTitle')}
-              leading={<SectionTile icon={HeartHandshake} tone="pink" />}
-              isOpen={familyGroupsOpen}
-              onToggle={() => setFamilyGroupsOpen((v) => !v)}
-            >
-              {identity.isMainDevice === false ? (
-                // Familien-Verwaltung nur auf dem Hauptgerät — ein Zweitgerät, dessen
-                // family_group-Abgleich noch nicht angekommen ist, würde sonst schon
-                // eingeordnete Kinder als „ohne Familie" zeigen und Doppel-Familien anlegen.
-                <div className="p-3">
-                  <NoticeBox tone="info">{t('familyGroups.mainDeviceOnly')}</NoticeBox>
-                </div>
-              ) : (
-                <FamilyGroupsManager identity={identity} t={t} />
-              )}
-            </CollapsibleSection>
           )}
 
           {/* 987h (Aras 987k): „Wenn ein Kind kein Bock auf Elternteil hat, kann er

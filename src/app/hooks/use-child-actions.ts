@@ -19,8 +19,6 @@ import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
 import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
-import { removeFamilyGroupsFromCreator } from "@/app/lib/family-group";
-import { buildPersonIndex } from "@/app/lib/person-identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { approveContactForChild } from "@/app/lib/contact-grants";
@@ -523,14 +521,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // gefälschtes Lösen ein Kind dauerhaft ent-sperren (kein Selbst-Heilen mehr
       // über das nächste auth_ok). Das echte Lösen wirkt darüber, dass der Server
       // die ID nicht mehr in guardians meldet, nicht über das Anker-Löschen.
-      // 11.15: die Familien-Gruppe(n) dieses gelösten Verwalters fallen weg — sein
-      // Momente-Publikum gilt für mich nicht mehr. KONTO-WEIT auflösen (alle Geräte
-      // des Ex-Verwalters), damit auch eine auf seinem Zweitgerät angelegte Gruppe
-      // eine Lösch-Notiz bekommt und er sich nicht per TOFU zurück-injizieren kann.
-      removeFamilyGroupsFromCreator([
-        msg.parent_id,
-        ...buildPersonIndex().devicesOf(msg.parent_id).map((d) => d.deviceId),
-      ]);
+      // Gruppen bleiben stehen (Aras 1039b): seit dem Familien-Rückbau gibt es
+      // keine automatisch gebildete Familien-Gruppe mehr, die mit der Verknüpfung
+      // fiele — eine Gruppe hat ein Mensch angelegt, und wer da raus will, tritt
+      // aus oder wird entfernt wie in jeder anderen Gruppe auch.
       // Rück-Sperre (441l): War das der letzte Verwalter, fällt das Konto zurück
       // in den stummen, unbestätigten Zustand (verified=false) — sonst behielte
       // ein gelöstes Kind seine vom Verwalter gesetzte FSK-Stufe. Eine eigene

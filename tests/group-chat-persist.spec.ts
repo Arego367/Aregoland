@@ -18,9 +18,10 @@ import type * as Mount from './group-chat-persist.mount';
  */
 
 const GROUP_ROOM = 'group-aabbccddeeff001122334455';
-// Familien-Gruppe (family-group.ts): eigenes Präfix, gleicher Gruppen-Pfad.
-// Vor der zentralen Raum-Kennungs-Weiche (room-id.ts) kannte `isStorableRoom`
-// nur `group-` — der Familien-Verlauf wurde nie abgelegt.
+// Alt-Präfix der früheren Familien-Gruppen (room-id.ts): dieselben Gruppen
+// laufen seit dem Rückbau (Aras 1039b) als normale Gruppen weiter und BEHALTEN
+// ihre Kennung — ihr Verlauf muss darum weiter abgelegt werden. Vor der zentralen
+// Raum-Kennungs-Weiche kannte `isStorableRoom` nur `group-`.
 const FAMILY_ROOM = 'fg-aabbccddeeff001122334455';
 const PAIR_ROOM = 'AC-TEST-1:AC-TEST-2';
 
