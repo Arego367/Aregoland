@@ -58,6 +58,21 @@ export interface NotifSettings {
    * Nicht an FSK gebunden: Es ist der eigene Termin, kein fremder Inhalt.
    */
   reminderTitle: boolean;
+  /**
+   * Täglicher Anstupser zu offenen Aufgaben (11 Uhr, einer je offener Aufgabe).
+   *
+   * DEFAULT AUS. Der Anstupser wurde bisher ungefragt für JEDE offene Aufgabe
+   * geplant — ohne Schalter, den man hätte einschalten können. Wer viele offene
+   * Aufgaben hatte, bekam sie darum jeden Mittag als Schwall auf einmal und
+   * konnte nichts dagegen tun (Support #101). Geplant wird nur noch, wo dieser
+   * Schalter bewusst an ist.
+   *
+   * Betrifft NUR den Tages-Anstupser (`task:`-Vorsilbe im Erinnerungs-Plan).
+   * Die punktuelle Aufgaben-Erinnerung, die am Fälligkeitstag zur eingestellten
+   * Uhrzeit klingelt (`task-rem:`), ist davon unberührt — die schaltet der
+   * Nutzer ohnehin je Aufgabe selbst ein.
+   */
+  taskNudges: boolean;
 }
 
 export const NOTIF_SETTINGS_KEY = "aregoland_notifications";
@@ -77,6 +92,7 @@ export const NOTIF_SETTINGS_DEFAULTS: NotifSettings = {
   spaces: true,
   reminders: true,
   reminderTitle: false,
+  taskNudges: false,
 };
 
 /**

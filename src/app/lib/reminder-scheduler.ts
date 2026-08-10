@@ -19,6 +19,7 @@ import { reminderMinuteOfDay } from "@/app/types";
 import { getTaskNudgeCopy } from "./nudge-copy";
 import { expandRecurrence } from "./rrule";
 import { logDiag } from "@/app/lib/diagnostics";
+import { loadNotifSettings } from "@/app/lib/notif-settings";
 import {
   putReminder,
   removeReminder,
@@ -29,6 +30,27 @@ import {
 function parseDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(y, m - 1, d);
+}
+
+/**
+ * Die Vorlaufzeiten, die eine eingeschaltete Erinnerung haben kann — `none` ist
+ * bewusst NICHT dabei.
+ *
+ * Wozu die Liste: Ob eine Erinnerung eingeschaltet ist, wurde bisher über
+ * `preset !== 'none'` entschieden. Ein Termin ohne Erinnerungs-Feld (aus einem
+ * Import, von einem älteren Stand oder vom Zweitgerät) hat dort aber gar keinen
+ * Wert — und `undefined !== 'none'` ist wahr. Solche Termine galten damit als
+ * „Erinnerung an", bekamen mangels Vorlaufzeit 0 ms und klingelten exakt zur
+ * Startzeit, obwohl der Nutzer nie etwas eingeschaltet hatte (Support #101).
+ * Gegen eine Positiv-Liste geprüft, zählt nur ein echter Wert als „an".
+ */
+const ACTIVE_REMINDER_PRESETS: ReadonlySet<string> = new Set<EventReminderPreset>([
+  "10min", "30min", "1h", "1day", "custom",
+]);
+
+/** Ist das eine eingeschaltete Erinnerung? Alles Unbekannte gilt als „aus". */
+function isActivePreset(preset: EventReminderPreset | undefined): boolean {
+  return typeof preset === "string" && ACTIVE_REMINDER_PRESETS.has(preset);
 }
 
 function presetOffsetMs(preset: EventReminderPreset, customMinutes?: number): number {
@@ -118,14 +140,19 @@ const ALLDAY_REMINDER_ANCHOR_HOUR = 9;
 export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
   dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   // Collect all reminder entries: prefer new reminders array, fallback to legacy single
+  // NICHT vorgefiltert: Der Index in dieser Liste steckt in der Reminder-Kennung
+  // (`:r<i>`). Würden ausgeschaltete Einträge hier herausfallen, rutschten die
+  // übrigen auf eine andere Kennung — der schon geplante Eintrag unter der alten
+  // bliebe liegen und dieselbe Erinnerung klingelte zweimal. Ausgeschaltete
+  // Einträge werden darum erst in der Schleife übersprungen.
   const reminders: EventReminder[] =
     ev.reminders && ev.reminders.length > 0
       ? ev.reminders
-      : ev.reminder !== "none"
+      : isActivePreset(ev.reminder)
         ? [{ preset: ev.reminder, customMinutes: ev.customReminderMinutes }]
         : [];
 
-  if (reminders.length === 0) return;
+  if (!reminders.some((r) => isActivePreset(r.preset))) return;
   logDiag("day", "reminder scheduled", `kind=event count=${reminders.length}`);
 
   const sw = await getSW();
@@ -156,7 +183,7 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
 
     for (let i = 0; i < reminders.length; i++) {
       const r = reminders[i];
-      if (r.preset === 'none') continue;
+      if (!isActivePreset(r.preset)) continue;
       const fireAt = eventMs - presetOffsetMs(r.preset, r.customMinutes);
       if (fireAt <= Date.now()) continue;
 
@@ -449,6 +476,11 @@ export async function scheduleTaskNudge(task: Task): Promise<void> {
   dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   await cancelTaskNudge(task.id);
 
+  // Nur planen, wo der Nutzer den Anstupser eingeschaltet hat (Default aus).
+  // Steht der Schalter auf aus, hat das `cancelTaskNudge` oben schon geräumt,
+  // was ein früherer Stand ungefragt geplant hatte.
+  if (!loadNotifSettings().taskNudges) return;
+
   const now = new Date();
   const todayStr = toDateStr(now);
   if (!isTaskNudgeEligible(task, todayStr)) return;
@@ -495,9 +527,30 @@ export async function cancelTaskNudge(taskId: string): Promise<void> {
  * oder täglich (z.B. via `aregoland-tasks-changed`-Event oder App-Init).
  */
 export async function rescheduleAllTaskNudges(tasks: Task[]): Promise<void> {
+  // Schalter aus → in EINEM Zug alles unter `task:` räumen, statt Aufgabe für
+  // Aufgabe. Das trifft auch Anstupser, deren Aufgabe es gar nicht mehr gibt —
+  // und genau die liegen auf den Geräten, die den Schwall schon bekommen haben
+  // (Support #101): Der Plan war ungefragt gefüllt, bevor es den Schalter gab.
+  // Der Aufruf beim Alltag-Start räumt sie damit einmalig weg.
+  if (!loadNotifSettings().taskNudges) {
+    await cancelAllTaskNudges();
+    return;
+  }
   for (const task of tasks) {
     await scheduleTaskNudge(task);
   }
+}
+
+/**
+ * Jeden Tages-Anstupser aus dem Plan nehmen — über die Vorsilbe `task:`, also
+ * für alle Aufgaben und alle Tage auf einmal.
+ *
+ * Die Vorsilbe trifft die punktuelle Aufgaben-Erinnerung NICHT: deren Kennungen
+ * beginnen mit `task-rem:`, und `"task-rem:…".startsWith("task:")` ist falsch.
+ */
+export async function cancelAllTaskNudges(): Promise<void> {
+  dispatchRemindersChanged();
+  await unplanReminderPrefix(await getSW(), "task:");
 }
 
 // ── Task Reminders (Sub c, 1108c) ───────────────────────────────────────────

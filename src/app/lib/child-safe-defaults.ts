@@ -47,6 +47,7 @@ export const SAFE_CHILD_NOTIF: NotifSettings = {
   family: false,
   spaces: false,
   reminders: false,
+  taskNudges: false,
 };
 
 /** Benachrichtigungs-Inhalt maximal sparsam: kein Anrufer-Name, keine Vorschau. */

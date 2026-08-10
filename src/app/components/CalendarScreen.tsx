@@ -228,9 +228,14 @@ function saveLabels(labels: CalendarLabel[]) {
 
 const DEFAULTS_KEY = "aregoland_calendar_event_defaults";
 
+// Erinnerung bewusst auf "none": Der Vorgabewert stand auf "10min", womit JEDER
+// neu angelegte Termin ungefragt eine Erinnerung bekam — der Nutzer hatte keine
+// eingeschaltet und bekam sie trotzdem (Support #101). Wer eine Vorgabe will,
+// stellt sie in den Termin-Voreinstellungen ein; loadDefaults nimmt den
+// gespeicherten Wert dann vor diesen hier.
 const INITIAL_DEFAULTS: CalendarEventDefaults = {
   duration: "1h",
-  reminder: "10min",
+  reminder: "none",
   recurrence: "none",
   color: "blue",
 };

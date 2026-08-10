@@ -111,3 +111,87 @@ test('Eine Aufgaben-Erinnerung räumt sich über die Vorsilbe ab', async ({ page
   expect(result.kennungen.every((k: string) => k.startsWith('task-rem:t-907:'))).toBe(true);
   expect(result.uebrig).toBe(0);
 });
+
+// ── Support #101: nichts planen, was der Nutzer nie eingeschaltet hat ─────────
+
+test('Ein Termin ohne eingeschaltete Erinnerung wird nicht geplant', async ({ page }) => {
+  await page.goto('/');
+
+  await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+  });
+
+  // Der Kern des Fehlers: Ein Termin, dem das Erinnerungs-Feld ganz fehlt (aus
+  // einem Import, von einem älteren Stand, vom Zweitgerät). Die Prüfung lautete
+  // `preset !== 'none'` — und `undefined !== 'none'` ist wahr. Der Termin galt
+  // damit als „Erinnerung an", bekam mangels Vorlaufzeit 0 ms und hätte exakt
+  // zur Startzeit geklingelt, obwohl nie jemand etwas eingeschaltet hat.
+  const inZweiStunden = new Date(Date.now() + 2 * 60 * 60_000);
+  const datum = `${inZweiStunden.getFullYear()}-${String(inZweiStunden.getMonth() + 1).padStart(2, '0')}-${String(inZweiStunden.getDate()).padStart(2, '0')}`;
+  const uhrzeit = `${String(inZweiStunden.getHours()).padStart(2, '0')}:${String(inZweiStunden.getMinutes()).padStart(2, '0')}`;
+
+  const plan = await page.evaluate(async ({ datum, uhrzeit, readPlan }) => {
+    const mod: any = await import('/src/app/lib/reminder-scheduler.ts');
+    const basis = { date: datum, startTime: uhrzeit, duration: '30min' };
+    await mod.scheduleReminder({ ...basis, id: 'ev-1040-ohne-feld', title: 'Ohne Feld' });
+    await mod.scheduleReminder({ ...basis, id: 'ev-1040-none', title: 'Ausgeschaltet', reminder: 'none' });
+    await mod.scheduleReminder({ ...basis, id: 'ev-1040-leer', title: 'Leere Liste', reminder: 'none', reminders: [] });
+    await mod.scheduleReminder({ ...basis, id: 'ev-1040-nur-none', title: 'Liste nur aus', reminders: [{ preset: 'none' }] });
+    return await eval(readPlan);
+  }, { datum, uhrzeit, readPlan: READ_PLAN });
+
+  expect(plan).toEqual([]);
+});
+
+test('Der tägliche Anstupser wird nur bei eingeschaltetem Schalter geplant', async ({ page }) => {
+  await page.goto('/');
+
+  await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+  });
+
+  const result = await page.evaluate(async ({ readPlan }) => {
+    const mod: any = await import('/src/app/lib/reminder-scheduler.ts');
+    const notif: any = await import('/src/app/lib/notif-settings.ts');
+    const task = {
+      id: 't-1040',
+      title: 'Steuererklärung',
+      status: 'open',
+      createdAt: new Date().toISOString(),
+    };
+
+    // 1) Frisches Konto: der Schalter ist aus, also darf nichts geplant werden.
+    localStorage.removeItem('aregoland_notifications');
+    await mod.scheduleTaskNudge(task);
+    const ausgeschaltet: any[] = await eval(readPlan);
+
+    // 2) Bewusst eingeschaltet → der Anstupser kommt.
+    notif.saveNotifSettings({ ...notif.loadNotifSettings(), taskNudges: true });
+    await mod.scheduleTaskNudge(task);
+    const eingeschaltet: any[] = await eval(readPlan);
+
+    // 3) Wieder aus: `rescheduleAllTaskNudges` muss auch das räumen, was schon
+    //    im Plan liegt — sonst klingelt der Android-Wecker weiter, obwohl der
+    //    Nutzer abgeschaltet hat (genau der Fall aus Support #101, wo der Plan
+    //    gefüllt war, bevor es den Schalter überhaupt gab).
+    notif.saveNotifSettings({ ...notif.loadNotifSettings(), taskNudges: false });
+    await mod.rescheduleAllTaskNudges([task]);
+    const wiederAus: any[] = await eval(readPlan);
+
+    return {
+      ausgeschaltet: ausgeschaltet.length,
+      eingeschaltet: eingeschaltet.length,
+      kennungen: eingeschaltet.map((r) => r.eventId),
+      wiederAus: wiederAus.length,
+    };
+  }, { readPlan: READ_PLAN });
+
+  expect(result.ausgeschaltet).toBe(0);
+  expect(result.eingeschaltet).toBeGreaterThan(0);
+  expect(result.kennungen.every((k: string) => k.startsWith('task:t-1040:'))).toBe(true);
+  expect(result.wiederAus).toBe(0);
+});

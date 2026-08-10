@@ -74,8 +74,15 @@ const SUPPORT_ATTACH_SETTINGS_KEY = "aregoland_support_attach_settings";
 // EINEM Body): pro Datei ein direkter Upload ueber /support/attachment, den der Server
 // live zu Forgejo durchreicht (nichts komplett im RAM, 'Server bleibt klein'). Muss mit
 // signaling-server/server.js (SUPPORT_MAX_ATTACHMENT_BYTES / MAX_FILES), Forgejo (app.ini
-// [attachment] MAX_SIZE=1024/MAX_FILES=20) und nginx (client_max_body_size auf /support)
-// zusammenpassen.
+// [attachment] MAX_SIZE=1024/MAX_FILES=20) und nginx (client_max_body_size auf
+// /support/attachment) zusammenpassen.
+//
+// VIERTE Stelle, die mitwandern muss: die Zahl steht auch AUSGESCHRIEBEN im Text, den der
+// Nutzer liest — 'spaces.officialSupportAttachTitle', '…ErrTooLargeOne', '…ErrTooLargeMany'
+// (alle Locales). Genau das lief in Support #101 auseinander: nginx wies bei 1 MiB ab (die
+// Location fehlte, also griff der Standard), die Konstanten hier sagten 1 GiB, und der Text
+// behauptete '150 MB' — eine Zahl, die zu keiner der drei passte. Wer diese Grenze aendert,
+// aendert den Text in allen Locales mit.
 const SUPPORT_MAX_FILES = 20;
 const SUPPORT_MAX_FILE_BYTES = 1024 * 1024 * 1024;
 

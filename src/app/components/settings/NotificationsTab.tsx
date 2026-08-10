@@ -41,6 +41,8 @@ import {
   saveNotifSettings,
   type NotifSettings,
 } from "@/app/lib/notif-settings";
+import { rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
+import { loadTasks } from "@/app/lib/tasks";
 import {
   loadQuietHours,
   saveQuietHours,
@@ -237,6 +239,23 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
     saveNotifSettings(next);
     // Aufgabe 350a: usePushRouting hört darauf und legt das Web-Push-Abo an bzw.
     // meldet es ab (nur beim Master-Schalter relevant, schadet sonst nicht).
+    window.dispatchEvent(new CustomEvent("aregoland:notifications-changed"));
+  };
+
+  /**
+   * Täglicher Anstupser — der Schalter muss den Plan SOFORT nachziehen.
+   *
+   * Ohne das bliebe beim Ausschalten alles liegen, was schon eingeplant ist:
+   * Der Android-Wecker klingelt aus dem gespiegelten Plan heraus, nicht aus der
+   * Einstellung. Der Nutzer hätte also abgeschaltet und trotzdem weiter jeden
+   * Mittag den Schwall bekommen. `rescheduleAllTaskNudges` räumt bei „aus" alles
+   * unter der Vorsilbe `task:` und plant bei „an" neu.
+   */
+  const toggleTaskNudges = () => {
+    const next = { ...notif, taskNudges: !notif.taskNudges };
+    setNotif(next);
+    saveNotifSettings(next);
+    rescheduleAllTaskNudges(loadTasks()).catch(() => {});
     window.dispatchEvent(new CustomEvent("aregoland:notifications-changed"));
   };
 
@@ -553,6 +572,17 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                   disabled={!masterOn}
                 />
               ))}
+              {/* Support #101: Der tägliche Anstupser (11 Uhr, einer je offener
+                  Aufgabe) wurde ungefragt geplant — es gab keinen Schalter, mit
+                  dem man ihn hätte einschalten ODER abstellen können. Jetzt
+                  liegt er hier, Default aus. */}
+              <SettingRow
+                title={t("settings.notifTaskNudges")}
+                description={t("settings.notifTaskNudgesDesc")}
+                checked={notif.taskNudges}
+                onChange={toggleTaskNudges}
+                disabled={!masterOn}
+              />
               {child && (
                 <p className="text-xs text-fg-muted">{t("settings.notifTaskTriggersChildHint")}</p>
               )}
