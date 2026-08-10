@@ -1418,6 +1418,29 @@ PLAYWRIGHT_TESTS=(
   #       Tests rot, zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne
   #       WebRTC → ~15 s, deterministisch.
   tests/app-toast-keyboard.spec.ts
+  # EAA — Bildschirm-Tastatur verdeckt kein Eingabefeld (1043a). Die App-Schale
+  #       ist an die Layout-Flaeche genagelt (app-lock.css) und jedes Blatt ist
+  #       `position: fixed` — also ebenfalls daran. Die Tastatur verkleinert diese
+  #       Flaeche aber nicht, sie legt sich darueber: das Blatt blieb am unteren
+  #       Rand stehen, hinter der Tastatur. Aras beim Momente-Teilen: „ich sehe
+  #       nicht, was ich eintippe." Betrifft JEDE Tipp-Stelle der App gleichzeitig
+  #       (Momente, Pinnwand, Abstimmung, Kosten, Chat-Eingabe, Arego-Code) — und
+  #       am Bildschirmrand des Entwickler-Rechners faellt es nie auf, weil dort
+  #       nie eine Bildschirm-Tastatur aufgeht. Der Test ersetzt
+  #       `window.visualViewport` vor dem App-Start durch eine steuerbare
+  #       Nachbildung und misst danach den echten Baustein, das echte CSS und die
+  #       echten Blaetter. Geprueft: Blatt endet ueber der Tastatur, Schale
+  #       schrumpft mit, zentrierte Karte rueckt in die sichtbare Flaeche,
+  #       Zuruecksetzen ohne Rest-Versatz, und die drei Faelle, die KEINE Tastatur
+  #       sind (Pinch-Zoom — Zoomen bleibt erlaubt, WCAG 1.4.4 —, die
+  #       ein-/ausfahrende Adresszeile, kein Schreib-Fokus). Dazu die geteilte
+  #       Klasse `inset-visible`, an der sieben Vollbild-Flaechen haengen — die
+  #       sind `position: fixed` und haengen NICHT am Body, denen hilft das
+  #       Schrumpfen der Schale nicht. Gegenprobe vor dem Eintragen:
+  #       `bottom`/`top` der Blaetter und die Schalen-Hoehe auf die alten Werte
+  #       zurueckgedreht -> 3 Tests rot, zurueckgedreht -> gruen.
+  #       Ohne Browser-Anmeldung und ohne WebRTC -> ~20 s, deterministisch.
+  tests/keyboard-inset.spec.ts
   # EAA — Auswahl-Feld (0.1.32), Menue (0.1.33), Mehrfachauswahl (0.1.38) und
   #       der Aufklapp-Bereich Variante `inline` (0.1.36). Beim frueheren
   #       nativen <select> erledigte der Browser Tastatur, Auswahl und

@@ -41,6 +41,15 @@
  * **Eigenbau, keine fremde Grundlage.** Überlagerung, Fokus-Falle, Esc-Kette
  * und Fokus-Rückgabe stehen in `ui/overlay.tsx` und werden mit dem Menü
  * (0.1.33) geteilt.
+ *
+ * **Bildschirm-Tastatur (1043a).** Jede Fläche hier ist `position: fixed` und
+ * bezieht sich damit auf die *Layout*-Fläche — die verkleinert die Tastatur aber
+ * nicht, sie legt sich darüber. Ohne Gegenrechnung sitzt ein Blatt weiter am
+ * unteren Rand, also hinter der Tastatur, und wer tippt sieht nichts davon.
+ * Darum zieht jede Variante `--kb-inset` ab: die unten klebenden Blätter am
+ * `bottom`, die zentrierten Karten an ihrem Mittelpunkt, und alle an ihrer
+ * Höhen-Deckelung. Der Wert kommt aus `app/lib/keyboard-inset.ts` und ist 0,
+ * solange keine Tastatur offen ist — ohne Tastatur ändert sich also nichts.
  */
 import * as React from 'react';
 import { X as XIcon } from 'lucide-react';
@@ -96,6 +105,33 @@ const CARD_BASE = 'bg-surface border border-line shadow-2xl text-fg focus:outlin
  */
 const DIALOG_PAD_COMPACT = 'p-3';
 const DIALOG_PAD_DEFAULT = 'p-4';
+
+/**
+ * Die Klassen zur Bildschirm-Tastatur (1043a) — als benannte Tokens, damit die
+ * lange `calc()`-Schreibweise nicht sechsmal wörtlich in der Datei steht.
+ *
+ * Die Klassennamen stehen trotzdem **wörtlich** hier drin: Tailwind liest den
+ * Quelltext und baut nur, was es dort buchstäblich findet — zusammengesetzt
+ * entstünde die Regel nie.
+ *
+ *   `KB_BOTTOM`  — unten klebendes Blatt: Unterkante auf die Tastatur legen.
+ *   `KB_TOP_SM`  — ab `sm:` zentriert (AdaptiveSheet): Mittelpunkt in die
+ *                  sichtbare Fläche rücken, also um die halbe Tastatur hoch.
+ *   `KB_TOP`     — dasselbe für die immer zentrierten Karten.
+ *   `KB_MAX_H_*` — Höhen-Deckel. Ohne ihn bliebe das Blatt so hoch wie vorher
+ *                  und ragte oben aus dem Bild, sobald es nach oben rückt.
+ *
+ * Der Deckel hat eine **Untergrenze von 6rem**, und die ist kein Zierrat: bliebe
+ * vom Bild weniger übrig als die Tastatur hoch ist (querliegendes Handy, sehr
+ * kleiner Bildschirm), rechnete `calc()` ins Minus — und eine negative
+ * `max-height` klemmt der Browser auf 0. Das Blatt wäre dann nicht eng, sondern
+ * WEG. Mit der Grenze bleibt ein rollender Streifen über der Tastatur stehen.
+ */
+const KB_BOTTOM = 'bottom-[var(--kb-inset,0px)]';
+const KB_TOP = 'top-[calc(50%_-_var(--kb-inset,0px)_*_0.5)]';
+const KB_TOP_SM = 'sm:top-[calc(50%_-_var(--kb-inset,0px)_*_0.5)]';
+const KB_MAX_H_90 = 'max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)))]';
+const KB_MAX_H_92 = 'max-h-[max(6rem,calc(92vh_-_var(--kb-inset,0px)))]';
 
 const SIZE_MAX_WIDTH: Record<Size, string> = {
   sm: 'max-w-sm',
@@ -284,11 +320,13 @@ export function CenteredDialog(props: CenteredDialogProps): JSX.Element {
       layer={layer}
       ariaLabel={ariaLabel}
       contentClassName={cn(
-        'fixed start-1/2 top-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
+        'fixed start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
+        KB_TOP,
         contentZ(layer),
         'w-[92vw]',
         SIZE_MAX_WIDTH[size],
-        'max-h-[90vh] overflow-y-auto',
+        KB_MAX_H_90,
+        'overflow-y-auto',
         CARD_BASE,
         radiusCls,
         padCls,
@@ -318,7 +356,8 @@ export interface BottomSheetProps {
 /**
  * Bottom-Sheet — kommt von unten und bleibt unten. Für Mobile-Flows.
  *
- * Das Blatt ist auf 92 % der Fensterhöhe gedeckelt und **rollt**, sobald sein
+ * Das Blatt ist auf 92 % der Fensterhöhe gedeckelt (abzüglich der Tastatur,
+ * siehe oben) und **rollt**, sobald sein
  * Inhalt darüber hinauswächst — wie CenteredDialog, AdaptiveSheet und
  * CenteredAlertDialog, die alle schon `max-h-… overflow-y-auto` tragen. Ohne das
  * Rollen war der Deckel eine Abschneide-Kante: was nicht mehr in die 92 % passte,
@@ -353,9 +392,11 @@ export function BottomSheet(props: BottomSheetProps): JSX.Element {
       layer={layer}
       ariaLabel={ariaLabel}
       contentClassName={cn(
-        'fixed inset-x-0 bottom-0',
+        'fixed inset-x-0',
+        KB_BOTTOM,
         contentZ(layer),
-        'max-h-[92vh] flex flex-col overflow-y-auto',
+        KB_MAX_H_92,
+        'flex flex-col overflow-y-auto',
         CARD_BASE,
         'rounded-t-2xl border-t',
         // 501a: Safe-Area unten — das Sheet sitzt am unteren Rand, dort wo die
@@ -432,14 +473,17 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
       layer={layer}
       ariaLabel={ariaLabel}
       contentClassName={cn(
-        'fixed inset-x-0 bottom-0',
+        'fixed inset-x-0',
+        KB_BOTTOM,
         contentZ(layer),
-        'max-h-[90vh] overflow-y-auto',
+        KB_MAX_H_90,
+        'overflow-y-auto',
         CARD_BASE,
         'rounded-t-2xl border-t',
         padCls,
         safeBottomCls,
-        'sm:inset-x-auto sm:start-1/2 sm:top-1/2 sm:bottom-auto',
+        'sm:inset-x-auto sm:start-1/2 sm:bottom-auto',
+        KB_TOP_SM,
         'sm:-translate-x-1/2 sm:rtl:translate-x-1/2 sm:-translate-y-1/2',
         'sm:w-[92vw]',
         SIZE_MAX_WIDTH_SM[size],
@@ -515,7 +559,10 @@ export function FullScreenDialog(props: FullScreenDialogProps): JSX.Element {
       layer={layer}
       ariaLabel={title == null ? ariaLabel : undefined}
       contentClassName={cn(
-        'fixed inset-0',
+        // 1043a: `inset-visible` statt `inset-0` — die Seite endet an der
+        // Tastatur. Der rollende Rumpf darunter wird dadurch kürzer, statt unter
+        // ihr zu verschwinden; der feste Kopf bleibt oben stehen.
+        'inset-visible',
         contentZ(layer),
         'flex flex-col bg-surface text-fg focus:outline-none',
         // Seiten-Insets zentral: der Kopf trägt den oberen, der Body den unteren.
@@ -630,11 +677,13 @@ export function CenteredAlertDialog(props: CenteredAlertDialogProps): JSX.Elemen
         layer={layer}
         ariaLabel={ariaLabel}
         contentClassName={cn(
-          'fixed start-1/2 top-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
+          'fixed start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
+          KB_TOP,
           contentZ(layer),
           'w-[92vw]',
           SIZE_MAX_WIDTH[size],
-          'max-h-[90vh] overflow-y-auto',
+          KB_MAX_H_90,
+          'overflow-y-auto',
           CARD_BASE,
           // Kein `padding`-Prop hier — der Warn-Dialog hat immer die Rand-Stufe.
           // Stand vorher hart auf `p-6` und wäre bei der Umstellung auf 0.1.50

@@ -5465,7 +5465,7 @@ function EventDetailModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className={`fixed inset-0 z-50 ${OVERLAY_BG} flex items-center justify-center p-4`}
+      className={`inset-visible z-50 ${OVERLAY_BG} flex items-center justify-center p-4`}
       onClick={onClose}
     >
       <motion.div
@@ -7493,7 +7493,7 @@ function ConflictModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className={`fixed inset-0 z-50 ${OVERLAY_BG} flex items-end justify-center`}
+      className={`inset-visible z-50 ${OVERLAY_BG} flex items-end justify-center`}
       onClick={onClose}
     >
       <motion.div
@@ -7718,7 +7718,7 @@ function ProposalFormModal({ defaultDate, defaultStartTime, outbox, onSubmit, on
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className={`fixed inset-0 z-50 ${OVERLAY_BG} flex items-end sm:items-center justify-center p-0 sm:p-4`}
+      className={`inset-visible z-50 ${OVERLAY_BG} flex items-end sm:items-center justify-center p-0 sm:p-4`}
       onClick={onClose}
     >
       <motion.div
@@ -7825,7 +7825,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      className={`fixed inset-0 z-50 ${OVERLAY_BG} flex items-end sm:items-center justify-center p-0 sm:p-4`}
+      className={`inset-visible z-50 ${OVERLAY_BG} flex items-end sm:items-center justify-center p-0 sm:p-4`}
       onClick={onClose}
     >
       <motion.div

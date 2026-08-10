@@ -589,8 +589,12 @@ export function AddContactScreen({
   const toggle = (section: MainTab) =>
     setOpenSection((cur) => (cur === section ? null : section));
 
+  // 1043a: `inset-visible` statt `fixed inset-0` — hier wird ein Arego-Code
+  // eingetippt. Die Fläche liegt AUSSERHALB der App-Schale und bezieht sich
+  // darum auf die Layout-Fläche, die eine Bildschirm-Tastatur nicht
+  // verkleinert; ohne die Klasse säße das Feld hinter der Tastatur.
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-background text-fg font-sans safe-edges">
+    <div className="inset-visible z-40 flex flex-col bg-background text-fg font-sans safe-edges">
       <AppHeader
         title={t('addContact.title')}
         onBack={onClose}

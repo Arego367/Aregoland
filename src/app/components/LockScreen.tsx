@@ -185,7 +185,15 @@ export default function LockScreen({ onUnlock }: Props) {
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="fixed inset-0 z-[80] bg-background flex items-center justify-center safe-area focus:outline-none"
+      // 1043a: `inset-visible` + eigene Rollfläche statt `fixed inset-0` mit
+      // Zentrierung am Container. Hier wird getippt (EUDI-Schlüssel bei der
+      // Wiederherstellung), und die Bildschirm-Tastatur verkleinert die
+      // Layout-Fläche nicht — ohne das läge das Feld dahinter. Zentriert wird in
+      // einer INNEREN Hülle mit `min-h-full`: passt die Karte in den sichtbaren
+      // Streifen, steht sie mittig wie vorher; ist sie höher, wächst die Hülle
+      // und die Fläche rollt. Zentrieren am Roll-Container selbst würde die
+      // Karte stattdessen oben abschneiden, und dorthin käme man nicht mehr.
+      className="inset-visible z-[80] bg-background overflow-y-auto focus:outline-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby={
@@ -196,6 +204,7 @@ export default function LockScreen({ onUnlock }: Props) {
             : "app-lock-title"
       }
     >
+      <div className="min-h-full flex items-center justify-center safe-area">
       {emergency ? (
         <LockEmergencyPanel onBack={() => setEmergency(false)} />
       ) : recovery ? (
@@ -375,6 +384,7 @@ export default function LockScreen({ onUnlock }: Props) {
           <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-2" />
         </div>
       )}
+      </div>
     </div>
   );
 }

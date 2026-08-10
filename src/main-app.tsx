@@ -20,6 +20,7 @@
   import { initStoragePersist } from "./app/lib/storage-persist";
   import { initStorageMirror } from "./app/lib/native/storage-mirror";
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
+  import { initKeyboardInset } from "./app/lib/keyboard-inset";
   import { isEmbeddedShell } from "./app/lib/server-base";
   import { installDeviceLockNetworkGate, syncDeviceLockToServiceWorker } from "./app/auth/device-lock";
 
@@ -56,6 +57,12 @@
   // kam. Sonden anhängen braucht kein Shell, ist reines `addEventListener`.
   initCallDiagnostics();
   initDiagnosticsProbes();
+
+  // 1043a: Bildschirm-Tastatur mitmessen (`--kb-inset`). Muss VOR dem ersten
+  // Render stehen, sonst könnte ein sofort offenes Blatt (Deep-Link in ein
+  // Formular) mit einer schon aufgeklappten Tastatur ins Bild kommen und den
+  // ersten Mess-Durchlauf verpassen. Reines addEventListener, kein Shell nötig.
+  initKeyboardInset();
 
   // Aufgabe 497n (Fortsetzung): jetzt erst die Brücke — ihre Melde-Zeilen
   // landen ab hier in der Sonde.

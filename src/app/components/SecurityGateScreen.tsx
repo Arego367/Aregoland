@@ -69,12 +69,18 @@ export default function SecurityGateScreen({ reason }: Props) {
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="fixed inset-0 z-[75] bg-background flex items-center justify-center safe-area focus:outline-none"
+      // 1043a: wie im Sperr-Bildschirm — `inset-visible` + eigene Rollfläche,
+      // zentriert in einer INNEREN Hülle mit `min-h-full`. Getippt wird hier
+      // nichts, aber die Notfall-Hilfe (R3) ist eine lange Liste: am Container
+      // zentriert wäre sie oben und unten abgeschnitten und dorthin käme man
+      // nicht mehr. Dieselbe Fläche, dasselbe Bild, nur erreichbar.
+      className="inset-visible z-[75] bg-background overflow-y-auto focus:outline-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby={emergency ? LOCK_EMERGENCY_TITLE_ID : "security-gate-title"}
       aria-describedby={emergency ? undefined : "security-gate-body"}
     >
+      <div className="min-h-full flex items-center justify-center safe-area">
       {emergency ? (
         <LockEmergencyPanel onBack={() => setEmergency(false)} />
       ) : (
@@ -109,6 +115,7 @@ export default function SecurityGateScreen({ reason }: Props) {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

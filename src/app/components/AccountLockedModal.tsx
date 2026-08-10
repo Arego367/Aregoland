@@ -133,8 +133,14 @@ export default function AccountLockedModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={emergency ? LOCK_EMERGENCY_TITLE_ID : "account-locked-title"}
-      className={`fixed inset-0 ${zClass} bg-background flex items-center justify-center safe-area focus:outline-none`}
+      // 1043a: `inset-visible` + eigene Rollfläche statt `fixed inset-0` mit
+      // Zentrierung am Container. Das Feld hier steht beim Öffnen scharf
+      // (`autoFocus`), die Tastatur ist also sofort oben — und sie verkleinert
+      // die Layout-Fläche nicht. Zentriert wird in einer INNEREN Hülle mit
+      // `min-h-full`, damit eine zu hohe Karte rollt statt oben abzureißen.
+      className={`inset-visible ${zClass} bg-background overflow-y-auto focus:outline-none`}
     >
+      <div className="min-h-full flex items-center justify-center safe-area">
       {/* Der Inhalt wird getauscht, das Overlay bleibt stehen (0.27): gleiche
           Ebene, gleiche Fokus-Falle, kein Bildschirm-Wechsel. Die Sperre gibt
           dabei nichts frei — der Riegel liegt weiter, und zurück führt der
@@ -182,6 +188,7 @@ export default function AccountLockedModal({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

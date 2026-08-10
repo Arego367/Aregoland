@@ -23,3 +23,18 @@
   padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
 }
+
+/* 1043a: Vollbild-Fläche, die an der Bildschirm-Tastatur endet statt hinter ihr.
+   Ersetzt `fixed inset-0` an jedem `position: fixed`-Overlay, in dem getippt wird
+   — dessen Bezug ist die Layout-Fläche, und die verkleinert die Tastatur nicht.
+   Bewusst OHNE `inset-0` daneben zu setzen: zwei Klassen mit demselben `bottom`
+   hätten gleiches Gewicht, und wer gewinnt, hinge an der Reihenfolge im gebauten
+   CSS. Darum bringt diese Klasse alle vier Kanten selbst mit.
+   `--kb-inset` kommt von `app/lib/keyboard-inset.ts`, ohne Tastatur ist er 0. */
+@utility inset-visible {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  bottom: var(--kb-inset, 0px);
+}
