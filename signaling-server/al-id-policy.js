@@ -196,3 +196,72 @@ export function normalizeWishAlId(raw) {
   if (s.length > AL_ID_WISH_MAX_LEN) return { error: 'too_long' };
   return { core: s };
 }
+
+// ── Gutschein: Code und mitgeführte AL-ID (Aufgabe 1042a) ───────────────────
+//
+// Ein Gutschein ist der einzige Weg, auf dem eine AL-ID aus dem Vorrat unter fünf
+// Zeichen (1000) oder aus der reservierten Liste zu einem Menschen kommt. Er
+// sticht die Fünf-Zeichen-Grenze, die reservierte Liste, die FSK-18-Grenze und
+// die 24-h-Sperrfrist — die Schimpfwort-Liste sticht er NIE.
+
+// Das Alphabet, aus dem ein Code besteht: Crockford-Base32, also ohne I, L, O und
+// U. Dasselbe wie beim AL-ID-Zähler, und aus demselben Grund — ein Code steht auf
+// Papier und wird abgetippt oder vorgelesen.
+export const VOUCHER_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+// Zeichen je Code, ohne die Trennstriche der Druckform. Zwölf aus 32 sind 60 Bit:
+// Durchprobieren ist damit kein Weg, auch nicht mit Millionen Versuchen. Kürzer
+// wäre bequemer und falsch — wer einen Code errät, erbeutet eine AL-ID aus dem
+// Vorrat, und dagegen hilft keine nachträgliche Sperre.
+export const VOUCHER_CODE_LEN = 12;
+
+// Obergrenze für das, was der Server überhaupt als Code-Eingabe annimmt. Nur eine
+// Unfug-Schranke (kein Format-Zwang): welche Länge ein Code hat, entscheidet der
+// Nachschlag in der Gutschein-Tabelle, damit ein später anders gedruckter Code
+// nicht an dieser Prüfung stirbt.
+export const VOUCHER_CODE_MAX_LEN = 64;
+
+/**
+ * Bringt einen getippten Gutschein-Code auf die Form, in der er gespeichert und
+ * verglichen wird — oder `null`, wenn daraus kein Code werden kann.
+ *
+ * Zwei Schritte: erst fällt alles weg, was kein Buchstabe und keine Ziffer ist
+ * (die Trennstriche der Druckform `XXXX-XXXX-XXXX`, Leerzeichen, ein
+ * mitkopierter Zeilenumbruch), dann greift dieselbe vereinheitlichte Form wie bei
+ * einer AL-ID: Großbuchstaben, `O` wie `0`, `I`/`L` wie `1`. Das ist keine
+ * Bequemlichkeit, sondern die Crockford-Lese-Regel — der Code wird aus einem
+ * Alphabet OHNE `O`, `I`, `L` gezogen, ein getipptes `O` kann also nur ein
+ * verlesenes `0` sein. Zwei verschiedene Codes können dabei nie zusammenfallen.
+ */
+export function canonVoucherCode(raw) {
+  const bare = String(raw ?? '').replace(/[^0-9A-Za-z]/g, '');
+  if (!bare || bare.length > VOUCHER_CODE_MAX_LEN) return null;
+  return canonAlId(bare);
+}
+
+/**
+ * Prüft die AL-ID, die ein Gutschein tragen soll, und liefert sie in der Form, in
+ * der sie gespeichert wird: `{ alId }` — oder `{ error }` mit `'invalid'`,
+ * `'too_long'` oder `'blocked'`.
+ *
+ * Anders als beim Wunsch (normalizeWishAlId) bleibt die Groß-/Kleinschreibung des
+ * Kerns STEHEN: der Gutschein trägt die Schreibweise mit, in der die ID angezeigt
+ * werden soll (`AL-Arego`, nicht `AL-AREGO`). Für „belegt?" und für die
+ * Sperrlisten gilt weiter die vereinheitlichte Form — die kümmert die
+ * Schreibweise nicht.
+ *
+ * Was hier bewusst NICHT geprüft wird, weil der Gutschein genau dafür da ist:
+ * keine Mindestlänge (der Vorrat unter fünf Zeichen ist sein Zweck) und keine
+ * reservierte Liste (`AREGO` kommt so zu Aras). Die Schimpfwort-Liste dagegen
+ * gilt auch hier — nie, an niemanden, auch nicht per Gutschein.
+ */
+export function normalizeVoucherAlId(raw) {
+  let s = String(raw ?? '').trim();
+  if (/^AL-/i.test(s)) s = s.slice(3);
+  if (!s) return { error: 'invalid' };
+  if (!/^[A-Za-z0-9]+$/.test(s)) return { error: 'invalid' };
+  if (s.length > AL_ID_WISH_MAX_LEN) return { error: 'too_long' };
+  const alId = 'AL-' + s;
+  if (alIdWordBlock(alId) === 'blocked') return { error: 'blocked' };
+  return { alId };
+}

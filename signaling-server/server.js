@@ -108,7 +108,7 @@ import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 // 990 — Erkennung „Anliegen endgültig abgeschlossen" (siehe support-final.js).
 import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-final.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
-import { canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId } from './al-id-policy.js';
+import { canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode } from './al-id-policy.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -864,6 +864,37 @@ async function initDb() {
   // 1001a: „belegt?" fragt beide Verzeichnisse, also braucht auch der Anker den
   // Index über die vereinheitlichte Form.
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_anchor_canon ON al_id_account_anchor(${alIdCanonSql('al_id')})`); } catch {}
+  // 1042a: AL-ID-Gutscheine. Ein Gutschein trägt eine AL-ID und sonst nichts —
+  // keinen Betrag, keine Person, kein Ablaufdatum (P8: über Geld sagen wir nichts,
+  // und ein Geschenk verfällt nicht). Er ist der EINZIGE Weg, auf dem eine ID aus
+  // dem Vorrat unter fünf Zeichen (1000) oder aus der reservierten Liste (1001a) zu
+  // einem Menschen kommt.
+  //
+  // `code` steht in der vereinheitlichten Form (canonVoucherCode) und ist der
+  // Schlüssel; `al_id` ist die ANZEIGE-Schreibweise (`AL-Arego`), die der Gutschein
+  // mitbringt. `redeemed_at` ist der ganze Einmal-Schutz: gesetzt = verbraucht.
+  //
+  // Wer den Gutschein eingelöst hat, steht bewusst NICHT hier (R6). Für „einmalig"
+  // genügt der Zeitpunkt; eine Zuordnung Gutschein → Mensch wäre ein Datum, das wir
+  // nicht brauchen — und beim Crowdfunding-Fall verbände sie Spender und Konto.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS al_id_vouchers (
+      code        TEXT PRIMARY KEY NOT NULL,
+      al_id       TEXT NOT NULL,
+      created_at  TEXT NOT NULL,
+      redeemed_at TEXT
+    )
+  `);
+  // Höchstens EIN offener Gutschein je AL-ID — in vereinheitlichter Form, sonst
+  // rutschte ein zweiter über die Schreibweise durch. Das Anlege-Skript prüft es
+  // auch, aber ohne Transaktion; hier hält es die Datenbank. Zwei Zettel auf
+  // dieselbe ID wären eine Enttäuschung mit Ansage: einlösbar ist nur einer.
+  // Eingelöste bleiben ausgenommen (`WHERE redeemed_at IS NULL`) — sie sind
+  // Geschichte und dürfen einen späteren Gutschein nicht blockieren.
+  try {
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_vouchers_open
+              ON al_id_vouchers(${alIdCanonSql('al_id')}) WHERE redeemed_at IS NULL`);
+  } catch {}
   // 358n: Pairing-Codes (Mein Code → + Kontakt) dauerhaft ablegen. Vorher lebten
   // sie nur in der In-Memory-Map `codes`; jeder Server-Neustart/Deploy wischte
   // alle offenen Codes → der Empfänger sah „Code nicht gefunden". Jetzt überlebt
@@ -4248,6 +4279,10 @@ const symRemovalRateLimit = new Map(); // senderId → [timestamp, ...]
 const contactRequestRateLimit = new Map(); // senderId → [timestamp, ...]
 // Rate-Limiting für Kontakt-Empfehlungen: max 10/min pro Sender-ID (Aufgabe 343b)
 const contactShareRateLimit = new Map(); // senderId → [timestamp, ...]
+// Bremse für das Einlösen von AL-ID-Gutscheinen: max 10 FEHLversuche je Stunde pro
+// nachgewiesenem Konto-Gerät (Aufgabe 1042a). Ein geglückter Einlöse-Vorgang zählt
+// nicht mit. Der eigentliche Schutz gegen Durchprobieren ist die Code-Länge.
+const voucherRedeemRateLimit = new Map(); // deviceId → [timestamp, ...]
 // 857: Rate-Limiting für den Haus-Voll-Sync POST /space-sync. Anders als die
 // „eine Aktion = eine Anfrage"-Endpoints oben ist /space-sync ein FAN-OUT: eine
 // einzige Gründer-Aktion (Rollenwechsel, Wolke-Index, Beitritt) verschickt PRO
@@ -4640,6 +4675,14 @@ setInterval(() => {
     if (fresh.length === 0) urlRequestRateLimit.delete(k);
     else                    urlRequestRateLimit.set(k, fresh);
   }
+  // 1042a: Gutschein-Fehlversuche (Stunden-Fenster). Muss mit weg — nicht nur
+  // wegen des Speichers, sondern weil ein liegengebliebener Eintrag verriete,
+  // welches Gerät sich wann mit einem Gutschein beschäftigt hat (R6).
+  for (const [k, stamps] of voucherRedeemRateLimit) {
+    const fresh = stamps.filter(t => t > hourAgo);
+    if (fresh.length === 0) voucherRedeemRateLimit.delete(k);
+    else                    voucherRedeemRateLimit.set(k, fresh);
+  }
   for (const [k, entry] of guardianRateLimit) {
     entry.total = entry.total.filter(t => t > hourAgo);
     for (const cat of Object.keys(entry.categories)) {
@@ -4904,7 +4947,21 @@ const AL_ID_PERSON_SEQ_START = 32 ** 4; // 1.048.576 -> "10000", die erste 5-ste
 // vergebenen Nummer wünschen und zwei Menschen wären nicht mehr auseinander-
 // zuhalten. Der SQL-Ausdruck kommt aus alIdCanonSql, damit er zu canonAlId und
 // zum Ausdrucks-Index (idx_*_canon) passt.
-function isAlIdTaken(alId) {
+// 1042a: Dazu kommt das dritte Verzeichnis, das die Zeilen oben vorhergesehen
+// haben — ein noch nicht eingelöster GUTSCHEIN. Seine AL-ID ist versprochen: der
+// Zettel liegt schon bei jemandem, und der Zähler wie auch ein Wunsch müssen um
+// sie herum. Ohne das könnte sich jemand die versprochene ID wünschen, bevor der
+// Beschenkte dazu kommt — der Gutschein wäre dann nur noch Papier.
+//
+// `ignoreVouchers` schaltet genau dieses dritte Verzeichnis ab, und zwar für den
+// Einlöse-Vorgang selbst. Dort lautet die Frage nicht „ist sie versprochen?",
+// sondern „HAT sie jemand?" — ein Versprechen ist kein Besitz, und der Einlöser
+// ist ja der, dem versprochen wurde. Bewusst ein Schalter statt einer Ausnahme
+// für den einen Code: gäbe es (von Hand angelegt) zwei offene Gutscheine auf
+// dieselbe ID, sperrten sie sich über eine Code-Ausnahme gegenseitig aus und
+// BEIDE Zettel wären für immer tot. So gewinnt schlicht der erste, der einlöst,
+// und der zweite bekommt danach ein ehrliches „schon vergeben".
+function isAlIdTaken(alId, { ignoreVouchers = false } = {}) {
   const canon = canonAlId(alId);
   try {
     const reg = db.exec(
@@ -4913,7 +4970,18 @@ function isAlIdTaken(alId) {
     const anchor = db.exec(
       `SELECT 1 FROM al_id_account_anchor WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`, [canon]);
     if (anchor.length && anchor[0].values.length) return true;
-  } catch {}
+    if (ignoreVouchers) return false;
+    const voucher = db.exec(
+      `SELECT 1 FROM al_id_vouchers
+        WHERE ${alIdCanonSql('al_id')} = ? AND redeemed_at IS NULL LIMIT 1`, [canon]);
+    if (voucher.length && voucher[0].values.length) return true;
+  } catch (err) {
+    // Bewusst „frei" bei einem Fehler (Altbestand: sonst käme gar keine AL-ID mehr
+    // zustande). Aber NICHT mehr stumm: an dieser Antwort hängt die Zusage, dass
+    // eine versprochene AL-ID niemandem sonst gegeben wird — fällt die Abfrage
+    // aus, verschwindet die Zusage, und das soll man im Log sehen.
+    console.error('[al-id] isAlIdTaken fehlgeschlagen, AL-ID gilt als frei:', err?.message || err);
+  }
   return false;
 }
 
@@ -5137,12 +5205,15 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
 const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 // Tauscht die AL-ID des Kontos, an dem `deviceId` hängt — gegen eine frische aus
-// dem Zähler (`wish = null`) oder gegen eine selbst ausgesuchte (1001b).
+// dem Zähler (nur `deviceId`), gegen eine selbst ausgesuchte (`wish`, 1001b) oder
+// gegen die, die ein Gutschein mitbringt (`voucher`, 1042a). `wish` und `voucher`
+// schließen einander aus; ist beides gesetzt, gewinnt der Gutschein (er entscheidet
+// die AL-ID selbst, ein zusätzlicher Wunsch wäre dabei bedeutungslos).
 //
-// Beide Wege laufen bewusst durch DIESELBE Funktion: Sperrfrist, Anker-Schwenk
+// Alle drei Wege laufen bewusst durch DIESELBE Funktion: Sperrfrist, Anker-Schwenk
 // und das Nachziehen aller Konto-Geräte sind Wort für Wort dasselbe, und ein
 // zweiter Schreibweg würde irgendwann davon abweichen. Verschieden ist nur, WOHER
-// die neue Nummer kommt — und die Prüfungen, die es nur beim Aussuchen gibt.
+// die neue Nummer kommt — und welche Prüfungen dabei gelten.
 //
 // Liefert { alId, changedAt } oder { error, nextAt? }:
 //   'storage_device'  — Speicher-Gerät (Nest) hat nie eine Personen-AL-ID
@@ -5150,14 +5221,18 @@ const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 //   'no_al_id'        — es gibt gar nichts zu wechseln.
 //   'too_soon'        — Sperrfrist (Aras 960m): ein Wechsel je 24 h, server-seitig
 //                       durchgesetzt. `nextAt` = ms-Epoch, ab wann es wieder geht.
+//                       Beim Gutschein gibt es diesen Fall nicht (siehe unten).
 //   'change_failed'   — Schreibfehler, alter Stand bleibt (Rollback).
+//   'taken'           — in vereinheitlichter Form schon vergeben (Wunsch + Gutschein).
+//   'blocked'         — Schimpfwort-Liste (Wunsch: beide Listen, 1001a).
 // Nur beim Wunsch:
 //   'not_adult'       — erst ab FSK 18, server-autoritativ aus user_auth geprüft.
 //   'invalid'         — Zeichen, die keine AL-ID haben kann.
 //   'too_short'       — unter fünf Zeichen (Vorrat, nur von uns vergeben).
 //   'too_long'        — über AL_ID_WISH_MAX_LEN.
-//   'blocked'         — steht auf einer der beiden Sperrlisten (1001a).
-//   'taken'           — in vereinheitlichter Form schon vergeben.
+// Nur beim Gutschein:
+//   'unknown_voucher' — diesen Code gibt es nicht (auch: Code unlesbar).
+//   'voucher_used'    — schon eingelöst, ein Gutschein gilt genau einmal.
 //
 // Geltungsbereich: hängt das Gerät an einem Konto (eudi_hash, nicht abgespalten),
 // schwenkt der Konto-Anker UND jede Personen-Zeile der verknüpften Geräte — alle
@@ -5165,7 +5240,7 @@ const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 // Profil (is_separated=1) hat keinen Anker; dort schwenkt nur seine eigene Zeile.
 // Verwaiste Zeilen abgekoppelter Alt-Geräte bleiben bewusst liegen: sie gehören
 // nicht mehr zum Konto und dürfen die neue ID nicht mitbekommen.
-function changeAlIdForAccount(deviceId, wish = null) {
+function changeAlIdForAccount(deviceId, wish = null, voucher = null) {
   if (!db || !deviceId) return { error: 'no_al_id' };
   if (isStorageDeviceId(deviceId)) return { error: 'storage_device' };
   // Wechseln setzt voraus, dass es etwas zu wechseln GIBT. Bewusst kein Anlegen
@@ -5179,11 +5254,24 @@ function changeAlIdForAccount(deviceId, wish = null) {
   );
   if (!own.length || !own[0].values.length) return { error: 'no_al_id' };
 
+  // Gutschein (1042a): der Code entscheidet, WELCHE AL-ID es wird — der Aufrufer
+  // sucht nichts aus. Hier steht nur die Form-Prüfung; nachgeschlagen und
+  // entwertet wird INNERHALB der Transaktion, sonst löste ein zweiter Aufruf im
+  // selben Moment denselben Gutschein ein zweites Mal ein.
+  let voucherCode = null;
+  if (voucher !== null) {
+    voucherCode = canonVoucherCode(voucher);
+    // Unlesbarer Code und unbekannter Code sind derselbe Satz nach außen: „diesen
+    // Gutschein gibt es nicht". Wer rät, soll aus der Antwort nicht ablesen
+    // können, ob er wenigstens die richtige Form getroffen hat.
+    if (!voucherCode) return { error: 'unknown_voucher' };
+  }
+
   // Wunsch: die Prüfungen, die es nur beim Aussuchen gibt. Alle VOR der
   // Transaktion, damit ein abgelehnter Wunsch die Sperrfrist nicht verbraucht —
   // wer sich vertippt, soll es gleich noch einmal versuchen dürfen.
   let wishAlId = null;
-  if (wish !== null) {
+  if (wish !== null && !voucherCode) {
     // FSK 18 wird HIER entschieden, aus user_auth (getAccountFsk) — nie aus dem
     // Aufruf. Das ist die einzige Stelle, die Kinder und Jugendliche von
     // Wunsch-AL-IDs fernhält; stünde die Prüfung in der App, wäre sie keine.
@@ -5216,14 +5304,52 @@ function changeAlIdForAccount(deviceId, wish = null) {
       : db.exec(`SELECT changed_at FROM al_id_registry WHERE device_id = ? AND kind = 'person'`, [deviceId]);
     const lastRaw = (guardRows.length && guardRows[0].values.length) ? guardRows[0].values[0][0] : null;
     const lastMs = lastRaw ? new Date(lastRaw).getTime() : NaN;
-    if (Number.isFinite(lastMs) && now - lastMs < AL_ID_CHANGE_COOLDOWN_MS) {
+    // Der Gutschein sticht die Sperrfrist: wer einen hat, soll ihn einlösen können,
+    // ohne auf den nächsten Tag zu warten. Der Grund der Frist trifft hier auch
+    // nicht zu — sie bremst das Herumspielen mit dem Zähler, und ein Gutschein
+    // zieht keine Nummer aus dem Zähler, sondern bringt seine eigene mit. Nach
+    // ihm läuft die Frist trotzdem wieder an (changed_at wird unten gesetzt):
+    // eingelöst IST gewechselt.
+    if (!voucherCode && Number.isFinite(lastMs) && now - lastMs < AL_ID_CHANGE_COOLDOWN_MS) {
       db.run('ROLLBACK');
       return { error: 'too_soon', nextAt: lastMs + AL_ID_CHANGE_COOLDOWN_MS };
     }
 
     let alId;
     let seq;
-    if (wishAlId) {
+    if (voucherCode) {
+      const vRows = db.exec(
+        `SELECT al_id, redeemed_at FROM al_id_vouchers WHERE code = ?`, [voucherCode]);
+      if (!vRows.length || !vRows[0].values.length) { db.run('ROLLBACK'); return { error: 'unknown_voucher' }; }
+      const [voucherAlId, redeemedAt] = vRows[0].values[0];
+      // Einmalig. Zwei Anfragen im selben Moment kommen hier nicht beide durch:
+      // BEGIN IMMEDIATE hält den Schreib-Riegel über die ganze Transaktion, die
+      // zweite liest erst NACH dem Festschreiben der ersten — und sieht dann das
+      // gesetzte redeemed_at.
+      if (redeemedAt) { db.run('ROLLBACK'); return { error: 'voucher_used' }; }
+      // Die Schimpfwort-Liste sticht der Gutschein NIE (Aras). Geprüft wird sie
+      // hier ein zweites Mal, obwohl das Anlegen sie schon abweist: die Liste
+      // wächst, und ein alter Gutschein darf durch ein neu aufgenommenes Wort
+      // nicht hindurchrutschen. Die reservierte Liste gilt hier bewusst NICHT —
+      // genau dafür ist sie da (nicht frei wählbar, aber von uns vergebbar).
+      if (alIdWordBlock(voucherAlId) === 'blocked') { db.run('ROLLBACK'); return { error: 'blocked' }; }
+      // Inzwischen vergeben? Der Gutschein sticht die Fünf-Zeichen-Grenze und die
+      // reservierte Liste, aber nicht die Einmaligkeit einer AL-ID — zwei Menschen
+      // mit derselben ID darf es nie geben. Offene Gutscheine zählen HIER nicht
+      // mit (`ignoreVouchers`): ein Versprechen ist kein Besitz, und der Einlöser
+      // ist der, dem versprochen wurde.
+      if (isAlIdTaken(voucherAlId, { ignoreVouchers: true })) { db.run('ROLLBACK'); return { error: 'taken' }; }
+      alId = voucherAlId;
+      // seq = 0 wie beim Wunsch: nicht aus dem Zähler.
+      seq = 0;
+      // Verbraucht — im SELBEN Zug wie der Schwenk. Ein eigener Schreibvorgang
+      // danach könnte dazwischen abbrechen und den Gutschein wiederverwendbar
+      // zurücklassen.
+      db.run(
+        `UPDATE al_id_vouchers SET redeemed_at = ? WHERE code = ? AND redeemed_at IS NULL`,
+        [nowIso, voucherCode]
+      );
+    } else if (wishAlId) {
       // Frei? Die Frage muss INNERHALB der Transaktion stehen: zwei Menschen, die
       // im selben Moment dieselbe AL-ID wollen, kämen sonst beide durch und
       // trügen danach dieselbe Nummer. isAlIdTaken vergleicht in
@@ -5306,6 +5432,37 @@ function notifyAlIdChanged(deviceId, alId) {
         if (ws.readyState === 1) { try { ws.send(notice); } catch {} }
       }
     }
+  } catch {}
+}
+
+// 1042a: Löst ein KIND einen Gutschein ein, erfährt sein Verwalter davon — über
+// denselben Weg, auf dem ihn heute schon Profil-Änderungen des Kindes erreichen
+// (`child_profile_self_edit`, 2.1.11). Grund: Die AL-ID ist der Ersatz-Anzeigename;
+// heißt das Kind auf einmal anders, muss der Verwalter das mitbekommen.
+//
+// Bewusst dieselbe Nachricht statt einer neuen Sorte: der Empfangs-Weg beim
+// Verwalter (alle seine Geräte, live oder Weck-Ruf) ist gebaut und geprüft, und
+// eine zweite Sorte für dieselbe Aussage liefe irgendwann davon weg.
+//
+// Kein Kind-Konto (kein Verwalter eingetragen) → nichts zu tun. Der Aufruf ist
+// still: eine misslungene Benachrichtigung darf die Einlösung nicht kippen, sie
+// ist schon festgeschrieben.
+function notifyGuardiansOfAlIdChange(deviceId, alId) {
+  try {
+    if (!db || !deviceId) return;
+    const rows = db.exec(
+      `SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
+    if (!rows.length || !rows[0].values.length) return;
+    const [g1, g2, fsk] = rows[0].values[0];
+    const guardians = [g1, g2].filter(Boolean);
+    if (!guardians.length) return;
+    const payload = JSON.stringify({
+      type: 'child_profile_self_edit',
+      child_id: deviceId,
+      profile: { alId },
+      fsk_stufe: typeof fsk === 'number' ? fsk : 6,
+    });
+    for (const parentId of guardians) pushToGuardianDevices(parentId, payload);
   } catch {}
 }
 
@@ -5755,8 +5912,15 @@ function supportTokenMatches(issueNumber, token) {
 // 651c — AL-ID aus dem anonymen Body streng prüfen (AL-… / AL-H-…, Crockford-Base32),
 // damit nichts Fremdes als Markdown/HTML in die Issue gelangt. Passt es nicht, null
 // (Anliegen geht ohne AL-ID raus, kein Hard-Fail).
+//
+// 1042a: Kleinbuchstaben gehören dazu. Seit dem AL-ID-Gutschein (2.1.17) trägt eine
+// AL-ID die Anzeige-Schreibweise vom Gutschein — `AL-Arego`, nicht `AL-AREGO`. Mit
+// der reinen Großbuchstaben-Prüfung fiel genau die durch, und das Anliegen ging
+// STILL ohne den `al-id:`-Marker raus; die KZ konnte es dann keinem Profil mehr
+// zuordnen und legte es bei Aras statt beim CEO ab. Der Schutzzweck bleibt
+// unberührt: erlaubt sind weiterhin nur Buchstaben und Ziffern.
 function sanitizeSupportAlId(alId) {
-  return typeof alId === 'string' && /^AL-(H-)?[0-9A-Z]{1,32}$/.test(alId.trim()) ? alId.trim() : null;
+  return typeof alId === 'string' && /^AL-(H-)?[0-9A-Za-z]{1,32}$/.test(alId.trim()) ? alId.trim() : null;
 }
 
 // 651c — schlanker anonymer Footer der Support-Nachricht. SUPPORT_USER_MARKER
@@ -15723,6 +15887,108 @@ const server = createServer(async (req, res) => {
       notifyAlIdChanged(device_id, wished.alId);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, al_id: wished.alId, changed_at: wished.changedAt }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/redeem-al-id-voucher — Gutschein einlösen (1042a) ────────
+  // Body: { device_id, code, signature, timestamp, public_key_jwk? }.
+  //
+  // Warum es das gibt: Es gibt AL-IDs, die niemand selbst bekommen kann — der
+  // Vorrat unter fünf Zeichen (1000) und die reservierte Liste (1001a). Der
+  // Gutschein ist der einzige Weg, auf dem so eine ID zu einem Menschen kommt:
+  // wir geben ihn aus, er löst ihn ein, die ID gehört ihm.
+  //
+  // Was er sticht: die Fünf-Zeichen-Grenze, die reservierte Liste, die
+  // FSK-18-Grenze (der Nutzer sucht nichts aus — die ID ist von uns geprüft, ein
+  // Kind darf ein Geschenk einlösen) und die 24-h-Sperrfrist. Was er NICHT
+  // sticht: die Schimpfwort-Liste und die Einmaligkeit einer AL-ID.
+  //
+  // Der Code ist MITSIGNIERT (`<device_id>al_id_voucher<code><ts>`), wie beim
+  // Wunsch die AL-ID: sonst ließe sich ein abgefangener Aufruf auf einen anderen
+  // Gutschein umbiegen. Geprüft wie bei den übrigen verändernden
+  // Identitäts-Aufrufen (vorab suppliedKeyAnchorError, dann
+  // verifyIdentityOwnership); der Zeitstempel ist mitsigniert und muss frisch
+  // sein (±5 min). Signiert wird der Code so, wie er ankommt — vereinheitlicht
+  // wird erst nach der Prüfung.
+  if (req.method === 'POST' && req.url === '/identity/redeem-al-id-voucher') {
+    try {
+      const body = await readBody(req);
+      const { device_id, code, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !code || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id, code, signature und timestamp erforderlich' }));
+        return;
+      }
+      const voucherTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(voucherTsAge) || voucherTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const voucherKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (voucherKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: voucherKeyErr, message: suppliedKeyAnchorMessage(voucherKeyErr) }));
+        return;
+      }
+      const voucherDataToVerify = device_id + 'al_id_voucher' + code + timestamp;
+      if (!(await verifyIdentityOwnership(device_id, signature, voucherDataToVerify, public_key_jwk))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Einlösen nicht vom Konto-Inhaber autorisiert' }));
+        return;
+      }
+      // Versuchs-Bremse, NACH dem Eigentümer-Nachweis: sonst könnte jeder mit einer
+      // fremden device_id deren Einlösung blockieren (die Geräte-ID ist der
+      // Fingerabdruck ihres eigenen Schlüssels, also kann niemand ein fremdes
+      // Kontingent verbrennen).
+      //
+      // Was sie NICHT leistet: sie hält niemanden auf, der sich frische Identitäten
+      // zieht — die sind gratis, und jede bringt ihre eigenen zehn Versuche mit.
+      // Der Schutz gegen Durchprobieren ist allein die Code-Länge (60 Bit,
+      // VOUCHER_CODE_LEN); die Bremse ist eine Höflichkeits-Schranke gegen ein
+      // Konto, das aus Versehen oder Übermut dauerhaft Codes eintippt. Eine
+      // IP-Bremse wie beim Support gibt es hier bewusst nicht: sie träfe eine
+      // ganze Schule hinter einer NAT-Adresse und brächte gegen 60 Bit nichts.
+      // 10 Versuche je Stunde sind für jedes Vertippen reichlich.
+      const voucherNow = Date.now();
+      const voucherTries = (voucherRedeemRateLimit.get(device_id) || []).filter((t) => t > voucherNow - 60 * 60 * 1000);
+      if (voucherTries.length >= 10) {
+        voucherRedeemRateLimit.set(device_id, voucherTries);
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+
+      const redeemed = changeAlIdForAccount(device_id, null, code);
+      // Jeder Ablehnungsgrund einzeln, damit die App einen passenden Satz zeigen
+      // kann statt „ging nicht". `blocked` steht hier nur als Notnagel: eine
+      // Schimpfwort-AL-ID kommt schon beim Anlegen des Gutscheins nicht durch.
+      const voucherStatus = {
+        unknown_voucher: 404, voucher_used: 409, taken: 409, blocked: 400,
+        storage_device: 403, no_al_id: 404,
+      };
+      if (redeemed.error || !redeemed.alId) {
+        // Nur FEHLversuche zählen. Ein geglücktes Einlösen belastet das
+        // Stunden-Kontingent nicht — es gibt danach ohnehin nichts mehr zu raten.
+        voucherTries.push(voucherNow);
+        voucherRedeemRateLimit.set(device_id, voucherTries);
+        res.writeHead(voucherStatus[redeemed.error] || 500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: redeemed.error || 'change_failed' }));
+        return;
+      }
+      // Geklappt: Schiefertafel wischen statt einen (meist leeren) Eintrag
+      // stehen zu lassen. Der wäre sonst eine Spur „dieses Gerät hat sich mit
+      // einem Gutschein beschäftigt", die bis zum nächsten Kehren liegen bliebe.
+      // Ein Zurücksetzen per Erfolg ist unbedenklich — dafür braucht es einen
+      // gültigen Code, und den errät niemand.
+      voucherRedeemRateLimit.delete(device_id);
+      notifyAlIdChanged(device_id, redeemed.alId);
+      notifyGuardiansOfAlIdChange(device_id, redeemed.alId);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, al_id: redeemed.alId, changed_at: redeemed.changedAt }));
     } catch {
       res.writeHead(400); res.end();
     }

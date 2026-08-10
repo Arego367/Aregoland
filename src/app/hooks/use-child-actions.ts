@@ -710,7 +710,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   };
 
   // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
+  // — oder einen AL-ID-Gutschein eingelöst (1042a). Beides kommt über dieselbe
+  // Nachricht; verschieden ist nur, was der Verwalter davon sehen soll.
   const handleChildProfileSelfEdit: ChildActionHandlers['handleChildProfileSelfEdit'] = (msg) => {
+    // 1042a: Die AL-ID ist der Ersatz-Anzeigename. Heißt das Kind auf einmal
+    // anders, muss der Verwalter das mitbekommen — mit der neuen ID im Satz, sonst
+    // wüsste er nur DASS sich etwas geändert hat. Gespeichert wird hier nichts:
+    // die angezeigte Kind-AL-ID kommt aus `linkedChildren` vom Server und zieht
+    // beim nächsten Anmelden von selbst nach.
+    const neueAlId = typeof msg.profile?.alId === 'string' ? msg.profile.alId.trim() : '';
+    if (neueAlId) {
+      showFlashToast(`Dein Kind hat jetzt die AL-ID ${neueAlId}.`, 'blue', { durationMs: 6000 });
+      return;
+    }
     try {
       // 368i: über den Device-Sync-Chokepoint speichern (lokal + Cache + Geräte).
       const patch: Record<string, unknown> = { updatedAt: new Date().toISOString() };

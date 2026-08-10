@@ -332,6 +332,26 @@ export async function signAlIdWish(identity, alId, { withKey = true, signedAlId 
   return body;
 }
 
+// 1042a: AL-ID-Gutschein einlösen. Signatur über
+// `<device_id>al_id_voucher<code><ts>` — der Code ist MITSIGNIERT, sonst ließe
+// sich ein abgefangener Aufruf auf einen anderen Gutschein umbiegen.
+// `signedCode`/`signedTimestamp` überschreiben NUR den signierten Teil
+// (Manipulations-Gegenprobe: signiert wird A, gesendet B → der Server muss
+// ablehnen).
+export async function signAlIdVoucher(identity, code, { withKey = true, signedCode = null, signedTimestamp = null } = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'al_id_voucher' + (signedCode ?? code) + (signedTimestamp ?? timestamp);
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  const body = {
+    device_id: identity.id,
+    code,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+  if (withKey) body.public_key_jwk = identity.jwk;
+  return body;
+}
+
 // Aufgabe 593a: Spiegelbild von signIdentitySeparate im Client. Der Caller
 // signiert `<device_id>identity_separate<hash><target><ts>` (target = neue bzw.
 // zu markierende Geräte-ID).

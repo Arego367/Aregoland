@@ -923,6 +923,16 @@ SMOKE_TESTS=(
   # Gruppierung raus -> 8 rot; Namens-Suche nur am Repraesentanten -> 1 rot;
   # hoechste FSK der Gruppe raus -> 1 rot.
   tests/linked-child-persons.smoke.mjs
+  # KINDERSCHUTZ/ANZEIGE — heisst ein Kind auf einmal anders, muss der Verwalter
+  # das sehen (1042a). Ein Kind ohne Namen heisst bei ihm wie seine AL-ID; loest
+  # es einen AL-ID-Gutschein ein, liefert der Server die neue mit. Trotzdem stand
+  # dort fuer immer die alte: `saveLinkedChildrenFromServer` haelt einen schon
+  # gecachten Namen fest, damit ein ECHTER nicht zurueckgestuft wird (448bd) —
+  # und als „echt" galt alles ausser der Geraete-ID, die AL-ID also auch, obwohl
+  # sie selbst nur der Rueckfall ist. Sie fror sich beim ersten Mal ein. Der Test
+  # haelt beide Richtungen fest: neue AL-ID zieht durch, echter Name bleibt.
+  # Gegenprobe vor dem Eintragen: `prev.alId`-Ausschluss raus -> 2 rot.
+  tests/linked-child-al-id-refresh.smoke.mjs
   tests/guardian-delivery-selfprune.smoke.mjs
   # KINDERSCHUTZ — Replay-Schutz für Verwalter-Freigaben/-Widerrufe (835,
   # guardian-grant-ledger.ts). Der offene Inbox-Relay authentifiziert den Absender

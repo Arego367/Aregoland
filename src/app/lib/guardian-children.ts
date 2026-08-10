@@ -235,8 +235,16 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
     const prev = previous.find((c) => c.childId === childId);
     const serverName = resolveServerName(raw);
     const profileName = profiles[childId] ? deriveProfileName(profiles[childId]) : '';
+    // 1042a: „Echt" heißt: KEIN Rückfall-Wert. Bisher zählte nur die Geräte-ID
+    // nicht als Name — die AL-ID schon, obwohl sie in der Zeile darunter selbst
+    // nur der Rückfall ist. Hatte das Kind keinen Namen, wurde seine damalige
+    // AL-ID einmal als `displayName` gecacht und schlug von da an jede neue:
+    // löste das Kind einen AL-ID-Gutschein ein (2.1.17), hieß es beim Verwalter
+    // für immer weiter wie vorher. Ein wirklich gesetzter Name gewinnt
+    // unverändert (der Sinn von 448bd).
     const prevRealName =
-      prev?.displayName?.trim() && prev.displayName !== childId ? prev.displayName : '';
+      prev?.displayName?.trim() && prev.displayName !== childId && prev.displayName !== prev.alId
+        ? prev.displayName : '';
     // 417: ohne Name fällt die Anzeige auf die öffentliche AL-ID, erst zuletzt
     // auf die interne Geräte-ID (childId). 448bd: ein vorher gesetzter echter Name
     // gewinnt vor dem Fallback auf AL-ID/Geräte-ID.
