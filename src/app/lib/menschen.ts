@@ -8,7 +8,6 @@ import { getAccountRoster } from "@/app/lib/account-devices";
 import { looksLikeInternalControlText } from "@/app/lib/internal-control-types";
 import { loadCallLog, getCallsSeenAt, type CallLogEntry } from "@/app/lib/calls";
 import { loadPersistedChats, type PersistedChat } from "@/app/lib/chats";
-import { loadGroupMeta } from "@/app/lib/menschen-group-members";
 import type { SpaceTextColor } from "@/app/lib/space-text-color";
 import { filterEntriesForChildLock } from "@/app/lib/child-lock";
 import { loadFloatingRoomEntries } from "@/app/lib/menschen-rooms";
@@ -105,10 +104,13 @@ export function buildMenschenEntries(): MenschenEntry[] {
   const contactIds = new Set(loadContacts().map((c) => c.deviceId));
 
   for (const chat of loadPersistedChats()) {
-    // System-Gruppen (z.B. der frühere Safe-Space-Raum) gehören nicht in die
-    // Menschen-Liste — sonst taucht „Geschützter Raum <Kind>" als Geister-
-    // Kontakt auf (Bug 609cu). Fängt auch noch nicht abgebaute Alt-Bestände ab.
-    if (chat.isGroup && loadGroupMeta(chat.id)?.system) continue;
+    // GRUPPEN gehören nicht hierher (Aras 1039e): „unter Menschen sind nur
+    // Direkte Kontakte bzw. Chat/Anrufe" — jede Gruppe lebt ausschließlich im
+    // Kreis, samt ihrem Chat. Vorher fielen nur System-Gruppen raus; eine
+    // normale Gruppe lief in BEIDEN Listen mit, und wer im Kreis schrieb, sah
+    // es auch unter Menschen. Der Weg ins Gruppen-Profil bleibt: Kreis →
+    // Gruppen-Karte → Chat öffnen → Kopf antippen (`4 Menschen Modul.md` 4.15).
+    if (chat.isGroup) continue;
     byId.set(chat.id, chatToEntry(chat));
   }
 

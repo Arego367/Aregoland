@@ -80,7 +80,7 @@ globalThis.CustomEvent = class { constructor(type, init) { this.type = type; thi
 
 const {
   savePersistedChat, loadPersistedChats,
-  incrementChatUnread, clearChatUnread, updateChatLastMessage, getTotalUnread,
+  incrementChatUnread, clearChatUnread, updateChatLastMessage, getTotalUnread, getGroupUnread,
 } = await import("../src/app/lib/chats.ts");
 
 const reset = () => localStorage.removeItem("aregoland_chats");
@@ -99,7 +99,11 @@ const find = (id) => loadPersistedChats().find((c) => c.id === id);
   incrementChatUnread(gid);                    // Empfang bei geschlossenem Chat: +1
   updateChatLastMessage(gid, "Anna: hallo");   // Vorschau + Sortierung NACH dem Zählen
   ok("Gruppen-Chat behält nach Empfang einen Ungelesen-Punkt", find(gid)?.unreadCount === 1);
-  ok("… Gesamt-Ungelesen zählt ihn mit", getTotalUnread() === 1);
+  // 1039h: Gruppen stehen nicht mehr in der Menschen-Liste, also zählt sie der
+  // Menschen-Zähler auch nicht mehr — er meldete sonst etwas, das dort gar nicht
+  // auffindbar ist. Die Gruppe zählt `getGroupUnread()` an der Kreis-Kachel.
+  ok("… der Menschen-Zähler zählt ihn NICHT (Gruppe lebt im Kreis)", getTotalUnread() === 0);
+  ok("… der Kreis-Zähler zählt ihn", getGroupUnread() === 1);
   ok("… Vorschau wurde trotzdem gesetzt", find(gid)?.lastMessage === "Anna: hallo");
 }
 

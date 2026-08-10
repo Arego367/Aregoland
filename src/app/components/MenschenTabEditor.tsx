@@ -14,7 +14,6 @@ import {
   newUserTab,
   DEFAULT_TAB_ID,
 } from "@/app/lib/menschen-tabs";
-import { loadPersistedChats } from "@/app/lib/chats";
 
 interface MenschenTabEditorProps {
   open: boolean;
@@ -32,9 +31,10 @@ const SORT_MODES: { id: MenschenSortMode; key: string }[] = [
   { id: "za", key: "menschen.sort.za" },
 ];
 
+// Gruppen stehen nicht mehr in der Menschen-Liste (Aras 1039e) — ein Reiter,
+// der auf sie filtert, könnte nur leer bleiben.
 const KIND_OPTIONS = [
   { value: "person" as const, label: "menschen.kinds.person" },
-  { value: "group" as const, label: "menschen.kinds.group" },
   { value: "room" as const, label: "menschen.kinds.room" },
 ];
 
@@ -51,12 +51,6 @@ function loadKnownCategories(): string[] {
   } catch {
     return [...STANDARD_CATEGORIES];
   }
-}
-
-function loadGroupOptions(): { id: string; name: string }[] {
-  return loadPersistedChats()
-    .filter((c) => c.isGroup)
-    .map((c) => ({ id: c.id, name: c.name }));
 }
 
 function loadRoomOptions(): { id: string; name: string }[] {
@@ -76,7 +70,6 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
   const isDefault = editing?.id === DEFAULT_TAB_ID;
 
   const categoryOptions = useMemo(loadKnownCategories, [open]);
-  const groupOptions = useMemo(loadGroupOptions, [open]);
   const roomOptions = useMemo(loadRoomOptions, [open]);
 
   // Die Wahl-Möglichkeiten einmal bauen: Reihe und Stand-Text lesen dieselbe
@@ -86,7 +79,6 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
     value: c,
     label: t(`menschen.categories.${c}`, { defaultValue: c }),
   }));
-  const groupChoices = groupOptions.map((g) => ({ value: g.id, label: g.name }));
   const roomChoices = roomOptions.map((r) => ({ value: r.id, label: r.name }));
 
   useEffect(() => {
@@ -96,7 +88,6 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
       setFilter({
         kinds: [...editing.filter.kinds],
         categories: [...editing.filter.categories],
-        groupIds: [...editing.filter.groupIds],
         roomIds: [...editing.filter.roomIds],
       });
       setSortMode(editing.sortMode);
@@ -207,21 +198,6 @@ export function MenschenTabEditor({ open, editing, onClose, onSave, onDelete }: 
                         onChange={(categories) => setFilter((f) => ({ ...f, categories }))}
                         ariaLabel={t("menschen.tabEditor.categories")}
                         summary={filterSummary(filter.categories, categoryChoices, t("menschen.tabEditor.categoriesHint"))}
-                      />
-                    </div>
-                  )}
-
-                  {groupOptions.length > 0 && (
-                    <div>
-                      <label className="text-xs uppercase tracking-wide text-fg-muted mb-1.5 block">
-                        {t("menschen.tabEditor.groups")}
-                      </label>
-                      <MultiSelect
-                        options={groupChoices}
-                        value={filter.groupIds}
-                        onChange={(groupIds) => setFilter((f) => ({ ...f, groupIds }))}
-                        ariaLabel={t("menschen.tabEditor.groups")}
-                        summary={filterSummary(filter.groupIds, groupChoices, t("menschen.tabEditor.filterAllHint"))}
                       />
                     </div>
                   )}

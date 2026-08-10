@@ -325,8 +325,21 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
     // Chat-Typ haengen und nicht einfach immer da sind (1188: Gruppen-Chat hat
     // vorerst keinen Anruf-Knopf, Multi-Party-Audio folgt in eigener Welle).
     // Ohne sie koennte „Knopf ist sichtbar" auch von irgendwo sonst kommen.
+    //
+    // Der Weg fuehrt ueber den KREIS, nicht ueber Menschen: dort stehen seit
+    // 1039h nur noch direkte Kontakte (Aras 1039e). Gruppen-Karte aufklappen →
+    // „Chat oeffnen". Faellt der Kreis-Weg weg, ist dieser Test rot — genau
+    // richtig, dann waere der Gruppen-Chat naemlich gar nicht mehr erreichbar.
     await openChatWithContact(page);
-    await openChat(page, 'Test Gruppe');
+    // Zurueck auf die Startseite ueber den Kopf-Knopf: die Navigation ist
+    // App-Zustand, kein URL-Wechsel — `goBack()` traefe daneben, und ein Reload
+    // stellt den zuletzt offenen Schirm wieder her (landet also wieder hier).
+    await page.getByRole('button', { name: 'Zurück' }).first().click();
+    await page.getByTestId('dashboard-tile-kreis').click({ timeout: BOOT_WAIT_MS });
+    const groupCard = page.getByText('Test Gruppe').first();
+    await expect(groupCard, 'Gruppen-Karte kam im Kreis nicht hoch').toBeVisible({ timeout: BOOT_WAIT_MS });
+    await groupCard.click();
+    await page.getByRole('button', { name: 'Chat öffnen' }).first().click();
 
     await expect(page.getByLabel('Sprachanruf starten')).toHaveCount(0);
     await expect(page.getByLabel('Videoanruf starten')).toHaveCount(0);

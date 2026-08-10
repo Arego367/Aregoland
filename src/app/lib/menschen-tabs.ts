@@ -9,8 +9,6 @@ export interface MenschenTabFilter {
   kinds: MenschenKind[];
   /** Kontakt-Kategorien-Filter (greift nur auf Person-Einträge). Leer = keine Einschränkung. */
   categories: string[];
-  /** Spezifische Gruppen (chat-IDs mit isGroup). Leer = keine Einschränkung. */
-  groupIds: string[];
   /** Spezifische Räume (Space-IDs). Leer = keine Einschränkung. */
   roomIds: string[];
 }
@@ -31,7 +29,7 @@ const TABS_KEY = "aregoland_menschen_tabs";
 const ACTIVE_TAB_KEY = "aregoland_menschen_active_tab";
 
 export function emptyFilter(): MenschenTabFilter {
-  return { kinds: [], categories: [], groupIds: [], roomIds: [] };
+  return { kinds: [], categories: [], roomIds: [] };
 }
 
 export function defaultTab(): MenschenTab {
@@ -79,7 +77,6 @@ function migrateTab(raw: unknown): MenschenTab | null {
     filter: {
       kinds: Array.isArray(f.kinds) ? (f.kinds as MenschenKind[]) : [],
       categories: Array.isArray(f.categories) ? (f.categories as string[]) : [],
-      groupIds: Array.isArray(f.groupIds) ? (f.groupIds as string[]) : [],
       roomIds: Array.isArray(f.roomIds) ? (f.roomIds as string[]) : [],
     },
     sortMode: validSortMode(r.sortMode),
@@ -122,9 +119,6 @@ export function entryMatchesFilter(entry: MenschenEntry, filter: MenschenTabFilt
     if (!filter.categories.some((c) => own.includes(c))) return false;
   }
 
-  if (entry.kind === "group" && filter.groupIds.length > 0) {
-    if (!filter.groupIds.includes(entry.id)) return false;
-  }
 
   if (entry.kind === "room" && filter.roomIds.length > 0) {
     if (!filter.roomIds.includes(entry.id)) return false;

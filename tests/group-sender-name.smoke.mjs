@@ -133,7 +133,9 @@ console.log("\n── Ungelesen: Kreis-Kachel zählt nur Gruppen ──");
     { id: GROUP_ID, name: "Kegelclub", avatarUrl: "", isGroup: true, lastMessage: "", time: "10:01", sortKey: 2, unreadCount: 3, roomId: GROUP_ID },
     { id: "fg-1", name: "Familie", avatarUrl: "", isGroup: true, lastMessage: "", time: "10:02", sortKey: 1, unreadCount: 1, roomId: "fg-1" },
   ]));
-  ok(chats.getTotalUnread() === 6, "Menschen-Kachel zählt weiter ALLE Chats (2 + 3 + 1)");
+  // 1039h: trennscharf — Menschen zählt 1:1, Kreis zählt Gruppen. Vorher summierte
+  // die Menschen-Kachel alles, obwohl die Gruppen dort gar nicht mehr stehen.
+  ok(chats.getTotalUnread() === 2, "Menschen-Kachel zählt nur die 1:1-Chats (2)");
   ok(chats.getGroupUnread() === 4, "Kreis-Kachel zählt nur die Gruppen-Chats (3 + 1)");
 
   dispatched.length = 0;

@@ -116,7 +116,7 @@ export const CASES: AuditCases = {
           // 'person', nicht 'contact': den Typ gibt es in `MenschenTabFilter`
           // gar nicht, damit stand der Fall mit einer Wahl da, die keine Pille
           // traf — gemessen wurde also eine Reihe ohne aktiven Eintrag.
-          filter: { kinds: ['person'], categories: ['friends'], groupIds: [], roomIds: ['space-1'] },
+          filter: { kinds: ['person'], categories: ['friends'], roomIds: ['space-1'] },
           sortMode: 'activity',
         },
         onClose: NOOP,

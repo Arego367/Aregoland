@@ -135,14 +135,18 @@ export function clearChatUnread(id: string): void {
 
 /** Summe aller ungelesenen Nachrichten über alle Chats */
 export function getTotalUnread(): number {
-  return loadPersistedChats().reduce((sum, c) => sum + c.unreadCount, 0);
+  // NUR 1:1 (Aras 1039e): Gruppen stehen nicht mehr in der Menschen-Liste, also
+  // darf ihr Zähler auch nicht an der Menschen-Kachel hängen — er meldete sonst
+  // Nachrichten, die unter Menschen gar nicht auffindbar sind. Die Gruppen zählt
+  // {@link getGroupUnread} an der Kreis-Kachel.
+  return loadPersistedChats().reduce((sum, c) => (c.isGroup ? sum : sum + c.unreadCount), 0);
 }
 
 /**
  * Summe der ungelesenen Nachrichten über die GRUPPEN-Chats (Forgejo #98) — der
- * Zähler an der Kreis-Kachel. Die Menschen-Kachel zeigt weiter die Summe über
- * ALLE Chats ({@link getTotalUnread}); bestehende Gruppen bleiben ja auch in
- * der Menschen-Liste sichtbar (`11 Kreis Modul.md` 11.4).
+ * Zähler an der Kreis-Kachel. Seit Gruppen nur noch im Kreis leben (1039h) sind
+ * die beiden Zähler trennscharf: hier die Gruppen, an der Menschen-Kachel die
+ * 1:1-Chats ({@link getTotalUnread}). Zusammen ergeben sie wieder alles.
  */
 export function getGroupUnread(): number {
   return loadPersistedChats().reduce((sum, c) => (c.isGroup ? sum + c.unreadCount : sum), 0);

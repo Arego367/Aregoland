@@ -41,6 +41,7 @@ globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
 const { buildMenschenEntries } = await import("../src/app/lib/menschen.ts");
+const { getTotalUnread, getGroupUnread } = await import("../src/app/lib/chats.ts");
 // 732: derselbe Namens-Vorrang muss auch im zentralen Auflöser greifen (er
 // bedient Anruf-Banner, Verwalter-Posteingang und die Kontakt-Picker).
 const { resolveSenderDisplayName, resolveShareableSenderName } = await import("../src/app/lib/app-helpers.ts");
@@ -360,6 +361,32 @@ console.log("\n── Steuerpaket-Vorschau neutralisieren ──");
   ok(!!leo, "Kontakt mit geleaktem Steuerpaket bleibt in der Liste");
   eq(leo.lastActivity?.preview, undefined, "rohes device_roster-JSON wird nicht als Vorschau gezeigt");
   eq(mona.lastActivity?.preview, "hallo", "echte Nachricht bleibt als Vorschau erhalten");
+}
+
+// ── Gruppen gehören NICHT in die Menschen-Liste (1039h) ─────────────────────
+// Aras 1039e: „Ich habe im Kreis ein Test gruppe erstellt und wenn ich dort in
+// Chat was schreibe, sehe ich es auch unter Menschen. Das sollte nicht sein."
+// Unter Menschen stehen nur direkte Kontakte; Gruppen leben im Kreis, samt Chat.
+// Der Ungelesen-Zähler der Menschen-Kachel muss mitziehen — sonst meldet er
+// Nachrichten, die dort gar nicht auffindbar sind.
+console.log("\n── Gruppen bleiben im Kreis ──");
+{
+  seed({
+    [K.chats]: [
+      { id: "nora", name: "Nora", avatarUrl: "", isGroup: false, lastMessage: "hi", time: "10:00", sortKey: 1000, unreadCount: 3, roomId: "nora:me" },
+      { id: "group-aabbccddeeff001122334455", name: "Grillfest", avatarUrl: "", isGroup: true, lastMessage: "wer bringt Salat?", time: "10:01", sortKey: 1001, unreadCount: 5, roomId: "group-aabbccddeeff001122334455" },
+      { id: "fg-aabbccddeeff001122334455", name: "Familie von Mama", avatarUrl: "", isGroup: true, lastMessage: "hallo", time: "10:02", sortKey: 1002, unreadCount: 2, roomId: "fg-aabbccddeeff001122334455" },
+    ],
+  });
+  const entries = buildMenschenEntries();
+  eq(entries.length, 1, "nur der direkte Kontakt steht in der Menschen-Liste");
+  ok(!!byId(entries, "nora"), "1:1-Kontakt bleibt");
+  ok(!byId(entries, "group-aabbccddeeff001122334455"), "normale Gruppe ist raus");
+  ok(!byId(entries, "fg-aabbccddeeff001122334455"), "auch die zur Gruppe gewordene Familie ist raus");
+
+  // Die zwei Zähler sind trennscharf: Menschen zählt 1:1, Kreis zählt Gruppen.
+  eq(getTotalUnread(), 3, "Menschen-Kachel zählt nur die 1:1-Chats");
+  eq(getGroupUnread(), 7, "Kreis-Kachel zählt die Gruppen (5 + 2)");
 }
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
