@@ -99,7 +99,6 @@
     "eudiConflictText": "Tento hash je již aktivní na jiném zařízení. Které zařízení si chceš ponechat?",
     "setupChildProfile": "Nastavit dětský profil",
     "scanParentQR": "Naskenuj QR kód z rodičovského zařízení",
-    "childInfo": "Naskenuj QR kód z rodičovské aplikace nebo zadej propojovací kód ručně, abys toto zařízení nastavil/a jako dětský účet.",
     "scanQRButton": "Naskenovat QR kód",
     "orManual": "nebo ručně",
     "childNameLabel": "Jméno dítěte",

@@ -99,7 +99,6 @@
     "eudiConflictText": "Tämä hash on jo käytössä toisella laitteella. Kumman laitteen haluat säilyttää?",
     "setupChildProfile": "Määritä lapsen profiili",
     "scanParentQR": "Skannaa QR-koodi vanhemman laitteesta",
-    "childInfo": "Skannaa QR-koodi vanhempasi laitteesta määrittääksesi tämän laitteen lapsen tiliksi. Tilisi suojataan automaattisesti FSK 6 -tasolla.",
     "scanQRButton": "Skannaa QR-koodi",
     "orManual": "tai manuaalisesti",
     "childNameLabel": "Lapsen nimi",

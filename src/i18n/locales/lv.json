@@ -99,7 +99,6 @@
     "eudiConflictText": "Šis hešs jau ir aktīvs citā ierīcē. Kuru ierīci paturēt?",
     "setupChildProfile": "Iestatīt bērna profilu",
     "scanParentQR": "Noskenē QR kodu no vecāka ierīces",
-    "childInfo": "Noskenē QR kodu no vecāku lietotnes vai ievadi saistīšanas kodu manuāli, lai iestatītu šo ierīci kā bērna kontu.",
     "scanQRButton": "Skenēt QR kodu",
     "orManual": "vai manuāli",
     "childNameLabel": "Bērna vārds",

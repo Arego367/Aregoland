@@ -135,7 +135,6 @@
     "eudiConflictText": "Acest hash este deja activ pe alt dispozitiv. Ce dispozitiv vrei să păstrezi?",
     "setupChildProfile": "Configurează profilul copilului",
     "scanParentQR": "Scanează codul QR de pe dispozitivul părintelui",
-    "childInfo": "Scanează codul QR din aplicația părintelui sau introdu codul de asociere manual pentru a configura acest dispozitiv ca cont de copil.",
     "scanQRButton": "Scanează codul QR",
     "orManual": "sau manual",
     "childNameLabel": "Numele copilului",

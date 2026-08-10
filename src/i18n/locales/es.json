@@ -99,7 +99,6 @@
     "eudiConflictText": "Este hash ya está activo en otro dispositivo. ¿Qué dispositivo quieres conservar?",
     "setupChildProfile": "Configurar perfil infantil",
     "scanParentQR": "Escanea el código QR del dispositivo del padre",
-    "childInfo": "Escanea el código QR de la app del padre o introduce el código de enlace manualmente para configurar este dispositivo como cuenta infantil.",
     "scanQRButton": "Escanear código QR",
     "orManual": "o manualmente",
     "childNameLabel": "Nombre del niño",

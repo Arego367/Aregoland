@@ -99,7 +99,6 @@
     "eudiConflictText": "Ez a hash már aktív egy másik eszközön. Melyik eszközt szeretnéd megtartani?",
     "setupChildProfile": "Gyermekprofil beállítása",
     "scanParentQR": "Olvasd be a QR-kódot a szülői készülékről",
-    "childInfo": "Olvasd be a szülőd készülékéről a QR-kódot, hogy ezt a készüléket gyermekfiókként állítsd be. A fiókodat automatikusan FSK 6 védi.",
     "scanQRButton": "QR-kód beolvasása",
     "orManual": "vagy manuálisan",
     "childNameLabel": "Gyermek neve",

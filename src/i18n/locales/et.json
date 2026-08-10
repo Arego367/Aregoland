@@ -99,7 +99,6 @@
     "eudiConflictText": "See räsi on juba aktiivne teises seadmes. Kumb seade tuleks alles jätta?",
     "setupChildProfile": "Seadista lapse profiil",
     "scanParentQR": "Skanni QR-kood vanema seadmest",
-    "childInfo": "Skanni QR-kood vanema rakendusest või sisesta sidumiskood käsitsi, et seadistada see seade lapse kontoks.",
     "scanQRButton": "Skanni QR-koodi",
     "orManual": "või käsitsi",
     "childNameLabel": "Lapse nimi",

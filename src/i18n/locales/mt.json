@@ -99,7 +99,6 @@
     "eudiConflictText": "Dan il-hash diġà huwa attiv fuq apparat ieħor. Liema apparat trid iżżomm?",
     "setupChildProfile": "Issettja profil tat-tifel/tifla",
     "scanParentQR": "Skennja l-Kodiċi QR mill-apparat tal-ġenitur",
-    "childInfo": "Skennja l-Kodiċi QR mill-apparat tal-ġenitur tiegħek biex tissettja dan l-apparat bħala kont ta’ tifel/tifla. Il-kont tiegħek jiġi protett awtomatikament b’FSK 6.",
     "scanQRButton": "Skennja l-Kodiċi QR",
     "orManual": "jew manwalment",
     "childNameLabel": "Isem tat-tifel/tifla",

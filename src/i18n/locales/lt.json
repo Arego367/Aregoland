@@ -99,7 +99,6 @@
     "eudiConflictText": "Šis maišos kodas jau aktyvus kitame įrenginyje. Kurį įrenginį norite palikti?",
     "setupChildProfile": "Sukurti vaiko profilį",
     "scanParentQR": "Nuskaitykite QR kodą iš tėvų įrenginio",
-    "childInfo": "Nuskaitykite QR kodą iš tėvų programos arba įveskite susiejimo kodą rankiniu būdu, kad nustatytumėte šį įrenginį kaip vaiko paskyrą.",
     "scanQRButton": "Nuskaityti QR kodą",
     "orManual": "arba rankiniu būdu",
     "childNameLabel": "Vaiko vardas",

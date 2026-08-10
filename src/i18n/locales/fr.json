@@ -99,7 +99,6 @@
     "eudiConflictText": "Ce hash est déjà actif sur un autre appareil. Quel appareil faut-il conserver ?",
     "setupChildProfile": "Configurer le profil enfant",
     "scanParentQR": "Scannez le code QR de l'appareil parent",
-    "childInfo": "Scannez le code QR de l'application parentale ou saisissez le code de liaison manuellement pour configurer cet appareil comme compte enfant.",
     "scanQRButton": "Scanner le code QR",
     "orManual": "ou manuellement",
     "childNameLabel": "Nom de l'enfant",

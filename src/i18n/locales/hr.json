@@ -99,7 +99,6 @@
     "eudiConflictText": "Ovaj hash je već aktivan na drugom uređaju. Koji uređaj želiš zadržati?",
     "setupChildProfile": "Postavi profil djeteta",
     "scanParentQR": "Skeniraj QR-kod s roditeljskog uređaja",
-    "childInfo": "Skeniraj QR-kod iz roditeljske aplikacije ili ručno unesi kod za povezivanje kako bi ovaj uređaj postavili kao dječji račun.",
     "scanQRButton": "Skeniraj QR kod",
     "orManual": "ili ručno",
     "childNameLabel": "Ime djeteta",

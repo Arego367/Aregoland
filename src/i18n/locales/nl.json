@@ -99,7 +99,6 @@
     "eudiConflictText": "Deze hash is al actief op een ander apparaat. Welk apparaat moet behouden blijven?",
     "setupChildProfile": "Kindprofiel instellen",
     "scanParentQR": "Scan de QR-code van het ouder-apparaat",
-    "childInfo": "Scan de QR-code van de ouder-app of voer de koppelcode handmatig in om dit apparaat als kindaccount in te stellen.",
     "scanQRButton": "QR-code scannen",
     "orManual": "of handmatig",
     "childNameLabel": "Naam van het kind",

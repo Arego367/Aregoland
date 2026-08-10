@@ -99,7 +99,6 @@
     "eudiConflictText": "Den här hashen är redan aktiv på en annan enhet. Vilken enhet ska behållas?",
     "setupChildProfile": "Konfigurera barnprofil",
     "scanParentQR": "Skanna QR-koden från förälderns enhet",
-    "childInfo": "Skanna QR-koden från föräldra-appen eller ange länkkoden manuellt för att konfigurera denna enhet som barnkonto.",
     "scanQRButton": "Skanna QR-kod",
     "orManual": "eller manuellt",
     "childNameLabel": "Barnets namn",

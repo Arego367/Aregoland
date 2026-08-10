@@ -99,7 +99,6 @@
     "eudiConflictText": "Denne hash er allerede aktiv på en anden enhed. Hvilken enhed skal beholdes?",
     "setupChildProfile": "Opsæt barneprofil",
     "scanParentQR": "Scan QR-koden fra forældrenes enhed",
-    "childInfo": "Scan QR-koden fra forældre-appen eller indtast tilknytningskoden manuelt for at opsætte denne enhed som en barnekonto.",
     "scanQRButton": "Scan QR-kode",
     "orManual": "eller manuelt",
     "childNameLabel": "Barnets navn",

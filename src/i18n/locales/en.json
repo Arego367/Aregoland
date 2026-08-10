@@ -121,7 +121,6 @@
     "eudiConflictText": "This hash is already active on another device. Which device should be kept?",
     "setupChildProfile": "Set Up Child Profile",
     "scanParentQR": "Scan the QR code from the parent device",
-    "childInfo": "Scan the QR code from the parent app or enter the link code manually to set up this device as a child account.",
     "scanQRButton": "Scan QR code",
     "orManual": "or manually",
     "childNameLabel": "Child's name",

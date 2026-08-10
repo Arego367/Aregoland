@@ -135,7 +135,6 @@
     "eudiConflictText": "Dieser Hash ist bereits auf einem anderen Gerät aktiv. Welches Gerät soll behalten werden?",
     "setupChildProfile": "Kind-Profil einrichten",
     "scanParentQR": "Scanne den QR-Code vom Eltern-Gerät",
-    "childInfo": "Scanne den QR-Code vom Gerät deines Elternteils, um dieses Gerät als Kind-Konto einzurichten. Dein Konto wird automatisch mit FSK 6 geschützt.",
     "scanQRButton": "QR-Code scannen",
     "orManual": "oder manuell",
     "childNameLabel": "Name des Kindes",
