@@ -371,7 +371,8 @@ export default defineConfig(({ command }) => ({
       injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
       manifest: {
-        name: 'Aregoland Chat',
+        // Die App heißt überall „Aregoland", ohne Zusatz (Aras, Deckblatt 1003).
+        name: 'Aregoland',
         short_name: 'Aregoland',
         description: 'Sichere Kommunikation & Organisation',
         lang: 'de',

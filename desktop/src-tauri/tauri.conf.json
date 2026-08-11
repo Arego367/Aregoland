@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Aregoland Desktop",
+  "productName": "Aregoland",
   "version": "0.0.47",
   "identifier": "eu.aregoland.desktop",
   "build": {
@@ -10,7 +10,7 @@
   "app": {
     "windows": [
       {
-        "title": "Aregoland Desktop",
+        "title": "Aregoland",
         "width": 1280,
         "height": 800,
         "minWidth": 800,
@@ -49,11 +49,17 @@
       "icons/icon.ico"
     ],
     "category": "SocialNetworking",
-    "shortDescription": "Aregoland Desktop — deine Wolke auf dem eigenen PC",
-    "longDescription": "Aregoland Desktop wandelt deinen PC in deine eigene Cloud um. Beim ersten Start wählst du einen Ordner als Wolke-Wurzel; die Aregoland-App schreibt verschlüsselte Datei-Pakete direkt dorthin, ohne Umweg über einen externen Speicher-Anbieter.",
+    "shortDescription": "Aregoland — deine Wolke auf dem eigenen PC",
+    "longDescription": "Aregoland wandelt deinen PC in deine eigene Wolke um. Beim ersten Start wählst du einen Ordner als Wolke-Wurzel; die Aregoland-App schreibt verschlüsselte Datei-Pakete direkt dorthin, ohne Umweg über einen externen Speicher-Anbieter.",
     "windows": {
       "nsis": {
         "installerHooks": "installer-hooks.nsh"
+      }
+    },
+    "linux": {
+      "deb": {
+        "conflicts": ["aregoland-desktop"],
+        "replaces": ["aregoland-desktop"]
       }
     }
   }

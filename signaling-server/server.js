@@ -498,7 +498,7 @@ async function buildDesktopUpdatePayload() {
 
   return {
     version,
-    notes: String(release.name || release.body || `Aregoland Desktop ${version}`).slice(0, 1000),
+    notes: String(release.name || release.body || `Aregoland ${version}`).slice(0, 1000),
     pub_date: release.published_at || release.created_at || new Date().toISOString(),
     platforms,
   };

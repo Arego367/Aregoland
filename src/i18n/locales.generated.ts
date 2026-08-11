@@ -38,8 +38,8 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   },
   {
     "code": "de",
-    "bytes": 333961,
-    "gzipBytes": 103086
+    "bytes": 333932,
+    "gzipBytes": 103087
   },
   {
     "code": "el",

@@ -302,7 +302,7 @@ fn set_autostart(enabled: bool) -> Result<(), String> {
     let entry = format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=Aregoland Desktop\n\
+         Name=Aregoland\n\
          Exec=\"{}\"\n\
          Terminal=false\n\
          X-GNOME-Autostart-enabled=true\n",
