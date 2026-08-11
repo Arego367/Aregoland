@@ -181,6 +181,18 @@ SMOKE_TESTS=(
   #        Gegenprobe vor dem Eintragen: erfundenes Kapitel im Verweis -> rot,
   #        Touch-Ziel entfernt -> rot, zurueckgedreht -> gruen.
   tests/help-link.smoke.mjs
+  # BEDIENUNG IN DER APP AKTUELL (888e) — die Kapitel liegen als Markdown in
+  #        public/bedienung, gelesen wird aber der beim Bauen erzeugte,
+  #        git-getrackte Index (src/app/data/bedienung-index.generated.ts). Wer
+  #        ein Kapitel spiegelt und NICHT baut, committet eine App, die weiter
+  #        den alten Text ausliefert — und es sieht niemand, weil beide
+  #        Markdown-Dateien ja stimmen. Genau die Bruchart, wegen der das
+  #        Tagebuch-Kapitel die App monatelang nie erreicht hat (780). Der
+  #        Schritt davor (KZ-Doku → public/bedienung) haengt an
+  #        bedienung-tagebuch.spec.ts, der nur auf der KZ-Box laufen kann;
+  #        dieser hier deckt den zweiten Schritt und laeuft ueberall.
+  #        Gegenprobe: Kapitel-Text geaendert, nicht gebaut -> rot.
+  tests/bedienung-index-aktuell.smoke.mjs
   # KEINE PREIS-AUSSAGEN (Grundsatz P8): Aregoland sagt nicht, was es kostet
   #        oder kosten wird — auch nicht "ist kostenlos". Die Zusage ist genau
   #        die Sorte, die im Alltag zurueckkriecht: ein freundlicher Halbsatz

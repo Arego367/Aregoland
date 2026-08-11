@@ -109,6 +109,18 @@ Hinweis: **Daten löschen** und **Backup & Wiederherstellung** liegen in der **W
 
 Hinweis: Schalter wie „Öffentlich auffindbar", „Profil-Sichtbarkeit" und „Blockierte Nutzer" sind ins Modul **Menschen** gewandert (Einstellungen → Menschen), nicht mehr in der App- oder Datenschutz-Seite. (Einen „eigenen Anruf-Server"-Schalter gibt es nicht — die Anruf-Vermittlung ist zentrale Infrastruktur ohne Nutzer-Schalter.)
 
+### Sprache
+
+**Beim allerersten Start fragt die App, in welcher Sprache du sie haben willst.** Vorausgewählt ist die Sprache deines Handys: steht dein Handy auf Italienisch, steht Italienisch schon oben. Kennt Aregoland deine Handy-Sprache nicht, steht Englisch da. Du tippst deine Sprache an und dann auf **„Continue"**. Dieser eine Bildschirm ist auf Englisch — die App weiß ja noch nicht, welche Sprache du sprichst.
+
+**An jeder Sprache steht, wie groß sie ist** („Size 105 KB"). Aregoland lädt genau die **eine** Sprache, die du wählst — nicht alle 27. Das spart Platz und macht den Start schneller. Einmal geladen bleibt sie auf dem Gerät und funktioniert dort auch ohne Internet.
+
+**Später wechseln:** Einstellungen → APP → „App Einstellungen" → **„Sprache"**. Tipp die neue Sprache an — die App stellt sofort um. An deiner aktuellen Sprache steht „Auf diesem Gerät", an allen anderen ihre Größe. Die vorherige Sprache wird dabei vom Gerät geräumt: es liegt immer nur eine da.
+
+**Ohne Internet:** Eine Sprache, die noch **nie** auf diesem Gerät war, kann die App nicht holen. Sie sagt dir das („Diese Sprache liegt noch nicht auf dem Gerät. Zum Laden brauchst du einmal Internet — danach ist sie auch offline da.") und **bleibt bei deiner bisherigen Sprache** — sie springt nie heimlich auf eine andere. Bist du wieder online, tipp auf „Nochmal versuchen (App startet neu)": die App startet einmal neu und holt die Sprache dann.
+
+**Für dein Kind** stellst du die Sprache als Verwalter ein — über „Verwalten" an der Kind-Karte (siehe „Familie & Kinderschutz").
+
 ### Startseite
 
 Einstellungen → APP → „App Einstellungen", Abschnitt „Startseite". Drei ausklappbare Bereiche:
@@ -443,6 +455,12 @@ Nein, nur was du freigegeben hast. Die Sichtbarkeit pro Kategorie stellst du in 
 
 **Mein Kind soll seinen Spitznamen selbst wählen — wie?**
 Kreis-Kachel → Kinder-Bereich → Kind-Karte „Verwalten" → Spitzname-Einstellung. Ab FSK 16 verwaltet das Kind ihn ohnehin selbst. Änderungen bekommst du als Echtzeit-Benachrichtigung.
+
+**Warum ist der allererste Bildschirm auf Englisch?**
+Weil die App zu dem Zeitpunkt noch keine Sprache geladen hat — sie fragt dich ja gerade, welche du willst. Sobald du gewählt hast, ist alles in deiner Sprache.
+
+**Ich habe die Sprache gewechselt und einiges steht auf Deutsch. Kaputt?**
+Nein. Texte, die noch nicht übersetzt sind, zeigt Aregoland auf Deutsch statt leer zu lassen. Sie werden nach und nach übersetzt.
 
 **Wie lösche ich mein gesamtes Konto?**
 Einstellungen → MODULE → Wolke → „Daten löschen" → „Konto zurücksetzen" (zweistufige Bestätigung). Ohne App-Zugang: per E-Mail an `support@aregoland.de`.

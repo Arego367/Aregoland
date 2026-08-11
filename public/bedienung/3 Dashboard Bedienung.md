@@ -5,13 +5,17 @@
 
 Das Dashboard ist dein Startbildschirm — das Erste, was du nach dem Einrichten siehst und der Ausgangspunkt für alles andere. Oben sitzt die Wetter-Anzeige und dein Konto-Zugang, darunter die Kacheln, über die du in die Module springst (Menschen, Alltag, Kreis, Haus, Welt, Entdecken, Geld, Wolke, Tagebuch).
 
-Beim allerersten Start läufst du zuerst durch den kurzen Willkommen-Schritt (Konto entsteht automatisch, Alter bestätigen) — danach landest du hier.
+Beim allerersten Start wählst du zuerst deine **Sprache**, dann läufst du durch den kurzen Willkommen-Schritt (Konto entsteht automatisch, Alter bestätigen) — danach landest du hier.
 
 ---
 
 ## Erster Start — Willkommen
 
 Der Willkommen-Bereich ist das Erste, was du siehst, wenn du Aregoland zum ersten Mal startest. Dein Konto wird dabei **automatisch** im Hintergrund angelegt — du musst nichts einrichten, keinen Namen eingeben, kein Konto „erstellen". Bevor du loslegst, beantwortest du nur eine Sache: dein **Alter** (für den Jugendschutz) — oder du richtest das Gerät als **Kind-Gerät** ein.
+
+### Davor: die Sprache
+
+Ganz zuerst fragt Aregoland, in welcher Sprache du die App haben willst — vorausgewählt ist die Sprache deines Handys. Aregoland lädt genau diese eine Sprache (an jeder steht, wie groß sie ist), danach ist das Thema erledigt. Dieser eine Bildschirm ist auf Englisch, weil die App zu dem Zeitpunkt noch nicht weiß, welche Sprache du sprichst. Wechseln kannst du sie jederzeit: Einstellungen → APP → „App Einstellungen" → „Sprache". Ausführlich in `Bedienung/2 Mein Konto Bedienung.md` unter „Sprache".
 
 ### Das Konto entsteht von allein
 
