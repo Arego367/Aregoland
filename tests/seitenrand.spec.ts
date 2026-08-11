@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
 
 /**
  * Seitenrand — die senkrechte Kante (0.1.50).
@@ -57,13 +58,20 @@ const NAMED_EXCEPTIONS: { screen: string; edgePx: number; why: string }[] = [
  * Begründung war Platz: mit der „Heute"-Pille brauchte sie 377 px und war auf
  * 16 px erst ab 406 px Fensterbreite einzeilig, also auf keinem gängigen Handy.
  * „Heute" ist darum ins Profil-Menü gewandert (0.1.1); übrig bleiben Reiter
- * (169) + Datums-Gruppe (bis 151) = 320 px.
+ * (152) + Datums-Gruppe (bis 166) + 4 px Lücke = 322 von 328 px.
  *
- * Damit steht sie ab 360 px in einer Zeile. Auf **320 px** (Altgerät) bleibt sie
- * zweizeilig: dort sind nur 288 px zu haben, und die 32 px Differenz wären nur
- * über die Reiter selbst zu holen — die stehen aber schon fast auf ihrem
- * 44-px-Tap-Ziel (0.3). Das ist bewusst so und keine Lücke: eine Leiste, die
- * umbricht, ist bedienbar; eine mit zu kleinen Tap-Zielen nicht.
+ * Damit steht sie ab 360 px in einer Zeile — mit **6 px** Reserve. Es waren
+ * 21 px, bis die beiden Datums-Pfeile ihr volles Tap-Ziel bekamen: sie waren
+ * 36 px breit statt 44 und kosteten zusammen die 16 px Differenz (1050). Das
+ * ist die Rangfolge aus 0.3 — schrumpfen darf der leere Raum, nie die Schrift
+ * und nie die Trefferfläche. Wer hier etwas hinzufügt, hat also nur noch diese
+ * 6 px; darüber wandert die Schwelle nach oben, sie wird nicht zurückgeholt.
+ *
+ * Auf **320 px** (Altgerät) bleibt sie zweizeilig: dort sind nur 288 px zu
+ * haben, und die 34 px Differenz wären nirgends mehr zu holen — Reiter UND
+ * Pfeile stehen jetzt beide genau auf ihren 44 px (0.3). Das ist bewusst so und
+ * keine Lücke: eine Leiste, die umbricht, ist bedienbar; eine mit zu kleinen
+ * Tap-Zielen nicht.
  */
 const CALENDAR_BAR_SINGLE_LINE_FROM = 360;
 
@@ -529,6 +537,59 @@ test.describe('Seitenrand (0.1.50)', () => {
         `${m!.bedarfSchlimmsterTag} von ${m!.verfuegbar} px. Dann bricht sie ohne jede Codeänderung um, ` +
         `nur weil ein anderes Datum im Kalender steht — der Platz muss für JEDEN Tag reichen.`,
     ).toBeLessThanOrEqual(m!.verfuegbar);
+  });
+
+  /**
+   * Die andere Hälfte derselben Rechnung — und ohne sie ist die erste eine
+   * geladene Waffe.
+   *
+   * Der Test darüber belohnt jedes Pixel, das aus der Leiste verschwindet, und
+   * das billigste Pixel ist immer das der Trefferfläche. Genau so waren die
+   * beiden Datums-Pfeile bei **36 × 44 px** gelandet: die Höhe stand als
+   * `min-h-[44px]` da, die Breite als `w-9` — die einzige Stelle der App mit
+   * halbem Tap-Ziel, und der Ein-Zeilen-Test wurde davon grüner statt röter
+   * (1050).
+   *
+   * 0.3 sagt, was schrumpfen darf: der leere Raum, nie die Schrift und nie die
+   * Trefferfläche. Wo es damit nicht reicht, bricht die Leiste um — das ist die
+   * Antwort, nicht ein kleinerer Knopf.
+   *
+   * Gemessen wird in allen drei Ansichten: die Pfeile teilen sich heute eine
+   * Klasse (`NAV_ARROW_CLS`), aber genau das darf der Test nicht voraussetzen —
+   * sonst deckt er die Ansicht nicht ab, die morgen ihr eigenes Markup bekommt.
+   */
+  test('Kalender-Werkzeugleiste: die Datums-Pfeile halten 44 × 44 px', async ({ page }) => {
+    await openApp(page);
+    await page.getByTestId('dashboard-tile-calendar').click();
+    await page.waitForSelector('header button[aria-label]', { state: 'visible' });
+    // Auf der schmalsten Breite, auf der die Leiste einzeilig bleiben muss —
+    // dort ist der Druck, die Pfeile zu stauchen, am größten.
+    await page.setViewportSize({ width: CALENDAR_BAR_SINGLE_LINE_FROM, height: 800 });
+
+    // Dieselbe Leiste wie oben (`flex-wrap` + `justify-between` + Reiter darin),
+    // damit gleichnamige Knöpfe anderswo auf dem Schirm nicht mitgemessen werden.
+    const leiste = page.locator('div.flex-wrap.justify-between:has([role="tablist"])').first();
+
+    for (const ansicht of ['Monat', 'Tage', 'Alltag']) {
+      await page.getByRole('tab', { name: ansicht }).click();
+      for (const knopf of ['Vorheriger', 'Weiter']) {
+        const box = await stableBoundingBox(
+          leiste.getByRole('button', { name: knopf, exact: true }),
+        );
+        // 43.5 statt 44: dieselbe Schranke wie im UI-Standard-Prüfer — ein
+        // halbes Pixel aus der Layout-Rundung ist kein zu kleines Tap-Ziel.
+        expect(
+          box.width,
+          `Pfeil „${knopf}" in der Ansicht „${ansicht}" ist ${Math.round(box.width)} px breit ` +
+            `statt 44 (0.3). Wer Platz in der Leiste braucht, nimmt ihn nicht hier — ` +
+            `dann bricht sie eben um.`,
+        ).toBeGreaterThanOrEqual(43.5);
+        expect(
+          box.height,
+          `Pfeil „${knopf}" in der Ansicht „${ansicht}" ist ${Math.round(box.height)} px hoch statt 44 (0.3).`,
+        ).toBeGreaterThanOrEqual(43.5);
+      }
+    }
   });
 
   test('Einstellungen: die aufgeklappte Such-Leiste steht auf der Kante', async ({ page }) => {

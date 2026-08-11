@@ -402,10 +402,21 @@ const TIME_GUTTER_W = 22;     // Breite des Stunden-Label-Streifens (px). 648: l
 const MIN_LABEL_GAP_PX = 26;  // Mindestabstand zweier Stunden-Labels im Gutter
 
 // 648: flache Navigations-Pfeile im Alltag-Kopf — kein Ballon-Hintergrund (früher
-// `Button size="icon"` mit rundem Hover-Kreis). Nur das Icon; 44 px Touch-Höhe,
-// schmale Breite, damit alles in EINE Kopf-Zeile passt. Hover nur als Farb-Tönung.
+// `Button size="icon"` mit rundem Hover-Kreis). Nur das Icon, Hover als
+// Farb-Tönung.
+//
+// BEIDE Maße sind abgesichert (0.3): `min-w-[44px] min-h-[44px]`. Die Breite
+// stand als `w-9` (36 px) darin — als einzige Stelle der App mit halbem
+// Tap-Ziel; die Reiter direkt daneben tragen `min-w-[44px]` (Tabs.tsx). Die
+// Begründung dafür war Platz: 2 × 8 px in einer Leiste mit wenig Luft. Sie trägt
+// nicht — 0.3 sagt, was schrumpfen darf, und die Trefferfläche steht nicht auf
+// der Liste. Sie war auch als Begründung falsch herum: der „Pfoten"-Hinweis
+// (finger-freundlich, nicht schmaler stauchen) zielt auf 44 px, nicht auf 36.
+//
+// Kein durchsichtiger Trefferbereich mit negativem Außenabstand (0.1.4): der
+// linke Pfeil liefe waagerecht in die Reiter-Leiste daneben — echte 44 px.
 const NAV_ARROW_CLS =
-  "inline-flex items-center justify-center w-9 min-h-[44px] shrink-0 text-fg-muted hover:text-fg transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  "inline-flex items-center justify-center min-w-[44px] min-h-[44px] shrink-0 text-fg-muted hover:text-fg transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 function toMinutes(t: string): number {
   const [h, m] = t.split(":").map(Number);
@@ -2984,16 +2995,23 @@ export default function CalendarScreen({
             ZWEI Dinge bestimmen mit, ob das aufgeht, und beide stehen nicht im
             Code (1047):
               - die Schrift, die wirklich zeichnet. In Atkinson Hyperlegible
-                brauchen Reiter (152) + Datums-Gruppe (137) 293 von 328 px; in
-                einer breiten Ersatz-Schrift wie DejaVu Sans sind es 169 + 155
-                = 328 und die Leiste bricht um.
+                brauchen Reiter (152) + Datums-Gruppe (153) 309 von 328 px; in
+                einer breiten Ersatz-Schrift wie DejaVu Sans passt die Leiste
+                schon länger nicht mehr und bricht um.
               - das DATUM. In der Referenz-Schrift läuft die Beschriftung von
                 53 px („Fr, 5. Mai") bis 74 px („Mo, 25. Sept.") — die Leiste ist
                 an manchen Tagen des Jahres 21 px breiter als an anderen, ohne
                 dass sich hier etwas ändert.
             `tests/seitenrand.spec.ts` misst deshalb in der gebündelten Schrift
-            und rechnet den breitesten Tag des Jahres mit. Wer hier etwas
-            hinzufügt, hat 21 px Luft — nicht mehr. */}
+            und rechnet den breitesten Tag des Jahres mit: 322 von 328 px. Wer
+            hier etwas hinzufügt, hat also 6 px Luft — nicht mehr.
+
+            Es waren 21 px, bis die beiden Pfeile ihr volles Tap-Ziel bekamen
+            (1050): sie standen auf `w-9` = 36 px und kosteten zusammen die
+            16 px Differenz. Zurückgeholt wird der Platz dort NICHT — 0.3 lässt
+            den leeren Raum schrumpfen, nie die Schrift und nie die
+            Trefferfläche. Reicht es irgendwo nicht, bricht die Leiste um; das
+            ist dieselbe Antwort wie auf 320 px und in OpenDyslexic. */}
         <div className="flex items-center gap-0.5">
         {view === "month" && (
           <>
