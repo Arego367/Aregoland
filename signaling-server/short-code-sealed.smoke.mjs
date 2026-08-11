@@ -15,9 +15,15 @@
 //   4. POST /code mit kollidierendem (noch gültigem) Code → 409 code_taken.
 //   5. POST /code ohne Code (Alt-Client) → 200, Server vergibt selbst (kompat.).
 //
+// 1057c: Der Kontakt-Kurzcode trägt eine Altersstufe (zeigen ab 12, einlösen ab
+// 16) und verlangt dafür den Session-Token aus dem signierten WS-Login. Das
+// Konto hier steht darum auf 16; an der geprüften Mechanik (Client-Code, sealed
+// blind durchgereicht, single-use, Kollision) ändert das nichts.
+//
 // Lauf: node signaling-server/short-code-sealed.smoke.mjs
 
 import { spawn } from 'child_process';
+import { makeChildIdentity, online } from './test-child-identity.mjs';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -36,7 +42,11 @@ let childExit = null;
 function startServer() {
   childExit = null; // frischer Start: alter Merker gilt nicht mehr
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      // 1057c: 16 deckt beide Wege ab (zeigen ab 12, einlösen ab 16).
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [user.id]: 16 }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
@@ -80,11 +90,21 @@ function assert(cond, label) {
   console.log(`  ok: ${label}`);
 }
 
+// 1057c: Identität VOR dem Start — ihre ID muss in die Hand-Freischalt-Liste,
+// die der Server beim Hochfahren einliest.
+const user = await makeChildIdentity();
+
 let child = startServer();
 let failed = false;
+const sockets = [];
+let TOKEN = null;
 try {
   await waitForReady();
   console.log('server gestartet');
+
+  // Ausweis für die gegateten /code-Wege (ausgestellt im auth_ok).
+  sockets.push(await online(TEST_PORT, user, { onAuthOk: (msg) => { TOKEN = msg.session_token; } }));
+  assert(!!TOKEN, 'Session-Token aus auth_ok');
 
   const CLIENT_CODE = 'K7M9PQ';
   const PUBLIC_PAYLOAD = 'eyJ2IjoxfQ=='; // base64(JSON) ohne Namen (server-blind)
@@ -92,7 +112,7 @@ try {
 
   // 1. Client-Code + sealed
   const post1 = await fetch(`${BASE}/code`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': TOKEN },
     body: JSON.stringify({ code: CLIENT_CODE, payload: PUBLIC_PAYLOAD, sealed: SEALED }),
   });
   assertEq(post1.status, 200, 'POST /code (Client-Code + sealed) Status');
@@ -101,32 +121,32 @@ try {
 
   // 4 (vor dem Einlösen prüfen): kollidierender Code → 409.
   const postCollide = await fetch(`${BASE}/code`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': TOKEN },
     body: JSON.stringify({ code: CLIENT_CODE, payload: 'eHh4', sealed: 'enc:sc1:ZZ' }),
   });
   assertEq(postCollide.status, 409, 'Kollision mit gültigem Code → 409');
 
   // 2. GET gibt payload + sealed zurück.
-  const get1 = await fetch(`${BASE}/code/${CLIENT_CODE}`);
+  const get1 = await fetch(`${BASE}/code/${CLIENT_CODE}`, { headers: { 'x-session-token': TOKEN } });
   assertEq(get1.status, 200, 'GET /code Status');
   const got = await get1.json();
   assertEq(got.payload, PUBLIC_PAYLOAD, 'GET liefert namenlosen Payload');
   assertEq(got.sealed, SEALED, 'GET liefert sealed-Blob');
 
   // 3. Single-use.
-  const get2 = await fetch(`${BASE}/code/${CLIENT_CODE}`);
+  const get2 = await fetch(`${BASE}/code/${CLIENT_CODE}`, { headers: { 'x-session-token': TOKEN } });
   assertEq(get2.status, 404, 'GET /code zweites Mal (single-use)');
 
   // 4b: Nach dem Einlösen ist der Code frei — gleicher Code wieder vergebbar.
   const postReuse = await fetch(`${BASE}/code`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': TOKEN },
     body: JSON.stringify({ code: CLIENT_CODE, payload: PUBLIC_PAYLOAD, sealed: SEALED }),
   });
   assertEq(postReuse.status, 200, 'Eingelöster Code wieder vergebbar → 200');
 
   // 5. Alt-Client ohne Code → Server vergibt selbst (Rückwärts-Kompatibilität).
   const postLegacy = await fetch(`${BASE}/code`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': TOKEN },
     body: JSON.stringify({ payload: 'bGVnYWN5' }),
   });
   assertEq(postLegacy.status, 200, 'POST /code ohne Code (Alt-Client) Status');
@@ -139,7 +159,7 @@ try {
   //    QR-Code mehr.)
   const TOO_LONG = 'K7M9PQRSTUVWXYZ234567ABCDE'; // 26 Zeichen
   const postLong = await fetch(`${BASE}/code`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': TOKEN },
     body: JSON.stringify({ code: TOO_LONG, payload: PUBLIC_PAYLOAD, sealed: SEALED }),
   });
   assertEq(postLong.status, 200, 'POST /code (zu langer Code) Status');
@@ -153,6 +173,7 @@ try {
   console.error('\n' + err.message);
   for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
+  try { for (const s of sockets) s.close(); } catch {}
   await stopServer(child);
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}

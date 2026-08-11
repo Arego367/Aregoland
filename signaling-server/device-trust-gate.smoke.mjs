@@ -41,8 +41,15 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1057c: „Abgespaltenes Profil anlegen" liegt bei FSK 18 (B spaltet in Schritt 7 ab) — die ID muss
+// VOR dem Start in der Hand-Freischalt-Liste stehen, die der Server einliest.
+const B = await makeIdentity();
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [B.id]: 18 }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -91,7 +98,6 @@ try {
   assertEq((await post('/identity/link', await signIdentityLink(A, HASH, { device_name: 'Gerät A' }))).status, 200, 'setup: A verknüpft (primär)');
 
   // Gerät B → sekundär → eudi_verified=0 (unbestätigt).
-  const B = await makeIdentity();
   assertEq((await post('/identity/link', await signIdentityLink(B, HASH, { device_name: 'Gerät B' }))).status, 200, 'setup: B verknüpft (sekundär)');
 
   // /account/delete verlangt den LIVE im WS bewiesenen Schlüssel (verifyEcdsaSignature,

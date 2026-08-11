@@ -282,6 +282,11 @@ try {
   // in 1042f die neue Nummer des Kindes erfuhr.
   const vorher = devV.alIdMeldungen(kindB2.id).length;
   sperrfristAufheben(EUDI_K2);
+  // 1057c: „AL-ID wechseln" liegt bei FSK 12. Kind B steht auf 12 statt auf 6 —
+  // die geprüfte Sache bleibt dieselbe (der gelöste Verwalter erfährt die neue
+  // Nummer NICHT mehr); ein FSK-6-Konto könnte nach dem Katalog gar nicht mehr
+  // wechseln und der Fall wäre nicht mehr prüfbar.
+  withDb((s) => s.prepare(`UPDATE user_auth SET fsk_stufe = 12 WHERE device_id = ?`).run(kindB2.id));
   assertEq((await post('/identity/change-al-id', await signAlIdChange(kindB2))).status, 200,
     '3 Kind B wechselt seine AL-ID');
   await new Promise((r) => setTimeout(r, 600));

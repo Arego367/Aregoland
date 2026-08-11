@@ -1,0 +1,381 @@
+// Smoke-Test 1057c — FSK-Stufen an Funktionen, server-seitig durchgesetzt.
+//
+// Der Katalog (`Doku/Agenten/FSK-Stufen.md`) ordnet jeder Funktion eine Stufe zu.
+// Dieser Test prüft die Stellen, an denen der SERVER sie durchsetzt — also dort,
+// wo er ohnehin vermittelt. Bei E2E/P2P (Chat, Kalender, Kreis, Tagebuch) gibt es
+// keinen Aufruf zu verweigern; dort sitzt der Riegel beim Empfänger und wird hier
+// bewusst nicht geprüft.
+//
+// Geprüft wird je Funktion beides: zu niedrige Stufe → abgewiesen, ausreichende
+// Stufe → durchgelassen. Ein Test, der nur das Abweisen prüft, wäre auch mit einem
+// generell kaputten Endpunkt grün.
+//
+//   1. Haus veröffentlichen (POST /spaces)          — 16
+//   2. Beitrittsanfrage (POST /join-request)        — Stufe des Hauses
+//   3. Haus-Verkehr / Bestand (POST /space-sync)    — Stufe des Hauses
+//   4. Verzeichnis-Suche (GET /directory)           — 16
+//   5. Anfragen von Unbekannten annehmen            — 16 (nur EINschalten)
+//   6. Kontakt-Kurzcode zeigen (POST /code)         — 12
+//   7. Kontakt-Kurzcode einlösen (GET /code/:c)     — 16
+//   8. Nest-Code (derselbe Endpunkt)                — ungegated (Stufe 0)
+//   9. AL-ID wechseln (POST /identity/change-al-id) — 12
+//  10. Zweitgerät koppeln (POST /identity/link)     — bewusst OFFEN, siehe dort
+//
+// Lauf: `node signaling-server/fsk-feature-gates.smoke.mjs`
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import {
+  makeChildIdentity, online, signIdentityLink, signAlIdChange,
+  signDirectorySearchQuery, signDirectory,
+} from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-fsk-feature-gates-smoke.db';
+const TEST_PORT = '30948';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+const ADULT_SPACE = 'space-fsk-gates-adult';
+const KID_SPACE = 'space-fsk-gates-kid';
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let checksOk = 0;
+let checksFail = 0;
+function check(name, fn) {
+  return Promise.resolve().then(fn)
+    .then(() => { checksOk++; console.log(`✓ ${name}`); })
+    .catch((err) => { checksFail++; console.error(`✗ ${name} — ${err?.message || err}`); });
+}
+function assertEq(actual, expected, label) {
+  if (actual !== expected) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function assertTrue(cond, label) { if (!cond) throw new Error(label); }
+
+const JSON_H = { 'Content-Type': 'application/json' };
+
+async function post(path, body, headers = {}) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { ...JSON_H, ...headers }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+async function signCanonical(identity, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+
+async function registerSpace(founder, spaceId, fsk) {
+  const timestamp = Date.now();
+  const signature = await signCanonical(founder, `register-space|${spaceId}|${founder.id}|${timestamp}`);
+  return post('/spaces', {
+    space_id: spaceId, name: 'Gate-Haus', beschreibung: 'Test', sprache: 'de',
+    tags: ['test'], mitgliederzahl: 1, gruender_id: founder.id,
+    fsk, timestamp, signature, gruender_public_key_jwk: founder.jwk,
+  });
+}
+
+// Der Kontakt-Kurzcode trägt `v: 1`, der Nest-Code `v: "nest1"` — daran hält der
+// Server die beiden auseinander (isNestRendezvousPayload).
+function contactPayload(identity) {
+  return Buffer.from(JSON.stringify({
+    v: 1, deviceId: identity.id, displayName: '', publicKeyJwk: identity.jwk,
+    exp: Date.now() + 300_000, n: 'abc',
+  })).toString('base64');
+}
+function nestPayload(identity) {
+  return Buffer.from(JSON.stringify({
+    v: 'nest1', deviceId: identity.id, publicKeyJwk: identity.jwk,
+  })).toString('base64');
+}
+
+// Identitäten VOR dem Server-Start: ihre IDs müssen in die Hand-Freischalt-Liste,
+// die der Server beim Start einliest.
+const adult = await makeChildIdentity();       // FSK 18 — darf alles
+const teen = await makeChildIdentity();        // FSK 12 — Kurzcode zeigen, AL-ID wechseln
+const kid = await makeChildIdentity();         // FSK 6  — fast nichts
+const kidSecondDevice = await makeChildIdentity();
+const nestDevice = await makeChildIdentity();
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({
+      [adult.id]: 18,
+      [teen.id]: 12,
+      [kid.id]: 6,
+    }),
+    // Das Kinder-Haus darf legitim auf FSK 6 (sonst hebt der Schutz-Boden es auf 18).
+    AREGOLAND_FSK_APPROVALS: JSON.stringify({ [KID_SPACE]: 6 }),
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+let childExit = null;
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
+const sockets = [];
+const tokens = {};
+
+async function bringOnline(identity, label) {
+  sockets.push(await online(TEST_PORT, identity, {
+    onAuthOk: (msg) => { tokens[label] = msg.session_token; },
+  }));
+}
+
+async function run() {
+  try {
+    let ready = false;
+    const deadline = Date.now() + 8000;
+    while (Date.now() < deadline) {
+      if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+      try {
+        const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
+        if (r.ok) { ready = true; break; }
+      } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (!ready) throw new Error('server not ready');
+
+    await bringOnline(adult, 'adult');
+    await bringOnline(teen, 'teen');
+    await bringOnline(kid, 'kid');
+    assertTrue(!!tokens.adult && !!tokens.teen && !!tokens.kid, 'Session-Tokens ausgestellt');
+
+    // ── 1) Haus veröffentlichen — 16 ─────────────────────────────────────────
+    await check('Haus veröffentlichen: FSK 12 abgewiesen', async () => {
+      const { status, json } = await registerSpace(teen, 'space-teen-versuch', 18);
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
+      assertEq(json?.required, 16, 'geforderte Stufe');
+    });
+
+    await check('Haus veröffentlichen: FSK 18 durchgelassen', async () => {
+      const { status } = await registerSpace(adult, ADULT_SPACE, 18);
+      assertEq(status, 200, 'status');
+    });
+
+    await check('Kinder-Haus (FSK 6) vom Erwachsenen angelegt', async () => {
+      const { status, json } = await registerSpace(adult, KID_SPACE, 6);
+      assertEq(status, 200, 'status');
+      assertEq(json?.fsk, 6, 'effektive Haus-Stufe');
+    });
+
+    // ── 2) Beitrittsanfrage — Stufe des Hauses ───────────────────────────────
+    await check('Beitritt: FSK-6-Konto klopft NICHT an einem 18er-Haus an', async () => {
+      const { status, json } = await post('/join-request', {
+        user_id: kid.id, space_id: ADULT_SPACE, gruender_id: adult.id,
+      }, { 'x-session-token': tokens.kid });
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
+    });
+
+    await check('Beitritt: FSK-6-Konto darf ans 6er-Haus', async () => {
+      const { status } = await post('/join-request', {
+        user_id: kid.id, space_id: KID_SPACE, gruender_id: adult.id,
+      }, { 'x-session-token': tokens.kid });
+      assertEq(status, 200, 'status');
+    });
+
+    // Der Riegel hängt an der Stufe, nicht am Ausweis: auch ohne Token wird die
+    // im Body genannte ID geprüft (mit ihr käme das Konto ja ins Haus).
+    await check('Beitritt: auch ohne Ausweis greift die Stufe der genannten ID', async () => {
+      const { status } = await post('/join-request', {
+        user_id: kid.id, space_id: ADULT_SPACE, gruender_id: adult.id,
+      });
+      assertEq(status, 403, 'status');
+    });
+
+    // ── 3) Haus-Verkehr / Bestand — Stufe des Hauses ─────────────────────────
+    // Das ist die Stelle, an der ein Konto den Zugang zu einem Haus über seiner
+    // Stufe VERLIERT (Katalog: „der Zugang endet, die Stufe bleibt").
+    await check('Bestand: FSK-6-Konto bekommt keinen Sync im 18er-Haus', async () => {
+      const { status, json } = await post('/space-sync', {
+        target_user_id: adult.id, space_id: ADULT_SPACE, enc: 'opaker-envelope',
+      }, { 'x-session-token': tokens.kid });
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
+    });
+
+    await check('Bestand: dasselbe Konto synct im 6er-Haus weiter', async () => {
+      const { status } = await post('/space-sync', {
+        target_user_id: adult.id, space_id: KID_SPACE, enc: 'opaker-envelope',
+      }, { 'x-session-token': tokens.kid });
+      assertEq(status, 200, 'status');
+    });
+
+    await check('Bestand: Erwachsener synct im 18er-Haus', async () => {
+      const { status } = await post('/space-sync', {
+        target_user_id: kid.id, space_id: ADULT_SPACE, enc: 'opaker-envelope',
+      }, { 'x-session-token': tokens.adult });
+      assertEq(status, 200, 'status');
+    });
+
+    // Ein privates Haus kennt der Server nicht — dort gibt es keine Stufe zu
+    // prüfen (S2). Es darf NICHT vorsorglich gesperrt werden.
+    await check('Privates Haus: kein erfundener Riegel', async () => {
+      const { status } = await post('/space-sync', {
+        target_user_id: adult.id, space_id: 'space-privat-unbekannt', enc: 'opaker-envelope',
+      }, { 'x-session-token': tokens.kid });
+      assertEq(status, 200, 'status');
+    });
+
+    // ── 4) Verzeichnis-Suche — 16 ────────────────────────────────────────────
+    await check('Verzeichnis-Suche: FSK 12 abgewiesen', async () => {
+      const qs = await signDirectorySearchQuery(teen, 'test');
+      const r = await fetch(`${BASE}/directory${qs}`);
+      assertEq(r.status, 403, 'status');
+      assertEq((await r.json())?.error, 'fsk_zu_niedrig', 'Fehlergrund');
+    });
+
+    await check('Verzeichnis-Browse: FSK 12 ebenfalls abgewiesen', async () => {
+      const qs = await signDirectorySearchQuery(teen, '');
+      const r = await fetch(`${BASE}/directory${qs}`);
+      assertEq(r.status, 403, 'status');
+    });
+
+    await check('Verzeichnis-Suche: FSK 18 durchgelassen', async () => {
+      const qs = await signDirectorySearchQuery(adult, 'test');
+      const r = await fetch(`${BASE}/directory${qs}`);
+      assertEq(r.status, 200, 'status');
+    });
+
+    // ── 5) Anfragen von Unbekannten — 16, nur EINschalten ────────────────────
+    async function setPolicy(identity, accept) {
+      const timestamp = Date.now();
+      const signature = await signCanonical(
+        identity, `contact-request-policy|${identity.id}|${accept ? 1 : 0}|${timestamp}`,
+      );
+      return post('/contact-request-policy', {
+        deviceId: identity.id, accept, signature, timestamp, publicKeyJwk: identity.jwk,
+      });
+    }
+
+    await check('Unbekannte: EINschalten bei FSK 12 abgewiesen', async () => {
+      const { status, json } = await setPolicy(teen, true);
+      assertEq(status, 403, 'status');
+      assertEq(json?.required, 16, 'geforderte Stufe');
+    });
+
+    // Ausschalten muss auf JEDER Stufe gehen — sonst säße ein herabgestuftes
+    // Konto für immer offen fest.
+    await check('Unbekannte: AUSschalten bei FSK 12 erlaubt', async () => {
+      const { status } = await setPolicy(teen, false);
+      assertEq(status, 200, 'status');
+    });
+
+    await check('Unbekannte: EINschalten bei FSK 18 erlaubt', async () => {
+      const { status } = await setPolicy(adult, true);
+      assertEq(status, 200, 'status');
+    });
+
+    // ── 6/7/8) Kurzcode — zeigen 12, einlösen 16, Nest ungegated ─────────────
+    await check('Kurzcode zeigen: FSK 6 abgewiesen', async () => {
+      const { status, json } = await post('/code',
+        { code: 'AAA222', payload: contactPayload(kid) },
+        { 'x-session-token': tokens.kid });
+      assertEq(status, 403, 'status');
+      assertEq(json?.required, 12, 'geforderte Stufe');
+    });
+
+    await check('Kurzcode zeigen: ohne Ausweis abgewiesen', async () => {
+      const { status, json } = await post('/code', { code: 'AAA333', payload: contactPayload(kid) });
+      assertEq(status, 401, 'status');
+      assertEq(json?.error, 'session_token_required', 'Fehlergrund');
+    });
+
+    await check('Kurzcode zeigen: FSK 12 erlaubt', async () => {
+      const { status } = await post('/code',
+        { code: 'BBB222', payload: contactPayload(teen) },
+        { 'x-session-token': tokens.teen });
+      assertEq(status, 200, 'status');
+    });
+
+    await check('Kurzcode einlösen: FSK 12 abgewiesen', async () => {
+      const r = await fetch(`${BASE}/code/BBB222`, { headers: { 'x-session-token': tokens.teen } });
+      assertEq(r.status, 403, 'status');
+      assertEq((await r.json())?.required, 16, 'geforderte Stufe');
+    });
+
+    // Der abgewiesene Versuch darf den Einmal-Code NICHT verbraucht haben —
+    // sonst wäre eine zu niedrige Stufe ein Weg, fremde Codes zu verbrennen.
+    await check('Kurzcode einlösen: abgewiesener Versuch verbraucht den Code nicht', async () => {
+      const r = await fetch(`${BASE}/code/BBB222`, { headers: { 'x-session-token': tokens.adult } });
+      assertEq(r.status, 200, 'status');
+    });
+
+    await check('Nest-Code: ohne Ausweis registrierbar (Stufe 0)', async () => {
+      const { status } = await post('/code', { code: 'NNN222', payload: nestPayload(nestDevice) });
+      assertEq(status, 200, 'status');
+    });
+
+    await check('Nest-Code: von einem FSK-6-Konto einlösbar (Stufe 0)', async () => {
+      const r = await fetch(`${BASE}/code/NNN222`, { headers: { 'x-session-token': tokens.kid } });
+      assertEq(r.status, 200, 'status');
+    });
+
+    // ── 9) AL-ID wechseln — 12 ───────────────────────────────────────────────
+    // Voraussetzung: eine AL-ID gibt es erst mit Verzeichnis-Eintrag.
+    await post('/directory', await signDirectory(kid, { display_name: 'Kind' }));
+    await post('/directory', await signDirectory(teen, { display_name: 'Teen' }));
+
+    await check('AL-ID wechseln: FSK 6 abgewiesen', async () => {
+      const { status, json } = await post('/identity/change-al-id', await signAlIdChange(kid));
+      assertEq(status, 403, 'status');
+      assertEq(json?.required, 12, 'geforderte Stufe');
+    });
+
+    await check('AL-ID wechseln: FSK 12 erlaubt', async () => {
+      const { status } = await post('/identity/change-al-id', await signAlIdChange(teen));
+      assertEq(status, 200, 'status');
+    });
+
+    // ── 10) Zweitgerät koppeln — BEWUSST OHNE Riegel ────────────────────────
+    // Der Katalog nennt 12, server-seitig wäre das aber falsch: es träfe die
+    // Konto-Rettung nach Geräteverlust (P4) und „Gerät ersetzen" fürs Kind (876,
+    // nur unter FSK 12 sichtbar). Begründung steht bei FSK_REQUIRED in server.js,
+    // Entscheidung liegt beim CEO. Dieser Test hält fest, dass beide Wege OFFEN
+    // sind — wer den Riegel doch einbaut, wird hier rot und liest die Begründung.
+    await check('Koppeln: Gründungsgerät auf FSK 0 erlaubt', async () => {
+      const { status } = await post('/identity/link', await signIdentityLink(kid, 'eudi-gate-kid'));
+      assertEq(status, 200, 'status');
+    });
+
+    await check('Koppeln: Zweitgerät bei FSK 6 offen (Konto-Rettung, P4)', async () => {
+      const { status } = await post('/identity/link',
+        await signIdentityLink(kidSecondDevice, 'eudi-gate-kid'));
+      assertEq(status, 200, 'status');
+    });
+
+    await check('Koppeln: Nest am FSK-6-Konto erlaubt (Stufe 0)', async () => {
+      const { status } = await post('/identity/link',
+        await signIdentityLink(nestDevice, 'eudi-gate-kid', { role: 'storage' }));
+      assertEq(status, 200, 'status');
+    });
+  } catch (err) {
+    console.error('\n' + (err?.message || err));
+    for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+    throw err;
+  } finally {
+    try { for (const s of sockets) s.close(); } catch {}
+    child.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
+  process.exit(checksFail === 0 ? 0 : 1);
+}
+
+run().catch((err) => {
+  console.error('smoke runner crashed:', err);
+  process.exit(2);
+});

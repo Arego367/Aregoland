@@ -5434,6 +5434,20 @@ const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 // Profil (is_separated=1) hat keinen Anker; dort schwenkt nur seine eigene Zeile.
 // Verwaiste Zeilen abgekoppelter Alt-Geräte bleiben bewusst liegen: sie gehören
 // nicht mehr zum Konto und dürfen die neue ID nicht mitbekommen.
+/**
+ * 1057c: Trägt dieses Gerät selbst eine Personen-AL-ID? Genau die Bedingung, an
+ * der {@link changeAlIdForAccount} sein `no_al_id` festmacht — hier als eigene
+ * Frage, damit der Alters-Riegel am Wechsel-Endpunkt sie nicht verdeckt.
+ */
+function hasOwnPersonAlId(deviceId) {
+  if (!db || !deviceId) return false;
+  const rows = db.exec(
+    `SELECT 1 FROM al_id_registry WHERE device_id = ? AND kind = 'person' LIMIT 1`,
+    [deviceId]
+  );
+  return !!(rows.length && rows[0].values.length);
+}
+
 function changeAlIdForAccount(deviceId, wish = null, voucher = null) {
   if (!db || !deviceId) return { error: 'no_al_id' };
   if (isStorageDeviceId(deviceId)) return { error: 'storage_device' };
@@ -6899,26 +6913,174 @@ function isStorageDeviceId(deviceId) {
  * Fällt auf die eigene user_auth-Zeile zurück, wenn keine Geräte-Verknüpfung
  * existiert (Single-Device / vor dem ersten /identity/link).
  */
+/**
+ * 1057c: Konto-FSK über den EUDI-Hash statt über eine Geräte-ID. Nötig für den
+ * Kopplungs-Pfad (/identity/link): das NEUE Gerät hat noch keine Zeile, seine
+ * eigene Stufe wäre also immer 0 — gefragt ist die des Kontos, an das es andockt.
+ * Herausgelöst aus {@link getAccountFsk}, damit beide Wege dieselbe Rechnung
+ * benutzen (Maximum über alle nicht-abgespaltenen Geräte).
+ */
+function getAccountFskByEudiHash(eudiHash) {
+  if (!db || !eudiHash) return 0;
+  const rows = db.exec(
+    `SELECT MAX(ua.fsk_stufe) FROM eudi_identity_link eil
+     JOIN user_auth ua ON ua.device_id = eil.device_id
+     WHERE eil.eudi_hash = ? AND eil.is_separated = 0`,
+    [eudiHash]
+  );
+  return (rows.length && rows[0].values.length && typeof rows[0].values[0][0] === 'number')
+    ? rows[0].values[0][0] : 0;
+}
+
 function getAccountFsk(deviceId) {
   if (!db || !deviceId) return 0;
   let maxFsk = 0;
   const eudiHash = findEudiHashForDeviceId(deviceId);
-  if (eudiHash) {
-    const rows = db.exec(
-      `SELECT MAX(ua.fsk_stufe) FROM eudi_identity_link eil
-       JOIN user_auth ua ON ua.device_id = eil.device_id
-       WHERE eil.eudi_hash = ? AND eil.is_separated = 0`,
-      [eudiHash]
-    );
-    if (rows.length && rows[0].values.length && typeof rows[0].values[0][0] === 'number') {
-      maxFsk = rows[0].values[0][0];
-    }
-  }
+  if (eudiHash) maxFsk = getAccountFskByEudiHash(eudiHash);
   const own = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
   if (own.length && own[0].values.length && typeof own[0].values[0][0] === 'number') {
     maxFsk = Math.max(maxFsk, own[0].values[0][0]);
   }
   return maxFsk;
+}
+
+/**
+ * 1057c — Der Katalog aus `Doku/Agenten/FSK-Stufen.md` als Tabelle. EINE Quelle
+ * für alle server-seitigen Alters-Riegel; wer eine Stufe ändern will, ändert sie
+ * hier und im Katalog, nicht verstreut an den Endpunkten.
+ *
+ * Nur die Funktionen, bei denen der Server WIRKLICH vermittelt — bei E2E/P2P
+ * (Chat, Kalender, Kreis, Tagebuch) gibt es keinen Aufruf, den er verweigern
+ * könnte; dort sitzt der Riegel beim Empfänger (Katalog „Wo durchgesetzt wird",
+ * Punkt 2). Das ist S2 und kein Versäumnis.
+ */
+const FSK_REQUIRED = {
+  // Haus
+  'space:publish':        16, // öffentliches Haus veröffentlichen
+  // Menschen
+  'contact:code-show':    12, // eigenen Kurzcode registrieren (zeigen/teilen)
+  'contact:code-redeem':  16, // fremden Kurzcode einlösen
+  'contact:directory':    16, // Verzeichnis-Suche und -Browse
+  'contact:accept-unknown': 16, // Anfragen von Unbekannten annehmen
+  // Mein Konto
+  'account:al-id-change': 12, // AL-ID wechseln (Aussuchen liegt bei 18, siehe changeAlIdForAccount)
+  'account:profile-split': 18, // abgespaltenes Profil anlegen
+};
+
+// 1057c — NICHT hier drin, obwohl der Katalog eine Stufe nennt: **Zweitgerät
+// koppeln (12)**. Server-seitig durchgesetzt (POST /identity/link) zerschlüge das
+// zwei gebaute Wege, die es GERADE UNTER FSK 12 gibt:
+//
+//  * **Konto-Rettung nach Geräteverlust** (P4, 1041g). Ein neues Gerät hängt sich
+//    an einen Hash, der schon ein Personen-Gerät hat — technisch derselbe Weg wie
+//    „Zweitgerät". Mit der Schranke käme kein FSK-0/6-Konto je wieder an sein
+//    Konto. In der Testphase startet JEDES Konto auf 0 (1056b).
+//  * **„Gerät ersetzen" fürs Kind** (876, `ReplaceChildDeviceCard`) — der
+//    Verwalter-Weg beim verlorenen Kind-Handy. Der ist ausdrücklich NUR unter
+//    FSK 12 sichtbar; die Schranke träfe genau die, für die er gebaut wurde.
+//
+// Die 12 stammt dort nicht aus dem Kinderschutz, sondern ist technisch: unter
+// FSK 12 hat ein Kind keine eigene EUDI-Identifikation (server.js ~14224,
+// `AddDeviceByQrCard`), darum läuft die Kopplung über den Verwalter statt über
+// den EUDI-Rundlauf. Ein zweites eigenes Gerät ist kein Alters-Risiko — gleiche
+// Person, gleiche Kontakte, gleiche Stufe.
+//
+// Entscheidung liegt beim CEO (Schritt an ihn gestellt). Bis dahin bleibt die
+// bestehende Oberflächen-Sperre in `AddDeviceByQrCard` die einzige Schranke.
+
+/**
+ * 1057c — Die EINE Stelle, an der eine Alters-Anforderung geprüft wird.
+ *
+ * Die Stufe kommt IMMER aus `getAccountFsk` (Anker in `user_auth`), NIE aus dem
+ * Aufruf — Katalog-Regel 3. Genau das war das Loch aus 1056: der Server übernahm
+ * die gemeldete Stufe, damit hob jeder Fremde ein Konto auf 18.
+ *
+ * **Vorgabe ist 18, nicht 0** (Katalog „Neue Funktionen", S10 — keine Antwort ist
+ * ein Nein): ein Tippfehler im Merkmals-Namen oder eine vergessene Zuordnung
+ * sperrt, statt still durchzurutschen.
+ *
+ * Gibt `null` zurück, wenn die Stufe reicht — sonst ein fertiges Fehler-Objekt.
+ */
+function fskDenial(deviceId, feature) {
+  const needed = Object.prototype.hasOwnProperty.call(FSK_REQUIRED, feature)
+    ? FSK_REQUIRED[feature]
+    : 18;
+  if (getAccountFsk(deviceId) >= needed) return null;
+  // Die eigene Stufe steht NICHT in der Antwort: sie ginge sonst an jeden, der
+  // einen Aufruf absetzt, und die App kennt sie ohnehin aus /whoami.
+  return { error: 'fsk_zu_niedrig', feature, required: needed };
+}
+
+/** 1057c — Alters-Riegel für HTTP-Endpunkte. True = abgewiesen, Aufrufer bricht ab. */
+function denyIfFskTooLow(res, deviceId, feature) {
+  const denial = fskDenial(deviceId, feature);
+  if (!denial) return false;
+  res.writeHead(403, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(denial));
+  return true;
+}
+
+/**
+ * 1057c — Die Alters-Stufe eines öffentlich gelisteten Hauses.
+ *
+ * `public_spaces.fsk` ist die gemeldete Stufe, `effectiveApprovedFsk` hebt sie
+ * live auf den Schutz-Boden an (Hand-Freigabe + 30-Tage-Lebenszeichen, 366ad/524c)
+ * — dieselbe Rechnung wie im Verzeichnis, damit ein Haus mit abgelaufenem
+ * Lebenszeichen wieder als 18 gilt.
+ *
+ * Ist das Haus dem Server unbekannt (nicht öffentlich gelistet), gibt es hier
+ * KEINE Stufe zu prüfen: der Server kennt private Häuser nicht (S2). Dann `null`
+ * — und der Aufrufer lässt es durch, statt eine Stufe zu erfinden.
+ */
+function publicSpaceFsk(spaceId) {
+  if (!db || !spaceId) return null;
+  const rows = db.exec(`SELECT fsk FROM public_spaces WHERE space_id = ?`, [spaceId]);
+  if (!rows.length || !rows[0].values.length) return null;
+  const listed = Number(rows[0].values[0][0]);
+  return Math.max(Number.isFinite(listed) ? listed : 18, effectiveApprovedFsk(spaceId));
+}
+
+/**
+ * 1057c — Reicht die Stufe dieses Kontos für dieses Haus?
+ *
+ * Deckt zwei Fälle mit derselben Rechnung ab: den NEUEN Zugang (Beitrittsanfrage,
+ * Anruf-Beitritt) und den BESTAND (Katalog „der Zugang endet, die Stufe bleibt" —
+ * ein Konto, das heute in einem Haus über seiner Stufe sitzt, verliert den
+ * Zugang; niemand wird dabei heruntergestuft).
+ */
+/**
+ * 1057c: Kontakt-Kurzcode oder Nest-Code? Beide liegen im selben `/code`-Topf,
+ * tragen aber verschiedene Stufen (Kontakt 12 zum Zeigen / 16 zum Einlösen, Nest
+ * 0 — „eigenes Gerät, eigenes Nest" laut Katalog).
+ *
+ * Die beiden Nutzlasten sind am Versions-Feld überschneidungsfrei zu trennen: der
+ * Kontakt-Payload trägt `v: 1` (Zahl — `decodePayload` in `auth/share.ts` besteht
+ * darauf), der Nest-Payload `v: "nest1"` (String, `lib/nest-pairing.ts`,
+ * `daemon/nest/account-pairing.js`). Ein Payload kann nie beides sein.
+ *
+ * **Fail-closed:** nur ein erkennbarer Nest-Payload gilt als Nest. Alles andere —
+ * auch Unlesbares oder Unbekanntes — wird als Kontakt-Code behandelt und ist damit
+ * gegated (S10: keine Antwort ist ein Nein). Sich als Nest zu tarnen bringt nichts:
+ * ein so registrierter Code trägt für die Gegenseite kein `v: 1` und wird beim
+ * Einlösen als Kontakt verworfen.
+ */
+function isNestRendezvousPayload(payload) {
+  if (typeof payload !== 'string' || !payload) return false;
+  try {
+    const obj = JSON.parse(Buffer.from(payload.trim(), 'base64').toString('utf8'));
+    return obj?.v === 'nest1' && typeof obj.deviceId === 'string' && !!obj.publicKeyJwk;
+  } catch {
+    return false;
+  }
+}
+
+function spaceFskDenial(deviceId, spaceId) {
+  const spaceFsk = publicSpaceFsk(spaceId);
+  if (spaceFsk === null) return null; // privates Haus — der Server kennt keine Stufe
+  if (getAccountFsk(deviceId) >= spaceFsk) return null;
+  // Kein Grund nach außen (Katalog): weder „du bist zu jung" an den Betroffenen
+  // noch eine Alters-Auskunft über einen Dritten an den Gründer (R4).
+  return { error: 'fsk_zu_niedrig', space_id: spaceId, required: spaceFsk };
 }
 
 /**
@@ -8067,6 +8229,21 @@ const server = createServer(async (req, res) => {
         if (typeof payload !== 'string' || payload.length > 4096) {
           res.writeHead(400); res.end(); return;
         }
+        // 1057c: Der Kontakt-Kurzcode trägt eine Stufe (zeigen ab 12, einlösen ab
+        // 16), der Nest-Code NICHT (Katalog: eigenes Gerät und eigenes Nest sind
+        // 0). Beide teilen sich diesen Endpunkt, also muss der Server sie
+        // auseinanderhalten — siehe isNestRendezvousPayload.
+        if (!isNestRendezvousPayload(payload)) {
+          // Ausweis über den Session-Token (wie /space-sync): eine frische
+          // Signatur je Code wäre bei WebAuthn ein Nutzer-Touch zu viel.
+          const codeSession = resolveSessionToken(req.headers['x-session-token']);
+          if (!codeSession || !codeSession.authOwner) {
+            res.writeHead(401, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'session_token_required' }));
+            return;
+          }
+          if (denyIfFskTooLow(res, codeSession.deviceId, 'contact:code-show')) return;
+        }
         // 366x: verschlüsselter Namens-Blob (`enc:sc1:`). Trägt NUR die
         // Namensfelder (Anzeige-Name + ggf. AL-ID) — der Server sieht nur
         // Ciphertext und reicht ihn beim Einlösen opak zurück. Der Public-Key
@@ -8125,6 +8302,23 @@ const server = createServer(async (req, res) => {
       } catch {}
     }
     if (!entry || entry.expires < Date.now()) { res.writeHead(404); res.end(); return; }
+    // 1057c: Einen fremden KONTAKT-Kurzcode löst erst ein, wer FSK 16 hat —
+    // darunter geht Kontakt-Aufnahme nur per QR-Scan in Person (der Fremde müsste
+    // leibhaftig daneben stehen; ein vorgesagter Code reicht nicht). Der NEST-Code
+    // ist davon ausgenommen: das eigene Speicher-Gerät anzubinden liegt bei 0.
+    //
+    // Die Prüfung steht VOR dem Löschen des Codes — ein abgewiesener Versuch darf
+    // den Einmal-Code nicht verbrauchen, sonst wäre eine zu niedrige Stufe ein
+    // Weg, fremde Codes reihenweise unbrauchbar zu machen.
+    if (!isNestRendezvousPayload(entry.payload)) {
+      const redeemSession = resolveSessionToken(req.headers['x-session-token']);
+      if (!redeemSession || !redeemSession.authOwner) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'session_token_required' }));
+        return;
+      }
+      if (denyIfFskTooLow(res, redeemSession.deviceId, 'contact:code-redeem')) return;
+    }
     codes.delete(code);
     try { db.run(`DELETE FROM pairing_codes WHERE code = ?`, [code]); } catch {}
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -8420,6 +8614,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 1057c: Sich für Unbekannte öffnen gibt es erst ab 16 — dieselbe Stufe wie
+      // die offene Auffindbarkeit, mit der zusammen dieser Schalter wirkt.
+      //
+      // Gegated ist NUR das Einschalten. Ausschalten bleibt auf jeder Stufe
+      // erlaubt: sonst säße ein Konto, das den Schalter vor einer Herabstufung an
+      // hatte, für immer offen fest — eine Falle, aus der man nicht mehr
+      // herauskommt. Gleiche Linie wie beim Notknopf-Schalter (S6/S10: der
+      // sichere Weg ist immer offen, nur der unsichere hat eine Stufe).
+      if (accept === 1 && denyIfFskTooLow(res, id, 'contact:accept-unknown')) return;
+
       const now = new Date().toISOString();
       // Upsert: ein Erwachsener ohne user_auth-Eintrag (noch nie per WS
       // authentifiziert) bekommt hier seinen Eintrag, damit das Flag haftet.
@@ -9061,6 +9265,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+
+      // 1057c: Ein öffentliches Haus veröffentlicht nur, wer mindestens FSK 16
+      // hat. Die Stufe kommt aus `user_auth` (getAccountFsk), nie aus dem Aufruf
+      // — der Body trägt gar kein Konto-FSK-Feld, nur die des HAUSES (`fsk`).
+      // Steht VOR dem Bestandseintrag-Check und vor jedem Schreiben: ein zu
+      // junger Gründer soll nicht einmal seinen bestehenden Eintrag auffrischen
+      // (der Heartbeat läuft über denselben Endpunkt).
+      if (denyIfFskTooLow(res, gruender_id, 'space:publish')) return;
 
       // Bestehenden Eintrag darf nur der eingetragene Gründer aktualisieren —
       // sonst ließe sich ein fremder Raum trotz gültiger Eigen-Signatur kapern.
@@ -9781,6 +9993,35 @@ const server = createServer(async (req, res) => {
       const search = url.searchParams.get('q');
       const maxFsk = url.searchParams.get('max_fsk');
 
+      // 1057c: DIE Alters-Obergrenze der Haus-Suche — server-autoritativ.
+      //
+      // Vorher war die Schranke reine Oberfläche: `max_fsk` kam vom Aufrufer, und
+      // das Listing ist unauthentifiziert. Wer den Parameter wegließ, sah jedes
+      // Haus bis FSK 18. Der Code stand selbst dazu („das offene Listing ist keine
+      // Vertrauensgrenze, der Client entscheidet endgültig") — genau der Fall, für
+      // den P1 sagt: Ausblenden ist Höflichkeit, kein Schutz.
+      //
+      // Jetzt weist sich der Aufrufer über den `x-session-token` aus (ausgestellt
+      // beim signierten WS-Login, gleiche Trag-Form wie /space-sync und
+      // /identity/al-id-available) und die Obergrenze kommt aus `user_auth`
+      // (getAccountFsk), nie aus dem Aufruf.
+      //
+      // **Ohne Token gilt FSK 0** (S10 — keine Antwort ist ein Nein). Das Listing
+      // bleibt damit ohne Anmeldung erreichbar, zeigt aber nur, was auch ein
+      // ungeprüftes Konto sehen darf. Ein 401 wäre die Alternative gewesen; sie
+      // hätte jeden Alt-Client hart abgeschnitten, während dieser Weg ihn nur auf
+      // die sicherste Sicht setzt — strenger ja, kaputt nein.
+      const spacesSession = resolveSessionToken(req.headers['x-session-token']);
+      const accountFskCap = spacesSession?.authOwner ? getAccountFsk(spacesSession.deviceId) : 0;
+
+      // Der Wunsch des Aufrufers darf nur STRENGER machen, nie lockerer — er ist
+      // der Filter der Oberfläche („nur Häuser ab 6 zeigen"), nicht die Schranke.
+      const requestedFskCap = (maxFsk !== null && [0, 6, 12, 16, 18].includes(Number(maxFsk)))
+        ? Number(maxFsk) : null;
+      const effectiveFskCap = requestedFskCap === null
+        ? accountFskCap
+        : Math.min(requestedFskCap, accountFskCap);
+
       // Aufgabe 359 (Schritt P): AL-H-ID je Haus per LEFT JOIN mitliefern (reiner
       // Leser; die ID-Vergabe macht POST /spaces). Spalten mit ps. qualifiziert,
       // da al_id_registry ebenfalls eine device_id-Spalte hat.
@@ -9791,13 +10032,11 @@ const server = createServer(async (req, res) => {
       let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, ps.join_identity, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.device_id = ps.space_id WHERE ps.oeffentlich = 1';
       const params = [];
 
-      // Aufgabe 193d: Alters-Obergrenze. Räume über der gewünschten FSK-Stufe
-      // gar nicht erst ausliefern (Server-seitige Vorfilterung; der Client setzt
-      // zusätzlich die Konto-FSK als harte Schranke, da das Listing offen ist).
-      if (maxFsk !== null && [0, 6, 12, 16, 18].includes(Number(maxFsk))) {
-        query += ' AND ps.fsk <= ?';
-        params.push(Number(maxFsk));
-      }
+      // Aufgabe 193d: Alters-Obergrenze als SQL-Vorfilter. 1057c: der Wert ist
+      // jetzt die effektive Grenze (Konto-FSK, ggf. vom Aufrufer verschärft) und
+      // steht damit IMMER — ein fehlender `max_fsk` hebt sie nicht mehr auf.
+      query += ' AND ps.fsk <= ?';
+      params.push(effectiveFskCap);
 
       if (sprache) {
         query += ' AND ps.sprache = ?';
@@ -9832,12 +10071,15 @@ const server = createServer(async (req, res) => {
       // Ergebnis. So sieht ein Kind ein Haus nie unter seiner echten, hand-
       // geprüften Altersfreigabe. Anheben ist monoton (≥ gespeichert) — die
       // SQL-Vorfilterung bleibt korrekt, sie lässt höchstens zu viel durch.
-      const maxFskNum = (maxFsk !== null && [0, 6, 12, 16, 18].includes(Number(maxFsk))) ? Number(maxFsk) : null;
+      // 1057c: gefiltert wird gegen die effektive Grenze (Konto-FSK, ggf. vom
+      // Aufrufer verschärft) — und zwar IMMER. Vorher lief dieser zweite Filter
+      // nur, wenn der Aufrufer einen `max_fsk` mitschickte; ohne ihn ging jedes
+      // Haus durch, auch eines, dessen Freigabe gerade abgelaufen war.
       const spaces = [];
       while (stmt.step()) {
         const row = stmt.getAsObject();
         const clampedFsk = Math.max(Number(row.fsk) || 18, effectiveApprovedFsk(row.space_id));
-        if (maxFskNum !== null && clampedFsk > maxFskNum) continue;
+        if (clampedFsk > effectiveFskCap) continue;
         spaces.push({
           ...row,
           fsk: clampedFsk,
@@ -9878,6 +10120,27 @@ const server = createServer(async (req, res) => {
           return;
         }
       }
+      // 1057c: Alters-Riegel. Wer die Stufe des Hauses nicht hat, klopft gar nicht
+      // erst an — vorher prüfte dieser Endpunkt die Stufe des Anfragenden ÜBERHAUPT
+      // nicht, ein FSK-0-Konto konnte an einem FSK-18-Haus anfragen.
+      //
+      // Geprüft wird die Stufe des `user_id`, unter dem die Anfrage entsteht: mit
+      // dieser ID käme das Konto ins Haus, also ist es die richtige. Eine fremde ID
+      // einzutragen bringt nichts — dann gehört die Anfrage (und später die
+      // Mitgliedschaft) dieser fremden ID, nicht dem Absender. Wo ein
+      // Session-Token vorliegt, wird zusätzlich dessen Identität geprüft, damit ein
+      // ausgewiesenes Konto sich nicht hinter einer fremden ID versteckt.
+      {
+        const joinSession = resolveSessionToken(req.headers['x-session-token']);
+        const joinDenial = spaceFskDenial(user_id, space_id)
+          || (joinSession?.authOwner ? spaceFskDenial(joinSession.deviceId, space_id) : null);
+        if (joinDenial) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(joinDenial));
+          return;
+        }
+      }
+
       // Aufgabe 1208: Permanent-Bann verhindert Beitrittsanfragen für diesen
       // Raum. EUDI-Hash-Match deckt auch ein abgespaltenes Zweit-Profil ab.
       const joinBan = findActiveSpaceBan(space_id, user_id);
@@ -10115,6 +10378,30 @@ const server = createServer(async (req, res) => {
             res.end(JSON.stringify({ error: 'space_suspended' }));
             return;
           }
+        }
+      }
+
+      // 1057c: Alters-Riegel fürs Haus — und zugleich die Stelle, an der der
+      // BESTAND zufällt (Katalog „der Zugang endet, die Stufe bleibt").
+      //
+      // Ein Konto, das heute in einem Haus über seiner Stufe sitzt, verliert hier
+      // den Zugang: Haus-Verkehr läuft über diesen Endpunkt, ohne ihn steht der
+      // Hausstand still. Niemand wird dabei heruntergestuft — die Stufe bleibt,
+      // nur die Tür geht zu, die nie hätte offen sein dürfen (R1, G1).
+      //
+      // Geprüft wird die Token-Identität, nicht eine ID aus dem Body. Greift nur
+      // bei ÖFFENTLICH gelisteten Häusern: bei einem privaten kennt der Server
+      // keine Stufe (S2), und eine erfundene wäre schlechter als keine.
+      //
+      // Kein Grund nach außen: der Aufrufer bekommt `fsk_zu_niedrig` ohne Text,
+      // und die Gegenseite erfährt gar nichts — „dieses Mitglied ist zu jung" wäre
+      // eine Alters-Auskunft über einen Dritten (R4).
+      if (spaceId) {
+        const syncDenial = spaceFskDenial(callerId, spaceId);
+        if (syncDenial) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(syncDenial));
+          return;
         }
       }
 
@@ -12033,6 +12320,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Suche nicht vom Inhaber autorisiert', profiles: [] }));
         return;
       }
+      // 1057c: Die Verzeichnis-Suche ist selbst eine Funktion mit Stufe — ab 16.
+      // Darunter ist der Weg zu einem Kontakt der QR-Scan in Person
+      // (isInPersonContactOnly), und das soll auch der Server durchsetzen, nicht
+      // nur die Oberfläche. Gilt für Tipp-Suche UND Browse: beide laufen hier
+      // durch, und ein offenes Browse wäre die bequemere Lücke von beiden.
+      if (denyIfFskTooLow(res, searcherId, 'contact:directory')) return;
+
       // Härtung 2: FSK-Band. Suchende-FSK autoritativ server-seitig, nie aus Request.
       const searcherIsAdult = getAccountFsk(searcherId) >= 18;
       // Band-Bedingung direkt in SQL: Treffer-FSK auf derselben Seite der
@@ -15856,6 +16150,13 @@ const server = createServer(async (req, res) => {
           return;
         }
         const isFounder = !isStorageRole && !hasPersonDevice;
+
+        // 1057c: HIER steht bewusst KEIN Alters-Riegel — siehe FSK_REQUIRED, wo
+        // „Zweitgerät koppeln" als offene Frage vermerkt ist. Der Katalog nennt
+        // 12; server-seitig durchgesetzt zerschlüge das zwei gebaute Wege, die es
+        // gerade UNTER 12 gibt (Konto-Rettung nach Geräteverlust, P4; „Gerät
+        // ersetzen" fürs Kind, 876). Entscheidung liegt beim CEO.
+
         // Aufgabe 1138: neuer EUDI-Hash (erstes Personen-Gerät) → Lifetime-Counter +1.
         if (isFounder) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
@@ -16234,6 +16535,19 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
+      // 1057c: Ein abgespaltenes Profil ANLEGT nur, wer FSK 18 hat. Die Sperre
+      // stand bisher allein im ProfilesTab („Server setzt es zusätzlich durch" —
+      // der Kommentar meinte die EUDI-Bestätigung darüber, nicht die Altersstufe;
+      // die gab es server-seitig gar nicht). Jetzt gibt es sie.
+      //
+      // Nur `action: 'create'`. `'mark'` setzt ein SCHON VERKNÜPFTES Gerät auf
+      // abgespalten — das ist Konto-Hygiene („dieses Gerät gehört nicht mehr zu
+      // mir"), kein neues Profil, und der Katalog sagt „Profil ANLEGEN". Dieselbe
+      // Grenze zieht die App: `canCreateProfile` sperrt den „Neues Profil"-Knopf,
+      // „bestehende Profile bleiben verwalt-/wechselbar" (585aj). Ein Gerät
+      // loszuwerden darf nie an einer Altersstufe hängen — sonst säße ein Kind mit
+      // einem fremden Gerät an seinem Konto fest.
+      if (action === 'create' && denyIfFskTooLow(res, device_id, 'account:profile-split')) return;
       const now = new Date().toISOString();
 
       if (action === 'mark') {
@@ -16355,6 +16669,18 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Wechsel nicht vom Konto-Inhaber autorisiert' }));
         return;
       }
+      // 1057c: AL-ID wechseln ab 12. (Das AUSSUCHEN liegt bei 18 und wird eine
+      // Etage tiefer in `changeAlIdForAccount` entschieden — dieser Endpunkt
+      // wechselt nur, er reicht keinen Wunsch durch.)
+      //
+      // Der Riegel steht NACH der Frage „gibt es überhaupt etwas zu wechseln?".
+      // Sonst verdeckte er sie: eine AL-ID entsteht erst beim WS-Login, ein Konto
+      // ohne AL-ID hat also immer Stufe 0 — mit dem Riegel davor wäre die
+      // 404-Auskunft „kein zweiter Vergabe-Weg" nie mehr erreichbar. Beide
+      // Prüfungen laufen VOR der Transaktion, ein abgewiesener Versuch verbraucht
+      // die Sperrfrist also so oder so nicht.
+      if (hasOwnPersonAlId(device_id) && denyIfFskTooLow(res, device_id, 'account:al-id-change')) return;
+
       const changed = changeAlIdForAccount(device_id);
       if (changed.error === 'too_soon') {
         res.writeHead(429, { 'Content-Type': 'application/json' });
@@ -18231,6 +18557,25 @@ wss.on('connection', (ws, req) => {
               startTime: Date.now(),
               allowedDeviceIds: new Set(allowed), // nur RAM, stirbt mit dem Call
             });
+          }
+        }
+
+        // 1057c: Alters-Riegel am Haus-Anruf — eigene Stufe muss die des Hauses
+        // erreichen. Nur für HAUS-Anrufe: der Gruppen-Anruf (Kreis) liegt laut
+        // Katalog durchgehend bei 0, und `spaceId` ist dort die Gruppen-ID, für die
+        // der Server gar keine Stufe kennt.
+        if (!isGroupCall) {
+          const callDenial = spaceFskDenial(session.device_id, spaceId);
+          if (callDenial) {
+            // Wortlaut wie bei „nicht Mitglied": kein „du bist zu jung" — die
+            // Oberfläche zeigt den Anruf gar nicht erst an (1057d).
+            ws.send(JSON.stringify({
+              type: 'space_call_error',
+              error: 'fsk_zu_niedrig',
+              space_id: spaceId,
+              message: 'Beitritt nicht möglich.',
+            }));
+            return;
           }
         }
 

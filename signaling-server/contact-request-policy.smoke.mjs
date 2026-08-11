@@ -116,9 +116,20 @@ async function sendContactRequest(sender, targetId) {
   return { status: res.status, data };
 }
 
+// 1057c: Identitäten VOR dem Server-Start — ihre IDs müssen in die
+// Hand-Freischalt-Liste, die der Server beim Hochfahren einliest.
+const victim = await generateIdentity();  // Ziel, das das Flag setzt
+const alice = await generateIdentity();    // der Anfragende
+const mallory = await generateIdentity();  // fremder Signierer
+
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      // 1057c: „Anfragen von Unbekannten annehmen" EINschalten braucht FSK 16.
+      // Victim ist ein Erwachsener; Mallory bleibt bewusst ohne Stufe.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [victim.deviceId]: 18, [alice.deviceId]: 18 }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const childOutput = [];
@@ -143,10 +154,6 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const victim = await generateIdentity();  // Ziel, das das Flag setzt
-    const alice = await generateIdentity();    // der Anfragende
-    const mallory = await generateIdentity();  // fremder Signierer
-
     // 374: signierte HTTP-Anfragen werden gegen den live im WS-Login bewiesenen
     // Schlüssel geprüft. Alice signiert /contact-request → sie muss online sein
     // (Erwachsene, fsk 18). Victim signiert nur seine eigene Policy (GET/POST mit
@@ -154,6 +161,16 @@ async function run() {
     // bleiben: der letzte Check erwartet, dass die Anfrage ans offline-Ziel NICHT
     // zugestellt wird (delivered=false). Mallory ist der fremde Signierer (offline).
     sockets.push(await online(TEST_PORT, { id: alice.deviceId, jwk: alice.publicKeyJwk, priv: alice.privateKey }, { fsk: 18 }));
+
+    // 1057c: Die hand-geprüfte Stufe wird beim WS-Login in die Konto-Zeile
+    // geschrieben (applyManualAccountFsk) — ein Gerät, das sich nie anmeldet,
+    // bleibt auf 0. Victim meldet sich darum EINMAL kurz an und geht sofort
+    // wieder offline; für den letzten Check (Zustellung ans offline-Ziel) zählt
+    // nur, dass es beim /contact-request nicht mehr verbunden ist. So läuft es
+    // auch in echt: Stufe holen, dann Gerät weglegen.
+    const victimSocket = await online(TEST_PORT, { id: victim.deviceId, jwk: victim.publicKeyJwk, priv: victim.privateKey });
+    victimSocket.close();
+    await new Promise((r) => setTimeout(r, 250));
 
     await check('Default ohne Eintrag → GET accept=true', async () => {
       const { status, data } = await getPolicy(victim);

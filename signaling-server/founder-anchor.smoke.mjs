@@ -22,6 +22,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-founder-anchor-smoke.db';
@@ -133,9 +134,26 @@ async function initSubscription(spaceId, who) {
   });
 }
 
+// 1057c: Identitäten VOR dem Server-Start — ihre IDs müssen in die
+// Hand-Freischalt-Liste, die der Server beim Hochfahren einliest.
+const founder = await generateIdentity();
+const heir = await generateIdentity();
+const mallory = await generateIdentity();
+// 1057c: Eigene Identität für den Teil „der Server kennt gar kein Lebenszeichen
+// mehr". Sie meldet sich NIE an — genau das ist ihr Zweck. Die drei oben müssen
+// sich dagegen einmal anmelden (Alters-Riegel am Verzeichnis), und ein WS-Login
+// hinterlässt ein Lebenszeichen, das diesen Fall sonst unmöglich machte.
+const deadFounder = await generateIdentity();
+
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      // 1057c: Ein öffentliches Haus veröffentlicht nur, wer FSK 16 hat.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({
+        [founder.deviceId]: 18, [heir.deviceId]: 18, [mallory.deviceId]: 18,
+      }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const childOutput = [];
@@ -154,9 +172,19 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const founder = await generateIdentity();
-    const heir = await generateIdentity();
-    const mallory = await generateIdentity();
+    // 1057c: Ein öffentliches Haus veröffentlicht nur, wer FSK 16 hat — und die
+    // hand-geprüfte Stufe schreibt der Server beim WS-Login in die Konto-Zeile
+    // (applyManualAccountFsk). Dieser Test arbeitet sonst rein über signierte
+    // HTTP-Aufrufe mit selbst-zertifizierendem Schlüssel; die drei Konten melden
+    // sich darum einmal kurz an und gehen sofort wieder offline (an der geprüften
+    // Anker-Mechanik ändert das nichts).
+    for (const who of [founder, heir, mallory]) {
+      const ws = await online(TEST_PORT, { id: who.deviceId, jwk: who.publicKeyJwk, priv: who.privateKey });
+      ws.close();
+    }
+    await new Promise((r) => setTimeout(r, 250));
+
+
 
     // ── Auth-Tor ──────────────────────────────────────────────────────────────
 
@@ -253,7 +281,7 @@ async function run() {
 
     const privateSpace = 'space-anchor-privat';
     await check('Vorbereitung: Abo-Zeile als Anker eines privaten Hauses', async () => {
-      const res = await initSubscription(privateSpace, founder);
+      const res = await initSubscription(privateSpace, deadFounder);
       assertEq(res.status, 200, 'status');
     });
 

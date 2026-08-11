@@ -83,6 +83,11 @@ async function generateIdentity() {
   return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
 }
 
+// 1057c: Gründer-Identität VOR dem Server-Start — ihre ID muss in die
+// Hand-Freischalt-Liste, die der Server beim Hochfahren einliest.
+const founder = await generateIdentity();   // Gründer des öffentlichen Raums
+const mallory = await generateIdentity();    // Angreifer ohne Gründer-Schlüssel
+
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
@@ -91,6 +96,8 @@ async function run() {
       PORT: TEST_PORT,
       NODE_ENV: 'test',
       S3_BUCKET: '',
+      // 1057c: Ein öffentliches Haus veröffentlicht nur, wer FSK 16 hat.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18 }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -119,8 +126,6 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const founder = await generateIdentity();   // Gründer des öffentlichen Raums
-    const mallory = await generateIdentity();    // Angreifer ohne Gründer-Schlüssel
     const spaceId = 'space-smoke-155b';
 
     // 374: signierte HTTP-Anfragen werden gegen den live im WS-Login bewiesenen

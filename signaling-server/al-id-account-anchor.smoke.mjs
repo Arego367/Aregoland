@@ -63,7 +63,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, signIdentityLink, signIdentityUnlink, signAlIdChange,
+  makeIdentity, online, signIdentityLink, signIdentityUnlink, signAlIdChange,
   signIdentitySeparate, signEudiRegister, signWhoamiQuery,
 } from './test-child-identity.mjs';
 
@@ -76,8 +76,20 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1057c: „AL-ID wechseln" liegt bei FSK 12. C ist das Konto, das in Schritt 5
+// wechselt — seine ID muss VOR dem Start in der Hand-Freischalt-Liste stehen, die
+// der Server beim Hochfahren einliest.
+const c = await makeIdentity();
+// 1057c: „Abgespaltenes Profil anlegen" liegt bei FSK 18 — S1 spaltet in Schritt 8.
+const s1 = await makeIdentity();
+// 1057c: S2 wechselt danach seine eigene AL-ID (FSK 12).
+const s2 = await makeIdentity();
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [c.id]: 12, [s1.id]: 18, [s2.id]: 12 }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -168,6 +180,7 @@ try {
 
   const EUDI = 'eudi-hash-607s-anchor-test';
 
+
   // 1000: Zähler künstlich mitten in den Vorrat setzen — so sieht eine Bestands-
   // Datenbank aus der Testphase aus (dort stand er bei einstelligen Werten). Die
   // Untergrenze muss ihn beim nächsten Zug hochziehen; wäre sie nur ein Startwert
@@ -218,10 +231,18 @@ try {
   // Gerät hängen — also das neue Personen-Gerät vor einem etwaigen Nest. Hier
   // koppelt direkt das neue Gerät; das alte Nest bleibt liegen (kein Primär nötig
   // fürs Personen-Gerät).
-  const c = await makeIdentity();
   const r4 = await post('/identity/link', await signIdentityLink(c, EUDI, { device_name: 'Neues Handy C' }));
   assertEq(r4.status, 200, '4 neues Personen-Gerät C akzeptiert');
   assertEq(r4.json?.al_id, accountAlId, '4 C erbt die URSPRÜNGLICHE Konto-AL-ID über den Anker');
+
+  // 1057c: „AL-ID wechseln" liegt bei FSK 12, und die hand-geprüfte Stufe schreibt
+  // der Server beim WS-Login in die Konto-Zeile (applyManualAccountFsk). C meldet
+  // sich darum hier einmal kurz an — bewusst ERST JETZT: eine frühere Anmeldung
+  // hätte C eine eigene AL-ID aus dem Zähler gezogen und die erwarteten Nummern
+  // der Schritte 1–4 verschoben.
+  const cSocket = await online(TEST_PORT, c);
+  cSocket.close();
+  await new Promise((r) => setTimeout(r, 200));
 
   sdb = new Database(TEST_DB);
   sdb.pragma('journal_mode = WAL');
@@ -305,14 +326,22 @@ try {
 
   // ── 8) Abgespaltenes Profil (is_separated=1, KEIN Anker) wechselt ebenfalls. ─
   const SEP_EUDI = 'eudi-hash-997a-separated';
-  const s1 = await makeIdentity();
   assertEq((await post('/eudi/register', await signEudiRegister(s1, SEP_EUDI))).status, 200, '8 Profil S registriert');
-  const s2 = await makeIdentity();
+  // 1057c: Stufe in die Konto-Zeile holen (applyManualAccountFsk läuft beim Login).
+  const s1Socket = await online(TEST_PORT, s1);
+  s1Socket.close();
+  await new Promise((r) => setTimeout(r, 200));
   assertEq((await post('/identity/link', await signIdentityLink(s2, SEP_EUDI, { device_name: 'Gerät S2' }))).status, 200,
     '8 zweites Gerät S2 verknüpft');
   const sMainAlId = await whoamiAlId(s1);
   assertEq((await post('/identity/separate', await signIdentitySeparate(s1, SEP_EUDI, 'mark', s2.id))).status, 200,
     '8 S2 abgespalten');
+  // 1057c: Stufe in die Konto-Zeile holen — erst NACH dem Abspalten, damit der
+  // Login dem Profil keine AL-ID zieht, bevor es eine eigene bekommen soll.
+  const s2Socket = await online(TEST_PORT, s2);
+  s2Socket.close();
+  await new Promise((r) => setTimeout(r, 200));
+
   const sepAlIdBefore = await whoamiAlId(s2);
   assertEq(sepAlIdBefore !== sMainAlId, true, `8 abgespaltenes Profil hat eine eigene AL-ID (${sepAlIdBefore})`);
   assertAusDemZaehler(sepAlIdBefore, '8 eigene AL-ID des abgespaltenen Profils liegt über dem Vorrat');
@@ -334,6 +363,9 @@ try {
   // ── 10) Der Wechsel ist kein zweiter Vergabe-Weg: wer noch gar keine AL-ID
   //       hat, bekommt hier auch keine — sonst könnte man mit frisch erzeugten
   //       Schlüsseln beliebig viele Nummern aus dem Zähler ziehen. ───────────
+  // 1057c: bleibt bewusst offline und ohne Stufe. Geprüft wird „kein zweiter
+  // Vergabe-Weg" (404) — der Alters-Riegel steht dahinter und darf diese Auskunft
+  // nicht verdecken.
   const stranger = await makeIdentity();
   const strangerRes = await post('/identity/change-al-id', await signAlIdChange(stranger));
   assertEq(strangerRes.status, 404, '10 Gerät ohne AL-ID kann nichts wechseln');

@@ -85,9 +85,21 @@ function registerBody(founder, spaceId, ts, name = 'Smoke Raum', fsk = 18) {
   };
 }
 
+// 1057c: Gründer-Identitäten VOR dem Server-Start — ihre IDs müssen in die
+// Hand-Freischalt-Liste, die der Server beim Hochfahren einliest.
+const founder = await generateIdentity();
+const kidFounder = await generateIdentity();
+const bogusFounder = await generateIdentity();
+
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      // 1057c: Ein öffentliches Haus veröffentlicht nur, wer FSK 16 hat.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({
+        [founder.deviceId]: 18, [kidFounder.deviceId]: 18, [bogusFounder.deviceId]: 18,
+      }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const childOutput = [];
@@ -112,7 +124,6 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const founder = await generateIdentity();
     const mallory = await generateIdentity();
     const spaceId = 'space-smoke-193b';
     const JSON_H = { 'Content-Type': 'application/json' };
@@ -120,7 +131,19 @@ async function run() {
     // 374: signierte HTTP-Anfragen prüft der Server gegen den live im WS-Login
     // bewiesenen Schlüssel (kein Schlüssel-Vorrat mehr). Der Gründer signiert die
     // meisten Schreib-Endpoints → online bringen, Socket offen halten.
-    sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }));
+    // 1057c: Die hand-geprüfte Stufe schreibt der Server beim WS-Login in die
+    // Konto-Zeile (applyManualAccountFsk) — wer sich nie anmeldet, bleibt auf 0.
+    // Darum melden sich alle drei Gründer an; nebenbei fällt der Session-Token
+    // ab, der Ausweis für GET /spaces.
+    let listToken = null;
+    sockets.push(await online(
+      TEST_PORT,
+      { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey },
+      { onAuthOk: (msg) => { listToken = msg.session_token; } },
+    ));
+    sockets.push(await online(TEST_PORT, { id: kidFounder.deviceId, jwk: kidFounder.publicKeyJwk, priv: kidFounder.privateKey }));
+    sockets.push(await online(TEST_PORT, { id: bogusFounder.deviceId, jwk: bogusFounder.publicKeyJwk, priv: bogusFounder.privateKey }));
+    assertTrue(!!listToken, 'Session-Token aus auth_ok');
 
     // ── POST /spaces (Befund 1) ───────────────────────────────────────────────
 
@@ -207,7 +230,7 @@ async function run() {
     // ── GET /spaces (Befund 3) ────────────────────────────────────────────────
 
     await check('list: Eintrag sichtbar, KEIN caldav_token im Listing', async () => {
-      const res = await fetch(`${BASE}/spaces`);
+      const res = await fetch(`${BASE}/spaces`, { headers: { 'x-session-token': listToken } });
       assertEq(res.status, 200, 'status');
       const data = await res.json();
       const entry = (data.spaces ?? []).find((s) => s.space_id === spaceId);
@@ -228,7 +251,7 @@ async function run() {
     // ohne legitime Verifikation ist unmöglich. Die Freigabe-pflichtige Variante
     // (fsk < 18 bei hand-freigegebenem Haus) prüft fsk-space-floor.smoke.mjs.
 
-    const kidFounder = await generateIdentity();
+
     const kidSpaceId = 'space-smoke-193d-fsk6';
 
     await check('register: nicht-freigegebenes Haus mit fsk=6 → 200, aber auf 18 angehoben', async () => {
@@ -246,7 +269,6 @@ async function run() {
 
     await check('register: ungültige fsk=7 → restriktiv auf 18 gespeichert', async () => {
       const bogusId = 'space-smoke-193d-bogus';
-      const bogusFounder = await generateIdentity();
       const ts = Date.now();
       const canonical = `register-space|${bogusId}|${bogusFounder.deviceId}|${ts}`;
       const signature = await signCanonical(bogusFounder.privateKey, canonical);
@@ -254,7 +276,7 @@ async function run() {
         method: 'POST', headers: JSON_H,
         body: JSON.stringify({ ...registerBody(bogusFounder, bogusId, ts, 'Bogus FSK', 7), signature }),
       });
-      const res = await fetch(`${BASE}/spaces`);
+      const res = await fetch(`${BASE}/spaces`, { headers: { 'x-session-token': listToken } });
       const entry = ((await res.json()).spaces ?? []).find((s) => s.space_id === bogusId);
       assertTrue(!!entry, 'Eintrag vorhanden');
       assertEq(entry.fsk, 18, 'unbekannte FSK fällt auf 18 zurück');
@@ -271,7 +293,7 @@ async function run() {
     });
 
     await check('list: ohne Filter steht das geklemmte Haus mit fsk=18 im Verzeichnis', async () => {
-      const res = await fetch(`${BASE}/spaces`);
+      const res = await fetch(`${BASE}/spaces`, { headers: { 'x-session-token': listToken } });
       const entry = ((await res.json()).spaces ?? []).find((s) => s.space_id === kidSpaceId);
       assertTrue(!!entry, 'Haus sichtbar');
       assertEq(entry.fsk, 18, 'Verzeichnis liefert die geklemmte FSK 18');
@@ -304,7 +326,7 @@ async function run() {
     });
 
     await check('list: aktiver Feed leakt Token weiterhin NICHT', async () => {
-      const res = await fetch(`${BASE}/spaces`);
+      const res = await fetch(`${BASE}/spaces`, { headers: { 'x-session-token': listToken } });
       const data = await res.json();
       const entry = (data.spaces ?? []).find((s) => s.space_id === spaceId);
       assertTrue(!!entry, 'Eintrag enthalten');
@@ -361,7 +383,7 @@ async function run() {
     });
 
     await check('delete: Eintrag ist danach aus dem Listing verschwunden', async () => {
-      const res = await fetch(`${BASE}/spaces`);
+      const res = await fetch(`${BASE}/spaces`, { headers: { 'x-session-token': listToken } });
       const data = await res.json();
       assertTrue(!(data.spaces ?? []).some((s) => s.space_id === spaceId), 'Eintrag entfernt');
     });

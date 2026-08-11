@@ -26,6 +26,11 @@ import { encryptStringWithCode, decryptStringWithCode } from '@/app/lib/short-co
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import type { LocalSignalBundle } from '@/app/lib/signal/key-manager';
 import { getAccountPublicKeyJwk } from '@/app/lib/account-key';
+// 1057c: Der Kurzcode trägt eine Altersstufe (zeigen ab 12, einlösen ab 16). Der
+// Server entscheidet sie am Konto-Anker und braucht dafür den Ausweis aus dem
+// signierten WS-Login. Der Nest-Code läuft über denselben Endpunkt, ist aber
+// ungegated — er kommt ohne Token durch.
+import { getSessionToken } from '@/app/auth/session-token';
 
 // Zeichenvorrat des 6-Zeichen-Kurzcodes — identisch zum CHARSET des Servers
 // (server.js: ohne verwechselbare Zeichen I/O/0/1). 366x: der Client erzeugt den
@@ -220,9 +225,13 @@ export async function registerShortCode(payload: ContactSharePayload): Promise<s
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateClientCode();
     const sealed = await encryptStringWithCode(code, JSON.stringify(sealedContent));
+    const token = getSessionToken();
     const res = await fetch('/code', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'x-session-token': token } : {}),
+      },
       body: JSON.stringify({ code, payload: encodedPublic, sealed }),
     });
     if (res.status === 409) continue; // Kollision → neuer Code
@@ -248,7 +257,10 @@ export async function redeemShortCode(code: string): Promise<ContactSharePayload
   const normalized = code.toUpperCase().replace(/\s/g, '');
   if (normalized.length !== 6) return null;
 
-  const res = await fetch(`/code/${normalized}`);
+  const redeemToken = getSessionToken();
+  const res = await fetch(`/code/${normalized}`, {
+    headers: redeemToken ? { 'x-session-token': redeemToken } : {},
+  });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error('Server-Fehler');
 

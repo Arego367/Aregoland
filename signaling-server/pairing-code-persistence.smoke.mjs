@@ -12,12 +12,20 @@
 //   3. GET /code/:code → 200, Payload kommt zurück (überlebt den Neustart).
 //   4. GET /code/:code erneut → 404 (single-use, nach dem ersten Einlösen weg).
 //
+// 1057c: Der Kontakt-Kurzcode trägt jetzt eine Altersstufe (zeigen ab 12,
+// einlösen ab 16) und verlangt dafür den Session-Token. Der lebt NUR im Speicher
+// des Servers — nach dem Neustart ist er weg, und das Gerät muss sich neu
+// anmelden (die App tut das von selbst per WS-Reconnect). Genau dieser Ablauf
+// wird hier mitgeprüft: Token holen → registrieren → Neustart → NEUEN Token
+// holen → einlösen.
+//
 // Lauf: node signaling-server/pairing-code-persistence.smoke.mjs
 
 import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { makeChildIdentity, online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-pairing-code-persistence.db';
@@ -33,7 +41,11 @@ let childExit = null;
 function startServer() {
   childExit = null; // frischer Start: alter Merker gilt nicht mehr
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      // 1057c: Kurzcode zeigen braucht 12, einlösen 16 — ein Konto reicht für beides.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [user.id]: 16 }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
@@ -77,15 +89,33 @@ function assert(cond, label) {
   console.log(`  ok: ${label}`);
 }
 
+// 1057c: Identität VOR dem Start — ihre ID muss in die Hand-Freischalt-Liste,
+// die der Server beim Hochfahren einliest.
+const user = await makeChildIdentity();
+
 let child = startServer();
 let failed = false;
+const sockets = [];
+
+// Holt einen frischen Session-Token (Ausweis für die gegateten /code-Wege).
+async function freshToken() {
+  let token = null;
+  sockets.push(await online(TEST_PORT, user, { onAuthOk: (msg) => { token = msg.session_token; } }));
+  if (!token) throw new Error('FAIL kein Session-Token aus auth_ok');
+  return token;
+}
 try {
   await waitForReady();
   console.log('server gestartet (1. Lauf)');
 
-  const PAYLOAD = 'contact-share-payload-358n';
+  // Echter Kontakt-Payload (`v: 1`) — daran erkennt der Server den gegateten Weg.
+  const PAYLOAD = Buffer.from(JSON.stringify({
+    v: 1, deviceId: user.id, displayName: '', publicKeyJwk: user.jwk,
+    exp: Date.now() + 300_000, n: 'abc',
+  })).toString('base64');
   const postRes = await fetch(`${BASE}/code`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': await freshToken() },
     body: JSON.stringify({ payload: PAYLOAD }),
   });
   assertEq(postRes.status, 200, 'POST /code Status');
@@ -99,14 +129,17 @@ try {
   await waitForReady();
   console.log('server neu gestartet (2. Lauf, gleiche DB)');
 
+  // 1057c: Der alte Token starb mit dem Server — neu anmelden, wie es die App tut.
+  const tokenAfterRestart = await freshToken();
+
   // Vorher (Bug): hier 404, weil die Map leer war. Jetzt aus der DB nachgeladen.
-  const getRes = await fetch(`${BASE}/code/${code}`);
+  const getRes = await fetch(`${BASE}/code/${code}`, { headers: { 'x-session-token': tokenAfterRestart } });
   assertEq(getRes.status, 200, 'GET /code nach Neustart Status');
   const got = await getRes.json();
   assertEq(got.payload, PAYLOAD, 'Payload nach Neustart');
 
   // Single-use: zweites Einlösen muss 404 geben.
-  const getRes2 = await fetch(`${BASE}/code/${code}`);
+  const getRes2 = await fetch(`${BASE}/code/${code}`, { headers: { 'x-session-token': tokenAfterRestart } });
   assertEq(getRes2.status, 404, 'GET /code zweites Mal (single-use)');
 
   console.log('\nPASS: Kurzcode überlebt Neustart und bleibt single-use.');
@@ -115,6 +148,7 @@ try {
   console.error('\n' + err.message);
   for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
+  try { for (const s of sockets) s.close(); } catch {}
   await stopServer(child);
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}

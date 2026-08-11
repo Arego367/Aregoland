@@ -202,7 +202,17 @@ export async function searchPublicSpaces(params?: {
     if (params?.q) url.searchParams.set('q', params.q);
     if (params?.maxFsk !== undefined) url.searchParams.set('max_fsk', String(params.maxFsk));
 
-    const res = await fetch(url.toString());
+    // 1057c: Der Server entscheidet die Alters-Obergrenze jetzt selbst und liest
+    // sie am Konto-Anker — dafür muss er wissen, wer fragt. Der Session-Token ist
+    // derselbe Ausweis wie bei `/space-sync` (ausgestellt beim signierten
+    // WS-Login). Ohne ihn liefert der Server nur FSK-0-Häuser aus; `max_fsk` oben
+    // ist seither nur noch der Filter-Wunsch der Oberfläche und kann die Grenze
+    // ausschließlich verschärfen, nie lockern.
+    const searchHeaders: Record<string, string> = {};
+    const searchToken = getSessionToken();
+    if (searchToken) searchHeaders['x-session-token'] = searchToken;
+
+    const res = await fetch(url.toString(), { headers: searchHeaders });
     if (!res.ok) return [];
     const data = await res.json();
     const spaces = data.spaces ?? [];
@@ -557,9 +567,14 @@ export async function sendJoinRequest(data: {
         /* Sealen fehlgeschlagen → namenlos; der Gründer holt den Namen via /directory/name. */
       }
     }
+    // 1057c: Der Server weist eine Beitrittsanfrage ab, wenn die Stufe des
+    // Anfragenden die des Hauses nicht erreicht. Er prüft die `user_id` aus dem
+    // Body und — wenn ein Ausweis vorliegt — zusätzlich die Token-Identität, damit
+    // ein angemeldetes Konto sich nicht hinter einer fremden ID versteckt.
+    const joinToken = getSessionToken();
     const res = await fetch(`${BASE}/join-request`, {
       method: 'POST',
-      headers: JSON_HEADERS,
+      headers: joinToken ? { ...JSON_HEADERS, 'x-session-token': joinToken } : JSON_HEADERS,
       body,
     });
     return res.ok;

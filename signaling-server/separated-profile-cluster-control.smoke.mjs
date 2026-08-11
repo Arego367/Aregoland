@@ -21,7 +21,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, signEudiRegister, signIdentityLink, signIdentitySeparate } from './test-child-identity.mjs';
+import { makeIdentity, online, signEudiRegister, signIdentityLink, signIdentitySeparate } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-separated-cluster-control-smoke.db';
@@ -32,8 +32,15 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1057c: „Abgespaltenes Profil anlegen" liegt bei FSK 18 (A spaltet S ab) — die ID muss
+// VOR dem Start in der Hand-Freischalt-Liste stehen, die der Server einliest.
+const A = await makeIdentity();
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [A.id]: 18 }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -75,9 +82,15 @@ try {
   const HASH = 'eudi-hash-322b-verbund';
 
   // Gründer A: registriert den EUDI-Hash → primäres, nicht-abgespaltenes Gerät.
-  const A = await makeIdentity();
   const rReg = await post('/eudi/register', await signEudiRegister(A, HASH));
   assertEq(rReg.status, 200, 'setup: A registriert EUDI-Hash');
+
+  // 1057c: Die hand-geprüfte Stufe schreibt der Server beim WS-Login in die
+  // Konto-Zeile (applyManualAccountFsk). Dieser Test läuft sonst rein über
+  // signierte HTTP-Aufrufe — A meldet sich darum einmal kurz an.
+  const aSocket = await online(TEST_PORT, A);
+  aSocket.close();
+  await new Promise((r) => setTimeout(r, 200));
 
   // Verknüpftes Zweitgerät B (selbst signiert) — Steuer-Ziel.
   const B = await makeIdentity();

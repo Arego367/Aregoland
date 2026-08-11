@@ -161,8 +161,12 @@ try {
   devK2 = await new Device(kind2).connect(6);
   assertEq((await post('/child-link', await signChildLink(kind1, verwalter.id))).status, 200,
     '0 Kind-Konto mit Verwalter verknüpft');
-  setFsk(kind1.id, 6);
-  setFsk(kind2.id, 6);
+  // 1057c: „AL-ID wechseln" liegt bei FSK 12. Das Kind steht darum auf 12 statt
+  // auf 6 — die geprüfte Sache bleibt dieselbe (das Kind wechselt selbst, der
+  // Verwalter erfährt es), denn die Verwalter-Verknüpfung besteht bis 18 weiter.
+  // Ein FSK-6-Kind kann seine AL-ID nach dem Katalog gar nicht mehr wechseln.
+  setFsk(kind1.id, 12);
+  setFsk(kind2.id, 12);
   // Seit 1046 trägt jede Geräte-Zeile des Kind-Kontos denselben Verwalter —
   // `/child-link` schreibt kontoweit. Vorher stand er nur an der Zeile von kind1,
   // und die Meldung aus Schritt 2 (Wechsel vom Zweitgerät) fand ihn allein deshalb,
@@ -176,7 +180,7 @@ try {
   let meldungen = await devV.warteAufMeldungen(kind1.id, 1);
   assertEq(meldungen.length, 1, '1 der Verwalter bekommt genau eine Meldung');
   assertEq(meldungen[0].profile.alId, gewechselt.json?.al_id, '1 und darin die neue AL-ID');
-  assertEq(meldungen[0].fsk_stufe, 6, '1 samt der Stufe des Kindes');
+  assertEq(meldungen[0].fsk_stufe, 12, '1 samt der Stufe des Kindes');
 
   // ── 2) Auch vom Zweitgerät aus. ──────────────────────────────────────────
   sperrfristAufheben(EUDI_KIND);
@@ -198,8 +202,12 @@ try {
   meldungen = await devV.warteAufMeldungen(kind1.id, 2);
   assertEq(meldungen.length, 2, '3 auch das meldet — der stille zweite Weg ist zu');
   assertEq(meldungen[1].profile.alId, 'AL-SONNENKIND', '3 mit der ausgesuchten AL-ID');
-  setFsk(kind1.id, 6);
-  setFsk(kind2.id, 6);
+  // 1057c: „AL-ID wechseln" liegt bei FSK 12. Das Kind steht darum auf 12 statt
+  // auf 6 — die geprüfte Sache bleibt dieselbe (das Kind wechselt selbst, der
+  // Verwalter erfährt es), denn die Verwalter-Verknüpfung besteht bis 18 weiter.
+  // Ein FSK-6-Kind kann seine AL-ID nach dem Katalog gar nicht mehr wechseln.
+  setFsk(kind1.id, 12);
+  setFsk(kind2.id, 12);
 
   // ── 4) Gutschein — genau EINE Meldung, nicht zwei. ───────────────────────
   const erstellt = gutschein('AL-Mond');
@@ -215,6 +223,9 @@ try {
   const erwachsen = await makeIdentity();
   await post('/identity/link', await signIdentityLink(erwachsen, EUDI_ERW, { device_name: 'Erwachsen' }));
   devE = await new Device(erwachsen).connect(18);
+  // 1057c: Die im Login behauptete Stufe zählt seit 1056b nicht — der Server
+  // liest sie am Anker. „AL-ID wechseln" braucht 12, also hier echt eintragen.
+  setFsk(erwachsen.id, 18);
   const vorher = devV.events.length;
   assertEq((await post('/identity/change-al-id', await signAlIdChange(erwachsen))).status, 200,
     '5 ein Konto ohne Verwalter wechselt');

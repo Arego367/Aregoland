@@ -8,10 +8,17 @@
 //
 // Hier abgesichert (der Boden greift bei POST /spaces UND GET /spaces):
 //   1. Nicht-freigegebenes Haus, das fsk=6 meldet → hart auf 18 angehoben,
-//      Kindern (max_fsk=6) unsichtbar. (Der Kern-Angriff schlägt fehl.)
+//      Kindern unsichtbar. (Der Kern-Angriff schlägt fehl.)
 //   2. Hand-freigegebenes Haus (Boden 6) → fsk=6 bleibt 6, Kindern sichtbar.
 //   3. Hand-freigegebenes Haus darf STRENGER gehen (fsk=18 trotz Boden 6).
 //   4. GET /fsk/status spiegelt denselben Boden (approved/fsk_stufe).
+//
+// 1057c: Die Sicht auf das Verzeichnis hängt nicht mehr am Query-Parameter
+// `max_fsk`, sondern an der Stufe des ANFRAGENDEN KONTOS (Session-Token). Darum
+// haben die Gründer hier jetzt FSK 18 (unter 16 darf niemand mehr veröffentlichen)
+// und die Sicht-Prüfungen laufen über zwei echte Konten: ein Kind (FSK 6) und
+// einen Erwachsenen (FSK 18). Das prüft denselben Boden wie vorher, nur an der
+// Stelle, an der er jetzt wirklich sitzt.
 //
 // Lauf: `node signaling-server/fsk-space-floor.smoke.mjs`.
 
@@ -96,11 +103,22 @@ async function registerSpace(founder, spaceId, fsk, name = 'Floor Raum') {
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
-async function listSpaces(maxFsk) {
+// 1057c: Die Obergrenze kommt aus dem Konto des Anfragenden (Session-Token), nicht
+// aus `max_fsk`. `token` ist der Ausweis, `maxFsk` nur noch der optionale
+// Filter-Wunsch der Oberfläche (kann verschärfen, nie lockern).
+async function listSpaces(token, maxFsk) {
   const url = maxFsk === undefined ? `${BASE}/spaces` : `${BASE}/spaces?max_fsk=${maxFsk}`;
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: token ? { 'x-session-token': token } : {} });
   return (await res.json()).spaces ?? [];
 }
+
+// 1057c: Identitäten entstehen VOR dem Server-Start — ihre IDs sind Fingerabdrücke
+// frisch erzeugter Schlüssel und müssen in die Hand-Freischalt-Liste, die der
+// Server beim Start einliest (wie in fsk-multidevice.smoke.mjs).
+const approvedFounder = await generateIdentity();
+const unapprovedFounder = await generateIdentity();
+const childViewer = await generateIdentity();
+const adultViewer = await generateIdentity();
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -108,6 +126,14 @@ async function run() {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
       // Hand-Freigabe (legitime Verifikation): genau dieses Haus darf auf FSK 6.
       AREGOLAND_FSK_APPROVALS: JSON.stringify({ [APPROVED_SPACE]: 6 }),
+      // 1057c: Gründer brauchen mindestens 16 zum Veröffentlichen; die beiden
+      // Betrachter stehen für die zwei Sichten aufs Verzeichnis.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({
+        [approvedFounder.deviceId]: 18,
+        [unapprovedFounder.deviceId]: 18,
+        [childViewer.deviceId]: 6,
+        [adultViewer.deviceId]: 18,
+      }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -133,13 +159,23 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const approvedFounder = await generateIdentity();
-    const unapprovedFounder = await generateIdentity();
-
     // 374: signierte Schreib-Anfragen prüft der Server gegen den live im WS-Login
     // bewiesenen Schlüssel → Gründer online bringen, Socket offen halten.
-    sockets.push(await online(TEST_PORT, { id: approvedFounder.deviceId, jwk: approvedFounder.publicKeyJwk, priv: approvedFounder.privateKey }));
-    sockets.push(await online(TEST_PORT, { id: unapprovedFounder.deviceId, jwk: unapprovedFounder.publicKeyJwk, priv: unapprovedFounder.privateKey }));
+    // 1057c: dabei gleich den Session-Token aus `auth_ok` abgreifen — er ist der
+    // Ausweis für GET /spaces.
+    const tokens = {};
+    async function bringOnline(who, label) {
+      sockets.push(await online(
+        TEST_PORT,
+        { id: who.deviceId, jwk: who.publicKeyJwk, priv: who.privateKey },
+        { onAuthOk: (msg) => { tokens[label] = msg.session_token; } },
+      ));
+    }
+    await bringOnline(approvedFounder, 'approvedFounder');
+    await bringOnline(unapprovedFounder, 'unapprovedFounder');
+    await bringOnline(childViewer, 'child');
+    await bringOnline(adultViewer, 'adult');
+    assertTrue(!!tokens.child && !!tokens.adult, 'Session-Tokens ausgestellt');
 
     // ── 1) Kern-Angriff: nicht-freigegebenes Haus meldet fsk=6 ────────────────
     await check('Angriff: nicht-freigegebenes Haus mit fsk=6 wird auf 18 angehoben', async () => {
@@ -148,15 +184,28 @@ async function run() {
       assertEq(json.fsk, 18, 'effektive FSK = Schutz-Boden 18');
     });
 
-    await check('Angriff: getarntes Haus ist Kindern (max_fsk=6) NICHT sichtbar', async () => {
-      const spaces = await listSpaces(6);
+    await check('Angriff: getarntes Haus ist einem FSK-6-Konto NICHT sichtbar', async () => {
+      const spaces = await listSpaces(tokens.child);
       assertTrue(!spaces.some((s) => s.space_id === UNAPPROVED_SPACE), 'getarntes Haus ausgeblendet');
     });
 
+    // 1057c: Der Kern des Umbaus — das Kind kann sich die Grenze nicht selbst
+    // hochsetzen. Vorher hätte ein `max_fsk=18` (oder gar kein Parameter) das
+    // ganze Verzeichnis geöffnet; jetzt entscheidet allein das Konto.
+    await check('1057c: FSK-6-Konto sieht auch mit max_fsk=18 kein 18er-Haus', async () => {
+      const spaces = await listSpaces(tokens.child, 18);
+      assertTrue(!spaces.some((s) => s.space_id === UNAPPROVED_SPACE), 'Wunsch lockert nicht');
+    });
+
+    await check('1057c: ohne Ausweis gilt FSK 0 — kein 18er-Haus', async () => {
+      const spaces = await listSpaces(null);
+      assertTrue(!spaces.some((s) => s.space_id === UNAPPROVED_SPACE), 'ohne Token nichts über 0');
+    });
+
     await check('Angriff: Verzeichnis liefert für das getarnte Haus FSK 18', async () => {
-      const spaces = await listSpaces();
+      const spaces = await listSpaces(tokens.adult);
       const entry = spaces.find((s) => s.space_id === UNAPPROVED_SPACE);
-      assertTrue(!!entry, 'Haus sichtbar (ohne Filter)');
+      assertTrue(!!entry, 'Haus für einen Erwachsenen sichtbar');
       assertEq(entry.fsk, 18, 'gespeicherte/gelieferte FSK = 18');
     });
 
@@ -167,8 +216,8 @@ async function run() {
       assertEq(json.fsk, 6, 'effektive FSK = 6 (Boden erlaubt es)');
     });
 
-    await check('Freigabe: hand-freigegebenes fsk=6-Haus ist Kindern (max_fsk=6) sichtbar', async () => {
-      const spaces = await listSpaces(6);
+    await check('Freigabe: hand-freigegebenes fsk=6-Haus ist einem FSK-6-Konto sichtbar', async () => {
+      const spaces = await listSpaces(tokens.child);
       const entry = spaces.find((s) => s.space_id === APPROVED_SPACE);
       assertTrue(!!entry, 'freigegebenes Haus sichtbar');
       assertEq(entry.fsk, 6, 'Verzeichnis liefert FSK 6');
