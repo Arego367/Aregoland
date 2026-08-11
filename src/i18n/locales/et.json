@@ -796,8 +796,7 @@
     "addContact": "Lisa kontakt",
     "removeContact": "Eemalda kontakt",
     "blockContact": "Blokeeri",
-    "removeConfirmTitle": "Eemaldada {{name}}?",
-    "removeConfirmDesc": "See kontakt eemaldatakse sinu seadmest ja kontakti seadmest. Kui soovite uuesti vestelda, peate teineteise uuesti kontaktideks lisama. Vestlus- ja kõneajalugu ei kustutata."
+    "removeConfirmTitle": "Eemaldada {{name}}?"
   },
   "addContact": {
     "title": "Lisa kontakt",

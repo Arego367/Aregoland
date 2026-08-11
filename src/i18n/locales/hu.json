@@ -796,8 +796,7 @@
     "addContact": "Névjegy hozzáadása",
     "removeContact": "Névjegy eltávolítása",
     "blockContact": "Letiltás",
-    "removeConfirmTitle": "Eltávolítod {{name}} felhasználót?",
-    "removeConfirmDesc": "Ez a névjegy törlődik a készülékedről és a névjegy készülékéről. Ha újra szeretnétek csevegni, újra hozzá kell adnotok egymást névjegyként. A csevegési előzmények nem törlődnek."
+    "removeConfirmTitle": "Eltávolítod {{name}} felhasználót?"
   },
   "addContact": {
     "title": "Névjegy hozzáadása",

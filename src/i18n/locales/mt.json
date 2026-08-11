@@ -796,8 +796,7 @@
     "addContact": "Żid kuntatt",
     "removeContact": "Neħħi kuntatt",
     "blockContact": "Ibblokka",
-    "removeConfirmTitle": "Neħħi lil {{name}}?",
-    "removeConfirmDesc": "Dan il-kuntatt jitneħħa mill-apparat tiegħek u mill-apparat tal-kuntatt. Jekk tridu terġgħu titkellmu, tridu terġgħu żżidu lil xulxin bħala kuntatti. L-istorja taċ-chat ma titħassarx."
+    "removeConfirmTitle": "Neħħi lil {{name}}?"
   },
   "addContact": {
     "title": "Żid kuntatt",

@@ -794,8 +794,7 @@
     "addContact": "Dodaj kontakt",
     "removeContact": "Usuń kontakt",
     "blockContact": "Zablokuj",
-    "removeConfirmTitle": "Usunąć {{name}}?",
-    "removeConfirmDesc": "Ten kontakt zostanie usunięty z Twojego urządzenia i urządzenia kontaktu. Jeśli chcecie ponownie rozmawiać, musicie dodać się wzajemnie jako kontakty. Historia czatów i połączeń nie zostanie usunięta."
+    "removeConfirmTitle": "Usunąć {{name}}?"
   },
   "addContact": {
     "title": "Dodaj kontakt",

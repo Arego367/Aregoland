@@ -794,8 +794,7 @@
     "addContact": "Přidat kontakt",
     "removeContact": "Odstranit kontakt",
     "blockContact": "Zablokovat",
-    "removeConfirmTitle": "Odstranit {{name}}?",
-    "removeConfirmDesc": "Tento kontakt bude odstraněn z tvého zařízení i ze zařízení kontaktu. Pokud budete chtít znovu chatovat, musíte se znovu přidat jako kontakty. Historie chatů a hovorů nebude smazána."
+    "removeConfirmTitle": "Odstranit {{name}}?"
   },
   "addContact": {
     "title": "Přidat kontakt",

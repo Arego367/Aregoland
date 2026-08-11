@@ -796,8 +796,7 @@
     "addContact": "Adicionar contacto",
     "removeContact": "Remover contacto",
     "blockContact": "Bloquear",
-    "removeConfirmTitle": "Remover {{name}}?",
-    "removeConfirmDesc": "Este contacto será removido do seu dispositivo e do dispositivo do contacto. Se quiserem conversar novamente, terão de se adicionar mutuamente como contactos. O histórico de conversas e chamadas não será eliminado."
+    "removeConfirmTitle": "Remover {{name}}?"
   },
   "addContact": {
     "title": "Adicionar contacto",

@@ -794,8 +794,7 @@
     "addContact": "Dodaj kontakt",
     "removeContact": "Ukloni kontakt",
     "blockContact": "Blokiraj",
-    "removeConfirmTitle": "Ukloniti {{name}}?",
-    "removeConfirmDesc": "Ovaj kontakt će biti uklonjen s tvog uređaja i s uređaja kontakta. Ako ponovno želite razgovarati, morate se ponovno dodati kao kontakte. Povijest razgovora i poziva neće biti izbrisana."
+    "removeConfirmTitle": "Ukloniti {{name}}?"
   },
   "addContact": {
     "title": "Dodaj kontakt",

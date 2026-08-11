@@ -890,8 +890,7 @@
     "addContact": "Adaugă contact",
     "removeContact": "Șterge contact",
     "blockContact": "Blochează",
-    "removeConfirmTitle": "Ștergi {{name}}?",
-    "removeConfirmDesc": "Acest contact va fi șters de pe dispozitivul tău și de pe dispozitivul contactului. Dacă doriți să discutați din nou, va trebui să vă adăugați reciproc ca contacte. Istoricul conversațiilor și apelurilor nu va fi șters."
+    "removeConfirmTitle": "Ștergi {{name}}?"
   },
   "addContact": {
     "title": "Adaugă contact",

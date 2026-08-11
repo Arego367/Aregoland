@@ -794,8 +794,7 @@
     "addContact": "Dodaj stik",
     "removeContact": "Odstrani stik",
     "blockContact": "Blokiraj",
-    "removeConfirmTitle": "Odstraniš {{name}}?",
-    "removeConfirmDesc": "Ta stik bo odstranjen z tvoje naprave in z naprave stika. Če želita ponovno klepetati, se morata znova dodati kot stika. Zgodovina klepetov in klicev ne bo izbrisana."
+    "removeConfirmTitle": "Odstraniš {{name}}?"
   },
   "addContact": {
     "title": "Dodaj stik",

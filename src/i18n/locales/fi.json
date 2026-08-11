@@ -796,8 +796,7 @@
     "addContact": "Lisää yhteystieto",
     "removeContact": "Poista yhteystieto",
     "blockContact": "Estä",
-    "removeConfirmTitle": "Poistetaanko {{name}}?",
-    "removeConfirmDesc": "Tämä yhteystieto poistetaan laitteestasi ja yhteystiedon laitteesta. Jos haluatte keskustella uudelleen, teidän on lisättävä toisenne yhteystiedoiksi uudelleen. Keskusteluhistoriaa ei poisteta."
+    "removeConfirmTitle": "Poistetaanko {{name}}?"
   },
   "addContact": {
     "title": "Lisää yhteystieto",

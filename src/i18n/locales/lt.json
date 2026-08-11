@@ -794,8 +794,7 @@
     "addContact": "Pridėti kontaktą",
     "removeContact": "Pašalinti kontaktą",
     "blockContact": "Užblokuoti",
-    "removeConfirmTitle": "Pašalinti {{name}}?",
-    "removeConfirmDesc": "Šis kontaktas bus pašalintas iš jūsų įrenginio ir kontakto įrenginio. Jei norėsite vėl bendrauti, turėsite iš naujo pridėti vienas kitą kaip kontaktus. Pokalbių ir skambučių istorija nebus ištrinta."
+    "removeConfirmTitle": "Pašalinti {{name}}?"
   },
   "addContact": {
     "title": "Pridėti kontaktą",

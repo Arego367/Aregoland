@@ -794,8 +794,7 @@
     "addContact": "Lägg till kontakt",
     "removeContact": "Ta bort kontakt",
     "blockContact": "Blockera",
-    "removeConfirmTitle": "Ta bort {{name}}?",
-    "removeConfirmDesc": "Denna kontakt tas bort från din enhet och kontaktens enhet. Om ni vill chatta igen måste ni lägga till varandra som kontakter igen. Chatt- och samtalshistorik tas inte bort."
+    "removeConfirmTitle": "Ta bort {{name}}?"
   },
   "addContact": {
     "title": "Lägg till kontakt",

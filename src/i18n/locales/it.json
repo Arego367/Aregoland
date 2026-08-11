@@ -796,8 +796,7 @@
     "addContact": "Aggiungi contatto",
     "removeContact": "Rimuovi contatto",
     "blockContact": "Blocca",
-    "removeConfirmTitle": "Rimuovere {{name}}?",
-    "removeConfirmDesc": "Questo contatto verrà rimosso dal tuo dispositivo e da quello del contatto. Se vorrete chattare di nuovo, dovrete aggiungervi reciprocamente come contatti. La cronologia di chat e chiamate non verrà eliminata."
+    "removeConfirmTitle": "Rimuovere {{name}}?"
   },
   "addContact": {
     "title": "Aggiungi contatto",

@@ -794,8 +794,7 @@
     "addContact": "Legg til kontakt",
     "removeContact": "Fjern kontakt",
     "blockContact": "Blokker",
-    "removeConfirmTitle": "Fjerne {{name}}?",
-    "removeConfirmDesc": "Denne kontakten fjernes fra din enhet og fra kontaktens enhet. Hvis dere vil chatte igjen, må dere legge hverandre til som kontakter på nytt. Chat- og anropshistorikk slettes ikke."
+    "removeConfirmTitle": "Fjerne {{name}}?"
   },
   "addContact": {
     "title": "Legg til kontakt",

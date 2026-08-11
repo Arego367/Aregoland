@@ -794,8 +794,7 @@
     "addContact": "Pievienot kontaktu",
     "removeContact": "Noņemt kontaktu",
     "blockContact": "Bloķēt",
-    "removeConfirmTitle": "Noņemt {{name}}?",
-    "removeConfirmDesc": "Šis kontakts tiks noņemts no tavas ierīces un no kontakta ierīces. Ja vēlēsieties atkal sarakstīties, jums būs jāpievieno viens otru no jauna. Čatu un zvanu vēsture netiks dzēsta."
+    "removeConfirmTitle": "Noņemt {{name}}?"
   },
   "addContact": {
     "title": "Pievienot kontaktu",

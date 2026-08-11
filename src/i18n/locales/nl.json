@@ -794,8 +794,7 @@
     "addContact": "Contact toevoegen",
     "removeContact": "Contact verwijderen",
     "blockContact": "Blokkeren",
-    "removeConfirmTitle": "{{name}} verwijderen?",
-    "removeConfirmDesc": "Dit contact wordt van je apparaat en het apparaat van het contact verwijderd. Als jullie opnieuw willen chatten, moeten jullie elkaar opnieuw als contact toevoegen. Chat- en belgeschiedenis wordt niet verwijderd."
+    "removeConfirmTitle": "{{name}} verwijderen?"
   },
   "addContact": {
     "title": "Contact toevoegen",
