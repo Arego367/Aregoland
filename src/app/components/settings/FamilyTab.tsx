@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2 } from "lucide-react";
-import { motion } from "motion/react";
+import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, type LinkedChild } from "@/app/auth/identity";
 import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";

@@ -543,7 +543,7 @@ html.has-bg-image {
    wie die prefers-reduced-motion-Regel, aber per Klasse vom Theme gesteuert
    (applyTheme toggelt `reduce-motion` auf <html>): der Nutzer kann Bewegung
    unabhängig von der System-Einstellung abschalten. Deckt alle CSS-Übergänge
-   und -Animationen ab; JS-getriebene motion/react-Animationen schaltet das
+   und -Animationen ab; JS-getriebene Bewegungen (ui/motion) schaltet das
    MotionConfig in App.tsx parallel ab. */
 html.reduce-motion *,
 html.reduce-motion *::before,

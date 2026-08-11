@@ -14,7 +14,7 @@
 
 import { useState, useMemo, type FC } from "react";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion } from "@/app/components/ui/motion";
 import { X, Trash2, UserPlus, Lock, Users } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "./Button";

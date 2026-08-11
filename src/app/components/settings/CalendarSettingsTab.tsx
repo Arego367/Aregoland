@@ -20,7 +20,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence } from "@/app/components/ui/motion";
 import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2, LayoutGrid, Award, Timer, Plus } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";

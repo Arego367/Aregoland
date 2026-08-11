@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
-import { motion } from "motion/react";
+import { motion } from "@/app/components/ui/motion";
 import { BookHeart, Calendar, Users, LayoutGrid, HeartHandshake, Cloud, Globe, Euro, type LucideIcon } from "lucide-react";
 import CircleOfPeople from "./icons/CircleOfPeople";
 import { useTranslation } from 'react-i18next';

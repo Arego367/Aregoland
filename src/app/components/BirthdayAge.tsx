@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useReducedMotion } from "motion/react";
+import { useReducedMotion } from "@/app/components/ui/motion";
 import { useTranslation } from "react-i18next";
 import { Cake } from "lucide-react";
 import {

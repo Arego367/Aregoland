@@ -15,7 +15,7 @@ import {
   CameraOff, Users, Crown, X, Volume2, VolumeX,
   RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff,
 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from 'react-i18next';
 import { loadFsk } from '@/app/auth/fsk';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';

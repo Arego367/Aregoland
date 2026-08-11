@@ -1,13 +1,13 @@
 import { useId, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion } from "@/app/components/ui/motion";
 
 // Aufgabe 1338: Zentrale aufklappbare Sektion. Vorher gab es drei Varianten:
 // - `SettingsSection` lokal in SpacesScreen.tsx (schmal, kein Container, Chevron 14)
 // - `HouseAccordion`/`ColorSection` lokal in HausSettingsTab.tsx (breit, mit Card und Tile, Chevron 18)
 // - Plus diverse Pill-Sections in CalendarScreen mit eigener Render-Logik.
 // Hier ist beides als `variant`-Prop verfuegbar. Animation ist einheitlich
-// 0.18 s height/opacity via motion/react — gleiche Auf-/Zu-Geste fuer alle.
+// 0.18 s height/opacity via ui/motion — gleiche Auf-/Zu-Geste fuer alle.
 
 export type SectionVariant = "slim" | "card" | "inline";
 

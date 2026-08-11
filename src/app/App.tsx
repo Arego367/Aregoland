@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { MotionConfig } from "motion/react";
+import { MotionConfig } from "@/app/components/ui/motion";
 
 // localStorage-Schlüssel-Migration als Modul-Side-Effect (Aufgabe 1066).
 import "@/app/lib/legacy-storage-migration";
@@ -725,7 +725,7 @@ export default function App() {
   }, []);
 
   // Animationen-Schalter (405c): CSS deckt die Übergänge/Keyframes ab (Klasse
-  // `reduce-motion`), die JS-getriebenen motion/react-Animationen brauchen aber
+  // `reduce-motion`), die JS-getriebenen JS-Animationen (ui/motion) brauchen aber
   // ein MotionConfig. Hier den Nutzer-Wert spiegeln und nach jeder Theme-
   // Änderung (saveTheme feuert `aregoland-theme-updated`) neu lesen.
   const [reduceMotion, setReduceMotion] = useState(() => loadTheme().reduceMotion);

@@ -126,7 +126,7 @@ export function saveTheme(cfg: ThemeConfig): void {
   const { dark: _dark, ...rest } = cfg;
   localStorage.setItem(THEME_KEY, JSON.stringify(rest));
   // Reduced-Motion wirkt nicht nur über CSS (theme.css), sondern auch auf die
-  // JS-getriebenen motion/react-Animationen: App.tsx hält dafür ein MotionConfig
+  // JS-getriebenen JS-Animationen (ui/motion): App.tsx hält dafür ein MotionConfig
   // und lauscht auf dieses Ereignis, um nach jeder Theme-Änderung neu zu lesen.
   window.dispatchEvent(new Event("aregoland-theme-updated"));
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { Ban, Check, Info, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {

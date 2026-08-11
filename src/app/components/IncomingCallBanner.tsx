@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { motion, AnimatePresence, useReducedMotion } from "@/app/components/ui/motion";
 import { Phone, PhoneOff, Video, MessageSquare } from "lucide-react";
 import Button from "@/app/components/Button";
 import i18n from "@/i18n/i18n";

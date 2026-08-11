@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import {
   QrCode, Hash, RefreshCw, Check, UserPlus,
   ShieldCheck, AlertCircle, Loader2, CheckCircle2, Camera,

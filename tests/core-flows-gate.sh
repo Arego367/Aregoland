@@ -1831,6 +1831,22 @@ PLAYWRIGHT_TESTS=(
   #       Genau die „leise kaputt"-Klasse. Ohne Browser-Anmeldung und ohne
   #       WebRTC → ~16 s, deterministisch.
   tests/drag-drop.spec.ts
+  # BEWEGUNGEN — der Eigenbau-Baustein (ui/motion.tsx, seit 991b) traegt jedes
+  #       Ein-/Ausblenden, Aufklappen und Ueberblenden der App: Dialoge, Blaetter,
+  #       Toasts, Anruf-Overlay, Aufklapp-Bereiche. Bewegung ist die eine Sache,
+  #       die man am Quelltext NICHT sieht — ob ein Element wirklich erst NACH
+  #       seiner Ausblend-Bewegung verschwindet, entscheidet sich Bild fuer Bild
+  #       im echten Browser. Und der Baustein traegt eine Falle, die gar nichts
+  #       mit Bewegung zu tun hat: bleibt ein Kind stehen und aendert nur seinen
+  #       Inhalt, muss es den FRISCHEN Inhalt zeigen. Genau das war beim Bauen
+  #       kaputt (der Mikrofon-Knopf im Anruf blieb auf seiner alten
+  #       Beschriftung) — ein stiller Fehler ohne jede Fehlermeldung.
+  #       Gegenprobe vor dem Eintragen (je einzeln gebrochen, Rest heil, jedes
+  #       Mal rot): Frisch-Render zurueckgedreht → „zeigt seinen frischen
+  #       Inhalt" rot; das Warten aufs Ausblenden ausgebaut → „bleibt stehen,
+  #       bis seine Bewegung durch ist" rot.
+  #       Ohne Browser-Anmeldung und ohne WebRTC → ~11 s, deterministisch.
+  tests/motion.spec.ts
   # REGLER — der Schieber-Baustein (Slider.tsx) ersetzt das native
   #       `<input type="range">` und uebernimmt damit alles, was der Browser
   #       sonst mitbrachte: Tastatur-Bedienung (WCAG 2.1.1), Rasten,

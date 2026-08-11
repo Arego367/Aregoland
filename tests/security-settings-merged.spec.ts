@@ -101,7 +101,7 @@ async function cardTitles(page: Page): Promise<string[]> {
 /**
  * Karte aufklappen und warten, bis sie WIRKLICH steht.
  *
- * Nicht nur `aria-expanded="true"`: die Karte fährt animiert auf (motion/react,
+ * Nicht nur `aria-expanded="true"`: die Karte fährt animiert auf (ui/motion,
  * 0.18 s Höhe). Mitten darin ist der Inhalt weder vollständig gerendert noch in
  * seiner Endgröße — ein 44-px-Schalter misst dann 42 px, und die 44×44-Prüfung
  * schlüge fälschlich an. Gewartet wird darum, bis die Höhe zwischen zwei

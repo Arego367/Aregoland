@@ -228,7 +228,7 @@ async function measure(page: Page, modul: string, caseId: string, dark: boolean)
       await target.click({ timeout: 12_000 });
     } catch {
       try {
-        // Manche Schirme animieren dauernd (motion/react an den Listen-
+        // Manche Schirme animieren dauernd (ui/motion an den Listen-
         // Eintraegen); auf einen „stabilen" Knopf zu warten wuerde nie enden.
         await target.click({ force: true, timeout: 4_000 });
       } catch {

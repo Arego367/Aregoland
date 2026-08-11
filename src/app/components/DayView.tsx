@@ -20,7 +20,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion } from "@/app/components/ui/motion";
 import {
   Plus,
   Check,

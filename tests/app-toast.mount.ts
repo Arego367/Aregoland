@@ -61,7 +61,7 @@ export async function mountAppToast(opts: MountOptions): Promise<void> {
       : {}),
   });
 
-  // Einblend-Animation (motion/react, y −80 → 0) abwarten. Vorher wandert der
+  // Einblend-Animation (ui/motion, y −80 → 0) abwarten. Vorher wandert der
   // Toast noch: Tastendrücke träfen einen bewegten Zustand und die Tap-Ziel-
   // Messung läse die verkleinerte Zwischenstufe statt der Endgröße.
   await new Promise((resolve) => setTimeout(resolve, 500));

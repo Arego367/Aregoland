@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
-import { motion, AnimatePresence, Reorder } from "motion/react";
+import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import {
   ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings,
   Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2,
@@ -5767,7 +5767,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   // 196b: Karten-Inhalt einer Raum-Kachel — geteilt zwischen Zieh-Modus
-  // (Reorder.Item) und statischer Liste (plain div).
+  // (SortableTile) und statischer Liste (plain div).
   const renderSpaceCard = (space: Space) => {
     const isOfficial = space.id === AREGOLAND_OFFICIAL_ID;
     // EIN Griff in den Erscheinungsbild-Speicher pro Kachel, nicht zwei. Dort
@@ -5976,13 +5976,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               gefilterte/sortierte/durchsuchte Ansicht keine verdrehte Reihenfolge speichert.
               values ist immer an die gezeigte Liste (filteredSpaces) gebunden. */}
           {!isCrisisQuery(searchQuery) && filteredSpaces.length > 0 && canReorder && (
-            <Reorder.Group axis="y" values={filteredSpaces} onReorder={handleReorder} className="space-y-3">
-              {filteredSpaces.map((space) => (
-                <Reorder.Item key={space.id} value={space} className="list-none">
-                  {renderSpaceCard(space)}
-                </Reorder.Item>
-              ))}
-            </Reorder.Group>
+            <SortableList
+              items={filteredSpaces.map((space) => space.id)}
+              activation={tileActivation}
+              touchActivation={tileTouchActivation}
+              onReorder={(from, to) => handleReorder(moveItem(filteredSpaces, from, to))}
+            >
+              <div className="space-y-3">
+                {filteredSpaces.map((space) => (
+                  <SortableTile key={space.id} id={space.id} label={space.name}>
+                    {renderSpaceCard(space)}
+                  </SortableTile>
+                ))}
+              </div>
+            </SortableList>
           )}
           {!isCrisisQuery(searchQuery) && filteredSpaces.length > 0 && !canReorder && (
             <div className="space-y-3">
