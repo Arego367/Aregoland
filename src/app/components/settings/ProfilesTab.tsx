@@ -505,7 +505,11 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                 title={t('settings.profilesActionCreate')}
                 subtitle={t('settings.profilesActionCreateSub')}
                 actionLabel={t('settings.profilesCreateBtn')}
-                disabled={!canCreateProfile}
+                // Der ganze Block rendert nur bei `fskOk` (siehe oben) — hier
+                // bleibt also allein die Geräte-Bestätigung als Grund übrig.
+                // Bewusst `!trusted` statt `!canCreateProfile`: an einem
+                // `disabled` darf keine Altersstufe mehr hängen (1057m).
+                disabled={!trusted}
                 disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
                 onAction={() => { setNewName(""); setCreateOpen(true); }}
               />

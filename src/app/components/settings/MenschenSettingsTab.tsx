@@ -613,12 +613,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   {t('settings.childNotDiscoverable')}
                 </NoticeBox>
               )}
-              {/* 344a: Nicht-Kind-Konten unter FSK 16 — eigene Begründung. */}
-              {!isChildAccount && underFsk16 && (
-                <NoticeBox tone="warning" icon={<Shield size={14} aria-hidden="true" />}>
-                  {t('settings.under16NotDiscoverable')}
-                </NoticeBox>
-              )}
+              {/* 1057m: Der Satz „Erst ab Altersfreigabe 16 öffentlich auffindbar"
+                  ist weg — eine Alters-Begründung gehört in keinen Nutzer-Text
+                  (Katalog-Regel 1). Der Schalter selbst ist unter 16 ohnehin
+                  nicht bedienbar; wer die Stufe nicht hat, sieht die Möglichkeit
+                  gar nicht erst. Der Kind-Hinweis darüber bleibt: er erklärt dem
+                  Kind nicht eine Altersgrenze, sondern den Kinderschutz (R4), und
+                  daran ändert auch eine höhere Stufe nichts. */}
               {/* 550q: Berechtigt (EUDI-FSK 16+), aber die Selbst-Freischaltung ist
                   zum Live-Gang noch global gesperrt. */}
               {liveGatePending && (

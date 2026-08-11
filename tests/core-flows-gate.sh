@@ -128,6 +128,18 @@ SMOKE_TESTS=(
   # lag der Deploy fest, als `spaces-domain` neu auf `app-helpers`/`crypto` zeigte
   # und damit die Push-Module in `space-access-notify.smoke.mjs` zog.
   tests/module-load-no-window.smoke.mjs
+  # KATALOG-REGEL 1 (FSK-Stufen): wer die Stufe nicht hat, sieht die Funktion GAR
+  #        NICHT — kein gesperrter Knopf, kein ausgegrautes Feld, kein Hinweistext.
+  #        Anlass: dieselbe Bauform blieb in DREI Durchlaeufen dreimal uebrig
+  #        („Mein Code", „Kontakt hinzufuegen", abgespaltene Profile), jedes Mal
+  #        erst beim Nachschauen gefunden. Ein vierter Durchlauf von Hand bringt
+  #        nichts — der naechste muss beim Bauen anschlagen. Positiv-Liste statt
+  #        Muster-Alarm: jeder Treffer steht mit Grund im Test, also null
+  #        Fehlalarme. Rein rechnerisch, kein Browser (<1 s). Gegenprobe vor dem
+  #        Eintragen (beide rot, danach zurueckgedreht): Text „erst ab 18 Jahren"
+  #        in de.json eingeschleust -> A rot; `disabled={!canCreateProfile}`
+  #        wiederhergestellt -> B rot.
+  tests/fsk-no-age-hints.smoke.mjs
   # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Modul.md 0.1.32,
   #        "Waehlen und Verwalten trennen"): die Dauer-Vorschlaege am Termin sind
   #        die erste Umsetzung der Regel. Die Liste haengt seither an ZWEI Stellen

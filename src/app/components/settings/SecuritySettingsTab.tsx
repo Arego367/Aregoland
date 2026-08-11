@@ -401,17 +401,21 @@ export default function SecuritySettingsTab({
                   wäre ein FSK-Wechsel eine Falle. */}
               {settings.lastContactLockEnabled && (
                 <>
-                  <SettingRow
-                    title={t('settings.securityLockLastContactEudiRow')}
-                    description={t('settings.securityLockLastContactEudiRowDesc')}
-                    checked={settings.lastContactEudiEnabled}
-                    onChange={toggleLastContactEudi}
-                    disabled={!settings.lastContactEudiEnabled && !eudiEscalationAllowed}
-                  />
-                  {!eudiEscalationAllowed && !settings.lastContactEudiEnabled && (
-                    <NoticeBox tone="info" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                      {t('settings.securityLockLastContactEudiFskHint')}
-                    </NoticeBox>
+                  {/* 1057m: Wer die Stufe nicht hat, sieht die Zeile GAR NICHT —
+                      vorher stand hier ein gesperrter Schalter samt Satz „Dieser
+                      Schalter braucht FSK 18". Beides schließt Katalog-Regel 1
+                      aus: der gesperrte Knopf und die Alters-Begründung.
+                      SCHON EINGESCHALTET bleibt der Schalter dagegen sichtbar und
+                      bedienbar — sonst wäre ein Stufen-Wechsel eine Falle, aus
+                      der man nicht mehr herauskommt (der sichere Weg ist immer
+                      offen, nur der unsichere trägt eine Stufe). */}
+                  {(settings.lastContactEudiEnabled || eudiEscalationAllowed) && (
+                    <SettingRow
+                      title={t('settings.securityLockLastContactEudiRow')}
+                      description={t('settings.securityLockLastContactEudiRowDesc')}
+                      checked={settings.lastContactEudiEnabled}
+                      onChange={toggleLastContactEudi}
+                    />
                   )}
                   {settings.lastContactEudiEnabled && (
                     <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>

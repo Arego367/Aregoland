@@ -6028,30 +6028,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         {renderHeader(t('spaces.newSpace'), () => setView("list"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-3 max-w-lg mx-auto">
-            {/* Space erstellen */}
+            {/* Space erstellen — 1057m: Wer die Stufe nicht hat, sieht den
+                Eintrag GAR NICHT. Vorher stand er abgeblendet da, mit „Erstellen
+                ist ab FSK 18 verfügbar" als Untertitel und einem gelben Kasten
+                darunter („Solange du nicht verifiziert bist, ist das Erstellen
+                gesperrt"). Der gesperrte Knopf UND zweimal die Alters-Begründung —
+                genau das schließt Katalog-Regel 1 aus. */}
+            {canCreateSpace && (
             <button
-              onClick={() => { if (canCreateSpace) setView("templates"); }}
-              disabled={!canCreateSpace}
-              aria-disabled={!canCreateSpace}
-              className={`w-full flex items-center gap-4 p-5 bg-surface border border-line rounded-2xl transition-all text-start ${canCreateSpace ? "hover:bg-surface focus-visible:ring-2 focus-visible:ring-accent" : "opacity-50 cursor-not-allowed"}`}
+              onClick={() => setView("templates")}
+              className="w-full flex items-center gap-4 p-5 bg-surface border border-line rounded-2xl transition-all text-start hover:bg-surface focus-visible:ring-2 focus-visible:ring-accent"
             >
               <div className="w-12 h-12 rounded-xl bg-icon-blue-solid text-white flex items-center justify-center shrink-0">
                 <Plus size={22} aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-sm">{t('spaces.createSpace')}</div>
-                <div className="text-xs text-fg-muted mt-0.5">{canCreateSpace ? t('spaces.createSpaceMenuHint') : t('spaces.createSpaceFskGateShort')}</div>
+                <div className="text-xs text-fg-muted mt-0.5">{t('spaces.createSpaceMenuHint')}</div>
               </div>
               <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
             </button>
-
-            {!canCreateSpace && (
-              <div className="bg-warning-soft border border-warning/30 rounded-2xl p-4 flex gap-3" role="note">
-                <Shield size={20} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="text-sm text-warning leading-relaxed">
-                  {t('spaces.createSpaceFskGateBody')}
-                </div>
-              </div>
             )}
 
             {/* Spaces entdecken */}

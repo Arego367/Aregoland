@@ -2554,21 +2554,26 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             </div>
           )}
 
-          {!isChildAccount && (!showAddChild ? (
-            /* „Kind hinzufügen" ist die Haupt-Aktion der Seite → volle Stufe aus
-               dem Knopf-Baustein (0.1.7). Gesperrt sieht er grau aus (Neben-Stufe),
-               bleibt aber anklickbar: der Klick erklärt per Hinweis, was fehlt —
-               darum `aria-disabled` statt `disabled`. */
+          {/* 1057m: Unter FSK 18 gibt es den Knopf GAR NICHT. Vorher stand er
+              grau da und erklärte beim Klick „Nur verifizierte Erwachsene (FSK 18)
+              können Kinder hinzufügen" — der gesperrte Knopf UND die
+              Alters-Begründung, beides schließt Katalog-Regel 1 aus.
+
+              Die GERÄTE-Bestätigung (`trusted`) bleibt dagegen als grauer Knopf
+              mit Erklärung: das ist keine Altersgrenze, sondern ein Zustand, den
+              der Mensch selbst auflösen kann — da IST der Hinweis die Hilfe. */}
+          {!isChildAccount && isFsk18 && (!showAddChild ? (
             <Button
-              variant={isFsk18 && trusted ? "primary" : "secondary"}
+              variant={trusted ? "primary" : "secondary"}
               size="lg"
               block
-              className={isFsk18 && trusted ? undefined : "text-fg-muted border border-line cursor-not-allowed"}
+              className={trusted ? undefined : "text-fg-muted border border-line cursor-not-allowed"}
               onClick={() => {
-                if (!isFsk18) {
-                  showAppToast({ text: t('settings.addChildFsk18Required'), type: 'warning', durationMs: 3000 });
-                  return;
-                }
+                // 1057m: Unter FSK 18 wird der Knopf gar nicht erst gerendert
+                // (siehe Bedingung um diesen Block). Der Zweig bleibt als
+                // Verteidigung stehen, aber ohne Alters-Begründung im Text —
+                // die gehört in keinen Nutzer-Text (Katalog-Regel 1).
+                if (!isFsk18) return;
                 // 593a: Kind verknüpfen ist eine kritische Aktion — Gerät erst bestätigen.
                 if (!trusted) {
                   showAppToast({ text: t('deviceTrust.actionLockedHint'), type: 'warning', durationMs: 3000 });
@@ -2576,7 +2581,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 }
                 handleGenerateQR();
               }}
-              aria-disabled={!isFsk18 || !trusted}
+              aria-disabled={!trusted}
             >
               <QrCode size={20} aria-hidden="true" /> {t('settings.addChild')}
             </Button>

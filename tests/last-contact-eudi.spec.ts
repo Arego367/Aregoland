@@ -22,8 +22,9 @@ import path from 'node:path';
  *   - der Notfall-Knopf ist am Sperrbildschirm da und zeigt die Anlaufstellen
  *     wirklich sichtbar (0 App Modul.md 0.27 — reine Information: Nummern und
  *     Links, deren Ausfall von selbst niemandem auffiele)
- *   - Einrichtungs-Sperre: unter FSK 18 sichtbar, aber gesperrt, mit Begründung;
- *     mit FSK 18 nur nach richtig eingetipptem Hash
+ *   - Einrichtungs-Sperre: unter FSK 18 GAR NICHT da (1057m, Katalog-Regel 1);
+ *     mit FSK 18 nur nach richtig eingetipptem Hash; einmal an bleibt sie auf
+ *     jeder Stufe abschaltbar
  *   - EAA am Nachweis-Dialog und am Sperrbildschirm
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
@@ -276,15 +277,24 @@ function escalationSwitch(page: Page) {
 }
 
 test.describe('Tage-Sperre — Einrichtungs-Sperre', () => {
-  test('unter FSK 18: sichtbar, aber gesperrt und mit Begründung', async ({ page }) => {
+  test('unter FSK 18: gar nicht da — kein gesperrter Schalter, keine Begründung', async ({ page }) => {
+    // 1057m: Vorher stand hier ein gesperrter Schalter samt Satz „Dieser Schalter
+    // braucht FSK 18". Katalog-Regel 1 schließt beides aus: den gesperrten Knopf
+    // und die Alters-Begründung. Wer die Stufe nicht hat, sieht die Möglichkeit
+    // gar nicht — ein Hinweis weckt nur Begehrlichkeiten und ändert heute nichts.
+    //
+    // Nicht zu verwechseln mit S6 („Sicherheits-Zustand bleibt sichtbar"): der
+    // Zustand IST sichtbar — die Tage-Sperre selbst steht weiter da, samt ihrem
+    // Schalter. Verborgen ist nur die zusätzliche Verschärfung, die dieses Konto
+    // ohnehin nicht einschalten kann.
     await mount(page, 'settings', { fskLevel: 16, lastContactLock: true });
     await openLastContactCard(page);
 
-    // Nicht verstecken (der Sicherheits-Zustand bleibt sichtbar), sondern
-    // sperren und sagen warum.
-    await expect(escalationSwitch(page)).toBeVisible();
-    await expect(escalationSwitch(page)).toBeDisabled();
-    await expect(page.locator(HOST)).toContainText(de.settings.securityLockLastContactEudiFskHint);
+    await expect(escalationSwitch(page)).toHaveCount(0);
+    const text = await page.locator(HOST).innerText();
+    for (const wort of ['FSK 18', 'ab 18', 'Altersfreigabe']) {
+      expect(text, `„${wort}" darf hier nicht stehen`).not.toContain(wort);
+    }
   });
 
   test('mit FSK 18: erst nach richtig eingetipptem Hash', async ({ page }) => {
