@@ -30,7 +30,12 @@ export function providerDisplayName(provider: string): string {
     case 'webdav':
       return 'WebDAV';
     case 'aregoland-desktop':
-      return 'Aregoland-Desktop';
+      // Der Schlüssel bleibt `aregoland-desktop` (interne Kennung, gespeicherte
+      // Daten hängen daran). Angezeigt wird, WAS der Speicher ist — der eigene
+      // PC, wie beim Nachbar-Eintrag „Eigener S3-Server". Die App heißt überall
+      // „Aregoland" ohne Zusatz (Deckblatt 1003), und „Desktop" sagt ohnehin
+      // nicht, ob Windows, Linux oder macOS.
+      return 'Eigener PC';
     default:
       return provider;
   }

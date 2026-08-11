@@ -2877,9 +2877,9 @@
       "ownServerFolderName": "Моё облако",
       "pcTitle": "Выбрать платформу",
       "pcIntro": "Скачайте настольное приложение Aregoland для вашей платформы. При первом запуске оно спросит вас, какая папка должна стать вашим облаком — выберите пустую папку с большим количеством места на жестком диске.",
-      "pcPlatformAria": "Платформы для Aregoland-Desktop",
-      "pcWindows": "Aregoland-Desktop для Windows",
-      "pcLinux": "Aregoland-Desktop для Linux",
+      "pcPlatformAria": "Платформы для настольного приложения Aregoland",
+      "pcWindows": "Aregoland для Windows",
+      "pcLinux": "Aregoland для Linux",
       "pcFooter": "Если загрузка не начинается, обратитесь в чат помощи — мы с радостью вам поможем.",
       "redirecting": "Перенаправление к поставщику…",
       "oauthStartFailed": "Не удалось связаться с поставщиком. Пожалуйста, попробуйте еще раз."

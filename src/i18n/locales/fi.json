@@ -2881,9 +2881,9 @@
       "ownServerFolderName": "Minun pilveni",
       "pcTitle": "Valitse alusta",
       "pcIntro": "Lataa Aregoland-työpöytäsovellus alustallesi. Ensimmäisellä käynnistyskerralla se kysyy, mikä kansio on pilvesi — valitse tyhjä kansio, jossa on paljon tilaa kiintolevyllä.",
-      "pcPlatformAria": "Aregoland-Desktopin alustat",
-      "pcWindows": "Aregoland-Desktop Windowsille",
-      "pcLinux": "Aregoland-Desktop Linuxille",
+      "pcPlatformAria": "Aregoland-työpöytäsovelluksen alustat",
+      "pcWindows": "Aregoland Windowsille",
+      "pcLinux": "Aregoland Linuxille",
       "pcFooter": "Jos lataus ei käynnisty, ota yhteyttä ohje-chatissa — autamme mielellämme.",
       "redirecting": "Ohjataan tarjoajalle …",
       "oauthStartFailed": "Tarjoajaa ei tavoitettu. Yritä uudelleen."

@@ -369,6 +369,15 @@ SMOKE_TESTS=(
   #        Gegenprobe vor dem Eintragen: Rueckfall auf reines isTauri() -> rot,
   #        zurueckgedreht -> gruen.
   tests/desktop-update-gate.smoke.mjs
+  # FASSUNG IM UEBER-BILDSCHIRM (1003d): Neben der Fassungs-Zahl steht das
+  #        System ("Windows v0.0.48"). Es kommt aus der Webview-Kennung — und
+  #        dort meldet ANDROID ebenfalls "Linux" (Android IST Linux). Wer nur
+  #        auf "Linux" prueft, beschriftet jedes Handy als Linux-Fassung, still
+  #        und ohne dass etwas rot wird. Eine falsche Auskunft, der man in der
+  #        Fehlersuche glaubt, ist schlimmer als gar keine.
+  #        Gegenprobe vor dem Eintragen: Android-Abfangzeile raus -> rot,
+  #        zurueckgedreht -> gruen.
+  tests/edition-version.smoke.mjs
   # ANRUF != BENACHRICHTIGUNG (905x, Aras): Die Anruf-Anzeige hing zusaetzlich
   #        am Master-Schalter "Benachrichtigungen". Bei Kind-Konten ist der ab
   #        Werk aus -> ein gesperrtes Kind-Handy klingelte NIE, auch nicht fuer

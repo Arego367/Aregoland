@@ -2883,8 +2883,8 @@
       "pcTitle": "اختيار المنصة",
       "pcIntro": "نزّل تطبيق سطح المكتب من Aregoland لمنصتك. وعند أول تشغيل يسألك أي مجلد سيكون سحابتك — اختر مجلداً فارغاً وفيه سعة كبيرة على القرص الصلب.",
       "pcPlatformAria": "منصات تطبيق سطح المكتب من Aregoland",
-      "pcWindows": "تطبيق سطح المكتب من Aregoland لنظام Windows",
-      "pcLinux": "تطبيق سطح المكتب من Aregoland لنظام Linux",
+      "pcWindows": "Aregoland لنظام Windows",
+      "pcLinux": "Aregoland لنظام Linux",
       "pcFooter": "إذا لم يبدأ التنزيل، راسلنا في محادثة المساعدة — يسعدنا أن نساعدك.",
       "redirecting": "جارٍ التحويل إلى المزود …",
       "oauthStartFailed": "تعذّر الوصول إلى المزود. يُرجى المحاولة مرة أخرى."

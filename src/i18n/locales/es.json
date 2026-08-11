@@ -2882,9 +2882,9 @@
       "ownServerFolderName": "Mi nube",
       "pcTitle": "Elegir plataforma",
       "pcIntro": "Descarga la app de escritorio de Aregoland para tu plataforma. En el primer inicio te pregunta qué carpeta debe ser tu nube — elige una carpeta vacía con mucho espacio en el disco duro.",
-      "pcPlatformAria": "Plataformas para Aregoland de escritorio",
-      "pcWindows": "Aregoland de escritorio para Windows",
-      "pcLinux": "Aregoland de escritorio para Linux",
+      "pcPlatformAria": "Plataformas para la app de escritorio de Aregoland",
+      "pcWindows": "Aregoland para Windows",
+      "pcLinux": "Aregoland para Linux",
       "pcFooter": "Si una descarga no arranca, escríbenos en el chat de ayuda — te ayudamos con gusto.",
       "redirecting": "Redirigiendo al proveedor …",
       "oauthStartFailed": "No se ha podido contactar con el proveedor. Inténtalo de nuevo."

@@ -2882,9 +2882,9 @@
       "ownServerFolderName": "Mon nuage",
       "pcTitle": "Choisir la plateforme",
       "pcIntro": "Télécharge l'application de bureau Aregoland pour ta plateforme. Au premier démarrage, elle te demande quel dossier doit être ton nuage — choisis un dossier vide avec beaucoup d'espace sur le disque dur.",
-      "pcPlatformAria": "Plateformes pour Aregoland de bureau",
-      "pcWindows": "Aregoland de bureau pour Windows",
-      "pcLinux": "Aregoland de bureau pour Linux",
+      "pcPlatformAria": "Plateformes pour l'application de bureau Aregoland",
+      "pcWindows": "Aregoland pour Windows",
+      "pcLinux": "Aregoland pour Linux",
       "pcFooter": "Si un téléchargement ne démarre pas, écris-nous dans le chat d'aide — nous t'aidons volontiers.",
       "redirecting": "Redirection vers le fournisseur …",
       "oauthStartFailed": "Impossible de joindre le fournisseur. Réessaie."

@@ -18,10 +18,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { CheckCircle2, ShieldCheck, ShieldAlert, Smartphone, Globe, RefreshCw } from "lucide-react";
+import { CheckCircle2, ShieldCheck, ShieldAlert, Smartphone, Globe, RefreshCw, Package } from "lucide-react";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { getBundleIntegrityStatus, getLocalBundleCommit } from "@/app/lib/bundle-integrity";
 import { getShellInfo } from "@/app/lib/native/bridge";
+import { getEditionInfo, formatEdition } from "@/app/lib/edition-version";
 import { loadIdentity } from "@/app/auth/identity";
 
 declare const __GIT_HASH__: string;
@@ -37,6 +38,18 @@ export function AppSecurityStatusBlock() {
   useEffect(() => {
     setBundleStatus(getBundleIntegrityStatus());
   }, [version.serverCommit, version.buildTime]);
+
+  // Fassung der Hülle (Deckblatt 1003). Muss gefragt werden — auf dem PC liegt
+  // die Zahl in der Hülle, nicht im Bündel. Im Browser/PWA kommt null zurück
+  // und die Zeile bleibt weg. `alive` gegen ein setState nach dem Unmount.
+  const [edition, setEdition] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getEditionInfo()
+      .then((info) => { if (alive && info) setEdition(formatEdition(info)); })
+      .catch(() => { /* keine Hülle erreichbar → Zeile bleibt weg */ });
+    return () => { alive = false; };
+  }, []);
 
   const shellInfo = getShellInfo();
   const identity = loadIdentity();
@@ -71,11 +84,23 @@ export function AppSecurityStatusBlock() {
           label={t("spaces.officialStatusChannel")}
           value={channelLabel}
         />
+        {/* Zwei Zahlen, weil sie zwei verschiedene Dinge sind (Deckblatt 1003):
+            Der STAND DER APP ist in allen Fassungen derselbe — es ist derselbe
+            Code, und er aktualisiert sich selbst. Die FASSUNG kommt aus dem
+            Store und zählt pro System für sich. Ohne beide wäre bei der
+            Fehlersuche nicht mehr erkennbar, wer welchen Funktionsstand hat. */}
         <StatusRow
           icon={<RefreshCw size={12} className="text-accent" aria-hidden="true" />}
-          label={t("spaces.officialStatusVersion")}
+          label={t("spaces.officialStatusAppState")}
           value={`${localCommitShort} · ${__BUILD_DATE__}`}
         />
+        {edition && (
+          <StatusRow
+            icon={<Package size={12} className="text-accent" aria-hidden="true" />}
+            label={t("spaces.officialStatusEdition")}
+            value={edition}
+          />
+        )}
         <StatusRow
           icon={
             bundleStatus === "verified" ? (

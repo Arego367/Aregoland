@@ -2883,8 +2883,8 @@
       "pcTitle": "Escolher plataforma",
       "pcIntro": "Transfere a app de computador do Aregoland para a tua plataforma. No primeiro arranque, pergunta-te que pasta deve ser a tua Nuvem — escolhe uma pasta vazia com muito espaço no disco.",
       "pcPlatformAria": "Plataformas para a app de computador do Aregoland",
-      "pcWindows": "App de computador do Aregoland para Windows",
-      "pcLinux": "App de computador do Aregoland para Linux",
+      "pcWindows": "Aregoland para Windows",
+      "pcLinux": "Aregoland para Linux",
       "pcFooter": "Se um download não iniciar, contacta-nos no chat de ajuda — teremos todo o gosto em ajudar.",
       "redirecting": "A encaminhar para o fornecedor …",
       "oauthStartFailed": "Não foi possível alcançar o fornecedor. Tenta novamente."

@@ -2879,9 +2879,9 @@
       "ownServerFolderName": "Minu pilv",
       "pcTitle": "Vali platvorm",
       "pcIntro": "Laadi alla Aregolandi lauaarvuti rakendus oma platvormi jaoks. Esimesel käivitamisel küsib see, milline kaust peaks olema sinu pilv — vali tühi kaust, kus on kõvakettal palju ruumi.",
-      "pcPlatformAria": "Aregoland-Desktopi platvormid",
-      "pcWindows": "Aregoland-Desktop Windowsile",
-      "pcLinux": "Aregoland-Desktop Linuxile",
+      "pcPlatformAria": "Aregolandi lauaarvuti rakenduse platvormid",
+      "pcWindows": "Aregoland Windowsile",
+      "pcLinux": "Aregoland Linuxile",
       "pcFooter": "Kui allalaadimine ei käivitu, kirjuta abivestlusesse — aitame sind hea meelega.",
       "redirecting": "Suunan teenusepakkuja juurde …",
       "oauthStartFailed": "Teenusepakkujani ei õnnestunud jõuda. Proovi palun uuesti."

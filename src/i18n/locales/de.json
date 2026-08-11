@@ -4016,6 +4016,8 @@
     "officialStatusAria": "App-Status und Sicherheits-Übersicht",
     "officialStatusHeading": "App-Status",
     "officialStatusChannel": "Channel",
+    "officialStatusAppState": "Stand der App",
+    "officialStatusEdition": "Fassung",
     "officialStatusVersion": "Version",
     "officialStatusBundle": "Bundle-Integrität",
     "officialStatusBundleVerified": "geprüft",

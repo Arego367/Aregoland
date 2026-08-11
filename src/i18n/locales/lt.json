@@ -2878,8 +2878,8 @@
       "pcTitle": "Pasirinkite platformą",
       "pcIntro": "Atsisiųskite Aregoland kompiuterio programą savo platformai. Per pirmąjį paleidimą ji paklaus, kuris aplankas turėtų būti jūsų debesis — pasirinkite tuščią aplanką su daug vietos standžiajame diske.",
       "pcPlatformAria": "Aregoland kompiuterio programos platformos",
-      "pcWindows": "Aregoland-Desktop, skirta Windows",
-      "pcLinux": "Aregoland-Desktop, skirta Linux",
+      "pcWindows": "Aregoland, skirta Windows",
+      "pcLinux": "Aregoland, skirta Linux",
       "pcFooter": "Jei atsisiuntimas nepradedamas, parašykite pagalbos pokalbyje — mielai padėsime.",
       "redirecting": "Nukreipiama pas teikėją …",
       "oauthStartFailed": "Nepavyko pasiekti teikėjo. Bandykite dar kartą."

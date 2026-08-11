@@ -2872,9 +2872,9 @@
       "ownServerFolderName": "Môj cloud",
       "pcTitle": "Vybrať platformu",
       "pcIntro": "Stiahni si desktopovú aplikáciu Aregoland pre svoju platformu. Pri prvom spustení sa ťa opýta, ktorý priečinok má byť tvojím cloudom — vyber prázdny priečinok s veľkým voľným miestom na disku.",
-      "pcPlatformAria": "Platformy pre Aregoland Desktop",
-      "pcWindows": "Aregoland Desktop pre Windows",
-      "pcLinux": "Aregoland Desktop pre Linux",
+      "pcPlatformAria": "Platformy pre desktopovú aplikáciu Aregoland",
+      "pcWindows": "Aregoland pre Windows",
+      "pcLinux": "Aregoland pre Linux",
       "pcFooter": "Ak sa sťahovanie nespustí, ozvi sa v chate pomoci — radi ti pomôžeme.",
       "redirecting": "Presmerúva sa k poskytovateľovi…",
       "oauthStartFailed": "Poskytovateľa sa nepodarilo osloviť. Skús to prosím ešte raz."

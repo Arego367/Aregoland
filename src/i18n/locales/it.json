@@ -2882,9 +2882,9 @@
       "ownServerFolderName": "La mia Nuvola",
       "pcTitle": "Scegli la piattaforma",
       "pcIntro": "Scarica l'app desktop Aregoland per la tua piattaforma. Al primo avvio ti chiede quale cartella debba essere la tua Nuvola — scegli una cartella vuota con molto spazio sul disco.",
-      "pcPlatformAria": "Piattaforme per Aregoland desktop",
-      "pcWindows": "Aregoland desktop per Windows",
-      "pcLinux": "Aregoland desktop per Linux",
+      "pcPlatformAria": "Piattaforme per l'app desktop Aregoland",
+      "pcWindows": "Aregoland per Windows",
+      "pcLinux": "Aregoland per Linux",
       "pcFooter": "Se un download non parte, scrivici nella chat di aiuto — ti aiutiamo volentieri.",
       "redirecting": "Reindirizzamento al provider …",
       "oauthStartFailed": "Non è stato possibile raggiungere il provider. Riprova."

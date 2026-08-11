@@ -2878,8 +2878,8 @@
       "pcTitle": "Izvēlēties platformu",
       "pcIntro": "Lejupielādē Aregoland datora lietotni savai platformai. Pirmajā palaišanas reizē tā prasīs, kurai mapei jākļūst par tavu mākoni — izvēlies tukšu mapi ar daudz vietas cietajā diskā.",
       "pcPlatformAria": "Platformas Aregoland datora lietotnei",
-      "pcWindows": "Aregoland datora lietotne Windows sistēmai",
-      "pcLinux": "Aregoland datora lietotne Linux sistēmai",
+      "pcWindows": "Aregoland Windows sistēmai",
+      "pcLinux": "Aregoland Linux sistēmai",
       "pcFooter": "Ja lejupielāde nesākas, sazinies palīdzības tērzētavā — mēs labprāt palīdzēsim.",
       "redirecting": "Novirza pie pakalpojumu sniedzēja …",
       "oauthStartFailed": "Neizdevās sasniegt pakalpojumu sniedzēju. Lūdzu, mēģini vēlreiz."

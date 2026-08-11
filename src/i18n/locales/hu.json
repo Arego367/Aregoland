@@ -2883,8 +2883,8 @@
       "pcTitle": "Platform kiválasztása",
       "pcIntro": "Töltsd le az Aregoland asztali alkalmazását a saját platformodra. Az első indításnál megkérdezi, melyik mappa legyen a felhőd — válassz egy üres mappát, ahol sok a szabad hely a merevlemezen.",
       "pcPlatformAria": "Az Aregoland asztali alkalmazás platformjai",
-      "pcWindows": "Aregoland asztali alkalmazás Windowsra",
-      "pcLinux": "Aregoland asztali alkalmazás Linuxra",
+      "pcWindows": "Aregoland Windowsra",
+      "pcLinux": "Aregoland Linuxra",
       "pcFooter": "Ha egy letöltés nem indul el, jelentkezz a súgó-csevegésben — szívesen segítünk.",
       "redirecting": "Átirányítás a szolgáltatóhoz …",
       "oauthStartFailed": "A szolgáltató nem érhető el. Kérlek, próbáld meg még egyszer."
