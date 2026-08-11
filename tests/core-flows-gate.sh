@@ -1258,6 +1258,42 @@ SMOKE_TESTS=(
   #       WebSocket-Riegel entfernt, fetch-Riegel entfernt, unbekannter Grund als
   #       gueltig akzeptiert → je rot, zurueckgedreht → gruen.
   tests/device-lock.smoke.mjs
+  # NEST-SPEICHERGERAET (1052c): die neun `nest-*`-Pruefungen um `daemon/nest/`
+  #       liefen bis hierher in KEINER Phase — 1b sammelt nur `signaling-server/`,
+  #       1c nur `daemon/*smoke.mjs` (der Unterordner `nest/` faellt aus dem Glob),
+  #       und in dieser kuratierten Liste standen sie nie. Dieselbe Luecke, wegen
+  #       der `daemon/smoke.mjs` lange leise rot war (Deckblatt 1052).
+  #       Warum sie hier hingehoeren: das Nest ist die Stelle, an der
+  #       Browser-Krypto (`src/app/lib/nest/…`, Web Crypto) und Geraete-Krypto
+  #       (`daemon/nest/…`, Node) aus DEMSELBEN Konto-Geheimnis dasselbe Material
+  #       ableiten muessen — Bearer-Token, AES-GCM-Schluessel, Byte-Layout
+  #       (iv||ct||tag). Laeuft eine Seite weg, sieht nichts kaputt aus: die App
+  #       laedt weiter hoch, und erst beim Rausholen ist der Bestand unlesbar —
+  #       auf dem EIGENEN Geraet des Nutzers, wo es keinen zweiten Abzug gibt.
+  #       Dazu die beiden Tueren, die dicht bleiben muessen (Bearer aus dem
+  #       Konto-Geheimnis fuers Hochladen/Lesen; die Rettungs-Marke, mit der ein
+  #       Konto zurueckgeholt wird, OHNE dass das Nest den Tresor je oeffnen kann)
+  #       und die Limit-Mathematik, ohne die die Platte volllaeuft.
+  #       Gegenproben vor dem Eintragen (jede einzeln gebrochen, danach
+  #       zurueckgedreht): HKDF-Salz des Byte-Schluessels verdreht -> byte-crypto
+  #       rot; `tokenMatches` am Byte-Server auf `true` -> byte-retrieval rot;
+  #       Rettungs-Marke ungeprueft -> recovery rot; eingetipptes Limit ignoriert
+  #       -> fs-storage rot.
+  #       Feste Horch-Ports: 18765 (settings) und 18767 (recovery) — unter 32768
+  #       und repo-weit einmalig; byte-retrieval holt sich einen freien vom OS.
+  #       Voraussetzung steht seit 1052b: better-sqlite3 loest ueber
+  #       `daemon/nest/*.js` nach `daemon/node_modules` auf, und diesen Ordner
+  #       legt der selbstheilende `npm ci`-Block weiter unten an — deshalb gab es
+  #       fuer diese Tests frueher kein npm-Skript und keinen Gate-Platz.
+  tests/nest-account-crypto.smoke.mjs
+  tests/nest-byte-crypto.smoke.mjs
+  tests/nest-byte-retrieval.smoke.mjs
+  tests/nest-distribution.smoke.mjs
+  tests/nest-fs-storage.smoke.mjs
+  tests/nest-recovery.smoke.mjs
+  tests/nest-settings.smoke.mjs
+  tests/nest-storage-quota.smoke.mjs
+  tests/nest-sync-store.smoke.mjs
 )
 
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────
