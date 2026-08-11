@@ -80,17 +80,7 @@ trap cleanup_worktree EXIT
 VERSION_CODE="${AREGOLAND_VERSION_CODE:-$(jq -r '.bundle.android.versionCode' "${TAURI_DIR}/tauri.android.conf.json")}"
 FORMATS="${AREGOLAND_ANDROID_FORMATS:-apk}"
 
-# versionName: aus dem Release-Tag ableiten (Single Source of Truth = Tag),
-# damit die im Play-Store sichtbare Version nie vom Tag abweicht (Aufgabe 538y:
-# Tag android-tauri-v0.4.8, aber Console zeigte 0.4.6 — der committete
-# tauri.conf.json-`version`-Wert blieb stehen, weil das Skript nur versionCode
-# setzte, nie versionName). Nur überschreiben, wenn der Tag dem Muster
-# android-tauri-v<semver> folgt; bei workflow_dispatch ist der Ref evtl. ein
-# Branch-Name (z.B. main) — dann bleibt der committete `version`-Wert stehen.
-VERSION_NAME=""
-if [[ "${TAG}" =~ ^android-tauri-v([0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?)$ ]]; then
-  VERSION_NAME="${BASH_REMATCH[1]}"
-fi
+VERSIONS_FILE="${REPO_ROOT}/versions.json"
 
 log()  { printf "[android-tauri] %s\n" "$*"; }
 fail() { printf "[android-tauri] FEHLER: %s\n" "$*" >&2; exit 1; }
@@ -121,15 +111,39 @@ stop_gradle_daemons() {
   return 0
 }
 
-# Schema-Guard (Aufgabe 594h): Seit dem Schema-Wechsel (538/550) gilt
-# ausschließlich android-tauri-v0.0.<n>. Ein Tag, der wie eine Versions-Marke
-# aussieht (android-tauri-v<ziffer>…), aber NICHT dem 0.0.x-Schema folgt, wird
-# hart abgelehnt — so kann ein versehentliches Zurückfallen auf das alte
-# 0.4.x-Schema (Aufgabe 594) keinen Build mit falscher Store-Version mehr
-# erzeugen. Ein Nicht-Versions-Ref (z.B. Branch 'main' bei workflow_dispatch)
-# bleibt erlaubt; dann gilt der committete `version`-Wert.
-if [[ "${TAG}" =~ ^android-tauri-v[0-9] && ! "${TAG}" =~ ^android-tauri-v0\.0\.[0-9]+$ ]]; then
-  fail "Tag '${TAG}' verletzt das Versions-Schema android-tauri-v0.0.<n>. Releases NICHT von Hand taggen — desktop/android-next-release.sh vergibt die nächste Nummer automatisch."
+# ── Sichtbare Version + Schema-Guard ────────────────────────────────────────
+#
+# versionName kommt aus der committeten versions.json (`.android`) — nicht aus
+# dem Tag und nicht aus der Umgebung des Bau-Rechners. Nur was im Baum steht,
+# lässt sich später nachbauen. Weiter unten wird der Wert ephemer in
+# tauri.conf.json geschrieben, weil Tauri den Android-versionName aus dem
+# Top-Level-`version` liest.
+#
+# Jede Fassung zählt für sich (Deckblatt 1003): `.windows`/`.linux` in derselben
+# Datei gehen den Android-Bau nichts an.
+[[ -f "${VERSIONS_FILE}" ]] || fail "versions.json fehlt (${VERSIONS_FILE}) — ohne sie ist die Version nicht nachbaubar."
+VERSION_NAME="$(jq -r '.android // empty' "${VERSIONS_FILE}")"
+[[ "${VERSION_NAME}" =~ ^0\.0\.[0-9]+$ ]] \
+  || fail "versions.json → .android ist '${VERSION_NAME:-<fehlt>}'. Gültig ist ausschließlich das Schema 0.0.<n> — so kann kein Rückfall auf das alte 0.4.x-Schema (Aufgabe 594) eine falsche Store-Version erzeugen."
+
+# Der Tag ist die GEGENPROBE, nicht die Quelle. `android-next-release.sh` setzt
+# Tag und versions.json im selben Commit; weichen sie ab, wurde von Hand
+# getaggt. Dann lieber hier abbrechen als eine Version veröffentlichen, die im
+# Baum nirgends steht (Aufgabe 538y: Tag sagte 0.4.8, die Console zeigte
+# 0.4.6). Ein Nicht-Versions-Ref (Branch 'main' bei workflow_dispatch) hat
+# nichts gegenzuprüfen — dann gilt versions.json allein.
+#
+# IS_VERSION_TAG unterscheidet den echten Release vom Probe-Bau. Früher hing das
+# daran, ob VERSION_NAME leer ist — das geht nicht mehr, seit die Zahl aus
+# versions.json kommt und damit IMMER gesetzt ist. Ohne dieses Flag würde ein
+# manueller workflow_dispatch auf einem Branch in den Play Store hochladen.
+IS_VERSION_TAG=false
+if [[ "${TAG}" =~ ^android-v(.+)$ ]]; then
+  [[ "${BASH_REMATCH[1]}" == "${VERSION_NAME}" ]] \
+    || fail "Tag '${TAG}' sagt ${BASH_REMATCH[1]}, versions.json sagt ${VERSION_NAME}. Releases NICHT von Hand taggen — desktop/android-next-release.sh vergibt die nächste Nummer automatisch."
+  IS_VERSION_TAG=true
+elif [[ "${TAG}" =~ ^android-tauri-v ]]; then
+  fail "Tag '${TAG}' benutzt das abgelöste Namens-Schema. Android-Tags heißen seit Deckblatt 1003 'android-v0.0.<n>' — jede Fassung trägt ihren Namen im Tag, sonst kollidieren die Zähler von Android, Windows und Linux."
 fi
 
 # Übergabe-Datei für den Workflow (Deckblatt 952). Der advertised-latest-Wert
@@ -291,18 +305,16 @@ jq --argjson vc "${VERSION_CODE}" '.bundle.android.versionCode = $vc' \
   tauri.android.conf.json > "${TMP_CONF}" && mv "${TMP_CONF}" tauri.android.conf.json
 log "versionCode=${VERSION_CODE} in tauri.android.conf.json gesetzt"
 
-# versionName ephemer aus dem Tag in tauri.conf.json schreiben (Tauri liest den
+# versionName ephemer in tauri.conf.json schreiben (Tauri liest den
 # Android-versionName aus dem Top-Level-`version`; tauri.android.conf.json kennt
-# nur versionCode). git reset --hard im CI stellt den committeten Stand vorher
-# wieder her, daher ist das Überschreiben hier unkritisch.
-if [[ -n "${VERSION_NAME}" ]]; then
-  TMP_VCONF="$(mktemp)"
-  jq --arg v "${VERSION_NAME}" '.version = $v' \
-    tauri.conf.json > "${TMP_VCONF}" && mv "${TMP_VCONF}" tauri.conf.json
-  log "versionName=${VERSION_NAME} in tauri.conf.json gesetzt (aus Tag ${TAG})"
-else
-  log "versionName: Tag '${TAG}' nicht im Muster android-tauri-v<semver> — committeter Wert aus tauri.conf.json bleibt"
-fi
+# nur versionCode). Der committete `version`-Wert dort ist NICHT die Quelle —
+# er gilt nur für `tauri dev`; für jede ausgelieferte Fassung setzt ihr eigenes
+# Release-Skript den Wert aus versions.json. Der EXIT-Trap oben stellt den
+# committeten Stand wieder her, das Überschreiben ist also folgenlos.
+TMP_VCONF="$(mktemp)"
+jq --arg v "${VERSION_NAME}" '.version = $v' \
+  tauri.conf.json > "${TMP_VCONF}" && mv "${TMP_VCONF}" tauri.conf.json
+log "versionName=${VERSION_NAME} in tauri.conf.json gesetzt (aus versions.json → .android)"
 
 # Schritt 2 — generiertes Android-Projekt frisch erzeugen (gen/ ist gitignored).
 log "cargo tauri android init…"
@@ -916,17 +928,26 @@ log "Fertig: ${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${TAG}"
 # Fällt die Release-Abfrage aus (Netz/Token), wird sauber übersprungen statt den
 # Build rot zu machen (das Release ist ja schon oben).
 ANDROID_KEEP="${AREGOLAND_ANDROID_KEEP:-3}"
+# BEIDE Android-Tag-Schreibweisen: das heutige `android-v0.0.<n>` und das
+# abgelöste `android-tauri-v0.0.<n>` (Deckblatt 1003). Ohne das alte Schema
+# blieben die Alt-Releases ewig mit ihren ~900 MB liegen; ohne das neue würde
+# ab sofort GAR NICHTS mehr aufgeräumt und die Platte liefe wieder voll
+# (Fehler #37). Windows-/Linux-Releases bleiben unangetastet.
+# Einfacher Backslash: der Wert geht per `--arg` roh an jq, wird also NICHT
+# noch einmal als jq-String-Literal ausgewertet (im Programmtext stünde `\\.`).
+ANDROID_TAG_RE='^(android-v|android-tauri-v)0\.0\.[0-9]+$'
 prune_old_android_assets() {
   local list keep_tags
   list="$(curl -sk "${AUTH[@]}" "${API}/releases?limit=100")" || {
     log "Retention: Release-Liste nicht abrufbar — übersprungen."; return 0; }
-  # Neueste ${ANDROID_KEEP} Versions-Tags behalten (nur aktuelles Schema
-  # android-tauri-v0.0.<n>; sort -V ordnet numerisch nach Version).
+  # Neueste ${ANDROID_KEEP} Versions-Tags behalten. Sortiert wird nach der
+  # ZAHL (3. Punkt-Feld), nicht nach dem Tag-Text — sonst stünden die beiden
+  # Schreibweisen alphabetisch getrennt und „die neuesten drei" wären falsch.
   keep_tags="$(echo "${list}" \
-    | jq -r '.[].tag_name | select(startswith("android-tauri-v0.0."))' \
-    | sort -V | tail -n "${ANDROID_KEEP}")"
+    | jq -r --arg re "${ANDROID_TAG_RE}" '.[].tag_name | select(test($re))' \
+    | sort -t. -k3 -n | tail -n "${ANDROID_KEEP}")"
   echo "${list}" \
-    | jq -r '.[] | select(.tag_name|startswith("android-tauri-v0.0.")) | "\(.id) \(.tag_name)"' \
+    | jq -r --arg re "${ANDROID_TAG_RE}" '.[] | select(.tag_name|test($re)) | "\(.id) \(.tag_name)"' \
     | while read -r rid rtag; do
         [[ -n "${rid}" ]] || continue
         grep -qxF "${rtag}" <<< "${keep_tags}" && continue
@@ -980,11 +1001,11 @@ write_native_version_manifest() {
 # ── Schritt 8 — Play-Console-Upload (Aufgabe 659) ─────────────────────────────
 # Läuft NACH dem Forgejo-Release: das AAB/APK liegt damit immer als Fallback
 # bereit, auch wenn der Play-Upload scheitert. Nur bei echtem AAB-Build + echtem
-# Versions-Tag (VERSION_NAME gesetzt). Abschaltbar über AREGOLAND_PLAY_UPLOAD=0
+# Versions-Tag (IS_VERSION_TAG). Abschaltbar über AREGOLAND_PLAY_UPLOAD=0
 # (z.B. manuelle Test-Builds). Fehlt der Service-Account-Schlüssel, wird sauber
 # übersprungen (kein roter Build) — Aras hinterlegt ihn einmalig, danach lädt
 # jeder Release automatisch hoch.
-if [[ "${build_aab}" == true && -n "${VERSION_NAME}" && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
+if [[ "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
   AAB_PATH="$(ls -1 ${OUT_BASE}/bundle/universalRelease/*.aab 2>/dev/null | head -n1 || true)"
   [[ -n "${AAB_PATH}" ]] || fail "Play-Upload: kein AAB unter ${OUT_BASE}/bundle/universalRelease/ gefunden"
 

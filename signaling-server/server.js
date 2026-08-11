@@ -366,6 +366,63 @@ function parseSha256Sums(text) {
 }
 
 // Holt die jüngsten Android- + Desktop-Releases von Forgejo und baut die
+// ── Tag-Namen je Fassung (Deckblatt 1003) ────────────────────────────────────
+//
+// Jede Fassung zählt für sich, also hat jede ihren eigenen Tag — sonst
+// kollidieren die Zähler. Die Listen sind nach Vorrang sortiert: erst das
+// heutige Schema, dann die abgelösten. Ein abgelöster Eintrag greift nur,
+// solange es im neuen Schema noch keinen Release gibt; danach gewinnt immer
+// der neue, weil er in der Liste vorne steht.
+//
+//   android : `android-v*`         (vorher `android-tauri-v*`, davor `v<zahl>`
+//                                   für die alte Kotlin-Eigenbau-Hülle)
+//   windows : `windows-v*`         (vorher gemeinsam mit Linux als `desktop-v*`)
+//   linux   : `linux-v*`           (dito)
+const ANDROID_TAG_PREFIXES = ['android-v', 'android-tauri-v'];
+const WINDOWS_TAG_PREFIXES = ['windows-v', 'desktop-v'];
+const LINUX_TAG_PREFIXES = ['linux-v', 'desktop-v'];
+
+// Das allerälteste Android-Schema `v<zahl>` (Kotlin-Eigenbau-Hülle) ist kein
+// Präfix, sondern ein Muster — es wird darum getrennt übergeben.
+const ANDROID_LEGACY_TAG_RE = /^v\d/;
+
+// Jüngster Release, dessen Tag mit einem der Präfixe beginnt. `releases` kommt
+// neueste-zuerst von Forgejo; die Präfix-Reihenfolge schlägt das Alter, damit
+// ein einzelner alter Sammel-Release einen neuen Fassungs-Release nicht
+// verdrängt.
+function findRelease(releases, prefixes, legacyPattern = null) {
+  for (const prefix of prefixes) {
+    const hit = releases.find(r => String((r && r.tag_name) || '').startsWith(prefix));
+    if (hit) return hit;
+  }
+  if (legacyPattern) {
+    return releases.find(r => legacyPattern.test(String((r && r.tag_name) || ''))) || null;
+  }
+  return null;
+}
+
+// Version aus dem Tag: "windows-v0.0.48" → "0.0.48". Liefert '' wenn der Tag
+// zu keinem bekannten Präfix passt.
+function versionFromTag(tagName, prefixes) {
+  const tag = String(tagName || '');
+  for (const prefix of prefixes) {
+    if (tag.startsWith(prefix)) return tag.slice(prefix.length);
+  }
+  return '';
+}
+
+// Vergleicht "0.0.48" gegen "0.0.9" NUMERISCH je Stelle — ein String-Vergleich
+// hielte "0.0.9" für neuer als "0.0.48". Rückgabe wie üblich: <0, 0, >0.
+function compareVersions(a, b) {
+  const pa = String(a || '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '').split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d !== 0) return d;
+  }
+  return 0;
+}
+
 // Download-Payload für /api/downloads. Public-Read — Token nur als Fallback,
 // falls das Repo nicht-öffentlich gestellt wird. Gruppiert nach Betriebssystem,
 // Android trägt den Sideload-Hinweis.
@@ -383,16 +440,14 @@ async function buildDownloadsPayload() {
   if (!Array.isArray(releases)) throw new Error('forgejo releases not an array');
 
   const live = releases.filter(r => r && !r.draft);
-  // Android: die gemeinsame Tauri-Hülle (Tag `android-tauri-v*`) löst die alte
-  // Kotlin-Eigenbau-Hülle (Tag `v<zahl>`) ab (Aufgabe 497, Aras-Richtung
-  // „Android wandert auf Tauri"). Den neuesten Tauri-Release bevorzugen; nur
-  // solange noch keiner existiert, fällt der Download-Tab auf die alte
-  // Kotlin-APK zurück. `releases` ist neueste-zuerst → `.find` liefert den
-  // jüngsten passenden Release.
-  const android =
-    live.find(r => /^android-tauri-v/.test(r.tag_name || '')) ||
-    live.find(r => /^v\d/.test(r.tag_name || ''));
-  const desktop = live.find(r => /^desktop-v/.test(r.tag_name || ''));
+  // Eine Fassung = ein eigener Release mit eigenem Tag (Deckblatt 1003), weil
+  // jede ihre eigene Zahl zählt. `releases` ist neueste-zuerst → `.find`
+  // liefert den jüngsten passenden Release. Die jeweils älteren Tag-Namen
+  // bleiben als Rückfall stehen, solange eine Fassung im neuen Schema noch
+  // keinen Release hat — sonst stünde der Download-Bereich für sie leer da.
+  const android = findRelease(live, ANDROID_TAG_PREFIXES, ANDROID_LEGACY_TAG_RE);
+  const windows = findRelease(live, WINDOWS_TAG_PREFIXES);
+  const linux = findRelease(live, LINUX_TAG_PREFIXES);
 
   const groupsByOs = new Map(); // os → group
 
@@ -431,8 +486,16 @@ async function buildDownloadsPayload() {
     }
   };
 
-  await ingest(android);
-  await ingest(desktop);
+  // Doppel-Einlesen verhindern: fallen zwei Fassungen auf denselben alten
+  // Sammel-Release `desktop-v*` zurück, stünde sonst jede Datei zweimal im
+  // Download-Bereich (ingest hängt an, ohne zu prüfen).
+  const seenReleases = new Set();
+  for (const release of [android, windows, linux]) {
+    const key = release && (release.id ?? release.tag_name);
+    if (!release || seenReleases.has(key)) continue;
+    seenReleases.add(key);
+    await ingest(release);
+  }
 
   // Stabile Reihenfolge: Android zuerst, dann Desktop-Plattformen.
   const ORDER = ['android', 'windows', 'macos', 'linux'];
@@ -457,49 +520,112 @@ function tauriTargetForAsset(name) {
 // erzeugt) geladen und als `signature` eingsetzt. Der Tauri-Updater vergleicht
 // die `version` selbst mit der laufenden Hülle und entscheidet, ob aktualisiert
 // wird. Reiner Proxy auf öffentliche Release-Daten — nichts wird gespeichert.
-async function buildDesktopUpdatePayload() {
+// Deckblatt 1003: Windows und Linux sind zwei Fassungen mit zwei eigenen
+// Zahlen — Windows kann auf 0.0.48 stehen, während Linux noch 0.0.47 ist. Das
+// Tauri-Manifest kennt aber nur EIN `version`-Feld für alle Plattformen. Diese
+// Funktion sammelt darum je Plattform-Schlüssel den Stand ihres EIGENEN
+// Releases; die Endpoints unten schneiden daraus das passende Manifest.
+//
+// Rückgabe: { 'windows-x86_64': { version, signature, url, notes, pub_date }, … }
+async function buildDesktopUpdateEntries() {
   const headers = { Accept: 'application/json' };
   if (FORGEJO_SUPPORT_BOT_TOKEN) headers.Authorization = `token ${FORGEJO_SUPPORT_BOT_TOKEN}`;
   const api = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
 
   const listRes = await fetch(`${api}/releases?limit=30`, { headers });
   if (!listRes.ok) throw new Error(`forgejo releases HTTP ${listRes.status}`);
-  const releases = await listRes.json();
-  if (!Array.isArray(releases)) throw new Error('forgejo releases not an array');
+  const all = await listRes.json();
+  if (!Array.isArray(all)) throw new Error('forgejo releases not an array');
+  const live = all.filter(r => r && !r.draft);
 
-  const release = releases.find(r => r && !r.draft && /^desktop-v/.test(r.tag_name || ''));
-  if (!release || !Array.isArray(release.assets)) return null;
+  // Jede Fassung nimmt NUR ihre eigenen Plattform-Schlüssel. Das ist wichtig,
+  // solange eine Fassung noch auf den alten Sammel-Release `desktop-v*`
+  // zurückfällt: dort liegen BEIDE Plattformen. Ohne diesen Filter zöge der
+  // Rückfall-Durchlauf der einen Fassung die Datei der anderen mit — und zwar
+  // mit der falschen Zahl. („Wer zuerst kommt, gewinnt" reicht dafür nicht: je
+  // nach Reihenfolge verlöre mal die eine, mal die andere.)
+  const EDITIONS = [
+    { prefixes: WINDOWS_TAG_PREFIXES, targets: ['windows-x86_64'] },
+    { prefixes: LINUX_TAG_PREFIXES, targets: ['linux-x86_64'] },
+  ];
 
-  // Version aus dem Tag: "desktop-v0.3.0" → "0.3.0".
-  const version = String(release.tag_name).replace(/^desktop-v/, '');
-  // Namens-Dubletten entfernen (s. dedupeAssetsByName): ein verschmutzter Release
-  // mit doppeltem setup.exe/.sig darf nicht zu einem gemischten exe/sig-Paar
-  // führen — wir nehmen je Name das zuletzt hochgeladene Asset.
-  const dedupedAssets = dedupeAssetsByName(release.assets);
-  const assetByName = new Map(dedupedAssets.map(a => [String(a.name || ''), a]));
+  const entries = {};
+  for (const { prefixes, targets } of EDITIONS) {
+    const release = findRelease(live, prefixes);
+    if (!release || !Array.isArray(release.assets)) continue;
+    const version = versionFromTag(release.tag_name, prefixes);
+    if (!version) continue;
 
-  const platforms = {};
-  for (const asset of dedupedAssets) {
-    const target = tauriTargetForAsset(asset.name);
-    if (!target) continue;
-    const sigAsset = assetByName.get(`${asset.name}.sig`);
-    if (!sigAsset || !sigAsset.browser_download_url) continue; // ohne Signatur kein Updater-Eintrag
-    let signature = '';
-    try {
-      const sRes = await fetch(sigAsset.browser_download_url, { headers });
-      if (!sRes.ok) continue;
-      signature = (await sRes.text()).trim();
-    } catch { continue; }
-    if (!signature) continue;
-    platforms[target] = { signature, url: asset.browser_download_url };
+    // Namens-Dubletten entfernen (s. dedupeAssetsByName): ein verschmutzter
+    // Release mit doppeltem setup.exe/.sig darf nicht zu einem gemischten
+    // exe/sig-Paar führen — wir nehmen je Name das zuletzt hochgeladene Asset.
+    const dedupedAssets = dedupeAssetsByName(release.assets);
+    const assetByName = new Map(dedupedAssets.map(a => [String(a.name || ''), a]));
+
+    for (const asset of dedupedAssets) {
+      const target = tauriTargetForAsset(asset.name);
+      if (!target || !targets.includes(target)) continue;
+      const sigAsset = assetByName.get(`${asset.name}.sig`);
+      if (!sigAsset || !sigAsset.browser_download_url) continue; // ohne Signatur kein Updater-Eintrag
+      let signature = '';
+      try {
+        const sRes = await fetch(sigAsset.browser_download_url, { headers });
+        if (!sRes.ok) continue;
+        signature = (await sRes.text()).trim();
+      } catch { continue; }
+      if (!signature) continue;
+      entries[target] = {
+        version,
+        signature,
+        url: asset.browser_download_url,
+        notes: String(release.name || release.body || `Aregoland ${version}`).slice(0, 1000),
+        pub_date: release.published_at || release.created_at || new Date().toISOString(),
+      };
+    }
   }
 
-  if (Object.keys(platforms).length === 0) return null;
+  return entries;
+}
 
+// Manifest für GENAU einen Plattform-Schlüssel (`windows-x86_64`, …). Das ist
+// der Weg, den neu gebaute Hüllen gehen: ihr Updater-Endpoint trägt
+// `{{target}}/{{arch}}`, der Server antwortet mit der Zahl genau dieser
+// Fassung. null = kein Release für diese Plattform → 204.
+function desktopUpdateManifestFor(entries, target) {
+  const entry = entries && entries[target];
+  if (!entry) return null;
+  return {
+    version: entry.version,
+    notes: entry.notes,
+    pub_date: entry.pub_date,
+    platforms: { [target]: { signature: entry.signature, url: entry.url } },
+  };
+}
+
+// Manifest für den ALTEN Endpoint ohne Plattform-Angabe. Den fragen die
+// bereits installierten Hüllen ab, die noch nichts von `{{target}}` wissen —
+// der muss weiter antworten, sonst bekommen genau die nie wieder ein Update.
+//
+// Da es nur ein `version`-Feld gibt, gilt die höchste Zahl, und aufgenommen
+// werden NUR Plattformen, die auch wirklich auf dieser Zahl stehen. Sonst
+// bekäme eine zurückliegende Fassung eine hohe Nummer mit ihrer alten Datei
+// serviert — sie würde ewig „aktualisieren" und wäre danach unverändert alt.
+function desktopUpdateManifestLegacy(entries) {
+  const keys = Object.keys(entries || {});
+  if (keys.length === 0) return null;
+  const newest = keys.reduce((acc, k) =>
+    (acc === null || compareVersions(entries[k].version, entries[acc].version) > 0 ? k : acc), null);
+  const version = entries[newest].version;
+
+  const platforms = {};
+  for (const key of keys) {
+    if (compareVersions(entries[key].version, version) !== 0) continue;
+    platforms[key] = { signature: entries[key].signature, url: entries[key].url };
+  }
   return {
     version,
-    notes: String(release.name || release.body || `Aregoland ${version}`).slice(0, 1000),
-    pub_date: release.published_at || release.created_at || new Date().toISOString(),
+    notes: entries[newest].notes,
+    pub_date: entries[newest].pub_date,
     platforms,
   };
 }
@@ -9381,39 +9507,68 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── GET /api/desktop-update — Tauri-Update-Manifest der Desktop-Hülle ────────
-  // Aufgabe 493: Der signierte Tauri-Updater der Windows-/Desktop-Hülle fragt
-  // diesen Endpoint (tauri.conf.json → plugins.updater.endpoints). Antwort ist
-  // das jüngste `desktop-v*`-Release als Tauri-Manifest (version + signature +
-  // url je Plattform). 204 = kein installierbares signiertes Release vorhanden
-  // → Updater meldet "kein Update". 10-Min-Cache, Stale-while-error wie bei
-  // /api/downloads. Public-Read, kein Nutzer-Bezug, nichts gespeichert.
-  if (req.method === 'GET' && req.url === '/api/desktop-update') {
-    const now = Date.now();
-    const sendManifest = (data, maxAge) => {
-      if (!data) { res.writeHead(204); res.end(); return; }
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${maxAge}` });
-      res.end(JSON.stringify(data));
-    };
-    if (_desktopUpdateCache.fetched && (now - _desktopUpdateCache.at) < DOWNLOADS_CACHE_TTL_MS) {
-      sendManifest(_desktopUpdateCache.data, 600);
+  // ── GET /api/desktop-update[/<os>/<arch>] — Tauri-Update-Manifest der PC-Hülle
+  //
+  // Aufgabe 493: Der signierte Tauri-Updater der PC-Hülle fragt diesen Endpoint
+  // (tauri.conf.json → plugins.updater.endpoints). 204 = kein installierbares
+  // signiertes Release vorhanden → Updater meldet „kein Update". 10-Min-Cache,
+  // Stale-while-error wie bei /api/downloads. Public-Read, kein Nutzer-Bezug,
+  // nichts gespeichert.
+  //
+  // ZWEI FORMEN (Deckblatt 1003), weil Windows und Linux seit dem Umbau
+  // getrennt zählen und das Manifest nur EIN `version`-Feld hat:
+  //
+  //   /api/desktop-update/<os>/<arch>   Der genaue Weg. Neue Hüllen tragen
+  //                                     `{{target}}/{{arch}}` im Endpoint;
+  //                                     Tauri setzt dort „windows"/„linux"
+  //                                     bzw. „x86_64" ein. Antwort = die Zahl
+  //                                     genau dieser Fassung.
+  //   /api/desktop-update               Der alte Weg ohne Plattform-Angabe.
+  //                                     Den fragen die BEREITS INSTALLIERTEN
+  //                                     Hüllen ab — er muss weiter antworten,
+  //                                     sonst bekämen genau die nie wieder ein
+  //                                     Update und säßen für immer fest.
+  //
+  // Der Plattform-Schlüssel im Manifest ist `<os>-<arch>` — dieselbe Form, die
+  // `tauriTargetForAsset` erzeugt und die der Updater nachschlägt.
+  {
+    const desktopUpdateMatch = req.method === 'GET'
+      ? String(req.url).match(/^\/api\/desktop-update(?:\/([a-z0-9_]+)\/([a-z0-9_]+))?$/)
+      : null;
+    if (desktopUpdateMatch) {
+      const target = desktopUpdateMatch[1] ? `${desktopUpdateMatch[1]}-${desktopUpdateMatch[2]}` : null;
+      const now = Date.now();
+      const sendFor = (entries, maxAge) => {
+        const data = entries
+          ? (target ? desktopUpdateManifestFor(entries, target) : desktopUpdateManifestLegacy(entries))
+          : null;
+        if (!data) { res.writeHead(204); res.end(); return; }
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${maxAge}` });
+        res.end(JSON.stringify(data));
+      };
+      if (_desktopUpdateCache.fetched && (now - _desktopUpdateCache.at) < DOWNLOADS_CACHE_TTL_MS) {
+        sendFor(_desktopUpdateCache.data, 600);
+        return;
+      }
+      try {
+        // Gecacht werden die Einträge ALLER Fassungen, nicht ein fertiges
+        // Manifest — sonst bekäme die zweite anfragende Plattform die Antwort
+        // der ersten aus dem Cache.
+        const entries = await buildDesktopUpdateEntries();
+        _desktopUpdateCache = { at: now, fetched: true, data: entries };
+        sendFor(entries, 600);
+      } catch (err) {
+        console.error('[DesktopUpdate-493] Fehler:', err.message);
+        if (_desktopUpdateCache.fetched) {
+          sendFor(_desktopUpdateCache.data, 60);
+        } else {
+          // Kein gültiger Stand bekannt — 204 statt 5xx, damit der Updater den
+          // Versuch sauber als "kein Update" verbucht und nicht den Nutzer stört.
+          res.writeHead(204); res.end();
+        }
+      }
       return;
     }
-    try {
-      const payload = await buildDesktopUpdatePayload();
-      _desktopUpdateCache = { at: now, fetched: true, data: payload }; // payload kann null sein (kein Release)
-      sendManifest(payload, 600);
-    } catch (err) {
-      console.error('[DesktopUpdate-493] Fehler:', err.message);
-      if (_desktopUpdateCache.fetched) {
-        sendManifest(_desktopUpdateCache.data, 60);
-      } else {
-        // Kein gültiger Stand bekannt — 204 statt 5xx, damit der Updater den
-        // Versuch sauber als "kein Update" verbucht und nicht den Nutzer stört.
-        res.writeHead(204); res.end();
-      }
-    }
-    return;
   }
 
   // ── GET /spaces/tags — Alle einzigartigen Tags ──────────────────────────────

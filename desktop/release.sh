@@ -1,21 +1,42 @@
 #!/usr/bin/env bash
-# Aregoland Desktop — Release-Build (Aufgabe 1227a, Card 10.4 PC-Wolke).
+# Aregoland für den PC — Release-Build (Card 10.4 PC-Wolke).
 #
-# Wird vom Forgejo-Workflow `desktop-release.yml` per SSH auf dem Aregoland-
-# Server aufgerufen oder direkt dort ausgeführt. Erzeugt die Installer der
-# gewählten Plattformen, legt einen Forgejo-Release an und hängt die Artefakte
-# als Assets an. Pattern wie `desktop/android-release.sh`.
+# Wird vom Forgejo-Workflow `desktop-release.yml` bzw. `desktop-autobuild.yml`
+# per SSH auf dem BAU-SERVER aufgerufen oder direkt dort ausgeführt. Erzeugt die
+# Installer der gewählten Plattformen, legt PRO PLATTFORM einen Forgejo-Release
+# an und hängt die Artefakte als Assets an. Pattern wie
+# `desktop/android-release.sh`.
 #
-# Plattform-Auswahl (Aufgabe 375c — zunächst nur Windows):
+# ── Jede Fassung zählt für sich (Aras, Deckblatt 904/1003) ───────────────────
+#
+# Windows und Linux sind zwei Fassungen mit zwei eigenen Zahlen in der
+# committeten `versions.json`. Ein Bau erhöht nur die Zahl der Fassung, die
+# tatsächlich gebaut wurde — deshalb bekommt jede ihren eigenen Release und
+# ihren eigenen Tag:
+#
+#   windows-v0.0.<n>   Assets: der Windows-Installer (+ Updater-Signatur)
+#   linux-v0.0.<n>     Assets: AppImage + .deb (+ Updater-Signatur)
+#
+# Vorher lief beides unter EINEM Tag `desktop-v<version>`, und die Zahl kam aus
+# `tauri.conf.json` — die wiederum bei jedem Android-Release mitgehoben wurde.
+# Windows stand damit auf einer Nummer, die es als Windows-Bau nie gab.
+#
+# Die Zahl kommt aus `versions.json` im Baum, nie aus der Umgebung des
+# Bau-Rechners: nur so lässt sich ein veröffentlichtes Artefakt nachbauen. Der
+# committete `version`-Wert in `tauri.conf.json` ist NICHT die Quelle (er gilt
+# nur für `tauri dev`); dieses Skript schreibt ihn vor jedem Plattform-Bau
+# ephemer und stellt ihn danach wieder her.
+#
+# Plattform-Auswahl:
 #   DESKTOP_PLATFORMS  Komma-Liste aus { windows, linux }. Default: windows.
-#                      Linux/Mac folgen später (Mac nur auf einem Mac baubar).
+#                      Mac folgt später (nur auf einem Mac baubar).
 #
-# Windows-Installer (`*-setup.exe`, NSIS) werden via cargo-xwin aus Linux
-# cross-kompiliert. MSI/WiX braucht zusätzlich Wine und ist hier bewusst
-# ausgelassen — der NSIS-Setup-Installer deckt den Windows-Download ab.
+# Windows-Installer (NSIS) werden via cargo-xwin aus Linux cross-kompiliert.
+# MSI/WiX braucht zusätzlich Wine und ist hier bewusst ausgelassen — der
+# NSIS-Setup-Installer deckt den Windows-Download ab.
 #
-# Usage:  ./release.sh <tag>                       # z.B. ./release.sh desktop-v0.1.0
-#         DESKTOP_PLATFORMS=windows,linux ./release.sh desktop-v0.1.0
+# Usage:  ./release.sh                                  # nur Windows
+#         DESKTOP_PLATFORMS=windows,linux ./release.sh  # beide
 #
 # Server-Voraussetzungen (einmaliges Setup):
 #   - rustup + stable-Toolchain
@@ -42,18 +63,32 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DESKTOP_DIR="${REPO_ROOT}/desktop/src-tauri"
 SECRETS="${REPO_ROOT}/secrets"
 FORGEJO_ENV="${SECRETS}/forgejo.env"
-
-TAG="${1:-}"
-[[ -n "${TAG}" ]] || { echo "[desktop-release] FEHLER: Tag-Argument fehlt (z.B. desktop-v0.1.0)" >&2; exit 1; }
+VERSIONS_FILE="${REPO_ROOT}/versions.json"
 
 log() { printf "[desktop-release] %s\n" "$*"; }
 fail() { printf "[desktop-release] FEHLER: %s\n" "$*" >&2; exit 1; }
 
-# Asset-Namen für die Forgejo-Upload-URL (?name=…) percent-encoden. Die
-# Windows-Installer heißen "Aregoland Desktop_X.Y.Z_x64-setup.exe" — das
-# Leerzeichen darf nicht roh in die URL, sonst lehnt curl sie ab (HTTP 000)
-# und der Release bleibt ohne Asset (Aufgabe 481e). jq @uri ist der Standard-
-# Encoder und ohnehin schon Pflicht-Dependency.
+# Altes Aufruf-Muster hart abweisen statt still zu ignorieren: wer noch
+# `./release.sh desktop-v0.0.48` ruft, erwartet, dass diese Zahl gilt — sie tut
+# es nicht mehr.
+if [[ -n "${1:-}" ]]; then
+  fail "Dieses Skript nimmt kein Tag-Argument mehr (bekommen: '$1'). Jede Fassung hat ihre eigene Zahl in versions.json; die Tags heißen windows-v0.0.<n> / linux-v0.0.<n> und entstehen hier. Plattformen über DESKTOP_PLATFORMS wählen."
+fi
+
+# Arbeitsbaum nach dem Bau sauber lassen (wie android-release.sh): dieses Skript
+# schreibt den `version`-Wert je Plattform ephemer in tauri.conf.json. Ohne
+# Aufräumen bliebe die Datei auf dem Server mit der zuletzt gebauten Zahl
+# stehen und der nächste Lauf startete auf einem verschmutzten Baum.
+cleanup_worktree() {
+  git -C "${REPO_ROOT}" restore desktop/src-tauri/tauri.conf.json 2>/dev/null || true
+  return 0
+}
+trap cleanup_worktree EXIT
+
+# Asset-Namen für die Forgejo-Upload-URL (?name=…) percent-encoden. jq @uri ist
+# der Standard-Encoder und ohnehin schon Pflicht-Dependency; roh in der URL
+# lehnt curl ein Sonderzeichen ab (HTTP 000) und der Release bliebe ohne Asset
+# (Aufgabe 481e).
 urlencode() { jq -rn --arg s "$1" '$s|@uri'; }
 
 # rustup/cargo in den PATH holen (non-login-Shell aus SSH-Workflow).
@@ -87,8 +122,24 @@ done
 ${build_linux} || ${build_windows} || fail "Keine Plattform gewählt (DESKTOP_PLATFORMS=${PLATFORMS})"
 log "Plattformen: linux=${build_linux} windows=${build_windows}"
 
+# Sichtbare Version je Fassung aus der committeten versions.json.
+[[ -f "${VERSIONS_FILE}" ]] || fail "versions.json fehlt (${VERSIONS_FILE}) — ohne sie ist die Version nicht nachbaubar."
+version_for() {
+  local platform="$1" v
+  v="$(jq -r --arg p "${platform}" '.[$p] // empty' "${VERSIONS_FILE}")"
+  [[ "${v}" =~ ^0\.0\.[0-9]+$ ]] \
+    || fail "versions.json → .${platform} ist '${v:-<fehlt>}', erwartet wird das Schema 0.0.<n>."
+  printf '%s' "${v}"
+}
+WINDOWS_VERSION=""; LINUX_VERSION=""
+# Getrennte if-Blöcke, keine `&&`-Kette: `fail` in einer Kommando-Ersetzung
+# beendet nur die Unter-Shell. Als eigenständige Zuweisung schlägt sie damit
+# durch `set -e` sauber durch, in einer `&&`-Kette liefe das Skript weiter.
+if ${build_windows}; then WINDOWS_VERSION="$(version_for windows)"; log "Windows-Fassung: ${WINDOWS_VERSION}"; fi
+if ${build_linux};   then LINUX_VERSION="$(version_for linux)";     log "Linux-Fassung:   ${LINUX_VERSION}"; fi
+
 # Schritt 1 — Web-Bundle bauen (Weg A, 799v). tauri.conf.json -> frontendDist
-# ist jetzt der LOKALE Ordner `../../dist`; die Hülle bettet dieses Bundle ein
+# ist der LOKALE Ordner `../../dist`; die Hülle bettet dieses Bundle ein
 # (kein Remote-Laden mehr — der `build.rs`-Guard erzwingt den lokalen Pfad).
 # Also VOR dem Tauri-Build einen frischen `vite build` in die Repo-Wurzel
 # `dist/` legen. Signatur/OTA laufen separat; dies ist der eingebettete
@@ -112,20 +163,30 @@ log "Icon-Set aus icons/icon.png erzeugen…"
 
 # Schritt 2b — alte Installer aus den Bundle-Verzeichnissen räumen. Tauri
 # überschreibt nur die gleichnamige Datei; ein Installer einer früheren Version
-# (z.B. *_0.1.0_*-setup.exe) bliebe sonst liegen und würde von Schritt 5 mit
-# eingesammelt und an den neuen Release gehängt (Aufgabe 481e).
+# bliebe sonst liegen und würde beim Einsammeln an den neuen Release gehängt
+# (Aufgabe 481e). Aufgabe 493: auch die alten Updater-Signaturen (*.sig)
+# wegräumen, sonst hängt eine Signatur einer früheren Version am neuen Release.
 LINUX_BUNDLE_DIR="${DESKTOP_DIR}/target/release/bundle"
 WIN_BUNDLE_DIR="${DESKTOP_DIR}/target/x86_64-pc-windows-msvc/release/bundle"
-# Aufgabe 493: auch die alten Updater-Signaturen (*.sig) wegräumen, sonst
-# hängt Schritt 7 eine Signatur einer früheren Version an den neuen Release.
-${build_linux}   && rm -f "${LINUX_BUNDLE_DIR}/deb/"*.deb "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage.sig 2>/dev/null || true
+${build_linux}   && rm -f "${LINUX_BUNDLE_DIR}/deb/"*.deb "${LINUX_BUNDLE_DIR}/deb/"*.deb.sig "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage.sig 2>/dev/null || true
 ${build_windows} && rm -f "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe "${WIN_BUNDLE_DIR}/nsis/"*-setup.exe.sig 2>/dev/null || true
+
+# Die sichtbare Version dieser Fassung ephemer in tauri.conf.json setzen. Tauri
+# stempelt sie in den Installer und in den `.sig`-Abgleich des Updaters; der
+# EXIT-Trap stellt den committeten Stand wieder her.
+set_config_version() {
+  local v="$1" tmp
+  tmp="$(mktemp)"
+  jq --arg v "${v}" '.version = $v' "${DESKTOP_DIR}/tauri.conf.json" > "${tmp}" \
+    && mv "${tmp}" "${DESKTOP_DIR}/tauri.conf.json"
+  log "tauri.conf.json → version = ${v} (ephemer)"
+}
 
 # Schritt 3 — Linux-Bundle nativ (optional).
 if [[ "${build_linux}" == true ]]; then
+  set_config_version "${LINUX_VERSION}"
   log "Linux-Bundle (AppImage + deb)…"
-  cd "${DESKTOP_DIR}"
-  cargo tauri build --bundles deb,appimage
+  ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles deb,appimage )
 fi
 
 # Schritt 4 — Windows-Bundle via cargo-xwin (MSVC-Cross-Compile, NSIS-Setup).
@@ -145,31 +206,12 @@ if [[ "${build_windows}" == true ]]; then
       log "${tool}-Symlink angelegt: /usr/local/bin/${tool} -> ${versioned}"
     fi
   done
+  set_config_version "${WINDOWS_VERSION}"
   log "Windows-Bundle (NSIS-Setup)…"
-  cd "${DESKTOP_DIR}"
-  cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc
+  ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc )
 fi
 
-# Schritt 5 — Artefakte einsammeln (Bundle-Verzeichnisse: siehe Schritt 2b).
-FIND_DIRS=()
-${build_linux}   && FIND_DIRS+=("${LINUX_BUNDLE_DIR}/deb" "${LINUX_BUNDLE_DIR}/appimage")
-${build_windows} && FIND_DIRS+=("${WIN_BUNDLE_DIR}/nsis")
-
-# Aufgabe 493: die `*.sig`-Signaturen der Updater-Artefakte werden mit
-# hochgeladen — der Server-Endpoint /api/desktop-update liest sie und baut
-# daraus das Tauri-Update-Manifest (signature + url). Der Download-Tab blendet
-# `.sig` aus (classifyDownloadAsset), sie tauchen also nur im Updater auf.
-mapfile -t ARTIFACTS < <(find "${FIND_DIRS[@]}" \
-  -maxdepth 1 -type f \( -name "*.deb" -o -name "*.AppImage" -o -name "*-setup.exe" \
-    -o -name "*.AppImage.sig" -o -name "*-setup.exe.sig" \) 2>/dev/null)
-
-[[ ${#ARTIFACTS[@]} -gt 0 ]] || fail "Keine Artefakte gefunden — Build-Output prüfen"
-log "Artefakte (${#ARTIFACTS[@]}):"
-for f in "${ARTIFACTS[@]}"; do
-  log "  $(basename "$f") — $(stat -c%s "$f") Bytes"
-done
-
-# Schritt 6 — Forgejo-Release anlegen + Artefakte als Assets anhängen.
+# ── Forgejo-Zugang ───────────────────────────────────────────────────────────
 [[ -f "${FORGEJO_ENV}" ]] || fail "Forgejo-Env fehlt: ${FORGEJO_ENV}"
 set -a; . "${FORGEJO_ENV}"; set +a
 : "${FORGEJO_BASE:?FORGEJO_BASE muss gesetzt sein}"
@@ -179,31 +221,50 @@ set -a; . "${FORGEJO_ENV}"; set +a
 API="${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}"
 AUTH=(-H "Authorization: token ${FORGEJO_TOKEN}")
 
-# Existiert der Release schon? (Bei workflow_dispatch ohne Tag kann das
-# vorkommen — dann hängen wir die Artefakte an den bestehenden Release an.)
-EXISTING=$(curl -sk -o /tmp/desktop-release-existing.json -w "%{http_code}" "${AUTH[@]}" \
-  "${API}/releases/tags/${TAG}")
-if [[ "${EXISTING}" == "200" ]]; then
-  RELEASE_ID=$(jq -r ".id // empty" /tmp/desktop-release-existing.json)
-  log "Release ${TAG} existiert bereits (id=${RELEASE_ID}) — Artefakte anhängen."
-else
-  cd "${REPO_ROOT}"
-  COMMIT=$(git rev-parse HEAD)
-  NOTES=$(cat <<NOTE
-**Aregoland Desktop — ${TAG}**
+cd "${REPO_ROOT}"
+COMMIT=$(git rev-parse HEAD)
 
-Tauri-Wrapper mit lokalem Wolke-Adapter (Card 10.4 PC-Wolke).
-Lädt die bestehende Aregoland-Web-App in einem nativen Webview und schreibt
-verschlüsselte Datei-Pakete direkt in einen Ordner deiner Wahl.
+# Veröffentlicht EINE Fassung: Release anlegen (falls nötig), Artefakte
+# hochladen, SHA256SUMS erzeugen.
+#   $1 = Fassung (windows|linux), $2 = sichtbare Version, ab $3 die Dateien
+publish_edition() {
+  local edition="$1" version="$2"; shift 2
+  local artifacts=("$@")
+  local tag="${edition}-v${version}"
+  local label existing release_id notes payload resp name upload url sums_file
 
-| Plattform | Datei |
-|-----------|-------|
-$(for f in "${ARTIFACTS[@]}"; do
-    name=$(basename "$f")
-    case "$name" in
-      *.AppImage) echo "| Linux (AppImage) | \`$name\` |" ;;
-      *.deb) echo "| Linux (Debian/Ubuntu) | \`$name\` |" ;;
-      *-setup.exe) echo "| Windows (Installer) | \`$name\` |" ;;
+  case "${edition}" in
+    windows) label="Windows" ;;
+    linux)   label="Linux" ;;
+    *)       fail "publish_edition: unbekannte Fassung '${edition}'" ;;
+  esac
+
+  [[ ${#artifacts[@]} -gt 0 ]] || fail "Keine Artefakte für ${label} gefunden — Build-Output prüfen"
+  log "── ${label} ${version} (Tag ${tag}) — ${#artifacts[@]} Artefakte"
+  local f
+  for f in "${artifacts[@]}"; do
+    log "  $(basename "$f") — $(stat -c%s "$f") Bytes"
+  done
+
+  # Existiert der Release schon? Dann Artefakte anhängen statt neu anlegen.
+  existing=$(curl -sk -o "/tmp/desktop-release-${edition}.json" -w "%{http_code}" "${AUTH[@]}" \
+    "${API}/releases/tags/${tag}")
+  if [[ "${existing}" == "200" ]]; then
+    release_id=$(jq -r ".id // empty" "/tmp/desktop-release-${edition}.json")
+    log "Release ${tag} existiert bereits (id=${release_id}) — Artefakte anhängen."
+  else
+    notes=$(cat <<NOTE
+**Aregoland für ${label} — v${version}**
+
+| Datei | |
+|-------|--|
+$(for f in "${artifacts[@]}"; do
+    n=$(basename "$f")
+    case "$n" in
+      *.sig) ;;
+      *.AppImage) echo "| \`$n\` | portabel, einfach ausführen |" ;;
+      *.deb) echo "| \`$n\` | Debian / Ubuntu |" ;;
+      *.exe) echo "| \`$n\` | Installer |" ;;
     esac
   done)
 
@@ -212,64 +273,85 @@ $(for f in "${ARTIFACTS[@]}"; do
 | Commit | \`${COMMIT}\` |
 NOTE
 )
-  PAYLOAD=$(jq -n \
-    --arg tag "${TAG}" \
-    --arg target "${COMMIT}" \
-    --arg name "Aregoland Desktop ${TAG}" \
-    --arg body "${NOTES}" \
-    "{tag_name:\$tag, target_commitish:\$target, name:\$name, body:\$body, draft:false, prerelease:true}")
-  RESP=$(curl -sk -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
-    -d "${PAYLOAD}" "${API}/releases")
-  RELEASE_ID=$(echo "${RESP}" | jq -r ".id // empty")
-  [[ -n "${RELEASE_ID}" ]] || fail "Release-Erstellung fehlgeschlagen: ${RESP}"
-  log "Release angelegt (id=${RELEASE_ID})"
-fi
+    payload=$(jq -n \
+      --arg tag "${tag}" \
+      --arg target "${COMMIT}" \
+      --arg name "Aregoland ${label} v${version}" \
+      --arg body "${notes}" \
+      '{tag_name:$tag, target_commitish:$target, name:$name, body:$body, draft:false, prerelease:true}')
+    resp=$(curl -sk -X POST "${AUTH[@]}" -H "Content-Type: application/json" \
+      -d "${payload}" "${API}/releases")
+    release_id=$(echo "${resp}" | jq -r ".id // empty")
+    [[ -n "${release_id}" ]] || fail "Release-Erstellung fehlgeschlagen (${tag}): ${resp}"
+    log "Release angelegt (id=${release_id})"
+  fi
 
-# Bestehende Asset-Liste des Releases laden (Name → id). Forgejo erlaubt — anders
-# als GitHub — mehrere Assets mit demselben Namen; lief dieser Workflow für den Tag
-# schon einmal (Re-Run, doppelter Trigger), lägen die Installer sonst DOPPELT im
-# Release (Aufgabe 486ac: Aras sah „zwei Dateien, beide gleich"). Darum vor jedem
-# Upload das gleichnamige Alt-Asset löschen → Re-Run ersetzt statt anzuhäufen.
-EXISTING_ASSETS=$(curl -sk "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets")
+  # Bestehende Asset-Liste laden. Forgejo erlaubt — anders als GitHub —
+  # mehrere Assets mit demselben Namen; lief dieser Workflow für den Tag schon
+  # einmal (Re-Run, doppelter Trigger), lägen die Installer sonst DOPPELT im
+  # Release (Aufgabe 486ac: Aras sah „zwei Dateien, beide gleich"). Darum vor
+  # jedem Upload das gleichnamige Alt-Asset löschen → Re-Run ersetzt.
+  local existing_assets
+  existing_assets=$(curl -sk "${AUTH[@]}" "${API}/releases/${release_id}/assets")
+  delete_existing_asset() {
+    local target="$1" aid
+    echo "${existing_assets}" | jq -r --arg n "${target}" '.[]? | select(.name == $n) | .id' | while read -r aid; do
+      [[ -n "${aid}" ]] || continue
+      log "  Lösche Alt-Asset ${target} (id=${aid})…"
+      curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${release_id}/assets/${aid}" >/dev/null
+    done
+  }
 
-# Löscht alle vorhandenen Assets mit dem gegebenen Namen (idempotenter Upload).
-delete_existing_asset() {
-  local target="$1"
-  echo "${EXISTING_ASSETS}" | jq -r --arg n "${target}" '.[]? | select(.name == $n) | .id' | while read -r aid; do
-    [[ -n "${aid}" ]] || continue
-    log "  Lösche Alt-Asset ${target} (id=${aid})…"
-    curl -sk -X DELETE "${AUTH[@]}" "${API}/releases/${RELEASE_ID}/assets/${aid}" >/dev/null
+  for f in "${artifacts[@]}"; do
+    name=$(basename "$f")
+    delete_existing_asset "${name}"
+    log "Lade hoch: ${name}…"
+    upload=$(curl -sk -X POST "${AUTH[@]}" \
+      -F "attachment=@${f};type=application/octet-stream" \
+      "${API}/releases/${release_id}/assets?name=$(urlencode "${name}")")
+    url=$(echo "${upload}" | jq -r ".browser_download_url // empty")
+    [[ -n "${url}" ]] || fail "Upload fehlgeschlagen für ${name}: ${upload}"
+    log "  → ${url}"
   done
+
+  # SHA256SUMS-Asset (Standard-`sha256sum`-Format). Der Download-Bereich
+  # (Aufgabe 375) liest diese Datei und zeigt pro Installer die Prüfsumme an.
+  log "Erzeuge + lade SHA256SUMS…"
+  sums_file="$(mktemp -t aregoland-${edition}-sha256.XXXXXX)"
+  for f in "${artifacts[@]}"; do
+    printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$(basename "$f")" >> "${sums_file}"
+  done
+  delete_existing_asset "SHA256SUMS"
+  upload=$(curl -sk -X POST "${AUTH[@]}" \
+    -F "attachment=@${sums_file};type=text/plain" \
+    "${API}/releases/${release_id}/assets?name=SHA256SUMS")
+  url=$(echo "${upload}" | jq -r ".browser_download_url // empty")
+  [[ -n "${url}" ]] || fail "SHA256SUMS-Upload fehlgeschlagen (${tag}): ${upload}"
+  rm -f "${sums_file}"
+  log "  → ${url}"
+
+  log "Fertig: ${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${tag}"
 }
 
-# Schritt 7 — alle Artefakte einzeln hochladen.
-for f in "${ARTIFACTS[@]}"; do
-  name=$(basename "$f")
-  delete_existing_asset "${name}"
-  log "Lade hoch: ${name}…"
-  UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
-    -F "attachment=@${f};type=application/octet-stream" \
-    "${API}/releases/${RELEASE_ID}/assets?name=$(urlencode "${name}")")
-  URL=$(echo "${UPLOAD}" | jq -r ".browser_download_url // empty")
-  [[ -n "${URL}" ]] || fail "Upload fehlgeschlagen für ${name}: ${UPLOAD}"
-  log "  → ${URL}"
-done
+# Schritt 5 — Artefakte je Fassung einsammeln und veröffentlichen.
+#
+# Die `*.sig`-Signaturen der Updater-Artefakte gehen mit hoch: der
+# Server-Endpoint /api/desktop-update liest sie und baut daraus das
+# Tauri-Update-Manifest (signature + url). Der Download-Bereich blendet `.sig`
+# aus (classifyDownloadAsset), sie tauchen also nur im Updater auf.
+if [[ "${build_linux}" == true ]]; then
+  mapfile -t LINUX_ARTIFACTS < <(find \
+    "${LINUX_BUNDLE_DIR}/deb" "${LINUX_BUNDLE_DIR}/appimage" \
+    -maxdepth 1 -type f \( -name "*.deb" -o -name "*.deb.sig" \
+      -o -name "*.AppImage" -o -name "*.AppImage.sig" \) 2>/dev/null)
+  publish_edition linux "${LINUX_VERSION}" "${LINUX_ARTIFACTS[@]}"
+fi
 
-# Schritt 8 — SHA256SUMS-Asset (Standard-`sha256sum`-Format). Der Download-Tab
-# (Aufgabe 375) liest diese Datei und zeigt pro Installer die Prüfsumme an.
-# Dateinamen = Basenames der Artefakte, identisch zu den Asset-Namen oben.
-log "Erzeuge + lade SHA256SUMS…"
-SUMS_FILE="$(mktemp -t aregoland-desktop-sha256.XXXXXX)"
-for f in "${ARTIFACTS[@]}"; do
-  printf "%s  %s\n" "$(sha256sum "$f" | cut -d" " -f1)" "$(basename "$f")" >> "${SUMS_FILE}"
-done
-delete_existing_asset "SHA256SUMS"
-SUMS_UPLOAD=$(curl -sk -X POST "${AUTH[@]}" \
-  -F "attachment=@${SUMS_FILE};type=text/plain" \
-  "${API}/releases/${RELEASE_ID}/assets?name=SHA256SUMS")
-SUMS_URL=$(echo "${SUMS_UPLOAD}" | jq -r ".browser_download_url // empty")
-[[ -n "${SUMS_URL}" ]] || fail "SHA256SUMS-Upload fehlgeschlagen: ${SUMS_UPLOAD}"
-rm -f "${SUMS_FILE}"
-log "  → ${SUMS_URL}"
+if [[ "${build_windows}" == true ]]; then
+  mapfile -t WINDOWS_ARTIFACTS < <(find \
+    "${WIN_BUNDLE_DIR}/nsis" \
+    -maxdepth 1 -type f \( -name "*-setup.exe" -o -name "*-setup.exe.sig" \) 2>/dev/null)
+  publish_edition windows "${WINDOWS_VERSION}" "${WINDOWS_ARTIFACTS[@]}"
+fi
 
-log "Fertig: ${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${TAG}"
+log "Alle gewählten Fassungen veröffentlicht."

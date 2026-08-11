@@ -8,16 +8,21 @@ name: Auto-Release Aregoland Desktop (bei Desktop-Änderung)
 #
 # Mechanik (bewusst schlank — kein doppelter Build-Code):
 #   1. Trigger: Push auf `main`, der `desktop/**` berührt.
-#   2. Liest die Version aus tauri.conf.json -> Tag `desktop-v<version>`.
-#   3. Existiert für diese Version schon ein Forgejo-Release (Push OHNE
-#      Versions-Bump, z.B. reine Doku-Änderung), passiert NICHTS — „nur wenn
-#      etwas geändert werden muss".
-#   4. Ist die Version neu, ruft er denselben Build wie ein Tag-Release:
-#      `desktop/release.sh <tag>`. Das Skript baut, signiert und legt das
-#      Forgejo-Release (samt Tag) über die Forgejo-API an. Es braucht nur den
-#      API-Token aus `secrets/forgejo.env` auf dem Server — keinen Git-Push.
+#   2. Liest je Fassung die Zahl aus `versions.json` -> Tags `windows-v<n>`
+#      bzw. `linux-v<n>`. Jede Fassung zählt für sich (Deckblatt 1003): der
+#      Developer hebt in versions.json genau die Zahl der Fassung, für die es
+#      etwas Neues gibt.
+#   3. Existiert für diese Zahl schon ein Forgejo-Release (Push OHNE
+#      Versions-Bump, z.B. reine Doku-Änderung), passiert für diese Fassung
+#      NICHTS — „nur wenn etwas geändert werden muss".
+#   4. Gebaut werden nur die Fassungen, deren Release noch fehlt:
+#      `DESKTOP_PLATFORMS=<liste> desktop/release.sh`. Das Skript baut,
+#      signiert und legt pro Fassung das Forgejo-Release (samt Tag) über die
+#      Forgejo-API an. Es braucht nur den API-Token aus `secrets/forgejo.env`
+#      auf dem Server — keinen Git-Push.
 #
-# Manuelle Tag-Releases (`desktop-v*`) laufen weiter über desktop-release.yml.
+# Manuelle Tag-Releases (`windows-v*`/`linux-v*`) laufen weiter über
+# desktop-release.yml.
 # Der Build läuft per SSH auf dem BAU-SERVER (Toolchain dort vorinstalliert,
 # Signier-Schlüssel + Forgejo-Token liegen server-seitig in secrets/).
 #
@@ -29,6 +34,10 @@ on:
     branches: [main]
     paths:
       - 'desktop/**'
+      # Die Zahl jeder Fassung steht seit Deckblatt 1003 hier, nicht mehr in
+      # tauri.conf.json. Ohne diesen Pfad löste ein reiner Versions-Bump gar
+      # keinen Bau mehr aus.
+      - 'versions.json'
 
 jobs:
   auto-build:
@@ -87,21 +96,39 @@ jobs:
               cd /root/Aregoland
               timeout 300 git fetch origin --tags --quiet
               timeout 300 git reset --hard ${{ github.sha }}
-              VER=$(grep -m1 "\"version\"" desktop/src-tauri/tauri.conf.json \
-                    | sed -E "s/.*: *\"([^\"]+)\".*/\1/")
-              [ -n "$VER" ] || { echo "[auto-build] Version nicht gefunden in tauri.conf.json"; exit 1; }
-              TAG="desktop-v$VER"
               set -a; . secrets/forgejo.env; set +a
-              CODE=$(curl -sk --max-time 60 -o /dev/null -w "%{http_code}" \
-                -H "Authorization: token $FORGEJO_TOKEN" \
-                "$FORGEJO_BASE/api/v1/repos/$FORGEJO_REPO/releases/tags/$TAG")
-              if [ "$CODE" = "200" ]; then
-                echo "[auto-build] Release $TAG existiert bereits — keine Versionsänderung, kein Build."
+              # Je Fassung prüfen, ob ihre Zahl schon veröffentlicht ist. Nur
+              # die fehlenden bauen — sonst zöge eine Windows-Änderung eine
+              # Linux-Version mit hoch, die es als Linux-Bau nie gab.
+              release_exists() {   # $1 = Tag
+                [ "$(curl -sk --max-time 60 -o /dev/null -w "%{http_code}" \
+                  -H "Authorization: token $FORGEJO_TOKEN" \
+                  "$FORGEJO_BASE/api/v1/repos/$FORGEJO_REPO/releases/tags/$1")" = "200" ]
+              }
+              PLATS=""
+              for p in windows linux; do
+                VER=$(jq -r --arg p "$p" ".[\$p] // empty" versions.json)
+                [ -n "$VER" ] || { echo "[auto-build] versions.json: .$p fehlt"; exit 1; }
+                if release_exists "$p-v$VER"; then
+                  echo "[auto-build] $p-v$VER existiert bereits — für $p nichts zu tun."
+                # Der abgeloeste Sammel-Tag zaehlt mit: `desktop-v0.0.47` IST die
+                # veroeffentlichte 0.0.47 von Windows UND Linux. Ohne diese Zeile
+                # baute der erste Lauf nach der Umstellung beide Fassungen unter
+                # einer Nummer neu, die es laengst gibt.
+                elif release_exists "desktop-v$VER"; then
+                  echo "[auto-build] $p $VER ist als desktop-v$VER veroeffentlicht (altes Sammel-Schema) — nichts zu tun."
+                else
+                  echo "[auto-build] $p-v$VER fehlt — $p wird gebaut."
+                  PLATS="$PLATS${PLATS:+,}$p"
+                fi
+              done
+              if [ -z "$PLATS" ]; then
+                echo "[auto-build] Keine Fassung mit neuer Zahl — kein Build."
                 exit 0
               fi
-              echo "[auto-build] Neue Desktop-Version $VER — baue Release $TAG…"
+              echo "[auto-build] Baue: $PLATS"
               rc=0
-              DESKTOP_PLATFORMS=windows,linux timeout -k 60s 1800s ./desktop/release.sh "$TAG" || rc=$?
+              DESKTOP_PLATFORMS="$PLATS" timeout -k 60s 1800s ./desktop/release.sh || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
                 echo "[build-timeout] Desktop-Auto-Bau lief ueber 1800s ohne Ende und wurde abgebrochen."
                 echo "[build-timeout] Das ist KEIN Bau-Fehler — es hat sich etwas aufgehaengt."

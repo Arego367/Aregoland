@@ -5,8 +5,12 @@ name: Build Aregoland Desktop (Linux + Windows)
 # cargo-xwin-Cross-Compile aus Linux).
 #
 # Trigger:
-#   - workflow_dispatch  (manuell aus der Forgejo-UI)
-#   - push auf tags desktop-v*
+#   - workflow_dispatch  (manuell aus der Forgejo-UI — baut beide Fassungen)
+#   - push auf tags windows-v* / linux-v*
+#
+# Jede Fassung zählt für sich (Deckblatt 1003): Windows und Linux haben eigene
+# Zahlen in versions.json, eigene Tags und eigene Releases. Der Tag sagt darum,
+# WELCHE Fassung gebaut wird — ein `windows-v…`-Tag baut nur Windows.
 #
 # Pattern wie android-tauri-release.yml: Action-Runner ist nur SSH-Proxy, der
 # eigentliche Build läuft auf dem BAU-SERVER (Rust-Toolchain, Tauri-CLI,
@@ -21,7 +25,8 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - 'desktop-v*'
+      - 'windows-v*'
+      - 'linux-v*'
 
 jobs:
   build-release:
@@ -76,8 +81,17 @@ jobs:
               cd /root/Aregoland
               timeout 300 git fetch origin --tags
               timeout 300 git reset --hard ${{ github.sha }}
+              # Fassung aus dem Tag ableiten. Bei workflow_dispatch ist der Ref
+              # ein Branch-Name — dann beide bauen (jede mit ihrer eigenen Zahl
+              # aus versions.json).
+              case "${{ github.ref_name }}" in
+                windows-v*) PLATS=windows ;;
+                linux-v*)   PLATS=linux ;;
+                *)          PLATS=windows,linux ;;
+              esac
+              echo "[desktop-release] Fassung(en) aus Ref \"${{ github.ref_name }}\": $PLATS"
               rc=0
-              DESKTOP_PLATFORMS=windows,linux timeout -k 60s 1800s ./desktop/release.sh "${{ github.ref_name }}" || rc=$?
+              DESKTOP_PLATFORMS="$PLATS" timeout -k 60s 1800s ./desktop/release.sh || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
                 echo "[build-timeout] Desktop-Bau lief ueber 1800s ohne Ende und wurde abgebrochen."
                 echo "[build-timeout] Das ist KEIN Bau-Fehler — es hat sich etwas aufgehaengt."

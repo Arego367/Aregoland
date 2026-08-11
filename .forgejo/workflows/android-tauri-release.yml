@@ -9,7 +9,7 @@ name: Build Aregoland Android (Tauri)
 #
 # Trigger:
 #   - workflow_dispatch        (manuell aus der Forgejo-UI, mit version_code-Eingabe)
-#   - push auf tags android-tauri-v*
+#   - push auf tags android-v*
 #
 # Pattern wie desktop-release.yml: Action-Runner ist nur SSH-Proxy, der Build
 # läuft auf dem BAU-SERVER (Rust-Android-Toolchain, NDK, cargo-tauri,
@@ -31,7 +31,7 @@ on:
         default: '620'
   push:
     tags:
-      - 'android-tauri-v*'
+      - 'android-v*'
 
 # Android-Builds (Gradle/Keystore) strikt serialisieren.
 concurrency:
