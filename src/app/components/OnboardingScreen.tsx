@@ -38,11 +38,21 @@ import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-conse
 /**
  * Türen-Onboarding (Aufgabe 441h, schlank gemacht mit 1056m).
  *
- * Erster Eindruck der App. **Er ist keine Schranke mehr.** Aras hat den Weg
- * durchgespielt und gekürzt: „Ich wollte auch gar keine Sperre von Anfang an
- * haben, ein Nutzer darf reingehen aber eben mit FSK 0 Konto, so wie mit
- * funktionierendem EUDI wäre das." Übrig sind zwei Griffe: der Datenschutz-Haken
- * (den schreibt die DSGVO vor, nicht wir) und ein Tipp auf einen der vier Wege.
+ * Erster Eindruck der App. **Er ist keine Schranke mehr — und kein Text-Berg.**
+ * 1056x: Auf dem Bildschirm stehen nur noch die Überschrift und die vier
+ * Karten-Titel. Aras: „Das sind tonnen weiß Text was erklärt es genau, brauchen
+ * wir nicht. Reicht nur diesen Überschrift, Nutzer sind keine Idioten das es
+ * solche Erklärungen brauchen würde." Wer doch eine Erklärung sucht, findet alle
+ * vier Wege ausführlich in der Bedienung; und was wirklich zu tun ist, sagt
+ * ohnehin erst der Schritt NACH dem Tippen (der Scanner nennt den Code).
+ * Für Screenreader trägt der Titel den Namen der Karte allein — an den
+ * Beschreibungen hing kein `aria-label`/`aria-describedby` (geprüft, R5).
+ *
+ * 1056m davor: Aras hat den Weg durchgespielt und gekürzt — „Ich wollte auch gar
+ * keine Sperre von Anfang an haben, ein Nutzer darf reingehen aber eben mit FSK 0
+ * Konto, so wie mit funktionierendem EUDI wäre das." Übrig sind zwei Griffe: der
+ * Datenschutz-Haken (den schreibt die DSGVO vor, nicht wir) und ein Tipp auf
+ * einen der vier Wege.
  *
  *  - Tür A „Eigenes Konto einrichten" → EIN Tipp. Legt still den Konto-Anker und
  *    das Konto-Geheimnis an, dann ist der Mensch drin — auf FSK 0. Kein Name
@@ -456,7 +466,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
               <Sparkles size={30} aria-hidden="true" />
             </div>
             <h1 className="text-2xl font-bold text-fg">{t("onboarding.welcomeTitle")}</h1>
-            <p className="text-fg-muted text-sm leading-relaxed">{t("onboarding.welcomeBody")}</p>
           </div>
 
           {/* ── Datenschutz-Tor: erst lesen + zustimmen, dann die Türen ── */}
@@ -515,7 +524,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </span>
                 <span className="flex-1">
                   <span className="block font-semibold text-fg">{t("onboarding.doorEudiTitle")}</span>
-                  <span className="block text-sm text-fg-muted mt-0.5">{t("onboarding.doorEudiDesc")}</span>
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
@@ -530,7 +538,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </span>
                 <span className="flex-1">
                   <span className="block font-semibold text-fg">{t("onboarding.doorGuardianTitle")}</span>
-                  <span className="block text-sm text-fg-muted mt-0.5">{t("onboarding.doorGuardianDesc")}</span>
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
@@ -545,7 +552,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </span>
                 <span className="flex-1">
                   <span className="block font-semibold text-fg">{t("onboarding.doorDeviceTitle")}</span>
-                  <span className="block text-sm text-fg-muted mt-0.5">{t("onboarding.doorDeviceDesc")}</span>
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
@@ -562,7 +568,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </span>
                 <span className="flex-1">
                   <span className="block font-semibold text-fg">{t("onboarding.doorRecoverTitle")}</span>
-                  <span className="block text-sm text-fg-muted mt-0.5">{t("onboarding.doorRecoverDesc")}</span>
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>

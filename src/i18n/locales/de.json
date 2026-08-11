@@ -94,19 +94,16 @@
   },
   "onboarding": {
     "welcomeTitle": "Willkommen bei Aregoland",
-    "welcomeBody": "Schön, dass du da bist! Wähle, wie es losgeht. Jeder Weg dauert nur einen Moment.",
     "consentReadLink": "Datenschutzerklärung lesen",
     "consentCheckbox": "Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.",
     "consentContinue": "Weiter",
     "policyTitle": "Datenschutzerklärung",
     "doorEudiTitle": "Eigenes Konto einrichten",
     "doorGuardianTitle": "Dieses Gerät gehört einem Kind",
-    "doorGuardianDesc": "Einen Verwalter (z.B. ein Elternteil) hinzufügen. Du scannst den Code vom Gerät des Verwalters.",
     "backToChoice": "Zurück zur Auswahl",
     "guardianScanHint": "Bitte deinen Verwalter, auf seinem Gerät den Verknüpfungs-Code zu öffnen, und scanne ihn hier.",
     "guardianScanBtn": "Code scannen",
     "doorDeviceTitle": "Dieses Gerät einem Konto zuordnen",
-    "doorDeviceDesc": "Das Konto gibt es schon auf einem anderen Gerät? Zeig hier einen Code und scanne ihn dort — dann gehört dieses Gerät dazu. So richtet auch ein Elternteil das neue Handy seines Kindes ein.",
     "deviceShowHint": "Scanne diesen Code mit dem anderen Gerät — bei deinem eigenen Konto über „Mein Konto → QR-Code → Scannen“ oder die Geräte-Liste, als Elternteil über „Kreis → Kind → Verwalten → Geräte“.",
     "deviceQrAlt": "QR-Code dieses Geräts zum Zuordnen zu einem Konto",
     "deviceWaiting": "Warte auf das andere Gerät … Sobald es den Code gescannt hat, geht es hier automatisch weiter.",
@@ -118,7 +115,6 @@
     "deviceConfirmLater": "Später bestätigen",
     "deviceConfirmFailed": "Bestätigen hat gerade nicht geklappt — du kannst es später in den Einstellungen nachholen. Die App startet jetzt neu.",
     "doorRecoverTitle": "Konto zurückholen",
-    "doorRecoverDesc": "Dein einziges Gerät ist weg und du hast kein zweites zum Scannen? Mit deinem EUDI-Nachweis holst du dein Konto zurück.",
     "recoverSubtitle": "Nachweis eintippen, Konto zurückholen",
     "recoverHint": "Dein Nest hat deinen Konto-Schlüssel verschlossen aufbewahrt. Nur dein EUDI-Nachweis öffnet ihn — auch dein Nest kann das nicht. Deshalb brauchst du beides: den Nachweis und die Adresse deines Nests.",
     "recoverProofLabel": "Dein EUDI-Nachweis",
@@ -136,8 +132,7 @@
     "recoverErrNoVault": "Auf diesem Nest liegt keine Konto-Rettung. Sie muss vorher auf einem Gerät hinterlegt worden sein (Wolke → Geräte → Konto-Rettung).",
     "recoverErrDenied": "Dieser Nachweis passt nicht zu der Rettung auf diesem Nest. Bitte prüf ihn Zeichen für Zeichen.",
     "recoverErrAccountGone": "Der Tresor ging auf, aber dein Konto war nicht erreichbar. Prüf deine Internet-Verbindung und versuch es noch einmal. Klappt es weiter nicht, melde dich beim Support.",
-    "recoverErrGeneric": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
-    "doorEudiDesc": "Ein Tipp — und du bist drin."
+    "recoverErrGeneric": "Das hat nicht geklappt. Bitte versuche es noch einmal."
   },
   "dashboard": {
     "calendar": "Alltag",
