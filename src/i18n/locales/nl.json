@@ -4607,9 +4607,7 @@
     "addContactTitle": "Beveiligd account",
     "addContactBlocked": "Nieuwe contacten kan alleen je voogd voor je toevoegen. Vraag hem of haar om het contact voor je vrij te geven."
   },
-  "verifyWall": {
-    "socialBlocked": "Bevestig eerst je account — dan kun je contacten toevoegen, zoeken en je aansluiten bij huizen."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Even pingen",

@@ -4622,9 +4622,7 @@
     "addContactTitle": "Kont protett",
     "addContactBlocked": "Kuntatti ġodda jista’ jżidhomlok biss il-kustodju tiegħek. Itolbu japprovalek il-kuntatt."
   },
-  "verifyWall": {
-    "socialBlocked": "L-ewwel ikkonferma l-kont tiegħek — imbagħad tista’ żżid kuntatti, tfittex u tissieħeb fi spazji."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Tfakkira qasira",

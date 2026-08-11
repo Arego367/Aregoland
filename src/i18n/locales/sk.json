@@ -4607,9 +4607,7 @@
     "addContactTitle": "Chránený účet",
     "addContactBlocked": "Nové kontakty môže za teba pridať iba tvoj opatrovník. Popros ho, aby ti kontakt povolil."
   },
-  "verifyWall": {
-    "socialBlocked": "Najprv potvrď svoj účet — potom budeš môcť pridávať kontakty, vyhľadávať a vstupovať do domov."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Malá pripomienka",

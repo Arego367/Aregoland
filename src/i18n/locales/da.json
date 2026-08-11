@@ -4607,9 +4607,7 @@
     "addContactTitle": "Beskyttet konto",
     "addContactBlocked": "Kun din værge kan tilføje nye kontakter for dig. Bed din værge om at frigive kontakten for dig."
   },
-  "verifyWall": {
-    "socialBlocked": "Bekræft først din konto — så kan du tilføje kontakter, søge og deltage i huse."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Et lille puf",

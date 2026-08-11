@@ -428,7 +428,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   const handleAddContact = async () => {
     if (!identity || scanResult?.type !== "contact") return;
     if (isChildLocked()) { setScanError(t('childLock.addContactBlocked')); return; }
-    if (isAccountUnverified()) { setScanError(t('verifyWall.socialBlocked')); return; }
+    if (isAccountUnverified()) { setScanError(t('verifyWall.socialBlockedHint')); return; }
     const p = scanResult.payload;
     if (Date.now() > p.exp) { setScanError(t('addContact.codeExpired')); return; }
     if (isNonceUsed(p.n)) { setScanError(t('addContact.codeUsed')); return; }

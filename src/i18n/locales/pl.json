@@ -4607,9 +4607,7 @@
     "addContactTitle": "Konto chronione",
     "addContactBlocked": "Nowe kontakty może dodawać dla Ciebie tylko Twój opiekun. Poproś go, aby odblokował dla Ciebie ten kontakt."
   },
-  "verifyWall": {
-    "socialBlocked": "Najpierw potwierdź swoje konto — wtedy będziesz mógł dodawać kontakty, wyszukiwać i dołączać do domów."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Krótki ping",

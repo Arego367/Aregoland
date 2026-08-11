@@ -4611,9 +4611,7 @@
     "addContactTitle": "Aizsargāts konts",
     "addContactBlocked": "Jaunus kontaktus tev var pievienot tikai tavs aizbildnis. Lūdz viņam atbloķēt šo kontaktu."
   },
-  "verifyWall": {
-    "socialBlocked": "Vispirms apstiprini savu kontu — tad varēsi pievienot kontaktus, meklēt un pievienoties mājām."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Mazs pamudinājums",

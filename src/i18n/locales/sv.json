@@ -4607,9 +4607,7 @@
     "addContactTitle": "Skyddat konto",
     "addContactBlocked": "Nya kontakter kan bara din vårdnadshavare lägga till åt dig. Be din vårdnadshavare att låsa upp kontakten åt dig."
   },
-  "verifyWall": {
-    "socialBlocked": "Bekräfta ditt konto först — sedan kan du lägga till kontakter, söka och gå med i hus."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Liten påminnelse",

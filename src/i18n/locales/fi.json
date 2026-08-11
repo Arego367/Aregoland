@@ -4622,9 +4622,7 @@
     "addContactTitle": "Suojattu tili",
     "addContactBlocked": "Uusia yhteystietoja voi lisätä puolestasi vain huoltajasi. Pyydä häntä avaamaan yhteystieto sinulle."
   },
-  "verifyWall": {
-    "socialBlocked": "Vahvista tilisi ensin — sitten voit lisätä yhteystietoja, hakea ja liittyä tiloihin."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Pieni muistutus",

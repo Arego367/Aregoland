@@ -79,6 +79,9 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
 
   // 997b: „AL-ID melden" im Profil legt den fertigen Text als Entwurf ab und
   // schickt den Nutzer hierher — gleiche Deep-Link-Mechanik wie Notfall/Anliegen.
+  // 1056n: Der Hinweis an der FSK-0-Mauer (`VerifyWallNotice`) nutzt DENSELBEN
+  // Weg — er ist die Gegenstelle, die dem früheren Warte-Bildschirm fehlte: was
+  // hier geschrieben wird, landet als Ticket bei uns.
   // Ein neues Anliegen wird bewusst NICHT von selbst abgeschickt: der Nutzer soll
   // sehen, was rausgeht, und ergänzen können. Immer das jüngste Anliegen
   // (kein `supportInitialIssue`) — der Entwurf trägt den Inhalt.

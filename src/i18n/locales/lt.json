@@ -4611,9 +4611,7 @@
     "addContactTitle": "Apsaugota paskyra",
     "addContactBlocked": "Naujus kontaktus jums gali pridėti tik jūsų globėjas. Paprašykite jo atrakinti kontaktą jums."
   },
-  "verifyWall": {
-    "socialBlocked": "Pirmiausia patvirtinkite savo paskyrą — tada galėsite pridėti kontaktus, ieškoti ir prisijungti prie erdvių."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Trumpas priminimas",

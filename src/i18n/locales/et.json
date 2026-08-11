@@ -4614,9 +4614,7 @@
     "addContactTitle": "Kaitstud konto",
     "addContactBlocked": "Uusi kontakte saab sinu jaoks lisada ainult sinu eestkostja. Palu tal see kontakt sinu jaoks avada."
   },
-  "verifyWall": {
-    "socialBlocked": "Kinnita kõigepealt oma konto — siis saad kontakte lisada, otsida ja majadega liituda."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Väike meeldetuletus",

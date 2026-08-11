@@ -2316,8 +2316,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // setzen und als „erledigt" (true) zurückgeben, damit der Aufrufer nicht die
     // generische „Code ungültig"-Meldung drüberschreibt.
     if (isAccountUnverified()) {
-      setInviteScanError(t('verifyWall.socialBlocked'));
-      onShowToast?.(t('verifyWall.socialBlocked'), 'warning');
+      setInviteScanError(t('verifyWall.socialBlockedHint'));
+      onShowToast?.(t('verifyWall.socialBlockedHint'), 'warning');
       return true;
     }
     const redeemed = await redeemInviteCode(code);

@@ -9,6 +9,7 @@ import {
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import CollapsibleSection from './CollapsibleSection';
 import SectionTile from './SectionTile';
+import VerifyWallNotice from './VerifyWallNotice';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
 import { ensureContactChat } from '@/app/lib/contact-link';
@@ -617,6 +618,12 @@ export function AddContactScreen({
           // Standard-Spalte (0.1.50) — vorher `max-w-xl`, das war 64 px breiter
           // als jede Nachbarseite bei gleichem Rand.
           <div className="max-w-lg mx-auto space-y-3">
+            {/* 1056n: Steht das Konto auf FSK 0, sind die drei Karten darunter
+                wirkungslos — der Hinweis sagt in einem Satz, was fehlt, nennt die
+                Kennung und führt mit einem Tipp in den Support-Chat. Er rendert
+                sich selbst weg, sobald eine Stufe da ist. */}
+            <VerifyWallNotice onOpenHelp={onOpenHelp} />
+
             {/* + Kontakt — Code/QR von jemandem einlesen */}
             <CollapsibleSection
               variant="card"

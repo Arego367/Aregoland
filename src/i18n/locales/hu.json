@@ -4622,9 +4622,7 @@
     "addContactTitle": "Védett fiók",
     "addContactBlocked": "Új névjegyet csak a gondviselőd adhat hozzá helyetted. Kérd meg, hogy engedélyezze neked ezt a névjegyet."
   },
-  "verifyWall": {
-    "socialBlocked": "Először erősítsd meg a fiókodat — utána tudsz névjegyeket hozzáadni, keresni és terekhez csatlakozni."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Gyors emlékeztető",

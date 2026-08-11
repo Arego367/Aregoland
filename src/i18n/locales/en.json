@@ -4687,9 +4687,7 @@
     "addContactTitle": "Protected account",
     "addContactBlocked": "Only your guardian can add new contacts for you. Ask them to unlock the contact for you."
   },
-  "verifyWall": {
-    "socialBlocked": "Confirm your account first — then you can add contacts, search, and join Spaces."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Quick nudge",

@@ -4607,9 +4607,7 @@
     "addContactTitle": "Zaštićen račun",
     "addContactBlocked": "Nove kontakte može dodati samo tvoj skrbnik. Zamoli ga da ti otključa kontakt."
   },
-  "verifyWall": {
-    "socialBlocked": "Prvo potvrdi svoj račun — zatim moći ćeš dodavati kontakte, pretraživati i pridruživati se kućama."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Mali podsjetnik",

@@ -2110,17 +2110,27 @@ PLAYWRIGHT_TESTS=(
   #    Dev-Server weiter und wird dort zum 404.
   # ───────────────────────────────────────────────────────────────────────────
   tests/console-errors.spec.ts
-  # ANMELDEN — der Erst-Start, wie ihn ein FREMDER sieht (896): Datenschutz-Tor,
-  # Tuer-Wahl, Konto anlegen. Zwei Stolpersteine sassen genau hier, und beide sieht
-  # man nur von aussen: die Identitaet entsteht still ohne Namen (jeder Kontakt sah
-  # eine Hex-Kennung statt eines Menschen — Nutzer-Befund in Support-Ticket #89),
-  # und die Tuer dahin hiess „Mit EUDI bestaetigen", also nach einer Voraussetzung,
-  # die in der Testphase niemand hat. Der Test laeuft ueber die ECHTE App mit
-  # frischem Profil, nie ueber von Hand gesetzte Schluessel — sonst pruefte er einen
-  # Zustand, den nur er selbst herstellt, und haette die Luecke nie bemerkt.
-  # Gegenproben stehen im Kopf der Datei (drei, jede einzeln rot gesehen).
-  # Ohne WebRTC → ~9 s.
+  # ANMELDEN — der Erst-Start, wie ihn ein FREMDER sieht (896, neu gefasst 1056m):
+  # Datenschutz-Haken, ein Tipp auf die Tuer, drin. Aras hat den Weg selbst
+  # durchgespielt und gekuerzt — „ein Nutzer darf reingehen aber eben mit FSK 0
+  # Konto". Der Test haelt fest, dass der Weg kurz bleibt (kein Namensfeld, keine
+  # Alters-Pillen), dass das Konto danach auf FSK 0 steht und der Mensch TROTZDEM
+  # drin ist, und dass die Tuer-Auswahl nach einem Neustart nicht wiederkommt.
+  # Er laeuft ueber die ECHTE App mit frischem Profil, nie ueber von Hand gesetzte
+  # Schluessel — sonst pruefte er einen Zustand, den nur er selbst herstellt.
+  # Gegenproben stehen im Kopf der Datei, dazu die Falle, die dabei auffiel: eine
+  # Abwesenheits-Pruefung direkt nach `reload()` ist TRIVIAL erfuellt (leeres DOM)
+  # und laesst kaputten Quelltext gruen durch. Ohne WebRTC → ~12 s.
   tests/onboarding-first-run.spec.ts
+  # FSK-0-MAUER — der Ausgang (1056n). Seit jeder mit FSK 0 hereinkommt, stoesst er
+  # irgendwann an die Mauer vor den sozialen Aktionen. Ohne Wegweiser waere das nur
+  # die alte Sackgasse an spaeterer Stelle (Aras: „warten auf NICHTS, weil keiner
+  # bekommt Info das da einer online ist"). Geprueft: an der Mauer steht ein Satz,
+  # die eigene Kennung steht dabei, und der Knopf fuehrt WIRKLICH in den
+  # Support-Chat — der Hilfe-Bereich darf fuer ein FSK-0-Konto also nicht zu sein.
+  # Dazu die Gegenrichtung: der Hinweis verschwindet, sobald eine Stufe da ist.
+  # Ohne WebRTC → ~10 s.
+  tests/fsk0-wall-way-out.spec.ts
   # KINDERSCHUTZ — der Verwalter-Schalter „Anrufe" auf der GERAETE-Seite: kommt die
   # Zustellung am Gate an, sperrt sie den ausgehenden 1:1-Anruf, und laesst sie
   # Erwachsene in Ruhe. Ohne WebRTC → ~10 s, deterministisch. Aufgenommen auf

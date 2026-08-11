@@ -4607,9 +4607,7 @@
     "addContactTitle": "Beskyttet konto",
     "addContactBlocked": "Bare vergen din kan legge til nye kontakter for deg. Be vergen din om å låse opp kontakten for deg."
   },
-  "verifyWall": {
-    "socialBlocked": "Bekreft kontoen din først — deretter kan du legge til kontakter, søke og bli med i hus."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Liten påminnelse",

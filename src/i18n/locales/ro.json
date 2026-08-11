@@ -5325,9 +5325,7 @@
     "addContactTitle": "Cont protejat",
     "addContactBlocked": "Doar tutorele tău poate adăuga contacte noi pentru tine. Roagă-l să deblocheze contactul pentru tine."
   },
-  "verifyWall": {
-    "socialBlocked": "Confirmă mai întâi contul tău — apoi poți adăuga contacte, căuta și te poți alătura spațiilor."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Un mic ghiont",

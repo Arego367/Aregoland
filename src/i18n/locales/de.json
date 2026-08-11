@@ -5456,7 +5456,10 @@
     "addContactBlocked": "Neue Kontakte kann nur dein Verwalter für dich hinzufügen. Bitte ihn, den Kontakt für dich freizuschalten."
   },
   "verifyWall": {
-    "socialBlocked": "Bestätige zuerst dein Konto — dann kannst du Kontakte hinzufügen, suchen und Häusern beitreten."
+    "socialBlocked": "Dafür müssen wir einmal dein Alter prüfen — du zeigst uns deinen Nachweis, abgeben musst du nichts.",
+    "yourId": "Nenn uns dabei diese Nummer:",
+    "askUs": "Uns schreiben",
+    "socialBlockedHint": "Dafür müssen wir einmal dein Alter prüfen — du zeigst uns deinen Nachweis, abgeben musst du nichts. Schreib uns über Hilfe → Support-Chat."
   },
   "tasks": {
     "nudge": {

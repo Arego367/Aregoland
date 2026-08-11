@@ -4622,9 +4622,7 @@
     "addContactTitle": "Account protetto",
     "addContactBlocked": "Solo il tuo tutore può aggiungere nuovi contatti per te. Chiedigli di abilitare il contatto per te."
   },
-  "verifyWall": {
-    "socialBlocked": "Conferma prima il tuo account — poi potrai aggiungere contatti, cercare ed entrare negli spazi."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Promemoria veloce",

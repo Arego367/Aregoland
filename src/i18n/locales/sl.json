@@ -4607,9 +4607,7 @@
     "addContactTitle": "Zaščiten račun",
     "addContactBlocked": "Nove stike lahko zate doda samo tvoj skrbnik. Prosi ga, naj stik zate odblokira."
   },
-  "verifyWall": {
-    "socialBlocked": "Najprej potrdi svoj račun — nato lahko dodajaš stike, iščeš in se pridružuješ hišam."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Kratko opozorilo",

@@ -4622,9 +4622,7 @@
     "addContactTitle": "Compte protégé",
     "addContactBlocked": "Seul ton tuteur peut ajouter de nouveaux contacts pour toi. Demande-lui de débloquer le contact pour toi."
   },
-  "verifyWall": {
-    "socialBlocked": "Confirme d'abord ton compte — ensuite, tu pourras ajouter des contacts, faire des recherches et rejoindre des espaces."
-  },
+  "verifyWall": {},
   "tasks": {
     "nudge": {
       "title1": "Petit rappel",
