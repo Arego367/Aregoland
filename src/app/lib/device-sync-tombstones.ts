@@ -131,12 +131,30 @@ export function exportTombstones(pots: string[]): TombstoneBundle {
  * jüngeren Zeitpunkt anheben). Meldet pro Topf die IDs, deren Notiz neu oder
  * angehoben wurde — der Aufrufer prüft damit, welche lokalen Einträge jetzt zu
  * entfernen sind.
+ *
+ * `allowedPots` grenzt die Übernahme auf die eigenen Töpfe des Aufrufers ein —
+ * das Gegenstück zu {@link exportTombstones} auf der Sende-Seite. Notizen für
+ * jeden anderen Topf werden verworfen (944a): ein Schnappschuss aus EINER
+ * Domäne (z.B. der Haus-Wolke-Index) darf sonst in einer FREMDEN Domäne
+ * (Kalender, Aufgaben) löschen lassen, weil das Bündel nach Topf gegliedert ist
+ * und der Absender die Topf-Namen selbst schreibt. Die erlaubte Liste gehört
+ * darum fest in den Code des Aufrufers, nie ins Paket.
+ *
+ * Ohne Angabe wird jeder Topf übernommen. Das ist NUR für den Abgleich zwischen
+ * den EIGENEN Geräten eines Nutzers zulässig (`sync-engine`), wo alle Töpfe
+ * demselben Nutzer gehören — nie für eine Domäne, in der fremde Absender
+ * schicken.
  */
-export function mergeTombstones(incoming: TombstoneBundle | undefined): TombstoneBundle {
+export function mergeTombstones(
+  incoming: TombstoneBundle | undefined,
+  allowedPots?: readonly string[],
+): TombstoneBundle {
   if (!incoming || typeof incoming !== "object") return {};
+  const allowed = allowedPots ? new Set(allowedPots) : null;
   const bundle = readAll();
   const effective: TombstoneBundle = {};
   for (const [pot, set] of Object.entries(incoming)) {
+    if (allowed && !allowed.has(pot)) continue;   // fremder Bereich → verworfen
     if (!set || typeof set !== "object") continue;
     const local = (bundle[pot] ??= {});
     for (const [id, atRaw] of Object.entries(set)) {

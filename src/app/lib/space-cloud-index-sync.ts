@@ -182,6 +182,19 @@ const STORE: Record<SpaceIndexKind, StoreMeta> = {
 
 export const SPACE_INDEX_KINDS = Object.keys(STORE) as SpaceIndexKind[];
 const ALL_POTS = SPACE_INDEX_KINDS.map((k) => STORE[k].pot);
+const KNOWN_KINDS = new Set<string>(SPACE_INDEX_KINDS);
+
+/**
+ * 944a: True nur für die hier im Code festgelegten Record-Arten. Die Art aus dem
+ * Paket wählt den Speicher-Topf aus — ohne diese Schranke benennte der Absender
+ * den Topf selbst (`STORE['__proto__']` liefert das Prototyp-Objekt, `STORE[x]`
+ * einer unbekannten Art `undefined`, beides mit Müll-Schreibvorgängen bzw.
+ * einem stillen Abbruch der ganzen Nachricht als Folge). `Set.has` statt
+ * Objekt-Zugriff, damit `__proto__`/`constructor` nicht durchrutschen.
+ */
+function isKnownKind(kind: unknown): kind is SpaceIndexKind {
+  return typeof kind === 'string' && KNOWN_KINDS.has(kind);
+}
 
 // ── Transport-Nutzlast (reist über den Haus-Sync-Envelope) ───────────────────
 //
@@ -441,18 +454,20 @@ export function requestSpaceCloudIndex(spaceId: string): void {
  *  - add/update → LWW-Merge in die lokale Ablage
  *  - remove     → lokale Löschung + Lösch-Notiz
  *  - request    → mit einem Schnappschuss des Hauses an den Anfrager antworten
- *  - snapshot   → fremde Lösch-Notizen + Records per LWW mergen, verdeckte
- *                 lokale Einträge entfernen
+ *  - snapshot   → fremde Lösch-Notizen (nur für die eigenen Töpfe, 944a) +
+ *                 Records per LWW mergen, verdeckte lokale Einträge entfernen
  */
 export async function applyIncomingSpaceCloudIndex(message: SpaceCloudIndexMessage): Promise<void> {
   if (!message || !message.space_id) return;
   switch (message.op) {
     case 'add':
     case 'update': {
+      if (!isKnownKind(message.record_kind)) return;
       if (message.record) internalSaveSpaceRecord(message.record_kind, message.record);
       break;
     }
     case 'remove': {
+      if (!isKnownKind(message.record_kind)) return;
       if (message.record_id) {
         internalRemoveSpaceRecord(message.record_kind, message.record_id, Date.parse(message.ts) || Date.now());
       }
@@ -467,11 +482,21 @@ export async function applyIncomingSpaceCloudIndex(message: SpaceCloudIndexMessa
       break;
     }
     case 'snapshot': {
-      mergeTombstones(message.tombstones);
+      // 944a: Lösch-Notizen NUR für die eigenen Töpfe des Wolke-Index. Das
+      // Bündel ist nach Topf gegliedert und der Absender schreibt die
+      // Topf-Namen selbst — ohne diese Grenze könnte jedes Haus-Mitglied über
+      // einen Wolke-Schnappschuss in FREMDEN Bereichen (Kalender, Aufgaben)
+      // löschen lassen. Die erlaubten Töpfe stehen fest in `ALL_POTS`, sie
+      // kommen nie aus dem Paket.
+      mergeTombstones(message.tombstones, ALL_POTS);
+      const records: SpaceIndexSnapshotRecords =
+        message.records && typeof message.records === 'object' ? message.records : {};
       for (const kind of SPACE_INDEX_KINDS) {
-        const items = message.records[kind];
-        if (!items) continue;
-        for (const rec of items) internalSaveSpaceRecord(kind, rec);
+        const items = records[kind];
+        if (!Array.isArray(items)) continue;
+        for (const rec of items) {
+          if (rec && typeof rec === 'object') internalSaveSpaceRecord(kind, rec);
+        }
       }
       pruneTombstoned();
       break;

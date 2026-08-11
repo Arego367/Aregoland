@@ -552,6 +552,26 @@ SMOKE_TESTS=(
   tests/space-cloud-rejoin-key.smoke.mjs
   tests/space-cloud-upload-path.smoke.mjs
   tests/space-cloud-index-sync.smoke.mjs
+  # HAUS-WOLKE-INDEX — TOPF-GRENZE der Loesch-Notizen (944a). Der Schnappschuss
+  # traegt sein Loesch-Notiz-Buendel nach TOEPFEN gegliedert, und die Topf-Namen
+  # schreibt der ABSENDER. `mergeTombstones` uebernahm jeden davon: ein
+  # Haus-Mitglied konnte in einen Wolke-Schnappschuss Notizen fuer `cal_event`
+  # oder `tasks` legen und beim Empfaenger raeumte `pruneTombstoned` danach in
+  # einem voellig FREMDEN Modul auf. Das faellt still aus — beim Betroffenen
+  # fehlen Termine/Aufgaben ohne jede Meldung, und nichts im Wolke-Modul sieht
+  # danach kaputt aus. Der Test faehrt den ECHTEN Modul-Code
+  # (space-cloud-index-sync.ts + device-sync-tombstones.ts): Fremd-Topf-Notiz
+  # verworfen (auch im gemischten Paket), eigene Notiz kommt weiter durch und
+  # verdeckt den lokalen Eintrag (370 bleibt heil), Records mergen weiter per
+  # LWW, die Record-Art aus dem Paket waehlt den Topf nicht frei, und der
+  # Abgleich zwischen den EIGENEN Geraeten bleibt ungefiltert (sonst braeche der
+  # Geraete-Sync mit).
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
+  # rot): Topf-Filter in `mergeTombstones` raus -> 5 rot; `isKnownKind`-Pruefung
+  # raus -> 3 rot (`STORE['cal_event'].pot` wirft und verschluckt die ganze
+  # Nachricht); Array-Pruefung der Nutzlast raus -> 1 rot; Objekt-Pruefung je
+  # Zeile raus -> 3 rot. Ohne Browser (~0,5 s), deterministisch.
+  tests/space-cloud-index-tombstones.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim
