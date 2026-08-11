@@ -22,27 +22,97 @@ import { cn } from "./ui/utils";
 // Bestandsdaten: gespeicherte Hex-Farben laufen über `toPaletteTone`
 // (`src/app/lib/palette-color.ts`) auf den nächstliegenden Ton.
 //
-// Abgrenzung: Die Grundfarbe der App selbst (Erscheinungsbild 2.4.35,
+// Zwei Varianten, beide freiwillig — ohne Angabe bleibt alles wie beschrieben:
+//
+// * `options` — ein EIGENER Ton-Satz statt der acht Palette-Töne. Gebraucht
+//   dort, wo die Wahl gar keine Palette-Töne sind: die fünf Hintergrund-/
+//   Text-Tönungen des Erscheinungsbilds (2.4.42) sind kein Palette-Ton, sie
+//   haben nur einen Farbton-Kanal und kaum Sättigung.
+// * `showLabels` — die Namen SICHTBAR unter den Fleck statt nur als
+//   Screenreader-Name. Wer Farben schlecht unterscheidet, liest die Wahl dann
+//   direkt ab, statt sie an der Position abzuzählen.
+//
+// Abgrenzung: Die Grundfarbe der App selbst (Erscheinungsbild 2.4.42,
 // Haus-Look) bleibt der eine freie Farbgriff — das ist NICHT dieser Baustein.
 
-interface ColorPickerProps {
-  value: PaletteTone;
-  onChange: (tone: PaletteTone) => void;
-  /** Screenreader-Name der Gruppe (Pflicht), z.B. „Farbe des Kalenders". */
+export interface ColorPickerOption<V extends string = string> {
+  /** Gespeicherter Wert dieses Flecks. */
+  value: V;
+  /**
+   * Lesbarer Name des Tons — Bild allein trägt nie die Bedeutung (0.3). Er ist
+   * der Screenreader-Name des Flecks und mit `showLabels` zusätzlich sichtbar.
+   * Der Text kommt vom **Aufrufer**: nur er kennt seinen eigenen Ton-Satz.
+   */
+  label: string;
+  /**
+   * Fleck-Farbe als fertiger CSS-Farbwert (`oklch(…)`, `#rrggbb`) — der
+   * eigene Ton-Satz hat keine Palette-Klasse.
+   *
+   * Sie darf nicht beliebig hell sein: auf dem Fleck steht das weiße Häkchen,
+   * und das braucht als grafisches Merkmal 3:1. Die Palette liegt bei
+   * `--icon-solid-l` = L 0.53 (Faktor 4,9); bei L 0.65 sind es noch 3,3 — alles
+   * darüber reißt die Grenze. Dunkler ist immer sicher.
+   */
+  color: string;
+}
+
+interface ColorPickerProps<V extends string> {
+  value: V;
+  onChange: (value: V) => void;
+  /**
+   * Screenreader-Name der Gruppe (Pflicht), z.B. „Farbe des Kalenders". Bleibt
+   * auch mit `showLabels` Pflicht: die sichtbaren Namen benennen die einzelnen
+   * Flecken, nicht die Reihe.
+   */
   ariaLabel: string;
+  /** Eigener Ton-Satz statt der acht Palette-Töne. */
+  options?: ColorPickerOption<V>[];
+  /** Namen sichtbar unter den Fleck stellen. */
+  showLabels?: boolean;
   className?: string;
 }
 
-export default function ColorPicker({ value, onChange, ariaLabel, className }: ColorPickerProps) {
+/** Ein Fleck der Reihe: Palette-Ton (Klasse) oder eigener Ton (CSS-Farbe). */
+interface Swatch<V extends string> {
+  value: V;
+  label: string;
+  solidClass?: string;
+  color?: string;
+}
+
+export default function ColorPicker<V extends string = PaletteTone>({
+  value,
+  onChange,
+  ariaLabel,
+  options,
+  showLabels = false,
+  className,
+}: ColorPickerProps<V>) {
   const { t } = useTranslation();
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const swatches: Swatch<V>[] = options
+    ? options.map((option) => ({ value: option.value, label: option.label, color: option.color }))
+    : PALETTE_TONES.map((tone) => ({
+        // Ohne eigenen Ton-Satz IST die Reihe die Palette — `V` ist dann der
+        // Ton-Typ des Aufrufers, und der ist `PaletteTone`.
+        value: tone as unknown as V,
+        label: t(PALETTE_NAME_KEYS[tone]),
+        solidClass: PALETTE_SOLID_CLASS[tone],
+      }));
+
+  const selectedIndex = swatches.findIndex((swatch) => swatch.value === value);
+  // Steht ein Wert im Speicher, den der übergebene Ton-Satz nicht (mehr) kennt,
+  // wäre sonst KEIN Fleck tabbar und die Gruppe mit der Tastatur gar nicht
+  // erreichbar. Dann führt der erste Fleck hinein — gewählt ist trotzdem keiner.
+  const tabbableIndex = selectedIndex >= 0 ? selectedIndex : 0;
 
   // Auswahl-Gruppe nach ARIA-Muster: nur der gewählte Kreis ist tabbar, die
   // Pfeiltasten wandern innerhalb der Gruppe (und wählen dabei mit) — sonst
   // müsste man sich mit acht Tab-Schlägen durch acht Farben schlagen.
   const move = (from: number, step: number) => {
-    const next = (from + step + PALETTE_TONES.length) % PALETTE_TONES.length;
-    onChange(PALETTE_TONES[next]);
+    const next = (from + step + swatches.length) % swatches.length;
+    onChange(swatches[next].value);
     buttons.current[next]?.focus();
   };
 
@@ -67,7 +137,7 @@ export default function ColorPicker({ value, onChange, ariaLabel, className }: C
         move(index, -index);
         break;
       case "End":
-        move(index, PALETTE_TONES.length - 1 - index);
+        move(index, swatches.length - 1 - index);
         break;
       default:
         return;
@@ -81,11 +151,11 @@ export default function ColorPicker({ value, onChange, ariaLabel, className }: C
       aria-label={ariaLabel}
       className={cn("flex flex-wrap items-center gap-1", className)}
     >
-      {PALETTE_TONES.map((tone, index) => {
-        const selected = tone === value;
+      {swatches.map((swatch, index) => {
+        const selected = index === selectedIndex;
         return (
           <button
-            key={tone}
+            key={swatch.value}
             ref={(el) => {
               buttons.current[index] = el;
             }}
@@ -93,30 +163,49 @@ export default function ColorPicker({ value, onChange, ariaLabel, className }: C
             role="radio"
             aria-checked={selected}
             // Der Name ist das Farbwort, nicht die Farbe — Farbe allein trägt
-            // nie die Bedeutung (0.3).
-            aria-label={t(PALETTE_NAME_KEYS[tone])}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(tone)}
+            // nie die Bedeutung (0.3). Steht er sichtbar unter dem Fleck, IST
+            // er schon der Name des Knopfes; ein zweiter hier daneben ließe die
+            // Sprachausgabe ihn doppelt lesen.
+            aria-label={showLabels ? undefined : swatch.label}
+            tabIndex={index === tabbableIndex ? 0 : -1}
+            onClick={() => onChange(swatch.value)}
             onKeyDown={(event) => onKeyDown(event, index)}
             className={cn(
-              "inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full transition-shadow",
+              "inline-flex items-center justify-center min-w-[44px] min-h-[44px] transition-shadow",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent",
               // Gewählt = Ring um den Kreis. Beim Fokus wechselt derselbe Ring
               // auf die Akzent-Rolle — so schlagen sich Auswahl und Fokus nicht.
               selected && "ring-2 ring-inset ring-fg",
+              // Mit sichtbarem Namen steht der Fleck über dem Wort, und der
+              // Ring umfasst beide — sonst zeigte er auf den Kreis allein und
+              // das Wort stünde außerhalb der Wahl.
+              showLabels ? "flex-col gap-1 rounded-2xl px-2 py-1" : "rounded-full",
             )}
           >
             <span
-              /* rollen-umbau: nicht anfassen — Palette-Kreis ist theme-fest, sein Häkchen bleibt weiss */
+              /* rollen-umbau: nicht anfassen — Farb-Kreis ist theme-fest, sein Häkchen bleibt weiss */
               className={cn(
                 "flex h-8 w-8 items-center justify-center rounded-full text-white",
-                PALETTE_SOLID_CLASS[tone],
+                swatch.solidClass,
               )}
+              style={swatch.color ? { backgroundColor: swatch.color } : undefined}
               aria-hidden="true"
             >
               {/* Das Häkchen ist das zweite, farbfreie Merkmal der Wahl (0.3). */}
               {selected && <Check size={16} strokeWidth={3} />}
             </span>
+            {showLabels && (
+              // `text-xs` statt einer festen Pixel-Größe: die Schrift der App
+              // ist rem-basiert, sonst bliebe der Name auf „Sehr groß" klein.
+              <span
+                className={cn(
+                  "text-xs leading-tight",
+                  selected ? "font-medium text-fg" : "text-fg-muted",
+                )}
+              >
+                {swatch.label}
+              </span>
+            )}
           </button>
         );
       })}

@@ -82,6 +82,20 @@ const ZEICHEN = [
   { key: '🎵', icon: '🎵', label: 'Musiknote' },
 ];
 
+/**
+ * Ein EIGENER Ton-Satz für die Farb-Auswahl (0.1.42) — die fünf Tönungen des
+ * Erscheinungsbilds. Sie sind bewusst kein Palette-Ton (kaum Sättigung), und
+ * ihr Name steht sichtbar unter dem Fleck. Ohne diesen zweiten Satz im
+ * Prüfstand prüfte der Test nur die acht festen Palette-Töne.
+ */
+const TOENUNGEN = [
+  { value: 'neutral', label: 'Neutral', color: 'oklch(0.6 0 0)' },
+  { value: 'blue', label: 'Blau', color: 'oklch(0.6 0.05 252)' },
+  { value: 'green', label: 'Grün', color: 'oklch(0.6 0.05 150)' },
+  { value: 'violet', label: 'Violett', color: 'oklch(0.6 0.05 300)' },
+  { value: 'warm', label: 'Warm', color: 'oklch(0.65 0.05 70)' },
+];
+
 const PATH = [
   { id: 'root', label: 'Wolke' },
   { id: 'a', label: 'Bilder' },
@@ -115,6 +129,7 @@ function Harness() {
   const [reiterSchmal, setReiterSchmal] = useState<string>('a');
   const [reiterVoll, setReiterVoll] = useState<string>('a');
   const [color, setColor] = useState<string>(toPaletteTone('#22c55e'));
+  const [toenung, setToenung] = useState<string>('neutral');
   const [icon, setIcon] = useState<string>('Newspaper');
   const [zeichen, setZeichen] = useState<string>('🏠');
   return React.createElement(
@@ -266,6 +281,37 @@ function Harness() {
           setColor(tone);
           fired.push(`farbe:${tone}`);
         },
+      }),
+    ),
+    // Zweite Reihe: EIGENER Ton-Satz + sichtbare Namen (0.1.42). Fünf statt
+    // acht Flecken — daran hängt, dass Pfeiltasten und Pos1/Ende wirklich am
+    // übergebenen Satz rechnen und nicht weiter an den acht Palette-Tönen.
+    React.createElement(
+      'div',
+      { key: 'colors-own', style: { width: 420, marginTop: 24 }, id: 'color-picker-own' },
+      React.createElement(ColorPicker, {
+        options: TOENUNGEN,
+        showLabels: true,
+        value: toenung,
+        ariaLabel: 'Hintergrund-Färbung',
+        onChange: (v: string) => {
+          setToenung(v);
+          fired.push(`toenung:${v}`);
+        },
+      }),
+    ),
+    // Dritte Reihe mit einem gespeicherten Wert, den der Satz NICHT kennt.
+    // Gewählt ist dann nichts — trotzdem muss ein Fleck in die Gruppe
+    // hineinführen, sonst ist sie mit der Tastatur gar nicht erreichbar.
+    React.createElement(
+      'div',
+      { key: 'colors-unknown', style: { width: 420, marginTop: 24 }, id: 'color-picker-unknown' },
+      React.createElement(ColorPicker, {
+        options: TOENUNGEN,
+        showLabels: true,
+        value: 'gibtsnichtmehr',
+        ariaLabel: 'Färbung der alten Einstellung',
+        onChange: (v: string) => fired.push(`alttoenung:${v}`),
       }),
     ),
     // ---- Symbol-Auswahl (0.1.47) ------------------------------------------

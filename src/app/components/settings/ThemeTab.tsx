@@ -3,6 +3,7 @@ import { useTranslation } from "@/i18n/react";
 import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle, LayoutGrid } from "lucide-react";
 import { QrCameraScanner } from "@/app/lib/qr-scanner";
 import CollapsibleSection from "../CollapsibleSection";
+import ColorPicker, { type ColorPickerOption } from "../ColorPicker";
 import SectionTile from "../SectionTile";
 import NoticeBox from "../NoticeBox";
 import RadioCardGroup from "../RadioCardGroup";
@@ -77,9 +78,12 @@ interface ThemeSettingsSectionsProps {
   onToggle: (key: string) => void;
 }
 
-// Repräsentative Swatch-Farbe (theme-unabhängig, nur zur Anzeige im Picker).
+// Repräsentative Fleck-Farbe (theme-unabhängig, nur zur Anzeige in der Reihe).
 // Feste Helligkeit, damit der Farbton der einzige Unterschied ist — so auch
 // für Aras (leicht farbenblind) über die Position + den Namen unterscheidbar.
+// Die Reihe selbst ist der kanonische Baustein `ColorPicker` (0.1.42); hier
+// stehen nur die Daten, weil die Wahl EIGENE Ton-Sätze sind: die acht
+// Akzent-Farbtöne und die fünf Tönungen, die kein Palette-Ton sind.
 function accentSwatch(choice: AccentChoice): string {
   return `oklch(0.55 0.15 ${ACCENT_HUE[choice]})`;
 }
@@ -90,65 +94,6 @@ const TINT_SWATCH: Record<TintChoice, string> = {
   violet: "oklch(0.6 0.05 300)",
   warm: "oklch(0.65 0.05 70)",
 };
-
-interface SwatchOption<V extends string> {
-  value: V;
-  label: string;
-  color: string;
-}
-
-/**
- * Farb-Auswahl als runde Farbflecken (radiogroup). Jeder Fleck zeigt die Farbe
- * + darunter den Namen — Farbe ist nie das einzige Merkmal (Name + Position),
- * wichtig für farbenblinde Nutzer. Ausgewählter Fleck trägt den Akzent-Ring.
- * Touch-Ziel ≥ 44 px, Tastatur-Fokus sichtbar.
- */
-function SwatchPicker<V extends string>({
-  options,
-  value,
-  onChange,
-  ariaLabel,
-}: {
-  options: SwatchOption<V>[];
-  value: V;
-  onChange: (v: V) => void;
-  ariaLabel: string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={ariaLabel} className="flex flex-wrap gap-3">
-      {options.map((opt) => {
-        const active = opt.value === value;
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(opt.value)}
-            className="flex flex-col items-center gap-1 min-w-[44px] focus-visible:outline-none group"
-          >
-            <span
-              className={`w-11 h-11 rounded-full flex items-center justify-center transition-all ring-2 ring-offset-2 ring-offset-surface group-focus-visible:ring-accent ${
-                active ? "ring-accent" : "ring-transparent"
-              }`}
-              style={{ backgroundColor: opt.color }}
-              aria-hidden="true"
-            >
-              {/* Der Fleck traegt einen festen Mittelton (oklch ~0.55, dieselbe
-                  Helligkeit wie die `-solid`-Palette) — die dokumentierte
-                  Aufschrift darauf ist weiss (0.1.2). `text-fg` kippte mit dem
-                  Theme und stand im Hell-Modus dunkel auf dunkler Farbe. */}
-              {active && <Check size={18} className="text-white drop-shadow" strokeWidth={3} />}
-            </span>
-            <span className={`text-[11px] font-medium ${active ? "text-accent" : "text-fg-muted"}`}>
-              {opt.label}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 /**
  * Theme teilen (405f): das aktuelle Aussehen selbst-enthaltend weitergeben
@@ -560,7 +505,7 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
     return { value, label: t(`settings.headerBackIcon_${value}`), icon: <Icon size={18} /> };
   });
 
-  const accentOptions: SwatchOption<AccentChoice>[] = [
+  const accentOptions: ColorPickerOption<AccentChoice>[] = [
     { value: "blue", label: t("settings.themeColorBlue"), color: accentSwatch("blue") },
     { value: "indigo", label: t("settings.themeColorIndigo"), color: accentSwatch("indigo") },
     { value: "violet", label: t("settings.themeColorViolet"), color: accentSwatch("violet") },
@@ -571,7 +516,7 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
     { value: "pink", label: t("settings.themeColorPink"), color: accentSwatch("pink") },
   ];
 
-  const tintOptions: SwatchOption<TintChoice>[] = [
+  const tintOptions: ColorPickerOption<TintChoice>[] = [
     { value: "neutral", label: t("settings.themeColorNeutral"), color: TINT_SWATCH.neutral },
     { value: "blue", label: t("settings.themeColorBlue"), color: TINT_SWATCH.blue },
     { value: "green", label: t("settings.themeColorGreen"), color: TINT_SWATCH.green },
@@ -748,9 +693,10 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
       >
         <div className="p-3 space-y-3">
           <p className="text-xs text-fg-muted">{t("settings.themeAccentDesc")}</p>
-          <SwatchPicker
+          <ColorPicker
             ariaLabel={t("settings.themeAccent")}
             options={accentOptions}
+            showLabels
             value={cfg.accent}
             onChange={(accent) => update({ accent })}
           />
@@ -767,9 +713,10 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
       >
         <div className="p-3 space-y-3">
           <p className="text-xs text-fg-muted">{t("settings.themeBackgroundDesc")}</p>
-          <SwatchPicker
+          <ColorPicker
             ariaLabel={t("settings.themeBackground")}
             options={tintOptions}
+            showLabels
             value={cfg.bgTint}
             onChange={(bgTint) => update({ bgTint })}
           />
@@ -965,9 +912,10 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
       >
         <div className="p-3 space-y-3">
           <p className="text-xs text-fg-muted">{t("settings.themeTextDesc")}</p>
-          <SwatchPicker
+          <ColorPicker
             ariaLabel={t("settings.themeText")}
             options={tintOptions}
+            showLabels
             value={cfg.textTint}
             onChange={(textTint) => update({ textTint })}
           />

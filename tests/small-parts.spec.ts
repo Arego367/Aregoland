@@ -319,6 +319,85 @@ test.describe('Farb-Auswahl (0.1.42)', () => {
     expect(box.width, 'Farbkreis unter 44 px breit').toBeGreaterThanOrEqual(44);
     expect(box.height, 'Farbkreis unter 44 px hoch').toBeGreaterThanOrEqual(44);
   });
+
+  // ── Eigener Ton-Satz + sichtbare Namen (die zwei Varianten) ──────────────
+  // Beide gebraucht vom Erscheinungsbild (2.4.42): dessen fünf Tönungen sind
+  // kein Palette-Ton, und die Namen stehen dort sichtbar unter dem Fleck.
+  const eigene = (page: Page) => page.getByRole('radiogroup', { name: 'Hintergrund-Färbung' });
+
+  test('der eigene Ton-Satz ersetzt die acht Palette-Töne', async ({ page }) => {
+    await mount(page);
+    await expect(eigene(page).getByRole('radio')).toHaveCount(5);
+
+    for (const name of ['Neutral', 'Blau', 'Grün', 'Violett', 'Warm']) {
+      await expect(
+        eigene(page).getByRole('radio', { name, exact: true }),
+        `Ton „${name}" fehlt im eigenen Satz`,
+      ).toHaveCount(1);
+    }
+
+    // Der Fleck trägt die ÜBERGEBENE Farbe — sonst käme der eigene Satz zwar
+    // mit seinen Namen, aber in fremden (oder gar keinen) Farben heraus.
+    // Verglichen wird zwischen zwei Tönen statt gegen einen festen Farbwert:
+    // wie der Browser `oklch()` zurückgibt, ist seine Sache.
+    const fleckFarbe = (name: string) =>
+      eigene(page)
+        .getByRole('radio', { name, exact: true })
+        .locator('span')
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor);
+    const gruen = await fleckFarbe('Grün');
+    expect(gruen, 'der eigene Ton färbt seinen Fleck gar nicht').not.toBe('rgba(0, 0, 0, 0)');
+    expect(gruen, 'zwei eigene Töne malen denselben Fleck').not.toBe(await fleckFarbe('Violett'));
+  });
+
+  test('der sichtbare Name IST der Name des Flecks — nicht ein zweiter daneben', async ({ page }) => {
+    await mount(page);
+    const fleck = eigene(page).getByRole('radio', { name: 'Violett', exact: true });
+
+    // Sichtbar lesbar (das ist der Punkt der Variante) …
+    await expect(fleck).toContainText('Violett');
+    // … und genau EINMAL angesagt: ein `aria-label` daneben ließe die
+    // Sprachausgabe den Namen doppelt lesen.
+    await expect(fleck).not.toHaveAttribute('aria-label', /./);
+  });
+
+  test('Pfeiltasten rechnen am eigenen Satz, nicht an den acht Tönen', async ({ page }) => {
+    await mount(page);
+    await eigene(page).getByRole('radio', { name: 'Neutral', exact: true }).focus();
+
+    // Ende springt auf den LETZTEN des eigenen Satzes (fünf, nicht acht) …
+    await page.keyboard.press('End');
+    await expect(eigene(page).getByRole('radio', { name: 'Warm', exact: true })).toBeFocused();
+    // … und von dort geht es vorne weiter statt in der Ecke zu hängen.
+    await page.keyboard.press('ArrowRight');
+    await expect(eigene(page).getByRole('radio', { name: 'Neutral', exact: true })).toBeFocused();
+    expect(await fired(page)).toEqual(['toenung:warm', 'toenung:neutral']);
+  });
+
+  test('mit sichtbarem Namen bleibt der Fleck mindestens 44×44 px groß', async ({ page }) => {
+    await mount(page);
+    const box = await stableBoundingBox(eigene(page).getByRole('radio', { name: 'Warm', exact: true }));
+    expect(box.width, 'Farbkreis unter 44 px breit').toBeGreaterThanOrEqual(44);
+    expect(box.height, 'Farbkreis unter 44 px hoch').toBeGreaterThanOrEqual(44);
+  });
+
+  test('ein Wert, den der Satz nicht kennt, sperrt die Reihe nicht aus', async ({ page }) => {
+    await mount(page);
+    const alte = page.getByRole('radiogroup', { name: 'Färbung der alten Einstellung' });
+
+    // Nichts ist gewählt — der gespeicherte Wert steht nicht mehr zur Wahl.
+    await expect(alte.getByRole('radio', { name: 'Neutral', exact: true })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    // Trotzdem führt der erste Fleck hinein, sonst wäre die Reihe mit der
+    // Tastatur gar nicht erreichbar.
+    await expect(alte.getByRole('radio', { name: 'Neutral', exact: true })).toHaveAttribute(
+      'tabindex',
+      '0',
+    );
+  });
 });
 
 test.describe('Symbol-Auswahl (0.1.47)', () => {
