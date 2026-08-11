@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy, History } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
@@ -66,8 +66,10 @@ import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shar
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { appStateLabel } from "@/app/lib/app-state";
-import data from '@emoji-mart/data';
-import Picker from '@emoji-mart/react';
+// Der Emoji-Waehler wird erst beim Antippen des Smiley-Knopfes geholt — er
+// bringt die komplette Emoji-Datenbank mit und gehoert darum nicht ins
+// Start-Buendel. Siehe EmojiPicker.tsx.
+const EmojiPicker = lazy(() => import("@/app/components/EmojiPicker"));
 type Message = StoredMessage;
 
 interface ChatScreenProps {
@@ -2851,15 +2853,9 @@ export default function ChatScreen({
               transition={{ duration: 0.15 }}
               className="absolute bottom-20 start-2 end-2 z-30 flex justify-center"
             >
-              <Picker
-                data={data}
-                onEmojiSelect={insertEmoji}
-                theme="dark"
-                previewPosition="none"
-                skinTonePosition="search"
-                maxFrequentRows={2}
-                locale="de"
-              />
+              <Suspense fallback={<div className="h-80 w-full max-w-sm rounded-2xl bg-slate-800/90" aria-hidden="true" />}>
+                <EmojiPicker onEmojiSelect={insertEmoji} />
+              </Suspense>
             </motion.div>
           )}
         </AnimatePresence>

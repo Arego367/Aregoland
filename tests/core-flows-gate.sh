@@ -371,6 +371,22 @@ SMOKE_TESTS=(
   #        0.26), Vorrats-Ausnahme verstellt, statischer Sprach-Import
   #        eingebaut, erzeugte Liste veraltet, Groessenangabe verfaelscht.
   tests/i18n-lazy-locales.smoke.mjs
+  # AUFTEILUNG — die App laedt beim Start nicht mehr alles auf einmal (Card 0.32,
+  #        Deckblatt 1059). Vorher lag alles in EINEM Stueck von 4,13 MB; jetzt
+  #        haengt jeder Bildschirm an einem eigenen, dazu die Anruf-Bibliothek
+  #        und der Emoji-Waehler. Faellt zurueck durch: einen statischen Import
+  #        (`import SpacesScreen from …` statt lazy — holt 450 KB zurueck, und
+  #        man sieht es nicht, die App laeuft ja), einen statischen livekit-/
+  #        emoji-mart-Import, ein Nachladen an SCREEN_CHUNKS vorbei (dann kann
+  #        der Lande-Bildschirm nicht mehr vorab geholt werden), einen
+  #        ausgehaengten Bau-Waechter oder eine verdrehte Reihenfolge beim
+  #        Bestimmen des Lande-Bildschirms.
+  #        Die eigentliche Schranke ist der Waechter IM BAU
+  #        (startPayloadGuardPlugin, vite.config.ts): nur der sieht das fertige
+  #        Buendel. Diese Phase laeuft vor dem Bauen, `dist/` gibt es hier noch
+  #        nicht — darum prueft der Test die Quelle plus, dass der Waechter noch
+  #        eingehaengt ist.
+  tests/bundle-split.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
   #        erschien die Karte "App-Aktualisierung" am Handy, wo das

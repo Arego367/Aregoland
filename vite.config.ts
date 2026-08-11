@@ -280,6 +280,171 @@ const buildDate = new Date(buildEpochMs).toLocaleString('de-DE', {
   timeZone: 'Europe/Berlin',
 });
 
+type ModuleInfoLike = { importedIds?: readonly string[] } | null;
+type GetModuleInfo = (id: string) => ModuleInfoLike;
+
+/**
+ * Die Dateien, die die Nachlade-Aufrufe tragen. Sie bleiben im Start-Stück und
+ * dürfen NICHT in den Unterbau wandern: wer ein `import()` enthält, trägt den
+ * Dateinamen des Ziels in sich — und ändert damit seinen Fingerabdruck, sobald
+ * sich irgendein nachladbares Stück ändert. Läge der Unterbau in derselben
+ * Datei, wäre die Trennung wirkungslos.
+ */
+const BOOT_MODULES = /[\\/]src[\\/](main-app|main|public-main)\.tsx$|[\\/]src[\\/]app[\\/](App\.tsx|screen-chunks\.ts)$/;
+
+/**
+ * Wurzel der Start-Kette. NICHT `main.tsx`: das ist zwar der Einstiegspunkt,
+ * lädt den App-Code aber per `await import("./main-app")` — statisch erreichbar
+ * ist von dort also fast nichts. Der echte Start-Rumpf hängt an `main-app.tsx`,
+ * und der wird bei jedem Start geladen.
+ */
+const APP_ROOT = path.resolve(projectDir, 'src/main-app.tsx');
+/** Zweiter Einstieg (öffentliche Seiten). Was von dort kommt, bleibt draußen. */
+const PUBLIC_ROOT = path.resolve(projectDir, 'src/public-main.tsx');
+
+let eagerSet: Set<string> | null = null;
+
+/** Alles, was von `root` aus über eine reine Kette STATISCHER Importe hängt. */
+function collectStatic(root: string, getModuleInfo: GetModuleInfo): Set<string> {
+  const found = new Set<string>();
+  const stack = [root];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (found.has(id)) continue;
+    found.add(id);
+    // `importedIds` sind ausschliesslich die statischen Importe — dynamische
+    // stehen in `dynamicallyImportedIds` und bleiben hier bewusst aussen vor.
+    for (const next of getModuleInfo(id)?.importedIds ?? []) stack.push(next);
+  }
+  return found;
+}
+
+/**
+ * Entscheidet, ob ein Modul in das Stück „unterbau" gehört.
+ *
+ * Hinein kommt nur, was beim Start OHNEHIN geladen wird. Genau diese Module
+ * lägen sonst im Start-Stück — und dort sind sie schlecht aufgehoben: das
+ * Start-Stück ändert seinen Fingerabdruck bei jeder Bildschirm-Änderung, ein
+ * Gerät müsste den ganzen Unterbau also nach jeder Änderung neu holen, obwohl
+ * er gleich geblieben ist. Getrennt bleibt er beim Update einfach liegen.
+ *
+ * Ein nur-nachgeladenes Modul bleibt bewusst draußen: zöge man es mit herein,
+ * würde es beim Start mitgeladen und der Erst-Start würde größer statt kleiner.
+ * Darum die Bedingung „hängt schon an der Start-Kette", nicht etwa „liegt in
+ * lib/". Es gibt keine gepflegte Liste — die Kette wird bei jedem Bau neu
+ * ausgerechnet, genau wie beim Sprach-Nachladen (Card 0.30).
+ */
+function unterbauChunk(id: string, getModuleInfo: GetModuleInfo): string | undefined {
+  if (!eagerSet) {
+    const app = collectStatic(APP_ROOT, getModuleInfo);
+    if (app.size < 2) {
+      // Sonst fiele der Umbau still auf „macht nichts" zurück und niemand
+      // merkte es — der Erst-Start wäre wieder ein Brocken.
+      throw new Error(
+        `[unterbau] Start-Kette nicht gefunden: ${APP_ROOT} liefert ${app.size} Module. ` +
+        `Wurde die Datei verschoben? Ohne sie ist die Aufteilung wirkungslos.`,
+      );
+    }
+    for (const id of collectStatic(PUBLIC_ROOT, getModuleInfo)) app.delete(id);
+    eagerSet = app;
+  }
+  if (BOOT_MODULES.test(id) || !eagerSet.has(id)) return undefined;
+  return 'unterbau';
+}
+
+/**
+ * Obergrenze für alles, was VOR dem ersten Bildschirm über die Leitung muss:
+ * das Start-Stück, der Unterbau, die geteilten Bibliotheken und das CSS. Die
+ * Sprache zählt nicht mit — sie hängt an Card 0.30 und wird einzeln geholt.
+ *
+ * Gemessen mit Deckblatt 1059: 1,84 MiB. Die Grenze liegt knapp darüber, und
+ * das ist Absicht. Ohne sie wächst die Vorab-Ladung unbemerkt zurück: Ein
+ * einziger statischer Import eines Bildschirms in App.tsx holt das Stück wieder
+ * ins Start-Bündel, die App läuft weiter, und niemand sieht es — genau so war
+ * der Zustand vor 1059 (4,13 MB in einem Brocken).
+ *
+ * Wer sie hochsetzt, sollte vorher wissen, WAS gewachsen ist. Meist ist die
+ * richtige Antwort nicht die höhere Grenze, sondern ein `lazy()` mehr.
+ */
+const START_BUDGET_BYTES = 2.1 * 1024 * 1024;
+
+/**
+ * Vite plugin: wacht über die Vorab-Ladung (Deckblatt 1059).
+ *
+ * Läuft im fertigen Bündel und rechnet zusammen, was der Browser holen muss,
+ * bevor er etwas zeigen kann: das Einstiegs-Stück und alles, was daran über
+ * STATISCHE Importe hängt. Dynamisch nachgeladene Stücke bleiben draußen —
+ * genau die sind ja der Gewinn.
+ *
+ * Bewusst hier statt als Prüflauf: Das Deploy-Gate prüft VOR dem Bauen, ein
+ * Test käme also gar nicht an das fertige Bündel heran. So greift die Schranke
+ * bei jedem Bau — Deploy, Desktop und Android gleichermaßen.
+ */
+function startPayloadGuardPlugin(): Plugin {
+  return {
+    name: 'aregoland-start-payload-guard',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter(
+        (o): o is Extract<typeof o, { type: 'chunk' }> => o.type === 'chunk',
+      );
+      const entry = chunks.find((c) => c.isEntry && c.name === 'main');
+      if (!entry) return; // Bau ohne unseren Einstieg (z.B. Service Worker)
+
+      // Der App-Rumpf hängt an einem DYNAMISCHEN Import (main.tsx holt main-app
+      // erst nach der Speicher-Rückholung). Vom Einstieg aus ist er also nicht
+      // statisch erreichbar — gezählt werden muss er trotzdem, denn ohne ihn
+      // gibt es keinen Bildschirm. Darum ist er zweite Wurzel.
+      const appRoot = chunks.find((c) => c.name === 'main-app');
+      if (!appRoot) {
+        throw new Error(
+          '[Vorab-Ladung] Das Stück „main-app" ist im Bündel nicht auffindbar. ' +
+          'Ohne es zählt der Wächter am App-Rumpf vorbei und würde stumm alles durchwinken ' +
+          '(Deckblatt 1059). Wurde src/main-app.tsx umbenannt oder anders eingehängt?',
+        );
+      }
+
+      const eager = new Set<string>();
+      const walk = (fileName: string) => {
+        if (eager.has(fileName)) return;
+        eager.add(fileName);
+        const part = bundle[fileName];
+        if (part?.type !== 'chunk') return;
+        for (const next of part.imports) walk(next);
+        for (const css of part.viteMetadata?.importedCss ?? []) eager.add(css);
+      };
+      walk(entry.fileName);
+      walk(appRoot.fileName);
+
+      let bytes = 0;
+      const parts: Array<[string, number]> = [];
+      for (const fileName of eager) {
+        const part = bundle[fileName];
+        const size = part?.type === 'chunk'
+          ? Buffer.byteLength(part.code)
+          : Buffer.byteLength(part?.source ?? '');
+        bytes += size;
+        parts.push([fileName, size]);
+      }
+
+      const mib = (n: number) => `${(n / 1024 / 1024).toFixed(2)} MiB`;
+      if (bytes > START_BUDGET_BYTES) {
+        parts.sort((a, b) => b[1] - a[1]);
+        throw new Error(
+          `[Vorab-Ladung] ${mib(bytes)} müssen vor dem ersten Bildschirm geladen werden — ` +
+          `erlaubt sind ${mib(START_BUDGET_BYTES)}.\n` +
+          parts.slice(0, 8).map(([f, s]) => `    ${mib(s).padStart(9)}  ${f}`).join('\n') +
+          `\n\n  Meist steckt dahinter ein Bildschirm oder eine Bibliothek, die wieder ` +
+          `STATISCH importiert wird statt per lazy()/import() (Deckblatt 1059).\n` +
+          `  Nachsehen: welches Stück oben ungewöhnlich gross ist. Die Grenze steht in ` +
+          `vite.config.ts (START_BUDGET_BYTES).`,
+        );
+      }
+      this.warn(`[Vorab-Ladung] ${mib(bytes)} von ${mib(START_BUDGET_BYTES)} (${eager.size} Dateien).`);
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
   define: {
     // __APP_VERSION__ ist mit Deckblatt 1003 entfallen: die Zahl kam aus
@@ -307,10 +472,9 @@ export default defineConfig(({ command }) => ({
         public: path.resolve(projectDir, 'public.html'),
       },
       output: {
-        manualChunks: {
-          signal: [
-            '@privacyresearch/libsignal-protocol-typescript',
-          ],
+        manualChunks(id: string, { getModuleInfo }: { getModuleInfo: GetModuleInfo }) {
+          if (id.includes('@privacyresearch/libsignal-protocol-typescript')) return 'signal';
+          return unterbauChunk(id, getModuleInfo);
         },
         // Sprach-Stücke tragen ein eigenes Namensmuster, damit der Service
         // Worker sie vom Vorrat ausnehmen kann (`globIgnores` unten). Ohne den
@@ -360,6 +524,7 @@ export default defineConfig(({ command }) => ({
     // The React and Tailwind plugins are both required for Make, even if
     // Tailwind is not being actively used – do not remove them
     devServerRootPlugin(),
+    startPayloadGuardPlugin(),
     bedienungIndexPlugin(),
     i18nLocalesPlugin(),
     react(),
@@ -406,16 +571,20 @@ export default defineConfig(({ command }) => ({
         ],
       },
       injectManifest: {
-        // 7 MiB — knapp ueber dem groessten Stueck, das wirklich in den Vorrat
-        // geht (`main-app`, 6,04 MB: ~4,35 MB eigener App-Code + ~1,7 MB
-        // Bibliotheken). Vorher stand die Grenze bei 12 MiB, davor 8: sie wurde
-        // in kurzer Folge zweimal hochgeschraubt, weil alle 27 Sprachen mit im
-        // App-Stueck lagen und es mit jeder uebersetzten Sprache weiterwuchs.
-        // Seit die Sprachen einzeln nachgeladen werden (Card 0.30), waechst da
-        // nichts mehr von selbst — und die Grenze ist wieder das, wozu sie da
-        // ist: ein Alarm, wenn etwas Grosses unbemerkt in den Vorrat rutscht.
-        // Wer sie hochsetzt, sollte vorher wissen, WAS gewachsen ist.
-        maximumFileSizeToCacheInBytes: 7 * 1024 * 1024,
+        // 2 MiB — knapp ueber dem groessten Stueck, das wirklich in den Vorrat
+        // geht (`unterbau`, ~1,58 MiB). Die Grenze wurde in kurzer Folge zweimal
+        // hochgeschraubt (8 → 12 MiB), weil alle 27 Sprachen mit im App-Stueck
+        // lagen und es mit jeder uebersetzten Sprache weiterwuchs. Seit die
+        // Sprachen einzeln nachgeladen werden (Card 0.30) und die App in Stuecke
+        // zerlegt ist (Card 0.32, Deckblatt 1059), waechst da nichts mehr von
+        // selbst — und die Grenze ist wieder das, wozu sie da ist: ein Alarm,
+        // wenn etwas Grosses unbemerkt in den Vorrat rutscht.
+        //
+        // Sie ist die Schranke pro DATEI. Was insgesamt vorab geladen wird,
+        // bewacht `startPayloadGuardPlugin` (START_BUDGET_BYTES) — das ist die
+        // Zahl, die dem Nutzer die Wartezeit macht. Wer eine der beiden
+        // hochsetzt, sollte vorher wissen, WAS gewachsen ist.
+        maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         // Die Sprach-Stuecke bleiben BEWUSST draussen: sonst laege wieder jede
         // der 27 Sprachen vorab auf dem Geraet. Ohne Netz verfuegbar sind sie

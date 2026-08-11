@@ -26,7 +26,7 @@
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { logDiag } from '@/app/lib/diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
-import { LiveKitManager } from '@/app/lib/livekit-manager';
+import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
@@ -762,6 +762,11 @@ export class SpaceCallManager {
     this.sfuTransitioning = true;
     let livekit: LiveKitManager | null = null;
     try {
+      // Die SFU-Bibliothek wird erst hier geholt statt beim App-Start: sie ist
+      // das groesste Fremd-Paket der App und wird nur gebraucht, wenn ein
+      // Gruppen-Anruf ueber die Schwelle waechst (DEFAULT_SFU_THRESHOLD). Der
+      // Normal-Anruf laeuft im Mesh und fasst sie nie an.
+      const { LiveKitManager } = await import('@/app/lib/livekit-manager');
       const { url, token } = await this.requestSfuToken();
 
       livekit = new LiveKitManager({

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { MotionConfig } from "@/app/components/ui/motion";
 
 // localStorage-Schlüssel-Migration als Modul-Side-Effect (Aufgabe 1066).
@@ -8,27 +8,35 @@ import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import AppToastHost from "@/app/components/AppToast";
 import RestoreChoiceDialog from "@/app/components/RestoreChoiceDialog";
 import { showAppToast } from "@/app/lib/app-toast";
+import { SCREEN_CHUNKS } from "@/app/screen-chunks";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
-import ProfileScreen from "@/app/components/ProfileScreen";
-import QRCodeScreen from "@/app/components/QRCodeScreen";
+// ── Bildschirme werden nachgeladen (Deckblatt 1059) ────────────────────────
+// Jeder Hauptbildschirm liegt in einem eigenen Stueck und wird erst geholt,
+// wenn er zum ersten Mal gezeigt wird. Was der Nutzer nie oeffnet, laedt er
+// nie. Die Lade-Funktionen stehen in screen-chunks.ts — dieselbe Liste holt
+// beim Start den Bildschirm vorab, auf dem der Nutzer wirklich landet.
+// Die Startseite (DashboardScreen) bleibt bewusst fest im Start-Buendel: sie
+// ist der Normalfall des ersten Bildschirms.
+const ProfileScreen = lazy(SCREEN_CHUNKS.profile);
+const QRCodeScreen = lazy(SCREEN_CHUNKS.qrcode);
 import { backfillContactChats, CONTACT_LINKED_EVENT } from "@/app/lib/contact-link";
-import SettingsScreen from "@/app/components/SettingsScreen";
-import HelpScreen from "@/app/components/HelpScreen";
+const SettingsScreen = lazy(SCREEN_CHUNKS.settings);
+const HelpScreen = lazy(SCREEN_CHUNKS.help);
 import DashboardScreen from "@/app/components/DashboardScreen";
-import MoneyScreen from "@/app/components/MoneyScreen";
-import WeatherScreen from "@/app/components/WeatherScreen";
-import FamilyTab from "@/app/components/settings/FamilyTab";
-import MenschenScreen from "@/app/components/MenschenScreen";
+const MoneyScreen = lazy(SCREEN_CHUNKS.money);
+const WeatherScreen = lazy(SCREEN_CHUNKS.weather);
+const FamilyTab = lazy(SCREEN_CHUNKS.family);
+const MenschenScreen = lazy(SCREEN_CHUNKS.menschen);
 import { ContactDetailModal } from "@/app/components/ContactDetailModal";
-import GroupProfileScreen from "@/app/components/GroupProfileScreen";
-import SpacesScreen from "@/app/components/SpacesScreen";
-import DiscoverScreen from "@/app/components/DiscoverScreen";
-import WorldScreen from "@/app/components/WorldScreen";
-import KreisScreen from "@/app/components/KreisScreen";
-import DiaryScreen from "@/app/components/DiaryScreen";
-import ChatScreen from "@/app/components/ChatScreen";
-import CloudScreen from "@/app/components/CloudScreen";
-import CalendarScreen from "@/app/components/CalendarScreen";
+const GroupProfileScreen = lazy(SCREEN_CHUNKS.groupProfile);
+const SpacesScreen = lazy(SCREEN_CHUNKS.spaces);
+const DiscoverScreen = lazy(SCREEN_CHUNKS.discover);
+const WorldScreen = lazy(SCREEN_CHUNKS.world);
+const KreisScreen = lazy(SCREEN_CHUNKS.kreis);
+const DiaryScreen = lazy(SCREEN_CHUNKS.diary);
+const ChatScreen = lazy(SCREEN_CHUNKS.chatConversation);
+const CloudScreen = lazy(SCREEN_CHUNKS.cloud);
+const CalendarScreen = lazy(SCREEN_CHUNKS.calendar);
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
@@ -3078,529 +3086,538 @@ export default function App() {
       {accountLocked && (
         <AccountLockedModal onUnlock={() => setAccountLocked(false)} />
       )}
-      {currentScreen === "dashboard" && (
-        <DashboardScreen
-          chatUnreadCount={totalUnread}
-          kreisUnreadCount={groupUnread}
-          onNavigate={(target) => {
-            if (target === "menschen") setCurrentScreen("menschen");
-            else if (target === "calendar") setCurrentScreen("calendar");
-            else if (target === "kreis") setCurrentScreen("kreis");
-            else if (target === "diary") setCurrentScreen("diary");
-            else if (target === "community") setCurrentScreen("spaces");
-            else if (target === "discover") setCurrentScreen("discover");
-            else if (target === "world") setCurrentScreen("world");
-            else if (target === "cloud") setCurrentScreen("cloud");
-            else if (target === "money") setCurrentScreen("money");
-            else alert(`Funktion "${target}" ist noch nicht verfügbar.`);
-          }}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          onOpenWeather={() => setCurrentScreen("weather")}
-        />
-      )}
+      {/* 1059: Die Bildschirme liegen in eigenen Stuecken und werden erst beim
+          ersten Zeigen geholt. EINE Suspense-Grenze um den ganzen Block — alles
+          Boot-Kritische (Sperre, Anruf, Update-Zwang, Meldungen) steht bewusst
+          DARUEBER und bleibt sichtbar, waehrend ein Bildschirm noch kommt.
+          Der Rueckfall ist absichtlich leer: der Wechsel ist im Normalfall
+          unsichtbar kurz, ein aufblitzender Ladekringel waere unruhiger als
+          nichts. Wer laenger warten muss, sieht die stehende Kopfzeile. */}
+      <Suspense fallback={<div className="min-h-dvh" aria-busy="true" aria-live="polite" />}>
+        {currentScreen === "dashboard" && (
+          <DashboardScreen
+            chatUnreadCount={totalUnread}
+            kreisUnreadCount={groupUnread}
+            onNavigate={(target) => {
+              if (target === "menschen") setCurrentScreen("menschen");
+              else if (target === "calendar") setCurrentScreen("calendar");
+              else if (target === "kreis") setCurrentScreen("kreis");
+              else if (target === "diary") setCurrentScreen("diary");
+              else if (target === "community") setCurrentScreen("spaces");
+              else if (target === "discover") setCurrentScreen("discover");
+              else if (target === "world") setCurrentScreen("world");
+              else if (target === "cloud") setCurrentScreen("cloud");
+              else if (target === "money") setCurrentScreen("money");
+              else alert(`Funktion "${target}" ist noch nicht verfügbar.`);
+            }}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            onOpenWeather={() => setCurrentScreen("weather")}
+          />
+        )}
 
-      {currentScreen === "chatConversation" && activeChatData && (
-        <ChatScreen
-          chatId={activeChatData.id}
-          chatName={activeChatData.name}
-          chatAvatar={activeChatData.avatarUrl}
-          isGroup={activeChatData.isGroup}
-          roomId={activeChatData.roomId}
-          onStartGroupCall={(type) => {
-            const gid = activeChatData.id;
-            const members = loadGroupMembers(gid);
-            if (members.length > MAX_GROUP_CALL_MEMBERS) {
-              showAppToast({ text: i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS }), type: "info" });
-              return;
+        {currentScreen === "chatConversation" && activeChatData && (
+          <ChatScreen
+            chatId={activeChatData.id}
+            chatName={activeChatData.name}
+            chatAvatar={activeChatData.avatarUrl}
+            isGroup={activeChatData.isGroup}
+            roomId={activeChatData.roomId}
+            onStartGroupCall={(type) => {
+              const gid = activeChatData.id;
+              const members = loadGroupMembers(gid);
+              if (members.length > MAX_GROUP_CALL_MEMBERS) {
+                showAppToast({ text: i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS }), type: "info" });
+                return;
+              }
+              void startGroupCall({
+                memberDeviceIds: members.map((m) => m.deviceId),
+                contextName: activeChatData.name,
+                mediaType: type,
+              });
+            }}
+            onBack={() => setCurrentScreen("menschen")}
+            onDeleteContact={(contactId) => {
+              // Forgejo #24: „Konto löschen" direkt aus dem Chat — gleiche restlose
+              // Tilgung wie „Kontakt entfernen" im Kontakt-Detail, danach zurück.
+              purgeContactEverywhere(contactId);
+              setCurrentScreen("menschen");
+            }}
+            chatLockReason={
+              // 454az: Kein 'removed'-Sperrhinweis mehr — Block/Entfernen wirkt still.
+              // Für den Absender sieht es aus wie normal gesendet (die Nachricht wird
+              // beim Entferner still verworfen, shouldDropIncomingFrom). Nur der
+              // 'pending'-Fall (eigene noch nicht zurück-bestätigte Anfrage) bleibt.
+              contactStatusMap[activeChatData.id] === 'pending'
+                ? `${activeChatData.name} hat dich hinzugefügt. Füge ${activeChatData.name} zurück hinzu um antworten zu können.`
+                : null
             }
-            void startGroupCall({
-              memberDeviceIds: members.map((m) => m.deviceId),
-              contextName: activeChatData.name,
-              mediaType: type,
-            });
-          }}
-          onBack={() => setCurrentScreen("menschen")}
-          onDeleteContact={(contactId) => {
-            // Forgejo #24: „Konto löschen" direkt aus dem Chat — gleiche restlose
-            // Tilgung wie „Kontakt entfernen" im Kontakt-Detail, danach zurück.
-            purgeContactEverywhere(contactId);
-            setCurrentScreen("menschen");
-          }}
-          chatLockReason={
-            // 454az: Kein 'removed'-Sperrhinweis mehr — Block/Entfernen wirkt still.
-            // Für den Absender sieht es aus wie normal gesendet (die Nachricht wird
-            // beim Entferner still verworfen, shouldDropIncomingFrom). Nur der
-            // 'pending'-Fall (eigene noch nicht zurück-bestätigte Anfrage) bleibt.
-            contactStatusMap[activeChatData.id] === 'pending'
-              ? `${activeChatData.name} hat dich hinzugefügt. Füge ${activeChatData.name} zurück hinzu um antworten zu können.`
-              : null
-          }
-          p2pStatus={activeP2P?.status ?? 'connecting'}
-          p2pError={activeP2P?.error ?? null}
-          sendP2PMessage={sendP2PMessage}
-          sendP2PFile={sendP2PFile}
-          sendP2PEdit={sendP2PEdit}
-          sendP2PDelete={sendP2PDelete}
-          sendP2PChatClear={sendP2PChatClear}
-          showToast={(text, type) => showAppToast({ text, type: type === 'warning' ? 'danger' : type })}
-          onLastMessage={(text) => { updateChatLastMessage(activeChatData.id, text); setChatListVersion((v) => v + 1); }}
-          registerMessageHandler={registerMessageHandlerCb}
-          unregisterMessageHandler={unregisterMessageHandlerCb}
-          registerStatusHandler={registerStatusHandlerCb}
-          unregisterStatusHandler={unregisterStatusHandlerCb}
-          registerEditHandler={registerEditHandlerCb}
-          unregisterEditHandler={unregisterEditHandlerCb}
-          registerDeleteHandler={registerDeleteHandlerCb}
-          unregisterDeleteHandler={unregisterDeleteHandlerCb}
-          registerClearHandler={registerClearHandlerCb}
-          unregisterClearHandler={unregisterClearHandlerCb}
-          sendCallSignal={async (roomId, signal) => manager.sendCallSignal(roomId, signal)}
-          // 538af — beim Anruf-Start nicht nur verbinden, sondern einen still toten
-          // („Zombie") Pair-Room-Socket sofort prüfen + neu aufbauen (NAT-Timeout,
-          // auch im selben WLAN). Sonst ginge das erste Offer ins Leere und der
-          // Anruf käme erst nach der ~20s-Heartbeat-Heilung an (oder gar nicht).
-          connectCallRoom={(roomId) => manager.ensureFreshConnection(roomId)}
-          getCallChannelSecurity={(roomId) => manager.getCallChannelSecurity(roomId ?? activeChatData.roomId)}
-          // 635 (Schicht 3): P2P-Status JEDER Pair-Room (nicht nur der aktiven) —
-          // so startet der Anruf, sobald irgendein aufgelöstes Geräte-Ziel verbindet.
-          getRoomP2PStatus={(roomId) => p2pStatuses[roomId]?.status ?? 'disconnected'}
-          // Anruf-Schnellstart: Anruf-Signale sind zustellbar (Signal-Session +
-          // Relay-Notweg/DataChannel) — der Anruf startet, ohne den vollen
-          // DataChannel-Aufbau der Gegenseite abzuwarten.
-          isCallPathReady={(roomId) => manager.isCallPathReady(roomId)}
-          registerCallSignalHandler={registerCallSignalHandlerCb}
-          unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
-          setActiveCallRooms={setActiveCallRoomsCb}
-          onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
-          deepLinkMessageId={chatDeepLinkMessageId}
-          onDeepLinkConsumed={() => setChatDeepLinkMessageId(null)}
-          onOpenTaskDiscussion={(containerId, messageId) => {
-            setAlltagDeepLink({ containerId, messageId });
-            setCurrentScreen("calendar");
-          }}
-          onOpenGroupProfile={handleOpenGroupProfile}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-        />
-      )}
+            p2pStatus={activeP2P?.status ?? 'connecting'}
+            p2pError={activeP2P?.error ?? null}
+            sendP2PMessage={sendP2PMessage}
+            sendP2PFile={sendP2PFile}
+            sendP2PEdit={sendP2PEdit}
+            sendP2PDelete={sendP2PDelete}
+            sendP2PChatClear={sendP2PChatClear}
+            showToast={(text, type) => showAppToast({ text, type: type === 'warning' ? 'danger' : type })}
+            onLastMessage={(text) => { updateChatLastMessage(activeChatData.id, text); setChatListVersion((v) => v + 1); }}
+            registerMessageHandler={registerMessageHandlerCb}
+            unregisterMessageHandler={unregisterMessageHandlerCb}
+            registerStatusHandler={registerStatusHandlerCb}
+            unregisterStatusHandler={unregisterStatusHandlerCb}
+            registerEditHandler={registerEditHandlerCb}
+            unregisterEditHandler={unregisterEditHandlerCb}
+            registerDeleteHandler={registerDeleteHandlerCb}
+            unregisterDeleteHandler={unregisterDeleteHandlerCb}
+            registerClearHandler={registerClearHandlerCb}
+            unregisterClearHandler={unregisterClearHandlerCb}
+            sendCallSignal={async (roomId, signal) => manager.sendCallSignal(roomId, signal)}
+            // 538af — beim Anruf-Start nicht nur verbinden, sondern einen still toten
+            // („Zombie") Pair-Room-Socket sofort prüfen + neu aufbauen (NAT-Timeout,
+            // auch im selben WLAN). Sonst ginge das erste Offer ins Leere und der
+            // Anruf käme erst nach der ~20s-Heartbeat-Heilung an (oder gar nicht).
+            connectCallRoom={(roomId) => manager.ensureFreshConnection(roomId)}
+            getCallChannelSecurity={(roomId) => manager.getCallChannelSecurity(roomId ?? activeChatData.roomId)}
+            // 635 (Schicht 3): P2P-Status JEDER Pair-Room (nicht nur der aktiven) —
+            // so startet der Anruf, sobald irgendein aufgelöstes Geräte-Ziel verbindet.
+            getRoomP2PStatus={(roomId) => p2pStatuses[roomId]?.status ?? 'disconnected'}
+            // Anruf-Schnellstart: Anruf-Signale sind zustellbar (Signal-Session +
+            // Relay-Notweg/DataChannel) — der Anruf startet, ohne den vollen
+            // DataChannel-Aufbau der Gegenseite abzuwarten.
+            isCallPathReady={(roomId) => manager.isCallPathReady(roomId)}
+            registerCallSignalHandler={registerCallSignalHandlerCb}
+            unregisterCallSignalHandler={unregisterCallSignalHandlerCb}
+            setActiveCallRooms={setActiveCallRoomsCb}
+            onChatCleared={() => { updateChatLastMessage(activeChatData.id, ''); setChatListVersion((v) => v + 1); }}
+            deepLinkMessageId={chatDeepLinkMessageId}
+            onDeepLinkConsumed={() => setChatDeepLinkMessageId(null)}
+            onOpenTaskDiscussion={(containerId, messageId) => {
+              setAlltagDeepLink({ containerId, messageId });
+              setCurrentScreen("calendar");
+            }}
+            onOpenGroupProfile={handleOpenGroupProfile}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+          />
+        )}
 
-      {currentScreen === "profile" && (
-        <ProfileScreen
-          onBack={goBackToReturnTo}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-        />
-      )}
-      {currentScreen === "qrcode" && (
-        <QRCodeScreen
-          onBack={goBackToReturnTo}
-          initialMode={qrCodeMode}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          onJoinSpace={(code) => {
-            // 328d: Haus-Einladung aus dem allgemeinen Scanner → SpacesScreen
-            // wickelt den Beitritt über seine eigene Einlöse-Logik ab.
-            setPendingSpaceInvite(code);
-            setCurrentScreen("spaces");
-          }}
-        />
-      )}
-      {currentScreen === "settings" && (
-        <SettingsScreen
-          onBack={goBackToReturnTo}
-          notificationDeepLink={settingsDeepLink}
-          onNotificationDeepLinkConsumed={() => setSettingsDeepLink(null)}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenHelp={openHelp}
-          onOpenDevices={openDevices}
-          onResetAccount={async () => {
-            // Aufgabe 19: Konto-Reset wipet alles und lädt neu — der Mount-Effect
-            // erzeugt anschließend silent eine neue Identität.
-            // Aufgabe 74 / 903: VOR dem Wipe bei allem verabschieden, woran das
-            // Konto hängt — Kontakte, Häuser, und was später dazukommt. Welche
-            // Kanäle das sind, steht an EINER Stelle (`account-farewell.ts`);
-            // hier wird nur ausgelöst. Danach ist alles lokal weg, es gäbe
-            // nichts mehr, wovon man sich verabschieden könnte.
-            if (identity?.deviceId) await sayFarewell({ manager, myDeviceId: identity.deviceId });
-            manager.disconnectAll();
-            localStorage.clear();
-            sessionStorage.clear();
-            // Cloud-Master-Key explizit + awaited vernichten — der databases()-
-            // Sweep darunter ist nicht awaited und läuft gegen den reload().
-            try { await wipeCloudMasterKey(); } catch { /* best-effort */ }
-            if (indexedDB.databases) {
-              indexedDB.databases().then(dbs => { for (const db of dbs) { if (db.name) indexedDB.deleteDatabase(db.name); } });
-            }
-            if (caches) {
-              caches.keys().then(names => { for (const name of names) caches.delete(name); });
-            }
-            window.location.reload();
-          }}
-        />
-      )}
-      {currentScreen === "help" && (
-        <HelpScreen
-          onBack={goBackToReturnTo}
-          identity={identity}
-          initialBedienungFile={pendingBedienungFile}
-          onInitialBedienungConsumed={() => setPendingBedienungFile(null)}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-        />
-      )}
-      {currentScreen === "menschen" && (
-        <MenschenScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onScanQRCode={navigateToQrScan}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          onSelectEntry={handleMenschenOpenChat}
-          onStartCall={handleMenschenStartCall}
-          onOpenGroupProfile={handleOpenGroupProfile}
-          onOpenRoomProfile={handleOpenRoomProfile}
-          onOpenContactDetail={handleOpenContactDetailFromEntry}
-          onOpenContactRequest={handleOpenContactRequest}
-          onOpenContactShare={handleOpenContactShare}
-          onOpenPendingShare={handleOpenPendingShare}
-          onOpenChatAtMessage={handleSearchOpenChatAtMessage}
-          onOpenRoomMessage={handleSearchOpenRoomMessage}
-          onOpenCallContact={handleSearchOpenCallContact}
-          entriesVersion={chatListVersion + contactsVersion}
-          identity={identity}
-          onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
-        />
-      )}
-      {currentScreen === "groupProfile" && groupProfileData && identity && (
-        <GroupProfileScreen
-          groupId={groupProfileData.groupId}
-          myDeviceId={identity.deviceId}
-          onBack={() => setCurrentScreen("menschen")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          onStartChat={() => {
-            const persisted = loadPersistedChats().find((c) => c.id === groupProfileData.groupId);
-            const meta = loadGroupMeta(groupProfileData.groupId);
-            if (persisted) {
-              openChat(persisted.id, {
-                id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
-                isGroup: true, roomId: persisted.roomId,
+        {currentScreen === "profile" && (
+          <ProfileScreen
+            onBack={goBackToReturnTo}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+          />
+        )}
+        {currentScreen === "qrcode" && (
+          <QRCodeScreen
+            onBack={goBackToReturnTo}
+            initialMode={qrCodeMode}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            onJoinSpace={(code) => {
+              // 328d: Haus-Einladung aus dem allgemeinen Scanner → SpacesScreen
+              // wickelt den Beitritt über seine eigene Einlöse-Logik ab.
+              setPendingSpaceInvite(code);
+              setCurrentScreen("spaces");
+            }}
+          />
+        )}
+        {currentScreen === "settings" && (
+          <SettingsScreen
+            onBack={goBackToReturnTo}
+            notificationDeepLink={settingsDeepLink}
+            onNotificationDeepLinkConsumed={() => setSettingsDeepLink(null)}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenHelp={openHelp}
+            onOpenDevices={openDevices}
+            onResetAccount={async () => {
+              // Aufgabe 19: Konto-Reset wipet alles und lädt neu — der Mount-Effect
+              // erzeugt anschließend silent eine neue Identität.
+              // Aufgabe 74 / 903: VOR dem Wipe bei allem verabschieden, woran das
+              // Konto hängt — Kontakte, Häuser, und was später dazukommt. Welche
+              // Kanäle das sind, steht an EINER Stelle (`account-farewell.ts`);
+              // hier wird nur ausgelöst. Danach ist alles lokal weg, es gäbe
+              // nichts mehr, wovon man sich verabschieden könnte.
+              if (identity?.deviceId) await sayFarewell({ manager, myDeviceId: identity.deviceId });
+              manager.disconnectAll();
+              localStorage.clear();
+              sessionStorage.clear();
+              // Cloud-Master-Key explizit + awaited vernichten — der databases()-
+              // Sweep darunter ist nicht awaited und läuft gegen den reload().
+              try { await wipeCloudMasterKey(); } catch { /* best-effort */ }
+              if (indexedDB.databases) {
+                indexedDB.databases().then(dbs => { for (const db of dbs) { if (db.name) indexedDB.deleteDatabase(db.name); } });
+              }
+              if (caches) {
+                caches.keys().then(names => { for (const name of names) caches.delete(name); });
+              }
+              window.location.reload();
+            }}
+          />
+        )}
+        {currentScreen === "help" && (
+          <HelpScreen
+            onBack={goBackToReturnTo}
+            identity={identity}
+            initialBedienungFile={pendingBedienungFile}
+            onInitialBedienungConsumed={() => setPendingBedienungFile(null)}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+          />
+        )}
+        {currentScreen === "menschen" && (
+          <MenschenScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onScanQRCode={navigateToQrScan}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            onSelectEntry={handleMenschenOpenChat}
+            onStartCall={handleMenschenStartCall}
+            onOpenGroupProfile={handleOpenGroupProfile}
+            onOpenRoomProfile={handleOpenRoomProfile}
+            onOpenContactDetail={handleOpenContactDetailFromEntry}
+            onOpenContactRequest={handleOpenContactRequest}
+            onOpenContactShare={handleOpenContactShare}
+            onOpenPendingShare={handleOpenPendingShare}
+            onOpenChatAtMessage={handleSearchOpenChatAtMessage}
+            onOpenRoomMessage={handleSearchOpenRoomMessage}
+            onOpenCallContact={handleSearchOpenCallContact}
+            entriesVersion={chatListVersion + contactsVersion}
+            identity={identity}
+            onContactAdded={() => { setContactsVersion((v) => v + 1); setChatListVersion((v) => v + 1); }}
+          />
+        )}
+        {currentScreen === "groupProfile" && groupProfileData && identity && (
+          <GroupProfileScreen
+            groupId={groupProfileData.groupId}
+            myDeviceId={identity.deviceId}
+            onBack={() => setCurrentScreen("menschen")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            onStartChat={() => {
+              const persisted = loadPersistedChats().find((c) => c.id === groupProfileData.groupId);
+              const meta = loadGroupMeta(groupProfileData.groupId);
+              if (persisted) {
+                openChat(persisted.id, {
+                  id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
+                  isGroup: true, roomId: persisted.roomId,
+                });
+              } else if (meta) {
+                // Sollte selten passieren — PersistedChat anlegen.
+                savePersistedChat({
+                  id: meta.id, name: meta.name, avatarUrl: meta.avatar ?? '',
+                  isGroup: true, lastMessage: '', roomId: meta.id,
+                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  sortKey: Date.now(), unreadCount: 0,
+                });
+                openChat(meta.id, {
+                  id: meta.id, name: meta.name, avatarUrl: meta.avatar ?? '',
+                  isGroup: true, roomId: meta.id,
+                });
+              }
+            }}
+            onStartCall={(type) => {
+              const gid = groupProfileData.groupId;
+              const members = loadGroupMembers(gid);
+              if (members.length > MAX_GROUP_CALL_MEMBERS) {
+                showAppToast({ text: i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS }), type: "info" });
+                return;
+              }
+              const meta = loadGroupMeta(gid);
+              void startGroupCall({
+                memberDeviceIds: members.map((m) => m.deviceId),
+                contextName: meta?.name ?? i18n.t("groupCall.fallbackName"),
+                mediaType: type,
               });
-            } else if (meta) {
-              // Sollte selten passieren — PersistedChat anlegen.
-              savePersistedChat({
-                id: meta.id, name: meta.name, avatarUrl: meta.avatar ?? '',
-                isGroup: true, lastMessage: '', roomId: meta.id,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                sortKey: Date.now(), unreadCount: 0,
-              });
-              openChat(meta.id, {
-                id: meta.id, name: meta.name, avatarUrl: meta.avatar ?? '',
-                isGroup: true, roomId: meta.id,
-              });
-            }
-          }}
-          onStartCall={(type) => {
-            const gid = groupProfileData.groupId;
-            const members = loadGroupMembers(gid);
-            if (members.length > MAX_GROUP_CALL_MEMBERS) {
-              showAppToast({ text: i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS }), type: "info" });
-              return;
-            }
-            const meta = loadGroupMeta(gid);
-            void startGroupCall({
-              memberDeviceIds: members.map((m) => m.deviceId),
-              contextName: meta?.name ?? i18n.t("groupCall.fallbackName"),
-              mediaType: type,
-            });
-          }}
-          onOpenMember={(member) => {
-            // 1:1-Chat dieses Mitglieds öffnen.
-            if (!identity) return;
-            const rid = deriveRoomId(identity.deviceId, member.deviceId);
-            const persisted = loadPersistedChats().find((c) => c.id === member.deviceId);
-            if (persisted) {
-              openChat(member.deviceId, {
-                id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
-                isGroup: false, roomId: persisted.roomId,
-              });
-            } else {
-              savePersistedChat({
-                id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
-                isGroup: false, lastMessage: '', roomId: rid,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                sortKey: Date.now(), unreadCount: 0,
-              });
-              openChat(member.deviceId, {
-                id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
-                isGroup: false, roomId: rid,
-              });
-            }
-          }}
-          onGroupLeft={() => {
-            // Aus PersistedChat-Liste raus, zurück zu Menschen.
-            const all = loadPersistedChats().filter((c) => c.id !== groupProfileData.groupId);
-            localStorage.setItem('aregoland_chats', JSON.stringify(all));
-            setChatListVersion((v) => v + 1);
-            setGroupProfileData(null);
-            setCurrentScreen("menschen");
-          }}
-          onMemberAdded={(member) => {
-            void sendGroupEventToMembers(groupProfileData.groupId, {
-              action: 'member_added',
-              member,
-            });
-          }}
-          onMemberRemoved={(deviceId) => {
-            const me = identity;
-            const isSelf = !!me && deviceId === me.deviceId;
-            void sendGroupEventToMembers(groupProfileData.groupId, {
-              action: isSelf ? 'left' : 'member_removed',
-              memberDeviceId: deviceId,
-            });
-          }}
-          onMetaUpdated={(meta) => {
-            const persisted = loadPersistedChats().find((c) => c.id === meta.id);
-            if (persisted) {
-              savePersistedChat({
-                ...persisted,
-                name: meta.name,
-                avatarUrl: meta.avatar ?? persisted.avatarUrl,
-              });
+            }}
+            onOpenMember={(member) => {
+              // 1:1-Chat dieses Mitglieds öffnen.
+              if (!identity) return;
+              const rid = deriveRoomId(identity.deviceId, member.deviceId);
+              const persisted = loadPersistedChats().find((c) => c.id === member.deviceId);
+              if (persisted) {
+                openChat(member.deviceId, {
+                  id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
+                  isGroup: false, roomId: persisted.roomId,
+                });
+              } else {
+                savePersistedChat({
+                  id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
+                  isGroup: false, lastMessage: '', roomId: rid,
+                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  sortKey: Date.now(), unreadCount: 0,
+                });
+                openChat(member.deviceId, {
+                  id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
+                  isGroup: false, roomId: rid,
+                });
+              }
+            }}
+            onGroupLeft={() => {
+              // Aus PersistedChat-Liste raus, zurück zu Menschen.
+              const all = loadPersistedChats().filter((c) => c.id !== groupProfileData.groupId);
+              localStorage.setItem('aregoland_chats', JSON.stringify(all));
               setChatListVersion((v) => v + 1);
+              setGroupProfileData(null);
+              setCurrentScreen("menschen");
+            }}
+            onMemberAdded={(member) => {
+              void sendGroupEventToMembers(groupProfileData.groupId, {
+                action: 'member_added',
+                member,
+              });
+            }}
+            onMemberRemoved={(deviceId) => {
+              const me = identity;
+              const isSelf = !!me && deviceId === me.deviceId;
+              void sendGroupEventToMembers(groupProfileData.groupId, {
+                action: isSelf ? 'left' : 'member_removed',
+                memberDeviceId: deviceId,
+              });
+            }}
+            onMetaUpdated={(meta) => {
+              const persisted = loadPersistedChats().find((c) => c.id === meta.id);
+              if (persisted) {
+                savePersistedChat({
+                  ...persisted,
+                  name: meta.name,
+                  avatarUrl: meta.avatar ?? persisted.avatarUrl,
+                });
+                setChatListVersion((v) => v + 1);
+              }
+              void sendGroupEventToMembers(meta.id, {
+                action: 'meta_updated',
+                groupMeta: { name: meta.name, avatar: meta.avatar },
+              });
+            }}
+          />
+        )}
+        {currentScreen === "family" && (
+          <FamilyTab
+            onBack={() => setCurrentScreen("kreis")}
+            t={i18n.t.bind(i18n)}
+            onFskUpdated={() => setFskStatus(loadFsk())}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            initialChildId={familyInitialChildId}
+            initialShowAddChild={familyInitialShowAddChild}
+          />
+        )}
+        {currentScreen === "calendar" && (
+          <CalendarScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            miniChatDeepLink={alltagDeepLink}
+            onMiniChatDeepLinkConsumed={() => setAlltagDeepLink(null)}
+            notificationDeepLink={calendarDeepLink}
+            onNotificationDeepLinkConsumed={() => setCalendarDeepLink(null)}
+            circleCreatePreset={circleCreatePreset}
+            onCircleCreatePresetConsumed={() => setCircleCreatePreset(null)}
+            onOpenContainerChat={(peerId) => {
+              const persisted = loadPersistedChats().find((c) => c.id === peerId);
+              if (persisted) {
+                openChat(peerId, {
+                  id: persisted.id,
+                  name: persisted.name,
+                  avatarUrl: persisted.avatarUrl,
+                  isGroup: persisted.isGroup,
+                  roomId: persisted.roomId,
+                });
+                return;
+              }
+              const contact = loadContacts().find((c) => c.deviceId === peerId);
+              if (!contact || !identity) return;
+              handleStartChat({
+                id: peerId,
+                name: contact.displayName,
+                avatar: '',
+                categories: [],
+                type: 'individual',
+              });
+            }}
+            onOpenSpaceTasks={(spaceId) => {
+              // 1158c — Sprung aus der „Aus Räumen"-Sektion des Alltag-Tabs in
+              // den Aufgaben-Tab des Raums. SpacesScreen verbraucht den
+              // `spaceDeepLink` beim Mount.
+              setSpaceDeepLink({ spaceId, tab: "tasks" });
+              setCurrentScreen("spaces");
+            }}
+          />
+        )}
+        {currentScreen === "spaces" && (
+          <SpacesScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            onOpenMoney={() => setCurrentScreen("money")}
+            onShowToast={(text, type) => showAppToast({ text, type: type === 'warning' ? 'danger' : (type ?? 'info') })}
+            deepLink={spaceDeepLink}
+            onDeepLinkConsumed={() => setSpaceDeepLink(null)}
+            initialInvite={pendingSpaceInvite}
+            onInviteConsumed={() => setPendingSpaceInvite(null)}
+            onOpenTaskDiscussion={(containerId, messageId) => {
+              // 1160b — Klick auf eine task_discussion_marker-Pille im Raum-Chat.
+              // Springt in den Alltag-Tab und hebt den Kommentar in der
+              // Container-Bubble hervor (gleiches Muster wie ChatScreen 1155d).
+              setAlltagDeepLink({ containerId, messageId });
+              setCurrentScreen("calendar");
+            }}
+          />
+        )}
+        {currentScreen === "discover" && (
+          <DiscoverScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+          />
+        )}
+        {currentScreen === "world" && (
+          <WorldScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+          />
+        )}
+        {/* 609: Kreis — Prototyp mit Beispiel-Daten (Familie & Freunde). */}
+        {currentScreen === "kreis" && (
+          <KreisScreen
+            onStartGroupCall={(args) => { void startGroupCall(args); }}
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            identity={identity}
+            onOpenGroupChat={(chat) =>
+              openChat(chat.id, {
+                id: chat.id,
+                name: chat.name,
+                avatarUrl: chat.avatarUrl,
+                isGroup: true,
+                roomId: chat.roomId,
+              })
             }
-            void sendGroupEventToMembers(meta.id, {
-              action: 'meta_updated',
-              groupMeta: { name: meta.name, avatar: meta.avatar },
-            });
-          }}
-        />
-      )}
-      {currentScreen === "family" && (
-        <FamilyTab
-          onBack={() => setCurrentScreen("kreis")}
-          t={i18n.t.bind(i18n)}
-          onFskUpdated={() => setFskStatus(loadFsk())}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          initialChildId={familyInitialChildId}
-          initialShowAddChild={familyInitialShowAddChild}
-        />
-      )}
-      {currentScreen === "calendar" && (
-        <CalendarScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          miniChatDeepLink={alltagDeepLink}
-          onMiniChatDeepLinkConsumed={() => setAlltagDeepLink(null)}
-          notificationDeepLink={calendarDeepLink}
-          onNotificationDeepLinkConsumed={() => setCalendarDeepLink(null)}
-          circleCreatePreset={circleCreatePreset}
-          onCircleCreatePresetConsumed={() => setCircleCreatePreset(null)}
-          onOpenContainerChat={(peerId) => {
-            const persisted = loadPersistedChats().find((c) => c.id === peerId);
-            if (persisted) {
-              openChat(peerId, {
-                id: persisted.id,
-                name: persisted.name,
-                avatarUrl: persisted.avatarUrl,
-                isGroup: persisted.isGroup,
-                roomId: persisted.roomId,
-              });
-              return;
-            }
-            const contact = loadContacts().find((c) => c.deviceId === peerId);
-            if (!contact || !identity) return;
-            handleStartChat({
-              id: peerId,
-              name: contact.displayName,
-              avatar: '',
-              categories: [],
-              type: 'individual',
-            });
-          }}
-          onOpenSpaceTasks={(spaceId) => {
-            // 1158c — Sprung aus der „Aus Räumen"-Sektion des Alltag-Tabs in
-            // den Aufgaben-Tab des Raums. SpacesScreen verbraucht den
-            // `spaceDeepLink` beim Mount.
-            setSpaceDeepLink({ spaceId, tab: "tasks" });
-            setCurrentScreen("spaces");
-          }}
-        />
-      )}
-      {currentScreen === "spaces" && (
-        <SpacesScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          onOpenMoney={() => setCurrentScreen("money")}
-          onShowToast={(text, type) => showAppToast({ text, type: type === 'warning' ? 'danger' : (type ?? 'info') })}
-          deepLink={spaceDeepLink}
-          onDeepLinkConsumed={() => setSpaceDeepLink(null)}
-          initialInvite={pendingSpaceInvite}
-          onInviteConsumed={() => setPendingSpaceInvite(null)}
-          onOpenTaskDiscussion={(containerId, messageId) => {
-            // 1160b — Klick auf eine task_discussion_marker-Pille im Raum-Chat.
-            // Springt in den Alltag-Tab und hebt den Kommentar in der
-            // Container-Bubble hervor (gleiches Muster wie ChatScreen 1155d).
-            setAlltagDeepLink({ containerId, messageId });
-            setCurrentScreen("calendar");
-          }}
-        />
-      )}
-      {currentScreen === "discover" && (
-        <DiscoverScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-        />
-      )}
-      {currentScreen === "world" && (
-        <WorldScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-        />
-      )}
-      {/* 609: Kreis — Prototyp mit Beispiel-Daten (Familie & Freunde). */}
-      {currentScreen === "kreis" && (
-        <KreisScreen
-          onStartGroupCall={(args) => { void startGroupCall(args); }}
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          identity={identity}
-          onOpenGroupChat={(chat) =>
-            openChat(chat.id, {
-              id: chat.id,
-              name: chat.name,
-              avatarUrl: chat.avatarUrl,
-              isGroup: true,
-              roomId: chat.roomId,
-            })
-          }
-          onOpenPersonChat={(deviceId, displayName) => {
-            // Normaler 1:1-Chat mit der Person (Kind/Verwalter) — derselbe Chat
-            // wie in Menschen auf die Person tippen (kein separater Raum).
-            if (!identity) return;
-            const rid = deriveRoomId(identity.deviceId, deviceId);
-            const persisted = loadPersistedChats().find((c) => c.id === deviceId);
-            if (persisted) {
-              openChat(deviceId, {
-                id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
-                isGroup: false, roomId: persisted.roomId,
-              });
-            } else {
-              savePersistedChat({
-                id: deviceId, name: displayName, avatarUrl: '',
-                isGroup: false, lastMessage: '', roomId: rid,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                sortKey: Date.now(), unreadCount: 0,
-              });
-              openChat(deviceId, {
-                id: deviceId, name: displayName, avatarUrl: '',
-                isGroup: false, roomId: rid,
-              });
-            }
-          }}
-          onGroupCreated={handleGroupCreated}
-          onOpenCalendar={() => setCurrentScreen("calendar")}
-          onCreateCircleEvent={(inviteeIds, includeSelf) => {
-            // Die Zuweisung liefert immer mindestens einen Zuständigen — mich
-            // selbst oder ein Mitglied (5.66). Darum ohne Längen-Prüfung: nur
-            // ich ausgewählt heisst „nicht geteilt", nicht „nichts anlegen".
-            setCircleCreatePreset({ kind: "event", memberIds: inviteeIds, includeSelf });
-            setCurrentScreen("calendar");
-          }}
-          onCreateCircleTask={(memberIds, includeSelf) => {
-            setCircleCreatePreset({ kind: "task", memberIds, includeSelf });
-            setCurrentScreen("calendar");
-          }}
-          onCreateCircleList={(memberIds, includeSelf) => {
-            setCircleCreatePreset({ kind: "list", memberIds, includeSelf });
-            setCurrentScreen("calendar");
-          }}
-          onManageChildren={(childId) => {
-            setFamilyInitialChildId(childId ?? null);
-            setFamilyInitialShowAddChild(false);
-            setCurrentScreen("family");
-          }}
-          onAddChild={() => {
-            setFamilyInitialChildId(null);
-            setFamilyInitialShowAddChild(true);
-            setCurrentScreen("family");
-          }}
-          onLinkGuardian={() => {
-            setFamilyInitialChildId(null);
-            setFamilyInitialShowAddChild(false);
-            setCurrentScreen("family");
-          }}
-        />
-      )}
-      {/* Tagebuch — Prototyp mit Beispiel-Daten (privates Tagebuch, nur zum Anschauen). */}
-      {currentScreen === "diary" && (
-        <DiaryScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-        />
-      )}
-      {currentScreen === "cloud" && (
-        <CloudScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-          initialNestView={pendingCloudNest}
-          onInitialNestViewConsumed={() => setPendingCloudNest(null)}
-        />
-      )}
-      {currentScreen === "weather" && (
-        <WeatherScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-        />
-      )}
-      {currentScreen === "money" && (
-        <MoneyScreen
-          onBack={() => setCurrentScreen("dashboard")}
-          onOpenProfile={() => navigateTo("profile")}
-          onOpenQRCode={() => navigateTo("qrcode")}
-          onOpenSettings={() => navigateTo("settings")}
-          onOpenHelp={openHelp}
-        />
-      )}
+            onOpenPersonChat={(deviceId, displayName) => {
+              // Normaler 1:1-Chat mit der Person (Kind/Verwalter) — derselbe Chat
+              // wie in Menschen auf die Person tippen (kein separater Raum).
+              if (!identity) return;
+              const rid = deriveRoomId(identity.deviceId, deviceId);
+              const persisted = loadPersistedChats().find((c) => c.id === deviceId);
+              if (persisted) {
+                openChat(deviceId, {
+                  id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
+                  isGroup: false, roomId: persisted.roomId,
+                });
+              } else {
+                savePersistedChat({
+                  id: deviceId, name: displayName, avatarUrl: '',
+                  isGroup: false, lastMessage: '', roomId: rid,
+                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  sortKey: Date.now(), unreadCount: 0,
+                });
+                openChat(deviceId, {
+                  id: deviceId, name: displayName, avatarUrl: '',
+                  isGroup: false, roomId: rid,
+                });
+              }
+            }}
+            onGroupCreated={handleGroupCreated}
+            onOpenCalendar={() => setCurrentScreen("calendar")}
+            onCreateCircleEvent={(inviteeIds, includeSelf) => {
+              // Die Zuweisung liefert immer mindestens einen Zuständigen — mich
+              // selbst oder ein Mitglied (5.66). Darum ohne Längen-Prüfung: nur
+              // ich ausgewählt heisst „nicht geteilt", nicht „nichts anlegen".
+              setCircleCreatePreset({ kind: "event", memberIds: inviteeIds, includeSelf });
+              setCurrentScreen("calendar");
+            }}
+            onCreateCircleTask={(memberIds, includeSelf) => {
+              setCircleCreatePreset({ kind: "task", memberIds, includeSelf });
+              setCurrentScreen("calendar");
+            }}
+            onCreateCircleList={(memberIds, includeSelf) => {
+              setCircleCreatePreset({ kind: "list", memberIds, includeSelf });
+              setCurrentScreen("calendar");
+            }}
+            onManageChildren={(childId) => {
+              setFamilyInitialChildId(childId ?? null);
+              setFamilyInitialShowAddChild(false);
+              setCurrentScreen("family");
+            }}
+            onAddChild={() => {
+              setFamilyInitialChildId(null);
+              setFamilyInitialShowAddChild(true);
+              setCurrentScreen("family");
+            }}
+            onLinkGuardian={() => {
+              setFamilyInitialChildId(null);
+              setFamilyInitialShowAddChild(false);
+              setCurrentScreen("family");
+            }}
+          />
+        )}
+        {/* Tagebuch — Prototyp mit Beispiel-Daten (privates Tagebuch, nur zum Anschauen). */}
+        {currentScreen === "diary" && (
+          <DiaryScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+          />
+        )}
+        {currentScreen === "cloud" && (
+          <CloudScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+            initialNestView={pendingCloudNest}
+            onInitialNestViewConsumed={() => setPendingCloudNest(null)}
+          />
+        )}
+        {currentScreen === "weather" && (
+          <WeatherScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+          />
+        )}
+        {currentScreen === "money" && (
+          <MoneyScreen
+            onBack={() => setCurrentScreen("dashboard")}
+            onOpenProfile={() => navigateTo("profile")}
+            onOpenQRCode={() => navigateTo("qrcode")}
+            onOpenSettings={() => navigateTo("settings")}
+            onOpenHelp={openHelp}
+          />
+        )}
+      </Suspense>
 
       {/* 343b: Dialog auf eine eingehende Kontakt-Empfehlung („Teilen"). */}
       <ContactShareDialog

@@ -21,6 +21,7 @@
   import { initStorageMirror } from "./app/lib/native/storage-mirror";
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
   import { initKeyboardInset } from "./app/lib/keyboard-inset";
+  import { preloadLandingScreen } from "./app/screen-chunks";
   import { isEmbeddedShell } from "./app/lib/server-base";
   import { installDeviceLockNetworkGate, syncDeviceLockToServiceWorker } from "./app/auth/device-lock";
 
@@ -134,6 +135,16 @@
     // hier wird er eingelöst. Geht es wieder nicht, startet die App wie bisher.
     const pendingLanguage = takePendingLanguage();
     if (pendingLanguage) await setLanguage(pendingLanguage).catch(() => {});
+
+    // 1059: Den Bildschirm, auf dem der Nutzer gleich landet, JETZT schon holen.
+    // Die Bildschirme liegen seit dem Aufteilen in eigenen Stücken; ohne das
+    // hier begänne sein Laden erst, wenn React ihn zum ersten Mal malen will —
+    // der Nutzer sähe direkt beim Start kurz einen Ladezustand. Hier stehen
+    // alle drei Wege dorthin fest (Benachrichtigung, gemerkter Ort,
+    // Einstellung): das Ziel der angetippten Meldung hat die Hülle oben
+    // abgeliefert. Es wird NICHT gewartet — das Laden läuft neben Reacts erstem
+    // Durchlauf her, und bleibt es aus, greift ganz normal das Nachladen.
+    preloadLandingScreen();
 
     // Card 0.31: Steht noch keine Sprache fest (allererster Start), kommt die
     // Sprachwahl VOR die App — mit ihr fällt die Entscheidung, was überhaupt

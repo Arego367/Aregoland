@@ -1,0 +1,111 @@
+/**
+ * Die nachladbaren Bildschirme an EINER Stelle (Deckblatt 1059).
+ *
+ * Zwei Verbraucher teilen sich diese Liste, und das ist ihr ganzer Zweck:
+ *
+ *  1. `App.tsx` macht daraus die `lazy()`-Komponenten — jeder Eintrag wird beim
+ *     Bauen ein eigenes Stück, das erst beim ersten Zeigen geholt wird.
+ *  2. `preloadLandingScreen()` holt genau EINEN davon schon beim Start — den,
+ *     auf dem der Nutzer tatsächlich landet. Ohne das käme sein Bildschirm erst
+ *     NACH dem ersten Malen an die Reihe, und er sähe kurz einen Ladezustand.
+ *
+ * Beide müssen denselben Import-Ausdruck benutzen, sonst entstehen zwei Stücke
+ * mit demselben Inhalt und das Vorabholen läuft ins Leere. Darum die gemeinsame
+ * Liste statt zweier Aufzählungen.
+ *
+ * WICHTIG fürs Bündeln: Diese Datei trägt die `import()`-Aufrufe und damit die
+ * Namen aller nachladbaren Stücke in sich — sie ändert sich also, sobald sich
+ * irgendein Bildschirm ändert. Sie gehört deshalb ins kleine Start-Stück und
+ * NICHT in den Unterbau; eingetragen ist das in `vite.config.ts` (BOOT_MODULES).
+ *
+ * Die Schlüssel sind die Namen aus `currentScreen` in App.tsx. „dashboard"
+ * fehlt bewusst: die Startseite bleibt fest im Start-Stück, weil sie der
+ * Normalfall des ersten Bildschirms ist.
+ */
+import { isAppLockActive } from '@/app/auth/app-lock';
+import { notificationStartState } from '@/app/lib/notification-start';
+import { readSpot } from '@/app/lib/ui-restore';
+
+export const SCREEN_CHUNKS = {
+  calendar: () => import('@/app/components/CalendarScreen'),
+  chatConversation: () => import('@/app/components/ChatScreen'),
+  cloud: () => import('@/app/components/CloudScreen'),
+  diary: () => import('@/app/components/DiaryScreen'),
+  discover: () => import('@/app/components/DiscoverScreen'),
+  family: () => import('@/app/components/settings/FamilyTab'),
+  groupProfile: () => import('@/app/components/GroupProfileScreen'),
+  help: () => import('@/app/components/HelpScreen'),
+  kreis: () => import('@/app/components/KreisScreen'),
+  menschen: () => import('@/app/components/MenschenScreen'),
+  money: () => import('@/app/components/MoneyScreen'),
+  profile: () => import('@/app/components/ProfileScreen'),
+  qrcode: () => import('@/app/components/QRCodeScreen'),
+  settings: () => import('@/app/components/SettingsScreen'),
+  spaces: () => import('@/app/components/SpacesScreen'),
+  weather: () => import('@/app/components/WeatherScreen'),
+  world: () => import('@/app/components/WorldScreen'),
+};
+
+/** Legacy-Namen des gespeicherten Start-Bildschirms (wie in App.tsx). */
+const START_SCREEN_ALIASES: Record<string, string> = {
+  community: 'spaces', chatList: 'menschen', chats: 'menschen',
+  people: 'menschen', contacts: 'menschen', calls: 'menschen', connect: 'discover',
+};
+
+/**
+ * Ein Bildschirm-Stück im Voraus holen. Fehler werden geschluckt: das hier ist
+ * reine Beschleunigung — kommt das Stück nicht, holt `lazy()` es später erneut
+ * und zeigt so lange den Ladezustand. Der Start darf davon NIE abhängen.
+ */
+export function preloadScreen(screen: string | null | undefined): void {
+  if (!screen) return;
+  const load = (SCREEN_CHUNKS as Record<string, (() => Promise<unknown>) | undefined>)[screen];
+  if (!load) return;
+  try {
+    void load().catch(() => { /* siehe oben — nur eine Vorabladung */ });
+  } catch { /* dito */ }
+}
+
+/**
+ * Auf welchem Bildschirm landet der Nutzer gleich?
+ *
+ * Es gibt drei Wege dorthin, und sie gelten in dieser Reihenfolge — dieselbe,
+ * nach der sich App.tsx richtet:
+ *
+ *  1. Eine angetippte Benachrichtigung (bei aktiver App-Sperre nicht, dann kommt
+ *     erst der Sperrbildschirm — genauso wie in App.tsx).
+ *  2. Der gemerkte letzte Ort (12 Stunden, `ui-restore`).
+ *  3. Die Einstellung „Startbildschirm".
+ *
+ * Greift keiner, kommt `null` zurück: dann bleibt es bei der Startseite, und die
+ * liegt ohnehin fest im Start-Stück.
+ *
+ * Reine Entscheidung ohne Nachladen — getrennt, damit die Reihenfolge prüfbar
+ * ist, ohne einen ganzen Bildschirm zu laden (tests/bundle-split.smoke.mjs).
+ */
+export function landingScreen(): string | null {
+  try {
+    const fromNotification = isAppLockActive() ? null : notificationStartState()?.screen;
+    if (fromNotification) return fromNotification;
+
+    const fromSpot = readSpot()?.screen;
+    if (fromSpot) return fromSpot;
+
+    const saved = localStorage.getItem('aregoland_start_screen');
+    return saved ? (START_SCREEN_ALIASES[saved] ?? saved) : null;
+  } catch {
+    // Kein Speicher-Zugriff, kaputter Wert — dann eben ohne Vorabladung.
+    return null;
+  }
+}
+
+/**
+ * Den Bildschirm vorab holen, auf dem der Nutzer gleich landet.
+ *
+ * Aufgerufen aus `main-app.tsx` kurz VOR dem ersten Malen: dort stehen alle drei
+ * Quellen fest (die Hülle hat ihr Benachrichtigungs-Ziel abgeliefert), und das
+ * Laden überlappt mit Reacts erstem Durchlauf statt danach zu beginnen.
+ */
+export function preloadLandingScreen(): void {
+  preloadScreen(landingScreen());
+}
