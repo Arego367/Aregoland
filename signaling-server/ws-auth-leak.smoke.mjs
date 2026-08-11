@@ -82,7 +82,14 @@ async function post(path, body) {
 
 // Verbindet per WS, sendet die `auth`-Nachricht mit den übergebenen Zusatzfeldern
 // und liefert das erste auth_ok zurück (oder null bei Timeout).
-async function wsAuth(id, extra = {}) {
+//
+// `fsk` ist die vom Gerät gemeldete Stufe (Vorgabe 18 = Erwachsener). Ein KIND
+// muss hier seine echte Stufe melden: der Handshake hebt `user_auth.fsk_stufe`
+// per `MAX(...)` auf den gemeldeten Wert an, und ein Konto auf 18 mit Verwalter
+// wird seit 1046 sofort aus der Aufsicht gelöst („FSK 18 löst automatisch",
+// 555c) — ein Kind, das sich als 18 meldet, wäre danach keins mehr. Vorher lief
+// dieselbe 18 für alle mit, weil der Wert nirgends Folgen hatte.
+async function wsAuth(id, { fsk = 18, ...extra } = {}) {
   const ws = new WebSocket(WS_URL);
   await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
   const authOk = await new Promise((resolve) => {
@@ -91,7 +98,7 @@ async function wsAuth(id, extra = {}) {
       let m; try { m = JSON.parse(raw.toString()); } catch { return; }
       if (m.type === 'auth_ok') { clearTimeout(timer); resolve(m); }
     });
-    ws.send(JSON.stringify({ type: 'auth', deviceId: id, fsk_stufe: 18, ...extra }));
+    ws.send(JSON.stringify({ type: 'auth', deviceId: id, fsk_stufe: fsk, ...extra }));
   });
   try { ws.close(); } catch {}
   return authOk;
@@ -144,7 +151,7 @@ try {
   //    über den mitgelieferten Public-Key aus (deriveDeviceIdFromJwk-Pfad) und
   //    sieht seinen eigenen is_child=true.
   console.log('--- Kind C verbindet MIT eigenem Schlüssel ---');
-  const childAuth = await wsAuth(C, { publicKeyJwk: childIdent.jwk, ...(await signWsAuth(childIdent)) });
+  const childAuth = await wsAuth(C, { fsk: 6, publicKeyJwk: childIdent.jwk, ...(await signWsAuth(childIdent)) });
   assertTrue(childAuth, 'auth_ok empfangen (Kind)');
   assertEq(childAuth.is_child, true, 'Kind signiert: is_child=true (Selbst-Zertifizierung)');
   assertTrue(Array.isArray(childAuth.guardians) && childAuth.guardians.includes(B.id),

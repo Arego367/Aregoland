@@ -1430,47 +1430,49 @@ async function initDb() {
     }
   } catch {}
 
-  // Aufgabe 503: Backfill der Verwalter-Beziehung über die Geräte eines Kindes.
-  // Bestehende Kind-Konten, die schon ein zweites Gerät verknüpft haben, BEVOR die
-  // Propagation (propagateGuardianToNewDevice) existierte: deren Zweitgerät-Zeile
-  // trägt keinen Verwalter und fsk_stufe = 0 — der Verwalter sieht es nicht, und es
-  // entgeht allen Kinderschutz-Sperren. Für jeden EUDI-Hash mit mindestens einem
-  // guardian-tragenden, nicht-abgespaltenen Gerät: Verwalter + FSK auf alle nicht-
-  // abgespaltenen Geschwister-Zeilen ohne Verwalter übertragen.
+  // 1046 (Schritt B): Verwalter-Bestand heilen — beim Start, einmal, idempotent.
+  //
+  // Seit 1046 laufen alle Schreibvorgänge über `setAccountGuardians` und treffen
+  // jede Geräte-Zeile eines Kontos. Die Konten, die vorher schief gelaufen sind,
+  // bleiben aber schief; die räumt dieser Durchgang. Zwei Richtungen, beide in
+  // `healAccountGuardians`: ein Konto auf FSK 18, das noch Verwalter trägt, wird
+  // gelöst (das ist der Fall, der das Alters-Tor offen hält), und uneinheitliche
+  // Zeilen kommen auf einen Stand.
+  //
+  // Das ERSETZT den früheren Aufgabe-503-Backfill, der Verwalter auf jede
+  // guardian-lose Geschwister-Zeile NACHTRUG. Der ist jetzt schädlich: er kann
+  // nicht unterscheiden, ob eine Zeile nie nachgezogen wurde oder ob dort gerade
+  // ein Verwalter ENTFERNT worden ist — und trug damit bei jedem Neustart einen
+  // gelösten Verwalter wieder ein. Die Begründung, warum im Zweifel entfernt statt
+  // nachgetragen wird, steht bei `healAccountGuardians`.
   try {
-    const groups = db.exec(
-      `SELECT DISTINCT eil.eudi_hash
-         FROM eudi_identity_link eil
-         JOIN user_auth ua ON ua.device_id = eil.device_id
-        WHERE eil.is_separated = 0
-          AND (ua.guardian_1 IS NOT NULL OR ua.guardian_2 IS NOT NULL)`
+    const withGuardian = db.exec(
+      `SELECT device_id FROM user_auth
+        WHERE (guardian_1 IS NOT NULL AND guardian_1 != '')
+           OR (guardian_2 IS NOT NULL AND guardian_2 != '')`
     );
-    if (groups.length && groups[0].values.length) {
-      for (const [eudiHash] of groups[0].values) {
-        const src = db.exec(
-          `SELECT ua.guardian_1, ua.guardian_2, ua.fsk_stufe
-             FROM eudi_identity_link eil
-             JOIN user_auth ua ON ua.device_id = eil.device_id
-            WHERE eil.eudi_hash = ? AND eil.is_separated = 0
-              AND (ua.guardian_1 IS NOT NULL OR ua.guardian_2 IS NOT NULL)
-            ORDER BY (ua.fsk_stufe > 0) DESC, ua.fsk_stufe ASC
-            LIMIT 1`,
-          [eudiHash]
-        );
-        if (!src.length || !src[0].values.length) continue;
-        const [g1, g2, fsk] = src[0].values[0];
-        db.run(
-          `UPDATE user_auth SET guardian_1 = ?, guardian_2 = ?, fsk_stufe = ?
-            WHERE device_id IN (
-              SELECT eil.device_id FROM eudi_identity_link eil
-               WHERE eil.eudi_hash = ? AND eil.is_separated = 0
-            )
-            AND guardian_1 IS NULL AND guardian_2 IS NULL`,
-          [g1 ?? null, g2 ?? null, fsk ?? 0, eudiHash]
-        );
+    const guardedIds = withGuardian.length ? withGuardian[0].values.map(r => r[0]) : [];
+    let geloest = 0, geebnet = 0, speicher = 0;
+    for (const id of guardedIds) {
+      // Ein Speicher-Gerät (Nest) trägt nie einen Verwalter. Im Bestand kann es
+      // trotzdem einen haben: die frühere Propagation schrieb auf JEDES neu
+      // gekoppelte Gerät, auch auf ein Nest. Ein solcher Rest lässt das Nest als
+      // verwaltetes Kind gelten (GUARDED_DEVICE_IDS_SQL) — also weg damit.
+      if (isStorageDeviceId(id)) {
+        db.run(`UPDATE user_auth SET guardian_1 = NULL, guardian_2 = NULL WHERE device_id = ?`, [id]);
+        speicher++;
+        continue;
       }
+      const ergebnis = healAccountGuardians(id, { full: true });
+      if (ergebnis === 'detached') geloest++;
+      else if (ergebnis) geebnet++;
     }
-  } catch {}
+    if (geloest || geebnet || speicher) {
+      console.log(`[1046] Verwalter-Bestand geheilt: ${geloest} × FSK-18-Loslösung, ${geebnet} × Zeilen geebnet, ${speicher} × Speicher-Gerät geräumt`);
+    }
+  } catch (e) {
+    console.warn('[1046] Verwalter-Bestand heilen fehlgeschlagen:', e?.message ?? e);
+  }
 
   // 717 (Welle B): Die frühere Hauptgerät-Markierung (aregoland_main_device) ist
   // ABGESCHAFFT — das Hauptgerät wählt die App deterministisch selbst (ältestes
@@ -7091,6 +7093,93 @@ function setAccountGuardians(deviceId, v1, v2, extra = null) {
     db.run(`UPDATE user_auth SET ${setClause} WHERE device_id = ?`, [v1 ?? null, v2 ?? null, ...extraVals, id]);
   }
   return deviceIds;
+}
+
+/**
+ * 1046 (Schritt B): Einen schief stehenden Verwalter-Bestand geradeziehen.
+ *
+ * Schritt A sorgt dafür, dass keine schiefen Zeilen mehr ENTSTEHEN. Die Konten,
+ * die schon schief stehen, bleiben es aber — und eines davon hält das Alters-Tor
+ * offen. Zwei Richtungen:
+ *
+ * 1. **Konto auf FSK 18, trägt aber noch Verwalter → lösen**, genau wie es
+ *    `/fsk/eudi-upgrade` getan hätte. Das ist nicht nur Bestand: der WS-Login
+ *    hebt `fsk_stufe` mit `MAX(...)` auf den vom Gerät gemeldeten Wert an, ohne
+ *    je durch die Loslösung zu laufen — ein Kind-Gerät, das sich lokal auf 18
+ *    gesetzt hat, bringt das Konto also auch heute noch in diesen Zustand.
+ *    Darum läuft diese Richtung auch auf den Lese-Pfaden mit (`full = false`).
+ * 2. **Uneinheitliche Zeilen → auf einen Stand.** Nur beim einmaligen Durchgang
+ *    beim Start (`full = true`).
+ *
+ * **Warum im Zweifel ENTFERNT und nicht nachgetragen wird.** Trägt eine Zeile
+ * einen Verwalter, den die anderen nicht kennen, ist von außen nicht zu sehen, ob
+ * er nie nachgezogen wurde oder ob dort gerade ein halbes Lösen stehengeblieben
+ * ist — eine unabhängige Quelle, die das auflöst, gibt es nicht (`/child-unlink`
+ * schreibt keine Verlaufszeile, und die des Kind-Austritts nennt den entfernten
+ * Verwalter nicht). Entschieden wird darum danach, welcher Fehler auffällt: ein zu
+ * Unrecht entfernter Verwalter merkt es sofort (das Kind fehlt in seiner
+ * Familien-Liste) und verknüpft in einer Minute per QR neu; ein zu Unrecht
+ * stehengelassener sieht ein fremdes Kind weiter, und niemand erfährt je davon.
+ * Sichtbar und behebbar schlägt still und dauerhaft. Ein Verwalter überlebt
+ * deshalb nur, wenn ihn JEDE vorhandene Zeile des Kontos trägt.
+ *
+ * Eine Konto-Zeile, die es in `user_auth` gar nicht gibt, zählt dabei nicht als
+ * „kennt ihn nicht" — sie ist einfach nicht da. Bleibt der Verwalter, legt
+ * `setAccountGuardians` sie an.
+ *
+ * Idempotent: ein zweiter Lauf findet nichts mehr und schreibt nicht. Liefert
+ * `null` (nichts zu tun), `'detached'`, `'evened'` oder `'dropped'`.
+ */
+function healAccountGuardians(deviceId, { full = false } = {}) {
+  if (!db || !deviceId) return null;
+  const deviceIds = getAccountGuardianRowIds(deviceId);
+  if (!deviceIds.length) return null;
+  const placeholders = deviceIds.map(() => '?').join(',');
+  const rows = db.exec(
+    `SELECT device_id, guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id IN (${placeholders})`,
+    deviceIds
+  );
+  if (!rows.length || !rows[0].values.length) return null;
+  const perRow = new Map();
+  let accountFsk = 0;
+  let anyGuardian = false;
+  for (const [id, g1, g2, fsk] of rows[0].values) {
+    const guardians = [g1, g2].filter(Boolean);
+    if (guardians.length) anyGuardian = true;
+    if (typeof fsk === 'number' && fsk > accountFsk) accountFsk = fsk;
+    perRow.set(id, guardians);
+  }
+  // Kein Verwalter irgendwo → nichts zu heilen. Das ist der Normalfall und der
+  // Grund, warum diese Prüfung auch auf einem Lese-Pfad billig genug ist.
+  if (!anyGuardian) return null;
+
+  if (accountFsk >= 18) {
+    setAccountGuardians(deviceId, null, null, { nickname_self_edit: 1 });
+    return 'detached';
+  }
+  if (!full) return null;
+
+  const zeilen = perRow.size;
+  const zaehler = new Map();
+  for (const guardians of perRow.values()) {
+    for (const g of new Set(guardians)) zaehler.set(g, (zaehler.get(g) ?? 0) + 1);
+  }
+  // Reihenfolge wie beim Lesen (getAccountGuardians): Konto-Reihenfolge der
+  // Zeilen, darin Platz 1 vor Platz 2 — damit Heilung und Lesen denselben Stand
+  // meinen und der zweite Lauf nichts mehr zu tun findet.
+  const behalten = [];
+  for (const id of deviceIds) {
+    for (const g of perRow.get(id) ?? []) {
+      if (behalten.includes(g) || behalten.length >= 2) continue;
+      if (zaehler.get(g) === zeilen) behalten.push(g);
+    }
+  }
+  const einheitlich = [...perRow.values()].every(
+    (guardians) => guardians.length === behalten.length && behalten.every((g, i) => guardians[i] === g)
+  );
+  if (einheitlich) return null;
+  setAccountGuardians(deviceId, behalten[0] ?? null, behalten[1] ?? null);
+  return behalten.length ? 'evened' : 'dropped';
 }
 
 /**
@@ -13227,11 +13316,6 @@ const server = createServer(async (req, res) => {
       const [ownFsk, nickname_self_edit, calls_enabled, max_call_participants] = rows[0].values[0];
       // Aufgabe 36: FSK ist kontoweit — höchsten Wert über alle verknüpften Geräte melden.
       const fsk_stufe = Math.max(typeof ownFsk === 'number' ? ownFsk : 0, getAccountFsk(deviceId));
-      // 1046: Verwalter genauso kontoweit. Sonst meldete ein Kind-Zweitgerät ohne
-      // eigenen Verwalter-Eintrag `is_child: false` und entging dem Kind-Lock.
-      const { v1: guardian_1, v2: guardian_2 } = getAccountGuardians(deviceId);
-      const is_child = !!(guardian_1 || guardian_2);
-
       // Aufgabe 280: Eigentümer-Nachweis prüfen. ts MUSS frisch sein (±5 min, gegen
       // Replay) und über exakt den gesendeten ts-String mit-signiert.
       let isOwner = false;
@@ -13301,6 +13385,18 @@ const server = createServer(async (req, res) => {
       };
 
       if (isOwner) {
+        // 1046: Verwalter kontoweit lesen — sonst meldete ein Kind-Zweitgerät ohne
+        // eigenen Verwalter-Eintrag `is_child: false` und entging dem Kind-Lock.
+        // Davor die FSK-18-Heilung (Schritt B): steht das Konto auf 18 und trägt
+        // trotzdem noch Verwalter, wird hier gelöst, wie es `/fsk/eudi-upgrade`
+        // getan hätte. Der WS-Login hebt die Stufe per `MAX(...)` auf den vom Gerät
+        // gemeldeten Wert an, ohne durch die Loslösung zu laufen — ohne diese Stelle
+        // bliebe „volljährig UND verwaltet" bis zum nächsten Server-Start stehen.
+        // Steht im Eigentümer-Zweig, weil sie SCHREIBT: der Zustand gehört dem
+        // Kontoinhaber, ein fremder Abruf soll ihn nicht anfassen.
+        healAccountGuardians(deviceId);
+        const { v1: guardian_1, v2: guardian_2 } = getAccountGuardians(deviceId);
+        const is_child = !!(guardian_1 || guardian_2);
         // Sensible Felder NUR an den nachgewiesenen Eigentümer (= zugleich der
         // Verwalter, der über seine eigene ID seine Kinderliste lädt).
         // Verknüpfte Kinder. Aufgabe 79: gegen ALLE verknüpften Geräte desselben
@@ -18393,6 +18489,13 @@ wss.on('connection', (ws, req) => {
       // Kind-Status ermitteln — 1046: die Verwalter kontoweit (getAccountGuardians),
       // sonst startete ein Kind-Zweitgerät ohne eigenen Verwalter-Eintrag als
       // „kein Kind" in die Sitzung und entging allen Kinderschutz-Sperren.
+      // Zuerst die FSK-18-Heilung (Schritt B): weiter oben hat dieser Handshake die
+      // Stufe per `MAX(...)` aus der Geräte-Meldung angehoben, ohne durch die
+      // Loslösung zu laufen — ein Konto käme sonst als „volljährig UND verwaltet"
+      // aus dem Login. Nur beim nachgewiesenen Eigentümer (`authOwner`), weil sie
+      // SCHREIBT: eine bloß behauptete ID darf den Verwalter-Stand eines fremden
+      // Kontos nicht anfassen.
+      if (authOwner) healAccountGuardians(deviceId);
       const authRows = db.exec(`SELECT nickname_self_edit FROM user_auth WHERE device_id = ?`, [deviceId]);
       const nickSelfEdit = authRows.length && authRows[0].values.length ? !!authRows[0].values[0][0] : false;
       const { guardians } = getAccountGuardians(deviceId);
