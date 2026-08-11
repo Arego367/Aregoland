@@ -2976,11 +2976,24 @@ export default function CalendarScreen({
             „Heute" saß früher als flache Pille davor und ist in das
             Profil-Menü gewandert (0.1.1: Seiten-Aktionen gehören dorthin). Grund
             ist der Seitenrand (0.1.50): die Leiste stand auf 4 px statt 16 und
-            fluchtete damit als einzige Fläche der App nicht mit dem Kopf. Auf
-            16 px gemessen brauchen Reiter (169) + Datums-Gruppe (151) 320 px
-            plus Abstand; die Pille kostete weitere 57. Mit ihr wäre die Leiste
-            erst ab 406 px Fensterbreite einzeilig gewesen — also auf KEINEM
-            gängigen Handy. Ohne sie steht sie ab 360 px in einer Zeile. */}
+            fluchtete damit als einzige Fläche der App nicht mit dem Kopf. Die
+            Pille kostete 57 px; mit ihr wäre die Leiste erst ab 406 px
+            Fensterbreite einzeilig gewesen — also auf KEINEM gängigen Handy.
+            Ohne sie steht sie ab 360 px in einer Zeile.
+
+            ZWEI Dinge bestimmen mit, ob das aufgeht, und beide stehen nicht im
+            Code (1047):
+              - die Schrift, die wirklich zeichnet. In Atkinson Hyperlegible
+                brauchen Reiter (152) + Datums-Gruppe (137) 293 von 328 px; in
+                einer breiten Ersatz-Schrift wie DejaVu Sans sind es 169 + 155
+                = 328 und die Leiste bricht um.
+              - das DATUM. In der Referenz-Schrift läuft die Beschriftung von
+                53 px („Fr, 5. Mai") bis 74 px („Mo, 25. Sept.") — die Leiste ist
+                an manchen Tagen des Jahres 21 px breiter als an anderen, ohne
+                dass sich hier etwas ändert.
+            `tests/seitenrand.spec.ts` misst deshalb in der gebündelten Schrift
+            und rechnet den breitesten Tag des Jahres mit. Wer hier etwas
+            hinzufügt, hat 21 px Luft — nicht mehr. */}
         <div className="flex items-center gap-0.5">
         {view === "month" && (
           <>

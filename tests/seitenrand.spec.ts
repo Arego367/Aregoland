@@ -71,6 +71,37 @@ const CALENDAR_BAR_SINGLE_LINE_FROM = 360;
 const CALENDAR_BAR_ONE_LINE_MAX_H = 72;
 
 /**
+ * Gemessen wird in der GEBÜNDELTEN Schrift, nicht in der des Rechners.
+ *
+ * Die Leiste wird an ihrer Textbreite gemessen — und Textbreite hängt an der
+ * Schrift, die wirklich zeichnet. Die Standard-Einstellung („system") ist dafür
+ * unbrauchbar: sie ist eine Wunschliste (`ui-sans-serif, system-ui, …`), und
+ * welche Schrift daraus wird, entscheidet der Rechner. Dieselbe Leiste, derselbe
+ * Code, zwei Ergebnisse:
+ *
+ *   - Bau-Server (`fc-match system-ui` → WenQuanYi Zen Hei): Reiter 137 px,
+ *     Datums-Gruppe bis 149 px → 290 von 328 px. Passt jeden Tag im Jahr.
+ *   - Entwickler-Rechner mit DejaVu Sans: Reiter 169 px, Datums-Gruppe bis
+ *     166 px → 339 von 328 px. Bricht um.
+ *
+ * Der Test war damit kein Test, sondern eine Ortsangabe: grün im Gate, rot beim
+ * Entwickler, und keiner von beiden misst etwas über die Leiste (1047).
+ *
+ * „legible" (Atkinson Hyperlegible) ist die Antwort darauf: eine ECHTE
+ * Einstellung der App, deren Datei im Bündel liegt (`styles/fonts.css`,
+ * `/public/fonts`). Gleiche Bytes auf jedem Rechner, also gleiche Breite. Sie
+ * ist zudem breiter als die schmalen Handy-Schriften (Roboto, SF) — wer hier
+ * besteht, besteht dort erst recht.
+ *
+ * NICHT geprüft wird „dyslexic" (OpenDyslexic): die braucht 392 px und ist auf
+ * 360 px zweizeilig, egal was in der Leiste steht. Das ist bewusst so — dieselbe
+ * Abwägung wie bei 320 px weiter oben: eine umbrechende Leiste ist bedienbar,
+ * eine gequetschte Legasthenie-Schrift wäre es nicht.
+ */
+const CALENDAR_BAR_FONT = 'legible';
+const CALENDAR_BAR_FONT_FAMILY = 'Atkinson Hyperlegible';
+
+/**
  * Randbündig (Stufe 0) ist erlaubt und gewollt — aber nur, wenn der Rand eine
  * Ebene tiefer wandert. Ein Container auf 0, in dem auch die Zeile auf 0 steht,
  * ist keine randbündige Liste, sondern eine vergessene Polsterung. Genau diese
@@ -351,6 +382,13 @@ test.describe('Seitenrand (0.1.50)', () => {
    * nächste Runde endete wieder bei „dann eben eine Ausnahme".
    */
   test(`Kalender-Werkzeugleiste bleibt ab ${CALENDAR_BAR_SINGLE_LINE_FROM} px einzeilig`, async ({ page }) => {
+    // Schrift VOR dem Hochfahren setzen, damit die App sie über ihren eigenen
+    // Weg anwendet (loadTheme → applyTheme → `--app-font`). Von Hand gesetzt
+    // wäre es ein Wettlauf gegen genau diesen Ablauf.
+    await page.addInitScript((font) => {
+      localStorage.setItem('aregoland_theme', JSON.stringify({ font }));
+    }, CALENDAR_BAR_FONT);
+
     await openApp(page);
     await page.getByTestId('dashboard-tile-calendar').click();
     await page.waitForSelector('header button[aria-label]', { state: 'visible' });
@@ -359,23 +397,138 @@ test.describe('Seitenrand (0.1.50)', () => {
     await page.getByRole('tab', { name: 'Alltag' }).click();
     await page.setViewportSize({ width: CALENDAR_BAR_SINGLE_LINE_FROM, height: 800 });
 
-    const height = await page.evaluate(() => {
+    // `font-display: swap` heißt: der erste Anstrich steht in der Ersatz-Schrift
+    // und wird erst getauscht, wenn die Datei da ist. Wer davor misst, misst
+    // wieder die Schrift des Rechners — also den Fehler, den dieser Test
+    // loswerden soll.
+    await page.evaluate(async (family) => {
+      await Promise.all([
+        document.fonts.load(`700 12px "${family}"`),
+        document.fonts.load(`600 14px "${family}"`),
+      ]);
+      await document.fonts.ready;
+    }, CALENDAR_BAR_FONT_FAMILY);
+
+    const m = await page.evaluate((family) => {
       const bar = [...document.querySelectorAll('div')].find(
         (d) =>
           d.className.includes('flex-wrap') &&
           d.className.includes('justify-between') &&
           d.querySelector('[role="tablist"]'),
       );
-      return bar ? Math.round(bar.getBoundingClientRect().height) : null;
-    });
+      if (!bar) return null;
 
-    expect(height, 'Kalender-Werkzeugleiste nicht gefunden — dann prüft dieser Test nichts').not.toBeNull();
+      const cs = getComputedStyle(bar);
+      const kids = [...bar.children] as HTMLElement[];
+      const gap = parseFloat(cs.columnGap) || 0;
+      // Alles aus dem DOM ableiten statt Zahlen festzuschreiben: kommt eine
+      // dritte Gruppe in die Leiste, rechnet der Test sie von selbst mit.
+      const verfuegbar =
+        bar.clientWidth -
+        (parseFloat(cs.paddingInlineStart) || 0) -
+        (parseFloat(cs.paddingInlineEnd) || 0);
+      const bedarf =
+        kids.reduce((s, k) => s + k.getBoundingClientRect().width, 0) +
+        gap * Math.max(0, kids.length - 1);
+
+      // Die Datums-Beschriftung ist der einzige Teil, der sich TÄGLICH ändert:
+      // in der Referenz-Schrift liegen zwischen „Fr, 5. Mai" (53 px) und
+      // „Mo, 25. Sept." (74 px) volle 21 px. Ohne diesen Teil misst der Test nur
+      // den heutigen Tag und ist an anderen Tagen ohne Codeänderung rot (1047).
+      // Darum: den breitesten Tag des Jahres dazurechnen, statt ihn abzuwarten.
+      //
+      // Die Formatierung ist die aus `CalendarScreen.tsx` (Ansicht „alltag") —
+      // wer sie dort ändert, ändert sie hier mit.
+      const lang = document.documentElement.lang || 'de';
+      const datumsText = (d: Date): string => {
+        const wd = d.toLocaleDateString(lang, { weekday: 'short' }).replace(/\.$/, '');
+        const dm = d.toLocaleDateString(lang, { day: 'numeric', month: 'short' });
+        return `${wd}, ${dm}`;
+      };
+
+      // Die Beschriftung wird über ihren INHALT gesucht, nicht über ihre Stelle
+      // im Baum. „das erste span ausserhalb der Reiter" griff daneben, sobald
+      // irgendwo ein weiteres span dazukam — und der Test rechnete dann still
+      // mit Breite 0 weiter. Findet sich nichts, sagt der Test das lieber, als
+      // eine Zahl zu erfinden.
+      const heuteText = datumsText(new Date());
+      const label = [...bar.querySelectorAll('span')].find(
+        (s) => s.textContent?.trim() === heuteText,
+      );
+      if (!label) {
+        return {
+          hoehe: Math.round(bar.getBoundingClientRect().height),
+          verfuegbar: Math.round(verfuegbar * 10) / 10,
+          bedarf: Math.round(bedarf * 10) / 10,
+          bedarfSchlimmsterTag: null as number | null,
+          schlimmsterTag: '',
+          heuteText,
+          schriftAktiv: document.fonts.check(`700 12px "${family}"`),
+          gezeichneteSchrift: getComputedStyle(bar).fontFamily.split(',')[0],
+        };
+      }
+
+      const ls = getComputedStyle(label);
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.font = `${ls.fontWeight} ${ls.fontSize} ${ls.fontFamily}`;
+      let breitestesDatum = { text: '', w: 0 };
+      // Ein volles Jahr in einem Schaltjahr — 29. Februar ist mit drin.
+      for (let mo = 0; mo < 12; mo++) {
+        for (let day = 1; day <= 31; day++) {
+          const d = new Date(2028, mo, day);
+          if (d.getMonth() !== mo) continue;
+          const t = datumsText(d);
+          const w = ctx.measureText(t).width;
+          if (w > breitestesDatum.w) breitestesDatum = { text: t, w };
+        }
+      }
+      const heute = ctx.measureText(heuteText).width;
+
+      return {
+        hoehe: Math.round(bar.getBoundingClientRect().height),
+        verfuegbar: Math.round(verfuegbar * 10) / 10,
+        bedarf: Math.round(bedarf * 10) / 10,
+        bedarfSchlimmsterTag:
+          Math.round((bedarf + Math.max(0, breitestesDatum.w - heute)) * 10) / 10,
+        schlimmsterTag: breitestesDatum.text,
+        heuteText,
+        // Beweis, dass die gebündelte Schrift wirklich zeichnet.
+        schriftAktiv: document.fonts.check(`700 12px "${family}"`),
+        gezeichneteSchrift: ls.fontFamily.split(',')[0],
+      };
+    }, CALENDAR_BAR_FONT_FAMILY);
+
+    expect(m, 'Kalender-Werkzeugleiste nicht gefunden — dann prüft dieser Test nichts').not.toBeNull();
+
+    // Ohne diese Schranke fällt der Test still auf die Schrift des Rechners
+    // zurück und misst wieder etwas anderes als im Gate.
     expect(
-      height!,
-      `Die Kalender-Werkzeugleiste ist auf ${CALENDAR_BAR_SINGLE_LINE_FROM} px umgebrochen (${height} px hoch). ` +
+      m!.schriftAktiv && m!.gezeichneteSchrift.includes(CALENDAR_BAR_FONT_FAMILY),
+      `Gemessen wurde in „${m!.gezeichneteSchrift}" statt in der gebündelten „${CALENDAR_BAR_FONT_FAMILY}" — ` +
+        `dann hängt das Ergebnis wieder am Rechner und sagt nichts über die Leiste.`,
+    ).toBe(true);
+
+    expect(
+      m!.hoehe,
+      `Die Kalender-Werkzeugleiste ist auf ${CALENDAR_BAR_SINGLE_LINE_FROM} px umgebrochen (${m!.hoehe} px hoch, ` +
+        `braucht ${m!.bedarf} von ${m!.verfuegbar} px). ` +
         `Sie steht auf dem normalen Seitenrand (0.1.50) und muss dort einzeilig bleiben — ` +
         `wer ihr etwas hinzufügt, nimmt dafür etwas anderes heraus.`,
     ).toBeLessThanOrEqual(CALENDAR_BAR_ONE_LINE_MAX_H);
+
+    expect(
+      m!.bedarfSchlimmsterTag,
+      `Die Datums-Beschriftung „${m!.heuteText}" steht nicht in der Leiste — dann ist die Formatierung ` +
+        `in CalendarScreen.tsx (Ansicht „alltag") eine andere als hier, und der Teil über den ` +
+        `breitesten Tag des Jahres prüft nichts mehr. Beide Stellen wieder gleichziehen.`,
+    ).not.toBeNull();
+
+    expect(
+      m!.bedarfSchlimmsterTag!,
+      `Heute passt die Leiste, am breitesten Tag des Jahres („${m!.schlimmsterTag}") nicht: ` +
+        `${m!.bedarfSchlimmsterTag} von ${m!.verfuegbar} px. Dann bricht sie ohne jede Codeänderung um, ` +
+        `nur weil ein anderes Datum im Kalender steht — der Platz muss für JEDEN Tag reichen.`,
+    ).toBeLessThanOrEqual(m!.verfuegbar);
   });
 
   test('Einstellungen: die aufgeklappte Such-Leiste steht auf der Kante', async ({ page }) => {
