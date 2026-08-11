@@ -122,8 +122,9 @@ import {
   acceptFileWant,
   acceptFileChunk,
   isChunkedFileMessage,
-  hasLocalBytes,
-  AUTO_FETCH_MAX_BYTES,
+  shouldAutoRequest,
+  rememberFileConsent,
+  storedBytesFor,
   CHUNKED_MIN_BYTES,
   FILE_WANT_TYPE,
   FILE_CHUNK_TYPE,
@@ -454,18 +455,35 @@ function formatFileSize(bytes: number): string {
  * Es gibt hier KEINEN „zu groß"-Zustand: jede Datei ist ladbar, egal wie groß.
  */
 function SpacePendingFileBubble({
-  msg, progress, onLoad,
+  msg, channelId, progress, onLoad,
 }: {
   msg: SpaceChatMessage;
+  channelId: string;
   progress?: { done: number; total: number };
   onLoad: () => void;
 }) {
   const { t } = useTranslation();
-  const name = msg.fileName ?? t("chat.file.fallbackName");
+  // Wie viel schon auf der Platte liegt. Ohne diesen Blick sähe eine zu 95 %
+  // geladene Datei nach einem App-Neustart aus wie eine, die noch gar nicht
+  // angefangen ist — die Teile sind ja da, es fragt nur keiner nach.
+  const [storedBytes, setStoredBytes] = useState(0);
+  const total = msg.fileSize ?? 0;
+  const msgId = msg.id;
   const running = !!progress;
+  useEffect(() => {
+    let alive = true;
+    void storedBytesFor(channelId, msgId, total).then(bytes => { if (alive) setStoredBytes(bytes); });
+    return () => { alive = false; };
+    // `running` statt `progress`: nachsehen lohnt nur, wenn eine Übertragung
+    // beginnt oder endet — bei jedem Fortschritts-Schritt wäre es ein
+    // Datenbank-Zugriff je Prozent, für eine Zahl, die sich dabei gar nicht ändert
+    // (gezählt werden nur fertig abgelegte Teile).
+  }, [channelId, msgId, total, running]);
+  const name = msg.fileName ?? t("chat.file.fallbackName");
   const percent = progress && progress.total > 0
     ? Math.round((progress.done / progress.total) * 100)
     : 0;
+  const started = storedBytes > 0;
   return (
     <div className="px-3 py-2 flex items-center gap-2">
       <FileText size={18} className="shrink-0 opacity-70" aria-hidden="true" />
@@ -479,12 +497,16 @@ function SpacePendingFileBubble({
             className="mt-1"
           />
         ) : (
-          <div className="text-[11px] opacity-70">{formatFileSize(msg.fileSize ?? 0)}</div>
+          <div className="text-[11px] opacity-70">
+            {started
+              ? t("spaces.fileStoredOf", { done: formatFileSize(storedBytes), total: formatFileSize(total) })
+              : formatFileSize(total)}
+          </div>
         )}
       </div>
       {!running && (
         <Button variant="soft" size="sm" onClick={onLoad} className="text-xs shrink-0">
-          {t("spaces.loadFile")}
+          {started ? t("spaces.continueFile") : t("spaces.loadFile")}
         </Button>
       )}
     </div>
@@ -4368,10 +4390,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // ist einfach da, wie bisher); darüber wartet sie auf „Datei laden".
       // Das ist eine Frage des Wollens, keine Zustell-Grenze — angefordert wird
       // sie in JEDER Größe.
-      if (isChunkedFileMessage(workMsg) && !hasLocalBytes(workMsg)
-          && (workMsg.fileSize ?? 0) <= AUTO_FETCH_MAX_BYTES) {
-        void fileTransport.request(workMsg);
-      }
+      if (shouldAutoRequest(channel.id, workMsg)) void fileTransport.request(workMsg);
       // saveSpaceChatMessage feuert space-chats-changed → die Subscription laedt
       // den Verlauf (inkl. dieser Nachricht) bereits in den State. Der Append
       // hier ist nur das Sicherheitsnetz fuer den Fall, dass das Speichern
@@ -4479,10 +4498,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // abgelegten Teile liegen ja noch da, es fragt nur niemand mehr nach.
       // Der Transport arbeitet sie NACHEINANDER ab (die Gegenseite liefert
       // ohnehin nur eine auf einmal aus).
+      // `shouldAutoRequest` deckt beide Gründe ab: klein genug für ungefragt —
+      // ODER der Nutzer hat sie schon einmal angetippt. Der zweite ist genau
+      // dieser Fall: eine große Datei, an der er dran war, läuft weiter, ohne
+      // dass er ein zweites Mal gefragt wird.
       for (const m of loadSpaceChatMessages(channel.id)) {
-        if (isChunkedFileMessage(m) && !hasLocalBytes(m) && (m.fileSize ?? 0) <= AUTO_FETCH_MAX_BYTES) {
-          void fileTransport.request(m);
-        }
+        if (shouldAutoRequest(channel.id, m)) void fileTransport.request(m);
       }
     };
 
@@ -8543,8 +8564,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {isChunkedFileMessage(msg) && !hasMedia(msg) && (
                                   <SpacePendingFileBubble
                                     msg={msg}
+                                    channelId={openChannel?.id ?? ""}
                                     progress={fileProgress[msg.id]}
-                                    onLoad={() => void fileTransportRef.current?.request(msg)}
+                                    onLoad={() => {
+                                      // Das Ja überlebt den App-Neustart —
+                                      // sonst wird beim nächsten Öffnen wieder
+                                      // gefragt, als wäre nie etwas geladen.
+                                      if (openChannel) rememberFileConsent(openChannel.id, msg.id);
+                                      void fileTransportRef.current?.request(msg);
+                                    }}
                                   />
                                 )}
                               </div>

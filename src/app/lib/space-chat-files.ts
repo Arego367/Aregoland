@@ -52,6 +52,7 @@ import {
   fileFingerprint,
   finishIncoming,
   incomingNextIndex,
+  incomingStoredBytes,
   isIncomingComplete,
   readChunkBase64,
   WIRE_CHUNK_B64,
@@ -338,6 +339,102 @@ export function isChunkedFileMessage(msg: SpaceChatMessage): boolean {
 /** Liegen die Bytes dieser Nachricht schon auf diesem Gerät? */
 export function hasLocalBytes(msg: SpaceChatMessage): boolean {
   return !!(msg.mediaId ?? msg.fileData);
+}
+
+/**
+ * Wie viel dieser Datei schon auf der Platte liegt (0 = noch gar nichts).
+ * Bewusst mit Id und Größe statt der ganzen Nachricht: der Aufrufer ist eine
+ * Oberfläche, die sonst bei jedem Neuzeichnen erneut nachsehen müsste.
+ */
+export function storedBytesFor(channelId: string, msgId: string, fileSize: number): Promise<number> {
+  return incomingStoredBytes(fileTransferId(channelId, msgId), fileSize);
+}
+
+// ── Das Ja des Nutzers ──────────────────────────────────────────────────────
+//
+// Eine Datei über der Selbst-Hol-Schwelle holt sich das Gerät erst, wenn der
+// Nutzer sie angetippt hat. Dieses Ja muss den App-Neustart überleben: wer eine
+// 2-GB-Datei angetippt, 1,9 GB gezogen und dann die App geschlossen hat, wird
+// sonst beim nächsten Öffnen wieder gefragt, als hätte er nie zugestimmt — und
+// die Blase sähe aus, als finge alles von vorn an. Ein zweites Mal zu fragen ist
+// dann nicht „vorher fragen", sondern Vergessen.
+//
+// Rein lokal, wie alles hier: das Ja gilt für DIESES Gerät und geht nirgendwo hin.
+
+const CONSENT_KEY = "aregoland_space_file_consent";
+/** So viele Zusagen werden gemerkt — die ältesten fallen zuerst. */
+const CONSENT_MAX = 200;
+/** Nach dieser Zeit verfällt eine Zusage (die Datei will offenbar keiner mehr). */
+const CONSENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function consentKey(channelId: string, msgId: string): string {
+  return `${channelId}|${msgId}`;
+}
+
+function readConsent(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(CONSENT_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeConsent(all: Record<string, number>): void {
+  try {
+    localStorage.setItem(CONSENT_KEY, JSON.stringify(all));
+  } catch {
+    /* Voller Speicher: dann wird eben noch einmal gefragt — kein Datenverlust. */
+  }
+}
+
+/** Merkt sich, dass der Nutzer diese Datei haben will. */
+export function rememberFileConsent(channelId: string, msgId: string): void {
+  const all = readConsent();
+  const now = Date.now();
+  for (const [k, at] of Object.entries(all)) {
+    if (now - at > CONSENT_TTL_MS) delete all[k];
+  }
+  all[consentKey(channelId, msgId)] = now;
+  const keys = Object.keys(all);
+  if (keys.length > CONSENT_MAX) {
+    keys.sort((a, b) => all[a] - all[b]);
+    for (const k of keys.slice(0, keys.length - CONSENT_MAX)) delete all[k];
+  }
+  writeConsent(all);
+}
+
+/** Hat der Nutzer diese Datei schon einmal angefordert? */
+export function hasFileConsent(channelId: string, msgId: string): boolean {
+  const at = readConsent()[consentKey(channelId, msgId)];
+  return typeof at === "number" && Date.now() - at <= CONSENT_TTL_MS;
+}
+
+/** Zusage abräumen — die Datei ist da (oder soll nicht mehr geholt werden). */
+export function forgetFileConsent(channelId: string, msgId: string): void {
+  const all = readConsent();
+  if (!(consentKey(channelId, msgId) in all)) return;
+  delete all[consentKey(channelId, msgId)];
+  writeConsent(all);
+}
+
+/**
+ * Soll dieses Gerät die Bytes von selbst holen?
+ *
+ * Zwei Gründe, sonst nicht: die Datei ist klein genug, dass ein Gerät sie
+ * ungefragt annehmen darf — ODER der Nutzer hat sie schon einmal angefordert.
+ * Der zweite Fall ist die Fortsetzung nach einem Abbruch oder App-Neustart.
+ */
+export function shouldAutoRequest(channelId: string, msg: SpaceChatMessage): boolean {
+  if (!isChunkedFileMessage(msg) || hasLocalBytes(msg)) return false;
+  if ((msg.fileSize ?? 0) <= AUTO_FETCH_MAX_BYTES) return true;
+  return hasFileConsent(channelId, msg.id);
 }
 
 // ── Der Verkehr ─────────────────────────────────────────────────────────────
@@ -695,6 +792,7 @@ export class SpaceFileTransport {
       this.next();
       return;
     }
+    forgetFileConsent(this.opts.channelId, entry.msgId);
     this.opts.onComplete?.(entry.msgId);
     this.next();
   }

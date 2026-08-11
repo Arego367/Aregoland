@@ -19,6 +19,10 @@
 //      Nachricht oder mit falschem Abdruck wird nicht beantwortet.
 //   6) ZWEI DATEIEN AUF EINMAL laufen nacheinander. Die Gegenseite liefert nur
 //      eine auf einmal aus — parallel angefragt liefe die zweite ins Leere.
+//   7) EINE ANGEFANGENE GROSSE DATEI IST ALS ANGEFANGEN ERKENNBAR und läuft
+//      weiter. Über der Selbst-Hol-Schwelle entscheidet das Ja des Nutzers, und
+//      das muss den App-Neustart überleben — sonst wird gefragt, als hätte er
+//      nie zugestimmt, und die Blase sähe aus, als finge alles von vorn an.
 //
 // Lauf:  npx tsx tests/space-chat-large-file.smoke.mjs
 
@@ -152,6 +156,8 @@ const {
 } = await import('../src/app/lib/file-chunk-store.ts');
 const {
   SpaceFileTransport, acceptFileWant, acceptFileChunk, fileTransferId,
+  shouldAutoRequest, rememberFileConsent, hasFileConsent, storedBytesFor,
+  AUTO_FETCH_MAX_BYTES,
 } = await import('../src/app/lib/space-chat-files.ts');
 
 // ── Aufbau: ein Kanal, zwei Geräte, eine Datei über mehrere Teile ───────────
@@ -393,6 +399,54 @@ ok(`… mit genau einem Wunsch je Datei, ohne Leerlauf (${wants2.length} Wünsch
 const order = wire.filter((f) => f.type === 'space-chat-file-chunk').map((f) => f.msgId);
 const firstOfSecond = order.indexOf(order[order.length - 1]);
 ok('… und die Stücke sind nicht verschränkt', order.slice(0, firstOfSecond).every((id) => id === order[0]));
+
+// ── 7) Angefangene große Datei: erkennbar und fortgesetzt ─────────────────
+__resetLiveTransfers();
+lsRows.delete('aregoland_space_file_consent');
+
+// Eine Datei ÜBER der Selbst-Hol-Schwelle. Größe nur behauptet — für die
+// Entscheidung „von selbst holen?" zählt das Feld, nicht was auf der Platte liegt.
+const hugeMsg = {
+  id: 'riesig-1', channelId: CHANNEL, authorId: AUTHOR, authorName: 'Alice',
+  text: '', timestamp: '2026-08-11T09:10:00.000Z', type: 'file',
+  fileName: 'rohschnitt.mov', fileMime: 'video/quicktime',
+  fileHash: 'b'.repeat(64), fileSize: AUTO_FETCH_MAX_BYTES + 1,
+};
+ok('eine große Datei wird NICHT ungefragt geholt', shouldAutoRequest(CHANNEL, hugeMsg) === false);
+ok('… eine kleine dagegen schon', shouldAutoRequest(CHANNEL, { ...hugeMsg, fileSize: 1024 }) === true);
+
+// Der Nutzer tippt „Datei laden" — das Ja wird gemerkt.
+rememberFileConsent(CHANNEL, hugeMsg.id);
+ok('das Ja des Nutzers ist gemerkt', hasFileConsent(CHANNEL, hugeMsg.id) === true);
+ok('… und die Datei wird ab jetzt von selbst weitergeholt (kein zweites Fragen)', shouldAutoRequest(CHANNEL, hugeMsg) === true);
+ok('… aber nur diese, nicht jede andere', hasFileConsent(CHANNEL, 'ganz-andere') === false);
+ok('… und nicht dieselbe Nachricht in einem anderen Kanal', hasFileConsent('anderer-kanal', hugeMsg.id) === false);
+
+// Das Ja überlebt den App-Neustart: es liegt im localStorage, nicht im Speicher.
+// Genau das ist der Fall aus der Aufgabe — 1,9 von 2,0 GB gezogen, App zu.
+const consentRaw = lsRows.get('aregoland_space_file_consent');
+ok('… es liegt dauerhaft (überlebt den App-Neustart)', typeof consentRaw === 'string' && consentRaw.includes(hugeMsg.id));
+
+// Und der schon erreichte Stand ist ablesbar, OHNE dass etwas laufen muss.
+ok('von einer noch gar nicht angefangenen Datei liegt nichts', (await storedBytesFor(CHANNEL, hugeMsg.id, hugeMsg.fileSize)) === 0);
+// Eine echt angefangene: die Übertragung aus Prüfung 4 hat Teile abgelegt.
+__resetLiveTransfers();
+wire = [];
+dropFrom = PART_CHUNKS + 2;
+const torn2 = await runPeer((peer) => { void peer.request(badMsg); });
+dropFrom = null;
+ok('eine abgerissene Übertragung hinterlässt Teile', torn2.ok === false);
+const partial = await storedBytesFor(CHANNEL, badMsg.id, badMsg.fileSize);
+ok(`… und die sind ablesbar, ohne dass etwas läuft (${partial} von ${SIZE} Bytes)`, partial === PART_CHUNKS * WIRE_CHUNK_RAW);
+ok('… das ist genau der Punkt, an dem der nächste Anlauf aufsetzt', partial < SIZE && partial > 0);
+
+// Ist die Datei schließlich da, ist das Ja verbraucht — sonst würde sie bei
+// jedem Kanal-Öffnen erneut angefordert.
+__resetLiveTransfers();
+rememberFileConsent(CHANNEL, badMsg.id);
+const finished = await runPeer((peer) => { void peer.request(badMsg); });
+ok('der nächste Anlauf bringt sie zu Ende', finished.ok === true);
+ok('… und das Ja ist danach abgeräumt', hasFileConsent(CHANNEL, badMsg.id) === false);
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');

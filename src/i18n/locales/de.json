@@ -4520,6 +4520,8 @@
     "largeFileWarning": "\"{{name}}\" ist {{size}} MB groß. Das kann etwas dauern.",
     "sendAnyway": "Trotzdem senden",
     "loadFile": "Datei laden",
+    "continueFile": "Weiter laden",
+    "fileStoredOf": "{{done}} von {{total}} geladen",
     "fileLoadingPercent": "{{percent}} % geladen",
     "perm_allowNetworkHelper": "Netzwerk-Helfer erlauben",
     "networkHelperActive": "Netzwerk-Helfer aktiv",

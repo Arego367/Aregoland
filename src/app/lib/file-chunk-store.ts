@@ -430,6 +430,31 @@ export function isIncomingComplete(tid: string): boolean {
 }
 
 /**
+ * Wie viele Bytes einer Übertragung schon auf der Platte liegen — OHNE dass
+ * etwas laufen muss.
+ *
+ * Damit lässt sich einer angefangenen Datei ansehen, dass sie angefangen ist:
+ * nach einem App-Neustart weiß niemand mehr, dass da 1,9 von 2,0 GB liegen —
+ * die Teile sind da, es fragt nur keiner nach. Gezählt werden nur VOLLSTÄNDIGE
+ * Teile; genau die überleben einen Abbruch, und genau ab dort setzt der nächste
+ * Anlauf auf.
+ *
+ * `expectedSize` ist der Abgleich: passt die abgelegte Größe nicht zur
+ * erwarteten, gehört der Rest zu einer anderen Datei (`beginIncoming` räumt ihn
+ * beim nächsten Anlauf weg) und zählt hier als nichts.
+ */
+export async function incomingStoredBytes(tid: string, expectedSize: number): Promise<number> {
+  try {
+    const db = await openDb();
+    const meta = await getMeta(db, tid);
+    if (!meta || meta.size !== expectedSize) return 0;
+    return Math.min(meta.partCount * PART_CHUNKS * WIRE_CHUNK_RAW, meta.size);
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Das nächste Stück, das WIRKLICH fehlt — der Wiederaufnahme-Punkt für eine
  * laufende Übertragung.
  *
