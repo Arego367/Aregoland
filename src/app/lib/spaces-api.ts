@@ -838,7 +838,9 @@ export interface SpaceSyncPayload {
   // `textColor` ist die vom Haus gewählte Schriftfarbe auf seiner Farb-Fläche
   // (0.1.42). Weit getippt, weil hier fremde Daten ankommen — verengt wird sie
   // erst in `sanitizeAppearance` auf die zwei bekannten Wörter.
-  appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string }; textColor?: string };
+  // `look` ist der Haus-Look (0.1.54): Hintergrund + Akzentfarbe für die App
+  // der Mitglieder. Ebenso weit getippt, verengt in `sanitizeSpaceLook`.
+  appearance?: { icon?: { type: string; value: string }; banner?: { type: string; value: string }; textColor?: string; look?: { accent?: string; background?: string } };
   // 814: Refs auf die verschlüsselten Haus-Bilder im Objekt-Speicher —
   // Bild-Icon + Custom-Emoji-Bündel reisen NICHT mehr als Base64 im Payload,
   // der Empfänger lädt sie einmal pro Stand nach (space-image-transfer.ts).

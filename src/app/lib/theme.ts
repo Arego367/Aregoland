@@ -33,6 +33,20 @@ export type TintChoice = "neutral" | "blue" | "green" | "violet" | "warm";
 const TINT_HUE: Record<Exclude<TintChoice, "neutral">, number> = {
   blue: 252, green: 150, violet: 300, warm: 70,
 };
+
+// Die beiden Wahlmengen als Liste — gebraucht dort, wo ein GESPEICHERTER oder
+// EINGEHENDER Wert gegen das Bekannte geprüft wird (Haus-Look, space-look.ts).
+// Bewusst aus den Records abgeleitet statt abgeschrieben: eine Hand-Liste
+// driftet ab, sobald ein Ton dazukommt. Und bewusst eine LISTE zum Vergleichen
+// statt eines Nachschlagens per `TABELLE[wert]` — das liefert bei "__proto__"
+// ein Objekt und bei "constructor" eine Funktion zurück, und weder `??` noch
+// `||` fangen das ab (0 App Modul.md 0.1.42).
+export const ACCENT_CHOICES = Object.keys(ACCENT_HUE) as AccentChoice[];
+export const TINT_CHOICES: TintChoice[] = [
+  "neutral",
+  ...(Object.keys(TINT_HUE) as Exclude<TintChoice, "neutral">[]),
+];
+
 const BG_TINT_C = 0.012;   // Hintergrund: kaum sichtbar, nur ein Hauch Farbe
 const TEXT_TINT_C = 0.03;  // Text: dezent, L bleibt geklemmt → lesbar
 
@@ -333,7 +347,9 @@ export function buildThemeShareUrl(cfg: ThemeConfig): string {
 // i18n-Schlüssel pro Parameter-Wert — für die Vorschau („was steckt im Theme")
 // in ThemeTab und im Link-Dialog. Explizite Maps statt abgeleiteter Namen, weil
 // die Schlüssel nicht durchgängig dem Wert folgen (z.B. fontSizeXLarge).
-const TINT_KEY: Record<TintChoice, string> = {
+// Exportiert, weil der Haus-Look (space-look.ts) dieselben fünf Tönungen zur
+// Wahl stellt — zwei Namens-Listen derselben Farben liefen auseinander.
+export const TINT_KEY: Record<TintChoice, string> = {
   neutral: "themeColorNeutral", blue: "themeColorBlue", green: "themeColorGreen",
   violet: "themeColorViolet", warm: "themeColorWarm",
 };

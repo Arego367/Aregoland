@@ -21,6 +21,7 @@ import { getAbsencesBySpace } from "@/app/lib/member-absence";
 import { loadTemplatesForSpace } from "@/app/lib/room-task-templates";
 import { loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { toSpaceTextColor, type SpaceTextColor } from "@/app/lib/space-text-color";
+import { sanitizeSpaceLook, type SpaceLook } from "@/app/lib/space-look";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { type OrgVisibility, buildOrgTree, type OrgTreeNode } from "@/app/lib/org-tree";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -526,6 +527,10 @@ export type SpaceAppearance = {
   // was sie ohnehin trägt — ein Haus, das die Einstellung nie angefasst hat,
   // sieht damit unverändert aus.
   textColor?: SpaceTextColor;
+  // Haus-Look (0.1.54 / 6.86, space-look.ts): Hintergrund + Akzentfarbe für die
+  // App der Mitglieder, solange sie im Haus sind. Fehlt das Feld, hat das Haus
+  // keinen Look und es wird NICHTS angewendet — Bestand sieht aus wie heute.
+  look?: SpaceLook;
 };
 
 export interface SpaceInvitePayload {
@@ -1011,7 +1016,7 @@ export async function resizeIconImage(file: File): Promise<string | null> {
  */
 export function sanitizeAppearance(raw: unknown): SpaceAppearance | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const a = raw as { icon?: { type?: string; value?: unknown }; banner?: { type?: string; value?: unknown }; textColor?: unknown };
+  const a = raw as { icon?: { type?: string; value?: unknown }; banner?: { type?: string; value?: unknown }; textColor?: unknown; look?: unknown };
   const out: SpaceAppearance = {};
   if (a.icon && typeof a.icon.value === "string") {
     const typeOk = a.icon.type === "emoji" || a.icon.type === "image";
@@ -1026,7 +1031,12 @@ export function sanitizeAppearance(raw: unknown): SpaceAppearance | undefined {
   // sonst als Klassen-Name in die Oberfläche wandern.
   const textColor = toSpaceTextColor(a.textColor);
   if (textColor) out.textColor = textColor;
-  return (out.icon || out.banner || out.textColor) ? out : undefined;
+  // Haus-Look (0.1.54): dieselbe Lage wie die Schriftfarbe — der Wert reist im
+  // Sync jedes Mitglieds und landet als Zahl in einer CSS-Variablen. Geprüft
+  // wird in `sanitizeSpaceLook`, hier kommt nur Fertiges an.
+  const look = sanitizeSpaceLook(a.look);
+  if (look) out.look = look;
+  return (out.icon || out.banner || out.textColor || out.look) ? out : undefined;
 }
 
 /**
@@ -1036,6 +1046,16 @@ export function sanitizeAppearance(raw: unknown): SpaceAppearance | undefined {
  */
 export function loadSpaceTextColor(spaceId: string): SpaceTextColor | undefined {
   return toSpaceTextColor(loadAppearance(spaceId).textColor);
+}
+
+/**
+ * Look eines Hauses (0.1.54 / 6.86) — der eine Lese-Weg. `undefined` = das Haus
+ * hat keinen gesetzt, dann wird nichts angewendet. Ob das MITGLIED ihn sehen
+ * will, steht hier bewusst nicht mit drin: das ist seine lokale Sache
+ * (`isSpaceLookOff` in space-look.ts) und nicht die Wahl des Hauses.
+ */
+export function loadSpaceLook(spaceId: string): SpaceLook | undefined {
+  return sanitizeSpaceLook(loadAppearance(spaceId).look);
 }
 
 // Aufgabe 1171b: Lokaler „gesehen"-Status pro Empfänger. Wird NICHT mitgesendet —
@@ -1314,6 +1334,9 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
   if (appearance.banner) inlineAppearance.banner = appearance.banner;
   // Schriftfarbe reist inline wie die Banner-Farbe — ein Wort, keine Bytes.
   if (appearance.textColor) inlineAppearance.textColor = appearance.textColor;
+  // Haus-Look (0.1.54) ebenso — zwei Wörter. Ohne diese Zeile käme der Look
+  // eines Hauses ohne Icon/Banner/Schriftfarbe bei niemandem an.
+  if (appearance.look) inlineAppearance.look = appearance.look;
   const imageRefs = loadSpaceImageRefs(space.id);
   const spaceImages = (imageRefs.icon || imageRefs.emojiBundle)
     ? { icon: imageRefs.icon, emojiBundle: imageRefs.emojiBundle }
@@ -1387,7 +1410,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     rooms: filterRoomsForRecipient(space.rooms, recipientId, space.members, space.founderId).map(sr => ({ id: sr.id, spaceId: sr.spaceId, name: sr.name, creatorId: sr.creatorId, moderatorId: sr.moderatorId, memberIds: sr.memberIds, parentRoomId: sr.parentRoomId, orgVisibility: sr.orgVisibility, visibleRoles: sr.visibleRoles, cloudFolderId: sr.cloudFolderId, channels: sr.channels.map(ch => ({ id: ch.id, spaceId: ch.spaceId, name: ch.name, isGlobal: ch.isGlobal, readRoles: ch.readRoles, writeRoles: ch.writeRoles, public: ch.public, excludedMemberIds: ch.excludedMemberIds, createdAt: ch.createdAt })), createdAt: sr.createdAt })),
     tags: space.tags ?? [],
     visibility: space.visibility,
-    appearance: (inlineAppearance.icon || inlineAppearance.banner || inlineAppearance.textColor) ? inlineAppearance : undefined,
+    appearance: (inlineAppearance.icon || inlineAppearance.banner || inlineAppearance.textColor || inlineAppearance.look) ? inlineAppearance : undefined,
     // 814: Refs auf die verschlüsselten Haus-Bilder im Objekt-Speicher
     // (Icon + Emoji-Bündel) — der Empfänger lädt die Bytes einmal nach
     // (ensureSpaceImagesLoaded) und hält sie in seinen lokalen Stores.

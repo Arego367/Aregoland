@@ -81,6 +81,10 @@ import MultiSelect from "./MultiSelect";
 import RadioCardGroup from "./RadioCardGroup";
 import { PALETTE_SOLID_CLASS, toPaletteTone, type PaletteTone } from "@/app/lib/palette-color";
 import { spaceTextClass, spaceTextMutedClass, type SpaceTextColor } from "@/app/lib/space-text-color";
+// Haus-Look (0.1.54 / 6.86): der Gründer stellt ihn hier ein, und die offene
+// Haus-Ansicht ist genau die Reichweite, in der er gilt.
+import { TINT_CHOICES, TINT_KEY, type TintChoice } from "@/app/lib/theme";
+import { useSpaceLook } from "@/app/hooks/use-space-look";
 import Tabs from "./Tabs";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField, { type TextFieldElement } from "./TextField";
@@ -701,6 +705,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // kann der Gründer einzelne Toggle umlegen.
   const [selectedFeatures, setSelectedFeatures] = useState<SpaceFeatures>(() => ({ ...ALL_FEATURES_OFF }));
   const [selectedSpace, setSelectedSpace] = useState<Space | null>(null);
+
+  // Haus-Look (0.1.54 / 6.86): gilt, solange die Haus-Ansicht offen ist — und
+  // damit für alles darunter (Übersicht, Räume, Chats, Aufgaben). Verlassen,
+  // Modul-Wechsel und App-Ende räumen ihn ab, weil dieser Screen dabei abgebaut
+  // wird. Gemerkt wird nichts: der Look hängt an dem Haus, das gerade auf dem
+  // Schirm ist, nie an einem gespeicherten „ich bin in Haus X".
+  useSpaceLook(view === "detail" && selectedSpace ? selectedSpace.id : null);
 
   // Kachel-Reorder: Maus/Stift greifen erst nach 8 px Weg (damit ein Klick auf
   // die Kachel ein Klick bleibt), der Finger nach 200 ms Langdruck (bis dahin
@@ -10290,6 +10301,71 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               ariaLabel={t('spaces.textColorAria')}
                             />
                             <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.textColorHint')}</p>
+                          </div>
+                          {/* Haus-Look (0 App Modul.md 0.1.54, 6.86): Hintergrund
+                              + Akzentfarbe für die App der MITGLIEDER, solange sie
+                              im Haus sind. Genau diese zwei Hebel — Schrift,
+                              Rundung, Dichte und Hell/Dunkel bleiben beim Nutzer.
+                              Ein Schalter davor statt „Standard" in jeder Reihe:
+                              ein Haus hat einen Look oder keinen, und beim
+                              Hintergrund stünde „Standard" sonst neben „Neutral"
+                              und meinte etwas anderes. Der Gründer sieht die
+                              Wirkung sofort — er sitzt beim Einstellen selbst im
+                              Haus. */}
+                          <div className="space-y-1.5 pt-1">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-xs font-medium text-fg">{t('spaces.look')}</p>
+                                <p className="text-[10px] text-fg-muted">{t('spaces.lookDesc')}</p>
+                              </div>
+                              <Toggle
+                                checked={!!app.look}
+                                onChange={next => {
+                                  const { look: _drop, ...rest } = app;
+                                  saveAppearance(
+                                    selectedSpace.id,
+                                    next
+                                      // Beim Einschalten steht der Akzent auf der
+                                      // Haus-Farbe — eine Wahl, die das Haus schon
+                                      // getroffen hat — und der Hintergrund neutral.
+                                      ? { ...rest, look: { accent: toPaletteTone(selectedSpace.color), background: "neutral" } }
+                                      : rest,
+                                  );
+                                  saveSettings({ ...selectedSpace });
+                                }}
+                                aria-label={t('spaces.look')}
+                              />
+                            </div>
+                            {app.look && (() => {
+                              const look = app.look;
+                              return (
+                              <div className="space-y-2 pt-1">
+                                {/* Kein `<label>` an der Farb-Reihe: sie ist eine
+                                    `radiogroup` und trägt ihren Namen selbst. */}
+                                <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.lookAccent')}</p>
+                                <ColorPicker
+                                  value={look.accent}
+                                  onChange={tone => {
+                                    saveAppearance(selectedSpace.id, { ...app, look: { ...look, accent: tone } });
+                                    saveSettings({ ...selectedSpace });
+                                  }}
+                                  ariaLabel={t('spaces.lookAccentAria')}
+                                />
+                                <label htmlFor="space-look-bg" className="block text-[10px] text-fg-muted px-0.5">{t('spaces.lookBackground')}</label>
+                                <SelectField<TintChoice>
+                                  id="space-look-bg"
+                                  value={look.background}
+                                  options={TINT_CHOICES.map(tint => ({ value: tint, label: t(`settings.${TINT_KEY[tint]}`) }))}
+                                  onChange={tint => {
+                                    saveAppearance(selectedSpace.id, { ...app, look: { ...look, background: tint } });
+                                    saveSettings({ ...selectedSpace });
+                                  }}
+                                  size="sm"
+                                />
+                                <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.lookHint')}</p>
+                              </div>
+                              );
+                            })()}
                           </div>
                           {appearanceError && (
                             <p role="alert" className="text-xs text-danger">{appearanceError}</p>

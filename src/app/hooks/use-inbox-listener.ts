@@ -1405,7 +1405,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // Schriftfarbe (0.1.42) reist inline mit — sonst sähe der
                   // Empfänger die Haus-Farbe, aber nicht die Aufschrift darauf.
                   if (a.textColor) inline.textColor = a.textColor;
-                  return (inline.icon || inline.banner || inline.textColor) ? inline : undefined;
+                  // Haus-Look (0.1.54) ebenso — zwei Wörter, keine Bytes. Ohne
+                  // die Zeile bekäme ein Mitglied, das per Sync-Anfrage
+                  // nachlädt, den Look nie zu sehen.
+                  if (a.look) inline.look = a.look;
+                  return (inline.icon || inline.banner || inline.textColor || inline.look) ? inline : undefined;
                 } catch { return undefined; }
               })();
               const imageRefs = loadSpaceImageRefs(space.id);
@@ -2148,7 +2152,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const localIcon = (JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}')[msg.space_id] ?? {}).icon;
                 if (localIcon?.type === 'image') cleanAppearance.icon = localIcon;
               }
-              if (cleanAppearance.icon || cleanAppearance.banner || cleanAppearance.textColor) {
+              if (cleanAppearance.icon || cleanAppearance.banner || cleanAppearance.textColor || cleanAppearance.look) {
                 const allApp = JSON.parse(localStorage.getItem(APPEARANCE_KEY) ?? '{}');
                 allApp[msg.space_id] = cleanAppearance;
                 localStorage.setItem(APPEARANCE_KEY, JSON.stringify(allApp));

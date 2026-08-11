@@ -24,6 +24,8 @@ import {
   type RoomNotificationsMode,
 } from "@/app/lib/menschen-rooms";
 import { publishSpaceWakePref } from "@/app/lib/space-wake";
+import { loadSpaceLook } from "@/app/lib/spaces-domain";
+import { isSpaceLookOff, setSpaceLookOff } from "@/app/lib/space-look";
 import {
   getHelperConfig,
   setHelperEnabled,
@@ -211,6 +213,12 @@ function HouseEditor({
     if (patch.notifications !== undefined) publishSpaceWakePref(space.id, next.notifications);
   };
 
+  // Haus-Look für mich abschalten (0.1.54 Ebene 3). Der Look selbst gehört dem
+  // Haus und kommt aus dem Sync; ob ich ihn sehen will, ist meine Sache und
+  // bleibt auf diesem Gerät.
+  const hasLook = !!loadSpaceLook(space.id);
+  const [lookOff, setLookOff] = useState(() => isSpaceLookOff(space.id));
+
   // Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins.
   const isFounderOrAdmin = me?.role === "founder" || me?.role === "admin" || space.founderId === me?.deviceId;
   const [helper, setHelper] = useState<HelperConfig>(() => getHelperConfig(space.id));
@@ -301,6 +309,24 @@ function HouseEditor({
         checked={floating.hideCallButtons}
         onChange={(next) => patchFloating({ hideCallButtons: next })}
       />
+
+      {/* 3a. Haus-Look für mich abschalten (0 App Modul.md 0.1.54 Ebene 3,
+          6.86). Nur bei Häusern, die überhaupt einen Look gesetzt haben — ein
+          Schalter ohne Wirkung ist schlimmer als keiner. Rein lokal, pro Haus:
+          Haus A darf gefallen und Haus B nicht, und das Haus erfährt nichts
+          davon. „An" heißt hier „ich behalte mein eigenes Aussehen" — also
+          genau der gespeicherte „Haus-Look aus"-Merker, keine Umkehrung. */}
+      {hasLook && (
+        <SettingRow
+          title={t('hausSettings.lookOwn')}
+          description={t('hausSettings.lookOwnDesc')}
+          checked={lookOff}
+          onChange={(next) => {
+            setSpaceLookOff(space.id, next);
+            setLookOff(next);
+          }}
+        />
+      )}
 
       {/* 4. Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins */}
       {isFounderOrAdmin && (

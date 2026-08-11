@@ -922,6 +922,17 @@ SMOKE_TESTS=(
   # sich Haus-Kachel und Haus-Kopf bei jedem Haus um, das die Einstellung nie
   # angefasst hat. Gegenproben im Kopf der Datei. Ohne Browser (~1 s).
   tests/space-text-color.smoke.mjs
+  # GERAETE-ABGLEICH — der Haus-Look (0.1.54): Hintergrund + Akzentfarbe, die
+  # ein Haus der App SEINER MITGLIEDER mitgibt. Reist im selben Sync, Sender ist
+  # jedes Mitglied — und der Wert wird beim Anwenden zu einer Zahl in einer
+  # CSS-Variablen: dieselbe Prototyp-Falle wie oben, nur faellt hier nicht eine
+  # Klasse aus, sondern die Farb-Formel. Zweitens haelt der Test die GRENZE
+  # fest (genau zwei Hebel): waechst der Look still um Schrift, Rundung, Dichte
+  # oder Hell/Dunkel, koennte ein Haus die Barrierefreiheits-Einstellungen
+  # seiner Mitglieder umstellen (R5). Drittens die drei Stellen, an denen ein
+  # Look ohne Icon/Banner/Schriftfarbe frueher stumm verschwunden waere.
+  # Gegenproben im Kopf der Datei. Ohne Browser (~1 s).
+  tests/space-look.smoke.mjs
   # GERAETE-ABGLEICH — die /space-sync-LEITUNG selbst (Server-Subprozess):
   # E2E-Envelope-Relay, fail-closed-Auth, und die Body-Groessengrenze (815).
   # Die Groesse MUSS im Gate stehen: die alte pauschale 8-KiB-Grenze hat jeden
@@ -1895,6 +1906,22 @@ PLAYWRIGHT_TESTS=(
   #       Aufschrift-Klasse in `renderSpaceCard` entfernt → beide rot;
   #       zurueckgedreht → gruen. Ohne Anmeldung und ohne WebRTC → ~12 s.
   tests/space-text-color.spec.ts
+  # HAUS-LOOK (0 App Modul.md 0.1.54, 6.86) — die REICHWEITE, die kein Smoke
+  #       sieht. Gemessen werden die Farb-Kanaele an `<html>` (dort sitzt das
+  #       Erscheinungsbild): im Haus die des HAUSES, davor und danach die des
+  #       NUTZERS. Der Rueckfall ist der eigentliche Grund fuer den Test —
+  #       bliebe ein Kanal stehen, traegt ein Haus seine Farbe in die ganze
+  #       uebrige App, sichtbar erst irgendwann spaeter und ohne Zusammenhang.
+  #       Beide Auswege sind drin: „zurueck" (der Schirm bleibt stehen) UND der
+  #       Modul-Wechsel (der Schirm wird abgebaut) — nur der zweite faellt auf
+  #       das Aufraeumen beim Abbau zurueck. Dazu der Bestandsschutz (Haus ohne
+  #       Look aendert nichts), Ebene 3 (das Mitglied schaltet ihn fuer sich ab)
+  #       und der Weg des Gruenders (Schalter + Grundfarbe, Wirkung sofort).
+  #       Gegenproben vor dem Eintragen: Aufraeumen beim Abbau raus → 1 rot
+  #       (und NUR der Modul-Wechsel, der Zurueck-Weg bleibt gruen — genau
+  #       darum steht er extra drin); Abschalter des Mitglieds ignoriert → 1
+  #       rot; zurueckgedreht → gruen. Ohne Anmeldung und ohne WebRTC → ~12 s.
+  tests/space-look.spec.ts
   # ZAHLEN-FELD OHNE NATIVE FORM (0 App Modul.md 0.1.31) — der stille
   #       Zahlendreher beim Geld. Solange das Feld ein `<input type="number">`
   #       war, raeumte der BROWSER den getippten Wert auf, bevor der Baustein
