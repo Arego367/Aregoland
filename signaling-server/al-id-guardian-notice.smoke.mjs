@@ -163,10 +163,11 @@ try {
     '0 Kind-Konto mit Verwalter verknüpft');
   setFsk(kind1.id, 6);
   setFsk(kind2.id, 6);
-  // Die Verwalter stehen NUR an der Zeile von kind1: `/child-link` zieht sie nicht
-  // auf schon gekoppelte Geschwister-Geräte nach. Genau so sieht es aus, wenn ein
-  // Kind sein zweites Gerät koppelt, BEVOR ein Verwalter dazukommt — und genau
-  // darum sucht die Meldung die Verwalter kontoweit (Schritt 2).
+  // Seit 1046 trägt jede Geräte-Zeile des Kind-Kontos denselben Verwalter —
+  // `/child-link` schreibt kontoweit. Vorher stand er nur an der Zeile von kind1,
+  // und die Meldung aus Schritt 2 (Wechsel vom Zweitgerät) fand ihn allein deshalb,
+  // weil sie schon damals kontoweit suchte. Sie tut es weiterhin: die Vereinigung
+  // ist die sichere Richtung, auch wenn sie jetzt keine schiefe Zeile mehr braucht.
 
   // ── 1) Wechsel — der stille Weg von früher. ──────────────────────────────
   sperrfristAufheben(EUDI_KIND);

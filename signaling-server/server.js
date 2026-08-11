@@ -5485,37 +5485,18 @@ function notifyGuardiansOfAlIdChange(deviceId, alId) {
     if (!db || !deviceId) return;
     // Verwalter KONTOWEIT suchen, nicht nur in der Zeile des auslösenden Geräts.
     // Die Verwalter-Beziehung ist ein Merkmal des MENSCHEN (eudi_hash), nicht des
-    // einzelnen Geräts — genauso wie die FSK (siehe propagateGuardianToNewDevice
-    // und getAccountFsk). Ein Zweitgerät, dessen user_auth-Zeile den Verwalter
-    // (noch) nicht trägt, ändert nichts daran, dass das KONTO verwaltet ist.
-    // Ohne diese Sicht fiele eine Änderung von genau diesem Gerät still durch —
-    // und das ist kein Randfall: `/child-link` zieht den Verwalter NICHT auf schon
-    // vorhandene Geschwister-Geräte nach, nur `/identity/link` propagiert ihn auf
-    // NEUE. Wer sein zweites Gerät koppelt, BEVOR ein Verwalter dazukommt, hat
-    // genau diese Lage.
-    const eudiHash = findEudiHashForDeviceId(deviceId);
-    // Die FSK kommt aus DERSELBEN Abfrage (kontoweites Maximum, wie getAccountFsk)
-    // statt aus einem zweiten Aufruf: ein zusätzlicher Datenbank-Zugriff wäre eine
-    // zweite Stelle, an der diese Meldung scheitern kann — und dann bekäme KEIN
-    // Verwalter etwas, obwohl es nur um ein Zusatzfeld ginge.
-    const rows = eudiHash
-      ? db.exec(
-          `SELECT ua.guardian_1, ua.guardian_2, ua.fsk_stufe
-             FROM eudi_identity_link eil
-             JOIN user_auth ua ON ua.device_id = eil.device_id
-            WHERE eil.eudi_hash = ? AND eil.is_separated = 0 AND eil.is_storage_device = 0
-              AND (ua.guardian_1 IS NOT NULL OR ua.guardian_2 IS NOT NULL)`,
-          [eudiHash])
-      : db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
-    if (!rows.length || !rows[0].values.length) return;
-    const guardians = new Set();
-    let fsk = 0;
-    for (const [g1, g2, stufe] of rows[0].values) {
-      if (g1) guardians.add(g1);
-      if (g2) guardians.add(g2);
-      if (typeof stufe === 'number' && stufe > fsk) fsk = stufe;
-    }
+    // einzelnen Geräts — genauso wie die FSK. Ein Zweitgerät, dessen user_auth-Zeile
+    // den Verwalter (noch) nicht trägt, ändert nichts daran, dass das KONTO
+    // verwaltet ist; ohne diese Sicht fiele eine Änderung von genau diesem Gerät
+    // still durch.
+    //
+    // 1046: Diese Sicht hat jetzt einen Namen — `getAccountGuardians` ist DIE
+    // kontoweite Lese-Stelle, ihr Gegenstück für die Stufe ist `getAccountFsk`.
+    // Vorher stand die Abfrage hier als Eigenbau und war damit die einzige Stelle,
+    // die kontoweit las; alle anderen lasen die Zeile des aufrufenden Geräts.
+    const guardians = new Set(getAccountGuardians(deviceId).guardians);
     if (!guardians.size) return;
+    const fsk = getAccountFsk(deviceId);
     const payload = JSON.stringify({
       type: 'child_profile_self_edit',
       child_id: deviceId,
@@ -6935,6 +6916,184 @@ function isGuardianMatch(requesterId, v1, v2) {
 }
 
 /**
+ * 1046: Ein Verwalter gehört zum KONTO, nicht zur Geräte-Zeile.
+ *
+ * `guardian_1/2` stehen als Spalten in `user_auth`, also pro Gerät. Wer sie auf
+ * der Zeile des gerade aufrufenden Geräts las oder schrieb, traf nur eines von
+ * mehreren Geräten desselben Menschen — die übrigen Zeilen liefen auseinander.
+ * Daraus entstanden zwei Löcher: das Alters-Tor in `/fsk/eudi-upgrade` sah auf
+ * einem Zweitgerät ohne Verwalter-Eintrag keinen Verwalter und löste die Aufsicht
+ * nie (das Konto stand danach auf FSK 18 UND verwaltet), und ein „entfernter"
+ * Verwalter blieb auf den anderen Zeilen stehen — er sah das Kind über dessen
+ * Zweitgerät weiter in seiner Familien-Liste.
+ *
+ * Konto heißt hier wie überall sonst: alle nicht-abgespaltenen Nicht-Speicher-
+ * Geräte desselben `eudi_hash`. Ein abgespaltenes Profil (is_separated=1) ist
+ * nach außen eine eigene Identität und behält seine eigene Verwalter-Zeile; ein
+ * Speicher-Gerät (Nest) ist kein Mensch und trägt nie einen Verwalter.
+ *
+ * Die Reihenfolge ist bewusst UNABHÄNGIG vom fragenden Gerät (Anlege-Reihenfolge
+ * des Verbunds statt „eigene Zeile zuerst") — sonst meldete `/whoami` demselben
+ * Konto je nach Gerät `guardian_1` und `guardian_2` vertauscht.
+ */
+function getAccountGuardianRowIds(deviceId) {
+  if (!deviceId) return [];
+  // Ein Speicher-Gerät (Nest) ist kein Mensch: es hat keinen Verwalter, ist nie
+  // ein Kind und bekommt auch keinen eingetragen. Ohne diese Zeile fiele es zwar
+  // aus dem Verbund unten heraus, käme aber als „eigene Zeile" wieder herein.
+  if (isStorageDeviceId(deviceId)) return [];
+  const ids = [];
+  const seen = new Set();
+  if (db) {
+    const eudiHash = findEudiHashForDeviceId(deviceId);
+    if (eudiHash) {
+      const rows = db.exec(
+        `SELECT device_id FROM eudi_identity_link
+          WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
+          ORDER BY created_at ASC, device_id ASC`,
+        [eudiHash]
+      );
+      if (rows.length) for (const [id] of rows[0].values) { if (!seen.has(id)) { seen.add(id); ids.push(id); } }
+    }
+  }
+  // Die eigene Zeile IMMER mit: ein Single-Device-Konto steht (noch) gar nicht in
+  // `eudi_identity_link`, und ein abgespaltenes Profil fällt oben absichtlich durch.
+  if (!seen.has(deviceId)) ids.push(deviceId);
+  return ids;
+}
+
+/**
+ * 1046: DIE Lese-Stelle — „hat dieses Konto Verwalter, und welche?"
+ *
+ * Vereinigung über alle Konto-Zeilen, Vorbild `getAccountFsk` (Aufgabe 36). Ein
+ * Rest-Eintrag auf irgendeiner Zeile macht das Konto damit „verwaltet": fürs
+ * Alters-Tor ist das die sichere Richtung (lieber lösen als übersehen). Schiefe
+ * Zeilen entstehen ab jetzt nicht mehr — jeder Schreibvorgang läuft über
+ * {@link setAccountGuardians} und zieht ALLE Zeilen auf denselben Stand.
+ *
+ * Es bleibt bei zwei Verwalter-Plätzen (2.5.6). Trügen die Zeilen eines
+ * Alt-Bestands zusammen mehr als zwei verschiedene IDs, gewinnen die beiden
+ * ältesten; der nächste Schreibvorgang schreibt genau diesen Stand überall fest.
+ */
+function getAccountGuardians(deviceId) {
+  const deviceIds = getAccountGuardianRowIds(deviceId);
+  const result = { v1: null, v2: null, guardians: [], deviceIds };
+  if (!db || deviceIds.length === 0) return result;
+  const placeholders = deviceIds.map(() => '?').join(',');
+  const rows = db.exec(
+    `SELECT device_id, guardian_1, guardian_2 FROM user_auth WHERE device_id IN (${placeholders})`,
+    deviceIds
+  );
+  if (!rows.length || !rows[0].values.length) return result;
+  const byId = new Map();
+  for (const [id, g1, g2] of rows[0].values) byId.set(id, [g1, g2]);
+  const slots = [];
+  for (const id of deviceIds) {
+    const pair = byId.get(id);
+    if (!pair) continue;
+    for (const g of pair) {
+      if (!g || slots.includes(g) || slots.length >= 2) continue;
+      slots.push(g);
+    }
+  }
+  result.guardians = slots;
+  result.v1 = slots[0] ?? null;
+  result.v2 = slots[1] ?? null;
+  return result;
+}
+
+/**
+ * 1046: Alle Geräte-IDs, die zu einem VERWALTETEN Konto gehören — als reines SQL,
+ * damit Massen-Abfragen (Verzeichnis-Suche, is_child-Bulk-Lookup) dieselbe Regel
+ * benutzen können wie {@link getAccountGuardians}, ohne pro ID einzeln zu fragen.
+ *
+ * Zwei Wege in die Menge: die eigene Zeile trägt einen Verwalter, ODER eine
+ * Geschwister-Zeile desselben Kontos tut es. Der erste Weg zählt bewusst auch für
+ * abgespaltene Profile und Speicher-Geräte — ein eingetragener Verwalter auf der
+ * eigenen Zeile gilt immer, unabhängig vom Verbund.
+ */
+const GUARDED_DEVICE_IDS_SQL = `
+  SELECT device_id FROM user_auth
+   WHERE (guardian_1 IS NOT NULL AND guardian_1 != '')
+      OR (guardian_2 IS NOT NULL AND guardian_2 != '')
+  UNION
+  SELECT sibling.device_id FROM eudi_identity_link sibling
+    JOIN eudi_identity_link guarded ON guarded.eudi_hash = sibling.eudi_hash
+     AND guarded.is_separated = 0 AND guarded.is_storage_device = 0
+    JOIN user_auth ua ON ua.device_id = guarded.device_id
+   WHERE sibling.is_separated = 0 AND sibling.is_storage_device = 0
+     AND ((ua.guardian_1 IS NOT NULL AND ua.guardian_1 != '')
+       OR (ua.guardian_2 IS NOT NULL AND ua.guardian_2 != ''))
+`;
+
+/**
+ * 1046: Welche der übergebenen IDs gehören zu einem verwalteten Konto? Zwei
+ * Abfragen unabhängig von der Anzahl. Ein Kind-Zweitgerät, dessen eigene Zeile
+ * (noch) keinen Verwalter trägt, galt vorher als Nicht-Kind — und entging damit
+ * dem is_child-Flag, an dem im Haus die FSK-Rücksicht hängt.
+ */
+function filterGuardedDeviceIds(deviceIds) {
+  const guarded = new Set();
+  if (!db || !Array.isArray(deviceIds) || deviceIds.length === 0) return guarded;
+  const placeholders = deviceIds.map(() => '?').join(',');
+  const rows = db.exec(
+    `SELECT device_id FROM (${GUARDED_DEVICE_IDS_SQL}) WHERE device_id IN (${placeholders})`,
+    deviceIds
+  );
+  if (rows.length) for (const [id] of rows[0].values) guarded.add(id);
+  return guarded;
+}
+
+/**
+ * 1046: DIE Schreib-Stelle — setzt/löscht die Verwalter auf ALLEN Konto-Zeilen.
+ *
+ * Damit „entfernt" auch entfernt heißt: `/child-unlink`, „Verwalter entfernen"
+ * und die FSK-18-Loslösung räumen den Verwalter aus jeder Geräte-Zeile, nicht nur
+ * aus der übergebenen. Und `/child-link` trägt ihn umgekehrt auf allen ein,
+ * statt nur auf der Zeile des Geräts, das gerade den QR gescannt hat.
+ *
+ * `extra` setzt zusätzliche Spalten im selben Zug (Whitelist, nie ein fremder
+ * Spaltenname im SQL) — die Aufrufer brauchen das für `fsk_stufe` (Verknüpfen
+ * setzt auf 0) und `nickname_self_edit` (Loslösung gibt den Spitznamen frei).
+ *
+ * Fehlt einer Konto-Zeile der `user_auth`-Eintrag, wird er beim SETZEN angelegt
+ * (sonst entginge genau dieses Gerät allen Kinderschutz-Sperren); beim LÖSCHEN
+ * nicht — „kein Eintrag" ist dort schon der gewünschte Zustand.
+ *
+ * Liefert die Geräte-IDs zurück, deren Zeile zum Konto gehört — Aufrufer, die
+ * darüber hinaus noch etwas pro Zeile tun (Rück-Sperre der FSK) oder alle Geräte
+ * benachrichtigen müssen, laufen über dieselbe Liste.
+ */
+const ACCOUNT_GUARDIAN_EXTRA_COLUMNS = new Set(['fsk_stufe', 'nickname_self_edit']);
+function setAccountGuardians(deviceId, v1, v2, extra = null) {
+  const deviceIds = getAccountGuardianRowIds(deviceId);
+  if (!db || deviceIds.length === 0) return deviceIds;
+  const extraCols = [];
+  const extraVals = [];
+  for (const [col, val] of Object.entries(extra ?? {})) {
+    if (!ACCOUNT_GUARDIAN_EXTRA_COLUMNS.has(col)) continue;
+    extraCols.push(`${col} = ?`);
+    extraVals.push(val);
+  }
+  const setClause = ['guardian_1 = ?', 'guardian_2 = ?', ...extraCols].join(', ');
+  const setting = !!(v1 || v2);
+  const eudiHash = findEudiHashForDeviceId(deviceId);
+  const now = new Date().toISOString();
+  for (const id of deviceIds) {
+    const exists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [id]);
+    if (!(exists.length && exists[0].values.length)) {
+      if (!setting) continue;
+      db.run(
+        `INSERT INTO user_auth (device_id, eudi_hash, fsk_stufe, letzter_heartbeat) VALUES (?, ?, 0, ?)`,
+        [id, eudiHash, now]
+      );
+    }
+    db.run(`UPDATE user_auth SET ${setClause} WHERE device_id = ?`, [v1 ?? null, v2 ?? null, ...extraVals, id]);
+  }
+  return deviceIds;
+}
+
+/**
  * 987 (Aras-Grundsatz aus 921): Ab dieser Altersfreigabe ist das Kind
  * eigenständig — der Verwalter kann an seinem Konto nichts mehr einstellen.
  */
@@ -7078,10 +7237,19 @@ function pushToGuardianDevicesLive(guardianDeviceId, payload) {
 function propagateGuardianToNewDevice(eudiHash, newDeviceId) {
   if (!eudiHash || !newDeviceId || !db) return null;
   try {
-    // Geschwister-Zeile mit gesetztem Verwalter. Eine alters-verifizierte Stufe
-    // (fsk > 0) gewinnt vor einer 0, damit das neue Gerät nicht unverifiziert bleibt.
-    const sib = db.exec(
-      `SELECT ua.guardian_1, ua.guardian_2, ua.fsk_stufe
+    // 1046: Die Verwalter kommen aus der einen Lese-Stelle (Vereinigung über alle
+    // Konto-Zeilen). Das neue Gerät steht zu diesem Zeitpunkt bereits in
+    // `eudi_identity_link` und ist damit selbst Teil des Verbunds — es trägt nur
+    // noch nichts bei. Geschrieben wird ebenfalls über die eine Schreib-Stelle:
+    // sie setzt das neue Gerät UND zieht nebenbei schiefe Geschwister-Zeilen mit.
+    const { v1, v2, guardians } = getAccountGuardians(newDeviceId);
+    if (!guardians.length) return null;
+    // Die FSK bleibt bewusst pro Gerät: eine alters-verifizierte Stufe (fsk > 0)
+    // gewinnt vor einer 0, damit das neue Gerät nicht unverifiziert bleibt — aber
+    // die NIEDRIGSTE nicht-0-Stufe auf alle Zeilen zu schreiben würde ein höher
+    // eingestuftes Geschwister-Gerät herabstufen. Also nur die neue Zeile.
+    const sibFsk = db.exec(
+      `SELECT ua.fsk_stufe
          FROM eudi_identity_link eil
          JOIN user_auth ua ON ua.device_id = eil.device_id
         WHERE eil.eudi_hash = ? AND eil.is_separated = 0
@@ -7091,24 +7259,10 @@ function propagateGuardianToNewDevice(eudiHash, newDeviceId) {
         LIMIT 1`,
       [eudiHash, newDeviceId]
     );
-    if (!sib.length || !sib[0].values.length) return null;
-    const [g1, g2, fsk] = sib[0].values[0];
-    if (!g1 && !g2) return null;
-    const now = new Date().toISOString();
-    const exists = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [newDeviceId]);
-    if (exists.length && exists[0].values.length) {
-      db.run(
-        `UPDATE user_auth SET guardian_1 = ?, guardian_2 = ?, fsk_stufe = ? WHERE device_id = ?`,
-        [g1 ?? null, g2 ?? null, fsk ?? 0, newDeviceId]
-      );
-    } else {
-      db.run(
-        `INSERT INTO user_auth (device_id, eudi_hash, guardian_1, guardian_2, fsk_stufe, letzter_heartbeat)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [newDeviceId, eudiHash, g1 ?? null, g2 ?? null, fsk ?? 0, now]
-      );
-    }
-    return [g1, g2].filter(Boolean);
+    const fsk = sibFsk.length && sibFsk[0].values.length ? sibFsk[0].values[0][0] : 0;
+    setAccountGuardians(newDeviceId, v1, v2);
+    db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [fsk ?? 0, newDeviceId]);
+    return guardians;
   } catch {
     return null;
   }
@@ -9608,19 +9762,22 @@ const server = createServer(async (req, res) => {
           try {
             const placeholders = memberIds.map(() => '?').join(',');
             const rows = db.exec(
-              `SELECT device_id, fsk_stufe, guardian_1, guardian_2
+              `SELECT device_id, fsk_stufe
                FROM user_auth WHERE device_id IN (${placeholders})`,
               memberIds
             );
-            const childSet = new Set();
+            // 1046: „hat einen Verwalter" kontoweit — ein Kind-Zweitgerät ohne
+            // eigenen Eintrag galt sonst als Nicht-Kind.
+            const guardedSet = filterGuardedDeviceIds(memberIds);
+            const childSet = new Set(guardedSet);
             if (rows.length && rows[0].values.length) {
               for (const r of rows[0].values) {
-                const [aid, fsk, g1, g2] = r;
+                const [aid, fsk] = r;
                 // Kind = eingetragener Verwalter ODER FSK genau 6/12.
                 // fsk-0 (DB-Default unverifizierter Konten) darf NICHT per
                 // FSK als Kind gelten — sonst werden unverifizierte
                 // Erwachsene fälschlich als geschütztes Kind klassifiziert.
-                if (!!(g1 || g2) || fsk === 6 || fsk === 12) {
+                if (fsk === 6 || fsk === 12) {
                   childSet.add(aid);
                 }
               }
@@ -9777,16 +9934,18 @@ const server = createServer(async (req, res) => {
       if (cleanIds.length > 0) {
         const placeholders = cleanIds.map(() => '?').join(',');
         const rows = db.exec(
-          `SELECT device_id, fsk_stufe, guardian_1, guardian_2
+          `SELECT device_id, fsk_stufe
            FROM user_auth WHERE device_id IN (${placeholders})`,
           cleanIds
         );
+        // 1046: „hat einen Verwalter" kontoweit lesen (filterGuardedDeviceIds).
+        for (const id of filterGuardedDeviceIds(cleanIds)) result[id] = true;
         if (rows.length && rows[0].values.length) {
           for (const r of rows[0].values) {
-            const [aid, fsk, g1, g2] = r;
+            const [aid, fsk] = r;
             // Kind = eingetragener Verwalter ODER FSK genau 6/12. fsk-0
             // (DB-Default unverifizierter Konten) ist KEIN Kind-Kriterium.
-            if (!!(g1 || g2) || fsk === 6 || fsk === 12) {
+            if (fsk === 6 || fsk === 12) {
               result[aid] = true;
             }
           }
@@ -11212,9 +11371,12 @@ const server = createServer(async (req, res) => {
       // 344a: zusätzlich jedes Konto unter FSK 16 — nicht nur verwaltete Kind-Konten,
       // auch unverifizierte/niedrig eingestufte Konten. Spiegelt die Client-Sperre
       // im PrivacyTab (Schalter „Öffentlich auffindbar" ist dort gesperrt).
-      const guardianRows = db.exec(`SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
+      // 1046: Verwalter kontoweit lesen — ein Kind-Zweitgerät, dessen eigene Zeile
+      // (noch) keinen Verwalter trug, kam sonst ins öffentliche Verzeichnis (R4).
+      const guardianRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
       if (guardianRows.length && guardianRows[0].values.length) {
-        const [g1, g2, fskStufe] = guardianRows[0].values[0];
+        const [fskStufe] = guardianRows[0].values[0];
+        const { v1: g1, v2: g2 } = getAccountGuardians(deviceId);
         if (g1 || g2) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'child_not_discoverable' }));
@@ -11482,11 +11644,7 @@ const server = createServer(async (req, res) => {
          LEFT JOIN user_auth ua ON ua.device_id = ud.device_id
          WHERE ${nameFilter}((COALESCE(ua.fsk_stufe, 0) >= 18) = ?)
            AND ud.device_id != ?
-           AND ud.device_id NOT IN (
-             SELECT device_id FROM user_auth
-             WHERE (guardian_1 IS NOT NULL AND guardian_1 != '')
-                OR (guardian_2 IS NOT NULL AND guardian_2 != '')
-           )
+           AND ud.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
          ORDER BY ud.display_name COLLATE NOCASE
          LIMIT ${limit}`,
         sqlParams
@@ -13059,16 +13217,19 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'account_deleted' }));
         return;
       }
-      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2, nickname_self_edit, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [deviceId]);
+      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [deviceId]);
       if (!rows.length || !rows[0].values.length) {
         // Konto nie existent (z.B. WS-Auth-Insert wurde verpasst) — 404 für normalen Fall.
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [ownFsk, guardian_1, guardian_2, nickname_self_edit, calls_enabled, max_call_participants] = rows[0].values[0];
+      const [ownFsk, nickname_self_edit, calls_enabled, max_call_participants] = rows[0].values[0];
       // Aufgabe 36: FSK ist kontoweit — höchsten Wert über alle verknüpften Geräte melden.
       const fsk_stufe = Math.max(typeof ownFsk === 'number' ? ownFsk : 0, getAccountFsk(deviceId));
+      // 1046: Verwalter genauso kontoweit. Sonst meldete ein Kind-Zweitgerät ohne
+      // eigenen Verwalter-Eintrag `is_child: false` und entging dem Kind-Lock.
+      const { v1: guardian_1, v2: guardian_2 } = getAccountGuardians(deviceId);
       const is_child = !!(guardian_1 || guardian_2);
 
       // Aufgabe 280: Eigentümer-Nachweis prüfen. ts MUSS frisch sein (±5 min, gegen
@@ -13269,31 +13430,27 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verknüpfung nicht vom Kind autorisiert' }));
         return;
       }
-      // Aktuellen Verwalter-Status prüfen
-      const existing = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
-      if (!existing.length || !existing[0].values.length) {
-        // Kind hat noch keinen user_auth Eintrag — anlegen
-        const now = new Date().toISOString();
-        db.run(`INSERT INTO user_auth (device_id, guardian_1, fsk_stufe, letzter_heartbeat) VALUES (?, ?, 0, ?)`, [child_id, parent_id, now]);
-      } else {
-        const [v1, v2] = existing[0].values[0];
-        if (v1 === parent_id || v2 === parent_id) {
-          // Bereits verknüpft
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ ok: true, already_linked: true }));
-          return;
-        }
-        if (v1 && v2) {
-          res.writeHead(409, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'max_parents', message: 'Maximal 2 Elternteile pro Kind' }));
-          return;
-        }
-        if (!v1) {
-          db.run(`UPDATE user_auth SET guardian_1 = ?, fsk_stufe = 0 WHERE device_id = ?`, [parent_id, child_id]);
-        } else {
-          db.run(`UPDATE user_auth SET guardian_2 = ?, fsk_stufe = 0 WHERE device_id = ?`, [parent_id, child_id]);
-        }
+      // Aktuellen Verwalter-Status prüfen — 1046: KONTOWEIT, nicht auf der Zeile
+      // des Geräts, das gerade den QR gescannt hat. Sonst trug nur dieses eine
+      // Gerät den Verwalter, und die schon gekoppelten Geschwister-Zeilen liefen
+      // auseinander (Wurzel des offenen Alters-Tors, siehe getAccountGuardians).
+      const { v1, v2 } = getAccountGuardians(child_id);
+      if (v1 === parent_id || v2 === parent_id) {
+        // Bereits verknüpft
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, already_linked: true }));
+        return;
       }
+      if (v1 && v2) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'max_parents', message: 'Maximal 2 Elternteile pro Kind' }));
+        return;
+      }
+      // Freien Platz belegen und den Stand auf allen Konto-Zeilen festschreiben.
+      // `fsk_stufe = 0` gilt jetzt fürs ganze Konto: die FSK wird kontoweit als
+      // Maximum gelesen (getAccountFsk), ein Zurücksetzen nur auf einer Zeile war
+      // also wirkungslos, sobald ein Geschwister-Gerät eine höhere Stufe trug.
+      setAccountGuardians(child_id, v1 ?? parent_id, v1 ? parent_id : v2, { fsk_stufe: 0 });
 
       // Beide per WebSocket benachrichtigen
       const notifyParent = JSON.stringify({ type: 'child_linked', child_id, role: 'parent' });
@@ -13362,13 +13519,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
-      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
+      const rows = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [v1, v2] = rows[0].values[0];
+      // 1046: kontoweit lesen und schreiben — „gelöst" muss auf JEDER Geräte-Zeile
+      // des Kindes gelten. Vorher blieb der Verwalter auf den übrigen Zeilen stehen
+      // und sah das Kind über dessen Zweitgerät weiter in der Familien-Liste.
+      const { v1, v2 } = getAccountGuardians(child_id);
       // Slot-genau matchen (geräteübergreifend über denselben EUDI-Menschen).
       const linked = getLinkedDeviceIds(guardian_id);
       const slot1Match = v1 != null && (v1 === guardian_id || linked.has(v1));
@@ -13378,8 +13538,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
         return;
       }
-      if (slot1Match) db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE device_id = ?`, [child_id]);
-      if (slot2Match) db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE device_id = ?`, [child_id]);
+      const remaining1 = slot1Match ? null : v1;
+      const remaining2 = slot2Match ? null : v2;
+      const childRowIds = setAccountGuardians(child_id, remaining1, remaining2);
 
       // Rück-Sperre (441l): War das der LETZTE Verwalter, fällt das Kind-Konto
       // serverseitig auf FSK 0 zurück (stummer Zustand). Schließt das Schlupfloch
@@ -13393,22 +13554,30 @@ const server = createServer(async (req, res) => {
       // Beleg mehr für eigenständige EUDI-Verbürgung. Der Verwalter setzt nur 0/6;
       // alles ab 12 kann nur aus echter EUDI-Hochstufung stammen → bleibt unberührt.
       // Verwalter-gesetztes 0/6 fällt beim letzten Verwalter auf 0 zurück.
-      const remaining1 = slot1Match ? null : v1;
-      const remaining2 = slot2Match ? null : v2;
+      //
+      // 1046: kontoweit — nur die eigene Zeile zurückzusetzen war wirkungslos,
+      // weil die FSK als Maximum über alle Geräte gelesen wird (getAccountFsk).
       if (remaining1 == null && remaining2 == null) {
-        db.run(`UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ? AND fsk_stufe < 12`, [child_id]);
+        for (const id of childRowIds) {
+          db.run(`UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ? AND fsk_stufe < 12`, [id]);
+        }
       }
 
       // Beide Seiten benachrichtigen: alle Geräte des Verwalters (Liste auffrischen)
       // und das Kind selbst (es ist nicht länger an diesen Verwalter gebunden).
+      // 1046: an ALLE Geräte des Kindes — die Verknüpfung ist gerade auf jeder
+      // Konto-Zeile gefallen, also muss auch jedes Gerät seinen lokalen
+      // Verwalter-Stand räumen (gleiche Zustellung wie bei der FSK-18-Loslösung).
       pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
       const childNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
-      const childSockets = onlineUsers.get(child_id);
-      let childDelivered = false;
-      if (childSockets) {
-        for (const ws of childSockets) { if (ws.readyState === 1) { ws.send(childNotify); childDelivered = true; } }
+      for (const id of childRowIds) {
+        const childSockets = onlineUsers.get(id);
+        let childDelivered = false;
+        if (childSockets) {
+          for (const ws of childSockets) { if (ws.readyState === 1) { ws.send(childNotify); childDelivered = true; } }
+        }
+        if (!childDelivered) wakeupTargetDevices(id);
       }
-      if (!childDelivered) wakeupTargetDevices(child_id);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -13428,14 +13597,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_id und parent_id erforderlich' }));
         return;
       }
-      // Prüfen ob parent_id tatsächlich Verwalter ist
-      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
+      // Prüfen ob parent_id tatsächlich Verwalter ist — 1046: kontoweit, sonst
+      // scheitert der Verwalter, sobald er das Zweitgerät des Kindes anspricht.
+      const rows = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [v1, v2] = rows[0].values[0];
+      const { v1, v2 } = getAccountGuardians(child_id);
       if (!isGuardianMatch(parent_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
@@ -13516,9 +13686,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
-      // Verwalter-Berechtigung prüfen
+      // Verwalter-Berechtigung prüfen — 1046: kontoweit gelesen.
       const rows = db.exec(
-        `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
+        `SELECT 1 FROM user_auth WHERE device_id = ?`,
         [child_id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -13526,7 +13696,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [v1, v2] = rows[0].values[0];
+      const { v1, v2 } = getAccountGuardians(child_id);
       if (!isGuardianMatch(guardian_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian' }));
@@ -13689,7 +13859,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const anchorRows = db.exec(
-        `SELECT guardian_1, guardian_2, fsk_stufe, eudi_hash FROM user_auth WHERE device_id = ?`,
+        `SELECT fsk_stufe, eudi_hash FROM user_auth WHERE device_id = ?`,
         [child_id]
       );
       if (!anchorRows.length || !anchorRows[0].values.length) {
@@ -13697,7 +13867,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [av1, av2, anchorFsk, storedAnchor] = anchorRows[0].values[0];
+      const [anchorFsk, storedAnchor] = anchorRows[0].values[0];
+      // 1046: Verwalter kontoweit — sowohl fürs Tor unten als auch für die IDs,
+      // die weiter unten im Anker-Satz ans Ersatzgerät mitgehen.
+      const { v1: av1, v2: av2 } = getAccountGuardians(child_id);
       if (!isGuardianMatch(guardian_id, av1, av2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
@@ -13851,9 +14024,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
-      // Verwalter-Berechtigung prüfen — parent_id muss guardian_1 oder guardian_2 des Kindes sein
+      // Verwalter-Berechtigung prüfen — parent_id muss Verwalter des Kind-KONTOS
+      // sein (1046: kontoweit gelesen, nicht nur auf der Zeile dieses Geräts).
       const rows = db.exec(
-        `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
+        `SELECT 1 FROM user_auth WHERE device_id = ?`,
         [child_id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -13861,7 +14035,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [v1, v2] = rows[0].values[0];
+      const { v1, v2 } = getAccountGuardians(child_id);
       if (!isGuardianMatch(parent_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian' }));
@@ -13995,9 +14169,10 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // Verwalter-Berechtigung prüfen — parent_id muss guardian_1 oder guardian_2 des Kindes sein
+      // Verwalter-Berechtigung prüfen — parent_id muss Verwalter des Kind-KONTOS
+      // sein (1046: kontoweit gelesen, nicht nur auf der Zeile dieses Geräts).
       const rows = db.exec(
-        `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
+        `SELECT 1 FROM user_auth WHERE device_id = ?`,
         [child_id]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -14005,7 +14180,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [v1, v2] = rows[0].values[0];
+      const { v1, v2 } = getAccountGuardians(child_id);
       if (!isGuardianMatch(parent_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian' }));
@@ -14103,7 +14278,7 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT guardian_1, guardian_2, fsk_stufe FROM user_auth WHERE device_id = ?`,
+        `SELECT fsk_stufe FROM user_auth WHERE device_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -14111,7 +14286,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [v1, v2, fsk] = rows[0].values[0];
+      const [fsk] = rows[0].values[0];
+      // 1046: Verwalter kontoweit lesen (siehe getAccountGuardians).
+      const { v1, v2 } = getAccountGuardians(kindId);
       const isVerwalter = isGuardianMatch(requesterId, v1, v2);
       const isSelf = requesterId === kindId && fsk >= 12;
       if (!isVerwalter && !isSelf) {
@@ -14194,7 +14371,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Nicht vom Kontoinhaber autorisiert' }));
         return;
       }
-      const rgRows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
+      const rgRows = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!rgRows.length || !rgRows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
@@ -14208,7 +14385,9 @@ const server = createServer(async (req, res) => {
         }));
         return;
       }
-      const [rgV1, rgV2] = rgRows[0].values[0];
+      // 1046: kontoweit lesen und schreiben — sonst löschte „Verwalter entfernen"
+      // ihn nur aus der Zeile des Geräts, von dem aus das Kind ihn entfernt hat.
+      const { v1: rgV1, v2: rgV2 } = getAccountGuardians(child_id);
       // Slot-genau matchen wie in /child-unlink: derselbe Mensch kann mit mehreren
       // Geräten im Slot stehen, das Kind kennt aber nur eine ID davon.
       const rgLinked = getLinkedDeviceIds(guardian_id);
@@ -14219,8 +14398,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_guardian', message: 'Dieser Mensch ist kein Verwalter dieses Kontos' }));
         return;
       }
-      if (rgSlot1) db.run(`UPDATE user_auth SET guardian_1 = NULL WHERE device_id = ?`, [child_id]);
-      if (rgSlot2) db.run(`UPDATE user_auth SET guardian_2 = NULL WHERE device_id = ?`, [child_id]);
+      const rgChildRowIds = setAccountGuardians(child_id, rgSlot1 ? null : rgV1, rgSlot2 ? null : rgV2);
       // Audit-Log: Art + Datum, kein Inhalt (368g). Handelnder ist das Kind selbst.
       db.run(
         `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
@@ -14232,12 +14410,16 @@ const server = createServer(async (req, res) => {
       // anderen Geräte des Kindes entfernen den Verwalter lokal.
       pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
       const rgChildNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
-      const rgChildSockets = onlineUsers.get(child_id);
-      let rgDelivered = false;
-      if (rgChildSockets) {
-        for (const ws of rgChildSockets) { if (ws.readyState === 1) { ws.send(rgChildNotify); rgDelivered = true; } }
+      // 1046: an ALLE Geräte des Kindes — der Verwalter ist gerade auf jeder
+      // Konto-Zeile gefallen, also räumt auch jedes Gerät seinen lokalen Stand.
+      for (const id of rgChildRowIds) {
+        const rgChildSockets = onlineUsers.get(id);
+        let rgDelivered = false;
+        if (rgChildSockets) {
+          for (const ws of rgChildSockets) { if (ws.readyState === 1) { ws.send(rgChildNotify); rgDelivered = true; } }
+        }
+        if (!rgDelivered) wakeupTargetDevices(id);
       }
-      if (!rgDelivered) wakeupTargetDevices(child_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
@@ -14275,7 +14457,7 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
+        `SELECT fsk_stufe FROM user_auth WHERE device_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -14283,7 +14465,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [fsk, v1, v2] = rows[0].values[0];
+      const [fsk] = rows[0].values[0];
+      // 1046: Verwalter kontoweit lesen (siehe getAccountGuardians).
+      const { v1, v2 } = getAccountGuardians(kindId);
       // 987f (Aras 987d): Ab FSK 12 lädt nur noch das Kind SELBST seine Daten
       // herunter. Vorher hatte der Export gar kein Alters-Gate — ein Verwalter
       // konnte die Daten eines 17-Jährigen ziehen. Das Auskunftsrecht wandert
@@ -14439,7 +14623,7 @@ const server = createServer(async (req, res) => {
       }
       // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
       const rows = db.exec(
-        `SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
+        `SELECT fsk_stufe FROM user_auth WHERE device_id = ?`,
         [kindId]
       );
       if (!rows.length || !rows[0].values.length) {
@@ -14447,7 +14631,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [fsk, v1, v2] = rows[0].values[0];
+      const [fsk] = rows[0].values[0];
+      // 1046: Verwalter kontoweit lesen (siehe getAccountGuardians).
+      const { v1, v2 } = getAccountGuardians(kindId);
       const isVerwalter = isGuardianMatch(requester_id, v1, v2);
       const isSelf = requester_id === kindId && fsk >= 12;
       if (!isVerwalter && !isSelf) {
@@ -14496,13 +14682,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, guardian_1, guardian_2, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [childId]);
+      const rows = db.exec(`SELECT fsk_stufe, nickname_self_edit, calls_enabled, max_call_participants FROM user_auth WHERE device_id = ?`, [childId]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [fsk_stufe, nickname_self_edit, v1, v2, calls_enabled, max_call_participants] = rows[0].values[0];
+      const [fsk_stufe, nickname_self_edit, calls_enabled, max_call_participants] = rows[0].values[0];
+      // 1046: Verwalter kontoweit lesen (siehe getAccountGuardians).
+      const { v1, v2 } = getAccountGuardians(childId);
       // Zugriffsprüfung: Inhaber selbst, Verwalter des Ziels, ODER ein Kind,
       // dessen Verwalter das Ziel ist (FamilyTab zeigt dem Kind den
       // Verwalter-Namen — Ziel ist dann ein Verwalter des Anfragenden).
@@ -14510,11 +14698,9 @@ const server = createServer(async (req, res) => {
       const isVerwalter = isGuardianMatch(requesterId, v1, v2);
       let isTargetMyVerwalter = false;
       if (!isSelf && !isVerwalter) {
-        const reqRows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [requesterId]);
-        if (reqRows.length && reqRows[0].values.length) {
-          const [rg1, rg2] = reqRows[0].values[0];
-          isTargetMyVerwalter = isGuardianMatch(childId, rg1, rg2);
-        }
+        // 1046: auch die Verwalter des ANFRAGENDEN Kindes kontoweit lesen.
+        const { v1: rg1, v2: rg2 } = getAccountGuardians(requesterId);
+        isTargetMyVerwalter = isGuardianMatch(childId, rg1, rg2);
       }
       if (!isSelf && !isVerwalter && !isTargetMyVerwalter) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -14617,14 +14803,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
         return;
       }
-      // Verwalter-Check
-      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [child_id]);
+      // Verwalter-Check — 1046: kontoweit gelesen.
+      const rows = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [child_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_not_found' }));
         return;
       }
-      const [v1, v2] = rows[0].values[0];
+      const { v1, v2 } = getAccountGuardians(child_id);
       if (!isGuardianMatch(parent_id, v1, v2)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_guardian' }));
@@ -14714,13 +14900,18 @@ const server = createServer(async (req, res) => {
       else if (verified_age >= 12) newFsk = 12;
 
       // Nur hochstufen, nicht runterstufen
-      const rows = db.exec(`SELECT fsk_stufe, guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [device_id]);
+      const rows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [device_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [currentFsk, v1, v2] = rows[0].values[0];
+      const [currentFsk] = rows[0].values[0];
+      // 1046: Verwalter KONTOWEIT lesen, nicht auf der Zeile des aufrufenden
+      // Geräts. Bestätigt ein verwaltetes Kind FSK 18 von einem Zweitgerät, dessen
+      // eigene Zeile (noch) keinen Verwalter trägt, blieb die Loslösung sonst aus —
+      // das Konto stand danach auf FSK 18 UND weiter unter Aufsicht.
+      const { v1, v2 } = getAccountGuardians(device_id);
       if (newFsk <= currentFsk) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, changed: false, fsk_stufe: currentFsk, message: 'Bereits auf dieser oder höherer Stufe' }));
@@ -14753,25 +14944,9 @@ const server = createServer(async (req, res) => {
       // freie Selbstauskunft — gewollt und, wie alles, frei testbar.
       const detaching = newFsk >= 18 && guardians.length > 0;
       if (detaching) {
-        // Die Verknüpfung lebt pro Geräte-Zeile (jedes verknüpfte Konto-Gerät
-        // trägt guardian_1/2). Auf ALLEN nicht-abgespaltenen Geräten des
-        // Kontos lösen, damit kein Zweitgerät in der Aufsicht hängenbleibt.
-        const detachIds = new Set([device_id]);
-        if (eudiHashForFskSync) {
-          const linkedRows = db.exec(
-            `SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ? AND is_separated = 0`,
-            [eudiHashForFskSync]
-          );
-          if (linkedRows.length && linkedRows[0].values.length) {
-            for (const r of linkedRows[0].values) detachIds.add(r[0]);
-          }
-        }
-        for (const id of detachIds) {
-          db.run(
-            `UPDATE user_auth SET guardian_1 = NULL, guardian_2 = NULL, nickname_self_edit = 1 WHERE device_id = ?`,
-            [id]
-          );
-        }
+        // 1046: Lösen läuft über die eine Schreib-Stelle — sie räumt guardian_1/2
+        // auf ALLEN Konto-Zeilen, damit kein Zweitgerät in der Aufsicht hängenbleibt.
+        const detachIds = setAccountGuardians(device_id, null, null, { nickname_self_edit: 1 });
 
         // Eigene Geräte: child_detached → lokale Verwalter-Daten löschen, Konto
         // wird eigenständig (handleChildDetached, isMe-Zweig). Nur an die gerade
@@ -15056,13 +15231,15 @@ const server = createServer(async (req, res) => {
       }
 
       const rows = db.exec(
-        `SELECT fsk_stufe, guardian_1, guardian_2,
-                calls_enabled, max_call_participants
+        `SELECT fsk_stufe, calls_enabled, max_call_participants
          FROM user_auth WHERE device_id = ?`,
         [deviceId]
       );
-      const [fskStufe, v1, v2, callsEnabled, maxCallParticipants] =
-        rows.length && rows[0].values.length ? rows[0].values[0] : [6, null, null, 1, 2];
+      const [fskStufe, callsEnabled, maxCallParticipants] =
+        rows.length && rows[0].values.length ? rows[0].values[0] : [6, 1, 2];
+      // 1046: Verwalter kontoweit lesen — ein wiederhergestelltes Kind-Zweitgerät
+      // meldete sonst `is_child: false` und startete ohne Kinderschutz.
+      const { v1, v2 } = getAccountGuardians(deviceId);
       const recoverSwitches = effectiveChildSwitches(deviceId, undefined, callsEnabled, maxCallParticipants);
 
       // Profildaten aus user_directory laden (falls vorhanden). Aufgabe 368j (A3):
@@ -17054,17 +17231,18 @@ const server = createServer(async (req, res) => {
       // hat der Verwalter Anrufe für dieses Kind ganz abgeschaltet, weckt der Server
       // es gar nicht erst. Das ist ein Bit über das Kind selbst, KEINE Kontaktliste.
       const authRows = db.exec(
-        `SELECT guardian_1, guardian_2, calls_enabled FROM user_auth WHERE device_id = ?`,
+        `SELECT calls_enabled FROM user_auth WHERE device_id = ?`,
         [target_device_id]
       );
       const arow = authRows.length && authRows[0].values.length ? authRows[0].values[0] : null;
-      const v1 = arow ? arow[0] : null;
-      const v2 = arow ? arow[1] : null;
+      // 1046: „ist das Ziel ein Kind?" kontoweit — sonst umging ein Kind-Zweitgerät
+      // ohne eigenen Verwalter-Eintrag den Anruf-Hauptschalter.
+      const { v1, v2 } = getAccountGuardians(target_device_id);
       // 987b: Ab FSK 12 zählt der eingefrorene Verwalter-Wert nicht mehr — sonst
       // bliebe ein mit 11 abgeschaltetes Anrufen für immer aus, weil der Verwalter
       // den Schalter ab 12 nicht mehr umlegen darf. Effektiver Wert statt Spalte.
       const callsEnabled = arow
-        ? (effectiveChildSwitches(target_device_id, undefined, arow[2], undefined).calls_enabled ? 1 : 0)
+        ? (effectiveChildSwitches(target_device_id, undefined, arow[0], undefined).calls_enabled ? 1 : 0)
         : 1;
       const isChildTarget = !!(v1 || v2);
       if (isChildTarget && callsEnabled === 0) {
@@ -17082,14 +17260,16 @@ const server = createServer(async (req, res) => {
       // Kein neues Server-Wissen: dasselbe Bit über dasselbe Kind, das der Server
       // für den Angerufenen ohnehin schon liest. Er lernt nichts über „wer mit wem".
       const callerRows = db.exec(
-        `SELECT guardian_1, guardian_2, calls_enabled FROM user_auth WHERE device_id = ?`,
+        `SELECT calls_enabled FROM user_auth WHERE device_id = ?`,
         [device_id]
       );
       const crow = callerRows.length && callerRows[0].values.length ? callerRows[0].values[0] : null;
-      const isChildCaller = !!(crow && (crow[0] || crow[1]));
+      // 1046: „ist der Anrufer ein Kind?" ebenfalls kontoweit.
+      const callerGuardians = getAccountGuardians(device_id);
+      const isChildCaller = !!(callerGuardians.v1 || callerGuardians.v2);
       // 987b: wie beim Angerufenen — ab FSK 12 gilt der effektive Wert.
       const callerCallsEnabled = crow
-        ? (effectiveChildSwitches(device_id, undefined, crow[2], undefined).calls_enabled ? 1 : 0)
+        ? (effectiveChildSwitches(device_id, undefined, crow[0], undefined).calls_enabled ? 1 : 0)
         : 1;
       if (isChildCaller && callerCallsEnabled === 0) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -17196,25 +17376,15 @@ const server = createServer(async (req, res) => {
       // Richtung A: target ist Verwalter des requesters (Kind ruft Verwalter an).
       //   → in den guardian_1/2 des requesters steckt target (oder ein verknüpftes
       //     Gerät desselben Verwalter-Menschen).
+      // 1046: beide Richtungen kontoweit lesen — die Verwalter-Beziehung hängt am
+      // Konto, nicht an der Zeile des Geräts, das gerade fragt bzw. gefragt wird.
       let authorized = false;
-      const reqRows = db.exec(
-        `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
-        [device_id]
-      );
-      if (reqRows.length && reqRows[0].values.length) {
-        const [rv1, rv2] = reqRows[0].values[0];
-        if (isGuardianMatch(target_device_id, rv1, rv2)) authorized = true;
-      }
+      const { v1: rv1, v2: rv2 } = getAccountGuardians(device_id);
+      if (isGuardianMatch(target_device_id, rv1, rv2)) authorized = true;
       // Richtung B: requester ist Verwalter des targets (Verwalter ruft Kind an).
       if (!authorized) {
-        const tgtRows = db.exec(
-          `SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`,
-          [target_device_id]
-        );
-        if (tgtRows.length && tgtRows[0].values.length) {
-          const [tv1, tv2] = tgtRows[0].values[0];
-          if (isGuardianMatch(device_id, tv1, tv2)) authorized = true;
-        }
+        const { v1: tv1, v2: tv2 } = getAccountGuardians(target_device_id);
+        if (isGuardianMatch(device_id, tv1, tv2)) authorized = true;
       }
       if (!authorized) {
         // Keine berechtigte Verwalter-Beziehung → keine Auflösung. Normale Kontakte
@@ -18220,12 +18390,12 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // Kind-Status aus user_auth ermitteln (guardian_1/guardian_2 + nickname_self_edit)
-      const authRows = db.exec(`SELECT guardian_1, guardian_2, nickname_self_edit FROM user_auth WHERE device_id = ?`, [deviceId]);
-      const v1 = authRows.length ? authRows[0].values[0][0] : null;
-      const v2 = authRows.length ? authRows[0].values[0][1] : null;
-      const nickSelfEdit = authRows.length ? !!authRows[0].values[0][2] : false;
-      const guardians = [v1, v2].filter(Boolean);
+      // Kind-Status ermitteln — 1046: die Verwalter kontoweit (getAccountGuardians),
+      // sonst startete ein Kind-Zweitgerät ohne eigenen Verwalter-Eintrag als
+      // „kein Kind" in die Sitzung und entging allen Kinderschutz-Sperren.
+      const authRows = db.exec(`SELECT nickname_self_edit FROM user_auth WHERE device_id = ?`, [deviceId]);
+      const nickSelfEdit = authRows.length && authRows[0].values.length ? !!authRows[0].values[0][0] : false;
+      const { guardians } = getAccountGuardians(deviceId);
       const istKind = guardians.length > 0;
 
       // Verknüpfte Kinder dieses Nutzers (als Elternteil).
@@ -18266,8 +18436,10 @@ wss.on('connection', (ws, req) => {
       if (familyIds.length > 0) {
         const placeholders = familyIds.map(() => '?').join(',');
         // 417k: Familien-Kontakte sind die (Mit-)Verwalter (Erwachsene). Kinder
-        // bleiben außen vor (guardian_1/2 IS NULL) — die kommen über
-        // linked_children, nicht als Chat-Kontakt. Über user_auth statt nur
+        // bleiben außen vor (1046: kontoweit geprüft — sonst rutschte ein
+        // Kind-Zweitgerät ohne eigenen Verwalter-Eintrag als „Erwachsener"
+        // durch) — die kommen über linked_children, nicht als Chat-Kontakt.
+        // Über user_auth statt nur
         // user_directory ziehen, damit auch ein Verwalter OHNE Verzeichnis-Eintrag
         // (nicht öffentlich auffindbar) als Familien-Kontakt durchkommt; der Name
         // bleibt dann leer und der Client fällt auf die öffentliche AL-ID zurück
@@ -18278,7 +18450,7 @@ wss.on('connection', (ws, req) => {
            LEFT JOIN user_directory ud ON ud.device_id = ua.device_id
            LEFT JOIN al_id_registry reg ON reg.device_id = ua.device_id AND reg.kind = 'person'
            WHERE ua.device_id IN (${placeholders})
-             AND ua.guardian_1 IS NULL AND ua.guardian_2 IS NULL`,
+             AND ua.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})`,
           familyIds
         );
         if (famRows.length && famRows[0].values.length) {
@@ -18799,10 +18971,8 @@ wss.on('connection', (ws, req) => {
       const childId = String(msg.child_id ?? '');
       if (!childId) return;
 
-      // Prüfen ob Sender tatsächlich Verwalter ist
-      const rows = db.exec(`SELECT guardian_1, guardian_2 FROM user_auth WHERE device_id = ?`, [childId]);
-      if (!rows.length || !rows[0].values.length) return;
-      const [v1, v2] = rows[0].values[0];
+      // Prüfen ob Sender tatsächlich Verwalter ist — 1046: kontoweit gelesen.
+      const { v1, v2 } = getAccountGuardians(childId);
       if (!isGuardianMatch(session.device_id, v1, v2)) return;
 
       // 368h: Das Kind-Profil läuft Ende-zu-Ende (PWCv1) — der Server sieht und
