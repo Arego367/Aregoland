@@ -38,6 +38,7 @@ import {
   type SpaceIndexFileDeleteRequestRecord,
   type SpaceIndexFolderRecord,
   type SpaceIndexKind,
+  type SpaceIndexRecord,
 } from "@/app/lib/space-cloud-index-sync";
 import { listBridgeDeviceIds } from "@/app/lib/space-cloud-folder-secret-sync";
 import {
@@ -97,27 +98,48 @@ export function setRoomCloudFolder(
  * defektem Index.
  */
 export function resolveRoomForFolder(spaceId: string, folderId: string | null): string | null {
-  if (!folderId) return null;
+  return resolveRoomForFolderStrict(spaceId, folderId).roomId;
+}
+
+/**
+ * Dieselbe Auflösung, aber sie sagt zusätzlich, ob die Kette überhaupt AUFGING
+ * (1051b). `resolveRoomForFolder` liefert `null` für zwei völlig verschiedene
+ * Lagen: „der Ordner gehört zu keinem Raum" und „ich kenne den Ordner (noch)
+ * nicht". Beim Lesen ist das egal, beim Schreib-Gate nicht: ein Eintrag in einem
+ * hier unbekannten Ordner sähe wie „kein Raum" aus und käme damit ohne Raum-Gate
+ * durch — später taucht der Ordner auf und der Eintrag hängt plötzlich in einem
+ * Raum, in dem sein Urheber nie schreiben durfte.
+ *
+ * `known: false` heißt: die Eltern-Kette endet an einem Ordner, den wir nicht
+ * haben. `known: true` mit `roomId: null` heißt: die Kette ist bis zur Wurzel
+ * gelaufen und kein Ordner darauf gehört zu einem Raum.
+ */
+export function resolveRoomForFolderStrict(
+  spaceId: string,
+  folderId: string | null,
+): IndexRecordArea {
+  if (!folderId) return { known: true, roomId: null };   // Wurzel — kein Raum
   const space = loadSpaces().find((s) => s.id === spaceId);
-  if (!space) return null;
+  if (!space) return { known: false, roomId: null };
   // roomId-Lookup pro Ordner-Id (nur Räume mit Zuordnung).
   const roomByFolder = new Map<string, string>();
   for (const r of space.rooms ?? []) {
     if (r.cloudFolderId) roomByFolder.set(r.cloudFolderId, r.id);
   }
-  if (roomByFolder.size === 0) return null;
   const folders = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId);
   const parentOf = new Map<string, string | null>();
   for (const f of folders) parentOf.set(f.id, f.parentFolderId);
   let cur: string | null = folderId;
   const seen = new Set<string>();
-  while (cur && !seen.has(cur)) {
+  while (cur) {
+    if (seen.has(cur)) return { known: false, roomId: null };       // Zyklus → fail-closed
     seen.add(cur);
     const room = roomByFolder.get(cur);
-    if (room) return room;
+    if (room) return { known: true, roomId: room };
+    if (!parentOf.has(cur)) return { known: false, roomId: null };  // Ordner fehlt hier
     cur = parentOf.get(cur) ?? null;
   }
-  return null;
+  return { known: true, roomId: null };   // bis zur Wurzel gelaufen, kein Raum darauf
 }
 
 // ── 2) Brücken-Durchsetzung ───────────────────────────────────────────────────
@@ -314,6 +336,117 @@ export function mayDeviceDeleteIndexRecord(args: {
   const roomId = area.known ? area.roomId : (args.claimedRoomId || null);
   if (!roomId) return true;
   return getMemberRoomRights(args.spaceId, roomId, signer)?.canDelete === true;
+}
+
+// ── 4) Wer darf einen Index-Eintrag SCHREIBEN (1051b) ────────────────────────
+//
+// Gegenstück zu (3): ein eingehender Datensatz trägt seit 1051b einen
+// unterschriebenen Schreib-Nachweis (`space-cloud-index-write-signature.ts`) — er
+// sagt, WER ihn gemacht hat. Ob dieses Gerät das durfte, entscheidet jeder
+// Empfänger selbst, mit derselben Rechte-Lage wie beim Löschen, nur am Häkchen
+// „hochladen".
+
+/** Urteil des Schreib-Gates. `unresolved` = wir können den Bereich (noch) nicht bestimmen. */
+export type IndexWriteVerdict = 'allow' | 'deny' | 'unresolved';
+
+/** Der Bereich, in dem ein EINGEHENDER Datensatz landen würde — aus seinem eigenen
+ *  (mit-unterschriebenen) Eltern-Zeiger, nicht aus einer Behauptung. */
+function areaForIncomingRecord(
+  spaceId: string,
+  kind: SpaceIndexKind,
+  record: SpaceIndexRecord,
+): IndexRecordArea {
+  const areaOfFile = (fileId: string | undefined): IndexRecordArea => {
+    if (!fileId) return { known: false, roomId: null };
+    const file = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+    if (!file || file.spaceId !== spaceId) return { known: false, roomId: null };
+    return resolveRoomForFolderStrict(spaceId, file.folderId);
+  };
+  switch (kind) {
+    case 'folder':
+      // Der ELTERN-Ordner bestimmt, wo der neue/umbenannte Ordner hängt.
+      return resolveRoomForFolderStrict(spaceId, (record as SpaceIndexFolderRecord).parentFolderId ?? null);
+    case 'file':
+      return resolveRoomForFolderStrict(spaceId, (record as SpaceIndexFileRecord).folderId ?? null);
+    case 'fileVersion':
+      return areaOfFile((record as SpaceIndexFileVersionRecord).fileId);
+    case 'fileTag':
+      return areaOfFile((record as SpaceIndexFileTagRecord).fileId);
+    case 'fileDeleteRequest':
+      return areaOfFile((record as SpaceIndexFileDeleteRequestRecord).spaceFileId);
+    case 'settings':
+      return { known: true, roomId: null };   // haus-weit, gehört keinem Raum
+  }
+}
+
+/**
+ * Darf `signerDeviceId` diesen Datensatz schreiben? Dieselbe Staffel wie
+ * {@link mayDeviceDeleteIndexRecord}:
+ *
+ *  - Gründer, Bevollmächtigter (Vollmacht punkt-in-der-Zeit) und Brücken-Gerät → ja.
+ *  - Sonst nur ein MITGLIED des Hauses, und dann:
+ *    · Haus-weite Einstellungen (`settings`) → nein, das ist Verwaltung.
+ *    · Lösch-Antrag (`fileDeleteRequest`) → sein EIGENER, noch offener Antrag ja
+ *      (das ist der DSGVO-Weg: ein Mitglied ohne Rechte bittet die Verwaltung);
+ *      fremde Anträge und die ENTSCHEIDUNG darüber sind Verwaltung.
+ *    · sonst das Häkchen „hochladen" in genau dem Raum, in dem der Eintrag landet
+ *      — und, wenn er hier schon liegt, ZUSÄTZLICH in dem, wo er heute liegt.
+ *      Sonst schöbe ein Mitglied mit Rechten im raumlosen Bereich einen fremden
+ *      Ordner aus einem Raum heraus (ein Verschieben ist ein Schreiben an zwei
+ *      Bereichen).
+ *
+ * `unresolved` (statt `deny`), wenn die Eltern-Kette hier noch nicht aufgeht —
+ * bei einer frisch angelegten Datei kann ihr Ordner noch unterwegs sein. Der
+ * Aufrufer legt den Datensatz dann zurück und fragt später erneut, statt ihn zu
+ * verlieren; angenommen wird er erst, wenn der Bereich feststeht.
+ *
+ * `at` ist der Zeit-Anker des Datensatzes (`updatedAt`) — die Vollmacht wird
+ * punkt-in-der-Zeit geprüft (wie bei 898/944b).
+ */
+export function mayDeviceWriteIndexRecord(args: {
+  spaceId: string;
+  kind: SpaceIndexKind;
+  record: SpaceIndexRecord;
+  signerDeviceId: string;
+  at: number;
+}): IndexWriteVerdict {
+  const signer = (args.signerDeviceId ?? '').trim();
+  if (!signer) return 'deny';
+  const space = loadSpaces().find((s) => s.id === args.spaceId);
+  if (!space) return 'deny';   // Haus unbekannt → nichts anwenden (fail-closed)
+  if (space.founderId && signer === space.founderId) return 'allow';
+  const delegations = (space as { roleDelegations?: RoleDelegation[] }).roleDelegations;
+  if (Array.isArray(delegations) && delegationAllowsAt(delegations, signer, args.at, CAP_ASSIGN_ROOM_RIGHTS)) {
+    return 'allow';
+  }
+  if (listBridgeDeviceIds(args.spaceId).includes(signer)) return 'allow';
+  if (!(space.members ?? []).some((m) => m.deviceId === signer)) return 'deny';
+  if (args.kind === 'settings') return 'deny';
+  if (args.kind === 'fileDeleteRequest') {
+    const req = args.record as SpaceIndexFileDeleteRequestRecord;
+    const local = readSpaceRecord<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', req.id);
+    const ownFresh = req.requestedByDeviceId === signer && req.status === 'pending'
+      && (!local || local.requestedByDeviceId === signer);
+    return ownFresh ? 'allow' : 'deny';
+  }
+  const mayIn = (area: IndexRecordArea): IndexWriteVerdict => {
+    if (!area.known) return 'unresolved';
+    if (!area.roomId) return 'allow';   // kein Raum → kein Gate (wie an der Brücke)
+    return getMemberRoomRights(args.spaceId, area.roomId, signer)?.canUpload === true ? 'allow' : 'deny';
+  };
+  const target = mayIn(areaForIncomingRecord(args.spaceId, args.kind, args.record));
+  if (target !== 'allow') return target;
+  // Liegt der Eintrag hier schon, ist das Schreiben auch ein Eingriff an seinem
+  // JETZIGEN Platz — dort muss der Urheber ebenfalls dürfen. Ein Raum-Ordner
+  // zählt auch dann als „liegt hier", wenn wir seinen Ordner-Datensatz noch
+  // nicht haben: die Zuordnung Raum→Ordner kommt aus dem Haus-Sync, nicht aus
+  // dem Index — sonst schriebe ihn ein Mitglied ohne Recht einfach neu, solange
+  // der Datensatz fehlt.
+  const isRoomFolder = args.kind === 'folder'
+    && (space.rooms ?? []).some((r) => r.cloudFolderId === args.record.id);
+  const local = readSpaceRecord(args.kind, args.record.id);
+  if (!isRoomFolder && (!local || local.spaceId !== args.spaceId)) return 'allow';
+  return mayIn(resolveRoomForIndexRecord(args.spaceId, args.kind, args.record.id));
 }
 
 /** Fehler, den die Brücke wirft, wenn die Raum-Rechte eine Operation verbieten. */

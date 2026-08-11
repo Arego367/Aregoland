@@ -628,6 +628,37 @@ SMOKE_TESTS=(
   # die zweite Sicherung derselben Stelle (allein 0 rot, zusammen mit der ersten
   # entschaerft 3 rot). Ohne Browser (~1 s), deterministisch.
   tests/space-cloud-index-space-boundary.smoke.mjs
+  # HAUS-WOLKE-INDEX — SCHREIB-RECHTE (1051b). 944b hat das LOESCHEN im
+  # Wolke-Index an einen unterschriebenen Nachweis gebunden, das SCHREIBEN blieb
+  # ungeprueft: `add`/`update` und jede Zeile eines Schnappschusses wurden per
+  # Last-Write-Wins uebernommen, ohne zu fragen, WER den Datensatz gemacht hat.
+  # Jedes Mitglied konnte damit Eintraege anlegen oder fremde ueberschreiben —
+  # Name und Speicher-Ort einer fremden Datei umbiegen genuegte ein neuerer
+  # Zeitstempel. Faellt still aus: der Eintrag sieht heil aus, er zeigt nur
+  # woandershin. Der Test faehrt den ECHTEN Modul-Code mit echter Krypto: ohne
+  # Nachweis passiert nichts; Mitglied OHNE „hochladen" im Raum abgewiesen,
+  # Gruender/Bevollmaechtigter/Mitglied MIT Haekchen kommen durch; der Nachweis
+  # haengt am URHEBER (weitergereichter Schnappschuss mit fremden, korrekt
+  # unterschriebenen Datensaetzen kommt durch — sonst braeche jeder Catch-up);
+  # der Nachweis deckt den GANZEN Datensatz (abgeschrieben oder ein Feld
+  # nachtraeglich veraendert -> weg); vorausdatiert -> weg; Bestand bleibt
+  # liegen; ein Schreiben belebt eine berechtigte Loeschung nicht wieder;
+  # Haus-Einstellungen nur Verwaltung, Loesch-Antrag (DSGVO) vom Mitglied selbst
+  # aber die ENTSCHEIDUNG nur Verwaltung; Verschieben braucht BEIDE Bereiche;
+  # ein noch unbekannter Ordner laesst den Datensatz zuruecklegen und nachziehen,
+  # ohne das Raum-Gate zu umgehen.
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
+  # rot): Unterschrift ungeprueft -> 4 rot; Berechtigung ungeprueft -> 12 rot;
+  # settings-Sperre raus -> 1 rot; Loesch-Antrag ohne Grenze -> 2 rot; alter
+  # Bereich beim Verschieben ungeprueft -> 1 rot; unaufloesbarer Bereich gilt als
+  # erlaubt -> 2 rot; Zuruecklegen ohne Nachziehen -> 1 rot; fehlender Ordner
+  # gilt als bekannt -> 2 rot; Zukunfts-Grenze raus -> 1 rot; Nachweis deckt den
+  # Inhalt nicht -> 2 rot; Raum-Ordner-Sonderfall raus -> 2 rot. Ein Rundlauf-Abschnitt faehrt zusaetzlich den ECHTEN
+  # Schreibweg (`saveAndBroadcastSpaceRecord`) und schickt seinen Datensatz per
+  # JSON hin und zurueck durch den Empfang — sonst pruefte der Test nur seine
+  # eigenen Nachweise, und ein Auseinanderlaufen von Ausstellen und Pruefen
+  # fiele erst im Betrieb auf. Ohne Browser (~4 s), deterministisch.
+  tests/space-cloud-index-write-rights.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim

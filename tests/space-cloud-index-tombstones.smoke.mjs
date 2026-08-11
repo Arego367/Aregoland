@@ -52,6 +52,8 @@ const { markTombstone, tombstonedAt, mergeTombstones, exportTombstones } =
   await import("../src/app/lib/device-sync-tombstones.ts");
 const { createSpaceIndexDeleteProof } =
   await import("../src/app/lib/space-cloud-index-delete-signature.ts");
+const { createSpaceIndexWriteProof } =
+  await import("../src/app/lib/space-cloud-index-write-signature.ts");
 const {
   applyIncomingSpaceCloudIndex, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords,
 } = await import("../src/app/lib/space-cloud-index-sync.ts");
@@ -185,6 +187,17 @@ async function proofFrom(id, args) {
   });
   if (!p) throw new Error("proof-setup-failed");
   return p;
+}
+/**
+ * Datensatz MIT Schreib-Nachweis (1051b) — seither nimmt der Empfänger keinen
+ * unsignierten Datensatz mehr an. Hier unterschreibt der Gründer: dieser Test
+ * prüft das LÖSCHEN, das Schreiben soll ihm nicht dazwischenfunken.
+ */
+async function signedRec(signer, kind, rec) {
+  await signAs(signer);
+  const proof = await createSpaceIndexWriteProof({ kind, record: rec });
+  if (!proof) throw new Error("write-proof-setup-failed");
+  return { ...rec, writeProof: proof };
 }
 const removeMsg = (deletion) => ({
   kind: "space-cloud-index", op: "remove", space_id: SPACE,
@@ -329,10 +342,10 @@ const snapshotMsg = (extra) => ({
   await applySafe(removeMsg(echt));
   ok(readSpaceRecord("file", "f-a") === undefined, "Löschung greift (Vorbedingung)");
   // Ein alter Schnappschuss trägt den Datensatz noch — er darf nicht zurück.
-  await applySafe(snapshotMsg({ records: { file: [fileRec("f-a", ORDNER_A, T_ALT)] } }));
+  await applySafe(snapshotMsg({ records: { file: [await signedRec(founder, "file", fileRec("f-a", ORDNER_A, T_ALT))] } }));
   ok(readSpaceRecord("file", "f-a") === undefined, "Alter Schnappschuss belebt die Löschung nicht wieder");
   // Eine nachweislich NEUERE Anlage überholt die Lösch-Notiz (legitimes Neu-Anlegen).
-  await applySafe(snapshotMsg({ records: { file: [fileRec("f-a", ORDNER_A, iso(T0 + 60_000), "Neu")] } }));
+  await applySafe(snapshotMsg({ records: { file: [await signedRec(founder, "file", fileRec("f-a", ORDNER_A, iso(T0 + 60_000), "Neu"))] } }));
   ok(readSpaceRecord("file", "f-a")?.name === "Neu", "Neuere Wieder-Anlage kommt durch");
   // Und ein danach eintreffender ALTER Nachweis räumt sie nicht ab (Replay).
   await applySafe(removeMsg(echt));
@@ -342,7 +355,7 @@ const snapshotMsg = (extra) => ({
   // bleibt gültig — der Eintrag kommt nicht zurück.
   reset();
   markTombstone("spaceidx_file", "f-alt", T0);
-  await applySafe(snapshotMsg({ records: { file: [fileRec("f-alt", ORDNER_A, T_ALT)] } }));
+  await applySafe(snapshotMsg({ records: { file: [await signedRec(founder, "file", fileRec("f-alt", ORDNER_A, T_ALT))] } }));
   ok(readSpaceRecord("file", "f-alt") === undefined, "Bestand: alte Lösch-Notiz bleibt wirksam");
 }
 
@@ -371,7 +384,10 @@ const snapshotMsg = (extra) => ({
   const boese = await proofFrom(member, { recordId: "f-b", roomId: RAUM_B });
   await applySafe(snapshotMsg({
     deletions: [echt, boese],
-    records: { file: [fileRec("f-a", ORDNER_A, T_ALT), fileRec("f-b", ORDNER_B, T_ALT)] },
+    records: { file: [
+      await signedRec(founder, "file", fileRec("f-a", ORDNER_A, T_ALT)),
+      await signedRec(founder, "file", fileRec("f-b", ORDNER_B, T_ALT)),
+    ] },
     tombstones: { spaceidx_file: { "f-frei": T0 } },
   }));
   ok(readSpaceRecord("file", "f-a") === undefined, "Schnappschuss: berechtigte Löschung greift");
@@ -383,7 +399,10 @@ const snapshotMsg = (extra) => ({
 {
   reset();
   await applySafe(snapshotMsg({
-    records: { file: [fileRec("f-a", ORDNER_A, iso(T0 + 60_000), "Neu"), fileRec("f-neu", ORDNER_A, T_ALT)] },
+    records: { file: [
+      await signedRec(founder, "file", fileRec("f-a", ORDNER_A, iso(T0 + 60_000), "Neu")),
+      await signedRec(founder, "file", fileRec("f-neu", ORDNER_A, T_ALT)),
+    ] },
   }));
   ok(readSpaceRecord("file", "f-a")?.name === "Neu", "Snapshot: jüngerer Record ersetzt den älteren");
   ok(readSpaceRecords("file", SPACE).length === 4, "Snapshot: neuer Record kommt dazu");
@@ -392,7 +411,9 @@ const snapshotMsg = (extra) => ({
   ok(err === null, "Snapshot: kaputte Nutzlast bricht die Nachricht nicht ab");
   ok(rawCount("aregoland_space_index_files") === 4, "Snapshot: kaputte Nutzlast schreibt nichts in den Topf");
 
-  const err2 = await applySafe(snapshotMsg({ records: { file: [null, "x", fileRec("f-gut", ORDNER_A)] } }));
+  const err2 = await applySafe(snapshotMsg({
+    records: { file: [null, "x", await signedRec(founder, "file", fileRec("f-gut", ORDNER_A))] },
+  }));
   ok(err2 === null, "Snapshot: kaputte Zeile bricht die Nachricht nicht ab");
   ok(!!readSpaceRecord("file", "f-gut"), "Snapshot: gute Zeile daneben kommt durch");
   ok(rawCount("aregoland_space_index_files") === 5, "Snapshot: kaputte Zeile landet nicht im Topf");
@@ -401,10 +422,13 @@ const snapshotMsg = (extra) => ({
 // ── 9) Fremde Record-Art wählt den Topf nicht frei (944a) ────────────────────
 {
   reset();
+  // Den Nachweis VOR der Momentaufnahme bauen: `signedRec` legt Identität +
+  // Konto-Schlüssel + Beglaubigung ab, das sind erwartete Schlüssel.
+  const fremdeArt = await signedRec(founder, "file", fileRec("x1", ORDNER_A));
   const keysVorher = Array.from(store.keys()).sort().join("|");
   const e1 = await applySafe({
     kind: "space-cloud-index", op: "update", space_id: SPACE,
-    record_kind: "cal_event", record: fileRec("x1", ORDNER_A), ts: T_LOESCH,
+    record_kind: "cal_event", record: fremdeArt, ts: T_LOESCH,
   });
   const e2 = await applySafe({
     kind: "space-cloud-index", op: "remove", space_id: SPACE,

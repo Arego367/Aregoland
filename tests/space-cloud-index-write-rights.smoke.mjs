@@ -1,0 +1,441 @@
+// Aufgabe 1051b — SCHREIB-RECHTE im HAUS-WOLKE-INDEX.
+//
+// Sichert das Deploy-Gate ab. 944b hat das LÖSCHEN im Wolke-Index an einen
+// unterschriebenen Nachweis gebunden — das SCHREIBEN blieb ungeprüft: ein
+// `add`/`update` und jede Zeile eines Schnappschusses wurde per Last-Write-Wins
+// übernommen, ohne zu fragen, wer den Datensatz gemacht hat. Jedes Mitglied
+// konnte damit in der Haus-Wolke Einträge anlegen oder fremde überschreiben —
+// Name und Speicher-Ort einer fremden Datei umbiegen genügte ein neuerer
+// Zeitstempel. Das fällt still aus: der Eintrag sieht heil aus, er zeigt nur
+// woandershin.
+//
+// Geprüft wird der ECHTE Modul-Code (`space-cloud-index-sync.ts`,
+// `space-cloud-index-write-signature.ts`, `space-cloud-index-delete-signature.ts`,
+// `space-room-cloud.ts`, `space-room-rights-sync.ts`) mit echter Krypto:
+//   • Ohne Nachweis passiert nichts; ein Mitglied OHNE „hochladen" im Raum wird
+//     abgewiesen, Gründer/Bevollmächtigter/Mitglied MIT dem Häkchen kommen durch.
+//   • Der Nachweis hängt am URHEBER, nicht am Überbringer: ein weitergereichter
+//     Schnappschuss mit fremden, korrekt unterschriebenen Datensätzen kommt durch.
+//   • Der Nachweis deckt den GANZEN Datensatz: abgeschrieben (an einen anderen
+//     Eintrag gehängt) oder ein Feld nachträglich verändert → verworfen.
+//   • Ein vorausdatierter Datensatz fällt weg (er gewänne sonst jeden LWW für
+//     immer und höbe jede spätere Löschung aus).
+//   • Bestand bleibt: was lokal schon liegt, bleibt liegen (kein Nachweis nötig).
+//   • Ein Schreiben belebt eine berechtigte Löschung nicht wieder.
+//   • Haus-Einstellungen nur Verwaltung; ein Lösch-Antrag (DSGVO) darf vom
+//     Mitglied selbst kommen, die ENTSCHEIDUNG darüber nur von der Verwaltung.
+//   • Verschieben ist ein Schreiben an ZWEI Bereichen — beide müssen erlaubt sein.
+//   • Ist der Ordner hier noch unbekannt, wird der Datensatz ZURÜCKGELEGT und
+//     nachgezogen, sobald der Ordner da ist — ohne dabei das Raum-Gate zu umgehen.
+//
+// Läuft als:  npx tsx tests/space-cloud-index-write-rights.smoke.mjs
+
+// ── Browser-Globals + localStorage-Shim (vor den Imports) ────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.Event = class { constructor(type) { this.type = type; } };
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+// Der echte Schreibweg (Abschnitt 9) sendet auch — libsignal gibt es in Node
+// nicht, das Modul steigt sauber aus und schreibt eine Warnung samt Stacktrace.
+// Erwartet, aber unlesbar im Gate-Log: nur diese eine Meldung wegfiltern.
+const realWarn = console.warn;
+console.warn = (...args) => {
+  if (typeof args[0] === "string" && args[0].startsWith("[space-sync]")) return;
+  realWarn(...args);
+};
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { createRoleDelegation, CAP_ASSIGN_ROLES, CAP_ASSIGN_ROOM_RIGHTS } =
+  await import("../src/app/lib/space-role-signature.ts");
+const { createSpaceIndexDeleteProof } =
+  await import("../src/app/lib/space-cloud-index-delete-signature.ts");
+const { createSpaceIndexWriteProof } =
+  await import("../src/app/lib/space-cloud-index-write-signature.ts");
+const {
+  applyIncomingSpaceCloudIndex, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords,
+  saveAndBroadcastSpaceRecord,
+} = await import("../src/app/lib/space-cloud-index-sync.ts");
+
+let failed = 0;
+function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
+
+// ── Identitäten + Haus ───────────────────────────────────────────────────────
+async function makeIdentity() {
+  const idPair = await generateIdentityKeyPair();
+  const { publicKeyJwk: idPub, privateKeyJwk: idPriv } = await exportKeyPairAsJWK(idPair);
+  const deviceId = await deriveDeviceIdFromJwk(idPub); // self-zertifizierend
+  const acctPair = await generateIdentityKeyPair();
+  const { publicKeyJwk: acctPub, privateKeyJwk: acctPriv } = await exportKeyPairAsJWK(acctPair);
+  return { deviceId, idPub, idPriv, acctPub, acctPriv };
+}
+
+/** Installiert eine Identität als „aktuelles Konto" + frisches Konto-Zertifikat. */
+async function signAs(id) {
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: id.deviceId, publicKeyJwk: id.idPub, privateKeyJwk: id.idPriv, keyType: "jwk",
+    displayName: "T", createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.set("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: id.acctPub, privateKeyJwk: id.acctPriv, createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.delete("aregoland_account_key_cert");
+  const cert = await ensureAccountKeyCert({ allowTouch: false });
+  if (!cert) throw new Error("cert-setup-failed");
+}
+
+const founder = await makeIdentity();   // Gründer
+const manager = await makeIdentity();   // Bevollmächtigter (CAP_ASSIGN_ROOM_RIGHTS)
+const uploader = await makeIdentity();  // Mitglied MIT „hochladen" in RAUM_A
+const member = await makeIdentity();    // Mitglied OHNE „hochladen"
+const outsider = await makeIdentity();  // kein Mitglied des Hauses
+
+const SPACE = "space-1051b";
+const RAUM_A = "room-a";
+const RAUM_B = "room-b";
+const ORDNER_A = "folder-a";        // RAUM_A zugewiesen
+const ORDNER_B = "folder-b";        // RAUM_B zugewiesen
+const ORDNER_FREI = "folder-frei";  // keinem Raum zugewiesen
+
+const T0 = Date.parse("2026-08-01T10:00:00.000Z");
+const iso = (ms) => new Date(ms).toISOString();
+const T_ALT = iso(T0 - 86_400_000);
+const T_NEU = iso(T0 + 86_400_000);
+
+await signAs(founder);
+const delManage = await createRoleDelegation({
+  spaceId: SPACE, delegateDeviceId: manager.deviceId,
+  capabilities: [CAP_ASSIGN_ROLES, CAP_ASSIGN_ROOM_RIGHTS], allowTouch: false, now: T0 - 172_800_000,
+});
+if (!delManage) throw new Error("delegation-setup-failed");
+
+function folderRec(id, parentFolderId = null, updatedAt = T_ALT, name = "Ordner") {
+  return {
+    spaceId: SPACE, id, parentFolderId, name,
+    createdByDeviceId: founder.deviceId, createdAt: T_ALT, updatedAt,
+  };
+}
+function fileRec(id, folderId, updatedAt = T_ALT, name = "Dokument") {
+  return {
+    spaceId: SPACE, id, folderId, name, mimeType: "text/plain", sizeBytes: 1,
+    storageProvider: "p", storageKey: `k/${id}`, createdByDeviceId: founder.deviceId,
+    createdAt: T_ALT, mlsEpoch: null, folderKeyId: null, deletableAfter: null,
+    recipientDeviceId: null, recipientUserFileId: null, recipientReceivedAt: null,
+    deletedAt: null, retentionMode: null, retentionValue: null, updatedAt,
+  };
+}
+
+/** Frischer Ausgangszustand: Haus + Rechte + Ordner + drei Dateien. */
+function reset() {
+  store.clear();
+  store.set("aregoland_spaces", JSON.stringify([{
+    id: SPACE, name: "Testhaus", founderId: founder.deviceId,
+    members: [
+      { deviceId: founder.deviceId, displayName: "G", role: "founder", roles: ["founder"] },
+      { deviceId: manager.deviceId, displayName: "V", role: "admin", roles: ["admin"] },
+      { deviceId: uploader.deviceId, displayName: "U", role: "member", roles: ["member"] },
+      { deviceId: member.deviceId, displayName: "M", role: "guest", roles: ["guest"] },
+    ],
+    rooms: [
+      { id: RAUM_A, name: "Raum A", cloudFolderId: ORDNER_A },
+      { id: RAUM_B, name: "Raum B", cloudFolderId: ORDNER_B },
+    ],
+    roleDelegations: [delManage],
+  }]));
+  // Raum-Rechte: nur `uploader` darf in RAUM_A hochladen (lokal vertraute Ablage —
+  // beim Empfang sind diese Datensätze seit 898 selbst signiert).
+  store.set("aregoland_space_room_rights", JSON.stringify([
+    { spaceId: SPACE, id: `${RAUM_A}:${uploader.deviceId}`, updatedAt: T_ALT, roomId: RAUM_A,
+      memberDeviceId: uploader.deviceId, canSee: true, canUpload: true, canDelete: true },
+    { spaceId: SPACE, id: `${RAUM_A}:${member.deviceId}`, updatedAt: T_ALT, roomId: RAUM_A,
+      memberDeviceId: member.deviceId, canSee: true, canUpload: false, canDelete: false },
+  ]));
+  internalSaveSpaceRecord("folder", folderRec(ORDNER_A));
+  internalSaveSpaceRecord("folder", folderRec(ORDNER_B));
+  internalSaveSpaceRecord("folder", folderRec(ORDNER_FREI));
+  internalSaveSpaceRecord("file", fileRec("f-a", ORDNER_A));
+  internalSaveSpaceRecord("file", fileRec("f-b", ORDNER_B));
+  internalSaveSpaceRecord("file", fileRec("f-frei", ORDNER_FREI));
+}
+
+/** Datensatz mit dem Schreib-Nachweis von `signer`. */
+async function signedRec(signer, kind, rec) {
+  await signAs(signer);
+  const proof = await createSpaceIndexWriteProof({ kind, record: rec });
+  if (!proof) throw new Error("write-proof-setup-failed");
+  return { ...rec, writeProof: proof };
+}
+
+/** Wie der echte Aufrufer (use-inbox-listener): Umschlag = Haus + Absender. */
+async function applySafe(message, senderDeviceId = founder.deviceId) {
+  try {
+    await applyIncomingSpaceCloudIndex(message, { spaceId: SPACE, senderDeviceId });
+    return null;
+  } catch (e) { return e; }
+}
+const updateMsg = (kind, record) => ({
+  kind: "space-cloud-index", op: "update", space_id: SPACE,
+  record_kind: kind, record, ts: T_NEU,
+});
+const snapshotMsg = (extra) => ({
+  kind: "space-cloud-index", op: "snapshot", space_id: SPACE,
+  records: {}, tombstones: {}, deletions: [], ts: T_NEU, ...extra,
+});
+
+// ── 1) Ohne Nachweis / ohne Recht passiert nichts ───────────────────────────
+{
+  reset();
+  await applySafe(updateMsg("file", fileRec("f-a", ORDNER_A, T_NEU, "gekapert")));
+  ok(readSpaceRecord("file", "f-a")?.name === "Dokument", "Ohne Nachweis: Datensatz verworfen");
+  await applySafe(updateMsg("file", fileRec("f-neu", ORDNER_A, T_NEU)));
+  ok(readSpaceRecord("file", "f-neu") === undefined, "Ohne Nachweis: kein neuer Eintrag");
+
+  await applySafe(updateMsg("file", await signedRec(member, "file", fileRec("f-a", ORDNER_A, T_NEU, "gekapert"))));
+  ok(readSpaceRecord("file", "f-a")?.name === "Dokument", "Mitglied ohne „hochladen“: verworfen");
+
+  await applySafe(updateMsg("file", await signedRec(outsider, "file", fileRec("f-a", ORDNER_A, T_NEU, "gekapert"))));
+  ok(readSpaceRecord("file", "f-a")?.name === "Dokument", "Nicht-Mitglied als Urheber: verworfen");
+}
+
+// ── 2) Wer darf, kommt durch ────────────────────────────────────────────────
+{
+  reset();
+  await applySafe(updateMsg("file", await signedRec(uploader, "file", fileRec("f-a", ORDNER_A, T_NEU, "Von U"))));
+  ok(readSpaceRecord("file", "f-a")?.name === "Von U", "Mitglied MIT „hochladen“: kommt durch");
+
+  await applySafe(updateMsg("file", await signedRec(founder, "file", fileRec("f-b", ORDNER_B, T_NEU, "Von G"))));
+  ok(readSpaceRecord("file", "f-b")?.name === "Von G", "Gründer: kommt durch");
+
+  await applySafe(updateMsg("file", await signedRec(manager, "file", fileRec("f-b", ORDNER_B, iso(T0 + 90_000_000), "Von V"))));
+  ok(readSpaceRecord("file", "f-b")?.name === "Von V", "Bevollmächtigter: kommt durch");
+
+  // Ordner ohne Raum-Zuordnung: kein Raum-Gate (wie an der Brücke, `no-room`).
+  await applySafe(updateMsg("file", await signedRec(member, "file", fileRec("f-frei", ORDNER_FREI, T_NEU, "Frei"))));
+  ok(readSpaceRecord("file", "f-frei")?.name === "Frei", "Ohne Raum-Zuordnung: jedes Mitglied darf");
+
+  // Neuer Ordner unter dem Raum-Ordner: das Raum-Gate greift auch dort.
+  reset();
+  await applySafe(updateMsg("folder", await signedRec(member, "folder", folderRec("neu-1", ORDNER_A, T_NEU))));
+  ok(readSpaceRecord("folder", "neu-1") === undefined, "Neuer Unter-Ordner im Raum: ohne Recht verworfen");
+  await applySafe(updateMsg("folder", await signedRec(uploader, "folder", folderRec("neu-1", ORDNER_A, T_NEU))));
+  ok(!!readSpaceRecord("folder", "neu-1"), "Neuer Unter-Ordner im Raum: mit Recht angelegt");
+}
+
+// ── 3) Der Nachweis hängt am URHEBER, nicht am Überbringer ──────────────────
+{
+  reset();
+  // Ein Mitglied OHNE Rechte reicht den Schnappschuss weiter (genau der
+  // Catch-up-Fall: jedes online erreichbare Mitglied antwortet). Die Datensätze
+  // darin sind von Berechtigten unterschrieben — sie müssen durchkommen.
+  const vonU = await signedRec(uploader, "file", fileRec("f-a", ORDNER_A, T_NEU, "Von U"));
+  const vonG = await signedRec(founder, "file", fileRec("f-b", ORDNER_B, T_NEU, "Von G"));
+  await applySafe(snapshotMsg({ records: { file: [vonU, vonG] } }), member.deviceId);
+  ok(readSpaceRecord("file", "f-a")?.name === "Von U", "Weitergereicht: fremder Nachweis des Urhebers zählt");
+  ok(readSpaceRecord("file", "f-b")?.name === "Von G", "Weitergereicht: zweiter Urheber ebenso");
+
+  // Der Überbringer kann dabei nichts EIGENES unterschieben.
+  await applySafe(snapshotMsg({
+    records: { file: [await signedRec(member, "file", fileRec("f-a", ORDNER_A, iso(T0 + 90_000_000), "gekapert"))] },
+  }), member.deviceId);
+  ok(readSpaceRecord("file", "f-a")?.name === "Von U", "Weitergereicht: eigener Datensatz ohne Recht fällt weg");
+}
+
+// ── 4) Der Nachweis deckt den GANZEN Datensatz ──────────────────────────────
+{
+  reset();
+  const echt = await signedRec(uploader, "file", fileRec("f-a", ORDNER_A, T_NEU, "Echt"));
+
+  // Abgeschrieben: derselbe Nachweis an einen anderen Eintrag gehängt.
+  await applySafe(updateMsg("file", { ...fileRec("f-b", ORDNER_B, T_NEU, "gekapert"), writeProof: echt.writeProof }));
+  ok(readSpaceRecord("file", "f-b")?.name === "Dokument", "Abgeschriebener Nachweis (anderer Eintrag) verworfen");
+
+  // Feld nachträglich verändert (Name + Speicher-Ort — genau der Angriff).
+  await applySafe(updateMsg("file", { ...echt, name: "verbogen", storageKey: "k/fremd" }));
+  ok(readSpaceRecord("file", "f-a")?.name === "Dokument", "Verändertes Feld: Nachweis passt nicht mehr");
+
+  // Unverändert kommt derselbe Datensatz durch (Gegenprobe zur Bindung).
+  await applySafe(updateMsg("file", echt));
+  ok(readSpaceRecord("file", "f-a")?.name === "Echt", "Unverändert: Nachweis trägt");
+
+  // Untergeschobener Unterzeichner (Gründer-Id auf fremden Nachweis).
+  reset();
+  await applySafe(updateMsg("file", {
+    ...echt, writeProof: { ...echt.writeProof, signer_id: founder.deviceId },
+  }));
+  ok(readSpaceRecord("file", "f-a")?.name === "Dokument", "Untergeschobener Unterzeichner verworfen");
+
+  // Vorausdatiert: gewänne sonst jeden LWW für immer.
+  reset();
+  const zukunft = await signedRec(founder, "file", fileRec("f-a", ORDNER_A, iso(Date.now() + 3 * 60 * 60 * 1000), "Zukunft"));
+  await applySafe(updateMsg("file", zukunft));
+  ok(readSpaceRecord("file", "f-a")?.name === "Dokument", "Vorausdatierter Datensatz verworfen");
+}
+
+// ── 5) Bestand bleibt + kein Wiederbeleben ──────────────────────────────────
+{
+  reset();
+  // Lokal liegende Datensätze haben keinen Nachweis — sie bleiben unangetastet,
+  // egal was hereinkommt.
+  await applySafe(snapshotMsg({ records: { file: [fileRec("f-a", ORDNER_A, T_NEU, "ohne Nachweis")] } }));
+  ok(readSpaceRecords("file", SPACE).length === 3, "Bestand: lokale Datensätze bleiben liegen");
+  ok(readSpaceRecord("file", "f-a")?.name === "Dokument", "Bestand: unverändert");
+
+  // Berechtigte Löschung, danach ein Schreiben mit ÄLTEREM Stand.
+  await signAs(uploader);
+  const del = await createSpaceIndexDeleteProof({
+    spaceId: SPACE, kind: "file", recordId: "f-a", roomId: RAUM_A, deletedAt: iso(T0 + 2 * 86_400_000),
+  });
+  if (!del) throw new Error("delete-proof-setup-failed");
+  await applySafe({
+    kind: "space-cloud-index", op: "remove", space_id: SPACE,
+    record_kind: "file", record_id: "f-a", deletion: del, ts: del.deleted_at,
+  }, uploader.deviceId);
+  ok(readSpaceRecord("file", "f-a") === undefined, "Löschung greift (Vorbedingung)");
+
+  await applySafe(updateMsg("file", await signedRec(uploader, "file", fileRec("f-a", ORDNER_A, T_NEU, "zurück"))));
+  ok(readSpaceRecord("file", "f-a") === undefined, "Schreiben belebt die Löschung nicht wieder");
+
+  // Eine nachweislich NEUERE Anlage darf (legitimes Wieder-Anlegen).
+  await applySafe(updateMsg("file", await signedRec(uploader, "file", fileRec("f-a", ORDNER_A, iso(T0 + 3 * 86_400_000), "neu angelegt"))));
+  ok(readSpaceRecord("file", "f-a")?.name === "neu angelegt", "Neuere Wieder-Anlage kommt durch");
+}
+
+// ── 6) Verwaltungs-Sachen: Einstellungen + Lösch-Antrag ─────────────────────
+{
+  reset();
+  const settings = (updatedAt) => ({
+    spaceId: SPACE, id: SPACE, updatedAt, defaultRetentionMode: "days", defaultRetentionValue: 7,
+  });
+  await applySafe(updateMsg("settings", await signedRec(uploader, "settings", settings(T_NEU))));
+  ok(readSpaceRecord("settings", SPACE) === undefined, "Haus-Einstellung: Mitglied darf nicht");
+  await applySafe(updateMsg("settings", await signedRec(founder, "settings", settings(T_NEU))));
+  ok(readSpaceRecord("settings", SPACE)?.defaultRetentionValue === 7, "Haus-Einstellung: Gründer darf");
+
+  // Lösch-Antrag (DSGVO): das Mitglied ohne jedes Recht darf SEINEN Antrag stellen.
+  const antrag = (by, status, updatedAt) => ({
+    spaceId: SPACE, id: "req-1", updatedAt, spaceFileId: "f-a",
+    requestedByDeviceId: by, reason: "bitte löschen", status,
+    decidedByDeviceId: status === "pending" ? "" : founder.deviceId,
+    decidedAt: status === "pending" ? "" : updatedAt, decidedReason: "", createdAt: T_ALT,
+  });
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(member, "fileDeleteRequest", antrag(member.deviceId, "pending", T_NEU))));
+  ok(readSpaceRecord("fileDeleteRequest", "req-1")?.status === "pending", "Lösch-Antrag: eigener Antrag kommt durch");
+
+  // Aber nicht die Entscheidung darüber.
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(member, "fileDeleteRequest", antrag(member.deviceId, "accepted", iso(T0 + 2 * 86_400_000)))));
+  ok(readSpaceRecord("fileDeleteRequest", "req-1")?.status === "pending", "Lösch-Antrag: Mitglied entscheidet nicht selbst");
+
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(founder, "fileDeleteRequest", antrag(member.deviceId, "accepted", iso(T0 + 3 * 86_400_000)))));
+  ok(readSpaceRecord("fileDeleteRequest", "req-1")?.status === "accepted", "Lösch-Antrag: Verwaltung entscheidet");
+
+  // Ein fremder Antrag im Namen eines anderen geht nicht.
+  await applySafe(updateMsg("fileDeleteRequest", await signedRec(member, "fileDeleteRequest", {
+    ...antrag(uploader.deviceId, "pending", T_NEU), id: "req-2",
+  })));
+  ok(readSpaceRecord("fileDeleteRequest", "req-2") === undefined, "Lösch-Antrag: nicht im fremden Namen");
+}
+
+// ── 7) Verschieben ist ein Schreiben an ZWEI Bereichen ──────────────────────
+{
+  reset();
+  // `uploader` darf nur in RAUM_A. Herausschieben nach RAUM_B: nein.
+  await applySafe(updateMsg("file", await signedRec(uploader, "file", fileRec("f-a", ORDNER_B, T_NEU))));
+  ok(readSpaceRecord("file", "f-a")?.folderId === ORDNER_A, "Verschieben in fremden Raum: verworfen");
+
+  // Aus RAUM_B heraus (dort hat er nichts zu suchen) ebenfalls nicht.
+  await applySafe(updateMsg("file", await signedRec(uploader, "file", fileRec("f-b", ORDNER_A, T_NEU))));
+  ok(readSpaceRecord("file", "f-b")?.folderId === ORDNER_B, "Verschieben aus fremdem Raum: verworfen");
+
+  // In den raumlosen Bereich darf er (beide Seiten erlaubt).
+  await applySafe(updateMsg("file", await signedRec(uploader, "file", fileRec("f-a", ORDNER_FREI, T_NEU))));
+  ok(readSpaceRecord("file", "f-a")?.folderId === ORDNER_FREI, "Verschieben in den raumlosen Bereich: erlaubt");
+
+  // Der Raum-Ordner selbst hängt an der Wurzel — sein Bereich ist trotzdem SEIN
+  // Raum, nicht der raumlose Eltern-Platz.
+  await applySafe(updateMsg("folder", await signedRec(member, "folder", folderRec(ORDNER_B, null, T_NEU, "umbenannt"))));
+  ok(readSpaceRecord("folder", ORDNER_B)?.name === "Ordner", "Raum-Ordner: ohne Recht nicht umbenennbar");
+
+  // Auch wenn wir seinen Ordner-Datensatz noch gar nicht haben (die Zuordnung
+  // Raum→Ordner kommt aus dem Haus-Sync, nicht aus dem Index).
+  const ohneOrdnerA = JSON.parse(localStorage.getItem("aregoland_space_index_folders") ?? "[]")
+    .filter((r) => r.id !== ORDNER_A);
+  localStorage.setItem("aregoland_space_index_folders", JSON.stringify(ohneOrdnerA));
+  await applySafe(updateMsg("folder", await signedRec(member, "folder", folderRec(ORDNER_A, null, T_NEU, "gekapert"))));
+  ok(readSpaceRecord("folder", ORDNER_A) === undefined, "Raum-Ordner ohne lokalen Datensatz: nicht anlegbar");
+  await applySafe(updateMsg("folder", await signedRec(uploader, "folder", folderRec(ORDNER_A, null, T_NEU, "Raum A"))));
+  ok(readSpaceRecord("folder", ORDNER_A)?.name === "Raum A", "Raum-Ordner ohne lokalen Datensatz: Berechtigter legt an");
+}
+
+// ── 8) Unbekannter Ordner: zurücklegen statt raten ──────────────────────────
+{
+  reset();
+  // Eine Datei in einem Ordner, den wir hier noch nicht haben. Sie darf weder
+  // still durchrutschen (der Ordner könnte in einem Raum hängen) noch verloren
+  // gehen — sie wird zurückgelegt und erneut geprüft, sobald der Ordner da ist.
+  await applySafe(updateMsg("file", await signedRec(uploader, "file", fileRec("f-spaet", "ordner-spaet", T_NEU))));
+  ok(readSpaceRecord("file", "f-spaet") === undefined, "Unbekannter Ordner: noch nicht übernommen");
+
+  await applySafe(updateMsg("folder", await signedRec(uploader, "folder", folderRec("ordner-spaet", ORDNER_A, T_NEU))));
+  ok(!!readSpaceRecord("folder", "ordner-spaet"), "Nachzügler-Ordner: angelegt");
+  ok(readSpaceRecord("file", "f-spaet")?.folderId === "ordner-spaet",
+    "Unbekannter Ordner: Datei wird nachgezogen, sobald er da ist");
+
+  // Und dasselbe von jemandem OHNE Recht in dem Raum, in dem der Ordner landet:
+  // die Datei bleibt auch nach dem Nachziehen draußen (kein Weg am Gate vorbei).
+  reset();
+  await applySafe(updateMsg("file", await signedRec(member, "file", fileRec("f-schmuggel", "ordner-spaet2", T_NEU))));
+  await applySafe(updateMsg("folder", await signedRec(uploader, "folder", folderRec("ordner-spaet2", ORDNER_A, T_NEU))));
+  ok(!!readSpaceRecord("folder", "ordner-spaet2"), "Nachzügler-Ordner (2): angelegt");
+  ok(readSpaceRecord("file", "f-schmuggel") === undefined,
+    "Unbekannter Ordner: kein Weg am Raum-Gate vorbei");
+}
+
+// ── 9) Rundlauf: was der ECHTE Schreibweg ausstellt, trägt beim Empfänger ───
+{
+  reset();
+  await signAs(uploader);
+  // Der echte Weg aus `space-cloud-api`: lokal speichern + Nachweis ausstellen +
+  // senden. Ohne diesen Rundlauf prüfte der Test nur seine eigenen Nachweise —
+  // ein Auseinanderlaufen von Ausstellen und Prüfen (Feld-Reihenfolge, ein Feld,
+  // das beim JSON-Weg wegfällt) fiele erst im Betrieb auf.
+  saveAndBroadcastSpaceRecord("file", fileRec("f-rt", ORDNER_A, T_NEU, "Rundlauf"), "add");
+  let stored = null;
+  for (let i = 0; i < 200 && !stored?.writeProof; i++) {
+    await new Promise((r) => setTimeout(r, 5));
+    stored = readSpaceRecord("file", "f-rt");
+  }
+  ok(!!stored?.writeProof, "Rundlauf: der Schreibweg heftet den Nachweis an den Datensatz");
+  ok(stored?.writeProof?.signer_id === uploader.deviceId, "Rundlauf: Nachweis vom richtigen Urheber");
+
+  // Über den Draht: JSON hin und zurück, dann bei einem anderen Gerät ankommen.
+  const vomDraht = JSON.parse(JSON.stringify(stored));
+  const rohne = JSON.parse(localStorage.getItem("aregoland_space_index_files") ?? "[]")
+    .filter((r) => r.id !== "f-rt");
+  localStorage.setItem("aregoland_space_index_files", JSON.stringify(rohne));
+  ok(readSpaceRecord("file", "f-rt") === undefined, "Rundlauf: lokal entfernt (Vorbedingung)");
+
+  await applySafe(updateMsg("file", vomDraht), uploader.deviceId);
+  ok(readSpaceRecord("file", "f-rt")?.name === "Rundlauf", "Rundlauf: Nachweis trägt nach JSON hin und zurück");
+
+  // Und die Bindung an den Inhalt hält auch für den echten Nachweis.
+  await applySafe(updateMsg("file", { ...vomDraht, storageKey: "k/fremd", updatedAt: iso(T0 + 3 * 86_400_000) }));
+  ok(readSpaceRecord("file", "f-rt")?.storageKey === "k/f-rt", "Rundlauf: verbogener Speicher-Ort fällt weg");
+}
+
+if (failed) { console.error(`\nFEHLGESCHLAGEN (${failed})`); process.exit(1); }
+console.log("\nAlle Checks bestanden.");

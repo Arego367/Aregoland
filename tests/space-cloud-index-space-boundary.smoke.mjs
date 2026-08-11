@@ -72,6 +72,8 @@ const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.t
 const { tombstonedAt } = await import("../src/app/lib/device-sync-tombstones.ts");
 const { createSpaceIndexDeleteProof } =
   await import("../src/app/lib/space-cloud-index-delete-signature.ts");
+const { createSpaceIndexWriteProof } =
+  await import("../src/app/lib/space-cloud-index-write-signature.ts");
 const {
   applyIncomingSpaceCloudIndex, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords,
 } = await import("../src/app/lib/space-cloud-index-sync.ts");
@@ -193,6 +195,19 @@ async function proofFrom(id, args) {
   if (!p) throw new Error("proof-setup-failed");
   return p;
 }
+/**
+ * Datensatz MIT Schreib-Nachweis (1051b) — sonst faellt er schon am Schreib-Gate
+ * und die Haus-Grenze wuerde gar nicht mehr geprueft. Unterschrieben wird hier
+ * bewusst von jemandem, der schreiben DARF: so ist eine Ablehnung eindeutig der
+ * Haus-Grenze zuzuordnen.
+ */
+async function signedRec(signer, kind, rec) {
+  await signAs(signer);
+  const proof = await createSpaceIndexWriteProof({ kind, record: rec });
+  await signAs(victim);
+  if (!proof) throw new Error("write-proof-setup-failed");
+  return { ...rec, writeProof: proof };
+}
 const removeMsg = (deletion) => ({
   kind: "space-cloud-index", op: "remove", space_id: deletion.space_id,
   record_kind: deletion.record_kind, record_id: deletion.record_id, deletion, ts: deletion.deleted_at,
@@ -204,14 +219,14 @@ const removeMsg = (deletion) => ({
   // Der Eindringling ist Mitglied in Haus A — sein Paket kommt also durch die
   // Absender-Prüfung. Der Datensatz darin behauptet aber Haus B.
   await applySafe(
-    updateMsg(HAUS_A, "file", fileRec(HAUS_B, "f-b1", ORDNER_B, T_NEU, "gekapert")),
+    updateMsg(HAUS_A, "file", await signedRec(gruenderA, "file", fileRec(HAUS_B, "f-b1", ORDNER_B, T_NEU, "gekapert"))),
     HAUS_A, intruder.deviceId,
   );
   ok(readSpaceRecord("file", "f-b1")?.name === "Dokument", "Fremdes Haus im Datensatz: Haus B unangetastet");
 
   // Derselbe Versuch als NEUER Eintrag in Haus B.
   await applySafe(
-    updateMsg(HAUS_A, "file", fileRec(HAUS_B, "f-b-neu", ORDNER_B, T_NEU)),
+    updateMsg(HAUS_A, "file", await signedRec(gruenderA, "file", fileRec(HAUS_B, "f-b-neu", ORDNER_B, T_NEU))),
     HAUS_A, intruder.deviceId,
   );
   ok(readSpaceRecord("file", "f-b-neu") === undefined, "Fremdes Haus im Datensatz: kein neuer Eintrag in B");
@@ -219,8 +234,8 @@ const removeMsg = (deletion) => ({
   // Und im Schnappschuss, zusammen mit einem gültigen Datensatz für Haus A.
   const err = await applySafe(snapshotMsg(HAUS_A, {
     records: { file: [
-      fileRec(HAUS_B, "f-b1", ORDNER_B, T_NEU, "gekapert"),
-      fileRec(HAUS_A, "f-a-neu", ORDNER_A, T_NEU),
+      await signedRec(gruenderA, "file", fileRec(HAUS_B, "f-b1", ORDNER_B, T_NEU, "gekapert")),
+      await signedRec(gruenderA, "file", fileRec(HAUS_A, "f-a-neu", ORDNER_A, T_NEU)),
     ] },
   }), HAUS_A, intruder.deviceId);
   ok(err === null, "Schnappschuss: fremder Datensatz bricht die Nachricht nicht ab");
@@ -234,7 +249,7 @@ const removeMsg = (deletion) => ({
   // Der Datensatz lautet sauber auf Haus A — trägt aber die Id einer Datei aus
   // Haus B. Die Töpfe sind nach Id geschlüsselt: ohne Grenze überschriebe er sie.
   await applySafe(
-    updateMsg(HAUS_A, "file", fileRec(HAUS_A, "f-b1", ORDNER_A, T_NEU, "gekapert")),
+    updateMsg(HAUS_A, "file", await signedRec(gruenderA, "file", fileRec(HAUS_A, "f-b1", ORDNER_A, T_NEU, "gekapert"))),
     HAUS_A, intruder.deviceId,
   );
   const b1 = readSpaceRecord("file", "f-b1");
@@ -247,13 +262,13 @@ const removeMsg = (deletion) => ({
 {
   reset();
   await applySafe(
-    updateMsg(HAUS_A, "file", fileRec(HAUS_A, "f-a1", ORDNER_A, T_NEU, "gekapert")),
+    updateMsg(HAUS_A, "file", await signedRec(gruenderA, "file", fileRec(HAUS_A, "f-a1", ORDNER_A, T_NEU, "gekapert"))),
     HAUS_A, outsider.deviceId,
   );
   ok(readSpaceRecord("file", "f-a1")?.name === "Dokument", "Nicht-Mitglied: Schreiben verworfen");
 
   await applySafe(snapshotMsg(HAUS_A, {
-    records: { file: [fileRec(HAUS_A, "f-a-fremd", ORDNER_A, T_NEU)] },
+    records: { file: [await signedRec(gruenderA, "file", fileRec(HAUS_A, "f-a-fremd", ORDNER_A, T_NEU))] },
   }), HAUS_A, outsider.deviceId);
   ok(readSpaceRecord("file", "f-a-fremd") === undefined, "Nicht-Mitglied: Schnappschuss verworfen");
 
@@ -265,7 +280,10 @@ const removeMsg = (deletion) => ({
   ok(tombstonedAt("spaceidx_file", `${HAUS_A}:f-a1`) === 0, "Nicht-Mitglied: keine Lösch-Notiz gesetzt");
 
   // Ein leerer Absender (Umschlag ohne authentifizierte Id) ebenso wenig.
-  await applySafe(updateMsg(HAUS_A, "file", fileRec(HAUS_A, "f-a-leer", ORDNER_A, T_NEU)), HAUS_A, "");
+  await applySafe(
+    updateMsg(HAUS_A, "file", await signedRec(gruenderA, "file", fileRec(HAUS_A, "f-a-leer", ORDNER_A, T_NEU))),
+    HAUS_A, "",
+  );
   ok(readSpaceRecord("file", "f-a-leer") === undefined, "Absender ohne Id: verworfen");
 }
 
@@ -273,13 +291,13 @@ const removeMsg = (deletion) => ({
 {
   reset();
   await applySafe(
-    updateMsg(HAUS_A, "file", fileRec(HAUS_A, "f-a1", ORDNER_A, T_NEU, "Neu benannt")),
+    updateMsg(HAUS_A, "file", await signedRec(intruder, "file", fileRec(HAUS_A, "f-a1", ORDNER_A, T_NEU, "Neu benannt"))),
     HAUS_A, intruder.deviceId,
   );
   ok(readSpaceRecord("file", "f-a1")?.name === "Neu benannt", "Mitglied: Schreiben im eigenen Haus greift");
 
   await applySafe(snapshotMsg(HAUS_A, {
-    records: { file: [fileRec(HAUS_A, "f-a-neu", ORDNER_A, T_NEU)] },
+    records: { file: [await signedRec(intruder, "file", fileRec(HAUS_A, "f-a-neu", ORDNER_A, T_NEU))] },
   }), HAUS_A, intruder.deviceId);
   ok(!!readSpaceRecord("file", "f-a-neu"), "Mitglied: Schnappschuss greift");
 
@@ -294,7 +312,7 @@ const removeMsg = (deletion) => ({
 
   // Der Gründer von Haus B bedient weiterhin Haus B.
   await applySafe(
-    updateMsg(HAUS_B, "file", fileRec(HAUS_B, "f-b1", ORDNER_B, T_NEU, "B neu")),
+    updateMsg(HAUS_B, "file", await signedRec(gruenderB, "file", fileRec(HAUS_B, "f-b1", ORDNER_B, T_NEU, "B neu"))),
     HAUS_B, gruenderB.deviceId,
   );
   ok(readSpaceRecord("file", "f-b1")?.name === "B neu", "Gründer von B: Schreiben in B greift");
@@ -308,14 +326,14 @@ const removeMsg = (deletion) => ({
   // Haus A, die Nachricht sagt Haus B (so sähe eine Umleitung durch den Server
   // aus, und so sähe es aus, wenn der Absender sein Haus selbst nennen dürfte).
   await applySafe(
-    updateMsg(HAUS_B, "file", fileRec(HAUS_B, "f-b1", ORDNER_B, T_NEU, "gekapert")),
+    updateMsg(HAUS_B, "file", await signedRec(gruenderB, "file", fileRec(HAUS_B, "f-b1", ORDNER_B, T_NEU, "gekapert"))),
     HAUS_A, doppel.deviceId,
   );
   ok(readSpaceRecord("file", "f-b1")?.name === "Dokument", "Umschlag ≠ Nachricht: nichts passiert");
 
   // Und andersherum (Umschlag B, Nachricht A).
   await applySafe(
-    updateMsg(HAUS_A, "file", fileRec(HAUS_A, "f-a1", ORDNER_A, T_NEU, "gekapert")),
+    updateMsg(HAUS_A, "file", await signedRec(gruenderA, "file", fileRec(HAUS_A, "f-a1", ORDNER_A, T_NEU, "gekapert"))),
     HAUS_B, doppel.deviceId,
   );
   ok(readSpaceRecord("file", "f-a1")?.name === "Dokument", "Umschlag ≠ Nachricht: auch andersherum nichts");
@@ -327,9 +345,15 @@ const removeMsg = (deletion) => ({
   const settings = (spaceId, id) => ({
     spaceId, id, updatedAt: T_NEU, defaultRetentionMode: "days", defaultRetentionValue: 1,
   });
-  await applySafe(updateMsg(HAUS_A, "settings", settings(HAUS_A, HAUS_B)), HAUS_A, intruder.deviceId);
+  await applySafe(
+    updateMsg(HAUS_A, "settings", await signedRec(gruenderA, "settings", settings(HAUS_A, HAUS_B))),
+    HAUS_A, intruder.deviceId,
+  );
   ok(readSpaceRecord("settings", HAUS_B) === undefined, "settings: fremde Haus-Id verworfen");
-  await applySafe(updateMsg(HAUS_A, "settings", settings(HAUS_A, HAUS_A)), HAUS_A, intruder.deviceId);
+  await applySafe(
+    updateMsg(HAUS_A, "settings", await signedRec(gruenderA, "settings", settings(HAUS_A, HAUS_A))),
+    HAUS_A, intruder.deviceId,
+  );
   ok(readSpaceRecord("settings", HAUS_A)?.defaultRetentionValue === 1, "settings: eigene Haus-Id kommt durch");
 }
 
@@ -347,7 +371,7 @@ const removeMsg = (deletion) => ({
 
   // Ein späterer Schnappschuss aus Haus B trägt die Datei weiterhin.
   await applySafe(snapshotMsg(HAUS_B, {
-    records: { file: [fileRec(HAUS_B, "f-b1", ORDNER_B, T_ALT)] },
+    records: { file: [await signedRec(gruenderB, "file", fileRec(HAUS_B, "f-b1", ORDNER_B, T_ALT))] },
   }), HAUS_B, gruenderB.deviceId);
   ok(!!readSpaceRecord("file", "f-b1"), "Übergriff: Haus B behält seine Datei auch nach Schnappschuss");
 
@@ -356,12 +380,12 @@ const removeMsg = (deletion) => ({
   const vorbeugend = await proofFrom(gruenderA, { spaceId: HAUS_A, recordId: "f-b2" });
   await applySafe(removeMsg(vorbeugend), HAUS_A, gruenderA.deviceId);
   await applySafe(snapshotMsg(HAUS_B, {
-    records: { file: [fileRec(HAUS_B, "f-b2", ORDNER_B, T_ALT)] },
+    records: { file: [await signedRec(gruenderB, "file", fileRec(HAUS_B, "f-b2", ORDNER_B, T_ALT))] },
   }), HAUS_B, gruenderB.deviceId);
   ok(!!readSpaceRecord("file", "f-b2"), "Vorbeugende Notiz aus Haus A verdeckt Haus B nicht");
   // Im eigenen Haus wirkt dieselbe Notiz weiterhin.
   await applySafe(snapshotMsg(HAUS_A, {
-    records: { file: [fileRec(HAUS_A, "f-b2", ORDNER_A, T_ALT)] },
+    records: { file: [await signedRec(gruenderA, "file", fileRec(HAUS_A, "f-b2", ORDNER_A, T_ALT))] },
   }), HAUS_A, gruenderA.deviceId);
   ok(readSpaceRecords("file", HAUS_A).every((r) => r.id !== "f-b2"),
     "Vorbeugende Notiz wirkt im eigenen Haus weiter");

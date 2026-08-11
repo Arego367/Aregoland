@@ -49,6 +49,14 @@
  *  - Kein Schreiben überschreibt und keine Löschung entfernt einen lokal
  *    liegenden Eintrag eines ANDEREN Hauses.
  *  - Lösch-Notizen tragen das Haus im Schlüssel ({@link tombKey}).
+ *
+ * SCHREIB-RECHTE (1051b): innerhalb des Hauses entscheidet nicht mehr der blosse
+ * Zeitstempel. Jeder eingehende Datensatz braucht den unterschriebenen
+ * Schreib-Nachweis seines URHEBERS (`space-cloud-index-write-signature.ts`, am
+ * Datensatz statt an der Nachricht — ein Schnappschuss trägt fremde Datensätze
+ * weiter), und der Urheber muss in dem Bereich, in dem der Datensatz landet,
+ * hochladen dürfen (`mayDeviceWriteIndexRecord`). Was lokal schon liegt, bleibt
+ * unangetastet; nur ein NEU eingehender Datensatz ohne Nachweis fällt weg.
  */
 
 import { loadIdentity } from "@/app/auth/identity";
@@ -66,6 +74,11 @@ import {
   verifySpaceIndexDeleteProof,
   type SpaceIndexDeleteProof,
 } from "@/app/lib/space-cloud-index-delete-signature";
+import {
+  createSpaceIndexWriteProof,
+  verifySpaceIndexWriteProof,
+  type SpaceIndexWriteProof,
+} from "@/app/lib/space-cloud-index-write-signature";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -77,6 +90,13 @@ interface SpaceIndexBase {
   spaceId: string;
   id: string;
   updatedAt: string;
+  /**
+   * 1051b: Schreib-Nachweis des URHEBERS über genau diesen Datensatz. Hängt am
+   * Datensatz (nicht an der Nachricht), weil ein Schnappschuss fremde Datensätze
+   * weiterträgt. Optional: Bestand von vor 1051b hat keinen — er bleibt lokal
+   * gültig, wandert aber nicht mehr zu einem aktualisierten Gerät.
+   */
+  writeProof?: SpaceIndexWriteProof;
 }
 
 /** Ordner der Haus-Wolke (Server: space_cloud_folders). */
@@ -451,14 +471,56 @@ export function saveAndBroadcastSpaceRecord(
 ): void {
   const stamped = record.updatedAt ? record : stampUpdatedAt(record);
   internalSaveSpaceRecord(kind, stamped);
+  // 1051b: Der Nachweis entsteht asynchron (Beglaubigung + Unterschrift), das
+  // Speichern bleibt synchron — die Oberfläche soll auf keine Krypto warten, und
+  // lokal braucht der eigene Datensatz keinen Nachweis. Erst wenn er da ist,
+  // wird er an den gespeicherten Datensatz geheftet und mitgesendet.
+  void proveAndBroadcast(kind, stamped, mode);
+}
+
+/**
+ * Nachweis ausstellen, an den gespeicherten Datensatz heften und senden. Fängt
+ * alles ab: ein fehlgeschlagener Nachweis darf den Sende-Weg nicht abbrechen
+ * (der Datensatz liegt lokal schon), und eine unbehandelte Ablehnung aus einem
+ * fire-and-forget-Aufruf hätte keinen Empfänger.
+ */
+async function proveAndBroadcast(
+  kind: SpaceIndexKind,
+  stamped: SpaceIndexRecord,
+  mode: 'add' | 'update',
+): Promise<void> {
+  let proof: SpaceIndexWriteProof | null = null;
+  try {
+    proof = await createSpaceIndexWriteProof({ kind, record: stamped });
+    if (proof) attachWriteProof(kind, stamped, proof);
+  } catch { /* kein Nachweis → er geht ohne raus (Geräte vor 1051b nehmen ihn an) */ }
   broadcastToSpace(stamped.spaceId, {
     kind: 'space-cloud-index',
     op: mode === 'add' ? 'add' : 'update',
     space_id: stamped.spaceId,
     record_kind: kind,
-    record: stamped,
+    record: proof ? { ...stamped, writeProof: proof } : stamped,
     ts: nowIso(),
   });
+}
+
+/**
+ * Den frisch ausgestellten Nachweis an den GESPEICHERTEN Datensatz heften — nur
+ * solange er noch derselbe ist (gleiche `updatedAt`). Kein LWW-Weg: der Inhalt
+ * ändert sich nicht, es kommt nur der Nachweis dazu, und ein neuer Zeitstempel
+ * würde die Unterschrift brechen (sie deckt den ganzen Datensatz).
+ */
+function attachWriteProof(
+  kind: SpaceIndexKind,
+  record: SpaceIndexRecord,
+  proof: SpaceIndexWriteProof,
+): void {
+  const meta = STORE[kind];
+  const all = safeRead<SpaceIndexRecord>(meta.key);
+  const idx = all.findIndex((r) => r.id === record.id && r.spaceId === record.spaceId);
+  if (idx < 0 || all[idx].updatedAt !== record.updatedAt) return;
+  all[idx] = { ...all[idx], writeProof: proof };
+  safeWrite(meta.key, all);
 }
 
 // ── Lösch-Archiv (944b) ───────────────────────────────────────────────────────
@@ -696,6 +758,111 @@ async function applyVerifiedDeletion(
   return true;
 }
 
+// ── Schreib-Gate (1051b) ─────────────────────────────────────────────────────
+//
+// Ein eingehender Datensatz wird nur übernommen, wenn sein URHEBER ihn
+// unterschrieben hat UND in dem Bereich, in dem er landet, hochladen durfte.
+// Beides entscheidet der Empfänger selbst: die Unterschrift über die
+// Konto-Schlüssel-Kette (`space-cloud-index-write-signature.ts`), die
+// Berechtigung über die eigene (seit 898 selbst signierte) Rechte-Lage
+// (`mayDeviceWriteIndexRecord`).
+
+/**
+ * Ein zurückgelegter Datensatz: Unterschrift ist schon geprüft, nur der Bereich
+ * steht noch nicht fest, weil sein Ordner hier fehlt. Nur im Arbeitsspeicher —
+ * geht die Sitzung zu Ende, holt der nächste `requestSpaceCloudIndex` den
+ * Datensatz ohnehin erneut. Ein Neuanlauf ist billiger als ein Topf, den ein
+ * Mitglied mit unauflösbaren Zeilen vollschreiben kann.
+ */
+interface DeferredWrite {
+  spaceId: string;
+  kind: SpaceIndexKind;
+  record: SpaceIndexRecord;
+  signerId: string;
+  /** Zeit-Anker des Datensatzes (`updatedAt`) — für die Vollmacht-Prüfung. */
+  at: number;
+  /** Wann zurückgelegt (Empfangszeit). */
+  since: number;
+}
+
+const deferredWrites: DeferredWrite[] = [];
+const MAX_DEFERRED = 500;
+const DEFERRED_TTL_MS = 10 * 60 * 1000;
+
+function sameDeferred(a: DeferredWrite, kind: SpaceIndexKind, spaceId: string, id: string): boolean {
+  return a.kind === kind && a.spaceId === spaceId && a.record.id === id;
+}
+
+function deferWrite(entry: DeferredWrite): void {
+  const idx = deferredWrites.findIndex((d) => sameDeferred(d, entry.kind, entry.spaceId, entry.record.id));
+  if (idx >= 0) {
+    if (ts(deferredWrites[idx].record.updatedAt) >= entry.at) return;
+    deferredWrites.splice(idx, 1);
+  }
+  deferredWrites.push(entry);
+  if (deferredWrites.length > MAX_DEFERRED) {
+    deferredWrites.splice(0, deferredWrites.length - MAX_DEFERRED);
+  }
+}
+
+function dropDeferred(entry: DeferredWrite): void {
+  const idx = deferredWrites.indexOf(entry);
+  if (idx >= 0) deferredWrites.splice(idx, 1);
+}
+
+/** Lazy geladen — `space-room-cloud` liest seinerseits aus DIESEM Modul (Import-Ring). */
+async function decideWrite(entry: DeferredWrite): Promise<'allow' | 'deny' | 'unresolved'> {
+  const { mayDeviceWriteIndexRecord } = await import("@/app/lib/space-room-cloud");
+  return mayDeviceWriteIndexRecord({
+    spaceId: entry.spaceId,
+    kind: entry.kind,
+    record: entry.record,
+    signerDeviceId: entry.signerId,
+    at: entry.at,
+  });
+}
+
+/**
+ * Das Empfangs-Gate für EINEN Datensatz. True, wenn die lokale Ablage sich
+ * geändert hat. Ohne gültigen Nachweis passiert nichts; steht der Bereich noch
+ * nicht fest, wird der Datensatz zurückgelegt statt verworfen.
+ */
+async function applyIncomingRecord(
+  kind: SpaceIndexKind,
+  record: SpaceIndexRecord,
+  spaceId: string,
+  now: number,
+): Promise<boolean> {
+  const proof = await verifySpaceIndexWriteProof(record, { spaceId, kind, now });
+  if (!proof) return false;
+  const entry: DeferredWrite = {
+    spaceId, kind, record, signerId: proof.signer_id, at: ts(record.updatedAt), since: now,
+  };
+  const verdict = await decideWrite(entry);
+  if (verdict === 'unresolved') { deferWrite(entry); return false; }
+  if (verdict !== 'allow') return false;
+  return internalSaveSpaceRecord(kind, record);
+}
+
+/**
+ * Zurückgelegte Datensätze erneut prüfen. In Runden, weil ein eben übernommener
+ * Ordner den nächsten freischalten kann (Ordner → Unter-Ordner → Datei); die
+ * Rundenzahl ist gedeckelt, damit ein defekter Index keine Endlosschleife baut.
+ */
+async function drainDeferredWrites(now: number): Promise<void> {
+  for (let round = 0; round < 8 && deferredWrites.length > 0; round++) {
+    let progress = false;
+    for (const entry of deferredWrites.slice()) {
+      if (now - entry.since > DEFERRED_TTL_MS) { dropDeferred(entry); continue; }
+      const verdict = await decideWrite(entry);
+      if (verdict === 'unresolved') continue;
+      dropDeferred(entry);
+      if (verdict === 'allow' && internalSaveSpaceRecord(entry.kind, entry.record)) progress = true;
+    }
+    if (!progress) break;
+  }
+}
+
 /**
  * 1051a: Der Umschlag, in dem eine Index-Nachricht eingetroffen ist — das
  * einzige, was der Absender NICHT selbst behaupten kann.
@@ -756,8 +923,9 @@ export async function applyIncomingSpaceCloudIndex(
     case 'update': {
       if (!isKnownKind(message.record_kind)) return;
       if (recordFitsSpace(message.record_kind, message.record, spaceId)) {
-        internalSaveSpaceRecord(message.record_kind, message.record as SpaceIndexRecord);
+        await applyIncomingRecord(message.record_kind, message.record as SpaceIndexRecord, spaceId, now);
       }
+      if (deferredWrites.length > 0) await drainDeferredWrites(now);
       break;
     }
     case 'remove': {
@@ -790,13 +958,21 @@ export async function applyIncomingSpaceCloudIndex(
       }
       const records: SpaceIndexSnapshotRecords =
         message.records && typeof message.records === 'object' ? message.records : {};
+      // Record-Arten in Topf-Reihenfolge: Ordner vor Dateien vor Versionen/
+      // Schlagwörtern — so steht der Bereich für das Kind schon fest, wenn es
+      // dran ist. Was trotzdem zu früh kommt (der Schnappschuss ist gestückelt,
+      // die Teile können sich überholen), wird zurückgelegt und gleich danach
+      // erneut geprüft.
       for (const kind of SPACE_INDEX_KINDS) {
         const items = records[kind];
         if (!Array.isArray(items)) continue;
         for (const rec of items) {
-          if (recordFitsSpace(kind, rec, spaceId)) internalSaveSpaceRecord(kind, rec as SpaceIndexRecord);
+          if (recordFitsSpace(kind, rec, spaceId)) {
+            await applyIncomingRecord(kind, rec as SpaceIndexRecord, spaceId, now);
+          }
         }
       }
+      if (deferredWrites.length > 0) await drainDeferredWrites(now);
       pruneTombstoned();
       break;
     }
