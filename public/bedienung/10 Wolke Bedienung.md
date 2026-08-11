@@ -22,7 +22,7 @@ Dein **Backup** der Aregoland-Daten (Chats, Profile, Kontakte) liegt **nicht** b
 
 Tipp im Dashboard auf die Wolke-Kachel (Wolken-Symbol, türkis). Beim ersten Mal fragt die App: „Wo soll deine Wolke leben?" Es gibt drei Wege:
 
-* **Eigener PC** — die App zeigt dir Knöpfe für **Windows** und **Linux**. Du lädst die Aregoland-Desktop-App herunter, installierst sie, wählst beim ersten Start einen Ordner auf deiner Festplatte. Dein PC wird damit zum Wolke-Speicher. (Einen Mac-Download gibt es derzeit nicht.)
+* **Eigener PC** — die App zeigt dir Knöpfe für **Windows** und **Linux**. Du lädst die Aregoland-App für den PC herunter, installierst sie, wählst beim ersten Start einen Ordner auf deiner Festplatte. Dein PC wird damit zum Wolke-Speicher. (Einen Mac-Download gibt es derzeit nicht.)
 * **Google Drive** — du verbindest dein Google-Konto. Aregoland verschlüsselt deine Dateien, bevor sie hochgeladen werden; Google sieht nur unlesbaren Daten-Brei.
 * **Eigener Server** — für Technik-Affine: NAS, Raspberry Pi, Heim-Server, ein Speicher-Dienst (S3, WebDAV) oder deine eigene **NextCloud**. NextCloud ist kein eigener Knopf im Setup, sondern läuft über diesen Weg.
 
@@ -42,7 +42,7 @@ Pro Hauptordner kannst du **mehrere Speicher gleichzeitig** in einer Reihenfolge
 Ordner „Familienfotos"
   1. Mein NextCloud zuhause  (2 GB frei)
   2. Mein Google Drive       (15 GB frei)
-  3. Mein PC zuhause         (Aregoland-Desktop)
+  3. Mein PC zuhause         (Aregoland auf dem PC)
 ```
 
 Neue Dateien landen erst beim ersten Speicher. Wenn der voll ist, automatisch beim zweiten. Wenn auch der voll ist, beim dritten. Du musst nichts manuell verteilen.
