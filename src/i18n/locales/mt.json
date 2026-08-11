@@ -1171,7 +1171,6 @@
     "profilesDeleteAria": "Ħassar “{{name}}”",
     "profilesActionCreate": "Oħloq profil ġdid",
     "profilesActionCreateSub": "Ċavetta għaliha, AL-ID għaliha",
-    "profilesCreateFsk18Hint": "Tista’ toħloq profili separati biss minn 18-il sena ’l fuq.",
     "profilesErrSwitch": "Il-qlib tal-profil ma rnexxiex.",
     "profilesErrEudiNeeded": "Jeħtieġu l-hash EUDI u identità attiva.",
     "profilesErrCreate": "Il-ħolqien tal-profil ma rnexxiex.",

@@ -1171,7 +1171,6 @@
     "profilesDeleteAria": "A(z) „{{name}}” profil törlése",
     "profilesActionCreate": "Új profil létrehozása",
     "profilesActionCreateSub": "Saját kulcs, saját AL-ID",
-    "profilesCreateFsk18Hint": "Leválasztott profilt csak 18 éves kortól hozhatsz létre.",
     "profilesErrSwitch": "A profilváltás sikertelen.",
     "profilesErrEudiNeeded": "EUDI-hash és aktív identitás szükséges.",
     "profilesErrCreate": "A profil létrehozása sikertelen.",

@@ -1205,7 +1205,6 @@
     "profilesDeleteAria": "Delete “{{name}}”",
     "profilesActionCreate": "Create new profile",
     "profilesActionCreateSub": "Own key, own AL-ID",
-    "profilesCreateFsk18Hint": "Separated profiles can only be created from age 18.",
     "profilesErrSwitch": "Profile switch failed.",
     "profilesErrEudiNeeded": "EUDI hash and active identity required.",
     "profilesErrCreate": "Profile creation failed.",

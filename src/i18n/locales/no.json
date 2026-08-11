@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "Slett «{{name}}»",
     "profilesActionCreate": "Opprett ny profil",
     "profilesActionCreateSub": "Egen nøkkel, egen AL-ID",
-    "profilesCreateFsk18Hint": "Utskilte profiler kan du først opprette fra 18 år.",
     "profilesErrSwitch": "Profilbytte mislyktes.",
     "profilesErrEudiNeeded": "EUDI-hash og aktiv identitet kreves.",
     "profilesErrCreate": "Oppretting av profil mislyktes.",

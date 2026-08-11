@@ -1171,7 +1171,6 @@
     "profilesDeleteAria": "Elimina «{{name}}»",
     "profilesActionCreate": "Crea un nuovo profilo",
     "profilesActionCreateSub": "Chiave propria, AL-ID propria",
-    "profilesCreateFsk18Hint": "I profili separati puoi crearli solo dai 18 anni.",
     "profilesErrSwitch": "Cambio di profilo non riuscito.",
     "profilesErrEudiNeeded": "Servono l'hash EUDI e un'identità attiva.",
     "profilesErrCreate": "Creazione del profilo non riuscita.",

@@ -485,7 +485,19 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
 
           {/* Neues Profil — kanonische ActionRow am Listenende. Ab FSK 18 (585aj):
               darunter gesperrt + sichtbarer Hinweis. */}
-          <div className="space-y-2">
+          {/*
+            1057k: Unter FSK 18 gibt es das Anlegen GAR NICHT — weder die Zeile
+            noch einen Hinweis. Vorher stand hier ein grauer Knopf plus zweimal
+            der Satz „Abgespaltene Profile kannst du erst ab 18 Jahren erstellen":
+            genau die Bauform, die Katalog-Regel 1 ausschließt, und die
+            Alters-Begründung dazu. Bestehende Profile bleiben verwalt- und
+            wechselbar (585aj) — gestuft ist nur das Anlegen.
+
+            Die Geräte-Bestätigung (`trusted`) bleibt als DEAKTIVIERTER Knopf mit
+            Hinweis stehen: das ist keine Altersgrenze, sondern ein Zustand, den
+            der Mensch selbst auflösen kann und darum auch erklärt bekommen muss.
+          */}
+          {fskOk && (
             <SettingsCard padding="none">
               <ActionRow
                 icon={<Plus size={16} aria-hidden="true" />}
@@ -494,16 +506,11 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
                 subtitle={t('settings.profilesActionCreateSub')}
                 actionLabel={t('settings.profilesCreateBtn')}
                 disabled={!canCreateProfile}
-                disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : !fskOk ? t('settings.profilesCreateFsk18Hint') : undefined}
+                disabledHint={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
                 onAction={() => { setNewName(""); setCreateOpen(true); }}
               />
             </SettingsCard>
-            {!fskOk && (
-              <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
-                {t('settings.profilesCreateFsk18Hint')}
-              </NoticeBox>
-            )}
-          </div>
+          )}
 
           <HelpLink
             file="2 Mein Konto Bedienung.md"

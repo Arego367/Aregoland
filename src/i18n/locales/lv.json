@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "Dzēst „{{name}}“",
     "profilesActionCreate": "Izveidot jaunu profilu",
     "profilesActionCreateSub": "Sava atslēga, savs AL-ID",
-    "profilesCreateFsk18Hint": "Atdalītus profilus vari izveidot tikai no 18 gadu vecuma.",
     "profilesErrSwitch": "Profila maiņa neizdevās.",
     "profilesErrEudiNeeded": "Nepieciešams EUDI hešs un aktīva identitāte.",
     "profilesErrCreate": "Profila izveide neizdevās.",

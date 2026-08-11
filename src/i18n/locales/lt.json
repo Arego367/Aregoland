@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "„{{name}}“ ištrinti",
     "profilesActionCreate": "Sukurti naują profilį",
     "profilesActionCreateSub": "Atskiras raktas, atskiras AL-ID",
-    "profilesCreateFsk18Hint": "Atskirtus profilius galėsite kurti tik nuo 18 metų.",
     "profilesErrSwitch": "Profilio perjungimas nepavyko.",
     "profilesErrEudiNeeded": "Reikalingas EUDI hash ir aktyvi tapatybė.",
     "profilesErrCreate": "Profilio kūrimas nepavyko.",

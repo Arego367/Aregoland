@@ -1171,7 +1171,6 @@
     "profilesDeleteAria": "Poista ”{{name}}”",
     "profilesActionCreate": "Luo uusi profiili",
     "profilesActionCreateSub": "Oma avain, oma AL-ID",
-    "profilesCreateFsk18Hint": "Eriytettyjä profiileja voit luoda vasta 18 vuoden iästä alkaen.",
     "profilesErrSwitch": "Profiilin vaihto epäonnistui.",
     "profilesErrEudiNeeded": "EUDI-tiiviste ja aktiivinen identiteetti vaaditaan.",
     "profilesErrCreate": "Profiilin luonti epäonnistui.",

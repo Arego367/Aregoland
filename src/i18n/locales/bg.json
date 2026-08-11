@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "Изтриване на «{{name}}»",
     "profilesActionCreate": "Създаване на нов профил",
     "profilesActionCreateSub": "Собствен ключ, собствен AL-ID",
-    "profilesCreateFsk18Hint": "Отделни профили можеш да създаваш едва от 18-годишна възраст.",
     "profilesErrSwitch": "Смяната на профила беше неуспешна.",
     "profilesErrEudiNeeded": "Изискват се EUDI-Hash и активна самоличност.",
     "profilesErrCreate": "Създаването на профила беше неуспешно.",

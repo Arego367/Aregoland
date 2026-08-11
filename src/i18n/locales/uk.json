@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "Видалити «{{name}}»",
     "profilesActionCreate": "Створити новий профіль",
     "profilesActionCreateSub": "Окремий ключ, окремий AL-ID",
-    "profilesCreateFsk18Hint": "Відокремлені профілі можна створювати лише з 18 років.",
     "profilesErrSwitch": "Не вдалося перемкнути профіль.",
     "profilesErrEudiNeeded": "Потрібні EUDI-хеш і активна особистість.",
     "profilesErrCreate": "Не вдалося створити профіль.",

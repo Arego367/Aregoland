@@ -1171,7 +1171,6 @@
     "profilesDeleteAria": "Supprimer « {{name}} »",
     "profilesActionCreate": "Créer un nouveau profil",
     "profilesActionCreateSub": "Clé propre, AL-ID propre",
-    "profilesCreateFsk18Hint": "Les profils détachés ne peuvent être créés qu'à partir de 18 ans.",
     "profilesErrSwitch": "Le changement de profil a échoué.",
     "profilesErrEudiNeeded": "Hash EUDI et identité active requis.",
     "profilesErrCreate": "La création du profil a échoué.",

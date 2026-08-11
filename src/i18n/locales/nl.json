@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "«{{name}}» verwijderen",
     "profilesActionCreate": "Nieuw profiel aanmaken",
     "profilesActionCreateSub": "Eigen sleutel, eigen AL-ID",
-    "profilesCreateFsk18Hint": "Afgesplitste profielen kun je pas vanaf 18 jaar aanmaken.",
     "profilesErrSwitch": "Profielwissel mislukt.",
     "profilesErrEudiNeeded": "EUDI-hash en actieve identiteit vereist.",
     "profilesErrCreate": "Profiel aanmaken mislukt.",

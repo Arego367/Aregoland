@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "Odstrániť «{{name}}»",
     "profilesActionCreate": "Vytvoriť nový profil",
     "profilesActionCreateSub": "Vlastný kľúč, vlastné AL-ID",
-    "profilesCreateFsk18Hint": "Oddelené profily môžeš vytvárať až od 18 rokov.",
     "profilesErrSwitch": "Prepnutie profilu zlyhalo.",
     "profilesErrEudiNeeded": "Vyžaduje sa EUDI-hash a aktívna identita.",
     "profilesErrCreate": "Vytvorenie profilu zlyhalo.",

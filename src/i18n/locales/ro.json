@@ -1361,7 +1361,6 @@
     "profilesDeleteAria": "Șterge « {{name}} »",
     "profilesActionCreate": "Creează un profil nou",
     "profilesActionCreateSub": "Cheie proprie, AL-ID propriu",
-    "profilesCreateFsk18Hint": "Poți crea profiluri separate abia de la 18 ani.",
     "profilesErrSwitch": "Comutarea profilului a eșuat.",
     "profilesErrEudiNeeded": "Sunt necesare EUDI-Hash și o identitate activă.",
     "profilesErrCreate": "Crearea profilului a eșuat.",

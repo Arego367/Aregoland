@@ -1171,7 +1171,6 @@
     "profilesDeleteAria": "حذف «{{name}}»",
     "profilesActionCreate": "إنشاء ملف شخصي جديد",
     "profilesActionCreateSub": "مفتاح خاص ومعرِّف AL-ID خاص",
-    "profilesCreateFsk18Hint": "لا يمكنك إنشاء ملفات شخصية منفصلة إلا من عمر 18 سنة.",
     "profilesErrSwitch": "فشل التبديل بين الملفات الشخصية.",
     "profilesErrEudiNeeded": "بصمة EUDI وهوية نشطة مطلوبتان.",
     "profilesErrCreate": "فشل إنشاء الملف الشخصي.",

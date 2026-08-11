@@ -86,3 +86,52 @@ export function hasFskFor(feature: string): boolean {
  * (und eine zurückgenommene Stufe bliebe sichtbar).
  */
 export const FSK_UPDATED_EVENT = "aregoland-fsk-updated";
+
+/**
+ * Modul-Nummer → Kachel (1057k). Die Bedienungs-Anleitung ist 1:1 nach Modulen
+ * aufgebaut (`<N> <Modul> Bedienung.md`), also erbt ein Kapitel die Stufe SEINES
+ * Moduls — es gibt keine zweite Zuordnung, die auseinanderlaufen könnte.
+ *
+ * **Darum ist die nächste gestufte Anleitung kein Umbau, sondern gar nichts:**
+ * sobald die Kachel eines Moduls eine Stufe bekommt, ist sein Kapitel mit
+ * gestuft. Für Entdecken (Modul 8) gilt das schon, obwohl es dort heute noch
+ * keine eigene Datei gibt.
+ *
+ * Nicht aufgeführte Nummern haben keine Kachel und liegen bei 0: die Übersicht
+ * (0), Mein Konto (2) und die Startseite selbst (3).
+ */
+const BEDIENUNG_MODUL_KACHEL: Record<string, string> = {
+  "4": "menschen",
+  "5": "calendar",
+  "6": "community",
+  "7": "world",
+  "8": "discover",
+  "9": "money",
+  "10": "cloud",
+  "11": "kreis",
+  "12": "diary",
+};
+
+/**
+ * Darf dieses Konto dieses Bedienungs-Kapitel überhaupt sehen? (1057k)
+ *
+ * Die Anleitung ist selbst Oberfläche und folgt Katalog-Regel 1. Ein Kapitel
+ * eines gestuften Moduls ist unter der Stufe **nicht erreichbar** — nicht in der
+ * Liste, nicht über die Suche, nicht über einen Sprung-Verweis (0.1.34). Sonst
+ * wäre es ein STÄRKERER Hinweis als die graue Kachel, die wir verboten haben:
+ * es nennt die Funktion nicht nur, es erklärt sie. Heute trifft das
+ * `9 Geld Bedienung.md` — mit Konto-Nummer und Anleitung zum Überweisen.
+ *
+ * Der Dateiname beginnt mit der Modul-Nummer; alles ohne führende Zahl oder ohne
+ * Eintrag oben ist frei. Das ist bewusst **nicht** fail-closed auf 18: die
+ * Anleitung ist Hilfe, und eine Hilfe, die sich versehentlich selbst wegsperrt,
+ * lässt Menschen im Regen stehen (dieselbe Linie wie „Nie eine Stufe" für Support
+ * und Notfall-Hilfe). Die Stufe kommt trotzdem aus derselben einen Quelle — der
+ * Kachel-Zuordnung oben.
+ */
+export function mayReadBedienung(file: string): boolean {
+  const nummer = /^(\d+)\s/.exec(file)?.[1];
+  const kachel = nummer ? BEDIENUNG_MODUL_KACHEL[nummer] : undefined;
+  if (!kachel) return true;
+  return hasFskFor(`tile:${kachel}`);
+}

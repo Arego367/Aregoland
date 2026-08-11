@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "Ta bort «{{name}}»",
     "profilesActionCreate": "Skapa ny profil",
     "profilesActionCreateSub": "Egen nyckel, eget AL-ID",
-    "profilesCreateFsk18Hint": "Avskilda profiler kan du bara skapa från 18 års ålder.",
     "profilesErrSwitch": "Profilbyte misslyckades.",
     "profilesErrEudiNeeded": "EUDI-hash och aktiv identitet krävs.",
     "profilesErrCreate": "Profilskapande misslyckades.",

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { BookOpen, ChevronRight } from "lucide-react";
-import bedienungIndex from "../data/bedienung-index.generated";
+import bedienungIndexAlle from "../data/bedienung-index.generated";
+import { mayReadBedienung, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { HELP_TARGET_EVENT, type HelpTarget } from "@/app/lib/help-target";
 import { sectionAnchor } from "@/app/lib/text-format";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -29,6 +30,27 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
   // ersten Zeichnen fest, wenn der Verweis eines mitgebracht hat.
   const [jumpTo, setJumpTo] = useState<string | null>(initialSection ?? null);
 
+  // 1057k: Die Anleitung ist selbst Oberfläche und folgt Katalog-Regel 1 — ein
+  // Kapitel eines gestuften Moduls ist unter der Stufe GAR NICHT erreichbar.
+  // Gefiltert wird EINMAL an der Quelle, nicht an jeder Lesestelle: darunter
+  // hängen die Liste, die Suche, der Deep-Link, der Sprung-Verweis (0.1.34) und
+  // das Auflösen der offenen Datei. Käme ein sechster Leser dazu, wäre er von
+  // selbst mit gegated — an fünf einzelnen Filtern hätte man ihn vergessen.
+  const [fskTick, setFskTick] = useState(0);
+  useEffect(() => {
+    const apply = () => setFskTick((n) => n + 1);
+    window.addEventListener(FSK_UPDATED_EVENT, apply);
+    window.addEventListener("storage", apply);
+    return () => {
+      window.removeEventListener(FSK_UPDATED_EVENT, apply);
+      window.removeEventListener("storage", apply);
+    };
+  }, []);
+  const bedienungIndex = useMemo(
+    () => bedienungIndexAlle.filter((e) => mayReadBedienung(e.file)),
+    [fskTick],
+  );
+
   // Deep-Link: Sub f 1137f. Externer Aufruf (Hilfe-Verweis 0.1.34, „Mehr Infos"
   // in der Gefahrenzone) setzt eine Datei vor — wir springen direkt in den
   // Reader. Window-Event als zusätzlicher Pfad, falls der Tab schon gemountet
@@ -39,7 +61,7 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
       if (initialSection) setJumpTo(initialSection);
       onInitialFileConsumed?.();
     }
-  }, [initialFile, initialSection, onInitialFileConsumed]);
+  }, [initialFile, initialSection, onInitialFileConsumed, bedienungIndex]);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -52,8 +74,11 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
     };
     window.addEventListener(HELP_TARGET_EVENT, handler as EventListener);
     return () => window.removeEventListener(HELP_TARGET_EVENT, handler as EventListener);
-  }, []);
+  }, [bedienungIndex]);
 
+  // Auch das Auflösen läuft über den gefilterten Index: ein Kapitel, das die
+  // Stufe nicht mehr hergibt, schließt sich damit von selbst — etwa wenn ein
+  // Konto herabgestuft wird, während es offen liegt.
   const active = activeFile ? bedienungIndex.find((e) => e.file === activeFile) ?? null : null;
 
   // Sprung ins Kapitel. Läuft nach dem Aufbau der Anzeige, darum steht die
@@ -86,7 +111,7 @@ export default function BedienungTab({ onBack, initialFile, initialSection, onIn
     return bedienungIndex.filter(
       (e) => e.title.toLowerCase().includes(q) || e.body.toLowerCase().includes(q),
     );
-  }, [query]);
+  }, [query, bedienungIndex]);
 
   if (active) {
     return (

@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "Usuń «{{name}}»",
     "profilesActionCreate": "Utwórz nowy profil",
     "profilesActionCreateSub": "Własny klucz, własne AL-ID",
-    "profilesCreateFsk18Hint": "Wydzielone profile możesz tworzyć dopiero od 18. roku życia.",
     "profilesErrSwitch": "Nie udało się przełączyć profilu.",
     "profilesErrEudiNeeded": "Wymagany hash EUDI i aktywna tożsamość.",
     "profilesErrCreate": "Nie udało się utworzyć profilu.",

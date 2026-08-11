@@ -1170,7 +1170,6 @@
     "profilesDeleteAria": "Izbriši «{{name}}»",
     "profilesActionCreate": "Stvori novi profil",
     "profilesActionCreateSub": "Vlastiti ključ, vlastiti AL-ID",
-    "profilesCreateFsk18Hint": "Odvojene profile možeš stvoriti tek od 18. godine.",
     "profilesErrSwitch": "Prebacivanje profila nije uspjelo.",
     "profilesErrEudiNeeded": "Potreban je EUDI-hash i aktivan identitet.",
     "profilesErrCreate": "Stvaranje profila nije uspjelo.",
