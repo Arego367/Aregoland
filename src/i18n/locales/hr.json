@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Smiju li ti stranci poslati zahtjev za kontakt.",
     "discoverableInSearch": "Pronalažljivo u pretrazi",
     "discoverableNeedsRequests": "Za pronalažljivost moraju biti dopušteni zahtjevi — inače bi te se pronašlo, ali nitko ne bi mogao proći.",
-    "discoverableShort": "Others can find you by name or Arego ID.",
     "discoverableDataLabel": "Transmitted data:",
     "discoverableOnlyIfSet": "First name, last name and nickname only if set in profile.",
     "discoverableFieldAlId": "AL-ID",

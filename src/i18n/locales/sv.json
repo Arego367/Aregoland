@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Om främlingar får skicka en kontaktförfrågan till dig.",
     "discoverableInSearch": "Sökbar",
     "discoverableNeedsRequests": "För att bli sökbar måste förfrågningar vara tillåtna — annars skulle du hittas, men ingen skulle komma igenom.",
-    "discoverableShort": "Others can find you by name or Arego ID.",
     "discoverableDataLabel": "Transmitted data:",
     "discoverableOnlyIfSet": "First name, last name and nickname only if set in profile.",
     "discoverableFieldAlId": "AL-ID",

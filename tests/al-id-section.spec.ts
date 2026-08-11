@@ -564,6 +564,9 @@ test('Das Gutschein-Blatt warnt vorher — und sagt kein Wort über Geld', async
   // Hinweis wie beim Wechseln.
   await expect(sheet).toContainText('gilt danach nicht mehr');
   await expect(sheet).toContainText('Kontakte bleiben');
+  // 1042h: Die echte Folge ist ERKENNEN, nicht Finden — suchen kann über die
+  // AL-ID ohnehin niemand.
+  await expect(sheet).toContainText('erkennt dich daran nicht wieder');
   // Grundsatz P8: kein Preis, und auch kein „geschenkt"/„kostenlos" — über Geld
   // sagen wir gar nichts, in keine Richtung.
   const text = (await sheet.innerText()).toLowerCase();
@@ -602,6 +605,51 @@ for (const [name, w, h] of [['schmal', 320, 568], ['mittel', 375, 667], ['sehr n
     await btn.click({ trial: true });
   });
 }
+
+// Aras' Befund (1042h): Die Hinweise behaupteten, wer die alte AL-ID notiert hat,
+// „findet dich damit nicht mehr". Das ist falsch — SUCHEN kann einen über die AL-ID
+// überhaupt niemand: die Verzeichnis-Suche filtert über Namen und Geräte-ID
+// (`server.js`, nameFilter), `al_id` steht nur im Ergebnis, nie in der Bedingung;
+// der lokale Filter in AddContactScreen ebenso. Die AL-ID dient zum ERKENNEN, nicht
+// zum Finden. Der Test hält das an allen drei Blättern fest, damit die Behauptung
+// nicht zurückkommt.
+const FALSCHE_FINDBARKEIT = [
+  'findet dich', 'finden dich', 'dich darüber finden', 'über die AL-ID finden',
+  'nach AL-ID suchen', 'AL-ID suchen',
+];
+
+test('Kein Blatt behauptet, man könne über die AL-ID gefunden werden', async ({ page }) => {
+  await mount(page, OLD_ID, { fskLevel: 18, sessionToken: 'tok' });
+
+  // Der erklärende Satz unter der AL-ID selbst.
+  const anzeige = (await host(page).innerText()).toLowerCase();
+  for (const satz of FALSCHE_FINDBARKEIT) {
+    expect(anzeige.includes(satz.toLowerCase()), `„${satz}" steht an der AL-ID-Anzeige`).toBe(false);
+  }
+  // Und was stattdessen dastehen muss: die AL-ID identifiziert, sie findet nicht.
+  await expect(host(page).getByText(/Suchen kann dich damit niemand/)).toBeVisible();
+
+  // Die drei Blätter: wechseln, aussuchen, einlösen.
+  await changeBtn(page).click();
+  const dialogText = (await page.getByRole('alertdialog').innerText()).toLowerCase();
+  for (const satz of FALSCHE_FINDBARKEIT) {
+    expect(dialogText.includes(satz.toLowerCase()), `„${satz}" steht im Wechsel-Dialog`).toBe(false);
+  }
+  await page.getByRole('button', { name: 'Abbrechen' }).click();
+
+  await wishBtn(page).click();
+  const wishText = (await wishSheet(page).innerText()).toLowerCase();
+  for (const satz of FALSCHE_FINDBARKEIT) {
+    expect(wishText.includes(satz.toLowerCase()), `„${satz}" steht im Aussuch-Blatt`).toBe(false);
+  }
+  await wishSheet(page).getByRole('button', { name: 'Schließen' }).click();
+
+  await voucherBtn(page).click();
+  const voucherText = (await voucherSheet(page).innerText()).toLowerCase();
+  for (const satz of FALSCHE_FINDBARKEIT) {
+    expect(voucherText.includes(satz.toLowerCase()), `„${satz}" steht im Gutschein-Blatt`).toBe(false);
+  }
+});
 
 test('Der eingelöste Gutschein steht sofort in der Anzeige, das Blatt geht zu', async ({ page }) => {
   await mount(page, OLD_ID, {

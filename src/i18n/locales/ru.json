@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Могут ли посторонние отправлять вам запрос в контакты.",
     "discoverableInSearch": "Доступен для поиска",
     "discoverableNeedsRequests": "Чтобы стать доступным для поиска, должны быть разрешены запросы — иначе вас будут находить, но никто не сможет связаться.",
-    "discoverableShort": "Другие могут найти вас по имени или AL-ID.",
     "discoverableDataLabel": "Что о вас видно в поиске:",
     "discoverableOnlyIfSet": "Имя, фамилия и никнейм — только если указаны в профиле.",
     "discoverableFieldAlId": "AL-ID",

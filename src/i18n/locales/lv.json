@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Vai svešinieki drīkst tev nosūtīt kontakta pieprasījumu.",
     "discoverableInSearch": "Atrodams meklēšanā",
     "discoverableNeedsRequests": "Lai kļūtu atrodams, jābūt atļautiem pieprasījumiem — citādi tevi atrastu, bet neviens netiktu cauri.",
-    "discoverableShort": "Citi var tevi atrast pēc vārda vai AL-ID.",
     "discoverableDataLabel": "Kas no tevis ir redzams meklēšanā:",
     "discoverableOnlyIfSet": "Vārds, uzvārds un iesauka tikai tad, ja norādīti profilā.",
     "discoverableFieldAlId": "AL-ID",

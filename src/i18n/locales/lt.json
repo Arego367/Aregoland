@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Ar nepažįstamieji gali jums atsiųsti kontakto užklausą.",
     "discoverableInSearch": "Randama paieškoje",
     "discoverableNeedsRequests": "Kad būtumėte randami, turi būti leidžiamos užklausos — kitaip jus rastų, bet niekas nepasiektų.",
-    "discoverableShort": "Kiti gali jus rasti pagal vardą arba AL-ID.",
     "discoverableDataLabel": "Kas apie jus matoma paieškoje:",
     "discoverableOnlyIfSet": "Vardas, pavardė ir slapyvardis — tik jei nurodyti profilyje.",
     "discoverableFieldAlId": "AL-ID",

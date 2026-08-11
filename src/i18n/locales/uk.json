@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Чи можуть незнайомі люди надсилати вам запит на контакт.",
     "discoverableInSearch": "Доступно для пошуку",
     "discoverableNeedsRequests": "Щоб бути доступним для пошуку, потрібно дозволити запити — інакше вас би знаходили, але ніхто не міг би достукатися.",
-    "discoverableShort": "Інші можуть знайти вас за іменем або AL-ID.",
     "discoverableDataLabel": "Що з ваших даних видно в пошуку:",
     "discoverableOnlyIfSet": "Ім'я, прізвище та псевдонім — лише якщо вказані в профілі.",
     "discoverableFieldAlId": "AL-ID",

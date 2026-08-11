@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Of vreemden je een contactverzoek mogen sturen.",
     "discoverableInSearch": "Vindbaar in de zoekfunctie",
     "discoverableNeedsRequests": "Om vindbaar te worden moeten verzoeken toegestaan zijn — anders zou je gevonden worden, maar zou niemand erdoorheen komen.",
-    "discoverableShort": "Others can find you by name or Arego ID.",
     "discoverableDataLabel": "Transmitted data:",
     "discoverableOnlyIfSet": "First name, last name and nickname only if set in profile.",
     "discoverableFieldAlId": "AL-ID",

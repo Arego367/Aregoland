@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Či ti smú cudzí ľudia poslať žiadosť o kontakt.",
     "discoverableInSearch": "Viditeľný vo vyhľadávaní",
     "discoverableNeedsRequests": "Aby si bol vyhľadateľný, musia byť povolené žiadosti — inak by ťa síce našli, ale nikto by sa k tebe nedostal.",
-    "discoverableShort": "Others can find you by name or Arego ID.",
     "discoverableDataLabel": "Transmitted data:",
     "discoverableOnlyIfSet": "First name, last name and nickname only if set in profile.",
     "discoverableFieldAlId": "AL-ID",

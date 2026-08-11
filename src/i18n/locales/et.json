@@ -1475,7 +1475,6 @@
     "allowRequestsShort": "Kas võõrad tohivad sulle saata kontaktisoovi.",
     "discoverableInSearch": "Otsingus leitav",
     "discoverableNeedsRequests": "Leitavaks saamiseks peavad soovid olema lubatud — muidu leitaks sind, aga keegi ei pääseks läbi.",
-    "discoverableShort": "Teised saavad sind leida nime või AL-ID järgi.",
     "discoverableDataLabel": "Mis sinust otsingus nähtav on:",
     "discoverableOnlyIfSet": "Eesnimi, perekonnanimi ja hüüdnimi ainult siis, kui need on profiilis määratud.",
     "discoverableFieldAlId": "AL-ID",

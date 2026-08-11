@@ -1475,7 +1475,6 @@
     "allowRequestsShort": "Saavatko vieraat lähettää sinulle yhteystietopyynnön.",
     "discoverableInSearch": "Löydettävissä haussa",
     "discoverableNeedsRequests": "Löydettäväksi tuleminen vaatii, että pyynnöt ovat sallittuja — muuten sinut löydettäisiin, mutta kukaan ei pääsisi läpi.",
-    "discoverableShort": "Muut voivat löytää sinut nimen tai AL-ID:n perusteella.",
     "discoverableDataLabel": "Mitä sinusta näkyy haussa:",
     "discoverableOnlyIfSet": "Etunimi, sukunimi ja lempinimi vain, jos ne on annettu profiilissa.",
     "discoverableFieldAlId": "AL-ID",

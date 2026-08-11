@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Om fremmede må sende dig en kontakt-anmodning.",
     "discoverableInSearch": "Synlig i søgningen",
     "discoverableNeedsRequests": "For at blive synlig skal anmodninger være tilladt — ellers ville du blive fundet, men ingen kunne komme igennem.",
-    "discoverableShort": "Others can find you by name or Arego ID.",
     "discoverableDataLabel": "Transmitted data:",
     "discoverableOnlyIfSet": "First name, last name and nickname only if set in profile.",
     "discoverableFieldAlId": "AL-ID",

@@ -1511,7 +1511,6 @@
     "allowRequestsShort": "Whether strangers can send you a contact request.",
     "discoverableInSearch": "Findable in search",
     "discoverableNeedsRequests": "To become findable, requests have to be allowed — otherwise you'd be found, but no one could get through.",
-    "discoverableShort": "Others can find you by name or AL-ID.",
     "discoverableDataLabel": "Transmitted data:",
     "discoverableOnlyIfSet": "First name, last name and nickname only if set in profile.",
     "discoverableFieldAlId": "AL-ID",

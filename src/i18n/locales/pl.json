@@ -1473,7 +1473,6 @@
     "allowRequestsShort": "Czy obcy mogą wysyłać Ci prośbę o kontakt.",
     "discoverableInSearch": "Widoczny w wyszukiwarce",
     "discoverableNeedsRequests": "Aby stać się widocznym, muszą być dozwolone prośby o kontakt — inaczej można by Cię znaleźć, ale nikt nie mógłby się z Tobą skontaktować.",
-    "discoverableShort": "Others can find you by name or Arego ID.",
     "discoverableDataLabel": "Transmitted data:",
     "discoverableOnlyIfSet": "First name, last name and nickname only if set in profile.",
     "discoverableFieldAlId": "AL-ID",
