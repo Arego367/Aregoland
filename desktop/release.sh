@@ -224,6 +224,53 @@ AUTH=(-H "Authorization: token ${FORGEJO_TOKEN}")
 cd "${REPO_ROOT}"
 COMMIT=$(git rev-parse HEAD)
 
+# ── Namens-Schema der Installationsdateien (Aras' Vorgabe, Deckblatt 1003) ────
+#
+#   Aregoland [System] [Store] v0.0.N
+#
+# Was es nicht gibt, steht auch nicht da: Windows und Linux beziehen die Leute
+# direkt von uns, also fällt der Store-Teil ersatzlos weg. Keine Werkzeug-Namen
+# („Tauri" ist unser Bauwerkzeug), keine Sammelbegriffe („Desktop" kann Windows,
+# Linux oder macOS heißen und sagt deshalb nichts), und keine Zusätze des
+# Bau-Werkzeugs — `-setup` und `_x64` fallen weg.
+#
+# Umbenannt wird beim EINSAMMELN, nicht im Bau-Verzeichnis: dort schreibt Tauri
+# weiter seine eigenen Namen, und die Aufräum-Muster oben (`*-setup.exe`, …)
+# passen darauf.
+#
+# Die `.sig` reist mit dem NEUEN Namen mit (`<datei>.sig`): der Updater-Endpoint
+# sucht die Signatur genau unter `<asset-name>.sig`. Verlöre sie den Anschluss,
+# hätte die Fassung keinen Updater-Eintrag mehr — still, ohne roten Bau.
+target_asset_name() {   # $1 = Quelldatei, $2 = System-Teil, $3 = Version
+  local base sig=""
+  base="$(basename "$1")"
+  # Signaturen erben den Namen ihrer Datei; Endung abschneiden, unten wieder dran.
+  if [[ "${base}" == *.sig ]]; then base="${base%.sig}"; sig=".sig"; fi
+  case "${base}" in
+    *-setup.exe|*.exe) printf 'Aregoland-%s-v%s.exe%s' "$2" "$3" "${sig}" ;;
+    *.AppImage)        printf 'Aregoland-%s-v%s.AppImage%s' "$2" "$3" "${sig}" ;;
+    *.deb)             printf 'Aregoland-%s-v%s.deb%s' "$2" "$3" "${sig}" ;;
+    *.rpm)             printf 'Aregoland-%s-v%s.rpm%s' "$2" "$3" "${sig}" ;;
+    *) fail "Unbekannte Artefakt-Endung '${base}' — das Namens-Schema kennt sie nicht. Lieber hier abbrechen als eine Datei mit Bau-Werkzeug-Namen veröffentlichen." ;;
+  esac
+}
+
+# Legt die Artefakte unter ihren Veröffentlichungs-Namen in einem Stage-Ordner
+# ab und gibt die Pfade über die globale Variable STAGED zurück.
+stage_artifacts() {   # $1 = System-Teil, $2 = Version, ab $3 die Quelldateien
+  local system="$1" version="$2"; shift 2
+  local stage f name
+  stage="$(mktemp -d)"
+  STAGED=()
+  for f in "$@"; do
+    name="$(target_asset_name "${f}" "${system}" "${version}")"
+    cp "${f}" "${stage}/${name}"
+    STAGED+=("${stage}/${name}")
+  done
+  STAGE_DIRS+=("${stage}")
+}
+STAGE_DIRS=()
+
 # Veröffentlicht EINE Fassung: Release anlegen (falls nötig), Artefakte
 # hochladen, SHA256SUMS erzeugen.
 #   $1 = Fassung (windows|linux), $2 = sichtbare Version, ab $3 die Dateien
@@ -344,14 +391,19 @@ if [[ "${build_linux}" == true ]]; then
     "${LINUX_BUNDLE_DIR}/deb" "${LINUX_BUNDLE_DIR}/appimage" \
     -maxdepth 1 -type f \( -name "*.deb" -o -name "*.deb.sig" \
       -o -name "*.AppImage" -o -name "*.AppImage.sig" \) 2>/dev/null)
-  publish_edition linux "${LINUX_VERSION}" "${LINUX_ARTIFACTS[@]}"
+  [[ ${#LINUX_ARTIFACTS[@]} -gt 0 ]] || fail "Keine Linux-Artefakte gefunden — Build-Output prüfen"
+  stage_artifacts Linux "${LINUX_VERSION}" "${LINUX_ARTIFACTS[@]}"
+  publish_edition linux "${LINUX_VERSION}" "${STAGED[@]}"
 fi
 
 if [[ "${build_windows}" == true ]]; then
   mapfile -t WINDOWS_ARTIFACTS < <(find \
     "${WIN_BUNDLE_DIR}/nsis" \
     -maxdepth 1 -type f \( -name "*-setup.exe" -o -name "*-setup.exe.sig" \) 2>/dev/null)
-  publish_edition windows "${WINDOWS_VERSION}" "${WINDOWS_ARTIFACTS[@]}"
+  [[ ${#WINDOWS_ARTIFACTS[@]} -gt 0 ]] || fail "Keine Windows-Artefakte gefunden — Build-Output prüfen"
+  stage_artifacts Windows "${WINDOWS_VERSION}" "${WINDOWS_ARTIFACTS[@]}"
+  publish_edition windows "${WINDOWS_VERSION}" "${STAGED[@]}"
 fi
 
+for d in "${STAGE_DIRS[@]}"; do rm -rf "${d}"; done
 log "Alle gewählten Fassungen veröffentlicht."

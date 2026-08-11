@@ -796,13 +796,22 @@ if [[ "${AREGOLAND_ANDROID_NO_PUBLISH:-0}" == "1" ]]; then
   exit 0
 fi
 
-# Artefakte mit sprechenden, versionierten Namen kopieren.
+# Artefakte auf das feste Namens-Schema kopieren (Aras' Vorgabe, Deckblatt 1003):
+#
+#   Aregoland [System] [Store] v0.0.N
+#
+# Was es nicht gibt, steht auch nicht da — die APK kommt direkt von uns und
+# trägt darum keinen Store-Teil, das AAB geht ausschließlich an Google Play und
+# trägt ihn. Keine Werkzeug-Namen (früher stand „android-tauri" mitten im
+# Dateinamen, weil der volle Tag eingesetzt wurde), keine Sammelbegriffe.
+# Der Name wird aus der VERSION gebaut, nicht aus dem Tag: bei einem
+# workflow_dispatch auf einem Branch wäre der Tag ein Branch-Name.
 STAGE="$(mktemp -d)"
 RENAMED=()
 for f in "${ARTIFACTS[@]}"; do
   case "$f" in
-    *.apk) name="Aregoland-${TAG}.apk" ;;
-    *.aab) name="Aregoland-${TAG}.aab" ;;
+    *.apk) name="Aregoland-Android-v${VERSION_NAME}.apk" ;;
+    *.aab) name="Aregoland-Android-Play-v${VERSION_NAME}.aab" ;;
     *)     name="$(basename "$f")" ;;
   esac
   cp "$f" "${STAGE}/${name}"
@@ -830,7 +839,7 @@ else
   cd "${REPO_ROOT}"
   COMMIT=$(git rev-parse HEAD)
   NOTES=$(cat <<NOTE
-**Aregoland für Android (Tauri-Hülle) — ${TAG}**
+**Aregoland Android v${VERSION_NAME}**
 
 Android-App aus der gemeinsamen Tauri-Hülle (dieselbe wie beim Desktop). Die
 Oberfläche ist EINGEBETTET: \`frontendDist\` zeigt auf den lokalen Bundle-Ordner
@@ -860,14 +869,14 @@ $(for f in "${RENAMED[@]}"; do
 | Feld | Wert |
 |------|------|
 | Commit | \`${COMMIT}\` |
-| versionName | \`${VERSION_NAME:-$(jq -r '.version' "${TAURI_DIR}/tauri.conf.json")}\` |
+| Version | \`${VERSION_NAME}\` |
 | versionCode | \`${VERSION_CODE}\` |
 NOTE
 )
   PAYLOAD=$(jq -n \
     --arg tag "${TAG}" \
     --arg target "${COMMIT}" \
-    --arg name "Aregoland Android ${TAG}" \
+    --arg name "Aregoland Android v${VERSION_NAME}" \
     --arg body "${NOTES}" \
     '{tag_name:$tag, target_commitish:$target, name:$name, body:$body, draft:false, prerelease:true}')
   RESP=$(curl -sk -X POST "${AUTH[@]}" -H "Content-Type: application/json" \

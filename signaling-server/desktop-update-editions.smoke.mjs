@@ -100,8 +100,8 @@ const release = (tag, files) => ({
 
 // Neueste zuerst — genau wie Forgejo sie liefert.
 const LAGE_A = [
-  release('windows-v0.0.48', ['Aregoland_0.0.48_x64-setup.exe']),
-  release('linux-v0.0.47', ['Aregoland_0.0.47_amd64.AppImage', 'Aregoland_0.0.47_amd64.deb']),
+  release('windows-v0.0.48', ['Aregoland-Windows-v0.0.48.exe']),
+  release('linux-v0.0.47', ['Aregoland-Linux-v0.0.47.AppImage', 'Aregoland-Linux-v0.0.47.deb']),
 ];
 const LAGE_B = [
   release('desktop-v0.0.47', [
@@ -171,10 +171,10 @@ try {
   assert(win.json?.version === '0.0.48', `1b Windows bekommt seine eigene Zahl (${win.json?.version})`);
   assert(Object.keys(win.json?.platforms || {}).join() === 'windows-x86_64',
     `1c nur der Windows-Eintrag im Manifest (${Object.keys(win.json?.platforms || {}).join()})`);
-  assert(/setup\.exe$/.test(decodeURIComponent(win.json.platforms['windows-x86_64'].url)),
-    '1d Windows zeigt auf den Windows-Installer');
-  assert(win.json.platforms['windows-x86_64'].signature.includes('setup.exe.sig'),
-    '1e Signatur gehört zu genau dieser Datei');
+  assert(decodeURIComponent(win.json.platforms['windows-x86_64'].url).endsWith('Aregoland-Windows-v0.0.48.exe'),
+    '1d Windows zeigt auf den Installer im neuen Namens-Schema (kein -setup, kein _x64)');
+  assert(win.json.platforms['windows-x86_64'].signature.includes('Aregoland-Windows-v0.0.48.exe.sig'),
+    '1e die Signatur haengt am NEUEN Namen — sonst faende der Updater sie nicht');
 
   const lin = await getJson(a, '/api/desktop-update/linux/x86_64');
   assert(lin.status === 200, '2 Linux-Weg antwortet 200');
@@ -236,8 +236,8 @@ try {
   ]) {
     currentReleases = [
       release(tag, neu === 'windows'
-        ? ['Aregoland_0.0.48_x64-setup.exe']
-        : ['Aregoland_0.0.49_amd64.AppImage', 'Aregoland_0.0.49_amd64.deb']),
+        ? ['Aregoland-Windows-v0.0.48.exe']
+        : ['Aregoland-Linux-v0.0.49.AppImage', 'Aregoland-Linux-v0.0.49.deb']),
       ...LAGE_B,
     ];
     const c = await startServer(cPort, `/tmp/aregoland-desktop-update-c-${neu}.db`);

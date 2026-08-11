@@ -325,7 +325,7 @@ function classifyDownloadAsset(name) {
   if (n.endsWith('.deb')) return { os: 'linux', osLabel: 'Linux', label: 'Debian / Ubuntu (.deb)' };
   if (n.endsWith('.rpm')) return { os: 'linux', osLabel: 'Linux', label: 'Fedora / openSUSE (.rpm)' };
   if (n.endsWith('.msi')) return { os: 'windows', osLabel: 'Windows', label: 'Windows-Installer (MSI)' };
-  if (n.endsWith('-setup.exe') || n.endsWith('.exe')) return { os: 'windows', osLabel: 'Windows', label: 'Windows-Installer (Setup)' };
+  if (n.endsWith('-setup.exe') || n.endsWith('.exe')) return { os: 'windows', osLabel: 'Windows', label: 'Windows-Installer' };
   if (n.endsWith('.dmg')) return { os: 'macos', osLabel: 'macOS', label: 'macOS (DMG)' };
   return null;
 }
@@ -509,7 +509,13 @@ async function buildDownloadsPayload() {
 // Updater-Pfad; alles andere (MSI, .deb, Prüfsummen) ignoriert der Updater.
 function tauriTargetForAsset(name) {
   const n = String(name || '').toLowerCase();
-  if (n.endsWith('-setup.exe')) return 'windows-x86_64';
+  // `.exe` statt nur `-setup.exe`: seit Deckblatt 1003 heißt der Windows-
+  // Installer `Aregoland-Windows-v0.0.<n>.exe` — die Zusätze des Bau-Werkzeugs
+  // (`-setup`, `_x64`) fallen beim Einsammeln weg. Die alten Releases enden
+  // weiter auf `-setup.exe` und sind damit mit abgedeckt. Ohne diese Zeile
+  // hätte Windows nach der Umbenennung STILL keinen Updater-Eintrag mehr.
+  // `.sig` fällt nicht herein: eine Signatur endet auf `.sig`, nicht auf `.exe`.
+  if (n.endsWith('.exe')) return 'windows-x86_64';
   if (n.endsWith('.appimage')) return 'linux-x86_64';
   return null;
 }
