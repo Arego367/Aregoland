@@ -47,6 +47,9 @@ import {
 // 577s: Der MediaStore-Observer wird mit der Nest-Auto-Aufnahme geteilt — darum
 // über den Zähl-Koordinator ein-/ausschalten, nicht mehr direkt.
 import { acquireMediaObserver, releaseMediaObserver } from '@/app/lib/native/media-observer-coordinator';
+// 945a: Ohne Galerie-Berechtigung sichert der Manager nichts. Gefragt wird beim
+// Einschalten (unten), nie beim Start.
+import { ensureMediaPermission } from '@/app/lib/native/media-permission';
 // 939: Das Foto-Backup lädt VON SELBST hoch — es wartet im Mobilfunk aufs WLAN,
 // solange „Auch im Mobilfunk hochladen" aus ist.
 import { shouldDeferAutoUpload, subscribeAutoUploadPolicy } from '@/app/lib/auto-upload-policy';
@@ -337,9 +340,9 @@ export function initPhotoBackupManager(identity: UserIdentity): () => void {
   return cleanupFn;
 }
 
-/** Pref umschalten + Observer synchronisieren. Wenn Permissions fehlen, gibt
- *  der Aufrufer (Settings-Toggle) sie vorher an — sonst kommt nur die Pref
- *  durch und der Observer bleibt aus. */
+/** Pref umschalten + Observer synchronisieren. Das Einschalten ist eine
+ *  Nutzer-Handlung — fehlt die Galerie-Berechtigung, wird hier danach gefragt
+ *  (945a). Sagt der Nutzer Nein, bleibt die Pref NICHT auf AN stehen. */
 export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boolean): Promise<{ ok: boolean; error?: string }> {
   setPhotoBackupEnabledPref(identity.deviceId, enabled);
   if (!isPhotoBackupAvailable()) return { ok: true };
@@ -349,7 +352,13 @@ export async function setPhotoBackupEnabled(identity: UserIdentity, enabled: boo
     return await releaseMediaObserver(PHOTO_BACKUP_OBSERVER_OWNER);
   }
   if (!(await hasMediaPermissions())) {
-    return { ok: false, error: 'no_media_permission' };
+    // Erst jetzt fragen, nicht beim Start: der Dialog gehört an die Stelle, wo
+    // der Nutzer gerade selbst etwas eingeschaltet hat.
+    const outcome = await ensureMediaPermission();
+    if (!outcome.granted) {
+      setPhotoBackupEnabledPref(identity.deviceId, false);
+      return { ok: false, error: 'no_media_permission' };
+    }
   }
   // Beim Anschalten zugleich den Aufnahmen-Ordner auf dem Server anlegen, damit
   // beim ersten Foto-Event der Upload sofort funktioniert (kein Round-trip-Lag).

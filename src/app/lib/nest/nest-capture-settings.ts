@@ -83,10 +83,22 @@ export function setNestAutoCapture(deviceId: string, area: NestCaptureArea, on: 
 }
 
 /**
+ * Speist sich dieser Bereich aus der Galerie? Nur Fotos und Videos haben eine
+ * native Auto-Quelle (den MediaStore-Observer) — und nur sie brauchen darum die
+ * Galerie-Berechtigung. Dokumente kommen ausschließlich über den bewussten Weg
+ * „In mein Nest legen", ihr Schalter trägt nur die Absicht (945a).
+ */
+export function nestCaptureUsesGallery(area: NestCaptureArea): boolean {
+  return area === "photos" || area === "videos";
+}
+
+/**
  * Braucht dieses Gerät den MediaStore-Observer? Ja, sobald für Fotos ODER Videos
  * die Auto-Aufnahme an ist (nur diese beiden haben eine native Galerie-Quelle —
  * Dokumente kommen ausschließlich über den bewussten Weg).
  */
 export function nestCaptureNeedsObserver(deviceId: string): boolean {
-  return isNestAutoCapture(deviceId, "photos") || isNestAutoCapture(deviceId, "videos");
+  return NEST_CAPTURE_AREAS.some(
+    (area) => nestCaptureUsesGallery(area) && isNestAutoCapture(deviceId, area),
+  );
 }

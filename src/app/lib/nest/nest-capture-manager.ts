@@ -45,8 +45,17 @@ import type { NestCaptureArea } from "@/app/lib/nest/nest-capture-settings";
 import {
   isNestAutoCapture,
   nestCaptureNeedsObserver,
+  nestCaptureUsesGallery,
+  setNestAutoCapture,
   NEST_CAPTURE_CHANGED_EVENT,
 } from "@/app/lib/nest/nest-capture-settings";
+// 945a — Ohne Galerie-Berechtigung läuft die Auto-Aufnahme ins Leere. Gefragt
+// wird beim Einschalten, nicht beim Start (siehe `media-permission.ts`).
+import {
+  ensureMediaPermission,
+  isMediaAccessDenied,
+  type MediaPermissionOutcome,
+} from "@/app/lib/native/media-permission";
 import { logDiag } from "@/app/lib/diagnostics";
 // 939 — „Auch im Mobilfunk hochladen": die Auto-Aufnahme lädt VON SELBST hoch
 // und wartet darum im Mobilfunk aufs WLAN, solange der Schalter aus ist.
@@ -174,6 +183,30 @@ function reconcileObserver(): void {
   } else {
     void releaseMediaObserver(OBSERVER_OWNER);
   }
+}
+
+/**
+ * Auto-Aufnahme für einen Bereich EINSCHALTEN — mit der Galerie-Frage davor
+ * (945a). Der Schalter geht sofort auf AN (das Ergebnis lässt auf sich warten,
+ * und die Belegung des Beobachters soll schon stehen); sagt der Nutzer dann
+ * Nein, wird er hier zurückgestellt. Bewusst NICHT in der Oberfläche: die kann
+ * längst weg sein, wenn die Antwort kommt — der Schalter bliebe dann für immer
+ * auf AN, ohne dass etwas passiert. Genau der Zustand, den 945 beschreibt.
+ *
+ * Ausschalten braucht nichts davon und läuft direkt über `setNestAutoCapture`.
+ */
+export async function enableNestAutoCapture(
+  deviceId: string,
+  area: NestCaptureArea,
+  /** Nur als Test-Naht: produktiv immer die echte Frage. */
+  ask: () => Promise<MediaPermissionOutcome> = ensureMediaPermission,
+): Promise<MediaPermissionOutcome> {
+  setNestAutoCapture(deviceId, area, true);
+  // Dokumente haben keine Galerie-Quelle — dort gibt es nichts zu fragen.
+  if (!nestCaptureUsesGallery(area)) return { granted: true, mode: null };
+  const outcome = await ask();
+  if (isMediaAccessDenied(outcome)) setNestAutoCapture(deviceId, area, false);
+  return outcome;
 }
 
 /**

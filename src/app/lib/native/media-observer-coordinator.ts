@@ -16,6 +16,7 @@
  */
 
 import {
+  addPermissionResultListener,
   enablePhotoBackup,
   disablePhotoBackup,
   hasMediaPermissions,
@@ -26,14 +27,45 @@ import {
 const owners = new Set<string>();
 
 /**
+ * 945a — Nach erteilter Berechtigung den schon belegten Beobachter nachziehen.
+ *
+ * Der Beleg bleibt bestehen, auch wenn das Einschalten mangels Berechtigung
+ * nicht klappte (siehe {@link acquireMediaObserver}). Kommt die Berechtigung
+ * danach herein, fehlte bisher der zweite Anlauf: der Schalter stand auf AN und
+ * der Beobachter lief trotzdem nicht, bis irgendwann ein Neustart kam. Der
+ * Hörer sitzt HIER statt beim Anfragenden, weil er beide Nutzer des geteilten
+ * Beobachters auf einmal bedient (Wolke-Sicherung + Nest-Auto-Aufnahme) — und
+ * auch dann greift, wenn die fragende Oberfläche längst weg ist.
+ */
+let permissionRetryBound = false;
+
+function bindPermissionRetry(): void {
+  if (permissionRetryBound) return;
+  permissionRetryBound = true;
+  addPermissionResultListener((res) => {
+    if (!res.granted || owners.size === 0) return;
+    // Idempotent (der native Enable meldet nur fehlende Beobachter nach) —
+    // darum ohne Prüfung, ob er schon läuft.
+    void enablePhotoBackup(false);
+  });
+}
+
+/**
  * Den Observer für `owner` belegen + sicherstellen, dass er läuft. Prüft die
  * Medien-Berechtigung; ohne sie wird der Observer nicht eingeschaltet, der
  * Beleg bleibt aber bestehen (so dass ein späterer erneuter Versuch — nach
  * erteilter Berechtigung — ihn einschaltet). Gibt das Einschalt-Ergebnis zurück.
+ *
+ * FRAGT NIE. Dieser Weg läuft auch beim App-Start; ein Berechtigungs-Dialog,
+ * der ungefragt beim Öffnen aufspringt, ist schlechtes Benehmen. Gefragt wird
+ * nur, wo der Nutzer gerade selbst etwas eingeschaltet hat (`media-permission
+ * .ensureMediaPermission`, 945a) — der Rückweg nach erteilter Berechtigung
+ * läuft dann über {@link bindPermissionRetry}.
  */
 export async function acquireMediaObserver(owner: string): Promise<EnableResult> {
   owners.add(owner);
   if (!isPhotoBackupAvailable()) return { ok: false, error: "unavailable" };
+  bindPermissionRetry();
   if (!(await hasMediaPermissions())) return { ok: false, error: "no_media_permission" };
   // includeExisting=false: nur neu hinzukommende Aufnahmen, kein Alt-Bestand.
   return await enablePhotoBackup(false);

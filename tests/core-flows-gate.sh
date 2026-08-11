@@ -511,6 +511,21 @@ SMOKE_TESTS=(
   # rot; Wartendes in `failed` -> 2 Checks rot; unbekanntes Netz gilt als
   # Mobilfunk -> 2 Checks rot. Ohne Browser -> Millisekunden, deterministisch.
   tests/auto-upload-cellular.smoke.mjs
+  # GALERIE-BERECHTIGUNG (945a): Die App fragte sie NIE an — der Anstoss aus dem
+  # Web fehlte, obwohl Plugin, Rust-Weg und Kotlin-Callback komplett dastanden.
+  # Genau die "leise kaputt"-Klasse: der Schalter "Automatisch ins Nest
+  # aufnehmen" sprang sichtbar auf AN, es passierte nichts, und der Nutzer
+  # erfuhr nichts. Der Test faehrt den echten Modul-Code ueber die Test-Naht
+  # (kein Android noetig): wird gefragt, kommt die Zugriffs-Stufe (Teil-Zugriff!)
+  # bis oben an, ist ein Nein ein Nein und "hier gibt es keine Galerie" (PC)
+  # ausdruecklich keins, und stellt das Einschalten den Schalter bei einem Nein
+  # zurueck. Gegenprobe vor dem Eintragen (jede Sicherung einzeln entschaerft):
+  # `unavailable` als Ablehnung -> 2 Checks rot; alte Stufe nach Nein behalten ->
+  # 1 rot; Stufe ungeprueft durchreichen -> 2 rot (__proto__/constructor);
+  # Ruecknahme des Schalters aus -> 1 rot; parallele Fragen nicht zusammenfassen
+  # -> 1 rot; abgelaufene Frist pauschal als Nein -> 2 rot. Ohne Browser
+  # (~0,3 s), deterministisch.
+  tests/media-permission.smoke.mjs
   # ERLAUBNIS ZUM VORSCHAU-ERSATZ (Aras: „nicht eigenstaendig aufraeumen"): Ohne
   # den Schalter je Geraet darf KEIN Weg im Code ein vorhandenes Original durch
   # sein Vorschaubild ersetzen. Der Riegel sitzt am Ersetzer selbst, nicht nur

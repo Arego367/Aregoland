@@ -32,6 +32,30 @@ export interface PhotoBackupBatch {
   items: PhotoBackupItem[];
 }
 
+/**
+ * Zugriffs-Stufe der Medien-Berechtigung (900, Card 10.15 „Zugriffs-Stufen"):
+ *   • `full`    — die ganze Galerie, neue Aufnahmen tauchen von selbst auf
+ *   • `partial` — nur die vom Nutzer freigegebenen Elemente („Ausgewählte Fotos
+ *                 zulassen", Android 14+); frisch Aufgenommenes sieht die App
+ *                 systembedingt NICHT, bis der Nutzer es zusätzlich freigibt
+ *   • `none`    — nichts
+ */
+export type MediaAccessMode = 'full' | 'partial' | 'none';
+
+/** Ergebnis einer Permission-Anfrage. `mode` ist `null`, wenn die Hülle die
+ *  Stufe (noch) nicht mitschickt — dann ist nur „ja/nein" bekannt. */
+export interface MediaPermissionResult {
+  granted: boolean;
+  mode: MediaAccessMode | null;
+}
+
+/** Rohwert aus dem Event auf die bekannten Stufen einengen. Bewusst als
+ *  Vergleichs-Kette statt Tabellen-Zugriff: `TABLE[raw]` liefert bei
+ *  „__proto__"/„constructor" ein Objekt bzw. eine Funktion statt `undefined`. */
+export function normalizeMediaAccessMode(raw: unknown): MediaAccessMode | null {
+  return raw === 'full' || raw === 'partial' || raw === 'none' ? raw : null;
+}
+
 function base64ToBytes(base64: string): Uint8Array {
   const bin = atob(base64);
   const out = new Uint8Array(bin.length);
@@ -67,7 +91,9 @@ export async function hasMediaPermissions(): Promise<boolean> {
 }
 
 /** Startet die Permission-Anfrage. Ergebnis kommt asynchron als
- *  'aregolandnative:photo-backup-permission-result'-Event (fire-and-forget). */
+ *  'aregolandnative:photo-backup-permission-result'-Event (fire-and-forget).
+ *  Anstoß dazu gibt `media-permission.ts` — NUR auf eine Nutzer-Handlung hin
+ *  (945a), nie beim App-Start. */
 export function requestMediaPermissions(): void {
   if (!hasTauriAndroidShell()) return;
   void invokeNativePlugin<void>('request_media_permissions').catch(() => {});
@@ -117,7 +143,7 @@ export async function readMediaItemBytes(uri: string): Promise<Uint8Array | null
 }
 
 type BatchListener = (batch: PhotoBackupBatch) => void;
-type PermissionListener = (granted: boolean) => void;
+type PermissionListener = (result: MediaPermissionResult) => void;
 
 /** Auf eingehende Foto-/Video-Batches hören. Der Listener bekommt Items, die
  *  zwischen dem letzten Observer-Tick und jetzt im MediaStore aufgetaucht sind.
@@ -135,12 +161,20 @@ export function addPhotoBatchListener(listener: BatchListener): () => void {
   return () => window.removeEventListener('aregolandnative:photo-backup-batch', handler);
 }
 
-/** Auf das Ergebnis einer Permission-Anfrage hören. */
+/** Auf das Ergebnis einer Permission-Anfrage hören. Der Listener bekommt neben
+ *  „ja/nein" die Zugriffs-Stufe (`mode`) — bei `partial` sieht die App nur die
+ *  freigegebenen Elemente, das gehört dem Nutzer gesagt (945a). */
 export function addPermissionResultListener(listener: PermissionListener): () => void {
   if (typeof window === 'undefined') return () => {};
   const handler = (e: Event) => {
-    const detail = (e as CustomEvent<{ granted?: boolean }>).detail;
-    try { listener(!!detail?.granted); } catch (err) {
+    const detail = (e as CustomEvent<{ granted?: boolean; mode?: unknown }>).detail;
+    const mode = normalizeMediaAccessMode(detail?.mode);
+    // `granted` ist die Wahrheit der Hülle; fehlt es, taugt die Stufe als
+    // Ersatz (alles außer „none" heißt: irgendetwas ist lesbar).
+    const granted = typeof detail?.granted === 'boolean'
+      ? detail.granted
+      : mode !== null && mode !== 'none';
+    try { listener({ granted, mode }); } catch (err) {
       console.warn('[photo-backup-bridge] permission-listener threw', err);
     }
   };
