@@ -34,7 +34,7 @@
 import { createInterface } from 'readline';
 import { openSync, createReadStream } from 'fs';
 import { hostname, type as osType, release as osRelease } from 'os';
-import { WebSocket } from 'ws';
+import { WebSocket } from '../websocket-client.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
 import {
   deriveDeviceIdFromJwk,

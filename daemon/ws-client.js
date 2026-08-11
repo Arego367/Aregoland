@@ -8,7 +8,7 @@
 // 4. Eingehende Nachrichten an den Handler-Stack delegieren.
 // 5. Reconnect mit linearem Backoff.
 
-import { WebSocket } from 'ws';
+import { WebSocket } from './websocket-client.js';
 import { importPrivateKey, signWithKey } from './identity.js';
 
 export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null }) {

@@ -93,7 +93,7 @@
 
 import { createServer } from 'http';
 import { request as httpsRequest } from 'https';
-import { WebSocketServer } from 'ws';
+import { WebSocketServer } from './websocket-server.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import {

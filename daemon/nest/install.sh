@@ -44,7 +44,11 @@ APPDIR="/opt/aregoland-nest"
 DATADIR="/var/lib/aregoland-nest"
 ENV_FILE="/etc/aregoland-nest.env"
 SERVICE_NAME="aregoland-nest"
-NODE_MAJOR_MIN=20
+# 991c: 22, nicht mehr 20 — der WebSocket-Client ist kein Fremd-Paket mehr,
+# sondern der in Node eingebaute. Den gibt es fest erst ab Fassung 22; auf 20
+# liefe das Nest bis zum ersten Kopplungs-Versuch und stürbe dann mit
+# „WebSocket is not defined". Lieber vorne sauber abweisen als hinten raten.
+NODE_MAJOR_MIN=22
 
 say() { echo "$@" >&2; }   # alle Hinweise auf stderr — stdout bleibt für den Code frei
 
@@ -82,7 +86,7 @@ ensure_pkgs() {
 }
 ensure_pkgs curl tar
 
-# ── 2. Node 20+ sicherstellen (Laufzeit-Plattform) ───────────────────────────
+# ── 2. Node 22+ sicherstellen (Laufzeit-Plattform) ───────────────────────────
 node_ok() {
   command -v node >/dev/null 2>&1 || return 1
   [[ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge "$NODE_MAJOR_MIN" ]]

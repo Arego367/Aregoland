@@ -42,7 +42,7 @@ import { spawn, spawnSync } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { WebSocket } from 'ws';
+import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import {
   makeIdentity, signIdentityLink, signAlIdVoucher, signAlIdChange, signAlIdWish,

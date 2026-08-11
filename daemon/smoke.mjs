@@ -8,7 +8,7 @@ import { spawn } from 'child_process';
 import { existsSync, unlinkSync, mkdirSync, rmSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { WebSocket } from 'ws';
+import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

@@ -12,7 +12,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { WebSocket } from 'ws';
+import { WebSocket } from './websocket-client.js';
 import { makeChildIdentity, signChildLink } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

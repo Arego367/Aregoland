@@ -33,7 +33,9 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { WebSocket } from 'ws';
+import { connect as tcpConnect } from 'net';
+import { randomBytes, createHash } from 'crypto';
+import { WebSocket } from './websocket-client.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -133,6 +135,135 @@ function collectMessages(ws, durationMs = 300) {
     setTimeout(() => { ws.off('message', on); resolve(arr); }, durationMs);
   });
 }
+// ── Ein Ziel, das aufhört zu lesen (für den Staudruck-Test) ──────────────────
+// Bewusst ein ROHER TCP-Socket mit von Hand getipptem Handschlag statt eines
+// WebSocket-Clients: Um Staudruck zu messen, muss die Gegenseite AUFHÖREN zu
+// lesen — und genau das kann kein WebSocket-Client von außen, weder der
+// eingebaute noch der frühere `ws` (dort ging es nur über dessen Innerei
+// `_socket`, an die sich ein Test nicht hängen sollte). Mit einem rohen Socket
+// ist `pause()` das, was es verspricht: das Fenster läuft voll, der Server
+// staut, `bufferedAmount` steigt. Der Test misst damit den Server, nicht die
+// Innerei einer Bibliothek.
+
+/** Ein Text-Rahmen vom Client — maskiert, wie RFC 6455 §5.1 es verlangt. */
+function maskedTextFrame(text) {
+  const payload = Buffer.from(text, 'utf8');
+  const mask = randomBytes(4);
+  let header;
+  if (payload.length < 126) {
+    header = Buffer.alloc(2);
+    header[1] = 0x80 | payload.length;
+  } else {
+    header = Buffer.alloc(4);
+    header[1] = 0x80 | 126;
+    header.writeUInt16BE(payload.length, 2);
+  }
+  header[0] = 0x81; // FIN + Text
+  const masked = Buffer.allocUnsafe(payload.length);
+  for (let i = 0; i < payload.length; i += 1) masked[i] = payload[i] ^ mask[i & 3];
+  return Buffer.concat([header, mask, masked]);
+}
+
+/** Vollständige Server-Rahmen (unmaskiert) aus dem Puffer schälen. */
+function readServerFrames(buf) {
+  const texts = [];
+  let at = 0;
+  for (;;) {
+    if (buf.length - at < 2) break;
+    const opcode = buf[at] & 0x0f;
+    let length = buf[at + 1] & 0x7f;
+    let head = 2;
+    if (length === 126) {
+      if (buf.length - at < 4) break;
+      length = buf.readUInt16BE(at + 2);
+      head = 4;
+    } else if (length === 127) {
+      if (buf.length - at < 10) break;
+      length = Number(buf.readBigUInt64BE(at + 2));
+      head = 10;
+    }
+    if (buf.length - at < head + length) break;
+    if (opcode === 0x1) texts.push(buf.subarray(at + head, at + head + length).toString('utf8'));
+    at += head + length;
+  }
+  return { texts, rest: buf.subarray(at) };
+}
+
+/**
+ * Verbindet, meldet sich signiert an und gibt den rohen Socket zurück. Ab dem
+ * `auth_ok` liest der Aufrufer nicht mehr — er pausiert ihn.
+ */
+async function openStuckTarget(wsUrl, deviceId, identity) {
+  const url = new URL(wsUrl);
+  const socket = tcpConnect({ host: url.hostname || '127.0.0.1', port: Number(url.port) });
+  socket.setNoDelay(true);
+  await new Promise((res, rej) => {
+    socket.once('connect', res);
+    socket.once('error', rej);
+  });
+
+  const key = randomBytes(16).toString('base64');
+  socket.write(
+    `GET ${url.pathname || '/'} HTTP/1.1\r\n`
+    + `Host: ${url.host}\r\n`
+    + 'Upgrade: websocket\r\n'
+    + 'Connection: Upgrade\r\n'
+    + `Sec-WebSocket-Key: ${key}\r\n`
+    + 'Sec-WebSocket-Version: 13\r\n\r\n',
+  );
+
+  const ts = Date.now();
+  const signature = await signWithDaemonKey(identity.privateKey, `${deviceId}auth${ts}`);
+  const authFrame = maskedTextFrame(JSON.stringify({
+    type: 'auth', deviceId, publicKeyJwk: identity.publicKeyJwk, signature, timestamp: ts,
+  }));
+
+  return new Promise((res, rej) => {
+    let buf = Buffer.alloc(0);
+    let upgraded = false;
+    const frist = setTimeout(() => rej(new Error('Ziel-Socket: kein auth_ok binnen 5 s')), 5000);
+    const onData = (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      if (!upgraded) {
+        const ende = buf.indexOf('\r\n\r\n');
+        if (ende === -1) return;
+        const kopf = buf.subarray(0, ende).toString('latin1');
+        if (!kopf.startsWith('HTTP/1.1 101')) {
+          clearTimeout(frist);
+          rej(new Error(`Ziel-Socket: kein 101, sondern ${kopf.split('\r\n')[0]}`));
+          return;
+        }
+        // Der Server muss den Schlüssel korrekt beantworten — sonst wäre der
+        // Handschlag nur zufällig durchgegangen.
+        const erwartet = createHash('sha1')
+          .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+        if (!kopf.includes(`Sec-WebSocket-Accept: ${erwartet}`)) {
+          clearTimeout(frist);
+          rej(new Error('Ziel-Socket: Sec-WebSocket-Accept stimmt nicht'));
+          return;
+        }
+        upgraded = true;
+        buf = buf.subarray(ende + 4);
+        socket.write(authFrame);
+      }
+      const { texts, rest } = readServerFrames(buf);
+      buf = rest;
+      for (const text of texts) {
+        let msg;
+        try { msg = JSON.parse(text); } catch { continue; }
+        if (msg.type === 'auth_ok') {
+          clearTimeout(frist);
+          socket.off('data', onData);
+          res(socket);
+          return;
+        }
+      }
+    };
+    socket.on('data', onData);
+    socket.once('error', (err) => { clearTimeout(frist); rej(err); });
+  });
+}
+
 // Signierter authOwner-Handshake: ws offen halten + Session-Token einsammeln.
 async function signedUserAuthCapture(wsUrl, deviceId, identity) {
   const ws = await openWs(wsUrl);
@@ -215,13 +346,13 @@ async function testBackpressure() {
 
     const idT = await generateDaemonIdentity();
     const TARGET = await deriveDeviceId(idT.publicKeyJwk);
-    const { ws: targetWs } = await signedUserAuthCapture(server.wsUrl, TARGET, idT);
+    const targetSocket = await openStuckTarget(server.wsUrl, TARGET, idT);
 
-    // Ziel-Socket auf Client-Seite pausieren: der App-Reader liest nicht mehr,
+    // Ziel-Socket auf Client-Seite pausieren: der Leser liest nicht mehr,
     // die Frames stauen sich → server-seitig steigt bufferedAmount dieses Sockets
     // und bleibt oben (nichts leert ihn), bis er die Grenze reißt.
-    assertTrue(!!targetWs._socket, 'backpressure: target hat einen Socket');
-    targetWs._socket.pause();
+    assertTrue(!targetSocket.destroyed, 'backpressure: Ziel-Socket steht');
+    targetSocket.pause();
 
     // ~800 KB je Body (unter dem 1-MiB-Body-Limit inkl. JSON-Overhead), an das
     // pausierte Ziel senden, bis eine Antwort `delivered:false` meldet = der
@@ -242,7 +373,7 @@ async function testBackpressure() {
     assertTrue(sawDelivered, 'backpressure: mindestens ein Frame wurde zugestellt (Socket anfangs gesund)');
     assertTrue(sawDropped, 'backpressure: der überlaufende Socket bekommt den Frame NICHT mehr (delivered:false)');
 
-    try { targetWs._socket.resume(); } catch {}
+    try { targetSocket.resume(); targetSocket.destroy(); } catch {}
     try { targetWs.terminate(); } catch {}
     console.log('  ✓ Backpressure: voller Ziel-Socket-Puffer → Frame verworfen (delivered:false), kein Weiter-Puffern');
   } catch (err) {

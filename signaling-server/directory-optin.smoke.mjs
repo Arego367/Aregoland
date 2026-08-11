@@ -24,7 +24,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import WebSocket from 'ws';
+import WebSocket from './websocket-client.js';
 import { makeIdentity, signDirectory, signDirectoryRemoval } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;

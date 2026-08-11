@@ -8,7 +8,7 @@
 // die Ablehnung kurzer IDs prüfen, erzeugen die 6-Byte-Form explizit mit
 // `makeIdentity({ idBytes: 6 })`.
 import { webcrypto } from 'crypto';
-import { WebSocket } from 'ws';
+import { WebSocket } from './websocket-client.js';
 
 const { subtle } = webcrypto;
 const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');

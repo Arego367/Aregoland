@@ -15,7 +15,7 @@
 #
 # Bundle-Inhalt (das ist das „fertige Programm", KEIN Quell-Repo):
 #   aregoland-nest/
-#     package.json   — schlanke Nest-Manifest-Datei (nur ws + better-sqlite3)
+#     package.json   — schlanke Nest-Manifest-Datei (nur better-sqlite3)
 #     identity.js    — gemeinsamer ECDSA-Keypair-Code (aus daemon/)
 #     nest/*.js      — der Nest-Daemon
 # Die Laufzeit-Bibliotheken holt der Installer auf dem Zielserver per `npm install`
@@ -38,6 +38,10 @@ mkdir -p "$BUNDLE_ROOT/nest"
 
 # Gemeinsamer Identitäts-Code (eine Ebene über nest/, via ../identity.js importiert).
 cp "$REPO/daemon/identity.js" "$BUNDLE_ROOT/identity.js"
+# WebSocket-Client (991c): Eigenbau auf Nodes eingebautem WebSocket — liegt
+# neben identity.js, weil nest/account-pairing.js ihn als ../websocket-client.js
+# zieht. Fehlt er, startet das Nest gar nicht (ERR_MODULE_NOT_FOUND).
+cp "$REPO/daemon/websocket-client.js" "$BUNDLE_ROOT/websocket-client.js"
 
 # Nest-Laufzeit-Dateien (Installer/README/Tests bleiben draußen — die gehören
 # nicht ins ausgelieferte Programm).
@@ -48,7 +52,8 @@ for f in \
   cp "$NEST/$f" "$BUNDLE_ROOT/nest/$f"
 done
 
-# Schlanke Bundle-Manifest-Datei — nur die zwei Laufzeit-Bibliotheken des Nests.
+# Schlanke Bundle-Manifest-Datei — die EINE Laufzeit-Bibliothek des Nests
+# (WebSocket bringt Node seit Fassung 22 selbst mit, 991c).
 cat > "$BUNDLE_ROOT/package.json" <<'JSON'
 {
   "name": "aregoland-nest",
@@ -60,8 +65,7 @@ cat > "$BUNDLE_ROOT/package.json" <<'JSON'
     "start": "node nest/index.js"
   },
   "dependencies": {
-    "better-sqlite3": "^11.3.0",
-    "ws": "^8.18.0"
+    "better-sqlite3": "^11.3.0"
   }
 }
 JSON
