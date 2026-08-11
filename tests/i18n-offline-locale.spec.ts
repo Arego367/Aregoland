@@ -169,8 +169,11 @@ test('Eine nie geladene Sprache ohne Netz: die App bleibt, wo sie war', async ({
   expect(ergebnis.dokument).toBe('de');
   expect(ergebnis.text).toBe('App Einstellungen');
   // Und der Erst-Start-Wortschatz steht bereit, damit die Oberfläche sagen kann,
-  // was los ist.
-  expect(ergebnis.erstStart).toContain('internet');
+  // was los ist — seit 1056aa in der Sprache der App (hier Deutsch) statt
+  // pauschal englisch. Sonst stünde der Hinweis dem Menschen in einer fremden
+  // Sprache da, und die Sprachausgabe läse ihn mit falscher Stimme vor (R5).
+  expect(ergebnis.erstStart).toContain('Verbinde dich mit dem Internet');
+  expect(ergebnis.erstStart).not.toContain('connect to the internet');
 
   // Gegenprobe zum Notbehelf: ein Schlüssel, den es NIRGENDS gibt, kommt als
   // lesbarer Text zurück und nie als roher Name (R5).

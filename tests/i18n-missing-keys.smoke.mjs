@@ -88,8 +88,14 @@ const schluessel = blaetter(JSON.parse(readFileSync(path.join(root, "src/i18n/lo
 // liegen NICHT in einer Sprachdatei, sondern fest im Bündel — vor der ersten
 // Sprachwahl ist keine Sprachdatei geladen, und ohne sie wäre die Sprachwahl
 // unbeschriftet. Sie treffen also genauso wie ein Schlüssel aus `de.json`.
-const { BOOT_STRINGS } = await import("../src/i18n/boot-strings.ts");
-blaetter(BOOT_STRINGS, "", schluessel);
+// Seit 1056aa liegt der Wortschatz in allen 27 Sprachen, `BOOT_STRINGS` ist
+// also nach Sprachcode geordnet. Direkt durchgeblättert ergäbe das `ar.retry`
+// statt `boot.retry` — die Schlüssel, um die es hier geht, wären gar nicht
+// dabei. Darum über `bootTree`, das den Baum unter `boot.` aufspannt. Welche
+// Sprache, ist egal: geprüft werden Schlüsselnamen, und die sind in allen 27
+// dieselben (das sichert i18n-lazy-locales.smoke.mjs ab).
+const { bootTree } = await import("../src/i18n/boot-strings.ts");
+blaetter(bootTree("de"), "", schluessel);
 
 function trifft(key) {
   if (schluessel.has(key)) return true;
