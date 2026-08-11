@@ -947,7 +947,7 @@ export default function SpaceCloudTab({
     try {
       // 548f: Entscheidung client-direkt — Status-Update + (bei accept) Löschung
       // der Haus-Kopie wandern über die Haus-Sync, kein Server.
-      decideSpaceCloudFileDeleteRequest(
+      await decideSpaceCloudFileDeleteRequest(
         actorDeviceId, spaceId, decideTarget.id, decision, decideReason.trim(),
       );
       setDecideTarget(null);

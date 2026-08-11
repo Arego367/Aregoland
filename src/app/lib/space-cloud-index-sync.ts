@@ -48,9 +48,13 @@ import {
   clearTombstone,
   isResurrection,
   exportTombstones,
-  mergeTombstones,
   type TombstoneBundle,
 } from "@/app/lib/device-sync-tombstones";
+import {
+  createSpaceIndexDeleteProof,
+  verifySpaceIndexDeleteProof,
+  type SpaceIndexDeleteProof,
+} from "@/app/lib/space-cloud-index-delete-signature";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -209,8 +213,10 @@ interface SpaceCloudIndexOpMessage {
   record_kind: SpaceIndexKind;
   /** Bei add/update gesetzt; bei remove leer. */
   record?: SpaceIndexRecord;
-  /** Bei remove gesetzt. */
+  /** Bei remove gesetzt (Bestands-Form; für sich allein nicht mehr annehmbar). */
   record_id?: string;
+  /** 944b: Bei remove der unterschriebene Lösch-Nachweis — ohne ihn passiert nichts. */
+  deletion?: SpaceIndexDeleteProof;
   ts: string;
 }
 
@@ -228,7 +234,14 @@ interface SpaceCloudIndexSnapshotMessage {
   op: 'snapshot';
   space_id: string;
   records: SpaceIndexSnapshotRecords;
+  /**
+   * Unsignierte Lösch-Notizen. Werden nur noch MITGESCHICKT, damit Geräte vor
+   * 944b Löschungen weiterhin mitbekommen — beim Empfang nimmt sie hier niemand
+   * mehr an (sie sind frei erfindbar, siehe `deletions`).
+   */
   tombstones: TombstoneBundle;
+  /** 944b: die unterschriebenen Lösch-Nachweise dieses Hauses. */
+  deletions?: SpaceIndexDeleteProof[];
   ts: string;
 }
 
@@ -379,42 +392,143 @@ export function saveAndBroadcastSpaceRecord(
   });
 }
 
-/** User-Action: einen Record lokal entfernen UND die Löschung an die Mitglieder pushen. */
-export function removeAndBroadcastSpaceRecord(
+// ── Lösch-Archiv (944b) ───────────────────────────────────────────────────────
+//
+// Die unterschriebenen Lösch-Nachweise, die wir selbst ausgestellt oder als
+// gültig übernommen haben. Sie sind der Ersatz für die frei erfindbare
+// Lösch-Notiz auf dem Draht: nur mit einem solchen Nachweis wandert eine
+// Löschung zu einem Mitglied, das gerade offline war (Schnappschuss).
+
+const DELETIONS_KEY = 'aregoland_space_index_deletions';
+
+/**
+ * Obergrenze des Archivs (neueste zuerst) — wie beim Entzugs-Archiv der
+ * Raum-Rechte (898). Länger als die 180 Tage der Lösch-Notizen muss ein Nachweis
+ * nicht überleben: danach kann kein so alter Datensatz mehr auftauchen. Läuft
+ * ein sehr betriebsames Haus über den Deckel, fällt der ÄLTESTE Nachweis aus dem
+ * Archiv — die Löschung selbst bleibt lokal bestehen (Lösch-Notiz), nur das
+ * Weiterreichen an ein lange offline gewesenes Gerät entfällt.
+ */
+const MAX_DELETIONS = 500;
+const DELETION_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+
+function readDeletions(): SpaceIndexDeleteProof[] {
+  return safeRead<SpaceIndexDeleteProof>(DELETIONS_KEY);
+}
+
+/** Nachweis ins Archiv legen (neueste zuerst, je Eintrag nur der jüngste). */
+function storeDeletionProof(proof: SpaceIndexDeleteProof): void {
+  const at = Date.parse(proof.deleted_at) || 0;
+  const sameRecord = (p: SpaceIndexDeleteProof) =>
+    p.space_id === proof.space_id && p.record_kind === proof.record_kind && p.record_id === proof.record_id;
+  const existing = readDeletions();
+  if (existing.some((p) => sameRecord(p) && (Date.parse(p.deleted_at) || 0) >= at)) return;
+  const cutoff = Date.now() - DELETION_RETENTION_MS;
+  const kept = [proof, ...existing.filter((p) => !sameRecord(p))]
+    .filter((p) => (Date.parse(p.deleted_at) || 0) >= cutoff)
+    .sort((a, b) => (Date.parse(b.deleted_at) || 0) - (Date.parse(a.deleted_at) || 0))
+    .slice(0, MAX_DELETIONS);
+  safeWrite(DELETIONS_KEY, kept);
+}
+
+/** Die archivierten Lösch-Nachweise eines Hauses (für den Schnappschuss). */
+function deletionsForSpace(spaceId: string): SpaceIndexDeleteProof[] {
+  return readDeletions().filter((p) => p.space_id === spaceId);
+}
+
+/**
+ * User-Action: einen Record lokal entfernen UND die Löschung an die Mitglieder
+ * pushen. Die Löschung trägt seit 944b einen unterschriebenen Nachweis (Konto-
+ * Schlüssel-Kette) — ohne ihn nimmt sie kein anderes Gerät mehr an.
+ *
+ * Kommt kein Nachweis zustande (kein Konto-Schlüssel/keine Beglaubigung), wird
+ * die Löschung trotzdem LOKAL vollzogen: die Bytes sind beim Anbieter dann schon
+ * weg, ein Index-Eintrag ins Leere wäre der schlimmere Zustand. Sie wandert nur
+ * nicht — anders als bei den Raum-Rechten (898), wo eine nicht-wandernde
+ * Änderung eine Rechte-Lage vortäuschen würde, die es nicht gibt.
+ */
+export async function removeAndBroadcastSpaceRecord(
   kind: SpaceIndexKind,
   spaceId: string,
   id: string,
-): void {
-  // 370: lokale Löschung hinterlässt eine Lösch-Notiz, sonst belebt ein späterer
-  // Schnappschuss eines anderen Mitglieds den Eintrag wieder.
-  markTombstone(STORE[kind].pot, id);
-  internalRemoveSpaceRecord(kind, id);
+): Promise<void> {
+  const deletedAt = nowIso();
+  const at = Date.parse(deletedAt) || Date.now();
+  // Den Bereich VOR dem Entfernen auflösen — danach ist der Eintrag weg und die
+  // Ordner-Kette nicht mehr zu laufen. Lazy geladen, weil `space-room-cloud`
+  // seinerseits aus DIESEM Modul liest (Import-Ring).
+  let roomId: string | null = null;
+  try {
+    const { resolveRoomForIndexRecord } = await import("@/app/lib/space-room-cloud");
+    roomId = resolveRoomForIndexRecord(spaceId, kind, id).roomId;
+  } catch { /* Bereich nicht auflösbar → als „kein Raum" unterschreiben */ }
+  const deletion = await createSpaceIndexDeleteProof({ spaceId, kind, recordId: id, roomId, deletedAt });
+  // 370: die lokale Löschung hinterlässt eine Lösch-Notiz, sonst belebt ein
+  // späterer Schnappschuss eines anderen Mitglieds den Eintrag wieder.
+  internalRemoveSpaceRecord(kind, id, at);
+  if (deletion) storeDeletionProof(deletion);
   broadcastToSpace(spaceId, {
     kind: 'space-cloud-index',
     op: 'remove',
     space_id: spaceId,
     record_kind: kind,
     record_id: id,
-    ts: nowIso(),
+    ...(deletion ? { deletion } : {}),
+    ts: deletedAt,
   });
 }
 
 // ── Schnappschuss (Catch-up beim Haus-Öffnen / Beitritt) ──────────────────────
 
-/** Pro-Haus-Schnappschuss aus dem lokalen Index bauen (alle Arten + Lösch-Notizen). */
-function buildSpaceSnapshot(spaceId: string): SpaceCloudIndexSnapshotMessage {
-  const records: SpaceIndexSnapshotRecords = {};
-  for (const kind of SPACE_INDEX_KINDS) {
-    records[kind] = readSpaceRecords(kind, spaceId);
+/**
+ * Byte-Budget je Schnappschuss-Nachricht (roh, vor Base64 + Envelope). Der
+ * Haus-Sync nimmt höchstens 1 MiB Body an (`SPACE_SYNC_MAX_BODY_BYTES`) — ein
+ * ungeteilter Schnappschuss eines großen Hauses reißt das Limit und geht STILL
+ * verloren. Mit den Lösch-Nachweisen (je ~1 KB) gilt das erst recht, darum wie
+ * bei den Raum-Rechten (898) in mehrere Nachrichten geteilt.
+ */
+const SNAPSHOT_BUDGET_BYTES = 300_000;
+
+function chunkBySize<T>(items: readonly T[], budget: number): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [];
+  let size = 0;
+  for (const item of items) {
+    const s = JSON.stringify(item)?.length ?? 0;
+    if (cur.length > 0 && size + s > budget) { out.push(cur); cur = []; size = 0; }
+    cur.push(item);
+    size += s;
   }
-  return {
-    kind: 'space-cloud-index',
-    op: 'snapshot',
-    space_id: spaceId,
-    records,
-    tombstones: exportTombstones(ALL_POTS),
-    ts: nowIso(),
-  };
+  if (cur.length > 0) out.push(cur);
+  return out;
+}
+
+/**
+ * Pro-Haus-Schnappschuss als Folge von Nachrichten: erst die unterschriebenen
+ * Lösch-Nachweise, dann die Datensätze (je Record-Art gestückelt). Jede
+ * Teil-Nachricht ist für sich gültig und mergebar — die Reihenfolge ist
+ * unerheblich, weil beide Seiten den Zeit-Anker vergleichen (Lösch-Notiz gegen
+ * `updatedAt`). Die unsignierten Lösch-Notizen hängen an der ERSTEN Nachricht
+ * und sind reine Rücksicht auf Geräte vor 944b.
+ */
+function buildSpaceSnapshots(spaceId: string): SpaceCloudIndexSnapshotMessage[] {
+  const head = { kind: 'space-cloud-index' as const, op: 'snapshot' as const, space_id: spaceId };
+  const out: SpaceCloudIndexSnapshotMessage[] = [];
+  for (const deletions of chunkBySize(deletionsForSpace(spaceId), SNAPSHOT_BUDGET_BYTES)) {
+    out.push({ ...head, records: {}, tombstones: {}, deletions, ts: nowIso() });
+  }
+  for (const kind of SPACE_INDEX_KINDS) {
+    const items = readSpaceRecords(kind, spaceId);
+    if (items.length === 0) continue;
+    for (const chunk of chunkBySize(items, SNAPSHOT_BUDGET_BYTES)) {
+      const records: SpaceIndexSnapshotRecords = {};
+      records[kind] = chunk;
+      out.push({ ...head, records, tombstones: {}, deletions: [], ts: nowIso() });
+    }
+  }
+  if (out.length === 0) out.push({ ...head, records: {}, tombstones: {}, deletions: [], ts: nowIso() });
+  out[0].tombstones = exportTombstones(ALL_POTS);
+  return out;
 }
 
 /** 370: lokale Einträge entfernen, die fremde Lösch-Notizen verdecken (kein Re-Broadcast). */
@@ -450,15 +564,57 @@ export function requestSpaceCloudIndex(spaceId: string): void {
 // ── Empfangs-Verarbeitung (aufgerufen aus use-inbox-listener) ─────────────────
 
 /**
+ * 944b — das Empfangs-Gate für EINE Löschung: sie zählt nur, wenn ihr Nachweis
+ * die Unterschrift trägt UND der Unterzeichner in dem betroffenen Bereich
+ * löschen durfte. Beides wird lokal entschieden: die Unterschrift über die
+ * Konto-Schlüssel-Kette, die Berechtigung über die eigene (seit 898 selbst
+ * signierte) Rechte-Lage.
+ *
+ * Angewandt heißt: Lösch-Notiz auf den SIGNIERTEN Zeitpunkt + Eintrag weg +
+ * Nachweis ins Archiv (damit wir die Löschung selbst weiterreichen können).
+ */
+async function applyVerifiedDeletion(
+  proof: SpaceIndexDeleteProof | undefined,
+  spaceId: string,
+  now: number,
+): Promise<boolean> {
+  if (!proof || typeof proof !== 'object') return false;
+  if (!isKnownKind(proof.record_kind)) return false;
+  if (!(await verifySpaceIndexDeleteProof(proof, { spaceId, now }))) return false;
+  const at = Date.parse(proof.deleted_at) || now;
+  // Lazy geladen — `space-room-cloud` liest seinerseits aus DIESEM Modul.
+  const { mayDeviceDeleteIndexRecord } = await import("@/app/lib/space-room-cloud");
+  const allowed = mayDeviceDeleteIndexRecord({
+    spaceId,
+    kind: proof.record_kind,
+    recordId: proof.record_id,
+    claimedRoomId: proof.room_id,
+    signerDeviceId: proof.signer_id,
+    at,
+  });
+  if (!allowed) return false;
+  // Gegenrichtung zum Replay-Schutz: liegt bei uns ein NEUERER Datensatz (der
+  // Eintrag wurde nach der Löschung neu angelegt), darf ein — echt signierter,
+  // aber alter — Nachweis ihn nicht abräumen.
+  const local = readSpaceRecord(proof.record_kind, proof.record_id);
+  if (local && ts(local.updatedAt) > at) return true;
+  internalRemoveSpaceRecord(proof.record_kind, proof.record_id, at);
+  storeDeletionProof(proof);
+  return true;
+}
+
+/**
  * Eine über die Haus-Sync eingetroffene Index-Nachricht verarbeiten:
  *  - add/update → LWW-Merge in die lokale Ablage
- *  - remove     → lokale Löschung + Lösch-Notiz
- *  - request    → mit einem Schnappschuss des Hauses an den Anfrager antworten
- *  - snapshot   → fremde Lösch-Notizen (nur für die eigenen Töpfe, 944a) +
- *                 Records per LWW mergen, verdeckte lokale Einträge entfernen
+ *  - remove     → nur mit gültigem Lösch-Nachweis (944b): Löschung + Lösch-Notiz
+ *  - request    → mit dem eigenen Schnappschuss an den Anfrager antworten
+ *  - snapshot   → erst die Lösch-Nachweise, dann die Records per LWW mergen,
+ *                 verdeckte lokale Einträge entfernen. Die unsignierten
+ *                 Lösch-Notizen des Pakets werden NICHT übernommen (944b).
  */
 export async function applyIncomingSpaceCloudIndex(message: SpaceCloudIndexMessage): Promise<void> {
   if (!message || !message.space_id) return;
+  const now = Date.now();
   switch (message.op) {
     case 'add':
     case 'update': {
@@ -467,28 +623,31 @@ export async function applyIncomingSpaceCloudIndex(message: SpaceCloudIndexMessa
       break;
     }
     case 'remove': {
-      if (!isKnownKind(message.record_kind)) return;
-      if (message.record_id) {
-        internalRemoveSpaceRecord(message.record_kind, message.record_id, Date.parse(message.ts) || Date.now());
-      }
+      // Ohne gültigen Nachweis passiert NICHTS — die frühere Bestands-Form
+      // (nur `record_id`) ist für sich allein nicht mehr annehmbar, sonst wäre
+      // die Unterschrift wertlos.
+      await applyVerifiedDeletion(message.deletion, message.space_id, now);
       break;
     }
     case 'request': {
       // Mit dem eigenen Schnappschuss direkt an den Anfrager antworten.
       const target = message.requester_id;
       if (target && target !== (loadIdentity()?.deviceId ?? '')) {
-        sendSpaceSync(target, buildSpaceSnapshot(message.space_id)).catch(() => {});
+        for (const snap of buildSpaceSnapshots(message.space_id)) {
+          await sendSpaceSync(target, snap).catch(() => {});
+        }
       }
       break;
     }
     case 'snapshot': {
-      // 944a: Lösch-Notizen NUR für die eigenen Töpfe des Wolke-Index. Das
-      // Bündel ist nach Topf gegliedert und der Absender schreibt die
-      // Topf-Namen selbst — ohne diese Grenze könnte jedes Haus-Mitglied über
-      // einen Wolke-Schnappschuss in FREMDEN Bereichen (Kalender, Aufgaben)
-      // löschen lassen. Die erlaubten Töpfe stehen fest in `ALL_POTS`, sie
-      // kommen nie aus dem Paket.
-      mergeTombstones(message.tombstones, ALL_POTS);
+      // Erst die Löschungen (setzen die Lösch-Notizen), dann die Datensätze — so
+      // kann ein im selben Schnappschuss mitgeschickter alter Datensatz einen
+      // gelöschten Eintrag nicht wiederbeleben. Das Ergebnis hängt NICHT an
+      // dieser Reihenfolge (beide Seiten vergleichen den Zeit-Anker), sie ist
+      // die zweite Sicherung.
+      for (const proof of Array.isArray(message.deletions) ? message.deletions : []) {
+        await applyVerifiedDeletion(proof, message.space_id, now);
+      }
       const records: SpaceIndexSnapshotRecords =
         message.records && typeof message.records === 'object' ? message.records : {};
       for (const kind of SPACE_INDEX_KINDS) {

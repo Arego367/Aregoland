@@ -552,25 +552,37 @@ SMOKE_TESTS=(
   tests/space-cloud-rejoin-key.smoke.mjs
   tests/space-cloud-upload-path.smoke.mjs
   tests/space-cloud-index-sync.smoke.mjs
-  # HAUS-WOLKE-INDEX — TOPF-GRENZE der Loesch-Notizen (944a). Der Schnappschuss
-  # traegt sein Loesch-Notiz-Buendel nach TOEPFEN gegliedert, und die Topf-Namen
-  # schreibt der ABSENDER. `mergeTombstones` uebernahm jeden davon: ein
-  # Haus-Mitglied konnte in einen Wolke-Schnappschuss Notizen fuer `cal_event`
-  # oder `tasks` legen und beim Empfaenger raeumte `pruneTombstoned` danach in
-  # einem voellig FREMDEN Modul auf. Das faellt still aus — beim Betroffenen
-  # fehlen Termine/Aufgaben ohne jede Meldung, und nichts im Wolke-Modul sieht
-  # danach kaputt aus. Der Test faehrt den ECHTEN Modul-Code
-  # (space-cloud-index-sync.ts + device-sync-tombstones.ts): Fremd-Topf-Notiz
-  # verworfen (auch im gemischten Paket), eigene Notiz kommt weiter durch und
-  # verdeckt den lokalen Eintrag (370 bleibt heil), Records mergen weiter per
-  # LWW, die Record-Art aus dem Paket waehlt den Topf nicht frei, und der
-  # Abgleich zwischen den EIGENEN Geraeten bleibt ungefiltert (sonst braeche der
-  # Geraete-Sync mit).
+  # HAUS-WOLKE-INDEX — LOESCHEN (944). Eine Loeschung im Wolke-Index reiste als
+  # blosse Loesch-Notiz: eine Zahl in einem Buendel, das jeder frei erfinden
+  # kann. Der Empfaenger uebernahm sie ungeprueft und raeumte danach auf. Zwei
+  # Loecher in einem — das Buendel ist nach TOEPFEN gegliedert, ein
+  # Wolke-Schnappschuss konnte also auch in Kalender/Aufgaben loeschen lassen
+  # (944a), und im eigenen Topf prueft niemand, ob der Absender dort ueberhaupt
+  # loeschen darf (944b). Beides faellt still aus: beim Betroffenen fehlen
+  # Dateien/Termine ohne jede Meldung, und nichts sieht danach kaputt aus.
+  # Der Test faehrt den ECHTEN Modul-Code mit echter Krypto
+  # (space-cloud-index-sync.ts, space-cloud-index-delete-signature.ts,
+  # space-room-cloud.ts, device-sync-tombstones.ts): Fremd-Topf-Notizen nie
+  # uebernommen; eine unsignierte Notiz loescht NICHTS mehr; mit Nachweis
+  # greifen Gruender, Bevollmaechtigter und ein Mitglied MIT dem Haekchen
+  # „loeschen", ein Mitglied OHNE es und ein Nicht-Mitglied nicht; Schlagwort/
+  # Ordner/Haus-Einstellung erben den richtigen Bereich; abgeschriebener,
+  # untergeschobener, vorausdatierter und raum-gewaschener Nachweis fallen weg;
+  # ein alter Schnappschuss belebt eine berechtigte Loeschung nicht wieder und
+  # ein alter Nachweis raeumt eine neuere Wieder-Anlage nicht ab; der Nachweis
+  # landet im Archiv (nur so erreicht die Loeschung ein lange offline gewesenes
+  # Mitglied), ein verworfener NICHT; der Abgleich zwischen den EIGENEN
+  # Geraeten bleibt ungefiltert (sonst braeche der Geraete-Sync mit).
   # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
-  # rot): Topf-Filter in `mergeTombstones` raus -> 5 rot; `isKnownKind`-Pruefung
-  # raus -> 3 rot (`STORE['cal_event'].pot` wirft und verschluckt die ganze
-  # Nachricht); Array-Pruefung der Nutzlast raus -> 1 rot; Objekt-Pruefung je
-  # Zeile raus -> 3 rot. Ohne Browser (~0,5 s), deterministisch.
+  # rot): Berechtigungs-Pruefung raus -> 9 rot; Unterschrift ungeprueft -> 3
+  # rot; unsignierte Notizen wieder uebernehmen -> 6 rot; remove in
+  # Bestands-Form wieder anwenden -> 15 rot; Replay-Schutz raus -> 1 rot;
+  # behaupteter Raum schlaegt die lokale Aufloesung -> 1 rot;
+  # Mitgliedschafts-Pruefung raus -> 1 rot; Zukunfts-Grenze raus -> 1 rot;
+  # settings-Sperre raus -> 1 rot; Topf-Filter raus -> 5 rot;
+  # `isKnownKind`-Pruefung raus -> 3 rot; Array-/Objekt-Pruefung der Nutzlast
+  # raus -> 1 bzw. 3 rot; Datei-Id nicht mehr aus dem Schlagwort-Schluessel
+  # gelesen -> 1 rot. Ohne Browser (~0,6 s), deterministisch.
   tests/space-cloud-index-tombstones.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs

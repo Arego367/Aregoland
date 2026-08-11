@@ -480,30 +480,30 @@ export async function deleteSpaceFolder(
   // A6b (524cs): index-only — den Ordner-Teilbaum (Ordner + enthaltene Dateien
   // samt Tags/Versionen, rekursiv) lokal entfernen + Löschungen an die Mitglieder
   // pushen (kein Server: DELETE /space-cloud-folder ist gedroppt).
-  removeSpaceFolderSubtreeFromIndex(spaceId, folderId);
+  await removeSpaceFolderSubtreeFromIndex(spaceId, folderId);
 }
 
 /** Entfernt einen Ordner samt Unterordnern, Dateien, Tags und Versionen aus dem
  *  lokalen Index und broadcastet jede Löschung (524a A5). */
-function removeSpaceFolderSubtreeFromIndex(spaceId: string, folderId: string): void {
+async function removeSpaceFolderSubtreeFromIndex(spaceId: string, folderId: string): Promise<void> {
   const folders = readSpaceRecords<SpaceIndexFolderRecord>('folder', spaceId);
   const childFolders = folders.filter((f) => f.parentFolderId === folderId);
-  for (const child of childFolders) removeSpaceFolderSubtreeFromIndex(spaceId, child.id);
+  for (const child of childFolders) await removeSpaceFolderSubtreeFromIndex(spaceId, child.id);
   for (const file of readSpaceRecords<SpaceIndexFileRecord>('file', spaceId).filter((f) => f.folderId === folderId)) {
-    removeSpaceFileFromIndex(spaceId, file.id);
+    await removeSpaceFileFromIndex(spaceId, file.id);
   }
-  removeAndBroadcastSpaceRecord('folder', spaceId, folderId);
+  await removeAndBroadcastSpaceRecord('folder', spaceId, folderId);
 }
 
 /** Entfernt eine Datei samt Tags und Versionen aus dem lokalen Index (Broadcast). */
-function removeSpaceFileFromIndex(spaceId: string, fileId: string): void {
+async function removeSpaceFileFromIndex(spaceId: string, fileId: string): Promise<void> {
   for (const t of readSpaceRecords<SpaceIndexFileTagRecord>('fileTag', spaceId).filter((t) => t.fileId === fileId)) {
-    removeAndBroadcastSpaceRecord('fileTag', spaceId, t.id);
+    await removeAndBroadcastSpaceRecord('fileTag', spaceId, t.id);
   }
   for (const v of readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', spaceId).filter((v) => v.fileId === fileId)) {
-    removeAndBroadcastSpaceRecord('fileVersion', spaceId, v.id);
+    await removeAndBroadcastSpaceRecord('fileVersion', spaceId, v.id);
   }
-  removeAndBroadcastSpaceRecord('file', spaceId, fileId);
+  await removeAndBroadcastSpaceRecord('file', spaceId, fileId);
 }
 
 export interface SpaceUploadCandidate {
@@ -687,7 +687,7 @@ export async function removeSpaceFileTag(
   if (!trimmed) throw new Error('removeSpaceFileTag: empty tag');
   // 524a A6a: kein Server-DELETE mehr — Tag-Record nur lokal entfernen + Lösch-
   // Notiz an die Mitglieder broadcasten (Haus-Sync, A5).
-  removeAndBroadcastSpaceRecord('fileTag', spaceId, `${fileId}:${trimmed}`);
+  await removeAndBroadcastSpaceRecord('fileTag', spaceId, `${fileId}:${trimmed}`);
   return spaceTagsForFile(spaceId, fileId);
 }
 
@@ -811,13 +811,13 @@ export function listSpaceCloudFileDeleteRequests(
  * LWW-Stempel desselben Records (bleibt als Audit erhalten). Bei `accept` löscht
  * das Haus seine eigene Kopie der Datei (samt Tags/Versionen) aus dem Index.
  */
-export function decideSpaceCloudFileDeleteRequest(
+export async function decideSpaceCloudFileDeleteRequest(
   actor: string,
   spaceId: string,
   requestId: string,
   decision: 'accept' | 'reject',
   reason: string,
-): { decision: string; status: string } {
+): Promise<{ decision: string; status: string }> {
   const rec = readSpaceRecord<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', requestId);
   if (!rec || rec.spaceId !== spaceId) {
     throw new Error('decideSpaceCloudFileDeleteRequest: request_not_found');
@@ -831,7 +831,7 @@ export function decideSpaceCloudFileDeleteRequest(
     decidedReason: (reason || '').slice(0, 500),
   }));
   if (decision === 'accept') {
-    removeSpaceFileFromIndex(spaceId, rec.spaceFileId);
+    await removeSpaceFileFromIndex(spaceId, rec.spaceFileId);
   }
   return { decision, status };
 }
@@ -1331,7 +1331,7 @@ export async function purgeSpaceFile(
     // adapter.delete toleriert 404 (= schon weg). Bei echtem Fehler propagieren
     // wir — der Index-Record bleibt, ein Retry wiederholt alles.
     for (const key of keys) await adapter.delete(key);
-    removeSpaceFileFromIndex(spaceId, fileId);
+    await removeSpaceFileFromIndex(spaceId, fileId);
     return;
   }
   const timestamp = Date.now();
@@ -1348,7 +1348,7 @@ export async function purgeSpaceFile(
     }),
   });
   await jsonOrThrow(res, 'purgeSpaceFile');
-  removeSpaceFileFromIndex(spaceId, fileId); // 524a A5: endgültig aus dem Index
+  await removeSpaceFileFromIndex(spaceId, fileId); // 524a A5: endgültig aus dem Index
 }
 
 export async function emptySpaceTrash(
@@ -1613,7 +1613,7 @@ export async function restoreSpaceFileVersion(
         mlsEpoch: versionRec.mlsEpoch,
         folderKeyId: versionRec.folderKeyId,
       });
-      removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
+      await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
     }
     const updated = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
     if (!updated) throw new Error('file_not_found');
@@ -1672,7 +1672,7 @@ export async function deleteSpaceFileVersion(
       : null;
     if (!adapter) throw new Error('delete_version_secret_missing');
     await adapter.delete(versionRec.storageKey);
-    removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
+    await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId);
     return;
   }
   const timestamp = Date.now();
@@ -1692,7 +1692,7 @@ export async function deleteSpaceFileVersion(
     },
   );
   await jsonOrThrow(res, 'deleteSpaceFileVersion');
-  removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId); // 524a A5
+  await removeAndBroadcastSpaceRecord('fileVersion', spaceId, versionId); // 524a A5
 }
 
 export async function setSpaceFileRetention(

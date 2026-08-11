@@ -29,8 +29,22 @@
 
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces, saveSpaces, type Room } from "@/app/lib/spaces-domain";
-import { readSpaceRecords, type SpaceIndexFolderRecord } from "@/app/lib/space-cloud-index-sync";
+import {
+  readSpaceRecord,
+  readSpaceRecords,
+  type SpaceIndexFileRecord,
+  type SpaceIndexFileTagRecord,
+  type SpaceIndexFileVersionRecord,
+  type SpaceIndexFileDeleteRequestRecord,
+  type SpaceIndexFolderRecord,
+  type SpaceIndexKind,
+} from "@/app/lib/space-cloud-index-sync";
 import { listBridgeDeviceIds } from "@/app/lib/space-cloud-folder-secret-sync";
+import {
+  CAP_ASSIGN_ROOM_RIGHTS,
+  delegationAllowsAt,
+  type RoleDelegation,
+} from "@/app/lib/space-role-signature";
 import {
   getMemberRoomRights,
   type RoomCloudOp,
@@ -179,6 +193,127 @@ export function mayMemberOperateOnFolder(
   requesterDeviceId?: string | null,
 ): boolean {
   return evaluateRoomCloudAccess(spaceId, folderId, op, requesterDeviceId).allowed;
+}
+
+// ── 3) Wer darf einen Index-Eintrag löschen (944b) ────────────────────────────
+//
+// Der Wolke-INDEX (Ordner/Dateien/Versionen/Schlagwörter …) gleicht sich P2P
+// zwischen den Mitgliedern ab. Eine eingehende Löschung trägt seit 944b einen
+// unterschriebenen Nachweis (`space-cloud-index-delete-signature.ts`) — er sagt,
+// WER gelöscht hat. Ob dieses Gerät das durfte, entscheidet jeder Empfänger
+// selbst, und zwar mit derselben Rechte-Lage, die auch die Brücke durchsetzt:
+// Gründer/Bevollmächtigte immer, sonst das raum-gebundene Häkchen „löschen".
+
+/** Wo ein Index-Eintrag liegt. `known:false` = wir kennen den Eintrag (nicht mehr). */
+export interface IndexRecordArea {
+  known: boolean;
+  roomId: string | null;
+}
+
+/**
+ * Zu welchem Raum gehört ein Index-Eintrag? Aufgelöst über den LOKALEN Index:
+ * Version/Schlagwort/Lösch-Antrag hängen an ihrer Datei, die Datei an ihrem
+ * Ordner, der Ordner an der Ordner-Eltern-Kette ({@link resolveRoomForFolder}).
+ * Kennen wir den Eintrag nicht, kommt `known:false` zurück — dann kann der
+ * Aufrufer nur noch dem Nachweis glauben, was dort steht.
+ */
+export function resolveRoomForIndexRecord(
+  spaceId: string,
+  kind: SpaceIndexKind,
+  recordId: string,
+): IndexRecordArea {
+  const areaOfFile = (fileId: string | undefined): IndexRecordArea => {
+    if (!fileId) return { known: false, roomId: null };
+    const file = readSpaceRecord<SpaceIndexFileRecord>('file', fileId);
+    if (!file || file.spaceId !== spaceId) return { known: false, roomId: null };
+    return { known: true, roomId: resolveRoomForFolder(spaceId, file.folderId) };
+  };
+  switch (kind) {
+    case 'folder': {
+      const folder = readSpaceRecord<SpaceIndexFolderRecord>('folder', recordId);
+      const isRoomFolder = (loadSpaces().find((s) => s.id === spaceId)?.rooms ?? [])
+        .some((r) => r.cloudFolderId === recordId);
+      if (!folder && !isRoomFolder) return { known: false, roomId: null };
+      if (folder && folder.spaceId !== spaceId) return { known: false, roomId: null };
+      return { known: true, roomId: resolveRoomForFolder(spaceId, recordId) };
+    }
+    case 'file': {
+      const file = readSpaceRecord<SpaceIndexFileRecord>('file', recordId);
+      if (!file || file.spaceId !== spaceId) return { known: false, roomId: null };
+      return { known: true, roomId: resolveRoomForFolder(spaceId, file.folderId) };
+    }
+    case 'fileVersion':
+      return areaOfFile(readSpaceRecord<SpaceIndexFileVersionRecord>('fileVersion', recordId)?.fileId);
+    case 'fileTag':
+      // id = `${fileId}:${tag}` — die Datei steht auch dann noch im Schlüssel,
+      // wenn der Schlagwort-Datensatz selbst schon weg ist. Getrennt wird am
+      // ERSTEN Doppelpunkt: die Datei-Id ist eine UUID ohne, ein Schlagwort darf
+      // welche enthalten.
+      return areaOfFile(
+        readSpaceRecord<SpaceIndexFileTagRecord>('fileTag', recordId)?.fileId
+        ?? (recordId.includes(':') ? recordId.slice(0, recordId.indexOf(':')) : undefined),
+      );
+    case 'fileDeleteRequest':
+      return areaOfFile(readSpaceRecord<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', recordId)?.spaceFileId);
+    case 'settings':
+      // Haus-weite Aufbewahrungs-Einstellung — gehört keinem Raum.
+      return { known: true, roomId: null };
+  }
+}
+
+/**
+ * Darf `signerDeviceId` diesen Index-Eintrag löschen? Dieselbe Staffel wie
+ * {@link evaluateRoomCloudAccess}, nur ohne den `self`-Fall (hier fragt immer
+ * jemand FÜR einen anderen):
+ *
+ *  - Gründer → ja.
+ *  - Bevollmächtigter → ja. Zwei Quellen, weil beide nur lokal-eigenes Wissen
+ *    sind: die vom Gründer signierte, haus-weit synchronisierte Vollmacht
+ *    (`RoleDelegation` mit `CAP_ASSIGN_ROOM_RIGHTS` — die kennt JEDES Mitglied)
+ *    und die Verwalter-Notiz des Gründers (`listBridgeDeviceIds`, nur auf
+ *    dessen eigenem Gerät gefüllt).
+ *  - Sonst nur ein MITGLIED des Hauses, und dann:
+ *    · Haus-weite Einstellungen (`settings`) → nein, das ist Verwaltung.
+ *    · Eintrag gehört zu keinem Raum → ja (wie `no-room` an der Brücke: nur
+ *      raum-gebundene Ordner unterliegen dem Raster).
+ *    · sonst das Häkchen „löschen" dieses Mitglieds in genau diesem Raum.
+ *
+ * `at` ist der Lösch-Zeitpunkt aus dem Nachweis — die Vollmacht wird
+ * punkt-in-der-Zeit geprüft (wie bei 898), sonst verlöre eine echte alte
+ * Löschung ihre Gültigkeit, sobald die Vollmacht ausläuft.
+ *
+ * Kennen wir den Eintrag nicht mehr (`known:false`), zählt der im Nachweis
+ * behauptete Raum. Mehr ist nicht zu holen: der Eintrag liegt hier nicht, es
+ * gibt nichts aufzulösen. Die Lösch-Notiz wirkt dann nur noch vorbeugend gegen
+ * einen späteren Schnappschuss — der schlimmste Fall ist, dass ein Mitglied mit
+ * Lösch-Recht in Raum R einen ihm unbekannten Eintrag „vorsperrt".
+ */
+export function mayDeviceDeleteIndexRecord(args: {
+  spaceId: string;
+  kind: SpaceIndexKind;
+  recordId: string;
+  /** Der im Nachweis behauptete Raum (nur bei unbekanntem Eintrag maßgeblich). */
+  claimedRoomId: string | null;
+  signerDeviceId: string;
+  /** Lösch-Zeitpunkt (Epoch ms) aus dem Nachweis. */
+  at: number;
+}): boolean {
+  const signer = (args.signerDeviceId ?? '').trim();
+  if (!signer) return false;
+  const space = loadSpaces().find((s) => s.id === args.spaceId);
+  if (!space) return false;   // Haus unbekannt → nichts anwenden (fail-closed)
+  if (space.founderId && signer === space.founderId) return true;
+  const delegations = (space as { roleDelegations?: RoleDelegation[] }).roleDelegations;
+  if (Array.isArray(delegations) && delegationAllowsAt(delegations, signer, args.at, CAP_ASSIGN_ROOM_RIGHTS)) {
+    return true;
+  }
+  if (listBridgeDeviceIds(args.spaceId).includes(signer)) return true;
+  if (!(space.members ?? []).some((m) => m.deviceId === signer)) return false;
+  if (args.kind === 'settings') return false;
+  const area = resolveRoomForIndexRecord(args.spaceId, args.kind, args.recordId);
+  const roomId = area.known ? area.roomId : (args.claimedRoomId || null);
+  if (!roomId) return true;
+  return getMemberRoomRights(args.spaceId, roomId, signer)?.canDelete === true;
 }
 
 /** Fehler, den die Brücke wirft, wenn die Raum-Rechte eine Operation verbieten. */

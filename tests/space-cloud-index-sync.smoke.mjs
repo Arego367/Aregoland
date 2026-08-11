@@ -14,6 +14,12 @@
 //   4) Schnappschuss-Merge: per-Haus gefiltert, Lösch-Notizen verdecken lokale
 //      Einträge.
 //
+// ACHTUNG (944b): Punkt 3+4 modellieren die LOKALE Wirkung einer Lösch-Notiz.
+// EINGEHENDE Lösch-Notizen nimmt das echte Modul seither NICHT mehr an — eine
+// Löschung braucht auf dem Draht einen unterschriebenen Nachweis. Wer das
+// Empfangs-Verhalten prüfen will, nimmt `space-cloud-index-tombstones.smoke.mjs`
+// (fährt den echten Modul-Code).
+//
 // Lauf:  node tests/space-cloud-index-sync.smoke.mjs
 
 let failed = false;
