@@ -895,7 +895,7 @@
     "removeContact": "Kontakt entfernen",
     "blockContact": "Blockieren",
     "removeConfirmTitle": "{{name}} entfernen?",
-    "removeConfirmDesc": "Dieser Kontakt wird von deinem Gerät und vom Gerät des Kontakts entfernt. Wenn ihr wieder chatten wollt, müsst ihr euch erneut als Kontakte hinzufügen. Chathistorie wird nicht gelöscht."
+    "removeConfirmDesc": "Der Kontakt verschwindet von deinen Geräten. Auf diesem Gerät werden dabei auch euer Chatverlauf und der Anrufverlauf gelöscht — das lässt sich nicht rückgängig machen. Bei der anderen Person ändert sich nichts, sie erfährt es auch nicht. Willst du wieder chatten, füge sie einfach erneut hinzu."
   },
   "addContact": {
     "title": "Kontakt hinzufügen",
