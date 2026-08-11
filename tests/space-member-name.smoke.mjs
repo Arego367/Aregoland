@@ -59,7 +59,11 @@ localStorage.setItem("aregoland_contacts", JSON.stringify([
 ]));
 
 const { memberDisplayName, memberNameInfo } = await import("../src/app/lib/spaces-domain.ts");
-const { default: i18n } = await import("../src/i18n/i18n.ts");
+const { default: i18n, i18nReady } = await import("../src/i18n/i18n.ts");
+// Seit Card 0.30 wird die Sprache NACHGELADEN — ohne dieses Warten stünde in
+// UNKNOWN der Notbehelf aus dem Schlüsselnamen statt „Unbekannt", und der Test
+// vergliche zwei Platzhalter miteinander.
+await i18nReady;
 
 const UNKNOWN = i18n.t("menschen.unknownLabel");
 

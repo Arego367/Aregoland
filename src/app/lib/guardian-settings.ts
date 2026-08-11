@@ -7,7 +7,7 @@
 // das Kind quittiert. Der frühere Server-Offline-Puffer (`guardian_settings_sync`)
 // ist ENTFERNT (eiserne Regel). `applyGuardianSetting()` ist die EINE Stelle, die
 // die Übernahme auf dem Kind-Gerät erledigt — egal über welchen Zustellweg.
-import i18n from "@/i18n/i18n";
+import { setLanguage } from "@/i18n/i18n";
 import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -155,7 +155,12 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         if (!LANGUAGE_CODES.has(code)) return NOT_APPLIED;
         const changed = localStorage.getItem("aregoland_language") !== code;
         localStorage.setItem("aregoland_language", code);
-        void i18n.changeLanguage(code);
+        // Card 0.30: lädt die Sprache nach (einmal, dann bleibt sie auf dem
+        // Gerät) und räumt die vorherige weg. Schlägt es fehl — der Verwalter
+        // stellt um, während das Kind-Gerät kein Netz hat —, bleibt die
+        // Einstellung trotzdem gespeichert: beim nächsten Start mit Netz greift
+        // sie. Der Auftrag gilt darum als angenommen.
+        void setLanguage(code).catch(() => {});
         return { applied: true, changed };
       }
       case "start_screen": {

@@ -16,11 +16,9 @@
 // den rohen Sprachdateien zeigt, was ohne das Auffüllen herauskäme.
 //
 // Läuft als:  npx tsx tests/plural-forms.smoke.mjs
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import i18next from "i18next";
+import { produktionsInstanz, roheSprachdatei } from "./i18n-production-bundle.mjs";
 
-const root = path.resolve(import.meta.dirname, "..");
 const SPRACHEN = [
   "ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu",
   "it", "lt", "lv", "mt", "nl", "no", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk",
@@ -30,13 +28,12 @@ let pass = 0, fail = 0;
 const ok = (c, n) => { c ? pass++ : (fail++, console.error(`  FAIL: ${n}`)); };
 
 const roh = {};
-for (const lng of SPRACHEN) {
-  roh[lng] = JSON.parse(readFileSync(path.join(root, `src/i18n/locales/${lng}.json`), "utf8"));
-}
+for (const lng of SPRACHEN) roh[lng] = roheSprachdatei(lng);
 
-// VORHER: eigene Instanz mit den rohen Dateien. `createInstance()` ist wichtig —
-// das Standard-Objekt von i18next ist ein Singleton, das src/i18n/i18n.ts selbst
-// einrichtet; wir würden sonst zweimal dasselbe messen.
+// VORHER: eigene Instanz mit den rohen Dateien und dem alten deutschen Rückfall
+// — der Zustand, den die Reparatur abgelöst hat. `createInstance()` ist wichtig:
+// das Standard-Objekt von i18next ist ein Singleton, wir würden sonst zweimal
+// dasselbe messen.
 const vorher = i18next.createInstance();
 await vorher.init({
   resources: Object.fromEntries(SPRACHEN.map((l) => [l, { translation: roh[l] }])),
@@ -45,8 +42,15 @@ await vorher.init({
   interpolation: { escapeValue: false },
 });
 
-// NACHHER: das echte Modul der App.
-const nachher = (await import("../src/i18n/i18n.ts")).default;
+// NACHHER: das Bündel, wie es im Browser ankommt — beim Bauen vervollständigt
+// (Card 0.30), zur Laufzeit mit aufgefüllten Zahlformen (Card 0.26). Beide
+// Schritte laufen über die echten Produktions-Funktionen; dass die App sie auch
+// wirklich anwendet, steht als eigener Prüfpunkt am Ende (Abschnitt 6).
+//
+// Warum nicht mehr direkt das App-Modul: seit Card 0.30 lädt es genau EINE
+// Sprache nach; alle 27 auf einmal gibt es dort nicht mehr, und der Bau-Schritt
+// (Vite-Plugin) läuft in einem Node-Lauf ohnehin nicht mit.
+const nachher = await produktionsInstanz(SPRACHEN);
 ok(vorher !== nachher, "Vorher- und Nachher-Instanz sind wirklich getrennt");
 
 const PLURAL_ENDUNG = /^(.+)_(?:zero|one|two|few|many|other)$/;
@@ -109,9 +113,9 @@ for (const lng of SPRACHEN) {
         else if (abweichungen.length < 10) abweichungen.push(`${lng} ${key} bei ${count}: ${JSON.stringify(alt.res)} -> ${JSON.stringify(neu.res)}`);
         if (!(warDeutsch && !istDeutsch)) andersGeaendert++;
       }
-      // Ein deutscher Rückfall darf nur bleiben, wenn die Sprache den Text
-      // GAR NICHT hat — das ist der bekannte Übersetzungs-Rückstand (840), kein
-      // Zahlform-Fehler.
+      // Seit Card 0.30 KANN es keinen Rückfall in eine andere Sprache mehr
+      // geben — es ist keine zweite geladen. Was der Übersetzung fehlt, steht
+      // als deutscher Wortlaut in IHREM Bündel (beim Bauen eingesetzt).
       if (istDeutsch) { restDeutsch++; restSchluessel.add(`${lng}|${key}`); }
     }
   }
@@ -119,16 +123,24 @@ for (const lng of SPRACHEN) {
 ok(geheilt > 0, `mindestens ein Fall geheilt (gemessen: ${geheilt})`);
 ok(andersGeaendert === 0, `nichts anderes verändert (gemessen: ${andersGeaendert})`);
 abweichungen.forEach((a) => console.error(`     ! ${a}`));
+ok(restDeutsch === 0, `kein Rückfall in eine andere Sprache (gemessen: ${restDeutsch} Proben, Rest: ${[...restSchluessel].slice(0, 3).join(", ")})`);
 
-let restMitEigenemText = 0;
-for (const eintrag of restSchluessel) {
-  const [lng, key] = eintrag.split("|");
+// Die Gegenprobe dazu: dass `andersGeaendert === 0` oben nicht daher kommt,
+// dass fehlende Texte einfach verschwunden sind. Der Übersetzungs-Rückstand
+// (840) muss ankommen — jetzt aus dem eigenen Bündel, mit deutschem Wortlaut.
+const DE_FLACH = flach(roh.de);
+let ausQuelleEingesetzt = 0;
+for (const lng of SPRACHEN) {
+  if (lng === "de") continue;
   const eigen = flach(roh[lng]);
-  const hatText = Object.keys(eigen).some((k) => k === key || k.startsWith(`${key}_`));
-  if (hatText) { restMitEigenemText++; console.error(`     ! ${lng} ${key}: Text vorhanden, kommt trotzdem aus dem Deutschen`); }
+  const gebaut = flach(nachher.getResourceBundle(lng, "translation"));
+  for (const key of Object.keys(DE_FLACH)) {
+    if (key in eigen) continue;
+    if (gebaut[key] === DE_FLACH[key] && typeof DE_FLACH[key] === "string") ausQuelleEingesetzt++;
+  }
 }
-ok(restMitEigenemText === 0,
-  `kein deutscher Einschub, wo die Sprache den Text hat (Rest ${restDeutsch} Proben = fehlende Schlüssel, 840)`);
+ok(ausQuelleEingesetzt > 1000,
+  `fehlende Texte stehen als deutscher Wortlaut im eigenen Bündel (${ausQuelleEingesetzt} Stellen)`);
 
 // ===== 3. Was schon dasteht, wird nie überschrieben =====
 // Der Wartungs-Loop trägt nach und nach die grammatisch richtigen Formen ein.
@@ -171,24 +183,34 @@ for (const lng of ["de", "en"]) {
 }
 ok(true, "de und en liefern unverändert dieselben Texte");
 
-// ===== 5. Die Annahme, auf der das Auffüllen steht =====
-// i18n.ts liest die Stellen mit Zahlformen EINMAL aus dem Deutschen ab, statt
-// 27 Sprachdateien zu durchlaufen. Das trägt nur, solange keine Übersetzung
-// einen Zahlform-Text kennt, den das Deutsche nicht hat.
+// ===== 5. Jeder Zahlform-Text stammt aus der deutschen Quelle =====
+// Nicht mehr Bedingung fürs Auffüllen (das liest seine Stellen inzwischen aus
+// der geladenen Sprache selbst ab), aber weiterhin die Annahme, auf der die
+// Vervollständigung beim Bauen steht: was nur in einer Übersetzung lebt, kann
+// die deutsche Quelle nicht nachliefern — und niemand pflegt es.
 let fremdeBasen = 0;
 for (const lng of SPRACHEN) {
   if (lng === "de") continue;
   for (const b of basen(roh[lng])) if (!DE_BASEN.has(b)) { fremdeBasen++; console.error(`     ! ${lng}: ${b} steht nicht in de.json`); }
 }
-ok(fremdeBasen === 0, "kein Zahlform-Text lebt außerhalb von de.json (sonst greift das Auffüllen dort nicht)");
+ok(fremdeBasen === 0, "kein Zahlform-Text lebt außerhalb von de.json");
 
-// ===== 6. Das Auffüllen läuft wirklich =====
-// In i18n.ts steht es in einem try/catch, damit ein Fehler die App nicht am
-// Start hindert. Genau deshalb muss hier festgehalten sein, dass es läuft —
-// sonst verschwindet es still.
-const roGefuellt = flach(nachher.getResourceBundle("ro", "translation"));
+// ===== 6. Das Auffüllen läuft wirklich — am ECHTEN Modul =====
+// Oben wurde die Produktions-Kette nachgestellt; hier steht, dass die App sie
+// auch anwendet. In i18n.ts steckt das Auffüllen in einem try/catch, damit ein
+// Fehler die App nicht am Start hindert — genau deshalb muss festgehalten sein,
+// dass es läuft, sonst verschwindet es still.
+//
+// `loadLanguages` geht durch den echten Lader (Card 0.30): die Sprache wird
+// nachgeladen wie im Browser. Rumänisch ist der Fall aus dem Befund — die Form
+// `_few` steht in KEINER Sprachdatei, sie kann nur aus dem Auffüllen kommen.
+const echt = (await import("../src/i18n/i18n.ts")).default;
+await echt.loadLanguages(["ro"]);
+const roGefuellt = flach(echt.getResourceBundle("ro", "translation"));
 ok(typeof roGefuellt["kreis.memberCount_few"] === "string", "ro hat die aufgefüllte Form _few (das Auffüllen ist gelaufen)");
 ok(!("kreis.memberCount_few" in flach(roh.ro)), "…und sie steht NICHT in der Sprachdatei (die bleibt unberührt)");
+ok(echt.t("kreis.memberCount", { count: 2, lng: "ro" }) === roGefuellt["kreis.memberCount_few"].replace("{{count}}", "2"),
+  "…und `t()` liefert sie bei 2 auch aus");
 
 console.log(`\n${fail === 0 ? "OK" : "ROT"}: ${pass} bestanden, ${fail} gefallen · ${geheilt} Proben geheilt`);
 process.exit(fail === 0 ? 0 : 1);

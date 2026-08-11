@@ -7,6 +7,7 @@
 // nur noch lokal gewipt.
 
 import { loadIdentity, getSigningKey } from '@/app/auth/identity';
+import { LOCALE_DB_NAME } from "@/i18n/locale-store";
 import { signData } from '@/app/auth/crypto';
 import { wipeCloudMasterKey } from '@/app/lib/cloud-crypto';
 import { clearStorageMirror } from '@/app/lib/native/storage-mirror';
@@ -175,6 +176,11 @@ export async function wipeLocalCacheKeepIdentity(): Promise<void> {
     if (indexedDB.databases) {
       const dbs = await indexedDB.databases();
       for (const db of dbs) {
+        // Die Sprach-Ablage bleibt (Card 0.30). Oben wird `aregoland_language`
+        // bewusst behalten — die zugehörigen Texte mitzulöschen hieße, die App
+        // käme nach dem Neuladen nur mit Netz wieder in ihrer Sprache hoch.
+        // Konto-Daten stehen da nicht drin, nur Übersetzungen.
+        if (db.name === LOCALE_DB_NAME) continue;
         if (db.name) {
           try { indexedDB.deleteDatabase(db.name); } catch {}
         }

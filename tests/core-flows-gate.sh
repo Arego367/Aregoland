@@ -283,6 +283,24 @@ SMOKE_TESTS=(
   #        Selbstpruefung: Such-Regex verstellt -> rot ("0 Aufrufe"), sonst
   #        waere der Punkt fuer immer still gruen.
   tests/i18n-missing-keys.smoke.mjs
+  # SPRACHEN NACHLADEN (888c, Card 0.30) — die App buendelt nicht mehr alle 27
+  #        Sprachen vorab, sondern laedt genau die eingestellte. Drei Dinge
+  #        koennen dabei still zurueckfallen, ohne dass etwas rot wird: EIN
+  #        statischer `import de from './locales/de.json'` zieht die Sprache
+  #        wieder ins Haupt-Stueck (die App laeuft ja, sie ist nur wieder
+  #        Hunderte Kilobyte schwerer); die beim Bauen erzeugte Sprach-Liste
+  #        veraltet, wenn jemand eine Datei hinzufuegt ohne zu bauen (die
+  #        Sprache waere in der App schlicht nicht da); und faellt die
+  #        Vervollstaendigung aus, stehen rund 800 rohe Schluesselnamen je
+  #        Sprache auf dem Schirm, weil es keine Rueckfall-Sprache mehr gibt
+  #        (R5 — die Sprachausgabe liest sie vor). Dazu die Ausnahme, die
+  #        die Sprach-Stuecke aus dem Vorrat des Service Workers haelt.
+  #        Gegenprobe vor dem Eintragen (jedes Mal rot, dann zurueckgedreht):
+  #        Plugin aus vite.config.ts entfernt, Zahlform-Gruppen stumpf gefuellt
+  #        (die bewusst gestrichene lettische Null-Form kaeme zurueck, Card
+  #        0.26), Vorrats-Ausnahme verstellt, statischer Sprach-Import
+  #        eingebaut, erzeugte Liste veraltet, Groessenangabe verfaelscht.
+  tests/i18n-lazy-locales.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
   #        erschien die Karte "App-Aktualisierung" am Handy, wo das
@@ -1458,6 +1476,19 @@ PLAYWRIGHT_TESTS=(
   #       Handy-Version draussen ist, die niemand mehr bedienen kann. Ohne
   #       Browser-Anmeldung und ohne WebRTC → ~10 s, deterministisch.
   tests/eaa-basics.spec.ts
+  # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
+  #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service
+  #       Workers (sonst laedt jeder wieder alle 27 vorab); dass die App trotzdem
+  #       in ihrer Sprache startet, haengt allein daran, dass der Lader sie in
+  #       einer eigenen IndexedDB ablegt. Faellt das weg, merkt es niemand,
+  #       solange Netz da ist — und ohne Netz staende die App in rohen
+  #       Schluesselnamen da. Geprueft: die geladene Sprache liegt danach da (und
+  #       NUR sie — sonst sammeln sich ueber die Jahre wieder 27 an), der zweite
+  #       Start geht gar nicht mehr ans Netz, ein abgeschnittenes Sprach-Stueck
+  #       faellt auf das Abgelegte zurueck, und eine nie geladene Sprache ohne
+  #       Netz zeigt einen lesbaren Text statt `settings.appSettings` (R5).
+  #       Gegenprobe: Ablegen abgeschaltet -> 3 von 4 rot. Ohne WebRTC, ~11 s.
+  tests/i18n-offline-locale.spec.ts
   # Seitenrand — Kopf, Leiste und Inhalt auf DERSELBEN senkrechten Linie
   #       (0 App Modul.md 0.1.50). Gemessen wird die gezeichnete Kante
   #       (`padding-inline` aus getComputedStyle), nicht der Klassenname: `p-4`

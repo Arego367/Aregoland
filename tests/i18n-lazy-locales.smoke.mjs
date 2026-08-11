@@ -1,0 +1,202 @@
+// Smoke-Test: die App lädt EINE Sprache, nicht 27 (Card 0.30).
+//
+// Was hier festgehalten wird — und warum jedes Stück davon still kaputtgehen
+// könnte:
+//
+//   * Kein statischer Import einer Sprachdatei. Eine einzige Zeile
+//     `import de from './locales/de.json'` zieht die ganze Sprache wieder ins
+//     Haupt-Stück, und niemand sieht es: die App läuft ja, sie ist nur wieder
+//     ein paar hundert Kilobyte schwerer. So war der Zustand vorher — 27
+//     Sprachen, ~13,5 MB Vorab-Ladung, und der Bau brach reihenweise an der
+//     Vorrats-Grenze des Service Workers ab.
+//   * Die erzeugte Liste passt zum Ordner. Sie entsteht beim Bauen; wer eine
+//     Sprachdatei hinzufügt und nicht baut, committet eine Liste, in der die
+//     neue Sprache fehlt — sie wäre in der App schlicht nicht da.
+//   * Die Vervollständigung beim Bauen. Ohne sie stünden rund 800 rohe
+//     Schlüsselnamen je Sprache auf dem Schirm (es gibt keine Rückfall-Sprache
+//     mehr), und die Sprachausgabe läse sie vor (R5).
+//   * Die eine Ausnahme davon: eine BEWUSST gestrichene Zahlform darf nicht
+//     wieder eingesetzt werden (`lv day.miniChatHeader_zero` — Card 0.26).
+//   * Die Sprach-Stücke bleiben aus dem Vorrat des Service Workers draußen.
+//     Ohne die Ausnahme lägen wieder alle 27 vorab auf dem Gerät.
+//
+// Läuft als:  npx tsx tests/i18n-lazy-locales.smoke.mjs
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
+
+import { completeLocale } from "../src/i18n/locale-complete.ts";
+import { BOOT_STRINGS } from "../src/i18n/boot-strings.ts";
+import { LOCALE_INFOS, LOCALE_LOADERS } from "../src/i18n/locales.generated.ts";
+
+const root = path.resolve(import.meta.dirname, "..");
+const localesDir = path.join(root, "src/i18n/locales");
+
+let pass = 0, fail = 0;
+const ok = (c, n) => { c ? pass++ : (fail++, console.error(`  FAIL: ${n}`)); };
+
+const lies = (rel) => readFileSync(path.join(root, rel), "utf8");
+const sprachdatei = (code) => JSON.parse(readFileSync(path.join(localesDir, `${code}.json`), "utf8"));
+// Listen (`…Items`, `calendar.months`) sind ein Blatt, kein Zweig — i18next gibt
+// sie am Stück zurück. Verglichen werden sie als Text, sonst vergliche man zwei
+// Objekt-Verweise und JEDE Liste sähe verändert aus.
+const flach = (o, p = "", out = {}) => {
+  for (const [k, v] of Object.entries(o)) {
+    const key = p ? `${p}.${k}` : k;
+    if (Array.isArray(v)) out[key] = JSON.stringify(v);
+    else if (v !== null && typeof v === "object") flach(v, key, out);
+    else out[key] = v;
+  }
+  return out;
+};
+
+const codes = readdirSync(localesDir).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).sort();
+
+// ===== 1. Kein statischer Import einer Sprachdatei =========================
+const quellDateien = [];
+(function sammle(rel) {
+  for (const e of readdirSync(path.join(root, rel), { withFileTypes: true })) {
+    if (e.isDirectory()) {
+      if (e.name !== "locales" && e.name !== "node_modules") sammle(path.join(rel, e.name));
+    } else if (/\.(ts|tsx)$/.test(e.name)) {
+      quellDateien.push(path.join(rel, e.name));
+    }
+  }
+})("src");
+
+const STATISCHER_IMPORT = /^\s*import\s[^;]*?from\s*["'][^"']*locales\/[a-z-]+\.json["']/m;
+const suender = quellDateien.filter((f) => STATISCHER_IMPORT.test(lies(f)));
+suender.forEach((f) => console.error(`     ! ${f} importiert eine Sprachdatei fest`));
+ok(suender.length === 0, `keine Datei importiert eine Sprachdatei statisch (${quellDateien.length} geprüft)`);
+ok(quellDateien.length > 100, `es wurde wirklich gesucht (${quellDateien.length} Dateien)`);
+
+// ===== 2. Die erzeugte Liste passt zum Ordner ==============================
+const gelistet = LOCALE_INFOS.map((i) => i.code).sort();
+ok(JSON.stringify(gelistet) === JSON.stringify(codes),
+  `locales.generated.ts kennt genau die Dateien im Ordner (Liste: ${gelistet.length}, Ordner: ${codes.length})`);
+ok(codes.every((c) => typeof LOCALE_LOADERS[c] === "function"), "zu jeder Sprache gibt es einen Lader");
+ok(Object.keys(LOCALE_LOADERS).length === codes.length, "und keinen Lader zu viel");
+
+// Die angebotene Sprach-Liste und die Dateien müssen sich decken: eine Sprache
+// im Auswahl-Menü, für die es keine Datei gibt, ließe sich anwählen und
+// scheiterte dann beim Laden.
+const { LANGUAGES } = await import("../src/app/lib/languages.ts");
+const angeboten = LANGUAGES.map((l) => l.code).sort();
+ok(JSON.stringify(angeboten) === JSON.stringify(codes),
+  `die angebotenen Sprachen sind genau die vorhandenen (angeboten: ${angeboten.length}, Dateien: ${codes.length})`);
+
+// Die Größen müssen zur vervollständigten Datei passen — sie stehen später in
+// der Sprachwahl („so viel wird geladen"), eine geratene Zahl wäre eine Lüge.
+const quelle = sprachdatei("de");
+let groessenAbweichungen = 0;
+for (const info of LOCALE_INFOS) {
+  const merged = info.code === "de" ? quelle : completeLocale(quelle, sprachdatei(info.code)).merged;
+  const text = Buffer.from(JSON.stringify(merged), "utf-8");
+  if (info.bytes !== text.byteLength || info.gzipBytes !== gzipSync(text).byteLength) {
+    groessenAbweichungen++;
+    console.error(`     ! ${info.code}: ${info.bytes}/${info.gzipBytes} statt ${text.byteLength}/${gzipSync(text).byteLength}`);
+  }
+}
+ok(groessenAbweichungen === 0, "die angegebenen Größen sind die echten (Bau-Liste nicht veraltet)");
+
+// Und der Lader lädt wirklich etwas.
+const geladen = (await LOCALE_LOADERS.it()).default;
+ok(typeof geladen === "object" && Object.keys(geladen).length > 10, "ein Lader liefert die Sprachdatei aus");
+
+// ===== 3. Vervollständigen beim Bauen ======================================
+const deFlach = flach(quelle);
+const itFlach = flach(sprachdatei("it"));
+const fehlend = Object.keys(deFlach).filter((k) => !(k in itFlach) && typeof deFlach[k] === "string" && !/_(zero|one|two|few|many|other)$/.test(k));
+ok(fehlend.length > 0, `Ausgangslage: der Übersetzung fehlen Texte (${fehlend.length} in it)`);
+
+const { merged: itVoll, filled } = completeLocale(quelle, sprachdatei("it"));
+const itVollFlach = flach(itVoll);
+ok(filled > 0 && filled === Object.keys(itVollFlach).length - Object.keys(itFlach).length,
+  `es wird gezählt, was eingesetzt wurde (${filled})`);
+ok(fehlend.every((k) => itVollFlach[k] === deFlach[k]), "fehlende Texte stehen danach mit dem deutschen Wortlaut drin");
+const veraendert = Object.keys(itFlach).filter((k) => itFlach[k] !== itVollFlach[k]);
+ok(veraendert.length === 0, `vorhandene Übersetzungen bleiben unangetastet (abweichend: ${veraendert.slice(0, 3).join(", ")})`);
+ok(JSON.stringify(sprachdatei("it")) !== JSON.stringify(itVoll), "die Sprachdatei selbst bleibt, wie sie ist (nur das Bündel wächst)");
+
+// Die eine Ausnahme: eine gestrichene Zahlform bleibt gestrichen. Lettisch
+// nimmt `_zero` auch für 10, 13, 20 … — die deutsche Null-Form („Keine
+// Nachrichten") würde dort bei 13 Nachrichten stehen. Card 0.26.
+ok("day.miniChatHeader_zero" in deFlach, "Vorbedingung: das Deutsche hat die Null-Form");
+ok(!("day.miniChatHeader_zero" in flach(sprachdatei("lv"))), "Vorbedingung: Lettisch hat sie bewusst nicht");
+const lvVoll = flach(completeLocale(quelle, sprachdatei("lv")).merged);
+ok(!("day.miniChatHeader_zero" in lvVoll), "die gestrichene Null-Form wird NICHT wieder eingesetzt");
+ok(lvVoll["day.miniChatHeader"] === flach(sprachdatei("lv"))["day.miniChatHeader"], "…und der lettische Eintrag ohne Endung steht unverändert da");
+
+// Gegenprobe: fehlt der Sprache die GANZE Gruppe, wird sehr wohl gefüllt —
+// sonst stünde dort gar nichts.
+const kunstQuelle = { g: { x: "Text {{count}}", x_one: "1 Text", x_other: "{{count}} Texte" } };
+const gefuelltGanz = flach(completeLocale(kunstQuelle, { g: {} }).merged);
+ok(gefuelltGanz["g.x_one"] === "1 Text" && gefuelltGanz["g.x_other"] === "{{count}} Texte",
+  "eine ganz fehlende Zahlform-Gruppe wird gefüllt");
+const gefuelltTeil = flach(completeLocale(kunstQuelle, { g: { x: "Testo {{count}}" } }).merged);
+ok(!("g.x_one" in gefuelltTeil) && gefuelltTeil["g.x"] === "Testo {{count}}",
+  "hat die Sprache irgendeine Form der Gruppe, bleibt die Gruppe unangetastet");
+
+// ===== 4. Das Bau-Plugin wendet es wirklich an =============================
+// Ohne diesen Prüfpunkt könnte das Plugin aus vite.config.ts fallen und alles
+// oben bliebe grün — die Funktion allein baut kein Bündel.
+// KEIN `globalThis.__dirname` setzen: vite-plugin-pwa fragt selbst danach
+// (`typeof __dirname !== 'undefined'`) und suchte seine eigene package.json
+// dann in unserem Projekt. vite.config.ts bestimmt den Projekt-Ordner darum
+// selbst (`projectDir`).
+const konfig = await (await import("../vite.config.ts")).default({ command: "build", mode: "production" });
+const plugins = konfig.plugins.flat(3).filter(Boolean);
+const plugin = plugins.find((p) => p && p.name === "vite-plugin-i18n-locales");
+ok(!!plugin, "das Sprach-Plugin hängt in vite.config.ts");
+const verwandelt = plugin.transform(readFileSync(path.join(localesDir, "it.json"), "utf8"), `${localesDir}/it.json`);
+const ausPlugin = flach(JSON.parse(verwandelt.code));
+ok(fehlend.every((k) => ausPlugin[k] === deFlach[k]), "das Plugin setzt die fehlenden Texte ein");
+ok(!("day.miniChatHeader_zero" in flach(JSON.parse(plugin.transform(readFileSync(path.join(localesDir, "lv.json"), "utf8"), `${localesDir}/lv.json`).code))),
+  "…und lässt die gestrichene lettische Null-Form weg");
+ok(plugin.transform("{}", `${localesDir}/de.json`) === null, "die Quelle selbst wird nicht angefasst");
+ok(plugin.transform("{}", `${root}/src/app/data/anderes.json`) === null, "andere JSON-Dateien werden nicht angefasst");
+
+// ===== 5. Die Sprach-Stücke bleiben aus dem Vorrat draußen =================
+const benennung = konfig.build.rollupOptions.output.chunkFileNames;
+ok(benennung({ facadeModuleId: `${localesDir}/it.json` }) === "assets/locale-[name]-[hash].js",
+  "Sprach-Stücke bekommen ihr eigenes Namensmuster");
+ok(benennung({ facadeModuleId: `${root}/src/app/App.tsx` }) === "assets/[name]-[hash].js",
+  "alles andere behält das übliche");
+ok(benennung({}) === "assets/[name]-[hash].js", "ein Stück ohne Quelle fällt nicht auf die Sprach-Regel");
+
+const konfigText = lies("vite.config.ts");
+const ausnahme = /globIgnores:\s*\['([^']+)'\]/.exec(konfigText);
+ok(!!ausnahme, "der Vorrat hat eine Ausnahme-Liste");
+ok(ausnahme && ausnahme[1] === "**/locale-*.js", `die Ausnahme trifft das Namensmuster (${ausnahme?.[1]})`);
+const grenze = /maximumFileSizeToCacheInBytes:\s*(\d+)\s*\*\s*1024\s*\*\s*1024/.exec(konfigText);
+ok(!!grenze && Number(grenze[1]) <= 8,
+  `die Vorrats-Grenze steht wieder auf einem Wert, an dem Wachstum auffällt (${grenze?.[1]} MiB)`);
+
+// ===== 6. Der Erst-Start-Wortschatz bleibt winzig ==========================
+// Er liegt fest im Bündel und wird von 26 Sprachen mitgeschleppt, ohne je
+// gezeigt zu werden. Wächst er, wächst der Ballast für alle.
+const bootTexte = Object.keys(flach(BOOT_STRINGS));
+ok(bootTexte.length > 0 && bootTexte.length <= 12, `der Erst-Start-Wortschatz ist klein (${bootTexte.length} Texte)`);
+ok(Buffer.from(JSON.stringify(BOOT_STRINGS)).byteLength < 1024, "…und unter 1 KB");
+ok(bootTexte.every((k) => k.startsWith("boot.")), "…und liegt komplett unter `boot.`");
+
+// ===== 7. Der Start lädt nur EINE Sprache ==================================
+const { default: i18n, i18nReady } = await import("../src/i18n/i18n.ts");
+await i18nReady;
+ok(i18n.options.fallbackLng === false, "kein Rückfall auf eine zweite Sprache");
+const geladeneSprachen = () => Object.keys(i18n.store.data).filter((l) => Object.keys(i18n.store.data[l]?.translation ?? {}).length > 5);
+ok(geladeneSprachen().length === 1, `nach dem Start ist genau eine Sprache im Speicher (${geladeneSprachen().join(", ")})`);
+ok(i18n.t("menschen.unknownLabel") !== "Unknown label", "…und sie liefert echte Texte");
+// Letztes Netz gegen rohe Schlüsselnamen (R5): fehlt ein Text doch einmal ganz,
+// darf nie `spaces.chatSendXyz` auf dem Schirm stehen — die Sprachausgabe läse
+// ihn vor. Statt dessen ein lesbarer Behelf aus dem Namen.
+ok(i18n.t("spaces.chatSendXyz") === "Chat send xyz", `ein unbekannter Schlüssel wird lesbar (${i18n.t("spaces.chatSendXyz")})`);
+ok(i18n.t("spaces.chatSendXyz", { defaultValue: "Senden" }) === "Senden", "…ein mitgegebener Ersatztext gewinnt");
+await i18n.changeLanguage("it");
+ok(i18n.t("settings.appSettings") === flach(sprachdatei("it"))["settings.appSettings"],
+  "ein Sprachwechsel lädt die neue Sprache nach");
+ok(i18n.t("boot.needsInternet") === BOOT_STRINGS.boot.needsInternet,
+  "der Erst-Start-Wortschatz steht auch in einer anderen Sprache bereit");
+
+console.log(`\n${fail === 0 ? "OK" : "ROT"}: ${pass} bestanden, ${fail} gefallen · ${codes.length} Sprachen`);
+process.exit(fail === 0 ? 0 : 1);

@@ -84,6 +84,13 @@ function blaetter(obj, prefix = "", out = new Set()) {
 
 const schluessel = blaetter(JSON.parse(readFileSync(path.join(root, "src/i18n/locales/de.json"), "utf8")));
 
+// Zweite Quelle: der Erst-Start-Wortschatz (Card 0.30). Diese paar `boot.*`-Texte
+// liegen NICHT in einer Sprachdatei, sondern fest im Bündel — vor der ersten
+// Sprachwahl ist keine Sprachdatei geladen, und ohne sie wäre die Sprachwahl
+// unbeschriftet. Sie treffen also genauso wie ein Schlüssel aus `de.json`.
+const { BOOT_STRINGS } = await import("../src/i18n/boot-strings.ts");
+blaetter(BOOT_STRINGS, "", schluessel);
+
 function trifft(key) {
   if (schluessel.has(key)) return true;
   for (const s of PLURAL_SUFFIXE) if (schluessel.has(`${key}_${s}`)) return true;

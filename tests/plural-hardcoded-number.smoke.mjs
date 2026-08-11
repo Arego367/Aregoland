@@ -53,6 +53,7 @@
 // Läuft als:  npx tsx tests/plural-hardcoded-number.smoke.mjs
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { produktionsInstanz } from "./i18n-production-bundle.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const SPRACHEN = [
@@ -160,11 +161,18 @@ ok(deFormen.has("diary.entriesSummary_one"), "diary.entriesSummary_one wird als 
 ok(deFormen.has("kreis.memberCount_one"), "kreis.memberCount_one wird als Zahlform erkannt");
 
 // ===== Regel 2: keine falsche Zahl auf dem Schirm (Laufzeit) ================
-// Das echte Modul der App, damit das Auffüllen der fehlenden Formen (0.26) mit
-// drin ist. Die Zahlen decken die Grenzen der CLDR-Regeln ab: 11–19 (wo die
-// Einzahl-Form gerade NICHT gilt), jede Zahl auf 1 bis 31/41/51, dazu 101/201
-// für Slowenisch und ein paar vierstellige.
-const i18n = (await import("../src/i18n/i18n.ts")).default;
+// Gemessen wird an den Bündeln, wie sie im Browser ankommen: beim Bauen aus der
+// deutschen Quelle vervollständigt (Card 0.30) und mit aufgefüllten Zahlformen
+// (Card 0.26). Sonst prüfte der Test einen Zustand, den kein Nutzer je sieht —
+// ohne die Vervollständigung fielen alle Texte aus der Messung, die eine
+// Übersetzung noch nicht hat (rund 800 je Sprache, Rückstand aus 840).
+// Das App-Modul selbst lädt seit Card 0.30 nur EINE Sprache; die 27 auf einmal
+// gibt es dort nicht mehr. Siehe tests/i18n-production-bundle.mjs.
+//
+// Die Zahlen decken die Grenzen der CLDR-Regeln ab: 11–19 (wo die Einzahl-Form
+// gerade NICHT gilt), jede Zahl auf 1 bis 31/41/51, dazu 101/201 für Slowenisch
+// und ein paar vierstellige.
+const i18n = await produktionsInstanz(SPRACHEN);
 
 const ZAHLEN = [
   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,

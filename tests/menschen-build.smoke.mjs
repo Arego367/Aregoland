@@ -42,6 +42,10 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 
 const { buildMenschenEntries } = await import("../src/app/lib/menschen.ts");
 const { getTotalUnread, getGroupUnread } = await import("../src/app/lib/chats.ts");
+// Seit Card 0.30 wird die Sprache NACHGELADEN. Ohne dieses Warten stehen in den
+// erwarteten Texten die Notbehelfe aus den Schlüsselnamen („Deleted account"
+// statt „Gelöschtes Konto"), und der Test misst einen Zwischenzustand.
+await (await import("../src/i18n/i18n.ts")).i18nReady;
 // 732: derselbe Namens-Vorrang muss auch im zentralen Auflöser greifen (er
 // bedient Anruf-Banner, Verwalter-Posteingang und die Kontakt-Picker).
 const { resolveSenderDisplayName, resolveShareableSenderName } = await import("../src/app/lib/app-helpers.ts");

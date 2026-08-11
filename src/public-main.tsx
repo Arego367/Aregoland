@@ -5,7 +5,7 @@ import PublicSpace from "./app/components/PublicSpace";
 // useTranslation. Ohne diese Init lieferte t() rohe Schlüssel statt Text. Auf der
 // öffentlichen Seite gibt es keine Sprach-Umschaltung, also greift die Standard-
 // Sprache (Deutsch).
-import "./i18n/i18n";
+import { i18nReady } from "./i18n/i18n";
 import "./styles/index.css";
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
@@ -43,6 +43,12 @@ function extractSlug(path: string): string | null {
 }
 
 const path = normalizedPath();
-const root = createRoot(document.getElementById("root")!);
 const slug = extractSlug(path);
-root.render(slug ? <PublicSpace slug={slug} /> : <PublicOfficialSpace />);
+
+// Card 0.30: Die Sprache wird nachgeladen — erst danach malen, sonst zeigt die
+// Seite für einen Moment rohe Schlüssel statt Text.
+void (async () => {
+  await i18nReady.catch(() => {});
+  const root = createRoot(document.getElementById("root")!);
+  root.render(slug ? <PublicSpace slug={slug} /> : <PublicOfficialSpace />);
+})();

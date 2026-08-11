@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
 import { RefreshCw, Download, Info, Globe, PanelBottom } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
+import { setLanguage } from "@/i18n/i18n";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -273,7 +274,7 @@ interface AppSettingsTabProps {
 }
 
 export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: AppSettingsTabProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
   const [openSection, setOpenSection] = useState<SectionKey>(null);
   const toggleSection = (key: Exclude<SectionKey, null>) =>
@@ -284,12 +285,17 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
       ?? LANGUAGES.find(l => l.code === 'de')!.code
   );
 
+  // Card 0.30: Die Sprache liegt nicht mehr im Bündel — `setLanguage` lädt sie
+  // (einmal, dann bleibt sie auf dem Gerät), merkt sie sich und räumt die
+  // vorherige weg. Schlägt das Laden fehl (noch nie geladen und gerade kein
+  // Netz), bleibt die alte Sprache stehen; die Anzeige springt darum zurück.
+  // Der eigene Bildschirm dafür kommt mit der Sprachwahl beim Erststart (888d).
   const applyLanguage = (code: string) => {
     const lang = LANGUAGES.find(l => l.code === code);
     if (!lang) return;
+    const vorher = selectedLang;
     setSelectedLang(lang.code);
-    i18n.changeLanguage(lang.code);
-    localStorage.setItem('aregoland_language', lang.code);
+    void setLanguage(lang.code).catch(() => setSelectedLang(vorher));
   };
 
   const languageOptions = LANGUAGES.map(l => ({

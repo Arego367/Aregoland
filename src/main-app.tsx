@@ -6,7 +6,7 @@
   // öffentlichen Seiten). Verhindert das Ziehen/Overscrollen hinter Kamera und
   // System-Navigationsleiste auf Android.
   import "./styles/app-lock.css";
-  import "./i18n/i18n";
+  import { i18nReady } from "./i18n/i18n";
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { hideBootSplash } from "./app/lib/boot-splash";
@@ -115,6 +115,18 @@
         () => peekBootAcceptedCall() !== null || peekPendingNotificationTarget() !== null,
       );
     } catch { /* egal — es geht nur um den ersten Bildschirm */ }
+
+    // Card 0.30: Die Sprache liegt nicht mehr im Haupt-Bündel, sie wird
+    // nachgeladen (vom Gerät oder aus dem Netz). Ohne dieses Warten malt React
+    // den ersten Rahmen mit leerem Wortschatz. Das Laden läuft seit dem Import
+    // dieses Moduls — hier wird nur noch eingesammelt, meist ohne Verzug.
+    //
+    // Mit Frist: ein hängendes Netz darf den Start nicht festhalten. Läuft sie
+    // ab, malt die App mit dem, was da ist; der Lader zieht still nach.
+    await Promise.race([
+      i18nReady,
+      new Promise((resolve) => setTimeout(resolve, 8000)),
+    ]).catch(() => {});
 
     createRoot(document.getElementById("root")!).render(<App />);
 
