@@ -1263,15 +1263,31 @@ SMOKE_TESTS=(
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────
 # (Block stand vor Phase 2; seit space-sync-e2e in Phase 1 den Server als
 # Subprozess startet, muss er frueher laufen.) Die echten Server-Tests brauchen
-# signaling-server/node_modules (ws, better-sqlite3) — liegt NICHT in Forgejo
+# signaling-server/node_modules (better-sqlite3, AWS-SDK) — liegt NICHT in Forgejo
 # (git-ignoriert). Wird der Host-Ordner mal geleert (z.B. ein versehentliches
 # `git clean -fdx`, Anlass 568t/572), schluege der Server-Start mit
-# ERR_MODULE_NOT_FOUND ('ws') fehl und das Gate bliebe dauerhaft rot, bis es
+# ERR_MODULE_NOT_FOUND fehl und das Gate bliebe dauerhaft rot, bis es
 # jemand von Hand bemerkt. Darum selbst-heilend nachinstallieren, falls die
 # Abhaengigkeiten fehlen. Vorhanden = Sekundenbruchteil (nur ein Datei-Check).
-if [ ! -d signaling-server/node_modules/ws ]; then
+#
+# Geprueft wird auf better-sqlite3, NICHT mehr auf `ws` (1052): 991c hat `ws`
+# durch Nodes eingebauten WebSocket ersetzt und aus Manifest und Lock geworfen.
+# Seitdem konnte der Ordner `node_modules/ws` nach einem `npm ci` gar nicht mehr
+# entstehen — die Bedingung war dauerhaft wahr und das Gate installierte bei
+# JEDEM Lauf neu. Die Sonde muss auf etwas zeigen, das im Manifest steht;
+# better-sqlite3 ist zusaetzlich das native Modul, das hier wirklich weh tut.
+if [ ! -d signaling-server/node_modules/better-sqlite3 ]; then
   echo "→ signaling-server/node_modules fehlt — installiere (npm ci) ..."
   ( cd signaling-server && npm ci )
+fi
+
+# Dasselbe fuer den Daemon (Phase 1c): eigene Manifest-Insel mit eigenem
+# node_modules, ebenfalls git-ignoriert. `daemon/smoke.mjs` startet Signaling-
+# Server UND Daemon als Sub-Prozesse und liest den Daemon-Store per
+# better-sqlite3 — ohne diesen Ordner faellt die ganze Phase um.
+if [ ! -d daemon/node_modules/better-sqlite3 ]; then
+  echo "→ daemon/node_modules fehlt — installiere (npm ci) ..."
+  ( cd daemon && npm ci )
 fi
 
 # ── Haenger-Bremse: jeder Einzeltest bekommt eine harte Obergrenze ──────────
@@ -1381,11 +1397,19 @@ echo "── Phase 1b: Signaling-Server-Smokes (alle, per Glob) ─────�
 # nichts, endet es mit 1 — unter `set -euo pipefail` (Zeile 27) risse das die
 # Zuweisung und damit das ganze Gate mit, und zwar ausgerechnet im Gutfall (kein
 # schlechter Port da). Genau der Fehlalarm, gegen den die Wache gebaut ist.
+#
+# Beide Wachen decken seit 1052 AUCH `daemon/` ab (Phase 1c) — die Daemon-Smokes
+# booten denselben Signaling-Server, also gilt fuer sie dieselbe Port-Hygiene, und
+# ihre Ports duerfen mit denen aus Phase 1b nicht kollidieren. `*smoke.mjs` statt
+# `*.smoke.mjs`, weil der Haupt-Smoke des Daemons schlicht `smoke.mjs` heisst und
+# sonst genau der Datei entginge, deren Port (33919) im fluechtigen Bereich lag.
+# `--exclude-dir=node_modules`, damit die Wache nicht durch die Abhaengigkeits-
+# Baeume beider Ordner laeuft und dort auf einen fremden Treffer faellt.
 PORT_SITES=$( { \
   grep -rnoE "[A-Za-z_]*[Pp][Oo][Rr][Tt](_?[A-Za-z0-9])?[[:space:]]*[:=][[:space:]]*['\"]?[0-9]+" \
-    --include="*.smoke.mjs" signaling-server/ || true ; \
+    --include="*smoke.mjs" --exclude-dir=node_modules signaling-server/ daemon/ || true ; \
   grep -rnoE "spawnServer\([^,]*,[[:space:]]*[0-9]+" \
-    --include="*.smoke.mjs" signaling-server/ || true ; \
+    --include="*smoke.mjs" --exclude-dir=node_modules signaling-server/ daemon/ || true ; \
   } 2>/dev/null | awk '
 {
   # Die Fundstelle endet auf der Port-Zahl — also die LETZTE Zahl der Zeile nehmen
@@ -1419,7 +1443,8 @@ DUP_PORTS=$(echo "$PORT_SITES" | awk -F'\t' 'NF >= 2 { seen[$1 "\t" $2] = 1 }
 if [ -n "$DUP_PORTS" ]; then
   echo "Phase 1b ROT — derselbe Horch-Port in mehreren Smokes:"
   echo "$DUP_PORTS" | head -20
-  echo "   Jeder Smoke braucht einen eigenen Port (Bereich 30717-30971),"
+  echo "   Jeder Smoke braucht einen eigenen Port (Signaling 30717-30974,"
+  echo "   Daemon ab 30980),"
   echo "   sonst faellt er zufaellig mit EADDRINUSE um, wenn der Vorgaenger"
   echo "   seinen Port noch haelt."
   exit 1
@@ -1455,6 +1480,45 @@ if [ ${#SIGNALING_RED[@]} -gt 0 ]; then
   exit 1
 fi
 echo "Phase 1b gruen (${SIGNALING_RUN} Server-Smokes)."
+
+# ── Phase 1c: ALLE Daemon-Smokes — per GLOB, gleiche Begruendung wie 1b ──────
+# Anlass 1052: `daemon/smoke.mjs` war LEISE rot und blieb es. Er haengt in keinem
+# Workflow und keinem Gate — Phase 1b sammelt ausdruecklich nur `signaling-server/`.
+# Aufgefallen ist es nur, weil bei 991c zufaellig jemand den Prueflauf von Hand
+# anstiess. Das ist wortwoertlich der Befund von 930, einen Ordner weiter: damals
+# wurden die Server-Smokes eingesammelt, die Daemon-Smokes blieben liegen.
+#
+# Der Bestand ist verifiziert gruen (alle vier einzeln durchgelaufen, zusammen
+# ~2 s), darum wie in 1b ein GLOB statt einer Liste: der naechste neu angelegte
+# Daemon-Smoke haengt sofort im Netz, statt wieder durchs Raster zu fallen.
+#
+# `daemon/*smoke.mjs`, NICHT `daemon/*.smoke.mjs`: der Haupt-Smoke heisst schlicht
+# `smoke.mjs` ohne Praefix und faellt aus dem Punkt-Glob heraus — ausgerechnet der
+# Test, dessentwegen diese Phase existiert, waere sonst wieder draussen.
+#
+# `node` statt `npx tsx`: der Daemon ist reines JavaScript, kein TypeScript.
+#
+# Nacheinander wie 1b: `smoke.mjs` bootet einen echten Signaling-Server auf einem
+# festen Port. Fehlschlaege werden gesammelt, gleiche Begruendung wie dort.
+echo
+echo "── Phase 1c: Daemon-Smokes (alle, per Glob) ────────────────────────"
+DAEMON_RED=()
+DAEMON_RUN=0
+for f in daemon/*smoke.mjs; do
+  echo ">>> $f"
+  if run_guarded "$f" node "$f"; then
+    DAEMON_RUN=$((DAEMON_RUN + 1))
+  else
+    DAEMON_RED+=("$f")
+  fi
+done
+if [ ${#DAEMON_RED[@]} -gt 0 ]; then
+  echo
+  echo "Phase 1c ROT — diese Daemon-Smokes sind fehlgeschlagen:"
+  for f in "${DAEMON_RED[@]}"; do echo "   ✗ $f"; done
+  exit 1
+fi
+echo "Phase 1c gruen (${DAEMON_RUN} Daemon-Smokes)."
 
 # ── Phase 2: Browser-E2E (Playwright) ────────────────────────────────────────
 # Deterministische Specs + die echten WebRTC-Anruf-Tests. Die WebRTC-Tests bauen

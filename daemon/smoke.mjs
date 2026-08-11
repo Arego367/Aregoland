@@ -15,7 +15,13 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
 const SIGNALING_DIR = resolve(REPO_ROOT, 'signaling-server');
 
-const SERVER_PORT = '33919';
+// Fester Horch-Port UNTER 32768: ab dort beginnt `net.ipv4.ip_local_port_range`,
+// aus dem der Kernel die Absender-Ports ausgehender Verbindungen zieht — ein noch
+// offener Client-Socket kann sonst zufällig genau auf diesem Port sitzen und der
+// Server-Start stirbt an EADDRINUSE (Gate-Wache in tests/core-flows-gate.sh,
+// Phase 1b). Bereich 30717-30974 gehört den Signaling-Smokes, die Daemon-Smokes
+// zählen ab 30980 hoch.
+const SERVER_PORT = '30980';
 const SERVER_BASE = `http://127.0.0.1:${SERVER_PORT}`;
 const SERVER_WS = `ws://127.0.0.1:${SERVER_PORT}`;
 const SERVER_DB = '/tmp/aregoland-daemon-smoke-server.db';
@@ -39,7 +45,11 @@ function assertTrue(cond, label) {
 
 // Spiegelt server.js deriveDeviceIdFromJwk — die ID ist der Fingerabdruck des
 // Public-Keys, damit der selbst-zertifizierende WS-Auth-Pfad (Aufgabe 283/288)
-// greift und der Schlüssel im user_directory landet.
+// greift und der Server den vorgelegten Schlüssel als bewiesen annimmt.
+// 374: Der Server zertifiziert NUR noch die VOLLE 96-Bit-ID (12 Byte in
+// 2-Byte-Gruppen). Die frühere 48-Bit-Kurzform lehnt deviceIdSelfCertifies
+// hart ab (`claimed.length !== 24`) — dann bleibt authOwner false und der
+// Schlüssel wird nie gebunden.
 async function deriveDeviceId(publicKeyJwk) {
   const key = await globalThis.crypto.subtle.importKey(
     'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
@@ -47,7 +57,9 @@ async function deriveDeviceId(publicKeyJwk) {
   const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
   const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
   const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  return `AC-${toHex(hash.slice(0, 2))}-${toHex(hash.slice(2, 6))}`;
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
 }
 
 const subprocesses = [];
@@ -174,11 +186,22 @@ async function run() {
   const founderPub = { kty: founderPubJwk.kty, crv: founderPubJwk.crv, x: founderPubJwk.x, y: founderPubJwk.y };
   // Aufgabe 342: FOUNDER muss der Fingerabdruck des Founder-Pubkeys sein, sonst
   // greift der selbst-zertifizierende WS-Auth-Pfad (288) nicht und der Schlüssel
-  // landet nie im user_directory → die spätere claim-Signaturprüfung scheitert (401).
+  // wird nie gebunden → die spätere claim-Signaturprüfung scheitert (401).
   const FOUNDER = await deriveDeviceId(founderPub);
   // WS-Auth mit Eigentümer-Nachweis: Signatur über `<id>auth<ts>` (Aufgabe 288).
+  //
+  // 374: Der Server hält KEINEN Schlüssel mehr dauerhaft. Der beim WS-Login
+  // bewiesene Identitäts-Schlüssel liegt nur im Arbeitsspeicher und hängt an der
+  // OFFENEN Verbindung (onlineIdentityKeys) — mit dem letzten Socket des Geräts
+  // fällt er weg. `verifyEcdsaSignature` am Claim-Endpoint liest genau dort;
+  // die Leitung muss also über den Claim hinaus offen bleiben, sonst 401.
+  // Gleiches Muster wie signaling-server/space-node.smoke.mjs (`online`).
   const wsAuth = new WebSocket(SERVER_WS);
-  await new Promise((r) => wsAuth.once('open', r));
+  wsAuth.on('error', (err) => allOutput.push(['wsAuth:err', `${err?.message ?? err}\n`]));
+  await new Promise((r, j) => {
+    wsAuth.once('open', r);
+    wsAuth.once('error', j);
+  });
   const authTs = Date.now();
   const authSigBuf = await globalThis.crypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' }, founderKp.privateKey,
@@ -188,9 +211,16 @@ async function run() {
   wsAuth.send(JSON.stringify({
     type: 'auth', deviceId: FOUNDER, publicKeyJwk: founderPub, signature: authSig, timestamp: authTs,
   }));
-  await new Promise((r) => setTimeout(r, 300));
-  wsAuth.close();
-  await new Promise((r) => setTimeout(r, 100));
+  // Auf `auth_ok` warten statt blind zu schlafen — erst danach steht der
+  // Schlüssel im Arbeitsspeicher des Servers.
+  await new Promise((r, j) => {
+    const timer = setTimeout(() => j(new Error('WS-Auth des Gründers wurde nicht bestätigt (kein auth_ok)')), 5000);
+    wsAuth.on('message', (raw) => {
+      try {
+        if (JSON.parse(raw.toString())?.type === 'auth_ok') { clearTimeout(timer); r(); }
+      } catch {}
+    });
+  });
 
   const claimTs = Date.now();
   const claimSigBuf = await globalThis.crypto.subtle.sign(
@@ -293,6 +323,7 @@ async function run() {
   assertTrue(!daemon2RepairedPairing, 'daemon-restart hat KEINEN Pairing-Flow gestartet');
 
   peerWs.close();
+  wsAuth.close();
   console.log('OK — daemon.smoke 1217b (8 Checks)');
 }
 
