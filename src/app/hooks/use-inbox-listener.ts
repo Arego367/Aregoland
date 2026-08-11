@@ -1573,8 +1573,12 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 524a A5: Ebenso reist der Haus-Wolke-Metadaten-Index (Ordner/Dateien/
             // Versionen/Tags/Einstellungen) über denselben Envelope — LWW-Merge in
             // die lokale Ablage bzw. Schnappschuss-Austausch, kein Voll-Sync-Merge.
+            // 1051a: mit dem Umschlag — Haus aus `space_id` (nie aus dem
+            // Datensatz) und die authentifizierte Absender-Id. Nur ein Mitglied
+            // dieses Hauses ändert damit etwas.
             if (isSpaceCloudIndexMessage(payload)) {
-              applyIncomingSpaceCloudIndex(payload).catch(() => {});
+              applyIncomingSpaceCloudIndex(payload, { spaceId: encSpaceId, senderDeviceId: encSender })
+                .catch(() => {});
               return;
             }
             // 524bi: Ebenso reist das gewrappte Haus-Anbieter-Geheimnis über denselben

@@ -599,6 +599,35 @@ SMOKE_TESTS=(
   # raus -> 1 bzw. 3 rot; Datei-Id nicht mehr aus dem Schlagwort-Schluessel
   # gelesen -> 1 rot. Ohne Browser (~0,6 s), deterministisch.
   tests/space-cloud-index-tombstones.smoke.mjs
+  # HAUS-WOLKE-INDEX — HAUS-GRENZE beim SCHREIBEN (1051a). Der Index ALLER
+  # Haeuser liegt in denselben Toepfen und ist dort nach `id` geschluesselt. Eine
+  # eingehende Index-Nachricht war an nichts gebunden: nicht an das Haus, aus dem
+  # sie kam, und nicht an ihren Absender. Wer ueberhaupt eine Haus-Nachricht
+  # schicken konnte, legte damit in JEDEM Haus des Empfaengers Eintraege an oder
+  # ueberschrieb bestehende (LWW, neuerer Zeitstempel gewinnt) — Name und
+  # Speicher-Ort einer fremden Datei umbiegen, ohne je in dem Haus gewesen zu
+  # sein. Faellt still aus: nichts sieht danach kaputt aus, die Datei zeigt nur
+  # woandershin. Der Test faehrt den ECHTEN Modul-Code mit echter Krypto:
+  # Datensatz mit fremdem `spaceId` verworfen (Push + Schnappschuss); Datensatz
+  # mit eigenem Haus, aber der Id eines Eintrags aus einem ANDEREN Haus
+  # ueberschreibt diesen nicht; ein Nicht-Mitglied aendert nichts (auch nicht mit
+  # einer echt unterschriebenen Loeschung im Gepaeck); ein echtes Mitglied kommt
+  # weiterhin durch (Schreiben UND Loeschen); Umschlag != Nachricht -> nichts;
+  # `settings` mit fremder Haus-Id verworfen (gelesen wird nach Id, nicht nach
+  # Haus); eine Loeschung in Haus A fasst weder einen Eintrag aus Haus B an noch
+  # verdeckt ihre Loesch-Notiz einen spaeter eintreffenden aus B; der
+  # Schnappschuss geht an den AUTHENTIFIZIERTEN Absender, nicht an die im Paket
+  # genannte Rueckadresse.
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
+  # rot): Mitglieds-Pruefung raus -> 4 rot; Haus aus der Nachricht statt aus dem
+  # Umschlag -> 2 rot; Haus-Pruefung am Datensatz raus -> 3 rot;
+  # settings-Id-Regel raus -> 1 rot; Ueberschreib-Schutz raus -> 3 rot;
+  # Haus-Grenze im Loesch-Nachweis raus -> 1 rot; Haus im Lösch-Notiz-Schluessel
+  # raus -> 1 rot (+2 im 944er Smoke); Schnappschuss an die genannte
+  # Rueckadresse -> 2 rot. Die Haus-Grenze in `internalRemoveSpaceRecord` ist
+  # die zweite Sicherung derselben Stelle (allein 0 rot, zusammen mit der ersten
+  # entschaerft 3 rot). Ohne Browser (~1 s), deterministisch.
+  tests/space-cloud-index-space-boundary.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim

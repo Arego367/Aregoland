@@ -38,6 +38,17 @@
  * über einen Schnappschuss. Record-Ids sind hausübergreifend eindeutig
  * (Server-UUIDs für Ordner/Dateien/Versionen, `${fileId}:${tag}` für Tags,
  * `spaceId` für die Einstellungen) — die Tombstone-Töpfe sind daher global.
+ *
+ * HAUS-GRENZE (1051a): weil alle Häuser in denselben Töpfen liegen und dort nach
+ * `id` geschlüsselt sind, hätte eine Nachricht aus Haus A sonst in Haus B
+ * gewirkt — die Id genügte. Darum gilt am Empfang durchgehend:
+ *  - Das Haus kommt aus dem UMSCHLAG (`SpaceCloudIndexEnvelope`), nie aus dem
+ *    Datensatz; die Nachricht darf es nur wiederholen.
+ *  - Der libsignal-authentifizierte Absender muss in diesem Haus MITGLIED sein.
+ *  - Jeder Datensatz muss auf dasselbe Haus lauten (`recordFitsSpace`).
+ *  - Kein Schreiben überschreibt und keine Löschung entfernt einen lokal
+ *    liegenden Eintrag eines ANDEREN Hauses.
+ *  - Lösch-Notizen tragen das Haus im Schlüssel ({@link tombKey}).
  */
 
 import { loadIdentity } from "@/app/auth/identity";
@@ -189,6 +200,27 @@ const ALL_POTS = SPACE_INDEX_KINDS.map((k) => STORE[k].pot);
 const KNOWN_KINDS = new Set<string>(SPACE_INDEX_KINDS);
 
 /**
+ * 1051a: Schlüssel einer Lösch-Notiz — mit dem HAUS davor. Die Töpfe sind
+ * hausübergreifend (ein Gerät hält alle seine Häuser in denselben `spaceidx_*`),
+ * und eine Notiz wird auch für einen hier UNBEKANNTEN Eintrag gesetzt (das ist
+ * ihr Zweck: sie soll ihn vorbeugend abweisen). Ohne das Haus im Schlüssel
+ * verdeckte eine berechtigte Löschung in Haus A einen später eintreffenden
+ * Eintrag aus Haus B, dessen Id sie nur zu nennen brauchte.
+ *
+ * Bestand: vor 1051a geschriebene Notizen tragen die blosse Id. Sie werden
+ * weiter GELESEN (sonst käme eine längst gelöschte Datei über einen alten
+ * Schnappschuss zurück — der 257b-Bug), aber nicht mehr geschrieben.
+ */
+function tombKey(spaceId: string, id: string): string {
+  return `${spaceId}:${id}`;
+}
+
+/** Verdeckt eine Lösch-Notiz diesen Eintrag? Neue (haus-gebundene) + Bestands-Form. */
+function isIndexResurrection(pot: string, spaceId: string, id: string, recordTsMs: number): boolean {
+  return isResurrection(pot, tombKey(spaceId, id), recordTsMs) || isResurrection(pot, id, recordTsMs);
+}
+
+/**
  * 944a: True nur für die hier im Code festgelegten Record-Arten. Die Art aus dem
  * Paket wählt den Speicher-Topf aus — ohne diese Schranke benennte der Absender
  * den Topf selbst (`STORE['__proto__']` liefert das Prototyp-Objekt, `STORE[x]`
@@ -224,7 +256,12 @@ interface SpaceCloudIndexRequestMessage {
   kind: 'space-cloud-index';
   op: 'request';
   space_id: string;
-  /** Wer den Schnappschuss anfragt — dorthin geht die Antwort. */
+  /**
+   * Wer den Schnappschuss anfragt. Bestands-Feld: seit 1051a geht die Antwort an
+   * den authentifizierten Absender des Umschlags, nicht an diese Adresse — sonst
+   * ließe ein Mitglied den ganzen Haus-Index an ein beliebiges Gerät schicken.
+   * Wird weiter GESENDET (Geräte vor 1051a lesen es).
+   */
   requester_id: string;
   ts: string;
 }
@@ -312,29 +349,45 @@ export function readSpaceRecord<T extends SpaceIndexRecord = SpaceIndexRecord>(
 /** True, wenn die lokale Ablage durch diesen Aufruf verändert wurde. */
 export function internalSaveSpaceRecord(kind: SpaceIndexKind, record: SpaceIndexRecord): boolean {
   const meta = STORE[kind];
-  if (isResurrection(meta.pot, record.id, ts(record.updatedAt))) return false;
+  if (isIndexResurrection(meta.pot, record.spaceId, record.id, ts(record.updatedAt))) return false;
   const all = safeRead<SpaceIndexRecord>(meta.key);
   const idx = all.findIndex((r) => r.id === record.id);
   if (idx >= 0) {
+    // 1051a: Die Töpfe sind hausübergreifend und nach `id` geschlüsselt — ein
+    // Datensatz überschreibt darum NIE einen gleichnamigen aus einem anderen
+    // Haus. Sonst böge ein Mitglied von Haus A Name und Speicher-Ort einer Datei
+    // aus Haus B um, ohne je in B gewesen zu sein (die Id genügte). Record-Ids
+    // sind hausübergreifend eindeutig; ein legitimer Wechsel des Hauses an einer
+    // bestehenden Id gibt es nicht.
+    if (all[idx].spaceId !== record.spaceId) return false;
     if (ts(all[idx].updatedAt) >= ts(record.updatedAt)) return false;
     all[idx] = record;
   } else {
     all.push(record);
   }
+  clearTombstone(meta.pot, tombKey(record.spaceId, record.id));
   clearTombstone(meta.pot, record.id);
   safeWrite(meta.key, all);
   dispatch(meta.notify);
   return true;
 }
 
+/**
+ * Einen Eintrag lokal entfernen + Lösch-Notiz setzen. `spaceId` ist die
+ * Haus-Grenze (1051a): liegt hier ein Eintrag dieser Id aus einem ANDEREN Haus,
+ * passiert nichts — weder Löschung noch Notiz.
+ */
 export function internalRemoveSpaceRecord(
   kind: SpaceIndexKind,
+  spaceId: string,
   id: string,
   deletedAtMs = Date.now(),
 ): boolean {
   const meta = STORE[kind];
-  markTombstone(meta.pot, id, deletedAtMs);
   const all = safeRead<SpaceIndexRecord>(meta.key);
+  const local = all.find((r) => r.id === id);
+  if (local && local.spaceId !== spaceId) return false;
+  markTombstone(meta.pot, tombKey(spaceId, id), deletedAtMs);
   const filtered = all.filter((r) => r.id !== id);
   if (filtered.length === all.length) return false;
   safeWrite(meta.key, filtered);
@@ -359,6 +412,22 @@ function spaceRecipients(spaceId: string): string[] {
   ids.delete(me);
   ids.delete('aregoland');
   return Array.from(ids);
+}
+
+/**
+ * 1051a: Gehört `deviceId` zu diesem Haus? Dieselbe Quelle wie die
+ * Empfänger-Auflösung — die lokale Space-Ablage inklusive `founderId` (der
+ * Gründer steht nicht in jedem Roster). Kennen wir das Haus nicht, ist die
+ * Antwort NEIN (fail-closed, wie `mayDeviceDeleteIndexRecord`): dann haben wir
+ * nichts, wogegen wir prüfen könnten.
+ */
+function isSpaceMember(spaceId: string, deviceId: string): boolean {
+  const who = (deviceId ?? '').trim();
+  if (!spaceId || !who) return false;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space) return false;
+  if (space.founderId && space.founderId === who) return true;
+  return (space.members ?? []).some((m) => m.deviceId === who);
 }
 
 /** Eine Index-Nachricht an alle Mitglieder eines Hauses pushen (fire-and-forget). */
@@ -465,7 +534,7 @@ export async function removeAndBroadcastSpaceRecord(
   const deletion = await createSpaceIndexDeleteProof({ spaceId, kind, recordId: id, roomId, deletedAt });
   // 370: die lokale Löschung hinterlässt eine Lösch-Notiz, sonst belebt ein
   // späterer Schnappschuss eines anderen Mitglieds den Eintrag wieder.
-  internalRemoveSpaceRecord(kind, id, at);
+  internalRemoveSpaceRecord(kind, spaceId, id, at);
   if (deletion) storeDeletionProof(deletion);
   broadcastToSpace(spaceId, {
     kind: 'space-cloud-index',
@@ -527,7 +596,26 @@ function buildSpaceSnapshots(spaceId: string): SpaceCloudIndexSnapshotMessage[] 
     }
   }
   if (out.length === 0) out.push({ ...head, records: {}, tombstones: {}, deletions: [], ts: nowIso() });
-  out[0].tombstones = exportTombstones(ALL_POTS);
+  out[0].tombstones = legacyTombstonesForSpace(spaceId);
+  return out;
+}
+
+/**
+ * Die Lösch-Notizen DIESES Hauses in der Bestands-Form (blosse Id) — allein für
+ * Geräte vor 944b, die noch aus dem Bündel lernen. Hier nimmt sie niemand mehr
+ * an (944b), und seit 1051a tragen sie das Haus im Schlüssel: es wird für die
+ * Wire wieder abgestreift, und die Notizen der ANDEREN Häuser bleiben draußen —
+ * bisher reiste ihre Record-Id an jedes Mitglied jedes Hauses mit.
+ */
+function legacyTombstonesForSpace(spaceId: string): TombstoneBundle {
+  const prefix = `${spaceId}:`;
+  const out: TombstoneBundle = {};
+  for (const [pot, set] of Object.entries(exportTombstones(ALL_POTS))) {
+    for (const [key, at] of Object.entries(set)) {
+      if (!key.startsWith(prefix)) continue;
+      (out[pot] ??= {})[key.slice(prefix.length)] = at;
+    }
+  }
   return out;
 }
 
@@ -536,7 +624,7 @@ function pruneTombstoned(): void {
   for (const kind of SPACE_INDEX_KINDS) {
     const meta = STORE[kind];
     const all = safeRead<SpaceIndexRecord>(meta.key);
-    const keep = all.filter((r) => !isResurrection(meta.pot, r.id, ts(r.updatedAt)));
+    const keep = all.filter((r) => !isIndexResurrection(meta.pot, r.spaceId, r.id, ts(r.updatedAt)));
     if (keep.length !== all.length) {
       safeWrite(meta.key, keep);
       dispatch(meta.notify);
@@ -581,6 +669,12 @@ async function applyVerifiedDeletion(
   if (!proof || typeof proof !== 'object') return false;
   if (!isKnownKind(proof.record_kind)) return false;
   if (!(await verifySpaceIndexDeleteProof(proof, { spaceId, now }))) return false;
+  // 1051a: Haus-Grenze VOR der Rechte-Frage. Der Nachweis nennt nur eine Id, und
+  // die Töpfe sind hausübergreifend — liegt hier ein Eintrag dieser Id aus einem
+  // anderen Haus, geht ihn diese Löschung nichts an. Sonst räumte ein Mitglied
+  // von Haus A (wo es löschen darf) einen Eintrag aus Haus B ab.
+  const localBefore = readSpaceRecord(proof.record_kind, proof.record_id);
+  if (localBefore && localBefore.spaceId !== spaceId) return false;
   const at = Date.parse(proof.deleted_at) || now;
   // Lazy geladen — `space-room-cloud` liest seinerseits aus DIESEM Modul.
   const { mayDeviceDeleteIndexRecord } = await import("@/app/lib/space-room-cloud");
@@ -596,10 +690,38 @@ async function applyVerifiedDeletion(
   // Gegenrichtung zum Replay-Schutz: liegt bei uns ein NEUERER Datensatz (der
   // Eintrag wurde nach der Löschung neu angelegt), darf ein — echt signierter,
   // aber alter — Nachweis ihn nicht abräumen.
-  const local = readSpaceRecord(proof.record_kind, proof.record_id);
-  if (local && ts(local.updatedAt) > at) return true;
-  internalRemoveSpaceRecord(proof.record_kind, proof.record_id, at);
+  if (localBefore && ts(localBefore.updatedAt) > at) return true;
+  internalRemoveSpaceRecord(proof.record_kind, spaceId, proof.record_id, at);
   storeDeletionProof(proof);
+  return true;
+}
+
+/**
+ * 1051a: Der Umschlag, in dem eine Index-Nachricht eingetroffen ist — das
+ * einzige, was der Absender NICHT selbst behaupten kann.
+ */
+export interface SpaceCloudIndexEnvelope {
+  /** Haus der Nachricht (Klartext-Routing des `space_sync_enc`-Envelopes). */
+  spaceId: string;
+  /** libsignal-authentifizierte Absender-Geräte-Id (`enc.sender_device_id`). */
+  senderDeviceId: string;
+}
+
+/**
+ * 1051a: Wirkt dieser Datensatz im Haus des Umschlags? Das `spaceId` IM
+ * Datensatz entscheidet nicht darüber, wohin er gehört — es muss zum Umschlag
+ * passen, sonst nennte der Absender sein Haus selbst.
+ */
+function recordFitsSpace(kind: SpaceIndexKind, rec: unknown, spaceId: string): rec is SpaceIndexRecord {
+  if (!rec || typeof rec !== 'object') return false;
+  const base = rec as SpaceIndexBase;
+  if (typeof base.id !== 'string' || !base.id) return false;
+  if (base.spaceId !== spaceId) return false;
+  // Die Aufbewahrungs-Einstellungen SIND das Haus: ihre Id ist die Haus-Id.
+  // Ohne diese Prüfung legte ein Mitglied von Haus A einen `settings`-Datensatz
+  // mit der Id von Haus B an — gelesen wird er über `readSpaceRecord('settings',
+  // spaceId)` nach Id, nicht nach Haus, und griffe damit in B.
+  if (kind === 'settings' && base.id !== spaceId) return false;
   return true;
 }
 
@@ -607,34 +729,52 @@ async function applyVerifiedDeletion(
  * Eine über die Haus-Sync eingetroffene Index-Nachricht verarbeiten:
  *  - add/update → LWW-Merge in die lokale Ablage
  *  - remove     → nur mit gültigem Lösch-Nachweis (944b): Löschung + Lösch-Notiz
- *  - request    → mit dem eigenen Schnappschuss an den Anfrager antworten
+ *  - request    → mit dem eigenen Schnappschuss an den Absender antworten
  *  - snapshot   → erst die Lösch-Nachweise, dann die Records per LWW mergen,
  *                 verdeckte lokale Einträge entfernen. Die unsignierten
  *                 Lösch-Notizen des Pakets werden NICHT übernommen (944b).
+ *
+ * 1051a — die Haus-Grenze steht VOR allem anderen: das Haus kommt aus dem
+ * `envelope` (Umschlag), die Nachricht muss dasselbe nennen, und der
+ * authentifizierte Absender muss dort Mitglied sein. Wer nicht Mitglied ist,
+ * ändert nichts und bekommt auch keinen Schnappschuss.
  */
-export async function applyIncomingSpaceCloudIndex(message: SpaceCloudIndexMessage): Promise<void> {
+export async function applyIncomingSpaceCloudIndex(
+  message: SpaceCloudIndexMessage,
+  envelope: SpaceCloudIndexEnvelope,
+): Promise<void> {
   if (!message || !message.space_id) return;
+  const spaceId = envelope?.spaceId ?? '';
+  const sender = envelope?.senderDeviceId ?? '';
+  // Das Haus steht im Umschlag. Die Nachricht darf es nur wiederholen — weicht
+  // sie ab, hat ein Dritter (Server) umgeleitet oder der Absender geschummelt.
+  if (!spaceId || message.space_id !== spaceId) return;
+  if (!isSpaceMember(spaceId, sender)) return;
   const now = Date.now();
   switch (message.op) {
     case 'add':
     case 'update': {
       if (!isKnownKind(message.record_kind)) return;
-      if (message.record) internalSaveSpaceRecord(message.record_kind, message.record);
+      if (recordFitsSpace(message.record_kind, message.record, spaceId)) {
+        internalSaveSpaceRecord(message.record_kind, message.record as SpaceIndexRecord);
+      }
       break;
     }
     case 'remove': {
       // Ohne gültigen Nachweis passiert NICHTS — die frühere Bestands-Form
       // (nur `record_id`) ist für sich allein nicht mehr annehmbar, sonst wäre
       // die Unterschrift wertlos.
-      await applyVerifiedDeletion(message.deletion, message.space_id, now);
+      await applyVerifiedDeletion(message.deletion, spaceId, now);
       break;
     }
     case 'request': {
-      // Mit dem eigenen Schnappschuss direkt an den Anfrager antworten.
-      const target = message.requester_id;
-      if (target && target !== (loadIdentity()?.deviceId ?? '')) {
-        for (const snap of buildSpaceSnapshots(message.space_id)) {
-          await sendSpaceSync(target, snap).catch(() => {});
+      // Der Schnappschuss geht an den AUTHENTIFIZIERTEN Absender, nicht an die
+      // im Paket genannte Adresse (`requester_id`, nur noch Bestands-Feld) —
+      // sonst ließe ein Mitglied den ganzen Haus-Index an ein beliebiges,
+      // haus-fremdes Gerät schicken.
+      if (sender !== (loadIdentity()?.deviceId ?? '')) {
+        for (const snap of buildSpaceSnapshots(spaceId)) {
+          await sendSpaceSync(sender, snap).catch(() => {});
         }
       }
       break;
@@ -646,7 +786,7 @@ export async function applyIncomingSpaceCloudIndex(message: SpaceCloudIndexMessa
       // dieser Reihenfolge (beide Seiten vergleichen den Zeit-Anker), sie ist
       // die zweite Sicherung.
       for (const proof of Array.isArray(message.deletions) ? message.deletions : []) {
-        await applyVerifiedDeletion(proof, message.space_id, now);
+        await applyVerifiedDeletion(proof, spaceId, now);
       }
       const records: SpaceIndexSnapshotRecords =
         message.records && typeof message.records === 'object' ? message.records : {};
@@ -654,7 +794,7 @@ export async function applyIncomingSpaceCloudIndex(message: SpaceCloudIndexMessa
         const items = records[kind];
         if (!Array.isArray(items)) continue;
         for (const rec of items) {
-          if (rec && typeof rec === 'object') internalSaveSpaceRecord(kind, rec);
+          if (recordFitsSpace(kind, rec, spaceId)) internalSaveSpaceRecord(kind, rec as SpaceIndexRecord);
         }
       }
       pruneTombstoned();

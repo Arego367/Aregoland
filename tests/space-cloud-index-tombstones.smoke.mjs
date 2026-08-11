@@ -59,12 +59,24 @@ const {
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
 
-/** Wie der echte Aufrufer (use-inbox-listener) — er verschluckt einen Fehler still. */
-async function applySafe(message) {
-  try { await applyIncomingSpaceCloudIndex(message); return null; } catch (e) { return e; }
+/**
+ * Wie der echte Aufrufer (use-inbox-listener) — er verschluckt einen Fehler still.
+ * Der Umschlag (1051a) trägt das Haus der Nachricht und den authentifizierten
+ * Absender; hier ist das per Vorgabe der Gründer, damit die Prüfungen dieses
+ * Tests die des NACHWEISES bleiben (die Haus-Grenze selbst prüft 1051a).
+ */
+async function applySafe(message, envelope) {
+  try {
+    await applyIncomingSpaceCloudIndex(message, {
+      spaceId: message.space_id, senderDeviceId: founder.deviceId, ...envelope,
+    });
+    return null;
+  } catch (e) { return e; }
 }
 /** Der ROHE Topf-Inhalt — `readSpaceRecords` filtert nach Haus und verdeckt Müll. */
 const rawCount = (key) => { try { return JSON.parse(localStorage.getItem(key) ?? "[]").length; } catch { return -1; } };
+/** Lösch-Notiz zu einem Eintrag DIESES Hauses — der Schlüssel trägt seit 1051a das Haus. */
+const tombFor = (pot, id) => tombstonedAt(pot, `${SPACE}:${id}`);
 
 // ── Identitäten + Haus ───────────────────────────────────────────────────────
 async function makeIdentity() {
@@ -205,7 +217,7 @@ const snapshotMsg = (extra) => ({
   ok(!!readSpaceRecord("file", "f-a"), "Ohne Nachweis: Datei im Raum bleibt");
   ok(!!readSpaceRecord("file", "f-frei"), "Ohne Nachweis: Datei ohne Raum bleibt");
   ok(!!readSpaceRecord("folder", ORDNER_A), "Ohne Nachweis: Ordner bleibt");
-  ok(tombstonedAt("spaceidx_file", "f-a") === 0, "Ohne Nachweis: keine Lösch-Notiz gesetzt");
+  ok(tombFor("spaceidx_file", "f-a") === 0, "Ohne Nachweis: keine Lösch-Notiz gesetzt");
 
   // Auch der direkte remove-Push in Bestands-Form (nur record_id) bewirkt nichts.
   await applySafe({
@@ -221,12 +233,12 @@ const snapshotMsg = (extra) => ({
   const vomMitglied = await proofFrom(member, { recordId: "f-a", roomId: RAUM_A });
   await applySafe(removeMsg(vomMitglied));
   ok(!!readSpaceRecord("file", "f-a"), "Mitglied ohne „löschen“: Nachweis verworfen");
-  ok(tombstonedAt("spaceidx_file", "f-a") === 0, "Mitglied ohne „löschen“: keine Lösch-Notiz");
+  ok(tombFor("spaceidx_file", "f-a") === 0, "Mitglied ohne „löschen“: keine Lösch-Notiz");
 
   const vomLoescher = await proofFrom(eraser, { recordId: "f-a", roomId: RAUM_A });
   await applySafe(removeMsg(vomLoescher));
   ok(readSpaceRecord("file", "f-a") === undefined, "Mitglied MIT „löschen“: Löschung greift");
-  ok(tombstonedAt("spaceidx_file", "f-a") === T0, "Lösch-Notiz steht auf dem SIGNIERTEN Zeitpunkt");
+  ok(tombFor("spaceidx_file", "f-a") === T0, "Lösch-Notiz steht auf dem SIGNIERTEN Zeitpunkt");
 
   reset();
   const vomGruender = await proofFrom(founder, { recordId: "f-a", roomId: RAUM_A });
@@ -261,9 +273,9 @@ const snapshotMsg = (extra) => ({
   // (Trennung am ersten Doppelpunkt — ein Schlagwort darf selbst welche haben).
   reset();
   await applySafe(removeMsg(await proofFrom(member, { recordId: "f-a:10:30", kind: "fileTag", roomId: null })));
-  ok(tombstonedAt("spaceidx_tag", "f-a:10:30") === 0, "Unbekanntes Schlagwort: Datei-Id aus dem Schlüssel gelesen");
+  ok(tombFor("spaceidx_tag", "f-a:10:30") === 0, "Unbekanntes Schlagwort: Datei-Id aus dem Schlüssel gelesen");
   await applySafe(removeMsg(await proofFrom(eraser, { recordId: "f-a:10:30", kind: "fileTag", roomId: null })));
-  ok(tombstonedAt("spaceidx_tag", "f-a:10:30") > 0, "Unbekanntes Schlagwort: Berechtigter setzt die Notiz");
+  ok(tombFor("spaceidx_tag", "f-a:10:30") > 0, "Unbekanntes Schlagwort: Berechtigter setzt die Notiz");
 
   // Der Raum-Ordner selbst.
   reset();
