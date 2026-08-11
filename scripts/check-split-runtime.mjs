@@ -151,6 +151,78 @@ for (const [quelle, setup] of [
   if (!vorher) fatal.push(`Vorabholen (${quelle}): Stueck startet erst NACH dem ersten Malen`);
 }
 
+// ── Kommt die App mit dem hoch, was wirklich vorab eingelagert ist? ────────
+// Der Vorrat des Service Workers traegt seit Deckblatt 1059 nur noch die
+// Start-Stuecke. Diese Probe stellt genau diesen Fall: alles, was NICHT im
+// Vorrat steht, antwortet mit 404 — so sieht das Geraet die Welt, wenn es
+// ohne Netz kalt startet. Der erste Bildschirm muss trotzdem kommen.
+{
+  const sw = await readFile(path.join(DIST, 'sw.js'), 'utf8');
+  const vorrat = new Set([...sw.matchAll(/\{"revision":(?:null|"[^"]*"),"url":"([^"]+)"\}/g)]
+    .map((m) => m[1].replace(/^\/+/, '')));
+  console.log(`\nOffline-Probe: nur die ${vorrat.size} Vorrats-Dateien werden ausgeliefert.`);
+
+  const p = await ctx.newPage();
+  const errs = [];
+  const abgewiesen = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  await p.addInitScript(() => { localStorage.setItem('aregoland_language', 'de'); });
+  await p.route('**/*', async (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin !== base) return route.abort();          // fremde Adressen: kein Netz
+    const pfad = u.pathname.replace(/^\/+/, '') || 'index.html';
+    // Die Sprache liegt bewusst nicht im Vorrat, der Lader legt sie selbst ab
+    // (Card 0.30) — sie zaehlt hier als vorhanden, sonst pruefte die Probe
+    // etwas anderes als sie soll.
+    if (vorrat.has(pfad) || /^assets\/locale-/.test(pfad)) return route.continue();
+    abgewiesen.push(pfad);
+    return route.fulfill({ status: 404, body: 'nicht im Vorrat' });
+  });
+  await p.goto(base, { waitUntil: 'domcontentloaded' });
+  let text = '';
+  try {
+    await p.waitForSelector('#root *', { timeout: 20_000 });
+    await p.waitForTimeout(2500);
+    text = (await p.locator('#root').innerText().catch(() => '')).trim();
+  } catch (e) { errs.push(e.message); }
+  await p.close();
+
+  console.log(`   abgewiesen: ${abgewiesen.length} Datei(en)${abgewiesen.length ? ' — z.B. ' + abgewiesen.slice(0, 4).join(', ') : ''}`);
+  if (!text) fatal.push('Offline-Probe: der erste Bildschirm bleibt leer — der Vorrat reicht nicht zum Starten');
+  else console.log(`   erster Bildschirm steht (${text.split('\n')[0].slice(0, 40)}…)`);
+  if (errs.length) console.log(`   Hinweis — Meldungen beim Start: ${errs.slice(0, 3).join(' | ').slice(0, 200)}`);
+}
+
+// ── Was passiert, wenn ein Stueck nach einem Update weg ist? ───────────────
+// Der Fall, den der Vorrats-Umbau erst moeglich macht: Der Server hat nach
+// einem Deploy nur noch die NEUEN Dateinamen, die laufende Seite kennt die
+// ALTEN — am Live-Server nachgemessen antwortet er darauf mit 404. Erwartet:
+// genau EIN frischer Start (der holt normalerweise die neuen Namen), und wenn
+// es dann immer noch fehlt, ein Satz mit Knopf statt einer kaputten Seite.
+{
+  const p = await ctx.newPage();
+  let navigationen = 0;
+  let entwicklerSeite = false;
+  p.on('framenavigated', (f) => { if (f === p.mainFrame()) navigationen++; });
+  p.on('pageerror', () => { /* erwartet: das Stueck fehlt ja wirklich */ });
+  await p.addInitScript(() => {
+    localStorage.setItem('aregoland_language', 'de');
+    localStorage.setItem('aregoland_last_spot', JSON.stringify({ screen: 'spaces', at: Date.now() }));
+  });
+  await p.route('**/assets/SpacesScreen-*.js', (route) => route.fulfill({ status: 404, body: 'weg' }));
+  await p.goto(base, { waitUntil: 'domcontentloaded' });
+  await p.waitForTimeout(6000);
+  const text = (await p.locator('#root').innerText().catch(() => '')).trim();
+  entwicklerSeite = /Fehler beim Rendern/.test(text);
+  const knopf = await p.getByRole('button', { name: 'Neu laden' }).count().catch(() => 0);
+  await p.close();
+
+  console.log(`\nFehlendes Stueck: ${navigationen} Seitenaufrufe (1 Start + 1 Selbstheilung erwartet), Knopf da: ${knopf > 0}`);
+  if (entwicklerSeite) fatal.push('Fehlendes Stueck: der Nutzer sieht die Entwickler-Fehlerseite statt einer Erklaerung');
+  else if (!knopf) fatal.push(`Fehlendes Stueck: weder Erklaerung noch Knopf — auf dem Schirm steht: ${text.slice(0, 80)}`);
+  if (navigationen > 3) fatal.push(`Fehlendes Stueck: ${navigationen} Seitenaufrufe — das sieht nach einer Neulade-Schleife aus`);
+}
+
 await browser.close();
 server.close();
 

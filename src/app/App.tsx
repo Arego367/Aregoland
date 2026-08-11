@@ -8,7 +8,8 @@ import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import AppToastHost from "@/app/components/AppToast";
 import RestoreChoiceDialog from "@/app/components/RestoreChoiceDialog";
 import { showAppToast } from "@/app/lib/app-toast";
-import { SCREEN_CHUNKS } from "@/app/screen-chunks";
+import { SCREEN_CHUNKS, withChunkRecovery } from "@/app/screen-chunks";
+import { ScreenLoadBoundary } from "@/app/components/ScreenLoadBoundary";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
 // ── Bildschirme werden nachgeladen (Deckblatt 1059) ────────────────────────
 // Jeder Hauptbildschirm liegt in einem eigenen Stueck und wird erst geholt,
@@ -17,26 +18,26 @@ import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/Inco
 // beim Start den Bildschirm vorab, auf dem der Nutzer wirklich landet.
 // Die Startseite (DashboardScreen) bleibt bewusst fest im Start-Buendel: sie
 // ist der Normalfall des ersten Bildschirms.
-const ProfileScreen = lazy(SCREEN_CHUNKS.profile);
-const QRCodeScreen = lazy(SCREEN_CHUNKS.qrcode);
+const ProfileScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.profile));
+const QRCodeScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.qrcode));
 import { backfillContactChats, CONTACT_LINKED_EVENT } from "@/app/lib/contact-link";
-const SettingsScreen = lazy(SCREEN_CHUNKS.settings);
-const HelpScreen = lazy(SCREEN_CHUNKS.help);
+const SettingsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.settings));
+const HelpScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.help));
 import DashboardScreen from "@/app/components/DashboardScreen";
-const MoneyScreen = lazy(SCREEN_CHUNKS.money);
-const WeatherScreen = lazy(SCREEN_CHUNKS.weather);
-const FamilyTab = lazy(SCREEN_CHUNKS.family);
-const MenschenScreen = lazy(SCREEN_CHUNKS.menschen);
+const MoneyScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.money));
+const WeatherScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.weather));
+const FamilyTab = lazy(withChunkRecovery(SCREEN_CHUNKS.family));
+const MenschenScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.menschen));
 import { ContactDetailModal } from "@/app/components/ContactDetailModal";
-const GroupProfileScreen = lazy(SCREEN_CHUNKS.groupProfile);
-const SpacesScreen = lazy(SCREEN_CHUNKS.spaces);
-const DiscoverScreen = lazy(SCREEN_CHUNKS.discover);
-const WorldScreen = lazy(SCREEN_CHUNKS.world);
-const KreisScreen = lazy(SCREEN_CHUNKS.kreis);
-const DiaryScreen = lazy(SCREEN_CHUNKS.diary);
-const ChatScreen = lazy(SCREEN_CHUNKS.chatConversation);
-const CloudScreen = lazy(SCREEN_CHUNKS.cloud);
-const CalendarScreen = lazy(SCREEN_CHUNKS.calendar);
+const GroupProfileScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.groupProfile));
+const SpacesScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.spaces));
+const DiscoverScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.discover));
+const WorldScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.world));
+const KreisScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.kreis));
+const DiaryScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.diary));
+const ChatScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.chatConversation));
+const CloudScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cloud));
+const CalendarScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.calendar));
 import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
@@ -665,25 +666,32 @@ export default function App() {
 
     // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
     // signierte Live-Bundle geht im id-Handshake direkt P2P raus).
-    import('@/app/auth/identity').then(({ getSigningKey }) => {
-      import('@/app/lib/signal/key-manager').then(({ initializeKeyManager }) => {
-        initializeKeyManager(identity.deviceId, getSigningKey(identity))
-          .then((result) => {
-            manager.setSignalStore(result.store);
-            manager.setSignalBundle(result.bundle);
-            // 454k: das eigene Bundle synchron spiegeln, damit createSharePayload
-            // es jedem Pairing-Payload beilegt (geprüfte Linie schon beim Kontakt).
-            void import('@/app/lib/signal/local-bundle-mirror').then(
-              ({ saveLocalSignalBundle }) => saveLocalSignalBundle(result.bundle),
-            );
-            console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
-          })
-          .catch((err) => console.warn('[App] Signal Key-Manager Fehler:', err))
-          // 502a: Verbindungen erst NACH dem Signal-Setup starten (auch bei Fehler,
-          // damit die App nicht offline bleibt — dann greift das ECDH-/Reconnect-Netz).
-          .finally(startPersistedConnections);
-      });
-    });
+    void (async () => {
+      try {
+        const { getSigningKey } = await import('@/app/auth/identity');
+        const { initializeKeyManager } = await import('@/app/lib/signal/key-manager');
+        const result = await initializeKeyManager(identity.deviceId, getSigningKey(identity));
+        manager.setSignalStore(result.store);
+        manager.setSignalBundle(result.bundle);
+        // 454k: das eigene Bundle synchron spiegeln, damit createSharePayload
+        // es jedem Pairing-Payload beilegt (geprüfte Linie schon beim Kontakt).
+        void import('@/app/lib/signal/local-bundle-mirror')
+          .then(({ saveLocalSignalBundle }) => saveLocalSignalBundle(result.bundle))
+          .catch((err) => console.warn('[App] Signal-Bundle-Spiegel nicht ladbar:', err));
+        console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
+      } catch (err) {
+        // Deckt jetzt AUCH den Fall ab, dass das Krypto-Stück selbst nicht kommt
+        // (kein Netz beim Kaltstart, oder nach einem Update ist der alte
+        // Dateiname weg — Deckblatt 1059). Vorher hing der `finally` unten am
+        // INNEREN Versprechen: scheiterte schon der Import, lief er nie, und die
+        // App stand ohne Verbindungen da, ohne dass irgendwo etwas gemeldet wurde.
+        console.warn('[App] Signal Key-Manager Fehler:', err);
+      } finally {
+        // 502a: Verbindungen erst NACH dem Signal-Setup starten (auch bei Fehler,
+        // damit die App nicht offline bleibt — dann greift das ECDH-/Reconnect-Netz).
+        startPersistedConnections();
+      }
+    })();
 
     // 380a/381: eigenen MLS-Handshake-Pool proaktiv füllen, damit JEDES Gerät
     // im id-Handshake frische KeyPackages anbietet (p2p-manager liest den
@@ -3093,6 +3101,10 @@ export default function App() {
           Der Rueckfall ist absichtlich leer: der Wechsel ist im Normalfall
           unsichtbar kurz, ein aufblitzender Ladekringel waere unruhiger als
           nichts. Wer laenger warten muss, sieht die stehende Kopfzeile. */}
+      {/* Die Fehler-Grenze liegt AUSSEN um das Nachladen: schlaegt ein
+          Bildschirm-Stueck endgueltig fehl, bekommt der Nutzer hier einen Satz
+          und einen Knopf — statt der app-weiten Entwickler-Fehlerseite. */}
+      <ScreenLoadBoundary resetKey={currentScreen}>
       <Suspense fallback={<div className="min-h-dvh" aria-busy="true" aria-live="polite" />}>
         {currentScreen === "dashboard" && (
           <DashboardScreen
@@ -3618,6 +3630,7 @@ export default function App() {
           />
         )}
       </Suspense>
+      </ScreenLoadBoundary>
 
       {/* 343b: Dialog auf eine eingehende Kontakt-Empfehlung („Teilen"). */}
       <ContactShareDialog

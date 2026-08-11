@@ -380,6 +380,85 @@ const START_BUDGET_BYTES = 2.1 * 1024 * 1024;
  * Test käme also gar nicht an das fertige Bündel heran. So greift die Schranke
  * bei jedem Bau — Deploy, Desktop und Android gleichermaßen.
  */
+/**
+ * Die Dateien, die vor dem ersten Bildschirm geladen werden — gefüllt vom
+ * Wächter beim Bauen, gelesen von der Vorrats-Ausnahme des Service Workers.
+ * Ein Bau, zwei Verbraucher: so kann der Vorrat nicht von der echten Start-Last
+ * abdriften, und es gibt keine Liste, die jemand pflegen müsste.
+ */
+let startChunkFiles: Set<string> | null = null;
+/**
+ * Alle vom Bau erzeugten JS-Stücke. Nötig, damit die Vorrats-Ausnahme nur über
+ * BAU-Stücke urteilt: Dateien aus `public/` (etwa `boot-theme.js`, das das
+ * Farbschema vor dem ersten Malen setzt) sind kein Stück und dürfen nie durchs
+ * Raster fallen — ohne sie blitzt beim Start das falsche Schema auf.
+ */
+let allChunkFiles: Set<string> | null = null;
+
+/**
+ * Obergrenze für den Vorrat des Service Workers — alles, was ein frisch
+ * installiertes Gerät im Hintergrund einlagert.
+ *
+ * Vorher waren das 5,57 MiB: der Vorrat nahm jedes Bildschirm-Stück mit, auch
+ * die vierzehn, die ein Nutzer nie öffnet. Aras' Entscheidung ist
+ * Datensparsamkeit vor Bequemlichkeit — vorab kommt nur, was der Start braucht;
+ * ein Bildschirm wird beim Öffnen geholt. Ohne diese Schranke rutschte der alte
+ * Zustand unbemerkt zurück, sobald jemand die Ausnahme unten verstellt.
+ */
+const PRECACHE_BUDGET_BYTES = 2.6 * 1024 * 1024;
+
+/**
+ * Vorrats-Ausnahme: nur die Start-Stücke werden vorab eingelagert.
+ *
+ * Workbox hat zu diesem Zeitpunkt alles eingesammelt, was in `dist/` liegt.
+ * Hier fliegt jede JS-Datei wieder raus, die NICHT zur Start-Last gehört — also
+ * jedes Bildschirm-Stück und die zwei nachgelagerten Bibliotheken (Anruf,
+ * Emoji-Wähler). Sie werden beim Öffnen geholt; der Server liefert sie mit
+ * `immutable` und einem Jahr Haltbarkeit, ein zweites Öffnen kostet also nichts.
+ *
+ * Es gibt keine Liste: was drin bleibt, sagt der Wächter, der dieselbe Kette
+ * ohnehin schon für die Start-Last läuft. Was nachgeladen wird, ist damit
+ * automatisch nicht vorab geladen — dieselbe Regel wie bei den Sprachen.
+ *
+ * Alles, was kein JavaScript ist (die Seite selbst, Stile, Symbole, Schriften),
+ * bleibt unangetastet: das ist die Hülle, ohne die gar nichts erscheint.
+ */
+type VorratsEintrag = { url: string; revision: string | null; size: number };
+
+function nurStartStueckeVorabladen(entries: VorratsEintrag[]) {
+  if (!startChunkFiles) {
+    // Ohne die Start-Liste wäre jede Wahl falsch: alles behalten hiesse den
+    // alten Zustand zurück, alles wegwerfen eine App, die nicht mehr startet.
+    throw new Error(
+      '[Vorrat] Die Start-Liste fehlt — startPayloadGuardPlugin hat sie nicht gefüllt. ' +
+      'Läuft der Wächter noch vor dem PWA-Plugin, und trägt der Bau den Einstieg „main"? ' +
+      '(Deckblatt 1059)',
+    );
+  }
+  const start = startChunkFiles;
+  const stuecke = allChunkFiles ?? new Set<string>();
+  const behalten = entries.filter((e) => {
+    const pfad = e.url.replace(/^\/+/, '').split('?')[0];
+    // Nur ueber BAU-Stuecke wird geurteilt. Alles andere — die Seite selbst,
+    // Stile, Symbole, Schriften und die Skripte aus `public/` — bleibt drin.
+    return !stuecke.has(pfad) || start.has(pfad);
+  });
+
+  const bytes = behalten.reduce((s, e) => s + e.size, 0);
+  if (bytes > PRECACHE_BUDGET_BYTES) {
+    const mib = (n: number) => `${(n / 1024 / 1024).toFixed(2)} MiB`;
+    const gross = [...behalten].sort((a, b) => b.size - a.size).slice(0, 8);
+    throw new Error(
+      `[Vorrat] ${mib(bytes)} würden vorab eingelagert — erlaubt sind ${mib(PRECACHE_BUDGET_BYTES)}.\n` +
+      gross.map((e) => `    ${mib(e.size).padStart(9)}  ${e.url}`).join('\n') +
+      `\n\n  Vorab gehört nur, was der Start braucht. Ein Bildschirm-Stück hier drin heisst: ` +
+      `es haengt wieder statisch am Start (Deckblatt 1059). Die Grenze steht in ` +
+      `vite.config.ts (PRECACHE_BUDGET_BYTES).`,
+    );
+  }
+  return { manifest: behalten };
+}
+
 function startPayloadGuardPlugin(): Plugin {
   return {
     name: 'aregoland-start-payload-guard',
@@ -441,6 +520,10 @@ function startPayloadGuardPlugin(): Plugin {
         );
       }
       this.warn(`[Vorab-Ladung] ${mib(bytes)} von ${mib(START_BUDGET_BYTES)} (${eager.size} Dateien).`);
+      // Für den Vorrat des Service Workers weiterreichen: er soll genau das
+      // einlagern, was hier steht — und sonst kein Bildschirm-Stück.
+      startChunkFiles = eager;
+      allChunkFiles = new Set(chunks.map((c) => c.fileName));
     },
   };
 }
@@ -591,6 +674,7 @@ export default defineConfig(({ command }) => ({
         // trotzdem — der Lader legt die geladene Sprache selbst ab
         // (src/i18n/locale-store.ts).
         globIgnores: ['**/locale-*.js'],
+        manifestTransforms: [nurStartStueckeVorabladen],
       },
       devOptions: {
         enabled: true,

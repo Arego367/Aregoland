@@ -105,7 +105,12 @@ const statischeImporte = (inhalt) =>
   ok(eigenbau.length === 0,
     `App.tsx laedt an SCREEN_CHUNKS vorbei nach (kein Vorabholen moeglich): ${eigenbau.join(", ")}`);
 
-  const benutzt = [...app.matchAll(/lazy\(SCREEN_CHUNKS\.([A-Za-z]+)\)/g)].map((m) => m[1]);
+  // Jeder Bildschirm laeuft durch `withChunkRecovery` — sonst gibt es fuer ihn
+  // keine Selbstheilung, wenn sein Stueck nach einem Update weg ist.
+  const ohneHeilung = [...app.matchAll(/lazy\(SCREEN_CHUNKS\.([A-Za-z]+)\)/g)].map((m) => m[1]);
+  ok(ohneHeilung.length === 0,
+    `Diese Bildschirme laden ohne Selbstheilung nach: ${ohneHeilung.join(", ")}`);
+  const benutzt = [...app.matchAll(/lazy\(withChunkRecovery\(SCREEN_CHUNKS\.([A-Za-z]+)\)\)/g)].map((m) => m[1]);
   const bekannt = new Set([...chunks.matchAll(/^\s{2}([A-Za-z]+):\s*\(\)\s*=>\s*import\(/gm)].map((m) => m[1]));
   ok(benutzt.length >= 15, `Es sind nur ${benutzt.length} Bildschirme nachladbar — waren einmal 17`);
   const unbekannt = benutzt.filter((k) => !bekannt.has(k));
@@ -142,22 +147,46 @@ const statischeImporte = (inhalt) =>
     "startPayloadGuardPlugin ist definiert, aber nicht in `plugins` eingehaengt — er laeuft dann nie");
   ok(/return 'unterbau'/.test(cfg),
     "Die Trennung des Unterbaus fehlt — ohne sie holt ein Geraet nach jeder Aenderung alles neu");
+  // Der Vorrat des Service Workers lagert nur die Start-Stuecke ein. Faellt die
+  // Ausnahme weg, zieht ein frisch installiertes Geraet wieder JEDEN Bildschirm
+  // im Hintergrund — das ist genau der Zustand, den Aras abgeschafft hat.
+  ok(/manifestTransforms:\s*\[nurStartStueckeVorabladen\]/.test(cfg),
+    "Die Vorrats-Ausnahme fehlt — der Service Worker lagert dann wieder ALLE Bildschirm-Stuecke vorab ein");
+  ok(/PRECACHE_BUDGET_BYTES/.test(cfg),
+    "Die Obergrenze fuer den Vorrat (PRECACHE_BUDGET_BYTES) fehlt in vite.config.ts");
+  // Die Ausnahme darf NUR ueber Bau-Stuecke urteilen. Eine Bedingung am
+  // Datei-Ende (`.js`) wuerde auch die Skripte aus `public/` treffen —
+  // `boot-theme.js` setzt das Farbschema vor dem ersten Malen, ohne das Skript
+  // blitzt beim Start das falsche Schema auf.
+  const filterBlock = cfg.match(/const behalten = entries\.filter\([\s\S]*?\n  \}\);/)?.[0] ?? "";
+  ok(/stuecke\.has\(pfad\)/.test(filterBlock),
+    "Die Vorrats-Ausnahme urteilt nicht mehr ueber die Liste der Bau-Stuecke (allChunkFiles)");
+  ok(!/pfad\.endsWith\(['\"]\.js['\"]\)/.test(filterBlock),
+    "Die Vorrats-Ausnahme urteilt am Datei-Ende statt an den Bau-Stuecken — dann fallen Skripte aus public/ (boot-theme.js) mit heraus");
   // Wer die Nachlade-Aufrufe traegt, muss im kleinen Start-Stueck bleiben.
   ok(/screen-chunks/.test(cfg.match(/const BOOT_MODULES = [^;]+;/)?.[0] ?? ""),
     "screen-chunks.ts fehlt in BOOT_MODULES — sonst landet die Stueck-Liste im Unterbau und der wird bei jeder Aenderung neu geladen");
 }
+
+/** Speicher-Attrappe: die Quelle liest localStorage/sessionStorage direkt. */
+const fakeSpeicher = (m) => ({
+  getItem: (k) => m.get(k) ?? null,
+  setItem: (k, v) => m.set(k, String(v)),
+  removeItem: (k) => m.delete(k),
+});
+const speicher = new Map();
+const speicherSitzung = new Map();
+globalThis.sessionStorage = fakeSpeicher(speicherSitzung);
+/** `navigator` ist in Node nur lesbar — nur ueber defineProperty stellbar. */
+const setzeOnline = (wert) =>
+  Object.defineProperty(globalThis, "navigator", { value: { onLine: wert }, configurable: true });
 
 // ===== 5. Der Lande-Bildschirm wird richtig bestimmt ========================
 // Reihenfolge wie in App.tsx: angetippte Meldung > gemerkter Ort > Einstellung.
 // Stimmt sie nicht, holt die App das falsche Stueck vorab — einmal umsonst
 // geladen UND trotzdem ein Ladezustand beim Start.
 {
-  const speicher = new Map();
-  globalThis.localStorage = {
-    getItem: (k) => speicher.get(k) ?? null,
-    setItem: (k, v) => speicher.set(k, String(v)),
-    removeItem: (k) => speicher.delete(k),
-  };
+  globalThis.localStorage = fakeSpeicher(speicher);
   const { landingScreen, SCREEN_CHUNKS } = await import("../src/app/screen-chunks.ts");
 
   const frischerOrt = (screen) => JSON.stringify({ screen, at: Date.now() });
@@ -202,6 +231,55 @@ const statischeImporte = (inhalt) =>
     "Reihenfolge in landingScreen() stimmt nicht mehr: angetippte Meldung > gemerkter Ort > Einstellung");
   ok(/isAppLockActive\(\)\s*\?\s*null\s*:\s*notificationStartState\(\)/.test(quelle),
     "Bei aktiver App-Sperre darf das Ziel der Meldung nicht vorab geholt werden (wie in App.tsx)");
+}
+
+// ===== 6. Selbstheilung, wenn ein Stueck nicht mehr da ist ==================
+// Seit der Vorrat die Bildschirm-Stuecke nicht mehr einlagert, kann genau ein
+// neuer Fall auftreten: nach einem Update sind die ALTEN Dateinamen vom Server
+// verschwunden (am Live-Server nachgemessen: 404), und eine Seite, die noch vom
+// alten Stand laeuft, kennt nur die alten. Ein frischer Start holt die neuen.
+// Was hier festgehalten wird, ist die Bremse — ohne sie waere aus der
+// Selbstheilung eine Neulade-Schleife geworden.
+{
+  const { withChunkRecovery } = await import("../src/app/screen-chunks.ts");
+  const fehler = () => Promise.reject(new Error("Failed to fetch dynamically imported module"));
+  const nieFertig = (p) => Promise.race([p.then(() => "fertig", () => "abgelehnt"),
+    new Promise((r) => setTimeout(() => r("haengt"), 60))]);
+
+  let neuladungen = 0;
+  Object.defineProperty(globalThis, "location", { value: { reload: () => { neuladungen++; } }, configurable: true });
+
+  speicherSitzung.clear();
+  setzeOnline(true);
+  ok(await nieFertig(withChunkRecovery(fehler)()) === "haengt",
+    "Beim ersten Fehlschlag muss der Ladezustand stehen bleiben, nicht kurz eine Fehlermeldung aufblitzen");
+  ok(neuladungen === 1, `Beim ersten Fehlschlag muss genau einmal neu geladen werden (waren ${neuladungen})`);
+
+  ok(await nieFertig(withChunkRecovery(fehler)()) === "abgelehnt",
+    "Der ZWEITE Fehlschlag im selben Bau-Stand darf nicht noch einmal neu laden — sonst dreht sich die Seite im Kreis");
+  ok(neuladungen === 1, `Es darf bei einer Neuladung bleiben (waren ${neuladungen})`);
+
+  speicherSitzung.clear();
+  neuladungen = 0;
+  setzeOnline(false);
+  ok(await nieFertig(withChunkRecovery(fehler)()) === "abgelehnt",
+    "Ohne Netz darf NICHT neu geladen werden — das naehme dem Nutzer nur die laufende Sitzung");
+  ok(neuladungen === 0, `Ohne Netz keine Neuladung (waren ${neuladungen})`);
+
+  setzeOnline(true);
+  speicherSitzung.clear();
+  ok(await withChunkRecovery(() => Promise.resolve("gut"))() === "gut",
+    "Ein erfolgreicher Ladevorgang muss unveraendert durchgereicht werden");
+
+  // Die freundliche Meldung, wenn die Selbstheilung nicht mehr greift.
+  const grenze = lies("src/app/components/ScreenLoadBoundary.tsx");
+  ok(/getDerivedStateFromError/.test(grenze) && /screenLoad\./.test(grenze),
+    "ScreenLoadBoundary faengt keinen Fehler mehr ab oder hat keine Texte");
+  ok(/<ScreenLoadBoundary/.test(lies("src/app/App.tsx")),
+    "Die Fehler-Grenze haengt nicht mehr in App.tsx — ein fehlendes Stueck zeigte dann die Entwickler-Fehlerseite");
+  const texte = JSON.parse(lies("src/i18n/locales/de.json")).screenLoad ?? {};
+  const fehlend = ["title", "offline", "retryHint", "reload"].filter((k) => !texte[k]);
+  ok(fehlend.length === 0, `Diese Texte fehlen in de.json unter screenLoad: ${fehlend.join(", ")}`);
 }
 
 console.log(`\nbundle-split: ${pass} gruen, ${fail} rot`);
