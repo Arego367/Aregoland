@@ -56,6 +56,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Ein Browser-Kontext mit einem SignalingMux; sammelt pro Room alle Events. */
 async function createMux(browser: Browser): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
+  // Card 0.31: eigener Kontext = eigener Speicher, und der ist leer — ohne
+  // gemerkte Sprach-Wahl käme beim Start die Sprachwahl statt der App.
+  await ctx.addInitScript(() => localStorage.setItem('aregoland_language', 'de'));
   await ctx.addInitScript((wsBase) => {
     const Orig = window.WebSocket;
     (window as any).__wsCount = 0; // 740: gegen 6-7 signaling open zählen
@@ -184,6 +187,7 @@ test.describe('SignalingMux — mehrere Rooms auf einer WebSocket (740)', () => 
 
     // Legacy-Sender: roher WebSocket, join OHNE mux, Frames OHNE room-Feld.
     const legacy = await browser.newContext({ ignoreHTTPSErrors: true });
+    await legacy.addInitScript(() => localStorage.setItem('aregoland_language', 'de')); // Card 0.31
     await legacy.addInitScript((wsBase) => {
       const Orig = window.WebSocket;
       // @ts-expect-error — Shim

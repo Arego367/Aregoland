@@ -15,7 +15,7 @@ import {
   ListsOverviewSheet,
 } from '@/app/components/CalendarOverviews';
 import type { CalendarEvent, Task } from '@/app/types';
-import '@/i18n/i18n';
+import i18n from '@/i18n/i18n';
 
 const TASKS_KEY = 'aregoland_tasks';
 const TASK_LISTS_KEY = 'aregoland_task_lists';
@@ -46,6 +46,7 @@ const noop = () => {};
 /** Aufgaben: eine erledigt (gestern) → oben; eine morgen fällig + eine ohne
  *  Datum → unten (offen, unter „jetzt"). */
 export async function mountTasks(): Promise<void> {
+  await i18n.changeLanguage('de'); // Card 0.31: ohne Wahl gibt es keine Sprachdatei
   const tasks: Task[] = [
     { id: 't-done', title: 'Erledigte Aufgabe', status: 'done', createdAt: stamp(-3), completedAt: stamp(-1) },
     { id: 't-future', title: 'Aufgabe morgen', status: 'open', createdAt: stamp(-1), dueDate: iso(shiftDays(1)) },
@@ -63,6 +64,7 @@ export async function mountTasks(): Promise<void> {
  *  Serie ab gestern: ihr nächstes Vorkommen liegt ~2 Jahre (>400 Tage) voraus —
  *  mit dem alten 400-Tage-Deckel fiel sie fälschlich in die Vergangenheit. */
 export async function mountEvents(): Promise<void> {
+  await i18n.changeLanguage('de'); // Card 0.31: ohne Wahl gibt es keine Sprachdatei
   const events: CalendarEvent[] = [
     { id: 'e-past', title: 'Termin gestern', date: iso(shiftDays(-1)), startTime: '09:00', duration: '1h', color: 'blue' },
     { id: 'e-future', title: 'Termin morgen', date: iso(shiftDays(1)), startTime: '14:00', duration: '1h', color: 'green' },
@@ -81,6 +83,7 @@ export async function mountEvents(): Promise<void> {
 
 /** Listen: zwei Listen nach Erstellungsdatum, mit Items (aus Tasks per listId). */
 export async function mountLists(): Promise<void> {
+  await i18n.changeLanguage('de'); // Card 0.31: ohne Wahl gibt es keine Sprachdatei
   const lists = [
     { id: 'l-1', title: 'Einkaufen', createdAt: stamp(-5), updatedAt: stamp(-5) },
     { id: 'l-2', title: 'Urlaub packen', createdAt: stamp(-1), updatedAt: stamp(-1) },

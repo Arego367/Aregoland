@@ -17,7 +17,7 @@ import {
   getIncomingRestoreRequest,
   loadRestoreGrant,
 } from '@/app/lib/history-restore';
-import '@/i18n/i18n';
+import i18n from '@/i18n/i18n';
 
 const ME = 'aa'.repeat(16);
 const ANNA = 'bb'.repeat(16);
@@ -58,6 +58,10 @@ function seed(): void {
 
 /** Mountet den Chat mit offener Rückhol-Frage. */
 export async function mountRestoreChat(): Promise<{ mounted: boolean; hasRequest: boolean }> {
+  // Card 0.31: Ohne gemerkte Wahl startet die App in der Sprachwahl — ganz ohne
+  // Sprachdatei. Dieser Prüfstand misst deutsche Texte, also fordert er Deutsch
+  // ausdrücklich an; sonst stünden hier die Notbehelfe aus den Schlüsselnamen.
+  await i18n.changeLanguage('de');
   applyTheme(loadTheme());
   seed();
 

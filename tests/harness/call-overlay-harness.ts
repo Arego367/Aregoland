@@ -109,7 +109,9 @@ const probe: OverlayProbe = {
     cleanup();
     events = [];
 
-    if (props.language) await i18n.changeLanguage(props.language);
+    // Card 0.31: Ohne Wahl startet die App ohne Sprachdatei — der Prüfstand
+    // misst deutsche Beschriftungen, also ist Deutsch der Standard hier.
+    await i18n.changeLanguage(props.language ?? 'de');
 
     // Video-Spur nur, wo der Anruf sie haette: das Overlay entscheidet ueber
     // getVideoTracks(), ein Audio-Anruf mit Kamera-Spur waere kein echter Fall.

@@ -34,6 +34,15 @@ export const test = base.extend<AccountFixtures>({
             args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
           },
         } as any);
+        // Card 0.31: Ohne gemerkte Sprach-Wahl käme beim Start die Sprachwahl
+        // statt der App. Ein eigener Kontext erbt die Vorgabe aus
+        // playwright.config.ts NICHT — und ein älterer gespeicherter Zustand
+        // kennt den Schlüssel womöglich noch gar nicht. Also hier setzen.
+        await ctx.addInitScript(() => {
+          if (!localStorage.getItem('aregoland_language')) {
+            localStorage.setItem('aregoland_language', 'de');
+          }
+        });
         const newPage = await ctx.newPage();
         createdPages.push(newPage);
         if (baseURL) await newPage.goto(baseURL);

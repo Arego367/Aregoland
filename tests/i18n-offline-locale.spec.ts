@@ -134,11 +134,12 @@ test('Ohne Netz startet die App in ihrer Sprache — aus dem, was da liegt', asy
   expect(nachAbschnitt.sprache).toBe('it');
 });
 
-test('Eine nie geladene Sprache ohne Netz: keine rohen Schlüssel auf dem Schirm', async ({ page }) => {
+test('Eine nie geladene Sprache ohne Netz: die App bleibt, wo sie war', async ({ page }) => {
   // Der bewusst in Kauf genommene Fall (888b): wer ohne Netz auf eine Sprache
-  // wechselt, die noch nie auf dem Gerät war, bekommt sie nicht. Er darf dabei
-  // aber nie `settings.appSettings` lesen — die Sprachausgabe läse den
-  // Schlüsselnamen vor (R5).
+  // wechselt, die noch nie auf dem Gerät war, bekommt sie nicht. Die App muss
+  // dann in der ALTEN Sprache stehenbleiben — die gescheiterte trägt nur den
+  // Erst-Start-Wortschatz, die Oberfläche stünde sonst in Platzhaltern da
+  // (Card 0.31). Und nie ein roher Schlüssel: die Sprachausgabe läse ihn vor (R5).
   await page.addInitScript(() => localStorage.setItem('aregoland_language', 'de'));
   await openApp(page);
   await page.route('**/locales/pt.json*', (route) => route.abort('failed'));
@@ -154,17 +155,28 @@ test('Eine nie geladene Sprache ohne Netz: keine rohen Schlüssel auf dem Schirm
     return {
       fehler,
       gescheitert: mod.languageLoadFailed('pt'),
+      sprache: mod.default.language,
       text: mod.default.t('settings.appSettings'),
       erstStart: mod.default.t('boot.needsInternet'),
+      dokument: document.documentElement.lang,
     };
   });
 
   expect(ergebnis.gescheitert).toBe(true);
   expect(ergebnis.fehler).toContain('pt');
-  // Kein roher Schlüssel: der Notbehelf macht aus dem Namen einen lesbaren Text.
-  expect(ergebnis.text).not.toContain('settings.');
-  expect(ergebnis.text).toBe('App settings');
+  // Die App steht wieder auf Deutsch — Sprache, Text und Dokument.
+  expect(ergebnis.sprache).toBe('de');
+  expect(ergebnis.dokument).toBe('de');
+  expect(ergebnis.text).toBe('App Einstellungen');
   // Und der Erst-Start-Wortschatz steht bereit, damit die Oberfläche sagen kann,
   // was los ist.
   expect(ergebnis.erstStart).toContain('internet');
+
+  // Gegenprobe zum Notbehelf: ein Schlüssel, den es NIRGENDS gibt, kommt als
+  // lesbarer Text zurück und nie als roher Name (R5).
+  const notbehelf = await page.evaluate(async () =>
+    (await import('/src/i18n/i18n.ts')).default.t('spaces.chatSendXyz'),
+  );
+  expect(notbehelf).not.toContain('spaces.');
+  expect(notbehelf).toBe('Chat send xyz');
 });

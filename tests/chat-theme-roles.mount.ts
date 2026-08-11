@@ -8,7 +8,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import ChatScreen from '@/app/components/ChatScreen';
 import { applyTheme, loadTheme } from '@/app/lib/theme';
-import '@/i18n/i18n';
+import i18n from '@/i18n/i18n';
 
 export interface ChatProbe {
   mounted: boolean;
@@ -20,6 +20,10 @@ export interface ChatProbe {
 }
 
 export async function mountChatForTest(bgTint: string): Promise<ChatProbe> {
+  // Card 0.31: Ohne gemerkte Wahl startet die App in der Sprachwahl — ganz ohne
+  // Sprachdatei. Dieser Prüfstand misst deutsche Texte, also fordert er Deutsch
+  // ausdrücklich an; sonst stünden hier die Notbehelfe aus den Schlüsselnamen.
+  await i18n.changeLanguage('de');
   applyTheme({ ...loadTheme(), bgTint: bgTint as never });
 
   document.getElementById('chat-host')?.remove();

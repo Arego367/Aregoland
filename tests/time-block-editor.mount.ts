@@ -8,10 +8,14 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { TimeBlockEditor } from '@/app/components/CalendarScreen';
 import type { TimeBlock } from '@/app/types';
-import '@/i18n/i18n';
+import i18n from '@/i18n/i18n';
 
 /** Mountet den Zeitblock-Editor mit den übergebenen Blöcken. */
 export async function mountTimeBlockEditor(blocks: TimeBlock[] = []): Promise<void> {
+  // Card 0.31: Ohne gemerkte Wahl startet die App in der Sprachwahl — ganz ohne
+  // Sprachdatei. Dieser Prüfstand misst deutsche Texte, also fordert er Deutsch
+  // ausdrücklich an; sonst stünden hier die Notbehelfe aus den Schlüsselnamen.
+  await i18n.changeLanguage('de');
   localStorage.setItem('aregoland_identity', JSON.stringify({ displayName: 'Testmensch' }));
 
   document.getElementById('time-block-host')?.remove();

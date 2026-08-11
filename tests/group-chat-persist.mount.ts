@@ -13,7 +13,7 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import ChatScreen from '@/app/components/ChatScreen';
 import type { StoredMessage } from '@/app/lib/chats';
-import '@/i18n/i18n';
+import i18n from '@/i18n/i18n';
 
 const HISTORY_PREFIX = 'aregoland_msg_';
 
@@ -39,6 +39,10 @@ export function resetStored(roomId: string): void {
 }
 
 export async function mountChat(roomId: string, isGroup: boolean): Promise<boolean> {
+  // Card 0.31: Ohne gemerkte Wahl startet die App in der Sprachwahl — ganz ohne
+  // Sprachdatei. Dieser Prüfstand misst deutsche Texte, also fordert er Deutsch
+  // ausdrücklich an; sonst stünden hier die Notbehelfe aus den Schlüsselnamen.
+  await i18n.changeLanguage('de');
   unmountChat();
 
   const host = document.createElement('div');

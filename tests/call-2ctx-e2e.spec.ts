@@ -98,6 +98,9 @@ async function createParticipant(
   childGuardianId?: string,
 ): Promise<Party> {
   const ctx = await browser.newContext({ permissions: ['camera', 'microphone'], ignoreHTTPSErrors: true });
+  // Card 0.31: eigener Kontext = eigener Speicher, und der ist leer — ohne
+  // gemerkte Sprach-Wahl käme beim Start die Sprachwahl statt der App.
+  await ctx.addInitScript(() => localStorage.setItem('aregoland_language', 'de'));
 
   // Test-seitiger Shim: lenkt JEDEN WebSocket auf /ws-signal auf den Test-Server.
   // Läuft vor dem App-Code, ändert NICHTS am Produkt-Code.

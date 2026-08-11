@@ -54,6 +54,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Ein Browser-Kontext = ein eigenes Gerät mit einem DeviceSyncMesh. */
 async function createDevice(browser: Browser, ownId: string, peerId: string): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
+  // Card 0.31: eigener Kontext = eigener Speicher, und der ist leer — ohne
+  // gemerkte Sprach-Wahl käme beim Start die Sprachwahl statt der App.
+  await ctx.addInitScript(() => localStorage.setItem('aregoland_language', 'de'));
   await ctx.addInitScript((wsBase) => {
     const Orig = window.WebSocket;
     // @ts-expect-error — Test-Shim

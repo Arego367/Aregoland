@@ -180,12 +180,26 @@ ok(bootTexte.length > 0 && bootTexte.length <= 12, `der Erst-Start-Wortschatz is
 ok(Buffer.from(JSON.stringify(BOOT_STRINGS)).byteLength < 1024, "…und unter 1 KB");
 ok(bootTexte.every((k) => k.startsWith("boot.")), "…und liegt komplett unter `boot.`");
 
-// ===== 7. Der Start lädt nur EINE Sprache ==================================
-const { default: i18n, i18nReady } = await import("../src/i18n/i18n.ts");
+// ===== 7. Vor der Wahl liegt KEINE Sprachdatei im Speicher =================
+// Der Zustand beim allerersten Start (Card 0.31): ohne gemerkte Wahl steht die
+// App auf dem Erst-Start-Wortschatz — und lädt eben NICHT vorsorglich Englisch
+// oder Deutsch, nur um die Sprachwahl zu beschriften. Genau das wäre das
+// Zusatz-Bündel, das niemand haben soll.
+const { default: i18n, i18nReady, UNCHOSEN_LANGUAGE, hasChosenLanguage } = await import("../src/i18n/i18n.ts");
 await i18nReady;
 ok(i18n.options.fallbackLng === false, "kein Rückfall auf eine zweite Sprache");
-const geladeneSprachen = () => Object.keys(i18n.store.data).filter((l) => Object.keys(i18n.store.data[l]?.translation ?? {}).length > 5);
-ok(geladeneSprachen().length === 1, `nach dem Start ist genau eine Sprache im Speicher (${geladeneSprachen().join(", ")})`);
+ok(hasChosenLanguage() === false, "ohne gemerkte Wahl gilt: noch nicht gewählt");
+ok(i18n.language === UNCHOSEN_LANGUAGE, `vor der Wahl steht keine Sprache an (${i18n.language})`);
+const echteSprachen = () =>
+  Object.keys(i18n.store.data).filter(
+    (l) => l !== UNCHOSEN_LANGUAGE && Object.keys(i18n.store.data[l]?.translation ?? {}).length > 20,
+  );
+ok(echteSprachen().length === 0, `und keine Sprachdatei im Speicher (${echteSprachen().join(", ") || "keine"})`);
+ok(i18n.t("boot.chooseLanguage") === BOOT_STRINGS.boot.chooseLanguage, "die Sprachwahl ist trotzdem beschriftet");
+
+// Nach der Wahl ist es genau EINE.
+await i18n.changeLanguage("de");
+ok(echteSprachen().length === 1, `nach der Wahl ist genau eine Sprache im Speicher (${echteSprachen().join(", ")})`);
 ok(i18n.t("menschen.unknownLabel") !== "Unknown label", "…und sie liefert echte Texte");
 // Letztes Netz gegen rohe Schlüsselnamen (R5): fehlt ein Text doch einmal ganz,
 // darf nie `spaces.chatSendXyz` auf dem Schirm stehen — die Sprachausgabe läse

@@ -6,7 +6,7 @@
   // öffentlichen Seiten). Verhindert das Ziehen/Overscrollen hinter Kamera und
   // System-Navigationsleiste auf Android.
   import "./styles/app-lock.css";
-  import { i18nReady } from "./i18n/i18n";
+  import { i18nReady, hasChosenLanguage, takePendingLanguage, setLanguage } from "./i18n/i18n";
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { hideBootSplash } from "./app/lib/boot-splash";
@@ -128,7 +128,26 @@
       new Promise((resolve) => setTimeout(resolve, 8000)),
     ]).catch(() => {});
 
-    createRoot(document.getElementById("root")!).render(<App />);
+    // Card 0.31: Ein Sprachwechsel, der ohne Netz gescheitert ist, wird über
+    // einen frischen Start wiederholt (der Browser lässt denselben Versuch in
+    // derselben Sitzung nicht noch einmal zu). Der Wunsch wurde dafür gemerkt —
+    // hier wird er eingelöst. Geht es wieder nicht, startet die App wie bisher.
+    const pendingLanguage = takePendingLanguage();
+    if (pendingLanguage) await setLanguage(pendingLanguage).catch(() => {});
+
+    // Card 0.31: Steht noch keine Sprache fest (allererster Start), kommt die
+    // Sprachwahl VOR die App — mit ihr fällt die Entscheidung, was überhaupt
+    // geladen wird. Sie hängt vor `<App />` statt darin: die App hätte ohne
+    // Sprache keinen einzigen Text, und ihre Startarbeit (Konto, Netz, Abgleich)
+    // gehört hinter die Wahl, nicht darunter. Nachgeladen, weil sie genau
+    // einmal im Leben eines Geräts gebraucht wird.
+    const root = createRoot(document.getElementById("root")!);
+    if (hasChosenLanguage()) {
+      root.render(<App />);
+    } else {
+      const { default: LanguageSetupScreen } = await import("./app/components/LanguageSetupScreen");
+      root.render(<LanguageSetupScreen onDone={() => root.render(<App />)} />);
+    }
 
     // Support #54: den statischen Boot-Splash (index.html) erst NACH dem ersten
     // echten Paint der App ausblenden — kein weißer Screen zwischen Reload/

@@ -56,6 +56,9 @@ type Party = { ctx: BrowserContext; page: Page; deviceId: string };
 
 async function createParticipant(browser: Browser, displayName: string): Promise<Party> {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
+  // Card 0.31: eigener Kontext = eigener Speicher, und der ist leer — ohne
+  // gemerkte Sprach-Wahl käme beim Start die Sprachwahl statt der App.
+  await ctx.addInitScript(() => localStorage.setItem('aregoland_language', 'de'));
   await ctx.addInitScript((wsBase) => {
     const Orig = window.WebSocket;
     // @ts-expect-error — Test-Shim, ersetzt den Konstruktor.

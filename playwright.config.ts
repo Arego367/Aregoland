@@ -28,6 +28,22 @@ export default defineConfig({
   workers: process.env.CI ? 2 : undefined,
   use: {
     baseURL: DEV_SERVER_URL,
+    // Card 0.31: Ohne gemerkte Sprach-Wahl kommt beim Start die SPRACHWAHL statt
+    // der App — richtig so für ein frisches Gerät, aber für die Prüfläufe der
+    // falsche Ausgangspunkt: sie messen die laufende App, nicht die Erst-
+    // Einrichtung. Darum startet jeder Lauf wie ein Gerät, auf dem die Wahl
+    // längst getroffen ist (Deutsch). Die Erst-Einrichtung selbst prüft
+    // `tests/language-setup.spec.ts` — der Lauf räumt den Schlüssel dafür
+    // ausdrücklich weg.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: DEV_SERVER_URL,
+          localStorage: [{ name: 'aregoland_language', value: 'de' }],
+        },
+      ],
+    },
     headless: true,
     ignoreHTTPSErrors: true,
     screenshot: 'only-on-failure',

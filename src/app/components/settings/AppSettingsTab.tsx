@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from 'react-i18next';
-import { RefreshCw, Download, Info, Globe, PanelBottom } from "lucide-react";
+import { RefreshCw, Download, Info, Globe, PanelBottom, WifiOff } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
-import { setLanguage } from "@/i18n/i18n";
+import { setLanguage, localeSize, rememberPendingLanguage } from "@/i18n/i18n";
+import { reloadWithTransition } from "@/app/lib/boot-splash";
+import { formatBytes } from "@/app/lib/storage-limit";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import CollapsibleSection from "../CollapsibleSection";
@@ -11,6 +13,7 @@ import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
 import GuardianLockNotice from "../GuardianLockNotice";
 import RadioCardGroup from "../RadioCardGroup";
+import ProgressBar from "../ProgressBar";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
 import { StorageLimitSettingsSections } from "./StorageLimitTab";
@@ -285,24 +288,41 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
       ?? LANGUAGES.find(l => l.code === 'de')!.code
   );
 
-  // Card 0.30: Die Sprache liegt nicht mehr im Bündel — `setLanguage` lädt sie
-  // (einmal, dann bleibt sie auf dem Gerät), merkt sie sich und räumt die
-  // vorherige weg. Schlägt das Laden fehl (noch nie geladen und gerade kein
-  // Netz), bleibt die alte Sprache stehen; die Anzeige springt darum zurück.
-  // Der eigene Bildschirm dafür kommt mit der Sprachwahl beim Erststart (888d).
+  // Card 0.30/0.31: Die Sprache liegt nicht mehr im Bündel — `setLanguage` lädt
+  // sie (einmal, dann bleibt sie auf dem Gerät), merkt sie sich und räumt die
+  // vorherige weg. Der Wechsel läuft damit genau wie die Wahl beim ersten Start:
+  // Größe vorher sichtbar, Ladezustand sichtbar, und schlägt es fehl (nie
+  // geladen + gerade kein Netz), sagt es das — statt still auf der alten Sprache
+  // zu bleiben oder heimlich eine andere zu nehmen.
+  const [langBusy, setLangBusy] = useState(false);
+  const [langFailed, setLangFailed] = useState<string | null>(null);
+
   const applyLanguage = (code: string) => {
     const lang = LANGUAGES.find(l => l.code === code);
     if (!lang) return;
     const vorher = selectedLang;
     setSelectedLang(lang.code);
-    void setLanguage(lang.code).catch(() => setSelectedLang(vorher));
+    setLangBusy(true);
+    setLangFailed(null);
+    void setLanguage(lang.code)
+      .catch(() => { setSelectedLang(vorher); setLangFailed(lang.code); })
+      .finally(() => setLangBusy(false));
   };
 
-  const languageOptions = LANGUAGES.map(l => ({
-    value: l.code,
-    label: l.name,
-    icon: <span className="text-xl" aria-hidden="true">{l.flag}</span>,
-  }));
+  const languageOptions = LANGUAGES.map(l => {
+    const size = localeSize(l.code);
+    return {
+      value: l.code,
+      label: l.name,
+      // Die aktive Sprache liegt schon da — dort wäre eine Download-Größe eine
+      // Falschaussage. Alle anderen müssen geholt werden (es bleibt immer nur
+      // eine auf dem Gerät), darum steht die echte Größe daran.
+      description: l.code === selectedLang
+        ? t('settings.languageOnDevice')
+        : size ? t('settings.languageSize', { size: formatBytes(size.gzipBytes) }) : undefined,
+      icon: <span className="text-xl" aria-hidden="true">{l.flag}</span>,
+    };
+  });
 
   // 989: Sprache vom Verwalter gesetzt → Auswahl sichtbar, aber gesperrt.
   const { locked: languageLocked } = useGuardianLock("language");
@@ -341,9 +361,29 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
                   value={selectedLang}
                   onChange={applyLanguage}
                   options={languageOptions}
-                  disabled={languageLocked}
+                  disabled={languageLocked || langBusy}
                 />
               </div>
+              {langBusy && <ProgressBar form="indeterminate" label={t('settings.languageLoading')} />}
+              {langFailed && (
+                <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
+                  <div className="space-y-2">
+                    <p>{t('settings.languageOffline')}</p>
+                    {/* Der zweite Anlauf braucht einen frischen Start: der Browser
+                        merkt sich den gescheiterten Ladeversuch und liefert in
+                        dieser Sitzung immer denselben Fehler — auch mit Netz
+                        (Card 0.31). Der Wunsch reist mit und wird beim Start
+                        eingelöst. */}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => { rememberPendingLanguage(langFailed); reloadWithTransition(); }}
+                    >
+                      {t('settings.languageRetry')}
+                    </Button>
+                  </div>
+                </NoticeBox>
+              )}
               <GuardianLockNotice kategorie="language" />
             </div>
           </CollapsibleSection>

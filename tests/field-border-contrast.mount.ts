@@ -87,6 +87,9 @@ function Fields() {
 
 export async function mountFieldsForTest(dark: boolean): Promise<number> {
   if (!i18n.isInitialized) await i18n.init();
+  // Card 0.31: ohne gemerkte Wahl steht die App auf der Sprachwahl, also ohne
+  // Sprachdatei — dieser Prüfstand misst deutsche Felder.
+  await i18n.changeLanguage('de');
   applyTheme({ ...loadTheme(), dark, bgTint: 'neutral', textTint: 'neutral' });
 
   document.getElementById(HOST_ID)?.remove();

@@ -1489,6 +1489,29 @@ PLAYWRIGHT_TESTS=(
   #       Netz zeigt einen lesbaren Text statt `settings.appSettings` (R5).
   #       Gegenprobe: Ablegen abgeschaltet -> 3 von 4 rot. Ohne WebRTC, ~11 s.
   tests/i18n-offline-locale.spec.ts
+  # SPRACHWAHL BEIM ERSTSTART (888d, Card 0.31) — der Bildschirm, an dem
+  #       ueberhaupt entschieden wird, welche Sprache geladen wird. Bricht er,
+  #       kommt ein NEUES Geraet gar nicht erst in die App: entweder ohne
+  #       Sprache oder ohne Weg zu einer. Geprueft: die Wahl kommt beim ersten
+  #       Start, jede Sprache traegt ihre ECHTE Groesse (aus der Bau-Liste, nicht
+  #       eingetippt), vorausgewaehlt ist die Geraete-Sprache (auch `nb` → `no`),
+  #       eine unbekannte Geraete-Sprache landet auf Englisch, nach der Wahl
+  #       liegt genau EINE Sprache auf dem Geraet und der zweite Start fragt
+  #       nicht mehr. Dazu der bewusst in Kauf genommene Fall ohne Netz:
+  #       sichtbarer Hinweis statt stiller Ersatz-Sprache — und der zweite
+  #       Anlauf ueber einen frischen Start, weil der Browser einen
+  #       gescheiterten dynamischen Import in derselben Sitzung NIE wiederholt
+  #       (eigener Pruefpunkt: ohne ihn waere „Nochmal versuchen" ein Knopf ohne
+  #       Wirkung). Gegenproben: Vorauswahl auf fest `de` gedreht, Groesse
+  #       weggelassen, Fehlschlag verschluckt → jeweils rot.
+  tests/language-setup.spec.ts
+  # SPRACHWECHSEL IN DEN EINSTELLUNGEN (888d) — dasselbe am echt gerenderten
+  #       `AppSettingsTab`: Groesse vor dem Laden, „Auf diesem Geraet" an der
+  #       aktiven Sprache, und bei fehlendem Netz ein Hinweis statt einer
+  #       Auswahl, die kommentarlos zurueckspringt. Gegenproben: Ruecksprung
+  #       entfernt, Ruecksprung auf die alte Sprache in `setLanguage` entfernt,
+  #       Groesse weggelassen → jeweils rot.
+  tests/language-settings.spec.ts
   # Seitenrand — Kopf, Leiste und Inhalt auf DERSELBEN senkrechten Linie
   #       (0 App Modul.md 0.1.50). Gemessen wird die gezeichnete Kante
   #       (`padding-inline` aus getComputedStyle), nicht der Klassenname: `p-4`

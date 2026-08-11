@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client';
 import ProfileScreen from '@/app/components/ProfileScreen';
 import AppToastHost from '@/app/components/AppToast';
 import { deriveDeviceIdFromJwk } from '@/app/auth/crypto';
-import '@/i18n/i18n';
+import i18n from '@/i18n/i18n';
 
 const PROFILE_KEY = 'aregoland_profile';
 const IDENTITY_KEY = 'aregoland_identity';
@@ -44,6 +44,10 @@ export async function mountAlIdSection(
   alId: string | null,
   { fskLevel = 0, sessionToken = null }: { fskLevel?: number; sessionToken?: string | null } = {},
 ): Promise<string> {
+  // Card 0.31: Ohne gemerkte Wahl startet die App in der Sprachwahl — ganz ohne
+  // Sprachdatei. Dieser Prüfstand misst deutsche Texte, also fordert er Deutsch
+  // ausdrücklich an; sonst stünden hier die Notbehelfe aus den Schlüsselnamen.
+  await i18n.changeLanguage('de');
   const pair = await crypto.subtle.generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
   );

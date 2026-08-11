@@ -44,18 +44,113 @@ import {
 
 export { LOCALE_CODES, knowsLanguage, isLanguageOnDevice, localeSize } from './locale-loader';
 
-/** Sprache, in der die App startet, wenn nichts eingestellt ist. */
-const DEFAULT_LANGUAGE = 'de';
+const LANGUAGE_KEY = 'aregoland_language';
+
+/**
+ * Zustand „noch keine Sprache gewählt" — der allererste Start.
+ *
+ * Bewusst KEIN echter Sprachcode: mit `en` würde die App die englische
+ * Sprachdatei laden, nur um die Sprachwahl zu beschriften — genau das
+ * Zusatz-Bündel, das niemand haben soll. Unter diesem Code liegt allein der
+ * Erst-Start-Wortschatz (boot-strings.ts), und der steckt schon im Bündel.
+ */
+export const UNCHOSEN_LANGUAGE = 'boot';
+
+/** Sprachcode, in dem der Erst-Start-Wortschatz geschrieben ist (fürs Dokument). */
+const BOOT_TEXT_LANGUAGE = 'en';
+
+/**
+ * Geräte-Sprachen, die auf einen unserer Codes zeigen, aber anders heißen.
+ * Norwegisch meldet sich als `nb`/`nn` (Bokmål/Nynorsk); unsere Datei heißt
+ * `no`. Ohne diese Zuordnung landete jedes norwegische Gerät auf Englisch.
+ */
+const DEVICE_LANGUAGE_ALIASES: Record<string, string> = { nb: 'no', nn: 'no' };
+
+/** Steht schon eine Wahl fest? Sonst kommt beim Start die Sprachwahl. */
+export function hasChosenLanguage(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    const stored = localStorage.getItem(LANGUAGE_KEY);
+    return !!stored && knowsLanguage(stored);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Welche Sprache das GERÄT eingestellt hat — die Vorauswahl der Sprachwahl.
+ * Kommt aus dem Browser/der Hülle selbst: kein Server, keine Ortung, nichts
+ * über die Leitung. Ist die Geräte-Sprache keine unserer 27, ist Englisch der
+ * Notnagel (die Sprachwahl steht ohnehin in Englisch da).
+ */
+export function deviceLanguage(): string {
+  const tags: string[] = [];
+  if (typeof navigator !== 'undefined') {
+    if (Array.isArray(navigator.languages)) tags.push(...navigator.languages);
+    if (navigator.language) tags.push(navigator.language);
+  }
+  for (const tag of tags) {
+    if (typeof tag !== 'string' || tag === '') continue;
+    const base = tag.toLowerCase().split('-')[0];
+    const code = DEVICE_LANGUAGE_ALIASES[base] ?? base;
+    if (knowsLanguage(code)) return code;
+  }
+  return BOOT_TEXT_LANGUAGE;
+}
+
+/**
+ * Ein gescheitertes Laden lässt sich in DERSELBEN Sitzung nicht wiederholen.
+ * Der Browser merkt sich einen gescheiterten dynamischen Import: jeder weitere
+ * Versuch auf dieselbe Datei scheitert erneut — auch wenn das Netz längst wieder
+ * da ist (nachgemessen, `tests/language-setup.spec.ts`). Sauber wird das nur
+ * durch einen frischen Start. Damit der Nutzer dabei nicht seine Wahl verliert,
+ * wird sie kurz gemerkt — nur für diese Sitzung, nicht dauerhaft: sie ist ja
+ * noch nicht eingelöst.
+ */
+const PENDING_KEY = 'aregoland_language_pending';
+let lastAttempt: string | null = null;
+
+/** Wunsch für den nächsten Start merken (vor einem Neuladen zum Wiederholen). */
+export function rememberPendingLanguage(code: string): void {
+  try {
+    sessionStorage.setItem(PENDING_KEY, code);
+  } catch {
+    // ohne sessionStorage geht die Wahl beim Neuladen verloren — kein Beinbruch
+  }
+}
+
+/** Gemerkten Wunsch holen UND löschen (er wird jetzt eingelöst oder verworfen). */
+export function takePendingLanguage(): string | null {
+  try {
+    const code = sessionStorage.getItem(PENDING_KEY);
+    sessionStorage.removeItem(PENDING_KEY);
+    if (code && knowsLanguage(code)) {
+      lastAttempt = code;
+      return code;
+    }
+  } catch {
+    // kein sessionStorage
+  }
+  return null;
+}
+
+/**
+ * Vorauswahl der Sprachwahl: der letzte Versuch (falls einer scheiterte), sonst
+ * die Sprache des Geräts.
+ */
+export function preferredLanguage(): string {
+  return lastAttempt && knowsLanguage(lastAttempt) ? lastAttempt : deviceLanguage();
+}
 
 function resolveInitialLanguage(): string {
   try {
-    if (typeof localStorage === 'undefined') return DEFAULT_LANGUAGE;
-    const stored = localStorage.getItem('aregoland_language');
+    if (typeof localStorage === 'undefined') return UNCHOSEN_LANGUAGE;
+    const stored = localStorage.getItem(LANGUAGE_KEY);
     if (stored && knowsLanguage(stored)) return stored;
   } catch {
     // localStorage kann in Privacy-Modi/SSR fehlen
   }
-  return DEFAULT_LANGUAGE;
+  return UNCHOSEN_LANGUAGE;
 }
 
 /** Sprachen, deren Datei nicht zu holen war (kein Netz, nie geladen). */
@@ -123,6 +218,12 @@ const localeBackend: BackendModule = {
   init: () => {},
   read: (language: string, _namespace: string, callback: ReadCallback) => {
     void (async () => {
+      // Vor der ersten Wahl gibt es keine Sprachdatei — nur den
+      // Erst-Start-Wortschatz, mit dem die Sprachwahl beschriftet wird.
+      if (language === UNCHOSEN_LANGUAGE) {
+        callback(null, { ...BOOT_STRINGS });
+        return;
+      }
       try {
         const loaded = await loadLocale(language);
         fillPlurals(language, loaded.data);
@@ -169,7 +270,10 @@ const RTL_LANGUAGES = new Set(['ar']);
 
 function applyDocumentLanguage(lng: string): void {
   if (typeof document === 'undefined') return;
-  const base = (lng || DEFAULT_LANGUAGE).split('-')[0];
+  // Vor der Wahl steht der Erst-Start-Wortschatz auf dem Schirm, und der ist
+  // englisch — `lang="boot"` wäre eine Falschaussage gegenüber der Sprachausgabe.
+  const raw = lng === UNCHOSEN_LANGUAGE || !lng ? BOOT_TEXT_LANGUAGE : lng;
+  const base = raw.split('-')[0];
   document.documentElement.lang = base;
   document.documentElement.dir = RTL_LANGUAGES.has(base) ? 'rtl' : 'ltr';
 }
@@ -190,7 +294,7 @@ export const i18nReady: Promise<unknown> = i18n
     // unsere Dateien heißen wie die Codes, jeder Zusatzversuch wäre ein
     // Nachladen ins Leere.
     load: 'currentOnly',
-    supportedLngs: LOCALE_CODES,
+    supportedLngs: [...LOCALE_CODES, UNCHOSEN_LANGUAGE],
     interpolation: {
       escapeValue: false,
     },
@@ -214,10 +318,25 @@ i18n.on('languageChanged', applyDocumentLanguage);
  */
 export async function setLanguage(code: string): Promise<void> {
   if (!knowsLanguage(code)) throw new Error(`Unbekannte Sprache: ${code}`);
+  if (failedLanguages.has(code)) {
+    // Der letzte Versuch scheiterte. i18next hält die Sprache trotzdem für
+    // geladen (sie trägt seither den Erst-Start-Wortschatz) und würde beim
+    // zweiten Anlauf gar nicht mehr nachfragen — „Nochmal versuchen" wäre ein
+    // Knopf, der nichts versucht. `reloadResources` schickt den Lader erneut los.
+    await i18n.reloadResources([code]).catch(() => {});
+  }
+  const previous = i18n.language;
   await i18n.changeLanguage(code);
-  if (failedLanguages.has(code)) throw new Error(`Sprache nicht verfügbar: ${code}`);
+  if (failedLanguages.has(code)) {
+    // Die Sprache steht jetzt auf einem Bündel, das nur den Erst-Start-
+    // Wortschatz trägt — die App stünde in Platzhaltern da. Also zurück auf die
+    // vorherige Sprache (die liegt noch im Speicher, kein Netz nötig) und dann
+    // erst melden, dass es nicht ging.
+    if (previous && previous !== code) await i18n.changeLanguage(previous).catch(() => {});
+    throw new Error(`Sprache nicht verfügbar: ${code}`);
+  }
   try {
-    localStorage.setItem('aregoland_language', code);
+    localStorage.setItem(LANGUAGE_KEY, code);
   } catch {
     // ohne localStorage bleibt die Wahl nur für diese Sitzung
   }
