@@ -24,6 +24,37 @@
  *
  * Die geladene Sprache gewinnt: bringt sie eigene `boot.*`-Texte mit (sobald
  * der Wartungs-Loop sie übersetzt), werden diese hier nicht darübergelegt.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
+ * WER DIESE DATEI ANFASST, BRICHT VIER TESTS. Sie stehen hier, damit sie
+ * niemand suchen muss — 1056aa hat sie gesucht, zwei gefunden und damit einen
+ * roten Deploy ausgelöst (Fehler #73):
+ *
+ *   • `tests/i18n-lazy-locales.smoke.mjs` — die Grenzen (27 Sprachen, höchstens
+ *     8 Texte je Sprache, keine Sprache mit Lücken, alles zusammen unter 12 KB)
+ *     und die Zusicherung „liegt komplett unter `boot.`".
+ *   • `tests/i18n-missing-keys.smoke.mjs` — zieht die Schlüsselnamen über
+ *     `bootTree("de")` in die Menge der bekannten Schlüssel.
+ *   • `tests/i18n-offline-locale.spec.ts` — liest `t('boot.needsInternet')` und
+ *     prüft den WORTLAUT. **Das ist der, der rot wurde.**
+ *   • `tests/language-setup.spec.ts` — prüft die sichtbaren Texte des
+ *     Bildschirms (Überschrift, Knöpfe, Fehlermeldung) in mehreren Sprachen.
+ *
+ * UND SO FINDET MAN SIE WIEDER. Ein grep nach dem NAMEN der Konstante findet
+ * nur die ersten beiden — genau daran ging 1056aa vorbei. Die anderen zwei
+ * hängen am i18n-SCHLÜSSEL bzw. am sichtbaren TEXT. Also beides suchen:
+ *
+ *     rg "BOOT_STRINGS|bootStrings|bootTree|boot\." tests/
+ *
+ * Zwei Fehl-Treffer sind normal (`contact-delivery.smoke.mjs`,
+ * `signaling-mux.spec.ts`) — dort ist `boot` eine Variable bzw. eine Methode,
+ * das sieht man beim Draufschauen.
+ *
+ * Die allgemeine Regel dahinter: Wer die FORM einer geteilten Konstante ändert,
+ * sucht nicht nach dem Feature, sondern nach dem Namen der Konstante UND nach
+ * dem, was sie ausliefert (Schlüssel, sichtbarer Text). Nur der Name reicht
+ * nicht — die Tests, die an der Ausgabe hängen, kennen ihn gar nicht.
+ * ─────────────────────────────────────────────────────────────────────────────
  */
 
 /** Die Texte, die VOR der Sprachwahl auf dem Schirm stehen. */
