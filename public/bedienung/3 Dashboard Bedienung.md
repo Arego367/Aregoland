@@ -3,7 +3,7 @@
 
 ## Was ist das?
 
-Das Dashboard ist dein Startbildschirm — das Erste, was du nach dem Einrichten siehst und der Ausgangspunkt für alles andere. Oben sitzt die Wetter-Anzeige und dein Konto-Zugang, darunter die Kacheln, über die du in die Module springst (Menschen, Alltag, Kreis, Haus, Welt, Entdecken, Geld, Wolke, Tagebuch).
+Das Dashboard ist dein Startbildschirm — das Erste, was du nach dem Einrichten siehst und der Ausgangspunkt für alles andere. Oben sitzt die Wetter-Anzeige und dein Konto-Zugang, darunter die Kacheln, über die du in die Module springst (Menschen, Alltag, Kreis, Haus, Welt, Wolke, Tagebuch). Welche Kacheln du siehst, hängt von deinem Konto ab.
 
 Beim allerersten Start wählst du zuerst deine **Sprache**, dann läufst du durch den kurzen Willkommen-Schritt (Konto entsteht automatisch, danach dein Name) — auf den Startbildschirm kommst du, sobald deine Alters-Stufe geprüft ist.
 
@@ -19,17 +19,17 @@ Ganz zuerst fragt Aregoland, in welcher Sprache du die App haben willst — vora
 
 ### Das Konto entsteht von allein
 
-Beim allerersten Start legt Aregoland dein Konto **automatisch** an: ein kryptografisches Schlüsselpaar auf deinem Gerät, daraus deine interne **Geräte-ID** und — sobald du online bist — deine öffentliche **AL-ID** (Format `AL-…`, die teilst du mit anderen). Es gibt keinen „Loslegen"-Knopf und keinen Einrichtungs-Assistenten — nach deinem Namen fragt erst die Karte „Eigenes Konto einrichten" im Schritt danach. Dein privater Schlüssel verlässt dabei nie das Gerät.
+Beim allerersten Start legt Aregoland dein Konto **automatisch** an: ein kryptografisches Schlüsselpaar auf deinem Gerät, daraus deine interne **Geräte-ID** und — sobald du online bist — deine öffentliche **AL-ID** (Format `AL-…`, die teilst du mit anderen). Es gibt keinen „Loslegen"-Knopf und keinen Einrichtungs-Assistenten. Nach deinem Namen fragt niemand — den trägst du nach, wann du magst (Mein Konto → Profil). Dein privater Schlüssel verlässt dabei nie das Gerät.
 
 ### Zuerst: Datenschutz bestätigen
 
-Noch bevor die Alters-Auswahl erscheint, kommt ein **Pflicht-Schritt** mit der Überschrift „Bevor es losgeht": Du liest die Datenschutzerklärung (per Link im vollen Wortlaut aufklappbar) und setzt einen Haken bei „Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten … zu". Erst dann wird der **„Weiter"**-Knopf aktiv — ohne Haken geht es nicht weiter, die Alters-Karten erscheinen erst danach. Deine Zustimmung wird nur lokal auf dem Gerät gemerkt, also fragt Aregoland sie beim nächsten Start nicht noch einmal.
+Ein Haken, sonst nichts: Du kannst die Datenschutzerklärung über den Link im vollen Wortlaut lesen und setzt dann den Haken bei „Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu." Erst dann wird **„Weiter"** aktiv. Das ist der einzige Pflicht-Schritt vor der App — und er ist Pflicht, weil das Gesetz ihn vorschreibt, nicht weil wir ihn wollen. Deine Zustimmung wird nur lokal auf dem Gerät gemerkt, also fragt Aregoland sie beim nächsten Start nicht noch einmal.
 
-### Alters-Gate — „Wähle, wie es losgeht"
+### Wähle, wie es losgeht
 
-Nach der Datenschutz-Bestätigung kommt der **Pflicht-Schritt** mit der Überschrift „Willkommen bei Aregoland — Wähle, wie es losgeht". Du hast vier Karten:
+Danach steht „Willkommen bei Aregoland", darunter vier Karten — sonst nichts. Das ist keine Schranke, sondern eine Weggabelung: Es geht nur darum, **wie** du reinkommst, nicht **ob**. Erklärungen stehen bewusst nicht daneben; welcher Weg deiner ist, sagt dir der Titel, und was danach zu tun ist, sagt dir der nächste Schritt.
 
-**Eigenes Konto einrichten** — du gibst nur deinen **Namen** ein, sonst nichts (ohne Namen geht es nicht weiter). Eine Alters-Stufe wählst du **nicht** — die kannst du dir nicht selbst geben. Danach steht dein Konto und wartet auf die Alters-Prüfung: der Bildschirm sagt dir das und zeigt deine **AL-ID**, die du uns für die Prüfung nennst. Wie die Prüfung läuft, steht in `Bedienung/2 Mein Konto Bedienung.md` unter „Alter bestätigen". Sobald wir dich freigeschaltet haben, kommst du beim nächsten Öffnen der App durch.
+**Eigenes Konto einrichten** — einmal antippen, fertig, du stehst in der App. Kein Name, keine Alters-Stufe, kein Warten. Dein Konto beginnt auf **FSK 0** — du bist also drin, aber die sozialen Bereiche sind noch zu, bis deine Altersstufe geprüft ist. Wie das läuft, steht in `Bedienung/2 Mein Konto Bedienung.md` unter „Alter bestätigen".
 
 **Dieses Gerät gehört einem Kind** — für das Gerät eines Kindes. Der Blickwinkel ist gedreht: nicht die Eltern fügen das Kind hinzu, sondern das **Kind-Gerät fügt einen Verwalter hinzu**. Nach dem Antippen kommt der Hinweis „Bitte deinen Verwalter, auf seinem Gerät den Verknüpfungs-Code zu öffnen, und scanne ihn hier." plus ein Knopf **„Code scannen"**. Erst wenn du darauf tippst, öffnet sich die Kamera. Du scannst den **Verknüpfungs-Code** vom Gerät des Verwalters — damit wird das Kind-Konto mit ihm verbunden.
 
@@ -37,7 +37,7 @@ Nach der Datenschutz-Bestätigung kommt der **Pflicht-Schritt** mit der Übersch
 
 **Konto zurückholen** — für den Fall, dass dein einziges Gerät weg ist und du kein zweites zum Scannen hast. Du brauchst dafür deinen EUDI-Nachweis und die Adresse deines Nests (mehr unten unter „Konto wiederherstellen / weiteres Gerät").
 
-Es gibt **keinen** Weg, das Alters-Gate zu überspringen. Solange dein Konto keine geprüfte Stufe hat, bleibt es stehen — ohne geprüfte Stufe (oder Einrichtung als Kind-Gerät) kommst du nicht auf den Startbildschirm.
+Eine der vier Karten musst du antippen — aber jede führt hinein. Danach kommt dieser Bildschirm nicht wieder.
 
 ### Konto wiederherstellen / weiteres Gerät
 
@@ -48,9 +48,9 @@ Ein **zweites Gerät ist dein einziger Rettungsweg** — der Schlüssel zu deine
 ### Wichtig zu wissen (Start)
 
 * **Schlüssel nur auf deinem Gerät:** dein privater Schlüssel verlässt nie das Gerät, auch Aregoland-Server sehen ihn nicht. Das ist die Basis für alle Verschlüsselung.
-* **Start-Stufe ist FSK 0 (unbestätigt):** bis deine Stufe geprüft ist, sind soziale Funktionen (Menschen, Haus, Welt) zu. Das gilt für jedes neue Konto.
+* **Start-Stufe ist FSK 0 (unbestätigt):** du kommst rein, aber die sozialen Funktionen (Menschen, Haus, Welt) sind zu, bis deine Stufe geprüft ist. Das gilt für jedes neue Konto.
 * **Du setzt deine Stufe nicht selbst:** es gibt keine Auswahl und kein Eingabefeld dafür. FSK 0 und 6 setzt ein Verwalter für sein Kind; alles darüber setzen **wir**, nachdem wir deinen Nachweis geprüft haben. Du **zeigst** ihn dabei nur — du gibst nichts ab.
-* **Name ist Pflicht:** beim Einrichten fragt Aregoland deinen Namen, ohne ihn geht es nicht weiter. Ändern kannst du ihn später unter „Mein Konto → Profil".
+* **Kein Name nötig:** Aregoland fragt beim Einrichten nach nichts. Einen Namen trägst du nach, wann du magst (Mein Konto → Profil). Bis dahin sehen andere deine AL-ID — nie eine kryptische Geräte-Kennung.
 * **Geräte-ID gehört dem Gerät, AL-ID dem Profil:** deine öffentliche AL-ID ist auf allen Geräten desselben Profils gleich; die interne Geräte-ID ist pro Gerät. Mehr unter `Bedienung/2 Mein Konto Bedienung.md`.
 
 ### Häufige Fragen (Start)
@@ -58,11 +58,11 @@ Ein **zweites Gerät ist dein einziger Rettungsweg** — der Schlüssel zu deine
 **Ich habe nichts „erstellt" — habe ich trotzdem ein Konto?**
 Ja. Aregoland legt dein Konto beim ersten Start automatisch an. Du erkennst es an deiner AL-ID (`AL-…`) unter „Mein Konto".
 
-**Muss mein Alter wirklich geprüft sein, bevor ich reinkomme?**
-Ja. Ohne geprüfte Altersstufe (oder Einrichtung als Kind-Gerät) kommst du nicht auf den Startbildschirm. Das ist der Jugendschutz. Prüfen kannst du dich nicht selbst — wie es läuft, steht in „Mein Konto → Alter bestätigen".
+**Muss mein Alter geprüft sein, bevor ich reinkomme?**
+Nein. Du kommst sofort rein — dein Konto steht dann auf FSK 0. Geprüft sein muss deine Stufe erst für die sozialen Bereiche (Menschen, Haus, Welt); die bleiben so lange zu. Das ist der Jugendschutz. Prüfen kannst du dich nicht selbst — wie es läuft, steht in „Mein Konto → Alter bestätigen".
 
 **Muss ich einen Hash oder eine Prüfnummer eingeben?**
-Nein, du gibst gar nichts ein — und du wählst deine Alters-Stufe auch nicht selbst. Du gibst nur deinen Namen ein; danach wartet dein Konto auf die Alters-Prüfung. Wie die läuft, steht in „Mein Konto → Alter bestätigen".
+Nein, du gibst überhaupt nichts ein: keinen Hash, keine Prüfnummer, keinen Namen — und deine Alters-Stufe wählst du auch nicht selbst. Ein Haken beim Datenschutz, ein Tipp auf „Eigenes Konto einrichten", fertig.
 
 **Wie richte ich das Gerät meines Kindes ein?**
 Auf dem Gerät des Kindes wählst du „Dieses Gerät gehört einem Kind", tippst auf „Code scannen" und scannst den Verknüpfungs-Code, den du als Verwalter auf deinem eigenen Gerät öffnest. Mehr: „Mein Konto → Familie & Kinderschutz".
@@ -84,9 +84,8 @@ Nach dem Start landest du auf dem Dashboard.
 
 **Kopfzeile:** Links die **Wetter-Mini** (siehe unten), rechts der **Avatar (AL)** — er öffnet das Mein-Konto-Menü (Profil, QR-Code, Einstellungen, Hilfe).
 
-**Kacheln:** Standardmäßig ein 2-spaltiges Raster (auf 3 Spalten umstellbar unter **Einstellungen → Erscheinungsbild → „Kacheln pro Reihe"**) mit den Modul-Kacheln in dieser Standard-Reihenfolge: **Menschen, Alltag, Kreis, Haus, Welt, Entdecken, Geld, Wolke, Tagebuch** (Tagebuch steht bewusst ganz am Ende). Tipp auf eine Kachel öffnet das Modul.
+**Kacheln:** Standardmäßig ein 2-spaltiges Raster (auf 3 Spalten umstellbar unter **Einstellungen → Erscheinungsbild → „Kacheln pro Reihe"**) mit den Modul-Kacheln in dieser Standard-Reihenfolge: **Menschen, Alltag, Kreis, Haus, Welt, Wolke, Tagebuch** (Tagebuch steht bewusst ganz am Ende). Tipp auf eine Kachel öffnet das Modul. Welche Kacheln bei dir stehen, hängt von deinem Konto ab — es sind nicht bei jedem dieselben.
 
-* **Geld** ist eine aktive Kachel und öffnet den Geld-Bereich. Die Konto-Nummer (IBAN) und der Überweisungscode dort sind **echt** — wer möchte, kann wirklich etwas überweisen; abgebucht wird nichts, du überweist selbst in deiner Bank-App. Der Bereich wird zurzeit nicht weiterentwickelt. Einen „BALD"-Hinweis gibt es dort nicht.
 * Die **Menschen**-Kachel trägt bei ungelesenen Chats ein rotes Zähler-Badge.
 
 Reihenfolge und Sichtbarkeit der Kacheln stellst du unter **Einstellungen → Startseite → Dashboard-Kacheln** ein (Schalter pro Kachel + Ziehen zum Sortieren). Über den Personalisieren-Knopf pro Kachel kannst du außerdem **Name, Farbe, Symbol und ein eigenes Bild** der Kachel ändern — und pro Kachel wieder auf Standard zurücksetzen.

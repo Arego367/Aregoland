@@ -31,7 +31,9 @@ Die Bedienung ist 1:1 nach den Modulen aufgebaut (Nummerierung wie `1 Inhalt Mod
 | `11 Kreis Bedienung.md` | Selbst angelegte Gruppen — Gruppen-Chat/Anruf, Bereiche an/aus, gemeinsame Termine/Aufgaben/Listen, Momente, Pinnwand, Abstimmungen, Kosten teilen, Wer bringt was, Frei-Betrag; **Familie als automatische Gruppe** + Taschengeld |
 | `12 Tagebuch Bedienung.md` | Privates Tagebuch — schreiben, Stimmung, Anhänge, Rückblick „An diesem Tag", eigene tägliche Fragen |
 
-Die Module **Welt** (7), **Entdecken** (8) und **Geld** (9) sind als eigene Bildschirme gebaut und über die Dashboard-Kacheln erreichbar — keine bloßen Platzhalter. **Welt** und **Entdecken** zeigen inhaltlich bisher Beispiel-Inhalte. **Geld** ist dagegen echt: dort steht die richtige Konto-Nummer, wer möchte, kann freiwillig etwas für die Serverkosten überweisen. Abgebucht wird nichts — die Überweisung machst du selbst in deiner Bank-App. Der Bereich wird zurzeit nicht weiterentwickelt; wie es damit weitergeht, ist offen. Für **Geld** gibt es eine eigene Bedienung (`9 Geld Bedienung.md`); **Welt** und **Entdecken** bekommen ihre eigene Bedienung noch (Vision in `7 Welt Modul.md` und `8 Entdecken Modul.md`).
+Das Modul **Welt** (7) ist als eigener Bildschirm gebaut und über die Dashboard-Kachel erreichbar — kein bloßer Platzhalter. Inhaltlich zeigt es bisher Beispiel-Inhalte. Seine eigene Bedienung bekommt es noch.
+
+**Nicht jeder sieht dieselben Kacheln.** Welche Bereiche bei dir stehen, hängt von deinem Konto ab und davon, was du unter **Einstellungen → Startseite** eingestellt hast. Diese Anleitung beschreibt die Bereiche, die zu deinem Konto gehören.
 
 ---
 

@@ -70,9 +70,13 @@ Avatar → „QR-Code". Zwei Tabs:
 * **Dein Kind:** Bist du Verwalter, setzt du für dein Kind **FSK 0 oder 6** (Kreis-Kachel → Kinder-Bereich → „Verwalten"). Ab FSK 12 greifst du nicht mehr ein — die Bestätigung gehört dann zur Person.
 * **Alle höheren Stufen:** Die setzen **wir** von Hand, nachdem wir deinen Nachweis geprüft haben.
 
+**Neues Konto:** Du bist sofort drin — ohne Namen, ohne Warten. Dein Konto beginnt auf **FSK 0**: die sozialen Bereiche (Menschen, Haus, Welt) bleiben zu, bis deine Stufe geprüft ist. Alles andere kannst du von Anfang an nutzen.
+
 **So läuft die Prüfung.** Du meldest dich bei uns und **zeigst** deinen Nachweis — im Videoanruf oder persönlich. Du gibst ihn nicht ab: **kein Foto, keine Datei, kein Dokument** landet bei uns oder auf einem Server. Gespeichert wird nur das Ergebnis, also deine Stufe. Was wir dafür brauchen, ist deine **AL-ID** — die steht in deinem Profil ganz oben.
 
-**Neues Konto:** Du gibst deinen Namen ein, dann steht dein Konto — und wartet auf die Alters-Prüfung. Auf dem Warte-Bildschirm steht deine AL-ID zum Weitergeben. Sobald wir dich freigeschaltet haben, geht es beim nächsten Öffnen der App weiter.
+**Wo du uns erreichst.** Am einfachsten genau dort, wo du merkst, dass etwas fehlt. Willst du einen Kontakt hinzufügen, steht dort: „Dafür müssen wir einmal dein Alter prüfen — du zeigst uns deinen Nachweis, abgeben musst du nichts." Darunter deine Nummer und der Knopf **„Uns schreiben"** — der bringt dich direkt in den Support-Chat, und was du dort schreibst, kommt bei uns an. Beim QR-Scannen und beim Haus-Beitritt steht derselbe Satz mit dem Weg dorthin: **Hilfe → Support-Chat**.
+
+Du kannst den Support-Chat auch jederzeit von dir aus öffnen — er ist für jedes Konto offen, auch auf FSK 0.
 
 Die FSK-Stufen:
 
