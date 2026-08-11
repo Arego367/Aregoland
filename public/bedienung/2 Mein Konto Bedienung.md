@@ -24,7 +24,7 @@ Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts*
 
 Avatar oben rechts → „Profil". Dort siehst du:
 
-* **Deine AL-ID** ganz oben — deine eindeutige, öffentliche Aregoland-Adresse, ändert sich nie. „ID kopieren" legt sie in die Zwischenablage.
+* **Deine AL-ID** ganz oben — deine eindeutige, öffentliche Aregoland-Adresse. Von allein ändert sie sich nie; ausdrücklich tauschen kannst du sie. „ID kopieren" legt sie in die Zwischenablage.
 * **Profilfoto** — antippen, um eines aus der Galerie zu wählen oder mit der Kamera aufzunehmen. Maximal 500 Kilobyte. Ein X entfernt es wieder.
 * **Vorname und Nachname**, **Spitzname** *(optional)*, **Info / Status** (eine kurze Zeile, die andere sehen können).
 * **Kontakteinträge** — Telefon, Handy, E-Mail, Fax, Sonstiges — jeweils mit Label (Privat, Arbeit, Schule, Sonstiges). Beliebig viele.
@@ -434,7 +434,7 @@ Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sechs Knöpfe: **Support-C
 ## Wichtig zu wissen
 
 * **Profil ist lokal:** dein Profil liegt nur auf deinem Gerät. Nur wenige Felder (Anzeigename, Public Key, AL-ID) gehen ins Verzeichnis — und auch nur, wenn du das angeschaltet hast.
-* **AL-ID ist unveränderlich:** Name kannst du jederzeit ändern, die AL-ID nicht.
+* **Die AL-ID ändert sich nur, wenn du es willst:** von allein nie. Tauschst du sie ausdrücklich, gilt die alte danach nicht mehr.
 * **EUDI-Hash ist Einweg:** aus dem Hash kann niemand deinen Klarnamen herleiten — auch Aregoland nicht. Der Server speichert nur den Hash und die Altersstufe, nie deinen Namen.
 * **Briefkasten-Prinzip:** missbraucht jemand Aregoland für eine Straftat, gibt Aregoland auf rechtlich gültige Anfrage nur den EUDI-Hash heraus; die reale Identität löst allein die staatliche EUDI-Authority auf (auf richterliche Anordnung). Aregoland ist „Briefkasten", nicht „Ermittler".
 * **Kind-Konten sind immer nicht auffindbar** — vom Server erzwungen, egal was der Schalter sagt.
