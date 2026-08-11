@@ -24,7 +24,6 @@ serde_json = "1"
 # statt über WebView-fetch — damit unterliegen sie NICHT der Browser-CORS-Policy
 # und brauchen kein CORS am Bucket. rustls-tls statt System-OpenSSL.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
-base64 = "0.22"
 # Aufgabe 799aa: minisign-Signaturprüfung für das OTA-Content-Bundle. GEPRÜFTE
 # Krypto (eiserne Regel: Signal/Verschlüsselung nicht selbst bauen) — exakt der
 # Mechanismus des freigegebenen tauri-plugin-updater, das dieses Crate ohnehin

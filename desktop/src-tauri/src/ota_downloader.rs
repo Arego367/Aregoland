@@ -38,7 +38,6 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use base64::Engine;
 use tauri::Manager;
 
 use crate::ota_assets::{sanitize_key, valid_version_segment, ACTIVE_PTR, OTA_DIR};
@@ -233,10 +232,8 @@ async fn fetch_bundle(url: &str) -> Result<Vec<u8>, String> {
 /// wird als base64-der-ganzen-2-Zeilen-Datei transportiert (Muster
 /// tauri-plugin-updater); erst das Dekodieren ergibt den `PublicKey::decode`-
 /// bzw. `Signature::decode`-tauglichen Text.
-fn base64_to_string(b64: &str) -> Result<String, String> {
-    let raw = base64::engine::general_purpose::STANDARD
-        .decode(b64.trim())
-        .map_err(|e| format!("base64: {e}"))?;
+fn base64_to_string(text: &str) -> Result<String, String> {
+    let raw = crate::b64::decode(text.trim()).map_err(|e| format!("base64: {e}"))?;
     String::from_utf8(raw).map_err(|e| format!("utf8: {e}"))
 }
 

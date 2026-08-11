@@ -31,9 +31,9 @@ use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Mutex;
 
-use base64::Engine;
 use tauri::Manager;
 
+mod b64;
 mod background;
 mod ota_assets;
 mod ota_downloader;
@@ -187,8 +187,7 @@ fn desktop_write_chunk(
     data_b64: String,
     append: bool,
 ) -> Result<(), String> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data_b64.as_bytes())
+    let bytes = b64::decode(data_b64.as_bytes())
         .map_err(|err| format!("bad_base64: {err}"))?;
     let target = resolve_under_root(&state, &storage_key)?;
     if let Some(parent) = target.parent() {
@@ -232,7 +231,7 @@ fn desktop_read_chunk(
         }
     }
     buf.truncate(filled);
-    Ok(base64::engine::general_purpose::STANDARD.encode(&buf))
+    Ok(b64::encode(&buf))
 }
 
 /// Größe der Datei in Byte, oder `None`, wenn es sie nicht gibt. Der Leser
@@ -304,8 +303,7 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
     }
 
     let body: Vec<u8> = match request.body_b64 {
-        Some(ref b64) if !b64.is_empty() => base64::engine::general_purpose::STANDARD
-            .decode(b64)
+        Some(ref data) if !data.is_empty() => b64::decode(data)
             .map_err(|err| format!("bad_body_base64: {err}"))?,
         _ => Vec::new(),
     };
@@ -338,7 +336,7 @@ async fn native_http_request(request: NativeHttpRequest) -> Result<NativeHttpRes
         .bytes()
         .await
         .map_err(|err| format!("read_body: {err}"))?;
-    let body_b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    let body_b64 = b64::encode(&bytes);
 
     Ok(NativeHttpResponse {
         status,
@@ -470,8 +468,7 @@ fn app_storage_write(
     data_b64: String,
     append: bool,
 ) -> Result<(), String> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(&data_b64)
+    let bytes = b64::decode(&data_b64)
         .map_err(|err| format!("bad_base64: {err}"))?;
     let target = resolve_app_store_key(&app, &storage_key)?;
     store_write(&target, &bytes, append)
@@ -486,7 +483,7 @@ fn app_storage_read(
 ) -> Result<Option<String>, String> {
     let target = resolve_app_store_key(&app, &storage_key)?;
     Ok(store_read(&target, offset, max_len)?
-        .map(|bytes| base64::engine::general_purpose::STANDARD.encode(&bytes)))
+        .map(|bytes| b64::encode(&bytes)))
 }
 
 /// Datei-Größe in Bytes, `None` wenn es den Schlüssel (als Datei) nicht gibt.
