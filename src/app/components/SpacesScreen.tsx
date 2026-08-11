@@ -117,6 +117,18 @@ import {
   isSpaceChatMessageStored,
 } from "@/app/lib/space-chats";
 import { hasMedia, deleteChatMedia } from "@/app/lib/chat-media";
+import {
+  SpaceFileTransport,
+  acceptFileWant,
+  acceptFileChunk,
+  isChunkedFileMessage,
+  hasLocalBytes,
+  AUTO_FETCH_MAX_BYTES,
+  CHUNKED_MIN_BYTES,
+  FILE_WANT_TYPE,
+  FILE_CHUNK_TYPE,
+} from "@/app/lib/space-chat-files";
+import { fileFingerprint } from "@/app/lib/file-chunk-store";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import { useDraft } from "@/app/hooks/use-draft";
 import { rememberSpacePlace } from "@/app/lib/ui-restore";
@@ -418,6 +430,63 @@ function SpaceAudioBubble({
         </div>
       </div>
       <Mic size={12} className="opacity-50 shrink-0" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** Größe in Worten — bis Terabyte, denn nach oben ist nichts mehr zu (870). */
+function formatFileSize(bytes: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
+}
+
+/**
+ * 870: Eine große Datei, deren Bytes noch nicht auf diesem Gerät liegen. Die
+ * Nachricht ist vollständig da (Name, Größe, Abdruck, Signatur) — die Bytes
+ * kommen gestückelt nach, entweder von selbst oder auf Antippen.
+ *
+ * Es gibt hier KEINEN „zu groß"-Zustand: jede Datei ist ladbar, egal wie groß.
+ */
+function SpacePendingFileBubble({
+  msg, progress, onLoad,
+}: {
+  msg: SpaceChatMessage;
+  progress?: { done: number; total: number };
+  onLoad: () => void;
+}) {
+  const { t } = useTranslation();
+  const name = msg.fileName ?? t("chat.file.fallbackName");
+  const running = !!progress;
+  const percent = progress && progress.total > 0
+    ? Math.round((progress.done / progress.total) * 100)
+    : 0;
+  return (
+    <div className="px-3 py-2 flex items-center gap-2">
+      <FileText size={18} className="shrink-0 opacity-70" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div className="text-sm truncate">{name}</div>
+        {running ? (
+          <ProgressBar
+            value={percent}
+            label={t("spaces.fileLoadingPercent", { percent })}
+            ariaLabel={name}
+            className="mt-1"
+          />
+        ) : (
+          <div className="text-[11px] opacity-70">{formatFileSize(msg.fileSize ?? 0)}</div>
+        )}
+      </div>
+      {!running && (
+        <Button variant="soft" size="sm" onClick={onLoad} className="text-xs shrink-0">
+          {t("spaces.loadFile")}
+        </Button>
+      )}
     </div>
   );
 }
@@ -840,6 +909,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [mentionFilter, setMentionFilter] = useState("");
   const [uploadProgress, setUploadProgress] = useState<{ msgId: string; percent: number; fileName: string } | null>(null);
   const [showLargeFileWarning, setShowLargeFileWarning] = useState<File | null>(null);
+  // 870: Der Stück-Verkehr des offenen Kanals — fragt große Dateien an, nimmt
+  // Stücke entgegen, liefert sie an andere Mitglieder aus. Lebt an der
+  // WS-Verbindung (frisch je `connectToChannel`, weg beim Schließen).
+  const fileTransportRef = useRef<SpaceFileTransport | null>(null);
+  /** Stand der laufenden Datei-Übertragungen je Nachricht (Stücke von/insgesamt). */
+  const [fileProgress, setFileProgress] = useState<Record<string, { done: number; total: number }>>({});
   // 1160b: Deep-Link aus Mini-Chat „Im Chat öffnen" oder Hauptchat-Pille mit
   // `relatedTaskId`. `pendingChannelOpenId` wird vom deepLink-Pfad gesetzt;
   // ein Effekt wartet bis `selectedSpace` passt und ruft dann
@@ -4018,6 +4093,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const connectToChannel = useCallback((channel: SpaceChannel) => {
     if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+    // 870: Der Stück-Verkehr gehört zur Verbindung — alte Übertragungen enden
+    // mit ihr. Was schon abgelegt ist, bleibt liegen und wird beim nächsten
+    // Anlauf fortgesetzt.
+    fileTransportRef.current?.dispose();
+    fileTransportRef.current = null;
 
     // SeenSet initialisieren / hydrieren
     if (!seenSetsRef.current[channel.id]) {
@@ -4041,6 +4121,37 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
     const ws = new WebSocket(signalingWsUrl());
+
+    // 870: Der Weg für große Dateien. Die Nachricht trägt nur den Abdruck, die
+    // Bytes laufen gestückelt durch denselben WS-Raum — versiegelt wie jede
+    // Kanal-Nachricht, der Relay sieht Chiffrat. Keine Größen-Grenze: weder
+    // Absender noch Empfänger fassen die Datei je am Stück an.
+    const fileTransport = new SpaceFileTransport({
+      channelId: channel.id,
+      myDeviceId: identity?.deviceId ?? "",
+      send: (frame) => {
+        if (ws.readyState !== WebSocket.OPEN) return false;
+        ws.send(JSON.stringify(frame));
+        return true;
+      },
+      bufferedAmount: () => ws.bufferedAmount,
+      seal: {
+        channelId: channel.id,
+        mlsSpaceId: selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls'
+          ? selectedSpace.id
+          : undefined,
+      },
+      onProgress: (msgId, done, total) => {
+        setFileProgress(prev => ({ ...prev, [msgId]: { done, total } }));
+      },
+      onComplete: (msgId) => {
+        setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
+      },
+      onFailed: (msgId) => {
+        setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
+      },
+    });
+    fileTransportRef.current = fileTransport;
 
     // 664: `retry` = zweiter Anlauf aus dem Warte-Puffer, nachdem der
     // Sender-Key des Absenders eingetroffen ist — der SeenSet-Eintrag aus dem
@@ -4251,6 +4362,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // 827: quota-sicher — am vollen Speicher kuerzt save selbst und warnt
       // den Nutzer per Toast; hier ist nichts weiter zu tun.
       saveSpaceChatMessage(channel.id, workMsg);
+      // 870: Trägt die Nachricht eine gestückelt reisende Datei, sind ihre Bytes
+      // noch nicht hier — sie werden jetzt angefordert. Bis zu einer Größe, die
+      // ein Gerät ungefragt annehmen darf, geschieht das von selbst (eine Datei
+      // ist einfach da, wie bisher); darüber wartet sie auf „Datei laden".
+      // Das ist eine Frage des Wollens, keine Zustell-Grenze — angefordert wird
+      // sie in JEDER Größe.
+      if (isChunkedFileMessage(workMsg) && !hasLocalBytes(workMsg)
+          && (workMsg.fileSize ?? 0) <= AUTO_FETCH_MAX_BYTES) {
+        void fileTransport.request(workMsg);
+      }
       // saveSpaceChatMessage feuert space-chats-changed → die Subscription laedt
       // den Verlauf (inkl. dieser Nachricht) bereits in den State. Der Append
       // hier ist nur das Sicherheitsnetz fuer den Fall, dass das Speichern
@@ -4352,6 +4473,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
           }
         }, 300);
+      }
+      // 870: Angefangene große Dateien fortsetzen. Ohne das bliebe eine
+      // Übertragung, die beim Schließen der App lief, für immer stehen — die
+      // abgelegten Teile liegen ja noch da, es fragt nur niemand mehr nach.
+      // Der Transport arbeitet sie NACHEINANDER ab (die Gegenseite liefert
+      // ohnehin nur eine auf einmal aus).
+      for (const m of loadSpaceChatMessages(channel.id)) {
+        if (isChunkedFileMessage(m) && !hasLocalBytes(m) && (m.fileSize ?? 0) <= AUTO_FETCH_MAX_BYTES) {
+          void fileTransport.request(m);
+        }
       }
     };
 
@@ -4480,6 +4611,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         //     genau EINE Nachricht nach der anderen ueber ALLE Frames dieser
         //     Verbindung; ueber dem Deckel wird der Batch verworfen (kein
         //     unbegrenzter Speicher-Puffer). Details in gossip.ts.
+        // ── 870: Stück-Verkehr für große Dateien ──
+        // Beide Frames gehen durch eine eigene Eingangstür (`acceptFileWant`/
+        // `acceptFileChunk`, space-chat-files.ts) — Kanal-Bindung, Feld-Prüfung
+        // und Größen-Decke wie bei `acceptIncomingWire`. Der Relay streut die
+        // Frames an alle im Raum; wen es nichts angeht, verwirft sie dort.
+        if (data.type === FILE_WANT_TYPE) {
+          const want = acceptFileWant(data, channel.id);
+          if (want) void fileTransport.handleWant(want);
+          return;
+        }
+        if (data.type === FILE_CHUNK_TYPE) {
+          const chunk = acceptFileChunk(data, channel.id, identity?.deviceId ?? "");
+          if (chunk) void fileTransport.handleChunk(chunk);
+          return;
+        }
+
         if (data.type === "space-chat-backfill" && Array.isArray(data.messages) && identity && data.targetId === identity.deviceId) {
           const batch = (data.messages as SpaceChatMessage[]).slice(0, BACKFILL_MAX);
           // sizeOf misst nur die versiegelten Bytes (der Puffer-Kostenteil), in
@@ -4944,6 +5091,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       markChannelRead(openChannel.id, chatMessages[chatMessages.length - 1]?.timestamp);
     }
     if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+    // 870: Laufende Stück-Übertragungen enden mit dem Kanal. Die abgelegten
+    // Teile bleiben liegen — beim nächsten Öffnen geht es dort weiter.
+    fileTransportRef.current?.dispose();
+    fileTransportRef.current = null;
+    setFileProgress({});
     retryPendingDecryptRef.current = null; // 664: Anlauf nur bei offenem Channel
     setOpenChannel(null);
     setChatMessages([]);
@@ -5058,6 +5210,40 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const msgId = `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     setUploadProgress({ msgId, percent: 0, fileName: file.name });
 
+    // 870: GROSSE Datei — die Bytes bleiben, wo sie sind. Die Nachricht trägt
+    // nur Kopfdaten und den Finger-Abdruck; die Bytes holen sich die Mitglieder
+    // gestückelt nach (`space-chat-files.ts`). Keine Größen-Grenze mehr: die
+    // Datei wird nie am Stück gelesen, weder hier noch drüben.
+    if (file.size >= CHUNKED_MIN_BYTES) {
+      try {
+        const fileHash = await fileFingerprint(file);
+        setUploadProgress({ msgId, percent: 100, fileName: file.name });
+        await sendSpaceChatMsg({
+          id: msgId,
+          channelId: openChannel.id,
+          authorId: identity.deviceId,
+          authorName: identity.displayName,
+          text: "",
+          timestamp: new Date().toISOString(),
+          type,
+          fileName: file.name,
+          fileMime: file.type,
+          fileHash,
+          fileSize: file.size,
+          // Rein lokal: `saveSpaceChatMessage` legt die Bytes über
+          // `externalizeMedia` im Medien-Speicher ab. Über die Leitung geht das
+          // Feld nie (steht in keiner der beiden Wire-Listen).
+          fileBlob: file,
+        });
+      } catch (err) {
+        console.warn("[space-chat] large file send failed", err);
+        setSendError(t('spaces.encryptBlocked'));
+      } finally {
+        setUploadProgress(null);
+      }
+      return;
+    }
+
     // 201b: Datei geht denselben Weg wie eine Sprachnachricht (startRecording) —
     // EIN `space-chat-msg`-Paket mit `fileData` als dataURL über
     // `sendSpaceChatMsg`. Damit (a) erreicht die Datei alle Mitglieder über
@@ -5065,7 +5251,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // und fileMime im Sender-Key-/MLS-Ciphertext gekapselt — der Server sieht
     // nur Chiffrat. Der alte chunked-Pfad (space-chat-chunk) hatte nie einen
     // Empfangs-Reassembler und schickte die Inhalte zudem im Klartext.
-    // Frame-Grenze wie bei Audio: die ~50-MB-Warnung greift vor dem Versand.
+    // 870: Dieser Weg gilt nur noch für KLEINE Dateien (< CHUNKED_MIN_BYTES) —
+    // da ist eine DataURL schnell und unproblematisch. Alles Größere geht oben
+    // gestückelt raus und kennt keine Grenze mehr.
     const reader = new FileReader();
     reader.onprogress = (e) => {
       if (e.lengthComputable) {
@@ -5102,7 +5290,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = "";
-    // Warn for files >50MB
+    // 870: Das ist eine RÜCKFRAGE, keine Grenze — jede Größe geht durch. Sie
+    // bleibt, weil eine mehrere Gigabyte große Datei den Kanal eine Weile
+    // beschäftigt und man das versehentlich anstößt; „Trotzdem senden" schickt
+    // sie. Die frühere Grenze steckte nicht hier, sondern im Weg dahinter (eine
+    // Datei am Stück in einer Nachricht) — der ist jetzt gestückelt.
     if (file.size > 50 * 1024 * 1024) {
       setShowLargeFileWarning(file);
       return;
@@ -8344,6 +8536,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 {/* File */}
                                 {msgType === "file" && hasMedia(msg) && (
                                   <SpaceFileBubble msg={msg} />
+                                )}
+                                {/* 870: Große Datei, deren Bytes noch unterwegs
+                                    sind. Gilt für Bild wie Datei — bis die
+                                    Stücke da sind, gibt es nur die Kopfdaten. */}
+                                {isChunkedFileMessage(msg) && !hasMedia(msg) && (
+                                  <SpacePendingFileBubble
+                                    msg={msg}
+                                    progress={fileProgress[msg.id]}
+                                    onLoad={() => void fileTransportRef.current?.request(msg)}
+                                  />
                                 )}
                               </div>
                               <span className={`text-[10px] text-fg-muted mt-0.5 flex items-center gap-1 ${isMe ? "justify-end me-1" : "ms-1"}`}>

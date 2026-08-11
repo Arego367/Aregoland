@@ -369,6 +369,16 @@ SMOKE_TESTS=(
   # am Ciphertext vorbei ins Wire haengt — genau so ist `mediaId` reingeraten.
   # Deshalb muss sie auch laufen und nicht nur dastehen.
   tests/space-chat-e2e-strict.smoke.mjs
+  # HAUS-CHAT — grosse Dateien (870). Der Nachbar-Test oben prueft die
+  # NACHRICHT (Backfill laesst sie nicht mehr aus, die Signatur deckt den
+  # Finger-Abdruck), dieser den WEG: ausliefern → empfangen → Abdruck pruefen →
+  # ablegen, ueber eine nachgebaute Leitung mit zwei Enden. Er haelt drei Dinge
+  # fest, die man dem fertigen Verhalten nicht ansieht: dass KEIN Stueck-Frame
+  # lesbare Bytes traegt (eiserne Regel), dass vertauschte Bytes am Abdruck
+  # scheitern (nur das erlaubt „jedes Mitglied darf ausliefern") und dass ein
+  # zweiter Anlauf am letzten abgelegten Teil aufsetzt statt bei 0. Ohne den
+  # Test faellt eine gerissene Wiederaufnahme erst bei einer 100-GB-Datei auf.
+  tests/space-chat-large-file.smoke.mjs
   # HAUS-CHAT — Digest-Bremse (BackfillThrottle, gossip.ts, 831): ein
   # `space-chat-digest` stoesst einen vollen Backfill-Bau an (bis 50 IndexedDB-
   # Lesevorgaenge + AES-GCM je Medien-Nachricht, seit die Bytes wieder mitreisen).

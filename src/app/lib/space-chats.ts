@@ -85,6 +85,30 @@ export interface SpaceChatMessage {
   fileData?: string;
   fileName?: string;
   fileMime?: string;
+  /**
+   * 870: Der Finger-Abdruck der Datei (`fileFingerprint`, file-chunk-store) —
+   * gesetzt bei GROSSEN Medien, die nicht mehr in der Nachricht reisen, sondern
+   * gestückelt hinterher (`space-chat-files.ts`).
+   *
+   * Er ist der Anker, an dem alles hängt: `canonicalContent` nimmt ihn mit auf,
+   * die Signatur des Autors deckt ihn also. Damit darf JEDES Mitglied die Bytes
+   * ausliefern — der Empfänger rechnet den Abdruck über das Zusammengesetzte neu
+   * und vergleicht ihn mit dem, den der Autor unterschrieben hat. Wer andere
+   * Bytes schickt, fällt auf. Genau das macht die Verteilung torrent-artig:
+   * das Vertrauen hängt an der Datei, nicht am Ausliefernden.
+   *
+   * `fileData` ist bei diesen Nachrichten leer und bleibt es — auch im Verlauf.
+   */
+  fileHash?: string;
+  /** 870: Roh-Größe der gestückelt reisenden Datei in Bytes. Signatur-gedeckt. */
+  fileSize?: number;
+  /**
+   * 870: Die rohen Bytes einer großen Datei — rein LOKAL und nur für den Weg
+   * vom Datei-Auswählen bis in den Medien-Speicher. Steht weder in `WIRE_FIELDS`
+   * noch in `EncryptedPayload`, reist also nie; `saveSpaceChatMessage` legt die
+   * Bytes über `externalizeMedia` ab und ersetzt das Feld durch `mediaId`.
+   */
+  fileBlob?: Blob;
   mentions?: string[];
   /**
    * 1160b: wenn gesetzt, gehört diese Nachricht zu einem Container-Mini-Chat.
@@ -343,6 +367,44 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
   return false;
 }
 
+/**
+ * 870: Hängt einer schon gespeicherten Nachricht den Medien-Verweis an — der
+ * Abschluss einer gestückelten Übertragung. Bis dahin steht die Nachricht mit
+ * Name, Größe und Abdruck im Verlauf, aber ohne Bytes; jetzt zeigt sie auf das
+ * Medium im Medien-Speicher und die Blase rendert wie jede andere.
+ *
+ * Gesucht wird über die `id` — hier zulässig, anders als beim Replay-Riegel:
+ * das ist der EIGENE Verlauf, nichts von draußen. Der Aufrufer hat die Bytes
+ * vorher gegen den signatur-gedeckten Abdruck geprüft.
+ *
+ * `false` heißt: die Nachricht steht nicht (mehr) im Verlauf — dann gibt es
+ * nichts anzuhängen, und der Aufrufer räumt das Medium wieder weg.
+ */
+export function attachSpaceChatMedia(channelId: string, msgId: string, mediaId: string): boolean {
+  const all = readAll();
+  const msgs = all[channelId];
+  if (!msgs) return false;
+  const idx = msgs.findIndex(m => m.id === msgId);
+  if (idx < 0) return false;
+  msgs[idx] = { ...msgs[idx], mediaId };
+  try {
+    localStorage.setItem(SPACE_CHATS_KEY, JSON.stringify(all));
+  } catch {
+    // Der Verweis ist ein paar Dutzend Zeichen; passt der nicht mehr, ist der
+    // Speicher ohnehin am Ende und `saveSpaceChatMessage` meldet das laut. Die
+    // Bytes liegen trotzdem im Medien-Speicher — beim nächsten Anlauf zeigt der
+    // Verlauf wieder auf sie.
+    return false;
+  }
+  dispatchSpaceChatsChanged(channelId);
+  return true;
+}
+
+/** Eine Nachricht aus dem Verlauf des Kanals — für den Ausliefer-Weg (870). */
+export function findSpaceChatMessage(channelId: string, msgId: string): SpaceChatMessage | null {
+  return loadSpaceChatMessages(channelId).find(m => m.id === msgId) ?? null;
+}
+
 export function dispatchSpaceChatsChanged(channelId: string): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
@@ -394,9 +456,17 @@ export function getGlobalChannelId(channels: { id: string; isGlobal?: boolean }[
  * entfernen), weicht der Empfänger-`contentHash` ab → `verifySpaceChatMessage`
  * meldet `invalid`. Wer hier ein Feld ergänzt, ergänzt parallel `extractPayload`.
  *
- * Die drei Felder werden nur angehängt, wenn gesetzt — so bleibt der Hash einer
- * Nachricht ohne mentions/related-task bit-identisch zur Alt-Form (5 Felder).
- * Bestands-Signaturen ohne diese Felder verifizieren dadurch unverändert weiter.
+ * Die Felder unterhalb der fünf festen werden nur angehängt, wenn gesetzt — so
+ * bleibt der Hash einer Nachricht ohne mentions/related-task/Datei-Abdruck
+ * bit-identisch zur Alt-Form (5 Felder). Bestands-Signaturen ohne diese Felder
+ * verifizieren dadurch unverändert weiter.
+ *
+ * 870 — `fileHash`/`fileSize`: bei einer GROSSEN Datei sind die Bytes nicht
+ * mehr hier drin (`fileData` bleibt ""), sie reisen gestückelt hinterher. Dann
+ * MUSS die Signatur den Abdruck decken, sonst deckt sie von der Datei gar
+ * nichts mehr: der Empfänger nähme Bytes an, die irgendwer geschickt hat, und
+ * hätte nichts, woran er sie prüfen könnte. Der Abdruck macht aus der offenen
+ * Verteilung („jeder darf ausliefern") eine sichere.
  */
 function canonicalContent(msg: SpaceChatMessage): string {
   const content: Record<string, unknown> = {
@@ -409,6 +479,10 @@ function canonicalContent(msg: SpaceChatMessage): string {
   if (msg.mentions && msg.mentions.length > 0) content.mentions = msg.mentions;
   if (msg.relatedTaskId) content.relatedTaskId = msg.relatedTaskId;
   if (msg.relatedTaskTitle) content.relatedTaskTitle = msg.relatedTaskTitle;
+  if (msg.fileHash) {
+    content.fileHash = msg.fileHash;
+    content.fileSize = msg.fileSize ?? 0;
+  }
   return JSON.stringify(content);
 }
 
@@ -507,6 +581,9 @@ interface EncryptedPayload {
   fileData?: string;
   fileName?: string;
   fileMime?: string;
+  /** 870: Abdruck + Größe der gestückelt reisenden Datei — nie im Klartext. */
+  fileHash?: string;
+  fileSize?: number;
   mentions?: string[];
   relatedTaskId?: string;
   relatedTaskTitle?: string;
@@ -520,6 +597,8 @@ function extractPayload(msg: SpaceChatMessage): EncryptedPayload {
     fileData: msg.fileData,
     fileName: msg.fileName,
     fileMime: msg.fileMime,
+    fileHash: msg.fileHash,
+    fileSize: msg.fileSize,
     mentions: msg.mentions,
     relatedTaskId: msg.relatedTaskId,
     relatedTaskTitle: msg.relatedTaskTitle,
@@ -753,6 +832,8 @@ function applyDecryptedContent(msg: SpaceChatMessage, payload: EncryptedPayload)
     fileData: payload.fileData,
     fileName: payload.fileName,
     fileMime: payload.fileMime,
+    fileHash: payload.fileHash,
+    fileSize: payload.fileSize,
     mentions: payload.mentions,
     relatedTaskId: payload.relatedTaskId,
     relatedTaskTitle: payload.relatedTaskTitle,
@@ -857,9 +938,18 @@ export async function buildBackfillWire(args: {
     // Kanal-Invariante haelt sie gleich); faengt nur einen abweichenden
     // Fremd-Kanal-Eintrag ab, bevor er verschluesselt hinausgeht.
     if (msg.channelId !== channelId) return null;
+    // 870: Eine GROSSE Datei war nie in der Nachricht — ihr Abdruck (`fileHash`)
+    // ist das, was der Autor unterschrieben hat, und `fileData` war schon beim
+    // Signieren leer. Hier zurueckzuholen waere also falsch (der Hash braeche);
+    // die Bytes holt sich der Empfaenger gestueckelt nach, sobald er die
+    // Nachricht hat (`space-chat-files.ts`). Der lokale `mediaId`-Verweis faellt
+    // von selbst weg — er steht weder in `WIRE_FIELDS` noch in `EncryptedPayload`.
+    //
+    // Genau das ist der Punkt, an dem die alte ~50-MB-Grenze faellt: der Backfill
+    // traegt nur noch Kopfdaten, egal wie gross die Datei ist.
+    const full = msg.fileHash ? msg : await inlineMediaForWire(msg);
     // Sind die Bytes weg (Aufraeum-Lauf), wird ausgelassen: mit falschem Hash zu
     // senden hiesse, dem Empfaenger sicheren Muell zu schicken.
-    const full = await inlineMediaForWire(msg);
     if (!full) return null;
     if (mlsSpaceId) {
       const { getMlsRegistrationId } = await import("./mls");

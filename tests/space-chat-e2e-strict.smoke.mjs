@@ -47,6 +47,17 @@
 //      Puffer-Einträge (kanalübergreifend) — der echte Verlauf bleibt unberührt.
 //  17) 829: Verfall — ein Eintrag, dessen Key nach Tagen nicht kam, fliegt im
 //      Aufräum-Lauf (purgeExpiredPendingDecrypt) raus.
+//  19) 870: GROSSE Datei im Backfill. Eine Datei jenseits von ~8 MB liegt als
+//      ROHE Bytes im Medien-Speicher; `inlineMediaForWire` liefert dafür null
+//      (als Zeichenkette zurückholen ist genau die Grenze, die fällt). Wer im
+//      Backfill blind durch `inlineMediaForWire` geht, lässt sie damit AUS. Sie
+//      geht stattdessen mit Finger-Abdruck statt Bytes raus — der Frame bleibt
+//      klein, die Bytes kommen gestückelt nach.
+//  20) 870: Die Signatur deckt den Abdruck. Ohne das wäre „jeder darf
+//      ausliefern" wertlos: der Abdruck ließe sich mittauschen.
+//  21) 870: Bestands-Nachrichten ohne Abdruck verifizieren unverändert weiter.
+//  22) 870: Der Finger-Abdruck selbst — gleich/verschieden/aus Teilen gebaut.
+//  23) 870: Die Eingangstüren des Stück-Verkehrs (Wunsch- und Stück-Frame).
 //
 // Läuft als:  npx tsx tests/space-chat-e2e-strict.smoke.mjs
 
@@ -126,6 +137,13 @@ const {
 } = await import('../src/app/lib/space-chats.ts');
 const { generateSenderKeyBase64, deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
 const { inlineMediaForWire, deleteChatMedia } = await import('../src/app/lib/chat-media.ts');
+const { fileFingerprint } = await import('../src/app/lib/file-chunk-store.ts');
+const {
+  acceptFileWant,
+  acceptFileChunk,
+  FILE_WANT_TYPE,
+  FILE_CHUNK_TYPE,
+} = await import('../src/app/lib/space-chat-files.ts');
 
 let failed = 0;
 function ok(cond, msg) {
@@ -543,6 +561,117 @@ const strippedWire = acceptIncomingWire(legacyAfter[0], 'chY');
 ok(strippedWire !== null && strippedWire._pendingAt === undefined, '_pendingAt wird von acceptIncomingWire gestrippt — reist nie über den Relay');
 ok(!JSON.stringify(strippedWire).includes('_pendingAt'), '… und steht nirgends in der Wire-Form');
 localStorage.setItem(PENDING_KEY, JSON.stringify({}));
+
+// ── 19) 870: GROSSE Datei im Backfill — ohne Größen-Grenze ──────────────────
+//
+// Der Fehler, den das hier fängt: eine große Datei liegt im Medien-Speicher als
+// ROHE BYTES (Blob), nicht als Zeichenkette. `inlineMediaForWire` gibt für so
+// eine Nachricht `null` zurück — sie als Zeichenkette zurückzuholen wäre genau
+// die Grenze, die fallen soll. Wer im Backfill blind durch `inlineMediaForWire`
+// geht, LÄSST DIESE NACHRICHT ALSO AUS: das nachgeholte Video kommt nicht etwa
+// ohne Bytes an, es kommt gar nicht an.
+//
+// Richtig ist: die Nachricht trägt den Finger-Abdruck der Datei (`fileHash`),
+// der Abdruck ist von der Signatur gedeckt, und die Bytes holt sich der
+// Empfänger danach gestückelt (space-chat-files.ts). Der Backfill schickt also
+// nur die Kopfdaten — und die sind bei 3 MB so groß wie bei 1 TB.
+//
+// Gegenprobe beim Bauen (buildBackfillWire, space-chats.ts): `msg.fileHash ?
+// msg : await inlineMediaForWire(msg)` zurück auf den blinden Aufruf gedreht →
+// `wireBig` ist null, die drei Checks darunter fallen.
+const BIG_CHANNEL = 'chan-big';
+const bigKey = generateSenderKeyBase64();
+saveOwnSenderKey({ channelId: BIG_CHANNEL, keyBase64: bigKey, generatedAt: '2026-08-11T10:00:00.000Z' });
+// Größer als BLOB_MEDIA_MIN_BYTES (8 MB) — nur dann legt `externalizeMedia` die
+// Bytes als Blob ab, und nur dann ist der Fehler oben überhaupt auslösbar.
+const bigBytes = new Uint8Array(8 * 1024 * 1024 + 4096);
+for (let i = 0; i < bigBytes.length; i += 7) bigBytes[i] = (i * 31) & 0xff;
+const bigBlob = new Blob([bigBytes], { type: 'video/mp4' });
+const bigHash = await fileFingerprint(bigBlob);
+const bigOwner = MEDIA_AUTHOR;
+const bigMsg = await signSpaceChatMessage({
+  id: 'big-1',
+  channelId: BIG_CHANNEL,
+  authorId: bigOwner,
+  authorName: 'Alice Beispiel',
+  text: '',
+  timestamp: '2026-08-11T10:01:00.000Z',
+  type: 'file',
+  fileName: 'urlaub.mp4',
+  fileMime: 'video/mp4',
+  fileHash: bigHash,
+  fileSize: bigBlob.size,
+  // Rein lokal: `saveSpaceChatMessage` schiebt die Bytes über
+  // `externalizeMedia` in den Medien-Speicher und ersetzt sie durch `mediaId`.
+  fileBlob: bigBlob,
+}, { keyType: 'jwk', privateKeyJwk }, publicKeyJwk);
+await saveSpaceChatMessage(BIG_CHANNEL, bigMsg);
+const bigStored = loadSpaceChatMessages(BIG_CHANNEL).find(m => m.id === 'big-1');
+ok(!!bigStored?.mediaId, 'große Datei: die Bytes liegen im Medien-Speicher, die Nachricht trägt nur den Verweis');
+ok(bigStored?.fileData === undefined && bigStored?.fileBlob === undefined, '… und keine Bytes mehr in der Nachricht');
+ok(bigStored?.fileHash === bigHash && bigStored?.fileSize === bigBlob.size, '… Abdruck und Größe bleiben im Verlauf stehen');
+ok((await inlineMediaForWire(bigStored)) === null, 'Vorbedingung: der Zeichenketten-Weg liefert für ein blob-gestütztes Medium null');
+
+const wireBig = await buildBackfillWire({ msg: bigStored, channelId: BIG_CHANNEL, ownDeviceId: bigOwner });
+ok(wireBig !== null, 'Backfill LÄSST die große Datei NICHT aus (die alte ~50-MB-Grenze ist weg)');
+ok(JSON.stringify(wireBig ?? {}).length < 64 * 1024, '… und der Frame bleibt klein — unabhängig von der Dateigröße');
+saveReceivedSenderKey({ senderDeviceId: bigOwner, channelId: BIG_CHANNEL, keyBase64: bigKey, receivedAt: '2026-08-11T10:02:00.000Z' });
+const bigIn = acceptIncomingWire(wireBig, BIG_CHANNEL);
+ok(bigIn !== null, '… die Eingangstür nimmt ihn an');
+const bigDec = await decryptSpaceChatMessage(bigIn);
+ok(bigDec.result === 'decrypted', '… der Empfänger entschlüsselt ihn');
+ok(bigDec.msg.fileHash === bigHash && bigDec.msg.fileSize === bigBlob.size, '… Abdruck und Größe kommen im Ciphertext mit (nie im Klartext)');
+ok(bigDec.msg.fileName === 'urlaub.mp4' && bigDec.msg.fileMime === 'video/mp4', '… Name und Art ebenfalls');
+ok((await verifySpaceChatMessage(bigDec.msg)) === 'valid', '… und die Signatur des Autors passt');
+ok(JSON.stringify(wireBig).includes(bigHash) === false, 'der Abdruck steht NICHT im Klartext des Frames');
+
+// ── 20) 870: Die Signatur deckt den Abdruck ─────────────────────────────────
+// Ohne diese Deckung wäre die offene Verteilung („jeder darf ausliefern")
+// wertlos: ein Weiterleiter tauschte den Abdruck gegen den seiner eigenen
+// Bytes, und der Empfänger nähme sie an, ohne dass etwas auffällt.
+ok((await verifySpaceChatMessage({ ...bigDec.msg, fileHash: 'f'.repeat(64) })) === 'invalid', 'ein getauschter Abdruck macht die Signatur ungültig');
+ok((await verifySpaceChatMessage({ ...bigDec.msg, fileSize: 123 })) === 'invalid', 'eine getauschte Größe macht die Signatur ungültig');
+ok((await verifySpaceChatMessage({ ...bigDec.msg, fileHash: undefined, fileSize: undefined })) === 'invalid', 'ein entfernter Abdruck macht die Signatur ungültig');
+
+// ── 21) 870: Bestands-Nachrichten signieren unverändert weiter ──────────────
+// `canonicalContent` hängt Abdruck und Größe nur an, WENN sie gesetzt sind —
+// sonst wäre jede vor 870 signierte Nachricht schlagartig ungültig.
+const plainSigned = await signSpaceChatMessage({
+  id: 'plain-1', channelId: CHANNEL, authorId: bigOwner, authorName: 'Alice',
+  text: 'ganz normal', timestamp: '2026-08-11T10:03:00.000Z', type: 'text',
+}, { keyType: 'jwk', privateKeyJwk }, publicKeyJwk);
+ok((await verifySpaceChatMessage(plainSigned)) === 'valid', 'eine Nachricht ohne Abdruck verifiziert unverändert (kein Bruch für den Bestand)');
+ok((await verifySpaceChatMessage({ ...plainSigned, fileHash: undefined, fileSize: undefined })) === 'valid', '… auch mit ausdrücklich leeren Abdruck-Feldern');
+
+// ── 22) 870: Der Finger-Abdruck ────────────────────────────────────────────
+const fpA = await fileFingerprint(new Blob([new Uint8Array([1, 2, 3, 4, 5])]));
+const fpB = await fileFingerprint(new Blob([new Uint8Array([1, 2, 3, 4, 5])]));
+const fpC = await fileFingerprint(new Blob([new Uint8Array([1, 2, 3, 4, 6])]));
+ok(fpA === fpB && fpA.length === 64, 'gleiche Bytes ergeben denselben Abdruck (64 Hex-Zeichen)');
+ok(fpA !== fpC, 'ein einziges verändertes Byte ändert den Abdruck');
+// Zusammengesetzt aus Teilen — genau so entsteht die Datei beim Empfänger.
+const fpJoined = await fileFingerprint(new Blob([new Uint8Array([1, 2]), new Uint8Array([3, 4, 5])]));
+ok(fpJoined === fpA, 'ein aus Teilen zusammengesetzter Blob ergibt denselben Abdruck');
+ok((await fileFingerprint(new Blob([new Uint8Array([1, 2, 3])]))) !== fpA, 'ein abgeschnittener Anfang ergibt einen anderen Abdruck (die Länge zählt mit)');
+
+// ── 23) 870: Die Eingangstüren des Stück-Verkehrs ──────────────────────────
+// Beide Frames kommen ungeprüft vom Relay (er streut sie an alle im Raum).
+const wantOk = { type: FILE_WANT_TYPE, channelId: BIG_CHANNEL, msgId: 'big-1', fileHash: bigHash, fromIdx: 0, requesterId: 'device-bob' };
+ok(acceptFileWant(wantOk, BIG_CHANNEL) !== null, 'ein gültiger Wunsch-Frame kommt durch');
+ok(acceptFileWant(wantOk, 'anderer-kanal') === null, 'ein Wunsch-Frame aus einem fremden Kanal wird verworfen');
+ok(acceptFileWant({ ...wantOk, fromIdx: -1 }, BIG_CHANNEL) === null, 'ein negativer Wiederaufnahme-Punkt wird verworfen');
+ok(acceptFileWant({ ...wantOk, fromIdx: 1.5 }, BIG_CHANNEL) === null, 'ein gebrochener Wiederaufnahme-Punkt wird verworfen');
+ok(acceptFileWant({ ...wantOk, requesterId: 'x'.repeat(5000) }, BIG_CHANNEL) === null, 'eine überlange Geräte-Id wird verworfen');
+ok(acceptFileWant({ ...wantOk, type: 'space-chat-msg' }, BIG_CHANNEL) === null, 'ein fremder Frame-Typ wird verworfen');
+
+const chunkOk = { type: FILE_CHUNK_TYPE, channelId: BIG_CHANNEL, msgId: 'big-1', targetId: 'device-me', senderId: 'device-bob', idx: 3, enc: { algo: 'aes-gcm-v1', iv: 'aXY=', ct: 'Y3Q=' } };
+ok(acceptFileChunk(chunkOk, BIG_CHANNEL, 'device-me') !== null, 'ein gültiger Stück-Frame kommt durch');
+ok(acceptFileChunk(chunkOk, BIG_CHANNEL, 'device-andere') === null, 'ein Stück für jemand anderen wird verworfen');
+ok(acceptFileChunk(chunkOk, 'anderer-kanal', 'device-me') === null, 'ein Stück aus einem fremden Kanal wird verworfen');
+ok(acceptFileChunk({ ...chunkOk, enc: undefined }, BIG_CHANNEL, 'device-me') === null, 'ein UNVERSIEGELTES Stück wird verworfen (nie Klartext über den Relay)');
+ok(acceptFileChunk({ ...chunkOk, enc: { algo: 'aes-gcm-v1', iv: 'aXY=', ct: 'x'.repeat(200_000) } }, BIG_CHANNEL, 'device-me') === null, 'ein übergroßes Stück wird verworfen (Speicher-Bombe am Verlaufs-Budget vorbei)');
+const chunkThrough = acceptFileChunk({ ...chunkOk, junk: 'x'.repeat(1000) }, BIG_CHANNEL, 'device-me');
+ok(chunkThrough !== null && chunkThrough.junk === undefined, 'ein Fremdfeld am Stück-Frame fällt weg (Allowlist wie bei den Nachrichten)');
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');

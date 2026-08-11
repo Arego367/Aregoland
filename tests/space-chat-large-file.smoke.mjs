@@ -1,0 +1,398 @@
+// Aufgabe 870 — Große Dateien im Haus-Chat: der VOLLE Weg über die Leitung.
+//
+// Der Nachbar-Test (`space-chat-e2e-strict.smoke.mjs`) prüft die Nachricht: dass
+// eine große Datei im Backfill nicht mehr ausgelassen wird und dass die
+// Signatur ihren Finger-Abdruck deckt. HIER läuft das Stück für Stück:
+//
+//   1) AUSLIEFERN → EMPFANGEN → PRÜFEN → ABLEGEN. Ein Mitglied, das die Datei
+//      hat, beantwortet einen Wunsch mit versiegelten Stücken; der Empfänger
+//      setzt sie zusammen, rechnet den Abdruck nach und legt die Bytes ab. Am
+//      Ende zeigt die Nachricht im Verlauf auf das Medium.
+//   2) NICHTS IM KLARTEXT. Kein Stück-Frame trägt lesbare Bytes — der Relay
+//      sieht Chiffrat (eiserne Regel).
+//   3) MANIPULIERTE BYTES FLIEGEN RAUS. Wer andere Bytes schickt, als der Autor
+//      unterschrieben hat, kommt nicht durch — das ist die einzige Sicherung,
+//      die „jedes Mitglied darf ausliefern" überhaupt erlaubt.
+//   4) WIEDERAUFNAHME. Reißt die Übertragung, setzt der nächste Anlauf am
+//      letzten abgelegten Teil auf statt bei 0.
+//   5) NUR AUF ANFRAGE, UND NUR WAS DA IST. Ein Wunsch nach einer unbekannten
+//      Nachricht oder mit falschem Abdruck wird nicht beantwortet.
+//   6) ZWEI DATEIEN AUF EINMAL laufen nacheinander. Die Gegenseite liefert nur
+//      eine auf einmal aus — parallel angefragt liefe die zweite ins Leere.
+//
+// Lauf:  npx tsx tests/space-chat-large-file.smoke.mjs
+
+let failed = 0;
+const ok = (label, cond) => {
+  console.log((cond ? "✓ " : "✗ ") + label);
+  if (!cond) failed++;
+};
+
+// ── Browser-Ersatz ──────────────────────────────────────────────────────────
+const lsRows = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (lsRows.has(k) ? lsRows.get(k) : null),
+  setItem: (k, v) => { lsRows.set(k, String(v)); },
+  removeItem: (k) => { lsRows.delete(k); },
+  key: (i) => [...lsRows.keys()][i] ?? null,
+  get length() { return lsRows.size; },
+};
+globalThis.window = {
+  location: { protocol: 'https:', host: 'localhost' },
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  dispatchEvent: () => true,
+};
+globalThis.URL.createObjectURL ??= () => 'blob:test';
+globalThis.URL.revokeObjectURL ??= () => {};
+
+// Eigenbau-IndexedDB. Anders als im Nachbar-Test brauchen wir hier ECHTE,
+// getrennte Stores mit zusammengesetzten Schlüsseln und Bereichs-Cursorn — der
+// Stück-Speicher legt seine Teile unter `[tid, teil]` ab und liest sie per
+// Cursor zurück. Bewusst kein fake-indexeddb: eine Fremd-Abhängigkeit braucht
+// Aras' Freigabe und lohnt dafür nicht (gleiche Linie wie in
+// `chat-file-transfer.smoke.mjs`, von dort übernommen).
+function cmpKey(a, b) {
+  const rank = (k) => (typeof k === "number" ? 0 : typeof k === "string" ? 1 : 2);
+  if (rank(a) !== rank(b)) return rank(a) - rank(b);
+  if (rank(a) === 2) {
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if (i >= a.length) return -1;
+      if (i >= b.length) return 1;
+      const c = cmpKey(a[i], b[i]);
+      if (c !== 0) return c;
+    }
+    return 0;
+  }
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+
+const stores = new Map(); // "db/store" → { keyPath, rows: Map }
+
+function keyOf(keyPath, value) {
+  return Array.isArray(keyPath) ? keyPath.map((p) => value[p]) : value[keyPath];
+}
+
+function makeStore(dbName, name, keyPath) {
+  const full = `${dbName}/${name}`;
+  if (!stores.has(full)) stores.set(full, { keyPath, rows: new Map() });
+  const st = stores.get(full);
+  if (keyPath !== undefined) st.keyPath = keyPath;
+  const sorted = () => [...st.rows.values()].sort((x, y) => cmpKey(x.key, y.key));
+  const inRange = (k, range) => !range || (cmpKey(k, range.lower) >= 0 && cmpKey(k, range.upper) <= 0);
+  const cursorOver = (range, withValue) => {
+    const req = {};
+    queueMicrotask(() => {
+      const hits = sorted().filter((r) => inRange(r.key, range));
+      let i = 0;
+      const step = () => {
+        if (i >= hits.length) { req.result = null; req.onsuccess?.(); return; }
+        const row = hits[i++];
+        req.result = {
+          key: row.key,
+          primaryKey: row.key,
+          value: withValue ? row.value : undefined,
+          continue: () => queueMicrotask(step),
+        };
+        req.onsuccess?.();
+      };
+      step();
+    });
+    return req;
+  };
+  const index = () => ({ openCursor: (r) => cursorOver(r, true), openKeyCursor: (r) => cursorOver(r, false) });
+  return {
+    put: (value) => { const k = keyOf(st.keyPath, value); st.rows.set(JSON.stringify(k), { key: k, value }); return {}; },
+    get: (k) => { const req = {}; queueMicrotask(() => { req.result = st.rows.get(JSON.stringify(k))?.value; req.onsuccess?.(); }); return req; },
+    getKey: (k) => { const req = {}; queueMicrotask(() => { req.result = st.rows.has(JSON.stringify(k)) ? k : undefined; req.onsuccess?.(); }); return req; },
+    delete: (k) => { st.rows.delete(JSON.stringify(k)); return {}; },
+    openCursor: (r) => cursorOver(r, true),
+    openKeyCursor: (r) => cursorOver(r, false),
+    indexNames: { contains: () => true },
+    createIndex: () => {},
+    index,
+  };
+}
+
+/** Wie viele Medien liegen im Speicher? (Trennt „neu abgelegt" von „war schon da".) */
+const mediaRowCount = () => stores.get('aregoland-chat-media/media')?.rows.size ?? 0;
+
+globalThis.indexedDB = {
+  open: (dbName) => {
+    const req = {};
+    queueMicrotask(() => {
+      const created = new Set();
+      req.result = {
+        objectStoreNames: { contains: (n) => created.has(n) || stores.has(`${dbName}/${n}`) },
+        createObjectStore: (n, opts) => { created.add(n); return makeStore(dbName, n, opts?.keyPath); },
+        transaction: (names) => {
+          const tx = { objectStore: (n) => makeStore(dbName, n, stores.get(`${dbName}/${n}`)?.keyPath) };
+          // Erst nach den Mikro-Aufgaben der Operationen abschließen.
+          queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => tx.oncomplete?.())));
+          return tx;
+        },
+        onversionchange: null,
+      };
+      req.onupgradeneeded?.();
+      req.onsuccess?.();
+    });
+    return req;
+  },
+};
+
+const { saveOwnSenderKey, saveReceivedSenderKey } = await import('../src/app/lib/sender-keys.ts');
+const { generateSenderKeyBase64, deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
+const {
+  saveSpaceChatMessage, loadSpaceChatMessages, signSpaceChatMessage,
+} = await import('../src/app/lib/space-chats.ts');
+const { getChatMediaBlob } = await import('../src/app/lib/chat-media.ts');
+const {
+  fileFingerprint, WIRE_CHUNK_RAW, PART_CHUNKS, chunkCountForSize, __resetLiveTransfers,
+} = await import('../src/app/lib/file-chunk-store.ts');
+const {
+  SpaceFileTransport, acceptFileWant, acceptFileChunk, fileTransferId,
+} = await import('../src/app/lib/space-chat-files.ts');
+
+// ── Aufbau: ein Kanal, zwei Geräte, eine Datei über mehrere Teile ───────────
+const CHANNEL = 'chan-gross';
+const OWNER = 'device-alice';   // hat die Datei und liefert aus
+const PEER = 'device-bob';      // will sie haben
+
+// Groß genug, dass sie über die Teil-Grenze läuft — nur dann prüft der Test die
+// Wiederaufnahme wirklich (ein Teil = PART_CHUNKS Stücke ≈ 4 MB).
+const SIZE = PART_CHUNKS * WIRE_CHUNK_RAW + WIRE_CHUNK_RAW * 5 + 77;
+const raw = new Uint8Array(SIZE);
+for (let i = 0; i < SIZE; i++) raw[i] = (i * 131 + (i >> 8)) & 0xff;
+const fileBlob = new Blob([raw], { type: 'video/mp4' });
+const FILE_HASH = await fileFingerprint(fileBlob);
+const TOTAL = chunkCountForSize(SIZE);
+
+// Beide Seiten kennen den Sender-Key des Ausliefernden — so ist jedes Stück
+// versiegelt und der Relay sieht Chiffrat.
+const ownerKey = generateSenderKeyBase64();
+saveOwnSenderKey({ channelId: CHANNEL, keyBase64: ownerKey, generatedAt: '2026-08-11T09:00:00.000Z' });
+saveReceivedSenderKey({ senderDeviceId: OWNER, channelId: CHANNEL, keyBase64: ownerKey, receivedAt: '2026-08-11T09:01:00.000Z' });
+
+const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+const privateKeyJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+const publicKeyJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+const AUTHOR = await deriveDeviceIdFromJwk(publicKeyJwk);
+
+const signed = await signSpaceChatMessage({
+  id: 'gross-1', channelId: CHANNEL, authorId: AUTHOR, authorName: 'Alice',
+  text: '', timestamp: '2026-08-11T09:02:00.000Z', type: 'file',
+  fileName: 'urlaub.mp4', fileMime: 'video/mp4',
+  fileHash: FILE_HASH, fileSize: SIZE,
+  fileBlob,
+}, { keyType: 'jwk', privateKeyJwk }, publicKeyJwk);
+await saveSpaceChatMessage(CHANNEL, signed);
+const stored = loadSpaceChatMessages(CHANNEL)[0];
+ok('der Ausliefernde hat die Bytes im Medien-Speicher (roh, nicht als Zeichenkette)', !!stored.mediaId && !stored.fileData);
+ok('… und die Nachricht trägt Abdruck und Größe', stored.fileHash === FILE_HASH && stored.fileSize === SIZE);
+
+// ── Die Leitung: ein blinder Bote zwischen zwei Seiten ─────────────────────
+// Genau wie der echte Relay — er reicht Frames durch und versteht nichts davon.
+// Die beiden Enden sind zwei `SpaceFileTransport`, einer je Gerät.
+let wire = [];        // alles, was über die Leitung ging (für die Klartext-Probe)
+let tamper = null;    // optional: Frames unterwegs verbiegen
+let dropFrom = null;  // optional: ab diesem Stück abreißen lassen
+
+function makeLink() {
+  let owner = null;
+  let peer = null;
+  const deliver = (from, frame) => {
+    wire.push(frame);
+    const f = tamper ? tamper(frame) : frame;
+    if (!f) return true;
+    if (f.type === 'space-chat-file-want') {
+      const want = acceptFileWant(f, CHANNEL);
+      if (want && from !== 'owner') void owner?.handleWant(want);
+      return true;
+    }
+    if (f.type === 'space-chat-file-chunk') {
+      if (dropFrom !== null && f.idx >= dropFrom) return true; // Leitung reißt
+      const chunk = acceptFileChunk(f, CHANNEL, PEER);
+      if (chunk && from !== 'peer') void peer?.handleChunk(chunk);
+      return true;
+    }
+    return true;
+  };
+  return {
+    setOwner: (t) => { owner = t; },
+    setPeer: (t) => { peer = t; },
+    ownerSend: (frame) => deliver('owner', frame),
+    peerSend: (frame) => deliver('peer', frame),
+  };
+}
+
+const link = makeLink();
+// Kleine Zeiten: der Test prüft das VERHALTEN (Nachfragen, Aufgeben, Sperrzeit),
+// nicht die Sekunden. Mit den Betriebs-Werten liefe er über eine Minute.
+const TIMING = { idleRetryMs: 60, maxRetries: 3, serveCooldownMs: 20 };
+const ownerSide = new SpaceFileTransport({
+  channelId: CHANNEL, myDeviceId: OWNER, send: link.ownerSend,
+  seal: { channelId: CHANNEL }, timing: TIMING,
+});
+link.setOwner(ownerSide);
+
+/** Wartet, bis der Empfänger fertig ist (oder aufgibt). */
+function runPeer(onDone) {
+  return new Promise((resolve) => {
+    const peerSide = new SpaceFileTransport({
+      channelId: CHANNEL, myDeviceId: PEER, send: link.peerSend,
+      seal: { channelId: CHANNEL }, timing: TIMING,
+      onComplete: (msgId) => resolve({ ok: true, msgId }),
+      onFailed: (msgId) => resolve({ ok: false, msgId }),
+    });
+    link.setPeer(peerSide);
+    onDone(peerSide);
+  });
+}
+
+// ── 1) Der volle Weg ───────────────────────────────────────────────────────
+// Der Empfänger hat die Nachricht im Verlauf (Live oder Backfill), aber keine
+// Bytes — `request` stößt den Stück-Verkehr an.
+//
+// Test-Aufbau: beide Seiten teilen sich hier EINEN Speicher (ein Prozess). Der
+// Empfang ist trotzdem eindeutig nachweisbar — er legt ein NEUES Medium an und
+// hängt dessen Verweis an die Nachricht. Steht danach ein anderer Verweis als
+// vorher, sind die Bytes wirklich über die Leitung gekommen.
+const peerMsg = { ...stored };
+delete peerMsg.mediaId;
+const mediaBefore = mediaRowCount();
+const result = await runPeer((peer) => { void peer.request(peerMsg); });
+ok('der Empfänger bekommt die Datei vollständig', result.ok === true);
+
+const afterMsg = loadSpaceChatMessages(CHANNEL).find((m) => m.id === 'gross-1');
+ok('… er hat ein eigenes Medium angelegt (die Bytes kamen wirklich an)', mediaRowCount() === mediaBefore + 1);
+ok('… und die Nachricht zeigt jetzt darauf', !!afterMsg?.mediaId && afterMsg.mediaId !== stored.mediaId);
+const gotBlob = await getChatMediaBlob(afterMsg.mediaId);
+ok('… die Bytes liegen roh im Medien-Speicher', !!gotBlob && gotBlob.size === SIZE);
+ok('… und sie sind Byte für Byte dieselben', (await fileFingerprint(gotBlob)) === FILE_HASH);
+
+const chunkFrames = wire.filter((f) => f.type === 'space-chat-file-chunk');
+ok(`… es lief gestückelt (${chunkFrames.length} Stücke statt einem Paket)`, chunkFrames.length === TOTAL);
+
+// ── 2) Nichts im Klartext ──────────────────────────────────────────────────
+// Ein Muster aus der Datei darf in KEINEM Frame auftauchen.
+const marker = Buffer.from(raw.slice(1000, 1064)).toString('base64');
+const wireText = JSON.stringify(wire);
+ok('kein Stück-Frame trägt lesbare Bytes (der Relay sieht Chiffrat)', !wireText.includes(marker));
+ok('… und jedes Stück ist versiegelt', chunkFrames.every((f) => !!f.enc?.ct && !!f.enc?.iv));
+ok('… der Dateiname steht in keinem Stück-Frame', !chunkFrames.some((f) => JSON.stringify(f).includes('urlaub.mp4')));
+
+// ── 3) Manipulierte Bytes fliegen raus ─────────────────────────────────────
+// Der Ausliefernde tauscht ein Stück gegen eigenes, gültig versiegeltes. Genau
+// das ist der Angriff, den „jedes Mitglied darf ausliefern" möglich macht — und
+// den der signatur-gedeckte Abdruck abfängt.
+__resetLiveTransfers();
+lsRows.delete('aregoland_space_chats');
+await saveSpaceChatMessage(CHANNEL, { ...signed, fileBlob });
+const storedAgain = loadSpaceChatMessages(CHANNEL)[0];
+const badMsg = { ...storedAgain };
+delete badMsg.mediaId;
+wire = [];
+const { sealChunk } = await import('../src/app/lib/space-chat-files.ts');
+const fakeSealed = await sealChunk(Buffer.from(new Uint8Array(WIRE_CHUNK_RAW).fill(9)).toString('base64'), { channelId: CHANNEL });
+tamper = (frame) => {
+  if (frame.type === 'space-chat-file-chunk' && frame.idx === 2) {
+    return { ...frame, enc: fakeSealed.enc };
+  }
+  return frame;
+};
+const mediaBeforeBad = mediaRowCount();
+const bad = await runPeer((peer) => { void peer.request(badMsg); });
+tamper = null;
+ok('vertauschte Bytes kommen NICHT durch (der Abdruck passt nicht)', bad.ok === false);
+ok('… es wird nichts abgelegt', mediaRowCount() === mediaBeforeBad);
+const afterBad = loadSpaceChatMessages(CHANNEL).find((m) => m.id === 'gross-1');
+ok('… und die Nachricht zeigt weiter auf das, was vorher da war', afterBad?.mediaId === storedAgain.mediaId);
+
+// ── 4) Wiederaufnahme ──────────────────────────────────────────────────────
+// Die Leitung reißt nach dem ersten vollen Teil. Der nächste Anlauf darf nicht
+// wieder bei 0 anfangen — genau das ist der torrent-artige Teil.
+__resetLiveTransfers();
+wire = [];
+dropFrom = PART_CHUNKS + 2;
+const torn = await runPeer((peer) => { void peer.request(badMsg); });
+dropFrom = null;
+ok('eine gerissene Übertragung endet ohne Ergebnis (nichts Halbes)', torn.ok === false);
+
+__resetLiveTransfers();
+wire = [];
+const resumed = await runPeer((peer) => { void peer.request(badMsg); });
+ok('der nächste Anlauf bringt die Datei zu Ende', resumed.ok === true);
+const wants = wire.filter((f) => f.type === 'space-chat-file-want');
+ok(`… und er fängt nicht bei 0 an, sondern beim letzten abgelegten Teil (${wants[0]?.fromIdx})`, (wants[0]?.fromIdx ?? 0) === PART_CHUNKS);
+ok('… es wurden also weniger Stücke übertragen als beim ersten Mal', wire.filter((f) => f.type === 'space-chat-file-chunk').length === TOTAL - PART_CHUNKS);
+
+// ── 5) Nur auf Anfrage, und nur was da ist ─────────────────────────────────
+wire = [];
+await ownerSide.handleWant({
+  type: 'space-chat-file-want', channelId: CHANNEL,
+  msgId: 'gibt-es-nicht', fileHash: FILE_HASH, fromIdx: 0, requesterId: PEER,
+});
+ok('ein Wunsch nach einer unbekannten Nachricht bleibt unbeantwortet', wire.length === 0);
+await ownerSide.handleWant({
+  type: 'space-chat-file-want', channelId: CHANNEL,
+  msgId: 'gross-1', fileHash: 'a'.repeat(64), fromIdx: 0, requesterId: 'device-carl',
+});
+ok('ein Wunsch mit falschem Abdruck bleibt unbeantwortet', wire.length === 0);
+ok('die Übertragungs-Kennung trägt den Kanal (dieselbe Nachrichten-Id in zwei Kanälen kollidiert nie)',
+  fileTransferId('a', 'm') !== fileTransferId('b', 'm'));
+
+// ── 6) Zwei Dateien auf einmal: nacheinander, nicht durcheinander ──────────
+// Die Gegenseite liefert immer nur EINE Datei auf einmal aus. Würden zwei
+// Anforderungen gleichzeitig laufen, liefe die zweite ins Leere und gäbe nach
+// ein paar Versuchen auf — beim Kanal-Öffnen (wo alle angefangenen Dateien auf
+// einmal angefordert werden) wäre das der Normalfall.
+__resetLiveTransfers();
+const raw2 = new Uint8Array(WIRE_CHUNK_RAW * 3 + 11);
+for (let i = 0; i < raw2.length; i++) raw2[i] = (i * 7) & 0xff;
+const blob2 = new Blob([raw2], { type: 'application/pdf' });
+const HASH2 = await fileFingerprint(blob2);
+const signed2 = await signSpaceChatMessage({
+  id: 'gross-2', channelId: CHANNEL, authorId: AUTHOR, authorName: 'Alice',
+  text: '', timestamp: '2026-08-11T09:05:00.000Z', type: 'file',
+  fileName: 'plan.pdf', fileMime: 'application/pdf',
+  fileHash: HASH2, fileSize: raw2.length,
+  fileBlob: blob2,
+}, { keyType: 'jwk', privateKeyJwk }, publicKeyJwk);
+await saveSpaceChatMessage(CHANNEL, signed2);
+const stored2 = loadSpaceChatMessages(CHANNEL).find((m) => m.id === 'gross-2');
+
+// Beide Nachrichten ohne Bytes — so sieht es beim Kanal-Öffnen aus.
+const pending1 = { ...loadSpaceChatMessages(CHANNEL).find((m) => m.id === 'gross-1') };
+delete pending1.mediaId;
+const pending2 = { ...stored2 };
+delete pending2.mediaId;
+
+wire = [];
+const bothDone = await new Promise((resolve) => {
+  const seen = [];
+  const peerSide = new SpaceFileTransport({
+    channelId: CHANNEL, myDeviceId: PEER, send: link.peerSend,
+    seal: { channelId: CHANNEL }, timing: TIMING,
+    onComplete: (id) => { seen.push(id); if (seen.length === 2) resolve(seen); },
+    onFailed: (id) => { seen.push(`FEHLER:${id}`); if (seen.length === 2) resolve(seen); },
+  });
+  link.setPeer(peerSide);
+  void peerSide.request(pending1);
+  void peerSide.request(pending2);
+});
+ok('zwei gleichzeitig angeforderte Dateien kommen beide an', bothDone.length === 2 && !bothDone.some((x) => String(x).startsWith('FEHLER')));
+// Und zwar OHNE Leerlauf: genau EIN Wunsch je Datei. Ohne Warteschlange gehen
+// beide Wünsche gleichzeitig raus, der zweite läuft ins Leere (die Gegenseite
+// liefert nur eine Datei auf einmal aus und bremst denselben Fragenden zusätzlich
+// mit einer Sperrzeit) — die zweite Datei käme erst nach einem Nachfrage-Wecker,
+// also acht Sekunden später. Genau das misst die Zahl der Wunsch-Frames.
+const wants2 = wire.filter((f) => f.type === 'space-chat-file-want');
+ok(`… mit genau einem Wunsch je Datei, ohne Leerlauf (${wants2.length} Wünsche für 2 Dateien)`, wants2.length === 2);
+// Die Stück-Frames der zweiten kommen erst nach denen der ersten.
+const order = wire.filter((f) => f.type === 'space-chat-file-chunk').map((f) => f.msgId);
+const firstOfSecond = order.indexOf(order[order.length - 1]);
+ok('… und die Stücke sind nicht verschränkt', order.slice(0, firstOfSecond).every((id) => id === order[0]));
+
+if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
+console.log('\nAlle Checks bestanden.');

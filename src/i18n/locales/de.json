@@ -4519,6 +4519,8 @@
     "noMentionResults": "Kein Mitglied gefunden",
     "largeFileWarning": "\"{{name}}\" ist {{size}} MB groß. Das kann etwas dauern.",
     "sendAnyway": "Trotzdem senden",
+    "loadFile": "Datei laden",
+    "fileLoadingPercent": "{{percent}} % geladen",
     "perm_allowNetworkHelper": "Netzwerk-Helfer erlauben",
     "networkHelperActive": "Netzwerk-Helfer aktiv",
     "networkHelperDesc": "Du hilfst als Netzwerk-Helfer, Nachrichten und Calls im Haus stabil zu verteilen.",

@@ -60,6 +60,15 @@ export const PART_CHUNKS = 400;
 export const RESUME_MIN_BYTES = WIRE_CHUNK_RAW * PART_CHUNKS;
 
 /**
+ * Leseblock des Finger-Abdrucks (unten). Teil des FORMATS, nicht bloß eine
+ * Puffergröße: beide Seiten müssen in denselben Blöcken rechnen, sonst kommt ein
+ * anderer Wert heraus. Darum eine eigene Konstante und nicht `WIRE_CHUNK_RAW *
+ * PART_CHUNKS` — die Draht-Stückgröße darf sich ändern, ohne dass jeder je
+ * gerechnete Abdruck ungültig wird.
+ */
+export const FINGERPRINT_BLOCK = 4 * 1024 * 1024;
+
+/**
  * So viele Stücke dürfen vorgezogen (also vor ihrem Vorgänger) eintreffen.
  * Der DataChannel liefert geordnet, aber das Entschlüsseln jedes Stücks ist
  * asynchron — die Handler können sich dabei überholen. Ein kleines Fenster
@@ -123,6 +132,67 @@ export function base64StringToBlob(b64: string, mime?: string): Blob {
     parts.push(base64ToBytes(b64.slice(i, i + WIRE_CHUNK_B64)));
   }
   return new Blob(parts as BlobPart[], mime ? { type: mime } : undefined);
+}
+
+// ── Finger-Abdruck einer Datei ──────────────────────────────────────────────
+
+function toHex(bytes: Uint8Array): string {
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, "0");
+  return hex;
+}
+
+type Bytes = Uint8Array<ArrayBuffer>;
+
+async function sha256(bytes: Bytes): Promise<Bytes> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)) as Bytes;
+}
+
+/**
+ * Der Finger-Abdruck einer Datei — die Zahl, an der der Empfänger erkennt, dass
+ * die zusammengesetzten Stücke WIRKLICH die Datei sind, die der Absender
+ * gemeint hat.
+ *
+ * WARUM NICHT EINFACH SHA-256 ÜBER DIE DATEI: dafür müsste die ganze Datei
+ * durch EINEN Hash-Aufruf laufen, und `crypto.subtle.digest` kann nur alles auf
+ * einmal — die Bytes lägen wieder am Stück im Speicher, also genau die Grenze,
+ * die hier fallen soll. Ein mitlaufender Hash aus einem fremden Paket wäre die
+ * andere Möglichkeit; er rechnet in reinem JavaScript und damit um ein
+ * Vielfaches langsamer als der eingebaute (bei 1 TB ist das der Unterschied
+ * zwischen Minuten und Stunden).
+ *
+ * WIE STATTDESSEN: blockweise, und die Block-Abdrücke werden zu einer Kette
+ * gefaltet — dasselbe Prinzip, mit dem auch Torrents die Stücke einer Datei
+ * absichern (Abdruck je Stück statt einer über alles):
+ *
+ *   kette = 32 Null-Bytes
+ *   je Block b (der Reihe nach):  kette = SHA256( kette ‖ SHA256(b) )
+ *   Ergebnis = SHA256( kette ‖ Länge als Text )
+ *
+ * Die Länge kommt zum Schluss dazu, damit zwei Dateien, von denen die eine der
+ * Anfang der anderen ist, sich sicher unterscheiden.
+ *
+ * Beide Seiten rechnen mit demselben `FINGERPRINT_BLOCK` — die Blockgröße ist
+ * Teil des Formats.
+ *
+ * EISERNE REGEL: rein lokal. Der Abdruck reist mit der Nachricht (verschlüsselt
+ * und von deren Signatur gedeckt), aber gerechnet wird er auf dem Gerät.
+ */
+export async function fileFingerprint(source: Blob): Promise<string> {
+  let chain = new Uint8Array(32) as Bytes;
+  for (let start = 0; start < source.size; start += FINGERPRINT_BLOCK) {
+    const buf = await source.slice(start, start + FINGERPRINT_BLOCK).arrayBuffer();
+    const blockHash = await sha256(new Uint8Array(buf) as Bytes);
+    const joined = new Uint8Array(64) as Bytes;
+    joined.set(chain, 0);
+    joined.set(blockHash, 32);
+    chain = await sha256(joined);
+  }
+  const sizeBytes = new TextEncoder().encode(String(source.size)) as Bytes;
+  const tail = new Uint8Array(chain.length + sizeBytes.length) as Bytes;
+  tail.set(chain, 0);
+  tail.set(sizeBytes, chain.length);
+  return toHex(await sha256(tail));
 }
 
 // ── Ablage ───────────────────────────────────────────────────────────────────
@@ -357,6 +427,21 @@ export async function appendIncomingChunk(tid: string, idx: number, bytes: Uint8
 export function isIncomingComplete(tid: string): boolean {
   const l = live.get(tid);
   return !!l && !l.broken && l.nextIdx >= l.meta.totalChunks;
+}
+
+/**
+ * Das nächste Stück, das WIRKLICH fehlt — der Wiederaufnahme-Punkt für eine
+ * laufende Übertragung.
+ *
+ * Wichtig ist der Unterschied zur höchsten angekommenen Stück-Nummer: Stücke
+ * können sich überholen (das Entschlüsseln ist asynchron), dann liegt eine
+ * höhere Nummer schon da, während eine niedrigere noch fehlt. Wer beim erneuten
+ * Nachfragen die höchste nennt, überspringt die Lücke. `null`, wenn zu dieser
+ * Kennung nichts läuft.
+ */
+export function incomingNextIndex(tid: string): number | null {
+  const l = live.get(tid);
+  return l ? l.nextIdx : null;
 }
 
 /**
