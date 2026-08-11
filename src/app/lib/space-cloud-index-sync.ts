@@ -519,8 +519,114 @@ function attachWriteProof(
   const all = safeRead<SpaceIndexRecord>(meta.key);
   const idx = all.findIndex((r) => r.id === record.id && r.spaceId === record.spaceId);
   if (idx < 0 || all[idx].updatedAt !== record.updatedAt) return;
+  if (all[idx].writeProof) return;   // 1051e: einen vorhandenen nie ersetzen
   all[idx] = { ...all[idx], writeProof: proof };
   safeWrite(meta.key, all);
+}
+
+// ── Alt-Bestand nachzeichnen (1051e) ─────────────────────────────────────────
+//
+// Seit 1051b fällt ein NEU eingehender Datensatz ohne Schreib-Nachweis weg. Was
+// vor der Umstellung entstanden ist, hat keinen und bekommt von allein auch
+// keinen — für jeden Beitretenden sähe das Haus damit leer aus, obwohl die Bytes
+// beim Anbieter liegen. Jedes Gerät zeichnet darum seine EIGENEN Alt-Datensätze
+// nach: Nachweis anhängen, sonst nichts ändern.
+//
+// Das weicht nichts auf. „Das habe ich gemacht" ist genau die Aussage, die
+// dasselbe Gerät auch durch ein Neu-Schreiben abgeben könnte, nur ohne den
+// Umweg; das Rechte-Gate beim Empfänger (`mayDeviceWriteIndexRecord`) bleibt
+// unberührt — ein Gerät, das inzwischen kein „hochladen" mehr hat, kommt auch
+// nachgezeichnet nicht durch.
+
+/**
+ * Record-Arten mit einem BELEGTEN Urheber im Datensatz. `fileTag` und `settings`
+ * tragen keinen — dort liesse sich der Urheber nur raten, also bleiben sie ohne
+ * Nachweis (und damit für Beitretende weg; bei den Einstellungen heißt das
+ * lediglich, dass der Standard gilt, bei Schlagwörtern fehlt ein Schlagwort).
+ * `fileDeleteRequest` steht mit einer eigenen Regel dabei (s.u.).
+ */
+const AUTHORED_KINDS: readonly SpaceIndexKind[] = ['folder', 'file', 'fileVersion', 'fileDeleteRequest'];
+
+/** Portion je Runde — dazwischen wird der Oberfläche der Vortritt gelassen. */
+const BACKFILL_CHUNK = 25;
+/** Obergrenze je Haus-Öffnen. Was übrig bleibt, kommt beim nächsten Mal dran. */
+const BACKFILL_MAX_PER_RUN = 500;
+
+/**
+ * Habe ICH diesen Datensatz gemacht — belegt aus dem Datensatz selbst, nicht
+ * geraten? Ein fremder wird NIE unterschrieben: sonst beglaubigte der
+ * Überbringer fremden Inhalt und die Grenze aus 1051b stünde wieder offen.
+ */
+function isOwnAuthored(kind: SpaceIndexKind, rec: SpaceIndexRecord, me: string): boolean {
+  if (kind === 'fileDeleteRequest') {
+    // Der Antragsteller ist der Urheber — aber nur, solange der Antrag offen
+    // ist. Sobald entschieden wurde, stammt der Stand vom Verwalter, nicht mehr
+    // von ihm (und das Empfangs-Gate liesse ihn ohnehin nicht durch).
+    const req = rec as SpaceIndexFileDeleteRequestRecord;
+    return req.requestedByDeviceId === me && req.status === 'pending';
+  }
+  return (rec as { createdByDeviceId?: unknown }).createdByDeviceId === me;
+}
+
+function yieldToUi(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Zeichnet die eigenen Alt-Datensätze eines Hauses nach und liefert, wie viele
+ * einen Nachweis bekommen haben. Angefasst wird nur, was
+ *  - noch KEINEN Nachweis trägt (ein vorhandener wird nie ersetzt),
+ *  - nachweislich vom eigenen Gerät stammt ({@link isOwnAuthored}),
+ *  - nicht von einer Lösch-Notiz verdeckt ist (was gelöscht gehört, wird nicht
+ *    beglaubigt).
+ *
+ * `updatedAt` bleibt unverändert — ein neuer Zeitstempel gewänne bei jedem
+ * Haus-Öffnen den LWW-Vergleich neu und könnte eine berechtigte Löschung aus 944
+ * überholen. Damit kommt der Nachweis auch nicht bei Mitgliedern an, die den
+ * Datensatz schon halten (gleicher Stempel → LWW verwirft); er wirkt dort, wo er
+ * gebraucht wird: im Schnappschuss an ein Gerät, das ihn noch nicht hat.
+ *
+ * Ein Heilen, keine Garantie: Datensätze von Geräten, die das Haus nicht mehr
+ * öffnen, bekommen nie einen Nachweis.
+ */
+export async function backfillOwnWriteProofs(spaceId: string): Promise<number> {
+  const me = loadIdentity()?.deviceId ?? '';
+  if (!me || !spaceId) return 0;
+  // Das Haus-Öffnen kann den Effekt mehrfach feuern; zwei Durchläufe am selben
+  // Haus täten dieselbe Krypto-Arbeit doppelt (schaden würden sie nicht —
+  // `attachWriteProof` ist idempotent).
+  if (backfillRunning.has(spaceId)) return 0;
+  backfillRunning.add(spaceId);
+  try {
+    return await runBackfill(spaceId, me);
+  } finally {
+    backfillRunning.delete(spaceId);
+  }
+}
+
+const backfillRunning = new Set<string>();
+
+async function runBackfill(spaceId: string, me: string): Promise<number> {
+  let done = 0;
+  for (const kind of AUTHORED_KINDS) {
+    const meta = STORE[kind];
+    const todo = readSpaceRecords(kind, spaceId).filter((rec) =>
+      !rec.writeProof
+      && isOwnAuthored(kind, rec, me)
+      && !isIndexResurrection(meta.pot, spaceId, rec.id, ts(rec.updatedAt)));
+    for (const rec of todo) {
+      if (done >= BACKFILL_MAX_PER_RUN) return done;
+      if (done > 0 && done % BACKFILL_CHUNK === 0) await yieldToUi();
+      const proof = await createSpaceIndexWriteProof({ kind, record: rec });
+      // Kein Nachweis heißt: kein Konto-Schlüssel oder keine Beglaubigung. Das
+      // gilt dann für ALLE — abbrechen statt hundertmal dasselbe zu versuchen;
+      // der nächste Durchlauf holt es nach.
+      if (!proof) return done;
+      attachWriteProof(kind, rec, proof);
+      done++;
+    }
+  }
+  return done;
 }
 
 // ── Lösch-Archiv (944b) ───────────────────────────────────────────────────────
@@ -709,6 +815,12 @@ export function requestSpaceCloudIndex(spaceId: string): void {
     requester_id: me,
     ts: nowIso(),
   });
+  // 1051e: Derselbe Moment ist der richtige, um den eigenen Alt-Bestand
+  // nachzuzeichnen — hier hängt der Catch-up ohnehin an EINER Stelle, so kann
+  // ihn keine weitere Aufrufstelle vergessen. Portioniert und fire-and-forget:
+  // die Anfrage oben wartet nicht darauf, und ist alles nachgezeichnet, kostet
+  // der Durchlauf nichts.
+  void backfillOwnWriteProofs(spaceId).catch(() => {});
 }
 
 // ── Empfangs-Verarbeitung (aufgerufen aus use-inbox-listener) ─────────────────

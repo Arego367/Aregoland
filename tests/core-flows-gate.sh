@@ -670,7 +670,26 @@ SMOKE_TESTS=(
   # Schreibweg (`saveAndBroadcastSpaceRecord`) und schickt seinen Datensatz per
   # JSON hin und zurueck durch den Empfang — sonst pruefte der Test nur seine
   # eigenen Nachweise, und ein Auseinanderlaufen von Ausstellen und Pruefen
-  # fiele erst im Betrieb auf. Ohne Browser (~4 s), deterministisch.
+  # fiele erst im Betrieb auf.
+  # Derselbe Test deckt 1051e mit ab — den ALT-BESTAND. Was vor 1051b entstand,
+  # hat keinen Nachweis und bekaeme von allein auch keinen; fuer jeden
+  # Beitretenden saehe das Haus leer aus, obwohl die Bytes beim Anbieter liegen.
+  # Jedes Geraet zeichnet darum seine EIGENEN Alt-Datensaetze nach. Das ist die
+  # heikelste Stelle des ganzen Deckblatts, weil ein zu weiter Nachzeichner die
+  # Grenze aus 1051b wieder aufmachte: geprueft wird, dass NUR eigene
+  # (`createdByDeviceId` = eigene Id, Loesch-Antrag nur der eigene noch offene)
+  # gezeichnet werden, ein fremder beim Weiterreichen NIE, ein vorhandener
+  # Nachweis nie ersetzt wird, `updatedAt` stehen bleibt, ein berechtigt
+  # geloeschter Eintrag unbeglaubigt bleibt und nicht zurueckkommt, und dass
+  # nachgezeichnet NICHT berechtigt heisst (ein Geraet ohne „hochladen" kommt
+  # auch gezeichnet nicht durch).
+  # Gegenprobe dazu: nur-eigene-Filter raus -> 4 rot; schon belegte Datensaetze
+  # mit-auswaehlen -> 2 rot; Loesch-Notiz beim Nachzeichnen ignoriert -> 2 rot;
+  # Zeitstempel beim Nachzeichnen neu setzen -> 1 rot; entschiedener
+  # Loesch-Antrag gilt als eigener -> 2 rot. Der Schirm in `attachWriteProof`
+  # (vorhandenen Nachweis nie ersetzen) ist die zweite Sicherung derselben Stelle
+  # (allein 0 rot, zusammen mit dem Filter entschaerft 3 rot).
+  # Ohne Browser (~6 s), deterministisch.
   tests/space-cloud-index-write-rights.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs

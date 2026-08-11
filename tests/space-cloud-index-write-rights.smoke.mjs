@@ -1,4 +1,4 @@
-// Aufgabe 1051b — SCHREIB-RECHTE im HAUS-WOLKE-INDEX.
+// Aufgabe 1051b + 1051e — SCHREIB-RECHTE im HAUS-WOLKE-INDEX.
 //
 // Sichert das Deploy-Gate ab. 944b hat das LÖSCHEN im Wolke-Index an einen
 // unterschriebenen Nachweis gebunden — das SCHREIBEN blieb ungeprüft: ein
@@ -27,6 +27,16 @@
 //   • Verschieben ist ein Schreiben an ZWEI Bereichen — beide müssen erlaubt sein.
 //   • Ist der Ordner hier noch unbekannt, wird der Datensatz ZURÜCKGELEGT und
 //     nachgezogen, sobald der Ordner da ist — ohne dabei das Raum-Gate zu umgehen.
+//
+// Dazu 1051e — der ALT-BESTAND. Was vor 1051b entstand, hat keinen Nachweis und
+// bekäme von allein auch keinen: für jeden Beitretenden sähe das Haus leer aus.
+// Jedes Gerät zeichnet darum seine EIGENEN Alt-Datensätze nach:
+//   • Nur eigene (`createdByDeviceId` = eigene Id; Lösch-Antrag nur der eigene,
+//     noch offene) — ein fremder wird beim Weiterreichen NIE unterschrieben.
+//   • Ein vorhandener Nachweis wird nie ersetzt, `updatedAt` bleibt stehen, und
+//     was einen berechtigten Lösch-Vermerk hat, wird nicht beglaubigt.
+//   • Nachgezeichnet heißt NICHT berechtigt: das Rechte-Gate beim Empfänger
+//     entscheidet unverändert.
 //
 // Läuft als:  npx tsx tests/space-cloud-index-write-rights.smoke.mjs
 
@@ -67,9 +77,10 @@ const { createSpaceIndexDeleteProof } =
   await import("../src/app/lib/space-cloud-index-delete-signature.ts");
 const { createSpaceIndexWriteProof } =
   await import("../src/app/lib/space-cloud-index-write-signature.ts");
+const { markTombstone } = await import("../src/app/lib/device-sync-tombstones.ts");
 const {
   applyIncomingSpaceCloudIndex, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords,
-  saveAndBroadcastSpaceRecord,
+  saveAndBroadcastSpaceRecord, backfillOwnWriteProofs,
 } = await import("../src/app/lib/space-cloud-index-sync.ts");
 
 let failed = 0;
@@ -435,6 +446,92 @@ const snapshotMsg = (extra) => ({
   // Und die Bindung an den Inhalt hält auch für den echten Nachweis.
   await applySafe(updateMsg("file", { ...vomDraht, storageKey: "k/fremd", updatedAt: iso(T0 + 3 * 86_400_000) }));
   ok(readSpaceRecord("file", "f-rt")?.storageKey === "k/f-rt", "Rundlauf: verbogener Speicher-Ort fällt weg");
+}
+
+// ── 10) Alt-Bestand nachzeichnen (1051e) ────────────────────────────────────
+{
+  reset();
+  await signAs(uploader);   // ICH bin `uploader`
+  const eigen = (rec) => ({ ...rec, createdByDeviceId: uploader.deviceId });
+
+  internalSaveSpaceRecord("file", eigen(fileRec("alt-eigen", ORDNER_A, T_ALT, "Alt")));
+  internalSaveSpaceRecord("file", fileRec("alt-fremd", ORDNER_A));           // vom Gründer
+  internalSaveSpaceRecord("folder", eigen(folderRec("alt-ordner", ORDNER_A)));
+  internalSaveSpaceRecord("file", eigen(fileRec("alt-geloescht", ORDNER_A)));
+  internalSaveSpaceRecord("fileTag", { spaceId: SPACE, id: "alt-eigen:wichtig", updatedAt: T_ALT, fileId: "alt-eigen", tag: "wichtig" });
+  internalSaveSpaceRecord("fileDeleteRequest", {
+    spaceId: SPACE, id: "alt-req", updatedAt: T_ALT, spaceFileId: "f-a",
+    requestedByDeviceId: uploader.deviceId, reason: "alt", status: "pending",
+    decidedByDeviceId: "", decidedAt: "", decidedReason: "", createdAt: T_ALT,
+  });
+  // Ein Lösch-Antrag von mir, über den die Verwaltung schon entschieden hat: der
+  // Stand stammt dann von IHR, nicht von mir — nicht nachzuzeichnen.
+  internalSaveSpaceRecord("fileDeleteRequest", {
+    spaceId: SPACE, id: "alt-req-entschieden", updatedAt: T_ALT, spaceFileId: "f-b",
+    requestedByDeviceId: uploader.deviceId, reason: "alt", status: "accepted",
+    decidedByDeviceId: founder.deviceId, decidedAt: T_ALT, decidedReason: "", createdAt: T_ALT,
+  });
+  // Ein eigener Datensatz, der schon einen Nachweis trägt — der bleibt, wie er ist.
+  const schonBelegt = await signedRec(founder, "file", eigen(fileRec("alt-belegt", ORDNER_A)));
+  internalSaveSpaceRecord("file", schonBelegt);
+  await signAs(uploader);
+  // Und einer, der berechtigt gelöscht ist (die Notiz trägt seit 1051a das Haus).
+  markTombstone("spaceidx_file", `${SPACE}:alt-geloescht`, T0 + 10 * 86_400_000);
+
+  const gezeichnet = await backfillOwnWriteProofs(SPACE);
+  ok(gezeichnet === 3, `Nachzeichnen: genau die eigenen offenen Datensätze (${gezeichnet})`);
+  ok(!!readSpaceRecord("file", "alt-eigen")?.writeProof, "Nachzeichnen: eigene Datei bekommt den Nachweis");
+  ok(!!readSpaceRecord("folder", "alt-ordner")?.writeProof, "Nachzeichnen: eigener Ordner ebenso");
+  ok(!!readSpaceRecord("fileDeleteRequest", "alt-req")?.writeProof, "Nachzeichnen: eigener offener Lösch-Antrag ebenso");
+  ok(readSpaceRecord("file", "alt-eigen")?.updatedAt === T_ALT, "Nachzeichnen: `updatedAt` bleibt unverändert");
+  ok(readSpaceRecord("file", "alt-fremd")?.writeProof === undefined, "Nachzeichnen: fremder Datensatz wird NICHT unterschrieben");
+  ok(readSpaceRecord("file", "alt-geloescht")?.writeProof === undefined, "Nachzeichnen: gelöschter Eintrag bleibt unbeglaubigt");
+  ok(readSpaceRecord("fileTag", "alt-eigen:wichtig")?.writeProof === undefined, "Nachzeichnen: ohne belegten Urheber nichts (Schlagwort)");
+  ok(readSpaceRecord("fileDeleteRequest", "alt-req-entschieden")?.writeProof === undefined,
+    "Nachzeichnen: entschiedener Lösch-Antrag stammt von der Verwaltung, nicht von mir");
+  ok(readSpaceRecord("file", "alt-belegt")?.writeProof?.signer_id === founder.deviceId,
+    "Nachzeichnen: vorhandener Nachweis wird nie ersetzt");
+  ok(await backfillOwnWriteProofs(SPACE) === 0, "Nachzeichnen: zweiter Durchlauf hat nichts mehr zu tun");
+
+  // Beim Beitretenden ankommen: Datensatz über den Draht, lokal weg, wieder rein.
+  const raus = (id) => {
+    const rest = JSON.parse(localStorage.getItem("aregoland_space_index_files") ?? "[]").filter((r) => r.id !== id);
+    localStorage.setItem("aregoland_space_index_files", JSON.stringify(rest));
+  };
+  const vomDraht = JSON.parse(JSON.stringify(readSpaceRecord("file", "alt-eigen")));
+  const fremdVomDraht = JSON.parse(JSON.stringify(readSpaceRecord("file", "alt-fremd")));
+  raus("alt-eigen"); raus("alt-fremd");
+  await applySafe(updateMsg("file", vomDraht), uploader.deviceId);
+  ok(readSpaceRecord("file", "alt-eigen")?.name === "Alt", "Nachgezeichnet: kommt beim Beitretenden an");
+  await applySafe(updateMsg("file", fremdVomDraht), uploader.deviceId);
+  ok(readSpaceRecord("file", "alt-fremd") === undefined, "Weitergereicht ohne Nachweis: kommt weiterhin nicht an");
+
+  // Der gelöschte Eintrag kommt auch mit einem frisch gebauten, gültigen Nachweis
+  // nicht zurück — die Lösch-Notiz aus 944 bleibt stärker. (Lokal liegt er noch:
+  // „Bestand bleibt" gilt auch für ihn, bis ein Schnappschuss aufräumt.)
+  const trotzdem = await signedRec(uploader, "file", eigen(fileRec("alt-geloescht", ORDNER_A)));
+  await signAs(uploader);
+  raus("alt-geloescht");
+  await applySafe(updateMsg("file", trotzdem), uploader.deviceId);
+  ok(readSpaceRecord("file", "alt-geloescht") === undefined, "Nachgezeichnet: berechtigte Löschung bleibt stärker");
+}
+
+// ── 11) Nachgezeichnet heißt nicht berechtigt ───────────────────────────────
+{
+  reset();
+  await signAs(member);   // ICH bin `member` — kein „hochladen" in RAUM_A
+  internalSaveSpaceRecord("file", {
+    ...fileRec("alt-ohne-recht", ORDNER_A, T_ALT, "Alt"), createdByDeviceId: member.deviceId,
+  });
+  ok(await backfillOwnWriteProofs(SPACE) === 1, "Ohne Recht: der eigene Alt-Datensatz wird trotzdem gezeichnet");
+
+  const vomDraht = JSON.parse(JSON.stringify(readSpaceRecord("file", "alt-ohne-recht")));
+  const rest = JSON.parse(localStorage.getItem("aregoland_space_index_files") ?? "[]")
+    .filter((r) => r.id !== "alt-ohne-recht");
+  localStorage.setItem("aregoland_space_index_files", JSON.stringify(rest));
+  await applySafe(updateMsg("file", vomDraht), member.deviceId);
+  ok(readSpaceRecord("file", "alt-ohne-recht") === undefined,
+    "Ohne Recht: der Empfänger nimmt ihn auch nachgezeichnet nicht");
 }
 
 if (failed) { console.error(`\nFEHLGESCHLAGEN (${failed})`); process.exit(1); }
