@@ -1357,7 +1357,7 @@
     "accountLockedNoHash": "Auf diesem Gerät ist kein EUDI-Hash hinterlegt — bitte über die EUDI-Wiederherstellung wieder reinkommen.",
     "accountLockedHashMismatch": "EUDI-Hash stimmt nicht überein.",
     "accountLockedUnlockBtn": "Konto entsperren",
-    "accountLockedEmergencyTitle": "Notfall-Anlaufstellen aus dem Hilfe-Bereich",
+    "accountLockedEmergencyTitle": "Notfall-Anlaufstellen anzeigen — die Sperre bleibt dabei bestehen",
     "accountLockedEmergencyBtn": "Notfall",
     "profilesTitle": "Profile",
     "profilesEudiRequired": "Mehrere Profile brauchen eine EUDI-Wallet-Verifikation. Bitte erst die Identität in der FSK-Sektion bestätigen.",

@@ -233,7 +233,7 @@ let gateInstalled = false;
  * Schriften über Element-Ladevorgänge. Der Sperrbildschirm zeichnet sich also
  * auch bei komplett dichtem Riegel.
  *
- * Was bewusst WEITER geht: die Notfall-Hilfe (R3). Sie braucht kein Netz — die
+ * Was bewusst WEITER geht: die Notfall-Hilfe (0.27). Sie braucht kein Netz — die
  * Anlaufstellen liegen lokal, gewählt wird über einen `tel:`-Link. Der Riegel
  * kann sie darum gar nicht treffen.
  *

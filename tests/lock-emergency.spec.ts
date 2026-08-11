@@ -4,14 +4,15 @@ import path from 'node:path';
 
 /**
  * Notfall-Hilfe aus der PIN-Sperre und dem Sicherheits-Gate heraus
- * (0 App Modul.md 0.27, R3 — die Notfall-Hilfe ist unantastbar).
+ * (0 App Modul.md 0.27).
  *
- * Warum es diesen Test gibt: Beide Bildschirme decken die ganze App zu, und
- * beide hatten bis Aufgabe 1033 GAR keinen Weg zur Notfall-Hilfe — auch keinen
- * kaputten. Beim Gate ist das der schärfste Fall: es sperrt zu, WEIL keine
- * Verbindung besteht, und eine Telefonnummer ist genau das, was ohne Internet
- * noch funktioniert. Ein solcher Weg ist ein Versprechen aus den Grundsätzen,
- * und ein Versprechen ohne Beweis ist Werbung (S7).
+ * Warum es diesen Test gibt: Der Weg ist reine Information — Nummern und Links
+ * aus den acht Kategorien, deren Nummern niemand auswendig kennt. Genau darum
+ * fällt sein Ausfall NICHT auf: er rettet niemanden, also beschwert sich auch
+ * niemand, wenn er ins Leere führt. Am Sperrbildschirm mit Hash-Eingabe war
+ * genau das monatelang der Fall, und ein Test auf „wurde ausgelöst" war dabei
+ * grün. Was hier steht, muss also die SICHTBARKEIT messen, sonst misst es
+ * nichts.
  *
  * Geprüft wird an beiden Bildschirmen:
  *   - der Weg ist da und zeigt die Anlaufstellen wirklich SICHTBAR — nicht nur
@@ -25,8 +26,8 @@ import path from 'node:path';
  *   - Screenreader-Namen und Tap-Ziele ab 44×44 px an jeder Anlaufstelle (EAA)
  *
  * Beide Ansichten des `LockScreen` sind dabei: Ziffern-Pad und die
- * EUDI-Wiederherstellung. Wer bis dorthin geklickt ist, kommt gerade NICHT in
- * die App — das ist der Moment, in dem der Weg zählt.
+ * EUDI-Wiederherstellung. Die Info-Fläche steht in jeder Ansicht gleich, und
+ * jede Ansicht kann sie einzeln verlieren — darum wird jede einzeln gemessen.
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
  * (playwright.config.ts + assert-own-dev-server.ts), nicht gegen ein Deployment.

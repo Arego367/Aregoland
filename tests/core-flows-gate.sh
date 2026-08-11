@@ -2200,12 +2200,12 @@ PLAYWRIGHT_TESTS=(
   # Die drei Specs hier zusammen: ohne WebRTC ~28 s unter Gate-Bedingungen (CI=1),
   # deterministisch — kein Retry noetig.
   tests/lock-screen.spec.ts
-  # SICHERHEIT — der Notausgang aus beiden Sperren oben (1033, R3: die
-  # Notfall-Hilfe ist unantastbar). Die Schwester der beiden Specs davor, und der
-  # Grund, warum sie mitkommt: PIN-Sperre und Gate decken die ganze App zu und
-  # hatten GAR keinen Weg zur Notfall-Hilfe — beim Gate ist das der schaerfste
-  # Fall, denn es sperrt zu, WEIL kein Internet da ist, und eine Telefonnummer
-  # ist genau das, was ohne Internet noch funktioniert. Am Sperrbildschirm mit
+  # OBERFLAECHE — der Notfall-Weg aus beiden Sperren oben (1033, 0 App Modul.md
+  # 0.27). Er ist reine Information: Nummern und Links aus den acht Kategorien,
+  # deren Nummern niemand auswendig kennt — kein Schutzversprechen. Der Grund,
+  # warum er trotzdem ins Gate gehoert, ist gerade das: sein Ausfall faellt von
+  # selbst NIEMANDEM auf. Wer die Liste im Notfall braucht, meldet keinen Bug —
+  # er sucht die Nummer woanders. Am Sperrbildschirm mit
   # Hash-Eingabe gab es einen Knopf, der ins Leere fuehrte: er wechselte auf den
   # Hilfe-Bildschirm, und der wird INNERHALB der App-Schale gezeichnet, also
   # unter dem Sperr-Overlay. Der Knopf feuerte brav sein Ereignis, der Nutzer sah

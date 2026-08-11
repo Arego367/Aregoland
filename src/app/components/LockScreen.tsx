@@ -26,12 +26,13 @@ import LockEmergencyPanel, {
  *
  * Alle sichtbaren Texte und aria-Labels liegen unter i18n `appLock.*`.
  *
- * Der Weg zur Notfall-Hilfe steht in BEIDEN Ansichten — PIN-Pad und
- * EUDI-Wiederherstellung (0 App Modul.md 0.27, R3). Diese Sperre deckt die
- * ganze App zu und hatte bis 1033c gar keinen Weg dorthin, auch keinen kaputten:
- * wer seine PIN vergessen hat und den Hash nicht zur Hand, saß vor einer Wand.
- * Geöffnet wird die Liste IN dieser Überlagerung (`LockEmergencyPanel`), auf
- * derselben Ebene — die Sperre tritt dabei nicht beiseite und gibt nichts frei.
+ * Der Weg zur Notfall-Hilfe steht in BEIDEN Ansichten — Ziffern-Pad und
+ * EUDI-Wiederherstellung (0 App Modul.md 0.27). Er ist reine Information,
+ * Nummern und Links; kein zweiter Aufsperr-Weg und kein Schutzversprechen. Wer
+ * die PIN vergessen hat, kommt darüber NICHT in die App — er kommt an Nummern,
+ * die er sonst suchen müsste. Geöffnet wird die Liste IN dieser Überlagerung
+ * (`LockEmergencyPanel`), auf derselben Ebene — die Sperre tritt dabei nicht
+ * beiseite und gibt nichts frei.
  *
  * ── Ein Overlay, drei Inhalte ────────────────────────────────────────────────
  * Alle drei Ansichten (Ziffern-Pad, EUDI-Wiederherstellung, Notfall-Hilfe)
@@ -262,9 +263,9 @@ export default function LockScreen({ onUnlock }: Props) {
             <span>{t("appLock.recoveryBack")}</span>
           </Button>
 
-          {/* Auch hier, nicht nur im PIN-Pad: wer bis zur Wiederherstellung
-              durchgeklickt ist, kommt gerade nicht in die App — und das ist der
-              Moment, in dem eine Telefonnummer zählt (R3). */}
+          {/* Auch hier, nicht nur im Ziffern-Pad: die Info-Fläche steht in jeder
+              Ansicht gleich. Sie je nach Ansicht anders zu bauen wäre
+              Unterschied ohne Gewinn (0.27). */}
           <LockEmergencyButton onClick={() => setEmergency(true)} block className="mt-2" />
         </div>
       ) : (

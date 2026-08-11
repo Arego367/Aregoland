@@ -19,8 +19,9 @@ import path from 'node:path';
  *     über den dabei frisch geschriebenen Zeitstempel
  *   - der Riegel liegt im Speicher und hält den Neustart aus
  *   - der EUDI-Hash öffnet sie; ein falscher Hash nicht
- *   - der Notfall-Knopf ist am Sperrbildschirm da (R3 — eine Sperre, die sich
- *     nicht von selbst öffnet, darf niemanden von der Notfall-Hilfe abschneiden)
+ *   - der Notfall-Knopf ist am Sperrbildschirm da und zeigt die Anlaufstellen
+ *     wirklich sichtbar (0 App Modul.md 0.27 — reine Information: Nummern und
+ *     Links, deren Ausfall von selbst niemandem auffiele)
  *   - Einrichtungs-Sperre: unter FSK 18 sichtbar, aber gesperrt, mit Begründung;
  *     mit FSK 18 nur nach richtig eingetipptem Hash
  *   - EAA am Nachweis-Dialog und am Sperrbildschirm
@@ -200,7 +201,7 @@ test.describe('Tage-Sperre — Aufsperren per EUDI-Hash', () => {
     // der wird innerhalb der App-Schale gezeichnet und lag damit UNTER diesem
     // Overlay. Der Knopf feuerte also brav sein Ereignis, und der Nutzer sah
     // trotzdem nichts. Darum prüft dieser Test nicht mehr, ob etwas ausgelöst
-    // wird, sondern ob die Nummern wirklich SICHTBAR sind (R3).
+    // wird, sondern ob die Nummern wirklich SICHTBAR sind (0.27).
     await mount(page, 'lockedModal', { eudiEscalation: true, latched: true });
     const dialog = page.locator(`${HOST} [role="dialog"]`);
     const field = page.locator(`${HOST} input`).first();

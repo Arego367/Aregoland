@@ -19,12 +19,12 @@ import LockEmergencyPanel, {
  * Liegt als `fixed`-Vollbild außerhalb der App-Schale → rückt sich per
  * `safe-area` selbst um die System-Streifen ein (0 App Modul.md 0.3).
  *
- * Der Weg zur Notfall-Hilfe steht auch hier (0 App Modul.md 0.27, R3) — und
- * gerade hier zählt er am meisten: Dieser Bildschirm sperrt zu, WEIL keine
- * Verbindung besteht, und eine Telefonnummer ist genau das, was ohne Internet
- * noch funktioniert. Bis 1033c gab es von hier gar keinen Weg dorthin, auch
- * keinen kaputten. Die Liste liegt lokal (`emergencyContacts.ts`) und wird IN
- * dieser Überlagerung gezeigt, ohne dass das Gate beiseite tritt.
+ * Der Weg zur Notfall-Hilfe steht auch hier (0 App Modul.md 0.27) — und gerade
+ * hier passt er am besten: Dieser Bildschirm sperrt zu, WEIL keine Verbindung
+ * besteht, und eine Telefonnummer ist genau das, was ohne Internet noch
+ * funktioniert. Die Liste liegt lokal (`emergencyContacts.ts`) und wird IN
+ * dieser Überlagerung gezeigt, ohne dass das Gate beiseite tritt. Sie ist reine
+ * Information — Nummern und Links, kein Schutzversprechen.
  *
  * NICHT zuständig für `stale-contact-eudi` (1011c): die eskalierte Tage-Sperre
  * hebt sich gerade NICHT von selbst, sie will den EUDI-Hash. Dafür rendert
@@ -71,7 +71,7 @@ export default function SecurityGateScreen({ reason }: Props) {
       tabIndex={-1}
       // 1043a: wie im Sperr-Bildschirm — `inset-visible` + eigene Rollfläche,
       // zentriert in einer INNEREN Hülle mit `min-h-full`. Getippt wird hier
-      // nichts, aber die Notfall-Hilfe (R3) ist eine lange Liste: am Container
+      // nichts, aber die Notfall-Hilfe ist eine lange Liste: am Container
       // zentriert wäre sie oben und unten abgeschnitten und dorthin käme man
       // nicht mehr. Dieselbe Fläche, dasselbe Bild, nur erreichbar.
       className="inset-visible z-[75] bg-background overflow-y-auto focus:outline-none"

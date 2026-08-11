@@ -32,13 +32,21 @@ import LockEmergencyPanel, {
  *    Erinnerung, keine Funktion (`device-lock.ts`). Aufgehoben über
  *    `clearDeviceLock()`.
  *
- * Der Notfall-Knopf steht in ALLEN Fällen da. Eine Sperre, die sich nicht mehr
- * von selbst öffnet, darf niemanden von der Notfall-Hilfe abschneiden — das ist
- * keine Bequemlichkeit, sondern die Bedingung, unter der es diese Sperre
- * überhaupt geben darf. Er öffnet die Anlaufstellen IN diesem Overlay
- * (`LockEmergencyPanel`, 0 App Modul.md 0.27); die Sperre tritt dabei nicht
- * beiseite. Vorher wechselte er auf den Hilfe-Bildschirm — der liegt unter
- * diesem Overlay, wer drückte, sah nichts (1033).
+ * Der Notfall-Knopf steht in ALLEN Fällen da — und er ist **reine Information**
+ * (0 App Modul.md 0.27): Nummern und Links, sonst nichts. Kein
+ * Schutzversprechen und kein Rettungsweg. 110 und 112 wählt jedes Handy aus
+ * seinem eigenen Sperrbildschirm, ohne PIN, ohne SIM, ohne uns; sein Wert liegt
+ * in den sieben Kategorien jenseits des akuten Notrufs (Telefonseelsorge,
+ * Nummer gegen Kummer, Hilfetelefon bei Gewalt, Sucht, Cybermobbing), deren
+ * Nummern niemand auswendig kennt. Er erspart die Suche — er rettet niemanden,
+ * der sonst verloren wäre. Wer ihm mehr zuschreibt — Schutzfunktion,
+ * Rettungsweg, „die Bedingung, unter der es diese Sperre überhaupt geben darf" —,
+ * verspricht mehr, als er hält. Genau so ein Satz stand hier.
+ *
+ * Er öffnet die Anlaufstellen IN diesem Overlay (`LockEmergencyPanel`); die
+ * Sperre tritt dabei nicht beiseite und gibt nichts frei. Vorher wechselte er
+ * auf den Hilfe-Bildschirm — der liegt unter diesem Overlay, wer drückte, sah
+ * nichts (1033).
  *
  * Privacy: kein Persistenz-Effekt. Die Sperre wird nach erfolgreicher
  * Bestätigung sofort aufgehoben; Identitätsdaten bleiben unverändert lokal.

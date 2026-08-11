@@ -6,7 +6,7 @@ import Button from "./Button";
 import EmergencyContactCard from "./EmergencyContactCard";
 
 /**
- * Notfall-Hilfe aus einer Sperre heraus (0 App Modul.md 0.27, R3).
+ * Notfall-Hilfe aus einer Sperre heraus (0 App Modul.md 0.27).
  *
  * Der gemeinsame Baustein für JEDE Fläche, die die ganze App zudeckt und die
  * niemand wegtippen kann. Zwei Teile, die zusammengehören:
