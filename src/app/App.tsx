@@ -340,7 +340,7 @@ export default function App() {
   const [familyInitialChildId, setFamilyInitialChildId] = useState<string | null>(null);
   const [familyInitialShowAddChild, setFamilyInitialShowAddChild] = useState(false);
   // Kreis → „+ Termin/Aufgabe/Liste": Anlege-Maske im Kalender mit vorbelegten Kreis-Mitgliedern.
-  const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[] } | null>(null);
+  const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean } | null>(null);
 
   // Eingehender Anruf wenn Chat nicht offen
   // 955: Startet die App gerade, weil der Nutzer „Annehmen" getippt hat, steht
@@ -3507,16 +3507,19 @@ export default function App() {
           }}
           onGroupCreated={handleGroupCreated}
           onOpenCalendar={() => setCurrentScreen("calendar")}
-          onCreateCircleEvent={(inviteeIds) => {
-            setCircleCreatePreset(inviteeIds.length ? { kind: "event", memberIds: inviteeIds } : null);
+          onCreateCircleEvent={(inviteeIds, includeSelf) => {
+            // Die Zuweisung liefert immer mindestens einen Zuständigen — mich
+            // selbst oder ein Mitglied (5.66). Darum ohne Längen-Prüfung: nur
+            // ich ausgewählt heisst „nicht geteilt", nicht „nichts anlegen".
+            setCircleCreatePreset({ kind: "event", memberIds: inviteeIds, includeSelf });
             setCurrentScreen("calendar");
           }}
-          onCreateCircleTask={(memberIds) => {
-            setCircleCreatePreset(memberIds.length ? { kind: "task", memberIds } : null);
+          onCreateCircleTask={(memberIds, includeSelf) => {
+            setCircleCreatePreset({ kind: "task", memberIds, includeSelf });
             setCurrentScreen("calendar");
           }}
-          onCreateCircleList={(memberIds) => {
-            setCircleCreatePreset(memberIds.length ? { kind: "list", memberIds } : null);
+          onCreateCircleList={(memberIds, includeSelf) => {
+            setCircleCreatePreset({ kind: "list", memberIds, includeSelf });
             setCurrentScreen("calendar");
           }}
           onManageChildren={(childId) => {

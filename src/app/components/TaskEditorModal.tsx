@@ -118,6 +118,11 @@ interface Props {
   defaultListId?: string;
   /** Vorbelegte Mitglieder beim NEU-Anlegen (z.B. Kreis-Mitglieder) — abwählbar. */
   defaultInvitedMemberIds?: string[];
+  /**
+   * Vorbelegung für „Ich mache selbst mit" beim NEU-Anlegen (5.66) — kommt aus
+   * der Kreis-Zuweisung, in der ich mich schon ausgetragen habe. Default an.
+   */
+  defaultIncludeSelf?: boolean;
   lists: TaskList[];
   /** Zeitblöcke für die Zuordnungs-Auswahl (5.58). Alle Blöcke wählbar — auch
    *  nicht-unterbrechbare wie Arbeit oder Schlaf. Ohne Prop kein Picker. */
@@ -277,6 +282,7 @@ export default function TaskEditorModal({
   defaultDueDate,
   defaultListId,
   defaultInvitedMemberIds,
+  defaultIncludeSelf,
   lists,
   timeBlocks,
   myDeviceId,
@@ -359,12 +365,13 @@ export default function TaskEditorModal({
   const [requiresApproval, setRequiresApproval] = useState<boolean>(
     initial?.requiresApproval ?? false,
   );
-  // „Ich mache selbst mit" (5.65): beim Bearbeiten aus dem Bestand ableiten (bin
-  // ich Teilnehmer?), beim Neu-Anlegen Default an — abwählbar wie jedes Mitglied.
+  // „Ich mache selbst mit" (5.66): beim Bearbeiten aus dem Bestand ableiten (bin
+  // ich Teilnehmer?), beim Neu-Anlegen greift die Vorbelegung aus der Kreis-
+  // Zuweisung, sonst Default an — abwählbar wie jedes Mitglied.
   const [includeSelf, setIncludeSelf] = useState<boolean>(() =>
     initial?.invitedMembers && myDeviceId
       ? initial.invitedMembers.some((m) => m.deviceId === myDeviceId)
-      : true,
+      : defaultIncludeSelf !== false,
   );
   const memberStatus = useMemo(() => {
     const map = new Map<string, TaskInvitedMember>();

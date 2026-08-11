@@ -499,7 +499,7 @@ export default function DayView({
       const existingMap = new Map<string, TaskInvitedMember>();
       for (const m of existing ?? []) existingMap.set(m.deviceId, m);
       const out: TaskInvitedMember[] = [];
-      // Sender nur aufnehmen, wenn er selbst mitmacht (5.65). Aus = er stellt die
+      // Sender nur aufnehmen, wenn er selbst mitmacht (5.66). Aus = er stellt die
       // Aufgabe nur (bleibt Urheber), ist aber kein Erlediger.
       if (includeSelf) {
         const me = existingMap.get(myDeviceId) ?? {
@@ -836,8 +836,18 @@ export default function DayView({
       ?.filter((m) => m.deviceId !== myDeviceId)
       .map((m) => m.deviceId) ?? [];
     const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
+    // Selbst-Teilnahme (5.66): der Schalter erscheint nur bei selbst gewählten
+    // Mitgliedern. Fehlt seine Angabe, bleibt der bestehende Stand stehen — und
+    // bei einer erst geerbten Mitgliedschaft entscheidet die Liste.
+    const existingMembers = existing?.invitedMembers ?? [];
+    const listMembers = list?.invitedMembers ?? [];
+    const includeSelf = patch.includeSelf ?? (
+      existingMembers.length > 0
+        ? existingMembers.some((m) => m.deviceId === myDeviceId)
+        : listMembers.length === 0 || listMembers.some((m) => m.deviceId === myDeviceId)
+    );
     const invitedMembers = allMemberIds.length > 0
-      ? buildInvitedMembers(allMemberIds, existing?.invitedMembers, patch.includeSelf !== false)
+      ? buildInvitedMembers(allMemberIds, existing?.invitedMembers, includeSelf)
       : undefined;
 
     const updated = updateTask(targetId, {
@@ -911,7 +921,11 @@ export default function DayView({
     const memberIds = patch.invitedMemberIds ?? [];
     if (memberIds.length > 0 && myDeviceId) {
       const members: TaskListInvitedMember[] = [];
-      members.push({ deviceId: myDeviceId, name: myName, role: 'editor' });
+      // Selbst-Teilnahme (5.66): abwählen entfernt meine eigene Mitglieds-Zeile,
+      // anwählen fügt sie wieder ein. Urheber (`invitedBy`) bleibe ich.
+      if (patch.includeSelf !== false) {
+        members.push({ deviceId: myDeviceId, name: myName, role: 'editor' });
+      }
       for (const memberId of memberIds) {
         if (memberId === myDeviceId) continue;
         const c = contactPicker.find((cp) => cp.deviceId === memberId);
@@ -1013,7 +1027,7 @@ export default function DayView({
     const masterId = occ ? occ.masterId : taskId;
     const master = tasks.find((t) => t.id === masterId);
     if (!master) return;
-    // Selbst-Deselektion (5.65): der Urheber, der NICHT mitmacht, hat keinen
+    // Selbst-Deselektion (5.66): der Urheber, der NICHT mitmacht, hat keinen
     // eigenen Erledigungs-Status — ein Tap darf ihn nicht als Mitglied wieder
     // einfügen (setLocalMemberStatus legt sonst eine Zeile an). Nichts tun.
     if (ownerNotParticipating(master, myDeviceId)) return;
@@ -1119,8 +1133,12 @@ export default function DayView({
     const inheritedIds = list?.invitedMembers
       ?.filter((m) => m.deviceId !== myDeviceId)
       .map((m) => m.deviceId) ?? [];
+    // Selbst-Teilnahme (5.66): der Eintrag erbt die Liste — wer sich aus ihr
+    // ausgetragen hat, steht auch in ihren neuen Einträgen nicht als Erlediger.
+    const includeSelf = !list?.invitedMembers?.length
+      || list.invitedMembers.some((m) => m.deviceId === myDeviceId);
     const invitedMembers = inheritedIds.length > 0
-      ? buildInvitedMembers(inheritedIds)
+      ? buildInvitedMembers(inheritedIds, undefined, includeSelf)
       : undefined;
     const created = addTask({
       title,
@@ -1558,6 +1576,12 @@ function EventsSection({
                     <div className="text-xs text-fg-muted flex items-center gap-1.5">
                       <Clock size={12} aria-hidden="true" />
                       {inst.duration === "allday" ? t("day.allDay") : inst.startTime}
+                      {/* Selbst-Teilnahme (5.66): nur für andere gestellt — kein
+                          Termin von mir, darum hier benannt statt stumm gleich
+                          auszusehen wie ein eigener. */}
+                      {inst.source.organizerAttending === false && (
+                        <span className="truncate">· {t("calendar.eventAssignedByMe")}</span>
+                      )}
                     </div>
                   </div>
                 </button>
@@ -2747,13 +2771,13 @@ function effectiveStatus(item: Task, myDeviceId: string): TaskStatus {
   if (!invited) return item.status;
   const ownMember = members.find((m) => m.deviceId === myDeviceId);
   if (ownMember) return ownMember.status;
-  // Urheber ohne eigene Teilnahme (5.65): kein eigener Status → aus den
+  // Urheber ohne eigene Teilnahme (5.66): kein eigener Status → aus den
   // Teilnehmern ableiten (erledigt, sobald ALLE Teilnehmer erledigt sind).
   return members.every((m) => m.status === 'done') ? 'done' : 'open';
 }
 
 /** Urheber (`invitedBy`) einer geteilten Aufgabe, der selbst KEIN Teilnehmer ist
- *  (5.65) — er stellt die Aufgabe nur, hat keinen eigenen Erledigungs-Status. */
+ *  (5.66) — er stellt die Aufgabe nur, hat keinen eigenen Erledigungs-Status. */
 function ownerNotParticipating(item: Task, myDeviceId: string): boolean {
   const members = item.invitedMembers ?? [];
   return members.length > 0
@@ -2819,7 +2843,7 @@ function ItemRow({
 
   const ownMember = master.invitedMembers?.find((m) => m.deviceId === myDeviceId);
   const isInvited = (master.invitedMembers?.length ?? 0) > 0;
-  // Urheber, der selbst nicht mitmacht (5.65): kein eigener Erledigungs-Status —
+  // Urheber, der selbst nicht mitmacht (5.66): kein eigener Erledigungs-Status —
   // statt einer Checkbox nur eine „zugewiesen"-Markierung; das Prüfen läuft über
   // den Freigabe-Knopf (5.60). „Erledigt", wenn ALLE Teilnehmer erledigt sind.
   const ownerAssignedOnly = ownerNotParticipating(master, myDeviceId);

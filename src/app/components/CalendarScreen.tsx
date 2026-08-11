@@ -112,7 +112,7 @@ import {
   type ReceivedSlotRequest,
   type OutboxSlotRequest,
 } from "@/app/lib/slot-requests";
-import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, Palmtree, CookingPot, ShoppingCart } from "lucide-react";
+import { Inbox, ListOrdered, CheckSquare, ListChecks, Plus, Palmtree, CookingPot, ShoppingCart, CornerDownRight } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
@@ -1117,7 +1117,7 @@ interface CalendarScreenProps {
    * Kreis → „+ Termin/Aufgabe/Liste": öffnet beim Mount direkt die passende
    * Anlege-Maske mit den Kreis-Mitgliedern vorbelegt (einmalig, danach consumed).
    */
-  circleCreatePreset?: { kind: "event" | "task" | "list"; memberIds: string[] } | null;
+  circleCreatePreset?: { kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean } | null;
   onCircleCreatePresetConsumed?: () => void;
 }
 
@@ -1194,6 +1194,9 @@ export default function CalendarScreen({
   const [formDefaultDate, setFormDefaultDate] = useState<string | undefined>(undefined);
   // Kreis → „+ Termin": vorbelegte Eingeladene der Termin-Maske (Kontakt-IDs).
   const [formDefaultInvitees, setFormDefaultInvitees] = useState<string[] | undefined>(undefined);
+  // Kreis → „+ Termin/Aufgabe/Liste": habe ich mich in der Zuweisung selbst
+  // ausgetragen (5.66)? Vorbelegung für den „Ich mache selbst mit"-Schalter.
+  const [formDefaultIncludeSelf, setFormDefaultIncludeSelf] = useState<boolean | undefined>(undefined);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
   // Klick-Datum der Instanz (bei wiederkehrenden Terminen) — bleibt mit detailEvent/editingEvent gepaart.
   const [detailInstanceDate, setDetailInstanceDate] = useState<string | null>(null);
@@ -1640,7 +1643,10 @@ export default function CalendarScreen({
       const personal = dayEvs.filter((e) =>
         e.duration !== 'allday' &&
         !e.id.startsWith('space-') &&
-        !e.id.startsWith('sub-')
+        !e.id.startsWith('sub-') &&
+        // Selbst-Teilnahme (5.66): ein Termin, den ich nur für andere gestellt
+        // habe, belegt meine Zeit nicht — er kann mit nichts kollidieren.
+        e.organizerAttending !== false
       );
       personal.sort((a, b) => a.startTime.localeCompare(b.startTime));
       for (let i = 0; i < personal.length; i++) {
@@ -1793,7 +1799,7 @@ export default function CalendarScreen({
   // Zwischenschritt — Plus-/Stift-Einstieg öffnete den add-only
   // EventManagerSheet, in dem man nochmal „+ Termin hinzufügen" tippen musste —
   // ist damit weg. Kind bleibt beim Vorschlag-Form (wie der Frei-Slot-Klick).
-  const openNewEventForm = (presetInviteeIds?: string[]) => {
+  const openNewEventForm = (presetInviteeIds?: string[], presetIncludeSelf?: boolean) => {
     // Forgejo #56 — der aktuell angezeigte Tag wird vorbelegt, nicht heute.
     const displayDay =
       view === "alltag" ? alltagDay
@@ -1810,6 +1816,7 @@ export default function CalendarScreen({
     setFormDefaultStartTime(undefined);
     setFormDefaultDate(displayDay);
     setFormDefaultInvitees(presetInviteeIds?.length ? presetInviteeIds : undefined);
+    setFormDefaultIncludeSelf(presetIncludeSelf);
     setShowForm(true);
   };
 
@@ -1817,10 +1824,13 @@ export default function CalendarScreen({
   // Anlege-Maske öffnen, Kreis-Mitglieder vorbelegt. Kind-Konten laufen beim
   // Termin über den Vorschlags-Zweig von openNewEventForm (ohne Vorbelegung).
   useEffect(() => {
-    if (circleCreatePreset && circleCreatePreset.memberIds.length > 0) {
-      if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds);
-      else if (circleCreatePreset.kind === "task") openNewTaskForm(circleCreatePreset.memberIds);
-      else if (circleCreatePreset.kind === "list") openNewListForm(circleCreatePreset.memberIds);
+    // Auch ohne gewählte Mitglieder öffnen: „nur ich" ist eine gültige Zuweisung
+    // (5.66) — dann entsteht schlicht eine ungeteilte Sache.
+    if (circleCreatePreset) {
+      const self = circleCreatePreset.includeSelf;
+      if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds, self);
+      else if (circleCreatePreset.kind === "task") openNewTaskForm(circleCreatePreset.memberIds, self);
+      else if (circleCreatePreset.kind === "list") openNewListForm(circleCreatePreset.memberIds, self);
       onCircleCreatePresetConsumed?.();
     }
     // Bewusst nur beim Mount — das Preset wird beim Navigieren gesetzt.
@@ -1831,12 +1841,14 @@ export default function CalendarScreen({
   // Manager-Sheet („+ Aufgabe/Liste hinzufügen" nochmal tippen) ist weg, analog
   // zu Termin. Aufgaben/Listen haben keinen Kind-Vorschlag-Dialog (nur Termine),
   // daher keine Kind-Sonderbehandlung.
-  const openNewTaskForm = (presetMemberIds?: string[]) => {
+  const openNewTaskForm = (presetMemberIds?: string[], presetIncludeSelf?: boolean) => {
     setTaskDefaultMembers(presetMemberIds?.length ? presetMemberIds : undefined);
+    setFormDefaultIncludeSelf(presetIncludeSelf);
     setShowNewTask(true);
   };
-  const openNewListForm = (presetMemberIds?: string[]) => {
+  const openNewListForm = (presetMemberIds?: string[], presetIncludeSelf?: boolean) => {
     setListDefaultMembers(presetMemberIds?.length ? presetMemberIds : undefined);
+    setFormDefaultIncludeSelf(presetIncludeSelf);
     setShowNewList(true);
   };
 
@@ -1857,9 +1869,14 @@ export default function CalendarScreen({
       .map((m) => m.deviceId) ?? [];
     const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
     const stamp = new Date().toISOString();
-    // Selbst-Teilnahme (5.65): Default an; `includeSelf === false` → der Ersteller
+    // Selbst-Teilnahme (5.66): Default an; `includeSelf === false` → der Ersteller
     // stellt die Aufgabe nur (bleibt Urheber `invitedBy`), ist aber kein Erlediger.
-    const includeSelf = patch.includeSelf !== false;
+    // Ohne eigene Angabe (der Schalter erscheint nur bei selbst gewählten
+    // Mitgliedern) entscheidet die Liste: wer sich aus einer geteilten Liste
+    // ausgetragen hat, steht auch in ihren Einträgen nicht als Erlediger.
+    const listOptedOutOfSelf = !!list?.invitedMembers?.length
+      && !list.invitedMembers.some((m) => m.deviceId === myDeviceId);
+    const includeSelf = patch.includeSelf ?? !listOptedOutOfSelf;
     const otherMembers = allMemberIds
       .filter((id) => id !== myDeviceId)
       .map((id) => {
@@ -1937,10 +1954,16 @@ export default function CalendarScreen({
       .map((m) => m.deviceId) ?? [];
     const stamp = new Date().toISOString();
     const contacts = loadContacts();
+    // Selbst-Teilnahme (5.66): der Eintrag erbt die Liste — wer sich aus ihr
+    // ausgetragen hat, steht auch hier nicht als Erlediger.
+    const includeSelf = !list?.invitedMembers?.length
+      || list.invitedMembers.some((m) => m.deviceId === myDeviceId);
     const invitedMembers: TaskInvitedMember[] | undefined =
       myDeviceId && inheritedIds.length > 0
         ? [
-            { deviceId: myDeviceId, name: myName, status: "open" as TaskStatus, updatedAt: stamp },
+            ...(includeSelf
+              ? [{ deviceId: myDeviceId, name: myName, status: "open" as TaskStatus, updatedAt: stamp }]
+              : []),
             ...inheritedIds.map((id) => {
               const c = contacts.find((ct) => ct.deviceId === id);
               return {
@@ -1987,8 +2010,13 @@ export default function CalendarScreen({
     const list = addTaskList({ title: patch.title });
     const memberIds = patch.invitedMemberIds ?? [];
     if (memberIds.length > 0) {
+      // Selbst-Teilnahme (5.66): `includeSelf === false` → ich stelle die Liste
+      // nur für die Gewählten und stehe selbst nicht als Mitglied drin. Urheber
+      // (`invitedBy`) bleibe ich, die Liste und ihr Stand bleiben mir sichtbar.
       const members: TaskListInvitedMember[] = [
-        { deviceId: myDeviceId, name: myName, role: "editor" },
+        ...(patch.includeSelf === false
+          ? []
+          : [{ deviceId: myDeviceId, name: myName, role: "editor" as const }]),
         ...memberIds
           .filter((id) => id !== myDeviceId)
           .map((id) => {
@@ -3319,8 +3347,9 @@ export default function CalendarScreen({
             defaultDate={formDefaultDate ?? toDateStr(selectedDate)}
             defaultStartTime={formDefaultStartTime}
             defaultInviteeIds={formDefaultInvitees}
+            defaultIncludeSelf={formDefaultIncludeSelf}
             onSave={addOrUpdateEvent}
-            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setDuplicating(false); }}
+            onClose={() => { setShowForm(false); setEditingEvent(null); setEditingInstanceDate(null); setFormDefaultStartTime(undefined); setFormDefaultDate(undefined); setFormDefaultInvitees(undefined); setFormDefaultIncludeSelf(undefined); setDuplicating(false); }}
             timeBlocks={timeBlocks}
             onUpdateTimeBlocks={(blocks) => persistTimeBlocks(blocks)}
           />
@@ -3347,6 +3376,7 @@ export default function CalendarScreen({
             initial={null}
             defaultDueDate={defaultDue}
             defaultInvitedMemberIds={taskDefaultMembers}
+            defaultIncludeSelf={formDefaultIncludeSelf}
             lists={lists}
             timeBlocks={timeBlocks}
             myDeviceId={myDeviceId}
@@ -3354,8 +3384,8 @@ export default function CalendarScreen({
             allTasks={allTasks}
             calendarEvents={events}
             onCreateBlockerTask={handleCreateBlockerTask}
-            onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); setTaskDefaultMembers(undefined); }}
-            onClose={() => { setShowNewTask(false); setTaskDefaultMembers(undefined); }}
+            onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
+            onClose={() => { setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
           />
         );
       })()}
@@ -3375,10 +3405,11 @@ export default function CalendarScreen({
           <TaskListEditorModal
             initial={null}
             defaultInvitedMemberIds={listDefaultMembers}
+            defaultIncludeSelf={formDefaultIncludeSelf}
             myDeviceId={myDeviceId}
             contacts={contacts}
-            onSave={(patch) => { handleCreateList(patch); setShowNewList(false); setListDefaultMembers(undefined); }}
-            onClose={() => { setShowNewList(false); setListDefaultMembers(undefined); }}
+            onSave={(patch) => { handleCreateList(patch); setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
+            onClose={() => { setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
           />
         );
       })()}
@@ -4413,7 +4444,7 @@ function SectionPill({
 // Formular allein mounten kann — die Verdrahtung Dauer-Feld ↔ „Bis"-Zeit sieht
 // man nur am gerenderten Formular, nicht am Code.
 export function EventFormModal({
-  initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
+  initial, instanceDate, defaultDate, defaultStartTime, defaultInviteeIds, defaultIncludeSelf, onSave, onClose, timeBlocks, onUpdateTimeBlocks, isDuplicate,
 }: {
   initial: CalendarEvent | null;
   instanceDate?: string | null;
@@ -4421,6 +4452,11 @@ export function EventFormModal({
   defaultStartTime?: string;
   /** Vorbelegte Eingeladene beim NEU-Anlegen (z.B. Kreis-Mitglieder) — abwählbar. */
   defaultInviteeIds?: string[];
+  /**
+   * Vorbelegung für „Ich bin selbst dabei" beim NEU-Anlegen (5.66) — kommt aus
+   * der Kreis-Zuweisung, in der ich mich schon ausgetragen habe. Default an.
+   */
+  defaultIncludeSelf?: boolean;
   onSave: (ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => void;
   onClose: () => void;
   timeBlocks?: TimeBlock[];
@@ -4548,6 +4584,12 @@ export function EventFormModal({
     initial?.invitees?.map((i) => i.deviceId) ?? defaultInviteeIds ?? []
   );
   const [showInviteePicker, setShowInviteePicker] = useState(false);
+  // „Ich bin selbst dabei" (5.66): beim Bearbeiten aus dem Bestand (Feld fehlt =
+  // dabei wie bisher), beim Neu-Anlegen greift die Vorbelegung aus der Kreis-
+  // Zuweisung, sonst Default an.
+  const [includeSelf, setIncludeSelf] = useState<boolean>(() =>
+    initial ? initial.organizerAttending !== false : defaultIncludeSelf !== false,
+  );
 
   // Accordion state — only one pill open at a time
   const [openSection, setOpenSection] = useState<PillSection | null>(null);
@@ -4781,6 +4823,10 @@ export function EventFormModal({
       rrule: draftRrule,
       exdates: effectiveScope === 'all' ? initial?.exdates : undefined,
       invitees,
+      // Selbst-Teilnahme (5.66): nur die Abwahl wird festgehalten. Ohne
+      // Eingeladene gibt es nichts abzuwählen — dann bleibt das Feld leer, damit
+      // an einem privaten Termin keine tote Angabe hängen bleibt.
+      organizerAttending: invitees && !includeSelf ? false : undefined,
       shielded,
       // Privacy-Shield Voll (1179) — nur persistieren wenn shielded aktiv ist;
       // sonst stale-Whitelists am ungeschützten Termin vermeiden.
@@ -5244,6 +5290,28 @@ export function EventFormModal({
                 })}
               </div>
             </CollapsibleSection>
+
+            {/* „Ich bin selbst dabei" (5.66) — nur bei geteilten Terminen. Aus =
+                ich stelle den Termin nur für die Eingeladenen: keine eigene
+                Erinnerung, kein Zeit-Konflikt, in der Liste als „von dir
+                gestellt" markiert. Gleiche Form wie im Aufgaben-Editor. */}
+            {selectedInvitees.length > 0 && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={includeSelf}
+                  onClick={() => setIncludeSelf(!includeSelf)}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <span className="text-sm text-fg-muted">
+                    {t('calendar.includeSelf')}
+                  </span>
+                  <ToggleTrack checked={includeSelf} />
+                </button>
+                <p className="text-xs text-fg-muted mt-1">{t('calendar.includeSelfHint')}</p>
+              </div>
+            )}
           </div>
         )}
 
@@ -5529,6 +5597,16 @@ function EventDetailModal({
 
         {event.note && (
           <p className="text-sm text-fg-muted mt-3 p-3 rounded-xl bg-surface whitespace-pre-wrap break-words">{event.note}</p>
+        )}
+
+        {/* Selbst-Teilnahme (5.66): der Termin läuft nur für die Eingeladenen —
+            ihren Stand sehe ich weiter unten, mein eigener Kalender bleibt
+            davon unberührt (keine Erinnerung, kein Zeit-Konflikt). */}
+        {event.organizerAttending === false && (
+          <div className="flex items-center gap-2 text-sm text-fg-muted mt-3">
+            <CornerDownRight size={14} aria-hidden="true" />
+            <span>{t('calendar.eventAssignedByMe')}</span>
+          </div>
         )}
 
         {/* Invitees display */}

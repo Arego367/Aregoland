@@ -195,3 +195,55 @@ test('Der tägliche Anstupser wird nur bei eingeschaltetem Schalter geplant', as
   expect(result.kennungen.every((k: string) => k.startsWith('task:t-1040:'))).toBe(true);
   expect(result.wiederAus).toBe(0);
 });
+
+// Ein Termin, den ich nur FÜR ANDERE gestellt habe (5.66, `organizerAttending:
+// false`), ist keiner von mir — er darf mich nicht erinnern. Und wenn ich mich
+// an einem bestehenden Termin nachträglich austrage, muss der schon geplante
+// Satz mit weggehen; sonst klingelt er weiter, obwohl ich nicht mehr dabei bin.
+test('Nur für andere gestellt: keine eigene Erinnerung', async ({ page }) => {
+  await page.goto('/');
+
+  await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+  });
+
+  const gleich = new Date(Date.now() + 2 * 60 * 60_000);
+  const datum = `${gleich.getFullYear()}-${String(gleich.getMonth() + 1).padStart(2, '0')}-${String(gleich.getDate()).padStart(2, '0')}`;
+  const uhrzeit = `${String(gleich.getHours()).padStart(2, '0')}:${String(gleich.getMinutes()).padStart(2, '0')}`;
+
+  const result = await page.evaluate(async ({ datum, uhrzeit, readPlan }) => {
+    const mod: any = await import('/src/app/lib/reminder-scheduler.ts');
+    const basis = {
+      id: 'ev-1044',
+      title: 'Zähne putzen',
+      date: datum,
+      startTime: uhrzeit,
+      duration: '30min',
+      reminders: [{ preset: '1h' }],
+    };
+
+    // 1) Von vornherein ohne mich → gar nichts im Plan.
+    await mod.scheduleReminder({ ...basis, organizerAttending: false });
+    const nieGeplant: any[] = await eval(readPlan);
+
+    // 2) Mit mir → normal geplant.
+    await mod.scheduleReminder(basis);
+    const mitMir: any[] = await eval(readPlan);
+
+    // 3) Nachträglich ausgetragen → der geplante Satz muss weg sein.
+    await mod.scheduleReminder({ ...basis, organizerAttending: false });
+    const nachAustragen: any[] = await eval(readPlan);
+
+    return {
+      nieGeplant: nieGeplant.length,
+      mitMir: mitMir.length,
+      nachAustragen: nachAustragen.length,
+    };
+  }, { datum, uhrzeit, readPlan: READ_PLAN });
+
+  expect(result.nieGeplant).toBe(0);
+  expect(result.mitMir).toBe(1);
+  expect(result.nachAustragen).toBe(0);
+});

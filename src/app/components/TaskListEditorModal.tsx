@@ -20,6 +20,7 @@ import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
 import Badge from "./Badge";
 import MultiSelect from "./MultiSelect";
+import { ToggleTrack } from "./Toggle";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
@@ -28,6 +29,12 @@ export interface TaskListEditorPatch {
   title: string;
   /** DeviceIds der eingeladenen Mitglieder (1108d). */
   invitedMemberIds?: string[];
+  /**
+   * Ersteller-Selbst-Teilnahme (5.66): `false` = ich stelle die Liste nur für
+   * die Gewählten und bin selbst kein Mitglied. Nur bei geteilten Listen
+   * gesetzt; fehlt es, bin ich dabei wie bisher.
+   */
+  includeSelf?: boolean;
 }
 
 export interface ContactPickerEntry {
@@ -48,6 +55,11 @@ interface Props {
   initial: TaskList | null;
   /** Vorbelegte Mitglieder beim NEU-Anlegen (z.B. Kreis-Mitglieder) — abwählbar. */
   defaultInvitedMemberIds?: string[];
+  /**
+   * Vorbelegung für „Ich mache selbst mit" beim NEU-Anlegen (5.66) — kommt aus
+   * der Kreis-Zuweisung, in der ich mich schon ausgetragen habe. Default an.
+   */
+  defaultIncludeSelf?: boolean;
   myDeviceId?: string;
   contacts?: ContactPickerEntry[];
   /** True, wenn die Liste von jemand anderem eingeladen wurde — Mitglieder-
@@ -61,6 +73,7 @@ interface Props {
 const TaskListEditorModal: FC<Props> = ({
   initial,
   defaultInvitedMemberIds,
+  defaultIncludeSelf,
   myDeviceId,
   contacts,
   readOnly,
@@ -81,6 +94,14 @@ const TaskListEditorModal: FC<Props> = ({
     : (defaultInvitedMemberIds ?? []).filter((id) => id !== myDeviceId);
   const [memberIds, setMemberIds] = useState<string[]>(initialMemberIds);
   const [showMemberPicker, setShowMemberPicker] = useState(false);
+  // „Ich mache selbst mit" (5.66): beim Bearbeiten aus dem Bestand ableiten (stehe
+  // ich in den Mitgliedern?), beim Neu-Anlegen greift die Vorbelegung aus der
+  // Kreis-Zuweisung, sonst Default an — abwählbar wie jedes Mitglied.
+  const [includeSelf, setIncludeSelf] = useState<boolean>(() =>
+    initial?.invitedMembers && initial.invitedMembers.length > 0 && myDeviceId
+      ? initial.invitedMembers.some((m) => m.deviceId === myDeviceId)
+      : defaultIncludeSelf !== false,
+  );
   const memberMap = useMemo(() => {
     const map = new Map<string, TaskListInvitedMember>();
     for (const m of initial?.invitedMembers ?? []) map.set(m.deviceId, m);
@@ -108,6 +129,7 @@ const TaskListEditorModal: FC<Props> = ({
     onSave({
       title: trimmed,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
+      includeSelf: memberIds.length > 0 ? includeSelf : undefined,
     });
   };
 
@@ -245,6 +267,28 @@ const TaskListEditorModal: FC<Props> = ({
                 </motion.div>
               )}
             </AnimatePresence>
+
+            {/* „Ich mache selbst mit" (5.66) — nur bei geteilten Listen. Aus =
+                ich stelle die Liste nur für die Gewählten und stehe selbst nicht
+                als Mitglied drin. Beim Empfänger sinnlos → nur beim Urheber.
+                Gleiche Form wie im Aufgaben-Editor. */}
+            {memberIds.length > 0 && !readOnly && (
+              <div className="mt-3">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={includeSelf}
+                  onClick={() => setIncludeSelf(!includeSelf)}
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 min-h-[44px] rounded-xl bg-surface border border-line text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <span className="text-sm text-fg-muted">
+                    {t("day.editorIncludeSelf")}
+                  </span>
+                  <ToggleTrack checked={includeSelf} />
+                </button>
+                <p className="text-xs text-fg-muted mt-1">{t("day.editorListIncludeSelfHint")}</p>
+              </div>
+            )}
           </div>
         )}
 

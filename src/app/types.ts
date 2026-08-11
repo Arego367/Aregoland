@@ -158,6 +158,13 @@ export interface CalendarEvent {
   exdates?: string[];  // Exception dates (YYYY-MM-DD) excluded from recurrence
   invitees?: EventInvitee[];  // Invited contacts with RSVP status
   organizerDeviceId?: string;  // Who created/owns this event
+  /**
+   * Ersteller-Selbst-Teilnahme (5.66): `false` = der Organisator stellt den
+   * Termin nur für die Eingeladenen, ist aber selbst nicht dabei — keine eigene
+   * Erinnerung, kein Zeit-Konflikt, in der Liste als „von dir gestellt" markiert.
+   * Fehlt das Feld (Bestand) oder ist es `true`, ist er dabei wie bisher.
+   */
+  organizerAttending?: boolean;
   shielded?: boolean;   // Privacy-Shield (Lite): event stays local — never shared to spaces or invitees. Still syncs to own devices via device-sync.
   // Privacy-Shield (Voll, 1179) — Whitelist berechtigter Empfänger.
   // Greift nur wenn shielded === true.

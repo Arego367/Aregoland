@@ -138,6 +138,13 @@ const ALLDAY_REMINDER_ANCHOR_HOUR = 9;
  * und Index abgeleitet, ein Re-Schedule überschreibt denselben Eintrag.
  */
 export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
+  // Ersteller-Selbst-Teilnahme (5.66): einen Termin, den ich nur für andere
+  // gestellt habe, erinnert mich nicht. Ein schon geplanter Satz wird dabei
+  // mit abgeräumt — sonst klingelte er nach dem Abwählen weiter.
+  if (ev.organizerAttending === false) {
+    await cancelReminder(ev.id);
+    return;
+  }
   dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
   // Collect all reminder entries: prefer new reminders array, fallback to legacy single
   // NICHT vorgefiltert: Der Index in dieser Liste steckt in der Reminder-Kennung

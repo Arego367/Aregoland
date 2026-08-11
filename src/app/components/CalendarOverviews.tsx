@@ -198,7 +198,7 @@ export function EventsOverviewSheet({
       <button
         key={`${ev.id}@${date}`}
         onClick={() => onOpenEvent({ ...ev, date })}
-        aria-label={`${ev.title} — ${fmt(date)}${timeSuffix}`}
+        aria-label={`${ev.title} — ${fmt(date)}${timeSuffix}${ev.organizerAttending === false ? ` · ${t("calendar.eventAssignedByMe")}` : ""}`}
         className={ROW_CLASS}
       >
         <span
@@ -212,6 +212,11 @@ export function EventsOverviewSheet({
             <Clock size={12} aria-hidden="true" />
             {fmt(date)}
             {timeSuffix}
+            {/* Selbst-Teilnahme (5.66): nur für andere gestellt — kein Termin
+                von mir, darum benannt statt stumm wie ein eigener auszusehen. */}
+            {ev.organizerAttending === false && (
+              <span className="truncate">· {t("calendar.eventAssignedByMe")}</span>
+            )}
           </span>
         </span>
       </button>

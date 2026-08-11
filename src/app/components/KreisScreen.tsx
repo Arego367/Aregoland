@@ -235,12 +235,13 @@ interface KreisScreenProps {
   onGroupCreated: (groupId: string) => void;
   /** Öffnet den Kalender (Tap auf einen Kreis-Termin / „+N weitere"). */
   onOpenCalendar: () => void;
-  /** „+ Termin" im Kreis: Kalender öffnen + Termin-Maske mit diesen Eingeladenen vorbelegen. */
-  onCreateCircleEvent: (inviteeIds: string[]) => void;
+  /** „+ Termin" im Kreis: Kalender öffnen + Termin-Maske mit diesen Eingeladenen
+   *  vorbelegen. `includeSelf` = stehe ich selbst mit drin (5.66). */
+  onCreateCircleEvent: (inviteeIds: string[], includeSelf: boolean) => void;
   /** „+ Aufgabe" im Kreis: Kalender öffnen + Aufgaben-Editor mit diesen Mitgliedern vorbelegen. */
-  onCreateCircleTask: (memberIds: string[]) => void;
+  onCreateCircleTask: (memberIds: string[], includeSelf: boolean) => void;
   /** „+ Liste" im Kreis: Kalender öffnen + Listen-Editor mit diesen Mitgliedern vorbelegen. */
-  onCreateCircleList: (memberIds: string[]) => void;
+  onCreateCircleList: (memberIds: string[], includeSelf: boolean) => void;
   /** „Verwalten" am Kind: Einstellungen direkt im Familie-Untermenü öffnen. */
   onManageChildren: (childId?: string) => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
@@ -631,12 +632,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // einer Gruppe wählt der Nutzer die Mitglieder (Default = alle, abwählbar). Die
   // Auswahl wird zu Geräte-Ids expandiert und als Eingeladene übergeben.
   const [assignTarget, setAssignTarget] = useState<{ chat: PersistedChat; kind: "event" | "task" | "list" } | null>(null);
-  const confirmAssign = (memberIds: string[]) => {
+  const confirmAssign = (memberIds: string[], includeSelf: boolean) => {
     if (!assignTarget) return;
     const devices = Array.from(new Set(memberIds.flatMap((id) => devicesOfPerson(id))));
-    if (assignTarget.kind === "event") onCreateCircleEvent(devices);
-    else if (assignTarget.kind === "task") onCreateCircleTask(devices);
-    else onCreateCircleList(devices);
+    if (assignTarget.kind === "event") onCreateCircleEvent(devices, includeSelf);
+    else if (assignTarget.kind === "task") onCreateCircleTask(devices, includeSelf);
+    else onCreateCircleList(devices, includeSelf);
     setAssignTarget(null);
   };
   const [composePinboard, setComposePinboard] = useState<PersistedChat | null>(null);
@@ -2427,15 +2428,21 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, o
  * bisheriges Verhalten, reibungsloses Anlegen), abwählbar auf einzelne Mitglieder
  * („nur für Kai"). Kanonische Ankreuz-Bausteine. Der Aufrufer expandiert die
  * gewählten Mitglieder-Ids zu Geräten. Bei jedem Öffnen frisch (Remount per key).
+ *
+ * Ganz oben steht der Ersteller als eigene, angehakte Zeile (5.66): wer „Zähne
+ * putzen" für sein Kind anlegt, muss nicht selbst mit drinstehen. Abgewählt läuft
+ * die Sache nur für die Gewählten — sie bleibt beim Ersteller sichtbar (er sieht
+ * den Stand der Zuständigen), zählt aber nicht als seine.
  */
 function AssignMembersSheet({ target, members, onClose, onConfirm }: {
   target: { chat: PersistedChat; kind: "event" | "task" | "list" } | null;
   members: AvatarPerson[];
   onClose: () => void;
-  onConfirm: (memberIds: string[]) => void;
+  onConfirm: (memberIds: string[], includeSelf: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<Set<string>>(() => new Set(members.map((m) => m.id)));
+  const [includeSelf, setIncludeSelf] = useState(true);
   if (!target) return null;
   const kindLabel = t(`kreis.assignKind_${target.kind}`);
   const toggle = (id: string) => setSelected((prev) => {
@@ -2443,32 +2450,53 @@ function AssignMembersSheet({ target, members, onClose, onConfirm }: {
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
+  // Ankreuz-Zeile — gleiche Form für mich und für jedes Mitglied.
+  const rowClass = (on: boolean) =>
+    `w-full flex items-center gap-2 min-h-[44px] px-2.5 rounded-lg border text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? "border-accent bg-accent-soft text-fg" : "border-line text-fg-muted hover:bg-surface"}`;
   return (
     <AdaptiveSheet open onClose={onClose} size="md" ariaLabel={t("kreis.assignTitle", { kind: kindLabel }) as string}>
       <div className="p-4 space-y-3">
         <DialogTitle className="text-base font-bold text-fg">{t("kreis.assignTitle", { kind: kindLabel })}</DialogTitle>
         <p className="text-xs text-fg-muted">{t("kreis.assignHint")}</p>
-        {members.length === 0 ? (
+        <ul className="space-y-1">
+          {/* Ich selbst (5.66) — eigene Zeile, angehakt, abwählbar. */}
+          <li>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={includeSelf}
+              onClick={() => setIncludeSelf((v) => !v)}
+              className={rowClass(includeSelf)}
+            >
+              {includeSelf && <Check size={14} className="shrink-0 text-accent" aria-hidden="true" />}
+              <span className="truncate">{t("kreis.assignSelf")}</span>
+            </button>
+          </li>
+          {members.map((m) => (
+            <li key={m.id}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={selected.has(m.id)}
+                onClick={() => toggle(m.id)}
+                className={rowClass(selected.has(m.id))}
+              >
+                {selected.has(m.id) && <Check size={14} className="shrink-0 text-accent" aria-hidden="true" />}
+                <span className="truncate">{m.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {members.length === 0 && (
           <p className="text-xs text-fg-muted">{t("kreis.assignNoMembers")}</p>
-        ) : (
-          <ul className="space-y-1">
-            {members.map((m) => (
-              <li key={m.id}>
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={selected.has(m.id)}
-                  onClick={() => toggle(m.id)}
-                  className={`w-full flex items-center gap-2 min-h-[44px] px-2.5 rounded-lg border text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${selected.has(m.id) ? "border-accent bg-accent-soft text-fg" : "border-line text-fg-muted hover:bg-surface"}`}
-                >
-                  {selected.has(m.id) && <Check size={14} className="shrink-0 text-accent" aria-hidden="true" />}
-                  <span className="truncate">{m.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
         )}
-        <Button onClick={() => onConfirm(Array.from(selected))} disabled={selected.size === 0} className="w-full">
+        {/* Ohne einen einzigen Zuständigen gibt es nichts anzulegen — meine
+            eigene Zeile zählt dabei mit. */}
+        <Button
+          onClick={() => onConfirm(Array.from(selected), includeSelf)}
+          disabled={selected.size === 0 && !includeSelf}
+          className="w-full"
+        >
           {t("kreis.assignConfirm")}
         </Button>
       </div>

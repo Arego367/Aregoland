@@ -18,6 +18,39 @@ export const CASES: AuditCases = {
     open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Gruppe erstellen")'],
     render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
   },
+  /**
+   * „Mitglied zuweisen" (11.13) — die Ankreuz-Liste beim Anlegen eines Termins
+   * in einer Gruppe. Ganz oben steht seit 5.66 meine EIGENE Zeile, mit der ich
+   * mich austragen kann; sie wird hier mitgemessen.
+   *
+   * Der Grund-Bestand kennt die Gruppe nur als Meta + Mitglieder — die Karte im
+   * Kreis kommt aber aus den CHATS (`loadKreisGroupChats`), und ihre Bereiche
+   * stehen erst da, wenn sie eingeschaltet sind (11.17). Beides gehoert darum
+   * in den Fall-Nachschlag, sonst steht der „+ Termin"-Knopf gar nicht erst da.
+   */
+  'kreis/mitglied-zuweisen': {
+    deck: '918',
+    // Erst die Gruppen-Karte aufklappen (sie startet zu), dann der Anlege-Knopf
+    // im Termin-Bereich — der steht sonst gar nicht im Baum.
+    open: ['button:has-text("Wandergruppe")', 'button[aria-label="Termin in Wandergruppe anlegen"]'],
+    seed: () => {
+      localStorage.setItem(
+        'aregoland_chats',
+        JSON.stringify([
+          {
+            id: 'group-1', name: 'Wandergruppe', avatarUrl: '', isGroup: true,
+            lastMessage: '', roomId: 'group-1', time: '10:00',
+            sortKey: 1_772_000_000_000, unreadCount: 0,
+          },
+        ]),
+      );
+      localStorage.setItem(
+        'aregoland_group_area_config',
+        JSON.stringify({ 'group-1': { groupId: 'group-1', enabled: ['events', 'tasks', 'lists'], updatedAt: '2026-03-01T09:00:00.000Z', setBy: IDENTITY.deviceId } }),
+      );
+    },
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+  },
 };
 
 export const { mountCase, caseTrigger, caseIds, unmountCase } = makeCaseApi(CASES);
