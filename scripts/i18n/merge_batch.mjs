@@ -34,8 +34,9 @@ for (const [k, v] of Object.entries(patch)) {
   if (html(v) !== html(de[k])) warn("HTML", k, `| de: ${html(de[k])} | ${lang}: ${html(v)}`);
   if (/"|„/.test(v)) warn("gerades/deutsches Anführungszeichen", k);
   if (v === de[k] && !/^[\s\d{}.,:%°/A-Za-z€-]*$/.test(v)) warn("noch deutsch", k);
-  // Launch-Codename darf nicht wegübersetzt werden
-  if ((k === "spaces.worldTitle" || k === "dashboard.worldComingSoonToast") && !/World/.test(v))
+  // Launch-Codename darf nicht wegübersetzt werden. `dashboard.worldComingSoonToast`
+  // stand hier mit — der Schlüssel ist gelöscht (kein Code-Verweis mehr).
+  if (k === "spaces.worldTitle" && !/World/.test(v))
     warn("Launch-Codename World verloren", k, v);
 }
 fs.writeFileSync(`${WORK}/patch_${lang}_final.json`, JSON.stringify(patch));

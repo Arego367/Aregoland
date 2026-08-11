@@ -38,12 +38,15 @@ const PREIS_WENDUNGEN = [
 
 // Ausnahmen — mit Grund. Jede Zeile hier ist eine Zusage, dass der Text den
 // Nutzer nicht erreicht (oder gar nicht von Aregoland handelt).
+//
+// Hier standen vier Schlüssel mit dem Grund „tot, kein Code-Verweis". Die sind
+// gelöscht statt ausgenommen (`settings.storageInactive`, `extraStorageFree`,
+// `extraStoragePerMonth`, `deviceBackupTargetDeviceDesc`). Ein toter Text
+// braucht keine Ausnahme — er braucht das Löschen. Wer hier wieder einen
+// Schlüssel mit diesem Grund einträgt, verwaltet Ballast: `node
+// scripts/i18n/deadkeys.mjs` nennt ihn, und dann gehört er raus.
 const AUSNAHMEN = new Map([
   ["crisisHelp.body", "Hilfe-Telefone sind kostenlos — Aussage über fremde Angebote, nicht über Aregoland (R3)"],
-  ["settings.storageInactive", "toter Schlüssel: kein Code-Verweis"],
-  ["settings.extraStorageFree", "toter Schlüssel: Zusatz-Speicher-Oberfläche existiert nicht"],
-  ["settings.extraStoragePerMonth", "toter Schlüssel: Zusatz-Speicher-Oberfläche existiert nicht"],
-  ["settings.deviceBackupTargetDeviceDesc", "toter Schlüssel: kein Code-Verweis"],
 ]);
 
 // Ganze Zweige, die hinter PAY_ENFORCEMENT_ENABLED liegen und darum nicht

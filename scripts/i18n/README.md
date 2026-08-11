@@ -38,6 +38,23 @@ Reste, die den Exakt-Vergleichen entgehen. Bei Lateinschrift blind — dort nimm
 `staleage.mjs`.
 
 ```
+node scripts/i18n/deadkeys.mjs [--keys|--json]
+```
+Findet Schlüssel in `de.json`, die der Code **nirgends aufruft**. Maßstab ist der
+Code-Verweis, nicht die Sichtbarkeit: ein Text hinter einem ausgeschalteten
+Schalter (`PAY_ENFORCEMENT_ENABLED`) ist nicht tot, sein Aufruf steht ja da.
+Erkennt neben wörtlichen auch **gebaute** Schlüssel (``t(`spaces.role_${r}`)``)
+und Zahlformen. Der Bericht trennt bewusst: ganz tote Gruppen (Präfix + alles
+darunter — die sichere Löschstufe), Schlüssel, die nur ein Test erwähnt, und
+Einzelne in lebenden Gruppen. **Löscht nichts** — das bleibt ein Handgriff mit
+Blick drauf.
+
+Wer einen `t()`-Aufruf mit Platzhalter neu anlegt, der eine ganze Sektion
+offenhält (``t(`settings.${x}`)``), trägt ihn oben in `RESOLVED` ein, wenn der
+Platzhalter aus einer festen Literal-Liste kommt — sonst gilt jeder Schlüssel
+der Sektion als lebend und die Prüfung wird stumpf.
+
+```
 node scripts/i18n/apply.mjs <lang> <patch.json>
 ```
 Fügt einen flachen `{"punkt.pfad":"Übersetzung"}`-Patch ein. Hält die Datei gültig,
@@ -63,8 +80,9 @@ wird sie noch empfohlen — dort gilt der Loop-Eintrag, nicht der Schritt.
 
 ## Feste Regeln
 
-* `spaces.worldTitle` und `dashboard.worldComingSoonToast` bleiben in **allen** Sprachen
-  „World …" — das ist der Launch-Codename, keine Übersetzungslücke.
+* `spaces.worldTitle` bleibt in **allen** Sprachen „World …" — das ist der
+  Launch-Codename, keine Übersetzungslücke. (`dashboard.worldComingSoonToast`
+  stand hier mit; der Schlüssel ist gelöscht, weil ihn kein Code mehr aufruft.)
 * Übersetzt wird aus dem **Deutschen**, nie aus dem Englischen: `en.json` ist an
   einigen Stellen selbst veraltet.
 * Marken und Technik bleiben stehen: AL-ID, FSK, EUDI, P2P, QR, S3, WebDAV, IBAN,
