@@ -41,7 +41,7 @@ Tippe oben auf **„Neues Haus"**. Es öffnet sich zuerst ein **Menü mit drei E
 * **Spaces entdecken** — öffentliche Häuser suchen und beitreten
 * **Einladung annehmen** — einen Einladungs-Kurzcode einlösen
 
-**Voraussetzung fürs Erstellen: Du musst FSK 18 verifiziert sein** (also über die EUDI Wallet bestätigt haben, dass du erwachsen bist). Bist du noch nicht verifiziert, ist „Haus erstellen" gesperrt mit einem Hinweis. Häuser für Kinder entstehen über den Antrags-Pfad einer berechtigten Institution (Schule, Verein, Gemeinde), nicht durch ein Kind selbst.
+**Voraussetzung fürs Erstellen: Du musst FSK 18 verifiziert sein** (also nach geprüftem Nachweis auf FSK 18 stehen — später läuft die Prüfung über die EU-Wallet). Bist du noch nicht verifiziert, ist „Haus erstellen" gesperrt mit einem Hinweis. Häuser für Kinder entstehen über den Antrags-Pfad einer berechtigten Institution (Schule, Verein, Gemeinde), nicht durch ein Kind selbst.
 
 Tippst du **„Haus erstellen"**, kommt die **Vorlagen-Auswahl** (7 Stück, jede mit kurzem Beschreibungstext):
 

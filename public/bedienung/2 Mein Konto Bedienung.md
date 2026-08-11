@@ -11,7 +11,7 @@ Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts*
 
 * **Profil bearbeiten** — Name, Spitzname, Foto, Adressen, Kontaktdaten, soziale Links
 * **QR-Code teilen / scannen** — Kontakte hinzufügen (eigener Code ab 12 Jahren)
-* **Alter bestätigen** — über die EUDI-Verifizierung (schaltet die alters-passenden Funktionen frei)
+* **Altersstufe sehen** — welche Stufe dein Konto hat und wie du eine höhere bekommst (setzen kannst du sie nicht selbst)
 * **Einstellungen anpassen** — Sprache, Erscheinungsbild, Benachrichtigungen, Startseite, App-Sperre (Daten löschen und Backup & Wiederherstellung liegen bei der Wolke)
 * **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen (jetzt in der **Kreis**-Kachel, Kinder-Bereich)
 * **Backup machen / Konto wiederherstellen**
@@ -65,25 +65,30 @@ Avatar → „QR-Code". Zwei Tabs:
 
 ### Alter bestätigen (Alters-Verifizierung / FSK)
 
-Aregoland nutzt die **EUDI-Wallet** (EU Digital Identity Wallet — die offizielle digitale Identitäts-App der EU) zur **Altersverifikation**: du beweist „ich bin über 12/16/18", ohne deinen echten Namen preiszugeben. EUDI ersetzt **nicht** deine AL-ID — du bleibst pseudonym; EUDI ist nur die staatliche Bestätigung, dass dahinter eine echte Person steht.
+**Deine Altersstufe setzt du nicht selbst.** Du kannst sie nirgends auswählen und nirgends eintippen — es gibt genau zwei Wege, wie ein Konto eine Stufe bekommt:
 
-So bestätigst du dein Alter: Einstellungen → KONTO → **FSK Verifizierung**.
+* **Dein Kind:** Bist du Verwalter, setzt du für dein Kind **FSK 0 oder 6** (Kreis-Kachel → Kinder-Bereich → „Verwalten"). Ab FSK 12 greifst du nicht mehr ein — die Bestätigung gehört dann zur Person.
+* **Alle höheren Stufen:** Die setzen **wir** von Hand, nachdem wir deinen Nachweis geprüft haben.
 
-1. Ist noch kein EUDI-Hash da, erscheint der Knopf **„EUDI Hash generieren"**. Solange die echte EU-Wallet noch nicht angebunden ist, **würfelt die App den Hash selbst** — du gibst **keine** Prüfnummer und **keinen** Hash von Hand ein. (Hinweis in der App: „EUDI Wallet wird ab 2026/2027 automatisch verbunden. Bis dahin: Hash hier generieren.")
-2. Dann **FSK-Stufe auswählen** (6 / 12 / 16 / 18) und **Bestätigen**.
-3. Deine Stufe gilt ab jetzt als verifiziert, die alters-passenden Funktionen schalten frei.
+**So läuft die Prüfung.** Du meldest dich bei uns und **zeigst** deinen Nachweis — im Videoanruf oder persönlich. Du gibst ihn nicht ab: **kein Foto, keine Datei, kein Dokument** landet bei uns oder auf einem Server. Gespeichert wird nur das Ergebnis, also deine Stufe. Was wir dafür brauchen, ist deine **AL-ID** — die steht in deinem Profil ganz oben.
+
+**Neues Konto:** Du gibst deinen Namen ein, dann steht dein Konto — und wartet auf die Alters-Prüfung. Auf dem Warte-Bildschirm steht deine AL-ID zum Weitergeben. Sobald wir dich freigeschaltet haben, geht es beim nächsten Öffnen der App weiter.
 
 Die FSK-Stufen:
 
-| Stufe | Bedeutung | Was schaltet frei |
+| Stufe | Wer setzt sie | Was schaltet frei |
 |---|---|---|
 | **FSK 0** *(unbestätigt)* | Start-Stufe für alle neuen Konten | Soziale Funktionen (Menschen, Haus, Welt) sind gesperrt |
-| **FSK 6** | nach Selbst-Bestätigung | Kommunikation mit von Eltern freigegebenen Kontakten |
-| **FSK 12** | nach Selbst-Bestätigung | eigener QR-Code, erweiterte Räume |
-| **FSK 16** | nach Selbst-Bestätigung | soziale Profil-Felder, Bildschirm teilen |
-| **FSK 18** | nach Selbst-Bestätigung | volle Funktion |
+| **FSK 6** | Verwalter fürs Kind, oder wir nach geprüftem Nachweis | Kommunikation mit von Eltern freigegebenen Kontakten |
+| **FSK 12** | wir, nach geprüftem Nachweis | eigener QR-Code, erweiterte Räume |
+| **FSK 16** | wir, nach geprüftem Nachweis | soziale Profil-Felder, Bildschirm teilen |
+| **FSK 18** | wir, nach geprüftem Nachweis | volle Funktion |
 
-**Bei den jüngsten Stufen gibt es eine Ausnahme:** FSK **0 und 6** setzt der **Verwalter** direkt fürs Kind (ohne EUDI, ohne dass das Kind extra bestätigt). **Ab FSK 12** bestätigt das Kind selbst über die EUDI-Verifizierung — dann greift kein Verwalter mehr ein, die Bestätigung gehört zur Person. Sobald EUDI-Wallets auch für Kinder verfügbar sind, läuft es über die echte EU-Wallet.
+Eine einmal erreichte Stufe wird dir nicht wieder weggenommen.
+
+**Was auf der Seite „FSK Verifizierung" sonst noch steht** (Einstellungen → KONTO): die Karte **„Konto-Anker"** mit dem Knopf **„EUDI Hash generieren"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, daran hängt die Wiederherstellung und der Sperrbildschirm. Die App würfelt ihn selbst; du gibst nichts ein. Einmal erzeugt, verschwindet der Knopf.
+
+**Und EUDI?** Die **EUDI-Wallet** (EU Digital Identity Wallet — die offizielle digitale Identitäts-App der EU) ist der Weg, auf dem die Alters-Prüfung später automatisch läuft: du beweist „ich bin über 12/16/18", ohne deinen echten Namen preiszugeben. EUDI ersetzt **nicht** deine AL-ID — du bleibst pseudonym. Solange es die Wallets noch nicht gibt, prüfen wir von Hand, wie oben beschrieben.
 
 ### Einstellungen — Überblick
 
@@ -229,7 +234,7 @@ Wenn dein Kind seinen Spitznamen ändert (sofern erlaubt), bekommst du eine **Ec
 * **Eltern können Chats und Anrufe des Kindes nicht mitlesen/mithören** — die Verschlüsselung gilt auch dort. Aufnahmen brauchen die Zustimmung aller Teilnehmer.
 * **Die Notfall-Anlaufstelle des Kindes kann der Verwalter nicht sperren, nicht einsehen, nicht einschränken** — auch nicht „in dringenden Fällen". Das ist der einzige Bereich, in dem das Kind echte Privatsphäre gegenüber den Eltern hat. Begründung: Missbrauch kommt überwiegend aus dem nahen Umfeld; wäre die Anlaufstelle elternseitig kontrollierbar, wäre sie für das Kind wertlos.
 
-**Wenn das Kind 18 wird:** die EUDI-Verifizierung macht aus dem verwalter-geschützten Konto ein eigenständiges Erwachsenen-Konto — alte AL-ID bleibt, FSK wird angehoben, und die Verwalter-Verknüpfung wird **sofort und vollständig gekappt** (der Server löscht die Verwalter-Bindung auf allen Geräten — die Eltern verlieren jede Kontrolle auf einen Schlag).
+**Wenn das Kind 18 wird:** sobald das Konto nach geprüftem Nachweis auf FSK 18 steht, wird aus dem verwalter-geschützten Konto ein eigenständiges Erwachsenen-Konto — alte AL-ID bleibt, FSK wird angehoben, und die Verwalter-Verknüpfung wird **sofort und vollständig gekappt** (der Server löscht die Verwalter-Bindung auf allen Geräten — die Eltern verlieren jede Kontrolle auf einen Schlag).
 
 ### Handy vom Kind verloren oder zurückgesetzt
 

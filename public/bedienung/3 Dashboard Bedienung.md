@@ -5,13 +5,13 @@
 
 Das Dashboard ist dein Startbildschirm — das Erste, was du nach dem Einrichten siehst und der Ausgangspunkt für alles andere. Oben sitzt die Wetter-Anzeige und dein Konto-Zugang, darunter die Kacheln, über die du in die Module springst (Menschen, Alltag, Kreis, Haus, Welt, Entdecken, Geld, Wolke, Tagebuch).
 
-Beim allerersten Start wählst du zuerst deine **Sprache**, dann läufst du durch den kurzen Willkommen-Schritt (Konto entsteht automatisch, Alter bestätigen) — danach landest du hier.
+Beim allerersten Start wählst du zuerst deine **Sprache**, dann läufst du durch den kurzen Willkommen-Schritt (Konto entsteht automatisch, danach dein Name) — auf den Startbildschirm kommst du, sobald deine Alters-Stufe geprüft ist.
 
 ---
 
 ## Erster Start — Willkommen
 
-Der Willkommen-Bereich ist das Erste, was du siehst, wenn du Aregoland zum ersten Mal startest. Dein Konto wird dabei **automatisch** im Hintergrund angelegt — du musst nichts einrichten, keinen Namen eingeben, kein Konto „erstellen". Bevor du loslegst, beantwortest du nur eine Sache: dein **Alter** (für den Jugendschutz) — oder du richtest das Gerät als **Kind-Gerät** ein.
+Der Willkommen-Bereich ist das Erste, was du siehst, wenn du Aregoland zum ersten Mal startest. Dein Konto wird dabei **automatisch** im Hintergrund angelegt — du musst kein Konto „erstellen". Bevor du loslegst, wählst du nur, wie es weitergeht: eigenes Konto (Name eingeben, danach prüfen wir deine Alters-Stufe) — oder du richtest das Gerät als **Kind-Gerät** ein.
 
 ### Davor: die Sprache
 
@@ -19,7 +19,7 @@ Ganz zuerst fragt Aregoland, in welcher Sprache du die App haben willst — vora
 
 ### Das Konto entsteht von allein
 
-Beim allerersten Start legt Aregoland dein Konto **automatisch** an: ein kryptografisches Schlüsselpaar auf deinem Gerät, daraus deine interne **Geräte-ID** und — sobald du online bist — deine öffentliche **AL-ID** (Format `AL-…`, die teilst du mit anderen). Es gibt keinen „Loslegen"-Knopf, keinen Namens-Schritt, keinen Einrichtungs-Assistenten. Dein privater Schlüssel verlässt dabei nie das Gerät.
+Beim allerersten Start legt Aregoland dein Konto **automatisch** an: ein kryptografisches Schlüsselpaar auf deinem Gerät, daraus deine interne **Geräte-ID** und — sobald du online bist — deine öffentliche **AL-ID** (Format `AL-…`, die teilst du mit anderen). Es gibt keinen „Loslegen"-Knopf und keinen Einrichtungs-Assistenten — nach deinem Namen fragt erst die Karte „Eigenes Konto einrichten" im Schritt danach. Dein privater Schlüssel verlässt dabei nie das Gerät.
 
 ### Zuerst: Datenschutz bestätigen
 
@@ -27,15 +27,17 @@ Noch bevor die Alters-Auswahl erscheint, kommt ein **Pflicht-Schritt** mit der �
 
 ### Alters-Gate — „Wähle, wie es losgeht"
 
-Nach der Datenschutz-Bestätigung kommt der **Pflicht-Schritt** mit der Überschrift „Willkommen bei Aregoland — Wähle, wie es losgeht". Du hast drei Karten:
+Nach der Datenschutz-Bestätigung kommt der **Pflicht-Schritt** mit der Überschrift „Willkommen bei Aregoland — Wähle, wie es losgeht". Du hast vier Karten:
 
-**Mit EUDI bestätigen** — du wählst dein Alter. Es erscheint „Welches Alter bestätigst du?" mit vier Stufen: **FSK 6, 12, 16, 18**. Du tippst eine Stufe an und auf „Alter bestätigen". Solange die echte EU-Wallet noch nicht angebunden ist, bestätigst du dein Alter hier zum Testen selbst — du gibst **keine Prüfnummer und keinen Hash** ein, die Stufen-Auswahl genügt, der Rest passiert im Hintergrund. Danach verschwindet das Gate und du landest auf dem Startbildschirm.
+**Eigenes Konto einrichten** — du gibst nur deinen **Namen** ein, sonst nichts (ohne Namen geht es nicht weiter). Eine Alters-Stufe wählst du **nicht** — die kannst du dir nicht selbst geben. Danach steht dein Konto und wartet auf die Alters-Prüfung: der Bildschirm sagt dir das und zeigt deine **AL-ID**, die du uns für die Prüfung nennst. Wie die Prüfung läuft, steht in `Bedienung/2 Mein Konto Bedienung.md` unter „Alter bestätigen". Sobald wir dich freigeschaltet haben, kommst du beim nächsten Öffnen der App durch.
 
 **Dieses Gerät gehört einem Kind** — für das Gerät eines Kindes. Der Blickwinkel ist gedreht: nicht die Eltern fügen das Kind hinzu, sondern das **Kind-Gerät fügt einen Verwalter hinzu**. Nach dem Antippen kommt der Hinweis „Bitte deinen Verwalter, auf seinem Gerät den Verknüpfungs-Code zu öffnen, und scanne ihn hier." plus ein Knopf **„Code scannen"**. Erst wenn du darauf tippst, öffnet sich die Kamera. Du scannst den **Verknüpfungs-Code** vom Gerät des Verwalters — damit wird das Kind-Konto mit ihm verbunden.
 
-**Dieses Gerät zu meinem Konto hinzufügen** — für den Fall, dass du Aregoland schon auf einem anderen Gerät hast. Dieses Gerät zeigt dann einen QR-Code, den du mit dem bereits laufenden Gerät scannst; danach holt es sich dein Konto von selbst (mehr unten unter „Konto wiederherstellen / weiteres Gerät").
+**Dieses Gerät einem Konto zuordnen** — für den Fall, dass du Aregoland schon auf einem anderen Gerät hast. Dieses Gerät zeigt dann einen QR-Code, den du mit dem bereits laufenden Gerät scannst; danach holt es sich dein Konto von selbst (mehr unten unter „Konto wiederherstellen / weiteres Gerät").
 
-Es gibt **keinen** Weg, das Alters-Gate zu überspringen. Solange du nichts bestätigt hast, bleibt es stehen — ohne Bestätigung (oder Einrichtung als Kind-Gerät) kommst du nicht auf den Startbildschirm.
+**Konto zurückholen** — für den Fall, dass dein einziges Gerät weg ist und du kein zweites zum Scannen hast. Du brauchst dafür deinen EUDI-Nachweis und die Adresse deines Nests (mehr unten unter „Konto wiederherstellen / weiteres Gerät").
+
+Es gibt **keinen** Weg, das Alters-Gate zu überspringen. Solange dein Konto keine geprüfte Stufe hat, bleibt es stehen — ohne geprüfte Stufe (oder Einrichtung als Kind-Gerät) kommst du nicht auf den Startbildschirm.
 
 ### Konto wiederherstellen / weiteres Gerät
 
@@ -46,9 +48,9 @@ Ein **zweites Gerät ist dein einziger Rettungsweg** — der Schlüssel zu deine
 ### Wichtig zu wissen (Start)
 
 * **Schlüssel nur auf deinem Gerät:** dein privater Schlüssel verlässt nie das Gerät, auch Aregoland-Server sehen ihn nicht. Das ist die Basis für alle Verschlüsselung.
-* **Start-Stufe ist FSK 0 (unbestätigt):** bis du dein Alter bestätigst, sind soziale Funktionen (Menschen, Haus, Welt) zu. Das Alters-Gate fragt es gleich beim Start ab.
-* **Alters-Bestätigung gehört zur Person, nicht zur Verwalter-Rolle:** ein Verwalter setzt **keine** FSK-Stufe für ein Kind. Das Kind bestätigt selbst — heute zum Testen über die Stufen-Auswahl, später über die echte EU-Wallet.
-* **Kein Name nötig:** beim Anlegen wird kein Name abgefragt. Einen Anzeigenamen setzt du optional später unter „Mein Konto → Profil".
+* **Start-Stufe ist FSK 0 (unbestätigt):** bis deine Stufe geprüft ist, sind soziale Funktionen (Menschen, Haus, Welt) zu. Das gilt für jedes neue Konto.
+* **Du setzt deine Stufe nicht selbst:** es gibt keine Auswahl und kein Eingabefeld dafür. FSK 0 und 6 setzt ein Verwalter für sein Kind; alles darüber setzen **wir**, nachdem wir deinen Nachweis geprüft haben. Du **zeigst** ihn dabei nur — du gibst nichts ab.
+* **Name ist Pflicht:** beim Einrichten fragt Aregoland deinen Namen, ohne ihn geht es nicht weiter. Ändern kannst du ihn später unter „Mein Konto → Profil".
 * **Geräte-ID gehört dem Gerät, AL-ID dem Profil:** deine öffentliche AL-ID ist auf allen Geräten desselben Profils gleich; die interne Geräte-ID ist pro Gerät. Mehr unter `Bedienung/2 Mein Konto Bedienung.md`.
 
 ### Häufige Fragen (Start)
@@ -56,11 +58,11 @@ Ein **zweites Gerät ist dein einziger Rettungsweg** — der Schlüssel zu deine
 **Ich habe nichts „erstellt" — habe ich trotzdem ein Konto?**
 Ja. Aregoland legt dein Konto beim ersten Start automatisch an. Du erkennst es an deiner AL-ID (`AL-…`) unter „Mein Konto".
 
-**Muss ich mein Alter wirklich bestätigen, bevor ich reinkomme?**
-Ja. Der erste Bildschirm ist ein Pflicht-Schritt. Ohne Alters-Bestätigung (oder Einrichtung als Kind-Gerät) kommst du nicht auf den Startbildschirm. Das ist der Jugendschutz.
+**Muss mein Alter wirklich geprüft sein, bevor ich reinkomme?**
+Ja. Ohne geprüfte Altersstufe (oder Einrichtung als Kind-Gerät) kommst du nicht auf den Startbildschirm. Das ist der Jugendschutz. Prüfen kannst du dich nicht selbst — wie es läuft, steht in „Mein Konto → Alter bestätigen".
 
 **Muss ich einen Hash oder eine Prüfnummer eingeben?**
-Nein. Du wählst nur deine Alters-Stufe (6/12/16/18). Solange die echte EU-Wallet noch nicht angebunden ist, ist das eine Selbst-Bestätigung zum Testen; sobald die EU-Wallet verfügbar ist, läuft es darüber.
+Nein, du gibst gar nichts ein — und du wählst deine Alters-Stufe auch nicht selbst. Du gibst nur deinen Namen ein; danach wartet dein Konto auf die Alters-Prüfung. Wie die läuft, steht in „Mein Konto → Alter bestätigen".
 
 **Wie richte ich das Gerät meines Kindes ein?**
 Auf dem Gerät des Kindes wählst du „Dieses Gerät gehört einem Kind", tippst auf „Code scannen" und scannst den Verknüpfungs-Code, den du als Verwalter auf deinem eigenen Gerät öffnest. Mehr: „Mein Konto → Familie & Kinderschutz".
