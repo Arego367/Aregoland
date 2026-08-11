@@ -254,6 +254,35 @@ SMOKE_TESTS=(
   #        CLDR-Ableitung auf n=2 beschnitten -> die drei Selbstpruefungen rot;
   #        Platzhalter aus ru kreis.memberCount_one entfernt -> Regel 3 rot.
   tests/plural-hardcoded-number.smoke.mjs
+  # FEHLENDER TEXT (1048) — die Gegenrichtung zu deadkeys.mjs: der Code ruft
+  #        einen Schluessel, den es in de.json nicht gibt. i18next hat dafuer
+  #        KEINEN Rueckfall — es zeigt den Schluesselnamen selbst. Auf dem
+  #        Knopf an der Kosten-Abrechnung stand woertlich "common.undo", und die
+  #        Sprachausgabe las einer blinden Nutzerin "spaces.chatSend" vor (R5).
+  #        Wieder die leise Sorte: nichts stuerzt ab, nichts wird rot, kein Test
+  #        schlaegt an — es faellt erst auf, wenn ein Mensch genau diesen
+  #        Bildschirm anschaut. Sechs Stellen waren so ausgeliefert, drei davon,
+  #        weil beim Schreiben die Sektion vertippt war (cloud.* statt
+  #        spaceCloud.*): unter cloud.* rief sie nie jemand ab, darum hat die
+  #        Tote-Schluessel-Messung sie sogar geloescht. Geprueft wird nur der
+  #        FESTE Text — der einzelne und die Auswahl zwischen festen
+  #        (t(offen ? 'a.b' : 'a.c'), 17 Stellen). GERECHNETE Schluessel bleiben
+  #        draussen (t(`spaces.role_${r}`), t(meta.nameKey)): was dahinter
+  #        steckt, weiss nur die Laufzeit, und ein Fehlalarm haelt hier den
+  #        ganzen Deploy an. Aufrufe mit defaultValue sind ausgenommen
+  #        (spaces.channelMls macht das bewusst). Laeuft in 0,4 s und liest
+  #        6399 Schluessel in 591 Dateien.
+  #        Gegenprobe vor dem Eintragen (jedes Mal rot, zurueckgedreht gruen):
+  #        common.undo aus de.json entfernt -> rot mit Fundstelle
+  #        KreisScreen.tsx:2392; Aufruf auf space.chatSend vertippt -> rot;
+  #        erfundener Schluessel ohne defaultValue -> rot; EIN Zweig eines
+  #        Ternaers vertippt -> rot (FamilyTab.tsx:2373). Und gruen geblieben,
+  #        wo es soll: derselbe erfundene Schluessel MIT defaultValue, dessen
+  #        Text eine Klammer enthaelt (":-)") -> gruen, damit ist auch das
+  #        Zeichenketten-ueberspringende Klammer-Zaehlen belegt. Zuletzt die
+  #        Selbstpruefung: Such-Regex verstellt -> rot ("0 Aufrufe"), sonst
+  #        waere der Punkt fuer immer still gruen.
+  tests/i18n-missing-keys.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
   #        erschien die Karte "App-Aktualisierung" am Handy, wo das
