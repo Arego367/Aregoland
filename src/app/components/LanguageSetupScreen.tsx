@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { useTranslation } from "@/i18n/react";
 import { Globe, WifiOff } from "lucide-react";
 
 import { LANGUAGES } from "@/app/lib/languages";
 import { formatBytes } from "@/app/lib/storage-limit";
+import { bootStrings } from "@/i18n/boot-strings";
 import { localeSize, preferredLanguage, rememberPendingLanguage, setLanguage } from "@/i18n/i18n";
 import { reloadWithTransition } from "@/app/lib/boot-splash";
 import Button from "./Button";
@@ -20,15 +20,31 @@ import RadioCardGroup from "./RadioCardGroup";
  *
  * Darum steht dieser Bildschirm VOR der App und vor jedem Download: die App
  * bündelt keine Sprache mehr vorab (Card 0.30), es ist also noch keine da.
- * Beschriftet ist er aus dem Erst-Start-Wortschatz (boot-strings.ts, englisch) —
- * die einzige Stelle der App mit fest eingebautem Text.
  *
- * Vorausgewählt ist die Sprache des GERÄTS. Die kommt aus dem Browser bzw. der
- * Hülle selbst: kein Server, keine Ortung, nichts über die Leitung. Ist sie
- * keine unserer 27, steht Englisch vorne.
+ * **Er spricht die Sprache des Menschen (1056aa).** Beschriftet wird er direkt
+ * aus `bootStrings(selected)` — dem Erst-Start-Wortschatz, der in allen 27
+ * Sprachen fest im Bündel liegt. NICHT über `useTranslation`: das Nachschlagewerk
+ * kennt vor der Wahl nur eine Sprache, und der Bildschirm soll beim Antippen
+ * einer anderen SOFORT umschalten, ohne auf den Download zu warten. Aras hatte
+ * seinen Browser auf Deutsch, Deutsch war vorausgewählt — und trotzdem stand
+ * alles auf Englisch: „Dass einer, der kein Englisch kann, sofort verstehen kann
+ * was da steht."
+ *
+ * **Reihenfolge (Aras bestätigt: „App guckt nach Handy, sonst englisch. Basta"):**
+ * Die Sprache des GERÄTS steht ganz oben, sichtbar abgesetzt als eigene Karte;
+ * kennen wir sie nicht, steht dort Englisch. Der ganze Rest alphabetisch nach dem
+ * angezeigten Eigennamen — nur darin kann man suchen. Bewusst KEINE Rangliste
+ * nach Sprecherzahl: die sagt jedem mit einer kleinen Sprache „du bist weiter
+ * unten", und das ist nicht die Botschaft einer EU-souveränen App.
+ *
+ * Die Gerätesprache kommt aus dem Browser bzw. der Hülle selbst: kein Server,
+ * keine Ortung, nichts über die Leitung.
  *
  * Die Größe je Eintrag ist die ECHTE (beim Bauen gemessen, `locales.generated.ts`)
  * — keine eingetippte Zahl, die beim nächsten Übersetzungs-Nachschub falsch ist.
+ * Der frühere Hinweis darunter („wird einmal geladen, danach offline, später
+ * änderbar") ist mit 1056aa ersatzlos weg: „Keiner denkt sofort, omg wenn ich
+ * jetzt falsch auswähle, dann kann ich nie wieder es ändern."
  */
 interface Props {
   /** Läuft, sobald die Sprache geladen und gemerkt ist. */
@@ -36,28 +52,68 @@ interface Props {
 }
 
 export default function LanguageSetupScreen({ onDone }: Props) {
-  const { t } = useTranslation();
   const [selected, setSelected] = useState<string>(() => preferredLanguage());
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  const options = useMemo(
-    () =>
-      LANGUAGES.map((lang) => {
-        const size = localeSize(lang.code);
-        return {
-          value: lang.code,
-          label: lang.name,
-          // Der Download ist das, was der Nutzer wirklich zahlt (übertragene
-          // Größe, nicht die entpackte) — und die Zahl steht an JEDEM Eintrag,
-          // nicht nur am gewählten: sonst müsste man durchklicken, um zu
-          // vergleichen.
-          description: size ? t("boot.size", { size: formatBytes(size.gzipBytes) }) : undefined,
-          icon: <span className="text-xl" aria-hidden="true">{lang.flag}</span>,
-        };
-      }),
-    [t],
-  );
+  // Die Beschriftung folgt der ANGETIPPTEN Sprache, nicht der geladenen — der
+  // Bildschirm schaltet damit sofort um (1056aa).
+  const boot = bootStrings(selected);
+  const text = (key: keyof typeof boot, vars?: Record<string, string>) => {
+    const raw = boot[key];
+    return vars
+      ? raw.replace(/\{\{(\w+)\}\}/g, (_, name: string) => vars[name] ?? "")
+      : raw;
+  };
+
+  // Die Sprache des Geräts steht oben, alle übrigen alphabetisch darunter.
+  // `Intl.Collator` sortiert nach dem angezeigten Eigennamen (Dansk unter D,
+  // Ελληνικά bei den griechischen) — eine eingetippte Reihenfolge liefe beim
+  // nächsten Sprach-Nachschub auseinander.
+  const { top, rest } = useMemo(() => {
+    const device = preferredLanguage();
+    const oben = LANGUAGES.find((l) => l.code === device)
+      ?? LANGUAGES.find((l) => l.code === "en")
+      ?? LANGUAGES[0];
+    const collator = new Intl.Collator(undefined, { sensitivity: "base" });
+    const uebrige = LANGUAGES.filter((l) => l.code !== oben.code)
+      .slice()
+      .sort((a, b) => collator.compare(a.name, b.name));
+    return { top: oben, rest: uebrige };
+  }, []);
+
+  const toOption = (lang: (typeof LANGUAGES)[number]) => {
+    const size = localeSize(lang.code);
+    return {
+      value: lang.code,
+      label: lang.name,
+      // Der Download ist das, was der Nutzer wirklich zahlt (übertragene
+      // Größe, nicht die entpackte) — und die Zahl steht an JEDEM Eintrag,
+      // nicht nur am gewählten: sonst müsste man durchklicken, um zu
+      // vergleichen.
+      description: size ? text("size", { size: formatBytes(size.gzipBytes) }) : undefined,
+      // 1056aa: feste Kantenlänge für ALLE, Inhalt mittig. Vorher stand das
+      // Kürzel als blanker Text im Icon-Platz, und der Platz wuchs mit seinem
+      // Inhalt — „SA", „BG", „DK" fielen dadurch verschieden breit aus (Aras'
+      // Befund). Das Zeichen ist mal eine Flagge, mal zwei Buchstaben: auf
+      // Windows fehlt die Flaggen-Schrift, dann rendert dasselbe Zeichen als
+      // Länderkürzel. Genau darum entscheidet hier die Hülle über die Größe,
+      // nicht der Inhalt.
+      icon: (
+        <span className="flex size-6 items-center justify-center text-base leading-none">
+          {lang.flag}
+        </span>
+      ),
+    };
+  };
+
+  // Bewusst OHNE useMemo: `toOption` hängt an der angetippten Sprache (Größe und
+  // Beschriftung wechseln mit). Ein Merker müsste `selected` in seiner
+  // Abhängigkeitsliste führen und wäre damit ohnehin bei jedem Tipp neu — 27
+  // kleine Objekte zu bauen kostet nichts, ein übersehener Eintrag in der Liste
+  // dagegen eine stehengebliebene Beschriftung.
+  const topOption = [toOption(top)];
+  const restOptions = rest.map(toOption);
 
   const confirm = async () => {
     // Nach einem Fehlversuch geht derselbe Weg in dieser Sitzung nicht mehr
@@ -89,32 +145,40 @@ export default function LanguageSetupScreen({ onDone }: Props) {
             <span className="flex size-11 items-center justify-center rounded-2xl bg-accent-soft text-accent" aria-hidden="true">
               <Globe size={22} />
             </span>
-            <h1 className="text-xl font-semibold">{t("boot.chooseLanguage")}</h1>
+            <h1 className="text-xl font-semibold">{text("chooseLanguage")}</h1>
           </div>
 
-          <p className="text-sm text-fg-muted">{t("boot.hint")}</p>
+          {/* Die Sprache des Geräts — eigene Karte, damit sie sichtbar vom Rest
+              abgesetzt ist (Aras). Kennen wir sie nicht, steht hier Englisch. */}
+          <RadioCardGroup
+            ariaLabel={text("chooseLanguage")}
+            value={selected}
+            onChange={setSelected}
+            options={topOption}
+            disabled={busy}
+          />
 
           <div className="max-h-[50vh] overflow-y-auto">
             <RadioCardGroup
-              ariaLabel={t("boot.chooseLanguage")}
+              ariaLabel={text("allLanguages")}
               value={selected}
               onChange={setSelected}
-              options={options}
+              options={restOptions}
               disabled={busy}
             />
           </div>
 
           {failed && (
             <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
-              {t("boot.needsInternet")}
+              {text("needsInternet")}
             </NoticeBox>
           )}
 
           {busy ? (
-            <ProgressBar form="indeterminate" label={t("boot.loading")} />
+            <ProgressBar form="indeterminate" label={text("loading")} />
           ) : (
             <Button variant="primary" block onClick={confirm}>
-              {failed ? t("boot.retry") : t("boot.continue")}
+              {failed ? text("retry") : text("continue")}
             </Button>
           )}
         </div>

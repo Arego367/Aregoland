@@ -3201,7 +3201,8 @@
     "spaceInviteConfirmNoName": "Möchtest du diesem Haus beitreten?",
     "spaceInviteJoin": "Beitreten",
     "openLink": "Öffnen",
-    "scannedContent": "Gescannter Inhalt"
+    "scannedContent": "Gescannter Inhalt",
+    "noNameYet": "Du hast noch keinen Namen — andere sehen nur diese Nummer. Antippen, um einen einzutragen."
   },
   "links": {
     "blockedSelf": "Links sind ausgeschaltet. Zum Einschalten: Einstellungen → Konto → Sicherheit.",

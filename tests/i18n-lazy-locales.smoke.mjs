@@ -172,13 +172,31 @@ const grenze = /maximumFileSizeToCacheInBytes:\s*(\d+)\s*\*\s*1024\s*\*\s*1024/.
 ok(!!grenze && Number(grenze[1]) <= 8,
   `die Vorrats-Grenze steht wieder auf einem Wert, an dem Wachstum auffällt (${grenze?.[1]} MiB)`);
 
-// ===== 6. Der Erst-Start-Wortschatz bleibt winzig ==========================
-// Er liegt fest im Bündel und wird von 26 Sprachen mitgeschleppt, ohne je
-// gezeigt zu werden. Wächst er, wächst der Ballast für alle.
-const bootTexte = Object.keys(flach(BOOT_STRINGS));
-ok(bootTexte.length > 0 && bootTexte.length <= 12, `der Erst-Start-Wortschatz ist klein (${bootTexte.length} Texte)`);
-ok(Buffer.from(JSON.stringify(BOOT_STRINGS)).byteLength < 1024, "…und unter 1 KB");
-ok(bootTexte.every((k) => k.startsWith("boot.")), "…und liegt komplett unter `boot.`");
+// ===== 6. Der Erst-Start-Wortschatz bleibt klein ===========================
+// Er liegt fest im Bündel und wird von JEDEM mitgeschleppt, egal welche Sprache
+// er wählt. Wächst er, wächst der Ballast für alle.
+//
+// 1056aa: Die Grenzen sind BEWUSST neu gesetzt, nicht gelockert. Vorher stand
+// hier „unter 1 KB, höchstens 12 Texte" — das galt, solange der Wortschatz nur
+// englisch war. Jetzt liegt er in allen 27 Sprachen fest im Bündel (Aras: „Dass
+// einer, der kein Englisch kann, sofort verstehen kann was da steht"), also
+// 27 × die Zahl der Texte. Gemessen: 27 Sprachen × 7 Texte = 189, 8,2 KB. Die
+// Schranken schließen das knapp ein — ein achter Text oder eine 28. Sprache
+// fällt weiter auf, und genau dafür steht dieser Prüfpunkt.
+const bootSprachen = Object.keys(BOOT_STRINGS);
+const bootTexteJeSprache = Object.keys(BOOT_STRINGS.en ?? {});
+ok(bootSprachen.length === 27, `der Wortschatz liegt in allen 27 Sprachen vor (${bootSprachen.length})`);
+ok(bootTexteJeSprache.length > 0 && bootTexteJeSprache.length <= 8,
+  `je Sprache bleibt er klein (${bootTexteJeSprache.length} Texte)`);
+ok(bootSprachen.every((code) => Object.keys(BOOT_STRINGS[code]).length === bootTexteJeSprache.length),
+  "…und keine Sprache hat Lücken oder Extras");
+ok(Buffer.from(JSON.stringify(BOOT_STRINGS)).byteLength < 12 * 1024,
+  `…und alles zusammen unter 12 KB (${(Buffer.from(JSON.stringify(BOOT_STRINGS)).byteLength / 1024).toFixed(1)} KB)`);
+// Die Zusicherung von früher, unverändert: alles landet unter `boot.` und kann
+// darum von einer übersetzten Sprachdatei sauber überschrieben werden.
+const { bootTree } = await import("../src/i18n/boot-strings.ts");
+ok(Object.keys(flach(bootTree("de"))).every((k) => k.startsWith("boot.")),
+  "…und liegt komplett unter `boot.`");
 
 // ===== 7. Vor der Wahl liegt KEINE Sprachdatei im Speicher =================
 // Der Zustand beim allerersten Start (Card 0.31): ohne gemerkte Wahl steht die
@@ -194,7 +212,13 @@ const echteSprachen = () =>
     .loadedLanguages()
     .filter((l) => l !== UNCHOSEN_LANGUAGE && Object.keys(i18n.getResourceBundle(l) ?? {}).length > 20);
 ok(echteSprachen().length === 0, `und keine Sprachdatei im Speicher (${echteSprachen().join(", ") || "keine"})`);
-ok(i18n.t("boot.chooseLanguage") === BOOT_STRINGS.boot.chooseLanguage, "die Sprachwahl ist trotzdem beschriftet");
+// 1056aa: beschriftet in der Sprache des GERÄTS, nicht mehr fest auf Englisch.
+// Unter Node meldet `navigator` keine Sprache — dann ist es Englisch, und genau
+// dieser Rückfall wird hier mitgeprüft.
+const { bootStrings } = await import("../src/i18n/boot-strings.ts");
+const { deviceLanguage } = await import("../src/i18n/i18n.ts");
+ok(i18n.t("boot.chooseLanguage") === bootStrings(deviceLanguage()).chooseLanguage,
+  `die Sprachwahl ist trotzdem beschriftet (${deviceLanguage()})`);
 
 // Nach der Wahl ist es genau EINE.
 await i18n.changeLanguage("de");
@@ -208,8 +232,13 @@ ok(i18n.t("spaces.chatSendXyz", { defaultValue: "Senden" }) === "Senden", "…ei
 await i18n.changeLanguage("it");
 ok(i18n.t("settings.appSettings") === flach(sprachdatei("it"))["settings.appSettings"],
   "ein Sprachwechsel lädt die neue Sprache nach");
-ok(i18n.t("boot.needsInternet") === BOOT_STRINGS.boot.needsInternet,
-  "der Erst-Start-Wortschatz steht auch in einer anderen Sprache bereit");
+// 1056aa: und zwar in ITALIENISCH — der Wortschatz liegt je Sprache fest, nicht
+// mehr einmal englisch für alle. Wäre das nicht so, stünde hier der englische
+// Satz und dieser Prüfpunkt wäre rot.
+ok(i18n.t("boot.needsInternet") === bootStrings("it").needsInternet,
+  "der Erst-Start-Wortschatz steht in der neuen Sprache bereit");
+ok(bootStrings("it").needsInternet !== bootStrings("en").needsInternet,
+  "…und ist dort wirklich übersetzt, nicht der englische Satz");
 
 // KEIN Rückfall auf eine zweite Sprache — funktional gemessen, nicht an einer
 // Einstellung abgelesen. Deutsch liegt hier noch im Speicher (die vorherige

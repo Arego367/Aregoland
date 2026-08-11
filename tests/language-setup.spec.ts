@@ -6,9 +6,18 @@ import { stableBoundingBox } from './stable-box';
  *
  * Seit die App keine Sprache mehr vorab bündelt (Card 0.30), ist dieser
  * Bildschirm die Stelle, an der überhaupt entschieden wird, was geladen wird —
- * und die einzige der App mit fest eingebautem, englischem Text
- * (`boot-strings.ts`). Bricht hier etwas, kommt ein neues Gerät gar nicht erst
- * in die App: entweder ohne Sprache oder ohne Weg zu einer.
+ * und die einzige der App mit fest eingebautem Text (`boot-strings.ts`). Bricht
+ * hier etwas, kommt ein neues Gerät gar nicht erst in die App: entweder ohne
+ * Sprache oder ohne Weg zu einer.
+ *
+ * 1056aa: Der Text ist NICHT mehr englisch, sondern liegt in allen 27 Sprachen
+ * fest im Bündel — der Bildschirm spricht sofort die Sprache des Geräts und
+ * schaltet beim Antippen einer anderen mit um. Aras hatte seinen Browser auf
+ * Deutsch, Deutsch war vorausgewählt, und trotzdem stand alles auf Englisch:
+ * „Dass einer, der kein Englisch kann, sofort verstehen kann was da steht."
+ * Dazu: die Gerätesprache steht ganz oben (abgesetzt), der Rest alphabetisch,
+ * die Kürzel-Kacheln sind alle gleich groß, und der frühere Hinweis unter der
+ * Überschrift ist ersatzlos weg.
  *
  * Geprüft wird, was Aras vorgegeben hat (888b): eine Sprache wird gewählt, die
  * Größe steht VOR dem Laden da, danach ist Schluss mit Sprachen-Herunterladen.
@@ -26,13 +35,15 @@ import { stableBoundingBox } from './stable-box';
  * übrigen Prüfungen die laufende App messen und nicht die Erst-Einrichtung —
  * hier wird der Schlüssel darum ausdrücklich weggeräumt, VOR dem Seiten-Skript.
  */
-async function openFirstStart(page: Page): Promise<void> {
+async function openFirstStart(page: Page, ueberschrift = 'Choose your language'): Promise<void> {
   // Einmal wegräumen, nicht bei jeder Navigation (ein Init-Skript würde auch den
   // ZWEITEN Start wieder zum ersten machen — genau das prüft einer der Fälle).
   await page.goto('/');
   await page.evaluate(() => localStorage.removeItem('aregoland_language'));
   await page.reload();
-  await page.getByRole('heading', { name: 'Choose your language' }).waitFor();
+  // 1056aa: Die Überschrift steht in der Sprache des Geräts — welche das ist,
+  // sagt der jeweilige Testfall.
+  await page.getByRole('heading', { name: ueberschrift }).waitFor();
 }
 
 const gewaehlteSprache = (page: Page) =>
@@ -41,14 +52,17 @@ const gewaehlteSprache = (page: Page) =>
 test('Erststart fragt die Sprache — mit echter Größe an jedem Eintrag', async ({ page }) => {
   await openFirstStart(page);
 
-  const gruppe = page.getByRole('radiogroup', { name: 'Choose your language' });
-  await expect(gruppe.getByRole('radio')).toHaveCount(27);
+  // 1056aa: Die Einträge liegen in ZWEI Listen — oben die Gerätesprache allein,
+  // darunter alle übrigen. Zusammen sind es weiter 27.
+  await expect(page.getByRole('radio')).toHaveCount(27);
+  await expect(page.getByRole('radiogroup', { name: 'Choose your language' }).getByRole('radio')).toHaveCount(1);
+  await expect(page.getByRole('radiogroup', { name: 'All languages' }).getByRole('radio')).toHaveCount(26);
 
   // Die Größe steht VOR dem Laden da (Aras: „er sollte informiert werden, dass
   // dies heruntergeladen wird und wie viel Platz es benötigt") und ist die
   // echte, beim Bauen gemessene — darum wird sie hier gegen die Bau-Liste
   // geprüft und nicht gegen eine im Test eingetippte Zahl.
-  const italienisch = gruppe.getByRole('radio').filter({ hasText: 'Italiano' });
+  const italienisch = page.getByRole('radio').filter({ hasText: 'Italiano' });
   const erwartet = await page.evaluate(async () => {
     const mod = await import('/src/i18n/i18n.ts');
     const info = mod.localeSize('it')!;
@@ -67,7 +81,7 @@ test('Vorausgewählt ist die Sprache des Geräts', async ({ browser }) => {
   // Browser-/Hüllen-Einstellung.
   const context = await browser.newContext({ locale: 'it-IT' });
   const page = await context.newPage();
-  await openFirstStart(page);
+  await openFirstStart(page, 'Scegli la tua lingua');
 
   const gewaehlt = page.getByRole('radio', { checked: true });
   await expect(gewaehlt).toHaveCount(1);
@@ -82,7 +96,7 @@ test('Norwegisch meldet sich als „nb" und trifft trotzdem', async ({ browser }
   // weil Englisch ja ein plausibler Vorschlag ist.
   const context = await browser.newContext({ locale: 'nb-NO' });
   const page = await context.newPage();
-  await openFirstStart(page);
+  await openFirstStart(page, 'Velg språket ditt');
 
   await expect(page.getByRole('radio', { checked: true })).toContainText('Norsk');
   await context.close();
@@ -97,15 +111,101 @@ test('Eine Geräte-Sprache, die wir nicht haben, landet auf Englisch', async ({ 
   await context.close();
 });
 
+test('Der Bildschirm spricht die Sprache des Geräts — und schaltet beim Antippen um (1056aa)', async ({ browser }) => {
+  // Aras' Befund: Browser auf Deutsch, Deutsch vorausgewählt — und trotzdem
+  // stand alles auf Englisch. „Dass einer, der kein Englisch kann, sofort
+  // verstehen kann was da steht."
+  const context = await browser.newContext({ locale: 'de-DE' });
+  const page = await context.newPage();
+  await openFirstStart(page, 'Wähle deine Sprache');
+  await expect(page.getByRole('button', { name: 'Weiter' })).toBeVisible();
+  // Und das Dokument meldet die Sprache mit — sonst läse die Sprachausgabe
+  // deutschen Text mit englischer Stimme (R5).
+  await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('de');
+
+  // Und beim Antippen einer anderen Sprache schaltet er SOFORT um — ohne auf
+  // den Download zu warten. Genau dafür liegt der Wortschatz fest im Bündel.
+  await page.getByRole('radio').filter({ hasText: 'Italiano' }).click();
+  await expect(page.getByRole('heading', { name: 'Scegli la tua lingua' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continua' })).toBeVisible();
+  // Nichts geladen, nichts gemerkt — nur die Beschriftung hat gewechselt.
+  expect(await gewaehlteSprache(page)).toBeNull();
+  await context.close();
+});
+
+test('Gerätesprache oben, der Rest alphabetisch (1056aa)', async ({ browser }) => {
+  const context = await browser.newContext({ locale: 'de-DE' });
+  const page = await context.newPage();
+  await openFirstStart(page, 'Wähle deine Sprache');
+
+  // Ganz oben und in einer eigenen Liste — sichtbar abgesetzt vom Rest.
+  const oben = page.getByRole('radiogroup', { name: 'Wähle deine Sprache' }).getByRole('radio');
+  await expect(oben).toHaveCount(1);
+  await expect(oben).toContainText('Deutsch');
+
+  // Der Rest alphabetisch nach dem ANGEZEIGTEN Eigennamen — nur darin kann man
+  // suchen. Bewusst keine Rangliste nach Sprecherzahl (CEO in 1056ab).
+  const namen = await page
+    .getByRole('radiogroup', { name: 'Alle Sprachen' })
+    .getByRole('radio')
+    .evaluateAll((els) => els.map((el) => el.querySelector('div > div')?.textContent?.trim() ?? ''));
+  expect(namen.length).toBe(26);
+  expect(namen).not.toContain('Deutsch');
+  const sortiert = [...namen].sort(new Intl.Collator(undefined, { sensitivity: 'base' }).compare);
+  expect(namen, 'die übrigen Sprachen stehen nicht alphabetisch').toEqual(sortiert);
+  await context.close();
+});
+
+test('Die Kürzel-Kacheln sind alle gleich groß (1056aa)', async ({ page }) => {
+  // Aras: „die sollten alle genau die gleiche Größe haben und sein Inhalt nur
+  // zentriert." Vorher richtete sich die Kachel nach ihrem Inhalt — das Zeichen
+  // ist mal eine Flagge, mal zwei Buchstaben („SA", „BG", „DK"), und die fielen
+  // verschieden breit aus.
+  await openFirstStart(page);
+  const kacheln = await page
+    .getByRole('radio')
+    .evaluateAll((els) =>
+      els
+        .map((el) => el.querySelector('span[aria-hidden="true"]'))
+        .filter((n): n is Element => !!n)
+        .map((n) => {
+          const r = n.getBoundingClientRect();
+          return { w: Math.round(r.width), h: Math.round(r.height) };
+        }),
+    );
+  expect(kacheln.length).toBe(27);
+  const breiten = new Set(kacheln.map((k) => k.w));
+  const hoehen = new Set(kacheln.map((k) => k.h));
+  expect([...breiten], `Kacheln unterschiedlich breit: ${[...breiten].join(', ')}`).toHaveLength(1);
+  expect([...hoehen], `Kacheln unterschiedlich hoch: ${[...hoehen].join(', ')}`).toHaveLength(1);
+  // Und quadratisch — „genau die gleiche Größe", nicht nur gleich breit.
+  expect([...breiten][0]).toBe([...hoehen][0]);
+});
+
+test('Der Erklär-Hinweis unter der Überschrift ist weg (1056aa)', async ({ page }) => {
+  // Aras: „Keiner denkt sofort, omg wenn ich jetzt falsch auswähle, dann kann
+  // ich nie wieder es ändern… Dass es noch offline arbeitet, viele werden es
+  // nicht mal begreifen was es ist." Die Größe je Eintrag bleibt — die
+  // beantwortet seine ursprüngliche Frage nach dem Platz.
+  await openFirstStart(page);
+  const rumpf = await page.locator('body').innerText();
+  expect(rumpf).not.toContain('works offline');
+  expect(rumpf).not.toContain('change it later');
+  expect(rumpf).toContain('Size');
+});
+
 test('Nach der Wahl startet die App in dieser Sprache — und nur sie liegt da', async ({ page }) => {
   await openFirstStart(page);
 
   await page.getByRole('radio').filter({ hasText: 'Italiano' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  // 1056aa: Mit der Wahl wechselt auch die Beschriftung — der Knopf heißt jetzt
+  // italienisch. Genau das ist der Punkt: der Bildschirm spricht die Sprache,
+  // die gerade angetippt ist.
+  await page.getByRole('button', { name: 'Continua' }).click();
 
   // Die Wahl ist gemerkt, die App läuft, das Dokument nennt die Sprache (EAA).
   await expect.poll(() => gewaehlteSprache(page)).toBe('it');
-  await expect(page.getByRole('heading', { name: 'Choose your language' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Scegli la tua lingua' })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('it');
 
   // „Das wars dann mit den Sprachen herunterladen": genau eine liegt auf dem Gerät.
@@ -129,7 +229,7 @@ test('Nach der Wahl startet die App in dieser Sprache — und nur sie liegt da',
   // Zweiter Start: keine Frage mehr.
   await page.goto('/');
   await page.waitForSelector('button', { state: 'visible' });
-  await expect(page.getByRole('heading', { name: 'Choose your language' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Scegli la tua lingua' })).toHaveCount(0);
 });
 
 test('Ohne Netz: sichtbarer Hinweis, keine stille Ersatz-Sprache', async ({ page }) => {
@@ -137,12 +237,13 @@ test('Ohne Netz: sichtbarer Hinweis, keine stille Ersatz-Sprache', async ({ page
   await page.route('**/locales/it.json*', (route) => route.abort('failed'));
 
   await page.getByRole('radio').filter({ hasText: 'Italiano' }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continua' }).click();
 
   // Der Hinweis sagt, was zu tun ist — kein stilles Scheitern, kein Sprung auf
-  // eine andere Sprache, und gemerkt wird die Wahl auch nicht.
-  await expect(page.getByText('has to be downloaded once')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Choose your language' })).toBeVisible();
+  // eine andere Sprache, und gemerkt wird die Wahl auch nicht. 1056aa: er steht
+  // in der angetippten Sprache, nicht auf Englisch.
+  await expect(page.getByText('deve essere scaricata una volta')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Scegli la tua lingua' })).toBeVisible();
   expect(await gewaehlteSprache(page)).toBeNull();
   await expect(page.getByRole('radio', { checked: true })).toContainText('Italiano');
 
@@ -152,7 +253,7 @@ test('Ohne Netz: sichtbarer Hinweis, keine stille Ersatz-Sprache', async ({ page
   // Prüfpunkt: ohne ihn wäre „Nochmal versuchen" ein Knopf, der nie etwas tut).
   // Die Wahl reist über den Neustart mit und wird dabei eingelöst.
   await page.unroute('**/locales/it.json*');
-  await page.getByRole('button', { name: 'Try again' }).click();
+  await page.getByRole('button', { name: 'Riprova' }).click();
   await expect.poll(() => gewaehlteSprache(page), { timeout: 15000 }).toBe('it');
   await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('it');
 });

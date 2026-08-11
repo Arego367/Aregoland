@@ -2131,6 +2131,15 @@ PLAYWRIGHT_TESTS=(
   # Dazu die Gegenrichtung: der Hinweis verschwindet, sobald eine Stufe da ist.
   # Ohne WebRTC → ~10 s.
   tests/fsk0-wall-way-out.spec.ts
+  # NAME AM QR — der einzige Ort, an dem ein fehlender Name den Menschen selbst
+  # etwas angeht (1056u). Seit 1056m ist er keine Schranke mehr beim Erst-Start,
+  # darf also fehlen; Ticket #89 sagt, warum das trotzdem zaehlt: „der Betroffene
+  # merkt es selbst nie — bei IHM steht sein Name nirgends im Weg." Auf dem
+  # Bildschirm, den er einem anderen hinhaelt, steht er sehr wohl im Weg. Geprueft
+  # wird der ZUSTAND statt einer Ermahnung: ohne Namen steht dort die eigene
+  # Nummer, antippbar, fuehrt ins Profil (44 px, vorlesbarer Name) — und mit Namen
+  # ist alles wie vorher. Ohne WebRTC → ~11 s.
+  tests/qr-name-nudge.spec.ts
   # KINDERSCHUTZ — der Verwalter-Schalter „Anrufe" auf der GERAETE-Seite: kommt die
   # Zustellung am Gate an, sperrt sie den ausgehenden 1:1-Anruf, und laesst sie
   # Erwachsene in Ruhe. Ohne WebRTC → ~10 s, deterministisch. Aufgenommen auf

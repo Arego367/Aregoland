@@ -5,40 +5,317 @@
  * dieser Wahl ist keine Sprachdatei da — die Sprachwahl selbst wäre also
  * unbeschriftet. Dafür liegen diese paar Sätze fest im Bündel.
  *
- * Englisch, weil es vor der Wahl niemandes Sprache ist: die Wahl steht ja noch
- * aus. Steht sie fest, ist Englisch weg (kein Zusatz-Bündel für irgendwen).
+ * **In ALLEN 27 Sprachen (1056aa).** Vorher lag hier nur Englisch, mit der
+ * Begründung „vor der Wahl ist es niemandes Sprache". Aras hat das widerlegt,
+ * indem er den Bildschirm einfach angeschaut hat: sein Browser steht auf
+ * Deutsch, Deutsch war auch vorausgewählt — und trotzdem stand alles auf
+ * Englisch. Vor der Wahl ist die Gerätesprache sehr wohl seine Sprache, der
+ * Browser weiß sie längst (`deviceLanguage()`, ohne Server und ohne Ortung).
+ * Sein Wort: „Dass einer, der kein Englisch kann, sofort verstehen kann was da
+ * steht." Kosten: ein paar Kilobyte gegen ~100 KB je Sprachdatei.
+ *
+ * Weil alles fest liegt, schaltet die Sprachwahl beim Antippen einer anderen
+ * Sprache SOFORT um — sie muss auf keinen Download warten.
  *
  * SO KLEIN WIE MÖGLICH — hier gehört nur hinein, was VOR der Wahl auf dem
  * Schirm steht. Alles andere kommt aus der gewählten Sprache. Jeder Text hier
- * ist ein Text, den 26 Sprachen mitschleppen, ohne ihn je zu zeigen. Die
- * Obergrenze steht als Prüfpunkt in `tests/i18n-lazy-locales.smoke.mjs`.
+ * wiegt jetzt 27-fach. Die Obergrenze steht als Prüfpunkt in
+ * `tests/i18n-lazy-locales.smoke.mjs`.
  *
  * Die geladene Sprache gewinnt: bringt sie eigene `boot.*`-Texte mit (sobald
  * der Wartungs-Loop sie übersetzt), werden diese hier nicht darübergelegt.
  */
-export const BOOT_STRINGS = {
-  boot: {
-    /** Überschrift der Sprachwahl beim allerersten Start. */
+
+/** Die Texte, die VOR der Sprachwahl auf dem Schirm stehen. */
+export interface BootStrings {
+  /** Überschrift der Sprachwahl beim allerersten Start. */
+  chooseLanguage: string;
+  /** Screenreader-Name der zweiten Liste (alle übrigen Sprachen). Unsichtbar. */
+  allLanguages: string;
+  /**
+   * Größe am jeweiligen Eintrag, `{{size}}` z.B. „102 KB". Bewusst „Größe"
+   * und nicht „wird geladen": in der eigenen App (Android/PC) liegt die
+   * Sprache schon bei, dort wäre von Herunterladen zu sprechen unwahr. Aras
+   * hat ohnehin nach dem PLATZ gefragt („wie viel Platz es benötigt").
+   */
+  size: string;
+  /** Knopf, der die Wahl bestätigt und den Download auslöst. */
+  continue: string;
+  /** Während die gewählte Sprache geladen wird. */
+  loading: string;
+  /** Ohne Netz und die Sprache war noch nie auf diesem Gerät. */
+  needsInternet: string;
+  /** Erneut versuchen. */
+  retry: string;
+}
+
+/**
+ * 1056aa: `boot.hint` ist ERSATZLOS weg — „Your language is downloaded once and
+ * then works offline. You can change it later in the settings." Aras: „Keiner
+ * denkt sofort, omg wenn ich jetzt falsch auswähle, dann kann ich nie wieder es
+ * ändern… jedem ist sofort klar, das kann ich definitiv später auch ändern. Dass
+ * es noch offline arbeitet, viele werden es nicht mal begreifen was es ist."
+ * Die Größe je Eintrag (`size`) bleibt — die beantwortet seine ursprüngliche
+ * Frage nach dem Platz.
+ */
+export const BOOT_STRINGS: Record<string, BootStrings> = {
+  ar: {
+    chooseLanguage: "اختر لغتك",
+    allLanguages: "كل اللغات",
+    size: "الحجم {{size}}",
+    continue: "متابعة",
+    loading: "جارٍ تحميل اللغة…",
+    needsInternet: "يجب تنزيل هذه اللغة مرة واحدة. يرجى الاتصال بالإنترنت والمحاولة مرة أخرى.",
+    retry: "حاول مرة أخرى",
+  },
+  bg: {
+    chooseLanguage: "Изберете своя език",
+    allLanguages: "Всички езици",
+    size: "Размер {{size}}",
+    continue: "Продължи",
+    loading: "Езикът се зарежда…",
+    needsInternet: "Този език трябва да се изтегли веднъж. Свържете се с интернет и опитайте отново.",
+    retry: "Опитайте отново",
+  },
+  cs: {
+    chooseLanguage: "Vyberte svůj jazyk",
+    allLanguages: "Všechny jazyky",
+    size: "Velikost {{size}}",
+    continue: "Pokračovat",
+    loading: "Načítání jazyka…",
+    needsInternet: "Tento jazyk je nutné jednou stáhnout. Připojte se k internetu a zkuste to znovu.",
+    retry: "Zkusit znovu",
+  },
+  da: {
+    chooseLanguage: "Vælg dit sprog",
+    allLanguages: "Alle sprog",
+    size: "Størrelse {{size}}",
+    continue: "Fortsæt",
+    loading: "Indlæser sprog…",
+    needsInternet: "Dette sprog skal hentes én gang. Opret forbindelse til internettet, og prøv igen.",
+    retry: "Prøv igen",
+  },
+  de: {
+    chooseLanguage: "Wähle deine Sprache",
+    allLanguages: "Alle Sprachen",
+    size: "Größe {{size}}",
+    continue: "Weiter",
+    loading: "Sprache wird geladen…",
+    needsInternet: "Diese Sprache muss einmal geladen werden. Verbinde dich mit dem Internet und versuch es noch einmal.",
+    retry: "Erneut versuchen",
+  },
+  el: {
+    chooseLanguage: "Επιλέξτε τη γλώσσα σας",
+    allLanguages: "Όλες οι γλώσσες",
+    size: "Μέγεθος {{size}}",
+    continue: "Συνέχεια",
+    loading: "Φόρτωση γλώσσας…",
+    needsInternet: "Αυτή η γλώσσα πρέπει να ληφθεί μία φορά. Συνδεθείτε στο διαδίκτυο και δοκιμάστε ξανά.",
+    retry: "Δοκιμάστε ξανά",
+  },
+  en: {
     chooseLanguage: "Choose your language",
-    /** Erklärt, was der Knopf auslöst — der Download ist der Punkt (Aras). */
-    hint: "Your language is downloaded once and then works offline. You can change it later in the settings.",
-    /**
-     * Größe am jeweiligen Eintrag, `{{size}}` z.B. „102 KB". Bewusst „Größe"
-     * und nicht „wird geladen": in der eigenen App (Android/PC) liegt die
-     * Sprache schon bei, dort wäre von Herunterladen zu sprechen unwahr. Aras
-     * hat ohnehin nach dem PLATZ gefragt („wie viel Platz es benötigt").
-     */
+    allLanguages: "All languages",
     size: "Size {{size}}",
-    /** Knopf, der die Wahl bestätigt und den Download auslöst. */
     continue: "Continue",
-    /** Während die gewählte Sprache geladen wird. */
     loading: "Loading language…",
-    /** Ohne Netz und die Sprache war noch nie auf diesem Gerät. */
     needsInternet: "This language has to be downloaded once. Please connect to the internet and try again.",
-    /** Erneut versuchen. */
     retry: "Try again",
   },
-} as const;
+  es: {
+    chooseLanguage: "Elige tu idioma",
+    allLanguages: "Todos los idiomas",
+    size: "Tamaño {{size}}",
+    continue: "Continuar",
+    loading: "Cargando idioma…",
+    needsInternet: "Este idioma debe descargarse una vez. Conéctate a internet e inténtalo de nuevo.",
+    retry: "Inténtalo de nuevo",
+  },
+  et: {
+    chooseLanguage: "Vali oma keel",
+    allLanguages: "Kõik keeled",
+    size: "Suurus {{size}}",
+    continue: "Jätka",
+    loading: "Keele laadimine…",
+    needsInternet: "See keel tuleb ühe korra alla laadida. Ühenda internetiga ja proovi uuesti.",
+    retry: "Proovi uuesti",
+  },
+  fi: {
+    chooseLanguage: "Valitse kielesi",
+    allLanguages: "Kaikki kielet",
+    size: "Koko {{size}}",
+    continue: "Jatka",
+    loading: "Ladataan kieltä…",
+    needsInternet: "Tämä kieli on ladattava kerran. Yhdistä internetiin ja yritä uudelleen.",
+    retry: "Yritä uudelleen",
+  },
+  fr: {
+    chooseLanguage: "Choisissez votre langue",
+    allLanguages: "Toutes les langues",
+    size: "Taille {{size}}",
+    continue: "Continuer",
+    loading: "Chargement de la langue…",
+    needsInternet: "Cette langue doit être téléchargée une fois. Connectez-vous à Internet et réessayez.",
+    retry: "Réessayer",
+  },
+  hr: {
+    chooseLanguage: "Odaberite svoj jezik",
+    allLanguages: "Svi jezici",
+    size: "Veličina {{size}}",
+    continue: "Nastavi",
+    loading: "Učitavanje jezika…",
+    needsInternet: "Ovaj jezik potrebno je jednom preuzeti. Povežite se s internetom i pokušajte ponovno.",
+    retry: "Pokušaj ponovno",
+  },
+  hu: {
+    chooseLanguage: "Válaszd ki a nyelvedet",
+    allLanguages: "Minden nyelv",
+    size: "Méret {{size}}",
+    continue: "Tovább",
+    loading: "Nyelv betöltése…",
+    needsInternet: "Ezt a nyelvet egyszer le kell tölteni. Csatlakozz az internethez, és próbáld újra.",
+    retry: "Próbáld újra",
+  },
+  it: {
+    chooseLanguage: "Scegli la tua lingua",
+    allLanguages: "Tutte le lingue",
+    size: "Dimensione {{size}}",
+    continue: "Continua",
+    loading: "Caricamento della lingua…",
+    needsInternet: "Questa lingua deve essere scaricata una volta. Collegati a internet e riprova.",
+    retry: "Riprova",
+  },
+  lt: {
+    chooseLanguage: "Pasirinkite savo kalbą",
+    allLanguages: "Visos kalbos",
+    size: "Dydis {{size}}",
+    continue: "Tęsti",
+    loading: "Įkeliama kalba…",
+    needsInternet: "Šią kalbą reikia vieną kartą atsisiųsti. Prisijunkite prie interneto ir bandykite dar kartą.",
+    retry: "Bandyti dar kartą",
+  },
+  lv: {
+    chooseLanguage: "Izvēlieties savu valodu",
+    allLanguages: "Visas valodas",
+    size: "Izmērs {{size}}",
+    continue: "Turpināt",
+    loading: "Notiek valodas ielāde…",
+    needsInternet: "Šī valoda vienreiz jālejupielādē. Izveidojiet savienojumu ar internetu un mēģiniet vēlreiz.",
+    retry: "Mēģināt vēlreiz",
+  },
+  mt: {
+    chooseLanguage: "Agħżel il-lingwa tiegħek",
+    allLanguages: "Il-lingwi kollha",
+    size: "Daqs {{size}}",
+    continue: "Kompli",
+    loading: "Qed titgħabba l-lingwa…",
+    needsInternet: "Din il-lingwa trid titniżżel darba. Qabbad mal-internet u erġa' pprova.",
+    retry: "Erġa' pprova",
+  },
+  nl: {
+    chooseLanguage: "Kies je taal",
+    allLanguages: "Alle talen",
+    size: "Grootte {{size}}",
+    continue: "Doorgaan",
+    loading: "Taal laden…",
+    needsInternet: "Deze taal moet één keer worden gedownload. Maak verbinding met internet en probeer het opnieuw.",
+    retry: "Opnieuw proberen",
+  },
+  no: {
+    chooseLanguage: "Velg språket ditt",
+    allLanguages: "Alle språk",
+    size: "Størrelse {{size}}",
+    continue: "Fortsett",
+    loading: "Laster språk…",
+    needsInternet: "Dette språket må lastes ned én gang. Koble til internett og prøv igjen.",
+    retry: "Prøv igjen",
+  },
+  pl: {
+    chooseLanguage: "Wybierz swój język",
+    allLanguages: "Wszystkie języki",
+    size: "Rozmiar {{size}}",
+    continue: "Dalej",
+    loading: "Ładowanie języka…",
+    needsInternet: "Ten język trzeba raz pobrać. Połącz się z internetem i spróbuj ponownie.",
+    retry: "Spróbuj ponownie",
+  },
+  pt: {
+    chooseLanguage: "Escolhe o teu idioma",
+    allLanguages: "Todos os idiomas",
+    size: "Tamanho {{size}}",
+    continue: "Continuar",
+    loading: "A carregar o idioma…",
+    needsInternet: "Este idioma tem de ser transferido uma vez. Liga-te à internet e tenta novamente.",
+    retry: "Tentar novamente",
+  },
+  ro: {
+    chooseLanguage: "Alege-ți limba",
+    allLanguages: "Toate limbile",
+    size: "Dimensiune {{size}}",
+    continue: "Continuă",
+    loading: "Se încarcă limba…",
+    needsInternet: "Această limbă trebuie descărcată o dată. Conectează-te la internet și încearcă din nou.",
+    retry: "Încearcă din nou",
+  },
+  ru: {
+    chooseLanguage: "Выберите свой язык",
+    allLanguages: "Все языки",
+    size: "Размер {{size}}",
+    continue: "Продолжить",
+    loading: "Загрузка языка…",
+    needsInternet: "Этот язык нужно загрузить один раз. Подключитесь к интернету и попробуйте снова.",
+    retry: "Попробовать снова",
+  },
+  sk: {
+    chooseLanguage: "Vyberte si svoj jazyk",
+    allLanguages: "Všetky jazyky",
+    size: "Veľkosť {{size}}",
+    continue: "Pokračovať",
+    loading: "Načítava sa jazyk…",
+    needsInternet: "Tento jazyk je potrebné raz stiahnuť. Pripojte sa na internet a skúste to znova.",
+    retry: "Skúsiť znova",
+  },
+  sl: {
+    chooseLanguage: "Izberite svoj jezik",
+    allLanguages: "Vsi jeziki",
+    size: "Velikost {{size}}",
+    continue: "Naprej",
+    loading: "Nalaganje jezika…",
+    needsInternet: "Ta jezik je treba enkrat prenesti. Povežite se z internetom in poskusite znova.",
+    retry: "Poskusite znova",
+  },
+  sv: {
+    chooseLanguage: "Välj ditt språk",
+    allLanguages: "Alla språk",
+    size: "Storlek {{size}}",
+    continue: "Fortsätt",
+    loading: "Laddar språk…",
+    needsInternet: "Det här språket måste hämtas en gång. Anslut till internet och försök igen.",
+    retry: "Försök igen",
+  },
+  uk: {
+    chooseLanguage: "Виберіть свою мову",
+    allLanguages: "Усі мови",
+    size: "Розмір {{size}}",
+    continue: "Продовжити",
+    loading: "Завантаження мови…",
+    needsInternet: "Цю мову потрібно завантажити один раз. Підключіться до інтернету та спробуйте ще раз.",
+    retry: "Спробувати ще раз",
+  },
+};
 
-/** Sprache, in der der Erst-Start-Wortschatz geschrieben ist. */
+/** Rückfall, wenn ein Code nicht im Wortschatz steht (dürfte nie greifen). */
 export const BOOT_LANGUAGE = "en";
+
+/**
+ * Der Erst-Start-Wortschatz in der gewünschten Sprache. Unbekannter Code →
+ * Englisch, damit der Bildschirm nie ohne Beschriftung dasteht (R5).
+ */
+export function bootStrings(code: string | undefined | null): BootStrings {
+  return (code && BOOT_STRINGS[code]) || BOOT_STRINGS[BOOT_LANGUAGE];
+}
+
+/** Als i18next-Baum (`{ boot: … }`) für eine Sprache. */
+export function bootTree(code: string | undefined | null): { boot: BootStrings } {
+  return { boot: bootStrings(code) };
+}

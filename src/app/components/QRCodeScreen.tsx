@@ -1,4 +1,4 @@
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
@@ -696,12 +696,44 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 </div>
 
                 {/* Name + ID. 961: Wer keinen Namen gesetzt hat, bekommt hier
-                    KEINE leere Überschrift — die AL-ID direkt darunter ist dann
-                    das, was ihn ausweist (früher stand oben die Geräte-Kennung). */}
-                {displayName && <h2 className="text-2xl font-bold mb-1 text-center text-fg">{displayName}</h2>}
-                <p className="text-accent font-mono tracking-widest text-lg mb-6 bg-accent-soft px-3 py-1 rounded-lg border border-accent/30">
-                  {displayId || t('profile.idPending')}
-                </p>
+                    KEINE leere Überschrift — die AL-ID ist dann das, was ihn
+                    ausweist (früher stand oben die Geräte-Kennung).
+
+                    1056u: Und genau das ist der Anstoß. Seit 1056m ist der Name
+                    keine Schranke mehr beim Erst-Start — er kann also fehlen.
+                    Ticket #89 sagt, warum das trotzdem zählt: „der Betroffene
+                    merkt es selbst nie — bei IHM steht sein Name nirgends im
+                    Weg." Hier steht er im Weg: auf dem Bildschirm, den er einem
+                    anderen Menschen hinhält. Statt eines Hinweis-Satzes („trag
+                    mal einen Namen ein" — wieder Text, den Aras gerade
+                    rausgeworfen hat) zeigt die Zeile schlicht den ZUSTAND: was
+                    das Gegenüber sieht. Steht dort eine Nummer statt eines
+                    Namens, versteht das jeder ohne Erklärung. Der Stift daneben
+                    ist der Weg ins Profil, mehr braucht es nicht. */}
+                {displayName ? (
+                  <>
+                    <h2 className="text-2xl font-bold mb-1 text-center text-fg">{displayName}</h2>
+                    <p className="text-accent font-mono tracking-widest text-lg mb-6 bg-accent-soft px-3 py-1 rounded-lg border border-accent/30">
+                      {displayId || t('profile.idPending')}
+                    </p>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onOpenProfile}
+                    aria-label={t('qrScreen.noNameYet')}
+                    className="mb-6 flex min-h-[44px] items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-3 py-1 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    {/* Was das Gegenüber WIRKLICH sieht: die AL-ID, und solange
+                        die noch nicht vergeben ist (Konto war nie online) die
+                        Aregoland-ID. „Wird geladen …" wäre hier kein Zustand zum
+                        Ablesen, sondern ein leerer Platz mit anderem Text. */}
+                    <span className="font-mono tracking-widest text-lg">
+                      {displayId || identity?.deviceId || t('profile.idPending')}
+                    </span>
+                    <Pencil size={18} aria-hidden="true" />
+                  </button>
+                )}
 
                 <p className="text-fg-muted text-center text-sm leading-relaxed mb-6 px-2">
                   {t('qrScreen.scanHint')} <br />

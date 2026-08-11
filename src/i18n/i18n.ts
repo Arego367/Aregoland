@@ -27,7 +27,7 @@
  */
 
 import { Lookup } from './lookup';
-import { BOOT_STRINGS } from './boot-strings';
+import { bootStrings, bootTree } from './boot-strings';
 import { fillMissingPluralForms } from './plural-fill';
 import {
   keepLocaleOnDevice,
@@ -165,9 +165,11 @@ function isNode(value: unknown): value is Record<string, unknown> {
  * Erst-Start-Wortschatz unter die geladene Sprache legen. Die Sprachdatei
  * gewinnt: bringt sie eigene `boot.*`-Texte mit, bleiben die stehen.
  */
-function withBootStrings(data: LocaleTree): LocaleTree {
+function withBootStrings(lng: string, data: LocaleTree): LocaleTree {
   const own = data.boot;
-  return { ...data, boot: { ...BOOT_STRINGS.boot, ...(isNode(own) ? own : {}) } };
+  // 1056aa: der Erst-Start-Wortschatz liegt jetzt in allen 27 Sprachen fest —
+  // untergelegt wird der Satz DIESER Sprache, nicht mehr der englische.
+  return { ...data, boot: { ...bootStrings(lng), ...(isNode(own) ? own : {}) } };
 }
 
 /**
@@ -195,7 +197,7 @@ function refreshStaleLocale(lng: string): void {
       const fresh = await loadLocaleFromBundle(lng);
       fillPlurals(lng, fresh);
       void keepLocaleOnDevice(lng, fresh);
-      i18n.addResourceBundle(lng, withBootStrings(fresh), true);
+      i18n.addResourceBundle(lng, withBootStrings(lng, fresh), true);
     } catch {
       // kein Netz — der alte Stand bleibt stehen, nächster Start versucht es wieder
     }
@@ -214,7 +216,9 @@ function refreshStaleLocale(lng: string): void {
 async function loadLanguage(language: string): Promise<LocaleTree> {
   // Vor der ersten Wahl gibt es keine Sprachdatei — nur den
   // Erst-Start-Wortschatz, mit dem die Sprachwahl beschriftet wird.
-  if (language === UNCHOSEN_LANGUAGE) return { ...BOOT_STRINGS };
+  // Vor der Wahl: der Wortschatz in der Sprache des GERÄTS (1056aa) — der
+  // Browser weiß sie längst, also ist sie sehr wohl die Sprache dieses Menschen.
+  if (language === UNCHOSEN_LANGUAGE) return bootTree(deviceLanguage());
   try {
     const loaded = await loadLocale(language);
     fillPlurals(language, loaded.data);
@@ -222,10 +226,10 @@ async function loadLanguage(language: string): Promise<LocaleTree> {
     else void pruneOtherLocales(language);
     if (loaded.stale) refreshStaleLocale(language);
     failedLanguages.delete(language);
-    return withBootStrings(loaded.data);
+    return withBootStrings(language, loaded.data);
   } catch {
     failedLanguages.add(language);
-    return { ...BOOT_STRINGS };
+    return bootTree(language);
   }
 }
 
@@ -256,9 +260,11 @@ const RTL_LANGUAGES = new Set(['ar']);
 
 function applyDocumentLanguage(lng: string): void {
   if (typeof document === 'undefined') return;
-  // Vor der Wahl steht der Erst-Start-Wortschatz auf dem Schirm, und der ist
-  // englisch — `lang="boot"` wäre eine Falschaussage gegenüber der Sprachausgabe.
-  const raw = lng === UNCHOSEN_LANGUAGE || !lng ? BOOT_TEXT_LANGUAGE : lng;
+  // Vor der Wahl steht der Erst-Start-Wortschatz auf dem Schirm. Seit 1056aa ist
+  // der in der Sprache des GERÄTS — also meldet das Dokument auch die, nicht
+  // mehr pauschal Englisch. Sonst läse die Sprachausgabe deutschen Text mit
+  // englischer Stimme (R5). `lang="boot"` wäre ohnehin eine Falschaussage.
+  const raw = lng === UNCHOSEN_LANGUAGE || !lng ? deviceLanguage() : lng;
   const base = raw.split('-')[0];
   document.documentElement.lang = base;
   document.documentElement.dir = RTL_LANGUAGES.has(base) ? 'rtl' : 'ltr';
