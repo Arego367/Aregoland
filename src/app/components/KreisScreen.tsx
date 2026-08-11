@@ -588,13 +588,28 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return map;
   }, [allGroups, groupSharedDevicesById, buildRoundContent]);
 
+  /** Alle Geräte MEINES Kontos (Konto-Liste + dieses Gerät). */
+  const ownDeviceIds = useMemo(() => {
+    const ids = new Set(getAccountRoster().map((d) => d.deviceId));
+    if (identity) ids.add(identity.deviceId);
+    return ids;
+  }, [identity]);
+
   // Momente einer Gruppe: Autor UND alle Empfänger liegen in der Mitglieder-
   // Runde (gleiche Regel wie die Familien-Momente — so bleibt ein Moment an
   // seiner Gruppe hängen, ohne eigenes Gruppen-Feld am Moment).
+  //
+  // 1060: Die Runde bekommt MEINE eigenen Geräte dazu. Ein Mitglieds-Eintrag
+  // trägt EINE Kennung je Person — bei mir die des Geräts, an dem die Gruppe
+  // entstand. Ein Moment, den ich an einem ANDEREN meiner Geräte gepostet habe,
+  // trägt dessen Kennung als Autor und fiele sonst aus seiner eigenen Gruppe
+  // (auch auf dem Gerät, an dem er entstand). Die Gruppen-Trennung bleibt: die
+  // Empfänger-Prüfung darunter ist unverändert, und meine eigenen Geräte stehen
+  // nie in einer Empfänger-Liste.
   const groupMomentsById = useMemo(() => {
     const map: Record<string, Moment[]> = {};
     for (const chat of allGroups) {
-      const devices = groupMemberDevicesById[chat.id] ?? new Set<string>();
+      const devices = new Set([...(groupMemberDevicesById[chat.id] ?? []), ...ownDeviceIds]);
       map[chat.id] = snapshot.moments.filter((m) => {
         if (m.family) {
           // Alt-Bestand: ein früherer Familien-Moment. Er bleibt sichtbar, aber
@@ -611,7 +626,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       });
     }
     return map;
-  }, [allGroups, groupMemberDevicesById, snapshot]);
+  }, [allGroups, groupMemberDevicesById, ownDeviceIds, snapshot]);
 
   // Die Gruppen-PERSONEN (ohne mich) fürs Momente-Compose (Anzeige + recipients).
   const groupMemberPersonsById = useMemo(() => {
@@ -660,15 +675,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // Momente: Vollansicht + Compose-Sheet.
   const [momentView, setMomentView] = useState<Moment | null>(null);
-  const ownDeviceIds = useMemo(() => {
-    const ids = new Set(getAccountRoster().map((d) => d.deviceId));
-    if (identity) ids.add(identity.deviceId);
-    return ids;
-  }, [identity]);
 
-  /** Fanout-Ziele eines Kreises: alle Geräte der Kreis-Personen + eigene Geräte. */
-
-  /** Fanout-Ziele eines Moments: alle Geräte von Autor + Empfängern + eigene, ohne mich. */
+  /**
+   * Fanout-Ziele eines Moments: alle Geräte von Autor + Empfängern, ohne mich.
+   *
+   * Meine EIGENEN Zweitgeräte stehen hier bewusst NICHT drin (1060): sie sind
+   * keine Kontakte, es entsteht also nie eine 1:1-Leitung zu ihnen — jedes Paket
+   * dorthin landete unzustellbar in der Momente-Outbox und weckte das eigene
+   * Gerät für nichts. Zwischen meinen Geräten läuft der Abgleich über den
+   * Daten-Verteiler (`moments.ts`, Topf `moment`).
+   */
   const momentFanoutTargets = useCallback(
     (moment: Moment) => {
       const ids = new Set<string>();
@@ -676,11 +692,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       for (const r of moment.recipients ?? []) {
         for (const d of personIndex.devicesOf(r.deviceId)) ids.add(d.deviceId);
       }
-      for (const id of ownDeviceIds) ids.add(id);
-      if (identity) ids.delete(identity.deviceId);
+      for (const id of ownDeviceIds) ids.delete(id);
       return Array.from(ids);
     },
-    [personIndex, ownDeviceIds, identity],
+    [personIndex, ownDeviceIds],
   );
 
   /** Eigenes Herz setzen/zurücknehmen + an Autor und Empfänger fächern. */
@@ -721,8 +736,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       for (const r of moment.recipients ?? []) {
         for (const d of personIndex.devicesOf(r.deviceId)) ids.add(d.deviceId);
       }
-      for (const id of ownDeviceIds) ids.add(id);
-      ids.delete(identity.deviceId);
+      // Eigene Geräte raus (1060): zu ihnen führt keine 1:1-Leitung. Der Rückzug
+      // erreicht sie über die Lösch-Notiz des Verteilers (`removeMomentLocal`).
+      for (const id of ownDeviceIds) ids.delete(id);
       const msg: MomentRevokeMessage = {
         _t: "moment_revoke",
         momentId: moment.id,

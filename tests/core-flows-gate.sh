@@ -1138,6 +1138,22 @@ SMOKE_TESTS=(
   # bei Mitglieder-Aenderung nicht angehoben → 1 rot; uebernommener Stand neu
   # gestempelt (Echo) → 2 rot; Loesch-Notiz raeumt nur die Meta → 2 rot.
   tests/group-device-sync.smoke.mjs
+  # GERAETE-ABGLEICH — ein Moment liegt auf ALLEN meinen Geraeten (1060).
+  # Aras' Befund: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos
+  # die ich da in Momente gepostet habe. Eines ist zu sehen, was Mia gepostet hat
+  # aber nicht das was ich gemacht habe." Die Fanout-Ziele beim Posten sind die
+  # MITGLIEDER-Geraete der Gruppe — die eigenen Zweitgeraete stehen dort nie
+  # drin, also blieb der EIGENE Moment auf dem Geraet liegen, an dem er entstand,
+  # waehrend der FREMDE ankam (die Absenderin beliefert beide meiner Geraete).
+  # Die Bruchart ist leise: nichts ist kaputt, das eigene Foto ist drueben
+  # einfach nicht da. Prueft den einmaligen Bestands-Nachlauf (Aras' Fotos lagen
+  # schon da), den Spiegel beim Posten, dass der Stand KEINEN Eintrag weglaesst
+  # (nur Medien-Bytes werden gedeckelt), Empfang/LWW/Union und den Rueckzug.
+  # Gegenproben vor dem Eintragen: Nachlauf abgeschaltet → 1 rot; Spiegel beim
+  # Posten weg → 1 rot; readState deckelt die Menge statt der Bytes → 3 rot;
+  # Medien-Budget ohne Wirkung → 1 rot; Union/Bytes-Nachnahme weg → 3 rot;
+  # Loesch-Notiz weg → 1 rot.
+  tests/moment-device-sync.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
   # lokalen Gruppen-Verlauf ab — ein aus der Gruppe ENTFERNTES Mitglied konnte

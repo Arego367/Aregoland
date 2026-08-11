@@ -11,6 +11,7 @@
 
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
+import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 
 /**
  * Herz einer Person — hält den LETZTEN Stand pro Person (Union pro deviceId,
@@ -72,8 +73,10 @@ export function loadMoments(): Moment[] {
 }
 
 function writeMoments(moments: Moment[]): void {
-  // Neueste zuerst halten, Deckel anwenden.
-  const sorted = [...moments].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, MOMENTS_CAP);
+  // Neueste zuerst halten, Deckel anwenden. Der Stempel wird defensiv gelesen:
+  // ein Eintrag ohne `createdAt` (Alt-Bestand, fremder App-Stand) darf die
+  // Sortierung nicht werfen — sonst bliebe der ganze Schreibvorgang liegen.
+  const sorted = [...moments].sort((a, b) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? "")).slice(0, MOMENTS_CAP);
   try { localStorage.setItem(MOMENTS_KEY, JSON.stringify(sorted)); } catch { /* Quota */ }
 }
 
@@ -109,6 +112,9 @@ export function addOwnMoment(input: {
   };
   writeMoments([moment, ...loadMoments()]);
   notify();
+  // Geräte-Abgleich (1060): der eigene Moment gehört auf ALLE meine Geräte.
+  // Die Empfänger-Runde deckt das NICHT ab — sie enthält andere Menschen.
+  mirrorMoment(moment, true);
   return moment;
 }
 
@@ -144,21 +150,29 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
   if (!isSenderAccountBound(incoming.authorDeviceId, transportPeerId)) return false;
   const all = loadMoments();
   const idx = all.findIndex((m) => m.id === incoming.id);
+  let stored: Moment;
   if (idx >= 0) {
     if ((all[idx].updatedAt ?? "") >= (incoming.updatedAt ?? "")) return false;
     // Inhalts-Felder ersetzt der frischere Stand; die Sammel-Felder werden
     // VEREINIGT (wie SpacePosts) — ein Re-Fanout des Autors überschreibt keine
     // Reaktionen anderer.
-    all[idx] = {
+    stored = {
       ...incoming,
       hearts: unionHearts(all[idx].hearts, incoming.hearts),
       comments: unionComments(all[idx].comments, incoming.comments),
     };
+    all[idx] = stored;
   } else {
+    stored = incoming;
     all.unshift(incoming);
   }
   writeMoments(all);
   notify();
+  // Auch ein FREMDER Moment wird an meine anderen Geräte weitergereicht: der
+  // Absender kennt meine Zweitgeräte nur, soweit meine Geräte-Liste bei ihm
+  // angekommen ist — und ein gerade offline gewesenes eigenes Gerät bekommt ihn
+  // so beim nächsten Treffen (LWW, doppelte Zustellung ist ein No-Op).
+  mirrorMoment(stored, true);
   return true;
 }
 
@@ -171,6 +185,11 @@ function mutateMoment(momentId: string, mutate: (m: Moment) => Moment): boolean 
   all[idx] = mutate(all[idx]);
   writeMoments(all);
   notify();
+  // Herz/Kommentar an die eigenen Geräte — OHNE Medien-Bytes: für eine Reaktion
+  // das ganze Foto noch einmal über die Leitung zu schicken wäre reine
+  // Verschwendung. Fehlt der Moment drüben, entsteht daraus ein Eintrag ohne
+  // Bild; er heilt, sobald der volle Stand nachkommt (siehe `applySyncedMoment`).
+  mirrorMoment(all[idx], false);
   return true;
 }
 
@@ -238,6 +257,10 @@ export function removeMomentLocal(momentId: string): boolean {
   if (next.length === all.length) return false;
   writeMoments(next);
   notify();
+  // Der Rückzug ist eine Konto-Entscheidung, keine des einen Geräts: die
+  // Lösch-Notiz nimmt den Moment auf ALLEN meinen Geräten weg — und hält ihn
+  // weg, falls ein Zweitgerät ihn später noch einmal anbietet (Auferstehung).
+  if (!applyingSynced) syncRemove(POT_MOMENT, momentId);
   return true;
 }
 
@@ -252,6 +275,159 @@ export function applyRemoteMomentRevoke(msg: MomentRevokeMessage, transportPeerI
   if (stored.authorDeviceId !== msg.authorDeviceId) return false;
   if (!isSenderAccountBound(msg.authorDeviceId, transportPeerId)) return false;
   return removeMomentLocal(msg.momentId);
+}
+
+// ── Geräte-Abgleich: ein Moment liegt auf ALLEN meinen Geräten ──────────────
+//
+// Aras 1060: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos die ich
+// da in Momente gepostet habe. Eines ist zu sehen, was Mia gepostet hat aber nicht
+// das was ich gemacht habe." Ursache: die Fanout-Ziele beim Posten sind die
+// MITGLIEDER-Geräte der Gruppe — und meine eigenen Zweitgeräte stehen dort nie
+// drin. Ein Mitglied ist die Kennung einer PERSON; aufgelöst wird sie über die von
+// KONTAKTEN geteilten Geräte-Listen (`buildPersonIndex`), und die eigene Konto-
+// Geräte-Liste ist dort nicht dabei. Der FREMDE Moment kam an, weil die Absenderin
+// meine beiden Geräte kennt und beide beliefert; mein EIGENER blieb auf dem Gerät
+// liegen, an dem er entstand — genau die Asymmetrie aus Aras' Befund.
+//
+// Über die 1:1-Kontakt-Leitungen ist das nicht zu heilen: eigene Geräte sind keine
+// Kontakte (`contacts.ts` weist sie ab), es entsteht also nie ein Pair-Room
+// zwischen ihnen. Der Weg ist derselbe wie bei den Gruppen (1039g): der Daten-
+// Verteiler zwischen den eigenen Geräten (LWW, kein Server).
+//
+// MEDIEN-BYTES: eine Änderung mit Foto/Video ist `volatileItem` — sie läuft live,
+// aber NICHT über die persistente Outbox (eine Base64-Datei würde das
+// localStorage-Kontingent sprengen, gleiche Regel wie beim Chat-Spiegel). Verloren
+// geht sie trotzdem nicht: die Änderung steht in der Historie des Verteilers, und
+// das Zweitgerät zieht sie beim nächsten Treffen über seine Delta-Anfrage nach —
+// der Voll-/Delta-Stand liest die Momente frisch aus dem lokalen Speicher, SAMT
+// Bytes.
+
+const POT_MOMENT = "moment";
+
+/**
+ * Medien-Budget eines Voll-/Delta-Standes (Zeichen der Data-URLs, neueste zuerst).
+ * Was darüber hinausgeht, reist OHNE Bytes: der Moment bleibt drüben als Eintrag
+ * stehen (Text/Zeit/Autor stimmen) statt ganz zu fehlen, und holt seine Bytes
+ * nach, sobald der volle Stand ihn erreicht. Ohne Budget trüge ein Voll-Stand im
+ * Extremfall 200 Fotos auf einmal.
+ */
+const SYNC_MEDIA_BUDGET = 6_000_000;
+
+/** Erster Start nach dem Einbau: so viele Momente (neueste zuerst) nachreichen. */
+const SYNC_BACKFILL_CAP = 30;
+const SYNC_BACKFILL_KEY = "aregoland_moments_sync_backfill";
+
+/** true, WÄHREND eine Lösch-Notiz vom eigenen Gerät greift — dann nicht zurücksenden. */
+let applyingSynced = false;
+
+function withoutMedia(moment: Moment): Moment {
+  if (!moment.photo && !moment.video) return moment;
+  const { photo: _photo, video: _video, ...rest } = moment;
+  return rest as Moment;
+}
+
+/** Den Stand eines Moments an meine anderen Geräte geben. */
+function mirrorMoment(moment: Moment, withMedia: boolean): void {
+  if (applyingSynced) return;
+  syncUpsert(POT_MOMENT, withMedia ? moment : withoutMedia(moment));
+}
+
+/**
+ * Was dieses Gerät zu den Momenten hinausgibt. ALLE Momente — ein Eintrag, den
+ * `readState` wegließe, läse der Verteiler beim Delta als GELÖSCHT (er sucht die
+ * Historien-Einträge hier nach) und nähme ihn dem Schwestergerät weg. Gedeckelt
+ * wird darum nur, wie viele Medien-Bytes mitreisen, nie die Menge der Einträge.
+ */
+export function momentSyncState(): Moment[] {
+  let budget = SYNC_MEDIA_BUDGET;
+  return loadMoments().map((m) => {
+    const bytes = (m.photo?.length ?? 0) + (m.video?.length ?? 0);
+    if (!bytes) return m;
+    if (bytes > budget) return withoutMedia(m);
+    budget -= bytes;
+    return m;
+  });
+}
+
+/**
+ * Stand von einem EIGENEN Gerät übernehmen. Keine Absender-Bindung wie beim
+ * P2P-Empfang: der Verteiler-Kanal ist bereits konto-verschlüsselt (Umschlag aus
+ * dem Konto-Geheimnis), sein Absender ist per Konstruktion ein eigenes Gerät — und
+ * gespiegelt wird auch, was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel).
+ * LWW über `updatedAt`; ist der Stand nicht neuer, werden nur Herzen/Kommentare
+ * vereinigt und fehlende Medien-Bytes angenommen.
+ */
+export function applySyncedMoment(incoming: Moment): boolean {
+  if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
+  if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
+  if (typeof incoming.createdAt !== "string" || typeof incoming.updatedAt !== "string") return false;
+  if (!Array.isArray(incoming.recipients)) return false;
+  const all = loadMoments();
+  const idx = all.findIndex((m) => m.id === incoming.id);
+  if (idx < 0) {
+    writeMoments([incoming, ...all]);
+    notify();
+    return true;
+  }
+  const local = all[idx];
+  const newer = (local.updatedAt ?? "") < (incoming.updatedAt ?? "");
+  const hearts = unionHearts(local.hearts, incoming.hearts);
+  const comments = unionComments(local.comments, incoming.comments);
+  const merged: Moment = newer
+    ? { ...incoming, hearts, comments }
+    : {
+        ...local,
+        hearts,
+        comments,
+        // Ein Reaktions-Spiegel reist ohne Bytes; fehlen sie hier, sind seine
+        // (falls doch welche dabei sind) besser als gar keine.
+        ...(!local.photo && incoming.photo ? { photo: incoming.photo } : {}),
+        ...(!local.video && incoming.video ? { video: incoming.video } : {}),
+      };
+  if (JSON.stringify(merged) === JSON.stringify(local)) return false;
+  all[idx] = merged;
+  writeMoments(all);
+  notify();
+  return true;
+}
+
+/**
+ * Bestand nachreichen (Aras' zwei Fotos lagen schon da, als der Abgleich noch
+ * fehlte). Ein einmaliger Lauf trägt die vorhandenen Momente in die Historie des
+ * Verteilers ein und bietet sie live an; was live nicht ankommt, holt das
+ * Zweitgerät über sein nächstes Delta. Ohne diesen Lauf blieben sie für immer
+ * unsichtbar: der Verteiler kennt nur, was seit seiner Anmeldung passiert ist.
+ */
+function backfillMomentsToOwnDevices(): void {
+  try {
+    if (localStorage.getItem(SYNC_BACKFILL_KEY)) return;
+  } catch {
+    return;
+  }
+  for (const moment of loadMoments().slice(0, SYNC_BACKFILL_CAP)) syncUpsert(POT_MOMENT, moment);
+  try { localStorage.setItem(SYNC_BACKFILL_KEY, new Date().toISOString()); } catch { /* Quota */ }
+}
+
+let momentSyncWired = false;
+
+/** Am Daten-Verteiler anmelden (App-Startkette) + Bestand einmalig nachreichen. */
+export function initMomentSync(): void {
+  if (momentSyncWired) return;
+  momentSyncWired = true;
+  registerSyncPot<Moment>({
+    pot: POT_MOMENT,
+    idOf: (m) => m?.id ?? "",
+    updatedAtOf: (m) => m?.updatedAt ?? m?.createdAt ?? "",
+    // Mit Bytes nur live (siehe Kopf) — die Outbox bleibt für die kleinen Stände.
+    volatileItem: (m) => !!(m?.photo || m?.video),
+    applyUpsert: (m) => applySyncedMoment(m),
+    applyRemove: (id) => {
+      applyingSynced = true;
+      try { return removeMomentLocal(id); } finally { applyingSynced = false; }
+    },
+    readState: () => momentSyncState(),
+  });
+  backfillMomentsToOwnDevices();
 }
 
 // ── Pending-Outbox pro Leitung (Muster task-invitations) ─────────────────────
