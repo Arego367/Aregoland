@@ -57,6 +57,7 @@
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import { appStateLabel } from "@/app/lib/app-state";
 import { getStoragePersistState } from "@/app/lib/storage-persist";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
 import { decodeNotificationTarget } from "@/app/lib/notification-target";
@@ -356,7 +357,7 @@ function buildProbeText(title: string, entries: DiagEntry[]): string {
   // beim Lesen sofort klar ist, ob der Mitschnitt von einer alten App-Version kommt.
   lines.push(nativeFreshnessLine());
   lines.push(`Aregoland — ${title}`);
-  lines.push(`App-Version: ${__APP_VERSION__} (${__GIT_HASH__}) — ${__BUILD_DATE__}`);
+  lines.push(`Stand der App: ${appStateLabel()}`);
   lines.push(`Plattform: ${platform}`);
   if (info?.deviceModel) lines.push(`Gerät: ${info.deviceModel}`);
   lines.push(`Erstellt: ${clockTime(Date.now())}  (${new Date().toISOString()})`);
@@ -551,7 +552,7 @@ export function getTechInfo(): {
     // 658b: konkretes Handy-Modell (Hersteller + Modell) aus der nativen Hülle —
     // hilft bei gerätespezifischen Fehlern. Fehlt im Browser/auf älteren Hüllen.
     deviceModel: getShellInfo()?.deviceModel ?? null,
-    appVersion: `${__APP_VERSION__} (${__GIT_HASH__})`,
+    appVersion: appStateLabel(),
     platform: platformLabel(),
     // 799: Dauerhaft-Zusage + Belegung des Origin-Speichers — erste Frage bei
     // „meine Daten sind weg". Kennungsfrei (nur ja/nein + gerundete MB).
@@ -574,7 +575,7 @@ export function buildTechInfoBlock(): string {
     `Betriebssystem: ${ti.os}`,
     `Geräte-Typ: ${ti.deviceType === "mobile" ? "Handy" : "PC"}`,
     ...(ti.deviceModel ? [`Handy-Modell: ${ti.deviceModel}`] : []),
-    `App-Version: ${ti.appVersion}`,
+    `Stand der App: ${ti.appVersion}`,
     `Plattform: ${ti.platform}`,
     // 799: Speicher-Zusage + Belegung — erste Frage bei „meine Daten sind weg".
     `Speicher: ${storagePersistLine()}`,

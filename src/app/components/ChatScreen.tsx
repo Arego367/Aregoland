@@ -65,6 +65,7 @@ import { CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-cal
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
+import { appStateLabel } from "@/app/lib/app-state";
 import data from '@emoji-mart/data';
 import Picker from '@emoji-mart/react';
 type Message = StoredMessage;
@@ -2236,7 +2237,7 @@ export default function ChatScreen({
         body: JSON.stringify({
           message: lines.join('\n'),
           device_id: identity.deviceId,
-          version: `${__APP_VERSION__} (${__GIT_HASH__})`,
+          version: appStateLabel(),
           platform,
           locale: i18n.language || 'de',
           labels: ['triage', 'report', 'abuse', isMobile ? 'mobile' : 'desktop'],

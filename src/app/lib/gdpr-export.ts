@@ -21,6 +21,7 @@ import {
 } from "@/app/lib/chat-media";
 import { ZipWriter } from "@/app/lib/zip-writer";
 import { looksLikeZip, listZipEntries, readStoredEntry, type ZipEntry } from "@/app/lib/zip-reader";
+import { appStateLabel } from "@/app/lib/app-state";
 
 interface ExportCategory {
   category: string;
@@ -194,7 +195,7 @@ export function collectGdprExport(): GdprExportResult {
   const sanitized = sanitizeExport(raw);
   return {
     exportDate: new Date().toISOString(),
-    appVersion: typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "unknown",
+    appVersion: appStateLabel(),
     categories: sanitized,
   };
 }
@@ -894,4 +895,3 @@ export async function importGdprData(input: ArrayBuffer | Uint8Array): Promise<G
   };
 }
 
-declare const __APP_VERSION__: string;

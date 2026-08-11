@@ -28,6 +28,7 @@
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
+import { appStateLabel } from "@/app/lib/app-state";
 
 // Von vite.config.ts via `define` injiziert (siehe SettingsScreen/AppSecurityStatusBlock).
 declare const __BUILD_DATE__: string;
@@ -256,7 +257,7 @@ function buildCallText(entries: DiagEntry[]): string {
   // beim Lesen sofort klar ist, ob der Mitschnitt von einer alten App-Version kommt.
   lines.push(nativeFreshnessLine());
   lines.push("Aregoland — Anruf-Diagnose");
-  lines.push(`App-Version: ${__APP_VERSION__} (${__GIT_HASH__}) — ${__BUILD_DATE__}`);
+  lines.push(`Stand der App: ${appStateLabel()}`);
   lines.push(`Plattform: ${platform}`);
   if (info?.deviceModel) lines.push(`Gerät: ${info.deviceModel}`);
   lines.push(`Erstellt: ${clockTime(Date.now())}  (${new Date().toISOString()})`);

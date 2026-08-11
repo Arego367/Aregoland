@@ -20,6 +20,7 @@
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { getShellVersion } from "@/app/lib/desktop-updater";
+import { appStateLabel } from "@/app/lib/app-state";
 
 /** Art des Geräts — grob nach Betriebssystem, das reicht zum Unterscheiden. */
 export type DeviceKind = "android" | "ios" | "windows" | "macos" | "linux" | "unknown";
@@ -109,7 +110,7 @@ export async function detectAppVersion(): Promise<string> {
 /** Version des Web-Teils (Build-Konstante). Leer, wenn ohne Vite gebaut/getestet. */
 function webAppVersion(): string {
   try {
-    return typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "";
+    return appStateLabel();
   } catch {
     return "";
   }

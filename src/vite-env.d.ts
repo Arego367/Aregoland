@@ -15,7 +15,6 @@ interface ImportMeta {
 
 declare global {
   // Injected by vite.config.ts via `define`.
-  const __APP_VERSION__: string;
   const __GIT_HASH__: string;
 
   interface Window {

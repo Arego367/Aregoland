@@ -80,7 +80,6 @@ export default tseslint.config(
       globals: {
         ...globals.browser,
         ...globals.worker,
-        __APP_VERSION__: "readonly",
         __GIT_HASH__: "readonly",
       },
     },

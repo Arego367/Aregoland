@@ -15,7 +15,6 @@ import { completeLocale, type LocaleNode } from './src/i18n/locale-complete'
 // Konfiguration importierbar, damit eine Pruefung nachsehen kann, ob die
 // Plugins wirklich haengen (tests/i18n-lazy-locales.smoke.mjs).
 const projectDir = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
-const pkg = JSON.parse(readFileSync(path.join(projectDir, 'package.json'), 'utf-8'));
 
 /**
  * Vite plugin: answers DEV_SERVER_ROOT_PATH with the checkout this server serves
@@ -283,7 +282,12 @@ const buildDate = new Date(buildEpochMs).toLocaleString('de-DE', {
 
 export default defineConfig(({ command }) => ({
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    // __APP_VERSION__ ist mit Deckblatt 1003 entfallen: die Zahl kam aus
+    // package.json und wurde von jedem Android-Release mitgehoben — genau die
+    // Kopplung, die mit der getrennten Zählung je Fassung aufgelöst wurde.
+    // Danach hätte sie nie wieder gestanden. Der Stand der App ist der Commit
+    // plus das Bau-Datum (src/app/lib/app-state.ts), die Zahl der Hülle steht
+    // in versions.json.
     __GIT_HASH__: JSON.stringify(gitHash),
     __BUILD_COMMIT__: JSON.stringify(gitHashFull),
     __BUILD_DATE__: JSON.stringify(buildDate),
