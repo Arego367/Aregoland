@@ -22,7 +22,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import {
-  makeIdentity, signDirectory, signEudiRegister, signEudiUpgrade, signDirectorySearchQuery,
+  makeIdentity, signDirectory, signEudiRegister, signDirectorySearchQuery, online,
 } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
@@ -35,8 +35,21 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1056b: Identitäten VOR dem Server-Start — die Stufe kommt nicht mehr aus einer
+// Selbstauskunft, sondern aus der hand-geprüften Freischalt-Liste, die der Server
+// beim Start einliest.
+const adultA = await makeIdentity();
+const adultB = await makeIdentity();
+const teenC = await makeIdentity();
+const teenD = await makeIdentity();
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({
+      [adultA.id]: 18, [adultB.id]: 18, [teenC.id]: 16, [teenD.id]: 16,
+    }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -85,30 +98,29 @@ function ids(json) {
   return new Set((json?.profiles ?? []).map((p) => p.deviceId));
 }
 
-// Persona einrichten: user_auth-Zeile via /eudi/register, FSK setzen via
-// /fsk/eudi-upgrade, Verzeichnis-Eintrag via /directory — wie ein echtes
-// Erwachsenen-/Jugendlichen-Konto.
-async function setupPerson(identity, eudiHash, age, displayName) {
+// Persona einrichten: user_auth-Zeile via /eudi/register, Stufe per WS-Login aus
+// der Hand-Freischaltung, Verzeichnis-Eintrag via /directory — wie ein echtes
+// Erwachsenen-/Jugendlichen-Konto. Der WS-Login bleibt danach offen: /directory
+// prüft die Signatur gegen den live gebundenen Schlüssel (374).
+async function setupPerson(identity, eudiHash, erwarteteStufe, displayName) {
   const reg = await post('/eudi/register', await signEudiRegister(identity, eudiHash));
   assert(reg.status === 200, `setup ${displayName}: /eudi/register 200 (got ${reg.status})`);
-  const up = await post('/fsk/eudi-upgrade', await signEudiUpgrade(identity, age));
-  assert(up.status === 200, `setup ${displayName}: /fsk/eudi-upgrade 200 (got ${up.status})`);
+  sockets.push(await online(TEST_PORT, identity));
+  const who = await (await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`)).json();
+  assert(who?.fsk_stufe === erwarteteStufe,
+    `setup ${displayName}: FSK ${erwarteteStufe} aus Freischaltung (got ${who?.fsk_stufe})`);
   const dir = await post('/directory', await signDirectory(identity, { displayName }));
   assert(dir.status === 200, `setup ${displayName}: /directory 200 (got ${dir.status})`);
 }
 
 let failed = false;
+const sockets = [];
 try {
   await waitForReady();
   console.log('server ready');
 
-  const adultA = await makeIdentity();
-  const adultB = await makeIdentity();
-  const teenC = await makeIdentity();
-  const teenD = await makeIdentity();
-
-  await setupPerson(adultA, 'eudi-band-a', 20, 'Anna Schmidt');
-  await setupPerson(adultB, 'eudi-band-b', 30, 'Bernd Schmidt');
+  await setupPerson(adultA, 'eudi-band-a', 18, 'Anna Schmidt');
+  await setupPerson(adultB, 'eudi-band-b', 18, 'Bernd Schmidt');
   await setupPerson(teenC, 'eudi-band-c', 16, 'Clara Schmidt');
   await setupPerson(teenD, 'eudi-band-d', 16, 'David Schmidt');
 
@@ -184,6 +196,7 @@ try {
   console.error('\n' + (e?.message || e));
   for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
+  for (const ws of sockets) { try { ws.close(); } catch {} }
   child.kill('SIGKILL');
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}

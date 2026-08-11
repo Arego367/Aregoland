@@ -39,7 +39,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, signIdentityLink, signChildLink, signChildUnlink, signEudiUpgrade,
+  makeIdentity, signIdentityLink, signChildLink, signChildUnlink,
   signWhoamiQuery, signWsAuth, signRemoveGuardian, signAlIdChange, signDeviceConfirm,
 } from './test-child-identity.mjs';
 
@@ -55,15 +55,28 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
-const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
-  stdio: ['ignore', 'pipe', 'pipe'],
-});
 const childOutput = [];
-child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
-child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+let child = null;
 let childExit = null;
-child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
+// 1056b: Die FSK-Stufe kommt nicht mehr aus einer Selbstauskunft, sondern aus der
+// hand-geprüften Freischalt-Liste — und die liest der Server beim START ein. Der
+// Test startet ihn darum mehrfach neu (auf derselben Datenbank), genau wie es in
+// Produktion läuft: Eintrag in die Liste, Deploy, nächster Login des Kontos.
+function startServer(grants = null) {
+  childExit = null;
+  child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      ...(grants ? { AREGOLAND_ACCOUNT_FSK: JSON.stringify(grants) } : {}),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code, signal) => { childExit = { code, signal }; });
+}
+startServer();
 
 async function waitForReady(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
@@ -126,6 +139,8 @@ class Device {
     return this;
   }
   disconnect() { try { this.ws?.close(); } catch {} this.ws = null; }
+  /** Nach einem Server-Neustart erneut anmelden — gleiche Identität, gleiches Objekt. */
+  async reconnect() { this.disconnect(); return this.connect(0); }
   alIdMeldungen(childId) {
     return this.events.filter((e) => e.type === 'child_profile_self_edit' && e.child_id === childId);
   }
@@ -142,6 +157,22 @@ const EUDI_ERW = 'eudi-1046-erwachsen';
 
 let failed = false;
 const offen = [];
+
+/**
+ * Server mit einer geprüften Hand-Freischaltung neu starten und alle offenen
+ * Geräte erneut anmelden. Die Stufe greift beim Login (applyManualAccountFsk) —
+ * danach steht sie kontoweit in der Datenbank.
+ */
+async function neustartMitFreischaltung(grants) {
+  for (const d of offen) d.disconnect();
+  try { child.kill('SIGKILL'); } catch {}
+  await new Promise((r) => setTimeout(r, 300));
+  startServer(grants);
+  await waitForReady();
+  for (const d of offen) await d.reconnect();
+  await new Promise((r) => setTimeout(r, 200));
+}
+
 try {
   await waitForReady();
   console.log('server ready');
@@ -187,9 +218,8 @@ try {
 
   // ── 2) Das Alters-Tor: FSK 18 vom Zweitgerät löst ───────────────────────
   console.log('--- 2) FSK 18 vom Zweitgerät löst die Aufsicht ---');
-  const hoch = await post('/fsk/eudi-upgrade', await signEudiUpgrade(kind2, 18));
-  assertEq(hoch.status, 200, '2 Hochstufung angenommen');
-  assertEq(hoch.json?.detached, true, '2 die Loslösung greift (Alters-Tor ist zu)');
+  await neustartMitFreischaltung({ [kind2.id]: 18 });
+  assertEq(zeile(kind2.id).fsk, 18, '2 Hand-Freischaltung setzt FSK 18');
   assertEq(zeile(kind2.id).g1, null, '2 Zweitgerät-Zeile ohne Verwalter');
   assertEq(zeile(kind1.id).g1, null, '2 Erstgerät-Zeile ebenso');
   assertEq(zeile(kind1.id).g2, null, '2 auch der zweite Platz ist frei');
@@ -220,9 +250,8 @@ try {
   assertEq(zeile(kindS1.id).g1, verwalter.id, '2b nur die Erstgerät-Zeile trägt ihn');
   assertEq((await whoami(kindS2)).is_child, true, '2b das KONTO gilt trotzdem als verwaltet');
 
-  const hochSchief = await post('/fsk/eudi-upgrade', await signEudiUpgrade(kindS2, 18));
-  assertEq(hochSchief.status, 200, '2b Hochstufung vom Zweitgerät angenommen');
-  assertEq(hochSchief.json?.detached, true, '2b die Loslösung greift trotz schiefer Zeile');
+  await neustartMitFreischaltung({ [kindS2.id]: 18 });
+  assertEq(zeile(kindS2.id).fsk, 18, '2b Freischaltung greift auch am Zweitgerät');
   assertEq(zeile(kindS1.id).g1, null, '2b und räumt die Erstgerät-Zeile mit');
   assertEq((await whoami(kindS1)).is_child, false, '2b das Konto ist nicht mehr verwaltet');
 
@@ -268,7 +297,9 @@ try {
     '4 Kind C verknüpft');
   await post('/identity/link', await signIdentityLink(kindC2, EUDI_K3, { device_name: 'Kind-C-Tablet' }));
   const devKC2 = await new Device(kindC2).connect(12); offen.push(devKC2);
-  // Ab 12 bestimmt das Kind selbst (987) — Selbstauskunft der Testphase.
+  // Ab 12 bestimmt das Kind selbst (987). Die 12 wird hier direkt in die
+  // Datenbank geschrieben — der Test prüft die Verwalter-Logik, nicht den Weg,
+  // auf dem eine Stufe entsteht (1056b: das ist die Hand-Freischaltung).
   withDb((s) => s.prepare(`UPDATE user_auth SET fsk_stufe = 12 WHERE device_id IN (?, ?)`)
     .run(kindC1.id, kindC2.id));
   assertEq(zeile(kindC2.id).g1, verwalter.id, '4 Zweitgerät trägt den Verwalter');
@@ -296,10 +327,9 @@ try {
   assertEq((await whoami(erw1)).is_child, false, '6 kein Kind');
   assertEq(zeile(erw1.id).g1, null, '6 kein erfundener Verwalter auf der Zeile');
   assertEq(zeile(erw2.id).g1, null, '6 auch nicht auf dem Zweitgerät');
-  const erwHoch = await post('/fsk/eudi-upgrade', await signEudiUpgrade(erw2, 18));
-  assertEq(erwHoch.status, 200, '6 Hochstufung auf 18 geht durch');
-  assertEq(erwHoch.json?.changed, true, '6 und ändert etwas');
-  assertEq(erwHoch.json?.detached, false, '6 löst aber nichts — es gab nichts zu lösen');
+  await neustartMitFreischaltung({ [erw2.id]: 18 });
+  assertEq(zeile(erw2.id).fsk, 18, '6 Freischaltung auf 18 geht durch');
+  assertEq(zeile(erw1.id).g1, null, '6 löst aber nichts — es gab nichts zu lösen');
   assertEq((await whoami(erw1)).fsk_stufe, 18, '6 die Stufe steht kontoweit');
   assertEq((await whoami(erw1)).is_child, false, '6 und bleibt kein Kind');
 

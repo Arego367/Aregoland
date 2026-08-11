@@ -48,7 +48,7 @@ import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { setDeviceTrust } from "@/app/auth/device-trust";
-import { loadFsk, initFsk, saveFsk, type FskLevel, type FskStatus } from "@/app/auth/fsk";
+import { loadFsk, initFsk, saveFsk, clearAccountPendingCheck, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
@@ -1141,10 +1141,17 @@ export default function App() {
               saveChildCallsEnabled(data.calls_enabled);
             }
             const serverFsk: FskLevel = [0, 6, 12, 16, 18].includes(data.fsk_stufe) ? data.fsk_stufe : 0;
-            const localVerified = fsk?.verified ?? false;
             const updatedFsk: FskStatus = {
               level: serverFsk,
-              verified: localVerified || (serverFsk > 0 && !!fsk?.method),
+              // 1056b: `verified` kommt jetzt aus der SERVER-Stufe, nicht mehr aus
+              // dem lokalen Flag. Vorher stand hier `localVerified || …` — ein
+              // einmal lokal gesetztes „verifiziert" überlebte damit jeden Abgleich,
+              // auch wenn der Server das Konto längst auf 0 führt. Genau darauf
+              // baute die Selbstauskunft: die App setzte sich selbst auf
+              // verifiziert, und der Abgleich nahm es ihr nie wieder weg. Jetzt
+              // entscheidet der Server, die App spiegelt — inklusive einer alten
+              // App-Fassung, die ihre Stufe noch selbst schreibt.
+              verified: serverFsk > 0,
               verifiedAt: fsk?.verifiedAt ?? null,
               method: fsk?.method ?? null,
               // 605b: eudiHash MUSS erhalten bleiben — sonst verliert ein frisch
@@ -1155,7 +1162,11 @@ export default function App() {
             saveFsk(updatedFsk);
             setFskStatus(updatedFsk);
             // 441h: Server kennt das Konto schon als verifiziert → Onboarding weg.
-            if (updatedFsk.verified) setShowOnboarding(false);
+            // 1056b: Damit ist auch der Warte-Merker erledigt — das Konto wartet
+            // auf nichts mehr. Ohne dieses Abräumen zeigte ein später wieder
+            // gesperrtes Konto (Kind verliert seinen Verwalter) den Warte-Zustand,
+            // obwohl es nie durch Tür A kam.
+            if (updatedFsk.verified) { clearAccountPendingCheck(); setShowOnboarding(false); }
 
             // Aufgabe 280: guardian_1/2 sind sensibel und kommen nur noch gegen
             // Eigentümer-Nachweis. Der Kind-/Verwalter-Status wird ohnehin
@@ -3193,7 +3204,6 @@ export default function App() {
           onBack={goBackToReturnTo}
           notificationDeepLink={settingsDeepLink}
           onNotificationDeepLinkConsumed={() => setSettingsDeepLink(null)}
-          onFskUpdated={() => setFskStatus(loadFsk())}
           onOpenProfile={() => navigateTo("profile")}
           onOpenQRCode={() => navigateTo("qrcode")}
           onOpenHelp={openHelp}

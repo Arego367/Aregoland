@@ -1,0 +1,182 @@
+// Sicherheits-Regression Aufgabe 1056b/c — die FSK-Stufe ist keine Selbstauskunft.
+//
+// P1 (Aras, Deckblatt 1041): „Jedes Konto beginnt im sichersten Zustand, mehr gibt
+// es nur gegen Nachweis." Ein Konto kann seine Stufe darum nicht mehr selbst
+// setzen — weder über die App-Oberfläche noch an ihr vorbei per direktem Aufruf.
+//
+// Dieser Test ersetzt `fsk-eudi-upgrade-auth.smoke.mjs`. Der prüfte, dass die
+// Selbstauskunft wenigstens SIGNIERT ist (Aufgabe 284: nur der Kontoinhaber darf
+// sich selbst hochstufen). Diese Hürde ist jetzt gegenstandslos: der Endpunkt
+// existiert nicht mehr, weil auch der Kontoinhaber sein Alter nicht mehr
+// behaupten darf. Was der alte Test absicherte — „ein Fremder kann ein Konto
+// nicht auf 18 heben und die Eltern-Aufsicht abwerfen" — steht hier weiter drin,
+// nur schärfer: es geht jetzt für NIEMANDEN mehr, auch nicht für den Inhaber.
+//
+// Geprüft wird:
+//   1. POST /fsk/eudi-upgrade existiert nicht mehr                      → 404.
+//   2. Der WS-Login BEHAUPTET eine Stufe (fsk_stufe: 18)                → wirkungslos.
+//      Das war das eigentliche Loch: der Login schrieb `MAX(gemeldet, Konto)`,
+//      und zwar BEVOR die Eigentümer-Signatur geprüft war. Wer eine fremde
+//      Aregoland-ID kannte, hob jedes Konto ohne Schlüssel auf FSK 18 — bei
+//      einem Kind riss das zusätzlich die serverseitige Kind-Erkennung auf.
+//   3. Der Verwalter-Weg funktioniert weiter (0 ↔ 6) und bleibt bei 12 dicht.
+//   4. Die Hand-Freischaltung (AREGOLAND_ACCOUNT_FSK) setzt die Stufe, und bei
+//      18 löst sie die Verwalter-Aufsicht wie früher automatisch (555c).
+//
+// Lauf: node signaling-server/fsk-no-self-declaration.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from './websocket-client.js';
+import {
+  makeChildIdentity, signChildLink, signWhoamiQuery, signGuardianSettingUpdate, online,
+} from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-fsk-no-self-declaration-smoke.db';
+const TEST_PORT = '30803';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+// Die Identitäten entstehen VOR dem Server-Start: ihre Aregoland-IDs sind
+// Fingerabdrücke frisch erzeugter Schlüssel und müssen in die Freischalt-Liste,
+// die der Server beim Start einliest. `erwachsen` steht drin (18), das Kind
+// bewusst nicht — sonst könnte Schritt 3 nicht zeigen, dass ein nicht
+// freigeschaltetes Konto auf 0 bleibt.
+const kind = await makeChildIdentity();
+const erwachsen = await makeChildIdentity();
+const verwalter = await makeChildIdentity();
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [erwachsen.id]: 18 }),
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+let childExit = null;
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function whoami(id, signer) {
+  const q = signer ? await signWhoamiQuery(signer) : '';
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${q}`);
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+/** Meldet ein Gerät per WS an und BEHAUPTET dabei `fsk`. Gibt die Verbindung zurück. */
+async function loginClaiming(deviceId, fsk) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
+  ws.send(JSON.stringify({ type: 'auth', deviceId, fsk_stufe: fsk }));
+  await new Promise((r) => setTimeout(r, 250));
+  return ws;
+}
+
+let failed = false;
+const sockets = [];
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  // Der Verwalter muss online sein: seine Signatur wird gegen den live im
+  // WS-Login bewiesenen Schlüssel geprüft (374), der Server hält keinen Vorrat.
+  sockets.push(await online(TEST_PORT, verwalter));
+
+  // Vorbereitung: Verwalter sauber (vom Kind signiert) verknüpfen → FSK 0.
+  const link = await post('/child-link', await signChildLink(kind, verwalter.id));
+  assertEq(link.status, 200, '0 Vorbereitung: Verwalter verknüpft');
+  const linked = await whoami(kind.id, kind);
+  assertEq(linked.json?.guardian_1, verwalter.id, '0 Verwalter gesetzt');
+  assertEq(linked.json?.fsk_stufe, 0, '0 Kind startet auf FSK 0');
+
+  // 1) Der Selbstauskunfts-Endpunkt ist weg. Auch ein perfekt signierter Aufruf
+  //    findet nichts mehr — es gibt keine Stelle, die eine behauptete Zahl nimmt.
+  const gone = await post('/fsk/eudi-upgrade', { device_id: kind.id, verified_age: 18 });
+  assertEq(gone.status, 404, '1 /fsk/eudi-upgrade ist entfernt');
+
+  // 2) Das eigentliche Loch: die im Login behauptete Stufe. Ein Fremder braucht
+  //    dafür nur die Aregoland-ID des Opfers — keinen Schlüssel, keine Signatur.
+  sockets.push(await loginClaiming(kind.id, 18));
+  const nachAngriff = await whoami(kind.id, kind);
+  assertEq(nachAngriff.json?.fsk_stufe, 0, '2 behauptete FSK 18 wirkungslos');
+  assertEq(nachAngriff.json?.guardian_1, verwalter.id, '2 Verwalter unverändert (keine Loslösung)');
+
+  // Auch ein unverknüpftes Konto hebt sich so nicht an.
+  sockets.push(await loginClaiming(erwachsen.id, 0));
+  // (erwachsen steht in der Freischalt-Liste — der Login setzt darum gleich 18,
+  //  das ist Schritt 4. Für den Selbst-Test nimmt Schritt 2 das Kind.)
+
+  // 3) Der Verwalter-Weg bleibt: 0 → 6 geht, 12 wird abgelehnt (nur EUDI/Hand).
+  const auf6 = await post('/child-settings/update',
+    await signGuardianSettingUpdate(verwalter, kind.id, 'fsk', { fsk_level: 6 }));
+  assertEq(auf6.status, 200, '3 Verwalter setzt FSK 6');
+  assertEq((await whoami(kind.id, kind)).json?.fsk_stufe, 6, '3 Kind steht auf 6');
+
+  const auf12 = await post('/child-settings/update',
+    await signGuardianSettingUpdate(verwalter, kind.id, 'fsk', { fsk_level: 12 }));
+  assertEq(auf12.status, 400, '3 Verwalter darf 12 nicht setzen');
+  assertEq(auf12.json?.error, 'fsk_level_invalid', '3 Fehlercode fsk_level_invalid');
+  assertEq((await whoami(kind.id, kind)).json?.fsk_stufe, 6, '3 Kind bleibt auf 6');
+
+  // 4) Hand-Freischaltung: `erwachsen` steht auf 18 in der geprüften Liste und
+  //    hat sich oben angemeldet. Die Stufe greift beim Login.
+  assertEq((await whoami(erwachsen.id, erwachsen)).json?.fsk_stufe, 18,
+    '4 Hand-Freischaltung setzt FSK 18');
+
+  //    Und sie löst bei 18 die Verwalter-Aufsicht — wie früher der EUDI-Weg (555c).
+  //    Dafür das Kind nachträglich freischalten geht nicht (Liste ist beim Start
+  //    fest); stattdessen prüfen wir die Loslösung an einem Konto, das beides hat:
+  //    wir hängen `erwachsen` an einen Verwalter und melden es erneut an.
+  const relink = await post('/child-link', await signChildLink(erwachsen, verwalter.id));
+  assertEq(relink.status, 200, '4 Vorbereitung: erwachsen bekommt Verwalter');
+  // Der /child-link setzt die Stufe kontoweit auf 0 zurück (13710) — genau der
+  // Zustand, in dem die Hand-Freischaltung beim nächsten Login greifen muss.
+  assertEq((await whoami(erwachsen.id, erwachsen)).json?.fsk_stufe, 0, '4 nach Verknüpfung wieder 0');
+
+  sockets.push(await loginClaiming(erwachsen.id, 0));
+  const geloest = await whoami(erwachsen.id, erwachsen);
+  assertEq(geloest.json?.fsk_stufe, 18, '4 Hand-Freischaltung greift erneut');
+  assertEq(geloest.json?.guardian_1, null, '4 Verwalter-Verknüpfung automatisch gelöst');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  for (const ws of sockets) { try { ws.close(); } catch {} }
+  child.kill('SIGKILL');
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

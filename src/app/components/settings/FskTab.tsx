@@ -1,10 +1,8 @@
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { Shield, ShieldCheck, Check, KeyRound, Info } from "lucide-react";
-import { loadIdentity } from "@/app/auth/identity";
 import { loadFsk } from "@/app/auth/fsk";
 import { registerEudiHash, getEudiHash, generateEudiHashCandidate } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
-import { upgradeFskViaEudi } from "@/app/lib/fsk-actions";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import StatusCard from "../StatusCard";
@@ -13,12 +11,10 @@ import GuardianLockNotice from "../GuardianLockNotice";
 import HelpLink from "../HelpLink";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
-import ChoicePills from "../ChoicePills";
 
 interface FskTabProps {
   onBack: () => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
-  onFskUpdated?: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -26,21 +22,13 @@ interface FskTabProps {
   onOpenSearch: () => void;
 }
 
-export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FskTabProps) {
-  const [fskSelectedLevel, setFskSelectedLevel] = useState<0 | 6 | 12 | 16 | 18 | null>(null);
+export default function FskTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenSearch }: FskTabProps) {
   // Struktur A: Akkordeon — nur eine Karte gleichzeitig offen (wie Menschen).
   const [openSection, setOpenSection] = useState<"overview" | "eudi" | null>(null);
   const toggleSection = (key: "overview" | "eudi") =>
     setOpenSection((cur) => (cur === key ? null : key));
-  const [verifying, setVerifying] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [currentEudiHash, setCurrentEudiHash] = useState<string | null>(() => getEudiHash());
-  // Ergebnis der EUDI-Verifizierung als kanonische Hinweis-Box (Struktur A,
-  // Aufgabe 510c) — ersetzt den früheren per document.createElement gebauten
-  // Toast. accent = Server bestätigt, warning = lokal gesetzt (Server holt nach).
-  const [verifyResult, setVerifyResult] = useState<{ tone: "accent" | "warning"; text: string } | null>(null);
-
-  const identity = useMemo(() => loadIdentity(), []);
 
   const fsk = loadFsk();
   // 434d: FSK-Stufen-Punkte sind eine inhaltliche Ampel (Alters-Schwere) und
@@ -76,17 +64,19 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
           />
 
           {/* 989: Steht die Stufe vom Verwalter (FSK 0/6, method „parent"), sagt
-              das der Hinweis samt Namen. Bewusst OHNE Sperre: der eigene Weg
-              nach oben (EUDI) bleibt offen — der Verwalter justiert nur 0↔6,
-              ab FSK 12 hat er ohnehin nichts mehr zu sagen (694/987). */}
+              das der Hinweis samt Namen. Der Verwalter justiert nur 0↔6; ab
+              FSK 12 hat er nichts mehr zu sagen (694/987). 1056b: einen eigenen
+              Weg nach oben gibt es hier nicht mehr — höhere Stufen setzen wir
+              nach geprüftem Nachweis. */}
           <GuardianLockNotice kategorie="fsk" />
 
-          {/* Testphase-Hinweis (555a/555d): die freie FSK-Wahl ist jetzt gewollt
-              und normal — kein Mangel. Der echte EUDI-Bind kommt erst zum Live-
-              Gang. Prominent oben, kanonische Hinweis-Box (info). */}
+          {/* 1056b: Hier stand der Testphasen-Hinweis „du kannst deine Stufe frei
+              wählen". Das stimmt nicht mehr — die Selbstwahl ist weg (P1). An
+              seiner Stelle steht jetzt, wer die Stufe setzt und wie man an eine
+              höhere kommt. */}
           <NoticeBox tone="info" icon={<Info size={20} aria-hidden="true" />}>
-            <p className="font-semibold">{t('settings.fskTestphaseTitle')}</p>
-            <p className="mt-1">{t('settings.fskTestphaseText')}</p>
+            <p className="font-semibold">{t('settings.fskWhoSetsTitle')}</p>
+            <p className="mt-1">{t('settings.fskWhoSetsText')}</p>
           </NoticeBox>
 
           {/* Stufen-Übersicht — als aufklappbare Karte (Struktur A). */}
@@ -117,19 +107,18 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
 
           {/* Hier stand „Warum ist eine Verifizierung noetig?" als dauerhafte
               Box. Das ist Erklaerung, kein geltender Zustand — sie steht jetzt
-              in der Anleitung, der Hilfe-Verweis unten zeigt darauf (0.1.12).
-              Der Testphasen-Hinweis oben bleibt: der gilt gerade. */}
+              in der Anleitung, der Hilfe-Verweis unten zeigt darauf (0.1.12). */}
 
-          {/* EUDI-Verifizierung — aufklappbare Karte (Struktur A, Aufgabe 510c). */}
+          {/* Konto-Anker — aufklappbare Karte (Struktur A, Aufgabe 510c). */}
           <CollapsibleSection
             variant="card"
-            title={t('settings.fskEudiVerifyTitle')}
+            title={t('settings.fskAnchorTitle')}
             leading={<SectionTile icon={ShieldCheck} tone="blue" />}
             isOpen={openSection === 'eudi'}
             onToggle={() => toggleSection('eudi')}
           >
             <div className="p-3 space-y-3">
-              <p className="text-xs text-fg-muted">{t('settings.fskEudiVerifyDesc')}</p>
+              <p className="text-xs text-fg-muted">{t('settings.fskAnchorDesc')}</p>
 
               {currentEudiHash ? (
                 <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
@@ -138,7 +127,7 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                 </NoticeBox>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-xs text-fg-muted">{t('settings.fskEudiHashGenerateIntro')}</p>
+                  <p className="text-xs text-fg-muted">{t('settings.fskAnchorGenerateIntro')}</p>
                   <Button
                     variant="secondary"
                     block
@@ -167,77 +156,16 @@ export default function FskTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQ
                 </div>
               )}
 
-              {currentEudiHash && (
-                <div className="space-y-3">
-                  <div>
-                    <p className="text-xs text-fg-muted mb-2">{t('settings.fskEudiSelectLevel')}</p>
-                    <ChoicePills
-                      ariaLabel={t('settings.fskEudiSelectLevel')}
-                      options={[
-                        { value: '6', label: 'FSK 6' },
-                        { value: '12', label: 'FSK 12' },
-                        { value: '16', label: 'FSK 16' },
-                        { value: '18', label: 'FSK 18' },
-                      ]}
-                      value={String(fskSelectedLevel ?? fsk?.level ?? 6)}
-                      onChange={(v) => setFskSelectedLevel(Number(v) as 6 | 12 | 16 | 18)}
-                    />
-                  </div>
-
-                  <Button
-                    onClick={async () => {
-                      if (verifying) return;
-                      const hash = currentEudiHash;
-                      if (!hash) return;
-                      const level = (fskSelectedLevel ?? fsk?.level ?? 6) as 6 | 12 | 16 | 18;
-                      setVerifying(true);
-                      setVerifyResult(null);
-                      // 611j: Liegt der EUDI-Hash lokal, aber kam die Server-
-                      // Registrierung (Konto-Anker) nie an, heilt das spätere
-                      // FSK-Upgrade den Anker NICHT — "Bestätigen" zeigt grün,
-                      // ohne dass ein Anker existiert (stille Falle). Darum den
-                      // Hash hier vor dem Upgrade einmal anbieten. Idempotent:
-                      // ist der Anker schon da, ändert sich nichts.
-                      await registerEudiHash(hash);
-                      // Gemeinsame Kern-Aktion (441h): signiert den Eigentümer-
-                      // Nachweis (`<id>eudi_upgrade<level><ts>`, Aufgabe 284), meldet
-                      // die Stufe an /fsk/eudi-upgrade und schreibt den verifizierten
-                      // FSK-Status. serverOk=false → lokal gesetzt, Server holt nach.
-                      let serverOk = false;
-                      if (identity) {
-                        ({ serverOk } = await upgradeFskViaEudi(identity, level, hash));
-                      }
-                      onFskUpdated?.();
-                      setVerifyResult({
-                        tone: serverOk ? 'accent' : 'warning',
-                        text: serverOk
-                          ? t('settings.fskEudiVerifySuccess', { level })
-                          : t('settings.fskEudiVerifyOfflineNote', { level }),
-                      });
-                      setVerifying(false);
-                    }}
-                    disabled={verifying}
-                    block
-                  >
-                    <ShieldCheck size={18} aria-hidden="true" />
-                    {verifying ? t('common.loading') : t('settings.fskEudiVerifyBtn')}
-                  </Button>
-
-                  {verifyResult && (
-                    <NoticeBox
-                      tone={verifyResult.tone}
-                      icon={verifyResult.tone === 'accent'
-                        ? <Check size={16} aria-hidden="true" />
-                        : <Shield size={16} aria-hidden="true" />}
-                    >
-                      {verifyResult.text}
-                    </NoticeBox>
-                  )}
-                </div>
-              )}
+              {/* 1056b: Hier standen die Stufen-Pillen (FSK 6/12/16/18) und der
+                  Knopf „Bestätigen", der die gewählte Stufe an
+                  `/fsk/eudi-upgrade` meldete. Beides ist weg — ein Konto stuft
+                  sich nicht mehr selbst ein (P1), und der Endpunkt existiert
+                  nicht mehr. Der Anker darüber bleibt: er ist der Konto-
+                  Treffpunkt für Gerätekopplung, Wiederherstellung und
+                  Sperrbildschirm, kein Alters-Nachweis. */}
 
               <p className="text-xs text-fg-muted text-center">
-                {t('settings.fskEudiVerifyHint')}
+                {t('settings.fskAnchorHint')}
               </p>
             </div>
           </CollapsibleSection>

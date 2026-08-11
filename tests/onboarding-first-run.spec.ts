@@ -17,9 +17,16 @@ import { stableBoundingBox } from './stable-box';
  *    merkt es selbst nie — bei IHM steht sein Name nirgends im Weg.
  *
  * 2. DIE TÜR LOG. Sie hieß „Mit EUDI bestätigen" / „Dein Alter mit der EU-Wallet
- *    bestätigen". Wer keine EU-Wallet hat (in der Testphase: niemand), liest da
- *    eine Voraussetzung, die er nicht erfüllen kann — dabei gibt man das Alter
- *    dahinter schlicht selbst an. Ein Fremder bleibt an dieser Tür stehen.
+ *    bestätigen". Wer keine EU-Wallet hat (heute: niemand), liest da eine
+ *    Voraussetzung, die er nicht erfüllen kann. Ein Fremder bleibt an dieser Tür
+ *    stehen. Sie heißt darum „Eigenes Konto einrichten" und sagt darunter, was
+ *    wirklich passiert.
+ *
+ * 3. SEIT 1056b endet die Tür NICHT mehr in der fertigen App. Ein Konto stuft
+ *    sich nicht mehr selbst ein (P1) — es steht nach dem Anlegen auf FSK 0 und
+ *    wartet auf unsere Alters-Prüfung. Der Warte-Zustand ist Teil des Weges und
+ *    wird hier mitgeprüft: ohne ihn liefe die Tür ins Leere und der Mensch
+ *    landete beim nächsten Start wieder in der Tür-Auswahl.
  *
  * Geprüft wird der ECHTE Weg über die echte App (keine nachgebaute Oberfläche),
  * mit frischem Profil je Test — sonst prüfte der Test einen Zustand, den nur er
@@ -27,7 +34,7 @@ import { stableBoundingBox } from './stable-box';
  *
  * Gegenprobe vor dem Eintragen ins Gate (Quelltext gebrochen, jedes Mal wie
  * erwartet rot, zurückgebaut wieder grün):
- *   • `setOwnDisplayName(ownName)` aus `verifyEudi` entfernt (= der Zustand vor
+ *   • `setOwnDisplayName(ownName)` aus `createAccount` entfernt (= der Zustand vor
  *     896) → „Anzeigename ist die Geräte-ID" rot.
  *   • Das `!ownName.trim()`-Gate am Bestätigen-Knopf entfernt → „ohne Namen geht
  *     es nicht weiter" rot.
@@ -35,8 +42,8 @@ import { stableBoundingBox } from './stable-box';
  *     anderen zwei gehen durch dieselbe Tür — der Titel ist ihr Einstieg).
  *
  * Ohne WebRTC und ohne Anmeldung → schnell und deterministisch. Die 404 des
- * Dev-Servers auf `/whoami` sind hier folgenlos: das Konto wird lokal gesetzt und
- * die Stufe später nachgeholt (`doorEudiOffline`).
+ * Dev-Servers auf `/whoami` sind hier folgenlos: das Konto entsteht lokal, die
+ * Stufe kommt ohnehin erst vom Server.
  */
 
 /** Bis zum Türen-Bild: warten, Datenschutz lesen-und-zustimmen, weiter. */
@@ -60,17 +67,19 @@ test.describe('Erst-Start von außen', () => {
     expect(titel.toLowerCase()).not.toContain('eudi');
     expect(titel.toLowerCase()).not.toContain('wallet');
 
-    // Die Erklärung darunter muss sagen, was WIRKLICH passiert (Alter selbst
-    // angeben), nicht was irgendwann kommt.
+    // Die Erklärung darunter muss sagen, was WIRKLICH passiert: Name eintragen,
+    // Konto entsteht, Alter prüfen wir danach. Nicht „gib dein Alter selbst an"
+    // (das war der Stand vor 1056b) und nicht „hol dir erst eine Wallet".
     const kachel = page.locator('button', { hasText: 'Eigenes Konto einrichten' }).first();
-    await expect(kachel).toContainText('selbst');
+    await expect(kachel).toContainText('Namen');
+    await expect(kachel).toContainText('Alter');
   });
 
   test('ohne Namen geht es nicht weiter', async ({ page }) => {
     await throughConsentGate(page);
     await page.getByText('Eigenes Konto einrichten').first().click();
 
-    const bestaetigen = page.getByRole('button', { name: 'Alter bestätigen' });
+    const bestaetigen = page.getByRole('button', { name: 'Konto anlegen' });
     await expect(bestaetigen).toBeDisabled();
 
     const feld = page.locator('#onboarding-name');
@@ -88,7 +97,7 @@ test.describe('Erst-Start von außen', () => {
     await throughConsentGate(page);
     await page.getByText('Eigenes Konto einrichten').first().click();
     await page.locator('#onboarding-name').fill('Fremder Tester');
-    await page.getByRole('button', { name: 'Alter bestätigen' }).click();
+    await page.getByRole('button', { name: 'Konto anlegen' }).click();
 
     // Der Anzeigename ist das, was jeder Kontakt von diesem Menschen sieht.
     await expect
@@ -105,5 +114,36 @@ test.describe('Erst-Start von außen', () => {
       return id.displayName === id.deviceId;
     });
     expect(istGeraeteId, 'Anzeigename ist die Geräte-ID — genau der Befund aus Ticket #89').toBe(false);
+  });
+
+  test('das Konto wartet danach sichtbar auf die Alters-Prüfung (1056b)', async ({ page }) => {
+    await throughConsentGate(page);
+    await page.getByText('Eigenes Konto einrichten').first().click();
+    await page.locator('#onboarding-name').fill('Fremder Tester');
+    await page.getByRole('button', { name: 'Konto anlegen' }).click();
+
+    // Der Warte-Zustand muss erscheinen — sonst landet der Mensch in einer Tür,
+    // die nirgendwo hinführt (verified bleibt false, bis wir freischalten).
+    await expect(page.getByText('Dein Konto steht')).toBeVisible({ timeout: 15_000 });
+
+    // Und er muss die Nummer nennen, die der Mensch uns beim Nachweis sagt.
+    // Ohne Server-Kontakt (Dev-Server) ist das die Aregoland-ID.
+    const zeigtKennung = await page.evaluate(() => {
+      const id = JSON.parse(localStorage.getItem('aregoland_identity') || '{}');
+      const al = localStorage.getItem('aregoland_al_id');
+      const gesucht = al || id.deviceId;
+      return !!gesucht && document.body.innerText.includes(gesucht);
+    });
+    expect(zeigtKennung, 'Der Warte-Zustand nennt keine Kennung — dann weiß niemand, wen er freischalten soll').toBe(true);
+
+    // Das Konto darf dabei NICHT als bestätigt gelten (P1: kein Selbst-Einstufen).
+    const fsk = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_fsk') || '{}'));
+    expect(fsk.level, 'Tür A hat eine Stufe gesetzt — Selbstauskunft ist weg').toBe(0);
+    expect(fsk.verified, 'Tür A hat das Konto selbst bestätigt — genau das darf sie nicht').not.toBe(true);
+
+    // Neustart: wieder der Warte-Zustand, nicht erneut die Tür-Auswahl (sonst
+    // legte der Mensch sein Konto ein zweites Mal an).
+    await page.reload();
+    await expect(page.getByText('Dein Konto steht')).toBeVisible({ timeout: 15_000 });
   });
 });

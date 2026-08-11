@@ -5,12 +5,16 @@
  * App ist von Anfang an dicht. Ohne Verifizierung sind soziale Features (Chats,
  * Spaces, Kontakte, World) gesperrt.
  *
- * Hochstufung (Aufgabe 369):
- *  - FSK 0 / 6: Der Verwalter wählt für sein Kind 0 oder 6 — OHNE EUDI
- *    (`applyGuardianFsk`, ausgelöst im FamilyTab). EUDI gibt es für Kinder noch
- *    nicht; 0 → 6 ist ein kleiner, ungefährlicher Schritt.
- *  - FSK 12 / 16 / 18: bleiben EUDI-pflichtig (Erwachsene über die EUDI-Karte,
- *    `applyAccountFsk`). Heute Mock-Hash, später echtes EUDI Wallet.
+ * Hochstufung (Aufgabe 369, neu gefasst mit 1056b):
+ *  - FSK 0 / 6: Der Verwalter wählt für sein Kind 0 oder 6 (`applyGuardianFsk`,
+ *    ausgelöst im FamilyTab). 0 → 6 ist ein kleiner, ungefährlicher Schritt.
+ *  - FSK 12 / 16 / 18: setzen WIR, nach geprüftem Nachweis. Der Mensch zeigt ihn
+ *    uns, er gibt ihn nicht ab — gespeichert wird nur die Stufe (S2, R6). Der
+ *    Server trägt sie ein und schickt sie ans Gerät (`applyAccountFsk`).
+ *
+ * KEIN Konto stuft sich selbst ein (P1). Die App hat dafür kein Bedienelement
+ * mehr, und der Server nimmt keine vom Gerät gemeldete Stufe entgegen — sie
+ * kommt über `/whoami`, `auth_ok` und `account_fsk_synced` herein, nie hinaus.
  */
 
 export type FskLevel = 0 | 6 | 12 | 16 | 18;
@@ -24,6 +28,38 @@ export interface FskStatus {
 }
 
 const STORAGE_KEY = "aregoland_fsk";
+
+/**
+ * 1056b — Merker „Konto steht, wartet auf die Alters-Prüfung".
+ *
+ * Tür A des Onboardings legt nur noch das Konto an; die Stufe setzen wir danach
+ * von Hand nach geprüftem Nachweis. Bis dahin bleibt `verified` false, und ohne
+ * diesen Merker landete der Mensch bei jedem Start wieder in der Tür-Auswahl und
+ * legte sein Konto ein zweites Mal an. Mit ihm öffnet das Onboarding direkt im
+ * Warte-Zustand.
+ *
+ * Rein lokal. Überlebt „Lokal löschen" (die Identität bleibt dort ja auch stehen,
+ * siehe account-deletion.ts) und fällt mit dem Konto-Reset weg.
+ */
+const PENDING_CHECK_KEY = "aregoland_account_pending_check";
+
+export function isAccountPendingCheck(): boolean {
+  try { return localStorage.getItem(PENDING_CHECK_KEY) === "1"; } catch { return false; }
+}
+
+export function markAccountPendingCheck(): void {
+  try { localStorage.setItem(PENDING_CHECK_KEY, "1"); } catch { /* Quota — dann eben ohne Merker */ }
+}
+
+/**
+ * Merker abräumen, sobald das Konto eine Stufe hat. Muss laufen, sobald `verified`
+ * wahr wird — sonst zeigte ein später wieder gesperrtes Konto (z.B. ein Kind, das
+ * seinen Verwalter verliert, {@link relockAfterGuardianLoss}) den Warte-Zustand,
+ * obwohl es nie durch Tür A kam und auf nichts von uns wartet.
+ */
+export function clearAccountPendingCheck(): void {
+  try { localStorage.removeItem(PENDING_CHECK_KEY); } catch { /* nichts zu tun */ }
+}
 
 /** Erstellt den initialen FSK-Status (FSK 0, nicht verifiziert). */
 export function initFsk(): FskStatus {
@@ -56,8 +92,9 @@ export function saveFsk(fsk: FskStatus): void {
 
 /**
  * Aufgabe 36: Wendet einen kontoweit synchronisierten FSK-Wert an (nur Hochstufung).
- * Wird vom `account_fsk_synced`-Push eines anderen Geraets desselben Kontos
- * aufgerufen. Bestehende Felder (verifiedAt, method, eudiHash) bleiben erhalten.
+ * Wird vom `account_fsk_synced`-Push des Servers aufgerufen — ausgelöst von einer
+ * Hand-Freischaltung oder einem anderen Geraet desselben Kontos. Bestehende
+ * Felder (verifiedAt, method, eudiHash) bleiben erhalten.
  * Gibt true zurueck, wenn sich der lokale Wert geaendert hat.
  */
 export function applyAccountFsk(level: number): boolean {
@@ -126,11 +163,11 @@ export function isGuardianFskLocked(current: FskStatus | null): boolean {
 }
 
 /**
- * Aufgabe 369: Der Verwalter setzt FSK 0 oder 6 fürs Kind — OHNE EUDI. Wird beim
- * Kind angewendet, sobald die (Ende-zu-Ende verschlüsselte) Verwalter-Einstellung
- * der Kategorie `fsk` ankommt (siehe guardian-settings.ts). FSK 6 entsperrt die
+ * Aufgabe 369: Der Verwalter setzt FSK 0 oder 6 fürs Kind. Wird beim Kind
+ * angewendet, sobald die (Ende-zu-Ende verschlüsselte) Verwalter-Einstellung der
+ * Kategorie `fsk` ankommt (siehe guardian-settings.ts). FSK 6 entsperrt die
  * sozialen Bereiche (verified, method "parent"); FSK 0 ist der dichte Default.
- * Höhere Stufen (12/16/18) laufen ausschließlich über EUDI (applyAccountFsk).
+ * Höhere Stufen (12/16/18) setzen wir nach geprüftem Nachweis (applyAccountFsk).
  */
 export function applyGuardianFsk(level: 0 | 6): FskStatus {
   const current = loadFsk();

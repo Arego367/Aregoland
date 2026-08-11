@@ -1,11 +1,15 @@
 // Smoke-Test Aufgabe 36 — FSK-Synchronisation über Geräte desselben Kontos.
 //
 // Aufbau: zwei Geräte (A, B) mit eigenen Aregoland-IDs, verknüpft unter EINEM
-// EUDI-Hash. Beide WS-online. A stuft via /fsk/eudi-upgrade hoch.
+// EUDI-Hash. Die Stufe kommt seit 1056b NICHT mehr vom Gerät: A steht in der
+// hand-geprüften Freischalt-Liste (AREGOLAND_ACCOUNT_FSK) und bekommt seine
+// Stufe beim Login.
 // Erwartung:
 //   1) B erhält live einen `account_fsk_synced`-Push mit der neuen Stufe.
 //   2) /whoami/A und /whoami/B melden beide die neue Stufe (DB-Verteilung).
 //   3) Reconnect von B mit veralteter (niedriger) Stufe darf nicht herabstufen.
+//   4) 1056b: Ein Gerät, das im Login eine Stufe BEHAUPTET, bekommt sie nicht —
+//      weder nach oben (Angriff) noch nach unten (veraltetes Gerät).
 //
 // Lauf: node signaling-server/fsk-multidevice.smoke.mjs
 
@@ -14,7 +18,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, signEudiUpgrade, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-multidevice-smoke.db';
@@ -27,8 +31,20 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1056b: Die Identitäten entstehen VOR dem Server-Start — ihre Aregoland-IDs
+// sind Fingerabdrücke frisch erzeugter Schlüssel und müssen in die
+// Freischalt-Liste, die der Server beim Start einliest. Nur A steht drin; B holt
+// sich die Stufe über die kontoweite Verteilung.
+const aIdentity = await makeIdentity();
+const bIdentity = await makeIdentity();
+const A = aIdentity.id;
+const B = bIdentity.id;
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [A]: 16 }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -71,6 +87,8 @@ async function whoamiFsk(id) {
 
 class Device {
   constructor(id) { this.id = id; this.events = []; this.ws = null; }
+  // `fsk` ist die vom Gerät BEHAUPTETE Stufe. Der Server ignoriert sie seit
+  // 1056b — das Feld bleibt hier drin, damit genau das geprüft werden kann.
   async connect(fsk) {
     this.ws = new WebSocket(WS_URL);
     await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
@@ -88,34 +106,21 @@ try {
   await waitForReady();
   console.log('server ready');
 
-  // A ist das hochstufende Gerät und muss die /fsk/eudi-upgrade-Anfrage
-  // signieren (Aufgabe 284). Beide Geräte müssen ihre eigene /identity/link-
-  // Verknüpfung signieren (Aufgabe 289) — daher echte selbst-zertifizierende
-  // Identitäten, deren Fingerabdruck die Aregoland-ID ist.
-  const aIdentity = await makeIdentity();
-  const bIdentity = await makeIdentity();
-  const A = aIdentity.id;
-  const B = bIdentity.id;
-
-  // Beide Geräte unter denselben EUDI-Hash verknüpfen (jedes signiert selbst).
+  // Beide Geräte unter denselben EUDI-Hash verknüpfen (jedes signiert selbst,
+  // Aufgabe 289 — daher echte selbst-zertifizierende Identitäten oben).
   const linkA = await post('/identity/link', await signIdentityLink(aIdentity, EUDI, { device_name: 'Gerät A' }));
   assertEq(linkA.status, 200, 'link A status');
   const linkB = await post('/identity/link', await signIdentityLink(bIdentity, EUDI, { device_name: 'Gerät B' }));
   assertEq(linkB.status, 200, 'link B status');
 
-  // Beide online, beide auf FSK 6.
-  const devA = new Device(A); await devA.connect(6);
+  // B geht zuerst online und BEHAUPTET dabei FSK 6. Es steht nicht in der
+  // Freischalt-Liste — also bleibt es auf 0. Das ist der Kern von 1056b.
   const devB = new Device(B); await devB.connect(6);
-  assertEq(await whoamiFsk(A), 6, 'A startet auf FSK 6');
-  assertEq(await whoamiFsk(B), 6, 'B startet auf FSK 6');
+  assertEq(await whoamiFsk(B), 0, 'B bleibt auf 0 (behauptete Stufe zählt nicht)');
 
-  // A stuft hoch auf FSK 16.
-  console.log('--- A: /fsk/eudi-upgrade verified_age=16 ---');
-  const up = await post('/fsk/eudi-upgrade', await signEudiUpgrade(aIdentity, 16));
-  assertEq(up.status, 200, 'upgrade status');
-  assertEq(up.json.changed, true, 'upgrade changed');
-  assertEq(up.json.fsk_stufe, 16, 'upgrade fsk_stufe');
-
+  // A geht online und ist hand-freigeschaltet (16). Die Stufe greift beim Login.
+  console.log('--- A: Login mit Hand-Freischaltung auf FSK 16 ---');
+  const devA = new Device(A); await devA.connect(0);
   await new Promise((r) => setTimeout(r, 300));
 
   // 1) B bekommt Live-Push.
@@ -137,11 +142,20 @@ try {
   const devB2 = new Device(B); await devB2.connect(6); // meldet veraltet 6
   assertEq(await whoamiFsk(B), 16, 'B bleibt 16 trotz Reconnect mit 6 (kein Downgrade)');
 
-  // Einzelgerät ohne Verknüpfung: kein Crash, eigener Wert gilt.
-  const solo = new Device('are-solo-36'); await solo.connect(12);
-  assertEq(await whoamiFsk('are-solo-36'), 12, 'Einzelgerät meldet eigenen Wert 12');
+  // 4) 1056b — der Angriff: B behauptet im Login FSK 18. Früher hob der Server
+  // die Stufe mit MAX(gemeldet, Konto) an; wer eine fremde Aregoland-ID kannte,
+  // konnte jedes Konto auf 18 heben. Jetzt bleibt es bei der Server-Wahrheit.
+  console.log('--- B reconnect mit BEHAUPTETER Stufe 18 (Angriff) ---');
+  devB2.disconnect();
+  await new Promise((r) => setTimeout(r, 150));
+  const devB3 = new Device(B); await devB3.connect(18);
+  assertEq(await whoamiFsk(B), 16, 'B bleibt 16 — behauptete 18 greift nicht');
 
-  devA.disconnect(); devB2.disconnect(); solo.disconnect();
+  // Einzelgerät ohne Verknüpfung und ohne Freischaltung: bleibt auf 0.
+  const solo = new Device('are-solo-36'); await solo.connect(12);
+  assertEq(await whoamiFsk('are-solo-36'), 0, 'Einzelgerät bleibt 0 (behauptete 12 zählt nicht)');
+
+  devA.disconnect(); devB3.disconnect(); solo.disconnect();
   console.log('\nALL PASS');
 } catch (err) {
   failed = true;

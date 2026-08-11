@@ -25,8 +25,8 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  makeChildIdentity, makeIdentity, signChildLink, signIdentityLink,
-  signChildAccountAnchor, signEudiUpgrade,
+  makeChildIdentity, makeIdentity, signChildLink, signIdentityLink, online,
+  signChildAccountAnchor,
 } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -44,8 +44,23 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1056b: Identitäten VOR dem Server-Start erzeugen — C1 muss in die
+// Hand-Freischalt-Liste, die der Server beim Start einliest (die frühere
+// Selbstauskunft `/fsk/eudi-upgrade` gibt es nicht mehr). Die Stufe greift erst,
+// wenn C1 sich per WS anmeldet — dadurch bleibt die Reihenfolge im Test erhalten:
+// Schritte 1-3 laufen auf FSK 0, Schritt 4 auf FSK 12.
+const A = await makeIdentity();        // Verwalter
+const B = await makeIdentity();        // Fremder (kein Verwalter)
+const C1 = await makeChildIdentity();  // Kind mit Anker (Normalfall)
+const C2 = await makeChildIdentity();  // Kind aus Alt-Bestand, ohne Anker
+const C2b = await makeChildIdentity(); // Ersatzgerät für C2
+const C3 = await makeChildIdentity();  // Kind für die Konflikt-Gegenprobe
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [C1.id]: 12 }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -81,17 +96,16 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
+async function whoamiFsk(id) {
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`);
+  return (await r.json().catch(() => null))?.fsk_stufe;
+}
+
 let failed = false;
+const sockets = [];
 try {
   await waitForReady();
   console.log('server ready');
-
-  const A = await makeIdentity();        // Verwalter
-  const B = await makeIdentity();        // Fremder (kein Verwalter)
-  const C1 = await makeChildIdentity();  // Kind mit Anker (Normalfall)
-  const C2 = await makeChildIdentity();  // Kind aus Alt-Bestand, ohne Anker
-  const C2b = await makeChildIdentity(); // Ersatzgerät für C2
-  const C3 = await makeChildIdentity();  // Kind für die Konflikt-Gegenprobe
 
   assertEq((await post('/identity/link', await signIdentityLink(A, EUDI_PARENT, { device_name: 'Verwalter' }))).status, 200, 'link A status');
   // B ist ein vollwertiges Fremd-Konto (eigene user_auth-Zeile) — sonst würde die
@@ -130,7 +144,9 @@ try {
 
   // ── 4) Ab FSK 12 kein Verwalter-Zugriff ──────────────────────────────────
   console.log('--- 4) Kind ab FSK 12 ---');
-  assertEq((await post('/fsk/eudi-upgrade', await signEudiUpgrade(C1, 12))).status, 200, 'C1 auf FSK 12');
+  // C1 steht mit 12 in der Freischalt-Liste; die Stufe greift beim WS-Login.
+  sockets.push(await online(TEST_PORT, C1));
+  assertEq((await whoamiFsk(C1.id)), 12, 'C1 auf FSK 12');
   const fsk12 = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C1.id));
   assertEq(fsk12.status, 403, 'FSK 12 abgewiesen (Status)');
   assertEq(fsk12.json?.error, 'child_self_verified', 'FSK 12 abgewiesen (Code)');
@@ -181,6 +197,7 @@ try {
   console.error('--- server output ---');
   for (const [k, v] of childOutput) process.stderr.write(`[${k}] ${v}`);
 } finally {
+  for (const ws of sockets) { try { ws.close(); } catch {} }
   try { child.kill('SIGTERM'); } catch {}
   await new Promise((r) => setTimeout(r, 200));
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

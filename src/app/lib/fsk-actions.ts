@@ -7,58 +7,51 @@
  */
 import { getSigningKey, setKindStatus, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { saveFsk, loadFsk, type FskStatus } from "@/app/auth/fsk";
+import { saveFsk, loadFsk } from "@/app/auth/fsk";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 
 /**
- * Tür A — EUDI-Hochstufung. Signiert den Eigentümer-Nachweis
- * (`<id>eudi_upgrade<level><ts>`, Aufgabe 284), meldet die Stufe an den Server
- * und schreibt den verifizierten FSK-Status lokal. `serverOk=false` heißt: lokal
- * gesetzt, der Server war gerade nicht erreichbar und holt die Stufe nach.
+ * 1056b — `upgradeFskViaEudi` ist WEG.
  *
- * 694 (Aras-Grundsatz): DAS ist der EUDI-Platzhalter — die Alters-Quelle des
- * Kindes. Das Kind (bzw. der Erwachsene) weist sich hier SELBST aus; `method:'eudi'`
- * markiert das verbürgte Alter, `eudiHash` ist der Anker. In der Testphase kommt
- * `level` noch aus der Selbstauskunft (Onboarding/FskTab), an genau der Stelle, wo
- * später der echte EUDI-Wallet-Rückgabewert sitzt. Zum Live-Gang genügt darum eine
- * kleine Änderung: statt der selbst gewählten Stufe + Mock-Hash
- * (generateEudiHashCandidate) liefert das Wallet Alter + verbürgten Hash — die
- * Architektur (dieser Aufruf, `/fsk/eudi-upgrade`, der FskStatus) bleibt gleich.
- * Der Verwalter-Kanal setzt bewusst KEIN Alter mehr (nur 0↔6-Feinjustierung).
+ * Die Funktion nahm eine in der App gewählte Stufe (6/12/16/18) entgegen, meldete
+ * sie an `POST /fsk/eudi-upgrade` und schrieb sie lokal als „verifiziert". Die
+ * Signatur bewies dabei nur, WER fragt — nicht, dass die Zahl stimmt. Das war
+ * Selbstauskunft, und die fällt mit P1 weg (Aras, Deckblatt 1041): die Stufe setzt
+ * nur noch ein Sorgeberechtigter fürs Kind oder wir von Hand nach geprüftem
+ * Nachweis. Der Server-Endpunkt ist im selben Zug entfernt.
+ *
+ * Was Tür A stattdessen tut, steht in {@link createOwnAccount}: Konto anlegen,
+ * mehr nicht. Die Stufe kommt danach vom Server (`/whoami`, `auth_ok`,
+ * `account_fsk_synced`) — die App spiegelt sie nur noch.
  */
-export async function upgradeFskViaEudi(
-  identity: UserIdentity,
-  level: 6 | 12 | 16 | 18,
-  eudiHash: string,
-): Promise<{ serverOk: boolean; fsk: FskStatus }> {
-  let serverOk = false;
-  try {
-    const ts = new Date().toISOString();
-    const sig = await signData(getSigningKey(identity), identity.deviceId + 'eudi_upgrade' + level + ts);
-    const resp = await fetch('/fsk/eudi-upgrade', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        device_id: identity.deviceId,
-        verified_age: level,
-        signature: sig,
-        timestamp: ts,
-        public_key_jwk: identity.publicKeyJwk,
-      }),
-    });
-    serverOk = resp.ok;
-  } catch { serverOk = false; }
-  const fsk: FskStatus = {
-    level,
-    verified: true,
-    verifiedAt: new Date().toISOString(),
-    method: 'eudi',
-    eudiHash,
-  };
-  saveFsk(fsk);
-  return { serverOk, fsk };
+
+/**
+ * Tür A — eigenes Konto anlegen. Legt den Konto-Anker (EUDI-Hash) und das
+ * Konto-Geheimnis an und meldet den Anker beim Server. Das Konto entsteht dabei
+ * im sichersten Zustand: FSK 0, nicht bestätigt (P1).
+ *
+ * Der Anker ist NUR der Konto-Treffpunkt (Mehrgeräte-Kopplung, Wiederherstellung,
+ * Sperrbildschirm) — er verbürgt KEIN Alter. Er entsteht hier trotzdem, denn ohne
+ * ihn könnte das Konto später kein zweites Gerät koppeln und sich nicht
+ * zurückholen. Zum Live-Gang (~2027) liefert die EUDI-Wallet die Quelle dieses
+ * Werts; an dieser Funktion ändert das nichts.
+ *
+ * Gibt den Anker zurück. Idempotent: ein schon vorhandener Anker wird
+ * wiederverwendet und nur beim Server nachgemeldet.
+ */
+export async function createOwnAccount(): Promise<string> {
+  const hash = getEudiHash() ?? generateEudiHashCandidate();
+  // 662: Erstes Gerät des Kontos → Konto-Geheimnis erzeugen (client-only Seed für
+  // Sync-/Cloud-Schlüssel; geht nie zum Server, weitere Geräte bekommen es über
+  // die Geräte-Kopplung).
+  ensureAccountSecret();
+  // 611j: Server-Anker immer anbieten, auch wenn der Hash lokal schon liegt —
+  // sonst bleibt ein Gerät, dessen Anker-Registrierung mal abbrach, ohne
+  // Konto-Anker. Idempotent: ist der Anker da, passiert nichts.
+  await registerEudiHash(hash);
+  return hash;
 }
 
 export interface GuardianLinkResult {

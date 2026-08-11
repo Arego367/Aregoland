@@ -5,9 +5,7 @@ import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
-  getEudiHash,
-  generateEudiHashCandidate,
-  registerEudiHash,
+  loadAlId,
   decodeChildLinkPayload,
   recoverByEudiHash,
   addThisDeviceToEudi,
@@ -15,8 +13,9 @@ import {
   setOwnDisplayName,
 } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
-import { ensureAccountSecret, setAccountSecret } from "@/app/auth/account-secret";
-import { upgradeFskViaEudi, linkToGuardian } from "@/app/lib/fsk-actions";
+import { setAccountSecret } from "@/app/auth/account-secret";
+import { createOwnAccount, linkToGuardian } from "@/app/lib/fsk-actions";
+import { isAccountPendingCheck, markAccountPendingCheck } from "@/app/auth/fsk";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import {
   buildDeviceAddQrPayload,
@@ -34,7 +33,6 @@ import {
 import { recoverAccountFromNest, recordRecoveredDeposit } from "@/app/lib/nest/nest-recovery";
 import { getNestByteTransport, normalizeNestEndpointUrl } from "@/app/lib/nest/nest-byte-transport";
 import Button from "./Button";
-import ChoicePills from "./ChoicePills";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import PrivacyPolicy from "./PrivacyPolicy";
@@ -45,9 +43,12 @@ import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-conse
  *
  * Erster Eindruck der App: freundlich verpackt, keine Schranke-Optik. Drei Wege
  * führen aus dem unbestätigten Zustand (verified=false):
- *  - Tür A „Eigenes Konto einrichten" → Name + Alter (ab 6; auch ein Kind darf
- *    das allein). Setzt `verified=true` und die FSK-Stufe. In der Testphase ist
- *    das Alter Selbstauskunft; der echte Wallet-Bind kommt zum Live-Gang.
+ *  - Tür A „Eigenes Konto einrichten" → Name. 1056b: hier wird KEIN Alter mehr
+ *    abgefragt — die Selbstauskunft fällt mit P1 weg. Die Tür legt nur das Konto
+ *    an (Anker + Konto-Geheimnis); es steht danach auf FSK 0 und bleibt
+ *    `verified=false`, bis wir die Stufe nach geprüftem Nachweis von Hand setzen.
+ *    Solange zeigt der Bildschirm den Warte-Zustand (`mode === "pending"`) statt
+ *    erneut die Tür-Auswahl.
  *  - Tür B „Dieses Gerät gehört einem Kind" → Verwalter-Anbinden (QR vom Eltern-
  *    Gerät scannen). Koppelt das Gerät an einen Verwalter; die Stufe setzt danach
  *    der Verwalter.
@@ -82,14 +83,13 @@ interface Props {
   onComplete: () => void;
 }
 
-type Mode = "choice" | "eudi" | "guardian" | "device" | "recover";
-
-// EUDI-Stufen, die ein Mensch beim ersten Start selbst über die Wallet bestätigt.
-const EUDI_LEVELS = [6, 12, 16, 18] as const;
+type Mode = "choice" | "eudi" | "guardian" | "device" | "recover" | "pending";
 
 export default function OnboardingScreen({ onComplete }: Props) {
   const { t } = useTranslation();
-  const [mode, setMode] = useState<Mode>("choice");
+  // 1056b: Wer Tür A schon durch hat, kommt direkt in den Warte-Zustand statt
+  // erneut in die Tür-Auswahl.
+  const [mode, setMode] = useState<Mode>(() => (isAccountPendingCheck() ? "pending" : "choice"));
 
   // ── Datenschutz-Tor (535h) ───────────────────────────────────────────────────
   // Vor der Tür-Wahl: Datenschutzerklärung lesbar + aktive Zustimmung. Liegt sie
@@ -127,48 +127,49 @@ export default function OnboardingScreen({ onComplete }: Props) {
     const stored = loadIdentity()?.displayName ?? "";
     return isDeviceId(stored) ? "" : stored;
   });
-  const [eudiLevel, setEudiLevel] = useState<(typeof EUDI_LEVELS)[number]>(6);
   const [verifying, setVerifying] = useState(false);
-  const [eudiNote, setEudiNote] = useState<string | null>(null);
 
-  const verifyEudi = useCallback(async () => {
+  // 1056b: Was der Mensch uns beim Nachweis nennt. Die AL-ID („AL-10000") kommt
+  // vom Server und trifft kurz nach dem Anlegen ein (`auth_ok` → saveAlId, feuert
+  // `aregoland-al-id-updated`). Solange sie fehlt, tut es die Aregoland-ID — die
+  // Hand-Freischaltung nimmt beides.
+  const [ownAlId, setOwnAlId] = useState<string | null>(
+    () => loadAlId() ?? loadIdentity()?.deviceId ?? null,
+  );
+  useEffect(() => {
+    const refresh = () => setOwnAlId(loadAlId() ?? loadIdentity()?.deviceId ?? null);
+    window.addEventListener("aregoland-al-id-updated", refresh);
+    return () => window.removeEventListener("aregoland-al-id-updated", refresh);
+  }, []);
+
+  /**
+   * Tür A — Konto anlegen. 1056b: hier wird KEIN Alter mehr abgefragt.
+   *
+   * Vorher wählte der Mensch an dieser Stelle seine FSK-Stufe selbst aus vier
+   * Pillen und war damit sofort „verifiziert". Das war Selbstauskunft und fällt
+   * mit P1 weg. Übrig bleibt, was ein Konto wirklich braucht: einen Namen und den
+   * Konto-Anker. Die Stufe setzt danach ein Verwalter (beim Kind) oder wir von
+   * Hand nach geprüftem Nachweis — bis dahin steht das Konto auf FSK 0 und der
+   * Bildschirm bleibt im Warte-Zustand.
+   */
+  const createAccount = useCallback(async () => {
     if (verifying) return;
     if (!ownName.trim()) return;
     const identity = loadIdentity();
     if (!identity) return;
     setVerifying(true);
-    setEudiNote(null);
     try {
       // 896: Namen VOR allem anderen festschreiben. Ohne ihn trägt die still
       // erzeugte Identität die Geräte-ID als Anzeigenamen, und jeder Kontakt
       // sieht eine Hex-Kennung statt eines Menschen (Support-Ticket #89).
       setOwnDisplayName(ownName);
-      // Bis zum echten Wallet-Bind würfelt die App den Hash selbst (Mock).
-      let hash = getEudiHash();
-      if (!hash) {
-        hash = generateEudiHashCandidate();
-      }
-      // 662: Erstes Gerät des Kontos → Konto-Geheimnis erzeugen (client-only
-      // Seed für Sync-/Cloud-Schlüssel; geht nie zum Server, weitere Geräte
-      // bekommen es über die Geräte-Kopplung).
-      ensureAccountSecret();
-      // 611j: Server-Anker (registerEudiHash) immer anbieten — auch wenn der
-      // Hash lokal schon liegt. Sonst bleibt ein Gerät, dessen Anker-
-      // Registrierung mal abbrach, ohne Konto-Anker, während "Bestätigen"
-      // trotzdem grün meldet. Idempotent: ist der Anker da, passiert nichts.
-      await registerEudiHash(hash);
-      const { serverOk } = await upgradeFskViaEudi(identity, eudiLevel, hash);
-      if (serverOk) {
-        onComplete();
-      } else {
-        // Lokal gesetzt, Server gerade nicht erreichbar — Stufe wird nachgeholt.
-        setEudiNote(t("onboarding.doorEudiOffline", { level: eudiLevel }));
-        setTimeout(() => onComplete(), 1500);
-      }
+      await createOwnAccount();
+      markAccountPendingCheck();
+      setMode("pending");
     } finally {
       setVerifying(false);
     }
-  }, [verifying, eudiLevel, ownName, onComplete, t]);
+  }, [verifying, ownName]);
 
   // ── Tür B: Verwalter-Anbinden ───────────────────────────────────────────────
   const scannerRef = useRef<QrCameraScanner | null>(null);
@@ -456,7 +457,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
     }
   }, [recoverState, recoverUrl, recoverProof, t]);
 
-  const goBackToChoice = () => { stopScanner(); setMode("choice"); setScanError(null); setEudiNote(null); setDeviceError(null); setRecoverError(null); };
+  const goBackToChoice = () => { stopScanner(); setMode("choice"); setScanError(null); setDeviceError(null); setRecoverError(null); };
 
   return (
     // 1043a: `inset-visible` statt `fixed inset-0` — auf dieser Fläche werden
@@ -630,41 +631,59 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 hint={t("onboarding.nameHint")}
               />
 
-              <p className="text-sm font-medium text-fg">{t("onboarding.eudiPickAge")}</p>
-              {/* Genau EINE aus vier, kurze Beschriftung → Auswahl-Pillen (0.1.15).
-                  Von Hand war die gewählte Stufe die VOLLE Akzent-Fläche — die
-                  gehört der EINEN Haupt-Aktion (hier „Alter bestätigen" darunter)
-                  und ist kein Auswahl-Zustand (0.1.7); gewählt ist die weiche
-                  Tönung aus dem Baustein. Gemessen braucht die Reihe 288 px, der
-                  Behälter hier ist auf einem 375-px-Handy 335 px breit — sie hält
-                  also EINE Zeile. Der Pillen-Wert muss ein String sein, die
-                  FSK-Stufe ist eine Zahl. */}
-              <ChoicePills<string>
-                ariaLabel={t("onboarding.eudiPickAge")}
-                value={String(eudiLevel)}
-                onChange={(v) => setEudiLevel(Number(v) as (typeof EUDI_LEVELS)[number])}
-                options={EUDI_LEVELS.map((level) => ({ value: String(level), label: `FSK ${level}` }))}
-              />
-
+              {/* 1056b: Hier stand die Alters-Auswahl (vier Pillen FSK 6/12/16/18).
+                  Die ist raus — ein Konto stuft sich nicht mehr selbst ein (P1).
+                  Was hier bleibt, ist der Name; die Stufe kommt danach von uns
+                  nach geprüftem Nachweis (oder beim Kind vom Verwalter). */}
               <NoticeBox tone="info">
-                <p>{t("onboarding.eudiHint")}</p>
+                <p>{t("onboarding.createAccountHint")}</p>
               </NoticeBox>
 
-              {eudiNote && (
-                <NoticeBox tone="warning">
-                  <p role="status">{eudiNote}</p>
-                </NoticeBox>
-              )}
-
-              <Button block onClick={verifyEudi} disabled={verifying || !ownName.trim()}>
+              <Button block onClick={createAccount} disabled={verifying || !ownName.trim()}>
                 <ShieldCheck size={18} aria-hidden="true" />
-                {verifying ? t("common.loading") : t("onboarding.eudiConfirm")}
+                {verifying ? t("common.loading") : t("onboarding.createAccountBtn")}
               </Button>
               {!ownName.trim() && (
                 <p role="status" className="text-xs text-fg-muted text-center">
                   {t("onboarding.nameRequired")}
                 </p>
               )}
+            </div>
+          )}
+
+          {/* ── Warte-Zustand nach Tür A (1056b) ──
+              Das Konto steht, aber es ist noch auf FSK 0: bis wir das Alter
+              geprüft haben, bleibt die App zu. Dieser Zustand ist die ehrliche
+              Antwort darauf — er sagt, was fehlt, und nennt die Aregoland-ID, die
+              der Mensch uns beim Nachweis nennen muss. */}
+          {mode === "pending" && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <span className="shrink-0 w-11 h-11 rounded-xl bg-accent text-accent-fg flex items-center justify-center">
+                  <Check size={22} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="font-semibold text-fg">{t("onboarding.pendingTitle")}</h2>
+                  <p className="text-sm text-fg-muted">{t("onboarding.pendingSubtitle")}</p>
+                </div>
+              </div>
+
+              <NoticeBox tone="info">
+                <p>{t("onboarding.pendingBody")}</p>
+              </NoticeBox>
+
+              {ownAlId && (
+                <div className="rounded-xl bg-surface-2 p-3">
+                  <p className="text-xs text-fg-muted">{t("onboarding.pendingIdLabel")}</p>
+                  <p className="font-mono text-lg font-semibold text-fg mt-0.5 break-all">{ownAlId}</p>
+                </div>
+              )}
+
+              <p className="text-xs text-fg-muted">{t("onboarding.pendingHint")}</p>
+
+              <Button variant="secondary" block onClick={() => window.location.reload()}>
+                {t("onboarding.pendingRecheck")}
+              </Button>
             </div>
           )}
 

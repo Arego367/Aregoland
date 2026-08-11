@@ -109,6 +109,12 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   'aregoland_identity',
   'aregoland_eudi_hash',
   'aregoland_pending_attestation',
+  // 1056b: Der Merker „Konto steht, wartet auf die Alters-Prüfung"
+  // (OnboardingScreen). Er gehört zur Identität, die hier stehenbleibt — fiele er
+  // weg, landete ein Konto nach dem Cache-Leeren wieder in der Tür-Auswahl und
+  // würde ein zweites Mal angelegt, obwohl es längst auf unsere Freischaltung
+  // wartet.
+  'aregoland_account_pending_check',
   // 635 (Schicht 2): der Konto-Schlüssel ist Identitäts-Material der Person (wie die
   // Geräte-Identität) — er muss „Lokal löschen" überleben, sonst entstünde ein neuer
   // Anker und konto-gebundene Kontakte würden bis zur Konvergenz-Wiederherstellung

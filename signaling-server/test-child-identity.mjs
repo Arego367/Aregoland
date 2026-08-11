@@ -49,8 +49,13 @@ export const makeIdentityWide = () => makeChildIdentity({ idBytes: 12 });
 // gegen eine Identität aufrufen, müssen sie daher zuvor online bringen und den
 // zurückgegebenen Socket bis zum Test-Ende offen halten (am Ende `ws.close()`).
 // `port` ist der Test-Port; `identity` hat die Form aus makeIdentity ({id,jwk,priv}).
-// `fsk` ist die gemeldete FSK-Stufe (Default 18 = Erwachsener; für Kind-Tests
-// `{ fsk: 0 }` übergeben, sonst hebt der MAX-Server die Kontostufe an).
+// `fsk` ist die vom Gerät BEHAUPTETE Stufe. Sie hat seit 1056b keine Wirkung mehr —
+// der Server liest die Stufe aus der Datenbank, statt sie vom Client zu übernehmen.
+// Das Feld bleibt hier, damit Tests genau das prüfen können (siehe
+// fsk-no-self-declaration.smoke.mjs). Braucht ein Test wirklich eine Stufe, kommt
+// sie über den Verwalter-Weg (POST /guardian-setting, 0/6) oder über die
+// Hand-Freischaltung: `AREGOLAND_ACCOUNT_FSK` beim Server-Start setzen und die
+// Identität VOR dem spawn erzeugen (ihre ID muss ja in die Liste).
 // `onAuthOk` (optional): bekommt die geparste auth_ok-Nachricht — z.B. um den
 // `session_token` abzugreifen, den Endpoints mit Token-gebundenem Verhalten
 // (Body-Limit von /space-channel-acl, /space-sync-Auth) als Header verlangen.
@@ -244,24 +249,10 @@ export async function signChildSettings(guardianIdentity, childId, values = {}, 
   };
 }
 
-// Aufgabe 284: Liefert den fertigen Body für POST /fsk/eudi-upgrade mit
-// gültiger Kontoinhaber-Signatur. Spiegelbild des Clients (FskTab.tsx).
-export async function signEudiUpgrade(identity, verifiedAge) {
-  const timestamp = new Date().toISOString();
-  const data = identity.id + 'eudi_upgrade' + verifiedAge + timestamp;
-  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
-  return {
-    device_id: identity.id,
-    verified_age: verifiedAge,
-    public_key_jwk: identity.jwk,
-    signature: Buffer.from(sig).toString('base64'),
-    timestamp,
-  };
-}
+// 1056b: `signEudiUpgrade` ist weg — POST /fsk/eudi-upgrade existiert nicht mehr.
+// Eine Stufe wird nicht mehr behauptet, sondern gesetzt: vom Verwalter (0/6) oder
+// von Hand nach geprüftem Nachweis (AREGOLAND_ACCOUNT_FSK).
 
-// Aufgabe 289: Liefert den fertigen Body für POST /eudi/register mit gültiger
-// Inhaber-Signatur. Spiegelbild von signEudiRegistration im Client
-// (src/app/auth/identity.ts): Signatur über `<id>eudi_register<hash><ts>`.
 export async function signEudiRegister(identity, eudiHash, extra = {}) {
   const timestamp = new Date().toISOString();
   const data = identity.id + 'eudi_register' + eudiHash + timestamp;

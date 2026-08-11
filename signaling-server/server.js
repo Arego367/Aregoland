@@ -208,6 +208,66 @@ const FSK_APPROVALS = (() => {
   return merged;
 })();
 
+// ── FSK-Stufe eines KONTOS: nur per Hand, nach geprüftem Nachweis (1056c) ────
+//
+// P1 (Aras, Deckblatt 1041): „Jedes Konto beginnt im sichersten Zustand, mehr
+// gibt es nur gegen Nachweis." Ein Konto kann seine Stufe darum NICHT mehr selbst
+// setzen. Es bleibt auf FSK 0, bis eine von genau zwei Stellen sie hebt:
+//   1. ein Sorgeberechtigter für sein Kind (POST /child-settings/update, nur 0 oder 6),
+//   2. diese Liste hier — wir, nach geprüftem Nachweis.
+//
+// ABLAUF für Weg 2:
+//   1. Der Mensch meldet sich bei uns und ZEIGT seinen Nachweis (Videocall,
+//      persönlich). Er gibt ihn NICHT ab: kein Ausweis-Foto in einem Ticket,
+//      keine Datei, kein Beleg auf dem Server. Gespeichert wird nur das Ergebnis,
+//      die Stufe (S2, R6).
+//   2. Stimmt der Nachweis, trägt der Developer das Konto hier ein
+//      ('<AL-ID oder Aregoland-ID>': 6|12|16|18) und deployt.
+//   3. Beim nächsten Login des Kontos greift die Stufe (applyManualAccountFsk).
+//
+// Warum eine Code-Liste und kein Admin-Endpunkt: dieselbe Aras-Entscheidung wie
+// bei den Häusern eine Etage höher (366ad) — „kein Admin-Token-Tor, kein
+// Laufzeit-Geheimnis". Ein Token, das jedes Konto auf 18 heben kann, wäre genau
+// die Hintertür, die es nicht geben soll. Die Liste ist git-auditierbar: jede
+// Freischaltung hat einen Commit, einen Zeitpunkt und einen Menschen daneben.
+//
+// NUR HOCH, NIE RUNTER: Der Eintrag hebt eine niedrigere Stufe an und lässt eine
+// höhere in Ruhe. Wer einen Eintrag wieder aus der Liste nimmt, senkt damit NICHTS
+// — eine einmal geprüfte Volljährigkeit wird nicht dadurch ungeschehen, dass wir
+// die Liste aufräumen (anders als beim Haus, wo die Freigabe an ein Lebenszeichen
+// hängt). Ein Konto herabstufen ist ein anderer Vorgang und läuft nicht hierüber.
+//
+// Schlüssel ist die AL-ID (das, was der Mensch uns nennen kann — „AL-10000") oder
+// ersatzweise die rohe Aregoland-ID. Die Stufe gilt KONTOWEIT, also für alle
+// Geräte desselben Kontos.
+const MANUAL_ACCOUNT_FSK = {
+  // 'AL-10000': 18,   // Beispiel — vom Developer nach geprüftem Nachweis gesetzt
+};
+
+// Server-seitiger Override (Operator-Hand, .env: AREGOLAND_ACCOUNT_FSK als
+// JSON-Objekt {"AL-10000": 18}). Gleiche Vertrauensebene wie die Code-Liste (nur
+// wer Server-Zugriff hat), kein Client-Weg. Dient v.a. Tests/Ops; die kanonische
+// Pflege ist die Code-Liste oben. Exakt das Muster von AREGOLAND_FSK_APPROVALS.
+const ACCOUNT_FSK_GRANTS = (() => {
+  // Ohne Prototyp: die Liste wird mit einer vom Client gelieferten Geräte-ID
+  // BEFRAGT. Ein gewöhnliches Objekt liefert für Schlüssel wie `constructor`
+  // einen geerbten Wert statt `undefined` — hier wäre das eine Funktion, wo eine
+  // Stufe stehen soll. `setVerifiedAccountFsk` würfe sie zwar weg (es prüft gegen
+  // [6,12,16,18]), aber die Lücke gehört zu, nicht bloß abgefangen.
+  const merged = Object.create(null);
+  const add = (key, stufe) => {
+    if (![6, 12, 16, 18].includes(stufe)) return;
+    const k = String(key ?? '').trim();
+    if (k) merged[canonAlId(k)] = stufe;
+  };
+  for (const [key, stufe] of Object.entries(MANUAL_ACCOUNT_FSK)) add(key, stufe);
+  try {
+    const raw = process.env.AREGOLAND_ACCOUNT_FSK;
+    if (raw) for (const [key, stufe] of Object.entries(JSON.parse(raw))) add(key, stufe);
+  } catch { /* ungültiges JSON ignorieren */ }
+  return merged;
+})();
+
 // Beim Start: fsk_approved_spaces an FSK_APPROVALS angleichen.
 // - Neue Freigaben → Zeile mit frischem Lebenszeichen anlegen (INSERT OR IGNORE
 //   refresht eine vorhandene Zeile NICHT, damit ein abgelaufenes Lebenszeichen
@@ -6895,6 +6955,111 @@ function propagateFskToAccount(eudiHash, newFsk, originDeviceId) {
 }
 
 /**
+ * 1056b/c — Die EINE Stelle, an der eine verbürgte FSK-Stufe gesetzt wird.
+ *
+ * Vorher lebte diese Mechanik im Rumpf von POST /fsk/eudi-upgrade, wo der Client
+ * sein Alter selbst behauptete. Der Endpunkt ist weg (P1: keine Selbstauskunft
+ * mehr); die Mechanik bleibt und hat jetzt genau einen Aufrufer — die
+ * Hand-Freischaltung (applyManualAccountFsk). Zum Live-Gang (~2027) kommt der
+ * EUDI-Wallet-Rundlauf als zweiter Aufrufer dazu: er liefert das verbürgte Alter
+ * und ruft hier herein. An allem darunter ändert das nichts.
+ *
+ * Erledigt in einem Zug:
+ *   - die Stufe kontoweit anheben (nur hoch, nie runter),
+ *   - allen online verknüpften Geräten den `account_fsk_synced`-Push schicken,
+ *   - ab FSK 16 nickname_self_edit freigeben,
+ *   - ab FSK 18 die Verwalter-Aufsicht kappen (555c: volljährig = sofort und
+ *     automatisch eigenständig) und beide Seiten darüber benachrichtigen.
+ *
+ * Gibt die neue Stufe zurück, oder null wenn nichts zu tun war.
+ */
+function setVerifiedAccountFsk(deviceId, newFsk) {
+  if (!db || !deviceId) return null;
+  if (![6, 12, 16, 18].includes(newFsk)) return null;
+
+  const rows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [deviceId]);
+  if (!rows.length || !rows[0].values.length) return null;
+  // Kontoweit vergleichen, nicht nur die eigene Zeile: sonst würde ein Zweitgerät,
+  // dessen Zeile noch auf 0 steht, die schon erreichte Stufe erneut „heben" und
+  // bei 18 die Loslösung ein zweites Mal auslösen.
+  const currentFsk = Math.max(Number(rows[0].values[0][0]) || 0, getAccountFsk(deviceId));
+  if (newFsk <= currentFsk) return null;
+
+  const { v1, v2 } = getAccountGuardians(deviceId);
+  const guardians = [v1, v2].filter(Boolean);
+
+  db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, deviceId]);
+  const eudiHash = findEudiHashForDeviceId(deviceId);
+  if (eudiHash) propagateFskToAccount(eudiHash, newFsk, deviceId);
+  if (newFsk >= 16) {
+    db.run(`UPDATE user_auth SET nickname_self_edit = 1 WHERE device_id = ?`, [deviceId]);
+  }
+
+  const detaching = newFsk >= 18 && guardians.length > 0;
+  if (detaching) {
+    // Über die eine Schreib-Stelle lösen (1046): sie räumt guardian_1/2 auf ALLEN
+    // Konto-Zeilen, damit kein Zweitgerät in der Aufsicht hängenbleibt.
+    const detachIds = setAccountGuardians(deviceId, null, null, { nickname_self_edit: 1 });
+    const selfNotify = JSON.stringify({ type: 'child_detached', child_id: deviceId, new_fsk: newFsk });
+    for (const id of detachIds) {
+      const sockets = onlineUsers.get(id);
+      if (sockets) for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(selfNotify); } catch {} } }
+    }
+  }
+
+  // Verwalter informieren — gelöst („Kind ist eigenständig") oder nur hochgestuft.
+  const notify = JSON.stringify(
+    detaching
+      ? { type: 'child_detached', child_id: deviceId, new_fsk: newFsk }
+      : { type: 'child_fsk_upgraded', child_id: deviceId, new_fsk: newFsk }
+  );
+  for (const parentId of guardians) {
+    const parentSockets = onlineUsers.get(parentId);
+    let delivered = false;
+    if (parentSockets) {
+      for (const ws of parentSockets) { if (ws.readyState === 1) { try { ws.send(notify); delivered = true; } catch {} } }
+    }
+    if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
+  }
+
+  return newFsk;
+}
+
+/**
+ * 1056c — Hand-Freischaltung anwenden, falls dieses Konto in der geprüften Liste
+ * (ACCOUNT_FSK_GRANTS) steht. Wird beim WS-Login gerufen, also genau dann, wenn
+ * das Konto sich das nächste Mal blicken lässt.
+ *
+ * Getroffen wird über die AL-ID des Kontos ODER die rohe Aregoland-ID — je
+ * nachdem, was uns der Mensch beim Nachweis genannt hat. Beide Seiten laufen
+ * durch dieselbe Faltung wie die AL-ID-Vergabe (canonAlId), damit „AL-1O0" und
+ * „AL-100" denselben Eintrag treffen.
+ *
+ * Kein Effekt, wenn die Liste leer ist (der Normalfall) — dann kostet der Aufruf
+ * einen Set-Blick und keine Abfrage.
+ */
+function applyManualAccountFsk(deviceId) {
+  if (!db || !deviceId) return null;
+  const keys = Object.keys(ACCOUNT_FSK_GRANTS);
+  if (!keys.length) return null;
+
+  let stufe = ACCOUNT_FSK_GRANTS[canonAlId(deviceId)];
+  if (!stufe) {
+    try {
+      const rows = db.exec(
+        `SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person' LIMIT 1`,
+        [deviceId]
+      );
+      const alId = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+      if (alId) stufe = ACCOUNT_FSK_GRANTS[canonAlId(alId)];
+    } catch { /* AL-ID-Register nicht verfügbar → nur der ID-Treffer oben zählt */ }
+  }
+  if (!stufe) return null;
+
+  return setVerifiedAccountFsk(deviceId, stufe);
+}
+
+/**
  * Liefert Online-Sockets von verknüpften, nicht-abgespaltenen Geräten zurück
  * — als Fallback wenn das eigentliche Ziel-Gerät offline ist.
  * Empfangs-Gerät übernimmt P2P-Distribution an alle anderen verknüpften Geräte.
@@ -7055,9 +7220,9 @@ function isGuardianMatch(requesterId, v1, v2) {
  * `guardian_1/2` stehen als Spalten in `user_auth`, also pro Gerät. Wer sie auf
  * der Zeile des gerade aufrufenden Geräts las oder schrieb, traf nur eines von
  * mehreren Geräten desselben Menschen — die übrigen Zeilen liefen auseinander.
- * Daraus entstanden zwei Löcher: das Alters-Tor in `/fsk/eudi-upgrade` sah auf
- * einem Zweitgerät ohne Verwalter-Eintrag keinen Verwalter und löste die Aufsicht
- * nie (das Konto stand danach auf FSK 18 UND verwaltet), und ein „entfernter"
+ * Daraus entstanden zwei Löcher: das Alters-Tor beim Hochstufen sah auf einem
+ * Zweitgerät ohne Verwalter-Eintrag keinen Verwalter und löste die Aufsicht nie
+ * (das Konto stand danach auf FSK 18 UND verwaltet), und ein „entfernter"
  * Verwalter blieb auf den anderen Zeilen stehen — er sah das Kind über dessen
  * Zweitgerät weiter in seiner Familien-Liste.
  *
@@ -7235,11 +7400,12 @@ function setAccountGuardians(deviceId, v1, v2, extra = null) {
  * offen. Zwei Richtungen:
  *
  * 1. **Konto auf FSK 18, trägt aber noch Verwalter → lösen**, genau wie es
- *    `/fsk/eudi-upgrade` getan hätte. Das ist nicht nur Bestand: der WS-Login
- *    hebt `fsk_stufe` mit `MAX(...)` auf den vom Gerät gemeldeten Wert an, ohne
- *    je durch die Loslösung zu laufen — ein Kind-Gerät, das sich lokal auf 18
- *    gesetzt hat, bringt das Konto also auch heute noch in diesen Zustand.
- *    Darum läuft diese Richtung auch auf den Lese-Pfaden mit (`full = false`).
+ *    `setVerifiedAccountFsk` tut. Das ist reiner BESTAND: seit 1056b kann kein
+ *    Gerät seine Stufe mehr selbst melden (der WS-Login liest sie nur noch), und
+ *    die eine Schreib-Stelle läuft immer durch die Loslösung. Zeilen, die vorher
+ *    über den alten `MAX(gemeldet, …)`-Weg auf 18 kamen, ohne je gelöst zu
+ *    werden, liegen aber weiter in der Datenbank — darum läuft diese Richtung
+ *    auch auf den Lese-Pfaden mit (`full = false`).
  * 2. **Uneinheitliche Zeilen → auf einen Stand.** Nur beim einmaligen Durchgang
  *    beim Start (`full = true`).
  *
@@ -13975,9 +14141,9 @@ const server = createServer(async (req, res) => {
         return;
       }
       // FSK-Kategorie (Aufgabe 369): Der Verwalter darf FSK 0 oder 6 fürs Kind
-      // setzen — OHNE EUDI. EUDI gibt es für Kinder noch nicht; 0 → 6 ist ein
-      // kleiner, ungefährlicher Schritt. Höhere Stufen (12/16/18) bleiben
-      // EUDI-pflichtig und laufen übers Kind selbst (/fsk/eudi-upgrade).
+      // setzen — 0 → 6 ist ein kleiner, ungefährlicher Schritt. Höhere Stufen
+      // (12/16/18) setzt er nicht: die kommen seit 1056c ausschließlich von uns,
+      // nach geprüftem Nachweis (MANUAL_ACCOUNT_FSK).
       //
       // Die Zielstufe kommt als Klartext-Feld `fsk_level`. Der eigentliche
       // FSK-Status wird beim Kind aus dem E2E-Payload übernommen
@@ -14616,7 +14782,7 @@ const server = createServer(async (req, res) => {
       // Verwalter ummünzen (gleiche Härtung wie childSwitchesSignedValues, 986).
       const rgData = child_id + 'remove_guardian' + guardian_id + timestamp;
       // Ein mitgelieferter Key muss zur Kind-ID hashen (96 Bit), sonst zählt er
-      // nicht — gezielter Fehlercode wie bei /fsk/eudi-upgrade.
+      // nicht — gezielter, unterscheidbarer Fehlercode statt eines stummen 403.
       const rgKeyErr = await suppliedKeyAnchorError(child_id, public_key_jwk);
       if (rgKeyErr) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -15104,151 +15270,27 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /fsk/eudi-upgrade — Kind verifiziert Alter via EUDI Wallet ────────
-  if (req.method === 'POST' && req.url === '/fsk/eudi-upgrade') {
-    try {
-      const body = await readBody(req);
-      const { device_id, verified_age, signature, timestamp, public_key_jwk } = JSON.parse(body);
-      if (!device_id || !verified_age || typeof verified_age !== 'number') {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_id und verified_age (Zahl) erforderlich' }));
-        return;
-      }
-      // Kryptografischer Nachweis, dass der KONTOINHABER selbst hochstuft.
-      // Ohne diesen Nachweis konnte jeder, der eine fremde Aregoland-ID kennt,
-      // die FSK-Stufe auf 18 setzen und damit (früher) die Eltern-Aufsicht
-      // abwerfen. Der Server glaubt der ID nicht mehr blind — gleiche Mechanik
-      // wie /child-link (Aufgabe 281): Signatur gegen den Verzeichnis-Schlüssel
-      // ODER, falls keiner existiert (Kinder stehen nie im Verzeichnis), gegen
-      // den mitgelieferten Public-Key, der zur Aregoland-ID hashen muss.
-      if (!signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature und timestamp erforderlich' }));
-        return;
-      }
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      const dataToVerify = device_id + 'eudi_upgrade' + verified_age + timestamp;
-      // 374: Der Server hält keinen Schlüssel mehr auf Vorrat. Geprüft wird gegen
-      // den live (WS-Login) bewiesenen Identitäts-Schlüssel ODER — ohne offene
-      // Verbindung — gegen den mitgelieferten selbst-zertifizierenden Public-Key
-      // (Fingerabdruck == ID, 96 Bit). Ein mitgelieferter Key, der nicht zur ID
-      // hasht, wird gezielt mit key_id_mismatch abgewiesen.
-      const upgradeKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
-      if (upgradeKeyErr) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: upgradeKeyErr, message: suppliedKeyAnchorMessage(upgradeKeyErr) }));
-        return;
-      }
-      const sigValid = await verifyIdentityOwnership(device_id, signature, dataToVerify, public_key_jwk);
-      if (!sigValid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Hochstufung nicht vom Kontoinhaber autorisiert' }));
-        return;
-      }
-      // FSK-Stufe aus Alter berechnen
-      let newFsk = 6;
-      if (verified_age >= 18) newFsk = 18;
-      else if (verified_age >= 16) newFsk = 16;
-      else if (verified_age >= 12) newFsk = 12;
-
-      // Nur hochstufen, nicht runterstufen
-      const rows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [device_id]);
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_found' }));
-        return;
-      }
-      const [currentFsk] = rows[0].values[0];
-      // 1046: Verwalter KONTOWEIT lesen, nicht auf der Zeile des aufrufenden
-      // Geräts. Bestätigt ein verwaltetes Kind FSK 18 von einem Zweitgerät, dessen
-      // eigene Zeile (noch) keinen Verwalter trägt, blieb die Loslösung sonst aus —
-      // das Konto stand danach auf FSK 18 UND weiter unter Aufsicht.
-      const { v1, v2 } = getAccountGuardians(device_id);
-      if (newFsk <= currentFsk) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, changed: false, fsk_stufe: currentFsk, message: 'Bereits auf dieser oder höherer Stufe' }));
-        return;
-      }
-
-      // FSK hochstufen
-      db.run(`UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`, [newFsk, device_id]);
-      // 524k: keine Verzeichnis-FSK-Kopie mehr — die Band-Suche liest die FSK live
-      // per JOIN aus user_auth, das hier gerade gehoben wird (Single-Fact).
-      // Aufgabe 36: FSK ist kontoweit — Hochstufung auf alle verknüpften Geräte
-      // verteilen (DB-Zeilen anheben + Live-Push an gerade online Geräte).
-      const eudiHashForFskSync = findEudiHashForDeviceId(device_id);
-      if (eudiHashForFskSync) propagateFskToAccount(eudiHashForFskSync, newFsk, device_id);
-      // Ab FSK 16: nickname_self_edit wird irrelevant, aber setzen wir auf 1
-      if (newFsk >= 16) {
-        db.run(`UPDATE user_auth SET nickname_self_edit = 1 WHERE device_id = ?`, [device_id]);
-      }
-
-      const guardians = [v1, v2].filter(Boolean);
-
-      // ── FSK 18: automatische, sofortige Loslösung vom Verwalter ─────────
-      // Aras-Vorgabe (Aufgabe 555c): Mit FSK 18 ist man volljährig und tritt
-      // AUTOMATISCH und SOFORT aus der Verwalter-Aufsicht aus — kein eigener
-      // bewusster Flow, keine Eltern-Quittung. Sobald sich ein Konto als
-      // FSK 18 bestätigt, kappt der Server die Verknüpfung (guardian_1/2 =
-      // NULL); danach können Verwalter keine Einstellungen mehr ändern, keine
-      // Audit-Logs einsehen, keine Kontakte verwalten. Sicherheits-Anker ist
-      // das EUDI-verbürgte Alter (zum Live-Gang); in der Testphase ist FSK
-      // freie Selbstauskunft — gewollt und, wie alles, frei testbar.
-      const detaching = newFsk >= 18 && guardians.length > 0;
-      if (detaching) {
-        // 1046: Lösen läuft über die eine Schreib-Stelle — sie räumt guardian_1/2
-        // auf ALLEN Konto-Zeilen, damit kein Zweitgerät in der Aufsicht hängenbleibt.
-        const detachIds = setAccountGuardians(device_id, null, null, { nickname_self_edit: 1 });
-
-        // Eigene Geräte: child_detached → lokale Verwalter-Daten löschen, Konto
-        // wird eigenständig (handleChildDetached, isMe-Zweig). Nur an die gerade
-        // online verknüpften Geräte (kein Server-Puffer, eiserne Regel); das
-        // anfragende Gerät ist online und übernimmt sofort.
-        const selfNotify = JSON.stringify({ type: 'child_detached', child_id: device_id, new_fsk: newFsk });
-        for (const id of detachIds) {
-          const sockets = onlineUsers.get(id);
-          if (sockets) {
-            for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(selfNotify); } catch {} } }
-          }
-        }
-
-        // Verwalter benachrichtigen: Kind ist eigenständig (entfernt das Profil).
-        for (const parentId of guardians) {
-          const notify = JSON.stringify({ type: 'child_detached', child_id: device_id, new_fsk: newFsk });
-          const parentSockets = onlineUsers.get(parentId);
-          let delivered = false;
-          if (parentSockets) {
-            for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
-          }
-          if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
-        }
-      } else {
-        // Normale FSK-Hochstufung ohne Loslösung: Verwalter über die Stufe
-        // informieren (bei FSK 18 ohne Verwalter gibt es nichts zu lösen).
-        for (const parentId of guardians) {
-          const notify = JSON.stringify({ type: 'child_fsk_upgraded', child_id: device_id, new_fsk: newFsk });
-          const parentSockets = onlineUsers.get(parentId);
-          let delivered = false;
-          if (parentSockets) {
-            for (const ws of parentSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
-          }
-          if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
-        }
-      }
-
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, changed: true, fsk_stufe: newFsk, detached: detaching }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
+  // ── POST /fsk/eudi-upgrade — ENTFERNT (1056b) ─────────────────────────────
+  //
+  // Der Endpunkt nahm `verified_age` vom Client entgegen und hob das Konto darauf.
+  // Die Signatur bewies nur, dass der Kontoinhaber selbst fragt — nicht, dass die
+  // Zahl stimmt. Die Zahl kam aus einer Pillen-Auswahl in der App: reine
+  // Selbstauskunft. Genau die fällt mit P1 weg (Aras, Deckblatt 1041), und zwar
+  // ab sofort und nicht erst mit EUDI.
+  //
+  // Die Stufe setzt jetzt ausschließlich:
+  //   - ein Sorgeberechtigter für sein Kind → POST /child-settings/update, kategorie 'fsk'
+  //     (nur 0 oder 6, signiert, ab Kind-FSK 12 gesperrt),
+  //   - wir von Hand nach geprüftem Nachweis → MANUAL_ACCOUNT_FSK (1056c).
+  //
+  // Die Mechanik dahinter (kontoweit anheben, Geräte-Push, Loslösung ab FSK 18,
+  // Verwalter-Benachrichtigung) lebt unverändert in `setVerifiedAccountFsk` und
+  // wartet dort auf ihren zweiten Aufrufer: den echten EUDI-Wallet-Rundlauf zum
+  // Live-Gang. Das ist die einzige Stelle, die dann angefasst werden muss.
+  //
+  // Eine alte, noch nicht aktualisierte App ruft hier ins Leere (404). Das ist
+  // ungefährlich: sie setzt ihre Stufe dann nur lokal, und der nächste
+  // /whoami-Abgleich zieht sie auf die Server-Wahrheit zurück.
 
   // ── POST /attestation/challenge — kurzlebige Nonce für Android-Key-Attestation
   // (Aufgabe 589e). Inhaltsfrei: gibt nur eine Zufalls-Nonce aus (nur RAM, TTL
@@ -18487,20 +18529,42 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
-      // Aufgabe 36: FSK ist kontoweit und steigt nur. Wir nehmen das Maximum aus
-      // dem vom Client gemeldeten Wert und dem höchsten Wert aller verknüpften
-      // Geräte — ein veraltetes Gerät kann die Stufe so nie herabsetzen.
-      const reportedFsk = [0, 6, 12, 16, 18].includes(msg.fsk_stufe) ? msg.fsk_stufe : 0;
-      const fskStufe = Math.max(reportedFsk, getAccountFsk(deviceId));
+      // 1056b: Der Login MELDET keine FSK-Stufe mehr — er liest sie.
+      //
+      // Vorher stand hier `MAX(gemeldete Stufe, Konto-Stufe)`: der Client schickte
+      // `msg.fsk_stufe` mit, und der Server übernahm den höheren Wert. Der
+      // Eigentümer-Nachweis wird aber erst WEITER UNTEN geprüft (authOwner) und
+      // hat diese Schreibe nie gedeckt. Damit konnte jeder, der eine Aregoland-ID
+      // kennt, das fremde Konto per WebSocket auf FSK 18 heben — ohne Schlüssel,
+      // ohne Signatur. Bei einem Kind-Konto riss das zusätzlich die serverseitige
+      // Kind-Erkennung auf (die auf `fsk_stufe === 6 || 12` prüft).
+      //
+      // Jetzt gilt P1: die Stufe setzt nur ein Verwalter fürs Kind
+      // (POST /child-settings/update, kategorie 'fsk') oder wir von Hand nach geprüftem
+      // Nachweis (MANUAL_ACCOUNT_FSK). Der Server ist die einzige Wahrheit, die App
+      // spiegelt sie nur. `msg.fsk_stufe` wird gelesen wie jedes andere Client-
+      // Feld, das uns nicht interessiert: gar nicht.
       const now = new Date().toISOString();
 
+      // Erstkontakt legt die Zeile auf dem sichersten Wert an (fsk_stufe DEFAULT 0).
+      // Ein bestehendes Konto behält seine Stufe unverändert — nur das Lebenszeichen
+      // wandert mit. Kein Pfad hier hebt oder senkt die Stufe.
       db.run(`
-        INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat)
-        VALUES (?, ?, ?)
+        INSERT INTO user_auth (device_id, letzter_heartbeat)
+        VALUES (?, ?)
         ON CONFLICT(device_id) DO UPDATE SET
-          fsk_stufe = MAX(user_auth.fsk_stufe, excluded.fsk_stufe),
           letzter_heartbeat = excluded.letzter_heartbeat
-      `, [deviceId, fskStufe, now]);
+      `, [deviceId, now]);
+
+      // 1056c: Hand-Freischaltung anwenden, falls dieses Konto in der geprüften
+      // Liste steht. Muss NACH dem INSERT laufen (vorher gibt es die Zeile noch
+      // nicht) und VOR dem Lesen der Stufe, damit der frisch freigeschaltete
+      // Nutzer sein Ergebnis schon in diesem auth_ok sieht.
+      applyManualAccountFsk(deviceId);
+
+      // Die Stufe kommt jetzt ausschließlich aus der Datenbank (kontoweit über
+      // alle nicht-abgespaltenen Geräte desselben Kontos).
+      const fskStufe = getAccountFsk(deviceId);
 
       // Aufgabe 287/288: Eigentümer-Nachweis für den WS-auth-Handshake. Eine
       // ECDSA-Signatur über `<id>auth<ts>` (ts frisch, ±5 min gegen Replay),

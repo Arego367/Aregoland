@@ -40,7 +40,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
   makeChildIdentity, makeIdentity, signChildLink, signChildSettings, signChildUnlink,
-  signEudiUpgrade, signGuardianSettingUpdate, signApproveContact, signApproveCalendarSub,
+  signGuardianSettingUpdate, signApproveContact, signApproveCalendarSub,
   signChildExportQuery, signRemoveGuardian, online,
 } from './test-child-identity.mjs';
 
@@ -53,15 +53,35 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
-const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
-  stdio: ['ignore', 'pipe', 'pipe'],
-});
+// 1056b: Identitäten VOR dem Server-Start — ihre IDs müssen in die
+// Hand-Freischalt-Liste passen, die der Server beim Start einliest.
+const guardian = await makeIdentity();     // echter Verwalter
+const guardian2 = await makeIdentity();    // zweiter Verwalter (Slot 2)
+const someone = await makeIdentity();      // Kontakt, den der Verwalter freigeben will
+const childIdent = await makeChildIdentity();
+const childId = childIdent.id;
+
 const childOutput = [];
-child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
-child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+let child = null;
 let childExit = null;
-child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
+// Der Server wird zweimal gestartet: erst ohne Freischaltung (das Kind steht auf
+// 0/6), später mit `childId: 12`. Genau so läuft es in Produktion — die geprüfte
+// Freischaltung ist eine Code-/Env-Liste, sie greift mit dem nächsten Start.
+function startServer(accountFsk = null) {
+  childExit = null;
+  child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      ...(accountFsk ? { AREGOLAND_ACCOUNT_FSK: JSON.stringify(accountFsk) } : {}),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code, signal) => { childExit = { code, signal }; });
+}
+startServer();
 
 async function waitForReady(timeoutMs = 8000) {
   const deadline = Date.now() + timeoutMs;
@@ -98,22 +118,23 @@ try {
   await waitForReady();
   console.log('server ready');
 
-  const guardian = await makeIdentity();     // echter Verwalter
-  const guardian2 = await makeIdentity();    // zweiter Verwalter (Slot 2)
-  const someone = await makeIdentity();      // Kontakt, den der Verwalter freigeben will
-  const childIdent = await makeChildIdentity();
-  const childId = childIdent.id;
-
   // Signaturen werden gegen den live im WS-Login bewiesenen Schlüssel geprüft
   // (374) — wer unterschreibt, muss online sein und bleiben.
   sockets = [
-    await online(TEST_PORT, guardian, { fsk: 18 }),
-    await online(TEST_PORT, guardian2, { fsk: 18 }),
-    await online(TEST_PORT, someone, { fsk: 18 }),
-    await online(TEST_PORT, childIdent, { fsk: 6 }),
+    await online(TEST_PORT, guardian),
+    await online(TEST_PORT, guardian2),
+    await online(TEST_PORT, someone),
+    await online(TEST_PORT, childIdent),
   ];
   assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, 'child-link (Verwalter 1)');
   assertEq((await post('/child-link', await signChildLink(childIdent, guardian2.id))).status, 200, 'child-link (Verwalter 2)');
+
+  // 1056b: FSK 6 kommt jetzt vom Verwalter — die im WS-Login gemeldete Stufe
+  // zählt nicht mehr. Das ist ohnehin der einzige Weg, auf dem ein Kind je zu
+  // FSK 6 kam; vorher nahm der Test die Abkürzung.
+  assertEq((await post('/child-settings/update',
+    await signGuardianSettingUpdate(guardian, childId, 'fsk', { fsk_level: 6 }))).status, 200, '0 Verwalter setzt FSK 6');
+  assertEq((await whoami(childId))?.fsk_stufe, 6, '0 Kind steht auf FSK 6');
 
   // ── 1) Gegenprobe: mit FSK 6 darf der Verwalter alles ────────────────────
   assertEq((await post('/child-settings/update', await signGuardianSettingUpdate(guardian, childId, 'world'))).status,
@@ -135,8 +156,21 @@ try {
   assertEq(tooYoung.status, 403, '11a FSK 6: Kind entfernt Verwalter → 403');
   assertEq(tooYoung.json?.error, 'fsk_zu_niedrig', '11a FSK 6 → fsk_zu_niedrig');
 
-  // ── 2) Das Kind weist sich als 12 aus ────────────────────────────────────
-  assertEq((await post('/fsk/eudi-upgrade', await signEudiUpgrade(childIdent, 12))).status, 200, '2 EUDI-Hochstufung auf 12');
+  // ── 2) Wir schalten das Kind nach geprüftem Nachweis auf 12 frei ─────────
+  // 1056b: Früher wies sich das Kind hier selbst als 12 aus (`/fsk/eudi-upgrade`).
+  // Das gibt es nicht mehr. Der echte Weg: Eintrag in die geprüfte Liste, Neustart,
+  // nächster Login des Kindes — genau das steht hier.
+  for (const ws of sockets) { try { ws.close(); } catch {} }
+  child.kill('SIGKILL');
+  await new Promise((r) => setTimeout(r, 300));
+  startServer({ [childId]: 12 });
+  await waitForReady();
+  sockets = [
+    await online(TEST_PORT, guardian),
+    await online(TEST_PORT, guardian2),
+    await online(TEST_PORT, someone),
+    await online(TEST_PORT, childIdent),
+  ];
   assertEq((await whoami(childId))?.fsk_stufe, 12, '2 FSK steht auf 12');
 
   // ── 3) Einstellungen: JEDE Kategorie, nicht nur die Altersfreigabe ───────

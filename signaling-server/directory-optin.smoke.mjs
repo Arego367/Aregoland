@@ -37,8 +37,18 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1056b: Identitäten VOR dem Server-Start erzeugen — ihre Aregoland-IDs sind
+// Fingerabdrücke frisch erzeugter Schlüssel und müssen in die Hand-Freischalt-
+// Liste, die der Server beim Start einliest. Die im WS-Login gemeldete Stufe
+// zählt nicht mehr (Selbstauskunft ist weg, P1).
+// Der Nutzer ist freigeschaltet — das Verzeichnis verlangt FSK >= 16.
+const user = await makeIdentity();
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [user.id]: 18 }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -113,7 +123,6 @@ try {
   await waitForReady();
   console.log('server ready');
 
-  const user = await makeIdentity();
 
   // 1) Reiner Login mit displayName — KEIN Verzeichnis-Eintrag (Opt-in).
   sockets.push(await loginWithName(user, 'Anna'));

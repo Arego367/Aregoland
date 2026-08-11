@@ -17,8 +17,10 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { WebSocket } from './websocket-client.js';
-import { makeIdentityWide, signChildLink, signChildUnlink, signEudiRegister } from './test-child-identity.mjs';
+import {
+  makeIdentityWide, signChildLink, signChildUnlink, signEudiRegister, signGuardianSettingUpdate,
+  online,
+} from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-unlink-relock-smoke.db';
@@ -69,16 +71,20 @@ async function whoamiFsk(id) {
   const j = await r.json().catch(() => null);
   return j?.fsk_stufe;
 }
-// Kind per WS-auth auf eine FSK-Stufe heben (server schreibt user_auth.fsk_stufe).
-async function setFskViaWs(id, fsk) {
-  const ws = new WebSocket(WS_URL);
-  await new Promise((r, j) => { ws.once('open', r); ws.once('error', j); });
-  ws.send(JSON.stringify({ type: 'auth', deviceId: id, fsk_stufe: fsk }));
-  await new Promise((r) => setTimeout(r, 300));
-  try { ws.close(); } catch {}
+// Kind auf FSK 6 heben — über den Verwalter, den einzigen Weg, der das für ein
+// Kind noch kann. 1056b: Die frühere Abkürzung (WS-Login mit `fsk_stufe: 6`)
+// wirkt nicht mehr; der Server übernimmt keine vom Gerät gemeldete Stufe.
+async function setFskViaGuardian(guardianIdentity, childId, fsk) {
+  // Die Verwalter-Signatur wird gegen den live im WS-Login bewiesenen Schlüssel
+  // geprüft (374) — also erst online bringen, Verbindung bis zum Ende offen halten.
+  sockets.push(await online(TEST_PORT, guardianIdentity));
+  const r = await post('/child-settings/update',
+    await signGuardianSettingUpdate(guardianIdentity, childId, 'fsk', { fsk_level: fsk }));
+  if (r.status !== 200) throw new Error(`setFskViaGuardian(${fsk}) fehlgeschlagen: ${r.status}`);
 }
 
 let failed = false;
+const sockets = [];
 try {
   await waitForReady();
   console.log('server ready');
@@ -88,7 +94,7 @@ try {
   const kid = await makeIdentityWide();
   const link = await post('/child-link', await signChildLink(kid, guardian.id));
   assertEq(link.status, 200, '1 /child-link akzeptiert');
-  await setFskViaWs(kid.id, 6);
+  await setFskViaGuardian(guardian, kid.id, 6);
   assertEq(await whoamiFsk(kid.id), 6, '1 Kind auf FSK 6');
 
   // ── 2) Letzter Verwalter löst → Rück-Sperre auf FSK 0 ───────────────────────
@@ -102,7 +108,7 @@ try {
   const g2 = await makeIdentityWide();
   await post('/child-link', await signChildLink(kid2, g1.id));
   await post('/child-link', await signChildLink(kid2, g2.id));
-  await setFskViaWs(kid2.id, 6);
+  await setFskViaGuardian(g1, kid2.id, 6);
   assertEq(await whoamiFsk(kid2.id), 6, '3 Kind mit zwei Verwaltern auf FSK 6');
   const r3 = await post('/child-unlink', await signChildUnlink(g1, kid2.id, { withKey: true }));
   assertEq(r3.status, 200, '3 erster Verwalter löst (Status)');
@@ -118,7 +124,7 @@ try {
   await post('/child-link', await signChildLink(kid3, g3.id));
   const reg = await post('/eudi/register', await signEudiRegister(kid3, 'a'.repeat(64)));
   assertEq(reg.status, 200, '4 /eudi/register (Kind-Anker) akzeptiert');
-  await setFskViaWs(kid3.id, 6);
+  await setFskViaGuardian(g3, kid3.id, 6);
   assertEq(await whoamiFsk(kid3.id), 6, '4 Kind mit Anker auf FSK 6');
   const r4 = await post('/child-unlink', await signChildUnlink(g3, kid3.id, { withKey: true }));
   assertEq(r4.status, 200, '4 /child-unlink akzeptiert');
@@ -130,6 +136,7 @@ try {
   console.error('\n' + (e?.message || e));
   for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
+  for (const ws of sockets) { try { ws.close(); } catch {} }
   child.kill('SIGKILL');
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}
