@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Dobrodošli v Aregolandu",
     "welcomeBody": "Lepo, da si tu! Izberi, kako želiš začeti. Oba načina trajata le trenutek.",
-    "consentTitle": "Preden začneš",
-    "consentSubtitle": "Kratek pogled na varstvo podatkov.",
-    "consentChildHint": "Ali to napravo nastavljaš za otroka? Potem prosimo potrdi kot skrbnik (npr. starš) v imenu otroka.",
     "consentReadLink": "Preberi izjavo o varstvu podatkov",
     "consentCheckbox": "Prebral/-a sem izjavo o varstvu podatkov in se strinjam z obdelavo mojih podatkov, kot je tam opisano.",
     "consentContinue": "Naprej",
     "policyTitle": "Izjava o varstvu podatkov",
     "doorGuardianTitle": "Ta naprava pripada otroku",
     "doorGuardianDesc": "Dodaj skrbnika (npr. starša). Skeniraj kodo z naprave skrbnika.",
-    "doorFootnote": "Oba načina te ščitita. Skrbnik dodatno pazi nate.",
     "backToChoice": "Nazaj na izbiro",
     "guardianScanHint": "Prosi svojega skrbnika, naj na svoji napravi odpre povezovalno kodo, nato jo skeniraj tukaj.",
     "guardianScanBtn": "Skeniraj kodo",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Zdaj potrdi napravo s svojim EUDI-dokazilom — to je bilo pri povezovanju varno preneseno, zadostuje en dotik. Šele nato lahko ta naprava izvaja pomembna dejanja (npr. odstranjevanje naprav).",
     "deviceConfirmBtn": "Potrdi z EUDI",
     "deviceConfirmLater": "Potrdi pozneje",
-    "deviceConfirmFailed": "Potrjevanje trenutno ni uspelo — lahko ga pozneje opraviš v nastavitvah. Aplikacija se zdaj znova zažene.",
-    "nameLabel": "Kako naj te kličejo drugi?",
-    "namePlaceholder": "Tvoje ime ali vzdevek",
-    "nameHint": "To ime vidijo ljudje, ki te dodajo. Brez njega si zanje videti kot dolg niz znakov. Kadar koli ga lahko spremeniš v «Moj račun».",
-    "nameRequired": "Prosimo, najprej vnesi svoje ime."
+    "deviceConfirmFailed": "Potrjevanje trenutno ni uspelo — lahko ga pozneje opraviš v nastavitvah. Aplikacija se zdaj znova zažene."
   },
   "dashboard": {
     "calendar": "Dan",

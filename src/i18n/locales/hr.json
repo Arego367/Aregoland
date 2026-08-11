@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Dobrodošli u Aregoland",
     "welcomeBody": "Drago nam je što si tu! Odaberi kako želiš početi. Oba načina traju samo trenutak.",
-    "consentTitle": "Prije nego počnemo",
-    "consentSubtitle": "Kratak pogled na zaštitu podataka.",
-    "consentChildHint": "Postavljaš li ovaj uređaj za dijete? Onda molimo potvrdi kao skrbnik (npr. roditelj) u ime djeteta.",
     "consentReadLink": "Pročitaj izjavu o zaštiti podataka",
     "consentCheckbox": "Pročitao/la sam izjavu o zaštiti podataka i slažem se s obradom svojih podataka kako je ondje opisano.",
     "consentContinue": "Dalje",
     "policyTitle": "Izjava o zaštiti podataka",
     "doorGuardianTitle": "Ovaj uređaj pripada djetetu",
     "doorGuardianDesc": "Dodaj skrbnika (npr. roditelja). Skeniraš kod s uređaja skrbnika.",
-    "doorFootnote": "Oba načina te štite. Skrbnik dodatno pazi na tebe.",
     "backToChoice": "Natrag na odabir",
     "guardianScanHint": "Zamoli svog skrbnika da na svom uređaju otvori kod za povezivanje, i skeniraj ga ovdje.",
     "guardianScanBtn": "Skeniraj kod",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Sada potvrdi uređaj svojim EUDI dokazom — on je sigurno prenesen tijekom uparivanja, dovoljan je jedan dodir. Tek nakon toga ovaj uređaj može izvršavati važne radnje (npr. uklanjanje uređaja).",
     "deviceConfirmBtn": "Potvrdi putem EUDI-ja",
     "deviceConfirmLater": "Potvrdi kasnije",
-    "deviceConfirmFailed": "Potvrđivanje trenutačno nije uspjelo — možeš to naknadno obaviti u postavkama. Aplikacija se sada ponovno pokreće.",
-    "nameLabel": "Kako da te drugi zovu?",
-    "namePlaceholder": "Tvoje ime ili nadimak",
-    "nameHint": "Ovo ime vide osobe koje te dodaju. Bez njega im izgledaš kao dugačak niz znakova. Možeš ga u bilo kojem trenutku promijeniti u «Moj račun».",
-    "nameRequired": "Najprije unesi svoje ime."
+    "deviceConfirmFailed": "Potvrđivanje trenutačno nije uspjelo — možeš to naknadno obaviti u postavkama. Aplikacija se sada ponovno pokreće."
   },
   "dashboard": {
     "calendar": "Dan",

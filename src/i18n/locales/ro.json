@@ -94,9 +94,6 @@
   "onboarding": {
     "welcomeTitle": "Bun venit la Aregoland",
     "welcomeBody": "Ce bine că ești aici! Alege cum începi. Ambele variante durează doar un moment.",
-    "consentTitle": "Înainte să începem",
-    "consentSubtitle": "O scurtă privire asupra protecției datelor.",
-    "consentChildHint": "Configurezi acest dispozitiv pentru un copil? Atunci te rugăm să confirmi ca tutore (de ex. un părinte) în numele copilului.",
     "consentReadLink": "Citește politica de confidențialitate",
     "consentCheckbox": "Am citit politica de confidențialitate și sunt de acord cu prelucrarea datelor mele așa cum este descris acolo.",
     "consentContinue": "Continuă",
@@ -104,7 +101,6 @@
     "doorEudiTitle": "Configurează-ți propriul cont",
     "doorGuardianTitle": "Acest dispozitiv aparține unui copil",
     "doorGuardianDesc": "Adaugă un tutore (de ex. un părinte). Scanezi codul de pe dispozitivul tutorelui.",
-    "doorFootnote": "Ambele variante te protejează. Un tutore are grijă suplimentar de tine.",
     "backToChoice": "Înapoi la alegere",
     "guardianScanHint": "Roagă-ți tutorele să deschidă codul de asociere pe dispozitivul lui, apoi scanează-l aici.",
     "guardianScanBtn": "Scanează codul",
@@ -139,11 +135,7 @@
     "recoverErrNoVault": "Pe acest Nest nu se află nicio recuperare de cont. Trebuie să fi fost depusă în prealabil pe un dispozitiv (Nor → Dispozitive → Recuperare cont).",
     "recoverErrDenied": "Această dovadă nu se potrivește cu recuperarea de pe acest Nest. Te rugăm să o verifici caracter cu caracter.",
     "recoverErrAccountGone": "Seiful s-a deschis, dar contul tău nu a fost accesibil. Verifică-ți conexiunea la internet și încearcă din nou. Dacă tot nu merge, contactează Suportul.",
-    "recoverErrGeneric": "Nu a funcționat. Te rugăm să încerci din nou.",
-    "nameLabel": "Cum să te numească ceilalți?",
-    "namePlaceholder": "Numele tău sau porecla ta",
-    "nameHint": "Acest nume îl văd persoanele care te adaugă. Fără el, arăți ca un șir lung de caractere. Îl poți schimba oricând din «Contul meu».",
-    "nameRequired": "Te rugăm să introduci mai întâi numele tău."
+    "recoverErrGeneric": "Nu a funcționat. Te rugăm să încerci din nou."
   },
   "dashboard": {
     "calendar": "Cotidian",

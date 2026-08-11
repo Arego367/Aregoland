@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Welkom bij Aregoland",
     "welcomeBody": "Leuk dat je er bent! Kies hoe je wilt beginnen. Beide manieren duren maar een moment.",
-    "consentTitle": "Voordat we beginnen",
-    "consentSubtitle": "Een korte blik op de privacy.",
-    "consentChildHint": "Richt je dit apparaat in voor een kind? Bevestig dan alsjeblieft als voogd (bijv. ouder) namens het kind.",
     "consentReadLink": "Privacyverklaring lezen",
     "consentCheckbox": "Ik heb de privacyverklaring gelezen en ga akkoord met de verwerking van mijn gegevens zoals daar beschreven.",
     "consentContinue": "Verder",
     "policyTitle": "Privacyverklaring",
     "doorGuardianTitle": "Dit apparaat is van een kind",
     "doorGuardianDesc": "Voeg een voogd (bijv. een ouder) toe. Je scant de code van het apparaat van de voogd.",
-    "doorFootnote": "Beide manieren beschermen je. Een voogd let bovendien extra op je.",
     "backToChoice": "Terug naar de keuze",
     "guardianScanHint": "Vraag je voogd om op zijn apparaat de koppelcode te openen, en scan die hier.",
     "guardianScanBtn": "Code scannen",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Bevestig het apparaat nu met je EUDI-bewijs — het is bij het koppelen veilig meegekomen, één tik is genoeg. Pas daarna kan dit apparaat belangrijke acties uitvoeren (bijv. apparaten verwijderen).",
     "deviceConfirmBtn": "Bevestigen met EUDI",
     "deviceConfirmLater": "Later bevestigen",
-    "deviceConfirmFailed": "Bevestigen is nu niet gelukt — je kunt het later alsnog doen in de instellingen. De app start nu opnieuw.",
-    "nameLabel": "Hoe moeten anderen je noemen?",
-    "namePlaceholder": "Je naam of bijnaam",
-    "nameHint": "Deze naam zien mensen die je toevoegen. Zonder hem zie je er voor hen uit als een lange tekenreeks. Je kunt hem altijd wijzigen in «Mijn account».",
-    "nameRequired": "Vul alsjeblieft eerst je naam in."
+    "deviceConfirmFailed": "Bevestigen is nu niet gelukt — je kunt het later alsnog doen in de instellingen. De app start nu opnieuw."
   },
   "dashboard": {
     "calendar": "Dag",

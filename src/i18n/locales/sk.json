@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Vitaj v Aregolande",
     "welcomeBody": "Sme radi, že si tu! Vyber si, ako chceš začať. Obe cesty trvajú len chvíľu.",
-    "consentTitle": "Skôr než začneme",
-    "consentSubtitle": "Krátky pohľad na ochranu osobných údajov.",
-    "consentChildHint": "Nastavuješ toto zariadenie pre dieťa? Potom prosím potvrď ako opatrovník (napr. rodič) v zastúpení dieťaťa.",
     "consentReadLink": "Prečítať zásady ochrany osobných údajov",
     "consentCheckbox": "Prečítal(a) som si zásady ochrany osobných údajov a súhlasím so spracovaním mojich údajov tak, ako je tam opísané.",
     "consentContinue": "Ďalej",
     "policyTitle": "Zásady ochrany osobných údajov",
     "doorGuardianTitle": "Toto zariadenie patrí dieťaťu",
     "doorGuardianDesc": "Pridaj opatrovníka (napr. rodiča). Naskenuješ kód zo zariadenia opatrovníka.",
-    "doorFootnote": "Obe cesty ťa chránia. Opatrovník navyše dohliada.",
     "backToChoice": "Späť na výber",
     "guardianScanHint": "Popros svojho opatrovníka, aby na svojom zariadení otvoril prepájací kód, a naskenuj ho tu.",
     "guardianScanBtn": "Naskenovať kód",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Potvrď teraz zariadenie svojím dokladom EUDI — pri párovaní sa bezpečne preniesol, stačí jedno ťuknutie. Až potom môže toto zariadenie vykonávať dôležité akcie (napr. odstraňovať zariadenia).",
     "deviceConfirmBtn": "Potvrdiť pomocou EUDI",
     "deviceConfirmLater": "Potvrdiť neskôr",
-    "deviceConfirmFailed": "Potvrdenie sa práve nepodarilo — môžeš to neskôr dokončiť v nastaveniach. Aplikácia sa teraz reštartuje.",
-    "nameLabel": "Ako ťa majú volať ostatní?",
-    "namePlaceholder": "Tvoje meno alebo prezývka",
-    "nameHint": "Toto meno vidia ľudia, ktorí ťa pridávajú. Bez neho pre nich vyzeráš ako dlhý reťazec znakov. Kedykoľvek ho môžeš zmeniť v «Môj účet».",
-    "nameRequired": "Najprv prosím zadaj svoje meno."
+    "deviceConfirmFailed": "Potvrdenie sa práve nepodarilo — môžeš to neskôr dokončiť v nastaveniach. Aplikácia sa teraz reštartuje."
   },
   "dashboard": {
     "calendar": "Deň",

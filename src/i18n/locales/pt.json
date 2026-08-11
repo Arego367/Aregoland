@@ -56,9 +56,6 @@
   "onboarding": {
     "welcomeTitle": "Damos-te as boas-vindas ao Aregoland",
     "welcomeBody": "Que bom que estás aqui! Escolhe como começar. Cada caminho demora apenas um momento.",
-    "consentTitle": "Antes de começar",
-    "consentSubtitle": "Um olhar rápido sobre a proteção de dados.",
-    "consentChildHint": "Estás a configurar este dispositivo para uma criança? Então confirma como tutor (por ex. um dos pais) em nome da criança.",
     "consentReadLink": "Ler a política de privacidade",
     "consentCheckbox": "Li a política de privacidade e concordo com o tratamento dos meus dados conforme aí descrito.",
     "consentContinue": "Continuar",
@@ -66,7 +63,6 @@
     "doorEudiTitle": "Configurar conta própria",
     "doorGuardianTitle": "Este dispositivo pertence a uma criança",
     "doorGuardianDesc": "Adiciona um tutor (por ex. um dos pais). Lês o código do dispositivo do tutor.",
-    "doorFootnote": "Cada caminho te protege. Um tutor vela adicionalmente por ti.",
     "backToChoice": "Voltar à escolha",
     "guardianScanHint": "Pede ao teu tutor para abrir o código de associação no dispositivo dele e lê-o aqui.",
     "guardianScanBtn": "Ler o código",
@@ -81,11 +77,7 @@
     "deviceConfirmBody": "Confirma agora o dispositivo com a tua prova EUDI — veio em segurança durante o emparelhamento, basta um toque. Só depois é que este dispositivo pode executar ações importantes (por ex. remover dispositivos).",
     "deviceConfirmBtn": "Confirmar com EUDI",
     "deviceConfirmLater": "Confirmar mais tarde",
-    "deviceConfirmFailed": "A confirmação não resultou agora — podes fazê-la mais tarde nas definições. A app vai reiniciar agora.",
-    "nameLabel": "Como te devem chamar os outros?",
-    "namePlaceholder": "O teu nome ou alcunha",
-    "nameHint": "As pessoas que te adicionam veem este nome. Sem ele, pareces-lhes uma longa sequência de caracteres. Podes alterá-lo a qualquer momento em «A minha conta».",
-    "nameRequired": "Por favor, introduz primeiro o teu nome."
+    "deviceConfirmFailed": "A confirmação não resultou agora — podes fazê-la mais tarde nas definições. A app vai reiniciar agora."
   },
   "dashboard": {
     "calendar": "Dia",

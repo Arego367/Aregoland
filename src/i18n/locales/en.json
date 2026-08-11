@@ -80,9 +80,6 @@
   "onboarding": {
     "welcomeTitle": "Welcome to Aregoland",
     "welcomeBody": "Good to have you here! Choose how to start. Every route takes only a moment.",
-    "consentTitle": "Before you start",
-    "consentSubtitle": "A quick look at privacy.",
-    "consentChildHint": "Are you setting up this device for a Child? Then please confirm as the Guardian (e.g. a parent) on the Child's behalf.",
     "consentReadLink": "Read the privacy policy",
     "consentCheckbox": "I have read the privacy policy and agree to my data being processed as described there.",
     "consentContinue": "Continue",
@@ -90,7 +87,6 @@
     "doorEudiTitle": "Set up my own account",
     "doorGuardianTitle": "This device belongs to a Child",
     "doorGuardianDesc": "Add a Guardian (e.g. a parent). You scan the code from the Guardian's device.",
-    "doorFootnote": "Every route protects you. A guardian additionally keeps an eye out.",
     "backToChoice": "Back to the choices",
     "guardianScanHint": "Ask your Guardian to open the linking code on their device, then scan it here.",
     "guardianScanBtn": "Scan code",
@@ -105,11 +101,7 @@
     "deviceConfirmBody": "Confirm this device with your EUDI proof now — it arrived safely during pairing, one tap is enough. Only then can this device perform important actions (e.g. removing devices).",
     "deviceConfirmBtn": "Confirm with EUDI",
     "deviceConfirmLater": "Confirm later",
-    "deviceConfirmFailed": "Confirming did not work right now — you can do it later in the settings. The app will restart now.",
-    "nameLabel": "What should others call you?",
-    "namePlaceholder": "Your name or nickname",
-    "nameHint": "People who add you see this name. Without it you look like a long string of characters to them. You can change it any time in „My account“.",
-    "nameRequired": "Please enter your name first."
+    "deviceConfirmFailed": "Confirming did not work right now — you can do it later in the settings. The app will restart now."
   },
   "dashboard": {
     "calendar": "Day",

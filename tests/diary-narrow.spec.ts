@@ -18,7 +18,18 @@ const AREA = '[aria-label="Dein Tagebuch-Eintrag"]';
 
 async function openDiary(page: Page): Promise<void> {
   await page.goto('/');
-  await page.waitForTimeout(800);
+  // NICHT auf eine feste Frist warten (hier standen 800 ms): der App-Start legt
+  // die Identität still an und schreibt danach `initFsk()`. Kommt der Testlauf
+  // unter Last, läuft dieser Schreibvorgang ERST NACH dem Setzen unten und
+  // überschreibt die gesetzte Stufe wieder — das Konto ist dann unbestätigt, das
+  // Onboarding-Overlay bleibt oben und der Klick auf die Kachel landet darauf.
+  // Genau so fiel dieser Test in einem Sammellauf um, während er allein grün war.
+  // Darum auf den echten Zustand warten statt auf die Uhr.
+  await page.waitForFunction(
+    () => !!localStorage.getItem('aregoland_identity') && !!localStorage.getItem('aregoland_fsk'),
+    null,
+    { timeout: 20_000 },
+  );
   await page.evaluate(() => {
     localStorage.setItem('aregoland_fsk', JSON.stringify({
       level: 18, verified: true, verifiedAt: new Date().toISOString(),

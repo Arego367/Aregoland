@@ -30,35 +30,29 @@ export interface FskStatus {
 const STORAGE_KEY = "aregoland_fsk";
 
 /**
- * 1056b — Merker „Konto steht, wartet auf die Alters-Prüfung".
+ * 1056m — Merker „das Onboarding ist durch".
  *
- * Tür A des Onboardings legt nur noch das Konto an; die Stufe setzen wir danach
- * von Hand nach geprüftem Nachweis. Bis dahin bleibt `verified` false, und ohne
- * diesen Merker landete der Mensch bei jedem Start wieder in der Tür-Auswahl und
- * legte sein Konto ein zweites Mal an. Mit ihm öffnet das Onboarding direkt im
- * Warte-Zustand.
+ * Vorher hing der Erst-Start-Bildschirm an `fsk.verified`: unbestätigt = zeigen.
+ * Das geht nicht mehr, seit ein FSK-0-Konto ein gültiger Endzustand ist (Aras:
+ * „ein Nutzer darf reingehen aber eben mit FSK 0 Konto") — sonst stünde die
+ * Tür-Auswahl bei jedem Start wieder da und das Konto würde ein zweites Mal
+ * angelegt. Der Merker wird von JEDER Tür gesetzt, auch von denen, die statt
+ * `onComplete()` einen Reload machen (Geräte-Kopplung, Konto-Rückholung).
+ *
+ * Bestandskonten brauchen ihn nicht: die sind `verified`, und die Abfrage in
+ * App.tsx lässt beides gelten.
  *
  * Rein lokal. Überlebt „Lokal löschen" (die Identität bleibt dort ja auch stehen,
  * siehe account-deletion.ts) und fällt mit dem Konto-Reset weg.
  */
-const PENDING_CHECK_KEY = "aregoland_account_pending_check";
+const ONBOARDING_DONE_KEY = "aregoland_onboarding_done";
 
-export function isAccountPendingCheck(): boolean {
-  try { return localStorage.getItem(PENDING_CHECK_KEY) === "1"; } catch { return false; }
+export function isOnboardingDone(): boolean {
+  try { return localStorage.getItem(ONBOARDING_DONE_KEY) === "1"; } catch { return false; }
 }
 
-export function markAccountPendingCheck(): void {
-  try { localStorage.setItem(PENDING_CHECK_KEY, "1"); } catch { /* Quota — dann eben ohne Merker */ }
-}
-
-/**
- * Merker abräumen, sobald das Konto eine Stufe hat. Muss laufen, sobald `verified`
- * wahr wird — sonst zeigte ein später wieder gesperrtes Konto (z.B. ein Kind, das
- * seinen Verwalter verliert, {@link relockAfterGuardianLoss}) den Warte-Zustand,
- * obwohl es nie durch Tür A kam und auf nichts von uns wartet.
- */
-export function clearAccountPendingCheck(): void {
-  try { localStorage.removeItem(PENDING_CHECK_KEY); } catch { /* nichts zu tun */ }
+export function markOnboardingDone(): void {
+  try { localStorage.setItem(ONBOARDING_DONE_KEY, "1"); } catch { /* Quota — dann eben ohne Merker */ }
 }
 
 /** Erstellt den initialen FSK-Status (FSK 0, nicht verifiziert). */

@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Velkommen til Aregoland",
     "welcomeBody": "Dejligt, at du er her! Vælg, hvordan du vil starte. Begge veje tager kun et øjeblik.",
-    "consentTitle": "Før vi starter",
-    "consentSubtitle": "Et hurtigt kig på databeskyttelsen.",
-    "consentChildHint": "Sætter du denne enhed op til et barn? Så skal du som værge (fx en forælder) bekræfte på barnets vegne.",
     "consentReadLink": "Læs privatlivspolitikken",
     "consentCheckbox": "Jeg har læst privatlivspolitikken og accepterer behandlingen af mine data som beskrevet der.",
     "consentContinue": "Videre",
     "policyTitle": "Privatlivspolitik",
     "doorGuardianTitle": "Denne enhed tilhører et barn",
     "doorGuardianDesc": "Tilføj en værge (fx en forælder). Du scanner koden fra værgens enhed.",
-    "doorFootnote": "Begge veje beskytter dig. En værge holder desuden ekstra øje.",
     "backToChoice": "Tilbage til valget",
     "guardianScanHint": "Bed din værge om at åbne koblingskoden på sin enhed, og scan den her.",
     "guardianScanBtn": "Scan kode",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Bekræft nu enheden med dit EUDI-bevis — det er fulgt sikkert med under parringen, et enkelt tryk er nok. Først derefter kan denne enhed udføre vigtige handlinger (fx fjerne enheder).",
     "deviceConfirmBtn": "Bekræft med EUDI",
     "deviceConfirmLater": "Bekræft senere",
-    "deviceConfirmFailed": "Bekræftelsen lykkedes ikke lige nu — du kan gøre det senere i indstillingerne. Appen genstarter nu.",
-    "nameLabel": "Hvad skal andre kalde dig?",
-    "namePlaceholder": "Dit navn eller kaldenavn",
-    "nameHint": "Dette navn ser de mennesker, der tilføjer dig. Uden det ligner du en lang tegnstreng for dem. Du kan altid ændre det i «Min konto».",
-    "nameRequired": "Indtast venligst dit navn først."
+    "deviceConfirmFailed": "Bekræftelsen lykkedes ikke lige nu — du kan gøre det senere i indstillingerne. Appen genstarter nu."
   },
   "dashboard": {
     "calendar": "Dag",

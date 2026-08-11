@@ -56,9 +56,6 @@
   "onboarding": {
     "welcomeTitle": "Tere tulemast Aregolandi",
     "welcomeBody": "Tore, et sa siin oled! Vali, kuidas alustada. Mõlemad teed võtavad vaid hetke.",
-    "consentTitle": "Enne kui alustame",
-    "consentSubtitle": "Lühike pilk andmekaitsele.",
-    "consentChildHint": "Seadistad seda seadet lapsele? Siis kinnita palun eestkostjana (nt vanemana) lapse eest.",
     "consentReadLink": "Loe privaatsuspoliitikat",
     "consentCheckbox": "Olen privaatsuspoliitika läbi lugenud ja nõustun oma andmete töötlemisega, nagu seal kirjeldatud.",
     "consentContinue": "Edasi",
@@ -66,7 +63,6 @@
     "doorEudiTitle": "Kinnita EUDI-ga",
     "doorGuardianTitle": "See seade kuulub lapsele",
     "doorGuardianDesc": "Lisa eestkostja (nt vanem). Skaneerid koodi eestkostja seadmest.",
-    "doorFootnote": "Mõlemad teed kaitsevad sind. Eestkostja hoiab lisaks silma peal.",
     "backToChoice": "Tagasi valiku juurde",
     "guardianScanHint": "Palu oma eestkostjal avada oma seadmes seostamiskood ja skaneeri see siin.",
     "guardianScanBtn": "Skaneeri kood",
@@ -81,11 +77,7 @@
     "deviceConfirmBody": "Kinnita seade nüüd oma EUDI tõendiga — see tuli sidumisel turvaliselt kaasa, piisab ühest puudutusest. Alles seejärel saab see seade teha olulisi toiminguid (nt seadmeid eemaldada).",
     "deviceConfirmBtn": "Kinnita EUDI-ga",
     "deviceConfirmLater": "Kinnita hiljem",
-    "deviceConfirmFailed": "Kinnitamine ei õnnestunud praegu — saad selle hiljem seadetes järele teha. Rakendus käivitub nüüd uuesti.",
-    "nameLabel": "Kuidas peaksid teised sind kutsuma?",
-    "namePlaceholder": "Sinu nimi või hüüdnimi",
-    "nameHint": "Seda nime näevad inimesed, kes sind lisavad. Ilma selleta näed sa neile välja nagu pikk tähemärkide jada. Saad seda igal ajal muuta menüüs „Minu konto“.",
-    "nameRequired": "Palun sisesta kõigepealt oma nimi."
+    "deviceConfirmFailed": "Kinnitamine ei õnnestunud praegu — saad selle hiljem seadetes järele teha. Rakendus käivitub nüüd uuesti."
   },
   "dashboard": {
     "calendar": "Päev",

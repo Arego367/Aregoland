@@ -56,9 +56,6 @@
   "onboarding": {
     "welcomeTitle": "Te damos la bienvenida a Aregoland",
     "welcomeBody": "¡Qué bien que estés aquí! Elige cómo empezar. Los dos caminos solo llevan un momento.",
-    "consentTitle": "Antes de empezar",
-    "consentSubtitle": "Un breve vistazo a la protección de datos.",
-    "consentChildHint": "¿Estás configurando este dispositivo para un niño? Entonces confirma como tutor (por ejemplo, madre o padre) en nombre del niño.",
     "consentReadLink": "Leer la política de privacidad",
     "consentCheckbox": "He leído la política de privacidad y acepto el tratamiento de mis datos tal como se describe en ella.",
     "consentContinue": "Continuar",
@@ -66,7 +63,6 @@
     "doorEudiTitle": "Configurar cuenta propia",
     "doorGuardianTitle": "Este dispositivo es de un niño",
     "doorGuardianDesc": "Añade un tutor (por ejemplo, madre o padre). Escaneas el código desde el dispositivo del tutor.",
-    "doorFootnote": "Los dos caminos te protegen. Un tutor cuida además contigo.",
     "backToChoice": "Volver a la selección",
     "guardianScanHint": "Pide a tu tutor que abra el código de vinculación en su dispositivo y escanéalo aquí.",
     "guardianScanBtn": "Escanear código",
@@ -81,11 +77,7 @@
     "deviceConfirmBody": "Confirma ahora el dispositivo con tu comprobante EUDI: llegó de forma segura al vincularlo, basta con un toque. Solo después este dispositivo podrá ejecutar acciones importantes (por ejemplo, quitar dispositivos).",
     "deviceConfirmBtn": "Confirmar con EUDI",
     "deviceConfirmLater": "Confirmar más tarde",
-    "deviceConfirmFailed": "La confirmación no ha funcionado ahora mismo; puedes hacerlo más tarde en los ajustes. La app se reiniciará ahora.",
-    "nameLabel": "¿Cómo deben llamarte los demás?",
-    "namePlaceholder": "Tu nombre o apodo",
-    "nameHint": "Las personas que te añaden ven este nombre. Sin él, para ellas eres como una larga cadena de caracteres. Puedes cambiarlo en cualquier momento en «Mi cuenta».",
-    "nameRequired": "Por favor, introduce primero tu nombre."
+    "deviceConfirmFailed": "La confirmación no ha funcionado ahora mismo; puedes hacerlo más tarde en los ajustes. La app se reiniciará ahora."
   },
   "dashboard": {
     "calendar": "Día",

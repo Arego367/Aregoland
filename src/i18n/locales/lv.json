@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Laipni lūdzam Aregoland!",
     "welcomeBody": "Priecājamies, ka esi šeit! Izvēlies, kā sākt. Abi ceļi aizņem tikai mirkli.",
-    "consentTitle": "Pirms sākam",
-    "consentSubtitle": "Īss ieskats datu aizsardzībā.",
-    "consentChildHint": "Vai iestati šo ierīci bērnam? Tad, lūdzu, apstiprini kā aizbildnis (piemēram, vecāks) bērna vārdā.",
     "consentReadLink": "Lasīt privātuma politiku",
     "consentCheckbox": "Es izlasīju privātuma politiku un piekrītu savu datu apstrādei, kā tur aprakstīts.",
     "consentContinue": "Tālāk",
     "policyTitle": "Privātuma politika",
     "doorGuardianTitle": "Šī ierīce pieder bērnam",
     "doorGuardianDesc": "Pievieno aizbildni (piemēram, vecāku). Tu noskenē kodu no aizbildņa ierīces.",
-    "doorFootnote": "Abi ceļi tevi aizsargā. Aizbildnis vēl papildus tevi pieskata.",
     "backToChoice": "Atpakaļ uz izvēli",
     "guardianScanHint": "Palūdz savam aizbildnim savā ierīcē atvērt saistīšanas kodu un noskenē to šeit.",
     "guardianScanBtn": "Skenēt kodu",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Tagad apstiprini ierīci ar savu EUDI apliecinājumu — sapārošanas laikā tas droši tika pārnests, pietiek ar vienu pieskārienu. Tikai pēc tam šī ierīce var veikt svarīgas darbības (piemēram, noņemt ierīces).",
     "deviceConfirmBtn": "Apstiprināt ar EUDI",
     "deviceConfirmLater": "Apstiprināt vēlāk",
-    "deviceConfirmFailed": "Apstiprināšana tagad neizdevās — vari to izdarīt vēlāk iestatījumos. Lietotne tagad restartēsies.",
-    "nameLabel": "Kā lai citi tevi sauc?",
-    "namePlaceholder": "Tavs vārds vai iesauka",
-    "nameHint": "Šo vārdu redz cilvēki, kas tevi pievieno. Bez tā tu viņiem izskaties pēc garas rakstzīmju virknes. To vari jebkurā brīdī mainīt sadaļā „Mans konts“.",
-    "nameRequired": "Lūdzu, vispirms ievadi savu vārdu."
+    "deviceConfirmFailed": "Apstiprināšana tagad neizdevās — vari to izdarīt vēlāk iestatījumos. Lietotne tagad restartēsies."
   },
   "dashboard": {
     "calendar": "Diena",

@@ -56,9 +56,6 @@
   "onboarding": {
     "welcomeTitle": "Üdvözlünk az Aregolandon",
     "welcomeBody": "Jó, hogy itt vagy! Válaszd ki, hogyan kezdjük. Bármelyik út csak egy pillanat.",
-    "consentTitle": "Mielőtt belevágnánk",
-    "consentSubtitle": "Egy rövid pillantás az adatvédelemre.",
-    "consentChildHint": "Gyermek számára állítod be ezt az eszközt? Akkor kérjük, gondviselőként (pl. szülőként) erősítsd meg a gyermek nevében.",
     "consentReadLink": "Adatvédelmi tájékoztató elolvasása",
     "consentCheckbox": "Elolvastam az adatvédelmi tájékoztatót, és hozzájárulok az adataim ott leírt módon történő kezeléséhez.",
     "consentContinue": "Tovább",
@@ -66,7 +63,6 @@
     "doorEudiTitle": "Saját fiók beállítása",
     "doorGuardianTitle": "Ez az eszköz egy gyermeké",
     "doorGuardianDesc": "Gondviselő (pl. egy szülő) hozzáadása. A kódot a gondviselő eszközéről olvasod be.",
-    "doorFootnote": "Mindegyik út véd téged. Egy gondviselő ráadásul még figyel is rád.",
     "backToChoice": "Vissza a választáshoz",
     "guardianScanHint": "Kérd meg a gondviselődet, hogy nyissa meg az összekapcsoló kódot a saját eszközén, és olvasd be itt.",
     "guardianScanBtn": "Kód beolvasása",
@@ -81,11 +77,7 @@
     "deviceConfirmBody": "Erősítsd meg most az eszközt az EUDI-igazolásoddal — az a párosításkor biztonságosan átkerült, egy koppintás elég. Csak ezután tud ez az eszköz fontos műveleteket végrehajtani (pl. eszközök eltávolítása).",
     "deviceConfirmBtn": "Megerősítés az EUDI-igazolással",
     "deviceConfirmLater": "Megerősítés később",
-    "deviceConfirmFailed": "A megerősítés most nem sikerült — később a beállításokban pótolhatod. Az alkalmazás most újraindul.",
-    "nameLabel": "Hogyan szólítsanak téged mások?",
-    "namePlaceholder": "A neved vagy a beceneved",
-    "nameHint": "Ezt a nevet látják azok, akik hozzáadnak téged. Nélküle egy hosszú karakterláncnak látszol a szemükben. Bármikor módosíthatod a „Fiókom” menüpontban.",
-    "nameRequired": "Kérjük, először add meg a nevedet."
+    "deviceConfirmFailed": "A megerősítés most nem sikerült — később a beállításokban pótolhatod. Az alkalmazás most újraindul."
   },
   "dashboard": {
     "calendar": "Nap",

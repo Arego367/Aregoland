@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Velkommen til Aregoland",
     "welcomeBody": "Så fint at du er her! Velg hvordan du vil komme i gang. Begge veiene tar bare et øyeblikk.",
-    "consentTitle": "Før vi starter",
-    "consentSubtitle": "Et raskt blikk på personvernet.",
-    "consentChildHint": "Setter du opp denne enheten for et barn? Da må du som verge (f.eks. en forelder) bekrefte på vegne av barnet.",
     "consentReadLink": "Les personvernerklæringen",
     "consentCheckbox": "Jeg har lest personvernerklæringen og godtar behandlingen av mine data slik den er beskrevet der.",
     "consentContinue": "Videre",
     "policyTitle": "Personvernerklæring",
     "doorGuardianTitle": "Denne enheten tilhører et barn",
     "doorGuardianDesc": "Legg til en verge (f.eks. en forelder). Du skanner koden fra vergens enhet.",
-    "doorFootnote": "Begge veiene beskytter deg. En verge passer i tillegg på deg.",
     "backToChoice": "Tilbake til valget",
     "guardianScanHint": "Be vergen din åpne koblingskoden på sin enhet, og skann den her.",
     "guardianScanBtn": "Skann kode",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Bekreft enheten nå med EUDI-beviset ditt — det ble sikkert med over ved koblingen, ett trykk er nok. Først da kan denne enheten utføre viktige handlinger (f.eks. fjerne enheter).",
     "deviceConfirmBtn": "Bekreft med EUDI",
     "deviceConfirmLater": "Bekreft senere",
-    "deviceConfirmFailed": "Bekreftelsen gikk ikke akkurat nå — du kan gjøre det senere i innstillingene. Appen starter nå på nytt.",
-    "nameLabel": "Hva skal andre kalle deg?",
-    "namePlaceholder": "Ditt navn eller kallenavn",
-    "nameHint": "Dette navnet ser mennesker som legger deg til. Uten det ser du ut som en lang tegnstreng for dem. Du kan endre det når som helst i «Min konto».",
-    "nameRequired": "Vennligst skriv inn navnet ditt først."
+    "deviceConfirmFailed": "Bekreftelsen gikk ikke akkurat nå — du kan gjøre det senere i innstillingene. Appen starter nå på nytt."
   },
   "dashboard": {
     "calendar": "Dag",

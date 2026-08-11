@@ -5,17 +5,14 @@ import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
-  loadAlId,
   decodeChildLinkPayload,
   recoverByEudiHash,
   addThisDeviceToEudi,
   defaultDeviceName,
-  setOwnDisplayName,
 } from "@/app/auth/identity";
-import { isDeviceId } from "@/app/auth/crypto";
 import { setAccountSecret } from "@/app/auth/account-secret";
 import { createOwnAccount, linkToGuardian } from "@/app/lib/fsk-actions";
-import { isAccountPendingCheck, markAccountPendingCheck } from "@/app/auth/fsk";
+import { markOnboardingDone } from "@/app/auth/fsk";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import {
   buildDeviceAddQrPayload,
@@ -39,21 +36,23 @@ import PrivacyPolicy from "./PrivacyPolicy";
 import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-consent";
 
 /**
- * Türen-Onboarding (Aufgabe 441h).
+ * Türen-Onboarding (Aufgabe 441h, schlank gemacht mit 1056m).
  *
- * Erster Eindruck der App: freundlich verpackt, keine Schranke-Optik. Drei Wege
- * führen aus dem unbestätigten Zustand (verified=false):
- *  - Tür A „Eigenes Konto einrichten" → Name. 1056b: hier wird KEIN Alter mehr
- *    abgefragt — die Selbstauskunft fällt mit P1 weg. Die Tür legt nur das Konto
- *    an (Anker + Konto-Geheimnis); es steht danach auf FSK 0 und bleibt
- *    `verified=false`, bis wir die Stufe nach geprüftem Nachweis von Hand setzen.
- *    Solange zeigt der Bildschirm den Warte-Zustand (`mode === "pending"`) statt
- *    erneut die Tür-Auswahl.
+ * Erster Eindruck der App. **Er ist keine Schranke mehr.** Aras hat den Weg
+ * durchgespielt und gekürzt: „Ich wollte auch gar keine Sperre von Anfang an
+ * haben, ein Nutzer darf reingehen aber eben mit FSK 0 Konto, so wie mit
+ * funktionierendem EUDI wäre das." Übrig sind zwei Griffe: der Datenschutz-Haken
+ * (den schreibt die DSGVO vor, nicht wir) und ein Tipp auf einen der vier Wege.
+ *
+ *  - Tür A „Eigenes Konto einrichten" → EIN Tipp. Legt still den Konto-Anker und
+ *    das Konto-Geheimnis an, dann ist der Mensch drin — auf FSK 0. Kein Name
+ *    (den pflegt er in „Mein Konto" nach, wenn er mag), keine Alters-Auswahl
+ *    (die gibt es seit 1056b nicht mehr, P1), kein Warte-Bildschirm.
  *  - Tür B „Dieses Gerät gehört einem Kind" → Verwalter-Anbinden (QR vom Eltern-
  *    Gerät scannen). Koppelt das Gerät an einen Verwalter; die Stufe setzt danach
  *    der Verwalter.
- *  - Tür C „Dieses Gerät zu meinem Konto hinzufügen" → Geräte-Kopplung; Name und
- *    Stufe kommen mit dem Konto mit, darum fragt diese Tür nichts davon ab.
+ *  - Tür C „Dieses Gerät einem Konto zuordnen" → Geräte-Kopplung; Name und Stufe
+ *    kommen mit dem Konto mit, darum fragt diese Tür nichts davon ab.
  *  - Tür D „Konto zurückholen" (867) → für den, dessen EINZIGES Gerät weg ist.
  *    Ohne sie endete jeder Geräte-Verlust hier: die App würfelte still eine neue
  *    Identität, und alles Alte blieb unerreichbar verschlossen. Tür C hilft da
@@ -63,33 +62,37 @@ import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-conse
  *    Nachweis öffnet. Danach ist dieses Gerät ein vollwertiges Konto-Gerät und
  *    zieht sich den Rest wie jedes frisch gekoppelte.
  *
- * 896 — Warum der NAME in Tür A steht: die Identität entsteht beim ersten Start
- * still (App.tsx: `createIdentity("")`) und fällt für den Anzeigenamen auf die
- * Geräte-ID zurück. Danach fragte nirgends jemand nach einem Namen. Wer nicht von
- * selbst in „Mein Konto" ging, hieß bei jedem Kontakt wie eine Hex-Kennung —
- * Support-Ticket #89 („Eingeladene Mitglieder werden nach Geräte ID angezeigt").
+ * **Die FSK-0-Mauer bleibt** — sie steht unverändert in `isAccountUnverified()`
+ * und gated die sozialen AKTIONEN (Kontakt hinzufügen, Haus beitreten, scannen).
+ * Nur den Eintritt blockt sie nicht mehr. Das ist genau P1: jedes Konto beginnt
+ * im sichersten Zustand, mehr gibt es nur gegen Nachweis.
  *
- * Wird in App.tsx VOR der App gerendert, solange ein Konto weder verifiziert noch
- * an einen Verwalter gekoppelt ist. `onComplete()` schließt das Onboarding, sobald
- * eine Tür durch ist.
+ * **Warum der Name raus ist (1056m).** Er stand hier seit 896, wegen Ticket #89
+ * („Eingeladene Mitglieder werden nach Geräte ID angezeigt"). Der Befund gilt
+ * weiter — aber als Angebot, nicht als Schranke: Aras' Wort war „sein Profil kann
+ * ein Nutzer einfach irgendwann selber nachpflegen. Also weg damit." Ein Konto
+ * ohne Namen ist seit 961 sauber (leer statt Geräte-Kennung, Card 2.4.20).
  *
- * Datenschutz-Zustimmung (Aufgabe 535h, DSGVO-Befund 2): Bevor irgendeine Tür
- * gewählt werden kann, muss der Nutzer (bzw. beim Kind das koppelnde Elternteil)
- * die Datenschutzerklärung lesen können und aktiv bestätigen, dass er ihr zustimmt.
- * Die Zustimmung wird rein lokal festgehalten (`privacy-consent.ts`), nie zum
- * Server geschickt. Ist sie schon erteilt, wird das Tor übersprungen.
+ * Wird in App.tsx VOR der App gerendert, solange das Onboarding noch nicht durch
+ * ist. `markOnboardingDone()` (auth/fsk.ts) ist der Anker dafür — NICHT mehr
+ * `fsk.verified`, denn ein FSK-0-Konto ist jetzt ein gültiger Endzustand.
+ *
+ * Datenschutz-Zustimmung (Aufgabe 535h, DSGVO-Befund 2): Bevor eine Tür gewählt
+ * werden kann, muss der Nutzer (bzw. beim Kind das koppelnde Elternteil) die
+ * Datenschutzerklärung lesen können und aktiv zustimmen. Die Zustimmung wird rein
+ * lokal festgehalten (`privacy-consent.ts`), nie zum Server geschickt. Ist sie
+ * schon erteilt, wird das Tor übersprungen. 1056m hat sie auf das Nötige
+ * eingedampft: Link, Haken, Weiter — keine Überschrift, kein Vorspann.
  */
 interface Props {
   onComplete: () => void;
 }
 
-type Mode = "choice" | "eudi" | "guardian" | "device" | "recover" | "pending";
+type Mode = "choice" | "guardian" | "device" | "recover";
 
 export default function OnboardingScreen({ onComplete }: Props) {
   const { t } = useTranslation();
-  // 1056b: Wer Tür A schon durch hat, kommt direkt in den Warte-Zustand statt
-  // erneut in die Tür-Auswahl.
-  const [mode, setMode] = useState<Mode>(() => (isAccountPendingCheck() ? "pending" : "choice"));
+  const [mode, setMode] = useState<Mode>("choice");
 
   // ── Datenschutz-Tor (535h) ───────────────────────────────────────────────────
   // Vor der Tür-Wahl: Datenschutzerklärung lesbar + aktive Zustimmung. Liegt sie
@@ -113,63 +116,35 @@ export default function OnboardingScreen({ onComplete }: Props) {
   }, [showPolicy]);
 
   // ── Tür A: eigenes Konto ───────────────────────────────────────────────────
-  // 896: Der Name gehört hierher. Die Identität entsteht beim ersten Start still
-  // (App.tsx: `createIdentity("")`) und fällt für den Anzeigenamen auf die
-  // Geräte-ID zurück; gefragt wurde danach nirgends. Wer nicht von selbst in
-  // „Mein Konto" ging, hieß bei jedem Kontakt wie eine Hex-Kennung — genau der
-  // Nutzer-Befund aus Support-Ticket #89 („Eingeladene Mitglieder werden nach
-  // Geräte ID angezeigt"). Ein Erst-Tester von außen merkt das nicht einmal: bei
-  // IHM steht ja sein eigener Name nirgends im Weg.
-  //
-  // Ein schon gesetzter echter Name (Konto aus einer früheren Sitzung) wird
-  // vorbelegt; die Geräte-ID nie — sie ist ein Platzhalter, kein Name.
-  const [ownName, setOwnName] = useState(() => {
-    const stored = loadIdentity()?.displayName ?? "";
-    return isDeviceId(stored) ? "" : stored;
-  });
   const [verifying, setVerifying] = useState(false);
 
-  // 1056b: Was der Mensch uns beim Nachweis nennt. Die AL-ID („AL-10000") kommt
-  // vom Server und trifft kurz nach dem Anlegen ein (`auth_ok` → saveAlId, feuert
-  // `aregoland-al-id-updated`). Solange sie fehlt, tut es die Aregoland-ID — die
-  // Hand-Freischaltung nimmt beides.
-  const [ownAlId, setOwnAlId] = useState<string | null>(
-    () => loadAlId() ?? loadIdentity()?.deviceId ?? null,
-  );
-  useEffect(() => {
-    const refresh = () => setOwnAlId(loadAlId() ?? loadIdentity()?.deviceId ?? null);
-    window.addEventListener("aregoland-al-id-updated", refresh);
-    return () => window.removeEventListener("aregoland-al-id-updated", refresh);
-  }, []);
-
   /**
-   * Tür A — Konto anlegen. 1056b: hier wird KEIN Alter mehr abgefragt.
+   * Tür A — eigenes Konto. 1056m: EIN Griff, sonst nichts.
    *
-   * Vorher wählte der Mensch an dieser Stelle seine FSK-Stufe selbst aus vier
-   * Pillen und war damit sofort „verifiziert". Das war Selbstauskunft und fällt
-   * mit P1 weg. Übrig bleibt, was ein Konto wirklich braucht: einen Namen und den
-   * Konto-Anker. Die Stufe setzt danach ein Verwalter (beim Kind) oder wir von
-   * Hand nach geprüftem Nachweis — bis dahin steht das Konto auf FSK 0 und der
-   * Bildschirm bleibt im Warte-Zustand.
+   * Hier stand einmal ein eigener Bildschirm: Name eintippen (Pflicht), Alter aus
+   * vier Pillen wählen, bestätigen, warten. Aras hat den Weg durchgespielt und
+   * gestrichen — „ein Nutzer darf reingehen aber eben mit FSK 0 Konto, so wie mit
+   * funktionierendem EUDI wäre das". Der Name ist keine Schranke mehr (er wird in
+   * „Mein Konto" nachgepflegt), die Stufe wählt ohnehin niemand mehr selbst (P1),
+   * und der Warte-Zustand war eine Sackgasse ohne Gegenstelle.
+   *
+   * Was bleibt, läuft still: der Konto-Anker (Treffpunkt für Gerätekopplung,
+   * Wiederherstellung und Sperrbildschirm) und das Konto-Geheimnis. Danach ist
+   * der Mensch drin — auf FSK 0. Die Mauer vor den sozialen Funktionen
+   * (`isAccountUnverified`) steht unverändert; sie gated Aktionen, nicht den
+   * Eintritt.
    */
   const createAccount = useCallback(async () => {
     if (verifying) return;
-    if (!ownName.trim()) return;
-    const identity = loadIdentity();
-    if (!identity) return;
     setVerifying(true);
     try {
-      // 896: Namen VOR allem anderen festschreiben. Ohne ihn trägt die still
-      // erzeugte Identität die Geräte-ID als Anzeigenamen, und jeder Kontakt
-      // sieht eine Hex-Kennung statt eines Menschen (Support-Ticket #89).
-      setOwnDisplayName(ownName);
       await createOwnAccount();
-      markAccountPendingCheck();
-      setMode("pending");
+      markOnboardingDone();
+      onComplete();
     } finally {
       setVerifying(false);
     }
-  }, [verifying, ownName]);
+  }, [verifying, onComplete]);
 
   // ── Tür B: Verwalter-Anbinden ───────────────────────────────────────────────
   const scannerRef = useRef<QrCameraScanner | null>(null);
@@ -224,6 +199,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
           const res = await linkToGuardian(identity, parentId);
           setLinking(false);
           if (res.ok) {
+            markOnboardingDone();
             onComplete();
           } else if (res.errorCode === "network") {
             setScanError(t("qrScreen.childLinkNetworkError"));
@@ -328,6 +304,10 @@ export default function OnboardingScreen({ onComplete }: Props) {
           // kein Profil, leere Geräte-Liste — genau Aras' Befund. Wie ALLE anderen
           // Identitäts-Wechsel in App.tsx per Reload neu booten, damit der jetzt
           // vorhandene eudi_hash aufgegriffen und der Konto-Abgleich angeworfen wird.
+          // 1056m: Der Merker MUSS vor dem Reload stehen. Ein frisch gekoppeltes
+          // Gerät kann auf FSK 0 landen (das ist jetzt ein gültiger Zustand) —
+          // ohne Merker stünde nach dem Neustart wieder die Tür-Auswahl da.
+          markOnboardingDone();
           const reloadOnce = (() => {
             let done = false;
             return () => { if (!done) { done = true; window.location.reload(); } };
@@ -443,6 +423,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
       // 607g: frisch verknüpft, noch keine Daten → so lange einen
       // Erst-Schnappschuss anfordern, bis er ankommt.
       markDeviceNeedsInitialSnapshot();
+      markOnboardingDone(); // 1056m: siehe Tür C — vor dem Reload, sonst kommt die Tür-Auswahl zurück.
       recoverReloadRef.current = (() => {
         let done = false;
         return () => { if (!done) { done = true; window.location.reload(); } };
@@ -481,20 +462,12 @@ export default function OnboardingScreen({ onComplete }: Props) {
           {/* ── Datenschutz-Tor: erst lesen + zustimmen, dann die Türen ── */}
           {!consentGiven && (
             <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <span className="shrink-0 w-11 h-11 rounded-xl bg-accent text-accent-fg flex items-center justify-center">
-                  <ShieldCheck size={22} aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 className="font-semibold text-fg">{t("onboarding.consentTitle")}</h2>
-                  <p className="text-sm text-fg-muted">{t("onboarding.consentSubtitle")}</p>
-                </div>
-              </div>
-
-              <NoticeBox tone="info">
-                <p>{t("onboarding.consentChildHint")}</p>
-              </NoticeBox>
-
+              {/* 1056m: Hier standen eine eigene Überschrift samt Unterzeile und
+                  ein Hinweis-Kasten fürs Kind-Gerät — beides Text vor dem Haken.
+                  Aras: „ich hasse so viel Text das ich durchlesen oder
+                  durchklicken muss und das am Anfang an." Geblieben ist, was die
+                  DSGVO verlangt: der Link zum vollen Wortlaut, der Satz am Haken,
+                  der Weiter-Knopf. */}
               <button
                 type="button"
                 onClick={() => setShowPolicy(true)}
@@ -528,13 +501,14 @@ export default function OnboardingScreen({ onComplete }: Props) {
             </div>
           )}
 
-          {/* ── Wahl der zwei Türen ── */}
+          {/* ── Wahl der vier Wege ── */}
           {consentGiven && mode === "choice" && (
             <div className="space-y-3">
               <button
                 type="button"
-                onClick={() => setMode("eudi")}
-                className="w-full text-start flex items-center gap-4 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                onClick={createAccount}
+                disabled={verifying}
+                className="w-full text-start flex items-center gap-4 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <span className="shrink-0 w-12 h-12 rounded-xl bg-accent text-accent-fg flex items-center justify-center">
                   <ShieldCheck size={24} aria-hidden="true" />
@@ -592,98 +566,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
-
-              <p className="text-xs text-fg-muted text-center pt-2">{t("onboarding.doorFootnote")}</p>
-            </div>
-          )}
-
-          {/* ── Tür A: EUDI ── */}
-          {mode === "eudi" && (
-            <div className="space-y-4">
-              <Button variant="ghost" size="sm" onClick={goBackToChoice} aria-label={t("common.back")}>
-                <ArrowLeft size={18} className="rtl-mirror" aria-hidden="true" />
-                {t("onboarding.backToChoice")}
-              </Button>
-
-              <div className="flex items-center gap-3">
-                <span className="shrink-0 w-11 h-11 rounded-xl bg-accent text-accent-fg flex items-center justify-center">
-                  <ShieldCheck size={22} aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 className="font-semibold text-fg">{t("onboarding.doorEudiTitle")}</h2>
-                  <p className="text-sm text-fg-muted">{t("onboarding.selfSetupSubtitle")}</p>
-                </div>
-              </div>
-
-              {/* 896: Name zuerst — ohne ihn heißt man bei allen anderen wie eine
-                  Geräte-Kennung (Support-Ticket #89). */}
-              {/* Eingabefeld (0.1.37): Beschriftung, Feld und Hilfszeile sind ein
-                  Block — die Hilfszeile hängt der Baustein selbst über
-                  `aria-describedby` an, dafür braucht es keine eigenen Ids mehr. */}
-              <TextField
-                id="onboarding-name"
-                label={t("onboarding.nameLabel")}
-                value={ownName}
-                onChange={setOwnName}
-                autoComplete="nickname"
-                maxLength={60}
-                placeholder={t("onboarding.namePlaceholder")}
-                hint={t("onboarding.nameHint")}
-              />
-
-              {/* 1056b: Hier stand die Alters-Auswahl (vier Pillen FSK 6/12/16/18).
-                  Die ist raus — ein Konto stuft sich nicht mehr selbst ein (P1).
-                  Was hier bleibt, ist der Name; die Stufe kommt danach von uns
-                  nach geprüftem Nachweis (oder beim Kind vom Verwalter). */}
-              <NoticeBox tone="info">
-                <p>{t("onboarding.createAccountHint")}</p>
-              </NoticeBox>
-
-              <Button block onClick={createAccount} disabled={verifying || !ownName.trim()}>
-                <ShieldCheck size={18} aria-hidden="true" />
-                {verifying ? t("common.loading") : t("onboarding.createAccountBtn")}
-              </Button>
-              {!ownName.trim() && (
-                <p role="status" className="text-xs text-fg-muted text-center">
-                  {t("onboarding.nameRequired")}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* ── Warte-Zustand nach Tür A (1056b) ──
-              Das Konto steht, aber es ist noch auf FSK 0: bis wir das Alter
-              geprüft haben, bleibt die App zu. Dieser Zustand ist die ehrliche
-              Antwort darauf — er sagt, was fehlt, und nennt die Aregoland-ID, die
-              der Mensch uns beim Nachweis nennen muss. */}
-          {mode === "pending" && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <span className="shrink-0 w-11 h-11 rounded-xl bg-accent text-accent-fg flex items-center justify-center">
-                  <Check size={22} aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 className="font-semibold text-fg">{t("onboarding.pendingTitle")}</h2>
-                  <p className="text-sm text-fg-muted">{t("onboarding.pendingSubtitle")}</p>
-                </div>
-              </div>
-
-              <NoticeBox tone="info">
-                <p>{t("onboarding.pendingBody")}</p>
-              </NoticeBox>
-
-              {ownAlId && (
-                <div className="rounded-xl bg-surface-2 p-3">
-                  <p className="text-xs text-fg-muted">{t("onboarding.pendingIdLabel")}</p>
-                  <p className="font-mono text-lg font-semibold text-fg mt-0.5 break-all">{ownAlId}</p>
-                </div>
-              )}
-
-              <p className="text-xs text-fg-muted">{t("onboarding.pendingHint")}</p>
-
-              <Button variant="secondary" block onClick={() => window.location.reload()}>
-                {t("onboarding.pendingRecheck")}
-              </Button>
             </div>
           )}
 

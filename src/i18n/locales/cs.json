@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Vítej v Aregoland",
     "welcomeBody": "Jsme rádi, že jsi tu! Vyber, jak chceš začít. Obě cesty zaberou jen chvilku.",
-    "consentTitle": "Než začneme",
-    "consentSubtitle": "Krátký pohled na ochranu osobních údajů.",
-    "consentChildHint": "Nastavuješ toto zařízení pro dítě? Pak prosím potvrď jako opatrovník (např. rodič) jménem dítěte.",
     "consentReadLink": "Přečíst zásady ochrany osobních údajů",
     "consentCheckbox": "Přečetl(a) jsem si zásady ochrany osobních údajů a souhlasím se zpracováním svých údajů tak, jak je tam popsáno.",
     "consentContinue": "Dále",
     "policyTitle": "Zásady ochrany osobních údajů",
     "doorGuardianTitle": "Toto zařízení patří dítěti",
     "doorGuardianDesc": "Přidej opatrovníka (např. rodiče). Naskenuješ kód ze zařízení opatrovníka.",
-    "doorFootnote": "Obě cesty tě chrání. Opatrovník navíc dohlíží.",
     "backToChoice": "Zpět na výběr",
     "guardianScanHint": "Popros svého opatrovníka, aby na svém zařízení otevřel propojovací kód, a naskenuj ho tady.",
     "guardianScanBtn": "Naskenovat kód",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Potvrď teď zařízení svým dokladem EUDI — bezpečně se přenesl při párování, stačí jedno klepnutí. Teprve poté může toto zařízení provádět důležité akce (např. odebírat zařízení).",
     "deviceConfirmBtn": "Potvrdit pomocí EUDI",
     "deviceConfirmLater": "Potvrdit později",
-    "deviceConfirmFailed": "Potvrzení se teď nepodařilo — můžeš to později dohnat v nastavení. Aplikace se teď restartuje.",
-    "nameLabel": "Jak tě mají ostatní oslovovat?",
-    "namePlaceholder": "Tvé jméno nebo přezdívka",
-    "nameHint": "Toto jméno vidí lidé, kteří tě přidají. Bez něj pro ně vypadáš jako dlouhý řetězec znaků. Můžeš ho kdykoli změnit v «Můj účet».",
-    "nameRequired": "Zadej prosím nejdřív své jméno."
+    "deviceConfirmFailed": "Potvrzení se teď nepodařilo — můžeš to později dohnat v nastavení. Aplikace se teď restartuje."
   },
   "dashboard": {
     "calendar": "Den",

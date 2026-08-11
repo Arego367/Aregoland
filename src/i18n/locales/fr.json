@@ -56,9 +56,6 @@
   "onboarding": {
     "welcomeTitle": "Bienvenue sur Aregoland",
     "welcomeBody": "Content que tu sois là ! Choisis comment démarrer. Chaque voie ne prend qu'un instant.",
-    "consentTitle": "Avant de commencer",
-    "consentSubtitle": "Un bref aperçu de la protection des données.",
-    "consentChildHint": "Tu configures cet appareil pour un enfant ? Alors confirme en tant que tuteur (par ex. un parent) au nom de l'enfant.",
     "consentReadLink": "Lire la politique de confidentialité",
     "consentCheckbox": "J'ai lu la politique de confidentialité et j'accepte le traitement de mes données tel qu'il y est décrit.",
     "consentContinue": "Continuer",
@@ -66,7 +63,6 @@
     "doorEudiTitle": "Configurer mon propre compte",
     "doorGuardianTitle": "Cet appareil appartient à un enfant",
     "doorGuardianDesc": "Ajoute un tuteur (par ex. un parent). Tu scannes le code depuis l'appareil du tuteur.",
-    "doorFootnote": "Chaque voie te protège. Un tuteur veille en plus avec toi.",
     "backToChoice": "Retour au choix",
     "guardianScanHint": "Demande à ton tuteur d'ouvrir le code d'association sur son appareil, et scanne-le ici.",
     "guardianScanBtn": "Scanner le code",
@@ -81,11 +77,7 @@
     "deviceConfirmBody": "Confirme maintenant l'appareil avec ta preuve EUDI — elle est arrivée en toute sécurité lors de l'association, un seul appui suffit. Ce n'est qu'après que cet appareil pourra exécuter des actions importantes (par ex. retirer des appareils).",
     "deviceConfirmBtn": "Confirmer avec EUDI",
     "deviceConfirmLater": "Confirmer plus tard",
-    "deviceConfirmFailed": "La confirmation n'a pas marché à l'instant — tu peux la rattraper plus tard dans les paramètres. L'application redémarre maintenant.",
-    "nameLabel": "Comment veux-tu que les autres t'appellent ?",
-    "namePlaceholder": "Ton nom ou surnom",
-    "nameHint": "Les personnes qui t'ajoutent voient ce nom. Sans lui, tu leur apparais comme une longue chaîne de caractères. Tu peux le changer à tout moment dans « Mon compte ».",
-    "nameRequired": "Saisis d'abord ton nom."
+    "deviceConfirmFailed": "La confirmation n'a pas marché à l'instant — tu peux la rattraper plus tard dans les paramètres. L'application redémarre maintenant."
   },
   "dashboard": {
     "calendar": "Jour",

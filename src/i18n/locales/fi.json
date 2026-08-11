@@ -56,9 +56,6 @@
   "onboarding": {
     "welcomeTitle": "Tervetuloa Aregolandiin",
     "welcomeBody": "Mukava, että olet mukana! Valitse, miten aloitat. Jokainen tapa vie vain hetken.",
-    "consentTitle": "Ennen kuin aloitat",
-    "consentSubtitle": "Lyhyt katsaus tietosuojaan.",
-    "consentChildHint": "Otatko tätä laitetta käyttöön lapselle? Vahvista silloin huoltajana (esim. vanhempana) lapsen puolesta.",
     "consentReadLink": "Lue tietosuojaseloste",
     "consentCheckbox": "Olen lukenut tietosuojaselosteen ja hyväksyn tietojeni käsittelyn siinä kuvatulla tavalla.",
     "consentContinue": "Jatka",
@@ -66,7 +63,6 @@
     "doorEudiTitle": "Luo oma tili",
     "doorGuardianTitle": "Tämä laite kuuluu lapselle",
     "doorGuardianDesc": "Lisää huoltaja (esim. vanhempi). Skannaa koodi huoltajan laitteesta.",
-    "doorFootnote": "Jokainen tapa suojaa sinua. Huoltaja pitää lisäksi sinusta huolta.",
     "backToChoice": "Takaisin valintaan",
     "guardianScanHint": "Pyydä huoltajaasi avaamaan yhdistämiskoodi omalla laitteellaan, ja skannaa se tässä.",
     "guardianScanBtn": "Skannaa koodi",
@@ -81,11 +77,7 @@
     "deviceConfirmBody": "Vahvista laite nyt EUDI-todisteellasi — se on tullut turvallisesti mukana parinmuodostuksessa, yksi napautus riittää. Vasta sen jälkeen tämä laite voi tehdä tärkeitä toimintoja (esim. poistaa laitteita).",
     "deviceConfirmBtn": "Vahvista EUDI:lla",
     "deviceConfirmLater": "Vahvista myöhemmin",
-    "deviceConfirmFailed": "Vahvistaminen ei juuri nyt onnistunut — voit tehdä sen myöhemmin asetuksista. Sovellus käynnistyy nyt uudelleen.",
-    "nameLabel": "Miksi muut kutsuvat sinua?",
-    "namePlaceholder": "Nimesi tai lempinimesi",
-    "nameHint": "Tämän nimen näkevät ihmiset, jotka lisäävät sinut. Ilman sitä näytät heille pitkältä merkkijonolta. Voit muuttaa sitä milloin tahansa kohdassa ”Oma tili”.",
-    "nameRequired": "Kirjoita ensin nimesi."
+    "deviceConfirmFailed": "Vahvistaminen ei juuri nyt onnistunut — voit tehdä sen myöhemmin asetuksista. Sovellus käynnistyy nyt uudelleen."
   },
   "dashboard": {
     "calendar": "Päivä",

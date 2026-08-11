@@ -56,9 +56,6 @@
   "onboarding": {
     "welcomeTitle": "Merħba f’Aregoland",
     "welcomeBody": "Sabiħ li int hawn! Agħżel kif tibda. Kull triq iddum biss mument.",
-    "consentTitle": "Qabel ma tibda",
-    "consentSubtitle": "Ħarsa qasira lejn il-protezzjoni tad-data.",
-    "consentChildHint": "Qed tissettja dan l-apparat għal tifel/tifla? Mela jekk jogħġbok ikkonferma bħala kustodju (eż. ġenitur) f’isem it-tifel/tifla.",
     "consentReadLink": "Aqra d-dikjarazzjoni dwar il-protezzjoni tad-data",
     "consentCheckbox": "Qrajt id-dikjarazzjoni dwar il-protezzjoni tad-data u naqbel li d-data tiegħi tiġi pproċessata kif deskritt hemmhekk.",
     "consentContinue": "Kompli",
@@ -66,7 +63,6 @@
     "doorEudiTitle": "Issettja kont tiegħek",
     "doorGuardianTitle": "Dan l-apparat huwa ta’ tifel/tifla",
     "doorGuardianDesc": "Żid kustodju (eż. ġenitur). Int tiskennja l-kodiċi mill-apparat tal-kustodju.",
-    "doorFootnote": "Kull triq tipproteġik. Kustodju jżomm għajn fuqek ukoll.",
     "backToChoice": "Lura għall-għażla",
     "guardianScanHint": "Itlob lill-kustodju tiegħek jiftaħ il-kodiċi tar-rabta fuq l-apparat tiegħu, u skennjah hawn.",
     "guardianScanBtn": "Skennja l-kodiċi",
@@ -81,11 +77,7 @@
     "deviceConfirmBody": "Ikkonferma l-apparat issa bil-prova EUDI tiegħek — waslet b’mod sigur mat-tqabbid, tappja waħda biżżejjed. Biss wara dan, dan l-apparat jista’ jwettaq azzjonijiet importanti (eż. tneħħija ta’ apparati).",
     "deviceConfirmBtn": "Ikkonferma b’EUDI",
     "deviceConfirmLater": "Ikkonferma aktar tard",
-    "deviceConfirmFailed": "Il-konferma ma rnexxietx bħalissa — tista’ tagħmilha aktar tard fl-Issettjar. L-app se terġa’ tibda issa.",
-    "nameLabel": "X’għandhom isejħulek l-oħrajn?",
-    "namePlaceholder": "Ismek jew il-laqam tiegħek",
-    "nameHint": "Dan l-isem jarawh in-nies li jżiduk. Mingħajru, għalihom tidher bħal sensiela twila ta’ karattri. Tista’ tibdlu meta trid f’“Il-Kont Tiegħi”.",
-    "nameRequired": "Jekk jogħġbok daħħal ismek l-ewwel."
+    "deviceConfirmFailed": "Il-konferma ma rnexxietx bħalissa — tista’ tagħmilha aktar tard fl-Issettjar. L-app se terġa’ tibda issa."
   },
   "dashboard": {
     "calendar": "Jum",

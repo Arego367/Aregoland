@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Sveiki atvykę į Aregoland",
     "welcomeBody": "Malonu, kad esate čia! Pasirinkite, kaip norite pradėti. Abu būdai užtrunka vos akimirką.",
-    "consentTitle": "Prieš pradedant",
-    "consentSubtitle": "Trumpas žvilgsnis į duomenų apsaugą.",
-    "consentChildHint": "Ar šį įrenginį ruošiate vaikui? Tuomet, prašome, patvirtinkite kaip globėjas (pvz., tėvas ar motina) vaiko vardu.",
     "consentReadLink": "Skaityti privatumo politiką",
     "consentCheckbox": "Perskaičiau privatumo politiką ir sutinku, kad mano duomenys būtų tvarkomi taip, kaip joje aprašyta.",
     "consentContinue": "Toliau",
     "policyTitle": "Privatumo politika",
     "doorGuardianTitle": "Šis įrenginys priklauso vaikui",
     "doorGuardianDesc": "Pridėkite globėją (pvz., tėvą ar motiną). Nuskaitote kodą iš globėjo įrenginio.",
-    "doorFootnote": "Abu būdai jus saugo. Globėjas papildomai prižiūri.",
     "backToChoice": "Grįžti į pasirinkimą",
     "guardianScanHint": "Paprašykite globėjo savo įrenginyje atidaryti susiejimo kodą ir nuskaitykite jį čia.",
     "guardianScanBtn": "Nuskaityti kodą",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Dabar patvirtinkite įrenginį savo EUDI įrodymu — jis saugiai perkeltas susiejimo metu, pakaks vieno bakstelėjimo. Tik po to šis įrenginys galės atlikti svarbius veiksmus (pvz., šalinti įrenginius).",
     "deviceConfirmBtn": "Patvirtinti su EUDI",
     "deviceConfirmLater": "Patvirtinti vėliau",
-    "deviceConfirmFailed": "Patvirtinti šiuo metu nepavyko — galėsite tai padaryti vėliau nustatymuose. Programėlė dabar bus paleista iš naujo.",
-    "nameLabel": "Kaip kiti turėtų jus vadinti?",
-    "namePlaceholder": "Jūsų vardas arba slapyvardis",
-    "nameHint": "Šį vardą mato žmonės, kurie jus prideda. Be jo jiems atrodysite kaip ilga simbolių eilutė. Galite jį bet kada pakeisti skiltyje „Mano paskyra“.",
-    "nameRequired": "Prašome pirmiausia įvesti savo vardą."
+    "deviceConfirmFailed": "Patvirtinti šiuo metu nepavyko — galėsite tai padaryti vėliau nustatymuose. Programėlė dabar bus paleista iš naujo."
   },
   "dashboard": {
     "calendar": "Diena",

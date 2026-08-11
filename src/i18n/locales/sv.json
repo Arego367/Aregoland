@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Välkommen till Aregoland",
     "welcomeBody": "Roligt att du är här! Välj hur du vill börja. Båda vägarna tar bara ett ögonblick.",
-    "consentTitle": "Innan vi börjar",
-    "consentSubtitle": "En snabb titt på dataskyddet.",
-    "consentChildHint": "Ställer du in den här enheten för ett barn? Bekräfta då som vårdnadshavare (t.ex. förälder) å barnets vägnar.",
     "consentReadLink": "Läs integritetspolicyn",
     "consentCheckbox": "Jag har läst integritetspolicyn och godkänner behandlingen av mina uppgifter enligt vad som beskrivs där.",
     "consentContinue": "Nästa",
     "policyTitle": "Integritetspolicy",
     "doorGuardianTitle": "Den här enheten tillhör ett barn",
     "doorGuardianDesc": "Lägg till en vårdnadshavare (t.ex. en förälder). Du skannar koden från vårdnadshavarens enhet.",
-    "doorFootnote": "Båda vägarna skyddar dig. En vårdnadshavare håller dessutom extra koll.",
     "backToChoice": "Tillbaka till valet",
     "guardianScanHint": "Be din vårdnadshavare öppna kopplingskoden på sin enhet, och skanna den här.",
     "guardianScanBtn": "Skanna kod",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Bekräfta enheten nu med ditt EUDI-bevis — det kom säkert med vid kopplingen, så ett enda tryck räcker. Först därefter kan den här enheten utföra viktiga åtgärder (t.ex. ta bort enheter).",
     "deviceConfirmBtn": "Bekräfta med EUDI",
     "deviceConfirmLater": "Bekräfta senare",
-    "deviceConfirmFailed": "Bekräftelsen gick inte just nu — du kan göra det senare i inställningarna. Appen startar om nu.",
-    "nameLabel": "Vad ska andra kalla dig?",
-    "namePlaceholder": "Ditt namn eller smeknamn",
-    "nameHint": "Personer som lägger till dig ser det här namnet. Utan det ser du ut som en lång teckensträng för dem. Du kan ändra det när som helst i «Mitt konto».",
-    "nameRequired": "Ange ditt namn först."
+    "deviceConfirmFailed": "Bekräftelsen gick inte just nu — du kan göra det senare i inställningarna. Appen startar om nu."
   },
   "dashboard": {
     "calendar": "Dag",

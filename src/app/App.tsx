@@ -48,7 +48,7 @@ import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { setDeviceTrust } from "@/app/auth/device-trust";
-import { loadFsk, initFsk, saveFsk, clearAccountPendingCheck, type FskLevel, type FskStatus } from "@/app/auth/fsk";
+import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
@@ -745,9 +745,11 @@ export default function App() {
       setFskStatus(fsk);
       // Rück-Sperre (441l): Fällt das Konto zurück auf unbestätigt (der Verwalter
       // hat die Kind-Verknüpfung gelöst, relockAfterGuardianLoss), erscheint das
-      // Zwei-Türen-Onboarding wieder — ohne Reload. Verifizierte oder noch an
-      // einen Verwalter gekoppelte Konten bleiben in der App.
-      if (fsk && !fsk.verified && !isChildAccount()) setShowOnboarding(true);
+      // Türen-Onboarding wieder — ohne Reload. 1056m: nur, wenn das Onboarding
+      // noch nie durch war. Ein FSK-0-Konto ist jetzt ein gültiger Endzustand;
+      // hinge das Zeigen weiter allein an `verified`, stünde die Tür-Auswahl bei
+      // jedem gelösten Kind-Konto wieder da, obwohl es längst eingerichtet ist.
+      if (fsk && !fsk.verified && !isChildAccount() && !isOnboardingDone()) setShowOnboarding(true);
     };
     window.addEventListener('aregoland-fsk-updated', refresh);
     return () => window.removeEventListener('aregoland-fsk-updated', refresh);
@@ -1108,10 +1110,13 @@ export default function App() {
       if (!fsk) fsk = initFsk();
       setFskStatus(fsk);
 
-      // 441h: Onboarding zeigen, solange das Konto unbestätigt UND noch nicht an
-      // einen Verwalter gekoppelt ist. Verifizierte Konten und bestehende
-      // Kind-Konten laufen direkt in die App (sonst sperrt man sie aus).
-      setShowOnboarding(!fsk.verified && !isChildAccount());
+      // 441h/1056m: Onboarding zeigen, solange es noch nie durch war UND das Konto
+      // weder bestätigt noch an einen Verwalter gekoppelt ist. Der Merker ist der
+      // eigentliche Anker: seit ein FSK-0-Konto ein gültiger Endzustand ist (Aras,
+      // 1056m), sagt `!verified` nichts mehr darüber, ob jemand schon eingerichtet
+      // hat. `verified` bleibt als zweite Bedingung stehen, damit Bestandskonten
+      // ohne Merker nie in die Tür-Auswahl fallen.
+      setShowOnboarding(!isOnboardingDone() && !fsk.verified && !isChildAccount());
 
       // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status.
       // 1137a: 410 = Konto wurde gelöscht → Auto-Reset triggern.
@@ -1166,7 +1171,7 @@ export default function App() {
             // auf nichts mehr. Ohne dieses Abräumen zeigte ein später wieder
             // gesperrtes Konto (Kind verliert seinen Verwalter) den Warte-Zustand,
             // obwohl es nie durch Tür A kam.
-            if (updatedFsk.verified) { clearAccountPendingCheck(); setShowOnboarding(false); }
+            if (updatedFsk.verified) setShowOnboarding(false);
 
             // Aufgabe 280: guardian_1/2 sind sensibel und kommen nur noch gegen
             // Eigentümer-Nachweis. Der Kind-/Verwalter-Status wird ohnehin
@@ -3027,7 +3032,7 @@ export default function App() {
     )}
     {showOnboarding && identity && !appLocked && !profilePicker && (
       <OnboardingScreen
-        onComplete={() => { setShowOnboarding(false); setFskStatus(loadFsk()); }}
+        onComplete={() => { markOnboardingDone(); setShowOnboarding(false); setFskStatus(loadFsk()); }}
       />
     )}
     {/* 501a: Safe-Area rundum — bei Android edge-to-edge (viewport-fit=cover in

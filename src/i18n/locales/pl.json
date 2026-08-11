@@ -56,16 +56,12 @@
   "onboarding": {
     "welcomeTitle": "Witaj w Aregoland",
     "welcomeBody": "Cieszymy się, że tu jesteś! Wybierz, jak zaczynamy. Obie drogi zajmują tylko chwilę.",
-    "consentTitle": "Zanim zaczniemy",
-    "consentSubtitle": "Krótkie spojrzenie na ochronę danych.",
-    "consentChildHint": "Konfigurujesz to urządzenie dla dziecka? W takim razie potwierdź jako opiekun (np. rodzic) w imieniu dziecka.",
     "consentReadLink": "Przeczytaj politykę prywatności",
     "consentCheckbox": "Przeczytałem/-am politykę prywatności i zgadzam się na przetwarzanie moich danych w opisany tam sposób.",
     "consentContinue": "Dalej",
     "policyTitle": "Polityka prywatności",
     "doorGuardianTitle": "To urządzenie należy do dziecka",
     "doorGuardianDesc": "Dodaj opiekuna (np. rodzica). Zeskanujesz kod z urządzenia opiekuna.",
-    "doorFootnote": "Obie drogi Cię chronią. Opiekun dodatkowo czuwa nad bezpieczeństwem.",
     "backToChoice": "Wróć do wyboru",
     "guardianScanHint": "Poproś swojego opiekuna, aby na swoim urządzeniu otworzył kod powiązania, i zeskanuj go tutaj.",
     "guardianScanBtn": "Skanuj kod",
@@ -80,11 +76,7 @@
     "deviceConfirmBody": "Potwierdź teraz urządzenie swoim dowodem EUDI — został on bezpiecznie przesłany podczas parowania, wystarczy jedno dotknięcie. Dopiero potem to urządzenie będzie mogło wykonywać ważne czynności (np. usuwanie urządzeń).",
     "deviceConfirmBtn": "Potwierdź za pomocą EUDI",
     "deviceConfirmLater": "Potwierdź później",
-    "deviceConfirmFailed": "Potwierdzenie się nie powiodło — możesz to zrobić później w ustawieniach. Aplikacja zaraz się uruchomi ponownie.",
-    "nameLabel": "Jak mają Cię nazywać inni?",
-    "namePlaceholder": "Twoje imię lub pseudonim",
-    "nameHint": "Osoby, które Cię dodają, widzą to imię. Bez niego widzą Cię jako długi ciąg znaków. Możesz je w każdej chwili zmienić w «Moje konto».",
-    "nameRequired": "Proszę najpierw wprowadzić imię."
+    "deviceConfirmFailed": "Potwierdzenie się nie powiodło — możesz to zrobić później w ustawieniach. Aplikacja zaraz się uruchomi ponownie."
   },
   "dashboard": {
     "calendar": "Dzień",
