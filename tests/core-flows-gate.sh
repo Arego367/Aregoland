@@ -181,6 +181,39 @@ SMOKE_TESTS=(
   #        Gegenprobe vor dem Eintragen: erfundenes Kapitel im Verweis -> rot,
   #        Touch-Ziel entfernt -> rot, zurueckgedreht -> gruen.
   tests/help-link.smoke.mjs
+  # QR-LESER (992b) — seit 992b lesen wir QR-Codes selbst (qr-detect.ts findet
+  #        den Code im Kamerabild, qr-decode.ts macht Text daraus, qr-scanner.ts
+  #        haelt die Kamera). Benutzt wird das beim Kontakt-Koppeln und beim
+  #        Kind-Verknuepfen — also da, wo eine falsch gelesene Kennung den
+  #        FALSCHEN Menschen ins Adressbuch holt. Der Lauf zeichnet die Codes
+  #        selbst als Bildpunkte (Rauschen, schwacher Kontrast, ungleiches
+  #        Licht, gedreht, schraeg gehalten) und prueft neben "wird gelesen, was
+  #        dasteht" vor allem die Gegenrichtung: bei schwerem Schaden MUSS
+  #        nichts herauskommen statt etwas Falsches (300 Durchgaenge). Ein
+  #        Fehlschlag kostet nur ein Kamerabild, eine Falschlesung nicht.
+  #        Gegenprobe vor dem Eintragen (je einzeln gebrochen, jedes Mal rot) —
+  #        das sind genau die drei Fehler, die beim Bauen wirklich drin waren:
+  #        (a) Vorzeichen im Kreuzprodukt der Ecken-Zuordnung gedreht, dann wird
+  #        das Raster an der Diagonalen gespiegelt gelesen; (b) Modulgroesse aus
+  #        den Bildzeilen statt entlang der Verbindungslinie, dann ist ein
+  #        gedrehter Code um das Wurzel-Zwei-fache falsch vermessen; (c) die
+  #        Form-Pruefung der Ausricht-Marke ausgehaengt, dann verbiegt ein
+  #        zufaelliges Datenmuster die Entzerrung.
+  tests/qr-decode.smoke.mjs
+  # KALENDER-DATEIEN (992c) — seit 992c zerlegen wir .ics-Dateien selbst
+  #        (ics-parse.ts). So eine Datei kommt von AUSSEN, aus Google, Outlook,
+  #        Apple oder irgendeinem Server: ungepruefte Eingabe. Der Lauf deckt
+  #        beide Seiten ab — wird richtig gelesen, was drinsteht (umgebrochene
+  #        Zeilen, maskierte Zeichen, Ganztags, Dauer statt Ende, Wecker im
+  #        Termin, Zeitzonen-Bloecke), UND bleibt der Leser an kaputten Dateien
+  #        heil (keine Ausnahme, kein Haengenbleiben, 3000 Termine in
+  #        Millisekunden).
+  #        Gegenprobe vor dem Eintragen (je einzeln gebrochen, jedes Mal rot):
+  #        umgebrochene Zeilen nicht mehr zusammengesetzt (jeder laengere Titel
+  #        zerfaellt); Verschachtelung ignoriert (die DESCRIPTION des Weckers
+  #        ueberschreibt die des Termins); Maskierung nicht aufgeloest ("Schule\,
+  #        Aula" bleibt mit Rueckstrich stehen).
+  tests/ics-parse.smoke.mjs
   # BEDIENUNG IN DER APP AKTUELL (888e) — die Kapitel liegen als Markdown in
   #        public/bedienung, gelesen wird aber der beim Bauen erzeugte,
   #        git-getrackte Index (src/app/data/bedienung-index.generated.ts). Wer

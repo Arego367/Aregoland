@@ -11,7 +11,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Check, X, Loader2, QrCode, Camera } from "lucide-react";
-import { Html5Qrcode } from "html5-qrcode";
+import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import SettingsCard from "../SettingsCard";
@@ -57,7 +57,7 @@ export default function AddDeviceByQrCard({
   // Testphasen-Hack): ab FSK 12 ist EUDI ohnehin Pflicht (siehe auth/fsk.ts), da
   // greift die normale „Gerät bestätigen"-Bestätigung wie beim Erwachsenen-Konto.
   const childBelowEudiAge = isChildAccount() && loadFskLevel() < 12;
-  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const scannerRef = useRef<QrCameraScanner | null>(null);
   const scanProcessed = useRef(false);
   const [scanActive, setScanActive] = useState(false);
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'unconfirmed' | 'error'>('idle');
@@ -126,11 +126,11 @@ export default function AddDeviceByQrCard({
     if (!el) { setError(t('settings.fskParentCameraError')); setScanActive(false); return; }
     try {
       const cameras = await Promise.race([
-        Html5Qrcode.getCameras(),
+        getCameras(),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000)),
       ]);
       if (!cameras.length) { setError(t('settings.fskParentNoCamera')); setScanActive(false); return; }
-      const scanner = new Html5Qrcode('device-add-scan-region');
+      const scanner = new QrCameraScanner('device-add-scan-region');
       scannerRef.current = scanner;
       await scanner.start(
         { facingMode: 'environment' },

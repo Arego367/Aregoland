@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
 import { ShieldCheck, Users, Camera, X, ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy } from "lucide-react";
-import { Html5Qrcode } from "html5-qrcode";
+import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
@@ -171,7 +171,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
   }, [verifying, eudiLevel, ownName, onComplete, t]);
 
   // ── Tür B: Verwalter-Anbinden ───────────────────────────────────────────────
-  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const scannerRef = useRef<QrCameraScanner | null>(null);
   const scanProcessed = useRef(false);
   const [scanActive, setScanActive] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -195,11 +195,11 @@ export default function OnboardingScreen({ onComplete }: Props) {
     if (!el) { setScanError(t("settings.fskParentCameraError")); setScanActive(false); return; }
     try {
       const cameras = await Promise.race([
-        Html5Qrcode.getCameras(),
+        getCameras(),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
       ]);
       if (!cameras.length) { setScanError(t("settings.fskParentNoCamera")); setScanActive(false); return; }
-      const scanner = new Html5Qrcode("onboarding-scan-region");
+      const scanner = new QrCameraScanner("onboarding-scan-region");
       scannerRef.current = scanner;
       await scanner.start(
         { facingMode: "environment" },

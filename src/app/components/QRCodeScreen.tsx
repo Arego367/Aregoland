@@ -30,7 +30,7 @@ import { linkBlockedHintKey } from "@/app/lib/allow-links";
 import { useLinkSafetyCheck } from "@/app/hooks/use-link-safety";
 import { LinkSafetyWarningDialog } from "@/app/components/ContentLink";
 import NoticeBox from "./NoticeBox";
-import { Html5Qrcode } from "html5-qrcode";
+import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 
 interface QRCodeScreenProps {
   onBack: () => void;
@@ -351,7 +351,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   };
 
   // ── Scan state ──
-  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const scannerRef = useRef<QrCameraScanner | null>(null);
   const scanContainerRef = useRef<HTMLDivElement>(null);
   // 582e: Generations-Marke — die Geräte-Klassifizierung ist async (Krypto). Wird
   // währenddessen der Scanner gestoppt (Tab-Wechsel, Back, neuer Scan), darf das
@@ -375,14 +375,14 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     try {
       // Check for cameras first — prevents hanging on browsers without camera
       const cameras = await Promise.race([
-        Html5Qrcode.getCameras(),
+        getCameras(),
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000)),
       ]);
       if (!cameras || cameras.length === 0) {
         setScanError(t('qrScreen.noCamera'));
         return;
       }
-      const scanner = new Html5Qrcode("qr-scan-region");
+      const scanner = new QrCameraScanner("qr-scan-region");
       scannerRef.current = scanner;
       await Promise.race([
         scanner.start(

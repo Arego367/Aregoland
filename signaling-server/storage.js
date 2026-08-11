@@ -20,22 +20,16 @@
  * OneDrive/Google-Drive/NextCloud), der Server-Byte-Proxy, `resolveSpaceAdapter`
  * und die server-gehaltenen Speicher-Zugangsdaten (Tabelle
  * `space_storage_providers`) — samt der Fremd-Libs `webdav` und
- * `ssh2-sftp-client` (Rest aus 524j). Geblieben ist allein der S3-Adapter
- * (@aws-sdk) für den Hetzner-Default.
+ * `ssh2-sftp-client` (Rest aus 524j). Geblieben ist allein der S3-Adapter für
+ * den Hetzner-Default; er läuft seit 992a auf unserem eigenen S3-Client
+ * (`s3-client.js`) statt auf dem AWS-SDK.
  *
  * Adapter-Interface: uploadFile / getFileUrl / getUploadUrl / deleteFile /
  * testConnection — identisch zur daemon/storage.js, sodass beide Verbraucher
  * gegen dieselbe API arbeiten.
  */
 
-import {
-  S3Client,
-  PutObjectCommand,
-  GetObjectCommand,
-  DeleteObjectCommand,
-  HeadBucketCommand,
-} from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createS3Client } from './s3-client.js';
 
 // Server-interner Default-Provider (Hetzner-S3). Endkunden bekommen ihn nicht
 // angeboten — den Per-Haus-Anhang-Speicher wählt der Verwalter client-direkt
@@ -61,38 +55,30 @@ function createS3Adapter({ endpoint, region, accessKey, secretKey, bucket }, lab
   if (!endpoint || !bucket || !accessKey || !secretKey) {
     return createNullAdapter(`${label}: endpoint/bucket/accessKey/secretKey unvollständig`);
   }
-  const client = new S3Client({
-    endpoint,
-    region: region || 'eu-central',
-    credentials: { accessKeyId: accessKey, secretAccessKey: secretKey },
-    forcePathStyle: true,
-  });
+  const client = createS3Client({ endpoint, region, accessKey, secretKey, bucket });
   return {
     kind: 's3',
     provider: label,
     endpoint,
     bucket,
     async uploadFile(key, buffer, contentType) {
-      await client.send(new PutObjectCommand({
-        Bucket: bucket, Key: key, Body: buffer, ContentType: contentType,
-      }));
+      await client.putObject(key, buffer, contentType);
     },
     async getFileUrl(key) {
-      return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 3600 });
+      return client.presignGet(key, 3600);
     },
-    async getUploadUrl(key, contentType) {
-      return getSignedUrl(
-        client,
-        new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType }),
-        { expiresIn: 900 },
-      );
+    // `contentType` geht bewusst nicht in die Signatur ein: die vorsignierte
+    // Adresse deckt nur `host`, damit der Hochladende seinen eigenen Typ
+    // mitschicken darf (siehe s3-client.js → presignUrl).
+    async getUploadUrl(key, _contentType) {
+      return client.presignPut(key, 900);
     },
     async deleteFile(key) {
-      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      await client.deleteObject(key);
     },
     async testConnection() {
       try {
-        await client.send(new HeadBucketCommand({ Bucket: bucket }));
+        await client.headBucket();
         console.log(`[Storage] Verbunden mit Bucket "${bucket}" via ${endpoint} (${label})`);
         return true;
       } catch (err) {

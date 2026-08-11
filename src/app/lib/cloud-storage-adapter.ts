@@ -11,9 +11,9 @@
  * dafür: pro Protokoll ein SELBST gebauter Adapter, KEINE neue Fremd-Lib
  * (CEO 524aj: sonst hätten wir die Server-Lib nur auf den Client geschoben).
  *
- * EIGENBAU statt Fremd-Lib (Regel-B): Der Server-`storage.js` nutzt heute
- * `@aws-sdk/client-s3`, `webdav`, `ssh2-sftp-client`. Diese Adapter hier ersetzen
- * sie durch reine Protokoll-Anbindung:
+ * EIGENBAU statt Fremd-Lib (Regel-B): Der Server-`storage.js` nutzte früher
+ * `@aws-sdk/client-s3`, `webdav`, `ssh2-sftp-client` — alle drei sind inzwischen
+ * raus (992a bzw. 536p). Diese Adapter hier sind reine Protokoll-Anbindung:
  *   • S3   — SigV4-Signer selbst gebaut (HMAC-SHA256-Kette, kanonische Anfrage),
  *            Pfad-Stil, Multipart-Upload + Range-GET. Reine Krypto/HTTP.
  *   • WebDAV — eigener HTTP-Client (PUT/GET mit Range/MKCOL/DELETE). Nur in der

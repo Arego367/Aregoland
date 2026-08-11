@@ -21,10 +21,10 @@ export type QrEcLevel = "L" | "M" | "Q" | "H";
 
 // --- Standard-Tabellen (ISO/IEC 18004, Anhang) ---------------------------------
 // Format-Bits je Fehlerkorrektur-Stufe (für die Format-Information im Code).
-const ECL_FORMAT_BITS: Record<QrEcLevel, number> = { L: 1, M: 0, Q: 3, H: 2 };
+export const ECL_FORMAT_BITS: Record<QrEcLevel, number> = { L: 1, M: 0, Q: 3, H: 2 };
 
 // Fehlerkorrektur-Codewörter pro Block, indiziert [Stufe][Version]. Index 0 ungenutzt.
-const ECC_CODEWORDS_PER_BLOCK: Record<QrEcLevel, number[]> = {
+export const ECC_CODEWORDS_PER_BLOCK: Record<QrEcLevel, number[]> = {
   L: [-1, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
   M: [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28],
   Q: [-1, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
@@ -32,15 +32,15 @@ const ECC_CODEWORDS_PER_BLOCK: Record<QrEcLevel, number[]> = {
 };
 
 // Anzahl Fehlerkorrektur-Blöcke, indiziert [Stufe][Version]. Index 0 ungenutzt.
-const NUM_EC_BLOCKS: Record<QrEcLevel, number[]> = {
+export const NUM_EC_BLOCKS: Record<QrEcLevel, number[]> = {
   L: [-1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
   M: [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49],
   Q: [-1, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
   H: [-1, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81],
 };
 
-const MIN_VERSION = 1;
-const MAX_VERSION = 40;
+export const MIN_VERSION = 1;
+export const MAX_VERSION = 40;
 const PENALTY_N1 = 3;
 const PENALTY_N2 = 3;
 const PENALTY_N3 = 40;
@@ -89,7 +89,7 @@ function rsComputeRemainder(data: Uint8Array, divisor: Uint8Array): Uint8Array {
 
 // --- Versions-Geometrie ---------------------------------------------------------
 /** Rohe Datenmodule (vor Fehlerkorrektur-Aufteilung) einer Version. */
-function getNumRawDataModules(ver: number): number {
+export function getNumRawDataModules(ver: number): number {
   let result = (16 * ver + 128) * ver + 64;
   if (ver >= 2) {
     const numAlign = Math.floor(ver / 7) + 2;
@@ -100,7 +100,7 @@ function getNumRawDataModules(ver: number): number {
 }
 
 /** Anzahl der nutzbaren Daten-Codewörter (= Kapazität) für Version + Stufe. */
-function getNumDataCodewords(ver: number, ecl: QrEcLevel): number {
+export function getNumDataCodewords(ver: number, ecl: QrEcLevel): number {
   return (
     Math.floor(getNumRawDataModules(ver) / 8) -
     ECC_CODEWORDS_PER_BLOCK[ecl][ver] * NUM_EC_BLOCKS[ecl][ver]
@@ -365,7 +365,7 @@ function drawCodewords(modules: Grid, isFunction: Grid, codewords: Uint8Array): 
 }
 
 /** Wendet eine der 8 Masken auf alle Datenmodule an (XOR). */
-function applyMask(modules: Grid, isFunction: Grid, mask: number): void {
+export function applyMask(modules: Grid, isFunction: Grid, mask: number): void {
   const size = modules.length;
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -457,6 +457,19 @@ function penaltyScore(modules: Grid): number {
 
 function cloneGrid(g: Grid): Grid {
   return g.map((row) => row.slice());
+}
+
+/**
+ * Karte der Funktions-Module einer Version (`true` = Sucher/Takt/Ausricht/
+ * Format/Version, also KEIN Datenmodul). Der Leser (`qr-decode.ts`) braucht
+ * genau dieselbe Karte wie der Erzeuger — deshalb kommt sie aus derselben
+ * Quelle statt aus einer zweiten Nachbildung.
+ */
+export function functionModuleMap(version: number): boolean[][] {
+  const size = version * 4 + 17;
+  const isFunction = makeGrid(size, false);
+  drawFunctionPatterns(makeGrid(size, false), isFunction, version);
+  return isFunction;
 }
 
 /**

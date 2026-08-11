@@ -38,7 +38,7 @@ import {
   removeChildCloudNotice,
   type ChildCloudNotice,
 } from "@/app/lib/child-cloud-log";
-import { Html5Qrcode } from "html5-qrcode";
+import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
@@ -485,7 +485,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [parentScanActive, setParentScanActive] = useState(false);
   const [parentScanError, setParentScanError] = useState<string | null>(null);
   const [parentLinked, setParentLinked] = useState<string | null>(null);
-  const parentScannerRef = useRef<Html5Qrcode | null>(null);
+  const parentScannerRef = useRef<QrCameraScanner | null>(null);
   const parentScanProcessed = useRef(false);
   // Manuelle Code-Eingabe als Alternative zum Kamera-Scan (Support #84): das
   // Kind tippt/fügt den Verknüpfungscode vom Elternteil ein, wenn die Kamera
@@ -534,11 +534,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     if (!el) { setParentScanError(t('settings.fskParentCameraError')); setParentScanActive(false); return; }
     try {
       const cameras = await Promise.race([
-        Html5Qrcode.getCameras(),
+        getCameras(),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
       ]);
       if (!cameras.length) { setParentScanError(t('settings.fskParentNoCamera')); setParentScanActive(false); return; }
-      const scanner = new Html5Qrcode("parent-scan-region");
+      const scanner = new QrCameraScanner("parent-scan-region");
       parentScannerRef.current = scanner;
       await scanner.start(
         { facingMode: "environment" },

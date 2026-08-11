@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle, LayoutGrid } from "lucide-react";
-import { Html5Qrcode } from "html5-qrcode";
+import { QrCameraScanner } from "@/app/lib/qr-scanner";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import NoticeBox from "../NoticeBox";
@@ -198,7 +198,7 @@ function ThemeShareSection({
   const [preview, setPreview] = useState<ThemeConfig | null>(null);
   const [applied, setApplied] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const scannerRef = useRef<QrCameraScanner | null>(null);
   const scanRegionId = "theme-share-qr-scan";
 
   const stopScanner = useCallback(async () => {
@@ -222,7 +222,7 @@ function ThemeShareSection({
     setScanning(true);
     await new Promise((r) => setTimeout(r, 200));
     try {
-      const scanner = new Html5Qrcode(scanRegionId);
+      const scanner = new QrCameraScanner(scanRegionId);
       scannerRef.current = scanner;
       await scanner.start(
         { facingMode: "environment" },

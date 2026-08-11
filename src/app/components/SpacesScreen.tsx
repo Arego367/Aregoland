@@ -39,7 +39,7 @@ import { encryptStringWithCode, decryptStringWithCode } from "@/app/lib/short-co
 import { isProtectedChildInRoom, getVerwalterForKindInRoom, registerKindInRoom, unregisterKindInRoom } from "@/app/lib/menschen-kind-schutz";
 import { EntityManagerRow } from "./EntityManagerSheet";
 import Toggle, { ToggleTrack } from "./Toggle";
-import { Html5Qrcode } from "html5-qrcode";
+import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
@@ -1972,7 +1972,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Scan invite
   const [scanInput, setScanInput] = useState("");
-  const inviteScannerRef = useRef<Html5Qrcode | null>(null);
+  const inviteScannerRef = useRef<QrCameraScanner | null>(null);
   const inviteScanContainerRef = useRef<HTMLDivElement>(null);
   const [inviteScanning, setInviteScanning] = useState(false);
   const [inviteScanError, setInviteScanError] = useState("");
@@ -2341,14 +2341,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setInviteJoined(false);
     try {
       const cameras = await Promise.race([
-        Html5Qrcode.getCameras(),
+        getCameras(),
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000)),
       ]);
       if (!cameras || cameras.length === 0) {
         setInviteScanError("Keine Kamera gefunden");
         return;
       }
-      const scanner = new Html5Qrcode("invite-scan-region");
+      const scanner = new QrCameraScanner("invite-scan-region");
       inviteScannerRef.current = scanner;
       await Promise.race([
         scanner.start(

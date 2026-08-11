@@ -10,43 +10,34 @@
 // Erfüllt dieselbe Byte-Backend-Schnittstelle wie fs-storage.js, damit der
 // Aufrufer (Byte-Transport, Schritt H) das Backend nicht unterscheiden muss.
 
-import {
-  S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadObjectCommand, HeadBucketCommand,
-} from '@aws-sdk/client-s3';
+// S3 spricht seit 992a unser eigener Client (../s3-client.js) statt des AWS-SDK.
+// Er liegt eine Ebene über nest/, weil ihn auch daemon/storage.js braucht; das
+// Nest-Bundle kopiert ihn dorthin mit (scripts/publish-nest-installer.sh).
+import { createS3Client } from '../s3-client.js';
 
 const KEY_PREFIX = 'nest/'; // knoten-interne Objekte klar abgegrenzt
 
-async function streamToBuffer(body) {
-  if (!body) return Buffer.alloc(0);
-  if (typeof body.transformToByteArray === 'function') {
-    return Buffer.from(await body.transformToByteArray());
-  }
-  const chunks = [];
-  for await (const chunk of body) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks);
-}
-
 export function createS3Storage(cfg, log = () => {}) {
-  const s3 = new S3Client({
+  const s3 = createS3Client({
     endpoint: cfg.endpoint,
-    region: cfg.region || 'eu-central',
-    credentials: { accessKeyId: cfg.accessKey, secretAccessKey: cfg.secretKey },
-    forcePathStyle: true,
+    region: cfg.region,
+    accessKey: cfg.accessKey,
+    secretKey: cfg.secretKey,
+    bucket: cfg.bucket,
   });
   const BUCKET = cfg.bucket;
   const k = (key) => `${KEY_PREFIX}${key}`;
   return {
     kind: 's3',
     async putBytes(key, buffer) {
-      await s3.send(new PutObjectCommand({ Bucket: BUCKET, Key: k(key), Body: buffer, ContentType: 'application/octet-stream' }));
+      await s3.putObject(k(key), buffer, 'application/octet-stream');
     },
     async getBytes(key) {
-      const out = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: k(key) }));
-      return streamToBuffer(out.Body);
+      return s3.getObject(k(key));
     },
     async existsBytes(key) {
       try {
-        await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: k(key) }));
+        await s3.headObject(k(key));
         return true;
       } catch {
         return false;
@@ -54,18 +45,18 @@ export function createS3Storage(cfg, log = () => {}) {
     },
     async sizeBytes(key) {
       try {
-        const out = await s3.send(new HeadObjectCommand({ Bucket: BUCKET, Key: k(key) }));
-        return Number(out.ContentLength) || 0;
+        const out = await s3.headObject(k(key));
+        return out.contentLength;
       } catch {
         return 0;
       }
     },
     async deleteBytes(key) {
-      try { await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: k(key) })); } catch { /* schon weg */ }
+      try { await s3.deleteObject(k(key)); } catch { /* schon weg */ }
     },
     async testConnection() {
       try {
-        await s3.send(new HeadBucketCommand({ Bucket: BUCKET }));
+        await s3.headBucket();
         log(`[nest-storage] S3-Ziel verbunden: Bucket "${BUCKET}" via ${cfg.endpoint}`);
         return true;
       } catch (err) {

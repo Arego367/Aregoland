@@ -9,14 +9,8 @@
 // Adapter — der Daemon läuft weiter, kann aber keine Anhänge auflösen. Sub
 // d/e konfigurieren das pro Haus.
 
-import {
-  S3Client,
-  PutObjectCommand,
-  GetObjectCommand,
-  DeleteObjectCommand,
-  HeadBucketCommand,
-} from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+// S3 spricht seit 992a unser eigener Client (s3-client.js) statt des AWS-SDK.
+import { createS3Client } from './s3-client.js';
 
 function createNullAdapter(log) {
   return {
@@ -36,39 +30,34 @@ export function createStorageAdapter(cfg, log) {
   if (!cfg?.endpoint || !cfg?.bucket || !cfg?.accessKey || !cfg?.secretKey) {
     return createNullAdapter(log);
   }
-  const s3 = new S3Client({
+  const s3 = createS3Client({
     endpoint: cfg.endpoint,
-    region: cfg.region || 'eu-central',
-    credentials: { accessKeyId: cfg.accessKey, secretAccessKey: cfg.secretKey },
-    forcePathStyle: true,
+    region: cfg.region,
+    accessKey: cfg.accessKey,
+    secretKey: cfg.secretKey,
+    bucket: cfg.bucket,
   });
   const BUCKET = cfg.bucket;
   return {
     kind: 's3',
     async uploadFile(key, buffer, contentType) {
-      await s3.send(new PutObjectCommand({
-        Bucket: BUCKET,
-        Key: key,
-        Body: buffer,
-        ContentType: contentType,
-      }));
+      await s3.putObject(key, buffer, contentType);
     },
     async getFileUrl(key) {
-      return getSignedUrl(s3, new GetObjectCommand({ Bucket: BUCKET, Key: key }), { expiresIn: 3600 });
+      return s3.presignGet(key, 3600);
     },
-    async getUploadUrl(key, contentType) {
-      return getSignedUrl(
-        s3,
-        new PutObjectCommand({ Bucket: BUCKET, Key: key, ContentType: contentType }),
-        { expiresIn: 900 }
-      );
+    // `contentType` bleibt aus der Signatur draußen — die vorsignierte Adresse
+    // deckt nur `host`, damit der Hochladende seinen eigenen Typ mitschicken
+    // darf (siehe s3-client.js → presignUrl).
+    async getUploadUrl(key, _contentType) {
+      return s3.presignPut(key, 900);
     },
     async deleteFile(key) {
-      await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }));
+      await s3.deleteObject(key);
     },
     async testConnection() {
       try {
-        await s3.send(new HeadBucketCommand({ Bucket: BUCKET }));
+        await s3.headBucket();
         log(`[storage] Verbunden mit Bucket "${BUCKET}" via ${cfg.endpoint}`);
         return true;
       } catch (err) {

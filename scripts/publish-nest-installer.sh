@@ -20,8 +20,9 @@
 #     nest/*.js      — der Nest-Daemon
 # Die Laufzeit-Bibliotheken holt der Installer auf dem Zielserver per `npm install`
 # (vorgefertigte Binärdateien, plattform-passend) — darum kommen sie NICHT mit ins
-# Bundle (arch-unabhängig, schlank). S3 ist nicht Teil des Standard-Wegs; das
-# @aws-sdk-Paket fehlt bewusst (index.js lädt s3-storage.js nur bei Bedarf nach).
+# Bundle (arch-unabhängig, schlank). S3 ist nicht Teil des Standard-Wegs und
+# braucht seit 992a auch keine Fremd-Bibliothek mehr — nur unseren eigenen
+# s3-client.js (kommt mit ins Bundle, index.js lädt ihn erst bei Bedarf nach).
 #
 # Eigenbau: reine Shell + tar — kein Fremd-Werkzeug.
 
@@ -42,6 +43,10 @@ cp "$REPO/daemon/identity.js" "$BUNDLE_ROOT/identity.js"
 # neben identity.js, weil nest/account-pairing.js ihn als ../websocket-client.js
 # zieht. Fehlt er, startet das Nest gar nicht (ERR_MODULE_NOT_FOUND).
 cp "$REPO/daemon/websocket-client.js" "$BUNDLE_ROOT/websocket-client.js"
+# Eigener S3-Client (992a): nest/s3-storage.js zieht ihn als ../s3-client.js.
+# Nur für NEST_STORAGE_BACKEND=s3 nötig, aber winzig — und ohne ihn wäre der
+# S3-Weg auf dem Nest tot (der fs-Standardweg läuft weiter).
+cp "$REPO/daemon/s3-client.js" "$BUNDLE_ROOT/s3-client.js"
 
 # Nest-Laufzeit-Dateien (Installer/README/Tests bleiben draußen — die gehören
 # nicht ins ausgelieferte Programm).

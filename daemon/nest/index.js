@@ -50,10 +50,11 @@ async function buildBackend(cfg) {
     if (!cfg.s3.endpoint || !cfg.s3.bucket || !cfg.s3.accessKey || !cfg.s3.secretKey) {
       throw new Error('NEST_STORAGE_BACKEND=s3, aber S3_ENDPOINT/S3_BUCKET/S3_ACCESS_KEY/S3_SECRET_KEY fehlen');
     }
-    // S3 ist KEIN Teil des Standard-Installs (eigene Platte ist Default) — das
-    // @aws-sdk-Paket fehlt in der schlanken Nest-Installation. Erst hier dynamisch
-    // laden, damit der fs-Standardweg ohne diese Abhängigkeit läuft; fehlt sie,
-    // gibt es eine klare Meldung statt eines Start-Absturzes.
+    // S3 ist KEIN Teil des Standard-Wegs (eigene Platte ist Default). Seit 992a
+    // braucht es dafür keine Fremd-Bibliothek mehr, nur unseren eigenen Client
+    // (../s3-client.js). Erst hier dynamisch laden: der fs-Standardweg läuft
+    // dann auch dann durch, wenn die Datei mal nicht mitkopiert wurde — es
+    // scheitert nur der S3-Weg mit klarer Meldung statt der ganze Start.
     const { createS3Storage } = await import('./s3-storage.js');
     return createS3Storage(cfg.s3, log);
   }
