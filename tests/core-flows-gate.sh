@@ -542,6 +542,29 @@ SMOKE_TESTS=(
   # rot): monotonen Merge aus dem LWW-Sieger-Zweig -> 2 rot; Zukunfts-Kappung
   # raus -> 1 rot; Absender-Pruefung im Empfang raus -> 1 rot. Ohne Browser (~2 s).
   tests/space-member-seen.smoke.mjs
+  # HAUS — Weck-Rufe bei GESCHLOSSENER App (880): Wer aus einem Haus geweckt
+  # wird, entscheidet seit 880 der ABSENDER anhand des mit-synchronisierten
+  # Weck-Wunsches der Empfaenger ("Alle / Nur Erwaehnungen / Stumm"). Er muss es
+  # entscheiden, weil am gesperrten Handy die native Huelle die Meldung zeigt,
+  # ohne dass die Web-Schicht laeuft, und der Weck-Ruf inhaltsfrei ist (kein
+  # spaceId — der Server darf das Haus nie erfahren): der Empfaenger kann dort
+  # nichts mehr filtern.
+  #
+  # Damit haengt eine NUTZER-ZUSAGE an drei Stellen, die zusammenpassen muessen —
+  # Auswahl beim Absender, Roster-Merge, Wire-Format. Faellt eine aus, geht es
+  # lautlos in die eine oder andere Richtung kaputt: ein stumm gestelltes Haus
+  # weckt wieder (die App hat dem Nutzer das Gegenteil versprochen), oder "Alle"
+  # hoert still auf zu wirken und ist wieder der tote Schalter, der es bis 880
+  # war. Beides merkt niemand, bis sich jemand beschwert.
+  #
+  # Dazu die Mengen-Grenze: ein Haus-Fan-Out darf hoechstens 2 der 5
+  # Weckrufe/Minute belegen, sonst verschwindet die naechste 1:1-Nachricht
+  # desselben Nutzers still im 429 — der schwerere der beiden Fehler.
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal
+  # rot): "mentions" laesst Chat durch -> rot; "muted" laesst Wichtiges durch ->
+  # rot; Kontingent auf 99 -> rot; Wunsch aus dem Roster-Merge -> rot;
+  # Zukunfts-Kappung raus -> rot. Ohne Browser (~2 s).
+  tests/space-wake.smoke.mjs
   # HAUS — Inaktive aufraeumen (903): Der Gruender stuft inaktive Mitglieder in
   # einem Zug auf Gast herab oder entfernt sie. Drei Sachen duerfen hier NIE
   # kippen, und alle drei gehen lautlos kaputt:

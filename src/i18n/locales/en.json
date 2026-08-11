@@ -4231,7 +4231,6 @@
     "unseenDotLabel": "Something new",
     "menschenNotifications": "Notifications from this Space",
     "menschenNotifAll": "All",
-    "menschenNotifAllDesc": "Normal chat messages notify you too while you're in the Space, and the dot shows when something new arrived. With the app closed, only what matters wakes you (mentions, news, moderation) — otherwise every word in a large Space would wake your phone.",
     "menschenNotifMentions": "Mentions only",
     "menschenNotifMentionsDesc": "Only what matters notifies you: when you're mentioned, on news, and on things for moderators. Normal chat stays quiet (the unread dot still runs).",
     "menschenNotifMuted": "Muted",

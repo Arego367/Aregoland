@@ -793,7 +793,12 @@ export interface SpaceSyncPayload {
   // `lastSeen` = Lebenszeichen „zuletzt hier" (vom Mitglied selbst gesetzt,
   // beim Empfang monoton gemergt — `mergeSpaceRoster`). Reist mit dem Roster
   // mit, statt einen eigenen Sync auszulösen.
-  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; lastSeen?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant }[];
+  // 880: `wake`/`wakeAt` = Weck-Wunsch des Mitglieds für dieses Haus (all/
+  // mentions/muted) samt LWW-Stempel. Reist ebenfalls beiläufig im Roster mit;
+  // der ABSENDER eines Haus-Ereignisses liest daraus, wen er wecken darf
+  // (`space-wake.ts`) — am gesperrten Handy kann der Empfänger nicht mehr
+  // filtern, weil der Weck-Ruf inhaltsfrei ist.
+  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; lastSeen?: string; wake?: import('./spaces-domain').SpaceWakePref; wakeAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant }[];
   // Entfernungs-Tombstones des Rosters. Semantik der FELD-Anwesenheit: trägt
   // der Payload das Feld (auch leer), spricht der Sender Tombstones — der
   // Empfänger merged den Roster per Union + LWW + Tombstones statt zu ersetzen

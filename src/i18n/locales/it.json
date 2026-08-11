@@ -4181,7 +4181,6 @@
     "unseenDotLabel": "C'è qualcosa di nuovo",
     "menschenNotifications": "Notifiche da questo spazio",
     "menschenNotifAll": "Tutte",
-    "menschenNotifAllDesc": "Anche i normali messaggi di chat si fanno sentire finché sei nello spazio, e il puntino ti mostra quando c'è qualcosa di nuovo. Ad app chiusa ti sveglia solo ciò che conta (menzioni, novità, moderazione) — altrimenti, nei grandi spazi, ogni parola sveglierebbe il tuo telefono.",
     "menschenNotifMentions": "Solo menzioni",
     "menschenNotifMentionsDesc": "Si fa sentire solo ciò che conta: quando vieni menzionato, per le novità e per le questioni destinate ai moderatori. La chat normale resta silenziosa (il puntino dei non letti continua comunque).",
     "menschenNotifMuted": "Silenzioso",

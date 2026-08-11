@@ -4164,7 +4164,6 @@
     "menschenShowInListDesc": "Aktivitet i det här huset visas mellan personer och grupper i människolistan.",
     "unseenDotLabel": "Något nytt",
     "menschenNotifAll": "Alla",
-    "menschenNotifAllDesc": "Varje nytt meddelande räknas som oläst och lyfter huset i listan.",
     "menschenNotifMentions": "Bara omnämnanden",
     "menschenNotifMentionsDesc": "Bara det viktiga hör av sig: när du blir omnämnd, vid nyheter och vid sådant för moderatorer. Vanlig chatt förblir tyst (den olästa-pricken fortsätter).",
     "menschenNotifMuted": "Tyst",

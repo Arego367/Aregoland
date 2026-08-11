@@ -39,6 +39,72 @@ export const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 export type SpaceTemplate = "family" | "school" | "club" | "work" | "government" | "community" | "custom";
 export type SpaceRole = "founder" | "admin" | "guest";
 
+/**
+ * 880: Benachrichtigungs-Modus eines Mitglieds für EIN Haus — zugleich das
+ * Wire-Format des mit-synchronisierten Weck-Wunsches ({@link SpaceMember.wake}).
+ *
+ *  - `all`      — auch eine normale Chat-Nachricht darf wecken.
+ *  - `mentions` — nur Wichtiges (@Erwähnung, News/Ankündigung, Moderation). STANDARD.
+ *  - `muted`    — nichts aus diesem Haus weckt.
+ *
+ * Die Werte stehen HIER und nicht bei der Einstellungs-Oberfläche, weil sie über
+ * die Leitung gehen: `menschen-rooms.ts` (`RoomNotificationsMode`) ist nur noch
+ * ein Alias darauf. Eine zweite Liste derselben Werte würde beim nächsten
+ * Zusatz-Modus auseinanderlaufen, und die Seite, die den Weck-Ruf entscheidet,
+ * ist die, die recht behalten muss.
+ */
+export type SpaceWakePref = "all" | "mentions" | "muted";
+
+/** Standard-Weck-Wunsch, wenn ein Mitglied keinen veröffentlicht hat (Aras 873o). */
+export const DEFAULT_SPACE_WAKE_PREF: SpaceWakePref = "mentions";
+
+/** Ein unbekannter/fehlender Wert fällt auf den Standard — nie auf `all`. */
+export function normalizeSpaceWakePref(value: unknown): SpaceWakePref {
+  return value === "all" || value === "mentions" || value === "muted"
+    ? value
+    : DEFAULT_SPACE_WAKE_PREF;
+}
+
+/**
+ * 880: Klasse eines Haus-Ereignisses — zusammen mit {@link SpaceWakePref} die
+ * ganze Regel, ob gemeldet/geweckt wird.
+ *  - `important` = @Erwähnung, News/Ankündigung/Termin, Moderator-Ereignisse
+ *    (Beitritt, neues Mitglied, Meldung) — das Wichtige, selten.
+ *  - `chat`      = normale Chat-Nachricht im Haus — die Masse.
+ */
+export type SpaceWakeClass = "important" | "chat";
+
+/**
+ * 880: Darf ein Ereignis dieser Klasse jemanden mit diesem Wunsch erreichen?
+ *
+ * DIE EINE STELLE für diese Regel — sie entscheidet an zwei weit auseinander
+ * liegenden Orten dasselbe: beim EMPFÄNGER über die Meldung der laufenden App
+ * (`spaceEventAllowed`, menschen-rooms.ts) und beim ABSENDER darüber, wen er bei
+ * geschlossener App überhaupt wecken darf (`wakeSpaceMembers`, space-wake.ts).
+ * Zwei Kopien wären genau der Fehler, den 880 aufgeräumt hat: die Oberfläche
+ * kannte einen Modus („Alle"), den auf der anderen Seite niemand abfragte.
+ *
+ * Steht hier und nicht bei einem der beiden Aufrufer, weil beide dieses Modul
+ * ohnehin laden — anderswo entstünde ein Import-Ring.
+ */
+export function mayWake(pref: SpaceWakePref, cls: SpaceWakeClass): boolean {
+  if (pref === "muted") return false;
+  if (pref === "mentions") return cls === "important";
+  return true;
+}
+
+/**
+ * 880: Was dieses Mitglied veröffentlicht hat; ohne Angabe gilt der Standard.
+ *
+ * Ein UNBEKANNTES Mitglied (nicht im Roster, oder ein Gerät, dessen Wunsch uns
+ * noch nicht erreicht hat) zählt damit als „Nur Erwähnungen": Wichtiges ja, Chat
+ * nein. Bewusst diese Richtung — eine Kenntnislücke darf niemanden ungefragt
+ * lauter stellen.
+ */
+export function memberWakePref(member: Pick<SpaceMember, "wake"> | undefined): SpaceWakePref {
+  return normalizeSpaceWakePref(member?.wake);
+}
+
 export interface SpaceMember {
   deviceId: string;
   displayName: string;
@@ -87,6 +153,38 @@ export interface SpaceMember {
    * älterer Stempel gewinnt nie.
    */
   lastSeen?: string;
+  /**
+   * 880: Weck-Wunsch dieses Mitglieds für DIESES Haus — die einzige Angabe, aus
+   * der ein Absender ablesen kann, ob er den Empfänger bei geschlossener App
+   * wecken darf. Vom Mitglied selbst gesetzt (`publishSpaceWakePref`,
+   * `space-wake.ts`), Standard-Bedeutung bei fehlendem Feld: `'mentions'`.
+   *
+   * WARUM ÜBERHAUPT SYNCHRONISIERT: Der Weck-Ruf ist inhaltsfrei — er trägt
+   * kein `spaceId` (der Server darf das Haus nie erfahren) und wird am
+   * gesperrten Handy von der Hülle angezeigt, ohne dass die Web-Schicht läuft.
+   * Der Empfänger kann ihn dort also nicht mehr filtern. Wer „Stumm" wirklich
+   * halten will, muss dafür sorgen, dass der ABSENDER gar nicht erst weckt —
+   * und dazu muss der Absender den Wunsch kennen.
+   *
+   * VERTRAUEN: nicht signiert, wie {@link lastSeen}. Ein Mitglied kann im
+   * Roster den Wunsch eines anderen fälschen und ihn damit gegenüber Dritten
+   * stummstellen. Drei Riegel begrenzen das: `wakeAt` wird gegen die Zukunft
+   * gekappt (`clampMemberStamps`), sodass keine Fälschung dauerhaft gewinnt;
+   * das eigene Gerät liest den eigenen Wunsch NIE aus dem Roster, sondern aus
+   * den lokalen Einstellungen; und beim Öffnen des Hauses stellt es einen
+   * abweichenden Roster-Eintrag mit frischem Stempel richtig
+   * (`reassertSpaceWakePref`). Bewusst keine Signatur: es geht um eine
+   * Benachrichtigung, nicht um ein Recht — die Nachricht selbst kommt so oder
+   * so an, sobald das Haus geöffnet wird.
+   */
+  wake?: SpaceWakePref;
+  /**
+   * 880: LWW-Anker von {@link wake} — bei zwei Ständen gewinnt der jüngere
+   * Stempel. BEWUSST NICHT an `updatedAt` gehängt (dem Roster-LWW): sonst
+   * setzte ein Rollenwechsel von einem Gerät, das den Wunsch noch nicht kennt,
+   * die Wahl des Mitglieds zurück — derselbe Grund wie bei {@link lastSeen}.
+   */
+  wakeAt?: string;
   /**
    * 1172c: Belohnungs-Ledger pro Kind in diesem Raum — die Wahrheit hinter
    * Punkten/Sternen/Serie. Ein Eintrag pro gutgeschriebenem Aufgaben-Vorkommen,
@@ -1244,7 +1342,12 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // löst KEINEN eigenen Sync aus, sondern fährt in dem mit, der ohnehin
     // fährt. So bleibt ein großes Haus bei linearem Verkehr statt sich mit
     // Heartbeats selbst zuzufunken.
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}) })),
+    // 880: `wake`/`wakeAt` (Weck-Wunsch je Mitglied) reisen genauso beiläufig
+    // mit. Sie sind die EINZIGE Quelle, aus der ein Absender lesen kann, wen er
+    // bei geschlossener App wecken darf — fehlen sie im Roster, fällt jedes
+    // Mitglied für den Empfänger auf den Standard zurück und ein „Stumm" wäre
+    // nach dem nächsten Sync wieder wirkungslos.
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}) })),
     // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
     // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
     // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
@@ -1556,9 +1659,14 @@ export function mergeSpaceMembers(
     // seiner Syncs das „zuletzt hier" aller Mitglieder, und jedes aktive Haus
     // mit einem einzigen Alt-Gerät sähe dauerhaft verwaist aus.
     const lastSeen = maxIso(local.lastSeen, inc.lastSeen);
+    // 880: Weck-Wunsch nach eigenem Stempel statt ersetzt — aus demselben Grund
+    // wie das Lebenszeichen: ein Gerät, das das Feld noch nicht kennt, schickt es
+    // nie mit und würde sonst bei jedem Sync die Wahl aller Mitglieder löschen.
+    const wake = pickWakePref(local, inc);
     return {
       ...normalized,
       ...(lastSeen ? { lastSeen } : {}),
+      ...wake,
       ...(rewardAwards ? { rewardAwards } : {}),
       // Bestandsfelder sind strikt lokal (reisen nicht) — der eingehende Stand
       // hat dazu nichts zu sagen, also den lokalen durchreichen.
@@ -1616,6 +1724,26 @@ function maxIso(a: string | undefined, b: string | undefined): string | undefine
 }
 
 /**
+ * 880: Weck-Wunsch zweier Stände desselben Mitglieds zusammenführen — es gewinnt
+ * der mit dem jüngeren `wakeAt`. Liefert die zu übernehmenden Felder als Objekt
+ * zum Reinspreizen (leer, wenn keine Seite einen Wunsch trägt), damit ein
+ * fehlender Wunsch kein `wake: undefined` in den Datensatz schreibt.
+ *
+ * Ein Stand OHNE `wakeAt` zählt als ältester — sonst könnte ein Alt-Client, der
+ * das Feld nicht kennt, mit einem stempellosen Eintrag eine frische Wahl kippen.
+ */
+function pickWakePref(
+  local: { wake?: SpaceWakePref; wakeAt?: string } | undefined,
+  inc: { wake?: SpaceWakePref; wakeAt?: string } | undefined,
+): { wake?: SpaceWakePref; wakeAt?: string } {
+  const lStamp = local?.wakeAt ? (Date.parse(local.wakeAt) || 0) : 0;
+  const iStamp = inc?.wakeAt ? (Date.parse(inc.wakeAt) || 0) : 0;
+  const win = iStamp > lStamp ? inc : local;
+  if (!win?.wake || !win.wakeAt) return {};
+  return { wake: normalizeSpaceWakePref(win.wake), wakeAt: win.wakeAt };
+}
+
+/**
  * Kappt Zeitstempel aus der Zukunft auf „jetzt". Ohne die Kappung könnte ein
  * manipulierter Payload mit `updatedAt`/`joinedAt`/`removedAt` weit in der
  * Zukunft jeden künftigen legitimen LWW-Vergleich für immer gewinnen (ein
@@ -1629,17 +1757,22 @@ function clampFutureIso(iso: string, nowMs: number): string {
 }
 
 /** Klemmt die Zeit-Anker eines eingehenden Mitglieds (`updatedAt`, `joinedAt`,
- * `lastSeen`) gegen die Zukunft — ein manipulierter Ewigkeits-Stempel darf
- * weder den LWW noch die Re-Join-Prüfung dauerhaft gewinnen. Beim Lebenszeichen
- * (`lastSeen`) würde er das Mitglied sonst für immer „aktiv" halten: der Merge
- * ist monoton, ein Stempel im Jahr 9999 wäre nie wieder einzuholen. */
-function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string; lastSeen?: string }>(m: M, nowMs: number): M {
+ * `lastSeen`, `wakeAt`) gegen die Zukunft — ein manipulierter Ewigkeits-Stempel
+ * darf weder den LWW noch die Re-Join-Prüfung dauerhaft gewinnen. Beim
+ * Lebenszeichen (`lastSeen`) würde er das Mitglied sonst für immer „aktiv"
+ * halten: der Merge ist monoton, ein Stempel im Jahr 9999 wäre nie wieder
+ * einzuholen. 880: Dasselbe für den Weck-Wunsch (`wakeAt`) — ohne Kappung
+ * könnte ein gefälschtes `wake: 'muted'` mit Ewigkeits-Stempel ein Mitglied
+ * dauerhaft von allen Haus-Weckrufen abschneiden, ohne dass es das je
+ * zurückstellen könnte. */
+function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string; lastSeen?: string; wakeAt?: string }>(m: M, nowMs: number): M {
   const updatedAt = m.updatedAt ? clampFutureIso(m.updatedAt, nowMs) : m.updatedAt;
   const joinedAt = m.joinedAt ? clampFutureIso(m.joinedAt, nowMs) : m.joinedAt;
   const lastSeen = m.lastSeen ? clampFutureIso(m.lastSeen, nowMs) : m.lastSeen;
-  return (updatedAt === m.updatedAt && joinedAt === m.joinedAt && lastSeen === m.lastSeen)
+  const wakeAt = m.wakeAt ? clampFutureIso(m.wakeAt, nowMs) : m.wakeAt;
+  return (updatedAt === m.updatedAt && joinedAt === m.joinedAt && lastSeen === m.lastSeen && wakeAt === m.wakeAt)
     ? m
-    : { ...m, updatedAt, joinedAt, lastSeen };
+    : { ...m, updatedAt, joinedAt, lastSeen, wakeAt };
 }
 
 /**
@@ -1812,11 +1945,16 @@ export function mergeSpaceRoster(
     // Rollenwechsel von einem Gerät, das das Lebenszeichen noch nicht kennt)
     // die Anzeige zurück und ein aktives Mitglied sähe verwaist aus.
     const lastSeen = maxIso(localM.lastSeen, inc.lastSeen);
+    // 880: Weck-Wunsch nach eigenem Stempel, unabhängig vom `updatedAt`-LWW —
+    // sonst nähme ein Rollenwechsel von einem Gerät, das die Wahl noch nicht
+    // gesehen hat, dem Mitglied sein „Stumm" wieder weg.
+    const wake = pickWakePref(localM, inc);
     if (memberStamp(inc) >= memberStamp(localM)) {
       byId.set(inc.deviceId, {
         ...normalizeMemberRoles(inc),
         ...(joinedAt ? { joinedAt } : {}),
         ...(lastSeen ? { lastSeen } : {}),
+        ...wake,
         ...(rewardAwards ? { rewardAwards } : {}),
         ...(inc.is_child === undefined && localM.is_child !== undefined ? { is_child: localM.is_child } : {}),
         points: localM.points,
@@ -1824,7 +1962,7 @@ export function mergeSpaceRoster(
         lastTaskDoneDay: localM.lastTaskDoneDay,
       });
     } else {
-      byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...(rewardAwards ? { rewardAwards } : {}) });
+      byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...wake, ...(rewardAwards ? { rewardAwards } : {}) });
     }
   }
 

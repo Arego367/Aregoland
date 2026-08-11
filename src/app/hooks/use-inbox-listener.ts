@@ -40,6 +40,7 @@ import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } 
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
+import { isSpaceWakePrefMessage, applyIncomingWakePref, type SpaceWakePrefMessage } from "@/app/lib/space-wake";
 import { noteGuardianPresence } from "@/app/lib/guardian-relay-outbox";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -1429,7 +1430,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // Responder ist der Weg, über den ein Gerät nach längerer Pause
                 // den Roster nachlädt. Fehlte das Feld hier, käme genau dort ein
                 // Haus an, in dem alle verwaist aussehen.
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
+                // 880: `wake`/`wakeAt` (Weck-Wunsch) aus demselben Grund — sonst
+                // kommt ein nach der Pause nachgeladenes Haus ohne die Wahl der
+                // Mitglieder an und jedes „Stumm" wäre für dieses Gerät weg.
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
                 // Entfernungs-Tombstones wie buildSyncPayload: immer als Array
                 // (Feld-Anwesenheit = „Sender spricht Tombstones"), Inhalt nur
                 // an Mitglieder.
@@ -1543,7 +1547,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceWakePrefMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
@@ -1611,6 +1615,15 @@ export function useInboxListener(args: InboxListenerArgs) {
             // nur sein eigenes setzen.
             if (isSpaceMemberSeenMessage(payload)) {
               applyIncomingMemberSeen(payload, encSender);
+              return;
+            }
+            // 880: Und ebenso der Weck-Wunsch („weck mich aus diesem Haus bei
+            // allem / nur bei Wichtigem / gar nicht"). Auch das ist eine
+            // Randnotiz am Roster-Eintrag des Absenders, KEIN Voll-Sync-Merge,
+            // und ebenfalls gegen die authentifizierte Absender-ID: jeder darf
+            // nur seinen eigenen setzen.
+            if (isSpaceWakePrefMessage(payload)) {
+              applyIncomingWakePref(payload, encSender);
               return;
             }
             handleMessage(ws, {

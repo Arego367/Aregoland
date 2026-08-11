@@ -135,11 +135,11 @@ import { useDraft } from "@/app/hooks/use-draft";
 import { rememberSpacePlace } from "@/app/lib/ui-restore";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
-import { sendWakeup } from "@/app/lib/signal/push-wakeup";
+import { wakeSpaceMembers, reassertSpaceWakePref } from "@/app/lib/space-wake";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForSpace } from "@/app/lib/notification-target";
-import { spaceEventAllowed } from "@/app/lib/menschen-rooms";
+import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
@@ -575,47 +575,14 @@ function generateInviteCode(): string {
 }
 
 /**
- * 873i: Gezielter, INHALTSFREIER Weck-Ruf für ein Haus-Ereignis (`kind:'space'`).
- *
- * Bewusst NICHT für den normalen Haus-Chat (Aras 873o): ein Fan-Out pro Nachricht
- * an alle Mitglieder wäre bei großen Häusern ein Anfrage-Sturm. Geweckt wird nur
- * Gezieltes — @Erwähnte, News/Ankündigung, und Moderatoren bei Beitritt/neuem
- * Mitglied/Meldung.
- *
- * Der Weck-Ruf trägt KEINEN Inhalt (eiserne Regel) — nur den Typ; der Empfänger
- * holt die Sache selbst über seinen eigenen Kanal nach.
- *
- * Deckel: Das Server-Limit ist 5 Weck-Rufe/Minute pro ABSENDER — geteilt mit allen
- * anderen Weck-Rufen desselben Geräts (1:1-Nachricht, Kontakt, Termin …). Darum
- * liegt der Deckel bei 3 und nicht bei 5: sonst verbraucht ein einziger Haus-Beitrag
- * das ganze Minuten-Budget, und die nächste 1:1-Nachricht desselben Nutzers würde
- * still verworfen (429). Der Rest der Empfänger erfährt es beim nächsten Öffnen des
- * Hauses — bekannte Grenze, bewusst nicht „gelöst".
+ * 880: Haus-Weck-Rufe (`kind:'space'`, inhaltsfrei) laufen über
+ * {@link wakeSpaceMembers} in `space-wake.ts`. Wer geweckt werden darf,
+ * entscheidet dort der veröffentlichte Weck-Wunsch des jeweiligen Empfängers:
+ * `important` (@Erwähnung, News/Ankündigung, Moderator-Ereignisse) weckt jeden
+ * außer „Stumm", `chat` (die normale Nachricht) nur, wer „Alle" gewählt hat.
+ * Deckel und wandernder Startpunkt ebenfalls dort, die Vorfahrt der
+ * 1:1-Nachricht in `push-wakeup.ts`.
  */
-const SPACE_WAKEUP_CAP = 3;
-
-function wakeSpaceTargets(
-  // 876v: publicKeyJwk gehört dazu — der Weck-Ruf liefert ihn als
-  // selbst-zertifizierenden Nachweis mit, damit er auch ohne stehenden eigenen
-  // WS durchgeht (siehe sendWakeup).
-  identity: { deviceId: string; publicKeyJwk: JsonWebKey } | null,
-  targetDeviceIds: readonly (string | undefined | null)[],
-): void {
-  if (!identity?.deviceId) return;
-  let key: ReturnType<typeof getSigningKey>;
-  try {
-    key = getSigningKey(identity as Parameters<typeof getSigningKey>[0]);
-  } catch {
-    return; // ohne Signier-Schlüssel kein Weck-Ruf (best-effort)
-  }
-  const seen = new Set<string>();
-  for (const target of targetDeviceIds) {
-    if (!target || target === identity.deviceId || seen.has(target)) continue;
-    seen.add(target);
-    if (seen.size > SPACE_WAKEUP_CAP) break;
-    void sendWakeup(identity.deviceId, key, target, identity.publicKeyJwk, 'space');
-  }
-}
 
 /**
  * 873u: Alle Kanäle eines Hauses flach — die eigenen plus die der Unter-Räume.
@@ -1309,6 +1276,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (!selectedSpace || !identity) return;
     markSpaceVisited(selectedSpace.id);
+    // 880: Beim selben Anlass prüfen, ob mein veröffentlichter Weck-Wunsch noch
+    // zu meiner Einstellung passt, und ihn sonst mit frischem Stempel
+    // richtigstellen. Fängt zwei Fälle: ein anderes eigenes Gerät hat den Modus
+    // umgestellt, oder jemand hat meinen Roster-Eintrag gefälscht (der Wunsch ist
+    // nicht signiert, siehe `SpaceMember.wake`). Stimmt alles, passiert nichts.
+    reassertSpaceWakePref(selectedSpace.id, getRoomFloatingSettings(selectedSpace.id).notifications);
   }, [selectedSpace?.id, identity?.deviceId]);
 
   // Aufgabe 189f: nach eingehendem Abwesenheits-Sync die eigene Melde-Liste
@@ -2235,7 +2208,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // 873i: Den Gründer auch bei geschlossener App wecken — eine Beitrittsanfrage
       // blieb sonst liegen, bis er zufällig online kam. (Nur der Gründer ist hier
       // bekannt; weitere Moderatoren erfahren es über den Haus-Abgleich.)
-      wakeSpaceTargets(identity, [founderId]);
+      // 880: Ohne Mitglieder-Liste — als Nicht-Mitglied kennen wir die Weck-Wünsche
+      // des Hauses nicht; der Gründer zählt damit als Standard und wird für dieses
+      // wichtige Ereignis geweckt.
+      wakeSpaceMembers(identity, { id: spaceId }, { important: [founderId] });
       onShowToast?.(t('spaces.joinRequestSent'), "info");
     } else {
       onShowToast?.(t('spaces.joinRequestFailed'), "warning");
@@ -3364,7 +3340,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     // 873i: Eine Meldung soll die zuständigen Moderatoren auch bei geschlossener
     // App erreichen — vorher erfuhren sie es nur, wenn sie gerade online waren.
-    wakeSpaceTargets(identity, recipients.map(r => r.deviceId));
+    wakeSpaceMembers(identity, updated, { important: recipients.map(r => r.deviceId) });
     setReportSheet(null);
     onShowToast?.(t("spaces.reportSentToast"), "info");
   };
@@ -3852,7 +3828,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // das Wichtige aus einem Haus (selten, darum kein Sturm). Nur an die, die den
     // Beitrag sehen dürfen. Der Deckel hält das Server-Limit ein; der Rest erfährt
     // es beim nächsten Öffnen des Hauses.
-    wakeSpaceTargets(identity, postWakeTargets(updated, post));
+    wakeSpaceMembers(identity, updated, { important: postWakeTargets(updated, post) });
     // Aufgabe 1082: Calendar-Snapshot an alle Subscriber dieses öffentlichen Raums pushen.
     if (postBadge === "event" && updated.visibility === "public") {
       maybeBroadcastSpaceCalendar(updated);
@@ -4028,7 +4004,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }, targetForSpace(selectedSpace.id));
       }
     }
-    wakeSpaceTargets(identity, postWakeTargets(updated, post));
+    wakeSpaceMembers(identity, updated, { important: postWakeTargets(updated, post) });
     if (updated.visibility === "public") {
       maybeBroadcastSpaceCalendar(updated);
     }
@@ -5208,12 +5184,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: "space-chat-msg", msg: wire }));
     }
-    // 873i: @Erwähnte gezielt wecken — sie sind persönlich angesprochen und sollen
-    // es auch bei geschlossener App erfahren. Der normale Chat weckt bewusst NICHT
-    // (kein Fan-Out-Sturm bei großen Häusern, Aras 873o); wer alles hören will,
-    // stellt sein Haus auf „Alle" (dann weckt die Erwähnung sowieso).
-    if (selectedSpace && Array.isArray(signed.mentions) && signed.mentions.length > 0) {
-      wakeSpaceTargets(identity, signed.mentions);
+    // 873i/880: Wecken bei geschlossener App — inhaltsfrei, in EINEM Aufruf,
+    // damit der Deckel für beide Klassen zusammen gilt.
+    //  • @Erwähnte sind persönlich angesprochen → `important` (weckt jeden, der
+    //    das Haus nicht auf „Stumm" hat).
+    //  • Die normale Nachricht → `chat`, weckt also nur Mitglieder, die dieses
+    //    Haus ausdrücklich auf „Alle" gestellt haben (Aras 873o: Standard ist
+    //    „Nur Erwähnungen", kein Weck-Sturm bei großen Häusern).
+    // Wer nichts veröffentlicht hat, zählt als Standard und wird vom Chat nicht
+    // geweckt — die Kenntnislücke stellt niemanden ungefragt lauter.
+    //
+    // NUR an Mitglieder, die diesen Kanal auch LESEN dürfen (`canSeeChannel`,
+    // gleiche Regel wie `postWakeTargets` bei einem rollen-beschränkten Beitrag):
+    // ein Gast, der den Kanal nicht sieht, bekäme sonst „Neues aus dem Haus" für
+    // etwas, das er nach dem Öffnen nirgends findet — und erführe nebenbei, dass
+    // in einem für ihn gesperrten Kanal gerade geschrieben wird.
+    if (selectedSpace && openChannel) {
+      const readers = (selectedSpace.members ?? [])
+        .filter(m => canSeeChannel(memberRoleList(m), openChannel))
+        .map(m => m.deviceId);
+      wakeSpaceMembers(identity, selectedSpace, {
+        important: Array.isArray(signed.mentions) ? signed.mentions.filter(id => readers.includes(id)) : [],
+        chat: readers,
+      });
     }
     if (selectedSpace && openChannel) {
       const preview = signed.type === "image" ? "[Bild]" : signed.type === "audio" ? "[Sprachnachricht]" : signed.type === "file" ? `[${signed.fileName}]` : signed.text;
@@ -9650,13 +9643,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     // aus ab und zusätzlich eigene Rollen mit dem
                                     // Mitglieder-Recht — `isHighRole` allein wäre nur
                                     // „admin" und würde den Gründer übergehen.
-                                    wakeSpaceTargets(identity, [
-                                      req.user_id,
-                                      ...updatedSpace.members
-                                        .filter(m => m.deviceId !== req.user_id
-                                          && memberGrantsPerm(m, updatedSpace.customRoles, 'inviteMembers'))
-                                        .map(m => m.deviceId),
-                                    ]);
+                                    wakeSpaceMembers(identity, updatedSpace, {
+                                      important: [
+                                        req.user_id,
+                                        ...updatedSpace.members
+                                          .filter(m => m.deviceId !== req.user_id
+                                            && memberGrantsPerm(m, updatedSpace.customRoles, 'inviteMembers'))
+                                          .map(m => m.deviceId),
+                                      ],
+                                    });
                                     // 418n: geltende raum-weite Ordner-Schlüssel an den Neuen
                                     // nachreichen (Klein-Raum-Pendant zum MLS-Welcome) — sonst
                                     // bleiben bereits abgelegte verschlüsselte Dateien/Namen für

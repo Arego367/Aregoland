@@ -4181,7 +4181,6 @@
     "unseenDotLabel": "Nouveauté",
     "menschenNotifications": "Notifications de cet espace",
     "menschenNotifAll": "Tout",
-    "menschenNotifAllDesc": "Les messages de chat normaux te préviennent aussi tant que tu es dans l'espace, et la pastille t'indique quand il y a du nouveau. Quand l'application est fermée, seul l'essentiel te réveille (mention, nouveautés, modération) — sinon, chaque mot réveillerait ton téléphone dans les grands espaces.",
     "menschenNotifMentions": "Mentions uniquement",
     "menschenNotifMentionsDesc": "Seul l'essentiel te prévient : quand tu es mentionné, lors de nouveautés et pour les sujets destinés aux modérateurs. Le chat normal reste silencieux (la pastille de nouveauté continue de fonctionner).",
     "menschenNotifMuted": "Silencieux",

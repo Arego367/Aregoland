@@ -4181,7 +4181,6 @@
     "unseenDotLabel": "Új tartalom van",
     "menschenNotifications": "Értesítések ebből a térből",
     "menschenNotifAll": "Összes",
-    "menschenNotifAllDesc": "A hétköznapi csevegőüzenetek is jeleznek, amíg a térben vagy, és a ponton látod, ha valami új érkezett. Bezárt alkalmazásnál csak a fontos dolgok ébresztenek fel (említés, újdonságok, moderálás) — különben nagy terekben minden egyes szó felébresztené a telefonodat.",
     "menschenNotifMentions": "Csak említések",
     "menschenNotifMentionsDesc": "Csak a fontos dolgok jeleznek: ha megemlítenek, újdonságoknál és a moderátoroknak szóló dolgoknál. A hétköznapi csevegés néma marad (az olvasatlan üzeneteket jelző pont továbbra is működik).",
     "menschenNotifMuted": "Némítva",

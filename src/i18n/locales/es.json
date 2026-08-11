@@ -4181,7 +4181,6 @@
     "unseenDotLabel": "Hay novedades",
     "menschenNotifications": "Notificaciones de este espacio",
     "menschenNotifAll": "Todo",
-    "menschenNotifAllDesc": "También avisan los mensajes de chat normales mientras estás en el espacio, y lo ves en el punto de no leídos cuando hay algo nuevo. Con la app cerrada, solo te avisa lo importante (mención, novedades, moderación) — si no, cada palabra en espacios grandes despertaría tu móvil.",
     "menschenNotifMentions": "Solo menciones",
     "menschenNotifMentionsDesc": "Solo te avisa lo importante: cuando te mencionan, con novedades y con cosas para moderadores. El chat normal se mantiene en silencio (el punto de no leídos sigue activo).",
     "menschenNotifMuted": "Silenciado",

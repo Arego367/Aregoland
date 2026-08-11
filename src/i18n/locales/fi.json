@@ -4180,7 +4180,6 @@
     "unseenDotLabel": "Uutta sisältöä",
     "menschenNotifications": "Ilmoitukset tästä tilasta",
     "menschenNotifAll": "Kaikki",
-    "menschenNotifAllDesc": "Myös tavalliset chat-viestit ilmoittavat itsestään niin kauan kuin olet tilassa, ja pisteestä näet, kun jotain uutta on tullut. Sovelluksen ollessa suljettuna sinut herättää vain tärkeä asia (maininta, uutiset, moderointi) — muuten jokainen sana suurissa tiloissa herättäisi puhelimesi.",
     "menschenNotifMentions": "Vain maininnat",
     "menschenNotifMentionsDesc": "Vain tärkeät asiat ilmoittavat itsestään: kun sinut mainitaan, uutisten yhteydessä ja moderaattoreille tarkoitetuissa asioissa. Tavallinen chat pysyy hiljaa (lukematon-piste toimii silti).",
     "menschenNotifMuted": "Mykistetty",

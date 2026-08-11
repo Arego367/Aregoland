@@ -4164,7 +4164,6 @@
     "menschenShowInListDesc": "Aktivitet fra dette huset vises mellom personer og grupper i personer-listen.",
     "unseenDotLabel": "Noe nytt",
     "menschenNotifAll": "Alle",
-    "menschenNotifAllDesc": "Hver nye melding telles som ulest og løfter huset opp i listen.",
     "menschenNotifMentions": "Bare omtaler",
     "menschenNotifMentionsDesc": "Bare det viktige varsler deg: når du blir omtalt, ved nyheter og ved saker for moderatorer. Vanlig chat forblir stille (uleste-prikken fortsetter).",
     "menschenNotifMuted": "Lydløs",

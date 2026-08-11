@@ -23,6 +23,7 @@ import {
   type RoomFloatingSettings,
   type RoomNotificationsMode,
 } from "@/app/lib/menschen-rooms";
+import { publishSpaceWakePref } from "@/app/lib/space-wake";
 import {
   getHelperConfig,
   setHelperEnabled,
@@ -201,6 +202,13 @@ function HouseEditor({
   const patchFloating = (patch: Partial<RoomFloatingSettings>) => {
     const next = setRoomFloatingSettings(space.id, patch);
     setFloating(next);
+    // 880: Den Weck-Wunsch den anderen Mitgliedern mitteilen. Ohne das bliebe der
+    // Modus eine reine In-App-Sache: am gesperrten Handy zeigt die native Hülle
+    // die Meldung, ohne dass die Web-Schicht läuft, und der inhaltsfreie Weck-Ruf
+    // trägt kein Haus — filtern kann dort nur noch der ABSENDER, und der muss den
+    // Wunsch also kennen. Nur beim Modus, nicht bei den anderen Schaltern (die
+    // sind rein lokal).
+    if (patch.notifications !== undefined) publishSpaceWakePref(space.id, next.notifications);
   };
 
   // Netzwerk-Helfer (Aufgabe 50, Card 2.4.22) — nur Gründer/Admins.

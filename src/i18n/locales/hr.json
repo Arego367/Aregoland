@@ -4164,7 +4164,6 @@
     "menschenShowInListDesc": "Aktivnost ove kuće pojavljuje se među osobama i grupama na popisu Ljudi.",
     "unseenDotLabel": "Nešto novo",
     "menschenNotifAll": "Sve",
-    "menschenNotifAllDesc": "Svaka nova poruka broji se kao nepročitana i podiže kuću na popisu.",
     "menschenNotifMentions": "Samo spominjanja",
     "menschenNotifMentionsDesc": "Javlja se samo ono što je važno: kad te netko spomene, kod novosti i kod stvari za moderatore. Normalni chat ostaje tih (točkica za nepročitano i dalje radi).",
     "menschenNotifMuted": "Utišano",

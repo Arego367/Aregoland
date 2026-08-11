@@ -2,7 +2,14 @@
 
 import type { MenschenEntry } from "@/app/lib/menschen";
 import { countUnseenChannels } from "@/app/lib/space-chat-unread";
-import { loadSpaceTextColor } from "@/app/lib/spaces-domain";
+import {
+  DEFAULT_SPACE_WAKE_PREF,
+  loadSpaceTextColor,
+  mayWake,
+  normalizeSpaceWakePref,
+  type SpaceWakeClass,
+  type SpaceWakePref,
+} from "@/app/lib/spaces-domain";
 
 const ROOM_FLOATING_KEY = "aregoland_room_floating";
 const SPACES_KEY = "aregoland_spaces";
@@ -15,8 +22,15 @@ const SPACE_CHATS_KEY = "aregoland_space_chats";
  * Moderator-Ereignisse); normaler Chat bleibt still (nur Ungelesen-Punkt);
  * "muted" = nichts meldet/weckt und keine Ungelesen-Zahl.
  * Default ist "mentions" (Aras 873o) — kein Chat-Weck-Sturm bei großen Häusern.
+ *
+ * 880: Nur noch ein Alias auf {@link SpaceWakePref}. Der Modus reist seit 880 im
+ * Roster mit (der ABSENDER eines Haus-Ereignisses muss ihn kennen, weil der
+ * inhaltsfreie Weck-Ruf am gesperrten Handy nicht mehr gefiltert werden kann) —
+ * damit ist er ein Wire-Typ und gehört ins Datenmodell, nicht in die Oberfläche.
+ * Zwei getrennte Listen derselben Werte waren genau der Grund, warum „Alle" so
+ * lange nichts tat: die Oberfläche kannte einen Modus, den niemand abfragte.
  */
-export type RoomNotificationsMode = "all" | "mentions" | "muted";
+export type RoomNotificationsMode = SpaceWakePref;
 
 export interface RoomFloatingSettings {
   showInMenschen: boolean;
@@ -34,13 +48,26 @@ export interface RoomFloatingSettings {
   modeChosen?: boolean;
 }
 
-export const DEFAULT_ROOM_FLOATING: RoomFloatingSettings = {
-  showInMenschen: false,
-  // 873i (Aras 873o): Standard „Nur Erwähnungen" — ein normaler Haus-Chat weckt
-  // NICHT jedes Mitglied (kein Weck-Sturm bei großen Häusern), Wichtiges schon.
-  notifications: "mentions",
-  hideCallButtons: false,
-};
+/**
+ * Standard-Einstellungen eines Hauses in der Menschen-Liste.
+ *
+ * BEWUSST eine Funktion und keine Konstante: `DEFAULT_SPACE_WAKE_PREF` kommt aus
+ * `spaces-domain.ts`, und die beiden Module hängen über einen Import-Ring
+ * zusammen (`spaces-domain` → `app-helpers` → `contacts` → `sync-engine` →
+ * `diagnostics` → hierher). Wird `spaces-domain` zuerst geladen, läuft der
+ * Modul-Rumpf hier, WÄHREND dort noch nichts fertig ist — ein Konstanten-Wert
+ * hätte den Import mit „Cannot access before initialization" abgestürzt. In
+ * einer Funktion wird der Wert erst beim Aufruf gelesen, und da steht er.
+ */
+export function defaultRoomFloating(): RoomFloatingSettings {
+  return {
+    showInMenschen: false,
+    // 873i (Aras 873o): Standard „Nur Erwähnungen" — ein normaler Haus-Chat weckt
+    // NICHT jedes Mitglied (kein Weck-Sturm bei großen Häusern), Wichtiges schon.
+    notifications: DEFAULT_SPACE_WAKE_PREF,
+    hideCallButtons: false,
+  };
+}
 
 /**
  * 873i: Welche Art Haus-Ereignis ist das? Entscheidet zusammen mit dem
@@ -48,21 +75,25 @@ export const DEFAULT_ROOM_FLOATING: RoomFloatingSettings = {
  *  - "chat"      = normale Chat-Nachricht im Haus (die Masse).
  *  - "important" = @Erwähnung, News/Ankündigung, Moderator-Ereignisse
  *                  (Beitritt, neues Mitglied, Meldung) — das Wichtige.
+ *
+ * 880: Alias auf {@link SpaceWakeClass} — dieselbe Einteilung entscheidet über
+ * die In-App-Meldung HIER und über den Weck-Ruf beim Absender (`space-wake.ts`).
  */
-export type SpaceEventClass = "chat" | "important";
+export type SpaceEventClass = SpaceWakeClass;
 
 /**
  * 873i: Darf dieses Haus-Ereignis melden/wecken? Reine Modus-Regel (der
- * globale `spaces`-Schalter und Ruhezeiten kommen zusätzlich über decideNotif):
- *  - "muted"    → nichts.
- *  - "mentions" → nur Wichtiges (Standard).
- *  - "all"      → auch normaler Chat.
+ * globale `spaces`-Schalter und Ruhezeiten kommen zusätzlich über decideNotif).
+ *
+ * 880: Die Regel selbst steht in {@link mayWake} — dieselbe Funktion entscheidet
+ * beim Absender, wen er wecken darf. Zwei Kopien derselben Regel würden früher
+ * oder später auseinanderlaufen, und dann meldete die App etwas anderes, als sie
+ * weckt. Hier kommt nur der LOKALE Modus dazu (was dieses Gerät für dieses Haus
+ * eingestellt hat); der Absender nimmt stattdessen den veröffentlichten Wunsch
+ * des Empfängers.
  */
 export function spaceEventAllowed(spaceId: string, cls: SpaceEventClass): boolean {
-  const mode = getRoomFloatingSettings(spaceId).notifications;
-  if (mode === "muted") return false;
-  if (mode === "mentions") return cls === "important";
-  return true;
+  return mayWake(getRoomFloatingSettings(spaceId).notifications, cls);
 }
 
 interface MinimalChannel {
@@ -125,14 +156,13 @@ function loadAllFloating(): Record<string, RoomFloatingSettings> {
  * Weckruf.
  */
 function normalizeMode(value: unknown): RoomNotificationsMode {
-  if (value === "muted" || value === "all" || value === "mentions") return value;
-  return DEFAULT_ROOM_FLOATING.notifications;
+  return normalizeSpaceWakePref(value);
 }
 
 export function getRoomFloatingSettings(spaceId: string): RoomFloatingSettings {
   const all = loadAllFloating();
   const stored = all[spaceId];
-  if (!stored) return { ...DEFAULT_ROOM_FLOATING };
+  if (!stored) return defaultRoomFloating();
   const mode = normalizeMode(stored.notifications);
   // 873i-Migration: Ein „all" OHNE Merker stammt aus der alten Bedeutung (nur
   // Listen-Hervorhebung) und wurde damals bei jeder anderen Änderung automatisch
@@ -140,7 +170,7 @@ export function getRoomFloatingSettings(spaceId: string): RoomFloatingSettings {
   // den heutigen Standard lesen; „muted" bleibt in beiden Bedeutungen dasselbe
   // (der Nutzer wollte Ruhe) und wird nie hochgestuft.
   const effective: RoomNotificationsMode =
-    mode === "all" && !stored.modeChosen ? DEFAULT_ROOM_FLOATING.notifications : mode;
+    mode === "all" && !stored.modeChosen ? DEFAULT_SPACE_WAKE_PREF : mode;
   return {
     showInMenschen: !!stored.showInMenschen,
     notifications: effective,
@@ -154,14 +184,14 @@ export function setRoomFloatingSettings(
   patch: Partial<RoomFloatingSettings>,
 ): RoomFloatingSettings {
   const all = loadAllFloating();
-  const current = all[spaceId] ?? { ...DEFAULT_ROOM_FLOATING };
+  const current = all[spaceId] ?? defaultRoomFloating();
   // Der wirksame Ist-Stand (inkl. 873i-Migration), damit ein Schreiben an einem
   // ANDEREN Feld nicht versehentlich ein Alt-„all" als bewusste Wahl festschreibt.
   const effectiveCurrent = all[spaceId] ? getRoomFloatingSettings(spaceId) : current;
   const next: RoomFloatingSettings = {
-    showInMenschen: patch.showInMenschen ?? effectiveCurrent.showInMenschen ?? DEFAULT_ROOM_FLOATING.showInMenschen,
+    showInMenschen: patch.showInMenschen ?? effectiveCurrent.showInMenschen ?? false,
     notifications: normalizeMode(patch.notifications ?? effectiveCurrent.notifications),
-    hideCallButtons: patch.hideCallButtons ?? effectiveCurrent.hideCallButtons ?? DEFAULT_ROOM_FLOATING.hideCallButtons,
+    hideCallButtons: patch.hideCallButtons ?? effectiveCurrent.hideCallButtons ?? false,
     // Nur ein ausdrückliches Setzen des Modus zählt als Wahl (873i).
     modeChosen: patch.notifications !== undefined ? true : !!effectiveCurrent.modeChosen,
   };

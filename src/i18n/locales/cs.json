@@ -4164,7 +4164,6 @@
     "menschenShowInListDesc": "Aktivita tohoto domu se zobrazuje mezi osobami a skupinami v seznamu lidí.",
     "unseenDotLabel": "Něco nového",
     "menschenNotifAll": "Vše",
-    "menschenNotifAllDesc": "Každá nová zpráva se počítá jako nepřečtená a posune dům v seznamu nahoru.",
     "menschenNotifMentions": "Jen zmínky",
     "menschenNotifMentionsDesc": "Ozve se jen to důležité: když tě někdo zmíní, při novinkách a při věcech pro moderátory. Normální chat zůstává tichý (tečka nepřečtených běží dál).",
     "menschenNotifMuted": "Ztlumeno",

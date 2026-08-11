@@ -265,6 +265,40 @@ const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
 const lastMessageWakeupByTarget = new Map<string, number>();
 
 /**
+ * 880: HAUS-KONTINGENT — ein Haus-Fan-Out darf die 1:1-Nachricht desselben
+ * Nutzers nie verdrängen.
+ *
+ * Der Server erlaubt 5 Weck-Rufe pro Minute und ABSENDER (ARE-345) über ALLE
+ * Typen hinweg. Wer in einem Haus schreibt, fächert an mehrere Mitglieder — ohne
+ * Bremse wäre das Minuten-Budget verbraucht, und die nächste Direktnachricht
+ * desselben Nutzers liefe still in den 429. Genau dieser Fehler wiegt schwerer
+ * als eine nicht angekommene Haus-Meldung: die Direktnachricht ist an EINEN
+ * Menschen gerichtet, der auf sie wartet.
+ *
+ * Darum belegen `space`-Weck-Rufe höchstens {@link SPACE_WAKE_BUDGET} der fünf
+ * Plätze pro Minute; die restlichen bleiben der Direktzustellung sicher. Die
+ * Zählung ist lokal und damit nur eine Näherung des Server-Fensters (andere
+ * Geräte desselben Kontos zählen dort mit) — bewusst konservativ: sie kann den
+ * Haus-Ruf zu früh bremsen, aber nie zu spät.
+ */
+const SPACE_WAKE_BUDGET = 2;
+const SPACE_WAKE_WINDOW_MS = 60_000;
+const spaceWakeSends: number[] = [];
+
+/** Wie viele Haus-Weck-Rufe stecken noch im laufenden Minuten-Fenster? */
+function spaceWakesInWindow(now: number): number {
+  while (spaceWakeSends.length > 0 && now - spaceWakeSends[0] >= SPACE_WAKE_WINDOW_MS) {
+    spaceWakeSends.shift();
+  }
+  return spaceWakeSends.length;
+}
+
+/** Nur für Tests: das Haus-Kontingent zurücksetzen. */
+export function resetSpaceWakeBudgetForTests(): void {
+  spaceWakeSends.length = 0;
+}
+
+/**
  * Löscht die Wakeup-Drossel für ein Ziel (448s). Aufzurufen, sobald die
  * P2P-Verbindung zu diesem Gerät steht (Status 'connected') — dann sind die
  * wartenden Nachrichten ohnehin per Flush zugestellt. Geht das Ziel SPÄTER
@@ -379,12 +413,20 @@ export async function sendWakeup(
   kind: WakeupKind = 'message',
 ): Promise<void> {
   const now = Date.now();
+  // 880: Haus-Kontingent VOR der Ziel-Drossel prüfen — ein am Kontingent
+  // abgewiesener Ruf darf den 20-s-Platz des Ziels nicht verbrauchen, sonst
+  // bliebe das Ziel auch für den nächsten, erlaubten Ruf gesperrt.
+  if (kind === 'space' && spaceWakesInWindow(now) >= SPACE_WAKE_BUDGET) {
+    noteWakeupSend(kind, 'Haus-Kontingent');
+    return;
+  }
   const last = lastMessageWakeupByTarget.get(targetDeviceId) ?? 0;
   if (now - last < MESSAGE_WAKEUP_THROTTLE_MS) {
     noteWakeupSend(kind, 'gedrosselt');
     return;
   }
   lastMessageWakeupByTarget.set(targetDeviceId, now);
+  if (kind === 'space') spaceWakeSends.push(now);
   try {
     const timestamp = new Date().toISOString();
     const dataToSign = deviceId + targetDeviceId + timestamp;
@@ -414,13 +456,26 @@ export async function sendWakeup(
       // in Aras' Log direkt hinter jedem 403). Bei 429 (Server-Rate-Limit)
       // bleibt die Sperre bewusst stehen — dort ist Zurückhalten richtig.
       if (resp.status !== 429) lastMessageWakeupByTarget.delete(targetDeviceId);
+      // 880: Dasselbe für das Haus-Kontingent — was der Server nicht angenommen
+      // hat, zählt dort auch nicht gegen die 5/Minute. Bei 429 bleibt der Platz
+      // belegt: dann war das Budget ja tatsächlich schon voll.
+      if (kind === 'space' && resp.status !== 429) releaseSpaceWakeSlot(now);
     }
     noteWakeupSend(kind, String(resp.status));
   } catch {
     /* Wecken ist best-effort — Netzfehler nicht eskalieren. */
     lastMessageWakeupByTarget.delete(targetDeviceId);
+    if (kind === 'space') releaseSpaceWakeSlot(now);
     noteWakeupSend(kind, 'Netzfehler');
   }
+}
+
+/** Einen nicht angekommenen Haus-Weck-Ruf wieder aus dem Minuten-Fenster nehmen.
+ * Gezielt über den Zeitstempel statt `pop()` — zwischen Absenden und Antwort
+ * können weitere Rufe dazugekommen sein, dann läge der eigene nicht mehr hinten. */
+function releaseSpaceWakeSlot(stamp: number): void {
+  const at = spaceWakeSends.indexOf(stamp);
+  if (at >= 0) spaceWakeSends.splice(at, 1);
 }
 
 /**

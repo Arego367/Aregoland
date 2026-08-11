@@ -4172,7 +4172,6 @@
     "unseenDotLabel": "Midagi uut",
     "menschenNotifications": "Esiletõstmine inimeste loendis",
     "menschenNotifAll": "Kõik",
-    "menschenNotifAllDesc": "Iga uus sõnum loetakse lugemata sõnumiks ja tõstab maja loendis kõrgemale.",
     "menschenNotifMentions": "Ainult mainimised",
     "menschenNotifMentionsDesc": "Sind teavitatakse ainult olulisest: kui sind mainitakse, uudiste puhul ja moderaatoritele mõeldud asjade puhul. Tavaline vestlus jääb vaikseks (lugemata täpp töötab edasi).",
     "menschenNotifMuted": "Vaigistatud",
