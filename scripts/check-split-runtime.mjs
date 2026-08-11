@@ -123,7 +123,7 @@ for (const [quelle, setup] of [
   ['Einstellung',   (s) => { localStorage.setItem('aregoland_start_screen', s); }],
 ]) {
   const p = await ctx.newPage();
-  await p.addInitScript((s) => {
+  await p.addInitScript(() => {
     localStorage.setItem('aregoland_language', 'de');
     // Zeitpunkt des ersten Malens festhalten. Bewusst per rAF-Schleife statt
     // MutationObserver: das Init-Skript laeuft, bevor es ueberhaupt ein
@@ -134,7 +134,7 @@ for (const [quelle, setup] of [
       requestAnimationFrame(sieheNach);
     };
     requestAnimationFrame(sieheNach);
-  }, null);
+  });
   await p.addInitScript(setup, 'spaces');
   await p.goto(base, { waitUntil: 'domcontentloaded' });
   await p.waitForSelector('#root *', { timeout: 20_000 });

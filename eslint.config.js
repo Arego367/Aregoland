@@ -74,6 +74,22 @@ export default tseslint.config(
     },
   },
   {
+    // Skripte, die einen echten Browser fahren (Playwright). Die Rückrufe von
+    // `addInitScript`/`evaluate` sehen aus wie Teil des Skripts, laufen aber
+    // drüben in der Seite — dort ist `localStorage`/`document`/`window` ganz
+    // normales Seiten-JS, für eslint mit reinen Node-Globals dagegen `no-undef`.
+    // Ein Skript, das keinen Browser hochfährt, gehört NICHT hier rein: sonst
+    // fällt ein verirrtes `document` in einem reinen Node-Skript nicht mehr auf.
+    // (`tests/` steht oben ganz auf der Ignorier-Liste und braucht das nicht.)
+    files: ["scripts/check-split-runtime.mjs"],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+        ...globals.browser,
+      },
+    },
+  },
+  {
     files: ["src/**/*.{ts,tsx}"],
     languageOptions: {
       ecmaVersion: 2022,
