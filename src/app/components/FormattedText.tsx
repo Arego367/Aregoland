@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { inlineText, parseText, sectionAnchor, type Block, type CellAlign, type Inline } from "@/app/lib/text-format";
 import ContentLink from "@/app/components/ContentLink";
 

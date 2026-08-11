@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Clock, ListChecks, Check } from "lucide-react";
 import { FullScreenDialog } from "./ui/AppDialog";
 import AddEntryButton from "./AddEntryButton";

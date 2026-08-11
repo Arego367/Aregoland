@@ -26,8 +26,7 @@
  */
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import '@/i18n/i18n';
-import i18n from 'i18next';
+import i18n from '@/i18n/i18n';
 // Dieselbe Stil-Wurzel, die auch main.tsx laedt (Tailwind + theme.css). Ohne sie
 // haetten die Knoepfe keine Groesse — die Touch-Ziel-Pruefung (EAA, >= 44 px) misst
 // die ECHTEN Klassen des Overlays, nicht nackte Knoepfe.

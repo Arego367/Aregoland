@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { UserPlus, XCircle, ShieldCheck, CheckCircle2, Link2 } from 'lucide-react';
 import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@/app/components/ui/AppDialog';
 import Button from './Button';

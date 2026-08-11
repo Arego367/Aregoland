@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import { showAppToast } from "@/app/lib/app-toast";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import {
   MessageCircle, Phone, Video, Pencil, Check, X, UserPlus,
   Users as UsersIcon, Crown, Shield, LogOut, Trash2, Copy,

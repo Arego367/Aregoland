@@ -13,7 +13,7 @@ import {
   Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { SCREEN_EDGE } from "@/app/components/AppHeader";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import Button from "@/app/components/Button";

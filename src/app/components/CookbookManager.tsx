@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Utensils, Trash2 } from "lucide-react";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import Button from "./Button";

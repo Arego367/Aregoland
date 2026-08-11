@@ -16,7 +16,7 @@
  */
 import { useState } from "react";
 import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import NoticeBox from "../NoticeBox";
 import Button from "../Button";
 import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";

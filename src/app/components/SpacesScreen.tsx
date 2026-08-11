@@ -13,7 +13,7 @@ import {
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert,
 } from "lucide-react";
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";

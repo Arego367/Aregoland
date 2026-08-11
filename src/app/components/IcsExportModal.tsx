@@ -10,7 +10,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Download, X, Check, FileText, Calendar, Cake, Timer, Share2 } from "lucide-react";
 import Button from "./Button";
 import RadioCardGroup from "./RadioCardGroup";

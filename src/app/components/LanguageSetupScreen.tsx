@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Globe, WifiOff } from "lucide-react";
 
 import { LANGUAGES } from "@/app/lib/languages";

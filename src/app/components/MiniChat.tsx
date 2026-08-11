@@ -21,7 +21,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { MessageSquare, Send, ExternalLink, UsersRound } from "lucide-react";
 import Button from "./Button";
 import TextField from "./TextField";

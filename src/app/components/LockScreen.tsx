@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Lock, Fingerprint, Delete, ShieldCheck, ArrowLeft } from "lucide-react";
 import {
   isPinEnabled,

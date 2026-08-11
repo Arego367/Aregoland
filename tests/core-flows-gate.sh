@@ -228,6 +228,19 @@ SMOKE_TESTS=(
   #        abgeschaltet -> rot (12 gefallen); lettische Null-Form wieder
   #        eingesetzt -> rot; lettischen endungslosen Eintrag entfernt -> rot
   #        mit deutschem Text ("13 Nachrichten"); jeweils zurueck -> gruen.
+  # SPRACHE — das Nachschlagewerk selbst (src/i18n/lookup.ts + react.tsx,
+  #        Eigenbau seit 991a). JEDER Text der App laeuft da durch; bricht
+  #        etwas darin, steht auf irgendeiner Seite ein Kuerzel statt eines
+  #        Satzes — und zwar auf genau der Seite, die gerade niemand aufhat.
+  #        Die Prueflaeufe daneben messen die DATEIEN (fehlt ein Text? passt
+  #        die Zahlform?), dieser misst das WERK: was `t()` liefert, gefuettert
+  #        mit genau den Aufruf-Formen, die im App-Code vorkommen.
+  #        Gegenprobe vor dem Eintragen (je einzeln gebrochen, jedes Mal rot):
+  #        eigene Null-Form nicht mehr bevorzugt; ein nicht uebergebener Wert
+  #        still geloescht statt stehengelassen; ein Zweig statt eines Textes
+  #        durchgereicht; Nachschlagen rueckt den Stand vor (das haette jeden
+  #        Effekt mit `t` in der Abhaengigkeits-Liste endlos laufen lassen).
+  tests/i18n-lookup.smoke.mjs
   tests/plural-forms.smoke.mjs
   # FESTE ZAHL IN EINER ZAHLFORM (1032) — dasselbe Thema, anderer Fehler: in der
   #        Einzahl-Form stand die Ziffer fest im Text statt im Platzhalter

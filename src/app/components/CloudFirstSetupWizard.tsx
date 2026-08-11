@@ -17,7 +17,7 @@
  * EAA: aria-Labels, Focus-Ringe, 44 px Touch-Ziele, klare Sprache.
  */
 import { useCallback, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, DialogDescription } from '@/app/components/ui/AppDialog';
 import {
   ChevronLeft, Cloud, ExternalLink, HardDrive, Loader2, Monitor, Server, X,

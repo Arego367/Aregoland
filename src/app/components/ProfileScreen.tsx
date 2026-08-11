@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { showAppToast } from "@/app/lib/app-toast";
 import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { useTranslation, Trans } from 'react-i18next';
+import { useTranslation, Trans } from "@/i18n/react";
 import {
   loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer,
   wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN,

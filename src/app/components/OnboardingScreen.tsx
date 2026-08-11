@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { ShieldCheck, Users, Camera, X, ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import QrCodeTile from "./QrCodeTile";

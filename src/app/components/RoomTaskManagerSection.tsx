@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import SelectField from "./SelectField";
 import MultiSelect from "./MultiSelect";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import {
   Calendar as CalendarIcon,
   FileText,

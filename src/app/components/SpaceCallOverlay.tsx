@@ -16,7 +16,7 @@ import {
   RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff,
 } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { loadFsk } from '@/app/auth/fsk';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';

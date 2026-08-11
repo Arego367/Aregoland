@@ -15,7 +15,7 @@
  * Storage. Der Caller filtert diese Fälle vor dem Öffnen.
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Trash2, Undo2, Upload, X } from 'lucide-react';
 import SelectField from '@/app/components/SelectField';

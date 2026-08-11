@@ -7,7 +7,7 @@
  */
 
 import { useState, useEffect } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { CARD_EDGE } from "./AppHeader";
 import { X, Plus, Trash2, UserPlus, Send, Inbox, Repeat2 } from "lucide-react";

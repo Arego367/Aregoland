@@ -1,6 +1,6 @@
 import { useState, useEffect, forwardRef } from "react";
 import type { ButtonHTMLAttributes } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { loadAlId } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { useSupportUnread } from "@/app/hooks/use-support-unread";

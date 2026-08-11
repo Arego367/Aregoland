@@ -187,13 +187,12 @@ ok(bootTexte.every((k) => k.startsWith("boot.")), "…und liegt komplett unter `
 // Zusatz-Bündel, das niemand haben soll.
 const { default: i18n, i18nReady, UNCHOSEN_LANGUAGE, hasChosenLanguage } = await import("../src/i18n/i18n.ts");
 await i18nReady;
-ok(i18n.options.fallbackLng === false, "kein Rückfall auf eine zweite Sprache");
 ok(hasChosenLanguage() === false, "ohne gemerkte Wahl gilt: noch nicht gewählt");
 ok(i18n.language === UNCHOSEN_LANGUAGE, `vor der Wahl steht keine Sprache an (${i18n.language})`);
 const echteSprachen = () =>
-  Object.keys(i18n.store.data).filter(
-    (l) => l !== UNCHOSEN_LANGUAGE && Object.keys(i18n.store.data[l]?.translation ?? {}).length > 20,
-  );
+  i18n
+    .loadedLanguages()
+    .filter((l) => l !== UNCHOSEN_LANGUAGE && Object.keys(i18n.getResourceBundle(l) ?? {}).length > 20);
 ok(echteSprachen().length === 0, `und keine Sprachdatei im Speicher (${echteSprachen().join(", ") || "keine"})`);
 ok(i18n.t("boot.chooseLanguage") === BOOT_STRINGS.boot.chooseLanguage, "die Sprachwahl ist trotzdem beschriftet");
 
@@ -211,6 +210,17 @@ ok(i18n.t("settings.appSettings") === flach(sprachdatei("it"))["settings.appSett
   "ein Sprachwechsel lädt die neue Sprache nach");
 ok(i18n.t("boot.needsInternet") === BOOT_STRINGS.boot.needsInternet,
   "der Erst-Start-Wortschatz steht auch in einer anderen Sprache bereit");
+
+// KEIN Rückfall auf eine zweite Sprache — funktional gemessen, nicht an einer
+// Einstellung abgelesen. Deutsch liegt hier noch im Speicher (die vorherige
+// Wahl); ein Kürzel, das die italienische Fassung nicht kennt, darf trotzdem
+// NICHT den deutschen Satz liefern. Genau das war der alte Fehler von 1023:
+// ein deutscher Einschub mitten im fremden Text.
+i18n.addResourceBundle("de", { pruefLuecke: { nurAufDeutsch: "Nur auf Deutsch" } }, true);
+ok(i18n.t("pruefLuecke.nurAufDeutsch", { lng: "de" }) === "Nur auf Deutsch",
+  "der Prüf-Text liegt wirklich in der deutschen Fassung");
+ok(i18n.t("pruefLuecke.nurAufDeutsch") === "Nur auf deutsch",
+  `…und die italienische Fassung fällt NICHT darauf zurück (${i18n.t("pruefLuecke.nurAufDeutsch")})`);
 
 console.log(`\n${fail === 0 ? "OK" : "ROT"}: ${pass} bestanden, ${fail} gefallen · ${codes.length} Sprachen`);
 process.exit(fail === 0 ? 0 : 1);

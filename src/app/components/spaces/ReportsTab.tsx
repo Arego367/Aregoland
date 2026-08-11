@@ -3,7 +3,7 @@
 // Soft-Blocks bzw. Permanent-Bans übernehmen die Handler im Parent (SpacesScreen).
 
 import { AlertTriangle, MessageCircle, User, Ban, Lock, Unlock, Check } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { SpaceReport } from "@/app/lib/spaces-api";

@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Trash2, X } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import CollapsibleSection from "./CollapsibleSection";

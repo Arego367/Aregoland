@@ -3,7 +3,7 @@ import {
   Heart, Users, Map, Globe,
   Calendar, Plus, Info,
 } from "lucide-react";
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";
 import SettingsCard from "./SettingsCard";

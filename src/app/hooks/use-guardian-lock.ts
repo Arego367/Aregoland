@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { getVerwalter } from "@/app/auth/identity";
 import { resolveKnownSenderName } from "@/app/lib/app-helpers";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";

@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { ClipboardList, ArrowUpDown, CheckCircle2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";

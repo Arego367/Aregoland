@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle, LayoutGrid } from "lucide-react";
 import { Html5Qrcode } from "html5-qrcode";
 import CollapsibleSection from "../CollapsibleSection";

@@ -13,12 +13,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import FormattedText from "../src/app/components/FormattedText.tsx";
 
 // i18n stumm stellen: t(key) -> key reicht, wir prüfen nur DASS ein Name da ist.
-import { initReactI18next } from "react-i18next";
-import i18n from "i18next";
-await i18n.use(initReactI18next).init({
+import { Lookup } from "../src/i18n/lookup.ts";
+import { setLookupForTests } from "../src/i18n/react.tsx";
+const i18n = new Lookup();
+await i18n.init({
   lng: "de", resources: { de: { translation: { format: {
     tableAria: "Tabelle, seitlich verschiebbar", codeBlockAria: "Code, seitlich verschiebbar" } } } },
 });
+setLookupForTests(i18n);
 
 const probe = [
   "# Titel", "## Zweite", "### Dritte",

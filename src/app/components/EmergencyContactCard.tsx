@@ -1,5 +1,5 @@
 import { Phone, Globe, MessageSquare, Mail, Clock } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import type { EmergencyContact } from "@/app/data/emergencyContacts";
 import SettingsCard from "./SettingsCard";
 

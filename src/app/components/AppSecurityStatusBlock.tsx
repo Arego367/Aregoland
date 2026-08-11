@@ -17,7 +17,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { CheckCircle2, ShieldCheck, ShieldAlert, Smartphone, Globe, RefreshCw } from "lucide-react";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { getBundleIntegrityStatus, getLocalBundleCommit } from "@/app/lib/bundle-integrity";

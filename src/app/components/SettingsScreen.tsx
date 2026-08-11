@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { Search, Bell, Shield, ShieldAlert, Smartphone, MonitorSmartphone, Users, Calendar, LayoutGrid, Globe, HeartHandshake, Euro, FileText, Palette } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";

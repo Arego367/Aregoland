@@ -19,7 +19,7 @@
 import { useState, useMemo, useId } from "react";
 import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import {
   X,
   Trash2,

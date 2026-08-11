@@ -1,5 +1,5 @@
 import { LifeBuoy } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import { openEmergencyHelp } from "@/app/lib/crisis-help";
 

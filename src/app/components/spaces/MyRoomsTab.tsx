@@ -3,7 +3,7 @@
 // Setzt activeTab/openRoom im Parent, um in den Chat-/Mitglieder-Tab zu wechseln.
 
 import { LayoutGrid, Layers, Users, Hash, ChevronRight, Calendar } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import type { Space, Room } from "@/app/lib/spaces-domain";
 import { getRoomEffectiveMembers } from "@/app/lib/room-membership";
 import Button from "../Button";

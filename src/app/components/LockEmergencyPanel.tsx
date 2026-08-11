@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { ArrowLeft, Phone } from "lucide-react";
 import { getEmergencyCategories } from "@/app/data/emergencyContacts";
 import Button from "./Button";

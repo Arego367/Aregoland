@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { areLinksAllowed, linkBlockedHintKey, ALLOW_LINKS_EVENT } from "@/app/lib/allow-links";
 import { showAppToast } from "@/app/lib/app-toast";
 

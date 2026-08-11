@@ -10,7 +10,7 @@ import {
   ScrollText,
   RefreshCw,
 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 
 type Section = {
   icon: React.ReactNode;

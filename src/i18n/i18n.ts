@@ -26,14 +26,10 @@
  * leerem Wortschatz.
  */
 
-import i18n from 'i18next';
-import type { BackendModule, ReadCallback } from 'i18next';
-import { initReactI18next } from 'react-i18next';
-
+import { Lookup } from './lookup';
 import { BOOT_STRINGS } from './boot-strings';
 import { fillMissingPluralForms } from './plural-fill';
 import {
-  LOCALE_CODES,
   keepLocaleOnDevice,
   knowsLanguage,
   loadLocale,
@@ -182,9 +178,7 @@ function withBootStrings(data: LocaleTree): LocaleTree {
  */
 function fillPlurals(lng: string, data: LocaleTree): void {
   try {
-    const { pluralResolver } = i18n.services as { pluralResolver?: { getSuffixes(lng: string): string[] } };
-    const suffixes = pluralResolver?.getSuffixes(lng);
-    if (Array.isArray(suffixes)) fillMissingPluralForms(data, suffixes);
+    fillMissingPluralForms(data, i18n.pluralSuffixes(lng));
   } catch {
     // dann bleibt es beim Verhalten ohne Auffüllen
   }
@@ -201,7 +195,7 @@ function refreshStaleLocale(lng: string): void {
       const fresh = await loadLocaleFromBundle(lng);
       fillPlurals(lng, fresh);
       void keepLocaleOnDevice(lng, fresh);
-      i18n.addResourceBundle(lng, 'translation', withBootStrings(fresh), true, true);
+      i18n.addResourceBundle(lng, withBootStrings(fresh), true);
     } catch {
       // kein Netz — der alte Stand bleibt stehen, nächster Start versucht es wieder
     }
@@ -209,39 +203,31 @@ function refreshStaleLocale(lng: string): void {
 }
 
 /**
- * Der Lader, den i18next fragt, wenn es eine Sprache braucht — beim Start und
- * bei jedem `changeLanguage`. Deshalb funktioniert jede vorhandene Aufrufstelle
- * unverändert weiter, nur eben mit Nachladen.
+ * Der Lader, den das Nachschlagewerk ruft, wenn es eine Sprache braucht — beim
+ * Start und bei jedem `changeLanguage`. Deshalb funktioniert jede vorhandene
+ * Aufrufstelle unverändert weiter, nur eben mit Nachladen.
+ *
+ * Wirft NIE: wer nichts holen kann, gibt den Erst-Start-Wortschatz zurück,
+ * damit die Sprachwahl beschriftet bleibt, statt dass die App ohne jeden Text
+ * dasteht. Dass es schiefging, sagt `languageLoadFailed`.
  */
-const localeBackend: BackendModule = {
-  type: 'backend',
-  init: () => {},
-  read: (language: string, _namespace: string, callback: ReadCallback) => {
-    void (async () => {
-      // Vor der ersten Wahl gibt es keine Sprachdatei — nur den
-      // Erst-Start-Wortschatz, mit dem die Sprachwahl beschriftet wird.
-      if (language === UNCHOSEN_LANGUAGE) {
-        callback(null, { ...BOOT_STRINGS });
-        return;
-      }
-      try {
-        const loaded = await loadLocale(language);
-        fillPlurals(language, loaded.data);
-        if (loaded.source === 'bundle') void keepLocaleOnDevice(language, loaded.data);
-        else void pruneOtherLocales(language);
-        if (loaded.stale) refreshStaleLocale(language);
-        failedLanguages.delete(language);
-        callback(null, withBootStrings(loaded.data));
-      } catch {
-        // Kein Fehler an i18next zurück, sondern der Erst-Start-Wortschatz:
-        // damit bleibt die Sprachwahl beschriftet, statt dass die App ohne
-        // jeden Text dasteht. Dass es schiefging, sagt `languageLoadFailed`.
-        failedLanguages.add(language);
-        callback(null, { ...BOOT_STRINGS });
-      }
-    })();
-  },
-};
+async function loadLanguage(language: string): Promise<LocaleTree> {
+  // Vor der ersten Wahl gibt es keine Sprachdatei — nur den
+  // Erst-Start-Wortschatz, mit dem die Sprachwahl beschriftet wird.
+  if (language === UNCHOSEN_LANGUAGE) return { ...BOOT_STRINGS };
+  try {
+    const loaded = await loadLocale(language);
+    fillPlurals(language, loaded.data);
+    if (loaded.source === 'bundle') void keepLocaleOnDevice(language, loaded.data);
+    else void pruneOtherLocales(language);
+    if (loaded.stale) refreshStaleLocale(language);
+    failedLanguages.delete(language);
+    return withBootStrings(loaded.data);
+  } catch {
+    failedLanguages.add(language);
+    return { ...BOOT_STRINGS };
+  }
+}
 
 /**
  * Letztes Netz gegen rohe Schlüsselnamen auf dem Schirm (R5). Greift nur, wenn
@@ -249,9 +235,9 @@ const localeBackend: BackendModule = {
  * vervollständigt. Aus `spaces.chatSend` wird „Chat send"; das ist kein guter
  * Text, aber ein lesbarer, und die Sprachausgabe liest keinen Schlüssel vor.
  */
-function humanizeMissingKey(key: string | string[], defaultValue?: string): string {
+function humanizeMissingKey(key: string, defaultValue?: string): string {
   if (typeof defaultValue === 'string' && defaultValue !== '') return defaultValue;
-  const raw = Array.isArray(key) ? (key[key.length - 1] ?? '') : key;
+  const raw = key;
   const last = raw.split('.').pop() ?? raw;
   const base = last.replace(/_(zero|one|two|few|many|other)$/, '');
   const words = base
@@ -279,34 +265,23 @@ function applyDocumentLanguage(lng: string): void {
 }
 
 /**
+ * Das Nachschlagewerk der App — eine Instanz, die alle Seiten teilen.
+ *
+ * Kein Rückfall auf eine andere Sprache: es ist nie eine zweite geladen. Die
+ * Lücken sind beim Bauen aus dem Deutschen gefüllt (`locale-complete.ts`), und
+ * was dann noch fehlt, macht `humanizeMissingKey` lesbar.
+ */
+const i18n = new Lookup();
+
+/**
  * Steht, sobald die Start-Sprache im Speicher ist. VOR dem ersten Render
  * abwarten — sonst malt React einen Rahmen ohne Wortschatz.
  */
-export const i18nReady: Promise<unknown> = i18n
-  .use(localeBackend)
-  .use(initReactI18next)
-  .init({
-    lng: resolveInitialLanguage(),
-    // Kein Rückfall auf eine andere Sprache: es ist keine zweite geladen.
-    // Die Lücken sind beim Bauen gefüllt (locale-complete.ts).
-    fallbackLng: false,
-    // Nur den Code selbst laden, keine Regional-Varianten (`de-DE` → `de`):
-    // unsere Dateien heißen wie die Codes, jeder Zusatzversuch wäre ein
-    // Nachladen ins Leere.
-    load: 'currentOnly',
-    supportedLngs: [...LOCALE_CODES, UNCHOSEN_LANGUAGE],
-    interpolation: {
-      escapeValue: false,
-    },
-    react: {
-      // Kein Suspense: die App hat dafür keine Auffang-Grenze, und der Start
-      // wartet ohnehin auf `i18nReady`.
-      useSuspense: false,
-      // Damit ein still nachgezogenes Bündel (refreshStaleLocale) auch ankommt.
-      bindI18nStore: 'added',
-    },
-    parseMissingKeyHandler: humanizeMissingKey,
-  });
+export const i18nReady: Promise<unknown> = i18n.init({
+  lng: resolveInitialLanguage(),
+  load: loadLanguage,
+  parseMissingKey: humanizeMissingKey,
+});
 
 void i18nReady.then(() => applyDocumentLanguage(i18n.language));
 i18n.on('languageChanged', applyDocumentLanguage);

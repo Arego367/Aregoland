@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { useVersionSync } from "@/app/lib/version-sync";
 import Button from "./Button";
 

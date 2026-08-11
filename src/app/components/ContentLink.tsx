@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { ShieldAlert, TriangleAlert } from "lucide-react";
 import { cn } from "@/app/components/ui/utils";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";

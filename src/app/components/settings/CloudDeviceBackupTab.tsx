@@ -29,7 +29,7 @@ import {
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
   AlertTriangle,
 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
 import {
   CenteredAlertDialog,

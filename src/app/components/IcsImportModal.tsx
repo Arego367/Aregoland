@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Upload, X, FileText, Check } from "lucide-react";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";

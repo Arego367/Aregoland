@@ -16,10 +16,13 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { initReactI18next } from "react-i18next";
-import i18n from "i18next";
+import { Lookup } from "../src/i18n/lookup.ts";
+import { setLookupForTests } from "../src/i18n/react.tsx";
 
-await i18n.use(initReactI18next).init({
+// Eigenes Nachschlagewerk statt des App-weiten: hier zaehlt nur, DASS ein Name
+// da ist, nicht welche der 27 Sprachdateien geladen wuerde.
+const i18n = new Lookup();
+await i18n.init({
   lng: "de",
   resources: {
     de: {
@@ -34,6 +37,7 @@ await i18n.use(initReactI18next).init({
     },
   },
 });
+setLookupForTests(i18n);
 
 const HelpLink = (await import("../src/app/components/HelpLink.tsx")).default;
 const FormattedText = (await import("../src/app/components/FormattedText.tsx")).default;

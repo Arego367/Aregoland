@@ -7,7 +7,7 @@
  */
 
 import { useState, useEffect, useMemo } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, GripVertical } from "lucide-react";
 import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";

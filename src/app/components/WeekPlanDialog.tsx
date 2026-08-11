@@ -15,7 +15,7 @@
 
 import { useMemo, useState } from "react";
 import SelectField from "./SelectField";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import {
   CalendarRange,
   Utensils,

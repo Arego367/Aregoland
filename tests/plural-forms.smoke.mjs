@@ -1,23 +1,27 @@
 // Smoke-Test für die Zahlformen (Plural) — Aufgabe 1023.
 //
-// Der Fehler, den dieser Test festhält: i18next sucht je nach Zahl eine
-// bestimmte Form (`_one`, `_few`, `_many`, `_other`). Unsere Sprachdateien
+// Der Fehler, den dieser Test festhält: das Nachschlagewerk sucht je nach Zahl
+// eine bestimmte Form (`_one`, `_few`, `_many`, `_other`). Unsere Sprachdateien
 // geben nur zwei her — eine für „1", eine für „alles andere". Deutsch und
 // Englisch brauchen genau die zwei; Rumänisch braucht eine dritte für 2–19,
-// Russisch und Polnisch drei, Arabisch sechs. Fehlt die gesuchte Form, sucht
-// i18next in der Rückfall-Sprache weiter und landet bei Deutsch: „2 Mitglieder"
-// mitten im rumänischen Satz.
+// Russisch und Polnisch drei, Arabisch sechs. Fehlt die gesuchte Form, steht
+// am Ende kein rumänischer Satz da, sondern ein Notnagel aus dem Kürzel
+// („Member count") mitten im rumänischen Text.
 //
 // Warum es vorher keine Prüfung gefunden hat: unsere Sprach-Prüfungen zählen,
 // ob ein Text FEHLT. Hier fehlt nichts — der Text ist da, wird nur bei
 // bestimmten Zahlen nicht gefunden. Das sieht man erst beim Benutzen. Darum
 // misst dieser Test nicht die Dateien, sondern das, was `t()` wirklich liefert,
-// und zwar gegen den Stand VOR der Reparatur: eine zweite i18next-Instanz mit
-// den rohen Sprachdateien zeigt, was ohne das Auffüllen herauskäme.
+// und zwar gegen den Stand VOR der Reparatur: ein zweites Nachschlagewerk mit
+// denselben Bündeln, aber ohne das Auffüllen.
+//
+// (Der Befund von 1023 sprach noch von einem Rückfall auf Deutsch. Den gibt es
+// seit Card 0.30 gar nicht mehr — es ist nie eine zweite Sprache im Speicher.
+// Der verbliebene, weiterhin echte Schaden ist der Notnagel aus dem Kürzel;
+// genau darauf misst dieser Test seither.)
 //
 // Läuft als:  npx tsx tests/plural-forms.smoke.mjs
-import i18next from "i18next";
-import { produktionsInstanz, roheSprachdatei } from "./i18n-production-bundle.mjs";
+import { produktionsInstanz, ungefuellteInstanz, roheSprachdatei } from "./i18n-production-bundle.mjs";
 
 const SPRACHEN = [
   "ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu",
@@ -30,28 +34,23 @@ const ok = (c, n) => { c ? pass++ : (fail++, console.error(`  FAIL: ${n}`)); };
 const roh = {};
 for (const lng of SPRACHEN) roh[lng] = roheSprachdatei(lng);
 
-// VORHER: eigene Instanz mit den rohen Dateien und dem alten deutschen Rückfall
-// — der Zustand, den die Reparatur abgelöst hat. `createInstance()` ist wichtig:
-// das Standard-Objekt von i18next ist ein Singleton, wir würden sonst zweimal
-// dasselbe messen.
-const vorher = i18next.createInstance();
-await vorher.init({
-  resources: Object.fromEntries(SPRACHEN.map((l) => [l, { translation: roh[l] }])),
-  lng: "de",
-  fallbackLng: "de",
-  interpolation: { escapeValue: false },
-});
+// VORHER: dieselben gebauten Bündel, aber OHNE aufgefüllte Zahlformen — der
+// Zustand, den die Reparatur abgelöst hat.
+const vorher = await ungefuellteInstanz(SPRACHEN);
 
 // NACHHER: das Bündel, wie es im Browser ankommt — beim Bauen vervollständigt
 // (Card 0.30), zur Laufzeit mit aufgefüllten Zahlformen (Card 0.26). Beide
 // Schritte laufen über die echten Produktions-Funktionen; dass die App sie auch
 // wirklich anwendet, steht als eigener Prüfpunkt am Ende (Abschnitt 6).
-//
-// Warum nicht mehr direkt das App-Modul: seit Card 0.30 lädt es genau EINE
-// Sprache nach; alle 27 auf einmal gibt es dort nicht mehr, und der Bau-Schritt
-// (Vite-Plugin) läuft in einem Node-Lauf ohnehin nicht mit.
 const nachher = await produktionsInstanz(SPRACHEN);
 ok(vorher !== nachher, "Vorher- und Nachher-Instanz sind wirklich getrennt");
+
+/**
+ * Findet das Nachschlagewerk für diese Zahl eine Form in DIESER Sprache? Ist
+ * die Antwort nein, liefert `t()` den lesbaren Notnagel aus dem Kürzel — genau
+ * der Schaden, um den es hier geht.
+ */
+const findet = (werk, key, count, lng) => werk.exists(key, { count, lng });
 
 const PLURAL_ENDUNG = /^(.+)_(?:zero|one|two|few|many|other)$/;
 const flach = (o, pre = "", out = {}) => {
@@ -84,13 +83,11 @@ const FAELLE = [
   ["lv", "kreis.memberCount", 10, "zero"],
 ];
 for (const [lng, key, count, form] of FAELLE) {
-  const alt = vorher.t(key, { count, lng, returnDetails: true });
-  const neu = nachher.t(key, { count, lng, returnDetails: true });
   ok(new Intl.PluralRules(lng).select(count) === form, `${lng}/${count} sucht wirklich die Form _${form}`);
-  ok(alt.usedLng === "de", `VORHER: ${lng} ${key} bei ${count} kam aus dem Deutschen (der Fehler)`);
-  ok(neu.usedLng === lng, `NACHHER: ${lng} ${key} bei ${count} kommt aus ${lng} — kein deutscher Einschub`);
-  ok(neu.res === nachher.t(key, { count: 20, lng }) || typeof neu.res === "string",
-    `NACHHER: ${lng} ${key} bei ${count} liefert einen Text`);
+  ok(!findet(vorher, key, count, lng), `VORHER: ${lng} ${key} bei ${count} fand keine Form (der Fehler)`);
+  ok(findet(nachher, key, count, lng), `NACHHER: ${lng} ${key} bei ${count} findet eine Form in ${lng}`);
+  const text = nachher.t(key, { count, lng });
+  ok(typeof text === "string" && text !== "", `NACHHER: ${lng} ${key} bei ${count} liefert einen Text`);
 }
 
 // ===== 2. Kein deutscher Einschub mehr — über ALLE Zahlform-Texte =====
@@ -98,32 +95,35 @@ for (const [lng, key, count, form] of FAELLE) {
 // die Kleinzahlen 3–19, die Zehner-Grenzen 20/21/22 und die Hunderter, an denen
 // Arabisch und Polnisch noch einmal umschalten.
 const ZAHLEN = [0, 1, 2, 3, 5, 7, 11, 19, 20, 21, 22, 25, 42, 100, 101, 102, 111, 1000];
-let geheilt = 0, restDeutsch = 0, andersGeaendert = 0;
+let geheilt = 0, restLuecken = 0, andersGeaendert = 0;
 const restSchluessel = new Set();
 const abweichungen = [];
 for (const lng of SPRACHEN) {
   for (const key of DE_BASEN) {
     for (const count of ZAHLEN) {
-      const alt = vorher.t(key, { count, lng, returnDetails: true });
-      const neu = nachher.t(key, { count, lng, returnDetails: true });
-      const warDeutsch = lng !== "de" && alt.usedLng === "de";
-      const istDeutsch = lng !== "de" && neu.usedLng === "de";
-      if (alt.res !== neu.res) {
-        if (warDeutsch && !istDeutsch) geheilt++;
-        else if (abweichungen.length < 10) abweichungen.push(`${lng} ${key} bei ${count}: ${JSON.stringify(alt.res)} -> ${JSON.stringify(neu.res)}`);
-        if (!(warDeutsch && !istDeutsch)) andersGeaendert++;
+      const fandVorher = findet(vorher, key, count, lng);
+      const findetJetzt = findet(nachher, key, count, lng);
+      const alt = vorher.t(key, { count, lng });
+      const neu = nachher.t(key, { count, lng });
+      if (alt !== neu) {
+        if (!fandVorher && findetJetzt) geheilt++;
+        else {
+          if (abweichungen.length < 10) abweichungen.push(`${lng} ${key} bei ${count}: ${JSON.stringify(alt)} -> ${JSON.stringify(neu)}`);
+          andersGeaendert++;
+        }
       }
       // Seit Card 0.30 KANN es keinen Rückfall in eine andere Sprache mehr
       // geben — es ist keine zweite geladen. Was der Übersetzung fehlt, steht
-      // als deutscher Wortlaut in IHREM Bündel (beim Bauen eingesetzt).
-      if (istDeutsch) { restDeutsch++; restSchluessel.add(`${lng}|${key}`); }
+      // als deutscher Wortlaut in IHREM Bündel (beim Bauen eingesetzt). Was
+      // hier zählt, ist die verbliebene Lücke: gar keine Form gefunden.
+      if (!findetJetzt) { restLuecken++; restSchluessel.add(`${lng}|${key}`); }
     }
   }
 }
 ok(geheilt > 0, `mindestens ein Fall geheilt (gemessen: ${geheilt})`);
 ok(andersGeaendert === 0, `nichts anderes verändert (gemessen: ${andersGeaendert})`);
 abweichungen.forEach((a) => console.error(`     ! ${a}`));
-ok(restDeutsch === 0, `kein Rückfall in eine andere Sprache (gemessen: ${restDeutsch} Proben, Rest: ${[...restSchluessel].slice(0, 3).join(", ")})`);
+ok(restLuecken === 0, `keine Zahlform mehr ohne Text (gemessen: ${restLuecken} Proben, Rest: ${[...restSchluessel].slice(0, 3).join(", ")})`);
 
 // Die Gegenprobe dazu: dass `andersGeaendert === 0` oben nicht daher kommt,
 // dass fehlende Texte einfach verschwunden sind. Der Übersetzungs-Rückstand
@@ -133,7 +133,7 @@ let ausQuelleEingesetzt = 0;
 for (const lng of SPRACHEN) {
   if (lng === "de") continue;
   const eigen = flach(roh[lng]);
-  const gebaut = flach(nachher.getResourceBundle(lng, "translation"));
+  const gebaut = flach(nachher.getResourceBundle(lng));
   for (const key of Object.keys(DE_FLACH)) {
     if (key in eigen) continue;
     if (gebaut[key] === DE_FLACH[key] && typeof DE_FLACH[key] === "string") ausQuelleEingesetzt++;
@@ -147,7 +147,7 @@ ok(ausQuelleEingesetzt > 1000,
 // Die dürfen vom Auffüllen nicht wieder zugedeckt werden.
 for (const lng of SPRACHEN) {
   const eigen = flach(roh[lng]);
-  const gefuellt = flach(nachher.getResourceBundle(lng, "translation"));
+  const gefuellt = flach(nachher.getResourceBundle(lng));
   const veraendert = Object.keys(eigen).filter((k) => eigen[k] !== gefuellt[k]);
   ok(veraendert.length === 0, `${lng}: vorhandene Texte unverändert (abweichend: ${veraendert.slice(0, 3).join(", ")})`);
 }
@@ -206,7 +206,7 @@ ok(fremdeBasen === 0, "kein Zahlform-Text lebt außerhalb von de.json");
 // `_few` steht in KEINER Sprachdatei, sie kann nur aus dem Auffüllen kommen.
 const echt = (await import("../src/i18n/i18n.ts")).default;
 await echt.loadLanguages(["ro"]);
-const roGefuellt = flach(echt.getResourceBundle("ro", "translation"));
+const roGefuellt = flach(echt.getResourceBundle("ro"));
 ok(typeof roGefuellt["kreis.memberCount_few"] === "string", "ro hat die aufgefüllte Form _few (das Auffüllen ist gelaufen)");
 ok(!("kreis.memberCount_few" in flach(roh.ro)), "…und sie steht NICHT in der Sprachdatei (die bleibt unberührt)");
 ok(echt.t("kreis.memberCount", { count: 2, lng: "ro" }) === roGefuellt["kreis.memberCount_few"].replace("{{count}}", "2"),

@@ -9,7 +9,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Volume2, VolumeX, Clock, X } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from '@/app/components/MediaOverlay';
 import { OVERLAY_BG } from '@/app/components/ui/AppDialog';

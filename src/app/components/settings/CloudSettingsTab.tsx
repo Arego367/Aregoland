@@ -10,7 +10,7 @@
  */
 
 import { useState, useEffect, useId, useMemo, useCallback } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import {
   Cloud, Smartphone, AlertTriangle, Check, History,
   HardDrive, Loader2, MonitorSmartphone, BarChart3, Image as ImageIcon,

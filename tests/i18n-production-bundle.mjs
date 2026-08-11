@@ -18,7 +18,7 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import i18next from "i18next";
+import { createLookup } from "../src/i18n/lookup.ts";
 
 import { completeLocale } from "../src/i18n/locale-complete.ts";
 import { fillMissingPluralForms } from "../src/i18n/plural-fill.ts";
@@ -39,25 +39,29 @@ export function gebauteSprachdatei(lng, quelle = roheSprachdatei(QUELL_SPRACHE))
 }
 
 /**
- * Eine i18next-Instanz mit den fertigen Bündeln — Schritt 1 und 2, in der
- * Reihenfolge der App. Genau wie im Browser ohne Rückfall-Sprache.
+ * Ein Nachschlagewerk NUR mit Schritt 1 — die Bündel, wie sie ins Paket gehen,
+ * aber ohne die aufgefüllten Zahlformen. Das ist der Zustand VOR der Reparatur
+ * von 1023, und der einzige, den es heute überhaupt noch geben kann: einen
+ * Rückfall in eine andere Sprache gibt es seit Card 0.30 nicht mehr.
  */
-export async function produktionsInstanz(sprachen) {
+export async function ungefuellteInstanz(sprachen) {
   const quelle = roheSprachdatei(QUELL_SPRACHE);
   const resources = Object.fromEntries(
     sprachen.map((lng) => [lng, { translation: gebauteSprachdatei(lng, quelle) }]),
   );
-  const instanz = i18next.createInstance();
-  await instanz.init({
-    resources,
-    lng: QUELL_SPRACHE,
-    fallbackLng: false,
-    load: "currentOnly",
-    interpolation: { escapeValue: false },
-  });
-  const { pluralResolver } = instanz.services;
+  const instanz = createLookup();
+  await instanz.init({ resources, lng: QUELL_SPRACHE });
+  return instanz;
+}
+
+/**
+ * Ein Nachschlagewerk mit den fertigen Bündeln — Schritt 1 und 2, in der
+ * Reihenfolge der App. Genau wie im Browser ohne Rückfall-Sprache.
+ */
+export async function produktionsInstanz(sprachen) {
+  const instanz = await ungefuellteInstanz(sprachen);
   for (const lng of sprachen) {
-    fillMissingPluralForms(resources[lng].translation, pluralResolver.getSuffixes(lng));
+    fillMissingPluralForms(instanz.getResourceBundle(lng), instanz.pluralSuffixes(lng));
   }
   return instanz;
 }

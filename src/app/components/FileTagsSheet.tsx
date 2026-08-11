@@ -19,7 +19,7 @@
  * `setFileTags` / `setSpaceFileTags`).
  */
 import { useEffect, useId, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
 import { Plus, Tag as TagIcon, X } from 'lucide-react';
 import TextField from '@/app/components/TextField';

@@ -12,7 +12,7 @@
  */
 
 import { useState, useEffect } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Home, Bell, BellOff, AtSign, Lock } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { areChildRoomLikesBlocked } from "@/app/lib/child-lock";

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle, DialogClose } from "./ui/AppDialog";
 import Button from "./Button";
 import { cn } from "./ui/utils";

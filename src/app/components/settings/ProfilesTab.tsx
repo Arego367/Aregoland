@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   GitBranch,
 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,

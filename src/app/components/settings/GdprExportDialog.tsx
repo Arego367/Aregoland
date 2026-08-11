@@ -10,7 +10,7 @@
  * ZIP (daten.json + Ordner medien/) und stößt den Download an.
  */
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { CenteredDialog, DialogTitle } from "../ui/AppDialog";
 import Button from "../Button";

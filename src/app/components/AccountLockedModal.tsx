@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Lock, ShieldCheck } from "lucide-react";
 import { getEudiHash } from "@/app/auth/identity";
 import { unlockLastContactByEudi } from "@/app/auth/security-lock";

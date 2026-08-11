@@ -14,7 +14,7 @@
  */
 import { useState } from "react";
 import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import NoticeBox from "../NoticeBox";
 import Button from "../Button";

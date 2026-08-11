@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { BookOpen, ChevronRight } from "lucide-react";
 import bedienungIndex from "../data/bedienung-index.generated";
 import { HELP_TARGET_EVENT, type HelpTarget } from "@/app/lib/help-target";

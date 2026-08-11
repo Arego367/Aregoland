@@ -23,7 +23,7 @@
  * 44 px Touch-Ziele, Kontrast WCAG-AA über die Farb-Rollen.
  */
 import { useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Euro, Copy, Check, Server, Info } from "lucide-react";
 import AppHeader from "./AppHeader";
 import Button from "./Button";

@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Wifi, BellRing, Smartphone, CalendarDays, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import NoticeBox from "./NoticeBox";

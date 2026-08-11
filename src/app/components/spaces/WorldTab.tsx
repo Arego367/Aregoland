@@ -2,7 +2,7 @@
 // Reine statische Platzhalter-Karte mit Übersetzungen — kein lokaler State.
 
 import { Globe } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 
 export default function WorldTab() {
   const { t } = useTranslation();

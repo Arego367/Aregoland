@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "@/app/components/ui/motion";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Cake } from "lucide-react";
 import {
   computeAge,

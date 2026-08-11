@@ -26,7 +26,7 @@
  * Ohne diese Sperre schriebe man Änderungen, die jedes Empfänger-Gerät verwirft.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { FolderLock, Folder, UserX, X } from 'lucide-react';
 import {
   CenteredDialog,

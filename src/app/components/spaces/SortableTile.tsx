@@ -5,7 +5,7 @@
 // zugleich der Griff — mit Tab anspringbar, Leertaste greift, Pfeiltasten
 // verschieben.
 
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { useSortableItem } from "@/app/components/ui/DragDrop";
 
 interface SortableTileProps {

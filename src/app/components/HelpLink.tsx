@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { BookOpen, ChevronDown, ChevronRight } from "lucide-react";
 import Button from "./Button";
 import { requestHelpTarget } from "@/app/lib/help-target";

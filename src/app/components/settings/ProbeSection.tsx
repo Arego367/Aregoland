@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Share2, Trash2, Info, RefreshCw, type LucideIcon } from "lucide-react";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";

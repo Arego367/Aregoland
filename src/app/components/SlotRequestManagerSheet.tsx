@@ -22,7 +22,7 @@
  */
 
 import { useMemo } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Calendar, Check, Clock, Inbox, Send, XCircle, ArrowRight, Undo2 } from "lucide-react";
 import Button from "./Button";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";

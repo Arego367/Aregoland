@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { Check } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import {
   PALETTE_NAME_KEYS,
   PALETTE_SOLID_CLASS,

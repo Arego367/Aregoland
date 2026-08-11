@@ -14,7 +14,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { AlertCircle, CalendarDays, Clock, Eye, EyeOff, Search, X, type LucideIcon } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { cn } from "./ui/utils";
 import { DatePickerSheet, TimePickerSheet } from "./DateTimePickers";
 import {

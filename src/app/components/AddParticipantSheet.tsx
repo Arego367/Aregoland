@@ -11,7 +11,7 @@
 
 import { useState, useMemo } from 'react';
 import { X, UserPlus } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle } from '@/app/components/ui/AppDialog';
 import { SCREEN_EDGE } from './AppHeader';
 import { loadContacts, type StoredContact } from '@/app/auth/contacts';

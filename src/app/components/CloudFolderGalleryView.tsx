@@ -33,7 +33,7 @@
  * schwarzen Schleier bzw. auf einem beliebigen Foto.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { AlertCircle, FileText, Image as ImageIcon, Loader2, Play, Tag as TagIcon, X } from 'lucide-react';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import MediaPreviewTile from '@/app/components/MediaPreviewTile';

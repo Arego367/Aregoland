@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { User, QrCode, Settings, HelpCircle, Phone, Video } from "lucide-react";
 import AppMenu, { type AppMenuAction } from "./AppMenu";
 import Button from "./Button";

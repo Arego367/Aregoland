@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import { RefreshCw, Download, Info, Globe, PanelBottom, WifiOff } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
 import { setLanguage, localeSize, rememberPendingLanguage } from "@/i18n/i18n";

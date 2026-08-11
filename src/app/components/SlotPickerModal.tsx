@@ -19,7 +19,7 @@
  */
 
 import { useState, useMemo } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { X, Check, XCircle, Calendar, Clock, AlertCircle, ArrowRight } from "lucide-react";
 import Button from "./Button";

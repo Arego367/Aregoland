@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download, ExternalLink, X } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { openPlayStore } from "@/app/lib/native/bridge";

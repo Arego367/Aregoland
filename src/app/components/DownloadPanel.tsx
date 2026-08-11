@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from "@/i18n/react";
 import { Download, Smartphone, Monitor, Info } from "lucide-react";
 
 // Aufgabe 375 — Download-Panel im Aregoland Official Raum.

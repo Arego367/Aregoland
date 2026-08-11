@@ -8,7 +8,7 @@
  * server-seitig (POST/PUT geben bei unvollständigen Configs 400 zurück).
  */
 import { useId } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "@/i18n/react";
 import SelectField from '@/app/components/SelectField';
 import TextField from '@/app/components/TextField';
 import NumberField from '@/app/components/NumberField';
