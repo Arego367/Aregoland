@@ -398,7 +398,10 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
 
   const handleShortCode = async () => {
     // 441k: Kurzcode-Einlösen (getippt) ist für FSK 6/12 gesperrt (nur QR in Person).
-    if (inPersonOnly) { setError(t('addContact.inPersonOnlyHint')); return; }
+    // Verteidigung: der Kurzcode-Weg wird unter FSK 16 gar nicht erst gerendert,
+    // dieser Zweig ist also normalerweise unerreichbar. Die Meldung nennt darum
+    // ebenfalls nur den vorhandenen Weg (Regel 1), nicht den fehlenden.
+    if (inPersonOnly) { setError(t('addContact.qrOnlyHint')); return; }
     if (shortCodeInput.replace(/\s/g, '').length < 6) return;
     await redeemAndProcess(shortCodeInput);
   };
@@ -440,12 +443,20 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
 
   return (
     <div className="space-y-4">
-      {/* 441k: Bei FSK 6/12 nur QR-in-Person — kein Kurzcode-Tab, dafür ein
-          freundlicher Hinweis. Ab FSK 16 beide Wege per Tabs. */}
+      {/* 441k: Bei FSK 6/12 nur QR-in-Person — kein Kurzcode-Tab. Ab FSK 16 beide
+          Wege per Tabs.
+
+          1057d: Der Hinweis sagt jetzt nur noch, WAS geht („scanne den QR-Code"),
+          und kein Wort mehr darüber, was fehlt. Vorher stand hier „Einen Kurzcode
+          eintippen oder suchen geht für dich noch nicht" — das nennt die
+          verborgene Funktion beim Namen und stellt sie für später in Aussicht.
+          Genau das schließt Katalog-Regel 1 aus: wer die Stufe nicht hat, sieht
+          die Funktion gar nicht, auch nicht als Ankündigung. Die Anleitung zum
+          vorhandenen Weg bleibt — sie beschreibt, was da IST. */}
       {inPersonOnly ? (
         <div className="flex items-start gap-2 bg-accent-soft border border-accent/30 rounded-xl p-3">
           <ShieldCheck size={15} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-xs text-accent leading-relaxed">{t('addContact.inPersonOnlyHint')}</p>
+          <p className="text-xs text-accent leading-relaxed">{t('addContact.qrOnlyHint')}</p>
         </div>
       ) : (
         <Tabs<AddTab>

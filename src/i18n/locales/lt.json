@@ -824,7 +824,6 @@
     "requestFrom": "Siųsti kontakto užklausą {{name}}",
     "unnamed": "Nežinomas",
     "requestSent": "Užklausa išsiųsta",
-    "inPersonOnlyHint": "Draugus pridedate būdami kartu ir nuskaitydami kito asmens QR kodą. Įvesti trumpąjį kodą ar ieškoti jums dar negalima — taip niekas negali jūsų pasiekti iš toli.",
     "searchInPersonOnly": "Paieška jums dar išjungta. Draugus pridedate būdami kartu ir nuskaitydami kito asmens QR kodą."
   },
   "contactDetail": {
@@ -2545,8 +2544,6 @@
     "deviceCoupledDesc": "Naujasis įrenginys bus prijungtas prie jūsų paskyros ir netrukus pasirodys jūsų įrenginių sąraše.",
     "deviceCoupleUnconfirmed": "Dar nepatvirtinta",
     "deviceCoupleUnconfirmedDesc": "Susiejimo kodas buvo išsiųstas, bet naujasis įrenginys neatsiliepė — greičiausiai jis nebuvo prisijungęs prie interneto. Įsitikinkite, kad jis įjungtas ir prijungtas prie interneto, tada nuskaitykite dar kartą.",
-    "myCodeFskTitle": "Savo kodas nuo 12 metų",
-    "myCodeFskBlocked": "Savo QR kodą ir trumpąjį kodą bendrinimui galėsite rodyti tik nuo 12 metų. Tačiau kitų žmonių kodus galite nuskaityti ir toliau.",
     "childLinkDetected": "Aptikta vaiko susiejimo nuoroda",
     "childLinkConfirm": "Šis QR kodas susies jūsų paskyrą kaip vaiko paskyrą su globėju {{parentId}}. Ar tikrai norite sukurti šį susiejimą?",
     "childLinkConfirmButton": "Susieti",

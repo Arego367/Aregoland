@@ -16,6 +16,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 import {
   CenteredDialog,
   DialogTitle,
@@ -547,7 +548,16 @@ export function CloudProviderSettingsSheet({
             ))}
           </ul>
 
-          {addState.kind === 'idle' ? (
+          {/*
+            1057d: Einen FREMD-Anbieter anzubinden gibt es erst ab FSK 16 (Katalog
+            `Agenten/FSK-Stufen.md`) — ein OAuth-Rundlauf zu Google Drive, Dropbox
+            oder OneDrive ist ein Konto-Abschluss bei einem Dritten, und 16 ist das
+            Einwilligungsalter nach DSGVO Art. 8 in Deutschland. Darunter erscheint
+            der Knopf GAR NICHT: kein grauer Knopf, kein „ab 16". Das eigene Gerät
+            und das eigene Nest bleiben davon unberührt (Stufe 0) — die laufen
+            nicht über diese Liste.
+          */}
+          {addState.kind === 'idle' && hasFskFor('cloud:external-provider') ? (
             <AddEntryButton
               className="mb-4"
               label={t('cloud.providers.addProvider')}

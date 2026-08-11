@@ -824,7 +824,6 @@
     "requestFrom": "Contactaanvraag naar {{name}} sturen",
     "unnamed": "Onbekend",
     "requestSent": "Aanvraag verzonden",
-    "inPersonOnlyHint": "Vrienden voeg je toe door samen te zijn en de QR-code van de ander te scannen. Een kortcode intypen of zoeken kan voor jou nog niet — zo kan niemand je van ver weg bereiken.",
     "searchInPersonOnly": "Zoeken staat voor jou nog uit. Vrienden voeg je toe door samen te zijn en de QR-code van de ander te scannen."
   },
   "contactDetail": {
@@ -2542,8 +2541,6 @@
     "deviceCoupledDesc": "Het nieuwe apparaat wordt met je account verbonden en verschijnt zo meteen in je apparatenlijst.",
     "deviceCoupleUnconfirmed": "Nog niet bevestigd",
     "deviceCoupleUnconfirmedDesc": "De koppelcode is verstuurd, maar het nieuwe apparaat heeft niet gereageerd — het was waarschijnlijk niet online. Zorg dat het open staat en met internet verbonden is, en scan dan opnieuw.",
-    "myCodeFskTitle": "Eigen code vanaf 12 jaar",
-    "myCodeFskBlocked": "Je eigen QR-code en kortcode om te delen kun je pas vanaf 12 jaar laten zien. Codes van anderen kun je wel gewoon blijven scannen.",
     "childLinkDetected": "Kindkoppeling gedetecteerd",
     "childLinkConfirm": "Deze QR-code koppelt je account als kind aan de voogd {{parentId}}. Weet je zeker dat je deze koppeling wilt aanmaken?",
     "childLinkConfirmButton": "Koppelen",

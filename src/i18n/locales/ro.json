@@ -919,7 +919,6 @@
     "requestFrom": "Trimite cerere de contact către {{name}}",
     "unnamed": "Necunoscut",
     "requestSent": "Cerere trimisă",
-    "inPersonOnlyHint": "Adaugi prieteni fiind împreună și scanând codul QR al celuilalt. Introducerea unui cod scurt sau căutarea nu sunt încă posibile pentru tine — astfel nimeni nu te poate contacta de departe.",
     "searchInPersonOnly": "Căutarea este încă dezactivată pentru tine. Adaugi prieteni fiind împreună și scanând codul QR al celuilalt."
   },
   "contactDetail": {
@@ -3110,8 +3109,6 @@
     "deviceCoupledDesc": "Noul dispozitiv este conectat la contul tău și apare imediat în lista ta de dispozitive.",
     "deviceCoupleUnconfirmed": "Încă neconfirmat",
     "deviceCoupleUnconfirmedDesc": "Codul de cuplare a fost trimis, dar noul dispozitiv nu a răspuns — probabil nu era online. Asigură-te că este deschis și conectat la internet, apoi scanează din nou.",
-    "myCodeFskTitle": "Cod propriu de la 12 ani",
-    "myCodeFskBlocked": "Îți poți afișa propriul cod QR și codul scurt de partajat abia de la 12 ani. Codurile altora le poți însă scana în continuare.",
     "childLinkDetected": "Asociere copil detectată",
     "childLinkConfirm": "Acest cod QR îți asociază contul ca și copil cu tutorele {{parentId}}. Ești sigur că vrei să creezi această asociere?",
     "childLinkConfirmButton": "Asociază",

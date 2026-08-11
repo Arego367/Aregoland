@@ -825,7 +825,6 @@
     "requestFrom": "Saada kontaktipäring kasutajale {{name}}",
     "unnamed": "Tundmatu",
     "requestSent": "Päring saadetud",
-    "inPersonOnlyHint": "Sõpru lisad nii, et olete koos ja sina skaneerid teise inimese QR-koodi. Lühikoodi sisestamine või otsimine ei ole sinu jaoks veel võimalik — nii ei saa keegi sinuga kaugelt ühendust võtta.",
     "searchInPersonOnly": "Otsimine on sinu jaoks veel väljas. Sõpru lisad nii, et olete koos ja sina skaneerid teise inimese QR-koodi."
   },
   "contactDetail": {
@@ -2546,8 +2545,6 @@
     "deviceCoupledDesc": "Uus seade ühendatakse su kontoga ja ilmub kohe sinu seadmete loendisse.",
     "deviceCoupleUnconfirmed": "Veel kinnitamata",
     "deviceCoupleUnconfirmedDesc": "Sidumiskood saadeti välja, kuid uus seade ei andnud endast märku — see polnud ilmselt võrgus. Veendu, et see on avatud ja internetiga ühendatud, ning skaneeri siis uuesti.",
-    "myCodeFskTitle": "Oma kood alates 12. eluaastast",
-    "myCodeFskBlocked": "Oma QR-koodi ja lühikoodi jagamiseks saad kuvada alles alates 12. eluaastast. Teiste koode saad aga endiselt skaneerida.",
     "childLinkDetected": "Lapse sidumine tuvastatud",
     "childLinkConfirm": "See QR-kood seob su konto lapsena eestkostjaga {{parentId}}. Kas oled kindel, et soovid seda seost luua?",
     "childLinkConfirmButton": "Seo",

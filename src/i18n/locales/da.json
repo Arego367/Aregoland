@@ -824,7 +824,6 @@
     "requestFrom": "Send kontaktanmodning til {{name}}",
     "unnamed": "Ukendt",
     "requestSent": "Anmodning sendt",
-    "inPersonOnlyHint": "Du tilføjer venner ved at være sammen og scanne den andens QR-kode. At indtaste en kortkode eller søge kan du endnu ikke — sådan kan ingen nå dig langvejsfra.",
     "searchInPersonOnly": "Søgning er endnu slået fra for dig. Du tilføjer venner ved at være sammen og scanne den andens QR-kode."
   },
   "contactDetail": {
@@ -2542,8 +2541,6 @@
     "deviceCoupledDesc": "Den nye enhed forbindes til din konto og dukker straks op på din enhedsliste.",
     "deviceCoupleUnconfirmed": "Endnu ikke bekræftet",
     "deviceCoupleUnconfirmedDesc": "Parringskoden blev sendt, men den nye enhed har ikke meldt tilbage — den var formentlig ikke online. Sørg for, at den er åben og forbundet til internettet, og scan derefter igen.",
-    "myCodeFskTitle": "Egen kode fra 12 år",
-    "myCodeFskBlocked": "Du kan først vise din egen QR-kode og kortkode til deling fra 12 år. Du kan dog fortsat scanne andres koder.",
     "childLinkDetected": "Børnetilknytning registreret",
     "childLinkConfirm": "Denne QR-kode kobler din konto som barn til værgen {{parentId}}. Er du sikker på, at du vil oprette denne kobling?",
     "childLinkConfirmButton": "Kobl",

@@ -217,7 +217,18 @@ export function isFskVerified(fsk: FskStatus | null): boolean {
 
 // Die harte Mauer für unbestätigte Konten (Aufgabe 441i) hängt am `verified`-
 // Anker und lebt als `isAccountUnverified()` in lib/child-lock.ts (dort, wo auch
-// die soziale Kind-Sperre wohnt und die Screens sie bereits beziehen). Die
-// frühere, nie verdrahtete `isFeatureLocked`/`FSK_LOCKED_FEATURES`-Logik (Kachel-
-// Sperre) wurde entfernt — Aras-Entscheidung: keine Kachel-Schlösser, nur die
-// Aktionen werden gegated.
+// die soziale Kind-Sperre wohnt und die Screens sie bereits beziehen).
+//
+// **Kachel-Sperren gibt es wieder — hier stand jahrelang das Gegenteil.**
+// Bis 1057 galt „keine Kachel-Schlösser, nur die Aktionen werden gegated"
+// (Aras-Entscheidung zu 441i; die damalige `isFeatureLocked`/`FSK_LOCKED_FEATURES`-
+// Logik war nie verdrahtet und wurde entfernt). Mit dem neu gefassten **P1**
+// (Deckblatt 1041) hat Aras das umgedreht: jede Kachel und jede Funktion trägt
+// eine Stufe, und wer sie nicht hat, sieht die Funktion **gar nicht** — nicht
+// gesperrt, nicht ausgegraut, kein Hinweis „ab 18 verfügbar".
+//
+// Der verbindliche Katalog steht in `Doku/Agenten/FSK-Stufen.md`. Gebaut ist er
+// an zwei Stellen: `FSK_REQUIRED` in `signaling-server/server.js` (dort wird
+// ENTSCHIEDEN) und `lib/fsk-catalog.ts` in der App (dort wird nur AUSGEBLENDET —
+// Höflichkeit, kein Schutz). Wer hier wieder „keine Kachel-Schlösser" liest,
+// liest einen Stand von vor 1057.

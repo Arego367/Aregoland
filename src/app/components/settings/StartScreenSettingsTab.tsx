@@ -63,6 +63,7 @@ import {
   type WeatherViewItem,
 } from "@/app/lib/weather";
 import { loadIdentity } from "@/app/auth/identity";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
@@ -195,8 +196,27 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   const dragActivation = { distance: 6 };
   const dragTouchActivation = { delay: 200, tolerance: 5 };
 
+  // 1057d: Kacheln, für die die Stufe nicht reicht (heute Geld und Entdecken,
+  // beide 18), tauchen auch HIER nicht auf. Stünden sie in der Einstellungs-Liste,
+  // wäre das genau der Hinweis, den es nicht geben soll — die Kachel wäre zwar auf
+  // der Startseite weg, aber ihr Name stünde weiter da.
+  const shownTilePrefs = useMemo(
+    () => tilePrefs.filter((p) => hasFskFor(`tile:${p.id}`)),
+    [tilePrefs],
+  );
+
   const handleTileReorder = (from: number, to: number) => {
-    updateTilePrefs(moveItem(tilePrefs, from, to));
+    // Die Indizes beziehen sich auf die ANGEZEIGTE Liste. Auf die gespeicherte
+    // zurückrechnen, sonst verschöbe ein Zug bei ausgeblendeten Kacheln die
+    // falsche Zeile — und die Ausgeblendeten behalten so ihre Position, falls
+    // die Stufe später steigt.
+    const fromId = shownTilePrefs[from]?.id;
+    const toId = shownTilePrefs[to]?.id;
+    if (!fromId || !toId) return;
+    const fromIdx = tilePrefs.findIndex((p) => p.id === fromId);
+    const toIdx = tilePrefs.findIndex((p) => p.id === toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    updateTilePrefs(moveItem(tilePrefs, fromIdx, toIdx));
   };
 
   const handleWeatherReorder = (from: number, to: number) => {
@@ -217,12 +237,17 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
     setWeatherView(resetWeatherView(deviceId));
   };
 
+  // 1057d: „Entdecken" steht nur zur Wahl, wenn die Stufe reicht (18) — sonst
+  // böte die Liste einen Start-Bildschirm an, den es für dieses Konto nicht gibt.
+  // Die übrigen Einträge liegen alle bei 0. „Geld" stand hier noch nie zur Wahl.
   const startScreenOptions: DropdownOption[] = [
     { id: "dashboard", label: t("settings.dashboardDefault"), leading: iconBadgeBlue(LayoutGrid) },
     { id: "menschen", label: t("dashboard.menschen"), leading: iconBadgeBlue(Users) },
     { id: "calendar", label: t("dashboard.calendar"), leading: iconBadgeBlue(Calendar) },
     { id: "spaces", label: t("dashboard.spacesLabel"), leading: iconBadgeBlue(LayoutGrid) },
-    { id: "discover", label: t("dashboard.discover"), leading: iconBadgeBlue(HeartHandshake) },
+    ...(hasFskFor("tile:discover")
+      ? [{ id: "discover", label: t("dashboard.discover"), leading: iconBadgeBlue(HeartHandshake) }]
+      : []),
     { id: "cloud", label: t("dashboard.cloud"), leading: iconBadgeBlue(Cloud) },
     { id: "world", label: t("dashboard.world"), leading: iconBadgeBlue(Globe) },
   ];
@@ -327,13 +352,13 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
                 )}
               </div>
               <SortableList
-                items={tilePrefs.map((p) => p.id)}
+                items={shownTilePrefs.map((p) => p.id)}
                 onReorder={handleTileReorder}
                 activation={dragActivation}
                 touchActivation={dragTouchActivation}
               >
                 <ul className="space-y-2">
-                  {tilePrefs.map((pref) => (
+                  {shownTilePrefs.map((pref) => (
                     <TileRow
                       key={pref.id}
                       pref={pref}

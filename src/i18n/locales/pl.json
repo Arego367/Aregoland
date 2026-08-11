@@ -824,7 +824,6 @@
     "requestFrom": "Wyślij zapytanie o kontakt do {{name}}",
     "unnamed": "Nieznany",
     "requestSent": "Zapytanie wysłane",
-    "inPersonOnlyHint": "Znajomych dodajesz, będąc razem i skanując kod QR drugiej osoby. Wpisywanie krótkiego kodu lub wyszukiwanie nie jest dla Ciebie jeszcze dostępne — dzięki temu nikt nie może dotrzeć do Ciebie z daleka.",
     "searchInPersonOnly": "Wyszukiwanie jest dla Ciebie jeszcze wyłączone. Znajomych dodajesz, będąc razem i skanując kod QR drugiej osoby."
   },
   "contactDetail": {
@@ -2542,8 +2541,6 @@
     "deviceCoupledDesc": "Nowe urządzenie zostanie połączone z Twoim kontem i zaraz pojawi się na Twojej liście urządzeń.",
     "deviceCoupleUnconfirmed": "Jeszcze niepotwierdzone",
     "deviceCoupleUnconfirmedDesc": "Kod połączenia został wysłany, ale nowe urządzenie się nie odezwało — prawdopodobnie nie było online. Upewnij się, że jest włączone i połączone z internetem, a następnie zeskanuj ponownie.",
-    "myCodeFskTitle": "Własny kod od 12 lat",
-    "myCodeFskBlocked": "Własny kod QR i krótki kod do udostępnienia możesz wyświetlić dopiero od 12 lat. Kody innych osób możesz jednak nadal skanować.",
     "childLinkDetected": "Wykryto powiązanie z dzieckiem",
     "childLinkConfirm": "Ten kod QR powiąże Twoje konto jako konto dziecka z opiekunem {{parentId}}. Czy na pewno chcesz utworzyć to powiązanie?",
     "childLinkConfirmButton": "Powiąż",

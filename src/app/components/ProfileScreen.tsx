@@ -34,6 +34,7 @@ import {
   type AgeUnit,
 } from "@/app/lib/birthday";
 import { loadFsk } from "@/app/auth/fsk";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { broadcastOwnProfile } from "@/app/lib/own-profile-sync";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose, ConfirmDialog } from "@/app/components/ui/AppDialog";
@@ -862,15 +863,26 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               Gewechselt werden kann nur, wenn schon eine ID da ist.
             */}
             <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
-              <Button
-                variant="soft"
-                tone="warning"
-                size="sm"
-                onClick={() => setShowIdChange(true)}
-                disabled={!uniqueId || idChanging}
-              >
-                {t('profile.idChange')}
-              </Button>
+              {/*
+                1057d: „Wechseln" gibt es ab FSK 12 — darunter erscheint der Knopf
+                gar nicht (Katalog `Agenten/FSK-Stufen.md`). Kein Hinweis, kein
+                grauer Knopf. Wer eine unglückliche Nummer trägt und die Stufe
+                nicht hat, geht über „AL-ID melden" — das trägt NIE eine Stufe,
+                denn wer melden will, ist gerade in Not. Entschieden wird die
+                Grenze am Server (`account:al-id-change`), das hier ist nur der
+                Spiegel.
+              */}
+              {hasFskFor('account:al-id-change') && (
+                <Button
+                  variant="soft"
+                  tone="warning"
+                  size="sm"
+                  onClick={() => setShowIdChange(true)}
+                  disabled={!uniqueId || idChanging}
+                >
+                  {t('profile.idChange')}
+                </Button>
+              )}
               {/*
                 1001: „Aussuchen" gibt es erst ab FSK 18 — darunter erscheint der
                 Knopf gar nicht. Bewusst OHNE Hinweis „ab 18 möglich": das weckt

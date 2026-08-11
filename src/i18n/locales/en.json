@@ -860,7 +860,6 @@
     "requestFrom": "Send contact request to {{name}}",
     "unnamed": "Unknown",
     "requestSent": "Request sent",
-    "inPersonOnlyHint": "You add friends by being together and scanning each other's QR code. Typing a short code or searching isn't available for you yet — that way nobody can reach you from far away.",
     "searchInPersonOnly": "Search is still off for you. You add friends by being together and scanning each other's QR code."
   },
   "contactDetail": {
@@ -2605,8 +2604,6 @@
     "deviceCoupledDesc": "The new device is being connected to your account and will show up in your device list in a moment.",
     "deviceCoupleUnconfirmed": "Not confirmed yet",
     "deviceCoupleUnconfirmedDesc": "The linking code went out, but the new device didn't reply — it probably wasn't online. Make sure it's open and connected to the internet, then scan again.",
-    "myCodeFskTitle": "Your own code from age 12",
-    "myCodeFskBlocked": "You can only show your own QR code and short code to share from age 12. You can still scan codes from other people though.",
     "childLinkDetected": "Child link detected",
     "childLinkConfirm": "This QR code links your account as a child to the Guardian {{parentId}}. Are you sure you want to create this link?",
     "childLinkConfirmButton": "Link",

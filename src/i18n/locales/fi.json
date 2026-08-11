@@ -825,7 +825,6 @@
     "requestFrom": "Lähetä yhteystietopyyntö käyttäjälle {{name}}",
     "unnamed": "Tuntematon",
     "requestSent": "Pyyntö lähetetty",
-    "inPersonOnlyHint": "Lisäät ystäviä olemalla yhdessä ja skannaamalla toisen QR-koodin. Lyhytkoodin kirjoittaminen tai hakeminen ei vielä onnistu sinulta — näin kukaan ei voi tavoittaa sinua kaukaa.",
     "searchInPersonOnly": "Haku ei ole vielä käytössäsi. Lisäät ystäviä olemalla yhdessä ja skannaamalla toisen QR-koodin."
   },
   "contactDetail": {
@@ -2548,8 +2547,6 @@
     "deviceCoupledDesc": "Uusi laite yhdistetään tiliisi ja ilmestyy kohta laiteluetteloosi.",
     "deviceCoupleUnconfirmed": "Ei vielä vahvistettu",
     "deviceCoupleUnconfirmedDesc": "Yhdistämiskoodi lähti, mutta uusi laite ei ilmoittautunut takaisin — se ei luultavasti ollut verkossa. Varmista, että se on auki ja yhteydessä internetiin, ja skannaa sitten uudelleen.",
-    "myCodeFskTitle": "Oma koodi 12 vuodesta alkaen",
-    "myCodeFskBlocked": "Voit näyttää oman QR-koodisi ja lyhytkoodisi jaettavaksi vasta 12 vuodesta alkaen. Voit kuitenkin edelleen skannata muiden koodeja.",
     "childLinkDetected": "Huoltajan koodi havaittu",
     "childLinkConfirm": "Tämä QR-koodi yhdistää tilisi lapsena huoltajaan {{parentId}}. Oletko varma, että haluat luoda tämän yhteyden?",
     "childLinkConfirmButton": "Yhdistä",

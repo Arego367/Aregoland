@@ -825,7 +825,6 @@
     "requestFrom": "Ibgħat talba ta’ kuntatt lil {{name}}",
     "unnamed": "Mhux magħruf",
     "requestSent": "It-talba ntbagħtet",
-    "inPersonOnlyHint": "Iżżid ħbieb billi tkunu flimkien u tiskennja l-Kodiċi QR tal-persuna l-oħra. Li ddaħħal kodiċi qasir jew tfittex għadu mhux possibbli għalik — b’hekk ħadd ma jista’ jilħqek mill-bogħod.",
     "searchInPersonOnly": "It-tfittxija għadha mitfija għalik. Iżżid ħbieb billi tkunu flimkien u tiskennja l-Kodiċi QR tal-persuna l-oħra."
   },
   "contactDetail": {
@@ -2548,8 +2547,6 @@
     "deviceCoupledDesc": "L-apparat il-ġdid qed jiġi konness mal-kont tiegħek u dalwaqt jidher fil-lista tal-apparati tiegħek.",
     "deviceCoupleUnconfirmed": "Għadu mhux ikkonfermat",
     "deviceCoupleUnconfirmedDesc": "Il-kodiċi tat-tqabbid intbagħat, imma l-apparat il-ġdid ma weġibx — x’aktarx ma kienx onlajn. Kun ċert li huwa miftuħ u konness mal-internet, u mbagħad erġa’ skennja.",
-    "myCodeFskTitle": "Kodiċi tiegħek stess minn 12-il sena ’l fuq",
-    "myCodeFskBlocked": "Il-Kodiċi QR u l-kodiċi qasir tiegħek stess biex taqsamhom tista’ turihom biss minn 12-il sena ’l fuq. Madankollu tista’ tkompli tiskennja kodiċijiet ta’ oħrajn.",
     "childLinkDetected": "Kodiċi tal-Kustodju identifikat",
     "childLinkConfirm": "Dan il-Kodiċi QR jorbot il-kont tiegħek bħala tifel/tifla mal-kustodju {{parentId}}. Żgur li trid toħloq din ir-rabta?",
     "childLinkConfirmButton": "Orbot",

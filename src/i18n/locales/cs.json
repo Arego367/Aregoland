@@ -824,7 +824,6 @@
     "requestFrom": "Odeslat žádost o kontakt uživateli {{name}}",
     "unnamed": "Neznámý",
     "requestSent": "Žádost odeslána",
-    "inPersonOnlyHint": "Přátele přidáváš tak, že jste spolu a naskenuješ QR kód druhé osoby. Zadání krátkého kódu nebo vyhledávání pro tebe zatím nejde — tak tě nikdo nemůže zastihnout zdálky.",
     "searchInPersonOnly": "Hledání je pro tebe zatím vypnuté. Přátele přidáváš tak, že jste spolu a naskenuješ QR kód druhé osoby."
   },
   "contactDetail": {
@@ -2542,8 +2541,6 @@
     "deviceCoupledDesc": "Nové zařízení se propojí s tvým účtem a hned se objeví ve tvém seznamu zařízení.",
     "deviceCoupleUnconfirmed": "Zatím nepotvrzeno",
     "deviceCoupleUnconfirmedDesc": "Párovací kód byl odeslán, ale nové zařízení se neozvalo — pravděpodobně nebylo online. Ujisti se, že je zapnuté a připojené k internetu, a pak naskenuj znovu.",
-    "myCodeFskTitle": "Vlastní kód od 12 let",
-    "myCodeFskBlocked": "Vlastní QR kód a krátký kód ke sdílení můžeš zobrazit až od 12 let. Kódy ostatních ale můžeš skenovat i nadále.",
     "childLinkDetected": "Detekováno propojení dítěte",
     "childLinkConfirm": "Tento QR kód propojí tvůj účet jako dítě s opatrovníkem {{parentId}}. Jsi si jistý/jistá, že chceš toto propojení vytvořit?",
     "childLinkConfirmButton": "Propojit",

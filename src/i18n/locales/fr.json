@@ -825,7 +825,6 @@
     "requestFrom": "Envoyer une demande de contact à {{name}}",
     "unnamed": "Inconnu",
     "requestSent": "Demande envoyée",
-    "inPersonOnlyHint": "Tu ajoutes des amis en étant ensemble et en scannant le code QR de l'autre. Saisir un code court ou faire une recherche n'est pas encore possible pour toi — ainsi, personne ne peut te joindre de loin.",
     "searchInPersonOnly": "La recherche est encore désactivée pour toi. Tu ajoutes des amis en étant ensemble et en scannant le code QR de l'autre."
   },
   "contactDetail": {
@@ -2548,8 +2547,6 @@
     "deviceCoupledDesc": "Le nouvel appareil est connecté à ton compte et apparaîtra bientôt dans ta liste d'appareils.",
     "deviceCoupleUnconfirmed": "Pas encore confirmé",
     "deviceCoupleUnconfirmedDesc": "Le code d'association est parti, mais le nouvel appareil n'a pas répondu — il n'était probablement pas en ligne. Assure-toi qu'il est ouvert et connecté à Internet, puis scanne à nouveau.",
-    "myCodeFskTitle": "Code personnel à partir de 12 ans",
-    "myCodeFskBlocked": "Tu ne peux afficher ton propre code QR et code court à partager qu'à partir de 12 ans. Mais tu peux toujours scanner les codes des autres.",
     "childLinkDetected": "Code tuteur détecté",
     "childLinkConfirm": "Ce code QR associe ton compte en tant qu'enfant au tuteur {{parentId}}. Es-tu sûr de vouloir créer cette association ?",
     "childLinkConfirmButton": "Associer",

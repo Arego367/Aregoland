@@ -122,7 +122,7 @@ const changeBtn = (page: Page) => host(page).getByRole('button', { name: 'AL-ID 
 const reportBtn = (page: Page) => host(page).getByRole('button', { name: 'AL-ID melden' }).first();
 
 test('Beide Knöpfe stehen an der AL-ID, sind benannt und groß genug zum Tippen', async ({ page }) => {
-  await mount(page, OLD_ID);
+  await mount(page, OLD_ID, { fskLevel: 12 });
 
   for (const btn of [changeBtn(page), reportBtn(page)]) {
     await expect(btn).toBeVisible();
@@ -133,8 +133,25 @@ test('Beide Knöpfe stehen an der AL-ID, sind benannt und groß genug zum Tippen
   }
 });
 
+test('Unter FSK 12 gibt es den Wechsel-Knopf gar nicht — und keinen Hinweis darauf', async ({ page }) => {
+  // 1057d: „AL-ID wechseln" liegt laut Katalog (`Agenten/FSK-Stufen.md`) bei 12.
+  // Regel 1 ist schärfer als „gesperrt": darunter steht der Knopf NICHT da, und
+  // es gibt auch keinen Satz, der ihn erwähnt — ein Hinweis weckt bei Kindern
+  // nur Begehrlichkeiten. „Melden" bleibt für JEDE Stufe da: wer melden will,
+  // ist gerade in Not.
+  await mount(page, OLD_ID, { fskLevel: 6 });
+
+  await expect(changeBtn(page)).toHaveCount(0);
+  await expect(reportBtn(page)).toBeVisible();
+
+  const text = (await host(page).innerText()).toLowerCase();
+  for (const wort of ['wechseln', 'ab 12', 'ab 18', 'gesperrt']) {
+    expect(text, `„${wort}" darf unter der Stufe nicht dastehen`).not.toContain(wort);
+  }
+});
+
 test('Ohne AL-ID gibt es nichts zu wechseln — der Knopf ist gesperrt', async ({ page }) => {
-  await mount(page, null);
+  await mount(page, null, { fskLevel: 12 });
 
   await expect(host(page).getByText('Wird geladen …')).toBeVisible();
   await expect(changeBtn(page)).toBeDisabled();
@@ -143,7 +160,7 @@ test('Ohne AL-ID gibt es nichts zu wechseln — der Knopf ist gesperrt', async (
 });
 
 test('Der Wechsel warnt vorher — und die neue ID steht sofort in der Anzeige', async ({ page }) => {
-  await mount(page, OLD_ID, { change: { status: 200, body: { ok: true, al_id: NEW_ID } } });
+  await mount(page, OLD_ID, { fskLevel: 12, change: { status: 200, body: { ok: true, al_id: NEW_ID } } });
 
   await expect(host(page).getByText(OLD_ID, { exact: true })).toBeVisible();
   await changeBtn(page).click();
@@ -166,7 +183,7 @@ test('Der Wechsel warnt vorher — und die neue ID steht sofort in der Anzeige',
 });
 
 test('Abbrechen wechselt nichts', async ({ page }) => {
-  await mount(page, OLD_ID, { change: { status: 200, body: { ok: true, al_id: NEW_ID } } });
+  await mount(page, OLD_ID, { fskLevel: 12, change: { status: 200, body: { ok: true, al_id: NEW_ID } } });
 
   await changeBtn(page).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Abbrechen' }).click();
@@ -178,6 +195,7 @@ test('Abbrechen wechselt nichts', async ({ page }) => {
 test('Die Sperrfrist kommt als Satz mit Zeitpunkt an, nicht als stiller Nicht-Effekt', async ({ page }) => {
   const next = new Date(Date.now() + 20 * 60 * 60 * 1000);
   await mount(page, OLD_ID, {
+    fskLevel: 12,
     change: { status: 429, body: { error: 'change_too_soon', next_change_at: next.toISOString() } },
   });
 
@@ -189,7 +207,7 @@ test('Die Sperrfrist kommt als Satz mit Zeitpunkt an, nicht als stiller Nicht-Ef
 });
 
 test('Scheitert der Wechsel, sagt die App es — statt so zu tun, als sei nichts gewesen', async ({ page }) => {
-  await mount(page, OLD_ID, { change: { status: 500, body: { error: 'change_failed' } } });
+  await mount(page, OLD_ID, { fskLevel: 12, change: { status: 500, body: { error: 'change_failed' } } });
 
   await changeBtn(page).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Wechseln' }).click();

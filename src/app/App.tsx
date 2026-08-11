@@ -49,6 +49,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { setDeviceTrust } from "@/app/auth/device-trust";
 import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, type FskLevel, type FskStatus } from "@/app/auth/fsk";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
@@ -1212,7 +1213,14 @@ export default function App() {
       const mapped = screenMap[saved ?? ""] ?? saved;
       if (mapped && mapped !== saved) localStorage.setItem("aregoland_start_screen", mapped);
       const validScreens = ["dashboard", "menschen", "calendar", "spaces", "discover", "world", "cloud"];
-      if (mapped && validScreens.includes(mapped)) {
+      // 1057d: Ein gespeicherter Start-Bildschirm darf nicht an der Alters-Stufe
+      // vorbeiführen. Das trifft echte Fälle: ein Konto, das „Entdecken" als Start
+      // gesetzt hatte und später herabgestuft wurde (oder ein aus einem anderen
+      // Gerät synchronisierter Wert). Dann startet die App auf der Startseite —
+      // ohne Meldung, wie überall bei FSK.
+      const startBlocked = (mapped === "discover" && !hasFskFor("tile:discover"))
+        || (mapped === "money" && !hasFskFor("tile:money"));
+      if (mapped && !startBlocked && validScreens.includes(mapped)) {
         setCurrentScreen(mapped as any);
         setReturnTo("dashboard");
       } else {

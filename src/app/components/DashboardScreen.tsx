@@ -23,6 +23,7 @@ import {
   type DashboardTilePref,
 } from "@/app/lib/dashboard-tiles";
 import { isChildWorldOff } from "@/app/lib/child-lock";
+import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { TILE_ICON_SET, TONE_SOLID, TONE_RING, getAllTileImages, TILE_IMAGE_EVENT } from "@/app/lib/tile-personalization";
 import { loadIdentity } from "@/app/auth/identity";
@@ -162,6 +163,22 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     };
   }, []);
 
+  // 1057d: Kacheln mit eigener Altersstufe (heute Geld und Entdecken, beide 18).
+  // Der Zähler zwingt die Kachel-Liste zur Neuberechnung, wenn die Stufe sich
+  // ändert — `hasFskFor` liest den localStorage-Spiegel, das ist für React kein
+  // beobachtbarer Wert. Ohne diesen Draht bliebe eine frisch freigeschaltete
+  // Kachel bis zum nächsten App-Start unsichtbar.
+  const [fskTick, setFskTick] = useState(0);
+  useEffect(() => {
+    const apply = () => setFskTick((n) => n + 1);
+    window.addEventListener(FSK_UPDATED_EVENT, apply);
+    window.addEventListener("storage", apply);
+    return () => {
+      window.removeEventListener(FSK_UPDATED_EVENT, apply);
+      window.removeEventListener("storage", apply);
+    };
+  }, []);
+
   const TILE_CATALOG: Record<DashboardTileId, { label: string; icon: LucideIcon; color: string; ring: string; disabled?: boolean; comingSoonToastKey?: string }> = {
     menschen:  { label: t('dashboard.menschen'),     icon: Users,          color: MODULE_COLORS.menschen.bg,  ring: MODULE_COLORS.menschen.ring },
     calendar:  { label: t('dashboard.calendar'),     icon: Calendar,       color: MODULE_COLORS.calendar.bg,  ring: MODULE_COLORS.calendar.ring },
@@ -205,6 +222,12 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
         .filter((p) => p.visible)
         // 694: Welt-Kachel weg, wenn der Verwalter die Welt abgeschaltet hat.
         .filter((p) => !(p.id === "world" && worldOff))
+        // 1057d: Kacheln, für die die Stufe nicht reicht, werden GAR NICHT
+        // gerendert — kein graues Feld, kein „ab 18". Heute sind das Geld und
+        // Entdecken (beide 18). Dasselbe Muster wie die Welt-Kachel darüber.
+        // NICHT über `tile.disabled` lösen: das malt eine graue Kachel mit
+        // „Demnächst"-Schildchen und ist für FSK ausdrücklich verboten.
+        .filter((p) => hasFskFor(`tile:${p.id}`))
         // 725: Personalisierung anwenden — eigener Name/Ton/Symbol/Bild
         // überschreibt den Modul-Standard.
         .map((p) => {
@@ -222,7 +245,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
         }),
     // TILE_CATALOG hängt nur von t() ab, das sich bei Sprach-Wechsel ändert
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tilePrefs, t, worldOff, tileImages],
+    [tilePrefs, t, worldOff, tileImages, fskTick],
   );
 
   return (

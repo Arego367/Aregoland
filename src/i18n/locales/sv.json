@@ -824,7 +824,6 @@
     "requestFrom": "Skicka kontaktförfrågan till {{name}}",
     "unnamed": "Okänd",
     "requestSent": "Förfrågan skickad",
-    "inPersonOnlyHint": "Du lägger till vänner genom att vara tillsammans och skanna den andras QR-kod. Att skriva in en kortkod eller söka går inte för dig ännu — så kan ingen nå dig på långt avstånd.",
     "searchInPersonOnly": "Sök är avstängt för dig än så länge. Du lägger till vänner genom att vara tillsammans och skanna den andras QR-kod."
   },
   "contactDetail": {
@@ -2542,8 +2541,6 @@
     "deviceCoupledDesc": "Den nya enheten ansluts till ditt konto och dyker upp i din enhetslista strax.",
     "deviceCoupleUnconfirmed": "Ännu inte bekräftad",
     "deviceCoupleUnconfirmedDesc": "Kopplingskoden skickades, men den nya enheten svarade inte — den var förmodligen inte online. Se till att den är öppen och ansluten till internet, och skanna sedan igen.",
-    "myCodeFskTitle": "Egen kod från 12 år",
-    "myCodeFskBlocked": "Du kan visa din egen QR-kod och kortkod för delning först från 12 års ålder. Du kan dock fortfarande skanna andras koder.",
     "childLinkDetected": "Barnlänk upptäckt",
     "childLinkConfirm": "Den här QR-koden kopplar ditt konto som barn till vårdnadshavaren {{parentId}}. Är du säker på att du vill skapa den här kopplingen?",
     "childLinkConfirmButton": "Koppla",

@@ -23,6 +23,7 @@ import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/a
 import { ensureContactChat } from '@/app/lib/contact-link';
 import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
@@ -208,13 +209,20 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       .catch(() => {});
   }, [identity]);
   const displayId = alId ?? "";
-  const [mode, setMode] = useState<"display" | "scan">(initialMode);
-
   // FSK-Gate für „Mein Code" (Aufgabe 328c): Der eigene Kontakt-Code/QR ist erst
-  // ab FSK 12 zum Anzeigen/Teilen freigegeben. Bewusst über loadFsk().level >= 12
-  // (nicht isChildLocked — das sperrt auch FSK-12-Kinder, die hier erlaubt sind).
+  // ab FSK 12 zum Anzeigen/Teilen freigegeben. Bewusst über die Stufe (nicht
+  // isChildLocked — das sperrte auch FSK-12-Kinder, die hier erlaubt sind).
   // Der Scan-Tab bleibt für alle Stufen offen.
-  const myCodeBlocked = (loadFsk()?.level ?? 0) < 12;
+  //
+  // 1057d: Vorher ersetzte eine rosa Hinweis-Box den Code-Inhalt („dein Code ist
+  // erst ab 12 da"). Genau das schließt der Katalog aus (Regel 1): kein
+  // Hinweistext, kein gesperrtes Feld — wer die Stufe nicht hat, sieht die
+  // Funktion GAR NICHT. Darum fehlt jetzt der ganze Reiter „Mein Code", und der
+  // Schirm öffnet direkt im Scannen. Entschieden wird die Grenze am Server
+  // (`contact:code-show`), das hier ist nur der Spiegel.
+  const myCodeBlocked = !hasFskFor('contact:code-show');
+
+  const [mode, setMode] = useState<"display" | "scan">(myCodeBlocked ? "scan" : initialMode);
 
   // 599d/599f: „Mein Code" gestaffelt in zwei aufklappbaren Boxen (Look wie
   // „Kontakt hinzufügen") — beide tragen DENSELBEN 6-Zeichen-Kurzcode, nur in zwei
@@ -587,7 +595,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
         onOpenHelp={onOpenHelp}
       />
 
-      {/* Mode Switcher — Tabs-Komponente aus 1356 */}
+      {/* Mode Switcher — Tabs-Komponente aus 1356.
+          1057d: Unter FSK 12 gibt es nur das Scannen — dann steht hier gar keine
+          Reiter-Leiste (ein einzelner Reiter wäre eine Auswahl ohne Wahl). */}
+      {!myCodeBlocked && (
       <div className={`${SCREEN_EDGE} pt-4`}>
         <Tabs<"display" | "scan">
           value={mode}
@@ -600,19 +611,9 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
           className="bg-surface"
         />
       </div>
+      )}
 
       <div className={`flex-1 flex flex-col items-center py-6 ${SCREEN_EDGE} overflow-y-auto`}>
-
-        {/* ── DISPLAY MODE — bei FSK < 12 gesperrt (328c) ── */}
-        {mode === "display" && myCodeBlocked && (
-          <div className="w-full max-w-sm mx-auto mt-6 bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-6 text-center space-y-3">
-            <div className="w-14 h-14 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
-              <ShieldCheck size={28} className="text-icon-pink" aria-hidden="true" />
-            </div>
-            <h3 className="text-base font-bold text-icon-pink">{t('qrScreen.myCodeFskTitle')}</h3>
-            <p className="text-sm text-icon-pink leading-relaxed">{t('qrScreen.myCodeFskBlocked')}</p>
-          </div>
-        )}
 
         {/* ── DISPLAY MODE — gestaffelte Aufklapp-Boxen (599d) ── */}
         {mode === "display" && !myCodeBlocked && (

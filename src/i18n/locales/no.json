@@ -824,7 +824,6 @@
     "requestFrom": "Send kontaktforespørsel til {{name}}",
     "unnamed": "Ukjent",
     "requestSent": "Forespørsel sendt",
-    "inPersonOnlyHint": "Du legger til venner ved å være sammen og skanne QR-koden til den andre. Å skrive inn en kortkode eller søke går ikke for deg ennå — slik kan ingen nå deg langveisfra.",
     "searchInPersonOnly": "Søk er fortsatt av for deg. Du legger til venner ved å være sammen og skanne QR-koden til den andre."
   },
   "contactDetail": {
@@ -2542,8 +2541,6 @@
     "deviceCoupledDesc": "Den nye enheten kobles til kontoen din og dukker straks opp i enhetslisten din.",
     "deviceCoupleUnconfirmed": "Ikke bekreftet ennå",
     "deviceCoupleUnconfirmedDesc": "Koblingskoden ble sendt, men den nye enheten har ikke svart — den var trolig ikke online. Sørg for at den er åpen og koblet til internett, og skann deretter på nytt.",
-    "myCodeFskTitle": "Egen kode fra 12 år",
-    "myCodeFskBlocked": "Du kan først vise din egen QR-kode og kortkode for deling fra 12 år. Du kan fortsatt skanne koder fra andre.",
     "childLinkDetected": "Barnetilknytning oppdaget",
     "childLinkConfirm": "Denne QR-koden kobler kontoen din som barn til vergen {{parentId}}. Er du sikker på at du vil opprette denne koblingen?",
     "childLinkConfirmButton": "Koble til",

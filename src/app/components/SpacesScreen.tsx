@@ -21,6 +21,7 @@ import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
 import { isAccountUnverified, areChildRoomLikesBlocked, areChildCallsBlocked } from "@/app/lib/child-lock";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
@@ -11202,8 +11203,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         );
                       })()}
                       <div className="flex gap-2">
+                        {/*
+                          1057d: „Öffentlich" gibt es erst ab FSK 16 (Katalog
+                          `Agenten/FSK-Stufen.md`) — darunter steht die Möglichkeit
+                          gar nicht da, kein grauer Knopf und kein „ab 16". Der
+                          Server entscheidet es ohnehin selbst (`space:publish`),
+                          das hier ist nur der Spiegel.
+
+                          „Privat" bleibt IMMER wählbar, auf jeder Stufe: das ist
+                          der sichere Weg, und ein Haus, das aus der Zeit davor
+                          öffentlich steht, muss zurückgenommen werden können —
+                          sonst säße sein Gründer in einem Zustand fest, den er
+                          nicht mehr verlassen darf. Gleiche Linie wie beim
+                          Unbekannten-Schalter: nur der unsichere Weg trägt eine
+                          Stufe.
+                        */}
                         {([
-                          { id: "public" as const, label: "Öffentlich", icon: <Globe size={14}  aria-hidden="true" />, desc: "In der Suche sichtbar" },
+                          ...(hasFskFor('space:publish')
+                            ? [{ id: "public" as const, label: "Öffentlich", icon: <Globe size={14}  aria-hidden="true" />, desc: "In der Suche sichtbar" }]
+                            : []),
                           { id: "private" as const, label: "Privat", icon: <EyeOff size={14}  aria-hidden="true" />, desc: "Nur per Einladung" },
                         ]).map(opt => {
                           const urlActive = urlRequest?.status === 'approved';

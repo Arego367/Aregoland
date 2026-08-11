@@ -824,7 +824,6 @@
     "requestFrom": "Sūtīt kontakta pieprasījumu {{name}}",
     "unnamed": "Nezināms",
     "requestSent": "Pieprasījums nosūtīts",
-    "inPersonOnlyHint": "Draugus tu pievieno, esot kopā un skenējot otra QR kodu. Īskoda ievadīšana vai meklēšana tev vēl nav pieejama — tā tevi neviens nevar sasniegt no tālienes.",
     "searchInPersonOnly": "Meklēšana tev vēl nav pieejama. Draugus tu pievieno, esot kopā un skenējot otra QR kodu."
   },
   "contactDetail": {
@@ -2545,8 +2544,6 @@
     "deviceCoupledDesc": "Jaunā ierīce tiks savienota ar tavu kontu un tūlīt parādīsies tavā ierīču sarakstā.",
     "deviceCoupleUnconfirmed": "Vēl nav apstiprināts",
     "deviceCoupleUnconfirmedDesc": "Sapārošanas kods tika nosūtīts, bet jaunā ierīce nav atsaukusies — tā, iespējams, nebija tiešsaistē. Pārliecinies, ka tā ir atvērta un savienota ar internetu, un pēc tam skenē vēlreiz.",
-    "myCodeFskTitle": "Savs kods no 12 gadu vecuma",
-    "myCodeFskBlocked": "Savu QR kodu un īskodu kopīgošanai vari rādīt tikai no 12 gadu vecuma. Citu cilvēku kodus tomēr vari skenēt joprojām.",
     "childLinkDetected": "Bērna saistīšana atpazīta",
     "childLinkConfirm": "Šis QR kods saista tavu kontu kā bērna kontu ar aizbildni {{parentId}}. Vai tiešām vēlies izveidot šo saiti?",
     "childLinkConfirmButton": "Saistīt",

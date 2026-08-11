@@ -825,7 +825,6 @@
     "requestFrom": "Névjegykérés küldése neki: {{name}}",
     "unnamed": "Ismeretlen",
     "requestSent": "Kérés elküldve",
-    "inPersonOnlyHint": "Barátokat úgy adsz hozzá, hogy együtt vagytok, és beolvasod a másik QR-kódját. Rövidkód beírása vagy keresés nálad még nem működik — így senki sem érhet el téged messziről.",
     "searchInPersonOnly": "A keresés nálad még ki van kapcsolva. Barátokat úgy adsz hozzá, hogy együtt vagytok, és beolvasod a másik QR-kódját."
   },
   "contactDetail": {
@@ -2548,8 +2547,6 @@
     "deviceCoupledDesc": "Az új eszköz összekapcsolódik a fiókoddal, és hamarosan megjelenik az eszközlistádban.",
     "deviceCoupleUnconfirmed": "Még nincs megerősítve",
     "deviceCoupleUnconfirmedDesc": "Az összekapcsoló kód kiment, de az új eszköz nem jelentkezett vissza — valószínűleg nem volt online. Győződj meg róla, hogy meg van nyitva és csatlakozik az internethez, majd olvasd be újra.",
-    "myCodeFskTitle": "Saját kód 12 éves kortól",
-    "myCodeFskBlocked": "A saját QR-kódodat és rövidkódodat csak 12 éves kortól jelenítheted meg megosztásra. Mások kódjait viszont továbbra is beolvashatod.",
     "childLinkDetected": "Gondviselői kód észlelve",
     "childLinkConfirm": "Ez a QR-kód gyermekként összekapcsolja a fiókodat ezzel a gondviselővel: {{parentId}}. Biztosan létre szeretnéd hozni ezt az összekapcsolást?",
     "childLinkConfirmButton": "Összekapcsolás",

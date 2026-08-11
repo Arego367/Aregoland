@@ -1,0 +1,141 @@
+/**
+ * FSK-Stufen an den Kacheln (1057d).
+ *
+ * Der Katalog (`Doku/Agenten/FSK-Stufen.md`) stellt „Geld" und „Entdecken" auf
+ * FSK 18; alle übrigen sieben Kacheln liegen bei 0. Regel 1 des Katalogs ist
+ * schärfer als „gesperrt": wer die Stufe nicht hat, sieht die Funktion **gar
+ * nicht** — kein grauer Knopf, kein Schloss, kein „ab 18 verfügbar". Ein Hinweis
+ * weckt bei Kindern nur Begehrlichkeiten.
+ *
+ * Geprüft wird darum beides, sonst wäre der Test auch mit einer kaputten
+ * Startseite grün:
+ *   1. FSK 6  → Geld und Entdecken FEHLEN, die anderen sieben sind da.
+ *   2. FSK 18 → alle neun sind da.
+ *   3. Unter 6 steht auch kein Ersatz-Text („Demnächst", „ab 18", Schloss).
+ *   4. Die Startseiten-EINSTELLUNG blendet sie ebenso aus — stünden sie dort,
+ *      wäre der Name weiterhin sichtbar und das Ausblenden nur halb.
+ */
+
+import { test, expect, type Page } from '@playwright/test';
+
+/** Alle Kacheln laut `dashboard-tiles.ts`, mit ihrer Stufe aus dem Katalog. */
+const TILES_FREE = ['menschen', 'calendar', 'kreis', 'diary', 'community', 'world', 'cloud'] as const;
+const TILES_ADULT = ['money', 'discover'] as const;
+
+/**
+ * Identität anlegen und die App auf einer bestimmten Stufe hochfahren.
+ * Aufbau wie in `seitenrand.spec.ts`: die ECHTEN Funktionen der App statt eines
+ * von Hand geschriebenen localStorage-Eintrags — ein selbstgebauter hält der
+ * Bootstrap für ungültig und legt still eine frische Identität an.
+ */
+async function openAppWithFsk(page: Page, level: number): Promise<void> {
+  // Hinter der Test-Adresse steht nur Vite, kein Signaling-Server.
+  await page.route('**/identity/id-taken*', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{"taken":false}' }),
+  );
+  await page.route('**/identity/revocation-check', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{"revocation":null}' }),
+  );
+
+  await page.goto('/');
+  await page.evaluate(async (lvl) => {
+    const { createIdentity } = await import('/src/app/auth/identity.ts');
+    await createIdentity('FSK Tester');
+    const { recordPrivacyConsent } = await import('/src/app/lib/privacy-consent.ts');
+    recordPrivacyConsent();
+    // Die Willkommen-Fläche hängt an `fsk.verified` — ohne `verified` läge sie
+    // als `fixed inset-0` über der Startseite und verdeckte jede Messung.
+    // `method: 'parent'` ist der Weg, über den ein Kind seine Stufe bekommt
+    // (der Verwalter setzt 0 oder 6); die App schreibt sie nie selbst hoch.
+    const { saveFsk } = await import('/src/app/auth/fsk.ts');
+    saveFsk({
+      level: lvl as 0 | 6 | 12 | 16 | 18,
+      verified: true,
+      verifiedAt: new Date().toISOString(),
+      method: lvl >= 12 ? 'eudi' : 'parent',
+    });
+  }, level);
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="dashboard-tile-menschen"]', { state: 'visible' });
+}
+
+test.describe('FSK-Stufen an den Kacheln (1057d)', () => {
+  test('FSK 6: Geld und Entdecken sind gar nicht da, der Rest schon', async ({ page }) => {
+    await openAppWithFsk(page, 6);
+
+    for (const tile of TILES_FREE) {
+      await expect(
+        page.getByTestId(`dashboard-tile-${tile}`),
+        `Kachel „${tile}" liegt bei Stufe 0 und muss sichtbar sein`,
+      ).toBeVisible();
+    }
+    for (const tile of TILES_ADULT) {
+      await expect(
+        page.getByTestId(`dashboard-tile-${tile}`),
+        `Kachel „${tile}" liegt bei 18 — sie darf bei FSK 6 NICHT im DOM stehen`,
+      ).toHaveCount(0);
+    }
+  });
+
+  test('FSK 18: alle neun Kacheln sind da', async ({ page }) => {
+    await openAppWithFsk(page, 18);
+
+    for (const tile of [...TILES_FREE, ...TILES_ADULT]) {
+      await expect(
+        page.getByTestId(`dashboard-tile-${tile}`),
+        `Kachel „${tile}" muss ab 18 sichtbar sein`,
+      ).toBeVisible();
+    }
+  });
+
+  test('FSK 6: kein Ersatz-Hinweis auf der Startseite', async ({ page }) => {
+    await openAppWithFsk(page, 6);
+
+    // Regel 1: ausgeblendet heißt ausgeblendet — nicht „gesperrt" und nicht
+    // „kommt später". Die vorhandene Ausgrau-Mechanik der Startseite
+    // (`tile.disabled` + „Demnächst"-Schildchen) ist für FSK ausdrücklich
+    // verboten; wer sie doch benutzt, wird hier rot.
+    const body = (await page.locator('body').innerText()).toLowerCase();
+    for (const wort of ['demnächst', 'ab 18', 'ab 16', 'gesperrt', 'freigeschaltet']) {
+      expect(body, `„${wort}" darf auf der Startseite nicht stehen`).not.toContain(wort);
+    }
+
+    // Und keine ausgegraute Kachel: die Startseite zeigt nur volle Kacheln.
+    await expect(page.locator('[data-testid^="dashboard-tile-"].opacity-50')).toHaveCount(0);
+  });
+
+  test('FSK 6: auch die Startseiten-Einstellung nennt Geld und Entdecken nicht', async ({ page }) => {
+    // Zweite Stelle, an der die Namen sonst stehen blieben: die Kachel-Liste
+    // unter „Startbildschirm". Wäre nur die Startseite gefiltert, hieße es dort
+    // weiter „Geld" und „Entdecken" — das Ausblenden wäre halb und der Hinweis
+    // damit wieder da.
+    await page.goto('/');
+    await page.evaluate(async (lvl) => {
+      const m = await import('/tests/fsk-tiles.mount.ts');
+      await m.mountStartScreenSettings(lvl);
+    }, 6);
+
+    const host = page.locator('#start-screen-host');
+    await expect(host).toBeVisible();
+    const text = (await host.innerText()).toLowerCase();
+
+    // Die sieben freien Kacheln stehen da …
+    expect(text, 'Menschen gehört in die Liste').toContain('menschen');
+    expect(text, 'Tagebuch gehört in die Liste').toContain('tagebuch');
+    // … die beiden 18er nicht.
+    expect(text, 'Geld darf unter der Stufe nicht in der Liste stehen').not.toContain('geld');
+    expect(text, 'Entdecken darf unter der Stufe nicht in der Liste stehen').not.toContain('entdecken');
+  });
+
+  test('FSK 18: die Startseiten-Einstellung zeigt alle neun', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(async (lvl) => {
+      const m = await import('/tests/fsk-tiles.mount.ts');
+      await m.mountStartScreenSettings(lvl);
+    }, 18);
+
+    const text = (await page.locator('#start-screen-host').innerText()).toLowerCase();
+    expect(text, 'Geld gehört ab 18 in die Liste').toContain('geld');
+    expect(text, 'Entdecken gehört ab 18 in die Liste').toContain('entdecken');
+  });
+});

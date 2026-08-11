@@ -824,7 +824,6 @@
     "requestFrom": "Pošlji zahtevo za stik osebi {{name}}",
     "unnamed": "Neznano",
     "requestSent": "Zahteva poslana",
-    "inPersonOnlyHint": "Prijatelje dodajaš tako, da ste skupaj in skeniraš QR-kodo drugega. Vnos kratke kode ali iskanje zate še ni mogoče — tako te nihče ne more doseči od daleč.",
     "searchInPersonOnly": "Iskanje je zate še izklopljeno. Prijatelje dodajaš tako, da ste skupaj in skeniraš QR-kodo drugega."
   },
   "contactDetail": {
@@ -2542,8 +2541,6 @@
     "deviceCoupledDesc": "Nova naprava bo povezana s tvojim računom in se bo takoj pojavila na tvojem seznamu naprav.",
     "deviceCoupleUnconfirmed": "Še ni potrjeno",
     "deviceCoupleUnconfirmedDesc": "Koda za povezovanje je bila poslana, vendar se nova naprava ni javila nazaj — verjetno ni bila povezana z internetom. Preveri, ali je odprta in povezana z internetom, nato pa znova skeniraj.",
-    "myCodeFskTitle": "Lastna koda od 12. leta naprej",
-    "myCodeFskBlocked": "Svojo lastno QR-kodo in kratko kodo za deljenje lahko prikažeš šele od 12. leta starosti naprej. Kode drugih pa lahko še naprej skeniraš.",
     "childLinkDetected": "Zaznana povezava z otrokom",
     "childLinkConfirm": "Ta QR-koda poveže tvoj račun kot otroka s skrbnikom {{parentId}}. Ali si prepričan/-a, da želiš ustvariti to povezavo?",
     "childLinkConfirmButton": "Poveži",
