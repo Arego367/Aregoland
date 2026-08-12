@@ -16,6 +16,7 @@
  *  POST /spaces/:id/subscribe              → Anonymer Calendar-Abo (opaker Token)
  *  DELETE /spaces/:id/subscribe/:token     → Abmeldung
  *  POST /spaces/:id/calendar-broadcast     → Event-Snapshot pushen (Gründer-signiert)
+ *  POST /spaces/:id/downloads-broadcast    → Öffentliche Dateien pushen (Gründer-signiert, Card 6.94)
  *  GET  /spaces/:id/calendar-feed?token=…  → Subscriber pulled Events
  *
  *  POST /spaces/:id/caldav-token            → Externen CalDAV-ICS-Feed aktivieren/regenerieren (Gründer)
@@ -1914,6 +1915,29 @@ async function initDb() {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_calendar_feed_space ON calendar_feed(space_id)`);
+  // Card 6.94 — die Dateien, die ein Gründer auf die ÖFFENTLICHE Seite seines
+  // Hauses gestellt hat. Dieselbe gewollte Ausnahme wie `calendar_feed`: eine
+  // Seite im offenen Web kann nicht P2P sein, also liegt hier genau das, was
+  // der Gründer ausdrücklich für alle sichtbar gemacht hat — Datei für Datei,
+  // von ihm signiert. KEINE Bytes: `public_url` zeigt in den Speicher des
+  // HAUSES, wir liefern nichts aus (S2).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS public_space_downloads (
+      space_id      TEXT NOT NULL,
+      entry_id      TEXT NOT NULL,
+      title         TEXT NOT NULL,
+      description   TEXT,
+      version       TEXT,
+      file_name     TEXT NOT NULL,
+      size_bytes    INTEGER NOT NULL DEFAULT 0,
+      content_hash  TEXT NOT NULL,
+      public_url    TEXT,
+      seal_json     TEXT,
+      updated_at    TEXT NOT NULL,
+      PRIMARY KEY (space_id, entry_id)
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_public_space_downloads_space ON public_space_downloads(space_id)`);
   // Aufgabe 1161: zusätzliche Felder für RFC-5545-Treue im externen CalDAV-Feed.
   // Werden vom Mitglied-Broadcast befüllt; alte Snapshots bleiben kompatibel (NULL).
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN event_end_time TEXT DEFAULT NULL`); } catch {}
@@ -2565,6 +2589,8 @@ export function purgeSpaceBoundRows(spaceId) {
   // hier doppelt gemoppelt, damit ein dritter Aufrufer nichts vergisst.
   try { db.run(`DELETE FROM calendar_subscriptions WHERE space_id = ?`, [sid]); } catch {}
   try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [sid]); } catch {}
+  // Card 6.94: die öffentlich gestellten Dateien gehen mit dem Haus.
+  try { db.run(`DELETE FROM public_space_downloads WHERE space_id = ?`, [sid]); } catch {}
   try { db.run(`DELETE FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [sid]); } catch {}
 }
 
@@ -4695,6 +4721,7 @@ export function runMaintenanceTick() {
   // Aufgabe 1082: Calendar-Subscriptions räumen, wenn Raum nicht mehr public_spaces ist.
   db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
+  db.run(`DELETE FROM public_space_downloads WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   // 242b: Verwaiste URL-Slugs mit-räumen, wenn der Raum (Inaktivitäts-Löschung
   // oben) aus public_spaces verschwunden ist. Sonst meldet /space-url-active den
   // Slug weiter als aktiv und der Impressum-Snapshot bliebe liegen.
@@ -10133,6 +10160,97 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /spaces/:id/downloads-broadcast — öffentliche Dateien pushen ─────
+  //
+  // Card 6.94. Spiegelt `calendar-broadcast` Zeile für Zeile: der Index des
+  // Download-Bereichs lebt P2P auf den Geräten, und eine Seite im offenen Web
+  // kann das nicht lesen. Der GRÜNDER pusht darum den Ausschnitt, den er selbst
+  // öffentlich gestellt hat — signiert, als Voll-Ersatz, ohne Bytes.
+  const dlBroadcastMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/downloads-broadcast$/);
+  if (dlBroadcastMatch) {
+    try {
+      const spaceId = decodeURIComponent(dlBroadcastMatch[1]);
+      const exists = db.exec(`SELECT space_id, gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
+      if (!exists.length || !exists[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'public space not found' }));
+        return;
+      }
+      const gruenderId = exists[0].values[0][1];
+      const dlSub = loadSpaceSubscription(spaceId);
+      if (dlSub) {
+        const effective = computePayStatusFromExpiry(dlSub.pay_status, dlSub.paid_until);
+        if (effective === 'suspended' || effective === 'deleted_pending') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'space_suspended' }));
+          return;
+        }
+      }
+      const body = await readBody(req);
+      const data = JSON.parse(body);
+      const downloadsJson = typeof data?.downloads_json === 'string' ? data.downloads_json : null;
+      const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
+      const signature = typeof data?.signature === 'string' ? data.signature : null;
+      const timestamp = typeof data?.timestamp === 'number' ? data.timestamp : NaN;
+      const senderJwk = data?.public_key_jwk && typeof data.public_key_jwk === 'object' ? data.public_key_jwk : null;
+      if (!downloadsJson || !signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      // Nur der Gründer. „Gründer entscheidet was auf öffentliche Seite für alle
+      // offen und was nicht" (Aras) — hier ist das keine Oberflächen-Regel mehr,
+      // sondern die Bedingung, ohne die nichts in die Tabelle kommt.
+      if (senderId !== gruenderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_founder' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `downloads-broadcast|${spaceId}|${senderId}|${timestamp}|${downloadsJson}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      let parsed;
+      try { parsed = JSON.parse(downloadsJson); } catch { parsed = []; }
+      const list = Array.isArray(parsed) ? parsed.slice(0, 200) : [];
+      const now = new Date().toISOString();
+      // Voll-Ersatz wie beim Kalender: was der Gründer nicht mehr schickt, ist
+      // von der Seite genommen. Ein Nachzieh-Verfahren („nur das Neue") liesse
+      // eine zurückgenommene Datei stehen.
+      db.run(`DELETE FROM public_space_downloads WHERE space_id = ?`, [spaceId]);
+      for (const d of list) {
+        if (!d || typeof d !== 'object') continue;
+        const entryId = String(d.entry_id ?? '').slice(0, 80);
+        const title = String(d.title ?? '').slice(0, 200);
+        const fileName = String(d.file_name ?? '').slice(0, 200);
+        const contentHash = String(d.content_hash ?? '').toLowerCase();
+        // Der Hash ist das, woran ein Herunterladender prüft, was er bekommen
+        // hat — eine unbrauchbare Angabe wäre schlimmer als keine.
+        if (!entryId || !title || !fileName || !/^[0-9a-f]{64}$/.test(contentHash)) continue;
+        const description = d.description ? String(d.description).slice(0, 2000) : null;
+        const versionStr = d.version ? String(d.version).slice(0, 60) : null;
+        const sizeBytes = Number.isFinite(d.size_bytes) && d.size_bytes >= 0 ? Math.floor(d.size_bytes) : 0;
+        const publicUrl = typeof d.public_url === 'string' && /^https:\/\//i.test(d.public_url)
+          ? d.public_url.slice(0, 2000) : null;
+        const sealJson = typeof d.seal_json === 'string' ? d.seal_json.slice(0, 8000) : null;
+        db.run(`INSERT OR REPLACE INTO public_space_downloads (space_id, entry_id, title, description, version, file_name, size_bytes, content_hash, public_url, seal_json, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [spaceId, entryId, title, description, versionStr, fileName, sizeBytes, contentHash, publicUrl, sealJson, now]);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, count: list.length }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── GET /spaces/:id/calendar-feed?token=... — Subscriber pulled Events ─────
   const feedMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/]+)\/calendar-feed(\?.*)?$/);
   if (feedMatch) {
@@ -15293,6 +15411,18 @@ const server = createServer(async (req, res) => {
         post_id, title, event_date, event_time, event_location, event_end_time, description, rrule, updated_at,
       })) : [];
 
+      // Card 6.94: die Dateien, die der Gründer freigegeben hat. `public_url`
+      // zeigt in den Speicher des HAUSES — die Bytes laufen nie über uns.
+      const dlRows = db.exec(
+        `SELECT entry_id, title, description, version, file_name, size_bytes, content_hash, public_url, seal_json, updated_at
+         FROM public_space_downloads WHERE space_id = ?
+         ORDER BY title ASC`,
+        [spaceId]
+      );
+      const downloads = dlRows.length ? dlRows[0].values.map(([entry_id, title, description, version, file_name, size_bytes, content_hash, public_url, seal_json, updated_at]) => ({
+        entry_id, title, description, version, file_name, size_bytes, content_hash, public_url, seal_json, updated_at,
+      })) : [];
+
       res.writeHead(200, {
         'Content-Type': 'application/json',
         // Render-Seite cached 60s — schlanker Hit, aber lebendig genug für Edits.
@@ -15304,6 +15434,7 @@ const server = createServer(async (req, res) => {
         impressum: { name: impressumName, address: impressumAddress, contact: impressumContact },
         granted_at: grantedAt,
         events,
+        downloads,
         // Stub-Bereiche (Sub c liefert die Publikations-Pipeline).
         news: { available: false, items: [] },
         channels: { available: false, items: [] },
