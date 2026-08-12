@@ -55,6 +55,7 @@ import {
   loadMyDownloadKey, ENTITLEMENTS_CHANGED_EVENT,
 } from '@/app/lib/space-download-entitlements';
 import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
+import { broadcastPublicDownloads } from '@/app/lib/space-download-publish';
 import { NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 
@@ -134,7 +135,11 @@ export default function SpaceDownloadsTab({
   useEffect(() => {
     requestSpaceCloudIndex(spaceId);
     void requestDownloadEntitlements(spaceId);
-  }, [spaceId]);
+    // Selbstheilend: ist ein früherer Push verlorengegangen (offline, Server
+    // gerade weg), steht die öffentliche Seite auf einem alten Stand. Einmal je
+    // Öffnen kostet nichts und richtet das ohne Zutun.
+    if (mayListPublicly(spaceId, actorDeviceId)) void broadcastPublicDownloads(spaceId);
+  }, [spaceId, actorDeviceId]);
 
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
@@ -249,12 +254,16 @@ export default function SpaceDownloadsTab({
       setFormOpen(false);
       resetForm();
       setVersion((v) => v + 1);
+      // Die öffentliche Seite wird vom Gründer gepusht (Card 6.94, Schritt D).
+      // Auch beim blossen Ersetzen nötig: die Freigabe fällt dabei weg, und
+      // dann muss die Datei auch draussen verschwinden.
+      if (isFounder) void broadcastPublicDownloads(spaceId);
     } catch (err) {
       setError(explain(err));
     } finally {
       setBusy(null);
     }
-  }, [editId, fTitle, fDesc, fVersion, fAccess, fFile, spaceId, roomId, actorDeviceId, resetForm, explain, t]);
+  }, [editId, fTitle, fDesc, fVersion, fAccess, fFile, spaceId, roomId, actorDeviceId, isFounder, resetForm, explain, t]);
 
   const handleDownload = useCallback(async (entry: SpaceIndexDownloadRecord) => {
     setBusy(entry.id);
@@ -283,19 +292,21 @@ export default function SpaceDownloadsTab({
     try {
       await removeSpaceDownload(entry.id);
       setVersion((v) => v + 1);
+      if (isFounder) void broadcastPublicDownloads(spaceId);
     } catch (err) {
       setError(explain(err));
     } finally {
       setBusy(null);
     }
-  }, [explain]);
+  }, [explain, isFounder, spaceId]);
 
   const handleTogglePublic = useCallback((entry: SpaceIndexDownloadRecord, next: boolean) => {
     const saved = setSpaceDownloadPublic(entry.id, next);
     if (!saved) setError(t('spaceDownloads.errPublicRefused'));
     setPublicTarget(null);
     setVersion((v) => v + 1);
-  }, [t]);
+    void broadcastPublicDownloads(spaceId);
+  }, [t, spaceId]);
 
   const menuFor = useCallback((entry: SpaceIndexDownloadRecord): AppMenuAction[] => {
     const actions: AppMenuAction[] = [];

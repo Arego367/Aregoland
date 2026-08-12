@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Newspaper, Calendar, FileText, Globe, ChevronRight,
   ArrowLeft, Users, MapPin, Clock, Info, MessageSquare,
+  Package, Download, ShieldCheck, Fingerprint,
 } from "lucide-react";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 
@@ -20,7 +21,7 @@ import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
  * Sonderfall (siehe PublicOfficialSpace.tsx).
  */
 
-type Tab = "overview" | "news" | "events" | "impressum";
+type Tab = "overview" | "news" | "events" | "downloads" | "impressum";
 
 interface PublicSpaceData {
   slug: string;
@@ -50,6 +51,21 @@ interface PublicSpaceData {
     rrule: string | null;
     updated_at: string;
   }>;
+  // Card 6.94: die Dateien, die der GRÜNDER freigegeben hat — Datei für Datei,
+  // nie automatisch aus der Raum-Sicht abgeleitet. `public_url` zeigt in den
+  // Speicher des HAUSES; über uns läuft kein einziges Byte davon.
+  downloads?: Array<{
+    entry_id: string;
+    title: string;
+    description: string | null;
+    version: string | null;
+    file_name: string;
+    size_bytes: number;
+    content_hash: string;
+    public_url: string | null;
+    seal_json: string | null;
+    updated_at: string;
+  }>;
   news: { available: boolean; items: Array<unknown> };
   channels: { available: boolean; items: Array<unknown> };
 }
@@ -58,8 +74,32 @@ const TAB_LABEL: Record<Tab, string> = {
   overview: "Übersicht",
   news: "Neuigkeiten",
   events: "Termine",
+  downloads: "Dateien",
   impressum: "Impressum",
 };
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+/**
+ * Wer das Siegel ausgestellt hat — die Aregoland-Kennung des Hauses. Sie IST der
+ * Fingerabdruck des Schlüssels, mit dem unterschrieben wurde; wer sie von
+ * woanders kennt, kann die Datei damit dem Haus zuordnen. Wir rechnen die
+ * Unterschrift auf dieser Seite NICHT nach — und behaupten es auch nicht.
+ */
+function sealSigner(sealJson: string | null): string | null {
+  if (!sealJson) return null;
+  try {
+    const seal = JSON.parse(sealJson) as { founder_id?: unknown };
+    return typeof seal.founder_id === 'string' && seal.founder_id ? seal.founder_id : null;
+  } catch {
+    return null;
+  }
+}
 
 function formatDate(iso: string): string {
   if (!iso) return "";
@@ -126,6 +166,9 @@ export default function PublicSpace({ slug }: { slug: string }) {
   }
 
   const { space, impressum, events } = data;
+  // Ein Server ohne die Card-6.94-Welle liefert das Feld noch nicht — dann ist
+  // der Bereich leer statt kaputt.
+  const downloads = data.downloads ?? [];
   const upcomingEvents = events
     .map((e) => ({ ...e, ts: Date.parse(`${e.event_date}T${e.event_time ?? "00:00"}`) }))
     .filter((e) => Number.isFinite(e.ts))
@@ -192,6 +235,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
                 {([
                   { id: "news" as const, icon: Newspaper, tone: "bg-icon-amber-solid text-white", label: "Neuigkeiten", desc: "Beiträge des Hauses" },
                   { id: "events" as const, icon: Calendar, tone: "bg-icon-pink-solid text-white", label: "Termine", desc: `${upcomingEvents.length} öffentlich` },
+                  { id: "downloads" as const, icon: Package, tone: "bg-icon-indigo-solid text-white", label: "Dateien", desc: `${downloads.length} zum Laden` },
                   { id: "impressum" as const, icon: FileText, tone: "bg-icon-green-solid text-white", label: "Impressum", desc: "Verantwortlich für diese Seite" },
                 ]).map((tile) => {
                   const Icon = tile.icon;
@@ -280,6 +324,96 @@ export default function PublicSpace({ slug }: { slug: string }) {
                   )}
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* Dateien — Card 6.94. Was hier steht, hat der GRÜNDER Datei für Datei
+              freigegeben; eine Ableitung aus der Raum-Sicht gibt es nicht. */}
+          {activeTab === "downloads" && (
+            <div className="space-y-3">
+              {downloads.length === 0 && (
+                <div className="flex flex-col items-center justify-center py-16 text-center">
+                  <div className="w-16 h-16 rounded-full bg-icon-indigo-soft flex items-center justify-center mb-4">
+                    <Package size={28} className="text-icon-indigo" aria-hidden="true" />
+                  </div>
+                  <h2 className="text-lg font-bold mb-2">Keine Dateien freigegeben</h2>
+                  <p className="text-sm text-fg-muted leading-relaxed max-w-xs">
+                    Dieses Haus stellt hier gerade nichts zum Laden bereit.
+                  </p>
+                </div>
+              )}
+              {downloads.map((d) => {
+                const signer = sealSigner(d.seal_json);
+                return (
+                  <div key={d.entry_id} className="bg-surface border border-line rounded-xl p-4">
+                    <div className="flex items-start gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="text-sm font-bold">{d.title}</h3>
+                          {d.version && (
+                            <span className="px-2 py-0.5 text-[10px] rounded-full bg-surface-2 text-fg-muted">
+                              {d.version}
+                            </span>
+                          )}
+                        </div>
+                        {d.description && (
+                          <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line mt-1">{d.description}</p>
+                        )}
+                        <p className="text-[11px] text-fg-muted mt-1.5 break-all">
+                          {d.file_name} · {formatBytes(d.size_bytes)}
+                        </p>
+                      </div>
+                      {d.public_url ? (
+                        <a
+                          href={d.public_url}
+                          download={d.file_name}
+                          rel="noopener noreferrer"
+                          className="shrink-0 inline-flex items-center gap-1.5 min-h-11 px-3 rounded-xl bg-accent text-accent-fg text-xs font-semibold hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          aria-label={`${d.title} herunterladen`}
+                        >
+                          <Download size={14} aria-hidden="true" />
+                          Laden
+                        </a>
+                      ) : (
+                        <span className="shrink-0 text-[11px] text-fg-muted max-w-[8rem] leading-snug">
+                          Nur in der App zu laden
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Die Prüfsumme steht sichtbar daneben — sie ist das, woran
+                        ein Herunterladender nachrechnet, ob er genau diese Datei
+                        bekommen hat. */}
+                    <div className="mt-3 pt-3 border-t border-line space-y-1.5">
+                      <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider flex items-center gap-1">
+                        <Fingerprint size={10} aria-hidden="true" />SHA-256
+                      </p>
+                      <p className="text-[10px] text-fg-muted font-mono break-all leading-relaxed">{d.content_hash}</p>
+                      {signer && (
+                        <p className="text-[11px] text-fg-muted flex items-start gap-1.5 pt-1">
+                          <ShieldCheck size={12} className="text-icon-green shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>
+                            Signiert vom Haus <span className="font-mono break-all">{signer}</span>
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {downloads.length > 0 && (
+                <div className="bg-surface border border-line rounded-xl p-3 flex items-start gap-2">
+                  <Info size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="text-[11px] text-fg-muted leading-relaxed">
+                    Diese Dateien liegen im Speicher des Hauses — Aregoland liefert sie nicht aus
+                    und prüft ihren Inhalt nicht. Die Unterschrift und die Prüfsumme sagen dir,
+                    von wem eine Datei kommt und ob sie unterwegs dieselbe geblieben ist; nachrechnen
+                    musst du selbst. Dateien, die das Haus nur an bestimmte Konten gibt, stehen hier
+                    gar nicht — die gibt es allein in der App.
+                  </p>
+                </div>
+              )}
             </div>
           )}
 
