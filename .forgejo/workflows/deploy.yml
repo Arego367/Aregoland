@@ -397,6 +397,22 @@ jobs:
               curl -sf -o /dev/null https://app.aregoland.eu/ || { echo "app.aregoland.eu nicht erreichbar"; exit 1; }
               curl -sf -o /dev/null http://127.0.0.1:3002/spaces || { echo "signaling-dev API nicht erreichbar"; exit 1; }
               curl -sf -o /dev/null http://127.0.0.1:3001/spaces || { echo "signaling-prod API nicht erreichbar"; exit 1; }
+              # 1103e: API-Pfade über die ÖFFENTLICHE Adresse prüfen, nicht nur
+              # containerintern. Die beiden Zeilen darüber gehen direkt auf
+              # 127.0.0.1:3001/3002 und sind darum blind dafür, ob nginx den
+              # Pfad überhaupt weiterreicht: fehlt die `location` im Snippet,
+              # bekommt das Gerät des Nutzers 405/HTML statt einer Antwort,
+              # während jeder Check grün bleibt. Genau so lief 1103 — Endpunkt
+              # gebaut, ausgerollt, und trotzdem kam kein Antrag an.
+              # Ein leerer POST muss vom Node-Prozess beantwortet werden (JSON);
+              # text/html heißt: nginx hat geantwortet, nicht die App.
+              for P in space-protection-request space-url-request support; do
+                CT=$(curl -sk -o /dev/null -w "%{content_type}" -X POST -H "Content-Type: application/json" -d "{}" https://app.aregoland.eu/$P)
+                case "$CT" in
+                  application/json*) echo "  ok: /$P wird an den Signaling-Server geroutet" ;;
+                  *) echo "API-Pfad /$P antwortet nicht als JSON (content-type: $CT) — fehlt eine nginx-location in deploy/nginx/snippets/?"; exit 1 ;;
+                esac
+              done
               # 588a: Nest-Installer öffentlich erreichbar (Skript + Bundle).
               curl -sf -o /dev/null https://aregoland.eu/nest/install || { echo "Nest-Installer (aregoland.eu/nest/install) nicht erreichbar"; exit 1; }
               curl -sf -o /dev/null https://aregoland.eu/nest/nest-bundle.tar.gz || { echo "Nest-Bundle (aregoland.eu/nest/nest-bundle.tar.gz) nicht erreichbar"; exit 1; }
