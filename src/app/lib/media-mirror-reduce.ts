@@ -46,6 +46,7 @@ import {
 } from "@/app/lib/storage-limit";
 import { getStoragePersistState, refreshStorageEstimate } from "@/app/lib/storage-persist";
 import { listCachedFileEntries, dropCachedFile } from "@/app/lib/cloud-file-cache";
+import { evictColdestIncomingParts } from "@/app/lib/file-chunk-store";
 import { reportFileReplica } from "@/app/lib/cloud-api";
 import { getNestByteTransport, reduceNestObjectToPreview } from "@/app/lib/nest/nest-byte-transport";
 import { shouldMakePreview } from "@/app/lib/media-preview";
@@ -277,6 +278,18 @@ export async function reduceColdestUnderPressure(): Promise<void> {
     // Das braucht KEINE Erlaubnis (940): der Cache hält nur Kopien von Dateien,
     // die ohnehin in der eigenen Cloud liegen — hier geht nichts verloren.
     toFree -= await evictColdestCache(toFree);
+    if (toFree <= 0) return;
+    // Phase 1b (870p): die Teile angefangener Datei-Übertragungen. Sie zählen
+    // gegen das Limit (die Belegung kommt aus `estimate()`, das den ganzen
+    // Speicher der App misst), und seit der Aufräum-Lauf gewollte Übertragungen
+    // stehen lässt, laufen sie nicht mehr von selbst nach einer Woche weg.
+    //
+    // Sie gehören VOR die behaltenen Medien und brauchen wie der Cache keine
+    // Erlaubnis: ein halb geladener Teil ist nie das einzige Exemplar von
+    // irgendetwas — die Datei liegt vollständig bei den anderen, ihr Abdruck
+    // steht in der Nachricht. Verloren geht Fortschritt, nicht Inhalt. Ein
+    // reduziertes Foto dagegen ist in Voll-Auflösung weg.
+    toFree -= await evictColdestIncomingParts(toFree);
     if (toFree <= 0) return;
     // Phase 2: erst DANN behaltene Medien (Chat/Tagebuch/Nest) kältester-zuerst
     // reduzieren — und DAS nur mit ausdrücklicher Erlaubnis dieses Geräts (940).

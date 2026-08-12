@@ -24,6 +24,9 @@
 //      Eine Datei, die der Nutzer noch will (Nachricht im Verlauf, Bytes fehlen),
 //      darf sie NICHT wegräumen — sonst verliert jemand nach einer Woche offline
 //      seine 900 geladenen GB und fängt bei null an.
+//  10) BEI PLATZNOT sind die angefangenen Teile der ERSTE Posten, der weicht —
+//      und sie werden von HINTEN gekürzt, nicht weggeworfen: sonst kostete es
+//      900 GB Fortschritt, um 1 GB frei zu machen.
 //   8) DIE SELBST-HOL-SCHWELLE GEHÖRT DEM NUTZER (Aras 870h): „nie fragen",
 //      „ab X" oder „immer fragen", je Gerät. Voreingestellt 64 MB.
 //   7) EINE ANGEFANGENE GROSSE DATEI IST ALS ANGEFANGEN ERKENNBAR und läuft
@@ -160,7 +163,8 @@ const {
 const { getChatMediaBlob } = await import('../src/app/lib/chat-media.ts');
 const {
   fileFingerprint, WIRE_CHUNK_RAW, PART_CHUNKS, chunkCountForSize, __resetLiveTransfers,
-  sweepStaleIncoming, beginIncoming, appendIncomingChunk,
+  sweepStaleIncoming, beginIncoming, appendIncomingChunk, evictColdestIncomingParts,
+  incomingStoredBytes,
 } = await import('../src/app/lib/file-chunk-store.ts');
 const {
   SpaceFileTransport, acceptFileWant, acceptFileChunk, fileTransferId,
@@ -576,6 +580,69 @@ lsRows.set('aregoland_space_chats', JSON.stringify(histNow));
 await layDownParts();
 await sweepStaleIncoming(Date.now(), new Set());
 ok('frische Teile fasst der Lauf nicht an (die Woche ist noch nicht um)', (await storedBytesFor(CHANNEL, WAIT_ID, SIZE)) > 0);
+
+// ── 10) Platznot: von hinten kürzen statt wegwerfen ───────────────────────
+// Die Teile zählen gegen das Speicher-Limit (die Belegung kommt aus
+// `estimate()`, das den ganzen Speicher der App misst). Seit der Aufräum-Lauf
+// gewollte Übertragungen stehen lässt, laufen sie nicht mehr von selbst weg —
+// bei Druck müssen sie also weichen. Aber eben nur so viel wie nötig.
+const PART_BYTES = PART_CHUNKS * WIRE_CHUNK_RAW;
+const DUMMY = new Uint8Array(WIRE_CHUNK_RAW);
+
+/**
+ * Legt `parts` VOLLE Teile ab. Die Datei wird dabei so groß angemeldet, wie die
+ * Teile zusammen sind — sonst deckelt der abgelesene Stand auf die (kleinere)
+ * angemeldete Größe und die Rechnung unten ginge nicht auf.
+ */
+async function layDown(tid, parts) {
+  const size = parts * PART_BYTES;
+  const total = parts * PART_CHUNKS;
+  __resetLiveTransfers();
+  await beginIncoming({ tid, fileName: 'x.bin', fileMime: 'application/octet-stream', size, totalChunks: total });
+  for (let i = 0; i < total; i++) await appendIncomingChunk(tid, i, DUMMY);
+  __resetLiveTransfers();
+  return size;
+}
+
+// Sauberer Tisch: die Reste der Prüfungen davor sind ÄLTER und würden sonst als
+// erste geräumt — dann bliebe der Prüfling hier unangetastet und die Rechnung
+// unten ginge an der Sache vorbei.
+__resetLiveTransfers();
+await evictColdestIncomingParts(Number.MAX_SAFE_INTEGER);
+
+const bigTid = 'space:chan-platz|viel';
+const bigSize = await layDown(bigTid, 3);
+ok('Vorbedingung: drei Teile liegen ab', (await incomingStoredBytes(bigTid, bigSize)) === 3 * PART_BYTES);
+
+// Einen Teil freimachen — es darf NICHT die ganze Übertragung kosten.
+const freed = await evictColdestIncomingParts(PART_BYTES);
+ok(`ein Teil wird freigemacht, nicht mehr (${freed} Bytes)`, freed >= PART_BYTES && freed < 2 * PART_BYTES);
+ok('… der Fortschritt davor bleibt stehen (von hinten gekürzt)', (await incomingStoredBytes(bigTid, bigSize)) === 2 * PART_BYTES);
+
+// Kälteste zuerst: die ältere Übertragung weicht vor der jüngeren. Wieder
+// sauberer Tisch, sonst ist der Prüfling von eben der kälteste.
+__resetLiveTransfers();
+await evictColdestIncomingParts(Number.MAX_SAFE_INTEGER);
+const altTid = 'space:chan-platz|alt';
+const neuTid = 'space:chan-platz|neu';
+const altSize = await layDown(altTid, 2);
+await new Promise((r) => setTimeout(r, 5)); // damit die Zeitstempel sich unterscheiden
+const neuSize = await layDown(neuTid, 2);
+await evictColdestIncomingParts(PART_BYTES);
+ok('die kälteste Übertragung weicht zuerst', (await incomingStoredBytes(altTid, altSize)) === PART_BYTES);
+ok('… die jüngere bleibt unangetastet', (await incomingStoredBytes(neuTid, neuSize)) === 2 * PART_BYTES);
+
+// Nichts zu tun heißt nichts anfassen.
+ok('ohne Bedarf wird nichts geräumt', (await evictColdestIncomingParts(0)) === 0);
+ok('… und nichts angefasst', (await incomingStoredBytes(neuTid, neuSize)) === 2 * PART_BYTES);
+
+// Eine LAUFENDE Übertragung bleibt tabu — ihr unter den Füßen wegzuräumen risse
+// den Anlauf, der gerade läuft.
+const liveTid = 'space:chan-platz|laeuft';
+const liveSize = await layDown(liveTid, 2);
+await beginIncoming({ tid: liveTid, fileName: 'x.bin', fileMime: 'application/octet-stream', size: liveSize, totalChunks: 2 * PART_CHUNKS });
+await evictColdestIncomingParts(20 * PART_BYTES);
+ok('eine laufende Übertragung wird nicht geräumt', (await incomingStoredBytes(liveTid, liveSize)) === 2 * PART_BYTES);
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');

@@ -545,6 +545,80 @@ export async function sweepStaleIncoming(
   for (const tid of stale) await deleteTransfer(db, tid).catch(() => {});
 }
 
+/**
+ * Gibt Platz zurück, indem angefangene Übertragungen von HINTEN gekürzt werden
+ * — kälteste zuerst, und nur so viel wie nötig.
+ *
+ * WARUM DAS DER ERSTE POSTEN BEIM PLATZNOT-RÄUMEN IST: ein halb geladener Teil
+ * ist nie das einzige Exemplar von irgendetwas. Die Datei liegt vollständig bei
+ * den anderen, ihr Abdruck steht in der Nachricht — geholt werden kann sie
+ * jederzeit wieder. Verloren geht Fortschritt, nicht Inhalt. Ein Foto dagegen,
+ * das auf sein Spiegelbild reduziert wird, ist in Voll-Auflösung weg. Wer beides
+ * gegeneinander abwägt, räumt hier zuerst.
+ *
+ * VON HINTEN, NICHT DIE GANZE ÜBERTRAGUNG: der Wiederaufnahme-Punkt ist die Zahl
+ * der abgelegten Teile, die Teile selbst liegen der Reihe nach. Die letzten
+ * wegzunehmen und die Zahl zu senken lässt einen kleineren, aber vollständigen
+ * Anfang stehen. Sonst kostete es 900 GB Fortschritt, um 1 GB frei zu machen.
+ *
+ * Laufende Übertragungen (`live`) bleiben unangetastet — ihnen unter den Füßen
+ * wegzuräumen risse den Anlauf, der gerade läuft.
+ *
+ * Gibt die tatsächlich freigemachten Bytes zurück.
+ */
+export async function evictColdestIncomingParts(toFree: number): Promise<number> {
+  if (toFree <= 0) return 0;
+  let db: IDBDatabase;
+  try { db = await openDb(); } catch { return 0; }
+  const metas: StoredMeta[] = await new Promise((resolve) => {
+    const out: StoredMeta[] = [];
+    const tx = db.transaction(META, "readonly");
+    const req = tx.objectStore(META).openCursor();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) { resolve(out); return; }
+      const m = cur.value as StoredMeta;
+      if (m.partCount > 0 && !live.has(m.tid)) out.push(m);
+      cur.continue();
+    };
+    req.onerror = () => resolve(out);
+  });
+  metas.sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0)); // kälteste zuerst
+  let freed = 0;
+  for (const meta of metas) {
+    if (freed >= toFree) break;
+    let parts = meta.partCount;
+    while (parts > 0 && freed < toFree) {
+      const part = parts - 1;
+      // Der letzte Teil kann kürzer sein als die anderen; für die Buchführung
+      // genügt die Regel-Größe (der Rest ist Rundung, kein Loch).
+      const size = Math.min(PART_CHUNKS * WIRE_CHUNK_RAW, Math.max(0, meta.size - part * PART_CHUNKS * WIRE_CHUNK_RAW));
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(PARTS, "readwrite");
+          tx.objectStore(PARTS).delete([meta.tid, part]);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch {
+        break; // dieser Topf klemmt — nächste Übertragung
+      }
+      parts = part;
+      freed += size;
+      // Kopfdaten NACH dem Löschen fortschreiben: bricht es dazwischen ab, gilt
+      // der Teil als noch da und wird beim nächsten Anlauf überschrieben — nie
+      // andersherum (dann behauptete der Wiederaufnahme-Punkt Bytes, die fehlen).
+      try {
+        await putMeta(db, { ...meta, partCount: parts, updatedAt: meta.updatedAt });
+      } catch {
+        break;
+      }
+    }
+    if (parts === 0) await deleteTransfer(db, meta.tid).catch(() => {});
+  }
+  return freed;
+}
+
 /** Nur für Tests: den Arbeitsspeicher-Stand zurücksetzen. */
 export function __resetLiveTransfers(): void {
   live.clear();
