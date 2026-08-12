@@ -194,6 +194,19 @@ export function loadSpaceChatMessages(channelId: string): SpaceChatMessage[] {
   return readAll()[channelId] ?? [];
 }
 
+/**
+ * Der ganze Verlauf aller Kanäle auf einmal — für Aufräum-Läufe, die über den
+ * gesamten Bestand gehen müssen.
+ *
+ * Bewusst EIN Aufruf statt „Kanal-Liste holen und dann je Kanal laden": alle
+ * Kanäle liegen unter EINEM Schlüssel, jedes `loadSpaceChatMessages` liest also
+ * den ganzen Blob (bis ~5 MB) neu ein und zerlegt ihn. Bei zwanzig Kanälen wären
+ * das einundzwanzig Zerlegungen desselben Textes beim App-Start.
+ */
+export function loadAllSpaceChatMessages(): Record<string, SpaceChatMessage[]> {
+  return readAll();
+}
+
 /** Gekürzte Kanäle dieser Sitzung — die Warnung dazu genügt einmal pro Kanal. */
 const trimWarnedChannels = new Set<string>();
 

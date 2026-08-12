@@ -20,6 +20,7 @@ import { diaryBinarySource } from '@/app/lib/diary-media';
 import { chatMediaBinarySource, migrateInlineChatMedia, sweepOrphanedChatMedia } from '@/app/lib/chat-media';
 import { sweepStaleIncoming } from '@/app/lib/file-chunk-store';
 import { purgeExpiredPendingDecrypt } from '@/app/lib/space-chats';
+import { collectWantedFileTransfers } from '@/app/lib/space-chat-files';
 import { reduceMirrorMedia, reduceColdestUnderPressure, noticeIfDeviceStorageTight } from '@/app/lib/media-mirror-reduce';
 
 let started = false;
@@ -54,9 +55,17 @@ export function initCloudBackupSources(): void {
   try { purgeExpiredPendingDecrypt(); } catch { /* Puffer nicht säubern ist die sichere Seite */ }
   // 879: Ebenso die Stücke abgebrochener Datei-Übertragungen, die niemand mehr
   // fortsetzt. Ohne das bliebe der Anfang einer abgebrochenen Riesen-Datei für
-  // immer auf der Platte liegen. Die Frist ist großzügig (eine Woche), damit
-  // eine Wiederaufnahme nach ein paar Tagen offline noch greift.
-  void sweepStaleIncoming().catch(() => { /* nicht aufräumen ist die sichere Seite */ });
+  // immer auf der Platte liegen.
+  //
+  // 870n: Die Frist ALLEIN kann „aufgegeben" nicht von „gerade pausiert"
+  // unterscheiden — sie rückt nur vor, wenn ein Teil abgelegt wird, also altert
+  // eine Datei, die seit Tagen auf Netz wartet, genau wie eine, die niemand mehr
+  // will. Wer 900 GB geladen hat und eine Woche offline ist, verlöre sie. Der
+  // Haus-Chat sagt darum, was er noch will (Nachricht im Verlauf, Bytes fehlen);
+  // die Frist gilt nur noch für den Rest. Der Direkt-Chat meldet nichts an: dort
+  // schiebt der Absender, ein liegengebliebener Anfang ist ohne ihn wertlos.
+  void sweepStaleIncoming(Date.now(), collectWantedFileTransfers())
+    .catch(() => { /* nicht aufräumen ist die sichere Seite */ });
 
   // Behalten je Gerät (851, Stufe 2): Nach jedem Sicherungs-Lauf ein „nur
   // Vorschau"-Gerät die frisch gesicherten großen Chat-/Tagebuch-Fotos aufs

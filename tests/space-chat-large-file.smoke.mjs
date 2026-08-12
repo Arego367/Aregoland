@@ -19,6 +19,11 @@
 //      Nachricht oder mit falschem Abdruck wird nicht beantwortet.
 //   6) ZWEI DATEIEN AUF EINMAL laufen nacheinander. Die Gegenseite liefert nur
 //      eine auf einmal aus — parallel angefragt liefe die zweite ins Leere.
+//   9) DER AUFRÄUM-LAUF TRIFFT NUR AUFGEGEBENES. Die Wochen-Frist des
+//      Stück-Speichers geht über ALLE Übertragungen, auch die des Haus-Chats.
+//      Eine Datei, die der Nutzer noch will (Nachricht im Verlauf, Bytes fehlen),
+//      darf sie NICHT wegräumen — sonst verliert jemand nach einer Woche offline
+//      seine 900 geladenen GB und fängt bei null an.
 //   8) DIE SELBST-HOL-SCHWELLE GEHÖRT DEM NUTZER (Aras 870h): „nie fragen",
 //      „ab X" oder „immer fragen", je Gerät. Voreingestellt 64 MB.
 //   7) EINE ANGEFANGENE GROSSE DATEI IST ALS ANGEFANGEN ERKENNBAR und läuft
@@ -155,10 +160,12 @@ const {
 const { getChatMediaBlob } = await import('../src/app/lib/chat-media.ts');
 const {
   fileFingerprint, WIRE_CHUNK_RAW, PART_CHUNKS, chunkCountForSize, __resetLiveTransfers,
+  sweepStaleIncoming, beginIncoming, appendIncomingChunk,
 } = await import('../src/app/lib/file-chunk-store.ts');
 const {
   SpaceFileTransport, acceptFileWant, acceptFileChunk, fileTransferId,
   shouldAutoRequest, rememberFileConsent, hasFileConsent, storedBytesFor,
+  collectWantedFileTransfers,
 } = await import('../src/app/lib/space-chat-files.ts');
 const {
   AUTO_FETCH_DEFAULT_BYTES, AUTO_FETCH_UNLIMITED, AUTO_FETCH_NONE,
@@ -499,6 +506,76 @@ for (const junk of ['__proto__', 'constructor', '', 'abc', '-5', '0']) {
   if (loadAutoFetchLimit() !== AUTO_FETCH_DEFAULT_BYTES) { ok(`Müll-Wert "${junk}" fällt NICHT auf die Voreinstellung`, false); break; }
 }
 ok('unlesbare Werte fallen auf die Voreinstellung (auch „__proto__")', loadAutoFetchLimit() === AUTO_FETCH_DEFAULT_BYTES);
+
+// ── 9) Aufräum-Lauf: nur Aufgegebenes ─────────────────────────────────────
+// Aufbau wie beim ECHTEN Empfänger: die Nachricht steht im Verlauf, die Bytes
+// fehlen noch, und ein paar Teile liegen schon ab. Die Teile werden direkt in
+// den Stück-Speicher gelegt — es geht hier um den Aufräum-Lauf, nicht um die
+// Leitung (die hat Prüfung 1–7).
+const IN_EIGHT_DAYS = Date.now() + 8 * 24 * 60 * 60 * 1000;
+const WAIT_ID = 'wartet-1';
+const waitingMsg = await signSpaceChatMessage({
+  id: WAIT_ID, channelId: CHANNEL, authorId: AUTHOR, authorName: 'Alice',
+  text: '', timestamp: '2026-08-12T09:00:00.000Z', type: 'file',
+  fileName: 'grosser-film.mov', fileMime: 'video/quicktime',
+  fileHash: FILE_HASH, fileSize: SIZE,
+}, { keyType: 'jwk', privateKeyJwk }, publicKeyJwk);
+await saveSpaceChatMessage(CHANNEL, waitingMsg);
+const waitTid = fileTransferId(CHANNEL, WAIT_ID);
+
+/** Legt EINEN vollständigen Teil ab — wie eine Übertragung, die dort abriss. */
+async function layDownParts() {
+  __resetLiveTransfers();
+  await beginIncoming({ tid: waitTid, fileName: 'grosser-film.mov', fileMime: 'video/quicktime', size: SIZE, totalChunks: TOTAL });
+  for (let i = 0; i < PART_CHUNKS; i++) {
+    await appendIncomingChunk(waitTid, i, raw.slice(i * WIRE_CHUNK_RAW, (i + 1) * WIRE_CHUNK_RAW));
+  }
+  __resetLiveTransfers(); // wie nach einem App-Neustart: nichts mehr „live"
+}
+
+await layDownParts();
+ok('Vorbedingung: die unterbrochene Übertragung hat einen Teil abgelegt', (await storedBytesFor(CHANNEL, WAIT_ID, SIZE)) === PART_CHUNKS * WIRE_CHUNK_RAW);
+
+// Frage 1: Trifft die Wochen-Frist auch Haus-Chat-Teile? — Ja. Der Lauf geht
+// über den GANZEN Stück-Speicher, nicht nur über den Direkt-Chat.
+await sweepStaleIncoming(IN_EIGHT_DAYS);
+ok('die Wochen-Frist trifft auch Haus-Chat-Teile (der Lauf geht über den ganzen Speicher)', (await storedBytesFor(CHANNEL, WAIT_ID, SIZE)) === 0);
+
+// Frage 2: Genau das darf einer noch GEWOLLTEN Datei nicht passieren.
+await layDownParts();
+const wanted = collectWantedFileTransfers();
+ok('eine Datei, deren Nachricht im Verlauf steht und deren Bytes fehlen, gilt als gewollt', wanted.has(waitTid));
+await sweepStaleIncoming(IN_EIGHT_DAYS, wanted);
+ok('… ihre Teile überleben den Aufräum-Lauf, auch nach acht Tagen', (await storedBytesFor(CHANNEL, WAIT_ID, SIZE)) === PART_CHUNKS * WIRE_CHUNK_RAW);
+await sweepStaleIncoming(Date.now() + 400 * 24 * 60 * 60 * 1000, collectWantedFileTransfers());
+ok('… und auch nach über einem Jahr, solange sie gewollt bleibt', (await storedBytesFor(CHANNEL, WAIT_ID, SIZE)) === PART_CHUNKS * WIRE_CHUNK_RAW);
+
+// Aufgegeben heißt: es gibt keine Nachricht mehr dazu (aus dem Verlauf gefallen
+// oder gelöscht). Ohne sie fehlt der Abdruck, an dem die Teile geprüft würden —
+// sie wären ohnehin nicht mehr verwendbar.
+const histNow = JSON.parse(lsRows.get('aregoland_space_chats'));
+histNow[CHANNEL] = histNow[CHANNEL].filter((m) => m.id !== WAIT_ID);
+lsRows.set('aregoland_space_chats', JSON.stringify(histNow));
+ok('fällt die Nachricht aus dem Verlauf, gilt die Übertragung als aufgegeben', !collectWantedFileTransfers().has(waitTid));
+await sweepStaleIncoming(IN_EIGHT_DAYS, collectWantedFileTransfers());
+ok('… und wird weggeräumt (kein Anfang einer Riesen-Datei liegt für immer herum)', (await storedBytesFor(CHANNEL, WAIT_ID, SIZE)) === 0);
+
+// Zweiter Fall von „aufgegeben": die Nachricht steht noch da, aber ihre Bytes
+// sind inzwischen auf anderem Weg angekommen (Geräte-Spiegel). Dann ist der
+// halbe Rest im Stück-Speicher nur noch Ballast.
+histNow[CHANNEL] = [...histNow[CHANNEL], { ...waitingMsg, mediaId: 'schon-da' }];
+lsRows.set('aregoland_space_chats', JSON.stringify(histNow));
+await layDownParts();
+ok('eine Nachricht, deren Bytes schon da sind, gilt NICHT mehr als gewollt', !collectWantedFileTransfers().has(waitTid));
+await sweepStaleIncoming(IN_EIGHT_DAYS, collectWantedFileTransfers());
+ok('… ihr liegengebliebener Rest wird weggeräumt', (await storedBytesFor(CHANNEL, WAIT_ID, SIZE)) === 0);
+histNow[CHANNEL] = histNow[CHANNEL].filter((m) => m.id !== WAIT_ID);
+lsRows.set('aregoland_space_chats', JSON.stringify(histNow));
+
+// Und die Frist bleibt eine Frist: frische Teile fasst der Lauf nicht an.
+await layDownParts();
+await sweepStaleIncoming(Date.now(), new Set());
+ok('frische Teile fasst der Lauf nicht an (die Woche ist noch nicht um)', (await storedBytesFor(CHANNEL, WAIT_ID, SIZE)) > 0);
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');

@@ -510,8 +510,22 @@ export async function dropIncoming(tid: string): Promise<void> {
 /**
  * Räumt angefangene Übertragungen weg, die niemand mehr fortsetzt. Ohne das
  * bliebe der Anfang einer abgebrochenen Riesen-Datei für immer auf der Platte.
+ *
+ * `keepTids` ist die Antwort auf „aufgegeben oder nur pausiert?". Die Frist
+ * allein kann das nicht unterscheiden: `updatedAt` rückt nur vor, wenn ein Teil
+ * ABGELEGT wird — eine Übertragung, die seit Tagen auf Netz wartet, altert
+ * darum genau wie eine, die niemand mehr will. Wer 900 GB geladen hat und eine
+ * Woche offline ist, verlöre sie und finge bei null an.
+ *
+ * Wer eine Übertragung noch will, sagt es also über diese Menge; der Speicher
+ * selbst kann es nicht wissen (er kennt nur Kennungen). Der Haus-Chat füllt sie
+ * aus seinem Verlauf (`collectWantedFileTransfers`, space-chat-files.ts); ohne
+ * Angabe bleibt es bei der reinen Frist.
  */
-export async function sweepStaleIncoming(now: number = Date.now()): Promise<void> {
+export async function sweepStaleIncoming(
+  now: number = Date.now(),
+  keepTids?: ReadonlySet<string>,
+): Promise<void> {
   let db: IDBDatabase;
   try { db = await openDb(); } catch { return; }
   const stale: string[] = await new Promise((resolve) => {
@@ -522,7 +536,8 @@ export async function sweepStaleIncoming(now: number = Date.now()): Promise<void
       const cur = req.result;
       if (!cur) { resolve(out); return; }
       const m = cur.value as StoredMeta;
-      if (now - (m.updatedAt ?? 0) > STALE_MS && !live.has(m.tid)) out.push(m.tid);
+      const wanted = keepTids?.has(m.tid) ?? false;
+      if (!wanted && now - (m.updatedAt ?? 0) > STALE_MS && !live.has(m.tid)) out.push(m.tid);
       cur.continue();
     };
     req.onerror = () => resolve(out);

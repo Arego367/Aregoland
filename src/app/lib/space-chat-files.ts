@@ -61,6 +61,7 @@ import {
 import {
   attachSpaceChatMedia,
   findSpaceChatMessage,
+  loadAllSpaceChatMessages,
   type SpaceChatMessage,
 } from "./space-chats";
 
@@ -337,6 +338,37 @@ export function hasLocalBytes(msg: SpaceChatMessage): boolean {
  */
 export function storedBytesFor(channelId: string, msgId: string, fileSize: number): Promise<number> {
   return incomingStoredBytes(fileTransferId(channelId, msgId), fileSize);
+}
+
+/**
+ * Alle Übertragungen, die dieses Gerät noch WILL — der Schutz vor dem
+ * Aufräum-Lauf des Stück-Speichers (`sweepStaleIncoming`).
+ *
+ * Gewollt heißt: die Nachricht steht noch im Verlauf und ihre Bytes fehlen
+ * noch. Aufgegeben ist alles andere — die Nachricht ist aus dem Verlauf
+ * gefallen (er hält 500 pro Kanal) oder die Bytes sind längst da. Beides ist
+ * der richtige Zeitpunkt zum Wegräumen: ohne die Nachricht fehlt der
+ * signatur-gedeckte Abdruck, an dem die Teile geprüft würden — sie wären gar
+ * nicht mehr verwendbar.
+ *
+ * Bewusst als MENGE fertiger Kennungen statt als Prüf-Funktion über eine
+ * zerlegte Kennung: `fileTransferId` setzt Kanal und Nachricht mit einem
+ * Trennzeichen zusammen, und beide dürfen es theoretisch selbst enthalten —
+ * eine Zerlegung wäre eine Fehlerquelle, wo Zusammensetzen eindeutig ist.
+ */
+export function collectWantedFileTransfers(): Set<string> {
+  const out = new Set<string>();
+  // Ein Zugriff auf den ganzen Verlauf, nicht einer je Kanal — sonst wird
+  // derselbe Text beim App-Start so oft zerlegt, wie es Kanäle gibt.
+  const all = loadAllSpaceChatMessages();
+  for (const channelId of Object.keys(all)) {
+    for (const msg of all[channelId] ?? []) {
+      if (isChunkedFileMessage(msg) && !hasLocalBytes(msg)) {
+        out.add(fileTransferId(channelId, msg.id));
+      }
+    }
+  }
+  return out;
 }
 
 // ── Das Ja des Nutzers ──────────────────────────────────────────────────────
