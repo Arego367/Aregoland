@@ -135,6 +135,9 @@ import {
   FILE_CHUNK_TYPE,
 } from "@/app/lib/space-chat-files";
 import { fileFingerprint } from "@/app/lib/file-chunk-store";
+// Byte-Größen in Worten: derselbe Formatierer wie beim Speicher-Limit (2.4.26) —
+// 1024er-Basis bis Terabyte, damit „2,0 GB" überall dasselbe heißt.
+import { formatBytes } from "@/app/lib/storage-limit";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import { useDraft } from "@/app/hooks/use-draft";
 import { rememberSpacePlace } from "@/app/lib/ui-restore";
@@ -440,18 +443,6 @@ function SpaceAudioBubble({
   );
 }
 
-/** Größe in Worten — bis Terabyte, denn nach oben ist nichts mehr zu (870). */
-function formatFileSize(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
-}
-
 /**
  * 870: Eine große Datei, deren Bytes noch nicht auf diesem Gerät liegen. Die
  * Nachricht ist vollständig da (Name, Größe, Abdruck, Signatur) — die Bytes
@@ -504,8 +495,8 @@ function SpacePendingFileBubble({
         ) : (
           <div className="text-[11px] opacity-70">
             {started
-              ? t("spaces.fileStoredOf", { done: formatFileSize(storedBytes), total: formatFileSize(total) })
-              : formatFileSize(total)}
+              ? t("spaces.fileStoredOf", { done: formatBytes(storedBytes), total: formatBytes(total) })
+              : formatBytes(total)}
           </div>
         )}
       </div>

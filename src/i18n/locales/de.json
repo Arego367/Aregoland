@@ -1772,6 +1772,20 @@
     "firstName": "Vorname",
     "lastName": "Nachname",
     "nickname": "Spitzname",
+    "autoFetch": {
+      "title": "Große Dateien laden",
+      "intro": "Große Dateien im Haus-Chat kommen Stück für Stück an. Hier legst du fest, ab wann dieses Gerät vorher fragt, statt einfach zu laden.",
+      "modeNever": "Nie fragen",
+      "modeNeverDesc": "Jede Datei wird geladen, egal wie groß.",
+      "modeLimit": "Ab einer Größe fragen",
+      "modeLimitDesc": "Kleinere lädt das Gerät von selbst. Voreingestellt: {{size}}.",
+      "modeAlways": "Immer fragen",
+      "modeAlwaysDesc": "Jede große Datei erst, wenn du sie antippst.",
+      "fieldAria": "Ab welcher Größe gefragt wird",
+      "unit": "MB",
+      "fieldHint": "Alles darüber wartet auf „Datei laden“.",
+      "note": "Gilt nur für dieses Gerät — auf dem Handy kannst du fragen lassen und am Rechner nicht. Eine Datei, die du einmal angetippt hast, lädt danach von selbst weiter."
+    },
     "storageLimit": {
       "title": "Speicher-Limit",
       "intro": "Tippe ein, wie viel Platz Aregoland auf diesem Gerät höchstens belegen darf. Wird es eng, warnt die App und legt neue große Medien (Fotos, Videos) nicht mehr doppelt auf diesem Gerät ab.",

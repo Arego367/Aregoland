@@ -43,6 +43,7 @@
 import { encryptWithSenderKey, decryptWithSenderKey } from "@/app/auth/crypto";
 import { loadOwnSenderKey, loadReceivedSenderKey } from "./sender-keys";
 import { externalizeMedia, getChatMediaBlob } from "./chat-media";
+import { mayAutoFetch } from "./auto-fetch-limit";
 import {
   base64ToBytes,
   beginIncoming,
@@ -75,18 +76,6 @@ export const FILE_CHUNK_TYPE = "space-chat-file-chunk";
  * KEINE OBERGRENZE — das hier ist eine Weiche, keine Schranke.
  */
 export const CHUNKED_MIN_BYTES = 8 * 1024 * 1024;
-
-/**
- * Bis hierher holt sich ein Gerät die Bytes von selbst; darüber erst auf
- * Antippen („Datei laden").
- *
- * Auch das ist KEINE Zustell-Grenze: eine größere Datei kommt vollständig an,
- * nur eben, wenn der Nutzer sie haben will. Alles automatisch zu holen hieße,
- * jedem Mitglied ungefragt beliebig viele Gigabyte über sein Mobilfunk-Netz auf
- * ein Handy zu ziehen, das den Platz vielleicht gar nicht hat. Dieselbe Linie
- * wie beim Spiegelbild-Weg („Original laden", 851).
- */
-export const AUTO_FETCH_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
  * Decke für den versiegelten Teil EINES Stück-Frames. Ein Stück sind 14 000
@@ -427,13 +416,18 @@ export function forgetFileConsent(channelId: string, msgId: string): void {
 /**
  * Soll dieses Gerät die Bytes von selbst holen?
  *
- * Zwei Gründe, sonst nicht: die Datei ist klein genug, dass ein Gerät sie
- * ungefragt annehmen darf — ODER der Nutzer hat sie schon einmal angefordert.
- * Der zweite Fall ist die Fortsetzung nach einem Abbruch oder App-Neustart.
+ * Zwei Gründe, sonst nicht: die Datei bleibt unter der Schwelle, die der Nutzer
+ * für dieses Gerät gesetzt hat (`mayAutoFetch`, `auto-fetch-limit.ts` — „nie
+ * fragen" eingeschlossen, Voreinstellung 64 MB) — ODER er hat sie schon einmal
+ * angefordert. Der zweite Fall ist die Fortsetzung nach einem Abbruch oder
+ * App-Neustart.
+ *
+ * Die Schwelle ist KEINE Zustell-Grenze: eine größere Datei kommt vollständig
+ * an, nur eben erst auf Antippen.
  */
 export function shouldAutoRequest(channelId: string, msg: SpaceChatMessage): boolean {
   if (!isChunkedFileMessage(msg) || hasLocalBytes(msg)) return false;
-  if ((msg.fileSize ?? 0) <= AUTO_FETCH_MAX_BYTES) return true;
+  if (mayAutoFetch(msg.fileSize ?? 0)) return true;
   return hasFileConsent(channelId, msg.id);
 }
 

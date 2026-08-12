@@ -19,6 +19,8 @@
 //      Nachricht oder mit falschem Abdruck wird nicht beantwortet.
 //   6) ZWEI DATEIEN AUF EINMAL laufen nacheinander. Die Gegenseite liefert nur
 //      eine auf einmal aus — parallel angefragt liefe die zweite ins Leere.
+//   8) DIE SELBST-HOL-SCHWELLE GEHÖRT DEM NUTZER (Aras 870h): „nie fragen",
+//      „ab X" oder „immer fragen", je Gerät. Voreingestellt 64 MB.
 //   7) EINE ANGEFANGENE GROSSE DATEI IST ALS ANGEFANGEN ERKENNBAR und läuft
 //      weiter. Über der Selbst-Hol-Schwelle entscheidet das Ja des Nutzers, und
 //      das muss den App-Neustart überleben — sonst wird gefragt, als hätte er
@@ -157,8 +159,11 @@ const {
 const {
   SpaceFileTransport, acceptFileWant, acceptFileChunk, fileTransferId,
   shouldAutoRequest, rememberFileConsent, hasFileConsent, storedBytesFor,
-  AUTO_FETCH_MAX_BYTES,
 } = await import('../src/app/lib/space-chat-files.ts');
+const {
+  AUTO_FETCH_DEFAULT_BYTES, AUTO_FETCH_UNLIMITED, AUTO_FETCH_NONE,
+  loadAutoFetchLimit, saveAutoFetchLimit, mayAutoFetch,
+} = await import('../src/app/lib/auto-fetch-limit.ts');
 
 // ── Aufbau: ein Kanal, zwei Geräte, eine Datei über mehrere Teile ───────────
 const CHANNEL = 'chan-gross';
@@ -410,7 +415,7 @@ const hugeMsg = {
   id: 'riesig-1', channelId: CHANNEL, authorId: AUTHOR, authorName: 'Alice',
   text: '', timestamp: '2026-08-11T09:10:00.000Z', type: 'file',
   fileName: 'rohschnitt.mov', fileMime: 'video/quicktime',
-  fileHash: 'b'.repeat(64), fileSize: AUTO_FETCH_MAX_BYTES + 1,
+  fileHash: 'b'.repeat(64), fileSize: AUTO_FETCH_DEFAULT_BYTES + 1,
 };
 ok('eine große Datei wird NICHT ungefragt geholt', shouldAutoRequest(CHANNEL, hugeMsg) === false);
 ok('… eine kleine dagegen schon', shouldAutoRequest(CHANNEL, { ...hugeMsg, fileSize: 1024 }) === true);
@@ -447,6 +452,53 @@ rememberFileConsent(CHANNEL, badMsg.id);
 const finished = await runPeer((peer) => { void peer.request(badMsg); });
 ok('der nächste Anlauf bringt sie zu Ende', finished.ok === true);
 ok('… und das Ja ist danach abgeräumt', hasFileConsent(CHANNEL, badMsg.id) === false);
+
+// ── 8) Die Selbst-Hol-Schwelle gehört dem Nutzer ──────────────────────────
+// Aras (870h): „Das sollte der Nutzer selber entscheiden ab wann er gefragt
+// werden will. Vielleicht auch niemals, so wie bei mir."
+//
+// Die Schwelle hängt am GERÄT (Schlüssel mit deviceId) — darum braucht dieser
+// Block eine Identität im Speicher. Sie wird erst hier gesetzt, damit die
+// Prüfungen davor unberührt bleiben.
+lsRows.set('aregoland_identity', JSON.stringify({ deviceId: 'device-bob', displayName: 'Bob' }));
+
+const GB = 1024 * 1024 * 1024;
+ok('ohne Eintrag gilt die Voreinstellung (64 MB)', loadAutoFetchLimit() === AUTO_FETCH_DEFAULT_BYTES);
+ok('… ein Foto darunter kommt von selbst', mayAutoFetch(3 * 1024 * 1024) === true);
+ok('… eine 2-GB-Datei nicht', mayAutoFetch(2 * GB) === false);
+
+// „Nie fragen" — Aras' eigener Fall.
+saveAutoFetchLimit(AUTO_FETCH_UNLIMITED);
+ok('„nie fragen": auch 1 TB kommt von selbst', mayAutoFetch(1024 * GB) === true);
+ok('… und es steht dauerhaft (überlebt den App-Neustart)', loadAutoFetchLimit() === AUTO_FETCH_UNLIMITED);
+const hugeAuto = { ...hugeMsg, id: 'riesig-2', fileSize: 2 * GB };
+ok('… eine 2-GB-Datei wird damit ohne Nachfrage geholt', shouldAutoRequest(CHANNEL, hugeAuto) === true);
+
+// „Immer fragen" — das andere Ende.
+saveAutoFetchLimit(AUTO_FETCH_NONE);
+ok('„immer fragen": nichts kommt von selbst', mayAutoFetch(1) === false);
+ok('… auch kein kleines Foto', shouldAutoRequest(CHANNEL, { ...hugeMsg, id: 'klein-1', fileSize: 1024 }) === false);
+ok('… es sei denn, der Nutzer hat es schon angetippt', (rememberFileConsent(CHANNEL, 'klein-1'), shouldAutoRequest(CHANNEL, { ...hugeMsg, id: 'klein-1', fileSize: 1024 })) === true);
+
+// Eine eigene Schwelle.
+saveAutoFetchLimit(500 * 1024 * 1024);
+ok('eine eigene Schwelle wird übernommen', loadAutoFetchLimit() === 500 * 1024 * 1024);
+ok('… darunter kommt es von selbst', mayAutoFetch(499 * 1024 * 1024) === true);
+ok('… darüber wird gefragt', mayAutoFetch(501 * 1024 * 1024) === false);
+
+// Die Schwelle hängt am GERÄT: ein anderes Gerät startet bei der Voreinstellung.
+lsRows.set('aregoland_identity', JSON.stringify({ deviceId: 'device-anderes', displayName: 'Anderes' }));
+ok('ein anderes Gerät hat seine eigene Schwelle (Voreinstellung)', loadAutoFetchLimit() === AUTO_FETCH_DEFAULT_BYTES);
+lsRows.set('aregoland_identity', JSON.stringify({ deviceId: 'device-bob', displayName: 'Bob' }));
+ok('… und das erste behält seine', loadAutoFetchLimit() === 500 * 1024 * 1024);
+
+// Müll im Speicher fällt auf die Voreinstellung zurück — Wert-Vergleich statt
+// Tabellen-Nachschlagen, sonst liefert „__proto__" ein Objekt statt undefined.
+for (const junk of ['__proto__', 'constructor', '', 'abc', '-5', '0']) {
+  lsRows.set('aregoland.autofetch.limit.v1.device-bob', junk);
+  if (loadAutoFetchLimit() !== AUTO_FETCH_DEFAULT_BYTES) { ok(`Müll-Wert "${junk}" fällt NICHT auf die Voreinstellung`, false); break; }
+}
+ok('unlesbare Werte fallen auf die Voreinstellung (auch „__proto__")', loadAutoFetchLimit() === AUTO_FETCH_DEFAULT_BYTES);
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');

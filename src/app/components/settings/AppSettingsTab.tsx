@@ -17,6 +17,7 @@ import ProgressBar from "../ProgressBar";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
 import { StorageLimitSettingsSections } from "./StorageLimitTab";
+import { AutoFetchLimitSettingsSections } from "./AutoFetchLimitTab";
 import {
   isDesktopShell,
   getShellVersion,
@@ -403,6 +404,12 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
           {/* Speicher-Limit (851) — geräte-lokale Obergrenze für den belegten
               Platz + Warnung/Nicht-doppeln; teilt sich den Akkordeon-Zustand. */}
           <StorageLimitSettingsSections openSection={openSection} onToggle={toggleSection} />
+
+          {/* 870i: Große Dateien laden — ab wann fragt dieses Gerät nach, bevor
+              es Bytes von selbst holt („nie fragen" eingeschlossen, Aras 870h).
+              Steht direkt neben dem Speicher-Limit: beide beantworten dieselbe
+              Frage, wie viel sich DIESES Gerät zieht. */}
+          <AutoFetchLimitSettingsSections openSection={openSection} onToggle={toggleSection} />
 
           {/* Aufgabe 493: Selbst-Updater nur in der Desktop-Hülle (Tauri). */}
           {isDesktopShell() && (
