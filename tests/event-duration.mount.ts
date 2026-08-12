@@ -4,7 +4,8 @@
  * `select-menu.mount.ts`.
  *
  * Gemountet wird das ECHTE Termin-Formular (`EventFormModal`) — es geht um die
- * Verdrahtung zwischen dem Dauer-Auswahl-Feld (0.1.32) und dem „Bis"-Feld.
+ * Verdrahtung zwischen dem Dauer-Auswahl-Feld (0.1.32), dem „Bis"-Feld und dem
+ * „Bis-Datum" der Spanne (5.4.4).
  */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -19,11 +20,21 @@ import {
 export const HOST_ID = 'event-duration-test-host';
 
 /** Was der Nutzer wirklich gespeichert hat. */
-let saved: { duration: string; customDurationMinutes?: number; startTime: string } | null = null;
+interface SavedEvent {
+  duration: string;
+  customDurationMinutes?: number;
+  startTime: string;
+  date: string;
+  endDate?: string;
+  spanMode?: string;
+}
+let saved: SavedEvent | null = null;
 
 export interface MountOptions {
   /** Eigene Dauer-Vorschläge, die vor dem Mounten im Speicher liegen sollen. */
   presets?: number[];
+  /** Bestehender Termin — dann öffnet das Formular im Bearbeiten-Modus. */
+  initial?: Record<string, unknown> | null;
 }
 
 export async function mountEventForm(opts: MountOptions = {}): Promise<void> {
@@ -47,14 +58,17 @@ export async function mountEventForm(opts: MountOptions = {}): Promise<void> {
 
   createRoot(host).render(
     React.createElement(EventFormModal, {
-      initial: null,
+      initial: (opts.initial ?? null) as never,
       defaultDate: '2026-07-29',
       defaultStartTime: '09:00',
-      onSave: (ev: { duration: string; customDurationMinutes?: number; startTime: string }) => {
+      onSave: (ev: SavedEvent) => {
         saved = {
           duration: ev.duration,
           customDurationMinutes: ev.customDurationMinutes,
           startTime: ev.startTime,
+          date: ev.date,
+          endDate: ev.endDate,
+          spanMode: ev.spanMode,
         };
       },
       onClose: () => {},

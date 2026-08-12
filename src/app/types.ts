@@ -143,7 +143,29 @@ export interface EventReminder {
 export interface CalendarEvent {
   id: string;
   title: string;
-  date: string;        // ISO date string YYYY-MM-DD
+  date: string;        // ISO date string YYYY-MM-DD — erster Tag
+  /**
+   * Mehrtägige Termine (Card 5.4.4): letzter Tag der Spanne, inklusiv.
+   * Fehlt das Feld (oder liegt es nicht nach `date`), ist der Termin eintägig
+   * wie bisher — Bestandsdaten brauchen keinen Migrations-Schreiblauf.
+   *
+   * Start-Uhr und Dauer sind dabei ein TAGES-Fenster, das an jedem Tag der
+   * Spanne gilt: „3.–5. August, 9–17" ist drei Mal 9–17 mit freien Nächten,
+   * kein Block über 56 Stunden. Die Ausnahme steht in `spanMode`.
+   */
+  endDate?: string;
+  /**
+   * Wie die Spanne zwischen `date` und `endDate` zu lesen ist:
+   *   'daily'      → Tages-Fenster an jedem Tag der Spanne (Default, auch
+   *                  wenn das Feld fehlt).
+   *   'continuous' → ein durchgehender Block von Anfang bis Ende, Nächte
+   *                  inklusive. Kommt aus dem .ics-Import (Google/Outlook
+   *                  meinen mit einer Spanne immer durchgehend, Card 5.19);
+   *                  der Termin-Dialog bietet dafür den Ganztag-Schalter.
+   * Ganztägige Spannen (`duration === 'allday'`) sind immer durchgehend,
+   * unabhängig vom Feld.
+   */
+  spanMode?: 'daily' | 'continuous';
   startTime: string;   // HH:mm
   duration: '15min' | '30min' | '1h' | '2h' | 'allday' | 'custom';
   customDurationMinutes?: number;  // Used when duration === 'custom' (manual end time)

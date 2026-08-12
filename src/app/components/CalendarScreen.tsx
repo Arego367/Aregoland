@@ -52,6 +52,7 @@ import {
   visibleYearRange,
   yearsForRows,
 } from "@/app/lib/calendar-grid";
+import { shiftDate, daysBetween, resolveSpan, eventSegments, fromMinutes, MINUTES_PER_DAY } from "@/app/lib/event-span";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
 import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
@@ -350,6 +351,31 @@ function timeDiffMinutes(start: string, end: string): number {
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em] = end.split(":").map(Number);
   return Math.max(0, (eh * 60 + em) - (sh * 60 + sm));
+}
+
+/** Ist das ein vollständiges Datum in der Speicher-Form YYYY-MM-DD? */
+function isDateStr(v: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(v);
+}
+
+/**
+ * Länge eines Tages-Fensters in Minuten (5.4.4). Anders als `timeDiffMinutes`
+ * ist eine Bis-Zeit VOR der Start-Zeit kein Fehler, sondern der Lauf über
+ * Mitternacht: 20:00–06:00 sind 10 Stunden. Gleiche Zeit = 0 (unverändert).
+ */
+function dayWindowMinutes(start: string, end: string): number {
+  const s = toMinutes(start);
+  const e = toMinutes(end);
+  if (e > s) return e - s;
+  if (e < s) return e + MINUTES_PER_DAY - s;
+  return 0;
+}
+
+/** Bis-Uhrzeit eines Tages-Fensters — läuft es über Mitternacht, steht dort die
+ *  Uhrzeit am Folgetag (20:00 + 10 Std = „06:00", nicht „23:59"). */
+function dayWindowEndTime(start: string, minutes: number): string {
+  const total = toMinutes(start) + Math.max(0, minutes);
+  return fromMinutes(total > MINUTES_PER_DAY ? total - MINUTES_PER_DAY : total);
 }
 
 /** Termin-/Aufgaben-Farbe → Klassen eines Palette-Tons (0.1.42). Nimmt sowohl
@@ -4515,6 +4541,19 @@ export function EventFormModal({
   );
   // Bei Serien-Instanzen: Default-Datum = Klick-Datum (mental „diesen Termin"); bei 'all' setzt der Scope-Picker zurück.
   const [date, setDate] = useState(isSeriesInstance && instanceDate ? instanceDate : (initial?.date ?? defaultDate));
+  // Bis-Datum (5.4.4). Ohne Spanne steht hier das Start-Datum — gespeichert wird
+  // `endDate` nur, wenn es dahinter liegt, damit ein eintägiger Termin
+  // unverändert ohne das Feld auskommt. Bei einer Serien-Instanz wandert die
+  // Spanne mit dem angeklickten Vorkommen mit.
+  const [endDate, setEndDate] = useState(() => {
+    const base = isSeriesInstance && instanceDate ? instanceDate : (initial?.date ?? defaultDate);
+    if (!initial?.endDate || initial.endDate <= initial.date) return base;
+    return shiftDate(base, daysBetween(initial.date, initial.endDate));
+  });
+  // Durchgehend statt Tages-Fenster: kommt aus dem .ics-Import (5.19), nicht aus
+  // der Bedienung. Beim Bearbeiten unverändert weitergereicht — sonst deutete ein
+  // Öffnen+Speichern einen importierten Termin still in ein Tages-Fenster um.
+  const spanMode = initial?.spanMode;
   const [startTime, setStartTime] = useState(initial?.startTime ?? defaultStartTime ?? "09:00");
   const [duration, setDuration] = useState<CalendarEvent["duration"]>(initial?.duration ?? defaults.duration);
   const [customDurationMinutes, setCustomDurationMinutes] = useState<number>(initial?.customDurationMinutes ?? 60);
@@ -4686,35 +4725,43 @@ export function EventFormModal({
   const [dismissedTbHints, setDismissedTbHints] = useState<Set<string>>(new Set());
   const overlappingBlocks = useMemo(() => {
     if (!timeBlocks || timeBlocks.length === 0 || !date || !startTime) return [];
-    const eventDate = new Date(date);
-    // 0=Mon..6=Sun mapping (JS: 0=Sun..6=Sat → shift)
-    const jsDay = eventDate.getDay();
-    const dayOfWeek = jsDay === 0 ? 6 : jsDay - 1;
-    const allDay = duration === 'allday';
-    const durationMinutes = duration === '15min' ? 15
-      : duration === '30min' ? 30
-      : duration === '1h' ? 60
-      : duration === '2h' ? 120
-      : duration === 'custom' ? customDurationMinutes
-      : 60;
-    // Ganztags-Termin überdeckt den vollen Tag (00:00–24:00), nicht startTime + 24h.
-    const eventStart = allDay ? 0 : toMinutes(startTime);
-    const eventEnd = allDay ? 24 * 60 : eventStart + durationMinutes;
+    // Über die Tages-Stücke der Spanne (5.4.4) statt über den einen Starttag:
+    // ein mehrtägiger Termin trifft Blöcke an jedem seiner Tage, und ein Fenster
+    // über Mitternacht auch am Folgetag. Ohne Spanne ist das genau ein Stück,
+    // also unverändert zum Bestand.
+    const segments = eventSegments({
+      date,
+      endDate: isDateStr(endDate) && endDate > date ? endDate : undefined,
+      startTime,
+      duration,
+      customDurationMinutes,
+      spanMode,
+    });
+    if (segments.length === 0) return [];
     return timeBlocks.filter((tb) => {
-      if (!tb.daysOfWeek.includes(dayOfWeek)) return false;
-      // Check if already excepted for this date
-      if (tb.exceptions?.some(ex => date >= ex.startDate && date <= ex.endDate)) return false;
       const tbStart = toMinutes(tb.startTime);
       const tbEnd = toMinutes(tb.endTime);
-      return eventStart < tbEnd && eventEnd > tbStart;
+      return segments.some((seg) => {
+        // 0=Mon..6=Sun mapping (JS: 0=Sun..6=Sat → shift)
+        const jsDay = parseDate(seg.date).getDay();
+        const dayOfWeek = jsDay === 0 ? 6 : jsDay - 1;
+        if (!tb.daysOfWeek.includes(dayOfWeek)) return false;
+        // Für diesen Tag bereits ausgenommen?
+        if (tb.exceptions?.some((ex) => seg.date >= ex.startDate && seg.date <= ex.endDate)) return false;
+        // Ganztags-Stück überdeckt den vollen Tag (00:00–24:00).
+        return seg.startMin < tbEnd && seg.endMin > tbStart;
+      });
     });
-  }, [timeBlocks, date, startTime, duration, customDurationMinutes]);
+  }, [timeBlocks, date, endDate, startTime, duration, customDurationMinutes, spanMode]);
 
   const handlePauseBlock = (blockId: string) => {
     if (!timeBlocks || !onUpdateTimeBlocks) return;
     const updated = timeBlocks.map(tb => {
       if (tb.id !== blockId) return tb;
-      const newException: TimeBlockException = { id: `exc-${Date.now()}`, startDate: date, endDate: date };
+      // Bei einer Spanne (5.4.4) die ganzen Tage aussetzen, nicht nur den ersten —
+      // sonst stünde der Block ab dem zweiten Tag wieder quer im Termin.
+      const lastDay = isDateStr(endDate) && endDate > date ? endDate : date;
+      const newException: TimeBlockException = { id: `exc-${Date.now()}`, startDate: date, endDate: lastDay };
       return { ...tb, exceptions: [...(tb.exceptions ?? []), newException] };
     });
     onUpdateTimeBlocks(updated);
@@ -4775,11 +4822,50 @@ export function EventFormModal({
     broadcastLabelRemove(labelId);
   };
 
+  // ── Spanne (5.4.4) ────────────────────────────────────────────────────────
+  /** Start-Datum umlegen: das Bis-Datum wandert mit, damit eine eingestellte
+   *  Spannenlänge beim Verschieben erhalten bleibt. */
+  const changeDate = (next: string) => {
+    const len = isDateStr(date) && isDateStr(endDate) && endDate > date ? daysBetween(date, endDate) : 0;
+    setDate(next);
+    setEndDate(len > 0 && isDateStr(next) ? shiftDate(next, len) : next);
+  };
+  const endDateInvalid = isDateStr(date) && isDateStr(endDate) && endDate < date;
+  /** Der eine Satz unter den Datums-/Zeit-Feldern: was die vier Angaben
+   *  zusammen bedeuten. Eintägig ohne Mitternachts-Überlauf → kein Satz. */
+  const spanHint = useMemo(() => {
+    if (endDateInvalid || !isDateStr(date) || !isDateStr(endDate)) return null;
+    const span = resolveSpan({
+      date,
+      endDate: endDate > date ? endDate : undefined,
+      startTime,
+      duration,
+      customDurationMinutes,
+      spanMode,
+    });
+    const from = fromMinutes(span.startMin);
+    const to = fromMinutes(span.endMin);
+    if (span.dayCount > 1) {
+      if (span.allDay) return t('calendar.spanAllDayHint', { days: span.dayCount });
+      if (span.continuous) return t('calendar.spanContinuousHint', { days: span.dayCount, from, to });
+      if (span.overnight) return t('calendar.spanOvernightHint', { days: span.dayCount - 1, from, to });
+      return t('calendar.spanDailyHint', { days: span.dayCount, from, to });
+    }
+    // Ein Tag, aber das Fenster endet nach Mitternacht (Nachtschicht).
+    if (span.overnight || (span.continuous && !span.allDay && span.endMin <= span.startMin)) {
+      return t('calendar.overnightHint', { to });
+    }
+    return null;
+  }, [date, endDate, startTime, duration, customDurationMinutes, spanMode, endDateInvalid, t]);
+
   // Pflichtfelder: Titel, Datum, Start-Uhrzeit. Ohne Datum würde der Termin angelegt,
   // aber nirgends im Kalender auftauchen (309a / Audit 140) → wie Datenverlust.
+  // Dazu das Bis-Datum: ein Datum VOR dem Start wäre eine Spanne, die es nicht
+  // gibt — der Termin verschwände (5.4.4).
   const canSave = title.trim().length > 0
-    && /^\d{4}-\d{2}-\d{2}$/.test(date)
-    && /^\d{2}:\d{2}$/.test(startTime);
+    && isDateStr(date)
+    && /^\d{2}:\d{2}$/.test(startTime)
+    && !endDateInvalid;
 
   const handleSave = () => {
     if (!canSave) return;
@@ -4841,6 +4927,12 @@ export function EventFormModal({
       id: initial?.id ?? generateId(),
       title: title.trim(),
       date,
+      // Spanne (5.4.4): nur festhalten, wenn sie über einen Tag hinausgeht —
+      // ein eintägiger Termin bleibt genau so gespeichert wie bisher.
+      endDate: isDateStr(endDate) && endDate > date ? endDate : undefined,
+      // Durchgehend bleibt durchgehend: der Dialog stellt den Modus nicht ein,
+      // reicht ihn aber unverändert weiter (importierte Termine, 5.19).
+      spanMode,
       startTime,
       duration,
       customDurationMinutes: duration === "custom" ? customDurationMinutes : undefined,
@@ -4882,19 +4974,19 @@ export function EventFormModal({
           <p className="text-sm text-fg-muted mb-5">{t('calendar.recurEditPromptHint')}</p>
           <div className="flex flex-col gap-2">
             <button
-              onClick={() => { setRecurrenceScope('one'); if (instanceDate) setDate(instanceDate); }}
+              onClick={() => { setRecurrenceScope('one'); if (instanceDate) changeDate(instanceDate); }}
               className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {t('calendar.recurScopeOne')}
             </button>
             <button
-              onClick={() => { setRecurrenceScope('future'); if (instanceDate) setDate(instanceDate); }}
+              onClick={() => { setRecurrenceScope('future'); if (instanceDate) changeDate(instanceDate); }}
               className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {t('calendar.recurScopeFuture')}
             </button>
             <button
-              onClick={() => { setRecurrenceScope('all'); if (initial?.date) setDate(initial.date); }}
+              onClick={() => { setRecurrenceScope('all'); if (initial?.date) changeDate(initial.date); }}
               className="w-full min-h-[44px] py-3 rounded-xl bg-surface hover:bg-surface-2 text-fg text-sm font-bold transition-colors text-start px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               {t('calendar.recurScopeAll')}
@@ -4917,7 +5009,9 @@ export function EventFormModal({
           className="mb-4"
         />
 
-        {/* Datum + Uhrzeit + Bis. Umbrechend statt drei starrer Spalten: jedes
+        {/* Datum + Bis-Datum (die Spanne, 5.4.4) und darunter Uhrzeit + Bis (das
+            Tages-Fenster, das an jedem Tag der Spanne gilt).
+            Umbrechend statt drei starrer Spalten: jedes
             der drei Felder traegt zusaetzlich ein Symbol (Kalender, Uhr, Uhr)
             und schrumpft darunter nicht weiter. Zu dritt nebeneinander blieben
             dem Datum auf 390 px Handy-Breite 63 px bei 96 px Inhalt — im Feld
@@ -4925,13 +5019,25 @@ export function EventFormModal({
             ablesbar. Das Datum nimmt darum die ganze Zeile, die beiden
             Uhrzeiten teilen sich die naechste und rutschen bei Bedarf
             untereinander (`basis` = Breite, ab der umgebrochen wird). */}
-        <div className="flex flex-wrap gap-2 mb-4">
+        <div className={`flex flex-wrap gap-2 ${spanHint || endDateInvalid ? 'mb-1' : 'mb-4'}`}>
           <div className="basis-full">
             <TextField
               form="date"
               label={t('calendar.date')}
               value={date}
-              onChange={setDate}
+              onChange={changeDate}
+            />
+          </div>
+          {/* Bis-Datum (5.4.4): steht direkt unter dem Datum, weil die beiden
+              zusammen die SPANNE bilden — die Uhrzeiten darunter sind das
+              Tages-Fenster, das an jedem Tag der Spanne gilt. Ohne Spanne steht
+              hier dasselbe Datum, dann ändert sich für den Nutzer nichts. */}
+          <div className="basis-full">
+            <TextField
+              form="date"
+              label={t('calendar.endDate')}
+              value={endDate}
+              onChange={setEndDate}
             />
           </div>
           <div className="flex-1 basis-32">
@@ -4963,10 +5069,12 @@ export function EventFormModal({
               <TextField
                 form="time"
                 label={t('calendar.endTime')}
-                value={customEndTimeInput || addMinutesToTime(startTime, durationMinutes(duration, customDurationMinutes))}
+                value={customEndTimeInput || dayWindowEndTime(startTime, durationMinutes(duration, customDurationMinutes))}
                 onChange={(next) => {
                   setCustomEndTimeInput(next);
-                  const mins = next ? timeDiffMinutes(startTime, next) : 0;
+                  // Eine Bis-Zeit VOR der Startzeit ist kein Fehler mehr, sondern
+                  // das Fenster über Mitternacht (20:00–06:00 = 10 Std, 5.4.4).
+                  const mins = next ? dayWindowMinutes(startTime, next) : 0;
                   if (mins > 0) {
                     setDuration("custom");
                     setCustomDurationMinutes(mins);
@@ -4977,6 +5085,13 @@ export function EventFormModal({
             )}
           </div>
         </div>
+
+        {/* Was die vier Angaben zusammen bedeuten — in einem Satz. Ohne Spanne
+            und ohne Mitternachts-Überlauf steht hier nichts. */}
+        {spanHint && <p className="text-xs text-fg-muted mb-4">{spanHint}</p>}
+        {endDateInvalid && (
+          <p className="text-xs text-danger mb-4" role="alert">{t('calendar.endDateBeforeStart')}</p>
+        )}
 
         {/* Dauer — kanonisches Auswahl-Feld (0.1.32) statt der früheren
             Eigenbau-Liste am kleinen Pfeil. Hier wird nur GEWÄHLT: kein

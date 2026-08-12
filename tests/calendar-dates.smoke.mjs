@@ -5,6 +5,7 @@
 //   • Rolling-Dates inkl. DST-Grenzen (computeRollingDates*) — Wochentag-Filter (309b)
 //   • Jahres-Picker-Grenzen (visibleYears*, scrollTop)        — 9999-Knopf-Picker (309c)
 //   • RRULE-Expansion über Zeitumstellungs-Grenzen (expandRecurrence)
+//   • Mehrtägige Termine: Spanne, Mitternachts-Überlauf, durchgehend (1062)
 //
 // DST wird nur dann *echt* geprüft, wenn die Test-Zeitzone Sommer-/Winterzeit
 // kennt. Darum starten:  TZ=Europe/Berlin npx tsx tests/calendar-dates.smoke.mjs
@@ -30,6 +31,14 @@ import {
   yearsForRows,
 } from "../src/app/lib/calendar-grid.ts";
 import { expandRecurrence } from "../src/app/lib/rrule.ts";
+import {
+  eventSegments,
+  eventDatesInRange,
+  occursOn,
+  hasSpan,
+  fromMinutes,
+  MAX_SPAN_DAYS,
+} from "../src/app/lib/event-span.ts";
 
 let failed = 0;
 function ok(cond, msg) {
@@ -249,6 +258,154 @@ const r0 = visibleYearRange(0, 360);
 ok(r0.firstRow === 0, "firstRow bei Scroll 0 = 0");
 const rEnd = visibleYearRange(YEAR_PICKER_TOTAL_HEIGHT * 5, 360);
 ok(rEnd.lastRow === Math.ceil((YEAR_PICKER_END - YEAR_PICKER_START + 1) / YEAR_PICKER_COLS) - 1, "lastRow clampt auf letzte Reihe");
+
+// ── 5. Mehrtägige Termine (Spanne, event-span.ts) ───────────────────────────
+console.log("\n── Mehrtägige Termine ──");
+
+// Kurzform: nur Tag + Fenster, damit die Erwartungen lesbar bleiben.
+const win = (segs) => segs.map((s) => `${s.date} ${fromMinutes(s.startMin)}-${fromMinutes(s.endMin)}`);
+const base = { title: "T", id: "x", reminder: "none", color: "blue" };
+
+// -- Eintägig: Bestand bleibt Bestand ---------------------------------------
+const einTag = { ...base, date: "2026-08-03", startTime: "09:00", duration: "1h" };
+eq(win(eventSegments(einTag)), ["2026-08-03 09:00-10:00"], "ohne End-Datum genau ein Tages-Stück");
+eq(eventDatesInRange(einTag, "2026-08-01", "2026-08-31"), ["2026-08-03"], "ohne End-Datum genau ein Tag im Bereich");
+ok(!hasSpan(einTag), "ohne End-Datum keine Spanne");
+ok(!hasSpan({ ...einTag, endDate: "2026-08-03" }), "End-Datum gleich Start-Datum ist keine Spanne");
+ok(!hasSpan({ ...einTag, endDate: "2026-08-01" }), "End-Datum vor Start-Datum ist keine Spanne");
+
+// -- Aras' Fall: Schulung 3.-5. August, 9-17 --------------------------------
+const schulung = { ...base, date: "2026-08-03", endDate: "2026-08-05", startTime: "09:00", duration: "custom", customDurationMinutes: 480 };
+eq(
+  win(eventSegments(schulung)),
+  ["2026-08-03 09:00-17:00", "2026-08-04 09:00-17:00", "2026-08-05 09:00-17:00"],
+  "Schulung 3.-5. August: drei Mal 9-17, Nächte frei",
+);
+eq(eventDatesInRange(schulung, "2026-08-01", "2026-08-31"), ["2026-08-03", "2026-08-04", "2026-08-05"], "Spanne belegt drei Tage");
+ok(occursOn(schulung, "2026-08-04"), "mittlerer Tag der Spanne ist belegt");
+ok(!occursOn(schulung, "2026-08-06"), "Tag nach der Spanne ist frei");
+ok(!occursOn(schulung, "2026-08-02"), "Tag vor der Spanne ist frei");
+
+// Ein laufender mehrtägiger Termin bleibt sichtbar, auch wenn sein erster Tag
+// hinter dem Anzeige-Fenster liegt (Rückversatz der Expansion).
+eq(eventDatesInRange(schulung, "2026-08-05", "2026-08-05"), ["2026-08-05"], "letzter Tag allein im Fenster gefunden");
+eq(eventDatesInRange(schulung, "2026-08-04", "2026-08-04"), ["2026-08-04"], "mittlerer Tag allein im Fenster gefunden");
+
+// -- Über Mitternacht: 20:00-06:00 ------------------------------------------
+const nachtEinTag = { ...base, date: "2026-08-03", startTime: "20:00", duration: "custom", customDurationMinutes: 600 };
+eq(
+  win(eventSegments(nachtEinTag)),
+  ["2026-08-03 20:00-24:00", "2026-08-04 00:00-06:00"],
+  "Nachtschicht ohne Spanne: Abend + Auslauf am Folgetag",
+);
+const nachtSpanne = { ...nachtEinTag, endDate: "2026-08-05" };
+eq(
+  win(eventSegments(nachtSpanne)),
+  [
+    "2026-08-03 20:00-24:00",
+    "2026-08-04 00:00-06:00",
+    "2026-08-04 20:00-24:00",
+    "2026-08-05 00:00-06:00",
+  ],
+  "20-06 über 3.-5.: erster Tag ab 20 Uhr, mittlerer doppelt, letzter läuft nur aus",
+);
+ok(
+  !eventSegments(nachtSpanne).some((s) => s.date === "2026-08-05" && s.startMin === 1200),
+  "letzter Tag der Spanne fängt abends nicht noch einmal an",
+);
+ok(!occursOn(nachtSpanne, "2026-08-06"), "Nacht-Spanne ragt nicht über ihren letzten Tag hinaus");
+
+// Ein Fenster, das PUNKT Mitternacht endet, ist kein Überlauf.
+const bisMitternacht = { ...base, date: "2026-08-03", startTime: "22:00", duration: "2h" };
+eq(win(eventSegments(bisMitternacht)), ["2026-08-03 22:00-24:00"], "22-24 Uhr bleibt an einem Tag");
+
+// -- Ganztägig über mehrere Tage (5.26) -------------------------------------
+const urlaub = { ...base, date: "2026-08-03", endDate: "2026-08-05", startTime: "00:00", duration: "allday" };
+const urlaubSegs = eventSegments(urlaub);
+eq(win(urlaubSegs), ["2026-08-03 00:00-24:00", "2026-08-04 00:00-24:00", "2026-08-05 00:00-24:00"], "Ganztag-Spanne deckt jeden Tag voll");
+ok(urlaubSegs.every((s) => s.allDay), "Ganztag-Spanne bleibt ganztägig");
+ok(urlaubSegs[0].startsHere && !urlaubSegs[0].endsHere, "Ganztag-Spanne: Anfang nur am ersten Tag");
+ok(urlaubSegs[2].endsHere && !urlaubSegs[2].startsHere, "Ganztag-Spanne: Ende nur am letzten Tag");
+
+// -- Durchgehend mit Uhrzeiten (Import, 5.19) -------------------------------
+const importiert = { ...base, date: "2026-08-03", endDate: "2026-08-05", startTime: "09:00", duration: "custom", customDurationMinutes: 480, spanMode: "continuous" };
+eq(
+  win(eventSegments(importiert)),
+  ["2026-08-03 09:00-24:00", "2026-08-04 00:00-24:00", "2026-08-05 00:00-17:00"],
+  "durchgehend: erster Tag ab 9, Mitteltag voll, letzter bis 17 Uhr",
+);
+ok(occursOn(importiert, "2026-08-04"), "durchgehend belegt die Nacht dazwischen");
+
+// Bestandsheilung: alter Import legte 3 Tage als 56-Stunden-Dauer ab.
+const altImport = { ...base, date: "2026-08-03", startTime: "09:00", duration: "custom", customDurationMinutes: 56 * 60 };
+eq(
+  win(eventSegments(altImport)),
+  ["2026-08-03 09:00-24:00", "2026-08-04 00:00-24:00", "2026-08-05 00:00-17:00"],
+  "Dauer über 24 Std ohne End-Datum wird als durchgehende Spanne gelesen",
+);
+
+// -- Wiederholung wiederholt die ganze Spanne (5.5) -------------------------
+const serie = { ...schulung, rrule: "FREQ=WEEKLY" };
+eq(
+  eventDatesInRange(serie, "2026-08-01", "2026-08-14"),
+  ["2026-08-03", "2026-08-04", "2026-08-05", "2026-08-10", "2026-08-11", "2026-08-12"],
+  "wöchentliche Serie mit Spanne: je Vorkommen drei Tage",
+);
+eq(
+  eventSegments(serie, "2026-08-10").map((s) => s.date),
+  ["2026-08-10", "2026-08-11", "2026-08-12"],
+  "die Spanne wandert mit dem Vorkommen mit",
+);
+eq(
+  eventSegments(serie, "2026-08-10").map((s) => s.instanceDate),
+  ["2026-08-10", "2026-08-10", "2026-08-10"],
+  "alle Stücke tragen das Startdatum ihres Vorkommens",
+);
+
+// -- Ausgefallene Tage (exdates, 5.5.1 / 5.25) ------------------------------
+const mitAusfall = { ...schulung, exdates: ["2026-08-04"] };
+eq(
+  eventDatesInRange(mitAusfall, "2026-08-01", "2026-08-31"),
+  ["2026-08-03", "2026-08-05"],
+  "ausgefallener Tag verschwindet, die Spanne bleibt bestehen",
+);
+
+// -- Zeitumstellung: die Spanne zählt Kalendertage, keine Stunden ------------
+const dstSpanne = { ...base, date: "2026-03-28", endDate: "2026-03-30", startTime: "09:00", duration: "1h" };
+eq(
+  eventDatesInRange(dstSpanne, "2026-03-01", "2026-03-31"),
+  ["2026-03-28", "2026-03-29", "2026-03-30"],
+  "Spanne über die Sommerzeit-Umstellung: kein Tag fällt aus, keiner doppelt",
+);
+const dstHerbst = { ...base, date: "2026-10-24", endDate: "2026-10-26", startTime: "09:00", duration: "1h" };
+eq(
+  eventDatesInRange(dstHerbst, "2026-10-01", "2026-10-31"),
+  ["2026-10-24", "2026-10-25", "2026-10-26"],
+  "Spanne über die Winterzeit-Umstellung: drei Tage",
+);
+
+// -- Monatsgrenze + Jahreswechsel -------------------------------------------
+const ueberMonat = { ...base, date: "2026-01-30", endDate: "2026-02-02", startTime: "09:00", duration: "1h" };
+eq(
+  eventDatesInRange(ueberMonat, "2026-01-01", "2026-02-28"),
+  ["2026-01-30", "2026-01-31", "2026-02-01", "2026-02-02"],
+  "Spanne über die Monatsgrenze",
+);
+// Silvester: „31.12. 23:00 bis 1.1. 01:00" ist EINE Nacht — der letzte Tag der
+// Spanne läuft nur aus, er fängt abends nicht noch einmal an.
+const ueberJahr = { ...base, date: "2026-12-31", endDate: "2027-01-01", startTime: "23:00", duration: "2h" };
+eq(
+  win(eventSegments(ueberJahr)),
+  ["2026-12-31 23:00-24:00", "2027-01-01 00:00-01:00"],
+  "Silvester 23-01 Uhr über den Jahreswechsel",
+);
+
+// -- Kaputte Daten kippen nichts um -----------------------------------------
+const rueckwaerts = { ...base, date: "2026-08-05", endDate: "2026-08-03", startTime: "09:00", duration: "1h" };
+eq(win(eventSegments(rueckwaerts)), ["2026-08-05 09:00-10:00"], "End-Datum vor Start-Datum: wie eintägig");
+const ohneZeit = { ...base, date: "2026-08-03", startTime: "", duration: "1h" };
+eq(win(eventSegments(ohneZeit)), ["2026-08-03 00:00-01:00"], "leere Uhrzeit zählt als 00:00");
+ok(eventSegments({ ...base, date: "2026-08-03", endDate: "2036-08-03", startTime: "09:00", duration: "1h" }).length <= MAX_SPAN_DAYS, "absurd lange Spanne bleibt gekappt");
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log("");

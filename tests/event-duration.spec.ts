@@ -36,6 +36,16 @@ async function mount(page: Page, presets: number[] = []): Promise<void> {
   await page.getByLabel('Dauer', { exact: true }).waitFor();
 }
 
+/** Formular mit einem BESTEHENDEN Termin öffnen (Bearbeiten-Modus). */
+async function mountExisting(page: Page, initial: Record<string, unknown>): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async (ev) => {
+    const m = await import('/tests/event-duration.mount.ts');
+    await m.mountEventForm({ initial: ev });
+  }, initial);
+  await page.getByLabel('Dauer', { exact: true }).waitFor();
+}
+
 /** Das Dauer-Auswahl-Feld (der geschlossene Knopf). */
 const durationField = (page: Page) => page.getByLabel('Dauer', { exact: true });
 
@@ -145,4 +155,151 @@ test('eine Dauer nach einer getippten Zeit gewinnt', async ({ page }) => {
   await page.getByRole('menuitemradio', { name: '30 Min', exact: true }).click();
 
   await expect(endTime(page), 'getippte Zeit blieb trotz neuer Dauer stehen').toHaveValue('09:30');
+});
+
+// ── Mehrtägige Termine (5.4.4) ──────────────────────────────────────────────
+// Dieselbe vier-Felder-Zeile, eine Ebene höher: „Datum" und „Bis-Datum" sind
+// die SPANNE, „Uhrzeit" und „Bis" das Tages-Fenster, das an jedem Tag der
+// Spanne gilt. Zwei Zusicherungen, die man beim Klicken nicht sieht: ein
+// eintägiger Termin speichert weiterhin GAR KEIN End-Datum (sonst trüge jeder
+// Termin ab jetzt ein Feld mit sich herum), und eine „Bis"-Zeit vor der
+// Startzeit ist kein Tippfehler mehr, sondern der Lauf über Mitternacht.
+
+/** Das Bis-Datum der Spanne. */
+const endDateField = (page: Page) => page.getByLabel('Bis-Datum', { exact: true });
+
+test('ohne Bis-Datum bleibt der Termin eintägig — ganz ohne End-Datum', async ({ page }) => {
+  await mount(page);
+  await page.getByPlaceholder('Titel', { exact: true }).fill('Zahnarzt');
+
+  // Das Feld steht sichtbar da und zeigt den Starttag — das ist der Normalfall.
+  // Das Feld zeigt die deutsche Form (der Baustein maskiert), gespeichert wird ISO.
+  await expect(endDateField(page), 'Bis-Datum ist nicht mit dem Starttag vorbelegt').toHaveValue('29.07.2026');
+
+  await page.getByRole('button', { name: 'Termin erstellen' }).click();
+  const ev = await savedEvent(page);
+  expect(ev?.date).toBe('2026-07-29');
+  expect(ev?.endDate, 'ein eintägiger Termin darf kein End-Datum speichern').toBeUndefined();
+});
+
+test('ein Bis-Datum macht die Spanne — mit einem Satz, was das heißt', async ({ page }) => {
+  await mount(page);
+  await page.getByPlaceholder('Titel', { exact: true }).fill('Schulung');
+  await endDateField(page).fill('31.07.2026');
+  await endDateField(page).blur();
+
+  // Der Satz unter den Feldern ist die ganze Erklärung des Modells: drei Tage,
+  // jeder von 9 bis 10, die Nächte dazwischen frei.
+  await expect(page.getByText(/Geht über 3 Tage/), 'Spannen-Satz fehlt').toBeVisible();
+
+  await page.getByRole('button', { name: 'Termin erstellen' }).click();
+  const ev = await savedEvent(page);
+  expect(ev?.date).toBe('2026-07-29');
+  expect(ev?.endDate, 'Spanne wurde nicht gespeichert').toBe('2026-07-31');
+});
+
+test('ein Bis-Datum vor dem Datum lässt sich nicht speichern', async ({ page }) => {
+  await mount(page);
+  await page.getByPlaceholder('Titel', { exact: true }).fill('Schulung');
+  await endDateField(page).fill('27.07.2026');
+  await endDateField(page).blur();
+
+  await expect(page.getByRole('alert'), 'kein Hinweis auf das falsche Bis-Datum').toContainText('Bis-Datum');
+  // Speichern gesperrt: ein Termin mit umgekehrter Spanne verschwände lautlos.
+  await expect(page.getByRole('button', { name: 'Termin erstellen' })).toBeDisabled();
+});
+
+test('das Bis-Datum wandert mit, wenn der Termin umgelegt wird', async ({ page }) => {
+  await mount(page);
+  await page.getByPlaceholder('Titel', { exact: true }).fill('Schulung');
+  await endDateField(page).fill('31.07.2026');
+  await endDateField(page).blur();
+
+  // Termin eine Woche nach hinten schieben — die drei Tage bleiben drei Tage.
+  await page.getByLabel('Datum', { exact: true }).fill('05.08.2026');
+  await page.getByLabel('Datum', { exact: true }).blur();
+  await expect(endDateField(page), 'Spannenlänge ging beim Umlegen verloren').toHaveValue('07.08.2026');
+});
+
+test('eine „Bis"-Zeit vor der Startzeit heißt über Mitternacht', async ({ page }) => {
+  await mount(page);
+  await page.getByPlaceholder('Titel', { exact: true }).fill('Nachtschicht');
+  await page.getByLabel('Uhrzeit', { exact: true }).fill('20:00');
+  await page.getByLabel('Uhrzeit', { exact: true }).blur();
+  await endTime(page).fill('06:00');
+  await endTime(page).blur();
+
+  // 20:00–06:00 sind 10 Stunden, nicht 0 — früher fiel die Eingabe still weg.
+  await expect(durationField(page), 'Fenster über Mitternacht kam nicht an').toContainText('10 Std');
+  await expect(page.getByText(/nächsten Tag/), 'Hinweis auf den Folgetag fehlt').toBeVisible();
+
+  await page.getByRole('button', { name: 'Termin erstellen' }).click();
+  const ev = await savedEvent(page);
+  expect(ev?.customDurationMinutes, 'Dauer über Mitternacht falsch gespeichert').toBe(600);
+});
+
+test('Ganztag plus Bis-Datum ist der durchgehende Fall', async ({ page }) => {
+  await mount(page);
+  await page.getByPlaceholder('Titel', { exact: true }).fill('Urlaub');
+  await endDateField(page).fill('31.07.2026');
+  await endDateField(page).blur();
+  await durationField(page).click();
+  await page.getByRole('menuitemradio', { name: 'Ganztägig', exact: true }).click();
+
+  // Ganztag sperrt die Uhrzeiten, das Bis-Datum bleibt bedienbar — sonst gäbe
+  // es den durchgehenden Fall (Urlaub, Konferenz) gar nicht.
+  await expect(page.getByLabel('Uhrzeit', { exact: true })).toBeDisabled();
+  await expect(endDateField(page)).toBeEnabled();
+  await expect(page.getByText(/durchgehend über 3 Tage/), 'Ganztag-Spannen-Satz fehlt').toBeVisible();
+
+  await page.getByRole('button', { name: 'Termin erstellen' }).click();
+  const ev = await savedEvent(page);
+  expect(ev?.duration).toBe('allday');
+  expect(ev?.endDate).toBe('2026-07-31');
+});
+
+test('beim Bearbeiten bleibt die Spanne erhalten', async ({ page }) => {
+  await mountExisting(page, {
+    id: 'e1',
+    title: 'Schulung',
+    date: '2026-08-03',
+    endDate: '2026-08-05',
+    startTime: '09:00',
+    duration: 'custom',
+    customDurationMinutes: 480,
+    reminder: 'none',
+    color: 'blue',
+  });
+
+  await expect(endDateField(page), 'Spanne kam beim Bearbeiten nicht an').toHaveValue('05.08.2026');
+  await expect(endTime(page)).toHaveValue('17:00');
+
+  // Nur den Titel anfassen und speichern — die Spanne darf dabei nicht wegfallen.
+  await page.getByPlaceholder('Titel', { exact: true }).fill('Schulung 2');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const ev = await savedEvent(page);
+  expect(ev?.endDate, 'Spanne ging beim Bearbeiten verloren').toBe('2026-08-05');
+});
+
+test('ein durchgehender Termin bleibt durchgehend, wenn man ihn nur öffnet', async ({ page }) => {
+  // Aus dem .ics-Import (5.19): Google meint mit einer Spanne immer
+  // durchgehend. Das Formular bietet den Modus nicht an — es darf ihn aber auch
+  // nicht still in ein Tages-Fenster umdeuten.
+  await mountExisting(page, {
+    id: 'e2',
+    title: 'Konferenz',
+    date: '2026-08-03',
+    endDate: '2026-08-05',
+    spanMode: 'continuous',
+    startTime: '09:00',
+    duration: 'custom',
+    customDurationMinutes: 480,
+    reminder: 'none',
+    color: 'blue',
+  });
+
+  await expect(page.getByText(/Läuft durchgehend über 3 Tage/), 'Durchgehend-Satz fehlt').toBeVisible();
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const ev = await savedEvent(page);
+  expect(ev?.spanMode, 'durchgehend wurde beim Speichern still zum Tages-Fenster').toBe('continuous');
 });
