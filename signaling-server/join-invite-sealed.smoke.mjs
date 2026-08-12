@@ -27,6 +27,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { makeIdentity, online } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-join-invite-sealed.db';
@@ -38,12 +39,22 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1129a: `/join-request` weist jedes Konto unter FSK 12 ohne Verwalter ab. Der
+// Anfragende dieses Tests braucht darum eine echte Identität mit Stufe — die
+// kommt aus der geprüften Hand-Liste (1056c) und wandert beim WS-Login in seine
+// Konto-Zeile. Also VOR dem Server-Start erzeugen.
+const joinerIdent = await makeIdentity();
+const userId = joinerIdent.id;
+
 const childOutput = [];
 let childExit = null;
 function startServer() {
   childExit = null; // frischer Start: alter Merker gilt nicht mehr
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [userId]: 18 }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
@@ -100,6 +111,7 @@ async function deriveDeviceId(jwk) {
 }
 
 let child = startServer();
+let joinerSocket = null;
 let failed = false;
 try {
   await waitForReady();
@@ -109,8 +121,9 @@ try {
   const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const pubJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
   const founderId = await deriveDeviceId(pubJwk);
-  const userId = 'AC-1111-2222-3333-4444-5555-6666';
   const spaceId = 'space-smoke-366u';
+  // Einmal anmelden, damit die Hand-Stufe in die Konto-Zeile wandert (1129a).
+  joinerSocket = await online(TEST_PORT, joinerIdent);
   const JOIN_SEALED = 'enc:pw1:DEADBEEFCAFE';
 
   const a1 = await fetch(`${BASE}/join-request`, {
@@ -171,6 +184,7 @@ try {
   console.error('\n' + err.message);
   for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
+  try { joinerSocket?.close(); } catch {}
   await stopServer(child);
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}

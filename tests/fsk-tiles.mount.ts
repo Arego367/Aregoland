@@ -29,7 +29,16 @@ export async function mountStartScreenSettings(fskLevel: number): Promise<void> 
   );
   const publicKeyJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
   const deviceId = await deriveDeviceIdFromJwk(publicKeyJwk);
-  localStorage.setItem(IDENTITY_KEY, JSON.stringify({ deviceId, publicKeyJwk, createdAt: new Date().toISOString() }));
+  // 1129b: Unter FSK 12 gehört ein Verwalter dazu — die Stufe 0/6 kommt von ihm.
+  // Ohne ihn verschwände die Haus-Kachel auch aus dieser Liste (ein Konto ohne
+  // Verwalter kommt in kein Haus); das ist ein anderer Fall und wird in
+  // `space-join-guardian.spec.ts` geprüft.
+  const guarded = fskLevel < 12
+    ? { is_child: true, guardians: ['AC-FSK-TILES-VERWALTER'] }
+    : {};
+  localStorage.setItem(IDENTITY_KEY, JSON.stringify({
+    deviceId, publicKeyJwk, createdAt: new Date().toISOString(), ...guarded,
+  }));
   localStorage.setItem(FSK_KEY, JSON.stringify({
     level: fskLevel,
     verified: fskLevel > 0,

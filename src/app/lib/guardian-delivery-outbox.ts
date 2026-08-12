@@ -42,6 +42,7 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import {
   contactApprovalSignedData,
   calendarApprovalSignedData,
+  spaceJoinApprovalSignedData,
 } from "@/app/lib/guardian-grant-signing";
 
 const KEY = "aregoland_pending_guardian_deliveries";
@@ -60,6 +61,7 @@ export interface GuardianDeliveryItem {
    *  - Einstellung:   `setting:<kategorie>`  (eine Sprache/FSK-Stufe je Kategorie)
    *  - Kontakt:       `contact:<contactId>`
    *  - Kalender-Abo:  `calendar:<spaceId>`
+   *  - Haus-Beitritt: `spacejoin:<spaceId>` (1129a)
    *  - Kind-Profil:   `childprofile:<childId>` (483l — Name, Avatar, Adressen)
    * Das Kind berechnet denselben Schlüssel für die Quittung.
    */
@@ -208,6 +210,15 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
       item.childId,
       str("space_id"),
       str("timestamp"),
+      str("space_name_encrypted"),
+    );
+  } else if (type === "child_space_join_approved") {
+    signedData = spaceJoinApprovalSignedData(
+      item.childId,
+      str("space_id"),
+      str("gruender_id"),
+      str("timestamp"),
+      str("sealed"),
       str("space_name_encrypted"),
     );
   }
@@ -364,6 +375,10 @@ export function contactDeliveryKey(contactId: string): string {
 }
 export function calendarDeliveryKey(spaceId: string): string {
   return `calendar:${spaceId}`;
+}
+/** 1129a: Schlüssel der Haus-Beitritts-Zustimmung — eine je Haus. */
+export function spaceJoinDeliveryKey(spaceId: string): string {
+  return `spacejoin:${spaceId}`;
 }
 /**
  * 483l: Schlüssel für die Zustellung des vollen Kind-Profils (Name, Avatar,

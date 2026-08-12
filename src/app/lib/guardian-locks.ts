@@ -35,6 +35,7 @@ import {
   isChildSelfDetermined,
   loadChildCallsEnabled,
   CHILD_WORLD_MODE_KEY,
+  CHILD_SPACE_SEARCH_KEY,
 } from "@/app/lib/child-lock";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
@@ -61,7 +62,8 @@ export type GuardianLockCategory =
   | "room_likes"
   | "world"
   | "calls"
-  | "allow_links";
+  | "allow_links"
+  | "space_search";
 
 interface GuardianLockRecord {
   /** Geräte-ID des Verwalters, der zuletzt gesetzt hat. Bleibt auf dem Gerät. */
@@ -133,6 +135,7 @@ const CATEGORIES: readonly GuardianLockCategory[] = [
   "world",
   "calls",
   "allow_links",
+  "space_search",
 ];
 
 function isGuardianLockCategory(value: string): value is GuardianLockCategory {
@@ -152,14 +155,18 @@ const STRUCTURAL: readonly GuardianLockCategory[] = ["allow_links", "room_likes"
 
 /**
  * Kategorien, bei denen ALLEIN der gespeicherte Wert zählt — der Merker genügt
- * nicht. Bisher nur `quiet_hours`: der Verwalter kann eine LEERE bzw.
- * abgeschaltete Ruhezeiten-Vorgabe zustellen. Die schränkt nichts ein, also darf
- * auch nichts behaupten, er habe Ruhezeiten festgelegt — sonst stünde der
- * Hinweis über dem eigenen Ruhezeiten-Editor des Kindes, ohne dass es eine
- * Verwalter-Ruhezeit gäbe. Bei allen anderen Kategorien ist jeder zugestellte
- * Wert eine echte Vorgabe (auch „an" oder „normal").
+ * nicht. Zwei Fälle, beide aus demselben Grund: der zugestellte Wert kann der
+ * NORMALZUSTAND sein und schränkt dann nichts ein.
+ *  - `quiet_hours`: eine leere bzw. abgeschaltete Ruhezeiten-Vorgabe. Sonst
+ *    stünde der Hinweis über dem eigenen Ruhezeiten-Editor des Kindes, ohne dass
+ *    es eine Verwalter-Ruhezeit gäbe.
+ *  - `space_search` (1129b): Default AN. Stellt der Verwalter die Haus-Suche
+ *    wieder AN, ist das genau der Normalzustand — ein Hinweis behauptete dann,
+ *    das Kind dürfe etwas nicht.
+ * Bei allen anderen Kategorien ist jeder zugestellte Wert eine echte Vorgabe
+ * (auch „an" oder „normal").
  */
-const VALUE_ONLY: readonly GuardianLockCategory[] = ["quiet_hours"];
+const VALUE_ONLY: readonly GuardianLockCategory[] = ["quiet_hours", "space_search"];
 
 /**
  * Liegt für diese Kategorie ein vom Verwalter gesetzter Wert im Speicher?
@@ -183,6 +190,11 @@ function hasGuardianValue(kategorie: GuardianLockCategory): boolean {
         return localStorage.getItem(CHILD_WORLD_MODE_KEY) !== null;
       case "calls":
         return loadChildCallsEnabled() !== undefined;
+      case "space_search":
+        // 1129b: Default AN — nur ein ausdrückliches "false" ist eine Vorgabe.
+        // Ein gespeichertes "true" ist der Normalzustand und darf keinen Hinweis
+        // erzeugen, das Kind dürfe etwas nicht.
+        return localStorage.getItem(CHILD_SPACE_SEARCH_KEY) === "false";
       default:
         return false;
     }

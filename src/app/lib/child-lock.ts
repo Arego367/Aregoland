@@ -34,6 +34,14 @@ export const CHILD_ROOM_LIKES_KEY = "aregoland_child_room_likes";
 /** Verwalter-Welt-Hebel fürs FSK-0/6-Kind (694): "on" | "limited" | "off". */
 export const CHILD_WORLD_MODE_KEY = "aregoland_child_world_mode";
 /**
+ * Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (1129b). "false" = der
+ * Verwalter hat die Haus-Suche abgeschaltet. Default AN — anders als
+ * {@link CHILD_ALLOW_LINKS_KEY}, das ab Werk zu ist. Geschrieben ausschließlich
+ * von `applyGuardianSetting('space_search')`; gelesen von
+ * {@link isChildSpaceSearchOff}.
+ */
+export const CHILD_SPACE_SEARCH_KEY = "aregoland_child_space_search";
+/**
  * Verwalter-Freigabe „Links erlauben" fürs FSK-0/6-Kind (838). "true" = der
  * Verwalter erlaubt dem Kind das Öffnen von Links; sonst werden Links als reiner
  * Text gezeigt. Geschrieben ausschließlich von `applyGuardianSetting('allow_links')`;
@@ -293,6 +301,34 @@ export function loadChildWorldMode(): ChildWorldMode {
 /** True, wenn der Verwalter die Welt fürs Kind ganz abgeschaltet hat (694). */
 export function isChildWorldOff(): boolean {
   return loadChildWorldMode() === "off";
+}
+
+/**
+ * 1129b (Aras) — Der Verwalter kann seinem Kind die Haus-Suche abschalten:
+ * „Für Verwalter das erlauben es zu finden oder nicht, also Schalter für sein
+ * Kind, aber Inhalt bleibt wie überall gleich."
+ *
+ * Nur AN oder AUS. Es gibt bewusst keine kuratierte Kinder-Auswahl — WAS das
+ * Kind findet, entscheidet allein der Stufenfilter am Server (1057c), und der
+ * steht schon. Default AN: die Stufe filtert bereits, und beitreten kann das
+ * Kind ohnehin nicht allein (1129a).
+ *
+ * **Das ist Anzeige, kein Schutzversprechen** (S7). Der Schutz sitzt im
+ * Stufenfilter und in der Beitritts-Zustimmung — dieser Schalter räumt nur die
+ * Suche vom Bildschirm. Er darf darum nirgends als Sicherheits-Zusage auftreten.
+ *
+ * Wie jeder Verwalter-Hebel verschwindet er ab FSK 12 ({@link isChildSelfDetermined}),
+ * ohne den gespeicherten Wert zu löschen — gleiches Muster wie
+ * {@link loadChildWorldMode}. Für Nicht-Kind-Konten nie an.
+ */
+export function isChildSpaceSearchOff(): boolean {
+  if (!isChildAccount()) return false;
+  if (isChildSelfDetermined()) return false;
+  try {
+    return localStorage.getItem(CHILD_SPACE_SEARCH_KEY) === "false";
+  } catch {
+    return false; // Default AN — ein Speicher-Fehler nimmt dem Kind die Suche nicht
+  }
 }
 
 /**

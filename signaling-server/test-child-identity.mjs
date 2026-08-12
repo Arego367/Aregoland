@@ -493,6 +493,27 @@ export async function signApproveCalendarSub(guardianIdentity, childId, spaceId)
   };
 }
 
+// 1129a: Signiert POST /child-settings/approve-space-join — der Verwalter lässt
+// sein Kind (< FSK 12) in ein Haus. Spiegelbild von `spaceJoinApprovalSignedData`
+// in `src/app/lib/guardian-grant-signing.ts`: Haus, Gründer UND der für den
+// Gründer verschlossene Namens-Blob des Kindes hängen mit in der Signatur.
+export async function signApproveSpaceJoin(guardianIdentity, childId, spaceId, gruenderId, sealed = '') {
+  const timestamp = new Date().toISOString();
+  const data = childId + 'approve_space_join' + spaceId + gruenderId + timestamp + sealed + '';
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
+  return {
+    parent_id: guardianIdentity.id,
+    child_id: childId,
+    space_id: spaceId,
+    gruender_id: gruenderId,
+    sealed,
+    space_name_encrypted: '',
+    parent_public_key_jwk: guardianIdentity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+}
+
 // 987f: Signiert den Query-String für GET /child-settings/export/:child_id.
 // Spiegelbild des Clients (FamilyTab „DSGVO-Datenexport" bzw. gdpr-export.ts):
 // Signatur über `<child_id>export<ts>`.

@@ -54,6 +54,15 @@ async function openAppWithFsk(page: Page, level: number): Promise<void> {
       verifiedAt: new Date().toISOString(),
       method: lvl >= 12 ? 'eudi' : 'parent',
     });
+    // 1129b: Unter FSK 12 gehört ein Verwalter dazu — die Stufe 0/6 KOMMT von
+    // ihm (`method: 'parent'`). Ohne ihn wäre das Konto in einem Zustand, den
+    // es real nicht gibt, und die Haus-Kachel verschwände (ein Konto ohne
+    // Verwalter kommt in kein Haus). Geprüft wird dieser Fall in
+    // `space-join-guardian.spec.ts`; hier geht es um die Stufen-Kacheln.
+    if (lvl < 12) {
+      const { setKindStatus } = await import('/src/app/auth/identity.ts');
+      setKindStatus('AC-FSK-TILES-VERWALTER');
+    }
   }, level);
   await page.goto('/');
   await page.waitForSelector('[data-testid="dashboard-tile-menschen"]', { state: 'visible' });

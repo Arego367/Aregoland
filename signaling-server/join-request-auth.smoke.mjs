@@ -84,6 +84,14 @@ async function generateIdentity() {
 }
 
 async function run() {
+  // 1129a: Der Anfragende braucht eine echte Identität mit Stufe — unter FSK 12
+  // weist `/join-request` jeden ab, der keinen Verwalter hat. Die Stufe kommt aus
+  // der geprüften Hand-Liste (1056c) und greift beim WS-Login, also müssen die
+  // Identitäten VOR dem Server-Start feststehen.
+  const founder = await generateIdentity();   // Gründer des Raums
+  const mallory = await generateIdentity();   // Angreifer ohne Gründer-Schlüssel
+  const joinerIdent = await generateIdentity(); // anfragender Nutzer
+  const joiner = joinerIdent.deviceId;
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env,
@@ -91,6 +99,7 @@ async function run() {
       PORT: TEST_PORT,
       NODE_ENV: 'test',
       S3_BUCKET: '',
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18, [joiner]: 18 }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -119,15 +128,16 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const founder = await generateIdentity();   // Gründer des Raums
-    const mallory = await generateIdentity();    // Angreifer ohne Gründer-Schlüssel
-    const joiner = 'AC-SMOKE-JOINER';            // anfragender Nutzer (offline)
     const spaceId = 'space-smoke-185e';
 
     // 374: signierte HTTP-Anfragen prüft der Server gegen den live im WS-Login
     // bewiesenen Schlüssel. Der Gründer signiert list/respond → online bringen,
     // Socket offen halten. Mallory bleibt offline (Negativfälle).
     sockets.push(await online(TEST_PORT, { id: founder.deviceId, jwk: founder.publicKeyJwk, priv: founder.privateKey }));
+    // 1129a: Der Anfragende muss sich einmal anmelden, damit seine Stufe aus der
+    // Hand-Liste in seine Konto-Zeile wandert — sonst steht er auf 0 und die
+    // Beitrittsanfrage prallt an der Verwalter-Grenze ab.
+    sockets.push(await online(TEST_PORT, { id: joiner, jwk: joinerIdent.publicKeyJwk, priv: joinerIdent.privateKey }));
 
     // Eine echte Beitrittsanfrage anlegen (kein Auth nötig — das ist Phase 1).
     await check('setup: Beitrittsanfrage stellen → 200', async () => {

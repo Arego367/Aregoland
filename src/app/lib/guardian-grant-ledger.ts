@@ -62,6 +62,16 @@ export function calendarGrantSubject(spaceId: string): string {
   return `calendar:${spaceId}`;
 }
 
+/**
+ * Merker-Subjekt einer vom Verwalter zugestimmten Haus-Beitrittsanfrage (1129a).
+ * Eigenes Subjekt trotz gleicher Haus-ID wie {@link calendarGrantSubject} — sonst
+ * blockierten sich Kalender-Freigabe und Beitritts-Zustimmung desselben Hauses
+ * gegenseitig über den High-Water-Merker.
+ */
+export function spaceJoinGrantSubject(spaceId: string): string {
+  return `spacejoin:${spaceId}`;
+}
+
 function load(): GrantLedger {
   try {
     const raw = localStorage.getItem(GUARDIAN_GRANT_LEDGER_KEY);

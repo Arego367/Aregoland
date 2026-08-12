@@ -55,6 +55,7 @@
  *  POST /child-settings/update          → Verwalter ändert Kind-Einstellung (ECDSA-signiert)
  *  POST /child-settings/account-anchor  → Verwalter holt den Konto-Anker seines Kindes (< FSK 12, ECDSA-signiert)
  *  POST /child-settings/approve-contact → Verwalter genehmigt fremden Kontakt für Kind (ECDSA-signiert)
+ *  POST /child-settings/approve-space-join → Verwalter lässt sein Kind (< FSK 12) in ein Haus (ECDSA-signiert)
  *  GET  /child-settings/audit/:child_id  → Audit-Log abrufen (Verwalter + Kind ab FSK 12)
  *  POST /child-settings/remove-guardian → Kind ab FSK 12 entfernt einen Verwalter (987h)
  *  (483h: GET /child-settings/pending entfernt — kein Server-Offline-Puffer mehr;
@@ -7892,6 +7893,69 @@ function spaceFskDenial(deviceId, spaceId) {
 }
 
 /**
+ * 1129a — Die Zwölfer-Grenze beim BEITRETEN (Aras 1104t, Katalog „Haus"):
+ * „FSK 0/6 dürfen nur nicht eigenständig beitreten, das muss dann Verwalter/
+ * Elternteil entscheiden. Ab FSK 12 nicht mehr, der kann alles selber."
+ *
+ * Das FINDEN bleibt unangetastet — dort filtert die Stufe (1057c) und sonst
+ * nichts. Die Grenze liegt beim Beitreten, weil erst das einen Raum voller
+ * Fremder öffnet; es ist dieselbe Grenze, die der Kind-Hardlock bei Menschen
+ * schon zieht (437i).
+ *
+ * Die Stufe kommt wie überall aus dem Anker (`getAccountFsk`), nie aus dem
+ * Aufruf. Zwei Ausgänge unter 12:
+ *  - **mit Verwalter** → `join_needs_guardian`: Der eigene Weg ist zu, der über
+ *    den Verwalter offen (`POST /child-settings/approve-space-join`).
+ *  - **ohne Verwalter** → `join_no_guardian`: Es gibt niemanden, der zustimmen
+ *    könnte, also gar kein Beitritt. Die App versteckt das Haus für so ein Konto
+ *    ganz (1129b) — ein Weg, der nie zu etwas führt, ist keine Höflichkeit.
+ *
+ * Fail-closed: ein Konto ohne `user_auth`-Zeile zählt als 0 und fällt damit in
+ * den zweiten Ausgang (S10 — keine Antwort ist ein Nein).
+ */
+function spaceJoinGuardianDenial(deviceId) {
+  if (getAccountFsk(deviceId) >= SELF_DETERMINATION_FSK) return null;
+  // 1046: Verwalter kontoweit lesen — ein Kind-Zweitgerät ohne eigene
+  // Verwalter-Spalte gilt sonst fälschlich als verwalterlos.
+  const { guardians } = getAccountGuardians(deviceId);
+  return guardians.length
+    ? { error: 'join_needs_guardian' }
+    : { error: 'join_no_guardian' };
+}
+
+/**
+ * 1129a — Die EINE Stelle, die eine Beitrittsanfrage anlegt und den Gründer
+ * weckt. Zwei Wege münden hier: der eigene (`POST /join-request`, ab FSK 12) und
+ * der über den Verwalter (`POST /child-settings/approve-space-join`, darunter).
+ * Beide erzeugen exakt dieselbe Zeile — der Gründer sieht keinen Unterschied und
+ * erfährt insbesondere NICHT, dass hier ein Verwalter zugestimmt hat (das wäre
+ * eine Alters-Auskunft über einen Dritten, R4).
+ *
+ * Klartext-Name serverseitig ERZWUNGEN leer (Regel „Server nur Ciphertext",
+ * 366u): aktuelle Clients schicken `user_name` ohnehin leer und sealen den Namen
+ * für den Gründer; ein Alt-/Fremd-Client kann den Klartext-Pfad nicht mehr
+ * befüllen. Die Spalte bleibt nur fürs Schema (Alt-Deployments).
+ */
+function recordJoinRequest({ userId, spaceId, gruenderId, sealed }) {
+  const now = new Date().toISOString();
+  db.run(`
+    INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed)
+    VALUES (?, '', ?, ?, 'pending', ?, ?)
+  `, [userId, spaceId, gruenderId, now, sealed ?? null]);
+
+  // Wenn Gründer online → sofort per WebSocket benachrichtigen
+  const founderSockets = onlineUsers.get(gruenderId);
+  if (!founderSockets) return;
+  const notify = JSON.stringify({
+    type: 'join_request', user_id: userId, user_name: '', space_id: spaceId,
+    ...(sealed ? { sealed } : {}),
+  });
+  for (const ws of founderSockets) {
+    if (ws.readyState === 1) ws.send(notify);
+  }
+}
+
+/**
  * Aufgabe 36: Eine FSK-Hochstufung auf alle Geräte desselben Kontos verteilen.
  *  - jede nicht-abgespaltene verknüpfte user_auth-Zeile auf newFsk anheben (nur hoch),
  *  - allen gerade online verknüpften Geräten einen `account_fsk_synced`-Push schicken,
@@ -10983,6 +11047,20 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify(joinDenial));
           return;
         }
+        // 1129a: Unter FSK 12 gibt es diesen Weg nicht. Der Beitritt eines Kindes
+        // entsteht dann AUSSCHLIESSLICH über den signierten Verwalter-Weg
+        // (`POST /child-settings/approve-space-join`) — hier ist schlicht zu, es
+        // gibt kein Erlaubnis-Papier, das man mitschicken und damit fälschen
+        // könnte. Wie bei der Stufe oben wird der Body-Absender UND (falls
+        // ausgewiesen) die Sitzungs-Identität geprüft: sonst käme ein Kind
+        // durch, indem es eine fremde ID in `user_id` schreibt.
+        const guardianDenial = spaceJoinGuardianDenial(user_id)
+          || (joinSession?.authOwner ? spaceJoinGuardianDenial(joinSession.deviceId) : null);
+        if (guardianDenial) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(guardianDenial));
+          return;
+        }
       }
 
       // Aufgabe 1208: Permanent-Bann verhindert Beitrittsanfragen für diesen
@@ -10993,24 +11071,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'space_banned', space_id }));
         return;
       }
-      const now = new Date().toISOString();
-      // Klartext-Name serverseitig ERZWUNGEN leer (Regel „Server nur Ciphertext",
-      // 366u): aktuelle Clients schicken user_name ohnehin leer und sealen den
-      // Namen für den Gründer; ein Alt-/Fremd-Client kann den Klartext-Pfad
-      // nicht mehr befüllen. Die Spalte bleibt nur fürs Schema (Alt-Deployments).
-      db.run(`
-        INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed)
-        VALUES (?, '', ?, ?, 'pending', ?, ?)
-      `, [user_id, space_id, gruender_id, now, joinSealed]);
-
-      // Wenn Gründer online → sofort per WebSocket benachrichtigen
-      const founderSockets = onlineUsers.get(gruender_id);
-      if (founderSockets) {
-        const notify = JSON.stringify({ type: 'join_request', user_id, user_name: '', space_id, ...(joinSealed ? { sealed: joinSealed } : {}) });
-        for (const ws of founderSockets) {
-          if (ws.readyState === 1) ws.send(notify);
-        }
-      }
+      recordJoinRequest({ userId: user_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed });
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -16019,6 +16080,177 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── POST /child-settings/approve-space-join — Verwalter lässt sein Kind in ein Haus (1129a) ──
+  //
+  // Der EINZIGE Weg, auf dem ein Konto unter FSK 12 in ein Haus kommt
+  // (`spaceJoinGuardianDenial` schließt `POST /join-request` für diese Konten).
+  // Ablauf wie beim Kalender-Abo (154q), gleiche Bauform an derselben Stelle:
+  //   1. Kind drückt „Beitreten" → verschlossene Bitte an die Verwalter-Geräte
+  //      (`guardian_relay`, t: 'space_join_request') — der Server sieht nur einen
+  //      Umschlag.
+  //   2. Verwalter drückt in „Familie" auf Annehmen → signierter POST hierher.
+  //   3. Server prüft und legt die Beitrittsanfrage an — dieselbe Zeile, die das
+  //      Kind ab 12 selbst erzeugt (`recordJoinRequest`). Der Gründer entscheidet
+  //      danach wie immer; die Zustimmung des Verwalters ersetzt sie nicht.
+  //   4. Das Kind bekommt die signierte Zusage gepusht, damit sein Bildschirm von
+  //      „warte auf Verwalter" auf „Anfrage gestellt" umspringt.
+  // „Ablehnen" läuft rein lokal auf dem Verwalter-Gerät (kein Endpunkt — die
+  // Bitte wird nur aus seiner Inbox entfernt, es entsteht nirgends etwas).
+  //
+  // Der Verwalter kann sein Kind NICHT über dessen Stufe heben: die Haus-Stufe
+  // wird gegen das KIND geprüft (`spaceFskDenial(child_id, …)`), nicht gegen den
+  // Verwalter. Ein Haus über der Stufe des Kindes bleibt zu, auch mit Zustimmung.
+  if (req.method === 'POST' && req.url === '/child-settings/approve-space-join') {
+    try {
+      // Größere Schranke als der Standard (8192): dieser Aufruf trägt ZWEI
+      // Ciphertexte (den Namens-Blob fürs Haus und den Haus-Namen fürs Kind) plus
+      // den Verwalter-Schlüssel und dessen Unterschrift. Mit dem Standard-Deckel
+      // fiele der Aufruf am Rand still auf `400` — und niemand sähe, warum.
+      const body = await readBody(req, 32768);
+      const { parent_id, child_id, space_id, gruender_id, sealed, space_name_encrypted, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
+      if (!parent_id || !child_id || !space_id || !gruender_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'parent_id, child_id, space_id, gruender_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // 366u: der verschlüsselte Namens-/Kennungs-Blob des KINDES für den Gründer.
+      // Der Verwalter reicht ihn nur durch — lesen kann ihn allein der Gründer.
+      const joinSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
+      // Timestamp-Validierung (max 5 Min alt). Der Verwalter ist beim Zustimmen
+      // live am Gerät, darum dasselbe enge Fenster wie bei den anderen Freigaben.
+      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (tsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // ECDSA-Signaturverifikation des Verwalters. Haus, Gründer UND der
+      // durchgereichte Blob hängen mit im signierten String (child + Art + space
+      // + gruender + Zeit + Blob + Raum-Name-Ciphertext) — der Server kann also
+      // weder das Haus austauschen noch dem Gründer einen fremden Namens-Blob
+      // unterschieben. Leere Ciphertexte ('') zählen mit.
+      const dataToVerify = child_id + 'approve_space_join' + space_id + gruender_id + timestamp + (joinSealed ?? '') + (space_name_encrypted ?? '');
+      // 467: Der self-zertifizierende Public-Key darf mitreisen (wie bei den
+      // anderen Freigaben) — sonst scheitert die Prüfung, sobald der Verwalter
+      // gerade keine offene WS-Sitzung hat.
+      const parentKey = (parent_public_key_jwk && typeof parent_public_key_jwk === 'object') ? parent_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(parent_id, signature, dataToVerify, parentKey))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Aufgabe 593a: Ein Haus-Beitritt fürs Kind ist eine Verwalter-Aktion — das
+      // ausführende Gerät muss EUDI-bestätigt sein (wie die Kontakt-Freigabe).
+      if (!isDeviceEudiVerified(parent_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
+        return;
+      }
+      // Verwalter-Berechtigung prüfen — parent_id muss Verwalter des Kind-KONTOS
+      // sein (1046: kontoweit gelesen, nicht nur auf der Zeile dieses Geräts).
+      const childRows = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [child_id]);
+      if (!childRows.length || !childRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_found' }));
+        return;
+      }
+      const { v1, v2 } = getAccountGuardians(child_id);
+      if (!isGuardianMatch(parent_id, v1, v2)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian' }));
+        return;
+      }
+      // Ab FSK 12 entscheidet das Kind selbst, welchem Haus es beitritt — gleiche
+      // Stelle im Ablauf und gleiche Bauform wie bei Kontakt und Kalender. Es
+      // braucht diesen Weg dann auch nicht mehr: `/join-request` steht ihm offen.
+      if (isChildSelfDetermined(child_id)) {
+        denyChildSelfDetermined(res, 'Ab FSK 12 entscheidet das Kind selbst, welchem Haus es beitritt — keine Verwalter-Freigabe.');
+        return;
+      }
+      // 1168 Sub c: gesperrtes Haus nimmt keine neuen Beitritte an — dieselbe
+      // Prüfung wie in `/join-request`, sonst wäre der Verwalter-Weg die Lücke.
+      const approveSub = loadSpaceSubscription(space_id);
+      if (approveSub) {
+        const effective = computePayStatusFromExpiry(approveSub.pay_status, approveSub.paid_until);
+        if (effective === 'suspended' || effective === 'deleted_pending') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'space_suspended' }));
+          return;
+        }
+      }
+      // 1057c: Die Stufe des KINDES gegen die des Hauses — die Zustimmung des
+      // Verwalters hebt sie nicht auf (R1; nach G1 schlägt Recht das Produkt).
+      const approveFskDenial = spaceFskDenial(child_id, space_id);
+      if (approveFskDenial) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(approveFskDenial));
+        return;
+      }
+      // Aufgabe 1208: Permanent-Bann gilt auch hier — sonst holte der Verwalter
+      // sein Kind an einem Bann vorbei zurück ins Haus.
+      if (findActiveSpaceBan(space_id, child_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_banned', space_id }));
+        return;
+      }
+      // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
+      const rateCheck = checkGuardianRateLimit(parent_id, 'space_join_approval');
+      if (!rateCheck.allowed) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: rateCheck.reason }));
+        return;
+      }
+      // Audit-Log — 368g (Weg A): nur ART + DATUM, KEIN welches-Haus. Die
+      // space_id darf nicht in den Server-Verlauf, sonst hielte der Server die
+      // Verknüpfung Kind<->konkretes-Haus. Der ausführliche Verlauf („Haus X
+      // freigegeben") lebt lokal beim Verwalter-Gerät.
+      const now = new Date().toISOString();
+      db.run(
+        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
+        [parent_id, child_id, 'approve_space_join', 'space_join_approval', now]
+      );
+      const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
+      // Die eigentliche Beitrittsanfrage — identisch zu der, die ein Konto ab
+      // FSK 12 selbst erzeugt.
+      recordJoinRequest({ userId: child_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed });
+      // Zustellung ans Kind: nur Live-WS (kein Server-Puffer, 483h). Die
+      // Verwalter-Signatur wird durchgereicht; das Kind prüft sie gegen den
+      // Public-Key seines Verwalters, bevor es seinen Bildschirm umstellt — der
+      // offene Inbox-Relay authentifiziert den Absender nicht.
+      // 368c: Der Haus-Name ist Klartext-Inhalt, der den Server nichts angeht —
+      // er läuft nur als PWCv1-Ciphertext (`space_name_encrypted`, vom Verwalter
+      // gegen den Identitäts-Key des Kindes verschlüsselt).
+      const notify = JSON.stringify({
+        type: 'child_space_join_approved',
+        parent_id,
+        child_id,
+        space_id,
+        gruender_id,
+        sealed: joinSealed ?? '',
+        space_name_encrypted: space_name_encrypted ?? '',
+        parent_public_key_jwk: parent_public_key_jwk ?? null,
+        signature,
+        timestamp,
+      });
+      let delivered = false;
+      const kindSockets = onlineUsers.get(child_id);
+      if (kindSockets) {
+        for (const ws of kindSockets) {
+          if (ws.readyState === 1) { ws.send(notify); delivered = true; }
+        }
+      }
+      // 483h: Ist das Kind offline, hält das VERWALTER-Gerät die Zusage lokal
+      // (guardian-delivery-outbox) und stellt sie per Hold-und-Pull erneut zu.
+      // Die Beitrittsanfrage steht davon unabhängig schon — sie hängt nicht
+      // daran, dass das Kind die Zusage sieht.
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   // ── GET /child-settings/audit/:child_id — Audit-Log abrufen ─────────────────
   const auditMatch = req.method === 'GET' && req.url?.match(/^\/child-settings\/audit\/([^?]+)/);
   if (auditMatch) {
@@ -20634,7 +20866,8 @@ wss.on('connection', (ws, req) => {
     // ── Kind→Verwalter-Bridge: verschlossener Umschlag (812) ─────────────────
     // Ein Kind-Gerät meldet seinen Verwaltern etwas: eine fremde Kontaktanfrage an
     // ein gelocktes Kind (302), seine eigene Entscheidung darüber (343d), ein
-    // Kalender-Abo bzw. den Wunsch danach (154l/154q) oder eine angebundene eigene
+    // Kalender-Abo bzw. den Wunsch danach (154l/154q), die Bitte um Zustimmung zu
+    // einem Haus-Beitritt (1129a) oder eine angebundene eigene
     // Cloud (590b). Bis 812 waren das FÜNF Wire-Typen, und wir lasen ihren Inhalt im
     // Klartext mit — Name des Fremden, bis zu 80 Zeichen echter Nachrichten-Text,
     // Raum-Name. Wir haben ihn sogar selbst gekürzt.

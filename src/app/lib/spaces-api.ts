@@ -559,6 +559,50 @@ function stripJoinMeta(d: { user_id: string; user_name: string; space_id: string
   return { user_id: d.user_id, user_name: d.user_name, space_id: d.space_id, gruender_id: d.gruender_id };
 }
 
+/**
+ * Der für den Gründer verschlossene Namens-/Kennungs-Blob einer Beitrittsanfrage
+ * (`enc:pw1:`). Herausgelöst aus {@link sendJoinRequest}, weil ihn seit 1129a ein
+ * zweiter Weg braucht: Ein Kind unter FSK 12 stellt die Anfrage nicht selbst —
+ * sein Verwalter tut es (`/child-settings/approve-space-join`) und reicht diesen
+ * Blob unverändert durch. Er wird also auf dem KIND-Gerät gebaut (nur dort liegen
+ * Name und AL-ID), reist verschlossen über den Verwalter und ist am Ende allein
+ * für den Gründer lesbar.
+ *
+ * 415: Name + Art + Prüfgrad gemeinsam sealen. `displayName` bleibt als Schlüssel
+ * erhalten (Rückwärts-Kompat: Alt-Gründer lesen ihn weiter).
+ * 1101a: Die eigene AL-ID gehört in den Blob, auch wenn gar kein Name mitreist.
+ * Sie ist kein Name, sondern die Kennung, die der Gründer in der Anfrage-Liste
+ * sieht — vorher stand dort die rohe Geräte-ID.
+ *
+ * Leerer String, wenn nichts zu sealen ist oder der Schlüssel des Gründers noch
+ * nicht gelernt wurde — der Gründer holt den Namen dann über `/directory/name`.
+ */
+export async function buildJoinSealed(data: {
+  user_name: string;
+  gruender_id: string;
+  name_kind?: 'none' | 'displayName' | 'fullName';
+  name_verification?: 'self' | 'eudi';
+}): Promise<string> {
+  const kind = data.name_kind ?? 'displayName';
+  const verification = data.name_verification ?? 'self';
+  const ownAlId = loadAlId();
+  const sealName = kind !== 'none' && !!data.user_name;
+  if (!sealName && !ownAlId) return '';
+  const founderPubkey = getLearnedIdentityKey(data.gruender_id);
+  if (!founderPubkey) return '';
+  try {
+    return await encryptStringForRecipient(
+      data.gruender_id, founderPubkey,
+      JSON.stringify({
+        ...(sealName ? { displayName: data.user_name, name_kind: kind, name_verification: verification } : {}),
+        ...(ownAlId ? { al_id: ownAlId } : {}),
+      }),
+    );
+  } catch {
+    return ''; // Sealen fehlgeschlagen → namenlos; der Gründer holt den Namen via /directory/name.
+  }
+}
+
 export async function sendJoinRequest(data: {
   user_id: string;
   user_name: string;
@@ -576,35 +620,10 @@ export async function sendJoinRequest(data: {
     // 1097: In ein geschlossenes Haus tritt niemand mehr ein. Greift auch, wenn
     // jemand einen alten Einladungs-Code oder QR einlöst, der noch herumliegt.
     if (isSpaceDead(data.space_id)) return false;
-    const kind = data.name_kind ?? 'displayName';
-    const verification = data.name_verification ?? 'self';
     // Namenlos als Basis — der Name reist nie im Server-Klartext. Bei
     // Anforderung 'none' bleibt es dabei (der Gründer wollte keinen Namen).
-    let body = JSON.stringify({ ...stripJoinMeta(data), user_name: '' });
-    // 1101a: Die eigene AL-ID gehört in den Blob, auch wenn gar kein Name
-    // mitreist. Sie ist kein Name, sondern die Kennung, die der Gründer in der
-    // Anfrage-Liste sieht — vorher stand dort die rohe Geräte-ID. Sie wird
-    // darum unabhängig von `name_kind` gesealt; bei 'none' bekommt der Gründer
-    // die Kennung ohne Namen, genau wie bisher (nur eben die richtige).
-    const ownAlId = loadAlId();
-    const sealName = kind !== 'none' && !!data.user_name;
-    const founderPubkey = (sealName || ownAlId) ? getLearnedIdentityKey(data.gruender_id) : null;
-    if (founderPubkey) {
-      try {
-        // 415: Name + Art + Prüfgrad gemeinsam sealen. `displayName` bleibt als
-        // Schlüssel erhalten (Rückwärts-Kompat: Alt-Gründer lesen ihn weiter).
-        const sealed = await encryptStringForRecipient(
-          data.gruender_id, founderPubkey,
-          JSON.stringify({
-            ...(sealName ? { displayName: data.user_name, name_kind: kind, name_verification: verification } : {}),
-            ...(ownAlId ? { al_id: ownAlId } : {}),
-          }),
-        );
-        body = JSON.stringify({ ...stripJoinMeta(data), user_name: '', sealed });
-      } catch {
-        /* Sealen fehlgeschlagen → namenlos; der Gründer holt den Namen via /directory/name. */
-      }
-    }
+    const sealed = await buildJoinSealed(data);
+    const body = JSON.stringify({ ...stripJoinMeta(data), user_name: '', ...(sealed ? { sealed } : {}) });
     // 1057c: Der Server weist eine Beitrittsanfrage ab, wenn die Stufe des
     // Anfragenden die des Hauses nicht erreicht. Er prüft die `user_id` aus dem
     // Body und — wenn ein Ausweis vorliegt — zusätzlich die Token-Identität, damit

@@ -9,7 +9,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { addPendingChildRequest, addPendingChildCalendarRequest } from "@/app/lib/parent-inbox";
+import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
@@ -32,12 +32,15 @@ import {
   settingDeliveryKey,
   contactDeliveryKey,
   calendarDeliveryKey,
+  spaceJoinDeliveryKey,
   childProfileDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
-import { contactApprovalSignedData, calendarApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { signalingWsUrl } from "@/app/lib/server-base";
-import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject } from "@/app/lib/guardian-grant-ledger";
+import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject } from "@/app/lib/guardian-grant-ledger";
+import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
+import { savePendingRequest } from "@/app/lib/spaces-api";
 
 /**
  * 297 / 374c / 467: Holt den Public-Key eines Verwalters für die Signaturprüfung.
@@ -143,6 +146,8 @@ export interface ChildActionHandlers {
   handleChildCloudService: (msg: any) => void;
   handleChildCalendarSubscriptionRequest: (msg: any) => void;
   handleChildCalendarSubApproved: (msg: any) => Promise<void>;
+  handleChildSpaceJoinRequest: (msg: any) => void;
+  handleChildSpaceJoinApproved: (msg: any) => Promise<void>;
 }
 
 /**
@@ -1037,6 +1042,32 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     );
   };
 
+  // Verwalter: FSK-<12-Kind bittet darum, einem Haus beizutreten (1129a —
+  // Aras 1104t: „FSK 0/6 dürfen nur nicht eigenständig beitreten"). Die Bitte
+  // landet in der Verwalter-Inbox (FamilyTab); der Verwalter stimmt zu oder
+  // verwirft sie.
+  //
+  // Echtheit: wie bei child_stranger_request authentifiziert der Inbox-Relay den
+  // Absender nicht. Wir nehmen nur Bitten für EIGENE verknüpfte Kinder an
+  // (isMyChild). Ein durchgereichter Fake bleibt harmlos — er erzeugt höchstens
+  // einen ablehnbaren Inbox-Eintrag; eine Beitrittsanfrage entsteht erst über den
+  // separat signierten Zustimmungs-Pfad (approve-space-join), und dort prüft der
+  // Server Verwalter-Beziehung, Alter und Haus-Stufe noch einmal selbst.
+  const handleChildSpaceJoinRequest: ChildActionHandlers['handleChildSpaceJoinRequest'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+    const gruenderId = typeof msg.gruender_id === 'string' ? msg.gruender_id : '';
+    if (!childId || !spaceId || !gruenderId || !isMyChild(childId)) return;
+    const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
+    const sealed = typeof msg.sealed === 'string' ? msg.sealed : '';
+    addPendingChildSpaceJoinRequest({ childId, spaceId, spaceName, gruenderId, sealed });
+    showFlashToast(
+      `${getChildDisplayName(childId)} möchte einem Haus beitreten — in „Familie" prüfen.`,
+      'orange',
+      { durationMs: 5000 },
+    );
+  };
+
   // Verwalter: verschlossene Kind→Verwalter-Bridge öffnen (812). Bis 812 kamen die
   // Meldungen eines Kind-Geräts als fünf Klartext-Nachrichten durch den Server; jetzt
   // liegen sie in einem für unser Gerät verschlossenen Umschlag, und erst der
@@ -1069,6 +1100,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         case 'child_calendar_subscription': handleChildCalendarSubscription(payload); break;
         case 'child_cloud_service_added': handleChildCloudService(payload); break;
         case 'calendar_subscription_request': handleChildCalendarSubscriptionRequest(payload); break;
+        case 'space_join_request': handleChildSpaceJoinRequest(payload); break;
         default: break;
       }
     })();
@@ -1156,6 +1188,91 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
+  // Kind: Verwalter hat dem Haus-Beitritt zugestimmt (1129a). Hier landet der
+  // Live-WS-Push (`child_space_join_approved`) ebenso wie dasselbe Paket aus der
+  // Hold-und-Pull-Outbox des Verwalter-Geräts (483h: kein Server-Offline-Puffer).
+  //
+  // **Diese Nachricht schaltet nichts frei** — die Beitrittsanfrage hat der
+  // Server beim Zustimmen längst angelegt (`recordJoinRequest`). Sie stellt nur
+  // den Bildschirm des Kindes von „warte auf deinen Verwalter" auf „Anfrage
+  // gestellt" um. Deshalb ist eine gefälschte Nachricht hier harmlos: sie erzeugt
+  // höchstens eine Anzeige, hinter der beim Gründer nichts steht. Geprüft wird
+  // sie trotzdem (der offene Inbox-Relay authentifiziert den Absender nicht) —
+  // eine falsche Anzeige ist auch eine Lüge gegenüber dem Kind.
+  const handleChildSpaceJoinApproved: ChildActionHandlers['handleChildSpaceJoinApproved'] = async (msg) => {
+    if (!identity) return;
+    // 987: Ab FSK 12 entscheidet das Kind selbst, welchem Haus es beitritt —
+    // eine Verwalter-Zusage wird nicht mehr übernommen, auch echt signiert nicht.
+    if (isChildSelfDetermined()) {
+      console.warn('[987] child_space_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Häuser');
+      return;
+    }
+    const spaceId = typeof msg.space_id === 'string' ? msg.space_id : null;
+    const gruenderId = typeof msg.gruender_id === 'string' ? msg.gruender_id : null;
+    if (!spaceId || !gruenderId) return;
+    const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
+    const signature = typeof msg.signature === 'string' ? msg.signature : null;
+    const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) return;
+    if (!parentId || !signature || !timestamp) {
+      console.warn('[1129a] child_space_join_approved ohne Signatur verworfen');
+      return;
+    }
+    if (!getVerwalter().includes(parentId)) {
+      console.warn('[1129a] child_space_join_approved von Nicht-Verwalter verworfen');
+      return;
+    }
+    const joinFallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
+      ? msg.parent_public_key_jwk as JsonWebKey : null;
+    const guardianKey = await resolveGuardianPublicKey(parentId, joinFallback);
+    if (!guardianKey) {
+      console.warn('[1129a] Verwalter-Public-Key nicht auflösbar — Haus-Zusage verworfen');
+      return;
+    }
+    // Haus, Gründer, der durchgereichte Namens-Blob und der verschlüsselte
+    // Haus-Name hängen mit in der Signatur — sie müssen also VOR der Prüfung
+    // feststehen. Passt eines nicht, wird die ganze Zusage verworfen (fail-closed).
+    const sealed = typeof msg.sealed === 'string' ? msg.sealed : '';
+    const encName = typeof msg.space_name_encrypted === 'string' ? msg.space_name_encrypted : '';
+    const dataToVerify = spaceJoinApprovalSignedData(identity.deviceId, spaceId, gruenderId, timestamp, sealed, encName);
+    if (!(await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify))) {
+      console.warn('[1129a] child_space_join_approved mit ungültiger Signatur verworfen');
+      return;
+    }
+    // 835: Replay-Schutz — derselbe High-Water-Merker wie bei Kontakt- und
+    // Kalender-Freigaben, NACH der Signaturprüfung (sonst vergiftete ihn ein
+    // unsignierter Fake). Gleicher Zeitstempel bleibt zugelassen, damit die
+    // Hold-und-Pull-Wiederholung erneut quittiert werden kann.
+    if (!admitGuardianGrant(spaceJoinGrantSubject(spaceId), timestamp)) {
+      console.warn('[835] child_space_join_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
+      return;
+    }
+    // 368c: Haus-Name kommt als PWCv1-Ciphertext (E2E vom Verwalter). Lokal
+    // entschlüsseln; bei Fehler/Fehlen bleibt die Haus-ID stehen. KEIN
+    // Klartext-Rückfall (nicht von der Signatur gedeckt).
+    let spaceName = spaceId;
+    if (encName && identity.privateKeyJwk) {
+      try {
+        const dec = await decryptGuardianSettingPayload(identity.privateKeyJwk, identity.deviceId, encName);
+        if (dec) spaceName = dec;
+      } catch { /* Haus-ID als Rückfall */ }
+    }
+    // Die Bitte ist erledigt, die Anfrage steht beim Gründer: aus „warte auf
+    // deinen Verwalter" wird „Anfrage gestellt" — dieselbe Liste, die auch ein
+    // Konto ab FSK 12 nach `sendJoinRequest` führt.
+    removeSpaceJoinWish(spaceId);
+    savePendingRequest({
+      space_id: spaceId,
+      space_name: spaceName,
+      gruender_id: gruenderId,
+      sent_at: new Date().toISOString(),
+    });
+    // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
+    // fällt weg. Kein Server-Puffer mehr.
+    void sendGuardianDeliveryAck(identity, parentId, spaceJoinDeliveryKey(spaceId));
+    showFlashToast('Dein Verwalter hat zugestimmt — deine Anfrage ist beim Haus.', 'green', { durationMs: 5000 });
+  };
+
   // 987b: handleGuardianAccessChanged ENTFERNT. Der Schalter „Verwalter-
   // Einstellungen erlauben" (ab FSK 16) gibt es nicht mehr — samt Server-Feld und
   // Endpunkt —, also kommt auch die Meldung `guardian_access_changed` nie mehr.
@@ -1182,5 +1299,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildCloudService,
     handleChildCalendarSubscriptionRequest,
     handleChildCalendarSubApproved,
+    handleChildSpaceJoinRequest,
+    handleChildSpaceJoinApproved,
   };
 }

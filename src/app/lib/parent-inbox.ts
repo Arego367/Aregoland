@@ -44,6 +44,15 @@ const INBOX_KEY = "aregoland_parent_inbox";
 const MAX_ID_LEN = 64;
 const MAX_NAME_LEN = 80;
 const MAX_PROVIDER_LEN = 32;
+/**
+ * 1129a: Der für den Gründer verschlossene Namens-/Kennungs-Blob des Kindes
+ * reist bei der Beitritts-Bitte mit durch — er steckt also IM Umschlag an die
+ * Verwalter, und der Server verwirft jeden Umschlag über 8192 Zeichen (stumm,
+ * `guardian_relay`). Verschlüsseln und base64 blähen auf, darum liegt die Grenze
+ * hier deutlich darunter. Reale Blobs sind ein paar hundert Zeichen lang; die
+ * Grenze greift nie, sie verhindert nur eine stumme Zustellung ins Nichts.
+ */
+const MAX_SEALED_LEN = 4096;
 
 function cap(value: unknown, max: number): string {
   return String(value ?? "").slice(0, max);
@@ -66,7 +75,8 @@ function cap(value: unknown, max: number): string {
  * Fail-closed: Es geht NIE Klartext raus. Zwei Zustell-Arten (Weg B, 812h):
  *
  *  - **Eigene Meldungen des Kindes** (Entscheidung, Kalender-Abo/-Wunsch,
- *    Cloud-Dienst) verfallen nicht, wenn sie gerade nicht raus können — sie WARTEN
+ *    Haus-Beitritts-Bitte, Cloud-Dienst) verfallen nicht, wenn sie gerade nicht
+ *    raus können — sie WARTEN
  *    lokal in `guardian-relay-outbox.ts` und gehen raus, sobald Schlüssel und
  *    Verbindung da sind (eiserne Regel wörtlich: lokal halten, bei Gelegenheit
  *    senden, dann löschen). Diese Ereignisse passieren genau einmal; ginge die
@@ -437,5 +447,116 @@ export function requestCalendarSubscriptionApproval(req: {
     t: "calendar_subscription_request",
     space_id: cap(req.spaceId, MAX_ID_LEN),
     space_name: cap(req.spaceName, MAX_NAME_LEN),
+  });
+}
+
+// ── Haus-Beitritts-Bitten eines FSK-<12-Kindes (Aufgabe 1129a) ───────────────
+
+const SPACE_JOIN_INBOX_KEY = "aregoland_parent_space_join_inbox";
+
+/**
+ * 1129a — FSK-Treppe (FSK 0/6): Ein Kind unter 12 tritt keinem Haus allein bei
+ * (Aras 1104t). Es darf den Knopf drücken; daraus wird eine Bitte an seine
+ * Verwalter — gleiche Bauform wie der Kalender-Abo-Wunsch (154q). Diese Bitten
+ * sammelt das Verwalter-Gerät hier; der Verwalter stimmt in FamilyTab zu oder
+ * verwirft. Erst nach signierter Zustimmung entsteht die Beitrittsanfrage — und
+ * zwar am Server (`POST /child-settings/approve-space-join`), nicht hier.
+ */
+export interface PendingChildSpaceJoinRequest {
+  /** Eindeutige ID der Bitte. */
+  id: string;
+  /** Aregoland-ID des Kindes, das beitreten möchte. */
+  childId: string;
+  /** Haus, dem das Kind beitreten möchte. */
+  spaceId: string;
+  /** Anzeigename des Hauses (kann leer sein). */
+  spaceName: string;
+  /** Gründer des Hauses — an ihn geht die Beitrittsanfrage. */
+  gruenderId: string;
+  /**
+   * Der vom KIND für den Gründer verschlossene Namens-/Kennungs-Blob. Der
+   * Verwalter reicht ihn beim Zustimmen unverändert weiter — lesen kann ihn nur
+   * der Gründer, und die Verwalter-Signatur deckt ihn mit ab (811e).
+   */
+  sealed: string;
+  /** Empfangs-Zeitpunkt (Unix-ms). */
+  requestedAt: number;
+}
+
+export function loadPendingChildSpaceJoinRequests(): PendingChildSpaceJoinRequest[] {
+  try {
+    const raw = localStorage.getItem(SPACE_JOIN_INBOX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSpaceJoinInbox(list: PendingChildSpaceJoinRequest[]): void {
+  localStorage.setItem(SPACE_JOIN_INBOX_KEY, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent("aregoland-parent-space-join-inbox-updated"));
+}
+
+/** Fügt eine Beitritts-Bitte hinzu. Doppel-Bitten (Kind + Haus) werden zusammengefasst. */
+export function addPendingChildSpaceJoinRequest(
+  req: Omit<PendingChildSpaceJoinRequest, "id" | "requestedAt"> & { id?: string; requestedAt?: number },
+): PendingChildSpaceJoinRequest {
+  const list = loadPendingChildSpaceJoinRequests();
+  const id = req.id ?? `joinreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const requestedAt = req.requestedAt ?? Date.now();
+  const filtered = list.filter((r) => !(r.childId === req.childId && r.spaceId === req.spaceId));
+  const entry: PendingChildSpaceJoinRequest = {
+    id,
+    requestedAt,
+    childId: req.childId,
+    spaceId: req.spaceId,
+    spaceName: req.spaceName,
+    gruenderId: req.gruenderId,
+    sealed: req.sealed,
+  };
+  filtered.push(entry);
+  saveSpaceJoinInbox(filtered);
+  return entry;
+}
+
+export function removePendingChildSpaceJoinRequest(id: string): void {
+  const list = loadPendingChildSpaceJoinRequests().filter((r) => r.id !== id);
+  saveSpaceJoinInbox(list);
+}
+
+/**
+ * 1129a — Bridge (Kind-Seite): Ein FSK-<12-Kind möchte einem Haus beitreten.
+ * Statt die Beitrittsanfrage zu stellen (der Server weist sie ab), schickt das
+ * Kind-Gerät eine Bitte über die bereits authentifizierte Inbox-WebSocket an den
+ * Server, der sie via pushToGuardianDevices an alle Verwalter-Geräte auffächert.
+ * Touch-frei wie die Stranger-Bridge: `child_id` liest der Server aus der Sitzung.
+ *
+ * 812: Haus-ID, Haus-Name, Gründer-ID und der Namens-Blob sind für die
+ * Verwalter-Geräte verschlossen — der Server sieht nur einen Umschlag.
+ *
+ * Wartet lokal, bis sie raus kann (Weg B, 812h): der Beitritts-Wunsch ist eine
+ * EIGENE Meldung des Kindes, kein Fremd-Klartext — er darf also nicht still
+ * verfallen, sonst drückt das Kind ohne Netz auf „Beitreten" und nie erfährt es
+ * jemand.
+ */
+export function requestSpaceJoinApproval(req: {
+  spaceId: string;
+  spaceName: string;
+  gruenderId: string;
+  sealed?: string;
+}): void {
+  // Der Blob wird NICHT gekürzt, sondern weggelassen, wenn er zu lang ist: ein
+  // abgeschnittener Ciphertext ist für den Gründer unlesbarer Müll, und er
+  // bemerkte es nicht. Ohne Blob holt er den Namen über `/directory/name` — der
+  // gebaute Rückfall (374).
+  const sealed = req.sealed && req.sealed.length <= MAX_SEALED_LEN ? req.sealed : "";
+  void sendGuardianRelay({
+    t: "space_join_request",
+    space_id: cap(req.spaceId, MAX_ID_LEN),
+    space_name: cap(req.spaceName, MAX_NAME_LEN),
+    gruender_id: cap(req.gruenderId, MAX_ID_LEN),
+    sealed,
   });
 }

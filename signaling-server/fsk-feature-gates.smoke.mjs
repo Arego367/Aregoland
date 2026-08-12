@@ -11,7 +11,8 @@
 // generell kaputten Endpunkt grün.
 //
 //   1. Haus veröffentlichen (POST /spaces)          — 16
-//   2. Beitrittsanfrage (POST /join-request)        — Stufe des Hauses
+//   2. Beitrittsanfrage (POST /join-request)        — Stufe des Hauses,
+//      und ab 1129a zusätzlich: unter FSK 12 gar nicht allein
 //   3. Haus-Verkehr / Bestand (POST /space-sync)    — Stufe des Hauses
 //   4. Verzeichnis-Suche (GET /directory)           — 16
 //   5. Anfragen von Unbekannten annehmen            — 16 (nur EINschalten)
@@ -179,10 +180,25 @@ async function run() {
       assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
     });
 
-    await check('Beitritt: FSK-6-Konto darf ans 6er-Haus', async () => {
-      const { status } = await post('/join-request', {
+    // 1129a: Die Stufe reicht — der eigene Weg ist trotzdem zu. Unter FSK 12
+    // entscheidet der Verwalter über den Beitritt (Aras 1104t); ohne Verwalter
+    // gibt es niemanden, der zustimmen könnte. Der Beitritt eines Kindes
+    // entsteht nur noch über `/child-settings/approve-space-join` — geprüft in
+    // `space-join-guardian.smoke.mjs`.
+    await check('Beitritt: FSK-6-Konto kommt auch ans 6er-Haus nicht allein', async () => {
+      const { status, json } = await post('/join-request', {
         user_id: kid.id, space_id: KID_SPACE, gruender_id: adult.id,
       }, { 'x-session-token': tokens.kid });
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'join_no_guardian', 'Fehlergrund');
+    });
+
+    // Positiv-Fall, damit der Endpunkt nicht einfach generell kaputt sein kann:
+    // ab FSK 12 tritt jeder selbst bei (hier der Erwachsene am eigenen Haus).
+    await check('Beitritt: FSK-18-Konto tritt selbst bei', async () => {
+      const { status } = await post('/join-request', {
+        user_id: adult.id, space_id: KID_SPACE, gruender_id: adult.id,
+      }, { 'x-session-token': tokens.adult });
       assertEq(status, 200, 'status');
     });
 

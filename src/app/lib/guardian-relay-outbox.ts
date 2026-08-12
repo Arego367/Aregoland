@@ -114,8 +114,12 @@ export function relayKey(payload: Record<string, unknown>): string {
     // stranger_request läuft NICHT durch die Outbox (Weg B, 812h) — bewusst nicht behandelt.
     case "child_request_decision":
       return `${t}:${String(payload.from_device_id ?? "")}`;
+    // 1129a: `space_join_request` ist die Bitte um Zustimmung zu EINEM Haus —
+    // Schlüssel ist darum das Haus, damit ein zweiter Anlauf zum selben Haus den
+    // ersten ersetzt statt sich zu stapeln (wie beim Kalender-Abo).
     case "calendar_subscription_request":
     case "child_calendar_subscription":
+    case "space_join_request":
       return `${t}:${String(payload.space_id ?? "")}`;
     case "child_cloud_service_added":
       return `${t}:${String(payload.provider ?? "")}`;

@@ -1212,10 +1212,19 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Kind: Verwalter hat dem Haus-Beitritt zugestimmt (1129a). Die
+        // Beitrittsanfrage hat der Server beim Zustimmen schon angelegt — das
+        // Kind prüft hier nur die Verwalter-Signatur und stellt seine Anzeige um.
+        if (msg.type === 'child_space_join_approved' && typeof msg.space_id === 'string') {
+          void child.handleChildSpaceJoinApproved(msg);
+          return;
+        }
+
         // Verwalter: verschlossene Kind→Verwalter-Bridge (812). EIN Wire-Typ für alle
         // Meldungen eines Kind-Geräts (fremde Kontaktanfrage 302, eigene Entscheidung
-        // 343d, Kalender-Abo 154l, Abo-Wunsch 154q, eigene Cloud 590b) — was drin
-        // steht, sagt erst der geöffnete Umschlag. Der Server sieht nur den Umschlag.
+        // 343d, Kalender-Abo 154l, Abo-Wunsch 154q, Haus-Beitritts-Bitte 1129a,
+        // eigene Cloud 590b) — was drin steht, sagt erst der geöffnete Umschlag.
+        // Der Server sieht nur den Umschlag.
         if (msg.type === 'child_guardian_relay' && typeof msg.child_id === 'string') {
           child.handleGuardianRelay(msg);
           return;

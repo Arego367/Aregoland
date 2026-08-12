@@ -64,6 +64,7 @@ import {
 } from "@/app/lib/weather";
 import { loadIdentity } from "@/app/auth/identity";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
+import { isSpacesTileHidden } from "@/app/lib/space-join-guardian";
 
 type IconType = ComponentType<{ size?: number | string }>;
 
@@ -200,8 +201,12 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   // beide 18), tauchen auch HIER nicht auf. Stünden sie in der Einstellungs-Liste,
   // wäre das genau der Hinweis, den es nicht geben soll — die Kachel wäre zwar auf
   // der Startseite weg, aber ihr Name stünde weiter da.
+  // 1129b: Aus demselben Grund fehlt die Haus-Kachel hier, wenn sie auf der
+  // Startseite verschwunden ist (Konto ohne Verwalter unter FSK 12, das in
+  // keinem Haus ist) — sonst stünde ihr Name weiter in der Liste.
   const shownTilePrefs = useMemo(
-    () => tilePrefs.filter((p) => hasFskFor(`tile:${p.id}`)),
+    () => tilePrefs.filter((p) => hasFskFor(`tile:${p.id}`))
+      .filter((p) => !(p.id === "community" && isSpacesTileHidden())),
     [tilePrefs],
   );
 
@@ -244,7 +249,11 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
     { id: "dashboard", label: t("settings.dashboardDefault"), leading: iconBadgeBlue(LayoutGrid) },
     { id: "menschen", label: t("dashboard.menschen"), leading: iconBadgeBlue(Users) },
     { id: "calendar", label: t("dashboard.calendar"), leading: iconBadgeBlue(Calendar) },
-    { id: "spaces", label: t("dashboard.spacesLabel"), leading: iconBadgeBlue(LayoutGrid) },
+    // 1129b: „Haus" fällt aus der Wahl, wenn die Kachel für dieses Konto weg ist
+    // — sonst ließe sich ein Start-Bildschirm einstellen, den es nicht gibt.
+    ...(isSpacesTileHidden()
+      ? []
+      : [{ id: "spaces", label: t("dashboard.spacesLabel"), leading: iconBadgeBlue(LayoutGrid) }]),
     ...(hasFskFor("tile:discover")
       ? [{ id: "discover", label: t("dashboard.discover"), leading: iconBadgeBlue(HeartHandshake) }]
       : []),

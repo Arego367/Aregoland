@@ -20,8 +20,12 @@ import {
   loadPendingChildCalendarRequests,
   removePendingChildCalendarRequest,
   type PendingChildCalendarRequest,
+  loadPendingChildSpaceJoinRequests,
+  removePendingChildSpaceJoinRequest,
+  type PendingChildSpaceJoinRequest,
 } from "@/app/lib/parent-inbox";
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
+import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { sendGuardianDelivery, settingDeliveryKey, childProfileDeliveryKey, clearGuardianDeliveriesForChild } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildDecisionLog,
@@ -101,6 +105,8 @@ interface ChildGuardianSettings {
   world?: 'on' | 'limited' | 'off';
   // 838: Verwalter-Freigabe „Links erlauben" fürs FSK-0/6-Kind (Default aus).
   allow_links?: boolean;
+  // 1129b: Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (Default AN).
+  space_search?: boolean;
   // 569a: Diagnose-Freigabe (call_diagnostics/diagnostics) entfernt — das Kind
   // schaltet die Diagnose auf seinem eigenen Gerät selbst, kein Verwalter-Zwang.
 }
@@ -332,6 +338,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     return () => window.removeEventListener("aregoland-parent-calendar-inbox-updated", refresh);
   }, [isChildAccount]);
 
+  // 1129a (FSK-Treppe, FSK 0/6): Beitritts-Bitten, die ein Kind unter FSK 12
+  // gestellt hat. Der Verwalter stimmt zu (→ die Beitrittsanfrage geht ans Haus)
+  // oder verwirft sie.
+  const [pendingSpaceJoinRequests, setPendingSpaceJoinRequests] = useState<PendingChildSpaceJoinRequest[]>([]);
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setPendingSpaceJoinRequests(loadPendingChildSpaceJoinRequests());
+    refresh();
+    window.addEventListener("aregoland-parent-space-join-inbox-updated", refresh);
+    return () => window.removeEventListener("aregoland-parent-space-join-inbox-updated", refresh);
+  }, [isChildAccount]);
+
   // 343d (FSK-Treppe): Entscheidungen, die FSK-12-Kinder selbst getroffen haben.
   // Rein informativ — der Verwalter greift nicht ein, sieht aber jede Entscheidung.
   const [decisionLog, setDecisionLog] = useState<ChildDecisionNotice[]>([]);
@@ -479,6 +497,41 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   };
   const handleRejectCalendarRequest = (req: PendingChildCalendarRequest) => {
     removePendingChildCalendarRequest(req.id);
+  };
+
+  // 1129a: Verwalter stimmt dem Haus-Beitritt eines FSK-<12-Kindes zu. Signierter
+  // POST an den Server (approveSpaceJoinForChild); ERST DORT entsteht die
+  // Beitrittsanfrage ans Haus — der Gründer entscheidet danach wie immer. Die
+  // Bitte fliegt lokal sofort aus der Inbox.
+  //
+  // Der Server weist ab, wenn die Stufe des Kindes für das Haus nicht reicht
+  // (**R1**): der Verwalter kann sein Kind nicht über dessen Stufe heben. Dann
+  // ist die Bitte weg und nichts passiert — dem Kind wird kein Grund genannt
+  // (Katalog: keine Alters-Begründung nach außen).
+  const handleAcceptSpaceJoinRequest = async (req: PendingChildSpaceJoinRequest) => {
+    removePendingChildSpaceJoinRequest(req.id);
+    if (!identity) return;
+    try {
+      const ok = await approveSpaceJoinForChild({
+        identity,
+        childId: req.childId,
+        spaceId: req.spaceId,
+        spaceName: req.spaceName,
+        gruenderId: req.gruenderId,
+        sealed: req.sealed,
+        // 374: wie beim Kontakt-Annehmen — ohne Kind-Schlüssel bliebe der
+        // Haus-Name unverschlüsselt und käme beim Kind nie an.
+        childPublicKeyJwk: getChildPublicKey(req.childId),
+      });
+      if (!ok) {
+        showAppToast({ text: t('settings.spaceJoinRequestFailed'), type: 'danger', durationMs: 5000 });
+      }
+    } catch {
+      showAppToast({ text: t('settings.spaceJoinRequestFailed'), type: 'danger', durationMs: 5000 });
+    }
+  };
+  const handleRejectSpaceJoinRequest = (req: PendingChildSpaceJoinRequest) => {
+    removePendingChildSpaceJoinRequest(req.id);
   };
 
   // Parent-Link Scanner State
@@ -876,7 +929,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Aufgabe 80: Wert wählen → ans Kind schicken (handleVerwalterSettingUpdate),
     // parent-seitig merken (Anzeige + Vorauswahl) und Bestätigung zeigen.
     const pushGuardianSetting = (
-      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world' | 'allow_links',
+      kategorie: 'language' | 'start_screen' | 'notifications' | 'quiet_hours' | 'room_likes' | 'world' | 'allow_links' | 'space_search',
       payload: string,
       patch: ChildGuardianSettings,
       confirmMsg: string,
@@ -1013,6 +1066,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const toggleChildAllowLinks = () => {
       const next = !childAllowLinks;
       pushGuardianSetting('allow_links', next ? 'true' : 'false', { allow_links: next }, t(next ? 'settings.childAllowLinksOn' : 'settings.childAllowLinksOff'));
+    };
+    // 1129b (Aras): „Für Verwalter das erlauben es zu finden oder nicht, also
+    // Schalter für sein Kind, aber Inhalt bleibt wie überall gleich." Der
+    // Verwalter schaltet die Haus-SUCHE an oder aus — mehr nicht. WAS das Kind
+    // findet, entscheidet allein der Stufenfilter am Server; es gibt keine
+    // kuratierte Kinder-Auswahl. Default AN (anders als Links/Gefällt-mir):
+    // die Stufe filtert bereits, und beitreten kann das Kind ohnehin nicht
+    // allein (1129a). Reine Anzeige, kein Schutzversprechen (S7).
+    const childSpaceSearch = childGuardianSettings.space_search !== false;
+    const toggleChildSpaceSearch = () => {
+      const next = !childSpaceSearch;
+      pushGuardianSetting('space_search', next ? 'true' : 'false', { space_search: next }, t(next ? 'settings.childSpaceSearchOn' : 'settings.childSpaceSearchOff'));
     };
     // 694 (Aras-Grundsatz): Verwalter-Welt-Hebel — nur bei FSK-0/6-Kindern. Der
     // Verwalter darf die Welt (öffentlicher Feed) zusätzlich begrenzen ("limited",
@@ -1674,6 +1739,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     onChange={toggleChildAllowLinks}
                     disabled={childSettingSaving}
                   />
+                  {/* 1129b: Häuser finden — der Verwalter schaltet die Haus-Suche
+                      an oder aus (Default AN). Was das Kind findet, ändert der
+                      Schalter nicht; das macht der Stufenfilter am Server. */}
+                  <SettingRow
+                    title={t('settings.childSpaceSearchRowTitle')}
+                    description={t(childSpaceSearch ? 'settings.childSpaceSearchDescOn' : 'settings.childSpaceSearchDescOff')}
+                    checked={childSpaceSearch}
+                    onChange={toggleChildSpaceSearch}
+                    disabled={childSettingSaving}
+                  />
                   {/* 569a: Diagnose-Schalter fürs Kind entfernt — das Kind schaltet
                       die Diagnose selbst (Hilfe → Diagnose), sie enthält keine Info
                       über das Kind, nur technische Geräte-/Verbindungs-Schritte. */}
@@ -2293,6 +2368,54 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.calendarRequestHint')}</p>
+            </div>
+          )}
+
+          {/* 1129a: Beitritts-Bitten eines Kindes unter FSK 12. Gleiche Bauform
+              wie die Kalender-Wünsche darüber — Annehmen voll, Ablehnen als
+              Gegenwahl daneben (0.1.7). */}
+          {!isChildAccount && pendingSpaceJoinRequests.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Layers size={14} className="text-icon-pink" aria-hidden="true" />
+                {t('settings.spaceJoinRequestTitle')}
+                <Badge
+                  form="count"
+                  tone="accent"
+                  count={pendingSpaceJoinRequests.length}
+                  ariaLabel={`${t('settings.spaceJoinRequestTitle')}: ${pendingSpaceJoinRequests.length}`}
+                  className="ms-1"
+                />
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {pendingSpaceJoinRequests.map((req) => {
+                  const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
+                  const houseLabel = req.spaceName || t('settings.spaceJoinRequestHouseFallback');
+                  return (
+                    <div key={req.id} className="p-4 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-icon-violet-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
+                          <Layers size={18} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm text-fg truncate">{houseLabel}</div>
+                          <div className="text-xs text-accent mt-1">{t('settings.spaceJoinRequestAttempt', { name: childName })}</div>
+                          <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button variant="primary" size="sm" className="flex-1" onClick={() => void handleAcceptSpaceJoinRequest(req)}>
+                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                        </Button>
+                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectSpaceJoinRequest(req)}>
+                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </SettingsCard>
+              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.spaceJoinRequestHint')}</p>
             </div>
           )}
 

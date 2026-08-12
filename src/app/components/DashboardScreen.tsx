@@ -23,6 +23,7 @@ import {
   type DashboardTilePref,
 } from "@/app/lib/dashboard-tiles";
 import { isChildWorldOff } from "@/app/lib/child-lock";
+import { isSpacesTileHidden } from "@/app/lib/space-join-guardian";
 import { hasFskFor, FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { MODULE_COLORS } from "@/app/lib/module-colors";
 import { TILE_ICON_SET, TONE_SOLID, TONE_RING, getAllTileImages, TILE_IMAGE_EVENT } from "@/app/lib/tile-personalization";
@@ -163,6 +164,25 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
     };
   }, []);
 
+  // 1129b (Aras: „am besten Haus verstecken komplett"): Ein Kind-Konto ohne
+  // Verwalter kommt in kein Haus (1129a) — die Kachel führte für dieses Konto
+  // nie zu etwas. Ist es dagegen schon in einem Haus, bleibt sie (P5: nichts
+  // wegnehmen, was schon da war). Live über dieselben Ereignisse wie der
+  // Welt-Hebel darüber, plus das Profil-Ereignis (Verwalter kommt/geht).
+  const [spacesHidden, setSpacesHidden] = useState(() => isSpacesTileHidden());
+  useEffect(() => {
+    const apply = () => setSpacesHidden(isSpacesTileHidden());
+    apply();
+    window.addEventListener("aregoland-fsk-updated", apply);
+    window.addEventListener("aregoland-profile-updated", apply);
+    window.addEventListener("storage", apply);
+    return () => {
+      window.removeEventListener("aregoland-fsk-updated", apply);
+      window.removeEventListener("aregoland-profile-updated", apply);
+      window.removeEventListener("storage", apply);
+    };
+  }, []);
+
   // 1057d: Kacheln mit eigener Altersstufe (heute Geld und Entdecken, beide 18).
   // Der Zähler zwingt die Kachel-Liste zur Neuberechnung, wenn die Stufe sich
   // ändert — `hasFskFor` liest den localStorage-Spiegel, das ist für React kein
@@ -222,6 +242,9 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
         .filter((p) => p.visible)
         // 694: Welt-Kachel weg, wenn der Verwalter die Welt abgeschaltet hat.
         .filter((p) => !(p.id === "world" && worldOff))
+        // 1129b: Haus-Kachel weg für ein Konto, das nirgends beitreten kann und
+        // in keinem Haus ist. Dasselbe Muster wie die Welt-Kachel darüber.
+        .filter((p) => !(p.id === "community" && spacesHidden))
         // 1057d: Kacheln, für die die Stufe nicht reicht, werden GAR NICHT
         // gerendert — kein graues Feld, kein „ab 18". Heute sind das Geld und
         // Entdecken (beide 18). Dasselbe Muster wie die Welt-Kachel darüber.
@@ -245,7 +268,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
         }),
     // TILE_CATALOG hängt nur von t() ab, das sich bei Sprach-Wechsel ändert
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tilePrefs, t, worldOff, tileImages, fskTick],
+    [tilePrefs, t, worldOff, spacesHidden, tileImages, fskTick],
   );
 
   return (

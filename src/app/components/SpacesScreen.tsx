@@ -20,7 +20,18 @@ import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
-import { isAccountUnverified, areChildRoomLikesBlocked, areChildCallsBlocked } from "@/app/lib/child-lock";
+import { isAccountUnverified, areChildRoomLikesBlocked, areChildCallsBlocked, isChildSpaceSearchOff } from "@/app/lib/child-lock";
+// 1129a/b: Die Zwölfer-Grenze beim Beitreten. Der Riegel steht am Server
+// (`spaceJoinGuardianDenial`); hier läuft nur die Oberfläche davor.
+import {
+  spaceJoinGate,
+  addSpaceJoinWish,
+  loadSpaceJoinWishes,
+  pruneSpaceJoinWishesIfSelfDetermined,
+  isSpaceSearchHidden,
+  SPACE_JOIN_WISH_EVENT,
+} from "@/app/lib/space-join-guardian";
+import { requestSpaceJoinApproval } from "@/app/lib/parent-inbox";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
@@ -48,7 +59,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -1779,6 +1790,45 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
   }, []);
 
+  // 1129a/b: Wie kommt dieses Konto in ein Haus, und darf es überhaupt suchen?
+  // Beides live halten — beide hängen an Werten, die der Verwalter jederzeit
+  // zustellen kann (FSK-Stufe, Schalter „Häuser finden"), und ein Schalter, der
+  // erst nach einem Neustart greift, ist keiner (Lehre aus 786).
+  const [joinGate, setJoinGate] = useState(() => spaceJoinGate());
+  const [spaceSearchOff, setSpaceSearchOff] = useState(() => isChildSpaceSearchOff());
+  // Offene Bitten ans Verwalter-Gerät (Haus-IDs) — daraus wird „Warte auf
+  // Verwalter" statt „Beitreten".
+  const [joinWishes, setJoinWishes] = useState<string[]>(() => loadSpaceJoinWishes());
+  useEffect(() => {
+    const refresh = () => {
+      // Ab FSK 12 gibt es keinen Verwalter-Weg mehr — alte Bitten wären eine
+      // Anzeige, die nie aufgelöst wird.
+      pruneSpaceJoinWishesIfSelfDetermined();
+      setJoinGate(spaceJoinGate());
+      setSpaceSearchOff(isChildSpaceSearchOff());
+      setJoinWishes(loadSpaceJoinWishes());
+      // Stimmt der Verwalter zu, während die Liste offen ist, fällt die Bitte weg
+      // UND die Anfrage entsteht (`handleChildSpaceJoinApproved` schreibt beide).
+      // Ohne dieses Nachlesen stünde danach wieder „Beitreten" da, obwohl die
+      // Anfrage längst beim Gründer liegt.
+      setPendingRequests(loadPendingRequests());
+    };
+    refresh();
+    window.addEventListener("storage", refresh);
+    window.addEventListener("aregoland-space-search-changed", refresh);
+    window.addEventListener("aregoland-fsk-updated", refresh);
+    window.addEventListener("aregoland-profile-updated", refresh);
+    window.addEventListener(SPACE_JOIN_WISH_EVENT, refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("aregoland-space-search-changed", refresh);
+      window.removeEventListener("aregoland-fsk-updated", refresh);
+      window.removeEventListener("aregoland-profile-updated", refresh);
+      window.removeEventListener(SPACE_JOIN_WISH_EVENT, refresh);
+    };
+  }, []);
+  const searchHidden = isSpaceSearchHidden(spaceSearchOff);
+
   const maxCallParticipants = useMemo(() => {
     try {
       const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
@@ -2140,6 +2190,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         setView("detail");
         return true;
       }
+      // 1129a: Der Einladungs-QR ist derselbe Weg wie der Kurzcode — sonst wäre
+      // der Riegel mit einem weitergereichten Link umgangen, und genau dieser
+      // offene Kontakt-Weg zu Fremden ist der Grund für die Stufen (Katalog
+      // „Haus"). Dieser Alt-Pfad (base64-Nutzlast) legte das Haus bisher direkt
+      // lokal an, ohne den Gründer zu fragen; für ein Konto unter FSK 12 läuft
+      // er jetzt über dieselbe Beitrittsanfrage wie alles andere.
+      //
+      // Bewusst `setPendingJoin` statt `openJoinDialog`: der Dialog-Öffner steht
+      // weiter unten in der Datei und wäre hier nur über die Schließung
+      // erreichbar — die zwei Setzer sind dasselbe, ohne die Reihenfolge-Falle.
+      if (joinGate !== 'free') {
+        // Ohne Gründer-ID gibt es niemanden, an den eine Anfrage gehen könnte —
+        // dann endet der Weg hier, statt das Haus doch lokal anzulegen.
+        if (!payload.founderId) {
+          setInviteScanError(t(joinGate === 'blocked' ? 'spaces.joinNoGuardian' : 'spaces.joinGuardianNeeded'));
+          return true;
+        }
+        setJoinFullNameInput("");
+        setPendingJoin({
+          spaceId: payload.spaceId,
+          spaceName: payload.spaceName ?? "Haus",
+          founderId: payload.founderId,
+          requirement: 'displayName',
+        });
+        return true;
+      }
       const tmpl = getTemplate(payload.template ?? "custom");
       const initialMembers: SpaceMember[] = [];
       // Gründer als Mitglied hinzufügen (falls im Payload)
@@ -2193,7 +2269,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setInviteJoined(true);
       return true;
     } catch { return false; }
-  }, [spaces, identity]);
+  }, [spaces, identity, joinGate, t]);
 
   // Aufgabe 415: Beitritts-Bestätigung öffnen. Zeigt dem Anfragenden die
   // Anforderung des Hauses (none/displayName/fullName), bevor er beitritt. Erst
@@ -2231,6 +2307,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       name_kind = 'displayName';
     }
     setJoinSubmitting(true);
+    // 1129a (Aras 1104t): Unter FSK 12 stellt das Kind die Anfrage nicht selbst —
+    // der Server weist sie ab. Aus demselben Knopf wird eine Bitte an die
+    // Verwalter; erst nach signierter Zustimmung entsteht die Beitrittsanfrage
+    // (`/child-settings/approve-space-join`). Gleiche Bauform wie beim
+    // Kalender-Abo-Wunsch (154q).
+    //
+    // Der Namens-/Kennungs-Blob wird HIER gebaut (nur dieses Gerät hat Name und
+    // AL-ID) und reist verschlossen über den Verwalter zum Gründer.
+    if (joinGate !== 'free') {
+      setJoinSubmitting(false);
+      setPendingJoin(null);
+      setJoinFullNameInput("");
+      if (joinGate === 'blocked') {
+        // Ohne Verwalter gibt es niemanden, der zustimmen könnte. Kein „warte
+        // auf jemanden", der nicht existiert.
+        onShowToast?.(t('spaces.joinNoGuardian'), "warning");
+        return;
+      }
+      const sealed = await buildJoinSealed({
+        user_name, gruender_id: founderId, name_kind, name_verification: 'self',
+      });
+      requestSpaceJoinApproval({ spaceId, spaceName, gruenderId: founderId, sealed });
+      addSpaceJoinWish(spaceId);
+      onShowToast?.(t('spaces.joinGuardianAsked'), "info");
+      return;
+    }
     const ok = await sendJoinRequest({
       user_id: identity.deviceId,
       user_name,
@@ -2257,7 +2359,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     setPendingJoin(null);
     setJoinFullNameInput("");
-  }, [pendingJoin, identity, joinFullNameInput, onShowToast, t]);
+  }, [pendingJoin, identity, joinFullNameInput, onShowToast, t, joinGate]);
 
   // Registry-basierte Einladung einlösen (Kurzcode → Server-Lookup)
   const redeemInviteCode = useCallback(async (code: string): Promise<boolean> => {
@@ -2304,6 +2406,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         });
         return true;
       }
+      // 1129a: Ohne Gründer-ID führt der Kurzcode nur noch ins lokale Anlegen —
+      // für ein Konto unter FSK 12 gibt es dort niemanden, der zustimmen könnte,
+      // also endet der Weg hier statt an einer Beitrittsanfrage ins Leere.
+      if (joinGate !== 'free') {
+        setInviteScanError(t(joinGate === 'blocked' ? 'spaces.joinNoGuardian' : 'spaces.joinGuardianNeeded'));
+        return true;
+      }
       // Fallback: Space direkt lokal erstellen (wie bisher)
       const tmpl = getTemplate((data.template ?? "custom") as SpaceTemplate);
       const initialMembers: SpaceMember[] = [];
@@ -2331,7 +2440,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setSelectedSpace(newSpace); setView("detail"); setActiveTab("overview"); setInviteJoined(true);
       return true;
     } catch { return false; }
-  }, [spaces, identity, t, openJoinDialog]);
+  }, [spaces, identity, t, openJoinDialog, joinGate]);
 
   // 328d: Gemeinsame Beitritts-Hilfe — erst Registry-Kurzcode, dann Base64-
   // Payload. Genutzt vom Code-Eingabefeld, vom Kamera-Scanner UND von einer
@@ -2351,10 +2460,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onShowToast?.(t('verifyWall.socialBlockedHint'), 'warning');
       return true;
     }
+    // 1129a: Ohne Verwalter kommt ein Konto unter FSK 12 nirgends rein — dann
+    // gar nicht erst den Code einlösen und den Gründer behelligen. Wie oben als
+    // „erledigt" (true) zurück, damit der Aufrufer nicht die generische „Code
+    // ungültig"-Meldung drüberschreibt.
+    if (joinGate === 'blocked') {
+      setInviteScanError(t('spaces.joinNoGuardian'));
+      onShowToast?.(t('spaces.joinNoGuardian'), 'warning');
+      return true;
+    }
     const redeemed = await redeemInviteCode(code);
     if (redeemed) return true;
     return processInvitePayload(code);
-  }, [redeemInviteCode, processInvitePayload, t, onShowToast]);
+  }, [redeemInviteCode, processInvitePayload, t, onShowToast, joinGate]);
 
   const handleScanInvite = async () => {
     if (!scanInput.trim()) return;
@@ -6231,7 +6349,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </button>
             )}
 
-            {/* Häuser entdecken */}
+            {/* Häuser entdecken — 1129b: weg, wenn der Verwalter die Haus-Suche
+                für sein Kind abgeschaltet hat, und weg für ein Konto, das
+                ohnehin nirgends beitreten kann. Ausblenden heißt gar nicht
+                rendern (Katalog-Regel 1): kein gesperrter Knopf, kein Hinweis.
+                WAS gefunden wird, ändert der Schalter nicht — das macht allein
+                der Stufenfilter am Server (Aras: „Inhalt bleibt wie überall
+                gleich"). */}
+            {!searchHidden && (
             <button
               onClick={() => setView("discover")}
               className="w-full flex items-center gap-4 p-5 bg-surface hover:bg-surface border border-line rounded-2xl transition-all text-start"
@@ -6245,8 +6370,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               </div>
               <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
             </button>
+            )}
 
-            {/* Einladung annehmen */}
+            {/* Einladung annehmen — bleibt auch für ein Kind unter 12 stehen:
+                aus dem Beitreten wird dort eine Bitte an seinen Verwalter
+                (1129a), der Weg führt also zu etwas. */}
             <button
               onClick={() => setView("scanInvite")}
               className="w-full flex items-center gap-4 p-5 bg-surface hover:bg-surface border border-line rounded-2xl transition-all text-start"
@@ -6407,6 +6535,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <Badge tone="accent">Beigetreten</Badge>
                         ) : pendingRequests.some(r => r.space_id === ps.space_id) || joinRequestSent.has(ps.space_id) ? (
                           <Badge tone="warning">Angefragt</Badge>
+                        ) : joinWishes.includes(ps.space_id) ? (
+                          // 1129a: Die Bitte liegt beim Verwalter. Beim Haus ist noch
+                          // nichts angekommen — „Angefragt" wäre hier gelogen.
+                          <Badge tone="warning">{t('spaces.joinWaitingGuardian')}</Badge>
                         ) : (
                           <button
                             onClick={() => {

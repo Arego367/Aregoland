@@ -17,6 +17,7 @@ import {
   saveChildCallsEnabled,
   isChildSelfDetermined,
   CHILD_ALLOW_LINKS_KEY,
+  CHILD_SPACE_SEARCH_KEY,
 } from "@/app/lib/child-lock";
 import {
   saveGuardianQuietHours,
@@ -79,6 +80,8 @@ export const GUARDIAN_SETTING_CATEGORIES = [
   "world",
   "calls",
   "allow_links",
+  // 1129b: Verwalter-Schalter „Häuser finden" fürs FSK-0/6-Kind (Default AN).
+  "space_search",
   // 569a: 'call_diagnostics'/'diagnostics' entfernt — das Kind schaltet die
   // Diagnose auf seinem eigenen Gerät selbst, der Verwalter steuert sie nicht.
 ];
@@ -332,6 +335,29 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         saveChildCallsEnabled(enabled);
         return { applied: true, changed };
       }
+      case "space_search": {
+        // 1129b (Aras): Der Verwalter schaltet die Haus-SUCHE fürs Kind an oder
+        // aus — mehr nicht. „Inhalt bleibt wie überall gleich": WAS das Kind
+        // findet, entscheidet allein der Stufenfilter am Server (1057c), es gibt
+        // keine kuratierte Kinder-Auswahl.
+        //
+        // Default AN (anders als `allow_links`/`room_likes`, die ab Werk zu
+        // sind): die Stufe filtert bereits, und beitreten kann das Kind ohnehin
+        // nicht allein (1129a). Darum wird auch ein "true" GESCHRIEBEN statt der
+        // Schlüssel gelöscht — der Merker (989) soll zeigen, dass der Verwalter
+        // hier etwas gesetzt hat, und `isChildSpaceSearchOff` prüft ausdrücklich
+        // auf "false".
+        //
+        // Reine Anzeige-Regel, kein Schutzversprechen (S7): der Schutz sitzt im
+        // Stufenfilter und in der Beitritts-Zustimmung.
+        const raw = (payload ?? "").trim();
+        if (raw !== "true" && raw !== "false") return NOT_APPLIED;
+        const enabled = raw === "true";
+        const changed = (localStorage.getItem(CHILD_SPACE_SEARCH_KEY) !== "false") !== enabled;
+        localStorage.setItem(CHILD_SPACE_SEARCH_KEY, enabled ? "true" : "false");
+        window.dispatchEvent(new Event("aregoland-space-search-changed"));
+        return { applied: true, changed };
+      }
       // 569a: case "call_diagnostics"/"diagnostics" entfernt — das Kind schaltet
       // die Diagnose auf seinem eigenen Gerät selbst (kein Verwalter-Zwang).
       default:
@@ -433,6 +459,8 @@ export function childSettingToastText(kategorie: string): string {
       return "Dein Verwalter hat das Anrufen für dich angepasst.";
     case "allow_links":
       return "Dein Verwalter hat das Öffnen von Links für dich angepasst.";
+    case "space_search":
+      return "Dein Verwalter hat das Suchen nach Häusern für dich angepasst.";
     default:
       return "Dein Verwalter hat eine Einstellung geändert.";
   }

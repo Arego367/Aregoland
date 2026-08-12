@@ -43,3 +43,30 @@ export function calendarApprovalSignedData(
 ): string {
   return childId + "approve_calendar_sub" + spaceId + timestamp + spaceNameEncrypted;
 }
+
+/**
+ * Signierter String einer Haus-Beitritts-Zustimmung (`child_space_join_approved`,
+ * 1129a).
+ *
+ * Trägt zwei Felder mehr als die anderen beiden, weil hier nicht nur eine
+ * Freigabe zugestellt, sondern eine Beitrittsanfrage ERZEUGT wird:
+ *  - `gruenderId` — sonst könnte der Server dieselbe Zustimmung gegen ein
+ *    anderes Gegenüber laufen lassen.
+ *  - `sealed` — der für den Gründer verschlossene Namens-/Kennungs-Blob des
+ *    Kindes. Er reist nur durch (weder Verwalter noch Server können ihn lesen),
+ *    ist aber mitsigniert: sonst könnte der Server dem Gründer einen fremden,
+ *    echten Blob unterschieben, ohne die Signatur zu brechen (811e).
+ * Leere Ciphertexte ('') zählen mit.
+ */
+export function spaceJoinApprovalSignedData(
+  childId: string,
+  spaceId: string,
+  gruenderId: string,
+  timestamp: string,
+  sealed: string,
+  spaceNameEncrypted: string,
+): string {
+  return (
+    childId + "approve_space_join" + spaceId + gruenderId + timestamp + sealed + spaceNameEncrypted
+  );
+}
