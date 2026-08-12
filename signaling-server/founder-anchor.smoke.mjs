@@ -143,6 +143,12 @@ const mallory = await generateIdentity();
 // mehr". Sie meldet sich NIE an — genau das ist ihr Zweck. Die drei oben müssen
 // sich dagegen einmal anmelden (Alters-Riegel am Verzeichnis), und ein WS-Login
 // hinterlässt ein Lebenszeichen, das diesen Fall sonst unmöglich machte.
+//
+// 1130a: Sie legt den Anker deshalb nicht mehr selbst an — Häuser gründet nur
+// noch FSK 18, und die Stufe steht in `user_auth`, also genau in der Zeile, die
+// es hier nicht geben darf. Der Anker wird ihr jetzt ÜBERGEBEN (`give`), von
+// einem angemeldeten Erwachsenen. Das trifft den echten Fall sogar besser: der
+// Anker landet auf jemandem, der danach nie wieder auftaucht.
 const deadFounder = await generateIdentity();
 
 async function run() {
@@ -282,7 +288,8 @@ async function run() {
     const privateSpace = 'space-anchor-privat';
     let privateSpaceAlId = null;
     await check('Vorbereitung: Abo-Zeile als Anker eines privaten Hauses', async () => {
-      const res = await initSubscription(privateSpace, deadFounder);
+      // 1130a: angelegt vom angemeldeten Gründer (FSK 18) — gegründet wird ab 18.
+      const res = await initSubscription(privateSpace, founder);
       assertEq(res.status, 200, 'status');
       privateSpaceAlId = (await res.json()).al_id ?? null;
     });
@@ -310,9 +317,17 @@ async function run() {
     await check('1101c: die AL-H-ID ist unveränderlich (first-wins)', async () => {
       // Der Anker-Aufruf läuft bei jedem Mount erneut. Zöge er jedes Mal eine
       // neue Nummer, wäre die Kennung wertlos.
-      const res = await initSubscription(privateSpace, deadFounder);
+      const res = await initSubscription(privateSpace, founder);
       assertEq(res.status, 200, 'status');
       assertEq((await res.json()).al_id, privateSpaceAlId, 'al_id');
+    });
+
+    await check('Vorbereitung: Anker liegt auf einer ID ohne jedes Lebenszeichen', async () => {
+      // 1130a: Die Übergabe ist der Weg, auf dem ein Anker heute auf einer ID
+      // landen kann, von der der Server nie etwas gehört hat.
+      const res = await give(privateSpace, founder, deadFounder.deviceId);
+      assertEq(res.status, 200, 'status');
+      assertEq((await res.json()).anchor, deadFounder.deviceId, 'anchor');
     });
 
     await check('Anspruch ohne jedes Lebenszeichen → 200, Anker wandert', async () => {

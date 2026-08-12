@@ -10,6 +10,8 @@
 // Stufe → durchgelassen. Ein Test, der nur das Abweisen prüft, wäre auch mit einem
 // generell kaputten Endpunkt grün.
 //
+//   0. Haus gründen (POST /spaces/:id/subscription,
+//      POST /invite, POST /invite/heartbeat)        — 18
 //   1. Haus veröffentlichen (POST /spaces)          — 16
 //   2. Beitrittsanfrage (POST /join-request)        — Stufe des Hauses,
 //      und ab 1129a zusätzlich: unter FSK 12 gar nicht allein
@@ -151,6 +153,74 @@ async function run() {
     await bringOnline(teen, 'teen');
     await bringOnline(kid, 'kid');
     assertTrue(!!tokens.adult && !!tokens.teen && !!tokens.kid, 'Session-Tokens ausgestellt');
+
+    // ── 0) Haus gründen — 18 (1130a) ─────────────────────────────────────────
+    // Der Anker ist der eine Aufruf, den JEDES eigene Haus geht — auch eins,
+    // das nie in der Suche steht. Vor 1130a stand die 18 allein in der
+    // Oberfläche, ein veränderter Client kam also durch.
+    async function initSubscription(founder, spaceId) {
+      const timestamp = Date.now();
+      const signature = await signCanonical(founder, `space-sub-init|${spaceId}|${founder.id}|${timestamp}`);
+      return post(`/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+        gruender_id: founder.id, signature, timestamp, gruender_public_key_jwk: founder.jwk,
+      });
+    }
+
+    await check('Haus gründen: FSK 12 bekommt keinen Anker', async () => {
+      const { status, json } = await initSubscription(teen, 'space-teen-gegruendet');
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
+      assertEq(json?.required, 18, 'geforderte Stufe');
+    });
+
+    // Kein Nebeneffekt: der abgewiesene Versuch darf weder eine Abo-Zeile noch
+    // eine AL-H-ID hinterlassen haben — sonst stünde das Haus trotzdem beim
+    // Server, nur ohne Antwort.
+    await check('Haus gründen: der abgewiesene Versuch hinterlässt nichts', async () => {
+      const r = await fetch(`${BASE}/spaces/space-teen-gegruendet/subscription`);
+      assertEq(r.status, 404, 'status');
+    });
+
+    await check('Haus gründen: FSK 18 bekommt den Anker', async () => {
+      const { status, json } = await initSubscription(adult, 'space-adult-gegruendet');
+      assertEq(status, 200, 'status');
+      assertTrue(!!json?.al_id, 'AL-H-ID vergeben');
+    });
+
+    // Die Einladungscodes sind der GRUND für die 18 (Katalog, Abschnitt Haus):
+    // ein frei weiterreichbarer Code ist ein offener Kontakt-Weg zu Fremden.
+    await check('Einladungscode: FSK 12 abgewiesen', async () => {
+      const { status, json } = await post('/invite', {
+        spaceId: 'space-teen-gegruendet', founderId: teen.id, role: 'guest', code: 'TTT222',
+      });
+      assertEq(status, 403, 'status');
+      assertEq(json?.required, 18, 'geforderte Stufe');
+    });
+
+    await check('Einladungscode: abgewiesener Code ist nicht einlösbar', async () => {
+      const r = await fetch(`${BASE}/invite/TTT222`);
+      assertEq(r.status, 404, 'status');
+    });
+
+    await check('Einladungscode: FSK 18 erlaubt', async () => {
+      const { status } = await post('/invite', {
+        spaceId: 'space-adult-gegruendet', founderId: adult.id, role: 'guest', code: 'AAA777',
+      });
+      assertEq(status, 200, 'status');
+    });
+
+    // Bestand: ein Code, der vor dem Riegel entstanden ist, hält sich nicht per
+    // Heartbeat am Leben — er fällt nach 3 Tagen aus der Nachschlage-Abfrage.
+    await check('Code-Heartbeat: FSK 12 abgewiesen', async () => {
+      const { status, json } = await post('/invite/heartbeat', { founderId: teen.id });
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
+    });
+
+    await check('Code-Heartbeat: FSK 18 erlaubt', async () => {
+      const { status } = await post('/invite/heartbeat', { founderId: adult.id });
+      assertEq(status, 200, 'status');
+    });
 
     // ── 1) Haus veröffentlichen — 16 ─────────────────────────────────────────
     await check('Haus veröffentlichen: FSK 12 abgewiesen', async () => {

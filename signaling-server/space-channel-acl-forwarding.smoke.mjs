@@ -34,8 +34,17 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1130a: Der Gründer VOR dem Server-Start — ein Haus gründet nur, wer FSK 18
+// hat, und die Hand-Freischalt-Liste liest der Server beim Hochfahren ein.
+// (`generateIdentity` steht weiter unten, ist aber eine Funktions-Deklaration
+// und damit hier schon benutzbar.)
+const founder = await generateIdentity();   // Gründer + lese-berechtigt
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18 }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -226,7 +235,6 @@ async function run() {
   const MOD_ROOM = `space-chat:${SPACE}:ch-mod`;     // beschränkt
   const OPEN_ROOM = `space-chat:${SPACE}:ch-open`;    // offen (keine ACL)
 
-  const founder = await generateIdentity();   // Gründer + lese-berechtigt
   const readerH = await generateIdentity();   // Helfer-Owner, lese-berechtigt
   const guestH = await generateIdentity();    // Helfer-Owner, NICHT berechtigt
   const guestNodeClaimer = await generateIdentity(); // Knoten-Setzer, NICHT berechtigt

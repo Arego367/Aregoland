@@ -51,6 +51,7 @@ export const FSK_REQUIRED: Record<string, number> = {
   "contact:group-create": 12,   // Gruppe anlegen
 
   // Haus
+  "space:create": 18,           // Haus gründen — auch eines, das nie in der Suche steht
   "space:publish": 16,          // öffentliches Haus veröffentlichen
 
   // Mein Konto

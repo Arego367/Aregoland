@@ -128,9 +128,18 @@ async function joinCall(spaceId, identity, { signed = true } = {}) {
   });
 }
 
+// 1130a: Identitäten VOR dem Server-Start — ein Haus gründet nur, wer FSK 18
+// hat, und die Hand-Freischalt-Liste liest der Server beim Hochfahren ein.
+const founder = await generateIdentity();   // = Gründer + Mitglied
+const member = await generateIdentity();     // Mitglied (in Allowlist)
+const outsider = await generateIdentity();   // Nicht-Mitglied
+
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18 }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const childOutput = [];
@@ -155,9 +164,6 @@ async function run() {
     }
     if (!ready) throw new Error('server not ready');
 
-    const founder = await generateIdentity();   // = Gründer + Mitglied
-    const member = await generateIdentity();     // Mitglied (in Allowlist)
-    const outsider = await generateIdentity();   // Nicht-Mitglied
     const spaceId = 'space-smoke-202g';
     const openSpaceId = 'space-smoke-202g-open'; // ohne publizierte Allowlist
 

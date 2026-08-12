@@ -6327,10 +6327,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── NEW SPACE MENU (3 Optionen) ──
   if (view === "newMenu") {
-    // 1258d: Erstellen ist an User-FSK 18 (verifiziert) gebunden. Ohne EUDI-
-    // Verifikation bleibt der Knopf sichtbar, aber inaktiv — mit Erklär-Text
-    // statt Klickfalle.
-    const canCreateSpace = userFsk?.level === 18 && userFsk.verified;
+    // 1258d: Erstellen ist an User-FSK 18 gebunden.
+    // 1130a: Die 18 steht nicht mehr als eigene Zahl hier, sondern im Katalog
+    // (`space:create`) — und seit 1130a auch am Server (`POST
+    // /spaces/:id/subscription`, `POST /invite`). Das hier ist nur noch das
+    // Ausblenden; den Riegel trägt der Server (Katalog-Regel 2).
+    // `userFsk` steht bewusst im Ausdruck: `hasFskFor` liest den
+    // localStorage-Spiegel, und das ist für React kein Zustand — ohne den
+    // Zustands-Wert bliebe eine frisch freigeschaltete Stufe bis zum nächsten
+    // Start unsichtbar (der Effekt oben zieht ihn am FSK_UPDATED_EVENT nach).
+    // `verified` bleibt daneben stehen: das ist keine zweite Stufe, sondern die
+    // Frage, ob die Stufe überhaupt vom Server verbürgt ist (`/whoami` setzt
+    // sie auf `serverFsk > 0`) — ein alter localStorage-Stand mit einer Zahl
+    // ohne Deckung kommt so gar nicht erst bis zum Server-Riegel.
+    const canCreateSpace = !!userFsk?.verified && hasFskFor('space:create');
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaces.newSpace'), () => setView("list"))}

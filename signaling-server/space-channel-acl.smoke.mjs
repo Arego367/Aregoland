@@ -108,9 +108,19 @@ function senderKeyShare(targetId, spaceId, channelId) {
   });
 }
 
+// 1130a: Identitäten VOR dem Server-Start — ein Haus gründet nur, wer FSK 18
+// hat, und die Hand-Freischalt-Liste liest der Server beim Hochfahren ein.
+// Mallory bleibt bewusst draußen: sie meldet sich nie an, ihre gefälschte
+// Signatur soll weiter an der Signatur scheitern.
+const founder = await generateIdentity();
+const mallory = await generateIdentity();
+
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18 }),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const childOutput = [];
@@ -134,9 +144,6 @@ async function run() {
       await new Promise((r) => setTimeout(r, 100));
     }
     if (!ready) throw new Error('server not ready');
-
-    const founder = await generateIdentity();
-    const mallory = await generateIdentity();
 
     // 374: Der Gründer signiert HTTP-Anfragen (subscription + ACL-Publish). Der
     // Server prüft sie gegen den live im WS-Login bewiesenen Schlüssel — Gründer

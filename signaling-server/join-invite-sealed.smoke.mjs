@@ -33,7 +33,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-join-invite-sealed.db';
 const TEST_PORT = '30915';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
-const DEVICE_ID_BYTES = 12;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -46,6 +45,12 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 const joinerIdent = await makeIdentity();
 const userId = joinerIdent.id;
 
+// 1130a: Einladungscodes darf nur ausstellen, wer ein Haus gründen dürfte
+// (FSK 18) — der Gründer dieses Tests braucht die Stufe also genauso, und aus
+// demselben Grund VOR dem Server-Start.
+const founderIdent = await makeIdentity();
+const founderId = founderIdent.id;
+
 const childOutput = [];
 let childExit = null;
 function startServer() {
@@ -53,7 +58,7 @@ function startServer() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [userId]: 18 }),
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [userId]: 18, [founderId]: 18 }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -98,32 +103,21 @@ function assert(cond, label) {
   console.log(`  ok: ${label}`);
 }
 
-// Reproduziert die server-seitige AL-ID-Ableitung (deriveDeviceIdFromJwk):
-// SHA-256 über den rohen Public-Key, in AC-XXXX-…-Gruppen.
-async function deriveDeviceId(jwk) {
-  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
-  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', key));
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
-  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
-  const groups = [];
-  for (let i = 0; i < DEVICE_ID_BYTES; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
-  return `AC-${groups.join('-')}`;
-}
-
 let child = startServer();
 let joinerSocket = null;
+let founderSocket = null;
 let failed = false;
 try {
   await waitForReady();
   console.log('server gestartet');
 
   // ── (A) Beitrittsanfrage ──────────────────────────────────────────────────
-  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const pubJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
-  const founderId = await deriveDeviceId(pubJwk);
   const spaceId = 'space-smoke-366u';
   // Einmal anmelden, damit die Hand-Stufe in die Konto-Zeile wandert (1129a).
+  // 1130a: Der Gründer genauso — ohne Anmeldung bleibt seine Konto-Zeile leer,
+  // und der Alters-Riegel am Einladungscode läse dort eine 0.
   joinerSocket = await online(TEST_PORT, joinerIdent);
+  founderSocket = await online(TEST_PORT, founderIdent);
   const JOIN_SEALED = 'enc:pw1:DEADBEEFCAFE';
 
   const a1 = await fetch(`${BASE}/join-request`, {
@@ -134,9 +128,9 @@ try {
 
   const ts = Date.now();
   const canonical = `join-requests|${founderId}|${ts}`;
-  const sigBuf = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, new TextEncoder().encode(canonical));
+  const sigBuf = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, founderIdent.priv, new TextEncoder().encode(canonical));
   const sig = Buffer.from(new Uint8Array(sigBuf)).toString('base64');
-  const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(pubJwk) });
+  const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founderIdent.jwk) });
   const a2 = await fetch(`${BASE}/join-requests/${encodeURIComponent(founderId)}?${params}`);
   assertEq(a2.status, 200, 'A2 signiertes GET /join-requests Status');
   const a2body = await a2.json();
@@ -185,6 +179,7 @@ try {
   for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
   try { joinerSocket?.close(); } catch {}
+  try { founderSocket?.close(); } catch {}
   await stopServer(child);
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}

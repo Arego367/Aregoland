@@ -7765,6 +7765,7 @@ function getAccountFsk(deviceId) {
  */
 const FSK_REQUIRED = {
   // Haus
+  'space:create':         18, // Haus gründen — auch eines, das nie in der Suche steht
   'space:publish':        16, // öffentliches Haus veröffentlichen
   // Menschen
   'contact:code-show':    12, // eigenen Kurzcode registrieren (zeigen/teilen)
@@ -7776,6 +7777,30 @@ const FSK_REQUIRED = {
   'account:profile-split': 18, // abgespaltenes Profil anlegen
 };
 
+// 1130a — `space:create` sitzt an ZWEI Stellen, und beide gehören zusammen:
+//
+//  1. **Der Anker des Hauses** (`POST /spaces/:id/subscription`). Das ist der
+//     einzige Aufruf, den JEDES eigene Haus geht — auch eins, das nie in die
+//     Suche kommt (`POST /spaces` wäre nur der Verzeichnis-Weg). Er ist
+//     gründer-signiert, die Stufe hängt also an einer bewiesenen ID.
+//  2. **Die Einladungscodes** (`POST /invite`, `POST /invite/heartbeat`). Sie
+//     sind der GRUND für die 18: ein Kurzcode und der Teilen-Link lassen sich
+//     frei weiterreichen, wer sie hat, klopft an, ohne den Gründer zu kennen —
+//     genau der offene Kontakt-Weg zu Fremden, den der Kind-Hardlock schließt
+//     (Katalog, Abschnitt Haus). Nur den Anker zu riegeln hieße, den Grund
+//     offen stehen zu lassen.
+//
+// Was der Riegel NICHT kann (S7, nicht schönreden): Ein Haus ist P2P — ein
+// verändertes Gerät legt seinen lokalen Datensatz an, und kein Server der Welt
+// hindert es daran. Verweigert wird alles, was der Server dazu beisteuert:
+// Abo-Anker, AL-H-ID, Einladungscodes, Verzeichnis-Eintrag.
+//
+// Die Invite-Endpunkte haben (anders als der Anker) keinen Eigentümer-Nachweis,
+// die `founderId` im Body ist also nicht bewiesen. Der Riegel trägt trotzdem für
+// den Fall, um den es geht: `GET /invite/:code` gibt genau diese ID an den
+// Einlöser weiter, und dessen Beitrittsanfrage geht dorthin. Wer eine fremde ID
+// einträgt, um die Stufe zu umgehen, baut einen Code, der an ihm vorbeiläuft.
+//
 // 1057c — NICHT hier drin, obwohl der Katalog eine Stufe nennt: **Zweitgerät
 // koppeln (12)**. Server-seitig durchgesetzt (POST /identity/link) zerschlüge das
 // zwei gebaute Wege, die es GERADE UNTER FSK 12 gibt:
@@ -10252,6 +10277,22 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
+      // 1130a: Ein Haus gründet nur, wer FSK 18 hat. Bis hierher stand die 18
+      // allein in der Oberfläche (`SpacesScreen`, newMenu) — Ausblenden ist
+      // Höflichkeit, kein Schutz (Katalog-Regel 2, S12). Diese Stelle ist der
+      // Riegel: sie ist der eine Aufruf, den jedes eigene Haus geht, auch eins
+      // ohne Verzeichnis-Eintrag, und sie steht hinter dem Gründer-Nachweis —
+      // die Stufe hängt damit an einer BEWIESENEN ID (Katalog-Regel 3, die
+      // Stufe selbst kommt aus `getAccountFsk`, nie aus dem Aufruf).
+      //
+      // Steht ERST nach der Signatur, aber VOR jedem Schreiben: ein zu junger
+      // Gründer bekommt weder eine Abo-Zeile noch eine AL-H-ID, und auch ein
+      // Bestands-Haus frischt seinen Anker nicht mehr auf (Katalog „Bestand:
+      // der Zugang endet, die Stufe bleibt" — kein Bestandsschutz). Der Client
+      // wertet ein `!res.ok` als „nichts Neues vom Server" und behält seinen
+      // lokalen Stand; es bricht also nichts weg, es kommt nur nichts dazu.
+      if (denyIfFskTooLow(res, gruender_id, 'space:create')) return;
+
       const existing = loadSpaceSubscription(spaceId);
       if (existing && existing.gruender_id !== gruender_id) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -13287,6 +13328,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'spaceId, founderId erforderlich' }));
         return;
       }
+      // 1130a: Einladungscodes sind der Grund, warum das Gründen bei 18 liegt —
+      // ein frei weiterreichbarer Code ist ein offener Kontakt-Weg zu Fremden
+      // (Katalog, Abschnitt Haus). Darum derselbe Riegel und dasselbe Merkmal
+      // wie beim Anker: wer kein Haus gründen darf, mintet auch keine Codes
+      // dafür. Trifft nicht nur den Gründer, sondern jeden, der einladen darf
+      // (Admins schicken hier ihre EIGENE Geräte-ID als `founderId`) — dieselbe
+      // Stufe für dasselbe Risiko.
+      if (denyIfFskTooLow(res, founderId, 'space:create')) return;
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:sc1:`) — Haus-/Gründer-
       // Name aus dem Code abgeleitet verschlüsselt, der Server sieht nur Ciphertext.
       const inviteSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
@@ -13379,6 +13428,12 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       const { founderId } = JSON.parse(body);
       if (!founderId) { res.writeHead(400); res.end(); return; }
+      // 1130a: Ohne diesen Riegel bliebe der Bestand offen — ein Code, der vor
+      // dem Riegel entstanden ist, hielte sich per Heartbeat unbegrenzt am
+      // Leben. Bleibt der Heartbeat aus, fällt der Code nach 3 Tagen aus der
+      // Nachschlage-Abfrage (`GET /invite/:code`). Der Zugang endet damit von
+      // selbst, ohne dass irgendwo etwas gelöscht werden muss.
+      if (denyIfFskTooLow(res, founderId, 'space:create')) return;
       const now = new Date().toISOString();
       db.run(`UPDATE invite_registry SET last_heartbeat = ? WHERE founder_id = ?`, [now, founderId]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
