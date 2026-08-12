@@ -60,3 +60,16 @@
     localStorage.removeItem('aregoland_contact_verifications');
   } catch { /* ignore */ }
 })();
+
+/**
+ * 1135: Der festverdrahtete „Aregoland Official"-Raum ist raus. Seine
+ * Kachel-Reihenfolge (`aregoland_official_tiles`) hat weder Schreiber noch
+ * Leser mehr; auf Bestandsgeräten liegt sie noch. Hier einmalig wegräumen,
+ * damit sie nicht als Karteileiche liegen bleibt und in die Sicherung wandert.
+ * Idempotent — beim zweiten Lauf ist nichts mehr zu tun.
+ */
+(function dropOfficialTileOrder() {
+  try {
+    localStorage.removeItem('aregoland_official_tiles');
+  } catch { /* ignore */ }
+})();

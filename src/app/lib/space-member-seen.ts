@@ -39,7 +39,7 @@
 
 import { loadIdentity } from '@/app/auth/identity';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { AREGOLAND_OFFICIAL_ID, SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
+import { SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 
 /**
@@ -179,7 +179,7 @@ export interface MarkVisitedResult {
  */
 export function markSpaceVisited(spaceId: string): MarkVisitedResult {
   const nothing: MarkVisitedResult = { stamped: false, announcedTo: null };
-  if (!spaceId || spaceId === AREGOLAND_OFFICIAL_ID) return nothing;
+  if (!spaceId) return nothing;
   const myId = loadIdentity()?.deviceId;
   if (!myId) return nothing;
 

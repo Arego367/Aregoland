@@ -41,7 +41,6 @@ import { getSigningKey, loadIdentity } from '@/app/auth/identity';
 import { sendWakeup } from '@/app/lib/signal/push-wakeup';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import {
-  AREGOLAND_OFFICIAL_ID,
   DEFAULT_SPACE_WAKE_PREF,
   SPACES_KEY,
   mayWake,
@@ -305,7 +304,7 @@ const WAKE_PREF_DIRECT_FANOUT_MAX = 50;
  * läuft die Weiterverteilung an alle anderen.
  */
 export function publishSpaceWakePref(spaceId: string, wake: SpaceWakePref): void {
-  if (!spaceId || spaceId === AREGOLAND_OFFICIAL_ID) return;
+  if (!spaceId) return;
   const myId = loadIdentity()?.deviceId;
   if (!myId) return;
   const wakeAt = new Date().toISOString();
@@ -355,7 +354,7 @@ function directFanoutTargets(space: Space | undefined, myId: string): string[] {
  * @param localPref Der wirksame Modus aus den lokalen Einstellungen.
  */
 export function reassertSpaceWakePref(spaceId: string, localPref: SpaceWakePref): void {
-  if (!spaceId || spaceId === AREGOLAND_OFFICIAL_ID) return;
+  if (!spaceId) return;
   const myId = loadIdentity()?.deviceId;
   if (!myId) return;
   const space = readRawSpaces().find(s => s?.id === spaceId);

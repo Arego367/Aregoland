@@ -71,6 +71,10 @@ export function AppSecurityStatusBlock() {
   return (
     <div
       className="bg-surface border border-line rounded-xl p-4 space-y-3"
+      // 1135: `role` dazu — ein `aria-label` an einem rollenlosen `div` wird von
+      // der Sprachausgabe verworfen, der Block hatte seinen Namen also nur auf
+      // dem Papier (R5).
+      role="group"
       aria-label={t("spaces.officialStatusAria")}
     >
       <div className="flex items-center gap-2 mb-1">

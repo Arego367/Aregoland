@@ -3502,7 +3502,6 @@ export default function App() {
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
             onOpenHelp={openHelp}
-            onOpenMoney={() => setCurrentScreen("money")}
             onShowToast={(text, type) => showAppToast({ text, type: type === 'warning' ? 'danger' : (type ?? 'info') })}
             deepLink={spaceDeepLink}
             onDeepLinkConsumed={() => setSpaceDeepLink(null)}

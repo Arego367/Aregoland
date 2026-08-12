@@ -35,8 +35,6 @@ import type { RoleMatrixGrant } from "@/app/lib/space-role-matrix-signature";
 // 1107: Nachweis über die AL-H-ID des Hauses — ebenfalls nur als TYP.
 import type { SpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 
-export const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
-
 // ── Types ──
 
 export type SpaceTemplate = "family" | "school" | "club" | "work" | "government" | "community" | "custom";
@@ -958,26 +956,6 @@ export function featureHasContent(space: Space, key: keyof SpaceFeatures): boole
   }
 }
 
-// ── Official Aregoland Space (hardcoded, nicht löschbar) ──
-
-export const AREGOLAND_OFFICIAL_SPACE: Space = {
-  id: AREGOLAND_OFFICIAL_ID,
-  name: "Aregoland",
-  description: "P2P Messenger & Social Media. Kindersicher ab FSK 6 — by Design.",
-  template: "community",
-  color: "from-blue-600 via-purple-600 to-indigo-700",
-  founderId: "aregoland",
-  members: [],
-  posts: [],
-  channels: [],
-  rooms: [],
-  customRoles: [],
-  createdAt: "2026-04-02T00:00:00.000Z",
-  visibility: "public",
-  fsk: 6,
-  features: { ...ALL_FEATURES_ON },
-};
-
 export function createGlobalChannel(spaceId: string): SpaceChannel {
   return {
     id: `ch-global-${spaceId}`,
@@ -996,7 +974,7 @@ export function createGlobalChannel(spaceId: string): SpaceChannel {
 }
 
 export function saveSpaces(spaces: Space[]) {
-  localStorage.setItem(SPACES_KEY, JSON.stringify(spaces.filter(s => s.id !== AREGOLAND_OFFICIAL_ID)));
+  localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
   notifySpacesChanged();
 }
 

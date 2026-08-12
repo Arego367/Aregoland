@@ -4,6 +4,7 @@ import { Shield } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import CollapsibleSection from "./CollapsibleSection";
+import { AppSecurityStatusBlock } from "./AppSecurityStatusBlock";
 
 interface SecurityFaqTabProps {
   onBack: () => void;
@@ -48,6 +49,17 @@ export default function SecurityFaqTab({ onBack, onOpenProfile, onOpenQRCode, on
           <p className="text-sm text-fg-muted mb-4">
             {t("help.securityFaqIntro")}
           </p>
+
+          {/* 1135: Der App-Status stand im „Über"-Reiter des festverdrahteten
+              Aregoland-Raums, den es nicht mehr gibt. Er gehört hierher: die
+              Antworten unten sagen, was zugesichert ist — dieser Block sagt,
+              was davon auf DIESEM Gerät gerade tatsächlich greift. Ohne ihn
+              verschwände der einzige Ort, an dem ein herabgestufter Zustand
+              (Bündel nicht erkannt, Root erkannt, unsignierte Fassung)
+              sichtbar wird (S6). */}
+          <div className="mb-4">
+            <AppSecurityStatusBlock />
+          </div>
 
           {securityFaqItems.map((item, i) => {
             const heading = blockHeadingFor(i);

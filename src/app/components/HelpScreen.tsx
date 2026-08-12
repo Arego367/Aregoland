@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
-import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, Inbox } from "lucide-react";
+import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, Inbox, FileText } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import { useSupportUnread } from "@/app/hooks/use-support-unread";
@@ -13,8 +13,9 @@ const EmergencyContactsTab = lazy(() => import("./EmergencyContactsTab"));
 const DiagnosticsTab = lazy(() => import("./DiagnosticsTab"));
 const SupportChatTab = lazy(() => import("./SupportChatTab"));
 const SupportTicketsTab = lazy(() => import("./SupportTicketsTab"));
+const PrivacyPolicyTab = lazy(() => import("./PrivacyPolicyTab"));
 
-type HelpSubmenu = "main" | "support" | "tickets" | "usage" | "securityFaq" | "emergency" | "diagnostics";
+type HelpSubmenu = "main" | "support" | "tickets" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy";
 
 interface HelpScreenProps {
   onBack: () => void;
@@ -163,6 +164,13 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
       </Suspense>
     );
   }
+  if (active === "privacy") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <PrivacyPolicyTab onBack={goMain} {...accountSlots} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -256,6 +264,22 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
                   <Shield size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.securityFaq")}</span>
+              </div>
+              <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
+            </button>
+
+            {/* 1135: Die Datenschutzerklärung hing am „Aregoland Official"-Raum,
+                den es nicht mehr gibt. Sie gehört zur Hilfe — direkt hinter den
+                Sicherheitsfragen, die sie im Einzelnen beantwortet. */}
+            <button
+              onClick={() => setActive("privacy")}
+              className="w-full flex items-center justify-between p-4 hover:bg-surface transition-colors border-b border-line last:border-0"
+            >
+              <div className="flex items-center gap-3">
+                <div className="bg-icon-green-soft p-2 rounded-lg text-icon-green">
+                  <FileText size={20} aria-hidden="true" />
+                </div>
+                <span className="font-medium">{t("help.privacy")}</span>
               </div>
               <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
             </button>

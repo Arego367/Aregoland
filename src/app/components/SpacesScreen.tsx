@@ -27,7 +27,6 @@ import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimet
 import { loadRoomTasks, createAllowed, getRewardBalance, pointsToStars, isRewardActiveForSpace, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import RoomTaskManagerSection from "./RoomTaskManagerSection";
 import SpaceEventManagerSection from "./SpaceEventManagerSection";
-import { AppSecurityStatusBlock } from "./AppSecurityStatusBlock";
 import { getConfigByChild, addScheduleConfig, updateScheduleConfig, buildDayPlan, getScheduleSummary, getHolidayForDate, getHolidaysBySpace, addHoliday, updateHoliday, deleteHoliday } from "@/app/lib/school-schedule";
 import type { TimetableEntry, TimetableEntryStatus, ChildScheduleConfig, DayPlanEntry, DayPlanEntryType } from "@/app/types";
 import { addTemplate, generateSlots, getTemplatesBySpace, filterSlotsForMember, addRequest, getRequestsByTemplate, updateRequestStatus, updateSlotStatus, updateTemplate, removeTemplate, purgeExpiredTemplates } from "@/app/lib/booking";
@@ -91,11 +90,8 @@ import Tabs from "./Tabs";
 import CollapsibleSection from "./CollapsibleSection";
 import TextField, { type TextFieldElement } from "./TextField";
 import NumberField from "./NumberField";
-import aregolandNews from "@/app/data/aregoland-news.json";
 import SpaceCallOverlay from "./SpaceCallOverlay";
 import AddParticipantSheet from "./AddParticipantSheet";
-import PrivacyPolicy from "./PrivacyPolicy";
-import { DownloadPanel } from "./DownloadPanel";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallE2EE, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { getRoomChildren, getRoomAncestors, getRoomDescendants, findRoomById, validateRoomParent } from "@/app/lib/room-tree";
@@ -197,8 +193,6 @@ import {
 import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
 import {
   // Konstanten
-  AREGOLAND_OFFICIAL_ID,
-  AREGOLAND_OFFICIAL_SPACE,
   DEFAULT_INACTIVITY_SUCCESSION_DAYS,
   SUCCESSION_HEIR_STAGGER_DAYS,
   SPACES_KEY,
@@ -318,8 +312,6 @@ interface SpacesScreenProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
-  /** 355b: Öffnet den Geld-Screen aus dem „Über"-Reiter des Official-Raums. */
-  onOpenMoney?: () => void;
   onShowToast?: (text: string, type?: 'info' | 'warning') => void;
   deepLink?: {
     spaceId: string;
@@ -661,7 +653,7 @@ function roleBadgeTone(roleId: string, customRoles?: CustomRole[]): BadgeTone {
   return cr ? toPaletteTone(cr.color) : "neutral";
 }
 
-export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onOpenMoney, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
+export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   // 223b: FSK live halten — saveFsk feuert `aregoland-fsk-updated`. Sonst bleiben
@@ -690,11 +682,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener("aregoland-room-likes-changed", refresh);
     };
   }, []);
-  const [spaces, setSpaces] = useState<Space[]>(() => {
-    const userSpaces = loadSpaces().filter(s => s.id !== AREGOLAND_OFFICIAL_ID);
-    const all = [AREGOLAND_OFFICIAL_SPACE, ...userSpaces];
-    return applyOrder(all);
-  });
+  const [spaces, setSpaces] = useState<Space[]>(() => applyOrder(loadSpaces()));
   // 681: Die Antwort auf einen Versions-Sync kommt versiegelt über den
   // Inbox-Pfad an (use-inbox-listener `space_sync`), der nur localStorage
   // schreibt + `notifySpacesChanged` feuert — nicht mehr über den früheren
@@ -702,8 +690,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // die offene Ansicht stale und der nächste lokale `persistSpace` würde den
   // gemergten localStorage-Stand mit alten In-Memory-Daten überschreiben.
   useEffect(() => subscribeSpacesChanged(() => {
-    const userSpaces = loadSpaces().filter(s => s.id !== AREGOLAND_OFFICIAL_ID);
-    const ordered = applyOrder([AREGOLAND_OFFICIAL_SPACE, ...userSpaces]);
+    const ordered = applyOrder(loadSpaces());
     // 873u: Kanäle, die wir zum ersten Mal sehen, mit ihrem aktuellen Stand als
     // gelesen einbuchen — sonst leuchtete nach einem Beitritt der ganze Bestand
     // als „neu" auf. Erst was DANACH kommt, gilt als ungelesen.
@@ -779,7 +766,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const bannerFileRef = useRef<HTMLInputElement>(null);
 
   // Detail
-  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "privacy" | "reports" | "organigram">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "news" | "chats" | "tasks" | "events" | "members" | "settings" | "world" | "myRooms" | "status" | "timetable" | "reports" | "organigram">("overview");
 
   // 1222d: Sub-Tab im geöffneten Raum — Kanäle oder Haus-Wolke. Wir merken
   // uns die Wahl pro Session, damit Raum-Wechsel sie nicht zurücksetzen.
@@ -1612,7 +1599,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!identity) return;
     let cancelled = false;
     (async () => {
-      const owned = spaces.filter(s => s.id !== AREGOLAND_OFFICIAL_ID && s.founderId === identity.deviceId);
+      const owned = spaces.filter(s => s.founderId === identity.deviceId);
       for (const space of owned) {
         const state = await initSpaceSubscription(space.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, space.name);
         if (cancelled || !state) continue;
@@ -1645,7 +1632,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // nicht lohnen — wir filtern in der Effekt-Closure.
   useEffect(() => {
     if (!selectedSpace || view !== "detail") return;
-    if (selectedSpace.id === AREGOLAND_OFFICIAL_ID) return;
     let cancelled = false;
     fetchSpaceSubscription(selectedSpace.id).then(state => {
       if (cancelled || !state) return;
@@ -1691,7 +1677,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Settings-Tab eines Raumes wechselt. Nur Gründer brauchen den Stand.
   useEffect(() => {
     if (!selectedSpace || view !== "detail" || activeTab !== "settings") return;
-    if (selectedSpace.id === AREGOLAND_OFFICIAL_ID) return;
     if (selectedSpace.founderId !== identity?.deviceId) {
       setUrlRequest(null);
       return;
@@ -2032,9 +2017,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (!deepLink) return;
     // Spaces neu laden (könnte gerade per join_response hinzugefügt worden sein)
-    const userSpaces = loadSpaces().filter(s => s.id !== AREGOLAND_OFFICIAL_ID);
-    const all = [AREGOLAND_OFFICIAL_SPACE, ...userSpaces];
-    const ordered = applyOrder(all);
+    const ordered = applyOrder(loadSpaces());
     setSpaces(ordered);
     const target = ordered.find(s => s.id === deepLink.spaceId);
     if (target) {
@@ -2485,7 +2468,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const current = (() => { try { return JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]") as Space[]; } catch { return []; } })();
       let mutated = false;
       const next: Space[] = current.map(space => {
-        if (space.id === AREGOLAND_OFFICIAL_ID) return space;
         if (space.founderId === myId) {
           const lastTs = space.founderLastSeen ? new Date(space.founderLastSeen).getTime() : 0;
           // 863: In der Startup-Schonfrist den Heartbeat NICHT auffrischen. Kam ein
@@ -2587,7 +2569,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       try {
         const anchorAuth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
         for (const sp of next) {
-          if (sp.id === AREGOLAND_OFFICIAL_ID) continue;
           if (sp.founderId !== myId) continue;
           maybeClaimFounderAnchor(sp.id, myId, anchorAuth).catch(() => {});
           // Die Einstellung „was passiert, wenn ich weg bin" muss der Server
@@ -2963,7 +2944,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
 
     if (filterTag) {
-      result = result.filter(s => s.id === AREGOLAND_OFFICIAL_ID || (s.tags ?? []).includes(filterTag));
+      result = result.filter(s => (s.tags ?? []).includes(filterTag));
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase().trim();
@@ -2974,8 +2955,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
 
     // Sort
-    const official = result.filter(s => s.id === AREGOLAND_OFFICIAL_ID);
-    const rest = result.filter(s => s.id !== AREGOLAND_OFFICIAL_ID);
+    const rest = [...result];
     switch (sortMode) {
       case "name":
         rest.sort((a, b) => a.name.localeCompare(b.name));
@@ -3000,7 +2980,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Keep current order (most recently active first = default localStorage order)
         break;
     }
-    return [...official, ...rest];
+    return rest;
   }, [spaces, searchQuery, filterTag, sortMode, userFsk, identity]);
 
   const handleCreateSpace = () => {
@@ -4166,7 +4146,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    *  4. Verzeichnis-Eintrag abmelden (wie bisher) und lokal aufräumen.
    */
   const handleDeleteSpace = async (id: string) => {
-    if (id === AREGOLAND_OFFICIAL_ID) return; // Official Space nicht löschbar
     const space = spaces.find(s => s.id === id);
     // Nur der Gründer schließt. Die Oberfläche zeigt den Knopf ohnehin nur ihm;
     // der Riegel steht hier trotzdem, weil das Schließen unwiderruflich ist.
@@ -4189,13 +4168,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    * räumen kein fremdes Gerät auf, und genau darum braucht es hier einen Knopf.
    */
   const purgeSpaceLocally = (id: string) => {
-    if (id === AREGOLAND_OFFICIAL_ID) return;
     // FRISCH aus dem Speicher, nicht aus dem Render-Stand: zwischen dem
     // Unterschreiben (auf einem Fingerabdruck-Konto wartet dort ein Touch) und
     // hier kann ein eingehender Sync die Liste verändert haben. Der Render-Stand
     // wäre dann veraltet und schriebe die Änderung beim Speichern weg. Dieselbe
     // Ableitung wie im `subscribeSpacesChanged`-Abo oben.
-    const fresh = applyOrder([AREGOLAND_OFFICIAL_SPACE, ...loadSpaces().filter(s => s.id !== AREGOLAND_OFFICIAL_ID)]);
+    const fresh = applyOrder(loadSpaces());
     const updated = fresh.filter(s => s.id !== id);
     setSpaces(updated);
     saveSpaces(updated);
@@ -4882,7 +4860,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!identity?.isMainDevice) return;
     const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
     for (const space of spaces) {
-      if (space.id === AREGOLAND_OFFICIAL_ID) continue;
       if (space.founderId !== identity.deviceId) continue;
       // 202g: zusätzlich zur Kanal-ACL die haus-weite Call-Beitritts-Allowlist
       // (alle Mitglieder) mitpublizieren — der Server gated den space-call-Join
@@ -5117,7 +5094,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // Space-Meta WebSocket verbinden wenn ein Space geöffnet wird
   useEffect(() => {
-    if (view === "detail" && selectedSpace && selectedSpace.id !== AREGOLAND_OFFICIAL_ID) {
+    if (view === "detail" && selectedSpace) {
       connectSpaceMeta(selectedSpace.id);
     }
     return () => {
@@ -5963,11 +5940,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 196b: Karten-Inhalt einer Raum-Kachel — geteilt zwischen Zieh-Modus
   // (SortableTile) und statischer Liste (plain div).
   const renderSpaceCard = (space: Space) => {
-    const isOfficial = space.id === AREGOLAND_OFFICIAL_ID;
     // EIN Griff in den Erscheinungsbild-Speicher pro Kachel, nicht zwei. Dort
     // liegen auch die Bild-Icons als dataURL — jeder Griff parst den ganzen
     // Topf, und die Liste rendert ihn einmal pro Haus.
-    const app = isOfficial ? null : loadAppearance(space.id);
+    const app = loadAppearance(space.id);
     // Schriftfarbe, die das Haus für seine Farb-Fläche gewählt hat (0.1.42).
     // `undefined` = nichts gewählt, dann bleibt die Kachel bei den Text-Rollen
     // wie bisher. Gefahr/Warnung unten bleiben in JEDEM Fall unangetastet.
@@ -5989,7 +5965,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         >
           {/* Icon */}
           {(() => {
-            if (isOfficial) return <img src="/aregoland_space_icon_notxt.svg" alt="Aregoland" className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
             if (app?.icon?.type === "image") return <img src={app.icon.value} className="shrink-0 w-14 h-14 rounded-xl object-cover" />;
             if (app?.icon?.type === "emoji") return <div className={`shrink-0 w-14 h-14 rounded-xl ${MEDIA_SURFACE} backdrop-blur-sm flex items-center justify-center text-2xl`}>{app.icon.value}</div>;
             return <div className={`shrink-0 w-14 h-14 rounded-xl ${MEDIA_SURFACE} backdrop-blur-sm flex items-center justify-center text-xl font-bold`}>{(space.name[0] ?? "").toUpperCase()}</div>;
@@ -5998,7 +5973,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           <div className="flex-1 min-w-0 flex flex-col justify-center">
             <h3 className={`text-base font-bold truncate flex items-center gap-1.5 ${inkClass ?? ""}`}>
               {space.name}
-              {!isOfficial && (() => {
+              {(() => {
                 // 1097: Ein geschlossenes Haus ist in der Liste sofort als
                 // solches zu erkennen — sonst tippt man es an und wundert sich,
                 // warum nichts mehr geht. Der Tod steht vor dem Abo-Stand.
@@ -6016,7 +5991,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               })()}
             </h3>
             {space.description && <p className={`text-xs mt-0.5 line-clamp-1 ${inkMutedClass ?? "text-fg-muted"}`}>{space.description}</p>}
-            {!isOfficial && (() => {
+            {(() => {
               if (isSpaceDead(space.id)) {
                 return <p className={`text-[10px] mt-0.5 ${inkMutedClass ?? "text-fg-muted"}`}>{t('spaces.deadListLabel')}</p>;
               }
@@ -6029,7 +6004,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               }
               return null;
             })()}
-            {!isOfficial && (() => {
+            {(() => {
               const unread = (space.channels ?? []).reduce((s, ch) => s + (ch.unreadCount ?? 0), 0);
               // 873u: Steht keine echte Zahl zur Verfügung (Kanal nie offen gehabt →
               // die Nachrichten liegen noch nicht auf dem Gerät), zeigt der mit-
@@ -6168,11 +6143,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <div className="pb-2"><CrisisHelpCard /></div>
           )}
 
+          {/* 1135: Seit der festverdrahtete Aregoland-Eintrag weg ist, kann die
+              Liste wirklich leer sein — vorher stand dort immer mindestens ein
+              Haus. Ein leerer Bestand braucht darum eine eigene Antwort:
+              „Kein Haus gefunden" ist die Antwort auf eine Suche und stünde
+              sonst auch vor einem Nutzer, der noch gar nicht gesucht hat. */}
           {!isCrisisQuery(searchQuery) && filteredSpaces.length === 0 && (
-            <div className="text-center py-12 text-fg-muted">
-              <Search size={32} className="mx-auto mb-3 opacity-50"  aria-hidden="true" />
-              <p className="text-sm">{t('spaces.noSearchResults')}</p>
-            </div>
+            spaces.length === 0 && !searchQuery.trim() && !filterTag ? (
+              <div className="text-center py-12">
+                <div className="w-14 h-14 rounded-full bg-surface flex items-center justify-center mx-auto mb-3">
+                  <Home size={24} className="text-fg-muted" aria-hidden="true" />
+                </div>
+                <h3 className="text-sm font-bold mb-1">{t('spaces.emptyHeading')}</h3>
+                <p className="text-xs text-fg-muted leading-relaxed max-w-xs mx-auto">{t('spaces.emptyDesc')}</p>
+              </div>
+            ) : (
+              <div className="text-center py-12 text-fg-muted">
+                <Search size={32} className="mx-auto mb-3 opacity-50"  aria-hidden="true" />
+                <p className="text-sm">{t('spaces.noSearchResults')}</p>
+              </div>
+            )
           )}
 
           {/* 196b: Ziehen nur wenn canReorder — sonst statische Liste, damit eine
@@ -6915,204 +6905,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <Plus size={20}  aria-hidden="true" /> {t('spaces.createSpace')}
             </Button>
           </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ── OFFICIAL AREGOLAND SPACE DETAIL ──
-  if (view === "detail" && selectedSpace?.id === AREGOLAND_OFFICIAL_ID) {
-    // 570a: Support-Tab herausgelöst — Support lebt jetzt nur noch unter Hilfe →
-    // Support-Chat (SupportChatTab). Der Official-Raum ist reines öffentliches
-    // Schaufenster (News, Download, Über, World, Datenschutz), ohne Support.
-    type OfficialTab = "overview" | "news" | "about" | "download" | "world" | "privacy";
-    const currentOfficialTab = (["overview", "news", "about", "download", "world", "privacy"].includes(activeTab as string) ? activeTab : "overview") as OfficialTab;
-    const officialTabLabel: Record<OfficialTab, string> = {
-      overview: t("spaces.officialTabOverview"),
-      news: t("spaces.officialTabNews"),
-      about: t("spaces.officialTabAbout"),
-      download: t("spaces.officialTabDownload"),
-      world: t("spaces.officialTabWorld"),
-      privacy: t("spaces.officialTabPrivacy"),
-    };
-
-    // Kachel-Reihenfolge
-    type OfficialTileId = "news" | "about" | "download" | "world" | "privacy";
-    const OFFICIAL_TILE_DEFAULTS: OfficialTileId[] = ["news", "download", "about", "world", "privacy"];
-    const loadOfficialTileOrder = (): OfficialTileId[] => {
-      try {
-        const raw: OfficialTileId[] = JSON.parse(localStorage.getItem("aregoland_official_tiles") ?? "[]");
-        if (!raw.length) return OFFICIAL_TILE_DEFAULTS;
-        const valid = new Set(OFFICIAL_TILE_DEFAULTS);
-        const filtered = raw.filter(id => valid.has(id));
-        for (const d of OFFICIAL_TILE_DEFAULTS) { if (!filtered.includes(d)) filtered.push(d); }
-        return filtered;
-      } catch { return OFFICIAL_TILE_DEFAULTS; }
-    };
-
-    const officialTileConfig: Record<OfficialTileId, { icon: typeof Newspaper; tile: string; label: string; desc: string; activity?: string }> = {
-      news: { icon: Newspaper, tile: "bg-icon-amber-solid", label: t("spaces.officialTabNews"), desc: t("spaces.officialTileNewsDesc"), activity: (aregolandNews as unknown[]).length > 0 ? t("spaces.officialTileNewsCount", { count: (aregolandNews as unknown[]).length }) : undefined },
-      download: { icon: Download, tile: "bg-icon-green-solid", label: t("spaces.officialTabDownload"), desc: t("spaces.officialTileDownloadDesc") },
-      about: { icon: Heart, tile: "bg-icon-pink-solid", label: t("spaces.officialTabAbout"), desc: t("spaces.officialTileAboutDesc") },
-      world: { icon: Globe, tile: "bg-icon-cyan-solid", label: t("spaces.officialTabWorld"), desc: t("spaces.officialTileWorldDesc"), activity: t("spaces.officialTileWorldActivity") },
-      privacy: { icon: Shield, tile: "bg-icon-green-solid", label: t("spaces.officialTabPrivacy"), desc: t("spaces.officialTilePrivacyDesc") },
-    };
-
-    return (
-      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-        {/* Header */}
-        {/* Banner = Medien-Fläche (0.1.27): Grund ist die Akzent-Rolle, die
-            Aufschrift darauf bleibt weiss und liegt auf dem MediaScrim. */}
-        <div className={`relative ${currentOfficialTab === "overview" ? "h-36" : "h-20"} shrink-0 overflow-hidden bg-accent transition-all`}>
-          <MediaScrim side="bottom" />
-          <button
-            onClick={() => currentOfficialTab === "overview" ? setView("list") : setActiveTab("overview" as typeof activeTab)}
-            aria-label={t('common.back')}
-            className={`absolute top-4 start-4 p-2 ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} backdrop-blur-md rounded-full z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-w-[44px] min-h-[44px] flex items-center justify-center`}
-          >
-            <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
-          </button>
-          {currentOfficialTab === "overview" && (
-            <div className="absolute inset-0 flex items-center justify-center z-0 -mt-4">
-              <img src="/aregoland_space_icon_notxt.svg" alt="Aregoland" className="w-20 h-20 rounded-xl object-cover" />
-            </div>
-          )}
-          <div className="absolute bottom-0 start-0 p-4 w-full z-10">
-            <h1 className={`font-bold text-white ${currentOfficialTab === "overview" ? "text-2xl" : "text-lg ms-14"}`}>
-              {officialTabLabel[currentOfficialTab]}
-            </h1>
-          </div>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto px-4 py-4">
-
-          {/* Kachel-Übersicht */}
-          {currentOfficialTab === "overview" && (() => {
-            const tiles = loadOfficialTileOrder();
-            return (
-              <div className="space-y-4">
-                <div className="bg-surface rounded-xl border border-line p-4">
-                  <p className="text-sm text-fg-muted leading-relaxed">
-                    {t("spaces.officialOverviewIntro")}
-                  </p>
-                </div>
-                <SortableList
-                  items={tiles}
-                  activation={tileActivation}
-                  touchActivation={tileTouchActivation}
-                  onReorder={(from, to) => {
-                    const newOrder = moveItem(tiles, from, to);
-                    localStorage.setItem("aregoland_official_tiles", JSON.stringify(newOrder));
-                    // Force re-render
-                    setActiveTab("overview" as typeof activeTab);
-                  }}
-                >
-                  <div className="space-y-2">
-                    {tiles.map(tileId => {
-                      const cfg = officialTileConfig[tileId];
-                      const Icon = cfg.icon;
-                      return (
-                        <SortableTile key={tileId} id={tileId} label={cfg.label}>
-                          <button
-                            onClick={() => setActiveTab(tileId as typeof activeTab)}
-                            className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
-                          >
-                            <div className={`w-12 h-12 rounded-xl ${cfg.tile} text-white flex items-center justify-center shrink-0`}>
-                              <Icon size={22} aria-hidden="true" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{cfg.label}</div>
-                              <div className="text-[11px] text-fg-muted mt-0.5 leading-snug">{cfg.desc}</div>
-                              {cfg.activity && (
-                                <div className="text-[10px] text-fg-muted mt-1 flex items-center gap-1">
-                                  <Clock size={10} className="shrink-0"  aria-hidden="true" />
-                                  <span className="truncate">{cfg.activity}</span>
-                                </div>
-                              )}
-                            </div>
-                            <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
-                          </button>
-                        </SortableTile>
-                      );
-                    })}
-                  </div>
-                </SortableList>
-              </div>
-            );
-          })()}
-
-          {currentOfficialTab === "news" && (
-            <div className="space-y-3">
-              {(aregolandNews as { id: string; date: string; title: string; text: string }[]).length === 0 ? (
-                <div className="flex flex-col items-center justify-center text-center py-12 px-4">
-                  <Newspaper size={32} className="text-fg-muted mb-3" aria-hidden="true" />
-                  <p className="text-sm text-fg-muted">{t("spaces.officialNewsEmpty")}</p>
-                </div>
-              ) : (
-                (aregolandNews as { id: string; date: string; title: string; text: string }[]).slice().reverse().map(entry => (
-                  <div key={entry.id} className="bg-surface border border-line rounded-xl p-4">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <Newspaper size={14} className="text-accent"  aria-hidden="true" />
-                      <span className="text-xs text-fg-muted">{entry.date}</span>
-                    </div>
-                    <h3 className="text-sm font-bold mb-1">{entry.title}</h3>
-                    <p className="text-xs text-fg-muted leading-relaxed">{entry.text}</p>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {currentOfficialTab === "download" && <DownloadPanel />}
-
-          {currentOfficialTab === "about" && (
-            <div className="space-y-4">
-              {/* Hintergrund */}
-              <div className="bg-surface border border-line rounded-xl p-5">
-                <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><Heart size={14} className="text-icon-pink"  aria-hidden="true" /> {t("spaces.officialAboutBackgroundTitle")}</h3>
-                <p className="text-sm text-fg-muted leading-relaxed mb-3">
-                  {t("spaces.officialAboutBackgroundP1")}
-                </p>
-                <p className="text-sm text-fg-muted leading-relaxed">
-                  {t("spaces.officialAboutBackgroundP2")}
-                </p>
-              </div>
-
-              {/* Projekt unterstützen — verweist auf das Geld-Modul (355b) */}
-              <div className="bg-surface border border-line rounded-xl p-5">
-                <h3 className="text-sm font-bold mb-3 flex items-center gap-2"><Heart size={14} className="text-accent"  aria-hidden="true" /> {t("spaces.officialAboutSupportTitle")}</h3>
-                <p className="text-sm text-fg-muted leading-relaxed mb-4">
-                  {t("spaces.officialAboutSupportText")}
-                </p>
-                <button
-                  onClick={() => onOpenMoney?.()}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-accent-soft border border-accent/30 text-accent text-sm font-medium hover:bg-accent-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-h-[44px]"
-                >
-                  <Euro size={16} aria-hidden="true" />
-                  {t("spaces.officialAboutSupportButton")}
-                  <ChevronRight size={16} className="rtl-mirror" aria-hidden="true" />
-                </button>
-              </div>
-
-              {/* App-Status — Aufgabe 1261d (ersetzt die alte App-Version-Box) */}
-              <AppSecurityStatusBlock />
-            </div>
-          )}
-
-          {currentOfficialTab === "world" && (
-            <div className="space-y-4">
-              <div className="text-center py-8">
-                <div className="text-4xl mb-3" aria-hidden="true">🌍</div>
-                <h3 className="text-lg font-bold mb-2">{t("spaces.officialWorldComingTitle")}</h3>
-                <p className="text-sm text-fg-muted leading-relaxed max-w-xs mx-auto">
-                  {t("spaces.officialWorldComingText")}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {currentOfficialTab === "privacy" && <PrivacyPolicy />}
         </div>
       </div>
     );
@@ -13705,9 +13497,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── WORLD TAB ── */}
             {activeTab === "world" && !spaceContentBlocked && <WorldTab />}
-
-            {/* ── PRIVACY TAB ── */}
-            {activeTab === "privacy" && <PrivacyPolicy />}
 
             {/* ── 1171b: REPORTS TAB — Meldungen-Inbox für die eigene Rolle ── */}
             {activeTab === "reports" && !spaceContentBlocked && (

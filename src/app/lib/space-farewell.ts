@@ -38,7 +38,6 @@
 import { SpaceVersionStore } from '@/app/lib/gossip';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import {
-  AREGOLAND_OFFICIAL_ID,
   addRemovedMember,
   buildSyncPayload,
   loadSpaces,
@@ -68,7 +67,7 @@ export function planSpaceFarewell(spaces: readonly Space[], myDeviceId: string, 
   const stamp = new Date(nowMs).toISOString();
   const plans: SpaceFarewellPlan[] = [];
   for (const space of spaces) {
-    if (!space?.id || space.id === AREGOLAND_OFFICIAL_ID) continue;
+    if (!space?.id) continue;
     const members = space.members ?? [];
     const me = members.find(m => m?.deviceId === myDeviceId);
     if (!me) continue;

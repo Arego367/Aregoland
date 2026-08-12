@@ -41,7 +41,7 @@
 
 import { loadAlId, loadIdentity } from '@/app/auth/identity';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { AREGOLAND_OFFICIAL_ID, SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
+import { SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 
 /** Toleranz für Uhren-Versatz beim Kappen eines Zukunfts-Stempels. Spiegelt
@@ -172,7 +172,7 @@ export interface PublishAlIdResult {
  */
 export function publishSpaceAlId(spaceId: string): PublishAlIdResult {
   const nothing: PublishAlIdResult = { stamped: false, announcedTo: null };
-  if (!spaceId || spaceId === AREGOLAND_OFFICIAL_ID) return nothing;
+  if (!spaceId) return nothing;
   const myId = loadIdentity()?.deviceId;
   if (!myId) return nothing;
   // Konto war noch nie online → noch keine AL-ID vergeben. Dann gibt es nichts
