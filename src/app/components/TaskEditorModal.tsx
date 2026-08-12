@@ -56,7 +56,8 @@ import {
   taskDependencies,
   isCalendarEventPast,
 } from "@/app/lib/tasks";
-import { buildRRule, parseRRule, expandRecurrence } from "@/app/lib/rrule";
+import { buildRRule, parseRRule } from "@/app/lib/rrule";
+import { eventDatesInRange } from "@/app/lib/event-span";
 import Button from "./Button";
 import CollapsibleSection, { SectionRow } from "./CollapsibleSection";
 import Badge from "./Badge";
@@ -425,14 +426,10 @@ export default function TaskEditorModal({
     const horizon = new Date(horizonMs).toISOString().slice(0, 10);
     const out: { event: CalendarEvent; date: string }[] = [];
     for (const ev of calendarEvents) {
-      if (ev.rrule) {
-        const next = expandRecurrence(ev.date, ev.rrule, today, horizon, ev.exdates)
-          .filter((d) => d >= today)
-          .find((d) => !isCalendarEventPast(ev, d));
-        if (next) out.push({ event: ev, date: next });
-      } else if (ev.date >= today && !isCalendarEventPast(ev)) {
-        out.push({ event: ev, date: ev.date });
-      }
+      // Wiederholung UND Spanne (5.4.4) in einem — sonst fehlte eine Schulung,
+      // die gestern begann und heute noch läuft.
+      const next = eventDatesInRange(ev, today, horizon).find((d) => !isCalendarEventPast(ev, d));
+      if (next) out.push({ event: ev, date: next });
     }
     return out.sort((a, b) => a.date.localeCompare(b.date) || (a.event.title || "").localeCompare(b.event.title || ""));
   }, [calendarEvents]);

@@ -456,6 +456,21 @@ eq(
   "Ganztag-Spanne: Anfang links, Ende rechts, Mitte offen",
 );
 
+// ── 7. „Nächstes Vorkommen ab heute" bei laufender Spanne ───────────────────
+console.log("\n── Laufende Spanne ──");
+
+// Mehrere Stellen suchen „das nächste Vorkommen ab heute" (Kreis-Bildschirm,
+// Aufgaben-Blocker, Übersichten). Über `ev.date >= heute` fiel eine Schulung
+// raus, die gestern begann und heute noch läuft — der Termin gehört aber
+// weiter angezeigt. `eventDatesInRange(ev, heute, horizont)[0]` ist die eine
+// Antwort für Wiederholung UND Spanne.
+const laufend = { ...base, date: "2026-08-03", endDate: "2026-08-07", startTime: "09:00", duration: "1h" };
+eq(eventDatesInRange(laufend, "2026-08-05", "2026-09-05")[0], "2026-08-05", "laufende Spanne: heute ist das nächste Vorkommen");
+eq(eventDatesInRange(laufend, "2026-08-08", "2026-09-08")[0], undefined, "abgelaufene Spanne liefert nichts mehr");
+eq(eventDatesInRange(laufend, "2026-08-01", "2026-09-01")[0], "2026-08-03", "künftige Spanne: der erste Tag");
+const laufendeSerie = { ...laufend, rrule: "FREQ=WEEKLY" };
+eq(eventDatesInRange(laufendeSerie, "2026-08-05", "2026-09-05")[0], "2026-08-05", "laufende Serien-Spanne: heute");
+
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log("");
 if (failed === 0) {

@@ -145,7 +145,7 @@ import { loadLinkedChildPersons, type CachedLinkedChild } from "@/app/lib/guardi
 import { resolveSenderDisplayName, ownDisplayName, resolveMemberName } from "@/app/lib/app-helpers";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
-import { expandRecurrence } from "@/app/lib/rrule";
+import { eventDatesInRange } from "@/app/lib/event-span";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import type { TaskList } from "@/app/types";
 import {
@@ -497,12 +497,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     for (const ev of snapshot.events) {
       const inviteeIds = (ev.invitees ?? []).map((i) => i.deviceId);
       if (!inviteeIds.some((id) => deviceIds.has(id))) continue;
-      let next: string | null = null;
-      if (ev.rrule) {
-        next = expandRecurrence(ev.date, ev.rrule, today, horizon, ev.exdates)[0] ?? null;
-      } else if (ev.date >= today) {
-        next = ev.date;
-      }
+      // Wiederholung UND Spanne (5.4.4) in einem: ein mehrtägiger Termin, der
+      // gestern begann und heute noch läuft, gehört weiter in die Liste.
+      const next = eventDatesInRange(ev, today, horizon)[0] ?? null;
       if (!next) continue;
       events.push({ key: `ev-${ev.id}`, title: ev.title, date: next, startTime: ev.startTime, tag: { kind: "all" } });
     }
