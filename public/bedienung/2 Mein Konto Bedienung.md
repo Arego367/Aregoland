@@ -90,7 +90,7 @@ Die FSK-Stufen:
 
 Eine einmal erreichte Stufe wird dir nicht wieder weggenommen.
 
-**Was auf der Seite „FSK Verifizierung" sonst noch steht** (Einstellungen → KONTO): die Karte **„Konto-Anker"** mit dem Knopf **„EUDI Hash generieren"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, daran hängt die Wiederherstellung und der Sperrbildschirm. Die App würfelt ihn selbst; du gibst nichts ein. Einmal erzeugt, verschwindet der Knopf.
+**Was auf der Seite „FSK Verifizierung" sonst noch steht** (Einstellungen → KONTO): die Karte **„Konto-Anker"** mit dem Knopf **„EUDI Hash generieren"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, und daran hängt die Wiederherstellung. Er sperrt **keine** Sperre mehr auf — dafür gibt es das **Entsperr-Geheimnis** (siehe „Schalter gegen Geräteverlust"). Die App würfelt ihn selbst; du gibst nichts ein. Einmal erzeugt, verschwindet der Knopf.
 
 **Und EUDI?** Die **EUDI-Wallet** (EU Digital Identity Wallet — die offizielle digitale Identitäts-App der EU) ist der Weg, auf dem die Alters-Prüfung später automatisch läuft: du beweist „ich bin über 12/16/18", ohne deinen echten Namen preiszugeben. EUDI ersetzt **nicht** deine AL-ID — du bleibst pseudonym. Solange es die Wallets noch nicht gibt, prüfen wir von Hand, wie oben beschrieben.
 
@@ -318,20 +318,41 @@ Auffrischen geht jederzeit auch von Hand: in der Einstellung über **„Listen a
 
 Auf derselben Seite (**Konto → Sicherheit**) stehen **zwei Schalter und ein Notknopf** für den Fall, dass dein Gerät verloren geht oder gestohlen wird. Alle drei sind **freiwillig** und **von Anfang an aus** — du entscheidest, ob du sie brauchst.
 
-Sie arbeiten anders als die **App-Sperre** mit PIN oder Fingerabdruck (siehe nächstes Kapitel): Normalerweise gibt es hier **nichts einzugeben** — die App macht zu, solange eine Bedingung nicht stimmt, und geht von selbst wieder auf, sobald sie wieder stimmt. Nur bei der zweiten Sperre kannst du das umstellen (siehe dort). Alles passiert **nur auf deinem Gerät** — kein Server weiß davon und kein Server steuert es.
+Sie arbeiten anders als die **App-Sperre** mit PIN oder Fingerabdruck (siehe nächstes Kapitel): Normalerweise gibt es hier **nichts einzugeben** — die App macht zu, solange eine Bedingung nicht stimmt, und geht von selbst wieder auf, sobald sie wieder stimmt. Nur bei der zweiten Sperre kannst du das umstellen (siehe dort). Alles passiert **nur auf deinem Gerät** — kein Server weiß davon und kein Server steuert es. Und wo doch etwas einzugeben ist, ist es immer derselbe Wert: dein **Entsperr-Geheimnis** — eine eigene Karte weiter unten auf derselben Seite.
 
 **Kein Internet → App gesperrt.** Ist der Schalter an, geht die App zu, sobald dein Gerät nicht mehr ins Netz kommt. Geprüft wird nicht nur, ob das Gerät selbst „online" meldet, sondern ob unser Server auch wirklich antwortet. Kommt die Verbindung zurück, öffnet sich die App von allein — du musst nichts tun. *Wofür:* Ein Dieb schaltet ein gestohlenes Handy als Erstes in den Flugmodus, damit man es nicht mehr orten oder sperren kann. Mit diesem Schalter sperrt er sich damit selbst aus.
 
 **Letzter Kontakt zu lange her → App gesperrt.** Dein Gerät merkt sich, wann es zuletzt Kontakt zum Server oder zu einem deiner anderen Geräte hatte. Liegt das länger zurück als das Fenster, das du einstellst, geht die App zu. Das Fenster wählst du frei — von Minuten bis Tage, voreingestellt **ein Tag**. Auch hier gilt: Der nächste Kontakt öffnet die App sofort wieder. *Wofür:* gegen ein Gerät, das dauerhaft aus dem Verkehr gezogen wird.
 
-**„Nur mit EUDI-Hash wieder öffnen".** In derselben Karte steht ein zusätzlicher Schalter. Ist er an, geht diese Sperre **nicht mehr von allein auf** — auch dann nicht, wenn das Gerät wieder online ist. Du brauchst dann deinen EUDI-Hash, den du direkt am Gerät eingibst. *Wofür:* sonst reicht es einem Dieb, das gestohlene Gerät wieder ans Netz zu hängen, und die Sperre fällt. Einschalten geht nur ab **FSK 18** und erst, nachdem du den Hash einmal von Hand eingegeben hast — wer ihn nicht zur Hand hat, soll sich gar nicht erst aussperren können. Ausschalten kannst du ihn jederzeit wieder. Diese Regel gilt, solange EUDI noch nicht überall verfügbar ist.
+**„Nur mit dem Entsperr-Geheimnis wieder öffnen".** In derselben Karte steht ein zusätzlicher Schalter. Ist er an, geht diese Sperre **nicht mehr von allein auf** — auch dann nicht, wenn das Gerät wieder online ist. Du brauchst dann dein Entsperr-Geheimnis, das du direkt am Gerät eingibst. *Wofür:* sonst reicht es einem Dieb, das gestohlene Gerät wieder ans Netz zu hängen, und die Sperre fällt. Einschalten geht nur ab **FSK 18**, und erst, nachdem die App dir das Geheimnis gezeigt hat und du es einmal abgetippt hast — wer es nicht zur Hand hat, soll sich gar nicht erst aussperren können. Hast du noch keins, legt derselbe Dialog gleich eins an. Ausschalten kannst du den Schalter jederzeit wieder, auch unter FSK 18 — gesperrt ist nur das Einschalten. Die FSK-18-Regel gilt, solange EUDI noch nicht überall verfügbar ist.
 
 Zwei Dinge dazu, nach denen oft gefragt wird:
 
 * **Du sperrst dich beim Einschalten nicht aus Versehen aus.** Die Zeit läuft ab dem Moment, in dem du den Schalter anmachst — nicht rückwirkend.
 * **Ausbleibender Kontakt sperrt nur, er löscht nie.** Dass dein Gerät eine Weile still war, kostet dich keine Daten. Gelöscht wird nur, wenn du ein Gerät ausdrücklich aus deinem Konto entfernst oder als verloren meldest (in der **Wolke → Geräte & Sicherung**).
 
-**„Gerät jetzt sperren" — der Notknopf.** Ganz unten auf der Seite. Er sperrt **dieses Gerät sofort und von Hand**: wenn du es aus der Hand gibst, verleihst, oder gerade merkst, dass es weg ist. Nach einer Rückfrage startet die App neu und ist zu. Wieder aufmachen kannst du sie nur mit deinem eigenen EUDI-Nachweis, den du direkt am Gerät eingibst — er geht **nicht** an einen Server, und niemand sonst kann die Sperre aufheben. Vom Sperr-Bildschirm aus erreichst du außerdem die **Notfall-Anlaufstellen**.
+### Das Entsperr-Geheimnis
+
+Zwischen der Zeit-Sperre und dem Notknopf steht auf derselben Seite die Karte **„Entsperr-Geheimnis"**. Das ist der eine Wert, nach dem Aregoland fragt, wenn es etwas wieder aufmachen soll. Vier Stellen sind es:
+
+* der **Notknopf** (unten auf derselben Seite),
+* die **Zeit-Sperre**, wenn du sie auf „nur mit dem Entsperr-Geheimnis" gestellt hast,
+* der Sperr-Bildschirm, wenn **dieses Gerät aus deinem Konto genommen** wurde — und die Rückfrage, wenn du es selbst herausnimmst (**Wolke → Geräte & Sicherung**),
+* das Hervorholen eines **versteckten Profils**.
+
+Er ist 24 Zeichen lang und steht in Vierer-Gruppen da (`ABCD-EFGH-…`). Beim Abtippen sind Groß- und Kleinschreibung, Leerzeichen und Bindestriche egal — schreib ihn ab, wie es dir leichter fällt.
+
+* **Nur du hast ihn.** Er liegt auf deinen Geräten und geht nirgendwohin — nicht an uns, nicht an einen Server. Deshalb können wir dir auch nicht aufsperren, selbst wenn du uns darum bittest. Das ist der Unterschied zum **EUDI-Hash**: den kennt unser Server, und darum taugt er nicht als Schlüssel.
+* **Anlegen ist ein Angebot, kein Zwang.** Der Knopf **„Anlegen"** zeigt dir den Wert zuerst in Ruhe — schreib ihn dir an eine Stelle, an die du **ohne** dieses Gerät drankommst. Danach tippst du ihn einmal ein, und dabei steht er mit Absicht nicht mehr da: so weißt du, dass du wirklich drankommst. Erst dann gilt er. Brichst du vorher ab, bleibt alles wie es war.
+* **Ein Wert für alle deine Geräte.** Er wandert von selbst zu deinen anderen Geräten — verschlüsselt, direkt von Gerät zu Gerät. Du musst dir also nur einen merken. **„Neu vergeben"** setzt überall einen frischen; der alte gilt dann nicht mehr.
+* **Nachschauen geht jederzeit** über **„Anzeigen"** in derselben Karte. Sichtbar wird er erst auf Knopfdruck — damit ihn niemand beim Aufklappen über die Schulter mitliest.
+* **Solange du keins angelegt hast**, sperrt dieses Gerät weiter mit deinem **EUDI-Hash** auf. Das ist Absicht: niemand soll sich durch die Umstellung aussperren. Der Sperr-Bildschirm sagt dir das dann auch offen — dort steht, dass hier noch der EUDI-Hash aufsperrt, dass unser Server den kennt, und wie du das änderst. Sobald du ein Entsperr-Geheimnis anlegst, ist diese Tür zu.
+
+**Was es nicht kann.** Es hält jeden auf, der die App aufmacht und den Knopf drückt. Wer den Speicher deines Geräts direkt ausliest, wird davon **nicht** aufgehalten — deine Daten liegen dort unverschlüsselt, und der Wert selbst auch. Dagegen hilft nur die Verschlüsselung des Geräts selbst (Handy-PIN, Festplatten-Verschlüsselung), nicht diese Sperre.
+
+### Der Notknopf „Gerät jetzt sperren"
+
+Ganz unten auf der Seite. Er sperrt **dieses Gerät sofort und von Hand**: wenn du es aus der Hand gibst, verleihst, oder gerade merkst, dass es weg ist. Nach einer Rückfrage startet die App neu und ist zu. Wieder aufmachen kannst du sie nur mit deinem Entsperr-Geheimnis, das du direkt am Gerät eingibst. Die Rückfrage **zeigt dir den Wert dabei noch einmal** — danach ist die Einstellungs-Seite ja weg. Abtippen musst du ihn hier nicht: wer den Notknopf drückt, hat es eilig. Hast du noch keins, würfelt der Dialog eins und legt es beim Bestätigen an. Vom Sperr-Bildschirm aus erreichst du außerdem die **Notfall-Anlaufstellen**.
 
 **Wie stark der Schutz ist, hängt vom Gerät ab.** Auf einem Android-Handy mit unserer App liegt der Schlüssel im Sicherheits-Chip des Geräts — das ist echter Schutz. Im Browser oder am Rechner liegt er als Software auf dem Gerät; das hält Gelegenheits-Diebe auf, mehr nicht. Was bei dir gilt, sagt dir die Seite selbst gleich oben.
 
