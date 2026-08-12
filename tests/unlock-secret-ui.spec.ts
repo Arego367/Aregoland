@@ -23,6 +23,10 @@ import path from 'node:path';
  *     gegen einen Wert zu, den keiner kennt)
  *   - der Konto-Anker bleibt unangetastet — er ist weiter der Treffpunkt am
  *     Server, nur kein Türöffner mehr
+ *   - der Sperr-Bildschirm sagt die WAHRHEIT über sich selbst (1061b): „wir
+ *     können hier nicht aufsperren" nur dort, wo es stimmt — auf einem Gerät,
+ *     das noch am Konto-Anker hängt, steht die ehrliche Fassung. Vorher stand
+ *     der starke Satz unbedingt da, und er war falsch (S7)
  *   - Screenreader-Namen und Tap-Ziele ab 44×44 px (EAA)
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
@@ -157,6 +161,21 @@ test.describe('Sperr-Bildschirm', () => {
     await field.fill(ANCHOR);
     await page.getByRole('button', { name: de.settings.accountLockedUnlockBtn }).click();
     expect(await unlocked(page), 'ein Bestandsgerät kommt nicht mehr rein').toBe(true);
+  });
+
+  test('sagt die Wahrheit über sich selbst — je nachdem, was das Gerät hat', async ({ page }) => {
+    // 1061b: Vorher stand hier unbedingt „Ohne EUDI kommt hier niemand rein —
+    // auch wir nicht". Das war falsch, solange der Server den öffnenden Wert
+    // kennt. Jetzt hängt der Satz am Zustand DIESES Geräts, und beide Fassungen
+    // müssen an ihrem Platz stehen — ein Sicherheits-Versprechen ohne Deckung
+    // ist Werbung (S7).
+    await mount(page, 'locked', { secret: SECRET });
+    await expect(page.getByText(de.settings.unlockTruthOwn)).toBeVisible();
+    await expect(page.getByText(de.settings.unlockTruthLegacy)).toHaveCount(0);
+
+    await mount(page, 'locked', { secret: null });
+    await expect(page.getByText(de.settings.unlockTruthLegacy)).toBeVisible();
+    await expect(page.getByText(de.settings.unlockTruthOwn)).toHaveCount(0);
   });
 
   test('bedienbar für Screenreader und Finger (EAA)', async ({ page }) => {

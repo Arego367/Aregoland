@@ -193,8 +193,17 @@ export default function AccountLockedModal({
           <p className="text-sm text-fg-muted mb-2 leading-relaxed">
             {texts.body}
           </p>
-          <p className="text-xs text-fg-muted mb-4 leading-relaxed">
+          <p className="text-xs text-fg-muted mb-2 leading-relaxed">
             {texts.hint}
+          </p>
+          {/* 1061b: Die eine Zeile, die sagt, wie weit das Schloss wirklich
+              trägt. Sie MUSS am Zustand dieses Geräts hängen: mit eigenem
+              Entsperr-Geheimnis kommen wir hier tatsächlich nicht rein — solange
+              das Gerät noch auf dem Konto-Anker läuft, kennt der Server den
+              öffnenden Wert, und derselbe Satz wäre eine Lüge (S7). Vorher stand
+              der starke Satz unbedingt da. */}
+          <p className="text-xs text-fg-muted mb-4 leading-relaxed">
+            {legacyOnly ? t('settings.unlockTruthLegacy') : t('settings.unlockTruthOwn')}
           </p>
           {/* Eingabefeld (0.1.37) statt eines rohen Feldes. Das trug `py-2` und blieb
               damit unter dem Tap-Ziel von 44 px; der Baustein bringt es mit. Die
