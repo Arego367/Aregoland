@@ -4041,7 +4041,6 @@
     "officialStatusChannel": "Channel",
     "officialStatusAppState": "Stand der App",
     "officialStatusEdition": "Fassung",
-    "officialStatusVersion": "Version",
     "officialStatusBundle": "Bundle-Integrität",
     "officialStatusBundleVerified": "geprüft",
     "officialStatusBundlePending": "wird geprüft …",
