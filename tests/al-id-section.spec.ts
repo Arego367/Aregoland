@@ -628,6 +628,55 @@ for (const [name, w, h] of [['schmal', 320, 568], ['mittel', 375, 667], ['sehr n
   });
 }
 
+// 1100e: Eine Wunsch-AL-ID darf 32 Zeichen haben (`AL_ID_WISH_MAX_LEN`), mit dem
+// Präfix also 35 — für einen Firmen- oder Einrichtungsnamen ist zwölf zu kurz
+// (Aras 1100b). Die Anzeige stand vorher auf `text-2xl tracking-widest` und
+// steckte in einem Kasten mit `overflow-hidden`: eine lange AL-ID wäre dort STUMM
+// abgeschnitten worden — der Mensch hätte eine falsche ID abgelesen und nie
+// erfahren, dass sie unvollständig ist. Genau das prüft dieser Test, und zwar am
+// schmalsten Schirm, denn nur dort fällt es auf.
+const LANGE_ID = 'AL-KINDERSCHUTZBUNDBERLINBRANDENBRG';
+
+test('Eine lange AL-ID steht ganz da — nichts abgeschnitten, nichts über dem Rand', async ({ page }) => {
+  expect(LANGE_ID.length, 'Die Probe muss die volle erlaubte Länge haben').toBe(35);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mount(page, LANGE_ID, { fskLevel: 12 });
+
+  const anzeige = host(page).getByText(LANGE_ID, { exact: true });
+  await expect(anzeige).toBeVisible();
+  await stableBoundingBox(anzeige);
+
+  // Gemessen wird gegen den Kasten, der `overflow-hidden` trägt — er ist der,
+  // der abschneiden würde. Beides zusammen: der Text ragt nicht über ihn hinaus,
+  // und der Kasten selbst hat nichts zu verbergen (kein waagerechter Überlauf).
+  const mass = await anzeige.evaluate((el) => {
+    const kasten = el.closest('.bg-accent-soft') as HTMLElement;
+    const t = el.getBoundingClientRect();
+    const k = kasten.getBoundingClientRect();
+    return {
+      linksDrueber: k.left - t.left,
+      rechtsDrueber: t.right - k.right,
+      ueberlauf: kasten.scrollWidth - kasten.clientWidth,
+      sichtbar: t.width > 0 && t.height > 0,
+    };
+  });
+  expect(mass.sichtbar, 'AL-ID wird gar nicht gerendert').toBe(true);
+  expect(mass.linksDrueber, 'AL-ID ragt links aus ihrem Kasten').toBeLessThanOrEqual(1);
+  expect(mass.rechtsDrueber, 'AL-ID ragt rechts aus ihrem Kasten — overflow-hidden schneidet sie ab').toBeLessThanOrEqual(1);
+  expect(mass.ueberlauf, 'Der Kasten läuft waagerecht über').toBeLessThanOrEqual(1);
+
+  // Und der Kopieren-Knopf daneben darf dabei nicht zusammengedrückt werden —
+  // er ist der einzige Weg, eine 35-Zeichen-ID fehlerfrei weiterzugeben.
+  const kopieren = host(page).getByRole('button', { name: 'ID kopieren' });
+  await expect(kopieren).toBeVisible();
+  await stableBoundingBox(kopieren);
+  const kBox = (await kopieren.boundingBox())!;
+  expect(kBox.width, 'EAA-Tap-Ziel mindestens 44 px breit').toBeGreaterThanOrEqual(44);
+  expect(kBox.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+  expect(kBox.x + kBox.width, 'Kopieren-Knopf aus dem Fenster gedrückt').toBeLessThanOrEqual(321);
+  await kopieren.click({ trial: true });
+});
+
 // Aras' Befund (1042h): Die Hinweise behaupteten, wer die alte AL-ID notiert hat,
 // „findet dich damit nicht mehr". Das ist falsch — SUCHEN kann einen über die AL-ID
 // überhaupt niemand: die Verzeichnis-Suche filtert über Namen und Geräte-ID

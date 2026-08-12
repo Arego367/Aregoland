@@ -1529,7 +1529,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 {/* 417: Öffentliche Aregoland-ID (AL-…) statt interner Geräte-ID —
                     konsistent mit Profil/QR, wo der Nutzer überall die AL-ID sieht. */}
                 <p className="text-[10px] text-fg-muted uppercase tracking-wider mb-1">AL-ID</p>
-                <p className="text-sm text-fg-muted font-mono">{activeChild.al_id ?? activeChild.child_id}</p>
+                {/* 1100e: `break-all` — eine AL-ID kann 32 Zeichen lang sein. */}
+                <p className="text-sm text-fg-muted font-mono break-all">{activeChild.al_id ?? activeChild.child_id}</p>
               </SettingsCard>
             </>}
 

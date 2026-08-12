@@ -20,27 +20,34 @@
 //      und der Ausdrucks-Index greift wirklich (sonst voller Tabellen-Scan).
 //   3. Liste 1 (verboten) trifft, auch in verdrehter Schreibweise.
 //   4. Liste 2 (reserviert) trifft, auch in verdrehter Schreibweise.
-//   5. Einträge sind MUSTER, keine exakten Wörter (XAREGO, AREGOO, MEINAREGO).
+//   5. Ein BREITES Muster (`*…*`) trifft als Teilstück (XAREGO, AREGOO,
+//      MEINAREGO) — ein exaktes nur sich selbst.
 //   6. Harmlose IDs bleiben frei — auch solche, die einem Muster nur ähneln
 //      (FLICK ist nicht FICK, PLISSEE ist nicht PISS).
 //   7. Das Präfix zählt nicht mit; Häuser (AL-H-…) prüfen genauso.
-//   8. Jeder Listen-Eintrag ist mindestens 4 Zeichen lang und besteht nur aus
-//      Zeichen, die in einer AL-ID vorkommen können.
+//   8. Jeder Listen-Eintrag besteht nur aus möglichen Zeichen und hat, wenn er
+//      einen Platzhalter trägt, mindestens 4 FESTE Zeichen.
 //   9. Verboten schlägt reserviert.
 //  10. Kein Muster trifft eine der ersten 300 000 Nummern, die der Zähler
 //      wirklich ausgibt (sonst nimmt der Zwangstausch jemandem seine ID weg).
 //  11. Kein Muster ist ein normales Wort einer unserer 27 Sprachen — außer den
 //      benannten Mitnahmen.
+//  12. Die Muster-Schreibweise selbst (1100e): `*`, `?`, exakt — und was sie
+//      ablehnt.
+//  13. Die zwei Geländer dahinter (1100e), geprüft an einer Modul-Kopie mit
+//      eingesetztem Eintrag: ein kurzes exaktes Wort trifft im Slug nur ein
+//      ganzes Segment, und dasselbe Wort in zwei Breiten wird abgewiesen.
 //
 // Lauf: node signaling-server/al-id-policy.smoke.mjs
 
 import Database from 'better-sqlite3';
-import { readdirSync, readFileSync } from 'fs';
-import { fileURLToPath } from 'url';
+import { readdirSync, readFileSync, writeFileSync, unlinkSync } from 'fs';
+import { tmpdir } from 'os';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  canonAlId, alIdCanonSql, alIdCore, alIdWordBlock,
-  AL_ID_BLOCKED_WORDS, AL_ID_RESERVED_WORDS,
+  canonAlId, alIdCanonSql, alIdCore, alIdWordBlock, compileAlIdPattern,
+  AL_ID_BLOCKED_PATTERNS, AL_ID_RESERVED_PATTERNS,
 } from './al-id-policy.js';
 
 function assertEq(a, e, label) {
@@ -99,11 +106,15 @@ try {
     assertEq(alIdWordBlock(v), 'reserved', `4 ${v} ist reserviert`);
   }
 
-  // ── 5) Einträge sind Muster, keine exakten Wörter. ────────────────────────
+  // ── 5) Ein BREITES Muster trifft als Teilstück. ───────────────────────────
+  // Alle heutigen Einträge sind breit (`*…*`) und müssen sich genau so
+  // verhalten wie vor 1100e — das ist der Sinn der Umstellung: die Breite steht
+  // jetzt dran, statt für alle zu gelten.
   for (const v of ['AL-AREGOO', 'AL-XAREGO', 'AL-MEINAREGO', 'AL-XXAREG0XX']) {
     assertEq(alIdWordBlock(v), 'reserved', `5 ${v} enthält das Muster`);
   }
   assertEq(alIdWordBlock('AL-ARSCHLOCH'), 'blocked', '5 ARSCH sperrt auch ARSCHLOCH');
+  assertEq(alIdWordBlock('AL-KINDERPOLIZEI'), 'reserved', '5 POLIZEI sperrt auch KINDERPOLIZEI (R3)');
 
   // ── 6) Harmloses bleibt frei — besonders das, was einem Muster nur ähnelt. ─
   for (const v of ['AL-10000', 'AL-BANANE', 'AL-ARAS', 'AL-ZZZZZ', 'AL-101',
@@ -121,16 +132,34 @@ try {
   assertEq(alIdWordBlock('AL-H-SUPPORT'), 'reserved', '7 auch ein Haus kann sich nicht als wir ausgeben');
 
   // ── 8) Die Listen selbst: nichts zu Kurzes, nichts Unmögliches. ──────────
-  // Muster wirken als Teilstück; alles unter vier Zeichen träfe zu viel
-  // Harmloses. Und ein Muster mit Zeichen, die in keiner AL-ID vorkommen können,
-  // wäre tot — es würde nie treffen und niemandem auffallen.
-  for (const [liste, name] of [[AL_ID_BLOCKED_WORDS, 'verboten'], [AL_ID_RESERVED_WORDS, 'reserviert']]) {
+  // Ein Muster MIT Platzhalter trifft mehr als sich selbst; unter vier FESTEN
+  // Zeichen träfe es zu viel Harmloses. Ein exaktes darf kürzer sein, es trifft
+  // ja nur sich selbst. Und ein Muster mit Zeichen, die in keiner AL-ID
+  // vorkommen können, wäre tot — es würde nie treffen und niemandem auffallen.
+  //
+  // Geprüft wird über dieselbe Stelle, die beim Serverstart wirft
+  // (`compileAlIdPattern`) — nicht mit einer zweiten, nachgebauten Regel. Sonst
+  // liefen Prüfung und Wirklichkeit auseinander, und der Smoke wäre grün, wo der
+  // Server nicht startet.
+  const listen = [[AL_ID_BLOCKED_PATTERNS, 'verboten'], [AL_ID_RESERVED_PATTERNS, 'reserviert']];
+  const kompiliert = new Map();
+  for (const [liste, name] of listen) {
+    const fertig = [];
     for (const w of liste) {
-      const p = canonAlId(w);
-      if (p.length < 4) throw new Error(`FAIL 8 „${w}" (${name}) ist kürzer als 4 Zeichen`);
-      if (!/^[A-Z0-9]+$/.test(p)) throw new Error(`FAIL 8 „${w}" (${name}) kann in keiner AL-ID vorkommen`);
+      let c;
+      try { c = compileAlIdPattern(w, name); }
+      catch (e) { throw new Error(`FAIL 8 ${e.message}`); }
+      if (!c.exact && c.wordCanon.length < 4) {
+        throw new Error(`FAIL 8 „${w}" (${name}) hat weniger als 4 feste Zeichen`);
+      }
+      if (!/^[A-Z0-9]+$/.test(c.wordCanon)) {
+        throw new Error(`FAIL 8 „${w}" (${name}) kann in keiner AL-ID vorkommen`);
+      }
+      fertig.push(c);
     }
-    console.log(`  ok: 8 Liste „${name}" (${liste.length} Einträge) ist sauber`);
+    kompiliert.set(name, fertig);
+    const breit = fertig.filter((c) => !c.exact).length;
+    console.log(`  ok: 8 Liste „${name}" (${liste.length} Einträge, davon ${breit} breit) ist sauber`);
   }
 
   // ── 9) Verboten schlägt reserviert. ──────────────────────────────────────
@@ -163,6 +192,11 @@ try {
   // KEINE Ausnahme-Liste: hier gibt es nichts abzuwägen. Ein Muster in diesem
   // Fenster kostet einen echten Menschen seine AL-ID.
   //
+  // 1100e: Die Prüfung gilt für JEDES Muster, weil heute jedes den Bestand
+  // tauschen kann — das ist die Bedingung, an der sie hängt, nicht die Breite
+  // des Musters. Ein exaktes Muster trifft dabei nur, wenn die Zähler-Nummer es
+  // GANZ ist (`11EBE`), ein breites schon als Teilstück.
+  //
   // 1099e: Das Fenster deckt Personen UND Häuser ab, seit beide Zähler dieselbe
   // Untergrenze haben (`AL_ID_SEQ_FLOOR`, Aras 1099b). Gegen die Listen zählt nur
   // der KERN ohne Präfix (`alIdCore`, Punkt 7) — `AL-10RTE` und `AL-H-10RTE`
@@ -174,13 +208,17 @@ try {
     const encode = (n) => { let s = ''; let r = n; while (r > 0) { s = CROCKFORD[r % 32] + s; r = Math.floor(r / 32); } return s || '0'; };
     const ERSTE_VERGEBBARE = 32 ** 4;   // „10000" — AL_ID_SEQ_FLOOR (1000/1099e)
     const FENSTER = 300000;
-    const muster = [...AL_ID_BLOCKED_WORDS, ...AL_ID_RESERVED_WORDS].map((w) => [canonAlId(w), w]);
+    // Exakte Muster nachschlagen statt durchlaufen (sonst wäre die Schleife mit
+    // der wachsenden Liste 300 000 × ein paar tausend Vergleiche); die breiten
+    // sind wenige und laufen durch.
+    const alle = [...kompiliert.get('verboten'), ...kompiliert.get('reserviert')];
+    const exakt = new Map(alle.filter((c) => c.exact).map((c) => [c.pattern, c]));
+    const breit = alle.filter((c) => !c.exact);
     for (let seq = ERSTE_VERGEBBARE; seq < ERSTE_VERGEBBARE + FENSTER; seq++) {
       const id = canonAlId(encode(seq));
-      for (const [pattern, wort] of muster) {
-        if (id.includes(pattern)) {
-          throw new Error(`FAIL 10 „${wort}" trifft AL-${encode(seq)} — eine Nummer, die der Zähler in den ersten ${FENSTER} vergibt`);
-        }
+      const treffer = exakt.get(id) || breit.find((c) => c.test(id));
+      if (treffer) {
+        throw new Error(`FAIL 10 „${treffer.word}" trifft AL-${encode(seq)} — eine Nummer, die der Zähler in den ersten ${FENSTER} vergibt`);
       }
     }
     console.log(`  ok: 10 kein Muster trifft eine der ersten ${FENSTER} Zähler-Nummern`);
@@ -261,12 +299,18 @@ try {
     if (woerter.size < 10000) {
       throw new Error(`FAIL 11 nur ${woerter.size} Wörter aus den Sprachdateien gelesen — die Prüfung liefe ins Leere`);
     }
+    // 1100e: Gefragt wird das Muster selbst („würde eine AL-ID, die genau dieses
+    // Wort IST, gesperrt?"), nicht mehr blind auf Teilstück. Für die heutigen
+    // breiten Einträge ist das dieselbe Frage; ein exaktes Muster trifft ein
+    // Sprachwort nur, wenn es ihm ganz gleicht. Die MITNAHMEN sind nach dem WORT
+    // benannt (FICK), nicht nach dem Muster (*FICK*) — sonst müsste jede
+    // Änderung an der Breite auch die Begründungs-Liste umschreiben.
     const unbenannt = [];
     for (const [gefaltet, info] of woerter) {
-      for (const w of AL_ID_BLOCKED_WORDS) {
-        if (MITNAHMEN[w] !== undefined) continue;
-        if (gefaltet.includes(canonAlId(w))) {
-          unbenannt.push(`„${w}" steckt in „${info.roh}" (${[...info.sprachen].join(', ')})`);
+      for (const c of kompiliert.get('verboten')) {
+        if (MITNAHMEN[c.word] !== undefined) continue;
+        if (c.test(gefaltet)) {
+          unbenannt.push(`„${c.word}" steckt in „${info.roh}" (${[...info.sprachen].join(', ')})`);
         }
       }
     }
@@ -277,6 +321,137 @@ try {
         + '  → entweder aus der Liste nehmen oder mit Begründung in MITNAHMEN eintragen.');
     }
     console.log(`  ok: 11 kein unbenannter Treffer in ${woerter.size} Wörtern aus 27 Sprachdateien`);
+  }
+
+  // ── 12) Die Muster-Schreibweise selbst (1100e). ──────────────────────────
+  //
+  // Sie ist der Grund, aus dem die Liste überhaupt auf tausende Einträge wachsen
+  // darf: solange jedes Wort automatisch überall trifft, nähme `MUSIK` jedem
+  // `MUSIKER` die AL-ID. Was ein Muster trifft, muss darum nagelfest sein — und
+  // vor allem, was es NICHT trifft.
+  {
+    const faelle = [
+      // [Muster, AL-ID-Kern, trifft?]
+      ['HILFE',    'HILFE',        true],   // exakt: sich selbst
+      ['HILFE',    'KINDERHILFE',  false],  // exakt: NICHT als Teilstück
+      ['HILFE',    'HILFEN',       false],
+      ['*AREGO*',  'MEINAREGO',    true],   // überall
+      ['*AREGO*',  'AREGOLAND',    true],
+      ['*AREGO*',  'AREGO',        true],   // `*` heißt auch „keine Zeichen"
+      ['*HILFE',   'KINDERHILFE',  true],   // Ende
+      ['*HILFE',   'HILFEN',       false],
+      ['NOTRUF*',  'NOTRUF112',    true],   // Anfang
+      ['NOTRUF*',  'DERNOTRUF',    false],
+      ['NOT*RUF',  'NOTFALLRUF',   true],   // mittendrin
+      ['NOT*RUF',  'NOTRUF',       true],
+      ['NOT*RUF',  'NOTRUFXY',     false],  // hinten hängt nichts frei
+      ['??HILFE',  'XYHILFE',      true],   // genau zwei davor
+      ['??HILFE',  'XHILFE',       false],  // `?` ist GENAU eins, nicht „bis zu"
+      ['??HILFE',  'XYZHILFE',     false],
+      ['BERLIN',   'BERLIN',       true],
+      ['BERLIN',   'BERLINER',     false],  // der Fall, um den es Aras ging
+      ['BERLIN',   'OSTBERLIN',    false],
+    ];
+    for (const [muster, kern, soll] of faelle) {
+      const c = compileAlIdPattern(muster);
+      assertEq(c.test(canonAlId(kern)), soll, `12 „${muster}" ~ ${kern}`);
+    }
+    // Die Faltung gilt auch für Muster: `*HILFE*` ist gefaltet `*H11FE*` und muss
+    // eine verdreht geschriebene AL-ID genauso treffen.
+    assertEq(compileAlIdPattern('*HILFE*').test(canonAlId('MEINH1LFE')), true,
+      '12 ein Muster wird gefaltet wie eine AL-ID');
+    // Und das Wort zum Anzeigen trägt keine Platzhalter — es steht so in der
+    // Nachricht an den Menschen und so in der Datenbank (`forced_word`).
+    assertEq(compileAlIdPattern('*FOTZE*').word, 'FOTZE', '12 das Wort ohne Platzhalter');
+    assertEq(compileAlIdPattern('NOT*RUF').word, 'NOTRUF', '12 auch bei einem Platzhalter mittendrin');
+
+    // Abgelehnt wird beim LADEN, nicht beim Vergleichen — ein fehlerhafter
+    // Eintrag lässt den Server gar nicht erst starten.
+    for (const [schrott, warum] of [
+      ['*ABC*',   'zu wenig feste Zeichen'],
+      ['???',     'nur Platzhalter'],
+      ['*',       'nur Platzhalter'],
+      ['AB-CD',   'unmögliches Zeichen'],
+      ['MÜNCHEN', 'Umlaut'],
+      ['',        'leer'],
+    ]) {
+      let geworfen = false;
+      try { compileAlIdPattern(schrott); } catch { geworfen = true; }
+      assertEq(geworfen, true, `12 „${schrott}" abgelehnt (${warum})`);
+    }
+    // Ein EXAKTES Muster darf dagegen kurz sein: es trifft nur sich selbst, und
+    // eine AL-ID unter fünf Zeichen vergibt der Zähler ohnehin nie.
+    assertEq(compileAlIdPattern('ABC').exact, true, '12 exakt darf kürzer als vier Zeichen sein');
+  }
+
+  // ── 13) Die zwei Geländer für EINTRÄGE, die es heute noch nicht gibt. ────
+  //
+  // Beide bewachen Fallen, die Punkt 12 überhaupt erst aufmacht — und beide
+  // lassen sich mit den heutigen Listen nicht auslösen (dort steht kein Eintrag
+  // ohne Platzhalter). Ein Test, der nur die heutigen Listen befragt, wäre also
+  // grün, ohne irgendetwas zu prüfen. Darum lädt dieser Punkt eine KOPIE des
+  // Moduls mit je einem eingesetzten Eintrag — dieselbe Machart wie Punkt 10 und
+  // 11, die auch aus dem Quelltext lesen statt aus der laufenden Liste.
+  //
+  //   (a) Ein kurzes EXAKTES Wort trifft im Slug nur ein ganzes Segment.
+  //       `slugWordBlock` arbeitet nicht mit dem Muster, sondern mit dem WORT,
+  //       und zwar als Teilstück an der Wort-Grenze. Ein exaktes Muster darf
+  //       seit 1100e kürzer als vier Zeichen sein („trifft nur sich selbst") —
+  //       für eine AL-ID stimmt das, für eine Haus-Adresse nicht: `ASS` hätte
+  //       `assmann-nord` gesperrt, genau der Schaden, gegen den
+  //       AL_ID_PATTERN_MIN_LEN existiert (HUY in HUYEN).
+  //   (b) Zwei Einträge mit demselben Wort werden abgewiesen. Sonst hinge es an
+  //       der Reihenfolge, welche Begründung ein zwangsgetauschter Mensch zu
+  //       lesen bekommt — getauscht aus dem einen Grund, erklärt aus dem
+  //       anderen.
+  {
+    const quelle = readFileSync(resolve(__dirname, 'al-id-policy.js'), 'utf8');
+    const ANKER_VERBOTEN = "  { w: '*ARSCH*',";
+    const ANKER_RESERVIERT = "  { w: '*AREGO*',";
+    for (const a of [ANKER_VERBOTEN, ANKER_RESERVIERT]) {
+      if (!quelle.includes(a)) throw new Error(`FAIL 13 Anker für die Kopie nicht gefunden: ${a.trim()}`);
+    }
+    const ladeMitEintrag = async (zeile, name, anker = ANKER_VERBOTEN) => {
+      const pfad = resolve(tmpdir(), `al-id-policy-13-${name}.mjs`);
+      writeFileSync(pfad, quelle.replace(anker, `  ${zeile}\n${anker}`));
+      try { return { modul: await import(pathToFileURL(pfad).href) }; }
+      catch (e) { return { fehler: e?.message || String(e) }; }
+      finally { try { unlinkSync(pfad); } catch {} }
+    };
+
+    // (a) — ein drei Zeichen langes EXAKTES Wort.
+    const kurz = await ladeMitEintrag(`{ w: 'ASS', lang: 'en', mean: 'Prüf-Eintrag aus Punkt 13' },`, 'kurz');
+    if (kurz.fehler) throw new Error(`FAIL 13a ein kurzes exaktes Muster wird nicht angenommen: ${kurz.fehler}`);
+    assertEq(kurz.modul.alIdWordBlock('AL-ASS'), 'blocked', '13a als AL-ID trifft es sich selbst');
+    assertEq(kurz.modul.alIdWordBlock('AL-ASSMANN'), null, '13a und nur sich selbst');
+    assertEq(kurz.modul.slugWordBlock('ass'), 'blocked', '13a als Slug trifft es ein ganzes Segment');
+    assertEq(kurz.modul.slugWordBlock('ass-haus'), 'blocked', '13a auch als eines von mehreren');
+    assertEq(kurz.modul.slugWordBlock('assmann'), null, '13a aber NICHT als Wortanfang');
+    assertEq(kurz.modul.slugWordBlock('assmann-nord'), null, '13a und nicht in einem längeren Namen');
+    assertEq(kurz.modul.slugWordBlock('nachbarschaft-elass'), null, '13a und nicht als Wortende');
+    // Gegenprobe: ein LANGES Wort trifft weiter an der Wort-Grenze, die
+    // Verengung hat also nicht zu viel verengt.
+    assertEq(kurz.modul.slugWordBlock('heinzarsch'), 'blocked', '13a ein langes Wort trifft weiter am Segment-Ende');
+
+    // (a2) — dieselbe Verengung im zweiten Topf. Der trifft sonst ÜBERALL im
+    // Segment, ist also der schärfere der beiden — ohne die Verengung nähme ein
+    // dreibuchstabiger Ausweis-Name jeden Slug mit, der ihn irgendwo trägt.
+    const kurzAusweis = await ladeMitEintrag(
+      `{ w: 'POL', impersonates: true, note: 'Prüf-Eintrag aus Punkt 13' },`, 'ausweis', ANKER_RESERVIERT);
+    if (kurzAusweis.fehler) throw new Error(`FAIL 13a2 Eintrag wird nicht angenommen: ${kurzAusweis.fehler}`);
+    assertEq(kurzAusweis.modul.slugWordBlock('pol'), 'reserved', '13a2 als ganzes Segment gesperrt');
+    assertEq(kurzAusweis.modul.slugWordBlock('pol-nord'), 'reserved', '13a2 auch als eines von mehreren');
+    assertEq(kurzAusweis.modul.slugWordBlock('polterabend'), null, '13a2 aber NICHT mitten in einem Wort');
+    assertEq(kurzAusweis.modul.slugWordBlock('interpol-verein'), null, '13a2 und nicht als Wortende');
+    // Gegenprobe: der lange Ausweis-Name trifft weiter überall.
+    assertEq(kurzAusweis.modul.slugWordBlock('landespolizeidirektion'), 'reserved',
+      '13a2 ein langer Ausweis-Name trifft weiter mitten im Wort');
+
+    // (b) — dasselbe Wort ein zweites Mal, in anderer Breite.
+    const doppelt = await ladeMitEintrag(`{ w: 'ARSCH', lang: 'de', mean: 'Prüf-Eintrag aus Punkt 13' },`, 'doppelt');
+    assertEq(typeof doppelt.fehler, 'string', '13b zwei Breiten desselben Wortes werden beim Laden abgewiesen');
+    assertEq(/dasselbe Wort in zwei Breiten/.test(doppelt.fehler || ''), true,
+      `13b und zwar mit dem Grund (${(doppelt.fehler || '').slice(0, 60)}…)`);
   }
 
   console.log('\nALL PASS');

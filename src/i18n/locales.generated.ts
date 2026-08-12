@@ -19,22 +19,22 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   {
     "code": "ar",
     "bytes": 404195,
-    "gzipBytes": 115808
+    "gzipBytes": 115810
   },
   {
     "code": "bg",
     "bytes": 456739,
-    "gzipBytes": 121924
+    "gzipBytes": 121926
   },
   {
     "code": "cs",
     "bytes": 335097,
-    "gzipBytes": 110738
+    "gzipBytes": 110740
   },
   {
     "code": "da",
     "bytes": 322844,
-    "gzipBytes": 104557
+    "gzipBytes": 104559
   },
   {
     "code": "de",
@@ -44,7 +44,7 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   {
     "code": "el",
     "bytes": 489465,
-    "gzipBytes": 128634
+    "gzipBytes": 128636
   },
   {
     "code": "en",
@@ -69,12 +69,12 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   {
     "code": "fr",
     "bytes": 348432,
-    "gzipBytes": 109178
+    "gzipBytes": 109180
   },
   {
     "code": "hr",
     "bytes": 327084,
-    "gzipBytes": 107430
+    "gzipBytes": 107432
   },
   {
     "code": "hu",
@@ -84,17 +84,17 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   {
     "code": "it",
     "bytes": 340043,
-    "gzipBytes": 105872
+    "gzipBytes": 105873
   },
   {
     "code": "lt",
     "bytes": 342215,
-    "gzipBytes": 110402
+    "gzipBytes": 110403
   },
   {
     "code": "lv",
     "bytes": 338181,
-    "gzipBytes": 108353
+    "gzipBytes": 108354
   },
   {
     "code": "mt",
@@ -109,12 +109,12 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   {
     "code": "no",
     "bytes": 323079,
-    "gzipBytes": 104165
+    "gzipBytes": 104166
   },
   {
     "code": "pl",
     "bytes": 340529,
-    "gzipBytes": 111270
+    "gzipBytes": 111272
   },
   {
     "code": "pt",
@@ -123,33 +123,33 @@ export const LOCALE_INFOS: LocaleInfo[] = [
   },
   {
     "code": "ro",
-    "bytes": 344485,
-    "gzipBytes": 106310
+    "bytes": 344491,
+    "gzipBytes": 106316
   },
   {
     "code": "ru",
     "bytes": 465533,
-    "gzipBytes": 124960
+    "gzipBytes": 124963
   },
   {
     "code": "sk",
     "bytes": 335989,
-    "gzipBytes": 111250
+    "gzipBytes": 111249
   },
   {
     "code": "sl",
     "bytes": 323886,
-    "gzipBytes": 106903
+    "gzipBytes": 106905
   },
   {
     "code": "sv",
     "bytes": 327386,
-    "gzipBytes": 105125
+    "gzipBytes": 105127
   },
   {
     "code": "uk",
     "bytes": 456861,
-    "gzipBytes": 123313
+    "gzipBytes": 123315
   }
 ];
 

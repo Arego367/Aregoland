@@ -6331,10 +6331,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <span className="text-[10px] text-fg-muted">• {ps.tags.slice(0, 2).join(", ")}</span>
                           )}
                         </div>
-                        {/* Aufgabe 359: öffentliche, einzigartige AL-H-ID des Hauses */}
+                        {/* Aufgabe 359: öffentliche, einzigartige AL-H-ID des Hauses.
+                            1100e: In der Trefferliste steht eine Zeile je Haus — hier
+                            wird gekürzt statt umgebrochen, sonst schöbe eine lange
+                            AL-H-ID die Zeilen der Nachbarn auseinander. Der volle Wert
+                            bleibt im `aria-label`. */}
                         {ps.al_id && (
-                          <div className="mt-0.5">
-                            <span className="text-[10px] font-mono text-fg-muted" aria-label={`AL-ID des Hauses: ${ps.al_id}`}>{ps.al_id}</span>
+                          <div className="mt-0.5 min-w-0">
+                            <span className="block truncate text-[10px] font-mono text-fg-muted" aria-label={`AL-ID des Hauses: ${ps.al_id}`}>{ps.al_id}</span>
                           </div>
                         )}
                       </div>
@@ -11430,7 +11434,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {selectedSpace.alId && (
                             <div className="bg-surface border border-line rounded-xl p-3">
                               <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">AL-ID des Hauses</p>
-                              <p className="text-sm font-mono text-fg" aria-label={`AL-ID dieses Hauses: ${selectedSpace.alId}`}>{selectedSpace.alId}</p>
+                              {/* 1100e: `break-all` — mit `AL-H-` sind bis zu 37
+                                  Zeichen möglich, und eine AL-ID bricht nirgends
+                                  von selbst um. */}
+                              <p className="text-sm font-mono text-fg break-all" aria-label={`AL-ID dieses Hauses: ${selectedSpace.alId}`}>{selectedSpace.alId}</p>
                               <p className="text-[10px] text-fg-muted mt-1">Einzigartig und fest — so wird dein Haus gefunden.</p>
                             </div>
                           )}

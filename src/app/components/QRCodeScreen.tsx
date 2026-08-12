@@ -713,7 +713,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 {displayName ? (
                   <>
                     <h2 className="text-2xl font-bold mb-1 text-center text-fg">{displayName}</h2>
-                    <p className="text-accent font-mono tracking-widest text-lg mb-6 bg-accent-soft px-3 py-1 rounded-lg border border-accent/30">
+                    {/* 1100e: bis zu 35 Zeichen — ohne `break-all` quillt die ID
+                        aus der Pille heraus, denn eine AL-ID hat keine Stelle, an
+                        der sie von selbst umbräche. */}
+                    <p className="max-w-full break-all text-center text-accent font-mono tracking-wider text-lg mb-6 bg-accent-soft px-3 py-1 rounded-lg border border-accent/30">
                       {displayId || t('profile.idPending')}
                     </p>
                   </>
@@ -722,16 +725,18 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     type="button"
                     onClick={onOpenProfile}
                     aria-label={t('qrScreen.noNameYet')}
-                    className="mb-6 flex min-h-[44px] items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-3 py-1 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="mb-6 flex min-h-[44px] max-w-full items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-3 py-1 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     {/* Was das Gegenüber WIRKLICH sieht: die AL-ID, und solange
                         die noch nicht vergeben ist (Konto war nie online) die
                         Aregoland-ID. „Wird geladen …" wäre hier kein Zustand zum
                         Ablesen, sondern ein leerer Platz mit anderem Text. */}
-                    <span className="font-mono tracking-widest text-lg">
+                    {/* 1100e: wie oben — lange AL-ID umbrechen lassen, und der
+                        Stift daneben darf dabei nicht zusammengedrückt werden. */}
+                    <span className="min-w-0 break-all text-start font-mono tracking-wider text-lg">
                       {displayId || identity?.deviceId || t('profile.idPending')}
                     </span>
-                    <Pencil size={18} aria-hidden="true" />
+                    <Pencil size={18} className="shrink-0" aria-hidden="true" />
                   </button>
                 )}
 
@@ -946,12 +951,14 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         <div className="w-14 h-14 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xl font-bold">
                           {(scanResult.payload.displayName[0] ?? "").toUpperCase()}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="font-bold text-lg">{scanResult.payload.displayName}</div>
                           {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die
                               interne Geräte-ID. Ältere Clients senden keine al_id im
-                              QR-Payload — dann Platzhalter statt Geräte-ID. */}
-                          <div className="text-sm text-fg-muted font-mono">{scanResult.payload.al_id ?? t('profile.idPending')}</div>
+                              QR-Payload — dann Platzhalter statt Geräte-ID.
+                              1100e: `break-all`, sonst schiebt eine lange AL-ID die
+                              Zeile über den Rand des Blattes. */}
+                          <div className="text-sm text-fg-muted font-mono break-all">{scanResult.payload.al_id ?? t('profile.idPending')}</div>
                         </div>
                       </div>
                       {isChildLocked() ? (

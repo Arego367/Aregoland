@@ -178,13 +178,21 @@ function list(db) {
     console.log('Keine Gutscheine angelegt.');
     return 0;
   }
-  console.log('Code             AL-ID          Stand');
-  for (const [code, alId, createdAt, redeemedAt] of rows[0].values) {
-    const printed = String(code).replace(/(.{4})(?=.)/g, '$1-');
-    const stand = redeemedAt
+  // 1100e: Die AL-ID-Spalte richtet sich nach der LÄNGSTEN wirklich vorhandenen
+  // AL-ID statt nach einer festen Breite. Seit die Obergrenze bei 32 Zeichen
+  // liegt (`AL_ID_WISH_MAX_LEN`), sprengte eine feste 14 die Tabelle beim ersten
+  // langen Namen — und wer hier hinsieht, will Codes und IDs untereinander lesen.
+  const zeilen = rows[0].values.map(([code, alId, createdAt, redeemedAt]) => ({
+    code: String(code).replace(/(.{4})(?=.)/g, '$1-'),
+    alId: String(alId),
+    stand: redeemedAt
       ? `eingelöst am ${String(redeemedAt).slice(0, 10)}`
-      : `offen (angelegt am ${String(createdAt).slice(0, 10)})`;
-    console.log(`${printed.padEnd(16)} ${String(alId).padEnd(14)} ${stand}`);
+      : `offen (angelegt am ${String(createdAt).slice(0, 10)})`,
+  }));
+  const idBreite = Math.max(5, ...zeilen.map((z) => z.alId.length));
+  console.log(`${'Code'.padEnd(16)} ${'AL-ID'.padEnd(idBreite)} Stand`);
+  for (const z of zeilen) {
+    console.log(`${z.code.padEnd(16)} ${z.alId.padEnd(idBreite)} ${z.stand}`);
   }
   return 0;
 }

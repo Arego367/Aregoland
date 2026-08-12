@@ -179,7 +179,7 @@ try {
   for (const [wunsch, grund] of [
     ['ABCD', 'too_short'],          // vier Zeichen — Vorrat, nur von uns vergeben
     ['AL-ABCD', 'too_short'],       // mitgetipptes Präfix zählt nicht mit
-    ['ABCDEFGHJKMNP', 'too_long'],  // dreizehn
+    ['ABCDEFGHJKMNPQRSTVWXYZ0123456789A', 'too_long'],  // 33 — eins über AL_ID_WISH_MAX_LEN (1100e)
     ['MEIN-ID', 'invalid'],         // Bindestrich
     ['MEIN ID', 'invalid'],         // Leerzeichen
     ['MÜNCHEN', 'invalid'],         // Umlaut
@@ -295,6 +295,13 @@ try {
   assertEq((await frage('FREIESWORT'))?.available, true, '11 freie ID ist zu haben');
   assertEq((await frage('FREIESWORT'))?.al_id, 'AL-FREIESWORT', '11 mit der Schreibweise, die gespeichert würde');
   assertEq((await frage('ABC'))?.reason, 'too_short', '11 zu kurz');
+  // 1100e: die Obergrenze in BEIDE Richtungen. Nur die Ablehnung zu prüfen
+  // genügt nicht — eine versehentlich wieder gesenkte Grenze wäre dann grün,
+  // und Firmennamen wie `AL-KINDERSCHUTZBUND` gingen still nicht mehr.
+  const genau32 = 'ABCDEFGHJKMNPQRSTVWXYZ0123456789';
+  assertEq(genau32.length, 32, '11 die Probe ist wirklich 32 Zeichen lang');
+  assertEq((await frage(genau32))?.available, true, '11 volle 32 Zeichen sind zu haben');
+  assertEq((await frage(genau32 + 'A'))?.reason, 'too_long', '11 dreiunddreißig sind zu viel');
   assertEq((await frage('MEIN-ID'))?.reason, 'invalid', '11 unmögliche Zeichen');
   assertEq((await frage('Areg0X'))?.reason, 'blocked', '11 gesperrt, auch mit der Null');
   assertEq((await frage('KLOIA'))?.reason, 'taken', '11 vergeben, auch in anderer Schreibweise');

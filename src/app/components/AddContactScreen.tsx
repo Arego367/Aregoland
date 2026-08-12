@@ -419,8 +419,10 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
         <div>
           <h3 className="text-xl font-bold text-fg">{success.displayName}</h3>
           {/* Aufgabe 439: nur die öffentliche AL-ID zeigen, nie die interne
-              Geräte-ID. Fehlt die AL-ID, Platzhalter statt Geräte-ID. */}
-          <p className="text-sm text-fg-muted font-mono mt-1">{success.alId ?? t('profile.idPending')}</p>
+              Geräte-ID. Fehlt die AL-ID, Platzhalter statt Geräte-ID.
+              1100e: `break-all` — eine AL-ID darf 32 Zeichen lang sein und hat
+              keine Stelle, an der sie von selbst umbräche. */}
+          <p className="text-sm text-fg-muted font-mono mt-1 break-all">{success.alId ?? t('profile.idPending')}</p>
         </div>
         <p className="text-sm text-fg-muted">{t('addContact.contactAdded')}</p>
         <div className="flex items-center gap-2 bg-accent-soft border border-accent/30 rounded-xl px-4 py-2">

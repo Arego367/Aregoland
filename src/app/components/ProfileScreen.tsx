@@ -830,14 +830,26 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           <div className="w-full bg-accent-soft border border-accent/30 rounded-2xl p-4 mb-4 flex flex-col items-center text-center relative overflow-hidden">
             <div className="absolute top-0 start-0 w-1 h-full bg-accent"></div>
             <span className="text-accent text-xs font-bold uppercase tracking-wider mb-1">{t('profile.yourId')}</span>
-            <div className="flex items-center gap-3">
+            <div className="flex w-full items-center justify-center gap-3">
               {uniqueId ? (
                 <>
-                  <span className="text-2xl font-mono font-bold tracking-widest text-fg">{uniqueId}</span>
+                  {/*
+                    1100e: Eine AL-ID darf bis zu 32 Zeichen lang sein (`AL-` dazu
+                    also 35). In `text-2xl tracking-widest` wären das rund 590 px —
+                    weit über der Breite eines Handys, und die Umgebung hat
+                    `overflow-hidden`, hätte sie also STUMM abgeschnitten. Darum
+                    zwei Dinge: `break-all` (eine AL-ID hat keine Leerzeichen, an
+                    denen sie von selbst umbräche) und eine kleinere Stufe, sobald
+                    sie lang wird. Kurze IDs — und das sind heute alle — sehen
+                    unverändert aus.
+                  */}
+                  <span className={`font-mono font-bold text-fg min-w-0 break-all ${
+                    uniqueId.length > 12 ? 'text-base tracking-wider' : 'text-2xl tracking-widest'
+                  }`}>{uniqueId}</span>
                   <Button
                     variant="ghost"
                     onClick={handleCopyId}
-                    className="w-11 h-11 rounded-lg px-0 text-accent hover:bg-accent-soft"
+                    className="w-11 h-11 shrink-0 rounded-lg px-0 text-accent hover:bg-accent-soft"
                     title={t('profile.copyId')}
                     aria-label={t('profile.copyId')}
                   >
@@ -966,7 +978,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
-                maxLength={20}
+                /* 1100e: 32 Zeichen Kern plus ein mitgetipptes `AL-`, das Zeile
+                   515 wieder abschneidet. Weniger hier hieße: die erlaubte Länge
+                   ist gar nicht eintippbar. */
+                maxLength={35}
                 disabled={wishBusy}
               />
               {/*

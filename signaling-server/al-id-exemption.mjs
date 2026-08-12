@@ -69,9 +69,10 @@ function normalizeExemptAlId(raw) {
   const s = String(raw ?? '').trim();
   const m = /^(AL-H-|AL-)([A-Za-z0-9]+)$/i.exec(s);
   if (!m) return null;
-  // Obergrenze wie beim Wunsch. Der Zähler baut auf absehbare Zeit fünf- bis
-  // siebenstellige Nummern, eine ausgesuchte darf zwölf Zeichen haben — was
-  // darüber liegt, ist ein Vertipper und keine AL-ID, die es gibt.
+  // Obergrenze wie beim Wunsch (`AL_ID_WISH_MAX_LEN`, seit 1100e 32 Zeichen) —
+  // was darüber liegt, ist ein Vertipper und keine AL-ID, die es gibt. Bewusst
+  // die Konstante und keine eigene Zahl: der Freibrief muss genau die Nummern
+  // treffen können, die es geben kann.
   if (m[2].length > AL_ID_WISH_MAX_LEN) return null;
   return m[1].toUpperCase() + m[2];
 }
