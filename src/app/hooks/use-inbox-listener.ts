@@ -65,6 +65,7 @@ import { getCurrentHeirAtIndex, normalizeFounderGoneAction, normalizeHeirMode } 
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
 import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-role-matrix-signature";
+import { resolveIncomingSpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { decideNotif } from "@/app/lib/notif-gate";
@@ -1544,6 +1545,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // an (fail-closed) und ein frisch beigetretenes Gerät sähe die
                 // eigenen Rollen des Hauses nie.
                 roleMatrix: space.roleMatrix,
+                // 1107: Kennungs-Nachweis ebenso — wie buildSyncPayload. Ein
+                // frisch beigetretenes Gerät fragt genau hier nach dem Haus-Stand;
+                // fehlte er in der Antwort, sähe es die Haus-Kennung nie und
+                // könnte das Haus nicht benennen.
+                alIdGrant: space.alIdGrant,
                 // Aufgabe 213b: Posts mit-syncen (Antwort auf space_sync_request),
                 // sonst sieht das anfragende Mitglied nur selbst erstellte Beiträge.
                 // 237e: Pro Anfrager auf das filtern, was seine Rolle sehen darf
@@ -1827,6 +1833,20 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Guard unten vergleicht damit, ob ein Fremd-Schreiber die Matrix
             // während der Krypto-Prüfung geändert hat.
             const matrixSnapCanon925 = canonicalRoleMatrix(snap863?.customRoles);
+            // 1107: Die AL-H-ID des Hauses. Sie reist NUR als unterschriebener
+            // Nachweis — ein blankes Feld gibt es im Payload nicht. Das Gate
+            // nimmt einen eingehenden Nachweis nur an, wenn er gegen den
+            // aufgelösten Gründer aufgeht und ECHT neuer ist als der lokale
+            // (Zwangstausch sticht, Replay eines alten prallt ab); sonst bleibt
+            // der lokale stehen. Ohne gültigen Nachweis zeigt das Gerät gar
+            // keine Kennung (fail-closed, `spaceAlIdForDisplay`).
+            const alIdRes1107 = await resolveIncomingSpaceAlIdGrant({
+              spaceId: msg.space_id,
+              founderId: resolvedFounderId863,
+              localGrant: snap863?.alIdGrant,
+              incomingGrant: (msg as any).alIdGrant,
+              now: Date.now(),
+            });
 
             const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
@@ -1898,13 +1918,37 @@ export function useInboxListener(args: InboxListenerArgs) {
                 );
                 const delChanged863 = bypassFounderId863 === resolvedFounderId863
                   && delSig863(delegations863) !== delSig863(localSpace.roleDelegations ?? []);
+                // 1107: Der Kennungs-Nachweis läuft aus DEMSELBEN Grund am
+                // Versions-Gate vorbei — sein Merge ist verifiziert und LWW über
+                // ein signiertes `issued_at`, ein „alter" Sync kann ihn also
+                // nicht beschädigen. Er muss es sogar: der Gründer beglaubigt
+                // still im Hintergrund und bumpt dabei bewusst KEINE Version
+                // (kein Sync-Churn), der Nachweis fährt im nächsten ohnehin
+                // fahrenden Sync mit. Ohne den Bypass käme er nie an — und ein
+                // Zwangstausch bliebe auf dem Gründer-Gerät liegen.
+                //
+                // Übernommen wird NUR ein eingehender Nachweis, und nur wenn er
+                // auch gegen den FRISCH gelesenen lokalen Stand noch der neuere
+                // ist: hat der Gründer während der Krypto-Prüfung selbst neu
+                // beglaubigt (Zwangstausch), darf unser älteres Ergebnis seinen
+                // frischen nicht zurückdrehen. Das Wegräumen eines nicht mehr
+                // passenden lokalen Nachweises bleibt dem Voll-Pfad — hier
+                // wechselt der Gründer ohnehin nie.
+                const freshAlIdStamp1107 = typeof localSpace.alIdGrant?.issued_at === 'number'
+                  ? localSpace.alIdGrant.issued_at
+                  : null;
+                const alIdChanged1107 = bypassFounderId863 === resolvedFounderId863
+                  && alIdRes1107.via === 'incoming'
+                  && !!alIdRes1107.alIdGrant
+                  && (freshAlIdStamp1107 === null || alIdRes1107.alIdGrant.issued_at > freshAlIdStamp1107);
                 const changed = rosterSig(authedMembers863, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
-                if (changed || delChanged863) {
+                if (changed || delChanged863 || alIdChanged1107) {
                   existing[idx] = {
                     ...localSpace,
                     members: authedMembers863,
                     removedMembers: roster.removedMembers,
                     ...(delChanged863 ? { roleDelegations: delegations863 } : {}),
+                    ...(alIdChanged1107 ? { alIdGrant: alIdRes1107.alIdGrant } : {}),
                   };
                   localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
                   notifySpacesChanged();
@@ -2011,6 +2055,19 @@ export function useInboxListener(args: InboxListenerArgs) {
                   return { customRoles: matrix925.customRoles, roleMatrix: matrix925.roleMatrix };
                 }
                 return { customRoles: local?.customRoles ?? [], roleMatrix: local?.roleMatrix };
+              })(),
+              // 1107: Kennungs-Nachweis aus dem Empfangs-Gate (oben) — dieselben
+              // zwei Guards wie bei der Matrix. (a) Das Ergebnis gilt nur, wenn
+              // am Ende auch der Gründer gespeichert wird, gegen den es aufgelöst
+              // wurde. (b) Hat ein Fremd-Schreiber den Nachweis seit dem
+              // Schnappschuss ausgetauscht (der Gründer beglaubigt einen
+              // Zwangstausch nebenher), gilt SEINE Fassung, nicht die überholte.
+              ...(() => {
+                const local = existing[idx];
+                const sameFounder = founderIdToStore863 === resolvedFounderId863;
+                const untouched = (local?.alIdGrant?.issued_at ?? null) === (snap863?.alIdGrant?.issued_at ?? null);
+                if (sameFounder && untouched) return { alIdGrant: alIdRes1107.alIdGrant };
+                return { alIdGrant: local?.alIdGrant };
               })(),
               tags: msg.tags ?? [],
               visibility: msg.visibility ?? 'private',

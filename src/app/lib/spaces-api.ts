@@ -873,6 +873,13 @@ export interface SpaceSyncPayload {
   // Empfänger seine lokale Matrix (`resolveIncomingRoleMatrix`), statt eine
   // ungeprüfte zu übernehmen.
   roleMatrix?: import('./space-role-matrix-signature').RoleMatrixGrant;
+  // 1107: Vom Gründer signierter Nachweis über die AL-H-ID des Hauses. Er ist
+  // der EINZIGE Weg, auf dem die Kennung zu einem Mitglied kommt — ein blankes
+  // `alId`-Feld gibt es hier bewusst nicht (sonst könnte ein Mitglied allen
+  // anderen eine fremde Haus-Kennung unterschieben). Optional/abwärtskompatibel:
+  // fehlt er, behält der Empfänger seinen lokalen Nachweis, und ohne einen
+  // solchen zeigt er gar keine Kennung (`spaceAlIdForDisplay`, fail-closed).
+  alIdGrant?: import('./space-al-id-grant').SpaceAlIdGrant;
   // Aufgabe 213b: News-/Ankündigungs-/Event-Posts eines Raums (`space.posts`).
   // Vorher fehlte dieses Feld komplett — Posts wurden nie zwischen Mitgliedern
   // verteilt (jedes Mitglied sah nur selbst erstellte). Merge beim Empfänger:

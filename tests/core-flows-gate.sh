@@ -1015,6 +1015,21 @@ SMOKE_TESTS=(
   # -> 1 rot; Empfangs-Sperre raus -> 1 rot; Gruender-Bindung der Pruefung raus
   # -> 4 rot. Ohne Browser (~5 s).
   tests/space-death.smoke.mjs
+  # HAUS-KENNUNG (1107, Card 6.90) — die AL-H-ID reist als vom GRUENDER
+  # unterschriebene Aussage im Haus-Sync mit. Ohne sie kann ein Mitglied sein Haus
+  # nicht benennen, wenn es das Haus bei uns melden will (der Grund, aus dem die
+  # Kennung ueberhaupt existiert). Drei Klassen von Regression, die sonst still
+  # durchgingen: (a) fail-closed faellt und ein Geraet zeigt einen ungedeckten
+  # Wert — dann kann jedes Mitglied allen anderen eine FREMDE Haus-Kennung
+  # unterschieben und ein unbeteiligtes Haus wird gemeldet; (b) der LWW-Anker
+  # wird weich und ein alter Nachweis holt eine zwangsgetauschte Nummer per
+  # Replay zurueck (2.1.19); (c) das blanke `alId`-Feld rutscht doch in den
+  # Sync-Payload. Dazu die Quell-Pruefung, dass der Nachweis am Versions-Gate
+  # vorbeilaeuft — er entsteht ohne Versions-Bump und kaeme sonst nie an.
+  # Gegenprobe vor dem Eintragen (jedes Mal rot, dann zurueckgedreht):
+  # fail-closed-Anzeige entschaerft -> 1 rot; LWW-Vergleich raus -> 1 rot;
+  # monotoner Stempel raus -> 1 rot. Ohne Browser (~3 s).
+  tests/space-al-id-grant.smoke.mjs
   # GERAETE-ABGLEICH — Payload-GROESSE des Voll-Syncs (814): Bilder reisen als
   # Objekt-Speicher-Refs, nie mehr als Base64 inline. Die harte Schranke im
   # Test reisst sofort, wenn je wieder ein Bild inline in buildSyncPayload

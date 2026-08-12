@@ -32,6 +32,8 @@ import type { SpaceFeatures, SpaceReport, SpaceSyncPayload } from "@/app/lib/spa
 import type { RoleGrant, FounderTransfer, RoleDelegation } from "@/app/lib/space-role-signature";
 // 925: Signatur der Rechte-Matrix — ebenfalls nur als TYP.
 import type { RoleMatrixGrant } from "@/app/lib/space-role-matrix-signature";
+// 1107: Nachweis über die AL-H-ID des Hauses — ebenfalls nur als TYP.
+import type { SpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
 
 export const AREGOLAND_OFFICIAL_ID = "__aregoland_official__";
 
@@ -531,6 +533,14 @@ export interface Space {
   // das Haus aus dem Verzeichnis, bleibt die Registry-Zeile stehen; erst der
   // vollständige Haus-Abbau (`purgeSpaceBoundRows`) nimmt sie mit.
   alId?: string | null;
+  // 1107: Der vom Gründer unterschriebene Nachweis „dieses Haus trägt die
+  // Kennung AL-H-…" (space-al-id-grant.ts). ER ist es, der im Haus-Sync mitreist
+  // — `alId` selbst reist NIE mit: ein space-weites Feld im unsignierten Sync
+  // ließe ein Mitglied allen anderen eine fremde Kennung unterschieben. Auf
+  // fremden Geräten ist der Nachweis darum die EINZIGE Quelle der Anzeige
+  // (`spaceAlIdForDisplay`, fail-closed); auf dem Gründer-Gerät bleibt es
+  // `alId` aus der Anker-Antwort, die er selbst geholt hat.
+  alIdGrant?: SpaceAlIdGrant;
   // Aufgabe 415: Vom Gründer gewählte Beitritts-Anforderung (was er von
   // Anfragenden sehen will). Fehlend = 'displayName' (heutiges Verhalten).
   // Reist im Space-Sync zwischen den Geräten mit; öffentliche Häuser melden den
@@ -1439,6 +1449,13 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // Geht an alle Empfänger, die auch die Matrix bekommen: er enthält nur
     // öffentliches Schlüssel-Material + Signatur, nichts Zusätzliches.
     roleMatrix: space.roleMatrix,
+    // 1107: Der Nachweis über die AL-H-ID reist mit — und ZWAR NUR ER. Ein
+    // ungedecktes `alId`-Feld gibt es im Payload bewusst nicht: der Empfänger
+    // soll gar keinen Wert vorfinden, den er ohne Unterschrift anzeigen könnte
+    // (fail-closed). Er enthält nur öffentliches Schlüssel-Material, die Kennung
+    // und die Unterschrift des Gründers — geht darum an jeden Empfänger, der
+    // ohnehin einen Sync bekommt.
+    alIdGrant: space.alIdGrant,
     // Aufgabe 213b: Posts (News/Ankündigungen/Events) mit-syncen, sonst sieht
     // jedes Mitglied nur selbst erstellte Beiträge. Merge beim Empfänger via
     // `mergeSpacePosts` (Union per id, Sammel-Felder vereinigt).

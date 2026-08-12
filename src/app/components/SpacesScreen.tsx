@@ -276,6 +276,7 @@ import {
 // 925: Signatur der Rechte-Matrix — jede Änderung an den eigenen Rollen (und
 // ihren Häkchen) wird unterschrieben, sonst nimmt sie kein anderes Gerät an.
 import { signSpaceRoleMatrix, roleMatrixIsCurrent } from "@/app/lib/space-role-matrix-signature";
+import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
 // schaltet daraufhin alles ab (Card 6.87).
 import { createSpaceDeath, recordSpaceDeath, isSpaceDead, SPACE_DIED_EVENT } from "@/app/lib/space-death";
@@ -2796,6 +2797,56 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(after);
   };
 
+  // 1107: BEGLAUBIGUNG DER HAUS-KENNUNG (nur Gründer-Gerät). Die AL-H-ID kommt
+  // aus der Anker-Antwort und lag bis dahin nur hier — kein Mitglied konnte das
+  // Haus benennen, wenn es das Haus bei uns melden wollte. Der Gründer
+  // unterschreibt sie darum still, und der Nachweis reist im nächsten ohnehin
+  // fahrenden Sync mit (`buildSyncPayload`).
+  //
+  // Läuft bei JEDER Haus-Änderung und deckt damit alle drei Fälle ohne
+  // Zusatz-Aufruf ab: Bestands-Haus (Kennung kam gerade vom Anker), frisch
+  // gewechselter Gründer (der alte Nachweis trägt den alten `founder_id`) und
+  // ZWANGSTAUSCH (2.1.19) — die Anker-Antwort schreibt die neue Kennung auf das
+  // Haus, damit passt der alte Nachweis nicht mehr und wird ersetzt. Der neue
+  // trägt einen echt jüngeren `issued_at` (`previousIssuedAt`, monoton), sticht
+  // also beim Empfänger den alten und lässt sich von ihm nicht zurückholen.
+  //
+  // Touch-frei (`allowTouch:false`) wie die Matrix-Nachbeglaubigung: das
+  // passiert im Hintergrund, ein Fingerabdruck-Dialog ohne Anlass wäre dort
+  // falsch. Fehlt das Konto-Zertifikat, bleibt es bei „keine Kennung sichtbar" —
+  // der fail-closed-Fall, kein Fehler — und der nächste Lauf versucht es erneut.
+  // Idempotent (`spaceAlIdGrantIsCurrent` ist danach true), der spaces-Effekt
+  // läuft also nicht endlos. Kein Versions-Bump: der Nachweis ist eine Randnotiz
+  // am Haus, kein Haus-Ereignis — beim Empfänger läuft er am Versions-Gate
+  // vorbei (`use-inbox-listener`, wie die Rollen-Vollmachten).
+  const maintainSpaceAlIdGrant = async (spaceId: string) => {
+    if (!identity) return;
+    const sp = loadSpaces().find(s => s.id === spaceId);
+    if (!sp || sp.founderId !== identity.deviceId) return;
+    // Ohne Kennung gibt es nichts zu beglaubigen — der Anker holt sie beim
+    // nächsten Mount nach.
+    if (!sp.alId) return;
+    if (spaceAlIdGrantIsCurrent(sp)) return;
+    const grant = await createSpaceAlIdGrant({
+      spaceId: sp.id,
+      alId: sp.alId,
+      founderId: identity.deviceId,
+      previousIssuedAt: sp.alIdGrant?.issued_at,
+      allowTouch: false,
+    });
+    if (!grant) return;   // kein Zertifikat → beim nächsten Lauf erneut
+    // Frisch re-lesen (der Stand kann sich seit dem Signieren geändert haben)
+    // und nur anheften, wenn der Nachweis noch zur gespeicherten Kennung passt.
+    const after = loadSpaces();
+    const idx = after.findIndex(s => s.id === spaceId);
+    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    if (!spaceAlIdGrantIsCurrent({ ...after[idx], alIdGrant: grant })) return;
+    if ((after[idx].alIdGrant?.issued_at ?? 0) >= grant.issued_at) return;
+    after[idx] = { ...after[idx], alIdGrant: grant };
+    saveSpaces(after);
+    setSpaces(after);
+  };
+
   // 814: Haus-Bilder auf den Ref-Stand bringen. (a) Nachladen: liegt im
   // Ref-Store ein neuerer Stand als lokal geladen (frischer Sync, gescheiterter
   // früherer Versuch), holt ensureSpaceImagesLoaded die Bytes aus dem
@@ -2814,6 +2865,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         void backfillRoleGrants(sp.id);
         void maintainRoleDelegations(sp.id);
         void maintainRoleMatrix(sp.id);
+        void maintainSpaceAlIdGrant(sp.id);
       }
     }
   }, [spaces, identity]);
@@ -11486,13 +11538,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           vorher im Nur-für-öffentliche-Häuser-Zweig darunter und
                           war damit für die Häuser unsichtbar, die nicht in der
                           Suche stehen. Die Kennung hängt nicht am Verzeichnis. */}
-                      {selectedSpace.alId && (
+                      {/* 1107: gelesen wird die Kennung überall über
+                          `spaceAlIdForDisplay` — die eine fail-closed-Stelle.
+                          Hier ist es das Gerät des Gründers, es zeigt also seinen
+                          eigenen, vom Anker geholten Wert. */}
+                      {spaceAlIdForDisplay(selectedSpace, identity?.deviceId) && (
                         <div className="bg-surface border border-line rounded-xl p-3">
                           <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">AL-ID des Hauses</p>
                           {/* 1100e: `break-all` — mit `AL-H-` sind bis zu 37
                               Zeichen möglich, und eine AL-ID bricht nirgends
                               von selbst um. */}
-                          <p className="text-sm font-mono text-fg break-all" aria-label={`AL-ID dieses Hauses: ${selectedSpace.alId}`}>{selectedSpace.alId}</p>
+                          <p className="text-sm font-mono text-fg break-all" aria-label={`AL-ID dieses Hauses: ${spaceAlIdForDisplay(selectedSpace, identity?.deviceId)}`}>{spaceAlIdForDisplay(selectedSpace, identity?.deviceId)}</p>
                           {/* Der frühere Text „so wird dein Haus gefunden" stimmte
                               nur für ein eingetragenes Haus. Gefunden wird über die
                               Suche, nicht über die Kennung — die ist zum ERKENNEN
