@@ -18,6 +18,7 @@ import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthda
 import { reminderMinuteOfDay } from "@/app/types";
 import { getTaskNudgeCopy } from "./nudge-copy";
 import { expandRecurrence } from "./rrule";
+import { expandEventSegments } from "./event-span";
 import { logDiag } from "@/app/lib/diagnostics";
 import { loadNotifSettings } from "@/app/lib/notif-settings";
 import {
@@ -165,27 +166,34 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
   const sw = await getSW();
   // Ganztags-Termine haben keine Uhrzeit → Anker-Stunde; sonst die echte Startzeit.
   const allday = ev.duration === "allday";
-  const [h, m] = allday
-    ? [ALLDAY_REMINDER_ANCHOR_HOUR, 0]
-    : ev.startTime.split(":").map(Number);
   const notifBody = allday ? "Ganztägig" : `${ev.startTime} Uhr`;
 
-  // Recurring series → ein Reminder-Satz pro Vorkommen im Horizont.
-  // Einmaliger Termin → genau das eine Master-Datum.
-  let occurrences: string[];
-  const recurring = Boolean(ev.rrule);
-  if (recurring) {
-    const today = new Date();
-    const horizonEnd = new Date(today);
-    horizonEnd.setDate(today.getDate() + EVENT_REMINDER_HORIZON_DAYS);
-    occurrences = expandRecurrence(ev.date, ev.rrule!, toDateStr(today), toDateStr(horizonEnd), ev.exdates);
-  } else {
-    occurrences = [ev.date];
-  }
+  // Wann klingelt es? Ein Termin kann heute mehrere Zeitpunkte haben:
+  //   • Wiederholung (5.5) — ein Satz je Vorkommen im Horizont.
+  //   • Spanne (5.4.4)     — ein Satz je TAG der Spanne, jeweils zur Start-Uhr:
+  //     bei einer dreitägigen Schulung will man an jedem Morgen erinnert werden,
+  //     nicht nur am ersten.
+  // Beides kommt aus derselben Expansion, die auch die Anzeige speist —
+  // ausgefallene Tage (`exdates`) fallen dabei schon heraus.
+  const today = new Date();
+  const horizonEnd = new Date(today);
+  horizonEnd.setDate(today.getDate() + EVENT_REMINDER_HORIZON_DAYS);
+  const segments = expandEventSegments(ev, toDateStr(today), toDateStr(horizonEnd));
+  // Ganztägig: jeder Tag der Spanne (der Block hat keinen eigenen Anfang je Tag).
+  // Sonst nur die Fenster-Anfänge — der Auslauf eines Fensters über Mitternacht
+  // (00:00–06:00 am Folgetag) ist kein zweiter Termin und weckt niemanden.
+  const starts = segments.filter((seg) => allday || seg.startsHere);
+  // Datum in die Kennung, sobald es mehr als einen Zeitpunkt gibt. Der einzelne
+  // Termin behält das Bestands-Schema (nackte Kennung bzw. `:r<i>`).
+  const multi = Boolean(ev.rrule) || starts.length > 1;
 
-  for (const dateStr of occurrences) {
-    const eventDate = parseDate(dateStr);
-    eventDate.setHours(h, m, 0, 0);
+  for (const seg of starts) {
+    const eventDate = parseDate(seg.date);
+    if (allday) {
+      eventDate.setHours(ALLDAY_REMINDER_ANCHOR_HOUR, 0, 0, 0);
+    } else {
+      eventDate.setHours(0, seg.startMin, 0, 0);
+    }
     const eventMs = eventDate.getTime();
 
     for (let i = 0; i < reminders.length; i++) {
@@ -194,10 +202,8 @@ export async function scheduleReminder(ev: CalendarEvent): Promise<void> {
       const fireAt = eventMs - presetOffsetMs(r.preset, r.customMinutes);
       if (fireAt <= Date.now()) continue;
 
-      // Einmalig: Bestands-Schema (bare id / :r<i>) für Rückwärts-Kompatibilität.
-      // Serie: Datum mit in die ID, damit Vorkommen sich nicht überschreiben.
-      const reminderId = recurring
-        ? `${ev.id}:${dateStr}:r${i}`
+      const reminderId = multi
+        ? `${ev.id}:${seg.date}:r${i}`
         : reminders.length === 1 ? ev.id : `${ev.id}:r${i}`;
 
       await planReminder(sw, {

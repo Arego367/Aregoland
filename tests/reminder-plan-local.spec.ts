@@ -247,3 +247,125 @@ test('Nur für andere gestellt: keine eigene Erinnerung', async ({ page }) => {
   expect(result.mitMir).toBe(1);
   expect(result.nachAustragen).toBe(0);
 });
+
+// ── Mehrtägige Termine (5.4.4): jeden Tag erinnern ───────────────────────────
+
+test('Eine Spanne erinnert an JEDEM ihrer Tage', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+  });
+
+  // Schulung über drei Tage, 9–17 Uhr, Erinnerung 30 Min vorher → drei Mal
+  // 8:30. Nur am ersten Morgen erinnert zu werden wäre der halbe Nutzen: an Tag
+  // zwei und drei fährt man genauso hin.
+  const result = await page.evaluate(async ({ readPlan }) => {
+    const mod: any = await import('/src/app/lib/reminder-scheduler.ts');
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const plus = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+    const schulung = {
+      id: 'ev-1062-span',
+      title: 'Schulung',
+      date: plus(3),
+      endDate: plus(5),
+      startTime: '09:00',
+      duration: 'custom',
+      customDurationMinutes: 480,
+      reminders: [{ preset: '30min' }],
+    };
+    await mod.scheduleReminder(schulung);
+    const geplant: any[] = await eval(readPlan);
+
+    // Fällt ein Tag aus (5.25), darf er auch nicht mehr wecken.
+    await mod.cancelReminder('ev-1062-span');
+    await mod.scheduleReminder({ ...schulung, exdates: [plus(4)] });
+    const mitAusfall: any[] = await eval(readPlan);
+
+    await mod.cancelReminder('ev-1062-span');
+    const nachAbsage: any[] = await eval(readPlan);
+
+    return {
+      tage: geplant.map((r) => r.eventId).sort(),
+      zeiten: geplant.map((r) => new Date(r.fireAt).getHours() * 60 + new Date(r.fireAt).getMinutes()),
+      mitAusfall: mitAusfall.length,
+      nachAbsage: nachAbsage.length,
+      erwartet: [plus(3), plus(4), plus(5)].map((d) => `ev-1062-span:${d}:r0`).sort(),
+    };
+  }, { readPlan: READ_PLAN });
+
+  expect(result.tage).toEqual(result.erwartet);
+  // Jeweils 30 Minuten vor 9 Uhr.
+  expect(result.zeiten).toEqual([8 * 60 + 30, 8 * 60 + 30, 8 * 60 + 30]);
+  expect(result.mitAusfall, 'ausgefallener Tag weckt weiter').toBe(2);
+  expect(result.nachAbsage).toBe(0);
+});
+
+test('Der Auslauf nach Mitternacht weckt nicht noch einmal', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+  });
+
+  // Nachtschicht 20:00–06:00 über zwei Tage: geweckt wird zu den beiden
+  // Anfängen (abends), nicht zu den Stücken, die nur auslaufen. Sonst klingelte
+  // es um halb sechs morgens „gleich geht es los", während man mitten drin ist.
+  const result = await page.evaluate(async ({ readPlan }) => {
+    const mod: any = await import('/src/app/lib/reminder-scheduler.ts');
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const plus = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+    await mod.scheduleReminder({
+      id: 'ev-1062-nacht',
+      title: 'Nachtschicht',
+      date: plus(3),
+      endDate: plus(5),
+      startTime: '20:00',
+      duration: 'custom',
+      customDurationMinutes: 600,
+      reminders: [{ preset: '30min' }],
+    });
+    const geplant: any[] = await eval(readPlan);
+    await mod.cancelReminder('ev-1062-nacht');
+    return {
+      anzahl: geplant.length,
+      zeiten: geplant.map((r) => new Date(r.fireAt).getHours()).sort((a: number, b: number) => a - b),
+    };
+  }, { readPlan: READ_PLAN });
+
+  // Zwei Nächte (3.→4. und 4.→5.), je einmal um 19:30.
+  expect(result.anzahl).toBe(2);
+  expect(result.zeiten).toEqual([19, 19]);
+});
+
+test('Ein einzelner Termin behält seine schlichte Kennung', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+  });
+
+  // Ohne Spanne und ohne Wiederholung bleibt es beim Bestands-Schema (nackte
+  // Kennung). Sonst fänden ältere Stände ihre eigenen Einträge nicht wieder.
+  const result = await page.evaluate(async ({ readPlan }) => {
+    const mod: any = await import('/src/app/lib/reminder-scheduler.ts');
+    const inZwei = new Date(Date.now() + 2 * 60 * 60_000);
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    await mod.scheduleReminder({
+      id: 'ev-1062-einzel',
+      title: 'Zahnarzt',
+      date: iso(inZwei),
+      startTime: `${String(inZwei.getHours()).padStart(2, '0')}:${String(inZwei.getMinutes()).padStart(2, '0')}`,
+      duration: '30min',
+      reminders: [{ preset: '1h' }],
+    });
+    const geplant: any[] = await eval(readPlan);
+    await mod.cancelReminder('ev-1062-einzel');
+    return geplant.map((r) => r.eventId);
+  }, { readPlan: READ_PLAN });
+
+  expect(result).toEqual(['ev-1062-einzel']);
+});
