@@ -1039,7 +1039,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [urlRequestLoading, setUrlRequestLoading] = useState(false);
   const [urlSheetOpen, setUrlSheetOpen] = useState(false);
   const [urlSlug, setUrlSlug] = useState("");
-  const [urlSlugStatus, setUrlSlugStatus] = useState<"idle" | "checking" | "available" | "invalid_format" | "reserved" | "taken">("idle");
+  const [urlSlugStatus, setUrlSlugStatus] = useState<"idle" | "checking" | "available" | "invalid_format" | "reserved" | "taken" | "blocked">("idle");
   const [urlName, setUrlName] = useState("");
   const [urlStreet, setUrlStreet] = useState("");
   const [urlPlz, setUrlPlz] = useState("");
@@ -14788,6 +14788,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   urlSlugStatus === "taken" ? t('spaces.publicUrlSlugTaken')
                   : urlSlugStatus === "reserved" ? t('spaces.publicUrlSlugReserved')
                   : urlSlugStatus === "invalid_format" ? t('spaces.publicUrlSlugInvalid')
+                  : urlSlugStatus === "blocked" ? t('spaces.publicUrlSlugBlocked')
                   : undefined
                 }
                 hint={
@@ -14923,6 +14924,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     } else if (result.reason === 'invalid_format') {
                       setUrlSlugStatus('invalid_format');
                       onShowToast?.(t('spaces.publicUrlSlugInvalid'), 'warning');
+                    } else if (result.reason === 'blocked') {
+                      setUrlSlugStatus('blocked');
+                      onShowToast?.(t('spaces.publicUrlSlugBlocked'), 'warning');
                     } else if (result.error === 'rate_limited') {
                       onShowToast?.(t('spaces.publicUrlRateLimited'), 'warning');
                     } else {

@@ -16,6 +16,7 @@ import { logDiag } from '@/app/lib/diagnostics';
 // in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
 // selbst importiert nichts von hier, darum entsteht kein Import-Ring.
 import { isSpaceDead } from '@/app/lib/space-death';
+import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -110,7 +111,17 @@ export async function registerPublicSpace(data: {
     if (!res.ok) return { ok: false, al_id: null };
     // Aufgabe 359: Server liefert die öffentliche AL-H-ID des Hauses zurück.
     let al_id: string | null = null;
-    try { al_id = (await res.json())?.al_id ?? null; } catch { /* ignore */ }
+    try {
+      const json = await res.json();
+      al_id = json?.al_id ?? null;
+      // 1099d: Wurde die AL-H-ID zwangsgetauscht (2.1.19), reist der Grund in
+      // DIESER Antwort mit — sie ist der einzige Kanal, den der Gründer für sein
+      // Haus ohnehin regelmäßig anfragt, und er hat sie signiert. Hier
+      // entgegengenommen und nicht am Aufrufer, weil beide Aufrufer (Heartbeat und
+      // der Knopf in den Haus-Einstellungen) dieselbe Meldung bekommen sollen —
+      // hinge sie am Aufrufer, fiele einer von beiden still durch.
+      noteForcedSpaceAlIdNotice(data.space_id, data.name, json?.al_id_forced, al_id);
+    } catch { /* ignore */ }
     return { ok: true, al_id };
   } catch {
     return { ok: false, al_id: null };
@@ -1304,7 +1315,10 @@ export async function maybeFskHeartbeat(spaceId: string, gruenderId: string, aut
 
 // ── Öffentliche URL — Antrag-Flow (Aufgabe 1178a) ──────────────────────────
 
-export type UrlSlugReason = 'invalid_format' | 'reserved' | 'taken';
+// 1099f: `blocked` = die Wunsch-Adresse trifft eine der beiden AL-ID-Sperrlisten
+// (2.1.14). Welche der beiden, sagt der Server bewusst nicht — wie beim Wunsch
+// einer AL-ID (2.1.15) geht das den Fragenden nichts an.
+export type UrlSlugReason = 'invalid_format' | 'reserved' | 'taken' | 'blocked';
 
 export interface SpaceUrlRequest {
   id: number;

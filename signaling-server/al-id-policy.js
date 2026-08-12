@@ -369,6 +369,44 @@ export function alIdWordBlock(alId) {
 }
 
 /**
+ * Dieselben zwei Listen gegen die WUNSCH-ADRESSE eines Hauses (1099f,
+ * `aregoland.eu/<slug>`). Sie ist die sichtbarste Haus-Adresse überhaupt,
+ * sichtbarer als die AL-H-ID — es wäre schief, einer Zähler-Nummer ein
+ * Schimpfwort auszutreiben, während `aregoland.eu/<schimpfwort>` durchgeht.
+ *
+ * ABER: die Muster sind für AL-IDs gemacht, und eine AL-ID ist eine kurze
+ * Maschinen-Nummer. Ein Slug ist geschriebene SPRACHE (3–40 Zeichen, echte
+ * Wörter), und dieselbe Teilstück-Regel richtet dort Schaden an: „nachbarschaft"
+ * enthält `ARSCH`. Eine Nachbarschaft ist genau das, wofür diese App gebaut ist —
+ * ihr die Adresse zu nehmen wäre kein „kleiner Ärger" mehr, sondern ein Fehler.
+ *
+ * Darum greift ein Muster hier nur an einer WORT-GRENZE: die Adresse wird an `-`
+ * und `_` in Segmente geteilt, und ein Muster zählt, wenn ein Segment mit ihm
+ * anfängt oder aufhört.
+ *
+ *   `fuck`, `arsch-haus`, `hurenhaus`, `heinzarsch`  → gesperrt
+ *   `nachbarschaft-nord`, `nord-ickenhausen`          → frei
+ *
+ * Nur ganze Segmente zu vergleichen wäre zu wenig (`arschloch` käme durch), das
+ * ganze Segment zu durchsuchen zu viel (siehe oben). Wer ein Schimpfwort mitten
+ * in ein längeres Wort setzt, rutscht damit durch — dieselbe Grenze, die die
+ * Muster-Liste ohnehin hat, und dafür ist der Melde-Weg da (2.1.13). Anders als
+ * bei einer AL-ID steht hinter dieser Adresse ohnehin ein Antrag mit Impressum,
+ * den ein Mensch von Hand freigibt.
+ *
+ * Trennzeichen werden dabei NICHT weggeworfen: ohne den Bindestrich stünde in
+ * `nord-ickenhausen` das gefaltete `D1CK`.
+ */
+export function slugWordBlock(slug) {
+  const segments = String(slug ?? '').split(/[-_]+/).map(canonAlId).filter(Boolean);
+  if (!segments.length) return null;
+  const trifft = (p) => segments.some((s) => s.startsWith(p) || s.endsWith(p));
+  for (const p of BLOCKED) if (trifft(p)) return 'blocked';
+  for (const p of RESERVED) if (trifft(p)) return 'reserved';
+  return null;
+}
+
+/**
  * Wie {@link alIdWordBlock}, aber mit dem GRUND statt nur dem Urteil: welches
  * Wort getroffen hat, aus welcher Sprache, und was es dort heißt —
  * `{ word, lang, mean }` oder `null`.

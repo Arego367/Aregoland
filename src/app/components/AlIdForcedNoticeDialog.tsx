@@ -7,9 +7,13 @@ import Button from './Button';
 import { appendSupportDraft } from '@/app/lib/supportTickets';
 import {
   AL_ID_FORCED_EVENT,
+  SPACE_AL_ID_FORCED_EVENT,
   dismissForcedAlIdNotice,
+  dismissForcedSpaceAlIdNotice,
   loadPendingForcedAlIdNotice,
+  loadPendingForcedSpaceAlIdNotice,
   type ForcedAlIdNotice,
+  type ForcedSpaceAlIdNotice,
 } from '@/app/lib/al-id-forced-notice';
 
 /**
@@ -52,28 +56,53 @@ const languageName = (code: string, uiLang: string): string => {
  * diese Sitzung — beim nächsten Start steht er wieder da (der Server wiederholt
  * die Meldung bis zu seiner Frist). Eine Erklärung, die man versehentlich für
  * immer verliert, wäre keine.
+ *
+ * 1099d — DERSELBE Dialog trägt auch die HAUS-Meldung. Seit 1099d tauscht der
+ * Nachlauf auch eine gesperrte AL-H-ID (Aras: „AL-H-ID behandeln wir genauso wie
+ * AL-ID"), und der Gründer erfährt es beim nächsten Heartbeat seines Hauses. Die
+ * Sache ist dieselbe — eine Adresse, die wir getauscht haben, mit Grund, neuer
+ * Nummer und Weg zum Widerspruch —, also ist es auch derselbe Dialog: ein zweiter
+ * mit gleichem Aufbau liefe irgendwann davon weg. Verschieden sind nur die vier
+ * Sätze, die vom Konto sprechen, und die Zeile mit dem Haus-Namen. Kommt beides
+ * zusammen, hat das KONTO Vorrang: es ist der Name des Menschen selbst.
  */
 export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void }) {
   const { t, i18n } = useTranslation();
   const [notice, setNotice] = useState<ForcedAlIdNotice | null>(null);
+  const [spaceNotice, setSpaceNotice] = useState<ForcedSpaceAlIdNotice | null>(null);
 
   useEffect(() => {
     const lesen = () => setNotice(loadPendingForcedAlIdNotice());
+    const lesenHaus = () => setSpaceNotice(loadPendingForcedSpaceAlIdNotice());
     lesen(); // beim Start: die Meldung kann schon vor dem ersten Rendern gekommen sein
+    lesenHaus();
     window.addEventListener(AL_ID_FORCED_EVENT, lesen);
-    return () => window.removeEventListener(AL_ID_FORCED_EVENT, lesen);
+    window.addEventListener(SPACE_AL_ID_FORCED_EVENT, lesenHaus);
+    return () => {
+      window.removeEventListener(AL_ID_FORCED_EVENT, lesen);
+      window.removeEventListener(SPACE_AL_ID_FORCED_EVENT, lesenHaus);
+    };
   }, []);
 
-  if (!notice) return null;
+  // Konto zuerst: der eigene Name geht vor der Adresse eines Hauses. Das Haus
+  // kommt danach dran (der Server wiederholt seine Meldung bis zur Frist).
+  const haus = !notice && spaceNotice ? spaceNotice : null;
+  const aktiv = notice ?? haus;
+  if (!aktiv) return null;
 
   // 1094d: Zwei Anlässe, zwei Nachrichten. Ein Schimpfwort in der ID ist etwas
   // anderes als ein geschützter Name, den jemand anderes führen darf — dem
   // Menschen davor schuldet man den richtigen Satz, nicht einen für beides.
   // Fehlt die Angabe (Meldung von vor 1094d), gilt der Schimpfwort-Fall.
-  const geschuetzt = notice.kind === 'reserved';
-  const sprache = notice.lang ? languageName(notice.lang, i18n.language) : null;
+  const geschuetzt = aktiv.kind === 'reserved';
+  const sprache = aktiv.lang ? languageName(aktiv.lang, i18n.language) : null;
 
   const abhaken = () => {
+    if (haus) {
+      dismissForcedSpaceAlIdNotice(haus.spaceId);
+      setSpaceNotice(loadPendingForcedSpaceAlIdNotice()); // ggf. steht schon das nächste Haus an
+      return;
+    }
     dismissForcedAlIdNotice();
     setNotice(null);
   };
@@ -83,14 +112,14 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
     // passt beim geschützten Namen nicht, dort gehört „Warum geschützt: …" hin.
     appendSupportDraft(geschuetzt
       ? t('profile.idForcedReportTextReserved', {
-        word: notice.word,
-        note: notice.note ?? '—',
-        id: notice.alId ?? '—',
+        word: aktiv.word,
+        note: aktiv.note ?? '—',
+        id: aktiv.alId ?? '—',
       })
       : t('profile.idForcedReportText', {
-        word: notice.word,
+        word: aktiv.word,
         lang: sprache ?? '—',
-        id: notice.alId ?? '—',
+        id: aktiv.alId ?? '—',
       }));
     abhaken();
     onOpenHelp?.();
@@ -103,9 +132,9 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
     <CenteredAlertDialog
       open
       // Esc/Schließen hakt NICHT ab (siehe oben) — nur für diese Sitzung weg.
-      onOpenChange={(o) => { if (!o) setNotice(null); }}
+      onOpenChange={(o) => { if (!o) { setNotice(null); setSpaceNotice(null); } }}
       size="sm"
-      ariaLabel={t('profile.idForcedTitle')}
+      ariaLabel={t(haus ? 'profile.idForcedSpaceTitle' : 'profile.idForcedTitle')}
     >
       <div className="space-y-5">
         <div className="flex flex-col items-center text-center space-y-3">
@@ -113,18 +142,26 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
             <Tag size={28} className="text-icon-amber" aria-hidden="true" />
           </div>
           <AlertDialogTitle className="text-xl font-bold text-fg">
-            {t('profile.idForcedTitle')}
+            {t(haus ? 'profile.idForcedSpaceTitle' : 'profile.idForcedTitle')}
           </AlertDialogTitle>
           <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
-            {t(geschuetzt ? 'profile.idForcedLeadReserved' : 'profile.idForcedLead')}
+            {haus
+              ? t(geschuetzt ? 'profile.idForcedSpaceLeadReserved' : 'profile.idForcedSpaceLead')
+              : t(geschuetzt ? 'profile.idForcedLeadReserved' : 'profile.idForcedLead')}
           </AlertDialogDescription>
         </div>
 
         {/* Die Fakten, jede für sich lesbar — nicht in einen Absatz gepackt. */}
         <dl className="space-y-2 rounded-xl bg-surface-2 p-3 text-sm">
+          {haus && haus.spaceName && (
+            <div className="flex flex-wrap gap-x-2">
+              <dt className="text-fg-muted">{t('profile.idForcedSpaceName')}</dt>
+              <dd className="font-semibold text-fg break-words">{haus.spaceName}</dd>
+            </div>
+          )}
           <div className="flex flex-wrap gap-x-2">
             <dt className="text-fg-muted">{t(geschuetzt ? 'profile.idForcedName' : 'profile.idForcedWord')}</dt>
-            <dd className="font-semibold text-fg break-all">{notice.word}</dd>
+            <dd className="font-semibold text-fg break-all">{aktiv.word}</dd>
           </div>
           {!geschuetzt && sprache && (
             <div className="flex flex-wrap gap-x-2">
@@ -132,27 +169,29 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
               <dd className="text-fg">{sprache}</dd>
             </div>
           )}
-          {!geschuetzt && notice.meaning && (
+          {!geschuetzt && aktiv.meaning && (
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-fg-muted">{t('profile.idForcedMeaning')}</dt>
-              <dd className="text-fg">{notice.meaning}</dd>
+              <dd className="text-fg">{aktiv.meaning}</dd>
             </div>
           )}
-          {geschuetzt && notice.note && (
+          {geschuetzt && aktiv.note && (
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-fg-muted">{t('profile.idForcedNote')}</dt>
-              <dd className="text-fg">{notice.note}</dd>
+              <dd className="text-fg">{aktiv.note}</dd>
             </div>
           )}
-          {notice.alId && (
+          {aktiv.alId && (
             <div className="flex flex-wrap gap-x-2">
-              <dt className="text-fg-muted">{t('profile.idForcedNew')}</dt>
-              <dd className="font-semibold text-fg break-all">{notice.alId}</dd>
+              <dt className="text-fg-muted">{t(haus ? 'profile.idForcedSpaceNew' : 'profile.idForcedNew')}</dt>
+              <dd className="font-semibold text-fg break-all">{aktiv.alId}</dd>
             </div>
           )}
         </dl>
 
-        <p className="text-sm text-fg-muted leading-relaxed">{t('profile.idForcedKeep')}</p>
+        <p className="text-sm text-fg-muted leading-relaxed">
+          {t(haus ? 'profile.idForcedSpaceKeep' : 'profile.idForcedKeep')}
+        </p>
         <p className="text-sm text-fg-muted leading-relaxed">
           {t(geschuetzt ? 'profile.idForcedNoJudgementReserved' : 'profile.idForcedNoJudgement')}
         </p>

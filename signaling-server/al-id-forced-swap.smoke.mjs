@@ -29,7 +29,9 @@
 //   7. Ein Konto ohne App-Gerät (nur Anker) wird ebenfalls getauscht.
 //   8. Eine RESERVIERTE AL-ID (AREGO) wird EBENFALLS getauscht (1094d) — mit
 //      dem anderen Grund: der Name ist geschützt, kein Schimpfwort.
-//   9. Eine HAUS-Adresse (kind='space') wird nicht getauscht (Einladungs-Links).
+//   9. Eine HAUS-Adresse (kind='space') wird EBENFALLS getauscht (1099d) — und
+//      der Gründer erfährt es in der Antwort auf seinen nächsten Heartbeat
+//      (POST /spaces), der von ihm signiert ist. Ohne Nachweis kommt sie nicht.
 //   8b. Eine per GUTSCHEIN vergebene reservierte AL-ID bleibt beim Beschenkten —
 //      die haben wir absichtlich vergeben (das ist der Zweck von Liste 2).
 //  10. Nach der Frist (90 Tage) ist die Meldung weg.
@@ -39,6 +41,8 @@
 //      eingetragen ist, bleibt stehen. Das Werkzeug dazu gibt keinen Freibrief
 //      ohne Nachweis und keinen auf die Namen der Notfall-Hilfe (R3); nimmt man
 //      ihn zurück, tauscht der Nachlauf dieselbe AL-ID sehr wohl.
+//  12b. Derselbe Freibrief für eine HAUS-Adresse — und er steht an der einzelnen
+//      Nummer: `AL-4PISS8` und `AL-H-4PISS8` sind zwei verschiedene Träger.
 //
 // Lauf: node signaling-server/al-id-forced-swap.smoke.mjs
 
@@ -46,6 +50,7 @@ import { spawn, spawnSync } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import { makeIdentity, online } from './test-child-identity.mjs';
@@ -113,6 +118,36 @@ const regRow = (deviceId) => withDb((s) => s.prepare(
 const anchorRow = (hash) => withDb((s) => s.prepare(
   `SELECT al_id, forced_word, forced_at, forced_kind FROM al_id_account_anchor WHERE eudi_hash = ?`).get(hash));
 
+// 1099d: Ein Haus registrieren bzw. seinen Heartbeat schicken — genau wie die App
+// (`POST /spaces`, vom Gründer signiert). Auf DIESER Antwort reist seit 1099d die
+// Zwangstausch-Meldung des Hauses mit; sie ist der einzige Kanal, den der Gründer
+// für sein Haus ohnehin regelmäßig anfragt.
+async function heartbeatHaus(gruender, spaceId, { ohneSignatur = false } = {}) {
+  const timestamp = Date.now();
+  const canonical = `register-space|${spaceId}|${gruender.id}|${timestamp}`;
+  const sig = Buffer.from(await webcrypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, gruender.priv, new TextEncoder().encode(canonical),
+  )).toString('base64');
+  const body = {
+    space_id: spaceId, name: 'Zwangstausch-Haus', beschreibung: 'Smoke', sprache: 'de',
+    tags: [], mitgliederzahl: 1, gruender_id: gruender.id, fsk: 18,
+    timestamp, gruender_public_key_jwk: gruender.jwk,
+    ...(ohneSignatur ? {} : { signature: sig }),
+  };
+  const res = await fetch(`${BASE}/spaces`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  let json = null;
+  try { json = await res.json(); } catch { /* leerer Body ist erlaubt */ }
+  return { status: res.status, json };
+}
+function setFsk(deviceId, stufe) {
+  withDb((s) => s.prepare(
+    `INSERT INTO user_auth (device_id, fsk_stufe, letzter_heartbeat) VALUES (?, ?, ?)
+       ON CONFLICT(device_id) DO UPDATE SET fsk_stufe = excluded.fsk_stufe`
+  ).run(deviceId, stufe, new Date().toISOString()));
+}
+
 // 1099c: Ruft das Freibrief-Werkzeug genauso auf, wie Aras es auf dem Server
 // aufruft (`docker exec … node al-id-exemption.mjs …`). Damit prüft der Smoke den
 // echten Weg zum Freibrief mit, nicht nur ein INSERT von Hand.
@@ -176,6 +211,7 @@ try {
   const b = await makeIdentity();    // Konto B (reservierter Name aus dem Zähler → Tausch)
   const g = await makeIdentity();    // Konto G (reservierter Name per Gutschein → bleibt)
   const f = await makeIdentity();    // Konto F (Schimpfwort, aber mit Freibrief → bleibt)
+  const hausGruender = await makeIdentity();  // 1099d: Gründer des Test-Hauses
 
   startServer();
   await waitForReady();
@@ -194,6 +230,14 @@ try {
   // mehrere Geräte, EINE AL-ID.
   const eudiA = 'eudi-hash-1094b-konto-a';
   const nowIso = new Date().toISOString();
+
+  // 1099d: Ein echtes Haus anlegen — über denselben Weg wie die App, damit auch
+  // die Meldung an den Gründer über den echten Weg prüfbar ist. Öffentlich
+  // veröffentlichen darf erst ab FSK 16 (1057c), also die Stufe vorher setzen.
+  const hausId = 'AC-1099-HAUS-0001';
+  setFsk(hausGruender.id, 18);
+  assertEq((await heartbeatHaus(hausGruender, hausId)).status, 200, '0 Test-Haus registriert');
+
   withDb((s) => {
     for (const id of [a1.id, a2.id]) {
       s.prepare(`INSERT OR REPLACE INTO eudi_identity_link (eudi_hash, device_id, is_separated, is_storage_device, created_at, last_seen_at)
@@ -211,9 +255,10 @@ try {
     // Ein Konto ganz ohne App-Gerät: nur ein Anker, keine eudi_identity_link-Zeile.
     s.prepare(`INSERT OR REPLACE INTO al_id_account_anchor (eudi_hash, al_id, seq, created_at, changed_at)
                VALUES (?, ?, ?, ?, NULL)`).run('eudi-hash-1094b-nur-anker', 'AL-7HURE3', 0, nowIso);
-    // Eine HAUS-Adresse mit gesperrtem Wort.
-    s.prepare(`INSERT OR REPLACE INTO al_id_registry (device_id, al_id, kind, seq, created_at)
-               VALUES (?, ?, 'space', ?, ?)`).run('haus-1094b', 'AL-H-SHIT9', 0, nowIso);
+    // Eine HAUS-Adresse mit gesperrtem Wort. Das Haus ist echt registriert (siehe
+    // unten), nur seine AL-H-ID wird hier auf die gesperrte gedreht — genau der
+    // Zustand, den ein neu aufgenommenes Wort hinterlässt.
+    s.prepare(`UPDATE al_id_registry SET al_id = 'AL-H-SHIT9' WHERE device_id = ? AND kind = 'space'`).run(hausId);
     // 1094d: Konto G trägt eine reservierte AL-ID, die es per GUTSCHEIN von uns
     // bekommen hat (eingelöst, seq 0 wie beim echten Einlösen). Die darf der
     // Nachlauf ihm nicht wieder wegnehmen.
@@ -299,9 +344,31 @@ try {
   assertEq(regRow(g.id).al_id, 'AL-Arego', '8b eine per Gutschein vergebene reservierte AL-ID bleibt');
   assertEq(regRow(g.id).forced_word, null, '8b und trägt keinen Grund');
 
-  // ── 9) Häuser bleiben. ────────────────────────────────────────────────────
-  assertEq(regRow('haus-1094b').al_id, 'AL-H-SHIT9', '9 eine Haus-Adresse wird nicht getauscht');
-  assertTrue(childOutput.some(([, l]) => l.includes('HAUS-Adresse')), '9 sie wird aber gemeldet, nicht verschwiegen');
+  // ── 9) Häuser werden mitgetauscht (1099d). ────────────────────────────────
+  // Aras 1099b: „AL-H-ID behandeln wir genauso wie AL-ID. Genau wird gezählt,
+  // genau gleiche Listen." Bis 1099d blieb eine gesperrte Haus-Adresse stehen und
+  // wurde nur ins Log gemeldet.
+  const hausNeu = regRow(hausId).al_id;
+  assertTrue(hausNeu !== 'AL-H-SHIT9', '9 eine gesperrte Haus-Adresse wird getauscht');
+  assertTrue(/^AL-H-[0-9A-Z]{5,}$/.test(hausNeu), `9 die neue kommt aus dem Häuser-Zähler (${hausNeu})`);
+  assertTrue(!/SHIT/i.test(hausNeu), '9 und trägt das Wort nicht mehr');
+  assertEq(regRow(hausId).forced_word, 'SHIT', '9 der Grund steht an der Haus-Zeile');
+  assertEq(regRow(hausId).forced_kind, 'blocked', '9 mit der richtigen Art');
+  assertEq(withDb((s) => s.prepare(
+    `SELECT COUNT(*) AS n FROM al_id_registry WHERE al_id = 'AL-H-SHIT9'`).get()?.n), 0,
+    '9 die alte Haus-Adresse steht nirgends mehr');
+  // Der Gründer erfährt es beim nächsten Heartbeat — auf demselben signierten Weg,
+  // auf dem er die AL-H-ID ohnehin bekommt.
+  const hb = await heartbeatHaus(hausGruender, hausId);
+  assertEq(hb.status, 200, '9 Heartbeat des Gründers geht durch');
+  assertEq(hb.json?.al_id, hausNeu, '9 und liefert die neue AL-H-ID');
+  assertEq(hb.json?.al_id_forced?.word, 'SHIT', '9 samt Meldung: das getroffene Wort');
+  assertEq(hb.json?.al_id_forced?.lang, 'en', '9 die Sprache');
+  assertTrue(!!hb.json?.al_id_forced?.meaning, '9 und was es dort heißt');
+  // Ohne Nachweis gar nichts: das Wort ist ein Stück der alten Adresse und geht
+  // nur den Gründer etwas an — der Endpunkt selbst weist unsigniert schon ab.
+  const hbOhne = await heartbeatHaus(hausGruender, hausId, { ohneSignatur: true });
+  assertTrue(hbOhne.status !== 200, '9 ohne Gründer-Nachweis kommt die Meldung nicht');
 
   // ── 10) Nach der Frist ist die Meldung weg. ───────────────────────────────
   const alt = new Date(Date.now() - 91 * 24 * 60 * 60 * 1000).toISOString();
@@ -351,12 +418,26 @@ try {
   // Freibrief tauscht der Nachlauf dieselbe AL-ID sehr wohl. Sonst bliebe offen,
   // ob `AL-4PISS8` einfach nie ein Kandidat war.
   assertEq(freibriefTool('remove', 'AL-4PISS8').code, 0, '12 Freibrief zurückgenommen');
+
+  // 12b: Und er gilt für HÄUSER genauso (Aras: „egal wer auch immer"). Dieselbe
+  // Frage (`swapReason`), nur ein anderer Schreibweg. Der Freibrief steht dabei an
+  // der HAUS-Nummer: `AL-4PISS8` und `AL-H-4PISS8` sind zwei verschiedene Träger,
+  // und der eine ist gerade zurückgenommen worden — im selben Lauf zu sehen, dass
+  // der Mensch getauscht wird und das Haus stehen bleibt, ist der Beweis dafür.
+  withDb((s) => s.prepare(
+    `UPDATE al_id_registry SET al_id = 'AL-H-4PISS8', forced_word = NULL, forced_at = NULL, forced_kind = NULL
+      WHERE device_id = ? AND kind = 'space'`).run(hausId));
+  assertEq(freibriefTool('create', 'AL-H-4PISS8', 'eingetragene Firma, Registerauszug lag vor').code, 0,
+    '12b Freibrief für eine HAUS-Adresse eingetragen');
+
   await stopServer();
   startServer();
   await waitForReady();
   await warteAufTausch(() => regRow(f.id)?.al_id !== 'AL-4PISS8', '12 ohne Freibrief wird getauscht');
   assertTrue(regRow(f.id).al_id !== 'AL-4PISS8', '12 ohne Freibrief ist die gesperrte AL-ID weg');
   assertEq(regRow(f.id).forced_word, 'PISS', '12 und der Grund steht am Konto');
+  assertEq(regRow(hausId).al_id, 'AL-H-4PISS8', '12b die Haus-Adresse mit Freibrief bleibt stehen');
+  assertEq(regRow(hausId).forced_word, null, '12b und trägt keinen Grund');
 
   console.log('\nALL PASS');
 } catch (e) {

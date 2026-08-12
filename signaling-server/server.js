@@ -119,6 +119,9 @@ import {
   // 1099c: die Namen aus Liste 2, die für die Notfall-Hilfe stehen — die einzigen,
   // die auch ein Freibrief nicht aufhebt (R3).
   alIdEmergencyReserved,
+  // 1099f: dieselben zwei Listen gegen die Wunsch-Adresse eines Hauses
+  // (`aregoland.eu/<slug>`) — dort an Wort-Grenzen statt als Teilstück.
+  slugWordBlock,
 } from './al-id-policy.js';
 
 const PORT = process.env.PORT || 3001;
@@ -6051,14 +6054,18 @@ function alIdFromRedeemedVoucher(alId) {
   }
 }
 
-// Die aktuelle Personen-AL-ID eines Geräts — LIVE, nicht aus dem Schnappschuss
-// der Schleife. Ein Tausch zieht alle Geräte des Kontos mit; ohne diese Frage
-// stünde jedes Geschwister-Gerät noch mit der alten, gesperrten ID in der Liste
-// und zöge einen zweiten (dritten, vierten) Tausch nach sich.
-function currentPersonAlId(deviceId) {
+// Die aktuelle AL-ID einer Zeile — LIVE, nicht aus dem Schnappschuss der
+// Schleife. Bei Personen ist das die eigentliche Frage: ein Tausch zieht alle
+// Geräte des Kontos mit, und ohne sie stünde jedes Geschwister-Gerät noch mit der
+// alten, gesperrten ID in der Liste und zöge einen zweiten (dritten, vierten)
+// Tausch nach sich. Bei Häusern (1099d) gibt es je Haus nur eine Zeile, dort ist
+// es reine Vorsicht — gefragt wird trotzdem, damit beide Zweige dieselbe Quelle
+// lesen.
+function currentAlId(deviceId, kind = 'person') {
+  const normKind = kind === 'space' ? 'space' : 'person';
   try {
     const rows = db.exec(
-      `SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person'`, [deviceId]);
+      `SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = ?`, [deviceId, normKind]);
     return (rows.length && rows[0].values.length) ? rows[0].values[0][0] : null;
   } catch { return null; }
 }
@@ -6088,6 +6095,37 @@ function forceSwapAnchorOnly(eudiHash, word, kind) {
   }
 }
 
+// 1099d: Eine HAUS-Adresse tauschen. Häuser laufen nicht durch
+// `changeAlIdForAccount` — die Funktion ist auf Menschen gebaut (Konto-Anker,
+// Sperrfrist, Meldung an Geschwister-Geräte und Verwalter), und ein Haus hat von
+// alldem nichts. Es hat genau eine Zeile in `al_id_registry`, also ist der Tausch
+// hier ein einzelner Schreibvorgang — dieselbe Bauart wie `forceSwapAnchorOnly`.
+//
+// Der Grund bleibt an derselben Zeile stehen (`forced_word`/`forced_at`/
+// `forced_kind`, die Spalten gibt es für jede `kind`). Ausgeliefert wird er beim
+// nächsten Heartbeat des Gründers (`POST /spaces`, siehe
+// `readForcedSpaceAlIdNotice`), geräumt vom selben Wartungs-Lauf wie die
+// Personen-Meldungen (`purgeForcedAlIdNotices` fragt nicht nach `kind`).
+function forceSwapSpaceAlId(spaceId, word, kind) {
+  const nowIso = new Date().toISOString();
+  db.run('BEGIN IMMEDIATE');
+  try {
+    const { alId, seq } = drawFreshAlId('space');
+    db.run(
+      `UPDATE al_id_registry
+          SET al_id = ?, seq = ?, changed_at = ?, forced_word = ?, forced_at = ?, forced_kind = ?
+        WHERE device_id = ? AND kind = 'space'`,
+      [alId, seq, nowIso, word, nowIso, kind === 'reserved' ? 'reserved' : 'blocked', spaceId]
+    );
+    db.run('COMMIT');
+    return alId;
+  } catch (err) {
+    try { db.run('ROLLBACK'); } catch {}
+    console.error('[AL-ID-Zwangstausch] Haus-Tausch fehlgeschlagen:', err?.message || err);
+    return null;
+  }
+}
+
 /**
  * Der Nachlauf: sucht im Bestand nach AL-IDs, die auf der verbotenen Liste
  * liegen, und tauscht sie. Läuft beim SERVER-START — genau dann, wenn die Liste
@@ -6099,15 +6137,25 @@ function forceSwapAnchorOnly(eudiHash, word, kind) {
  * Ein Lauf kann mehrere Konten auf einmal treffen — das ist der Normalfall, wenn
  * eine ganze Sprache dazukommt.
  *
- * Häuser (`AL-H-…`, kind='space') werden NICHT getauscht: die Haus-Adresse steht
- * in Einladungs-Links und im öffentlichen Verzeichnis, ein Schwenk bräche sie.
- * Sie werden gemeldet, damit es nicht still bleibt.
+ * Häuser (`AL-H-…`, kind='space') werden seit 1099d MITGETAUSCHT — Aras 1099b:
+ * „AL-H-ID behandeln wir genauso wie AL-ID. Genau wird gezählt, genau gleiche
+ * Listen. […] Sonst alles bleibt genauso gleich wie bei AL-ID." Bis dahin blieben
+ * sie stehen und wurden nur laut ins Log gemeldet, weil ein Schwenk die
+ * Haus-Adresse aus Einladungs-Links und Verzeichnis reißen würde. Er tut es
+ * nicht: Einladungen laufen über `invite_registry.short_code` und die
+ * `space_id`, das Verzeichnis liefert die AL-H-ID bei jeder Abfrage frisch per
+ * JOIN, und niemand sucht ein Haus über seine AL-H-ID (`GET /spaces` filtert nur
+ * über Name und Beschreibung). Die AL-H-ID ist eine Anzeige, kein Schlüssel — es
+ * bricht also nicht einmal ein alter Einladungs-Link, geschweige denn der Zugang
+ * eines Mitglieds. Getauscht wird trotzdem ohne Schonfrist und ohne Weiterleitung
+ * der alten Adresse (Aras: „alle die ich irgendwann zu Test zwecken gemacht habe,
+ * sind sowieso nirgendwo dran").
  */
 function sweepBlockedAlIds() {
-  if (!db) return { swapped: 0, failed: 0, spaces: [] };
+  if (!db) return { swapped: 0, failed: 0, spaces: 0 };
   let swapped = 0;
   let failed = 0;
-  const spaces = [];
+  let spaces = 0;
 
   // 1) Geräte-Zeilen. Der Schnappschuss dient nur als Kandidaten-Liste; ob eine
   //    Zeile wirklich noch gesperrt ist, wird unmittelbar vor dem Tausch gefragt.
@@ -6121,8 +6169,19 @@ function sweepBlockedAlIds() {
   }
   for (const [deviceId, snapshotAlId, kind] of rows) {
     if (!alIdWordBlock(snapshotAlId)) continue;
-    if (kind !== 'person') { spaces.push(snapshotAlId); continue; }
-    const current = currentPersonAlId(deviceId);
+    // 1099d: Häuser laufen durch DIESELBE Frage (`swapReason`, also beide Listen
+    // und derselbe Freibrief), nur durch einen anderen Schreibweg.
+    if (kind === 'space') {
+      const currentSpace = currentAlId(deviceId, 'space');
+      const spaceHit = currentSpace ? swapReason(currentSpace) : null;
+      if (!spaceHit) continue;
+      const neu = forceSwapSpaceAlId(deviceId, spaceHit.word, spaceHit.kind);
+      if (neu) { swapped++; spaces++; console.log(`[AL-ID-Zwangstausch] Haus getauscht → ${neu}`); }
+      else failed++;
+      continue;
+    }
+    if (kind !== 'person') continue;
+    const current = currentAlId(deviceId, 'person');
     const hit = current ? swapReason(current) : null;
     if (!hit) continue; // schon mitgetauscht (Geschwister-Gerät desselben Kontos)
     const res = changeAlIdForAccount(deviceId, null, null, { forcedWord: hit.word, forcedKind: hit.kind });
@@ -6160,11 +6219,8 @@ function sweepBlockedAlIds() {
     if (forceSwapAnchorOnly(eudiHash, hit.word, hit.kind)) swapped++; else failed++;
   }
 
-  if (swapped || failed || spaces.length) {
-    console.log(`[AL-ID-Zwangstausch] Nachlauf: ${swapped} getauscht, ${failed} fehlgeschlagen, ${spaces.length} Haus-Adressen gemeldet`);
-  }
-  if (spaces.length) {
-    console.error(`[AL-ID-Zwangstausch] ${spaces.length} HAUS-Adresse(n) liegen auf einer der Sperrlisten und wurden NICHT getauscht (Einladungs-Links hängen daran) — von Hand entscheiden.`);
+  if (swapped || failed) {
+    console.log(`[AL-ID-Zwangstausch] Nachlauf: ${swapped} getauscht (davon ${spaces} Häuser), ${failed} fehlgeschlagen`);
   }
   return { swapped, failed, spaces };
 }
@@ -6200,25 +6256,57 @@ function readForcedAlIdNotice(deviceId) {
         if (a.length && a[0].values.length) [word, at, kind] = a[0].values[0];
       }
     }
-    if (!word || !at) return null;
-    const atMs = new Date(at).getTime();
-    // Frist auch hier prüfen: ein ausgefallener Wartungs-Lauf darf eine Meldung
-    // nicht unbegrenzt am Leben halten.
-    if (!Number.isFinite(atMs) || Date.now() - atMs > FORCED_AL_ID_NOTICE_RETENTION_MS) return null;
-    // 1094d: Zwei Fälle, zwei Nachrichten. Beim Schimpfwort reisen Sprache und
-    // Bedeutung mit, beim geschützten Namen der Satz, warum er geschützt ist.
-    // NULL in der Spalte heißt 'blocked' — so waren die Meldungen vor 1094d.
-    if (kind === 'reserved') {
-      const info = alIdReservedWordInfo(word);
-      return { word, at, kind: 'reserved', ...(info ? { note: info.note } : {}) };
-    }
-    const info = alIdBlockedWordInfo(word);
-    return {
-      word,
-      at,
-      kind: 'blocked',
-      ...(info ? { lang: info.lang, meaning: info.mean } : {}),
-    };
+    return shapeForcedNotice(word, at, kind);
+  } catch { return null; }
+}
+
+/**
+ * Aus den drei Spalten die Meldung bauen, die nach außen geht — oder `null`, wenn
+ * keine (mehr) offen ist. Seit 1099d von zwei Lesern benutzt (Mensch und Haus);
+ * stünde sie zweimal da, liefen die beiden Nachrichten irgendwann auseinander.
+ */
+function shapeForcedNotice(word, at, kind) {
+  if (!word || !at) return null;
+  const atMs = new Date(at).getTime();
+  // Frist auch hier prüfen: ein ausgefallener Wartungs-Lauf darf eine Meldung
+  // nicht unbegrenzt am Leben halten.
+  if (!Number.isFinite(atMs) || Date.now() - atMs > FORCED_AL_ID_NOTICE_RETENTION_MS) return null;
+  // 1094d: Zwei Fälle, zwei Nachrichten. Beim Schimpfwort reisen Sprache und
+  // Bedeutung mit, beim geschützten Namen der Satz, warum er geschützt ist.
+  // NULL in der Spalte heißt 'blocked' — so waren die Meldungen vor 1094d.
+  if (kind === 'reserved') {
+    const info = alIdReservedWordInfo(word);
+    return { word, at, kind: 'reserved', ...(info ? { note: info.note } : {}) };
+  }
+  const info = alIdBlockedWordInfo(word);
+  return {
+    word,
+    at,
+    kind: 'blocked',
+    ...(info ? { lang: info.lang, meaning: info.mean } : {}),
+  };
+}
+
+/**
+ * Dasselbe für ein HAUS (1099d): steht für diese `space_id` ein Zwangstausch
+ * offen, von dem der Gründer noch nichts weiß?
+ *
+ * Kein Anker-Rückfall — ein Haus hat keinen; seine AL-H-ID lebt allein an der
+ * einen `al_id_registry`-Zeile. Ausgeliefert wird die Meldung in der Antwort auf
+ * `POST /spaces`, und die ist vom Gründer signiert: derselbe Grundsatz wie beim
+ * Menschen (nur der nachgewiesene Eigentümer erfährt es, das getroffene Wort ist
+ * ein Stück der alten Adresse und geht keinen anderen etwas an).
+ */
+function readForcedSpaceAlIdNotice(spaceId) {
+  try {
+    if (!db || !spaceId) return null;
+    const rows = db.exec(
+      `SELECT forced_word, forced_at, forced_kind FROM al_id_registry WHERE device_id = ? AND kind = 'space'`,
+      [spaceId]
+    );
+    if (!rows.length || !rows[0].values.length) return null;
+    const [word, at, kind] = rows[0].values[0];
+    return shapeForcedNotice(word, at, kind);
   } catch { return null; }
 }
 
@@ -9821,10 +9909,21 @@ const server = createServer(async (req, res) => {
       // first-wins/unveränderlich). Die optionale Wunsch-Adresse (space_url_*)
       // bleibt davon unberührt — die AL-H-ID ist die automatische Kennung DANEBEN.
       const alId = assignAlIdIfAbsent(space_id, 'space');
+      // 1099d: Wurde die AL-H-ID zwangsgetauscht (2.1.19), erfährt es der Gründer
+      // HIER — diese Antwort ist der einzige Kanal, den er für sein Haus ohnehin
+      // regelmäßig anfragt, und sie ist von ihm signiert. Wie beim Menschen
+      // wiederholt der Server die Meldung bis zu ihrer Frist (er weiß nicht, ob
+      // sie angekommen ist); dass sie gezeigt wurde, merkt sich das Gerät.
+      const alIdForced = readForcedSpaceAlIdNotice(space_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       // 524c: effektiv gespeicherte FSK zurückgeben (kann über die angefragte
       // angehoben sein, wenn der Schutz-Boden griff) — der Client übernimmt sie.
-      res.end(JSON.stringify({ ok: true, al_id: alId, fsk: fskNum }));
+      res.end(JSON.stringify({
+        ok: true,
+        al_id: alId,
+        fsk: fskNum,
+        ...(alIdForced ? { al_id_forced: alIdForced } : {}),
+      }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -13780,6 +13879,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ available: false, reason: 'reserved' }));
         return;
       }
+      // 1099f: Dieselben zwei Sperrlisten wie bei jeder AL-ID (2.1.14). Die
+      // Wunsch-Adresse ist die SICHTBARSTE Haus-Adresse überhaupt — es wäre
+      // schief, einer Zähler-Nummer ein Schimpfwort auszutreiben, während
+      // `aregoland.eu/<schimpfwort>` durchgeht. Welche der beiden Listen greift,
+      // geht den Fragenden nichts an (wie beim Wunsch, 2.1.15) — ein Grund.
+      if (slugWordBlock(slug)) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ available: false, reason: 'blocked' }));
+        return;
+      }
       const taken = db.exec(
         `SELECT 1 FROM space_url_requests WHERE slug_wish = ? AND status IN ('pending','approved') LIMIT 1`,
         [slug]
@@ -13901,6 +14010,14 @@ const server = createServer(async (req, res) => {
       if (RESERVED_URL_SLUGS.has(slug)) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_slug', reason: 'reserved' }));
+        return;
+      }
+      // 1099f: die beiden AL-ID-Sperrlisten (2.1.14) — Begründung an der
+      // Vorab-Auskunft oben. Beide Stellen müssen es prüfen: die Auskunft ist nur
+      // eine Auskunft, abgelehnt wird HIER.
+      if (slugWordBlock(slug)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'blocked' }));
         return;
       }
       const slugTaken = db.exec(
@@ -14183,6 +14300,15 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_slug', reason: 'reserved' }));
         return;
       }
+      // 1099f: Die beiden Sperrlisten (2.1.14) prüft dieser Endpunkt BEWUSST
+      // nicht. Er ist der Weg VON HAND: Admin-Token, der Antrag mit Impressum
+      // (Name, Anschrift, Kontakt) liegt vor, und der Slug lässt sich hier frei
+      // überschreiben (`finalSlug`). Genau das ist die Stelle, an der Aras'
+      // Auflage greift — ein offiziell eingetragener Firmenname darf an einer
+      // Wortliste nicht scheitern (1099b/1099c), und wer hier drückt, weiß mehr
+      // als die Liste. Die Listen halten die SELBSTBEDIENUNG (Vorab-Auskunft und
+      // Antrag oben); ohne diesen Weg wäre die Auflage nicht umsetzbar, weil ein
+      // gesperrter Slug schon nicht beantragt werden kann.
       // Wenn Aras den Slug ändert, prüfen ob der neue noch frei ist (eigener
       // Antrag zählt nicht als „belegt").
       if (finalSlugRaw && finalSlugRaw !== slugWish) {

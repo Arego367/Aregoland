@@ -114,3 +114,108 @@ export const dismissForcedAlIdNotice = (): void => {
   if (!stored) return;
   write({ ...stored, seen: true });
 };
+
+// ── Dasselbe für ein HAUS (1099d) ──────────────────────────────────────────
+//
+// Seit 1099d tauscht der Nachlauf auch eine gesperrte AL-H-ID (Aras 1099b:
+// „AL-H-ID behandeln wir genauso wie AL-ID"). Erfahren muss es der GRÜNDER, und
+// zwar über den einzigen Kanal, den er für sein Haus ohnehin regelmäßig anfragt:
+// die Antwort auf `POST /spaces` (Heartbeat), die er selbst signiert hat.
+//
+// Warum ein eigener Topf und nicht derselbe: Es sind zwei verschiedene Sachen.
+// Die Konto-Meldung heißt „deine AL-ID wurde getauscht", die Haus-Meldung „die
+// Adresse deines Hauses X wurde getauscht" — und ein Gründer kann mehrere Häuser
+// haben, also auch mehrere offene Meldungen nebeneinander. In einem Topf würde
+// eine die andere überschreiben.
+
+export type ForcedSpaceAlIdNotice = ForcedAlIdNotice & {
+  /** Welches Haus — die `space_id`. Schlüssel im Topf. */
+  spaceId: string;
+  /** Wie das Haus heißt, damit der Gründer weiß, um welches es geht. */
+  spaceName?: string;
+};
+
+export const SPACE_AL_ID_FORCED_KEY = "aregoland_space_al_id_forced";
+
+/** Feuert, sobald für ein Haus eine NEUE Meldung eingetroffen ist. */
+export const SPACE_AL_ID_FORCED_EVENT = "aregoland-space-al-id-forced";
+
+const readSpaces = (): Record<string, ForcedSpaceAlIdNotice> => {
+  try {
+    const raw = localStorage.getItem(SPACE_AL_ID_FORCED_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const writeSpaces = (alle: Record<string, ForcedSpaceAlIdNotice>): void => {
+  try { localStorage.setItem(SPACE_AL_ID_FORCED_KEY, JSON.stringify(alle)); }
+  catch { /* Speicher voll/gesperrt — dann eben nur diese Sitzung */ }
+};
+
+/**
+ * Nimmt entgegen, was in der `POST /spaces`-Antwort an Zwangstausch-Meldung
+ * mitkam (oder nichts). Gleiche Regel wie beim Konto: dieselbe Meldung (gleiches
+ * Wort, gleicher Zeitpunkt) lässt den Gelesen-Zustand stehen, sonst schreckte der
+ * Dialog bei jedem Heartbeat wieder auf.
+ */
+export const noteForcedSpaceAlIdNotice = (
+  spaceId: string,
+  spaceName: string | undefined,
+  raw: unknown,
+  alId?: string | null,
+): void => {
+  if (!spaceId) return;
+  if (!raw || typeof raw !== "object") return;
+  const incoming = raw as Partial<ForcedAlIdNotice>;
+  if (typeof incoming.word !== "string" || !incoming.word) return;
+  if (typeof incoming.at !== "string" || !incoming.at) return;
+
+  const next: ForcedSpaceAlIdNotice = {
+    spaceId,
+    ...(spaceName ? { spaceName } : {}),
+    word: incoming.word,
+    at: incoming.at,
+    kind: incoming.kind === "reserved" ? "reserved" : "blocked",
+    ...(typeof incoming.lang === "string" && incoming.lang ? { lang: incoming.lang } : {}),
+    ...(typeof incoming.meaning === "string" && incoming.meaning ? { meaning: incoming.meaning } : {}),
+    ...(typeof incoming.note === "string" && incoming.note ? { note: incoming.note } : {}),
+    ...(alId ? { alId } : {}),
+  };
+
+  const alle = readSpaces();
+  const stored = alle[spaceId];
+  const dieselbe = stored && stored.word === next.word && stored.at === next.at;
+  alle[spaceId] = { ...next, seen: dieselbe ? stored.seen === true : false };
+  writeSpaces(alle);
+  if (dieselbe && stored.seen === true) return; // schon abgehakt — kein Aufschrecken
+  try { window.dispatchEvent(new CustomEvent(SPACE_AL_ID_FORCED_EVENT)); } catch { /* SSR/Test */ }
+};
+
+/**
+ * Die erste Haus-Meldung, die noch gezeigt werden muss — oder `null`.
+ *
+ * Eine nach der anderen: hat ein Gründer zwei getauschte Häuser, sieht er die
+ * zweite, nachdem er die erste abgehakt hat. Zwei Erklärungen übereinander wären
+ * keine.
+ */
+export const loadPendingForcedSpaceAlIdNotice = (): ForcedSpaceAlIdNotice | null => {
+  const alle = readSpaces();
+  for (const key of Object.keys(alle)) {
+    const n = alle[key];
+    if (n && n.seen !== true && typeof n.word === "string" && typeof n.at === "string") return n;
+  }
+  return null;
+};
+
+/** Abgehakt — gleiche Begründung wie beim Konto: bleibt mit `seen` liegen. */
+export const dismissForcedSpaceAlIdNotice = (spaceId: string): void => {
+  const alle = readSpaces();
+  const stored = alle[spaceId];
+  if (!stored) return;
+  alle[spaceId] = { ...stored, seen: true };
+  writeSpaces(alle);
+};
