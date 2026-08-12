@@ -27,7 +27,10 @@
  *     - `bound` — die Bytes liegen mit einem Eintrags-Schlüssel verschlüsselt
  *       (SFv1, derselbe Blob-Aufbau wie die Ordner-Schlüssel der Haus-Wolke).
  *       Öffnen kann ihn nur, wer eine Berechtigung des Hauses auf sein KONTO hat
- *       (`space-download-entitlements.ts`).
+ *       (`space-download-entitlements.ts`), und geöffnet wird er ausschließlich
+ *       IN DER APP: auf dem Gerät liegt er in der gebundenen Ablage
+ *       (`space-download-vault.ts`), sein Klartext entsteht nur im
+ *       Arbeitsspeicher (`space-download-open.ts`, **S16**).
  *
  *  3. OB er auf die öffentliche Seite geht: `publicListed`, ein eigener
  *     Schalter, den allein der GRÜNDER umlegt — Datei für Datei, keine Ableitung
@@ -88,6 +91,7 @@ import {
   loadDownloadEntryKey,
   forgetDownloadEntry,
 } from "@/app/lib/space-download-entitlements";
+import { dropVaultEntry } from "@/app/lib/space-download-vault";
 
 export type { SpaceIndexDownloadRecord } from "@/app/lib/space-cloud-index-sync";
 export type { SpaceDownloadAccess } from "@/app/lib/space-download-signature";
@@ -319,37 +323,68 @@ export async function putSpaceDownloadBytes(args: {
 }
 
 /**
- * Holt die Bytes eines Eintrags im Klartext. Bei `bound` muss der
- * Eintrags-Schlüssel mitgegeben werden (er kommt aus der Berechtigung); ohne ihn
- * gibt es nichts zu holen, und das ist der Punkt der Sorte.
+ * Holt die Bytes eines Eintrags SO, WIE SIE IM HAUS-SPEICHER LIEGEN — bei `open`
+ * ist das der Klartext, bei `bound` der SFv1-Geheimtext. Hier wird nichts
+ * entschlüsselt.
  *
- * Der SHA-256 wird IMMER gegengerechnet: er steht im Datensatz und im Siegel,
- * und ein Speicher, der andere Bytes zurückgibt, fällt hier auf — nicht erst
- * beim Nutzer. `null` heißt „kein Weg zu den Bytes" (keine Brücke online, kein
- * Direkt-Adapter), ein Wurf heißt „falsche Bytes".
+ * Getrennt vom Klartext-Weg darunter, weil die gebundene Ablage auf dem Gerät
+ * (`space-download-vault.ts`) genau diese Form braucht: sie legt den Geheimtext
+ * hin, nicht den Klartext. `null` heißt „kein Weg zu den Bytes" (keine Brücke
+ * online, kein Direkt-Adapter).
  */
-export async function fetchSpaceDownloadBytes(args: {
-  entry: SpaceIndexDownloadRecord;
-  entryKey?: FolderKey | null;
-}): Promise<ArrayBuffer | null> {
-  const { entry } = args;
-  const raw = await downloadAttachmentDirect({
+export async function fetchSpaceDownloadCipher(
+  entry: SpaceIndexDownloadRecord,
+): Promise<Blob | null> {
+  return downloadAttachmentDirect({
     spaceId: entry.spaceId,
     provider: entry.storageProvider,
     storageKey: entry.storageKey,
     mimeType: entry.mimeType || 'application/octet-stream',
   });
-  if (!raw) return null;
+}
+
+/**
+ * Macht aus den gespeicherten Bytes den Klartext — und rechnet den SHA-256
+ * IMMER gegen: er steht im Datensatz und im Siegel, und ein Speicher, der andere
+ * Bytes zurückgibt, fällt hier auf und nicht erst beim Nutzer.
+ *
+ * Bei `bound` muss der Eintrags-Schlüssel mitkommen (er steckt in der
+ * Berechtigung); ohne ihn gibt es nichts zu öffnen, und das ist der Punkt der
+ * Sorte. Ein Wurf heißt „falsche Bytes".
+ */
+export async function decryptSpaceDownloadBytes(args: {
+  entry: SpaceIndexDownloadRecord;
+  stored: Blob;
+  entryKey?: FolderKey | null;
+}): Promise<ArrayBuffer> {
+  const { entry } = args;
   let plain: ArrayBuffer;
   if (entry.access === 'bound') {
     if (!args.entryKey) throw new Error('space_download_no_entry_key');
-    plain = await decryptFileWithFolderKey(args.entryKey, raw);
+    plain = await decryptFileWithFolderKey(args.entryKey, args.stored);
   } else {
-    plain = await raw.arrayBuffer();
+    plain = await args.stored.arrayBuffer();
   }
   const hash = await sha256Hex(plain);
   if (hash !== entry.contentHash) throw new Error('space_download_hash_mismatch');
   return plain;
+}
+
+/**
+ * Holt die Bytes eines Eintrags im Klartext (holen + aufmachen in einem Zug).
+ *
+ * Für den OFFENEN Eintrag ist das der ganze Weg — er darf als Datei heraus. Ein
+ * GEBUNDENER geht dagegen über `space-download-open.ts`: der legt den Geheimtext
+ * in die gebundene Ablage und macht ihn nur im Arbeitsspeicher auf, damit der
+ * Klartext das Gerät nicht als Datei erreicht (**S16**).
+ */
+export async function fetchSpaceDownloadBytes(args: {
+  entry: SpaceIndexDownloadRecord;
+  entryKey?: FolderKey | null;
+}): Promise<ArrayBuffer | null> {
+  const stored = await fetchSpaceDownloadCipher(args.entry);
+  if (!stored) return null;
+  return decryptSpaceDownloadBytes({ entry: args.entry, stored, entryKey: args.entryKey });
 }
 
 // ── Datensatz schreiben ──────────────────────────────────────────────────────
@@ -538,6 +573,9 @@ export async function removeSpaceDownload(entryId: string): Promise<boolean> {
   // Schlüssel, Merker und gehaltene Berechtigung gehen mit: ein Eintrag, den es
   // nicht mehr gibt, soll kein Schlüssel-Material hinterlassen (**R6**).
   forgetDownloadEntry(entry.spaceId, entry.id);
+  // Und die gebundene Ablage auf diesem Gerät: ein zurückgezogenes Angebot soll
+  // keinen Geheimtext hinterlassen, den nie wieder jemand aufmacht.
+  await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
   return true;
 }
 

@@ -16,10 +16,17 @@
  *  - LADEN — jeder, der den Raum sieht; ein gebundener Eintrag zusätzlich nur
  *    mit einer Berechtigung des Hauses auf sein Konto.
  *
+ * ZWEI SORTEN, ZWEI KNÖPFE (Card 6.95, **S16**): ein OFFENER Eintrag wird
+ * GELADEN — er geht als Datei in den Download-Ordner und darf frei weiter. Ein
+ * GEBUNDENER wird GEÖFFNET — er liegt verschlüsselt in der gebundenen Ablage und
+ * wird nur in der App angezeigt (`BoundDownloadViewer`); einen Weg von hier in
+ * den Dateimanager gibt es für ihn nicht.
+ *
  * Bausteine ausschließlich aus `0 App Modul.md` (**P3**): Button, TextField,
  * RadioCardGroup, Toggle, Badge, NoticeBox, AddEntryButton, CenteredDialog,
- * AppMenu. EAA: aria-Label an jedem Bedien-Element, 44-px-Tap-Ziele,
- * Fokus-Ringe über die Bausteine, dekorative Symbole `aria-hidden`.
+ * FullScreenDialog, AppMenu. EAA: aria-Label an jedem Bedien-Element,
+ * 44-px-Tap-Ziele, Fokus-Ringe über die Bausteine, dekorative Symbole
+ * `aria-hidden`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
@@ -29,7 +36,7 @@ import {
 import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
 import {
   Download, Upload, Trash2, Pencil, ShieldCheck, ShieldOff, Lock, Globe,
-  Loader2, KeyRound, Package,
+  Loader2, KeyRound, Package, Eye, Smartphone, HardDriveDownload,
 } from 'lucide-react';
 import Button from '@/app/components/Button';
 import Badge from '@/app/components/Badge';
@@ -52,12 +59,21 @@ import {
 import {
   grantDownloadAccess, revokeDownloadAccess, listDownloadGrants,
   distributeDownloadEntitlements, requestDownloadEntitlements,
-  loadMyDownloadKey, ENTITLEMENTS_CHANGED_EVENT,
+  ENTITLEMENTS_CHANGED_EVENT,
 } from '@/app/lib/space-download-entitlements';
 import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
 import { broadcastPublicDownloads } from '@/app/lib/space-download-publish';
 import { NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
+import {
+  openBoundDownload, AppLockedError, NoEntitlementError, BoundContentUnreachableError,
+  type OpenBoundContent,
+} from '@/app/lib/space-download-open';
+import {
+  listVaultEntries, dropVaultEntry, VAULT_CHANGED_EVENT,
+} from '@/app/lib/space-download-vault';
+import BoundDownloadViewer from '@/app/components/BoundDownloadViewer';
+import { APP_LOCK_STATE_EVENT, isAppLockedNow } from '@/app/auth/app-lock';
 
 const DOWNLOADS_CHANGED = 'aregoland-space-index-downloads-changed';
 
@@ -81,12 +97,24 @@ function formatBytes(n: number): string {
   return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-/** Der Browser-Download einer fertig entschlüsselten Datei. */
-function saveToDisk(bytes: ArrayBuffer, fileName: string, mimeType: string): void {
-  const url = URL.createObjectURL(new Blob([bytes], { type: mimeType || 'application/octet-stream' }));
+/**
+ * Der Browser-Download einer fertig entschlüsselten Datei — von hier geht sie in
+ * den Download-Ordner und damit in den Dateimanager.
+ *
+ * Deshalb steht der Riegel im Rumpf und nicht bei den Aufrufern: ein GEBUNDENER
+ * Eintrag darf diesen Weg nie nehmen (**S16**), auch nicht, wenn eine spätere
+ * Änderung ihn versehentlich hierher verdrahtet. Für ihn gibt es
+ * `openBoundDownload` + `BoundDownloadViewer` — das ist der ganze Unterschied
+ * zwischen den beiden Sorten, und er soll laut brechen statt still.
+ */
+function saveToDisk(entry: SpaceIndexDownloadRecord, bytes: ArrayBuffer): void {
+  if (entry.access !== 'open') throw new Error('space_download_bound_never_to_disk');
+  const url = URL.createObjectURL(
+    new Blob([bytes], { type: entry.mimeType || 'application/octet-stream' }),
+  );
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName || 'download';
+  a.download = entry.fileName || 'download';
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -117,6 +145,10 @@ export default function SpaceDownloadsTab({
   const [publicTarget, setPublicTarget] = useState<SpaceIndexDownloadRecord | null>(null);
   const [grantTarget, setGrantTarget] = useState<SpaceIndexDownloadRecord | null>(null);
 
+  // Gebundene Ablage: was liegt auf DIESEM Gerät, und was ist gerade offen.
+  const [onDevice, setOnDevice] = useState<Set<string>>(() => new Set());
+  const [viewing, setViewing] = useState<{ content: OpenBoundContent; title: string } | null>(null);
+
   const canPublish = mayPublishDownload(spaceId, roomId, actorDeviceId);
   const canRemove = mayRemoveDownload(spaceId, roomId, actorDeviceId);
   const isFounder = mayListPublicly(spaceId, actorDeviceId);
@@ -145,10 +177,35 @@ export default function SpaceDownloadsTab({
     const bump = () => setVersion((v) => v + 1);
     window.addEventListener(DOWNLOADS_CHANGED, bump);
     window.addEventListener(ENTITLEMENTS_CHANGED_EVENT, bump);
+    window.addEventListener(VAULT_CHANGED_EVENT, bump);
     return () => {
       window.removeEventListener(DOWNLOADS_CHANGED, bump);
       window.removeEventListener(ENTITLEMENTS_CHANGED_EVENT, bump);
+      window.removeEventListener(VAULT_CHANGED_EVENT, bump);
     };
+  }, []);
+
+  // Was von diesem Haus schon auf dem Gerät liegt — nur die Kennungen, ohne die
+  // Bytes anzufassen. Trägt das Abzeichen und den Menü-Eintrag „Vom Gerät nehmen".
+  useEffect(() => {
+    let alive = true;
+    void listVaultEntries(spaceId)
+      .then((list) => { if (alive) setOnDevice(new Set(list.map((e) => e.entryId))); })
+      .catch(() => { /* kein IndexedDB (SSR/Test) → kein Abzeichen */ });
+    return () => { alive = false; };
+  }, [spaceId, version]);
+
+  // Der Klartext hängt an einer Objekt-Adresse: sie wird zurückgenommen, sobald
+  // der Betrachter zugeht — und beim Verlassen des Reiters auch ohne Zutun.
+  useEffect(() => () => { viewing?.content.release(); }, [viewing]);
+
+  // Geht die App zu, nimmt `space-download-open` die Adresse zurück. Dann muss
+  // auch der Betrachter weg: sonst stünde nach dem Entsperren ein Fenster da,
+  // dessen Inhalt es nicht mehr gibt.
+  useEffect(() => {
+    const onLockState = () => { if (isAppLockedNow()) setViewing(null); };
+    window.addEventListener(APP_LOCK_STATE_EVENT, onLockState);
+    return () => window.removeEventListener(APP_LOCK_STATE_EVENT, onLockState);
   }, []);
 
   useEffect(() => {
@@ -192,6 +249,9 @@ export default function SpaceDownloadsTab({
     if (err instanceof NoSpaceStorageError) return t('spaceDownloads.errNoStorage');
     if (err instanceof NoBridgeOnlineError) return t('spaceDownloads.errNoBridge');
     if (err instanceof RoomCloudAccessDeniedError) return t('spaceDownloads.errNotAllowed');
+    if (err instanceof AppLockedError) return t('spaceDownloads.errAppLocked');
+    if (err instanceof NoEntitlementError) return t('spaceDownloads.errNoEntitlement');
+    if (err instanceof BoundContentUnreachableError) return t('spaceDownloads.errNoBridge');
     const msg = err instanceof Error ? err.message : '';
     if (msg === 'space_download_hash_mismatch') return t('spaceDownloads.errHashMismatch');
     if (msg === 'space_download_no_entry_key') return t('spaceDownloads.errNoEntitlement');
@@ -265,26 +325,54 @@ export default function SpaceDownloadsTab({
     }
   }, [editId, fTitle, fDesc, fVersion, fAccess, fFile, spaceId, roomId, actorDeviceId, isFounder, resetForm, explain, t]);
 
+  /**
+   * OFFENER Eintrag: als Datei heraus. Das ist der Sinn der Sorte — sie darf
+   * frei weitergegeben werden.
+   */
   const handleDownload = useCallback(async (entry: SpaceIndexDownloadRecord) => {
     setBusy(entry.id);
     setError(null);
     try {
-      const entryKey = entry.access === 'bound'
-        ? await loadMyDownloadKey(spaceId, entry.id)
-        : null;
-      if (entry.access === 'bound' && !entryKey) {
-        setError(t('spaceDownloads.errNoEntitlement'));
-        return;
-      }
-      const bytes = await fetchSpaceDownloadBytes({ entry, entryKey });
+      const bytes = await fetchSpaceDownloadBytes({ entry });
       if (!bytes) { setError(t('spaceDownloads.errNoBridge')); return; }
-      saveToDisk(bytes, entry.fileName, entry.mimeType);
+      saveToDisk(entry, bytes);
     } catch (err) {
       setError(explain(err));
     } finally {
       setBusy(null);
     }
-  }, [spaceId, explain, t]);
+  }, [explain, t]);
+
+  /**
+   * GEBUNDENER Eintrag: in der App ansehen. Es gibt hier bewusst keinen Weg in
+   * den Dateimanager — der Klartext lebt nur, solange der Betrachter offen ist
+   * (**S16**).
+   */
+  const handleOpenBound = useCallback(async (entry: SpaceIndexDownloadRecord) => {
+    setBusy(entry.id);
+    setError(null);
+    try {
+      const content = await openBoundDownload(entry);
+      setViewing({ content, title: entry.title });
+    } catch (err) {
+      setError(explain(err));
+    } finally {
+      setBusy(null);
+    }
+  }, [explain]);
+
+  /** Die lokale Kopie wieder hergeben — der Eintrag bleibt, nur die Bytes gehen. */
+  const handleDropFromDevice = useCallback(async (entry: SpaceIndexDownloadRecord) => {
+    setBusy(entry.id);
+    setError(null);
+    try {
+      await dropVaultEntry(entry.spaceId, entry.id);
+    } catch (err) {
+      setError(explain(err));
+    } finally {
+      setBusy(null);
+    }
+  }, [explain]);
 
   const handleRemove = useCallback(async (entry: SpaceIndexDownloadRecord) => {
     setBusy(entry.id);
@@ -330,6 +418,12 @@ export default function SpaceDownloadsTab({
         onClick: () => setGrantTarget(entry),
       });
     }
+    if (entry.access === 'bound' && onDevice.has(entry.id)) {
+      actions.push({
+        id: 'drop-local', label: t('spaceDownloads.dropFromDevice'), icon: HardDriveDownload,
+        onClick: () => void handleDropFromDevice(entry),
+      });
+    }
     if (canRemove) {
       actions.push({
         id: 'remove', label: t('spaceDownloads.remove'), icon: Trash2, danger: true,
@@ -337,7 +431,7 @@ export default function SpaceDownloadsTab({
       });
     }
     return actions;
-  }, [canPublish, canRemove, isFounder, maySeal, t, openEdit, handleRemove]);
+  }, [canPublish, canRemove, isFounder, maySeal, onDevice, t, openEdit, handleRemove, handleDropFromDevice]);
 
   return (
     <div className="space-y-3">
@@ -391,19 +485,32 @@ export default function SpaceDownloadsTab({
                       {t('spaceDownloads.publicBadge')}
                     </Badge>
                   )}
+                  {entry.access === 'bound' && onDevice.has(entry.id) && (
+                    <Badge tone="neutral" icon={Smartphone}>
+                      {t('spaceDownloads.onDeviceBadge')}
+                    </Badge>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
+                {/* Zwei Sorten, zwei Handlungen: offen wird GELADEN (Datei
+                    heraus), gebunden wird GEÖFFNET (nur in der App). */}
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => void handleDownload(entry)}
+                  onClick={() => void (entry.access === 'bound'
+                    ? handleOpenBound(entry)
+                    : handleDownload(entry))}
                   disabled={busy === entry.id}
-                  aria-label={t('spaceDownloads.downloadAria', { title: entry.title })}
+                  aria-label={entry.access === 'bound'
+                    ? t('spaceDownloads.openAria', { title: entry.title })
+                    : t('spaceDownloads.downloadAria', { title: entry.title })}
                 >
                   {busy === entry.id
                     ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                    : <Download size={16} aria-hidden="true" />}
+                    : entry.access === 'bound'
+                      ? <Eye size={16} aria-hidden="true" />
+                      : <Download size={16} aria-hidden="true" />}
                 </Button>
                 {actions.length > 0 && (
                   <AppMenu
@@ -588,6 +695,14 @@ export default function SpaceDownloadsTab({
           </DialogClose>
         </div>
       </CenteredDialog>
+
+      {/* Gebundenen Inhalt ansehen — die einzige Stelle, an der sein Klartext
+          sichtbar wird, und die gibt ihn nicht heraus (Card 6.95). */}
+      <BoundDownloadViewer
+        content={viewing?.content ?? null}
+        title={viewing?.title ?? ''}
+        onClose={() => setViewing(null)}
+      />
     </div>
   );
 }

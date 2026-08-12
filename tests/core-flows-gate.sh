@@ -846,6 +846,31 @@ SMOKE_TESTS=(
   # beim Ablegen einer eingehenden Berechtigung raus -> 1 rot.
   # Ohne Browser (~9 s), deterministisch.
   tests/space-downloads.smoke.mjs
+  # HAUS — GEBUNDENE ABLAGE auf dem Geraet (Card 6.95, 1081b). Was ein Haus
+  # GEBUNDEN bereitstellt, liegt auf dem Geraet verschluesselt und ist nur ueber
+  # die App nutzbar, nie ueber den Dateimanager (S16). Vier Zusagen, die alle
+  # still brechen koennen:
+  #   (1) Abgelegt wird der SFv1-GEHEIMTEXT. Legte hier je jemand den Klartext
+  #       hin, saehe die App gleich aus — und der Inhalt laege offen im
+  #       Geraetespeicher, wo jede Sicherung ihn mitnimmt.
+  #   (2) Der Schluessel haengt an der BERECHTIGUNG (Konto), nicht am Geraet.
+  #       Ohne sie darf gar nichts erst geholt werden.
+  #   (3) Ohne ENTSPERREN gibt es nichts — und was offen war, faellt beim
+  #       Zugehen. Der Sperr-Schirm legt sich nur DARUEBER; eine offene
+  #       Objekt-Adresse ueberlebte ihn sonst und waere von jeder Stelle der App
+  #       ladbar. Auch der enge Fall zaehlt: geht die Auto-Sperre WAEHREND des
+  #       Oeffnens zu (bei einer grossen Datei liegt dazwischen ein ganzer
+  #       Download), kennt das Fallenlassen die Adresse noch nicht.
+  #   (4) Was die App nicht selbst anzeigen kann, wird NICHT an eine fremde App
+  #       weitergereicht (PDF, Installer) — das waere der Weg aus dem Schutz
+  #       heraus. SVG laeuft aus demselben Grund nicht durch ein Bild-Element.
+  # Gegenprobe (gemessen): Sperr-Tor beim Oeffnen raus -> 1 rot; Fallenlassen
+  # beim Zugehen raus -> 1 rot; Nachpruefung nach dem Ausgeben raus -> 2 rot;
+  # Berechtigungs-Pruefung raus -> 1 rot; Besitzer-Bindung raus -> 1 rot;
+  # Generations-Pruefung raus -> 2 rot; Ablage-Raeumung beim Entfernen raus ->
+  # 1 rot; Hash-Gegenrechnung raus -> 2 rot.
+  # Ohne Browser, deterministisch.
+  tests/space-download-vault.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim

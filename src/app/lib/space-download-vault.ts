@@ -1,0 +1,290 @@
+/**
+ * Aregoland — gebundene Ablage auf dem Gerät (Card 6.95, Aufgabe 1081b).
+ *
+ * Was ein Haus GEBUNDEN bereitstellt (`access: 'bound'`, Card 6.94), landet
+ * hier, wenn es jemand öffnet — und zwar so, wie **S16** es verlangt: es liegt
+ * auf dem Gerät verschlüsselt, und sichtbar wird es allein in der App.
+ *
+ * DER UNTERSCHIED ZUM DATEIMANAGER — das ist der ganze Punkt dieser Datei.
+ * Ein offener Eintrag geht den gewohnten Weg: Browser-Download, Datei im
+ * Download-Ordner, frei weitergebbar (Aras: „nur wir machen es frei teilbar").
+ * Ein gebundener Eintrag geht diesen Weg NIE. Seine Bytes verlassen die App
+ * nicht; sie liegen in IndexedDB, wo keine Galerie und kein Dateimanager sie
+ * findet, und der Klartext entsteht nur im Arbeitsspeicher, solange ihn jemand
+ * ansieht (`space-download-open.ts`).
+ *
+ * WAS HIER LIEGT, IST DER SFv1-GEHEIMTEXT — unverändert so, wie er im Speicher
+ * des Hauses liegt. Wir verschlüsseln ihn NICHT noch einmal mit einem
+ * Geräte-Schlüssel: der müsste daneben liegen, und ein Schlüssel neben seinem
+ * Schloss ist kein Schutz, sondern ein Versprechen ohne Deckung (**S7**).
+ * Aufmachen kann diesen Blob nur, wer den Eintrags-Schlüssel hat, und der steckt
+ * ausschließlich in einer vom Haus unterschriebenen Berechtigung, gewrappt auf
+ * den KONTO-Schlüssel des Berechtigten (`space-download-entitlements.ts`).
+ * Damit hängt der Schlüssel am Konto und am Entsperren — nicht am Gerät:
+ *  - Wer diesen Speicher kopiert, hat Geheimtext.
+ *  - Wer das Gerät in der Hand hält und vor der App-Sperre steht, kommt nicht
+ *    an den Klartext (`space-download-open.ts` gibt gesperrt nichts heraus und
+ *    lässt beim Sperren alles Offene fallen).
+ *
+ * EHRLICHE GRENZE (**S7**, wie bei S9 und S16): Gegen den Besitzer des Geräts,
+ * der sein eigenes Gerät auseinandernimmt, hält das nicht dauerhaft — sein
+ * Konto-Schlüssel liegt auf diesem Gerät, und bei offenem Quellcode (**R9**)
+ * steht nachlesbar, wo. Was hier aufhört, ist das beiläufige Weitergeben:
+ * kein Dateimanager, keine Galerie, keine Sicherung, kein „schick mir mal die
+ * Datei". Mehr steht auch nirgends dran.
+ *
+ * Bauform: `cloud-file-cache.ts` (Aufgabe 1226a) — dieselbe Datenbank-Anlage,
+ * dieselbe Besitzer-Bindung, dieselbe Räum-Ordnung. Nichts Neues erfunden
+ * (**A13**).
+ */
+import { loadIdentity } from '@/app/auth/identity';
+import { storageFitBlocker } from '@/app/lib/storage-limit';
+
+const DB_NAME = 'aregoland-space-download-vault';
+const DB_VERSION = 1;
+const STORE = 'entries';
+
+/** UI-Reaktivität: feuert, wenn ein Eintrag dazukam oder wegging. */
+export const VAULT_CHANGED_EVENT = 'aregoland-space-download-vault-changed';
+
+export interface VaultEntry {
+  /** `<spaceId>/<entryId>` — ein Eintrag je Haus-Eintrag. */
+  key: string;
+  spaceId: string;
+  entryId: string;
+  /** Wie im Datei-Cache: ein Profil-/Konto-Wechsel gibt nichts heraus. */
+  ownerDeviceId: string;
+  /** Der SFv1-Geheimtext, unverändert aus dem Speicher des Hauses. */
+  blob: Blob;
+  /** Die Schlüssel-Generation, gegen die dieser Geheimtext steht. */
+  keyId: string;
+  /** SHA-256 des KLARTEXTS — beim Öffnen gegengerechnet. */
+  contentHash: string;
+  fileName: string;
+  mimeType: string;
+  /** Klartext-Größe laut Datensatz (die Anzeige rechnet mit ihr). */
+  sizeBytes: number;
+  storedAt: string;
+}
+
+/** Was die Oberfläche über einen abgelegten Eintrag wissen will (ohne Bytes). */
+export type VaultEntryInfo = Omit<VaultEntry, 'blob'>;
+
+export function vaultKey(spaceId: string, entryId: string): string {
+  return `${spaceId}/${entryId}`;
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      const store = db.objectStoreNames.contains(STORE)
+        ? req.transaction!.objectStore(STORE)
+        : db.createObjectStore(STORE, { keyPath: 'key' });
+      if (!store.indexNames.contains('owner')) {
+        store.createIndex('owner', 'ownerDeviceId', { unique: false });
+      }
+      // Verbund-Index: „alles, was MIR in DIESEM Haus liegt" ohne einen einzigen
+      // Blob zu laden — die Bibliothek (1081c) liest daraus ihre Liste.
+      if (!store.indexNames.contains('ownerSpace')) {
+        store.createIndex('ownerSpace', ['ownerDeviceId', 'spaceId'], { unique: false });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('vault_open_failed'));
+  });
+}
+
+function txDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('vault_tx_abort'));
+    tx.onerror = () => reject(tx.error ?? new Error('vault_tx_error'));
+  });
+}
+
+function getOwner(): string | null {
+  return loadIdentity()?.deviceId ?? null;
+}
+
+function dispatchChanged(): void {
+  if (typeof window === 'undefined') return;
+  try { window.dispatchEvent(new Event(VAULT_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
+}
+
+/** Der Platz auf dem Gerät reicht für diesen Eintrag nicht (gesetztes Limit oder Gerät). */
+export class VaultFullError extends Error {
+  constructor(public readonly capacityBytes: number, public readonly reason: 'limit' | 'device') {
+    super('space_download_vault_full');
+    this.name = 'VaultFullError';
+  }
+}
+
+/**
+ * Legt den Geheimtext eines gebundenen Eintrags ab.
+ *
+ * Der Aufrufer übergibt genau die Bytes, die er aus dem Haus-Speicher bekommen
+ * hat — hier wird nichts entschlüsselt und nichts umgepackt. Passt der Eintrag
+ * nicht in den gesetzten Speicher-Rahmen, wirft die Ablage (`VaultFullError`)
+ * statt still nichts zu tun: der Aufrufer kann den Eintrag trotzdem öffnen (er
+ * hält die Bytes ja gerade in der Hand), er bleibt danach nur nicht liegen.
+ */
+export async function putVaultEntry(args: {
+  spaceId: string;
+  entryId: string;
+  cipher: Blob;
+  keyId: string;
+  contentHash: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}): Promise<void> {
+  const owner = getOwner();
+  if (!owner) return;
+  const blocker = storageFitBlocker(args.cipher.size);
+  if (blocker) throw new VaultFullError(blocker.capacityBytes, blocker.reason);
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    const entry: VaultEntry = {
+      key: vaultKey(args.spaceId, args.entryId),
+      spaceId: args.spaceId,
+      entryId: args.entryId,
+      ownerDeviceId: owner,
+      blob: args.cipher,
+      keyId: args.keyId,
+      contentHash: args.contentHash,
+      fileName: args.fileName,
+      mimeType: args.mimeType,
+      sizeBytes: args.sizeBytes,
+      storedAt: new Date().toISOString(),
+    };
+    tx.objectStore(STORE).put(entry);
+    await txDone(tx);
+    dispatchChanged();
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Den abgelegten Geheimtext holen — `null`, wenn nichts (mehr) da ist, der
+ * Eintrag einem anderen Profil gehört oder er gegen eine ANDERE
+ * Schlüssel-Generation steht (dann hat das Haus die Datei ersetzt, und der alte
+ * Blob ist Müll, kein Treffer).
+ */
+export async function getVaultCipher(
+  spaceId: string,
+  entryId: string,
+  expect?: { keyId?: string | null; contentHash?: string | null },
+): Promise<Blob | null> {
+  const entry = await readVaultEntry(spaceId, entryId);
+  if (!entry) return null;
+  if (expect?.keyId && entry.keyId !== expect.keyId) return null;
+  if (expect?.contentHash && entry.contentHash !== expect.contentHash) return null;
+  return entry.blob;
+}
+
+async function readVaultEntry(spaceId: string, entryId: string): Promise<VaultEntry | null> {
+  const owner = getOwner();
+  if (!owner) return null;
+  const db = await openDb();
+  try {
+    return await new Promise<VaultEntry | null>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(vaultKey(spaceId, entryId));
+      req.onsuccess = () => {
+        const entry = req.result as VaultEntry | undefined;
+        resolve(entry && entry.ownerDeviceId === owner ? entry : null);
+      };
+      req.onerror = () => reject(req.error ?? new Error('vault_get_failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** Liegt dieser Eintrag hier? (Für das Abzeichen „Auf diesem Gerät".) */
+export async function hasVaultEntry(spaceId: string, entryId: string): Promise<boolean> {
+  return (await readVaultEntry(spaceId, entryId)) !== null;
+}
+
+/**
+ * Alles, was MIR abgelegt ist — ohne einen einzigen Blob zu laden. Mit `spaceId`
+ * nur dieses Haus, ohne alle. Grundlage der Bibliothek-Ansicht (1081c).
+ */
+export async function listVaultEntries(spaceId?: string): Promise<VaultEntryInfo[]> {
+  const owner = getOwner();
+  if (!owner) return [];
+  const db = await openDb();
+  try {
+    return await new Promise<VaultEntryInfo[]>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const store = tx.objectStore(STORE);
+      const req = spaceId
+        ? store.index('ownerSpace').openCursor(IDBKeyRange.only([owner, spaceId]))
+        : store.index('owner').openCursor(IDBKeyRange.only(owner));
+      const out: VaultEntryInfo[] = [];
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) {
+          out.sort((a, b) => (b.storedAt ?? '').localeCompare(a.storedAt ?? ''));
+          resolve(out);
+          return;
+        }
+        // Der Blob wird bewusst nicht mitgenommen: eine Liste soll keine
+        // Gigabyte in den Arbeitsspeicher ziehen.
+        const { blob: _blob, ...info } = cursor.value as VaultEntry;
+        void _blob;
+        out.push(info);
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error ?? new Error('vault_list_failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** Einen Eintrag vom Gerät nehmen (Nutzer-Handlung, oder wenn das Haus ihn entfernt). */
+export async function dropVaultEntry(spaceId: string, entryId: string): Promise<void> {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(vaultKey(spaceId, entryId));
+    await txDone(tx);
+    dispatchChanged();
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Alles Abgelegte dieses Profils räumen — beim Profil-Wechsel und überall dort,
+ * wo lokale Kopien fallen sollen. Liefert die Anzahl der geräumten Einträge.
+ */
+export async function clearOwnVault(): Promise<number> {
+  const owner = getOwner();
+  if (!owner) return 0;
+  const db = await openDb();
+  try {
+    const removed = await new Promise<number>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      const req = tx.objectStore(STORE).index('owner').openCursor(IDBKeyRange.only(owner));
+      let count = 0;
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(count); return; }
+        cursor.delete();
+        count++;
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error ?? new Error('vault_clear_failed'));
+    });
+    if (removed > 0) dispatchChanged();
+    return removed;
+  } finally {
+    db.close();
+  }
+}

@@ -112,6 +112,34 @@ export function isAppLockActive(): boolean {
   return !!s.pin || !!s.biometric;
 }
 
+// ── Ist die App GERADE zu? (Laufzeit-Stand, nicht Einrichtung) ──────────────
+//
+// `isAppLockActive()` sagt nur, ob überhaupt eine Sperre eingerichtet ist. Ob
+// der Sperr-Schirm in diesem Moment davor steht, weiß bisher allein `App.tsx`
+// in seinem React-Zustand — und damit kein Modul, das keine Komponente ist.
+// Genau das brauchen aber die Stellen, an denen **S16** hängt: „ohne Entsperren
+// sieht niemand etwas" muss auch dort greifen, wo gerade kein Bildschirm gemalt
+// wird (geöffnete gebundene Inhalte, `space-download-open.ts`). Darum spiegelt
+// `App.tsx` seinen Zustand hierher; wer ihn braucht, fragt oder hört zu.
+
+/** Der Stand hat sich geändert (auf oder zu). */
+export const APP_LOCK_STATE_EVENT = "aregoland-app-lock-state";
+
+let lockedNow = false;
+
+/** Steht der Sperr-Schirm gerade davor? */
+export function isAppLockedNow(): boolean {
+  return lockedNow;
+}
+
+/** Nur `App.tsx` ruft das — es spiegelt seinen Sperr-Zustand hierher. */
+export function setAppLockedNow(locked: boolean): void {
+  if (lockedNow === locked) return;
+  lockedNow = locked;
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(APP_LOCK_STATE_EVENT)); } catch { /* SSR/Tests */ }
+}
+
 export function isPinEnabled(): boolean {
   return !!readState()?.pin;
 }

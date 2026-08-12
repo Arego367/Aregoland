@@ -9,6 +9,7 @@
 import React from 'react';
 
 import AddParticipantSheet from '@/app/components/AddParticipantSheet';
+import BoundDownloadViewer from '@/app/components/BoundDownloadViewer';
 import { EntityManagerSheet } from '@/app/components/EntityManagerSheet';
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
 import SpaceCloudTab from '@/app/components/SpaceCloudTab';
@@ -449,6 +450,31 @@ export const CASES: AuditCases = {
     open: ['[aria-label="Mehr zu Aregoland für Windows"]', 'button:has-text("Auf die öffentliche Seite")'],
     render: () => downloadsTab(),
     seed: seedDownloads,
+  },
+  'haus/download-ansehen': {
+    deck: '1081',
+    // Der Betrachter fuer einen GEBUNDENEN Inhalt (6.95) — die einzige Stelle,
+    // an der sein Klartext sichtbar wird. Direkt gemountet: der Weg dorthin
+    // fuehrt sonst ueber Berechtigung, Haus-Speicher und die gebundene Ablage,
+    // und gemessen werden soll die Flaeche, nicht die Kette davor.
+    //
+    // Gezeigt wird der Fall, den die App NICHT selbst anzeigen kann (ein
+    // Installer). Genau der traegt den ehrlichen Satz statt eines leeren
+    // Fensters — und er ist deterministisch: kein Bild, kein Film, nichts, was
+    // je nach Messrechner anders geladen wird.
+    render: () =>
+      React.createElement(BoundDownloadViewer, {
+        content: {
+          url: 'blob:aregoland-audit/1',
+          mimeType: 'application/octet-stream',
+          fileName: 'spiel.bin',
+          sizeBytes: 48_312_704,
+          fromDevice: true,
+          release: NOOP,
+        },
+        title: 'Aregoland-Spiel',
+        onClose: NOOP,
+      } as never),
   },
 };
 

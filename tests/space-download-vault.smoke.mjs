@@ -1,0 +1,456 @@
+// Gebundene Ablage auf dem Gerät — GEBUNDENE INHALTE (Card 6.95, Aufgabe 1081b).
+//
+// Was ein Haus GEBUNDEN bereitstellt, liegt auf dem Gerät verschlüsselt und ist
+// nur über die App nutzbar — nicht über den Dateimanager (**S16**). Dieser Test
+// hält genau die Zusagen fest, die daran hängen, und nur die:
+//
+//   • Was abgelegt wird, ist der SFv1-GEHEIMTEXT — der Klartext steht nirgends
+//     im Speicher. Wer die Datenbank kopiert, hat nichts.
+//   • Der Schlüssel hängt an der BERECHTIGUNG (Konto), nicht am Gerät: ohne sie
+//     macht der Blob niemanden schlauer, und es wird auch nichts geholt.
+//   • Ohne ENTSPERREN gibt es nichts — und was offen war, fällt beim Zugehen.
+//   • Die Ablage ist an das PROFIL gebunden und an die Schlüssel-Generation:
+//     ein fremdes Profil und eine ersetzte Datei bekommen sie nicht.
+//   • Falsche Bytes fallen auf (SHA-256) und bleiben nicht liegen.
+//   • Was die App nicht selbst anzeigen kann, wird nicht an eine fremde App
+//     weitergereicht — der Weg aus dem Schutz heraus ist zu (`viewerShapeFor`).
+//   • Ein entferntes Angebot lässt keinen Geheimtext zurück (**R6**).
+//
+// Geprüft wird der ECHTE Modul-Code (`space-download-vault.ts`,
+// `space-download-open.ts`, `space-downloads.ts`,
+// `space-download-entitlements.ts`) mit echter Krypto — die Berechtigung wird
+// wie im Betrieb ausgestellt und ausgepackt, nichts nachgestellt.
+//
+// Läuft als:  npx tsx tests/space-download-vault.smoke.mjs
+
+// ── Browser-Globals + Speicher-Ersatz (vor den Imports) ─────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+
+// Die Sperr-Kopplung hängt an einem echten Ereignis-Verteiler: `space-download-open`
+// hört auf `APP_LOCK_STATE_EVENT` und lässt dann alles Offene fallen. Ein
+// stummer Ersatz („dispatchEvent gibt true zurück") ließe genau diese Zusage
+// ungeprüft durchgehen — darum hier ein kleiner, echter Verteiler.
+const listeners = new Map();
+globalThis.addEventListener = (type, fn) => {
+  if (!listeners.has(type)) listeners.set(type, new Set());
+  listeners.get(type).add(fn);
+};
+globalThis.removeEventListener = (type, fn) => { listeners.get(type)?.delete(fn); };
+globalThis.dispatchEvent = (ev) => {
+  for (const fn of listeners.get(ev?.type) ?? []) fn(ev);
+  return true;
+};
+globalThis.Event = class { constructor(type) { this.type = type; } };
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+// Objekt-Adressen gibt es in Node nicht. Der Ersatz führt Buch: so lässt sich
+// prüfen, dass eine ausgegebene Adresse beim Zugehen wirklich zurückgenommen
+// wird und nicht nur „irgendwann vom Sammler" verschwindet.
+let urlSeq = 0;
+const liveObjectUrls = new Map();
+URL.createObjectURL = (blob) => {
+  const url = `blob:aregoland-test/${++urlSeq}`;
+  liveObjectUrls.set(url, blob);
+  return url;
+};
+URL.revokeObjectURL = (url) => { liveObjectUrls.delete(url); };
+
+// ── IndexedDB-Ersatz ────────────────────────────────────────────────────────
+// Nur so viel, wie die Ablage wirklich nutzt: `put`/`get`/`delete` am
+// Objekt-Speicher und zwei Zeiger-Läufe über die Indizes `owner` und
+// `ownerSpace`. Der Zeiger liefert ganze Datensätze — läse die Liste je die
+// Blobs mit, fiele es hier auf (sie zieht sie bewusst nicht heran).
+const rows = new Map();
+function makeIndexedDB() {
+  const cursorReq = (hits) => {
+    const req = {};
+    let i = 0;
+    const step = () => queueMicrotask(() => {
+      if (i >= hits.length) { req.result = null; req.onsuccess?.(); return; }
+      const row = hits[i++];
+      req.result = {
+        value: row,
+        key: row.key,
+        primaryKey: row.key,
+        continue: step,
+        delete: () => rows.delete(row.key),
+      };
+      req.onsuccess?.();
+    });
+    step();
+    return req;
+  };
+  const objectStore = {
+    put: (v) => { rows.set(v.key, v); return {}; },
+    get: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.get(k); r.onsuccess?.(); }); return r; },
+    delete: (k) => { rows.delete(k); return {}; },
+    indexNames: { contains: () => false },
+    createIndex: () => {},
+    index: (name) => ({
+      openCursor: (range) => {
+        const want = range.only;
+        const hits = [...rows.values()].filter((r) => (name === "owner"
+          ? r.ownerDeviceId === want
+          : r.ownerDeviceId === want[0] && r.spaceId === want[1]));
+        return cursorReq(hits);
+      },
+    }),
+  };
+  return {
+    open: () => {
+      const req = {};
+      queueMicrotask(() => {
+        req.result = {
+          objectStoreNames: { contains: () => false },
+          createObjectStore: () => objectStore,
+          transaction: () => {
+            const tx = { objectStore: () => objectStore };
+            queueMicrotask(() => tx.oncomplete?.());
+            return tx;
+          },
+          close() {},
+        };
+        req.onupgradeneeded?.();
+        req.onsuccess?.();
+      });
+      return req;
+    },
+  };
+}
+globalThis.indexedDB = makeIndexedDB();
+globalThis.IDBKeyRange = { only: (v) => ({ only: v }) };
+
+// Der echte Schreibweg sendet auch — libsignal gibt es in Node nicht, das Modul
+// steigt sauber aus und schreibt eine Warnung samt Stacktrace. Erwartet, aber
+// unlesbar im Gate-Log: nur diese eine Meldung wegfiltern.
+const realWarn = console.warn;
+console.warn = (...args) => {
+  if (typeof args[0] === "string" && args[0].startsWith("[space-sync]")) return;
+  realWarn(...args);
+};
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
+  await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { setAppLockedNow } = await import("../src/app/auth/app-lock.ts");
+const { accountIdFromAccountKey, createSpaceDownloadEntitlement } =
+  await import("../src/app/lib/space-download-signature.ts");
+const { generateFolderKey, encryptFileWithFolderKey, wrapFolderKeyForRecipient } =
+  await import("../src/app/lib/space-cloud-folder-key.ts");
+const { sha256Hex, removeSpaceDownload } = await import("../src/app/lib/space-downloads.ts");
+const { internalSaveSpaceRecord } = await import("../src/app/lib/space-cloud-index-sync.ts");
+const {
+  putVaultEntry, getVaultCipher, hasVaultEntry, listVaultEntries,
+  dropVaultEntry, clearOwnVault, vaultKey,
+} = await import("../src/app/lib/space-download-vault.ts");
+const {
+  openBoundDownload, releaseAllOpenBoundContent, viewerShapeFor,
+  AppLockedError, NoEntitlementError, BoundContentUnreachableError,
+} = await import("../src/app/lib/space-download-open.ts");
+
+let failed = 0;
+function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
+
+// ── Identitäten + Haus ──────────────────────────────────────────────────────
+async function makeIdentity() {
+  const idPair = await generateIdentityKeyPair();
+  const { publicKeyJwk: idPub, privateKeyJwk: idPriv } = await exportKeyPairAsJWK(idPair);
+  const deviceId = await deriveDeviceIdFromJwk(idPub);
+  const acctPair = await generateIdentityKeyPair();
+  const { publicKeyJwk: acctPub, privateKeyJwk: acctPriv } = await exportKeyPairAsJWK(acctPair);
+  return { deviceId, idPub, idPriv, acctPub, acctPriv };
+}
+
+async function signAs(id, accountOf) {
+  const acct = accountOf ?? id;
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: id.deviceId, publicKeyJwk: id.idPub, privateKeyJwk: id.idPriv, keyType: "jwk",
+    displayName: "T", createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.set("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: acct.acctPub, privateKeyJwk: acct.acctPriv, createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.delete("aregoland_account_key_cert");
+  const cert = await ensureAccountKeyCert({ allowTouch: false });
+  if (!cert) throw new Error("cert-setup-failed");
+}
+
+const founder = await makeIdentity();
+const reader = await makeIdentity();     // bekommt die Berechtigung
+const stranger = await makeIdentity();   // bekommt keine
+
+const SPACE = "space-6-95";
+const RAUM = "room-a";
+const ENTRY = "dl-bound-1";
+const T0 = "2026-08-01T10:00:00.000Z";
+
+const KLARTEXT = new TextEncoder().encode("Ein Spiel, das dem Konto gehört.");
+const HASH = await sha256Hex(KLARTEXT);
+const entryKey = generateFolderKey();
+const CIPHER = await encryptFileWithFolderKey(entryKey, KLARTEXT.slice().buffer);
+
+/** Der Index-Datensatz des gebundenen Eintrags (wie ihn die Haus-Sync bringt). */
+function boundEntry(over = {}) {
+  return {
+    spaceId: SPACE, id: ENTRY, updatedAt: T0,
+    roomId: RAUM, title: "Aregoland-Spiel", description: "", version: "1.0",
+    fileName: "spiel.bin", mimeType: "application/octet-stream",
+    sizeBytes: KLARTEXT.byteLength, contentHash: HASH,
+    storageProvider: "custom-s3", storageKey: `space-downloads/${SPACE}/${ENTRY}`,
+    access: "bound", entryKeyId: entryKey.keyId, publicListed: false,
+    createdByDeviceId: founder.deviceId, createdAt: T0,
+    ...over,
+  };
+}
+
+function resetSpace() {
+  store.set("aregoland_spaces", JSON.stringify([{
+    id: SPACE, name: "Testhaus", founderId: founder.deviceId,
+    members: [
+      { deviceId: founder.deviceId, displayName: "G", role: "founder", roles: ["founder"] },
+      { deviceId: reader.deviceId, displayName: "L", role: "member", roles: ["member"] },
+      { deviceId: stranger.deviceId, displayName: "F", role: "member", roles: ["member"] },
+    ],
+    rooms: [{ id: RAUM, name: "Downloads", memberIds: [reader.deviceId, stranger.deviceId], channels: [], createdAt: T0 }],
+    roleDelegations: [],
+  }]));
+}
+
+/** Eine echte, vom Gründer unterschriebene Berechtigung auf `accountJwk`. */
+async function mintEntitlementFor(target) {
+  await signAs(founder);
+  const accountId = await accountIdFromAccountKey(target.acctPub);
+  const wrapped = await wrapFolderKeyForRecipient(entryKey, accountId, target.acctPub);
+  const ent = await createSpaceDownloadEntitlement({
+    spaceId: SPACE, entryId: ENTRY, accountId,
+    accountPublicKeyJwk: target.acctPub,
+    keyId: entryKey.keyId, wrappedKey: wrapped,
+    expiresAt: null, founderId: founder.deviceId, delegation: null,
+    allowTouch: false,
+  });
+  if (!ent) throw new Error("entitlement-setup-failed");
+  return ent;
+}
+
+const readerEntitlement = await mintEntitlementFor(reader);
+
+/** Ausgangszustand: Haus + Datensatz da, Ablage leer, App offen, `who` am Gerät. */
+async function reset(who, { withEntitlement = false } = {}) {
+  store.clear();
+  rows.clear();
+  liveObjectUrls.clear();
+  setAppLockedNow(false);
+  resetSpace();
+  await signAs(who);
+  internalSaveSpaceRecord("download", boundEntry());
+  if (withEntitlement) {
+    store.set("aregoland_space_download_entitlements", JSON.stringify([readerEntitlement]));
+  }
+}
+
+// ── 1) Abgelegt wird Geheimtext, nie Klartext ───────────────────────────────
+await reset(reader);
+await putVaultEntry({
+  spaceId: SPACE, entryId: ENTRY, cipher: CIPHER, keyId: entryKey.keyId,
+  contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+  sizeBytes: KLARTEXT.byteLength,
+});
+{
+  const row = rows.get(vaultKey(SPACE, ENTRY));
+  const stored = new Uint8Array(await row.blob.arrayBuffer());
+  const magic = String.fromCharCode(...stored.slice(0, 4));
+  const haystack = Buffer.from(stored).toString("latin1");
+  const needle = Buffer.from(KLARTEXT).toString("latin1");
+  ok(magic === "SFv1", "was abgelegt wird, trägt das SFv1-Magic — es ist der Geheimtext");
+  ok(!haystack.includes(needle), "der Klartext steht NICHT im Gerätespeicher");
+  ok(await hasVaultEntry(SPACE, ENTRY), "der Eintrag liegt in der Ablage");
+}
+
+// ── 2) Die Ablage gehört dem Profil ─────────────────────────────────────────
+{
+  await signAs(stranger);
+  ok(await getVaultCipher(SPACE, ENTRY) === null, "ein anderes Profil bekommt den Geheimtext nicht");
+  ok((await listVaultEntries(SPACE)).length === 0, "und sieht ihn auch nicht in der Liste");
+  await signAs(reader);
+  ok(await getVaultCipher(SPACE, ENTRY) !== null, "das eigene Profil bekommt ihn");
+}
+
+// ── 3) Eine ersetzte Datei entwertet die Ablage ─────────────────────────────
+{
+  ok(await getVaultCipher(SPACE, ENTRY, { keyId: "fk-anders" }) === null,
+    "andere Schlüssel-Generation → die alten Bytes gelten nicht als Treffer");
+  ok(await getVaultCipher(SPACE, ENTRY, { contentHash: "0".repeat(64) }) === null,
+    "anderer Inhalt-Hash → ebenso");
+  ok(await getVaultCipher(SPACE, ENTRY, { keyId: entryKey.keyId, contentHash: HASH }) !== null,
+    "die passende Fassung dagegen schon");
+}
+
+// ── 4) Ohne Berechtigung: kein Klartext, und nichts wird geholt ─────────────
+await reset(stranger);
+await putVaultEntry({
+  spaceId: SPACE, entryId: ENTRY, cipher: CIPHER, keyId: entryKey.keyId,
+  contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+  sizeBytes: KLARTEXT.byteLength,
+});
+{
+  let err = null;
+  try { await openBoundDownload(boundEntry()); } catch (e) { err = e; }
+  ok(err instanceof NoEntitlementError,
+    "ohne Berechtigung des Hauses bleibt der Eintrag zu — der Blob auf dem Gerät nützt nichts");
+  ok(liveObjectUrls.size === 0, "und es entsteht keine Adresse auf den Inhalt");
+}
+
+// ── 5) Mit Berechtigung: aufmachen, ablegen, beim zweiten Mal von hier ──────
+await reset(reader, { withEntitlement: true });
+await putVaultEntry({
+  spaceId: SPACE, entryId: ENTRY, cipher: CIPHER, keyId: entryKey.keyId,
+  contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+  sizeBytes: KLARTEXT.byteLength,
+});
+let opened = null;
+{
+  opened = await openBoundDownload(boundEntry());
+  const shown = new Uint8Array(await liveObjectUrls.get(opened.url).arrayBuffer());
+  ok(Buffer.from(shown).equals(Buffer.from(KLARTEXT)),
+    "mit Berechtigung kommt der Klartext heraus — im Arbeitsspeicher, nicht als Datei");
+  ok(opened.fromDevice === true, "und zwar aus der Ablage, ohne den Haus-Speicher zu fragen");
+  ok(liveObjectUrls.size === 1, "genau eine Adresse ist offen");
+}
+
+// ── 6) Zugehen nimmt alles Offene zurück ───────────────────────────────────
+{
+  setAppLockedNow(true);
+  ok(!liveObjectUrls.has(opened.url), "geht die App zu, ist die Adresse auf den Inhalt weg (**S16**)");
+
+  let err = null;
+  try { await openBoundDownload(boundEntry()); } catch (e) { err = e; }
+  ok(err instanceof AppLockedError, "und solange sie zu ist, macht sie auch nichts Neues auf");
+
+  setAppLockedNow(false);
+  const again = await openBoundDownload(boundEntry());
+  ok(liveObjectUrls.has(again.url), "nach dem Entsperren geht es wieder");
+  again.release();
+  ok(!liveObjectUrls.has(again.url), "Loslassen nimmt die Adresse ebenfalls zurück");
+  releaseAllOpenBoundContent();
+  ok(liveObjectUrls.size === 0, "und der Sammel-Griff räumt den Rest");
+
+  // Der enge Fall: die Auto-Sperre schnappt WÄHREND des Öffnens zu. Bei einer
+  // großen Datei liegt dazwischen ein ganzer Download. Das Fallenlassen kennt
+  // die Adresse dann noch nicht — sie stünde hinter dem Sperr-Schirm offen.
+  const realCreate = URL.createObjectURL;
+  URL.createObjectURL = (blob) => { setAppLockedNow(true); return realCreate(blob); };
+  let raceErr = null;
+  try { await openBoundDownload(boundEntry()); } catch (e) { raceErr = e; }
+  URL.createObjectURL = realCreate;
+  ok(raceErr instanceof AppLockedError,
+    "geht die Sperre mitten im Öffnen zu, kommt kein Inhalt heraus");
+  ok(liveObjectUrls.size === 0, "und es bleibt keine Adresse hinter dem Sperr-Schirm stehen");
+  setAppLockedNow(false);
+}
+
+// ── 7) Falsche Bytes fallen auf und bleiben nicht liegen ───────────────────
+await reset(reader, { withEntitlement: true });
+{
+  const fremd = generateFolderKey();
+  const fremderCipher = await encryptFileWithFolderKey(fremd, new TextEncoder().encode("etwas anderes").slice().buffer);
+  await putVaultEntry({
+    spaceId: SPACE, entryId: ENTRY, cipher: fremderCipher, keyId: entryKey.keyId,
+    contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+    sizeBytes: KLARTEXT.byteLength,
+  });
+  let err = null;
+  try { await openBoundDownload(boundEntry()); } catch (e) { err = e; }
+  ok(err !== null, "Bytes, die nicht zum Schlüssel des Eintrags passen, gehen nicht durch");
+  ok(liveObjectUrls.size === 0, "und es entsteht keine Adresse darauf");
+
+  // Der heiklere Fall: die Bytes gehen SAUBER auf (richtiger Schlüssel), tragen
+  // aber einen anderen Inhalt als der Datensatz verspricht. Ein vertauschter
+  // Speicher fällt dann nur noch über den SHA-256 auf — sonst nirgends.
+  rows.clear();
+  const vertauscht = await encryptFileWithFolderKey(
+    entryKey, new TextEncoder().encode("untergeschoben").slice().buffer);
+  await putVaultEntry({
+    spaceId: SPACE, entryId: ENTRY, cipher: vertauscht, keyId: entryKey.keyId,
+    contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+    sizeBytes: KLARTEXT.byteLength,
+  });
+  let err2 = null;
+  try { await openBoundDownload(boundEntry()); } catch (e) { err2 = e; }
+  ok(err2 instanceof Error && err2.message === "space_download_hash_mismatch",
+    "richtig verschlüsselt, aber anderer Inhalt als versprochen → der SHA-256 fängt es");
+  ok(liveObjectUrls.size === 0, "auch dafür entsteht keine Adresse");
+}
+
+// ── 8) Kein Weg zu den Bytes → ehrliche Meldung, keine leere Anzeige ───────
+await reset(reader, { withEntitlement: true });
+{
+  let err = null;
+  try { await openBoundDownload(boundEntry()); } catch (e) { err = e; }
+  ok(err instanceof BoundContentUnreachableError,
+    "liegt nichts auf dem Gerät und ist keine Brücke da, sagt es das — statt leer zu bleiben");
+  ok(!(await hasVaultEntry(SPACE, ENTRY)), "und es bleibt nichts Halbes liegen");
+}
+
+// ── 9) Was wir nicht zeigen können, geben wir nicht weiter ─────────────────
+{
+  ok(viewerShapeFor("image/png") === "image", "Bild wird als Bild gezeigt");
+  ok(viewerShapeFor("video/mp4") === "video", "Film als Film");
+  ok(viewerShapeFor("audio/mpeg") === "audio", "Ton als Ton");
+  ok(viewerShapeFor("text/plain; charset=utf-8") === "text", "Text als Text, auch mit Zusatz am Typ");
+  ok(viewerShapeFor("image/svg+xml") === "text",
+    "SVG läuft NICHT durch ein Bild-Element — es darf Skripte tragen, und die liefen in unserer App");
+  ok(viewerShapeFor("application/pdf") === "none",
+    "PDF wird nicht an den Betrachter des Systems gegeben — das wäre der Weg aus dem Schutz heraus");
+  ok(viewerShapeFor("application/octet-stream") === "none", "und ein Installer erst recht nicht");
+}
+
+// ── 10) Ein entferntes Angebot lässt keinen Geheimtext zurück ─────────────
+await reset(reader, { withEntitlement: true });
+await putVaultEntry({
+  spaceId: SPACE, entryId: ENTRY, cipher: CIPHER, keyId: entryKey.keyId,
+  contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+  sizeBytes: KLARTEXT.byteLength,
+});
+{
+  ok(await hasVaultEntry(SPACE, ENTRY), "vorher liegt er da");
+  await removeSpaceDownload(ENTRY);
+  ok(!(await hasVaultEntry(SPACE, ENTRY)),
+    "wird das Angebot entfernt, geht die lokale Kopie mit (**R6**)");
+}
+
+// ── 11) Von Hand hergeben und alles räumen ────────────────────────────────
+await reset(reader);
+{
+  await putVaultEntry({
+    spaceId: SPACE, entryId: ENTRY, cipher: CIPHER, keyId: entryKey.keyId,
+    contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+    sizeBytes: KLARTEXT.byteLength,
+  });
+  await putVaultEntry({
+    spaceId: SPACE, entryId: "dl-bound-2", cipher: CIPHER, keyId: entryKey.keyId,
+    contentHash: HASH, fileName: "zweites.bin", mimeType: "application/octet-stream",
+    sizeBytes: KLARTEXT.byteLength,
+  });
+  const list = await listVaultEntries(SPACE);
+  ok(list.length === 2, "die Liste zeigt beide Einträge dieses Hauses");
+  ok(list.every((e) => !("blob" in e)), "und zieht dabei keine Bytes in den Speicher");
+  await dropVaultEntry(SPACE, ENTRY);
+  ok((await listVaultEntries(SPACE)).length === 1, "Vom-Gerät-nehmen räumt genau einen");
+  ok((await clearOwnVault()) === 1, "und der Profil-Griff den Rest");
+  ok((await listVaultEntries()).length === 0, "danach liegt nichts mehr da");
+}
+
+console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
+process.exit(failed === 0 ? 0 : 1);

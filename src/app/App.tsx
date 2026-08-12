@@ -65,7 +65,7 @@ import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
   loadContacts, removeContact, initContactSync, saveContact, blockContact,
 } from "@/app/auth/contacts";
-import { isAppLockActive } from "@/app/auth/app-lock";
+import { isAppLockActive, setAppLockedNow } from "@/app/auth/app-lock";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
 import { ContactShareDialog } from "@/app/components/ContactShareDialog";
@@ -2937,6 +2937,12 @@ export default function App() {
   // 574d Schalter 3: Auto-Sperre nach Inaktivität / im Hintergrund. Greift nur,
   // wenn eine App-Sperre (PIN/Biometrie) aktiv ist — rein lokal, kein Server.
   useAutoLock({ locked: appLocked, onLock: () => setAppLocked(true) });
+
+  // 1081b: den Sperr-Zustand den Modulen zugänglich machen. Der Sperr-Schirm
+  // legt sich nur DARÜBER — was hinter ihm im Speicher offen steht, bliebe sonst
+  // offen. Wer an **S16** hängt (geöffnete gebundene Inhalte), hört hier zu und
+  // lässt beim Zugehen fallen.
+  useEffect(() => { setAppLockedNow(appLocked); }, [appLocked]);
 
   // 574e Schalter 1: Sicherheits-Gate gegen Geräteverlust. Reversible Sperre,
   // getrennt von der PIN/Biometrie-App-Sperre — sie hebt sich von selbst, sobald
