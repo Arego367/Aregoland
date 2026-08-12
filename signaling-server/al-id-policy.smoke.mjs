@@ -42,6 +42,8 @@
 //      aber nur bei einem Eintrag, der wirklich tauscht.
 //  15. Der Vorrat hat bei der Haus-Adresse einen eigenen, engsten Topf (1100l):
 //      gesperrt ist nur der Slug, der genau dieses eine Wort ist.
+//  16. Die Notfall-Namen greifen in ALLEN 27 UI-Sprachen (1100g) — je eine
+//      Probe, als Teilstück, und für keine davon hilft ein Freibrief.
 //
 // Lauf: node signaling-server/al-id-policy.smoke.mjs
 
@@ -51,7 +53,7 @@ import { tmpdir } from 'os';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  canonAlId, alIdCanonSql, alIdCore, alIdWordBlock, compileAlIdPattern,
+  canonAlId, alIdCanonSql, alIdCore, alIdWordBlock, compileAlIdPattern, alIdEmergencyReserved,
   AL_ID_BLOCKED_PATTERNS, AL_ID_RESERVED_PATTERNS,
 } from './al-id-policy.js';
 
@@ -569,6 +571,47 @@ try {
     // Als AL-ID gilt für dasselbe Wort weiter der exakte Treffer.
     assertEq(kopie.modul.alIdWordBlock('AL-MUSIK'), 'reserved', '15 als AL-ID ist das Wort freigehalten');
     assertEq(kopie.modul.alIdWordBlock('AL-MUSIKER'), null, '15 und AL-MUSIKER bleibt frei');
+  }
+
+  // ── 16) Die Notfall-Namen greifen in allen 27 UI-Sprachen (1100g). ───────
+  //
+  // R3 („Die Notfall-Hilfe ist unantastbar") schützte bis 1100g nur
+  // Deutschsprachige: auf der Liste standen `HILFE`, `HELP`, `NOTRUF`,
+  // `NOTFALL`, `POLIZEI`. Ein niederländisches Kind vertraut `AL-POLITIE`
+  // genauso. Diese Prüfung hält fest, dass jede der 27 Sprachen wirklich
+  // vertreten ist — eine Liste, aus der beim nächsten Anfassen eine Sprache
+  // herausfällt, soll rot werden und nicht still weiterlaufen.
+  //
+  // Je Sprache ein Wort, das es dort wirklich gibt; geprüft wird als AL-ID,
+  // also genau so, wie ein Kind sie läse.
+  {
+    const proben = {
+      ar: 'AL-SHURTA', bg: 'AL-POLITSIYA', cs: 'AL-POLICIE', da: 'AL-POLITI',
+      de: 'AL-POLIZEI', el: 'AL-ASTYNOMIA', en: 'AL-POLICE', es: 'AL-POLICIA',
+      et: 'AL-POLITSEI', fi: 'AL-POLIISI', fr: 'AL-GENDARMERIE', hr: 'AL-POLICIJA',
+      hu: 'AL-RENDORSEG', it: 'AL-CARABINIERI', lt: 'AL-UGNIAGESIAI', lv: 'AL-UGUNSDZESEJI',
+      mt: 'AL-PULIZIJA', nl: 'AL-POLITIE', no: 'AL-BRANNVESEN', pl: 'AL-POLICJA',
+      pt: 'AL-BOMBEIROS', ro: 'AL-AMBULANTA', ru: 'AL-SKORAYA', sk: 'AL-ZACHRANKA',
+      sl: 'AL-GASILCI', sv: 'AL-POLISEN', uk: 'AL-SHVYDKA',
+    };
+    const sprachen = readdirSync(resolve(__dirname, '..', 'src', 'i18n', 'locales'))
+      .filter((f) => f.endsWith('.json')).map((f) => f.replace(/\.json$/, ''));
+    assertEq(sprachen.length, 27, '16 es sind 27 UI-Sprachen');
+    const fehlen = sprachen.filter((s) => !proben[s]);
+    assertEq(fehlen.length, 0, `16 für jede eine Probe (fehlen: ${fehlen.join(', ') || '—'})`);
+    for (const [sprache, id] of Object.entries(proben)) {
+      assertEq(alIdWordBlock(id), 'reserved', `16 ${sprache}: ${id}`);
+    }
+    // Und sie greifen als TEILSTÜCK — genau darum stehen sie breit da: ein Kind
+    // liest `AL-KINDERPOLITIE` als Polizei, nicht als Fantasienamen.
+    for (const id of ['AL-KINDERPOLITIE', 'AL-MEINPOLICJA', 'AL-AMBULANZWAGEN', 'AL-H-NOTRUFZENTRALE']) {
+      assertEq(alIdWordBlock(id), 'reserved', `16 als Teilstück: ${id}`);
+    }
+    // Ein Freibrief hebt sie NICHT auf (R3/G1) — dieselbe Antwort in jeder
+    // Sprache, nicht nur bei den fünf deutschen von früher.
+    for (const id of ['AL-POLITIE', 'AL-BOMBEIROS', 'AL-SKORAYA', 'AL-VOITHEIA']) {
+      assertEq(!!alIdEmergencyReserved(id), true, `16 unantastbar für einen Freibrief: ${id}`);
+    }
   }
 
   console.log('\nALL PASS');

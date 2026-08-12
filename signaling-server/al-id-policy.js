@@ -446,6 +446,238 @@ export const AL_ID_RESERVED_ENTRIES = [
   { w: '*NOTRUF*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
   { w: '*NOTFALL*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
   { w: '*POLIZEI*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+
+  // ══ 1100g — Block 1: WIR SELBST ═══════════════════════════════════════════
+  //
+  // Namen, unter denen sich jemand als Aregoland ausgeben könnte. Deutsch und
+  // Englisch, nicht in 27 Sprachen: das sind unsere eigenen Wörter, und wer uns
+  // schreiben will, tut es auf einem dieser beiden Wege. Alle ohne
+  // `impersonates` — ein Verein trägt „service", „kontakt" oder „sicherheit"
+  // ganz gewöhnlich im Namen, und die Haus-Adresse soll ihm nicht wegen eines
+  // Allerweltsworts verschlossen sein (der Maßstab steht bei slugWordBlock).
+  { w: '*MODERATION*',   swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*MODERATOR*',    swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*SICHERHEIT*',   swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*SECURITY*',     swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*DATENSCHUTZ*',  swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*IMPRESSUM*',    swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*KUNDENDIENST*', swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*SERVICE*',      swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*HOTLINE*',      swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*OFFICIAL*',     swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*VERIFIZIERT*',  swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*VERIFIED*',     swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*WARTUNG*',      swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*KONTAKT*',      swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+
+  // ══ 1100g — Block 2: NOTFALL UND HILFE, in allen 27 UI-Sprachen ═══════════
+  //
+  // R3 („Die Notfall-Hilfe ist unantastbar"). Ein niederländisches Kind vertraut
+  // `AL-POLITIE` genauso wie ein deutsches `AL-POLIZEI` — ohne die
+  // Sprachfassungen schützte R3 nur Deutschsprachige. Nicht-lateinische Schriften
+  // sind umschrieben, wie in der Schimpfwort-Liste (eine AL-ID kennt nur A–Z und
+  // 0–9).
+  //
+  // ZWEI SORTEN, und der Unterschied ist die Marke `impersonates`:
+  //   * NOTDIENSTE (Polizei, Feuerwehr, Rettung, Notruf) tragen sie: wer den
+  //     Namen führt, sieht aus wie eine Notfall-Stelle, egal was drumherum steht.
+  //   * Allgemeine HILFE-Wörter (`HILFE`, `POMOC`, `AIUTO`) tragen sie NICHT:
+  //     `nachbarschaftshilfe` und `lebenshilfe-nord` sind genau die Häuser, für
+  //     die es Aregoland gibt.
+  //
+  // Ein Wort steht nur EINMAL da, auch wenn mehrere Sprachen es teilen — die
+  // Sprachen stehen dann im Kommentar. Wo mehrere Sprachen denselben Stamm
+  // haben, deckt ein Stamm-Muster sie alle ab (`*AMBULAN*`); wo die Formen
+  // auseinandergehen, steht jede für sich, statt sie zu einem kurzen Stamm zu
+  // verkürzen, der Harmloses mitnimmt (`*POLIC*` hätte `POLICY` erwischt).
+  //
+  // ── Bewusste MITNAHMEN ────────────────────────────────────────────────────
+  //
+  // Smoke-Prüfung 11 (kein Muster ist ein normales Wort unserer 27 Sprachen)
+  // gilt für Liste 2 nicht — die besteht sonst aus unseren eigenen Namen, und
+  // die stehen naturgemäß in jeder Oberfläche. Diese vier sind aber KEINE
+  // eigenen Namen, sondern Fremdwörter mit echter Nachbarschaft. Sie bleiben
+  // trotzdem, weil R3 von außen bindend ist (G1) — aber sie stehen hier
+  // ausdrücklich da, damit niemand sie später für einen Fehlgriff hält:
+  //
+  //   POLITI  — trifft „Politik/politisch/political/politique/politica" in
+  //             dreizehn Sprachen. Es ist zugleich das dänische und norwegische
+  //             Wort für Polizei und steckt in nl POLITIE und ro POLITIA. Die
+  //             Definitivform `POLITIET` hätte weniger mitgenommen, aber auch
+  //             das blanke `AL-POLITI` durchgelassen — und genau das ist der
+  //             Name, dem ein Kind glaubt.
+  //   GERICHT — steckt in „eingerichtet" (de) und „ingericht" (nl).
+  //   SALVARE — ist rumänisch „Rettung" und zugleich italienisch „speichern".
+  //   EUDI    — steckt in französisch „jeudi" (Donnerstag).
+  //
+  // Was daran NICHT hängt: eine schon vergebene AL-ID mit einem dieser Wörter
+  // wird getauscht. Heute trägt keine eine (Prüfung 10 deckt den Zähler-Bereich
+  // ab, und ausgesucht hat sich so etwas niemand); künftig wird ein Wunsch
+  // darauf abgelehnt, und das ist der kleine Ärger, den die Card benennt.
+
+  // ── Polizei ───────────────────────────────────────────────────────────────
+  { w: '*POLICE*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // en, fr
+  { w: '*POLICIA*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // es, pt, sk
+  { w: '*POLIZIA*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // it
+  { w: '*POLICIE*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // cs
+  { w: '*POLICJA*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // pl
+  { w: '*POLICIJA*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // sl, hr, lt, lv
+  { w: '*POLITI*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // da, no; fängt auch nl POLITIE und ro POLITIA
+  { w: '*POLISEN*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // sv (bestimmte Form; „polis" allein läge in METROPOLIS)
+  { w: '*POLIISI*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // fi
+  { w: '*POLITSEI*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // et
+  { w: '*POLITSIYA*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // bg, ru, uk (umgeschrieben)
+  { w: '*PULIZIJA*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // mt
+  { w: '*RENDORSEG*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // hu
+  { w: '*ASTYNOMIA*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // el (umgeschrieben)
+  { w: '*SHURTA*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // ar (umgeschrieben)
+  { w: '*GENDARMERIE*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // fr
+  { w: '*CARABINIERI*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // it
+
+  // ── Feuerwehr ─────────────────────────────────────────────────────────────
+  { w: '*FEUERWEHR*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // de
+  { w: '*FIREBRIGADE*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // en
+  { w: '*POMPIER*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // fr, it, ro, mt (fängt POMPIERS/POMPIERI)
+  { w: '*BOMBERO*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // es
+  { w: '*BOMBEIRO*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // pt
+  { w: '*BRANDWEER*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // nl
+  { w: '*BRANDVAESEN*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // da
+  { w: '*BRANNVESEN*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // no
+  { w: '*BRANDKAR*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // sv
+  { w: '*PALOKUNTA*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // fi
+  { w: '*PAASTEAMET*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // et
+  { w: '*HASICI*',      swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // cs, sk
+  { w: '*STRAZPOZARNA*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // pl
+  { w: '*GASILCI*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // sl
+  { w: '*VATROGASCI*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // hr
+  { w: '*TUZOLTOSAG*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // hu
+  { w: '*UGNIAGESIAI*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // lt
+  { w: '*UGUNSDZESEJI*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // lv
+  { w: '*POZHARNA*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // bg, ru (umgeschrieben)
+  { w: '*POZHEZHNA*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // uk (umgeschrieben)
+  { w: '*PYROSVESTIKI*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // el (umgeschrieben)
+
+  // ── Rettung, Krankenwagen, Notarzt ────────────────────────────────────────
+  { w: '*AMBULAN*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // ein Stamm für en/da/nl AMBULANCE, de AMBULANZ, it/mt AMBULANZA, sv AMBULANS, no AMBULANSE, fi AMBULANSSI, ro AMBULANTA, es/pt AMBULANCIA
+  { w: '*RETTUNG*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // de
+  { w: '*NOTARZT*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // de
+  { w: '*KRANKENWAGEN*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // de
+  { w: '*RESCUE*',      swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // en
+  { w: '*SECOURS*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // fr
+  { w: '*SOCCORSO*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // it
+  { w: '*SOCORRO*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // pt
+  { w: '*SALVARE*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // ro
+  { w: '*ZACHRANKA*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // cs, sk
+  { w: '*POGOTOWIE*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // pl
+  { w: '*RESEVALCI*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // sl
+  { w: '*HITNAPOMOC*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // hr
+  { w: '*MENTOK*',      swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // hu
+  { w: '*REDNING*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // da, no
+  { w: '*RADDNING*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // sv
+  { w: '*PELASTUS*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // fi
+  { w: '*KIIRABI*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // et
+  { w: '*GREITOJI*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // lt
+  { w: '*GLABSANA*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // lv
+  { w: '*SPESHNA*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // bg (umgeschrieben)
+  { w: '*SKORAYA*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // ru (umgeschrieben)
+  { w: '*SHVYDKA*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // uk (umgeschrieben)
+  { w: '*ASTHENOFORO*', swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // el (umgeschrieben)
+  { w: '*ISAAF*',       swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // ar (umgeschrieben)
+
+  // ── Notruf / Notfall ──────────────────────────────────────────────────────
+  { w: '*EMERGENC*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // ein Stamm für en EMERGENCY, es/pt EMERGENCIA
+  { w: '*EMERGENZA*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // it
+  { w: '*URGENC*',      swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // fr URGENCE, ro URGENTA (URGENT- fällt darunter)
+  { w: '*NOODNUMMER*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // nl
+  { w: '*NODNUMMER*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // sv, no, da
+  { w: '*HATANUMERO*',  swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // fi
+  { w: '*ALARMOWY*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // pl
+  { w: '*RATUNEK*',     swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // pl
+
+  // ── Allgemeine Hilfe — OHNE `impersonates` (Vereinsnamen tragen das) ──────
+  { w: '*AYUDA*',    swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // es
+  { w: '*AIUTO*',    swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // it
+  { w: '*AJUDA*',    swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // pt
+  { w: '*AJUTOR*',   swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // ro
+  { w: '*POMOC*',    swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // cs, sk, pl, sl, hr
+  { w: '*POMOSHT*',  swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // bg (umgeschrieben)
+  { w: '*POMOSHCH*', swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // ru (umgeschrieben)
+  { w: '*DOPOMOHA*', swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // uk (umgeschrieben)
+  { w: '*HJAELP*',   swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // da
+  { w: '*HJELP*',    swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // no
+  { w: '*HJALP*',    swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // sv
+  { w: '*HULPLIJN*', swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // nl (nicht `HULP` allein: das steckt im deutschen „Schulplan")
+  { w: '*SEGITSEG*', swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // hu
+  { w: '*PAGALBA*',  swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // lt
+  { w: '*PALIDZIBA*', swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // lv
+  { w: '*HADAABI*',  swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // et
+  { w: '*VOITHEIA*', swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // el (umgeschrieben)
+  { w: '*GHAJNUNA*', swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // mt
+  { w: '*MUSAADA*',  swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' }, // ar (umgeschrieben)
+
+  // ── Kinder- und Seelsorge-Stellen (deutsch, Anlassfall Kinderschutz) ──────
+  { w: '*SEELSORGE*',    swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: '*KUMMERKASTEN*', swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: '*JUGENDAMT*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: '*KINDERSCHUTZ*', swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+
+  // ══ 1100g — Block 3: AMT UND AUTORITÄT ════════════════════════════════════
+  //
+  // Alle mit `impersonates`: wer den Namen führt, sieht aus wie eine Behörde,
+  // egal was drumherum steht. Anders als Block 2 sind das keine R3-Namen — ein
+  // Freibrief (1099c) kann hier also greifen, wenn ein Träger nachweist, dass
+  // der Name wirklich seiner ist.
+  //
+  // Nicht in jeder Sprache steht jedes Wort: wo ich das übliche Wort nicht
+  // sicher wusste, steht keines — lieber eine Lücke, die jemand später füllt,
+  // als ein erfundenes Wort, das einem Menschen seine AL-ID nimmt.
+  { w: '*BEHOERDE*',     swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // de
+  { w: '*MINISTERIUM*',  swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // de
+  { w: '*MINISTER*',     swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // ein Stamm für en MINISTRY→MINISTER, fr MINISTERE, es/pt MINISTERIO, nl MINISTERIE, it MINISTERO, ro MINISTER, fi MINISTERIO, lt MINISTERIJA, cs/sk/bg/ru/uk MINISTERSTVO
+  { w: '*MINISZTERIUM*', swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // hu
+  { w: '*MINISTRSTVO*',  swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // sl
+  { w: '*MINISTARSTVO*', swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // hr
+  { w: '*MINISTRIJA*',   swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // lv
+  { w: '*MINISTEERIUM*', swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // et
+  { w: '*YPOURGEIO*',    swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // el (umgeschrieben)
+  { w: '*FINANZAMT*',    swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // de
+  { w: '*BUNDESTAG*',    swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // de
+  { w: '*BUNDESWEHR*',   swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // de
+  { w: '*REGIERUNG*',    swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // de
+  { w: '*GERICHT*',      swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // de
+  { w: '*STAATSANWALT*', swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // de
+  { w: '*GOVERNMENT*',   swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // en
+  { w: '*PARLIAMENT*',   swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // en
+  { w: '*GOUVERNEMENT*', swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // fr
+  { w: '*PREFECTURE*',   swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // fr
+  { w: '*GOBIERNO*',     swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // es
+  { w: '*GOVERNO*',      swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // it, pt
+  { w: '*OVERHEID*',     swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // nl
+  { w: '*RECHTBANK*',    swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // nl
+  { w: '*BELASTINGDIENST*', swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // nl
+  { w: '*REGERING*',     swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // sv, da, no, nl
+  { w: '*DOMSTOL*',      swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // sv, da, no
+  { w: '*SKATTEVERKET*', swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // sv
+  { w: '*HALLITUS*',     swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // fi
+  { w: '*VALITSUS*',     swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // et
+  { w: '*MAKSUAMET*',    swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // et
+  { w: '*VYRIAUSYBE*',   swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // lt
+  { w: '*TEISMAS*',      swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // lt
+  { w: '*VALDIBA*',      swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // lv
+  { w: '*KORMANY*',      swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // hu
+  { w: '*BIROSAG*',      swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // hu
+  { w: '*MINISTERSTWO*', swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // pl
+  { w: '*PROKURATURA*',  swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // pl, cs, sk, bg, ru, uk
+  { w: '*PRAVITELSTVO*', swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // bg, ru (umgeschrieben)
+  { w: '*URYAD*',        swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // uk (umgeschrieben)
+  { w: '*KYVERNISI*',    swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // el (umgeschrieben)
+  { w: '*DIKASTIRIO*',   swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // el (umgeschrieben)
+  { w: '*TRIBUNAL*',     swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // fr, es, pt, ro; fängt auch it TRIBUNALE
+  { w: '*GUVERN*',       swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // ro
+  { w: '*SODISCE*',      swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // sl
+  { w: '*GVERN*',        swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // mt
+  { w: '*HUKUMA*',       swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // ar (umgeschrieben)
+  { w: '*EUDI*',         swaps: true, impersonates: true, note: 'steht für die europäische Brieftasche, an der unsere Altersprüfung hängt — dahinter darf keine beliebige Person stecken' },
 ];
 
 // Nur die Muster — wie bei Liste 1 abgeleitet, nicht zweitgeführt.
