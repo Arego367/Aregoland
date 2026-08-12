@@ -22,6 +22,7 @@ import { Clock, ListChecks, Check } from "lucide-react";
 import { FullScreenDialog } from "./ui/AppDialog";
 import AddEntryButton from "./AddEntryButton";
 import { expandRecurrence } from "@/app/lib/rrule";
+import { occursOn } from "@/app/lib/event-span";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import type { CalendarEvent, Task, TaskList } from "@/app/types";
 
@@ -143,6 +144,10 @@ const ROW_CLASS =
 /** Ein Termin plus das für die Einordnung maßgebliche Datum (Serien am
  *  nächsten Vorkommen ≥ heute, sonst am letzten vergangenen). */
 function eventAnchorDate(ev: CalendarEvent, today: string): string {
+  // Mehrtägig und gerade laufend (5.4.4): der Termin gehört nach vorn, nicht
+  // unter „vergangen" — sein erster Tag liegt zwar hinter uns, er läuft aber
+  // noch. Als Anker zählt dann der heutige Tag.
+  if (occursOn(ev, today)) return today;
   if (!ev.rrule) return ev.date;
   for (const span of NEXT_OCCURRENCE_HORIZON_DAYS) {
     const upcoming = expandRecurrence(ev.date, ev.rrule, today, shiftDays(today, span), ev.exdates);

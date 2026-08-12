@@ -38,6 +38,7 @@ import {
   hasSpan,
   fromMinutes,
   MAX_SPAN_DAYS,
+  expandEventDisplay,
 } from "../src/app/lib/event-span.ts";
 
 let failed = 0;
@@ -406,6 +407,54 @@ eq(win(eventSegments(rueckwaerts)), ["2026-08-05 09:00-10:00"], "End-Datum vor S
 const ohneZeit = { ...base, date: "2026-08-03", startTime: "", duration: "1h" };
 eq(win(eventSegments(ohneZeit)), ["2026-08-03 00:00-01:00"], "leere Uhrzeit zählt als 00:00");
 ok(eventSegments({ ...base, date: "2026-08-03", endDate: "2036-08-03", startTime: "09:00", duration: "1h" }).length <= MAX_SPAN_DAYS, "absurd lange Spanne bleibt gekappt");
+
+// ── 6. Anzeige-Kopien (segmentToDisplayEvent / expandEventDisplay) ──────────
+console.log("\n── Anzeige-Kopien ──");
+
+// Die Ansichten rechnen Position und Höhe aus date/startTime/duration. Jedes
+// Tages-Stück muss darum genau diese drei Felder tragen — sonst liegt ein
+// mehrtägiger Termin an Tag 2 an der falschen Stelle im Raster.
+const dispWin = (evs) => evs.map((e) => `${e.date} ${e.startTime} ${e.duration}${e.customDurationMinutes ? `/${e.customDurationMinutes}` : ""}`);
+
+eq(
+  dispWin(expandEventDisplay(schulung, "2026-08-01", "2026-08-31")),
+  ["2026-08-03 09:00 custom/480", "2026-08-04 09:00 custom/480", "2026-08-05 09:00 custom/480"],
+  "Spanne: jeder Tag trägt sein eigenes Fenster",
+);
+eq(
+  dispWin(expandEventDisplay(nachtSpanne, "2026-08-01", "2026-08-31")),
+  [
+    "2026-08-03 20:00 custom/240",
+    "2026-08-04 00:00 custom/360",
+    "2026-08-04 20:00 custom/240",
+    "2026-08-05 00:00 custom/360",
+  ],
+  "über Mitternacht: Abend-Stück und Morgen-Stück tragen ihre echte Länge",
+);
+ok(
+  expandEventDisplay(urlaub, "2026-08-01", "2026-08-31").every((e) => e.duration === "allday"),
+  "Ganztag-Spanne bleibt in jeder Kopie ganztägig",
+);
+
+// Ein gewöhnlicher Ein-Tages-Termin darf NICHT kopiert werden: Bestands-Pfade
+// vergleichen Termine über die Objekt-Gleichheit.
+const displayed = expandEventDisplay(einTag, "2026-08-01", "2026-08-31");
+ok(displayed.length === 1 && displayed[0] === einTag, "eintägiger Termin kommt unverändert zurück (dasselbe Objekt)");
+ok(displayed[0].segment === undefined, "eintägiger Termin trägt keine Stück-Angabe");
+
+// Die Kennung bleibt die des echten Termins — Antippen/Bearbeiten/Löschen
+// treffen die ganze Spanne, nicht „diesen einen Tag".
+ok(
+  expandEventDisplay(schulung, "2026-08-01", "2026-08-31").every((e) => e.id === schulung.id),
+  "alle Stücke tragen die Kennung des echten Termins",
+);
+// Randlage für durchgehende Balken (Ganztags-Zeile).
+const urlaubDisp = expandEventDisplay(urlaub, "2026-08-01", "2026-08-31");
+eq(
+  urlaubDisp.map((e) => `${e.segment.startsHere ? "|" : "-"}${e.segment.endsHere ? "|" : "-"}`),
+  ["|-", "--", "-|"],
+  "Ganztag-Spanne: Anfang links, Ende rechts, Mitte offen",
+);
 
 // ── Ergebnis ─────────────────────────────────────────────────────────────────
 console.log("");

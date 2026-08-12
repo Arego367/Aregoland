@@ -15,7 +15,7 @@ import {
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, CalendarCheck, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, CalendarCheck, CalendarRange, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
@@ -52,7 +52,7 @@ import {
   visibleYearRange,
   yearsForRows,
 } from "@/app/lib/calendar-grid";
-import { shiftDate, daysBetween, resolveSpan, eventSegments, fromMinutes, MINUTES_PER_DAY } from "@/app/lib/event-span";
+import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments, expandEventDisplay, segmentToDisplayEvent, hasSpan, fromMinutes, MINUTES_PER_DAY, type DisplayEvent, type SpanInput } from "@/app/lib/event-span";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
 import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
@@ -376,6 +376,37 @@ function dayWindowMinutes(start: string, end: string): number {
 function dayWindowEndTime(start: string, minutes: number): string {
   const total = toMinutes(start) + Math.max(0, minutes);
   return fromMinutes(total > MINUTES_PER_DAY ? total - MINUTES_PER_DAY : total);
+}
+
+/** „3. August" — Tag und Monatsname aus einem YYYY-MM-DD. */
+function formatDayMonth(dateStr: string, months: string[]): string {
+  const d = parseDate(dateStr);
+  return `${d.getDate()}. ${months[d.getMonth()] ?? ''}`.trim();
+}
+
+/**
+ * Der eine Satz, der eine Spanne (5.4.4) in Worte fasst — im Termin-Formular
+ * unter den vier Feldern und im Detail-Dialog. Eintägig ohne Mitternachts-
+ * Überlauf: kein Satz, dann gibt es nichts zu erklären.
+ */
+function spanHintText(
+  input: SpanInput,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string | null {
+  const span = resolveSpan(input);
+  const from = fromMinutes(span.startMin);
+  const to = fromMinutes(span.endMin);
+  if (span.dayCount > 1) {
+    if (span.allDay) return t('calendar.spanAllDayHint', { days: span.dayCount });
+    if (span.continuous) return t('calendar.spanContinuousHint', { days: span.dayCount, from, to });
+    if (span.overnight) return t('calendar.spanOvernightHint', { days: span.dayCount - 1, from, to });
+    return t('calendar.spanDailyHint', { days: span.dayCount, from, to });
+  }
+  // Ein Tag, aber das Fenster endet nach Mitternacht (Nachtschicht).
+  if (span.overnight || (span.continuous && !span.allDay && span.endMin <= span.startMin)) {
+    return t('calendar.overnightHint', { to });
+  }
+  return null;
 }
 
 /** Termin-/Aufgaben-Farbe → Klassen eines Palette-Tons (0.1.42). Nimmt sowohl
@@ -1558,19 +1589,28 @@ export default function CalendarScreen({
   }, [selectedDate, view, daysAnchor, daysConfig]);
 
   const eventsMap = useMemo(() => {
-    const m = new Map<string, CalendarEvent[]>();
+    const m = new Map<string, DisplayEvent[]>();
+    // Wiederholung UND Spanne in einem Durchgang (5.4.4): ein mehrtägiger
+    // Termin liefert je Tag ein Stück, ein Fenster über Mitternacht auch am
+    // Folgetag. Jedes Stück ist eine Anzeige-Kopie mit eigener Uhrzeit/Dauer —
+    // die `id` bleibt die des echten Termins, Antippen trifft die ganze Spanne.
     for (const ev of events) {
-      if (ev.rrule) {
-        const dates = expandRecurrence(ev.date, ev.rrule, expansionRange.start, expansionRange.end, ev.exdates);
-        for (const ds of dates) {
-          const list = m.get(ds) ?? [];
-          list.push({ ...ev, date: ds });
-          m.set(ds, list);
+      const segs = expandEventSegments(ev, expansionRange.start, expansionRange.end);
+      if (segs.length === 0) {
+        // Nichts im sichtbaren Bereich. Einmal-Termine liegen trotzdem an ihrem
+        // Tag in der Karte — so war es immer, und Abfragen jenseits des
+        // Bereichs (z.B. im Alltag-Tab) verlassen sich darauf.
+        if (!ev.rrule) {
+          const list = m.get(ev.date) ?? [];
+          list.push(ev);
+          m.set(ev.date, list);
         }
-      } else {
-        const list = m.get(ev.date) ?? [];
-        list.push(ev);
-        m.set(ev.date, list);
+        continue;
+      }
+      for (const seg of segs) {
+        const list = m.get(seg.date) ?? [];
+        list.push(segmentToDisplayEvent(ev, seg));
+        m.set(seg.date, list);
       }
     }
     // Merge visible space events (space-…) + subscribed community calendars
@@ -1628,14 +1668,13 @@ export default function CalendarScreen({
     const rangeStart = sorted[0];
     const rangeEnd = sorted[sorted.length - 1];
     const out: CalendarEvent[] = [];
-    // Eigene Events — wiederkehrende auf die Kandidaten-Tage auffächern.
+    // Eigene Events — wiederkehrende UND mehrtägige (5.4.4) auf die
+    // Kandidaten-Tage auffächern. Ohne die Spanne bliebe ein Vorschlag mitten
+    // in einer dreitägigen Schulung unbeanstandet, weil dort nur der erste Tag
+    // als belegt gälte.
     for (const ev of events) {
-      if (ev.rrule) {
-        for (const ds of expandRecurrence(ev.date, ev.rrule, rangeStart, rangeEnd, ev.exdates)) {
-          if (candidateDates.has(ds)) out.push({ ...ev, date: ds });
-        }
-      } else if (candidateDates.has(ev.date)) {
-        out.push(ev);
+      for (const disp of expandEventDisplay(ev, rangeStart, rangeEnd)) {
+        if (candidateDates.has(disp.date)) out.push(disp);
       }
     }
     // Sichtbare Raum-/Abo-Events — auf die Kandidaten-Tage beschränkt.
@@ -3873,8 +3912,24 @@ export default function CalendarScreen({
  *  aufsteigend nach `startTime`; Allday zuletzt in ihrer stabilen Einfüge-
  *  reihenfolge — hält das bewusste „Done-/Room-Tasks hinter den echten Terminen"
  *  aus dem eventsMap-Merge (siehe dort) erhalten. Kopiert, mutiert eventsMap nicht. */
-function sortMonthCellEvents(evs: CalendarEvent[]): CalendarEvent[] {
-  return [...evs].sort((a, b) => {
+/**
+ * React-Schlüssel einer Anzeige-Kopie (5.4.4). Ein Termin über Mitternacht
+ * liegt an einem Tag mit ZWEI Stücken (00–06 und 20–24) — beide tragen dieselbe
+ * Termin-Kennung, brauchen aber eigene Schlüssel.
+ */
+function displayKey(ev: DisplayEvent): string {
+  return ev.segment ? `${ev.id}@${ev.segment.date}#${ev.segment.startMin}` : ev.id;
+}
+
+/** Ein Eintrag je Termin und Tag — für Ansichten, die nur den Titel zeigen.
+ *  Zwei Zeilen „Nachtschicht" am selben Tag wären dort nur Lärm. */
+function oncePerEvent(evs: DisplayEvent[]): DisplayEvent[] {
+  const seen = new Set<string>();
+  return evs.filter((ev) => (seen.has(ev.id) ? false : (seen.add(ev.id), true)));
+}
+
+function sortMonthCellEvents(evs: DisplayEvent[]): DisplayEvent[] {
+  return oncePerEvent([...evs]).sort((a, b) => {
     const aAll = a.duration === 'allday';
     const bAll = b.duration === 'allday';
     if (aAll !== bAll) return aAll ? 1 : -1;
@@ -3897,7 +3952,7 @@ function MonthView({
   date, todayStr, eventsMap, birthdaysMap, onSelectDate, onSelectBirthday,
 }: {
   date: Date; todayStr: string;
-  eventsMap: Map<string, CalendarEvent[]>;
+  eventsMap: Map<string, DisplayEvent[]>;
   birthdaysMap: Map<string, CalendarBirthday[]>;
   onSelectDate: (d: Date) => void;
   onSelectBirthday: (bd: CalendarBirthday) => void;
@@ -3993,7 +4048,7 @@ function MonthView({
                     const childName = childParsed ? getChildDisplayName(childParsed.childId) : null;
                     return (
                       <div
-                        key={ev.id}
+                        key={displayKey(ev)}
                         className={`${colorBgClass(ev.color)} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-fg flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
                        
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
@@ -4069,7 +4124,7 @@ function DaysView({
   anchor: Date | null;
   config: DaysConfig;
   todayStr: string;
-  eventsMap: Map<string, CalendarEvent[]>;
+  eventsMap: Map<string, DisplayEvent[]>;
   birthdaysMap: Map<string, CalendarBirthday[]>;
   onSelectEvent: (ev: CalendarEvent) => void;
   onSelectBirthday: (bd: CalendarBirthday) => void;
@@ -4185,9 +4240,13 @@ function DaysView({
                     const childName = childParsed ? getChildDisplayName(childParsed.childId) : null;
                     return (
                       <button
-                        key={ev.id}
+                        key={displayKey(ev)}
                         onClick={() => onSelectEvent(ev)}
-                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-fg truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""}`}
+                        // Mehrtägig ganztägig (5.4.4/5.26): die Pille läuft über
+                        // die Spanne durch — nur an ihrem echten Anfang und Ende
+                        // ist die Kante rund, dazwischen stößt sie an die
+                        // Nachbarspalte an.
+                        className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-fg truncate ${colorBgClass(ev.color)} mb-0.5 flex items-center gap-1 min-w-0 ${isDoneTask ? "opacity-60" : ""} ${ev.segment && !ev.segment.startsHere ? "rounded-s-none" : ""} ${ev.segment && !ev.segment.endsHere ? "rounded-e-none" : ""}`}
                        
                         title={childName ? t('calendar.roomTaskChildTitle', { name: childName, title: ev.title }) : undefined}
                         aria-label={isDoneTask ? t('calendar.doneTaskAria', { title: ev.title }) : undefined}
@@ -4835,27 +4894,10 @@ export function EventFormModal({
    *  zusammen bedeuten. Eintägig ohne Mitternachts-Überlauf → kein Satz. */
   const spanHint = useMemo(() => {
     if (endDateInvalid || !isDateStr(date) || !isDateStr(endDate)) return null;
-    const span = resolveSpan({
-      date,
-      endDate: endDate > date ? endDate : undefined,
-      startTime,
-      duration,
-      customDurationMinutes,
-      spanMode,
-    });
-    const from = fromMinutes(span.startMin);
-    const to = fromMinutes(span.endMin);
-    if (span.dayCount > 1) {
-      if (span.allDay) return t('calendar.spanAllDayHint', { days: span.dayCount });
-      if (span.continuous) return t('calendar.spanContinuousHint', { days: span.dayCount, from, to });
-      if (span.overnight) return t('calendar.spanOvernightHint', { days: span.dayCount - 1, from, to });
-      return t('calendar.spanDailyHint', { days: span.dayCount, from, to });
-    }
-    // Ein Tag, aber das Fenster endet nach Mitternacht (Nachtschicht).
-    if (span.overnight || (span.continuous && !span.allDay && span.endMin <= span.startMin)) {
-      return t('calendar.overnightHint', { to });
-    }
-    return null;
+    return spanHintText(
+      { date, endDate: endDate > date ? endDate : undefined, startTime, duration, customDurationMinutes, spanMode },
+      t,
+    );
   }, [date, endDate, startTime, duration, customDurationMinutes, spanMode, endDateInvalid, t]);
 
   // Pflichtfelder: Titel, Datum, Start-Uhrzeit. Ohne Datum würde der Termin angelegt,
@@ -5673,6 +5715,19 @@ function EventDetailModal({
   const [showConfirm, setShowConfirm] = useState(false);
   const c = getColor(event.color);
   const dateObj = parseDate(displayDateStr);
+  // Spanne (5.4.4): Bei einer Serien-Instanz wandert sie auf das angeklickte
+  // Vorkommen — der angeklickte TAG ist dabei nicht ihr Anfang (er kann mitten
+  // in der Spanne liegen), darum kommt der Anfang aus dem Stück dieses Tages.
+  const instanceStart = expandEventSegments(event, displayDateStr, displayDateStr)[0]?.instanceDate ?? event.date;
+  const span = resolveSpan(event, instanceStart);
+  const spanRangeLabel = span.dayCount > 1
+    ? t(span.continuous ? 'calendar.spanRangeContinuous' : 'calendar.spanRange', {
+        from: formatDayMonth(span.startDate, MONTHS),
+        to: formatDayMonth(span.endDate, MONTHS),
+        days: span.dayCount,
+      })
+    : null;
+  const spanHint = spanHintText(event, t);
 
   return (
     <motion.div
@@ -5710,9 +5765,20 @@ function EventDetailModal({
           <span>
             {event.duration === "allday"
               ? t('calendar.allDay')
-              : `${event.startTime} – ${addMinutesToTime(event.startTime, durationMinutes(event.duration, event.customDurationMinutes))}`}
+              : `${event.startTime} – ${dayWindowEndTime(event.startTime, durationMinutes(event.duration, event.customDurationMinutes))}`}
           </span>
         </div>
+
+        {/* Spanne (5.4.4): über welche Tage der Termin geht und was die
+            Uhrzeiten darin bedeuten. Steht nur da, wenn es etwas zu sagen gibt —
+            ein normaler Ein-Tages-Termin zeigt die Zeile nicht. */}
+        {spanRangeLabel && (
+          <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
+            <CalendarRange size={14} aria-hidden="true" />
+            <span>{spanRangeLabel}</span>
+          </div>
+        )}
+        {spanHint && <p className="text-xs text-fg-muted mb-2">{spanHint}</p>}
 
         {((event.reminders && event.reminders.length > 0) || event.reminder !== "none") && (
           <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">

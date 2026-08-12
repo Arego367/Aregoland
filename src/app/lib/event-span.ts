@@ -350,3 +350,73 @@ export function eventDatesInRange(
 export function occursOn(ev: ExpandInput, date: string): boolean {
   return expandEventSegments(ev, date, date).length > 0;
 }
+
+// ── Anzeige-Kopien ──────────────────────────────────────────────────────────
+// Die Ansichten rechnen Position und Höhe seit jeher aus `date`, `startTime`
+// und `duration`. Statt jede dieser Stellen umzubauen, bekommt jedes Tages-
+// Stück eine Anzeige-Kopie, in der genau diese drei Felder das Stück
+// beschreiben — die Rechnungen stimmen damit unverändert weiter. Die `id`
+// bleibt die des echten Termins: Antippen, Bearbeiten und Löschen treffen
+// immer die ganze Spanne, nie „diesen einen Tag" (anders als bei einer Serie).
+
+/** Ein Termin, wie ihn eine Ansicht an EINEM Tag zeigt. */
+export interface DisplayEvent extends CalendarEvent {
+  /**
+   * Nur an Anzeige-Kopien aus der Spannen-Expansion gesetzt, nie gespeichert.
+   * Trägt den Tag, das Zeitfenster und die Randlage des Stücks.
+   */
+  segment?: DaySegment;
+}
+
+/** Minuten → Dauer-Feld: kanonische Werte behalten ihren Union-Wert. */
+export function durationFromMinutes(mins: number): Pick<CalendarEvent, "duration" | "customDurationMinutes"> {
+  switch (mins) {
+    case 15: return { duration: "15min" };
+    case 30: return { duration: "30min" };
+    case 60: return { duration: "1h" };
+    case 120: return { duration: "2h" };
+    default: return { duration: "custom", customDurationMinutes: mins };
+  }
+}
+
+/**
+ * Anzeige-Kopie für ein Tages-Stück. Beschreibt das Stück selbst schon der
+ * gespeicherte Termin (eintägig, kein Überlauf), kommt der Termin unverändert
+ * zurück — dann bleibt auch die Objekt-Gleichheit erhalten, auf die Bestands-
+ * Pfade sich verlassen.
+ */
+export function segmentToDisplayEvent(ev: CalendarEvent, seg: DaySegment): DisplayEvent {
+  if (seg.allDay) {
+    return seg.date === ev.date && seg.startsHere && seg.endsHere
+      ? ev
+      : { ...ev, date: seg.date, segment: seg };
+  }
+  const mins = seg.endMin - seg.startMin;
+  const unchanged =
+    seg.date === ev.date &&
+    seg.startsHere &&
+    seg.endsHere &&
+    toMinutes(ev.startTime) === seg.startMin &&
+    durationMinutesOf(ev.duration, ev.customDurationMinutes) === mins;
+  if (unchanged) return ev;
+  return {
+    ...ev,
+    date: seg.date,
+    startTime: fromMinutes(seg.startMin),
+    ...durationFromMinutes(mins),
+    segment: seg,
+  };
+}
+
+/**
+ * Alle Anzeige-Kopien eines Termins im Bereich — Wiederholung, Spanne und
+ * ausgefallene Tage in einem Durchgang. Das ist der eine Weg, auf dem eine
+ * Ansicht ihre Termine je Tag bekommt.
+ */
+export function expandEventDisplay(
+  ev: CalendarEvent,
+  rangeStart: string,
+  rangeEnd: string,
+): DisplayEvent[] {
+  return expandEventSegments(ev, rangeStart, rangeEnd).map((seg) => segmentToDisplayEvent(ev, seg));
+}

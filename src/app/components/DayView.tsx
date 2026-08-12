@@ -59,7 +59,7 @@ import type {
   MealPlanEntry,
   Recipe,
 } from "@/app/types";
-import { expandRecurrence } from "@/app/lib/rrule";
+import { expandEventSegments, segmentToDisplayEvent } from "@/app/lib/event-span";
 import {
   loadTasks,
   addTask,
@@ -223,24 +223,19 @@ interface DayEventInstance {
 function getEventsForDay(events: CalendarEvent[], day: string): DayEventInstance[] {
   const out: DayEventInstance[] = [];
   for (const ev of events) {
-    if (ev.rrule) {
-      const dates = expandRecurrence(ev.date, ev.rrule, day, day, ev.exdates);
-      for (const d of dates) {
-        out.push({
-          id: `${ev.id}@${d}`,
-          source: ev,
-          occurrenceDate: d,
-          startTime: ev.startTime,
-          duration: ev.duration,
-        });
-      }
-    } else if (ev.date === day) {
+    // Wiederholung und Spanne (5.4.4) in einem: ein mehrtägiger Termin liegt an
+    // jedem Tag seiner Spanne, ein Fenster über Mitternacht auch am Folgetag.
+    // Mehrere Stücke am selben Tag (20–24 Uhr und 00–06 Uhr) sind zwei Zeilen.
+    for (const seg of expandEventSegments(ev, day, day)) {
+      const disp = segmentToDisplayEvent(ev, seg);
       out.push({
-        id: ev.id,
+        id: seg.date === ev.date && seg.startsHere && seg.endsHere
+          ? ev.id
+          : `${ev.id}@${seg.date}#${seg.startMin}`,
         source: ev,
-        occurrenceDate: ev.date,
-        startTime: ev.startTime,
-        duration: ev.duration,
+        occurrenceDate: seg.date,
+        startTime: disp.startTime,
+        duration: disp.duration,
       });
     }
   }

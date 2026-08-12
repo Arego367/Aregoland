@@ -21,6 +21,7 @@ import {
   isTaskVisible,
 } from '@/app/lib/tasks';
 import { expandRecurrence } from '@/app/lib/rrule';
+import { expandEventDisplay, eventDatesInRange } from '@/app/lib/event-span';
 import {
   getMonthGrid,
   computeRollingDates,
@@ -182,20 +183,18 @@ function eventsForDay(
 ): CalendarEvent[] {
   const out: CalendarEvent[] = [];
   for (const ev of events) {
-    if (ev.rrule) {
-      const dates = expandRecurrence(ev.date, ev.rrule, iso, iso, ev.exdates);
-      if (dates.length === 0) continue;
-    } else if (ev.date !== iso) {
-      continue;
-    }
-    if (hidePastBeforeMin !== null) {
-      const dur = eventDurationMinutes(ev);
-      if (dur !== null) {
-        const endMin = hhmmToMinutes(ev.startTime) + dur;
-        if (endMin <= hidePastBeforeMin) continue; // schon vorbei
+    // Wiederholung und Spanne (5.4.4) in einem: ein mehrtägiger Termin steht an
+    // jedem Tag seiner Spanne im Widget, mit dem Zeitfenster DIESES Tages.
+    for (const disp of expandEventDisplay(ev, iso, iso)) {
+      if (hidePastBeforeMin !== null) {
+        const dur = eventDurationMinutes(disp);
+        if (dur !== null) {
+          const endMin = hhmmToMinutes(disp.startTime) + dur;
+          if (endMin <= hidePastBeforeMin) continue; // schon vorbei
+        }
       }
+      out.push(disp);
     }
-    out.push(ev);
   }
   out.sort((a, b) => {
     if (a.duration === 'allday' && b.duration !== 'allday') return -1;
@@ -387,12 +386,8 @@ export function buildSnapshot(): string {
   const eventTitles = new Map<string, string>();
   if (filter.events) {
     for (const ev of events) {
-      if (ev.rrule) {
-        for (const d of expandRecurrence(ev.date, ev.rrule, monthStart, monthEnd, ev.exdates)) {
-          keepFirst(eventTitles, d, ev.title);
-        }
-      } else if (ev.date >= monthStart && ev.date <= monthEnd) {
-        keepFirst(eventTitles, ev.date, ev.title);
+      for (const d of eventDatesInRange(ev, monthStart, monthEnd)) {
+        keepFirst(eventTitles, d, ev.title);
       }
     }
   }

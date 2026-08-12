@@ -2708,6 +2708,8 @@
     "spanContinuousHint": "Läuft durchgehend über {{days}} Tage — von {{from}} Uhr am ersten Tag bis {{to}} Uhr am letzten, Nächte inklusive.",
     "overnightHint": "Endet um {{to}} Uhr am nächsten Tag.",
     "endDateBeforeStart": "Das Bis-Datum liegt vor dem Datum.",
+    "spanRange": "Mehrtägig: {{from}} bis {{to}} ({{days}} Tage)",
+    "spanRangeContinuous": "Durchgehend: {{from}} bis {{to}} ({{days}} Tage)",
     "reminder": "Erinnerung",
     "color": "Farbe",
     "notePlaceholder": "Notiz (optional)",
