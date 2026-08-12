@@ -2710,6 +2710,8 @@
     "endDateBeforeStart": "Das Bis-Datum liegt vor dem Datum.",
     "spanRange": "Mehrtägig: {{from}} bis {{to}} ({{days}} Tage)",
     "spanRangeContinuous": "Durchgehend: {{from}} bis {{to}} ({{days}} Tage)",
+    "skipDay": "Diesen Tag ausfallen lassen",
+    "restoreDay": "{{date}} wieder aufnehmen",
     "reminder": "Erinnerung",
     "color": "Farbe",
     "notePlaceholder": "Notiz (optional)",

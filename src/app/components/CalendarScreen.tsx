@@ -15,7 +15,7 @@ import {
 } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, CalendarCheck, CalendarRange, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, CalendarCheck, CalendarRange, CalendarX2, RotateCcw, ChevronLeft, ChevronRight, X, Trash2, Edit2, Copy, Clock, CalendarPlus, Search, Repeat, UserPlus, Check, XCircle, HelpCircle, Timer, GripVertical, Settings, ChevronDown, ChevronUp, Tag, Save, BellOff, Bell, Users, Cake, Import, PenLine, EyeOff, ListFilter, Briefcase, Lock, Dumbbell, CheckCircle2, AlertTriangle, ClipboardCheck } from "lucide-react";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
@@ -2418,6 +2418,30 @@ export default function CalendarScreen({
     return () => window.removeEventListener('aregoland-receive-calendar-proposal-response', handler);
   }, []);
 
+  /**
+   * Einen einzelnen Tag einer Spanne (5.4.4) ausfallen lassen oder ihn wieder
+   * aufnehmen. Die Spanne bleibt dabei bestehen — sie wird NICHT in zwei
+   * Termine zerschnitten. Dafür reicht der `exdates`-Topf, den Serien schon
+   * benutzen (5.5.1): die Expansion filtert Tages-Stücke genauso dagegen.
+   */
+  const setDayExcluded = useCallback((id: string, date: string, excluded: boolean) => {
+    setEvents((prev) => {
+      const idx = prev.findIndex((e) => e.id === id);
+      if (idx < 0) return prev;
+      const master = prev[idx];
+      const exdates = excluded
+        ? Array.from(new Set([...(master.exdates ?? []), date])).sort()
+        : (master.exdates ?? []).filter((d) => d !== date);
+      const next = [...prev];
+      next[idx] = stampUpdatedAt({ ...master, exdates: exdates.length > 0 ? exdates : undefined });
+      // Erinnerungen neu planen: der ausgefallene Tag darf nicht mehr wecken,
+      // ein wieder aufgenommener wieder.
+      cancelReminder(id).then(() => scheduleSWReminder(next[idx])).catch(() => {});
+      broadcastEventUpsert(next[idx], 'update');
+      return next;
+    });
+  }, []);
+
   const deleteEvent = useCallback((id: string, opts?: { scope?: RecurrenceScope; instanceDate?: string }) => {
     const scope: RecurrenceScope = opts?.scope ?? 'all';
     if (scope !== 'all' && opts?.instanceDate) {
@@ -3872,6 +3896,17 @@ export default function CalendarScreen({
               setShowForm(true);
             }}
             onDelete={(scope) => deleteEvent(detailEvent.id, scope ? { scope, instanceDate: detailInstanceDate ?? undefined } : undefined)}
+            onSkipDay={(date) => {
+              setDayExcluded(detailEvent.id, date, true);
+              setDetailEvent(null);
+              setDetailInstanceDate(null);
+            }}
+            onRestoreDay={(date) => {
+              setDayExcluded(detailEvent.id, date, false);
+              // Der Dialog bleibt offen, aber mit frischem Stand — sonst stünde
+              // der wieder aufgenommene Tag weiter als ausgefallen darin.
+              setDetailEvent((prev) => (prev ? { ...prev, exdates: (prev.exdates ?? []).filter((d) => d !== date) } : prev));
+            }}
             onRsvp={(eventId, status) => {
               updateRsvp(eventId, status);
               setInvitations(loadInvitations());
@@ -5693,8 +5728,10 @@ export function EventFormModal({
 
 // ── Event Detail Modal ───────────────────────────────────────────────────────
 
-function EventDetailModal({
+/** Exportiert für `tests/event-span-detail.spec.ts` — wie `EventFormModal`. */
+export function EventDetailModal({
   event, instanceDate, onClose, onEdit, onDuplicate, onDelete, onRsvp, onKeepRevoked, onDeleteRevoked,
+  onSkipDay, onRestoreDay,
 }: {
   event: CalendarEvent;
   instanceDate?: string | null;
@@ -5706,6 +5743,9 @@ function EventDetailModal({
   /** 817h: „Behalten"/„Löschen" auf einer zurückgezogenen Einladung (Termin-Rückzug). */
   onKeepRevoked?: (eventId: string) => void;
   onDeleteRevoked?: (eventId: string) => void;
+  /** 5.4.4: diesen Tag einer Spanne ausfallen lassen bzw. wieder aufnehmen. */
+  onSkipDay?: (date: string) => void;
+  onRestoreDay?: (date: string) => void;
 }) {
   const { t } = useTranslation();
   const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
@@ -5728,6 +5768,18 @@ function EventDetailModal({
       })
     : null;
   const spanHint = spanHintText(event, t);
+  // Ausgefallene Tage (5.4.4): nur die aus DIESER Spanne — bei einer Serie
+  // gehören die exdates anderer Vorkommen nicht hierher.
+  const skippedDays = span.dayCount > 1
+    ? (event.exdates ?? []).filter((d) => d >= span.startDate && d <= span.endDate).sort()
+    : [];
+  // Ausfallen lassen geht nur an einem Tag, der wirklich zur Spanne gehört, und
+  // nur bei eigenen Terminen (fremde/synthetische ändern wir nicht).
+  const canSkipDay = span.dayCount > 1
+    && isDraggableOwnEvent(event.id)
+    && displayDateStr >= span.startDate
+    && displayDateStr <= span.endDate
+    && !(event.exdates ?? []).includes(displayDateStr);
 
   return (
     <motion.div
@@ -5797,6 +5849,29 @@ function EventDetailModal({
           <div className="flex items-center gap-2 text-sm text-fg-muted mb-2">
             <Repeat size={14} />
             <span>{rruleLabel(event.rrule, t)}</span>
+          </div>
+        )}
+
+        {/* Ausgefallene Tage einer Spanne (5.4.4): die Spanne bleibt bestehen,
+            der Tag verschwindet nur aus dem Kalender. Weil er dort nicht mehr
+            auftaucht, steht das Zurücknehmen hier — an jedem anderen Tag
+            derselben Spanne erreichbar. */}
+        {skippedDays.length > 0 && onRestoreDay && (
+          <div className="flex items-start gap-2 text-sm text-fg-muted mb-2">
+            <CalendarX2 size={14} className="mt-1 shrink-0" aria-hidden="true" />
+            <div className="flex flex-wrap gap-1.5">
+              {skippedDays.map((d) => (
+                <button
+                  key={d}
+                  onClick={() => onRestoreDay(d)}
+                  className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-surface hover:bg-surface-2 text-xs text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  aria-label={t('calendar.restoreDay', { date: formatDayMonth(d, MONTHS) })}
+                >
+                  <span className="line-through">{formatDayMonth(d, MONTHS)}</span>
+                  <RotateCcw size={12} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -5898,8 +5973,17 @@ function EventDetailModal({
           </div>
         )}
 
+        {/* „Diesen Tag ausfallen lassen" (5.4.4): nur bei einer Spanne, und nur
+            am angetippten Tag. Löscht nichts — der Termin läuft weiter, dieser
+            eine Tag fällt nur aus (Schulung 3.–7., Dienstag fällt aus). */}
+        {canSkipDay && onSkipDay && (
+          <Button variant="secondary" onClick={() => onSkipDay(displayDateStr)} block className="mt-6 font-bold">
+            <CalendarX2 size={16} aria-hidden="true" /> {t('calendar.skipDay')}
+          </Button>
+        )}
+
         {onDuplicate && isDraggableOwnEvent(event.id) && (
-          <Button variant="secondary" onClick={onDuplicate} block className="mt-6 font-bold">
+          <Button variant="secondary" onClick={onDuplicate} block className={canSkipDay && onSkipDay ? "mt-3 font-bold" : "mt-6 font-bold"}>
             <Copy size={16} aria-hidden="true" /> {t('calendar.duplicate')}
           </Button>
         )}
