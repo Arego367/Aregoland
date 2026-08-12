@@ -72,6 +72,10 @@ const SPRACHE_ERLAUBT = {
   // Beschreibt die Stufe des HAUSES, nicht die des Lesers.
   'spaces.createSpaceFskHint':
     'Alters-Einstufung des neuen Hauses, gezeigt beim Anlegen (nur ab 18 erreichbar).',
+  'spaces.fskApprovalRevoked':
+    'Einstufung des eigenen Hauses nach dem Gründer-Wechsel, nur für den Gründer. '
+    + 'Dieselbe Zahl steht zwei Zeilen darüber als Klartext-Stand, und der Antrag '
+    + 'liegt direkt darunter — es ist verborgen nichts da, wonach zu fragen wäre.',
 };
 
 function* alleStrings(o, pre = '') {
