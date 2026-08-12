@@ -36,9 +36,16 @@
 #   ./desktop/android-next-release.sh            # nächsten Release ausrollen
 #   ./desktop/android-next-release.sh --dry-run  # nur anzeigen, nichts ändern
 #
-# Läuft auf dem BAU-SERVER (= Forgejo-Server; dort liegt der Checkout
-# /root/Aregoland mit Push-Rechten auf Forgejo-main, jq ist vorhanden). Der
-# App-Server betreibt nur noch die App und hat keinen Checkout mehr.
+# Läuft auf dem BAU-SERVER (= Forgejo-Server): dort liegt der Checkout
+# /root/Aregoland, mit dem ALLE Bau-Abläufe arbeiten — samt Push-Rechten auf
+# Forgejo-main und jq.
+#
+# Nicht auf dem App-Server anstoßen. Nicht, weil es dort technisch nicht ginge
+# (auch dort liegt ein /root/Aregoland, auch mit hinterlegten Push-Daten),
+# sondern weil dieser Checkout Auslieferungs-Zustand ist und kein
+# Bau-Arbeitsplatz: `restart-signaling.sh` baut das Container-Image daraus und
+# `publish-nest-installer.sh` liest daraus. Ein Versions-Commit gehört nicht
+# dorthin, und der Tag-Build zieht seinen Stand ohnehin frisch von Forgejo.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
