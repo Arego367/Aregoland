@@ -296,9 +296,9 @@
     </p>
     <ul>
       <li>Die Aregoland-ID wird auf dem Server entfernt → niemand kann dich mehr adressieren</li>
-      <li>Du verschwindest aus den Räumen deiner Kontakte</li>
+      <li>Du verschwindest aus den Häusern deiner Kontakte</li>
       <li>Push-Notifications werden eingestellt</li>
-      <li>Häuser, die du gegründet hast, werden <strong>weitergegeben statt gelöscht</strong> — das ist die Voreinstellung, damit ein Verein oder eine Schule nicht verschwindet, weil ein Mensch geht. Das Haus bleibt 60 Tage stehen und läuft normal weiter; der erste Erbe wird gefragt, ob er übernehmen möchte, und hat 14 Tage Zeit, dann der nächste. Nimmt niemand an, wird das Haus nach den 60 Tagen gelöscht — samt Kalender-Abos, Beitritts-Anfragen, vergebener Raum-Adresse und den Anhang-Dateien, die im Rückfall-Speicher zu diesen Häusern liegen. Du kannst das pro Haus umstellen: unter <em>Haus → Einstellungen → Erbfolge</em> gibt es die Wahl „Weitergeben" oder „Auflösen". Bei „Auflösen" geht das Haus sofort mit deinem Konto weg, so wie früher.</li>
+      <li>Häuser, die du gegründet hast, werden <strong>weitergegeben statt gelöscht</strong> — das ist die Voreinstellung, damit ein Verein oder eine Schule nicht verschwindet, weil ein Mensch geht. Das Haus bleibt 60 Tage stehen und läuft normal weiter; der erste Erbe wird gefragt, ob er übernehmen möchte, und hat 14 Tage Zeit, dann der nächste. Nimmt niemand an, wird das Haus nach den 60 Tagen gelöscht — samt Kalender-Abos, Beitritts-Anfragen, vergebener Haus-Adresse und den Anhang-Dateien, die im Rückfall-Speicher zu diesen Häusern liegen. Du kannst das pro Haus umstellen: unter <em>Haus → Einstellungen → Erbfolge</em> gibt es die Wahl „Weitergeben" oder „Auflösen". Bei „Auflösen" geht das Haus sofort mit deinem Konto weg, so wie früher.</li>
       <li>Solange so eine Übergabe läuft, behält der Server die Geräte-Kennung deines gelöschten Kontos noch bis zu 60 Tage und schickt sie an die gerade verbundenen Nutzer — die Geräte brauchen sie, um auszurechnen, wer als Nächstes erben darf. Danach ist sie weg. Bei „Auflösen" entsteht dieser Rest gar nicht erst.</li>
       <li>Anhänge, die du selbst in Raum-Aufgaben hochgeladen hast, werden aus dem Rückfall-Speicher gelöscht — die Datei, nicht nur der Vermerk</li>
       <li>Deine AL-ID-Zuordnung wird gelöscht — der Server merkt sich nicht, welche Nummer einmal zu deinem Konto gehört hat</li>
@@ -351,9 +351,9 @@
           <td>Kontakt finden per Nutzername</td>
         </tr>
         <tr>
-          <td>Einträge der Häuser, die in der Suche stehen (Name, Beschreibung, Sprache, Schlagworte, Mitgliederzahl, Gründer, FSK-Stufe), dazu Kalender-Abo und Kalender-Feed dieser Häuser und die vergebene Raum-Adresse</td>
-          <td>30 Tage ohne Aktivität → Eintrag gelöscht; Kalender-Abo, Feed und Raum-Adresse gehen im selben Lauf mit. Der Server speichert <strong>keine</strong> Mitglieder-Liste — nur die Anzahl.</td>
-          <td>Raum-Suche, Beitritt, Kalender-Abo</td>
+          <td>Einträge der Häuser, die in der Suche stehen (Name, Beschreibung, Sprache, Schlagworte, Mitgliederzahl, Gründer, FSK-Stufe), dazu Kalender-Abo und Kalender-Feed dieser Häuser und die vergebene Haus-Adresse</td>
+          <td>30 Tage ohne Aktivität → Eintrag gelöscht; Kalender-Abo, Feed und Haus-Adresse gehen im selben Lauf mit. Der Server speichert <strong>keine</strong> Mitglieder-Liste — nur die Anzahl.</td>
+          <td>Haus-Suche, Beitritt, Kalender-Abo</td>
         </tr>
         <tr>
           <td>Offene Beitritts-Anfragen und Kanal-Lesekreise eines Hauses</td>
@@ -401,7 +401,7 @@
           <td>Nachvollziehbarkeit Eltern-Kontrolle</td>
         </tr>
         <tr>
-          <td>FSK-Freigaben für Räume</td>
+          <td>FSK-Freigaben für Häuser</td>
           <td>Geht mit dem Haus — und das Haus geht mit dem Konto seines jeweiligen Gründers (6 Monate ohne Lebenszeichen, mit EUDI-Wallet 1 Jahr) — bei „Weitergeben" erst nach der 60-Tage-Übergabe, und übernimmt ein Erbe, zählt ab da sein Konto. Unabhängig davon <em>gilt</em> die Freigabe schon nach 30 Tagen ohne Lebenszeichen des Hauses nicht mehr: dann zählt wieder FSK 18. Vorher schon weg, sobald das Haus aus der Freigabe-Liste genommen wird.</td>
           <td>FSK-Stufen-Durchsetzung (Kinderschutz)</td>
         </tr>
@@ -421,9 +421,9 @@
           <td>Hinweis „du hattest hier schon einmal eine ID" beim Wiederkommen</td>
         </tr>
         <tr>
-          <td>Anträge auf eine eigene Raum-Adresse (<code>aregoland.eu/…</code>) samt der gesetzlich verlangten Impressum-Angaben: Name, Anschrift, Kontakt</td>
-          <td>6 Monate. Genehmigter Antrag: die Adresse fällt mit dem Raum weg, der Antrag 6 Monate danach. Abgelehnter Antrag: 6 Monate ab der Ablehnung — auch eine Ablehnung ist eine Entscheidung, gegen die man sich beschweren darf (dieselben 6 Monate aus dem EU-Digital-Services-Act wie bei den Sperren). Unentschiedener Antrag: 6 Monate ohne jede Bewegung. In jedem Fall sofort weg, sobald der Raum oder das Konto des Antragstellers verschwindet. Die Impressumspflicht selbst verlangt nichts Längeres — sie sagt nur, dass das Impressum sichtbar sein muss, <em>solange</em> die Adresse läuft.</td>
-          <td>Impressumspflicht für öffentlich erreichbare Raum-Adressen</td>
+          <td>Anträge auf eine eigene Haus-Adresse (<code>aregoland.eu/…</code>) samt der gesetzlich verlangten Impressum-Angaben: Name, Anschrift, Kontakt</td>
+          <td>6 Monate. Genehmigter Antrag: die Adresse fällt mit dem Haus weg, der Antrag 6 Monate danach. Abgelehnter Antrag: 6 Monate ab der Ablehnung — auch eine Ablehnung ist eine Entscheidung, gegen die man sich beschweren darf (dieselben 6 Monate aus dem EU-Digital-Services-Act wie bei den Sperren). Unentschiedener Antrag: 6 Monate ohne jede Bewegung. In jedem Fall sofort weg, sobald das Haus oder das Konto des Antragstellers verschwindet. Die Impressumspflicht selbst verlangt nichts Längeres — sie sagt nur, dass das Impressum sichtbar sein muss, <em>solange</em> die Adresse läuft.</td>
+          <td>Impressumspflicht für öffentlich erreichbare Haus-Adressen</td>
         </tr>
         <tr>
           <td>Raum-Anhänge im Rückfall-Speicher (verschlüsselte Datei plus Vermerk, wer sie hochgeladen hat) — nur für Häuser ohne eigenen Anhang-Speicher</td>
@@ -450,7 +450,7 @@
     <p>
       Der Aufräum-Lauf läuft stündlich im Signaling-Server. Wo „ohne Heartbeat" oder
       „ohne Aktivität" steht, ist gemeint: in diesem Zeitraum hat der Server kein
-      Lebenszeichen vom Gerät bzw. vom Raum gesehen. Aregoland ist quelloffen — der
+      Lebenszeichen vom Gerät bzw. vom Haus gesehen. Aregoland ist quelloffen — der
       Code, der diese Fristen durchsetzt, ist öffentlich einsehbar
       (<code>signaling-server/server.js</code>).
     </p>

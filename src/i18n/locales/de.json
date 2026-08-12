@@ -3386,7 +3386,7 @@
     },
     "myHouses": {
       "title": "Meine Häuser",
-      "subtitle": "Posts und News aus deinen Räumen"
+      "subtitle": "Posts und News aus deinen Häusern"
     },
     "filterEditorTitle": "Filter-Konfiguration",
     "filterEditorNew": "Neuer Filter",
@@ -3475,7 +3475,7 @@
     "contentEmptyFilter": "Keine Inhalte für diesen Filter — vielleicht ist der Filter zu eng oder es liegt noch nichts vor.",
     "contentEmptyList": "Diese Liste ist leer. Tipp im Inhalt auf „Zu Liste“, um etwas reinzulegen.",
     "contentEmptyForLater": "Noch nichts für später. Tipp auf einem Inhalt auf „Für später“ — er landet hier.",
-    "contentEmptyMyHouses": "Hier landen Posts und Aktivitäten aus deinen Räumen, sobald die Anbindung steht. Heute noch leer.",
+    "contentEmptyMyHouses": "Hier landen Posts und Aktivitäten aus deinen Häusern, sobald die Anbindung steht. Heute noch leer.",
     "loading": "Wird geladen …",
     "actionForLater": "Für später",
     "actionAddToList": "Zu Liste",
@@ -4149,7 +4149,7 @@
     "officialPrivacyS9P1Post": "abrufbar.",
     "officialPrivacyS10Title": "10. Behörden und Gerichte",
     "officialPrivacyS10P1": "Inhalte können wir nicht herausgeben — wir haben sie nicht und können sie nicht lesen. Nachrichten, Anrufe und Dateien sind Ende-zu-Ende verschlüsselt und liegen auf den Geräten, nicht bei uns.",
-    "officialPrivacyS10P2": "Auf eine rechtmäßige Anordnung nennen wir, was bei uns liegt: Kennungen und ihre Verknüpfungen — zum Beispiel, welche Aregoland-ID zu welchem Konto gehört, welche Geräte an demselben Konto hängen, wer ein Haus gegründet hat und welche Kennungen in dessen Lesekreisen stehen. Wer hinter einem Konto steht, wissen wir dabei selbst nicht. Namen und Anschriften liegen nur dort bei uns, wo du sie uns selbst gegeben hast: im Personen-Verzeichnis und in den gesetzlich verlangten Impressum-Angaben für eine eigene Raum-Adresse.",
+    "officialPrivacyS10P2": "Auf eine rechtmäßige Anordnung nennen wir, was bei uns liegt: Kennungen und ihre Verknüpfungen — zum Beispiel, welche Aregoland-ID zu welchem Konto gehört, welche Geräte an demselben Konto hängen, wer ein Haus gegründet hat und welche Kennungen in dessen Lesekreisen stehen. Wer hinter einem Konto steht, wissen wir dabei selbst nicht. Namen und Anschriften liegen nur dort bei uns, wo du sie uns selbst gegeben hast: im Personen-Verzeichnis und in den gesetzlich verlangten Impressum-Angaben für eine eigene Haus-Adresse.",
     "officialPrivacyS10P3": "Für eine Anordnung bauen wir nichts ein. Verlangt jemand eine Aufzeichnung, einen Mitschnitt oder eine Liste, die es bei uns nicht gibt, prüfen wir den Fall und fechten ihn an. Eine Anordnung erreicht uns nur auf dem Rechtsweg — über Support, Chat oder E-Mail gibt es keine Auskunft, auch nicht für jemanden, der sich als Behörde ausgibt.",
     "officialPrivacyS10P4": "Einen eigenen Melde-Weg neben dem Rechtsweg bauen wir nicht: Ein Gericht stellt seinen Beschluss selbst zu, und ist ein Verfahren geheim, dürfen wir dich nicht informieren. Fragst du uns später selbst, sagen wir dir die Wahrheit, sobald wir dürfen — angelogen wirst du nicht.",
     "officialPrivacyDate": "Stand: 12. August 2026",
@@ -4930,7 +4930,7 @@
     "protectionFieldFeatureFsk": "FSK-Modul ausschalten",
     "protectionTargetLabel": "Gewünschter Wert",
     "protectionJustification": "Begründung",
-    "protectionJustificationPlaceholder": "Warum brauchst du diese Lockerung? (z.B. „Familien-Raum für Kinder ab 6 mit Eltern-Aufsicht\")",
+    "protectionJustificationPlaceholder": "Warum brauchst du diese Lockerung? (z.B. „Familien-Haus für Kinder ab 6 mit Eltern-Aufsicht\")",
     "protectionTargetFeatureOff": "Modul ausschalten",
     "protectionApplicationTitle": "Neuen Antrag stellen",
     "fskInstitution": "Name der Institution",
@@ -5342,7 +5342,7 @@
       },
       {
         "q": "Was bleibt erhalten, was ist endgültig weg?",
-        "a": "Endgültig weg: AL-ID, dein Profil, Push-Tokens, Verzeichnis-Eintrag, EUDI-zu-AL-ID-Verknüpfung. Häuser, die du gegründet hast, werden dagegen weitergegeben — nur wenn du sie auf „Auflösen“ gestellt hast oder niemand übernimmt, sind auch sie weg. Bleibt erhalten: Nachrichten, die du in der Vergangenheit verschickt hast, liegen auf den Geräten der Empfänger weiter — Aregoland kann sie nicht zurückrufen. Wer dich als Kontakt gespeichert hat, sieht deine alten Profil-Daten, bis er sie selbst löscht. Räume, in denen du nur Mitglied warst, existieren weiter ohne dich. Auf dem Server bleibt eine Spur deines EUDI-Hashes liegen — nur der Vermerk, dass dieser Hash schon einmal ein Konto hatte, ohne Daten dazu; sie verschwindet nach 6 Monaten von selbst, und früher, sobald du dich mit demselben Hash neu anmeldest. Dein EUDI-Hash bleibt deins — du kannst jederzeit ein neues Aregoland-Konto mit derselben EUDI-Wallet anlegen (neue ID, keine Verknüpfung zur alten)."
+        "a": "Endgültig weg: AL-ID, dein Profil, Push-Tokens, Verzeichnis-Eintrag, EUDI-zu-AL-ID-Verknüpfung. Häuser, die du gegründet hast, werden dagegen weitergegeben — nur wenn du sie auf „Auflösen“ gestellt hast oder niemand übernimmt, sind auch sie weg. Bleibt erhalten: Nachrichten, die du in der Vergangenheit verschickt hast, liegen auf den Geräten der Empfänger weiter — Aregoland kann sie nicht zurückrufen. Wer dich als Kontakt gespeichert hat, sieht deine alten Profil-Daten, bis er sie selbst löscht. Häuser, in denen du nur Mitglied warst, existieren weiter ohne dich. Auf dem Server bleibt eine Spur deines EUDI-Hashes liegen — nur der Vermerk, dass dieser Hash schon einmal ein Konto hatte, ohne Daten dazu; sie verschwindet nach 6 Monaten von selbst, und früher, sobald du dich mit demselben Hash neu anmeldest. Dein EUDI-Hash bleibt deins — du kannst jederzeit ein neues Aregoland-Konto mit derselben EUDI-Wallet anlegen (neue ID, keine Verknüpfung zur alten)."
       },
       {
         "q": "Wie lange werden Server-Daten aufbewahrt?",

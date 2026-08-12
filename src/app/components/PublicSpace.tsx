@@ -6,16 +6,16 @@ import {
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 
 /**
- * Aufgabe 1178b — Öffentlicher Render eines Raums unter aregoland.eu/<slug>.
+ * Aufgabe 1178b — Öffentlicher Render eines Hauses unter aregoland.eu/<slug>.
  *
  * Datenquellen:
  *   - public_space_urls  → Slug + Impressum
- *   - public_spaces      → Raum-Metadaten (Name, Beschreibung, Mitgliederzahl, Tags)
+ *   - public_spaces      → Haus-Metadaten (Name, Beschreibung, Mitgliederzahl, Tags)
  *   - calendar_feed      → Events (gefiltert auf is_public = 1, kommt vom Gründer-Push
  *                          via /spaces/:id/calendar-broadcast inkl. public-Flag)
  *
  * Im ersten Wurf (Sub b) sind News-Posts und Channels Stubs („Inhalte werden noch
- * nicht synchronisiert") — die Publikations-Pipeline für arbiträre Raum-Inhalte
+ * nicht synchronisiert") — die Publikations-Pipeline für arbiträre Haus-Inhalte
  * kommt mit Sub c. Aregoland Official lebt weiter unter / als hardcodierter
  * Sonderfall (siehe PublicOfficialSpace.tsx).
  */
@@ -120,7 +120,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
   if (error) {
     return (
       <div className="min-h-screen bg-background text-fg font-sans flex flex-col items-center justify-center px-6 text-center">
-        <p className="text-sm text-fg-muted">Konnte den Raum nicht laden. Bitte später erneut versuchen.</p>
+        <p className="text-sm text-fg-muted">Konnte das Haus nicht laden. Bitte später erneut versuchen.</p>
       </div>
     );
   }
@@ -190,7 +190,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
 
               <div className="space-y-2">
                 {([
-                  { id: "news" as const, icon: Newspaper, tone: "bg-icon-amber-solid text-white", label: "Neuigkeiten", desc: "Beiträge des Raums" },
+                  { id: "news" as const, icon: Newspaper, tone: "bg-icon-amber-solid text-white", label: "Neuigkeiten", desc: "Beiträge des Hauses" },
                   { id: "events" as const, icon: Calendar, tone: "bg-icon-pink-solid text-white", label: "Termine", desc: `${upcomingEvents.length} öffentlich` },
                   { id: "impressum" as const, icon: FileText, tone: "bg-icon-green-solid text-white", label: "Impressum", desc: "Verantwortlich für diese Seite" },
                 ]).map((tile) => {
@@ -220,7 +220,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
               <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex items-start gap-2">
                 <Info size={14} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="text-[11px] text-accent leading-relaxed">
-                  Diese Seite zeigt nur Inhalte, die im Raum als öffentlich markiert sind. Der vollständige Raum-Inhalt ist nur in der Aregoland-App sichtbar.
+                  Diese Seite zeigt nur Inhalte, die im Haus als öffentlich markiert sind. Der vollständige Haus-Inhalt ist nur in der Aregoland-App sichtbar.
                 </p>
               </div>
             </div>
@@ -234,10 +234,10 @@ export default function PublicSpace({ slug }: { slug: string }) {
               </div>
               <h2 className="text-lg font-bold mb-2">Inhalte werden noch nicht synchronisiert</h2>
               <p className="text-sm text-fg-muted leading-relaxed max-w-xs">
-                Öffentliche Beiträge dieses Raums werden im nächsten Aregoland-Update auf dieser Seite sichtbar.
+                Öffentliche Beiträge dieses Hauses werden im nächsten Aregoland-Update auf dieser Seite sichtbar.
               </p>
               <p className="text-[10px] text-fg-muted mt-3 max-w-xs leading-relaxed">
-                In der Aregoland-App ist der Raum für Mitglieder bereits vollständig nutzbar.
+                In der Aregoland-App ist das Haus für Mitglieder bereits vollständig nutzbar.
               </p>
             </div>
           )}
@@ -252,7 +252,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
                   </div>
                   <h2 className="text-lg font-bold mb-2">Keine öffentlichen Termine</h2>
                   <p className="text-sm text-fg-muted leading-relaxed max-w-xs">
-                    Dieser Raum hat aktuell keine als öffentlich markierten Termine.
+                    Dieses Haus hat aktuell keine als öffentlich markierten Termine.
                   </p>
                 </div>
               )}
@@ -303,7 +303,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
               <div className="bg-surface border border-line rounded-xl p-3 flex items-start gap-2">
                 <Info size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="text-[11px] text-fg-muted leading-relaxed">
-                  Aregoland stellt nur die Plattform — die Verantwortung für Inhalte und Impressum-Angaben dieses Raums liegt beim oben genannten Verantwortlichen (§ 5 DDG).
+                  Aregoland stellt nur die Plattform — die Verantwortung für Inhalte und Impressum-Angaben dieses Hauses liegt beim oben genannten Verantwortlichen (§ 5 DDG).
                 </p>
               </div>
             </div>

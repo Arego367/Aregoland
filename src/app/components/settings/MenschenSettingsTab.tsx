@@ -86,7 +86,7 @@ function loadTabs(): { id: string; label: string }[] {
   return [
     { id: "family", label: "Familie" }, { id: "friends", label: "Freunde" },
     { id: "work", label: "Arbeit" }, { id: "school", label: "Schule" },
-    { id: "children", label: "Kinder" }, { id: "space", label: "Spaces" },
+    { id: "children", label: "Kinder" }, { id: "space", label: "Häuser" },
     { id: "other", label: "Sonstige" },
   ];
 }
