@@ -157,6 +157,21 @@ jobs:
           REF: ${{ github.ref_name }}
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          # Ueberholt-Pruefung anmelden (1119). Erlaubt ist das NUR hier, und nur
+          # wegen zweier Eigenschaften dieses Jobs:
+          #   * Er prueft genau SEINEN Commit (`git reset --hard ${{ github.sha }}`
+          #     oben). Die Deploy-Jobs duerfen sich darum NICHT anmelden — die
+          #     bauen `origin/main`, ihr Fehler gilt also der Spitze und nicht
+          #     github.sha; ihn zu verschlucken waere ein echter Verlust.
+          #   * Er laeuft bei JEDEM Push auf main, ohne Pfad-Filter. Der
+          #     ueberholende Commit wird also selbst geprueft. Genau daran fehlt
+          #     es desktop-autobuild.yml (Pfad-Filter) und den Release-Ablaeufen
+          #     (Tag-Trigger) — die duerfen sich ebenfalls nie anmelden.
+          # Belegt wird das trotzdem noch einmal im Skript: es schweigt nur, wenn
+          # es fuer die Spitze wirklich einen eigenen Lauf dieses Workflows sieht.
+          TIP_BRANCH: ${{ github.ref_name }}
+          TIP_COMMIT: ${{ github.sha }}
+          TIP_WORKFLOW: deploy.yml
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
             echo "SUPPORT_BOT_TOKEN nicht gesetzt — Developer-Aufgabe kann nicht erstellt werden."

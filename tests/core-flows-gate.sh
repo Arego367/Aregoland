@@ -1512,6 +1512,31 @@ SMOKE_TESTS=(
   tests/nest-settings.smoke.mjs
   tests/nest-storage-quota.smoke.mjs
   tests/nest-sync-store.smoke.mjs
+  # MELDE-STELLE DER CI-LAEUFE (1119): der Waechter ueber dem Waechter. Seit
+  #       1119 kann `report-failure.py` eine Meldung auch BEWUSST unterdruecken —
+  #       naemlich wenn der Lauf einen laengst ueberholten Stand geprueft hat.
+  #       Eine Unterdrueckung ist die gefaehrlichste Aenderung, die man an einem
+  #       Sicherheitsnetz machen kann: greift sie zu weit (Forgejo benennt ein
+  #       Feld um, der Token verliert ein Recht, ein Antwort-Format aendert sich),
+  #       macht ein roter Kern-Ablauf keine Aufgabe mehr auf und NIEMAND merkt es
+  #       — es passiert ja nichts. Genau die "leise kaputt"-Klasse, gegen die
+  #       dieses Gate gebaut ist, nur eine Ebene hoeher: hier faellt das Netz
+  #       selbst aus, nicht der Code darunter.
+  #       Geprueft wird das Verhalten, nicht der Quelltext — das echte Skript
+  #       laeuft gegen einen gestellten Forgejo-Server, und der Test schaut nach,
+  #       was gepostet wurde. Der Schwerpunkt liegt auf der Gegenrichtung: jede
+  #       Unsicherheit (Spitze nicht abrufbar, Laufliste unlesbar oder in
+  #       fremdem Format, Lauf der Spitze abgebrochen/uebersprungen/auf Freigabe
+  #       wartend, fremder Workflow, `head_sha` vom Server ignoriert, Pruefung
+  #       gestolpert) MUSS melden. Dazu die unveraenderte Doppel-Sperre.
+  #       Gegenproben vor dem Eintragen (zehn Stueck, jede einzeln gebrochen und
+  #       danach zurueckgedreht): commit_sha-Nachpruefung entfernt,
+  #       Abbruch-Zustaende ignoriert, Freigabe-Vorbehalt ignoriert, workflow_id
+  #       ignoriert, Pruefung ganz abgeschaltet, anonymes Nachfassen entfernt,
+  #       und die vier Unsicherheiten je auf "schweigen" gedreht → je rot.
+  #       Kein fester Horch-Port: der gestellte Server nimmt Port 0, das
+  #       Betriebssystem sucht einen freien — kollidieren kann er also nie.
+  tests/report-failure-outdated.smoke.mjs
 )
 
 # ── Signaling-Server-Abhaengigkeiten VOR Phase 1 sicherstellen ──────────────

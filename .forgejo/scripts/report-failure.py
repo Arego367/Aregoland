@@ -17,6 +17,8 @@ Regeln:
     wieder um, MUSS ein neues Issue aufgehen — sonst verschwindet ein Rueckfall
     still im Verlauf eines erledigten Tickets. Genau das darf das Sicherheitsnetz
     nicht.
+  * Ein Lauf auf einem UEBERHOLTEN Stand meldet gar nicht mehr (Aufgabe 1119).
+    Details unter run_is_outdated().
   * Laesst sich nicht feststellen, ob schon eins offen ist (API weg, Token
     stumpf), wird ein neues Issue angelegt. Lieber eine Doppel-Meldung als eine
     verlorene.
@@ -30,6 +32,10 @@ Aufruf:
   Datei:     {"title": "...", "body": "..."}
   Umgebung:  REPO_API       …/api/v1/repos/<owner>/<repo>/issues
              FORGEJO_TOKEN  Bot-Token mit Schreibrecht auf Issues
+
+             TIP_BRANCH     optional, meldet den Workflow fuer die
+             TIP_COMMIT     Ueberholt-Pruefung an (alle drei noetig, sonst
+             TIP_WORKFLOW   bleibt es beim Verhalten oben)
 
 Beendet sich IMMER mit 0, sobald das Skript laeuft — ein Melde-Problem darf den
 ohnehin schon roten Lauf nicht zusaetzlich verwirren. Nur wenn das Skript selbst
@@ -50,6 +56,10 @@ TIMEOUT_S = 20
 RETRIES = 3
 PAGE_LIMIT = 50
 MAX_PAGES = 10  # 500 offene Issues — weit ueber dem, was das Repo je offen hat
+
+# Laufzustaende, aus denen keine Meldung mehr kommen KANN. Ein so beendeter Lauf
+# der Spitze zaehlt darum nicht als "die Spitze wird selbst geprueft".
+DEAD_RUN_STATES = ("cancelled", "skipped")
 
 
 def _open(req):
@@ -73,7 +83,9 @@ def request(method, url, token, payload=None):
     for versuch in range(1, RETRIES + 1):
         req = urllib.request.Request(url, data=data, method=method)
         req.add_header("Accept", "application/json")
-        req.add_header("Authorization", "token %s" % token)
+        # Ohne Token: nur fuer die Lese-Pruefungen unten, siehe read_json().
+        if token:
+            req.add_header("Authorization", "token %s" % token)
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:
@@ -129,6 +141,131 @@ def offenes_issue_finden(api, token, titel):
     return None
 
 
+def read_json(url, token):
+    """JSON von einem Lese-Endpunkt — oder None, wenn nicht feststellbar.
+
+    Der Melde-Token ist auf Issues zugeschnitten; lehnt er einen Lese-Endpunkt
+    ab (401/403), wird EINMAL ohne Token nachgefasst — das Code-Repo ist anonym
+    lesbar. Sonst haenge die Ueberholt-Pruefung am Zuschnitt des Tokens, und ein
+    enger gefasster Token wuerde sie still abschalten.
+    """
+    status, leib = request("GET", url, token)
+    if status in (401, 403):
+        print("[melden] %s mit Token abgelehnt (HTTP %s) — noch einmal ohne."
+              % (url, status))
+        status, leib = request("GET", url, None)
+    if status != 200 or not leib:
+        return None
+    try:
+        return json.loads(leib)
+    except ValueError:
+        return None
+
+
+def repo_root(api):
+    """Repo-Wurzel aus REPO_API (…/repos/<owner>/<repo>/issues) — oder None."""
+    schwanz = "/issues"
+    return api[: -len(schwanz)] if api.endswith(schwanz) else None
+
+
+def run_is_outdated(api, token):
+    """True, wenn dieser Lauf einen laengst ueberholten Stand geprueft hat.
+
+    Anlass (Aufgabe 1119, 12.08.2026): Das Gate laeuft serialisiert, ~12 Minuten
+    pro Lauf. Bei mehreren Pushes hintereinander staut sich die Schlange, und ein
+    Lauf kommt erst ins Ziel, wenn sein Commit auf main schon zwei Stellen weiter
+    ueberholt ist. Genau so machte der Lauf des alten Commits c5e6a8a4 ein Ticket
+    fuer einen Fehler auf, den der Fix davor bereits behoben hatte — die
+    Doppel-Sperre griff nicht, weil sie nur OFFENE Issues sieht und der Fix das
+    passende gerade geschlossen hatte.
+
+    Wahr nur, wenn ALLE drei Punkte belegt sind:
+      * Der Workflow hat sich angemeldet (TIP_BRANCH/TIP_COMMIT/TIP_WORKFLOW).
+        Anmelden darf sich nur, wer wirklich SEINEN Commit geprueft hat und bei
+        jedem Push auf diesen Branch neu laeuft — siehe Kommentar in deploy.yml.
+      * Die Spitze des Branches ist ein ANDERER Commit als der gepruefte.
+      * Fuer diese Spitze existiert schon ein eigener Lauf DESSELBEN Workflows,
+        der noch melden kann. Das ist die eigentliche Zusicherung: geschwiegen
+        wird nur, weil ein anderer Lauf denselben Fehler noch einmal findet und
+        dann meldet.
+
+    Jede Unsicherheit ergibt False — API weg, Antwort unlesbar, kein Lauf zur
+    Spitze. Dann wird gemeldet wie bisher. Eine ueberholte Meldung kostet einen
+    Platz; eine verlorene laesst einen roten Kern-Ablauf ungesehen, und mit ihm
+    steht jeder Deploy. Die Richtung ist damit dieselbe wie ueberall hier.
+
+    Auch ein Stolpern ergibt False. Der Auffang um main() herum verschluckt jede
+    Ausnahme und endet mit 0 — eine Ausnahme HIER wuerde die Meldung also nicht
+    nur verzoegern, sondern ersatzlos schlucken. Wer hier etwas ergaenzt, laesst
+    diesen Auffang stehen.
+    """
+    try:
+        return _outdated_check(api, token)
+    except Exception as e:
+        print("[melden] Ueberholt-Pruefung gestolpert (%s) — melde wie bisher." % e)
+        return False
+
+
+def _outdated_check(api, token):
+    """Die eigentliche Pruefung — Begruendung siehe run_is_outdated()."""
+    branch = (os.environ.get("TIP_BRANCH") or "").strip()
+    tested = (os.environ.get("TIP_COMMIT") or "").strip().lower()
+    workflow = (os.environ.get("TIP_WORKFLOW") or "").strip()
+    if not (branch and tested and workflow):
+        return False  # nicht angemeldet → Verhalten wie vor 1119
+
+    root = repo_root(api)
+    if root is None:
+        print("[melden] REPO_API hat nicht die erwartete Form — pruefe nicht "
+              "auf ueberholt, melde wie bisher.")
+        return False
+
+    zweig = read_json("%s/branches/%s" % (root, urllib.parse.quote(branch)), token)
+    spitze = (((zweig or {}).get("commit") or {}).get("id") or "").strip().lower()
+    if not spitze:
+        print("[melden] Spitze von '%s' nicht abrufbar — melde wie bisher." % branch)
+        return False
+    if spitze == tested:
+        return False  # der Regelfall: dieser Lauf sitzt auf der Spitze
+
+    # Ueberholt — aber nur schweigen, wenn die Spitze WIRKLICH selbst geprueft
+    # wird. Sonst verschwaende ein echter Fehler hinter einem Commit, den dieser
+    # Workflow gar nicht anfasst (Pfad-Filter, `[skip ci]`, verlorener Lauf).
+    #
+    # page UND limit muessen mit: Forgejo ignoriert ein alleinstehendes `limit`
+    # und schuettet sonst ALLE Laeufe des Repos aus (gemessen 26 MB).
+    frage = urllib.parse.urlencode({"head_sha": spitze, "page": 1, "limit": PAGE_LIMIT})
+    laeufe = read_json("%s/actions/runs?%s" % (root, frage), token)
+    eintraege = (laeufe or {}).get("workflow_runs")
+    if not isinstance(eintraege, list):
+        print("[melden] Laufliste zur Spitze %s nicht abrufbar — melde wie bisher."
+              % spitze[:8])
+        return False
+
+    for lauf in eintraege:
+        # commit_sha selbst nachpruefen, statt dem head_sha-Filter zu trauen:
+        # faellt der Parameter bei einem Forgejo-Update weg, kaeme die ungefilterte
+        # Liste zurueck und IRGENDEIN fremder Lauf wuerde uns zum Schweigen bringen.
+        if (lauf.get("commit_sha") or "").strip().lower() != spitze:
+            continue
+        if (lauf.get("workflow_id") or "") != workflow:
+            continue
+        if (lauf.get("status") or "").strip().lower() in DEAD_RUN_STATES:
+            continue
+        # Ein Lauf, der erst freigegeben werden muss, laeuft vielleicht nie an.
+        if lauf.get("need_approval"):
+            continue
+        print("[melden] Dieser Lauf hat %s geprueft, main steht aber schon auf "
+              "%s — und fuer die Spitze laeuft %s bereits (Lauf %s, Zustand %s)."
+              % (tested[:8], spitze[:8], workflow, lauf.get("id"), lauf.get("status")))
+        return True
+
+    print("[melden] Spitze %s ist neuer, hat aber keinen eigenen %s-Lauf, der noch "
+          "melden koennte — melde selbst, damit der Fehler nicht verschwindet."
+          % (spitze[:8], workflow))
+    return False
+
+
 def main():
     pfad = sys.argv[1] if len(sys.argv) > 1 else "/tmp/issue.json"
     api = (os.environ.get("REPO_API") or "").rstrip("/")
@@ -147,6 +284,16 @@ def main():
     text = payload.get("body") or ""
     if not titel:
         print("[melden] Kein Titel im Payload — Meldung nicht moeglich.")
+        return
+
+    # Vor allem anderen: hat dieser Lauf ueberhaupt noch etwas ueber den
+    # aktuellen Stand zu sagen? Ein ueberholter Lauf schweigt ganz — auch kein
+    # Kommentar an ein offenes Issue. "Schon wieder" waere schlicht falsch, wenn
+    # der gemeldete Zustand zwei Commits alt ist. Der rote Lauf selbst bleibt in
+    # der Forgejo-Liste samt Log stehen; verloren geht dabei nichts.
+    if run_is_outdated(api, token):
+        print("Ueberholter Stand — KEINE Developer-Aufgabe. Den aktuellen Stand "
+              "prueft der Lauf der Spitze, und der meldet selbst, wenn er rot ist.")
         return
 
     nummer = offenes_issue_finden(api, token, titel)
