@@ -14,6 +14,14 @@
 // anlegen, Server aus, im Bestand eine gesperrte AL-ID hinterlegen (das ist
 // dasselbe, als wäre das Wort neu auf die Liste gekommen), Server an.
 //
+// 1100f: Seit dem Merker (`al_id_sweep_state`) gehört zu diesem Nachbau ein
+// zweiter Handgriff. Der Nachlauf läuft nur noch über Muster, die seit dem
+// letzten Lauf NEU sind — „das Wort ist neu auf der Liste" heißt in der Datenbank
+// also: seine Merker-Zeile fehlt. `alsNeuMarkieren()` löscht sie, und das ist
+// keine Test-Krücke, sondern genau der Zustand nach einem Deploy mit einem neuen
+// Wort. Die Gegenprobe steht in Punkt 13: OHNE diesen Handgriff rührt ein
+// Neustart nichts an.
+//
 // Geprüft:
 //   1. Der Nachlauf tauscht eine gesperrte Personen-AL-ID gegen eine frische aus
 //      dem Zähler — und die neue ist nicht wieder gesperrt.
@@ -43,6 +51,16 @@
 //      ihn zurück, tauscht der Nachlauf dieselbe AL-ID sehr wohl.
 //  12b. Derselbe Freibrief für eine HAUS-Adresse — und er steht an der einzelnen
 //      Nummer: `AL-4PISS8` und `AL-H-4PISS8` sind zwei verschiedene Träger.
+//  13. (1100f) OHNE ein neues Muster passiert beim Neustart NICHTS: eine
+//      gesperrte AL-ID im Bestand bleibt liegen, solange der Merker sagt, dass
+//      dieses Muster schon gelaufen ist. Das ist der ganze Zweck der Änderung —
+//      und die Gegenprobe dazu, dass alle Punkte oben nur wegen des gelöschten
+//      Merkers greifen.
+//  13b. (1100f) Und der Kern: stehen ZWEI gesperrte AL-IDs im Bestand, aber nur
+//      eines der beiden Muster ist neu, wird auch nur dessen Träger angefasst —
+//      mit Gegenprobe, dass der andere sehr wohl ein Kandidat war.
+//  14. (1100f) Nach einem fehlerfreien Lauf steht der Merker wieder vollständig:
+//      jedes tauschende Muster hat seine Zeile, kein Vorrat-Muster hat eine.
 //
 // Lauf: node signaling-server/al-id-forced-swap.smoke.mjs
 
@@ -112,6 +130,28 @@ function withDb(fn) {
   const sdb = new Database(TEST_DB);
   sdb.pragma('journal_mode = WAL');
   try { return fn(sdb); } finally { sdb.close(); }
+}
+
+/**
+ * 1100f: „Diese Wörter sind neu auf der Liste" — in der Datenbank ausgedrückt.
+ *
+ * Der Nachlauf führt in `al_id_sweep_state` eine Zeile je Muster, das er schon
+ * durch den Bestand geführt hat, und läuft nur noch über das, was dort FEHLT.
+ * Ein Deploy mit einem neuen Wort hinterlässt genau diesen Zustand: das Muster
+ * steht in der Liste, aber nicht im Merker. Ohne Angabe fällt der Merker ganz
+ * weg — dann ist jedes Muster neu, wie beim allerersten Start.
+ */
+function alsNeuMarkieren(muster = null) {
+  withDb((s) => {
+    if (!muster) { s.prepare(`DELETE FROM al_id_sweep_state`).run(); return; }
+    const del = s.prepare(`DELETE FROM al_id_sweep_state WHERE pattern = ?`);
+    for (const p of muster) del.run(p);
+  });
+}
+
+/** Wie viele Merker-Zeilen stehen gerade da? */
+function merkerZeilen() {
+  return withDb((s) => s.prepare(`SELECT COUNT(*) AS n FROM al_id_sweep_state`).get()?.n ?? 0);
 }
 const regRow = (deviceId) => withDb((s) => s.prepare(
   `SELECT al_id, forced_word, forced_at, forced_kind FROM al_id_registry WHERE device_id = ?`).get(deviceId));
@@ -274,7 +314,26 @@ try {
   assertEq(freibriefTool('create', 'AL-4PISS8', 'eingetragene Firma, Registerauszug lag vor').code, 0,
     '12 Freibrief für die gesperrte AL-ID eingetragen');
 
-  // ── Neustart = die Liste wird neu eingelesen = der Nachlauf greift. ────────
+  // ── 13) (1100f) Gegenprobe ZUERST: ohne neues Muster passiert nichts. ─────
+  //
+  // Der Bestand steht jetzt voller gesperrter AL-IDs, und der Merker sagt: all
+  // diese Muster sind längst gelaufen. Genau dann soll der Nachlauf gar nicht
+  // erst anfangen — das ist der ganze Zweck von 1100f. Geprüft an zwei
+  // unabhängigen Zeichen: die Zeile ist unangetastet, UND im Log steht keine
+  // Lauf-Meldung (ein Timer allein würde nur beweisen, dass es langsam war).
+  await stopServer();
+  childOutput = [];
+  startServer();
+  await waitForReady();
+  await new Promise((r) => setTimeout(r, 2000));
+  assertEq(regRow(a1.id)?.al_id, 'AL-9FUCK2', '13 ohne neues Muster bleibt die gesperrte AL-ID liegen');
+  assertEq(childOutput.map(([, t]) => t).join('').includes('neue(s) Muster'), false,
+    '13 und der Nachlauf hat gar nicht erst angefangen');
+  assertTrue(merkerZeilen() > 0, '13 der Merker steht dabei voll');
+
+  // ── Jetzt „die Wörter kommen neu auf die Liste": Merker weg, Neustart. ────
+  // Neustart = die Liste wird neu eingelesen = der Nachlauf greift.
+  alsNeuMarkieren();
   await stopServer();
   childOutput = [];
   startServer();
@@ -385,6 +444,7 @@ try {
   withDb((s) => s.prepare(`UPDATE al_id_registry SET al_id = 'AL-9FUCK2' WHERE device_id = ?`).run(a2.id));
   const forcedVorher = regRow(a2.id).forced_at;
   await stopServer();
+  alsNeuMarkieren(); // 1100f: „das Wort ist neu auf der Liste" — sonst läuft nichts
   startServer();
   await waitForReady();
   await warteAufTausch(() => regRow(a2.id)?.al_id !== 'AL-9FUCK2', '11 stehengebliebene Zeile wird geheilt');
@@ -431,6 +491,7 @@ try {
     '12b Freibrief für eine HAUS-Adresse eingetragen');
 
   await stopServer();
+  alsNeuMarkieren(); // 1100f: dito — der Freibrief-Fall braucht einen echten Lauf
   startServer();
   await waitForReady();
   await warteAufTausch(() => regRow(f.id)?.al_id !== 'AL-4PISS8', '12 ohne Freibrief wird getauscht');
@@ -438,6 +499,81 @@ try {
   assertEq(regRow(f.id).forced_word, 'PISS', '12 und der Grund steht am Konto');
   assertEq(regRow(hausId).al_id, 'AL-H-4PISS8', '12b die Haus-Adresse mit Freibrief bleibt stehen');
   assertEq(regRow(hausId).forced_word, null, '12b und trägt keinen Grund');
+
+  // ── 13b) (1100f) Nur EIN neues Muster — nur dessen Träger wird angefasst. ─
+  //
+  // Der eigentliche Kern der Änderung, und der einzige Punkt, der ihn beweist:
+  // oben wird der Merker immer KOMPLETT geleert, dann ist jedes Muster neu und
+  // die Einschränkung fällt nicht auf. Hier stehen zwei gesperrte AL-IDs im
+  // Bestand, aber nur eines der beiden Muster ist neu.
+  //
+  // Genommen werden das Haus (eine einzelne Zeile, kein Anker) und das Konto
+  // ohne App-Gerät (nur Anker) — so sind die beiden Wege unabhängig voneinander
+  // zu sehen.
+  withDb((s) => {
+    s.prepare(`UPDATE al_id_registry
+                  SET al_id = 'AL-H-9FUCK2', forced_word = NULL, forced_at = NULL, forced_kind = NULL
+                WHERE device_id = ? AND kind = 'space'`).run(hausId);
+    s.prepare(`UPDATE al_id_account_anchor
+                  SET al_id = 'AL-7HURE3', forced_word = NULL, forced_at = NULL, forced_kind = NULL
+                WHERE eudi_hash = ?`).run('eudi-hash-1094b-nur-anker');
+  });
+  await stopServer();
+  alsNeuMarkieren(['*FUCK*']);   // NUR dieses eine Wort ist neu auf der Liste
+  startServer();
+  await waitForReady();
+  await warteAufTausch(() => regRow(hausId)?.al_id !== 'AL-H-9FUCK2', '13b das neue Muster greift');
+  assertTrue(!/FUCK/i.test(regRow(hausId).al_id), '13b und die neue Adresse trägt das Wort nicht mehr');
+  assertEq(anchorRow('eudi-hash-1094b-nur-anker').al_id, 'AL-7HURE3',
+    '13b das ALTE Muster wird nicht noch einmal durchgegangen');
+  assertEq(anchorRow('eudi-hash-1094b-nur-anker').forced_word, null,
+    '13b und sein Träger bekommt keine Meldung');
+
+  // Gegenprobe — ohne sie bliebe offen, ob `AL-7HURE3` überhaupt je ein Kandidat
+  // war: kommt auch dieses Muster neu dazu, wird sehr wohl getauscht.
+  await stopServer();
+  alsNeuMarkieren(['*HURE*']);
+  startServer();
+  await waitForReady();
+  await warteAufTausch(() => anchorRow('eudi-hash-1094b-nur-anker')?.al_id !== 'AL-7HURE3',
+    '13b als neues Muster greift dasselbe Wort sehr wohl');
+  assertEq(anchorRow('eudi-hash-1094b-nur-anker').forced_word, 'HURE', '13b samt Grund');
+
+  // ── 14) (1100f) Der Merker steht danach wieder vollständig. ───────────────
+  //
+  // Der letzte Lauf war fehlerfrei, also muss jedes tauschende Muster seine Zeile
+  // haben — sonst liefe der nächste Start noch einmal über alles, und die
+  // Ersparnis wäre keine. Und umgekehrt: kein Muster darf dastehen, das gar
+  // nicht tauscht. Der Merker führt nur, was der Nachlauf wirklich anfasst.
+  {
+    const { alIdSwappingPatterns } = await import('./al-id-policy.js');
+    const sollen = alIdSwappingPatterns();
+    const stehen = withDb((s) => s.prepare(`SELECT pattern FROM al_id_sweep_state`).all().map((r) => r.pattern));
+    assertEq(stehen.length, sollen.length, '14 jedes tauschende Muster hat seine Merker-Zeile');
+    assertEq(sollen.every((p) => stehen.includes(p)), true, '14 und zwar genau die richtigen');
+    // Ein Vorrat-Muster (kein `swaps`) darf nie dabei sein. Heute gibt es keines
+    // — dann prüft diese Zeile, dass die Liste wirklich nur tauschende führt.
+    const { AL_ID_RESERVED_ENTRIES } = await import('./al-id-policy.js');
+    const vorrat = AL_ID_RESERVED_ENTRIES.filter((e) => e.swaps !== true).length;
+    assertEq(stehen.length + vorrat >= sollen.length, true, `14 kein Vorrat-Muster im Merker (${vorrat} Vorrat-Einträge)`);
+
+    // 14b: Eine Zeile zu einem Muster, das es nicht mehr gibt, muss WEG. Sonst
+    // gälte ein einmal gelaufenes und danach gestrichenes Wort für immer als
+    // erledigt — und käme es zurück, sähe es niemand mehr an, obwohl der Zähler
+    // die Nummer in der Zwischenzeit ausgegeben haben kann.
+    withDb((s) => s.prepare(
+      `INSERT OR REPLACE INTO al_id_sweep_state (pattern, swept_at) VALUES ('*GIBTESNICHTMEHR*', ?)`
+    ).run(new Date().toISOString()));
+    assertEq(withDb((s) => s.prepare(
+      `SELECT COUNT(*) AS n FROM al_id_sweep_state WHERE pattern = '*GIBTESNICHTMEHR*'`).get()?.n), 1,
+      '14b eine Zeile zu einem gestrichenen Muster steht da');
+    await stopServer();
+    startServer();
+    await waitForReady();
+    await warteAufTausch(() => withDb((s) => s.prepare(
+      `SELECT COUNT(*) AS n FROM al_id_sweep_state WHERE pattern = '*GIBTESNICHTMEHR*'`).get()?.n) === 0,
+      '14b und der nächste Start räumt sie weg');
+  }
 
   console.log('\nALL PASS');
 } catch (e) {

@@ -110,12 +110,13 @@ import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-fin
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
 import {
   canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode,
-  // 1094b — der GRUND hinter „gesperrt" (Wort, Sprache, Bedeutung). Trägt die
-  // Nachricht zum Zwangstausch (2.1.19).
-  alIdBlockedEntry, alIdBlockedWordInfo,
-  // 1094d — dasselbe für die reservierte Liste: auch ein neu geschützter Name
-  // holt sich eine schon vergebene AL-ID zurück.
-  alIdReservedEntry, alIdReservedWordInfo,
+  // 1094b/1094d — der GRUND hinter „gesperrt", zu einem schon abgelegten Wort:
+  // Sprache und Bedeutung (Liste 1) bzw. warum der Name geschützt ist (Liste 2).
+  // Daraus besteht die Nachricht zum Zwangstausch (2.1.19).
+  alIdBlockedWordInfo, alIdReservedWordInfo,
+  // 1100f: Der Nachlauf fragt anders als die Vergabe — nur die Muster, die den
+  // Bestand tauschen, und davon nur die seit dem letzten Lauf neuen.
+  alIdSwappingPatterns, alIdSwapHit,
   // 1099c: die Namen aus Liste 2, die für die Notfall-Hilfe stehen — die einzigen,
   // die auch ein Freibrief nicht aufhebt (R3).
   alIdEmergencyReserved,
@@ -1162,6 +1163,31 @@ async function initDb() {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_exemptions_canon
               ON al_id_exemptions(${alIdCanonSql('al_id')})`);
   } catch {}
+  // ── Merker des Zwangstausch-Nachlaufs (1100f, 2.1.19) ────────────────────
+  //
+  // Eine Zeile je Muster, das der Nachlauf schon durch den Bestand geführt hat.
+  // Daraus rechnet er beim Start, was NEU ist — und läuft nur noch darüber.
+  // Unveränderte Liste heißt: kein Lauf, keine einzige Zeile gelesen (Aras 1100d:
+  // „Dann prüfen wir jeden Tag, sagen wir 10 milionen NUtzer, allein dafür
+  // brauchen wir sehr viele server aufzubauen. Nein, das brauchen wir nicht.").
+  //
+  // In der DATENBANK und nicht im Quelltext: ein Muster wird eingetragen, wenn es
+  // gelaufen ist, nicht wenn jemand es aufschreibt. Stünde der Merker im Code,
+  // bräuchte jeder Lauf einen Deploy — und ein zurückgerollter Deploy ließe den
+  // Nachlauf alles noch einmal tun.
+  //
+  // Gespeichert wird das MUSTER in gefalteter Form, nicht das Wort: wird aus
+  // `HILFE` ein `*HILFE*`, trifft es plötzlich mehr, und genau dann muss der
+  // Nachlauf noch einmal laufen. Am Wort wäre das nicht zu sehen.
+  //
+  // Kein Personenbezug (S2): hier steht, was WIR getan haben, nicht wer davon
+  // betroffen war.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS al_id_sweep_state (
+      pattern  TEXT PRIMARY KEY NOT NULL,
+      swept_at TEXT NOT NULL
+    )
+  `);
   // 358n: Pairing-Codes (Mein Code → + Kontakt) dauerhaft ablegen. Vorher lebten
   // sie nur in der In-Memory-Map `codes`; jeder Server-Neustart/Deploy wischte
   // alle offenen Codes → der Empfänger sah „Code nicht gefunden". Jetzt überlebt
@@ -6065,10 +6091,16 @@ function swapReason(alId) {
   // Zurückholen gibt es also nicht — hier ist die einzige Stelle, an der ein
   // offiziell eingetragener Name gerettet wird.
   if (isAlIdExempt(alId, { onError: true })) return null;
-  const blocked = alIdBlockedEntry(alId);
-  if (blocked) return { word: blocked.word, kind: 'blocked' };
-  const reserved = alIdReservedEntry(alId);
-  if (reserved) {
+  // 1100f: Gefragt wird über `alIdSwapHit` — also nur die Einträge, die den
+  // BESTAND tauschen, und weiter verboten vor reserviert. Das ist nicht
+  // dieselbe Frage wie „steht dieser AL-ID etwas im Weg?" (`alIdWordBlock`,
+  // beim Vergeben): ein Vorrat-Name steht im Weg, nimmt aber niemandem etwas
+  // weg. Fragte man hier nach der ganzen Liste, könnte ein Vorrat-Eintrag als
+  // Tausch-Grund herauskommen — mit leerer Begründung, denn die ist nur bei
+  // tauschenden Einträgen Pflicht.
+  const hit = alIdSwapHit(alId);
+  if (!hit) return null;
+  if (hit.kind === 'reserved') {
     // Aus Liste 2 vergeben WIR — über einen Gutschein (2.1.17), und das ist ihr
     // ganzer Zweck. Wer `AL-Arego` per Gutschein bekommen hat, darf sie behalten;
     // ihm die reservierte AL-ID wieder wegzunehmen wäre das genaue Gegenteil.
@@ -6077,9 +6109,8 @@ function swapReason(alId) {
     // Künstler-Fall, 1082h). Ein eingelöster Gutschein bleibt dauerhaft stehen
     // (`remove` löscht nur unbenutzte), die Frage ist also auch später noch richtig.
     if (alIdFromRedeemedVoucher(alId)) return null;
-    return { word: reserved.word, kind: 'reserved' };
   }
-  return null;
+  return hit;
 }
 
 /** Kam diese AL-ID aus einem eingelösten Gutschein — haben WIR sie also vergeben? */
@@ -6194,12 +6225,72 @@ function forceSwapSpaceAlId(spaceId, word, kind) {
  * eines Mitglieds. Getauscht wird trotzdem ohne Schonfrist und ohne Weiterleitung
  * der alten Adresse (Aras: „alle die ich irgendwann zu Test zwecken gemacht habe,
  * sind sowieso nirgendwo dran").
+ *
+ * ── Seit 1100f läuft er nur noch über NEUE Muster ──────────────────────────
+ *
+ * Vorher verglich jeder Start jede Zeile gegen jedes Muster. Das war bei zehn
+ * Wörtern und einer Handvoll Konten richtig und wird mit der wachsenden Liste
+ * zu Arbeit, die fast immer nichts findet (Aras 1100d: „Nur wenn ein neuer in
+ * der Sperrliste oder BLock liste eingetragen wird, wird geschaut ob der bereits
+ * vergeben ist").
+ *
+ * Der Merker steht in `al_id_sweep_state`, eine Zeile je erledigtem Muster.
+ * Daraus:
+ *
+ *   neu      = tauschende Muster, die noch nicht dastehen  → nur darüber läuft er
+ *   entfallen= Zeilen zu Mustern, die es nicht mehr gibt   → werden gelöscht
+ *   nichts neu → gar kein Lauf, keine einzige Zeile gelesen
+ *
+ * Warum entfallene Zeilen WEG müssen und nicht bloß stehenbleiben: sonst gälte
+ * ein Muster, das einmal gelaufen und danach gestrichen wurde, für immer als
+ * erledigt. In der Zwischenzeit kann der Zähler die Nummer aber ausgegeben
+ * haben — kommt das Muster zurück, muss es auch wieder nachschauen.
+ *
+ * Und warum der Merker erst NACH einem fehlerfreien Lauf fortgeschrieben wird:
+ * ein fehlgeschlagener Tausch lässt eine gesperrte AL-ID stehen. Würde das Muster
+ * trotzdem als erledigt vermerkt, sähe sie nie wieder jemand an. Lieber ein
+ * zweiter Lauf beim nächsten Start (der ist billig — er überspringt jede saubere
+ * Zeile) als eine stehengebliebene.
+ *
+ * Der AUSLÖSER ist damit auf die neuen Muster eingeschränkt, der GRUND aber
+ * nicht: trifft eine Zeile, wird `swapReason` mit der ganzen Liste gefragt.
+ * Sonst bekäme jemand „geschützter Name" zu lesen, in dessen AL-ID zusätzlich
+ * ein Schimpfwort steckt.
  */
 function sweepBlockedAlIds() {
-  if (!db) return { swapped: 0, failed: 0, spaces: 0 };
+  if (!db) return { swapped: 0, failed: 0, spaces: 0, patterns: 0 };
   let swapped = 0;
   let failed = 0;
   let spaces = 0;
+
+  // 1100f: Was ist seit dem letzten Lauf dazugekommen?
+  const tauschende = alIdSwappingPatterns();
+  let erledigt = new Set();
+  try {
+    const r = db.exec(`SELECT pattern FROM al_id_sweep_state`);
+    erledigt = new Set(r.length ? r[0].values.map((v) => String(v[0])) : []);
+  } catch (err) {
+    // Merker unlesbar: dann lieber alles ansehen als nichts. Ein zweiter Lauf
+    // über schon saubere Zeilen kostet nur Zeit, ein ausgelassener kostet
+    // jemandem seine unverfängliche AL-ID nicht — aber er lässt eine gesperrte
+    // stehen.
+    console.error('[AL-ID-Zwangstausch] Merker unlesbar, laufe über alles:', err?.message || err);
+  }
+  const neu = tauschende.filter((p) => !erledigt.has(p));
+  // Zeilen zu Mustern, die es nicht mehr gibt, fallen weg (Begründung oben).
+  const entfallen = [...erledigt].filter((p) => !tauschende.includes(p));
+  if (entfallen.length) {
+    try {
+      for (const p of entfallen) db.run(`DELETE FROM al_id_sweep_state WHERE pattern = ?`, [p]);
+    } catch (err) {
+      console.error('[AL-ID-Zwangstausch] Merker aufräumen fehlgeschlagen:', err?.message || err);
+    }
+  }
+  if (!neu.length) return { swapped: 0, failed: 0, spaces: 0, patterns: 0 };
+  const neueMuster = new Set(neu);
+  // Trifft ein NEUES Muster diese AL-ID? Nur das löst überhaupt etwas aus.
+  const angefasst = (alId) => !!alIdSwapHit(alId, neueMuster);
+  console.log(`[AL-ID-Zwangstausch] ${neu.length} neue(s) Muster — Nachlauf über den Bestand.`);
 
   // 1) Geräte-Zeilen. Der Schnappschuss dient nur als Kandidaten-Liste; ob eine
   //    Zeile wirklich noch gesperrt ist, wird unmittelbar vor dem Tausch gefragt.
@@ -6209,18 +6300,21 @@ function sweepBlockedAlIds() {
     rows = r.length ? r[0].values : [];
   } catch (err) {
     console.error('[AL-ID-Zwangstausch] Bestand lesen fehlgeschlagen:', err?.message || err);
-    return { swapped, failed, spaces };
+    return { swapped, failed, spaces, patterns: 0 };
   }
   for (const [deviceId, snapshotAlId, kind] of rows) {
-    if (!alIdWordBlock(snapshotAlId)) continue;
+    // 1100f: Auslöser sind nur die NEUEN Muster. Der Grund kommt gleich darunter
+    // aus der ganzen Liste (`swapReason`) — sonst bekäme jemand „geschützter
+    // Name" zu lesen, in dessen AL-ID zusätzlich ein Schimpfwort steckt.
+    if (!angefasst(snapshotAlId)) continue;
     // 1099d: Häuser laufen durch DIESELBE Frage (`swapReason`, also beide Listen
     // und derselbe Freibrief), nur durch einen anderen Schreibweg.
     if (kind === 'space') {
       const currentSpace = currentAlId(deviceId, 'space');
       const spaceHit = currentSpace ? swapReason(currentSpace) : null;
       if (!spaceHit) continue;
-      const neu = forceSwapSpaceAlId(deviceId, spaceHit.word, spaceHit.kind);
-      if (neu) { swapped++; spaces++; console.log(`[AL-ID-Zwangstausch] Haus getauscht → ${neu}`); }
+      const neueAdresse = forceSwapSpaceAlId(deviceId, spaceHit.word, spaceHit.kind);
+      if (neueAdresse) { swapped++; spaces++; console.log(`[AL-ID-Zwangstausch] Haus getauscht → ${neueAdresse}`); }
       else failed++;
       continue;
     }
@@ -6252,7 +6346,7 @@ function sweepBlockedAlIds() {
     anchors = r.length ? r[0].values : [];
   } catch { anchors = []; }
   for (const [eudiHash, snapshotAlId] of anchors) {
-    if (!alIdWordBlock(snapshotAlId)) continue;
+    if (!angefasst(snapshotAlId)) continue;
     let current = null;
     try {
       const r = db.exec(`SELECT al_id FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]);
@@ -6263,10 +6357,32 @@ function sweepBlockedAlIds() {
     if (forceSwapAnchorOnly(eudiHash, hit.word, hit.kind)) swapped++; else failed++;
   }
 
+  // 1100f: Erledigt vermerken — aber nur, wenn wirklich nichts schiefging.
+  // Begründung steht oben im Kopf: ein fehlgeschlagener Tausch lässt eine
+  // gesperrte AL-ID stehen, und die soll beim nächsten Start noch einmal
+  // angesehen werden statt für immer als erledigt zu gelten.
+  if (!failed) {
+    const nowIso = new Date().toISOString();
+    try {
+      for (const p of neu) {
+        db.run(
+          `INSERT INTO al_id_sweep_state (pattern, swept_at) VALUES (?, ?)
+           ON CONFLICT(pattern) DO UPDATE SET swept_at = excluded.swept_at`,
+          [p, nowIso]
+        );
+      }
+    } catch (err) {
+      // Nicht schlimm, nur teuer: der nächste Start läuft noch einmal über
+      // dieselben Muster. Lieber das als ein Muster, das als erledigt gilt,
+      // ohne gelaufen zu sein.
+      console.error('[AL-ID-Zwangstausch] Merker fortschreiben fehlgeschlagen:', err?.message || err);
+    }
+  }
+
   if (swapped || failed) {
     console.log(`[AL-ID-Zwangstausch] Nachlauf: ${swapped} getauscht (davon ${spaces} Häuser), ${failed} fehlgeschlagen`);
   }
-  return { swapped, failed, spaces };
+  return { swapped, failed, spaces, patterns: neu.length };
 }
 
 /**

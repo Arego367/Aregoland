@@ -97,6 +97,33 @@ export function alIdCore(alId) {
 // (Zwangstausch, 2.1.19) und ob ein Freibrief (1099c) greift. Das sind eigene
 // Fragen an eigenen Stellen; hier steht nur, WAS ein Eintrag trifft.
 
+// ── Tauscht ein Eintrag den BESTAND? (1100f) ────────────────────────────────
+//
+// Die zweite Frage neben der Breite, und eine ganz andere: „was trifft dieser
+// Eintrag?" ist nicht dasselbe wie „nimmt er es jemandem weg, der es schon hat?".
+//
+//   * Liste 1 (verboten) tauscht IMMER. Für ein Schimpfwort gibt es kein
+//     „freihalten" — es soll nirgends stehen, auch nicht bei jemandem, der es
+//     schon trägt (1094b). Darum ist das dort keine Angabe, sondern eine
+//     Eigenschaft der Liste; ein `swaps` an einem verbotenen Eintrag wird beim
+//     Laden abgewiesen, damit niemand meint, er könne es abschalten.
+//   * Liste 2 (reserviert) hat die Wahl, und ohne Angabe lautet sie NEIN:
+//       - `swaps: true` — SCHUTZ. Hinter `SUPPORT` darf auch rückwirkend keine
+//         beliebige Person stecken, also muss abgeben, wer es trägt.
+//       - ohne Angabe — VORRAT. Wir halten nur frei, was noch niemand hat; wer
+//         den Namen heute trägt, behält ihn. Das ist auch die alte Regel „im
+//         Zweifel nimmt der Nachlauf niemandem sein Geschenk weg".
+//
+// Daran hängt die Begründungs-Pflicht: nur wer tauscht, braucht eine. Ein
+// Vorrat-Eintrag nimmt niemandem etwas weg, also gibt es auch niemanden, dem
+// etwas zu erklären wäre (Aras 1100d: „gar keine begründung … Gar keine.") — und
+// bei ein paar tausend Vorrat-Wörtern wären es ebenso viele Pflicht-Halbsätze
+// ins Leere.
+//
+// Und daran hängt der Nachlauf selbst: er läuft nur noch über Muster, die seit
+// dem letzten Lauf NEU dazugekommen sind (2.1.19). Vorrat-Muster kommen dort
+// gar nicht erst vor.
+
 // Kürzestes zulässiges Muster MIT Platzhalter. So eines trifft mehr als sich
 // selbst, und unter vier festen Zeichen trifft es zu viel Harmloses: „HUY" läge
 // sonst in jedem vietnamesischen Namen (HUYEN, HUYNH). Gezählt werden die FESTEN
@@ -405,20 +432,20 @@ export const AL_ID_BLOCKED_PATTERNS = AL_ID_BLOCKED_ENTRIES.map((e) => e.w);
 // `AL-KINDERPOLIZEI` liest, liest „Polizei". Was hier nur FREIGEHALTEN wird,
 // kommt dagegen ohne Platzhalter hinein.
 export const AL_ID_RESERVED_ENTRIES = [
-  { w: '*AREGO*',     impersonates: true, note: 'Name von Aregoland (Aras’ Spitzname) — fängt auch AREGOLAND' },
-  { w: '*AREGOLAND*', impersonates: true, note: 'unser eigener Name' },  // steht ausdrücklich da, obwohl AREGO es schon deckt
-  { w: '*SUPPORT*',   note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
-  { w: '*TEAM*',      note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
-  { w: '*ADMIN*',     note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
-  { w: '*SYSTEM*',    note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
-  { w: '*OFFIZIELL*', note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*AREGO*',     swaps: true, impersonates: true, note: 'Name von Aregoland (Aras’ Spitzname) — fängt auch AREGOLAND' },
+  { w: '*AREGOLAND*', swaps: true, impersonates: true, note: 'unser eigener Name' },  // steht ausdrücklich da, obwohl AREGO es schon deckt
+  { w: '*SUPPORT*',   swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*TEAM*',      swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*ADMIN*',     swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*SYSTEM*',    swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: '*OFFIZIELL*', swaps: true, note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
   // Ein Kind muss sich darauf verlassen können, dass hinter diesen Namen keine
   // beliebige Person steckt (R3).
-  { w: '*HILFE*',     r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: '*HELP*',      r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: '*NOTRUF*',    r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: '*NOTFALL*',   r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: '*POLIZEI*',   r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: '*HILFE*',     swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: '*HELP*',      swaps: true, r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: '*NOTRUF*',    swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: '*NOTFALL*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: '*POLIZEI*',   swaps: true, r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
 ];
 
 // Nur die Muster — wie bei Liste 1 abgeleitet, nicht zweitgeführt.
@@ -438,22 +465,34 @@ function prepareBlockedEntries(entries) {
     if (!e.mean || !String(e.mean).trim()) {
       throw new Error(`al-id-policy: „${e.w}" (verboten) sagt nicht, was das Wort dort heißt`);
     }
-    return { ...m, lang: e.lang, mean: String(e.mean).trim() };
+    // 1100f: Hier gibt es nichts zu wählen — ein Schimpfwort tauscht immer. Wer
+    // `swaps` daranschreibt, meint etwas, das es nicht gibt; das soll er merken,
+    // statt sich auf eine Angabe zu verlassen, die nichts tut.
+    if ('swaps' in e) {
+      throw new Error(`al-id-policy: „${e.w}" (verboten) trägt „swaps" — die Liste tauscht immer, die Angabe gibt es nur bei „reserviert"`);
+    }
+    return { ...m, swaps: true, lang: e.lang, mean: String(e.mean).trim() };
   });
 }
 
-// Dasselbe für die reservierte Liste: die Länge, der Zeichenvorrat und die eine
-// Pflichtangabe `note`. Auch sie startet den Server nicht ohne — seit 1094d löst
-// auch diese Liste einen Zwangstausch aus, und ein Eintrag ohne Begründung ließe
-// den Menschen davor mit „deine AL-ID ist weg, frag nicht warum" zurück.
+// Dasselbe für die reservierte Liste: die Länge, der Zeichenvorrat — und die
+// Begründung, aber nur bei einem Eintrag, der den Bestand tauscht (1100f).
+//
+// Warum die Pflicht daran hängt und nicht am Eintrag als solchem: sie existiert
+// für den EINEN Menschen, dem wir seine AL-ID wegnehmen (2.1.19). Ein
+// Vorrat-Eintrag nimmt niemandem etwas weg — dort gibt es niemanden, dem etwas
+// zu erklären wäre. Umgekehrt startet der Server weiterhin nicht, wenn ein
+// tauschender Eintrag ohne Begründung dasteht: das ist genau der Fall, in dem
+// jemand mit „deine AL-ID ist weg, frag nicht warum" zurückbliebe.
 function prepareReservedEntries(entries) {
   return entries.map((e) => {
     const m = compileAlIdPattern(e.w, 'reserviert');
-    if (!e.note || !String(e.note).trim()) {
-      throw new Error(`al-id-policy: „${e.w}" (reserviert) sagt nicht, warum dieser Name geschützt ist`);
+    const swaps = e.swaps === true;
+    if (swaps && !String(e.note ?? '').trim()) {
+      throw new Error(`al-id-policy: „${e.w}" (reserviert) tauscht den Bestand, sagt aber nicht warum — genau diesen Satz liest der Mensch, dem wir seine AL-ID nehmen`);
     }
     return {
-      ...m, note: String(e.note).trim(),
+      ...m, swaps, note: String(e.note ?? '').trim(),
       r3: e.r3 === true, impersonates: e.impersonates === true,
     };
   });
@@ -678,34 +717,6 @@ export function slugWordBlock(slug) {
 }
 
 /**
- * Wie {@link alIdWordBlock}, aber mit dem GRUND statt nur dem Urteil: welches
- * Wort getroffen hat, aus welcher Sprache, und was es dort heißt —
- * `{ word, lang, mean }` oder `null`.
- *
- * Nur Liste 1 (verboten). Für Liste 2 gibt es das Gegenstück
- * {@link alIdReservedEntry} — seit 1094d löst auch ein geschützter Name einen
- * Zwangstausch aus, nur mit anderem Grund und anderer Nachricht. Was WIR aus
- * Liste 2 per Gutschein vergeben haben, bleibt allerdings beim Beschenkten; diese
- * Unterscheidung trifft der Aufrufer (`swapReason` in server.js), nicht die Liste.
- *
- * Trifft mehr als ein Muster, gewinnt das erste der Liste — es gibt keine
- * Rangfolge unter Schimpfwörtern, und die Nachricht braucht genau einen Grund.
- * Dieselben Muster wie in `alIdWordBlock`, damit „ist gesperrt?" und „warum
- * gesperrt?" nie auseinandergehen.
- *
- * `word` ist das Wort OHNE Platzhalter (1100e): der Mensch bekommt „FUCK" zu
- * lesen, nicht „*FUCK*" — die Platzhalter sind Schreibweise der Liste, nicht
- * Teil des Wortes. Genau dieser Wert wird auch gespeichert (`forced_word`), und
- * ihn findet {@link alIdBlockedWordInfo} später wieder.
- */
-export function alIdBlockedEntry(alId) {
-  const core = canonAlId(alIdCore(alId));
-  if (!core) return null;
-  const e = BLOCKED.find(core);
-  return e ? { word: e.word, lang: e.lang, mean: e.mean } : null;
-}
-
-/**
  * Der Eintrag zu einem schon bekannten Wort — `{ word, lang, mean }` oder `null`.
  *
  * Der Zwangstausch merkt sich nur das getroffene WORT (2.1.19); Sprache und
@@ -733,26 +744,12 @@ export function alIdBlockedWordInfo(word) {
 }
 
 /**
- * Das Gegenstück für Liste 2 (1094d): welcher geschützte Name getroffen hat und
- * warum er geschützt ist — `{ word, note }` oder `null`.
- *
- * Nur Liste 2. Ein verbotenes Wort ist der andere Fall (`alIdBlockedEntry`) und
- * hat Vorrang: verboten schlägt reserviert, wie in `alIdWordBlock`.
- */
-export function alIdReservedEntry(alId) {
-  const core = canonAlId(alIdCore(alId));
-  if (!core) return null;
-  if (BLOCKED.any(core)) return null; // verboten schlägt reserviert
-  const e = RESERVED.find(core);
-  return e ? { word: e.word, note: e.note } : null;
-}
-
-/**
  * Trifft diese AL-ID einen der Namen, die für die NOTFALL-HILFE stehen —
  * `{ word, note }` oder `null`.
  *
- * Der Unterschied zu {@link alIdReservedEntry}: gefragt wird nur nach den
- * `r3`-Einträgen von Liste 2, und Liste 1 hat hier KEINEN Vorrang. Es geht nicht
+ * Der Unterschied zu {@link alIdSwapHit}: gefragt wird nur nach den
+ * `r3`-Einträgen von Liste 2, Liste 1 hat hier KEINEN Vorrang, und ob der
+ * Eintrag den Bestand tauscht, spielt keine Rolle. Es geht nicht
  * darum, welchen Grund ein Mensch zu hören bekommt, sondern um die eine Frage,
  * die ein Freibrief (1099c) stellt: darf diese Nummer im Einzelfall freigegeben
  * werden? Bei `HILFE`, `NOTRUF` und Geschwistern lautet die Antwort nie ja — R3
@@ -764,6 +761,51 @@ export function alIdEmergencyReserved(alId) {
   if (!core) return null;
   for (const e of RESERVED_R3) {
     if (e.test(core)) return { word: e.word, note: e.note };
+  }
+  return null;
+}
+
+// ── Der Zwangstausch-Nachlauf fragt anders (1100f) ──────────────────────────
+
+/**
+ * Alle Muster, die den BESTAND tauschen — als gefaltete Zeichenketten.
+ *
+ * Das ist die Liste, gegen die der Nachlauf (2.1.19) seinen Merker führt: er
+ * läuft nur noch über das, was seit dem letzten Lauf NEU dazugekommen ist. Ein
+ * Vorrat-Muster steht hier gar nicht erst drin — es nimmt niemandem etwas weg,
+ * es gibt also auch nichts nachzuschauen.
+ *
+ * Zurück kommen die MUSTER, nicht die Wörter: der Merker muss unterscheiden, ob
+ * sich die Breite eines Eintrags geändert hat. Wird aus `HILFE` ein `*HILFE*`,
+ * trifft es plötzlich mehr, und genau dann muss der Nachlauf noch einmal laufen.
+ */
+export function alIdSwappingPatterns() {
+  return [...BLOCKED_ENTRIES, ...RESERVED_ENTRIES].filter((e) => e.swaps).map((e) => e.pattern);
+}
+
+/**
+ * Trifft diese AL-ID eines der MITGEGEBENEN Muster — `{ word, kind }` oder `null`.
+ *
+ * Die Frage des Nachlaufs, und sie ist eine andere als `alIdWordBlock`: dort geht
+ * es um „darf diese Nummer vergeben werden?" (immer die ganze Liste), hier um
+ * „ist dieser Zeile durch einen NEUEN Eintrag etwas passiert?" (nur die neuen).
+ *
+ * `patterns` ist ein Set gefalteter Muster (aus {@link alIdSwappingPatterns});
+ * `null` heißt „alle, die tauschen". Vorrat-Einträge sind nie dabei — auch dann
+ * nicht, wenn ihr Muster im Set stünde.
+ *
+ * Verboten schlägt reserviert, wie überall: die Antwort auf „warum" muss
+ * dieselbe Rangfolge haben wie die Antwort auf „ob".
+ */
+export function alIdSwapHit(alId, patterns = null) {
+  const core = canonAlId(alIdCore(alId));
+  if (!core) return null;
+  const gefragt = (e) => e.swaps && (!patterns || patterns.has(e.pattern));
+  for (const e of BLOCKED_ENTRIES) {
+    if (gefragt(e) && e.test(core)) return { word: e.word, kind: 'blocked' };
+  }
+  for (const e of RESERVED_ENTRIES) {
+    if (gefragt(e) && e.test(core)) return { word: e.word, kind: 'reserved' };
   }
   return null;
 }

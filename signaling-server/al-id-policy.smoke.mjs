@@ -37,6 +37,9 @@
 //  13. Die zwei Geländer dahinter (1100e), geprüft an einer Modul-Kopie mit
 //      eingesetztem Eintrag: ein kurzes exaktes Wort trifft im Slug nur ein
 //      ganzes Segment, und dasselbe Wort in zwei Breiten wird abgewiesen.
+//  14. Die Angabe „tauscht Bestand?" (1100f): Liste 1 tauscht immer und lehnt
+//      die Angabe ab, Liste 2 hat die Wahl, und die Begründung ist Pflicht —
+//      aber nur bei einem Eintrag, der wirklich tauscht.
 //
 // Lauf: node signaling-server/al-id-policy.smoke.mjs
 
@@ -404,21 +407,26 @@ try {
   //       der Reihenfolge, welche Begründung ein zwangsgetauschter Mensch zu
   //       lesen bekommt — getauscht aus dem einen Grund, erklärt aus dem
   //       anderen.
-  {
-    const quelle = readFileSync(resolve(__dirname, 'al-id-policy.js'), 'utf8');
-    const ANKER_VERBOTEN = "  { w: '*ARSCH*',";
-    const ANKER_RESERVIERT = "  { w: '*AREGO*',";
-    for (const a of [ANKER_VERBOTEN, ANKER_RESERVIERT]) {
-      if (!quelle.includes(a)) throw new Error(`FAIL 13 Anker für die Kopie nicht gefunden: ${a.trim()}`);
-    }
-    const ladeMitEintrag = async (zeile, name, anker = ANKER_VERBOTEN) => {
-      const pfad = resolve(tmpdir(), `al-id-policy-13-${name}.mjs`);
-      writeFileSync(pfad, quelle.replace(anker, `  ${zeile}\n${anker}`));
-      try { return { modul: await import(pathToFileURL(pfad).href) }; }
-      catch (e) { return { fehler: e?.message || String(e) }; }
-      finally { try { unlinkSync(pfad); } catch {} }
-    };
+  // Eine Kopie des Moduls mit einem eingesetzten Eintrag laden. Von Punkt 13 und
+  // 14 benutzt: beide prüfen Regeln, die mit den heutigen Listen gar nicht
+  // auslösbar sind, und ein Test, der nur die heutigen Listen befragt, wäre grün,
+  // ohne etwas zu prüfen.
+  const quelle = readFileSync(resolve(__dirname, 'al-id-policy.js'), 'utf8');
+  const ANKER_VERBOTEN = "  { w: '*ARSCH*',";
+  const ANKER_RESERVIERT = "  { w: '*AREGO*',";
+  for (const a of [ANKER_VERBOTEN, ANKER_RESERVIERT]) {
+    if (!quelle.includes(a)) throw new Error(`FAIL Anker für die Modul-Kopie nicht gefunden: ${a.trim()}`);
+  }
+  let kopieNr = 0;
+  const ladeMitEintrag = async (zeile, name, anker = ANKER_VERBOTEN) => {
+    const pfad = resolve(tmpdir(), `al-id-policy-kopie-${++kopieNr}-${name}.mjs`);
+    writeFileSync(pfad, quelle.replace(anker, `  ${zeile}\n${anker}`));
+    try { return { modul: await import(pathToFileURL(pfad).href) }; }
+    catch (e) { return { fehler: e?.message || String(e) }; }
+    finally { try { unlinkSync(pfad); } catch {} }
+  };
 
+  {
     // (a) — ein drei Zeichen langes EXAKTES Wort.
     const kurz = await ladeMitEintrag(`{ w: 'ASS', lang: 'en', mean: 'Prüf-Eintrag aus Punkt 13' },`, 'kurz');
     if (kurz.fehler) throw new Error(`FAIL 13a ein kurzes exaktes Muster wird nicht angenommen: ${kurz.fehler}`);
@@ -452,6 +460,59 @@ try {
     assertEq(typeof doppelt.fehler, 'string', '13b zwei Breiten desselben Wortes werden beim Laden abgewiesen');
     assertEq(/dasselbe Wort in zwei Breiten/.test(doppelt.fehler || ''), true,
       `13b und zwar mit dem Grund (${(doppelt.fehler || '').slice(0, 60)}…)`);
+  }
+
+  // ── 14) Tauscht der Eintrag den BESTAND? (1100f) ─────────────────────────
+  //
+  // Die zweite Frage neben der Breite. „Was trifft dieser Eintrag?" ist nicht
+  // dasselbe wie „nimmt er es jemandem weg, der es schon hat?" — und daran
+  // hängen zwei Dinge: der Nachlauf (2.1.19) läuft nur über tauschende Muster,
+  // und die Begründungs-Pflicht gilt nur für sie.
+  {
+    // (a) Liste 1 tauscht IMMER — dort gibt es nichts zu wählen. Wer `swaps`
+    //     daranschreibt, meint etwas, das es nicht gibt; das soll er merken.
+    const swapsAnVerboten = await ladeMitEintrag(
+      `{ w: '*TESTWORT*', swaps: false, lang: 'de', mean: 'Prüf-Eintrag aus Punkt 14' },`, 'swaps-verboten');
+    assertEq(typeof swapsAnVerboten.fehler, 'string', '14a „swaps" an einem verbotenen Eintrag wird abgewiesen');
+    assertEq(/die Liste tauscht immer/.test(swapsAnVerboten.fehler || ''), true, '14a mit dem Grund');
+
+    // (b) Liste 2, tauschend, OHNE Begründung → der Server startet nicht. Das
+    //     ist der Fall, in dem ein Mensch mit „deine AL-ID ist weg, frag nicht
+    //     warum" zurückbliebe.
+    const ohneGrund = await ladeMitEintrag(
+      `{ w: '*TESTWORT*', swaps: true },`, 'ohne-grund', ANKER_RESERVIERT);
+    assertEq(typeof ohneGrund.fehler, 'string', '14b ein tauschender Eintrag ohne Begründung wird abgewiesen');
+    assertEq(/tauscht den Bestand, sagt aber nicht warum/.test(ohneGrund.fehler || ''), true, '14b mit dem Grund');
+
+    // (c) Liste 2, VORRAT (ohne `swaps`), ohne Begründung → geht durch. Genau
+    //     das war Aras' Vorgabe („gar keine begründung … Gar keine."): ein
+    //     Vorrat-Eintrag nimmt niemandem etwas weg, also gibt es auch niemanden,
+    //     dem etwas zu erklären wäre.
+    const vorrat = await ladeMitEintrag(`{ w: 'TESTWORT' },`, 'vorrat', ANKER_RESERVIERT);
+    if (vorrat.fehler) throw new Error(`FAIL 14c ein Vorrat-Eintrag braucht keine Begründung: ${vorrat.fehler}`);
+    assertEq(vorrat.modul.alIdWordBlock('AL-TESTWORT'), 'reserved', '14c er sperrt trotzdem beim Vergeben');
+    assertEq(vorrat.modul.alIdWordBlock('AL-TESTWORTX'), null, '14c und zwar exakt');
+    // …aber er taucht im Nachlauf nirgends auf.
+    assertEq(vorrat.modul.alIdSwappingPatterns().includes('TESTW0RT'), false,
+      '14c ein Vorrat-Muster steht nicht bei den tauschenden');
+    assertEq(vorrat.modul.alIdSwapHit('AL-TESTWORT'), null,
+      '14c und der Nachlauf sieht ihn nicht — niemand verliert seine AL-ID');
+    // Gegenprobe: derselbe Eintrag MIT `swaps` (und Begründung) taucht sehr wohl auf.
+    const schutz = await ladeMitEintrag(
+      `{ w: 'TESTWORT', swaps: true, note: 'Prüf-Eintrag aus Punkt 14' },`, 'schutz', ANKER_RESERVIERT);
+    if (schutz.fehler) throw new Error(`FAIL 14c Gegenprobe lädt nicht: ${schutz.fehler}`);
+    assertEq(schutz.modul.alIdSwappingPatterns().includes('TESTW0RT'), true,
+      '14c mit „swaps" steht dasselbe Muster bei den tauschenden');
+    assertEq(schutz.modul.alIdSwapHit('AL-TESTWORT')?.kind, 'reserved',
+      '14c und der Nachlauf greift');
+
+    // (d) Die 111 Schimpfwörter tauschen unverändert alle — hier ändert sich
+    //     nichts (Aras 1100d wollte die Erleichterung nur für den Vorrat).
+    const { AL_ID_BLOCKED_PATTERNS: verboten } = await import('./al-id-policy.js');
+    const { alIdSwappingPatterns } = await import('./al-id-policy.js');
+    const tauschen = alIdSwappingPatterns();
+    assertEq(verboten.every((w) => tauschen.includes(canonAlId(w))), true,
+      '14d jedes verbotene Muster tauscht den Bestand');
   }
 
   console.log('\nALL PASS');
