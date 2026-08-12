@@ -28,8 +28,9 @@
 //   8. Jeder Listen-Eintrag besteht nur aus möglichen Zeichen und hat, wenn er
 //      einen Platzhalter trägt, mindestens 4 FESTE Zeichen.
 //   9. Verboten schlägt reserviert.
-//  10. Kein Muster trifft eine der ersten 300 000 Nummern, die der Zähler
-//      wirklich ausgibt (sonst nimmt der Zwangstausch jemandem seine ID weg).
+//  10. Kein TAUSCHENDES Muster trifft eine der ersten 300 000 Nummern, die der
+//      Zähler wirklich ausgibt (sonst nimmt der Zwangstausch jemandem seine ID
+//      weg). 10b: der Vorrat darf dem Zähler dabei nicht zu viel wegnehmen.
 //  11. Kein Muster ist ein normales Wort einer unserer 27 Sprachen — außer den
 //      benannten Mitnahmen.
 //  12. Die Muster-Schreibweise selbst (1100e): `*`, `?`, exakt — und was sie
@@ -44,6 +45,8 @@
 //      gesperrt ist nur der Slug, der genau dieses eine Wort ist.
 //  16. Die Notfall-Namen greifen in ALLEN 27 UI-Sprachen (1100g) — je eine
 //      Probe, als Teilstück, und für keine davon hilft ein Freibrief.
+//  17. Der VORRAT (1100h/1100i, `al-id-reserved-vorrat.js`): jedes Wort exakt,
+//      5–32 Zeichen, ohne `swaps` und ohne Begründung.
 //
 // Lauf: node signaling-server/al-id-policy.smoke.mjs
 
@@ -53,8 +56,8 @@ import { tmpdir } from 'os';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  canonAlId, alIdCanonSql, alIdCore, alIdWordBlock, compileAlIdPattern, alIdEmergencyReserved,
-  AL_ID_BLOCKED_PATTERNS, AL_ID_RESERVED_PATTERNS,
+  canonAlId, alIdCanonSql, alIdCore, alIdWordBlock, compileAlIdPattern, alIdEmergencyReserved, slugWordBlock,
+  AL_ID_BLOCKED_PATTERNS, AL_ID_RESERVED_PATTERNS, alIdSwappingPatterns,
 } from './al-id-policy.js';
 
 function assertEq(a, e, label) {
@@ -199,10 +202,15 @@ try {
   // KEINE Ausnahme-Liste: hier gibt es nichts abzuwägen. Ein Muster in diesem
   // Fenster kostet einen echten Menschen seine AL-ID.
   //
-  // 1100e: Die Prüfung gilt für JEDES Muster, weil heute jedes den Bestand
-  // tauschen kann — das ist die Bedingung, an der sie hängt, nicht die Breite
-  // des Musters. Ein exaktes Muster trifft dabei nur, wenn die Zähler-Nummer es
-  // GANZ ist (`11EBE`), ein breites schon als Teilstück.
+  // 1100e/1100h: Die Prüfung hängt am BESTANDS-TAUSCH, nicht an der Breite —
+  // sie schützt den Menschen, dem sonst eine ID weggenommen würde. Für ein
+  // Vorrat-Muster gibt es diesen Menschen nicht (es tauscht nichts), und ein
+  // Treffer ist dort sogar gewollt: der Zähler geht um die Nummer herum und hält
+  // sie damit frei. Genau das war der Fall bei `LIBRI` — gefaltet `11BR1`, eine
+  // ganz normale Zähler-Nummer, und als freigehaltenes Wort völlig in Ordnung.
+  //
+  // Was für den Vorrat stattdessen zählt, steht in Punkt 10b: er darf dem Zähler
+  // nicht zu viel wegnehmen.
   //
   // 1099e: Das Fenster deckt Personen UND Häuser ab, seit beide Zähler dieselbe
   // Untergrenze haben (`AL_ID_SEQ_FLOOR`, Aras 1099b). Gegen die Listen zählt nur
@@ -215,20 +223,33 @@ try {
     const encode = (n) => { let s = ''; let r = n; while (r > 0) { s = CROCKFORD[r % 32] + s; r = Math.floor(r / 32); } return s || '0'; };
     const ERSTE_VERGEBBARE = 32 ** 4;   // „10000" — AL_ID_SEQ_FLOOR (1000/1099e)
     const FENSTER = 300000;
-    // Exakte Muster nachschlagen statt durchlaufen (sonst wäre die Schleife mit
-    // der wachsenden Liste 300 000 × ein paar tausend Vergleiche); die breiten
-    // sind wenige und laufen durch.
-    const alle = [...kompiliert.get('verboten'), ...kompiliert.get('reserviert')];
+    // Nur die Muster, die den Bestand tauschen (Begründung oben). Exakte
+    // nachschlagen statt durchlaufen (sonst wäre die Schleife mit der wachsenden
+    // Liste 300 000 × ein paar tausend Vergleiche); die breiten sind wenige und
+    // laufen durch.
+    const tauschende = new Set(alIdSwappingPatterns());
+    const alle = [...kompiliert.get('verboten'), ...kompiliert.get('reserviert')]
+      .filter((c) => tauschende.has(c.pattern));
     const exakt = new Map(alle.filter((c) => c.exact).map((c) => [c.pattern, c]));
     const breit = alle.filter((c) => !c.exact);
+    // 10b: Der Vorrat darf dem Zähler nicht zu viel wegnehmen. Jede seiner
+    // Nummern im Fenster überspringt `drawFreshAlId` (das ist der Zweck), aber
+    // die Schranke dort liegt bei 200 000 Sprüngen AM STÜCK — und wer eine Liste
+    // erweitert, soll sehen, wie nah er ihr kommt.
+    const vorrat = new Set([...kompiliert.get('reserviert')]
+      .filter((c) => c.exact && !tauschende.has(c.pattern)).map((c) => c.pattern));
+    let vorratTreffer = 0;
     for (let seq = ERSTE_VERGEBBARE; seq < ERSTE_VERGEBBARE + FENSTER; seq++) {
       const id = canonAlId(encode(seq));
       const treffer = exakt.get(id) || breit.find((c) => c.test(id));
       if (treffer) {
-        throw new Error(`FAIL 10 „${treffer.word}" trifft AL-${encode(seq)} — eine Nummer, die der Zähler in den ersten ${FENSTER} vergibt`);
+        throw new Error(`FAIL 10 „${treffer.word}" trifft AL-${encode(seq)} — eine Nummer, die der Zähler in den ersten ${FENSTER} vergibt, und der Eintrag TAUSCHT den Bestand`);
       }
+      if (vorrat.has(id)) vorratTreffer++;
     }
-    console.log(`  ok: 10 kein Muster trifft eine der ersten ${FENSTER} Zähler-Nummern`);
+    console.log(`  ok: 10 kein tauschendes Muster trifft eine der ersten ${FENSTER} Zähler-Nummern`);
+    assertEq(vorratTreffer < 1000, true,
+      `10b der Vorrat nimmt dem Zähler nur ${vorratTreffer} der ersten ${FENSTER} Nummern weg`);
     // Beide Zähler beginnen wirklich an derselben Stelle — sonst wäre die Aussage
     // oben für Häuser eine leere Behauptung. Gelesen wird die Untergrenze dort, wo
     // sie steht: im Quelltext des Servers.
@@ -424,7 +445,13 @@ try {
   let kopieNr = 0;
   const ladeMitEintrag = async (zeile, name, anker = ANKER_VERBOTEN) => {
     const pfad = resolve(tmpdir(), `al-id-policy-kopie-${++kopieNr}-${name}.mjs`);
-    writeFileSync(pfad, quelle.replace(anker, `  ${zeile}\n${anker}`));
+    // Die Kopie liegt woanders — ihre relativen Nachbarn muss sie darum absolut
+    // finden. Sonst stirbt sie am Vorrat-Modul statt am geprüften Eintrag, und
+    // der Test meldete einen Fehler, den es nicht gibt.
+    const kopie = quelle
+      .replace("'./al-id-reserved-vorrat.js'", `'${pathToFileURL(resolve(__dirname, 'al-id-reserved-vorrat.js')).href}'`)
+      .replace(anker, `  ${zeile}\n${anker}`);
+    writeFileSync(pfad, kopie);
     try { return { modul: await import(pathToFileURL(pfad).href) }; }
     catch (e) { return { fehler: e?.message || String(e) }; }
     finally { try { unlinkSync(pfad); } catch {} }
@@ -541,36 +568,34 @@ try {
   // lauter Einträgen und wären gesperrt — und gesperrt heißt hier nicht einmal
   // beantragbar. Das sind genau die Häuser, für die es Aregoland gibt.
   //
-  // Geprüft an einer Modul-Kopie mit einem Vorrat-Block, wie ihn 1100h/1100i
-  // bringen werden — mit den heutigen Listen (kein einziger Vorrat-Eintrag) wäre
-  // jede Zeile hier grün, ohne etwas zu prüfen.
+  // Geprüft an der ECHTEN Liste — seit 1100h/1100i stehen dort ein paar tausend
+  // Vorrat-Wörter, und genau die sind der Anlass.
   {
-    const vorratWoerter = ['MUSIK', 'SPORT', 'VEREIN', 'SCHULE', 'MUENCHEN', 'BERLIN', 'KUNST', 'KULTUR', 'WIEN'];
-    const block = vorratWoerter.map((w) => `{ w: '${w}' },`).join('\n  ');
-    const kopie = await ladeMitEintrag(block, 'vorrat-slug', ANKER_RESERVIERT);
-    if (kopie.fehler) throw new Error(`FAIL 15 Vorrat-Block lädt nicht: ${kopie.fehler}`);
-    const slug = kopie.modul.slugWordBlock;
-
     // Gesperrt: der Slug IST das Wort.
-    for (const s of ['musik', 'sport', 'berlin', 'wien']) {
-      assertEq(slug(s), 'reserved', `15 „${s}" ist genau das freigehaltene Wort`);
+    for (const s of ['berlin', 'hamburg', 'dresden', 'europa', 'musik', 'sport', 'schule']) {
+      assertEq(slugWordBlock(s), 'reserved', `15 „${s}" ist genau das freigehaltene Wort`);
     }
-    // Frei: alles, was noch etwas anderes trägt — der eigentliche Zweck.
+    // Frei: alles, was noch etwas anderes trägt — der eigentliche Zweck. Ohne
+    // den dritten Topf wären das alles Slugs „aus lauter Einträgen".
     for (const s of ['musik-schule-berlin', 'sport-verein-muenchen', 'kunst-kultur-wien',
-      'musikschule', 'musik-nord', 'mein-musik', 'berliner-sportverein']) {
-      assertEq(slug(s), null, `15 „${s}" bleibt frei`);
+      'familie-garten', 'musikschule', 'musik-nord', 'mein-musik', 'berliner-sportverein',
+      'berlin-nord', 'nachbarn-hamburg']) {
+      assertEq(slugWordBlock(s), null, `15 „${s}" bleibt frei`);
     }
     // Und die drei bisherigen Töpfe sind unangetastet — hier kam eine vierte
     // Regel dazu, es wurde keine ersetzt.
-    assertEq(slug('team'), 'reserved', '15 Topf 2 unverändert: der Slug besteht aus nichts anderem');
-    assertEq(slug('support-team'), 'reserved', '15 auch zusammengesetzt aus unseren Namen');
-    assertEq(slug('sv-musterstadt-team'), null, '15 ein fremder Name bleibt frei');
-    assertEq(slug('aregoland-nord'), 'reserved', '15 Topf 1 unverändert: überall im Slug');
-    assertEq(slug('arsch-haus'), 'blocked', '15 Liste 1 unverändert: an der Wort-Grenze');
-    assertEq(slug('nachbarschaft-nord'), null, '15 und nicht mittendrin');
-    // Als AL-ID gilt für dasselbe Wort weiter der exakte Treffer.
-    assertEq(kopie.modul.alIdWordBlock('AL-MUSIK'), 'reserved', '15 als AL-ID ist das Wort freigehalten');
-    assertEq(kopie.modul.alIdWordBlock('AL-MUSIKER'), null, '15 und AL-MUSIKER bleibt frei');
+    assertEq(slugWordBlock('team'), 'reserved', '15 Topf 2 unverändert: der Slug besteht aus nichts anderem');
+    assertEq(slugWordBlock('support-team'), 'reserved', '15 auch zusammengesetzt aus unseren Namen');
+    assertEq(slugWordBlock('sv-musterstadt-team'), null, '15 ein fremder Name bleibt frei');
+    assertEq(slugWordBlock('aregoland-nord'), 'reserved', '15 Topf 1 unverändert: überall im Slug');
+    assertEq(slugWordBlock('arsch-haus'), 'blocked', '15 Liste 1 unverändert: an der Wort-Grenze');
+    assertEq(slugWordBlock('nachbarschaft-nord'), null, '15 und nicht mittendrin');
+    // Als AL-ID gilt für dasselbe Wort der EXAKTE Treffer — der ganze Grund,
+    // warum die Liste so groß werden darf.
+    assertEq(alIdWordBlock('AL-MUSIK'), 'reserved', '15 als AL-ID ist das Wort freigehalten');
+    assertEq(alIdWordBlock('AL-MUSIKER'), null, '15 und AL-MUSIKER bleibt frei');
+    assertEq(alIdWordBlock('AL-BERLIN'), 'reserved', '15 AL-BERLIN ist freigehalten');
+    assertEq(alIdWordBlock('AL-BERLINER'), null, '15 und AL-BERLINER bleibt frei');
   }
 
   // ── 16) Die Notfall-Namen greifen in allen 27 UI-Sprachen (1100g). ───────
@@ -612,6 +637,34 @@ try {
     for (const id of ['AL-POLITIE', 'AL-BOMBEIROS', 'AL-SKORAYA', 'AL-VOITHEIA']) {
       assertEq(!!alIdEmergencyReserved(id), true, `16 unantastbar für einen Freibrief: ${id}`);
     }
+  }
+
+  // ── 17) Der Vorrat selbst (1100h/1100i). ─────────────────────────────────
+  //
+  // Für die Vorrat-Wörter gibt es keinen Lader-Riegel wie bei den Mustern: ein
+  // zu kurzes Wort ist dort nur NUTZLOS (der Zähler vergibt unter fünf Zeichen
+  // ohnehin nie), nicht gefährlich, und dafür soll der Server nicht ausbleiben.
+  // Bemerkt werden soll es trotzdem — sonst wächst über Jahre eine Liste, von
+  // der ein Teil nie etwas tut. Also steht die Prüfung hier.
+  {
+    const { AL_ID_VORRAT_WORDS } = await import('./al-id-reserved-vorrat.js');
+    assertEq(AL_ID_VORRAT_WORDS.length > 500, true,
+      `17 der Vorrat trägt ${AL_ID_VORRAT_WORDS.length} Wörter`);
+    const zuKurz = AL_ID_VORRAT_WORDS.filter((w) => w.length < 5);
+    const zuLang = AL_ID_VORRAT_WORDS.filter((w) => w.length > 32);
+    const unmoeglich = AL_ID_VORRAT_WORDS.filter((w) => !/^[A-Z0-9]+$/.test(w));
+    assertEq(zuKurz.length, 0, `17 keins unter 5 Zeichen (${zuKurz.slice(0, 5).join(', ') || '—'})`);
+    assertEq(zuLang.length, 0, `17 keins über 32 Zeichen (${zuLang.slice(0, 3).join(', ') || '—'})`);
+    assertEq(unmoeglich.length, 0, `17 keins mit unmöglichen Zeichen (${unmoeglich.slice(0, 5).join(', ') || '—'})`);
+    // Kein Platzhalter: der Vorrat trifft immer nur sich selbst — das ist der
+    // ganze Grund, warum die Liste so groß werden darf.
+    const mitPlatzhalter = AL_ID_VORRAT_WORDS.filter((w) => /[*?]/.test(w));
+    assertEq(mitPlatzhalter.length, 0, `17 keins mit Platzhalter (${mitPlatzhalter.slice(0, 5).join(', ') || '—'})`);
+    // Und keins tauscht Bestand — sonst nähme die große Liste Menschen ihre IDs.
+    const tauschende = new Set(alIdSwappingPatterns());
+    const tauschendeVorrat = AL_ID_VORRAT_WORDS.filter((w) => tauschende.has(canonAlId(w)));
+    assertEq(tauschendeVorrat.length, 0,
+      `17 keins tauscht Bestand (${tauschendeVorrat.slice(0, 5).join(', ') || '—'})`);
   }
 
   console.log('\nALL PASS');

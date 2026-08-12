@@ -128,13 +128,34 @@ try {
   // `D1CK`. Eine Nachbarschaft ist genau das, wofür diese App gebaut ist — ihr
   // die Adresse zu nehmen wäre kein „kleiner Ärger", sondern ein Fehler. Deshalb
   // greift ein Muster nur, wenn ein Segment mit ihm anfängt oder aufhört.
-  for (const slug of ['nachbarschaft-nord', 'nord-ickenhausen', 'gemeinschaft', 'barschaft-und-co']) {
+  // `gemeinschaft` stand hier bis 1100i mit — seither ist es ein freigehaltenes
+  // VORRAT-Wort und darum als ganze Adresse gesperrt (aus einem anderen Grund,
+  // siehe unten). Für die Frage dieses Punktes taugt es weiter, sobald noch
+  // etwas dranhängt: `ARSCH` steckt auch in `gemeinschaft-nord` mittendrin.
+  for (const slug of ['nachbarschaft-nord', 'nord-ickenhausen', 'gemeinschaft-nord', 'barschaft-und-co']) {
     assertEq((await frage(slug)).available, true, `5 „${slug}" bleibt frei`);
   }
   // Gegenprobe, damit die Lockerung nicht zu weit geht: an der Wort-Grenze greift
   // die Liste sehr wohl — vorn wie hinten.
   assertEq((await frage('arschloch-nord')).reason, 'blocked', '5 am Wort-Anfang greift sie');
   assertEq((await frage('heinz-arsch')).reason, 'blocked', '5 am Wort-Ende auch');
+
+  // ── 5b) Der VORRAT sperrt nur die Adresse, die GENAU das Wort ist (1100l). ─
+  // Seit 1100h/1100i stehen ein paar tausend freigehaltene Wörter in Liste 2.
+  // Sie liegen im engsten Topf: `aregoland.eu/gemeinschaft` halten wir frei,
+  // alles Zusammengesetzte gehört dem Haus, das es beantragt. Ohne diesen Topf
+  // wären `sport-verein-muenchen` und `musik-schule-berlin` gesperrt gewesen —
+  // genau die Häuser, für die es Aregoland gibt.
+  // Der Grund heißt nach außen `blocked`, nicht `reserved` — welche der beiden
+  // Listen griff, sagt die Antwort bewusst nicht (dasselbe wie beim Wunsch einer
+  // AL-ID). `reserved` kommt nur aus der älteren `RESERVED_URL_SLUGS`-Prüfung
+  // davor, siehe Punkt 6.
+  assertEq((await frage('gemeinschaft')).reason, 'blocked', '5b das freigehaltene Wort allein ist gesperrt');
+  assertEq((await frage('musik')).reason, 'blocked', '5b und jedes andere auch');
+  for (const slug of ['musik-schule-berlin', 'sport-verein-muenchen', 'kunst-kultur-wien',
+    'familie-garten', 'musikschule', 'berliner-sportverein']) {
+    assertEq((await frage(slug)).available, true, `5b „${slug}" bleibt frei`);
+  }
 
   // ── 6) Die alten Gründe stehen weiter. ────────────────────────────────────
   assertEq((await frage('a')).reason, 'invalid_format', '6 zu kurz');

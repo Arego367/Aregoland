@@ -56,6 +56,8 @@ export function alIdCore(alId) {
   return s;
 }
 
+import { AL_ID_VORRAT_WORDS } from './al-id-reserved-vorrat.js';
+
 // ── Muster: jeder Eintrag sagt selbst, wie breit er trifft (1100e) ──────────
 //
 // Bis 1100 traf JEDER Eintrag als Teilstück: `TEAM` sperrte auch `TEAMWORK`,
@@ -678,6 +680,17 @@ export const AL_ID_RESERVED_ENTRIES = [
   { w: '*GVERN*',        swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // mt
   { w: '*HUKUMA*',       swaps: true, impersonates: true, note: 'steht für eine Behörde — dahinter darf keine beliebige Person stecken' }, // ar (umgeschrieben)
   { w: '*EUDI*',         swaps: true, impersonates: true, note: 'steht für die europäische Brieftasche, an der unsere Altersprüfung hängt — dahinter darf keine beliebige Person stecken' },
+
+  // ══ 1100h/1100i — der VORRAT ══════════════════════════════════════════════
+  //
+  // Namen, die wir nur FREIHALTEN, um sie später von Hand zu vergeben. Alle
+  // EXAKT (kein Platzhalter), ohne `swaps` und darum ohne Begründung — sie
+  // nehmen niemandem etwas weg. Die Wörter selbst stehen in
+  // `al-id-reserved-vorrat.js`: es bleibt EINE Liste (Aras' Auflage), nur an
+  // einem eigenen Platz, weil man zwischen ein paar tausend Wörtern die Logik
+  // nicht mehr fände. Begründung und Aufnahme-Maßstab stehen im Kopf jener
+  // Datei.
+  ...AL_ID_VORRAT_WORDS.map((w) => ({ w })),
 ];
 
 // Nur die Muster — wie bei Liste 1 abgeleitet, nicht zweitgeführt.
