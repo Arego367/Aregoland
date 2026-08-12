@@ -51,16 +51,18 @@
 #     -inkey /root/kz/state/backup-schluessel/privat.pem | tar xz
 #
 # ── WAS BEWUSST NICHT MITGESICHERT WIRD (Aras, 1095f) ───────────────────────
-# Kurzlebige Daten fliegen VOR dem Verschlüsseln aus der Kopie:
-# `user_directory` (wer sich öffentlich auffindbar macht, 3 Tage),
-# `invite_registry` (3 Tage) und `pairing_codes` (5 Minuten).
+# Kurzlebige Daten fliegen VOR dem Verschlüsseln aus der Kopie — welche genau,
+# steht bei `FLUECHTIGE_TABELLEN` weiter unten.
 # Aras: „macht eh kein Sinn das zu schützen, wer grade auffindbar sein will? Wir
 # sparen Daten und Aufwand und Nutzer behalten unser Versprechen." Genau das ist
 # der Punkt: eine Sicherung verlängert faktisch jede Frist um ihre eigene
-# Aufbewahrung. Bei 3 Tagen Zusage und 7 Tagen Sicherung wären das bis zu 10 —
-# die Zusage auf der öffentlichen Seite stimmte nicht mehr (R6). Für die
-# verbleibenden Daten sind die Fristen 30 Tage und länger, dort fällt die
-# Sicherungsdauer nicht ins Gewicht.
+# Aufbewahrung. Bei 24 Stunden Zusage und 7 Tagen Sicherung wären das bis zu
+# acht Tage — die Zusage auf der öffentlichen Seite stimmte nicht mehr (R6).
+# Das Auswahlkriterium ist darum nicht „ist es unwichtig", sondern schlicht:
+# ist die zugesagte Frist kürzer als die Aufbewahrung dieser Sicherung? Die
+# Liste ist gegen `public/konto-loeschen.html` abgeglichen; nach ihr ist die
+# kürzeste verbleibende Frist 30 Tage, dort fällt die Sicherungsdauer nicht ins
+# Gewicht. Wer eine Frist im Server verkürzt, prüft die Liste gegen.
 # Herausgelöscht wird nur in der KOPIE, nie am Original, und mit `VACUUM`
 # hinterher: ein blosses DELETE lässt die Bytes als freie Seiten in der Datei
 # stehen, sie wären in der Sicherung weiterhin lesbar.
@@ -84,7 +86,20 @@ AUFBEWAHRUNG_TAGE="${AREGOLAND_BACKUP_TAGE:-7}"
 WARN_ALTER_TAGE="${AREGOLAND_BACKUP_WARN_TAGE:-2}"
 
 # Kurzlebiges, das nicht in die Sicherung gehört — siehe Kopf.
-FLUECHTIGE_TABELLEN="user_directory invite_registry pairing_codes codes"
+# Die Liste ist die Antwort auf EINE Frage: hat die Kategorie eine öffentlich
+# zugesagte Frist, die kürzer ist als die Aufbewahrung dieser Sicherung?
+# Abgeglichen am 13.08.2026 gegen `public/konto-loeschen.html` (die verbindliche
+# Zusage) — dort gibt es genau fünf Angaben unter 30 Tagen, alle stehen hier.
+# Die nächstkürzere Frist danach sind 30 Tage; deshalb stimmt die Aussage im
+# Kopf, dass für alles Verbleibende die Sicherungsdauer nicht ins Gewicht fällt.
+# Wer eine Frist im Server verkürzt, gehört hier gegengeprüft.
+#   user_directory             3 Tage ohne Aktualisierung
+#   invite_registry            3 Tage ohne Lebenszeichen
+#   pairing_codes              5 Minuten
+#   codes                      5 Minuten (lebt nur im Arbeitsspeicher, hier zur Sicherheit)
+#   reminder_schedule          Reste 24 Stunden nach dem Termin
+#   space_node_pending_claims  eingelöste Kopplungs-Anfragen 24 Stunden
+FLUECHTIGE_TABELLEN="user_directory invite_registry pairing_codes codes reminder_schedule space_node_pending_claims"
 
 HEUTE="$(date +%Y%m%d)"
 log() { echo "[$(date '+%F %T')] [sicherung] $*"; }
@@ -169,6 +184,12 @@ verschluesseln() {
 
 # ── sichern ──────────────────────────────────────────────────────────────────
 cmd_sichern() {
+  # Aufräumen ZUERST, nicht am Ende: sonst bleibt Abgelaufenes über der Frist
+  # liegen, sobald das Sichern selbst scheitert (fehlendes Zertifikat, Ziel
+  # nicht erreichbar). Die Frist gilt unabhängig davon, ob eine neue Sicherung
+  # zustande kommt — R6.
+  cmd_aufraeumen
+
   ARBEIT="$(mktemp -d /tmp/aregoland-sicherung-XXXXXX)" || { log "FEHLER: kein Arbeitsordner"; return 1; }
   chmod 700 "$ARBEIT"
   local roh="$ARBEIT/inhalt" paket="$ARBEIT/paket.cms"
@@ -217,7 +238,6 @@ cmd_sichern() {
   chmod 600 "$ziel"
   log "abgelegt: $ziel ($groesse Bytes verschlüsselt)"
   log "fertig: $GESICHERT Dateien, $FEHLER Fehler"
-  cmd_aufraeumen
   [ "$FEHLER" -eq 0 ]
 }
 
