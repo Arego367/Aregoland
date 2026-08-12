@@ -12,6 +12,7 @@ import AddParticipantSheet from '@/app/components/AddParticipantSheet';
 import { EntityManagerSheet } from '@/app/components/EntityManagerSheet';
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
 import SpaceCloudTab from '@/app/components/SpaceCloudTab';
+import SpaceDownloadsTab from '@/app/components/SpaceDownloadsTab';
 import SpacesScreen from '@/app/components/SpacesScreen';
 
 import { makeCaseApi, heute, IDENTITY, NAV, NOOP, SPACE, type AuditCases } from './ui-standard-audit.base';
@@ -130,6 +131,54 @@ function seedBooking(): void {
       },
     ]),
   );
+}
+
+/**
+ * Der Download-Bereich eines Raums (6.94). Eigene Komponente, darum direkt
+ * gemountet statt ueber den Haus-Schirm — der Weg dorthin waere sonst
+ * Haus → Raum → Reiter, und gemessen werden soll der Dialog, nicht der Weg.
+ */
+function downloadsTab() {
+  return React.createElement(SpaceDownloadsTab, {
+    spaceId: 'space-1',
+    roomId: 'room-1',
+    actorDeviceId: IDENTITY.deviceId,
+    spaceMembers: SPACE.members,
+  } as never);
+}
+
+/**
+ * Zustand fuer die beiden Download-Faelle: ein Haus MIT eigenem Speicher (ohne
+ * ihn ist der Anlege-Knopf gesperrt — wir legen nichts bei uns ab) und ein
+ * Eintrag im Raum, an dem das Punkte-Menue haengt. Der Eintrag traegt bewusst
+ * KEIN Siegel: das ist der Zustand, in dem der Oeffentlich-Dialog seine dritte
+ * Hinweisbox zeigt.
+ */
+function seedDownloads(): void {
+  localStorage.setItem('aregoland_spaces', JSON.stringify([{
+    ...SPACE,
+    attachmentCloudFolder: { folderId: 'folder-1', providers: [{ position: 0, provider: 'custom-s3' }] },
+  }]));
+  localStorage.setItem('aregoland_space_index_downloads', JSON.stringify([{
+    spaceId: 'space-1',
+    id: 'scdl-audit-1',
+    updatedAt: '2026-03-01T09:00:00.000Z',
+    roomId: 'room-1',
+    title: 'Aregoland für Windows',
+    description: 'Das Programm zum Installieren.',
+    version: '1.4.2',
+    fileName: 'aregoland-setup.exe',
+    mimeType: 'application/octet-stream',
+    sizeBytes: 48_312_704,
+    contentHash: 'a'.repeat(64),
+    storageProvider: 'custom-s3',
+    storageKey: 'space-downloads/space-1/scdl-audit-1',
+    access: 'open',
+    entryKeyId: null,
+    publicListed: false,
+    createdByDeviceId: 'AL-TEST-SELBST-0001',
+    createdAt: '2026-03-01T09:00:00.000Z',
+  }]));
 }
 
 export const CASES: AuditCases = {
@@ -380,6 +429,26 @@ export const CASES: AuditCases = {
       'button:has-text("Chat erstellen")',
     ],
     render: () => spacesScreen({ spaceId: 'space-1', tab: 'settings' }),
+  },
+  'haus/download-einstellen': {
+    deck: '1143',
+    // Der Einstell-Dialog des Download-Bereichs (6.94). Der Anlege-Knopf ist
+    // gesperrt, solange das Haus KEINEN eigenen Speicher hat — darum der Seed
+    // mit `attachmentCloudFolder`; ohne ihn gaebe es keinen Dialog zu messen.
+    open: ['button:has-text("Datei einstellen")'],
+    render: () => downloadsTab(),
+    seed: seedDownloads,
+  },
+  'haus/download-oeffentlich': {
+    deck: '1143',
+    // Der Schalter fuer die oeffentliche Seite — der Dialog, an dem steht, was
+    // er bedeutet, BEVOR er umgelegt wird. Weg: Punkte-Menue am Eintrag, dann
+    // der Menuepunkt. Der Bestaetigen-Knopf ist hier gesperrt (der geseedete
+    // Eintrag traegt kein Siegel), und genau der dritte Hinweis dazu ist Teil
+    // dessen, was gemessen wird.
+    open: ['[aria-label="Mehr zu Aregoland für Windows"]', 'button:has-text("Auf die öffentliche Seite")'],
+    render: () => downloadsTab(),
+    seed: seedDownloads,
   },
 };
 

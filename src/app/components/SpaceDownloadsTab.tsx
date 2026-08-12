@@ -1,0 +1,582 @@
+/**
+ * Aregoland — Download-Bereich eines Raums (Card 6.94).
+ *
+ * Der dritte Bereich im geöffneten Raum, neben „Chats" und „Dateien". Der
+ * Unterschied zur Haus-Wolke daneben: die Wolke ist der ARBEITS-Speicher des
+ * Hauses (Ordner, Versionen, Papierkorb), hier steht, was das Haus BEREITSTELLT
+ * — eine kurze Liste von Angeboten mit Fassung, Prüfsumme und dem Siegel des
+ * Hauses.
+ *
+ * Was hier bedient wird, ist in `space-downloads.ts` festgelegt; diese Datei
+ * baut nichts nach, sie zeigt es an:
+ *  - EINSTELLEN/ERSETZEN — wer im Raum „hochladen" hat (`mayPublishDownload`).
+ *  - ENTFERNEN — wer im Raum „löschen" hat (`mayRemoveDownload`).
+ *  - ÖFFENTLICH — allein der Gründer (`mayListPublicly`), und an dem Schalter
+ *    steht, was er bedeutet, BEVOR er umgelegt wird.
+ *  - LADEN — jeder, der den Raum sieht; ein gebundener Eintrag zusätzlich nur
+ *    mit einer Berechtigung des Hauses auf sein Konto.
+ *
+ * Bausteine ausschließlich aus `0 App Modul.md` (**P3**): Button, TextField,
+ * RadioCardGroup, Toggle, Badge, NoticeBox, AddEntryButton, CenteredDialog,
+ * AppMenu. EAA: aria-Label an jedem Bedien-Element, 44-px-Tap-Ziele,
+ * Fokus-Ringe über die Bausteine, dekorative Symbole `aria-hidden`.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from "@/i18n/react";
+import {
+  CenteredDialog, DialogTitle, DialogDescription, DialogClose,
+} from '@/app/components/ui/AppDialog';
+import AppMenu, { AppMenuDotsButton, type AppMenuAction } from './AppMenu';
+import {
+  Download, Upload, Trash2, Pencil, ShieldCheck, ShieldOff, Lock, Globe,
+  Loader2, KeyRound, Package,
+} from 'lucide-react';
+import Button from '@/app/components/Button';
+import Badge from '@/app/components/Badge';
+import NoticeBox from '@/app/components/NoticeBox';
+import TextField from '@/app/components/TextField';
+import RadioCardGroup from '@/app/components/RadioCardGroup';
+import Toggle from '@/app/components/Toggle';
+import AddEntryButton from '@/app/components/AddEntryButton';
+import { memberDisplayName } from '@/app/lib/spaces-domain';
+import {
+  visibleSpaceDownloads, getSpaceDownload,
+  mayPublishDownload, mayRemoveDownload, mayListPublicly, maySealDownloads,
+  spaceCanHostDownloads, NoSpaceStorageError,
+  putSpaceDownloadBytes, fetchSpaceDownloadBytes,
+  buildSpaceDownload, saveSpaceDownload, removeSpaceDownload,
+  setSpaceDownloadPublic, sealSpaceDownload, newSpaceDownloadId,
+  downloadSealIsValid,
+  type SpaceIndexDownloadRecord, type SpaceDownloadAccess,
+} from '@/app/lib/space-downloads';
+import {
+  grantDownloadAccess, revokeDownloadAccess, listDownloadGrants,
+  distributeDownloadEntitlements, requestDownloadEntitlements,
+  loadMyDownloadKey, ENTITLEMENTS_CHANGED_EVENT,
+} from '@/app/lib/space-download-entitlements';
+import { requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
+import { NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
+import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
+
+const DOWNLOADS_CHANGED = 'aregoland-space-index-downloads-changed';
+
+interface SpaceMemberLite {
+  deviceId: string;
+  displayName?: string;
+  role?: string;
+}
+
+interface SpaceDownloadsTabProps {
+  spaceId: string;
+  roomId: string;
+  actorDeviceId: string;
+  spaceMembers: SpaceMemberLite[];
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+/** Der Browser-Download einer fertig entschlüsselten Datei. */
+function saveToDisk(bytes: ArrayBuffer, fileName: string, mimeType: string): void {
+  const url = URL.createObjectURL(new Blob([bytes], { type: mimeType || 'application/octet-stream' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName || 'download';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+export default function SpaceDownloadsTab({
+  spaceId, roomId, actorDeviceId, spaceMembers,
+}: SpaceDownloadsTabProps) {
+  const { t } = useTranslation();
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sealOk, setSealOk] = useState<Record<string, boolean>>({});
+  const [maySeal, setMaySeal] = useState(false);
+
+  // Einstell-/Ersetzen-Maske
+  const [formOpen, setFormOpen] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [fTitle, setFTitle] = useState('');
+  const [fDesc, setFDesc] = useState('');
+  const [fVersion, setFVersion] = useState('');
+  const [fAccess, setFAccess] = useState<SpaceDownloadAccess>('open');
+  const [fFile, setFFile] = useState<File | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Öffentlich-Schalter und Berechtigungen
+  const [publicTarget, setPublicTarget] = useState<SpaceIndexDownloadRecord | null>(null);
+  const [grantTarget, setGrantTarget] = useState<SpaceIndexDownloadRecord | null>(null);
+
+  const canPublish = mayPublishDownload(spaceId, roomId, actorDeviceId);
+  const canRemove = mayRemoveDownload(spaceId, roomId, actorDeviceId);
+  const isFounder = mayListPublicly(spaceId, actorDeviceId);
+  const hasStorage = spaceCanHostDownloads(spaceId);
+
+  const entries = useMemo(
+    () => visibleSpaceDownloads(spaceId, actorDeviceId).filter((e) => e.roomId === roomId),
+    // `version` zieht die Liste nach jedem Sync/jeder eigenen Änderung neu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [spaceId, actorDeviceId, roomId, version],
+  );
+
+  // Beim Öffnen einmal nachfragen: den Index (Metadaten aller Einträge) und die
+  // eigenen Berechtigungen. Beides fire-and-forget — wer offline ist, bekommt
+  // es beim nächsten Öffnen.
+  useEffect(() => {
+    requestSpaceCloudIndex(spaceId);
+    void requestDownloadEntitlements(spaceId);
+  }, [spaceId]);
+
+  useEffect(() => {
+    const bump = () => setVersion((v) => v + 1);
+    window.addEventListener(DOWNLOADS_CHANGED, bump);
+    window.addEventListener(ENTITLEMENTS_CHANGED_EVENT, bump);
+    return () => {
+      window.removeEventListener(DOWNLOADS_CHANGED, bump);
+      window.removeEventListener(ENTITLEMENTS_CHANGED_EVENT, bump);
+    };
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void maySealDownloads(spaceId, actorDeviceId).then((v) => { if (alive) setMaySeal(v); });
+    return () => { alive = false; };
+  }, [spaceId, actorDeviceId]);
+
+  // Das Siegel prüft Krypto und damit asynchron — die Liste zeigt seinen
+  // Zustand ehrlich an, statt ihn zu behaupten (**S6**).
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const next: Record<string, boolean> = {};
+      for (const e of entries) next[e.id] = await downloadSealIsValid(e);
+      if (alive) setSealOk(next);
+    })();
+    return () => { alive = false; };
+  }, [entries]);
+
+  const resetForm = useCallback(() => {
+    setEditId(null);
+    setFTitle(''); setFDesc(''); setFVersion(''); setFAccess('open'); setFFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, []);
+
+  const openNew = useCallback(() => { resetForm(); setFormOpen(true); }, [resetForm]);
+
+  const openEdit = useCallback((entry: SpaceIndexDownloadRecord) => {
+    setEditId(entry.id);
+    setFTitle(entry.title);
+    setFDesc(entry.description);
+    setFVersion(entry.version);
+    setFAccess(entry.access);
+    setFFile(null);
+    setFormOpen(true);
+  }, []);
+
+  /** Fehler in einen Satz übersetzen, den ein Mensch versteht. */
+  const explain = useCallback((err: unknown): string => {
+    if (err instanceof NoSpaceStorageError) return t('spaceDownloads.errNoStorage');
+    if (err instanceof NoBridgeOnlineError) return t('spaceDownloads.errNoBridge');
+    if (err instanceof RoomCloudAccessDeniedError) return t('spaceDownloads.errNotAllowed');
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === 'space_download_hash_mismatch') return t('spaceDownloads.errHashMismatch');
+    if (msg === 'space_download_no_entry_key') return t('spaceDownloads.errNoEntitlement');
+    return t('spaceDownloads.errGeneric');
+  }, [t]);
+
+  const handleSave = useCallback(async () => {
+    const existing = editId ? getSpaceDownload(editId) : undefined;
+    if (!fTitle.trim()) return;
+    if (!existing && !fFile) return;
+    setBusy(editId ?? 'new');
+    setError(null);
+    try {
+      const entryId = existing?.id ?? newSpaceDownloadId();
+      let storageProvider = existing?.storageProvider ?? '';
+      let storageKey = existing?.storageKey ?? '';
+      let contentHash = existing?.contentHash ?? '';
+      let sizeBytes = existing?.sizeBytes ?? 0;
+      let entryKeyId = existing?.entryKeyId ?? null;
+      let fileName = existing?.fileName ?? '';
+      let mimeType = existing?.mimeType ?? 'application/octet-stream';
+
+      if (fFile) {
+        const bytes = await fFile.arrayBuffer();
+        const put = await putSpaceDownloadBytes({
+          spaceId, entryId, access: fAccess, bytes,
+          mimeType: fFile.type || 'application/octet-stream',
+        });
+        storageProvider = put.provider;
+        storageKey = put.storageKey;
+        contentHash = put.contentHash;
+        sizeBytes = put.sizeBytes;
+        entryKeyId = fAccess === 'bound' ? (put.entryKey?.keyId ?? null) : null;
+        fileName = fFile.name;
+        mimeType = fFile.type || 'application/octet-stream';
+      } else if (existing && fAccess !== existing.access) {
+        // Die Sorte lässt sich nicht ohne die Bytes umstellen: offen heißt
+        // Klartext im Speicher, gebunden heißt verschlüsselt — dazwischen liegt
+        // ein neuer Upload, kein Feld-Wechsel.
+        setError(t('spaceDownloads.errAccessNeedsFile'));
+        setBusy(null);
+        return;
+      }
+
+      const draft = buildSpaceDownload({
+        spaceId, roomId, entryId,
+        title: fTitle.trim(), description: fDesc.trim(), version: fVersion.trim(),
+        fileName, mimeType, sizeBytes, contentHash, storageProvider, storageKey,
+        access: fAccess, entryKeyId,
+        // Ein Eintrag verliert seine Freigabe, wenn eine NEUE Datei
+        // dahinterliegt: das Siegel deckt den alten Inhalt, und was unter der
+        // Adresse des Hauses steht, soll niemand unbemerkt austauschen können.
+        publicListed: existing ? (existing.publicListed && !fFile) : false,
+        createdByDeviceId: existing?.createdByDeviceId ?? actorDeviceId,
+        createdAt: existing?.createdAt,
+      });
+      const seal = await sealSpaceDownload(draft);
+      saveSpaceDownload(seal ? { ...draft, seal } : draft, existing ? 'update' : 'add');
+      if (fAccess === 'bound') void distributeDownloadEntitlements(spaceId, entryId);
+      setFormOpen(false);
+      resetForm();
+      setVersion((v) => v + 1);
+    } catch (err) {
+      setError(explain(err));
+    } finally {
+      setBusy(null);
+    }
+  }, [editId, fTitle, fDesc, fVersion, fAccess, fFile, spaceId, roomId, actorDeviceId, resetForm, explain, t]);
+
+  const handleDownload = useCallback(async (entry: SpaceIndexDownloadRecord) => {
+    setBusy(entry.id);
+    setError(null);
+    try {
+      const entryKey = entry.access === 'bound'
+        ? await loadMyDownloadKey(spaceId, entry.id)
+        : null;
+      if (entry.access === 'bound' && !entryKey) {
+        setError(t('spaceDownloads.errNoEntitlement'));
+        return;
+      }
+      const bytes = await fetchSpaceDownloadBytes({ entry, entryKey });
+      if (!bytes) { setError(t('spaceDownloads.errNoBridge')); return; }
+      saveToDisk(bytes, entry.fileName, entry.mimeType);
+    } catch (err) {
+      setError(explain(err));
+    } finally {
+      setBusy(null);
+    }
+  }, [spaceId, explain, t]);
+
+  const handleRemove = useCallback(async (entry: SpaceIndexDownloadRecord) => {
+    setBusy(entry.id);
+    setError(null);
+    try {
+      await removeSpaceDownload(entry.id);
+      setVersion((v) => v + 1);
+    } catch (err) {
+      setError(explain(err));
+    } finally {
+      setBusy(null);
+    }
+  }, [explain]);
+
+  const handleTogglePublic = useCallback((entry: SpaceIndexDownloadRecord, next: boolean) => {
+    const saved = setSpaceDownloadPublic(entry.id, next);
+    if (!saved) setError(t('spaceDownloads.errPublicRefused'));
+    setPublicTarget(null);
+    setVersion((v) => v + 1);
+  }, [t]);
+
+  const menuFor = useCallback((entry: SpaceIndexDownloadRecord): AppMenuAction[] => {
+    const actions: AppMenuAction[] = [];
+    if (canPublish) {
+      actions.push({
+        id: 'edit', label: t('spaceDownloads.edit'), icon: Pencil,
+        onClick: () => openEdit(entry),
+      });
+    }
+    if (isFounder && entry.access === 'open') {
+      actions.push({
+        id: 'public',
+        label: entry.publicListed ? t('spaceDownloads.unpublish') : t('spaceDownloads.publish'),
+        icon: Globe,
+        onClick: () => setPublicTarget(entry),
+      });
+    }
+    if (entry.access === 'bound' && maySeal) {
+      actions.push({
+        id: 'grants', label: t('spaceDownloads.manageGrants'), icon: KeyRound,
+        onClick: () => setGrantTarget(entry),
+      });
+    }
+    if (canRemove) {
+      actions.push({
+        id: 'remove', label: t('spaceDownloads.remove'), icon: Trash2, danger: true,
+        onClick: () => void handleRemove(entry),
+      });
+    }
+    return actions;
+  }, [canPublish, canRemove, isFounder, maySeal, t, openEdit, handleRemove]);
+
+  return (
+    <div className="space-y-3">
+      {!hasStorage && (
+        <NoticeBox tone="warning">{t('spaceDownloads.noStorage')}</NoticeBox>
+      )}
+      {error && <NoticeBox tone="danger">{error}</NoticeBox>}
+
+      {entries.length === 0 && (
+        <div className="text-center py-8 text-fg-muted">
+          <Package size={24} className="mx-auto mb-2 opacity-50" aria-hidden="true" />
+          <p className="text-sm font-medium text-fg">{t('spaceDownloads.emptyTitle')}</p>
+          <p className="text-xs mt-1">
+            {canPublish ? t('spaceDownloads.emptyHintWrite') : t('spaceDownloads.emptyHintRead')}
+          </p>
+        </div>
+      )}
+
+      {entries.map((entry) => {
+        const actions = menuFor(entry);
+        const sealed = sealOk[entry.id] === true;
+        return (
+          <div key={entry.id} className="p-3 bg-surface rounded-xl border border-line">
+            <div className="flex items-start gap-3">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm font-medium text-fg truncate">{entry.title}</span>
+                  {entry.version && <Badge tone="neutral">{entry.version}</Badge>}
+                </div>
+                {entry.description && (
+                  <p className="text-xs text-fg-muted mt-0.5">{entry.description}</p>
+                )}
+                <div className="text-xs text-fg-muted mt-1 truncate">
+                  {entry.fileName} · {formatBytes(entry.sizeBytes)}
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                  <Badge
+                    tone={entry.access === 'bound' ? 'indigo' : 'neutral'}
+                    icon={entry.access === 'bound' ? Lock : undefined}
+                  >
+                    {entry.access === 'bound' ? t('spaceDownloads.kindBound') : t('spaceDownloads.kindOpen')}
+                  </Badge>
+                  <Badge
+                    tone={sealed ? 'green' : 'warning'}
+                    icon={sealed ? ShieldCheck : ShieldOff}
+                  >
+                    {sealed ? t('spaceDownloads.sealed') : t('spaceDownloads.unsealed')}
+                  </Badge>
+                  {entry.publicListed && (
+                    <Badge tone="amber" icon={Globe}>
+                      {t('spaceDownloads.publicBadge')}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void handleDownload(entry)}
+                  disabled={busy === entry.id}
+                  aria-label={t('spaceDownloads.downloadAria', { title: entry.title })}
+                >
+                  {busy === entry.id
+                    ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    : <Download size={16} aria-hidden="true" />}
+                </Button>
+                {actions.length > 0 && (
+                  <AppMenu
+                    actions={actions}
+                    trigger={<AppMenuDotsButton aria-label={t('spaceDownloads.menuAria', { title: entry.title })} />}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+
+      {canPublish && (
+        <AddEntryButton
+          label={t('spaceDownloads.add')}
+          icon={Upload}
+          onClick={openNew}
+          disabled={!hasStorage}
+          ariaLabel={t('spaceDownloads.addAria')}
+        />
+      )}
+
+      {/* Einstellen / Ersetzen */}
+      <CenteredDialog open={formOpen} onClose={() => { setFormOpen(false); resetForm(); }}>
+        <DialogTitle className="text-lg font-bold text-fg mb-1">
+          {editId ? t('spaceDownloads.editTitle') : t('spaceDownloads.addTitle')}
+        </DialogTitle>
+        <DialogDescription className="text-xs text-fg-muted mb-3">
+          {t('spaceDownloads.formIntro')}
+        </DialogDescription>
+        <div className="space-y-3">
+          <TextField
+            value={fTitle}
+            onChange={setFTitle}
+            label={t('spaceDownloads.fieldTitle')}
+            placeholder={t('spaceDownloads.fieldTitlePlaceholder')}
+            ariaLabel={t('spaceDownloads.fieldTitle')}
+            autoFocus
+          />
+          <TextField
+            value={fDesc}
+            onChange={setFDesc}
+            label={t('spaceDownloads.fieldDesc')}
+            form="multiline"
+            ariaLabel={t('spaceDownloads.fieldDesc')}
+          />
+          <TextField
+            value={fVersion}
+            onChange={setFVersion}
+            label={t('spaceDownloads.fieldVersion')}
+            placeholder={t('spaceDownloads.fieldVersionPlaceholder')}
+            ariaLabel={t('spaceDownloads.fieldVersion')}
+          />
+          <div>
+            <label
+              htmlFor="space-download-file"
+              className="block text-xs font-medium text-fg-muted mb-1"
+            >
+              {editId ? t('spaceDownloads.fieldFileReplace') : t('spaceDownloads.fieldFile')}
+            </label>
+            <input
+              id="space-download-file"
+              ref={fileInputRef}
+              type="file"
+              onChange={(e) => setFFile(e.target.files?.[0] ?? null)}
+              className="block w-full text-xs text-fg-muted file:me-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:bg-surface-2 file:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+              aria-label={editId ? t('spaceDownloads.fieldFileReplace') : t('spaceDownloads.fieldFile')}
+            />
+          </div>
+          <RadioCardGroup<SpaceDownloadAccess>
+            ariaLabel={t('spaceDownloads.kindAria')}
+            value={fAccess}
+            onChange={setFAccess}
+            options={[
+              {
+                value: 'open',
+                label: t('spaceDownloads.kindOpen'),
+                description: t('spaceDownloads.kindOpenHint'),
+                icon: <Download size={18} aria-hidden="true" />,
+              },
+              {
+                value: 'bound',
+                label: t('spaceDownloads.kindBound'),
+                description: t('spaceDownloads.kindBoundHint'),
+                icon: <Lock size={18} aria-hidden="true" />,
+              },
+            ]}
+          />
+        </div>
+        <div className="flex justify-end gap-2 mt-4">
+          <DialogClose asChild>
+            <Button variant="ghost">{t('common.cancel')}</Button>
+          </DialogClose>
+          <Button
+            onClick={() => void handleSave()}
+            disabled={!fTitle.trim() || (!editId && !fFile) || busy != null || !hasStorage}
+          >
+            {busy != null ? t('spaceDownloads.saving') : t('common.save')}
+          </Button>
+        </div>
+      </CenteredDialog>
+
+      {/* Öffentliche Seite — der Schalter sagt vorher, was er bedeutet */}
+      <CenteredDialog open={publicTarget != null} onClose={() => setPublicTarget(null)}>
+        <DialogTitle className="text-lg font-bold text-fg mb-1">
+          {t('spaceDownloads.publicTitle')}
+        </DialogTitle>
+        <DialogDescription className="text-xs text-fg-muted mb-3">
+          {publicTarget?.title ?? ''}
+        </DialogDescription>
+        {publicTarget && !publicTarget.publicListed && (
+          <>
+            {/* Was hier steht, gehört an DIESE Stelle — nicht in eine
+                Hilfe-Seite. Wer den Schalter umlegt, soll es vorher gelesen
+                haben. */}
+            <NoticeBox tone="warning">{t('spaceDownloads.publicWarnReach')}</NoticeBox>
+            <NoticeBox tone="warning" className="mt-2">{t('spaceDownloads.publicWarnLiability')}</NoticeBox>
+            {sealOk[publicTarget.id] !== true && (
+              <NoticeBox tone="danger" className="mt-2">{t('spaceDownloads.publicNeedsSeal')}</NoticeBox>
+            )}
+          </>
+        )}
+        {publicTarget?.publicListed && (
+          <NoticeBox tone="info">{t('spaceDownloads.publicRemoveHint')}</NoticeBox>
+        )}
+        <div className="flex justify-end gap-2 mt-4">
+          <DialogClose asChild>
+            <Button variant="ghost">{t('common.cancel')}</Button>
+          </DialogClose>
+          <Button
+            variant={publicTarget?.publicListed ? 'ghost' : 'primary'}
+            onClick={() => publicTarget && handleTogglePublic(publicTarget, !publicTarget.publicListed)}
+            disabled={!publicTarget || (!publicTarget.publicListed && sealOk[publicTarget.id] !== true)}
+          >
+            {publicTarget?.publicListed ? t('spaceDownloads.unpublish') : t('spaceDownloads.publishConfirm')}
+          </Button>
+        </div>
+      </CenteredDialog>
+
+      {/* Wer darf einen gebundenen Eintrag öffnen */}
+      <CenteredDialog open={grantTarget != null} onClose={() => setGrantTarget(null)}>
+        <DialogTitle className="text-lg font-bold text-fg mb-1">
+          {t('spaceDownloads.grantsTitle')}
+        </DialogTitle>
+        <DialogDescription className="text-xs text-fg-muted mb-3">
+          {t('spaceDownloads.grantsIntro')}
+        </DialogDescription>
+        <div className="space-y-1 max-h-[50vh] overflow-y-auto">
+          {grantTarget && spaceMembers
+            .filter((m) => m.deviceId !== actorDeviceId)
+            .map((m) => {
+              const granted = listDownloadGrants(spaceId, grantTarget.id)
+                .some((g) => g.memberDeviceId === m.deviceId);
+              const name = memberDisplayName({ deviceId: m.deviceId, displayName: m.displayName ?? '' });
+              return (
+                <div key={m.deviceId} className="flex items-center gap-3 py-2">
+                  <span className="flex-1 min-w-0 text-sm text-fg truncate">{name}</span>
+                  <Toggle
+                    checked={granted}
+                    onChange={(next) => {
+                      if (next) {
+                        grantDownloadAccess({
+                          spaceId, entryId: grantTarget.id, memberDeviceId: m.deviceId,
+                        });
+                      } else {
+                        revokeDownloadAccess(spaceId, grantTarget.id, m.deviceId);
+                      }
+                      void distributeDownloadEntitlements(spaceId, grantTarget.id);
+                      setVersion((v) => v + 1);
+                    }}
+                    aria-label={t('spaceDownloads.grantToggleAria', { name })}
+                  />
+                </div>
+              );
+            })}
+        </div>
+        <NoticeBox tone="info" className="mt-3">{t('spaceDownloads.grantsRevokeHint')}</NoticeBox>
+        <div className="flex justify-end mt-4">
+          <DialogClose asChild>
+            <Button>{t('common.done')}</Button>
+          </DialogClose>
+        </div>
+      </CenteredDialog>
+    </div>
+  );
+}

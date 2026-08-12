@@ -161,6 +161,7 @@ import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
+import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import {
   isChannelEncryptedReady,
   subscribeSenderKeysChanged,
@@ -781,7 +782,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // 1222d: Sub-Tab im geöffneten Raum — Kanäle oder Haus-Wolke. Wir merken
   // uns die Wahl pro Session, damit Raum-Wechsel sie nicht zurücksetzen.
-  const [roomSubTab, setRoomSubTab] = useState<"chats" | "files">("chats");
+  // 6.94: dritter Bereich „Downloads" — was das Haus BEREITSTELLT, neben der
+  // Wolke daneben (dem Arbeits-Speicher) und den Kanälen.
+  const [roomSubTab, setRoomSubTab] = useState<"chats" | "files" | "downloads">("chats");
 
   // Aufgabe 1196c: ausgeklappte Organigramm-Knoten (Default: alles auf).
   // Set hält die Raum-IDs, die der Nutzer eingeklappt hat — leer = alles offen.
@@ -9090,9 +9093,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       options={[
                         { value: "chats" as const, label: t('spaces.roomSubTabChats') },
                         { value: "files" as const, label: t('spaces.roomSubTabFiles') },
+                        { value: "downloads" as const, label: t('spaces.roomSubTabDownloads') },
                       ]}
                       className="mb-1 -mt-1"
                     />
+                    {/* 6.94: Download-Bereich des Raums. Wer was darf, holt der
+                       Tab selbst aus den vorhandenen Raum-Rechten — hier steht
+                       bewusst KEINE zweite Rechte-Ableitung daneben. */}
+                    {roomSubTab === "downloads" && identity && (
+                      <SpaceDownloadsTab
+                        spaceId={selectedSpace.id}
+                        roomId={openRoom.id}
+                        actorDeviceId={identity.deviceId}
+                        spaceMembers={(selectedSpace.members ?? []).map((m) => ({
+                          deviceId: m.deviceId,
+                          displayName: m.displayName,
+                          role: m.role,
+                        }))}
+                      />
+                    )}
                     {roomSubTab === "files" && identity && (() => {
                       // 1222d: Haus-Wolke. Berechtigungen aus der Rollen-Matrix
                       // (Card 6.3). Phase-1-Mapping:
