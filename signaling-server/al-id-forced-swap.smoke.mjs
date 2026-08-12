@@ -59,6 +59,9 @@
 //  13b. (1100f) Und der Kern: stehen ZWEI gesperrte AL-IDs im Bestand, aber nur
 //      eines der beiden Muster ist neu, wird auch nur dessen Träger angefasst —
 //      mit Gegenprobe, dass der andere sehr wohl ein Kandidat war.
+//  15. (1100m) Eine von Hand gesetzte Haus-Adresse (`space-al-id.mjs`) kommt
+//      über denselben signierten Kanal beim Gründer an — mit eigener Art
+//      (`assigned`) und ohne getroffenes Wort.
 //  14. (1100f) Nach einem fehlerfreien Lauf steht der Merker wieder vollständig:
 //      jedes tauschende Muster hat seine Zeile, kein Vorrat-Muster hat eine.
 //
@@ -193,6 +196,14 @@ function setFsk(deviceId, stufe) {
 // echten Weg zum Freibrief mit, nicht nur ein INSERT von Hand.
 function freibriefTool(...args) {
   const r = spawnSync(process.execPath, [resolve(__dirname, 'al-id-exemption.mjs'), ...args], {
+    env: { ...process.env, DB_PATH: TEST_DB }, encoding: 'utf8',
+  });
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+}
+
+/** 1100m: dasselbe für das Skript, das eine Haus-Adresse von Hand setzt. */
+function hausAdressTool(...args) {
+  const r = spawnSync(process.execPath, [resolve(__dirname, 'space-al-id.mjs'), ...args], {
     env: { ...process.env, DB_PATH: TEST_DB }, encoding: 'utf8',
   });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
@@ -573,6 +584,32 @@ try {
     await warteAufTausch(() => withDb((s) => s.prepare(
       `SELECT COUNT(*) AS n FROM al_id_sweep_state WHERE pattern = '*GIBTESNICHTMEHR*'`).get()?.n) === 0,
       '14b und der nächste Start räumt sie weg');
+  }
+
+  // ── 15) (1100m) Eine von Hand gesetzte Haus-Adresse kommt beim Gründer an. ─
+  //
+  // Der dritte Anlass für die Meldung, und der einzige freundliche: WIR haben
+  // die Adresse gesetzt, weil der Gründer sie nachgewiesen hat. Sie reist über
+  // denselben signierten Kanal wie ein Zwangstausch (`al_id_forced` in der
+  // Antwort auf `POST /spaces`) — nur mit eigener Art und OHNE getroffenes Wort:
+  // es wurde nichts weggenommen, sondern etwas gegeben.
+  //
+  // Dass das Skript selbst richtig abweist, prüft `space-al-id-assign.smoke.mjs`.
+  // Hier geht es allein um den Weg bis zum Gründer, den nur dieser Smoke fahren
+  // kann (er hat ein echtes Haus mit signiertem Heartbeat).
+  {
+    const gesetzt = hausAdressTool('set', hausId, 'AL-H-77', 'Stadt Musterstadt, Amtsschreiben lag vor');
+    assertEq(gesetzt.code, 0, '15 die Adresse wird von Hand gesetzt');
+    assertEq(regRow(hausId).al_id, 'AL-H-77', '15 das Haus trägt sie');
+    const hb2 = await heartbeatHaus(hausGruender, hausId);
+    assertEq(hb2.status, 200, '15 Heartbeat des Gründers geht durch');
+    assertEq(hb2.json?.al_id, 'AL-H-77', '15 und liefert die neue Adresse');
+    assertEq(hb2.json?.al_id_forced?.kind, 'assigned', '15 samt Meldung mit eigener Art');
+    assertEq(hb2.json?.al_id_forced?.word, undefined, '15 und ohne getroffenes Wort');
+    assertTrue(!!hb2.json?.al_id_forced?.at, '15 mit Zeitpunkt');
+    // Ohne Nachweis gar nichts — dieselbe Grenze wie beim Zwangstausch.
+    const hb2Ohne = await heartbeatHaus(hausGruender, hausId, { ohneSignatur: true });
+    assertTrue(hb2Ohne.status !== 200, '15 ohne Gründer-Nachweis kommt sie nicht');
   }
 
   console.log('\nALL PASS');

@@ -1163,6 +1163,23 @@ async function initDb() {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_exemptions_canon
               ON al_id_exemptions(${alIdCanonSql('al_id')})`);
   } catch {}
+  // ── Von Hand gesetzte Haus-Adressen (1100m) ──────────────────────────────
+  //
+  // Der Häuser-Vorrat unter fünf Zeichen (1099e) braucht einen Weg heraus — bei
+  // Personen ist das der Gutschein, bei Häusern dieses Verzeichnis samt Skript
+  // `space-al-id.mjs`. Hier steht nur, WARUM eine Nummer von Hand gesetzt wurde:
+  // wer in einem Jahr auf eine Haus-Nummer mitten im Vorrat schaut, soll den
+  // Grund finden. Dieselbe Form wie beim Freibrief (`al_id_exemptions`) und aus
+  // demselben Grund (S2) — unser Vermerk über eine Nummer, kein Datum über
+  // jemanden; die Zuordnung Haus → Adresse führt `al_id_registry` ohnehin, eine
+  // zweite Stelle liefe irgendwann davon weg.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_al_id_assignments (
+      al_id      TEXT PRIMARY KEY NOT NULL,
+      note       TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
   // ── Merker des Zwangstausch-Nachlaufs (1100f, 2.1.19) ────────────────────
   //
   // Eine Zeile je Muster, das der Nachlauf schon durch den Bestand geführt hat.
@@ -6426,11 +6443,22 @@ function readForcedAlIdNotice(deviceId) {
  * stünde sie zweimal da, liefen die beiden Nachrichten irgendwann auseinander.
  */
 function shapeForcedNotice(word, at, kind) {
-  if (!word || !at) return null;
+  if (!at) return null;
   const atMs = new Date(at).getTime();
   // Frist auch hier prüfen: ein ausgefallener Wartungs-Lauf darf eine Meldung
   // nicht unbegrenzt am Leben halten.
   if (!Number.isFinite(atMs) || Date.now() - atMs > FORCED_AL_ID_NOTICE_RETENTION_MS) return null;
+  // 1100m: Der dritte Anlass — WIR haben die Adresse eines Hauses von Hand
+  // gesetzt (`space-al-id.mjs`), weil sein Gründer nachgewiesen hat, dass sie ihm
+  // zusteht. Kein Wort, kein Grund, kein Vorwurf: es wurde nichts weggenommen,
+  // sondern etwas gegeben. Was der Gründer wissen muss, ist die neue Adresse —
+  // und die steht in derselben Antwort (`al_id`). Der Nachweis-Satz bleibt bei
+  // uns (`space_al_id_assignments`); er erklärt uns, nicht ihm, warum diese
+  // Nummer aus dem Vorrat kam.
+  if (kind === 'assigned') return { at, kind: 'assigned' };
+  // Alle übrigen Arten hängen an einem getroffenen Wort — ohne das gibt es
+  // nichts zu erzählen.
+  if (!word) return null;
   // 1094d: Zwei Fälle, zwei Nachrichten. Beim Schimpfwort reisen Sprache und
   // Bedeutung mit, beim geschützten Namen der Satz, warum er geschützt ist.
   // NULL in der Spalte heißt 'blocked' — so waren die Meldungen vor 1094d.

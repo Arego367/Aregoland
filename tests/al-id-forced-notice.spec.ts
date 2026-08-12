@@ -215,3 +215,58 @@ test('Ohne Meldung steht kein Dialog im Weg', async ({ page }) => {
   await mount(page, null);
   await expect(dialog(page)).toHaveCount(0);
 });
+
+// ── Haus-Meldungen (1099d) und die von Hand gesetzte Adresse (1100m) ────────
+//
+// Derselbe Dialog trägt drei Anlässe. Zwei davon nehmen etwas weg und brauchen
+// darum Grund, Entlastung und einen Weg zum Widerspruch. Der dritte gibt etwas —
+// dort wären „das ist kein Urteil über dich" und ein Widerspruch-Knopf schief:
+// der Gründer hat die Adresse selbst beantragt und nachgewiesen.
+async function mountHaus(page: Page, notice: Record<string, unknown> | null): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async (n) => {
+    const m = await import('/tests/al-id-forced-notice.mount.ts');
+    await m.mountForcedSpaceNotice(n as never);
+  }, notice);
+  await waitForAppCss(page);
+}
+
+const HAUS_GETAUSCHT = {
+  spaceId: 'haus-1', spaceName: 'Nachbarschaft Nord',
+  word: 'SHIT', kind: 'blocked', lang: 'en', meaning: 'Kot (derb), als Fluch gebraucht',
+  at: '2026-08-12T10:00:00.000Z', alId: 'AL-H-10007',
+};
+
+test('Eine getauschte Haus-Adresse nennt Grund und Weg zum Widerspruch', async ({ page }) => {
+  await mountHaus(page, HAUS_GETAUSCHT);
+
+  const d = dialog(page);
+  await expect(d).toBeVisible();
+  await expect(d).toContainText('Nachbarschaft Nord');
+  await expect(d).toContainText('SHIT');
+  await expect(d).toContainText('AL-H-10007');
+  await expect(objectBtn(page)).toBeVisible();
+});
+
+test('Eine von Hand gesetzte Haus-Adresse ist keine Wegnahme — kein Grund, kein Widerspruch', async ({ page }) => {
+  await mountHaus(page, {
+    spaceId: 'haus-2', spaceName: 'Musikschule Musterstadt',
+    kind: 'assigned', at: '2026-08-12T11:00:00.000Z', alId: 'AL-H-42',
+  });
+
+  const d = dialog(page);
+  await expect(d).toBeVisible();
+  await expect(d).toHaveCount(1);
+  // Was dastehen muss: um welches Haus es geht und wie die Adresse jetzt lautet.
+  await expect(d).toContainText('Musikschule Musterstadt');
+  await expect(d).toContainText('AL-H-42');
+  // Und was NICHT dastehen darf — sonst läse sich ein Geschenk wie ein Vorwurf.
+  await expect(d).not.toContainText('gesperrt');
+  await expect(d).not.toContainText('Schimpfwort');
+  await expect(d).not.toContainText('Getroffenes Wort');
+  await expect(objectBtn(page)).toHaveCount(0);
+  // Weggeklickt wird sie trotzdem wie jede andere.
+  await expect(okBtn(page)).toBeVisible();
+  await okBtn(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+});

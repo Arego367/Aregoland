@@ -95,6 +95,12 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
   // Menschen davor schuldet man den richtigen Satz, nicht einen für beides.
   // Fehlt die Angabe (Meldung von vor 1094d), gilt der Schimpfwort-Fall.
   const geschuetzt = aktiv.kind === 'reserved';
+  // 1100m: Der dritte Anlass, und der einzige freundliche — WIR haben die
+  // Adresse eines Hauses gesetzt, weil sein Gründer sie nachgewiesen hat. Es
+  // wurde nichts weggenommen, sondern etwas gegeben: kein getroffenes Wort, kein
+  // Grund zum Nachlesen, nichts zum Widersprechen. Nur bei einem Haus möglich —
+  // für ein Konto gibt es diesen Weg nicht (dort ist es der Gutschein).
+  const zugeteilt = !!haus && aktiv.kind === 'assigned';
   const sprache = aktiv.lang ? languageName(aktiv.lang, i18n.language) : null;
 
   const abhaken = () => {
@@ -134,20 +140,22 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
       // Esc/Schließen hakt NICHT ab (siehe oben) — nur für diese Sitzung weg.
       onOpenChange={(o) => { if (!o) { setNotice(null); setSpaceNotice(null); } }}
       size="sm"
-      ariaLabel={t(haus ? 'profile.idForcedSpaceTitle' : 'profile.idForcedTitle')}
+      ariaLabel={t(zugeteilt ? 'profile.idAssignedSpaceTitle' : (haus ? 'profile.idForcedSpaceTitle' : 'profile.idForcedTitle'))}
     >
       <div className="space-y-5">
         <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-16 h-16 rounded-full bg-icon-amber-soft flex items-center justify-center">
-            <Tag size={28} className="text-icon-amber" aria-hidden="true" />
+          <div className={`w-16 h-16 rounded-full flex items-center justify-center ${zugeteilt ? 'bg-accent-soft' : 'bg-icon-amber-soft'}`}>
+            <Tag size={28} className={zugeteilt ? 'text-accent' : 'text-icon-amber'} aria-hidden="true" />
           </div>
           <AlertDialogTitle className="text-xl font-bold text-fg">
-            {t(haus ? 'profile.idForcedSpaceTitle' : 'profile.idForcedTitle')}
+            {t(zugeteilt ? 'profile.idAssignedSpaceTitle' : (haus ? 'profile.idForcedSpaceTitle' : 'profile.idForcedTitle'))}
           </AlertDialogTitle>
           <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
-            {haus
-              ? t(geschuetzt ? 'profile.idForcedSpaceLeadReserved' : 'profile.idForcedSpaceLead')
-              : t(geschuetzt ? 'profile.idForcedLeadReserved' : 'profile.idForcedLead')}
+            {zugeteilt
+              ? t('profile.idAssignedSpaceLead')
+              : haus
+                ? t(geschuetzt ? 'profile.idForcedSpaceLeadReserved' : 'profile.idForcedSpaceLead')
+                : t(geschuetzt ? 'profile.idForcedLeadReserved' : 'profile.idForcedLead')}
           </AlertDialogDescription>
         </div>
 
@@ -159,23 +167,25 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
               <dd className="font-semibold text-fg break-words">{haus.spaceName}</dd>
             </div>
           )}
-          <div className="flex flex-wrap gap-x-2">
-            <dt className="text-fg-muted">{t(geschuetzt ? 'profile.idForcedName' : 'profile.idForcedWord')}</dt>
-            <dd className="font-semibold text-fg break-all">{aktiv.word}</dd>
-          </div>
-          {!geschuetzt && sprache && (
+          {!zugeteilt && (
+            <div className="flex flex-wrap gap-x-2">
+              <dt className="text-fg-muted">{t(geschuetzt ? 'profile.idForcedName' : 'profile.idForcedWord')}</dt>
+              <dd className="font-semibold text-fg break-all">{aktiv.word}</dd>
+            </div>
+          )}
+          {!zugeteilt && !geschuetzt && sprache && (
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-fg-muted">{t('profile.idForcedLang')}</dt>
               <dd className="text-fg">{sprache}</dd>
             </div>
           )}
-          {!geschuetzt && aktiv.meaning && (
+          {!zugeteilt && !geschuetzt && aktiv.meaning && (
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-fg-muted">{t('profile.idForcedMeaning')}</dt>
               <dd className="text-fg">{aktiv.meaning}</dd>
             </div>
           )}
-          {geschuetzt && aktiv.note && (
+          {!zugeteilt && geschuetzt && aktiv.note && (
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-fg-muted">{t('profile.idForcedNote')}</dt>
               <dd className="text-fg">{aktiv.note}</dd>
@@ -183,29 +193,41 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
           )}
           {aktiv.alId && (
             <div className="flex flex-wrap gap-x-2">
-              <dt className="text-fg-muted">{t(haus ? 'profile.idForcedSpaceNew' : 'profile.idForcedNew')}</dt>
+              <dt className="text-fg-muted">{t(zugeteilt ? 'profile.idAssignedSpaceNew' : (haus ? 'profile.idForcedSpaceNew' : 'profile.idForcedNew'))}</dt>
               <dd className="font-semibold text-fg break-all">{aktiv.alId}</dd>
             </div>
           )}
         </dl>
 
         <p className="text-sm text-fg-muted leading-relaxed">
-          {t(haus ? 'profile.idForcedSpaceKeep' : 'profile.idForcedKeep')}
+          {t(zugeteilt ? 'profile.idAssignedSpaceKeep' : (haus ? 'profile.idForcedSpaceKeep' : 'profile.idForcedKeep'))}
         </p>
-        <p className="text-sm text-fg-muted leading-relaxed">
-          {t(geschuetzt ? 'profile.idForcedNoJudgementReserved' : 'profile.idForcedNoJudgement')}
-        </p>
-        <p className="text-sm text-fg-muted leading-relaxed">{t('profile.idForcedObject')}</p>
+        {/*
+          1100m: Beim Zuteilen fallen zwei Absätze weg, und zwar mit Absicht.
+          „Das ist kein Urteil über dich" wäre seltsam, wo niemand etwas
+          vorgeworfen bekommt — und ein Widerspruch-Knopf lädt zum Widerspruch
+          gegen etwas ein, das der Gründer selbst beantragt hat.
+        */}
+        {!zugeteilt && (
+          <>
+            <p className="text-sm text-fg-muted leading-relaxed">
+              {t(geschuetzt ? 'profile.idForcedNoJudgementReserved' : 'profile.idForcedNoJudgement')}
+            </p>
+            <p className="text-sm text-fg-muted leading-relaxed">{t('profile.idForcedObject')}</p>
+          </>
+        )}
 
         <div className="space-y-2">
           <Button variant="primary" block size="lg" onClick={abhaken}>
             <Check size={18} aria-hidden="true" />
             {t('profile.idForcedOk')}
           </Button>
-          <Button variant="secondary" block onClick={widersprechen}>
-            <MessageSquare size={18} aria-hidden="true" />
-            {t('profile.idForcedObjectButton')}
-          </Button>
+          {!zugeteilt && (
+            <Button variant="secondary" block onClick={widersprechen}>
+              <MessageSquare size={18} aria-hidden="true" />
+              {t('profile.idForcedObjectButton')}
+            </Button>
+          )}
         </div>
       </div>
     </CenteredAlertDialog>

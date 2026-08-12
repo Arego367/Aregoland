@@ -17,15 +17,18 @@
  */
 
 export type ForcedAlIdNotice = {
-  /** Das getroffene Wort, lesbar (`FUCK`, `AREGO`). */
-  word: string;
+  /** Das getroffene Wort, lesbar (`FUCK`, `AREGO`). Fehlt bei `assigned` — dort wurde nichts getroffen. */
+  word?: string;
   /**
-   * Warum getauscht wurde — zwei sehr verschiedene Nachrichten:
+   * Warum sich die Adresse geändert hat — drei sehr verschiedene Nachrichten:
    * `blocked` = ein Schimpfwort steckte darin (Liste 1),
-   * `reserved` = der Name ist geschützt (Liste 2, z.B. ein Künstlername).
+   * `reserved` = der Name ist geschützt (Liste 2, z.B. ein Künstlername),
+   * `assigned` = WIR haben sie gesetzt, weil der Gründer sie nachgewiesen hat
+   *   (1100m, nur bei Häusern). Der einzige Fall, in dem nichts weggenommen,
+   *   sondern etwas gegeben wurde — kein Wort, kein Grund, kein Widerspruch.
    * Fehlt das Feld (Meldung von vor 1094d), gilt `blocked`.
    */
-  kind?: 'blocked' | 'reserved';
+  kind?: 'blocked' | 'reserved' | 'assigned';
   /** Nur bei `blocked`: Sprachkürzel nach ISO 639-1 (`en`). Fehlt, wenn das Wort nicht mehr auf der Liste steht. */
   lang?: string;
   /** Nur bei `blocked`: was das Wort dort heißt — deutscher Halbsatz vom Server. */
@@ -171,15 +174,19 @@ export const noteForcedSpaceAlIdNotice = (
   if (!spaceId) return;
   if (!raw || typeof raw !== "object") return;
   const incoming = raw as Partial<ForcedAlIdNotice>;
-  if (typeof incoming.word !== "string" || !incoming.word) return;
   if (typeof incoming.at !== "string" || !incoming.at) return;
+  // 1100m: `assigned` kommt OHNE Wort — dort wurde nichts getroffen, sondern die
+  // Adresse gesetzt. Alle übrigen Arten hängen an einem Wort; ohne das gäbe es
+  // nichts zu erzählen, und eine Meldung ohne Inhalt wäre nur ein Schreck.
+  const zugeteilt = incoming.kind === "assigned";
+  if (!zugeteilt && (typeof incoming.word !== "string" || !incoming.word)) return;
 
   const next: ForcedSpaceAlIdNotice = {
     spaceId,
     ...(spaceName ? { spaceName } : {}),
-    word: incoming.word,
+    ...(typeof incoming.word === "string" && incoming.word ? { word: incoming.word } : {}),
     at: incoming.at,
-    kind: incoming.kind === "reserved" ? "reserved" : "blocked",
+    kind: zugeteilt ? "assigned" : (incoming.kind === "reserved" ? "reserved" : "blocked"),
     ...(typeof incoming.lang === "string" && incoming.lang ? { lang: incoming.lang } : {}),
     ...(typeof incoming.meaning === "string" && incoming.meaning ? { meaning: incoming.meaning } : {}),
     ...(typeof incoming.note === "string" && incoming.note ? { note: incoming.note } : {}),
@@ -206,7 +213,9 @@ export const loadPendingForcedSpaceAlIdNotice = (): ForcedSpaceAlIdNotice | null
   const alle = readSpaces();
   for (const key of Object.keys(alle)) {
     const n = alle[key];
-    if (n && n.seen !== true && typeof n.word === "string" && typeof n.at === "string") return n;
+    // 1100m: `assigned` trägt kein Wort — geprüft wird darum nur, was jede
+    // Meldung hat: den Zeitpunkt.
+    if (n && n.seen !== true && typeof n.at === "string") return n;
   }
   return null;
 };

@@ -8,7 +8,10 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import AlIdForcedNoticeDialog from '@/app/components/AlIdForcedNoticeDialog';
-import { AL_ID_FORCED_KEY, type ForcedAlIdNotice } from '@/app/lib/al-id-forced-notice';
+import {
+  AL_ID_FORCED_KEY, SPACE_AL_ID_FORCED_KEY,
+  type ForcedAlIdNotice, type ForcedSpaceAlIdNotice,
+} from '@/app/lib/al-id-forced-notice';
 import i18n from '@/i18n/i18n';
 
 /**
@@ -59,5 +62,38 @@ export async function mountForcedNotice(notice: ForcedAlIdNotice | null): Promis
       onOpenHelp: () => { w.__forcedOpenedHelp = (w.__forcedOpenedHelp ?? 0) + 1; },
     }),
   );
+  await new Promise((r) => setTimeout(r, 250));
+}
+
+/**
+ * Dasselbe für eine HAUS-Meldung (1099d) — derselbe Dialog, anderer Speicher.
+ * Gebraucht seit 1100m: eine von Hand gesetzte Adresse (`kind: 'assigned'`) ist
+ * der einzige Anlass, bei dem nichts weggenommen wurde, und der Dialog lässt
+ * dafür zwei Absätze und den Widerspruch-Knopf weg. Ohne diesen Prüfstand wäre
+ * genau dieser Zweig ungetestet.
+ */
+export async function mountForcedSpaceNotice(notice: ForcedSpaceAlIdNotice | null): Promise<void> {
+  await i18n.changeLanguage('de');
+  localStorage.removeItem('aregoland_draft:support-message');
+  localStorage.removeItem(AL_ID_FORCED_KEY);   // Konto hat Vorrang — hier soll das Haus dran sein
+
+  // Gleiche Reihenfolge wie oben: erst die App hochkommen lassen, dann ablegen.
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && !(document.getElementById('root')?.childElementCount)) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  await new Promise((r) => setTimeout(r, 100));
+
+  if (notice) localStorage.setItem(SPACE_AL_ID_FORCED_KEY, JSON.stringify({ [notice.spaceId]: notice }));
+  else localStorage.removeItem(SPACE_AL_ID_FORCED_KEY);
+
+  document.getElementById('al-id-forced-host')?.remove();
+  const host = document.createElement('div');
+  host.id = 'al-id-forced-host';
+  const root = document.getElementById('root');
+  if (root) root.style.display = 'none';
+  document.body.appendChild(host);
+
+  createRoot(host).render(React.createElement(AlIdForcedNoticeDialog, {}));
   await new Promise((r) => setTimeout(r, 250));
 }
