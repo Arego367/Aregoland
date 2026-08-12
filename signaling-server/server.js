@@ -8074,11 +8074,14 @@ const FSK_REQUIRED = {
 // hindert es daran. Verweigert wird alles, was der Server dazu beisteuert:
 // Abo-Anker, AL-H-ID, Einladungscodes, Verzeichnis-Eintrag.
 //
-// Die Invite-Endpunkte haben (anders als der Anker) keinen Eigentümer-Nachweis,
-// die `founderId` im Body ist also nicht bewiesen. Der Riegel trägt trotzdem für
-// den Fall, um den es geht: `GET /invite/:code` gibt genau diese ID an den
-// Einlöser weiter, und dessen Beitrittsanfrage geht dorthin. Wer eine fremde ID
-// einträgt, um die Stufe zu umgehen, baut einen Code, der an ihm vorbeiläuft.
+// Die Invite-Endpunkte haben seit 1137 denselben Eigentümer-Nachweis wie der
+// Anker (Signatur über `invite-create|…` bzw. `invite-heartbeat|…`) — die
+// `founderId` im Body ist also bewiesen, und der Riegel sitzt auf einer echten
+// ID statt auf einer behaupteten. Er trug schon vorher für den Fall, um den es
+// geht: `GET /invite/:code` gibt genau diese ID an den Einlöser weiter, und
+// dessen Beitrittsanfrage geht dorthin. Wer eine fremde ID einträgt, um die
+// Stufe zu umgehen, baut einen Code, der an ihm vorbeiläuft — das geht jetzt
+// gar nicht mehr, weil eine fremde ID keine gültige Signatur hat.
 //
 // 1057c — NICHT hier drin, obwohl der Katalog eine Stufe nennt: **Zweitgerät
 // koppeln (12)**. Server-seitig durchgesetzt (POST /identity/link) zerschlüge das
@@ -13689,13 +13692,57 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /invite — Einladungscode in Registry registrieren ──────────────────
+  //
+  // Eigentümer-Nachweis (1137): Vorher prüfte dieser Endpunkt NICHTS — der
+  // Absender behauptete im Body einfach, wer er ist. Wer eine Haus-Kennung
+  // kannte, konnte für dieses Haus Codes mit SICH als `founderId` anlegen; die
+  // Beitrittsanfrage des Einlösers ging dann an ihn statt an den echten Gründer.
+  // Jetzt MUSS der Absender beweisen, dass er die `founderId` ist: ECDSA-Signatur
+  // über `invite-create|<spaceId>|<founderId>|<ts>` (±5 min gegen Replay),
+  // geprüft via verifyIdentityOwnership (Verzeichnis-Schlüssel ODER selbst-
+  // zertifizierender Public-Key — deckt auch Gründer ohne Verzeichnis-Eintrag ab).
+  //
+  // Bewiesen wird die IDENTITÄT des Absenders, NICHT seine Zugehörigkeit zum
+  // Haus. Ein Abgleich gegen den eingetragenen Gründer (space_subscriptions)
+  // wäre falsch: einladen darf auch ein Mitglied mit dem Recht `inviteMembers`,
+  // und der schickt hier seine EIGENE Geräte-ID (siehe FSK-Kommentar unten). Der
+  // Server kennt keine Rollen — ein Gründer-Zwang nähme dem Admin also nur sein
+  // gebautes Recht, ohne etwas zu gewinnen: die `founderId` im Code ist keine
+  // Eigentums-Behauptung, sondern die Rückadresse für die Beitrittsanfrage, und
+  // Haus-/Gründer-Name sealt der Aussteller ohnehin selbst (366u) — wer täuschen
+  // will, nimmt genauso gut ein erfundenes `spaceId`. Ins Haus holen kann den
+  // Einlöser nur, wer dort wirklich Rollen vergibt (gründer-signiert, 863).
+  //
+  // Der Code steht bewusst NICHT im Signier-String: der Client probiert bei einer
+  // Kollision bis zu 5 Codes durch (409), und bei Touch-Konten (Passkey/Android-
+  // Keystore) wäre das ein Fingerabdruck pro Versuch — an einem Panel, das sich
+  // beim Öffnen von selbst einen Code holt. Eine Signatur deckt darum alle
+  // Versuche desselben Aufrufs ab.
   if (req.method === 'POST' && req.url === '/invite') {
     try {
       const body = await readBody(req);
-      const { spaceId, spaceName, role, founderId, founderName, expiresAt, singleUse, sealed, joinIdentity, code: clientCode } = JSON.parse(body);
+      const { spaceId, spaceName, role, founderId, founderName, expiresAt, singleUse, sealed, joinIdentity, code: clientCode, signature, timestamp, founder_public_key_jwk } = JSON.parse(body);
       if (!spaceId || !founderId) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'spaceId, founderId erforderlich' }));
+        return;
+      }
+      // Eigentümer-Nachweis (1137): der Absender muss die founderId sein.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const inviteCreateCanonical = `invite-create|${spaceId}|${founderId}|${timestamp}`;
+      const inviteCreateJwk = founder_public_key_jwk && typeof founder_public_key_jwk === 'object' ? founder_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(founderId, signature, inviteCreateCanonical, inviteCreateJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
       // 1130a: Einladungscodes sind der Grund, warum das Gründen bei 18 liegt —
@@ -13780,9 +13827,59 @@ const server = createServer(async (req, res) => {
   }
 
   // ── DELETE /invite/:code — Einladungscode widerrufen ───────────────────────
+  //
+  // Eigentümer-Nachweis (1137): Vorher löschte dieser Endpunkt jeden Code, den
+  // der Aufrufer nannte — ohne jede Prüfung. Ein Code reist frei weiter (QR,
+  // Teilen-Link), wer ihn kannte, konnte ihn also für alle anderen unbrauchbar
+  // machen. Jetzt braucht es eine Signatur über
+  // `invite-delete|<code>|<founderId>|<ts>` UND die nachgewiesene ID muss die
+  // `founder_id` der Code-Zeile sein: nur wer den Code ausgestellt hat, nimmt
+  // ihn zurück.
+  //
+  // Kein Aufrufer in der App — „Neu generieren" legt nur einen weiteren Code an
+  // und lässt den alten auslaufen. Der Endpunkt bleibt trotzdem (der Widerruf
+  // ist die natürliche Gegenrichtung zum Ausstellen), aber verriegelt.
   if (req.method === 'DELETE' && req.url?.startsWith('/invite/')) {
     try {
       const code = req.url.slice('/invite/'.length).toUpperCase().trim();
+      const body = await readBody(req);
+      const { founderId, signature, timestamp, founder_public_key_jwk } = JSON.parse(body || '{}');
+      if (!code || !founderId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'code, founderId erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const inviteDeleteCanonical = `invite-delete|${code}|${founderId}|${timestamp}`;
+      const inviteDeleteJwk = founder_public_key_jwk && typeof founder_public_key_jwk === 'object' ? founder_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(founderId, signature, inviteDeleteCanonical, inviteDeleteJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Aussteller-Bindung. Dass ein Code existiert, verrät die Antwort ohnehin
+      // jedem, der ihn kennt (`GET /invite/:code` ist offen — der Code IST das
+      // Geheimnis), darum trennen 404 und 403 hier sauber statt zu verschleiern.
+      const owner = db.exec(`SELECT founder_id FROM invite_registry WHERE short_code = ?`, [code]);
+      if (!owner[0]?.values?.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      if (owner[0].values[0][0] !== founderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nicht der Aussteller' }));
+        return;
+      }
       db.run(`DELETE FROM invite_registry WHERE short_code = ?`, [code]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -13793,11 +13890,37 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /invite/heartbeat — Alle Codes eines Founders erneuern ────────────
+  //
+  // Eigentümer-Nachweis (1137): Vorher frischte dieser Endpunkt ALLE Codes zu
+  // einer beliebigen `founderId` auf, ohne jede Prüfung — und das war die Stelle
+  // mit der klarsten Wirkung. Bei einem Code ohne Ablaufdatum (TTL „unbegrenzt")
+  // ist die 3-Tage-Frist unten die einzige Bremse; ein Fremder konnte sie
+  // unbegrenzt offenhalten, indem er den Heartbeat mit der Kennung des Gründers
+  // schickte. Jetzt muss er beweisen, dass er sie ist: Signatur über
+  // `invite-heartbeat|<founderId>|<ts>` (±5 min gegen Replay).
   if (req.method === 'POST' && req.url === '/invite/heartbeat') {
     try {
       const body = await readBody(req);
-      const { founderId } = JSON.parse(body);
+      const { founderId, signature, timestamp, founder_public_key_jwk } = JSON.parse(body);
       if (!founderId) { res.writeHead(400); res.end(); return; }
+      // Eigentümer-Nachweis (1137): der Absender muss die founderId sein.
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const inviteHeartbeatCanonical = `invite-heartbeat|${founderId}|${timestamp}`;
+      const inviteHeartbeatJwk = founder_public_key_jwk && typeof founder_public_key_jwk === 'object' ? founder_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(founderId, signature, inviteHeartbeatCanonical, inviteHeartbeatJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
       // 1130a: Ohne diesen Riegel bliebe der Bestand offen — ein Code, der vor
       // dem Riegel entstanden ist, hielte sich per Heartbeat unbegrenzt am
       // Leben. Bleibt der Heartbeat aus, fällt der Code nach 3 Tagen aus der

@@ -33,7 +33,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
-import { enrichSpaceIsChild, fetchFounderDeletionStatus, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { enrichSpaceIsChild, fetchFounderDeletionStatus, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
@@ -344,11 +344,12 @@ export function useInboxListener(args: InboxListenerArgs) {
       try {
         const lastHb = localStorage.getItem('aregoland_invite_heartbeat');
         if (!lastHb || Date.now() - new Date(lastHb).getTime() > 2 * 24 * 60 * 60 * 1000) {
-          fetch('/invite/heartbeat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ founderId: identity.deviceId }),
-          }).then(() => localStorage.setItem('aregoland_invite_heartbeat', new Date().toISOString())).catch(() => {});
+          // 1137: signiert — der Server frischt nur noch die Codes auf, deren
+          // Aussteller sich ausweist. Der Merker wird nur bei Erfolg gesetzt,
+          // sonst verschliefe ein fehlgeschlagener Versuch die nächsten 2 Tage.
+          sendInviteHeartbeat(identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk })
+            .then(ok => { if (ok) localStorage.setItem('aregoland_invite_heartbeat', new Date().toISOString()); })
+            .catch(() => {});
         }
       } catch { /* ignore */ }
 

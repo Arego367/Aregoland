@@ -514,6 +514,54 @@ export async function signApproveSpaceJoin(guardianIdentity, childId, spaceId, g
   };
 }
 
+// 1137: Liefert den fertigen Body für die drei schreibenden Invite-Endpoints mit
+// gültigem Eigentümer-Nachweis. Spiegelbild von `postInviteCode`/
+// `revokeInviteCode`/`sendInviteHeartbeat` in `src/app/lib/spaces-api.ts`.
+//
+// `signInviteCreate` gibt die Signatur separat zurück (`__signed`), weil ein
+// Aufruf mehrere Codes durchprobieren darf: der Code steht bewusst NICHT im
+// Signier-String. Wer die Kollisions-Schleife nachstellt, hängt einfach ein
+// anderes `code` an denselben Body.
+export async function signInviteCreate(identity, spaceId, extra = {}) {
+  const timestamp = Date.now();
+  const data = `invite-create|${spaceId}|${identity.id}|${timestamp}`;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    spaceId,
+    founderId: identity.id,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    founder_public_key_jwk: identity.jwk,
+    ...extra,
+  };
+}
+
+export async function signInviteDelete(identity, code, extra = {}) {
+  const timestamp = Date.now();
+  const data = `invite-delete|${code}|${identity.id}|${timestamp}`;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    founderId: identity.id,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    founder_public_key_jwk: identity.jwk,
+    ...extra,
+  };
+}
+
+export async function signInviteHeartbeat(identity, extra = {}) {
+  const timestamp = Date.now();
+  const data = `invite-heartbeat|${identity.id}|${timestamp}`;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    founderId: identity.id,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    founder_public_key_jwk: identity.jwk,
+    ...extra,
+  };
+}
+
 // 987f: Signiert den Query-String für GET /child-settings/export/:child_id.
 // Spiegelbild des Clients (FamilyTab „DSGVO-Datenexport" bzw. gdpr-export.ts):
 // Signatur über `<child_id>export<ts>`.

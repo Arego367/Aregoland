@@ -32,7 +32,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
   makeChildIdentity, online, signIdentityLink, signAlIdChange,
-  signDirectorySearchQuery, signDirectory,
+  signDirectorySearchQuery, signDirectory, signInviteCreate, signInviteHeartbeat,
 } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -189,10 +189,11 @@ async function run() {
 
     // Die Einladungscodes sind der GRUND für die 18 (Katalog, Abschnitt Haus):
     // ein frei weiterreichbarer Code ist ein offener Kontakt-Weg zu Fremden.
+    // 1137: Der Eigentümer-Nachweis sitzt VOR dem Alters-Riegel — diese Aufrufe
+    // sind darum gültig signiert, sonst käme 401 statt des geprüften 403.
     await check('Einladungscode: FSK 12 abgewiesen', async () => {
-      const { status, json } = await post('/invite', {
-        spaceId: 'space-teen-gegruendet', founderId: teen.id, role: 'guest', code: 'TTT222',
-      });
+      const { status, json } = await post('/invite',
+        await signInviteCreate(teen, 'space-teen-gegruendet', { role: 'guest', code: 'TTT222' }));
       assertEq(status, 403, 'status');
       assertEq(json?.required, 18, 'geforderte Stufe');
     });
@@ -203,22 +204,21 @@ async function run() {
     });
 
     await check('Einladungscode: FSK 18 erlaubt', async () => {
-      const { status } = await post('/invite', {
-        spaceId: 'space-adult-gegruendet', founderId: adult.id, role: 'guest', code: 'AAA777',
-      });
+      const { status } = await post('/invite',
+        await signInviteCreate(adult, 'space-adult-gegruendet', { role: 'guest', code: 'AAA777' }));
       assertEq(status, 200, 'status');
     });
 
     // Bestand: ein Code, der vor dem Riegel entstanden ist, hält sich nicht per
     // Heartbeat am Leben — er fällt nach 3 Tagen aus der Nachschlage-Abfrage.
     await check('Code-Heartbeat: FSK 12 abgewiesen', async () => {
-      const { status, json } = await post('/invite/heartbeat', { founderId: teen.id });
+      const { status, json } = await post('/invite/heartbeat', await signInviteHeartbeat(teen));
       assertEq(status, 403, 'status');
       assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
     });
 
     await check('Code-Heartbeat: FSK 18 erlaubt', async () => {
-      const { status } = await post('/invite/heartbeat', { founderId: adult.id });
+      const { status } = await post('/invite/heartbeat', await signInviteHeartbeat(adult));
       assertEq(status, 200, 'status');
     });
 

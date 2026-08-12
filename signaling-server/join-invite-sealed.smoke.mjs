@@ -27,7 +27,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, online, signInviteCreate } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-join-invite-sealed.db';
@@ -143,9 +143,13 @@ try {
   const INVITE_CODE = 'H7KP9R';
   const INVITE_SEALED = 'enc:sc1:FEEDFACE';
 
+  // 1137: Alle schreibenden Invite-Aufrufe brauchen den Eigentümer-Nachweis —
+  // die Signatur deckt (spaceId, founderId, ts), nicht den Code.
   const e1 = await fetch(`${BASE}/invite`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ spaceId, spaceName: '', role: 'member', founderId, founderName: '', expiresAt: null, singleUse: false, code: INVITE_CODE, sealed: INVITE_SEALED }),
+    body: JSON.stringify(await signInviteCreate(founderIdent, spaceId, {
+      spaceName: '', role: 'member', founderName: '', expiresAt: null, singleUse: false, code: INVITE_CODE, sealed: INVITE_SEALED,
+    })),
   });
   assertEq(e1.status, 200, 'E1 POST /invite mit Client-Code + sealed Status');
   const e1body = await e1.json();
@@ -153,7 +157,7 @@ try {
 
   const eCollide = await fetch(`${BASE}/invite`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ spaceId, founderId, code: INVITE_CODE, sealed: 'enc:sc1:ZZ' }),
+    body: JSON.stringify(await signInviteCreate(founderIdent, spaceId, { code: INVITE_CODE, sealed: 'enc:sc1:ZZ' })),
   });
   assertEq(eCollide.status, 409, 'E2 Kollision mit vergebenem Code → 409');
 
@@ -166,7 +170,7 @@ try {
 
   const eLegacy = await fetch(`${BASE}/invite`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ spaceId, spaceName: 'Klar-Haus', founderId, founderName: 'Klar-Gründer' }),
+    body: JSON.stringify(await signInviteCreate(founderIdent, spaceId, { spaceName: 'Klar-Haus', founderName: 'Klar-Gründer' })),
   });
   assertEq(eLegacy.status, 200, 'E4 POST /invite ohne Code (Alt-Client) Status');
   const legacy = await eLegacy.json();

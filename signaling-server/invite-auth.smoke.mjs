@@ -1,0 +1,239 @@
+// Smoke-Test 1137 — Eigentümer-Nachweis der schreibenden Einladungs-Endpunkte.
+//
+// Hintergrund: `POST /invite`, `DELETE /invite/:code` und `POST /invite/heartbeat`
+// prüften GAR NICHTS — der Absender behauptete im Body einfach, wer er ist. Wer
+// eine Haus-Kennung kannte, legte für dieses Haus Codes mit SICH als `founderId`
+// an (die Beitrittsanfrage des Einlösers ging dann an ihn statt an den echten
+// Gründer); wer einen Code kannte, löschte ihn für alle anderen; und der
+// Heartbeat frischte alle Codes zu einer beliebigen `founderId` auf — bei einem
+// Code ohne Ablaufdatum ist die 3-Tage-Frist die einzige Bremse, ein Fremder
+// konnte sie also unbegrenzt offenhalten.
+//
+// Jetzt gilt dasselbe Muster wie bei den Nachbarn (`POST /spaces`,
+// `DELETE /spaces/:id`, `POST /fsk/heartbeat`): ECDSA-Signatur über eine
+// kanonische Zeichenkette, ±5 min gegen Replay, geprüft via
+// `verifyIdentityOwnership`.
+//
+// DIE ENTSCHEIDUNG, die dieser Test festnagelt (Card 6.14): Bewiesen wird die
+// IDENTITÄT des Absenders, NICHT seine Zugehörigkeit zum Haus. Ein Abgleich
+// gegen den eingetragenen Gründer wäre falsch — einladen darf auch ein Mitglied
+// mit dem Recht `inviteMembers`, und das schickt seine EIGENE Geräte-ID als
+// `founderId`. Prüfung C4 hält das fest, damit es niemand versehentlich
+// „nachschärft" und dabei die Admin-Einladung erschlägt.
+//
+// Prüft:
+//   C1. POST /invite ohne Signatur → 401 signature_required, und NICHTS geschrieben.
+//   C2. POST /invite mit altem Zeitstempel → 401 timestamp_skew.
+//   C3. POST /invite mit fremder `founderId` (eigene Signatur) → 401 invalid_signature.
+//   C4. POST /invite auf ein fremdes Haus mit EIGENER ID → 200 (Admin-Einladung lebt).
+//   C5. Signatur auf Haus A trägt nicht für Haus B → 401 (Kanonisch bindet spaceId).
+//   C6. Eine Signatur deckt mehrere Codes desselben Aufrufs (Kollisions-Schleife).
+//   H1. POST /invite/heartbeat ohne Signatur → 401.
+//   H2. Heartbeat mit fremder `founderId` → 401 (der offene Punkt mit der klarsten Wirkung).
+//   H3. Eigener Heartbeat → 200.
+//   D1. DELETE /invite/:code ohne Signatur → 401, Code lebt weiter.
+//   D2. DELETE durch einen Fremden (gültig für SICH signiert) → 403, Code lebt weiter.
+//   D3. DELETE durch den Aussteller → 200, Code ist weg (GET → 404).
+//   D4. DELETE eines unbekannten Codes → 404.
+//   D5. DELETE ganz ohne Body → 400 statt hängender Verbindung.
+//
+// Lauf: node signaling-server/invite-auth.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { makeIdentity, online, signInviteCreate, signInviteDelete, signInviteHeartbeat } from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-invite-auth.db';
+const TEST_PORT = '30983';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+// 1130a: Einladungscodes darf nur ausstellen, wer ein Haus gründen dürfte
+// (FSK 18) — beide Identitäten brauchen die Stufe, sonst schlüge der Alters-
+// Riegel zu, bevor der hier geprüfte Nachweis überhaupt sichtbar wird. Darum
+// VOR dem Server-Start erzeugen (die Hand-Liste wird beim Start gelesen).
+const founderIdent = await makeIdentity();
+const strangerIdent = await makeIdentity();
+
+const SPACE_A = 'space-invite-auth-a';
+const SPACE_B = 'space-invite-auth-b';
+
+const childOutput = [];
+let childExit = null;
+function startServer() {
+  childExit = null;
+  const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founderIdent.id]: 18, [strangerIdent.id]: 18 }),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code, signal) => { childExit = { code, signal }; });
+  return child;
+}
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+
+function stopServer(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((res) => {
+    child.once('exit', () => res());
+    child.kill('SIGKILL');
+  });
+}
+
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+
+const JSON_H = { 'Content-Type': 'application/json' };
+
+async function postInvite(body) {
+  const r = await fetch(`${BASE}/invite`, { method: 'POST', headers: JSON_H, body: JSON.stringify(body) });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function postHeartbeat(body) {
+  const r = await fetch(`${BASE}/invite/heartbeat`, { method: 'POST', headers: JSON_H, body: JSON.stringify(body) });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function deleteInvite(code, body) {
+  const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`, { method: 'DELETE', headers: JSON_H, body: JSON.stringify(body) });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function getInviteStatus(code) {
+  const r = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`);
+  return r.status;
+}
+
+let child = startServer();
+let founderSocket = null;
+let strangerSocket = null;
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server gestartet');
+
+  // Anmelden, damit die Hand-Stufe in die Konto-Zeile wandert (1130a) — ohne das
+  // läse der Alters-Riegel eine 0 und jede Antwort wäre 403 statt der geprüften.
+  founderSocket = await online(TEST_PORT, founderIdent);
+  strangerSocket = await online(TEST_PORT, strangerIdent);
+
+  // ── (C) POST /invite ──────────────────────────────────────────────────────
+  console.log('\nC — POST /invite');
+
+  const c1 = await postInvite({ spaceId: SPACE_A, founderId: founderIdent.id, role: 'guest', code: 'AAAAAA' });
+  assertEq(c1.status, 401, 'C1 ohne Signatur → 401');
+  assertEq(c1.json?.error, 'signature_required', 'C1 Fehlergrund');
+  assertEq(await getInviteStatus('AAAAAA'), 404, 'C1 nichts geschrieben (GET → 404)');
+
+  const stale = await signInviteCreate(founderIdent, SPACE_A, { code: 'BBBBBB' });
+  const c2 = await postInvite({ ...stale, timestamp: Date.now() - 6 * 60 * 1000 });
+  assertEq(c2.status, 401, 'C2 alter Zeitstempel → 401');
+  assertEq(c2.json?.error, 'timestamp_skew', 'C2 Fehlergrund');
+
+  // Der Fremde signiert korrekt für SICH, trägt aber die ID des Gründers ein —
+  // genau der Weg, auf dem er die Beitrittsanfragen zu sich umgeleitet hätte.
+  const spoof = await signInviteCreate(strangerIdent, SPACE_A, { code: 'CCCCCC' });
+  const c3 = await postInvite({ ...spoof, founderId: founderIdent.id });
+  assertEq(c3.status, 401, 'C3 fremde founderId → 401');
+  assertEq(c3.json?.error, 'invalid_signature', 'C3 Fehlergrund');
+  assertEq(await getInviteStatus('CCCCCC'), 404, 'C3 nichts geschrieben (GET → 404)');
+
+  // DIE ENTSCHEIDUNG: geprüft wird die Identität, nicht die Haus-Zugehörigkeit.
+  // Ein Admin lädt mit seiner EIGENEN Kennung zu einem Haus ein, das ihm nicht
+  // gehört — der Server kennt keine Rollen und darf ihm das nicht verbieten.
+  const c4 = await postInvite(await signInviteCreate(strangerIdent, SPACE_A, { code: 'DDDDDD', role: 'guest' }));
+  assertEq(c4.status, 200, 'C4 fremdes Haus mit EIGENER ID → 200 (Admin-Einladung lebt)');
+
+  // Die kanonische Zeichenkette bindet das Haus: eine Signatur für A trägt nicht für B.
+  const forA = await signInviteCreate(founderIdent, SPACE_A, { code: 'EEEEEE' });
+  const c5 = await postInvite({ ...forA, spaceId: SPACE_B });
+  assertEq(c5.status, 401, 'C5 Signatur für Haus A auf Haus B → 401');
+  assertEq(c5.json?.error, 'invalid_signature', 'C5 Fehlergrund');
+
+  // Der Code steht bewusst NICHT im Signier-String: der Client probiert bei einer
+  // Kollision bis zu 5 Codes mit DERSELBEN Signatur durch (sonst wäre das bei
+  // einem Touch-Konto ein Fingerabdruck pro Versuch).
+  const shared = await signInviteCreate(founderIdent, SPACE_A, { sealed: 'enc:sc1:AA' });
+  const c6a = await postInvite({ ...shared, code: 'FFFFFF' });
+  assertEq(c6a.status, 200, 'C6 erster Code mit dieser Signatur → 200');
+  const c6b = await postInvite({ ...shared, code: 'GGGGGG' });
+  assertEq(c6b.status, 200, 'C6 zweiter Code mit DERSELBEN Signatur → 200');
+
+  // ── (H) POST /invite/heartbeat ────────────────────────────────────────────
+  console.log('\nH — POST /invite/heartbeat');
+
+  const h1 = await postHeartbeat({ founderId: founderIdent.id });
+  assertEq(h1.status, 401, 'H1 ohne Signatur → 401');
+  assertEq(h1.json?.error, 'signature_required', 'H1 Fehlergrund');
+
+  // Der Punkt mit der klarsten Wirkung: so hielt ein Fremder die unbefristeten
+  // Codes eines fremden Hauses beliebig lange am Leben.
+  const hSpoof = await signInviteHeartbeat(strangerIdent);
+  const h2 = await postHeartbeat({ ...hSpoof, founderId: founderIdent.id });
+  assertEq(h2.status, 401, 'H2 fremde founderId → 401');
+  assertEq(h2.json?.error, 'invalid_signature', 'H2 Fehlergrund');
+
+  const h3 = await postHeartbeat(await signInviteHeartbeat(founderIdent));
+  assertEq(h3.status, 200, 'H3 eigener Heartbeat → 200');
+
+  // ── (D) DELETE /invite/:code ──────────────────────────────────────────────
+  console.log('\nD — DELETE /invite/:code');
+
+  assertEq(await getInviteStatus('FFFFFF'), 200, 'D0 Testcode lebt');
+
+  const d1 = await deleteInvite('FFFFFF', { founderId: founderIdent.id });
+  assertEq(d1.status, 401, 'D1 ohne Signatur → 401');
+  assertEq(await getInviteStatus('FFFFFF'), 200, 'D1 Code lebt weiter');
+
+  // Ein Fremder, der den Code kennt (Teilen-Link) — mit tadelloser Signatur für
+  // sich selbst. Nachgewiesen ja, Aussteller nein.
+  const d2 = await deleteInvite('FFFFFF', await signInviteDelete(strangerIdent, 'FFFFFF'));
+  assertEq(d2.status, 403, 'D2 fremder Aussteller → 403');
+  assertEq(await getInviteStatus('FFFFFF'), 200, 'D2 Code lebt weiter');
+
+  const d3 = await deleteInvite('FFFFFF', await signInviteDelete(founderIdent, 'FFFFFF'));
+  assertEq(d3.status, 200, 'D3 Aussteller → 200');
+  assertEq(await getInviteStatus('FFFFFF'), 404, 'D3 Code ist weg');
+
+  const d4 = await deleteInvite('ZZZZZZ', await signInviteDelete(founderIdent, 'ZZZZZZ'));
+  assertEq(d4.status, 404, 'D4 unbekannter Code → 404');
+
+  // Ein DELETE ganz ohne Body (Prober): `readBody` löst am `end` sofort auf,
+  // die Antwort ist ein sauberes 400 statt einer hängenden Verbindung.
+  const d5 = await fetch(`${BASE}/invite/GGGGGG`, { method: 'DELETE', signal: AbortSignal.timeout(3000) });
+  assertEq(d5.status, 400, 'D5 DELETE ohne Body → 400 (kein Hänger)');
+  assertEq(await getInviteStatus('GGGGGG'), 200, 'D5 Code lebt weiter');
+
+  console.log('\nPASS: Alle drei schreibenden Einladungs-Endpunkte verlangen den Eigentümer-Nachweis; die Admin-Einladung bleibt möglich.');
+} catch (err) {
+  failed = true;
+  console.error('\n' + err.message);
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  try { founderSocket?.close(); } catch {}
+  try { strangerSocket?.close(); } catch {}
+  await stopServer(child);
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

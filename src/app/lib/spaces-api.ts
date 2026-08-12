@@ -774,6 +774,111 @@ export async function respondJoinRequest(data: {
   }
 }
 
+// ── Einladungscodes (Card 6.14) ──────────────────────────────────────────────
+//
+// Eigentümer-Nachweis (1137): Die drei SCHREIBENDEN Invite-Endpoints prüften
+// vorher gar nichts — der Absender behauptete im Body einfach, wer er ist. Wer
+// eine Haus-Kennung kannte, legte Codes mit sich als `founderId` an (die
+// Beitrittsanfrage des Einlösers ging dann an ihn); wer einen Code kannte,
+// löschte ihn für alle; und der Heartbeat hielt fremde Codes beliebig lange am
+// Leben. Jetzt signiert der Aufrufer wie bei der öffentlichen Raum-Suche
+// (`SpaceOwnerAuth`, ±5 min), der Server prüft via `verifyIdentityOwnership`.
+//
+// Bewiesen wird die eigene ID, NICHT die Zugehörigkeit zum Haus: `founderId` ist
+// immer die Geräte-ID des Aufrufers — beim Gründer wie bei einem Admin mit dem
+// Recht `inviteMembers`. Der Server kennt keine Rollen; ein Gründer-Zwang nähme
+// dem Admin sein gebautes Recht. Begründung in Card 6.14.
+// `GET /invite/:code` bleibt offen (der Code IST das Geheimnis) und läuft
+// weiterhin direkt in `SpacesScreen.redeemInviteCode`.
+
+/**
+ * Einladungscode in der Server-Registry anlegen. `signature`/`timestamp` gehören
+ * zu EINEM Aufruf, nicht zu einem Code — der Aufrufer signiert einmal und darf
+ * damit die Kollisions-Schleife durchprobieren (Server antwortet 409 `code_taken`).
+ * Der Code steht bewusst nicht im Signier-String: sonst verlangte jeder Versuch
+ * bei Touch-Konten einen eigenen Fingerabdruck.
+ */
+export async function postInviteCode(data: {
+  spaceId: string;
+  founderId: string;
+  role: string;
+  expiresAt: string | null;
+  singleUse: boolean;
+  code: string;
+  sealed: string;
+  joinIdentity: import('./spaces-domain').JoinIdentityRequirement;
+}, auth: SpaceOwnerAuth, signed: { signature: string; timestamp: number }): Promise<{ ok: boolean; status: number; code?: string }> {
+  try {
+    const res = await fetch(`${BASE}/invite`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        ...data,
+        // 366u: Klartext-Namen reisen leer mit — der Server sieht nur `sealed`.
+        spaceName: '',
+        founderName: '',
+        signature: signed.signature,
+        timestamp: signed.timestamp,
+        founder_public_key_jwk: auth.publicKeyJwk,
+      }),
+    });
+    if (!res.ok) return { ok: false, status: res.status };
+    const json = await res.json();
+    return { ok: true, status: res.status, code: typeof json?.code === 'string' ? json.code : undefined };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+/** Kanonischer Signier-String für `postInviteCode` — Spiegelbild des Servers. */
+export function inviteCreateCanonical(spaceId: string, founderId: string, timestamp: number): string {
+  return `invite-create|${spaceId}|${founderId}|${timestamp}`;
+}
+
+/**
+ * Eigenen Einladungscode zurücknehmen. Der Server löscht nur, wenn die
+ * nachgewiesene ID die `founder_id` der Code-Zeile ist (sonst 403). Heute ohne
+ * Knopf in der Oberfläche — „Neu generieren" legt einen weiteren Code an und
+ * lässt den alten auslaufen; der Helfer liegt hier, damit der Signier-String
+ * nicht später an einer neuen Stelle von Hand nachgebaut wird.
+ */
+export async function revokeInviteCode(code: string, founderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `invite-delete|${code}|${founderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/invite/${encodeURIComponent(code)}`, {
+      method: 'DELETE',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ founderId, signature, timestamp, founder_public_key_jwk: auth.publicKeyJwk }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lebenszeichen für alle eigenen Einladungscodes. Bleibt es aus, fallen sie nach
+ * 3 Tagen aus der Nachschlage-Abfrage — bei einem Code ohne Ablaufdatum ist das
+ * die einzige Bremse, darum darf sie nur der Aussteller selbst nachstellen.
+ */
+export async function sendInviteHeartbeat(founderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `invite-heartbeat|${founderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/invite/heartbeat`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ founderId, signature, timestamp, founder_public_key_jwk: auth.publicKeyJwk }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // ── Lokale Beitrittsanfragen-Speicherung ─────────────────────────────────────
 
 const PENDING_REQUESTS_KEY = 'aregoland_pending_join_requests';

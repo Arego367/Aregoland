@@ -59,7 +59,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -3976,32 +3976,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // die Klartext-Felder reisen leer mit. Der Einlöser tippt/scannt den Code
       // und entsiegelt damit. (Identisches Muster wie der 6-Zeichen-Kurzcode 366x.)
       const sealedContent = JSON.stringify({ spaceName: space.name, founderName: identity.displayName });
+      // 1137: Eigentümer-Nachweis. EINMAL signieren, bevor die Kollisions-Schleife
+      // losläuft — der Code steht bewusst nicht im Signier-String, sonst
+      // verlangte jeder der bis zu 5 Versuche bei einem Touch-Konto einen eigenen
+      // Fingerabdruck (dieses Panel holt sich seinen Code beim Öffnen von selbst).
+      const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+      const timestamp = Date.now();
+      const signature = await signData(auth.signingKey, inviteCreateCanonical(space.id, identity.deviceId, timestamp));
       // Bis zu 5 Versuche bei (sehr seltener) Code-Kollision (Server antwortet 409).
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = generateInviteCode();
         const sealed = await encryptStringWithCode(code, sealedContent);
-        const res = await fetch('/invite', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            spaceId: space.id,
-            spaceName: '',
-            role,
-            founderId: identity.deviceId,
-            founderName: '',
-            expiresAt,
-            singleUse: false,
-            code,
-            sealed,
-            // Aufgabe 415: Beitritts-Anforderung am Kurzcode mitführen, damit der
-            // Einlöser sie VOR dem Beitritt sieht (Default 'displayName').
-            joinIdentity: space.joinIdentityRequirement ?? 'displayName',
-          }),
-        });
+        const res = await postInviteCode({
+          spaceId: space.id,
+          role,
+          founderId: identity.deviceId,
+          expiresAt,
+          singleUse: false,
+          code,
+          sealed,
+          // Aufgabe 415: Beitritts-Anforderung am Kurzcode mitführen, damit der
+          // Einlöser sie VOR dem Beitritt sieht (Default 'displayName').
+          joinIdentity: space.joinIdentityRequirement ?? 'displayName',
+        }, auth, { signature, timestamp });
         if (res.status === 409) continue; // Kollision → neuer Code
         if (res.ok) {
-          const { code: returned } = await res.json();
-          const finalCode = (returned as string) ?? code;
+          const finalCode = res.code ?? code;
           setInviteShortCode(finalCode);
           // QR enthält nur den Kurzcode
           setInviteEncoded(finalCode);
