@@ -27,6 +27,11 @@
 //  10) BEI PLATZNOT sind die angefangenen Teile der ERSTE Posten, der weicht —
 //      und sie werden von HINTEN gekürzt, nicht weggeworfen: sonst kostete es
 //      900 GB Fortschritt, um 1 GB frei zu machen.
+//  11) WAS NICHT PASSEN KANN, WIRD GAR NICHT ERST BEGONNEN. Eine Datei, die
+//      größer ist als das gesetzte Limit (oder als der Platz, den der Browser
+//      der App gibt), kann NIE fertig werden. Sie trotzdem zu holen hieße: die
+//      App räumt dafür Platz frei — am Ende bis hin zu behaltenen Fotos — für
+//      nichts. Der Nutzer erfährt stattdessen, warum es nicht geht.
 //   8) DIE SELBST-HOL-SCHWELLE GEHÖRT DEM NUTZER (Aras 870h): „nie fragen",
 //      „ab X" oder „immer fragen", je Gerät. Voreingestellt 64 MB.
 //   7) EINE ANGEFANGENE GROSSE DATEI IST ALS ANGEFANGEN ERKENNBAR und läuft
@@ -59,6 +64,16 @@ globalThis.window = {
 };
 globalThis.URL.createObjectURL ??= () => 'blob:test';
 globalThis.URL.revokeObjectURL ??= () => {};
+
+// Speicher-Schätzung des Browsers. Prüfung 11 braucht sie: „passt gar nicht"
+// misst gegen das gesetzte Limit UND gegen den Platz, den der Browser der App
+// überhaupt gibt. Steuerbar über `fakeQuota`.
+let fakeUsage = 0;
+let fakeQuota = null;
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: { storage: { estimate: async () => ({ usage: fakeUsage, quota: fakeQuota ?? undefined }) } },
+});
 
 // Eigenbau-IndexedDB. Anders als im Nachbar-Test brauchen wir hier ECHTE,
 // getrennte Stores mit zusammengesetzten Schlüsseln und Bereichs-Cursorn — der
@@ -175,6 +190,8 @@ const {
   AUTO_FETCH_DEFAULT_BYTES, AUTO_FETCH_UNLIMITED, AUTO_FETCH_NONE,
   loadAutoFetchLimit, saveAutoFetchLimit, mayAutoFetch,
 } = await import('../src/app/lib/auto-fetch-limit.ts');
+const { saveStorageLimit, storageFitBlocker } = await import('../src/app/lib/storage-limit.ts');
+const { refreshStorageEstimate } = await import('../src/app/lib/storage-persist.ts');
 
 // ── Aufbau: ein Kanal, zwei Geräte, eine Datei über mehrere Teile ───────────
 const CHANNEL = 'chan-gross';
@@ -643,6 +660,95 @@ const liveSize = await layDown(liveTid, 2);
 await beginIncoming({ tid: liveTid, fileName: 'x.bin', fileMime: 'application/octet-stream', size: liveSize, totalChunks: 2 * PART_CHUNKS });
 await evictColdestIncomingParts(20 * PART_BYTES);
 ok('eine laufende Übertragung wird nicht geräumt', (await incomingStoredBytes(liveTid, liveSize)) === 2 * PART_BYTES);
+
+// ── 11) Was nicht passen kann, wird nicht begonnen ────────────────────────
+// Die Identität steht seit Prüfung 8 im Speicher — das Limit hängt am Gerät.
+const GB2 = 1024 * 1024 * 1024;
+
+// Ohne Limit und ohne bekannte Zuteilung wird NICHTS behauptet.
+saveStorageLimit(null);
+fakeQuota = null;
+await refreshStorageEstimate();
+ok('ohne Limit und ohne bekannte Zuteilung gilt jede Größe als möglich', storageFitBlocker(1024 * GB2) === null);
+
+// Selbst gesetztes Limit: was größer ist, kann nie ankommen.
+saveStorageLimit(10 * GB2);
+ok('eine Datei über dem gesetzten Limit passt nicht', storageFitBlocker(11 * GB2)?.reason === 'limit');
+ok('… und der Grund nennt die Grenze, an der sie scheitert', storageFitBlocker(11 * GB2)?.capacityBytes === 10 * GB2);
+ok('eine Datei unter dem Limit gilt als möglich (auch wenn es gerade eng ist)', storageFitBlocker(9 * GB2) === null);
+ok('… genau auf der Grenze passt sie noch', storageFitBlocker(10 * GB2) === null);
+
+// Ohne eigenes Limit zählt, was der Browser der App überhaupt gibt.
+saveStorageLimit(null);
+fakeQuota = 20 * GB2;
+await refreshStorageEstimate();
+ok('ohne eigenes Limit entscheidet der Platz des Geräts', storageFitBlocker(21 * GB2)?.reason === 'device');
+ok('… und darunter geht es', storageFitBlocker(19 * GB2) === null);
+
+// Und jetzt der Weg: eine unmögliche Datei wird gar nicht erst angefangen.
+saveStorageLimit(1 * GB2);
+fakeQuota = null;
+await refreshStorageEstimate();
+__resetLiveTransfers();
+await evictColdestIncomingParts(Number.MAX_SAFE_INTEGER);
+const hugeFile = {
+  id: 'zu-gross-1', channelId: CHANNEL, authorId: AUTHOR, authorName: 'Alice',
+  text: '', timestamp: '2026-08-12T10:00:00.000Z', type: 'file',
+  fileName: 'rohmaterial.mov', fileMime: 'video/quicktime',
+  fileHash: 'c'.repeat(64), fileSize: 5 * GB2,
+};
+const tooBigSeen = [];
+const blockedRun = await new Promise((resolve) => {
+  const peer = new SpaceFileTransport({
+    channelId: CHANNEL, myDeviceId: PEER, send: link.peerSend,
+    seal: { channelId: CHANNEL }, timing: TIMING,
+    onTooBig: (id, blocker) => { tooBigSeen.push({ id, blocker }); resolve('zu-gross'); },
+    onComplete: () => resolve('fertig'),
+    onFailed: () => resolve('gescheitert'),
+  });
+  link.setPeer(peer);
+  void peer.request(hugeFile);
+});
+ok('eine Datei über dem Limit wird gar nicht erst begonnen', blockedRun === 'zu-gross');
+ok('… mit Grund und Grenze für die Anzeige', tooBigSeen[0]?.blocker?.reason === 'limit' && tooBigSeen[0]?.blocker?.capacityBytes === GB2);
+ok('… und es liegt kein einziges Byte davon herum', (await incomingStoredBytes(fileTransferId(CHANNEL, 'zu-gross-1'), 5 * GB2)) === 0);
+ok('… es ging auch kein Wunsch hinaus (kein Mitglied lädt dafür hoch)', !wire.some((f) => f.msgId === 'zu-gross-1'));
+
+// Passt sie, läuft alles wie gehabt — der Riegel ist kein Generalverdacht.
+saveStorageLimit(100 * GB2);
+__resetLiveTransfers();
+const fitsRun = await runPeer((peer) => { void peer.request(badMsg); });
+ok('eine Datei, die passt, läuft unverändert durch', fitsRun.ok === true);
+
+// Und der Fall dazwischen: das Limit sinkt MITTEN in der Übertragung unter die
+// Dateigröße. Dann ist sie ab sofort unmöglich und muss anhalten, statt weiter
+// Platz zu fressen, den der Druck-Lauf hinterher anderen wegnimmt.
+saveStorageLimit(100 * GB2);
+__resetLiveTransfers();
+await evictColdestIncomingParts(Number.MAX_SAFE_INTEGER);
+wire = [];
+tamper = (frame) => {
+  // Kurz vor der ersten Teil-Grenze das Limit unter die Dateigröße drücken.
+  if (frame.type === 'space-chat-file-chunk' && frame.idx === PART_CHUNKS - 5) {
+    saveStorageLimit(1024); // 1 KB — die Datei ist ein Vielfaches davon
+  }
+  return frame;
+};
+const midway = await new Promise((resolve) => {
+  const peer = new SpaceFileTransport({
+    channelId: CHANNEL, myDeviceId: PEER, send: link.peerSend,
+    seal: { channelId: CHANNEL }, timing: TIMING,
+    onTooBig: () => resolve('angehalten'),
+    onComplete: () => resolve('fertig'),
+    onFailed: () => resolve('gescheitert'),
+  });
+  link.setPeer(peer);
+  void peer.request(badMsg);
+});
+tamper = null;
+ok('sinkt das Limit mitten in der Übertragung unter die Dateigröße, hält sie an', midway === 'angehalten');
+ok('… und zwar bevor die ganze Datei durch ist', wire.filter((f) => f.type === 'space-chat-file-chunk').length < TOTAL);
+saveStorageLimit(null);
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }
 console.log('\nAlle Checks bestanden.');

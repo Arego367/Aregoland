@@ -150,6 +150,46 @@ export function computeStoragePressure(): StoragePressure {
   return pressureFrom(usageBytes, loadStorageLimit(), quotaBytes);
 }
 
+/**
+ * 870r: Warum eine Datei nicht auf dieses Gerät passt — `null` heißt: sie passt
+ * (oder es lässt sich nichts Belastbares sagen).
+ */
+export type StorageFitBlocker = {
+  /** `limit` = das selbst gesetzte Limit, `device` = was der Browser der App gibt. */
+  reason: "limit" | "device";
+  /** Die Obergrenze, an der sie scheitert. */
+  capacityBytes: number;
+};
+
+/**
+ * Kann eine Datei dieser Größe hier ÜBERHAUPT liegen?
+ *
+ * Gefragt wird nach dem Unmöglichen, nicht nach dem Engen: nur wenn die Datei
+ * für sich allein größer ist als die Obergrenze, kann kein Aufräumen der Welt
+ * sie unterbringen. Ist es bloß gerade voll, ist das die normale Platznot — dafür
+ * gibt es den Druck-Lauf, und die Datei kommt an, sobald er Platz gemacht hat.
+ *
+ * Der Unterschied ist wichtig, weil an ihm eine Abwägung hängt: für eine Datei,
+ * die ankommen KANN, darf die App Platz schaffen (mit Erlaubnis notfalls bis
+ * hin zum Verkleinern behaltener Fotos). Für eine, die nie ankommen kann, wäre
+ * jedes geopferte Original reiner Verlust — deshalb wird so eine Übertragung
+ * gar nicht erst begonnen.
+ *
+ * Zwei Obergrenzen, in dieser Reihenfolge: das selbst gesetzte Limit (der Nutzer
+ * hat es gesetzt, damit es gilt) und die vom Browser zugeteilte Menge. Ist
+ * weder das eine gesetzt noch die andere bekannt, wird nichts behauptet.
+ */
+export function storageFitBlocker(sizeBytes: number): StorageFitBlocker | null {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) return null;
+  const limit = loadStorageLimit();
+  if (limit !== null && sizeBytes > limit) return { reason: "limit", capacityBytes: limit };
+  const { quotaBytes } = getStoragePersistState();
+  if (quotaBytes !== null && quotaBytes > 0 && sizeBytes > quotaBytes) {
+    return { reason: "device", capacityBytes: quotaBytes };
+  }
+  return null;
+}
+
 let lastEstimateAt = 0;
 const ESTIMATE_THROTTLE_MS = 20_000;
 

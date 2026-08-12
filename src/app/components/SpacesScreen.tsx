@@ -137,7 +137,7 @@ import {
 import { fileFingerprint } from "@/app/lib/file-chunk-store";
 // Byte-Größen in Worten: derselbe Formatierer wie beim Speicher-Limit (2.4.26) —
 // 1024er-Basis bis Terabyte, damit „2,0 GB" überall dasselbe heißt.
-import { formatBytes } from "@/app/lib/storage-limit";
+import { formatBytes, type StorageFitBlocker } from "@/app/lib/storage-limit";
 import { useMediaUrl, useChatMediaView } from "@/app/hooks/use-chat-media";
 import { useDraft } from "@/app/hooks/use-draft";
 import { rememberSpacePlace } from "@/app/lib/ui-restore";
@@ -455,11 +455,13 @@ function SpaceAudioBubble({
  * Es gibt hier KEINEN „zu groß"-Zustand: jede Datei ist ladbar, egal wie groß.
  */
 function SpacePendingFileBubble({
-  msg, channelId, progress, onLoad,
+  msg, channelId, progress, tooBig, onLoad,
 }: {
   msg: SpaceChatMessage;
   channelId: string;
   progress?: { done: number; total: number };
+  /** 870r: Gesetzt, wenn die Datei auf dieses Gerät gar nicht passt. */
+  tooBig?: StorageFitBlocker;
   onLoad: () => void;
 }) {
   const { t } = useTranslation();
@@ -484,6 +486,24 @@ function SpacePendingFileBubble({
     ? Math.round((progress.done / progress.total) * 100)
     : 0;
   const started = storedBytes > 0;
+  // 870r: Passt sie überhaupt hierher? Dann steht da, WARUM nicht — und kein
+  // Knopf, der nie zum Ziel führen kann. Die Datei ist nicht verloren: sie liegt
+  // bei den anderen und lässt sich auf einem Gerät mit mehr Platz holen.
+  if (tooBig) {
+    return (
+      <div className="px-3 py-2 flex items-start gap-2">
+        <AlertTriangle size={18} className="shrink-0 text-warning mt-0.5" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm truncate">{name}</div>
+          <div className="text-[11px] text-warning">
+            {tooBig.reason === "limit"
+              ? t("spaces.fileOverLimit", { size: formatBytes(total), limit: formatBytes(tooBig.capacityBytes) })
+              : t("spaces.fileOverDevice", { size: formatBytes(total), space: formatBytes(tooBig.capacityBytes) })}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="px-3 py-2 flex items-center gap-2">
       <FileText size={18} className="shrink-0 opacity-70" aria-hidden="true" />
@@ -911,6 +931,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const fileTransportRef = useRef<SpaceFileTransport | null>(null);
   /** Stand der laufenden Datei-Übertragungen je Nachricht (Stücke von/insgesamt). */
   const [fileProgress, setFileProgress] = useState<Record<string, { done: number; total: number }>>({});
+  /** 870r: Dateien, die auf dieses Gerät gar nicht passen — samt Grund. */
+  const [fileTooBig, setFileTooBig] = useState<Record<string, StorageFitBlocker>>({});
   // 1160b: Deep-Link aus Mini-Chat „Im Chat öffnen" oder Hauptchat-Pille mit
   // `relatedTaskId`. `pendingChannelOpenId` wird vom deepLink-Pfad gesetzt;
   // ein Effekt wartet bis `selectedSpace` passt und ruft dann
@@ -4215,6 +4237,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onFailed: (msgId) => {
         setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
       },
+      // 870r: Passt gar nicht hierher. Kein Fehler im Ablauf — eine Tatsache,
+      // die die Blase sagt, statt einen Knopf anzubieten, der nie zum Ziel führt.
+      onTooBig: (msgId, blocker) => {
+        setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
+        setFileTooBig(prev => ({ ...prev, [msgId]: blocker }));
+      },
     });
     fileTransportRef.current = fileTransport;
 
@@ -5185,6 +5213,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     fileTransportRef.current?.dispose();
     fileTransportRef.current = null;
     setFileProgress({});
+    setFileTooBig({});
     retryPendingDecryptRef.current = null; // 664: Anlauf nur bei offenem Channel
     setOpenChannel(null);
     setChatMessages([]);
@@ -8700,6 +8729,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     msg={msg}
                                     channelId={openChannel?.id ?? ""}
                                     progress={fileProgress[msg.id]}
+                                    tooBig={fileTooBig[msg.id]}
                                     onLoad={() => {
                                       // Das Ja überlebt den App-Neustart —
                                       // sonst wird beim nächsten Öffnen wieder

@@ -44,6 +44,8 @@ import { encryptWithSenderKey, decryptWithSenderKey } from "@/app/auth/crypto";
 import { loadOwnSenderKey, loadReceivedSenderKey } from "./sender-keys";
 import { externalizeMedia, getChatMediaBlob } from "./chat-media";
 import { mayAutoFetch } from "./auto-fetch-limit";
+import { storageFitBlocker, type StorageFitBlocker } from "./storage-limit";
+import { refreshStorageEstimate } from "./storage-persist";
 import {
   base64ToBytes,
   beginIncoming,
@@ -56,6 +58,7 @@ import {
   incomingStoredBytes,
   isIncomingComplete,
   readChunkBase64,
+  PART_CHUNKS,
   WIRE_CHUNK_B64,
 } from "./file-chunk-store";
 import {
@@ -508,6 +511,12 @@ export interface SpaceFileTransportOptions {
   /** Endgültig nicht bekommen (niemand hat sie, oder sie kamen kaputt an). */
   onFailed?: (msgId: string) => void;
   /**
+   * Passt auf dieses Gerät gar nicht — größer als das gesetzte Limit oder als
+   * der Platz, den der Browser der App überhaupt gibt. Kein Fehler im Ablauf,
+   * sondern eine Tatsache, die dem Nutzer gesagt werden muss.
+   */
+  onTooBig?: (msgId: string, blocker: StorageFitBlocker) => void;
+  /**
    * Nur für Tests: die drei Zeiten kleiner drehen. Im Betrieb gelten die
    * Konstanten oben — ein Test, der auf echte Sekunden warten muss, wird
    * entweder unerträglich langsam oder (schlimmer) gar nicht erst geschrieben.
@@ -593,6 +602,22 @@ export class SpaceFileTransport {
       return;
     }
     this.starting.add(args.msgId);
+    // Passt sie hier überhaupt hin? Eine Datei, die größer ist als die
+    // Obergrenze dieses Geräts, kann NIE fertig werden. Sie trotzdem zu
+    // beginnen hieße: die App räumt Platz frei — am Ende bis hin zum
+    // Verkleinern behaltener Fotos — und zwar für nichts. Fortschritt ist
+    // billiger als Inhalt, aber unmöglicher Fortschritt ist gar nichts wert.
+    //
+    // Erst den Schätz-Stand frisch ziehen: die zugeteilte Menge wächst mit der
+    // Nutzung, eine alte Zahl könnte eine Datei fälschlich abweisen.
+    await refreshStorageEstimate().catch(() => {});
+    const blocker = storageFitBlocker(args.fileSize);
+    if (blocker) {
+      this.starting.delete(args.msgId);
+      this.opts.onTooBig?.(args.msgId, blocker);
+      this.next();
+      return;
+    }
     const totalChunks = chunkCountForSize(args.fileSize);
     const tid = fileTransferId(this.opts.channelId, args.msgId);
     let fromIdx: number;
@@ -778,6 +803,22 @@ export class SpaceFileTransport {
     }
     entry.lastChunkAt = Date.now();
     if (frame.idx >= entry.received) entry.received = frame.idx + 1;
+    // An der Teil-Grenze noch einmal hinsehen: der Nutzer kann sein Limit
+    // mitten in der Übertragung heruntersetzen. Dann ist sie ab sofort
+    // unmöglich und muss anhalten, statt weiter Platz zu fressen, den der
+    // Druck-Lauf hinterher anderen wegnimmt. Nur an der Grenze, nicht je Stück:
+    // die Zahlen stehen im Speicher, aber millionenfach fragen kostet trotzdem.
+    if (entry.received % PART_CHUNKS === 0) {
+      const nowBlocked = storageFitBlocker(entry.fileSize);
+      if (nowBlocked) {
+        if (entry.timer) clearTimeout(entry.timer);
+        entry.done = true;
+        this.incoming.delete(entry.msgId);
+        this.opts.onTooBig?.(entry.msgId, nowBlocked);
+        this.next();
+        return;
+      }
+    }
     this.report(entry, false);
     if (isIncomingComplete(entry.tid)) {
       await this.complete(entry);

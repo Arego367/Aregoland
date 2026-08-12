@@ -4582,6 +4582,8 @@
     "loadFile": "Datei laden",
     "continueFile": "Weiter laden",
     "fileStoredOf": "{{done}} von {{total}} geladen",
+    "fileOverLimit": "{{size}} — passt nicht auf dieses Gerät. Dein Speicher-Limit ist {{limit}}. Du kannst es in den App-Einstellungen erhöhen oder die Datei auf einem anderen Gerät öffnen.",
+    "fileOverDevice": "{{size}} — passt nicht auf dieses Gerät. Hier sind nur {{space}} Platz für die App. Auf einem Gerät mit mehr Platz lässt sie sich öffnen.",
     "fileLoadingPercent": "{{percent}} % geladen",
     "perm_allowNetworkHelper": "Netzwerk-Helfer erlauben",
     "networkHelperActive": "Netzwerk-Helfer aktiv",
