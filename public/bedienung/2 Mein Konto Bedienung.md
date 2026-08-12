@@ -333,11 +333,12 @@ Zwei Dinge dazu, nach denen oft gefragt wird:
 
 ### Das Entsperr-Geheimnis
 
-Zwischen der Zeit-Sperre und dem Notknopf steht auf derselben Seite die Karte **„Entsperr-Geheimnis"**. Das ist der eine Wert, nach dem Aregoland fragt, wenn es etwas wieder aufmachen soll. Vier Stellen sind es:
+Zwischen der Zeit-Sperre und dem Notknopf steht auf derselben Seite die Karte **„Entsperr-Geheimnis"**. Das ist der eine Wert, nach dem Aregoland fragt, wenn es etwas wieder aufmachen soll. Fünf Stellen sind es:
 
 * der **Notknopf** (die Karte gleich darunter),
 * die **Zeit-Sperre**, wenn du sie auf „nur mit dem Entsperr-Geheimnis" gestellt hast,
 * der Sperr-Bildschirm, wenn **dieses Gerät aus deinem Konto genommen** wurde — und die Rückfrage, wenn du es selbst herausnimmst (**Wolke → Geräte & Sicherung**),
+* der Knopf **„Ich komme nicht mehr rein"** an der **App-Sperre**, wenn du deine PIN vergessen hast,
 * das Hervorholen eines **versteckten Profils**.
 
 Er ist 24 Zeichen lang und steht in Vierer-Gruppen da (`ABCD-EFGH-…`). Beim Abtippen sind Groß- und Kleinschreibung, Leerzeichen und Bindestriche egal — schreib ihn ab, wie es dir leichter fällt.
@@ -346,7 +347,7 @@ Er ist 24 Zeichen lang und steht in Vierer-Gruppen da (`ABCD-EFGH-…`). Beim Ab
 * **Anlegen ist ein Angebot, kein Zwang.** Der Knopf **„Anlegen"** zeigt dir den Wert zuerst in Ruhe — schreib ihn dir an eine Stelle, an die du **ohne** dieses Gerät drankommst. Danach tippst du ihn einmal ein, und dabei steht er mit Absicht nicht mehr da: so weißt du, dass du wirklich drankommst. Erst dann gilt er. Brichst du vorher ab, bleibt alles wie es war.
 * **Ein Wert für alle deine Geräte.** Er wandert von selbst zu deinen anderen Geräten — verschlüsselt, direkt von Gerät zu Gerät. Du musst dir also nur einen merken. **„Neu vergeben"** setzt überall einen frischen; der alte gilt dann nicht mehr.
 * **Nachschauen geht jederzeit** über **„Anzeigen"** in derselben Karte. Sichtbar wird er erst auf Knopfdruck — damit ihn niemand beim Aufklappen über die Schulter mitliest.
-* **Solange du keins angelegt hast**, sperrt dieses Gerät weiter mit deinem **EUDI-Hash** auf. Das ist Absicht: niemand soll sich durch die Umstellung aussperren. Der Sperr-Bildschirm sagt dir das dann auch offen — dort steht, dass hier noch der EUDI-Hash aufsperrt, dass unser Server den kennt, und wie du das änderst. Sobald du ein Entsperr-Geheimnis anlegst, ist diese Tür zu.
+* **Solange du keins angelegt hast**, sperrt dieses Gerät weiter mit deinem **EUDI-Hash** auf. Das ist Absicht: niemand soll sich durch die Umstellung aussperren. Die Sperr-Bildschirme sagen dir das dann auch offen — dort steht, dass hier noch der EUDI-Hash aufsperrt, dass unser Server den kennt, und wie du das änderst. Sobald du ein Entsperr-Geheimnis anlegst, ist diese Tür zu.
 
 **Was es nicht kann.** Es hält jeden auf, der die App aufmacht und den Knopf drückt. Wer den Speicher deines Geräts direkt ausliest, wird davon **nicht** aufgehalten — deine Daten liegen dort unverschlüsselt, und der Wert selbst auch. Dagegen hilft nur die Verschlüsselung des Geräts selbst (Handy-PIN, Festplatten-Verschlüsselung), nicht diese Sperre.
 
@@ -363,9 +364,14 @@ Standardmäßig fragt Aregoland beim Öffnen niemanden — du landest direkt dri
 * **Biometrie** — Touch ID, Face ID, Windows Hello oder Android-Biometrie (nur wenn das Gerät es anbietet).
 * **PIN** — mindestens 4 Ziffern, nur als nicht rückrechenbarer Prüfwert (Hash) auf dem Gerät gespeichert — nie im Klartext und nicht wieder auslesbar.
 
-**PIN vergessen? Deine Daten bleiben.** Auf dem Sperr-Bildschirm gibt es den Knopf **„Ich komme nicht mehr rein"**: dort gibst du deinen eigenen EUDI-Nachweis ein, und wenn er zum Konto dieses Geräts gehört, fällt die Sperre — **alle Daten bleiben erhalten**. Lösche in dem Fall **nicht** die App-Daten; das wäre der Weg, auf dem du sie wirklich verlierst.
+**PIN vergessen? Deine Daten bleiben.** Auf dem Sperr-Bildschirm gibt es den Knopf **„Ich komme nicht mehr rein"**: dort gibst du dein **Entsperr-Geheimnis** ein, und wenn es stimmt, fällt die Sperre — **alle Daten bleiben erhalten**. Lösche in dem Fall **nicht** die App-Daten; das wäre der Weg, auf dem du sie wirklich verlierst. Hast du noch keins angelegt, steht am Feld **EUDI-Hash**: dann sperrt dieses Gerät noch damit auf (siehe „Das Entsperr-Geheimnis" weiter oben).
 
-Der Weg ist bewusst nur über den EUDI-Nachweis möglich — keine Hintertür, kein Dritter, keine Verwalter-Freigabe, keine E-Mail. **Auch der Server kann die Sperre nicht aufheben**, nur du mit deinem eigenen Nachweis.
+**Geprüft wird auf dem Gerät.** Der eingetippte Wert geht nicht an uns und an keinen Server — die App vergleicht ihn selbst. Einen anderen Weg herein gibt es nicht: keine Hintertür, kein Dritter, keine Verwalter-Freigabe, keine E-Mail.
+
+**Ob wir aufsperren könnten, hängt davon ab, was auf diesem Gerät liegt** — und der Bildschirm sagt es dir dort auch selbst:
+
+* **Du hast ein eigenes Entsperr-Geheimnis: nein.** Wir kennen den Wert nicht und bekommen ihn nie zu sehen. Wir könnten dir nicht aufmachen, selbst wenn du uns darum bittest.
+* **Dieses Gerät sperrt noch mit dem EUDI-Hash auf: doch.** Den kennt unser Server. Diese Sperre hält andere Menschen auf — uns nicht. Sobald du wieder drin bist, leg unter **Sicherheit** ein Entsperr-Geheimnis an; danach gilt nur noch das.
 
 Wichtig außerdem: Die Sperre wirkt **nur auf diesem Gerät**. Sie ist eine Geräte-Hürde, **kein** Identitäts-Schutz — wer den EUDI-Hash hat, kommt über ein anderes Gerät trotzdem ans Konto.
 
