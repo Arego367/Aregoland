@@ -53,6 +53,7 @@ import {
   yearsForRows,
 } from "@/app/lib/calendar-grid";
 import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments, expandEventDisplay, segmentToDisplayEvent, hasSpan, fromMinutes, MINUTES_PER_DAY, type DisplayEvent, type SpanInput } from "@/app/lib/event-span";
+import { stripSubstituteRefs } from "@/app/lib/block-substitute";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
 import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
@@ -6237,17 +6238,254 @@ function DndSettingsForm({
   );
 }
 
+// ── Urlaub / Auszeit + Ersatz-Block (5.10.3) ────────────────────────────────
+
+/** Wert im „Stattdessen gilt"-Feld, der die Anlege-Form aufklappt. */
+const SUBSTITUTE_NEW = "__new__";
+
+/** Entwurf eines direkt in der Urlaubs-Box angelegten Ersatz-Blocks. */
+interface SubstituteDraft {
+  name: string;
+  color: string;
+  blockType: string;
+  isInterruptible: boolean;
+}
+
+/**
+ * Die „Urlaub / Auszeit"-Box eines Zeitblocks: Datumsbereiche plus je Eintrag
+ * das Feld „Stattdessen gilt" (Ersatz-Block, 5.10.3). Leer heißt wie bisher:
+ * der Block fällt an diesen Tagen aus. Gefüllt heißt: der gewählte Block steht
+ * im Zeitfenster des Originals.
+ *
+ * Bearbeiten-Form und Anlegen-Form teilen sich diese Box, damit beide Wege
+ * gleich aussehen und gleich viel können.
+ */
+function VacationSection({
+  exceptions,
+  onChange,
+  selectableBlocks,
+  selfId,
+  blockTypeDefs,
+  onCreateBlock,
+}: {
+  exceptions: TimeBlockException[];
+  onChange: (next: TimeBlockException[]) => void;
+  /** Als Ersatz wählbare Blöcke — inkl. der hier gerade neu angelegten. */
+  selectableBlocks: TimeBlock[];
+  /** Eigene ID: ein Block kann nicht sein eigener Ersatz sein. */
+  selfId?: string;
+  blockTypeDefs: BlockTypeDef[];
+  /** Legt einen Ersatz-Block an und liefert dessen ID zurück. */
+  onCreateBlock: (draft: SubstituteDraft) => string;
+}) {
+  const { t } = useTranslation();
+  // Für welchen Ausnahme-Eintrag steht die Anlege-Form offen (immer höchstens einer).
+  const [newFor, setNewFor] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [draftType, setDraftType] = useState("leisure");
+  const [draftColor, setDraftColor] = useState("green");
+  const [draftInterruptible, setDraftInterruptible] = useState(true);
+
+  const choices = selectableBlocks.filter((b) => b.id !== selfId);
+
+  const patch = (id: string, fields: Partial<TimeBlockException>) =>
+    onChange(exceptions.map((e) => (e.id === id ? { ...e, ...fields } : e)));
+
+  const resetDraft = () => {
+    setNewFor(null);
+    setDraftName("");
+    setDraftType("leisure");
+    setDraftColor("green");
+    setDraftInterruptible(true);
+  };
+
+  const createFor = (exId: string) => {
+    const name = draftName.trim();
+    if (!name) return;
+    const id = onCreateBlock({
+      name,
+      color: draftColor,
+      blockType: draftType,
+      isInterruptible: draftInterruptible,
+    });
+    patch(exId, { substituteBlockId: id });
+    resetDraft();
+  };
+
+  return (
+    <div>
+      <p className="text-xs text-fg-muted mb-2">{t('calendar.vacationHint')}</p>
+      {exceptions.length === 0 && (
+        <p className="text-xs text-fg-muted italic mb-1">{t('calendar.noVacation')}</p>
+      )}
+      {exceptions.map((ex) => {
+        // Zeigt der Verweis ins Leere (Block inzwischen gelöscht, z.B. vom
+        // anderen Gerät weggesynct), steht hier wieder „Nichts" — und genau das
+        // passiert an diesen Tagen dann auch: der Block fällt aus.
+        const current = choices.some((b) => b.id === ex.substituteBlockId)
+          ? (ex.substituteBlockId as string)
+          : "";
+        const labelId = `tb-sub-label-${ex.id}`;
+        return (
+          <div key={ex.id} className="rounded-xl border border-line p-2 mb-2 space-y-2">
+            {/* Die Datums-Felder behalten die volle Breite — der Entfernen-Knopf
+                sitzt in der Zeile darunter, sonst schneidet er das Datum ab. */}
+            <div className="grid grid-cols-2 gap-2">
+              <TextField
+                form="date"
+                label={t('calendar.exceptionFrom')}
+                value={ex.startDate}
+                onChange={(next) => patch(ex.id, { startDate: next, endDate: ex.endDate < next ? next : ex.endDate })}
+              />
+              <TextField
+                form="date"
+                label={t('calendar.exceptionTo')}
+                value={ex.endDate}
+                onChange={(next) => patch(ex.id, { endDate: next })}
+              />
+            </div>
+
+            {/* Stattdessen gilt: vorhandenen Block wählen oder neuen anlegen */}
+            <div className="flex items-end gap-2">
+              <div className="flex-1 min-w-0">
+                <label id={labelId} className="text-xs text-fg-muted mb-1 block">
+                  {t('calendar.substituteLabel')}
+                </label>
+                <SelectField
+                  ariaLabelledBy={labelId}
+                  value={newFor === ex.id ? SUBSTITUTE_NEW : current}
+                  onChange={(v) => {
+                    if (v === SUBSTITUTE_NEW) {
+                      setNewFor(ex.id);
+                      return;
+                    }
+                    if (newFor === ex.id) resetDraft();
+                    patch(ex.id, { substituteBlockId: v || undefined });
+                  }}
+                  options={[
+                    { value: "", label: t('calendar.substituteNone') },
+                    ...choices.map((b) => ({
+                      value: b.id,
+                      label: b.name,
+                      icon: <BlockTypeGlyph typeId={effectiveBlockType(b)} defs={blockTypeDefs} size={14} />,
+                    })),
+                    { value: SUBSTITUTE_NEW, label: t('calendar.substituteNew') },
+                  ]}
+                />
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t('common.delete')}
+                className="shrink-0"
+                onClick={() => {
+                  if (newFor === ex.id) resetDraft();
+                  onChange(exceptions.filter((e) => e.id !== ex.id));
+                }}
+              >
+                <X size={14} aria-hidden="true" />
+              </Button>
+            </div>
+
+            {newFor === ex.id && (
+              <div className="rounded-xl border border-line bg-surface p-2 space-y-2">
+                <TextField
+                  label={t('calendar.blockName')}
+                  value={draftName}
+                  onChange={setDraftName}
+                  placeholder={t('calendar.substituteNamePlaceholder')}
+                />
+                <div>
+                  <label className="text-xs text-fg-muted mb-1 block">{t('calendar.blockType')}</label>
+                  <SelectField
+                    ariaLabel={t('calendar.blockType')}
+                    value={draftType}
+                    onChange={(id) => {
+                      setDraftType(id);
+                      const def = blockTypeDefs.find((d) => d.id === id);
+                      if (def?.color) setDraftColor(def.color);
+                    }}
+                    options={blockTypeDefs.map((d) => ({
+                      value: d.id,
+                      label: blockTypeLabel(d, t),
+                      icon: <BlockTypeGlyph typeId={d.id} defs={blockTypeDefs} size={14} />,
+                    }))}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-fg-muted mb-1 block">{t('calendar.color', 'Farbe')}</label>
+                  <ColorPicker
+                    value={toPaletteTone(draftColor)}
+                    onChange={setDraftColor}
+                    ariaLabel={t('calendar.colorPickerTitle')}
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <label className="text-sm text-fg-muted">{t('calendar.interruptible')}</label>
+                  <Toggle checked={draftInterruptible} onChange={setDraftInterruptible} aria-label={t('calendar.interruptible')} />
+                </div>
+                <p className="text-xs text-fg-muted">{t('calendar.substituteNewHint')}</p>
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => createFor(ex.id)} disabled={!draftName.trim()} className="flex-1">
+                    {t('calendar.substituteCreate')}
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={resetDraft} className="flex-1">
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <Button
+        onClick={() => {
+          const today = toDateStr(new Date());
+          onChange([...exceptions, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
+        }}
+        variant="ghost"
+        size="sm"
+        className="text-xs font-medium"
+      >
+        + {t('calendar.addVacation')}
+      </Button>
+    </div>
+  );
+}
+
+/** Ein in der Urlaubs-Box angelegter Ersatz-Block: gilt nur als Ersatz, hat
+ *  darum keine eigenen Wochentage (siehe 5.10.3). Zeiten erbt er vom Block, in
+ *  dem er angelegt wurde — sie zählen erst, wenn ihm jemand Wochentage gibt. */
+function buildSubstituteBlock(draft: SubstituteDraft, startTime: string, endTime: string): TimeBlock {
+  return {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: draft.name,
+    daysOfWeek: [],
+    startTime,
+    endTime,
+    isInterruptible: draft.isInterruptible,
+    blockType: draft.blockType,
+    priority: 0,
+    color: draft.color,
+  };
+}
+
 // ── Sortable Block Item (Drag & Drop + Expandable Edit) ─────────────────
 
 function SortableBlockItem({
   block, index, weekdays, weekdaysFull, weekdayIndices, onRemove, onUpdate,
-  blockTypeDefs, onManageTypes,
+  blockTypeDefs, onManageTypes, allBlocks,
 }: {
   block: TimeBlock; index: number; weekdays: string[]; weekdaysFull: string[]; weekdayIndices: number[];
   onRemove: (id: string) => void;
-  onUpdate: (updated: TimeBlock) => void;
+  /** `created`: in der Urlaubs-Box neu angelegte Ersatz-Blöcke — sie werden im
+   *  selben Zug wie die Änderung gespeichert, sonst zeigt die Ausnahme auf
+   *  einen Block, den es noch nicht gibt. */
+  onUpdate: (updated: TimeBlock, created?: TimeBlock[]) => void;
   blockTypeDefs: BlockTypeDef[];
   onManageTypes: () => void;
+  /** Alle Blöcke des Editors — Auswahl für „Stattdessen gilt" (5.10.3). */
+  allBlocks: TimeBlock[];
 }) {
   const { t } = useTranslation();
   const { setNodeRef, handleProps, transform, transition } = useSortableItem(block.id);
@@ -6268,6 +6506,9 @@ function SortableBlockItem({
   const [showInterruptible, setShowInterruptible] = useState(false);
   const [editExceptions, setEditExceptions] = useState<TimeBlockException[]>(block.exceptions ?? []);
   const [showVacation, setShowVacation] = useState((block.exceptions?.length ?? 0) > 0);
+  // Ersatz-Blöcke, die in der Urlaubs-Box angelegt, aber noch nicht gespeichert
+  // wurden — sie reisen mit dem Speichern des Blocks mit.
+  const [pendingBlocks, setPendingBlocks] = useState<TimeBlock[]>([]);
   const [editDnd, setEditDnd] = useState<DoNotDisturbSettings>(
     block.doNotDisturb ?? { enabled: false, allowedContacts: [], notificationMode: 'silent' }
   );
@@ -6279,7 +6520,9 @@ function SortableBlockItem({
 
 
   const saveEdit = () => {
-    if (!editName.trim() || editDays.length === 0) return;
+    // Wochentage dürfen leer sein: ein Block, der nur als Ersatz einer
+    // Unterbrechung dient (5.10.3), taucht von sich aus in keiner Woche auf.
+    if (!editName.trim()) return;
     onUpdate({
       ...block,
       name: editName.trim(),
@@ -6294,7 +6537,8 @@ function SortableBlockItem({
       reminders: editReminders.length > 0 ? editReminders : undefined,
       exceptions: editExceptions.length > 0 ? editExceptions : undefined,
       color: editColor,
-    });
+    }, pendingBlocks);
+    setPendingBlocks([]);
     setExpanded(false);
   };
 
@@ -6336,7 +6580,9 @@ function SortableBlockItem({
             <span className="text-fg-muted shrink-0" title={blockTypeLabel(blockTypeDefs.find((d) => d.id === effectiveBlockType(block)) ?? getBlockTypeDef(effectiveBlockType(block)), t)}>
               <BlockTypeGlyph typeId={effectiveBlockType(block)} defs={blockTypeDefs} size={12} />
             </span>
-            <span className="truncate">{block.name} | {formatDays(block.daysOfWeek, weekdays)} {block.startTime}–{block.endTime} | {block.isInterruptible ? t('calendar.interruptibleYes') : t('calendar.interruptibleNo')}</span>
+            {/* Ohne eigene Wochentage taucht der Block von sich aus nirgends auf —
+                er dient nur als Ersatz einer Unterbrechung (5.10.3). */}
+            <span className="truncate">{block.name} | {block.daysOfWeek.length === 0 ? t('calendar.substituteOnly') : `${formatDays(block.daysOfWeek, weekdays)} ${block.startTime}–${block.endTime}`} | {block.isInterruptible ? t('calendar.interruptibleYes') : t('calendar.interruptibleNo')}</span>
           </div>
           {(block.bufferBefore || block.bufferAfter) && (
             <div className="text-xs text-fg-muted mt-0.5">
@@ -6516,62 +6762,18 @@ function SortableBlockItem({
             onToggle={() => setShowVacation(!showVacation)}
             leading={<Palmtree size={14} aria-hidden="true" />}
           >
-              <div>
-                <p className="text-xs text-fg-muted mb-2">{t('calendar.vacationHint')}</p>
-                {editExceptions.length === 0 && (
-                  <p className="text-xs text-fg-muted italic mb-1">{t('calendar.noVacation')}</p>
-                )}
-                {editExceptions.map((ex) => (
-                  <div key={ex.id} className="flex items-center gap-2 mb-1">
-                    <span className="text-xs text-fg-muted">
-                      {ex.startDate === ex.endDate
-                        ? ex.startDate.split("-").reverse().join(".")
-                        : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
-                    </span>
-                    <button onClick={() => setEditExceptions(prev => prev.filter(e => e.id !== ex.id))}
-                      aria-label={t('common.delete')}
-                      className="p-0.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
-                      <X size={12} aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-                <Button
-                  onClick={() => {
-                    const today = new Date().toISOString().slice(0, 10);
-                    setEditExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
-                  }}
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs font-medium"
-                >
-                  + {t('calendar.addVacation')}
-                </Button>
-                {/* Inline date editors for vacation ranges */}
-                {editExceptions.map((ex, idx) => (
-                  <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
-                    <TextField
-                      form="date"
-                      label={t('calendar.exceptionFrom')}
-                      value={ex.startDate}
-                      onChange={(next) => {
-                        const list = [...editExceptions];
-                        list[idx] = { ...ex, startDate: next, endDate: ex.endDate < next ? next : ex.endDate };
-                        setEditExceptions(list);
-                      }}
-                    />
-                    <TextField
-                      form="date"
-                      label={t('calendar.exceptionTo')}
-                      value={ex.endDate}
-                      onChange={(next) => {
-                        const list = [...editExceptions];
-                        list[idx] = { ...ex, endDate: next };
-                        setEditExceptions(list);
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
+              <VacationSection
+                exceptions={editExceptions}
+                onChange={setEditExceptions}
+                selectableBlocks={[...allBlocks, ...pendingBlocks]}
+                selfId={block.id}
+                blockTypeDefs={blockTypeDefs}
+                onCreateBlock={(draft) => {
+                  const created = buildSubstituteBlock(draft, editStart, editEnd);
+                  setPendingBlocks((prev) => [...prev, created]);
+                  return created.id;
+                }}
+              />
           </CollapsibleSection>
 
           {/* Do Not Disturb — Aufklapper (0.1.36) */}
@@ -6650,7 +6852,7 @@ function SortableBlockItem({
           <Button
             size="sm"
             onClick={saveEdit}
-            disabled={!editName.trim() || editDays.length === 0}
+            disabled={!editName.trim()}
             block
             className="font-bold"
           >
@@ -6912,6 +7114,9 @@ export function TimeBlockEditor({
   const [addShowInterruptible, setAddShowInterruptible] = useState(false);
   const [addShowVacation, setAddShowVacation] = useState(false);
   const [addExceptions, setAddExceptions] = useState<TimeBlockException[]>([]);
+  // In der Urlaubs-Box der Anlege-Form erzeugte Ersatz-Blöcke (5.10.3) — sie
+  // werden zusammen mit dem neuen Block gespeichert.
+  const [addPendingBlocks, setAddPendingBlocks] = useState<TimeBlock[]>([]);
   const [addColor, setAddColor] = useState("blue");
   const [addBlockType, setAddBlockType] = useState<string>('work');
 
@@ -6939,7 +7144,13 @@ export function TimeBlockEditor({
       exceptions: addExceptions.length > 0 ? addExceptions : undefined,
       color: addColor,
     };
-    const next = [...editing, newBlock];
+    // Die hier angelegten Ersatz-Blöcke gehen im selben Zug mit — sonst zeigt
+    // die Ausnahme auf einen Block, den es nicht gibt.
+    const next = [
+      ...editing,
+      newBlock,
+      ...addPendingBlocks.map((b, i) => ({ ...b, priority: editing.length + 1 + i })),
+    ];
     setEditing(next);
     onSave(next);
     setAddName(""); setAddDays([]); setAddStart("09:00"); setAddEnd("17:00");
@@ -6948,20 +7159,26 @@ export function TimeBlockEditor({
     setAddDnd({ enabled: false, allowedContacts: [], notificationMode: 'silent' });
     setAddShowDnd(false); setAddReminders([]); setAddExceptions([]); setAddShowBuffer(false);
     setAddShowInterruptible(false); setAddShowVacation(false); setAddColor("blue"); setAddBlockType('work');
+    setAddPendingBlocks([]);
   };
 
   // Jede bestätigte Änderung (Block-Speichern, Hinzufügen, Entfernen, Umsortieren)
   // wird sofort persistiert — es gibt keinen separaten „Speichern"-Knopf mehr, der
   // nichts tut. Auch keinen Fuß-Knopf: der hervorgehobene Knopf ist die Haupt-Aktion
   // (0.1.8), und Schließen ist keine. Verlassen wird über X, Zurück, Esc, Klick daneben.
-  const updateBlock = (updated: TimeBlock) => {
-    const next = editing.map((b) => b.id === updated.id ? updated : b);
+  const updateBlock = (updated: TimeBlock, created: TimeBlock[] = []) => {
+    const base = editing.map((b) => b.id === updated.id ? updated : b);
+    const next = [...base, ...created.map((b, i) => ({ ...b, priority: base.length + i }))];
     setEditing(next);
     onSave(next);
   };
 
   const removeBlock = (id: string) => {
-    const next = editing.filter((b) => b.id !== id);
+    // Der gelöschte Block darf nirgends mehr als Ersatz stehen (5.10.3) —
+    // sonst bliebe ein toter Verweis liegen. Die Anzeige verträgt ihn zwar
+    // (sie fällt auf „Block fällt aus" zurück), aber die Daten sollen sauber
+    // bleiben. Löscht ein ANDERES Gerät den Block, greift nur der Rückfall.
+    const next = stripSubstituteRefs(editing.filter((b) => b.id !== id), id);
     setEditing(next);
     onSave(next);
   };
@@ -7138,61 +7355,17 @@ export function TimeBlockEditor({
             onToggle={() => setAddShowVacation(!addShowVacation)}
             leading={<Palmtree size={14} aria-hidden="true" />}
           >
-              <div>
-                <p className="text-xs text-fg-muted mb-2">{t('calendar.vacationHint')}</p>
-                {addExceptions.length === 0 && (
-                  <p className="text-xs text-fg-muted italic mb-1">{t('calendar.noVacation')}</p>
-                )}
-                {addExceptions.map((ex) => (
-                  <div key={ex.id} className="flex items-center gap-2 mb-1">
-                    <span className="text-xs text-fg-muted">
-                      {ex.startDate === ex.endDate
-                        ? ex.startDate.split("-").reverse().join(".")
-                        : `${ex.startDate.split("-").reverse().join(".")} – ${ex.endDate.split("-").reverse().join(".")}`}
-                    </span>
-                    <button onClick={() => setAddExceptions(prev => prev.filter(e => e.id !== ex.id))}
-                      aria-label={t('common.delete')}
-                      className="p-0.5 rounded-full hover:bg-surface text-fg-muted hover:text-danger">
-                      <X size={12} aria-hidden="true" />
-                    </button>
-                  </div>
-                ))}
-                <Button
-                  onClick={() => {
-                    const today = new Date().toISOString().slice(0, 10);
-                    setAddExceptions(prev => [...prev, { id: `exc-${Date.now()}`, startDate: today, endDate: today }]);
-                  }}
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs font-medium"
-                >
-                  + {t('calendar.addVacation')}
-                </Button>
-                {addExceptions.map((ex, idx) => (
-                  <div key={`edit-${ex.id}`} className="grid grid-cols-2 gap-2 mt-1">
-                    <TextField
-                      form="date"
-                      label={t('calendar.exceptionFrom')}
-                      value={ex.startDate}
-                      onChange={(next) => {
-                        const list = [...addExceptions];
-                        list[idx] = { ...ex, startDate: next, endDate: ex.endDate < next ? next : ex.endDate };
-                        setAddExceptions(list);
-                      }}
-                    />
-                    <TextField
-                      form="date"
-                      label={t('calendar.exceptionTo')}
-                      value={ex.endDate}
-                      onChange={(next) => {
-                        const list = [...addExceptions];
-                        list[idx] = { ...ex, endDate: next };
-                        setAddExceptions(list);
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
+              <VacationSection
+                exceptions={addExceptions}
+                onChange={setAddExceptions}
+                selectableBlocks={[...editing, ...addPendingBlocks]}
+                blockTypeDefs={blockTypeDefs}
+                onCreateBlock={(draft) => {
+                  const created = buildSubstituteBlock(draft, addStart, addEnd);
+                  setAddPendingBlocks((prev) => [...prev, created]);
+                  return created.id;
+                }}
+              />
           </CollapsibleSection>
 
           {/* Do Not Disturb — Aufklapper (0.1.36) */}
@@ -7289,7 +7462,7 @@ export function TimeBlockEditor({
       <SortableList items={editing.map((b) => b.id)} onReorder={handleReorder} activation={blockDragActivation}>
         {editing.map((b, i) => (
           <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdaysFull={WEEKDAYS_FULL_ADD} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock}
-            blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} />
+            blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} allBlocks={editing} />
         ))}
       </SortableList>
       {showTypeManager && (

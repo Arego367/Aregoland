@@ -10,6 +10,13 @@ import { TimeBlockEditor } from '@/app/components/CalendarScreen';
 import type { TimeBlock } from '@/app/types';
 import i18n from '@/i18n/i18n';
 
+declare global {
+  interface Window {
+    /** Jeder `onSave`-Aufruf des Editors, in der Reihenfolge (1064). */
+    __tbSaves?: TimeBlock[][];
+  }
+}
+
 /** Mountet den Zeitblock-Editor mit den übergebenen Blöcken. */
 export async function mountTimeBlockEditor(blocks: TimeBlock[] = []): Promise<void> {
   // Card 0.31: Ohne gemerkte Wahl startet die App in der Sprachwahl — ganz ohne
@@ -28,10 +35,13 @@ export async function mountTimeBlockEditor(blocks: TimeBlock[] = []): Promise<vo
   marker.textContent = 'nein';
   document.body.appendChild(marker);
 
+  // Was der Editor speichern WÜRDE — der Prüfstand hat keinen echten Speicher.
+  window.__tbSaves = [];
+
   createRoot(host).render(
     React.createElement(TimeBlockEditor, {
       blocks,
-      onSave: () => {},
+      onSave: (next: TimeBlock[]) => { window.__tbSaves?.push(next); },
       onClose: () => { marker.textContent = 'ja'; },
     }),
   );

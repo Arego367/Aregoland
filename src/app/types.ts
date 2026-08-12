@@ -285,6 +285,11 @@ export interface TimeBlockException {
   id: string;
   startDate: string;        // YYYY-MM-DD
   endDate: string;           // YYYY-MM-DD (same as startDate for single day)
+  // Ersatz-Block: an diesen Tagen steht DIESER Block im Zeitfenster des
+  // Original-Blocks (Name/Farbe/Typ/Regeln vom Ersatz, Wochentage + Uhrzeit vom
+  // Original). Leer oder auf einen gelöschten Block zeigend → der Block fällt
+  // an diesen Tagen aus wie bisher.
+  substituteBlockId?: string;
 }
 
 export interface TimeBlock {

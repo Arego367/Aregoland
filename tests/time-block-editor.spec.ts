@@ -109,3 +109,91 @@ test('Schließen über das X im Kopf — Name, Tap-Ziel, Tastatur', async ({ pag
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('closed')).toHaveText('ja');
 });
+
+// ── Ersatz-Block einer Unterbrechung (5.10.3, Deckblatt 1064) ───────────────
+//
+// Eine Unterbrechung ließ bisher nur ein Loch: an den Urlaubs-Tagen stand
+// nichts. Jetzt trägt jeder Eintrag der „Urlaub / Auszeit"-Box das Feld
+// „Stattdessen gilt" — leer wie bisher, oder ein anderer Block, der in der
+// Zeit des Originals steht. Geprüft wird beides am echt gerenderten Sheet:
+// vorhandenen Block wählen, und direkt an Ort und Stelle einen neuen anlegen.
+
+const VACATION_BLOCK = {
+  id: 'tb-2',
+  name: 'Urlaub',
+  daysOfWeek: [] as number[],   // reiner Ersatz-Block: von sich aus in keiner Woche
+  startTime: '09:00',
+  endTime: '12:00',
+  isInterruptible: true,
+  priority: 1,
+  color: 'green',
+  blockType: 'leisure',
+};
+
+/** Klappt den ersten Block auf und öffnet dort die „Urlaub / Auszeit"-Box. */
+async function openVacationBox(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).first().click();
+  await page.getByRole('button', { name: /Urlaub \/ Auszeit/ }).click();
+  await page.getByRole('button', { name: 'Urlaub eintragen' }).click();
+  // Die beiden Datums-Felder heißen „Erster Tag"/„Letzter Tag" — bewusst NICHT
+  // „Von"/„Bis" wie das Zeitfenster darüber, sonst trüge ein Formular zweimal
+  // denselben Namen (R5: die Sprachausgabe könnte sie nicht auseinanderhalten).
+  await expect(page.getByLabel('Erster Tag', { exact: true })).toBeVisible();
+}
+
+/** Der zuletzt gespeicherte Stand (was der Editor an die App zurückgibt). */
+async function lastSave(page: Page): Promise<Record<string, unknown>[]> {
+  return await page.evaluate(() => {
+    const saves = window.__tbSaves ?? [];
+    return saves[saves.length - 1] as unknown as Record<string, unknown>[];
+  });
+}
+
+test('Unterbrechung mit vorhandenem Block füllen', async ({ page }) => {
+  await mount(page, [BLOCK, VACATION_BLOCK]);
+  await openVacationBox(page);
+
+  // Ohne Wahl bleibt es beim Loch — das ist der Bestand und muss der Vorgabewert sein.
+  const feld = page.getByRole('button', { name: 'Stattdessen gilt' });
+  await expect(feld).toHaveText(/Nichts/);
+
+  await feld.click();
+  await page.getByRole('menuitemradio', { name: 'Urlaub', exact: true }).click();
+  await expect(feld).toHaveText(/Urlaub/);
+
+  await page.getByRole('button', { name: 'Speichern' }).click();
+
+  const gespeichert = await lastSave(page);
+  expect(gespeichert).toHaveLength(2);
+  const arbeit = gespeichert[0] as { exceptions?: { substituteBlockId?: string }[] };
+  expect(arbeit.exceptions).toHaveLength(1);
+  expect(arbeit.exceptions![0].substituteBlockId).toBe('tb-2');
+});
+
+test('Unterbrechung mit neuem Block füllen — er reist mit demselben Speichern mit', async ({ page }) => {
+  await mount(page, [BLOCK]);
+  await openVacationBox(page);
+
+  await page.getByRole('button', { name: 'Stattdessen gilt' }).click();
+  await page.getByRole('menuitemradio', { name: 'Neuen Block anlegen …' }).click();
+
+  // Die Anlege-Form steht INNERHALB des Eintrags; ihr Name-Feld ist das mit
+  // dem Beispieltext „z.B. Urlaub" (das andere „Name" gehört dem Block selbst).
+  await page.getByPlaceholder('z.B. Urlaub').fill('Sommerurlaub');
+  await page.getByRole('button', { name: 'Block anlegen' }).click();
+
+  // Danach steht der frisch angelegte Block im Feld.
+  await expect(page.getByRole('button', { name: 'Stattdessen gilt' })).toHaveText(/Sommerurlaub/);
+
+  await page.getByRole('button', { name: 'Speichern' }).click();
+
+  const gespeichert = await lastSave(page);
+  expect(gespeichert).toHaveLength(2);
+  const arbeit = gespeichert[0] as { exceptions?: { substituteBlockId?: string }[] };
+  const neu = gespeichert[1] as { id: string; name: string; daysOfWeek: number[] };
+  expect(neu.name).toBe('Sommerurlaub');
+  // Ein Ersatz-Block bringt keine eigenen Wochentage mit — sonst stünde er
+  // zusätzlich als eigener Block in der Woche.
+  expect(neu.daysOfWeek).toEqual([]);
+  expect(arbeit.exceptions![0].substituteBlockId).toBe(neu.id);
+});
