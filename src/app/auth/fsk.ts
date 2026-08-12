@@ -14,15 +14,24 @@
  *
  * KEIN Konto stuft sich selbst ein (P1). Die App hat dafür kein Bedienelement
  * mehr, und der Server nimmt keine vom Gerät gemeldete Stufe entgegen — sie
- * kommt herein, nie hinaus. Genau ZWEI Wege bringen sie herein:
- *  - der Boot-`/whoami` in `App.tsx` (`saveFsk`) — der Weg für das Gerät, dessen
- *    Login die Stufe gerade ausgelöst hat,
+ * kommt herein, nie hinaus. Genau DREI Wege bringen sie herein:
+ *  - der Boot-`/whoami` in `App.tsx` (`saveFsk`) — der Abgleich beim Start, und
+ *    der einzige, der auch SENKT,
+ *  - das `auth_ok` des WS-Handshakes (`applyAccountFsk`, 1079) — der Weg für das
+ *    Gerät, dessen eigene Anmeldung die Stufe gerade gehoben hat,
  *  - der Push `account_fsk_synced` (`applyAccountFsk`) — der Weg für die ANDEREN
  *    Geräte desselben Kontos; `propagateFskToAccount` überspringt das auslösende.
  *
- * Das `auth_ok` trägt die Stufe zwar mit, wird dort aber nicht gelesen. Auf einem
- * Ein-Gerät-Konto heißt das: der Login hebt die Server-Zeile, sichtbar wird sie
- * erst beim Start danach (der Boot-`/whoami` feuert VOR dem WS-Handshake).
+ * Warum es den mittleren Weg braucht: Der Server wendet eine Hand-Freischaltung
+ * erst IM Handshake an, der Boot-`/whoami` läuft aber davor. Ohne ihn hob die
+ * eigene Anmeldung nur die Server-Zeile, und sichtbar wurde sie erst beim Start
+ * danach — auf einem Ein-Gerät-Konto brauchte es also zwei Starts.
+ *
+ * Die beiden `applyAccountFsk`-Wege heben nur an. Das ist keine Lücke nach unten:
+ * senken kann der Handshake gar nicht (`setVerifiedAccountFsk` bricht ab, wenn die
+ * neue Stufe nicht höher ist), und eine echte Herabstufung steht schon vor dem
+ * App-Start in der Server-Zeile — dort holt der Boot-`/whoami` sie ab, 1:1 und vor
+ * dem Handshake.
  */
 
 export type FskLevel = 0 | 6 | 12 | 16 | 18;
@@ -93,6 +102,30 @@ export function saveFsk(fsk: FskStatus): void {
 }
 
 /**
+ * 1079 — Wann zuletzt eine ANMELDE-Antwort die Stufe angehoben hat (`auth_ok` oder
+ * `account_fsk_synced`, beide über {@link applyAccountFsk}).
+ *
+ * Wozu: Der Boot-`/whoami` in `App.tsx` fragt den Stand ab, BEVOR sich das Gerät
+ * anmeldet — seine Antwort ist ein Schnappschuss von vorher. Trifft sie erst nach
+ * dem `auth_ok` ein (langsame Verbindung), trägt sie die überholte Stufe und
+ * nimmt eine gerade freigeschaltete sofort wieder weg. Ohne diesen Merker hinge
+ * die Freischaltung am Ausgang eines Rennens zweier Antworten; im Test ist genau
+ * das reproduzierbar (`tests/fsk-login-adoption.spec.ts`).
+ *
+ * Zählt bewusst nur ANHEBUNGEN: eine Herabstufung erreicht das Gerät ausschließlich
+ * über den Boot-`/whoami` (der Handshake kann nicht senken, siehe
+ * `setVerifiedAccountFsk`) — die darf dieser Merker nie abfangen, sonst bliebe ein
+ * herabgestuftes Konto auf seiner alten Stufe stehen. Reine Laufzeit-Größe, nichts
+ * Gespeichertes: nach einem Neustart gibt es kein überholtes Rennen mehr.
+ */
+let lastAccountFskRaise = 0;
+
+/** 1079 — Hat seit `since` (ms seit Epoche) eine Anmelde-Antwort die Stufe angehoben? */
+export function accountFskRaisedSince(since: number): boolean {
+  return lastAccountFskRaise > since;
+}
+
+/**
  * Aufgabe 36: Wendet einen kontoweit synchronisierten FSK-Wert an (nur Hochstufung).
  * Wird vom `account_fsk_synced`-Push des Servers aufgerufen — ausgelöst von einer
  * Hand-Freischaltung oder einem anderen Geraet desselben Kontos. Bestehende
@@ -116,6 +149,7 @@ export function applyAccountFsk(level: number): boolean {
     eudiHash: current?.eudiHash ?? null,
   };
   saveFsk(updated);
+  lastAccountFskRaise = Date.now();
   return true;
 }
 

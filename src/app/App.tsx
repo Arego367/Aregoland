@@ -57,7 +57,7 @@ import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { setDeviceTrust } from "@/app/auth/device-trust";
-import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, type FskLevel, type FskStatus } from "@/app/auth/fsk";
+import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, type FskLevel, type FskStatus } from "@/app/auth/fsk";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
@@ -1139,6 +1139,9 @@ export default function App() {
 
       // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status.
       // 1137a: 410 = Konto wurde gelöscht → Auto-Reset triggern.
+      // 1079: Zeitpunkt der ANFRAGE merken — die Antwort ist ein Schnappschuss von
+      // vor der Anmeldung, und ob sie noch gilt, entscheidet sich weiter unten.
+      const whoamiAskedAt = Date.now();
       fetch(`/whoami/${encodeURIComponent(existing.deviceId)}`)
         .then(r => {
           if (r.status === 410) { triggerAccountAutoReset(); return null; }
@@ -1183,14 +1186,29 @@ export default function App() {
               // (auth_ok) setzt das FSK zurück → Willkommen-Screen erscheint erneut.
               eudiHash: fsk?.eudiHash ?? null,
             };
-            saveFsk(updatedFsk);
-            setFskStatus(updatedFsk);
+            // 1079: Diese Antwort wurde VOR der Anmeldung losgeschickt. Hat der
+            // Handshake seither die Stufe angehoben (Hand-Freischaltung — der
+            // Server wendet sie erst im WS-`auth` an), ist die Zahl hier überholt:
+            // sie anzuwenden hieße, die gerade freigeschaltete Stufe im selben
+            // Atemzug wieder wegzunehmen. Übersprungen wird dann NUR die Stufe;
+            // AL-ID, Gerätevertrauen und Anruf-Schalter oben gelten weiter.
+            //
+            // Bewusst nur gegen Anhebungen (`accountFskRaisedSince`): eine
+            // HERABstufung erreicht das Gerät allein über diesen Weg — der
+            // Handshake kann nicht senken. Sie darf nie übersprungen werden,
+            // sonst bliebe ein herabgestuftes Konto auf seiner alten Stufe (R1).
+            if (!accountFskRaisedSince(whoamiAskedAt)) {
+              saveFsk(updatedFsk);
+              setFskStatus(updatedFsk);
+            }
             // 441h: Server kennt das Konto schon als verifiziert → Onboarding weg.
             // 1056b: Damit ist auch der Warte-Merker erledigt — das Konto wartet
             // auf nichts mehr. Ohne dieses Abräumen zeigte ein später wieder
             // gesperrtes Konto (Kind verliert seinen Verwalter) den Warte-Zustand,
-            // obwohl es nie durch Tür A kam.
-            if (updatedFsk.verified) setShowOnboarding(false);
+            // obwohl es nie durch Tür A kam. 1079: gegen den STAND gefragt, nicht
+            // gegen `updatedFsk` — bei einer überholten Antwort gilt die höhere
+            // Stufe aus dem Handshake, und die räumt das Onboarding genauso ab.
+            if (loadFsk()?.verified) setShowOnboarding(false);
 
             // Aufgabe 280: guardian_1/2 sind sensibel und kommen nur noch gegen
             // Eigentümer-Nachweis. Der Kind-/Verwalter-Status wird ohnehin

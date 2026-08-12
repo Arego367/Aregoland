@@ -441,6 +441,32 @@ export function useInboxListener(args: InboxListenerArgs) {
             } catch {}
           }
 
+          // 1079: Die FSK-Stufe aus DIESER Anmelde-Antwort übernehmen. Der Server
+          // trug sie im `auth_ok` immer schon mit, gelesen hat sie niemand.
+          //
+          // Warum das nötig ist: Die Hand-Freischaltung wendet der Server erst IM
+          // Handshake an (`applyManualAccountFsk`, nach dem `user_auth`-INSERT).
+          // Der Boot-`/whoami` in `App.tsx` läuft VOR dem Handshake und liest darum
+          // noch die alte Stufe — auf einem Ein-Gerät-Konto wurde eine Freischaltung
+          // deshalb erst beim Start DANACH sichtbar. Die anderen Geräte desselben
+          // Kontos haben sie längst (`account_fsk_synced`); genau das auslösende
+          // Gerät überspringt jener Push (`propagateFskToAccount`), es ging leer aus.
+          //
+          // `applyAccountFsk` ist derselbe Anwender wie bei jenem Push — gleicher
+          // Wert, gleiche Semantik, also NUR HOCH. Das ist keine offene Flanke nach
+          // unten: dieser Handshake kann gar nicht senken (sein einziger FSK-
+          // Schreiber ist `setVerifiedAccountFsk`, der bei `newFsk <= currentFsk`
+          // abbricht), und eine echte Herabstufung steht schon vor dem App-Start in
+          // der Server-Zeile — dort holt sie der Boot-`/whoami` 1:1 ab, auch nach
+          // unten, und zwar noch vor diesem Handshake.
+          //
+          // Steht NACH dem is_child-Block, nicht davor: eine Freischaltung auf 18
+          // löst das Konto server-seitig vom Verwalter (555c), das `auth_ok` meldet
+          // dann is_child=false, und `relockAfterGuardianLoss()` weiter oben setzt
+          // auf FSK 0 zurück. Vorher übernommen, wäre die neue Stufe ausgerechnet im
+          // Moment ihres Entstehens wieder weg.
+          if (typeof msg.fsk_stufe === 'number') applyAccountFsk(msg.fsk_stufe);
+
           // 469: Online-Status entfernt — die Presence-Daten aus dem auth_ok
           // werden nicht mehr für eine Anzeige ausgewertet. Die mitgelieferten
           // Identitäts-Schlüssel (msg.keys, 374) verarbeitet der Block unten weiter.

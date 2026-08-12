@@ -2296,6 +2296,25 @@ PLAYWRIGHT_TESTS=(
   # Dazu die Gegenrichtung: der Hinweis verschwindet, sobald eine Stufe da ist.
   # Ohne WebRTC → ~10 s.
   tests/fsk0-wall-way-out.spec.ts
+  # STUFE BEIM ANMELDEN — die Hand-Freischaltung kommt beim ERSTEN Start an (1079).
+  # Vorher brauchte sie zwei: der Server hebt die Stufe erst IM WS-Handshake, der
+  # Boot-`/whoami` laeuft davor, und das `auth_ok` trug sie zwar mit, las sie aber
+  # niemand. Der Test faehrt den echten Weg — eigener Signaling-Server als
+  # Subprozess, Freischaltung ueber `AREGOLAND_ACCOUNT_FSK`, Server-Neustart auf
+  # derselben DB als Deploy-Ersatz.
+  #
+  # Warum im Gate: Das ist Kinderschutz-Mechanik, und sie haengt an einer
+  # REIHENFOLGE, die man beim Umbauen nicht sieht. Zwei Stellen kippen sie lautlos
+  # — eine `/whoami`-Antwort, die spaeter eintrifft als das `auth_ok` (sie traegt
+  # den Stand von VOR der Anmeldung), und `relockAfterGuardianLoss()`, das bei der
+  # Freischaltung auf 18 im selben Paket zurueckstellt. Beides faellt im Alltag
+  # nicht auf: es sieht aus wie „hat halt einen Moment gebraucht".
+  #
+  # Der Test bewacht darum BEIDE Richtungen. Dass eine Herabstufung weiter beim
+  # ersten Start ankommt, ist der eigentliche Punkt (R1 — strenger ja, weicher
+  # nie): der Schutz gegen ueberholte Antworten darf nur gegen Anhebungen greifen.
+  # Gegenproben im Kopf der Datei, alle vier gefahren. Ohne WebRTC → ~30 s.
+  tests/fsk-login-adoption.spec.ts
   # NAME AM QR — der einzige Ort, an dem ein fehlender Name den Menschen selbst
   # etwas angeht (1056u). Seit 1056m ist er keine Schranke mehr beim Erst-Start,
   # darf also fehlen; Ticket #89 sagt, warum das trotzdem zaehlt: „der Betroffene
