@@ -1,10 +1,11 @@
 /**
  * 1094b — Zwangstausch der AL-ID: was davon auf dem Gerät liegt (Card 2.1.19).
  *
- * Landet eine schon vergebene AL-ID auf der Sperrliste (2.1.14), tauscht der
- * Server sie von sich aus gegen eine frische. Der Mensch hat sich seine ID nicht
- * ausgesucht — sie kam aus einem Zähler —, darum wird er nicht still umgestellt:
- * der Grund reist im `auth_ok` mit (Wort, Sprache, Bedeutung, Zeitpunkt) und wird
+ * Landet eine schon vergebene AL-ID auf einer der beiden Sperrlisten (2.1.14),
+ * tauscht der Server sie von sich aus gegen eine frische — weil ein Schimpfwort
+ * darin steckt (`blocked`) oder weil der Name geschützt ist (`reserved`, 1094d).
+ * Der Mensch hat sich seine ID nicht ausgesucht — sie kam aus einem Zähler —,
+ * darum wird er nicht still umgestellt: der Grund reist im `auth_ok` mit und wird
  * ihm einmal ausführlich gezeigt.
  *
  * Warum überhaupt etwas lokal liegt: Der Server wiederholt die Meldung bei JEDEM
@@ -16,12 +17,21 @@
  */
 
 export type ForcedAlIdNotice = {
-  /** Das gesperrte Wort, lesbar (`FUCK`). */
+  /** Das getroffene Wort, lesbar (`FUCK`, `AREGO`). */
   word: string;
-  /** Sprachkürzel nach ISO 639-1 (`en`). Fehlt, wenn das Wort nicht mehr auf der Liste steht. */
+  /**
+   * Warum getauscht wurde — zwei sehr verschiedene Nachrichten:
+   * `blocked` = ein Schimpfwort steckte darin (Liste 1),
+   * `reserved` = der Name ist geschützt (Liste 2, z.B. ein Künstlername).
+   * Fehlt das Feld (Meldung von vor 1094d), gilt `blocked`.
+   */
+  kind?: 'blocked' | 'reserved';
+  /** Nur bei `blocked`: Sprachkürzel nach ISO 639-1 (`en`). Fehlt, wenn das Wort nicht mehr auf der Liste steht. */
   lang?: string;
-  /** Was das Wort dort heißt — deutscher Halbsatz vom Server. */
+  /** Nur bei `blocked`: was das Wort dort heißt — deutscher Halbsatz vom Server. */
   meaning?: string;
+  /** Nur bei `reserved`: warum dieser Name geschützt ist — deutscher Halbsatz vom Server. */
+  note?: string;
   /** ISO — wann getauscht wurde. Mit `word` zusammen die Kennung der Meldung. */
   at: string;
   /** Die AL-ID, die das Konto seitdem trägt. */
@@ -72,8 +82,10 @@ export const noteForcedAlIdNotice = (raw: unknown, alId?: string | null): void =
   const next: ForcedAlIdNotice = {
     word: incoming.word,
     at: incoming.at,
+    kind: incoming.kind === "reserved" ? "reserved" : "blocked",
     ...(typeof incoming.lang === "string" && incoming.lang ? { lang: incoming.lang } : {}),
     ...(typeof incoming.meaning === "string" && incoming.meaning ? { meaning: incoming.meaning } : {}),
+    ...(typeof incoming.note === "string" && incoming.note ? { note: incoming.note } : {}),
     ...(alId ? { alId } : {}),
   };
 

@@ -27,14 +27,20 @@ const languageName = (code: string, uiLang: string): string => {
 };
 
 /**
- * 1094b — „Deine AL-ID wurde getauscht" (Card 2.1.19).
+ * 1094b/1094d — „Deine AL-ID wurde getauscht" (Card 2.1.19).
  *
- * Landet eine schon vergebene AL-ID auf der Sperrliste (2.1.14), tauscht der
- * Server sie von sich aus. Das ist eine harte Sache: der Mensch hat sich die ID
- * nicht ausgesucht, sie kam aus einem Zähler. Darum ist dieser Dialog
- * AUSFÜHRLICH und nennt alles, was zur Sache gehört — welches Wort, aus welcher
- * Sprache, was es dort heißt, wie die neue AL-ID lautet, was sich sonst nicht
- * ändert, und dass es kein Urteil über ihn ist (S11).
+ * Landet eine schon vergebene AL-ID auf einer der beiden Sperrlisten (2.1.14),
+ * tauscht der Server sie von sich aus. Das ist eine harte Sache: der Mensch hat
+ * sich die ID nicht ausgesucht, sie kam aus einem Zähler. Darum ist dieser Dialog
+ * AUSFÜHRLICH und nennt alles, was zur Sache gehört — das getroffene Wort, wie die
+ * neue AL-ID lautet, was sich sonst nicht ändert, und dass es kein Urteil über ihn
+ * ist (S11).
+ *
+ * ZWEI Anlässe, zwei Nachrichten (`kind`): ein **Schimpfwort** in der ID (dann
+ * stehen Sprache und Bedeutung dabei) oder ein **geschützter Name** (dann steht
+ * dabei, warum er geschützt ist). Beides mit demselben Satz zu erklären ginge nicht
+ * — dem einen sagt man „da steckte ein Schimpfwort drin", dem anderen „der Name
+ * gehört jemandem".
  *
  * Der Widerspruch läuft über den Support-Chat, den es schon gibt (2.3.1) — kein
  * eigener Kanal: der Knopf legt den fertigen Text als Entwurf in die
@@ -60,6 +66,11 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
 
   if (!notice) return null;
 
+  // 1094d: Zwei Anlässe, zwei Nachrichten. Ein Schimpfwort in der ID ist etwas
+  // anderes als ein geschützter Name, den jemand anderes führen darf — dem
+  // Menschen davor schuldet man den richtigen Satz, nicht einen für beides.
+  // Fehlt die Angabe (Meldung von vor 1094d), gilt der Schimpfwort-Fall.
+  const geschuetzt = notice.kind === 'reserved';
   const sprache = notice.lang ? languageName(notice.lang, i18n.language) : null;
 
   const abhaken = () => {
@@ -68,11 +79,19 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
   };
 
   const widersprechen = () => {
-    appendSupportDraft(t('profile.idForcedReportText', {
-      word: notice.word,
-      lang: sprache ?? '—',
-      id: notice.alId ?? '—',
-    }));
+    // Zwei Vorlagen, weil im Entwurf die BESCHRIFTUNG mit steht: „Sprache: …"
+    // passt beim geschützten Namen nicht, dort gehört „Warum geschützt: …" hin.
+    appendSupportDraft(geschuetzt
+      ? t('profile.idForcedReportTextReserved', {
+        word: notice.word,
+        note: notice.note ?? '—',
+        id: notice.alId ?? '—',
+      })
+      : t('profile.idForcedReportText', {
+        word: notice.word,
+        lang: sprache ?? '—',
+        id: notice.alId ?? '—',
+      }));
     abhaken();
     onOpenHelp?.();
     // Erst wechselt App.tsx auf die Hilfe, dann wählt der Deep-Link den
@@ -97,26 +116,32 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
             {t('profile.idForcedTitle')}
           </AlertDialogTitle>
           <AlertDialogDescription className="text-sm text-fg-muted leading-relaxed">
-            {t('profile.idForcedLead')}
+            {t(geschuetzt ? 'profile.idForcedLeadReserved' : 'profile.idForcedLead')}
           </AlertDialogDescription>
         </div>
 
         {/* Die Fakten, jede für sich lesbar — nicht in einen Absatz gepackt. */}
         <dl className="space-y-2 rounded-xl bg-surface-2 p-3 text-sm">
           <div className="flex flex-wrap gap-x-2">
-            <dt className="text-fg-muted">{t('profile.idForcedWord')}</dt>
+            <dt className="text-fg-muted">{t(geschuetzt ? 'profile.idForcedName' : 'profile.idForcedWord')}</dt>
             <dd className="font-semibold text-fg break-all">{notice.word}</dd>
           </div>
-          {sprache && (
+          {!geschuetzt && sprache && (
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-fg-muted">{t('profile.idForcedLang')}</dt>
               <dd className="text-fg">{sprache}</dd>
             </div>
           )}
-          {notice.meaning && (
+          {!geschuetzt && notice.meaning && (
             <div className="flex flex-wrap gap-x-2">
               <dt className="text-fg-muted">{t('profile.idForcedMeaning')}</dt>
               <dd className="text-fg">{notice.meaning}</dd>
+            </div>
+          )}
+          {geschuetzt && notice.note && (
+            <div className="flex flex-wrap gap-x-2">
+              <dt className="text-fg-muted">{t('profile.idForcedNote')}</dt>
+              <dd className="text-fg">{notice.note}</dd>
             </div>
           )}
           {notice.alId && (
@@ -128,7 +153,9 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
         </dl>
 
         <p className="text-sm text-fg-muted leading-relaxed">{t('profile.idForcedKeep')}</p>
-        <p className="text-sm text-fg-muted leading-relaxed">{t('profile.idForcedNoJudgement')}</p>
+        <p className="text-sm text-fg-muted leading-relaxed">
+          {t(geschuetzt ? 'profile.idForcedNoJudgementReserved' : 'profile.idForcedNoJudgement')}
+        </p>
         <p className="text-sm text-fg-muted leading-relaxed">{t('profile.idForcedObject')}</p>
 
         <div className="space-y-2">

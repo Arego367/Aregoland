@@ -27,8 +27,11 @@
 //   6. Ohne Eigentümer-Nachweis kommt sie NICHT — das Wort ist ein Stück seiner
 //      alten AL-ID.
 //   7. Ein Konto ohne App-Gerät (nur Anker) wird ebenfalls getauscht.
-//   8. Eine RESERVIERTE AL-ID (AREGO) wird nicht angefasst — die vergeben wir.
+//   8. Eine RESERVIERTE AL-ID (AREGO) wird EBENFALLS getauscht (1094d) — mit
+//      dem anderen Grund: der Name ist geschützt, kein Schimpfwort.
 //   9. Eine HAUS-Adresse (kind='space') wird nicht getauscht (Einladungs-Links).
+//   8b. Eine per GUTSCHEIN vergebene reservierte AL-ID bleibt beim Beschenkten —
+//      die haben wir absichtlich vergeben (das ist der Zweck von Liste 2).
 //  10. Nach der Frist (90 Tage) ist die Meldung weg.
 //  11. Eine stehengebliebene Geräte-Zeile (Konto längst sauber) wird nur
 //      geheilt — sie reißt dem Menschen keine unverfängliche AL-ID weg.
@@ -102,9 +105,9 @@ function withDb(fn) {
   try { return fn(sdb); } finally { sdb.close(); }
 }
 const regRow = (deviceId) => withDb((s) => s.prepare(
-  `SELECT al_id, forced_word, forced_at FROM al_id_registry WHERE device_id = ?`).get(deviceId));
+  `SELECT al_id, forced_word, forced_at, forced_kind FROM al_id_registry WHERE device_id = ?`).get(deviceId));
 const anchorRow = (hash) => withDb((s) => s.prepare(
-  `SELECT al_id, forced_word, forced_at FROM al_id_account_anchor WHERE eudi_hash = ?`).get(hash));
+  `SELECT al_id, forced_word, forced_at, forced_kind FROM al_id_account_anchor WHERE eudi_hash = ?`).get(hash));
 
 // Wartet, bis der Nachlauf durch ist. Er läuft NACH dem Öffnen des Ports in einem
 // eigenen Tick (damit der Gesundheits-Check nicht auf ihn wartet) — „Server
@@ -156,7 +159,8 @@ try {
   // ── Vorbereitung: zwei Geräte an einem Konto + ein Einzelgerät. ────────────
   const a1 = await makeIdentity();   // Konto A, Gerät 1
   const a2 = await makeIdentity();   // Konto A, Gerät 2
-  const b = await makeIdentity();    // Konto B (reserviert, darf nicht angefasst werden)
+  const b = await makeIdentity();    // Konto B (reservierter Name aus dem Zähler → Tausch)
+  const g = await makeIdentity();    // Konto G (reservierter Name per Gutschein → bleibt)
 
   startServer();
   await waitForReady();
@@ -164,7 +168,8 @@ try {
   const authA1 = await anmelden(a1);
   const authA2 = await anmelden(a2);
   const authB = await anmelden(b);
-  assertTrue(!!authA1?.al_id && !!authA2?.al_id && !!authB?.al_id, '0 alle drei Geräte haben eine AL-ID');
+  const authG = await anmelden(g);
+  assertTrue(!!authA1?.al_id && !!authA2?.al_id && !!authB?.al_id && !!authG?.al_id, '0 alle vier Geräte haben eine AL-ID');
   assertEq(authA1.al_id_forced, undefined, '0 ohne Zwangstausch kommt keine Meldung');
 
   // Konto A: beide Geräte an denselben EUDI-Hash hängen (Konto-Anker) — von Hand
@@ -192,6 +197,12 @@ try {
     // Eine HAUS-Adresse mit gesperrtem Wort.
     s.prepare(`INSERT OR REPLACE INTO al_id_registry (device_id, al_id, kind, seq, created_at)
                VALUES (?, ?, 'space', ?, ?)`).run('haus-1094b', 'AL-H-SHIT9', 0, nowIso);
+    // 1094d: Konto G trägt eine reservierte AL-ID, die es per GUTSCHEIN von uns
+    // bekommen hat (eingelöst, seq 0 wie beim echten Einlösen). Die darf der
+    // Nachlauf ihm nicht wieder wegnehmen.
+    s.prepare(`UPDATE al_id_registry SET al_id = 'AL-Arego', seq = 0 WHERE device_id = ?`).run(g.id);
+    s.prepare(`INSERT OR REPLACE INTO al_id_vouchers (code, al_id, created_at, redeemed_at)
+               VALUES (?, ?, ?, ?)`).run('CODE1094DTEST', 'AL-Arego', nowIso, nowIso);
   });
 
   // ── Neustart = die Liste wird neu eingelesen = der Nachlauf greift. ────────
@@ -246,9 +257,23 @@ try {
   assertTrue(nurAnker.al_id !== 'AL-7HURE3', '7 auch ein Konto ohne App-Gerät wird getauscht');
   assertEq(nurAnker.forced_word, 'HURE', '7 und trägt den Grund für das nächste Gerät');
 
-  // ── 8) Reserviert bleibt. ─────────────────────────────────────────────────
-  assertEq(regRow(b.id).al_id, 'AL-AREGO7', '8 eine reservierte AL-ID wird nicht zwangsgetauscht');
-  assertEq(regRow(b.id).forced_word, null, '8 und trägt keinen Grund');
+  // ── 8) Reserviert wird auch getauscht — mit dem anderen Grund (1094d). ────
+  // Anlassfall: ein Künstler weist seinen Namensschutz nach, wir tragen den Namen
+  // in Liste 2 ein. Trägt ihn gerade jemand, muss er ihn abgeben — sonst brächte
+  // die Reservierung nichts. Der Mensch bekommt aber NICHT den Schimpfwort-Satz.
+  assertTrue(regRow(b.id).al_id !== 'AL-AREGO7', '8 eine reservierte AL-ID wird ebenfalls getauscht');
+  assertEq(regRow(b.id).forced_word, 'AREGO', '8 mit dem geschützten Namen als Grund');
+  assertEq(regRow(b.id).forced_kind, 'reserved', '8 und der richtigen Art');
+  const authB2 = await anmelden(b);
+  assertEq(authB2.al_id_forced?.kind, 'reserved', '8 die Meldung sagt: geschützter Name');
+  assertEq(authB2.al_id_forced?.word, 'AREGO', '8 sie nennt den Namen');
+  assertTrue(!!authB2.al_id_forced?.note, '8 und warum er geschützt ist');
+  assertEq(authB2.al_id_forced?.lang, undefined, '8 keine Sprache — es ist kein Schimpfwort');
+  assertEq(authNeu.al_id_forced.kind, 'blocked', '8 (Gegenprobe: der Schimpfwort-Fall trägt die andere Art)');
+
+  // ── 8b) Was wir selbst vergeben haben, bleibt (1094d). ────────────────────
+  assertEq(regRow(g.id).al_id, 'AL-Arego', '8b eine per Gutschein vergebene reservierte AL-ID bleibt');
+  assertEq(regRow(g.id).forced_word, null, '8b und trägt keinen Grund');
 
   // ── 9) Häuser bleiben. ────────────────────────────────────────────────────
   assertEq(regRow('haus-1094b').al_id, 'AL-H-SHIT9', '9 eine Haus-Adresse wird nicht getauscht');

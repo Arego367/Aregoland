@@ -27,10 +27,17 @@
 //   8. Jeder Listen-Eintrag ist mindestens 4 Zeichen lang und besteht nur aus
 //      Zeichen, die in einer AL-ID vorkommen können.
 //   9. Verboten schlägt reserviert.
+//  10. Kein Muster trifft eine der ersten 300 000 Nummern, die der Zähler
+//      wirklich ausgibt (sonst nimmt der Zwangstausch jemandem seine ID weg).
+//  11. Kein Muster ist ein normales Wort einer unserer 27 Sprachen — außer den
+//      benannten Mitnahmen.
 //
 // Lauf: node signaling-server/al-id-policy.smoke.mjs
 
 import Database from 'better-sqlite3';
+import { readdirSync, readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
 import {
   canonAlId, alIdCanonSql, alIdCore, alIdWordBlock,
   AL_ID_BLOCKED_WORDS, AL_ID_RESERVED_WORDS,
@@ -40,6 +47,8 @@ function assertEq(a, e, label) {
   if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
   console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
 }
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let failed = false;
 try {
@@ -128,6 +137,132 @@ try {
   // Ein Wort, das in beiden Listen läge, ist verboten und nicht bloß reserviert —
   // es soll auch von Hand nicht vergeben werden.
   assertEq(alIdWordBlock('AL-AREGOFUCK'), 'blocked', '9 verboten geht vor reserviert');
+
+  // ── 10) Kein Muster darf eine Nummer treffen, die der Zähler wirklich ausgibt.
+  //
+  // 1094c: Der gefährlichste Fehler beim Erweitern der Liste, und der einzige,
+  // den Punkt 8 NICHT sieht. Beispiel aus dem Sammeln der 27 Sprachen: das
+  // dänische „LORTE" wird gefaltet zu `10RTE` — und `10RTE` ist eine ganz normale
+  // AL-ID aus dem Zähler (fünf Zeichen, alle im Crockford-Alphabet, mitten im
+  // vergebenen Bereich). Vier Zeichen lang und aus möglichen Zeichen: Punkt 8
+  // hätte gewinkt.
+  //
+  // Beim VERGEBEN wäre das harmlos — der Zähler überspringt so eine Nummer. Seit
+  // dem Zwangstausch (2.1.19) ist es das nicht mehr: Wer `AL-10RTE` trägt, hat nie
+  // ein Wort gewählt, bekäme aber seine AL-ID weggenommen, mit der Nachricht, in
+  // ihr stecke ein dänisches Schimpfwort.
+  //
+  // Geprüft wird das FENSTER, das wirklich zählt: die ersten 300 000 Nummern ab
+  // der ersten vergebbaren (`AL-10000`). Das liegt über der Schranke von 200 000,
+  // bis zu der `drawFreshAlId` gesperrte Nummern überspringt — ein Treffer in
+  // diesem Fenster ist also entweder eine schon vergebene ID oder verbrannter
+  // Vorrat. Weiter draußen ist ein Treffer unvermeidlich (irgendwann erreicht der
+  // Zähler jedes Muster, `ARSCH` eingeschlossen) und harmlos, weil bis dahin die
+  // Skip-Schranke greift.
+  //
+  // KEINE Ausnahme-Liste: hier gibt es nichts abzuwägen. Ein Muster in diesem
+  // Fenster kostet einen echten Menschen seine AL-ID.
+  {
+    const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+    const encode = (n) => { let s = ''; let r = n; while (r > 0) { s = CROCKFORD[r % 32] + s; r = Math.floor(r / 32); } return s || '0'; };
+    const ERSTE_VERGEBBARE = 32 ** 4;   // „10000" — AL_ID_PERSON_SEQ_START (1000)
+    const FENSTER = 300000;
+    const muster = [...AL_ID_BLOCKED_WORDS, ...AL_ID_RESERVED_WORDS].map((w) => [canonAlId(w), w]);
+    for (let seq = ERSTE_VERGEBBARE; seq < ERSTE_VERGEBBARE + FENSTER; seq++) {
+      const id = canonAlId(encode(seq));
+      for (const [pattern, wort] of muster) {
+        if (id.includes(pattern)) {
+          throw new Error(`FAIL 10 „${wort}" trifft AL-${encode(seq)} — eine Nummer, die der Zähler in den ersten ${FENSTER} vergibt`);
+        }
+      }
+    }
+    console.log(`  ok: 10 kein Muster trifft eine der ersten ${FENSTER} Zähler-Nummern`);
+  }
+
+  // ── 11) Kein NEUES Muster darf ein normales Wort einer unserer Sprachen sein.
+  //
+  // 1094c: Der zweite Fehler beim Sammeln der 27 Sprachen — ein Schimpfwort in
+  // der einen Sprache ist in der anderen Alltag. `DRITT` heißt auf Maltesisch
+  // „Recht", `DEBIL` auf Spanisch „schwach", `PERSE` auf Italienisch „verlor".
+  // Card 2.1.14 kennt die Regel längst (sie nennt „HUY" im Vietnamesischen), nur
+  // geprüft hat sie nichts.
+  //
+  // Die Prüfquelle liegt im Repo: unsere eigenen 27 Sprachdateien. Gefaltet wird
+  // beidseitig — verglichen wird genau so, wie eine AL-ID verglichen würde.
+  //
+  // Getroffene MITNAHMEN sind erlaubt, aber nur benannte: die Liste unten trägt
+  // jede mit ihrem Grund. Ein Muster, das trifft und NICHT dasteht, ist entweder
+  // ein Fehlgriff oder eine bewusste Entscheidung, die jemand hinschreiben muss.
+  // Vor dem Zwangstausch war so ein Fehlgriff ein abgelehnter Wunsch (kleiner
+  // Ärger, Card 2.1.14); seither nimmt er jemandem eine ID weg, die er trägt.
+  //
+  // NUR Liste 1. Liste 2 sind unsere EIGENEN Namen (AREGO, SUPPORT, ADMIN, TEAM) —
+  // die stehen naturgemäß überall in unseren Oberflächen-Texten, dort hieße die
+  // Prüfung nur „steht Aregoland in der Aregoland-App?".
+  {
+    const MITNAHMEN = {
+      // Bestand vor 1094c — geprüft und bewusst behalten.
+      SLUT: 'schwedisch/dänisch/norwegisch „Ende, Schluss" (anslutning, avsluttet)',
+      FICK: 'schwedisch „bekam"; steckt auch in tschechisch „kryptograficky"',
+      NUTTE: 'steckt in dänisch/norwegisch „Minutter" (Minuten)',
+      DICK: 'steckt in deutsch „Dicker"',
+      MUIE: 'steckt in estnisch „simuleeritud" (simuliert)',
+      NAZI: 'steckt in italienisch „-nazione" (Denominazione) und kroatisch „naziv" (Name)',
+      PUTA: 'steckt in kroatisch „putanja" (Pfad) und portugiesisch „computador"',
+      SUKA: 'steckt in litauisch „sukanka"',
+      TITTE: 'steckt in norwegisch „Tittel" (Titel) und maltesisch „tittella"',
+      MERDE: 'steckt in niederländisch „Genummerde" (nummeriert)',
+      ARSCH: 'steckt in niederländisch „waarschuwing" (Warnung)',
+      PISS: 'steckt in norwegisch „Spiss"',
+      // 1094c, aus dem Sammeln der 27 Sprachen — bewusst mitgenommen.
+      FASZ: 'ungarisch derb; sperrt auch „Faszination"',
+      PICKA: 'kroatisch derb; sperrt auch „pickaxe"',
+      COCK: 'englisch derb; sperrt auch „peacock" (steht so in Card 2.1.14)',
+      // Diese zwei hat genau diese Prüfung beim Eintragen gefunden — beide sind
+      // echte finnische Schimpfwörter und bleiben, der Treffer steckt jeweils
+      // mitten in einem längeren Wort. Im Bestand trifft heute keines von beiden.
+      VITTU: 'finnisch derb; steckt in finnisch „sovittu" (vereinbart)',
+      PASKA: 'finnisch derb; steckt in litauisch „paskambina" (wird anrufen)',
+    };
+    const localeDir = resolve(__dirname, '..', 'src', 'i18n', 'locales');
+    const woerter = new Map();  // gefaltetes Wort → { roh, sprachen }
+    for (const datei of readdirSync(localeDir).filter((f) => f.endsWith('.json'))) {
+      const sprache = datei.replace(/\.json$/, '');
+      const texte = [];
+      (function sammle(o) {
+        if (typeof o === 'string') texte.push(o);
+        else if (o && typeof o === 'object') for (const v of Object.values(o)) sammle(v);
+      })(JSON.parse(readFileSync(resolve(localeDir, datei), 'utf8')));
+      for (const text of texte) {
+        for (const roh of text.split(/[^\p{L}\p{N}]+/u)) {
+          if (roh.length < 4) continue;
+          const gefaltet = canonAlId(roh);
+          if (!/^[A-Z0-9]+$/.test(gefaltet)) continue;   // Umlaute/Kyrillisch: kann keine AL-ID sein
+          if (!woerter.has(gefaltet)) woerter.set(gefaltet, { roh, sprachen: new Set() });
+          woerter.get(gefaltet).sprachen.add(sprache);
+        }
+      }
+    }
+    if (woerter.size < 10000) {
+      throw new Error(`FAIL 11 nur ${woerter.size} Wörter aus den Sprachdateien gelesen — die Prüfung liefe ins Leere`);
+    }
+    const unbenannt = [];
+    for (const [gefaltet, info] of woerter) {
+      for (const w of AL_ID_BLOCKED_WORDS) {
+        if (MITNAHMEN[w] !== undefined) continue;
+        if (gefaltet.includes(canonAlId(w))) {
+          unbenannt.push(`„${w}" steckt in „${info.roh}" (${[...info.sprachen].join(', ')})`);
+        }
+      }
+    }
+    if (unbenannt.length) {
+      throw new Error(
+        `FAIL 11 ${unbenannt.length} Muster treffen ein normales Wort unserer Sprachen, ohne als Mitnahme benannt zu sein:\n`
+        + `  ${[...new Set(unbenannt)].slice(0, 12).join('\n  ')}\n`
+        + '  → entweder aus der Liste nehmen oder mit Begründung in MITNAHMEN eintragen.');
+    }
+    console.log(`  ok: 11 kein unbenannter Treffer in ${woerter.size} Wörtern aus 27 Sprachdateien`);
+  }
 
   console.log('\nALL PASS');
 } catch (e) {

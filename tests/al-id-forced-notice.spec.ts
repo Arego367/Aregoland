@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 /**
- * Zwangstausch der AL-ID — die Meldung an den Menschen (1094b, `2 Mein Konto
+ * Zwangstausch der AL-ID — die Meldung an den Menschen (1094b/1094d, `2 Mein Konto
  * Modul.md` 2.1.19), am echt gerenderten Dialog.
  *
  * Den Tausch selbst prüft `signaling-server/al-id-forced-swap.smoke.mjs`. Hier
@@ -17,6 +17,8 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
  *   - „Verstanden" hakt ab — und die Meldung kommt nicht wieder.
  *   - Esc hakt NICHT ab: eine Erklärung, die man versehentlich für immer
  *     verliert, wäre keine.
+ *   - Beim GESCHÜTZTEN Namen (1094d) steht der andere Grund da — wer seinen
+ *     Künstlernamen abgeben muss, darf nicht den Schimpfwort-Satz lesen.
  *   - Steht das Wort nicht mehr auf der Liste (keine Sprache, keine Bedeutung),
  *     bleibt der Dialog trotzdem lesbar.
  *   - Jeder Knopf hat einen Screenreader-Namen (WCAG 4.1.2) und ein Tap-Ziel von
@@ -28,6 +30,7 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 const NOTICE = {
   word: 'FUCK',
+  kind: 'blocked',
   lang: 'en',
   meaning: 'derbes Wort für Geschlechtsverkehr',
   at: '2026-08-12T10:00:00.000Z',
@@ -160,6 +163,37 @@ test('Der Widerspruch legt einen Entwurf in den Support — abgeschickt wird nic
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __forcedOpenSupport?: number }).__forcedOpenSupport ?? 0))
     .toBe(1);
+});
+
+test('Beim geschützten Namen steht der andere Grund da — kein Schimpfwort-Satz', async ({ page }) => {
+  // 1094d: Zweiter Anlass. Ein Künstler weist seinen Namensschutz nach, der Name
+  // kommt in Liste 2 — wer ihn trägt, muss ihn abgeben. Dem Menschen davor darf
+  // dabei nicht der Schimpfwort-Satz vorgesetzt werden.
+  await mount(page, {
+    word: 'AREGO',
+    kind: 'reserved',
+    note: 'unser eigener Name',
+    at: NOTICE.at,
+    alId: NOTICE.alId,
+  });
+
+  const d = dialog(page);
+  await expect(d).toBeVisible();
+  await expect(d).toContainText('AREGO');
+  await expect(d).toContainText('Geschützter Name:');
+  await expect(d).toContainText('unser eigener Name');
+  await expect(d).toContainText('AL-10042');
+  await expect(d, 'kein Wort von Schimpfwort').not.toContainText('Schimpfwort');
+  await expect(d).not.toContainText('Gesperrtes Wort:');
+  await expect(d).not.toContainText('Sprache:');
+  await expect(d).toContainText('kein Urteil über dich');
+
+  // Und der Widerspruch trägt den passenden Grund, nicht „Sprache: …".
+  await objectBtn(page).click();
+  const entwurf = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null')?.v ?? null, SUPPORT_DRAFT_KEY);
+  expect(entwurf).toContain('Geschützter Name: AREGO');
+  expect(entwurf).toContain('Warum geschützt: unser eigener Name');
+  expect(entwurf).not.toContain('Sprache:');
 });
 
 test('Ohne Sprache und Bedeutung bleibt die Meldung lesbar', async ({ page }) => {

@@ -61,10 +61,18 @@ export function alIdCore(alId) {
 // von Hand, auch nicht gegen Geld (Aras: „Schimpfwörter haben auf unsere App
 // nichts zu suchen").
 //
-// Deutsch und Englisch, dazu die größten weiteren Sprachen unserer Nutzerbasis
-// (Türkisch, Russisch, Polnisch, Arabisch, Rumänisch, Italienisch, Spanisch,
-// Französisch) — jeweils lateinisch umgeschrieben, denn eine AL-ID kennt nur
-// A–Z und 0–9.
+// Seit 1094c deckt sie ALLE 27 UI-Sprachen ab, dazu Türkisch und Russisch als
+// die größten weiteren Sprachen unserer Nutzerbasis — jeweils lateinisch
+// umgeschrieben, denn eine AL-ID kennt nur A–Z und 0–9. Sie ist damit nicht
+// „vollständig" (das ist eine Wortliste nie), aber sie hat keine blinde Sprache
+// mehr. Was durchrutscht, fängt weiter der Melde-Weg (2.1.13).
+//
+// Gesammelt in EINEM Zug und dann liegen gelassen (Aras: „einfach jetzt stumpf
+// dumm eintragen und liegen lassen") — es gibt keinen Pflege-, Prüf- oder
+// Freigabe-Ablauf für neue Einträge. Wer einen hinzufügt, muss nur durch den
+// Smoke kommen; der prüft härter als ein Mensch es täte (`al-id-policy.smoke.mjs`
+// Punkte 8, 10 und 11: Länge/Zeichen, keine echte Zähler-Nummer, kein normales
+// Wort einer unserer Sprachen).
 //
 // Grenze der Liste: Schimpfwörter und Beleidigungen. Keine Zahlen-Codes, keine
 // Anspielungen, keine Themen-Wörter — das wäre endlos und träfe zu viel
@@ -84,7 +92,7 @@ export function alIdCore(alId) {
 //   lang — Sprachkürzel nach ISO 639-1. Die App macht daraus den Sprachnamen in
 //          der Sprache des Nutzers (Intl.DisplayNames) — darum ein Kürzel und
 //          kein ausgeschriebener Name. Das Kürzel muss KEINE unserer 27
-//          UI-Sprachen sein (Türkisch, Russisch und Arabisch sind keine).
+//          UI-Sprachen sein: Türkisch (`tr`) ist keine und steht trotzdem drin.
 //   mean — was das Wort dort heißt, in einem knappen deutschen Halbsatz. Sachlich
 //          und ohne Wertung über den Träger (S11): die Sperre gilt dem Wort.
 export const AL_ID_BLOCKED_ENTRIES = [
@@ -155,6 +163,79 @@ export const AL_ID_BLOCKED_ENTRIES = [
   { w: 'CONNARD',  lang: 'fr', mean: 'Beschimpfung: Blödmann' },
   { w: 'ENCULE',   lang: 'fr', mean: 'derbe Beschimpfung' },
   { w: 'SALOPE',   lang: 'fr', mean: 'Beschimpfung für eine Frau' },
+  // ── 1094c: die übrigen 18 UI-Sprachen (Tester-Lieferung aus 1094a) ────────
+  // Bulgarisch
+  { w: 'KURVA',    lang: 'bg', mean: 'Beschimpfung: Hure (auch cs, sk, hr, sl, hu, uk)' },
+  { w: 'PICHKA',   lang: 'bg', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
+  { w: 'KOPELE',   lang: 'bg', mean: 'Beschimpfung: Bastard' },
+  // Tschechisch
+  { w: 'KOKOT',    lang: 'cs', mean: 'derbes Wort für das männliche Geschlechtsteil (auch sk)' },
+  { w: 'PRDEL',    lang: 'cs', mean: 'Hintern (derb)' },
+  { w: 'ZMRD',     lang: 'cs', mean: 'derbe Beschimpfung: Arschloch' },
+  { w: 'HOVNO',    lang: 'cs', mean: 'Kot (derb), als Fluch gebraucht' },
+  // Dänisch
+  { w: 'PIKHOVED', lang: 'da', mean: 'Beschimpfung, wörtlich „Schwanzkopf"' },
+  { w: 'SKIDERIK', lang: 'da', mean: 'Beschimpfung: Mistkerl' },
+  // Griechisch
+  { w: 'MALAKA',   lang: 'el', mean: 'Beschimpfung: Wichser' },
+  { w: 'POUTANA',  lang: 'el', mean: 'Beschimpfung: Hure' },
+  { w: 'MOUNI',    lang: 'el', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
+  { w: 'GAMOTO',   lang: 'el', mean: 'derber Fluch, etwa „verdammt"' },
+  // Estnisch
+  { w: 'PERSSE',   lang: 'et', mean: 'derber Fluch, wörtlich „in den Hintern"' },
+  { w: 'MUNNI',    lang: 'et', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  // Finnisch
+  { w: 'VITTU',    lang: 'fi', mean: 'derbes Wort für das weibliche Geschlechtsteil, als Fluch gebraucht' },
+  { w: 'PERKELE',  lang: 'fi', mean: 'Teufel, derbster Fluch' },
+  { w: 'PASKA',    lang: 'fi', mean: 'Kot (derb), als Fluch gebraucht' },
+  { w: 'MULKKU',   lang: 'fi', mean: 'Beschimpfung: Arschloch' },
+  { w: 'KYRPA',    lang: 'fi', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'HUORA',    lang: 'fi', mean: 'Beschimpfung: Hure' },
+  // Kroatisch
+  { w: 'JEBEM',    lang: 'hr', mean: 'derbe Verwünschung, wörtlich „ich ficke"' },
+  { w: 'PICKA',    lang: 'hr', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
+  { w: 'KURAC',    lang: 'hr', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  // Ungarisch
+  { w: 'BASZ',     lang: 'hu', mean: 'derbes Wort für Geschlechtsverkehr' },
+  { w: 'PICSA',    lang: 'hu', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
+  { w: 'FASZ',     lang: 'hu', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'SEGGFEJ',  lang: 'hu', mean: 'Beschimpfung: Arschloch' },
+  // Litauisch
+  { w: 'SUDAS',    lang: 'lt', mean: 'Kot (derb), als Fluch gebraucht' },
+  { w: 'BLIAT',    lang: 'lt', mean: 'derber Fluch (aus dem Russischen entlehnt)' },
+  // Lettisch
+  { w: 'PIMPIS',   lang: 'lv', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'MAUKA',    lang: 'lv', mean: 'Beschimpfung: Hure' },
+  { w: 'DIRSA',    lang: 'lv', mean: 'Hintern (derb)' },
+  // Maltesisch
+  { w: 'QAHBA',    lang: 'mt', mean: 'Beschimpfung: Hure' },
+  { w: 'ZOBB',     lang: 'mt', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  // Niederländisch
+  { w: 'KANKER',   lang: 'nl', mean: 'Krebs, als derbe Beschimpfung gebraucht' },
+  { w: 'KLOOTZAK', lang: 'nl', mean: 'Beschimpfung: Arschloch' },
+  { w: 'KUTWIJF',  lang: 'nl', mean: 'derbe Beschimpfung für eine Frau' },
+  { w: 'GODVER',   lang: 'nl', mean: 'Anfang von „godverdomme", einem derben Fluch' },
+  // Norwegisch
+  { w: 'FAEN',     lang: 'no', mean: 'Teufel, häufigster derber Fluch' },
+  { w: 'DRITSEKK', lang: 'no', mean: 'Beschimpfung: Arschloch' },
+  { w: 'JAEVLA',   lang: 'no', mean: 'derbe Verstärkung, etwa „verdammt" (auch sv)' },
+  // Portugiesisch
+  { w: 'CARALHO',  lang: 'pt', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'BUCETA',   lang: 'pt', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
+  { w: 'PORRA',    lang: 'pt', mean: 'Sperma (derb), als Fluch gebraucht' },
+  { w: 'FODA',     lang: 'pt', mean: 'derbes Wort für Geschlechtsverkehr' },
+  // Slowakisch
+  { w: 'JEBAT',    lang: 'sk', mean: 'derbes Wort für Geschlechtsverkehr (auch cs)' },
+  { w: 'MRDAT',    lang: 'sk', mean: 'derbes Wort für Geschlechtsverkehr' },
+  // Slowenisch
+  { w: 'KURBA',    lang: 'sl', mean: 'Beschimpfung: Hure' },
+  // Schwedisch
+  { w: 'FITTA',    lang: 'sv', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
+  { w: 'KUKEN',    lang: 'sv', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  // Ukrainisch
+  { w: 'HUYLO',    lang: 'uk', mean: 'derbe Beschimpfung für eine Person' },
+  { w: 'YOBANY',   lang: 'uk', mean: 'derbe Verstärkung, etwa „verfluchter"' },
+  { w: 'PIDOR',    lang: 'uk', mean: 'homofeindliches Schimpfwort (auch ru)' },
 ];
 
 // Nur die Muster — für alles, was die Liste als reine Wortliste braucht (die
@@ -167,14 +248,35 @@ export const AL_ID_BLOCKED_WORDS = AL_ID_BLOCKED_ENTRIES.map((e) => e.w);
 // Nicht frei wählbar, aber von uns vergebbar — unsere eigenen Namen und alles,
 // womit sich jemand als Aregoland oder als Notdienst ausgeben könnte. Der
 // Unterschied zu Liste 1: diese Wörter sind nicht schlimm, sie gehören nur uns.
-export const AL_ID_RESERVED_WORDS = [
-  'AREGO',      // Aras' Spitzname — fängt auch AREGOLAND
-  'AREGOLAND',  // steht ausdrücklich da, obwohl AREGO es schon deckt
-  'SUPPORT', 'TEAM', 'ADMIN', 'SYSTEM', 'OFFIZIELL',
+// Auch diese Liste greift in den BESTAND (1094d): Kommt ein Name neu dazu — der
+// Anlassfall ist ein Künstler, der seinen Namensschutz nachweist —, muss ihn
+// abgeben, wer ihn gerade trägt; sonst brächte die Reservierung nichts. Darum
+// trägt jeder Eintrag ein `note`: WARUM dieser Name geschützt ist. Genau das
+// liest der Mensch, dem wir seine AL-ID tauschen (2.1.19), und es ist die einzige
+// Angabe, die ihm den Tausch erklärt. Ein Satz, keine Bewertung des Trägers — er
+// hat die Nummer aus dem Zähler bekommen und kann nichts dafür.
+//
+// Bekommt der Künstler den Namen dadurch? Nein. Aus Liste 2 vergeben wir von
+// Hand, und der einzige Weg dorthin ist ein Gutschein (2.1.17).
+export const AL_ID_RESERVED_ENTRIES = [
+  { w: 'AREGO',     note: 'Name von Aregoland (Aras’ Spitzname) — fängt auch AREGOLAND' },
+  { w: 'AREGOLAND', note: 'unser eigener Name' },  // steht ausdrücklich da, obwohl AREGO es schon deckt
+  { w: 'SUPPORT',   note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: 'TEAM',      note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: 'ADMIN',     note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: 'SYSTEM',    note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
+  { w: 'OFFIZIELL', note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
   // Ein Kind muss sich darauf verlassen können, dass hinter diesen Namen keine
   // beliebige Person steckt (R3).
-  'HILFE', 'HELP', 'NOTRUF', 'NOTFALL', 'POLIZEI',
+  { w: 'HILFE',     note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'HELP',      note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'NOTRUF',    note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'NOTFALL',   note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'POLIZEI',   note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
 ];
+
+// Nur die Muster — wie bei Liste 1 abgeleitet, nicht zweitgeführt.
+export const AL_ID_RESERVED_WORDS = AL_ID_RESERVED_ENTRIES.map((e) => e.w);
 
 // Kürzestes zulässiges Muster. Muster wirken als Teilstück (siehe unten), und
 // alles unter vier Zeichen trifft zu viel Harmloses: „HUY" läge sonst in jedem
@@ -213,13 +315,28 @@ function prepareBlockedEntries(entries) {
   });
 }
 
+// Dasselbe für die reservierte Liste: die Länge, der Zeichenvorrat und die eine
+// Pflichtangabe `note`. Auch sie startet den Server nicht ohne — seit 1094d löst
+// auch diese Liste einen Zwangstausch aus, und ein Eintrag ohne Begründung ließe
+// den Menschen davor mit „deine AL-ID ist weg, frag nicht warum" zurück.
+function prepareReservedEntries(entries) {
+  const patterns = prepare(entries.map((e) => e.w), 'reserviert');
+  return entries.map((e, i) => {
+    if (!e.note || !String(e.note).trim()) {
+      throw new Error(`al-id-policy: „${e.w}" (reserviert) sagt nicht, warum dieser Name geschützt ist`);
+    }
+    return { p: patterns[i], w: e.w, note: String(e.note).trim() };
+  });
+}
+
 // Beim Laden geprüft und in die vereinheitlichte Form gebracht: die Listen oben
 // stehen lesbar da (FOTZE, nicht F0TZE), verglichen wird gefaltet. Ein
 // fehlerhafter Eintrag lässt den Server gar nicht erst starten — das fällt im
 // Gate auf (al-id-policy.smoke.mjs), nicht erst im Betrieb.
 const BLOCKED_ENTRIES = prepareBlockedEntries(AL_ID_BLOCKED_ENTRIES);
 const BLOCKED = BLOCKED_ENTRIES.map((e) => e.p);
-const RESERVED = prepare(AL_ID_RESERVED_WORDS, 'reserviert');
+const RESERVED_ENTRIES = prepareReservedEntries(AL_ID_RESERVED_ENTRIES);
+const RESERVED = RESERVED_ENTRIES.map((e) => e.p);
 
 /**
  * Steht dieser AL-ID eine der beiden Listen im Weg?
@@ -249,9 +366,11 @@ export function alIdWordBlock(alId) {
  * Wort getroffen hat, aus welcher Sprache, und was es dort heißt —
  * `{ word, lang, mean }` oder `null`.
  *
- * Nur Liste 1 (verboten). Ein reserviertes Wort ist kein Grund für einen
- * Zwangstausch: reservierte AL-IDs vergeben WIR (per Gutschein), wer eine trägt,
- * hat sie von uns.
+ * Nur Liste 1 (verboten). Für Liste 2 gibt es das Gegenstück
+ * {@link alIdReservedEntry} — seit 1094d löst auch ein geschützter Name einen
+ * Zwangstausch aus, nur mit anderem Grund und anderer Nachricht. Was WIR aus
+ * Liste 2 per Gutschein vergeben haben, bleibt allerdings beim Beschenkten; diese
+ * Unterscheidung trifft der Aufrufer (`swapReason` in server.js), nicht die Liste.
  *
  * Trifft mehr als ein Muster, gewinnt das erste der Liste — es gibt keine
  * Rangfolge unter Schimpfwörtern, und die Nachricht braucht genau einen Grund.
@@ -285,6 +404,33 @@ export function alIdBlockedWordInfo(word) {
   if (!p) return null;
   for (const e of BLOCKED_ENTRIES) {
     if (e.p === p) return { word: e.w, lang: e.lang, mean: e.mean };
+  }
+  return null;
+}
+
+/**
+ * Das Gegenstück für Liste 2 (1094d): welcher geschützte Name getroffen hat und
+ * warum er geschützt ist — `{ word, note }` oder `null`.
+ *
+ * Nur Liste 2. Ein verbotenes Wort ist der andere Fall (`alIdBlockedEntry`) und
+ * hat Vorrang: verboten schlägt reserviert, wie in `alIdWordBlock`.
+ */
+export function alIdReservedEntry(alId) {
+  const core = canonAlId(alIdCore(alId));
+  if (!core) return null;
+  for (const e of BLOCKED_ENTRIES) if (core.includes(e.p)) return null; // verboten schlägt reserviert
+  for (const e of RESERVED_ENTRIES) {
+    if (core.includes(e.p)) return { word: e.w, note: e.note };
+  }
+  return null;
+}
+
+/** Wie {@link alIdBlockedWordInfo}, nur für Liste 2 — zu einem bekannten Wort. */
+export function alIdReservedWordInfo(word) {
+  const p = canonAlId(word);
+  if (!p) return null;
+  for (const e of RESERVED_ENTRIES) {
+    if (e.p === p) return { word: e.w, note: e.note };
   }
   return null;
 }

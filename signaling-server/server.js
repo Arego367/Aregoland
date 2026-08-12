@@ -113,6 +113,9 @@ import {
   // 1094b — der GRUND hinter „gesperrt" (Wort, Sprache, Bedeutung). Trägt die
   // Nachricht zum Zwangstausch (2.1.19).
   alIdBlockedEntry, alIdBlockedWordInfo,
+  // 1094d — dasselbe für die reservierte Liste: auch ein neu geschützter Name
+  // holt sich eine schon vergebene AL-ID zurück.
+  alIdReservedEntry, alIdReservedWordInfo,
 } from './al-id-policy.js';
 
 const PORT = process.env.PORT || 3001;
@@ -1033,6 +1036,12 @@ async function initDb() {
   // mehr nicht, und auch das nur bis zur Frist.
   try { db.run(`ALTER TABLE al_id_registry ADD COLUMN forced_word TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE al_id_registry ADD COLUMN forced_at TEXT DEFAULT NULL`); } catch {}
+  // 1094d: Aus WELCHER Liste das Wort kam — 'blocked' (Schimpfwort) oder
+  // 'reserved' (geschützter Name). Zwei sehr verschiedene Nachrichten an sehr
+  // verschiedene Menschen; NULL gilt als 'blocked'. Nicht aus dem Wort
+  // ableitbar: ein reservierter Name kann später zusätzlich auf die verbotene
+  // Liste kommen, und dann läse eine alte Meldung sich plötzlich als Schimpfwort.
+  try { db.run(`ALTER TABLE al_id_registry ADD COLUMN forced_kind TEXT DEFAULT NULL`); } catch {}
   // 1000: Suche nach der AL-ID (statt nach der Geräte-ID). Jede frische Vergabe
   // fragt jetzt „ist diese Nummer schon belegt?" (drawFreshAlId → isAlIdTaken),
   // und al_id ist seit 376a nicht mehr UNIQUE, hatte also keinen Index mehr.
@@ -1079,6 +1088,7 @@ async function initDb() {
   // andere AL-ID als die, die der Mensch kannte.
   try { db.run(`ALTER TABLE al_id_account_anchor ADD COLUMN forced_word TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE al_id_account_anchor ADD COLUMN forced_at TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE al_id_account_anchor ADD COLUMN forced_kind TEXT DEFAULT NULL`); } catch {}
   // 1001a: „belegt?" fragt beide Verzeichnisse, also braucht auch der Anker den
   // Index über die vereinheitlichte Form.
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_anchor_canon ON al_id_account_anchor(${alIdCanonSql('al_id')})`); } catch {}
@@ -5491,6 +5501,9 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
   // erfährt. Alles andere — Anker-Schwenk, Nachziehen aller Geräte, Meldung an
   // Geschwister-Geräte und Verwalter — ist Wort für Wort dasselbe.
   const forcedWord = typeof opts.forcedWord === 'string' && opts.forcedWord ? opts.forcedWord : null;
+  // 1094d: aus welcher Liste — 'blocked' (Schimpfwort) oder 'reserved'
+  // (geschützter Name). Steuert allein die Nachricht, nicht den Tausch.
+  const forcedKind = opts.forcedKind === 'reserved' ? 'reserved' : 'blocked';
   if (!db || !deviceId) return { error: 'no_al_id' };
   if (isStorageDeviceId(deviceId)) return { error: 'storage_device' };
   // Wechseln setzt voraus, dass es etwas zu wechseln GIBT. Bewusst kein Anlegen
@@ -5586,7 +5599,10 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
         ? db.exec(`SELECT al_id FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash])
         : db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person'`, [deviceId]);
       const ist = (istRows.length && istRows[0].values.length) ? istRows[0].values[0][0] : null;
-      if (!ist || !alIdBlockedEntry(ist)) {
+      // Beide Listen zählen (1094d): `alIdWordBlock` ist genau die Frage „steht
+      // dieser AL-ID etwas im Weg?" — welche Liste es ist, hat der Aufrufer schon
+      // entschieden und trägt es in `forcedKind`.
+      if (!ist || !alIdWordBlock(ist)) {
         db.run('ROLLBACK');
         return { error: 'not_blocked' };
       }
@@ -5684,22 +5700,22 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
     if (forcedWord) {
       if (eudiHash) {
         db.run(
-          `UPDATE al_id_account_anchor SET forced_word = ?, forced_at = ? WHERE eudi_hash = ?`,
-          [forcedWord, nowIso, eudiHash]
+          `UPDATE al_id_account_anchor SET forced_word = ?, forced_at = ?, forced_kind = ? WHERE eudi_hash = ?`,
+          [forcedWord, nowIso, forcedKind, eudiHash]
         );
         db.run(
-          `UPDATE al_id_registry SET forced_word = ?, forced_at = ?
+          `UPDATE al_id_registry SET forced_word = ?, forced_at = ?, forced_kind = ?
             WHERE kind = 'person' AND device_id IN (
               SELECT device_id FROM eudi_identity_link
                WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
             )`,
-          [forcedWord, nowIso, eudiHash]
+          [forcedWord, nowIso, forcedKind, eudiHash]
         );
       } else {
         db.run(
-          `UPDATE al_id_registry SET forced_word = ?, forced_at = ?
+          `UPDATE al_id_registry SET forced_word = ?, forced_at = ?, forced_kind = ?
             WHERE device_id = ? AND kind = 'person'`,
-          [forcedWord, nowIso, deviceId]
+          [forcedWord, nowIso, forcedKind, deviceId]
         );
       }
     }
@@ -5850,8 +5866,14 @@ function notifyGuardiansOfAlIdChange(deviceId, alId) {
 // widersprechen kann (2.3.1). Widerspruch heißt Widerspruch: entschieden wird
 // danach von einem Menschen, nicht hier.
 //
-// Nur Liste 1 (verboten). Eine RESERVIERTE AL-ID wird nie zwangsgetauscht — die
-// vergeben wir selbst (Gutschein, 2.1.17); wer eine trägt, hat sie von uns.
+// BEIDE Listen lösen ihn aus (1094d) — mit verschiedenem Grund und verschiedener
+// Nachricht (siehe `swapReason`):
+//   * Liste 1, verboten — ein Schimpfwort.
+//   * Liste 2, reserviert — ein geschützter Name. Der Anlassfall (Aras 1082h):
+//     ein Künstler weist seinen Namensschutz nach, wir tragen den Namen ein. Trägt
+//     ihn gerade jemand, muss er ihn abgeben; sonst brächte die Reservierung
+//     nichts. Der Künstler bekommt ihn dadurch NICHT automatisch — aus Liste 2
+//     vergeben wir von Hand, und der einzige Weg dorthin ist ein Gutschein (2.1.17).
 
 // Wie lange der Grund am Konto stehen bleibt (R6). Er ist kein Vorrat, sondern
 // eine unzugestellte Nachricht: 90 Tage überstehen einen langen Urlaub, danach
@@ -5860,6 +5882,54 @@ function notifyGuardiansOfAlIdChange(deviceId, alId) {
 // stündlichen Wartungs-Lauf (purgeForcedAlIdNotices); die Auslieferung prüft die
 // Frist zusätzlich selbst, damit ein ausgefallener Lauf nichts verlängert.
 const FORCED_AL_ID_NOTICE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * Warum diese AL-ID weg muss — `{ word, kind }` oder `null` (sie darf bleiben).
+ *
+ * `kind: 'blocked'` — ein Schimpfwort (Liste 1). `kind: 'reserved'` — ein
+ * geschützter Name (Liste 2, 1094d): der Anlassfall ist ein Künstler, der seinen
+ * Namensschutz nachweist. Beide Male wird getauscht, beide Male erfährt der
+ * Mensch den Grund — nur ist es ein ANDERER Grund, und darum eine andere
+ * Nachricht. Verboten schlägt reserviert, wie überall.
+ *
+ * Der Unterschied zum Vergeben: dort ist beides einfach ein Nein. Hier steht ein
+ * Mensch davor, dem etwas weggenommen wird, und dem schuldet man den richtigen
+ * Satz — „in deiner ID steckt ein Schimpfwort" ist etwas ganz anderes als „der
+ * Name gehört jemandem".
+ */
+function swapReason(alId) {
+  const blocked = alIdBlockedEntry(alId);
+  if (blocked) return { word: blocked.word, kind: 'blocked' };
+  const reserved = alIdReservedEntry(alId);
+  if (reserved) {
+    // Aus Liste 2 vergeben WIR — über einen Gutschein (2.1.17), und das ist ihr
+    // ganzer Zweck. Wer `AL-Arego` per Gutschein bekommen hat, darf sie behalten;
+    // ihm die reservierte AL-ID wieder wegzunehmen wäre das genaue Gegenteil.
+    // Getauscht wird also nur, was NICHT von uns kommt: eine AL-ID, die jemand aus
+    // dem Zähler oder als Wunsch bekam, BEVOR der Name geschützt wurde (der
+    // Künstler-Fall, 1082h). Ein eingelöster Gutschein bleibt dauerhaft stehen
+    // (`remove` löscht nur unbenutzte), die Frage ist also auch später noch richtig.
+    if (alIdFromRedeemedVoucher(alId)) return null;
+    return { word: reserved.word, kind: 'reserved' };
+  }
+  return null;
+}
+
+/** Kam diese AL-ID aus einem eingelösten Gutschein — haben WIR sie also vergeben? */
+function alIdFromRedeemedVoucher(alId) {
+  try {
+    const rows = db.exec(
+      `SELECT 1 FROM al_id_vouchers
+        WHERE ${alIdCanonSql('al_id')} = ? AND redeemed_at IS NOT NULL LIMIT 1`,
+      [canonAlId(alId)]
+    );
+    return !!(rows.length && rows[0].values.length);
+  } catch {
+    // Im Zweifel NICHT tauschen: eine kaputte Abfrage darf niemandem seine von uns
+    // geschenkte AL-ID wegnehmen.
+    return true;
+  }
+}
 
 // Die aktuelle Personen-AL-ID eines Geräts — LIVE, nicht aus dem Schnappschuss
 // der Schleife. Ein Tausch zieht alle Geräte des Kontos mit; ohne diese Frage
@@ -5878,16 +5948,16 @@ function currentPersonAlId(deviceId) {
 // muss trotzdem weg, denn das nächste gekoppelte Gerät erbt sie. Zu melden ist
 // hier niemandem etwas (es ist niemand da); der Grund bleibt am Anker stehen und
 // reist beim nächsten Anmelden mit.
-function forceSwapAnchorOnly(eudiHash, word) {
+function forceSwapAnchorOnly(eudiHash, word, kind) {
   const nowIso = new Date().toISOString();
   db.run('BEGIN IMMEDIATE');
   try {
     const { alId, seq } = drawFreshAlId('person');
     db.run(
       `UPDATE al_id_account_anchor
-          SET al_id = ?, seq = ?, changed_at = ?, forced_word = ?, forced_at = ?
+          SET al_id = ?, seq = ?, changed_at = ?, forced_word = ?, forced_at = ?, forced_kind = ?
         WHERE eudi_hash = ?`,
-      [alId, seq, nowIso, word, nowIso, eudiHash]
+      [alId, seq, nowIso, word, nowIso, kind === 'reserved' ? 'reserved' : 'blocked', eudiHash]
     );
     db.run('COMMIT');
     return alId;
@@ -5930,12 +6000,12 @@ function sweepBlockedAlIds() {
     return { swapped, failed, spaces };
   }
   for (const [deviceId, snapshotAlId, kind] of rows) {
-    if (!alIdBlockedEntry(snapshotAlId)) continue;
+    if (!alIdWordBlock(snapshotAlId)) continue;
     if (kind !== 'person') { spaces.push(snapshotAlId); continue; }
     const current = currentPersonAlId(deviceId);
-    const hit = current ? alIdBlockedEntry(current) : null;
+    const hit = current ? swapReason(current) : null;
     if (!hit) continue; // schon mitgetauscht (Geschwister-Gerät desselben Kontos)
-    const res = changeAlIdForAccount(deviceId, null, null, { forcedWord: hit.word });
+    const res = changeAlIdForAccount(deviceId, null, null, { forcedWord: hit.word, forcedKind: hit.kind });
     // 'not_blocked' = die Zeile war nur stehengeblieben, das Konto trägt längst
     // eine saubere AL-ID. Kein Fehler, nichts zu tun.
     if (res?.error === 'not_blocked') continue;
@@ -5959,22 +6029,22 @@ function sweepBlockedAlIds() {
     anchors = r.length ? r[0].values : [];
   } catch { anchors = []; }
   for (const [eudiHash, snapshotAlId] of anchors) {
-    if (!alIdBlockedEntry(snapshotAlId)) continue;
+    if (!alIdWordBlock(snapshotAlId)) continue;
     let current = null;
     try {
       const r = db.exec(`SELECT al_id FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]);
       current = (r.length && r[0].values.length) ? r[0].values[0][0] : null;
     } catch {}
-    const hit = current ? alIdBlockedEntry(current) : null;
+    const hit = current ? swapReason(current) : null;
     if (!hit) continue; // über eines seiner Geräte schon getauscht
-    if (forceSwapAnchorOnly(eudiHash, hit.word)) swapped++; else failed++;
+    if (forceSwapAnchorOnly(eudiHash, hit.word, hit.kind)) swapped++; else failed++;
   }
 
   if (swapped || failed || spaces.length) {
     console.log(`[AL-ID-Zwangstausch] Nachlauf: ${swapped} getauscht, ${failed} fehlgeschlagen, ${spaces.length} Haus-Adressen gemeldet`);
   }
   if (spaces.length) {
-    console.error(`[AL-ID-Zwangstausch] ${spaces.length} HAUS-Adresse(n) liegen auf der verbotenen Liste und wurden NICHT getauscht (Einladungs-Links hängen daran) — von Hand entscheiden.`);
+    console.error(`[AL-ID-Zwangstausch] ${spaces.length} HAUS-Adresse(n) liegen auf einer der Sperrlisten und wurden NICHT getauscht (Einladungs-Links hängen daran) — von Hand entscheiden.`);
   }
   return { swapped, failed, spaces };
 }
@@ -5996,17 +6066,18 @@ function readForcedAlIdNotice(deviceId) {
     if (!db || !deviceId) return null;
     let word = null;
     let at = null;
+    let kind = null;
     const own = db.exec(
-      `SELECT forced_word, forced_at FROM al_id_registry WHERE device_id = ? AND kind = 'person'`,
+      `SELECT forced_word, forced_at, forced_kind FROM al_id_registry WHERE device_id = ? AND kind = 'person'`,
       [deviceId]
     );
-    if (own.length && own[0].values.length) [word, at] = own[0].values[0];
+    if (own.length && own[0].values.length) [word, at, kind] = own[0].values[0];
     if (!word) {
       const eudiHash = findEudiHashForDeviceId(deviceId);
       if (eudiHash) {
         const a = db.exec(
-          `SELECT forced_word, forced_at FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]);
-        if (a.length && a[0].values.length) [word, at] = a[0].values[0];
+          `SELECT forced_word, forced_at, forced_kind FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]);
+        if (a.length && a[0].values.length) [word, at, kind] = a[0].values[0];
       }
     }
     if (!word || !at) return null;
@@ -6014,10 +6085,18 @@ function readForcedAlIdNotice(deviceId) {
     // Frist auch hier prüfen: ein ausgefallener Wartungs-Lauf darf eine Meldung
     // nicht unbegrenzt am Leben halten.
     if (!Number.isFinite(atMs) || Date.now() - atMs > FORCED_AL_ID_NOTICE_RETENTION_MS) return null;
+    // 1094d: Zwei Fälle, zwei Nachrichten. Beim Schimpfwort reisen Sprache und
+    // Bedeutung mit, beim geschützten Namen der Satz, warum er geschützt ist.
+    // NULL in der Spalte heißt 'blocked' — so waren die Meldungen vor 1094d.
+    if (kind === 'reserved') {
+      const info = alIdReservedWordInfo(word);
+      return { word, at, kind: 'reserved', ...(info ? { note: info.note } : {}) };
+    }
     const info = alIdBlockedWordInfo(word);
     return {
       word,
       at,
+      kind: 'blocked',
       ...(info ? { lang: info.lang, meaning: info.mean } : {}),
     };
   } catch { return null; }
@@ -6030,10 +6109,10 @@ function purgeForcedAlIdNotices() {
   const cutoff = new Date(Date.now() - FORCED_AL_ID_NOTICE_RETENTION_MS).toISOString();
   try {
     db.run(
-      `UPDATE al_id_registry SET forced_word = NULL, forced_at = NULL
+      `UPDATE al_id_registry SET forced_word = NULL, forced_at = NULL, forced_kind = NULL
         WHERE forced_at IS NOT NULL AND forced_at < ?`, [cutoff]);
     db.run(
-      `UPDATE al_id_account_anchor SET forced_word = NULL, forced_at = NULL
+      `UPDATE al_id_account_anchor SET forced_word = NULL, forced_at = NULL, forced_kind = NULL
         WHERE forced_at IS NOT NULL AND forced_at < ?`, [cutoff]);
   } catch (err) {
     console.error('[AL-ID-Zwangstausch] Meldungen räumen fehlgeschlagen:', err?.message || err);
