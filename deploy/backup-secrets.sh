@@ -1,7 +1,7 @@
 #!/bin/bash
-# Aregoland-Sicherung: unersetzliche Dateien (Aufgabe 1095).
+# Aregoland-Sicherung (Aufgabe 1095).
 #
-# WOZU: Auf den beiden Aregoland-Servern liegen Dateien, die per `.gitignore`
+# WOZU: Auf den Aregoland-Servern liegen Dateien, die per `.gitignore`
 # (`secrets/`, `.env`, `signaling-server/data/`) niemals in ein Repo dürfen —
 # das Repo ist öffentlich (R9). Genau die fehlen deshalb im täglichen
 # Forgejo-Backup, das die KZ sich zieht: dort steckt alles Forgejo-seitige
@@ -13,75 +13,62 @@
 # ist mit Aufwand ersetzbar, und das ist bewusst so bewertet (Aras, 1095c):
 # `aregoland.jks` ist NUR der Upload-Schlüssel (wir liefern als AAB aus, damit
 # ist Play App Signing zwingend und der eigentliche Signaturschlüssel liegt bei
-# Google — ein verlorener Upload-Schlüssel wird auf Anfrage zurückgesetzt), die
-# Google-Dienstkonten lassen sich neu erzeugen, `TURN_SECRET` und
+# Google), die Google-Dienstkonten lassen sich neu erzeugen, `TURN_SECRET` und
 # `AREGOLAND_ADMIN_TOKEN` neu setzen. Einzige weitere echte Einbuße:
 # `tauri-signing.key` — ohne ihn können ausgelieferte Desktop-Installationen
 # sich nicht mehr selbst aktualisieren.
 #
-# WARUM ES IM REPO LIEGT: Der Vorgänger lag als untracked Datei direkt im
-# Checkout und verschwand am 24.06.2026 spurlos — vermutlich bei einem Aufräumen
-# im selben Zug, in dem die Datenbank nach `signaling-server/data/` umzog. Sieben
-# Wochen lang schrieb der Cron nur noch „not found" in sein Protokoll, ohne dass
-# es jemandem auffiel. Aus dem Repo kann das nicht wieder passieren: der
-# `git reset --hard` der Deploy-Workflows stellt die Datei her, statt sie
-# wegzuräumen.
+# ── WIE ES LÄUFT (Aras' Vorgaben aus 1095f) ─────────────────────────────────
 #
-# LÄUFT AUF BEIDEN MASCHINEN. App-Server und Bau-Server halten seit dem
-# Bau-Umzug verschiedene Teile; das Skript sichert, was es vorfindet, und sagt
-# im Protokoll, was es nicht gefunden hat. Es steht bewusst kein Host-Name im
-# Skript (R9: das Repo ist öffentlich lesbar) — es gibt keinen Zugriff auf die
-# jeweils andere Maschine, jede sichert sich selbst.
+# App-Server (hat die Datenbank) → SENDEN:
+#   Konsistente Kopie ziehen, kurzlebige Daten herauslöschen, zusammen mit den
+#   Geheimnissen dieser Maschine in ein Paket packen, VERSCHLÜSSELN und zum
+#   Forgejo-Server schicken. Lokal bleibt nichts liegen — „nicht auf dem App
+#   Server, da brauchen wir es definitiv nicht".
 #
-# WAS GESICHERT WIRD
-#  • `signaling-server/.env` — CREDENTIAL_KEY, TURN_SECRET, Admin- und
-#    Support-Token. Die kritischste Datei überhaupt.
-#  • `signaling-server/data/spaces.db` — über die SQLite-Backup-API, nicht per
-#    `cp`: die Datenbank läuft im WAL-Modus, dort liegen die jüngsten
-#    Änderungen in `-wal` statt in der Hauptdatei. Ein `cp` der Hauptdatei
-#    allein ergibt einen veralteten oder halben Stand.
-#  • `secrets/` — Android-Keystore, Play-Dienstkonto, Desktop-Signaturschlüssel,
-#    Upload-Zertifikat.
-#  • `signaling-server/data/fcm-service-account.json` — Push-Dienstkonto.
+# Forgejo-/Bau-Server (ist das Ziel) → LOKAL SICHERN:
+#   Nimmt die Lieferungen über `backup-annehmen.sh` als eigener Benutzer
+#   `aregoland-backup` an, abgegrenzt von Forgejo selbst. Seine EIGENEN
+#   Geheimnisse (Keystore & Co.) sichert er zusätzlich verschlüsselt neben sich
+#   — das schützt nicht gegen Plattenausfall (bewusst nicht, siehe oben),
+#   sondern gegen versehentliches Löschen. Genau so ist der Vorgänger dieses
+#   Skripts verschwunden.
 #
-# ZWEI TÖPFE, WEIL ZWEI VÖLLIG VERSCHIEDENE DINGE:
+# Welche Rolle gilt, entscheidet allein `secrets/backup-ziel.env`: ist sie da,
+# wird gesendet, sonst lokal gesichert. Der Ziel-Host steht dort und NICHT im
+# Repo (R9).
 #
-#  • `schluessel/` — unersetzliche Betriebs-Geheimnisse (Keystore, Signatur-
-#    schlüssel, `.env`). Das sind KEINE Nutzerdaten, sie tragen keine Frist und
-#    werden NIE wegrotiert. Eine Sicherung, die nach ein paar Tagen verfällt,
-#    wäre für einen Signierschlüssel gar keine Sicherung. Es liegt immer der
-#    aktuelle Stand da; ändert sich eine Datei je, wandert die alte Fassung als
-#    `<name>.<datum>.alt` daneben, statt überschrieben zu werden.
-#    Fehlt eine Quelle, bleibt eine vorhandene Kopie unangetastet liegen — die
-#    beiden Maschinen halten verschiedene Teile, und eine Kopie wegzuwerfen,
-#    nur weil sie hier gerade nicht im Original liegt, wäre genau der falsche
-#    Reflex.
+# ── VERSCHLÜSSELUNG ─────────────────────────────────────────────────────────
+# `openssl cms` (CMS/RFC 5652, hybrid: AES-256 für die Daten, RSA für den
+# AES-Schlüssel) — ein Standard-Verfahren, kein Eigenbau (A13), und openssl ist
+# Systemwerkzeug, also keine neue Fremd-Abhängigkeit (P2).
+# Auf den Servern liegt NUR das Zertifikat: damit lässt sich verschlüsseln, aber
+# nichts entschlüsseln. Der private Schlüssel liegt allein auf der KZ
+# (`/root/kz/state/backup-schluessel/privat.pem`). Wer eine dieser Maschinen
+# übernimmt, bekommt die Nutzerdaten trotzdem nicht.
+# Zurückholen:
+#   openssl cms -decrypt -binary -inform DER -in <datei>.cms \
+#     -inkey /root/kz/state/backup-schluessel/privat.pem | tar xz
 #
-#  • `db/<datum>/` — die Datenbank, und NUR die wird rotiert. Sie trägt
-#    Kategorien mit sehr kurzen zugesagten Fristen (3 Tage für `user_directory`
-#    und `invite_registry`). Jeder Tag, den eine Kopie länger liegt, verlängert
-#    faktisch genau diese öffentlich zugesagte Frist (R6) — eine gelöschte Zeile
-#    lebt in der Sicherung weiter. Darum eine knappe Aufbewahrung, die trotzdem
-#    über ein Wochenende trägt.
-#    Abgelaufenes geht hier NICHT in die Datenmülltonne, sondern hart weg. P6
-#    nimmt genau diesen Fall aus: bei einer Datenart mit zugesagter Frist würde
-#    die Tonne die Frist um ihre eigene Standzeit (30 Tage) noch einmal
-#    verlängern — das Gegenteil des Zwecks. Die Tonne ist für Dateien vom Server
-#    selbst gedacht, nicht für das, was an Nutzerdaten in ihnen steht.
-#
-# Die Trennung ist nicht kosmetisch: in einem gemeinsamen Topf hätte die
-# R6-Rotation den Android-Keystore mitgerissen.
-#
-# NICHT ABGEDECKT: Die Kopie liegt auf derselben Maschine wie das Original —
-# gegen einen Plattenausfall hilft das nicht. Für die Schlüssel ist das
-# entschieden (Aras, 1095c): keine Kopie außer Haus, im Verlustfall werden sie
-# neu erzeugt. Für die Datenbank steht es offen — sie ist der einzige Posten,
-# den niemand neu erzeugen kann. Verschlüsselung ist ein eigenes Thema (1093).
+# ── WAS BEWUSST NICHT MITGESICHERT WIRD (Aras, 1095f) ───────────────────────
+# Kurzlebige Daten fliegen VOR dem Verschlüsseln aus der Kopie:
+# `user_directory` (wer sich öffentlich auffindbar macht, 3 Tage),
+# `invite_registry` (3 Tage) und `pairing_codes` (5 Minuten).
+# Aras: „macht eh kein Sinn das zu schützen, wer grade auffindbar sein will? Wir
+# sparen Daten und Aufwand und Nutzer behalten unser Versprechen." Genau das ist
+# der Punkt: eine Sicherung verlängert faktisch jede Frist um ihre eigene
+# Aufbewahrung. Bei 3 Tagen Zusage und 7 Tagen Sicherung wären das bis zu 10 —
+# die Zusage auf der öffentlichen Seite stimmte nicht mehr (R6). Für die
+# verbleibenden Daten sind die Fristen 30 Tage und länger, dort fällt die
+# Sicherungsdauer nicht ins Gewicht.
+# Herausgelöscht wird nur in der KOPIE, nie am Original, und mit `VACUUM`
+# hinterher: ein blosses DELETE lässt die Bytes als freie Seiten in der Datei
+# stehen, sie wären in der Sicherung weiterhin lesbar.
 #
 # BEFEHLE
-#   backup-secrets.sh sichern      Eine Sicherung anlegen und Abgelaufenes wegräumen
-#   backup-secrets.sh stand        Was liegt da, wie alt ist die jüngste Sicherung
-#   backup-secrets.sh pruefen      Endet mit Fehler, wenn die jüngste zu alt ist
+#   backup-secrets.sh sichern      Sichern (senden oder lokal, je nach Rolle)
+#   backup-secrets.sh stand        Was liegt da
+#   backup-secrets.sh pruefen      Endet mit Fehler, wenn etwas nicht stimmt
 #   backup-secrets.sh einrichten   Täglichen Cron-Eintrag setzen
 #
 # Ohne Befehl: `sichern`. Läuft als root.
@@ -89,284 +76,232 @@
 set -uo pipefail
 
 CHECKOUT="${AREGOLAND_CHECKOUT:-/root/Aregoland}"
-ZIEL_WURZEL="${AREGOLAND_BACKUP_DIR:-/root/backups/aregoland}"
-# Wie lange ein Datenbank-Stand liegen bleibt. Kurz halten — siehe Kopf (R6).
-# Gilt NUR für `db/`; Schlüssel werden nie rotiert.
+ZERTIFIKAT="${AREGOLAND_BACKUP_ZERT:-$CHECKOUT/secrets/backup-zertifikat.pem}"
+ZIEL_DATEI="${AREGOLAND_BACKUP_ZIEL_DATEI:-$CHECKOUT/secrets/backup-ziel.env}"
+# Nur für die Rolle „lokal sichern" (Forgejo-Server).
+LOKAL_DIR="${AREGOLAND_BACKUP_DIR:-/root/backups/aregoland}"
 AUFBEWAHRUNG_TAGE="${AREGOLAND_BACKUP_TAGE:-7}"
-# Ab welchem Alter `pruefen` den jüngsten Datenbank-Stand als zu alt meldet.
 WARN_ALTER_TAGE="${AREGOLAND_BACKUP_WARN_TAGE:-2}"
 
-HEUTE="$(date +%Y%m%d)"
-SCHLUESSEL="$ZIEL_WURZEL/schluessel"
-DB_WURZEL="$ZIEL_WURZEL/db"
-ZIEL_DB="$DB_WURZEL/$HEUTE"
+# Kurzlebiges, das nicht in die Sicherung gehört — siehe Kopf.
+FLUECHTIGE_TABELLEN="user_directory invite_registry pairing_codes codes"
 
+HEUTE="$(date +%Y%m%d)"
 log() { echo "[$(date '+%F %T')] [sicherung] $*"; }
 
-# Grösse eines Ordners, oder „—" wenn es ihn auf dieser Maschine nicht gibt.
-groesse_von() {
-  [ -d "$1" ] || { echo "—"; return 0; }
-  du -sh "$1" 2>/dev/null | cut -f1
-}
-
-# Zählt mit, was diese Runde geklappt hat und was nicht.
 GESICHERT=0
 FEHLER=0
+ARBEIT=""
+aufraeumen_arbeit() { [ -n "$ARBEIT" ] && rm -rf "$ARBEIT"; }
+trap aufraeumen_arbeit EXIT
 
-# ── einen Schlüssel auffrischen ──────────────────────────────────────────────
-# Fehlt die Quelle, ist das kein Fehler und die vorhandene Kopie bleibt liegen:
-# die beiden Maschinen halten verschiedene Teile, und eine Sicherung
-# wegzuwerfen, weil das Original hier nicht liegt, wäre der falsche Reflex.
-# Hat sich der Inhalt geändert, wandert die alte Fassung zur Seite statt
-# überschrieben zu werden — bei einem Signierschlüssel wäre ein stilles
-# Überschreiben der teuerste denkbare Fehler.
-hole_schluessel() {
-  local quelle="$1" name="${2:-}"
-  [ -n "$name" ] || name="$(basename "$quelle")"
-  if [ ! -f "$quelle" ]; then
-    if [ -f "$SCHLUESSEL/$name" ]; then
-      log "nicht auf dieser Maschine, vorhandene Kopie bleibt: $name"
-    else
-      log "übersprungen (nicht vorhanden): $quelle"
-    fi
-    return 0
-  fi
-  mkdir -p "$SCHLUESSEL" || { log "FEHLER: $SCHLUESSEL nicht anlegbar"; FEHLER=$((FEHLER + 1)); return 1; }
-  chmod 700 "$SCHLUESSEL" 2>/dev/null
-  local ziel="$SCHLUESSEL/$name"
+# ── Datenbank konsistent kopieren und bereinigen ─────────────────────────────
+# `.backup` nutzt die SQLite-Backup-API: sie zieht den WAL-Inhalt mit ein und
+# arbeitet auf der laufenden Datenbank. Ein blosses `cp` der Hauptdatei liefert
+# einen veralteten Stand — gemessen am 12.08.2026 waren es 4,5 Stunden.
+hole_datenbank() {
+  local quelle="$1" ziel="$2"
+  [ -f "$quelle" ] || return 1
+  command -v sqlite3 >/dev/null 2>&1 || { log "FEHLER: sqlite3 fehlt — ein cp wäre ein halber Stand"; return 1; }
 
-  if [ -f "$ziel" ] && ! cmp -s "$quelle" "$ziel"; then
-    local beiseite="$ziel.$HEUTE.alt"
-    if mv "$ziel" "$beiseite" 2>/dev/null; then
-      log "ACHTUNG: $name hat sich geändert — alte Fassung liegt als $(basename "$beiseite")"
-    fi
-  fi
+  sqlite3 "file:$quelle?mode=ro" ".backup '$ziel'" 2>/dev/null || { log "FEHLER beim Kopieren der Datenbank"; return 1; }
 
-  if cp -p "$quelle" "$ziel"; then
-    chmod 600 "$ziel" 2>/dev/null
-    GESICHERT=$((GESICHERT + 1))
-    log "gesichert: $quelle"
-  else
-    log "FEHLER beim Kopieren: $quelle"
-    FEHLER=$((FEHLER + 1))
-  fi
-}
-
-# ── ganzen Schlüssel-Ordner auffrischen (flach, nur Dateien) ─────────────────
-hole_schluessel_ordner() {
-  local quelle="$1"
-  if [ ! -d "$quelle" ]; then
-    log "übersprungen (nicht vorhanden): $quelle"
-    return 0
-  fi
-  local leer=1
-  for f in "$quelle"/*; do
-    [ -f "$f" ] || continue
-    leer=0
-    hole_schluessel "$f"
+  # Kurzlebiges raus — nur hier in der Kopie.
+  local geleert=""
+  for t in $FLUECHTIGE_TABELLEN; do
+    sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$t';" 2>/dev/null | grep -q 1 || continue
+    sqlite3 "$ziel" "DELETE FROM $t;" 2>/dev/null && geleert="$geleert $t"
   done
-  [ "$leer" -eq 1 ] && log "übersprungen (leer): $quelle"
+  # Ohne VACUUM blieben die gelöschten Zeilen als freie Seiten in der Datei
+  # stehen und wären in der Sicherung weiter lesbar.
+  sqlite3 "$ziel" "VACUUM;" 2>/dev/null || { log "FEHLER: VACUUM misslungen — Kopie verworfen, sie trüge gelöschte Daten weiter"; return 1; }
+  [ -n "$geleert" ] && log "kurzlebige Daten aus der Kopie entfernt:$geleert"
+
+  sqlite3 "$ziel" "PRAGMA integrity_check;" 2>/dev/null | head -1 | grep -qx "ok" \
+    || { log "FEHLER: Kopie besteht die Integritätsprüfung nicht"; return 1; }
   return 0
 }
 
-# ── Datenbank konsistent sichern ─────────────────────────────────────────────
-# `.backup` benutzt die SQLite-Backup-API: sie zieht den WAL-Inhalt mit ein und
-# arbeitet auf einer laufenden Datenbank, ohne den Server anzuhalten. Ein
-# blosses `cp` der Hauptdatei ließe die jüngsten Änderungen im `-wal` liegen.
-hole_datenbank() {
-  local quelle="$1"
-  if [ ! -f "$quelle" ]; then
-    log "übersprungen (nicht vorhanden): $quelle"
-    return 0
-  fi
-  mkdir -p "$ZIEL_DB" || { log "FEHLER: $ZIEL_DB nicht anlegbar"; FEHLER=$((FEHLER + 1)); return 1; }
-  chmod 700 "$ZIEL_DB" 2>/dev/null
-  local ziel="$ZIEL_DB/$(basename "$quelle")"
+# ── Paket schnüren: alles, was diese Maschine sichern soll ───────────────────
+paket_schnueren() {
+  local ordner="$1"
+  mkdir -p "$ordner" || return 1
 
-  if ! command -v sqlite3 >/dev/null 2>&1; then
-    log "FEHLER: sqlite3 fehlt — Datenbank NICHT gesichert (ein cp wäre ein halber Stand)"
-    FEHLER=$((FEHLER + 1))
-    return 1
-  fi
-
-  if sqlite3 "file:$quelle?mode=ro" ".backup '$ziel'" 2>/dev/null; then
-    chmod 600 "$ziel" 2>/dev/null
-    # Gegenprobe: eine unlesbare Kopie ist schlimmer als keine, weil sie im
-    # Ernstfall erst beim Zurückspielen auffällt.
-    if sqlite3 "$ziel" "PRAGMA integrity_check;" 2>/dev/null | head -1 | grep -qx "ok"; then
-      GESICHERT=$((GESICHERT + 1))
-      log "gesichert (konsistent, geprüft): $quelle"
+  if [ -f "$CHECKOUT/signaling-server/data/spaces.db" ]; then
+    if hole_datenbank "$CHECKOUT/signaling-server/data/spaces.db" "$ordner/spaces.db"; then
+      GESICHERT=$((GESICHERT + 1)); log "gesichert (konsistent, bereinigt, geprüft): spaces.db"
     else
-      log "FEHLER: Kopie von $quelle besteht die Integritätsprüfung nicht"
       FEHLER=$((FEHLER + 1))
     fi
-  else
-    log "FEHLER beim Sichern der Datenbank: $quelle"
-    FEHLER=$((FEHLER + 1))
   fi
+
+  # Geheimnisse dieser Maschine — genommen wird, was da ist.
+  [ -f "$CHECKOUT/signaling-server/.env" ] && {
+    cp -p "$CHECKOUT/signaling-server/.env" "$ordner/signaling.env" && {
+      GESICHERT=$((GESICHERT + 1)); log "gesichert: signaling-server/.env"; }
+  }
+  [ -f "$CHECKOUT/signaling-server/data/fcm-service-account.json" ] && {
+    cp -p "$CHECKOUT/signaling-server/data/fcm-service-account.json" "$ordner/" && {
+      GESICHERT=$((GESICHERT + 1)); log "gesichert: fcm-service-account.json"; }
+  }
+  if [ -d "$CHECKOUT/secrets" ]; then
+    for f in "$CHECKOUT/secrets"/*; do
+      [ -f "$f" ] || continue
+      # Das eigene Zertifikat und die Ziel-Angabe sind kein Geheimnis und
+      # jederzeit neu herstellbar — die brauchen keinen Platz im Paket.
+      case "$(basename "$f")" in backup-zertifikat.pem|backup-ziel.env) continue ;; esac
+      cp -p "$f" "$ordner/" && { GESICHERT=$((GESICHERT + 1)); log "gesichert: secrets/$(basename "$f")"; }
+    done
+  fi
+  return 0
+}
+
+# ── Paket verschlüsseln ──────────────────────────────────────────────────────
+verschluesseln() {
+  local ordner="$1" ziel="$2"
+  [ -f "$ZERTIFIKAT" ] || { log "FEHLER: Zertifikat fehlt ($ZERTIFIKAT) — ohne Verschlüsselung wird nichts abgelegt"; return 1; }
+  tar czf - -C "$ordner" . 2>/dev/null \
+    | openssl cms -encrypt -aes-256-cbc -binary -outform DER -out "$ziel" "$ZERTIFIKAT" 2>/dev/null \
+    || { log "FEHLER beim Verschlüsseln"; return 1; }
+  [ -s "$ziel" ] || { log "FEHLER: verschlüsseltes Paket ist leer"; return 1; }
+  return 0
 }
 
 # ── sichern ──────────────────────────────────────────────────────────────────
 cmd_sichern() {
-  mkdir -p "$ZIEL_WURZEL" || { log "FEHLER: $ZIEL_WURZEL nicht anlegbar"; return 1; }
-  chmod 700 "$ZIEL_WURZEL" 2>/dev/null
+  ARBEIT="$(mktemp -d /tmp/aregoland-sicherung-XXXXXX)" || { log "FEHLER: kein Arbeitsordner"; return 1; }
+  chmod 700 "$ARBEIT"
+  local roh="$ARBEIT/inhalt" paket="$ARBEIT/paket.cms"
 
-  log "Sicherung nach $ZIEL_WURZEL"
-
-  # Unersetzlich, ohne Frist — wird nie rotiert.
-  hole_schluessel "$CHECKOUT/signaling-server/.env" "signaling.env"
-  hole_schluessel "$CHECKOUT/signaling-server/data/fcm-service-account.json"
-  # Auf dem Bau-Server liegen hier Keystore und Play-Dienstkonto, auf dem
-  # App-Server nur der Desktop-Schlüssel — genommen wird, was da ist.
-  hole_schluessel_ordner "$CHECKOUT/secrets"
-
-  # Nutzerdaten mit zugesagten Fristen — nur das hier wird rotiert.
-  hole_datenbank "$CHECKOUT/signaling-server/data/spaces.db"
-
-  chmod -R go-rwx "$SCHLUESSEL" "$DB_WURZEL" 2>/dev/null
-
+  paket_schnueren "$roh"
   if [ "$GESICHERT" -eq 0 ]; then
     # Der Fehler, der sieben Wochen unbemerkt blieb, sah genau so aus: der Lauf
-    # tat nichts und niemand merkte es. Darum ist „nichts gesichert" ein Fehler,
-    # kein stiller Erfolg.
-    log "FEHLER: nichts gesichert — stimmt AREGOLAND_CHECKOUT ($CHECKOUT)?"
-    rmdir "$ZIEL_DB" 2>/dev/null
+    # tat nichts und niemand merkte es. Darum ist „nichts gesichert" ein Fehler.
+    log "FEHLER: nichts gefunden — stimmt AREGOLAND_CHECKOUT ($CHECKOUT)?"
     return 1
   fi
 
-  [ -d "$ZIEL_DB" ] && ln -sfn "$ZIEL_DB" "$DB_WURZEL/latest"
-  log "fertig: $GESICHERT Dateien, $FEHLER Fehler — Schlüssel $(groesse_von "$SCHLUESSEL"), Datenbank $(groesse_von "$DB_WURZEL")"
+  verschluesseln "$roh" "$paket" || return 1
+  # Die unverschlüsselte Zwischenstufe geht sofort weg, nicht erst am Ende.
+  rm -rf "$roh"
+  local groesse; groesse=$(stat -c%s "$paket" 2>/dev/null || echo 0)
 
+  if [ -f "$ZIEL_DATEI" ]; then
+    # ── Rolle: senden (App-Server) ──
+    # shellcheck disable=SC1090
+    . "$ZIEL_DATEI"
+    local host="${AREGOLAND_BACKUP_ZIEL_HOST:-}" user="${AREGOLAND_BACKUP_ZIEL_USER:-}" port="${AREGOLAND_BACKUP_ZIEL_PORT:-22}"
+    [ -n "$host" ] && [ -n "$user" ] || { log "FEHLER: $ZIEL_DATEI ohne Host/User"; return 1; }
+
+    local antwort rc
+    # -T: kein Terminal anfordern, sonst warnt ssh in jede Protokollzeile hinein.
+    antwort=$(timeout 300 ssh -T -o BatchMode=yes -o ConnectTimeout=20 -p "$port" "$user@$host" < "$paket" 2>&1)
+    rc=$?
+    # Erst die Bestätigung der Gegenstelle macht den Lauf gültig. Ein stiller
+    # Abbruch mitten in der Übertragung darf nicht als Erfolg durchgehen — der
+    # Empfänger prüft dafür das Format und antwortet nur dann mit „OK".
+    if [ "$rc" -ne 0 ] || ! echo "$antwort" | grep -q "^OK "; then
+      log "FEHLER beim Senden (Code $rc): ${antwort:-keine Antwort}"
+      return 1
+    fi
+    log "gesendet und bestätigt: $antwort ($groesse Bytes verschlüsselt)"
+    log "fertig: $GESICHERT Dateien, $FEHLER Fehler — lokal bleibt nichts liegen"
+    return "$FEHLER"
+  fi
+
+  # ── Rolle: lokal sichern (Forgejo-Server) ──
+  mkdir -p "$LOKAL_DIR" || { log "FEHLER: $LOKAL_DIR nicht anlegbar"; return 1; }
+  chmod 700 "$LOKAL_DIR"
+  local ziel="$LOKAL_DIR/sicherung-$HEUTE.cms"
+  mv "$paket" "$ziel" || { log "FEHLER beim Ablegen"; return 1; }
+  chmod 600 "$ziel"
+  log "abgelegt: $ziel ($groesse Bytes verschlüsselt)"
+  log "fertig: $GESICHERT Dateien, $FEHLER Fehler"
   cmd_aufraeumen
   [ "$FEHLER" -eq 0 ]
 }
 
-# ── Abgelaufene Datenbank-Stände wegräumen ───────────────────────────────────
-# Hart löschen, nicht in die Mülltonne — Begründung im Kopf (R6/P6). Fasst NUR
-# `db/` an: Schlüssel haben keine Frist und werden nie rotiert.
+# ── Abgelaufenes wegräumen (nur Rolle „lokal") ───────────────────────────────
+# Hart löschen, nicht in die Datenmülltonne: P6 nimmt Daten mit zugesagter Frist
+# ausdrücklich aus — die Tonne würde die Frist um ihre eigene Standzeit (30 Tage)
+# ein zweites Mal verlängern.
 cmd_aufraeumen() {
-  [ -d "$DB_WURZEL" ] || return 0
+  [ -d "$LOKAL_DIR" ] || return 0
   local weg=0
-  for ordner in "$DB_WURZEL"/*; do
-    [ -d "$ordner" ] || continue
-    local name
-    name="$(basename "$ordner")"
-    # Nur eigene Datums-Ordner anfassen, damit ein danebengelegter Ordner
-    # nicht aus Versehen mitgeht.
-    [[ "$name" =~ ^[0-9]{8}$ ]] || continue
-    [ "$name" = "$HEUTE" ] && continue
-    local alter_tage
-    alter_tage=$(( ( $(date +%s) - $(date -d "$name" +%s 2>/dev/null || echo 0) ) / 86400 ))
-    if [ "$alter_tage" -gt "$AUFBEWAHRUNG_TAGE" ]; then
-      rm -rf "$ordner" && weg=$((weg + 1)) && log "abgelaufen, weggeräumt: db/$name ($alter_tage Tage)"
-    fi
-  done
-  [ "$weg" -gt 0 ] && log "$weg abgelaufene(r) Datenbank-Stand/Stände weggeräumt"
+  while IFS= read -r datei; do
+    rm -f "$datei" && weg=$((weg + 1)) && log "abgelaufen, weggeräumt: $(basename "$datei")"
+  done < <(find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' -mtime "+$AUFBEWAHRUNG_TAGE" 2>/dev/null)
   return 0
 }
 
 # ── stand ────────────────────────────────────────────────────────────────────
 cmd_stand() {
-  if [ ! -d "$ZIEL_WURZEL" ]; then
-    echo "Kein Sicherungs-Verzeichnis: $ZIEL_WURZEL"
-    return 1
+  if [ -f "$ZIEL_DATEI" ]; then
+    # shellcheck disable=SC1090
+    . "$ZIEL_DATEI"
+    echo "Rolle: SENDEN → ${AREGOLAND_BACKUP_ZIEL_USER:-?}@${AREGOLAND_BACKUP_ZIEL_HOST:-?}"
+    echo "Lokal wird bewusst nichts aufbewahrt (Aras, 1095f)."
+    echo "Verschlüsselt mit: $ZERTIFIKAT"
+    [ -f "$ZERTIFIKAT" ] && openssl x509 -in "$ZERTIFIKAT" -noout -subject | sed 's/^/  /'
+    echo "Was am Ziel liegt, zeigt dort: backup-annehmen.sh stand"
+    return 0
   fi
-  echo "Sicherung in $ZIEL_WURZEL"
-  echo
-  echo "Schlüssel (unersetzlich, ohne Frist, wird nie rotiert):"
-  if [ -d "$SCHLUESSEL" ] && [ -n "$(ls -A "$SCHLUESSEL" 2>/dev/null)" ]; then
-    for f in "$SCHLUESSEL"/*; do
-      [ -f "$f" ] || continue
-      # Echte Dateigrösse, nicht der belegte Block: ein 4350-Byte-Keystore als
-      # „8.0K" zu lesen schickt beim Nachprüfen auf eine falsche Spur.
-      printf '  %-34s %7s  vom %s\n' "$(basename "$f")" \
-        "$(du -h --apparent-size "$f" 2>/dev/null | cut -f1)" "$(date -r "$f" +%F 2>/dev/null)"
-    done
-  else
-    echo "  (keine)"
-  fi
-  echo
-  echo "Datenbank (Aufbewahrung: $AUFBEWAHRUNG_TAGE Tage — R6):"
-  local gefunden=0
-  for ordner in "$DB_WURZEL"/*; do
-    [ -d "$ordner" ] || continue
-    local name
-    name="$(basename "$ordner")"
-    [[ "$name" =~ ^[0-9]{8}$ ]] || continue
-    gefunden=1
-    local alter_tage
-    alter_tage=$(( ( $(date +%s) - $(date -d "$name" +%s 2>/dev/null || echo 0) ) / 86400 ))
-    printf '  %s  %7s  %2d Tage alt\n' \
-      "$name" "$(du -sh "$ordner" 2>/dev/null | cut -f1)" "$alter_tage"
+  echo "Rolle: LOKAL SICHERN → $LOKAL_DIR (Aufbewahrung: $AUFBEWAHRUNG_TAGE Tage)"
+  local n=0
+  for f in "$LOKAL_DIR"/sicherung-*.cms; do
+    [ -f "$f" ] || continue
+    n=$((n + 1))
+    printf '  %-30s %8s  %s\n' "$(basename "$f")" \
+      "$(du -h --apparent-size "$f" 2>/dev/null | cut -f1)" "$(date -r "$f" '+%F %H:%M')"
   done
-  [ "$gefunden" -eq 0 ] && echo "  (keine)"
+  [ "$n" -eq 0 ] && echo "  (keine)"
   return 0
 }
 
 # ── pruefen ──────────────────────────────────────────────────────────────────
-# Prüft, was auf DIESER Maschine zu erwarten ist — der Bau-Server hat keine
-# Datenbank, der App-Server keinen Keystore. Bei den Schlüsseln zählt nicht das
-# Datum (die ändern sich nie), sondern ob die Kopie mit dem Original
-# übereinstimmt: eine abweichende Sicherung fiele sonst erst im Ernstfall auf.
 cmd_pruefen() {
   local fehler=0
+  [ -f "$ZERTIFIKAT" ] || { echo "FEHLER: Zertifikat fehlt ($ZERTIFIKAT) — es könnte nichts verschlüsselt werden"; fehler=1; }
 
-  for quelle in "$CHECKOUT/secrets"/* "$CHECKOUT/signaling-server/data/fcm-service-account.json"; do
-    [ -f "$quelle" ] || continue
-    local kopie="$SCHLUESSEL/$(basename "$quelle")"
-    if [ ! -f "$kopie" ]; then
-      echo "FEHLER: nicht gesichert: $(basename "$quelle")"
-      fehler=$((fehler + 1))
-    elif ! cmp -s "$quelle" "$kopie"; then
-      echo "FEHLER: Sicherung weicht vom Original ab: $(basename "$quelle")"
-      fehler=$((fehler + 1))
+  if [ -f "$ZIEL_DATEI" ]; then
+    # shellcheck disable=SC1090
+    . "$ZIEL_DATEI"
+    local host="${AREGOLAND_BACKUP_ZIEL_HOST:-}" user="${AREGOLAND_BACKUP_ZIEL_USER:-}" port="${AREGOLAND_BACKUP_ZIEL_PORT:-22}"
+    # Eine leere Lieferung MUSS abgelehnt werden — kommt etwas anderes zurück,
+    # antwortet dort nicht die Annahme-Stelle.
+    # Die Antwort wird in eine Variable geholt statt durch eine Pipe geschickt:
+    # die Gegenstelle endet hier absichtlich mit Code 1, und `pipefail` würde
+    # genau das als Fehlschlag durchreichen, obwohl die Antwort stimmt.
+    local probe
+    probe=$(timeout 30 ssh -T -o BatchMode=yes -o ConnectTimeout=15 -p "$port" "$user@$host" </dev/null 2>&1)
+    if ! echo "$probe" | grep -q "zu klein"; then
+      echo "FEHLER: Ziel $user@$host antwortet nicht wie erwartet: ${probe:-keine Antwort}"
+      fehler=1
     fi
-  done
-  if [ -f "$CHECKOUT/signaling-server/.env" ]; then
-    if ! cmp -s "$CHECKOUT/signaling-server/.env" "$SCHLUESSEL/signaling.env" 2>/dev/null; then
-      echo "FEHLER: signaling.env fehlt oder weicht ab"
-      fehler=$((fehler + 1))
-    fi
+    [ "$fehler" -eq 0 ] && echo "in Ordnung: Zertifikat da, Ziel erreichbar und lehnt Leeres ab"
+    return "$fehler"
   fi
 
-  # Datenbank nur prüfen, wo eine läuft.
-  if [ -f "$CHECKOUT/signaling-server/data/spaces.db" ]; then
-    local juengste=""
-    for ordner in "$DB_WURZEL"/*; do
-      [ -d "$ordner" ] || continue
-      local name
-      name="$(basename "$ordner")"
-      [[ "$name" =~ ^[0-9]{8}$ ]] || continue
-      [ "$name" \> "$juengste" ] && juengste="$name"
-    done
-    if [ -z "$juengste" ]; then
-      echo "FEHLER: gar kein Datenbank-Stand in $DB_WURZEL"
-      fehler=$((fehler + 1))
-    else
-      local alter_tage
-      alter_tage=$(( ( $(date +%s) - $(date -d "$juengste" +%s 2>/dev/null || echo 0) ) / 86400 ))
-      if [ "$alter_tage" -gt "$WARN_ALTER_TAGE" ]; then
-        echo "FEHLER: jüngster Datenbank-Stand ist $alter_tage Tage alt ($juengste)"
-        fehler=$((fehler + 1))
-      fi
-    fi
-  fi
-
-  if [ "$fehler" -gt 0 ]; then
-    echo "$fehler Beanstandung(en)."
+  local juengste
+  juengste=$(find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+  if [ -z "$juengste" ]; then
+    echo "FEHLER: keine lokale Sicherung in $LOKAL_DIR"
     return 1
   fi
-  echo "in Ordnung: alles Vorhandene ist gesichert und stimmt mit dem Original überein"
-  return 0
+  local alter_tage=$(( ( $(date +%s) - $(stat -c%Y "$juengste") ) / 86400 ))
+  [ "$alter_tage" -gt "$WARN_ALTER_TAGE" ] && { echo "FEHLER: jüngste Sicherung ist $alter_tage Tage alt"; fehler=1; }
+  local zu_alt; zu_alt=$(find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' -mtime "+$AUFBEWAHRUNG_TAGE" 2>/dev/null | wc -l)
+  [ "$zu_alt" -gt 0 ] && { echo "FEHLER: $zu_alt Sicherung(en) über der Frist — Aufräumen greift nicht (R6)"; fehler=1; }
+  [ "$fehler" -eq 0 ] && echo "in Ordnung: jüngste Sicherung $alter_tage Tage alt, keine über der Frist"
+  return "$fehler"
 }
 
 # ── einrichten ───────────────────────────────────────────────────────────────
 cmd_einrichten() {
-  local selbst
-  selbst="$(readlink -f "$0")"
+  local selbst; selbst="$(readlink -f "$0")"
   local zeile="30 3 * * * $selbst sichern >> /root/backups/backup.log 2>&1"
-  local bestand
-  bestand="$(crontab -l 2>/dev/null | grep -v 'backup-secrets.sh')"
+  mkdir -p /root/backups
+  local bestand; bestand="$(crontab -l 2>/dev/null | grep -v 'backup-secrets.sh')"
   printf '%s\n%s\n' "$bestand" "$zeile" | grep -v '^$' | crontab -
   log "Cron gesetzt: $zeile"
   crontab -l | grep backup-secrets
