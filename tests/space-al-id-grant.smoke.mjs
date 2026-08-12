@@ -326,8 +326,20 @@ console.log("\n── Transport ──");
   const screen = src("src/app/components/SpacesScreen.tsx");
   ok(/maintainSpaceAlIdGrant\(sp\.id\)/.test(screen),
     "der Gründer beglaubigt bei jeder Haus-Änderung nach (Bestand, Gründer-Wechsel, Zwangstausch)");
-  ok(!/selectedSpace\.alId\b(?!\s*\))/.test(screen.slice(screen.indexOf("AL-ID des Hauses"))),
-    "die Anzeige liest nicht mehr roh `alId`, sondern über die eine fail-closed-Stelle");
+  ok(/const houseAlId = spaceAlIdForDisplay\(selectedSpace, identity\?\.deviceId\)/.test(screen),
+    "die Anzeige liest über die eine fail-closed-Stelle, nicht roh `alId`");
+  // Die Kennung steht in der Haus-Info der ÜBERSICHT — dem Ersten, was beim
+  // Öffnen des Hauses aufgeht und das einzige, was auch ein Mitglied ohne
+  // `viewSettings` erreicht. Rutscht sie zurück in die Einstellungen, sieht sie
+  // nur noch, wer sie ohnehin schon sah, und niemand kann sein Haus benennen.
+  const infoBlock = screen.slice(screen.indexOf("{/* Space-Info */}"), screen.indexOf("{/* ── Buchbare Termine"));
+  ok(infoBlock.includes("AL-ID des Hauses") && infoBlock.includes("{houseAlId}"),
+    "sie steht in der Haus-Info der Übersicht — die erreicht JEDES Mitglied");
+  // Als Überschrift GENAU EINMAL. (Der Treffer in der Suche trägt die Kennung
+  // eines fremden Hauses aus dem Verzeichnis und nur als `aria-label` — der
+  // zählt hier nicht mit.)
+  ok((screen.match(/>AL-ID des Hauses</g) ?? []).length === 1,
+    "…und nur dort: kein zweiter Block, der dem Gründer dasselbe noch einmal sagt (P13)");
 }
 
 console.log(failed === 0 ? "\n✅ Alle Prüfungen bestanden" : `\n❌ ${failed} Prüfung(en) fehlgeschlagen`);

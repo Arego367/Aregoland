@@ -8048,6 +8048,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Re-Render-Trigger nach „als gesehen markieren" referenzieren.
               void reportSeenBump;
 
+              // 1107: Die Kennung des Hauses — für JEDES Mitglied, nicht mehr nur
+              // für den Gründer. Sie stand im Gründer-Block der Sichtbarkeits-
+              // Einstellungen, und dorthin kommt ein Mitglied gar nicht (die
+              // Einstellungs-Kachel fällt ohne `viewSettings` weg). Wer sie nicht
+              // ablesen kann, kann sein Haus nicht benennen, wenn er es bei uns
+              // meldet — und genau dafür gibt es sie. Sie steht darum hier: in der
+              // Haus-Info, dem Ersten, was beim Öffnen des Hauses aufgeht.
+              // Fail-closed über `spaceAlIdForDisplay`: ohne beglaubigten Nachweis
+              // (Card 6.90) steht dort nichts.
+              const houseAlId = spaceAlIdForDisplay(selectedSpace, identity?.deviceId);
+
               return (
                 <>
                   {/* Space-Info */}
@@ -8058,6 +8069,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <span className="flex items-center gap-1"><MessageCircle size={12}  aria-hidden="true" /> {visibleChannels.length} Kanäle</span>
                       {(selectedSpace.tags ?? []).length > 0 && <span className="flex items-center gap-1"><Tag size={12}  aria-hidden="true" /> {selectedSpace.tags!.slice(0, 2).join(", ")}</span>}
                     </div>
+                    {houseAlId && (
+                      <div className="mt-3 pt-3 border-t border-line">
+                        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">AL-ID des Hauses</p>
+                        {/* 1100e: `break-all` — mit `AL-H-` sind bis zu 37 Zeichen
+                            möglich, und eine AL-ID bricht nirgends von selbst um.
+                            Feste Schrittweite ohne Kasten, wie jede kurze Kennung
+                            im Fließtext (Abgrenzung in 0.1.46 Ablesefeld). */}
+                        <p className="text-sm font-mono text-fg break-all" aria-label={`AL-ID dieses Hauses: ${houseAlId}`}>{houseAlId}</p>
+                        {/* Nicht „so wird dein Haus gefunden" — gefunden wird über
+                            die Suche (6.15). Die Kennung ist zum ERKENNEN da und
+                            zum BENENNEN, wenn jemand das Haus bei uns meldet
+                            (2.1.13); ohne sie kann er es nicht benennen. */}
+                        <p className="text-[10px] text-fg-muted mt-1">Einzigartig und fest. Daran wird dieses Haus erkannt — und damit benennst du es, wenn du es bei uns meldest.</p>
+                      </div>
+                    )}
                   </div>
 
                   {/* ── Buchbare Termine (Member-View) ── */}
@@ -11533,29 +11559,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         })}
                       </div>
 
-                      {/* Aufgabe 359: öffentliche, einzigartige AL-H-ID des Hauses.
-                          1101c (Aras): JEDES Haus hat sie, immer — der Block stand
-                          vorher im Nur-für-öffentliche-Häuser-Zweig darunter und
-                          war damit für die Häuser unsichtbar, die nicht in der
-                          Suche stehen. Die Kennung hängt nicht am Verzeichnis. */}
-                      {/* 1107: gelesen wird die Kennung überall über
-                          `spaceAlIdForDisplay` — die eine fail-closed-Stelle.
-                          Hier ist es das Gerät des Gründers, es zeigt also seinen
-                          eigenen, vom Anker geholten Wert. */}
-                      {spaceAlIdForDisplay(selectedSpace, identity?.deviceId) && (
-                        <div className="bg-surface border border-line rounded-xl p-3">
-                          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">AL-ID des Hauses</p>
-                          {/* 1100e: `break-all` — mit `AL-H-` sind bis zu 37
-                              Zeichen möglich, und eine AL-ID bricht nirgends
-                              von selbst um. */}
-                          <p className="text-sm font-mono text-fg break-all" aria-label={`AL-ID dieses Hauses: ${spaceAlIdForDisplay(selectedSpace, identity?.deviceId)}`}>{spaceAlIdForDisplay(selectedSpace, identity?.deviceId)}</p>
-                          {/* Der frühere Text „so wird dein Haus gefunden" stimmte
-                              nur für ein eingetragenes Haus. Gefunden wird über die
-                              Suche, nicht über die Kennung — die ist zum ERKENNEN
-                              da, genau wie die AL-ID eines Menschen (2.1.1). */}
-                          <p className="text-[10px] text-fg-muted mt-1">Einzigartig und fest — daran wird dein Haus erkannt.</p>
-                        </div>
-                      )}
+                      {/* 1107: Der Block mit der Haus-Kennung stand hier (359, in
+                          den Sichtbarkeits-Einstellungen). Er ist in die Haus-Info
+                          der Übersicht gewandert — hierher kommt nur, wer die
+                          Einstellungen sehen darf, und die Kennung braucht JEDES
+                          Mitglied, um sein Haus benennen zu können. Zweimal
+                          dasselbe stehen zu lassen wäre nur Lärm (P13). */}
 
                       {/* Hinweis: welche Daten gemeldet werden */}
                       {(selectedSpace.visibility ?? "private") === "public" && (
