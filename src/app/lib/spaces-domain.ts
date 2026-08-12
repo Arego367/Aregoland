@@ -187,6 +187,39 @@ export interface SpaceMember {
    */
   wakeAt?: string;
   /**
+   * Öffentliche AL-ID dieses Mitglieds („AL-…"). Die EINZIGE Kennung, die im
+   * Haus angezeigt werden darf — die Geräte-ID bleibt intern (technische
+   * Identität: MLS-Leaves, Sender-Keys, Roster-Schlüssel) und steht nirgends
+   * mehr in der Oberfläche.
+   *
+   * WARUM IM ROSTER: Die AL-ID muss P2P mitreisen. Der Weg „Server fragen,
+   * welche AL-ID zu dieser Geräte-ID gehört" ist verboten (S2) — eine solche
+   * Abfrage verriete dem Server, wer sich für wen interessiert, und baute genau
+   * die Beziehung auf, die er nicht haben darf. Sie reist darum wie der Rest des
+   * Mitglieds-Eintrags im verschlüsselten Haus-Sync.
+   *
+   * SELBST GESETZT: Jedes Mitglied trägt nur seine EIGENE ein
+   * (`space-member-al-id.ts`), auf demselben Vertrauens-Niveau wie
+   * {@link displayName}, {@link lastSeen} und {@link wake} — nicht signiert,
+   * also grundsätzlich fälschbar. Bewusst so: sie ist eine ANZEIGE, kein Recht.
+   * Nichts autorisiert über sie; jede Entscheidung im Haus (Rollen, Zugang,
+   * Weck-Erlaubnis) hängt weiter an der Geräte-ID. Drei Riegel begrenzen die
+   * Fälschung wie beim Weck-Wunsch: der Empfang nimmt nur die AL-ID des
+   * authentifizierten Absenders an, {@link alIdAt} wird gegen die Zukunft
+   * gekappt, und das eigene Gerät liest die eigene AL-ID nie aus dem Roster,
+   * sondern aus `loadAlId()` und stellt einen abweichenden Roster-Eintrag beim
+   * Öffnen des Hauses richtig.
+   */
+  alId?: string;
+  /**
+   * LWW-Anker von {@link alId} — bei zwei Ständen gewinnt der jüngere Stempel.
+   * BEWUSST NICHT an `updatedAt` gehängt (dem Roster-LWW), aus demselben Grund
+   * wie bei {@link wakeAt}: sonst setzte ein Rollenwechsel von einem Gerät, das
+   * die AL-ID noch nicht kennt, die Kennung des Mitglieds wieder auf leer.
+   * Nötig, weil eine AL-ID sich ändern kann (Wunsch-ID, Zwangstausch).
+   */
+  alIdAt?: string;
+  /**
    * 1172c: Belohnungs-Ledger pro Kind in diesem Raum — die Wahrheit hinter
    * Punkten/Sternen/Serie. Ein Eintrag pro gutgeschriebenem Aufgaben-Vorkommen,
    * geschrieben von `awardRoomTaskCompletion` (`room-tasks.ts`). Punkte, Serie
@@ -1370,7 +1403,10 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // bei geschlossener App wecken darf — fehlen sie im Roster, fällt jedes
     // Mitglied für den Empfänger auf den Standard zurück und ein „Stumm" wäre
     // nach dem nächsten Sync wieder wirkungslos.
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}) })),
+    // `alId`/`alIdAt` (öffentliche Kennung je Mitglied) reisen ebenso mit. Der
+    // Roster ist der EINZIGE Weg, auf dem sie ankommen darf: den Server danach
+    // zu fragen verriete ihm, wer sich für wen interessiert (S2).
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}) })),
     // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
     // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
     // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
@@ -1501,7 +1537,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
  * erscheint NIE als Name.
  */
 export function memberNameInfo(
-  member: Pick<SpaceMember, "deviceId" | "displayName">,
+  member: Pick<SpaceMember, "deviceId" | "displayName" | "alId">,
 ): { name: string; known: boolean } {
   const own = member.displayName?.trim();
   // `isDeviceId` filtert den ID-als-Name-Fall; ein echter Name gewinnt immer,
@@ -1509,12 +1545,20 @@ export function memberNameInfo(
   // anderer Spitzname — im Haus zählt der Haus-Name). Dieser Zweig kostet nichts
   // und trägt den Regelfall — nur namenlose Einträge gehen in die Kaskade.
   if (own && !isDeviceId(own)) return { name: own, known: true };
-  const cacheKey = `${member.deviceId} ${own ?? ""}`;
+  const cacheKey = `${member.deviceId} ${own ?? ""} ${member.alId ?? ""}`;
   const cached = takeCachedName(cacheKey);
   if (cached) return cached;
   const resolved = resolveKnownMemberName(member.deviceId, loadIdentity()?.deviceId ?? "");
-  const info = resolved
-    ? { name: resolved, known: true }
+  // Kennt die App den Menschen nirgends (kein Kontakt, kein geteiltes Profil,
+  // kein Chat), ist die im Roster mitgereiste AL-ID die letzte lesbare Auskunft
+  // vor dem Platzhalter — dieselbe Rolle, die `resolveKnownSenderName` der AL-ID
+  // eines Kontakts gibt. Die rohe Geräte-ID tritt an KEINER Stelle an ihre
+  // Stelle. Sie gehört MIT in den Merker-Schlüssel: sonst liefert der Merker
+  // für dieselbe Geräte-ID mit und ohne Kennung dieselbe Antwort, und ein
+  // Eintrag ohne Kennung erbte im selben Durchlauf die eines anderen Aufrufs.
+  const best = resolved ?? (member.alId?.trim() || null);
+  const info = best
+    ? { name: best, known: true }
     : { name: i18n.t("menschen.unknownLabel"), known: false };
   return putCachedName(cacheKey, info);
 }
@@ -1686,10 +1730,15 @@ export function mergeSpaceMembers(
     // wie das Lebenszeichen: ein Gerät, das das Feld noch nicht kennt, schickt es
     // nie mit und würde sonst bei jedem Sync die Wahl aller Mitglieder löschen.
     const wake = pickWakePref(local, inc);
+    // Die AL-ID ebenso nach eigenem Stempel statt ersetzt — sonst räumte ein
+    // Alt-Client, der das Feld nicht kennt, mit jedem Sync die Kennungen ab und
+    // die Mitgliederliste fiele auf „keine Kennung" zurück.
+    const alId = pickMemberAlId(local, inc);
     return {
       ...normalized,
       ...(lastSeen ? { lastSeen } : {}),
       ...wake,
+      ...alId,
       ...(rewardAwards ? { rewardAwards } : {}),
       // Bestandsfelder sind strikt lokal (reisen nicht) — der eingehende Stand
       // hat dazu nichts zu sagen, also den lokalen durchreichen.
@@ -1767,6 +1816,35 @@ function pickWakePref(
 }
 
 /**
+ * Wie {@link pickWakePref} für die AL-ID eines Mitglieds: eigener Stempel
+ * (`alIdAt`), unabhängig vom `updatedAt`-LWW. Ein Gerät, das das Feld noch
+ * nicht kennt, schickt es nie mit — ohne diesen eigenen Vergleich löschte jeder
+ * seiner Syncs die Kennung aller Mitglieder (derselbe Grund wie beim
+ * Lebenszeichen und beim Weck-Wunsch).
+ */
+function pickMemberAlId(
+  local: { alId?: string; alIdAt?: string } | undefined,
+  inc: { alId?: string; alIdAt?: string } | undefined,
+): { alId?: string; alIdAt?: string } {
+  const lStamp = local?.alIdAt ? (Date.parse(local.alIdAt) || 0) : 0;
+  const iStamp = inc?.alIdAt ? (Date.parse(inc.alIdAt) || 0) : 0;
+  const win = iStamp > lStamp ? inc : local;
+  const alId = typeof win?.alId === "string" ? win.alId.trim() : "";
+  if (!alId || !win?.alIdAt) return {};
+  // Deckel gegen einen aufgeblähten Roster-Eintrag: eine AL-ID ist kurz
+  // (Präfix + Crockford-Base32). Alles Längere ist keine, also raus.
+  if (alId.length > MAX_AL_ID_LENGTH) return {};
+  return { alId, alIdAt: win.alIdAt };
+}
+
+/**
+ * Obergrenze für eine im Roster mitreisende AL-ID. Der Server vergibt „AL-" +
+ * fortlaufende Crockford-Base32-Nummer bzw. eine selbst gewählte Wunsch-ID;
+ * 64 Zeichen sind weit darüber und schneiden nur Müll ab.
+ */
+const MAX_AL_ID_LENGTH = 64;
+
+/**
  * Kappt Zeitstempel aus der Zukunft auf „jetzt". Ohne die Kappung könnte ein
  * manipulierter Payload mit `updatedAt`/`joinedAt`/`removedAt` weit in der
  * Zukunft jeden künftigen legitimen LWW-Vergleich für immer gewinnen (ein
@@ -1788,14 +1866,33 @@ function clampFutureIso(iso: string, nowMs: number): string {
  * könnte ein gefälschtes `wake: 'muted'` mit Ewigkeits-Stempel ein Mitglied
  * dauerhaft von allen Haus-Weckrufen abschneiden, ohne dass es das je
  * zurückstellen könnte. */
-function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string; lastSeen?: string; wakeAt?: string }>(m: M, nowMs: number): M {
+function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string; lastSeen?: string; wakeAt?: string; alIdAt?: string }>(m: M, nowMs: number): M {
   const updatedAt = m.updatedAt ? clampFutureIso(m.updatedAt, nowMs) : m.updatedAt;
   const joinedAt = m.joinedAt ? clampFutureIso(m.joinedAt, nowMs) : m.joinedAt;
   const lastSeen = m.lastSeen ? clampFutureIso(m.lastSeen, nowMs) : m.lastSeen;
   const wakeAt = m.wakeAt ? clampFutureIso(m.wakeAt, nowMs) : m.wakeAt;
-  return (updatedAt === m.updatedAt && joinedAt === m.joinedAt && lastSeen === m.lastSeen && wakeAt === m.wakeAt)
+  const alIdAt = m.alIdAt ? clampFutureIso(m.alIdAt, nowMs) : m.alIdAt;
+  return (updatedAt === m.updatedAt && joinedAt === m.joinedAt && lastSeen === m.lastSeen && wakeAt === m.wakeAt && alIdAt === m.alIdAt)
     ? m
-    : { ...m, updatedAt, joinedAt, lastSeen, wakeAt };
+    : { ...m, updatedAt, joinedAt, lastSeen, wakeAt, alIdAt };
+}
+
+/**
+ * Empfangs-Härtung eines eingehenden Mitglieds: Zukunfts-Stempel gekappt
+ * ({@link clampMemberStamps}) UND die mitgereiste AL-ID auf Form gebracht.
+ *
+ * Die AL-ID braucht das schon HIER und nicht erst im LWW-Vergleich: ein
+ * Mitglied, das lokal noch gar nicht existiert (Erstbeitritt im eingehenden
+ * Roster), wandert unverglichen ein — ohne diese Stelle käme eine unförmige
+ * oder kilobyte-lange „AL-ID" ungeprüft in den Speicher und von dort in jeden
+ * weiteren Sync.
+ */
+function sanitizeIncomingMember<M extends SpaceMember>(m: M, nowMs: number): M {
+  const clamped = clampMemberStamps(m, nowMs);
+  if (clamped.alId === undefined && clamped.alIdAt === undefined) return clamped;
+  const picked = pickMemberAlId(undefined, clamped);
+  if (picked.alId === clamped.alId && picked.alIdAt === clamped.alIdAt) return clamped;
+  return { ...clamped, alId: picked.alId, alIdAt: picked.alIdAt };
 }
 
 /**
@@ -1932,7 +2029,7 @@ export function mergeSpaceRoster(
   // Tombstones bleiben und wirken (siehe Doku oben). Eingehende Stempel
   // vorher klemmen — mergeSpaceMembers selbst tut es nicht.
   if (!Array.isArray(incoming.removedMembers)) {
-    const clampedIncoming = (incoming.members as SpaceMember[] | undefined)?.map(m => clampMemberStamps(m, nowMs));
+    const clampedIncoming = (incoming.members as SpaceMember[] | undefined)?.map(m => sanitizeIncomingMember(m, nowMs));
     const replaced = mergeSpaceMembers(local.members, clampedIncoming);
     return applyMemberTombstones(replaced, localRemoved);
   }
@@ -1953,7 +2050,7 @@ export function mergeSpaceRoster(
   const byId = new Map<string, SpaceMember>();
   for (const m of local.members ?? []) byId.set(m.deviceId, m);
   for (const incRaw of incomingMembers) {
-    const inc = clampMemberStamps(incRaw as SpaceMember, nowMs);
+    const inc = sanitizeIncomingMember(incRaw as SpaceMember, nowMs);
     const localM = byId.get(inc.deviceId);
     if (!localM) {
       byId.set(inc.deviceId, normalizeMemberRoles(inc));
@@ -1972,12 +2069,16 @@ export function mergeSpaceRoster(
     // sonst nähme ein Rollenwechsel von einem Gerät, das die Wahl noch nicht
     // gesehen hat, dem Mitglied sein „Stumm" wieder weg.
     const wake = pickWakePref(localM, inc);
+    // AL-ID nach eigenem Stempel — sonst nähme ein Rollenwechsel von einem
+    // Gerät, das die Kennung noch nicht gesehen hat, sie dem Mitglied wieder weg.
+    const alId = pickMemberAlId(localM, inc);
     if (memberStamp(inc) >= memberStamp(localM)) {
       byId.set(inc.deviceId, {
         ...normalizeMemberRoles(inc),
         ...(joinedAt ? { joinedAt } : {}),
         ...(lastSeen ? { lastSeen } : {}),
         ...wake,
+        ...alId,
         ...(rewardAwards ? { rewardAwards } : {}),
         ...(inc.is_child === undefined && localM.is_child !== undefined ? { is_child: localM.is_child } : {}),
         points: localM.points,
@@ -1985,7 +2086,7 @@ export function mergeSpaceRoster(
         lastTaskDoneDay: localM.lastTaskDoneDay,
       });
     } else {
-      byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...wake, ...(rewardAwards ? { rewardAwards } : {}) });
+      byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...wake, ...alId, ...(rewardAwards ? { rewardAwards } : {}) });
     }
   }
 

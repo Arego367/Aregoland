@@ -2360,7 +2360,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {calendarLog.map((n) => {
-                  const childName = childIdToName.get(n.childId) ?? n.childId;
+                  // 1101a: Platzhalter statt roher Kind-ID (wie in den anderen
+                  // Protokoll-Listen darüber) — die Geräte-ID gehört in keine Oberfläche.
+                  const childName = childIdToName.get(n.childId) ?? t("menschen.unknownLabel");
                   const roomLabel = n.spaceName || t('settings.childCalendarLogRoomFallback');
                   const tone = n.action === 'subscribed' ? 'text-accent' : 'text-fg-muted';
                   return (
@@ -2405,7 +2407,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {cloudLog.map((n) => {
-                  const childName = childIdToName.get(n.childId) ?? n.childId;
+                  // 1101a: Platzhalter statt roher Kind-ID (wie in den anderen
+                  // Protokoll-Listen darüber) — die Geräte-ID gehört in keine Oberfläche.
+                  const childName = childIdToName.get(n.childId) ?? t("menschen.unknownLabel");
                   const serviceLabel = n.label || t('settings.childCloudLogServiceFallback');
                   return (
                     <div key={n.id} className="p-4 flex items-start gap-3">

@@ -15,6 +15,7 @@
 
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { loadContacts } from '@/app/auth/contacts';
+import i18n from '@/i18n/i18n';
 
 const STORAGE_KEY = 'aregoland_linked_children';
 
@@ -245,10 +246,14 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
     const prevRealName =
       prev?.displayName?.trim() && prev.displayName !== childId && prev.displayName !== prev.alId
         ? prev.displayName : '';
-    // 417: ohne Name fällt die Anzeige auf die öffentliche AL-ID, erst zuletzt
-    // auf die interne Geräte-ID (childId). 448bd: ein vorher gesetzter echter Name
-    // gewinnt vor dem Fallback auf AL-ID/Geräte-ID.
-    const fallbackName = serverName || profileName || prevRealName || raw.al_id || prev?.alId || childId;
+    // 417: ohne Name fällt die Anzeige auf die öffentliche AL-ID. 448bd: ein
+    // vorher gesetzter echter Name gewinnt vor dem AL-ID-Fallback.
+    // 1101a: Die interne Geräte-ID (`childId`) stand hier als LETZTER Rückfall —
+    // von hier reiste sie als „Name" in jede Anzeige (Kalender-Pille,
+    // Verwalter-Meldungen, „Beim Kind einfügen"). Sie ist ersatzlos weg: kennt
+    // niemand einen Namen und ist noch keine AL-ID da, bleibt das Feld leer und
+    // die Anzeige setzt ihren eigenen Platzhalter (`getChildDisplayName`).
+    const fallbackName = serverName || profileName || prevRealName || raw.al_id || prev?.alId || '';
     cleaned.push({
       childId,
       displayName: fallbackName,
@@ -376,10 +381,18 @@ export function isMyChild(childId: string): boolean {
   return loadLinkedChildren().some((c) => c.childId === childId);
 }
 
-/** Anzeige-Name für ein verknüpftes Kind. Fällt auf AL-ID, dann `childId` zurück. */
+/**
+ * Anzeige-Name für ein verknüpftes Kind. Fällt auf die AL-ID zurück, dann auf
+ * den Platzhalter.
+ *
+ * 1101a: NICHT mehr auf `childId` — die interne Geräte-ID steht nirgends mehr
+ * in der Oberfläche, und alle Aufrufer hier sind reine Anzeige (Toast-Texte,
+ * Kalender-Pille). Ein Kind ohne Namen und ohne AL-ID (Konto war nie online)
+ * heißt „Unbekannt", nicht „a3f9…".
+ */
 export function getChildDisplayName(childId: string): string {
   const c = loadLinkedChildren().find((x) => x.childId === childId);
-  return c?.displayName || c?.alId || childId;
+  return c?.displayName || c?.alId || i18n.t('menschen.unknownLabel');
 }
 
 /**

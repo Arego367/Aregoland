@@ -206,7 +206,11 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm text-fg font-medium truncate">{contactName(c)}</p>
-                          <p className="text-xs text-fg-muted truncate">{c.alId ?? c.deviceId}</p>
+                          {/* 1101a: Kennung = AL-ID. Kennt der Kontakt-Eintrag
+                              keine (Bestandskontakt vor 359), bleibt die Zeile
+                              leer — die Geräte-ID steht nirgends mehr in der
+                              Oberfläche. */}
+                          {c.alId && <p className="text-xs text-fg-muted truncate">{c.alId}</p>}
                         </div>
                       </button>
                     ))}

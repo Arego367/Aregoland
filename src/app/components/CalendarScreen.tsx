@@ -4157,8 +4157,9 @@ function MonthView({
                         {isDoneTask && (
                           <Check size={10} className="shrink-0" aria-hidden="true" />
                         )}
+                        {/* 1101a: nie die rohe Kind-ID als Name — Platzhalter statt Kennung. */}
                         {childParsed && (
-                          <ChildAvatarPill name={childName ?? childParsed.childId} />
+                          <ChildAvatarPill name={childName ?? t("menschen.unknownLabel")} />
                         )}
                         <span className={`truncate ${isDoneTask ? "line-through" : ""}`}>
                           {isDoneTask && <span className="sr-only">{t('calendar.doneTaskSr')} </span>}
@@ -4353,8 +4354,9 @@ function DaysView({
                         {isDoneTask && (
                           <Check size={11} className="shrink-0" aria-hidden="true" />
                         )}
+                        {/* 1101a: nie die rohe Kind-ID als Name — Platzhalter statt Kennung. */}
                         {childParsed && (
-                          <ChildAvatarPill name={childName ?? childParsed.childId} />
+                          <ChildAvatarPill name={childName ?? t("menschen.unknownLabel")} />
                         )}
                         <span className={`truncate ${isDoneTask ? "line-through" : ""}`}>{ev.title}</span>
                       </button>

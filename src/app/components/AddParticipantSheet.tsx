@@ -110,7 +110,11 @@ export default function AddParticipantSheet({
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-fg text-sm font-medium truncate">{name}</p>
-                  <p className="text-fg-muted text-xs truncate">{contact.deviceId.slice(0, 12)}...</p>
+                  {/* 1101a: Hier stand der Anfang der Geräte-ID („a3f9c2…"). Die
+                      ist intern und steht nirgends mehr in der Oberfläche —
+                      sichtbar ist allein die AL-ID. Kennt der Kontakt-Eintrag
+                      keine (Bestandskontakt vor 359), entfällt die Zeile. */}
+                  {contact.alId && <p className="text-fg-muted text-xs truncate">{contact.alId}</p>}
                 </div>
                 <UserPlus size={18} className="text-fg-muted shrink-0" aria-hidden="true" />
               </button>

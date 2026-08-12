@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import i18n from "@/i18n/i18n";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth/identity";
 // 1094b: Zwangstausch der AL-ID — Meldung aus dem auth_ok ablegen (Card 2.1.19).
@@ -42,6 +43,7 @@ import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } 
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
+import { isSpaceMemberAlIdMessage, applyIncomingMemberAlId, type SpaceMemberAlIdMessage } from "@/app/lib/space-member-al-id";
 import { isSpaceWakePrefMessage, applyIncomingWakePref, type SpaceWakePrefMessage } from "@/app/lib/space-wake";
 // 1097: Haus-Tod — der Merker (Sperre) und der Transport (annehmen/antworten).
 import { isSpaceDead } from "@/app/lib/space-death";
@@ -1258,26 +1260,39 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Aufgabe 415: Art des Namens (Anzeigename vs. selbst angegebener voller
           // Name) aus dem `sealed`-Blob mitlesen, um sie im Toast zu kennzeichnen.
           let reqNameKind: 'displayName' | 'fullName' = 'displayName';
+          // 1101a: Die AL-ID des Anfragenden reist im selben verschlüsselten
+          // Blob mit — sie ist die einzige Kennung, die angezeigt werden darf.
+          let reqAlId = '';
           if (joinSealed && identity?.privateKeyJwk) {
             try {
               const json = await decryptStringFromSender(
                 identity.privateKeyJwk, identity.deviceId, joinSealed,
               );
-              const parsed = JSON.parse(json) as { displayName?: unknown; name_kind?: unknown };
+              const parsed = JSON.parse(json) as { displayName?: unknown; name_kind?: unknown; al_id?: unknown };
               if (typeof parsed.displayName === 'string' && parsed.displayName) reqUserName = parsed.displayName;
               if (parsed.name_kind === 'fullName') reqNameKind = 'fullName';
+              if (typeof parsed.al_id === 'string' && parsed.al_id.trim() && parsed.al_id.trim().length <= 64) {
+                reqAlId = parsed.al_id.trim();
+              }
             } catch { /* unten via /directory/name nachschlagen */ }
           }
           // 374 (Punkt 1): Namenlose Anfrage (kein `sealed`) — den Namen selbst
           // über `/directory/name` holen (Name + ID sind freigegeben, 367).
-          // Privates Konto ohne Verzeichnis-Eintrag → nur die ID anzeigen.
-          if (!reqUserName) reqUserName = (await lookupDirectoryName(reqUserId)) || reqUserId;
+          // 1101a: Bleibt auch das leer, tritt die AL-ID an ihre Stelle und
+          // sonst der Platzhalter. Die rohe Geräte-ID stand hier vorher im
+          // Toast-Text — sie gehört in KEINE Oberfläche.
+          if (!reqUserName) reqUserName = (await lookupDirectoryName(reqUserId)) || '';
+          // Was der Toast anzeigt (echter Name → AL-ID → „Unbekannt"). Getrennt
+          // von `reqUserName`: was in den Roster geschrieben wird, muss ein
+          // ECHTER Name sein oder leer bleiben (Support #89) — ein Platzhalter
+          // oder eine Kennung im Namens-Feld reiste sonst per Sync an alle.
+          const reqDisplay = reqUserName || reqAlId || i18n.t('menschen.unknownLabel');
           const reqNameSuffix = reqNameKind === 'fullName' ? ' (voller Name, selbst angegeben)' : '';
           // 873i: Beitrittsanfrage ist ein Moderator-Ereignis („important") — sie
           // kommt im Modus „Nur Erwähnungen" durch, bei „Stumm"/Kategorie-aus nicht.
           if (!spaceDecision(reqSpaceId).show) return;
           setToast({
-            text: `Neue Beitrittsanfrage von ${reqUserName}${reqNameSuffix}`,
+            text: `Neue Beitrittsanfrage von ${reqDisplay}${reqNameSuffix}`,
             type: 'info',
             onClick: () => {
               setSpaceDeepLink({ spaceId: reqSpaceId, tab: 'members' });
@@ -1301,7 +1316,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // `updatedAt` = LWW-Anker des Roster-Merges; ein evtl. alter
                   // Entfernungs-Tombstone wird abgeräumt (Re-Join überstimmt).
                   const joinStamp = new Date().toISOString();
-                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp }];
+                  // 1101a: `reqUserName` statt `reqDisplay` — in den Roster darf
+                  // nur ein ECHTER Name (Support #89); Platzhalter oder Kennung
+                  // im Namens-Feld reisten sonst per Sync an alle Mitglieder.
+                  // Die Kennung hat ihr eigenes Feld und kommt aus dem
+                  // verschlüsselten Blob der Anfrage.
+                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp, ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}) }];
                   sp.removedMembers = clearRemovedMember(sp.removedMembers, reqUserId);
                   localStorage.setItem('aregoland_spaces', JSON.stringify(spaces));
                   // Versions-Bump wie der Annehmen-Pfad im Mitglieder-Tab
@@ -1500,7 +1520,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // 880: `wake`/`wakeAt` (Weck-Wunsch) aus demselben Grund — sonst
                 // kommt ein nach der Pause nachgeladenes Haus ohne die Wahl der
                 // Mitglieder an und jedes „Stumm" wäre für dieses Gerät weg.
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
+                // 1101a: `alId`/`alIdAt` (öffentliche Kennung) ebenso — sonst käme
+                // ausgerechnet über den Nachlade-Weg ein Haus an, in dem die
+                // Mitgliederliste bei jedem Namenlosen gar keine Kennung zeigt,
+                // und das Gerät müsste sie über den Server erfragen (S2, verboten).
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
                 // Entfernungs-Tombstones wie buildSyncPayload: immer als Array
                 // (Feld-Anwesenheit = „Sender spricht Tombstones"), Inhalt nur
                 // an Mitglieder.
@@ -1614,7 +1638,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceWakePrefMessage | SpaceDeathMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 1097: Die Todesnachricht ZUERST — sie ist das Einzige, was ein
             // totes Haus noch erreichen darf, und sie muss auch bei einem
@@ -1720,6 +1744,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             // nur seinen eigenen setzen.
             if (isSpaceWakePrefMessage(payload)) {
               applyIncomingWakePref(payload, encSender);
+              return;
+            }
+            // 1101a: Und ebenso die öffentliche Kennung (AL-ID) des Absenders —
+            // die einzige Kennung, die in der Mitgliederliste stehen darf. Sie
+            // muss P2P mitreisen: den Server danach zu fragen verriete ihm, wer
+            // sich für wen interessiert (S2). Wieder eine Randnotiz am
+            // Roster-Eintrag, KEIN Voll-Sync-Merge, und gegen die
+            // authentifizierte Absender-ID — jeder setzt nur seine eigene.
+            if (isSpaceMemberAlIdMessage(payload)) {
+              applyIncomingMemberAlId(payload, encSender);
               return;
             }
             handleMessage(ws, {

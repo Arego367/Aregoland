@@ -55,6 +55,7 @@ import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, 
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
+import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
@@ -151,7 +152,7 @@ import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-r
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
-import { resolveSenderDisplayName, ownDisplayName, ownKnownDisplayName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import {
   isChannelEncryptedReady,
@@ -1311,6 +1312,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // umgestellt, oder jemand hat meinen Roster-Eintrag gefälscht (der Wunsch ist
     // nicht signiert, siehe `SpaceMember.wake`). Stimmt alles, passiert nichts.
     reassertSpaceWakePref(selectedSpace.id, getRoomFloatingSettings(selectedSpace.id).notifications);
+    // 1101a: Beim selben Anlass die eigene öffentliche Kennung (AL-ID) in den
+    // Roster stellen — sie ist die einzige Kennung, die in der Mitgliederliste
+    // steht, und muss dafür P2P dorthin kommen (der Server darf nicht gefragt
+    // werden, S2). Tut nichts, wenn sie schon richtig drin steht — also nach dem
+    // ersten Öffnen nie wieder, bis die AL-ID selbst wechselt.
+    publishSpaceAlId(selectedSpace.id);
   }, [selectedSpace?.id, identity?.deviceId]);
 
   // Aufgabe 189f: nach eingehendem Abwesenheits-Sync die eigene Melde-Liste
@@ -1992,11 +1999,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, []);
 
   const getSpaceCallDisplayName = useCallback((deviceId: string) => {
-    if (!selectedSpace) return deviceId;
-    const member = selectedSpace.members.find(m => m.deviceId === deviceId);
+    // 1101a: Die Geräte-ID (auch ihr Anfang) steht nirgends mehr in der
+    // Oberfläche. Kennt der Roster den Teilnehmer nicht, greift dieselbe
+    // Kaskade wie überall (Kontakt/Profil/Chat → AL-ID → Platzhalter).
+    const member = selectedSpace?.members.find(m => m.deviceId === deviceId);
     if (member) return memberDisplayName(member);
-    return deviceId.slice(0, 8);
-  }, [selectedSpace]);
+    return resolveMemberName(deviceId, identity?.deviceId ?? "");
+  }, [selectedSpace, identity?.deviceId]);
 
   // 570a: Der Support-Chat ist aus dem Official-Raum in die Hilfe herausgelöst
   // (Hilfe → Support-Chat, SupportChatTab.tsx). Hier lebt keine Support-Logik mehr.
@@ -9482,13 +9491,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-fg-muted ms-1">({t('spaces.you')})</span>}</div>
                       {/* Support #89: Ist NIRGENDS ein Name bekannt, steht oben nur
                           der Platzhalter — dann wäre ein zweites namenloses Mitglied
-                          nicht mehr unterscheidbar. Darum hier die technische Kennung
-                          als solche BESCHRIFTET (nicht als Name). Ist ein Name oder
+                          nicht mehr unterscheidbar. Darum hier die Kennung als
+                          solche BESCHRIFTET (nicht als Name). Ist ein Name oder
                           eine AL-ID bekannt, steht die schon oben und die Zeile
-                          entfällt. */}
-                      {!member.nameKnown && (
+                          entfällt.
+                          1101a: Die Kennung ist die AL-ID des Mitglieds (reist im
+                          Roster mit), NIE die Geräte-ID — die bleibt intern und
+                          steht nirgends mehr in der Oberfläche. Liegt keine AL-ID
+                          vor (Bestands-Mitglied, das sein Haus seit dem Umbau nicht
+                          geöffnet hat), entfällt die Zeile ganz. */}
+                      {!member.nameKnown && member.alId && (
                         <div className="text-[11px] text-fg-muted font-mono truncate">
-                          {t('spaces.memberIdLabel')}: {member.deviceId}
+                          {t('spaces.memberIdLabel')}: {member.alId}
                         </div>
                       )}
                     </div>
@@ -9765,7 +9779,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[11px] text-fg-muted font-mono">{t('spaces.memberIdLabel')}: {req.user_id}</div>
+                                {/* 1101a: Kennung = AL-ID des Anfragenden (kommt
+                                    im verschlüsselten Blob der Anfrage mit), nie
+                                    die Geräte-ID. Fehlt sie, entfällt die Zeile. */}
+                                {req.al_id && (
+                                  <div className="text-[11px] text-fg-muted font-mono">{t('spaces.memberIdLabel')}: {req.al_id}</div>
+                                )}
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -9801,6 +9820,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       role: "guest" as SpaceRole,
                                       joinedAt: joinStamp,
                                       updatedAt: joinStamp,
+                                      // 1101a: Die Kennung, die der Anfragende in
+                                      // seinem verschlüsselten Blob mitgeschickt
+                                      // hat, direkt in den Roster — so trägt das
+                                      // neue Mitglied seine AL-ID ab dem ersten
+                                      // Sync, ohne dass jemand den Server fragen
+                                      // muss. Es stellt sie beim ersten Öffnen des
+                                      // Hauses ohnehin selbst richtig
+                                      // (`publishSpaceAlId`); das hier spart die
+                                      // Lücke bis dahin.
+                                      ...(req.al_id ? { alId: req.al_id, alIdAt: joinStamp } : {}),
                                     };
                                     const updatedSpace = {
                                       ...selectedSpace,
@@ -14153,7 +14182,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <div className="space-y-3 max-h-[60vh] overflow-y-auto">
                 {requests.map(req => {
                   const meta = BOOKING_REQUEST_STATUS_META[req.status];
-                  const requesterName = selectedSpace?.members.find(m => m.deviceId === req.requestedBy)?.displayName ?? req.requestedBy.slice(0, 8);
+                  // 1101a: Rückfall ist die Namens-Kaskade, nie der Anfang der
+                  // Geräte-ID. `memberDisplayName` deckt auch den Fall ab, dass
+                  // der Roster-Eintrag selbst nur die ID als „Name" trägt.
+                  const requesterMember = selectedSpace?.members.find(m => m.deviceId === req.requestedBy);
+                  const requesterName = requesterMember
+                    ? memberDisplayName(requesterMember)
+                    : resolveMemberName(req.requestedBy, identity?.deviceId ?? "");
                   const isAssigning = assignState?.reqId === req.id;
                   const counterSlot = req.status === "counter" && req.counterSlotId
                     ? inboxTemplate.slots.find(s => s.id === req.counterSlotId)

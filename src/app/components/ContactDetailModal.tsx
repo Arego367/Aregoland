@@ -30,6 +30,7 @@ import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactR
 import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
+import i18n from "@/i18n/i18n";
 import { sendContactShare } from "@/app/lib/contact-pairing";
 import { resolveShareableSenderName } from "@/app/lib/app-helpers";
 
@@ -42,6 +43,16 @@ interface ContactDetailModalProps {
   onStartCall?: (contact: Contact, type: 'audio' | 'video') => void;
   onRemoveContact?: (contactId: string) => void;
   onBlockContact?: (contactId: string) => void;
+}
+
+/**
+ * 1101a: Anzeige-Name eines betreuten Kindes — Name, sonst AL-ID, sonst
+ * Platzhalter. Die interne Kind-Geräte-ID (`childId`) stand hier vorher als
+ * Rückfall in vier Stellen (Bestätigungs-Text, Rücknahme-Liste, Knopf-Label,
+ * Vorlese-Text); sie gehört in keine Oberfläche.
+ */
+function childLabel(child: Pick<CachedLinkedChild, 'displayName' | 'alId'> | undefined): string {
+  return child?.displayName?.trim() || child?.alId?.trim() || i18n.t('menschen.unknownLabel');
 }
 
 export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, onStartChat, onStartCall, onRemoveContact, onBlockContact }: ContactDetailModalProps) {
@@ -234,7 +245,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
         contactPublicKeyJwk: stored.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(child.childId),
       });
-      setInsertDoneChild(child.displayName || child.childId);
+      // 1101a: nie die Geräte-ID des Kindes — Name, sonst AL-ID, sonst Platzhalter.
+      setInsertDoneChild(childLabel(child));
     } catch {
       setInsertFailed(true);
     } finally {
@@ -249,7 +261,9 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const contactGrants = !isGroup ? loadCallGrants().filter((g) => g.contactId === contact.id) : [];
   const revocableChildren = contactGrants.map((g) => ({
     childId: g.childId,
-    name: managedChildren.find((c) => c.childId === g.childId)?.displayName || g.childId,
+    // 1101a: Kennt der Cache das Kind nicht (entkoppelt), stand hier die rohe
+    // Kind-ID. Sie gehört in keine Oberfläche — Platzhalter statt Kennung.
+    name: childLabel(managedChildren.find((c) => c.childId === g.childId)),
   }));
 
   // 454i: Eine einzelne Anruf-Freigabe dieses Kontakts fürs gewählte Kind
@@ -931,11 +945,11 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                     onClick={() => handleInsertAtChild(child)}
                     disabled={!!insertingChildId}
                     className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-60"
-                    aria-label={t('contactDetail.insertAtChildConfirm', { contact: sharedName, child: child.displayName || child.childId })}
+                    aria-label={t('contactDetail.insertAtChildConfirm', { contact: sharedName, child: childLabel(child) })}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <Baby size={16} className="text-icon-teal shrink-0" aria-hidden="true" />
-                      <span className="font-medium truncate">{child.displayName || child.childId}</span>
+                      <span className="font-medium truncate">{childLabel(child)}</span>
                       {already && (
                         <Badge className="shrink-0">{t('contactDetail.insertAtChildAlready')}</Badge>
                       )}

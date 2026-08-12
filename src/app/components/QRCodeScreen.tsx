@@ -727,14 +727,15 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     aria-label={t('qrScreen.noNameYet')}
                     className="mb-6 flex min-h-[44px] max-w-full items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-3 py-1 text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    {/* Was das Gegenüber WIRKLICH sieht: die AL-ID, und solange
-                        die noch nicht vergeben ist (Konto war nie online) die
-                        Aregoland-ID. „Wird geladen …" wäre hier kein Zustand zum
-                        Ablesen, sondern ein leerer Platz mit anderem Text. */}
+                    {/* Was das Gegenüber WIRKLICH sieht: die AL-ID.
+                        1101a: Solange sie noch nicht vergeben ist (Konto war nie
+                        online), stand hier die Geräte-ID. Die ist intern und
+                        steht nirgends mehr in der Oberfläche — jetzt bleibt es
+                        beim Hinweis, dass die Kennung noch kommt. */}
                     {/* 1100e: wie oben — lange AL-ID umbrechen lassen, und der
                         Stift daneben darf dabei nicht zusammengedrückt werden. */}
                     <span className="min-w-0 break-all text-start font-mono tracking-wider text-lg">
-                      {displayId || identity?.deviceId || t('profile.idPending')}
+                      {displayId || t('profile.idPending')}
                     </span>
                     <Pencil size={18} className="shrink-0" aria-hidden="true" />
                   </button>

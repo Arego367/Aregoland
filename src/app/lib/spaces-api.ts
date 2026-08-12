@@ -7,7 +7,7 @@
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
 import { getSessionToken } from '@/app/auth/session-token';
-import { loadIdentity } from '@/app/auth/identity';
+import { loadAlId, loadIdentity } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
@@ -525,6 +525,14 @@ export interface JoinRequest {
   // verschlüsselten Blob, NICHT im Server-Klartext; `fetchJoinRequests` füllt sie.
   name_kind?: 'displayName' | 'fullName';
   name_verification?: 'self' | 'eudi';
+  // 1101a: Öffentliche AL-ID des Anfragenden — die einzige Kennung, die der
+  // Gründer zu sehen bekommt (die Geräte-ID steht nirgends mehr in der
+  // Oberfläche). Sie steckt im verschlüsselten `sealed`-Blob, NICHT im
+  // Server-Klartext: der Server soll auch hier nicht mitschreiben, wer sich für
+  // wen interessiert (S2). Fehlt sie (Gründer-Schlüssel noch nicht gelernt →
+  // kein Blob, oder Konto ohne vergebene AL-ID), zeigt die Oberfläche keine
+  // Kennung — auf die Geräte-ID fällt sie NIE zurück.
+  al_id?: string;
 }
 
 /**
@@ -573,14 +581,24 @@ export async function sendJoinRequest(data: {
     // Namenlos als Basis — der Name reist nie im Server-Klartext. Bei
     // Anforderung 'none' bleibt es dabei (der Gründer wollte keinen Namen).
     let body = JSON.stringify({ ...stripJoinMeta(data), user_name: '' });
-    const founderPubkey = kind !== 'none' && data.user_name ? getLearnedIdentityKey(data.gruender_id) : null;
+    // 1101a: Die eigene AL-ID gehört in den Blob, auch wenn gar kein Name
+    // mitreist. Sie ist kein Name, sondern die Kennung, die der Gründer in der
+    // Anfrage-Liste sieht — vorher stand dort die rohe Geräte-ID. Sie wird
+    // darum unabhängig von `name_kind` gesealt; bei 'none' bekommt der Gründer
+    // die Kennung ohne Namen, genau wie bisher (nur eben die richtige).
+    const ownAlId = loadAlId();
+    const sealName = kind !== 'none' && !!data.user_name;
+    const founderPubkey = (sealName || ownAlId) ? getLearnedIdentityKey(data.gruender_id) : null;
     if (founderPubkey) {
       try {
         // 415: Name + Art + Prüfgrad gemeinsam sealen. `displayName` bleibt als
         // Schlüssel erhalten (Rückwärts-Kompat: Alt-Gründer lesen ihn weiter).
         const sealed = await encryptStringForRecipient(
           data.gruender_id, founderPubkey,
-          JSON.stringify({ displayName: data.user_name, name_kind: kind, name_verification: verification }),
+          JSON.stringify({
+            ...(sealName ? { displayName: data.user_name, name_kind: kind, name_verification: verification } : {}),
+            ...(ownAlId ? { al_id: ownAlId } : {}),
+          }),
         );
         body = JSON.stringify({ ...stripJoinMeta(data), user_name: '', sealed });
       } catch {
@@ -638,12 +656,19 @@ export async function fetchJoinRequests(
         if (typeof r.sealed === 'string' && r.sealed) {
           try {
             const json = await decryptStringFromSender(privateKeyJwk, gruenderId, r.sealed);
-            const parsed = JSON.parse(json) as { displayName?: unknown; name_kind?: unknown; name_verification?: unknown };
+            const parsed = JSON.parse(json) as { displayName?: unknown; name_kind?: unknown; name_verification?: unknown; al_id?: unknown };
             if (typeof parsed.displayName === 'string' && parsed.displayName) r.user_name = parsed.displayName;
             // Aufgabe 415: Art + Prüfgrad mitlesen, damit die Gründer-UI „voller
             // Name (selbst angegeben)" o.ä. kennzeichnen kann.
             if (parsed.name_kind === 'displayName' || parsed.name_kind === 'fullName') r.name_kind = parsed.name_kind;
             if (parsed.name_verification === 'self' || parsed.name_verification === 'eudi') r.name_verification = parsed.name_verification;
+            // 1101a: Die AL-ID des Anfragenden — was die Anfrage-Liste als
+            // Kennung zeigt. Deckel wie im Roster (`MAX_AL_ID_LENGTH`), damit
+            // ein Fremd-Client die Liste nicht mit einer Endlos-„Kennung"
+            // sprengt.
+            if (typeof parsed.al_id === 'string' && parsed.al_id.trim() && parsed.al_id.trim().length <= 64) {
+              r.al_id = parsed.al_id.trim();
+            }
           } catch { /* Blob unlesbar → unten via /directory/name nachschlagen */ }
         }
       }

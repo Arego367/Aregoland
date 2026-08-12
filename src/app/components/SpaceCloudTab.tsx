@@ -47,6 +47,7 @@ import {
   KeyRound, Lock, Users, FolderLock,
 } from 'lucide-react';
 import Button from '@/app/components/Button';
+import { memberDisplayName } from '@/app/lib/spaces-domain';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import Toggle from '@/app/components/Toggle';
 import Breadcrumb from '@/app/components/Breadcrumb';
@@ -128,7 +129,9 @@ interface SpaceCloudTabProps {
    *  der „Wer darf verwalten"-Dialog gründer-exklusiv. */
   isFounder?: boolean;
   /** 1226b: Mitglieder-Liste — für den Cross-Owner-Adressat-Picker. */
-  spaceMembers?: Array<{ deviceId: string; displayName: string; role?: string }>;
+  // 1101a: `alId` mitführen — der Anzeige-Fallback ist die AL-ID, nie die
+  // Geräte-ID (`memberDisplayName` liest sie als letzte lesbare Stufe).
+  spaceMembers?: Array<{ deviceId: string; displayName: string; role?: string; alId?: string }>;
 }
 
 interface BreadcrumbEntry {
@@ -2187,12 +2190,14 @@ export default function SpaceCloudTab({
                     {recipientOptions.map((m) => (
                       <li key={`share-member-${m.deviceId}`}>
                         <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-background min-h-[44px]">
-                          <span className="text-sm text-fg truncate">{m.displayName || m.deviceId}</span>
+                          {/* 1101a: Kaskade statt roher Geräte-ID — die steht
+                              nirgends mehr in der Oberfläche. */}
+                          <span className="text-sm text-fg truncate">{memberDisplayName(m)}</span>
                           <Toggle
                             tone="teal"
                             checked={shareMembers.has(m.deviceId)}
                             onChange={(on) => toggleShareMember(m.deviceId, on)}
-                            aria-label={t('spaceCloud.share.toggleMemberAria', { name: m.displayName || m.deviceId })}
+                            aria-label={t('spaceCloud.share.toggleMemberAria', { name: memberDisplayName(m) })}
                           />
                         </div>
                       </li>
@@ -2326,7 +2331,8 @@ export default function SpaceCloudTab({
                     onClick={() => handleRecipientPicked(m)}
                     className="w-full flex items-center justify-between gap-2 px-3 py-3 rounded-lg bg-background hover:bg-surface-2 text-fg text-sm focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-h-[44px]"
                   >
-                    <span className="truncate">{m.displayName || m.deviceId}</span>
+                    {/* 1101a: siehe oben — nie die Geräte-ID. */}
+                    <span className="truncate">{memberDisplayName(m)}</span>
                     <Send size={14} aria-hidden="true" className="text-icon-teal shrink-0" />
                   </button>
                 </li>

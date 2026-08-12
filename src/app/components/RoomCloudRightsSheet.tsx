@@ -39,7 +39,7 @@ import SettingRow from '@/app/components/SettingRow';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import NoticeBox from '@/app/components/NoticeBox';
 import ActionRow from '@/app/components/ActionRow';
-import { loadSpaces, type Room, type SpaceMember } from '@/app/lib/spaces-domain';
+import { loadSpaces, memberDisplayName, type Room, type SpaceMember } from '@/app/lib/spaces-domain';
 import { getRoomEffectiveMembers } from '@/app/lib/room-membership';
 import { listSpaceFolders, type SpaceCloudFolder } from '@/app/lib/space-cloud-api';
 import { setRoomCloudFolder } from '@/app/lib/space-room-cloud';
@@ -248,7 +248,11 @@ export default function RoomCloudRightsSheet({
                         const rights = getMemberRoomRights(spaceId, room.id, m.deviceId);
                         const hasGrant = rights != null;
                         const r = rights ?? EMPTY_RIGHTS;
-                        const name = m.displayName || m.deviceId;
+                        // 1101a: NIE die Geräte-ID als Name — sie steht nirgends
+                        // mehr in der Oberfläche. `memberDisplayName` läuft die
+                        // übliche Kaskade (Name → Kontakt/Profil/Chat → AL-ID →
+                        // Platzhalter) und gibt die rohe ID an keiner Stufe aus.
+                        const name = memberDisplayName(m);
                         return (
                           <li
                             key={m.deviceId}

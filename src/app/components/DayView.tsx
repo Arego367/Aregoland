@@ -109,7 +109,7 @@ import {
 import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
-import { localContactNickname, resolveMemberName } from "@/app/lib/app-helpers";
+import { localContactNickname, resolveMemberName, resolveShareableSenderName } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
@@ -934,7 +934,12 @@ export default function DayView({
       for (const memberId of memberIds) {
         if (memberId === myDeviceId) continue;
         const c = contactPicker.find((cp) => cp.deviceId === memberId);
-        members.push({ deviceId: memberId, name: c?.displayName ?? memberId.slice(0, 8), role: 'editor' });
+        // 1101a: `resolveShareableSenderName` statt des Geräte-ID-Anfangs. Diese
+        // Zeile reist mit der Einladung an alle Listen-Mitglieder — der Anfang
+        // einer Geräte-ID stand dort sonst dauerhaft als „Name" (und damit in
+        // jeder Anzeige). Die Kaskade endet bei AL-ID bzw. Platzhalter, und
+        // „shareable" hält meinen rein lokalen Spitznamen aus dem Versand raus.
+        members.push({ deviceId: memberId, name: c?.displayName ?? resolveShareableSenderName(memberId), role: 'editor' });
       }
       const updatedList = setListMembers(id, members);
       const listMsg: TaskListInviteMessage = {

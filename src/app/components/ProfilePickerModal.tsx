@@ -1,6 +1,6 @@
 import { Users, EyeOff, CheckCircle2 } from "lucide-react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
-import type { ProfileMeta } from "@/app/lib/profiles";
+import { getProfileAlId, type ProfileMeta } from "@/app/lib/profiles";
 
 interface ProfilePickerModalProps {
   profiles: ProfileMeta[];
@@ -52,7 +52,11 @@ export default function ProfilePickerModal({ profiles, activeId, onPick }: Profi
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-fg-muted font-mono truncate mt-0.5">…{p.deviceId.slice(-12)}</p>
+                {/* 1101a: Hier stand das Ende der Geräte-ID („…3f9c2a1b"). Die
+                    ist intern und steht nirgends mehr in der Oberfläche — zur
+                    Unterscheidung dient die öffentliche AL-ID des Profils,
+                    dieselbe Quelle wie in „Mein Konto → Profile". */}
+                <p className="text-xs text-fg-muted font-mono truncate mt-0.5">{getProfileAlId(p.id) ?? ""}</p>
               </div>
             </button>
           );
