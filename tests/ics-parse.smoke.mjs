@@ -30,6 +30,7 @@
 
 import { parseIcsEvents, parseIcsTime, parseIcsDuration } from "../src/app/lib/ics-parse.ts";
 import { parseIcs } from "../src/app/lib/ics-import.ts";
+import { generateIcs, PERSONAL_LAYER_ID } from "../src/app/lib/ics-export.ts";
 
 /** Echte .ics-Dateien haben CRLF-Zeilenenden — genau so testen. */
 const ics = (body) => body.trim().split("\n").map((l) => l.replace(/\s+$/, "")).join("\r\n") + "\r\n";
@@ -366,6 +367,167 @@ END:VEVENT`;
     assertEq(evs.length, 3000, "11 alle Termine gelesen");
     assert(ms < 2000, `11 ${Math.round(ms)} ms für ${Math.round(text.length / 1024)} KB — zu langsam`);
     console.log(`  ok: 11 ${evs.length} Termine (${Math.round(text.length / 1024)} KB) in ${Math.round(ms)} ms`);
+  }
+
+
+  // ── 12) Mehrtägige Termine (5.4.4) ────────────────────────────────────────
+  {
+    // Google/Outlook meinen mit einer Spanne IMMER durchgehend — der Termin
+    // läuft von Montag 9 Uhr bis Mittwoch 17 Uhr am Stück, Nächte inklusive.
+    // Als Tages-Fenster gelesen behaupteten wir etwas, das dort nicht steht.
+    const [ev] = parseIcs(ics(`
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:mehrtag-1
+SUMMARY:Konferenz
+DTSTART:20260803T090000
+DTEND:20260805T170000
+END:VEVENT
+END:VCALENDAR`));
+    assertEq(ev.date, "2026-08-03", "12 Spanne: Start-Tag");
+    assertEq(ev.endDate, "2026-08-05", "12 Spanne: End-Tag");
+    assertEq(ev.spanMode, "continuous", "12 Spanne: durchgehend, nicht Tages-Fenster");
+    assertEq(ev.startTime, "09:00", "12 Spanne: Start-Uhr");
+    // Die Dauer trägt die Uhrzeit am LETZTEN Tag (17:00), nicht die 56 Stunden.
+    assertEq(ev.customDurationMinutes, 480, "12 Spanne: Bis-Uhr als Tagesfenster-Länge");
+    console.log("  ok: 12 mehrtägiger Termin mit Uhrzeiten wird durchgehende Spanne");
+  }
+  {
+    // DTEND ist bei ganztägigen Terminen EXKLUSIV: DTEND 06.08. heißt, der
+    // letzte Tag ist der 05.08. Ein Tag zu viel wäre ein Urlaubstag zu viel.
+    const [ev] = parseIcs(ics(`
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:mehrtag-2
+SUMMARY:Urlaub
+DTSTART;VALUE=DATE:20260803
+DTEND;VALUE=DATE:20260806
+END:VEVENT
+END:VCALENDAR`));
+    assertEq(ev.duration, "allday", "12 Ganztag-Spanne bleibt ganztägig");
+    assertEq(ev.date, "2026-08-03", "12 Ganztag-Spanne: Start");
+    assertEq(ev.endDate, "2026-08-05", "12 Ganztag-Spanne: DTEND exklusiv → 05., nicht 06.");
+    console.log("  ok: 12 mehrtägiger Ganztags-Termin behält sein End-Datum (DTEND exklusiv)");
+  }
+  {
+    // Ein EINTÄGIGER Ganztags-Termin hat DTEND = Folgetag. Daraus darf keine
+    // Spanne werden.
+    const [ev] = parseIcs(ics(`
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:mehrtag-3
+SUMMARY:Feiertag
+DTSTART;VALUE=DATE:20260803
+DTEND;VALUE=DATE:20260804
+END:VEVENT
+END:VCALENDAR`));
+    assertEq(ev.duration, "allday", "12 Ein-Tages-Ganztag bleibt ganztägig");
+    assertEq(ev.endDate, undefined, "12 Ein-Tages-Ganztag bekommt kein End-Datum");
+    console.log("  ok: 12 eintägiger Ganztags-Termin bleibt eintägig");
+  }
+  {
+    // Über Mitternacht, aber nur eine Nacht: kein End-Datum nötig — das deckt
+    // unser Tages-Fenster selbst ab (22:00 + 4 Std).
+    const [ev] = parseIcs(ics(`
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:mehrtag-4
+SUMMARY:Party
+DTSTART:20260803T220000
+DTEND:20260804T020000
+END:VEVENT
+END:VCALENDAR`));
+    assertEq(ev.date, "2026-08-03", "12 Nacht-Termin: Start-Tag");
+    assertEq(ev.endDate, "2026-08-04", "12 Nacht-Termin: End-Tag");
+    assertEq(ev.spanMode, "continuous", "12 Nacht-Termin kommt durchgehend an");
+    assertEq(ev.customDurationMinutes, 240, "12 Nacht-Termin: vier Stunden");
+    console.log("  ok: 12 Termin über Mitternacht kommt mit End-Datum an");
+  }
+  {
+    // Ein gewöhnlicher Termin darf sich NICHT ändern.
+    const [ev] = parseIcs(ics(`
+BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:mehrtag-5
+SUMMARY:Zahnarzt
+DTSTART:20260803T090000
+DTEND:20260803T093000
+END:VEVENT
+END:VCALENDAR`));
+    assertEq(ev.duration, "30min", "12 Ein-Tages-Termin: Dauer unverändert");
+    assertEq(ev.endDate, undefined, "12 Ein-Tages-Termin bekommt kein End-Datum");
+    assertEq(ev.spanMode, undefined, "12 Ein-Tages-Termin bleibt ohne Spannen-Art");
+    console.log("  ok: 12 gewöhnlicher Termin bleibt unverändert");
+  }
+
+  // ── 13) Export (5.42): was der Empfänger sieht ────────────────────────────
+  {
+    // Tages-Fenster über drei Tage: in .ics nicht als EINE Spanne ausdrückbar
+    // (dort heißt eine Spanne durchgehend). Wir schreiben ein VEVENT je Tag —
+    // dann sieht der Empfänger in Google dieselben drei Blöcke wie wir.
+    const text = generateIcs({
+      ownEvents: [{
+        id: "ev-span", title: "Schulung", date: "2026-08-03", endDate: "2026-08-05",
+        startTime: "09:00", duration: "custom", customDurationMinutes: 480,
+        reminder: "none", color: "blue",
+      }],
+      spaceEvents: [], subscribedEvents: [], birthdays: [], blocks: [],
+      contentTypes: new Set(["events"]),
+      selectedLayerIds: new Set([PERSONAL_LAYER_ID]),
+      rangeStart: "2026-08-01", rangeEnd: "2026-08-31",
+    });
+    const starts = [...text.matchAll(/DTSTART:(\d+T\d+)/g)].map((m) => m[1]);
+    const ends = [...text.matchAll(/DTEND:(\d+T\d+)/g)].map((m) => m[1]);
+    assertEq(starts, ["20260803T090000", "20260804T090000", "20260805T090000"], "13 Tages-Fenster: ein VEVENT je Tag");
+    assertEq(ends, ["20260803T170000", "20260804T170000", "20260805T170000"], "13 Tages-Fenster: jeder Tag endet um 17 Uhr");
+    // Eigene Kennung je Tag — sonst überschreiben sich die drei beim Empfänger.
+    const uids = [...text.matchAll(/UID:(.+)/g)].map((m) => m[1].trim());
+    assertEq(new Set(uids).size, 3, "13 Tages-Fenster: drei verschiedene Kennungen");
+    console.log("  ok: 13 Tages-Fenster wird als ein VEVENT je Tag exportiert");
+  }
+  {
+    // Durchgehend (Import-Form oder Ganztag): EIN VEVENT über die Spanne.
+    const text = generateIcs({
+      ownEvents: [{
+        id: "ev-cont", title: "Konferenz", date: "2026-08-03", endDate: "2026-08-05",
+        spanMode: "continuous", startTime: "09:00", duration: "custom", customDurationMinutes: 480,
+        reminder: "none", color: "blue",
+      }, {
+        id: "ev-urlaub", title: "Urlaub", date: "2026-09-01", endDate: "2026-09-03",
+        startTime: "00:00", duration: "allday", reminder: "none", color: "green",
+      }],
+      spaceEvents: [], subscribedEvents: [], birthdays: [], blocks: [],
+      contentTypes: new Set(["events"]),
+      selectedLayerIds: new Set([PERSONAL_LAYER_ID]),
+      rangeStart: "2026-08-01", rangeEnd: "2026-09-30",
+    });
+    assert(text.includes("DTSTART:20260803T090000"), "13 durchgehend: Start");
+    assert(text.includes("DTEND:20260805T170000"), "13 durchgehend: Ende am letzten Tag");
+    assert(text.includes("DTSTART;VALUE=DATE:20260901"), "13 Ganztag-Spanne: Start");
+    // DTEND exklusiv: der Tag NACH dem letzten.
+    assert(text.includes("DTEND;VALUE=DATE:20260904"), "13 Ganztag-Spanne: DTEND ist der Folgetag des letzten");
+    console.log("  ok: 13 durchgehende Spanne wird als ein VEVENT exportiert");
+  }
+  {
+    // Hin und zurück: was wir schreiben, muss unser eigener Leser wieder als
+    // dasselbe verstehen.
+    const text = generateIcs({
+      ownEvents: [{
+        id: "ev-rt", title: "Konferenz", date: "2026-08-03", endDate: "2026-08-05",
+        spanMode: "continuous", startTime: "09:00", duration: "custom", customDurationMinutes: 480,
+        reminder: "none", color: "blue",
+      }],
+      spaceEvents: [], subscribedEvents: [], birthdays: [], blocks: [],
+      contentTypes: new Set(["events"]),
+      selectedLayerIds: new Set([PERSONAL_LAYER_ID]),
+      rangeStart: "2026-08-01", rangeEnd: "2026-08-31",
+    });
+    const [back] = parseIcs(text);
+    assertEq(back.date, "2026-08-03", "13 Rundlauf: Start-Tag");
+    assertEq(back.endDate, "2026-08-05", "13 Rundlauf: End-Tag");
+    assertEq(back.spanMode, "continuous", "13 Rundlauf: durchgehend");
+    assertEq(back.customDurationMinutes, 480, "13 Rundlauf: Bis-Uhr");
+    console.log("  ok: 13 Export → Import ergibt denselben Termin");
   }
 
   console.log("\nALL PASS");

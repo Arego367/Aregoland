@@ -12,6 +12,7 @@
  */
 
 import { parseIcsEvents, type IcsTime } from "@/app/lib/ics-parse";
+import { shiftDate as shiftDay, MINUTES_PER_DAY } from "@/app/lib/event-span";
 import type { CalendarEvent } from "@/app/types";
 
 const EXACT_DURATIONS: Record<number, CalendarEvent["duration"]> = {
@@ -73,15 +74,39 @@ export function parseIcs(text: string): CalendarEvent[] {
 
     let duration: CalendarEvent["duration"] = "1h";
     let customDurationMinutes: number | undefined;
+    // Mehrtägige Termine (5.4.4). Ein fremder Kalender meint mit einer Spanne
+    // IMMER durchgehend — Google zeigt „Mo 9:00 bis Mi 17:00" als einen Block
+    // über 56 Stunden, nicht als drei Mal 9–17. Das übernehmen wir wörtlich
+    // (`spanMode: 'continuous'`), sonst behaupteten wir etwas, das im
+    // Ursprungs-Kalender nicht steht.
+    let endDate: string | undefined;
+    let spanMode: CalendarEvent["spanMode"] | undefined;
     if (ev.end) {
       const minutes = diffMinutes(start, ev.end);
       if (isAllDay) {
-        // All-day events span >= 24h. Multi-day all-day events collapse to a
-        // single allday entry on the first day — multi-day spans aren't
-        // representable in our internal model yet.
         duration = "allday";
+        // DTEND ist bei ganztägigen Terminen EXKLUSIV (RFC 5545): DTEND 06.08.
+        // heißt, der letzte Tag ist der 05.08.
+        const lastDay = shiftDay(timeToDateStr(ev.end), -1);
+        if (lastDay > date) endDate = lastDay;
       } else if (minutes <= 0) {
         duration = "1h";
+      } else if (minutes > MINUTES_PER_DAY || timeToDateStr(ev.end) > date) {
+        // Über den Tageswechsel hinaus: Spanne bis zum End-Datum, durchgehend.
+        // Die Dauer beschreibt hier — wie überall in unserem Modell — die
+        // Uhrzeit am letzten Tag, nicht die Gesamtlänge.
+        const endDay = timeToDateStr(ev.end);
+        const windowMinutes = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY || MINUTES_PER_DAY;
+        if (endDay > date) {
+          endDate = endDay;
+          spanMode = "continuous";
+        }
+        if (EXACT_DURATIONS[windowMinutes]) {
+          duration = EXACT_DURATIONS[windowMinutes];
+        } else {
+          duration = "custom";
+          customDurationMinutes = windowMinutes;
+        }
       } else if (EXACT_DURATIONS[minutes]) {
         duration = EXACT_DURATIONS[minutes];
       } else {
@@ -115,6 +140,8 @@ export function parseIcs(text: string): CalendarEvent[] {
       note: description,
     };
     if (customDurationMinutes !== undefined) out.customDurationMinutes = customDurationMinutes;
+    if (endDate) out.endDate = endDate;
+    if (spanMode) out.spanMode = spanMode;
     if (rrule) out.rrule = rrule;
     if (exdates.length > 0) out.exdates = exdates;
 

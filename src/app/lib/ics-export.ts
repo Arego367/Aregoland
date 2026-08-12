@@ -20,6 +20,7 @@ import type {
 } from "@/app/types";
 import type { SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import { expandRecurrence } from "@/app/lib/rrule";
+import { resolveSpan, shiftDate, fromMinutes } from "@/app/lib/event-span";
 
 const PRODID = "-//Aregoland//Kalender 1.0//DE";
 const CRLF = "\r\n";
@@ -198,7 +199,9 @@ function blockDayToByDay(day: number): string {
 function eventInRange(ev: CalendarEvent, rangeStart: string, rangeEnd: string): boolean {
   if (ev.date > rangeEnd) return false;
   if (ev.rrule) return true;
-  return ev.date >= rangeStart;
+  // Mehrtägig (5.4.4): ein Termin, der vor dem Fenster beginnt und hineinreicht,
+  // gehört dazu — sonst fehlte im Export genau die laufende Schulung.
+  return resolveSpan(ev).endDate >= rangeStart;
 }
 
 /** Geburtstag liegt im Bereich, wenn der MM-DD-Tag in irgendeinem Jahr zwischen
@@ -271,14 +274,28 @@ export function generateIcs(input: IcsExportInput): string {
   return lines.map(foldLine).join(CRLF) + CRLF;
 }
 
-/** DTSTART/DTEND eines Events für ein konkretes Datum (Wand-Uhr, Floating Time). */
+/**
+ * DTSTART/DTEND eines Events für ein konkretes Datum (Wand-Uhr, Floating Time).
+ *
+ * `date` ist der Tag, an dem dieses VEVENT beginnt. Bei einem durchgehenden
+ * mehrtägigen Termin (5.4.4) reicht DTEND bis zum letzten Tag der Spanne;
+ * beim Tages-Fenster beschreibt jeder Aufruf nur EINEN Tag (der Aufrufer
+ * schreibt dann ein VEVENT je Tag, siehe `buildEventVevent`).
+ */
 function eventTimes(ev: CalendarEvent, date: string): { dtstart: string; dtend: string; isAllDay: boolean } {
   const isAllDay = ev.duration === "allday";
+  const span = resolveSpan(ev, date);
   if (isAllDay) {
-    return { dtstart: dateBasic(date), dtend: dateBasic(addDays(date, 1)), isAllDay };
+    // DTEND ist bei VALUE=DATE exklusiv (RFC 5545): der Tag NACH dem letzten.
+    const lastDay = span.continuous ? span.endDate : date;
+    return { dtstart: dateBasic(date), dtend: dateBasic(addDays(lastDay, 1)), isAllDay };
   }
   const minutes = durationToMinutes(ev.duration, ev.customDurationMinutes);
   const dtstart = dateTimeBasic(date, ev.startTime);
+  if (span.continuous && span.dayCount > 1) {
+    // Durchgehend: ein Block bis zur Bis-Uhr am letzten Tag der Spanne.
+    return { dtstart, dtend: dateTimeBasic(span.endDate, fromMinutes(span.endMin)), isAllDay };
+  }
   const { time: endTime, dayOffset } = addMinutes(ev.startTime, minutes);
   const dtend = dateTimeBasic(dayOffset > 0 ? addDays(date, dayOffset) : date, endTime);
   return { dtstart, dtend, isAllDay };
@@ -315,20 +332,38 @@ function buildEventVevent(
     return out;
   }
 
-  const { dtstart, dtend, isAllDay } = eventTimes(ev, ev.date);
-  return buildVEvent({
-    uid: baseUid,
-    dtstart,
-    dtend,
-    isDate: isAllDay,
-    summary: shielded ? undefined : ev.title,
-    description: shielded ? undefined : ev.note,
-    location:    shielded ? undefined : ev.address,
-    rrule: ev.rrule,
-    exdates: ev.exdates,
-    exdateValueIsDate: isAllDay,
-    exdateTime: ev.startTime,
-  }, dtstamp);
+  // Tages-Fenster über mehrere Tage (5.4.4): „3.–5. August, 9–17" heißt bei uns
+  // drei Mal 9–17 mit freien Nächten. In .ics gibt es dafür keine EINE Spanne —
+  // DTSTART/DTEND bedeuten dort immer durchgehend. Wir schreiben darum ein
+  // VEVENT je Tag der Spanne (eigene UID je Tag). Gewählt gegen die tägliche
+  // RRULE mit UNTIL, weil ein Termin Spanne UND Wiederholung tragen darf
+  // („jede Woche drei Tage am Stück"): das RRULE-Feld ist dann schon belegt,
+  // und jeder Tag bekommt hier stattdessen dieselbe Wiederholung mit seinem
+  // eigenen Startdatum. So sieht der Empfänger in Google/Outlook genau die
+  // Zeiten, die der Nutzer bei uns sieht.
+  const span = resolveSpan(ev);
+  const startDays = span.continuous || span.dayCount === 1
+    ? [ev.date]
+    : Array.from({ length: span.dayCount }, (_, i) => shiftDate(ev.date, i));
+
+  const out: string[] = [];
+  for (const day of startDays) {
+    const { dtstart, dtend, isAllDay } = eventTimes(ev, day);
+    out.push(...buildVEvent({
+      uid: startDays.length > 1 ? `${baseUid.replace(/@aregoland$/, "")}-${dateBasic(day)}@aregoland` : baseUid,
+      dtstart,
+      dtend,
+      isDate: isAllDay,
+      summary: shielded ? undefined : ev.title,
+      description: shielded ? undefined : ev.note,
+      location:    shielded ? undefined : ev.address,
+      rrule: ev.rrule,
+      exdates: ev.exdates,
+      exdateValueIsDate: isAllDay,
+      exdateTime: ev.startTime,
+    }, dtstamp));
+  }
+  return out;
 }
 
 function buildSpaceEventVevent(se: SpaceEventSnapshot, dtstamp: string): string[] {
