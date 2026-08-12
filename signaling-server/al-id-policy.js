@@ -491,6 +491,15 @@ function prepareReservedEntries(entries) {
     if (swaps && !String(e.note ?? '').trim()) {
       throw new Error(`al-id-policy: „${e.w}" (reserviert) tauscht den Bestand, sagt aber nicht warum — genau diesen Satz liest der Mensch, dem wir seine AL-ID nehmen`);
     }
+    // 1100l: `r3` und `impersonates` sagen beide „hinter diesem Namen darf keine
+    // beliebige Person stecken" — das ist SCHUTZ und ohne `swaps` ein
+    // Widerspruch: wir ließen den Namen dann bei dem stehen, der ihn gerade
+    // trägt. Schlimmer noch, die Marke täte still nichts, denn ein Eintrag ohne
+    // `swaps` fällt bei der Haus-Adresse in den Vorrat-Topf und kommt an Topf 1
+    // gar nicht vorbei. Beides wird darum beim Laden abgewiesen.
+    if (!swaps && (e.r3 === true || e.impersonates === true)) {
+      throw new Error(`al-id-policy: „${e.w}" (reserviert) trägt „${e.r3 === true ? 'r3' : 'impersonates'}", tauscht aber den Bestand nicht — ein geschützter Name ohne „swaps" wäre ein Schutz, der niemanden schützt`);
+    }
     return {
       ...m, swaps, note: String(e.note ?? '').trim(),
       r3: e.r3 === true, impersonates: e.impersonates === true,
@@ -576,8 +585,15 @@ const RESERVED_R3 = RESERVED_ENTRIES.filter((e) => e.r3);
 // Begründung der Teilung steht bei AL_ID_RESERVED_ENTRIES und bei slugWordBlock.
 // Gearbeitet wird dort mit dem WORT (Platzhalter weg), nicht mit dem Muster —
 // warum, steht bei slugWordBlock.
-const RESERVED_IMPERSONATING = RESERVED_ENTRIES.filter((e) => e.impersonates).map((e) => e.wordCanon);
-const RESERVED_ALONE = new Set(RESERVED_ENTRIES.filter((e) => !e.impersonates).map((e) => e.wordCanon));
+//
+// 1100l: Die Teilung geht jetzt über DREI Töpfe. Der dritte trägt den Vorrat und
+// ist der engste von allen — Begründung bei slugWordBlock. Maßgeblich ist dafür
+// `swaps` (1100f): was den Bestand tauscht, steht für UNS und bleibt in Topf 1
+// bzw. 2; was wir nur freihalten, ist kein Ausweis, sondern nur ein Name.
+const RESERVED_SCHUTZ = RESERVED_ENTRIES.filter((e) => e.swaps);
+const RESERVED_IMPERSONATING = RESERVED_SCHUTZ.filter((e) => e.impersonates).map((e) => e.wordCanon);
+const RESERVED_ALONE = new Set(RESERVED_SCHUTZ.filter((e) => !e.impersonates).map((e) => e.wordCanon));
+const RESERVED_VORRAT = new Set(RESERVED_ENTRIES.filter((e) => !e.swaps).map((e) => e.wordCanon));
 const BLOCKED_WORDS_CANON = BLOCKED_ENTRIES.map((e) => e.wordCanon);
 
 /**
@@ -658,9 +674,28 @@ export function alIdWordBlock(alId) {
  *     die es Aregoland gibt — ein Wort, das ein deutscher Vereinsname
  *     üblicherweise trägt, darf an der Selbstbedienung nicht scheitern.
  *
+ *   * VORRAT — ein Eintrag ohne `swaps` (1100f/1100l), also ein Name, den wir
+ *     nur FREIHALTEN. Er sperrt ausschließlich den Slug, der genau dieses eine
+ *     Wort ist: `aregoland.eu/musik` ja, `musik-schule-berlin` nein.
+ *
+ * Warum der Vorrat einen EIGENEN, dritten Topf braucht und nicht einfach in den
+ * zweiten fällt: Die Kombinationsregel dort („der Slug besteht aus nichts
+ * anderem") ist eng und richtig, solange dort eine Handvoll Namen stehen, die
+ * für UNS stehen — `support-team` liest sich als wir, egal wie zusammengesetzt.
+ * Mit ein paar tausend Allerweltswörtern kippt sie: `sport-verein-muenchen`,
+ * `musik-schule-berlin`, `kunst-kultur-wien` bestünden plötzlich aus lauter
+ * Einträgen und wären gesperrt — und das sind genau die Häuser, für die es
+ * Aregoland gibt. Ein Vorrat-Name ist eben kein Ausweis, sondern nur ein Name;
+ * `musik-schule-berlin` liest sich als Musikschule, nicht als Aregoland.
+ *
+ * Dass ein Vorrat-Name überhaupt einen Slug sperrt, ist dabei gewollt (1100l):
+ * was wir als AL-ID freihalten, halten wir auch als Adresse frei — der Slug ist
+ * von beiden sogar der wertvollere. Nur eben genau er und nichts drumherum.
+ *
  * Der Maßstab für ein neues Wort in Liste 2, ohne Rückfrage anwendbar: Liest
  * sich die Adresse dadurch als WIR oder als NOTFALL-STELLE → `impersonates`.
- * Trägt das Wort nur einen fremden Namen mit → ohne Marke.
+ * Trägt das Wort nur einen fremden Namen mit → ohne Marke. Halten wir den Namen
+ * bloß frei (kein `swaps`) → Vorrat, und damit der engste Topf.
  *
  * Liste 1 kennt diese Teilung nicht: ein Schimpfwort ist an jeder Wort-Grenze
  * eines, und dort gibt es nichts abzuwägen.
@@ -676,11 +711,9 @@ export function alIdWordBlock(alId) {
  * er trifft, entscheiden allein die drei Regeln oben.
  *
  * Das hat eine Folge, die man sehen muss: ein Eintrag, der als AL-ID nur EXAKT
- * sperrt, sperrt hier trotzdem an der Wort-Grenze (Liste 1) bzw. als ganzes
- * Segment (Liste 2, Topf 2). Für Liste 1 ist das richtig — ein Schimpfwort bleibt
- * eines. Für Liste 2 heißt es: was wir nur freihalten, hält auch den gleich
- * lautenden Slug frei. Beides sind unsere zwei Adressen für dieselbe Sache; sie
- * auseinanderlaufen zu lassen, wäre die schiefere Wahl.
+ * sperrt, sperrt hier trotzdem an der Wort-Grenze (Liste 1). Für Liste 1 ist das
+ * richtig — ein Schimpfwort bleibt eines. Für den Vorrat aus Liste 2 gilt sie
+ * NICHT: der hat seinen eigenen, engsten Topf (siehe unten).
  *
  * ── Kurze Wörter treffen hier NUR als ganzes Segment ───────────────────────
  *
@@ -713,6 +746,10 @@ export function slugWordBlock(slug) {
   // eine nie leere Segment-Liste heißt genau das — ein einziges fremdes Wort
   // (`sv`, `musterstadt`) macht die Adresse zu der eines anderen.
   if (segments.every((s) => RESERVED_ALONE.has(s))) return 'reserved';
+  // Liste 2, Topf 3 (1100l): der VORRAT. Ein Wort, das wir nur freihalten, sperrt
+  // ausschließlich den Slug, der GENAU DIESES EINE WORT ist. Ein Segment, und
+  // dieses Segment ist die ganze Adresse.
+  if (segments.length === 1 && RESERVED_VORRAT.has(segments[0])) return 'reserved';
   return null;
 }
 

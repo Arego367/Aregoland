@@ -40,6 +40,8 @@
 //  14. Die Angabe „tauscht Bestand?" (1100f): Liste 1 tauscht immer und lehnt
 //      die Angabe ab, Liste 2 hat die Wahl, und die Begründung ist Pflicht —
 //      aber nur bei einem Eintrag, der wirklich tauscht.
+//  15. Der Vorrat hat bei der Haus-Adresse einen eigenen, engsten Topf (1100l):
+//      gesperrt ist nur der Slug, der genau dieses eine Wort ist.
 //
 // Lauf: node signaling-server/al-id-policy.smoke.mjs
 
@@ -445,7 +447,7 @@ try {
     // Segment, ist also der schärfere der beiden — ohne die Verengung nähme ein
     // dreibuchstabiger Ausweis-Name jeden Slug mit, der ihn irgendwo trägt.
     const kurzAusweis = await ladeMitEintrag(
-      `{ w: 'POL', impersonates: true, note: 'Prüf-Eintrag aus Punkt 13' },`, 'ausweis', ANKER_RESERVIERT);
+      `{ w: 'POL', swaps: true, impersonates: true, note: 'Prüf-Eintrag aus Punkt 13' },`, 'ausweis', ANKER_RESERVIERT);
     if (kurzAusweis.fehler) throw new Error(`FAIL 13a2 Eintrag wird nicht angenommen: ${kurzAusweis.fehler}`);
     assertEq(kurzAusweis.modul.slugWordBlock('pol'), 'reserved', '13a2 als ganzes Segment gesperrt');
     assertEq(kurzAusweis.modul.slugWordBlock('pol-nord'), 'reserved', '13a2 auch als eines von mehreren');
@@ -506,6 +508,19 @@ try {
     assertEq(schutz.modul.alIdSwapHit('AL-TESTWORT')?.kind, 'reserved',
       '14c und der Nachlauf greift');
 
+    // (c2) Eine Schutz-Marke ohne `swaps` ist ein Widerspruch und wird
+    //      abgewiesen (1100l): sie täte still nichts, denn ein Eintrag ohne
+    //      `swaps` fällt bei der Haus-Adresse in den Vorrat-Topf und kommt an
+    //      Topf 1 gar nicht vorbei — ein Schutz, der niemanden schützt.
+    for (const [marke, zeile] of [
+      ['impersonates', `{ w: 'TESTWORT', impersonates: true },`],
+      ['r3', `{ w: 'TESTWORT', r3: true },`],
+    ]) {
+      const r = await ladeMitEintrag(zeile, `marke-${marke}`, ANKER_RESERVIERT);
+      assertEq(typeof r.fehler, 'string', `14c2 „${marke}" ohne „swaps" wird abgewiesen`);
+      assertEq(/ein Schutz, der niemanden schützt/.test(r.fehler || ''), true, `14c2 „${marke}" mit dem Grund`);
+    }
+
     // (d) Die 111 Schimpfwörter tauschen unverändert alle — hier ändert sich
     //     nichts (Aras 1100d wollte die Erleichterung nur für den Vorrat).
     const { AL_ID_BLOCKED_PATTERNS: verboten } = await import('./al-id-policy.js');
@@ -513,6 +528,47 @@ try {
     const tauschen = alIdSwappingPatterns();
     assertEq(verboten.every((w) => tauschen.includes(canonAlId(w))), true,
       '14d jedes verbotene Muster tauscht den Bestand');
+  }
+
+  // ── 15) Der Vorrat hat bei der Haus-Adresse einen EIGENEN Topf (1100l). ───
+  //
+  // Er ist der engste von allen: gesperrt ist nur der Slug, der GENAU DIESES
+  // EINE WORT ist. Fiele der Vorrat stattdessen in Topf 2 („der Slug besteht aus
+  // nichts anderem"), kippte die Regel mit der Listengröße: `sport-verein-
+  // muenchen`, `musik-schule-berlin` und `kunst-kultur-wien` bestünden aus
+  // lauter Einträgen und wären gesperrt — und gesperrt heißt hier nicht einmal
+  // beantragbar. Das sind genau die Häuser, für die es Aregoland gibt.
+  //
+  // Geprüft an einer Modul-Kopie mit einem Vorrat-Block, wie ihn 1100h/1100i
+  // bringen werden — mit den heutigen Listen (kein einziger Vorrat-Eintrag) wäre
+  // jede Zeile hier grün, ohne etwas zu prüfen.
+  {
+    const vorratWoerter = ['MUSIK', 'SPORT', 'VEREIN', 'SCHULE', 'MUENCHEN', 'BERLIN', 'KUNST', 'KULTUR', 'WIEN'];
+    const block = vorratWoerter.map((w) => `{ w: '${w}' },`).join('\n  ');
+    const kopie = await ladeMitEintrag(block, 'vorrat-slug', ANKER_RESERVIERT);
+    if (kopie.fehler) throw new Error(`FAIL 15 Vorrat-Block lädt nicht: ${kopie.fehler}`);
+    const slug = kopie.modul.slugWordBlock;
+
+    // Gesperrt: der Slug IST das Wort.
+    for (const s of ['musik', 'sport', 'berlin', 'wien']) {
+      assertEq(slug(s), 'reserved', `15 „${s}" ist genau das freigehaltene Wort`);
+    }
+    // Frei: alles, was noch etwas anderes trägt — der eigentliche Zweck.
+    for (const s of ['musik-schule-berlin', 'sport-verein-muenchen', 'kunst-kultur-wien',
+      'musikschule', 'musik-nord', 'mein-musik', 'berliner-sportverein']) {
+      assertEq(slug(s), null, `15 „${s}" bleibt frei`);
+    }
+    // Und die drei bisherigen Töpfe sind unangetastet — hier kam eine vierte
+    // Regel dazu, es wurde keine ersetzt.
+    assertEq(slug('team'), 'reserved', '15 Topf 2 unverändert: der Slug besteht aus nichts anderem');
+    assertEq(slug('support-team'), 'reserved', '15 auch zusammengesetzt aus unseren Namen');
+    assertEq(slug('sv-musterstadt-team'), null, '15 ein fremder Name bleibt frei');
+    assertEq(slug('aregoland-nord'), 'reserved', '15 Topf 1 unverändert: überall im Slug');
+    assertEq(slug('arsch-haus'), 'blocked', '15 Liste 1 unverändert: an der Wort-Grenze');
+    assertEq(slug('nachbarschaft-nord'), null, '15 und nicht mittendrin');
+    // Als AL-ID gilt für dasselbe Wort weiter der exakte Treffer.
+    assertEq(kopie.modul.alIdWordBlock('AL-MUSIK'), 'reserved', '15 als AL-ID ist das Wort freigehalten');
+    assertEq(kopie.modul.alIdWordBlock('AL-MUSIKER'), null, '15 und AL-MUSIKER bleibt frei');
   }
 
   console.log('\nALL PASS');
