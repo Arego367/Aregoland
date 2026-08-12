@@ -48,6 +48,7 @@ import {
   type LinkedDevice,
   type CloudDeviceMode,
 } from "@/app/auth/identity";
+import { verifyUnlockInput, isUnlockOnLegacyAnchor } from "@/app/auth/unlock-secret";
 import {
   reportDeviceRevoked,
   POST_RESET_NOTICE_KEY,
@@ -126,6 +127,12 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const eudi = getEudiHash();
   // 593a: Geräte entfernen ist eine kritische Aktion — nur auf EUDI-bestätigtem Gerät.
   const trusted = useDeviceTrust();
+  // 1061: Womit dieses Gerät den Selbst-Rauswurf bestätigt. Regelfall ist das
+  // Entsperr-Geheimnis; ohne eigenes noch übergangsweise der alte Anker.
+  const unlockOnLegacyAnchor = isUnlockOnLegacyAnchor();
+  const unlockField = unlockOnLegacyAnchor
+    ? t('settings.accountLockedHashLabel')
+    : t('settings.unlockSecretLabel');
 
   const [devices, setDevices] = useState<LinkedDevice[]>([]);
   const [loading, setLoading] = useState(true);
@@ -280,7 +287,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
    * 685/1029: Eigenes Gerät entfernen = DIESES Gerät verlässt das Konto und
    * leert seinen Zwischenspeicher.
    *
-   * Läuft ERST, wenn der EUDI-Hash eingegeben und lokal verglichen wurde — der
+   * Läuft ERST, wenn das Entsperr-Geheimnis eingegeben und lokal verglichen
+   * wurde — der
    * Aufrufer ist die Hash-Eingabe unten, nicht die ActionRow. Aras (1018n):
    * „Bestätigung durch EUDI zum Löschen. Nicht einfach alles löschen wenn es nur
    * gedrückt wird." Die Bestätigung IST hier die Funktion: ohne sie wäre das ein
@@ -308,23 +316,23 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   };
 
   /**
-   * 1029: Der EUDI-Vergleich vor dem Leeren. Rein lokal gegen `getEudiHash()` —
-   * nichts geht an den Server, und niemand außer dem Halter des Hashes kann das
-   * auslösen, wir auch nicht.
+   * 1029: Der Nachweis vor dem Leeren. Rein lokal — 1061: gegen das
+   * Entsperr-Geheimnis (`auth/unlock-secret.ts`), das der Server nie zu sehen
+   * bekommt, nicht mehr gegen den öffentlichen Anker `eudi_hash`. Niemand außer
+   * dem Halter dieses Werts kann das auslösen, wir auch nicht.
    *
-   * Ehrlich benannte Grenze (S7): Bis zum echten Wallet-Bind (~2027) ist der
-   * Hash ein lokal liegender Wert. Er hält jeden auf, der den Knopf nur drückt —
-   * er hält niemanden auf, der den Gerätespeicher direkt ausliest. Genau das,
-   * und nicht mehr, verspricht auch der Text daneben.
+   * Ehrlich benannte Grenze (S7): Der Wert liegt lokal auf dem Gerät. Er hält
+   * jeden auf, der den Knopf nur drückt — er hält niemanden auf, der den
+   * Gerätespeicher direkt ausliest. Genau das, und nicht mehr, verspricht auch
+   * der Text daneben.
    */
   const confirmSelfRemoveByEudi = async () => {
-    const stored = getEudiHash();
-    if (!stored) {
+    if (unlockOnLegacyAnchor && !getEudiHash()) {
       setSelfRemoveError(t('settings.accountLockedNoHash'));
       return;
     }
-    if (selfRemoveHash.trim() !== stored) {
-      setSelfRemoveError(t('settings.accountLockedHashMismatch'));
+    if (!verifyUnlockInput(selfRemoveHash)) {
+      setSelfRemoveError(t('settings.unlockMismatch'));
       return;
     }
     setSelfRemoveConfirm(false);
@@ -837,10 +845,10 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           {t('settings.deviceSelfRemoveEudiHint')}
         </p>
         <TextField
-          ariaLabel={t('settings.accountLockedHashLabel')}
+          ariaLabel={unlockField}
           value={selfRemoveHash}
           onChange={(v) => { setSelfRemoveHash(v); setSelfRemoveError(null); }}
-          placeholder={t('settings.accountLockedHashLabel')}
+          placeholder={unlockField}
           error={selfRemoveError ?? undefined}
           charwise
           className="mb-3"

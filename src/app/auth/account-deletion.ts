@@ -129,6 +129,13 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   'aregoland_account_secret_prev',
   'aregoland_account_secret_rotated_at',
   'aregoland_account_secret_rotation_pending',
+  // 1061: das Entsperr-Geheimnis (auth/unlock-secret.ts) samt LWW-Stempel. Es ist
+  // der Wert, gegen den dieses Gerät aufsperrt — fiele er beim „Lokal löschen"
+  // weg, stünde das Gerät wieder auf dem alten Server-Anker, obwohl der Mensch
+  // längst den neuen Wert aufgeschrieben hat. Bei einem Einzel-Gerät käme er
+  // mangels Abgleich-Partner auch nie zurück.
+  'aregoland_unlock_secret',
+  'aregoland_unlock_secret_at',
   // 835: Replay-Schutz-Merker der Verwalter-Freigaben/-Widerrufe (High-Water pro
   // Kontakt, guardian-grant-ledger.ts). Muss „Lokal löschen" überleben —
   // sonst stünde der Stand nach dem Cache-Leeren wieder leer und der Server könnte

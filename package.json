@@ -35,6 +35,8 @@
     "test:storage-limit": "tsx tests/storage-limit.smoke.mjs",
     "test:device-keep-mode": "tsx tests/device-keep-mode.smoke.mjs",
     "test:device-lock": "tsx tests/device-lock.smoke.mjs",
+    "test:unlock-secret": "tsx tests/unlock-secret.smoke.mjs",
+    "test:unlock-secret-ui": "playwright test tests/unlock-secret-ui.spec.ts",
     "test:media-preview": "tsx tests/media-preview.smoke.mjs",
     "test:person-identity": "tsx tests/person-identity-mutual.smoke.mjs && tsx tests/person-identity-account-key.smoke.mjs",
     "test:guardian-relay": "tsx tests/guardian-relay-crypto.smoke.mjs && tsx tests/guardian-relay-outbox.smoke.mjs",

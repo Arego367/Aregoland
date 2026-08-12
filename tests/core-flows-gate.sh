@@ -1355,6 +1355,24 @@ SMOKE_TESTS=(
   #       WebSocket-Riegel entfernt, fetch-Riegel entfernt, unbekannter Grund als
   #       gueltig akzeptiert → je rot, zurueckgedreht → gruen.
   tests/device-lock.smoke.mjs
+  # ENTSPERR-GEHEIMNIS (1061): Der Wert, mit dem ein Geraet wieder aufsperrt
+  #       (Sperrbildschirm, Notknopf, "Geraet entfernt", verstecktes Profil), war
+  #       bis hierher der `eudi_hash` — und der liegt im Klartext beim Server
+  #       (`user_auth`, `eudi_identity_link`). Der Server kannte also den
+  #       Tuer-Oeffner, waehrend die Texte "da kommt niemand rein, auch wir nicht"
+  #       versprachen. Diese Trennung kann still zurueckfallen: ein `||` zuviel in
+  #       `verifyUnlockInput`, und der Anker sperrt wieder mit auf — von aussen
+  #       sieht alles gleich aus, denn beide Wege enden im offenen Konto.
+  #       Die Gegenrichtung ist genauso wichtig: solange ein Bestandsgeraet noch
+  #       kein eigenes Geheimnis hat, MUSS der alte Anker weiter oeffnen, sonst
+  #       sperrt das Update Menschen aus ihrem eigenen Konto aus (harte Bedingung
+  #       aus 1061a). Dazu, dass Abtippen nicht an Gross/klein, Leerzeichen oder
+  #       Bindestrichen scheitert (der Wert wird von Hand abgeschrieben), und dass
+  #       der Nest-Nachweis — gleiche Schreibweise, ganz andere Macht — hier NICHT
+  #       aufsperrt. Gegenproben vor dem Eintragen: Vorrang des eigenen
+  #       Geheimnisses entfernt, Uebergangs-Weg entfernt, Vereinheitlichung beim
+  #       Vergleich entfernt → je rot, zurueckgedreht → gruen.
+  tests/unlock-secret.smoke.mjs
   # NEST-SPEICHERGERAET (1052c): die neun `nest-*`-Pruefungen um `daemon/nest/`
   #       liefen bis hierher in KEINER Phase — 1b sammelt nur `signaling-server/`,
   #       1c nur `daemon/*smoke.mjs` (der Unterordner `nest/` faellt aus dem Glob),
@@ -2291,6 +2309,23 @@ PLAYWRIGHT_TESTS=(
   # Sperr-Bildschirm. Gegenprobe vor dem Eintragen: AppLockSettingsSections auf
   # `return null` ausgebaut -> alle 12 rot.
   tests/app-lock-settings.spec.ts
+  # SICHERHEIT — der Wert, mit dem eine Sperre wieder AUFGEHT (1061). Bis dahin
+  # war das der `eudi_hash`, und den hat der Server im Klartext liegen: die App
+  # versprach "da kommt niemand rein, auch wir nicht", waehrend wir den
+  # Tuer-Oeffner kannten. Diese Trennung ist von aussen unsichtbar — beide Werte
+  # enden im offenen Konto —, darum kann sie still zurueckfallen. Die Spec misst
+  # beide Richtungen an der echten Oberflaeche: der Anker sperrt NICHT mehr auf,
+  # sobald ein Geheimnis da ist, und er sperrt weiter auf, solange keins da ist
+  # (sonst sperrt das Update Bestandsgeraete aus). Dazu die Einrichtung: der
+  # gezeigte Wert wird erst beim Abtippen festgeschrieben — waere er schon beim
+  # Zeigen gesetzt, waere nach einem Abbruch die Tuer gegen einen Wert zu, den
+  # niemand hat. Und die Beschriftung des Feldes, denn wer den falschen Wert
+  # verlangt bekommt, tippt brav das Falsche ab. Ohne WebRTC → ~10 s.
+  #
+  # Gegenproben vor dem Eintragen: Vorrang des eigenen Geheimnisses entfernt,
+  # Uebergangs-Weg entfernt, Einrichtung schreibt schon beim Zeigen fest, Karte
+  # zeigt den Wert schon beim Aufklappen → je rot, zurueckgedreht → gruen.
+  tests/unlock-secret-ui.spec.ts
   # SICHERHEIT — Link-Pruefung: es wird GESAGT, wenn sie nicht schuetzt (1016).
   # Schwester der beiden darueber, und der Grund, warum sie mitkommt: die Seite gibt
   # ein Schutz-Versprechen ab, und der teuerste Bruch ist nicht „Schutz faellt aus",

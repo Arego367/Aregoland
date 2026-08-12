@@ -176,22 +176,27 @@ test.describe('Tage-Sperre — Eskalation greift', () => {
   });
 });
 
-test.describe('Tage-Sperre — Aufsperren per EUDI-Hash', () => {
-  test('richtiger Hash öffnet, falscher nicht', async ({ page }) => {
+test.describe('Tage-Sperre — Aufsperren', () => {
+  // 1061: Der Mount sät keinen eigenen Entsperr-Wert aus — dieses Gerät ist also
+  // ein Bestandsgerät und läuft noch auf dem Übergangs-Weg über den Konto-Anker.
+  // Genau das muss weiter tragen, sonst sperrt das Update Menschen aus. Die
+  // Gegenrichtung (mit eigenem Geheimnis sperrt der Anker NICHT mehr auf) misst
+  // `tests/unlock-secret-ui.spec.ts`.
+  test('richtiger Wert öffnet, falscher nicht', async ({ page }) => {
     await mount(page, 'lockedModal', { eudiEscalation: true, latched: true });
 
     const field = page.locator(`${HOST} input`).first();
     const unlock = page.locator(`${HOST} button`, { hasText: de.settings.accountLockedUnlockBtn });
 
-    // Falscher Hash: Fehlermeldung, Riegel bleibt liegen.
+    // Falscher Wert: Fehlermeldung, Riegel bleibt liegen.
     await field.fill('falscher-hash');
     await unlock.click();
     await expect(page.locator(`${HOST} [role="alert"]`)).toContainText(
-      de.settings.accountLockedHashMismatch,
+      de.settings.unlockMismatch,
     );
-    expect(await latched(page), 'Riegel fiel bei falschem Hash').toBe(true);
+    expect(await latched(page), 'Riegel fiel bei falschem Wert').toBe(true);
 
-    // Richtiger Hash: Riegel weg.
+    // Richtiger Wert: Riegel weg.
     await field.fill('test-eudi-hash-1011c');
     await unlock.click();
     await expect.poll(() => latched(page)).toBe(false);
@@ -297,7 +302,7 @@ test.describe('Tage-Sperre — Einrichtungs-Sperre', () => {
     }
   });
 
-  test('mit FSK 18: erst nach richtig eingetipptem Hash', async ({ page }) => {
+  test('mit FSK 18: erst nach richtig eingetipptem Entsperr-Geheimnis', async ({ page }) => {
     await mount(page, 'settings', { fskLevel: 18, lastContactLock: true });
     await openLastContactCard(page);
     await expect(escalationSwitch(page)).toBeEnabled();
@@ -307,16 +312,20 @@ test.describe('Tage-Sperre — Einrichtungs-Sperre', () => {
       hasText: de.settings.securityLockLastContactEudiSetupTitle,
     });
     await expect(dialog).toBeVisible();
-    // Schritt 1 zeigt den Hash und warnt.
-    await expect(dialog).toContainText(de.settings.securityLockLastContactEudiSetupNotice);
-    await expect(dialog).toContainText('test-eudi-hash-1011c');
-
-    // Schritt 2 zeigt ihn NICHT mehr — sonst wäre das Eintippen keine Aussage.
-    await dialog.getByRole('button', { name: de.settings.securityLockLastContactEudiSetupSaved }).click();
-    await expect(dialog).toContainText(de.settings.securityLockLastContactEudiSetupConfirm);
+    // 1061: Schritt 1 zeigt das Entsperr-Geheimnis — NICHT mehr den Konto-Anker,
+    // den der Server kennt. Es wird hier frisch gewürfelt, also aus dem Dialog
+    // ablesen statt abtippen.
+    await expect(dialog).toContainText(de.settings.unlockSecretSetupNotice);
     await expect(dialog).not.toContainText('test-eudi-hash-1011c');
+    const shown = (await dialog.locator('.font-mono').first().innerText()).trim();
+    expect(shown, 'kein Entsperr-Geheimnis auf dem Schirm').toMatch(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){5}$/);
 
-    // Falscher Hash → Fehler, Schalter bleibt aus.
+    // Schritt 2 zeigt es NICHT mehr — sonst wäre das Eintippen keine Aussage.
+    await dialog.getByRole('button', { name: de.settings.securityLockLastContactEudiSetupSaved }).click();
+    await expect(dialog).toContainText(de.settings.unlockSecretSetupConfirm);
+    await expect(dialog).not.toContainText(shown);
+
+    // Falscher Wert → Fehler, Schalter bleibt aus.
     const proof = dialog.locator('input').first();
     const confirm = dialog.getByRole('button', {
       name: de.settings.securityLockLastContactEudiSetupConfirmBtn,
@@ -324,7 +333,7 @@ test.describe('Tage-Sperre — Einrichtungs-Sperre', () => {
     await proof.fill('daneben');
     await confirm.click();
     await expect(dialog.locator('[role="alert"]')).toContainText(
-      de.settings.accountLockedHashMismatch,
+      de.settings.unlockMismatch,
     );
     expect(
       await page.evaluate(async () => {
@@ -332,9 +341,11 @@ test.describe('Tage-Sperre — Einrichtungs-Sperre', () => {
         return m.readSettings().lastContactEudiEnabled;
       }),
     ).toBe(false);
+    // Und nichts ist festgeschrieben, solange der Nachweis nicht steht.
+    expect(await page.evaluate(() => localStorage.getItem('aregoland_unlock_secret'))).toBeNull();
 
-    // Richtiger Hash → Schalter an, gespeichert.
-    await proof.fill('test-eudi-hash-1011c');
+    // Richtiger Wert → Schalter an, gespeichert.
+    await proof.fill(shown);
     await confirm.click();
     await expect(dialog).toBeHidden();
     await expect(escalationSwitch(page)).toHaveAttribute('aria-checked', 'true');
@@ -346,17 +357,28 @@ test.describe('Tage-Sperre — Einrichtungs-Sperre', () => {
     ).toBe(true);
   });
 
-  test('ohne Hash auf dem Gerät geht der Nachweis gar nicht erst los', async ({ page }) => {
+  test('ohne Konto-Anker geht der Nachweis trotzdem — er hängt nicht mehr daran', async ({ page }) => {
+    // Vorher hing die Einrichtung am `eudi_hash`: fehlte er, blieb der Dialog
+    // stehen und der Schalter unerreichbar. Seit 1061 kommt der Wert nicht mehr
+    // vom Server-Anker, sondern wird hier gewürfelt — ein Gerät ohne Anker kann
+    // die Sperre also einschalten UND hat danach einen echten Entsperr-Wert.
     await mount(page, 'settings', { fskLevel: 18, lastContactLock: true, withEudiHash: false });
     await openLastContactCard(page);
     await escalationSwitch(page).click();
     const dialog = page.locator(DIALOG).filter({
       hasText: de.settings.securityLockLastContactEudiSetupTitle,
     });
-    await expect(dialog).toContainText(de.settings.accountLockedNoHash);
-    await expect(
-      dialog.getByRole('button', { name: de.settings.securityLockLastContactEudiSetupSaved }),
-    ).toBeDisabled();
+    await expect(dialog).toBeVisible();
+    const shown = (await dialog.locator('.font-mono').first().innerText()).trim();
+    expect(shown).toMatch(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){5}$/);
+
+    await dialog.getByRole('button', { name: de.settings.securityLockLastContactEudiSetupSaved }).click();
+    await dialog.locator('input').first().fill(shown);
+    await dialog.getByRole('button', {
+      name: de.settings.securityLockLastContactEudiSetupConfirmBtn,
+    }).click();
+    await expect(dialog).toBeHidden();
+    await expect(escalationSwitch(page)).toHaveAttribute('aria-checked', 'true');
   });
 
   test('einmal an, lässt es sich immer wieder ausschalten — auch unter FSK 18', async ({ page }) => {
@@ -550,7 +572,7 @@ test.describe('Tage-Sperre — EAA', () => {
     expectAccessible(await controls(page, DIALOG), 2);
 
     await dialog.getByRole('button', { name: de.settings.securityLockLastContactEudiSetupSaved }).click();
-    await expect(dialog).toContainText(de.settings.securityLockLastContactEudiSetupConfirm);
+    await expect(dialog).toContainText(de.settings.unlockSecretSetupConfirm);
     // Schritt 2: Feld + „Nochmal zeigen" + „Sperre einschalten".
     expectAccessible(await controls(page, DIALOG), 3);
   });

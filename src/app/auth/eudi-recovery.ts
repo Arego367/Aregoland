@@ -42,6 +42,13 @@
  * Kurzcode-Seal (`short-code-crypto.ts`), nur eigene Domänen.
  */
 
+import {
+  generateReadableSecret,
+  formatReadableSecret,
+  normalizeReadableSecret,
+  isReadableSecret,
+} from "@/app/auth/readable-secret";
+
 // ── Der Nachweis ─────────────────────────────────────────────────────────────
 
 /** Woher der Nachweis kommt. Heute `self` (Selbstauskunft), ab ~2027 `wallet`. */
@@ -81,30 +88,18 @@ export interface EudiRecoveryMaterial {
 }
 
 // ── Selbstauskunft-Nachweis (Testphase) ──────────────────────────────────────
-
-/** Alphabet ohne 0/O/1/I — abschreiben und abtippen ohne Verwechslung (wie die
- *  Kurzcodes in `short-code-crypto.ts` / `nest-pairing.ts`). */
-const PROOF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-/** 24 Zeichen aus 32 Möglichkeiten = 120 Bit Zufall. */
-const PROOF_LENGTH = 24;
-/** Anzeige in Vierer-Gruppen: XXXX-XXXX-XXXX-XXXX-XXXX-XXXX. */
-const PROOF_GROUP = 4;
+//
+// Schreibweise (Alphabet, Länge, Vierer-Gruppen) liegt in `readable-secret.ts`
+// — dieselbe Form nutzt auch das Entsperr-Geheimnis (`unlock-secret.ts`). Nur
+// die Form ist geteilt: die beiden WERTE sind verschieden, und wer den einen
+// kennt, hat damit nicht den anderen.
 
 /**
- * Würfelt einen frischen Selbstauskunft-Nachweis (Testphase). Gleichverteilt über
- * das Alphabet — kein Modulo-Bias (der würde die ersten Zeichen bevorzugen).
+ * Würfelt einen frischen Selbstauskunft-Nachweis (Testphase). 120 Bit Zufall,
+ * gleichverteilt über das abtippbare Alphabet.
  */
 export function generateSelfEudiProofValue(): string {
-  const max = 256 - (256 % PROOF_ALPHABET.length);
-  let out = "";
-  while (out.length < PROOF_LENGTH) {
-    const buf = crypto.getRandomValues(new Uint8Array(PROOF_LENGTH));
-    for (let i = 0; i < buf.length && out.length < PROOF_LENGTH; i++) {
-      if (buf[i] >= max) continue; // Rest-Bereich verwerfen statt verzerren
-      out += PROOF_ALPHABET[buf[i] % PROOF_ALPHABET.length];
-    }
-  }
-  return out;
+  return generateReadableSecret();
 }
 
 /**
@@ -114,10 +109,7 @@ export function generateSelfEudiProofValue(): string {
  */
 export function formatEudiProofValue(value: string, source: EudiProofSource = "self"): string {
   if (source !== "self") return value;
-  const clean = value.replace(/[\s-]/g, "").toUpperCase();
-  const groups: string[] = [];
-  for (let i = 0; i < clean.length; i += PROOF_GROUP) groups.push(clean.slice(i, i + PROOF_GROUP));
-  return groups.join("-");
+  return formatReadableSecret(value);
 }
 
 /**
@@ -128,15 +120,13 @@ export function formatEudiProofValue(value: string, source: EudiProofSource = "s
  *               (nur Rand-Leerzeichen weg) — Groß/klein kann dort bedeutsam sein.
  */
 export function normalizeEudiProofValue(value: string, source: EudiProofSource): string {
-  const trimmed = (value ?? "").trim();
-  if (source === "wallet") return trimmed;
-  return trimmed.toUpperCase().replace(/[\s-]/g, "");
+  if (source === "wallet") return (value ?? "").trim();
+  return normalizeReadableSecret(value);
 }
 
 /** Sieht der getippte Wert wie ein Selbstauskunft-Nachweis aus? (Form-Test, kein Beweis) */
 export function isSelfEudiProofValue(raw: string): boolean {
-  const norm = normalizeEudiProofValue(raw, "self");
-  return norm.length === PROOF_LENGTH && [...norm].every((c) => PROOF_ALPHABET.includes(c));
+  return isReadableSecret(raw);
 }
 
 // ── Lokale Ablage des eigenen Nachweises ─────────────────────────────────────

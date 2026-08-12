@@ -35,6 +35,7 @@ import {
   type ProfileMeta,
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
+import { verifyUnlockInput, isUnlockOnLegacyAnchor } from "@/app/auth/unlock-secret";
 import { loadFsk } from "@/app/auth/fsk";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
@@ -82,7 +83,15 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
   const [unhideEudiInput, setUnhideEudiInput] = useState("");
   const [unhideError, setUnhideError] = useState<string | null>(null);
 
+  // Der Anker bleibt, was er war: er identifiziert das Konto beim Abspalten
+  // (`createSeparatedProfile`). Aufgesperrt wird damit nur noch übergangsweise.
   const eudi = getEudiHash();
+  const unlockOnLegacyAnchor = isUnlockOnLegacyAnchor();
+  // Das Feld muss sagen, WELCHER Wert gemeint ist — sonst tippt der Mensch den
+  // falschen.
+  const unlockField = unlockOnLegacyAnchor
+    ? t('settings.profilesEudiPlaceholder')
+    : t('settings.unlockSecretLabel');
   const ownIdentity = loadIdentity();
   // 585aj (Aras): Ein abgespaltenes Profil darf nur ab FSK 18 angelegt werden —
   // generell, nicht nur für Kind-Konten. Darunter ist der „Neues Profil"-Knopf
@@ -150,19 +159,22 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
       return;
     }
     // Verstecken: keine Bestätigung — der Nutzer kann es jederzeit zurücknehmen,
-    // solange er den EUDI-Hash kennt.
+    // solange er sein Entsperr-Geheimnis kennt (1061).
     setProfileHidden(p.id, true);
     refresh();
   };
 
+  // 1061: gegen das Entsperr-Geheimnis, nicht mehr gegen den Server-Anker. Auf
+  // einem Gerät ohne eigenes Geheimnis öffnet der Anker übergangsweise weiter —
+  // das steckt in `verifyUnlockInput`, hier ist nichts zu unterscheiden.
   const handleConfirmUnhide = () => {
     if (!unhideTarget) return;
-    if (!eudi) {
+    if (unlockOnLegacyAnchor && !eudi) {
       setUnhideError(t('settings.profilesErrNoEudi'));
       return;
     }
-    if (unhideEudiInput.trim() !== eudi) {
-      setUnhideError(t('settings.profilesErrEudiMismatch'));
+    if (!verifyUnlockInput(unhideEudiInput)) {
+      setUnhideError(t('settings.unlockMismatch'));
       return;
     }
     setProfileHidden(unhideTarget.id, false);
@@ -341,9 +353,9 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
             <TextField
               value={unhideEudiInput}
               onChange={(v) => { setUnhideEudiInput(v); setUnhideError(null); }}
-              placeholder={t('settings.profilesEudiPlaceholder')}
+              placeholder={unlockField}
               autoFocus
-              ariaLabel={t('settings.profilesEudiPlaceholder')}
+              ariaLabel={unlockField}
               error={unhideError ?? undefined}
               size="sm"
               className="mb-3"

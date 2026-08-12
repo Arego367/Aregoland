@@ -1,6 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Lock, ShieldCheck } from "lucide-react";
+import {
+  UNLOCK_SECRET_EVENT,
+  verifyUnlockInput,
+  isUnlockOnLegacyAnchor,
+} from "@/app/auth/unlock-secret";
 import { getEudiHash } from "@/app/auth/identity";
 import { unlockLastContactByEudi } from "@/app/auth/security-lock";
 import { clearDeviceLock } from "@/app/auth/device-lock";
@@ -13,12 +18,17 @@ import LockEmergencyPanel, {
 } from "./LockEmergencyPanel";
 
 /**
- * Aufsperren per EUDI-Hash (Aufgabe 1070 Sub f; 585ah: Trigger neu in
- * SecuritySettingsTab → „Gerät jetzt sperren").
+ * Aufsperren mit dem Entsperr-Geheimnis (Aufgabe 1070 Sub f; 585ah: Trigger neu
+ * in SecuritySettingsTab → „Gerät jetzt sperren"; 1061: nicht mehr der
+ * eudi_hash).
  *
- * Blockiert die ganze App, bis der Nutzer seinen EUDI-Hash lokal bestätigt. Der
- * Vergleich passiert clientseitig gegen `getEudiHash()` — der Hash wird NICHT an
- * den Server gesendet, und es gibt keine Fern-Sperre und kein Fern-Löschen.
+ * Blockiert die ganze App, bis der Nutzer den Wert eingibt. Geprüft wird über
+ * `verifyUnlockInput()` — gegen das Entsperr-Geheimnis, das der Server nie zu
+ * sehen bekommt (`auth/unlock-secret.ts`). Nichts wird gesendet, es gibt keine
+ * Fern-Sperre und kein Fern-Löschen. Auf einem Gerät, auf dem noch nie eine
+ * Sperre eingeschaltet wurde, liegt noch kein Geheimnis; dort öffnet der alte
+ * Anker (`eudi_hash`) weiter, damit sich niemand aussperrt — der Hinweis-Text
+ * sagt dann auch genau das.
  *
  * Drei Sperren nutzen denselben Weg (1011c, 1029) — deshalb die `variant`:
  *  • `self` (Vorgabe) — der Notknopf „Gerät jetzt sperren", ausgelöst über das
@@ -118,14 +128,31 @@ export default function AccountLockedModal({
             hint: t('settings.accountLockedHint'),
           };
 
+  // 1061: Womit dieses Gerät aufsperrt. Regelfall ist das Entsperr-Geheimnis;
+  // ein Gerät, auf dem noch nie eine Sperre eingeschaltet wurde, hat noch keins
+  // und öffnet übergangsweise mit dem alten Anker. Das Feld muss sagen, WELCHER
+  // der beiden Werte gemeint ist — sonst tippt der Mensch den falschen.
+  const [legacyOnly, setLegacyOnly] = useState(() => isUnlockOnLegacyAnchor());
+  // Ein eigenes Gerät kann das Geheimnis abgleichen, WÄHREND dieser Bildschirm
+  // steht (bei der Selbst- und der Tage-Sperre läuft das Netz weiter). Ohne das
+  // hier bliebe die Beschriftung auf dem alten Wert stehen, während die Prüfung
+  // schon den neuen verlangt — der Mensch tippt dann brav das Falsche ab.
+  useEffect(() => {
+    const sync = () => setLegacyOnly(isUnlockOnLegacyAnchor());
+    window.addEventListener(UNLOCK_SECRET_EVENT, sync);
+    return () => window.removeEventListener(UNLOCK_SECRET_EVENT, sync);
+  }, []);
+  const fieldLabel = legacyOnly
+    ? t('settings.accountLockedHashLabel')
+    : t('settings.unlockSecretLabel');
+
   const tryUnlock = () => {
-    const stored = getEudiHash();
-    if (!stored) {
+    if (legacyOnly && !getEudiHash()) {
       setError(t('settings.accountLockedNoHash'));
       return;
     }
-    if (input.trim() !== stored) {
-      setError(t('settings.accountLockedHashMismatch'));
+    if (!verifyUnlockInput(input)) {
+      setError(t('settings.unlockMismatch'));
       return;
     }
     if (variant === "stale-contact") unlockLastContactByEudi();
@@ -175,10 +202,10 @@ export default function AccountLockedModal({
               über `aria-describedby` am Feld und trägt neben der Gefahr-Rolle ein
               Warn-Zeichen, weil Farbe allein die Bedeutung nie trägt (0.3). */}
           <TextField
-            ariaLabel={t('settings.accountLockedHashLabel')}
+            ariaLabel={fieldLabel}
             value={input}
             onChange={(v) => { setInput(v); setError(null); }}
-            placeholder={t('settings.accountLockedHashLabel')}
+            placeholder={fieldLabel}
             error={error ?? undefined}
             charwise
             autoFocus

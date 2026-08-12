@@ -48,8 +48,13 @@ const de = JSON.parse(
  * sonst prüfte der Test bei jeder Text-Änderung an der falschen Stelle rot.
  *
  * Die Reihenfolge selbst ist die Aussage der Aufgabe: erst das Gerätenahe
- * (Biometrie, PIN, Untätigkeit), dann die Verbindungs-Sperren, dann die
- * Selbst-Sperre, und ganz unten die Link-Schalter — anderes Thema.
+ * (Biometrie, PIN, Untätigkeit), dann die Verbindungs-Sperren, dann das
+ * Entsperr-Geheimnis und die Selbst-Sperre, und ganz unten die Link-Schalter —
+ * anderes Thema.
+ *
+ * Das Entsperr-Geheimnis (1061) steht VOR der Selbst-Sperre, weil es ihre
+ * Voraussetzung ist: es ist der Wert, mit dem eine Sperre wieder aufgeht. Wer
+ * keinen hat und keinen kennt, soll nichts zusperren.
  */
 const EXPECTED_ORDER = [
   de.appLock.settingsBioTitle,
@@ -57,6 +62,7 @@ const EXPECTED_ORDER = [
   de.appLock.settingsAutoTitle,
   de.settings.securityLockOfflineTitle,
   de.settings.securityLockLastContactTitle,
+  de.settings.unlockSecretTitle,
   de.settings.selfLockTitle,
   de.settings.allowLinksTitle,
   de.settings.linkSafetyTitle,

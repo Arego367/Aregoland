@@ -5,6 +5,9 @@ import {
   AlertCircle,
   Clock,
   Lock,
+  KeyRound,
+  Eye,
+  EyeOff,
   Link as LinkIcon,
   ShieldCheck,
   Download,
@@ -36,7 +39,13 @@ import TextField from "../TextField";
 import { setSelfLock } from "../AccountLockedModal";
 import { AppLockSettingsSections } from "./AppLockTab";
 import { hasTauriAndroidShell } from "@/app/lib/native/bridge";
-import { getEudiHash } from "@/app/auth/identity";
+import {
+  UNLOCK_SECRET_EVENT,
+  formatUnlockSecret,
+  generateUnlockSecret,
+  getUnlockSecret,
+  setUnlockSecret,
+} from "@/app/auth/unlock-secret";
 import { loadFsk } from "@/app/auth/fsk";
 import {
   getSecurityLockSettings,
@@ -132,62 +141,90 @@ export default function SecuritySettingsTab({
 
   // ── Eskalation der Tage-Sperre (1011c) ──────────────────────────────────────
   // Wer sie einschaltet, will, dass die Sperre NICHT mehr von selbst aufgeht —
-  // sie verlangt dann den EUDI-Hash. Das ist der einzige Schalter der Seite, mit
+  // sie verlangt dann das Entsperr-Geheimnis. Das ist der einzige Schalter der
+  // Seite, mit
   // dem man sich dauerhaft aussperren kann. Er hat darum zwei Bedingungen:
   //
   //  1. FSK 18 (Aras' Entscheidung, Schritt D). Ein Kind hat keine Daten, für
   //     die sich das Risiko lohnt, nie wieder ins eigene Konto zu kommen.
   //     Übergangsregel, solange EUDI noch nicht wirklich verfügbar ist.
-  //  2. Nachgewiesener Hash-Besitz — der Nutzer tippt den Hash einmal von Hand
-  //     ein (Dialog unten). Die bloße Anwesenheits-Prüfung `getEudiHash() !== null`
-  //     schützt NIEMANDEN: die App würfelt den Hash bei jedem neuen Konto selbst,
-  //     jedes Konto hat also einen, und fast keiner hat ihn abgeschrieben.
+  //  2. Nachgewiesener Besitz des Entsperr-Geheimnisses — der Nutzer tippt es
+  //     einmal von Hand ein (Dialog unten). Die bloße Anwesenheits-Prüfung
+  //     „ein Wert liegt da" schützt NIEMANDEN: die App legt ihn selbst an, jedes
+  //     Konto hat also einen, und fast keiner hat ihn abgeschrieben.
   //
   // Bereits eingeschaltet lässt sich der Schalter IMMER wieder ausschalten, auch
   // unter FSK 18 — gesperrt ist nur das Einschalten. Sonst wäre ein späterer
   // FSK-Wechsel eine Falle, aus der man nicht mehr herauskommt.
   const [fskLevel, setFskLevel] = useState<number>(() => loadFsk()?.level ?? 0);
   const eudiEscalationAllowed = fskLevel >= 18;
-  const [eudiSetupOpen, setEudiSetupOpen] = useState(false);
-  // Zwei Schritte: erst den Hash ZEIGEN (Gelegenheit, ihn wegzuschreiben), dann
-  // abfragen — beim Abfragen steht er NICHT mehr auf dem Schirm. Abschreiben und
-  // gleich wieder ablesen wäre kein Nachweis, sondern eine Formalie.
-  const [eudiSetupStep, setEudiSetupStep] = useState<"show" | "confirm">("show");
-  const [eudiInput, setEudiInput] = useState("");
-  const [eudiError, setEudiError] = useState<string | null>(null);
-  const storedEudiHash = getEudiHash();
+
+  // ── Entsperr-Geheimnis (1061) ───────────────────────────────────────────────
+  // Der Wert, gegen den dieses Gerät aufsperrt — und den der Server nie zu sehen
+  // bekommt. Früher stand hier der `eudi_hash`; der liegt im Klartext beim
+  // Server und taugte darum nie als Tür-Öffner.
+  //
+  // Der Einrichtungs-Dialog hält den Wert bis zum Abtippen NUR im
+  // Komponenten-Zustand (`secretDraft`) und schreibt ihn erst beim Bestätigen
+  // fest. Wer abbricht, lässt nichts zurück: das Gerät bleibt auf dem
+  // Übergangs-Weg, statt gegen einen Wert verriegelt zu sein, den keiner hat.
+  const [secretSetup, setSecretSetup] = useState<null | "escalation" | "card">(null);
+  // Zwei Schritte: erst ZEIGEN (Gelegenheit, ihn wegzuschreiben), dann abfragen —
+  // beim Abfragen steht er NICHT mehr auf dem Schirm. Abschreiben und gleich
+  // wieder ablesen wäre kein Nachweis, sondern eine Formalie.
+  const [secretSetupStep, setSecretSetupStep] = useState<"show" | "confirm">("show");
+  const [secretDraft, setSecretDraft] = useState<string | null>(null);
+  const [secretInput, setSecretInput] = useState("");
+  const [secretError, setSecretError] = useState<string | null>(null);
+  // Anzeige in der Karte — erst auf Knopfdruck, nicht schon beim Aufklappen
+  // (Schulter-Mitleser). Wie beim Nest-Nachweis in `NestSection`.
+  const [secretRevealed, setSecretRevealed] = useState(false);
+  const [ownSecret, setOwnSecret] = useState<string | null>(() => getUnlockSecret());
+  // Ein eigenes Gerät kann das Geheimnis abgleichen, während diese Seite offen
+  // steht — dann muss hier der neue Wert stehen, nicht der überholte.
+  useEffect(() => {
+    const sync = () => setOwnSecret(getUnlockSecret());
+    window.addEventListener(UNLOCK_SECRET_EVENT, sync);
+    return () => window.removeEventListener(UNLOCK_SECRET_EVENT, sync);
+  }, []);
+
+  /** Einrichtung öffnen: bestehenden Wert zeigen, sonst einen Vorschlag würfeln. */
+  const openSecretSetup = (purpose: "escalation" | "card", fresh = false) => {
+    setSecretDraft((!fresh && getUnlockSecret()) || generateUnlockSecret());
+    setSecretInput("");
+    setSecretError(null);
+    setSecretSetupStep("show");
+    setSecretSetup(purpose);
+  };
+
+  const closeSecretSetup = () => {
+    setSecretSetup(null);
+    setSecretDraft(null);
+    setSecretInput("");
+    setSecretError(null);
+  };
+
+  const confirmSecretSetup = () => {
+    if (!secretDraft) return;
+    // Vergleich rein lokal gegen den Vorschlag auf dem Schirm — hier ist noch
+    // nichts festgeschrieben, `verifyUnlockInput` wäre also die falsche Frage.
+    if (formatUnlockSecret(secretInput) !== formatUnlockSecret(secretDraft)) {
+      setSecretError(t('settings.unlockMismatch'));
+      return;
+    }
+    const purpose = secretSetup;
+    setUnlockSecret(secretDraft);
+    setOwnSecret(getUnlockSecret());
+    closeSecretSetup();
+    if (purpose === "escalation") update({ ...settings, lastContactEudiEnabled: true });
+  };
 
   const toggleLastContactEudi = (next: boolean) => {
     if (!next) {
       update({ ...settings, lastContactEudiEnabled: false });
       return;
     }
-    setEudiInput("");
-    setEudiError(null);
-    setEudiSetupStep("show");
-    setEudiSetupOpen(true);
-  };
-
-  const confirmLastContactEudi = () => {
-    const stored = getEudiHash();
-    if (!stored) {
-      setEudiError(t('settings.accountLockedNoHash'));
-      return;
-    }
-    // Vergleich rein lokal — wie im AccountLockedModal. Nichts geht an den Server.
-    if (eudiInput.trim() !== stored) {
-      setEudiError(t('settings.accountLockedHashMismatch'));
-      return;
-    }
-    update({ ...settings, lastContactEudiEnabled: true });
-    setEudiSetupOpen(false);
-    setEudiInput("");
-  };
-
-  const closeEudiSetup = () => {
-    setEudiSetupOpen(false);
-    setEudiInput("");
-    setEudiError(null);
+    openSecretSetup("escalation");
   };
 
   // „Links erlauben" (838). Standard AUS für alle. Ein FSK-0/6-Kind (mit Verwalter)
@@ -289,11 +326,26 @@ export default function SecuritySettingsTab({
   };
 
   // Manueller Selbst-Lock (585ah): sperrt diese Identität sofort auf diesem
-  // Gerät. Reaktivierung nur über lokale EUDI-Hash-Eingabe (AccountLockedModal).
+  // Gerät. Aufgesperrt wird nur mit dem Entsperr-Geheimnis (AccountLockedModal).
   // Nach dem Setzen des Flags lädt die App neu — der Boot liest `isSelfLocked()`
   // und blendet das Sperr-Modal über alles.
+  //
+  // 1061: Der Bestätigungs-Dialog ZEIGT den Wert, mit dem hier gleich wieder
+  // aufgesperrt wird — vorher stand nur „du brauchst deinen EUDI-Hash" da, und
+  // wo der zu finden ist, sagte niemand. Kein Abtipp-Zwang: das ist der
+  // Notknopf, wer ihn drückt hat es eilig, und nachschlagen kann man den Wert
+  // jederzeit in der Karte darüber. Festgeschrieben wird er erst beim
+  // Bestätigen — wer abbricht, lässt nichts zurück.
   const [lockConfirmOpen, setLockConfirmOpen] = useState(false);
+  const [lockSecret, setLockSecret] = useState<string | null>(null);
+
+  const openSelfLockConfirm = () => {
+    setLockSecret(getUnlockSecret() ?? generateUnlockSecret());
+    setLockConfirmOpen(true);
+  };
+
   const confirmSelfLock = () => {
+    if (lockSecret) setUnlockSecret(lockSecret);
     setSelfLock();
     window.location.reload();
   };
@@ -427,6 +479,80 @@ export default function SecuritySettingsTab({
             </div>
           </CollapsibleSection>
 
+          {/* Entsperr-Geheimnis (1061) — der Wert, mit dem jede Sperre dieser
+              Seite wieder aufgeht. Er steht VOR den Sperren, weil er ihre
+              Voraussetzung ist: wer keinen hat und keinen kennt, soll nichts
+              zusperren. Anbieten, nicht erzwingen (P4) — die Karte legt einen
+              an, zeigt ihn und vergibt ihn neu, sie drängt zu nichts. */}
+          <CollapsibleSection
+            variant="card"
+            title={t('settings.unlockSecretTitle')}
+            leading={<SectionTile icon={KeyRound} tone="violet" />}
+            isOpen={openSection === "unlockSecret"}
+            onToggle={() => { toggleSection("unlockSecret"); setSecretRevealed(false); }}
+          >
+            <div className="p-3 space-y-3">
+              <p className="text-xs text-fg-muted">
+                {t('settings.unlockSecretDesc')}
+              </p>
+              {ownSecret ? (
+                <>
+                  <SettingsCard padding="none">
+                    <ActionRow
+                      icon={secretRevealed
+                        ? <EyeOff size={16} aria-hidden="true" />
+                        : <Eye size={16} aria-hidden="true" />}
+                      iconTone="accent"
+                      title={t('settings.unlockSecretShowRow')}
+                      subtitle={t('settings.unlockSecretShowRowDesc')}
+                      actionLabel={secretRevealed
+                        ? t('settings.unlockSecretHideBtn')
+                        : t('settings.unlockSecretShowBtn')}
+                      actionAriaLabel={secretRevealed
+                        ? t('settings.unlockSecretHideBtn')
+                        : t('settings.unlockSecretShowBtn')}
+                      actionVariant="secondary"
+                      onAction={() => setSecretRevealed(v => !v)}
+                    />
+                  </SettingsCard>
+                  {secretRevealed && (
+                    <p className="text-sm text-fg font-mono break-all bg-surface-2 rounded-xl p-3 text-center tracking-wider">
+                      {formatUnlockSecret(ownSecret)}
+                    </p>
+                  )}
+                  <SettingsCard padding="none">
+                    <ActionRow
+                      icon={<RefreshCw size={16} aria-hidden="true" />}
+                      title={t('settings.unlockSecretRenewRow')}
+                      subtitle={t('settings.unlockSecretRenewRowDesc')}
+                      actionLabel={t('settings.unlockSecretRenewBtn')}
+                      actionAriaLabel={t('settings.unlockSecretRenewBtn')}
+                      actionVariant="secondary"
+                      onAction={() => openSecretSetup("card", true)}
+                    />
+                  </SettingsCard>
+                </>
+              ) : (
+                <>
+                  <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                    {t('settings.unlockSecretMissingNotice')}
+                  </NoticeBox>
+                  <SettingsCard padding="none">
+                    <ActionRow
+                      icon={<KeyRound size={16} aria-hidden="true" />}
+                      iconTone="accent"
+                      title={t('settings.unlockSecretCreateRow')}
+                      subtitle={t('settings.unlockSecretCreateRowDesc')}
+                      actionLabel={t('settings.unlockSecretCreateBtn')}
+                      actionAriaLabel={t('settings.unlockSecretCreateBtn')}
+                      onAction={() => openSecretSetup("card")}
+                    />
+                  </SettingsCard>
+                </>
+              )}
+            </div>
+          </CollapsibleSection>
+
           {/* Manueller Notknopf — dieses Gerät jetzt sperren (585ah). */}
           <CollapsibleSection
             variant="card"
@@ -451,7 +577,7 @@ export default function SecuritySettingsTab({
                   actionLabel={t('settings.selfLockBtn')}
                   actionAriaLabel={t('settings.selfLockBtn')}
                   actionVariant="danger"
-                  onAction={() => setLockConfirmOpen(true)}
+                  onAction={openSelfLockConfirm}
                 />
               </SettingsCard>
             </div>
@@ -621,47 +747,42 @@ export default function SecuritySettingsTab({
         </div>
       </div>
 
-      {/* Einrichtungs-Sperre der Eskalation (1011c) — zwei Schritte.
-          Schritt 1 zeigt den Hash: wer ihn nie gesehen hat, bekommt hier die
+      {/* Einrichtung des Entsperr-Geheimnisses (1011c, 1061) — zwei Schritte.
+          Schritt 1 zeigt den Wert: wer ihn nie gesehen hat, bekommt hier die
           Gelegenheit, ihn wegzuschreiben. Schritt 2 fragt ihn ab, OHNE ihn noch
           anzuzeigen — abschreiben und im selben Atemzug wieder ablesen wäre kein
-          Nachweis. Der Vergleich läuft rein lokal (wie im AccountLockedModal);
-          nichts davon geht an einen Server. */}
-      <CenteredDialog open={eudiSetupOpen} onClose={closeEudiSetup} size="sm">
+          Nachweis. Alles rein lokal; der Wert geht nirgendwohin. */}
+      <CenteredDialog open={secretSetup !== null} onClose={closeSecretSetup} size="sm">
         <DialogTitle className="text-lg font-bold mb-1">
-          {t('settings.securityLockLastContactEudiSetupTitle')}
+          {secretSetup === "escalation"
+            ? t('settings.securityLockLastContactEudiSetupTitle')
+            : t('settings.unlockSecretSetupTitle')}
         </DialogTitle>
         <DialogDescription className="text-sm text-fg-muted mb-4">
-          {t('settings.securityLockLastContactEudiSetupBody')}
+          {secretSetup === "escalation"
+            ? t('settings.securityLockLastContactEudiSetupBody')
+            : t('settings.unlockSecretSetupBody')}
         </DialogDescription>
 
         <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
-          {t('settings.securityLockLastContactEudiSetupNotice')}
+          {t('settings.unlockSecretSetupNotice')}
         </NoticeBox>
 
-        {eudiSetupStep === "show" ? (
+        {secretSetupStep === "show" ? (
           <div className="mt-3 space-y-3">
-            {storedEudiHash ? (
-              <>
-                <p className="text-xs text-fg-muted">
-                  {t('settings.securityLockLastContactEudiSetupShow')}
-                </p>
-                <p className="text-xs text-fg font-mono break-all bg-surface-2 rounded-xl p-3">
-                  {storedEudiHash}
-                </p>
-              </>
-            ) : (
-              <NoticeBox tone="danger" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                {t('settings.accountLockedNoHash')}
-              </NoticeBox>
-            )}
+            <p className="text-xs text-fg-muted">
+              {t('settings.unlockSecretSetupShow')}
+            </p>
+            <p className="text-sm text-fg font-mono break-all bg-surface-2 rounded-xl p-3 text-center tracking-wider">
+              {formatUnlockSecret(secretDraft ?? "")}
+            </p>
             <div className="flex gap-2">
-              <Button variant="secondary" onClick={closeEudiSetup} className="flex-1">
+              <Button variant="secondary" onClick={closeSecretSetup} className="flex-1">
                 {t('common.cancel')}
               </Button>
               <Button
-                onClick={() => setEudiSetupStep("confirm")}
-                disabled={!storedEudiHash}
+                onClick={() => setSecretSetupStep("confirm")}
+                disabled={!secretDraft}
                 className="flex-1"
               >
                 {t('settings.securityLockLastContactEudiSetupSaved')}
@@ -671,31 +792,33 @@ export default function SecuritySettingsTab({
         ) : (
           <div className="mt-3 space-y-3">
             <p className="text-xs text-fg-muted">
-              {t('settings.securityLockLastContactEudiSetupConfirm')}
+              {t('settings.unlockSecretSetupConfirm')}
             </p>
             <TextField
-              id="securityLastContactEudiProof"
-              label={t('settings.accountLockedHashLabel')}
-              value={eudiInput}
-              onChange={(v) => { setEudiInput(v); setEudiError(null); }}
-              error={eudiError ?? undefined}
+              id="unlockSecretProof"
+              label={t('settings.unlockSecretLabel')}
+              value={secretInput}
+              onChange={(v) => { setSecretInput(v); setSecretError(null); }}
+              error={secretError ?? undefined}
               charwise
               autoFocus
             />
             <div className="flex gap-2">
               <Button
                 variant="secondary"
-                onClick={() => { setEudiSetupStep("show"); setEudiError(null); }}
+                onClick={() => { setSecretSetupStep("show"); setSecretError(null); }}
                 className="flex-1"
               >
                 {t('settings.securityLockLastContactEudiSetupBack')}
               </Button>
               <Button
-                onClick={confirmLastContactEudi}
-                disabled={!eudiInput.trim()}
+                onClick={confirmSecretSetup}
+                disabled={!secretInput.trim()}
                 className="flex-1"
               >
-                {t('settings.securityLockLastContactEudiSetupConfirmBtn')}
+                {secretSetup === "escalation"
+                  ? t('settings.securityLockLastContactEudiSetupConfirmBtn')
+                  : t('settings.unlockSecretSetupConfirmBtn')}
               </Button>
             </div>
           </div>
@@ -711,9 +834,17 @@ export default function SecuritySettingsTab({
         <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
           {t('settings.selfLockConfirmTitle')}
         </AlertDialogTitle>
-        <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-6">
+        <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-4">
           {t('settings.selfLockConfirmDesc')}
         </AlertDialogDescription>
+        {/* 1061: Der Wert steht hier, BEVOR zugesperrt wird — danach ist die
+            Einstellungs-Seite ja weg. */}
+        <p className="text-xs text-fg-muted text-center mb-2">
+          {t('settings.selfLockConfirmSecretIntro')}
+        </p>
+        <p className="text-sm text-fg font-mono break-all bg-surface-2 rounded-xl p-3 text-center tracking-wider mb-6">
+          {formatUnlockSecret(lockSecret ?? "")}
+        </p>
         <div className="flex flex-col gap-2">
           <Button variant="danger" onClick={confirmSelfLock} block>
             {t('settings.selfLockConfirmBtn')}

@@ -230,10 +230,11 @@ export function clearLastContactLatch(): void {
 }
 
 /**
- * Der Nutzer hat sich am eingerasteten Riegel mit seinem EUDI-Hash ausgewiesen.
+ * Der Nutzer hat sich am eingerasteten Riegel ausgewiesen.
  *
- * Der Vergleich selbst läuft im `AccountLockedModal` — rein lokal gegen
- * `getEudiHash()`, nichts geht an den Server. Hier wird nur das Ergebnis
+ * Der Vergleich selbst läuft im `AccountLockedModal` — rein lokal über
+ * `verifyUnlockInput()` gegen das Entsperr-Geheimnis (1061: nicht mehr gegen den
+ * Konto-Anker `eudi_hash`, den der Server kennt). Hier wird nur das Ergebnis
  * verbucht: Riegel weg UND ein frischer Kontakt-Stempel. Der Stempel muss sein,
  * sonst wäre der letzte Kontakt weiterhin zu alt und die Sperre rastete beim
  * nächsten Tick sofort wieder ein — der Nachweis wäre wirkungslos.
