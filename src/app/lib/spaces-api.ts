@@ -1475,6 +1475,21 @@ export async function submitSpaceUrlRequest(data: {
 }
 
 /**
+ * Hat der Text die Form einer E-Mail-Adresse? Geprüft wird nur die FORM:
+ * genau ein @, keine Leerzeichen, rechts davon ein Punkt mit etwas dahinter.
+ *
+ * Bewusst freizügig — Umlaute und Apostroph sind in echten Adressen normal
+ * (`info@münchen.de`, `o'neill@…`), und ob eine Adresse ernst gemeint ist,
+ * kann niemand am Text sehen. Diese Prüfung steht bewusst so auch im
+ * Signaling-Server (`/space-protection-request`): laufen die beiden
+ * auseinander, sperrt die eine Seite, was die andere durchlässt — und der
+ * Gründer bekommt eine Absage, die er sich nicht erklären kann (1103p).
+ */
+export function isEmailShaped(value: string): boolean {
+  return /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/u.test(value.trim());
+}
+
+/**
  * Reicht einen Schutz-Schalter-Antrag ein (6.49). Der Server legt das
  * Forgejo-Issue an — nicht die App: nur der Server hat das Bot-Token. Vorher
  * versuchte der Browser das selbst, mit einem Token, das es nie gab; dabei ist
@@ -1493,7 +1508,7 @@ export async function submitSpaceProtectionRequest(data: {
   al_id?: string;
   version?: string;
   platform?: string;
-}): Promise<{ ok: true; issue_number: number | null; html_url: string | null } | { ok: false; error: string }> {
+}): Promise<{ ok: true; issue_number: number | null; html_url: string | null } | { ok: false; error: string; fields?: string[] }> {
   try {
     const res = await fetch(`${BASE}/space-protection-request`, {
       method: 'POST',
@@ -1501,7 +1516,14 @@ export async function submitSpaceProtectionRequest(data: {
       body: JSON.stringify(data),
     });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}` };
+    if (!res.ok) {
+      // 1103p: Grund UND betroffenes Feld durchreichen — die App soll sagen
+      // können, woran es lag, statt nur „hat nicht geklappt".
+      const fields: string[] = Array.isArray(json.fields)
+        ? json.fields
+        : typeof json.field === 'string' ? [json.field] : [];
+      return { ok: false, error: json.error || `http_${res.status}`, fields };
+    }
     return { ok: true, issue_number: json.issue_number ?? null, html_url: json.html_url ?? null };
   } catch {
     return { ok: false, error: 'network_error' };

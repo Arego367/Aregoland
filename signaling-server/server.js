@@ -14541,27 +14541,53 @@ const server = createServer(async (req, res) => {
         justification, space_name, website, al_id, version, platform,
       } = payload;
 
-      if (!space_id || !gruender_id || !field || !target_value || !institution || !email || !justification) {
+      // 1103p: Jede Absage sagt, WELCHES Feld sie meint. Vorher kam nur
+      // `missing_fields` ohne Feld, die App machte daraus ein blankes „Fehler",
+      // und der Gründer musste raten (Aras: „wenn wir sagen es geht nicht,
+      // bitte auch den grund nennen"). Leerzeichen zählen als leer — sonst
+      // erfüllt ein Feld mit einem Leerschlag die Prüfung und der Antrag geht
+      // mit leerer Begründung raus.
+      const fehlt = (v) => typeof v !== 'string' ? !v : v.trim() === '';
+      const fehlendeFelder = Object.entries({
+        space_id, gruender_id, field, target_value, institution, email, justification,
+      }).filter(([, v]) => fehlt(v)).map(([k]) => k);
+      if (fehlendeFelder.length) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'missing_fields' }));
+        res.end(JSON.stringify({ error: 'missing_fields', fields: fehlendeFelder }));
         return;
       }
 
       // Schalter + Zielwert gegen die Allowlist. Beide gehen in die Betreffzeile
-      // des Issues — dort darf nichts frei Getipptes landen.
+      // des Issues — dort darf nichts frei Getipptes landen. Getrennte Codes,
+      // damit die App sagen kann, welches der beiden nicht passt.
       const fieldKey = String(field);
       const targetKey = String(target_value);
-      if (!Object.prototype.hasOwnProperty.call(PROTECTION_FIELD_TARGETS, fieldKey) ||
-          !PROTECTION_FIELD_TARGETS[fieldKey].has(targetKey)) {
+      if (!Object.prototype.hasOwnProperty.call(PROTECTION_FIELD_TARGETS, fieldKey)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_field' }));
+        res.end(JSON.stringify({ error: 'invalid_field', field: 'field' }));
+        return;
+      }
+      if (!PROTECTION_FIELD_TARGETS[fieldKey].has(targetKey)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_target', field: 'target_value' }));
         return;
       }
 
+      // E-Mail-Form. Geprüft wird die FORM, nicht die Ernsthaftigkeit — ob eine
+      // Adresse echt benutzt wird, sieht der Server ohnehin nicht, und
+      // „a@a.de" ist formal gültig.
+      //
+      // 1103p: Die frühere Fassung ließ nur ASCII zu und wies damit gültige
+      // Adressen ab — `info@münchen.de` oder `jörg@…` sind im deutschen Raum
+      // normal, und ein Apostroph (`o'neill@…`) ist ebenfalls erlaubt. Jetzt
+      // gilt nur noch: genau ein @, keine Leerzeichen, und rechts davon ein
+      // Punkt mit etwas dahinter. Die App prüft dieselbe Form schon im Feld
+      // (`isEmailShaped` in `spaces-api.ts`) — beide müssen zusammenpassen,
+      // sonst sperrt die eine Seite, was die andere durchlässt.
       const emailStr = String(email).trim();
-      if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(emailStr)) {
+      if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/u.test(emailStr)) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_email' }));
+        res.end(JSON.stringify({ error: 'invalid_email', field: 'email' }));
         return;
       }
 

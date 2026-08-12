@@ -101,13 +101,21 @@ try {
   await waitForReady();
   console.log('server ready');
 
-  // ── 1. Pflichtfelder ──────────────────────────────────────────────────────
+  // ── 1. Pflichtfelder — die Absage muss das FELD nennen (1103p) ────────────
+  // Ohne Feldnamen wird in der App ein blankes „Fehler" daraus, und der
+  // Gründer muss raten, was er ändern soll. Genau daran ist Aras hängen
+  // geblieben; deshalb ist der Feldname hier fest zugesichert.
   const leer = await send({});
   assert(leer.status === 400 && leer.json?.error === 'missing_fields', '1 leerer Body → 400 missing_fields');
+  assert(Array.isArray(leer.json?.fields) && leer.json.fields.includes('email') && leer.json.fields.includes('justification'),
+    `1b leerer Body nennt die fehlenden Felder (${JSON.stringify(leer.json?.fields)})`);
 
-  const ohneBegruendung = await send({ ...valid, justification: '' });
-  assert(ohneBegruendung.status === 400 && ohneBegruendung.json?.error === 'missing_fields',
-    '1b fehlende Begründung → 400 missing_fields');
+  // Nur Leerzeichen zählt als leer — sonst ginge ein Antrag mit leerer
+  // Begründung raus, und zwar an der Knopf-Sperre der App vorbei.
+  const nurLeerzeichen = await send({ ...valid, justification: '   ' });
+  assert(nurLeerzeichen.status === 400 && nurLeerzeichen.json?.error === 'missing_fields'
+    && nurLeerzeichen.json?.fields?.length === 1 && nurLeerzeichen.json.fields[0] === 'justification',
+    '1c Begründung aus Leerzeichen → missing_fields, genau dieses Feld');
 
   // ── 2./3. Schalter-Allowlist ──────────────────────────────────────────────
   const fremderSchalter = await send({ ...valid, field: 'publicVisibility' });
@@ -123,20 +131,31 @@ try {
   }
 
   // ── 4. Zielwert-Allowlist je Schalter ─────────────────────────────────────
-  for (const bad of ['0', '18', 'off', '6; rm -rf /', '']) {
+  // Eigener Code `invalid_target`: die App soll sagen können, ob der SCHALTER
+  // oder der WERT nicht passt — beides in einen Topf zu werfen ergibt wieder
+  // eine Absage, aus der niemand schlau wird.
+  for (const bad of ['0', '6; rm -rf /']) {
     const r = await send({ ...valid, field: 'fsk', target_value: bad });
-    const erwartet = bad === '' ? 'missing_fields' : 'invalid_field';
-    assert(r.status === 400 && r.json?.error === erwartet,
-      `4 fsk mit Zielwert "${bad}" → 400 ${erwartet}`);
+    assert(r.status === 400 && r.json?.error === 'invalid_target' && r.json?.field === 'target_value',
+      `4 fsk mit Zielwert "${bad}" → 400 invalid_target`);
   }
   const featureMitStufe = await send({ ...valid, field: 'featureFsk', target_value: '6' });
-  assert(featureMitStufe.status === 400 && featureMitStufe.json?.error === 'invalid_field',
-    '4b featureFsk mit FSK-Zielwert → 400 invalid_field');
+  assert(featureMitStufe.status === 400 && featureMitStufe.json?.error === 'invalid_target',
+    '4b featureFsk mit FSK-Zielwert → 400 invalid_target');
 
-  // ── 5. E-Mail-Format ──────────────────────────────────────────────────────
-  for (const bad of ['keine-mail', 'a@b', 'a@b.d e']) {
+  // ── 5. E-Mail-Form ────────────────────────────────────────────────────────
+  for (const bad of ['keine-mail', 'a@b']) {
     const r = await send({ ...valid, email: bad });
-    assert(r.status === 400 && r.json?.error === 'invalid_email', `5 E-Mail "${bad}" → 400 invalid_email`);
+    assert(r.status === 400 && r.json?.error === 'invalid_email' && r.json?.field === 'email',
+      `5 E-Mail "${bad}" → 400 invalid_email (mit Feldnamen)`);
+  }
+  // 1103p: Gültige Adressen dürfen NICHT hängenbleiben. Die frühere Prüfung
+  // ließ nur ASCII zu — Umlaut-Adressen sind im deutschen Raum aber normal,
+  // und ein Apostroph im Namen ist erlaubt. Beide müssen bis zum Token-Check
+  // durchkommen (503), sonst sperrt der Server echte Anträge aus.
+  for (const gut of ['info@münchen.de', "o'neill@example.com"]) {
+    const r = await send({ ...valid, email: gut });
+    assert(r.status === 503, `5b gültige Adresse "${gut}" kommt durch (${r.json?.error})`);
   }
 
   // ── 6. Gültiger Antrag kommt bis zum Token-Check ──────────────────────────

@@ -59,7 +59,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -5867,6 +5867,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // gleichem Namen machen die namensbasierte Rechte-Zuordnung
   // (member.role = cr.name) mehrdeutig. Liefert einen i18n-Fehlertext
   // oder null, wenn der Name ok ist (leerer Name = null, Button ist eh aus).
+  // 1103p: Formfehler der Antrags-E-Mail, direkt am Feld (Muster wie
+  // `roleNameError` darunter). Solange nichts getippt ist: kein Fehler —
+  // dass das Feld ausgefüllt sein MUSS, sagt schon der gesperrte Knopf.
+  const fskAntragEmailError = (() => {
+    const trimmed = fskAntragEmail.trim();
+    if (!trimmed) return null;
+    return isEmailShaped(trimmed) ? null : t('spaces.protectionEmailInvalid');
+  })();
+
   const roleNameError = (() => {
     const trimmed = newRoleName.trim();
     if (!trimmed) return null;
@@ -12132,6 +12141,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   inputMode="email"
                                   autoComplete="email"
                                   size="sm"
+                                  // 1103p: Formfehler direkt AM Feld sagen, nicht erst als
+                                  // Absage nach dem Absenden — sonst muss der Gründer raten,
+                                  // welches der Felder gemeint ist. Erst ab dem ersten
+                                  // Tippen, damit das leere Formular nicht sofort rot ist.
+                                  error={fskAntragEmailError ?? undefined}
                                 />
                                 <TextField
                                   form="multiline"
@@ -12144,7 +12158,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 />
 
                                 <Button
-                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !protectionJustification.trim() || fskAntragSubmitting}
+                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !!fskAntragEmailError || !protectionJustification.trim() || fskAntragSubmitting}
                                   block
                                   onClick={async () => {
                                     // 1266: Generisches Issue-Schema. `field` ist der Schutz-Schalter,
@@ -12178,10 +12192,36 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       if (result.ok) {
                                         setFskAntragSent(true);
                                         onShowToast?.(t('spaces.fskApplicationSentToast'));
-                                      } else if (result.error === 'rate_limited') {
-                                        onShowToast?.(t('spaces.protectionRequestRateLimited'), 'warning');
                                       } else {
-                                        onShowToast?.(t('spaces.protectionRequestFailed'), 'warning');
+                                        // 1103p: Jede Absage nennt den Grund. Vorher fielen alle
+                                        // Fälle außer der Bremse in EINEN Satz („konnte nicht
+                                        // gesendet werden"), und der Gründer musste raten, was
+                                        // er ändern soll — Aras hat daraufhin die E-Mail
+                                        // geändert, ohne zu wissen, ob sie überhaupt schuld war.
+                                        // Getrennt wird auch: liegt es an einer Eingabe (dann
+                                        // sagen wir welche) oder an uns (dann sagen wir das).
+                                        const feldNamen: Record<string, string> = {
+                                          institution: t('spaces.fskInstitution'),
+                                          email: t('spaces.fskEmail'),
+                                          justification: t('spaces.protectionJustification'),
+                                        };
+                                        const genannt = (result.fields ?? [])
+                                          .map(f => feldNamen[f])
+                                          .filter(Boolean)
+                                          .join(', ');
+                                        const meldung =
+                                          result.error === 'rate_limited' ? t('spaces.protectionRequestRateLimited') :
+                                          result.error === 'invalid_email' ? t('spaces.protectionEmailInvalid') :
+                                          result.error === 'missing_fields' && genannt ? t('spaces.protectionRequestMissing', { fields: genannt }) :
+                                          result.error === 'network_error' ? t('spaces.protectionRequestNoConnection') :
+                                          result.error === 'invalid_field' || result.error === 'invalid_target'
+                                            ? t('spaces.protectionRequestInvalidTarget')
+                                            // Rest sind Server-/Forgejo-Störungen: nicht seine
+                                            // Schuld, also auch nicht nach einer Änderung an den
+                                            // Feldern verlangen. Der Code steht dabei, damit ein
+                                            // Screenshot uns weiterhilft.
+                                            : t('spaces.protectionRequestServerProblem', { code: result.error });
+                                        onShowToast?.(meldung, 'warning');
                                       }
                                     } finally {
                                       setFskAntragSubmitting(false);
