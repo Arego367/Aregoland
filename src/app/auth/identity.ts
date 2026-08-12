@@ -1507,17 +1507,61 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
  * invertiert (wählt die Haupt-Cluster-Geräte an und weckt sie nutzlos).
  * Leere Liste = Registry nicht erreichbar (wie bei `listLinkedDevices`).
  *
- * Fehlt der EIGENE Eintrag in der Liste (Registry-Inkonsistenz, sollte nicht
- * vorkommen), greift bewusst der Haupt-Cluster-Fallback — degradiert auf das
- * alte Verhalten statt gar keine Peers zu liefern. Kein Gegen-Check über die
- * lokalen Profil-Metadaten (profiles.ts), das ergäbe einen Import-Zyklus.
+ * Fehlt der EIGENE Eintrag in der Liste, greift bewusst der Haupt-Cluster-
+ * Fallback — degradiert auf das alte Verhalten statt gar keine Peers zu liefern.
+ * Kein Gegen-Check über die lokalen Profil-Metadaten (profiles.ts), das ergäbe
+ * einen Import-Zyklus. Wer die Antwort als MASSSTAB benutzt (etwas wegwerfen,
+ * eine Leitung abbauen, Vertrauen gewähren), nimmt {@link readOwnClusterDevices}
+ * und prüft `self` — diese Kurzform sagt nicht, ob die Antwort überhaupt von
+ * diesem Gerät handelt.
  */
 export async function listOwnClusterDevices(): Promise<LinkedDevice[]> {
+  return (await readOwnClusterDevices()).devices;
+}
+
+/**
+ * Stand des EIGENEN Eintrags in einer Registry-Antwort (1131a):
+ *  - `listed`     — eigenes Gerät steht in der Antwort; sie handelt von diesem
+ *                   Konto-Cluster und taugt als Maßstab.
+ *  - `missing`    — es kam eine Antwort, das eigene Gerät fehlt darin.
+ *  - `unanswered` — keine brauchbare Antwort (Registry nicht erreichbar, leere
+ *                   Liste, kein EUDI-Hash, keine lokale Identität).
+ */
+export type OwnRegistryEntryState = 'listed' | 'missing' | 'unanswered';
+
+export interface OwnClusterSnapshot {
+  /** Geräte des eigenen Profil-Clusters (wie {@link listOwnClusterDevices}). */
+  devices: LinkedDevice[];
+  self: OwnRegistryEntryState;
+}
+
+/**
+ * Wie {@link listOwnClusterDevices}, sagt zusätzlich, ob das EIGENE Gerät in der
+ * Antwort steht.
+ *
+ * **Eine Antwort, in der das eigene Gerät fehlt, ist keine Wahrheit über die
+ * eigenen Geschwister** (1131a). Entweder ist sie kaputt (Replikations-Verzug),
+ * oder sie handelt gar nicht mehr von diesem Gerät (aus der Registry entfernt,
+ * Hash anderweitig belegt) — in beiden Fällen taugt sie nicht als Maßstab, um
+ * eine lokal aufgebaute Liste zu verkleinern oder Vertrauen zu gewähren. Genauso
+ * eine ausgebliebene Antwort: keine Antwort ist ein Nein (S10), kein Freibrief
+ * zum Wegwerfen. Wer die Antwort nur ANSEHEN will (Geräte-Liste im Bildschirm),
+ * nimmt weiter `listLinkedDevices` — die zeigt den rohen Server-Stand.
+ *
+ * Gleiche Vorsicht wie `reconcileOwnPlacements` (device-keep-mode) und
+ * `isConfirmedMirrorDevice` (940, media-mirror-reduce): fehlt der eigene
+ * Eintrag, passiert nichts.
+ */
+export async function readOwnClusterDevices(): Promise<OwnClusterSnapshot> {
   const linked = await listLinkedDevices();
   const self = loadIdentity()?.deviceId;
-  const own = self ? linked.find(d => d.deviceId === self) : undefined;
-  if (own?.isSeparated) return [own];
-  return linked.filter(d => !d.isSeparated);
+  // Leere Antwort ist von „Registry nicht erreichbar" nicht unterscheidbar
+  // (listLinkedDevices liefert bei Netzfehler und bei non-ok ebenfalls []).
+  if (!linked.length || !self) return { devices: [], self: 'unanswered' };
+  const own = linked.find(d => d.deviceId === self);
+  if (!own) return { devices: linked.filter(d => !d.isSeparated), self: 'missing' };
+  if (own.isSeparated) return { devices: [own], self: 'listed' };
+  return { devices: linked.filter(d => !d.isSeparated), self: 'listed' };
 }
 
 export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice[]> {

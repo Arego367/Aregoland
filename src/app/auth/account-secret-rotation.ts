@@ -115,16 +115,19 @@ async function restartDeviceSync(): Promise<void> {
 }
 
 /** Registry-Prüfung „gehört Gerät X noch zum Konto?" — gedrosselt gecacht.
- *  Registry nicht erreichbar / leer → Zweifel → `false` (keine Übernahme). */
+ *  Registry nicht erreichbar / leer → Zweifel → `false` (keine Übernahme).
+ *  1131a: Fehlt das EIGENE Gerät in der Antwort, handelt sie nicht (mehr) von
+ *  diesem Konto-Cluster — auch das ist Zweifel und darf niemandem bescheinigen,
+ *  dass er noch dazugehört. Der nächste Durchlauf (60 s) versucht es erneut. */
 let clusterCache: { at: number; ids: Set<string> } | null = null;
 async function isStillLinked(deviceId: string): Promise<boolean> {
   const now = Date.now();
   if (!clusterCache || now - clusterCache.at > 60_000) {
     try {
-      const { listOwnClusterDevices } = await import("@/app/auth/identity");
-      const list = await listOwnClusterDevices();
-      if (!list.length) return false;
-      clusterCache = { at: now, ids: new Set(list.map((d) => d.deviceId)) };
+      const { readOwnClusterDevices } = await import("@/app/auth/identity");
+      const { devices, self: ownEntry } = await readOwnClusterDevices();
+      if (ownEntry !== 'listed') return false;
+      clusterCache = { at: now, ids: new Set(devices.map((d) => d.deviceId)) };
     } catch {
       return false;
     }

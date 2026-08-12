@@ -1,0 +1,165 @@
+// Aufgabe 1131a — „Eine Registry-Antwort, in der das eigene Gerät fehlt, ist keine
+// Wahrheit über die eigenen Geschwister."
+//
+// Hintergrund: Wird ein Gerät per `POST /identity/unlink` aus der Registry genommen,
+// fragt es weiter mit seinem lokalen `eudi_hash` ab und bekommt eine Antwort, in der
+// es selbst nicht steht. Wer diese Antwort als Maßstab nimmt, wirft die ECHTEN
+// Geschwister-Geräte weg (Peer-Liste des Geräte-Abgleichs, Nest-Leitungen, Roster) —
+// der Abgleich zwischen den eigenen Geräten endet still. Genauso eine ausgebliebene
+// Antwort: keine Antwort ist ein Nein (S10), kein Freibrief zum Wegwerfen.
+//
+// Geprüft wird:
+//   1. `readOwnClusterDevices` (src/app/auth/identity.ts) — der Stand des EIGENEN
+//      Eintrags: listed / missing / unanswered, über alle Antwort-Formen.
+//   2. Ein echter Wegwerf-Ort (`pruneUnlinked` in account-devices.ts, über
+//      `initAccountDevices`): wirft NICHT weg bei `missing`/`unanswered` — und
+//      wirft weiterhin weg bei `listed` (634a/744 bleibt wirksam).
+//
+// Läuft als:  npx tsx tests/own-cluster-registry.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.addEventListener ??= () => {};
+globalThis.removeEventListener ??= () => {};
+globalThis.dispatchEvent ??= () => true;
+
+let failed = 0;
+const ok = (cond, msg) => {
+  if (cond) console.log("OK", msg);
+  else { console.error("X ", msg); failed++; }
+};
+
+// ── Registry-Antwort stellbar machen ─────────────────────────────────────────
+// `null` = Netzfehler (fetch wirft), `false` = non-ok-Antwort.
+let answer = [];
+globalThis.fetch = async (url) => {
+  if (String(url).includes("/identity/list")) {
+    if (answer === null) throw new Error("offline");
+    if (answer === false) return { ok: false, status: 500, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ linked_identities: answer }) };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+};
+
+const row = (device_id, extra = {}) => ({
+  device_id,
+  is_separated: false,
+  device_name: device_id,
+  created_at: "2026-01-01T00:00:00.000Z",
+  last_seen_at: "2026-01-01T00:00:00.000Z",
+  ...extra,
+});
+
+const SELF = "aaaaaaaaaaaaaaaaaaaaaaaa";
+const SIBLING = "bbbbbbbbbbbbbbbbbbbbbbbb";
+const FOREIGN = "cccccccccccccccccccccccc";
+
+const setIdentity = (deviceId) => {
+  if (!deviceId) { store.delete("aregoland_identity"); return; }
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId, publicKeyJwk: { kty: "EC", crv: "P-256", x: "x", y: "y" },
+    keyType: "jwk", displayName: "Test", createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+};
+
+setIdentity(SELF);
+store.set("aregoland_eudi_hash", "hash-1131");
+
+const identity = await import("../src/app/auth/identity.ts");
+const { readOwnClusterDevices } = identity;
+
+// Vorbedingung: der Hash muss ankommen, sonst prüft der Rest nichts.
+answer = [row(SELF), row(SIBLING)];
+ok((await readOwnClusterDevices()).devices.length === 2, "Aufbau: Registry wird überhaupt abgefragt");
+
+// ── 1. Eigenes Gerät steht drin → die Antwort taugt als Maßstab ──────────────
+answer = [row(SELF), row(SIBLING)];
+let snap = await readOwnClusterDevices();
+ok(snap.self === "listed", "eigenes Gerät in der Antwort → listed");
+ok(snap.devices.map((d) => d.deviceId).sort().join() === [SELF, SIBLING].sort().join(),
+  "listed: Haupt-Cluster = alle nicht-abgespaltenen Geräte");
+
+// Abgespaltenes eigenes Profil (2.7.3, 683a): Cluster = nur das eigene Gerät.
+answer = [row(SELF, { is_separated: true }), row(SIBLING)];
+snap = await readOwnClusterDevices();
+ok(snap.self === "listed", "abgespaltenes eigenes Gerät steht drin → listed");
+ok(snap.devices.length === 1 && snap.devices[0].deviceId === SELF,
+  "abgespalten: Cluster ist nur das eigene Gerät (683a unverändert)");
+
+// ── 2. Eigenes Gerät fehlt → missing ────────────────────────────────────────
+answer = [row(SIBLING)];
+snap = await readOwnClusterDevices();
+ok(snap.self === "missing", "entferntes Gerät: Antwort ohne eigenen Eintrag → missing");
+
+answer = [row(FOREIGN)];
+snap = await readOwnClusterDevices();
+ok(snap.self === "missing", "Antwort über einen FREMDEN Cluster → missing");
+
+// ── 3. Keine brauchbare Antwort → unanswered ────────────────────────────────
+answer = [];
+ok((await readOwnClusterDevices()).self === "unanswered", "leere Antwort → unanswered");
+answer = false;
+ok((await readOwnClusterDevices()).self === "unanswered", "non-ok-Antwort → unanswered");
+answer = null;
+ok((await readOwnClusterDevices()).self === "unanswered", "Netzfehler → unanswered");
+
+answer = [row(SELF), row(SIBLING)];
+setIdentity(null);
+ok((await readOwnClusterDevices()).self === "unanswered", "ohne lokale Identität → unanswered (kein Urteil)");
+setIdentity(SELF);
+
+// Kurzform bleibt abwärtskompatibel: liefert weiter nur die Liste.
+ok(Array.isArray(await identity.listOwnClusterDevices()), "listOwnClusterDevices liefert weiter eine Liste");
+
+// ── 4. Echter Wegwerf-Ort: pruneUnlinked (account-devices.ts) ────────────────
+const devices = await import("../src/app/lib/account-devices.ts");
+
+const seedRoster = () => store.set("aregoland_account_devices", JSON.stringify({
+  [SELF]: { deviceId: SELF, publicKeyJwk: {}, isMain: true, updatedAt: "2026-01-01T00:00:00.000Z" },
+  [SIBLING]: { deviceId: SIBLING, publicKeyJwk: {}, isMain: false, updatedAt: "2026-01-01T00:00:00.000Z" },
+}));
+const rosterIds = () => devices.getAccountRoster().map((d) => d.deviceId).sort().join();
+// pruneUnlinked ist privat und läuft asynchron in initAccountDevices an; einmal
+// verdrahtet bleibt es verdrahtet, darum je Fall frisch importieren.
+const runPrune = async () => {
+  const fresh = await import(`../src/app/lib/account-devices.ts?case=${Math.random()}`);
+  fresh.initAccountDevices();
+  await new Promise((r) => setTimeout(r, 50));
+};
+
+// Der schädliche Fall ist eine Antwort über einen FREMDEN Cluster: eigenes Gerät
+// entfernt UND der Hash trägt inzwischen andere Geräte (1108a, Konto-Übernahme).
+// Ohne den Riegel steht kein Geschwister mehr in `allowed` → es fliegt raus.
+seedRoster();
+answer = [row(FOREIGN)];
+await runPrune();
+ok(rosterIds() === [SELF, SIBLING].sort().join(),
+  "missing: Geschwister bleiben im Roster (kein stiller Rauswurf der eigenen Geräte)");
+
+// Reines Entfernen dieses Geräts (Geschwister unverändert) darf ebenfalls nichts ändern.
+seedRoster();
+answer = [row(SIBLING)];
+await runPrune();
+ok(rosterIds() === [SELF, SIBLING].sort().join(), "missing: einfaches Entfernen ändert den Roster nicht");
+
+seedRoster();
+answer = null; // Funkloch
+await runPrune();
+ok(rosterIds() === [SELF, SIBLING].sort().join(), "unanswered: keine Antwort verkleinert nichts (S10)");
+
+seedRoster();
+answer = [row(SELF)]; // Geschwister wirklich entfernt, eigenes Gerät steht drin
+await runPrune();
+ok(rosterIds() === SELF, "listed: echtes Entfernen wirkt weiterhin (634a/744 bleibt)");
+
+console.log(failed ? `\n${failed} Fehler` : "\nalles grün");
+process.exit(failed ? 1 : 0);

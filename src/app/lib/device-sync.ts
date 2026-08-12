@@ -38,7 +38,7 @@
  * (es reist nur über die E2E-Geräte-Kopplung).
  */
 
-import { loadIdentity, getEudiHash, getSigningKey, listOwnClusterDevices, type UserIdentity } from "@/app/auth/identity";
+import { loadIdentity, getEudiHash, getSigningKey, readOwnClusterDevices, type UserIdentity } from "@/app/auth/identity";
 import { ensureAccountSecret, getPrevAccountSecret } from "@/app/auth/account-secret";
 import { handleRotationFrame, nudgeRotationDelivery } from "@/app/auth/account-secret-rotation";
 import { showAppToast } from "@/app/lib/app-toast";
@@ -773,24 +773,37 @@ class DeviceSyncManager {
    * bewusst nicht mit. Best-effort; ohne Netz greift weiter das P2P-Lernen.
    *
    * Cluster-relativ (683a): Peers = Geräte des EIGENEN Profil-Clusters
-   * (listOwnClusterDevices) — ein abgespaltenes Profil wählt so nie die
+   * (readOwnClusterDevices) — ein abgespaltenes Profil wählt so nie die
    * Haupt-Cluster-Geräte an (kein nutzloser Weckruf-/Signaling-Verkehr) und
    * dampft dabei alte Haupt-Cluster-Einträge aus der Zeit vor der Abspaltung
    * aus knownDevices ein.
+   *
+   * 1131a: Als MASSSTAB zählt die Antwort nur, wenn das eigene Gerät darin steht
+   * (`self === "listed"`). Fehlt es, handelt die Antwort nicht (mehr) von diesem
+   * Gerät — dann bleibt die Peer-Liste stehen, wie sie ist.
    */
   private async seedKnownDevices(): Promise<void> {
     this.lastSeedAt = Date.now();
     try {
-      const linked = await listOwnClusterDevices();
+      const { devices: linked, self: ownEntry } = await readOwnClusterDevices();
       // 634a: knownDevices auf die AKTUELL verknüpften Cluster-Geräte
       // eindampfen — sonst sammeln sich über Monate Test-/Alt-Geräte an (rememberDevice
       // entfernt nie, die localStorage-Liste wuchs unbegrenzt). Jeder wakeOwnDevices-
       // Schub fächerte dann auf ein Dutzend TOTE Ziele auf und sprengte das Server-
       // Rate-Limit (5/min pro Sender auf /push/sync-wakeup) im ersten Schub → Dauer-429,
       // sodass auch das echte Schwester-Gerät nicht mehr zuverlässig geweckt wurde (genau
-      // Aras' „ich musste die Verbindung manuell wiederherstellen"). Nur eindampfen, wenn
-      // die Registry erreichbar war (linked nicht leer) — sonst nichts wegwerfen.
-      if (linked.length) {
+      // Aras' „ich musste die Verbindung manuell wiederherstellen").
+      //
+      // 1131a: Eindampfen NUR gegen eine Antwort, in der das eigene Gerät steht.
+      // `unanswered` = Registry nicht erreichbar/leer (bisher schon: nichts wegwerfen).
+      // `missing` = es kam eine Liste, das eigene Gerät fehlt darin — dieses Gerät ist
+      // aus der Registry gefallen (`/identity/unlink`) oder die Antwort handelt von
+      // einem anderen Cluster. Sie als Maßstab zu nehmen hieße: das ausgesperrte Gerät
+      // wirft ausgerechnet seine ECHTEN Geschwister als Ziele weg und sperrt sie über
+      // `clusterAllow` auch fürs Neu-Lernen aus — der Abgleich zwischen den eigenen
+      // Geräten endete still. Hier wird nichts behauptet und nichts angezeigt (das ist
+      // die Aufgabe des Hinweises), hier wird nur eine untaugliche Quelle nicht benutzt.
+      if (ownEntry === "listed") {
         const allowed = new Set(linked.map((d) => d.deviceId));
         // 744: Die Registry ist autoritativ, welche Geräte zum Konto-Cluster
         // gehören → als Ziel-Filter für rememberDevice merken (verhindert, dass

@@ -37,7 +37,7 @@
  * Im Browser bleibt der Transport schlafend.
  */
 
-import { getEudiHash, loadIdentity, listOwnClusterDevices } from "@/app/auth/identity";
+import { getEudiHash, loadIdentity, listOwnClusterDevices, readOwnClusterDevices } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
@@ -291,9 +291,16 @@ class NestByteTransport {
     try {
       // Cluster-relativ (683a): nur Geräte des eigenen Profil-Clusters — ein
       // abgespaltenes Profil wählt nicht die Paar-Räume des Haupt-Clusters an.
-      const linked = await listOwnClusterDevices();
-      const peers = linked.map((d) => d.deviceId);
-      await this.mesh.setPeers(peers);
+      const { devices, self: ownEntry } = await readOwnClusterDevices();
+      // 1131a: Nur eine Antwort, in der das eigene Gerät steht, darf die Peer-Menge
+      // setzen — `setPeers` baut weggefallene Leitungen ab. Ohne diesen Riegel riss
+      // jeder Registry-Ausfall (leere Antwort im 60-s-Takt) alle Nest-Leitungen ab,
+      // und ein aus der Registry entferntes Gerät hätte die Antwort über einen
+      // FREMDEN Cluster auf die eigenen Geschwister angewandt. Keine Antwort
+      // verkleinert nichts (S10) — die Leitungen bleiben, das nächste Intervall
+      // versucht es erneut.
+      if (ownEntry !== "listed") return;
+      await this.mesh.setPeers(devices.map((d) => d.deviceId));
     } catch { /* best-effort — ohne Netz greift das nächste Intervall */ }
   }
 

@@ -1374,6 +1374,23 @@ SMOKE_TESTS=(
   # Riegel raus -> 1 rot; peerProfile-Signaturpruefung raus -> 1 rot;
   # Empfaenger-Filter raus -> 1 rot; LWW beim Fremd-Namen raus -> 1 rot.
   tests/device-profile.smoke.mjs
+  # KONTO-GERAETE (1131a) — eine Registry-Antwort, in der das EIGENE Geraet fehlt,
+  # ist keine Wahrheit ueber die eigenen Geschwister. Wird ein Geraet per
+  # `/identity/unlink` aus der Registry genommen, fragt es weiter mit seinem lokalen
+  # eudi_hash ab und bekommt eine Liste ohne sich selbst. Wer die als Massstab nimmt,
+  # verkleinert damit lokal aufgebaute Listen: die Peer-Liste des Geraete-Abgleichs
+  # (device-sync), die Nest-Leitungen (setPeers baut Weggefallene ab) und den
+  # Konto-Roster. Beschreibt die Antwort einen FREMDEN Cluster (1108a,
+  # Konto-Uebernahme; Hash anderweitig belegt), fliegen die echten Geschwister raus
+  # und `clusterAllow` sperrt sie auch fuers Neu-Lernen — der Abgleich zwischen den
+  # eigenen Geraeten endet still. Genauso eine ausgebliebene Antwort: keine Antwort
+  # ist ein Nein (S10). Der Test faehrt das ECHTE `readOwnClusterDevices` ueber alle
+  # Antwort-Formen und einen ECHTEN Wegwerf-Ort (`pruneUnlinked` in
+  # account-devices.ts) — inklusive der Gegenrichtung: ein echtes Entfernen wirkt
+  # weiterhin (634a/744 bleibt). Gegenproben vor dem Eintragen: Riegel in
+  # pruneUnlinked auf die alte Laengen-Pruefung zurueckgedreht -> 1 rot;
+  # missing-Erkennung in readOwnClusterDevices auf `listed` gedreht -> 3 rot.
+  tests/own-cluster-registry.smoke.mjs
   # EIN KIND, MEHRERE GERAETE (941F) — `loadLinkedChildren()` liefert eine Zeile
   # pro GERAET. Wer daraus eine KINDER-Liste zeichnet, macht aus einem Kind mit
   # zwei Geraeten zwei Kinder, beide mit derselben AL-ID (die gehoert der Person,

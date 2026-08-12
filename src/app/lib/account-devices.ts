@@ -24,7 +24,7 @@
  */
 
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
-import { loadIdentity, listOwnClusterDevices, setOwnDeviceName } from "@/app/auth/identity";
+import { loadIdentity, readOwnClusterDevices, setOwnDeviceName } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import {
   detectOwnDeviceFacts,
@@ -357,12 +357,16 @@ function stripEmpty(profile: DeviceProfile): DeviceProfile {
 
 /** Verwirft Listen-Einträge, die unter dem EUDI-Hash nicht mehr verknüpft sind. */
 async function pruneUnlinked(): Promise<void> {
-  let linked;
+  let snapshot;
   // Cluster-relativ (683a): nur der eigene Profil-Cluster zählt — ein
   // abgespaltenes Profil behält nicht die Haupt-Cluster-Geräte in der Liste.
-  try { linked = await listOwnClusterDevices(); } catch { return; }
-  if (!linked.length) return; // Server nicht erreichbar → nichts wegwerfen
-  const allowed = new Set(linked.map((d) => d.deviceId));
+  try { snapshot = await readOwnClusterDevices(); } catch { return; }
+  // 1131a: Nur eine Antwort, in der das EIGENE Gerät steht, taugt als Maßstab.
+  // `unanswered` = Server nicht erreichbar (nichts wegwerfen, S10); `missing` =
+  // die Antwort handelt nicht von diesem Gerät — sie darf seine Geschwister
+  // nicht aus dem Roster streichen.
+  if (snapshot.self !== 'listed') return;
+  const allowed = new Set(snapshot.devices.map((d) => d.deviceId));
   const self = loadIdentity()?.deviceId;
   if (self) allowed.add(self); // sich selbst nie verwerfen
   const map = loadRoster();

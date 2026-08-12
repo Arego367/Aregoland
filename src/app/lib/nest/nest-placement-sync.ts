@@ -20,7 +20,7 @@
 
 import { getDeviceSync, type DeviceSyncEvent } from "@/app/lib/device-sync";
 import { registerSyncPot, syncUpsert, setPotEmitFilter } from "@/app/lib/sync-engine";
-import { loadIdentity, listOwnClusterDevices } from "@/app/auth/identity";
+import { loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import {
   type NestArea,
@@ -189,15 +189,19 @@ function mergeRecord(record: NestDevicePlacement): boolean {
 
 /** Verwirft Wahl-Einträge von Geräten, die nicht mehr verknüpft sind. */
 async function pruneUnlinked(): Promise<void> {
-  let linked;
+  let snapshot;
   // Cluster-relativ (683a): nur der eigene Profil-Cluster zählt.
   try {
-    linked = await listOwnClusterDevices();
+    snapshot = await readOwnClusterDevices();
   } catch {
     return;
   }
-  if (!linked.length) return; // Server nicht erreichbar → nichts wegwerfen
-  const allowed = new Set(linked.map((d) => d.deviceId));
+  // 1131a: Nur eine Antwort, in der das EIGENE Gerät steht, taugt als Maßstab.
+  // `unanswered` = Server nicht erreichbar (nichts wegwerfen, S10); `missing` =
+  // die Antwort handelt nicht von diesem Gerät — sie darf die Nest-Wahl seiner
+  // Geschwister nicht löschen.
+  if (snapshot.self !== 'listed') return;
+  const allowed = new Set(snapshot.devices.map((d) => d.deviceId));
   const self = ownDeviceId();
   if (self) allowed.add(self);
   const map = loadMap();
