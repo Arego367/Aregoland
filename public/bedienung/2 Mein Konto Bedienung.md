@@ -90,7 +90,7 @@ Die FSK-Stufen:
 
 Eine einmal erreichte Stufe wird dir nicht wieder weggenommen.
 
-**Was auf der Seite „FSK Verifizierung" sonst noch steht** (Einstellungen → KONTO): die Karte **„Konto-Anker"** mit dem Knopf **„EUDI Hash generieren"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, und daran hängt die Wiederherstellung. Er sperrt **keine** Sperre mehr auf — dafür gibt es das **Entsperr-Geheimnis** (siehe „Schalter gegen Geräteverlust"). Die App würfelt ihn selbst; du gibst nichts ein. Einmal erzeugt, verschwindet der Knopf.
+**Was auf der Seite „FSK Verifizierung" sonst noch steht** (Einstellungen → KONTO): die Karte **„Konto-Anker"** mit dem Knopf **„EUDI Hash generieren"**. Das ist **keine** Altersbestätigung, sondern der **Treffpunkt deines Kontos** — daran erkennen sich deine eigenen Geräte beim Koppeln, und daran hängt die Wiederherstellung. Er sperrt **keine** Sperre mehr auf — dafür gibt es das **Entsperr-Geheimnis** (eigenes Kapitel weiter unten). Die App würfelt ihn selbst; du gibst nichts ein. Einmal erzeugt, verschwindet der Knopf.
 
 **Und EUDI?** Die **EUDI-Wallet** (EU Digital Identity Wallet — die offizielle digitale Identitäts-App der EU) ist der Weg, auf dem die Alters-Prüfung später automatisch läuft: du beweist „ich bin über 12/16/18", ohne deinen echten Namen preiszugeben. EUDI ersetzt **nicht** deine AL-ID — du bleibst pseudonym. Solange es die Wallets noch nicht gibt, prüfen wir von Hand, wie oben beschrieben.
 
@@ -335,7 +335,7 @@ Zwei Dinge dazu, nach denen oft gefragt wird:
 
 Zwischen der Zeit-Sperre und dem Notknopf steht auf derselben Seite die Karte **„Entsperr-Geheimnis"**. Das ist der eine Wert, nach dem Aregoland fragt, wenn es etwas wieder aufmachen soll. Vier Stellen sind es:
 
-* der **Notknopf** (unten auf derselben Seite),
+* der **Notknopf** (die Karte gleich darunter),
 * die **Zeit-Sperre**, wenn du sie auf „nur mit dem Entsperr-Geheimnis" gestellt hast,
 * der Sperr-Bildschirm, wenn **dieses Gerät aus deinem Konto genommen** wurde — und die Rückfrage, wenn du es selbst herausnimmst (**Wolke → Geräte & Sicherung**),
 * das Hervorholen eines **versteckten Profils**.
@@ -352,7 +352,7 @@ Er ist 24 Zeichen lang und steht in Vierer-Gruppen da (`ABCD-EFGH-…`). Beim Ab
 
 ### Der Notknopf „Gerät jetzt sperren"
 
-Ganz unten auf der Seite. Er sperrt **dieses Gerät sofort und von Hand**: wenn du es aus der Hand gibst, verleihst, oder gerade merkst, dass es weg ist. Nach einer Rückfrage startet die App neu und ist zu. Wieder aufmachen kannst du sie nur mit deinem Entsperr-Geheimnis, das du direkt am Gerät eingibst. Die Rückfrage **zeigt dir den Wert dabei noch einmal** — danach ist die Einstellungs-Seite ja weg. Abtippen musst du ihn hier nicht: wer den Notknopf drückt, hat es eilig. Hast du noch keins, würfelt der Dialog eins und legt es beim Bestätigen an. Vom Sperr-Bildschirm aus erreichst du außerdem die **Notfall-Anlaufstellen**.
+Er steht unter den Sperren, vor den beiden Link-Karten. Er sperrt **dieses Gerät sofort und von Hand**: wenn du es aus der Hand gibst, verleihst, oder gerade merkst, dass es weg ist. Nach einer Rückfrage startet die App neu und ist zu. Wieder aufmachen kannst du sie nur mit deinem Entsperr-Geheimnis, das du direkt am Gerät eingibst. Die Rückfrage **zeigt dir den Wert dabei noch einmal** — danach ist die Einstellungs-Seite ja weg. Abtippen musst du ihn hier nicht: wer den Notknopf drückt, hat es eilig. Hast du noch keins, würfelt der Dialog eins und legt es beim Bestätigen an. Vom Sperr-Bildschirm aus erreichst du außerdem die **Notfall-Anlaufstellen**.
 
 **Wie stark der Schutz ist, hängt vom Gerät ab.** Auf einem Android-Handy mit unserer App liegt der Schlüssel im Sicherheits-Chip des Geräts — das ist echter Schutz. Im Browser oder am Rechner liegt er als Software auf dem Gerät; das hält Gelegenheits-Diebe auf, mehr nicht. Was bei dir gilt, sagt dir die Seite selbst gleich oben.
 
