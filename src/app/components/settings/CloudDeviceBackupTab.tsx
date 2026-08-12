@@ -28,6 +28,7 @@ import {
   Trash2, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
   AlertTriangle,
+  UserX,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
@@ -60,6 +61,7 @@ import { buildDeviceCards, type DeviceCard } from "@/app/lib/device-directory";
 import { deviceKindIcon, formatDeviceLastSeen } from "@/app/components/settings/device-list-parts";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT } from "@/app/lib/device-sync";
+import { isDeviceUnlisted, DEVICE_UNLISTED_EVENT } from "@/app/lib/device-unlisted";
 import {
   getRemovedDeviceNotes,
   noteDeviceRemoved,
@@ -174,6 +176,15 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     const handler = () => setSyncBroken(loadSyncDecryptFailure() !== null);
     window.addEventListener(DEVICE_SYNC_BROKEN_EVENT, handler);
     return () => window.removeEventListener(DEVICE_SYNC_BROKEN_EVENT, handler);
+  }, []);
+  // 1131b (S6): Dieses Gerät steht nach mehreren unabhängigen Abrufen nicht in
+  // der Geräte-Liste des Kontos. Die Liste unten zeigt die Server-Antwort
+  // unverändert und bemerkt das eigene Fehlen nicht — hier steht es ausdrücklich.
+  const [unlisted, setUnlisted] = useState(() => isDeviceUnlisted());
+  useEffect(() => {
+    const handler = () => setUnlisted(isDeviceUnlisted());
+    window.addEventListener(DEVICE_UNLISTED_EVENT, handler);
+    return () => window.removeEventListener(DEVICE_UNLISTED_EVENT, handler);
   }, []);
   // 1029 (S6): Notizen über entfernte Geräte. Sie reisen P2P mit — deshalb auch
   // auf das Änderungs-Ereignis hören und nicht nur einmal beim Öffnen lesen.
@@ -464,6 +475,28 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
 
           {/* 593a: Auf unbestätigtem Gerät — Hinweis + Weg zur Bestätigung. */}
           <DeviceConfirmBanner />
+
+          {/* 1131b (S6): Dieses Gerät steht selbst nicht in der Liste darunter.
+              Die Liste zeigt die Server-Antwort unverändert und bemerkte das
+              eigene Fehlen nicht — das war der stille Zustandswechsel. Ton
+              „warning", nicht „danger": nichts ist kaputt und nichts gesperrt,
+              die App läuft weiter. Weg zurück ist die vorhandene Karte
+              „Dieses Gerät neu koppeln". */}
+          {unlisted && (
+            <div role="status" aria-live="polite">
+              <StatusCard
+                tone="warning"
+                icon={<UserX size={20} aria-hidden="true" />}
+                title={t('settings.deviceUnlistedTitle')}
+                description={t('settings.deviceUnlistedDesc')}
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => setOpenSection('relink')}>
+                    {t('settings.deviceUnlistedRelink')}
+                  </Button>
+                }
+              />
+            </div>
+          )}
 
           {/* 662p: Abgleich-Ausfall — die Geräte treffen sich, können sich aber
               nicht mehr entschlüsseln (Konto-Geheimnis passt nicht). Dauer-

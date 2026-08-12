@@ -42,6 +42,7 @@ import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
+import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
 import AccountLockedModal, { isSelfLocked } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
@@ -3111,6 +3112,11 @@ export default function App() {
       <NativeUpdateBanner />
       {/* 493: Update der Desktop-Hülle (nur Aregoland-Desktop/Tauri). */}
       <DesktopUpdateBanner />
+      {/* 1131b (S6): Dieses Gerät steht nicht mehr in der Geräte-Liste des
+          Kontos. App-weit, weil ein Hinweis nur in den Geräte-Einstellungen
+          niemanden erreicht, der ausgesperrt ist. Sperrt nichts, blockiert
+          nichts — steht nur da, bis das Gerät wieder in der Liste steht. */}
+      <DeviceUnlistedBanner />
       <UpdateRequiredScreen />
       <NativeUpdateRequiredScreen />
       {accountLocked && (

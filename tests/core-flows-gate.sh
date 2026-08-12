@@ -1391,6 +1391,25 @@ SMOKE_TESTS=(
   # pruneUnlinked auf die alte Laengen-Pruefung zurueckgedreht -> 1 rot;
   # missing-Erkennung in readOwnClusterDevices auf `listed` gedreht -> 3 rot.
   tests/own-cluster-registry.smoke.mjs
+  # KONTO-GERAETE (1131b, S6) — „Dieses Geraet steht nicht in der Geraete-Liste".
+  # Ein aus dem Konto entferntes Geraet merkte davon nichts: die sichtbare Spur
+  # (removed-devices.ts) entsteht nur auf den VERBLEIBENDEN Geraeten, und das
+  # signierte Widerruf-Flag greift nicht, wenn es nicht durchkam oder der
+  # Aussteller nicht im Roster des Ziels steht. Der Hinweis ist abgeleitet und
+  # sperrt nichts — die eigentliche Arbeit ist die ENTPRELLUNG: ein Fehlalarm
+  # bewegt einen Nutzer zum Neu-Koppeln oder lokalen Loeschen, ein Schaden, den
+  # wir selbst ausgeloest haetten. Der Test faehrt das ECHTE Modul ueber eine
+  # gestellte Uhr: eine einzelne Antwort, zehn Abrufe im 60-s-Takt, zwei
+  # Sitzungen ueber 25 h, ausgebliebene/leere Antworten (S10), zurueckgesprungene
+  # Uhr und ein Neustart mitten in der Entprellung reichen alle NICHT; und der
+  # Hinweis endet von selbst, sobald das Geraet wieder in der Antwort steht.
+  # Gegenproben vor dem Eintragen: Mindest-Abstand raus -> 1 rot; Mindest-Spanne
+  # raus -> 3 rot; Bestaetigungs-Zahl auf 1 -> 1 rot; `unanswered` zaehlt mit ->
+  # 3 rot; `listed` loescht nicht -> 3 rot; Uhr-Rueckwaerts-Riegel raus -> 3 rot;
+  # Uhr-Rueckwaerts als Neuanfang statt Verwerfen -> 2 rot (das war der erste
+  # Entwurf: der Anfang landete in der Vergangenheit, und mit korrigierter Uhr
+  # ging der Hinweis nach zwei Stunden auf).
+  tests/device-unlisted.smoke.mjs
   # EIN KIND, MEHRERE GERAETE (941F) — `loadLinkedChildren()` liefert eine Zeile
   # pro GERAET. Wer daraus eine KINDER-Liste zeichnet, macht aus einem Kind mit
   # zwei Geraeten zwei Kinder, beide mit derselben AL-ID (die gehoert der Person,
@@ -2768,6 +2787,24 @@ PLAYWRIGHT_TESTS=(
   # Fenstergroessen: der Text ist mit Absicht lang, und genau daran ist das
   # Melde-Blatt (2.1.13) schon einmal gescheitert.
   tests/al-id-forced-notice.spec.ts
+
+  # 1131b — „Dieses Geraet steht nicht in der Geraete-Liste" (Card 2.7.11 Punkt
+  # 5): der app-weite Hinweis, mit dem ein aus dem Konto entferntes Geraet
+  # ueberhaupt erst merkt, dass es draussen ist (S6). Er haengt an mehreren
+  # ausgesprochenen Zusagen, die eine Logik-Regression nicht sehen kann: er
+  # sperrt NICHTS (die Sperre bleibt am signierten Widerruf-Flag, S9/S10), er
+  # laesst sich NICHT wegklicken (er ist ein Zustand, keine Nachricht), er sagt
+  # nur, dass das Geraet nicht in der Liste STEHT — nicht, dass es entfernt
+  # WURDE (S7/A17) — und er endet von selbst, sobald es wieder darin steht.
+  # Die Entprellung selbst liegt in `tests/device-unlisted.smoke.mjs` (Phase 1,
+  # gestellte Uhr); hier stehen zwei Faelle mit halb voller Beweislage, damit
+  # ein zu frueh erscheinender Hinweis auch an der Oberflaeche auffaellt.
+  #
+  # Dieselbe billige, deterministische Klasse wie al-id-section.spec.ts: kein
+  # WebRTC, kein Anruf-Aufbau, kein echter Signaling-Server — nur die gerenderte
+  # Komponente auf einem gesetzten localStorage-Stand. 7 Tests, ~9 s lokal.
+  # Gegenprobe vor dem Eintragen: Schliessen-Kreuz an den Hinweis gebaut -> 2 rot.
+  tests/device-unlisted-banner.spec.ts
 )
 
 echo

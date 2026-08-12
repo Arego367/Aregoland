@@ -42,6 +42,7 @@ import { loadIdentity, getEudiHash, getSigningKey, readOwnClusterDevices, type U
 import { ensureAccountSecret, getPrevAccountSecret } from "@/app/auth/account-secret";
 import { handleRotationFrame, nudgeRotationDelivery } from "@/app/auth/account-secret-rotation";
 import { showAppToast } from "@/app/lib/app-toast";
+import { noteOwnRegistryEntry } from "@/app/lib/device-unlisted";
 import i18n from "@/i18n/i18n";
 import { sendSyncWakeup } from "@/app/lib/signal/push-wakeup";
 import { recordContact } from "@/app/auth/security-lock";
@@ -786,6 +787,13 @@ class DeviceSyncManager {
     this.lastSeedAt = Date.now();
     try {
       const { devices: linked, self: ownEntry } = await readOwnClusterDevices();
+      // 1131b (S6): Dieselbe Antwort ist die einzige Stelle, an der dieses Gerät
+      // erfahren KANN, dass es nicht mehr in der Geräte-Liste des Kontos steht —
+      // der Seed holt sie ohnehin regelmäßig. Hier nur verbuchen; ob daraus ein
+      // Hinweis wird, entscheidet die Entprellung in `device-unlisted.ts`. Es
+      // folgt daraus nie eine Sperre (S9/S10) — die hängt allein am signierten
+      // Widerruf-Flag (`device-revocation.ts`).
+      noteOwnRegistryEntry(ownEntry);
       // 634a: knownDevices auf die AKTUELL verknüpften Cluster-Geräte
       // eindampfen — sonst sammeln sich über Monate Test-/Alt-Geräte an (rememberDevice
       // entfernt nie, die localStorage-Liste wuchs unbegrenzt). Jeder wakeOwnDevices-
