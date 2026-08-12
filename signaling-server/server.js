@@ -204,6 +204,16 @@ const SUPPORT_TOKEN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // Bei tausenden Häusern später automatisieren (Aras, 366ab).
 const MANUAL_FSK_APPROVALS = {
   // '<space_id>': 6,   // Beispiel — vom Developer nach geprüftem Schutz-Antrag gesetzt
+  //
+  // TESTLAUF, KEIN GEPRÜFTER NACHWEIS (Deckblatt 1136): Aras' eigenes Test-Haus
+  // („Test zum schließen"), eingetragen, damit er das Ergebnis seines eigenen
+  // Antrags am Haus sieht — die Freigabe ist der einzige Rückkanal (Card 6.49).
+  // Der Antrag (Support #106) trägt „asd" als Institution und Webseite und
+  // `a@a.de` als E-Mail; Antragsteller und Freigeber sind dieselbe Person. Wer
+  // diesen Eintrag später sieht: er belegt KEINE geprüfte Institution. Ein
+  // echter Antrag von außen käme so nicht durch. Rückbau = Zeile löschen, dann
+  // fällt das Haus auf FSK 18 zurück.
+  'space-msq1pmit': 12,   // 12.08.2026 — Testlauf Schutz-Antrag, Support-Ticket #106 (Deckblatt 1136)
 };
 
 // Server-seitiger Override (Operator-Hand, .env: AREGOLAND_FSK_APPROVALS als
