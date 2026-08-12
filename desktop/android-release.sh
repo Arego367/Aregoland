@@ -551,14 +551,21 @@ PYEOF
 # `debugSymbolLevel = "FULL"`) sind das mehrere hundert MB gleichzeitig —
 # 1024m war schon bei 0.0.47 knapp und ging beim nächsten Wachstum über.
 #
-# 4096m ist darum kein Wunschwert, sondern Abstand. Der Bedarf ist NICHT
-# gemessen (dazu hätte der Bau erst durchlaufen müssen), sondern aus der
-# AAB-Größe und dem Puffer-Verhalten von `AabFlinger` abgeschätzt: grob 1-2 GB
-# Spitze. 4096m liegt also etwa beim Doppelten bis Vierfachen davon und
-# trotzdem nur bei rund einem Drittel des freien Speichers. Reicht es wider
-# Erwarten nicht, ist Weitergehen (6144m/8192m) gefahrlos — die Maschine hat
-# den Platz. `-Xmx` ist eine Obergrenze, keine Reservierung — die JVM belegt
-# weiter nur, was sie braucht, der Rust-Teil davor bleibt also unberührt.
+# GEMESSEN im ersten grünen Lauf damit (0.0.49, versionCode 677): der
+# Gradle-Daemon stand in der Spitze bei rund 3,9 GB RSS — schon in der
+# APK-Phase über 640 MB, also weit über dem alten 1024m-Deckel. Vorsicht bei
+# der Deutung: eine JVM füllt den Platz, den sie bekommt, bevor sie voll
+# aufräumt; 3,9 GB heißt also NICHT "sie braucht 3,9 GB". Was es sehr wohl
+# heißt: der Bedarf dieses Schritts liegt in der Größenordnung Gigabyte, nicht
+# Hunderte MB — der frühere Deckel war um ein Vielfaches zu tief, und der
+# ursprünglich vorgeschlagene Zwischenwert 3072m wäre eine deutlich knappere
+# Wette gewesen, als er aussah.
+#
+# 4096m ist damit belegt ausreichend und liegt trotzdem nur bei rund einem
+# Drittel des freien Speichers. Reicht es beim nächsten Wachstum nicht mehr,
+# ist Weitergehen (6144m/8192m) gefahrlos — die Maschine hat den Platz.
+# `-Xmx` ist eine Obergrenze, keine Reservierung — die JVM belegt weiter nur,
+# was sie braucht, der Rust-Teil davor bleibt also unberührt.
 # Die Zahl also NICHT wieder senken, weil "der Daemon nutzt sie ja nie aus":
 # genau diese Messung (3 % des Deckels) stammte aus der Kompilier-Phase und
 # hat die AAB-Phase nie gesehen.
