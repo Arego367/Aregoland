@@ -242,6 +242,7 @@ const FSK_APPROVALS = (() => {
 // Geräte desselben Kontos.
 const MANUAL_ACCOUNT_FSK = {
   // 'AL-10000': 18,   // Beispiel — vom Developer nach geprüftem Nachweis gesetzt
+  'AL-1000A': 12,      // 12.08.2026 — Support-Ticket #102, freigegeben von Aras (Deckblatt 1078)
 };
 
 // Server-seitiger Override (Operator-Hand, .env: AREGOLAND_ACCOUNT_FSK als

@@ -10,11 +10,19 @@
  *    ausgelöst im FamilyTab). 0 → 6 ist ein kleiner, ungefährlicher Schritt.
  *  - FSK 12 / 16 / 18: setzen WIR, nach geprüftem Nachweis. Der Mensch zeigt ihn
  *    uns, er gibt ihn nicht ab — gespeichert wird nur die Stufe (S2, R6). Der
- *    Server trägt sie ein und schickt sie ans Gerät (`applyAccountFsk`).
+ *    Server trägt sie beim nächsten WS-Login des Kontos ein.
  *
  * KEIN Konto stuft sich selbst ein (P1). Die App hat dafür kein Bedienelement
  * mehr, und der Server nimmt keine vom Gerät gemeldete Stufe entgegen — sie
- * kommt über `/whoami`, `auth_ok` und `account_fsk_synced` herein, nie hinaus.
+ * kommt herein, nie hinaus. Genau ZWEI Wege bringen sie herein:
+ *  - der Boot-`/whoami` in `App.tsx` (`saveFsk`) — der Weg für das Gerät, dessen
+ *    Login die Stufe gerade ausgelöst hat,
+ *  - der Push `account_fsk_synced` (`applyAccountFsk`) — der Weg für die ANDEREN
+ *    Geräte desselben Kontos; `propagateFskToAccount` überspringt das auslösende.
+ *
+ * Das `auth_ok` trägt die Stufe zwar mit, wird dort aber nicht gelesen. Auf einem
+ * Ein-Gerät-Konto heißt das: der Login hebt die Server-Zeile, sichtbar wird sie
+ * erst beim Start danach (der Boot-`/whoami` feuert VOR dem WS-Handshake).
  */
 
 export type FskLevel = 0 | 6 | 12 | 16 | 18;
