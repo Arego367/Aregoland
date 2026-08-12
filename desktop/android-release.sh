@@ -64,10 +64,10 @@ cleanup_worktree() {
     desktop/src-tauri/tauri.conf.json \
     desktop/src-tauri/tauri.android.conf.json 2>/dev/null || true
   [[ -n "${SO_CHECK_DIR}" ]] && rm -rf "${SO_CHECK_DIR}"
-  # Gradle-Daemon nicht auf dem knappen Server liegen lassen (Aufgabe 927) —
-  # sonst hält er seinen Heap bis zum Idle-Timeout (3 h) und wird zum
-  # OOM-Opfer. Definiert wird die Funktion weiter unten; beim ganz frühen
-  # Abbruch (fehlende Argumente) gibt es sie noch nicht.
+  # Gradle-Daemon nicht liegen lassen (Aufgabe 927) — sonst hält er seinen
+  # Heap bis zum Idle-Timeout (3 h) und wird zum OOM-Opfer. Definiert wird die
+  # Funktion weiter unten; beim ganz frühen Abbruch (fehlende Argumente) gibt
+  # es sie noch nicht.
   declare -F stop_gradle_daemons >/dev/null && stop_gradle_daemons
   return 0
 }
@@ -87,13 +87,17 @@ fail() { printf "[android-tauri] FEHLER: %s\n" "$*" >&2; exit 1; }
 
 # Gradle-Daemons beenden (Aufgabe 927). Zwei Gründe:
 #
-# 1. SPEICHER. Der Build-Server hat nur ~3,7 GB RAM und hostet nebenbei die
-#    App. Ein Gradle-Daemon hält seinen Heap (Template-Default -Xmx2048m) auch
-#    lange nach dem Build und wird dann zum OOM-Opfer (Kernel-Log 06.07. und
-#    27.07.: "Out of memory: Killed process … (java)", jeweils ein liegen
-#    gebliebener Daemon). Mitten im Android-Build ist genau dieser Druck
-#    gefährlich: Gradle muss für jeden Rust-Ziel-Build einen cargo-Prozess
-#    starten — scheitert schon das Starten, bricht der ganze Release ab
+# 1. SPEICHER. Ein Gradle-Daemon hält seinen Heap bis zum Idle-Timeout (3 h)
+#    auch lange nach dem Build und wird dann zum OOM-Opfer (Kernel-Log 06.07.
+#    und 27.07.: "Out of memory: Killed process … (java)", jeweils ein liegen
+#    gebliebener Daemon). Damals hatte die Maschine nur ~3,7 GB und lieferte
+#    nebenher die App aus; heute sind es 8 Kerne / 15 GB ohne App, der Druck
+#    ist also weg. Aufräumen bleibt trotzdem richtig: der Daemon darf seit
+#    Aufgabe 1075 bis 4 GB nehmen (Schritt 4b), und ein liegen gebliebener
+#    hält die eben nicht für den nächsten Lauf frei.
+# 1a. Historie dazu: mitten im Android-Build ist Speicherdruck besonders
+#    gefährlich, weil Gradle für jeden Rust-Ziel-Build einen cargo-Prozess
+#    starten muss — scheitert schon das Starten, bricht der ganze Release ab
 #    ("A problem occurred starting process 'command 'cargo''", Tag
 #    android-tauri-v0.0.37, ohne dass am Code etwas falsch war).
 # 2. UMGEBUNG. Gradle nimmt einen bereits laufenden Daemon, wenn dessen
@@ -514,26 +518,57 @@ print(f"signingConfig injiziert, Ziel-API-Level >= {required_sdk}, "
       f"Abhängigkeits-Block: aus dem APK raus, im AAB drin")
 PYEOF
 
-# Schritt 4b — gradle.properties des generierten Projekts zähmen (Aufgabe 927).
+# Schritt 4b — gradle.properties des generierten Projekts festschreiben.
 #
-# Das Tauri-Template schreibt den Android-Studio-Default `-Xmx2048m` hinein und
-# der Kotlin-Compiler startet daneben nochmal eine eigene JVM mit eigenem Heap.
-# Auf dem Build-Server (~3,7 GB RAM, gleichzeitig App-Host) ist das zu viel:
-# beim Tag android-tauri-v0.0.37 konnte Gradle mitten im Build keinen
-# cargo-Prozess mehr starten ("A problem occurred starting process 'command
-# 'cargo''") und der ganze Release brach ab — ohne Fehler am Code, der
-# vorangegangene Rust-Build war sauber durch.
+# Wir setzen die Heap-Grenzen selbst, statt dem Tauri-Template zu vertrauen:
+# das schreibt den Android-Studio-Default `-Xmx2048m` hinein, und daneben
+# startet der Kotlin-Compiler nochmal eine eigene JVM mit eigenem Heap. Beide
+# Zahlen gehören uns, nicht dem Template — sonst ändert ein CLI-Wechsel still
+# den Speicherrahmen des Release-Baus.
 #
-# Deshalb hier kleinere, feste Obergrenzen: der Gradle-Daemon braucht für
-# dieses eine Modul keine 2 GB, und der Kotlin-Daemon (nur die Plugin-Klassen)
-# erst recht nicht. Was wir den JVMs wegnehmen, bleibt für die Prozesse übrig,
-# die der Build wirklich braucht (cargo/rustc, aapt2, d8).
+# WIE GROSS — und warum nicht kleiner (Aufgabe 1075, korrigiert 927):
+# Bis 0.0.47 standen hier 1024m. Das kam aus Aufgabe 927, als der Bau-Server
+# ~3,7 GB RAM hatte und nebenher die App auslieferte: damals war jede JVM, die
+# Speicher hortet, ein echtes Risiko (beim Tag android-tauri-v0.0.37 konnte
+# Gradle mitten im Build keinen cargo-Prozess mehr starten — "A problem
+# occurred starting process 'command 'cargo''" — und der Release brach ab,
+# ohne dass am Code etwas falsch war). Diese Enge gibt es nicht mehr: der
+# Bau-Server hat seit 05.08.2026 8 Kerne und 15 GB und liefert die App nicht
+# mehr aus, und die Bau-Abläufe sind über `/root/.aregoland-build.lock`
+# ohnehin serialisiert.
+#
+# Der 1024m-Deckel selbst hat dann 0.0.48 gerissen:
+#   Execution failed for task ':app:signUniversalReleaseBundle'
+#   > FinalizeBundleTask$BundleToolRunnable … OutOfMemoryError: Java heap space
+#     at com.android.zipflinger.StreamSource.<init>
+#     at com.android.builder.internal.packaging.AabFlinger$writeZip$1.call
+# Das Zusammenbauen des AAB ist der teuerste Schritt des ganzen Laufs, und er
+# ist NICHT ausgelagert: der Stack zeigt `NoIsolationWorkerFactory`, die
+# Arbeit läuft also im Gradle-Daemon selbst — sein `-Xmx` ist die Decke.
+# `AabFlinger` puffert die Einträge im Speicher (jede `StreamSource` liest
+# ihren Eintrag ganz ein) und gibt sie erst in `close()` aus. Bei ~190 MB AAB
+# mit vier ABIs unstripped nativem Code (`CARGO_PROFILE_RELEASE_DEBUG=2`,
+# `debugSymbolLevel = "FULL"`) sind das mehrere hundert MB gleichzeitig —
+# 1024m war schon bei 0.0.47 knapp und ging beim nächsten Wachstum über.
+#
+# 4096m ist darum kein Wunschwert, sondern Abstand. Der Bedarf ist NICHT
+# gemessen (dazu hätte der Bau erst durchlaufen müssen), sondern aus der
+# AAB-Größe und dem Puffer-Verhalten von `AabFlinger` abgeschätzt: grob 1-2 GB
+# Spitze. 4096m liegt also etwa beim Doppelten bis Vierfachen davon und
+# trotzdem nur bei rund einem Drittel des freien Speichers. Reicht es wider
+# Erwarten nicht, ist Weitergehen (6144m/8192m) gefahrlos — die Maschine hat
+# den Platz. `-Xmx` ist eine Obergrenze, keine Reservierung — die JVM belegt
+# weiter nur, was sie braucht, der Rust-Teil davor bleibt also unberührt.
+# Die Zahl also NICHT wieder senken, weil "der Daemon nutzt sie ja nie aus":
+# genau diese Messung (3 % des Deckels) stammte aus der Kompilier-Phase und
+# hat die AAB-Phase nie gesehen.
+#
+# Der Kotlin-Daemon bleibt bei 512m — er übersetzt nur die Plugin-Klassen und
+# war an keinem der beiden Fehlschläge beteiligt.
 #
 # `org.gradle.logging.stacktrace=all` ist reine Diagnose: Gradle verschweigt
-# die eigentliche Ursache eines gescheiterten Prozess-Starts ("Run with
-# --stacktrace…") — genau der Grund, warum am roten Lauf nicht ablesbar war, ob
-# das Binary fehlte oder der Speicher. Mit der Zeile steht die Ursache
-# (`error=…`) beim nächsten Mal direkt im Log.
+# sonst die eigentliche Ursache ("Run with --stacktrace…"). Genau diese Zeile
+# hat den OOM oben überhaupt erst sichtbar gemacht — sie bleibt stehen.
 python3 - "${GRADLE_DIR}/gradle.properties" <<'PYEOF'
 import re
 import sys
@@ -541,7 +576,7 @@ path = sys.argv[1]
 src = open(path, encoding="utf-8").read()
 
 wanted = {
-    "org.gradle.jvmargs": "-Xmx1024m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8",
+    "org.gradle.jvmargs": "-Xmx4096m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8",
     "kotlin.daemon.jvmargs": "-Xmx512m",
     "org.gradle.logging.stacktrace": "all",
 }
@@ -562,7 +597,7 @@ for key, value in wanted.items():
     if not re.search(r"^\s*" + re.escape(key) + r"\s*=\s*" + re.escape(value) + r"\s*$",
                      final, re.MULTILINE):
         sys.exit(f"PATCH-FEHLER: '{key}' steht nach dem Patch nicht auf '{value}'")
-print("gradle.properties: Heap-Grenzen (Gradle 1024m / Kotlin 512m) + Stacktrace-Diagnose gesetzt")
+print("gradle.properties: Heap-Grenzen (Gradle 4096m / Kotlin 512m) + Stacktrace-Diagnose gesetzt")
 PYEOF
 
 # Alte Gradle-Daemons wegräumen, BEVOR der Build startet: gibt Speicher frei und
