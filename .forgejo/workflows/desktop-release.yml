@@ -12,7 +12,7 @@ name: Build Aregoland Desktop (Linux + Windows)
 # Zahlen in versions.json, eigene Tags und eigene Releases. Der Tag sagt darum,
 # WELCHE Fassung gebaut wird — ein `windows-v…`-Tag baut nur Windows.
 #
-# Pattern wie android-tauri-release.yml: Action-Runner ist nur SSH-Proxy, der
+# Pattern wie android-release.yml: Action-Runner ist nur SSH-Proxy, der
 # eigentliche Build läuft auf dem BAU-SERVER (Rust-Toolchain, Tauri-CLI,
 # cargo-xwin sind dort vor-installiert — siehe desktop/release.sh).
 # Das Skript lädt die Artefakte direkt zum Forgejo-Release via API hoch

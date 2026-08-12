@@ -13,7 +13,7 @@
 #
 # Dieses Skript ist die EINE Stelle, die das Manifest schreibt. Es läuft
 #   * auf dem APP-Server, per `bash -s` über SSH aus
-#     `.forgejo/workflows/android-tauri-release.yml` (der Normalweg — der
+#     `.forgejo/workflows/android-release.yml` (der Normalweg — der
 #     Release-Build schickt seine Werte hierher), und
 #   * lokal aus `desktop/android-release.sh` heraus für den Checkout, in dem
 #     gebaut wurde (AREGOLAND_NATIVE_VERIFY=0).

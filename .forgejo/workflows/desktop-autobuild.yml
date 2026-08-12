@@ -73,7 +73,7 @@ jobs:
           [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
       # Unter dem gemeinsamen Build-Lock (flock): dieser Auto-Build läuft im
-      # selben Checkout /root/Aregoland wie deploy + android-tauri-release und
+      # selben Checkout /root/Aregoland wie deploy + android-release und
       # teilt sich desktop/src-tauri/target. android-next-release.sh bumpt bei
       # jedem Android-Release AUCH die Web-Version in tauri.conf.json → dieser
       # Workflow startet gleichzeitig mit dem Android-Build und baute bisher

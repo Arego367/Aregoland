@@ -1,4 +1,4 @@
-name: Build Aregoland Android (Tauri)
+name: Build Aregoland Android
 
 # Tauri-Android-Release (Aufgabe 497, Deckblatt 497 — Umzug der Android-Hülle
 # von Kotlin-Eigenbau auf die gemeinsame Tauri-Hülle; die alte Kotlin-Hülle ist
@@ -19,9 +19,11 @@ name: Build Aregoland Android (Tauri)
 # automatisch am Ende von desktop/android-release.sh (Service-Account aus
 # secrets/play-service-account.json; Aufgabe 659).
 #
-# Einziger Android-Build-Workflow (die früheren Kotlin-Workflows
-# android-internal.yml/android-release.yml sind mit der alten Hülle entfernt,
-# Aufgabe 508p). Tauri-Builds startet man bewusst per Tag/Dispatch.
+# Einziger Android-Build-Workflow. Die früheren Kotlin-Workflows
+# (android-internal.yml und ein gleichnamiges android-release.yml) sind mit der
+# alten Hülle entfernt (Aufgabe 508p); der Name ist seit Deckblatt 1075 wieder
+# frei und hier bewusst übernommen, damit Android genauso heißt wie Desktop.
+# Builds startet man bewusst per Tag/Dispatch.
 on:
   workflow_dispatch:
     inputs:
@@ -35,7 +37,7 @@ on:
 
 # Android-Builds (Gradle/Keystore) strikt serialisieren.
 concurrency:
-  group: android-tauri
+  group: android
   cancel-in-progress: false
 
 jobs:
@@ -76,11 +78,11 @@ jobs:
 
       # Code-Pull UND Build in EINER SSH-Sitzung unter dem gemeinsamen
       # Build-Lock (flock). Alle vier server-seitigen Build-Workflows
-      # (deploy, desktop-autobuild, desktop-release, android-tauri-release)
+      # (deploy, desktop-autobuild, desktop-release, android-release)
       # arbeiten im SELBEN Checkout /root/Aregoland und teilen sich
       # desktop/src-tauri/target + icons/. android-next-release.sh pusht den
       # Release-Commit auf main UND den Tag — dadurch starten deploy +
-      # desktop-autobuild + android-tauri-release gleichzeitig und bauen
+      # desktop-autobuild + android-release gleichzeitig und bauen
       # parallel im selben target/, was cargo ("Blocking waiting for file lock
       # on build directory") und die Icon-Neugenerierung (cargo tauri icon
       # überschreibt icons/32x32.png) kollidieren lässt — genau der Fehler #36
@@ -113,7 +115,7 @@ jobs:
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
               flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
-              echo "[build-lock] Halter: android-tauri-release.yml, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
+              echo "[build-lock] Halter: android-release.yml, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
               set -euo pipefail
               cd /root/Aregoland
               timeout 300 git fetch origin --tags
@@ -200,12 +202,12 @@ jobs:
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": "[Android-Tauri-Build-Failure] Aregoland-Android-Release fehlgeschlagen",
+            "title": "[Android-Build-Failure] Aregoland-Android-Release fehlgeschlagen",
             "body": (
               f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
               f"**Tag/Ref:** `{os.environ['REF']}`\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"
-              f"Der Tauri-Android-Release-Build, der anschließende "
+              f"Der Android-Release-Build, der anschließende "
               f"Play-Console-Upload (desktop/android-release.sh) oder die "
               f"Übertragung des advertised-latest-Werts auf den App-Server ist "
               f"gescheitert. Welcher Schritt rot wurde und die Fehlermeldung "

@@ -25,7 +25,7 @@
 #
 # Es bumpt versionCode + versions.json, committet + pusht beides auf main und
 # setzt + pusht den neuen Tag android-v0.0.<N>. Der Tag-Push triggert
-# .forgejo/workflows/android-tauri-release.yml (Build AAB+APK, Forgejo-Release).
+# .forgejo/workflows/android-release.yml (Build AAB+APK, Forgejo-Release).
 #
 # Zweite Verteidigungslinie: ein Schema-Guard in android-release.sh lehnt jeden
 # Nicht-0.0.x-Tag beim Build ab und prüft zusätzlich, dass der Tag und
@@ -132,4 +132,4 @@ git tag -a "${NEW_TAG}" -m "Aregoland Android ${NEW_VERSION}"
 log "Push Tag ${NEW_TAG} → Build-Workflow startet …"
 git push origin "${NEW_TAG}"
 
-log "Fertig: ${NEW_TAG} (versionCode ${NEW_CODE}) gepusht. Build läuft auf Forgejo (android-tauri-release.yml)."
+log "Fertig: ${NEW_TAG} (versionCode ${NEW_CODE}) gepusht. Build läuft auf Forgejo (android-release.yml)."

@@ -88,8 +88,8 @@ Forgejo-Action `.forgejo/workflows/desktop-release.yml` baut auf Tag `desktop-v*
 `SHA256SUMS` ans Forgejo-Release. Der eigentliche Build läuft per SSH auf dem
 Aregoland-Server (`desktop/release.sh`).
 
-**Android:** `.forgejo/workflows/android-tauri-release.yml` baut auf Tag
-`android-tauri-v*` (oder `workflow_dispatch` mit `version_code`-Eingabe)
+**Android:** `.forgejo/workflows/android-release.yml` baut auf Tag
+`android-v*` (oder `workflow_dispatch` mit `version_code`-Eingabe)
 signiertes AAB **und** APK (`AREGOLAND_ANDROID_FORMATS=aab,apk`) und hängt sie
 samt `SHA256SUMS` ans Forgejo-Release. Build per SSH auf dem Bau-Server über
 `desktop/android-release.sh`: setzt `versionCode`/`versionName` in
@@ -102,7 +102,7 @@ Play-Track `internal` (Dienstkonto `secrets/play-service-account.json`, Aufgabe
 658/659; fehlt der Schlüssel, wird sauber übersprungen). Angestoßen wird ein
 Release über `desktop/android-next-release.sh` (nächster `0.0.x`-Tag +
 versionCode +1). Einziger Android-Build-Workflow ist
-`android-tauri-release.yml`; die frühere Kotlin-Eigenbau-Hülle samt ihrer
+`android-release.yml`; die frühere Kotlin-Eigenbau-Hülle samt ihrer
 Workflows ist entfernt (Aufgabe 508p).
 
 `DESKTOP_PLATFORMS` wählt die Plattformen (Komma-Liste aus `windows`, `linux`).

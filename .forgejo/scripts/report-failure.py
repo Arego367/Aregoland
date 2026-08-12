@@ -3,7 +3,7 @@
 
 Gemeinsame Melde-Stelle fuer ALLE Workflows, die bei Fehler eine Developer-
 Aufgabe aufmachen (deploy, call-tests, desktop-autobuild, desktop-release,
-android-tauri-release). Vorher legte jeder rote Lauf ein NEUES Issue an:
+android-release). Vorher legte jeder rote Lauf ein NEUES Issue an:
 landeten mehrere Commits kurz hintereinander auf main, fiel jeder Lauf ueber
 denselben Fehler und meldete ihn erneut. Aus einem einzigen roten Test wurden
 so drei Developer-Aufgaben — zwei davon banden einen Developer-Platz nur noch

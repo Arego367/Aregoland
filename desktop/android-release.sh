@@ -11,7 +11,7 @@
 # aktualisiert der Play Store.
 #
 # Pattern wie desktop/release.sh: wird vom Forgejo-Workflow
-# `android-tauri-release.yml` per SSH auf dem BAU-SERVER aufgerufen (= der
+# `android-release.yml` per SSH auf dem BAU-SERVER aufgerufen (= der
 # Forgejo-Server; dort liegen Rust-Toolchain, Android-SDK/NDK, cargo-tauri und
 # der Release-Keystore). Der App-Server betreibt nur noch die App.
 #
@@ -22,7 +22,7 @@
 # nativen Zusatzstücke (Brücke, Hardware-Schlüssel, FCM, Anruf …) sind als
 # eigenes Tauri-Plugin eingebaut (desktop/tauri-plugin-aregolandnative).
 #
-# Usage:  ./android-release.sh <tag>          # z.B. ./android-release.sh android-tauri-v0.4.3
+# Usage:  ./android-release.sh <tag>          # z.B. ./android-release.sh android-v0.0.49
 #
 # Env:
 #   AREGOLAND_VERSION_CODE   versionCode. Ohne Override gilt der committete Wert
@@ -46,7 +46,7 @@ FORGEJO_ENV="${SECRETS}/forgejo.env"
 KEYSTORE_ENV="${SECRETS}/keystore.env"
 
 TAG="${1:-}"
-[[ -n "${TAG}" ]] || { echo "[android-tauri] FEHLER: Tag-Argument fehlt (z.B. android-tauri-v0.0.5)" >&2; exit 1; }
+[[ -n "${TAG}" ]] || { echo "[android] FEHLER: Tag-Argument fehlt (z.B. android-v0.0.50)" >&2; exit 1; }
 
 # Arbeitsbaum nach dem Build sauber lassen (Aufgabe 594h / Nebenbefund 594c):
 # Das Skript schreibt versionName/versionCode ephemer in tauri.conf.json bzw.
@@ -82,8 +82,8 @@ FORMATS="${AREGOLAND_ANDROID_FORMATS:-apk}"
 
 VERSIONS_FILE="${REPO_ROOT}/versions.json"
 
-log()  { printf "[android-tauri] %s\n" "$*"; }
-fail() { printf "[android-tauri] FEHLER: %s\n" "$*" >&2; exit 1; }
+log()  { printf "[android] %s\n" "$*"; }
+fail() { printf "[android] FEHLER: %s\n" "$*" >&2; exit 1; }
 
 # Gradle-Daemons beenden (Aufgabe 927). Zwei Gründe:
 #
@@ -872,10 +872,10 @@ set -a; . "${FORGEJO_ENV}"; set +a
 API="${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}"
 AUTH=(-H "Authorization: token ${FORGEJO_TOKEN}")
 
-EXISTING=$(curl -sk -o /tmp/android-tauri-release-existing.json -w "%{http_code}" "${AUTH[@]}" \
+EXISTING=$(curl -sk -o /tmp/android-release-existing.json -w "%{http_code}" "${AUTH[@]}" \
   "${API}/releases/tags/${TAG}")
 if [[ "${EXISTING}" == "200" ]]; then
-  RELEASE_ID=$(jq -r ".id // empty" /tmp/android-tauri-release-existing.json)
+  RELEASE_ID=$(jq -r ".id // empty" /tmp/android-release-existing.json)
   log "Release ${TAG} existiert bereits (id=${RELEASE_ID}) — Artefakte anhängen."
 else
   cd "${REPO_ROOT}"
@@ -972,7 +972,7 @@ log "Fertig: ${FORGEJO_BASE}/${FORGEJO_REPO}/releases/tag/${TAG}"
 # Aufräumen füllt sich die Forgejo-Platte, bis der Asset-Upload mit "no space
 # left on device" abbricht (Fehler #37: 38-GB-Host zu 100 % voll, 11 Releases ×
 # ~900 MB). Nach jedem erfolgreichen Upload behalten wir nur die
-# AREGOLAND_ANDROID_KEEP neuesten android-tauri-Releases mit ihren großen
+# AREGOLAND_ANDROID_KEEP neuesten Android-Releases mit ihren großen
 # Downloads; bei allen älteren löschen wir die Binär-Assets (.apk/.aab). Der
 # Release-Eintrag, die Notizen und die winzige SHA256SUMS bleiben — nur die
 # schweren Downloads verschwinden. Desktop-Releases bleiben unangetastet.

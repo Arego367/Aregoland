@@ -17,8 +17,8 @@ Build-Prozess fuer Web, PWA und native Store-Releases (Android AAB).
   `AREGOLAND_VERSION_CODE` ueberschreibbar)
 - **Android-Release-Skript:** `desktop/android-release.sh` — baut AAB+APK aus der
   Tauri-Hülle und haengt sie an einen Forgejo-Release (kein Play-Console-Upload)
-- **Forgejo-Workflow (Android):** `.forgejo/workflows/android-tauri-release.yml`
-  — Trigger Tag `android-tauri-v*` oder `workflow_dispatch`; ruft
+- **Forgejo-Workflow (Android):** `.forgejo/workflows/android-release.yml`
+  — Trigger Tag `android-v*` oder `workflow_dispatch`; ruft
   `desktop/android-release.sh` per SSH auf dem Server auf
 
 ## Build-Befehle
@@ -70,7 +70,7 @@ Doku: [`desktop/README.md`](../../desktop/README.md).
   uebersprungen). Das APK ist fuer den Sideload-Test.
 
 ### Workflow
-`.forgejo/workflows/android-tauri-release.yml` — Trigger Tag `android-tauri-v*`
+`.forgejo/workflows/android-release.yml` — Trigger Tag `android-v*`
 oder `workflow_dispatch` (mit `version_code`-Eingabe). Der Action-Runner ist nur
 SSH-Proxy; der Build laeuft auf dem BAU-Server (`BUILD_HOST`/`BUILD_USER`, seit dem
 Bau-Umzug getrennt vom App-Server, der nur noch die App ausliefert) mit
