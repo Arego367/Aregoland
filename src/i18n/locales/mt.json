@@ -3798,7 +3798,6 @@
     "useMobileData": "Uża data mobbli",
     "useMobileDataDesc": "Kun attiv bħala assistent tan-netwerk anke b’data mobbli",
     "mobileDataDetected": "Int konness b’data mobbli. L-assistent tan-netwerk ġie diżattivat biex jiffranka d-data tiegħek. Attiva “Uża data mobbli” jekk għandek flatrate.",
-    "createSpaceInfo": "Aregoland ma jaħżen l-ebda messaġġi, fajls jew sejħiet. L-informazzjoni pubblika tal-ispazji u l-kodiċijiet tal-istedina jinħażnu temporarjament u jitħassru awtomatikament wara perjodu ta’ inattività. Kollox jaħdem direttament bejn l-apparati tagħkom. L-assistenti tan-netwerk fl-ispazju tiegħek jaqsmu l-bandwidth tagħhom — aktar ma jkun hemm, aktar malajr u stabbli jsir kollox.",
     "createSpacePremiumHint": "L-ispazji huma Premium: 1 € fix-xahar għal kull spazju. L-ewwel 7 ijiem huma b’xejn — imbagħad tirrikarika 1 € fl-issettjar tal-ispazju. Mingħajr rikarika jibda perjodu ta’ tolleranza ta’ 7 ijiem, imbagħad l-ispazju jiġi sospiż u jitħassar 30 jum wara.",
     "createSpaceMenuHint": "Agħżel mudell jew oħloq spazju tiegħek.",
     "createSpaceFskHint": "Dan l-ispazju jinħoloq bħala FSK 18. Adulti verifikati biss jistgħu jsibuh u jingħaqdu miegħu. Jekk trid tiftħu għal utenti iżgħar, wara l-ħolqien titlob livell aktar baxx fl-issettjar tal-ispazju → FSK. Aregoland jeżamina t-talba manwalment.",

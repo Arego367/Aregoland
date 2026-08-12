@@ -4407,7 +4407,6 @@
     "useMobileData": "Folosește date mobile",
     "useMobileDataDesc": "Rămâi activ ca asistent de rețea și cu date mobile",
     "mobileDataDetected": "Ești conectat prin date mobile. Asistentul de rețea a fost dezactivat pentru a-ți economisi volumul de date. Activează \"Folosește date mobile\" dacă ai un plan nelimitat.",
-    "createSpaceInfo": "Aregoland nu stochează mesaje, fișiere sau apeluri. Informațiile publice despre spațiu și codurile de invitație sunt stocate temporar și șterse automat după inactivitate. Totul funcționează direct între dispozitivele voastre. Asistenții de rețea din spațiul tău împart lățimea de bandă — cu cât sunt mai mulți, cu atât totul e mai rapid și stabil.",
     "createSpacePremiumHint": "Spațiile sunt Premium: 1 € pe lună pentru fiecare spațiu. Primele 7 zile sunt gratuite — după aceea încarci 1 € în setările spațiului. Fără încărcare urmează o perioadă de grație de 7 zile, apoi spațiul este blocat și șters 30 de zile mai târziu.",
     "createSpaceMenuHint": "Alege un șablon sau creează propriul tău spațiu.",
     "createSpaceFskHint": "Acest spațiu este creat cu FSK 18. Doar adulții verificați îl pot găsi și i se pot alătura. Dacă vrei să îl deschizi pentru utilizatori mai tineri, soliciți după creare, în setările spațiului → FSK, un nivel mai scăzut. Aregoland verifică cererea manual.",

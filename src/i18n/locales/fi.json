@@ -3798,7 +3798,6 @@
     "useMobileData": "Käytä mobiilitietoja",
     "useMobileDataDesc": "Toimi verkkoauttajana myös mobiilitiedoilla",
     "mobileDataDetected": "Olet yhdistetty mobiilitiedoilla. Verkkoauttaja on poistettu käytöstä datamääräsi säästämiseksi. Ota käyttöön ”Käytä mobiilitietoja”, jos sinulla on rajaton data.",
-    "createSpaceInfo": "Aregoland ei tallenna viestejä, tiedostoja eikä puheluita. Tilojen julkiset tiedot ja kutsukoodit tallennetaan väliaikaisesti ja poistetaan automaattisesti käyttämättömyyden jälkeen. Kaikki kulkee suoraan laitteidenne välillä. Verkkoauttajat tilassasi jakavat kaistanleveyttään — mitä enemmän heitä on, sitä nopeampaa ja vakaampaa kaikki on.",
     "createSpacePremiumHint": "Tilat ovat Premium-ominaisuus: 1 € kuukaudessa tilaa kohden. Ensimmäiset 7 päivää ovat ilmaisia — sen jälkeen lisäät 1 € tilan asetuksissa. Ilman lisäystä alkaa 7 päivän armonaika, jonka jälkeen tila lukitaan ja poistetaan 30 päivää myöhemmin.",
     "createSpaceMenuHint": "Valitse mallipohja tai luo oma tila.",
     "createSpaceFskHint": "Tämä tila luodaan ikäluokituksella FSK 18. Vain vahvistetut aikuiset voivat löytää sen ja liittyä siihen. Jos haluat avata sen nuoremmille käyttäjille, hae luomisen jälkeen alempaa ikäluokitusta tilan asetuksista → FSK. Aregoland tarkistaa hakemuksen manuaalisesti.",

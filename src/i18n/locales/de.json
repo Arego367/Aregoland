@@ -1263,7 +1263,7 @@
       },
       "discover": {
         "title": "Welt & Entdecken",
-        "intro": "Schreibt mit, wenn du öffentliche Häuser suchst oder Welt-Inhalte lädst: ob dafür überhaupt der Server gefragt wird und wie viele Treffer zurückkommen. Belegt, dass der Server nur die Suche beantwortet und sie nicht speichert. Aufgezeichnet wird nur die Treffer-Zahl, nie dein Suchbegriff."
+        "intro": "Schreibt mit, wenn du Häuser suchst oder Welt-Inhalte lädst: ob dafür überhaupt der Server gefragt wird und wie viele Treffer zurückkommen. Belegt, dass der Server nur die Suche beantwortet und sie nicht speichert. Aufgezeichnet wird nur die Treffer-Zahl, nie dein Suchbegriff."
       },
       "network": {
         "title": "Server- & Netz-Anfragen",
@@ -4161,7 +4161,7 @@
     "descPlaceholder": "Worum geht es in diesem Haus?",
     "chooseTemplate": "Vorlage",
     "tmpl_family": "Familie",
-    "tmplDesc_family": "Privat, alle sehen alle, geteilter Kalender",
+    "tmplDesc_family": "Nicht in der Suche, alle sehen alle, geteilter Kalender",
     "tmpl_school": "Schule",
     "tmplDesc_school": "Lehrer, Eltern & Kinder, Hausaufgaben, Termine",
     "tmpl_club": "Verein / Sport",
@@ -4169,7 +4169,7 @@
     "tmpl_work": "Unternehmen",
     "tmplDesc_work": "Abteilungen, Rollen, formelle Kommunikation",
     "tmpl_government": "Amt / Gemeinde",
-    "tmplDesc_government": "Öffentlich, Ankündigungen, Bürger-Kommunikation",
+    "tmplDesc_government": "In der Suche, Ankündigungen, Bürger-Kommunikation",
     "tmpl_community": "Community",
     "tmplDesc_community": "Offen oder geschlossen, für Gruppen & Interessierte",
     "tmpl_custom": "Benutzerdefiniert",
@@ -4203,8 +4203,8 @@
     "feature_customRoles_desc": "Eigene Rollen über Mitglied/Admin/Gründer hinaus",
     "feature_fsk_label": "FSK-Verifizierung",
     "feature_fsk_desc": "Eigene FSK-Stufe für das Haus freischalten",
-    "feature_publicVisibility_label": "Öffentliche Sichtbarkeit",
-    "feature_publicVisibility_desc": "Haus in der öffentlichen Suche zeigen",
+    "feature_publicVisibility_label": "In der Suche zu finden",
+    "feature_publicVisibility_desc": "Haus in der Suche zeigen, damit man es finden und beitreten kann",
     "feature_identityRule_label": "Identitäts-Regel",
     "feature_identityRule_desc": "Klarname oder Pseudonym vorschreiben",
     "featuresSection_title": "Features",
@@ -4630,7 +4630,7 @@
     "useMobileData": "Mobile Daten nutzen",
     "useMobileDataDesc": "Auch mit mobilen Daten als Netzwerk-Helfer aktiv sein",
     "mobileDataDetected": "Du bist mit mobilen Daten verbunden. Netzwerk-Helfer wurde deaktiviert um dein Datenvolumen zu schonen. Aktiviere \"Mobile Daten nutzen\" wenn du eine Flat hast.",
-    "createSpaceInfo": "Aregoland speichert keine Nachrichten, Dateien oder Anrufe. Öffentliche Haus-Infos und Einladungscodes werden temporär gespeichert und nach Inaktivität automatisch gelöscht. Alles läuft direkt zwischen euren Geräten. Netzwerk-Helfer in deinem Haus teilen ihre Bandbreite — je mehr dabei sind, desto schneller und stabiler wird alles.",
+    "createSpaceInfo": "Aregoland speichert keine Nachrichten, Dateien oder Anrufe. Von jedem Haus kennt der Server seine Kennung, seinen Gründer und den Stand seines Abos. Steht ein Haus in der Suche, kommen Name, Beschreibung, Sprache, Schlagwörter und Mitgliederzahl dazu; dieser Eintrag und Einladungscodes werden nach Inaktivität automatisch gelöscht. Alles andere läuft direkt zwischen euren Geräten. Netzwerk-Helfer in deinem Haus teilen ihre Bandbreite — je mehr dabei sind, desto schneller und stabiler wird alles.",
     "createSpacePremiumHint": "Häuser sind Premium: 1 € pro Monat pro Haus. Die ersten 7 Tage sind gratis — danach lädst du in den Haus-Einstellungen 1 € auf. Ohne Aufladung läuft eine Karenz von 7 Tagen, dann wird das Haus gesperrt und 30 Tage später gelöscht.",
     "createSpaceMenuHint": "Wähle eine Vorlage oder erstelle ein eigenes Haus.",
     "createSpaceFskHint": "Dieses Haus wird als FSK 18 angelegt. Nur verifizierte Erwachsene können es finden und beitreten. Möchtest du es für jüngere Nutzer öffnen, beantragst du nach dem Erstellen in den Haus-Einstellungen → FSK eine niedrigere Stufe. Aregoland prüft den Antrag manuell.",
@@ -4944,7 +4944,7 @@
     "protectionRequestFailed": "Antrag konnte nicht gesendet werden. Bitte später erneut versuchen.",
     "protectionRequestRateLimited": "Zu viele Anträge. Bitte morgen erneut versuchen.",
     "publicUrlTitle": "Öffentliche URL",
-    "publicUrlExplanation": "Für voll-öffentliche Häuser kannst du eine kurze URL unter aregoland.eu/<name> beantragen. Wir prüfen Anträge manuell und schalten den Slug nach erfolgreicher Prüfung frei. Du übernimmst die rechtliche Verantwortung (Impressum, § 5 DDG).",
+    "publicUrlExplanation": "Für Häuser, die in der Suche zu finden sind, kannst du eine kurze URL unter aregoland.eu/<name> beantragen. Wir prüfen Anträge manuell und schalten den Slug nach erfolgreicher Prüfung frei. Du übernimmst die rechtliche Verantwortung (Impressum, § 5 DDG).",
     "publicUrlStatusLoading": "Status wird geladen…",
     "publicUrlStatusNone": "Nicht beantragt",
     "publicUrlStatusNoneHint": "Du hast noch keine öffentliche URL beantragt.",
@@ -4954,12 +4954,12 @@
     "publicUrlStatusActive": "Aktiv",
     "publicUrlStatusRejected": "Antrag abgelehnt",
     "publicUrlStatusRejectedHint": "Du kannst einen neuen Antrag stellen.",
-    "visibilityLockedByUrl": "Dieses Haus hat eine öffentliche URL — Sichtbarkeit kann nicht mehr reduziert werden. Wenn du das willst, lösche das Haus.",
+    "visibilityLockedByUrl": "Dieses Haus hat eine öffentliche URL — darum bleibt es in der Suche zu finden. Wenn du das nicht mehr willst, lösche das Haus.",
     "publicUrlOpenIssue": "Issue öffnen",
     "publicUrlCopyUrl": "URL kopieren",
     "publicUrlOpenWeb": "Auf der Webseite öffnen",
     "publicUrlCopied": "URL kopiert.",
-    "publicUrlNotPublicHint": "Stelle das Haus zuerst auf voll-öffentlich, dann kannst du eine URL beantragen.",
+    "publicUrlNotPublicHint": "Stelle das Haus zuerst auf „in der Suche zu finden“, dann kannst du eine URL beantragen.",
     "publicUrlGoToVisibility": "Zur Sichtbarkeits-Sektion",
     "publicUrlRequestButton": "URL beantragen",
     "publicUrlSheetTitle": "Öffentliche URL beantragen",
@@ -5018,7 +5018,7 @@
     "customEmoji_pickerHeader": "Haus-Emojis",
     "customEmoji_pickerEmpty": "Dieses Haus hat noch keine eigenen Emojis. Founder/Admin können in den Einstellungen welche hochladen.",
     "caldavFeedTitle": "Externer Kalender-Feed",
-    "caldavFeedDesc": "Apple Kalender, Google Calendar und Thunderbird können die Termine dieses öffentlichen Hauses als read-only Abo einbinden — ohne Aregoland-Konto, ohne App-Installation.",
+    "caldavFeedDesc": "Apple Kalender, Google Calendar und Thunderbird können die Termine dieses Hauses als read-only Abo einbinden — ohne Aregoland-Konto, ohne App-Installation.",
     "caldavFeedEnable": "Feed aktivieren",
     "caldavFeedEnabledToast": "Externer Kalender-Feed aktiviert.",
     "caldavFeedDisable": "Feed deaktivieren",
@@ -5346,7 +5346,7 @@
       },
       {
         "q": "Wie lange werden Server-Daten aufbewahrt?",
-        "a": "Aregoland-Filter ist „so wenig wie möglich, so kurz wie möglich\". Kategorien: Aregoland-Profil → bis du es löschst, spätestens 180 Tage ohne Lebenszeichen (mit EUDI-Wallet 365). Profil-Cache (Verzeichnis-Suche) → 3 Tage. Push-Tokens → 90 Tage ohne Aktualisierung. Öffentlicher Raum-Eintrag (nur die Mitgliederzahl, keine Mitglieder-Liste) → 30 Tage nach letztem Aktivitäts-Heartbeat des Raums. Einladungen (QR-Codes) → 3 Tage. Verwalter-Audit-Log → 90 Tage (DSGVO Art. 15). „Grabstein\" gelöschter IDs → 30 Tage. Offline-Nachrichten → werden serverseitig gar nicht gespeichert (kein Store-and-Forward; sie warten lokal beim Absender). Nginx-Zugriffs-Logs → werden gar nicht geschrieben (der Webserver protokolliert Zugriffe nicht). Keine Analytics, kein Tracking-Pixel."
+        "a": "Aregoland-Filter ist „so wenig wie möglich, so kurz wie möglich\". Kategorien: Aregoland-Profil → bis du es löschst, spätestens 180 Tage ohne Lebenszeichen (mit EUDI-Wallet 365). Profil-Cache (Verzeichnis-Suche) → 3 Tage. Push-Tokens → 90 Tage ohne Aktualisierung. Eintrag eines Hauses in der Suche (nur die Mitgliederzahl, keine Mitglieder-Liste) → 30 Tage nach letztem Aktivitäts-Heartbeat des Hauses. Einladungen (QR-Codes) → 3 Tage. Verwalter-Audit-Log → 90 Tage (DSGVO Art. 15). „Grabstein\" gelöschter IDs → 30 Tage. Offline-Nachrichten → werden serverseitig gar nicht gespeichert (kein Store-and-Forward; sie warten lokal beim Absender). Nginx-Zugriffs-Logs → werden gar nicht geschrieben (der Webserver protokolliert Zugriffe nicht). Keine Analytics, kein Tracking-Pixel."
       },
       {
         "q": "Was passiert bei Geräteverlust ohne EUDI?",

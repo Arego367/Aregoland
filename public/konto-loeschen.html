@@ -317,7 +317,7 @@
       Manche Kategorien haben keine eigene Uhr, sondern hängen an einem Haus oder an
       einem Konto: sie verschwinden in dem Moment, in dem das verschwindet. Dort steht
       die Kette samt ihrer Endzahl. Wichtig dabei: die <em>30 Tage ohne Aktivität</em>
-      betreffen nur den <em>öffentlichen Verzeichnis-Eintrag</em> eines Hauses — das
+      betreffen nur den <em>Eintrag eines Hauses in der Suche</em> — das
       Haus selbst lebt danach weiter, es ist nur nicht mehr auffindbar. Alles, was an
       einem Haus hängt, endet mit dem <em>Haus</em>. Und ein Haus endet nicht
       zwangsläufig mit seinem Gründer: fällt dessen Konto weg (6 Monate ohne
@@ -342,7 +342,7 @@
         </tr>
         <tr>
           <td>AL-ID-Vergabe (welche AL-ID zu welcher Aregoland-ID bzw. zu welchem EUDI-Hash gehört)</td>
-          <td>Geht mit dem Konto: beim Zurücksetzen und beim Auto-Cleanup wird die Zuordnung mit gelöscht — keine Frist, kein Rest. Ersetzt wird sie außerdem, wenn ein Gerät vom Konto abgespalten wird. Auch jedes Haus hat eine eigene Kurzkennung. Sie wird gelöscht, sobald das Haus wirklich weg ist. Nimmst du dein Haus nur aus der öffentlichen Suche, bleibt sie stehen — das Haus gibt es ja weiter und es soll seine Nummer behalten.</td>
+          <td>Geht mit dem Konto: beim Zurücksetzen und beim Auto-Cleanup wird die Zuordnung mit gelöscht — keine Frist, kein Rest. Ersetzt wird sie außerdem, wenn ein Gerät vom Konto abgespalten wird. Auch jedes Haus hat eine eigene Kurzkennung. Sie wird gelöscht, sobald das Haus wirklich weg ist. Nimmst du dein Haus nur aus der Suche, bleibt sie stehen — das Haus gibt es ja weiter und es soll seine Nummer behalten.</td>
           <td>Eindeutige Kurzkennung, die nicht doppelt vergeben wird</td>
         </tr>
         <tr>
@@ -351,7 +351,7 @@
           <td>Kontakt finden per Nutzername</td>
         </tr>
         <tr>
-          <td>Öffentliche Raum-Einträge (Name, Beschreibung, Sprache, Schlagworte, Mitgliederzahl, Gründer, FSK-Stufe), dazu Kalender-Abo und Kalender-Feed öffentlicher Räume und die vergebene Raum-Adresse</td>
+          <td>Einträge der Häuser, die in der Suche stehen (Name, Beschreibung, Sprache, Schlagworte, Mitgliederzahl, Gründer, FSK-Stufe), dazu Kalender-Abo und Kalender-Feed dieser Häuser und die vergebene Raum-Adresse</td>
           <td>30 Tage ohne Aktivität → Eintrag gelöscht; Kalender-Abo, Feed und Raum-Adresse gehen im selben Lauf mit. Der Server speichert <strong>keine</strong> Mitglieder-Liste — nur die Anzahl.</td>
           <td>Raum-Suche, Beitritt, Kalender-Abo</td>
         </tr>
@@ -363,7 +363,7 @@
         <tr>
           <td>Gründer-Anker der Häuser (wer welches Haus gegründet hat)</td>
           <td>Geht mit dem Haus — und das Haus geht mit dem Konto seines jeweiligen Gründers (6 Monate ohne Lebenszeichen, mit EUDI-Wallet 1 Jahr) — bei „Weitergeben" erst nach der 60-Tage-Übergabe, und übernimmt ein Erbe, zählt ab da sein Konto.</td>
-          <td>Gründer-Rechte prüfen — auch bei privaten Häusern</td>
+          <td>Gründer-Rechte prüfen — auch bei Häusern, die nicht in der Suche stehen</td>
         </tr>
         <tr>
           <td>Erben-Übergabe eines Hauses (welches Haus seinen Gründer verloren hat, wer als Nächstes erben darf, bis wann)</td>
@@ -427,7 +427,7 @@
         </tr>
         <tr>
           <td>Raum-Anhänge im Rückfall-Speicher (verschlüsselte Datei plus Vermerk, wer sie hochgeladen hat) — nur für Häuser ohne eigenen Anhang-Speicher</td>
-          <td>Geht mit dem Haus oder mit dem Konto des Hochladers — je nachdem, was zuerst kommt; beides spätestens nach 6 Monaten ohne Lebenszeichen (mit EUDI-Wallet 1 Jahr). Vorher schon weg, sobald der Hochlader den Anhang löscht. Datei und Vermerk gehen dabei zusammen; eine Datei, die niemand mehr löschen könnte, bleibt nicht liegen. Ausnahme: rein private Häuser, von denen der Server nichts weiß, kann er beim Löschen auch nicht mit abräumen.</td>
+          <td>Geht mit dem Haus oder mit dem Konto des Hochladers — je nachdem, was zuerst kommt; beides spätestens nach 6 Monaten ohne Lebenszeichen (mit EUDI-Wallet 1 Jahr). Vorher schon weg, sobald der Hochlader den Anhang löscht. Datei und Vermerk gehen dabei zusammen; eine Datei, die niemand mehr löschen könnte, bleibt nicht liegen. Das gilt für jedes Haus — auch für eines, das nie in der Suche stand: der Server kennt seinen Gründer.</td>
           <td>Anhänge in Raum-Aufgaben, wenn das Haus keinen eigenen Speicher hat</td>
         </tr>
         <tr>

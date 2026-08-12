@@ -2314,7 +2314,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (identity && data.founderId) {
         openJoinDialog({
           spaceId: data.spaceId,
-          spaceName: data.spaceName ?? "Space",
+          spaceName: data.spaceName ?? "Haus",
           founderId: data.founderId,
           requirement: data.joinIdentity as JoinIdentityRequirement | undefined,
         });
@@ -2332,7 +2332,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         initialMembers.push({ deviceId: identity.deviceId, displayName: identity.displayName, role: "guest" as SpaceRole, joinedAt: new Date().toISOString() });
       }
       const newSpace: Space = {
-        id: data.spaceId, name: data.spaceName ?? "Space", description: "", template: (data.template ?? "custom") as SpaceTemplate,
+        id: data.spaceId, name: data.spaceName ?? "Haus", description: "", template: (data.template ?? "custom") as SpaceTemplate,
         color: tmpl.gradient, founderId: data.founderId ?? "",
         members: initialMembers, posts: [], channels: [], rooms: [], customRoles: [], tags: [],
         createdAt: new Date().toISOString(), visibility: "private",
@@ -6189,7 +6189,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </button>
             )}
 
-            {/* Spaces entdecken */}
+            {/* Häuser entdecken */}
             <button
               onClick={() => setView("discover")}
               className="w-full flex items-center gap-4 p-5 bg-surface hover:bg-surface border border-line rounded-2xl transition-all text-start"
@@ -6198,8 +6198,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Search size={22} aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="font-bold text-sm">Spaces entdecken</div>
-                <div className="text-xs text-fg-muted mt-0.5">Öffentliche Spaces durchsuchen und beitreten</div>
+                <div className="font-bold text-sm">Häuser entdecken</div>
+                <div className="text-xs text-fg-muted mt-0.5">Häuser durchsuchen, die in der Suche stehen, und beitreten</div>
               </div>
               <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
             </button>
@@ -6224,11 +6224,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     );
   }
 
-  // ── DISCOVER — Öffentliche Spaces ──
+  // ── DISCOVER — Häuser, die in der Suche stehen ──
   if (view === "discover") {
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-        {renderHeader("Spaces entdecken", () => setView("newMenu"))}
+        {renderHeader("Häuser entdecken", () => setView("newMenu"))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
 
@@ -6238,7 +6238,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               value={discoverSearch}
               onChange={setDiscoverSearch}
               ariaLabel={t('spaces.searchPlaceholder')}
-              placeholder="Space suchen…"
+              placeholder="Haus suchen…"
               size="sm"
             />
 
@@ -6319,8 +6319,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             ) : discoverSpaces.length === 0 ? (
               <div className="text-center py-12">
                 <Globe size={32} className="mx-auto text-fg-muted mb-3"  aria-hidden="true" />
-                <p className="text-sm text-fg-muted">Keine öffentlichen Spaces gefunden</p>
-                <p className="text-xs text-fg-muted mt-1">Versuche andere Filter oder erstelle selbst einen Space</p>
+                <p className="text-sm text-fg-muted">Kein Haus gefunden</p>
+                <p className="text-xs text-fg-muted mt-1">Versuche andere Filter oder gründe selbst ein Haus</p>
               </div>
             ) : (
               <div className="space-y-2">
@@ -11380,48 +11380,67 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest px-2 mb-2">{t('spaces.settingsGroupAccess')}</p>
                     <div className="rounded-2xl overflow-hidden border border-line divide-y divide-line">
                   <SettingsSection id="visibility" icon={<Eye size={16} aria-hidden="true" />} title="Sichtbarkeit" visible={canSeeSection("visibility")} isOpen={settingsOpen["visibility"] ?? false} onToggle={() => toggleSection("visibility")}>
-                      {/* 1178b: Einbahnstraße — sobald eine öffentliche URL aktiv ist, darf
-                          die Sichtbarkeit nicht mehr auf privat zurückgestellt werden.
-                          Was server-readable war, lässt sich nicht mehr „ungeheimen". */}
+                      {/* 1178b: Einbahnstraße — sobald eine öffentliche URL aktiv ist,
+                          lässt sich das Haus nicht mehr aus der Suche nehmen.
+                          Was server-readable war, lässt sich nicht mehr „ungeheimen".
+
+                          1104a: „öffentliche URL" bleibt hier stehen, obwohl das Haus
+                          selbst nicht mehr „öffentlich" heißt — öffentlich ist die
+                          Adresse, nicht das Haus, und der Abschnitt weiter unten
+                          (`spaces.publicUrlTitle`) trägt genau diesen Namen. Ein
+                          zweiter Name für dieselbe Sache wäre für den Nutzer
+                          schlechter als das Wort. */}
                       {(() => {
                         const urlActive = urlRequest?.status === 'approved';
                         if (!urlActive) return null;
                         return (
                           <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 mb-3">
                             <p className="text-[11px] text-warning leading-relaxed">
-                              {t('spaces.visibilityLockedByUrl', { defaultValue: 'Dieser Raum hat eine öffentliche URL — Sichtbarkeit kann nicht mehr reduziert werden. Wenn du das willst, lösche den Raum.' })}
+                              {t('spaces.visibilityLockedByUrl', { defaultValue: 'Dieses Haus hat eine öffentliche URL — darum bleibt es in der Suche zu finden. Wenn du das nicht mehr willst, lösche das Haus.' })}
                             </p>
                           </div>
                         );
                       })()}
                       <div className="flex gap-2">
                         {/*
-                          1057d: „Öffentlich" gibt es erst ab FSK 16 (Katalog
+                          1104a (Aras): Der Schalter heißt nach seiner WIRKUNG — in
+                          der Suche zu finden oder nicht. „Öffentlich"/„privat" sagt
+                          der App-Text nicht mehr: „privat" klang nach mehr Schutz,
+                          als der Schalter leistet (Gründer-Anker und AL-H-ID kennt
+                          der Server bei JEDEM Haus, auch bei einem ungelisteten).
+                          Intern bleibt es `visibility: "public" | "private"`, samt
+                          `space:publish` — die Technik behält ihren Namen.
+
+                          1057d: Die findbare Stellung gibt es erst ab FSK 16 (Katalog
                           `Agenten/FSK-Stufen.md`) — darunter steht die Möglichkeit
                           gar nicht da, kein grauer Knopf und kein „ab 16". Der
                           Server entscheidet es ohnehin selbst (`space:publish`),
                           das hier ist nur der Spiegel.
 
-                          „Privat" bleibt IMMER wählbar, auf jeder Stufe: das ist
-                          der sichere Weg, und ein Haus, das aus der Zeit davor
-                          öffentlich steht, muss zurückgenommen werden können —
-                          sonst säße sein Gründer in einem Zustand fest, den er
-                          nicht mehr verlassen darf. Gleiche Linie wie beim
+                          Die nicht-findbare Stellung bleibt IMMER wählbar, auf jeder
+                          Stufe: das ist der sichere Weg, und ein Haus, das aus der
+                          Zeit davor in der Suche steht, muss zurückgenommen werden
+                          können — sonst säße sein Gründer in einem Zustand fest, den
+                          er nicht mehr verlassen darf. Gleiche Linie wie beim
                           Unbekannten-Schalter: nur der unsichere Weg trägt eine
                           Stufe.
                         */}
                         {([
                           ...(hasFskFor('space:publish')
-                            ? [{ id: "public" as const, label: "Öffentlich", icon: <Globe size={14}  aria-hidden="true" />, desc: "In der Suche sichtbar" }]
+                            ? [{ id: "public" as const, label: "In der Suche zu finden", icon: <Search size={14}  aria-hidden="true" />, desc: "Jeder kann es finden und beitreten" }]
                             : []),
-                          { id: "private" as const, label: "Privat", icon: <EyeOff size={14}  aria-hidden="true" />, desc: "Nur per Einladung" },
+                          { id: "private" as const, label: "Nicht zu finden", icon: <EyeOff size={14}  aria-hidden="true" />, desc: "Beitritt nur per Einladung" },
                         ]).map(opt => {
                           const urlActive = urlRequest?.status === 'approved';
-                          // Privat-Button bei aktivem Slug deaktiviert.
+                          // „Nicht zu finden" bei aktivem Slug deaktiviert.
                           const disabled = urlActive && opt.id === 'private';
                           return (
                           <button key={opt.id}
                             disabled={disabled}
+                            // Der Zustand hing allein an der Farbe — ein Screenreader
+                            // konnte nicht sagen, welche Stellung gilt (R5). Gleiche
+                            // Auszeichnung wie die Beitritts-Anforderung darunter.
+                            aria-pressed={(selectedSpace.visibility ?? "private") === opt.id}
                             onClick={async () => {
                               if (disabled) return;
                               const updated = { ...selectedSpace, visibility: opt.id };
@@ -11446,14 +11465,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 await unregisterPublicSpace(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                               }
                             }}
-                            className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                            className={`flex-1 flex flex-col items-center gap-1.5 p-3 rounded-xl border transition-all disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                               (selectedSpace.visibility ?? "private") === opt.id
                                 ? "border-accent/50 bg-accent-soft text-accent"
                                 : "border-line bg-surface text-fg-muted hover:border-line"
                             }`}>
                             {opt.icon}
-                            <span className="text-xs font-bold">{opt.label}</span>
-                            <span className="text-[10px] opacity-70">{opt.desc}</span>
+                            {/* `text-center`: die Beschriftungen sind seit 1104a
+                                mehrzeilig — ohne das stünden die Folgezeilen im
+                                mittig gesetzten Knopf linksbündig. */}
+                            <span className="text-xs font-bold text-center">{opt.label}</span>
+                            <span className="text-[10px] opacity-70 text-center">{opt.desc}</span>
                           </button>
                           );
                         })}
@@ -11491,7 +11513,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">
                             <p className="text-[10px] font-bold text-warning uppercase tracking-wider mb-1">Inaktivität</p>
                             <p className="text-[11px] text-warning leading-relaxed">
-                              Nach 30 Tagen ohne Aktivität wird der Space automatisch aus der öffentlichen Liste entfernt. Ein stiller Heartbeat wird alle 3 Tage gesendet.
+                              Nach 30 Tagen ohne Aktivität wird das Haus automatisch aus der Suche genommen. Ein stiller Heartbeat wird alle 3 Tage gesendet.
                             </p>
                           </div>
                         </div>

@@ -3798,7 +3798,6 @@
     "useMobileData": "Mobil adatok használata",
     "useMobileDataDesc": "Mobil adatokkal is aktív hálózati segítőként működni",
     "mobileDataDetected": "Mobil adatkapcsolaton vagy. A hálózati segítő letiltásra került az adatforgalmad kímélése érdekében. Kapcsold be a „Mobil adatok használata” opciót, ha korlátlan adatcsomagod van.",
-    "createSpaceInfo": "Az Aregoland nem tárol üzeneteket, fájlokat vagy hívásokat. A nyilvános tér-adatok és a meghívókódok átmenetileg tárolódnak, és inaktivitás után automatikusan törlődnek. Minden közvetlenül az eszközeitek között zajlik. A teredben lévő hálózati segítők megosztják a sávszélességüket — minél többen vannak, annál gyorsabb és stabilabb lesz minden.",
     "createSpacePremiumHint": "A terek Premium szolgáltatás: terenként havi 1 €. Az első 7 nap ingyenes — utána a tér beállításaiban töltesz fel 1 €-t. Feltöltés nélkül 7 napos türelmi idő indul, majd a tér zárolódik, és 30 nappal később törlődik.",
     "createSpaceMenuHint": "Válassz egy sablont, vagy hozz létre saját teret.",
     "createSpaceFskHint": "Ez a tér FSK 18 besorolással jön létre. Csak ellenőrzött felnőttek találhatják meg és csatlakozhatnak hozzá. Ha meg szeretnéd nyitni fiatalabb felhasználók előtt, a létrehozás után a tér beállításai → FSK menüpontban kérhetsz alacsonyabb szintet. Az Aregoland kézzel bírálja el a kérelmet.",

@@ -3798,7 +3798,6 @@
     "useMobileData": "Usar dados móveis",
     "useMobileDataDesc": "Permanecer ativo como assistente de rede mesmo com dados móveis",
     "mobileDataDetected": "Está ligado por dados móveis. O assistente de rede foi desativado para poupar o seu volume de dados. Ative \"Usar dados móveis\" se tiver um plano ilimitado.",
-    "createSpaceInfo": "O Aregoland não guarda mensagens, ficheiros ou chamadas. Informações públicas do espaço e códigos de convite são guardados temporariamente e apagados automaticamente após inatividade. Tudo funciona diretamente entre os vossos dispositivos. Os assistentes de rede no teu espaço partilham a sua largura de banda — quanto mais houver, mais rápido e estável tudo fica.",
     "createSpacePremiumHint": "Os espaços são Premium: 1 € por mês por espaço. Os primeiros 7 dias são grátis — depois carregas 1 € nas definições do espaço. Sem carregamento, decorre uma tolerância de 7 dias, depois o espaço é bloqueado e eliminado 30 dias mais tarde.",
     "createSpaceMenuHint": "Escolhe um modelo ou cria um espaço próprio.",
     "createSpaceFskHint": "Este espaço é criado como FSK 18. Só adultos verificados o podem encontrar e nele entrar. Se o quiseres abrir a utilizadores mais novos, solicitas após a criação, nas definições do espaço → FSK, um nível inferior. O Aregoland analisa o pedido manualmente.",
