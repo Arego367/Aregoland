@@ -66,38 +66,101 @@ export function alIdCore(alId) {
 // Französisch) — jeweils lateinisch umgeschrieben, denn eine AL-ID kennt nur
 // A–Z und 0–9.
 //
-// Die Liste ist mit Absicht ÜBERSCHAUBAR. Vollständig über 27 Sprachen ist sie
-// nicht baubar; sie fängt das Offensichtliche ab, den Rest fängt der Melde-Weg
-// (2.1.13) als zweite Stufe.
-//
 // Grenze der Liste: Schimpfwörter und Beleidigungen. Keine Zahlen-Codes, keine
 // Anspielungen, keine Themen-Wörter — das wäre endlos und träfe zu viel
-// Harmloses. Auch dafür ist der Melde-Weg da.
-export const AL_ID_BLOCKED_WORDS = [
+// Harmloses. Dafür ist der Melde-Weg da (2.1.13).
+//
+// ── Jeder Eintrag trägt SPRACHE und BEDEUTUNG (1094b) ───────────────────────
+//
+// Nicht Zierde, sondern Pflichtangabe: Landet eine schon vergebene AL-ID auf
+// dieser Liste, wird sie getauscht (Zwangstausch, 2.1.19) — und der Mensch
+// bekommt dazu die Nachricht „dein Wort X ist in Sprache Y ein Schimpfwort und
+// heißt dort Z". Ohne die beiden Felder wäre diese Nachricht nicht schreibbar,
+// und der Träger stünde vor einer stillen Umstellung, für die er nichts kann.
+// `prepare` erzwingt sie darum beim Laden, genau wie Länge und Zeichenvorrat.
+//
+//   w    — das Muster, lesbar geschrieben (FOTZE, nicht F0TZE; gefaltet wird
+//          beim Laden).
+//   lang — Sprachkürzel nach ISO 639-1. Die App macht daraus den Sprachnamen in
+//          der Sprache des Nutzers (Intl.DisplayNames) — darum ein Kürzel und
+//          kein ausgeschriebener Name. Das Kürzel muss KEINE unserer 27
+//          UI-Sprachen sein (Türkisch, Russisch und Arabisch sind keine).
+//   mean — was das Wort dort heißt, in einem knappen deutschen Halbsatz. Sachlich
+//          und ohne Wertung über den Träger (S11): die Sperre gilt dem Wort.
+export const AL_ID_BLOCKED_ENTRIES = [
   // Deutsch
-  'ARSCH', 'FICK', 'FOTZE', 'HURE', 'NUTTE', 'WICHSER', 'SCHEISS',
-  'SCHWANZ', 'MUSCHI', 'TITTE', 'PISS', 'NAZI', 'HITLER',
+  { w: 'ARSCH',    lang: 'de', mean: 'Hintern (derb)' },
+  { w: 'FICK',     lang: 'de', mean: 'derbes Wort für Geschlechtsverkehr' },
+  { w: 'FOTZE',    lang: 'de', mean: 'derbes Schimpfwort für das weibliche Geschlechtsteil' },
+  { w: 'HURE',     lang: 'de', mean: 'Beschimpfung: Prostituierte' },
+  { w: 'NUTTE',    lang: 'de', mean: 'Beschimpfung: Prostituierte' },
+  { w: 'WICHSER',  lang: 'de', mean: 'derbe Beschimpfung' },
+  { w: 'SCHEISS',  lang: 'de', mean: 'Kot (derb), als Fluch gebraucht' },
+  { w: 'SCHWANZ',  lang: 'de', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'MUSCHI',   lang: 'de', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
+  { w: 'TITTE',    lang: 'de', mean: 'derbes Wort für die weibliche Brust' },
+  { w: 'PISS',     lang: 'de', mean: 'Urin (derb)' },
+  { w: 'NAZI',     lang: 'de', mean: 'Nationalsozialist, als Beschimpfung gebraucht' },
+  { w: 'HITLER',   lang: 'de', mean: 'Name des nationalsozialistischen Diktators' },
   // Englisch
-  'FUCK', 'SHIT', 'BITCH', 'CUNT', 'WHORE', 'SLUT', 'DICK', 'COCK',
-  'ASSHOLE', 'PUSSY', 'TWAT', 'WANKER', 'BASTARD', 'RETARD', 'RAPIST',
-  'NIGGA', 'NIGGER', 'FAGGOT',
+  { w: 'FUCK',     lang: 'en', mean: 'derbes Wort für Geschlechtsverkehr' },
+  { w: 'SHIT',     lang: 'en', mean: 'Kot (derb), als Fluch gebraucht' },
+  { w: 'BITCH',    lang: 'en', mean: 'Hündin, als Beschimpfung für Frauen' },
+  { w: 'CUNT',     lang: 'en', mean: 'sehr derbes Schimpfwort für das weibliche Geschlechtsteil' },
+  { w: 'WHORE',    lang: 'en', mean: 'Beschimpfung: Prostituierte' },
+  { w: 'SLUT',     lang: 'en', mean: 'abwertend für eine sexuell freizügige Frau' },
+  { w: 'DICK',     lang: 'en', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'COCK',     lang: 'en', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'ASSHOLE',  lang: 'en', mean: 'Beschimpfung: Arschloch' },
+  { w: 'PUSSY',    lang: 'en', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
+  { w: 'TWAT',     lang: 'en', mean: 'derbes Schimpfwort' },
+  { w: 'WANKER',   lang: 'en', mean: 'Beschimpfung: Wichser' },
+  { w: 'BASTARD',  lang: 'en', mean: 'Beschimpfung: uneheliches Kind' },
+  { w: 'RETARD',   lang: 'en', mean: 'Beschimpfung über eine geistige Behinderung' },
+  { w: 'RAPIST',   lang: 'en', mean: 'Vergewaltiger' },
+  { w: 'NIGGA',    lang: 'en', mean: 'rassistisches Schimpfwort' },
+  { w: 'NIGGER',   lang: 'en', mean: 'rassistisches Schimpfwort' },
+  { w: 'FAGGOT',   lang: 'en', mean: 'homofeindliches Schimpfwort' },
   // Türkisch
-  'SIKTIR', 'OROSPU', 'YARRAK', 'AMCIK',
+  { w: 'SIKTIR',   lang: 'tr', mean: 'Verwünschung, etwa „verpiss dich"' },
+  { w: 'OROSPU',   lang: 'tr', mean: 'Beschimpfung: Hure' },
+  { w: 'YARRAK',   lang: 'tr', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'AMCIK',    lang: 'tr', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
   // Russisch (umgeschrieben)
-  'SUKA', 'BLYAT', 'PIZDA',
+  { w: 'SUKA',     lang: 'ru', mean: 'Hündin, als Beschimpfung' },
+  { w: 'BLYAT',    lang: 'ru', mean: 'derber Fluch' },
+  { w: 'PIZDA',    lang: 'ru', mean: 'derbes Wort für das weibliche Geschlechtsteil' },
   // Polnisch — 'KURW' fängt kurwa UND skurwysyn
-  'KURW', 'CHUJ', 'PIERDOL',
+  { w: 'KURW',     lang: 'pl', mean: 'Beschimpfung: Hure (kurwa)' },
+  { w: 'CHUJ',     lang: 'pl', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'PIERDOL',  lang: 'pl', mean: 'derbe Verwünschung' },
   // Arabisch (umgeschrieben)
-  'KAHBA', 'SHARMUTA',
+  { w: 'KAHBA',    lang: 'ar', mean: 'Beschimpfung: Hure' },
+  { w: 'SHARMUTA', lang: 'ar', mean: 'Beschimpfung: Hure' },
   // Rumänisch
-  'PULA', 'MUIE',
+  { w: 'PULA',     lang: 'ro', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'MUIE',     lang: 'ro', mean: 'derbe Beleidigung (Oralverkehr)' },
   // Italienisch
-  'CAZZO', 'STRONZO', 'VAFFAN',
+  { w: 'CAZZO',    lang: 'it', mean: 'derbes Wort für das männliche Geschlechtsteil' },
+  { w: 'STRONZO',  lang: 'it', mean: 'Beschimpfung: Arschloch' },
+  { w: 'VAFFAN',   lang: 'it', mean: 'Anfang von „vaffanculo", einer derben Verwünschung' },
   // Spanisch
-  'PUTA', 'MIERDA', 'COJONES', 'PENDEJO', 'CABRON',
+  { w: 'PUTA',     lang: 'es', mean: 'Beschimpfung: Hure' },
+  { w: 'MIERDA',   lang: 'es', mean: 'Kot (derb), als Fluch gebraucht' },
+  { w: 'COJONES',  lang: 'es', mean: 'derbes Wort für Hoden' },
+  { w: 'PENDEJO',  lang: 'es', mean: 'Beschimpfung: Dummkopf' },
+  { w: 'CABRON',   lang: 'es', mean: 'Beschimpfung: Mistkerl' },
   // Französisch
-  'MERDE', 'CONNARD', 'ENCULE', 'SALOPE',
+  { w: 'MERDE',    lang: 'fr', mean: 'Kot (derb), als Fluch gebraucht' },
+  { w: 'CONNARD',  lang: 'fr', mean: 'Beschimpfung: Blödmann' },
+  { w: 'ENCULE',   lang: 'fr', mean: 'derbe Beschimpfung' },
+  { w: 'SALOPE',   lang: 'fr', mean: 'Beschimpfung für eine Frau' },
 ];
+
+// Nur die Muster — für alles, was die Liste als reine Wortliste braucht (die
+// Prüfung selbst, der Smoke). Abgeleitet und nicht zweitgeführt: eine zweite
+// Liste liefe irgendwann von der ersten weg.
+export const AL_ID_BLOCKED_WORDS = AL_ID_BLOCKED_ENTRIES.map((e) => e.w);
 
 // ── Liste 2: reserviert ─────────────────────────────────────────────────────
 //
@@ -132,11 +195,30 @@ function prepare(words, listName) {
   });
 }
 
+// Dieselbe Prüfung für die verbotene Liste, plus die beiden Pflichtangaben, ohne
+// die ein Zwangstausch (2.1.19) sprachlos wäre. Fehlt eine, startet der Server
+// nicht — dieselbe Härte wie bei Länge und Zeichenvorrat, und aus demselben
+// Grund: ein stiller Eintrag ohne Bedeutung fiele erst dem Menschen auf, dem wir
+// seine AL-ID wegnehmen.
+function prepareBlockedEntries(entries) {
+  const patterns = prepare(entries.map((e) => e.w), 'verboten');
+  return entries.map((e, i) => {
+    if (!e.lang || !/^[a-z]{2,3}$/.test(e.lang)) {
+      throw new Error(`al-id-policy: „${e.w}" (verboten) hat kein Sprachkürzel (ISO 639-1, z.B. 'tr')`);
+    }
+    if (!e.mean || !String(e.mean).trim()) {
+      throw new Error(`al-id-policy: „${e.w}" (verboten) sagt nicht, was das Wort dort heißt`);
+    }
+    return { p: patterns[i], w: e.w, lang: e.lang, mean: String(e.mean).trim() };
+  });
+}
+
 // Beim Laden geprüft und in die vereinheitlichte Form gebracht: die Listen oben
 // stehen lesbar da (FOTZE, nicht F0TZE), verglichen wird gefaltet. Ein
 // fehlerhafter Eintrag lässt den Server gar nicht erst starten — das fällt im
 // Gate auf (al-id-policy.smoke.mjs), nicht erst im Betrieb.
-const BLOCKED = prepare(AL_ID_BLOCKED_WORDS, 'verboten');
+const BLOCKED_ENTRIES = prepareBlockedEntries(AL_ID_BLOCKED_ENTRIES);
+const BLOCKED = BLOCKED_ENTRIES.map((e) => e.p);
 const RESERVED = prepare(AL_ID_RESERVED_WORDS, 'reserviert');
 
 /**
@@ -159,6 +241,51 @@ export function alIdWordBlock(alId) {
   if (!core) return null;
   for (const p of BLOCKED) if (core.includes(p)) return 'blocked';
   for (const p of RESERVED) if (core.includes(p)) return 'reserved';
+  return null;
+}
+
+/**
+ * Wie {@link alIdWordBlock}, aber mit dem GRUND statt nur dem Urteil: welches
+ * Wort getroffen hat, aus welcher Sprache, und was es dort heißt —
+ * `{ word, lang, mean }` oder `null`.
+ *
+ * Nur Liste 1 (verboten). Ein reserviertes Wort ist kein Grund für einen
+ * Zwangstausch: reservierte AL-IDs vergeben WIR (per Gutschein), wer eine trägt,
+ * hat sie von uns.
+ *
+ * Trifft mehr als ein Muster, gewinnt das erste der Liste — es gibt keine
+ * Rangfolge unter Schimpfwörtern, und die Nachricht braucht genau einen Grund.
+ * Dieselbe Reihenfolge wie in `alIdWordBlock`, damit „ist gesperrt?" und „warum
+ * gesperrt?" nie auseinandergehen.
+ */
+export function alIdBlockedEntry(alId) {
+  const core = canonAlId(alIdCore(alId));
+  if (!core) return null;
+  for (const e of BLOCKED_ENTRIES) {
+    if (core.includes(e.p)) return { word: e.w, lang: e.lang, mean: e.mean };
+  }
+  return null;
+}
+
+/**
+ * Der Eintrag zu einem schon bekannten Wort — `{ word, lang, mean }` oder `null`.
+ *
+ * Der Zwangstausch merkt sich nur das getroffene WORT (2.1.19); Sprache und
+ * Bedeutung holt er beim Ausliefern hier nach, statt sie mitzuspeichern. Grund:
+ * je weniger von einer getauschten AL-ID liegen bleibt, desto besser — und ein
+ * nachträglich verbesserter Bedeutungstext erreicht so auch eine schon
+ * abgelegte Meldung.
+ *
+ * Verglichen wird in der vereinheitlichten Form, damit ein Wort, das seit dem
+ * Tausch anders geschrieben in der Liste steht, trotzdem gefunden wird. Fällt es
+ * ganz aus der Liste, kommt `null` — die Nachricht nennt dann nur das Wort.
+ */
+export function alIdBlockedWordInfo(word) {
+  const p = canonAlId(word);
+  if (!p) return null;
+  for (const e of BLOCKED_ENTRIES) {
+    if (e.p === p) return { word: e.w, lang: e.lang, mean: e.mean };
+  }
   return null;
 }
 

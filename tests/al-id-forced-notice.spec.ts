@@ -1,0 +1,183 @@
+import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox, waitForAppCss } from './stable-box';
+
+/**
+ * Zwangstausch der AL-ID — die Meldung an den Menschen (1094b, `2 Mein Konto
+ * Modul.md` 2.1.19), am echt gerenderten Dialog.
+ *
+ * Den Tausch selbst prüft `signaling-server/al-id-forced-swap.smoke.mjs`. Hier
+ * wird geprüft, was der Smoke nicht sehen kann — dass der Mensch WIRKLICH
+ * erfährt, was passiert ist:
+ *   - Wort, Sprache, Bedeutung und die neue AL-ID stehen da. Fehlte eins davon,
+ *     wäre es die stille Umstellung, die es nicht geben soll.
+ *   - Es steht ausdrücklich da, dass es kein Urteil über ihn ist (S11) und dass
+ *     seine Kontakte bleiben.
+ *   - Der Widerspruch geht über den Support-Chat, den es schon gibt: der Text
+ *     landet als ENTWURF, abgeschickt wird nichts von selbst.
+ *   - „Verstanden" hakt ab — und die Meldung kommt nicht wieder.
+ *   - Esc hakt NICHT ab: eine Erklärung, die man versehentlich für immer
+ *     verliert, wäre keine.
+ *   - Steht das Wort nicht mehr auf der Liste (keine Sprache, keine Bedeutung),
+ *     bleibt der Dialog trotzdem lesbar.
+ *   - Jeder Knopf hat einen Screenreader-Namen (WCAG 4.1.2) und ein Tap-Ziel von
+ *     mindestens 44×44 px (EAA).
+ *
+ * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
+ * (playwright.config.ts + assert-own-dev-server.ts), nicht gegen ein Deployment.
+ */
+
+const NOTICE = {
+  word: 'FUCK',
+  lang: 'en',
+  meaning: 'derbes Wort für Geschlechtsverkehr',
+  at: '2026-08-12T10:00:00.000Z',
+  alId: 'AL-10042',
+};
+
+const AL_ID_FORCED_KEY = 'aregoland_al_id_forced';
+// Der Entwurf liegt unter dem Präfix der Entwurfs-Ablage (`drafts.ts`), nicht
+// unter dem nackten Schlüssel — hier bewusst wörtlich, damit ein stiller
+// Umbau der Ablage hier auffällt und nicht im Support.
+const SUPPORT_DRAFT_KEY = 'aregoland_draft:support-message';
+
+async function mount(page: Page, notice: Record<string, unknown> | null): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async (n) => {
+    let m: typeof import('./al-id-forced-notice.mount');
+    try {
+      m = await import('/tests/al-id-forced-notice.mount.ts');
+    } catch (e) {
+      // Gegen einen Dev-Server aus einem FREMDEN Arbeitsordner schützt
+      // tests/assert-own-dev-server.ts (globalSetup). Dieser Zweig bleibt als
+      // lokales Netz: fehlt der Mount-Helfer, liefert der SPA-Fallback
+      // index.html mit HTTP 200, und der Import platzt erst beim Auswerten.
+      throw new Error(`Mount-Helfer nicht ladbar — liefert der Dev-Server diesen Arbeitsordner aus? ${String(e)}`);
+    }
+    await m.mountForcedNotice(n as never);
+  }, notice);
+  await waitForAppCss(page);
+}
+
+const dialog = (page: Page) => page.getByRole('alertdialog');
+const okBtn = (page: Page) => dialog(page).getByRole('button', { name: 'Verstanden' });
+const objectBtn = (page: Page) => dialog(page).getByRole('button', { name: 'Widerspruch schreiben' });
+
+test('Die Meldung nennt Wort, Sprache, Bedeutung und die neue AL-ID', async ({ page }) => {
+  await mount(page, NOTICE);
+
+  const d = dialog(page);
+  await expect(d).toBeVisible();
+  // Genau EINER: die echte App rendert denselben Dialog, und käme sie hier mit
+  // hoch, klickten die Tests unten am falschen herum (siehe Mount-Helfer).
+  await expect(d).toHaveCount(1);
+  await expect(d).toContainText('FUCK');
+  await expect(d).toContainText('Englisch');       // aus dem Kürzel „en"
+  await expect(d).toContainText('derbes Wort für Geschlechtsverkehr');
+  await expect(d).toContainText('AL-10042');
+  // Der Mensch kann nichts dafür — das muss dastehen, nicht bloß gemeint sein.
+  await expect(d).toContainText('Ausgesucht hast du sie dir nicht');
+  await expect(d).toContainText('kein Urteil über dich');
+  await expect(d).toContainText('Kontakte bleiben');
+});
+
+test('Beide Knöpfe sind benannt und groß genug zum Tippen', async ({ page }) => {
+  await mount(page, NOTICE);
+
+  for (const btn of [okBtn(page), objectBtn(page)]) {
+    await expect(btn).toBeVisible();
+    await stableBoundingBox(btn);
+    const box = await btn.boundingBox();
+    expect(box!.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+    expect(box!.width, 'EAA-Tap-Ziel mindestens 44 px breit').toBeGreaterThanOrEqual(44);
+  }
+});
+
+// Der Text ist mit Absicht LANG (der Mensch hat sich seine ID nicht ausgesucht) —
+// und damit läuft der Dialog auf einem kleinen Schirm über. Genau daran ist das
+// Melde-Blatt schon einmal gescheitert (2.1.13: „Weiter zum Support" lag
+// unterhalb des Fensterrands und war unerreichbar). Darum an mehreren Größen
+// messen, nicht an einer: bei 375 × 667 endete der Knopf dort 0,6 px zu tief.
+for (const groesse of [{ w: 320, h: 568 }, { w: 375, h: 667 }, { w: 320, h: 400 }]) {
+  test(`Der Widerspruch-Knopf ist bei ${groesse.w} × ${groesse.h} erreichbar`, async ({ page }) => {
+    await page.setViewportSize({ width: groesse.w, height: groesse.h });
+    await mount(page, NOTICE);
+
+    const btn = objectBtn(page);
+    await btn.scrollIntoViewIfNeeded();
+    await stableBoundingBox(btn);
+    const box = await btn.boundingBox();
+    expect(box!.y, 'oberer Rand im Bild').toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height, 'unterer Rand im Bild').toBeLessThanOrEqual(groesse.h);
+    expect(box!.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+    // Wirklich drückbar (nicht von der Überlagerung verdeckt) — ohne zu klicken.
+    await btn.click({ trial: true });
+  });
+}
+
+test('„Verstanden" hakt ab — und die Meldung kommt nicht wieder', async ({ page }) => {
+  await mount(page, NOTICE);
+
+  await okBtn(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  // Abgehakt heißt: der Merker liegt lokal. Der Server wiederholt die Meldung
+  // bis zu seiner Frist — ohne ihn stünde der Dialog beim nächsten Anmelden wieder da.
+  const gespeichert = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), AL_ID_FORCED_KEY);
+  expect(gespeichert?.seen).toBe(true);
+
+  // Gegenprobe: frisch gemountet mit genau diesem Stand bleibt er weg.
+  await mount(page, { ...NOTICE, seen: true });
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test('Esc hakt NICHT ab — die Erklärung geht nicht versehentlich verloren', async ({ page }) => {
+  await mount(page, NOTICE);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+
+  const gespeichert = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), AL_ID_FORCED_KEY);
+  expect(gespeichert?.seen, 'weggeklickt ist nicht gelesen').not.toBe(true);
+});
+
+test('Der Widerspruch legt einen Entwurf in den Support — abgeschickt wird nichts', async ({ page }) => {
+  await mount(page, NOTICE);
+
+  await objectBtn(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+
+  const entwurf = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null')?.v ?? null, SUPPORT_DRAFT_KEY);
+  expect(entwurf, 'der fertige Text liegt in der Support-Schreibzeile').toContain('FUCK');
+  expect(entwurf).toContain('Englisch');
+  expect(entwurf).toContain('AL-10042');
+  expect(entwurf).toContain('Warum ich widerspreche');
+
+  // Und der Weg dorthin: erst die Hilfe, dann — kurz danach — der Deep-Link auf
+  // den Support-Chat. Die Reihenfolge ist Absicht (App.tsx wechselt zuerst den
+  // Bildschirm), darum wird auf den zweiten Schritt gewartet statt sofort gemessen.
+  const hilfe = await page.evaluate(() => (window as unknown as { __forcedOpenedHelp?: number }).__forcedOpenedHelp ?? 0);
+  expect(hilfe).toBe(1);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __forcedOpenSupport?: number }).__forcedOpenSupport ?? 0))
+    .toBe(1);
+});
+
+test('Ohne Sprache und Bedeutung bleibt die Meldung lesbar', async ({ page }) => {
+  // Das Wort ist inzwischen von der Liste — dann kann der Server Sprache und
+  // Bedeutung nicht mehr nachschlagen. Das Wort allein ist immer noch mehr als
+  // eine stille Umstellung.
+  await mount(page, { word: 'FUCK', at: NOTICE.at, alId: NOTICE.alId });
+
+  const d = dialog(page);
+  await expect(d).toBeVisible();
+  await expect(d).toContainText('FUCK');
+  await expect(d).toContainText('AL-10042');
+  await expect(d).not.toContainText('Sprache:');
+  await expect(d).not.toContainText('Heißt dort:');
+  await expect(okBtn(page)).toBeVisible();
+});
+
+test('Ohne Meldung steht kein Dialog im Weg', async ({ page }) => {
+  await mount(page, null);
+  await expect(dialog(page)).toHaveCount(0);
+});

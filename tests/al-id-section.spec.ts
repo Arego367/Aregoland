@@ -228,7 +228,11 @@ test('Melden legt den Text vor und biegt in den Support ab — schickt aber nich
   const sheet = page.getByRole('dialog', { name: 'AL-ID melden' });
   await expect(sheet).toBeVisible();
   await expect(sheet).toContainText('ein Mensch schaut sich das an');
-  await expect(sheet).toContainText('Niemand wird aus seiner ID gedrängt');
+  // 1094b: Die Meldung selbst ändert weiterhin nichts — die frühere Zusage
+  // „Niemand wird aus seiner ID gedrängt" gilt dagegen NICHT mehr: steht das Wort
+  // erst auf der Sperrliste, tauscht der Zwangstausch (2.1.19) die AL-ID.
+  await expect(sheet).toContainText('ändert von allein nichts');
+  await expect(sheet, 'die überholte Zusage darf nicht zurückkommen').not.toContainText('gedrängt');
   // Die eigene ID steht schon drin — der häufigste Fall.
   await expect(sheet.getByLabel('Welche AL-ID?')).toHaveValue(OLD_ID);
 

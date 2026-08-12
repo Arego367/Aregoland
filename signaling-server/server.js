@@ -108,7 +108,12 @@ import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 // 990 — Erkennung „Anliegen endgültig abgeschlossen" (siehe support-final.js).
 import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-final.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
-import { canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode } from './al-id-policy.js';
+import {
+  canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode,
+  // 1094b — der GRUND hinter „gesperrt" (Wort, Sprache, Bedeutung). Trägt die
+  // Nachricht zum Zwangstausch (2.1.19).
+  alIdBlockedEntry, alIdBlockedWordInfo,
+} from './al-id-policy.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1014,6 +1019,20 @@ async function initDb() {
   // Sperrfrist (ein Wechsel je 24 h) hängt daran — es ist KEINE Historie: die
   // alte AL-ID steht nirgends. Für Bestands-Datenbanken nachrüsten.
   try { db.run(`ALTER TABLE al_id_registry ADD COLUMN changed_at TEXT`); } catch {}
+  // 1094b: Der offene Zwangstausch (2.1.19). Landet eine schon vergebene AL-ID
+  // auf der Sperrliste, wird sie getauscht — und der Mensch soll erfahren, WARUM.
+  // Bis er das nächste Mal nachweislich anmeldet, steht der Grund hier:
+  //   forced_word — das getroffene Muster, lesbar (`FUCK`). Sprache und Bedeutung
+  //                 holt die Auslieferung aus der Liste nach (alIdBlockedWordInfo),
+  //                 sie stehen also nicht doppelt in der DB.
+  //   forced_at   — wann getauscht wurde. Startpunkt der Frist, nach der die
+  //                 Meldung verfällt (R6, purgeForcedAlIdNotices).
+  // Die ALTE AL-ID steht bewusst NICHT hier: das wäre die Zuordnung alt→neu, die
+  // es beim Wechsel gerade nicht geben darf (S2). Das Wort allein ist ein Stück
+  // der alten ID — so viel muss liegen bleiben, sonst ist die Nachricht sprachlos;
+  // mehr nicht, und auch das nur bis zur Frist.
+  try { db.run(`ALTER TABLE al_id_registry ADD COLUMN forced_word TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE al_id_registry ADD COLUMN forced_at TEXT DEFAULT NULL`); } catch {}
   // 1000: Suche nach der AL-ID (statt nach der Geräte-ID). Jede frische Vergabe
   // fragt jetzt „ist diese Nummer schon belegt?" (drawFreshAlId → isAlIdTaken),
   // und al_id ist seit 376a nicht mehr UNIQUE, hatte also keinen Index mehr.
@@ -1054,6 +1073,12 @@ async function initDb() {
   // überschrieben und nirgends aufbewahrt (kein Umzugs-Verzeichnis, keine
   // Zuordnung alt→neu). Für Bestands-Datenbanken nachrüsten.
   try { db.run(`ALTER TABLE al_id_account_anchor ADD COLUMN changed_at TEXT`); } catch {}
+  // 1094b: Derselbe offene Zwangstausch am Anker — für ein Konto, das gerade gar
+  // kein App-Gerät hat (nur ein Nest übrig, 607s). Dort gibt es keine Geräte-Zeile,
+  // die den Grund tragen könnte; das nächste gekoppelte Gerät erbt sonst still eine
+  // andere AL-ID als die, die der Mensch kannte.
+  try { db.run(`ALTER TABLE al_id_account_anchor ADD COLUMN forced_word TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE al_id_account_anchor ADD COLUMN forced_at TEXT DEFAULT NULL`); } catch {}
   // 1001a: „belegt?" fragt beide Verzeichnisse, also braucht auch der Anker den
   // Index über die vereinheitlichte Form.
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_anchor_canon ON al_id_account_anchor(${alIdCanonSql('al_id')})`); } catch {}
@@ -4293,6 +4318,10 @@ export function runMaintenanceTick() {
   try { cleanupExpiredPairingTokens(); } catch (err) {
     console.error('[Node-1217a] Tick-Aufruf fehlgeschlagen:', err.message);
   }
+  // 1094b: Unzugestellte Zwangstausch-Meldungen nach 90 Tagen räumen (2.1.19).
+  try { purgeForcedAlIdNotices(); } catch (err) {
+    console.error('[AL-ID-Zwangstausch] Tick-Aufruf fehlgeschlagen:', err.message);
+  }
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
@@ -5428,6 +5457,10 @@ const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 // Nur beim Gutschein:
 //   'unknown_voucher' — diesen Code gibt es nicht (auch: Code unlesbar).
 //   'voucher_used'    — schon eingelöst, ein Gutschein gilt genau einmal.
+// Nur beim Zwangstausch (1094b):
+//   'not_blocked'     — die AL-ID des Kontos ist gar nicht (mehr) gesperrt; die
+//                       gefundene Geräte-Zeile war nur stehengeblieben. Kein
+//                       Fehler, sondern „nichts zu tun".
 //
 // Geltungsbereich: hängt das Gerät an einem Konto (eudi_hash, nicht abgespalten),
 // schwenkt der Konto-Anker UND jede Personen-Zeile der verknüpften Geräte — alle
@@ -5449,7 +5482,15 @@ function hasOwnPersonAlId(deviceId) {
   return !!(rows.length && rows[0].values.length);
 }
 
-function changeAlIdForAccount(deviceId, wish = null, voucher = null) {
+function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) {
+  // 1094b: Der Zwangstausch ist der VIERTE Weg durch diese Funktion — genau der
+  // Fall, für den sie eine Funktion und nicht drei ist (siehe der Absatz am Ende
+  // über die Verwalter-Meldung). Er unterscheidet sich in zwei Dingen: die
+  // Sperrfrist gilt für ihn nicht (sie bremst Nutzer-Wechsel, nicht uns), und er
+  // hinterlässt den Grund am Konto, damit der Mensch ihn beim nächsten Anmelden
+  // erfährt. Alles andere — Anker-Schwenk, Nachziehen aller Geräte, Meldung an
+  // Geschwister-Geräte und Verwalter — ist Wort für Wort dasselbe.
+  const forcedWord = typeof opts.forcedWord === 'string' && opts.forcedWord ? opts.forcedWord : null;
   if (!db || !deviceId) return { error: 'no_al_id' };
   if (isStorageDeviceId(deviceId)) return { error: 'storage_device' };
   // Wechseln setzt voraus, dass es etwas zu wechseln GIBT. Bewusst kein Anlegen
@@ -5519,9 +5560,36 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null) {
     // zieht keine Nummer aus dem Zähler, sondern bringt seine eigene mit. Nach
     // ihm läuft die Frist trotzdem wieder an (changed_at wird unten gesetzt):
     // eingelöst IST gewechselt.
-    if (!voucherCode && Number.isFinite(lastMs) && now - lastMs < AL_ID_CHANGE_COOLDOWN_MS) {
+    //
+    // 1094b: Der Zwangstausch sticht sie ebenfalls, aus einem stärkeren Grund als
+    // der Gutschein — die Frist ist eine Bremse für den NUTZER (ein Wechsel je
+    // Tag, damit niemand mit dem Zähler spielt). Sie gilt nicht für uns. Läge sie
+    // hier im Weg, hinge das Ergebnis daran, ob der Mensch zufällig gestern
+    // gewechselt hat: sein Schimpfwort bliebe stehen, und ein zweiter Anlauf käme
+    // erst beim nächsten Server-Start.
+    if (!voucherCode && !forcedWord && Number.isFinite(lastMs) && now - lastMs < AL_ID_CHANGE_COOLDOWN_MS) {
       db.run('ROLLBACK');
       return { error: 'too_soon', nextAt: lastMs + AL_ID_CHANGE_COOLDOWN_MS };
+    }
+
+    // 1094b: Beim Zwangstausch INNERHALB der Transaktion noch einmal nachsehen, ob
+    // die AL-ID des Kontos wirklich (noch) gesperrt ist. Zwei Fälle, in denen sie
+    // es nicht mehr ist, obwohl der Nachlauf sie als Kandidat gefunden hat:
+    //   * Eine STEHENGEBLIEBENE Geräte-Zeile. Der Nachlauf sieht die alte ID am
+    //     Gerät, der Konto-Anker trägt aber längst eine saubere — `assignAlIdIfAbsent`
+    //     oben hat die Zeile gerade darauf gezogen. Ohne diese Frage risse der Tausch
+    //     dem Menschen eine völlig unverfängliche AL-ID weg.
+    //   * Jemand war schneller (paralleler Wechsel, zweiter Durchlauf).
+    // Gelesen wird dieselbe Stelle, an der die AL-ID gilt: Anker vor Geräte-Zeile.
+    if (forcedWord) {
+      const istRows = eudiHash
+        ? db.exec(`SELECT al_id FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash])
+        : db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person'`, [deviceId]);
+      const ist = (istRows.length && istRows[0].values.length) ? istRows[0].values[0][0] : null;
+      if (!ist || !alIdBlockedEntry(ist)) {
+        db.run('ROLLBACK');
+        return { error: 'not_blocked' };
+      }
     }
 
     let alId;
@@ -5607,6 +5675,33 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null) {
           WHERE device_id = ? AND kind = 'person'`,
         [alId, seq, nowIso, deviceId]
       );
+    }
+    // 1094b: Beim Zwangstausch den Grund am Konto hinterlassen — an denselben
+    // Zeilen, die gerade geschwenkt wurden. Er wird beim nächsten nachgewiesenen
+    // Anmelden ausgeliefert (2.1.19) und verfällt nach der Frist. Im SELBEN
+    // Schreibvorgang wie der Schwenk: eine getauschte AL-ID ohne Begründung wäre
+    // genau die stille Umstellung, die es nicht geben soll.
+    if (forcedWord) {
+      if (eudiHash) {
+        db.run(
+          `UPDATE al_id_account_anchor SET forced_word = ?, forced_at = ? WHERE eudi_hash = ?`,
+          [forcedWord, nowIso, eudiHash]
+        );
+        db.run(
+          `UPDATE al_id_registry SET forced_word = ?, forced_at = ?
+            WHERE kind = 'person' AND device_id IN (
+              SELECT device_id FROM eudi_identity_link
+               WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
+            )`,
+          [forcedWord, nowIso, eudiHash]
+        );
+      } else {
+        db.run(
+          `UPDATE al_id_registry SET forced_word = ?, forced_at = ?
+            WHERE device_id = ? AND kind = 'person'`,
+          [forcedWord, nowIso, deviceId]
+        );
+      }
     }
     db.run('COMMIT');
     result = { alId, changedAt: nowIso };
@@ -5737,6 +5832,212 @@ function notifyGuardiansOfAlIdChange(deviceId, alId) {
       if (!delivered) wakeupTargetDevices(id);
     }
   } catch {}
+}
+
+// ── Zwangstausch: gesperrte AL-IDs im BESTAND (1094b, Card 2.1.19) ───────────
+//
+// Die beiden Sperrlisten (2.1.14) griffen bisher nur beim Vergeben. Das reicht
+// nicht: eine AL-ID kommt aus einem Zähler, und ob sie in einer der 27 Sprachen
+// ein Schimpfwort ist, kann bei der Vergabe niemand wissen (Aras, 1082d). Kommt
+// das Wort später auf die Liste, muss die schon vergebene ID weg — die App ist ab
+// FSK 0 offen. Eine Bitte wäre hier zu wenig, also tauschen wir (S11: „eine
+// AL-ID, die auf der Sperrliste landet", entscheiden wir; Inhalte nie).
+//
+// Der Träger kann nichts dafür. Darum ist der Tausch NICHT still: das getroffene
+// Wort bleibt am Konto stehen, bis der Mensch sich das nächste Mal nachgewiesen
+// anmeldet — dann erfährt er im auth_ok, welches Wort es war, aus welcher Sprache,
+// was es dort heißt, wie seine AL-ID jetzt lautet, und dass er im Support-Chat
+// widersprechen kann (2.3.1). Widerspruch heißt Widerspruch: entschieden wird
+// danach von einem Menschen, nicht hier.
+//
+// Nur Liste 1 (verboten). Eine RESERVIERTE AL-ID wird nie zwangsgetauscht — die
+// vergeben wir selbst (Gutschein, 2.1.17); wer eine trägt, hat sie von uns.
+
+// Wie lange der Grund am Konto stehen bleibt (R6). Er ist kein Vorrat, sondern
+// eine unzugestellte Nachricht: 90 Tage überstehen einen langen Urlaub, danach
+// ist der Mensch aller Wahrscheinlichkeit nach weg — und ein Wort, das ein Stück
+// seiner alten AL-ID ist, soll nicht länger liegen als nötig. Geräumt wird im
+// stündlichen Wartungs-Lauf (purgeForcedAlIdNotices); die Auslieferung prüft die
+// Frist zusätzlich selbst, damit ein ausgefallener Lauf nichts verlängert.
+const FORCED_AL_ID_NOTICE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
+// Die aktuelle Personen-AL-ID eines Geräts — LIVE, nicht aus dem Schnappschuss
+// der Schleife. Ein Tausch zieht alle Geräte des Kontos mit; ohne diese Frage
+// stünde jedes Geschwister-Gerät noch mit der alten, gesperrten ID in der Liste
+// und zöge einen zweiten (dritten, vierten) Tausch nach sich.
+function currentPersonAlId(deviceId) {
+  try {
+    const rows = db.exec(
+      `SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person'`, [deviceId]);
+    return (rows.length && rows[0].values.length) ? rows[0].values[0][0] : null;
+  } catch { return null; }
+}
+
+// Ein Konto ohne jedes App-Gerät (nur ein Nest übrig, 607s) hat keine Zeile, über
+// die changeAlIdForAccount laufen könnte — seine AL-ID lebt allein am Anker. Sie
+// muss trotzdem weg, denn das nächste gekoppelte Gerät erbt sie. Zu melden ist
+// hier niemandem etwas (es ist niemand da); der Grund bleibt am Anker stehen und
+// reist beim nächsten Anmelden mit.
+function forceSwapAnchorOnly(eudiHash, word) {
+  const nowIso = new Date().toISOString();
+  db.run('BEGIN IMMEDIATE');
+  try {
+    const { alId, seq } = drawFreshAlId('person');
+    db.run(
+      `UPDATE al_id_account_anchor
+          SET al_id = ?, seq = ?, changed_at = ?, forced_word = ?, forced_at = ?
+        WHERE eudi_hash = ?`,
+      [alId, seq, nowIso, word, nowIso, eudiHash]
+    );
+    db.run('COMMIT');
+    return alId;
+  } catch (err) {
+    try { db.run('ROLLBACK'); } catch {}
+    console.error('[AL-ID-Zwangstausch] Anker-Tausch fehlgeschlagen:', err?.message || err);
+    return null;
+  }
+}
+
+/**
+ * Der Nachlauf: sucht im Bestand nach AL-IDs, die auf der verbotenen Liste
+ * liegen, und tauscht sie. Läuft beim SERVER-START — genau dann, wenn die Liste
+ * neu eingelesen wird, also genau dann, wenn ein Wort dazugekommen sein kann. Ein
+ * Wort aufnehmen heißt ausrollen heißt Neustart; einen zweiten Auslöser braucht
+ * es nicht, und einen Prüf- oder Freigabe-Ablauf soll es ausdrücklich nicht geben
+ * (Aras: „einfach jetzt stumpf dumm eintragen und liegen lassen").
+ *
+ * Ein Lauf kann mehrere Konten auf einmal treffen — das ist der Normalfall, wenn
+ * eine ganze Sprache dazukommt.
+ *
+ * Häuser (`AL-H-…`, kind='space') werden NICHT getauscht: die Haus-Adresse steht
+ * in Einladungs-Links und im öffentlichen Verzeichnis, ein Schwenk bräche sie.
+ * Sie werden gemeldet, damit es nicht still bleibt.
+ */
+function sweepBlockedAlIds() {
+  if (!db) return { swapped: 0, failed: 0, spaces: [] };
+  let swapped = 0;
+  let failed = 0;
+  const spaces = [];
+
+  // 1) Geräte-Zeilen. Der Schnappschuss dient nur als Kandidaten-Liste; ob eine
+  //    Zeile wirklich noch gesperrt ist, wird unmittelbar vor dem Tausch gefragt.
+  let rows = [];
+  try {
+    const r = db.exec(`SELECT device_id, al_id, kind FROM al_id_registry`);
+    rows = r.length ? r[0].values : [];
+  } catch (err) {
+    console.error('[AL-ID-Zwangstausch] Bestand lesen fehlgeschlagen:', err?.message || err);
+    return { swapped, failed, spaces };
+  }
+  for (const [deviceId, snapshotAlId, kind] of rows) {
+    if (!alIdBlockedEntry(snapshotAlId)) continue;
+    if (kind !== 'person') { spaces.push(snapshotAlId); continue; }
+    const current = currentPersonAlId(deviceId);
+    const hit = current ? alIdBlockedEntry(current) : null;
+    if (!hit) continue; // schon mitgetauscht (Geschwister-Gerät desselben Kontos)
+    const res = changeAlIdForAccount(deviceId, null, null, { forcedWord: hit.word });
+    // 'not_blocked' = die Zeile war nur stehengeblieben, das Konto trägt längst
+    // eine saubere AL-ID. Kein Fehler, nichts zu tun.
+    if (res?.error === 'not_blocked') continue;
+    if (res?.alId) {
+      swapped++;
+      // Das gesperrte Wort steht bewusst NICHT im Log: es ist ein Stück einer
+      // AL-ID, die es nicht mehr geben soll, und ein Log-Eintrag überlebt jede
+      // Frist. Was zum Nachvollziehen reicht, ist die Zahl.
+      console.log(`[AL-ID-Zwangstausch] Konto getauscht → ${res.alId}`);
+    } else {
+      failed++;
+      console.error(`[AL-ID-Zwangstausch] Tausch fehlgeschlagen (${res?.error || 'unbekannt'})`);
+    }
+  }
+
+  // 2) Anker ohne App-Gerät. Alles mit Gerät ist oben schon durch — hier bleibt
+  //    nur, was keine Geräte-Zeile hat.
+  let anchors = [];
+  try {
+    const r = db.exec(`SELECT eudi_hash, al_id FROM al_id_account_anchor`);
+    anchors = r.length ? r[0].values : [];
+  } catch { anchors = []; }
+  for (const [eudiHash, snapshotAlId] of anchors) {
+    if (!alIdBlockedEntry(snapshotAlId)) continue;
+    let current = null;
+    try {
+      const r = db.exec(`SELECT al_id FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]);
+      current = (r.length && r[0].values.length) ? r[0].values[0][0] : null;
+    } catch {}
+    const hit = current ? alIdBlockedEntry(current) : null;
+    if (!hit) continue; // über eines seiner Geräte schon getauscht
+    if (forceSwapAnchorOnly(eudiHash, hit.word)) swapped++; else failed++;
+  }
+
+  if (swapped || failed || spaces.length) {
+    console.log(`[AL-ID-Zwangstausch] Nachlauf: ${swapped} getauscht, ${failed} fehlgeschlagen, ${spaces.length} Haus-Adressen gemeldet`);
+  }
+  if (spaces.length) {
+    console.error(`[AL-ID-Zwangstausch] ${spaces.length} HAUS-Adresse(n) liegen auf der verbotenen Liste und wurden NICHT getauscht (Einladungs-Links hängen daran) — von Hand entscheiden.`);
+  }
+  return { swapped, failed, spaces };
+}
+
+/**
+ * Steht für dieses Gerät ein Zwangstausch offen, über den sein Mensch noch nichts
+ * weiß? Liefert `{ word, lang, meaning, at }` oder `null`.
+ *
+ * Erst die eigene Geräte-Zeile, sonst der Konto-Anker — dieselbe Rangfolge, in
+ * der die AL-ID selbst gilt. Ein frisch gekoppeltes Gerät erbt die Konto-AL-ID
+ * vom Anker und mit ihr die offene Meldung.
+ *
+ * Sprache und Bedeutung kommen aus der Liste, nicht aus der DB. Steht das Wort
+ * dort nicht mehr, bleibt die Meldung trotzdem stehen — ohne Bedeutung, aber mit
+ * dem Wort; das ist immer noch mehr als eine stille Umstellung.
+ */
+function readForcedAlIdNotice(deviceId) {
+  try {
+    if (!db || !deviceId) return null;
+    let word = null;
+    let at = null;
+    const own = db.exec(
+      `SELECT forced_word, forced_at FROM al_id_registry WHERE device_id = ? AND kind = 'person'`,
+      [deviceId]
+    );
+    if (own.length && own[0].values.length) [word, at] = own[0].values[0];
+    if (!word) {
+      const eudiHash = findEudiHashForDeviceId(deviceId);
+      if (eudiHash) {
+        const a = db.exec(
+          `SELECT forced_word, forced_at FROM al_id_account_anchor WHERE eudi_hash = ?`, [eudiHash]);
+        if (a.length && a[0].values.length) [word, at] = a[0].values[0];
+      }
+    }
+    if (!word || !at) return null;
+    const atMs = new Date(at).getTime();
+    // Frist auch hier prüfen: ein ausgefallener Wartungs-Lauf darf eine Meldung
+    // nicht unbegrenzt am Leben halten.
+    if (!Number.isFinite(atMs) || Date.now() - atMs > FORCED_AL_ID_NOTICE_RETENTION_MS) return null;
+    const info = alIdBlockedWordInfo(word);
+    return {
+      word,
+      at,
+      ...(info ? { lang: info.lang, meaning: info.mean } : {}),
+    };
+  } catch { return null; }
+}
+
+// R6: abgelaufene Zwangstausch-Meldungen räumen. Kein DELETE — die Zeilen selbst
+// (AL-ID-Zuordnung) bleiben, nur der Grund fällt weg.
+function purgeForcedAlIdNotices() {
+  if (!db) return;
+  const cutoff = new Date(Date.now() - FORCED_AL_ID_NOTICE_RETENTION_MS).toISOString();
+  try {
+    db.run(
+      `UPDATE al_id_registry SET forced_word = NULL, forced_at = NULL
+        WHERE forced_at IS NOT NULL AND forced_at < ?`, [cutoff]);
+    db.run(
+      `UPDATE al_id_account_anchor SET forced_word = NULL, forced_at = NULL
+        WHERE forced_at IS NOT NULL AND forced_at < ?`, [cutoff]);
+  } catch (err) {
+    console.error('[AL-ID-Zwangstausch] Meldungen räumen fehlgeschlagen:', err?.message || err);
+  }
 }
 
 // 379a: storePending und der (bereits ungenutzte) deliverToInbox sind entfallen.
@@ -19192,6 +19493,11 @@ wss.on('connection', (ws, req) => {
       // sofort (use-inbox-listener → saveAlId). Unsensibel (öffentliche Profil-ID).
       const al_id = assignAlIdIfAbsent(deviceId, 'person');
 
+      // 1094b: … und, falls seine AL-ID zwischenzeitlich zwangsgetauscht wurde,
+      // der Grund dafür. Nachgeschlagen wird NACH assignAlIdIfAbsent: ein frisch
+      // gekoppeltes Gerät bekommt dort erst seine Zeile aus dem Konto-Anker.
+      const forcedAlIdNotice = authOwner ? readForcedAlIdNotice(deviceId) : null;
+
       // Auth bestätigen. Unsensible Konto-Felder immer; sensible Felder nur an den
       // nachgewiesenen Eigentümer.
       ws.send(JSON.stringify({
@@ -19213,6 +19519,15 @@ wss.on('connection', (ws, req) => {
           guardians,
           linked_children: linkedChildren,
           family_contacts: familyContacts,
+          // 1094b: Steht ein Zwangstausch offen (2.1.19), reist der Grund hier mit
+          // — Wort, Sprache, Bedeutung, Zeitpunkt; die neue AL-ID steht schon oben
+          // im selben Paket. NUR an den nachgewiesenen Eigentümer: das getroffene
+          // Wort ist ein Stück seiner alten AL-ID, und das geht keinen anderen
+          // etwas an (die unsignierten Wege — /whoami ohne Nachweis — liefern es
+          // darum nicht). Der Client zeigt es einmal und merkt sich lokal, dass er
+          // es gezeigt hat; der Server wiederholt es bis zur Frist, damit auch ein
+          // zweites Gerät und ein verpasstes Paket noch ankommen.
+          ...(forcedAlIdNotice ? { al_id_forced: forcedAlIdNotice } : {}),
           // 726: Familien-Verbünde (Geräte EINER Person) — Client faltet doppelte
           // Familien-Kontakte zu EINER Menschen-Zeile.
           family_verbuende: familyVerbuende,
@@ -20362,4 +20677,14 @@ server.requestTimeout = 30 * 60 * 1000;
 
 server.listen(PORT, () => {
   console.log(`[Arego Signaling v5] Port ${PORT} — Presence + Public Spaces Directory`);
+  // 1094b: Zwangstausch-Nachlauf (2.1.19). Beim Start, weil genau dann die
+  // Sperrlisten neu eingelesen werden — ein neu aufgenommenes Wort wirkt damit
+  // ohne Zutun auch auf schon vergebene AL-IDs. Erst NACH dem Öffnen des Ports
+  // und in einem eigenen Tick: der Gesundheits-Check des Deploys soll nicht auf
+  // ihn warten, und ein Fehler darf den Server nicht am Hochkommen hindern.
+  setImmediate(() => {
+    try { sweepBlockedAlIds(); } catch (err) {
+      console.error('[AL-ID-Zwangstausch] Nachlauf fehlgeschlagen:', err?.message || err);
+    }
+  });
 });

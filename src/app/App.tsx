@@ -70,6 +70,8 @@ import { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
 import { ContactShareDialog } from "@/app/components/ContactShareDialog";
 import { ContactLinkDialog } from "@/app/components/ContactLinkDialog";
 import ThemeLinkDialog from "@/app/components/ThemeLinkDialog";
+// 1094b: Meldung über einen Zwangstausch der AL-ID (Card 2.1.19).
+import AlIdForcedNoticeDialog from "@/app/components/AlIdForcedNoticeDialog";
 import { decodeThemeShare, type ThemeConfig } from "@/app/lib/theme";
 import {
   getContactRequest, removeContactRequest, type IncomingContactRequest,
@@ -3681,6 +3683,12 @@ export default function App() {
 
       {/* 405f: Vorschau-Dialog auf einen geöffneten Theme-Teilen-Link (`?theme=…`). */}
       <ThemeLinkDialog config={linkTheme} onClose={() => setLinkTheme(null)} />
+
+      {/* 1094b: „Deine AL-ID wurde getauscht" — steht auf App-Ebene, weil die
+          Meldung beim Anmelden kommt und den Menschen erreichen muss, egal auf
+          welchem Bildschirm er gerade ist. Holt sich alles selbst (Speicher +
+          Ereignis); von hier kommt nur der Weg in die Hilfe für den Widerspruch. */}
+      <AlIdForcedNoticeDialog onOpenHelp={openHelp} />
 
       {/* 343a: Antwort-Dialog auf eine eingehende Kontakt-Anfrage. */}
       <ContactRequestDialog

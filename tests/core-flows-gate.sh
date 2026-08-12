@@ -2622,6 +2622,22 @@ PLAYWRIGHT_TESTS=(
   # WebRTC, ein echter Signaling-Server oder ein Anruf-Aufbau dazu, faellt diese
   # Aufnahme-Begruendung — dann gehoert die Datei wieder raus (Schritt an ceo).
   tests/al-id-section.spec.ts
+
+  # 1094b — Zwangstausch der AL-ID (Card 2.1.19): der Dialog, der dem Menschen
+  # sagt, WARUM seine AL-ID auf einmal eine andere ist. Er haengt an einem
+  # ausgesprochenen Versprechen (Aras 1082d): getauscht wird, aber nie STILL.
+  # Bricht der Dialog weg oder faellt eine der vier Angaben (Wort, Sprache,
+  # Bedeutung, neue AL-ID) heraus, ist genau das Versprechen gebrochen — und
+  # zwar unbemerkt, denn der Tausch selbst laeuft weiter (dessen Server-Seite
+  # deckt `signaling-server/al-id-forced-swap.smoke.mjs` in Phase 1b ab).
+  #
+  # Dieselbe billige, deterministische Klasse wie al-id-section.spec.ts: kein
+  # WebRTC, kein Anruf-Aufbau, kein echter Signaling-Server — nur der gerenderte
+  # Dialog auf einem gesetzten localStorage-Stand, ohne einen einzigen Endpunkt.
+  # 10 Tests, ~14 s lokal. Drei davon messen den Widerspruch-Knopf an drei
+  # Fenstergroessen: der Text ist mit Absicht lang, und genau daran ist das
+  # Melde-Blatt (2.1.13) schon einmal gescheitert.
+  tests/al-id-forced-notice.spec.ts
 )
 
 echo

@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth/identity";
+// 1094b: Zwangstausch der AL-ID — Meldung aus dem auth_ok ablegen (Card 2.1.19).
+import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
 import { signData } from "@/app/auth/crypto";
@@ -366,6 +368,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           // nicht früh genug lokal lag — der Nutzer sah seine Geräte-ID. saveAlId
           // feuert `aregoland-al-id-updated`, ein offenes Profil zieht live nach.
           saveAlId(msg.al_id);
+          // 1094b: Wurde die AL-ID dieses Kontos zwangsgetauscht (2.1.19), reist der
+          // Grund im selben Paket mit — nur an den nachgewiesenen Eigentümer. Hier
+          // wird er nur abgelegt; gezeigt wird er vom Dialog (AlIdForcedNoticeDialog),
+          // damit die Meldung auch dann ankommt, wenn dieses Paket beim App-Start
+          // vor dem ersten Rendern eintrifft.
+          noteForcedAlIdNotice(msg.al_id_forced, msg.al_id);
           // 371c / 456: Beim (Re-)Auth einmal die Kontakt-Sender-Outbox
           // abarbeiten (Drain) — für ALLE Konten. Software-Schlüssel signieren
           // touch-frei; Touch-Konten lösen hier den einen Fingerabdruck-Touch in
@@ -700,6 +708,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
           } catch {}
 
+          return;
+        }
+
+        // 997a/1094b: Ein anderes Gerät desselben Kontos hat die AL-ID gewechselt —
+        // oder wir haben sie zwangsgetauscht (2.1.19). Der Server schickt den neuen
+        // Wert an alle online Geschwister-Geräte; ohne diese Zeile stünde dort bis
+        // zum nächsten Start die alte ID (`saveAlId` feuert das Update-Event, ein
+        // offenes Profil zieht live nach). Reine Zustands-Meldung, kein Inhalt.
+        if (msg.type === 'al_id_changed' && typeof msg.al_id === 'string' && msg.al_id) {
+          saveAlId(msg.al_id);
           return;
         }
 
