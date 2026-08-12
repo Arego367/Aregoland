@@ -9,6 +9,7 @@ import {
   Ban,
   ScrollText,
   RefreshCw,
+  Scale,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 
@@ -158,6 +159,26 @@ export default function PrivacyPolicy() {
           </a>{" "}
           {t("spaces.officialPrivacyS9P1Post")}
         </p>
+      ),
+    },
+    {
+      icon: <Scale size={14} className="text-icon-teal" aria-hidden="true" />,
+      title: t("spaces.officialPrivacyS10Title"),
+      body: (
+        <>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
+            {t("spaces.officialPrivacyS10P1")}
+          </p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
+            {t("spaces.officialPrivacyS10P2")}
+          </p>
+          <p className="text-sm text-fg-muted leading-relaxed mb-2">
+            {t("spaces.officialPrivacyS10P3")}
+          </p>
+          <p className="text-sm text-fg-muted leading-relaxed">
+            {t("spaces.officialPrivacyS10P4")}
+          </p>
+        </>
       ),
     },
   ];
