@@ -4936,6 +4936,8 @@
     "fskApplicationSent": "Antrag gesendet — wird geprüft.",
     "fskApplicationSentToast": "Dein Antrag wurde an den Support gesendet und wird geprüft. Nach erfolgreicher Prüfung stellen wir die Altersfreigabe für dein Haus zentral ein — du musst nichts weiter eingeben. Wir versuchen so schnell wie möglich zu antworten.",
     "fskManualHint": "Nach der Prüfung deines Antrags stellen wir die Altersfreigabe für dein Haus zentral ein. Du musst hier nichts eingeben. Solange dein Haus aktiv ist, bleibt die Freigabe bestehen; meldet sich dein Haus 30 Tage lang nicht, fällt sie wieder auf 18 zurück.",
+    "protectionRequestFailed": "Antrag konnte nicht gesendet werden. Bitte später erneut versuchen.",
+    "protectionRequestRateLimited": "Zu viele Anträge. Bitte morgen erneut versuchen.",
     "publicUrlTitle": "Öffentliche URL",
     "publicUrlExplanation": "Für voll-öffentliche Häuser kannst du eine kurze URL unter aregoland.eu/<name> beantragen. Wir prüfen Anträge manuell und schalten den Slug nach erfolgreicher Prüfung frei. Du übernimmst die rechtliche Verantwortung (Impressum, § 5 DDG).",
     "publicUrlStatusLoading": "Status wird geladen…",

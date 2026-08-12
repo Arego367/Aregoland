@@ -18,7 +18,6 @@ declare global {
   const __GIT_HASH__: string;
 
   interface Window {
-    __AREGO_FORGEJO_TOKEN?: string;
     __APP_VERSION?: string;
   }
 

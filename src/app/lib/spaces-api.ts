@@ -1449,6 +1449,40 @@ export async function submitSpaceUrlRequest(data: {
 }
 
 /**
+ * Reicht einen Schutz-Schalter-Antrag ein (6.49). Der Server legt das
+ * Forgejo-Issue an — nicht die App: nur der Server hat das Bot-Token. Vorher
+ * versuchte der Browser das selbst, mit einem Token, das es nie gab; dabei ist
+ * nie ein Antrag entstanden (1103a).
+ */
+export async function submitSpaceProtectionRequest(data: {
+  space_id: string;
+  gruender_id: string;
+  field: 'fsk' | 'featureFsk';
+  target_value: string;
+  institution: string;
+  email: string;
+  justification: string;
+  space_name?: string;
+  website?: string;
+  al_id?: string;
+  version?: string;
+  platform?: string;
+}): Promise<{ ok: true; issue_number: number | null; html_url: string | null } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`${BASE}/space-protection-request`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(data),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: json.error || `http_${res.status}` };
+    return { ok: true, issue_number: json.issue_number ?? null, html_url: json.html_url ?? null };
+  } catch {
+    return { ok: false, error: 'network_error' };
+  }
+}
+
+/**
  * 4.11: Bulk-Lookup für den is_child-Backfill. Liefert pro angefragter
  * deviceId ein `true` (FSK 6/12 oder Verwalter eingetragen) oder `false`.
  * Bei Netzwerkfehlern leeres Map — Caller behandelt das wie „keine Treffer"

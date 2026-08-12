@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from '@/i18n/i18n';
-import { loadIdentity, isChildAccount, type LinkedChild } from "@/app/auth/identity";
+import { loadIdentity, isChildAccount, loadAlId, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, type FskLevel } from "@/app/auth/fsk";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
@@ -49,7 +49,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -1029,6 +1029,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [fskAntragEmail, setFskAntragEmail] = useState("");
   const [fskAntragStufe, setFskAntragStufe] = useState<6 | 12 | 16>(6);
   const [fskAntragSent, setFskAntragSent] = useState(false);
+  // 1103a: sperrt den Absende-Knopf, solange der Server antwortet — sonst legt
+  // ein Doppeltipp zwei Anträge an.
+  const [fskAntragSubmitting, setFskAntragSubmitting] = useState(false);
   type ProtectionField = "fsk" | "featureFsk";
   const [protectionField, setProtectionField] = useState<ProtectionField>("fsk");
   const [protectionJustification, setProtectionJustification] = useState("");
@@ -12130,47 +12133,48 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 />
 
                                 <Button
-                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !protectionJustification.trim()}
+                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !protectionJustification.trim() || fskAntragSubmitting}
                                   block
                                   onClick={async () => {
                                     // 1266: Generisches Issue-Schema. `field` ist der Schutz-Schalter,
                                     // `target_value` der Wunsch-Wert (FSK-Stufe / "off").
-                                    // Label `schutz-antrag` löst den bisherigen `fsk-antrag`-Pfad ab —
-                                    // FSK-Senkung ist nur einer der Schalter, alle laufen denselben Weg.
-                                    const targetValue =
-                                      protectionField === "fsk" ? `FSK ${fskAntragStufe}` :
-                                      t('spaces.protectionTargetFeatureOff');
-                                    const fieldLabel =
-                                      protectionField === "fsk" ? t('spaces.protectionFieldFsk') :
-                                      t('spaces.protectionFieldFeatureFsk');
-                                    const title = `Schutz-Antrag: ${selectedSpace.name} → ${fieldLabel} (${targetValue})`;
-                                    const body = [
-                                      `| Feld | Wert |`,
-                                      `|------|------|`,
-                                      `| **Space** | ${selectedSpace.name} |`,
-                                      `| **Space-ID** | \`${selectedSpace.id}\` |`,
-                                      `| **Gründer-ID** | \`${selectedSpace.founderId}\` |`,
-                                      `| **Schalter** | \`${protectionField}\` (${fieldLabel}) |`,
-                                      `| **Zielwert** | ${targetValue} |`,
-                                      `| **Institution** | ${fskAntragInstitution} |`,
-                                      `| **Webseite** | ${fskAntragWebsite || '—'} |`,
-                                      `| **E-Mail** | ${fskAntragEmail} |`,
-                                      `| **Begründung** | ${protectionJustification} |`,
-                                      `| **Datum** | ${new Date().toISOString()} |`,
-                                    ].join('\n');
+                                    //
+                                    // 1103a: Das Issue legt der SERVER an (`/space-protection-request`),
+                                    // nicht mehr der Browser. Vorher rief die App die Forgejo-API direkt
+                                    // mit `window.__AREGO_FORGEJO_TOKEN` — eine Variable, die nirgends
+                                    // gesetzt wird. Der Aufruf schlug immer fehl, der Rückfall öffnete
+                                    // nur ein vorausgefülltes Formular-Fenster (in der eigenen App ohne
+                                    // Wirkung), und „Antrag gesendet" wurde trotzdem gemeldet. Es ist
+                                    // nie ein Antrag angekommen. Jetzt entscheidet die Server-Antwort,
+                                    // ob der Erfolgs-Zustand gesetzt wird.
+                                    if (fskAntragSubmitting) return;
+                                    setFskAntragSubmitting(true);
                                     try {
-                                      const res = await fetch('https://forgejo.aregoland.de/api/v1/repos/aregoland/aregoland/issues', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${window.__AREGO_FORGEJO_TOKEN ?? ''}` },
-                                        body: JSON.stringify({ title, body, labels: ['schutz-antrag'] }),
+                                      const result = await submitSpaceProtectionRequest({
+                                        space_id: selectedSpace.id,
+                                        gruender_id: selectedSpace.founderId,
+                                        field: protectionField,
+                                        target_value: protectionField === "fsk" ? String(fskAntragStufe) : "off",
+                                        institution: fskAntragInstitution.trim(),
+                                        email: fskAntragEmail.trim(),
+                                        justification: protectionJustification.trim(),
+                                        space_name: selectedSpace.name,
+                                        website: fskAntragWebsite.trim(),
+                                        al_id: loadAlId() ?? undefined,
+                                        version: window.__APP_VERSION ?? '',
+                                        platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
                                       });
-                                      if (!res.ok) throw new Error();
-                                    } catch {
-                                      const params = new URLSearchParams({ title, body, labels: 'schutz-antrag' });
-                                      window.open(`https://forgejo.aregoland.de/aregoland/aregoland/issues/new?${params.toString()}`, '_blank');
+                                      if (result.ok) {
+                                        setFskAntragSent(true);
+                                        onShowToast?.(t('spaces.fskApplicationSentToast'));
+                                      } else if (result.error === 'rate_limited') {
+                                        onShowToast?.(t('spaces.protectionRequestRateLimited'), 'warning');
+                                      } else {
+                                        onShowToast?.(t('spaces.protectionRequestFailed'), 'warning');
+                                      }
+                                    } finally {
+                                      setFskAntragSubmitting(false);
                                     }
-                                    setFskAntragSent(true);
-                                    onShowToast?.(t('spaces.fskApplicationSentToast'));
                                   }}
                                 >
                                   <Send size={14}  aria-hidden="true" />

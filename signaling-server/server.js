@@ -719,6 +719,21 @@ const AREGOLAND_ADMIN_TOKEN = process.env.AREGOLAND_ADMIN_TOKEN || '';
 
 // Aufgabe 1178a: URL-Antrag-Flow
 const URL_REQUEST_LABEL_DEFAULTS = ['triage', 'url-request'];
+
+// Aufgabe 1103a: Schutz-Schalter-Antrag (6.49). Landet BEWUSST im PRIVATEN
+// Support-Repo, nicht im öffentlichen Code-Repo: der Antrag trägt die AL-ID des
+// Gründers, die Haus-ID und die Kontakt-E-Mail einer Institution. Das Code-Repo
+// ist anonym lesbar — dort wäre das eine Veröffentlichung personenbezogener
+// Daten. Der Impressum-Weg (URL-Antrag) darf öffentlich sein, weil ein
+// Impressum von Rechts wegen öffentlich IST; ein Schutz-Antrag ist es nicht.
+const PROTECTION_REQUEST_LABEL_DEFAULTS = ['triage', 'schutz-antrag'];
+// Welche Schalter beantragbar sind und welche Zielwerte je Schalter erlaubt
+// sind. Allowlist statt Freitext: Titel und Body des Issues werden daraus
+// gebaut, es darf nichts frei Getipptes in die Betreffzeile wandern.
+const PROTECTION_FIELD_TARGETS = {
+  fsk: new Set(['6', '12', '16']),
+  featureFsk: new Set(['off']),
+};
 // Slug-Format: alphanumerisch + Unterstrich + Bindestrich, 3–40 Zeichen
 const SLUG_FORMAT_RE = /^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/;
 // Reservierte Slugs (Aregoland-Routing, Subdomains, Marken). Erweiterbar.
@@ -4552,6 +4567,12 @@ const urlRequestRateLimit = new Map(); // deviceId → [timestamp, ...]
 // diese Flut (analog supportIpRateLimit, Audit 188b).
 const urlRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
+// Rate-Limiting für Schutz-Anträge (1103a), dieselbe Zwei-Schlüssel-Bremse wie
+// beim URL-Antrag: gruender_id deckelt den Normalfall, die IP fängt das
+// Rotieren der frei wählbaren gruender_id ab.
+const protectionRequestRateLimit = new Map();   // gruender_id → [timestamp, ...]
+const protectionRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+
 // Rate-Limiting für Verwalter-Einstellungen: 20/h pro Verwalter, 5/h pro Kategorie
 const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] } }
 
@@ -4990,6 +5011,16 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > dayAgo);
     if (fresh.length === 0) urlRequestRateLimit.delete(k);
     else                    urlRequestRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of protectionRequestIpRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) protectionRequestIpRateLimit.delete(k);
+    else                    protectionRequestIpRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of protectionRequestRateLimit) {
+    const fresh = stamps.filter(t => t > dayAgo);
+    if (fresh.length === 0) protectionRequestRateLimit.delete(k);
+    else                    protectionRequestRateLimit.set(k, fresh);
   }
   // 1042a: Gutschein-Fehlversuche (Stunden-Fenster). Muss mit weg — nicht nur
   // wegen des Speichers, sondern weil ein liegengebliebener Eintrag verriete,
@@ -14390,6 +14421,182 @@ const server = createServer(async (req, res) => {
         issue_number: issueNumber,
         html_url: htmlUrl,
       }));
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
+    }
+    return;
+  }
+
+  // ── POST /space-protection-request — Schutz-Schalter-Antrag stellen (1103a) ──
+  // Body (JSON):
+  //   space_id      — Pflicht (Haus, um das es geht)
+  //   gruender_id   — Pflicht (Rate-Limit-Schlüssel UND landet im Issue)
+  //   field         — Pflicht, 'fsk' | 'featureFsk' (Allowlist)
+  //   target_value  — Pflicht, je Schalter erlaubte Werte (Allowlist)
+  //   institution   — Pflicht (Träger, der den Antrag stellt)
+  //   email         — Pflicht (Rückfrage-Adresse, Format-Check)
+  //   justification — Pflicht (Begründung, Freitext)
+  //   space_name, website, al_id — optional
+  //   version, platform          — Footer-Metadaten
+  // Antwort: { ok, issue_number, html_url }
+  //
+  // Vorher (bis 1103a) baute die App das Forgejo-Issue SELBST im Browser —
+  // gegen die Forgejo-API, mit einem Token aus `window.__AREGO_FORGEJO_TOKEN`,
+  // das nirgends gesetzt wird. Der Aufruf konnte gar nicht gelingen (fremder
+  // Ursprung, kein Token), und der Rückfall öffnete nur ein Formular-Fenster.
+  // Die App meldete trotzdem „Antrag gesendet". Deshalb hat diese Kette nie
+  // getragen: es ist nie ein Issue entstanden. Das Anlegen gehört auf den
+  // Server, weil nur er das Bot-Token hat (S3-Haltung: ein Geheimnis, das jedes
+  // Gerät hätte, ist keins).
+  if (req.method === 'POST' && req.url === '/space-protection-request') {
+    try {
+      // Pro-IP-Bremse ZUERST — vor dem Body-Read, wie beim URL-Antrag (241b).
+      const nowIp = Date.now();
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress ||
+        'unknown';
+      const ipHits = (protectionRequestIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
+      if (ipHits.length >= 20) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      ipHits.push(nowIp);
+      protectionRequestIpRateLimit.set(clientIp, ipHits);
+
+      // 32 KB: die Begründung ist Freitext (unten auf 4000 Zeichen gekappt),
+      // der 8-KB-Default von readBody wäre bei Umlauten zu knapp.
+      const body = await readBody(req, 32 * 1024);
+      let payload;
+      try { payload = JSON.parse(body); } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_json' }));
+        return;
+      }
+      const {
+        space_id, gruender_id, field, target_value, institution, email,
+        justification, space_name, website, al_id, version, platform,
+      } = payload;
+
+      if (!space_id || !gruender_id || !field || !target_value || !institution || !email || !justification) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+
+      // Schalter + Zielwert gegen die Allowlist. Beide gehen in die Betreffzeile
+      // des Issues — dort darf nichts frei Getipptes landen.
+      const fieldKey = String(field);
+      const targetKey = String(target_value);
+      if (!Object.prototype.hasOwnProperty.call(PROTECTION_FIELD_TARGETS, fieldKey) ||
+          !PROTECTION_FIELD_TARGETS[fieldKey].has(targetKey)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_field' }));
+        return;
+      }
+
+      const emailStr = String(email).trim();
+      if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(emailStr)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_email' }));
+        return;
+      }
+
+      // Tages-Limit pro Gründer. Nur PRÜFEN — verbraucht wird der Slot erst nach
+      // erfolgreich angelegtem Issue (241b), damit ein Server-Fehler dem
+      // Gründer keinen Versuch wegnimmt.
+      const now = Date.now();
+      const dayAgo = now - 24 * 60 * 60 * 1000;
+      const stamps = (protectionRequestRateLimit.get(String(gruender_id)) ?? []).filter(t => t > dayAgo);
+      if (stamps.length >= 5) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+
+      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
+        return;
+      }
+
+      // Eine Tabellen-Zelle darf weder umbrechen noch die Spalten sprengen.
+      const cell = (v, max) => String(v ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
+      const institutionStr = cell(institution, 200);
+      const websiteStr = cell(website, 200);
+      const spaceNameStr = cell(space_name, 100);
+      // Begründung steht als eigener Absatz unter der Tabelle, darf also
+      // mehrzeilig bleiben; nur gedeckelt.
+      const justificationStr = String(justification).trim().slice(0, 4000);
+      const fieldLabel = fieldKey === 'fsk' ? 'FSK-Stufe des Hauses' : 'FSK-Modul abschalten';
+      const targetLabel = fieldKey === 'fsk' ? `FSK ${targetKey}` : 'aus';
+      const alId = sanitizeSupportAlId(al_id);
+
+      const authHeaders = {
+        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+        'Accept': 'application/json',
+      };
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
+
+      const nowIso = new Date(now).toISOString();
+      const issueTitle = `Schutz-Antrag: ${spaceNameStr || cell(space_id, 40)} → ${fieldLabel} (${targetLabel})`;
+      const issueBody = [
+        `## Schutz-Schalter-Antrag`,
+        ``,
+        `| Feld | Wert |`,
+        `|------|------|`,
+        `| **Haus** | ${spaceNameStr || '—'} |`,
+        `| **Haus-ID** | \`${cell(space_id, 100)}\` |`,
+        `| **Gründer-ID** | \`${cell(gruender_id, 100)}\` |`,
+        `| **Schalter** | \`${fieldKey}\` (${fieldLabel}) |`,
+        `| **Zielwert** | ${targetLabel} |`,
+        `| **Institution** | ${institutionStr} |`,
+        `| **Webseite** | ${websiteStr || '—'} |`,
+        `| **E-Mail** | ${emailStr} |`,
+        `| **Datum** | ${nowIso} |`,
+        ``,
+        `### Begründung (Angabe des Gründers, ungeprüft)`,
+        ``,
+        justificationStr,
+        ``,
+        `---`,
+        `Freigabe erfolgt von Hand über \`MANUAL_FSK_APPROVALS\` in \`signaling-server/server.js\` — es gibt keinen Selbst-Freischalt-Weg.`,
+        buildSupportFooter({ version, platform, locale: undefined, alId }).trimStart(),
+      ].join('\n');
+
+      const labelIds = await resolveLabelIds(PROTECTION_REQUEST_LABEL_DEFAULTS, authHeaders, repoUrl);
+
+      let issueNumber = null;
+      let htmlUrl = null;
+      try {
+        const createRes = await fetch(`${repoUrl}/issues`, {
+          method: 'POST',
+          headers: { ...authHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: issueTitle, body: issueBody, labels: labelIds }),
+        });
+        if (!createRes.ok) {
+          const errText = await createRes.text();
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
+          return;
+        }
+        const issue = await createRes.json();
+        issueNumber = issue.number;
+        htmlUrl = issue.html_url;
+      } catch (e) {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
+        return;
+      }
+
+      // Issue steht — jetzt erst den Tages-Slot verbrauchen.
+      stamps.push(now);
+      protectionRequestRateLimit.set(String(gruender_id), stamps);
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, issue_number: issueNumber, html_url: htmlUrl }));
     } catch (e) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
