@@ -159,8 +159,12 @@ const INACTIVITY_DAYS = 30;
 // zweimal unabhängig voneinander:
 //   * Art. 20 gibt dem Betroffenen MINDESTENS sechs Monate, um gegen eine
 //     Moderations-Entscheidung Beschwerde einzulegen. Kürzer dürfen wir eine
-//     Sperre nicht wegräumen — sonst könnten wir eine fristgerechte Beschwerde
-//     gar nicht mehr prüfen.
+//     Sperre nicht wegräumen — so lange bleibt sie nachvollziehbar.
+//     OFFEN und bewusst nicht entschieden (P11): ob diese Pflicht beim
+//     Betreiber ansetzt oder beim Gründer des Hauses. Bis das geklärt ist,
+//     halten wir die Frist, als läge sie bei uns — an der Zahl ändert die
+//     Antwort ohnehin nichts: `suggestSoftBlockDurationDays` zieht mit seinem
+//     90-Tage-Fenster eine eigene Untergrenze weit unterhalb der 182.
 //   * Art. 30 lässt Unternehmer-Angaben genau sechs Monate nach Ende des
 //     Verhältnisses stehen und verlangt danach die Löschung.
 // Länger als sechs Monate müssen wir in keinem der beiden Fälle.
@@ -3902,7 +3906,10 @@ export function runRetentionSweep1018() {
   // Eine noch laufende Sperre bleibt — ihr Zweck besteht fort. Gezählt wird ab
   // dem Moment, in dem sie aufhört zu wirken, weil ab da die DSA-Beschwerdefrist
   // des Betroffenen läuft (Art. 20: mindestens sechs Monate). Würden wir früher
-  // räumen, könnten wir eine fristgerechte Beschwerde nicht mehr prüfen.
+  // räumen, wäre die Entscheidung innerhalb dieser Frist nicht mehr
+  // nachvollziehbar. Wo die Pflicht ansetzt — beim Betreiber oder beim Gründer
+  // des Hauses — ist offen (P11); bis dahin halten wir die Frist so, als läge
+  // sie bei uns.
   //
   // Zeit-Sperre: `expires_at` ist NOT NULL, also immer vorhanden. Zurückgenommene
   // Sperren tragen zusätzlich `revoked_at`. `MAX` nimmt bewusst den SPÄTEREN der
