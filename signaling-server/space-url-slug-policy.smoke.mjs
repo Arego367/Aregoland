@@ -13,9 +13,14 @@
 //   1. Eine harmlose Adresse ist frei.
 //   2. Liste 1 (Schimpfwort) greift — auch als Teil eines längeren Slugs und
 //      über Trennzeichen hinweg, wenn das Wort selbst zusammensteht.
-//   3. Liste 2 (reserviert) greift — auch bei Namen, die die alte
-//      `RESERVED_URL_SLUGS`-Liste NICHT kennt (`notruf`, `hilfe`, `polizei`).
-//   4. Welche der beiden Listen griff, verrät die Antwort nicht — ein Grund
+//   3. Liste 2, Topf 1 (1099h): Wörter, durch die sich die Adresse als WIR oder
+//      als NOTFALL-STELLE liest (`arego`, `notruf`, `notfall`, `polizei`),
+//      sperren überall im Slug — auch mitten im Wort.
+//   4. Liste 2, Topf 2: alle übrigen (`team`, `support`, `admin`, `system`,
+//      `offiziell`, `hilfe`, `help`) sperren NUR, wenn der Slug aus nichts
+//      anderem besteht. `sv-musterstadt-team` und `nachbarschaftshilfe` sind
+//      genau die Häuser, für die es Aregoland gibt.
+//      Welche der beiden Listen griff, verrät die Antwort nicht — ein Grund
 //      (`blocked`), wie beim Wunsch einer AL-ID (2.1.15).
 //   5. KEINE Fehltreffer mitten im Wort: `nachbarschaft-nord` bleibt frei,
 //      obwohl darin `ARSCH` steht — ein Muster greift nur an einer Wort-Grenze.
@@ -87,12 +92,35 @@ try {
   // Form (O wie 0, I/L wie 1), sonst rutschte jede Zahlen-Schreibweise durch.
   assertEq((await frage('sche1ss-verein')).reason, 'blocked', '2 auch mit Ziffer statt Buchstabe');
 
-  // ── 3) Liste 2 greift — auch, wo die alte Slug-Liste nichts kennt. ───────
-  // `notruf`, `hilfe` und `polizei` stehen NICHT in RESERVED_URL_SLUGS; sie
-  // kommen allein aus der AL-ID-Liste 2. Ein Kind muss sich darauf verlassen
-  // können, dass hinter diesen Namen keine beliebige Person steckt (R3).
-  for (const slug of ['notruf', 'hilfe-sofort', 'polizei-nord', 'mein-arego']) {
+  // ── 3) Liste 2, Topf 1: „sieht aus wie wir oder wie eine Behörde". ───────
+  // Sperrt ÜBERALL im Slug (1099h). `notruf`, `notfall` und `polizei` stehen
+  // NICHT in RESERVED_URL_SLUGS; sie kommen allein aus der AL-ID-Liste 2.
+  for (const slug of ['notruf', 'notfall-nord', 'polizei-musterstadt', 'polizeisportverein',
+    'landespolizeidirektion', 'aregoland-nord', 'meinaregoland', 'mein-arego']) {
     assertEq((await frage(slug)).reason, 'blocked', `3 „${slug}" ist gesperrt`);
+  }
+
+  // ── 4) Liste 2, Topf 2: nur, wenn der Slug aus nichts anderem besteht. ───
+  // Der Grund (1099h): Jede Adresse wird ohnehin von Hand freigegeben, mit dem
+  // Impressum vor Augen. Die Liste hält an der Selbstbedienung nur das
+  // Offensichtliche aus der Warteschlange — und darf darum lieber einen zu wenig
+  // fangen als einen ehrlichen Namen abweisen, denn abgewiesen heißt hier: nicht
+  // einmal beantragbar.
+  for (const slug of ['team', 'support-team', 'system', 'hilfe', 'offiziell']) {
+    assertEq((await frage(slug)).reason, 'blocked', `4 „${slug}" steht für uns → gesperrt`);
+  }
+  // Ein paar davon fängt schon die ältere, slug-eigene `RESERVED_URL_SLUGS` ab
+  // (exakter Vergleich, eigener Grund `reserved`). Die stehen hier mit, damit ein
+  // Umbau an Liste 2 sie nicht versehentlich frei macht — gesperrt bleibt
+  // gesperrt, nur die Begründung ist eine andere.
+  for (const slug of ['admin', 'help', 'support', 'aregoland']) {
+    assertEq((await frage(slug)).reason, 'reserved', `4 „${slug}" fängt weiterhin die Slug-Liste`);
+  }
+  // Und genau diese Häuser dürfen NICHT scheitern — der Fall, an dem die Grenze
+  // hängt: ein deutscher Vereinsname trägt „hilfe" und „team" ganz gewöhnlich.
+  for (const slug of ['sv-musterstadt-team', 'nachbarschaftshilfe', 'lebenshilfe-nord',
+    'hilfe-sofort', 'systemhaus-nord', 'teamsport']) {
+    assertEq((await frage(slug)).available, true, `4 „${slug}" gehört dem Verein → frei`);
   }
 
   // ── 5) Keine Fehltreffer mitten im Wort. ──────────────────────────────────

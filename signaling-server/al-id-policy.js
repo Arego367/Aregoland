@@ -265,9 +265,26 @@ export const AL_ID_BLOCKED_WORDS = AL_ID_BLOCKED_ENTRIES.map((e) => e.w);
 // auch nicht im Einzelfall beugen. Ein eingetragener Firmenname, der genau eines
 // dieser Muster enthält, bekommt eine andere AL-ID; sein Name bleibt seiner, nur
 // diese eine Adresse in unserer App nicht.
+//
+// `impersonates: true` ist eine ZWEITE, unabhängige Marke (1099h) und gilt nur
+// für die Wunsch-Adresse eines Hauses (`slugWordBlock`). Die Frage dort ist eine
+// andere als bei einer AL-ID: liest sich die Adresse durch dieses Wort als WIR
+// oder als NOTFALL-STELLE — oder trägt sie das Wort nur als Teil eines fremden
+// Namens mit?
+//
+//   * `impersonates: true` → sperrt überall im Slug. `aregoland-nord` liest sich
+//     immer als wir, `polizei-musterstadt` gibt sich als Behörde aus.
+//   * ohne die Marke → sperrt nur, wenn der Slug aus nichts anderem besteht.
+//     `team` und `support-team` stehen für uns; `sv-musterstadt-team` gehört dem
+//     Verein, und `nachbarschaftshilfe` ist genau das Haus, für das es Aregoland
+//     gibt.
+//
+// Warum die beiden Marken NICHT dieselbe sind: `HILFE` und `HELP` sind `r3`
+// (unantastbar), aber kein Ausweis — ein deutscher Vereinsname trägt „hilfe"
+// ganz gewöhnlich. `AREGO` ist umgekehrt kein R3-Name, aber unser eigener.
 export const AL_ID_RESERVED_ENTRIES = [
-  { w: 'AREGO',     note: 'Name von Aregoland (Aras’ Spitzname) — fängt auch AREGOLAND' },
-  { w: 'AREGOLAND', note: 'unser eigener Name' },  // steht ausdrücklich da, obwohl AREGO es schon deckt
+  { w: 'AREGO',     impersonates: true, note: 'Name von Aregoland (Aras’ Spitzname) — fängt auch AREGOLAND' },
+  { w: 'AREGOLAND', impersonates: true, note: 'unser eigener Name' },  // steht ausdrücklich da, obwohl AREGO es schon deckt
   { w: 'SUPPORT',   note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
   { w: 'TEAM',      note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
   { w: 'ADMIN',     note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
@@ -277,9 +294,9 @@ export const AL_ID_RESERVED_ENTRIES = [
   // beliebige Person steckt (R3).
   { w: 'HILFE',     r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
   { w: 'HELP',      r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: 'NOTRUF',    r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: 'NOTFALL',   r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: 'POLIZEI',   r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'NOTRUF',    r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'NOTFALL',   r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'POLIZEI',   r3: true, impersonates: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
 ];
 
 // Nur die Muster — wie bei Liste 1 abgeleitet, nicht zweitgeführt.
@@ -332,7 +349,10 @@ function prepareReservedEntries(entries) {
     if (!e.note || !String(e.note).trim()) {
       throw new Error(`al-id-policy: „${e.w}" (reserviert) sagt nicht, warum dieser Name geschützt ist`);
     }
-    return { p: patterns[i], w: e.w, note: String(e.note).trim(), r3: e.r3 === true };
+    return {
+      p: patterns[i], w: e.w, note: String(e.note).trim(),
+      r3: e.r3 === true, impersonates: e.impersonates === true,
+    };
   });
 }
 
@@ -344,6 +364,11 @@ const BLOCKED_ENTRIES = prepareBlockedEntries(AL_ID_BLOCKED_ENTRIES);
 const BLOCKED = BLOCKED_ENTRIES.map((e) => e.p);
 const RESERVED_ENTRIES = prepareReservedEntries(AL_ID_RESERVED_ENTRIES);
 const RESERVED = RESERVED_ENTRIES.map((e) => e.p);
+// 1099h: die beiden Töpfe für die Wunsch-Adresse eines Hauses (`slugWordBlock`),
+// einmal beim Laden gebildet statt bei jedem Tastendruck der Vorab-Auskunft.
+// Begründung der Teilung steht bei AL_ID_RESERVED_ENTRIES und bei slugWordBlock.
+const RESERVED_IMPERSONATING = RESERVED_ENTRIES.filter((e) => e.impersonates).map((e) => e.p);
+const RESERVED_ALONE = new Set(RESERVED_ENTRIES.filter((e) => !e.impersonates).map((e) => e.p));
 
 /**
  * Steht dieser AL-ID eine der beiden Listen im Weg?
@@ -396,13 +421,53 @@ export function alIdWordBlock(alId) {
  *
  * Trennzeichen werden dabei NICHT weggeworfen: ohne den Bindestrich stünde in
  * `nord-ickenhausen` das gefaltete `D1CK`.
+ *
+ * ── Liste 2 hat hier zwei Töpfe (1099h) ───────────────────────────────────
+ *
+ * Der Grund steht über der Regel, damit sie beim nächsten Anfassen nicht wieder
+ * auf „wortweise" zurückgezogen wird: **Jede Wunsch-Adresse wird ohnehin von
+ * Hand freigegeben**, mit dem Impressum vor Augen. Die Liste hält an der
+ * Selbstbedienung nur das Offensichtliche aus der Warteschlange; entschieden
+ * wird danach von einem Menschen, der mehr weiß als sie. Eine Liste in dieser
+ * Rolle darf lieber einen zu wenig fangen als einen ehrlichen Namen abweisen —
+ * abgewiesen heißt hier nämlich: nicht einmal beantragbar.
+ *
+ * Geteilt wird nach dem SCHADEN, nicht nach „generisch oder nicht":
+ *
+ *   * `impersonates: true` (`AREGO`, `AREGOLAND`, `NOTRUF`, `NOTFALL`,
+ *     `POLIZEI`) — sperrt ÜBERALL im Slug. Wer das trägt, sieht aus wie wir oder
+ *     wie eine Behörde, egal was drumherum steht. Trifft es doch einen ehrlichen
+ *     Namen (Polizeisportverein), ist der Weg von Hand offen: ein Support-Umweg,
+ *     kein Verlust.
+ *   * alle übrigen (`SUPPORT`, `TEAM`, `ADMIN`, `SYSTEM`, `OFFIZIELL`, `HILFE`,
+ *     `HELP`) — sperren nur, wenn der Slug aus NICHTS ANDEREM besteht. `team`
+ *     und `support-team` stehen für uns, `sv-musterstadt-team` gehört dem
+ *     Verein. Der Fall, an dem diese Grenze wirklich hängt, ist `HILFE`:
+ *     `nachbarschaftshilfe` und `lebenshilfe-nord` sind genau die Häuser, für
+ *     die es Aregoland gibt — ein Wort, das ein deutscher Vereinsname
+ *     üblicherweise trägt, darf an der Selbstbedienung nicht scheitern.
+ *
+ * Der Maßstab für ein neues Wort in Liste 2, ohne Rückfrage anwendbar: Liest
+ * sich die Adresse dadurch als WIR oder als NOTFALL-STELLE → `impersonates`.
+ * Trägt das Wort nur einen fremden Namen mit → ohne Marke.
+ *
+ * Liste 1 kennt diese Teilung nicht: ein Schimpfwort ist an jeder Wort-Grenze
+ * eines, und dort gibt es nichts abzuwägen.
  */
 export function slugWordBlock(slug) {
   const segments = String(slug ?? '').split(/[-_]+/).map(canonAlId).filter(Boolean);
   if (!segments.length) return null;
-  const trifft = (p) => segments.some((s) => s.startsWith(p) || s.endsWith(p));
-  for (const p of BLOCKED) if (trifft(p)) return 'blocked';
-  for (const p of RESERVED) if (trifft(p)) return 'reserved';
+  // Liste 1: an der Wort-Grenze, wie oben begründet.
+  const anWortgrenze = (p) => segments.some((s) => s.startsWith(p) || s.endsWith(p));
+  for (const p of BLOCKED) if (anWortgrenze(p)) return 'blocked';
+  // Liste 2, Topf 1: überall.
+  for (const p of RESERVED_IMPERSONATING) {
+    if (segments.some((s) => s.includes(p))) return 'reserved';
+  }
+  // Liste 2, Topf 2: nur, wenn der Slug aus nichts anderem besteht. `every` über
+  // eine nie leere Segment-Liste heißt genau das — ein einziges fremdes Wort
+  // (`sv`, `musterstadt`) macht die Adresse zu der eines anderen.
+  if (segments.every((s) => RESERVED_ALONE.has(s))) return 'reserved';
   return null;
 }
 
