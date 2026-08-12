@@ -162,6 +162,26 @@ SMOKE_TESTS=(
   #        TROTZDEM gespiegelt" rot; nativeLocal in needsServerSchedule ignoriert
   #        -> "Huelle weckt selbst -> NICHTS beim Server" rot.
   tests/reminder-local.smoke.mjs
+  # ERSATZ-BLOCK: DIE RECHNUNG DAHINTER (5.10.3, Deckblatt 1064) — an EINER
+  #        Stelle wird entschieden, ob an einem Urlaubs-Tag ein Loch klafft oder
+  #        ein anderer Block im Fenster steht (block-substitute.ts). An ihr
+  #        haengen fuenf Teile: Tagesraster, Nicht-stoeren, Slot-Auswahl,
+  #        Erinnerungen und der .ics-Export. Jeder Rueckfall dort ist unsichtbar
+  #        — nichts stuerzt ab, es steht nur wieder nichts da, das Handy bleibt
+  #        bei der falschen Klingel-Regel, oder im ausgelieferten Kalender fehlt
+  #        genau die Woche, die die App zeigt (die Serie des Originals laesst
+  #        diese Tage per EXDATE aus). Geprueft: Fenster vom Original + Regeln
+  #        vom Ersatz, kein Durchgriff eigener Wochentage/Zeiten, keine Ketten,
+  #        keine Selbst-Vertretung, toter Verweis (Block geloescht) faellt sauber
+  #        auf "Loch" zurueck, das Aufraeumen beim Loeschen laesst unbeteiligte
+  #        Bloecke unangetastet (sonst stempelt der Sync sie grundlos neu), plus
+  #        .ics und Nicht-stoeren am echten Ergebnis. Rein rechnerisch, kein
+  #        Browser (~1 s). Gegenprobe vor dem Eintragen (jedes Mal rot,
+  #        zurueckgedreht gruen): Uhrzeit-Uebernahme vom Original entfernt ->
+  #        "Uhrzeit kommt vom Original" rot; die Ersatz-Eintraege aus dem
+  #        .ics-Export genommen -> vier Punkte rot; Nicht-stoeren wieder vom
+  #        Original statt vom Ersatz gelesen -> drei Punkte rot.
+  tests/block-substitute.smoke.mjs
   # PC-APP IM HINTERGRUND (5.7 / 0.13): Die zwei Schalter („mit dem PC starten",
   #        „X schiebt in den Hintergrund") leben an ZWEI Stellen — Oberflaeche
   #        (TypeScript) und Huelle (Rust, die sie speichert und beim
@@ -2099,6 +2119,25 @@ PLAYWRIGHT_TESTS=(
   #       dem sie jetzt hier steht — ein Pruefwerkzeug, das nie scharf laeuft,
   #       verrottet.
   tests/time-block-editor.spec.ts
+  # ERSATZ-BLOCK IM TAGESRASTER (5.10.3 + 5.2, Deckblatt 1064) — eine
+  #       Zeitblock-Unterbrechung liess frueher nur ein Loch; jetzt darf dort ein
+  #       anderer Block stehen ("ich habe meine Arbeitszeit pausiert weil ich
+  #       Urlaub habe und da ist jetzt nichts", Aras). Das ist die leise Sorte:
+  #       faellt die Aufloesung zurueck, stuerzt nichts ab und nichts wird rot —
+  #       im Kalender steht an den Tagen bloss wieder nichts, und die Zeit ist
+  #       gesperrt statt frei. Geprueft am echt gerenderten Raster: am
+  #       Unterbrechungs-Tag traegt das Band Namen UND Farbe des Ersatzes, und
+  #       zwar im FENSTER DES ORIGINALS (gemessen gegen die beiden Nachbar-Tage
+  #       in derselben Ansicht — kaeme das Fenster vom Ersatz, waere das Band
+  #       kuerzer und laege tiefer); seine Regeln gelten (der unterbrechbare
+  #       Ersatz macht die Zeit anklickbar, die das nicht-unterbrechbare
+  #       Original sperrt); und ohne Ersatz bleibt das Loch wie im Bestand.
+  #       Gegenprobe vor dem Eintragen: den Ausnahmen-Filter der Tages-Ansicht
+  #       auf den alten Stand zurueckgedreht (Block an Ausnahme-Tagen einfach
+  #       weggefiltert) -> Test 1 und 2 rot; zurueckgedreht -> gruen.
+  #       Ohne Browser-Anmeldung und ohne WebRTC -> ~9 s, deterministisch
+  #       (feste Uhrzeit ueber page.clock, Bloecke geseedet).
+  tests/time-block-substitute.spec.ts
   # ENTWUERFE IM ECHTEN BROWSER — die Haelfte von Support #91, die man am Code
   #       NICHT sieht: ob getippter Text einen Neuaufbau der Oberflaeche wirklich
   #       uebersteht. Faehrt den Ticket-Fall ab (tippen → App in den Hintergrund →

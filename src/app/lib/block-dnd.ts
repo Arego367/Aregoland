@@ -12,11 +12,11 @@
  */
 import type {
   TimeBlock,
-  TimeBlockException,
   DndNotificationMode,
 } from "@/app/types";
 import { isChatMuted } from "@/app/lib/chat-mute";
 import { isQuietHoursActive } from "@/app/lib/quiet-hours";
+import { blockDays, resolveBlockOnDate } from "@/app/lib/block-substitute";
 
 // Verfügbarkeits-Semantik lebt jetzt beim Block-Typ-Katalog; hier nur re-exportiert,
 // damit bestehende Importe (SlotPickerModal) unverändert weiter funktionieren.
@@ -56,14 +56,6 @@ function timeToMinutes(t: string): number {
   return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
 }
 
-function isPausedByException(
-  exceptions: TimeBlockException[] | undefined,
-  dateStr: string,
-): boolean {
-  if (!exceptions || exceptions.length === 0) return false;
-  return exceptions.some((ex) => dateStr >= ex.startDate && dateStr <= ex.endDate);
-}
-
 /** Local YYYY-MM-DD (matches the format exceptions are stored in). */
 function localDateStr(d: Date): string {
   const y = d.getFullYear();
@@ -97,10 +89,7 @@ export function getActiveBlockDND(now: Date = new Date()): ActiveBlockDND | null
   );
 
   for (const block of sorted) {
-    const days =
-      block.daysOfWeek ??
-      (block.dayOfWeek !== undefined ? [block.dayOfWeek] : []);
-    if (!days.includes(tbDay)) continue;
+    if (!blockDays(block).includes(tbDay)) continue;
 
     const start = timeToMinutes(block.startTime);
     const end = timeToMinutes(block.endTime);
@@ -109,14 +98,17 @@ export function getActiveBlockDND(now: Date = new Date()): ActiveBlockDND | null
     // end <= start gespeichert werden; sie werden hier uebersprungen und nie aktiv.
     if (minutes < start || minutes >= end) continue;
 
-    if (isPausedByException(block.exceptions, dateStr)) continue;
+    // An einem Ausnahme-Tag gilt der Ersatz-Block mit SEINEN Nicht-stoeren-Regeln
+    // (5.10.3); ohne Ersatz faellt der Block aus wie bisher.
+    const effective = resolveBlockOnDate(block, dateStr, blocks);
+    if (!effective) continue;
 
-    const dnd = block.doNotDisturb;
+    const dnd = effective.doNotDisturb;
     if (!dnd?.enabled) return null;
 
     return {
-      blockId: block.id,
-      blockName: block.name,
+      blockId: effective.id,
+      blockName: effective.name,
       mode: dnd.notificationMode,
       whitelist: dnd.allowedContacts ?? [],
     };

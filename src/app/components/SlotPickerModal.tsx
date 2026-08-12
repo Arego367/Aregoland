@@ -26,6 +26,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import { loadIdentity } from "@/app/auth/identity";
 import { blockTypeAvailability } from "@/app/lib/block-dnd";
+import { resolveBlockOnDate } from "@/app/lib/block-substitute";
 import { loadCalendarPriorities } from "@/app/lib/slot-requests";
 import type {
   SlotCandidate,
@@ -146,12 +147,11 @@ function evaluateSlot(
     const bStart = timeToMinutes(b.startTime);
     const bEnd = timeToMinutes(b.endTime);
     if (bEnd <= slotStart || bStart >= slotEnd) continue;
-    // Pausiert (Exception)?
-    const paused = (b.exceptions ?? []).some(
-      (ex) => candidate.date >= ex.startDate && candidate.date <= ex.endDate,
-    );
-    if (paused) continue;
-    block = b;
+    // Pausiert? Dann gilt hier der Ersatz-Block mit seiner Verfügbarkeits-
+    // Semantik (5.10.3) — oder gar keiner, wenn keiner eingetragen ist.
+    const effective = resolveBlockOnDate(b, candidate.date, timeBlocks);
+    if (!effective) continue;
+    block = effective;
     break;
   }
 

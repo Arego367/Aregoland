@@ -53,7 +53,7 @@ import {
   yearsForRows,
 } from "@/app/lib/calendar-grid";
 import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments, expandEventDisplay, segmentToDisplayEvent, hasSpan, fromMinutes, MINUTES_PER_DAY, type DisplayEvent, type SpanInput } from "@/app/lib/event-span";
-import { stripSubstituteRefs } from "@/app/lib/block-substitute";
+import { blocksOnDate, resolveBlockOnDate, stripSubstituteRefs } from "@/app/lib/block-substitute";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
 import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
@@ -4188,11 +4188,9 @@ function DaysView({
     const dayEvs = eventsMap.get(ds) ?? [];
     const timed = dayEvs.filter((e) => e.duration !== "allday").sort((a, b) => a.startTime.localeCompare(b.startTime));
     const dayOfWeek = weekdayMon(d);
-    const dayTbs = timeBlocks?.filter((tb) => {
-      if (!tb.daysOfWeek.includes(dayOfWeek)) return false;
-      if (tb.exceptions?.some((ex) => ds >= ex.startDate && ds <= ex.endDate)) return false;
-      return true;
-    });
+    // Ausnahme-Tage: entweder steht der Ersatz-Block im Fenster oder gar nichts
+    // (5.10.3) — beides entscheidet `blocksOnDate`.
+    const dayTbs = timeBlocks ? blocksOnDate(timeBlocks, ds, dayOfWeek) : undefined;
     return { d, ds, isToday: ds === todayStr, timed, dayTbs };
   }), [visibleDates, eventsMap, timeBlocks, todayStr]);
 
@@ -4833,20 +4831,34 @@ export function EventFormModal({
       spanMode,
     });
     if (segments.length === 0) return [];
-    return timeBlocks.filter((tb) => {
+    // Je Treffer zwei Blöcke: der Block, DEM das Zeitfenster gehört (`source` —
+    // an ihm hängt das Pausieren), und der, der an dem Tag wirklich dort steht
+    // (`block` — bei einer Unterbrechung mit Ersatz ist das ein anderer, 5.10.3).
+    const hits: { source: TimeBlock; block: TimeBlock }[] = [];
+    for (const tb of timeBlocks) {
       const tbStart = toMinutes(tb.startTime);
       const tbEnd = toMinutes(tb.endTime);
-      return segments.some((seg) => {
+      let hit: TimeBlock | null = null;
+      for (const seg of segments) {
         // 0=Mon..6=Sun mapping (JS: 0=Sun..6=Sat → shift)
         const jsDay = parseDate(seg.date).getDay();
         const dayOfWeek = jsDay === 0 ? 6 : jsDay - 1;
-        if (!tb.daysOfWeek.includes(dayOfWeek)) return false;
-        // Für diesen Tag bereits ausgenommen?
-        if (tb.exceptions?.some((ex) => seg.date >= ex.startDate && seg.date <= ex.endDate)) return false;
+        if (!tb.daysOfWeek.includes(dayOfWeek)) continue;
         // Ganztags-Stück überdeckt den vollen Tag (00:00–24:00).
-        return seg.startMin < tbEnd && seg.endMin > tbStart;
-      });
-    });
+        if (seg.startMin >= tbEnd || seg.endMin <= tbStart) continue;
+        // An einem Ausnahme-Tag steht hier der Ersatz — oder gar nichts.
+        const effective = resolveBlockOnDate(tb, seg.date, timeBlocks);
+        if (!effective) continue;
+        // Bei einer Spanne (5.4.4) trifft der Termin mehrere Tage, an denen
+        // verschiedene Blöcke stehen können. Gemeldet wird der, der wirklich
+        // sperrt — sonst verschluckte ein unterbrechbarer erster Tag den
+        // Hinweis auf einen gesperrten zweiten.
+        if (!hit || (hit.isInterruptible && !effective.isInterruptible)) hit = effective;
+        if (!hit.isInterruptible) break;
+      }
+      if (hit) hits.push({ source: tb, block: hit });
+    }
+    return hits;
   }, [timeBlocks, date, endDate, startTime, duration, customDurationMinutes, spanMode]);
 
   const handlePauseBlock = (blockId: string) => {
@@ -4857,7 +4869,10 @@ export function EventFormModal({
       // sonst stünde der Block ab dem zweiten Tag wieder quer im Termin.
       const lastDay = isDateStr(endDate) && endDate > date ? endDate : date;
       const newException: TimeBlockException = { id: `exc-${Date.now()}`, startDate: date, endDate: lastDay };
-      return { ...tb, exceptions: [...(tb.exceptions ?? []), newException] };
+      // Nach VORNE: für einen Tag gilt die erste passende Ausnahme (5.10.3).
+      // Liegt der Tag schon in einer Ausnahme MIT Ersatz-Block, würde ein
+      // Eintrag am Ende nichts bewirken — der Ersatz stünde weiter im Weg.
+      return { ...tb, exceptions: [newException, ...(tb.exceptions ?? [])] };
     });
     onUpdateTimeBlocks(updated);
     setDismissedTbHints(prev => new Set(prev).add(blockId));
@@ -4993,7 +5008,7 @@ export function EventFormModal({
     // Welle D / 1080b: bei Termin in einem Block mit Vorrang-Eigenschaft (früher
     // exklusiv 'fixed_meeting', jetzt setzbar pro Typ) — Default-Vorschlag 'fixed'.
     // Manuelle Wahl im Form überschreibt (priorityTouched-Flag).
-    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && overlappingBlocks.some((b) => blockTypeLocksPriority(effectiveBlockType(b))))
+    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && overlappingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block))))
       ? 'fixed'
       : priority;
     // Entwurf VOR `onSave` abschließen: `onSave` schließt das Formular, und ein
@@ -5560,14 +5575,16 @@ export function EventFormModal({
         />
 
         {/* Zeitblock overlap hint (Weg A) — nur fuer nicht-unterbrechbare Bloecke (siehe Doku 5.10.2) */}
-        {overlappingBlocks.filter(tb => !tb.isInterruptible && !dismissedTbHints.has(tb.id)).map(tb => (
-          <div key={tb.id} className="mb-3 p-3 rounded-xl bg-warning-soft border border-warning/30 text-sm">
-            <p className="text-warning mb-2">{t('calendar.tbHintInBlock', { name: tb.name })}</p>
+        {overlappingBlocks.filter(({ source, block }) => !block.isInterruptible && !dismissedTbHints.has(source.id)).map(({ source, block }) => (
+          <div key={source.id} className="mb-3 p-3 rounded-xl bg-warning-soft border border-warning/30 text-sm">
+            {/* Name des Blocks, der an dem Tag WIRKLICH dort steht — pausiert
+                wird aber der Block, dem das Zeitfenster gehört. */}
+            <p className="text-warning mb-2">{t('calendar.tbHintInBlock', { name: block.name })}</p>
             <div className="flex gap-2">
-              <Button variant="soft" tone="warning" size="sm" onClick={() => handlePauseBlock(tb.id)} className="flex-1 text-xs">
+              <Button variant="soft" tone="warning" size="sm" onClick={() => handlePauseBlock(source.id)} className="flex-1 text-xs">
                 {t('calendar.tbHintPause')}
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => setDismissedTbHints(prev => new Set(prev).add(tb.id))} className="flex-1 text-xs">
+              <Button variant="secondary" size="sm" onClick={() => setDismissedTbHints(prev => new Set(prev).add(source.id))} className="flex-1 text-xs">
                 {t('calendar.tbHintIgnore')}
               </Button>
             </div>
@@ -5576,7 +5593,7 @@ export function EventFormModal({
 
         {/* Priority-Pille (Welle D / 1080b) — fest vs. flexibel bei Konflikt */}
         {(() => {
-          const autoFixed = !priorityTouched && overlappingBlocks.some((b) => blockTypeLocksPriority(effectiveBlockType(b)));
+          const autoFixed = !priorityTouched && overlappingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block)));
           const effective: 'fixed' | 'flexible' = autoFixed ? 'fixed' : priority;
           return (
             <div className="mb-3 px-4 py-2.5 rounded-xl bg-surface border border-line">

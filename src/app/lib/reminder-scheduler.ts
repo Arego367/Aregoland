@@ -14,7 +14,9 @@
  * leer (Erinnerungen feuerten nie).
  */
 
-import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, BirthdayReminderPreset, TimeBlock, Task } from "@/app/types";
+import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, BirthdayReminderPreset, TimeBlock, TimeBlockReminder, Task } from "@/app/types";
+import { resolveBlockOnDate } from "@/app/lib/block-substitute";
+import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
 import { reminderMinuteOfDay } from "@/app/types";
 import { getTaskNudgeCopy } from "./nudge-copy";
 import { expandRecurrence } from "./rrule";
@@ -396,9 +398,19 @@ function toDateStr(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-/** Find the next occurrence of a weekly block weekday within the upcoming 14 days, skipping exceptions.
+/** Find the next occurrence of a weekly block weekday within the upcoming 14 days that really
+ *  brings a reminder. Übersprungen werden: Tage, an denen der Block ausfällt (Ausnahme ohne
+ *  Ersatz), und Tage, deren geltender Block gar keine Erinnerung trägt.
+ *  Liegt an dem Tag ein Ersatz-Block (5.10.3), zählen SEINE Erinnerungen — zur Startzeit des
+ *  Fensters, das er füllt.
  *  App weekday convention: 0=Mo, 1=Di, ..., 6=So. JS Date.getDay(): 0=Sun..6=Sat. */
-function nextBlockOccurrence(weekdayMonZero: number, hh: number, mm: number, exceptions?: TimeBlock['exceptions']): Date | null {
+function nextBlockOccurrence(
+  block: TimeBlock,
+  weekdayMonZero: number,
+  hh: number,
+  mm: number,
+  allBlocks: TimeBlock[],
+): { at: Date; effective: TimeBlock; reminders: TimeBlockReminder[] } | null {
   const jsTargetDow = (weekdayMonZero + 1) % 7;
   const now = new Date();
   for (let offset = 0; offset < 14; offset++) {
@@ -407,33 +419,43 @@ function nextBlockOccurrence(weekdayMonZero: number, hh: number, mm: number, exc
     cand.setHours(hh, mm, 0, 0);
     if (cand.getDay() !== jsTargetDow) continue;
     if (cand.getTime() <= now.getTime()) continue;
-    const ds = toDateStr(cand);
-    const blocked = exceptions?.some(ex => ds >= ex.startDate && ds <= ex.endDate);
-    if (blocked) continue;
-    return cand;
+    const effective = resolveBlockOnDate(block, toDateStr(cand), allBlocks);
+    if (!effective) continue;
+    const reminders = effective.reminders ?? [];
+    if (reminders.length === 0) continue;
+    return { at: cand, effective, reminders };
   }
   return null;
 }
 
-/** Schedule the next occurrence of each weekday's reminders for a TimeBlock. */
-export async function scheduleBlockReminder(block: TimeBlock): Promise<void> {
+/**
+ * Schedule the next occurrence of each weekday's reminders for a TimeBlock.
+ *
+ * `allBlocks` wird nur für die Ersatz-Blöcke der Ausnahmen gebraucht (5.10.3);
+ * ohne Angabe kommt der gespeicherte Stand — die Aufrufer haben vorher
+ * gespeichert. Die Erinnerungs-IDs hängen immer am ORIGINAL-Block, damit
+ * `cancelBlockReminder(block.id)` weiter alles davon einsammelt.
+ */
+export async function scheduleBlockReminder(block: TimeBlock, allBlocks?: TimeBlock[]): Promise<void> {
   dispatchRemindersChanged(); // 350b: Server-Schedule (echter Push) nachziehen
-  const reminders = block.reminders ?? [];
-  if (reminders.length === 0) return;
+  const ownReminders = block.reminders ?? [];
+  const hasSubstitute = block.exceptions?.some((ex) => !!ex.substituteBlockId) ?? false;
+  if (ownReminders.length === 0 && !hasSubstitute) return;
   if (!block.daysOfWeek || block.daysOfWeek.length === 0) return;
-  logDiag("day", "reminder scheduled", `kind=block count=${reminders.length}`);
+  const blocks = allBlocks ?? loadTimeBlocksRaw();
+  logDiag("day", "reminder scheduled", `kind=block count=${ownReminders.length}`);
 
   const sw = await getSW();
   const [hh, mm] = block.startTime.split(':').map(Number);
 
   for (const dow of block.daysOfWeek) {
-    const occ = nextBlockOccurrence(dow, hh, mm, block.exceptions);
+    const occ = nextBlockOccurrence(block, dow, hh, mm, blocks);
     if (!occ) continue;
-    const occMs = occ.getTime();
-    const ds = toDateStr(occ);
+    const occMs = occ.at.getTime();
+    const ds = toDateStr(occ.at);
 
-    for (let i = 0; i < reminders.length; i++) {
-      const r = reminders[i];
+    for (let i = 0; i < occ.reminders.length; i++) {
+      const r = occ.reminders[i];
       if (r.preset === 'none') continue;
       const fireAt = occMs - blockPresetOffsetMs(r.preset, r.customMinutes);
       if (fireAt <= Date.now()) continue;
@@ -442,7 +464,8 @@ export async function scheduleBlockReminder(block: TimeBlock): Promise<void> {
 
       await planReminder(sw, {
         eventId: reminderId,
-        title: `Zeitblock: ${block.name}`,
+        // Name des Blocks, der an dem Tag wirklich in diesem Fenster steht.
+        title: `Zeitblock: ${occ.effective.name}`,
         body: `${block.startTime} Uhr`,
         fireAt,
       });

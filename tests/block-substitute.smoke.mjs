@@ -10,6 +10,10 @@
 //   • toter Verweis (Block gelöscht) → Loch, kein Absturz
 //   • keine Ketten und keine Selbst-Vertretung
 //
+// Dazu der .ics-Export (5.42): die Serie des Originals lässt die Urlaubs-Tage
+// per EXDATE aus — steht dort ein Ersatz, muss er als eigener Eintrag mit raus,
+// sonst fehlt im ausgelieferten Kalender genau das, was die App zeigt.
+//
 // Läuft als:  npx tsx tests/block-substitute.smoke.mjs
 
 import {
@@ -20,6 +24,7 @@ import {
   blocksOnDate,
   stripSubstituteRefs,
 } from "../src/app/lib/block-substitute.ts";
+import { generateIcs, PERSONAL_LAYER_ID } from "../src/app/lib/ics-export.ts";
 
 let failed = 0;
 function ok(cond, msg) {
@@ -133,6 +138,91 @@ ok(cleaned[0].exceptions[0].startDate === "2026-08-10", "die Ausnahme selbst ble
 ok(cleaned[1] === other, "unbeteiligte Blöcke kommen unverändert zurück (kein neuer Zeitstempel im Sync)");
 ok(stripSubstituteRefs([swapped, other], "tb-fremd")[0] === swapped, "ein fremder Block ändert gar nichts");
 ok(swapped.exceptions[0].substituteBlockId === "tb-vac", "die Eingabe bleibt unangetastet");
+
+console.log(".ics-Export (5.42)");
+function exportIcs(blocks) {
+  return generateIcs({
+    ownEvents: [], spaceEvents: [], subscribedEvents: [], birthdays: [], blocks,
+    contentTypes: new Set(["blocks"]),
+    selectedLayerIds: new Set([PERSONAL_LAYER_ID]),
+    rangeStart: "2026-08-01", rangeEnd: "2026-08-31",
+  });
+}
+{
+  // Ohne Ersatz: nur die Wochen-Serie, die Urlaubs-Tage per EXDATE ausgelassen.
+  const plain = exportIcs([work]);
+  ok(plain.includes("EXDATE:20260810T080000"), "Urlaubs-Tag fällt per EXDATE aus der Serie");
+  ok(!plain.includes("blocksub-"), "ohne Ersatz gibt es keinen Zusatz-Eintrag");
+
+  const withSub = exportIcs([swapped, vacation]);
+  const summaries = [...withSub.matchAll(/SUMMARY:(.+)/g)].map((m) => m[1].trim());
+  ok(summaries.filter((s) => s.includes("Urlaub")).length === 5, "fünf Urlaubs-Tage (Mo–Fr) als eigene Einträge");
+  ok(summaries.filter((s) => s.includes("Arbeit")).length === 1, "die Arbeits-Serie bleibt ein einziger Eintrag");
+  ok(withSub.includes("DTSTART:20260810T080000"), "der Ersatz beginnt zur Uhrzeit des Originals");
+  ok(withSub.includes("DTEND:20260810T170000"), "…und endet zur Uhrzeit des Originals");
+  ok(!withSub.includes("T090000"), "die eigene Uhrzeit des Ersatz-Blocks (09:00) taucht nirgends auf");
+  ok(withSub.includes("EXDATE:20260810T080000"), "die Serie lässt die Tage weiter aus (kein Doppel-Eintrag)");
+  const uids = [...withSub.matchAll(/UID:(.+)/g)].map((m) => m[1].trim());
+  ok(new Set(uids).size === uids.length, "jeder Eintrag hat seine eigene Kennung");
+
+  // Der Ersatz-Block selbst hat keine Wochentage → keine eigene Serie.
+  ok(!/UID:block-tb-vac@/.test(withSub), "ein reiner Ersatz-Block bringt keine eigene Serie mit");
+
+  // Ausschnitt: liegt nur ein Teil des Urlaubs im Ausfuhr-Zeitraum, kommt auch
+  // nur dieser Teil mit — nichts außerhalb der Grenzen.
+  const clipped = generateIcs({
+    ownEvents: [], spaceEvents: [], subscribedEvents: [], birthdays: [], blocks: [swapped, vacation],
+    contentTypes: new Set(["blocks"]),
+    selectedLayerIds: new Set([PERSONAL_LAYER_ID]),
+    rangeStart: "2026-08-01", rangeEnd: "2026-08-12",
+  });
+  const clippedDays = [...clipped.matchAll(/UID:blocksub-[^@]*-(\d{4}-\d{2}-\d{2})@/g)].map((m) => m[1]);
+  ok(clippedDays.join() === "2026-08-10,2026-08-11,2026-08-12", "nur die Tage im Ausfuhr-Zeitraum");
+
+  // Toter Verweis: kein Zusatz-Eintrag, und die Serie lässt die Tage trotzdem aus.
+  const deadIcs = exportIcs([dangling]);
+  ok(!deadIcs.includes("blocksub-"), "gelöschter Ersatz → kein Eintrag");
+  ok(deadIcs.includes("EXDATE:20260810T080000"), "…die Tage bleiben trotzdem ausgelassen");
+}
+
+console.log("Nicht stören folgt dem Ersatz (5.10.5)");
+{
+  // `getActiveBlockDND` liest die Blöcke aus dem Geräte-Speicher — hier ein
+  // Mini-Speicher, damit der Lauf ohne Browser auskommt.
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+    clear: () => store.clear(),
+  };
+  const { getActiveBlockDND } = await import("../src/app/lib/block-dnd.ts");
+  const put = (blocks) => store.set("aregoland_calendar_time_blocks", JSON.stringify(blocks));
+  // Mittwoch, 12.08.2026, 10:00 — mitten im Arbeits-Fenster und im Urlaub.
+  const imUrlaub = new Date(2026, 7, 12, 10, 0, 0);
+  const davor = new Date(2026, 7, 5, 10, 0, 0);
+
+  put([work]);
+  ok(getActiveBlockDND(davor)?.blockName === "Arbeit", "normaler Tag: Nicht-stören des Blocks greift");
+  ok(getActiveBlockDND(imUrlaub) === null, "Urlaubs-Tag ohne Ersatz: kein Block, kein Nicht-stören");
+
+  // Ersatz OHNE Nicht-stören → an dem Tag stört nichts mehr, obwohl „Arbeit" es täte.
+  put([swapped, vacation]);
+  ok(getActiveBlockDND(imUrlaub) === null, "Ersatz ohne Nicht-stören: das Handy bleibt normal");
+  ok(getActiveBlockDND(davor)?.blockName === "Arbeit", "…außerhalb des Urlaubs unverändert");
+
+  // Ersatz MIT eigenem Nicht-stören → seine Regel gilt, nicht die des Originals.
+  const quietVacation = {
+    ...vacation,
+    doNotDisturb: { enabled: true, allowedContacts: ["dev-oma"], notificationMode: "vibration" },
+  };
+  put([swapped, quietVacation]);
+  const aktiv = getActiveBlockDND(imUrlaub);
+  ok(aktiv?.blockName === "Urlaub", "der Ersatz ist der aktive Block");
+  ok(aktiv?.mode === "vibration", "sein Modus gilt (statt „silent\" vom Original)");
+  ok(aktiv?.whitelist.join() === "dev-oma", "seine Ausnahme-Liste gilt");
+  ok(aktiv?.blockId === "tb-vac", "gemeldet wird die ID des echten Ersatz-Blocks");
+}
 
 if (failed > 0) {
   console.error(`\n${failed} Prüfung(en) fehlgeschlagen`);

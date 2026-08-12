@@ -21,6 +21,7 @@ import type {
 import type { SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 import { expandRecurrence } from "@/app/lib/rrule";
 import { resolveSpan, shiftDate, fromMinutes } from "@/app/lib/event-span";
+import { exceptionOn, resolveBlockOnDate } from "@/app/lib/block-substitute";
 
 const PRODID = "-//Aregoland//Kalender 1.0//DE";
 const CRLF = "\r\n";
@@ -267,6 +268,7 @@ export function generateIcs(input: IcsExportInput): string {
   if (input.contentTypes.has("blocks") && input.selectedLayerIds.has(PERSONAL_LAYER_ID)) {
     for (const block of input.blocks) {
       lines.push(...buildBlockVevent(block, dtstamp, input.rangeStart, input.rangeEnd));
+      lines.push(...buildSubstituteVevents(block, input.blocks, dtstamp, input.rangeStart, input.rangeEnd));
     }
   }
 
@@ -488,6 +490,58 @@ function buildBlockVevent(
     exdateValueIsDate: false,
     exdateTime: block.startTime,
   }, dtstamp);
+}
+
+/**
+ * Ersatz-Blöcke der Unterbrechungen (5.10.3) als eigene Einträge.
+ *
+ * Die Serie des Original-Blocks lässt diese Tage per EXDATE aus — ohne diese
+ * Einträge fehlte im ausgelieferten Kalender genau das, was in der App an den
+ * Tagen steht. Ein Eintrag PRO TAG statt einer zweiten Wochen-Serie: die Tage
+ * stehen so exakt da, wo die App sie zeigt, auch wenn sich Ausnahmen
+ * überschneiden — und jeder Fremd-Kalender versteht einen einzelnen Termin.
+ */
+function buildSubstituteVevents(
+  block: TimeBlock,
+  allBlocks: TimeBlock[],
+  dtstamp: string,
+  rangeStart: string,
+  rangeEnd: string,
+): string[] {
+  if (!block.daysOfWeek || block.daysOfWeek.length === 0) return [];
+  if (!block.exceptions?.some((ex) => ex.substituteBlockId)) return [];
+
+  const jsTargets = new Set(block.daysOfWeek.map((d) => (d + 1) % 7));
+  const startMin = parseInt(block.startTime.split(":")[0], 10) * 60 + parseInt(block.startTime.split(":")[1], 10);
+  const endMin = parseInt(block.endTime.split(":")[0], 10) * 60 + parseInt(block.endTime.split(":")[1], 10);
+  const { time: endTime, dayOffset } = addMinutes(block.startTime, Math.max(0, endMin - startMin));
+
+  const lines: string[] = [];
+  for (const ex of block.exceptions) {
+    if (!ex.substituteBlockId) continue;
+    let cur = ex.startDate < rangeStart ? rangeStart : ex.startDate;
+    const last = ex.endDate > rangeEnd ? rangeEnd : ex.endDate;
+    while (cur <= last) {
+      const [y, m, d] = cur.split("-").map(Number);
+      const js = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+      if (jsTargets.has(js)) {
+        const effective = resolveBlockOnDate(block, cur, allBlocks);
+        // Bei sich überschneidenden Ausnahmen gewinnt die erste passende —
+        // dieser Tag gehört also nur dann hierher, wenn es diese hier ist.
+        if (effective && exceptionOn(block, cur)?.id === ex.id) {
+          lines.push(...buildVEvent({
+            uid: `blocksub-${block.id}-${ex.id}-${cur}@aregoland`,
+            dtstart: dateTimeBasic(cur, block.startTime),
+            dtend: dateTimeBasic(dayOffset > 0 ? addDays(cur, dayOffset) : cur, endTime),
+            isDate: false,
+            summary: `⏱ ${effective.name}`,
+          }, dtstamp));
+        }
+      }
+      cur = addDays(cur, 1);
+    }
+  }
+  return lines;
 }
 
 // ── Range Presets ────────────────────────────────────────────────────────────
