@@ -1,0 +1,614 @@
+/**
+ * Aregoland — Berechtigungen für gebundene Download-Einträge (Card 6.94).
+ *
+ * Ein gebundener Eintrag (`access: 'bound'`) liegt verschlüsselt im Speicher des
+ * Hauses. Öffnen kann ihn nur, wer eine vom Haus unterschriebene Berechtigung
+ * auf sein KONTO hat — kein Geräte-Merkmal (**Vorgabe des Deckblatts**). Dieses
+ * Modul hält drei Dinge zusammen:
+ *
+ *  1. **Die Ablage des Eintrags-Schlüssels beim Aussteller.** Wer eine gebundene
+ *     Datei einstellt, erzeugt ihren Schlüssel; ohne ihn könnte er später keine
+ *     weitere Berechtigung mehr ausstellen. Er liegt in einem EIGENEN Topf —
+ *     ausdrücklich NICHT im Ordner-Schlüssel-Cache der Haus-Wolke: aus dem
+ *     verteilt `redistributeFolderKeysToMember` beim Beitritt alles raum-weite
+ *     an jedes neue Mitglied, und ein Eintrags-Schlüssel gehört genau NICHT
+ *     dorthin (er ist die Bindung selbst).
+ *
+ *  2. **Der Merker des Ausstellers**, wer berechtigt ist. Ein Gründer wählt
+ *     Menschen aus, keine Konto-Fingerabdrücke — der Merker führt deshalb beides:
+ *     das Mitglied, das gemeint war, und (sobald bekannt) die Konto-Kennung.
+ *     Wechselt jemand das Gerät, greift die Konto-Kennung weiter.
+ *
+ *  3. **Die Zustellung P2P** über die Haus-Sync, wie die Ordner-Schlüssel (418f)
+ *     und die Verwalter-Nachweise (418w). Kein Server hält Berechtigungen oder
+ *     Schlüssel-Blobs vor (**S2**); wer offline war, holt sie beim nächsten
+ *     Öffnen mit einer Anfrage nach.
+ *
+ * WARUM DIE BERECHTIGUNG NICHT IM INDEX WANDERT: der Wolke-Index geht als
+ * Schnappschuss an ALLE Mitglieder. Eine Berechtigungs-Liste dort hieße, dass
+ * jedes Mitglied sieht, wer was hat — bei einer Bibliothek (1081) wäre das eine
+ * Personen-Liste, die niemand bestellt hat. Die Berechtigung geht darum 1:1 an
+ * ihr Konto, so wie ein Ordner-Schlüssel 1:1 an seinen Leser geht.
+ *
+ * ENTZUG: wie bei den Vollmachten (6.76) über das AUSSTELLEN, nicht über einen
+ * Widerruf — aus dem Merker gestrichen heißt: keine neue Berechtigung mehr.
+ * Eine schon zugestellte gilt weiter, solange ihr `expires_at` es hergibt. Der
+ * Regelfall ist `null` (unbefristet): wer etwas bekommen hat, soll es behalten;
+ * ein Ablauf, der jemandem sein Werkzeug wieder wegnimmt, wäre das Gegenteil von
+ * dem, wofür es Aregoland gibt. Wer trotzdem befristen will, gibt eine Frist an.
+ */
+
+import { loadIdentity } from "@/app/auth/identity";
+import { loadSpaces } from "@/app/lib/spaces-domain";
+import { sendSpaceSync } from "@/app/lib/spaces-api";
+import { ensureAccountKey, getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import { ensureAccountKeyCert, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
+import { signWithAccountKey } from "@/app/lib/account-key";
+import {
+  wrapFolderKeyForRecipient,
+  unwrapFolderKey,
+  type FolderKey,
+} from "@/app/lib/space-cloud-folder-key";
+import {
+  accountIdFromAccountKey,
+  createSpaceDownloadEntitlement,
+  resolveSpaceDownloadSigner,
+  verifySpaceDownloadEntitlement,
+  type SpaceDownloadEntitlement,
+} from "@/app/lib/space-download-signature";
+import {
+  readSpaceRecord,
+  type SpaceIndexDownloadRecord,
+} from "@/app/lib/space-cloud-index-sync";
+
+/**
+ * Der Eintrag aus dem Wolke-Index — direkt gelesen, NICHT über `space-downloads`.
+ * Sonst entstünde ein Import-Ring (dort wird dieses Modul gebraucht, um den
+ * Eintrags-Schlüssel beim Ablegen der Bytes zu sichern), und ein Ring bricht in
+ * ESM nicht sichtbar, sondern als leerer Wert im Modul-Rumpf.
+ */
+function getSpaceDownload(entryId: string): SpaceIndexDownloadRecord | undefined {
+  return readSpaceRecord<SpaceIndexDownloadRecord>('download', entryId);
+}
+
+/** UI-Reaktivität: feuert, wenn eine Berechtigung eingetroffen oder weg ist. */
+export const ENTITLEMENTS_CHANGED_EVENT = 'aregoland-space-download-entitlements-changed';
+
+const KEYS_STORE = 'aregoland_space_download_keys';
+const LEDGER_STORE = 'aregoland_space_download_grants';
+const HELD_STORE = 'aregoland_space_download_entitlements';
+
+/**
+ * Obergrenze je Topf. Ein Haus mit sehr vielen Einträgen läuft sonst in den
+ * localStorage-Deckel und reißt beim Schreiben ALLES mit — lieber der älteste
+ * Eintrag fällt heraus (und wird bei der nächsten Anfrage neu geholt).
+ */
+const MAX_PER_STORE = 2000;
+
+function safeRead<T>(key: string): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function safeWrite(key: string, list: unknown[]): void {
+  const capped = list.length > MAX_PER_STORE ? list.slice(list.length - MAX_PER_STORE) : list;
+  localStorage.setItem(key, JSON.stringify(capped));
+}
+
+function dispatchChanged(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(ENTITLEMENTS_CHANGED_EVENT));
+}
+
+function nowIso(): string { return new Date().toISOString(); }
+
+function b64Encode(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+
+function b64Decode(s: string): Uint8Array {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// ── 1) Eintrags-Schlüssel beim Aussteller ────────────────────────────────────
+
+interface StoredEntryKey {
+  spaceId: string;
+  entryId: string;
+  keyId: string;
+  /** Rohes AES-256-Material, base64. Liegt wie der Konto-Schlüssel lokal. */
+  keyB64: string;
+  createdAt: string;
+}
+
+/** Den Schlüssel eines gebundenen Eintrags lokal ablegen (nur beim Aussteller). */
+export function storeDownloadEntryKey(spaceId: string, entryId: string, key: FolderKey): void {
+  const all = safeRead<StoredEntryKey>(KEYS_STORE).filter(
+    (k) => !(k.spaceId === spaceId && k.entryId === entryId && k.keyId === key.keyId),
+  );
+  all.push({
+    spaceId, entryId, keyId: key.keyId,
+    keyB64: b64Encode(key.keyBytes), createdAt: nowIso(),
+  });
+  safeWrite(KEYS_STORE, all);
+}
+
+/** Den abgelegten Schlüssel eines Eintrags, oder `null`. */
+export function loadDownloadEntryKey(spaceId: string, entryId: string, keyId?: string): FolderKey | null {
+  const hits = safeRead<StoredEntryKey>(KEYS_STORE).filter(
+    (k) => k.spaceId === spaceId && k.entryId === entryId && (!keyId || k.keyId === keyId),
+  );
+  const best = hits.sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0];
+  if (!best) return null;
+  try {
+    return { keyId: best.keyId, keyBytes: b64Decode(best.keyB64) };
+  } catch {
+    return null;
+  }
+}
+
+/** Beim Entfernen eines Eintrags: sein Schlüssel und sein Merker gehen mit. */
+export function forgetDownloadEntry(spaceId: string, entryId: string): void {
+  safeWrite(KEYS_STORE, safeRead<StoredEntryKey>(KEYS_STORE)
+    .filter((k) => !(k.spaceId === spaceId && k.entryId === entryId)));
+  safeWrite(LEDGER_STORE, safeRead<LedgerEntry>(LEDGER_STORE)
+    .filter((l) => !(l.spaceId === spaceId && l.entryId === entryId)));
+  safeWrite(HELD_STORE, safeRead<SpaceDownloadEntitlement>(HELD_STORE)
+    .filter((e) => !(e.space_id === spaceId && e.entry_id === entryId)));
+  dispatchChanged();
+}
+
+// ── 2) Merker des Ausstellers: wer ist berechtigt ────────────────────────────
+
+interface LedgerEntry {
+  spaceId: string;
+  entryId: string;
+  /** Das Mitglied, das gemeint war (so wählt der Gründer aus). */
+  memberDeviceId: string;
+  /** Die Konto-Kennung, sobald sie bekannt ist — sie überlebt den Geräte-Wechsel. */
+  accountId: string | null;
+  grantedAt: string;
+  expiresAt: string | null;
+}
+
+/**
+ * Jemanden für einen Eintrag berechtigen (Merker). Die eigentliche Zustellung
+ * folgt sofort, wenn die Konto-Kennung schon bekannt ist, sonst bei der nächsten
+ * Anfrage des Berechtigten — genau wie ein Ordner-Schlüssel, dessen Empfänger
+ * noch nie online war.
+ */
+export function grantDownloadAccess(args: {
+  spaceId: string;
+  entryId: string;
+  memberDeviceId: string;
+  accountId?: string | null;
+  expiresAt?: string | null;
+}): void {
+  const all = safeRead<LedgerEntry>(LEDGER_STORE);
+  const idx = all.findIndex((l) => l.spaceId === args.spaceId && l.entryId === args.entryId
+    && l.memberDeviceId === args.memberDeviceId);
+  const next: LedgerEntry = {
+    spaceId: args.spaceId,
+    entryId: args.entryId,
+    memberDeviceId: args.memberDeviceId,
+    accountId: args.accountId ?? (idx >= 0 ? all[idx].accountId : null),
+    grantedAt: idx >= 0 ? all[idx].grantedAt : nowIso(),
+    expiresAt: args.expiresAt ?? null,
+  };
+  if (idx >= 0) all[idx] = next; else all.push(next);
+  safeWrite(LEDGER_STORE, all);
+  dispatchChanged();
+}
+
+/**
+ * Die Berechtigung wieder herausnehmen. Wirkt für KÜNFTIGE Zustellungen —
+ * dasselbe „Recht entziehen wirkt für künftige Daten" wie bei den
+ * Ordner-Schlüsseln. Wer den Eintrag schon geöffnet hat, hat ihn.
+ */
+export function revokeDownloadAccess(spaceId: string, entryId: string, memberDeviceId: string): void {
+  safeWrite(LEDGER_STORE, safeRead<LedgerEntry>(LEDGER_STORE)
+    .filter((l) => !(l.spaceId === spaceId && l.entryId === entryId && l.memberDeviceId === memberDeviceId)));
+  dispatchChanged();
+}
+
+/** Wer ist für diesen Eintrag im Merker? (Aussteller-Sicht, für die Oberfläche.) */
+export function listDownloadGrants(spaceId: string, entryId: string): LedgerEntry[] {
+  return safeRead<LedgerEntry>(LEDGER_STORE)
+    .filter((l) => l.spaceId === spaceId && l.entryId === entryId);
+}
+
+// ── 3) Gehaltene Berechtigungen (Empfänger-Seite) ────────────────────────────
+
+/** Alle Berechtigungen, die MEIN Konto in diesem Haus hält. */
+export function listHeldEntitlements(spaceId: string): SpaceDownloadEntitlement[] {
+  return safeRead<SpaceDownloadEntitlement>(HELD_STORE).filter((e) => e.space_id === spaceId);
+}
+
+/** Die gehaltene Berechtigung für genau einen Eintrag, oder `null`. */
+export function loadHeldEntitlement(spaceId: string, entryId: string): SpaceDownloadEntitlement | null {
+  const hits = safeRead<SpaceDownloadEntitlement>(HELD_STORE)
+    .filter((e) => e.space_id === spaceId && e.entry_id === entryId);
+  return hits.sort((a, b) => (b.granted_at ?? '').localeCompare(a.granted_at ?? ''))[0] ?? null;
+}
+
+function storeHeldEntitlement(ent: SpaceDownloadEntitlement): void {
+  const all = safeRead<SpaceDownloadEntitlement>(HELD_STORE);
+  const idx = all.findIndex((e) => e.space_id === ent.space_id && e.entry_id === ent.entry_id
+    && e.account_id === ent.account_id);
+  // Eine später eintreffende ÄLTERE Berechtigung darf die neuere nicht ersetzen
+  // (verspätete Zustellung, gleicher Schutz wie `cacheDelegation`).
+  if (idx >= 0 && (Date.parse(all[idx].granted_at) || 0) >= (Date.parse(ent.granted_at) || 0)) return;
+  if (idx >= 0) all[idx] = ent; else all.push(ent);
+  safeWrite(HELD_STORE, all);
+  dispatchChanged();
+}
+
+/**
+ * Den Eintrags-Schlüssel aus MEINER Berechtigung auspacken. `null` heißt: keine
+ * Berechtigung, sie passt nicht (Haus/Eintrag/Konto), sie ist abgelaufen oder
+ * das Auspacken ist gescheitert. Der Aufrufer sagt dann ehrlich „du kannst das
+ * nicht öffnen", statt einen kaputten Download zu starten.
+ */
+export async function loadMyDownloadKey(spaceId: string, entryId: string): Promise<FolderKey | null> {
+  const ent = loadHeldEntitlement(spaceId, entryId);
+  if (!ent) return null;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space?.founderId) return null;
+  const account = await ensureAccountKey();
+  if (!account?.privateKeyJwk) return null;
+  const myAccountId = await accountIdFromAccountKey(account.publicKeyJwk);
+  if (!myAccountId || ent.account_id !== myAccountId) return null;
+  const ok = await verifySpaceDownloadEntitlement(ent, {
+    spaceId,
+    founderId: space.founderId,
+    entryId,
+    accountId: myAccountId,
+    knownDelegations: (space as { roleDelegations?: never[] }).roleDelegations ?? [],
+    grandfathered: true,
+  });
+  if (!ok) return null;
+  try {
+    return await unwrapFolderKey(ent.wrapped_key, account.privateKeyJwk, myAccountId);
+  } catch {
+    return null;
+  }
+}
+
+// ── Draht-Format ─────────────────────────────────────────────────────────────
+
+/** Zustellung: ein unterschriebenes Artefakt an genau ein Konto. */
+export interface SpaceDownloadGrantMessage {
+  kind: 'space-download-grant';
+  op: 'grant';
+  space_id: string;
+  entitlement: SpaceDownloadEntitlement;
+  ts: string;
+}
+
+/**
+ * Catch-up-Anfrage: „ich bin dieses Konto, gib mir meine Berechtigungen".
+ * Sie trägt den öffentlichen Konto-Schlüssel MIT Beglaubigung und eine
+ * Unterschrift darüber — der Aussteller prüft die Kette gegen die
+ * authentifizierte Absender-Geräte-Id und weiß danach sicher, welches Konto
+ * hinter diesem Gerät steht. Ohne diese Bindung könnte ein Mitglied ein fremdes
+ * Konto behaupten; die Antwort wäre zwar für dessen Schlüssel gewrappt und damit
+ * unlesbar, aber der Merker würde eine falsche Konto-Kennung lernen.
+ */
+export interface SpaceDownloadGrantRequestMessage {
+  kind: 'space-download-grant';
+  op: 'request';
+  space_id: string;
+  account_id: string;
+  account_public_key_jwk: JsonWebKey;
+  account_key_cert: string;
+  identity_public_key_jwk: JsonWebKey;
+  account_signature: string;
+  ts: string;
+}
+
+export type SpaceDownloadGrantSyncMessage =
+  | SpaceDownloadGrantMessage
+  | SpaceDownloadGrantRequestMessage;
+
+/** True, wenn ein entschlüsselter Sync-Payload zu diesem Verfahren gehört. */
+export function isSpaceDownloadGrantMessage(payload: unknown): payload is SpaceDownloadGrantSyncMessage {
+  return !!payload && typeof payload === 'object'
+    && (payload as { kind?: unknown }).kind === 'space-download-grant';
+}
+
+/** Signier-String der Anfrage — eigenes Präfix, wie überall in dieser Kette. */
+function requestCanonical(spaceId: string, accountId: string, ts: string): string {
+  return `space-download-req|${spaceId}|${accountId}|${ts}`;
+}
+
+// ── Zustellen ────────────────────────────────────────────────────────────────
+
+export interface DistributeEntitlementResult {
+  delivered: string[];
+  /** Berechtigte, deren Konto-Kennung noch nicht bekannt ist — sie holen selbst. */
+  pendingAccountUnknown: string[];
+}
+
+/**
+ * Für alle im Merker Berechtigten eines Eintrags eine Berechtigung ausstellen
+ * und zustellen. Wer noch keine bekannte Konto-Kennung hat, bleibt liegen und
+ * bekommt sie mit seiner eigenen Anfrage — kein harter Fehler (dieselbe Regel
+ * wie `skippedNoKey` bei den Ordner-Schlüsseln).
+ */
+export async function distributeDownloadEntitlements(
+  spaceId: string,
+  entryId: string,
+): Promise<DistributeEntitlementResult> {
+  const out: DistributeEntitlementResult = { delivered: [], pendingAccountUnknown: [] };
+  const me = loadIdentity()?.deviceId ?? '';
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!me || !space?.founderId) return out;
+  const signer = await resolveSpaceDownloadSigner({
+    spaceId, founderId: space.founderId,
+    roleDelegations: (space as { roleDelegations?: unknown }).roleDelegations,
+    myDeviceId: me,
+  });
+  if (!signer.allowed) return out;
+  const entry = getSpaceDownload(entryId);
+  if (!entry || entry.spaceId !== spaceId || entry.access !== 'bound') return out;
+  const key = loadDownloadEntryKey(spaceId, entryId, entry.entryKeyId ?? undefined);
+  if (!key) return out;   // Schlüssel liegt nicht hier — nichts auszustellen.
+
+  for (const grant of listDownloadGrants(spaceId, entryId)) {
+    if (!grant.accountId) { out.pendingAccountUnknown.push(grant.memberDeviceId); continue; }
+    const pub = loadKnownAccountKey(spaceId, grant.accountId);
+    if (!pub) { out.pendingAccountUnknown.push(grant.memberDeviceId); continue; }
+    const ent = await mintEntitlement({
+      spaceId, entryId, founderId: space.founderId, key,
+      accountId: grant.accountId, accountPublicKeyJwk: pub,
+      expiresAt: grant.expiresAt, delegation: signer.delegation,
+    });
+    if (!ent) continue;
+    sendSpaceSync(grant.memberDeviceId, {
+      kind: 'space-download-grant', op: 'grant', space_id: spaceId, entitlement: ent, ts: nowIso(),
+    } satisfies SpaceDownloadGrantMessage).catch(() => {});
+    out.delivered.push(grant.memberDeviceId);
+  }
+  return out;
+}
+
+/** Ein Artefakt bauen: Schlüssel fürs Konto wrappen, dann unterschreiben. */
+async function mintEntitlement(args: {
+  spaceId: string;
+  entryId: string;
+  founderId: string;
+  key: FolderKey;
+  accountId: string;
+  accountPublicKeyJwk: JsonWebKey;
+  expiresAt: string | null;
+  delegation: Parameters<typeof createSpaceDownloadEntitlement>[0]['delegation'];
+}): Promise<SpaceDownloadEntitlement | null> {
+  try {
+    const wrapped = await wrapFolderKeyForRecipient(args.key, args.accountId, args.accountPublicKeyJwk);
+    return await createSpaceDownloadEntitlement({
+      spaceId: args.spaceId,
+      entryId: args.entryId,
+      accountId: args.accountId,
+      accountPublicKeyJwk: args.accountPublicKeyJwk,
+      keyId: args.key.keyId,
+      wrappedKey: wrapped,
+      expiresAt: args.expiresAt,
+      founderId: args.founderId,
+      delegation: args.delegation,
+    });
+  } catch {
+    return null;
+  }
+}
+
+// ── Gelernte Konto-Schlüssel ─────────────────────────────────────────────────
+//
+// Ein Haus-Mitglied ist nicht zwangsläufig ein Kontakt — sein Konto-Schlüssel
+// steht also nirgends im Roster. Gelernt wird er dort, wo er authentisch
+// belegt ankommt: in der eigenen Anfrage des Mitglieds, deren Kette gegen die
+// authentifizierte Absender-Geräte-Id aufgeht. Das ist derselbe Beleg, auf dem
+// jeder Nachweis dieser Kette steht (834) — geraten wird nichts.
+
+const ACCOUNT_KEYS_STORE = 'aregoland_space_download_account_keys';
+
+interface KnownAccountKey {
+  spaceId: string;
+  accountId: string;
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  learnedAt: string;
+}
+
+function loadKnownAccountKey(spaceId: string, accountId: string): JsonWebKey | null {
+  return safeRead<KnownAccountKey>(ACCOUNT_KEYS_STORE)
+    .find((k) => k.spaceId === spaceId && k.accountId === accountId)?.publicKeyJwk ?? null;
+}
+
+function rememberAccountKey(entry: KnownAccountKey): void {
+  const all = safeRead<KnownAccountKey>(ACCOUNT_KEYS_STORE);
+  const idx = all.findIndex((k) => k.spaceId === entry.spaceId && k.accountId === entry.accountId);
+  if (idx >= 0) all[idx] = entry; else all.push(entry);
+  safeWrite(ACCOUNT_KEYS_STORE, all);
+}
+
+// ── Anfragen (Empfänger-Seite) ───────────────────────────────────────────────
+
+/**
+ * Beim Öffnen des Download-Bereichs die eigenen Berechtigungen nachfragen —
+ * an den Gründer und die Verwalter-Geräte, wie der Ordner-Schlüssel-Catch-up.
+ * Fire-and-forget: sind sie offline, kommt die Antwort beim nächsten Mal.
+ */
+export async function requestDownloadEntitlements(spaceId: string): Promise<void> {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  const me = loadIdentity()?.deviceId ?? '';
+  if (!space?.founderId || !me) return;
+  const account = await ensureAccountKey();
+  const pub = account?.publicKeyJwk ?? getAccountPublicKeyJwk();
+  if (!pub) return;
+  const accountId = await accountIdFromAccountKey(pub);
+  if (!accountId) return;
+  const cert = await ensureAccountKeyCert({ allowTouch: false });
+  if (!cert) return;
+  const identity = loadIdentity();
+  if (!identity?.publicKeyJwk) return;
+  const ts = nowIso();
+  const account_signature = await signWithAccountKey(requestCanonical(spaceId, accountId, ts));
+  if (!account_signature) return;
+  const message: SpaceDownloadGrantRequestMessage = {
+    kind: 'space-download-grant',
+    op: 'request',
+    space_id: spaceId,
+    account_id: accountId,
+    account_public_key_jwk: pub,
+    account_key_cert: cert,
+    identity_public_key_jwk: identity.publicKeyJwk,
+    account_signature,
+    ts,
+  };
+  // Die Aussteller: der Gründer und die Verwalter-Geräte. Mehr braucht es nicht
+  // — nur sie halten Eintrags-Schlüssel und dürfen unterschreiben.
+  const targets = new Set<string>();
+  if (space.founderId !== me) targets.add(space.founderId);
+  for (const id of listIssuerDevices(spaceId)) if (id !== me) targets.add(id);
+  for (const target of targets) sendSpaceSync(target, message).catch(() => {});
+}
+
+/** Gründer + Bevollmächtigte, aus dem lokal bekannten Stand des Hauses. */
+function listIssuerDevices(spaceId: string): string[] {
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space) return [];
+  const out = new Set<string>();
+  if (space.founderId) out.add(space.founderId);
+  const dels = (space as { roleDelegations?: Array<{ delegate_device_id?: string }> }).roleDelegations;
+  for (const d of Array.isArray(dels) ? dels : []) {
+    if (d?.delegate_device_id) out.add(d.delegate_device_id);
+  }
+  return Array.from(out);
+}
+
+// ── Empfang ──────────────────────────────────────────────────────────────────
+
+/**
+ * Eine eingetroffene Nachricht dieses Verfahrens verarbeiten.
+ *
+ *  - `grant`   — Berechtigung prüfen (Kette gegen den lokal-vertrauten Gründer,
+ *                Konto muss MEINS sein) und ablegen.
+ *  - `request` — als Aussteller antworten: Kette des Anfragenden prüfen, sein
+ *                Konto lernen, den Merker nachführen und alles ausstellen, was
+ *                ihm zusteht.
+ *
+ * `senderDeviceId` ist die libsignal-authentifizierte Absender-Id aus dem
+ * Umschlag — sie ist das einzige, was der Absender nicht behaupten kann.
+ */
+export async function applyIncomingSpaceDownloadGrant(
+  message: SpaceDownloadGrantSyncMessage,
+  envelope: { spaceId: string; senderDeviceId: string },
+): Promise<void> {
+  const spaceId = envelope?.spaceId ?? '';
+  const sender = (envelope?.senderDeviceId ?? '').trim();
+  if (!spaceId || !sender || message.space_id !== spaceId) return;
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!space?.founderId) return;
+  // Haus-Grenze wie im Wolke-Index: wer hier nicht Mitglied ist, ändert nichts.
+  const isMember = space.founderId === sender
+    || (space.members ?? []).some((m) => m.deviceId === sender);
+  if (!isMember) return;
+
+  if (message.op === 'grant') {
+    const account = await ensureAccountKey();
+    if (!account?.publicKeyJwk) return;
+    const myAccountId = await accountIdFromAccountKey(account.publicKeyJwk);
+    if (!myAccountId) return;
+    const ok = await verifySpaceDownloadEntitlement(message.entitlement, {
+      spaceId,
+      founderId: space.founderId,
+      accountId: myAccountId,
+      knownDelegations: (space as { roleDelegations?: never[] }).roleDelegations ?? [],
+    });
+    if (!ok) return;
+    storeHeldEntitlement(message.entitlement);
+    return;
+  }
+
+  if (message.op === 'request') {
+    await respondToEntitlementRequest(message, spaceId, sender);
+  }
+}
+
+/**
+ * Aussteller-Seite der Anfrage. Antwortet NUR mit dem, was im eigenen Merker
+ * steht — nicht mit dem, was der Anfragende behauptet. Das ist dieselbe Regel
+ * wie bei den Verwalter-Nachweisen (`respondToDelegationRequest`): der Merker
+ * ist die Bedingung, die auch der Entzug trifft; nach ihr zu antworten macht den
+ * Entzug über die Anfrage unaushebelbar.
+ */
+async function respondToEntitlementRequest(
+  message: SpaceDownloadGrantRequestMessage,
+  spaceId: string,
+  sender: string,
+): Promise<void> {
+  const me = loadIdentity()?.deviceId ?? '';
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  if (!me || !space?.founderId) return;
+  const signer = await resolveSpaceDownloadSigner({
+    spaceId, founderId: space.founderId,
+    roleDelegations: (space as { roleDelegations?: unknown }).roleDelegations,
+    myDeviceId: me,
+  });
+  if (!signer.allowed) return;   // Ich stelle nichts aus → ich antworte nicht.
+
+  // Die Kette: hasht die Absender-Geräte-Id auf ihren Identitäts-Schlüssel,
+  // beglaubigt der den mitgeschickten Konto-Schlüssel, und hat genau der die
+  // Anfrage unterschrieben? Erst danach glauben wir „Gerät X = Konto K".
+  if (typeof message.account_id !== 'string' || !message.account_id) return;
+  if ((await accountIdFromAccountKey(message.account_public_key_jwk)) !== message.account_id) return;
+  const chainOk = await verifyAccountKeyChain({
+    senderDeviceId: sender,
+    identityPublicKeyJwk: message.identity_public_key_jwk,
+    accountKeyJwk: message.account_public_key_jwk,
+    accountKeyCert: message.account_key_cert,
+    payload: requestCanonical(spaceId, message.account_id, message.ts),
+    accountSignature: message.account_signature,
+  });
+  if (!chainOk) return;
+  rememberAccountKey({
+    spaceId, accountId: message.account_id, deviceId: sender,
+    publicKeyJwk: message.account_public_key_jwk, learnedAt: nowIso(),
+  });
+
+  // Alles, was diesem Konto (oder diesem Gerät) laut Merker zusteht. Der Merker
+  // wird dabei auf die Konto-Kennung nachgeführt — ab dann greift er auch nach
+  // einem Geräte-Wechsel.
+  const mine = safeRead<LedgerEntry>(LEDGER_STORE).filter((l) =>
+    l.spaceId === spaceId && (l.accountId === message.account_id || l.memberDeviceId === sender));
+  if (!mine.length) return;
+  for (const grant of mine) {
+    if (!grant.accountId) {
+      grantDownloadAccess({
+        spaceId, entryId: grant.entryId, memberDeviceId: grant.memberDeviceId,
+        accountId: message.account_id, expiresAt: grant.expiresAt,
+      });
+    }
+    const entry = getSpaceDownload(grant.entryId);
+    if (!entry || entry.spaceId !== spaceId || entry.access !== 'bound') continue;
+    const key = loadDownloadEntryKey(spaceId, grant.entryId, entry.entryKeyId ?? undefined);
+    if (!key) continue;
+    const ent = await mintEntitlement({
+      spaceId, entryId: grant.entryId, founderId: space.founderId, key,
+      accountId: message.account_id, accountPublicKeyJwk: message.account_public_key_jwk,
+      expiresAt: grant.expiresAt, delegation: signer.delegation,
+    });
+    if (!ent) continue;
+    sendSpaceSync(sender, {
+      kind: 'space-download-grant', op: 'grant', space_id: spaceId, entitlement: ent, ts: nowIso(),
+    } satisfies SpaceDownloadGrantMessage).catch(() => {});
+  }
+}

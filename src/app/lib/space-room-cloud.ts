@@ -36,6 +36,7 @@ import {
   type SpaceIndexFileTagRecord,
   type SpaceIndexFileVersionRecord,
   type SpaceIndexFileDeleteRequestRecord,
+  type SpaceIndexDownloadRecord,
   type SpaceIndexFolderRecord,
   type SpaceIndexKind,
   type SpaceIndexRecord,
@@ -277,6 +278,14 @@ export function resolveRoomForIndexRecord(
       );
     case 'fileDeleteRequest':
       return areaOfFile(readSpaceRecord<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', recordId)?.spaceFileId);
+    case 'download': {
+      // Ein Download-Eintrag nennt seinen Raum SELBST (Card 6.94, Achse 1) —
+      // keine Ordner-Kette zu laufen. Ohne Raum gibt es ihn nicht: ein leeres
+      // Feld ist kein „raumlos, also frei", sondern ein kaputter Datensatz.
+      const entry = readSpaceRecord<SpaceIndexDownloadRecord>('download', recordId);
+      if (!entry || entry.spaceId !== spaceId) return { known: false, roomId: null };
+      return { known: true, roomId: entry.roomId || null };
+    }
     case 'settings':
       // Haus-weite Aufbewahrungs-Einstellung — gehört keinem Raum.
       return { known: true, roomId: null };
@@ -297,7 +306,9 @@ export function resolveRoomForIndexRecord(
  *  - Sonst nur ein MITGLIED des Hauses, und dann:
  *    · Haus-weite Einstellungen (`settings`) → nein, das ist Verwaltung.
  *    · Eintrag gehört zu keinem Raum → ja (wie `no-room` an der Brücke: nur
- *      raum-gebundene Ordner unterliegen dem Raster).
+ *      raum-gebundene Ordner unterliegen dem Raster). AUSNAHME `download`: ein
+ *      Download-Eintrag hängt immer an einem Raum (Card 6.94), „kein Raum"
+ *      heißt dort nicht „frei", sondern „hier nichts zu prüfen" → nein.
  *    · sonst das Häkchen „löschen" dieses Mitglieds in genau diesem Raum.
  *
  * `at` ist der Lösch-Zeitpunkt aus dem Nachweis — die Vollmacht wird
@@ -334,7 +345,12 @@ export function mayDeviceDeleteIndexRecord(args: {
   if (args.kind === 'settings') return false;
   const area = resolveRoomForIndexRecord(args.spaceId, args.kind, args.recordId);
   const roomId = area.known ? area.roomId : (args.claimedRoomId || null);
-  if (!roomId) return true;
+  // Ein Download-Eintrag hängt IMMER an einem Raum (Card 6.94). Kommt hier
+  // keiner heraus — der Eintrag liegt nicht (mehr) bei uns und der Nachweis
+  // behauptet auch keinen —, gibt es nichts, wogegen zu prüfen wäre. Dann darf
+  // ein blosses Mitglied ihn nicht abräumen; sonst genügte eine erfundene Id,
+  // um ein künftig eintreffendes Angebot des Hauses vorbeugend zu versperren.
+  if (!roomId) return args.kind !== 'download';
   return getMemberRoomRights(args.spaceId, roomId, signer)?.canDelete === true;
 }
 
@@ -374,15 +390,66 @@ function areaForIncomingRecord(
       return areaOfFile((record as SpaceIndexFileTagRecord).fileId);
     case 'fileDeleteRequest':
       return areaOfFile((record as SpaceIndexFileDeleteRequestRecord).spaceFileId);
+    case 'download': {
+      // Der Eintrag nennt seinen Raum selbst — und der ist mit-unterschrieben
+      // (der Schreib-Nachweis deckt den ganzen Datensatz). Kennen wir den Raum
+      // hier noch nicht, steht der Bereich nicht fest: `known:false` legt den
+      // Datensatz zurück, statt ihn am Gate vorbeizulassen.
+      const roomId = (record as SpaceIndexDownloadRecord).roomId || '';
+      if (!roomId) return { known: true, roomId: null };
+      const known = (loadSpaces().find((s) => s.id === spaceId)?.rooms ?? [])
+        .some((r) => r.id === roomId);
+      return known ? { known: true, roomId } : { known: false, roomId: null };
+    }
     case 'settings':
       return { known: true, roomId: null };   // haus-weit, gehört keinem Raum
   }
 }
 
 /**
+ * Die AUFBAU-Regeln eines Download-Eintrags (Card 6.94) — unabhängig davon, WER
+ * ihn unterschrieben hat, also auch für den Gründer. Sie halten die drei Achsen
+ * auseinander und schließen die eine Kombination aus, die es nicht geben darf:
+ * ein gebundener Eintrag auf der öffentlichen Seite.
+ *
+ * Das Siegel wird hier nur STRUKTURELL geprüft (es lautet auf diesen Eintrag und
+ * diesen Inhalt). Seine Krypto prüft, wer es benutzt — beim Anzeigen und beim
+ * Ausliefern auf die öffentliche Seite. Grund: dieses Gate ist synchron (es
+ * läuft mitten im LWW-Merge), und ein halb geprüftes Siegel wäre schlimmer als
+ * ein klar getrenntes.
+ */
+function downloadRecordIsWellFormed(rec: SpaceIndexDownloadRecord): boolean {
+  if (!rec || typeof rec !== 'object') return false;
+  if (typeof rec.roomId !== 'string' || !rec.roomId) return false;
+  if (rec.access !== 'open' && rec.access !== 'bound') return false;
+  if (typeof rec.contentHash !== 'string' || !/^[0-9a-f]{64}$/.test(rec.contentHash)) return false;
+  if (typeof rec.sizeBytes !== 'number' || !Number.isFinite(rec.sizeBytes) || rec.sizeBytes < 0) return false;
+  if (typeof rec.publicListed !== 'boolean') return false;
+  // Achse 2 ↔ Schlüssel: gebunden heißt verschlüsselt, offen heißt Klartext.
+  if (rec.access === 'bound' && (typeof rec.entryKeyId !== 'string' || !rec.entryKeyId)) return false;
+  if (rec.access === 'open' && rec.entryKeyId !== null) return false;
+  if (rec.publicListed) {
+    // Ein gebundener Eintrag kann nie öffentlich sein — draußen gibt es kein
+    // Konto, an das er gebunden wäre, und ein Klartext-Versprechen daneben wäre
+    // eine Lüge.
+    if (rec.access !== 'open') return false;
+    // Was unter der Adresse des Hauses liegt, trägt sein Siegel.
+    const seal = rec.seal;
+    if (!seal || typeof seal !== 'object') return false;
+    if (seal.space_id !== rec.spaceId || seal.entry_id !== rec.id) return false;
+    if (seal.content_hash !== rec.contentHash || seal.access !== rec.access) return false;
+  }
+  return true;
+}
+
+/**
  * Darf `signerDeviceId` diesen Datensatz schreiben? Dieselbe Staffel wie
  * {@link mayDeviceDeleteIndexRecord}:
  *
+ *  - VOR allem anderen bei `download` (Card 6.94): der AUFBAU muss stimmen
+ *    ({@link downloadRecordIsWellFormed}) — das gilt auch für den Gründer —, und
+ *    der Schalter für die öffentliche Seite (`publicListed`) kommt allein vom
+ *    Gründer, auch nicht vom Bevollmächtigten.
  *  - Gründer, Bevollmächtigter (Vollmacht punkt-in-der-Zeit) und Brücken-Gerät → ja.
  *  - Sonst nur ein MITGLIED des Hauses, und dann:
  *    · Haus-weite Einstellungen (`settings`) → nein, das ist Verwaltung.
@@ -414,6 +481,20 @@ export function mayDeviceWriteIndexRecord(args: {
   if (!signer) return 'deny';
   const space = loadSpaces().find((s) => s.id === args.spaceId);
   if (!space) return 'deny';   // Haus unbekannt → nichts anwenden (fail-closed)
+  if (args.kind === 'download') {
+    // Aufbau VOR der Person: ein Datensatz, der die Achsen vermischt, kommt
+    // auch vom Gründer nicht durch.
+    if (!downloadRecordIsWellFormed(args.record as SpaceIndexDownloadRecord)) return 'deny';
+    // „Gründer entscheidet was auf öffentliche Seite für alle offen und was
+    // nicht" (Aras). Also schreibt genau er den Schalter — auch dann, wenn ein
+    // anderer den Eintrag eingestellt hat. Ein Mitglied, das einen öffentlichen
+    // Eintrag bearbeiten will, ändert damit nichts: seine Fassung fällt weg,
+    // und die des Gründers bleibt stehen (fail-closed statt still öffentlich).
+    if ((args.record as SpaceIndexDownloadRecord).publicListed
+      && (!space.founderId || signer !== space.founderId)) {
+      return 'deny';
+    }
+  }
   if (space.founderId && signer === space.founderId) return 'allow';
   const delegations = (space as { roleDelegations?: RoleDelegation[] }).roleDelegations;
   if (Array.isArray(delegations) && delegationAllowsAt(delegations, signer, args.at, CAP_ASSIGN_ROOM_RIGHTS)) {

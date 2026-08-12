@@ -38,6 +38,7 @@ import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
 import { isSpaceCloudIndexMessage, applyIncomingSpaceCloudIndex, type SpaceCloudIndexMessage } from "@/app/lib/space-cloud-index-sync";
+import { isSpaceDownloadGrantMessage, applyIncomingSpaceDownloadGrant, type SpaceDownloadGrantSyncMessage } from "@/app/lib/space-download-entitlements";
 import { isSpaceFolderProviderSecretMessage, applyIncomingSpaceFolderProviderSecret, type SpaceFolderProviderSecretMessage } from "@/app/lib/space-cloud-folder-secret-sync";
 import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } from "@/app/lib/space-room-rights-sync";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
@@ -1653,7 +1654,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceDownloadGrantSyncMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 1097: Die Todesnachricht ZUERST — sie ist das Einzige, was ein
             // totes Haus noch erreichen darf, und sie muss auch bei einem
@@ -1709,6 +1710,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             // dieses Hauses ändert damit etwas.
             if (isSpaceCloudIndexMessage(payload)) {
               applyIncomingSpaceCloudIndex(payload, { spaceId: encSpaceId, senderDeviceId: encSender })
+                .catch(() => {});
+              return;
+            }
+            // Card 6.94: Ebenso reist die Berechtigung für einen GEBUNDENEN
+            // Download-Eintrag über denselben Envelope — sie geht 1:1 an ihr
+            // Konto (nicht in den Index-Schnappschuss, der jedem Mitglied die
+            // Liste zeigte, wer was hat). Prüfen + ablegen, bzw. als Aussteller
+            // auf eine Catch-up-Anfrage antworten (Gating im Modul).
+            if (isSpaceDownloadGrantMessage(payload)) {
+              applyIncomingSpaceDownloadGrant(payload, { spaceId: encSpaceId, senderDeviceId: encSender })
                 .catch(() => {});
               return;
             }

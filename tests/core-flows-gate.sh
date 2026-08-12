@@ -814,6 +814,38 @@ SMOKE_TESTS=(
   # (allein 0 rot, zusammen mit dem Filter entschaerft 3 rot).
   # Ohne Browser (~6 s), deterministisch.
   tests/space-cloud-index-write-rights.smoke.mjs
+  # HAUS — DOWNLOAD-BEREICH, Datenmodell und Ablage (Card 6.94). Ein Haus stellt
+  # Dateien bereit; drei Achsen entscheiden GETRENNT, und genau ihre Trennung ist
+  # das, was still kaputtgehen kann:
+  #   (1) WO der Eintrag steht — an einem Raum. Sichtbarkeit ist die vorhandene
+  #       Raum-Maske (6.68), das Duerfen sind die vorhandenen Raum-Rechte (6.4).
+  #       Rutscht das je in eine eigene Datei-Rechte-Liste, ist die spaetere
+  #       automatische Raum-Zuteilung (Idee 1147) nicht mehr anschliessbar.
+  #   (2) WIE er liegt — offen (Klartext, frei weitergebbar) oder gebunden
+  #       (verschluesselt, an ein KONTO gebunden, nicht an ein Geraet).
+  #   (3) OB er auf die oeffentliche Seite geht — allein der Gruender, Datei fuer
+  #       Datei. Ein gebundener Eintrag kann NIE oeffentlich sein, und ein
+  #       oeffentlicher traegt immer das Siegel des Hauses.
+  # Die drei koennen einzeln aufweichen, ohne dass irgendwo etwas rot wird: ein
+  # Eintrag ohne Raum saehe wie „raumlos, also fuer alle" aus; ein Mitglied mit
+  # „hochladen" koennte etwas unter die Adresse des Hauses schieben; ein Siegel
+  # ohne Inhalts-Bindung liesse sich von einem echten Eintrag abschreiben und mit
+  # anderer Datei weiterreichen. Der Test faehrt darum den ECHTEN Empfangsweg mit
+  # echter Krypto und deckt zusaetzlich ab, dass die Berechtigung am KONTO haengt
+  # (sie gilt auf dem zweiten Geraet derselben Person, und ein fremdes Konto legt
+  # dieselbe Nachricht gar nicht erst ab).
+  # Die heikelste Stelle ist dabei, WIE der Aussteller lernt, welches Konto hinter
+  # einem Geraet steht: aus der Anfrage des Mitglieds. Glaubte er dabei die
+  # mitgeschickte Konto-Kennung, statt sie gegen den mitgeschickten Schluessel zu
+  # rechnen, koennte ein anderes Mitglied die Kennung des Berechtigten mit dem
+  # EIGENEN Schluessel vorlegen — und bekaeme ab dann dessen Berechtigungen.
+  # Gegenprobe (gemessen): Gruender-Vorbehalt raus -> 3 rot; Siegel-Pflicht fuer
+  # oeffentlich raus -> 2 rot; gebunden+oeffentlich erlaubt -> 1 rot; Raum-Gate
+  # raus -> 2 rot; Konto-Kennung der Anfrage ungeprueft -> 2 rot; Merker des
+  # Ausstellers ignoriert (nach Behauptung antworten) -> 1 rot; Konto-Bindung
+  # beim Ablegen einer eingehenden Berechtigung raus -> 1 rot.
+  # Ohne Browser (~9 s), deterministisch.
+  tests/space-downloads.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim

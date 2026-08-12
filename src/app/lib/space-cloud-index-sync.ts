@@ -79,6 +79,7 @@ import {
   verifySpaceIndexWriteProof,
   type SpaceIndexWriteProof,
 } from "@/app/lib/space-cloud-index-write-signature";
+import type { SpaceDownloadSeal } from "@/app/lib/space-download-signature";
 
 // ── Record-Typen ─────────────────────────────────────────────────────────────
 //
@@ -179,13 +180,59 @@ export interface SpaceIndexFileDeleteRequestRecord extends SpaceIndexBase {
   createdAt: string;
 }
 
+/**
+ * Ein Eintrag des DOWNLOAD-BEREICHS eines Hauses (Card 6.94). Kein zweiter
+ * Wolke-Index: dieselbe Ablage, dieselbe LWW-/Lösch-Notiz-Mechanik, dieselben
+ * Schreib-/Lösch-Nachweise wie jeder andere Datensatz hier. Die BYTES liegen im
+ * Speicher des HAUSES (`space-downloads.ts`), nie bei uns.
+ *
+ * Drei getrennte Achsen — sie gehören ausdrücklich NICHT in ein Feld:
+ *  1. `roomId`  — wo der Eintrag steht. Wer den Raum sieht (Raum-Maske 6.68),
+ *     sieht ihn in der App; wer dort „hochladen"/„löschen" hat (Raum-Rechte 6.4),
+ *     darf ihn ändern. KEINE eigene Datei-Rechte-Logik.
+ *  2. `access`  — wie er liegt: `open` = Klartext, frei weitergebbar;
+ *     `bound` = verschlüsselt und an ein Konto gebunden.
+ *  3. `publicListed` — ob er auf die öffentliche Seite des Hauses geht. Das
+ *     entscheidet allein der GRÜNDER, Datei für Datei; ein gebundener Eintrag
+ *     kann nie öffentlich sein.
+ */
+export interface SpaceIndexDownloadRecord extends SpaceIndexBase {
+  /** Achse 1 — der Raum, an dem der Eintrag hängt. */
+  roomId: string;
+  /** Anzeige-Titel (Klartext im Index wie alle Index-Namen). */
+  title: string;
+  description: string;
+  /** Fassung, frei vergeben (z.B. „1.4.2"). Darf leer sein. */
+  version: string;
+  fileName: string;
+  mimeType: string;
+  /** Größe des KLARTEXTS in Bytes. */
+  sizeBytes: number;
+  /** SHA-256 des Klartexts, hex — Prüfsumme UND Anker des Haus-Siegels. */
+  contentHash: string;
+  /** Wo die Bytes liegen (Haus-Speicher, client-direkt). */
+  storageProvider: string;
+  storageKey: string;
+  /** Achse 2. */
+  access: 'open' | 'bound';
+  /** Generation des Eintrags-Schlüssels bei `bound`; `null` bei `open`. */
+  entryKeyId: string | null;
+  /** Achse 3 — nur der Gründer schreibt hier `true`. */
+  publicListed: boolean;
+  /** Das Siegel des Hauses über genau diese Datei. Fehlt = nicht gesiegelt. */
+  seal?: SpaceDownloadSeal;
+  createdByDeviceId: string;
+  createdAt: string;
+}
+
 export type SpaceIndexRecord =
   | SpaceIndexFolderRecord
   | SpaceIndexFileRecord
   | SpaceIndexFileVersionRecord
   | SpaceIndexFileTagRecord
   | SpaceIndexSettingsRecord
-  | SpaceIndexFileDeleteRequestRecord;
+  | SpaceIndexFileDeleteRequestRecord
+  | SpaceIndexDownloadRecord;
 
 export type SpaceIndexKind =
   | 'folder'
@@ -193,7 +240,8 @@ export type SpaceIndexKind =
   | 'fileVersion'
   | 'fileTag'
   | 'settings'
-  | 'fileDeleteRequest';
+  | 'fileDeleteRequest'
+  | 'download';
 
 /** Schnappschuss-Nutzlast: pro Record-Art ein Array (leere Arten dürfen fehlen). */
 export type SpaceIndexSnapshotRecords = Partial<Record<SpaceIndexKind, SpaceIndexRecord[]>>;
@@ -213,6 +261,7 @@ const STORE: Record<SpaceIndexKind, StoreMeta> = {
   fileTag:     { key: 'aregoland_space_index_tags',     pot: 'spaceidx_tag',      notify: 'aregoland-space-index-tags-changed' },
   settings:    { key: 'aregoland_space_index_settings', pot: 'spaceidx_settings', notify: 'aregoland-space-index-settings-changed' },
   fileDeleteRequest: { key: 'aregoland_space_index_delete_requests', pot: 'spaceidx_delreq', notify: 'aregoland-space-index-delete-requests-changed' },
+  download:    { key: 'aregoland_space_index_downloads', pot: 'spaceidx_download', notify: 'aregoland-space-index-downloads-changed' },
 };
 
 export const SPACE_INDEX_KINDS = Object.keys(STORE) as SpaceIndexKind[];
@@ -544,6 +593,13 @@ function attachWriteProof(
  * Nachweis (und damit für Beitretende weg; bei den Einstellungen heißt das
  * lediglich, dass der Standard gilt, bei Schlagwörtern fehlt ein Schlagwort).
  * `fileDeleteRequest` steht mit einer eigenen Regel dabei (s.u.).
+ *
+ * `download` steht bewusst NICHT dabei: die Art gibt es erst seit dem
+ * Download-Bereich (Card 6.94), es kann also keinen Bestand von vor 1051b geben,
+ * den es zu heilen gälte. Und sie trägt ein Feld, das nur der GRÜNDER setzen
+ * darf (`publicListed`) — ein Nachzeichnen auf einem Mitglieds-Gerät erzeugte
+ * dort eine Unterschrift, die jeder Empfänger verwirft, während der Eintrag
+ * lokal weiter „öffentlich" aussähe.
  */
 const AUTHORED_KINDS: readonly SpaceIndexKind[] = ['folder', 'file', 'fileVersion', 'fileDeleteRequest'];
 
