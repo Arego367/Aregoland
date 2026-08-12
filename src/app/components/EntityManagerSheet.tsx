@@ -7,7 +7,7 @@ import {
 } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Trash2, X } from "lucide-react";
-import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import { BottomSheet, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
 import CollapsibleSection from "./CollapsibleSection";
 import AddEntryButton from "./AddEntryButton";
 
@@ -39,6 +39,12 @@ export type EntityManagerSheetProps = {
   onAddClick?: () => void;
   hint?: string;
   footer?: ReactNode;
+  /**
+   * Stapel-Ebene (0.1.8). `stacked`, wenn der Manager AUS einem anderen Dialog
+   * heraus aufgeht und über ihm liegen muss — sonst schöbe er sich auf gleicher
+   * Höhe unter den Dialog, der ihn geöffnet hat.
+   */
+  layer?: Layer;
   onClose: () => void;
 };
 
@@ -50,6 +56,7 @@ export function EntityManagerSheet({
   onAddClick,
   hint,
   footer,
+  layer,
   onClose,
 }: EntityManagerSheetProps) {
   const { t } = useTranslation();
@@ -64,7 +71,7 @@ export function EntityManagerSheet({
   };
 
   return (
-    <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+    <BottomSheet open onClose={onClose} layer={layer} className="max-w-lg mx-auto">
       <div className="px-6 pb-6 pt-2 overflow-y-auto max-h-[88vh]">
         <div className="flex items-center justify-between mb-4">
           <DialogTitle className="text-lg font-bold">{title}</DialogTitle>

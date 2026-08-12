@@ -16,7 +16,7 @@ import { useState, useMemo, type FC } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence, motion } from "@/app/components/ui/motion";
 import { X, Trash2, UserPlus, Lock, Users } from "lucide-react";
-import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
+import { BottomSheet, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
 import Badge from "./Badge";
 import MultiSelect from "./MultiSelect";
@@ -65,6 +65,11 @@ interface Props {
   /** True, wenn die Liste von jemand anderem eingeladen wurde — Mitglieder-
    *  Anzeige read-only. */
   readOnly?: boolean;
+  /**
+   * Stapel-Ebene (0.1.8). `stacked`, wenn die Maske AUS einem anderen Dialog
+   * heraus aufgeht — etwa als „Neue Liste" im Aufgaben-Editor (5.39).
+   */
+  layer?: Layer;
   onSave: (input: TaskListEditorPatch) => void;
   onDelete?: () => void;
   onClose: () => void;
@@ -77,6 +82,7 @@ const TaskListEditorModal: FC<Props> = ({
   myDeviceId,
   contacts,
   readOnly,
+  layer,
   onSave,
   onDelete,
   onClose,
@@ -138,7 +144,7 @@ const TaskListEditorModal: FC<Props> = ({
   };
 
   return (
-    <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
+    <BottomSheet open onClose={onClose} layer={layer} className="max-w-lg mx-auto">
       <div
         className="p-6 pt-2 overflow-y-auto max-h-[90vh]"
         onKeyDown={handleKey}

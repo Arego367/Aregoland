@@ -33,6 +33,7 @@ import {
   SquareCheck,
   Sparkles,
   Users,
+  Plus,
 } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import type {
@@ -68,6 +69,7 @@ import Toggle, { ToggleTrack } from "./Toggle";
 import ChoicePills from "./ChoicePills";
 import { toPaletteTone } from "@/app/lib/palette-color";
 import NoticeBox from "./NoticeBox";
+import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 
 export interface TaskEditorPatch {
   title: string;
@@ -143,6 +145,21 @@ interface Props {
    *  als Blocker. Der Parent kapselt dabei seine Mitglieder-Vererbung für
    *  geteilte Listen. Ohne Callback keine Schnell-Anlage-Zeile. */
   onCreateBlockerTask?: (draft: { title: string; listId?: string }) => Task | undefined;
+  /**
+   * Neue Liste aus diesem Dialog heraus (Support #103). Der Editor zeigt die
+   * vorhandene Anlege-Maske als gestapeltes Blatt und wählt die zurückgegebene
+   * Liste anschließend aus. Der Aufrufer legt an und kapselt dabei seinen
+   * Einladungs-Pfad. Ohne Callback kein Anlege-Knopf.
+   */
+  onCreateTaskList?: (input: TaskListEditorPatch) => TaskList | undefined;
+  /**
+   * Neuer Zeitblock aus diesem Dialog heraus (Support #103). Anders als bei der
+   * Liste öffnet hier der AUFRUFER die Maske: der Zeitblock-Editor lebt in
+   * `CalendarScreen`, und das rendert diesen Dialog — ein Import wäre ein Ring.
+   * Sobald der Block steht, meldet der Aufrufer seine Id über `onCreated`
+   * zurück, und der Editor wählt ihn aus. Ohne Callback kein Anlege-Knopf.
+   */
+  onCreateTimeBlock?: (onCreated: (blockId: string) => void) => void;
   /** Fügt eine Sub-Aufgabe zum aktuellen Task hinzu (Parent-Component-Pfad).
    *  Nur sinnvoll, wenn `initial` gesetzt ist und kein Sub-/Listen-Item. */
   onAddSubtask?: (title: string) => void;
@@ -291,6 +308,8 @@ export default function TaskEditorModal({
   allTasks,
   calendarEvents,
   onCreateBlockerTask,
+  onCreateTaskList,
+  onCreateTimeBlock,
   onAddSubtask,
   onOpenSubtask,
   readOnly,
@@ -315,6 +334,9 @@ export default function TaskEditorModal({
   // gelöschten Block, bleibt er als Platzhalter-Option erhalten, bis der Nutzer
   // manuell neu wählt (gleiches Muster wie der Block-Typ-Selector, 5.10.7).
   const [timeBlockId, setTimeBlockId] = useState(initial?.timeBlockId ?? "");
+  // Anlege-Maske für eine neue Liste (Support #103) — liegt als gestapeltes
+  // Blatt über diesem Dialog, damit die halb ausgefüllte Aufgabe stehen bleibt.
+  const [creatingList, setCreatingList] = useState(false);
   const [description, setDescription, clearDescriptionDraft] = useDraft(
     draftKey ? `${draftKey}-description` : null,
     initial?.description ?? "",
@@ -677,11 +699,29 @@ export default function TaskEditorModal({
             stehen (Zeitblöcke sind privat, die UI blendet Fremd-IDs aus). */}
         {(readOnly
           ? !!timeBlockId && !!timeBlocks?.some((b) => b.id === timeBlockId)
-          : !!(timeBlocks && timeBlocks.length > 0) || !!timeBlockId) && (
+          : !!(timeBlocks && timeBlocks.length > 0) || !!timeBlockId || !!onCreateTimeBlock) && (
           <div className="mt-4">
-            <label htmlFor={`${fieldId}-timeblock`} className="text-xs text-fg-muted font-bold mb-1 block">
-              {t("day.editorTimeBlock")}
-            </label>
+            {/* Anlegen steht NEBEN dem Feld, nicht darin: die aufgeklappte Liste
+                bleibt eine reine Auswahl-Liste (0.1.32 „Wählen und Verwalten
+                trennen") — dasselbe Muster wie „Typen verwalten" am Block-Typ
+                (5.10.7). Ohne den Knopf wäre der erste Zeitblock aus dem
+                Aufgaben-Dialog heraus gar nicht anlegbar. */}
+            <div className="flex items-center justify-between mb-1">
+              <label htmlFor={`${fieldId}-timeblock`} className="text-xs text-fg-muted font-bold block">
+                {t("day.editorTimeBlock")}
+              </label>
+              {!readOnly && onCreateTimeBlock && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onCreateTimeBlock(setTimeBlockId)}
+                  className="text-xs font-medium"
+                >
+                  <Plus size={12} aria-hidden="true" /> {t("calendar.addTimeBlock")}
+                </Button>
+              )}
+            </div>
             <SelectField
               id={`${fieldId}-timeblock`}
               value={timeBlockId}
@@ -702,9 +742,22 @@ export default function TaskEditorModal({
         )}
 
         <div className="mt-4">
-          <label htmlFor={`${fieldId}-list`} className="text-xs text-fg-muted font-bold mb-1 block">
-            {t("day.editorList")}
-          </label>
+          <div className="flex items-center justify-between mb-1">
+            <label htmlFor={`${fieldId}-list`} className="text-xs text-fg-muted font-bold block">
+              {t("day.editorList")}
+            </label>
+            {!readOnly && onCreateTaskList && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setCreatingList(true)}
+                className="text-xs font-medium"
+              >
+                <Plus size={12} aria-hidden="true" /> {t("day.listNew")}
+              </Button>
+            )}
+          </div>
           <SelectField
             id={`${fieldId}-list`}
             value={listId}
@@ -1340,6 +1393,25 @@ export default function TaskEditorModal({
             </div>
           )}
         </div>
+        )}
+
+        {/* Neue Liste aus diesem Dialog heraus (Support #103). Gestapeltes Blatt
+            (0.1.8 `layer="stacked"`) statt eines Wechsels: die halb ausgefüllte
+            Aufgabe bleibt darunter stehen, und die angelegte Liste steht danach
+            in ihr drin. */}
+        {creatingList && onCreateTaskList && (
+          <TaskListEditorModal
+            initial={null}
+            layer="stacked"
+            myDeviceId={myDeviceId}
+            contacts={contacts}
+            onSave={(patch) => {
+              const created = onCreateTaskList(patch);
+              if (created) setListId(created.id);
+              setCreatingList(false);
+            }}
+            onClose={() => setCreatingList(false)}
+          />
         )}
     </>
   );

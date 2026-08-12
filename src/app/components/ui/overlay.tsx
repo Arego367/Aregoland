@@ -339,6 +339,80 @@ export function useReturnFocusTo(active: boolean, target: HTMLElement | null): v
 export const AVAILABLE_HEIGHT_VAR = "--app-menu-available-height";
 export const ANCHOR_WIDTH_VAR = "--app-menu-anchor-width";
 
+/** Marke des Fühlers, an dem die System-Streifen gemessen werden. */
+export const SAFE_AREA_PROBE_ATTR = "data-app-safe-area";
+
+/** Die vier Kanten des sichtbaren Fensterteils, in Fenster-Koordinaten. */
+interface VisibleBox {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * Der Fühler für die System-Streifen — ein 0×0-Kästchen, dessen Polsterung auf
+ * `env(safe-area-inset-*)` steht. Angelegt beim ersten Messen, danach bleibt es
+ * liegen.
+ *
+ * **Warum ein Kästchen und keine eigene CSS-Variable.** Ob eine Browser-Kraft
+ * `env()` innerhalb einer *Custom Property* ersetzt, ist von Engine zu Engine
+ * verschieden — bliebe es stehen, läse sich der Wert als 0 und der Fehler wäre
+ * unsichtbar. Eine echte `padding`-Eigenschaft löst jede Engine auf, und
+ * `getComputedStyle` gibt sie in px zurück.
+ */
+let safeAreaProbe: HTMLElement | null = null;
+
+function insetProbe(): HTMLElement {
+  if (safeAreaProbe?.isConnected) return safeAreaProbe;
+  const el = document.createElement("div");
+  el.setAttribute(SAFE_AREA_PROBE_ATTR, "");
+  el.setAttribute("aria-hidden", "true");
+  el.style.cssText =
+    "position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;" +
+    "padding-top:env(safe-area-inset-top);padding-right:env(safe-area-inset-right);" +
+    "padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left)";
+  document.body.appendChild(el);
+  safeAreaProbe = el;
+  return el;
+}
+
+function px(value: string): number {
+  const n = Number.parseFloat(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Der Teil des Fensters, den man wirklich sieht — als Rechteck in
+ * Fenster-Koordinaten.
+ *
+ * **Warum das nicht `clientWidth`/`clientHeight` ist.** Auf Android zeichnet die
+ * Hülle randlos (`viewport-fit=cover` in `index.html`, 0.3): die Layout-Fläche
+ * reicht UNTER die Statusleiste oben und die System-Navigationsleiste unten.
+ * `document.documentElement.clientHeight` zählt diese Streifen mit — wer damit
+ * rechnet, hält verdeckte Fläche für frei. Genau daran hing der letzte Eintrag
+ * eines aufgeklappten Auswahl-Feldes hinter der Navigationsleiste fest
+ * (Support #103: die „10" der Priorität war nicht zu treffen).
+ *
+ * **Die Bildschirm-Tastatur steht hier bewusst NICHT drin** (`--kb-inset`,
+ * `app/lib/keyboard-inset.ts`). Eine Fläche nimmt beim Aufklappen den Fokus an
+ * sich, das Schreibfeld verliert ihn, und die Tastatur fährt herunter — sie ist
+ * also nie dauerhaft oben, solange eine Fläche offen ist. Sie einzurechnen
+ * brächte darum nichts und schadete: der Wert wird erst im nächsten Rahmen
+ * geschrieben, also läge hier während des Herunterfahrens der alte, viel zu
+ * große Wert an, und die Fläche bliebe danach unnötig klein.
+ */
+function visibleViewport(): VisibleBox {
+  const root = document.documentElement;
+  const style = getComputedStyle(insetProbe());
+  return {
+    top: px(style.paddingTop),
+    right: root.clientWidth - px(style.paddingRight),
+    bottom: root.clientHeight - px(style.paddingBottom),
+    left: px(style.paddingLeft),
+  };
+}
+
 interface AnchorOptions {
   /** Woran die Fläche hängt (Auslöser bzw. umschlossenes Element). */
   anchor: HTMLElement | null;
@@ -385,8 +459,10 @@ export function useAnchoredPosition(options: AnchorOptions): {
   const measure = useCallback(() => {
     if (!anchor || !content) return;
     const rect = anchor.getBoundingClientRect();
-    const viewportWidth = document.documentElement.clientWidth;
-    const viewportHeight = document.documentElement.clientHeight;
+    // Gerechnet wird im SICHTBAREN Teil des Fensters, nicht in der ganzen
+    // Layout-Fläche: was hinter der System-Navigationsleiste liegt, ist kein
+    // Platz.
+    const view = visibleViewport();
     const pad = collisionPadding;
     // `scrollHeight` lässt den Rahmen weg — der Unterschied zu `offsetHeight`
     // ist genau er (plus eine etwaige Roll-Leiste).
@@ -402,8 +478,8 @@ export function useAnchoredPosition(options: AnchorOptions): {
     let next: Placement;
 
     if (side === "top" || side === "bottom") {
-      const below = viewportHeight - pad - (rect.bottom + sideOffset);
-      const above = rect.top - sideOffset - pad;
+      const below = view.bottom - pad - (rect.bottom + sideOffset);
+      const above = rect.top - sideOffset - pad - view.top;
       let placed: Side = side;
       if (side === "bottom" && naturalHeight > below && above > below) placed = "top";
       if (side === "top" && naturalHeight > above && below > above) placed = "bottom";
@@ -417,19 +493,19 @@ export function useAnchoredPosition(options: AnchorOptions): {
             ? rect.left + rect.width / 2 - width / 2
             : rect.right - width;
       next = {
-        left: clamp(rawLeft, pad, viewportWidth - pad - width),
-        top: clamp(rawTop, pad, viewportHeight - pad - height),
+        left: clamp(rawLeft, view.left + pad, view.right - pad - width),
+        top: clamp(rawTop, view.top + pad, view.bottom - pad - height),
         availableHeight,
         anchorWidth: rect.width,
         side: placed,
       };
     } else {
-      const right = viewportWidth - pad - (rect.right + sideOffset);
-      const left = rect.left - sideOffset - pad;
+      const right = view.right - pad - (rect.right + sideOffset);
+      const left = rect.left - sideOffset - pad - view.left;
       let placed: Side = side;
       if (side === "right" && width > right && left > right) placed = "left";
       if (side === "left" && width > left && right > left) placed = "right";
-      const availableHeight = Math.max(0, viewportHeight - 2 * pad);
+      const availableHeight = Math.max(0, view.bottom - view.top - 2 * pad);
       const height = Math.min(naturalHeight, availableHeight);
       const rawLeft = placed === "right" ? rect.right + sideOffset : rect.left - sideOffset - width;
       const rawTop =
@@ -439,8 +515,8 @@ export function useAnchoredPosition(options: AnchorOptions): {
             ? rect.top + rect.height / 2 - height / 2
             : rect.bottom - height;
       next = {
-        left: clamp(rawLeft, pad, viewportWidth - pad - width),
-        top: clamp(rawTop, pad, viewportHeight - pad - height),
+        left: clamp(rawLeft, view.left + pad, view.right - pad - width),
+        top: clamp(rawTop, view.top + pad, view.bottom - pad - height),
         availableHeight,
         anchorWidth: rect.width,
         side: placed,

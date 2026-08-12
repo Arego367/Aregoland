@@ -33,7 +33,7 @@ import NoticeBox from "./NoticeBox";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import SettingsCard from "./SettingsCard";
-import { CenteredDialog, BottomSheet, FullScreenDialog, DialogTitle, OVERLAY_BG } from "@/app/components/ui/AppDialog";
+import { CenteredDialog, BottomSheet, FullScreenDialog, DialogTitle, OVERLAY_BG, type Layer } from "@/app/components/ui/AppDialog";
 import Toggle, { ToggleTrack } from "@/app/components/Toggle";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockTypeDef, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
@@ -102,7 +102,7 @@ import ShoppingListManager from "./ShoppingListManager";
 import { EventsOverviewSheet, TasksOverviewSheet, ListsOverviewSheet } from "./CalendarOverviews";
 import CalendarPrioritiesModal from "./CalendarPrioritiesModal";
 import type { SlotCandidate, TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
-import type { TaskInvitedMember, TaskListInvitedMember, TaskStatus } from "@/app/types";
+import type { TaskInvitedMember, TaskList, TaskListInvitedMember, TaskStatus } from "@/app/types";
 import {
   loadSlotRequests,
   loadSlotOutbox,
@@ -1301,7 +1301,14 @@ export default function CalendarScreen({
   const [subscribedEvents, setSubscribedEvents] = useState<Record<string, SubscribedEvent[]>>(loadSubscribedEvents);
   const [invitations, setInvitations] = useState<ReceivedInvitation[]>(loadInvitations);
   const [timeBlocks, setTimeBlocks] = useState<TimeBlock[]>(loadTimeBlocks);
-  const [showBlockEditor, setShowBlockEditor] = useState(false);
+  // Zeitblock-Verwaltung. Aus dem Menü ein eigenes Blatt; aus einem
+  // Aufgaben-Dialog heraus ein GESTAPELTES Blatt darüber, damit die halb
+  // ausgefüllte Aufgabe stehen bleibt (Support #103).
+  const [blockEditor, setBlockEditor] = useState<null | { stacked: boolean }>(null);
+  /** Wohin die Id eines frisch angelegten Blocks gemeldet wird. */
+  const blockCreatedRef = useRef<((blockId: string) => void) | null>(null);
+  /** Zuletzt aus dem Aufgaben-Dialog heraus angelegter Block. */
+  const lastCreatedBlockRef = useRef<string | null>(null);
   const [birthdays, setBirthdays] = useState<CalendarBirthday[]>(loadBirthdays);
   const [birthdayManager, setBirthdayManager] = useState<null | { defaultOpenId: string | null }>(null);
   // 1080a — Persönliche Terminanfragen (Slot-Requests)
@@ -1533,6 +1540,11 @@ export default function CalendarScreen({
     window.addEventListener('aregoland-linked-children-updated', refreshRoomTasks);
     window.addEventListener('storage', refreshRoomTasks);
     window.addEventListener('aregoland-tasks-changed', bumpTasks);
+    // Auch auf Listen hören: die Neu-Anlegen-Maske liest ihre Listen beim
+    // Rendern frisch aus dem Speicher (`loadTaskLists()`), und ohne einen
+    // Anlass zum Neuzeichnen bliebe eine gerade angelegte Liste unsichtbar —
+    // sichtbar geworden am Anlege-Knopf im Aufgaben-Editor (Support #103).
+    window.addEventListener('aregoland-task-lists-changed', bumpTasks);
     window.addEventListener('storage', bumpTasks);
     const unsubscribeSlots = subscribeSlotRequestsChanged(refreshSlots);
 
@@ -1559,6 +1571,7 @@ export default function CalendarScreen({
       window.removeEventListener('aregoland-linked-children-updated', refreshRoomTasks);
       window.removeEventListener('storage', refreshRoomTasks);
       window.removeEventListener('aregoland-tasks-changed', bumpTasks);
+      window.removeEventListener('aregoland-task-lists-changed', bumpTasks);
       window.removeEventListener('storage', bumpTasks);
       window.removeEventListener('aregoland-open-slot-request', openSlotForm);
       window.removeEventListener('aregoland-receive-slot-response', onSlotResponse);
@@ -2078,11 +2091,11 @@ export default function CalendarScreen({
 
   // Erstellt eine neue Liste + optionale Mitglieder-Einladung (gleicher
   // Invite-Pfad wie DayViews Listen-Update-Handler, 1108d).
-  const handleCreateList = (patch: TaskListEditorPatch) => {
+  const handleCreateList = (patch: TaskListEditorPatch): TaskList | undefined => {
     const identity = loadIdentity();
     const myDeviceId = identity?.deviceId ?? "";
     const myName = identity?.displayName ?? "";
-    if (!myDeviceId) return;
+    if (!myDeviceId) return undefined;
     const contacts = loadContacts();
     const list = addTaskList({ title: patch.title });
     const memberIds = patch.invitedMemberIds ?? [];
@@ -2122,6 +2135,9 @@ export default function CalendarScreen({
         );
       }
     }
+    // Zurückgegeben, damit der Aufgaben-Editor die frisch angelegte Liste
+    // gleich auswählen kann (Support #103).
+    return list;
   };
 
   const addOrUpdateEvent = useCallback((ev: CalendarEvent, opts?: { scope?: RecurrenceScope; instanceDate?: string; originalMasterId?: string }) => {
@@ -2576,6 +2592,38 @@ export default function CalendarScreen({
     }
   }, [timeBlocks]);
 
+  /**
+   * Den Zeitblock-Editor aus einem Aufgaben-Dialog heraus öffnen (Support #103).
+   * Der Dialog reicht herein, wohin die Id des neuen Blocks gemeldet werden soll.
+   */
+  const openTimeBlockCreator = useCallback((onCreated: (blockId: string) => void) => {
+    blockCreatedRef.current = onCreated;
+    lastCreatedBlockRef.current = null;
+    setBlockEditor({ stacked: true });
+  }, []);
+
+  /**
+   * Speichern aus dem Zeitblock-Editor. Er meldet immer die GANZE Liste —
+   * Anlegen, Ändern, Löschen und Umsortieren sehen von hier gleich aus. Neu ist,
+   * was vorher nicht da war; der erste Neuzugang ist der Block, den der Nutzer
+   * gerade angelegt hat (etwaige Ersatz-Blöcke der Urlaubs-Box hängen dahinter,
+   * 5.10.3). Löscht er ihn im selben Zug wieder, wird die Zuordnung zurück-
+   * genommen — sonst zeigte die Aufgabe auf einen Block, den es nicht gibt.
+   */
+  const handleBlockEditorSave = useCallback((next: TimeBlock[]) => {
+    const known = new Set(timeBlocks.map((b) => b.id));
+    const fresh = next.find((b) => !known.has(b.id));
+    persistTimeBlocks(next);
+    if (!blockCreatedRef.current) return;
+    if (fresh) {
+      lastCreatedBlockRef.current = fresh.id;
+      blockCreatedRef.current(fresh.id);
+    } else if (lastCreatedBlockRef.current && !next.some((b) => b.id === lastCreatedBlockRef.current)) {
+      lastCreatedBlockRef.current = null;
+      blockCreatedRef.current("");
+    }
+  }, [timeBlocks, persistTimeBlocks]);
+
   const goToday = () => {
     // 1110/1112: Heute-Verhalten pro aktivem Tab.
     //  - Monat → springt zum heutigen Monat
@@ -2760,7 +2808,7 @@ export default function CalendarScreen({
                 { id: "events", label: t('calendar.menu.events'), icon: CalendarPlus, onClick: () => setOverview("events") },
                 { id: "tasks", label: t('calendar.menu.tasks'), icon: CheckSquare, onClick: () => setOverview("tasks") },
                 { id: "lists", label: t('calendar.menu.lists'), icon: ListChecks, onClick: () => setOverview("lists") },
-                { id: "timeblocks", label: t('calendar.menu.timeblocks'), icon: Timer, separatorBefore: true, onClick: () => setShowBlockEditor(true) },
+                { id: "timeblocks", label: t('calendar.menu.timeblocks'), icon: Timer, separatorBefore: true, onClick: () => setBlockEditor({ stacked: false }) },
                 { id: "birthdays", label: t('calendar.menu.birthdays'), icon: Cake, onClick: () => setBirthdayManager({ defaultOpenId: null }) },
                 { id: "slotRequest", label: t('calendar.menu.slotRequest'), icon: UserPlus, separatorBefore: true, onClick: () => setShowSlotRequestManager(true) },
                 { id: "cookbook", label: t('calendar.menu.cookbook'), icon: CookingPot, onClick: () => setShowCookbook(true) },
@@ -3398,6 +3446,8 @@ export default function CalendarScreen({
           onCreateTask={() => openNewTaskForm()}
           onCreateEvent={() => openNewEventForm()}
           onCreateList={() => openNewListForm()}
+          onCreateTaskList={handleCreateList}
+          onCreateTimeBlock={openTimeBlockCreator}
           openTaskId={pendingOpenTaskId}
           onOpenTaskConsumed={() => setPendingOpenTaskId(null)}
           openListId={pendingOpenListId}
@@ -3505,6 +3555,8 @@ export default function CalendarScreen({
             allTasks={allTasks}
             calendarEvents={events}
             onCreateBlockerTask={handleCreateBlockerTask}
+            onCreateTaskList={handleCreateList}
+            onCreateTimeBlock={openTimeBlockCreator}
             onSave={(patch) => { handleCreateTask(patch); setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
             onClose={() => { setShowNewTask(false); setTaskDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
           />
@@ -3572,11 +3624,16 @@ export default function CalendarScreen({
 
       {/* Time Block Editor Modal */}
       <AnimatePresence>
-        {showBlockEditor && (
+        {blockEditor && (
           <TimeBlockEditor
             blocks={timeBlocks}
-            onSave={persistTimeBlocks}
-            onClose={() => setShowBlockEditor(false)}
+            onSave={handleBlockEditorSave}
+            layer={blockEditor.stacked ? "stacked" : undefined}
+            onClose={() => {
+              blockCreatedRef.current = null;
+              lastCreatedBlockRef.current = null;
+              setBlockEditor(null);
+            }}
           />
         )}
       </AnimatePresence>
@@ -7080,11 +7137,13 @@ function BlockTypeManager({
 }
 
 export function TimeBlockEditor({
-  blocks, onSave, onClose,
+  blocks, onSave, onClose, layer,
 }: {
   blocks: TimeBlock[];
   onSave: (blocks: TimeBlock[]) => void;
   onClose: () => void;
+  /** `stacked`, wenn der Editor aus einem anderen Dialog heraus aufgeht (5.39). */
+  layer?: Layer;
 }) {
   const { t } = useTranslation();
   const WEEKDAYS_SHORT = t('calendar.weekdaysShort', { returnObjects: true }) as string[];
@@ -7469,6 +7528,7 @@ export function TimeBlockEditor({
     <EntityManagerSheet
       title={t('calendar.timeBlocks')}
       addLabel={t('calendar.addTimeBlock')}
+      layer={layer}
       onClose={onClose}
       hint={editing.length > 0 ? t('calendar.priorityHint') : undefined}
       renderAddForm={renderAddBlockForm}

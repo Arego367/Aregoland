@@ -65,15 +65,55 @@ const FRUITS = [
   { value: 'dattel', label: 'Dattel' },
 ];
 
+/**
+ * Zehn Prioritäten — die Liste aus Support #103. Sie ist bewusst LÄNGER als der
+ * Platz auf beiden Seiten des Feldes (10 × 44 px + Polsterung ≈ 458 px): so
+ * füllt die Fläche immer genau das aus, was der Baustein für frei hält, und der
+ * Test misst die Rechnung statt der Listenlänge.
+ */
+const PRIORITAETEN = Array.from({ length: 10 }, (_, i) => ({
+  value: String(i + 1),
+  label: i === 0 ? '1 · niedrig' : i === 4 ? '5 · normal' : i === 9 ? '10 · am wichtigsten' : String(i + 1),
+}));
+
+/**
+ * Rahmen des Prioritäts-Feldes. Er hängt frei über dem Fenster, damit der Test
+ * den Abstand zum unteren Rand selbst bestimmt — im Fluss der Prüfstand-Seite
+ * hinge er an allem, was darüber steht.
+ */
+export const PRIORITAET_RAHMEN_ID = 'select-prioritaet-rahmen';
+
 function Harness() {
   const [wochentage, setWochentage] = useState<string[]>(['mo', 'di']);
   const [fruit, setFruit] = useState<string>('apfel');
   const [days, setDays] = useState<string[]>(['mo']);
   const [members, setMembers] = useState<string[]>(['anna']);
+  const [prioritaet, setPrioritaet] = useState<string>('10');
   const [open, setOpen] = useState(false);
   return React.createElement(
     'div',
     { style: { padding: 40 } },
+    // Das Feld aus Support #103: ein Auswahl-Feld mit langer Liste, das im
+    // oberen Drittel steht. Unter ihm ist mehr Platz als über ihm — die Liste
+    // klappt also nach unten auf und läuft in den System-Streifen hinein, wenn
+    // der Baustein ihn nicht abzieht.
+    React.createElement(
+      'div',
+      {
+        key: 'prioritaet',
+        id: PRIORITAET_RAHMEN_ID,
+        style: { position: 'fixed', top: 340, left: 12, width: 300 },
+      },
+      React.createElement(SelectField, {
+        value: prioritaet,
+        onChange: (v: string) => {
+          setPrioritaet(v);
+          fired.push(`prio:${v}`);
+        },
+        ariaLabel: 'Priorität',
+        options: PRIORITAETEN,
+      }),
+    ),
     React.createElement(SelectField, {
       value: fruit,
       onChange: (v: string) => {

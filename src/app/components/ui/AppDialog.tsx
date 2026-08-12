@@ -68,7 +68,8 @@ import {
   useReturnFocus,
 } from './overlay';
 
-type Layer = 'base' | 'stacked';
+/** Exportiert, damit ein Dialog, der einen anderen öffnet, die Ebene durchreichen kann. */
+export type Layer = 'base' | 'stacked';
 type Size = 'sm' | 'md' | 'lg' | 'xl';
 
 /**

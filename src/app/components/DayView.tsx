@@ -303,6 +303,14 @@ interface DayViewProps {
    */
   onCreateList?: () => void;
   /**
+   * Neue Liste bzw. neuer Zeitblock AUS dem Aufgaben-Editor heraus
+   * (Support #103). Beides gehört CalendarScreen — die Liste, weil dort der
+   * Einladungs-Pfad liegt; der Zeitblock, weil dort seine Verwaltungs-Maske
+   * lebt. DayView reicht die beiden nur durch.
+   */
+  onCreateTaskList?: (input: TaskListEditorPatch) => TaskList | undefined;
+  onCreateTimeBlock?: (onCreated: (blockId: string) => void) => void;
+  /**
    * 842: Deep-Link aus einer Gesamt-Liste (5.65). Tippt der Nutzer dort eine
    * Aufgabe/Liste an, reicht CalendarScreen deren ID durch — DayView öffnet die
    * passende Bearbeiten-Maske (`editingTask`/`editingList`) und meldet den
@@ -324,6 +332,8 @@ export default function DayView({
   onCreateTask,
   onCreateEvent,
   onCreateList,
+  onCreateTaskList,
+  onCreateTimeBlock,
   openTaskId = null,
   onOpenTaskConsumed,
   openListId = null,
@@ -1410,6 +1420,8 @@ export default function DayView({
             allTasks={tasks}
             calendarEvents={events}
             onCreateBlockerTask={handleCreateBlockerTask}
+            onCreateTaskList={onCreateTaskList}
+            onCreateTimeBlock={onCreateTimeBlock}
             onAddSubtask={(title) => {
               const occ = parseTaskOccurrenceId(editingTask.id);
               const parentId = occ ? occ.masterId : editingTask.id;

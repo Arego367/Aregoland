@@ -456,6 +456,86 @@ test.describe('Halte-Menü (0.1.33)', () => {
 });
 
 /**
+ * Die System-Streifen des Geräts (Support #103).
+ *
+ * Warum es diese Gruppe gibt: Auf Android zeichnet die Hülle randlos — die
+ * Layout-Fläche reicht unter die Statusleiste oben und die
+ * System-Navigationsleiste unten. `documentElement.clientHeight` zählt beide
+ * mit. Der Baustein hielt diese Streifen darum für freien Platz und legte die
+ * aufgeklappte Liste bis hinein: Aras' Prioritäts-Feld (1–10) endete hinter der
+ * Navigationsleiste, die „10" war nicht zu treffen. Auf dem Entwickler-Rechner
+ * und im Prüfstand sind die Streifen 0 — ohne diesen Test fällt es hier nie auf.
+ *
+ * Gemessen wird an dem Fühler, an dem auch der Baustein misst: einem
+ * 0×0-Kästchen mit `padding: env(safe-area-inset-*)`. Der Test stellt seine
+ * Polsterung um und tut damit genau das, was das Gerät tut.
+ */
+test.describe('System-Streifen (0.1.32/0.1.33)', () => {
+  /** So hoch ist die Navigationsleiste auf Aras' Gerät, in CSS-Pixeln. */
+  const UNTEN = 48;
+  const HOEHE = 844;
+
+  /**
+   * Die Streifen anlegen. Der Fühler entsteht erst beim ersten Messen — darum
+   * einmal auf- und wieder zuklappen, bevor er sich umstellen lässt.
+   */
+  async function systemStreifen(page: Page): Promise<void> {
+    await trigger(page, 'Priorität').click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+
+    const gesetzt = await page.evaluate((unten) => {
+      const probe = document.querySelector<HTMLElement>('[data-app-safe-area]');
+      if (!probe) return false;
+      probe.style.paddingBottom = `${unten}px`;
+      return true;
+    }, UNTEN);
+    expect(gesetzt, 'Fühler für die System-Streifen nicht gefunden').toBe(true);
+  }
+
+  test('die aufgeklappte Liste bleibt über der Navigationsleiste', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: HOEHE });
+    await mount(page);
+    await systemStreifen(page);
+
+    await trigger(page, 'Priorität').click();
+    const flaeche = page.getByRole('menu');
+    await expect(flaeche).toBeVisible();
+    const box = await stableBoundingBox(flaeche);
+
+    // Vor der Reparatur endete die Liste bei y=832 — also 32 px hinter der
+    // Navigationsleiste, und der letzte Eintrag war nur zur Hälfte da.
+    expect(box.y, 'Liste ragt unter die Statusleiste').toBeGreaterThanOrEqual(0);
+    expect(
+      Math.round(box.y + box.height),
+      'Liste ragt hinter die System-Navigationsleiste',
+    ).toBeLessThanOrEqual(HOEHE - UNTEN);
+  });
+
+  test('der letzte Eintrag ist erreichbar und wählbar', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: HOEHE });
+    await mount(page);
+    await systemStreifen(page);
+
+    await trigger(page, 'Priorität').click();
+    // Genau der Griff, der Aras nicht gelang: bis ans Ende der Liste und die
+    // „10" antippen. Die Liste ist höher als ihr Platz, rollt also — der
+    // Baustein deckelt die Höhe (`max-h`), statt über den Rand zu wachsen.
+    const zehn = page.getByRole('menuitemradio', { name: '10 · am wichtigsten' });
+    await zehn.scrollIntoViewIfNeeded();
+    const box = await stableBoundingBox(zehn);
+    expect(
+      Math.round(box.y + box.height),
+      'letzter Eintrag liegt hinter der Navigationsleiste',
+    ).toBeLessThanOrEqual(HOEHE - UNTEN);
+
+    await zehn.click();
+    expect(await fired(page)).toEqual(['prio:10']);
+  });
+});
+
+/**
  * Der Form-Rückfall der Mehrfachauswahl (0.1.38): passt die Pillen-Reihe nicht
  * mehr, rendert der Baustein die Liste mit Häkchen — von selbst, ohne dass der
  * Aufrufer misst.

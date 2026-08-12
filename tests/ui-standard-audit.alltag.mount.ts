@@ -41,6 +41,11 @@ export const CASES: AuditCases = {
         myDeviceId: IDENTITY.deviceId,
         contacts: CONTACTS.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName })),
         allTasks: [TASK],
+        // Die beiden Anlege-Knoepfe neben Zeitblock- und Listen-Feld
+        // (Support #103) — ohne die Callbacks blendet der Editor sie aus, und
+        // der Pruefstand haette sie nie gemessen.
+        onCreateTaskList: () => undefined,
+        onCreateTimeBlock: NOOP,
         onSave: NOOP,
         onClose: NOOP,
         onDelete: NOOP,
