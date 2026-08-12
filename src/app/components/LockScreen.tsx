@@ -8,7 +8,8 @@ import {
   verifyBiometric,
   PIN_MIN_DIGITS,
 } from "@/app/auth/app-lock";
-import { recoverAppLockByEudiHash } from "@/app/auth/app-lock-recovery";
+import { recoverAppLockByUnlockSecret } from "@/app/auth/app-lock-recovery";
+import { UNLOCK_SECRET_EVENT, isUnlockOnLegacyAnchor } from "@/app/auth/unlock-secret";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -27,7 +28,7 @@ import LockEmergencyPanel, {
  * Alle sichtbaren Texte und aria-Labels liegen unter i18n `appLock.*`.
  *
  * Der Weg zur Notfall-Hilfe steht in BEIDEN Ansichten — Ziffern-Pad und
- * EUDI-Wiederherstellung (0 App Modul.md 0.27). Er ist reine Information,
+ * Wiederherstellung (0 App Modul.md 0.27). Er ist reine Information,
  * Nummern und Links; kein zweiter Aufsperr-Weg und kein Schutzversprechen. Wer
  * die PIN vergessen hat, kommt darüber NICHT in die App — er kommt an Nummern,
  * die er sonst suchen müsste. Geöffnet wird die Liste IN dieser Überlagerung
@@ -35,7 +36,7 @@ import LockEmergencyPanel, {
  * beiseite und gibt nichts frei.
  *
  * ── Ein Overlay, drei Inhalte ────────────────────────────────────────────────
- * Alle drei Ansichten (Ziffern-Pad, EUDI-Wiederherstellung, Notfall-Hilfe)
+ * Alle drei Ansichten (Ziffern-Pad, Wiederherstellung, Notfall-Hilfe)
  * teilen sich EIN `fixed inset-0`-Element; getauscht wird nur, was darin steht.
  * Das ist die Bedingung dafür, dass die Fokus-Falle trägt: sie merkt sich beim
  * Mounten IHREN Container, und der Hook läuft bei einem Ansichts-Wechsel nicht
@@ -73,11 +74,31 @@ export default function LockScreen({ onUnlock }: Props) {
   useFocusTrap(dialogRef);
 
   // Aufgabe 316b: Wiederherstellungs-Pfad für Aussperrer (PIN vergessen, keine
-  // Biometrie). Eigentümer-Nachweis über den EUDI-Hash hebt die Sperre auf.
+  // Biometrie). Seit 1077 hebt der Entsperr-Wert dieses Geräts die Sperre auf —
+  // rein lokal geprüft, ohne Server (`app-lock-recovery.ts`). Darum auch kein
+  // „wird geprüft"-Zustand mehr: es gibt nichts abzuwarten.
   const [recovery, setRecovery] = useState(false);
-  const [recoveryHash, setRecoveryHash] = useState("");
+  const [recoveryInput, setRecoveryInput] = useState("");
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
-  const [recoveryBusy, setRecoveryBusy] = useState(false);
+
+  // 1061/1077: Womit dieses Gerät aufsperrt — sein eigenes Entsperr-Geheimnis
+  // oder (Übergang) noch der Konto-Anker. Daran hängen zwei Dinge: die
+  // Beschriftung des Feldes, sonst tippt der Mensch brav den falschen Wert ab,
+  // und die Zeile darüber, die sagt, wie weit dieses Schloss wirklich trägt.
+  // Gleiche Mechanik wie im `AccountLockedModal`.
+  const [legacyOnly, setLegacyOnly] = useState(() => isUnlockOnLegacyAnchor());
+  // Ein eigenes Gerät kann das Geheimnis abgleichen, WÄHREND dieser Bildschirm
+  // steht — die App bootet unter dem Overlay normal weiter. Ohne das hier bliebe
+  // die Beschriftung auf dem alten Wert stehen, während die Prüfung schon den
+  // neuen verlangt.
+  useEffect(() => {
+    const sync = () => setLegacyOnly(isUnlockOnLegacyAnchor());
+    window.addEventListener(UNLOCK_SECRET_EVENT, sync);
+    return () => window.removeEventListener(UNLOCK_SECRET_EVENT, sync);
+  }, []);
+  const fieldLabel = legacyOnly
+    ? t("settings.accountLockedHashLabel")
+    : t("settings.unlockSecretLabel");
 
   // Notfall-Hilfe (0.27). Liegt neben `recovery`, weil beide dasselbe tun: den
   // Inhalt dieser Überlagerung tauschen. Der PIN-Stand bleibt dabei stehen —
@@ -142,35 +163,32 @@ export default function LockScreen({ onUnlock }: Props) {
     void submitPin(pin);
   };
 
-  const submitRecovery = async () => {
-    if (recoveryBusy) return;
-    if (!recoveryHash.trim()) return;
-    setRecoveryBusy(true);
-    setRecoveryError(null);
-    const result = await recoverAppLockByEudiHash(recoveryHash);
-    setRecoveryBusy(false);
+  const submitRecovery = () => {
+    if (!recoveryInput.trim()) return;
+    const result = recoverAppLockByUnlockSecret(recoveryInput);
     if (result === "ok") {
       onUnlock();
       return;
     }
-    if (result === "not_found") {
-      setRecoveryError(t("appLock.recoveryNotFound"));
-    } else if (result === "wrong_account") {
-      setRecoveryError(t("appLock.recoveryWrongAccount"));
-    } else {
-      setRecoveryError(t("appLock.recoveryError"));
-    }
+    // `no_value` ist kein Tippfehler, sondern eine Sackgasse: hier liegt gar kein
+    // Wert, der aufsperrt. „Stimmt nicht, versuch's nochmal" wäre da eine
+    // Endlosschleife statt einer Auskunft.
+    setRecoveryError(
+      result === "no_value"
+        ? t("settings.accountLockedNoHash")
+        : t("settings.unlockMismatch"),
+    );
   };
 
   const openRecovery = () => {
     setRecovery(true);
-    setRecoveryHash("");
+    setRecoveryInput("");
     setRecoveryError(null);
   };
 
   const closeRecovery = () => {
     setRecovery(false);
-    setRecoveryHash("");
+    setRecoveryInput("");
     setRecoveryError(null);
   };
 
@@ -187,7 +205,7 @@ export default function LockScreen({ onUnlock }: Props) {
       ref={dialogRef}
       tabIndex={-1}
       // 1043a: `inset-visible` + eigene Rollfläche statt `fixed inset-0` mit
-      // Zentrierung am Container. Hier wird getippt (EUDI-Schlüssel bei der
+      // Zentrierung am Container. Hier wird getippt (der Entsperr-Wert bei der
       // Wiederherstellung), und die Bildschirm-Tastatur verkleinert die
       // Layout-Fläche nicht — ohne das läge das Feld dahinter. Zentriert wird in
       // einer INNEREN Hülle mit `min-h-full`: passt die Karte in den sichtbaren
@@ -220,22 +238,30 @@ export default function LockScreen({ onUnlock }: Props) {
             <p className="text-sm text-fg-muted mt-1">
               {t("appLock.recoveryBody")}
             </p>
+            {/* 1077: dieselbe Wahrheits-Zeile wie am `AccountLockedModal`. Sie MUSS
+                am Zustand dieses Geräts hängen — mit eigenem Entsperr-Geheimnis
+                kommen wir hier tatsächlich nicht rein; solange das Gerät noch auf
+                dem Konto-Anker läuft, kennt der Server den öffnenden Wert, und
+                derselbe Satz wäre eine Lüge (S7). */}
+            <p className="text-xs text-fg-muted mt-2 leading-relaxed">
+              {legacyOnly ? t("settings.unlockTruthLegacy") : t("settings.unlockTruthOwn")}
+            </p>
           </div>
 
           {/* Eingabefeld (0.1.37) statt eines rohen Feldes samt eigener Beschriftung
               und eigener Fehlerzeile — beides gehört dem Baustein. `autoComplete`
               und `spellCheck` reisen mit: ohne sie korrigiert die Tastatur dem
-              Nutzer den Schlüssel kaputt. */}
+              Nutzer den Wert kaputt. Die Beschriftung ist die einzige Stelle, die
+              den verlangten Wert benennt — der Fließtext darüber tut es bewusst
+              nicht, weil er auf einem Bestandsgerät den anderen meinen würde. */}
           <TextField
-            id="app-lock-recovery-hash"
-            label={t("appLock.recoveryHashLabel")}
-            value={recoveryHash}
+            id="app-lock-recovery-input"
+            label={fieldLabel}
+            value={recoveryInput}
             onChange={(v) => {
-              setRecoveryHash(v);
+              setRecoveryInput(v);
               setRecoveryError(null);
             }}
-            disabled={recoveryBusy}
-            placeholder={t("appLock.recoveryHashPlaceholder")}
             error={recoveryError ?? undefined}
             charwise
             autoComplete="off"
@@ -244,18 +270,17 @@ export default function LockScreen({ onUnlock }: Props) {
           />
 
           <Button
-            onClick={() => void submitRecovery()}
-            disabled={recoveryBusy || !recoveryHash.trim()}
+            onClick={submitRecovery}
+            disabled={!recoveryInput.trim()}
             block
           >
             <ShieldCheck size={18} aria-hidden="true" />
-            <span>{recoveryBusy ? t("appLock.recoveryChecking") : t("appLock.recoverySubmit")}</span>
+            <span>{t("appLock.recoverySubmit")}</span>
           </Button>
 
           <Button
             variant="ghost"
             onClick={closeRecovery}
-            disabled={recoveryBusy}
             block
             className="mt-2"
           >

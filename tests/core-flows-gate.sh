@@ -2362,27 +2362,39 @@ PLAYWRIGHT_TESTS=(
   # Lage wie beim Gate darueber, nur schaerfer: die Spec stand in KEINEM Gate und
   # war auf main unbemerkt ROT — der Fall „kein lokales Konto" der Wiederherstellung
   # fiel monatelang durch, ohne dass je ein Deploy angehalten haette. Wer sich hier
-  # aussperrt, kommt nicht mehr rein: die Wiederherstellung ist EUDI-ONLY
-  # (app-lock-recovery.ts) — bewusst keine Hintertuer, kein Verwalter, keine
-  # E-Mail. Ein stiller Bruch heisst hier also nicht „unbequem", sondern „Konto
-  # weg". Dazu die Bruchart, wegen der es die Spec ueberhaupt gibt: die Texte lagen
-  # fest verdrahtet auf Deutsch im Code — wer die App auf Englisch stellte, stand am
-  # Tor vor deutschem Text, ausgerechnet da, wo er ohne Verstehen nicht weiterkommt.
+  # aussperrt, kommt nicht mehr rein: den einzigen Weg zurueck oeffnet der eigene
+  # Entsperr-Wert (app-lock-recovery.ts) — bewusst keine Hintertuer, kein
+  # Verwalter, keine E-Mail. Ein stiller Bruch heisst hier also nicht „unbequem",
+  # sondern „Konto weg". Dazu die Bruchart, wegen der es die Spec ueberhaupt gibt:
+  # die Texte lagen fest verdrahtet auf Deutsch im Code — wer die App auf Englisch
+  # stellte, stand am Tor vor deutschem Text, ausgerechnet da, wo er ohne
+  # Verstehen nicht weiterkommt.
+  #
+  # Seit 1077 haengt hier noch eine zweite Zusage dran: die Wiederherstellung
+  # fragt KEINEN Server mehr. Vorher entschied dessen Antwort, ob die Sperre
+  # faellt — ein Server-Ja statt eines Nachweises (S10), und den oeffnenden Wert
+  # kannte er ohnehin (S7). Der Unterschied ist von aussen unsichtbar: beide Wege
+  # enden in der offenen App. Faellt er still zurueck, sieht es niemand ausser
+  # dieser Spec.
   #
   # Wer die Spec anfasst, EIN Ding muss so bleiben: sie mountet den echten
   # LockScreen auf einer LEEREN Seite, die App bootet dabei nicht. Das ist keine
   # Kosmetik — gegen `page.goto('/')` schrieb die Startkette der App ~160 ms nach
-  # dem Aufraeumen wieder ein Konto (`createIdentity("")`), und genau an diesem
-  # Wettrennen war der Fall „kein lokales Konto" rot (gemessen in 1016).
+  # dem Aufraeumen wieder ein Konto (`createIdentity("")`), samt Konto-Anker. An
+  # diesem Wettrennen war seinerzeit der Fall „kein lokales Konto" rot (gemessen
+  # in 1016); heute haengen die Faelle daran, die einen BESTIMMTEN Speicher-
+  # Zustand brauchen (kein Anker, eigenes Geheimnis).
   #
-  # Gegenprobe vor dem Eintragen (jedes Mal wie erwartet): LockScreen auf
-  # `return null` ausgebaut -> alle 10 rot (die Spec misst wirklich die Komponente
-  # und nicht ihr eigenes Geruest); die Ursache zurueckgebaut (`page.goto('/')`
-  # statt der leeren Seite) -> genau der 1016er Fall wieder rot, mit der
-  # Original-Meldung „wrong_account".
+  # Gegenproben (jedes Mal wie erwartet): LockScreen auf `return null` ausgebaut
+  # -> alles rot (die Spec misst wirklich die Komponente und nicht ihr eigenes
+  # Geruest); Vergleich entschaerft, sodass jede Eingabe passt -> „das eigene
+  # Geheimnis oeffnet" rot; Sackgassen-Ausgang entfernt -> „liegt gar kein
+  # oeffnender Wert" rot; Wahrheits-Zeile bzw. Feld-Beschriftung wieder unbedingt
+  # -> je der zugehoerige Fall rot; ein `fetch` auf /eudi/recover zurueckgebaut
+  # -> „fragt keinen Server" rot.
   #
-  # Die drei Specs hier zusammen: ohne WebRTC ~28 s unter Gate-Bedingungen (CI=1),
-  # deterministisch — kein Retry noetig.
+  # Die drei Specs hier zusammen: ohne WebRTC ~16 s unter Gate-Bedingungen (CI=1),
+  # deterministisch — kein Retry noetig (26 Faelle, mit 1077 neu gemessen).
   tests/lock-screen.spec.ts
   # OBERFLAECHE — der Notfall-Weg aus beiden Sperren oben (1033, 0 App Modul.md
   # 0.27). Er ist reine Information: Nummern und Links aus den acht Kategorien,

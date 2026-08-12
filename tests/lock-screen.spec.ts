@@ -18,10 +18,13 @@ import path from 'node:path';
  *     stehen — auch nicht in aria-Label oder Platzhalter
  *   - beide Ansichten (Sperre + Wiederherstellung) und beide Faktoren
  *   - die Fehler-Texte werden wirklich AUSGELÖST, nicht nur der Ruhezustand
- *     abgelichtet: falsche PIN, gescheiterte Biometrie, und alle drei Ausgänge
- *     der Wiederherstellung. Ein Text, den kein Test auf den Schirm bringt, ist
- *     für die Deutsch-Suche unsichtbar — und ausgerechnet diese Meldungen liest
- *     der Ausgesperrte.
+ *     abgelichtet: falsche PIN, gescheiterte Biometrie, und beide Ausgänge der
+ *     Wiederherstellung. Ein Text, den kein Test auf den Schirm bringt, ist für
+ *     die Deutsch-Suche unsichtbar — und ausgerechnet diese Meldungen liest der
+ *     Ausgesperrte.
+ *   - die Wiederherstellung fragt KEINEN Server mehr (1077) und sperrt gegen den
+ *     Wert dieses Geräts auf — Beschriftung und Wahrheits-Zeile sagen, welcher
+ *     das ist
  *   - jedes Bedien-Element trägt einen Screenreader-Namen        → WCAG 4.1.2
  *   - Tap-Ziele mindestens 44×44 px                              → EAA
  *   - der Tabulator kommt in KEINER der drei Ansichten hinter die Sperre → R5,
@@ -41,15 +44,16 @@ const HOST = '#lock-host';
 
 /**
  * Leere Seite auf dem Vite-Origin: die Modul-Importe gehen an den echten
- * Dev-Server, aber die App bootet NICHT. Genau daran hing der Fall „kein lokales
- * Konto" (Aufgabe 1016): gegen `page.goto('/')` lief die Startkette der App mit,
- * und die legt ohne Konto still eines an (`App.tsx` → `createIdentity("")`,
- * Aufgabe 19). Gemessen: der Mount-Helfer räumte `aregoland_identity` weg, rund
- * 160 ms später schrieb die Startkette ein frisches hinein — beim Absenden fand
- * `recoverAppLockByEudiHash()` also doch ein Konto und antwortete `wrong_account`
- * statt `error`. Ein Aufräumen VOR dem Rendern kann das nicht halten, solange
- * nebenher eine App läuft, die schreibt; ohne App-Boot gibt es keinen Schreiber
- * mehr. Muster wie call-overlay-ui.spec.ts.
+ * Dev-Server, aber die App bootet NICHT. Der Grund ist ein zweiter Schreiber im
+ * selben Speicher (Aufgabe 1016): gegen `page.goto('/')` lief die Startkette der
+ * App mit, und die legt ohne Konto still eines an (`App.tsx` →
+ * `createIdentity("")`, Aufgabe 19) — samt Konto-Anker. Gemessen: der
+ * Mount-Helfer räumte `aregoland_identity` weg, rund 160 ms später schrieb die
+ * Startkette ein frisches hinein. Genau daran hängen die Fälle, die einen
+ * BESTIMMTEN Speicher-Zustand brauchen (kein Anker, eigenes Geheimnis): Ein
+ * Aufräumen VOR dem Rendern kann das nicht halten, solange nebenher eine App
+ * läuft, die schreibt; ohne App-Boot gibt es keinen Schreiber mehr. Muster wie
+ * call-overlay-ui.spec.ts.
  */
 const BLANK = '/e2e-lock-screen-blank';
 
@@ -71,22 +75,52 @@ const REACT_PREAMBLE = `
 /** Die leere Seite je Page nur einmal eintragen — `mount()` läuft mehrfach pro Test. */
 const blankRouted = new WeakSet<Page>();
 
-const de = JSON.parse(
-  fs.readFileSync(path.resolve(import.meta.dirname, '../src/i18n/locales/de.json'), 'utf8'),
-) as {
-  appLock: Record<string, string>;
-  settings: Record<string, string>;
-  lockEmergency: Record<string, string>;
-};
+function locale(code: string) {
+  return JSON.parse(
+    fs.readFileSync(path.resolve(import.meta.dirname, `../src/i18n/locales/${code}.json`), 'utf8'),
+  ) as {
+    appLock: Record<string, string>;
+    settings: Record<string, string>;
+    lockEmergency: Record<string, string>;
+  };
+}
+
+const de = locale('de');
+const en = locale('en');
+
+/** Muss zum `ANCHOR` des Mount-Helfers passen (dort gesetzt, hier eingetippt). */
+const ANCHOR = 'a'.repeat(64);
+
+/** Ein gültig geformtes Entsperr-Geheimnis (24 Zeichen aus dem Alphabet). */
+const SECRET = 'ABCD2345EFGH6789JKLM2345';
+
+/**
+ * Was in `en` wirklich auf dem Schirm steht. Fehlt ein Text dort noch — neue
+ * Texte entstehen bewusst nur auf Deutsch —, setzt der Bau-Schritt
+ * `locale-complete.ts` den deutschen Wortlaut ins englische Bündel. Genau das
+ * macht diese Hilfe nach: der Test misst dann den Rückstand statt daran zu
+ * scheitern, und er bleibt grün, sobald der Wartungs-Loop übersetzt.
+ */
+function enShown(section: 'appLock' | 'settings', key: string): string {
+  return en[section][key] ?? de[section][key];
+}
 
 /**
  * Die literalen Bruchstücke der deutschen appLock-Texte, ohne die
  * `{{…}}`-Platzhalter. Aus der Sprachdatei abgeleitet statt von Hand gelistet:
  * so deckt der Test auch Schlüssel ab, die erst später dazukommen.
+ *
+ * Nur Schlüssel, die es auch in `en.json` GIBT: neue Texte entstehen bewusst nur
+ * auf Deutsch, die 26 anderen Sprachen zieht der Wartungs-Loop nach, und bis
+ * dahin setzt der Bau-Schritt `locale-complete.ts` den deutschen Wortlaut ins
+ * englische Bündel. Dieser Rückstand ist gewollt — er ist NICHT der Fehler, um
+ * den es hier geht (fest im Code verdrahtetes Deutsch). Zählte man ihn mit,
+ * schlüge der Test bei jedem neuen Text an und man gewöhnte sich das Rot ab.
  */
 function germanFragments(): string[] {
   const found = new Set<string>();
-  for (const value of Object.values(de.appLock)) {
+  for (const [key, value] of Object.entries(de.appLock)) {
+    if (!(key in en.appLock)) continue;
     for (const piece of value.split(/{{\w+}}/)) {
       const fragment = piece.trim();
       // Kurze Reste („, ", ".") sind keine Wörter und träfen sonst überall.
@@ -98,7 +132,7 @@ function germanFragments(): string[] {
 
 async function mount(
   page: Page,
-  opts: { language: string; pin?: boolean; biometric?: boolean; identity?: boolean },
+  opts: { language: string; pin?: boolean; biometric?: boolean; secret?: string; anchor?: boolean },
 ): Promise<void> {
   if (!blankRouted.has(page)) {
     await page.route(`**${BLANK}`, (r) =>
@@ -140,16 +174,30 @@ async function shownText(page: Page): Promise<string> {
 }
 
 /** Vom Sperr-Bildschirm in die Wiederherstellungs-Ansicht wechseln. */
-async function openRecovery(page: Page): Promise<void> {
-  await page.locator(`${HOST} button`, { hasText: "I can't get in" }).click();
+async function openRecovery(page: Page, language: 'de' | 'en' = 'en'): Promise<void> {
+  const texts = language === 'de' ? de : en;
+  await page.locator(`${HOST} button`, { hasText: texts.appLock.lockedOut }).click();
   await page.waitForSelector(`${HOST} input`, { state: 'visible' });
 }
 
-/** Wiederherstellung öffnen, Nachweis eintragen und abschicken. */
-async function submitRecovery(page: Page, hash: string): Promise<void> {
-  await openRecovery(page);
-  await page.locator(`${HOST} input`).fill(hash);
-  await page.locator(`${HOST} button`, { hasText: 'Remove app lock' }).click();
+/** Wiederherstellung öffnen, Wert eintragen und abschicken. */
+async function submitRecovery(
+  page: Page,
+  value: string,
+  language: 'de' | 'en' = 'en',
+): Promise<void> {
+  const texts = language === 'de' ? de : en;
+  await openRecovery(page, language);
+  await page.locator(`${HOST} input`).fill(value);
+  await page.locator(`${HOST} button`, { hasText: texts.appLock.recoverySubmit }).click();
+}
+
+/** Ist die Sperre gefallen? Fragt den Mount-Helfer, nicht die Optik. */
+async function wasUnlocked(page: Page): Promise<boolean> {
+  return page.evaluate(async () => {
+    const m: typeof import('./lock-screen.mount') = await import('/tests/lock-screen.mount.ts');
+    return m.wasUnlocked();
+  });
 }
 
 /** Kein deutsches Bruchstück darf in der englischen Ansicht stehen bleiben. */
@@ -222,66 +270,28 @@ test.describe('Sperr-Bildschirm — Übersetzung', () => {
 
     const text = await shownText(page);
     expect(text).toContain('Reset app lock');
-    expect(text).toContain('EUDI proof');
     expect(text).toContain('Remove app lock');
     expect(text).toContain('Back to lock screen');
-    expect(await page.locator(`${HOST} input`).getAttribute('placeholder')).toBe('Enter EUDI hash…');
+    // Ein Gerät ohne eigenes Entsperr-Geheimnis verlangt (und benennt) noch den
+    // Konto-Anker — den Wert also, den auch der Server kennt.
+    expect(text).toContain(enShown('settings', 'accountLockedHashLabel'));
     expectNoGerman(text);
   });
 
-  test('„Wird geprüft" meldet sich auf Englisch, solange die Prüfung läuft', async ({ page }) => {
-    // Antwort anhalten, bis der Zwischenstand abgelesen ist — sonst ist der
-    // Knopf schon wieder zurückgesprungen, wenn der Test hinsieht.
-    let release = () => {};
-    const held = new Promise<void>((r) => { release = r; });
-    await page.route('**/eudi/recover', async (route) => {
-      await held;
-      await route.fulfill({ json: { found: false } });
-    });
+  test('der falsche Wert meldet sich, der richtige öffnet — auf Englisch', async ({ page }) => {
+    await mount(page, { language: 'en', pin: true });
 
-    await mount(page, { language: 'en', pin: true, identity: true });
-    await submitRecovery(page, 'irgendein-hash');
-
-    await expect(page.locator(`${HOST} button`, { hasText: 'Checking…' })).toBeVisible();
-    expectNoGerman(await shownText(page));
-    release();
-  });
-
-  test('die drei Ausgänge der Wiederherstellung melden sich auf Englisch', async ({ page }) => {
-    // 1. Nachweis nirgends registriert.
-    await page.route('**/eudi/recover', (route) => route.fulfill({ json: { found: false } }));
-    await mount(page, { language: 'en', pin: true, identity: true });
-    await submitRecovery(page, 'unbekannter-hash');
+    await submitRecovery(page, 'passt-nicht');
     await expect(page.locator(`${HOST} [role="alert"]`)).toHaveText(
-      'This proof is not registered. Please check your entry.',
+      enShown('settings', 'unlockMismatch'),
     );
+    expect(await wasUnlocked(page)).toBe(false);
     expectNoGerman(await shownText(page));
 
-    // 2. Nachweis gehört zu einem fremden Konto.
-    await page.unroute('**/eudi/recover');
-    await page.route('**/eudi/recover', (route) =>
-      route.fulfill({ json: { found: true, device_id: 'fremdes-geraet', linked_identities: [] } }),
-    );
-    await mount(page, { language: 'en', pin: true, identity: true });
-    await submitRecovery(page, 'fremder-hash');
-    await expect(page.locator(`${HOST} [role="alert"]`)).toHaveText(
-      'This proof belongs to a different account.',
-    );
-    expectNoGerman(await shownText(page));
-
-    // 3. Kein lokales Konto → die Wiederherstellung steigt hart aus.
-    //
-    // Die Antwort-Attrappe aus Fall 2 bleibt bewusst stehen: der Server sagt hier
-    // also weiter „Nachweis gehört zu Gerät X". Dass trotzdem `error` erwartet
-    // wird, ist genau der Punkt — ohne lokales Konto steigt
-    // `recoverAppLockByEudiHash()` aus, BEVOR es überhaupt vergleicht. Wer die
-    // Attrappe hier entfernt, macht den Fall wertlos: die Anfrage liefe dann ins
-    // Leere, der `catch` würde ebenfalls `error` melden, und der Test wäre grün,
-    // ohne den Zweig „kein Konto" je berührt zu haben.
-    await mount(page, { language: 'en', pin: true, identity: false });
-    await submitRecovery(page, 'egal-welcher-hash');
-    await expect(page.locator(`${HOST} [role="alert"]`)).toHaveText('Recovery failed. Please try again.');
-    expectNoGerman(await shownText(page));
+    // Derselbe Bildschirm, jetzt mit dem richtigen Wert.
+    await page.locator(`${HOST} input`).fill(ANCHOR);
+    await page.locator(`${HOST} button`, { hasText: en.appLock.recoverySubmit }).click();
+    await expect.poll(() => wasUnlocked(page)).toBe(true);
   });
 
   test('Biometrie-Knopf und sein Fehler sprechen Englisch', async ({ page }) => {
@@ -293,6 +303,106 @@ test.describe('Sperr-Bildschirm — Übersetzung', () => {
     expect(text).toContain('or enter PIN');
     await expect(page.locator(`${HOST} [role="alert"]`)).toHaveText('Biometrics could not be confirmed.');
     expectNoGerman(await shownText(page));
+  });
+});
+
+/**
+ * Die Wiederherstellung sperrt LOKAL auf (Aufgabe 1077).
+ *
+ * Warum es diese Fälle gibt: Bis 1077 ging der eingetippte Wert an den Server
+ * (`POST /eudi/recover`), und dessen ANTWORT entschied, ob die Sperre fällt.
+ * Damit hing die letzte Tür der App an einem Server-Ja statt an einem Nachweis —
+ * eine erfundene `found:true`-Antwort machte sie auf (S10), und den öffnenden
+ * Wert kannte der Server ohnehin (S7). Von außen ist dieser Unterschied
+ * UNSICHTBAR: beide Wege enden in der offenen App. Fällt die Trennung still
+ * zurück, sieht es niemand — außer hier.
+ *
+ * Läuft auf Deutsch: geprüft wird Verhalten, nicht Übersetzung, und die Texte um
+ * das Entsperr-Geheimnis herum gibt es (wie überall) zuerst nur auf Deutsch.
+ */
+test.describe('Sperr-Bildschirm — lokal aufsperren', () => {
+  test('fragt keinen Server — auch nicht bei falscher Eingabe', async ({ page }) => {
+    const calls: string[] = [];
+    // Zusehen statt abfangen: `page.route` müsste jeden Modul-Abruf des
+    // Dev-Servers durchreichen. Breit gefasst — nicht nur der frühere Pfad,
+    // sondern jeder Konto-Ausgang: ein Rückfall über einen anders benannten
+    // Endpunkt wäre derselbe Fehler.
+    page.on('request', (req) => {
+      if (/^\/(eudi|identity|whoami|account)\b/.test(new URL(req.url()).pathname)) {
+        calls.push(req.url());
+      }
+    });
+
+    await mount(page, { language: 'de', pin: true });
+    await submitRecovery(page, 'passt-nicht', 'de');
+    await expect(page.locator(`${HOST} [role="alert"]`)).toHaveText(de.settings.unlockMismatch);
+
+    await page.locator(`${HOST} input`).fill(ANCHOR);
+    await page.locator(`${HOST} button`, { hasText: de.appLock.recoverySubmit }).click();
+    await expect.poll(() => wasUnlocked(page)).toBe(true);
+
+    expect(calls, `Die Sperre hat den Server gefragt: ${calls.join(' | ')}`).toEqual([]);
+  });
+
+  test('das eigene Geheimnis öffnet, der Konto-Anker nicht mehr', async ({ page }) => {
+    // Der Kern der Trennung: sobald ein eigenes Geheimnis da ist, macht der Wert,
+    // den der Server kennt, hier nichts mehr auf.
+    await mount(page, { language: 'de', pin: true, secret: SECRET });
+
+    await submitRecovery(page, ANCHOR, 'de');
+    await expect(page.locator(`${HOST} [role="alert"]`)).toHaveText(de.settings.unlockMismatch);
+    expect(await wasUnlocked(page)).toBe(false);
+
+    await page.locator(`${HOST} input`).fill(SECRET);
+    await page.locator(`${HOST} button`, { hasText: de.appLock.recoverySubmit }).click();
+    await expect.poll(() => wasUnlocked(page)).toBe(true);
+  });
+
+  test('ohne eigenes Geheimnis öffnet der Konto-Anker weiter (Übergang)', async ({ page }) => {
+    // Harte Bedingung aus 1061a: durch das Update darf sich niemand aussperren.
+    await mount(page, { language: 'de', pin: true });
+
+    await submitRecovery(page, ANCHOR, 'de');
+    await expect.poll(() => wasUnlocked(page)).toBe(true);
+  });
+
+  test('das Feld benennt den Wert, der wirklich verlangt wird', async ({ page }) => {
+    // Sonst tippt der Mensch brav den falschen ab — und am Sperr-Bildschirm hat
+    // er keinen zweiten Weg.
+    await mount(page, { language: 'de', pin: true });
+    await openRecovery(page, 'de');
+    await expect(page.locator(`${HOST} label[for="app-lock-recovery-input"]`)).toHaveText(de.settings.accountLockedHashLabel);
+
+    await mount(page, { language: 'de', pin: true, secret: SECRET });
+    await openRecovery(page, 'de');
+    await expect(page.locator(`${HOST} label[for="app-lock-recovery-input"]`)).toHaveText(de.settings.unlockSecretLabel);
+  });
+
+  test('sagt die Wahrheit über sich selbst', async ({ page }) => {
+    // Der starke Satz („wir können hier nicht aufsperren") darf nur dort stehen,
+    // wo er stimmt. Auf einem Gerät am Konto-Anker kennt der Server den
+    // öffnenden Wert — dort steht die ehrliche Fassung (S7).
+    await mount(page, { language: 'de', pin: true, secret: SECRET });
+    await openRecovery(page, 'de');
+    let text = await shownText(page);
+    expect(text).toContain(de.settings.unlockTruthOwn);
+    expect(text).not.toContain(de.settings.unlockTruthLegacy);
+
+    await mount(page, { language: 'de', pin: true });
+    await openRecovery(page, 'de');
+    text = await shownText(page);
+    expect(text).toContain(de.settings.unlockTruthLegacy);
+    expect(text).not.toContain(de.settings.unlockTruthOwn);
+  });
+
+  test('liegt gar kein öffnender Wert, sagt der Bildschirm das', async ({ page }) => {
+    // Sackgasse statt Endlosschleife: „stimmt nicht, versuch's nochmal" wäre hier
+    // eine Lüge — es KANN keine Eingabe passen.
+    await mount(page, { language: 'de', pin: true, anchor: false });
+
+    await submitRecovery(page, ANCHOR, 'de');
+    await expect(page.locator(`${HOST} [role="alert"]`)).toHaveText(de.settings.accountLockedNoHash);
+    expect(await wasUnlocked(page)).toBe(false);
   });
 });
 
@@ -363,7 +473,7 @@ test.describe('Sperr-Bildschirm — EAA', () => {
  * Gemessen wird gegen echte Köder: zwei Knöpfe im DOM, einer VOR und einer HINTER
  * dem Overlay. Ohne die Falle fängt der eine den Tabulator vorwärts, der andere
  * rückwärts ein. Geprüft in allen drei Ansichten — Ziffern-Pad,
- * EUDI-Wiederherstellung und Notfall-Hilfe —, denn alle drei decken die ganze App
+ * Wiederherstellung und Notfall-Hilfe —, denn alle drei decken die ganze App
  * zu. Schwester-Prüfung am `AccountLockedModal`: `last-contact-eudi.spec.ts`.
  */
 const BEHIND_BEFORE = 'e2e-behind-before';
@@ -449,7 +559,7 @@ test.describe('Sperr-Bildschirm — Fokus-Falle', () => {
     await expectTabStaysInside(page, 'des Ziffern-Pads');
   });
 
-  test('EUDI-Wiederherstellung: der Tabulator kommt nicht hinter die Sperre', async ({ page }) => {
+  test('Wiederherstellung: der Tabulator kommt nicht hinter die Sperre', async ({ page }) => {
     await mount(page, { language: 'de', pin: true });
     await putButtonsBehind(page);
     await page.getByRole('button', { name: de.appLock.lockedOut }).click();

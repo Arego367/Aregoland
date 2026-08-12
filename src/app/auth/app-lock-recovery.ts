@@ -1,68 +1,70 @@
 /**
- * App-Sperre-Wiederherstellung (Aufgabe 316b).
+ * App-Sperre-Wiederherstellung (Aufgabe 316b; seit 1077 rein lokal).
  *
  * Wer seine PIN vergisst und keine (funktionierende) Biometrie hat, sperrt sich
- * sonst dauerhaft aus dem `LockScreen` aus — bisher gab es keinen Weg zurück.
- * Dieser Pfad erlaubt dem Konto-Inhaber, die Sperre auf SEINEM Gerät aufzuheben,
- * indem er seinen EUDI-Nachweis erbringt.
+ * sonst dauerhaft aus dem `LockScreen` aus. Dieser Pfad erlaubt dem Konto-
+ * Inhaber, die Sperre auf SEINEM Gerät aufzuheben, indem er den Wert eingibt,
+ * gegen den dieses Gerät aufsperrt (`auth/unlock-secret.ts`).
  *
- * Die App-Sperre ist eine reine Geräte-Hürde (kein Identitäts-Faktor), deshalb
- * genügt als Wiederherstellung ein Eigentümer-Nachweis für das Konto dieses
- * Geräts. Heute ist das der EUDI-Hash (derselbe Nachweis wie bei der Konto-
- * Wiederherstellung im Willkommens-Flow / `recoverByEudiHash`).
+ * DAS LOCH, DAS DAS HIER SCHLIESST: Bis hierher ging der eingetippte Wert an den
+ * SERVER (`POST /eudi/recover`), und dessen ANTWORT entschied, ob die Sperre
+ * fällt (`res.found` + Konto-Zugehörigkeit). Damit hing die Tür an einem
+ * Server-Ja statt an einem Nachweis: eine gefälschte `found:true`-Antwort machte
+ * sie auf (S10 — keine Antwort ist ein Nein, aber eine erfundene ist kein Ja).
+ * Den öffnenden Wert kannte der Server ohnehin, er liegt bei ihm im Klartext
+ * (`user_auth.eudi_hash`) — der Satz „auch der Server kann die Sperre nicht
+ * aufheben" war schlicht falsch (S7). Diese Stelle war die fünfte und schlechteste
+ * Entsperr-Stelle; die vier anderen verglichen wenigstens schon lokal.
  *
- * EUDI-ONLY (bewusste Produktentscheidung, Aufgabe 316o): Der eigene EUDI-
- * Nachweis ist der EINZIGE Weg zurück — bewusst keine Hintertür: kein Dritter,
- * kein Kontakt-Code, keine Verwalter-Freigabe, keine E-Mail/SMS. Nur der eigene
- * Nachweis öffnet die Sperre, niemand sonst kann reinlassen. Preis: Wer seinen
- * EUDI-Nachweis verliert, hat keinen Umweg (auch wir nicht).
+ * Jetzt läuft der Vergleich über `verifyUnlockInput()` — dieselbe EINE Prüfung
+ * wie überall sonst (1061). Es geht nichts hinaus, und es gibt keine Antwort
+ * mehr, die jemand fälschen könnte.
+ *
+ * ÜBERGANG — niemand sperrt sich aus: Ein Gerät, auf dem noch nie ein
+ * Entsperr-Geheimnis angelegt wurde, öffnet weiter mit dem Konto-Anker
+ * (`eudi_hash`). Das steckt in `verifyUnlockInput` und gilt hier wie überall.
+ * Solange es so ist, kennt der Server den öffnenden Wert — der Sperrbildschirm
+ * sagt dann auch genau das (`settings.unlockTruthLegacy`).
+ *
+ * KEIN UMWEG (bewusste Produktentscheidung, Aufgabe 316o): Der eigene Wert ist
+ * der EINZIGE Weg zurück — kein Dritter, kein Kontakt-Code, keine Verwalter-
+ * Freigabe, keine E-Mail/SMS. Niemand sonst kann reinlassen. Preis: Wer ihn
+ * verliert, hat keinen Umweg (auch wir nicht — und das stimmt jetzt).
  *
  * METHODE ISOLIERT: Der `LockScreen` ruft nur `recoverAppLock*()` auf. Der
- * einzige geplante Tausch ist das echte EUDI-Wallet, das den heutigen EUDI-Hash
- * 1:1 ersetzt — dann ändert sich allein diese Datei, nicht die UI-Mechanik.
+ * einzige geplante Tausch ist das echte EUDI-Wallet, das den heutigen
+ * Übergangs-Anker ablöst — dann ändert sich allein diese Datei, nicht die
+ * UI-Mechanik.
  */
 
-import { loadIdentity, recoverByEudiHash } from "./identity";
+import { getEudiHash } from "./identity";
+import { isUnlockOnLegacyAnchor, verifyUnlockInput } from "./unlock-secret";
 import { resetAppLock } from "./app-lock";
 
-export type AppLockRecoveryResult =
-  | "ok"
-  | "not_found"
-  | "wrong_account"
-  | "error";
+export type AppLockRecoveryResult = "ok" | "mismatch" | "no_value";
 
 /**
- * Versucht, die App-Sperre über den EUDI-Nachweis aufzuheben.
+ * Hebt die App-Sperre auf, wenn der eingetippte Wert stimmt. Läuft synchron —
+ * es gibt nichts mehr zu warten, der Vergleich ist eine lokale Prüfung.
  *
- *  - `ok`            — Nachweis gehört zum Konto dieses Geräts, Sperre entfernt.
- *  - `not_found`     — Hash ist nirgends registriert.
- *  - `wrong_account` — Hash gehört zu einem anderen Konto (kein gültiger
- *                      Eigentümer-Nachweis für diese Sperre).
- *  - `error`         — leere Eingabe, kein lokales Konto oder Server-Fehler.
+ *  - `ok`       — Wert stimmt, PIN + Biometrie sind entfernt.
+ *  - `mismatch` — Wert stimmt nicht.
+ *  - `no_value` — auf diesem Gerät liegt gar kein öffnender Wert: weder ein
+ *                 eigenes Entsperr-Geheimnis noch ein Konto-Anker für den
+ *                 Übergang. Ohne diesen eigenen Ausgang liefe der Mensch endlos
+ *                 gegen „stimmt nicht", obwohl keine Eingabe je passen kann.
+ *
+ * Die früheren Ausgänge `not_found` und `wrong_account` sind mit dem Server-
+ * Rundlauf weggefallen: Es gibt keine Registry mehr, in der ein Wert fehlen oder
+ * zu einem fremden Konto gehören könnte — verglichen wird gegen den Wert DIESES
+ * Geräts. Der frühere `error` (Netz-Fehler, kein lokales Konto) hat ebenfalls
+ * keinen Gegenstand mehr: es gibt kein Netz im Weg, und ohne Konto ist die Frage
+ * nicht mehr „gehört der Nachweis hierher", sondern nur noch „liegt hier ein
+ * öffnender Wert" — genau das ist `no_value`.
  */
-export async function recoverAppLockByEudiHash(
-  hash: string,
-): Promise<AppLockRecoveryResult> {
-  const normalized = hash.trim();
-  if (!normalized) return "error";
-
-  const me = loadIdentity();
-  if (!me) return "error";
-
-  let res;
-  try {
-    res = await recoverByEudiHash(normalized);
-  } catch {
-    return "error";
-  }
-  if (!res.found) return "not_found";
-
-  // Der Nachweis muss zum Konto DIESES Geräts gehören — sonst könnte ein
-  // beliebiger gültiger Hash eine fremde Geräte-Sperre aufheben.
-  const matchesAccount =
-    res.existing.deviceId === me.deviceId ||
-    res.existing.linkedIdentities.some((d) => d.deviceId === me.deviceId);
-  if (!matchesAccount) return "wrong_account";
+export function recoverAppLockByUnlockSecret(input: string): AppLockRecoveryResult {
+  if (isUnlockOnLegacyAnchor() && !getEudiHash()) return "no_value";
+  if (!verifyUnlockInput(input)) return "mismatch";
 
   resetAppLock();
   return "ok";

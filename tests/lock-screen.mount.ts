@@ -19,9 +19,22 @@ import i18n from '@/i18n/i18n';
 
 const LOCK_KEY = 'aregoland_app_lock';
 const IDENTITY_KEY = 'aregoland_identity';
+const SECRET_KEY = 'aregoland_unlock_secret';
+const EUDI_KEY = 'aregoland_eudi_hash';
 const HOST_ID = 'lock-host';
 
-const TEST_DEVICE_ID = 'test-device';
+/** So sieht ein Konto-Anker aus: 64 Zeichen hex. Der Server kennt genau diesen Wert. */
+export const ANCHOR = 'a'.repeat(64);
+
+/**
+ * Wurde die Sperre aufgehoben? Der einzige Weg dahin ist `onUnlock()` — daran
+ * hängt die Zusicherung, dass der richtige Wert wirklich öffnet und der falsche
+ * eben nicht. Wird bei jedem Mount zurückgesetzt.
+ */
+let unlocked = false;
+export function wasUnlocked(): boolean {
+  return unlocked;
+}
 
 export interface MountOptions {
   /** Sprache, in der der Sperr-Bildschirm gerendert wird ('de' | 'en'). */
@@ -31,10 +44,17 @@ export interface MountOptions {
   /** Biometrie-Faktor aktiv → Biometrie-Knopf + Auto-Versuch beim Mount. */
   biometric?: boolean;
   /**
-   * Lokales Konto anlegen. Ohne Konto steigt `recoverAppLockByEudiHash()` sofort
-   * mit `error` aus — genau so wird der `recoveryError`-Text erreichbar.
+   * Eigenes Entsperr-Geheimnis hinterlegen. Liegt eins, ist der Übergang vorbei:
+   * der Konto-Anker sperrt nicht mehr auf, und Feld-Beschriftung wie
+   * Wahrheits-Zeile wechseln. Vorgabe: keins (Bestandsgerät).
    */
-  identity?: boolean;
+  secret?: string;
+  /**
+   * Konto-Anker hinterlegen — der Übergangs-Öffner für ein Gerät ohne eigenes
+   * Geheimnis. Vorgabe: ja. `false` erzeugt den Sackgassen-Fall `no_value`:
+   * hier liegt gar kein Wert, der diese Sperre öffnet.
+   */
+  anchor?: boolean;
 }
 
 /**
@@ -54,15 +74,17 @@ export async function mountLockScreen(opts: MountOptions): Promise<void> {
 
   // Trägt nur, weil die App auf der leeren Seite nicht bootet (siehe `BLANK` in
   // lock-screen.spec.ts): sonst legte ihre Startkette hier gleich wieder ein
-  // Konto an. Weg muss der Schlüssel trotzdem — die vorigen Mounts derselben
-  // Seite haben ihn womöglich gesetzt.
+  // Konto an und schriebe in denselben Speicher. Weg muss der Schlüssel trotzdem
+  // — die vorigen Mounts derselben Seite haben ihn womöglich gesetzt.
   localStorage.removeItem(IDENTITY_KEY);
-  if (opts.identity) {
-    localStorage.setItem(
-      IDENTITY_KEY,
-      JSON.stringify({ deviceId: TEST_DEVICE_ID, displayName: 'Testmensch', linkedIdentities: [] }),
-    );
-  }
+
+  // Womit dieses Gerät aufsperrt (1077). Beide Schlüssel werden bei JEDEM Mount
+  // gesetzt oder geräumt: mehrere Mounts teilen sich eine Seite, ein Rest aus dem
+  // vorigen Fall würde sonst den nächsten still öffnen.
+  if (opts.secret) localStorage.setItem(SECRET_KEY, opts.secret);
+  else localStorage.removeItem(SECRET_KEY);
+  if (opts.anchor === false) localStorage.removeItem(EUDI_KEY);
+  else localStorage.setItem(EUDI_KEY, ANCHOR);
 
   // Ohne echten Authenticator kann `navigator.credentials.get()` bis zum
   // 60-s-Timeout des Aufrufs hängen. Die Attrappe lässt den Biometrie-Versuch
@@ -84,6 +106,9 @@ export async function mountLockScreen(opts: MountOptions): Promise<void> {
   host.id = HOST_ID;
   document.body.appendChild(host);
 
-  createRoot(host).render(React.createElement(LockScreen, { onUnlock: () => {} }));
+  unlocked = false;
+  createRoot(host).render(
+    React.createElement(LockScreen, { onUnlock: () => { unlocked = true; } }),
+  );
   await new Promise((r) => setTimeout(r, 250));
 }
