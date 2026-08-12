@@ -53,6 +53,7 @@ import {
   type SpaceWakePref,
 } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
+import { isSpaceDead } from '@/app/lib/space-death';
 
 /**
  * Wie viele Mitglieder ein einzelnes Haus-Ereignis höchstens weckt.
@@ -192,6 +193,10 @@ export function wakeSpaceMembers(
   targets: SpaceWakeTargets,
 ): void {
   if (!identity?.deviceId || !space?.id) return;
+  // 1097: Ein totes Haus weckt niemanden mehr. Der Weck-Ruf läuft NICHT über
+  // `sendSpaceSync` (er geht inhaltsfrei über den Push-Weg) und braucht darum
+  // seine eigene Sperre.
+  if (isSpaceDead(space.id)) return;
   let key: ReturnType<typeof getSigningKey>;
   try {
     key = getSigningKey(identity as Parameters<typeof getSigningKey>[0]);

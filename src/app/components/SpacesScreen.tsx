@@ -276,6 +276,10 @@ import {
 // 925: Signatur der Rechte-Matrix — jede Änderung an den eigenen Rollen (und
 // ihren Häkchen) wird unterschrieben, sonst nimmt sie kein anderes Gerät an.
 import { signSpaceRoleMatrix, roleMatrixIsCurrent } from "@/app/lib/space-role-matrix-signature";
+// 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
+// schaltet daraufhin alles ab (Card 6.87).
+import { createSpaceDeath, recordSpaceDeath, isSpaceDead, SPACE_DIED_EVENT } from "@/app/lib/space-death";
+import { broadcastSpaceDeath } from "@/app/lib/space-death-sync";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
 import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
@@ -1938,6 +1942,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleJoinSpaceCall = useCallback(async (mediaType: CallMediaType) => {
     if (!selectedSpace || !identity || !callsAllowed) return;
+    // 1097: In einem toten Haus wird nicht mehr telefoniert.
+    if (isSpaceDead(selectedSpace.id)) return;
     const mgr = spaceCallManagerRef.current;
     if (!mgr || mgr.getState() !== "idle") return;
     // Kinderschutz-Gate: max-Teilnehmer client-seitig pruefen, damit der Join
@@ -1995,7 +2001,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setView("detail");
       setActiveTab((deepLink.tab ?? "overview") as typeof activeTab);
       // Auto-Call starten (z.B. bei Promote von 1:1 → Gruppen-Call)
-      if (deepLink.autoCall && identity) {
+      // 1097: Auch der Auto-Anruf aus einem Deep-Link (z.B. 1:1 → Gruppen-Call)
+      // greift in einem toten Haus nicht mehr.
+      if (deepLink.autoCall && identity && !isSpaceDead(target.id)) {
         const mediaType = deepLink.autoCall;
         setTimeout(() => {
           const mgr = spaceCallManagerRef.current;
@@ -2098,6 +2106,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const payload = JSON.parse(json);
       if (payload.type !== "space-invite") return false;
       if (payload.exp && payload.exp < Date.now()) { setInviteScanError("Einladung abgelaufen"); return false; }
+      // 1097: Eine Einladung in ein geschlossenes Haus führt nirgendwo mehr hin —
+      // und legt es hier vor allem nicht neu an. Alte QR-Codes und Links
+      // überleben das Schließen, dieser Riegel muss also hier stehen.
+      if (isSpaceDead(payload.spaceId)) { setInviteScanError(t('spaces.deadTitle')); return false; }
       const existing = spaces.find(s => s.id === payload.spaceId);
       if (existing) {
         setSelectedSpace(existing);
@@ -2244,6 +2256,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (typeof parsed.founderName === 'string' && parsed.founderName) data.founderName = parsed.founderName;
         } catch { /* Blob unlesbar (abweichender Code) → Klartext-Werte behalten */ }
       }
+      // 1097: Kurzcode in ein geschlossenes Haus — wie beim QR-Beitritt: kein
+      // Beitritt, kein Neuanlegen. Der Code kann das Schließen überlebt haben.
+      if (isSpaceDead(data.spaceId)) { setInviteScanError(t('spaces.deadTitle')); return false; }
       // Bereits Mitglied?
       const existing = spaces.find(s => s.id === data.spaceId);
       if (existing) {
@@ -2996,6 +3011,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // separat über SpaceVersionStore.set gesetzt wird — sonst löst jeder Sync-
   // Empfang einen irreführenden Probe mit Phantom-Zwischenversion aus.
   const persistSpace = (updated: Space) => {
+    // 1097: In einem toten Haus wird nichts mehr geändert. Der Riegel steht am
+    // EINEN Schreib-Weg, durch den jede Haus-Änderung läuft (Beiträge, Kanäle,
+    // Räume, Rollen, Einstellungen, Mitglieder) — statt an hundert Handlern.
+    // Was schon da ist, bleibt lesbar stehen; es kommt nur nichts mehr dazu.
+    if (isSpaceDead(updated.id)) return;
     const list = spaces.map(s => s.id === updated.id ? updated : s);
     setSpaces(list);
     saveSpaces(list);
@@ -4039,13 +4059,52 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   };
 
-  const handleDeleteSpace = (id: string) => {
+  /**
+   * 1097: Der Gründer schließt sein Haus — es stirbt bei ALLEN.
+   *
+   * Reihenfolge und ihr Grund:
+   *  1. Unterschreiben. Scheitert das, wird NICHT gelöscht (Toast) — genau wie
+   *     bei der manuellen Gründer-Übergabe. Ein Tod, der nur auf diesem Gerät
+   *     gilt, ist der Zustand, den dieses Deckblatt abschafft.
+   *  2. Lokal ins Toten-Buch. Ab dieser Zeile greifen alle Sperren; das Haus
+   *     sendet und empfängt nichts mehr.
+   *  3. Verteilen (mit der Mitgliederliste von VOR dem Aufräumen — danach ist
+   *     sie weg). Best-effort: wer offline ist, erfährt es über ein anderes
+   *     Mitglied oder über die Antwort auf sein nächstes Paket.
+   *  4. Verzeichnis-Eintrag abmelden (wie bisher) und lokal aufräumen.
+   */
+  const handleDeleteSpace = async (id: string) => {
     if (id === AREGOLAND_OFFICIAL_ID) return; // Official Space nicht löschbar
     const space = spaces.find(s => s.id === id);
-    if (space?.visibility === "public" && identity) {
+    // Nur der Gründer schließt. Die Oberfläche zeigt den Knopf ohnehin nur ihm;
+    // der Riegel steht hier trotzdem, weil das Schließen unwiderruflich ist.
+    if (!space || !identity || space.founderId !== identity.deviceId) return;
+    const death = await createSpaceDeath({ spaceId: id, allowTouch: true });
+    if (!death) { onShowToast?.(t('spaces.deleteSignFailed'), "warning"); return; }
+    recordSpaceDeath(death);
+    void broadcastSpaceDeath({ death, members: space.members, myDeviceId: identity.deviceId });
+    if (space.visibility === "public") {
       unregisterPublicSpace(id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).catch(() => {});
     }
-    const updated = spaces.filter(s => s.id !== id);
+    purgeSpaceLocally(id);
+  };
+
+  /**
+   * 1097: Den lokalen Bestand eines Hauses wegräumen — ohne jede Wirkung nach
+   * außen. Zwei Verwender: der Gründer nach dem Schließen (oben) und ein
+   * MITGLIED, das ein totes Haus aus seiner Liste nimmt. Denn was auf einem
+   * Gerät liegt, bleibt liegen, bis sein Besitzer es selbst löscht (P11) — wir
+   * räumen kein fremdes Gerät auf, und genau darum braucht es hier einen Knopf.
+   */
+  const purgeSpaceLocally = (id: string) => {
+    if (id === AREGOLAND_OFFICIAL_ID) return;
+    // FRISCH aus dem Speicher, nicht aus dem Render-Stand: zwischen dem
+    // Unterschreiben (auf einem Fingerabdruck-Konto wartet dort ein Touch) und
+    // hier kann ein eingehender Sync die Liste verändert haben. Der Render-Stand
+    // wäre dann veraltet und schriebe die Änderung beim Speichern weg. Dieselbe
+    // Ableitung wie im `subscribeSpacesChanged`-Abo oben.
+    const fresh = applyOrder([AREGOLAND_OFFICIAL_SPACE, ...loadSpaces().filter(s => s.id !== AREGOLAND_OFFICIAL_ID)]);
+    const updated = fresh.filter(s => s.id !== id);
     setSpaces(updated);
     saveSpaces(updated);
     setView("list");
@@ -4094,6 +4153,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const connectToChannel = useCallback((channel: SpaceChannel) => {
     if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+    // 1097: In einem toten Haus wird nicht mehr geredet. Wir betreten den
+    // Chat-Raum gar nicht erst — damit kann weder etwas hinaus (der Sende-Weg
+    // braucht die offene Verbindung) noch etwas herein. Der Verlauf bleibt
+    // lesbar, er liegt lokal.
+    if (isSpaceDead(channel.spaceId)) return;
     // 870: Der Stück-Verkehr gehört zur Verbindung — alte Übertragungen enden
     // mit ihr. Was schon abgelegt ist, bleibt liegen und wird beim nächsten
     // Anlauf fortgesetzt.
@@ -4844,6 +4908,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const connectSpaceMeta = useCallback((spaceId: string) => {
     if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
+    // 1097: Ein totes Haus gleicht sich mit niemandem mehr ab — weder Versionen
+    // noch Stände. Der Meta-Raum wird gar nicht erst betreten.
+    if (isSpaceDead(spaceId)) return;
 
     const roomId = `space-meta:${spaceId}`;
     const ws = new WebSocket(signalingWsUrl());
@@ -4930,6 +4997,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
     };
   }, []);
+
+  // 1097: Die Todesnachricht kann eintreffen, WÄHREND das Haus offen ist und ein
+  // Chat-Raum oder ein Anruf läuft. Die Sperren verhindern dann nur, dass etwas
+  // Neues beginnt — die schon offenen Verbindungen müssen aktiv fallen, sonst
+  // liefe das Gespräch im geschlossenen Haus einfach weiter. Der Sonderfall ist
+  // klein, aber genau der, den Aras beschrieben hat („nicht einfach weiter
+  // machen lassen").
+  useEffect(() => {
+    const onDied = (ev: Event) => {
+      const spaceId = (ev as CustomEvent<{ spaceId?: string }>).detail?.spaceId;
+      if (!spaceId || selectedSpace?.id !== spaceId) return;
+      if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+      if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
+      spaceCallManagerRef.current?.leave();
+      setOpenChannel(null);
+    };
+    window.addEventListener(SPACE_DIED_EVENT, onDied);
+    return () => window.removeEventListener(SPACE_DIED_EVENT, onDied);
+  }, [selectedSpace?.id]);
 
   // Space-Meta WebSocket verbinden wenn ein Space geöffnet wird
   useEffect(() => {
@@ -5062,6 +5148,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, [view, selectedSpace?.id, activeTab, openChannel?.id]);
 
   const handleOpenChannel = (channel: SpaceChannel) => {
+    // 1097: Der Kanal eines toten Hauses geht gar nicht mehr auf — auch nicht
+    // über einen Deep-Link, der an der gesperrten Kanal-Liste vorbeiführt.
+    if (isSpaceDead(channel.spaceId)) return;
     setOpenChannel(channel);
     const opened = loadSpaceChatMessages(channel.id);
     setChatMessages(opened);
@@ -5126,6 +5215,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   const sendSpaceChatMsg = async (msg: SpaceChatMessage) => {
+    // 1097: Zweiter Riegel neben dem nie geöffneten Chat-Raum — ein toter Raum
+    // schickt nichts, auch nicht aus einem noch offenen Fenster heraus.
+    if (selectedSpace && isSpaceDead(selectedSpace.id)) return;
     // 1175a: vor dem Senden signieren — WebAuthn-Identitäten und Identitäten
     // ohne Public-Key passieren die Helper-Funktion unverändert (legacy-Pfad).
     let signed = msg;
@@ -5808,6 +5900,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <h3 className={`text-base font-bold truncate flex items-center gap-1.5 ${inkClass ?? ""}`}>
               {space.name}
               {!isOfficial && (() => {
+                // 1097: Ein geschlossenes Haus ist in der Liste sofort als
+                // solches zu erkennen — sonst tippt man es an und wundert sich,
+                // warum nichts mehr geht. Der Tod steht vor dem Abo-Stand.
+                if (isSpaceDead(space.id)) {
+                  return <Lock size={12} className={`shrink-0 ${inkMutedClass ?? "text-fg-muted"}`} aria-hidden="true" />;
+                }
                 const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
                 if (ps === "suspended" || ps === "deleted_pending") {
                   return <Lock size={12} className="text-danger shrink-0"  aria-hidden="true" />;
@@ -5820,6 +5918,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </h3>
             {space.description && <p className={`text-xs mt-0.5 line-clamp-1 ${inkMutedClass ?? "text-fg-muted"}`}>{space.description}</p>}
             {!isOfficial && (() => {
+              if (isSpaceDead(space.id)) {
+                return <p className={`text-[10px] mt-0.5 ${inkMutedClass ?? "text-fg-muted"}`}>{t('spaces.deadListLabel')}</p>;
+              }
               const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
               if (ps === "suspended" || ps === "deleted_pending") {
                 return <p className="text-[10px] text-danger mt-0.5">{t('spaces.roomSubListSuspended')}</p>;
@@ -6923,6 +7024,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const myDetailRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role ?? "guest";
     const spacePayMemberBlocked = myDetailRole !== "founder"
       && (spacePayStatusEff === "suspended" || spacePayStatusEff === "deleted_pending");
+    // 1097: Der Gründer hat dieses Haus geschlossen — es ist tot. Kein Tab-Inhalt
+    // mehr, für NIEMANDEN (auch nicht für einen Erben oder Admin): kein Chat,
+    // kein Anruf, keine Beiträge, keine Mitglieder-Verwaltung. Stehen bleibt nur
+    // die Todes-Anzeige mit dem Knopf, das Haus aus der eigenen Liste zu nehmen.
+    const spaceDead = isSpaceDead(selectedSpace.id);
+    const spaceContentBlocked = spacePayMemberBlocked || spaceDead;
     return (
       <>
       {/* Aufgabe 1173a: Hinweis-Banner direkt nach Raum-Erstellung mit Erbfolge-Empfehlung. */}
@@ -7318,7 +7425,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </h1>
                   </div>
                 }
-                callActions={callsAllowed && spaceCallState === "idle"
+                /* 1097: Kein Anruf-Knopf in einem toten Haus. */
+                callActions={callsAllowed && !spaceDead && spaceCallState === "idle"
                   ? {
                       onAudio: () => handleJoinSpaceCall("audio"),
                       onVideo: () => handleJoinSpaceCall("video"),
@@ -7374,7 +7482,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       onClick: handleLeaveSpaceCall,
                     }]
                   : []),
-                ...(activeTab === "overview"
+                // 1097: In einem toten Haus entsteht kein Raum mehr.
+                ...(activeTab === "overview" && !spaceDead
                   ? [{
                       id: "createRoom",
                       label: t('spaces.createRoomInHouse'),
@@ -7581,11 +7690,37 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return null;
             })()}
 
+            {/* 1097: Das Haus ist geschlossen. Steht VOR dem Abo-Overlay — der
+                Tod ist der endgültigere Zustand und die einzige Auskunft, die
+                hier noch etwas erklärt. Der Knopf nimmt das Haus aus der eigenen
+                Liste; bis dahin bleibt alles lesbar (P11). */}
+            {spaceDead && (
+              <div className="bg-surface border border-line rounded-2xl p-6 text-center space-y-3">
+                <Lock size={40} className="mx-auto text-fg-muted" aria-hidden="true" />
+                <p className="text-base font-semibold text-fg">{t('spaces.deadTitle')}</p>
+                <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.deadDesc')}</p>
+                <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.deadKeepHint')}</p>
+                <Button
+                  variant="soft"
+                  tone="danger"
+                  block
+                  onClick={() => purgeSpaceLocally(selectedSpace.id)}
+                >
+                  <Trash2 size={18} aria-hidden="true" />
+                  {t('spaces.deadRemoveLocal')}
+                </Button>
+              </div>
+            )}
+
             {(() => {
               // 1168 Sub c: Wenn der Raum gesperrt ist UND ich kein Gründer
               // bin, ersetze den Tab-Inhalt durch ein Sperr-Overlay. Settings
               // selbst soll der Mitglied trotzdem öffnen können — sonst gibt
               // es kein Zurück; das ist via Back-Button im Header geregelt.
+              // 1097: Ist das Haus tot, steht die Todes-Anzeige schon darüber —
+              // ein zweites Overlay über den Abo-Stand eines geschlossenen
+              // Hauses erklärt nichts mehr.
+              if (spaceDead) return null;
               const payState = ensureSpacePayState(selectedSpace);
               const payStatusEff = effectiveSpacePayStatus(payState);
               const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role ?? "guest";
@@ -7604,7 +7739,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               return null;
             })()}
 
-            {activeTab === "overview" && !spacePayMemberBlocked && (() => {
+            {activeTab === "overview" && !spaceContentBlocked && (() => {
               // Kachel-Grid Daten — 195b: pro Raum frisch laden (enthält immer
               // alle Default-Kacheln, auch die hier weggefilterten).
               const allTiles = loadTileOrder(selectedSpace.id);
@@ -7972,7 +8107,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── NEWS TAB ── */}
-            {activeTab === "news" && !spacePayMemberBlocked && (() => {
+            {activeTab === "news" && !spaceContentBlocked && (() => {
               const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               // 187j: postNews aus JEDER Rolle (multi-role).
@@ -8288,7 +8423,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "chats" && !spacePayMemberBlocked && (() => {
+            {activeTab === "chats" && !spaceContentBlocked && (() => {
               const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
               const myRole = myMember?.role ?? "guest";
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
@@ -9191,7 +9326,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── TASKS TAB (1158b) ── */}
-            {activeTab === "tasks" && !spacePayMemberBlocked && (() => {
+            {activeTab === "tasks" && !spaceContentBlocked && (() => {
               if (!identity) return null;
               const canCreate = createAllowed(selectedSpace.id, identity.deviceId);
               // Aufgabe 1177: `members` trägt jetzt auch die Rolle, damit der
@@ -9218,7 +9353,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── EVENTS TAB (1159b) ── */}
-            {activeTab === "events" && !spacePayMemberBlocked && (() => {
+            {activeTab === "events" && !spaceContentBlocked && (() => {
               if (!identity) return null;
               const myMember = selectedSpace.members.find(m => m.deviceId === identity.deviceId);
               const myRole = myMember?.role ?? "guest";
@@ -9241,7 +9376,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "members" && !spacePayMemberBlocked && (() => {
+            {activeTab === "members" && !spaceContentBlocked && (() => {
               const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
               const myRole = myMember?.role;
               const canManage = myRole === "founder" || myRole === "admin";
@@ -9791,7 +9926,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "myRooms" && !spacePayMemberBlocked && (
+            {activeTab === "myRooms" && !spaceContentBlocked && (
               <MyRoomsTab
                 selectedSpace={selectedSpace}
                 myDeviceId={identity?.deviceId ?? ''}
@@ -9801,7 +9936,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
 
             {/* ── 1196c + 1196d: ORGANIGRAMM TAB — rekursive Tree-View + Drag-and-Drop ── */}
-            {activeTab === "organigram" && !spacePayMemberBlocked && (() => {
+            {activeTab === "organigram" && !spaceContentBlocked && (() => {
               const orgRooms = selectedSpace.rooms ?? [];
               const viewerDeviceId = identity?.deviceId ?? '';
               const myRoleHere = selectedSpace.members.find(m => m.deviceId === viewerDeviceId)?.role ?? "guest";
@@ -10092,7 +10227,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               );
             })()}
 
-            {activeTab === "settings" && (() => {
+            {/* 1097: In einem toten Haus gibt es nichts mehr einzustellen —
+                weder Rollen noch Kanäle noch Erbfolge. Der einzige Knopf, der
+                noch Sinn ergibt (aus meiner Liste nehmen), steht in der
+                Todes-Anzeige oben. */}
+            {activeTab === "settings" && !spaceDead && (() => {
               const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
               const myRole = myMember?.role ?? "guest";
               // 187j: alle Custom-Rollen des Mitglieds (multi-role).
@@ -12525,7 +12664,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="bg-danger-soft border border-danger/30 rounded-xl p-4 space-y-3">
                         <p className="text-sm font-bold text-danger">{t('spaces.deleteFinalTitle')}</p>
                         <div className="flex gap-2">
-                          <Button variant="danger" size="sm" onClick={() => { handleDeleteSpace(selectedSpace.id); setDeleteStep(0); }} className="flex-1 text-xs font-medium">{t('spaces.deleteFinalConfirm')}</Button>
+                          <Button variant="danger" size="sm" onClick={() => { void handleDeleteSpace(selectedSpace.id); setDeleteStep(0); }} className="flex-1 text-xs font-medium">{t('spaces.deleteFinalConfirm')}</Button>
                           <Button variant="secondary" size="sm" onClick={() => setDeleteStep(0)} className="flex-1 text-fg-muted text-xs font-medium">{t('common.cancel')}</Button>
                         </div>
                       </div>
@@ -12540,7 +12679,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── STATUS TAB ── */}
-            {activeTab === "status" && !spacePayMemberBlocked && (
+            {activeTab === "status" && !spaceContentBlocked && (
               <StatusTab
                 selectedSpace={selectedSpace}
                 identity={identity}
@@ -12552,7 +12691,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
 
             {/* ── TIMETABLE TAB ── */}
-            {activeTab === "timetable" && !spacePayMemberBlocked && (() => {
+            {activeTab === "timetable" && !spaceContentBlocked && (() => {
               const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
               // 187j: manageSchedule aus JEDER Rolle (multi-role).
               const canManage = memberGrantsPerm(myMember, selectedSpace.customRoles, "manageSchedule");
@@ -13399,13 +13538,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {/* ── WORLD TAB ── */}
-            {activeTab === "world" && !spacePayMemberBlocked && <WorldTab />}
+            {activeTab === "world" && !spaceContentBlocked && <WorldTab />}
 
             {/* ── PRIVACY TAB ── */}
             {activeTab === "privacy" && <PrivacyPolicy />}
 
             {/* ── 1171b: REPORTS TAB — Meldungen-Inbox für die eigene Rolle ── */}
-            {activeTab === "reports" && !spacePayMemberBlocked && (
+            {activeTab === "reports" && !spaceContentBlocked && (
               <ReportsTab
                 selectedSpace={selectedSpace}
                 identity={identity}

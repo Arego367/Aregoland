@@ -43,6 +43,9 @@ import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloud
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
 import { isSpaceWakePrefMessage, applyIncomingWakePref, type SpaceWakePrefMessage } from "@/app/lib/space-wake";
+// 1097: Haus-Tod — der Merker (Sperre) und der Transport (annehmen/antworten).
+import { isSpaceDead } from "@/app/lib/space-death";
+import { isSpaceDeathMessage, applyIncomingSpaceDeath, answerWithSpaceDeath, type SpaceDeathMessage } from "@/app/lib/space-death-sync";
 import { noteGuardianPresence } from "@/app/lib/guardian-relay-outbox";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -1240,6 +1243,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'join_request' && typeof msg.user_name === 'string') {
           const reqSpaceId = msg.space_id;
           const reqUserId = msg.user_id;
+          // 1097: In ein totes Haus tritt niemand mehr ein — die Anfrage wird
+          // gar nicht erst angezeigt (der Toast trägt sonst einen
+          // „Annehmen"-Knopf, der Mitglieder in ein geschlossenes Haus holte).
+          if (isSpaceDead(reqSpaceId)) return;
           // 366u: Der Anzeige-Name des Anfragenden steckt im für mich (Gründer)
           // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln;
           // Klartext-`user_name` als Rückfall (Alt-Client / ich nicht im
@@ -1359,6 +1366,10 @@ export function useInboxListener(args: InboxListenerArgs) {
             rGruenderName = (await lookupDirectoryName(msg.gruender_id)) || '';
           }
           const spaceName = rSpaceName || 'Space';
+          // 1097: Eine Zusage für ein Haus, das inzwischen geschlossen ist, legt
+          // es hier nicht wieder an — sonst käme ein totes Haus über die
+          // Beitritts-Antwort frisch aufs Gerät zurück.
+          if (isSpaceDead(msg.space_id)) { removePendingRequest(msg.space_id); return; }
           if (msg.action === 'approve') {
             try {
               const SPACES_KEY = 'aregoland_spaces';
@@ -1429,6 +1440,14 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Space-Sync-Request von Mitglied — Founder antwortet mit vollständigen Daten
         if (msg.type === 'space_sync_request' && typeof msg.requester_id === 'string' && typeof msg.space_id === 'string') {
+          // 1097: Aus einem toten Haus wird nichts mehr herausgegeben. Der
+          // Anfrager bekommt stattdessen die Todesnachricht — er kommt gerade
+          // zurück und weiß es noch nicht. (Dieser Weg läuft NICHT über den
+          // `space_sync_enc`-Trichter, er braucht seine eigene Sperre.)
+          if (isSpaceDead(msg.space_id)) {
+            answerWithSpaceDeath(msg.requester_id, msg.space_id);
+            return;
+          }
           try {
             const SPACES_KEY = 'aregoland_spaces';
             const APPEARANCE_KEY = 'aregoland_space_appearance';
@@ -1595,8 +1614,33 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceWakePrefMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceWakePrefMessage | SpaceDeathMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
+            // 1097: Die Todesnachricht ZUERST — sie ist das Einzige, was ein
+            // totes Haus noch erreichen darf, und sie muss auch bei einem
+            // lebenden ankommen (dort tötet sie es). Geprüft wird sie gegen den
+            // lokal bekannten Gründer, nicht gegen etwas Mitgereistes.
+            if (isSpaceDeathMessage(payload)) {
+              applyIncomingSpaceDeath(payload, encSpaceId, myId).then((died) => {
+                if (died) notifySpacesChanged();
+              }).catch(() => {});
+              return;
+            }
+            // 1097: DIE Empfangs-Sperre für ein totes Haus — an EINER Stelle,
+            // weil hier ALLES ankommt, was ein Haus P2P erreicht: Voll-Sync,
+            // Rollen-/Rechte-Nachweise, Weck-Wunsch, Lebenszeichen, Wolke-
+            // Schlüssel/Index/Relay, Vollmachten, Cross-Owner-Zustellung. Nichts
+            // davon wandert noch ein.
+            //
+            // Dem Absender wird geantwortet: er weiß es offenbar noch nicht (war
+            // beim Schließen offline), und diese Antwort ist der Weg, auf dem der
+            // Tod ihn auch Wochen später noch erreicht. Sie geht nur auf
+            // Nicht-Todes-Pakete und ist gebremst — eine Schleife kann daraus
+            // nicht werden (Begründung am Modul-Kopf von `space-death-sync.ts`).
+            if (isSpaceDead(encSpaceId)) {
+              if (encSender) answerWithSpaceDeath(encSender, encSpaceId);
+              return;
+            }
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-
             // Schlüssel. Diskriminiert per `kind` — entpacken + lokal cachen
             // statt durch den Voll-Sync-Merge zu laufen. Eine Catch-up-Anfrage
@@ -1752,6 +1796,11 @@ export function useInboxListener(args: InboxListenerArgs) {
 
             const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
+            // 1097: Zweiter Riegel neben der Sperre im `space_sync_enc`-Trichter.
+            // Er kostet nichts und deckt den Fall ab, dass dieser Apply anders
+            // als über den Trichter angestoßen wird — ein toter Haus-Stand darf
+            // nie mehr durch einen Merge auferstehen.
+            if (isSpaceDead(msg.space_id)) return;
             const SPACES_KEY = 'aregoland_spaces';
             const APPEARANCE_KEY = 'aregoland_space_appearance';
             const existing: any[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');

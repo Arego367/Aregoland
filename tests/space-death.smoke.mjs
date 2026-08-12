@@ -1,0 +1,329 @@
+// Aufgabe 1097 — Haus-Tod: die vom Gründer unterschriebene Todesnachricht.
+//
+// Löschte der Gründer sein Haus, starb es nur auf SEINEM Gerät. Jedes Mitglied
+// behielt seine Kopie und konnte darin weiterchatten, anrufen und syncen — ein
+// Haus ohne Gründer, das einfach weiterlief. Grundsatz P11 sagt das Gegenteil:
+// Hausrecht hat der Gründer. Schließt er, ist zu — bei allen.
+//
+// Der Test fährt den ECHTEN Modul-Code und sichert ab:
+//   • Kanonische Form: eigenes Präfix (kein Umdeuten einer Unterschrift aus
+//     einem der anderen Verfahren derselben Kette), jede Änderung → andere Bytes.
+//   • Nachweis: der Gründer unterschreibt, der Empfänger prüft. Fremder
+//     Unterzeichner (AUCH einer mit gültiger Rollen-Vollmacht — es gibt hier
+//     bewusst KEINEN Vollmacht-Pfad), fremdes Haus, verbogener Zeitpunkt,
+//     abgeschriebene Unterschrift, unbekanntes Haus → alles fail-closed ab.
+//   • Toten-Buch: `isSpaceDead` schaltet, ein zweiter Nachweis ändert nichts,
+//     und das Weitertragen passiert GENAU EINMAL pro Gerät (sonst startete jeder
+//     App-Start eine neue Verteil-Runde).
+//   • Empfang: die echte Nachricht tötet, die falsche nicht — und das Haus
+//     bleibt danach im Speicher STEHEN (was auf dem Gerät liegt, bleibt liegen).
+//   • Sende-Sperre: `sendSpaceSync` lässt aus einem toten Haus nichts mehr
+//     hinaus; nur die Todesnachricht selbst (`allowDead`) kommt durch.
+//   • Die Sperren an den Wegen, die NICHT über `sendSpaceSync` laufen (Chat-WS,
+//     Meta-WS, Anruf, Weck-Ruf, Schreib-Weg, Empfangs-Trichter, Beitritt) —
+//     als Quell-Prüfung, damit ein Entfernen auffällt statt still zu regressieren.
+//
+// Läuft als:  npx tsx tests/space-death.smoke.mjs
+
+// ── Browser-Globals + localStorage-Shim (vor den Imports) ────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, "..");
+const src = (rel) => readFileSync(path.join(root, rel), "utf8");
+
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../src/app/lib/account-key-cert.ts");
+const { createRoleDelegation, verifyRoleDelegation, roleGrantCanonical } = await import("../src/app/lib/space-role-signature.ts");
+const {
+  spaceDeathCanonical, createSpaceDeath, verifySpaceDeath,
+  isSpaceDead, getSpaceDeath, recordSpaceDeath, deadSpaceIds,
+  needsDeathForward, markDeathForwarded, SPACE_DEATHS_KEY,
+} = await import("../src/app/lib/space-death.ts");
+const { isSpaceDeathMessage, applyIncomingSpaceDeath } = await import("../src/app/lib/space-death-sync.ts");
+const { sendSpaceSync } = await import("../src/app/lib/spaces-api.ts");
+
+let failed = 0;
+function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
+
+// ── Identitäten: Gründer, Bevollmächtigter, Angreifer ────────────────────────
+async function makeIdentity() {
+  const idPair = await generateIdentityKeyPair();
+  const { publicKeyJwk: idPub, privateKeyJwk: idPriv } = await exportKeyPairAsJWK(idPair);
+  const deviceId = await deriveDeviceIdFromJwk(idPub); // self-zertifizierend
+  const acctPair = await generateIdentityKeyPair();
+  const { publicKeyJwk: acctPub, privateKeyJwk: acctPriv } = await exportKeyPairAsJWK(acctPair);
+  return { deviceId, idPub, idPriv, acctPub, acctPriv };
+}
+
+async function signAs(id) {
+  store.set("aregoland_identity", JSON.stringify({
+    deviceId: id.deviceId, publicKeyJwk: id.idPub, privateKeyJwk: id.idPriv, keyType: "jwk",
+    displayName: "T", createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.set("aregoland_account_key", JSON.stringify({
+    publicKeyJwk: id.acctPub, privateKeyJwk: id.acctPriv, createdAt: "2026-01-01T00:00:00.000Z",
+  }));
+  store.delete("aregoland_account_key_cert");
+  const cert = await ensureAccountKeyCert({ allowTouch: false }); // Software → touch-frei
+  if (!cert) throw new Error("cert-setup-failed");
+}
+
+/** Ein Haus im lokalen Speicher — der Stand, gegen den geprüft wird. */
+function putSpace({ spaceId, founderId, members = [] }) {
+  store.set("aregoland_spaces", JSON.stringify([{
+    id: spaceId, name: "Haus", description: "", template: "community", color: "blue",
+    founderId, members, posts: [], channels: [], rooms: [], customRoles: [], tags: [],
+    createdAt: "2026-01-01T00:00:00.000Z", visibility: "private", fsk: 18,
+  }]));
+}
+
+const founder = await makeIdentity();
+const delegate = await makeIdentity();
+const attacker = await makeIdentity();
+const member = await makeIdentity();
+const SPACE = "space-1097";
+const OTHER_SPACE = "space-fremd";
+const T0 = Date.parse("2026-08-12T12:00:00.000Z");
+
+// ── 1) Kanonische Form ───────────────────────────────────────────────────────
+console.log("\n── Kanonische Form ──");
+const base = { space_id: SPACE, founder_id: founder.deviceId, died_at: T0 };
+ok(spaceDeathCanonical(base) === spaceDeathCanonical({ ...base }),
+  "gleiche Aussage → gleiche Bytes");
+ok(spaceDeathCanonical(base) !== spaceDeathCanonical({ ...base, died_at: T0 + 1 }),
+  "anderer Zeitpunkt → andere Bytes");
+ok(spaceDeathCanonical(base) !== spaceDeathCanonical({ ...base, space_id: OTHER_SPACE }),
+  "anderes Haus → andere Bytes");
+ok(spaceDeathCanonical(base) !== spaceDeathCanonical({ ...base, founder_id: attacker.deviceId }),
+  "anderer Gründer → andere Bytes");
+ok(spaceDeathCanonical(base).startsWith("space-death|"),
+  "eigenes Präfix — keine Verwechslung mit den anderen Nachweisen derselben Kette");
+{
+  // Cross-Protocol: eine echte Unterschrift aus einem anderen Verfahren darf sich
+  // nie als Todesnachricht umdeuten lassen. Das geht nur, wenn die Signier-Strings
+  // verschieden sind — auch bei sonst gleichen Bestandteilen.
+  const asGrant = roleGrantCanonical({
+    space_id: SPACE, target_device_id: founder.deviceId, roles: [], granted_at: T0,
+    founder_id: founder.deviceId,
+  });
+  ok(asGrant !== spaceDeathCanonical(base), "Rollen-Nachweis und Todesnachricht sind nie derselbe String");
+}
+
+// ── 2) Gründer-Nachweis ──────────────────────────────────────────────────────
+console.log("\n── Nachweis ──");
+await signAs(founder);
+const death = await createSpaceDeath({ spaceId: SPACE, allowTouch: false, now: T0 });
+ok(!!death, "Gründer kann die Todesnachricht unterschreiben");
+ok(death.founder_id === founder.deviceId && death.space_id === SPACE && death.died_at === T0,
+  "der Nachweis trägt Haus, Gründer und Zeitpunkt");
+ok(await verifySpaceDeath(death, { spaceId: SPACE, founderId: founder.deviceId }),
+  "echter Nachweis wird angenommen");
+ok(!(await verifySpaceDeath(death, { spaceId: SPACE, founderId: attacker.deviceId })),
+  "gegen einen anderen erwarteten Gründer → ab");
+ok(!(await verifySpaceDeath(death, { spaceId: OTHER_SPACE, founderId: founder.deviceId })),
+  "für ein anderes Haus → ab (kein Umhängen auf ein fremdes Haus)");
+ok(!(await verifySpaceDeath(death, { spaceId: SPACE, founderId: undefined })),
+  "ohne lokal bekannten Gründer → ab (fail-closed: kennen wir das Haus nicht, gibt es nichts zu töten)");
+ok(!(await verifySpaceDeath({ ...death, died_at: T0 + 5000 }, { spaceId: SPACE, founderId: founder.deviceId })),
+  "verbogener Zeitpunkt bricht die Unterschrift");
+ok(!(await verifySpaceDeath({ ...death, space_id: OTHER_SPACE }, { spaceId: OTHER_SPACE, founderId: founder.deviceId })),
+  "verbogene Haus-ID bricht die Unterschrift");
+ok(!(await verifySpaceDeath({ ...death, account_signature: "" }, { spaceId: SPACE, founderId: founder.deviceId })),
+  "ohne Unterschrift → ab");
+ok(!(await verifySpaceDeath(undefined, { spaceId: SPACE, founderId: founder.deviceId })),
+  "gar kein Nachweis → ab (unsigniert ist kein Tod)");
+{
+  // Der Angreifer schreibt die öffentlichen Teile des echten Nachweises ab und
+  // hängt seine eigene Unterschrift dran — die Kette geht dann gegen SEINE
+  // Geräte-ID auf, nicht gegen die des Gründers.
+  await signAs(attacker);
+  const forged = await createSpaceDeath({ spaceId: SPACE, allowTouch: false, now: T0 });
+  ok(!(await verifySpaceDeath({ ...forged, founder_id: founder.deviceId }, { spaceId: SPACE, founderId: founder.deviceId })),
+    "abgeschriebener Nachweis mit fremder Unterschrift → ab");
+}
+
+// ── 3) KEIN Vollmacht-Pfad: wer Rollen vergeben darf, darf nicht schließen ────
+console.log("\n── Kein Vollmacht-Pfad ──");
+await signAs(founder);
+const delegation = await createRoleDelegation({
+  spaceId: SPACE, delegateDeviceId: delegate.deviceId, allowTouch: false, now: T0,
+});
+ok(!!delegation && await verifyRoleDelegation(delegation, { spaceId: SPACE, founderId: founder.deviceId }),
+  "der Gründer hat dem Bevollmächtigten eine gültige Rollen-Vollmacht ausgestellt");
+await signAs(delegate);
+const delegateDeath = await createSpaceDeath({ spaceId: SPACE, allowTouch: false, now: T0 });
+ok(!(await verifySpaceDeath(delegateDeath, { spaceId: SPACE, founderId: founder.deviceId })),
+  "der Bevollmächtigte kann das Haus NICHT schließen — Hausrecht hat allein der Gründer (P11)");
+
+// ── 4) Toten-Buch ────────────────────────────────────────────────────────────
+console.log("\n── Toten-Buch ──");
+store.delete(SPACE_DEATHS_KEY);
+ok(!isSpaceDead(SPACE), "vorher lebt das Haus");
+ok(!isSpaceDead(undefined) && !isSpaceDead(""), "leere Haus-ID ist nie tot");
+ok(recordSpaceDeath(death) === true, "der Nachweis wird eingetragen");
+ok(isSpaceDead(SPACE), "danach ist das Haus tot");
+ok(!isSpaceDead(OTHER_SPACE), "ein anderes Haus bleibt davon unberührt");
+ok(getSpaceDeath(SPACE)?.account_signature === death.account_signature,
+  "der Nachweis lässt sich zum Weiterreichen wieder herausholen");
+ok(deadSpaceIds().join(",") === SPACE, "das Buch führt genau dieses eine Haus");
+ok(recordSpaceDeath(death) === false, "ein zweiter Eintrag desselben Hauses ändert nichts (idempotent)");
+ok(recordSpaceDeath({ ...death, died_at: T0 - 99999 }) === false,
+  "auch ein anderer echter Nachweis überschreibt den Eintrag nicht (ein Haus stirbt einmal)");
+ok(recordSpaceDeath({ v: 1, space_id: "x" }) === false, "unbrauchbare Form wird nicht eingetragen");
+ok(needsDeathForward(SPACE), "der Tod steht zum Weitertragen an");
+markDeathForwarded(SPACE);
+ok(!needsDeathForward(SPACE), "nach dem Weitertragen genau einmal — nicht bei jedem App-Start erneut");
+{
+  // Der Merker überlebt die Speicher-Runde: ein anderer Tab (bzw. ein Neustart)
+  // liest denselben Rohtext und darf keine zweite Verteil-Runde auslösen.
+  const raw = store.get(SPACE_DEATHS_KEY);
+  ok(typeof raw === "string" && raw.includes("forwardedAt"), "der Weitertrage-Merker liegt dauerhaft im Buch");
+}
+{
+  // Defekter Inhalt darf kein Haus fälschlich tot melden.
+  const good = store.get(SPACE_DEATHS_KEY);
+  store.set(SPACE_DEATHS_KEY, "{kaputt");
+  ok(!isSpaceDead(SPACE), "defektes Buch → kein Haus gilt als tot (leeres Buch statt Absturz)");
+  store.set(SPACE_DEATHS_KEY, JSON.stringify({ [SPACE]: { death: { v: 1, space_id: OTHER_SPACE } } }));
+  ok(!isSpaceDead(SPACE), "ein Eintrag, dessen Nachweis auf ein anderes Haus lautet, zählt nicht");
+  store.set(SPACE_DEATHS_KEY, good);
+  ok(isSpaceDead(SPACE), "der echte Eintrag steht danach wieder");
+}
+
+// ── 5) Empfang ───────────────────────────────────────────────────────────────
+console.log("\n── Empfang ──");
+ok(isSpaceDeathMessage({ kind: "space-death", space_id: SPACE, death }), "Todesnachricht wird erkannt");
+ok(!isSpaceDeathMessage({ kind: "space-wake-pref", space_id: SPACE }), "eine andere Haus-Nachricht nicht");
+ok(!isSpaceDeathMessage({ kind: "space-death", space_id: SPACE }), "ohne Nachweis keine Todesnachricht");
+
+const msg = { kind: "space-death", space_id: SPACE, death };
+{
+  store.delete(SPACE_DEATHS_KEY);
+  store.delete("aregoland_spaces"); // Haus unbekannt
+  ok(!(await applyIncomingSpaceDeath(msg, SPACE, member.deviceId)),
+    "unbekanntes Haus → nichts zu töten (ein Fremder kann keine Tode pflanzen)");
+  ok(!isSpaceDead(SPACE), "und es steht auch nichts im Buch");
+}
+{
+  // Falscher Gründer: das Gerät hält jemand anderen für den Gründer (z.B. nach
+  // einer Übergabe) — der abgelöste Gründer kann das Haus nicht mehr schließen.
+  store.delete(SPACE_DEATHS_KEY);
+  putSpace({ spaceId: SPACE, founderId: member.deviceId, members: [{ deviceId: member.deviceId }] });
+  ok(!(await applyIncomingSpaceDeath(msg, SPACE, member.deviceId)),
+    "Nachweis eines anderen als des lokal bekannten Gründers → ab");
+  ok(!isSpaceDead(SPACE), "das Haus lebt weiter");
+}
+{
+  // Der Umschlag bestimmt das Haus, nicht der Rumpf.
+  store.delete(SPACE_DEATHS_KEY);
+  putSpace({ spaceId: SPACE, founderId: founder.deviceId, members: [{ deviceId: member.deviceId }] });
+  ok(!(await applyIncomingSpaceDeath(msg, OTHER_SPACE, member.deviceId)),
+    "Haus aus dem Umschlag ≠ Haus im Rumpf → ab");
+  ok(!isSpaceDead(SPACE) && !isSpaceDead(OTHER_SPACE), "beide Häuser bleiben unberührt");
+}
+{
+  // Der echte Fall.
+  store.delete(SPACE_DEATHS_KEY);
+  putSpace({ spaceId: SPACE, founderId: founder.deviceId, members: [{ deviceId: member.deviceId }, { deviceId: founder.deviceId }] });
+  ok(await applyIncomingSpaceDeath(msg, SPACE, member.deviceId), "echte Todesnachricht wird angenommen");
+  ok(isSpaceDead(SPACE), "das Haus ist tot");
+  const stillThere = JSON.parse(store.get("aregoland_spaces")).find((s) => s.id === SPACE);
+  ok(!!stillThere, "das Haus bleibt auf dem Gerät STEHEN — was hier liegt, bleibt lesbar (P11)");
+  ok(!needsDeathForward(SPACE), "der Empfänger hat genau einmal weitergetragen");
+  ok(!(await applyIncomingSpaceDeath(msg, SPACE, member.deviceId)), "ein zweiter Eingang ändert nichts");
+}
+
+// ── 6) Sende-Sperre (der eine Chokepoint) ────────────────────────────────────
+console.log("\n── Sende-Sperre ──");
+{
+  // Ohne libsignal-Session kommt `sendSpaceSync` bis zur Verschlüsselung und
+  // liefert `no_session`. Genau daran hängt die Aussage: `rejected` heißt „die
+  // Todes-Sperre hat abgefangen", `no_session` heißt „durchgelassen".
+  const live = await sendSpaceSync(member.deviceId, { space_id: OTHER_SPACE, kind: "irgendwas" });
+  ok(live.ok === false && live.reason === "no_session",
+    "ein lebendes Haus läuft durch die Sperre hindurch (bis zur Verschlüsselung)");
+  const dead = await sendSpaceSync(member.deviceId, { space_id: SPACE, kind: "irgendwas" });
+  ok(dead.ok === false && dead.reason === "rejected",
+    "aus einem toten Haus geht NICHTS mehr hinaus");
+  const deathOut = await sendSpaceSync(member.deviceId, { space_id: SPACE, kind: "space-death" }, { allowDead: true });
+  ok(deathOut.ok === false && deathOut.reason === "no_session",
+    "nur die Todesnachricht selbst kommt noch durch (allowDead)");
+}
+
+// ── 7) Die Sperren an den Wegen ohne `sendSpaceSync` ─────────────────────────
+// Chat-Raum, Meta-Raum, Anruf, Weck-Ruf, Schreib-Weg, Empfangs-Trichter und die
+// Beitritts-Wege laufen NICHT über den einen Chokepoint. Fällt eine dieser
+// Sperren heraus, lebt das Haus an genau dieser Stelle weiter — ohne dass
+// irgendetwas rot würde. Darum hier als Quell-Prüfung.
+console.log("\n── Sperren an den Wegen ──");
+{
+  const screen = src("src/app/components/SpacesScreen.tsx");
+  const after = (anchor, chars = 700) => {
+    const i = screen.indexOf(anchor);
+    return i < 0 ? "" : screen.slice(i, i + chars);
+  };
+  ok(/isSpaceDead\(channel\.spaceId\)/.test(after("const connectToChannel = useCallback")),
+    "Chat-Raum: ein totes Haus wird gar nicht erst betreten");
+  ok(/isSpaceDead\(spaceId\)/.test(after("const connectSpaceMeta = useCallback")),
+    "Meta-Raum: kein Versions-Abgleich mehr");
+  ok(/isSpaceDead\(selectedSpace\.id\)/.test(after("const handleJoinSpaceCall = useCallback")),
+    "Anruf: kein Beitreten in einem toten Haus");
+  ok(/isSpaceDead\(updated\.id\)/.test(after("const persistSpace = ")),
+    "Schreib-Weg: in einem toten Haus wird nichts mehr geändert");
+  ok(/isSpaceDead\(channel\.spaceId\)/.test(after("const handleOpenChannel = ")),
+    "Kanal öffnen: auch nicht über einen Deep-Link");
+  ok(/createSpaceDeath\(/.test(after("const handleDeleteSpace = ")) && /if \(!death\)/.test(after("const handleDeleteSpace = ")),
+    "Löschen unterschreibt — und bricht ab, wenn die Unterschrift scheitert");
+  ok(/broadcastSpaceDeath\(/.test(after("const handleDeleteSpace = ", 1400)),
+    "Löschen verteilt den Tod an die Mitglieder");
+  ok(screen.includes("SPACE_DIED_EVENT"),
+    "eine eintreffende Todesnachricht reißt offene Verbindungen ab");
+  ok(/isSpaceDead\(payload\.spaceId\)/.test(screen) && /isSpaceDead\(data\.spaceId\)/.test(screen),
+    "Einladung (QR und Kurzcode): ein totes Haus wird nicht neu angelegt — alte Codes überleben das Schliessen");
+
+  const wake = src("src/app/lib/space-wake.ts");
+  ok(/isSpaceDead\(space\.id\)/.test(wake), "Weck-Ruf: ein totes Haus weckt niemanden mehr");
+
+  const inbox = src("src/app/hooks/use-inbox-listener.ts");
+  ok(/isSpaceDeathMessage\(payload\)/.test(inbox) && /isSpaceDead\(encSpaceId\)/.test(inbox),
+    "Empfangs-Trichter: Todesnachricht durch, alles andere gesperrt");
+  ok(/answerWithSpaceDeath\(/.test(inbox),
+    "wer noch sendet, bekommt die Todesnachricht als Antwort");
+  ok(/isSpaceDead\(reqSpaceId\)/.test(inbox), "Beitritts-Anfrage in ein totes Haus wird nicht angezeigt");
+  ok(/isSpaceDead\(msg\.space_id\)/.test(inbox), "Beitritts-Zusage legt ein totes Haus nicht neu an");
+
+  // Sicherung/Auskunft: läge das Toten-Buch nicht in der Sicherung, brächte ein
+  // Rückspielen die toten Häuser als LEBENDIG zurück (`aregoland_spaces` ist ja
+  // drin) — der Tod ginge beim Gerätewechsel verloren.
+  ok(src("src/app/lib/cloud-backup-engine.ts").includes("aregoland_space_deaths"),
+    "das Toten-Buch liegt in der Sicherung (sonst leben die Häuser nach dem Rückspielen wieder)");
+  ok(src("src/app/lib/gdpr-export.ts").includes("aregoland_space_deaths"),
+    "das Toten-Buch steht in der Daten-Auskunft");
+
+  const api = src("src/app/lib/spaces-api.ts");
+  ok(/isSpaceDead\(data\.space_id\)/.test(api), "Verzeichnis: ein totes Haus wird nicht neu eingetragen");
+  ok(/isSpaceDead\(spaceId\)\) return false/.test(api), "aus einem toten Haus wird nichts nachgefordert");
+  ok(/isSpaceDead\(data\.space_id\)\) return false/.test(api), "Beitritts-Anfrage an ein totes Haus geht gar nicht erst raus");
+}
+
+console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
+process.exit(failed === 0 ? 0 : 1);

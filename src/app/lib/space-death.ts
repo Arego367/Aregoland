@@ -1,0 +1,288 @@
+/**
+ * Aregoland — Haus-Tod: die vom Gründer unterschriebene Todesnachricht (Card 6.87).
+ *
+ * PROBLEM: Löschte der Gründer sein Haus, starb es nur auf SEINEM Gerät
+ * (`handleDeleteSpace`: lokal wegräumen + Verzeichnis-Eintrag abmelden). Jedes
+ * Mitglied behielt seine Kopie und konnte darin weiter chatten, anrufen, syncen,
+ * Leute aufnehmen — das Haus lief ohne seinen Gründer weiter. Grundsatz P11 sagt
+ * das Gegenteil: Hausrecht hat der Gründer. Schließt er sein Haus, ist es zu.
+ *
+ * VERFAHREN — kein zweites Signatur-Verfahren, sondern dasselbe eine Ebene
+ * weiter: die Konto-Schlüssel-Kette aus 834 (`verifyAccountKeyChain`), wie sie
+ * schon der Rollen-/Gründer-Nachweis (6.76) und die Rechte-Matrix (6.79)
+ * benutzen. Die Arego-ID IST der SHA-256-Fingerabdruck des öffentlichen
+ * Schlüssels, `founder_id` bindet also selbst-zertifizierend an einen Schlüssel:
+ * jedes Gerät prüft die Todesnachricht allein gegen den ihm lokal bekannten
+ * Gründer — ohne Verzeichnis, ohne Server, ohne dass der Gründer online ist.
+ *
+ * NUR DER GRÜNDER — anders als bei Rollen und Rechte-Matrix gibt es hier KEINEN
+ * Vollmacht-Pfad. Eine Vollmacht deckt Vergaben ab, die der Gründer ohnehin
+ * jederzeit selbst zurücknehmen kann; das Ende des Hauses kann er nicht
+ * zurücknehmen. Wer Rollen verwalten darf, darf darum nicht das Haus schließen
+ * (P11: Hausrecht hat der Gründer, nicht seine Verwalter).
+ *
+ * FAIL-CLOSED an drei Stellen:
+ *  - Ohne gültige Unterschrift des Gründers GENAU DIESES Hauses ist eine
+ *    Todesnachricht kein Tod ({@link verifySpaceDeath}). Unsigniert, fremd
+ *    signiert, für ein anderes Haus, vom abgelösten Gründer nach einer Übergabe —
+ *    alles wird verworfen.
+ *  - Kennt das Gerät das Haus gar nicht, gibt es nichts zu töten: dann fehlt der
+ *    lokal vertraute Gründer, gegen den zu prüfen wäre, und die Nachricht fällt
+ *    durch. Ein Fremder kann so keine Todesnachrichten für Häuser pflanzen, in
+ *    denen er nichts zu suchen hat.
+ *  - Scheitert das Unterschreiben auf dem Gründer-Gerät, wird NICHT gelöscht
+ *    (Aufrufer-Seite, `handleDeleteSpace`) — genauso wie die manuelle
+ *    Gründer-Übergabe abbricht, wenn sie nicht unterschrieben werden kann. Ein
+ *    Tod, der nur lokal gilt, ist genau der Zustand, den dieses Modul abschafft.
+ *
+ * NICHT ÜBER DEN SERVER (S11). Es gibt keinen Endpoint, kein Feld und keinen
+ * Verzeichnis-Zustand, mit dem sich ein Haus töten ließe — der Tod ist allein
+ * diese unterschriebene Aussage, und sie reist P2P (`space-death-sync.ts`).
+ * Hätten wir einen Server-Hebel, könnten wir jedes beliebige Haus abschalten;
+ * genau den darf es nicht geben. Der bloße Verzeichnis-Abgang
+ * (`DELETE /spaces/<id>`, 30-Tage-Inaktivität) bleibt, was er war: das Haus ist
+ * dann nicht mehr auffindbar, lebt P2P aber weiter.
+ *
+ * WAS AUF DEN GERÄTEN LIEGT, BLEIBT LIEGEN. Der Tod nimmt dem Haus jede
+ * Funktion, räumt aber kein fremdes Gerät auf: Verlauf, Beiträge und Dateien
+ * bleiben lesbar stehen, bis das Mitglied sie selbst löscht. Wir moderieren
+ * nicht und wir putzen nicht hinterher (P11).
+ *
+ * Der TRANSPORT (senden/empfangen/weitertragen) liegt bewusst nebenan in
+ * `space-death-sync.ts` — dieses Modul darf `spaces-api.ts` nicht importieren
+ * (das importiert seinerseits den Toten-Merker für seine Sende-Sperre, sonst
+ * entstünde ein Import-Ring).
+ */
+
+import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { loadIdentity } from "@/app/auth/identity";
+
+/** localStorage-Schlüssel des Toten-Buchs (Haus-ID → Todesnachweis). */
+export const SPACE_DEATHS_KEY = "aregoland_space_deaths";
+
+/** Custom-Event: ein Haus ist gestorben (UI/Listener hängen sich hier ein). */
+export const SPACE_DIED_EVENT = "aregoland-space-died";
+
+/**
+ * Vom GRÜNDER unterschriebene Todesnachricht eines Hauses. Selbst-tragend: jeder
+ * Empfänger prüft sie eigenständig gegen den ihm lokal bekannten `founderId`.
+ *
+ * Kein Ablauf und kein Widerruf — ein Haus wird nicht wieder lebendig. Es gibt
+ * darum auch keinen LWW-Anker: `died_at` ist reine Chronik (wann der Gründer
+ * geschlossen hat), keine Reihenfolge-Entscheidung.
+ */
+export interface SpaceDeath {
+  v: 1;
+  space_id: string;
+  /** Der Gründer, der geschlossen hat — der Autoritäts-Anker der Prüfung. */
+  founder_id: string;
+  /** Zeitpunkt der Schließung (ms). Steht im Signier-String, also unverbiegbar. */
+  died_at: number;
+  founder_identity_public_key_jwk: JsonWebKey;
+  founder_account_key_jwk: JsonWebKey;
+  founder_account_key_cert: string;
+  account_signature: string;
+}
+
+/**
+ * Kanonischer Signier-String. Eigenes Präfix (`space-death`) — verschieden von
+ * allen anderen Nachweisen derselben Kette (`space-role-grant`,
+ * `space-founder-transfer`, `space-role-delegation`, `space-role-matrix`, …),
+ * damit keine echte Unterschrift aus einem anderen Verfahren als Todesnachricht
+ * umgedeutet werden kann (Cross-Protocol-Schutz).
+ */
+export function spaceDeathCanonical(
+  d: Pick<SpaceDeath, "space_id" | "founder_id" | "died_at">,
+): string {
+  return `space-death|${d.space_id}|${d.founder_id}|${d.died_at}`;
+}
+
+/**
+ * Gründer-Pfad: unterschreibt „Haus S ist geschlossen". `allowTouch` ist hier
+ * IMMER angebracht — das Löschen ist eine bewusste, mehrstufig bestätigte
+ * Bedien-Aktion, der einmalige Beglaubigungs-Touch auf einem Fingerabdruck-Konto
+ * passt genau dorthin.
+ *
+ * Liefert null, wenn nicht unterschrieben werden kann (kein Konto-Schlüssel,
+ * kein Zertifikat, Touch abgebrochen). Der Aufrufer löscht dann NICHT.
+ */
+export async function createSpaceDeath(args: {
+  spaceId: string;
+  allowTouch?: boolean;
+  now?: number;
+}): Promise<SpaceDeath | null> {
+  const identity = loadIdentity();
+  const accountKeyJwk = getAccountPublicKeyJwk();
+  if (!identity || !accountKeyJwk || !identity.publicKeyJwk || !identity.deviceId) return null;
+  if (!args.spaceId) return null;
+  const cert = await ensureAccountKeyCert({ allowTouch: args.allowTouch ?? true });
+  if (!cert) return null;
+  const base = {
+    space_id: args.spaceId,
+    founder_id: identity.deviceId,
+    died_at: typeof args.now === "number" ? args.now : Date.now(),
+  };
+  const account_signature = await signWithAccountKey(spaceDeathCanonical(base));
+  if (!account_signature) return null;
+  return {
+    v: 1,
+    ...base,
+    founder_identity_public_key_jwk: identity.publicKeyJwk,
+    founder_account_key_jwk: accountKeyJwk,
+    founder_account_key_cert: cert,
+    account_signature,
+  };
+}
+
+/**
+ * Empfänger-Prüfung gegen das ERWARTETE Haus und den lokal vertrauten Gründer.
+ * `expected.founderId` ist immer der Gründer aus dem eigenen Haus-Stand — nie
+ * einer, der mit der Nachricht mitreist. Ein leerer/fehlender erwarteter Gründer
+ * lässt die Prüfung fail-closed durchfallen (wir kennen das Haus nicht).
+ */
+export async function verifySpaceDeath(
+  death: SpaceDeath | null | undefined,
+  expected: { spaceId: string; founderId: string | undefined },
+): Promise<boolean> {
+  const d = death;
+  if (!d || d.v !== 1) return false;
+  if (!expected.spaceId || !expected.founderId) return false;
+  if (d.space_id !== expected.spaceId) return false;
+  if (d.founder_id !== expected.founderId) return false;
+  if (typeof d.died_at !== "number" || !Number.isFinite(d.died_at)) return false;
+  return verifyAccountKeyChain({
+    senderDeviceId: d.founder_id,
+    identityPublicKeyJwk: d.founder_identity_public_key_jwk,
+    accountKeyJwk: d.founder_account_key_jwk,
+    accountKeyCert: d.founder_account_key_cert,
+    payload: spaceDeathCanonical(d),
+    accountSignature: d.account_signature,
+  });
+}
+
+// ── Das Toten-Buch (lokal) ────────────────────────────────────────────────────
+
+/** Ein Eintrag im Toten-Buch: der Nachweis + ob wir ihn schon weitergetragen haben. */
+interface DeathRecord {
+  death: SpaceDeath;
+  /** ISO-Stempel des einmaligen Weitertragens an die anderen Mitglieder. */
+  forwardedAt?: string;
+}
+
+/**
+ * Lese-Zwischenspeicher. {@link isSpaceDead} liegt auf JEDEM ausgehenden
+ * Haus-Paket (`sendSpaceSync`) und auf jedem Empfang — es darf darum nicht bei
+ * jedem Aufruf JSON parsen. Zwischengespeichert wird gegen den ROHEN String aus
+ * dem localStorage: ändert ihn ein anderer Tab, fällt der Vergleich auf und wir
+ * parsen neu. `localStorage.getItem` selbst ist billig (kein Parsen).
+ */
+let cacheRaw: string | null = null;
+let cacheMap: Record<string, DeathRecord> = {};
+
+function isDeathShape(value: unknown): value is SpaceDeath {
+  const d = value as SpaceDeath | null;
+  return !!d
+    && typeof d === "object"
+    && d.v === 1
+    && typeof d.space_id === "string" && !!d.space_id
+    && typeof d.founder_id === "string" && !!d.founder_id
+    && typeof d.died_at === "number" && Number.isFinite(d.died_at)
+    && typeof d.account_signature === "string" && !!d.account_signature;
+}
+
+/** Das ganze Toten-Buch (Haus-ID → Eintrag). Defekte Einträge fallen weg. */
+function loadRecords(): Record<string, DeathRecord> {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(SPACE_DEATHS_KEY); } catch { raw = null; }
+  if (raw === cacheRaw) return cacheMap;
+  const next: Record<string, DeathRecord> = {};
+  try {
+    const parsed = JSON.parse(raw ?? "{}") as Record<string, DeathRecord>;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      for (const [spaceId, rec] of Object.entries(parsed)) {
+        if (!spaceId || !rec || typeof rec !== "object") continue;
+        if (!isDeathShape(rec.death)) continue;
+        if (rec.death.space_id !== spaceId) continue;
+        next[spaceId] = {
+          death: rec.death,
+          ...(typeof rec.forwardedAt === "string" ? { forwardedAt: rec.forwardedAt } : {}),
+        };
+      }
+    }
+  } catch { /* defekt → leeres Buch */ }
+  cacheRaw = raw;
+  cacheMap = next;
+  return next;
+}
+
+function saveRecords(records: Record<string, DeathRecord>): void {
+  const raw = JSON.stringify(records);
+  try { localStorage.setItem(SPACE_DEATHS_KEY, raw); } catch { /* Quota */ }
+  cacheRaw = raw;
+  cacheMap = records;
+}
+
+/**
+ * Ist dieses Haus tot? DIE eine Frage, an der alle Sperren hängen — Senden,
+ * Empfangen, Chat, Anruf, Beitritt, Oberfläche. Synchron und billig (s.o.).
+ */
+export function isSpaceDead(spaceId: string | undefined | null): boolean {
+  if (!spaceId) return false;
+  return !!loadRecords()[spaceId];
+}
+
+/** Der Todesnachweis eines Hauses (zum Weiterreichen), oder null. */
+export function getSpaceDeath(spaceId: string | undefined | null): SpaceDeath | null {
+  if (!spaceId) return null;
+  return loadRecords()[spaceId]?.death ?? null;
+}
+
+/** Alle Haus-IDs im Toten-Buch. */
+export function deadSpaceIds(): string[] {
+  return Object.keys(loadRecords());
+}
+
+/**
+ * Trägt einen GEPRÜFTEN Nachweis ein. Idempotent: ein zweiter Nachweis für
+ * dasselbe Haus ändert nichts — ein Haus stirbt einmal, und der zuerst
+ * eingetragene Nachweis bleibt der maßgebliche (sonst könnte ein später
+ * eingespielter, ebenfalls echter Nachweis den Weitertrage-Merker
+ * zurücksetzen und bei jedem Start eine neue Runde auslösen).
+ *
+ * Liefert true, wenn das Haus JETZT neu gestorben ist (der Aufrufer schaltet
+ * dann ab und trägt weiter), false, wenn es schon im Buch stand.
+ *
+ * NICHT gedeckelt, mit Absicht: ein Eintrag entsteht nur für ein Haus, das
+ * dieses Gerät kennt, und nur mit der echten Unterschrift von dessen Gründer.
+ * Es gibt also keinen Weg, das Buch von außen zu fluten — ein Deckel wäre
+ * stattdessen ein Hebel, einen echten Tod wieder herauszudrängen.
+ */
+export function recordSpaceDeath(death: SpaceDeath): boolean {
+  if (!isDeathShape(death)) return false;
+  const records = loadRecords();
+  if (records[death.space_id]) return false;
+  saveRecords({ ...records, [death.space_id]: { death } });
+  try {
+    window.dispatchEvent(new CustomEvent(SPACE_DIED_EVENT, { detail: { spaceId: death.space_id } }));
+  } catch { /* kein window (Test/Worker) */ }
+  return true;
+}
+
+/**
+ * Steht das Weitertragen an? Jedes Gerät trägt einen frisch gelernten Tod GENAU
+ * EINMAL an die übrigen Mitglieder weiter (epidemisch) — der Merker liegt
+ * dauerhaft im Buch, damit nicht jeder App-Start eine neue Runde auslöst.
+ */
+export function needsDeathForward(spaceId: string): boolean {
+  const rec = loadRecords()[spaceId];
+  return !!rec && !rec.forwardedAt;
+}
+
+/** Merkt, dass wir diesen Tod weitergetragen haben. */
+export function markDeathForwarded(spaceId: string, nowIso?: string): void {
+  const records = loadRecords();
+  const rec = records[spaceId];
+  if (!rec || rec.forwardedAt) return;
+  saveRecords({ ...records, [spaceId]: { ...rec, forwardedAt: nowIso ?? new Date().toISOString() } });
+}

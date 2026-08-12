@@ -12,6 +12,10 @@ import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
 import { encryptStringForRecipient, decryptStringFromSender } from '@/app/lib/cross-owner-crypto';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { logDiag } from '@/app/lib/diagnostics';
+// 1097: Der Toten-Merker. Nur der Merker — der Transport der Todesnachricht liegt
+// in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
+// selbst importiert nichts von hier, darum entsteht kein Import-Ring.
+import { isSpaceDead } from '@/app/lib/space-death';
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
 
@@ -93,6 +97,8 @@ export async function registerPublicSpace(data: {
   join_identity?: import('./spaces-domain').JoinIdentityRequirement;
 }, auth: SpaceOwnerAuth): Promise<{ ok: boolean; al_id: string | null }> {
   try {
+    // 1097: Ein geschlossenes Haus taucht nicht wieder im Verzeichnis auf.
+    if (isSpaceDead(data.space_id)) return { ok: false, al_id: null };
     const timestamp = Date.now();
     const canonical = `register-space|${data.space_id}|${data.gruender_id}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
@@ -548,6 +554,9 @@ export async function sendJoinRequest(data: {
   name_verification?: 'self' | 'eudi';
 }): Promise<boolean> {
   try {
+    // 1097: In ein geschlossenes Haus tritt niemand mehr ein. Greift auch, wenn
+    // jemand einen alten Einladungs-Code oder QR einlöst, der noch herumliegt.
+    if (isSpaceDead(data.space_id)) return false;
     const kind = data.name_kind ?? 'displayName';
     const verification = data.name_verification ?? 'self';
     // Namenlos als Basis — der Name reist nie im Server-Klartext. Bei
@@ -964,8 +973,29 @@ export interface SpaceSyncResult {
 // Envelope-/Relay-Pfad trägt neben dem Voll-Sync auch den gewrappten
 // Ordner-Schlüssel (`CloudFolderKeyMessage`). Der Server sieht weiterhin nur
 // `space_id` (Routing/Enforcement) + Ciphertext.
-export async function sendSpaceSync<T extends { space_id: string }>(targetUserId: string, payload: T): Promise<SpaceSyncResult> {
+export async function sendSpaceSync<T extends { space_id: string }>(
+  targetUserId: string,
+  payload: T,
+  opts?: {
+    /**
+     * 1097: Nur die Todesnachricht selbst darf aus einem toten Haus heraus
+     * (`space-death-sync.ts`). Ohne diese Ausnahme finge die Sperre genau die
+     * Nachricht ab, die den Tod bekannt macht.
+     */
+    allowDead?: boolean;
+  },
+): Promise<SpaceSyncResult> {
   try {
+    // 1097: DIE Sende-Sperre für ein totes Haus — an EINER Stelle, weil hier
+    // ALLES durchläuft, was ein Haus P2P verlässt: Voll-Sync, Rollen-/Rechte-
+    // Nachweise, Weck-Wunsch, Lebenszeichen, Wolke-Schlüssel/Index/Relay,
+    // Vollmachten, Cross-Owner-Zustellung. Ein Haus, das der Gründer geschlossen
+    // hat, sendet damit nichts mehr — kein Sync, keine Aufnahme, keine Wolke.
+    // `rejected` statt `network`, damit kein Aufrufer es für einen Netz-Fehler
+    // hält und in eine Wiederhol-Schleife geht.
+    if (!opts?.allowDead && isSpaceDead(payload.space_id)) {
+      return { ok: false, reason: 'rejected' };
+    }
     // 240e (Audit 6.65 B4): Identität über den `x-session-token` ausweisen
     // (beim signierten WS-Auth ausgestellt). Der frühere `x-aregoland-id`-Header
     // war frei fälschbar und konnte weggelassen werden, um die Soft-Block-/Bann-
@@ -1042,6 +1072,8 @@ export async function sendSpaceSync<T extends { space_id: string }>(targetUserId
 
 export async function requestSpaceSync(founderId: string, requesterId: string, spaceId: string): Promise<boolean> {
   try {
+    // 1097: Aus einem toten Haus wird nichts mehr nachgefordert.
+    if (isSpaceDead(spaceId)) return false;
     const res = await fetch(`${BASE}/space-sync-request`, {
       method: 'POST',
       headers: JSON_HEADERS,

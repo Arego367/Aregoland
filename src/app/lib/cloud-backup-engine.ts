@@ -225,7 +225,7 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
     ],
   },
   tasks: { keys: ['aregoland_tasks', 'aregoland_task_lists'] },
-  spaces: { keys: ['aregoland_spaces', 'aregoland_spaces_order', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_deleted_spaces', 'aregoland_space_versions'] },
+  spaces: { keys: ['aregoland_spaces', 'aregoland_spaces_order', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_versions'] },
   world: { keys: ['aregoland_world_filters', 'aregoland_world_lists', 'aregoland_world_seen', 'aregoland_world_settings'] },
   settings: {
     perDevice: true,

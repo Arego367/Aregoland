@@ -987,6 +987,23 @@ SMOKE_TESTS=(
   # raus -> 1 rot; Haekchen aus der kanonischen Form -> 3 rot; LWW raus -> 1 rot.
   # Ohne Browser (~3 s).
   tests/space-role-matrix-signature.smoke.mjs
+  # HAUS-TOD (1097, Card 6.87) — schliesst der Gruender sein Haus, stirbt es bei
+  # ALLEN. Vorher starb es nur auf seinem Geraet und lief bei den Mitgliedern
+  # weiter (P11: Hausrecht hat der Gruender). Der Tod ist EINE unterschriebene
+  # Aussage, die P2P reist — kein Server-Hebel, mit dem sich ein beliebiges Haus
+  # abschalten liesse (S11). Zwei Klassen von Regression, die sonst still
+  # durchgingen: (a) die Unterschrift wird weich (dann kann jedes Mitglied jedes
+  # Haus toeten — es gibt hier bewusst KEINEN Vollmacht-Pfad, wer Rollen vergeben
+  # darf, darf NICHT schliessen); (b) eine der Sperren faellt heraus und das Haus
+  # lebt an genau dieser Stelle weiter. Der Chokepoint `sendSpaceSync` wird echt
+  # gefahren (rejected = abgefangen vs. no_session = durchgelassen); die Wege
+  # daneben (Chat-WS, Meta-WS, Anruf, Weck-Ruf, Schreib-Weg, Empfangs-Trichter,
+  # Beitritt, Verzeichnis) als Quell-Pruefung — sie laufen NICHT durch den
+  # Chokepoint und wuerden sonst unbemerkt wieder aufgehen. Gegenprobe vor dem
+  # Eintragen (jedes Mal rot, dann zurueckgedreht): Sende-Sperre entschaerft
+  # -> 1 rot; Empfangs-Sperre raus -> 1 rot; Gruender-Bindung der Pruefung raus
+  # -> 4 rot. Ohne Browser (~5 s).
+  tests/space-death.smoke.mjs
   # GERAETE-ABGLEICH — Payload-GROESSE des Voll-Syncs (814): Bilder reisen als
   # Objekt-Speicher-Refs, nie mehr als Base64 inline. Die harte Schranke im
   # Test reisst sofort, wenn je wieder ein Bild inline in buildSyncPayload
