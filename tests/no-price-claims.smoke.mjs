@@ -7,7 +7,8 @@
 //   • src/i18n/locales/de.json — die Quell-Sprache. Alle anderen Sprachen sind
 //     Übersetzungen davon; was hier nicht steht, kann dort nicht auftauchen.
 //   • die zwei Bildschirme mit fest eingebautem deutschen Text (öffentliche
-//     Hauptseite, Geld-Bereich) — die gehen an keiner Sprachdatei vorbei.
+//     Haus-Seite `aregoland.eu/<kürzel>`, Geld-Bereich) — die gehen an keiner
+//     Sprachdatei vorbei.
 //
 // Ausgenommen sind nur Texte, die NICHT gerendert werden (tote Schlüssel, und
 // die stillgelegte Raum-Abo-Oberfläche hinter PAY_ENFORCEMENT_ENABLED). Damit
@@ -78,7 +79,7 @@ ok(funde.length === 0, `de.json ohne Kosten-Aussage (P8) — gefunden: ${funde.j
 
 // ── 2) Fest eingebauter deutscher Text ──────────────────────────────────────
 for (const datei of [
-  "src/app/components/PublicOfficialSpace.tsx",
+  "src/app/components/PublicSpace.tsx",
   "src/app/components/MoneyScreen.tsx",
 ]) {
   // Nur den sichtbaren Text prüfen, keine Kommentare: die dürfen erklären,

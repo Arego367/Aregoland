@@ -431,6 +431,13 @@ jobs:
               # 588a: Nest-Installer öffentlich erreichbar (Skript + Bundle).
               curl -sf -o /dev/null https://aregoland.eu/nest/install || { echo "Nest-Installer (aregoland.eu/nest/install) nicht erreichbar"; exit 1; }
               curl -sf -o /dev/null https://aregoland.eu/nest/nest-bundle.tar.gz || { echo "Nest-Bundle (aregoland.eu/nest/nest-bundle.tar.gz) nicht erreichbar"; exit 1; }
+              # 1144: Auf aregoland.eu liegt seit dem Ausbau der Schaufenster-Seite
+              # fast nichts mehr — aber die Datenschutzerklärung MUSS dort stehen:
+              # Abschnitt 9 beider Fassungen nennt genau diese URL, und die
+              # Datenschutz-Angabe des Play-Store-Eintrags zeigt darauf. Ein 404
+              # wäre ein Rechts-Problem, kein Schönheitsfehler.
+              DS_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/datenschutz)
+              [ "$DS_CODE" = "200" ] || { echo "aregoland.eu/datenschutz antwortet $DS_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
               echo "dev + app health check passed"
             '
 
