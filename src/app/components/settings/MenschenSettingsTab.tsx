@@ -30,6 +30,7 @@ import Badge from "../Badge";
 import Button from "../Button";
 import TextField from "../TextField";
 import SectionTile from "../SectionTile";
+import { TransferPrioritySection } from "./TransferSettingsTab";
 import NoticeBox from "../NoticeBox";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
@@ -98,7 +99,7 @@ function loadTabs(): { id: string; label: string }[] {
 // 469: „Online-Status" (Schalter) entfernt — die Funktion gibt es nicht mehr.
 // 470: „contactRequest" als eigene Sektion entfernt — der Schalter sitzt jetzt in
 // der „discoverability"-Box (gekoppelt mit der Suche-Auffindbarkeit).
-type SectionKey = "menschenTabs" | "menschenSort" | "childSafeReset" | "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates" | "guardianCalls";
+type SectionKey = "transferPriority" | "menschenTabs" | "menschenSort" | "childSafeReset" | "discoverability" | "unknownPolicy" | "profileVisibility" | "blockedUsers" | "rejectTemplates" | "guardianCalls";
 
 // Aufgabe 358g: „Öffentlich auffindbar" ist aus „Datenschutz & Sicherheit" hierher
 // (Einstellungen → Menschen) gewandert. Die Verzeichnis-Logik liegt jetzt in
@@ -494,6 +495,15 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               onResult={(msg, isError) => showToast(msg, isError)}
             />
           )}
+
+          {/* 894 (0.36) — Vorrang der Chat-Medien in der Übertragungs-Schleuse.
+              Steht hier, weil Menschen seine Einstellungen hier hat; Tempo für
+              alles zusammen liegt in den App-Einstellungen. */}
+          <TransferPrioritySection
+            kinds={["menschen"]}
+            openSection={openSection}
+            onToggle={(key) => toggleSection(key as SectionKey)}
+          />
 
           {/* 430: Jede Sektion ist eine aufklappbare Karte (Akkordeon) — nur eine
                 gleichzeitig offen. Inhalte unverändert, nur die frühere h3-Überschrift

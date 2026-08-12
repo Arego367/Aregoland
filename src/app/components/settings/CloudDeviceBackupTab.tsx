@@ -96,6 +96,7 @@ import ActionRow from "../ActionRow";
 import TextField from "../TextField";
 import NestSection from "./NestSection";
 import TransferRateCard from "./TransferRateCard";
+import { TransferPrioritySection } from "./TransferSettingsTab";
 import RelinkThisDeviceCard from "./RelinkThisDeviceCard";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
 
@@ -748,6 +749,18 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             t={t}
             isOpen={openSection === 'transfer'}
             onToggle={() => toggleSection('transfer')}
+          />
+
+          {/* 894 (0.36) — Vorrang von Sicherung und Nest in der Übertragungs-
+              Schleuse. Beide haben keine Kachel; ihre Einstellungen sitzen
+              ohnehin auf dieser Seite, also steht ihr Vorrang auch hier. Beide
+              ab Werk im Hintergrund: sie laufen von selbst und dürfen einem
+              Chat-Foto weichen. Der Deckel für ALLE Übertragungen steht in den
+              App-Einstellungen; die Karte darüber deckelt nur die Wolke. */}
+          <TransferPrioritySection
+            kinds={["sicherung", "nest"]}
+            openSection={openSection}
+            onToggle={toggleSection}
           />
 
         </div>

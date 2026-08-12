@@ -45,6 +45,7 @@ import RadioCardGroup from "../RadioCardGroup";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
+import { TransferPrioritySection } from "./TransferSettingsTab";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import SpaceAttachmentStorageSection from "./SpaceAttachmentStorageSection";
 
@@ -151,6 +152,16 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
               </div>
             </CollapsibleSection>
           )}
+
+          {/* 894 (0.36) — Vorrang der Haus-Anhänge in der Übertragungs-Schleuse.
+              Gilt fürs ganze Konto (nicht je Haus), darum über der Häuser-Liste
+              — wie der Verwalter-Hinweis darüber. Tempo für alles zusammen liegt
+              in den App-Einstellungen. */}
+          <TransferPrioritySection
+            kinds={["community"]}
+            openSection={openSpaceId}
+            onToggle={(key) => setOpenSpaceId(openSpaceId === key ? null : key)}
+          />
 
           {mySpaces.length === 0 ? (
             <SettingsCard padding="xl" className="text-center">

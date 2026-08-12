@@ -18,6 +18,7 @@ import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import { StartScreenSettingsSections } from "./StartScreenSettingsTab";
 import { StorageLimitSettingsSections } from "./StorageLimitTab";
 import { AutoFetchLimitSettingsSections } from "./AutoFetchLimitTab";
+import { TransferSpeedSection, TransferPrioritySection } from "./TransferSettingsTab";
 import {
   isDesktopShell,
   getShellVersion,
@@ -410,6 +411,23 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
               Steht direkt neben dem Speicher-Limit: beide beantworten dieselbe
               Frage, wie viel sich DIESES Gerät zieht. */}
           <AutoFetchLimitSettingsSections openSection={openSection} onToggle={toggleSection} />
+
+          {/* 894 (0.36) — Tempo für ALLE Übertragungen: „nie schneller als X",
+              einmal gesetzt statt bei jeder Datei neu. Steht neben „Große
+              Dateien laden" und dem Speicher-Limit: alle drei beantworten, wie
+              viel dieses Gerät sich zumutet. */}
+          <TransferSpeedSection openSection={openSection} onToggle={toggleSection} />
+
+          {/* Der Vorrang steht bei der Sache selbst (Menschen, Haus, Wolke in
+              ihrer Modul-Einstellung; Sicherung und Nest bei den Geräten). Nur
+              der Kreis hat keine eigene Einstellungs-Seite — sein Vorrang steht
+              darum hier beim Tempo-Regler, damit er überhaupt einen Ort hat. */}
+          <TransferPrioritySection
+            kinds={["kreis"]}
+            openSection={openSection}
+            onToggle={toggleSection}
+            hint={t("settings.transfer.priorityElsewhere")}
+          />
 
           {/* Aufgabe 493: Selbst-Updater nur in der Desktop-Hülle (Tauri). */}
           {isDesktopShell() && (

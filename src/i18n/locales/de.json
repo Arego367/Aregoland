@@ -2521,7 +2521,31 @@
     "fskAnchorDesc": "Der Anker verbindet deine Geräte miteinander und holt dein Konto zurück, wenn ein Gerät verloren geht. Er sagt nichts über dein Alter.",
     "fskAnchorGenerateIntro": "Dein Konto braucht einen Anker, damit du später ein zweites Gerät hinzufügen und dein Konto zurückholen kannst. Solange die EU-Wallet noch nicht eingebunden ist, würfelt die App ihn für dich.",
     "fskAnchorHint": "Ab 2026/2027 kommt der Anker aus der EU-Wallet. Bis dahin erzeugt ihn die App.",
-    "fskOverview0Desc": "Start für jedes neue Konto. Soziale Funktionen bleiben zu, bis ein Verwalter (bei Kindern) oder wir nach geprüftem Alter eine höhere Stufe setzen."
+    "fskOverview0Desc": "Start für jedes neue Konto. Soziale Funktionen bleiben zu, bis ein Verwalter (bei Kindern) oder wir nach geprüftem Alter eine höhere Stufe setzen.",
+    "transfer": {
+      "speedTitle": "Tempo für alle Übertragungen",
+      "speedLabel": "Nie schneller als",
+      "speedValue": "{{speed}} MB pro Sekunde",
+      "speedUnlimited": "Unbegrenzt",
+      "speedMin": "langsam",
+      "speedMax": "unbegrenzt",
+      "speedHint": "Gilt für alles, was du verschickst, und für das, was die App selbst holt — Wolke, Sicherung, Haus-Anhänge. Was dir jemand direkt schickt, kommt so schnell, wie sein Gerät sendet. Anrufe bremst der Regler nie.",
+      "priorityTitle": "Vorrang beim Übertragen",
+      "priorityIntro": "Was geht zuerst, wenn mehrere Sachen gleichzeitig unterwegs sind? Was im Hintergrund läuft, weicht zurück, solange Wichtigeres überträgt — es bricht nicht ab, es dauert nur länger.",
+      "priorityAria": "Vorrang für {{name}}",
+      "prioritySofort": "Sofort",
+      "priorityNormal": "Normal",
+      "priorityHintergrund": "Im Hintergrund",
+      "priorityElsewhere": "Menschen, Haus und Wolke stellst du in den Einstellungen des jeweiligen Bereichs ein, Sicherung und Nest bei den Geräten.",
+      "kind": {
+        "menschen": "Menschen — Fotos und Dateien im Chat",
+        "community": "Haus — Anhänge und Bilder",
+        "kreis": "Kreis — Gruppen-Dateien, Momente und Anhänge",
+        "cloud": "Wolke — Hoch- und Herunterladen",
+        "sicherung": "Sicherung — Backup-Pakete",
+        "nest": "Nest — Verteilen auf deine Geräte"
+      }
+    }
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

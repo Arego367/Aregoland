@@ -33,6 +33,7 @@ import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
+import { TransferPrioritySection } from "./TransferSettingsTab";
 import RadioCardGroup from "../RadioCardGroup";
 import NoticeBox from "../NoticeBox";
 import ActionRow from "../ActionRow";
@@ -41,7 +42,7 @@ import NumberField from "../NumberField";
 
 type SettingsView = 'main' | 'devices-backup' | 'cloud-scope' | 'cloud-restore';
 
-type OpenSection = "versions" | "cloudOffload" | "offloadCleanup" | "gdpr" | "deleteData";
+type OpenSection = "transferPriority" | "versions" | "cloudOffload" | "offloadCleanup" | "gdpr" | "deleteData";
 
 interface Props {
   onBack: () => void;
@@ -167,6 +168,15 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             t={t}
             isOpen={openSection === "offloadCleanup"}
             onToggle={() => toggleSection("offloadCleanup")}
+          />
+
+          {/* 894 (0.36) — Vorrang der Wolke in der Übertragungs-Schleuse. Ab
+              Werk hinten: die Wolke lädt von selbst und darf einem Chat-Foto
+              weichen. Tempo für alles zusammen liegt in den App-Einstellungen. */}
+          <TransferPrioritySection
+            kinds={["cloud"]}
+            openSection={openSection}
+            onToggle={(key) => toggleSection(key as OpenSection)}
           />
 
           {/* 510p: Struktur A — Versionen-Standardregel als aufklappbare Karte

@@ -2254,6 +2254,19 @@ PLAYWRIGHT_TESTS=(
   #       zurueckgedreht → alle neun gruen. Ohne Browser-Anmeldung und ohne
   #       WebRTC → ~13 s, deterministisch.
   tests/slider.spec.ts
+  # UEBERTRAGUNGS-EINSTELLUNGEN (894, 0.36): zwischen der Oberflaeche und der
+  #       Schleuse liegt nur die Ablage auf dem Geraet. Schreibt der Tempo-Regler
+  #       dorthin nichts (oder das Falsche), sieht die Karte trotzdem richtig
+  #       aus — der Nutzer stellt etwas ein, und es passiert nie etwas.
+  #       Eingeklagt: der Regler schreibt einen echten Wert und erst beim
+  #       Loslassen, „Unbegrenzt" nimmt den Deckel wirklich weg, der Vorrang
+  #       landet unter der richtigen Kennung, die Vorgaben stimmen (Chat sofort,
+  #       Sicherung hinten), und „Anruf" wird nirgends als Wahl angeboten — die
+  #       Klasse gibt es nicht, ein Schalter dafuer waere ein leeres Versprechen.
+  #       Gegenprobe vor dem Eintragen: onCommit des Reglers geleert -> der
+  #       Speicher-Test rot; setTransferPriority weggelassen -> der Vorrang-Test
+  #       rot; zurueckgedreht -> alle fuenf gruen. Kein Netz -> ~7 s.
+  tests/transfer-settings.spec.ts
   # START — kommen Startseite und Dashboard ohne unbehandelten Fehler hoch. Genau
   # die „leise kaputt"-Klasse, gegen die dieses Gate gebaut ist: ein Absturz beim
   # Hochfahren faellt sonst erst auf, wenn eine Handy-Version draussen ist. Ohne
