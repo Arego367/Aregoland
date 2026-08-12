@@ -1,0 +1,357 @@
+// Smoke-Test: Die FSK-Freigabe folgt dem Gründer NICHT (1134a).
+//
+// Aras (in 1104): „wenn der gründer sich ändert, FSK sofort auf FSK 18".
+// Eine Freigabe ist das Ergebnis einer Prüfung an einer PERSON. Wechselt das
+// Haus den Gründer, ist diese Person weg — die Freigabe endet in derselben
+// Sekunde, nicht erst 30 Tage später über das ausbleibende Lebenszeichen.
+//
+// Geprüft wird hier:
+//   1. Vor dem Wechsel gilt die Hand-Freigabe (FSK 12) — Status, Verzeichnis-
+//      Eintrag und die Sicht eines FSK-12-Kontos.
+//   2. Der Anker-Schwenk (`POST /spaces/:id/founder-anchor`, Abgabe-Form) setzt
+//      den Widerruf: Status sofort FSK 18, `revoked: true`, das Haus fällt aus
+//      der Sicht des FSK-12-Kontos, und ein erneutes `POST /spaces` mit `fsk: 12`
+//      wird auf 18 angehoben.
+//   3. Das Lebenszeichen ist für BEIDE tot (410 approval_revoked) — der neue
+//      Gründer bekommt den echten Grund, nicht „du bist nicht der Gründer".
+//   4. DIE FALLE: `MANUAL_FSK_APPROVALS` ist die Quelle, die DB-Zeile nur der
+//      Abgleich. Ein Neustart mit unveränderter Hand-Liste darf die Freigabe
+//      NICHT wiederbeleben (`reconcileFskApprovals` fasst bestehende Zeilen
+//      nicht an) — und erst das Herausnehmen aus der Liste räumt sie ganz weg.
+//
+// Lauf: `node signaling-server/fsk-founder-swing.smoke.mjs`.
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { online } from './test-child-identity.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-fsk-founder-swing-smoke.db';
+const TEST_PORT = '30976';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const SPACE_ID = 'space-smoke-1134a';
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let checksOk = 0;
+let checksFail = 0;
+function check(name, fn) {
+  return Promise.resolve()
+    .then(fn)
+    .then(() => { checksOk++; console.log(`✓ ${name}`); })
+    .catch((err) => { checksFail++; console.error(`✗ ${name} — ${err?.message || err}`); });
+}
+function assertEq(actual, expected, label) {
+  if (actual !== expected) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+function assertTrue(cond, label) {
+  if (!cond) throw new Error(`${label}`);
+}
+
+const JSON_H = { 'Content-Type': 'application/json' };
+
+async function signCanonical(privateKey, data) {
+  const sig = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    new TextEncoder().encode(data),
+  );
+  return Buffer.from(sig).toString('base64');
+}
+async function deriveDeviceId(publicKeyJwk) {
+  const key = await globalThis.crypto.subtle.importKey(
+    'jwk', publicKeyJwk, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify'],
+  );
+  const raw = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', key));
+  const hash = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', raw));
+  const toHex = (bytes) => Array.from(bytes).map((b) => b.toString(16).padStart(2, '0').toUpperCase()).join('');
+  const groups = [];
+  for (let i = 0; i < 12; i += 2) groups.push(toHex(hash.slice(i, i + 2)));
+  return `AC-${groups.join('-')}`;
+}
+async function generateIdentity() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+  );
+  const publicJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const publicKeyJwk = { kty: publicJwk.kty, crv: publicJwk.crv, x: publicJwk.x, y: publicJwk.y };
+  const deviceId = await deriveDeviceId(publicKeyJwk);
+  return { privateKey: keyPair.privateKey, publicKeyJwk, deviceId };
+}
+
+/** Verzeichnis-Eintrag anlegen/auffrischen. Antwort trägt die effektive FSK. */
+async function registerSpace(who, fsk, spaceId = SPACE_ID) {
+  const timestamp = Date.now();
+  const canonical = `register-space|${spaceId}|${who.deviceId}|${timestamp}`;
+  const signature = await signCanonical(who.privateKey, canonical);
+  const res = await fetch(`${BASE}/spaces`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({
+      space_id: spaceId, name: 'Widerruf-Testhaus', beschreibung: 'Test', sprache: 'de',
+      tags: ['test'], mitgliederzahl: 1, gruender_id: who.deviceId, fsk,
+      timestamp, signature, gruender_public_key_jwk: who.publicKeyJwk,
+    }),
+  });
+  return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
+async function fskHeartbeat(who) {
+  const timestamp = Date.now();
+  const canonical = `fsk-heartbeat|${SPACE_ID}|${who.deviceId}|${timestamp}`;
+  const signature = await signCanonical(who.privateKey, canonical);
+  const res = await fetch(`${BASE}/fsk/heartbeat`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({
+      space_id: SPACE_ID, gruender_id: who.deviceId, signature, timestamp,
+      gruender_public_key_jwk: who.publicKeyJwk,
+    }),
+  });
+  return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
+/** Abgabe-Form des Anker-Schwenks: der eingetragene Gründer gibt weiter. */
+async function giveAnchor(who, newFounderId) {
+  const timestamp = Date.now();
+  const canonical = `space-founder-anchor-give|${SPACE_ID}|${who.deviceId}|${newFounderId}|${timestamp}`;
+  const signature = await signCanonical(who.privateKey, canonical);
+  const res = await fetch(`${BASE}/spaces/${encodeURIComponent(SPACE_ID)}/founder-anchor`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({
+      device_id: who.deviceId, new_founder_id: newFounderId, signature, timestamp,
+      public_key_jwk: who.publicKeyJwk,
+    }),
+  });
+  return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
+async function fskStatus(spaceId = SPACE_ID) {
+  const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}`);
+  return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
+async function listSpaces(token) {
+  const res = await fetch(`${BASE}/spaces`, { headers: token ? { 'x-session-token': token } : {} });
+  return (await res.json().catch(() => ({}))).spaces ?? [];
+}
+
+// Identitäten VOR dem Server-Start: ihre IDs sind Schlüssel-Fingerabdrücke und
+// müssen in die Hand-Listen, die der Server beim Hochfahren einliest.
+const founder = await generateIdentity();
+const heir = await generateIdentity();
+const viewer12 = await generateIdentity();
+
+let child = null;
+const childOutput = [];
+let childExit = null;
+
+/** Server starten. `approvals` ist die Hand-Freigabe-Liste dieses Laufs. */
+async function startServer(approvals) {
+  childExit = null;
+  child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: {
+      ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+      AREGOLAND_FSK_APPROVALS: JSON.stringify(approvals),
+      // Veröffentlichen setzt FSK 16 voraus; der Betrachter steht für ein Konto,
+      // das das Haus nur sehen darf, solange die Freigabe gilt.
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({
+        [founder.deviceId]: 18, [heir.deviceId]: 18, [viewer12.deviceId]: 12,
+      }),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
+  const deadline = Date.now() + 8000;
+  while (Date.now() < deadline) {
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    try {
+      const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
+      if (r.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+
+async function stopServer() {
+  if (!child) return;
+  child.kill('SIGTERM');
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && !childExit) await new Promise((r) => setTimeout(r, 50));
+  child = null;
+  // Der Port muss frei sein, bevor der nächste Lauf ihn nimmt.
+  await new Promise((r) => setTimeout(r, 300));
+}
+
+async function run() {
+  const sockets = [];
+  const tokens = {};
+  /** Anmelden: erst der WS-Login schreibt die hand-geprüfte Konto-Stufe. */
+  async function bringOnline(who, label) {
+    const ws = await online(
+      TEST_PORT,
+      { id: who.deviceId, jwk: who.publicKeyJwk, priv: who.privateKey },
+      { onAuthOk: (msg) => { tokens[label] = msg.session_token; } },
+    );
+    sockets.push(ws);
+    return ws;
+  }
+
+  try {
+    await startServer({ [SPACE_ID]: 12 });
+    await bringOnline(founder, 'founder');
+    await bringOnline(heir, 'heir');
+    await bringOnline(viewer12, 'viewer12');
+    assertTrue(!!tokens.viewer12, 'Session-Token für den Betrachter');
+
+    // ── 1) Vor dem Wechsel: Freigabe gilt ─────────────────────────────────────
+
+    await check('vorher: Haus meldet FSK 12 und darf das (Hand-Freigabe)', async () => {
+      const { status, json } = await registerSpace(founder, 12);
+      assertEq(status, 200, 'status');
+      assertEq(json.fsk, 12, 'effektive FSK');
+    });
+
+    await check('vorher: Lebenszeichen des Gründers → 200 (bindet ihn)', async () => {
+      const { status } = await fskHeartbeat(founder);
+      assertEq(status, 200, 'status');
+    });
+
+    await check('vorher: Status → freigegeben, FSK 12, nicht widerrufen', async () => {
+      const { json } = await fskStatus();
+      assertEq(json.approved, true, 'approved');
+      assertEq(json.fsk_stufe, 12, 'fsk_stufe');
+      assertEq(json.revoked, false, 'revoked');
+    });
+
+    await check('vorher: FSK-12-Konto sieht das Haus im Verzeichnis', async () => {
+      const spaces = await listSpaces(tokens.viewer12);
+      assertTrue(spaces.some(s => s.space_id === SPACE_ID), 'Haus im Ergebnis');
+    });
+
+    // Die Freigabe-Liste wird mit einer vom Client gewählten Haus-ID BEFRAGT.
+    // Ein geerbter Wert (`constructor`, `__proto__`) darf dabei nie als Freigabe
+    // durchgehen — sonst rechnete der Schutz-Boden mit einer Funktion statt mit
+    // einer Stufe weiter (`Math.max(6, Funktion)` = NaN). Diese Prüfungen waren
+    // schon vor der Prototyp-Härtung grün, aber nur über die Bande: zu so einem
+    // Namen gibt es keine Zeile in `fsk_approved_spaces`, also greift die
+    // Lebenszeichen-Frist und liefert 18. Sie stehen hier, damit das kein Zufall
+    // bleibt, den eine spätere Umstellung still kippt.
+    for (const gemein of ['constructor', '__proto__', 'toString']) {
+      await check(`Prototyp-Name „${gemein}" ist keine Freigabe`, async () => {
+        const { json } = await fskStatus(gemein);
+        assertEq(json.approved, false, 'approved');
+        assertEq(json.fsk_stufe, 18, 'fsk_stufe');
+      });
+    }
+
+    await check('Prototyp-Name als Haus-ID: FSK 6 wird auf 18 angehoben', async () => {
+      const { status, json } = await registerSpace(founder, 6, 'constructor');
+      assertEq(status, 200, 'status');
+      assertEq(json.fsk, 18, 'effektive FSK');
+    });
+
+    // ── 2) Gründer-Wechsel → Freigabe erlischt SOFORT ─────────────────────────
+
+    await check('Anker-Abgabe an den neuen Gründer → 200', async () => {
+      const { status, json } = await giveAnchor(founder, heir.deviceId);
+      assertEq(status, 200, 'status');
+      assertEq(json.anchor, heir.deviceId, 'neuer Anker');
+    });
+
+    await check('nachher: Status → nicht freigegeben, FSK 18, widerrufen', async () => {
+      const { json } = await fskStatus();
+      assertEq(json.approved, false, 'approved');
+      assertEq(json.fsk_stufe, 18, 'fsk_stufe');
+      assertEq(json.revoked, true, 'revoked');
+    });
+
+    await check('nachher: FSK-12-Konto sieht das Haus nicht mehr', async () => {
+      const spaces = await listSpaces(tokens.viewer12);
+      assertTrue(!spaces.some(s => s.space_id === SPACE_ID), 'Haus aus dem Ergebnis gefallen');
+    });
+
+    await check('nachher: neuer Gründer meldet FSK 12 → auf 18 angehoben', async () => {
+      const { status, json } = await registerSpace(heir, 12);
+      assertEq(status, 200, 'status');
+      assertEq(json.fsk, 18, 'effektive FSK');
+    });
+
+    // ── 3) Lebenszeichen ist für beide tot, mit ehrlichem Grund ───────────────
+
+    await check('nachher: neuer Gründer sendet Lebenszeichen → 410 approval_revoked', async () => {
+      const { status, json } = await fskHeartbeat(heir);
+      assertEq(status, 410, 'status');
+      assertEq(json.error, 'approval_revoked', 'error');
+    });
+
+    await check('nachher: alter Gründer sendet Lebenszeichen → 410 approval_revoked', async () => {
+      const { status, json } = await fskHeartbeat(founder);
+      assertEq(status, 410, 'status');
+      assertEq(json.error, 'approval_revoked', 'error');
+    });
+
+    // ── 4) Die Falle: Neustart darf die Freigabe nicht wiederbeleben ──────────
+
+    for (const s of sockets.splice(0)) { try { s.close(); } catch {} }
+    await stopServer();
+    await startServer({ [SPACE_ID]: 12 });
+
+    await check('Neustart mit unveränderter Hand-Liste: Widerruf hält', async () => {
+      const { json } = await fskStatus();
+      assertEq(json.approved, false, 'approved');
+      assertEq(json.fsk_stufe, 18, 'fsk_stufe');
+      assertEq(json.revoked, true, 'revoked');
+    });
+
+    await bringOnline(heir, 'heir');
+    await check('Neustart: Lebenszeichen bleibt tot → 410 approval_revoked', async () => {
+      const { status, json } = await fskHeartbeat(heir);
+      assertEq(status, 410, 'status');
+      assertEq(json.error, 'approval_revoked', 'error');
+    });
+
+    // Erst das Herausnehmen aus der Hand-Liste räumt die Zeile weg — danach ist
+    // das Haus ein ganz gewöhnliches, nicht freigegebenes Haus (und eine neue
+    // Freigabe nach frischem Schutz-Antrag wäre wieder möglich).
+    for (const s of sockets.splice(0)) { try { s.close(); } catch {} }
+    await stopServer();
+    await startServer({});
+
+    await check('Eintrag aus der Hand-Liste: Zeile weg, kein Widerruf-Rest', async () => {
+      const { json } = await fskStatus();
+      assertEq(json.approved, false, 'approved');
+      assertEq(json.fsk_stufe, 18, 'fsk_stufe');
+      assertEq(json.revoked, false, 'revoked');
+      assertEq(json.letzter_heartbeat, null, 'letzter_heartbeat');
+    });
+
+    await bringOnline(heir, 'heir');
+    await check('Eintrag aus der Hand-Liste: Lebenszeichen → 404 not_approved', async () => {
+      const { status, json } = await fskHeartbeat(heir);
+      assertEq(status, 404, 'status');
+      assertEq(json.error, 'not_approved', 'error');
+    });
+  } catch (err) {
+    console.error('\n' + (err?.message || err));
+    for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+    throw err;
+  } finally {
+    try { for (const s of sockets) s.close(); } catch {}
+    await stopServer();
+  }
+
+  console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
+  process.exit(checksFail === 0 ? 0 : 1);
+}
+
+run().catch((err) => {
+  console.error('smoke runner crashed:', err);
+  process.exit(2);
+});

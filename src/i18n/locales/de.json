@@ -4917,6 +4917,7 @@
     "joinIdentityFullNameDesc": "Die Person tippt ihren echten vollen Namen extra für dein Haus ein.",
     "joinIdentityFullNameNote": "Der volle Name wird von der Person selbst angegeben — eine echte Ausweis-Prüfung ist noch nicht eingebaut. Gut für Schul-, Vereins- oder Behörden-Häuser.",
     "protectionRequestTitle": "Schutz-Schalter beantragen",
+    "fskApprovalRevoked": "Dieses Haus hat einen neuen Gründer — damit ist die frühere FSK-Freigabe erloschen und es gilt wieder FSK 18. Eine Freigabe gilt immer für die Person, die sie beantragt hat. Wenn dein Haus sie weiter braucht, stelle den Antrag unten neu.",
     "protectionExplanation": "Jedes Haus startet mit den strengsten Schutz-Schaltern: FSK 18, nur Spitznamen, FSK-Modul an, Identitäts-Regel-Modul an. Wenn du einen Schalter lockern willst (z.B. dein Haus für jüngere Nutzer öffnen oder Klarnamen erlauben), stelle einen Antrag. Aregoland prüft jeden Antrag manuell — der Pädagogen-Beirat sieht die Anträge vor der Aktivierung.",
     "protectionFieldLabel": "Welcher Schalter?",
     "protectionFieldFsk": "FSK-Stufe senken",

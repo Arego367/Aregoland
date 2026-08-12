@@ -59,7 +59,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -1034,6 +1034,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   type ProtectionField = "fsk" | "featureFsk";
   const [protectionField, setProtectionField] = useState<ProtectionField>("fsk");
   const [protectionJustification, setProtectionJustification] = useState("");
+  // 1134a: Die FSK-Freigabe erlischt, wenn das Haus den Gründer wechselt. Der
+  // Server sagt das über `GET /fsk/status`; ohne diesen Hinweis stünde der neue
+  // Gründer vor einem Haus, das ohne erkennbaren Grund wieder FSK 18 ist.
+  const [fskApprovalRevoked, setFskApprovalRevoked] = useState(false);
   // 1168 Sub c: Voucher-Stub im Raum-Abo (9.3-Pattern, ohne Funktion).
   const [roomVoucherCode, setRoomVoucherCode] = useState("");
   // 1178a: Öffentliche URL — Antrag-Flow
@@ -1698,6 +1702,36 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (cancelled) return;
       setUrlRequest(req);
     }).finally(() => { if (!cancelled) setUrlRequestLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id, view, activeTab]);
+
+  // 1134a: Freigabe-Stand des Hauses laden, sobald der Gründer in den
+  // Settings-Tab wechselt — gleicher Weg wie beim URL-Antrag darüber. Nur der
+  // Gründer braucht ihn: er ist der Einzige, der den Schutz-Antrag neu stellen
+  // kann, und die Schutz-Sektion sieht ohnehin nur er.
+  useEffect(() => {
+    if (!selectedSpace || view !== "detail" || activeTab !== "settings") return;
+    if (selectedSpace.founderId !== identity?.deviceId) {
+      setFskApprovalRevoked(false);
+      return;
+    }
+    let cancelled = false;
+    // Erst zurücksetzen: sonst trüge ein Haus für einen Wimpernschlag den
+    // Hinweis des zuletzt geöffneten (der Zustand hängt an der Komponente, nicht
+    // am Haus). Lieber nichts zeigen, bis der Server geantwortet hat.
+    setFskApprovalRevoked(false);
+    fetchFskStatus(selectedSpace.id).then(status => {
+      if (cancelled) return;
+      // `null` = Server nicht erreichbar → nichts behaupten.
+      setFskApprovalRevoked(!!status?.revoked);
+      // In einer zugeklappten Sektion erführe der neue Gründer es nie. Also
+      // aufklappen — aber nur, wenn gerade nichts anderes offen ist: eine
+      // Sektion, die jemand selbst geöffnet hat, schlägt hier niemand zu.
+      if (status?.revoked) {
+        setSettingsOpen(prev => (Object.values(prev).some(Boolean) ? prev : { spaceFsk: true }));
+      }
+    });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id, view, activeTab]);
@@ -12070,6 +12104,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <span className="font-medium text-fg">{(selectedSpace.features?.fsk ?? true) ? '✓ an' : '✕ aus'}</span>
                               </div>
                             </div>
+
+                            {/* 1134a: Freigabe ist mit dem Gründer-Wechsel erloschen.
+                                Steht ÜBER der Erklärung und dem Formular — es ist die
+                                Antwort auf „warum ist mein Haus plötzlich FSK 18". */}
+                            {fskApprovalRevoked && (
+                              <NoticeBox tone="warning">{t('spaces.fskApprovalRevoked')}</NoticeBox>
+                            )}
 
                             {/* Erklaerung */}
                             <div className="bg-warning-soft border border-warning/30 rounded-xl p-3">

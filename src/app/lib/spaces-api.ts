@@ -1368,6 +1368,44 @@ export async function sendFskHeartbeat(spaceId: string, gruenderId: string, auth
   }
 }
 
+/** Antwort von `GET /fsk/status/:id` (6.49). */
+export interface FskApprovalStatus {
+  /** true = das Haus darf unter FSK 18 (Hand-Freigabe + frisches Lebenszeichen). */
+  approved: boolean;
+  /** Die Stufe, die der Server durchsetzt — 18, wenn nichts (mehr) freigegeben ist. */
+  fsk_stufe: number;
+  letzter_heartbeat: string | null;
+  /** 1134a: Freigabe ist beim Gründer-Wechsel erloschen. */
+  revoked: boolean;
+}
+
+/**
+ * Fragt den Freigabe-Stand eines Hauses beim Server ab (1134a).
+ *
+ * Gebraucht wird vor allem `revoked`: wechselt ein Haus den Gründer, erlischt
+ * die FSK-Freigabe sofort — der neue Gründer soll das an seinem Haus lesen
+ * können und nicht vor einem Haus stehen, das ohne Grund auf FSK 18 gesprungen
+ * ist. `null` bei Netz-/Serverfehler (der Aufrufer zeigt dann nichts an, statt
+ * etwas Falsches zu behaupten).
+ */
+export async function fetchFskStatus(spaceId: string): Promise<FskApprovalStatus | null> {
+  if (!spaceId) return null;
+  try {
+    const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(spaceId)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data || typeof data !== 'object') return null;
+    return {
+      approved: !!data.approved,
+      fsk_stufe: typeof data.fsk_stufe === 'number' ? data.fsk_stufe : 18,
+      letzter_heartbeat: typeof data.letzter_heartbeat === 'string' ? data.letzter_heartbeat : null,
+      revoked: !!data.revoked,
+    };
+  } catch {
+    return null;
+  }
+}
+
 const FSK_HEARTBEAT_KEY = 'aregoland_fsk_heartbeats';
 const FSK_HEARTBEAT_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // alle 7 Tage prüfen
 

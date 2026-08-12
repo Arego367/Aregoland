@@ -202,6 +202,20 @@ const SUPPORT_TOKEN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // die Frist live. Eine erneute Freigabe nach Ablauf: Eintrag aus der Liste
 // nehmen (Reconcile löscht die Zeile), dann wieder eintragen (frisches Fenster).
 // Bei tausenden Häusern später automatisieren (Aras, 366ab).
+//
+// WIDERRUF BEIM GRÜNDER-WECHSEL (1134a): Eine Freigabe hängt an der Person, die
+// den Antrag gestellt hat und die wir geprüft haben. Wechselt das Haus den
+// Gründer, endet sie SOFORT — der Server setzt `fsk_approved_spaces.revoked_at`
+// und das Haus gilt ab derselben Sekunde wieder als FSK 18. **Diese Liste hier
+// weiß davon nichts.** Der Eintrag muss darum von Hand raus, sonst legt der
+// nächste Serverstart eine frische Zeile an und die Freigabe wäre wieder scharf.
+// Damit das niemand vergisst, meldet sich der Server von selbst: ein
+// Forgejo-Issue im privaten Support-Repo (`flushFskRevocationReports`) und eine
+// Warnzeile bei jedem Start, solange der Eintrag noch hier steht. Braucht das
+// Haus die Freigabe unter dem neuen Gründer weiter, stellt er den Schutz-Antrag
+// neu (er sieht den Hinweis an seinem Haus) — und nach geprüftem Antrag wird der
+// Eintrag erst RAUSgenommen (Reconcile löscht die widerrufene Zeile) und dann
+// wieder eingetragen; zwei Schritte, sonst bleibt der Widerruf-Stempel stehen.
 const MANUAL_FSK_APPROVALS = {
   // '<space_id>': 6,   // Beispiel — vom Developer nach geprüftem Schutz-Antrag gesetzt
   //
@@ -221,7 +235,25 @@ const MANUAL_FSK_APPROVALS = {
 // (nur wer Server-Zugriff hat), kein Client-Weg. Dient v.a. Tests/Ops; die
 // kanonische Pflege ist die Code-Liste oben.
 const FSK_APPROVALS = (() => {
-  const merged = { ...MANUAL_FSK_APPROVALS };
+  // Ohne Prototyp — dieselbe Härtung wie bei ACCOUNT_FSK_GRANTS unten, und aus
+  // demselben Grund: die Liste wird mit einer vom CLIENT gewählten Haus-ID
+  // BEFRAGT (`space_id` aus dem Body von POST /spaces, aus der URL von
+  // GET /fsk/status). Ein gewöhnliches Objekt liefert für `constructor` oder
+  // `__proto__` einen geerbten Wert statt `undefined`, und der kommt an
+  // `effectiveApprovedFsk` durch die Frage „gibt es überhaupt eine Freigabe?"
+  // (eine Funktion ist wahr). Heraus fällt trotzdem 18 — aber nur, weil es zu
+  // so einem Namen keine Zeile in `fsk_approved_spaces` geben kann und die
+  // Lebenszeichen-Prüfung deshalb greift. Daran soll der Schutz-Boden nicht
+  // hängen: mit null-Prototyp ist die Antwort `undefined`, und die Frage ist
+  // richtig beantwortet statt zufällig richtig ausgegangen.
+  //
+  // Die Stufen-Prüfung dabei gilt jetzt für BEIDE Quellen (vorher nur für die
+  // ENV-Liste): ein Vertipper in der Code-Liste soll keinen Schutz-Boden setzen,
+  // den es nicht gibt. Erlaubt sind genau die drei Werte des Antrags-Wegs.
+  const merged = Object.create(null);
+  for (const [spaceId, stufe] of Object.entries(MANUAL_FSK_APPROVALS)) {
+    if ([6, 12, 16].includes(stufe)) merged[spaceId] = stufe;
+  }
   try {
     const raw = process.env.AREGOLAND_FSK_APPROVALS;
     if (raw) {
@@ -317,13 +349,34 @@ function reconcileFskApprovals() {
     // Stufe nachziehen, falls der Developer den Wert in der Liste geändert hat.
     db.run(`UPDATE fsk_approved_spaces SET fsk_stufe = ? WHERE space_id = ?`, [stufe, spaceId]);
   }
-  // Nicht (mehr) freigegebene Häuser entfernen → FSK 18.
+  // Nicht (mehr) freigegebene Häuser entfernen → FSK 18. Das ist auch die
+  // Stelle, an der ein Widerruf (1134a) endgültig verschwindet: solange die
+  // Haus-ID in der Hand-Liste steht, bleibt die Zeile samt `revoked_at` liegen
+  // (das INSERT oben ist OR IGNORE und rührt sie nicht an) — genommen wird sie
+  // erst, wenn der Eintrag aus der Liste raus ist.
   if (ids.length > 0) {
     const placeholders = ids.map(() => '?').join(',');
     db.run(`DELETE FROM fsk_approved_spaces WHERE space_id NOT IN (${placeholders})`, ids);
   } else {
     db.run(`DELETE FROM fsk_approved_spaces`);
   }
+  // 1134a: Widerrufene Freigaben, die noch in der Hand-Liste stehen, sind ein
+  // offener Pflegefall — bei jedem Start laut sagen. Die Meldung an uns läuft
+  // zwar über ein Forgejo-Issue, aber die darf nicht der einzige Kanal sein:
+  // fehlt das Bot-Token oder ist Forgejo weg, bliebe der Widerruf sonst still.
+  try {
+    const offen = db.exec(
+      `SELECT space_id FROM fsk_approved_spaces WHERE revoked_at IS NOT NULL`
+    );
+    if (offen.length) {
+      for (const [spaceId] of offen[0].values) {
+        console.warn(
+          `[FSK-Widerruf] Haus ${spaceId}: Freigabe ist beim Gründer-Wechsel erloschen, ` +
+          `steht aber noch in MANUAL_FSK_APPROVALS. Eintrag entfernen (das Haus gilt bereits als FSK 18).`
+        );
+      }
+    }
+  } catch {}
 }
 
 // ── Verbindlicher FSK-Schutz-Boden eines Hauses (524c, Fälschungsschutz) ──────
@@ -344,12 +397,21 @@ function reconcileFskApprovals() {
 //
 // Gleiche Logik wie GET /fsk/status (das die Helferfunktion mitnutzt) — eine
 // Quelle der Wahrheit für „darf dieses Haus unter 18?".
+//
+// 1134a: Dritte Bedingung — die Freigabe darf nicht widerrufen sein. Widerrufen
+// wird sie beim Gründer-Wechsel (`revokeFskApprovalOnFounderChange`), und zwar
+// mit sofortiger Wirkung: die Person, die wir geprüft haben, steht nicht mehr
+// für dieses Haus gerade. Vorher fiel das Haus erst 30 Tage später auf FSK 18,
+// weil der neue Gründer das Lebenszeichen gar nicht senden konnte (die Zeile ist
+// an den alten Gründer gebunden) — richtig im Ergebnis, aber 30 Tage zu spät.
 function effectiveApprovedFsk(spaceId) {
   if (!db) return 18;
   const stufe = FSK_APPROVALS[spaceId];
   if (!stufe) return 18; // nicht hand-freigegeben → kein Absenken
-  const rows = db.exec(`SELECT letzter_heartbeat FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
-  const letzter_heartbeat = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+  const rows = db.exec(`SELECT letzter_heartbeat, revoked_at FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
+  const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
+  if (row && row[1]) return 18; // widerrufen (Gründer-Wechsel) → keine Senkung
+  const letzter_heartbeat = row ? row[0] : null;
   const heartbeatAge = letzter_heartbeat ? Date.now() - new Date(letzter_heartbeat).getTime() : Infinity;
   return heartbeatAge > 30 * 24 * 60 * 60 * 1000 ? 18 : stufe;
 }
@@ -1340,6 +1402,17 @@ async function initDb() {
   // Alt-Zeilen (vor 199d eingelöst) haben NULL → erster gültig signierter
   // Heartbeat bindet den Gründer (Trust-on-first-use).
   try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN gruender_id TEXT DEFAULT NULL`); } catch {}
+  // 1134a: Widerruf-Stempel. Eine Freigabe hängt an einer geprüften Person;
+  // wechselt das Haus den Gründer, ist diese Person weg und die Freigabe endet
+  // SOFORT (nicht erst 30 Tage später über das ausbleibende Lebenszeichen).
+  // Der Stempel steht in der Zeile und nicht in einer eigenen Tabelle, weil
+  // `reconcileFskApprovals` bestehende Zeilen mit INSERT OR IGNORE in Ruhe lässt
+  // — der Widerruf übersteht damit jeden Neustart und verschwindet genau dann,
+  // wenn der Eintrag aus MANUAL_FSK_APPROVALS genommen wird (Reconcile löscht
+  // die Zeile). `revoked_reported_at` hält fest, ob die Meldung an uns
+  // (Forgejo-Issue, damit jemand die Hand-Liste pflegt) schon rausging.
+  try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN revoked_at TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN revoked_reported_at TEXT DEFAULT NULL`); } catch {}
   // child_links Tabelle entfernt — Verwalter-Info jetzt direkt in user_auth
   db.run(`
     CREATE TABLE IF NOT EXISTS user_auth (
@@ -3316,6 +3389,11 @@ function runHeirTransitionTick() {
 // Anfragen ziehen mit, damit der neue Gründer sie beantworten kann.
 // Legt NIE eine Zeile an — ein Haus, das der Server nicht kennt, bekommt hier
 // auch keinen Eintrag (er dürfte von einem privaten Haus nichts erfahren).
+//
+// EINE Sache zieht ausdrücklich NICHT mit (1134a): die FSK-Freigabe. Sie ist
+// kein Anker, der dem Haus gehört, sondern das Ergebnis einer Prüfung an einer
+// Person. Wechselt die Person, endet die Freigabe — siehe
+// `revokeFskApprovalOnFounderChange`.
 function swingFounderAnchor(spaceId, newFounderId, oldFounderId) {
   const nowIso = new Date().toISOString();
   try {
@@ -3329,6 +3407,157 @@ function swingFounderAnchor(spaceId, newFounderId, oldFounderId) {
     try {
       db.run(`UPDATE join_requests SET gruender_id = ? WHERE space_id = ? AND gruender_id = ?`,
         [newFounderId, spaceId, oldFounderId]);
+    } catch {}
+  }
+  // Der Widerruf darf den Anker-Schwenk nie aufhalten: schlägt er fehl, hat das
+  // Haus trotzdem seinen neuen Gründer (und `effectiveApprovedFsk` liest den
+  // Stempel bei jeder Anfrage frisch, es gibt also keinen Zwischenstand, in dem
+  // ein Halb-Widerruf etwas freigäbe).
+  try { revokeFskApprovalOnFounderChange(spaceId, newFounderId, oldFounderId); } catch (err) {
+    console.error('[FSK-Widerruf] fehlgeschlagen für', spaceId, err?.message || err);
+  }
+}
+
+// ── Freigabe folgt dem Gründer (1134a) ──────────────────────────────────────
+//
+// Aras (in 1104): „wenn der gründer sich ändert, FSK sofort auf FSK 18". Genau
+// das passiert hier. Vorher trat die Wirkung zwar auch ein, aber verzögert und
+// still: das Lebenszeichen ist per Trust-on-first-use an den ALTEN Gründer
+// gebunden, der neue bekam am Endpunkt eine 403 — und 30 Tage später fiel das
+// Haus ohne erkennbaren Grund auf FSK 18.
+//
+// Kein Übertragen auf den neuen Gründer: geprüft haben wir eine Person, keinen
+// Raum. Wer die Freigabe weiter braucht, stellt den Schutz-Antrag neu (6.49).
+//
+// Idempotent — ein zweiter Gründer-Wechsel überschreibt weder den Stempel noch
+// löst er eine zweite Meldung aus.
+function revokeFskApprovalOnFounderChange(spaceId, newFounderId, oldFounderId) {
+  if (!db || !spaceId || !newFounderId) return false;
+  const sid = String(spaceId);
+  // Kein Wechsel = kein Widerruf (der Anspruch-Weg beantwortet den Gleichstand
+  // schon vorher mit `unchanged`, der Erben-Weg nicht zwingend).
+  if (oldFounderId && String(oldFounderId) === String(newFounderId)) return false;
+  let row = null;
+  try {
+    const rows = db.exec(
+      `SELECT gruender_id, revoked_at FROM fsk_approved_spaces WHERE space_id = ?`, [sid]
+    );
+    if (rows.length && rows[0].values.length) row = rows[0].values[0];
+  } catch {}
+  if (!row) return false;      // keine Freigabe → nichts zu widerrufen
+  if (row[1]) return false;    // schon widerrufen
+  const nowIso = new Date().toISOString();
+  db.run(
+    `UPDATE fsk_approved_spaces SET revoked_at = ?, revoked_reported_at = NULL WHERE space_id = ?`,
+    [nowIso, sid]
+  );
+  console.warn(
+    `[FSK-Widerruf] Haus ${sid}: Freigabe erloschen (Gründer-Wechsel). ` +
+    `Eintrag aus MANUAL_FSK_APPROVALS nehmen — sonst legt der nächste Serverstart eine frische Zeile an.`
+  );
+  // Meldung an uns, damit jemand die Hand-Liste pflegt. Fire-and-forget: der
+  // Widerruf steht schon in der Datenbank und wirkt sofort; scheitert das Issue
+  // (kein Token, Forgejo weg), bleibt `revoked_reported_at` NULL und der
+  // stündliche Wartungs-Tick versucht es erneut.
+  flushFskRevocationReports().catch((err) => {
+    console.error('[FSK-Widerruf] Meldung fehlgeschlagen:', err?.message || err);
+  });
+  return true;
+}
+
+// Schickt für jeden noch nicht gemeldeten Widerruf ein Issue ins PRIVATE
+// Support-Repo (wie der Schutz-Antrag selbst, 6.49 — es stehen Haus- und
+// Gründer-IDs drin, das öffentliche Code-Repo wäre eine Veröffentlichung).
+// Erst nach erfolgreich angelegtem Issue wird `revoked_reported_at` gesetzt;
+// jeder andere Ausgang lässt die Zeile für den nächsten Versuch stehen.
+let _fskRevocationFlushRunning = false;
+async function flushFskRevocationReports() {
+  if (!db) return;
+  // Ohne Token gar nicht erst losfahren — der nächste Tick probiert es wieder.
+  if (!FORGEJO_SUPPORT_BOT_TOKEN) return;
+  // Widerruf und stündlicher Tick können sich überschneiden; zwei Läufe lesen
+  // dann dieselbe ungemeldete Zeile und legen zwei Issues für dasselbe Haus an.
+  if (_fskRevocationFlushRunning) return;
+  _fskRevocationFlushRunning = true;
+  try {
+    await sendFskRevocationReports();
+  } finally {
+    _fskRevocationFlushRunning = false;
+  }
+}
+
+async function sendFskRevocationReports() {
+  let pending = [];
+  try {
+    const rows = db.exec(
+      `SELECT space_id, fsk_stufe, gruender_id, revoked_at FROM fsk_approved_spaces
+        WHERE revoked_at IS NOT NULL AND revoked_reported_at IS NULL`
+    );
+    if (rows.length) pending = rows[0].values;
+  } catch {}
+  if (!pending.length) return;
+  const authHeaders = {
+    'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+    'Accept': 'application/json',
+  };
+  const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
+  const labelIds = await resolveLabelIds(PROTECTION_REQUEST_LABEL_DEFAULTS, authHeaders, repoUrl);
+  // Eine Tabellen-Zelle darf weder umbrechen noch die Spalten sprengen (wie im
+  // Schutz-Antrag). Die Werte hier stammen zwar aus unserer eigenen Hand-Liste
+  // und nicht von einem Gerät — aber eine Haus-ID mit `|` oder Zeilenumbruch
+  // würde die Meldung unlesbar machen, und lesbar muss sie sein.
+  const cell = (v, max) => String(v ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
+  for (const [spaceId, stufe, altGruender, revokedAt] of pending) {
+    // Der neue Gründer steht nach dem Schwenk im Anker — kein eigenes Feld nötig.
+    const neuerGruender = getSpaceFounderId(spaceId);
+    const issueTitle = `FSK-Freigabe erloschen: ${cell(spaceId, 60)}`;
+    const issueBody = [
+      `## FSK-Freigabe erloschen (Gründer-Wechsel)`,
+      ``,
+      `Das Haus hat einen neuen Gründer. Die Freigabe hing an der Person, die den`,
+      `Schutz-Antrag gestellt hat — sie ist deshalb **sofort erloschen**; das Haus`,
+      `gilt seit dem Wechsel wieder als FSK 18. Diese Meldung entsteht automatisch.`,
+      ``,
+      `| Feld | Wert |`,
+      `|------|------|`,
+      `| **Haus-ID** | \`${cell(spaceId, 100)}\` |`,
+      `| **Freigegeben war** | FSK ${cell(stufe, 4)} |`,
+      `| **Alter Gründer** | \`${altGruender ? cell(altGruender, 100) : '—'}\` |`,
+      `| **Neuer Gründer** | \`${neuerGruender ? cell(neuerGruender, 100) : '—'}\` |`,
+      `| **Erloschen am** | ${cell(revokedAt, 40)} |`,
+      ``,
+      `### Zu tun`,
+      ``,
+      `Den Eintrag \`'${cell(spaceId, 100)}'\` aus \`MANUAL_FSK_APPROVALS\``,
+      `(\`signaling-server/server.js\`) nehmen und ausrollen. Solange er drinsteht,`,
+      `legt jeder Serverstart eine frische Zeile für dieses Haus an — der Widerruf`,
+      `hält zwar (er steht in derselben Zeile), aber die Liste behauptet weiter eine`,
+      `Freigabe, die es nicht mehr gibt.`,
+      ``,
+      `Braucht das Haus die Freigabe unter dem neuen Gründer weiter, stellt er den`,
+      `Schutz-Antrag neu (er sieht den Hinweis an seinem Haus). Nach geprüftem Antrag:`,
+      `erst raus aus der Liste, ausrollen, dann wieder eintragen — sonst bleibt der`,
+      `Widerruf-Stempel an der alten Zeile stehen.`,
+    ].join('\n');
+    try {
+      const createRes = await fetch(`${repoUrl}/issues`, {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: issueTitle, body: issueBody, labels: labelIds }),
+      });
+      if (!createRes.ok) {
+        console.error('[FSK-Widerruf] Forgejo lehnte die Meldung ab:', createRes.status);
+        continue;
+      }
+    } catch (err) {
+      console.error('[FSK-Widerruf] Forgejo nicht erreichbar:', err?.message || err);
+      continue;
+    }
+    try {
+      db.run(
+        `UPDATE fsk_approved_spaces SET revoked_reported_at = ? WHERE space_id = ?`,
+        [new Date().toISOString(), spaceId]
+      );
     } catch {}
   }
 }
@@ -4405,6 +4634,12 @@ export function runMaintenanceTick() {
   // Lebenszeichen wieder an (steht ja noch in der Hand-Liste) → Freigabe
   // ungewollt wiederbelebt. Entfernen einer Freigabe geschieht ausschließlich
   // über die Hand-Liste (Reconcile löscht dann die Zeile).
+  // 1134a: Was hier läuft, ist nur der zweite Anlauf für die Widerruf-Meldung
+  // (Gründer-Wechsel). Der Widerruf selbst steht sofort in der Zeile; scheitert
+  // das Forgejo-Issue, holt es der nächste Tick nach.
+  flushFskRevocationReports().catch((err) => {
+    console.error('[FSK-Widerruf] Tick-Meldung fehlgeschlagen:', err?.message || err);
+  });
   // Auto-Cleanup 180d/365d (Aufgabe 1212, abgelöst 1137c): Inaktivitäts-Fristen
   // durchsetzen. EUDI-Gruppen-Ebene wenn EUDI-Hash vorhanden, sonst pro Aregoland-ID.
   // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
@@ -18623,10 +18858,21 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_approved' }));
         return;
       }
-      const rows = db.exec(`SELECT gruender_id FROM fsk_approved_spaces WHERE space_id = ?`, [space_id]);
+      const rows = db.exec(`SELECT gruender_id, revoked_at FROM fsk_approved_spaces WHERE space_id = ?`, [space_id]);
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_approved' }));
+        return;
+      }
+      // 1134a: Widerrufene Freigabe (Gründer-Wechsel) → kein Lebenszeichen mehr,
+      // für niemanden. Die Antwort steht VOR der Gründer-Prüfung, damit der neue
+      // Gründer den echten Grund erfährt („Freigabe erloschen") statt eines
+      // „du bist nicht der Gründer", das ihn in die Irre schickt. Der Absender
+      // ist an dieser Stelle bereits per Signatur nachgewiesen.
+      const revokedAt = rows[0].values[0][1];
+      if (revokedAt) {
+        res.writeHead(410, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'approval_revoked', revoked_at: revokedAt }));
         return;
       }
       // Nur der eingetragene Gründer darf heartbeaten. Die seedete Zeile hat
@@ -18654,16 +18900,28 @@ const server = createServer(async (req, res) => {
   // 30 Tage ohne Lebenszeichen → Haus inaktiv → Freigabe fällt live auf FSK 18
   // zurück (die Zeile wird dabei NICHT gelöscht, sonst würde ein Neustart sie
   // wiederbeleben — siehe reconcileFskApprovals).
+  //
+  // 1134a: `revoked` sagt, ob die Freigabe beim Gründer-Wechsel erloschen ist.
+  // Daran hängt der Hinweis am Haus — sonst stünde der neue Gründer vor einem
+  // Haus, das ohne erkennbaren Grund auf FSK 18 gesprungen ist. Nur das eine Bit,
+  // keine Gründer-IDs und kein Grund-Text: der Endpunkt ist offen, und wer eine
+  // Haus-ID kennt, soll daraus nichts über die Menschen dahinter lernen.
   const fskStatusMatch = req.method === 'GET' && req.url?.match(/^\/fsk\/status\/(.+)$/);
   if (fskStatusMatch) {
     const spaceId = decodeURIComponent(fskStatusMatch[1]);
     // 524c: dieselbe Boden-Logik wie das Verzeichnis (effectiveApprovedFsk) —
     // eine Quelle der Wahrheit für „darf dieses Haus unter 18?".
     const effective = effectiveApprovedFsk(spaceId);
-    const rows = db.exec(`SELECT letzter_heartbeat FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
-    const letzter_heartbeat = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+    const rows = db.exec(`SELECT letzter_heartbeat, revoked_at FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
+    const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
+    const letzter_heartbeat = row ? row[0] : null;
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ approved: effective < 18, fsk_stufe: effective, letzter_heartbeat }));
+    res.end(JSON.stringify({
+      approved: effective < 18,
+      fsk_stufe: effective,
+      letzter_heartbeat,
+      revoked: !!(row && row[1]),
+    }));
     return;
   }
 
