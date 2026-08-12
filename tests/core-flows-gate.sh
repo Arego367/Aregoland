@@ -1855,6 +1855,30 @@ PLAYWRIGHT_TESTS=(
   #       Netz zeigt einen lesbaren Text statt `settings.appSettings` (R5).
   #       Gegenprobe: Ablegen abgeschaltet -> 3 von 4 rot. Ohne WebRTC, ~11 s.
   tests/i18n-offline-locale.spec.ts
+  # EMOJI-WAEHLER OHNE FREMDEN SERVER (1063) — der Waehler bekam `locale="de"`,
+  #       aber keine `i18n`-Texte. Genau dann holt emoji-mart die Beschriftungen
+  #       selbst von `cdn.jsdelivr.net/npm/@emoji-mart/data@latest/i18n/de.json`:
+  #       beim Antippen des Smiley-Knopfes ging eine Anfrage an einen fremden
+  #       Server raus, die der Nutzer nicht veranlasst hat — der CDN-Betreiber
+  #       sah IP und Zeitpunkt und wusste, dass dort jemand Aregoland benutzt
+  #       (R7). Ohne Netz schlug sie fehl und der Waehler stand auf Englisch da,
+  #       obwohl sonst alles offline geht. Und `@latest` heisst: der Inhalt kann
+  #       sich jederzeit aendern, ohne dass wir etwas tun (S8).
+  #       Am Code sieht man das NICHT — die App laeuft, der Waehler ist deutsch.
+  #       Nur am Verkehr faellt auf, woher die Texte kommen; genau so ist der
+  #       Zustand jahrelang unbemerkt geblieben. Ein Rueckfall kostet nur eine
+  #       geloeschte Zeile.
+  #       Geprueft mit dichter Tuer nach draussen (jede fremde Anfrage wird
+  #       mitgeschrieben UND geblockt): kein jsdelivr, ueberhaupt kein fremder
+  #       Host — und die Beschriftungen sind trotzdem deutsch, auch die
+  #       `aria-label` der Kategorie-Reiter, die ein Screenreader vorliest (R5).
+  #       Beide Haelften zusammen sind der Beleg: „keine Anfrage" allein
+  #       bestuende auch ein Waehler, der gar nichts anzeigt.
+  #       Gegenproben: `i18n`-Prop entfernt (= der alte Zustand) -> beide rot,
+  #       und im offenen Mitschnitt steht die jsdelivr-Anfrage; `data`/`i18n`
+  #       vertauscht -> beide rot; Rueckruf falsch verdrahtet -> nur der zweite
+  #       rot. Ohne WebRTC, ~5 s.
+  tests/emoji-picker-offline.spec.ts
   # SPRACHWAHL BEIM ERSTSTART (888d, Card 0.31) — der Bildschirm, an dem
   #       ueberhaupt entschieden wird, welche Sprache geladen wird. Bricht er,
   #       kommt ein NEUES Geraet gar nicht erst in die App: entweder ohne

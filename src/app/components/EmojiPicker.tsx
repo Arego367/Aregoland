@@ -8,8 +8,19 @@
  * Die Datenbank MUSS hier drin importiert werden, nicht beim Aufrufer: bliebe
  * `import data from '@emoji-mart/data'` in ChatScreen stehen, laege das JSON
  * weiter im Start-Buendel und der Umbau brächte nichts.
+ *
+ * emoji-mart holt alles, was es nicht mitbekommt, von `cdn.jsdelivr.net` nach —
+ * die Emoji-Datenbank, die Beschriftungen und (nur bei Bild-Emojis) die
+ * Bild-Kacheln. Darum bekommt der Waehler hier BEIDE Datei-Teile mitgegeben
+ * (`data` + `i18n`), und `set` bleibt unangetastet auf dem Standard `native`:
+ * damit zeichnet das Geraet die Emojis als Schriftzeichen und holt keine
+ * Bilder. Wer `set` auf `apple`/`twitter`/… stellt, macht die dritte Tuer nach
+ * draussen wieder auf (R7). Alle drei Wege sind in
+ * tests/emoji-picker-offline.spec.ts zugehalten: dort wird jede Anfrage an
+ * einen fremden Host geblockt, und der Waehler muss trotzdem vollstaendig sein.
  */
 import data from '@emoji-mart/data';
+import i18nDe from '@emoji-mart/data/i18n/de.json';
 import Picker from '@emoji-mart/react';
 
 interface EmojiPickerProps {
@@ -26,7 +37,12 @@ export default function EmojiPicker({ onEmojiSelect }: EmojiPickerProps) {
       previewPosition="none"
       skinTonePosition="search"
       maxFrequentRows={2}
+      // Diese zwei gehoeren ZUSAMMEN — wer das eine aendert, aendert das andere
+      // mit. Fehlt `i18n`, holt emoji-mart die Beschriftungen selbst von
+      // `cdn.jsdelivr.net/npm/@emoji-mart/data@latest/i18n/<locale>.json`; nur
+      // `en` liegt der Bibliothek eingebaut bei. Siehe oben.
       locale="de"
+      i18n={i18nDe}
     />
   );
 }
