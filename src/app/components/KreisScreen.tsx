@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   Award,
@@ -153,6 +153,7 @@ import {
   activeHearts,
   addOwnMoment,
   addOwnMomentComment,
+  assignMissingMomentGroupIds,
   compressPhotoToDataUrl,
   loadMoments,
   removeMomentLocal,
@@ -592,9 +593,17 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return ids;
   }, [identity]);
 
-  // Momente einer Gruppe: Autor UND alle Empfänger liegen in der Mitglieder-
-  // Runde (gleiche Regel wie die Familien-Momente — so bleibt ein Moment an
-  // seiner Gruppe hängen, ohne eigenes Gruppen-Feld am Moment).
+  // Momente einer Gruppe: der Moment trägt seine Gruppen-Kennung selbst (1076) —
+  // wie Pinnwand (11.18), Abstimmung (11.21) und Anhang (11.20). Er bleibt damit
+  // in der Gruppe, in der er gepostet wurde, auch wenn danach jemand sie verlässt
+  // oder entfernt wird. Vorher hing die Zuordnung an der Empfänger-Menge, und ein
+  // ausgeschiedenes Mitglied nahm still ALLE Momente mit, die es als Empfänger
+  // trugen — auch die eigenen des Autors.
+  //
+  // Bestands-Momente ohne Kennung laufen weiter über die alte Ableitung: Autor UND
+  // alle Empfänger in der Mitglieder-Runde. Der Nachzug unten trägt ihnen die
+  // Kennung nach, sobald sie eindeutig ist; bis dahin bleibt es beim bisherigen
+  // Verhalten (nie schlechter).
   //
   // 1060: Die Runde bekommt MEINE eigenen Geräte dazu. Ein Mitglieds-Eintrag
   // trägt EINE Kennung je Person — bei mir die des Geräts, an dem die Gruppe
@@ -617,6 +626,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           // Familien). Nie in einer anderen Gruppe → 609cc bleibt dicht.
           return isLegacyFamilyGroupId(chat.id) && devices.has(m.authorDeviceId);
         }
+        // Die Kennung ist beim Empfang gegen die Mitgliedschaft des Autors
+        // geprüft (`moments.ts`), beim eigenen Post und beim Geräte-Abgleich
+        // stammt sie von mir selbst — hier zählt sie ohne weitere Bedingung.
+        if (m.groupId) return m.groupId === chat.id;
         if (!devices.has(m.authorDeviceId)) return false;
         const recipients = m.recipients ?? [];
         return recipients.length > 0 && recipients.every((r) => devices.has(r.deviceId));
@@ -624,6 +637,38 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
     return map;
   }, [allGroups, groupMemberDevicesById, ownDeviceIds, snapshot]);
+
+  // Bestands-Momente: Gruppen-Kennung nachtragen (1076). Läuft bei jeder Änderung
+  // an Gruppen oder Momenten und ist ein No-Op, sobald nichts mehr offen ist —
+  // so bekommt auch ein Moment seine Kennung, der VOR der Bekanntmachung seiner
+  // Gruppe eintraf.
+  const momentGroupCandidates = useMemo(
+    () =>
+      allGroups.map((chat) => ({
+        groupId: chat.id,
+        roundDeviceIds: [...(groupMemberDevicesById[chat.id] ?? []), ...ownDeviceIds],
+        memberDeviceIds: loadGroupMembers(chat.id)
+          .filter((m) => !ownDeviceIds.has(m.deviceId))
+          .map((m) => devicesOfPerson(m.deviceId)),
+      })),
+    [allGroups, groupMemberDevicesById, ownDeviceIds, devicesOfPerson],
+  );
+
+  // Was zuletzt vergeblich versucht wurde — der Schnappschuss wird bei jeder
+  // Kleinigkeit neu geladen (jede eingehende Nachricht), und ein Nachzug liest
+  // die Momente SAMT Foto-Bytes frisch aus dem Speicher. Ohne dieses Merk-Feld
+  // liefe dieser Parse mit, obwohl sich weder die offenen Momente noch die
+  // Gruppen geändert haben.
+  const momentBackfillTried = useRef("");
+
+  useEffect(() => {
+    const open = snapshot.moments.filter((m) => !m.groupId && !m.family).map((m) => m.id);
+    if (!open.length) return;
+    const signature = JSON.stringify([open, momentGroupCandidates]);
+    if (momentBackfillTried.current === signature) return;
+    momentBackfillTried.current = signature;
+    assignMissingMomentGroupIds(momentGroupCandidates);
+  }, [momentGroupCandidates, snapshot.moments]);
 
   // Die Gruppen-PERSONEN (ohne mich) fürs Momente-Compose (Anzeige + recipients).
   const groupMemberPersonsById = useMemo(() => {
@@ -1124,6 +1169,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               photo,
               video,
               recipients,
+              // Der Zuordnungs-Anker (1076): der Moment bleibt in DIESER Gruppe,
+              // auch wenn später jemand sie verlässt. Wer ihn bekommt, sagt
+              // weiter allein `recipients`.
+              groupId: composeGroup.id,
             });
             const targets = new Set(groupMemberDevicesById[composeGroup.id] ?? []);
             targets.delete(identity.deviceId);

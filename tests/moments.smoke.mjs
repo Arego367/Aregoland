@@ -34,6 +34,8 @@ const {
   activeHearts,
   addOwnMoment,
   applyReceivedMoment,
+  assignMissingMomentGroupIds,
+  matchMomentGroup,
   removeMomentLocal,
   applyRemoteMomentRevoke,
   loadMoments,
@@ -141,6 +143,74 @@ expect("eigene Reaktion hält nur den letzten Stand", loadMomentPending("room-3"
 addMomentPending("room-3", { kind: "comment", momentId: "moment-p", msg: { _t: "moment_comment", momentId: "moment-p", comment: { id: "c-9", authorDeviceId: "me-1", authorName: "Ich", text: "Hi", createdAt: "x" } } });
 addMomentPending("room-3", { kind: "revoke", momentId: "moment-p", msg: { _t: "moment_revoke", momentId: "moment-p", authorDeviceId: "me-1", deletedAt: "x" } });
 expect("Rückzug räumt ALLES Wartende zum Moment", loadMomentPending("room-3").length, 0);
+
+console.log("── Gruppen-Kennung: Zuordnung des Bestands (1076) ──");
+store.clear();
+const momentIn = (over) => ({
+  id: "m-probe", authorDeviceId: "me-1", authorName: "Ich", text: "x",
+  createdAt: "2026-08-01T10:00:00.000Z", updatedAt: "2026-08-01T10:00:00.000Z",
+  recipients: [], ...over,
+});
+const anAB = [{ deviceId: "peer-a" }, { deviceId: "peer-b" }];
+const gruppeAB = { groupId: "group-ab", roundDeviceIds: ["me-1", "peer-a", "peer-b"], memberDeviceIds: [["peer-a"], ["peer-b"]] };
+const gruppeC = { groupId: "group-c", roundDeviceIds: ["me-1", "peer-c"], memberDeviceIds: [["peer-c"]] };
+
+expect("ungestörte Runde trifft ihre Gruppe",
+  matchMomentGroup(momentIn({ recipients: anAB }), [gruppeAB, gruppeC]), "group-ab");
+// Der Kern des Befunds: peer-b ist weg. Die Alt-Regel (alle Empfänger heute
+// Mitglied) findet den Moment nie wieder — die Nachzug-Regel schon.
+expect("ausgeschiedener Empfänger: Gruppe wird trotzdem gefunden",
+  matchMomentGroup(momentIn({ recipients: anAB }),
+    [{ groupId: "group-ab", roundDeviceIds: ["me-1", "peer-a"], memberDeviceIds: [["peer-a"]] }]), "group-ab");
+expect("später hinzugekommenes Mitglied: Gruppe wird gefunden",
+  matchMomentGroup(momentIn({ recipients: anAB }),
+    [{ groupId: "group-ab", roundDeviceIds: ["me-1", "peer-a", "peer-b", "peer-d"], memberDeviceIds: [["peer-a"], ["peer-b"], ["peer-d"]] }]), "group-ab");
+expect("ungestörte Gruppe schlägt die verschobene",
+  matchMomentGroup(momentIn({ recipients: anAB }), [
+    { groupId: "group-teil", roundDeviceIds: ["me-1", "peer-a"], memberDeviceIds: [["peer-a"]] },
+    gruppeAB,
+  ]), "group-ab");
+expect("zwei gleich passende Gruppen → lieber gar keine Zuordnung",
+  matchMomentGroup(momentIn({ recipients: anAB }), [gruppeAB, { ...gruppeAB, groupId: "group-ab2" }]), null);
+expect("Autor außerhalb der Runde → keine Zuordnung (Anker bleibt)",
+  matchMomentGroup(momentIn({ authorDeviceId: "fremd", recipients: anAB }), [gruppeAB]), null);
+expect("Moment ohne Empfänger → keine Zuordnung",
+  matchMomentGroup(momentIn({}), [gruppeAB]), null);
+// Ein Mitglied kann unter einer ANDEREN seiner Geräte-Kennungen in der
+// Empfänger-Liste stehen (ein Eintrag trägt nur EINE Kennung je Person).
+expect("Mitglied unter anderer Geräte-Kennung zählt mit",
+  matchMomentGroup(momentIn({ recipients: [{ deviceId: "peer-a-tablet" }] }),
+    [{ groupId: "group-a", roundDeviceIds: ["me-1", "peer-a", "peer-a-tablet"], memberDeviceIds: [["peer-a", "peer-a-tablet"]] }]), "group-a");
+
+store.clear();
+const bestand = addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Alt", recipients: [{ deviceId: "peer-a", name: "Mama" }, { deviceId: "peer-b", name: "Papa" }] });
+expect("Bestands-Moment hat noch keine Kennung", bestand.groupId, undefined);
+expect("Nachzug ordnet ihn zu", assignMissingMomentGroupIds([gruppeAB, gruppeC]), 1);
+expect("… Kennung sitzt am Moment", loadMoments()[0].groupId, "group-ab");
+expect("zweiter Lauf ist ein No-Op", assignMissingMomentGroupIds([gruppeAB, gruppeC]), 0);
+store.clear();
+addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "F", recipients: [{ deviceId: "peer-a", name: "Mama" }], family: true });
+expect("Familien-Moment bleibt außen vor (11.15 hat eigene Regel)",
+  assignMissingMomentGroupIds([{ groupId: "fg-1", roundDeviceIds: ["me-1", "peer-a"], memberDeviceIds: [["peer-a"]] }]), 0);
+
+console.log("── Gruppen-Kennung beim Empfang (1076) ──");
+store.clear();
+localStorage.setItem("aregoland_group_members", JSON.stringify({
+  "group-ab": [{ deviceId: "me-1", displayName: "Ich" }, { deviceId: "peer-a", displayName: "Mama" }],
+}));
+const receivedGroupId = (id) => loadMoments().find((m) => m.id === id)?.groupId;
+applyReceivedMoment(wire("moment-g1", { groupId: "group-ab" }), "peer-a");
+expect("Kennung eines Mitglieds wird übernommen", receivedGroupId("moment-g1"), "group-ab");
+// Ein Kontakt darf keinen Inhalt in die Karte einer Gruppe legen, in der er
+// nicht ist — der Moment selbst bleibt aber (er ist an mich adressiert).
+applyReceivedMoment(wire("moment-g2", { authorDeviceId: "peer-z", groupId: "group-ab" }), "peer-z");
+expect("Kennung eines Nicht-Mitglieds wird abgenommen", receivedGroupId("moment-g2"), undefined);
+expect("… der Moment selbst bleibt erhalten", !!loadMoments().find((m) => m.id === "moment-g2"), true);
+applyReceivedMoment(wire("moment-g3", { groupId: "group-unbekannt" }), "peer-a");
+expect("Kennung einer unbekannten Gruppe wird abgenommen", receivedGroupId("moment-g3"), undefined);
+applyReceivedMoment(wire("moment-g1", { text: "Neu", updatedAt: "2026-07-12T10:00:00.000Z" }), "peer-a");
+expect("ein Paket ohne Kennung wirft den Moment nicht aus seiner Gruppe", receivedGroupId("moment-g1"), "group-ab");
+expect("… der frischere Inhalt zieht trotzdem nach", loadMoments().find((m) => m.id === "moment-g1").text, "Neu");
 
 if (failed) {
   console.error("\nX es gibt fehlgeschlagene Checks");

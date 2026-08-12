@@ -1196,6 +1196,24 @@ SMOKE_TESTS=(
   # Medien-Budget ohne Wirkung → 1 rot; Union/Bytes-Nachnahme weg → 3 rot;
   # Loesch-Notiz weg → 1 rot.
   tests/moment-device-sync.smoke.mjs
+  # KREIS — der Moment traegt seine Gruppen-Kennung selbst (1076). Vorher hing
+  # die Zuordnung an der Empfaenger-Menge: ein Moment gehoerte zur Gruppe,
+  # solange ALLE seine Empfaenger heute noch Mitglied sind. Verliess einer die
+  # Gruppe, fielen alle aelteren Momente mit ihm als Empfaenger still aus der
+  # Karte — auf allen Geraeten, auch beim Autor selbst, ohne dass jemand etwas
+  # zurueckgezogen haette. Die Bruchart ist leise: nichts meldet sich, der
+  # eigene Beitrag ist einfach weg. Prueft die Zuordnung des Bestands (der
+  # ungestoerte Fall, der ausgeschiedene Empfaenger, das spaeter dazugekommene
+  # Mitglied, Mehrdeutigkeit → lieber gar keine Zuordnung, Autor-Anker,
+  # Familien-Momente bleiben bei ihrer eigenen Regel 11.15) und die Tuer beim
+  # Empfang (nur die Kennung eines MITGLIEDS zaehlt, sonst wird sie abgenommen
+  # und der Moment bleibt trotzdem erhalten; eine vergebene Kennung ueberlebt
+  # ein Paket ohne Kennung) — dazu die Altlast-Faelle Bindung/LWW/Rueckzug/
+  # Outbox/Herzen/Kommentare.
+  # Gegenproben vor dem Eintragen: Stufe „jemand ging weg" aus der Zuordnung
+  # entfernt → 1 rot; Mitglieds-Pruefung beim Empfang auf `true` verkuerzt →
+  # 2 rot; Erhalt der schon vergebenen Kennung weg → 1 rot.
+  tests/moments.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
   # lokalen Gruppen-Verlauf ab — ein aus der Gruppe ENTFERNTES Mitglied konnte

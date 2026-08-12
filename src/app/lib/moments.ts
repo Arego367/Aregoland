@@ -9,6 +9,7 @@
  * Pending-Outbox beim nächsten gemeinsamen Online-Fenster.
  */
 
+import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
@@ -94,6 +95,8 @@ export function addOwnMoment(input: {
   photo?: string;
   video?: string;
   recipients: { deviceId: string; name: string }[];
+  /** Die Gruppe, in der gepostet wird — der Zuordnungs-Anker (siehe unten). */
+  groupId?: string;
   /** 11.15: markiert einen Familien-Moment (Publikum = Familien-Gruppe(n) des Kindes). */
   family?: boolean;
 }): Moment {
@@ -105,6 +108,7 @@ export function addOwnMoment(input: {
     text: input.text,
     ...(input.photo ? { photo: input.photo } : {}),
     ...(input.video ? { video: input.video } : {}),
+    ...(input.groupId ? { groupId: input.groupId } : {}),
     ...(input.family ? { family: true } : {}),
     createdAt: now,
     updatedAt: now,
@@ -138,6 +142,32 @@ function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | unde
 }
 
 /**
+ * Die mitgereiste Gruppen-Kennung prüfen. Sie ist eine BEHAUPTUNG des Absenders
+ * und entscheidet nur, WO der Moment angezeigt wird — sie zählt darum nur, wenn
+ * der Autor in MEINER Sicht auch Mitglied dieser Gruppe ist (dieselbe Tür wie
+ * Pinnwand 11.18 und Abstimmung 11.21). Sonst könnte ein Kontakt seinen Moment
+ * in die Karte einer Gruppe legen, in der er gar nicht ist.
+ *
+ * Anders als dort wird der Moment nicht ABGEWIESEN, sondern nur die Kennung
+ * abgenommen: er ist an mich adressiert (die Empfänger-Menge entscheidet das,
+ * nicht die Gruppe), und ein Moment, der VOR der Bekanntmachung seiner Gruppe
+ * eintrifft, ginge sonst für immer verloren. Ohne Kennung greift die
+ * Alt-Ableitung über die Empfänger-Menge — die den Autor ohnehin in der
+ * Mitglieder-Runde verlangt —, und der Nachzug (`assignMissingMomentGroupIds`)
+ * trägt die Kennung nach, sobald die Gruppe da ist.
+ */
+function vetClaimedGroupId(incoming: Moment): Moment {
+  const claimed = typeof incoming.groupId === "string" ? incoming.groupId : "";
+  if (!claimed) return incoming;
+  const authorIsMember = loadGroupMembers(claimed).some(
+    (m) => m.deviceId === incoming.authorDeviceId || isSenderAccountBound(m.deviceId, incoming.authorDeviceId),
+  );
+  if (authorIsMember) return incoming;
+  const { groupId: _drop, ...rest } = incoming;
+  return rest as Moment;
+}
+
+/**
  * Empfangenen Moment übernehmen. Absender-Bindung: die behauptete
  * `authorDeviceId` muss konto-gebunden zum Transport-Peer gehören (gleiche
  * Prüfung wie geteilte Aufgaben) — niemand postet im Namen eines anderen.
@@ -148,23 +178,28 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
   if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
   if (!Array.isArray(incoming.recipients)) return false;
   if (!isSenderAccountBound(incoming.authorDeviceId, transportPeerId)) return false;
+  const vetted = vetClaimedGroupId(incoming);
   const all = loadMoments();
-  const idx = all.findIndex((m) => m.id === incoming.id);
+  const idx = all.findIndex((m) => m.id === vetted.id);
   let stored: Moment;
   if (idx >= 0) {
-    if ((all[idx].updatedAt ?? "") >= (incoming.updatedAt ?? "")) return false;
+    if ((all[idx].updatedAt ?? "") >= (vetted.updatedAt ?? "")) return false;
     // Inhalts-Felder ersetzt der frischere Stand; die Sammel-Felder werden
     // VEREINIGT (wie SpacePosts) — ein Re-Fanout des Autors überschreibt keine
     // Reaktionen anderer.
     stored = {
-      ...incoming,
-      hearts: unionHearts(all[idx].hearts, incoming.hearts),
-      comments: unionComments(all[idx].comments, incoming.comments),
+      ...vetted,
+      hearts: unionHearts(all[idx].hearts, vetted.hearts),
+      comments: unionComments(all[idx].comments, vetted.comments),
+      // Eine schon vergebene Gruppen-Kennung überlebt: ein Absender mit älterem
+      // App-Stand (oder ein Paket, dem sie oben abgenommen wurde) darf den
+      // Moment nicht wieder aus seiner Gruppe werfen.
+      ...(!vetted.groupId && all[idx].groupId ? { groupId: all[idx].groupId } : {}),
     };
     all[idx] = stored;
   } else {
-    stored = incoming;
-    all.unshift(incoming);
+    stored = vetted;
+    all.unshift(vetted);
   }
   writeMoments(all);
   notify();
@@ -277,6 +312,90 @@ export function applyRemoteMomentRevoke(msg: MomentRevokeMessage, transportPeerI
   return removeMomentLocal(msg.momentId);
 }
 
+// ── Bestand: Gruppen-Kennung nachtragen ──────────────────────────────────────
+//
+// Momente aus der Zeit vor der Kennung tragen keine. Sie werden weiter über die
+// Empfänger-Menge zugeordnet (11.2) — also genau der Zustand, den die Kennung
+// ablöst: geht ein Empfänger aus der Gruppe, fällt der Moment aus der Karte.
+// Darum bekommt jeder Bestands-Moment seine Kennung EINMAL nachgetragen.
+//
+// Die Ableitung nutzt aus, wie die Empfänger-Menge beim Posten entsteht: sie ist
+// exakt die Mitglieder-Runde OHNE mich. Gegen die HEUTIGE Runde gelesen heißt das
+//   • niemand kam dazu  →  jeder Empfänger ist heute Mitglied,
+//   • niemand ging weg  →  jedes heutige Mitglied steht in der Empfänger-Liste.
+// Beides zusammen ist der ungestörte Fall. Nur eines davon zeigt an, dass sich
+// die Runde seither geändert hat — und genau die zweite Hälfte findet die
+// Momente wieder, die HEUTE schon aus ihrer Gruppe gefallen sind, weil ein
+// Empfänger weg ist (die Alt-Regel allein findet sie nie).
+//
+// Passt keine Gruppe eindeutig, wird NICHTS zugeordnet: der Moment bleibt bei der
+// Alt-Ableitung (also beim heutigen Verhalten, nie schlechter) statt in einer
+// falschen Gruppe zu landen. Der Autor-Anker bleibt in jedem Fall Bedingung —
+// dieselbe Schranke, die schon heute fremden Inhalt aus der Karte hält.
+
+/** Eine Gruppe als Zuordnungs-Kandidat (die Geräte-Auflösung macht der Aufrufer). */
+export interface MomentGroupCandidate {
+  groupId: string;
+  /** Alle Mitglieder-Geräte PLUS meine eigenen — die Autor-Runde aus 11.2. */
+  roundDeviceIds: string[];
+  /** Je heutigem Mitglied OHNE mich seine Geräte-Kennungen. */
+  memberDeviceIds: string[][];
+}
+
+/**
+ * Die Gruppe eines Moments ohne Kennung ableiten — `null`, wenn keine oder
+ * mehrere passen. Rein rechnend (kein Speicher-Zugriff), damit sie prüfbar ist.
+ */
+export function matchMomentGroup(moment: Moment, candidates: MomentGroupCandidate[]): string | null {
+  const recipientIds = (moment?.recipients ?? []).map((r) => r?.deviceId).filter((id): id is string => !!id);
+  if (!recipientIds.length) return null;
+  const recipientSet = new Set(recipientIds);
+  const exact: string[] = [];
+  const shifted: string[] = [];
+  for (const candidate of candidates) {
+    if (!candidate?.groupId || !candidate.memberDeviceIds?.length) continue;
+    const round = new Set(candidate.roundDeviceIds ?? []);
+    if (!round.has(moment.authorDeviceId)) continue;
+    const nobodyJoined = recipientIds.every((id) => round.has(id));
+    const nobodyLeft = candidate.memberDeviceIds.every((devices) => devices.some((d) => recipientSet.has(d)));
+    if (nobodyJoined && nobodyLeft) exact.push(candidate.groupId);
+    else if (nobodyJoined || nobodyLeft) shifted.push(candidate.groupId);
+  }
+  // Der ungestörte Fall schlägt den verschobenen; innerhalb einer Stufe zählt nur
+  // ein einziger Treffer. Zwei gleich gute Gruppen sind nicht unterscheidbar.
+  if (exact.length) return exact.length === 1 ? exact[0] : null;
+  return shifted.length === 1 ? shifted[0] : null;
+}
+
+/**
+ * Allen Momenten ohne Kennung ihre Gruppe nachtragen. Idempotent und beliebig oft
+ * aufrufbar: ein Moment mit Kennung wird übersprungen, ein nicht zuordenbarer
+ * bleibt liegen und wird beim nächsten Lauf erneut versucht — so bekommt auch ein
+ * Moment seine Kennung, der VOR der Bekanntmachung seiner Gruppe eintraf.
+ * Familien-Momente (11.15) bleiben außen vor, sie haben ihre eigene Regel.
+ * Liefert die Zahl der neu zugeordneten Momente.
+ */
+export function assignMissingMomentGroupIds(candidates: MomentGroupCandidate[]): number {
+  if (!candidates?.length) return 0;
+  const all = loadMoments();
+  let assigned = 0;
+  for (let i = 0; i < all.length; i++) {
+    const moment = all[i];
+    if (!moment || moment.groupId || moment.family) continue;
+    const groupId = matchMomentGroup(moment, candidates);
+    if (!groupId) continue;
+    // Kein neuer `updatedAt`: die Zuordnung ist eine lokale Einordnung, keine
+    // Änderung am Inhalt — ein Stempel-Sprung würde den LWW gegen den Autor
+    // verschieben.
+    all[i] = { ...moment, groupId };
+    assigned += 1;
+  }
+  if (!assigned) return 0;
+  writeMoments(all);
+  notify();
+  return assigned;
+}
+
 // ── Geräte-Abgleich: ein Moment liegt auf ALLEN meinen Geräten ──────────────
 //
 // Aras 1060: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos die ich
@@ -374,7 +493,15 @@ export function applySyncedMoment(incoming: Moment): boolean {
   const hearts = unionHearts(local.hearts, incoming.hearts);
   const comments = unionComments(local.comments, incoming.comments);
   const merged: Moment = newer
-    ? { ...incoming, hearts, comments }
+    ? {
+        ...incoming,
+        hearts,
+        comments,
+        // Die Gruppen-Kennung geht nie verloren: hat sie hier schon jemand
+        // vergeben (Post oder Nachzug) und der frischere Stand trägt keine,
+        // bleibt meine stehen.
+        ...(!incoming.groupId && local.groupId ? { groupId: local.groupId } : {}),
+      }
     : {
         ...local,
         hearts,
@@ -383,6 +510,9 @@ export function applySyncedMoment(incoming: Moment): boolean {
         // (falls doch welche dabei sind) besser als gar keine.
         ...(!local.photo && incoming.photo ? { photo: incoming.photo } : {}),
         ...(!local.video && incoming.video ? { video: incoming.video } : {}),
+        // Dasselbe für die Gruppen-Kennung: hat ein Schwestergerät sie schon
+        // nachgetragen und dieses noch nicht, wird sie hier übernommen.
+        ...(!local.groupId && incoming.groupId ? { groupId: incoming.groupId } : {}),
       };
   if (JSON.stringify(merged) === JSON.stringify(local)) return false;
   all[idx] = merged;

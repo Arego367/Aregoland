@@ -146,6 +146,18 @@ await receive({ ...OHNE_BYTES, photo: "data:image/jpeg;base64,DDDD" });
 ok(loadMoments().find((m) => m.id === OHNE_BYTES.id)?.photo === "data:image/jpeg;base64,DDDD",
    "fehlende Medien-Bytes werden nachgenommen (Reaktions-Spiegel reist ohne sie)");
 
+// ── 5b) Gruppen-Kennung (1076) geht zwischen den eigenen Geräten nie verloren ─
+const MIT_KENNUNG = { ...VOM_HANDY, id: "moment-kennung", groupId: "group-ab", updatedAt: "2026-08-08T10:00:00.000Z" };
+await receive({ ...MIT_KENNUNG, groupId: undefined });
+await receive(MIT_KENNUNG);
+ok(loadMoments().find((m) => m.id === MIT_KENNUNG.id)?.groupId === "group-ab",
+   "ein Schwestergerät reicht die nachgetragene Kennung herüber");
+await receive({ ...MIT_KENNUNG, text: "neuer, ohne Kennung", groupId: undefined, updatedAt: "2026-08-09T10:00:00.000Z" });
+const nachNeuerem = loadMoments().find((m) => m.id === MIT_KENNUNG.id);
+ok(nachNeuerem?.groupId === "group-ab" && nachNeuerem?.text === "neuer, ohne Kennung",
+   "ein Gerät mit älterem Stand nimmt dem Moment seine Gruppe nicht wieder weg");
+ok(stateOf(MIT_KENNUNG.id)?.groupId === "group-ab", "die Kennung steht im Stand nach draußen");
+
 // ── 6) Rückzug reist als Lösch-Notiz und hält den Moment weg ────────────────
 const seqVorRueckzug = exportChangesSince(null).maxSeq;
 removeMomentLocal(eigener.id);

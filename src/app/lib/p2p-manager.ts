@@ -919,6 +919,14 @@ export interface MomentWire {
   updatedAt: string;
   recipients: { deviceId: string; name: string }[];
   /**
+   * Die Gruppe, in der der Moment gepostet wurde — wie bei Pinnwand (11.18),
+   * Abstimmung (11.21) und Anhang (11.20). Sie sagt nur, WO der Moment
+   * angezeigt wird; wer ihn bekommt, entscheidet weiter allein `recipients`
+   * (11.8 bleibt unangetastet: nur P2P an die Empfänger, nie am Server).
+   * Optional, weil Bestands-Momente sie noch nicht tragen.
+   */
+  groupId?: string;
+  /**
    * Familien-Moment-Markierung (11.15): vom Autor (immer ein Kind) beim Verfassen
    * gesetzt. Trennt Familien-Momente sauber von Kreis-Gruppen-Momenten, ohne dass
    * jeder Empfänger das volle (aus mehreren Gruppen vereinigte) Publikum kennen
