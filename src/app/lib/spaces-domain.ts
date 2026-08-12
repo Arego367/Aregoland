@@ -515,9 +515,21 @@ export interface Space {
   //     dieses Feld nicht — Voll-Impl setzt es nach erfolgreichem MLS-Bootstrap.
   encryptionProtocol?: "sender-keys" | "mls";
   // Aufgabe 359: Öffentliche, vom Server vergebene, unveränderliche AL-H-ID des
-  // Hauses (eigener Häuser-Zähler, getrennt von Personen). Wird beim Registrieren
-  // als öffentliches Haus (POST /spaces) gesetzt; null/undefined bei privaten
-  // Häusern, die nie öffentlich registriert wurden.
+  // Hauses (eigener Häuser-Zähler, getrennt von Personen).
+  //
+  // 1101c (Aras: „jedes Haus soll immer eine eigene ID bekommen, immer"): Sie
+  // hängt NICHT mehr am Verzeichnis-Eintrag. Vergeben wird sie über den Weg, den
+  // jedes eigene Haus ohnehin geht — den Gründer-Anker `POST
+  // /spaces/:id/subscription` (`initSpaceSubscription`, beim Mount für jedes
+  // eigene Haus, ohne Sichtbarkeits-Filter). `POST /spaces` (Verzeichnis) vergibt
+  // weiterhin ebenfalls; beide laufen durch dasselbe first-wins
+  // `assignAlIdIfAbsent`, eine zweite Vergabe gibt es nie.
+  //
+  // Undefined heißt daher nur noch: dieses Gerät hat sie noch nicht abgeholt
+  // (Bestands-Haus vor dem ersten Mount, oder Mitglied statt Gründer — der
+  // Anker-Aufruf läuft nur beim Gründer). Sie geht auch nicht wieder weg: fällt
+  // das Haus aus dem Verzeichnis, bleibt die Registry-Zeile stehen; erst der
+  // vollständige Haus-Abbau (`purgeSpaceBoundRows`) nimmt sie mit.
   alId?: string | null;
   // Aufgabe 415: Vom Gründer gewählte Beitritts-Anforderung (was er von
   // Anfragenden sehen will). Fehlend = 'displayName' (heutiges Verhalten).

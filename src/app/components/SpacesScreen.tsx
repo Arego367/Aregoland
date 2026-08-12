@@ -1611,7 +1611,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     (async () => {
       const owned = spaces.filter(s => s.id !== AREGOLAND_OFFICIAL_ID && s.founderId === identity.deviceId);
       for (const space of owned) {
-        const state = await initSpaceSubscription(space.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+        const state = await initSpaceSubscription(space.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, space.name);
         if (cancelled || !state) continue;
         setSpaces(prev => {
           const next = prev.map(s => s.id === space.id ? {
@@ -1619,6 +1619,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             paidUntil: state.paid_until,
             autoRenew: state.auto_renew,
             payStatus: state.pay_status as SpacePayStatus,
+            // 1101c (Aras): Jedes Haus trägt seine AL-H-ID, auch eins, das nie
+            // im Verzeichnis stand. Dieser Aufruf läuft für JEDES eigene Haus,
+            // ist also der Weg, über den auch der Bestand seine Kennung nachholt.
+            // `?? s.alId` statt hartem Überschreiben: bleibt die Antwort das Feld
+            // schuldig (Alt-Server), soll eine schon bekannte Kennung stehen
+            // bleiben — sie ist unveränderlich, ein Verlust wäre nie richtig.
+            ...(state.al_id ? { alId: state.al_id } : {}),
           } : s);
           saveSpaces(next);
           return next;
@@ -11456,20 +11463,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         })}
                       </div>
 
+                      {/* Aufgabe 359: öffentliche, einzigartige AL-H-ID des Hauses.
+                          1101c (Aras): JEDES Haus hat sie, immer — der Block stand
+                          vorher im Nur-für-öffentliche-Häuser-Zweig darunter und
+                          war damit für die Häuser unsichtbar, die nicht in der
+                          Suche stehen. Die Kennung hängt nicht am Verzeichnis. */}
+                      {selectedSpace.alId && (
+                        <div className="bg-surface border border-line rounded-xl p-3">
+                          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">AL-ID des Hauses</p>
+                          {/* 1100e: `break-all` — mit `AL-H-` sind bis zu 37
+                              Zeichen möglich, und eine AL-ID bricht nirgends
+                              von selbst um. */}
+                          <p className="text-sm font-mono text-fg break-all" aria-label={`AL-ID dieses Hauses: ${selectedSpace.alId}`}>{selectedSpace.alId}</p>
+                          {/* Der frühere Text „so wird dein Haus gefunden" stimmte
+                              nur für ein eingetragenes Haus. Gefunden wird über die
+                              Suche, nicht über die Kennung — die ist zum ERKENNEN
+                              da, genau wie die AL-ID eines Menschen (2.1.1). */}
+                          <p className="text-[10px] text-fg-muted mt-1">Einzigartig und fest — daran wird dein Haus erkannt.</p>
+                        </div>
+                      )}
+
                       {/* Hinweis: welche Daten gemeldet werden */}
                       {(selectedSpace.visibility ?? "private") === "public" && (
                         <div className="space-y-2">
-                          {/* Aufgabe 359: öffentliche, einzigartige AL-H-ID des Hauses */}
-                          {selectedSpace.alId && (
-                            <div className="bg-surface border border-line rounded-xl p-3">
-                              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">AL-ID des Hauses</p>
-                              {/* 1100e: `break-all` — mit `AL-H-` sind bis zu 37
-                                  Zeichen möglich, und eine AL-ID bricht nirgends
-                                  von selbst um. */}
-                              <p className="text-sm font-mono text-fg break-all" aria-label={`AL-ID dieses Hauses: ${selectedSpace.alId}`}>{selectedSpace.alId}</p>
-                              <p className="text-[10px] text-fg-muted mt-1">Einzigartig und fest — so wird dein Haus gefunden.</p>
-                            </div>
-                          )}
                           <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
                             <p className="text-[10px] font-bold text-accent uppercase tracking-wider mb-1">Gemeldete Daten</p>
                             <p className="text-[11px] text-accent leading-relaxed">

@@ -5527,6 +5527,50 @@ function assignAlIdIfAbsent(deviceId, kind = 'person') {
   return assigned;
 }
 
+// ── 1101c: Bestand nachziehen — jedes bekannte Haus bekommt seine AL-H-ID ────
+//
+// Aras: „jedes Haus soll immer eine eigene ID bekommen, immer." Ab jetzt vergibt
+// der Gründer-Anker (`POST /spaces/:id/subscription`) sie bei jedem Mount — das
+// deckt jedes Haus ab, dessen Gründer die App noch einmal öffnet. Diese Funktion
+// deckt den Rest: Häuser, die der Server bereits kennt, deren Gründer sich aber
+// nicht (mehr) meldet. Ohne sie wäre „kein Haus ohne ID" ein Versprechen, das
+// erst nach und nach wahr wird.
+//
+// Quellen sind die beiden Tabellen, in denen ein Haus überhaupt vorkommt: der
+// Gründer-Anker (`space_subscriptions`, auch für Häuser ohne Verzeichnis-Eintrag)
+// und das Verzeichnis selbst (`public_spaces`, für den unwahrscheinlichen Fall
+// eines Eintrags ohne Anker-Zeile). Es entsteht dabei KEIN neues Server-Wissen:
+// beide Zeilen liegen längst da, es kommt nur eine Kennung dazu.
+//
+// Läuft beim Start, ist idempotent (`assignAlIdIfAbsent` ist first-wins) und
+// überspringt jedes Haus, das schon eine Zeile hat — nach dem ersten Durchlauf
+// kostet er also nur noch eine Abfrage.
+export function backfillSpaceAlIds() {
+  if (!db) return 0;
+  let assigned = 0;
+  try {
+    const rows = db.exec(`
+      SELECT space_id FROM (
+        SELECT space_id FROM space_subscriptions
+        UNION
+        SELECT space_id FROM public_spaces
+      ) AS alle
+      WHERE space_id IS NOT NULL AND space_id <> ''
+        AND space_id NOT IN (SELECT device_id FROM al_id_registry WHERE kind = 'space')
+    `);
+    const ids = rows.length ? rows[0].values.map((r) => r[0]) : [];
+    for (const spaceId of ids) {
+      if (assignAlIdIfAbsent(spaceId, 'space')) assigned++;
+    }
+    if (assigned > 0) console.log(`[AL-H-ID-1101c] ${assigned} Haus/Häuser haben ihre AL-H-ID nachgeholt.`);
+  } catch (err) {
+    // Kein Abbruch: ein fehlgeschlagener Nachzug darf den Server nicht am Start
+    // hindern. Der nächste Mount des Gründers holt die Kennung ohnehin.
+    console.error('[AL-H-ID-1101c] Nachzug fehlgeschlagen:', err?.message || err);
+  }
+  return assigned;
+}
+
 // ── AL-ID wechseln (Aufgabe 997a) ───────────────────────────────────────────
 // Ein Konto tauscht seine AL-ID gegen eine FRISCHE. Nötig, weil die Vergabe ein
 // fortlaufender Zähler in Crockford-Base32 ist: eine Nummer kann in irgendeiner
@@ -9981,6 +10025,31 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'init_failed' }));
         return;
       }
+      // 1101c (Aras): JEDES Haus bekommt seine AL-H-ID, immer — nicht erst,
+      // wenn es sich ins Verzeichnis einträgt. Diese Stelle ist der richtige
+      // Ort dafür, weil sie der Weg ist, den JEDES eigene Haus ohnehin geht:
+      // der Gründer ruft sie beim Mount für jedes seiner Häuser (kein
+      // Sichtbarkeits-Filter), und sie ist bereits gründer-signiert. `POST
+      // /spaces` (Verzeichnis) vergibt weiterhin ebenfalls — beide laufen durch
+      // dasselbe first-wins `assignAlIdIfAbsent`, wer zuerst kommt gewinnt, und
+      // eine zweite Vergabe gibt es nie.
+      //
+      // Was hier NICHT passiert: kein `public_spaces`-Eintrag. Ein Haus, das
+      // nicht in der Suche steht, schickt weiterhin keinen Namen, keine
+      // Beschreibung, keine Tags und keine Mitgliederzahl — der Server lernt
+      // nur Haus-Kennung, Gründer und AL-H-ID, und die ersten beiden hatte er
+      // mit der Abo-/Anker-Zeile ohnehin schon (S2, Datensparsamkeit).
+      const spaceAlId = assignAlIdIfAbsent(spaceId, 'space');
+      // 1099d: Wurde die AL-H-ID zwangsgetauscht, erfährt es der Gründer auch
+      // über diesen Kanal — bisher nur über `POST /spaces`, das ein Haus ohne
+      // Verzeichnis-Eintrag nie aufruft. Ohne diesen Zweig bekäme genau die
+      // Gruppe, die neu eine AL-H-ID hat, ihre Tausch-Meldung nie zu sehen.
+      const spaceAlIdForced = readForcedSpaceAlIdNotice(spaceId);
+      const withAlId = (s) => ({
+        ...s,
+        al_id: spaceAlId,
+        ...(spaceAlIdForced ? { al_id_forced: spaceAlIdForced } : {}),
+      });
       // Server kann zwischen Trial-Ablauf und letztem Tick gegen den Client
       // laufen — wir transitionieren on-read, damit der Client nie eine
       // veraltete Trial-Anzeige bekommt.
@@ -9988,11 +10057,11 @@ const server = createServer(async (req, res) => {
       if (target !== state.pay_status) {
         const synced = upsertSpaceSubscription(spaceId, gruender_id, { pay_status: target });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(synced ?? state));
+        res.end(JSON.stringify(withAlId(synced ?? state)));
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(state));
+      res.end(JSON.stringify(withAlId(state)));
     } catch (err) {
       console.error('[Space-Pay-1168c] subscription init error:', err.message);
       res.writeHead(400); res.end();
@@ -20991,6 +21060,7 @@ wss.on('connection', (ws, req) => {
 // ── Server starten ───────────────────────────────────────────────────────────
 await initDb();
 reconcileFskApprovals(); // 366ad: FSK-Freigaben aus der Hand-Liste angleichen
+backfillSpaceAlIds(); // 1101c: jedes bekannte Haus bekommt seine AL-H-ID, auch der Bestand
 await testStorage();
 // 651c: Große Uploads (Support-Anhänge bis 1 GB via /support/attachment, Desktop-
 // Cloud-Relay) können über langsame Mobilfunk-Verbindungen deutlich länger als die

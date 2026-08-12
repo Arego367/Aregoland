@@ -1137,6 +1137,13 @@ export interface SpaceSubscriptionState {
   paid_until: string | null;
   auto_renew: boolean;
   pay_status: 'trial' | 'active' | 'grace' | 'suspended' | 'deleted_pending';
+  // 1101c: Die AL-H-ID des Hauses. Sie hängt NICHT mehr am Verzeichnis-Eintrag —
+  // jedes Haus bekommt seine Kennung, auch eins, das nie in der Suche steht.
+  // `POST /spaces/:id/subscription` ist der Weg, den jedes eigene Haus beim
+  // Mount ohnehin geht (Gründer-Anker), also vergibt der Server sie dort. Nur
+  // in der Antwort des Init-Endpunkts gesetzt; `fetchSpaceSubscription` (Lesen
+  // für Mitglieder) trägt sie nicht.
+  al_id?: string | null;
 }
 
 // Aufgabe 338a (Audit 6.59): Die Schreib-Endpoints des Raum-Abos (init, pay,
@@ -1146,8 +1153,17 @@ export interface SpaceSubscriptionState {
 // einen unbekannten Raum implizit eine Zeile mit frei wählbarer gruender_id an
 // (Owner-Squatting). Lesen (fetchSpaceSubscription) bleibt ohne Nachweis.
 
-/** Legt eine Subscription-Zeile an (idempotent — bestehender Stand wird gelesen). */
-export async function initSpaceSubscription(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<SpaceSubscriptionState | null> {
+/**
+ * Legt eine Subscription-Zeile an (idempotent — bestehender Stand wird gelesen).
+ *
+ * 1101c: Das ist zugleich die Stelle, an der ein Haus seine **AL-H-ID** bekommt.
+ * Der Gründer ruft sie beim Mount für JEDES seiner Häuser (ohne
+ * Sichtbarkeits-Filter) — dadurch trägt jedes Haus seine Kennung ab seiner
+ * Entstehung, nicht erst ab dem Verzeichnis-Eintrag. Die Antwort trägt sie in
+ * `al_id`; ein Zwangstausch (2.1.19) kommt hier ebenfalls an, weil ein Haus
+ * ohne Verzeichnis-Eintrag `POST /spaces` nie aufruft.
+ */
+export async function initSpaceSubscription(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth, spaceName?: string): Promise<SpaceSubscriptionState | null> {
   try {
     const timestamp = Date.now();
     const canonical = `space-sub-init|${spaceId}|${gruenderId}|${timestamp}`;
@@ -1158,7 +1174,12 @@ export async function initSpaceSubscription(spaceId: string, gruenderId: string,
       body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     if (!res.ok) return null;
-    return await res.json();
+    const json = await res.json();
+    // 1099d: Tausch-Meldung ablegen wie im Verzeichnis-Pfad (`registerPublicSpace`).
+    if (json && typeof json === 'object' && json.al_id_forced) {
+      noteForcedSpaceAlIdNotice(spaceId, spaceName, json.al_id_forced, json.al_id ?? null);
+    }
+    return json;
   } catch {
     return null;
   }

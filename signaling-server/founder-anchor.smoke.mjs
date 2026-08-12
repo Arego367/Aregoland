@@ -280,9 +280,39 @@ async function run() {
     // ── Anspruch, wenn der Server kein Lebenszeichen mehr kennt ───────────────
 
     const privateSpace = 'space-anchor-privat';
+    let privateSpaceAlId = null;
     await check('Vorbereitung: Abo-Zeile als Anker eines privaten Hauses', async () => {
       const res = await initSubscription(privateSpace, deadFounder);
       assertEq(res.status, 200, 'status');
+      privateSpaceAlId = (await res.json()).al_id ?? null;
+    });
+
+    // ── 1101c: JEDES Haus bekommt seine AL-H-ID, immer ───────────────────────
+    //
+    // Aras: „jedes Haus soll immer eine eigene ID bekommen, immer." Die Vergabe
+    // hing vorher am Verzeichnis (`POST /spaces`) — ein Haus, das nicht in der
+    // Suche steht, bekam nie eine. Jetzt vergibt der Gründer-Anker sie: derselbe
+    // Aufruf, den der Gründer beim Mount für JEDES seiner Häuser macht.
+
+    await check('1101c: das Haus bekommt seine AL-H-ID ohne Verzeichnis-Eintrag', async () => {
+      assertTrue(typeof privateSpaceAlId === 'string' && privateSpaceAlId.startsWith('AL-H-'),
+        `AL-H-ID erwartet, bekam ${JSON.stringify(privateSpaceAlId)}`);
+      // Die Gegenprobe zur Bedingung aus dem Auftrag: die Kennung darf NICHT
+      // über einen Verzeichnis-Eintrag laufen. Es gibt keinen — der Server
+      // kennt von diesem Haus weiterhin keinen Namen, keine Beschreibung,
+      // keine Tags und keine Mitgliederzahl.
+      const dir = await fetch(`${BASE}/spaces?q=${encodeURIComponent(privateSpace)}`);
+      assertEq(dir.status, 200, 'status');
+      const treffer = ((await dir.json()).spaces ?? []).filter((sp) => sp.space_id === privateSpace);
+      assertEq(treffer.length, 0, 'kein Verzeichnis-Eintrag entstanden');
+    });
+
+    await check('1101c: die AL-H-ID ist unveränderlich (first-wins)', async () => {
+      // Der Anker-Aufruf läuft bei jedem Mount erneut. Zöge er jedes Mal eine
+      // neue Nummer, wäre die Kennung wertlos.
+      const res = await initSubscription(privateSpace, deadFounder);
+      assertEq(res.status, 200, 'status');
+      assertEq((await res.json()).al_id, privateSpaceAlId, 'al_id');
     });
 
     await check('Anspruch ohne jedes Lebenszeichen → 200, Anker wandert', async () => {
@@ -300,6 +330,13 @@ async function run() {
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(privateSpace)}/subscription`);
       assertEq(res.status, 200, 'status');
       assertEq((await res.json()).gruender_id, heir.deviceId, 'gruender_id');
+    });
+
+    await check('1101c: die AL-H-ID überlebt den Gründer-Wechsel', async () => {
+      // Sie gehört dem HAUS, nicht dem Menschen — ein Erbe erbt sie mit.
+      const res = await initSubscription(privateSpace, heir);
+      assertEq(res.status, 200, 'status');
+      assertEq((await res.json()).al_id, privateSpaceAlId, 'al_id');
     });
 
     // ── Laufende Erben-Übergabe hat Vorrang ──────────────────────────────────
