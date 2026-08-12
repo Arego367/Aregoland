@@ -93,9 +93,12 @@ export function resolveShareableSenderName(deviceId: string): string {
 /**
  * Wie {@link resolveSenderDisplayName}, liefert aber `null` statt des
  * Platzhalters, wenn nirgends ein Name und keine AL-ID bekannt ist. Verwender,
- * die den Unterschied brauchen (z.B. die Haus-Mitgliederliste: bei unbekanntem
- * Namen die technische Kennung als Unterscheidungsmerkmal dazuschreiben),
- * fragen hier statt den übersetzten Platzhalter-Text zu vergleichen.
+ * die den Unterschied brauchen, fragen hier statt den übersetzten
+ * Platzhalter-Text zu vergleichen.
+ *
+ * Was ein Verwender dann ANSTELLE des Platzhalters zeigt, ist damit nicht
+ * beantwortet: die Geräte-ID ist es seit 1101a nirgends mehr. Ist hier nichts zu
+ * holen, gibt es zu diesem Menschen schlicht nichts Anzeigbares.
  */
 export function resolveKnownSenderName(
   deviceId: string,

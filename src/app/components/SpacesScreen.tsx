@@ -240,7 +240,6 @@ import {
   markReportSeen,
   buildSyncPayload,
   memberDisplayName,
-  memberNameInfo,
   applyOrder,
   saveOrder,
   canSeeContent,
@@ -9437,18 +9436,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               // Mitglieder mit joinedAt Fallback + aufgelöstem Anzeigenamen.
               // Support #89: Der Name wird EINMAL pro Mitglied aufgelöst, nicht im
-              // Sortier-Vergleich — `memberNameInfo` schlägt bei namenlosen
+              // Sortier-Vergleich — `memberDisplayName` schlägt bei namenlosen
               // Mitgliedern in Kontakten/Profilen/Chats nach, und ein Vergleicher
               // ruft es sonst O(n log n)-mal auf.
-              const membersWithDate = selectedSpace.members.map(m => {
-                const nameInfo = memberNameInfo(m);
-                return {
-                  ...m,
-                  joinedAt: m.joinedAt ?? selectedSpace.createdAt,
-                  resolvedName: nameInfo.name,
-                  nameKnown: nameInfo.known,
-                };
-              });
+              const membersWithDate = selectedSpace.members.map(m => ({
+                ...m,
+                joinedAt: m.joinedAt ?? selectedSpace.createdAt,
+                resolvedName: memberDisplayName(m),
+              }));
 
               // Sortierung — alphabetisch oder nach Beitritts-Reihenfolge (1159a)
               const sortedMembers = [...membersWithDate].sort((a, b) => {
@@ -9495,23 +9490,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {(name[0] ?? "?").toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
+                      {/* Support #89 wollte hier eine zweite Zeile mit der
+                          BESCHRIFTETEN Kennung, damit zwei namenlose Mitglieder
+                          unterscheidbar bleiben. Sie trug die Geräte-ID — und die
+                          steht seit 1101a nirgends mehr in der Oberfläche. Was an
+                          ihre Stelle tritt, ist die AL-ID, und die steht hier
+                          schon oben: `memberNameInfo` nimmt sie als letzte lesbare
+                          Stufe vor dem Platzhalter, genau wie im Kanal-Chat und in
+                          jeder anderen Liste. Eine zweite Zeile hätte darum nichts
+                          mehr zu zeigen — sie ist ersatzlos weg statt tot
+                          stehenzubleiben. Bleibt der Platzhalter (Bestands-
+                          Mitglied ohne Namen, das sein Haus seit dem Umbau nicht
+                          geöffnet und darum noch keine AL-ID in den Roster gestellt
+                          hat), gibt es nichts Anzeigbares — die Geräte-ID ist auch
+                          dann keine Option. */}
                       <div className="text-sm font-medium truncate">{name}{isMe && <span className="text-[10px] text-fg-muted ms-1">({t('spaces.you')})</span>}</div>
-                      {/* Support #89: Ist NIRGENDS ein Name bekannt, steht oben nur
-                          der Platzhalter — dann wäre ein zweites namenloses Mitglied
-                          nicht mehr unterscheidbar. Darum hier die Kennung als
-                          solche BESCHRIFTET (nicht als Name). Ist ein Name oder
-                          eine AL-ID bekannt, steht die schon oben und die Zeile
-                          entfällt.
-                          1101a: Die Kennung ist die AL-ID des Mitglieds (reist im
-                          Roster mit), NIE die Geräte-ID — die bleibt intern und
-                          steht nirgends mehr in der Oberfläche. Liegt keine AL-ID
-                          vor (Bestands-Mitglied, das sein Haus seit dem Umbau nicht
-                          geöffnet hat), entfällt die Zeile ganz. */}
-                      {!member.nameKnown && member.alId && (
-                        <div className="text-[11px] text-fg-muted font-mono truncate">
-                          {t('spaces.memberIdLabel')}: {member.alId}
-                        </div>
-                      )}
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {isKidMarked && (

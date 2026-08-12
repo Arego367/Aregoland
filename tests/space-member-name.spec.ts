@@ -1,5 +1,5 @@
 /**
- * Mitglieder-Tab im Haus: im Namens-Feld steht NIE die rohe Geräte-ID
+ * Mitglieder-Tab im Haus: in der Liste steht NIE die rohe Geräte-ID
  * (Support #89, Forgejo).
  *
  * Gemeldet hat es Aras mit Screenshot: frisch aufgenommene Mitglieder standen
@@ -9,17 +9,28 @@
  * `displayName` mit; ein privates Konto ohne Verzeichnis-Eintrag schickt gar
  * keinen Namen, spaces-api 374).
  *
+ * 1101a hat die Regel verschärft: die Geräte-ID steht NIRGENDS mehr in der
+ * Oberfläche — auch nicht als beschriftete Kennung unter dem Namen, wie es die
+ * erste Fassung dieses Laufs noch verlangte. An ihre Stelle tritt die AL-ID, die
+ * seither im Roster mitreist (`SpaceMember.alId`). Sie ist keine zweite Zeile
+ * mehr, sondern die letzte lesbare Stufe der Namens-Kaskade selbst — dieselbe
+ * Rolle wie im Kanal-Chat und in jeder anderen Liste.
+ *
  * Die Rechen-Regel selbst hängt am schnellen `tests/space-member-name.smoke.mjs`.
  * DIESER Lauf prüft, was der Smoke-Test nicht sehen kann: dass die echte
- * Mitgliederliste die Regel auch WIRKLICH rendert — in beide Richtungen.
- *   • Namenloses fremdes Mitglied → Platzhalter, und die Geräte-ID taucht
- *     nirgends als Name auf.
- *   • Damit „ID weg" nicht durch schlichtes Weglassen erfüllt ist: die Kennung
- *     steht BESCHRIFTET darunter (zwei namenlose Mitglieder müssen
- *     unterscheidbar bleiben).
+ * Mitgliederliste die Regel auch WIRKLICH rendert — in alle Richtungen.
+ *   • Namenloses Mitglied MIT AL-ID → die AL-ID, nicht die Geräte-ID. Das ist
+ *     zugleich die Antwort auf #89s „nicht durch Weglassen erfüllen": zwei
+ *     namenlose Mitglieder bleiben an ihren AL-IDs unterscheidbar.
+ *   • Namenloses Mitglied OHNE AL-ID (Bestand, seit dem Umbau nie geöffnet) →
+ *     Platzhalter. Kein Ersatz-Wert, denn die Geräte-ID ist keiner mehr.
  *   • Namenloser Roster-Eintrag, der aber in den Kontakten steht → der
- *     Kontakt-Name, und KEINE Kennungs-Zeile (die gibt es nur, wenn nirgends
- *     ein Name bekannt ist).
+ *     Kontakt-Name schlägt die Kennung.
+ *   • Und in keinem der drei Fälle steht die Geräte-ID irgendwo auf dem Schirm.
+ *
+ * Gegenprobe (rot gesehen): in `memberNameInfo` den AL-ID-Zweig entfernt
+ * (`const best = resolved`) → Fall 1 rot. Die Geräte-ID als Rückfall wieder
+ * eingesetzt → die Sicht-Prüfungen rot.
  *
  * Seed-Vorlage und Öffnen-Kette: `space-channel-header-slim.spec.ts`.
  */
@@ -32,13 +43,17 @@ const SPACE_NAME = 'Mitglieder-Namen Test';
 
 /** Echte 12-stellige Hex-Geräte-IDs — genau die Form, die `isDeviceId` erkennt. */
 const STRANGER_ID = '99aa88bb77cc';
+/** Bestands-Mitglied: namenlos UND ohne AL-ID im Roster. */
+const LEGACY_ID = '11bb22cc33dd';
 const CONTACT_ID = 'dd44ee55ff66';
 const CONTACT_NAME = 'Frau Schmidt';
 const NAMED_MEMBER = 'Mara';
+/** Die AL-ID, die das namenlose Mitglied selbst in den Roster gestellt hat. */
+const STRANGER_AL_ID = 'AL-7F3KQ2';
+/** Ein Kontakt hat einen Namen — seine AL-ID darf darum NICHT angezeigt werden. */
+const CONTACT_AL_ID = 'AL-9WX4M1';
 /** `menschen.unknownLabel` */
 const PLACEHOLDER = 'Unbekannt';
-/** `spaces.memberIdLabel` */
-const ID_LABEL = 'Kennung';
 
 function buildSpace(ownerId: string) {
   const now = new Date().toISOString();
@@ -56,11 +71,18 @@ function buildSpace(ownerId: string) {
       { deviceId: ownerId, displayName: 'Aras', role: 'founder', roles: ['founder'], joinedAt: now },
       { deviceId: 'other-member-874', displayName: NAMED_MEMBER, role: 'guest', roles: ['guest'], joinedAt: now },
       // Der gemeldete Fall: der Aufnahme-Pfad schrieb die Geräte-ID ins
-      // Namens-Feld, weil die Anfrage keinen Namen mitbrachte.
-      { deviceId: STRANGER_ID, displayName: STRANGER_ID, role: 'guest', roles: ['guest'], joinedAt: now },
+      // Namens-Feld, weil die Anfrage keinen Namen mitbrachte. Seine AL-ID hat
+      // das Mitglied selbst in den Roster gestellt (1101a) — sie ist das
+      // Einzige, was hier lesbar von ihm bekannt ist.
+      { deviceId: STRANGER_ID, displayName: STRANGER_ID, role: 'guest', roles: ['guest'], joinedAt: now,
+        alId: STRANGER_AL_ID, alIdAt: now },
+      // Bestands-Mitglied: derselbe kaputte Eintrag, aber ohne AL-ID — es hat
+      // das Haus seit dem Umbau nicht geöffnet.
+      { deviceId: LEGACY_ID, displayName: LEGACY_ID, role: 'guest', roles: ['guest'], joinedAt: now },
       // Derselbe kaputte Roster-Eintrag, aber die Person steht in den Kontakten
-      // — dann ist der Name lokal auflösbar.
-      { deviceId: CONTACT_ID, displayName: CONTACT_ID, role: 'guest', roles: ['guest'], joinedAt: now },
+      // — dann ist der Name lokal auflösbar und schlägt jede Kennung.
+      { deviceId: CONTACT_ID, displayName: CONTACT_ID, role: 'guest', roles: ['guest'], joinedAt: now,
+        alId: CONTACT_AL_ID, alIdAt: now },
     ],
     posts: [],
     channels: [],
@@ -106,31 +128,35 @@ async function openMembersTab(page: Page) {
     .toBeVisible({ timeout: 10_000 });
 }
 
-test('Namenloses Mitglied: Platzhalter statt Geräte-ID, Kennung beschriftet darunter', async ({ page }) => {
+test('Namenloses Mitglied: AL-ID statt Geräte-ID, Platzhalter wenn auch die fehlt', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await openMembersTab(page);
 
-  // 1. Die rohe Geräte-ID steht in KEINEM Namens-Feld der Liste. Gemessen wird
-  //    genau der Knoten, in dem vorher die ID stand (`.text-sm.font-medium`),
-  //    nicht die Seite als Ganzes — die Kennungs-Zeile unten enthält die ID ja
-  //    absichtlich.
+  // 1. Kein Informationsverlust: das namenlose Mitglied ist an seiner AL-ID zu
+  //    erkennen — sonst wären zwei namenlose Mitglieder nicht mehr
+  //    auseinanderzuhalten und Punkt 3 wäre auch durch schlichtes Weglassen
+  //    erfüllt.
+  await expect(page.getByText(STRANGER_AL_ID, { exact: false }).first(),
+    'AL-ID des namenlosen Mitglieds steht nirgends').toBeVisible();
+
+  // 2. Ohne AL-ID gibt es nichts Anzeigbares — dann der Platzhalter. Gemessen im
+  //    Namens-Knoten, damit ein „Unbekannt" aus einer anderen Ecke der Seite
+  //    nicht durchgeht.
   const nameTexts = await page.locator('.text-sm.font-medium').allInnerTexts();
-  expect(nameTexts.some(txt => txt.includes(STRANGER_ID)),
-    `rohe Geräte-ID steht wieder als Name in der Liste (${STRANGER_ID})`).toBe(false);
+  expect(nameTexts.some(txt => txt.includes(PLACEHOLDER)),
+    'Platzhalter für das namenlose Mitglied ohne AL-ID fehlt').toBe(true);
 
-  // 2. Stattdessen der Platzhalter.
-  await expect(page.getByText(PLACEHOLDER, { exact: false }).first(),
-    'Platzhalter für das namenlose Mitglied fehlt').toBeVisible();
-
-  // 3. Kein Informationsverlust: die Kennung steht beschriftet darunter, sonst
-  //    wären zwei namenlose Mitglieder nicht mehr auseinanderzuhalten. Ohne
-  //    diese Prüfung wäre Punkt 1 auch durch schlichtes Weglassen erfüllt.
-  await expect(page.getByText(`${ID_LABEL}: ${STRANGER_ID}`, { exact: false }),
-    'Kennung des namenlosen Mitglieds steht nirgends').toBeVisible();
+  // 3. Und die rohe Geräte-ID steht NIRGENDS auf dem Schirm — weder als Name
+  //    noch als beschriftete Kennung darunter (1101a). Darum die ganze Seite,
+  //    nicht nur das Namens-Feld.
+  const rumpf = await page.locator('body').innerText();
+  for (const id of [STRANGER_ID, LEGACY_ID, CONTACT_ID]) {
+    expect(rumpf.includes(id), `rohe Geräte-ID steht in der Mitgliederliste (${id})`).toBe(false);
+  }
 });
 
-test('Namenloser Roster-Eintrag, aber Kontakt bekannt: Kontakt-Name, keine Kennungs-Zeile', async ({ page }) => {
+test('Namenloser Roster-Eintrag, aber Kontakt bekannt: Kontakt-Name schlägt die Kennung', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await openMembersTab(page);
@@ -139,8 +165,9 @@ test('Namenloser Roster-Eintrag, aber Kontakt bekannt: Kontakt-Name, keine Kennu
   await expect(page.getByText(CONTACT_NAME, { exact: false }).first(),
     'Name aus den Kontakten wird nicht genommen').toBeVisible();
 
-  // Und weil ein Name bekannt ist, gibt es hier KEINE Kennungs-Zeile —
-  // Gegenrichtung zu Punkt 3 oben (die Zeile darf nicht überall auftauchen).
-  await expect(page.getByText(`${ID_LABEL}: ${CONTACT_ID}`, { exact: false }),
-    'Kennungs-Zeile steht auch bei bekanntem Namen').toHaveCount(0);
+  // Und weil ein Name bekannt ist, taucht seine AL-ID gar nicht erst auf —
+  // Gegenrichtung zu Punkt 1 oben: die Kennung ist die letzte Stufe, keine
+  // Zusatz-Zeile, die überall mitläuft.
+  await expect(page.getByText(CONTACT_AL_ID, { exact: false }),
+    'AL-ID steht auch bei bekanntem Namen').toHaveCount(0);
 });
