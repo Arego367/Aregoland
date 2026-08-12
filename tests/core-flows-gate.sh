@@ -171,6 +171,17 @@ SMOKE_TESTS=(
   #        kein Browser -> unter 1 s. Gegenprobe vor dem Eintragen: try/catch beim
   #        Lesen entfernt -> Test wirft, zurueckgedreht -> gruen.
   tests/duration-presets.smoke.mjs
+  # UEBERTRAGUNGS-SCHLEUSE (894, 0 App Modul.md 0.21): die EINE Stelle, die
+  #        entscheidet, welche laufende Uebertragung als Naechstes ein Stueck
+  #        senden darf und wie schnell. Bricht der Vorrang, kommt das Chat-Foto
+  #        trotzdem an — nur eben erst nach der Sicherung; bricht die Drossel,
+  #        belegt die Wolke wieder die ganze Leitung. Beides sieht man einer
+  #        Datei nicht an. Geprueft wird die Schleuse selbst (mit gestellter Uhr,
+  #        also ohne echtes Warten) UND die Verdrahtung: ein echter Upload des
+  #        Wolke-Motors weicht einem Haus-Anhang zurueck. Kein Browser, kein
+  #        Netz -> unter 1 s. Gegenprobe vor dem Eintragen: `pass.bytes()` im
+  #        Motor entfernt -> der Verdrahtungs-Teil rot, zurueckgedreht -> gruen.
+  tests/transfer-gate.smoke.mjs
   # ERINNERUNGEN OHNE SERVER (5.7): Die Erinnerung wird auf dem Geraet geplant
   #        und ausgeloest — sie muss im Flugmodus kommen, und beim Server darf
   #        dafuer nichts liegen. Beides haengt an zwei stillen Entscheidungen:

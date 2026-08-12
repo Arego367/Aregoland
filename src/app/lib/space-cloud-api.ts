@@ -1157,6 +1157,7 @@ export async function uploadBlobToSpaceChain(
             contentType,
             rateBytesPerSec: getUploadRateLimitBytesPerSec(),
             transferId: candidate.storage_key,
+            kind: 'community',
           });
           return { provider: candidate.provider, storage_key: candidate.storage_key };
         } catch (err) {
@@ -1235,6 +1236,7 @@ export async function fetchSpaceCloudBlobDirect(
       size: opts?.size,
       signal: opts?.signal,
       rateBytesPerSec: getDownloadRateLimitBytesPerSec(),
+      kind: 'community',
     });
     const copy = new Uint8Array(bytes.byteLength);
     copy.set(bytes);

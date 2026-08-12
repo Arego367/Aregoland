@@ -57,6 +57,7 @@ import {
   isIncomingComplete,
   readChunkBase64,
 } from '@/app/lib/file-chunk-store';
+import { enterTransferGate, type TransferKind } from '@/app/lib/transfer-gate';
 import {
   RENEGOTIATE_CLEANUP_MS,
   renegotiateAfterCleanup,
@@ -2200,22 +2201,32 @@ export class P2PManager {
     totalChunks: number,
     fromIdx: number,
     frame: (idx: number, data: string) => string,
+    kind: TransferKind = 'menschen',
   ): Promise<void> {
-    for (let i = fromIdx; i < totalChunks; i++) {
-      const data = await readChunkBase64(source, i);
-      const chunkEncrypted = await this.encryptForConn(c, frame(i, data), 'file');
-      if (c.destroyed || c.channel.readyState !== 'open') throw new Error('channel_closed');
-      c.channel.send(chunkEncrypted);
-      // Kurz warten damit DataChannel-Buffer nicht überläuft
-      if (c.channel.bufferedAmount > 64_000) {
-        await new Promise<void>((resolve) => {
-          const check = () => {
-            if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve();
-            else setTimeout(check, 10);
-          };
-          check();
-        });
+    // Durch die gemeinsame Schleuse (894): Chat-Medien haben Vorrang, eine
+    // laufende Sicherung weicht ihnen zurück. Der Platz wird auch bei Abbruch
+    // (`channel_closed`) wieder frei.
+    const pass = enterTransferGate(kind, 'send');
+    try {
+      for (let i = fromIdx; i < totalChunks; i++) {
+        const data = await readChunkBase64(source, i);
+        const chunkEncrypted = await this.encryptForConn(c, frame(i, data), 'file');
+        if (c.destroyed || c.channel.readyState !== 'open') throw new Error('channel_closed');
+        await pass.bytes(chunkEncrypted.length);
+        c.channel.send(chunkEncrypted);
+        // Kurz warten damit DataChannel-Buffer nicht überläuft
+        if (c.channel.bufferedAmount > 64_000) {
+          await new Promise<void>((resolve) => {
+            const check = () => {
+              if (!c.channel || c.channel.readyState !== 'open' || c.channel.bufferedAmount < 16_000) resolve();
+              else setTimeout(check, 10);
+            };
+            check();
+          });
+        }
       }
+    } finally {
+      pass.done();
     }
   }
 
@@ -2540,20 +2551,27 @@ export class P2PManager {
       const start: MomentStartMessage = { _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind };
       const startEncrypted = await this.encryptForConn(c, JSON.stringify(start), 'moment_start');
       c.channel.send(startEncrypted);
-      for (let i = 0; i < totalChunks; i++) {
-        const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-        const chunk: MomentChunkMessage = { _t: 'moment_chunk', momentId: moment.id, idx: i, data };
-        const chunkEncrypted = await this.encryptForConn(c, JSON.stringify(chunk), 'moment_chunk');
-        c.channel.send(chunkEncrypted);
-        if (c.channel.bufferedAmount > 64_000) {
-          await new Promise<void>((resolve) => {
-            const check = () => {
-              if (!c.channel || c.channel.bufferedAmount < 16_000) resolve();
-              else setTimeout(check, 10);
-            };
-            check();
-          });
+      // Momente gehören zum Kreis (11.8) — durch die gemeinsame Schleuse (894).
+      const pass = enterTransferGate('kreis', 'send');
+      try {
+        for (let i = 0; i < totalChunks; i++) {
+          const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+          const chunk: MomentChunkMessage = { _t: 'moment_chunk', momentId: moment.id, idx: i, data };
+          const chunkEncrypted = await this.encryptForConn(c, JSON.stringify(chunk), 'moment_chunk');
+          await pass.bytes(chunkEncrypted.length);
+          c.channel.send(chunkEncrypted);
+          if (c.channel.bufferedAmount > 64_000) {
+            await new Promise<void>((resolve) => {
+              const check = () => {
+                if (!c.channel || c.channel.bufferedAmount < 16_000) resolve();
+                else setTimeout(check, 10);
+              };
+              check();
+            });
+          }
         }
+      } finally {
+        pass.done();
       }
       return true;
     } catch (err) {
@@ -2715,16 +2733,24 @@ export class P2PManager {
       if (totalChunks <= 0) return false;
       const start: AttachmentStartMessage = { _t: 'attachment_start', senderDeviceId: att.senderDeviceId, attachmentId: att.attachmentId, mime: att.mime, groupId: att.groupId, scope: att.scope, totalChunks };
       c.channel.send(await this.encryptForConn(c, JSON.stringify(start), 'attachment_start'));
-      for (let i = 0; i < totalChunks; i++) {
-        const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-        const chunk: AttachmentChunkMessage = { _t: 'attachment_chunk', attachmentId: att.attachmentId, idx: i, data };
-        c.channel.send(await this.encryptForConn(c, JSON.stringify(chunk), 'attachment_chunk'));
-        if (c.channel.bufferedAmount > 64_000) {
-          await new Promise<void>((resolve) => {
-            const check = () => { if (!c.channel || c.channel.bufferedAmount < 16_000) resolve(); else setTimeout(check, 10); };
-            check();
-          });
+      // Kreis-Anhänge (11.20) — durch die gemeinsame Schleuse (894).
+      const pass = enterTransferGate('kreis', 'send');
+      try {
+        for (let i = 0; i < totalChunks; i++) {
+          const data = media.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+          const chunk: AttachmentChunkMessage = { _t: 'attachment_chunk', attachmentId: att.attachmentId, idx: i, data };
+          const chunkEncrypted = await this.encryptForConn(c, JSON.stringify(chunk), 'attachment_chunk');
+          await pass.bytes(chunkEncrypted.length);
+          c.channel.send(chunkEncrypted);
+          if (c.channel.bufferedAmount > 64_000) {
+            await new Promise<void>((resolve) => {
+              const check = () => { if (!c.channel || c.channel.bufferedAmount < 16_000) resolve(); else setTimeout(check, 10); };
+              check();
+            });
+          }
         }
+      } finally {
+        pass.done();
       }
       return true;
     } catch { return false; }
@@ -3183,6 +3209,7 @@ export class P2PManager {
             idx,
             data,
           }),
+          'kreis',
         );
         results.push({ deviceId: target.deviceId, delivered: true });
       } catch {

@@ -42,6 +42,7 @@
 import type { BackupCloudAccessSync } from '@/app/lib/cloud-access-sync';
 import { getBackupCloudAccess } from '@/app/lib/cloud-access-sync';
 import { isNativeHttpAvailable, nativeHttpRequest } from '@/app/lib/native/http';
+import { throughTransferGate } from '@/app/lib/transfer-gate';
 
 /** Anbieter ist gültig, aber auf dieser Plattform nicht direkt erreichbar (z.B. WebDAV im Browser). */
 export class BackupTransferUnavailableError extends Error {
@@ -484,7 +485,15 @@ export function isBackupTransferAvailable(access?: BackupCloudAccessSync): boole
   return !!a && S3_PROVIDERS.has(a.provider);
 }
 
-/** Lädt ein (bereits verschlüsseltes) Backup-Paket direkt in die eigene Cloud. */
+/**
+ * Lädt ein (bereits verschlüsseltes) Backup-Paket direkt in die eigene Cloud.
+ *
+ * Durch die gemeinsame Schleuse (894) als Art `sicherung` — die steht hinten an:
+ * ein Sicherungs-Paket weicht jedem Chat-Foto zurück und darf gern die ganze
+ * Nacht brauchen. Weil das Paket am Stück geschrieben wird (kein Teil-Upload),
+ * wirkt die Drossel hier als Vor-Verzug: gewartet wird VOR dem Schreiben, nicht
+ * mitten drin.
+ */
 export async function uploadBackupObject(
   storageKey: string,
   blob: Blob,
@@ -493,7 +502,10 @@ export async function uploadBackupObject(
   const a = resolveAccess(access);
   ensureSupported(a.provider);
   const cfg = readS3Config(a);
-  await s3Put(cfg, storageKey, blob, new Date());
+  await throughTransferGate('sicherung', 'send', async (pass) => {
+    await pass.bytes(blob.size);
+    await s3Put(cfg, storageKey, blob, new Date());
+  });
 }
 
 /** Holt ein Backup-Paket direkt aus der eigenen Cloud (noch verschlüsselt). */
@@ -504,7 +516,13 @@ export async function downloadBackupObject(
   const a = resolveAccess(access);
   ensureSupported(a.provider);
   const cfg = readS3Config(a);
-  return await s3Get(cfg, storageKey, new Date());
+  return await throughTransferGate('sicherung', 'receive', async (pass) => {
+    const blob = await s3Get(cfg, storageKey, new Date());
+    // Größe steht erst nach dem Holen fest — die Drossel wirkt darum als
+    // Nach-Verzug: das nächste Paket wartet, bis dieses „bezahlt" ist.
+    await pass.bytes(blob.size);
+    return blob;
+  });
 }
 
 /** Entfernt ein Backup-Objekt direkt in der eigenen Cloud (zum Grabstein passend). */

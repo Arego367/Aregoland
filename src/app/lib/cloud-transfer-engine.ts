@@ -33,6 +33,11 @@
  */
 
 import { createTokenBucket, type TokenBucket } from '@/app/lib/transfer-throttle';
+import {
+  throughTransferGate,
+  type TransferKind,
+  type TransferPass,
+} from '@/app/lib/transfer-gate';
 import type { MultipartSession, StorageAdapter } from '@/app/lib/cloud-storage-adapter';
 
 /**
@@ -147,6 +152,13 @@ export interface UploadOptions {
    * Koordinations-Server — der Object-Storage entscheidet selbst, erster gewinnt.
    */
   conditional?: boolean;
+  /**
+   * Art der Übertragung für die gemeinsame Schleuse (894, `transfer-gate.ts`) —
+   * sie entscheidet Vorrang und Tempo. Vorgabe `cloud`; die Haus-Wege reichen
+   * `community` durch, damit ein Haus-Anhang nicht hinter einer Wolke-Sicherung
+   * ansteht.
+   */
+  kind?: TransferKind;
 }
 
 /** Ergebnis eines Uploads. `deduped` = die Bytes lagen schon in der Wolke. */
@@ -166,6 +178,8 @@ export interface DownloadOptions {
   rateBytesPerSec?: number;
   /** Vorgefertigter Token-Bucket (z.B. für Tests / geteilte Drossel). */
   tokenBucket?: TokenBucket;
+  /** Art der Übertragung für die gemeinsame Schleuse (894). Vorgabe `cloud`. */
+  kind?: TransferKind;
 }
 
 // ── Upload ──────────────────────────────────────────────────────────────────────
@@ -184,6 +198,21 @@ export async function uploadFile(
   key: string,
   data: Uint8Array | ArrayBuffer,
   opts: UploadOptions = {},
+): Promise<UploadResult> {
+  // Durch die gemeinsame Schleuse (894): sie ordnet den Vorrang und hält das
+  // app-weite Tempo. Der Rahmen gibt den Platz auch bei Abbruch/Fehler frei —
+  // der Rumpf hat mehrere Ausgänge (dedupe, 412, Abbruch).
+  return throughTransferGate(opts.kind ?? 'cloud', 'send', (pass) =>
+    uploadThroughGate(pass, adapter, key, data, opts),
+  );
+}
+
+async function uploadThroughGate(
+  pass: TransferPass,
+  adapter: StorageAdapter,
+  key: string,
+  data: Uint8Array | ArrayBuffer,
+  opts: UploadOptions,
 ): Promise<UploadResult> {
   const body = toBytes(data);
   const size = body.length;
@@ -210,6 +239,7 @@ export async function uploadFile(
   if (!adapter.capabilities.resumableUpload || size <= chunkSize ||
       !adapter.createMultipart || !adapter.uploadPart || !adapter.completeMultipart) {
     checkAbort();
+    await pass.bytes(size);
     await bucket.take(size);
     checkAbort();
     try {
@@ -257,6 +287,7 @@ export async function uploadFile(
       continue;
     }
     checkAbort();
+    await pass.bytes(slice.length);
     await bucket.take(slice.length);
     checkAbort();
     const { etag } = await adapter.uploadPart(key, session, partNumber, slice, signal);
@@ -317,6 +348,19 @@ export async function downloadFile(
   key: string,
   opts: DownloadOptions = {},
 ): Promise<Uint8Array> {
+  // Empfangen zählt in der Schleuse als eigene Richtung (894) — ein Download
+  // bremst also nicht den Upload aus und umgekehrt.
+  return throughTransferGate(opts.kind ?? 'cloud', 'receive', (pass) =>
+    downloadThroughGate(pass, adapter, key, opts),
+  );
+}
+
+async function downloadThroughGate(
+  pass: TransferPass,
+  adapter: StorageAdapter,
+  key: string,
+  opts: DownloadOptions,
+): Promise<Uint8Array> {
   const chunkSize = Math.max(1, opts.chunkSize ?? DEFAULT_CHUNK_SIZE);
   const signal = opts.signal;
   const checkAbort = () => { if (signal?.aborted) throw abortError(); };
@@ -333,6 +377,7 @@ export async function downloadFile(
     for (const chunk of planChunks(total, chunkSize)) {
       checkAbort();
       const part = await adapter.getRange(key, chunk.start, chunk.end, signal);
+      await pass.bytes(part.length);
       await bucket.take(part.length);
       // Defensiv: nur so viel schreiben, wie noch passt (verhindert RangeError,
       // falls ein Anbieter Range ignoriert und mehr Bytes liefert als erwartet).
@@ -346,6 +391,7 @@ export async function downloadFile(
   } else {
     checkAbort();
     result = await adapter.getWhole(key, signal);
+    await pass.bytes(result.length);
     await bucket.take(result.length);
     opts.onProgress?.(result.length, result.length);
   }

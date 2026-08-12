@@ -43,6 +43,7 @@ import {
   type StorageAdapter,
 } from '@/app/lib/cloud-storage-adapter';
 import { uploadFile, downloadFile } from '@/app/lib/cloud-transfer-engine';
+import { enterTransferGate } from '@/app/lib/transfer-gate';
 import { getUploadRateLimitBytesPerSec, getDownloadRateLimitBytesPerSec } from '@/app/lib/cloud-api';
 import { evaluateRoomCloudAccess, RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import { readSpaceRecords, type SpaceIndexFileRecord, type SpaceIndexFileVersionRecord } from '@/app/lib/space-cloud-index-sync';
@@ -398,6 +399,9 @@ export async function relayUploadViaBridge(args: {
     memberTransfers.set(requestId, transfer as unknown as MemberTransfer);
 
     void (async () => {
+      // Auch der Relay-Weg zur Brücke ist eine echte Übertragung — durch die
+      // gemeinsame Schleuse (894), sonst liefe Weg B am Tempo-Deckel vorbei.
+      const pass = enterTransferGate('community', 'send');
       try {
         const total = bytes.length;
         let seq = 0;
@@ -405,6 +409,7 @@ export async function relayUploadViaBridge(args: {
           if (done) return;
           const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, total));
           const last = off + CHUNK_SIZE >= total;
+          await pass.bytes(slice.length);
           await sendSeq(winner, {
             kind: 'space-cloud-relay',
             space_id: args.spaceId,
@@ -424,6 +429,8 @@ export async function relayUploadViaBridge(args: {
           memberTransfers.delete(requestId);
           reject(err instanceof Error ? err : new Error('relay_upload_send_failed'));
         }
+      } finally {
+        pass.done();
       }
     })();
   });
@@ -665,6 +672,7 @@ async function bridgeDoUpload(requestId: string, st: BridgeInbound): Promise<voi
         contentType: st.contentType,
         rateBytesPerSec: getUploadRateLimitBytesPerSec(),
         transferId: c.storage_key,
+        kind: 'community',
       });
       result = { provider: c.provider, storage_key: c.storage_key };
       break;
@@ -715,15 +723,23 @@ async function bridgeDoDownload(spaceId: string, folderId: string, requester: st
       size,
       signal: ctrl.signal,
       rateBytesPerSec: getDownloadRateLimitBytesPerSec(),
+      kind: 'community',
     });
     let seq = 0;
     const total = bytes.length;
-    for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
-      if (ctrl.signal.aborted) return; // Mitglied hat abgebrochen → Strom stoppen
-      const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, total));
-      const last = off + CHUNK_SIZE >= total;
-      await sendSeq(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-chunk', seq: seq++, data: encodeBase64(slice), last });
-      if (last) break;
+    // Das Weiterreichen an das Mitglied ist eine eigene Übertragung (894).
+    const pass = enterTransferGate('community', 'send');
+    try {
+      for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
+        if (ctrl.signal.aborted) return; // Mitglied hat abgebrochen → Strom stoppen
+        const slice = bytes.subarray(off, Math.min(off + CHUNK_SIZE, total));
+        const last = off + CHUNK_SIZE >= total;
+        await pass.bytes(slice.length);
+        await sendSeq(requester, { kind: 'space-cloud-relay', space_id: spaceId, requestId, op: 'download-chunk', seq: seq++, data: encodeBase64(slice), last });
+        if (last) break;
+      }
+    } finally {
+      pass.done();
     }
   } catch (err) {
     if (!ctrl.signal.aborted) {

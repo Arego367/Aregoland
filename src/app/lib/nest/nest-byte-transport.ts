@@ -42,6 +42,7 @@ import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
+import { enterTransferGate } from "@/app/lib/transfer-gate";
 import {
   deriveNestByteMaterial, sha256Hex, encryptString, decryptString,
   encryptBytes, decryptBytes, bytesToBase64, base64ToBytes,
@@ -451,13 +452,22 @@ class NestByteTransport {
       if (reply === "skip") return false;    // Halter hält diesen Bereich nicht.
 
       // need → Stücke streamen (mit Backpressure), dann auf Ack warten.
+      // Durch die gemeinsame Schleuse (894): das Nest verteilt von selbst und
+      // steht darum hinten an — ein Chat-Foto überholt es.
       const ackP = new Promise<boolean>((resolve) => { pending.ackResolve.set(peerId, resolve); });
-      for (let i = 0; i < chunks; i++) {
-        if (this.stopped) return false;
-        await this.waitForDrain(peerId);
-        const slice = input.bytes.subarray(i * CHUNK_RAW_BYTES, (i + 1) * CHUNK_RAW_BYTES);
-        const enc = await encryptBytes(this.material!.key, slice);
-        await this.sendChunk(peerId, { id, idx: i, iv: enc.iv, ct: enc.ct });
+      const pass = enterTransferGate("nest", "send");
+      try {
+        for (let i = 0; i < chunks; i++) {
+          if (this.stopped) return false;
+          await this.waitForDrain(peerId);
+          const slice = input.bytes.subarray(i * CHUNK_RAW_BYTES, (i + 1) * CHUNK_RAW_BYTES);
+          const enc = await encryptBytes(this.material!.key, slice);
+          // `ct` ist Base64-Text — seine Länge IST, was über die Leitung geht.
+          await pass.bytes(enc.ct.length);
+          await this.sendChunk(peerId, { id, idx: i, iv: enc.iv, ct: enc.ct });
+        }
+      } finally {
+        pass.done();
       }
       return await withTimeout(ackP, ACK_TIMEOUT_MS, false);
     } catch {
