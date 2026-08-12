@@ -20,6 +20,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { setFskVerified, waitForOwnAccount, waitForSeededSpace } from './seed-account';
 import { stableBoundingBox } from './stable-box';
 
 const SPACE_ID = `test-space-cleanup-${Date.now()}`;
@@ -77,45 +78,40 @@ async function seedAndOpenMembers(page: Page): Promise<string> {
   await page.route('**/whoami/**', route => route.abort());
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
-  await page.waitForFunction(() => !!localStorage.getItem('aregoland_identity'), undefined, { timeout: 20_000 });
-  await page.waitForTimeout(1500);
-  const verstanden = page.locator('text=Verstanden').first();
-  if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();
-  await page.waitForTimeout(500);
-
-  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId);
+  // Auf den ECHTEN Zustand warten, nicht auf die Uhr: Der App-Start legt die
+  // Identität still an und schreibt direkt danach `initFsk()` (Stufe 0,
+  // unbestätigt). Wer vor dem Ende dieses Vorgangs seedet, dem räumt `initFsk()`
+  // das FSK wieder weg — das Konto ist dann unbestätigt und der
+  // Erst-Start-Bildschirm fängt jeden Klick ab. Warum feste Wartezeiten das
+  // nicht auffangen: tests/seed-account.ts.
+  const ownerId = await waitForOwnAccount(page);
   const space = buildSpace(ownerId);
   await page.evaluate(({ space }) => {
     localStorage.setItem('aregoland_spaces', JSON.stringify([space]));
     localStorage.setItem('aregoland_spaces_order', JSON.stringify([space.id]));
-    const fsk = { level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self' };
-    localStorage.setItem('aregoland_fsk', JSON.stringify(fsk));
   }, { space });
+  await setFskVerified(page);
   await page.reload();
-  await page.waitForTimeout(1500);
-  const verstanden2 = page.locator('text=Verstanden').first();
-  if (await verstanden2.isVisible({ timeout: 2000 }).catch(() => false)) await verstanden2.click();
-  await page.waitForTimeout(500);
+  // Der zweite Start darf das Geseedete nicht wegräumen — nachlesen statt hoffen.
+  await waitForSeededSpace(page, SPACE_ID);
 
   await page.locator('text=Haus').first().click();
-  await page.waitForTimeout(800);
   await page.getByText('Aufräum Test').first().click();
-  await page.waitForTimeout(1000);
   await page.getByText('Mitglieder', { exact: true }).first().click();
-  await page.waitForTimeout(800);
   return ownerId;
 }
 
 async function openCleanup(page: Page) {
   await page.getByRole('button', { name: 'Inaktive aufräumen' }).first().click();
-  await page.waitForTimeout(600);
 }
 
 /** Wählt in der Reihe einer Person die Aktion. */
 async function choose(page: Page, name: string, action: string) {
-  await page.getByRole('radiogroup', { name: `Was soll mit ${name} passieren?` })
-    .getByRole('radio', { name: action, exact: true }).click();
-  await page.waitForTimeout(300);
+  const pille = page.getByRole('radiogroup', { name: `Was soll mit ${name} passieren?` })
+    .getByRole('radio', { name: action, exact: true });
+  await pille.click();
+  // Die gesetzte Auswahl ist der Zustand, auf den es ankommt — nicht eine Frist.
+  await expect(pille).toBeChecked();
 }
 
 async function roster(page: Page) {
@@ -161,7 +157,6 @@ test('Zeitraum filtert nur die Ansicht', async ({ page }) => {
 
   // 1 Jahr: niemand ist so lange still (der Älteste ist 300 Tage weg).
   await page.getByRole('radio', { name: '1 Jahr', exact: true }).click();
-  await page.waitForTimeout(400);
   await expect(page.getByText('Niemand war so lange nicht mehr hier.')).toBeVisible();
   // Der Topf „ohne Lebenszeichen" hängt NICHT am Zeitraum.
   await expect(page.getByRole('radiogroup', { name: 'Was soll mit Emil passieren?' })).toBeVisible();
@@ -180,7 +175,8 @@ test('Entfernen und Herabstufen wirken — und überleben einen Neustart', async
   await choose(page, 'Berta', 'Entfernen');
   await choose(page, 'Carl', 'Gast');
   await page.getByRole('button', { name: '2 Änderungen übernehmen' }).click();
-  await page.waitForTimeout(1500);
+  // Auf die geschriebene Ablage warten statt auf die Uhr.
+  await expect.poll(() => roster(page).then(r => r.removed), { timeout: 15_000 }).toContain('user-berta');
 
   const nachher = await roster(page);
   expect(nachher.members.map(m => m.id)).not.toContain('user-berta');
@@ -192,7 +188,12 @@ test('Entfernen und Herabstufen wirken — und überleben einen Neustart', async
 
   // Neustart: die Rollen-Normalisierung darf die Herabstufung nicht zurückdrehen.
   await page.reload();
-  await page.waitForTimeout(2500);
+  // Erst wenn die App wirklich wieder oben ist, hat die Rollen-Normalisierung
+  // laufen KÖNNEN — vorher belegt ein Blick in die Ablage gar nichts. Anker ist
+  // hier das Haus selbst, nicht die Startseiten-Kachel: Nach einem Neustart
+  // mitten im Test stellt die App den zuletzt offenen Bildschirm wieder her,
+  // die Startseite kommt gar nicht mehr.
+  await expect(page.getByText('Aufräum Test').first()).toBeVisible({ timeout: 20_000 });
   const nachNeustart = await roster(page);
   const carl2 = nachNeustart.members.find(m => m.id === 'user-carl');
   expect(carl2?.role).toBe('guest');

@@ -39,6 +39,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { setFskVerified, waitForOwnAccount, waitForSeededSpace } from './seed-account';
 
 const SPACE_ID = `test-space-slimhead-${Date.now()}`;
 const SPACE_NAME = 'Kanal-Kopf Test';
@@ -95,14 +96,6 @@ function buildSpace(ownerId: string, myRole: 'founder' | 'guest', withOtherMembe
   };
 }
 
-async function setFskVerified(page: Page) {
-  await page.evaluate(() => {
-    const fsk = { level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self' };
-    localStorage.setItem('aregoland_fsk', JSON.stringify(fsk));
-    window.dispatchEvent(new CustomEvent('aregoland-fsk-updated', { detail: fsk }));
-  });
-}
-
 /**
  * Haus seeden, öffnen, Reiter „Chats", Kanal aufmachen. Zwei Mitglieder, keine
  * geseedeten Sender-Keys → `isChannelEncryptedReady` steht auf `false`: genau
@@ -120,13 +113,13 @@ async function openChannel(page: Page, myRole: 'founder' | 'guest', withOtherMem
   // feste Schlaf. Wer VOR der Identität seedet und neu lädt, dem überschreibt
   // der zweite Boot per createIdentity→initFsk das geseedete FSK — und das
   // Onboarding fängt dann jeden Klick ab.
-  await page.waitForFunction(() => !!localStorage.getItem('aregoland_identity'), undefined, { timeout: 20_000 });
-  await page.waitForTimeout(1500);
-  const verstanden = page.locator('text=Verstanden').first();
-  if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();
-  await page.waitForTimeout(500);
-
-  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId);
+  // Auf den ECHTEN Zustand warten, nicht auf die Uhr: Der App-Start legt die
+  // Identität still an und schreibt direkt danach `initFsk()` (Stufe 0,
+  // unbestätigt). Wer vor dem Ende dieses Vorgangs seedet, dem räumt `initFsk()`
+  // das FSK wieder weg — das Konto ist dann unbestätigt und der
+  // Erst-Start-Bildschirm fängt jeden Klick ab. Warum feste Wartezeiten das
+  // nicht auffangen: tests/seed-account.ts.
+  const ownerId = await waitForOwnAccount(page);
   const space = buildSpace(ownerId, myRole, withOtherMember);
   await page.evaluate(({ space }) => {
     localStorage.setItem('aregoland_spaces', JSON.stringify([space]));
@@ -134,20 +127,13 @@ async function openChannel(page: Page, myRole: 'founder' | 'guest', withOtherMem
   }, { space });
   await setFskVerified(page);
   await page.reload();
-  await page.waitForTimeout(1500);
-  const verstanden2 = page.locator('text=Verstanden').first();
-  if (await verstanden2.isVisible({ timeout: 2000 }).catch(() => false)) await verstanden2.click();
-  await setFskVerified(page);
-  await page.waitForTimeout(500);
+  // Der zweite Start darf das Geseedete nicht wegräumen — nachlesen statt hoffen.
+  await waitForSeededSpace(page, SPACE_ID);
 
   await page.locator('text=Haus').first().click();
-  await page.waitForTimeout(800);
   await page.getByText(SPACE_NAME).first().click();
-  await page.waitForTimeout(800);
   await page.getByText('Chats', { exact: true }).first().click();
-  await page.waitForTimeout(600);
   await page.getByText(CHANNEL_NAME, { exact: true }).first().click();
-  await page.waitForTimeout(800);
 
   // Kontrolle vor jeder Messung: der Kanal ist offen, wenn der App-Kopf den
   // Kanal-Namen trägt (819). Genau EIN <header> montiert.

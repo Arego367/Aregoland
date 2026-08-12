@@ -11,6 +11,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { setFskVerified, waitForOwnAccount, waitForSeededSpace } from './seed-account';
 import { stableBoundingBox } from './stable-box';
 
 const SPACE_ID = `test-space-rolemgmt-${Date.now()}`;
@@ -58,29 +59,17 @@ function buildSpace(ownerId: string) {
   };
 }
 
-async function setFskVerified(page: Page) {
-  await page.evaluate(() => {
-    const fsk = { level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self' };
-    localStorage.setItem('aregoland_fsk', JSON.stringify(fsk));
-    window.dispatchEvent(new CustomEvent('aregoland-fsk-updated', { detail: fsk }));
-  });
-}
-
 async function seedAndOpenSpace(page: Page) {
   await page.route('**/whoami/**', route => route.abort());
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
-  // Auf die still erzeugte Identität WARTEN, nicht schlafen — der Boot läuft
-  // seit dem Speicher-Umbau asynchron (src/main.tsx); wer VOR der Identität
-  // seedet und neu lädt, dem überschreibt createIdentity→initFsk das FSK und
-  // das Onboarding fängt jeden Klick ab (Muster wie space-call-buttons.spec).
-  await page.waitForFunction(() => !!localStorage.getItem('aregoland_identity'), undefined, { timeout: 20_000 });
-  await page.waitForTimeout(1500);
-  const verstanden = page.locator('text=Verstanden').first();
-  if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();
-  await page.waitForTimeout(500);
-
-  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId);
+  // Auf den ECHTEN Zustand warten, nicht auf die Uhr: Der App-Start legt die
+  // Identität still an und schreibt direkt danach `initFsk()` (Stufe 0,
+  // unbestätigt). Wer vor dem Ende dieses Vorgangs seedet, dem räumt `initFsk()`
+  // das FSK wieder weg — das Konto ist dann unbestätigt und der
+  // Erst-Start-Bildschirm fängt jeden Klick ab. Warum feste Wartezeiten das
+  // nicht auffangen: tests/seed-account.ts.
+  const ownerId = await waitForOwnAccount(page);
   const space = buildSpace(ownerId);
   await page.evaluate(({ space }) => {
     localStorage.setItem('aregoland_spaces', JSON.stringify([space]));
@@ -88,16 +77,11 @@ async function seedAndOpenSpace(page: Page) {
   }, { space });
   await setFskVerified(page);
   await page.reload();
-  await page.waitForTimeout(1500);
-  const verstanden2 = page.locator('text=Verstanden').first();
-  if (await verstanden2.isVisible({ timeout: 2000 }).catch(() => false)) await verstanden2.click();
-  await setFskVerified(page);
-  await page.waitForTimeout(500);
+  // Der zweite Start darf das Geseedete nicht wegräumen — nachlesen statt hoffen.
+  await waitForSeededSpace(page, SPACE_ID);
 
   await page.locator('text=Haus').first().click();
-  await page.waitForTimeout(800);
   await page.getByText('Rollen-Verwalten Test').first().click();
-  await page.waitForTimeout(800);
 }
 
 async function memberRoles(page: Page, deviceId: string): Promise<string[]> {
@@ -110,9 +94,7 @@ async function memberRoles(page: Page, deviceId: string): Promise<string[]> {
 
 async function openRolesSection(page: Page) {
   await page.getByText('Einstellungen', { exact: true }).first().click();
-  await page.waitForTimeout(600);
   await page.getByText('Rollen & Rechte', { exact: true }).first().click();
-  await page.waitForTimeout(400);
 }
 
 test('Custom-Rolle: Mitglied hinzufügen und wieder entfernen', async ({ page }) => {
@@ -122,19 +104,18 @@ test('Custom-Rolle: Mitglied hinzufügen und wieder entfernen', async ({ page })
 
   // „Mitglieder verwalten (0)" auf der Lehrer-Rolle (noch niemand trägt sie).
   await page.getByRole('button', { name: /Mitglieder verwalten/ }).last().click();
-  await page.waitForTimeout(400);
 
   // Sheet offen, Titel nennt die Rolle.
   await expect(page.getByText('Mitglieder der Rolle „Lehrer"')).toBeVisible();
 
   // Berta der Rolle Lehrer hinzufügen.
   await page.getByRole('button', { name: 'Berta der Rolle „Lehrer" hinzufügen' }).click();
-  await page.waitForTimeout(400);
-  expect(await memberRoles(page, 'user-berta')).toContain('Lehrer');
+  // Auf die geschriebene Ablage warten statt auf die Uhr.
+  await expect.poll(() => memberRoles(page, 'user-berta'), { timeout: 10_000 }).toContain('Lehrer');
 
   // Jetzt taucht Berta in „Mit dieser Rolle" auf und kann entfernt werden.
   await page.getByRole('button', { name: 'Berta aus der Rolle „Lehrer" entfernen' }).click();
-  await page.waitForTimeout(400);
+  await expect.poll(() => memberRoles(page, 'user-berta'), { timeout: 10_000 }).not.toContain('Lehrer');
   const after = await memberRoles(page, 'user-berta');
   expect(after).not.toContain('Lehrer');
   // Letzte Rolle weg → fällt auf guest, nie leer.
@@ -148,7 +129,6 @@ test('EAA: Add/Remove-Knöpfe benannt, >=44px, Fokus-Ring; Deko aria-hidden', as
   await openRolesSection(page);
 
   await page.getByRole('button', { name: /Mitglieder verwalten/ }).last().click();
-  await page.waitForTimeout(400);
 
   const addBtn = page.getByRole('button', { name: 'Berta der Rolle „Lehrer" hinzufügen' });
   await expect(addBtn).toBeVisible();

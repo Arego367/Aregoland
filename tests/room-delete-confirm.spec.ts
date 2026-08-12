@@ -10,6 +10,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { setFskVerified, waitForOwnAccount, waitForSeededSpace } from './seed-account';
 
 const SPACE_ID = `test-space-roomdel-${Date.now()}`;
 
@@ -54,35 +55,22 @@ function buildSpace(ownerId: string) {
   };
 }
 
-async function setFskVerified(page: Page) {
-  // FSK auf verifizierte Stufe 18 setzen und das Live-Update-Event feuern.
-  await page.evaluate(() => {
-    const fsk = { level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self' };
-    localStorage.setItem('aregoland_fsk', JSON.stringify(fsk));
-    window.dispatchEvent(new CustomEvent('aregoland-fsk-updated', { detail: fsk }));
-  });
-}
-
 async function seedAndOpenSpace(page: Page) {
   // /whoami ist Server-Wahrheitsquelle und würde die lokale FSK mit 0 überschreiben
   // (Test-Konto existiert serverseitig nicht). Offline erzwingen → lokaler Fallback.
   await page.route('**/whoami/**', route => route.abort());
   await page.goto('/');
   await page.waitForLoadState('domcontentloaded');
-  // Auf die still erzeugte Identität WARTEN, nicht schlafen — der Boot läuft
-  // seit dem Speicher-Umbau asynchron (src/main.tsx); wer VOR der Identität
-  // seedet und neu lädt, dem überschreibt createIdentity→initFsk das FSK und
-  // das Onboarding fängt jeden Klick ab (Muster wie space-call-buttons.spec).
-  await page.waitForFunction(() => !!localStorage.getItem('aregoland_identity'), undefined, { timeout: 20_000 });
-  await page.waitForTimeout(1500);
-  // Welcome wegklicken — dabei erzeugt die App ihre eigene Identität.
-  const verstanden = page.locator('text=Verstanden').first();
-  if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();
-  await page.waitForTimeout(500);
+  // Auf den ECHTEN Zustand warten, nicht auf die Uhr: Der App-Start legt die
+  // Identität still an und schreibt direkt danach `initFsk()` (Stufe 0,
+  // unbestätigt). Wer vor dem Ende dieses Vorgangs seedet, dem räumt `initFsk()`
+  // das FSK wieder weg — das Konto ist dann unbestätigt und der
+  // Erst-Start-Bildschirm fängt jeden Klick ab. Warum feste Wartezeiten das
+  // nicht auffangen: tests/seed-account.ts.
+  const ownerId = await waitForOwnAccount(page);
 
-  // Echte App-Identität auslesen und den Space mit DIESER ID als Gründer/Creator
-  // bauen — sonst fehlen Verwaltungsrechte und der „Raum löschen"-Knopf erscheint nicht.
-  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId);
+  // Space mit DIESER ID als Gründer/Creator bauen — sonst fehlen
+  // Verwaltungsrechte und der „Raum löschen"-Knopf erscheint nicht.
   const space = buildSpace(ownerId);
   await page.evaluate(({ space }) => {
     localStorage.setItem('aregoland_spaces', JSON.stringify([space]));
@@ -90,19 +78,13 @@ async function seedAndOpenSpace(page: Page) {
   }, { space });
   await setFskVerified(page);
   await page.reload();
-  await page.waitForTimeout(1500);
-  const verstanden2 = page.locator('text=Verstanden').first();
-  if (await verstanden2.isVisible({ timeout: 2000 }).catch(() => false)) await verstanden2.click();
-  await setFskVerified(page);
-  await page.waitForTimeout(500);
+  // Der zweite Start darf das Geseedete nicht wegräumen — nachlesen statt hoffen.
+  await waitForSeededSpace(page, SPACE_ID);
 
   await page.locator('text=Haus').first().click();
-  await page.waitForTimeout(800);
   await page.getByText('Raum-Lösch Test').first().click();
-  await page.waitForTimeout(800);
   // In den Chats-Tab, dort liegt die Wurzel-Räume-Liste.
   await page.getByText('Chats', { exact: true }).first().click();
-  await page.waitForTimeout(500);
 }
 
 async function roomNames(page: Page): Promise<string[]> {
@@ -117,14 +99,15 @@ test('Leaf-Raum: einfache Bestätigung löscht', async ({ page }) => {
   await seedAndOpenSpace(page);
 
   await page.getByText('Einzel-Raum', { exact: true }).first().click();
-  await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Raum löschen' }).click();
 
   // Stufe-1-Dialog
   await expect(page.getByText('Raum löschen?')).toBeVisible();
   // Keine Doppel-Bestätigung erwartet → direkter Lösch-Knopf
   await page.getByRole('button', { name: 'Löschen', exact: true }).click();
-  await page.waitForTimeout(500);
+  // Auf die geschriebene Ablage warten statt auf die Uhr — sonst liest der Test
+  // die Räume zurück, bevor das Löschen dort angekommen ist.
+  await expect.poll(() => roomNames(page), { timeout: 10_000 }).not.toContain('Einzel-Raum');
 
   const names = await roomNames(page);
   expect(names).not.toContain('Einzel-Raum');
@@ -137,7 +120,6 @@ test('Raum mit Unter-Raum: Doppel-Bestätigung kaskadiert', async ({ page }) => 
   await seedAndOpenSpace(page);
 
   await page.getByText('Eltern-Raum', { exact: true }).first().click();
-  await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Raum löschen' }).click();
 
   // Stufe 1 nennt die Anzahl der Unter-Räume (1)
@@ -148,7 +130,7 @@ test('Raum mit Unter-Raum: Doppel-Bestätigung kaskadiert', async ({ page }) => 
   // Stufe 2 — Doppel-Bestätigung
   await expect(page.getByText('Willst du es wirklich?')).toBeVisible();
   await page.getByRole('button', { name: 'Endgültig löschen' }).click();
-  await page.waitForTimeout(500);
+  await expect.poll(() => roomNames(page), { timeout: 10_000 }).not.toContain('Eltern-Raum');
 
   const names = await roomNames(page);
   expect(names).not.toContain('Eltern-Raum');
@@ -161,11 +143,13 @@ test('Abbrechen in Stufe 1 löscht nichts', async ({ page }) => {
   await seedAndOpenSpace(page);
 
   await page.getByText('Einzel-Raum', { exact: true }).first().click();
-  await page.waitForTimeout(500);
   await page.getByRole('button', { name: 'Raum löschen' }).click();
   await expect(page.getByText('Raum löschen?')).toBeVisible();
   await page.getByRole('button', { name: 'Abbrechen' }).click();
-  await page.waitForTimeout(300);
+  // Der geschlossene Dialog ist das beobachtbare Ende der Aktion. Eine feste
+  // Wartezeit wäre hier besonders tückisch: Sie soll belegen, dass NICHTS
+  // passiert — und je kürzer die Maschine braucht, desto weniger belegt sie.
+  await expect(page.getByText('Raum löschen?')).toBeHidden();
 
   const names = await roomNames(page);
   expect(names).toContain('Einzel-Raum');

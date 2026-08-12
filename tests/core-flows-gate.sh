@@ -113,6 +113,28 @@ echo "── Phase 0: Statische Pruefung (Lint + Typecheck) ──────�
 pnpm install --frozen-lockfile
 pnpm lint --quiet
 pnpm typecheck
+
+# Vorab-Wache: keine feste Wartezeit als letzte Schranke vor dem Setzen von
+# Konto-Daten (Deckblatt 1069).
+#
+# Der App-Start legt die Identitaet still an und schreibt direkt danach
+# `initFsk()` — Stufe 0, unbestaetigt. Ein Test, der seine eigene Stufe setzt und
+# dafuer nur eine Frist abwartet, wettet darauf, dass die Maschine schnell genug
+# war: Laeuft `initFsk()` erst danach, ist die Stufe wieder weg, der
+# Erst-Start-Bildschirm bleibt oben und faengt jeden Klick ab. Der Test faellt im
+# Sammellauf um und ist allein gruen — genau so ist `diary-narrow.spec.ts`
+# aufgefallen (1056m), und genau so hingen acht Haus-Specs an derselben Uhr.
+#
+# Warum hier in Phase 0 und nicht als Vorab-Wache der Phase, die sie schuetzt
+# (so wie die Port-Wache in Phase 1b): Das ist eine reine Textpruefung, sie
+# braucht weder Server noch Browser und laeuft in unter einer Sekunde. In Phase 2
+# haette sie erst nach dem gesamten Smoke-Block angeschlagen — eine halbe Stunde
+# spaeter fuer eine Meldung, die schon zu Beginn feststeht.
+#
+# Die Wache traegt ihre eigene Begruendung, ihre Grenzen und die benannte
+# Ausnahme (`// feste-wartezeit-ok: <Grund>`) im Kopf der Datei.
+node tests/fixed-wait-guard.mjs
+
 echo "Phase 0 gruen."
 
 # ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────

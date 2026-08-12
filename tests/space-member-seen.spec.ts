@@ -21,6 +21,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { setFskVerified, waitForOwnAccount, waitForSeededSpace } from './seed-account';
 
 const SPACE_ID = `test-space-lastseen-${Date.now()}`;
 const DAY = 24 * 60 * 60 * 1000;
@@ -61,14 +62,6 @@ function buildSpace(ownerId: string) {
   };
 }
 
-async function setFskVerified(page: Page) {
-  await page.evaluate(() => {
-    const fsk = { level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self' };
-    localStorage.setItem('aregoland_fsk', JSON.stringify(fsk));
-    window.dispatchEvent(new CustomEvent('aregoland-fsk-updated', { detail: fsk }));
-  });
-}
-
 async function seedAndOpenSpace(page: Page): Promise<string> {
   await page.route('**/whoami/**', route => route.abort());
   await page.goto('/');
@@ -76,13 +69,13 @@ async function seedAndOpenSpace(page: Page): Promise<string> {
   // Auf die still erzeugte Identität WARTEN, nicht schlafen (Muster wie
   // role-member-manage.spec): wer vor der Identität seedet, dem überschreibt
   // der Boot das FSK und das Onboarding fängt jeden Klick ab.
-  await page.waitForFunction(() => !!localStorage.getItem('aregoland_identity'), undefined, { timeout: 20_000 });
-  await page.waitForTimeout(1500);
-  const verstanden = page.locator('text=Verstanden').first();
-  if (await verstanden.isVisible({ timeout: 3000 }).catch(() => false)) await verstanden.click();
-  await page.waitForTimeout(500);
-
-  const ownerId = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId);
+  // Auf den ECHTEN Zustand warten, nicht auf die Uhr: Der App-Start legt die
+  // Identität still an und schreibt direkt danach `initFsk()` (Stufe 0,
+  // unbestätigt). Wer vor dem Ende dieses Vorgangs seedet, dem räumt `initFsk()`
+  // das FSK wieder weg — das Konto ist dann unbestätigt und der
+  // Erst-Start-Bildschirm fängt jeden Klick ab. Warum feste Wartezeiten das
+  // nicht auffangen: tests/seed-account.ts.
+  const ownerId = await waitForOwnAccount(page);
   const space = buildSpace(ownerId);
   await page.evaluate(({ space }) => {
     localStorage.setItem('aregoland_spaces', JSON.stringify([space]));
@@ -90,23 +83,17 @@ async function seedAndOpenSpace(page: Page): Promise<string> {
   }, { space });
   await setFskVerified(page);
   await page.reload();
-  await page.waitForTimeout(1500);
-  const verstanden2 = page.locator('text=Verstanden').first();
-  if (await verstanden2.isVisible({ timeout: 2000 }).catch(() => false)) await verstanden2.click();
-  await setFskVerified(page);
-  await page.waitForTimeout(500);
+  // Der zweite Start darf das Geseedete nicht wegräumen — nachlesen statt hoffen.
+  await waitForSeededSpace(page, SPACE_ID);
 
   await page.locator('text=Haus').first().click();
-  await page.waitForTimeout(800);
   await page.getByText('Lebenszeichen Test').first().click();
-  await page.waitForTimeout(1000);
   return ownerId;
 }
 
 /** Klappt die Zeile eines Mitglieds auf (die Kopfzeile ist der Auf-/Zu-Knopf). */
 async function expandMember(page: Page, name: string) {
   await page.getByText(name, { exact: true }).first().click();
-  await page.waitForTimeout(400);
 }
 
 test('Mitglieder-Tab zeigt „Zuletzt hier" in Alltagsdeutsch', async ({ page }) => {
@@ -114,7 +101,6 @@ test('Mitglieder-Tab zeigt „Zuletzt hier" in Alltagsdeutsch', async ({ page })
   await seedAndOpenSpace(page);
 
   await page.getByText('Mitglieder', { exact: true }).first().click();
-  await page.waitForTimeout(800);
 
   // Stilles Mitglied: ~245 Tage → „vor 8 Monaten".
   await expandMember(page, 'Berta');
