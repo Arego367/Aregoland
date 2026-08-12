@@ -253,21 +253,6 @@ Einstellungen → **„Haus löschen"** (nur Gründer). Mehrstufige Bestätigung
 
 Über **„Neues Haus → Spaces entdecken"**. Suchfeld + Sprachfilter + Sortierung (A–Z, meiste Mitglieder, neueste, aktivste) + Tag-Filter. Tipp ein Haus an → Beitritts-Anfrage senden. Kein Tracking deiner Suchen.
 
-### Aregoland in Zahlen anschauen (Transparenz)
-
-Im **Aregoland-Haus** (ganz oben in deiner Haus-Liste) gibt es die Kachel **„Transparenz"**. Tipp drauf — du siehst die aktuellen Zahlen: wie viele Geräte-IDs es gibt, wie viele EUDI-Hashes verknüpft sind, wie viele **Räume** aktiv sind und was die Server kosten. Unten steht „Stand vom XX.XX.XXXX · Aktualisierung 1× pro Stunde".
-
-Datenschutz-Hinweis: Solange eine Kategorie weniger als 10 Einträge hat, steht dort „weniger als 10" statt der exakten Zahl. Das schützt einzelne Personen davor, durch die Zahlen wiedererkannt zu werden — gerade während Aregoland in der Solo-Phase ist.
-
-Das Aregoland-Haus selbst hat die Kacheln **Neuigkeiten, Download, Über, Transparenz, Support, World** (bald) und **Datenschutz**. Die Transparenz-Seite ist auch ohne Login auf [aregoland.eu](https://aregoland.eu) erreichbar.
-
-Unter **Download** liegen die Installer für alle Geräte — auf unserer eigenen Infrastruktur, kein App-Store nötig. Neben Android (APK) und Windows gibt es auch **Linux** in zwei Varianten:
-
-* **AppImage** — tragbar, keine Installation nötig. Herunterladen, als ausführbar markieren (Rechtsklick → Eigenschaften → „Ausführen erlauben") und per Doppelklick starten.
-* **.deb** — für Debian und Ubuntu. Per Doppelklick installieren oder im Terminal mit `sudo apt install ./<Dateiname>.deb`.
-
-Zu jeder Datei liegt im verlinkten Release eine **SHA-256-Prüfsumme** (`SHA256SUMS`), mit der du die heruntergeladene Datei nachprüfen kannst.
-
 ## Wichtig zu wissen
 
 * **Haus-Inhalte: ein anderer Pfad als 1:1-Chats:** Nachrichten in Haus- und Raum-Kanälen laufen über das Aregoland-Server-Relay, das sie nur an die gerade erreichbaren Mitglieder weiterreicht und nichts davon aufhebt, nicht strikt direkt zwischen den Geräten wie 1:1-Chats. Wer beim Senden offline war, holt die verpassten Nachrichten beim nächsten direkten Treffen über den P2P-Schnappschuss nach. Die Verschlüsselung läuft Ende-zu-Ende über Sender Keys (kleines Mitglieder-Set) bzw. MLS (große Häuser, standardmäßig ab ~1000 Mitgliedern) — Aregoland-Server sehen nur die verschlüsselten Pakete.
