@@ -26,7 +26,8 @@
 // Vorrat, den nur wir von Hand vergeben. Das gilt für JEDEN Vergabe-Weg
 // (Erstvergabe, Konto-Anker, Wechsel) und ist eine Untergrenze, kein Startwert:
 // eine Bestands-Datenbank mit kleinem Zählerstand springt hoch, statt den Vorrat
-// weiter aufzufressen. Häuser (AL-H-…) sind davon nicht betroffen (public-space-auth).
+// weiter aufzufressen. Seit 1099e gilt dieselbe Untergrenze für Häuser (AL-H-…),
+// geprüft in public-space-auth.
 //
 // Geprüft:
 //   1. Erstes Personen-Gerät → AL-ID + Anker-Zeile mit genau dieser AL-ID.

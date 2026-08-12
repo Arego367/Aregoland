@@ -162,10 +162,17 @@ try {
   //
   // KEINE Ausnahme-Liste: hier gibt es nichts abzuwägen. Ein Muster in diesem
   // Fenster kostet einen echten Menschen seine AL-ID.
+  //
+  // 1099e: Das Fenster deckt Personen UND Häuser ab, seit beide Zähler dieselbe
+  // Untergrenze haben (`AL_ID_SEQ_FLOOR`, Aras 1099b). Gegen die Listen zählt nur
+  // der KERN ohne Präfix (`alIdCore`, Punkt 7) — `AL-10RTE` und `AL-H-10RTE`
+  // stellen dieselbe Frage, also genügt ein Durchlauf für beide. Liefe der
+  // Häuser-Zähler wieder tiefer, wäre sein Bereich hier ungeprüft; das prüft der
+  // Schluss dieses Blocks mit ab.
   {
     const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
     const encode = (n) => { let s = ''; let r = n; while (r > 0) { s = CROCKFORD[r % 32] + s; r = Math.floor(r / 32); } return s || '0'; };
-    const ERSTE_VERGEBBARE = 32 ** 4;   // „10000" — AL_ID_PERSON_SEQ_START (1000)
+    const ERSTE_VERGEBBARE = 32 ** 4;   // „10000" — AL_ID_SEQ_FLOOR (1000/1099e)
     const FENSTER = 300000;
     const muster = [...AL_ID_BLOCKED_WORDS, ...AL_ID_RESERVED_WORDS].map((w) => [canonAlId(w), w]);
     for (let seq = ERSTE_VERGEBBARE; seq < ERSTE_VERGEBBARE + FENSTER; seq++) {
@@ -177,6 +184,14 @@ try {
       }
     }
     console.log(`  ok: 10 kein Muster trifft eine der ersten ${FENSTER} Zähler-Nummern`);
+    // Beide Zähler beginnen wirklich an derselben Stelle — sonst wäre die Aussage
+    // oben für Häuser eine leere Behauptung. Gelesen wird die Untergrenze dort, wo
+    // sie steht: im Quelltext des Servers.
+    const serverQuelle = readFileSync(resolve(__dirname, 'server.js'), 'utf8');
+    const bodenZeile = /const AL_ID_SEQ_FLOOR = 32 \*\* 4;/.test(serverQuelle);
+    const kindWeiche = /const floor = normKind === 'space'/.test(serverQuelle);
+    assertEq(bodenZeile, true, '10 der Server zieht frühestens ab der ersten fünfstelligen');
+    assertEq(kindWeiche, false, '10 und zwar für Häuser wie für Personen (keine eigene Untergrenze je kind)');
   }
 
   // ── 11) Kein NEUES Muster darf ein normales Wort einer unserer Sprachen sein.

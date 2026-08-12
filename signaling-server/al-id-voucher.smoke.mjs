@@ -28,6 +28,9 @@
 //      Verwalter erfährt davon (child_profile_self_edit mit der neuen AL-ID).
 //   9. Die Schimpfwort-Liste sticht er NIE, auch nicht bei einem Gutschein, der
 //      vor dem Wachsen der Liste angelegt wurde. Der bleibt dabei unverbraucht.
+//  9b. Die eine Ausnahme davon ist ein FREIBRIEF (1099c) an genau dieser Nummer:
+//      ein offiziell eingetragener Name lässt sich anlegen und einlösen. Nur die
+//      eine Nummer, nicht das Muster — und als Wunsch bleibt sie gesperrt.
 //  10. Inzwischen vergeben → 409 taken.
 //  11. Speicher-Gerät (Nest) und Gerät ohne AL-ID können nichts einlösen — der
 //      Gutschein ist kein zweiter Vergabe-Weg.
@@ -118,6 +121,14 @@ function sperrfristAufheben(eudiHash, deviceId) {
 // prüft der Smoke den echten Weg zum Gutschein mit, nicht nur ein INSERT von Hand.
 function voucherTool(...args) {
   const r = spawnSync(process.execPath, [resolve(__dirname, 'al-id-voucher.mjs'), ...args], {
+    env: { ...process.env, DB_PATH: TEST_DB }, encoding: 'utf8',
+  });
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+}
+// 1099c: dasselbe für das Freibrief-Werkzeug — der Weg, auf dem ein offiziell
+// eingetragener Name überhaupt einen Gutschein bekommen kann.
+function freibriefTool(...args) {
+  const r = spawnSync(process.execPath, [resolve(__dirname, 'al-id-exemption.mjs'), ...args], {
     env: { ...process.env, DB_PATH: TEST_DB }, encoding: 'utf8',
   });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
@@ -309,6 +320,30 @@ try {
   assertEq(boese.json?.error, 'blocked', '9 mit klarem Grund');
   withDb((s) => assertEq(s.prepare(`SELECT redeemed_at FROM al_id_vouchers WHERE code = 'ZZZZYYYYXXXX'`).get()?.redeemed_at, null,
     '9 und bleibt dabei unverbraucht (kein stiller Verlust)'));
+
+  // ── 9b) Die eine Ausnahme: ein FREIBRIEF an genau dieser Nummer (1099c). ──
+  // Aras' Auflage (1099b): einen offiziell eingetragenen Namen dürfen wir nicht
+  // rausnehmen, nur weil er in einem anderen Land ein Schimpfwort bedeutet. Der
+  // Gutschein ist der Weg „von Hand", auf dem so ein Name zu seinem Träger kommt.
+  const FREIBRIEF_ID = 'AL-Pissarro';
+  assertEq(voucherTool('create', FREIBRIEF_ID).code, 1, '9b ohne Freibrief lehnt das Skript ab');
+  assertEq(freibriefTool('create', FREIBRIEF_ID, 'eingetragene Firma, Registerauszug lag vor').code, 0,
+    '9b Freibrief eingetragen');
+  // Er gilt genau DIESER Nummer, nicht dem Muster — sonst wäre er eine Lücke in
+  // Liste 1 statt einer Ausnahme für einen Träger.
+  assertEq(voucherTool('create', 'AL-Pissarro2').code, 1, '9b der Freibrief gilt nur der einen Nummer');
+  // Und frei aussuchen kann sie trotzdem niemand: sonst schnappte sich den Namen,
+  // wer zuerst tippt, statt dem, der ihn nachgewiesen hat.
+  assertEq((await post('/identity/wish-al-id', await signAlIdWish(b, 'Pissarro'))).json?.error, 'blocked',
+    '9b als Wunsch bleibt sie gesperrt');
+  const CODE_FREIBRIEF = codeAus(voucherTool('create', FREIBRIEF_ID).out);
+  assertEq(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(CODE_FREIBRIEF), true, '9b mit Freibrief legt das Skript den Gutschein an');
+  const p = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(p, 'eudi-hash-1099c-freibrief', { device_name: 'Handy P' }));
+  setFsk(p.id, 18);
+  const freibriefEingeloest = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(p, CODE_FREIBRIEF));
+  assertEq(freibriefEingeloest.status, 200, '9b der Gutschein lässt sich auch einlösen');
+  assertEq(await whoamiAlId(p), FREIBRIEF_ID, '9b und die AL-ID ist genau die eingetragene');
 
   // ── 10) Inzwischen vergeben. ─────────────────────────────────────────────
   const CODE_BESETZT = codeAus(voucherTool('create', 'AL-Zuspaet').out);

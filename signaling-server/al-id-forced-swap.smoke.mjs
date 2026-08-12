@@ -35,10 +35,14 @@
 //  10. Nach der Frist (90 Tage) ist die Meldung weg.
 //  11. Eine stehengebliebene Geräte-Zeile (Konto längst sauber) wird nur
 //      geheilt — sie reißt dem Menschen keine unverfängliche AL-ID weg.
+//  12. Ein FREIBRIEF (1099c) hält den Tausch auf: eine AL-ID, deren Name offiziell
+//      eingetragen ist, bleibt stehen. Das Werkzeug dazu gibt keinen Freibrief
+//      ohne Nachweis und keinen auf die Namen der Notfall-Hilfe (R3); nimmt man
+//      ihn zurück, tauscht der Nachlauf dieselbe AL-ID sehr wohl.
 //
 // Lauf: node signaling-server/al-id-forced-swap.smoke.mjs
 
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -109,6 +113,16 @@ const regRow = (deviceId) => withDb((s) => s.prepare(
 const anchorRow = (hash) => withDb((s) => s.prepare(
   `SELECT al_id, forced_word, forced_at, forced_kind FROM al_id_account_anchor WHERE eudi_hash = ?`).get(hash));
 
+// 1099c: Ruft das Freibrief-Werkzeug genauso auf, wie Aras es auf dem Server
+// aufruft (`docker exec … node al-id-exemption.mjs …`). Damit prüft der Smoke den
+// echten Weg zum Freibrief mit, nicht nur ein INSERT von Hand.
+function freibriefTool(...args) {
+  const r = spawnSync(process.execPath, [resolve(__dirname, 'al-id-exemption.mjs'), ...args], {
+    env: { ...process.env, DB_PATH: TEST_DB }, encoding: 'utf8',
+  });
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+}
+
 // Wartet, bis der Nachlauf durch ist. Er läuft NACH dem Öffnen des Ports in einem
 // eigenen Tick (damit der Gesundheits-Check nicht auf ihn wartet) — „Server
 // bereit" heißt also nicht „Nachlauf fertig".
@@ -161,6 +175,7 @@ try {
   const a2 = await makeIdentity();   // Konto A, Gerät 2
   const b = await makeIdentity();    // Konto B (reservierter Name aus dem Zähler → Tausch)
   const g = await makeIdentity();    // Konto G (reservierter Name per Gutschein → bleibt)
+  const f = await makeIdentity();    // Konto F (Schimpfwort, aber mit Freibrief → bleibt)
 
   startServer();
   await waitForReady();
@@ -169,7 +184,9 @@ try {
   const authA2 = await anmelden(a2);
   const authB = await anmelden(b);
   const authG = await anmelden(g);
-  assertTrue(!!authA1?.al_id && !!authA2?.al_id && !!authB?.al_id && !!authG?.al_id, '0 alle vier Geräte haben eine AL-ID');
+  const authF = await anmelden(f);
+  assertTrue(!!authA1?.al_id && !!authA2?.al_id && !!authB?.al_id && !!authG?.al_id && !!authF?.al_id,
+    '0 alle fünf Geräte haben eine AL-ID');
   assertEq(authA1.al_id_forced, undefined, '0 ohne Zwangstausch kommt keine Meldung');
 
   // Konto A: beide Geräte an denselben EUDI-Hash hängen (Konto-Anker) — von Hand
@@ -203,7 +220,14 @@ try {
     s.prepare(`UPDATE al_id_registry SET al_id = 'AL-Arego', seq = 0 WHERE device_id = ?`).run(g.id);
     s.prepare(`INSERT OR REPLACE INTO al_id_vouchers (code, al_id, created_at, redeemed_at)
                VALUES (?, ?, ?, ?)`).run('CODE1094DTEST', 'AL-Arego', nowIso, nowIso);
+    // 1099c: Konto F trägt eine AL-ID mit einem Wort von Liste 1 — und einen
+    // FREIBRIEF darauf (der eingetragene Name eines Unternehmens). Die bleibt.
+    s.prepare(`UPDATE al_id_registry SET al_id = 'AL-4PISS8' WHERE device_id = ?`).run(f.id);
   });
+  // Den Freibrief legt das echte Werkzeug an, nicht ein INSERT von Hand — dann
+  // prüft der Smoke den ganzen Weg mit, so wie ihn Aras auf dem Server geht.
+  assertEq(freibriefTool('create', 'AL-4PISS8', 'eingetragene Firma, Registerauszug lag vor').code, 0,
+    '12 Freibrief für die gesperrte AL-ID eingetragen');
 
   // ── Neustart = die Liste wird neu eingelesen = der Nachlauf greift. ────────
   await stopServer();
@@ -301,6 +325,38 @@ try {
   assertEq(anchorRow(eudiA).al_id, neu, '11 der Anker bleibt unangetastet');
   assertEq(regRow(a1.id).al_id, neu, '11 und das andere Gerät auch');
   assertEq(regRow(a2.id).forced_at, forcedVorher, '11 kein zweiter Zwangstausch (kein neuer Grund)');
+
+  // ── 12) Freibrief: ein offiziell eingetragener Name bleibt stehen (1099c). ─
+  // Aras' Auflage (1099b): „wenn es ein Unternehmen oder egal wer auch immer
+  // offiziell in ein Land Eingetragen ist und ist da, dürfen wir es nicht
+  // rausnehmen weil es in einem anderen Land ein Schimpfwort bedeuten würde."
+  // Konto F trägt `AL-4PISS8` — Liste 1 trifft, aber ein Freibrief steht darauf.
+  // Der Nachlauf ist zu diesem Zeitpunkt schon dreimal gelaufen.
+  assertEq(regRow(f.id).al_id, 'AL-4PISS8', '12 die AL-ID mit Freibrief bleibt stehen');
+  assertEq(regRow(f.id).forced_word, null, '12 und trägt keinen Grund (es gab keinen Tausch)');
+  assertEq((await anmelden(f)).al_id_forced, undefined, '12 der Träger bekommt keine Meldung');
+
+  // Ohne Nachweis kein Freibrief, und die Notfall-Namen hebt er nie auf (R3).
+  assertEq(freibriefTool('create', 'AL-XYZ99', '').code, 1, '12 ohne Nachweis-Satz abgelehnt');
+  assertEq(freibriefTool('create', 'AL-XYZ99', 'kurz').code, 1, '12 ein Alibi-Satz genügt nicht');
+  assertEq(freibriefTool('create', 'AL-NOTRUF1', 'eingetragene Firma, Registerauszug lag vor').code, 1,
+    '12 ein Name der Notfall-Hilfe bekommt keinen Freibrief (R3)');
+  assertEq(freibriefTool('create', 'AL-4PISS8', 'noch ein Nachweis').code, 1,
+    '12 zweiter Freibrief auf dieselbe AL-ID abgelehnt');
+  assertEq(freibriefTool('create', 'MEIN-ID', 'eingetragene Firma, Registerauszug lag vor').code, 1,
+    '12 unmögliche AL-ID abgelehnt');
+  assertTrue(freibriefTool('list').out.includes('AL-4PISS8'), '12 list zeigt den Freibrief samt Nachweis');
+
+  // Und die Gegenprobe, die den Test überhaupt aussagekräftig macht: OHNE
+  // Freibrief tauscht der Nachlauf dieselbe AL-ID sehr wohl. Sonst bliebe offen,
+  // ob `AL-4PISS8` einfach nie ein Kandidat war.
+  assertEq(freibriefTool('remove', 'AL-4PISS8').code, 0, '12 Freibrief zurückgenommen');
+  await stopServer();
+  startServer();
+  await waitForReady();
+  await warteAufTausch(() => regRow(f.id)?.al_id !== 'AL-4PISS8', '12 ohne Freibrief wird getauscht');
+  assertTrue(regRow(f.id).al_id !== 'AL-4PISS8', '12 ohne Freibrief ist die gesperrte AL-ID weg');
+  assertEq(regRow(f.id).forced_word, 'PISS', '12 und der Grund steht am Konto');
 
   console.log('\nALL PASS');
 } catch (e) {

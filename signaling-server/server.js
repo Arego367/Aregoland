@@ -116,6 +116,9 @@ import {
   // 1094d — dasselbe für die reservierte Liste: auch ein neu geschützter Name
   // holt sich eine schon vergebene AL-ID zurück.
   alIdReservedEntry, alIdReservedWordInfo,
+  // 1099c: die Namen aus Liste 2, die für die Notfall-Hilfe stehen — die einzigen,
+  // die auch ein Freibrief nicht aufhebt (R3).
+  alIdEmergencyReserved,
 } from './al-id-policy.js';
 
 const PORT = process.env.PORT || 3001;
@@ -1122,6 +1125,39 @@ async function initDb() {
   try {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_vouchers_open
               ON al_id_vouchers(${alIdCanonSql('al_id')}) WHERE redeemed_at IS NULL`);
+  } catch {}
+  // 1099c: Freibriefe für offiziell eingetragene Namen. Aras' Auflage zum
+  // Zwangstausch (1099b): „wenn es ein Unternehmen oder egal wer auch immer
+  // offiziell in ein Land Eingetragen ist und ist da, dürfen wir es nicht
+  // rausnehmen weil es in einem anderen Land ein Schimpfwort bedeuten würde."
+  //
+  // Eine Zeile = EINE Nummer, die beide Sperrlisten (2.1.14) an sich abprallen
+  // lässt. Warum ein Verzeichnis und keine dritte Liste in `al-id-policy.js`:
+  // gesetzt wird ein Freibrief gegen einen NACHWEIS, also von Hand und einzeln —
+  // dieselbe Sorte Vorgang wie ein Gutschein und mit demselben Werkzeug
+  // (`al-id-exemption.mjs`). Im Quelltext stünde dafür der Name eines echten
+  // Unternehmens in einem offenen Repo (R9), und jeder neue Freibrief bräuchte
+  // einen Deploy — er muss aber VOR dem nächsten Nachlauf stehen können, denn ein
+  // Tausch ist nicht rückholbar (S2).
+  //
+  // `note` ist Pflicht und der ganze Sinn der Zeile: WARUM diese Nummer stehen
+  // bleibt. Ohne sie rätselt in einem Jahr jemand, warum der Nachlauf genau diese
+  // eine überspringt. Der Nachweis selbst (Registerauszug) liegt nicht hier — ein
+  // Satz, der ihn benennt, genügt (R6).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS al_id_exemptions (
+      al_id      TEXT PRIMARY KEY NOT NULL,
+      note       TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+  // Gesucht wird in der vereinheitlichten Form (`AL-PULA` und `AL-PU1A` sind
+  // dieselbe Nummer), also braucht auch dieses Verzeichnis den Ausdrucks-Index —
+  // und zwar als UNIQUE: zwei Freibriefe auf dieselbe Nummer wären zwei
+  // Begründungen für dieselbe Sache, und niemand wüsste, welche gilt.
+  try {
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_exemptions_canon
+              ON al_id_exemptions(${alIdCanonSql('al_id')})`);
   } catch {}
   // 358n: Pairing-Codes (Mein Code → + Kontakt) dauerhaft ablegen. Vorher lebten
   // sie nur in der In-Memory-Map `codes`; jeder Server-Neustart/Deploy wischte
@@ -5143,6 +5179,9 @@ function sanitizeId(s) {
 // fehlerfrei vorlesen. seq (>=1) -> Großbuchstaben/Ziffern: 1..9 -> "1".."9",
 // 10 -> "A", 31 -> "Z", 32 -> "10", …
 const CROCKFORD_BASE32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+// Die allererste mögliche Sequenz. Seit 1099e nur noch der Rückfallwert, wenn zu
+// einem kind noch gar keine Zähler-Zeile existiert — gezogen wird frühestens ab
+// AL_ID_SEQ_FLOOR, alles darunter ist Vorrat für die Vergabe von Hand.
 const AL_ID_SEQ_START = 1;
 function encodeCrockfordBase32(seq) {
   let n = Math.max(0, Math.floor(Number(seq) || 0));
@@ -5155,19 +5194,32 @@ function encodeCrockfordBase32(seq) {
   return out;
 }
 
-// Aufgabe 1000 (Aras' Entscheidung aus 960): Personen-AL-IDs mit weniger als
-// FÜNF Zeichen sind VORRAT. Die vergeben nur wir von Hand (Crowdfunding-
-// Belohnung, Geschenk, eigene offizielle Konten) — der Zähler nie. Er beginnt
-// deshalb bei der ersten fünfstelligen Zahl: 32^4 = 1.048.576 -> "10000".
-// AL-1 … AL-ZZZZ (gut eine Million Stück) bleiben damit unvergeben.
+// Aufgabe 1000 (Aras' Entscheidung aus 960): AL-IDs mit weniger als FÜNF Zeichen
+// sind VORRAT. Die vergeben nur wir von Hand (Crowdfunding-Belohnung, Geschenk,
+// eigene offizielle Konten) — der Zähler nie. Er beginnt deshalb bei der ersten
+// fünfstelligen Zahl: 32^4 = 1.048.576 -> "10000". AL-1 … AL-ZZZZ (gut eine
+// Million Stück) bleiben damit unvergeben.
 //
 // Das ist eine UNTERGRENZE, kein bloßer Startwert: eine Bestands-Datenbank, deren
 // Zähler noch mitten im Vorrat steht (Testphase), springt beim nächsten Zug
 // hierher hoch, statt den Vorrat weiter aufzufressen. Schon vergebene kurze IDs
 // bleiben gültig, es wird nichts umgezogen — nur die künftige Vergabe verschiebt
-// sich. Häuser (kind='space', "AL-H-…") sind NICHT betroffen: dort gibt es keinen
-// Vorrat-Gedanken, ihr Zähler läuft weiter ab AL_ID_SEQ_START.
-const AL_ID_PERSON_SEQ_START = 32 ** 4; // 1.048.576 -> "10000", die erste 5-stellige
+// sich.
+//
+// 1099e: Sie gilt für HÄUSER genauso (Aras 1099b: „AL-H-ID behandeln wir genauso
+// wie AL-ID. Genau wird gezählt, genau gleiche Listen. Genau ab 10000 beginnt die
+// zählung."). Das erste Haus aus dem Zähler heißt damit `AL-H-10000`, und
+// `AL-H-1` … `AL-H-ZZZZ` sind auch bei Häusern Vorrat für die Vergabe von Hand.
+// Bis dahin lief der Häuser-Zähler ab 1 — schon vergebene kurze AL-H-IDs bleiben
+// gültig, umgezogen wird nichts.
+//
+// Der zweite Grund, aus dem beide Zähler dieselbe Untergrenze haben müssen: Punkt
+// 10 von `al-id-policy.smoke.mjs` prüft, dass kein Muster der Sperrlisten eine
+// wirklich vergebene Nummer trifft — und er prüft das FENSTER ab dieser Grenze.
+// Gegen die Listen zählt nur der Kern (ohne Präfix), also deckt ein Fenster beide
+// Präfixe ab, solange beide dort beginnen. Liefe der Häuser-Zähler tiefer, wäre
+// genau der Bereich ungeprüft, an dem `LORTE` gescheitert ist.
+const AL_ID_SEQ_FLOOR = 32 ** 4; // 1.048.576 -> "10000", die erste 5-stellige
 
 // Ist diese AL-ID irgendwo in Gebrauch? Beide Verzeichnisse, in denen eine AL-ID
 // wirklich hängt: die Geräte-Zeilen (al_id_registry, auch Häuser) und der
@@ -5219,13 +5271,63 @@ function isAlIdTaken(alId, { ignoreVouchers = false } = {}) {
   return false;
 }
 
+// ── Freibrief für offiziell eingetragene Namen (1099c) ──────────────────────
+//
+// Ein Freibrief steht an EINER Nummer und lässt beide Sperrlisten (2.1.14) an ihr
+// abprallen — aber nur dort, wo es um ihren Träger geht:
+//
+//   * Der Zwangstausch (2.1.19) lässt sie stehen (`swapReason`).
+//   * Ein Gutschein (2.1.17) darf sie vergeben — der Weg „von Hand", auf dem ein
+//     eingetragener Name überhaupt zu seinem Träger kommt.
+//
+// Wo er ausdrücklich NICHT gilt, und das ist der wichtigere Teil:
+//   * Der ZÄHLER überspringt die Nummer weiter (`drawFreshAlId` fragt
+//     `alIdWordBlock`, und das bleibt eine reine Listen-Frage). Ein eingetragener
+//     Name gehört seinem Träger, nicht dem Nächsten, der zufällig drankommt.
+//   * Eine frei getippte WUNSCH-AL-ID (2.1.15) bleibt abgelehnt. Sonst schnappte
+//     sich den Namen, wer zuerst tippt, statt dem, der ihn nachgewiesen hat.
+//
+// Verglichen wird die GANZE AL-ID in vereinheitlichter Form, nicht ihr Kern:
+// `AL-PULA` und `AL-H-PULA` sind zwei verschiedene Träger, und ein Freibrief gilt
+// immer nur einem. Und verglichen wird EXAKT, nicht als Muster — die Listen
+// müssen zu viel sperren (`PEACOCK` enthält `COCK`), ein Freibrief darf dagegen
+// nur genau eine Nummer freigeben.
+//
+// `onError` sagt, was bei einer kaputten Abfrage gelten soll, und die Antwort ist
+// je nach Frage eine andere:
+//   * Beim Zwangstausch `true` — im Zweifel NICHT tauschen. Ein Tausch ist nicht
+//     rückholbar (S2); eine ausgefallene Abfrage darf niemandem seinen
+//     eingetragenen Namen nehmen. Dieselbe Haltung wie `alIdFromRedeemedVoucher`.
+//   * Beim Vergeben `false` — im Zweifel NICHT vergeben. Ein Schimpfwort soll
+//     eher an einer kaputten Abfrage scheitern als durch sie hindurchrutschen.
+function isAlIdExempt(alId, { onError = false } = {}) {
+  if (!alId) return false;
+  // R3 steht über allem, auch über einer Zeile, die jemand von Hand eingesetzt
+  // hat: die Namen der Notfall-Hilfe hebt kein Freibrief auf. Das Anlege-Werkzeug
+  // weist so eine Zeile schon ab; gefragt wird hier ein zweites Mal, damit die
+  // Regel nicht allein am Werkzeug hängt — dieselbe Doppelung wie bei der
+  // Schimpfwort-Liste, die der Gutschein beim Anlegen UND beim Einlösen prüft.
+  if (alIdEmergencyReserved(alId)) return false;
+  if (!db) return onError;
+  try {
+    const rows = db.exec(
+      `SELECT 1 FROM al_id_exemptions WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`,
+      [canonAlId(alId)]
+    );
+    return !!(rows.length && rows[0].values.length);
+  } catch (err) {
+    console.error('[al-id] Freibrief-Abfrage fehlgeschlagen:', err?.message || err);
+    return onError;
+  }
+}
+
 // Aufgabe 1000: die EINE Stelle, die eine frische AL-ID aus dem Zähler zieht.
 // Erstvergabe (assignAlIdIfAbsent), Konto-Anker (resolveAccountAlId) und Wechsel
 // (changeAlIdForAccount) laufen alle hier durch — sonst stünde die Vorrat-Grenze
 // an drei Stellen und liefe auseinander. Liefert { alId, seq } und schreibt den
 // Zähler weiter. Zwei Dinge passieren hier:
-//  * Untergrenze je kind (Personen ab 5 Zeichen, Häuser ab 1) — siehe
-//    AL_ID_PERSON_SEQ_START.
+//  * Untergrenze, seit 1099e für beide kinds dieselbe (ab 5 Zeichen) — siehe
+//    AL_ID_SEQ_FLOOR.
 //  * Schon BELEGTE Nummern überspringen. Der reine Zählerstand genügt nicht,
 //    sobald es AL-IDs gibt, die nicht aus dem Zähler stammen (die von Hand
 //    vergebenen Vorrat-/Wunsch-IDs) — die gäbe er sonst ein zweites Mal aus, und
@@ -5242,12 +5344,13 @@ function isAlIdTaken(alId, { ignoreVouchers = false } = {}) {
 function drawFreshAlId(kind) {
   const normKind = kind === 'space' ? 'space' : 'person';
   const prefix = normKind === 'space' ? 'AL-H-' : 'AL-';
-  const floor = normKind === 'space' ? AL_ID_SEQ_START : AL_ID_PERSON_SEQ_START;
+  // 1099e: dieselbe Untergrenze für Personen und Häuser. Die Zähler bleiben
+  // getrennt (je eine Zeile in al_id_counters), nur ihr Boden ist derselbe.
   const counterRows = db.exec(`SELECT next_seq FROM al_id_counters WHERE kind = ?`, [normKind]);
   const stored = (counterRows.length && counterRows[0].values.length)
     ? Number(counterRows[0].values[0][0])
     : AL_ID_SEQ_START;
-  let seq = Math.max(Number.isFinite(stored) ? stored : AL_ID_SEQ_START, floor);
+  let seq = Math.max(Number.isFinite(stored) ? stored : AL_ID_SEQ_START, AL_ID_SEQ_FLOOR);
   // Zwei getrennte Zähler, weil die beiden Sprünge verschieden teuer und
   // verschieden lang sind:
   //  * Wort-Sprünge sind reine Zeichenvergleiche (keine Datenbank) und können am
@@ -5602,7 +5705,12 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
       // Beide Listen zählen (1094d): `alIdWordBlock` ist genau die Frage „steht
       // dieser AL-ID etwas im Weg?" — welche Liste es ist, hat der Aufrufer schon
       // entschieden und trägt es in `forcedKind`.
-      if (!ist || !alIdWordBlock(ist)) {
+      // 1099c: Und ein Freibrief zählt auch hier, obwohl `swapReason` ihn dem
+      // Nachlauf schon abgenommen hat. Er gehört an die letzte Stelle vor dem
+      // Schreiben: hier steht die AL-ID fest, die wirklich getauscht würde, und
+      // ein Tausch ist nicht rückholbar (S2). Ein künftiger fünfter Weg in diese
+      // Funktion liefe sonst am Freibrief vorbei.
+      if (!ist || !alIdWordBlock(ist) || isAlIdExempt(ist, { onError: true })) {
         db.run('ROLLBACK');
         return { error: 'not_blocked' };
       }
@@ -5625,7 +5733,12 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
       // wächst, und ein alter Gutschein darf durch ein neu aufgenommenes Wort
       // nicht hindurchrutschen. Die reservierte Liste gilt hier bewusst NICHT —
       // genau dafür ist sie da (nicht frei wählbar, aber von uns vergebbar).
-      if (alIdWordBlock(voucherAlId) === 'blocked') { db.run('ROLLBACK'); return { error: 'blocked' }; }
+      // 1099c: Die eine Ausnahme ist der Freibrief an genau dieser Nummer. Er ist
+      // der Grund, aus dem der Gutschein überhaupt angelegt werden durfte — hielte
+      // ihn das Einlösen nicht auch, läge der Zettel beim Träger und ginge nicht.
+      if (alIdWordBlock(voucherAlId) === 'blocked' && !isAlIdExempt(voucherAlId)) {
+        db.run('ROLLBACK'); return { error: 'blocked' };
+      }
       // Inzwischen vergeben? Der Gutschein sticht die Fünf-Zeichen-Grenze und die
       // reservierte Liste, aber nicht die Einmaligkeit einer AL-ID — zwei Menschen
       // mit derselben ID darf es nie geben. Offene Gutscheine zählen HIER nicht
@@ -5898,6 +6011,13 @@ const FORCED_AL_ID_NOTICE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
  * Name gehört jemandem".
  */
 function swapReason(alId) {
+  // 1099c: Der Freibrief zuerst — er sticht BEIDE Listen, und er muss VOR dem
+  // Tausch greifen, nicht danach. Zurück geht es nämlich nicht: die alte AL-ID
+  // steht nach dem Schwenk nirgends (S2), und über einen Gutschein kommt sie auch
+  // nicht wieder (Liste 1 sticht ein Gutschein sonst nie). Ein nachträgliches
+  // Zurückholen gibt es also nicht — hier ist die einzige Stelle, an der ein
+  // offiziell eingetragener Name gerettet wird.
+  if (isAlIdExempt(alId, { onError: true })) return null;
   const blocked = alIdBlockedEntry(alId);
   if (blocked) return { word: blocked.word, kind: 'blocked' };
   const reserved = alIdReservedEntry(alId);

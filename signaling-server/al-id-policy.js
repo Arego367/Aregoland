@@ -258,6 +258,13 @@ export const AL_ID_BLOCKED_WORDS = AL_ID_BLOCKED_ENTRIES.map((e) => e.w);
 //
 // Bekommt der Künstler den Namen dadurch? Nein. Aus Liste 2 vergeben wir von
 // Hand, und der einzige Weg dorthin ist ein Gutschein (2.1.17).
+//
+// `r3: true` markiert die Einträge, die für die NOTFALL-HILFE stehen. Sie sind
+// die einzigen, die auch ein Freibrief (1099c) nicht aufhebt — R3 („Die
+// Notfall-Hilfe ist unantastbar") ist nicht unsere Regel, wir können sie also
+// auch nicht im Einzelfall beugen. Ein eingetragener Firmenname, der genau eines
+// dieser Muster enthält, bekommt eine andere AL-ID; sein Name bleibt seiner, nur
+// diese eine Adresse in unserer App nicht.
 export const AL_ID_RESERVED_ENTRIES = [
   { w: 'AREGO',     note: 'Name von Aregoland (Aras’ Spitzname) — fängt auch AREGOLAND' },
   { w: 'AREGOLAND', note: 'unser eigener Name' },  // steht ausdrücklich da, obwohl AREGO es schon deckt
@@ -268,11 +275,11 @@ export const AL_ID_RESERVED_ENTRIES = [
   { w: 'OFFIZIELL', note: 'steht für uns selbst — dahinter darf keine beliebige Person stecken' },
   // Ein Kind muss sich darauf verlassen können, dass hinter diesen Namen keine
   // beliebige Person steckt (R3).
-  { w: 'HILFE',     note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: 'HELP',      note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: 'NOTRUF',    note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: 'NOTFALL',   note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
-  { w: 'POLIZEI',   note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'HILFE',     r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'HELP',      r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'NOTRUF',    r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'NOTFALL',   r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
+  { w: 'POLIZEI',   r3: true, note: 'steht für die Notfall-Hilfe — darauf muss sich ein Kind verlassen können' },
 ];
 
 // Nur die Muster — wie bei Liste 1 abgeleitet, nicht zweitgeführt.
@@ -325,7 +332,7 @@ function prepareReservedEntries(entries) {
     if (!e.note || !String(e.note).trim()) {
       throw new Error(`al-id-policy: „${e.w}" (reserviert) sagt nicht, warum dieser Name geschützt ist`);
     }
-    return { p: patterns[i], w: e.w, note: String(e.note).trim() };
+    return { p: patterns[i], w: e.w, note: String(e.note).trim(), r3: e.r3 === true };
   });
 }
 
@@ -425,6 +432,27 @@ export function alIdReservedEntry(alId) {
   return null;
 }
 
+/**
+ * Trifft diese AL-ID einen der Namen, die für die NOTFALL-HILFE stehen —
+ * `{ word, note }` oder `null`.
+ *
+ * Der Unterschied zu {@link alIdReservedEntry}: gefragt wird nur nach den
+ * `r3`-Einträgen von Liste 2, und Liste 1 hat hier KEINEN Vorrang. Es geht nicht
+ * darum, welchen Grund ein Mensch zu hören bekommt, sondern um die eine Frage,
+ * die ein Freibrief (1099c) stellt: darf diese Nummer im Einzelfall freigegeben
+ * werden? Bei `HILFE`, `NOTRUF` und Geschwistern lautet die Antwort nie ja — R3
+ * ist von außen bindend, also auch für uns nicht abwägbar (G1). Steckt zusätzlich
+ * ein Schimpfwort in der ID, ändert das an dieser Antwort nichts.
+ */
+export function alIdEmergencyReserved(alId) {
+  const core = canonAlId(alIdCore(alId));
+  if (!core) return null;
+  for (const e of RESERVED_ENTRIES) {
+    if (e.r3 && core.includes(e.p)) return { word: e.w, note: e.note };
+  }
+  return null;
+}
+
 /** Wie {@link alIdBlockedWordInfo}, nur für Liste 2 — zu einem bekannten Wort. */
 export function alIdReservedWordInfo(word) {
   const p = canonAlId(word);
@@ -438,7 +466,8 @@ export function alIdReservedWordInfo(word) {
 // ── Wunsch-AL-ID: was überhaupt eine sein kann (Aufgabe 1001b) ──────────────
 
 // Mindestens FÜNF Zeichen. Alles darunter ist Vorrat, den nur wir vergeben —
-// dieselbe Grenze, ab der auch der Zähler zieht (AL_ID_PERSON_SEQ_START).
+// dieselbe Grenze, ab der auch der Zähler zieht (AL_ID_SEQ_FLOOR, seit 1099e für
+// Personen und Häuser dieselbe).
 export const AL_ID_WISH_MIN_LEN = 5;
 // Obergrenze, damit eine AL-ID vorlesbar und anzeigbar bleibt: der Zähler baut
 // auf absehbare Zeit fünf- bis siebenstellige Nummern, zwölf ist reichlich Platz
@@ -527,14 +556,22 @@ export function canonVoucherCode(raw) {
  * keine Mindestlänge (der Vorrat unter fünf Zeichen ist sein Zweck) und keine
  * reservierte Liste (`AREGO` kommt so zu Aras). Die Schimpfwort-Liste dagegen
  * gilt auch hier — nie, an niemanden, auch nicht per Gutschein.
+ *
+ * Die EINE Ausnahme davon ist der Freibrief (1099c): trägt genau diese Nummer
+ * einen, darf sie auch dann per Gutschein vergeben werden, wenn ein Muster
+ * trifft — das ist der Weg „von Hand", auf dem ein eingetragener Name zu seinem
+ * Träger kommt. Gefragt wird über `exempt`, einen Prüfer, den der Aufrufer
+ * mitgibt: der Freibrief steht in der Datenbank (`al_id_exemptions`), und diese
+ * Datei bleibt frei von Datenbank-Zugriff — sie ist Inhalt, kein Ablauf. Ohne
+ * `exempt` gilt die Liste ungebrochen.
  */
-export function normalizeVoucherAlId(raw) {
+export function normalizeVoucherAlId(raw, { exempt = null } = {}) {
   let s = String(raw ?? '').trim();
   if (/^AL-/i.test(s)) s = s.slice(3);
   if (!s) return { error: 'invalid' };
   if (!/^[A-Za-z0-9]+$/.test(s)) return { error: 'invalid' };
   if (s.length > AL_ID_WISH_MAX_LEN) return { error: 'too_long' };
   const alId = 'AL-' + s;
-  if (alIdWordBlock(alId) === 'blocked') return { error: 'blocked' };
+  if (alIdWordBlock(alId) === 'blocked' && !(exempt && exempt(alId))) return { error: 'blocked' };
   return { alId };
 }

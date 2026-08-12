@@ -26,6 +26,7 @@ import {
   canonVoucherCode,
   canonAlId,
   alIdCanonSql,
+  alIdEmergencyReserved,
   VOUCHER_CODE_ALPHABET,
   VOUCHER_CODE_LEN,
 } from './al-id-policy.js';
@@ -62,6 +63,26 @@ function drawVoucherCode() {
   return out.replace(/(.{4})(?=.)/g, '$1-');
 }
 
+/**
+ * Trägt diese AL-ID einen Freibrief (1099c)? Dieselbe Frage wie `isAlIdExempt` im
+ * Server, nur ohne dessen `onError`-Wahl: hier ist die Antwort im Zweifel immer
+ * „nein" — ein Schimpfwort soll eher an einer kaputten Abfrage scheitern als durch
+ * sie hindurchrutschen.
+ */
+function hasExemption(db, alId) {
+  // Die Namen der Notfall-Hilfe hebt kein Freibrief auf (R3). Das Anlege-Werkzeug
+  // lässt so eine Zeile gar nicht erst entstehen; hier steht die Frage ein zweites
+  // Mal, damit eine von Hand eingesetzte Zeile sie nicht doch aufhebt.
+  if (alIdEmergencyReserved(alId)) return false;
+  try {
+    const rows = db.exec(
+      `SELECT 1 FROM al_id_exemptions WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`, [canonAlId(alId)]);
+    return !!(rows.length && rows[0].values.length);
+  } catch {
+    return false;
+  }
+}
+
 function usage() {
   console.log(`Verwendung:
   node al-id-voucher.mjs create <AL-ID>   Gutschein für diese AL-ID anlegen
@@ -74,11 +95,17 @@ wird (AL-Arego, nicht AL-AREGO).`);
 }
 
 function create(db, rawAlId) {
-  const norm = normalizeVoucherAlId(rawAlId);
+  // 1099c: Ein Freibrief an genau dieser Nummer sticht die Schimpfwort-Liste — der
+  // Weg „von Hand", auf dem ein offiziell eingetragener Name zu seinem Träger
+  // kommt (`al-id-exemption.mjs`). Der Prüfer wird mitgegeben, weil der Freibrief
+  // in der Datenbank steht und `al-id-policy.js` datenbankfrei bleibt.
+  const norm = normalizeVoucherAlId(rawAlId, { exempt: (alId) => hasExemption(db, alId) });
   if (norm.error === 'blocked') {
     // Liste 1 gilt auch für uns. Aras: „Schimpfwörter haben auf unsere App nichts
     // zu suchen" — nie, an niemanden, auch nicht per Gutschein.
-    console.error(`Abgelehnt: „${rawAlId}" steht auf der Schimpfwort-Liste. Diese AL-ID wird nie vergeben.`);
+    console.error(`Abgelehnt: „${rawAlId}" steht auf der Schimpfwort-Liste. Diese AL-ID wird nie vergeben.
+Ist der Name offiziell eingetragen und nachgewiesen, trägt ihn erst der Freibrief ein:
+  node al-id-exemption.mjs create ${rawAlId} "…"`);
     return 1;
   }
   if (norm.error === 'too_long') {
