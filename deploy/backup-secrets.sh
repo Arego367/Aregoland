@@ -1,11 +1,23 @@
 #!/bin/bash
 # Aregoland-Sicherung: unersetzliche Dateien (Aufgabe 1095).
 #
-# WOZU: Es gibt Dateien, die sich nicht neu erzeugen lassen. Verliert man den
-# Android-Signierschlüssel, kann die App im Play Store nie wieder aktualisiert
-# werden — kein Support-Fall, sondern ein endgültiger Verlust. Dasselbe gilt für
-# den Desktop-Signaturschlüssel (Update-Kette bricht) und `CREDENTIAL_KEY` aus
-# der Signaling-Umgebung. Dieses Skript legt davon täglich eine Kopie an.
+# WOZU: Auf den beiden Aregoland-Servern liegen Dateien, die per `.gitignore`
+# (`secrets/`, `.env`, `signaling-server/data/`) niemals in ein Repo dürfen —
+# das Repo ist öffentlich (R9). Genau die fehlen deshalb im täglichen
+# Forgejo-Backup, das die KZ sich zieht: dort steckt alles Forgejo-seitige
+# (Git-Repos, Issues, Actions-Geheimnisse), aber nichts hiervon. Nachgezählt am
+# 12.08.2026: `spaces.db` kommt darin null mal vor.
+#
+# WAS DAVON WIRKLICH UNERSETZLICH IST: nur `spaces.db`. Dort stehen Konten,
+# Häuser, Verknüpfungen und Push-Tokens — die gibt es nirgends sonst. Der Rest
+# ist mit Aufwand ersetzbar, und das ist bewusst so bewertet (Aras, 1095c):
+# `aregoland.jks` ist NUR der Upload-Schlüssel (wir liefern als AAB aus, damit
+# ist Play App Signing zwingend und der eigentliche Signaturschlüssel liegt bei
+# Google — ein verlorener Upload-Schlüssel wird auf Anfrage zurückgesetzt), die
+# Google-Dienstkonten lassen sich neu erzeugen, `TURN_SECRET` und
+# `AREGOLAND_ADMIN_TOKEN` neu setzen. Einzige weitere echte Einbuße:
+# `tauri-signing.key` — ohne ihn können ausgelieferte Desktop-Installationen
+# sich nicht mehr selbst aktualisieren.
 #
 # WARUM ES IM REPO LIEGT: Der Vorgänger lag als untracked Datei direkt im
 # Checkout und verschwand am 24.06.2026 spurlos — vermutlich bei einem Aufräumen
@@ -61,9 +73,10 @@
 # R6-Rotation den Android-Keystore mitgerissen.
 #
 # NICHT ABGEDECKT: Die Kopie liegt auf derselben Maschine wie das Original —
-# gegen einen Plattenausfall hilft das nicht. Ob es eine Kopie außer Haus geben
-# soll, entscheidet Aras (Aufgabe 1095). Verschlüsselung der Sicherung ist ein
-# eigenes Thema (Aufgabe 1093).
+# gegen einen Plattenausfall hilft das nicht. Für die Schlüssel ist das
+# entschieden (Aras, 1095c): keine Kopie außer Haus, im Verlustfall werden sie
+# neu erzeugt. Für die Datenbank steht es offen — sie ist der einzige Posten,
+# den niemand neu erzeugen kann. Verschlüsselung ist ein eigenes Thema (1093).
 #
 # BEFEHLE
 #   backup-secrets.sh sichern      Eine Sicherung anlegen und Abgelaufenes wegräumen
