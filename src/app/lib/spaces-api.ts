@@ -159,6 +159,36 @@ export async function unregisterPublicSpace(spaceId: string, gruenderId: string,
   }
 }
 
+/**
+ * 1153: Das Haus ist geschlossen — der Server soll alles Haus-Gebundene abbauen.
+ *
+ * Nicht dasselbe wie {@link unregisterPublicSpace}: das nimmt das Haus nur aus
+ * der Suche, es lebt danach P2P weiter und behält Anker-Zeile und AL-H-ID (so
+ * gewollt, 6.15 — eine Kennung muss einen Verzeichnis-Abgang samt Wiedereintritt
+ * überstehen). Hier ist das Haus wirklich zu Ende: es folgt derselbe Abbau wie im
+ * Pay- und im Erben-Tick, inklusive der AL-H-ID.
+ *
+ * Eigene kanonische Zeichenkette (`space-purge|…`), damit eine Unterschrift für
+ * „nimm mich aus der Suche" nicht als „bau das Haus ab" zurückgespielt werden
+ * kann. `false` heißt nur „nicht angekommen" — der Aufrufer hat sein Haus lokal
+ * ohnehin schon geschlossen.
+ */
+export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `space-purge|${spaceId}|${gruenderId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/purge`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // ── Externer CalDAV-ICS-Feed (Aufgabe 1161) ─────────────────────────────────
 // Drittanbieter-Kalender-Apps (Apple, Google, Thunderbird) können einen
 // öffentlichen Raum als read-only iCalendar abonnieren. Der Toggle in den

@@ -612,6 +612,48 @@ try {
     assertTrue(hb2Ohne.status !== 200, '15 ohne Gründer-Nachweis kommt sie nicht');
   }
 
+  // ── 16) (1153) Was WIR von Hand gegeben haben, nimmt der Nachlauf nicht weg. ─
+  //
+  // Beim Menschen ist das seit 1099c so: eine reservierte AL-ID aus einem
+  // eingelösten Gutschein bleibt stehen, wenn der Name später geschützt wird —
+  // sie kam ja von uns (`alIdFromRedeemedVoucher`). Beim HAUS führt kein
+  // Gutschein aus Liste 2 heraus (er kann gar keine `AL-H-…` tragen), sondern
+  // allein die Vergabe von Hand (1100m). Bis 1153 fragte `swapReason` danach
+  // nicht — der nächste Nachlauf hätte einem Haus die Adresse wieder genommen,
+  // die es gegen Nachweis von uns bekommen hat.
+  //
+  // Gefahren wird der echte Auslöser: `*TEAM*` (reserviert, tauschend) wird zum
+  // NEUEN Muster gemacht, der Server neu gestartet, der Nachlauf läuft. Fertig
+  // ist er, wenn die Merker-Zeile wieder steht — erst danach wird gemessen.
+  //
+  // Die Gegenprobe ist die halbe Miete: ein zweites Haus trägt dieselbe Art
+  // Adresse OHNE Nachweis-Zeile und MUSS im selben Lauf getauscht werden. Sonst
+  // bewiese ein grüner Punkt 16 nur, dass `*TEAM*` gar nicht tauscht.
+  {
+    const hausId2 = 'AC-1153-HAUS-0002';
+    const gesetzt = hausAdressTool('set', hausId, 'AL-H-TEAM7', 'Verein Teamgeist e.V., Registerauszug lag vor');
+    assertEq(gesetzt.code, 0, `16 die Adresse aus Liste 2 wird von Hand gesetzt (${gesetzt.out.trim()})`);
+    assertEq(regRow(hausId).al_id, 'AL-H-TEAM7', '16 das Haus trägt sie');
+    withDb((s) => s.prepare(
+      `INSERT OR REPLACE INTO al_id_registry (device_id, al_id, kind, seq, created_at)
+       VALUES (?, 'AL-H-TEAM8', 'space', 0, ?)`).run(hausId2, new Date().toISOString()));
+
+    await stopServer();
+    alsNeuMarkieren(['*TEAM*']);
+    startServer();
+    await waitForReady();
+    await warteAufTausch(() => withDb((s) => s.prepare(
+      `SELECT COUNT(*) AS n FROM al_id_sweep_state WHERE pattern = '*TEAM*'`).get()?.n) === 1,
+      '16 der Nachlauf über das neue Muster ist durch');
+
+    assertEq(regRow(hausId).al_id, 'AL-H-TEAM7', '16 die von Hand gesetzte Adresse steht noch');
+    assertEq(regRow(hausId).forced_kind, 'assigned', '16 und trägt weiter ihre eigene Meldungs-Art');
+    const ohneNachweis = regRow(hausId2).al_id;
+    assertTrue(ohneNachweis !== 'AL-H-TEAM8', '16 dieselbe Adresse OHNE Nachweis-Zeile wird getauscht');
+    assertTrue(/^AL-H-[0-9A-Z]{5,}$/.test(ohneNachweis),
+      `16 und ihr Ersatz kommt aus dem Häuser-Zähler (${ohneNachweis})`);
+  }
+
   console.log('\nALL PASS');
 } catch (e) {
   failed = true;

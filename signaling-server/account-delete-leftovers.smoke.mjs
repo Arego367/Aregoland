@@ -27,6 +27,14 @@
 //       Haus, das nach der Rückkehr eine neue Nummer trägt, wäre der schlimmere
 //       Fehler. Diese Hälfte ist die, die später still kaputtgehen kann.
 //
+//   1153 — der dritte Weg: der Gründer SCHLIESST sein Haus in der App
+//   (`POST /spaces/<id>/purge`). Den gab es nicht. Wer sein Haus schloss,
+//   erreichte den Server nur über den Verzeichnis-Abgang — bei einem privaten
+//   Haus über gar nichts —, und alles Haus-Gebundene blieb liegen, bis irgendwann
+//   das Konto des Gründers starb (180/365 Tage, bei `transfer` plus 60). Geprüft
+//   werden hier beide Seiten: die drei Riegel davor (keine Unterschrift, fremder
+//   Absender, Unterschrift des Verzeichnis-Abgangs) und der Abbau selbst.
+//
 // Aufbau: Server in-process auf einer Test-DB (wie auto-cleanup.smoke.mjs), ein
 // Mock-S3-Endpunkt protokolliert die DeleteObject-Aufrufe. Ausgelöst wird die
 // Löschung über die echten Pfade: `runAutoCleanup1137c` (365-Tage-Gruppe),
@@ -126,6 +134,12 @@ const ERBE_HAUS = 'haus_erbe';       // 60-Tage-Erbenfrist abgelaufen → echter
 const SCHLAF_HAUS = 'haus_schlaf';   // 30 Tage still → Verzeichnis-Abgang, Haus lebt P2P weiter
 const DIREKT_HAUS = 'haus_direkt';   // Gründer nimmt es selbst aus dem Verzeichnis
 const ERBE_ALT_GRUENDER = 'AL-ERBE-ALT'; // gelöschter Gründer von ERBE_HAUS
+// 1153: der dritte Weg — der Gründer SCHLIESST sein Haus in der App und der
+// Server baut es daraufhin ab (`POST /spaces/<id>/purge`). Absichtlich ein rein
+// privates Haus: bis 1153 ging von diesem Knopf server-seitig nur der
+// Verzeichnis-Abgang raus, und den ruft die App bei einem privaten Haus gar nicht
+// erst — hier blieb also ausnahmslos alles liegen.
+const SCHLIESS_HAUS = 'haus_schliess';
 // Rein privates Haus von A: der Server kennt es NUR über die Abo-Zeile, nicht über
 // das öffentliche Verzeichnis. Wer beim Konto-Reset nur über `public_spaces` läuft,
 // lässt genau diese AL-H-ID stehen.
@@ -172,6 +186,7 @@ seedAlId(ERBE_HAUS, 'AL-H-7', 'space', 7);
 seedAlId(SCHLAF_HAUS, 'AL-H-8', 'space', 8);
 seedAlId(DIREKT_HAUS, 'AL-H-9', 'space', 9);
 seedAlId(PRIVAT_HAUS, 'AL-H-A', 'space', 10);
+seedAlId(SCHLIESS_HAUS, 'AL-H-B', 'space', 11);
 seedAnchor(EUDI_TOT, 'AL-10000', 1048576);
 seedAnchor(EUDI_LEBT, 'AL-10001', 1048577);
 
@@ -213,6 +228,19 @@ const gruender = await makeIdentity();
 seedAuth(gruender.id, 1 * D, null);
 seedSpace(DIREKT_HAUS, 'Haus Direkt', gruender.id);
 
+// 1153: Dasselbe für das Haus, das sein Gründer schließt. NUR eine Abo-Zeile —
+// der Server kennt dieses Haus allein über den Anker, wie den Regelfall (ein Haus
+// ohne Verzeichnis-Eintrag). Genau darum ist es der harte Fall: `DELETE
+// /spaces/<id>` fände hier nichts (404 auf `public_spaces`), der Abbau muss also
+// über die Anker-Zeile autorisiert werden.
+db.run(
+  `INSERT INTO space_subscriptions (space_id, gruender_id, pay_status, founder_gone_action, created_at, updated_at)
+   VALUES (?, ?, 'active', 'transfer', ?, ?)`,
+  [SCHLIESS_HAUS, gruender.id, NOW_ISO, NOW_ISO]
+);
+// Ein Fremder, der versucht, ein Haus abzubauen, das ihm nicht gehört.
+const fremderGruender = await makeIdentity();
+
 // 30 Tage ohne Lebenszeichen: der Wartungs-Tick nimmt NUR den Verzeichnis-Eintrag
 // weg (INACTIVITY_DAYS). Das Haus selbst lebt P2P weiter.
 seedSpace(SCHLAF_HAUS, 'Haus Schlaf', FREMD, iso(40 * D));
@@ -229,6 +257,7 @@ db.run(
   [ERBE_HAUS, ERBE_ALT_GRUENDER, iso(70 * D), iso(10 * D), iso(10 * D)]
 );
 
+const K_SCHLIESS = `room-task-attachments/${SCHLIESS_HAUS}/att6`;
 const K_EIGEN_IM_EIGENEN_HAUS = `room-task-attachments/${HAUS}/att1`;
 const K_EIGEN_IM_FREMDHAUS = `room-task-attachments/${FREMDHAUS}/att2`;
 const K_FREMD_IM_EIGENEN_HAUS = `room-task-attachments/${HAUS}/att3`;
@@ -240,6 +269,9 @@ seedAttachment(K_EIGEN_IM_FREMDHAUS, A);
 seedAttachment(K_FREMD_IM_EIGENEN_HAUS, FREMD);
 seedAttachment(K_FREMD_IM_FREMDHAUS, FREMD);
 seedAttachment(K_DECOY, FREMD);
+// Hochlader ist ein FREMDES, lebendes Konto: der Anhang darf nur fallen, weil das
+// HAUS abgebaut wird, nicht weil sein Hochlader verschwindet.
+seedAttachment(K_SCHLIESS, FREMD);
 
 const result = await runAutoCleanup1137c();
 console.log('--- runAutoCleanup1137c ---', result);
@@ -336,6 +368,85 @@ expect(!spacesNachher.has(SCHLAF_HAUS), '30-Tage-Tick: Verzeichnis-Eintrag weg')
 expect(alIdsNachher.has(SCHLAF_HAUS), '30-Tage-Tick: AL-H-ID BLEIBT (Haus lebt P2P weiter)');
 expect(!spacesNachher.has(ERBE_HAUS), 'Erben-Frist abgelaufen: Verzeichnis-Eintrag weg');
 expect(!alIdsNachher.has(ERBE_HAUS), 'Erben-Frist abgelaufen: AL-H-ID weg (deleteSpaceCompletely)');
+
+// ── 1153: Der Gründer schließt sein Haus — der Server baut es ab ─────────────
+//
+// Der dritte Weg neben Konto-Reset und Tick. Bis 1153 fehlte er ganz: wer sein
+// Haus in der App schloss, erreichte den Server nur über den Verzeichnis-Abgang
+// — und bei einem privaten Haus (dem Regelfall) über gar nichts. Anker-Zeile,
+// AL-H-ID und Anhänge blieben liegen, bis irgendwann das KONTO des Gründers
+// starb. Ein Mensch kann „jetzt" sagen; sein Haus konnte es nicht.
+console.log('\n--- 1153: Gründer schließt sein Haus (POST /spaces/<id>/purge) ---');
+
+const subRows = () => readCol(`SELECT space_id FROM space_subscriptions`);
+const purgeCall = async (spaceId, ident, { ohneSignatur = false } = {}) => {
+  const ts = Date.now();
+  const sig = Buffer.from(
+    await globalThis.crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      ident.priv,
+      new TextEncoder().encode(`space-purge|${spaceId}|${ident.id}|${ts}`)
+    )
+  ).toString('base64');
+  const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/purge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      gruender_id: ident.id,
+      timestamp: ts,
+      gruender_public_key_jwk: ident.jwk,
+      ...(ohneSignatur ? {} : { signature: sig }),
+    }),
+  });
+  return res.status;
+};
+
+// Erst die Riegel — sie müssen greifen, BEVOR irgendetwas abgebaut ist.
+expect(await purgeCall(SCHLIESS_HAUS, gruender, { ohneSignatur: true }) === 401,
+  'ohne Unterschrift: 401');
+expect(await purgeCall(SCHLIESS_HAUS, fremderGruender) === 403,
+  'ein Fremder mit gültiger eigener Unterschrift: 403');
+// Eine Unterschrift für den VERZEICHNIS-Abgang darf hier nicht durchgehen: das
+// sind zwei sehr verschiedene Folgen und darum zwei verschiedene Zeichenketten.
+const fremdeTs = Date.now();
+const fremdeSig = Buffer.from(
+  await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    gruender.priv,
+    new TextEncoder().encode(`delete-space|${SCHLIESS_HAUS}|${gruender.id}|${fremdeTs}`)
+  )
+).toString('base64');
+const wiederverwendet = await fetch(`${BASE}/spaces/${encodeURIComponent(SCHLIESS_HAUS)}/purge`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    gruender_id: gruender.id, signature: fremdeSig, timestamp: fremdeTs,
+    gruender_public_key_jwk: gruender.jwk,
+  }),
+});
+expect(wiederverwendet.status === 401,
+  `Unterschrift des Verzeichnis-Abgangs gilt hier nicht (war ${wiederverwendet.status})`);
+expect(alIdRows().has(SCHLIESS_HAUS), 'nach den drei Fehlversuchen steht die AL-H-ID unangetastet da');
+
+// Und jetzt der echte Weg.
+expect(await purgeCall(SCHLIESS_HAUS, gruender) === 200, 'der Gründer baut sein Haus ab: 200');
+await new Promise((r) => setTimeout(r, 300)); // Anhang-Abbau läuft asynchron
+
+expect(!alIdRows().has(SCHLIESS_HAUS), 'Haus geschlossen: AL-H-ID weg');
+expect(!subRows().has(SCHLIESS_HAUS), 'Haus geschlossen: Anker-/Abo-Zeile weg');
+expect(blobGone(K_SCHLIESS), 'Haus geschlossen: Anhang-Blob weg (auch von fremdem Hochlader)');
+expect(
+  !new Set((db.exec(`SELECT s3_key FROM room_task_attachment_owners`)[0]?.values || []).map((r) => r[0]))
+    .has(K_SCHLIESS),
+  'Haus geschlossen: Eigentums-Zeile des Anhangs weg'
+);
+// Die Grenze bleibt, wo sie war: der bloße Verzeichnis-Abgang räumt weiterhin nichts.
+expect(alIdRows().has(DIREKT_HAUS), 'unverändert: Verzeichnis-Abgang lässt die AL-H-ID stehen');
+expect(alIdRows().has(SCHLAF_HAUS), 'unverändert: 30-Tage-Tick lässt die AL-H-ID stehen');
+expect(alIdRows().has(DECOY), 'unverändert: fremdes, lebendes Haus bleibt');
+// Zweiter Aufruf: der Server kennt das Haus nicht mehr, also 404 statt 200 —
+// und er reißt vor allem nichts Fremdes mit.
+expect(await purgeCall(SCHLIESS_HAUS, gruender) === 404, 'zweiter Abbau desselben Hauses: 404');
 
 const zweiterLauf = await runAutoCleanup1137c();
 expect(zweiterLauf.deleted === 0, 'zweiter Lauf: nichts mehr zu löschen (Idempotenz)');

@@ -228,3 +228,24 @@ export const dismissForcedSpaceAlIdNotice = (spaceId: string): void => {
   alle[spaceId] = { ...stored, seen: true };
   writeSpaces(alle);
 };
+
+/**
+ * 1153: Das Haus ist weg — seine Meldung auch.
+ *
+ * Ein Abgehakt-Merker bleibt liegen, weil der Server die Meldung bis zu seiner
+ * Frist weiterschickt (siehe oben). Ist das HAUS selbst weggeräumt, kommt nichts
+ * mehr nach: es gibt keinen Heartbeat mehr, der sie wiederbrächte. Was bliebe,
+ * wäre der Name eines toten Hauses und ein Stück seiner alten Adresse — ohne
+ * jeden Zweck (R6).
+ *
+ * Der Unterschied zum Konto-Merker: der ist ein einzelner Schlüssel, der beim
+ * nächsten Tausch überschrieben wird; dieser hier ist eine Sammlung je
+ * `space_id` und wüchse sonst mit jedem geschlossenen Haus weiter.
+ */
+export const forgetForcedSpaceAlIdNotice = (spaceId: string): void => {
+  if (!spaceId) return;
+  const alle = readSpaces();
+  if (!(spaceId in alle)) return;
+  delete alle[spaceId];
+  writeSpaces(alle);
+};

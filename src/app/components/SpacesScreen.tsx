@@ -60,7 +60,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -289,6 +289,8 @@ import {
 // ihren Häkchen) wird unterschrieben, sonst nimmt sie kein anderes Gerät an.
 import { signSpaceRoleMatrix, roleMatrixIsCurrent } from "@/app/lib/space-role-matrix-signature";
 import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
+// 1153: Beim Wegräumen eines Hauses geht seine Zwangstausch-Meldung mit (2.1.19).
+import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses (Gründer-Pfad).
 import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from "@/app/lib/space-fsk-grant";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
@@ -4500,9 +4502,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!death) { onShowToast?.(t('spaces.deleteSignFailed'), "warning"); return; }
     recordSpaceDeath(death);
     void broadcastSpaceDeath({ death, members: space.members, myDeviceId: identity.deviceId });
-    if (space.visibility === "public") {
-      unregisterPublicSpace(id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).catch(() => {});
-    }
+    // 1153: Der Server soll das geschlossene Haus wirklich abbauen — Anker-Zeile,
+    // AL-H-ID und alles übrige Haus-Gebundene. Bis dahin ging von hier nur der
+    // VERZEICHNIS-Abgang raus, und der auch nur bei einem öffentlichen Haus; alles
+    // andere blieb liegen, bis irgendwann das Konto des Gründers starb. Beim
+    // Menschen räumt „Konto zurücksetzen" sofort — dasselbe schuldet ein Haus
+    // seinem Gründer (Aras 1099b).
+    //
+    // Der Abbau schließt den Verzeichnis-Eintrag mit ein; `unregisterPublicSpace`
+    // bleibt nur der Rückfall, falls der Aufruf nicht ankommt (kein Netz, älterer
+    // Server) — dann geht wenigstens der öffentliche Eintrag. Beides
+    // fire-and-forget: lokal ist das Haus ohnehin gleich zu, und der Gründer soll
+    // nicht auf das Netz warten.
+    const ownerAuth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+    void purgeSpaceOnServer(id, identity.deviceId, ownerAuth).then((ok) => {
+      if (!ok && space.visibility === "public") {
+        unregisterPublicSpace(id, identity.deviceId, ownerAuth).catch(() => {});
+      }
+    }).catch(() => {});
     purgeSpaceLocally(id);
   };
 
@@ -4559,6 +4576,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const allVer = JSON.parse(localStorage.getItem("aregoland_space_versions") ?? "{}");
       delete allVer[id];
       localStorage.setItem("aregoland_space_versions", JSON.stringify(allVer));
+      // 1153: Die Zwangstausch-Meldung dieses Hauses (2.1.19). Sie blieb hier als
+      // einziger Haus-Topf stehen — mit dem Namen des toten Hauses und einem Stück
+      // seiner alten Adresse, und ohne jede Aussicht darauf, je wieder gebraucht
+      // zu werden: den Merker hält nur der wiederkehrende Heartbeat am Leben, und
+      // den gibt es für ein weggeräumtes Haus nicht mehr.
+      forgetForcedSpaceAlIdNotice(id);
       // Blocklist: verhindert dass Gossip-Sync den Space wieder anlegt
       const blocked: string[] = JSON.parse(localStorage.getItem("aregoland_deleted_spaces") ?? "[]");
       if (!blocked.includes(id)) { blocked.push(id); localStorage.setItem("aregoland_deleted_spaces", JSON.stringify(blocked)); }

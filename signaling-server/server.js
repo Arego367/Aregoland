@@ -12,6 +12,7 @@
  *  GET  /api/public-stats → Transparenz-Stats (1138, anonym, Snapshot stündlich)
  *  GET  /spaces/tags   → Alle einzigartigen Tags
  *  DELETE /spaces/:id  → Space aus öffentlicher Liste entfernen
+ *  POST /spaces/:id/purge → Haus geschlossen: alles Haus-Gebundene abbauen (Gründer-signiert, 1153)
  *
  *  POST /spaces/:id/subscribe              → Anonymer Calendar-Abo (opaker Token)
  *  DELETE /spaces/:id/subscribe/:token     → Abmeldung
@@ -1480,6 +1481,17 @@ async function initDb() {
       created_at TEXT NOT NULL
     )
   `);
+  // 1153: Derselbe Ausdrucks-Index wie beim Freibrief, und aus denselben zwei
+  // Gründen. Gesucht wird in der vereinheitlichten Form (`AL-H-PULA` und
+  // `AL-H-PU1A` sind dieselbe Nummer) — seit der Zwangstausch-Nachlauf hier
+  // nachfragt (`alIdFromHandAssignment`), ist das eine Abfrage im heißen Pfad und
+  // keine reine Skript-Sache mehr. Und als UNIQUE: zwei Nachweis-Sätze zu
+  // derselben Nummer wären zwei Begründungen für dieselbe Sache, und niemand
+  // wüsste, welche gilt.
+  try {
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_space_al_id_assignments_canon
+              ON space_al_id_assignments(${alIdCanonSql('al_id')})`);
+  } catch {}
   // ── Merker des Zwangstausch-Nachlaufs (1100f, 2.1.19) ────────────────────
   //
   // Eine Zeile je Muster, das der Nachlauf schon durch den Bestand geführt hat.
@@ -6799,7 +6811,18 @@ function swapReason(alId) {
     // dem Zähler oder als Wunsch bekam, BEVOR der Name geschützt wurde (der
     // Künstler-Fall, 1082h). Ein eingelöster Gutschein bleibt dauerhaft stehen
     // (`remove` löscht nur unbenutzte), die Frage ist also auch später noch richtig.
+    //
+    // 1153: Beim HAUS ist der Gutschein nicht der Weg — ein Gutschein kann gar
+    // keine `AL-H-…` tragen (`normalizeVoucherAlId` schneidet `AL-` ab und lehnt
+    // danach jeden Bindestrich ab). Aus dem Vorrat und aus Liste 2 kommt eine
+    // Haus-Adresse allein über die Vergabe von Hand (1100m, `space-al-id.mjs`),
+    // und genau dieselbe Frage muss dafür gelten: haben WIR sie gegeben, bleibt
+    // sie. Sonst nähme der nächste Nachlauf einem Haus die Adresse wieder weg,
+    // die es gegen Nachweis von uns bekommen hat — beim Menschen ist das seit
+    // 1099c ausgeschlossen, beim Haus war es das nicht (Aras 1099b: „AL-H-ID
+    // behandeln wir genauso wie AL-ID").
     if (alIdFromRedeemedVoucher(alId)) return null;
+    if (alIdFromHandAssignment(alId)) return null;
   }
   return hit;
 }
@@ -6816,6 +6839,27 @@ function alIdFromRedeemedVoucher(alId) {
   } catch {
     // Im Zweifel NICHT tauschen: eine kaputte Abfrage darf niemandem seine von uns
     // geschenkte AL-ID wegnehmen.
+    return true;
+  }
+}
+
+/**
+ * 1153: Haben WIR diese Haus-Adresse von Hand gesetzt (1100m)? Das Gegenstück zu
+ * {@link alIdFromRedeemedVoucher} und mit derselben Haltung im Fehlerfall: im
+ * Zweifel NICHT tauschen, ein Tausch ist nicht rückholbar (S2).
+ *
+ * Gefragt wird nur nach der Nummer, nicht nach dem Haus — die Zeile trägt
+ * bewusst keine `space_id` (S2), und sie muss auch keine tragen: der Zähler läuft
+ * nur vorwärts, eine einmal vergebene Nummer bekommt nie ein zweites Haus.
+ */
+function alIdFromHandAssignment(alId) {
+  try {
+    const rows = db.exec(
+      `SELECT 1 FROM space_al_id_assignments WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`,
+      [canonAlId(alId)]
+    );
+    return !!(rows.length && rows[0].values.length);
+  } catch {
     return true;
   }
 }
@@ -20029,6 +20073,88 @@ const server = createServer(async (req, res) => {
       // tote URL stehen, die externe Besucher in den 404-Pfad rendert.
       try { db.run(`DELETE FROM public_space_urls WHERE space_id = ?`, [spaceId]); } catch {}
 
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /spaces/:id/purge — das Haus ist geschlossen (1153) ────────────────
+  //
+  // Der Gründer-Gegenpart zu `POST /account/delete`: „ich bin weg, räum auf" —
+  // nur eben für ein HAUS. Bis 1153 gab es das nicht. Wer sein Haus in der App
+  // schloss (`handleDeleteSpace`: Todesnachricht unterschreiben, P2P verteilen,
+  // lokal wegräumen), erreichte den Server nur über `DELETE /spaces/<id>` — und
+  // das ist ausdrücklich NUR der Verzeichnis-Abgang (6.15) und läuft bei einem
+  // Haus ohne Verzeichnis-Eintrag ins Leere. Anker-Zeile, AL-H-ID und alles
+  // übrige Haus-Gebundene blieben stehen, bis irgendwann das KONTO des Gründers
+  // starb (180/365 Tage, bei `transfer` plus 60 Tage Erben-Frist). Ein Mensch
+  // kann „jetzt" sagen, sein Haus konnte es nicht — genau die Asymmetrie, die
+  // Aras 1099b ausschließt („AL-H-ID behandeln wir genauso wie AL-ID").
+  //
+  // Kein zweites Abbau-Verfahren (A13): hier läuft dieselbe `deleteSpaceCompletely`
+  // wie im Pay- und im Erben-Tick, also dieselbe eine Kette `purgeSpaceBoundRows`
+  // samt Anhang-Abbau. Eine künftig hinzukommende haus-gebundene Tabelle gilt
+  // damit automatisch auch für diesen Weg.
+  //
+  // EIGENE kanonische Zeichenkette (`space-purge|…`), NICHT die des
+  // Verzeichnis-Abgangs (`delete-space|…`): sonst ließe sich eine abgefangene
+  // Signatur für „nimm mich aus der Suche" als „bau das Haus ab" zurückspielen.
+  // Zwei sehr verschiedene Folgen brauchen zwei verschiedene Unterschriften.
+  //
+  // Autorität ist der serverseitig bekannte Gründer (`getSpaceFounderId`, liest
+  // Verzeichnis UND Anker-Zeile) — nie die ID aus dem Aufruf allein. Kennt der
+  // Server das Haus gar nicht, gibt es weder etwas abzubauen noch jemanden, an
+  // dem sich der Aufruf prüfen ließe: 404, fail-closed.
+  //
+  // KEIN Alters-Riegel: sein eigenes Haus loszuwerden darf nie an einer Stufe
+  // hängen — dieselbe Grenze wie beim Abspalten eines Geräts (`/identity/separate`,
+  // action `mark`).
+  const spacePurgeMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/purge$/);
+  if (spacePurgeMatch) {
+    const spaceId = decodeURIComponent(spacePurgeMatch[1]);
+    try {
+      const body = await readBody(req);
+      const { gruender_id, signature, timestamp, gruender_public_key_jwk } = JSON.parse(body || '{}');
+      if (!gruender_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const purgeCanonical = `space-purge|${spaceId}|${gruender_id}|${timestamp}`;
+      const purgeJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object' ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(gruender_id, signature, purgeCanonical, purgeJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const founderId = getSpaceFounderId(spaceId);
+      if (!founderId) {
+        // Der Server kennt dieses Haus nicht (mehr). Für den Client ist das der
+        // gewünschte Zustand — er ruft trotzdem nicht ins Leere, weil er den
+        // Fall nicht unterscheiden kann; 404 sagt ihm nur „hier war nichts".
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_space' }));
+        return;
+      }
+      if (founderId !== gruender_id) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Nur der Gründer darf sein Haus abbauen' }));
+        return;
+      }
+      deleteSpaceCompletely(spaceId, 'closed');
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
     } catch {
