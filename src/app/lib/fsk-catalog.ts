@@ -51,7 +51,12 @@ export const FSK_REQUIRED: Record<string, number> = {
   "contact:group-create": 12,   // Gruppe anlegen
 
   // Haus
-  "space:create": 18,           // Haus gründen — auch eines, das nie in der Suche steht
+  // 1133j: von 18 auf 12. Der Grund für die 18 war nie das Gründen, sondern der
+  // frei weiterreichbare Einladungs-Kurzcode samt Teilen-Link. Den gibt es für
+  // ein Haus unter FSK 16 seit 1133i nicht mehr — dort nur noch einen QR, den
+  // der Gründer in Person zeigt (2 Minuten, ein Scan). Die Zahl, die hier steht,
+  // ist die Höflichkeits-Hälfte; durchgesetzt wird sie am Server (FSK_REQUIRED).
+  "space:create": 12,           // Haus gründen — auch eines, das nie in der Suche steht
   "space:publish": 16,          // öffentliches Haus veröffentlichen
 
   // Mein Konto

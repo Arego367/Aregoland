@@ -534,10 +534,10 @@ function founderFskLevels(spaceId) {
  *    `swingFounderAnchor` schwenkt Zeilen mit `gruender_id`; diese Tabelle hat
  *    keine, es gibt hier also nichts zu schwenken.
  *
- * Heute schreibt das nichts: der Anker verlangt `space:create` (18), ein
- * jüngerer Gründer kommt gar nicht bis hierher. Die Tür öffnet 1133 Schritt J —
- * und erst danach kann eine Menge mit Lücke entstehen (siehe die Warnung über
- * `MANUAL_FSK_APPROVALS`; die Mitglieds-Ausnahme baut 1133 Schritt H).
+ * Seit 1133j steht `space:create` auf 12 — ab da schreibt das hier wirklich:
+ * gründet ein Zwölfjähriger, landet `[12]` in der Zeile, und die Sperre nach
+ * oben (1133h) sowie die QR-Pflicht (1133i) greifen im selben Vorgang. Bis
+ * dahin verlangte der Anker 18 und ein jüngerer Gründer kam gar nicht hierher.
  */
 function rememberFounderFskLevels(spaceId, founderId) {
   if (!db || !spaceId || !founderId) return null;
@@ -8442,7 +8442,7 @@ function getAccountFsk(deviceId) {
  */
 const FSK_REQUIRED = {
   // Haus
-  'space:create':         18, // Haus gründen — auch eines, das nie in der Suche steht
+  'space:create':         12, // Haus gründen — auch eines, das nie in der Suche steht (1133j: von 18 herunter)
   'space:publish':        16, // öffentliches Haus veröffentlichen
   // Menschen
   'contact:code-show':    12, // eigenen Kurzcode registrieren (zeigen/teilen)
@@ -8461,11 +8461,32 @@ const FSK_REQUIRED = {
 //     Suche kommt (`POST /spaces` wäre nur der Verzeichnis-Weg). Er ist
 //     gründer-signiert, die Stufe hängt also an einer bewiesenen ID.
 //  2. **Die Einladungscodes** (`POST /invite`, `POST /invite/heartbeat`). Sie
-//     sind der GRUND für die 18: ein Kurzcode und der Teilen-Link lassen sich
-//     frei weiterreichen, wer sie hat, klopft an, ohne den Gründer zu kennen —
-//     genau der offene Kontakt-Weg zu Fremden, den der Kind-Hardlock schließt
-//     (Katalog, Abschnitt Haus). Nur den Anker zu riegeln hieße, den Grund
-//     offen stehen zu lassen.
+//     waren der GRUND für die frühere 18: ein Kurzcode und der Teilen-Link
+//     lassen sich frei weiterreichen, wer sie hat, klopft an, ohne den Gründer
+//     zu kennen — genau der offene Kontakt-Weg zu Fremden, den der Kind-
+//     Hardlock schließt (Katalog, Abschnitt Haus). Nur den Anker zu riegeln
+//     hieße, den Grund offen stehen zu lassen.
+//
+// 1133j — WARUM die Zahl jetzt 12 ist. Der Katalog trug dazu von Anfang an eine
+// Öffnungsklausel: „Fiele der Einladungslink für Kinder weg, ließe sich die
+// Stufe neu bewerten — solange er existiert, nicht." Genau das ist mit 1133i
+// eingetreten: ein Haus, dessen oberste Stufe unter FSK 16 liegt, hat keinen
+// Kurzcode und keinen Teilen-Link mehr, sondern nur noch einen QR, der zwei
+// Minuten gilt, einen einzigen Scan zulässt und den der Gründer in Person zeigt
+// (`spaceNeedsQrInvite`). Der offene Kontakt-Weg, der die 18 trug, existiert für
+// Kinder-Häuser nicht mehr — also fällt mit ihm die Zahl.
+//
+// Und ein Kind-Haus IST ein Kinder-Haus, ohne dass jemand es dazu erklären muss:
+// seine Stufe kommt seit 1133g vom Gründer (`space_founder_fsk`, geschrieben aus
+// `getAccountFsk`, nie aus dem Aufruf), und seit 1133h sperrt diese Stufe nach
+// oben. Gründet ein Zwölfjähriger, steht dort `[12]` — QR-Pflicht und
+// Unsichtbarkeit für 16/18 greifen von selbst, im selben Vorgang.
+//
+// Die REIHENFOLGE trägt hier mit und darf nicht angetastet werden: an allen drei
+// Stellen steht dieser Riegel HINTER dem Eigentümer-Nachweis. Rutscht er davor,
+// ist der Endpunkt wieder ein Alters-Orakel über fremde Konten — bei 12 sogar
+// feinkörniger als vorher, weil dann zwei Schwellen ablesbar sind (gemessen in
+// 1150k). Geändert wurde hier die ZAHL, nicht die Stelle.
 //
 // Was der Riegel NICHT kann (S7, nicht schönreden): Ein Haus ist P2P — ein
 // verändertes Gerät legt seinen lokalen Datensatz an, und kein Server der Welt
@@ -14344,7 +14365,26 @@ const server = createServer(async (req, res) => {
       // nicht erst ausgestellt; wer einen schickt, bekommt `qr_only` zurück und
       // die App zeigt stattdessen den QR. Der Riegel steht am Server, nicht in
       // der Oberfläche: eine ältere App kann ihn nicht umgehen.
-      const inviteQrOnly = spaceNeedsQrInvite(spaceId);
+      //
+      // 1133j: Die zweite Hälfte der Bedingung ist erst mit der 12 nötig geworden
+      // — und sie schließt ein Loch, das ohne sie genau die Tür wieder aufmacht,
+      // wegen der die Stufe hier einmal 18 war.
+      //
+      // Der Haus-Teil oben greift nur, wenn der Server die Stufe des Hauses
+      // KENNT (Hand-Freigabe oder Gründer-Anker, 1133g). Ein Zwölfjähriger, der
+      // eine ausgedachte oder noch nicht verankerte Haus-Kennung schickt, fiele
+      // sonst auf `[18]` zurück und bekäme einen abtippbaren Kurzcode, den er
+      // teilen kann — die Beitrittsanfrage des Einlösers ginge dann an IHN. Das
+      // wäre der offene Kontakt-Weg zu Fremden, für ein Kind, ohne Umweg.
+      //
+      // Darum die zweite, von der Haus-Kennung unabhängige Bedingung: **wer
+      // selbst unter 16 ist, stellt überhaupt nichts Weiterreichbares aus.** Die
+      // Stufe ist an dieser Stelle verbürgt (`getAccountFsk` liest die Konto-
+      // Zeile, nie den Aufruf) und mindestens 12 — der Riegel eine Zeile höher
+      // hat alles darunter schon abgewiesen. Trifft auch den zwölfjährigen Admin
+      // in einem gemischten Haus, und das ist richtig so: er zeigt seinen QR in
+      // Person, statt einen Link zu verteilen.
+      const inviteQrOnly = spaceNeedsQrInvite(spaceId) || getAccountFsk(founderId) < 16;
       if (inviteQrOnly && !QR_INVITE_TOKEN_RE.test(typeof clientCode === 'string' ? clientCode : '')) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'qr_only' }));

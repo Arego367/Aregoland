@@ -43,6 +43,14 @@
 //       ist danach nicht mehr einlösbar → 404.
 //   B2. …und der Fehlversuch hat die Zeile nicht verbraucht (sie steht noch).
 //   B3. Der QR-Token desselben Hauses löst nach dem Umschalten weiter auf.
+//   K1. 1133j — ein Zwölfjähriger bekommt auch für ein dem Server UNBEKANNTES
+//       Haus keinen Kurzcode (sonst wäre der teilbar und die Beitrittsanfrage
+//       liefe bei ihm auf: der offene Kontakt-Weg zu Fremden, wegen dem die
+//       Stufe einmal 18 war).
+//   K2. …den QR-Token bekommt er, mit erzwungener Einmal-Verwendung.
+//   K3. Die Grenze liegt bei 16: ein Sechzehnjähriger behält den Kurzcode.
+//   K4. Die Haus-Stufe wirkt unabhängig davon weiter — auch ein Aussteller über
+//       16 bekommt am Kinder-Haus keinen Kurzcode.
 //
 // Lauf: node signaling-server/invite-qr-only.smoke.mjs
 
@@ -66,6 +74,11 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 // Identität braucht die Stufe, sonst schlüge der Alters-Riegel zu, bevor der
 // hier geprüfte QR-Riegel überhaupt sichtbar wird.
 const founderIdent = await makeIdentity();
+// 1133j: Seit `space:create` auf 12 steht, darf auch ein Zwölfjähriger einladen.
+// Er darf dabei aber nichts Weiterreichbares bekommen — auch nicht für ein Haus,
+// dessen Stufe der Server gar nicht kennt (Block K).
+const kindIdent = await makeIdentity();
+const sechzehnIdent = await makeIdentity();
 
 const KID_SPACE = 'space-qr-only-kind';       // {0,6,12} → Kinder-Haus
 const MIXED_SPACE = 'space-qr-only-gemischt'; // {12,16,18} → normales Haus
@@ -101,7 +114,7 @@ function startServer(kinderHaeuser) {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founderIdent.id]: 18 }),
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founderIdent.id]: 18, [kindIdent.id]: 12, [sechzehnIdent.id]: 16 }),
       AREGOLAND_FSK_APPROVALS: JSON.stringify({
         [KID_SPACE]: [0, 6, 12],
         [MIXED_SPACE]: [12, 16, 18],
@@ -146,8 +159,8 @@ function assertTrue(v, label) {
 const JSON_H = { 'Content-Type': 'application/json' };
 
 /** Stellt einen Code aus — signiert wie die App (1137). */
-async function mint(spaceId, code, extra = {}) {
-  const body = await signInviteCreate(founderIdent, spaceId, {
+async function mint(spaceId, code, extra = {}, ident = founderIdent) {
+  const body = await signInviteCreate(ident, spaceId, {
     role: 'member', code, expiresAt: null, singleUse: false, sealed: '', joinIdentity: 'displayName', ...extra,
   });
   const r = await fetch(`${BASE}/invite`, { method: 'POST', headers: JSON_H, body: JSON.stringify(body) });
@@ -170,12 +183,17 @@ function row(code) {
 
 let child = startServer({});
 let socket = null;
+const sockets = [];
 let failed = false;
 try {
   await waitForReady();
   console.log('server gestartet');
   // Anmelden, damit die Hand-Stufe in die Konto-Zeile wandert (1130a).
   socket = await online(TEST_PORT, founderIdent);
+  // 1133j: Auch die gestuften Konten einmal anmelden — ohne das läse
+  // `getAccountFsk` eine 0 und der Alters-Riegel schlüge zu, bevor der hier
+  // geprüfte QR-Riegel überhaupt sichtbar wird.
+  for (const i of [kindIdent, sechzehnIdent]) sockets.push(await online(TEST_PORT, i));
 
   // ── Block Q: Ausstellen ───────────────────────────────────────────────────
   console.log('\n[Q] Ausstellen');
@@ -244,6 +262,35 @@ try {
   assertTrue(row(bestandShort) !== null, 'B2 Fehlversuch hat die Zeile nicht verbraucht');
   assertEq((await getInvite(bestandToken)).status, 200, 'B3 QR-Token löst weiter auf');
 
+  // ── Block K: der Aussteller selbst ist ein Kind (1133j) ──────────────────
+  //
+  // `space:create` steht seit 1133j auf 12. Damit kann ein Zwölfjähriger
+  // einladen — und dürfte, ginge es allein nach der Haus-Stufe, für eine
+  // ausgedachte Haus-Kennung einen abtippbaren Kurzcode bekommen (der Server
+  // kennt das Haus nicht → Rückfall auf `[18]`). Der wäre teilbar, und die
+  // Beitrittsanfrage des Einlösers ginge an das Kind: genau der offene
+  // Kontakt-Weg zu Fremden, wegen dem die Stufe einmal 18 war.
+  console.log('\n[K] Aussteller unter 16 bekommt nichts Weiterreichbares');
+
+  const UNBEKANNT = 'space-qr-only-gibt-es-nicht';
+  const k1 = await mint(UNBEKANNT, nextShortCode(), {}, kindIdent);
+  assertEq(k1.status, 400, 'K1 Zwölfjähriger bekommt keinen Kurzcode für ein unbekanntes Haus');
+  assertEq(k1.json?.error, 'qr_only', 'K1 Grund genannt');
+
+  const kindToken = nextQrToken();
+  assertEq((await mint(UNBEKANNT, kindToken, {}, kindIdent)).status, 200, 'K2 QR-Token bekommt er');
+  assertEq(row(kindToken).single_use, 1, 'K2 auch hier nur ein Scan');
+
+  // K3: die Grenze liegt bei 16, nicht bei 18 — ein Sechzehnjähriger ist kein Kind
+  // mehr im Sinne dieser Regel und behält den Kurzcode am normalen Haus.
+  assertEq((await mint(NORMAL_SPACE, nextShortCode(), {}, sechzehnIdent)).status, 200,
+    'K3 Sechzehnjähriger behält den Kurzcode');
+
+  // K4: Am Kinder-Haus hilft auch dem Erwachsenen nichts — die Haus-Stufe wirkt
+  // unabhängig von der des Ausstellers (sonst wäre Block Q von K überdeckt).
+  assertEq((await mint(KID_SPACE, nextShortCode(), {}, sechzehnIdent)).status, 400,
+    'K4 Haus-Stufe wirkt auch für einen Aussteller über 16');
+
   console.log('\nALLE PRÜFUNGEN BESTANDEN');
 } catch (e) {
   failed = true;
@@ -254,6 +301,7 @@ try {
   }
 } finally {
   try { socket?.close?.(); } catch {}
+  for (const s of sockets) { try { s?.close?.(); } catch {} }
   await stopServer(child);
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
     try { if (existsSync(p)) unlinkSync(p); } catch {}
