@@ -1670,10 +1670,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // eigenen Konto-Stufe (Standard = volle eigene Stufe = alles Erlaubte zeigen).
   const accountFsk: FskLevel = (userFsk?.level ?? 0) as FskLevel;
   const [discoverFsk, setDiscoverFsk] = useState<FskLevel>(() => (loadFsk()?.level ?? 0) as FskLevel);
-  // Konto-Hochstufung darf die gewählte Schranke nachziehen; eine Herabstufung
-  // klemmt den Filter auf die neue (niedrigere) Konto-Stufe.
+  // Konto-Hochstufung zieht die Schranke nach, eine Herabstufung klemmt sie auf
+  // die neue (niedrigere) Konto-Stufe.
+  //
+  // Der Unterschied, an dem das hängt: Solange der Nutzer den Filter nie
+  // angefasst hat, ist er kein Wunsch, sondern nur der Vorgabewert „alles
+  // Erlaubte" — und der muss der eigenen Stufe folgen. Vorher klemmte diese
+  // Stelle ausschließlich nach unten; der Vorgabewert klebte damit auf der
+  // Stufe, die beim Öffnen des Hauses galt. Das ist kein Randfall: eine
+  // Hand-Freischaltung wendet der Server erst IM Handshake an (`applyAccountFsk`,
+  // siehe `auth/fsk.ts`), der Boot-`/whoami` läuft davor. Ein frisch auf 12
+  // gehobenes Konto suchte dann mit `bis FSK 0` weiter und fand nichts, obwohl
+  // die Suche jeder Stufe offensteht (Katalog `Agenten/FSK-Stufen.md`,
+  // „Haus-Suche") — genau die Stufe, die es nie gewählt hat, filterte sein
+  // Ergebnis.
+  //
+  // Eine EIGENE Wahl bleibt dagegen stehen und wird nur nach unten geklemmt: sie
+  // ist der Wunsch der Oberfläche („zeig mir nur Häuser bis 6"), den eine
+  // Hochstufung nicht überschreiben darf. Beides ändert nichts am Schutz — die
+  // Schranke ist die Konto-Stufe am Server (1057c), der Wunsch kann nur
+  // verschärfen.
+  const discoverFskChosen = useRef(false);
   useEffect(() => {
-    setDiscoverFsk(prev => (prev > accountFsk ? accountFsk : prev));
+    setDiscoverFsk(prev => {
+      if (!discoverFskChosen.current) return accountFsk;
+      return prev > accountFsk ? accountFsk : prev;
+    });
   }, [accountFsk]);
 
   // Aufgabe 1082: abonnierte Community-Kalender (Set von spaceIds für UI-Feedback)
@@ -6757,7 +6779,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   angezeigt. Standard = volle eigene Stufe (alles Erlaubte). */}
               <SelectField<FskLevel>
                 value={discoverFsk}
-                onChange={setDiscoverFsk}
+                onChange={v => { discoverFskChosen.current = true; setDiscoverFsk(v); }}
                 ariaLabel="Alters-Filter (FSK)"
                 size="sm"
                 className="w-auto"
