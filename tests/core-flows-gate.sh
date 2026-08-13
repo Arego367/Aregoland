@@ -871,6 +871,24 @@ SMOKE_TESTS=(
   # 1 rot; Hash-Gegenrechnung raus -> 2 rot.
   # Ohne Browser, deterministisch.
   tests/space-download-vault.smoke.mjs
+  # HAUS — DIE BIBLIOTHEK, das Regal des Kontos (Card 6.96, 1081c). Was ein Konto
+  # laden darf, gehoert dem KONTO — nicht dem Geraet und nicht dem einen Haus.
+  # Drei Sachen koennen hier still falsch werden:
+  #   (1) Die Quelle muss die BERECHTIGUNG sein, nicht der Index. Der Index kommt
+  #       als Schnappschuss des ganzen Hauses und enthaelt auch Fremdes — waere er
+  #       die Quelle, staende im Regal, was mir gar nicht gehoert.
+  #   (2) Ein Inhalt, dessen Angaben noch nicht da sind, muss TROTZDEM drinstehen.
+  #       Das ist der Zustand kurz nach einem Geraete-Wechsel; ihn wegzulassen
+  #       saehe fuer den Menschen wie Verlust aus.
+  #   (3) Eine abgelaufene Berechtigung wird AUSGEWIESEN, nicht still entfernt —
+  #       und sie zaehlt fuer den Einstieg mit, sonst ist der Weg zur Erklaerung
+  #       genau dann weg, wenn jemand sie braucht.
+  # Gegenprobe (gemessen): offener Eintrag zaehlt als Bibliotheks-Inhalt -> 1 rot;
+  # Eintrag ohne Angaben uebersprungen -> 1 rot; Ablauf nicht ausgewiesen -> 1 rot;
+  # Zaehler ueberspringt Abgelaufenes -> 1 rot; nur das erste Haus -> 2 rot;
+  # Ablage je Eintrag statt einmal -> 1 rot.
+  # Ohne Browser, deterministisch.
+  tests/space-library.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim

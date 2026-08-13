@@ -12,6 +12,7 @@ import {
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert,
+  Library,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from '@/i18n/i18n';
@@ -162,6 +163,10 @@ import { signData, isDeviceId } from "@/app/auth/crypto";
 import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
+import SpaceLibraryView from "./SpaceLibraryView";
+import EntityCard from "./EntityCard";
+import { countLibraryEntitlements, refreshLibraryThrottled } from "@/app/lib/space-library";
+import { ENTITLEMENTS_CHANGED_EVENT } from "@/app/lib/space-download-entitlements";
 import {
   isChannelEncryptedReady,
   subscribeSenderKeysChanged,
@@ -710,7 +715,30 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(ordered);
     setSelectedSpace(prev => prev ? (ordered.find(s => s.id === prev.id) ?? prev) : prev);
   }), []);
-  const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "invite" | "discover" | "scanInvite">("list");
+  const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "invite" | "discover" | "scanInvite" | "library">("list");
+  /**
+   * Wie viele gebundene Inhalte mein Konto besitzt (Card 6.96). Nur dafür da, ob
+   * der Weg ins Regal in der Haus-Liste überhaupt dasteht — ein leeres Regal ist
+   * kein Hinweis, sondern Lärm (**P13**). Zieht am Berechtigungs-Ereignis nach,
+   * damit eine gerade eingetroffene Berechtigung den Einstieg sofort erscheinen
+   * lässt.
+   */
+  const [libraryCount, setLibraryCount] = useState<number>(() => {
+    try { return countLibraryEntitlements(); } catch { return 0; }
+  });
+  useEffect(() => {
+    const recount = () => {
+      try { setLibraryCount(countLibraryEntitlements()); } catch { /* Speicher weg */ }
+    };
+    recount();
+    // Und einmal (gedrosselt) bei den Häusern nachfragen. Ohne das gäbe es ein
+    // Henne-und-Ei: der Weg ins Regal steht nur da, wenn schon eine Berechtigung
+    // hier liegt — und die kommt erst, wenn jemand danach fragt. Auf einem
+    // frischen Gerät bliebe die Bibliothek sonst unsichtbar.
+    try { refreshLibraryThrottled(); } catch { /* offline */ }
+    window.addEventListener(ENTITLEMENTS_CHANGED_EVENT, recount);
+    return () => window.removeEventListener(ENTITLEMENTS_CHANGED_EVENT, recount);
+  }, []);
   const [selectedTemplate, setSelectedTemplate] = useState<SpaceTemplate | null>(null);
   // Aufgabe 1170b: in der Templates-View aufgeklappte Kachel (zeigt die zwei
   // Aktions-Buttons „Sofort erstellen" + „Anpassen"). Nur eine Kachel zur Zeit
@@ -6278,6 +6306,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
 
+          {/* Die Bibliothek (Card 6.96) — der Weg zu den eigenen gebundenen
+              Inhalten. Sie steht nur da, wenn es etwas zu sehen gibt: ein leeres
+              Regal ist kein Hinweis, sondern Lärm (**P13**). Nicht bei offener
+              Suche — dort geht es um Häuser, nicht um Inhalte. */}
+          {!searchOpen && libraryCount > 0 && (
+            <div className="mb-3">
+              <EntityCard
+                icon={<Library size={22} aria-hidden="true" />}
+                tone="indigo"
+                title={t('spaceLibrary.title')}
+                subtitle={t('spaceLibrary.entrySubtitle', { count: libraryCount })}
+                onClick={() => setView("library")}
+                ariaLabel={t('spaceLibrary.entryAria')}
+              />
+            </div>
+          )}
+
           {/* Tag-Filter Chips — nur bei offener Suche */}
           {searchOpen && spaces.length > 0 && (() => {
             const allTags = Array.from(new Set(spaces.flatMap(s => s.tags ?? [])));
@@ -6740,6 +6785,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }
 
   // ── TEMPLATE SELECTION ──
+  // Die Bibliothek (Card 6.96): das Regal der eigenen gebundenen Inhalte, über
+  // alle Häuser hinweg. Eigene Ansicht statt eines Reiters am einzelnen Haus —
+  // sie gehört dem KONTO, nicht einem Haus.
+  if (view === "library") {
+    return (
+      <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
+        {renderHeader(t('spaceLibrary.title'), () => setView("list"))}
+        <SpaceLibraryView />
+      </div>
+    );
+  }
+
   if (view === "templates") {
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">

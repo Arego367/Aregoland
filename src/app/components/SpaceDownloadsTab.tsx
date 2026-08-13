@@ -494,9 +494,14 @@ export default function SpaceDownloadsTab({
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 {/* Zwei Sorten, zwei Handlungen: offen wird GELADEN (Datei
-                    heraus), gebunden wird GEÖFFNET (nur in der App). */}
+                    heraus), gebunden wird GEÖFFNET (nur in der App).
+
+                    `icon` statt `sm`: ein Knopf, der NUR ein Symbol trägt, misst
+                    mit `sm` 40 px breit (44 hoch, aber `px-3` um ein 16-px-Symbol)
+                    und reißt damit das Antipp-Ziel (**R5**). Gemessen an der
+                    Bibliothek, hier gilt dasselbe. */}
                 <Button
-                  size="sm"
+                  size="icon"
                   variant="ghost"
                   onClick={() => void (entry.access === 'bound'
                     ? handleOpenBound(entry)
