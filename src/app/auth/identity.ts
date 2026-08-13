@@ -1491,35 +1491,6 @@ export async function listLinkedDevices(): Promise<LinkedDevice[]> {
 }
 
 /**
- * Geräte desselben Profil-Clusters wie das EIGENE Gerät (cluster-relativ).
- *
- * `isSeparated` ist ein absolutes Flag — welcher Cluster „meiner" ist, entscheidet
- * der eigene Eintrag in der Liste:
- *  - Eigenes Gerät nicht abgespalten → Cluster = alle nicht-abgespaltenen Geräte
- *    (Haupt-Cluster, bisheriges Verhalten).
- *  - Eigenes Gerät abgespalten → Cluster = nur das eigene Gerät. Der Server
- *    gruppiert abgespaltene Geräte nicht (jede is_separated-Zeile ist ein
- *    eigenständiges Profil), Geschwister sind daher nicht identifizierbar —
- *    und mehr-gerätige abgespaltene Profile sind serverseitig nicht abbildbar.
- *
- * Für Peer-Wahl (Geräte-Abgleich, Nest-Byte-Transport) statt eines rohen
- * `!isSeparated`-Filters nutzen: der ist aus Sicht eines abgespaltenen Profils
- * invertiert (wählt die Haupt-Cluster-Geräte an und weckt sie nutzlos).
- * Leere Liste = Registry nicht erreichbar (wie bei `listLinkedDevices`).
- *
- * Fehlt der EIGENE Eintrag in der Liste, greift bewusst der Haupt-Cluster-
- * Fallback — degradiert auf das alte Verhalten statt gar keine Peers zu liefern.
- * Kein Gegen-Check über die lokalen Profil-Metadaten (profiles.ts), das ergäbe
- * einen Import-Zyklus. Wer die Antwort als MASSSTAB benutzt (etwas wegwerfen,
- * eine Leitung abbauen, Vertrauen gewähren), nimmt {@link readOwnClusterDevices}
- * und prüft `self` — diese Kurzform sagt nicht, ob die Antwort überhaupt von
- * diesem Gerät handelt.
- */
-export async function listOwnClusterDevices(): Promise<LinkedDevice[]> {
-  return (await readOwnClusterDevices()).devices;
-}
-
-/**
  * Stand des EIGENEN Eintrags in einer Registry-Antwort (1131a):
  *  - `listed`     — eigenes Gerät steht in der Antwort; sie handelt von diesem
  *                   Konto-Cluster und taugt als Maßstab.
@@ -1530,27 +1501,43 @@ export async function listOwnClusterDevices(): Promise<LinkedDevice[]> {
 export type OwnRegistryEntryState = 'listed' | 'missing' | 'unanswered';
 
 export interface OwnClusterSnapshot {
-  /** Geräte des eigenen Profil-Clusters (wie {@link listOwnClusterDevices}). */
+  /**
+   * Geräte des EIGENEN Profil-Clusters — cluster-relativ, nicht roh gefiltert.
+   * Für ein normales Gerät alle nicht-abgespaltenen; für ein abgespaltenes
+   * Profil nur es selbst (der Server gruppiert abgespaltene Geräte nicht, jede
+   * `is_separated`-Zeile ist ein eigenständiges Profil).
+   */
   devices: LinkedDevice[];
   self: OwnRegistryEntryState;
 }
 
 /**
- * Wie {@link listOwnClusterDevices}, sagt zusätzlich, ob das EIGENE Gerät in der
- * Antwort steht.
+ * Die Geräte des eigenen Profil-Clusters — plus die Auskunft, ob das EIGENE
+ * Gerät in der Antwort stand.
  *
  * **Eine Antwort, in der das eigene Gerät fehlt, ist keine Wahrheit über die
  * eigenen Geschwister** (1131a). Entweder ist sie kaputt (Replikations-Verzug),
  * oder sie handelt gar nicht mehr von diesem Gerät (aus der Registry entfernt,
  * Hash anderweitig belegt) — in beiden Fällen taugt sie nicht als Maßstab, um
- * eine lokal aufgebaute Liste zu verkleinern oder Vertrauen zu gewähren. Genauso
- * eine ausgebliebene Antwort: keine Antwort ist ein Nein (S10), kein Freibrief
- * zum Wegwerfen. Wer die Antwort nur ANSEHEN will (Geräte-Liste im Bildschirm),
- * nimmt weiter `listLinkedDevices` — die zeigt den rohen Server-Stand.
+ * eine lokal aufgebaute Liste zu verkleinern, Vertrauen zu gewähren oder auch
+ * nur eine Geräte-Liste anzuzeigen. Genauso eine ausgebliebene Antwort: keine
+ * Antwort ist ein Nein (S10), kein Freibrief zum Wegwerfen.
  *
- * Gleiche Vorsicht wie `reconcileOwnPlacements` (device-keep-mode) und
- * `isConfirmedMirrorDevice` (940, media-mirror-reduce): fehlt der eigene
- * Eintrag, passiert nichts.
+ * Fehlt der eigene Eintrag, liefert `devices` den Haupt-Cluster-Rückfall —
+ * für ein abgespaltenes Profil sind das FREMDE Geräte. Darum jede Verwendung
+ * an `self === 'listed'` hängen; wer das versäumt, reißt die Profil-Trennung
+ * (2.7.4). Genau daran scheiterte die Geräte-Liste bis 1131l, und zwar mit
+ * einem rohen `!isSeparated`-Filter, der aus Sicht eines abgespaltenen Profils
+ * invertiert ist: er warf dessen eigene Zeile weg und behielt die fremden.
+ *
+ * Eine Kurzform, die nur die Liste liefert, gibt es bewusst NICHT MEHR (1131n):
+ * sie war die Stelle, an der die Prüfung vergessen wurde. Wer den rohen
+ * Server-Stand über ALLE Cluster braucht (Hauptgerät-Wahl), nimmt
+ * `listLinkedDevices` — und weiß dann, dass er ihn roh hat.
+ *
+ * Gleiche Vorsicht wie `reconcileOwnPlacements`/`setOwnPrivacyOnly`
+ * (device-keep-mode) und `isConfirmedMirrorDevice` (940, media-mirror-reduce):
+ * fehlt der eigene Eintrag, passiert nichts.
  */
 export async function readOwnClusterDevices(): Promise<OwnClusterSnapshot> {
   const linked = await listLinkedDevices();

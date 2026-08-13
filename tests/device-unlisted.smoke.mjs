@@ -77,7 +77,11 @@ advance(25 * HOUR);
 for (let i = 0; i < 5; i++) { m.noteOwnRegistryEntry("missing"); advance(60_000); } // Sitzung 2, 5 min
 ok(!m.isDeviceUnlisted(), "zwei Sitzungen über 25 h (eine davon 5 min lang) → kein Hinweis");
 advance(HOUR); m.noteOwnRegistryEntry("missing");  // dritte, eigenständige Gelegenheit
-ok(m.isDeviceUnlisted(), "…die dritte eigenständige Gelegenheit lässt ihn aufgehen");
+// Reicht noch nicht: der 25-h-Abstand ist auf einen halben Tag gekappt (1131m),
+// zusammen mit der Stunde also 13 h. Es braucht einen zweiten langen Abstand.
+ok(!m.isDeviceUnlisted(), "drei Gelegenheiten, aber nur ein langer Abstand → noch kein Hinweis");
+advance(12 * HOUR); m.noteOwnRegistryEntry("missing");
+ok(m.isDeviceUnlisted(), "…mit dem zweiten langen Abstand geht er auf");
 
 // ── 3. Unabhängige Abrufe, aber zu kurze Spanne ──────────────────────────────
 reset();
@@ -147,6 +151,34 @@ advance(-2 * HOUR); m.noteOwnRegistryEntry("missing");
 ok(!m.isDeviceUnlisted(), "Uhr springt zurück → auch ein stehender Hinweis wird neu verdient");
 ok(events === 1, "und das Verschwinden wird gemeldet");
 
+// ── 7b. Uhr-Sprung nach VORN füllt die Spanne nicht (1131m) ──────────────────
+// Ein Gerät ohne gepufferte Uhr (lange stromlos) startet mit altem Datum und
+// wird per Netz korrigiert — der eine Schritt sähe nach Jahren aus. Gekappt
+// zählt er höchstens einen halben Tag, es braucht also einen zweiten echten.
+reset();
+now = Date.parse("2010-05-05T08:00:00.000Z");   // falsches Datum beim Start
+m.noteOwnRegistryEntry("missing");
+now = Date.parse("2026-08-01T09:00:00.000Z");   // Zeit-Korrektur aus dem Netz
+m.noteOwnRegistryEntry("missing");
+advance(HOUR); m.noteOwnRegistryEntry("missing");
+ok(!m.isDeviceUnlisted(), "Uhr-Sprung über Jahre + 1 h → kein Hinweis (Sprung ist gekappt)");
+advance(13 * HOUR); m.noteOwnRegistryEntry("missing");
+ok(m.isDeviceUnlisted(), "…erst ein zweiter echter halber Tag lässt ihn aufgehen");
+
+// Von Hand vorgestelltes Datum (+26 h) — derselbe Fall, kleinerer Sprung.
+reset();
+m.noteOwnRegistryEntry("missing");
+advance(26 * HOUR);                              // Uhr vorgestellt
+m.noteOwnRegistryEntry("missing");
+advance(HOUR); m.noteOwnRegistryEntry("missing");
+ok(!m.isDeviceUnlisted(), "Uhr um 26 h vorgestellt → kein Hinweis");
+
+// Gegenrichtung: bei NORMALEN Abständen ändert die Kappung nichts.
+reset();
+m.noteOwnRegistryEntry("missing");
+for (let i = 0; i < 24; i++) { advance(HOUR + 60_000); m.noteOwnRegistryEntry("missing"); }
+ok(m.isDeviceUnlisted(), "24 Abrufe im Stundentakt über einen Tag → Hinweis wie bisher");
+
 // ── 8. Neustart mitten in der Entprellung beschleunigt nichts ────────────────
 reset();
 m.noteOwnRegistryEntry("missing");
@@ -158,6 +190,9 @@ m = await load();
 m.noteOwnRegistryEntry("missing");
 ok(!m.isDeviceUnlisted(), "zwei Neustarts, 4 h Gesamtspanne → kein Hinweis");
 advance(24 * HOUR);
+m.noteOwnRegistryEntry("missing");    // gekappt: zählt als halber Tag → 16 h
+ok(!m.isDeviceUnlisted(), "ein Tag Pause zählt gekappt einen halben → noch kein Hinweis");
+advance(12 * HOUR);
 m.noteOwnRegistryEntry("missing");
 ok(m.isDeviceUnlisted(), "…erst die Spanne über einen Tag lässt ihn aufgehen");
 
@@ -167,7 +202,9 @@ localStorage.setItem("aregoland_device_unlisted", "kein json");
 ok(!m.isDeviceUnlisted(), "unlesbarer Speicher → kein Hinweis");
 localStorage.setItem("aregoland_device_unlisted", JSON.stringify({ count: 99 }));
 ok(!m.isDeviceUnlisted(), "Beweislage ohne Zeitstempel → kein Hinweis");
-localStorage.setItem("aregoland_device_unlisted", JSON.stringify({ firstAt: "x", lastAt: "y", count: "z" }));
+localStorage.setItem("aregoland_device_unlisted", JSON.stringify({ firstAt: 1, lastAt: 9e12, count: 9 }));
+ok(!m.isDeviceUnlisted(), "Vorform mit firstAt statt spanMs → kein Hinweis (1131m)");
+localStorage.setItem("aregoland_device_unlisted", JSON.stringify({ lastAt: "y", count: "z", spanMs: "s" }));
 ok(!m.isDeviceUnlisted(), "Beweislage mit Unsinn-Werten → kein Hinweis");
 
 console.log(failed ? `\n${failed} Fehler` : "\nalles grün");

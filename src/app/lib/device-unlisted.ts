@@ -45,18 +45,29 @@ export const DEVICE_UNLISTED_EVENT = "aregoland-device-unlisted-changed";
  * * `MIN_SPAN_MS` — Funkloch, Server-Neustart und ein hängender Abruf sind
  *   Sache von Minuten bis Stunden. Was einen ganzen Tag über mehrere getrennte
  *   Abrufe hinweg fehlt, fehlt nicht transient.
+ * * `MAX_STEP_MS` — wieviel EIN Abstand höchstens zur Spanne beitragen darf
+ *   (1131m). Die Spanne wird nicht als `zuletzt − zuerst` gerechnet, sondern aus
+ *   den einzelnen Abständen aufsummiert, und jeder wird hier gekappt. Sonst
+ *   reicht ein Uhr-Sprung nach VORN, um den Tag vorzutäuschen: ein Gerät ohne
+ *   gepufferte Uhr startet mit altem Datum, wird per Netz korrigiert — und der
+ *   eine Schritt über Jahre hätte die Spanne allein gefüllt. Gekappt bleibt er
+ *   ein halber Tag, und es braucht einen zweiten echten Abstand. Bei normalen
+ *   Abständen (Minuten bis Stunden) ändert die Kappung nichts; wo sie greift,
+ *   macht sie die Wartezeit nur länger, nie kürzer — die Zusage „seit über
+ *   einem Tag" bleibt also in jedem Fall wahr.
  */
 const MIN_CONFIRMATIONS = 3;
 const MIN_GAP_MS = 60 * 60_000;
 const MIN_SPAN_MS = 24 * 60 * 60_000;
+const MAX_STEP_MS = 12 * 60 * 60_000;
 
 interface Evidence {
-  /** Wann das eigene Gerät zum ersten Mal fehlte. */
-  firstAt: number;
-  /** Wann zuletzt — zugleich der Bezug für den Mindest-Abstand. */
+  /** Wann zuletzt bestätigt — Bezug für Mindest-Abstand und Uhr-Rücksprung. */
   lastAt: number;
   /** Wie viele Abrufe mit Mindest-Abstand es bestätigt haben. */
   count: number;
+  /** Summe der ANERKANNTEN Abstände zwischen den Bestätigungen (je gekappt). */
+  spanMs: number;
 }
 
 function read(): Evidence | null {
@@ -65,9 +76,12 @@ function read(): Evidence | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Evidence> | null;
     if (!parsed || typeof parsed !== "object") return null;
-    const { firstAt, lastAt, count } = parsed;
-    if (!Number.isFinite(firstAt) || !Number.isFinite(lastAt) || !Number.isFinite(count)) return null;
-    return { firstAt: firstAt as number, lastAt: lastAt as number, count: count as number };
+    const { lastAt, count, spanMs } = parsed;
+    // Alles, was nicht die volle Form hat, gilt als keine Beweislage — auch die
+    // Vorform mit `firstAt` statt `spanMs` (1131m). Neu anfangen ist hier immer
+    // die sichere Richtung: der Hinweis wird dadurch später, nie früher.
+    if (!Number.isFinite(lastAt) || !Number.isFinite(count) || !Number.isFinite(spanMs)) return null;
+    return { lastAt: lastAt as number, count: count as number, spanMs: spanMs as number };
   } catch {
     return null;
   }
@@ -82,7 +96,7 @@ function write(ev: Evidence | null): void {
 
 function derive(ev: Evidence | null): boolean {
   if (!ev) return false;
-  return ev.count >= MIN_CONFIRMATIONS && ev.lastAt - ev.firstAt >= MIN_SPAN_MS;
+  return ev.count >= MIN_CONFIRMATIONS && ev.spanMs >= MIN_SPAN_MS;
 }
 
 /** Steht dieses Gerät nach mehreren unabhängigen Abrufen nicht in der Liste? */
@@ -133,11 +147,21 @@ export function noteOwnRegistryEntry(state: OwnRegistryEntryState): void {
 
   let next: Evidence;
   if (!before) {
-    next = { firstAt: now, lastAt: now, count: 1 };
+    next = { lastAt: now, count: 1, spanMs: 0 };
   } else if (now - before.lastAt < MIN_GAP_MS) {
     return; // derselbe Atemzug — kein unabhängiger Abruf, nichts zu buchen
   } else {
-    next = { firstAt: before.firstAt, lastAt: now, count: before.count + 1 };
+    // 1131m: Der Abstand geht GEKAPPT in die Spanne ein. Ein Sprung nach vorn
+    // (altes Datum beim Start, danach Zeit-Korrektur aus dem Netz) ist derselbe
+    // Fall wie der Rücksprung oben: einem Bezugspunkt, dem man nicht trauen
+    // kann, darf die Spanne nicht gehören. Gekappt kostet er einen halben Tag
+    // statt Jahre, und der Tag muss weiterhin aus echten Abständen zusammen-
+    // kommen.
+    next = {
+      lastAt: now,
+      count: before.count + 1,
+      spanMs: before.spanMs + Math.min(now - before.lastAt, MAX_STEP_MS),
+    };
   }
 
   write(next);

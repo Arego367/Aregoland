@@ -37,7 +37,7 @@
  * Im Browser bleibt der Transport schlafend.
  */
 
-import { getEudiHash, loadIdentity, listOwnClusterDevices, readOwnClusterDevices } from "@/app/auth/identity";
+import { getEudiHash, loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
@@ -1029,14 +1029,22 @@ class NestByteTransport {
   }
 
   /** Rückhol-Bitte per Mesh an erreichbare Halter-Geräte; wartet auf den Empfang
-   *  über den normalen Offer→Stück→Ack-Weg (handleChunk löst `wanted` auf). */
+   *  über den normalen Offer→Stück→Ack-Weg (handleChunk löst `wanted` auf).
+   *
+   *  1131n: Die Ziele kommen aus dem MESH, nicht aus einer frischen Registry-
+   *  Abfrage. Zwei Gründe. Erstens war das hier die letzte Stelle im Nest, die
+   *  die Registry-Antwort ungeprüft als Ziel-Maßstab nahm — fehlte der eigene
+   *  Eintrag, lieferte die Kurzform den Haupt-Cluster-Rückfall, also fremde
+   *  Kennungen (2.7.14). Zweitens hing ein rein-P2P-Weg damit am Server: war die
+   *  Registry weg, kam eine leere Liste zurück und das Rückholen fiel aus,
+   *  obwohl die Leitungen zu den eigenen Geräten offen standen (10.13: KEIN
+   *  Server). Die Mesh-Peers sind ohnehin die cluster-richtige Menge — `seedPeers`
+   *  setzt sie nur aus einer Antwort, in der das eigene Gerät steht. */
   private async fetchViaMesh(hash: string): Promise<Uint8Array | null> {
     if (this.stopped || !this.mesh || !this.material) return null;
     const existing = this.wanted.get(hash);
     if (existing) return existing.promise; // laufende Bitte teilen
-    let linked: string[];
-    try { linked = (await listOwnClusterDevices()).map((d) => d.deviceId); } catch { return null; }
-    const peers = linked.filter((id) => id !== this.ownDeviceId && this.mesh!.isReachable(id));
+    const peers = this.mesh.reachablePeerIds().filter((id) => id !== this.ownDeviceId);
     if (!peers.length) return null;
     let resolve!: (bytes: Uint8Array | null) => void;
     const promise = new Promise<Uint8Array | null>((r) => { resolve = r; });

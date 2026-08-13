@@ -27,9 +27,8 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
 const DAY = 24 * 60 * 60_000;
 
 /** Verdiente Beweislage: 3 Bestätigungen über mehr als einen Tag. */
-function earned(): { firstAt: number; lastAt: number; count: number } {
-  const now = Date.now();
-  return { firstAt: now - 2 * DAY, lastAt: now, count: 3 };
+function earned(): { lastAt: number; count: number; spanMs: number } {
+  return { lastAt: Date.now(), count: 3, spanMs: 2 * DAY };
 }
 
 /**
@@ -41,7 +40,7 @@ function banner(page: Page) {
   return page.locator('#device-unlisted-host').getByRole('status');
 }
 
-async function mount(page: Page, evidence: { firstAt: number; lastAt: number; count: number } | null): Promise<void> {
+async function mount(page: Page, evidence: { lastAt: number; count: number; spanMs: number } | null): Promise<void> {
   await page.goto('/');
   await page.evaluate(async (ev) => {
     let m: typeof import('./device-unlisted-banner.mount');
@@ -61,14 +60,13 @@ test('ohne verdiente Beweislage steht da nichts', async ({ page }) => {
 });
 
 test('halb volle Beweislage reicht nicht — weder zu wenige noch zu kurz', async ({ page }) => {
-  const now = Date.now();
   // Genug Bestätigungen, aber die Spanne ist zu kurz.
-  await mount(page, { firstAt: now - 3 * 60 * 60_000, lastAt: now, count: 5 });
+  await mount(page, { lastAt: Date.now(), count: 5, spanMs: 3 * 60 * 60_000 });
   await expect(banner(page)).toHaveCount(0);
 
   // Lange Spanne, aber zu wenige Bestätigungen.
   await page.reload();
-  await mount(page, { firstAt: now - 5 * DAY, lastAt: now, count: 2 });
+  await mount(page, { lastAt: Date.now(), count: 2, spanMs: 5 * DAY });
   await expect(banner(page)).toHaveCount(0);
 });
 

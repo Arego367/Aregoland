@@ -40,7 +40,7 @@ import {
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import {
-  listLinkedDevices,
+  readOwnClusterDevices,
   unlinkDevice,
   resolveCloudDeviceMode,
   getElectedMainDeviceId,
@@ -198,8 +198,19 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const refresh = useCallback(async () => {
     setError(null);
     try {
-      const list = await listLinkedDevices();
-      setDevices(list.filter(d => !d.isSeparated));
+      // 1131l: CLUSTER-relativ statt roher `!isSeparated`-Filter. Der rohe Filter
+      // ist aus Sicht eines abgespaltenen Profils invertiert (identity.ts): er warf
+      // dessen EIGENE Zeile weg und behielt die des Haupt-Kontos — ein abgespaltenes
+      // Profil sah also immer die fremden Geräte samt Namen, Online-Zustand und
+      // Knöpfen. Nicht der Abgleich war da kaputt, sondern die Trennung (2.7.4).
+      //
+      // Und gezeigt wird nur eine Antwort, in der das EIGENE Gerät steht (2.7.14):
+      // fehlt es, liefert die Cluster-Auflösung den Haupt-Cluster-Rückfall — für ein
+      // entferntes abgespaltenes Profil wären das wieder fremde Geräte. Eine Liste,
+      // für die dieses Gerät nicht einstehen kann, zeigt es nicht. `unanswered`
+      // (Registry weg) endet wie bisher in einer leeren Liste.
+      const { devices: cluster, self: ownEntry } = await readOwnClusterDevices();
+      setDevices(ownEntry === 'listed' ? cluster : []);
     } catch {
       setError(t('settings.devicesLoadError'));
     } finally {
@@ -660,6 +671,12 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                           Sie treibt Wolke UND Nest zusammen (device-keep-mode.ts);
                           vorher stellte der Nutzer dieselbe Frage an zwei Stellen.
                           Die Auswahl öffnet die Bestätigung (Umstellen räumt Platz). */}
+                      {/* 1131l: Der `isSeparated`-Riegel BLEIBT hier — anders als
+                          bei den zwei Schaltern darunter. Die Wahl geht über
+                          `POST /identity/cloud-device-mode`, und der Server weist
+                          ein abgespaltenes Profil dort ab (`isLinkedUnderEudi`
+                          filtert `is_separated = 0`). Offen gelassen wäre sie ein
+                          Knopf, der still nichts tut. */}
                       <RadioCardGroup<DeviceKeepMode>
                         ariaLabel={t('settings.deviceKeepChoiceAria', { device: label })}
                         value={keepMode}
@@ -695,7 +712,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                           description={t('settings.deviceReduceConsentDesc')}
                           checked={reduceConsent}
                           onChange={toggleReduceConsent}
-                          disabled={busy || device.isSeparated}
+                          // 1131l: KEIN `isSeparated`-Riegel. Die Erlaubnis liegt
+                          // geräte-lokal (kein Server-Feld) — ein abgespaltenes
+                          // Profil entscheidet sie für sein eigenes Gerät selbst.
+                          // Solange die Liste roh gefiltert war, konnte seine eigene
+                          // Zeile gar nicht darin stehen; jetzt steht sie drin und
+                          // der Riegel hätte sie stumm ausgesperrt.
+                          disabled={busy}
                         />
                       )}
 
@@ -709,7 +732,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                           description={t('settings.devicePrivacyOnlyDesc')}
                           checked={privacyOnly}
                           onChange={(v) => { void togglePrivacyOnly(v); }}
-                          disabled={busy || device.isSeparated}
+                          // 1131l: wie oben — die Wahl wirkt nur lokal (Nest-Wahl
+                          // dieses Geräts), kein Server ist beteiligt.
+                          disabled={busy}
                         />
                       )}
 

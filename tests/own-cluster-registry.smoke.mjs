@@ -117,8 +117,10 @@ setIdentity(null);
 ok((await readOwnClusterDevices()).self === "unanswered", "ohne lokale Identität → unanswered (kein Urteil)");
 setIdentity(SELF);
 
-// Kurzform bleibt abwärtskompatibel: liefert weiter nur die Liste.
-ok(Array.isArray(await identity.listOwnClusterDevices()), "listOwnClusterDevices liefert weiter eine Liste");
+// 1131n: Eine Kurzform ohne den Stand des eigenen Eintrags gibt es NICHT mehr —
+// sie war die Stelle, an der die Prüfung vergessen wurde. Wer den rohen Stand
+// über alle Cluster braucht (Hauptgerät-Wahl), nimmt listLinkedDevices.
+ok(identity.listOwnClusterDevices === undefined, "keine ungeprüfte Kurzform mehr im Modul");
 
 // ── 4. Echter Wegwerf-Ort: pruneUnlinked (account-devices.ts) ────────────────
 const devices = await import("../src/app/lib/account-devices.ts");

@@ -23,7 +23,7 @@ const EVIDENCE_KEY = 'aregoland_device_unlisted';
  * auf die Oberfläche: erscheint der Hinweis nur, wenn er verdient ist, sagt er
  * das Ehrliche, ist er bedienbar, und lässt er sich NICHT wegklicken.
  */
-export function mountDeviceUnlistedBanner(evidence: { firstAt: number; lastAt: number; count: number } | null): void {
+export function mountDeviceUnlistedBanner(evidence: { lastAt: number; count: number; spanMs: number } | null): void {
   if (evidence) localStorage.setItem(EVIDENCE_KEY, JSON.stringify(evidence));
   else localStorage.removeItem(EVIDENCE_KEY);
 

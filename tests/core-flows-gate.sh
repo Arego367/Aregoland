@@ -2848,6 +2848,23 @@ PLAYWRIGHT_TESTS=(
   # Komponente auf einem gesetzten localStorage-Stand. 7 Tests, ~9 s lokal.
   # Gegenprobe vor dem Eintragen: Schliessen-Kreuz an den Hinweis gebaut -> 2 rot.
   tests/device-unlisted-banner.spec.ts
+
+  # 1131l — Die Geraete-Liste zeigt den EIGENEN Profil-Cluster (Card 2.7.14).
+  # Sie filterte roh mit `!isSeparated`; aus Sicht eines ABGESPALTENEN Profils
+  # (2.7.3) ist dieser Filter invertiert — er warf dessen eigene Zeile weg und
+  # behielt die des Haupt-Kontos. Ein abgespaltenes Profil sah damit IMMER die
+  # fremden Geraete samt Namen, Online-Zustand und Knoepfen. Das ist nicht ein
+  # kaputter Abgleich, sondern eine gerissene Trennung (2.7.4) — und in der
+  # Oberflaeche ist das Ansehen selbst der Schaden, es reicht also nicht, dass
+  # der Server die AKTIONEN mit 403 abweist.
+  #
+  # Warum hier und nicht von Hand: ein abgespaltenes Profil braucht FSK 18 und
+  # ein bestaetigtes Geraet, und die Stufe kann seit 1056 niemand selbst setzen —
+  # der Tester konnte den Fall nur am Code belegen, nicht in der App nachstellen.
+  # Deterministisch, kein WebRTC, kein Signaling: gestubbtes /identity/list und
+  # gesetzter localStorage-Stand. 4 Tests, ~9 s lokal. Gegenprobe vor dem
+  # Eintragen: alter roher Filter wieder eingesetzt -> 2 rot.
+  tests/device-list-cluster.spec.ts
 )
 
 echo
