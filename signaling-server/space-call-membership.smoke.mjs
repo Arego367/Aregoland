@@ -29,6 +29,9 @@ const TEST_PORT = '30721';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}`;
 const JSON_H = { 'Content-Type': 'application/json' };
+// 1133n: Das Kinder-Haus steht hier oben, weil die Hand-Freigabe als ENV an den
+// Server-Start geht — der Server liest sie beim Hochfahren ein.
+const KID_SPACE = 'space-smoke-1133n-kind';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -131,14 +134,26 @@ async function joinCall(spaceId, identity, { signed = true } = {}) {
 // 1130a: Identitäten VOR dem Server-Start — ein Haus gründet nur, wer FSK 18
 // hat, und die Hand-Freischalt-Liste liest der Server beim Hochfahren ein.
 const founder = await generateIdentity();   // = Gründer + Mitglied
-const member = await generateIdentity();     // Mitglied (in Allowlist)
+const member = await generateIdentity();     // Mitglied (in Allowlist), FSK 18
 const outsider = await generateIdentity();   // Nicht-Mitglied
+// 1133n: ein ERWACHSENER Nicht-Mitglied (FSK 18) fürs Kinder-Haus. `outsider`
+// oben taugt dafür nicht: ohne Eintrag zählt er als FSK 0, und 0 steht in der
+// Menge {0,6,12} — er käme also selbst durch die strenge Tür.
+const adultOutsider = await generateIdentity();
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18 }),
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({
+        [founder.deviceId]: 18,
+        // 1133n: beide erwachsen — der eine Mitglied im Kinder-Haus, der andere nicht.
+        [member.deviceId]: 18,
+        [adultOutsider.deviceId]: 18,
+      }),
+      // 1133n: Das Kinder-Haus als Menge MIT LÜCKE — nur an so einer trennen sich
+      // „Fenster" und „Untergrenze". Untergrenze wäre 0, ließe also jeden durch.
+      AREGOLAND_FSK_APPROVALS: JSON.stringify({ [KID_SPACE]: [0, 6, 12] }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -219,6 +234,67 @@ async function run() {
       const err = log.find(m => m.type === 'space_call_error');
       assertTrue(!!err, 'space_call_error erwartet');
       assertEq(err.error, 'ownership_required', 'error');
+      assertTrue(!log.some(m => m.type === 'space_call_joined'), 'KEIN Join erwartet');
+    });
+
+    // ── 5. 1133n: Kinder-Haus — die Anruf-Tür im Fail-open-Fenster ───────────
+    // Seit 1133h prüft der Anruf nur noch die Untergrenze, damit die Sperre nach
+    // oben kein erwachsenes Mitglied aus dem Anruf seines eigenen Kinder-Hauses
+    // wirft. Die Untergrenze von {0,6,12} ist aber 0 — ohne publizierte Allowlist
+    // stünde am Anruf eines Kinder-Hauses also gar keine Tür mehr. Genau dafür
+    // fällt die Tür ohne Allowlist auf die ganze Menge zurück.
+    await check('setup: Kinder-Haus (Anker + Verzeichnis, Menge {0,6,12})', async () => {
+      const ts = Date.now();
+      const anchorSig = await signCanonical(founder.privateKey, `space-sub-init|${KID_SPACE}|${founder.deviceId}|${ts}`);
+      const anchor = await fetch(`${BASE}/spaces/${encodeURIComponent(KID_SPACE)}/subscription`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({ gruender_id: founder.deviceId, signature: anchorSig, timestamp: ts, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(anchor.status, 200, 'Anker-Status');
+      // Nur ein Haus IM VERZEICHNIS hat für den Server überhaupt eine Stufe (S2).
+      const ts2 = Date.now();
+      const regSig = await signCanonical(founder.privateKey, `register-space|${KID_SPACE}|${founder.deviceId}|${ts2}`);
+      const reg = await fetch(`${BASE}/spaces`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          space_id: KID_SPACE, name: 'Kinder-Haus', beschreibung: 'Test', sprache: 'de',
+          tags: ['test'], mitgliederzahl: 2, gruender_id: founder.deviceId,
+          fsk: 6, timestamp: ts2, signature: regSig, gruender_public_key_jwk: founder.publicKeyJwk,
+        }),
+      });
+      assertEq(reg.status, 200, 'Verzeichnis-Status');
+      const json = await reg.json().catch(() => ({}));
+      assertEq(JSON.stringify(json.fsk_levels), JSON.stringify([0, 6, 12]), 'fsk_levels');
+    });
+
+    await check('1133n: Kinder-Haus OHNE Allowlist → Erwachsener kommt NICHT in den Anruf', async () => {
+      const log = await joinCall(KID_SPACE, adultOutsider, { signed: true });
+      const err = log.find(m => m.type === 'space_call_error');
+      assertTrue(!!err, 'space_call_error erwartet');
+      assertEq(err.error, 'fsk_zu_niedrig', 'error');
+      assertTrue(!log.some(m => m.type === 'space_call_joined'), 'KEIN Join erwartet');
+    });
+
+    // Gegenprobe, dass 1133h dabei NICHT zurückgedreht ist: sobald die Allowlist
+    // steht, prüft das Mitglieds-Gate wirklich — dann darf das erwachsene
+    // Mitglied wieder in den Anruf seines Kinder-Hauses.
+    await check('publish: Call-Allowlist fürs Kinder-Haus (founder+member) → 200', async () => {
+      const acls = [{ channel_id: '__call__', reader_ids: [founder.deviceId, member.deviceId] }];
+      const res = await publishAcl(KID_SPACE, founder, acls, 1);
+      assertEq(res.status, 200, 'status');
+    });
+
+    await check('1133n: mit Allowlist → erwachsenes MITGLIED kommt in den Anruf', async () => {
+      const log = await joinCall(KID_SPACE, member, { signed: true });
+      assertTrue(log.some(m => m.type === 'space_call_joined'), 'space_call_joined erwartet');
+      assertTrue(!log.some(m => m.type === 'space_call_error'), 'kein Fehler erwartet');
+    });
+
+    await check('1133n: mit Allowlist → erwachsener FREMDER bleibt draußen', async () => {
+      const log = await joinCall(KID_SPACE, adultOutsider, { signed: true });
+      const err = log.find(m => m.type === 'space_call_error');
+      assertTrue(!!err, 'space_call_error erwartet');
+      assertEq(err.error, 'not_a_member', 'error');
       assertTrue(!log.some(m => m.type === 'space_call_joined'), 'KEIN Join erwartet');
     });
 

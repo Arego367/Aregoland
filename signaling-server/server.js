@@ -21076,8 +21076,33 @@ wss.on('connection', (ws, req) => {
         // schon drin (direkt darunter steht dafür das Mitglieds-Gate). Die Sperre
         // nach oben würde also nur erwachsene Mitglieder aus dem Anruf ihres
         // eigenen Kinder-Hauses werfen. Nach unten bleibt die Untergrenze scharf.
+        //
+        // 1133n: …**aber nur, wenn das Mitglieds-Gate wirklich prüft.** Das Gate
+        // darunter ist `fail-open`: ohne publizierte Allowlist lässt es JEDEN
+        // durch (`loadChannelReaderSet` → `null`). Publiziert wird sie allein vom
+        // Hauptgerät des Gründers, und ein gescheiterter Push bleibt bei
+        // Touch-Konten ohne Wiederholung liegen (Befund 816, Kommentar am
+        // Publizier-Effekt in `SpacesScreen`). In genau diesem Fenster stünde am
+        // Anruf eines Kinder-Hauses gar keine Tür mehr: die Untergrenze eines
+        // `{0,6,12}`-Hauses ist 0, ein Fremder käme also glatt durch.
+        //
+        // Beim Haus-Sync trägt das Gegenargument („E2E-verschlüsselt, für ihn
+        // wertlos"), beim ANRUF nicht — dort sitzen Kinder am anderen Ende, und
+        // ein Live-Kanal ist kein verschlüsseltes Paket (CEO, 1133 Schritt N).
+        //
+        // Also: die Lockerung gilt nur, solange es überhaupt eine Mitgliedschaft
+        // zu erkennen gibt. Fehlt die Allowlist, gibt es keine — dann zurück auf
+        // die ganze Menge (S10, keine Antwort ist ein Nein). Der Preis ist, dass
+        // ein erwachsenes Mitglied in diesem Fenster nicht in den Anruf kommt;
+        // das ist die richtige Richtung, denn die Alternative wäre ein Fremder im
+        // Anruf eines Kinder-Hauses. Sync und Haus bleiben ihm die ganze Zeit
+        // erhalten — das Fenster schließt sich, sobald der Gründer die App öffnet.
+        //
+        // `callReaders` wird hier EINMAL geladen und unten weiterverwendet.
+        const callReaders = isGroupCall ? null : loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
         if (!isGroupCall) {
-          const callDenial = spaceFskDenial(session.device_id, spaceId, 'traffic');
+          const callDoor = callReaders === null ? 'entry' : 'traffic';
+          const callDenial = spaceFskDenial(session.device_id, spaceId, callDoor);
           if (callDenial) {
             // Wortlaut wie bei „nicht Mitglied": kein „du bist zu jung" — die
             // Oberfläche zeigt den Anruf gar nicht erst an (1057d).
@@ -21091,7 +21116,6 @@ wss.on('connection', (ws, req) => {
           }
         }
 
-        const callReaders = isGroupCall ? null : loadChannelReaderSet(spaceId, CALL_ACL_CHANNEL);
         if (callReaders !== null) {
           if (!session.auth_owner) {
             ws.send(JSON.stringify({
