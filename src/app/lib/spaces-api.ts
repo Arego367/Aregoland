@@ -822,7 +822,7 @@ export async function postInviteCode(data: {
   code: string;
   sealed: string;
   joinIdentity: import('./spaces-domain').JoinIdentityRequirement;
-}, auth: SpaceOwnerAuth, signed: { signature: string; timestamp: number }): Promise<{ ok: boolean; status: number; code?: string }> {
+}, auth: SpaceOwnerAuth, signed: { signature: string; timestamp: number }): Promise<{ ok: boolean; status: number; code?: string; error?: string }> {
   try {
     const res = await fetch(`${BASE}/invite`, {
       method: 'POST',
@@ -837,7 +837,17 @@ export async function postInviteCode(data: {
         founder_public_key_jwk: auth.publicKeyJwk,
       }),
     });
-    if (!res.ok) return { ok: false, status: res.status };
+    if (!res.ok) {
+      // 1133i: Der Grund der Ablehnung muss beim Aufrufer ankommen. Bei
+      // `qr_only` (Haus unter FSK 16) ist die Antwort kein Fehler, sondern eine
+      // Anweisung: statt des Kurzcodes den Vor-Ort-QR ausstellen.
+      let error: string | undefined;
+      try {
+        const body = (await res.json()) as { error?: unknown };
+        if (typeof body?.error === 'string') error = body.error;
+      } catch { /* Antwort ohne JSON-Körper */ }
+      return { ok: false, status: res.status, error };
+    }
     const json = await res.json();
     return { ok: true, status: res.status, code: typeof json?.code === 'string' ? json.code : undefined };
   } catch {

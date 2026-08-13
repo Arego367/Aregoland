@@ -608,6 +608,43 @@ function generateInviteCode(): string {
 }
 
 /**
+ * 1133i — der Vor-Ort-QR eines Kinder-Hauses.
+ *
+ * In ein Haus, dessen oberste Stufe unter FSK 16 liegt, kommt man nur über einen
+ * QR, den Gründer oder Admin in Person zeigt. Sechs Zeichen kann man vorlesen,
+ * abtippen und in einen Link legen — genau das darf bei einem Haus voller Kinder
+ * unter 16 nicht sein. An seine Stelle tritt ein langes Zufallswort: dasselbe
+ * Alphabet (der Server hebt beim Nachschlagen auf Großschreibung an, und der
+ * Code bleibt der Schlüssel zum Entsiegeln der Namen), aber 26 Zeichen aus 32
+ * ≈ 130 Bit. Abtippen wird niemand.
+ *
+ * Der Riegel selbst steht im Server (`spaceNeedsQrInvite`), nicht hier — diese
+ * Seite entscheidet nur, was sie anbietet.
+ */
+const QR_INVITE_TOKEN_LENGTH = 26;
+function generateQrInviteToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(QR_INVITE_TOKEN_LENGTH));
+  return 'QR' + Array.from(bytes, (b) => INVITE_CODE_CHARSET[b % INVITE_CODE_CHARSET.length]).join('');
+}
+
+/**
+ * 1133i — Braucht dieses Haus den Vor-Ort-QR statt des Kurzcodes?
+ *
+ * Maßgeblich ist die OBERSTE Stufe der Menge: ein Haus `{0,6,12}` ist ein reines
+ * Kinder-Haus, in das seit 1133h ohnehin kein Erwachsener hineinkommt. Steht 16
+ * oder 18 in der Menge, hat das Haus erwachsene Mitglieder und bleibt beim
+ * Kurzcode.
+ *
+ * Das ist nur die Vorab-Vermutung fürs Anzeigen. Kennt dieses Gerät die Menge
+ * noch nicht, steht in `spaceFskLevels` die nach oben offene Ersatzmenge und die
+ * Vermutung fällt auf „normales Haus" — dann korrigiert der Server mit
+ * `qr_only`, und `registerInviteToRegistry` stellt den QR trotzdem aus.
+ */
+function spaceNeedsQrInvite(space: Pick<Space, "fsk" | "fskLevels">): boolean {
+  return Math.max(...spaceFskLevels(space), 0) < 16;
+}
+
+/**
  * 880: Haus-Weck-Rufe (`kind:'space'`, inhaltsfrei) laufen über
  * {@link wakeSpaceMembers} in `space-wake.ts`. Wer geweckt werden darf,
  * entscheidet dort der veröffentlichte Weck-Wunsch des jeweiligen Empfängers:
@@ -877,6 +914,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [customTtlUnit, setCustomTtlUnit] = useState<"hours" | "days">("days");
   const [inviteEncoded, setInviteEncoded] = useState("");
   const [inviteShortCode, setInviteShortCode] = useState("");
+  // 1133i: Ist der ausgestellte Code der Vor-Ort-QR eines Kinder-Hauses? Dann
+  // zeigt das Panel keinen abtippbaren Code, keinen Kopier-Knopf und kein Teilen
+  // — nur das Bild, das der Gründer in Person hinhält. Gesetzt wird das erst
+  // nach der Antwort des Servers, denn er entscheidet die Gestalt.
+  const [inviteQrOnly, setInviteQrOnly] = useState(false);
   const [inviteCodeLoading, setInviteCodeLoading] = useState(false);
   const [inviteCodeCopied, setInviteCodeCopied] = useState(false);
   const [settingsInviteOpen, setSettingsInviteOpen] = useState(false);
@@ -2482,7 +2524,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Registry-basierte Einladung einlösen (Kurzcode → Server-Lookup)
   const redeemInviteCode = useCallback(async (code: string): Promise<boolean> => {
     const clean = code.trim().toUpperCase();
-    if (clean.length < 4 || clean.length > 8) return false;
+    // 1133i: Neben dem Kurzcode kommt jetzt auch der Vor-Ort-Token eines
+    // Kinder-Hauses hier an (`QR` + 26 Zeichen). Die alte Längen-Schranke 4–8
+    // hätte ihn stumm verworfen — der Beitritt wäre am Base64-Weg gelandet und
+    // von dort ins Leere gelaufen.
+    const isQrToken = clean.length === QR_INVITE_TOKEN_LENGTH + 2 && clean.startsWith('QR');
+    if (!isQrToken && (clean.length < 4 || clean.length > 8)) return false;
     try {
       const res = await fetch(`/invite/${encodeURIComponent(clean)}`);
       if (!res.ok) {
@@ -4116,16 +4163,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
       const timestamp = Date.now();
       const signature = await signData(auth.signingKey, inviteCreateCanonical(space.id, identity.deviceId, timestamp));
+      // 1133i: Kinder-Haus → Vor-Ort-QR statt Kurzcode. Weiß dieses Gerät die
+      // Stufen-Menge noch nicht, fängt es beim Kurzcode an und stellt um, sobald
+      // der Server `qr_only` sagt — entschieden wird dort, nicht hier.
+      let qrOnly = spaceNeedsQrInvite(space);
       // Bis zu 5 Versuche bei (sehr seltener) Code-Kollision (Server antwortet 409).
       for (let attempt = 0; attempt < 5; attempt++) {
-        const code = generateInviteCode();
+        const code = qrOnly ? generateQrInviteToken() : generateInviteCode();
         const sealed = await encryptStringWithCode(code, sealedContent);
         const res = await postInviteCode({
           spaceId: space.id,
           role,
           founderId: identity.deviceId,
           expiresAt,
-          singleUse: false,
+          // 1133i: Beim Vor-Ort-QR ist die Einmal-Verwendung Pflicht — der Server
+          // erzwingt sie ohnehin, hier steht sie, damit die Anfrage die Wahrheit sagt.
+          singleUse: qrOnly,
           code,
           sealed,
           // Aufgabe 415: Beitritts-Anforderung am Kurzcode mitführen, damit der
@@ -4133,11 +4186,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           joinIdentity: space.joinIdentityRequirement ?? 'displayName',
         }, auth, { signature, timestamp });
         if (res.status === 409) continue; // Kollision → neuer Code
+        // 1133i: Der Server kennt die Stufe des Hauses sicher, dieses Gerät nur
+        // vielleicht. Sagt er `qr_only`, war die Vermutung oben zu lasch —
+        // einmal umstellen und denselben Weg mit dem langen Token gehen.
+        if (!res.ok && res.error === 'qr_only' && !qrOnly) { qrOnly = true; continue; }
         if (res.ok) {
           const finalCode = res.code ?? code;
           setInviteShortCode(finalCode);
           // QR enthält nur den Kurzcode
           setInviteEncoded(finalCode);
+          setInviteQrOnly(qrOnly);
         }
         break;
       }
@@ -12153,6 +12211,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     }))}
                                   />
                                 </div>
+                                {/* 1133i: Beim Vor-Ort-QR gibt es keine Laufzeit zu wählen — der
+                                    Server deckelt sie auf zwei Minuten. Ein Auswahlfeld, das
+                                    nichts bewirkt, wäre eine Behauptung ins Leere. */}
+                                {!inviteQrOnly && (
                                 <div className="flex-1 space-y-1.5">
                                   <label htmlFor="space-invite-ttl" className="text-[10px] font-medium text-fg-muted px-1 block">{t('spaces.inviteTtl')}</label>
                                   <SelectField
@@ -12174,10 +12236,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     })}
                                   />
                                 </div>
+                                )}
                               </div>
 
                               {/* Custom TTL */}
-                              {inviteTtlId === "custom" && (
+                              {inviteTtlId === "custom" && !inviteQrOnly && (
                                 <div className="flex items-center gap-2">
                                   <NumberField
                                     ariaLabel={t('spaces.customTtlAria')}
@@ -12215,12 +12278,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <QrCodeTile value={stampAregoCode("space", inviteEncoded)} ariaLabel={t('spaces.qrInviteAria')} maxWidthClass="max-w-[220px]" />
                                   <div className="mt-2 flex items-center gap-1.5 text-xs text-fg-muted">
                                     <Clock size={12}  aria-hidden="true" />
-                                    <span>{t('spaces.inviteValidFor', { time: getInviteTtlLabel() })}</span>
+                                    {/* 1133i: Beim Vor-Ort-QR deckelt der Server die Laufzeit
+                                        auf zwei Minuten und erzwingt den einen Scan — die im
+                                        Panel gewählte Frist gilt dort nicht und darf hier auch
+                                        nicht behauptet werden. */}
+                                    <span>{inviteQrOnly ? t('spaces.inviteQrOnlyValid') : t('spaces.inviteValidFor', { time: getInviteTtlLabel() })}</span>
                                   </div>
                                 </div>
                               )}
 
-                              {/* Kurzcode */}
+                              {/* 1133i: Haus unter FSK 16 — statt des Kurzcodes die Erklärung,
+                                  warum es hier nichts zum Abtippen und nichts zum Teilen gibt,
+                                  und der Weg zu einem frischen QR. Kein Timer, der von selbst
+                                  nachlädt: das Signieren kostet bei einem Touch-Konto jedes Mal
+                                  einen Fingerabdruck (siehe registerInviteToRegistry). */}
+                              {inviteQrOnly ? (
+                                <div className="bg-surface border border-line rounded-2xl p-3">
+                                  <div className="flex items-center gap-1.5 mb-2">
+                                    <Hash size={13} className="text-accent"  aria-hidden="true" />
+                                    <span className="text-xs font-semibold text-fg">{t('spaces.inviteQrOnlyTitle')}</span>
+                                  </div>
+                                  <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.inviteQrOnlyHint')}</p>
+                                  {inviteCodeLoading ? (
+                                    <div className="flex justify-center py-2">
+                                      <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
+                                    </div>
+                                  ) : (
+                                    <Button
+                                      onClick={() => regenerateInvite()}
+                                      variant="soft"
+                                      className="w-full mt-2.5 font-bold"
+                                    >
+                                      <RotateCcw size={14}  aria-hidden="true" />
+                                      {t('spaces.inviteQrOnlyRenew')}
+                                    </Button>
+                                  )}
+                                </div>
+                              ) : (
                               <div className="bg-surface border border-line rounded-2xl p-3">
                                 <div className="flex items-center justify-between mb-2">
                                   <div className="flex items-center gap-1.5">
@@ -12251,9 +12345,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <p className="text-[10px] text-fg-muted text-center">Server nicht erreichbar</p>
                                 )}
                               </div>
+                              )}
 
                               {/* Teilen + Deaktivieren */}
                               <div className="flex gap-2">
+                                {/* 1133i: Beim Vor-Ort-QR gibt es kein Teilen. Ein Link oder ein
+                                    kopierter Token ist genau die Weiterreichung, die hier nicht
+                                    sein darf — der QR wird in Person gezeigt, sonst gar nicht. */}
+                                {!inviteQrOnly && (
                                 <Button
                                   onClick={async () => {
                                     if (navigator.share) {
@@ -12269,13 +12368,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <Share2 size={16}  aria-hidden="true" />
                                   {t('common.share')}
                                 </Button>
+                                )}
                                 <Button
                                   onClick={() => { setInviteEncoded(""); setInviteShortCode(""); setSettingsInviteOpen(false); }}
                                   variant="soft"
                                   tone="danger"
+                                  className={inviteQrOnly ? "flex-1 font-bold" : undefined}
                                   aria-label={t('common.cancel')}
                                 >
+                                  {/* 1133i: Ohne den Teilen-Knopf daneben steht dieser hier
+                                      allein in der Reihe — dann trägt er seinen Namen sichtbar
+                                      statt nur als Vorlese-Beschriftung. */}
                                   <X size={14}  aria-hidden="true" />
+                                  {inviteQrOnly && t('common.cancel')}
                                 </Button>
                               </div>
                             </div>

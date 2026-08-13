@@ -5725,6 +5725,50 @@ function generateCode() {
   return Array.from(bytes, (b) => CHARSET[b % CHARSET.length]).join('');
 }
 
+// ── 1133i: der Vor-Ort-QR eines Kinder-Hauses ───────────────────────────────
+//
+// In ein Haus, dessen oberste Stufe unter FSK 16 liegt, kommt man nur über einen
+// QR, den Gründer oder Admin in Person zeigt. Der Kurzcode ist dort abgeschafft:
+// sechs Zeichen kann man vorlesen, abtippen und in einen Link legen — genau die
+// freie Weiterreichung, die bei einem Haus voller Kinder unter 16 nicht sein darf
+// (R1). An seine Stelle tritt ein langes Zufallswort, das kein Mensch abtippt.
+//
+// Dasselbe Alphabet wie der Kurzcode (ohne 0/1/I/O), damit das `.toUpperCase()`
+// der Nachschlage-Route es unverändert lässt und der Client denselben Weg zum
+// Versiegeln der Namen gehen kann (366u — der Code IST der geteilte Geheimwert).
+// 26 Zeichen aus 32 ≈ 130 Bit: nicht erratbar, nicht aufzählbar.
+const QR_INVITE_TOKEN_RE = /^QR[A-Z2-9]{26}$/;
+
+// Wie lange ein gezeigter QR gilt. Zwei Minuten sind für „ich halte dir mein
+// Handy hin" reichlich und machen ein weitergereichtes Bild wertlos: bis es beim
+// Empfänger ist, ist der Token tot. Zusammen mit der erzwungenen Einmal-
+// Verwendung bleibt vom Bearer-Ticket nichts übrig — der erste Scan verbraucht
+// ihn, jeder spätere läuft ins Leere. Der Gründer steht daneben und zeigt bei
+// Bedarf einen neuen; die App holt ihn sich von selbst nach, solange das Blatt
+// offen ist.
+const QR_INVITE_TTL_MS = 2 * 60 * 1000;
+
+/**
+ * Ist dieses Haus ein Kinder-Haus im Sinne von 1133i — also eines, in das nur
+ * Kinder unter 16 überhaupt hineinkommen?
+ *
+ * Maßgeblich ist die OBERSTE Stufe der Menge, nicht die unterste. Ein Haus
+ * `{0,6,12}` ist ein reines Kinder-Haus: seit 1133h sperrt die Menge nach oben,
+ * ein Erwachsener findet es nicht und kommt nicht durch die Tür. Ein Haus, in
+ * dessen Menge 16 oder 18 steht, hat erwachsene Mitglieder und bleibt ein
+ * normales Haus mit Kurzcode.
+ *
+ * Die Stufe kommt aus `spaceBaseFskLevels` — Hand-Freigabe oder Gründer-Stufe
+ * (1133g). Beide hängen am Haus selbst, nicht an einem Verzeichnis-Eintrag; die
+ * Regel greift darum auch für ein Haus, das gar nicht veröffentlicht ist. Ohne
+ * jede Quelle steht dort `[18]`, also der unveränderte Normalfall.
+ *
+ * Leere Menge → 0 → QR-Pflicht. Bei kaputter Angabe gilt der strengere Weg (S10).
+ */
+function spaceNeedsQrInvite(spaceId) {
+  return Math.max(...spaceBaseFskLevels(spaceId), 0) < 16;
+}
+
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -14296,6 +14340,16 @@ const server = createServer(async (req, res) => {
       // (Admins schicken hier ihre EIGENE Geräte-ID als `founderId`) — dieselbe
       // Stufe für dasselbe Risiko.
       if (denyIfFskTooLow(res, founderId, 'space:create')) return;
+      // 1133i: Haus unter FSK 16 → nur der Vor-Ort-QR. Ein Kurzcode wird hier gar
+      // nicht erst ausgestellt; wer einen schickt, bekommt `qr_only` zurück und
+      // die App zeigt stattdessen den QR. Der Riegel steht am Server, nicht in
+      // der Oberfläche: eine ältere App kann ihn nicht umgehen.
+      const inviteQrOnly = spaceNeedsQrInvite(spaceId);
+      if (inviteQrOnly && !QR_INVITE_TOKEN_RE.test(typeof clientCode === 'string' ? clientCode : '')) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'qr_only' }));
+        return;
+      }
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:sc1:`) — Haus-/Gründer-
       // Name aus dem Code abgeleitet verschlüsselt, der Server sieht nur Ciphertext.
       const inviteSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
@@ -14306,7 +14360,11 @@ const server = createServer(async (req, res) => {
       // kennen, bevor er registriert). Gültig geformten Client-Code akzeptieren,
       // sofern er nicht mit einem noch gültigen Code kollidiert (409 → neuer Code).
       // Ohne Client-Code: alter Weg (Server vergibt) für Rückwärts-Kompatibilität.
-      let code = typeof clientCode === 'string' && /^[A-Z2-9]{6}$/.test(clientCode) ? clientCode : null;
+      // 1133i: neben dem Kurzcode ist jetzt auch das lange QR-Wort eine gültige
+      // Client-Gestalt. Ohne diesen Zweig ersetzte der Server es stillschweigend
+      // durch einen selbst gewürfelten Kurzcode — und die vom Client daraus
+      // abgeleitete Versiegelung der Namen ließe sich nie wieder öffnen.
+      let code = typeof clientCode === 'string' && (/^[A-Z2-9]{6}$/.test(clientCode) || QR_INVITE_TOKEN_RE.test(clientCode)) ? clientCode : null;
       if (code) {
         try {
           const dupe = db.exec(`SELECT 1 FROM invite_registry WHERE short_code = ?`, [code]);
@@ -14320,10 +14378,22 @@ const server = createServer(async (req, res) => {
         code = generateCode();
       }
       const now = new Date().toISOString();
+      // 1133i: Beim Vor-Ort-QR sind Einmal-Verwendung und kurze Laufzeit nicht
+      // wählbar — sie sind der Grund, warum ein weitergereichtes Bild niemanden
+      // hineinbringt. Eine vom Aussteller gewünschte KÜRZERE Frist gilt weiter;
+      // nach oben deckelt der Server. Bei allen anderen Häusern bleibt alles wie
+      // es war (Laufzeit-Wahl im Panel, „unbegrenzt" → NULL).
+      const inviteExpiresAt = inviteQrOnly
+        ? (() => {
+            const deckel = new Date(Date.now() + QR_INVITE_TTL_MS).toISOString();
+            return expiresAt && expiresAt < deckel ? expiresAt : deckel;
+          })()
+        : (expiresAt ?? null);
+      const inviteSingleUse = inviteQrOnly || singleUse ? 1 : 0;
       db.run(
         `INSERT INTO invite_registry (short_code, space_id, space_name, role, founder_id, founder_name, created_at, last_heartbeat, expires_at, single_use, sealed, join_identity)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [code, spaceId, spaceName ?? '', role ?? 'member', founderId, founderName ?? '', now, now, expiresAt ?? null, singleUse ? 1 : 0, inviteSealed, inviteJoinIdentity]
+        [code, spaceId, spaceName ?? '', role ?? 'member', founderId, founderName ?? '', now, now, inviteExpiresAt, inviteSingleUse, inviteSealed, inviteJoinIdentity]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, code }));
@@ -14351,6 +14421,20 @@ const server = createServer(async (req, res) => {
         return;
       }
       const r = rows[0].values[0];
+      // 1133i: Der Riegel gilt für den ganzen Bestand, nicht nur fürs Ausstellen.
+      // Wird ein Haus erst nachträglich zum Kinder-Haus (Hand-Freigabe kommt
+      // später dazu), lägen sonst noch abtippbare Kurzcodes von vorher herum und
+      // die Regel wäre vom ersten Tag an löchrig. Beim Nachschlagen entscheidet
+      // darum die Stufe von JETZT: für ein Haus unter FSK 16 öffnet nur das lange
+      // QR-Wort. Die Antwort ist dieselbe wie bei einem unbekannten Code — wer
+      // fragt, erfährt nicht einmal, dass es das Haus gibt (S10). Und weil hier
+      // vor dem Einmal-Verbrauch abgebogen wird, macht so ein Versuch auch keinen
+      // gültigen Token kaputt.
+      if (spaceNeedsQrInvite(r[0]) && !QR_INVITE_TOKEN_RE.test(code)) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
       // 366u: den verschlüsselten Namens-Blob mitgeben, falls vorhanden — der
       // Einlöser leitet den Schlüssel aus dem Code ab und entsiegelt Haus-/
       // Gründer-Name (Server-Klartext-Felder sind bei neuen Codes leer).
