@@ -84,6 +84,20 @@
 # Codes, Einladungen, Kopplungs-Anfragen, Antwort-Schlüssel — gehört unabhängig
 # von seiner Frist hinaus. Wer eine neue Tabelle dieser Art anlegt, trägt sie
 # hier ein, ohne erst auf eine Frist zu schauen.
+#
+# ABER: „hat mit Zugang zu tun" ist kein Kriterium. Der Maßstab dahinter ist
+# **die Sicherung darf keine Entscheidung eines Menschen rückgängig machen** —
+# und der wirkt in BEIDE Richtungen:
+#   * Was jemand geöffnet und dann zugemacht hat, darf nicht zurückkommen.
+#     Das ist Frage 2, und es heißt: RAUS aus der Sicherung.
+#   * Was jemand gesperrt hat, darf nicht verschwinden. Dieselbe Regel, andere
+#     Richtung, und es heißt: DRIN BLEIBEN. `device_revocation` und die
+#     Bann-Listen (`aregoland_contact_bans`, `aregoland_soft_blocks`,
+#     `aregoland_space_bans`) gehören darum ausdrücklich hinein — fehlten sie
+#     nach einer Wiederherstellung, wäre ein widerrufenes Gerät wieder gültig
+#     und ein Bann aufgehoben. Derselbe Schaden, nur mit umgekehrtem Vorzeichen.
+# Die Frage bei einer neuen Tabelle ist also nicht, ob sie mit Zugang zu tun
+# hat, sondern auf welcher Seite die Entscheidung stand.
 # Herausgelöscht wird nur in der KOPIE, nie am Original, und mit `VACUUM`
 # hinterher: ein blosses DELETE lässt die Bytes als freie Seiten in der Datei
 # stehen, sie wären in der Sicherung weiterhin lesbar.
