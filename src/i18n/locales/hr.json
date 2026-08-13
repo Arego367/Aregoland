@@ -4343,7 +4343,7 @@
       },
       {
         "q": "Koliko se dugo čuvaju podaci na poslužitelju?",
-        "a": "Aregolandovo je načelo «što manje, što kraće». Kategorije: profil Aregoland → do brisanja. Predmemorija profila (pretraživanje imenika) → 3 dana. Push tokeni → 90 dana nakon zadnjeg heartbeata. Pozivnice (QR kodovi) → 3 dana. Dnevnik nadzora skrbnika → 90 dana (GDPR čl. 15). «Nadgrobni spomenik» izbrisanih ID-ova → 30 dana. Izvanmrežne poruke → na poslužitelju se uopće ne pohranjuju (bez store-and-forward; čekaju lokalno kod pošiljatelja). Nginx zapisnici pristupa → uopće se ne zapisuju (web poslužitelj ne bilježi pristupe). Bez analitike, bez piksela za praćenje."
+        "a": "Aregolandovo je načelo «što manje, što kraće». Kategorije: profil Aregoland → do brisanja. Predmemorija profila (pretraživanje imenika) → 3 dana. Push tokeni → 90 dana nakon zadnjeg heartbeata. Dnevnik nadzora skrbnika → 90 dana (GDPR čl. 15). «Nadgrobni spomenik» izbrisanih ID-ova → 30 dana. Izvanmrežne poruke → na poslužitelju se uopće ne pohranjuju (bez store-and-forward; čekaju lokalno kod pošiljatelja). Nginx zapisnici pristupa → uopće se ne zapisuju (web poslužitelj ne bilježi pristupe). Bez analitike, bez piksela za praćenje."
       },
       {
         "q": "Što se događa kod gubitka uređaja bez EUDI?",

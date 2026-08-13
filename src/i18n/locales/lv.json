@@ -4349,7 +4349,7 @@
       },
       {
         "q": "Cik ilgi tiek glabāti servera dati?",
-        "a": "Aregoland princips ir „cik vien iespējams maz, cik vien iespējams īsu laiku\". Kategorijas: Aregoland profils → līdz dzēšanai. Profila kešatmiņa (kataloga meklēšana) → 3 dienas. Push tokeni → 90 dienas pēc pēdējā heartbeat signāla. Ielūgumi (QR kodi) → 3 dienas. Aizbildņa audita žurnāls → 90 dienas (VDAR 15. pants). Dzēsto ID „kapakmens\" → 30 dienas. Bezsaistes ziņas → serverī vispār netiek glabātas (nav store-and-forward; tās gaida lokāli pie sūtītāja). Nginx piekļuves žurnāli → netiek rakstīti nemaz (tīmekļa serveris nereģistrē piekļuves). Nav analītikas, nav izsekošanas pikseļa."
+        "a": "Aregoland princips ir „cik vien iespējams maz, cik vien iespējams īsu laiku\". Kategorijas: Aregoland profils → līdz dzēšanai. Profila kešatmiņa (kataloga meklēšana) → 3 dienas. Push tokeni → 90 dienas pēc pēdējā heartbeat signāla. Aizbildņa audita žurnāls → 90 dienas (VDAR 15. pants). Dzēsto ID „kapakmens\" → 30 dienas. Bezsaistes ziņas → serverī vispār netiek glabātas (nav store-and-forward; tās gaida lokāli pie sūtītāja). Nginx piekļuves žurnāli → netiek rakstīti nemaz (tīmekļa serveris nereģistrē piekļuves). Nav analītikas, nav izsekošanas pikseļa."
       },
       {
         "q": "Kas notiek, ja pazaudēju ierīci bez EUDI?",

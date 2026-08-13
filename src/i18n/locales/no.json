@@ -4343,7 +4343,7 @@
       },
       {
         "q": "Hvor lenge oppbevares serverdata?",
-        "a": "Aregolands prinsipp er «så lite som mulig, så kort som mulig». Kategorier: Aregoland-profil → til sletting. Profil-cache (katalogsøk) → 3 dager. Push-tokener → 90 dager etter siste heartbeat. Invitasjoner (QR-koder) → 3 dager. Vergens revisjonslogg → 90 dager (GDPR art. 15). «Gravstein» for slettede ID-er → 30 dager. Offline-meldinger → lagres ikke på serveren i det hele tatt (ingen store-and-forward; de venter lokalt hos avsenderen). Nginx-tilgangslogger → skrives ikke i det hele tatt (webserveren logger ikke tilganger). Ingen analyse, ingen sporingspiksel."
+        "a": "Aregolands prinsipp er «så lite som mulig, så kort som mulig». Kategorier: Aregoland-profil → til sletting. Profil-cache (katalogsøk) → 3 dager. Push-tokener → 90 dager etter siste heartbeat. Vergens revisjonslogg → 90 dager (GDPR art. 15). «Gravstein» for slettede ID-er → 30 dager. Offline-meldinger → lagres ikke på serveren i det hele tatt (ingen store-and-forward; de venter lokalt hos avsenderen). Nginx-tilgangslogger → skrives ikke i det hele tatt (webserveren logger ikke tilganger). Ingen analyse, ingen sporingspiksel."
       },
       {
         "q": "Hva skjer ved tap av enhet uten EUDI?",

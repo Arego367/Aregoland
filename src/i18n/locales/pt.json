@@ -4359,7 +4359,7 @@
       },
       {
         "q": "Durante quanto tempo são conservados os dados no servidor?",
-        "a": "O princípio do Aregoland é «o menos possível, o mais breve possível». Categorias: perfil Aregoland → até à eliminação. Cache de perfil (pesquisa no diretório) → 3 dias. Tokens push → 90 dias após o último heartbeat. Convites (códigos QR) → 3 dias. Registo de auditoria do tutor → 90 dias (RGPD art. 15.º). «Lápide» de IDs eliminados → 30 dias. Mensagens offline → não são de todo guardadas do lado do servidor (sem store-and-forward; aguardam localmente no remetente). Registos de acesso Nginx → não são escritos de todo (o servidor web não regista os acessos). Sem análises, sem pixel de rastreio."
+        "a": "O princípio do Aregoland é «o menos possível, o mais breve possível». Categorias: perfil Aregoland → até à eliminação. Cache de perfil (pesquisa no diretório) → 3 dias. Tokens push → 90 dias após o último heartbeat. Registo de auditoria do tutor → 90 dias (RGPD art. 15.º). «Lápide» de IDs eliminados → 30 dias. Mensagens offline → não são de todo guardadas do lado do servidor (sem store-and-forward; aguardam localmente no remetente). Registos de acesso Nginx → não são escritos de todo (o servidor web não regista os acessos). Sem análises, sem pixel de rastreio."
       },
       {
         "q": "O que acontece em caso de perda do dispositivo sem EUDI?",

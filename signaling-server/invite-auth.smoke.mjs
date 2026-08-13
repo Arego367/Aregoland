@@ -36,6 +36,9 @@
 //   D3. DELETE durch den Aussteller → 200, Code ist weg (GET → 404).
 //   D4. DELETE eines unbekannten Codes → 404.
 //   D5. DELETE ganz ohne Body → 400 statt hängender Verbindung.
+//   R1-R5. Nachweis vor Stufe: über ALLE Stufen (18/16/12/6/unbekannt) hinweg
+//          dieselbe Antwort auf einen unsignierten Aufruf — sonst wäre der
+//          Endpunkt wieder ein Alters-Orakel über Dritte.
 //   P1. Ein Code aus der Zeit VOR dem Umbau bleibt einlösbar (GET ohne Signatur).
 //   P2. Bleibt der Heartbeat aus (alte Hülle), schläft der Code nach 3 Tagen ein.
 //   P3+P4. Der erste gültige Heartbeat WECKT ihn wieder, solange die Zeile steht
@@ -66,6 +69,21 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 const founderIdent = await makeIdentity();
 const strangerIdent = await makeIdentity();
 
+// 1150: Konten UNTER der geforderten Stufe. Sie prüfen nichts an den Codes —
+// sie sichern die REIHENFOLGE (Block R). Ohne sie bemerkt dieser Test nicht,
+// wenn jemand `denyIfFskTooLow` vor den Nachweis-Block zieht: für ein Konto
+// über der Schwelle lässt der Riegel an jeder Position durch, die Antwort
+// bleibt 401, und alles hier wäre weiter grün — während der Endpunkt wieder
+// jedem Fremden die Stufe eines Dritten verrät. Gemessen in 1150k.
+//
+// Mehrere Stufen, und die tiefen sind Absicht: die Schwelle für `space:create`
+// war 18 und sinkt auf 12. Eine 16er-Identität läge dann darüber und die
+// Prüfung wäre still wirkungslos — 6 und „gar keine Zeile" tragen in beiden
+// Welten.
+const gradedIdents = [];
+for (const stufe of [16, 12, 6]) gradedIdents.push({ stufe, ident: await makeIdentity() });
+const unknownIdent = await makeIdentity(); // nie angemeldet → gar keine Stufe
+
 const SPACE_A = 'space-invite-auth-a';
 const SPACE_B = 'space-invite-auth-b';
 
@@ -76,7 +94,10 @@ function startServer() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founderIdent.id]: 18, [strangerIdent.id]: 18 }),
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({
+        [founderIdent.id]: 18, [strangerIdent.id]: 18,
+        ...Object.fromEntries(gradedIdents.map((g) => [g.ident.id, g.stufe])),
+      }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -131,6 +152,7 @@ async function getInviteStatus(code) {
 let child = startServer();
 let founderSocket = null;
 let strangerSocket = null;
+const gradedSockets = [];
 let failed = false;
 try {
   await waitForReady();
@@ -140,6 +162,10 @@ try {
   // läse der Alters-Riegel eine 0 und jede Antwort wäre 403 statt der geprüften.
   founderSocket = await online(TEST_PORT, founderIdent);
   strangerSocket = await online(TEST_PORT, strangerIdent);
+  // Auch die gestuften Konten müssen sich einmal anmelden, sonst läse der
+  // Riegel für sie eine 0 statt ihrer Stufe — die Vertauschung wäre dann für
+  // alle gleich sichtbar und Block R träfe nicht mehr den echten Unterschied.
+  for (const g of gradedIdents) gradedSockets.push(await online(TEST_PORT, g.ident));
 
   // ── (C) POST /invite ──────────────────────────────────────────────────────
   console.log('\nC — POST /invite');
@@ -228,6 +254,47 @@ try {
   assertEq(d5.status, 400, 'D5 DELETE ohne Body → 400 (kein Hänger)');
   assertEq(await getInviteStatus('GGGGGG'), 200, 'D5 Code lebt weiter');
 
+  // ── (R) Reihenfolge: Nachweis VOR Stufe — kein Alters-Orakel ──────────────
+  //
+  // `denyIfFskTooLow` steht in allen drei Endpunkten NACH dem Nachweis-Block.
+  // Diese Reihenfolge ist kein Stil, sie ist der Riegel selbst: käme die Stufe
+  // zuerst, unterschiede der Endpunkt seine Antwort wieder danach, ob das
+  // GENANNTE (fremde) Konto die Stufe hat — 200/403 statt einheitlich 401. Das
+  // war der schärfste der vier Funde aus 1150c: ein Alters-Orakel über beliebige
+  // Dritte, ohne Anmeldung, ohne Nebenwirkung, beliebig oft abfragbar. Es hing
+  // an nichts als der Position zweier Zeilen, und `denyIfFskTooLow(founderId,
+  // 'space:create')` wird angefasst, sooft sich die Schwelle ändert.
+  //
+  // Geprüft wird darum die EIGENSCHAFT, nicht ein Einzelfall: über alle Stufen
+  // hinweg muss die Antwort dieselbe sein — gleicher Status UND gleicher Grund.
+  // Solange das gilt, ist aus der Antwort über einen Fremden nichts ablesbar,
+  // egal wie die Fehlercodes später einmal heißen.
+  console.log('\nR — Reihenfolge (Nachweis vor Stufe)');
+
+  const stufenProben = [
+    ['FSK 18 (über der Schwelle)', founderIdent.id],
+    ...gradedIdents.map((g) => [`FSK ${g.stufe}`, g.ident.id]),
+    ['unbekannt (keine Zeile)', unknownIdent.id],
+  ];
+  const antwortenCreate = new Set();
+  const antwortenHeartbeat = new Set();
+  for (const [label, id] of stufenProben) {
+    const c = await postInvite({ spaceId: SPACE_A, founderId: id, role: 'guest', code: 'RRRRRR' });
+    const cAntwort = `${c.status}/${c.json?.error}`;
+    antwortenCreate.add(cAntwort);
+    assertEq(cAntwort, '401/signature_required', `R1 POST /invite unsigniert, ${label}`);
+
+    const h = await postHeartbeat({ founderId: id });
+    const hAntwort = `${h.status}/${h.json?.error}`;
+    antwortenHeartbeat.add(hAntwort);
+    assertEq(hAntwort, '401/signature_required', `R2 heartbeat unsigniert, ${label}`);
+  }
+  // Der eigentliche Satz: EINE Antwort für alle Stufen. Zöge jemand den
+  // Alters-Riegel nach vorn, stünden hier zwei verschiedene drin.
+  assertEq(antwortenCreate.size, 1, 'R3 POST /invite: alle Stufen bekommen dieselbe Antwort');
+  assertEq(antwortenHeartbeat.size, 1, 'R4 heartbeat: alle Stufen bekommen dieselbe Antwort');
+  assertEq(await getInviteStatus('RRRRRR'), 404, 'R5 nichts geschrieben');
+
   // ── (P) Bestand — der Umbau lässt nichts zurück (P5) ──────────────────────
   //
   // Zwei Sorten Nutzer erben diesen Umbau, ohne etwas dafür getan zu haben:
@@ -285,6 +352,7 @@ try {
   for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
 } finally {
   try { founderSocket?.close(); } catch {}
+  for (const s of gradedSockets) { try { s?.close(); } catch {} }
   try { strangerSocket?.close(); } catch {}
   await stopServer(child);
   for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {

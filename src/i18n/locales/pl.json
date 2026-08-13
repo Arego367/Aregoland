@@ -4343,7 +4343,7 @@
       },
       {
         "q": "Jak długo przechowywane są dane na serwerze?",
-        "a": "Zasada Aregolandu to «jak najmniej, jak najkrócej». Kategorie: profil Aregoland → do usunięcia. Pamięć podręczna profilu (wyszukiwanie w katalogu) → 3 dni. Tokeny push → 90 dni po ostatnim heartbeacie. Zaproszenia (kody QR) → 3 dni. Dziennik audytu opiekuna → 90 dni (GDPR art. 15). «Nagrobek» usuniętych ID → 30 dni. Wiadomości offline → w ogóle nie są przechowywane na serwerze (brak store-and-forward; czekają lokalnie u nadawcy). Dzienniki dostępu Nginx → w ogóle nie są zapisywane (serwer WWW nie rejestruje dostępów). Brak analityki, brak piksela śledzącego."
+        "a": "Zasada Aregolandu to «jak najmniej, jak najkrócej». Kategorie: profil Aregoland → do usunięcia. Pamięć podręczna profilu (wyszukiwanie w katalogu) → 3 dni. Tokeny push → 90 dni po ostatnim heartbeacie. Dziennik audytu opiekuna → 90 dni (GDPR art. 15). «Nagrobek» usuniętych ID → 30 dni. Wiadomości offline → w ogóle nie są przechowywane na serwerze (brak store-and-forward; czekają lokalnie u nadawcy). Dzienniki dostępu Nginx → w ogóle nie są zapisywane (serwer WWW nie rejestruje dostępów). Brak analityki, brak piksela śledzącego."
       },
       {
         "q": "Co dzieje się przy utracie urządzenia bez EUDI?",

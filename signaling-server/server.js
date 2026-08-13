@@ -4912,10 +4912,45 @@ export function runMaintenanceTick() {
   if (inactiveSpaces > 0) bumpLifetimeCounter('spaces_deleted', inactiveSpaces);
   const directoryCutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM user_directory WHERE updated_at < ?`, [directoryCutoff]);
-  // Invite-Registry: Heartbeat älter als 3 Tage + abgelaufene Codes
-  db.run(`DELETE FROM invite_registry WHERE last_heartbeat < ?`, [directoryCutoff]);
+  // ── Invite-Registry: gelöscht wird am Ablauf des CODES, nicht am Schweigen
+  // des Ausstellers (1150) ────────────────────────────────────────────────────
+  //
+  // Vorher stand hier zusätzlich `DELETE … WHERE last_heartbeat < directoryCutoff`
+  // — dieselben 3 Tage wie beim Ausblenden. Solange der Heartbeat ungeprüft
+  // durchging, war das folgenlos; seit er einen Eigentümer-Nachweis verlangt
+  // (1137), trifft es echte Nutzer: eine Hülle, die ihr OTA-Bundle noch nicht
+  // gezogen hat, bekommt 401 und schweigt. Nach drei Tagen war der Code damit
+  // nicht nur unsichtbar, sondern weg — und verteilte QR-Codes und Teilen-Links
+  // liefen für immer ins Leere, ohne dass der Aussteller etwas davon merkte
+  // (das Panel holt beim Öffnen einfach einen neuen Code). Die App kann sie auch
+  // nicht neu anmelden: sie weiß nach einem Neustart nicht mehr, welche Codes
+  // sie ausgestellt hat.
+  //
+  // Das Ausblenden nach 3 Tagen bleibt unverändert — es steckt in der
+  // Nachschlage-Abfrage von `GET /invite/:code` und ist der Riegel aus 1130a:
+  // Aussteller schweigt → Code findet niemand mehr. Weggeräumt wird die Zeile
+  // erst, wenn der Code ohnehin abgelaufen wäre. Zwischen „unsichtbar" und „weg"
+  // liegt damit genau die Laufzeit, die der Aussteller selbst gewählt hat, und
+  // keine Minute mehr (R6 misst an der Notwendigkeit, nicht an einer Zahl).
+  //
+  // Die stehenbleibende Zeile ist zugleich der Schutz gegen eine Übernahme:
+  // solange sie da ist, ist der Kurzcode belegt und ein Fremder bekommt beim
+  // Anlegen 409. Wäre sie weg, könnte er denselben Code für SEIN Haus
+  // registrieren — der schon verteilte QR-Code zeigte danach dorthin. Gemessen
+  // in 1150g; das ist der Grund, warum der Bestand hier liegt und nicht auf dem
+  // Gerät (dort wäre er in der Lücke übernehmbar).
   const now = new Date().toISOString();
   db.run(`DELETE FROM invite_registry WHERE expires_at IS NOT NULL AND expires_at < ?`, [now]);
+  // Codes ohne Ablaufdatum: der Client schickt `expiresAt = null`, sobald die
+  // gewählte Laufzeit 1 Jahr erreicht („unbegrenzt" im Panel, SpacesScreen).
+  // Ohne Deckel bliebe die Zeile ewig. 1 Jahr ab Ausstellung — dieselbe Frist,
+  // nach der ein ruhendes Konto MIT EUDI-Hash gelöscht wird (runAutoCleanup1137c);
+  // länger als ein schlafendes Konto lebt kein Einladungscode.
+  const inviteNoExpiryCutoff = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
+  db.run(
+    `DELETE FROM invite_registry WHERE expires_at IS NULL AND created_at IS NOT NULL AND created_at <> '' AND created_at < ?`,
+    [inviteNoExpiryCutoff]
+  );
   // FSK (366ad): KEIN Löschen abgelaufener Freigaben mehr im Tick. Die
   // Rückstufung auf FSK 18 nach 30 Tagen ohne Lebenszeichen rechnet GET
   // /fsk/status live aus. Würden wir die Zeile hier löschen, legte
@@ -14434,6 +14469,14 @@ const server = createServer(async (req, res) => {
       // Leben. Bleibt der Heartbeat aus, fällt der Code nach 3 Tagen aus der
       // Nachschlage-Abfrage (`GET /invite/:code`). Der Zugang endet damit von
       // selbst, ohne dass irgendwo etwas gelöscht werden muss.
+      //
+      // 1150: Das Ausbleiben blendet aus, es vernichtet nicht. Die Zeile bleibt
+      // bis zum Ablauf des Codes stehen (runMaintenanceTick), und weil dieser
+      // Aufruf `last_heartbeat` für ALLE Codes des Ausstellers auf einmal setzt,
+      // holt der erste Heartbeat nach einer Pause den ganzen Satz zurück — wer
+      // zwei Wochen weg war, dessen verteilte QR-Codes wirken wieder. Für den
+      // Riegel oben ändert das nichts: wer die Stufe nicht hat, kommt hier gar
+      // nicht durch, seine Codes bleiben unsichtbar und laufen aus.
       if (denyIfFskTooLow(res, founderId, 'space:create')) return;
       const now = new Date().toISOString();
       db.run(`UPDATE invite_registry SET last_heartbeat = ? WHERE founder_id = ?`, [now, founderId]);

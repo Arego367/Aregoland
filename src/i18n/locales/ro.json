@@ -5043,7 +5043,7 @@
       },
       {
         "q": "Cât timp sunt păstrate datele de pe server?",
-        "a": "Principiul Aregoland este «cât mai puțin posibil, cât mai scurt posibil». Categorii: profil Aregoland → până la ștergere. Cache de profil (căutare în director) → 3 zile. Tokenuri push → 90 de zile după ultimul heartbeat. Invitații (coduri QR) → 3 zile. Jurnal de audit al tutorelui → 90 de zile (GDPR art. 15). «Piatra funerară» a ID-urilor șterse → 30 de zile. Mesaje offline → nu sunt stocate deloc pe server (fără store-and-forward; așteaptă local la expeditor). Jurnale de acces Nginx → nu sunt scrise deloc (serverul web nu înregistrează accesările). Fără analytics, fără pixel de urmărire."
+        "a": "Principiul Aregoland este «cât mai puțin posibil, cât mai scurt posibil». Categorii: profil Aregoland → până la ștergere. Cache de profil (căutare în director) → 3 zile. Tokenuri push → 90 de zile după ultimul heartbeat. Jurnal de audit al tutorelui → 90 de zile (GDPR art. 15). «Piatra funerară» a ID-urilor șterse → 30 de zile. Mesaje offline → nu sunt stocate deloc pe server (fără store-and-forward; așteaptă local la expeditor). Jurnale de acces Nginx → nu sunt scrise deloc (serverul web nu înregistrează accesările). Fără analytics, fără pixel de urmărire."
       },
       {
         "q": "Ce se întâmplă la pierderea dispozitivului fără EUDI?",

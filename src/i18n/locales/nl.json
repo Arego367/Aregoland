@@ -4343,7 +4343,7 @@
       },
       {
         "q": "Hoe lang worden servergegevens bewaard?",
-        "a": "Het principe van Aregoland is «zo weinig mogelijk, zo kort mogelijk». Categorieën: Aregoland-profiel → tot verwijdering. Profiel-cache (directory-zoekopdracht) → 3 dagen. Push-tokens → 90 dagen na laatste heartbeat. Uitnodigingen (QR-codes) → 3 dagen. Audit-log van de voogd → 90 dagen (AVG art. 15). «Grafsteen» van verwijderde ID's → 30 dagen. Offline-berichten → worden helemaal niet op de server opgeslagen (geen store-and-forward; ze wachten lokaal bij de afzender). Nginx-toegangslogs → worden helemaal niet geschreven (de webserver logt toegang niet). Geen analytics, geen tracking-pixel."
+        "a": "Het principe van Aregoland is «zo weinig mogelijk, zo kort mogelijk». Categorieën: Aregoland-profiel → tot verwijdering. Profiel-cache (directory-zoekopdracht) → 3 dagen. Push-tokens → 90 dagen na laatste heartbeat. Audit-log van de voogd → 90 dagen (AVG art. 15). «Grafsteen» van verwijderde ID's → 30 dagen. Offline-berichten → worden helemaal niet op de server opgeslagen (geen store-and-forward; ze wachten lokaal bij de afzender). Nginx-toegangslogs → worden helemaal niet geschreven (de webserver logt toegang niet). Geen analytics, geen tracking-pixel."
       },
       {
         "q": "Wat gebeurt er bij verlies van het apparaat zonder EUDI?",

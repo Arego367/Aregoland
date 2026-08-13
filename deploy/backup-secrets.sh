@@ -94,7 +94,16 @@ WARN_ALTER_TAGE="${AREGOLAND_BACKUP_WARN_TAGE:-2}"
 # Kopf, dass für alles Verbleibende die Sicherungsdauer nicht ins Gewicht fällt.
 # Wer eine Frist im Server verkürzt, gehört hier gegengeprüft.
 #   user_directory             3 Tage ohne Aktualisierung
-#   invite_registry            3 Tage ohne Lebenszeichen
+#   invite_registry            bis zum Ablauf des Codes, ohne Ablaufdatum 1 Jahr
+#                              — steht als EINZIGE aus einem anderen Grund hier
+#                              (1150): seine Frist war 3 Tage und ist es nicht
+#                              mehr, das Kriterium oben trifft also nicht mehr
+#                              zu. Drin bleibt die Tabelle trotzdem, weil sie
+#                              reine Betriebsdaten hält — ein wiederhergestellter
+#                              Server hat kein Haus mehr, das den Code einlösen
+#                              könnte, und die Aussteller stellen neue aus.
+#                              Wer das anders sieht, nimmt sie raus; dann reisen
+#                              Einladungscodes bis zu 1 Jahr in der Sicherung mit.
 #   pairing_codes              5 Minuten
 #   codes                      5 Minuten (lebt nur im Arbeitsspeicher, hier zur Sicherheit)
 #   reminder_schedule          Reste 24 Stunden nach dem Termin

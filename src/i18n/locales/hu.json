@@ -4359,7 +4359,7 @@
       },
       {
         "q": "Meddig őrzik meg a szerveradatokat?",
-        "a": "Az Aregoland szűrője: „a lehető legkevesebbet, a lehető legrövidebb ideig”. Kategóriák: Aregoland-profil → a törlésig. Profil-gyorsítótár (címtárkeresés) → 3 nap. Push-tokenek → 90 nap az utolsó életjel után. Meghívók (QR-kódok) → 3 nap. Gondviselői audit-napló → 90 nap (GDPR 15. cikk). A törölt ID-k „sírköve” → 30 nap. Offline üzenetek → szerveroldalon egyáltalán nem tárolódnak (nincs store-and-forward; helyben, a feladónál várakoznak). Nginx hozzáférési naplók → egyáltalán nem készülnek (a webszerver nem naplózza a hozzáféréseket). Nincs analitika, nincs követőpixel."
+        "a": "Az Aregoland szűrője: „a lehető legkevesebbet, a lehető legrövidebb ideig”. Kategóriák: Aregoland-profil → a törlésig. Profil-gyorsítótár (címtárkeresés) → 3 nap. Push-tokenek → 90 nap az utolsó életjel után. Gondviselői audit-napló → 90 nap (GDPR 15. cikk). A törölt ID-k „sírköve” → 30 nap. Offline üzenetek → szerveroldalon egyáltalán nem tárolódnak (nincs store-and-forward; helyben, a feladónál várakoznak). Nginx hozzáférési naplók → egyáltalán nem készülnek (a webszerver nem naplózza a hozzáféréseket). Nincs analitika, nincs követőpixel."
       },
       {
         "q": "Mi történik EUDI nélkül, ha elveszik az eszköz?",

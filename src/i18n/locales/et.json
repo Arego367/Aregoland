@@ -4351,7 +4351,7 @@
       },
       {
         "q": "Kui kaua serveriandmeid säilitatakse?",
-        "a": "Aregolandi põhimõte on „võimalikult vähe, võimalikult lühikest aega“. Kategooriad: Aregolandi profiil → kuni kustutamiseni. Profiili vahemälu (kataloogiotsing) → 3 päeva. Push-tokenid → 90 päeva pärast viimast heartbeat'i. Kutsed (QR-koodid) → 3 päeva. Eestkostja auditilogi → 90 päeva (GDPR art 15). Kustutatud ID-de „hauakivi“ → 30 päeva. Võrguühenduseta sõnumid → neid ei salvestata serveripoolselt üldse (store-and-forward puudub; need ootavad kohapeal saatja juures). Nginx'i juurdepääsulogid → ei kirjutata üldse (veebiserver ei logi juurdepääse). Ei mingit analüütikat, ei mingit jälgimispikslit."
+        "a": "Aregolandi põhimõte on „võimalikult vähe, võimalikult lühikest aega“. Kategooriad: Aregolandi profiil → kuni kustutamiseni. Profiili vahemälu (kataloogiotsing) → 3 päeva. Push-tokenid → 90 päeva pärast viimast heartbeat'i. Eestkostja auditilogi → 90 päeva (GDPR art 15). Kustutatud ID-de „hauakivi“ → 30 päeva. Võrguühenduseta sõnumid → neid ei salvestata serveripoolselt üldse (store-and-forward puudub; need ootavad kohapeal saatja juures). Nginx'i juurdepääsulogid → ei kirjutata üldse (veebiserver ei logi juurdepääse). Ei mingit analüütikat, ei mingit jälgimispikslit."
       },
       {
         "q": "Mis juhtub seadme kaotuse korral ilma EUDI-ta?",
