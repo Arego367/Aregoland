@@ -44,7 +44,18 @@ wie bisher, ohne Medien.
 ## Sicherheit
 - Private Keys via `sanitizeExport()` (Allowlist) + `stripPrivateJwksDeep()` (defensives Netz) entfernt
 - Export + Import laufen komplett lokal — kein Upload, kein Server-Puffer.
-  Einziger Netzaufruf: `GET /account/export/:device_id` für die eigenen Konto-Metadaten.
+  Netzaufrufe sind genau **zwei**, beide holend: `GET /account/export/:device_id`
+  für die eigenen Konto-Metadaten und `GET /child-settings/export/:device_id` für
+  den Verwalter-Verlauf zum eigenen Konto (`collectGdprExportFull`). Keiner der
+  beiden schreibt etwas auf dem Server — der Verwalter-Verlauf bekommt seit 1142g
+  beim Eigen-Abruf keine Zeile mehr (nur ein echter Verwalter-Zugriff auf ein
+  Kind-Konto wird protokolliert).
+- Der signierte Abruf hat eine **Frist von 5 Minuten** (`isTimestampFresh` in
+  `signaling-server/server.js`, Fehler `timestamp_expired`/400, geprüft vor der
+  Signatur). Beim `GET` stehen Kennung, Zeit, Signatur und Public-Key komplett in
+  der Adresse — ohne Frist wäre eine einmal erzeugte Export-Adresse ein dauerhafter
+  Schlüssel zu den Konto-Daten. Der Zeitstempel entsteht unmittelbar vor der Anfrage
+  (`fetchServerAccountData`), es gibt keinen Wiederhol-Pfad mit alter Adresse.
 
 ## Abhängigkeiten
 - Keine externen Abhängigkeiten — ZIP-Schreiber/-Leser sind Eigenbau (eiserne Regel „Wir bauen selbst")

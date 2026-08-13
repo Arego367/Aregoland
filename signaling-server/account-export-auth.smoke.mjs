@@ -73,8 +73,8 @@ async function post(path, body) {
 }
 // Signiert + holt den Eigen-Export. `signer`/`requesterId`/`pubkey` getrennt
 // übergebbar, um Angriffe (fremder Schlüssel, fremde ID) nachzustellen.
-async function exportAccount(deviceId, { signer, requesterId, pubkey, omit = false } = {}) {
-  const ts = new Date().toISOString();
+async function exportAccount(deviceId, { signer, requesterId, pubkey, omit = false, timestamp } = {}) {
+  const ts = timestamp ?? new Date().toISOString();
   const params = new URLSearchParams();
   if (!omit) {
     const sigRaw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signer.priv,
@@ -141,6 +141,70 @@ try {
     typeof r4.json?.export?.user_auth?.eudi_hash !== 'string'
       || r4.json.export.user_auth.eudi_hash.startsWith('EUDI-Anker vorhanden'),
     true, '5 auch user_auth trägt den Wert nicht');
+
+  // 6) 1142d: Der Zeitstempel läuft ab. Er hing bisher nur in der Signatur, sein
+  //    Alter prüfte niemand — eine einmal erzeugte Export-Adresse blieb damit
+  //    für immer gültig. Und weil beim GET alles in der Adresse selbst steht
+  //    (Kennung, Zeit, Signatur, Public-Key), genügte es, sie einmal irgendwo
+  //    aufzuschnappen. Signiert wird hier über den ALTEN Zeitstempel, die
+  //    Signatur ist also echt: was hier abweist, ist allein die Frist.
+  const jahrAlt = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString();
+  const r6 = await exportAccount(owner.id, { signer: owner, timestamp: jahrAlt });
+  assertEq(r6.status, 400, '6 ein Jahr alter Zeitstempel Status');
+  assertEq(r6.json?.error, 'timestamp_expired', '6 ein Jahr alter Zeitstempel Fehler');
+
+  // 7) Auch knapp daneben zählt — sonst wäre die Grenze nur Zierde. Zehn
+  //    Minuten liegen außerhalb des Fünf-Minuten-Fensters.
+  const zehnMin = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  assertEq((await exportAccount(owner.id, { signer: owner, timestamp: zehnMin })).status, 400,
+    '7a zehn Minuten alt → 400');
+  // Und die Gegenrichtung: ein Zettel aus der Zukunft ist genauso wenig frisch.
+  const zukunft = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  assertEq((await exportAccount(owner.id, { signer: owner, timestamp: zukunft })).status, 400,
+    '7b zehn Minuten in der Zukunft → 400');
+  // Eine leichte Uhren-Abweichung sperrt dagegen nicht aus (das Fenster gilt
+  // beidseitig) — sonst wäre die Frist ein Ausschluss-Grund für Geräte mit
+  // ungenau gehender Uhr.
+  const eineMinute = new Date(Date.now() - 60 * 1000).toISOString();
+  assertEq((await exportAccount(owner.id, { signer: owner, timestamp: eineMinute })).status, 200,
+    '7c eine Minute alt geht durch');
+
+  // 8) Ein Zeitstempel, der sich gar nicht als Zeit lesen lässt, gilt als
+  //    abgelaufen. Die verbreitete Kurzform `Math.abs(Date.now() - new
+  //    Date(ts).getTime()) > FENSTER` rechnet hier mit NaN, und `NaN > x` ist
+  //    false — der Zettel wäre wieder unbegrenzt gültig, ohne dass es jemandem
+  //    auffällt.
+  const r8 = await exportAccount(owner.id, { signer: owner, timestamp: 'irgendwann' });
+  assertEq(r8.status, 400, '8 unlesbarer Zeitstempel Status');
+  assertEq(r8.json?.error, 'timestamp_expired', '8 unlesbarer Zeitstempel Fehler');
+
+  // 8b) Die zweite Zeit-Schreibweise des Hauses: Millisekunden statt ISO (so
+  //     signiert z.B. /whoami). Aus einem Query-Parameter kommt sie als
+  //     Ziffern-STRING an, und `new Date('1786582974993')` ist Invalid Date —
+  //     ohne Ziffern-Weiche im Helfer kassierte ein Aufrufer, der dieses Muster
+  //     kopiert, ein stilles 400 bei völlig richtiger Uhr.
+  assertEq((await exportAccount(owner.id, { signer: owner, timestamp: String(Date.now()) })).status, 200,
+    '8b frische Millisekunden gehen durch');
+  assertEq((await exportAccount(owner.id, { signer: owner, timestamp: String(Date.now() - 10 * 60 * 1000) })).status, 400,
+    '8c alte Millisekunden → 400');
+
+  // 9) Dieselbe Frist am zweiten Export-Weg: GET /child-settings/export/:child_id
+  //    (der Verwalter-/Eigen-Verlauf, den die App beim Export mitzieht). Die
+  //    beiden Export-Endpunkte waren die einzigen signierten ohne Frist.
+  //    Die Frist greift VOR der Signatur- und Konto-Prüfung — darum steht hier
+  //    eine erfundene Signatur: frisch gäbe das 403, alt gibt es 400. Genau
+  //    dieser Unterschied zeigt, dass die Frist wirklich zuerst läuft.
+  async function exportChild(timestamp) {
+    const params = new URLSearchParams({ requester_id: owner.id, signature: 'AAAA', timestamp });
+    const r = await fetch(`${BASE}/child-settings/export/${encodeURIComponent(owner.id)}?${params}`);
+    return { status: r.status, json: await r.json().catch(() => null) };
+  }
+  const r9alt = await exportChild(jahrAlt);
+  assertEq(r9alt.status, 400, '9a Kind-Export, alter Zeitstempel Status');
+  assertEq(r9alt.json?.error, 'timestamp_expired', '9a Kind-Export, alter Zeitstempel Fehler');
+  const r9frisch = await exportChild(new Date().toISOString());
+  assertEq(r9frisch.status, 403, '9b frisch kommt bis zur Signaturprüfung durch');
+  assertEq(r9frisch.json?.error, 'invalid_signature', '9b und scheitert erst dort');
 
   console.log('\nALL PASS');
 } catch (e) {

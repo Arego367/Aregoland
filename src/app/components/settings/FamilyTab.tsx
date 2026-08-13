@@ -285,6 +285,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const [childSettingsView, setChildSettingsView] = useState<'profile' | 'settings' | 'audit'>('profile');
   const [childAuditLog, setChildAuditLog] = useState<{ id: number; guardian_id: string; aktion: string; kategorie: string; zeitstempel: string }[]>([]);
   const [childAuditLoading, setChildAuditLoading] = useState(false);
+  // 1142g: „schon geholt" ist NICHT dasselbe wie „Liste leer". Die Eigen-Sicht
+  // holt den Verlauf erst auf Knopfdruck; ohne diesen Merker stünde „Noch keine
+  // Änderungen protokolliert." schon da, bevor überhaupt jemand gefragt hat.
+  const [childAuditLoaded, setChildAuditLoaded] = useState(false);
   // 368l: Klartext-Detail (Kontakt-/Raum-Name) zum server-blinden Verlauf, lokal
   // + geräte-synchron gepflegt. JOIN über die Server-Audit-ID (entry.id).
   const [auditDetailMap, setAuditDetailMap] = useState<Map<number, string>>(new Map());
@@ -2660,12 +2664,24 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     const sig = await signData(getSigningKey(identity), identity.deviceId + 'audit' + ts);
                     const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
                     const resp = await fetch(`/child-settings/audit/${encodeURIComponent(identity.deviceId)}?${params}`);
-                    if (resp.ok) { const data = await resp.json(); setChildAuditLog(data.audits ?? []); }
+                    if (resp.ok) { const data = await resp.json(); setChildAuditLog(data.audits ?? []); setChildAuditLoaded(true); }
                   } catch (err) { console.error('audit-log Fehler:', err); }
                   setChildAuditLoading(false);
                 }}>
                   <History size={16} aria-hidden="true" /> {t('settings.childAuditShow')}
                 </Button>
+                {/* 1142g: Leerfall und Ladezustand anzeigen — wie im Verwalter-Zweig
+                    darüber. Vorher hing hier nur `childAuditLog.length > 0`: wer den
+                    Knopf drückte und keine Einträge hatte, sah GAR NICHTS, und der
+                    Knopf wirkte kaputt. Seit 1142g ist genau das der Normalfall — ab
+                    FSK 12 weist der Server jeden Verwalter-Schreibweg ab, und der
+                    eigene Daten-Export schreibt keine Zeile mehr; die Liste eines
+                    selbstbestimmten Kontos ist also meistens leer. */}
+                {childAuditLoading ? (
+                  <p className="mt-3 text-center text-fg-muted text-sm">{t('common.loading')}</p>
+                ) : childAuditLoaded && childAuditLog.length === 0 ? (
+                  <p className="mt-3 text-center text-fg-muted text-sm">{t('settings.childAuditEmpty')}</p>
+                ) : null}
                 {childAuditLog.length > 0 && (
                   <div className="mt-3 divide-y divide-line max-h-64 overflow-y-auto">
                     {childAuditLog.map(entry => (

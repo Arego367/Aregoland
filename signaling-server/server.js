@@ -1620,6 +1620,21 @@ async function initDb() {
       FOREIGN KEY (child_id) REFERENCES user_auth(device_id)
     )
   `);
+  // 1142g: Bestands-Zeilen aus dem EIGEN-Export wegräumen. Bis dahin schrieb
+  // GET /child-settings/export/:child_id bedingungslos eine Zeile — auch wenn
+  // jemand seine eigenen Daten holte. Weil der Eigen-Export der App diesen Weg
+  // bei jedem Nutzer mitgeht, sammelten sich so Verwalter-Verlaufs-Zeilen bei
+  // Menschen ganz ohne Verwalter. Sie dokumentieren keinen Verwalter-Vorgang und
+  // sind darum Zeilen ohne Zweck (R6/S2); bei einem selbstbestimmten Kind wären
+  // sie zusätzlich für einen Verwalter lesbar, sobald die FSK-Stufe wieder
+  // gesenkt wird (R2). Geschrieben wird so etwas seit 1142g nicht mehr.
+  //
+  // Eng gefasst auf 'art20_export': `guardian_id = child_id` allein träfe auch
+  // 'removed_by_child' (Kind entfernt seinen Verwalter selbst) — das ist ein
+  // echter Verwalter-Vorgang und bleibt stehen.
+  try {
+    db.run(`DELETE FROM guardian_audit_log WHERE aktion = 'art20_export' AND guardian_id = child_id`);
+  } catch {}
 
   // 483h: Verwalter-Settings-Sync (guardian_settings_sync) ENTFERNT — der Server
   // puffert keine Verwalter→Kind-Zustellungen mehr (eiserne Regel). Bestands-DBs
@@ -7577,6 +7592,41 @@ function streamSupportAssetToForgejo({ issueNumber, filename, contentType, req, 
 function jwkPublicKeyEquals(a, b) {
   if (!a || !b) return false;
   return a.kty === b.kty && a.crv === b.crv && a.x === b.x && a.y === b.y;
+}
+
+// ── Frische einer signierten Anfrage (1142d) ────────────────────────────────
+// Eine Signatur allein sagt nur „von diesem Gerät", nicht „gerade eben". Ohne
+// Frist bleibt eine einmal erzeugte, signierte Anfrage für immer gültig — bei
+// einem GET stehen Kennung, Zeitstempel, Signatur und Public-Key komplett in der
+// Adresse, wer sie einmal aufschnappt, kommt damit auch in einem Jahr noch
+// hinein. Fenster: 5 Minuten, beidseitig (`Math.abs`), damit eine leicht
+// vorlaufende Geräte-Uhr nicht aussperrt und ein Vorrats-Zettel aus der Zukunft
+// nicht durchkommt.
+//
+// Nimmt ISO-String und Millisekunden-Zahl. Ein Wert, der sich NICHT als Zeit
+// lesen lässt, gilt als abgelaufen. Darauf zielt die Frage-Richtung: gefragt
+// wird „ist frisch?", und `NaN <= FENSTER` ist false — also abgewiesen. Die im
+// Server sonst verbreitete Kurzform fragt andersherum
+// (`if (Math.abs(Date.now() - new Date(ts).getTime()) > FENSTER) ab`) und ist
+// damit an dieser Stelle blind: `NaN > x` ist ebenfalls false, ein unlesbarer
+// Zeitstempel käme durch und der Zettel wäre wieder unbegrenzt gültig.
+// `Number.isFinite` sagt dasselbe noch einmal ausdrücklich — damit der Schutz
+// nicht daran hängt, dass jemand die Vergleichsrichtung errät, wenn er den
+// Rumpf später umschreibt (S12: unmöglich machen, nicht verbieten).
+// Beide Zeit-Schreibweisen, die im Haus vorkommen, werden gelesen: ISO-String
+// (`new Date().toISOString()`, so signieren die Export-Aufrufer) UND
+// Millisekunden (`Date.now()`, so signiert z.B. /whoami). Millisekunden kommen
+// aus einem Query-Parameter immer als ZIFFERN-STRING an, nie als Zahl — und
+// `new Date('1786582974993')` ist `Invalid Date`. Ohne die Ziffern-Weiche würde
+// ein Aufrufer, der das /whoami-Muster kopiert, hier ein stilles 400 kassieren,
+// obwohl seine Zeit stimmt.
+const SIGNED_REQUEST_MAX_AGE_MS = 5 * 60 * 1000;
+function isTimestampFresh(ts, maxAgeMs = SIGNED_REQUEST_MAX_AGE_MS) {
+  const parsed = typeof ts === 'number' ? ts
+    : /^\d+$/.test(String(ts).trim()) ? Number(String(ts).trim())
+      : new Date(ts).getTime();
+  if (!Number.isFinite(parsed)) return false;
+  return Math.abs(Date.now() - parsed) <= maxAgeMs;
 }
 
 // ── Signaturverifikation (Software-ECDSA + WebAuthn, Sub e Phase 2 / 1074a) ──
@@ -17312,6 +17362,14 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
         return;
       }
+      // 1142d: Zeitstempel-Frist wie bei jedem anderen signierten Endpunkt. Er
+      // hing bisher nur in der Signatur, sein Alter prüfte niemand — eine einmal
+      // erzeugte Export-Adresse war unbegrenzt gültig.
+      if (!isTimestampFresh(ts)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
       // ECDSA-Signaturverifikation
       const valid = await verifyEcdsaSignature(requesterId, sig, kindId + 'export' + ts);
       if (!valid) {
@@ -17350,12 +17408,37 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'access_denied' }));
         return;
       }
-      // Audit-Log für Export loggen
       const now = new Date().toISOString();
-      db.run(
-        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [requesterId, kindId, 'art20_export', 'export', now]
-      );
+      // 1142g: Geloggt wird NUR, wenn wirklich ein Verwalter auf das Konto eines
+      // Kindes sieht. Der Eigen-Abruf schreibt nichts mehr.
+      //
+      // Vorher lief die Zeile bedingungslos — und weil der Eigen-Export der App
+      // („Deine Daten") diesen Weg bei JEDEM Nutzer mitgeht, legte auch ein
+      // Erwachsener ganz ohne Verwalter-Verhältnis bei jedem Download einen
+      // neuen dauerhaften Datensatz über sich auf dem Server an. Ein
+      // Verwalter-Verlauf ohne Verwalter dokumentiert nichts (R6/S2: keine
+      // Zeile ohne Zweck), und wer sein Auskunftsrecht ausübt, soll dabei nicht
+      // erst neue Spuren erzeugen.
+      //
+      // R2 hängt mit dran: die Einträge, die ein selbstbestimmtes Kind (ab
+      // FSK 12) durch seinen EIGENEN Export erzeugte, konnte ein Verwalter
+      // später lesen, sobald die Stufe wieder gesenkt wurde — genau der
+      // Bereich, in den Sorgeberechtigte nicht hineinsehen. Bestands-Zeilen
+      // dieser Art räumt die Migration in initDb weg.
+      //
+      // Die Bedingung fragt BEIDES ab — Verwalter-Rolle und „nicht ich selbst".
+      // `isVerwalter` allein würde eine Zeile mit guardian_id == child_id
+      // zulassen, falls je ein Konto als eigener Verwalter einträte; dann liefen
+      // diese Stelle und die Migration auseinander (die räumt genau solche
+      // Zeilen weg), und der Verlauf bekäme wieder Einträge, die niemandem
+      // etwas sagen.
+      const isGuardianAccess = isVerwalter && requesterId !== kindId;
+      if (isGuardianAccess) {
+        db.run(
+          `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
+          [requesterId, kindId, 'art20_export', 'export', now]
+        );
+      }
       // Export-Daten zusammenstellen
       const guardianRelations = [];
       if (v1) guardianRelations.push({ guardian_id: v1, rolle: 'guardian_1' });
@@ -17411,6 +17494,14 @@ const server = createServer(async (req, res) => {
       if (!requesterId || !sig || !ts) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // 1142d: Zeitstempel-Frist. Der Eigen-Export gibt ALLE server-seitigen
+      // Konto-Zeilen dieses Geräts heraus; ohne Frist wäre die einmal erzeugte
+      // Adresse ein dauerhafter Schlüssel dazu.
+      if (!isTimestampFresh(ts)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
       // Eigen-Export: nur das eigene Konto — requester muss das Ziel-Gerät sein.
