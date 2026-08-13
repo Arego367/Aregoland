@@ -36,6 +36,10 @@
 //   D3. DELETE durch den Aussteller → 200, Code ist weg (GET → 404).
 //   D4. DELETE eines unbekannten Codes → 404.
 //   D5. DELETE ganz ohne Body → 400 statt hängender Verbindung.
+//   P1. Ein Code aus der Zeit VOR dem Umbau bleibt einlösbar (GET ohne Signatur).
+//   P2. Bleibt der Heartbeat aus (alte Hülle), schläft der Code nach 3 Tagen ein.
+//   P3+P4. Der erste gültige Heartbeat WECKT ihn wieder, solange die Zeile steht
+//          (danach räumt `runMaintenanceTick` sie weg — siehe Block P).
 //
 // Lauf: node signaling-server/invite-auth.smoke.mjs
 
@@ -43,6 +47,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import Database from 'better-sqlite3';
 import { makeIdentity, online, signInviteCreate, signInviteDelete, signInviteHeartbeat } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -223,7 +228,57 @@ try {
   assertEq(d5.status, 400, 'D5 DELETE ohne Body → 400 (kein Hänger)');
   assertEq(await getInviteStatus('GGGGGG'), 200, 'D5 Code lebt weiter');
 
-  console.log('\nPASS: Alle drei schreibenden Einladungs-Endpunkte verlangen den Eigentümer-Nachweis; die Admin-Einladung bleibt möglich.');
+  // ── (P) Bestand — der Umbau lässt nichts zurück (P5) ──────────────────────
+  //
+  // Zwei Sorten Nutzer erben diesen Umbau, ohne etwas dafür getan zu haben:
+  // Codes, die VOR ihm entstanden (ihre Zeile kennt keine Signatur), und
+  // Gründer, deren App den signierten Heartbeat noch nicht schickt — die
+  // eigene Hülle holt ihr Bundle erst beim nächsten Kaltstart. Der zweite Fall
+  // schweigt also eine Weile, und nach 3 Tagen fällt sein Code aus der
+  // Nachschlage-Abfrage.
+  //
+  // Diese Prüfungen nageln fest, dass das Einschlafen für sich genommen
+  // UMKEHRBAR ist: die Zeile bleibt stehen, und weil der Heartbeat
+  // `last_heartbeat` für alle Codes des Ausstellers auf einmal setzt, weckt der
+  // erste gültige Aufruf sie wieder.
+  //
+  // ACHTUNG, die Umkehrbarkeit hat eine Grenze, die hier NICHT geprüft wird:
+  // `runMaintenanceTick` (stündlich, server.js) löscht mit derselben 3-Tage-
+  // Grenze `DELETE FROM invite_registry WHERE last_heartbeat < …`. Ist die Zeile
+  // erst weg, holt kein Heartbeat sie zurück. Der Block unten misst also das
+  // Fenster VOR dem Aufräumen — er ist kein Beleg dafür, dass der Bestand einen
+  // längeren Ausfall der Hülle übersteht (Messung dazu in Card 6.14).
+  console.log('\nP — Bestand (P5)');
+
+  const bestandDb = new Database(TEST_DB);
+  bestandDb.pragma('busy_timeout = 5000');
+  try {
+    // Eine Zeile, wie der heutige Bestand sie hinterlassen hat: ohne Ablaufdatum
+    // (dann ist die 3-Tage-Frist die einzige Bremse) und nie signiert entstanden.
+    const jetzt = new Date().toISOString();
+    bestandDb.prepare(
+      `INSERT INTO invite_registry (short_code, space_id, space_name, role, founder_id, founder_name, created_at, last_heartbeat, expires_at, single_use, sealed, join_identity)
+       VALUES (?, ?, '', 'member', ?, '', ?, ?, NULL, 0, NULL, 'displayName')`
+    ).run('HHHHHH', SPACE_A, founderIdent.id, jetzt, jetzt);
+
+    // Der Einlöser hat keinen Schlüssel des Ausstellers — `GET /invite/:code`
+    // bleibt darum offen. Für ihn ändert sich durch den Umbau nichts.
+    assertEq(await getInviteStatus('HHHHHH'), 200, 'P1 Alt-Code (ohne Signatur entstanden) ist einlösbar');
+
+    // Die alte Hülle schweigt: last_heartbeat rückt nicht nach, die Frist läuft ab.
+    bestandDb.prepare(`UPDATE invite_registry SET last_heartbeat = ? WHERE short_code = ?`)
+      .run(new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(), 'HHHHHH');
+    assertEq(await getInviteStatus('HHHHHH'), 404, 'P2 ohne Heartbeat schläft der Code nach 3 Tagen ein');
+
+    // Die Hülle startet neu, holt ihr Bundle, der Heartbeat ist ab jetzt signiert.
+    const p3 = await postHeartbeat(await signInviteHeartbeat(founderIdent));
+    assertEq(p3.status, 200, 'P3 erster signierter Heartbeat → 200');
+    assertEq(await getInviteStatus('HHHHHH'), 200, 'P4 der Code ist WIEDER DA (solange die Zeile steht)');
+  } finally {
+    bestandDb.close();
+  }
+
+  console.log('\nPASS: Alle drei schreibenden Einladungs-Endpunkte verlangen den Eigentümer-Nachweis; die Admin-Einladung bleibt möglich, und ein eingeschlafener Code ist weckbar, solange seine Zeile steht.');
 } catch (err) {
   failed = true;
   console.error('\n' + err.message);
