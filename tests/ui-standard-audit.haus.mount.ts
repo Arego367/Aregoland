@@ -440,6 +440,19 @@ export const CASES: AuditCases = {
     render: () => downloadsTab(),
     seed: seedDownloads,
   },
+  'haus/download-gebunden': {
+    deck: '1081',
+    // Derselbe Einstell-Dialog, aber mit der Sorte GEBUNDEN gewaehlt — dann
+    // stehen darunter die beiden Kaesten, die sagen, was der Schutz haelt und wo
+    // er aufhoert (1081d). Sie erscheinen nur in diesem Zustand, waeren im Fall
+    // darueber also ungemessen.
+    // CSS-Selektor, kein `text=` — der Schritt-Selektor wird in eine CSS-Abfrage
+    // gesteckt. Die Vorgabe ist „offen", also ist die NICHT gewaehlte Sorte
+    // genau die gesuchte.
+    open: ['button:has-text("Datei einstellen")', '[role="radio"][aria-checked="false"]'],
+    render: () => downloadsTab(),
+    seed: seedDownloads,
+  },
   'haus/download-oeffentlich': {
     deck: '1143',
     // Der Schalter fuer die oeffentliche Seite — der Dialog, an dem steht, was

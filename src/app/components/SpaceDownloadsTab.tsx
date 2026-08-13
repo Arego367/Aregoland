@@ -605,6 +605,19 @@ export default function SpaceDownloadsTab({
               },
             ]}
           />
+
+          {/* Was der Schutz hält und was nicht — an DIESER Stelle, bevor die
+              Sorte gewählt ist, nicht in einer Hilfe-Seite. Wer eine Datei
+              gebunden einstellt, sagt seinen Leuten damit etwas zu; er soll
+              vorher wissen, was davon trägt (**S7**). Zwei Boxen wie am
+              Öffentlich-Schalter: die eine sagt, was hält, die andere, wo es
+              aufhört. */}
+          {fAccess === 'bound' && (
+            <>
+              <NoticeBox tone="info">{t('spaceDownloads.kindBoundHolds')}</NoticeBox>
+              <NoticeBox tone="warning">{t('spaceDownloads.kindBoundLimit')}</NoticeBox>
+            </>
+          )}
         </div>
         <div className="flex justify-end gap-2 mt-4">
           <DialogClose asChild>

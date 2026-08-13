@@ -889,6 +889,22 @@ SMOKE_TESTS=(
   # Ablage je Eintrag statt einmal -> 1 rot.
   # Ohne Browser, deterministisch.
   tests/space-library.smoke.mjs
+  # HAUS — WAS DRANGESCHRIEBEN STEHT (Card 6.95/6.96, 1081d). Aras' Wunsch war
+  # „kann nicht geklaut werden oder kopiert, also keine Piraterie". Genau das
+  # koennen wir nicht halten: eine Kopiersperre muesste den Schluessel auf dem
+  # Geraet des Nutzers verstecken, und bei offenem Quellcode (R9) steht
+  # nachlesbar, wo er liegt. Der Waechter haelt beide Haelften der Regel fest:
+  #   (1) Die verbotene Zusage steht NIRGENDS — in keiner der 27 Sprachen, in
+  #       keinem Bedienungs-Kapitel, in keinem fest eingebauten Text. Eine
+  #       Uebersetzung, die mehr verspricht als das Original, ist genau der Fall
+  #       aus Deckblatt 920.
+  #   (2) Was wirklich haelt, steht sehr wohl da — sonst waere die stillste Art,
+  #       den Waechter zufriedenzustellen, gar nichts mehr zu schreiben.
+  # Gegenprobe (gemessen): verbotene Zusage in `de` -> 1 rot; dieselbe in `en`
+  # -> 1 rot; Grenze am Betrachter weggelassen -> 1 rot; Grenze in der
+  # Bibliothek durch eine Beschwichtigung ersetzt -> 1 rot.
+  # Ohne Browser, deterministisch.
+  tests/no-uncopyable-claims.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim

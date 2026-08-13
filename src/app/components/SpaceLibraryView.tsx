@@ -188,8 +188,13 @@ export default function SpaceLibraryView() {
           </div>
         )}
 
+        {/* Was der Schutz hält und wo er aufhört — hier, wo der Mensch seine
+            Inhalte sieht, nicht in einer Hilfe-Seite (**S7**). */}
         {items.length > 0 && (
-          <NoticeBox tone="info">{t('spaceLibrary.intro')}</NoticeBox>
+          <>
+            <NoticeBox tone="info">{t('spaceLibrary.intro')}</NoticeBox>
+            <NoticeBox tone="info">{t('spaceLibrary.protectionNote')}</NoticeBox>
+          </>
         )}
 
         {groups.map((group) => (
