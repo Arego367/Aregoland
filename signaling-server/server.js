@@ -8531,12 +8531,53 @@ function isNestRendezvousPayload(payload) {
   }
 }
 
-function spaceFskDenial(deviceId, spaceId) {
+/**
+ * Der Alters-Riegel am Haus. `door` sagt, WELCHE Art Tür fragt — und davon hängt
+ * ab, ob die Stufen-Menge als Fenster oder nur als Untergrenze wirkt.
+ *
+ * **`'entry'` — jemand will HINEIN** (Beitrittsanfrage, Verwalter-Freigabe fürs
+ * Kind). Hier gilt die ganze Menge: „steht meine Stufe drin" (1140). Das ist die
+ * Sperre nach oben aus 1133 — ein Zwölfer-Haus weist einen Erwachsenen ab, und
+ * es kann dabei niemand herausfallen, weil hier per Definition noch niemand drin
+ * ist. Nach unten wirkt sie unverändert: ein Kind kommt nicht in ein 18er-Haus.
+ *
+ * **`'traffic'` — das Haus LEBT** (Haus-Sync, Haus-Anruf). Hier zählt nur noch
+ * die Untergrenze. Der Grund ist 1133 Schritt H: an diesen Türen säßen sonst
+ * ausgerechnet die Mitglieder, die das Fenster nach oben verlässt — der
+ * Verwalter mit FSK 18, der im Kinder-Haus mit drin ist, und der Gründer selbst,
+ * sobald er 16 wird. Beide verlören den Sync, und damit das Haus.
+ *
+ * Eine Mitglieds-Ausnahme wäre das Nächstliegende, **aber der Server kann sie
+ * nicht stellen: er kennt die Mitglieder eines Hauses nicht** (S2). Die einzige
+ * Liste, die dem nahekommt, ist die Call-Allowlist in `space_channel_acl` — und
+ * die ist von Aras eingefroren (661g: Sozialgraph-Metadaten im Klartext, „nichts
+ * umbauen und nicht erweitern", sie fällt bei der Haus-Überholung ersatzlos weg).
+ * Auf ihr aufzubauen hieße, sie zu einem tragenden Teil zu machen.
+ *
+ * Also gilt die Regel, die ohne Mitglieder-Liste auskommt: **nach oben sperrt
+ * das Finden und das Hineinkommen, nicht das Drinbleiben.** Wer schon drin ist,
+ * wurde vom Gründer hereingelassen — der Server hat das nicht zu revidieren, und
+ * er könnte es ohnehin nicht unterscheiden. Was dabei über die perfekte
+ * Mitglieds-Ausnahme hinaus durchgeht, ist ein Nicht-Mitglied über der Menge,
+ * das die Haus-ID schon kennt: es findet das Haus nicht, kommt nicht hinein, und
+ * sein Sync-Verkehr ist Ende-zu-Ende verschlüsselt, also für es selbst wertlos.
+ *
+ * Was NICHT berührt ist: „Bestand — der Zugang endet, die Stufe bleibt"
+ * (`Agenten/FSK-Stufen.md`). Der Satz gilt nach unten, und nach unten ist die
+ * Untergrenze unverändert scharf: ein Kind in einem Haus über seiner Stufe
+ * verliert hier weiter den Zugang.
+ */
+function spaceFskDenial(deviceId, spaceId, door = 'entry') {
   const spaceLevels = publicSpaceFskLevels(spaceId);
   if (spaceLevels === null) return null; // privates Haus — der Server kennt keine Stufe
+  const own = getAccountFsk(deviceId);
   // 1140: „steht meine Stufe in der Menge" statt „ist sie hoch genug". Für jede
-  // heute mögliche (nach oben geschlossene) Menge ist das dasselbe Ergebnis.
-  if (fskLevelAllowed(spaceLevels, getAccountFsk(deviceId))) return null;
+  // nach oben geschlossene Menge ist beides dasselbe — erst eine Menge mit Lücke
+  // (ein Kinder-Haus) trennt sie, und genau dort trennt 1133h die beiden Türen.
+  const erlaubt = door === 'traffic'
+    ? own >= fskLevelsFloor(spaceLevels)
+    : fskLevelAllowed(spaceLevels, own);
+  if (erlaubt) return null;
   // Kein Grund nach außen (Katalog): weder „du bist zu jung" an den Betroffenen
   // noch eine Alters-Auskunft über einen Dritten an den Gründer (R4). `required`
   // bleibt die Untergrenze — die Antwort sagt bewusst nicht, welche Stufen fehlen.
@@ -11904,6 +11945,12 @@ const server = createServer(async (req, res) => {
       // Mitgliedschaft) dieser fremden ID, nicht dem Absender. Wo ein
       // Session-Token vorliegt, wird zusätzlich dessen Identität geprüft, damit ein
       // ausgewiesenes Konto sich nicht hinter einer fremden ID versteckt.
+      //
+      // 1133h: Das ist eine `'entry'`-Tür (Vorgabe) — hier gilt die ganze Menge,
+      // also auch die Sperre nach oben: ein Erwachsener klopft an einem
+      // Zwölfer-Haus gar nicht erst an. Herausfallen kann dabei niemand, weil an
+      // dieser Tür per Definition noch niemand Mitglied ist. Das ist der
+      // Unterschied zu Haus-Sync und Haus-Anruf, die auf `'traffic'` stehen.
       {
         const joinSession = resolveSessionToken(req.headers['x-session-token']);
         const joinDenial = spaceFskDenial(user_id, space_id)
@@ -12167,8 +12214,17 @@ const server = createServer(async (req, res) => {
       // Kein Grund nach außen: der Aufrufer bekommt `fsk_zu_niedrig` ohne Text,
       // und die Gegenseite erfährt gar nichts — „dieses Mitglied ist zu jung" wäre
       // eine Alters-Auskunft über einen Dritten (R4).
+      //
+      // 1133h: `'traffic'` — hier zählt nur die Untergrenze. Der Bestands-Satz
+      // oben gilt nach UNTEN und bleibt scharf; die Sperre nach oben (1133) darf
+      // an dieser Tür dagegen nicht greifen, sonst nähme sie dem erwachsenen
+      // Mitglied eines Kinder-Hauses den Sync — und ohne Sync ist das Haus für
+      // ihn tot. Warum es keine Mitglieds-Ausnahme gibt: siehe `spaceFskDenial`.
+      // Daran hängt auch das Melden: die Melde-Inbox eines Hauses reist als
+      // `reports` im Sync-Payload, ein abgeschnittenes Mitglied könnte also
+      // nichts mehr melden.
       if (spaceId) {
-        const syncDenial = spaceFskDenial(callerId, spaceId);
+        const syncDenial = spaceFskDenial(callerId, spaceId, 'traffic');
         if (syncDenial) {
           res.writeHead(403, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(syncDenial));
@@ -17249,6 +17305,9 @@ const server = createServer(async (req, res) => {
       }
       // 1057c: Die Stufe des KINDES gegen die des Hauses — die Zustimmung des
       // Verwalters hebt sie nicht auf (R1; nach G1 schlägt Recht das Produkt).
+      // 1133h: `'entry'` (Vorgabe) wie `/join-request` — es ist derselbe Vorgang,
+      // nur mit dem Verwalter als Absender. Wäre hier `'traffic'`, käme ein Kind
+      // über den Verwalter-Weg in ein Haus, in das es allein nicht darf.
       const approveFskDenial = spaceFskDenial(child_id, space_id);
       if (approveFskDenial) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
@@ -21012,8 +21071,13 @@ wss.on('connection', (ws, req) => {
         // erreichen. Nur für HAUS-Anrufe: der Gruppen-Anruf (Kreis) liegt laut
         // Katalog durchgehend bei 0, und `spaceId` ist dort die Gruppen-ID, für die
         // der Server gar keine Stufe kennt.
+        //
+        // 1133h: `'traffic'` wie beim Haus-Sync — wer hier beitritt, ist im Haus
+        // schon drin (direkt darunter steht dafür das Mitglieds-Gate). Die Sperre
+        // nach oben würde also nur erwachsene Mitglieder aus dem Anruf ihres
+        // eigenen Kinder-Hauses werfen. Nach unten bleibt die Untergrenze scharf.
         if (!isGroupCall) {
-          const callDenial = spaceFskDenial(session.device_id, spaceId);
+          const callDenial = spaceFskDenial(session.device_id, spaceId, 'traffic');
           if (callDenial) {
             // Wortlaut wie bei „nicht Mitglied": kein „du bist zu jung" — die
             // Oberfläche zeigt den Anruf gar nicht erst an (1057d).

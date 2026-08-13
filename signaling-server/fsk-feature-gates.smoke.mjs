@@ -42,6 +42,10 @@ const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 const ADULT_SPACE = 'space-fsk-gates-adult';
 const KID_SPACE = 'space-fsk-gates-kid';
+// 1133h: Ein Haus mit LÜCKE ({0,6,12}) — das Kinder-Haus, das ein Erwachsener
+// nicht findet. Nur an so einem trennen sich die beiden Türen; bei jeder nach
+// oben geschlossenen Menge liefern Fenster und Untergrenze dasselbe Ergebnis.
+const GAP_SPACE = 'space-fsk-gates-gap';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -104,6 +108,9 @@ function nestPayload(identity) {
 const adult = await makeChildIdentity();       // FSK 18 — darf alles
 const teen = await makeChildIdentity();        // FSK 12 — Kurzcode zeigen, AL-ID wechseln
 const kid = await makeChildIdentity();         // FSK 6  — fast nichts
+// 1133h: ein zweiter Erwachsener, der NICHT Gründer ist — er steht für den
+// Verwalter, der im Kinder-Haus seines Kindes mit drin sitzt.
+const guardian = await makeChildIdentity();    // FSK 18 — Mitglied im Kinder-Haus
 const kidSecondDevice = await makeChildIdentity();
 const nestDevice = await makeChildIdentity();
 
@@ -114,9 +121,12 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
       [adult.id]: 18,
       [teen.id]: 12,
       [kid.id]: 6,
+      [guardian.id]: 18,
     }),
     // Das Kinder-Haus darf legitim auf FSK 6 (sonst hebt der Schutz-Boden es auf 18).
-    AREGOLAND_FSK_APPROVALS: JSON.stringify({ [KID_SPACE]: 6 }),
+    // 1133h: GAP_SPACE bekommt die Lücken-Form — genau die Menge, die ein
+    // Erwachsener nicht mehr sehen darf.
+    AREGOLAND_FSK_APPROVALS: JSON.stringify({ [KID_SPACE]: 6, [GAP_SPACE]: [0, 6, 12] }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -152,6 +162,7 @@ async function run() {
     await bringOnline(adult, 'adult');
     await bringOnline(teen, 'teen');
     await bringOnline(kid, 'kid');
+    await bringOnline(guardian, 'guardian');
     assertTrue(!!tokens.adult && !!tokens.teen && !!tokens.kid, 'Session-Tokens ausgestellt');
 
     // ── 0) Haus gründen — 18 (1130a) ─────────────────────────────────────────
@@ -304,6 +315,57 @@ async function run() {
         target_user_id: kid.id, space_id: ADULT_SPACE, enc: 'opaker-envelope',
       }, { 'x-session-token': tokens.adult });
       assertEq(status, 200, 'status');
+    });
+
+    // ── 3b) 1133h: Sperre nach oben — Eintritt vs. Verkehr ───────────────────
+    // Am Haus mit LÜCKE trennen sich die beiden Türen. Erst muss das Haus stehen:
+    // veröffentlichen darf nur der Erwachsene (space:publish = 16).
+    await check('1133h: Kinder-Haus mit Lücke steht', async () => {
+      const { status, json } = await registerSpace(adult, GAP_SPACE, 6);
+      assertEq(status, 200, 'status');
+      assertEq(JSON.stringify(json?.fsk_levels), JSON.stringify([0, 6, 12]), 'fsk_levels');
+    });
+
+    // Die Sperre nach oben: wer über der Menge steht, klopft gar nicht erst an.
+    await check('1133h: Eintritt — Erwachsener wird am Kinder-Haus abgewiesen', async () => {
+      const { status, json } = await post('/join-request', {
+        user_id: guardian.id, space_id: GAP_SPACE, gruender_id: adult.id,
+      }, { 'x-session-token': tokens.guardian });
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
+    });
+
+    // Gegenprobe, damit die Tür nicht einfach generell zu ist: FSK 12 steht in
+    // der Menge und kommt durch.
+    await check('1133h: Eintritt — FSK 12 kommt am Kinder-Haus durch', async () => {
+      const { status } = await post('/join-request', {
+        user_id: teen.id, space_id: GAP_SPACE, gruender_id: adult.id,
+      }, { 'x-session-token': tokens.teen });
+      assertEq(status, 200, 'status');
+    });
+
+    // DIE Mitglieds-Falle aus 1133 Schritt H: derselbe Erwachsene, der eben
+    // abgewiesen wurde, ist als Verwalter im Haus seines Kindes drin. Nähme die
+    // Sperre nach oben ihm hier den Sync, wäre das Haus für ihn tot — und mit dem
+    // Sync ginge auch das Melden (`reports` reist im Sync-Payload).
+    await check('1133h: Verkehr — derselbe Erwachsene behält den Sync', async () => {
+      const { status } = await post('/space-sync', {
+        target_user_id: adult.id, space_id: GAP_SPACE, enc: 'opaker-envelope',
+      }, { 'x-session-token': tokens.guardian });
+      assertEq(status, 200, 'status');
+    });
+
+    // Und nach UNTEN bleibt auch am Verkehrs-Tor alles scharf: der Bestands-Satz
+    // („der Zugang endet, die Stufe bleibt") ist unberührt. Ein FSK-6-Konto am
+    // 18er-Haus prüft das oben schon; hier die Untergrenze am Lücken-Haus, die
+    // bei {0,6,12} auf 0 liegt und darum niemanden aussperrt — geprüft wird also,
+    // dass die Lockerung NICHT auf das 18er-Haus abfärbt.
+    await check('1133h: Verkehr — FSK 6 bleibt am 18er-Haus draußen', async () => {
+      const { status, json } = await post('/space-sync', {
+        target_user_id: adult.id, space_id: ADULT_SPACE, enc: 'opaker-envelope',
+      }, { 'x-session-token': tokens.kid });
+      assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
     });
 
     // Ein privates Haus kennt der Server nicht — dort gibt es keine Stufe zu
