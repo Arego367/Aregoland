@@ -58,11 +58,32 @@
 # der Punkt: eine Sicherung verlängert faktisch jede Frist um ihre eigene
 # Aufbewahrung. Bei 24 Stunden Zusage und 7 Tagen Sicherung wären das bis zu
 # acht Tage — die Zusage auf der öffentlichen Seite stimmte nicht mehr (R6).
-# Das Auswahlkriterium ist darum nicht „ist es unwichtig", sondern schlicht:
-# ist die zugesagte Frist kürzer als die Aufbewahrung dieser Sicherung? Die
-# Liste ist gegen `public/konto-loeschen.html` abgeglichen; nach ihr ist die
-# kürzeste verbleibende Frist 30 Tage, dort fällt die Sicherungsdauer nicht ins
-# Gewicht. Wer eine Frist im Server verkürzt, prüft die Liste gegen.
+# Das Auswahlkriterium ist darum nicht „ist es unwichtig". Es sind ZWEI Fragen,
+# gleichrangig — eine Kategorie bleibt draußen, wenn EINE von beiden zutrifft:
+#
+#   1. Ist die öffentlich zugesagte Frist kürzer als die Aufbewahrung dieser
+#      Sicherung? (R6 — die Zusage auf der öffentlichen Seite muss stimmen.)
+#      Die Liste ist gegen `public/konto-loeschen.html` abgeglichen; nach ihr ist
+#      die kürzeste verbleibende Frist 30 Tage, dort fällt die Sicherungsdauer
+#      nicht ins Gewicht. Wer eine Frist im Server verkürzt, prüft gegen.
+#
+#   2. Würde eine Wiederherstellung einen ZUGANG wiederbeleben, den jemand
+#      absichtlich beendet hat? (1150.) Das ist die schwerere der beiden und
+#      hängt an gar keiner Frist. `DELETE /invite/:code` ist der Knopf, mit dem
+#      ein Gründer eine Tür zumacht — eine Sicherung, die sie ein halbes Jahr
+#      später wieder aufsperrt, macht aus dem Knopf einen Vorschlag. Er merkt es
+#      nicht einmal: eine verlässliche Liste seiner ausgestellten Codes hat er
+#      nicht (das Gerät weiß nach einem Neustart nicht mehr, was es ausgestellt
+#      hat). Ein wiederbelebter Zugang, den niemand sehen kann, ist das Gegenteil
+#      von S6. Dagegen steht wenig: ein Code ist in einem Handgriff neu
+#      ausgestellt. Ein kleiner sichtbarer Verlust wiegt leichter als ein stilles
+#      Wiederaufsperren — und S2 zeigt in dieselbe Richtung, die Sicherung ist
+#      die langlebigste Kopie, die wir überhaupt anlegen.
+#
+# Frage 2 zieht weiter als Frage 1: Alles, was selbst ein Zugangsweg ist —
+# Codes, Einladungen, Kopplungs-Anfragen, Antwort-Schlüssel — gehört unabhängig
+# von seiner Frist hinaus. Wer eine neue Tabelle dieser Art anlegt, trägt sie
+# hier ein, ohne erst auf eine Frist zu schauen.
 # Herausgelöscht wird nur in der KOPIE, nie am Original, und mit `VACUUM`
 # hinterher: ein blosses DELETE lässt die Bytes als freie Seiten in der Datei
 # stehen, sie wären in der Sicherung weiterhin lesbar.
@@ -85,29 +106,22 @@ LOKAL_DIR="${AREGOLAND_BACKUP_DIR:-/root/backups/aregoland}"
 AUFBEWAHRUNG_TAGE="${AREGOLAND_BACKUP_TAGE:-7}"
 WARN_ALTER_TAGE="${AREGOLAND_BACKUP_WARN_TAGE:-2}"
 
-# Kurzlebiges, das nicht in die Sicherung gehört — siehe Kopf.
-# Die Liste ist die Antwort auf EINE Frage: hat die Kategorie eine öffentlich
-# zugesagte Frist, die kürzer ist als die Aufbewahrung dieser Sicherung?
-# Abgeglichen am 13.08.2026 gegen `public/konto-loeschen.html` (die verbindliche
-# Zusage) — dort gibt es genau fünf Angaben unter 30 Tagen, alle stehen hier.
-# Die nächstkürzere Frist danach sind 30 Tage; deshalb stimmt die Aussage im
-# Kopf, dass für alles Verbleibende die Sicherungsdauer nicht ins Gewicht fällt.
-# Wer eine Frist im Server verkürzt, gehört hier gegengeprüft.
-#   user_directory             3 Tage ohne Aktualisierung
-#   invite_registry            bis zum Ablauf des Codes, ohne Ablaufdatum 1 Jahr
-#                              — steht als EINZIGE aus einem anderen Grund hier
-#                              (1150): seine Frist war 3 Tage und ist es nicht
-#                              mehr, das Kriterium oben trifft also nicht mehr
-#                              zu. Drin bleibt die Tabelle trotzdem, weil sie
-#                              reine Betriebsdaten hält — ein wiederhergestellter
-#                              Server hat kein Haus mehr, das den Code einlösen
-#                              könnte, und die Aussteller stellen neue aus.
-#                              Wer das anders sieht, nimmt sie raus; dann reisen
-#                              Einladungscodes bis zu 1 Jahr in der Sicherung mit.
-#   pairing_codes              5 Minuten
-#   codes                      5 Minuten (lebt nur im Arbeitsspeicher, hier zur Sicherheit)
-#   reminder_schedule          Reste 24 Stunden nach dem Termin
-#   space_node_pending_claims  eingelöste Kopplungs-Anfragen 24 Stunden
+# Was nicht in die Sicherung gehört — die beiden Fragen stehen im Kopf. Hinter
+# jedem Eintrag steht, WELCHE der beiden ihn hier hält (1 = kurze zugesagte
+# Frist, 2 = wäre ein wiederbelebter Zugang). Frage 1 ist am 13.08.2026 gegen
+# `public/konto-loeschen.html` abgeglichen: dort gibt es genau fünf Angaben
+# unter 30 Tagen, alle stehen hier; die nächstkürzere Frist danach sind 30 Tage.
+#   user_directory             [1] 3 Tage ohne Aktualisierung
+#   invite_registry            [2] Frist war 3 Tage und ist es seit 1150 nicht
+#                                  mehr (bis zum Ablauf des Codes, ohne
+#                                  Ablaufdatum 1 Jahr) — Frage 1 trägt hier also
+#                                  nicht mehr, Frage 2 dafür umso deutlicher:
+#                                  ein widerrufener Einladungscode darf nicht
+#                                  aus einer Sicherung zurückkommen.
+#   pairing_codes              [1+2] 5 Minuten, und ein Kopplungs-Code ist ein Zugang
+#   codes                      [1+2] 5 Minuten (lebt nur im Arbeitsspeicher, hier zur Sicherheit)
+#   reminder_schedule          [1] Reste 24 Stunden nach dem Termin
+#   space_node_pending_claims  [1+2] eingelöste Kopplungs-Anfragen 24 Stunden
 FLUECHTIGE_TABELLEN="user_directory invite_registry pairing_codes codes reminder_schedule space_node_pending_claims"
 
 HEUTE="$(date +%Y%m%d)"
