@@ -6,12 +6,23 @@
 // legitimer Hand-Verifikation möglich (MANUAL_FSK_APPROVALS / AREGOLAND_FSK_APPROVALS,
 // git-auditierbar) UND nur, solange ein frisches Lebenszeichen vorliegt.
 //
-// Hier abgesichert (der Boden greift bei POST /spaces UND GET /spaces):
+// Hier abgesichert (die Freigabe greift bei POST /spaces UND GET /spaces):
 //   1. Nicht-freigegebenes Haus, das fsk=6 meldet → hart auf 18 angehoben,
 //      Kindern unsichtbar. (Der Kern-Angriff schlägt fehl.)
-//   2. Hand-freigegebenes Haus (Boden 6) → fsk=6 bleibt 6, Kindern sichtbar.
-//   3. Hand-freigegebenes Haus darf STRENGER gehen (fsk=18 trotz Boden 6).
-//   4. GET /fsk/status spiegelt denselben Boden (approved/fsk_stufe).
+//   2. Hand-freigegebenes Haus (Freigabe ab 6) → fsk=6 bleibt 6, Kindern sichtbar.
+//   3. Hand-freigegebenes Haus darf STRENGER gehen (`fsk_levels: [18]`).
+//   4. GET /fsk/status spiegelt dieselbe Freigabe (approved/fsk_stufe/fsk_stufen).
+//
+// 1140: Die Haus-Stufe ist eine MENGE, und die Freigabe SETZT sie, statt nur ein
+// Absenken zu erlauben. Der alte `Math.max(gemeldete FSK, Boden)` konnte nie
+// greifen — jeder Client meldete seinen fest eingebauten Vorgabewert 18 dagegen,
+// also blieb ein freigegebenes Haus auf 18 stehen. Dazu geprüft:
+//   5. Ein Alt-Client (nur `fsk`, kein `fsk_levels`) knipst die Freigabe NICHT aus.
+//   6. Ein Wunsch kann nur eine Teilmenge sein — nie etwas hinzufügen.
+//   7. Der Gründer-Anker (`POST /spaces/:id/subscription`) trägt die Menge zurück
+//      ans Haus; das ist der einzige Weg zu einem Haus ohne Verzeichnis-Eintrag.
+//   8. Eine Menge MIT LÜCKE ({0,6,12}) wirkt wirklich als Menge: für FSK 6
+//      sichtbar, für FSK 18 nicht.
 //
 // 1057c: Die Sicht auf das Verzeichnis hängt nicht mehr am Query-Parameter
 // `max_fsk`, sondern an der Stufe des ANFRAGENDEN KONTOS (Session-Token). Darum
@@ -35,6 +46,8 @@ const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 const APPROVED_SPACE = 'space-floor-approved-524c';
 const UNAPPROVED_SPACE = 'space-floor-unapproved-524c';
+// 1140: Freigabe als MENGE MIT LÜCKE — ein Kinder-Haus, das ein Erwachsener nicht findet.
+const GAP_SPACE = 'space-floor-gap-1140';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -88,7 +101,9 @@ async function generateIdentity() {
 
 const JSON_H = { 'Content-Type': 'application/json' };
 
-async function registerSpace(founder, spaceId, fsk, name = 'Floor Raum') {
+// 1140: `fskLevels` ist die ausdrückliche Wunsch-MENGE. Wer sie weglässt (jeder
+// Alt-Client), meldet keinen Wunsch — dann gilt die Freigabe.
+async function registerSpace(founder, spaceId, fsk, name = 'Floor Raum', fskLevels) {
   const ts = Date.now();
   const canonical = `register-space|${spaceId}|${founder.deviceId}|${ts}`;
   const signature = await signCanonical(founder.privateKey, canonical);
@@ -98,9 +113,30 @@ async function registerSpace(founder, spaceId, fsk, name = 'Floor Raum') {
       space_id: spaceId, name, beschreibung: 'Test', sprache: 'de',
       tags: ['test'], mitgliederzahl: 1, gruender_id: founder.deviceId,
       fsk, timestamp: ts, signature, gruender_public_key_jwk: founder.publicKeyJwk,
+      ...(fskLevels ? { fsk_levels: fskLevels } : {}),
     }),
   });
   return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
+// 1140: Der Gründer-Anker ist der Rückkanal der Freigabe — der eine Aufruf, den
+// auch ein Haus geht, das nie im Verzeichnis steht.
+async function anchor(founder, spaceId) {
+  const ts = Date.now();
+  const canonical = `space-sub-init|${spaceId}|${founder.deviceId}|${ts}`;
+  const signature = await signCanonical(founder.privateKey, canonical);
+  const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+    method: 'POST', headers: JSON_H,
+    body: JSON.stringify({
+      gruender_id: founder.deviceId, signature, timestamp: ts,
+      gruender_public_key_jwk: founder.publicKeyJwk,
+    }),
+  });
+  return { status: res.status, json: await res.json().catch(() => ({})) };
+}
+
+function assertLevels(actual, expected, label) {
+  assertEq(JSON.stringify(actual), JSON.stringify(expected), label);
 }
 
 // 1057c: Die Obergrenze kommt aus dem Konto des Anfragenden (Session-Token), nicht
@@ -119,18 +155,21 @@ const approvedFounder = await generateIdentity();
 const unapprovedFounder = await generateIdentity();
 const childViewer = await generateIdentity();
 const adultViewer = await generateIdentity();
+const gapFounder = await generateIdentity();
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
       // Hand-Freigabe (legitime Verifikation): genau dieses Haus darf auf FSK 6.
-      AREGOLAND_FSK_APPROVALS: JSON.stringify({ [APPROVED_SPACE]: 6 }),
+      // 1140: Kurzform (Zahl = Stufe UND alles darüber) neben der genauen Menge.
+      AREGOLAND_FSK_APPROVALS: JSON.stringify({ [APPROVED_SPACE]: 6, [GAP_SPACE]: [0, 6, 12] }),
       // 1057c: Gründer brauchen mindestens 16 zum Veröffentlichen; die beiden
       // Betrachter stehen für die zwei Sichten aufs Verzeichnis.
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({
         [approvedFounder.deviceId]: 18,
         [unapprovedFounder.deviceId]: 18,
+        [gapFounder.deviceId]: 18,
         [childViewer.deviceId]: 6,
         [adultViewer.deviceId]: 18,
       }),
@@ -175,6 +214,7 @@ async function run() {
     await bringOnline(unapprovedFounder, 'unapprovedFounder');
     await bringOnline(childViewer, 'child');
     await bringOnline(adultViewer, 'adult');
+    await bringOnline(gapFounder, 'gapFounder');
     assertTrue(!!tokens.child && !!tokens.adult, 'Session-Tokens ausgestellt');
 
     // ── 1) Kern-Angriff: nicht-freigegebenes Haus meldet fsk=6 ────────────────
@@ -223,21 +263,68 @@ async function run() {
       assertEq(entry.fsk, 6, 'Verzeichnis liefert FSK 6');
     });
 
-    // ── 3) Strenger als der Boden ist immer erlaubt ───────────────────────────
-    await check('Freigabe: freigegebenes Haus darf strenger gehen (fsk=18 bleibt 18)', async () => {
-      const { status, json } = await registerSpace(approvedFounder, APPROVED_SPACE, 18, 'Echter Kinder-Raum');
+    // ── 3) Strenger als die Freigabe ist weiter erlaubt ───────────────────────
+    //
+    // 1140: Das steht jetzt im ausdrücklichen Feld `fsk_levels`. Vorher genügte
+    // ein `fsk: 18` — und genau daran ist die Freigabe gestorben: die 18 war der
+    // fest eingebaute Vorgabewert JEDES Clients, also hat sie jede Freigabe
+    // wieder weggeschnitten, ohne dass ein Gründer je etwas entschieden hätte.
+    await check('1140: freigegebenes Haus darf strenger gehen (fsk_levels=[18])', async () => {
+      const { status, json } = await registerSpace(approvedFounder, APPROVED_SPACE, 6, 'Echter Kinder-Raum', [18]);
       assertEq(status, 200, 'status');
-      assertEq(json.fsk, 18, 'Gründer darf über den Boden hinaus strenger sein');
-      // Danach wieder auf 6 zurück für die /fsk/status-Prüfung.
-      await registerSpace(approvedFounder, APPROVED_SPACE, 6, 'Echter Kinder-Raum');
+      assertEq(json.fsk, 18, 'Gründer darf über die Freigabe hinaus strenger sein');
+      assertLevels(json.fsk_levels, [18], 'Schnittmenge mit der Freigabe');
     });
 
-    // ── 4) GET /fsk/status spiegelt denselben Boden ───────────────────────────
-    await check('status: freigegebenes Haus → approved=true, fsk_stufe=6', async () => {
+    await check('1140: strenger gemeldetes Haus ist einem FSK-6-Konto NICHT mehr sichtbar', async () => {
+      const spaces = await listSpaces(tokens.child);
+      assertTrue(!spaces.some((s) => s.space_id === APPROVED_SPACE), 'Teilmenge wirkt im Verzeichnis');
+    });
+
+    await check('1140: Wunsch kann nichts HINZUfügen (fsk_levels=[0] bei Freigabe ab 6)', async () => {
+      const { json } = await registerSpace(approvedFounder, APPROVED_SPACE, 6, 'Echter Kinder-Raum', [0]);
+      // Leere Schnittmenge ({0} ∩ {6,12,16,18}) → es gilt die Freigabe, nie der Wunsch.
+      assertEq(json.fsk, 6, 'FSK 0 lässt sich nicht dazuerfinden');
+      assertLevels(json.fsk_levels, [6, 12, 16, 18], 'Freigabe unverändert');
+    });
+
+    // Der Kern von 1140: OHNE ausdrücklichen Wunsch gilt die Freigabe. Genau so
+    // meldet sich jeder heutige Client (er schickt nur `fsk`), und genau darum
+    // blieb ein freigegebenes Haus bisher auf 18 stehen.
+    await check('1140: Alt-Client (nur fsk=18) knipst die Freigabe NICHT aus', async () => {
+      const { json } = await registerSpace(approvedFounder, APPROVED_SPACE, 18, 'Echter Kinder-Raum');
+      assertEq(json.fsk, 6, 'Freigabe gilt, nicht der Vorgabewert des Clients');
+      assertLevels(json.fsk_levels, [6, 12, 16, 18], 'ganze Freigabe');
+    });
+
+    await check('1140: Haus ist einem FSK-6-Konto wieder sichtbar', async () => {
+      const spaces = await listSpaces(tokens.child);
+      const entry = spaces.find((s) => s.space_id === APPROVED_SPACE);
+      assertTrue(!!entry, 'freigegebenes Haus sichtbar');
+      assertLevels(entry.fsk_levels, [6, 12, 16, 18], 'Menge im Verzeichnis');
+    });
+
+    // ── 4) Der Anker trägt die Freigabe ans Haus ──────────────────────────────
+    await check('1140: Anker liefert die freigegebene Menge (auch ohne Verzeichnis-Eintrag)', async () => {
+      const { status, json } = await anchor(approvedFounder, APPROVED_SPACE);
+      assertEq(status, 200, 'status');
+      assertLevels(json.fsk_levels, [6, 12, 16, 18], 'fsk_levels');
+      assertEq(json.fsk, 6, 'Untergrenze');
+    });
+
+    await check('1140: Anker eines nicht-freigegebenen Hauses liefert [18]', async () => {
+      const { status, json } = await anchor(unapprovedFounder, UNAPPROVED_SPACE);
+      assertEq(status, 200, 'status');
+      assertLevels(json.fsk_levels, [18], 'fsk_levels');
+    });
+
+    // ── 5) GET /fsk/status spiegelt dieselbe Freigabe ─────────────────────────
+    await check('status: freigegebenes Haus → approved=true, fsk_stufe=6, fsk_stufen=[6,12,16,18]', async () => {
       const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(APPROVED_SPACE)}`);
       const json = await res.json();
       assertEq(json.approved, true, 'approved');
       assertEq(json.fsk_stufe, 6, 'fsk_stufe');
+      assertLevels(json.fsk_stufen, [6, 12, 16, 18], 'fsk_stufen');
     });
 
     await check('status: nicht-freigegebenes Haus → approved=false, fsk_stufe=18', async () => {
@@ -245,6 +332,26 @@ async function run() {
       const json = await res.json();
       assertEq(json.approved, false, 'approved');
       assertEq(json.fsk_stufe, 18, 'fsk_stufe');
+      assertLevels(json.fsk_stufen, [18], 'fsk_stufen');
+    });
+
+    // ── 6) Eine Menge mit LÜCKE — der Fall, den ein Einzelwert nicht kann ─────
+    //
+    // Ein Kinder-Haus, das ein Erwachsener gar nicht findet (Deckblatt 1156).
+    // Hier wird geprüft, dass die Menge wirklich als Menge wirkt und nicht doch
+    // irgendwo auf ihre Untergrenze zusammenfällt.
+    await check('1140: Haus mit Lücke {0,6,12} — FSK-6-Konto sieht es', async () => {
+      const { status, json } = await registerSpace(gapFounder, GAP_SPACE, 6, 'Kita-Haus');
+      assertEq(status, 200, 'status');
+      assertLevels(json.fsk_levels, [0, 6, 12], 'Menge mit Lücke');
+      assertEq(json.fsk, 0, 'Untergrenze der Menge');
+      const spaces = await listSpaces(tokens.child);
+      assertTrue(spaces.some((s) => s.space_id === GAP_SPACE), 'für FSK 6 sichtbar');
+    });
+
+    await check('1140: Haus mit Lücke {0,6,12} — FSK-18-Konto sieht es NICHT', async () => {
+      const spaces = await listSpaces(tokens.adult);
+      assertTrue(!spaces.some((s) => s.space_id === GAP_SPACE), 'für FSK 18 unsichtbar');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

@@ -36,6 +36,46 @@
 
 export type FskLevel = 0 | 6 | 12 | 16 | 18;
 
+/**
+ * 1140 — Eine Haus-Stufe ist eine MENGE, kein Einzelwert.
+ *
+ * Wer sie liest, fragt nicht „ist meine Stufe hoch genug", sondern „steht meine
+ * Stufe in der Menge". Ein Einzelwert `v` von früher ist dabei die nach oben
+ * GESCHLOSSENE Menge `{x >= v}` — für die sind beide Fragen wortgleich dasselbe.
+ * Darum ändert die Mengen-Form am heutigen Verhalten nichts: jede Menge, die
+ * heute entstehen kann, ist geschlossen. Erst eine Menge mit einer Lücke
+ * (`{0,6,12}` — ein Kinder-Haus, das ein Erwachsener nicht findet) trennt die
+ * beiden Lesarten, und die kann nur eine Hand-Freigabe erzeugen.
+ *
+ * Spiegel derselben vier Helfer in `signaling-server/server.js`. Entschieden wird
+ * am Server; hier stehen sie für Anzeige und Vorfilter (S12 — Ausblenden ist
+ * Höflichkeit, kein Schutz).
+ */
+export const FSK_LEVELS: FskLevel[] = [0, 6, 12, 16, 18];
+
+/** Zahl ODER Liste → sortierte, doppelfreie Menge gültiger Stufen; `null` wenn nichts übrig bleibt. */
+export function normalizeFskLevels(value: unknown): FskLevel[] | null {
+  if (typeof value === 'number') return FSK_LEVELS.includes(value as FskLevel) ? fskLevelsFromFloor(value as FskLevel) : null;
+  if (!Array.isArray(value)) return null;
+  const set = FSK_LEVELS.filter((l) => value.some((v) => Number(v) === l));
+  return set.length ? set : null;
+}
+
+/** Die nach oben geschlossene Menge zu einer Stufe — die Alt-Bedeutung „ab v aufwärts". */
+export function fskLevelsFromFloor(level: FskLevel): FskLevel[] {
+  return FSK_LEVELS.filter((l) => l >= level);
+}
+
+/** Untergrenze der Menge = der Alt-Einzelwert. Leere/kaputte Menge → strengster Wert. */
+export function fskLevelsFloor(levels: FskLevel[] | null | undefined): FskLevel {
+  return Array.isArray(levels) && levels.length ? levels[0] : 18;
+}
+
+/** Darf ein Konto dieser Stufe? Fail-closed bei kaputter Menge (S10). */
+export function fskLevelAllowed(levels: FskLevel[] | null | undefined, level: number): boolean {
+  return Array.isArray(levels) && levels.includes(level as FskLevel);
+}
+
 export interface FskStatus {
   level: FskLevel;
   verified: boolean;

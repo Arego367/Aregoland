@@ -17,7 +17,7 @@ import {
 import { useTranslation } from "@/i18n/react";
 import i18n from '@/i18n/i18n';
 import { loadIdentity, isChildAccount, loadAlId, type LinkedChild } from "@/app/auth/identity";
-import { loadFsk, type FskLevel } from "@/app/auth/fsk";
+import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, type FskLevel } from "@/app/auth/fsk";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import { getActiveAbsences } from "@/app/lib/member-absence";
@@ -273,6 +273,7 @@ import {
   addRemovedMember,
   clearRemovedMember,
   applyFounderHandover,
+  spaceFskLevels,
 } from "@/app/lib/spaces-domain";
 // Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
 // die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
@@ -1649,12 +1650,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       for (const space of owned) {
         const state = await initSpaceSubscription(space.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, space.name);
         if (cancelled || !state) continue;
+        // 1140: Die per Hand freigegebene Stufen-Menge reist in DIESER Antwort
+        // mit — sie ist der einzige Aufruf, den auch ein Haus geht, das nie im
+        // Verzeichnis steht. Bis hierher kam eine Freigabe nirgends an: jede
+        // setzende Stelle schrieb die feste 18, und der Server durfte nur
+        // senken, statt zu setzen.
+        const serverLevels = normalizeFskLevels(state.fsk_levels);
+        // Lebenszeichen an der SERVER-Antwort, nicht am lokalen Wert. Vorher
+        // hing es an `selectedSpace.fsk < 18` — und weil kein Haus je unter 18
+        // kam, lief es nie; die Freigabe wäre nach 30 Tagen still verfallen.
+        if (serverLevels && fskLevelsFloor(serverLevels) < 18) {
+          maybeFskHeartbeat(space.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+        }
         setSpaces(prev => {
           const next = prev.map(s => s.id === space.id ? {
             ...s,
             paidUntil: state.paid_until,
             autoRenew: state.auto_renew,
             payStatus: state.pay_status as SpacePayStatus,
+            // Menge und ihre Untergrenze zusammen setzen — sonst zeigten
+            // Anzeige (`fsk`) und Filter (`fskLevels`) auf verschiedene Stände.
+            ...(serverLevels ? { fskLevels: serverLevels, fsk: fskLevelsFloor(serverLevels) } : {}),
             // 1101c (Aras): Jedes Haus trägt seine AL-H-ID, auch eins, das nie
             // im Verzeichnis stand. Dieser Aufruf läuft für JEDES eigene Haus,
             // ist also der Weg, über den auch der Bestand seine Kennung nachholt.
@@ -1761,6 +1777,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Sektion, die jemand selbst geöffnet hat, schlägt hier niemand zu.
       if (status?.revoked) {
         setSettingsOpen(prev => (Object.values(prev).some(Boolean) ? prev : { spaceFsk: true }));
+      }
+      // 1140: Zweiter Weg für die Stufen-Menge, neben dem Gründer-Anker. Genau
+      // hier schaut der Gründer nach seinem Antrag hin — und dieser Endpunkt
+      // braucht weder Signatur noch Konto-Stufe, greift also auch dann, wenn der
+      // Anker gerade abgewiesen wird (er verlangt `space:create`). Er liefert die
+      // FREIGABE; sie ist die Wahrheit, der lokale Stand nur ihr Abbild.
+      const statusLevels = normalizeFskLevels(status?.fsk_stufen);
+      if (statusLevels && JSON.stringify(statusLevels) !== JSON.stringify(selectedSpace.fskLevels)) {
+        persistSpace({ ...selectedSpace, fskLevels: statusLevels, fsk: fskLevelsFloor(statusLevels) });
       }
     });
     return () => { cancelled = true; };
@@ -2183,11 +2208,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       fsk: selectedSpace.fsk,
       // Aufgabe 415: Beitritts-Anforderung beim Heartbeat mit-aktualisieren.
       join_identity: selectedSpace.joinIdentityRequirement ?? 'displayName',
-    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).then(alId => {
+    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).then(({ alId, fskLevels }) => {
       // Aufgabe 359: AL-H-ID lokal nachziehen, falls der Heartbeat eine lieferte
       // und sie noch nicht am Haus hängt (z.B. Häuser von vor dem Deploy).
-      if (alId && alId !== selectedSpace.alId) {
-        persistSpace({ ...selectedSpace, alId });
+      // 1140: dasselbe für die Stufen-Menge — der Server antwortet mit dem, was
+      // er wirklich gespeichert hat, und das kann über der gemeldeten liegen.
+      const levelsChanged = fskLevels && JSON.stringify(fskLevels) !== JSON.stringify(selectedSpace.fskLevels);
+      if ((alId && alId !== selectedSpace.alId) || levelsChanged) {
+        persistSpace({
+          ...selectedSpace,
+          ...(alId ? { alId } : {}),
+          ...(levelsChanged && fskLevels ? { fskLevels, fsk: fskLevelsFloor(fskLevels) } : {}),
+        });
       }
     });
   }, [selectedSpace?.id, selectedSpace?.visibility]);
@@ -2196,6 +2228,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // der Sichtbarkeit. Laeuft fuer JEDEN eigenen Space (auch private), sonst
   // verliert ein privater Familien-/Kinderraum nach der Server-Ablauffrist
   // still seine FSK-Freischaltung.
+  //
+  // 1140: Dieser Weg allein reichte nie — er hängt am LOKALEN Wert, und der war
+  // für jedes Haus 18. Der Anker-Effekt weiter oben ist seither der eigentliche
+  // Auslöser (er fragt den Server). Diese Stelle bleibt als zweiter Weg für das
+  // geöffnete Haus stehen, falls der Anker-Aufruf gerade nicht durchkam;
+  // `maybeFskHeartbeat` drosselt ohnehin auf 7 Tage, doppelt schadet nicht.
   useEffect(() => {
     if (!selectedSpace || !identity) return;
     if (selectedSpace.founderId !== identity.deviceId) return;
@@ -2228,7 +2266,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       q: discoverSearch.trim() || undefined,
       maxFsk: effectiveMaxFsk,
     });
-    setDiscoverSpaces(results.filter(ps => (ps.fsk ?? 18) <= effectiveMaxFsk));
+    // 1140: Schranke und Wunsch getrennt — die Schranke ist die eigene Stufe in
+    // der Menge des Hauses, der Wunsch (`discoverFsk`) arbeitet weiter auf der
+    // Untergrenze („zeig mir nur Häuser bis 6").
+    setDiscoverSpaces(results.filter(ps => {
+      const levels = normalizeFskLevels(ps.fsk_levels) ?? normalizeFskLevels(ps.fsk ?? 18) ?? [18];
+      return fskLevelAllowed(levels, accountFsk) && fskLevelsFloor(levels) <= effectiveMaxFsk;
+    }));
     setDiscoverLoading(false);
   }, [discoverSort, discoverLang, discoverSearch, discoverTag, discoverFsk, accountFsk]);
 
@@ -3110,7 +3154,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Nicht-Mitglieder (öffentliche Räume in der Such-Discovery unten, offenes
     // Discover-Listing) bleiben streng nach eigener Stufe gefiltert — keine Anhebung.
     const isMember = (s: Space) => !!(myId && s.members.some(m => m.deviceId === myId));
-    const passesFsk = (s: Space) => isMember(s) || (s.fsk ?? 18) <= myLevel;
+    // 1140: „steht meine Stufe in der Menge" statt „ist sie hoch genug". Für
+    // jede heute mögliche (nach oben geschlossene) Menge dasselbe Ergebnis.
+    const passesFsk = (s: Space) => isMember(s) || fskLevelAllowed(spaceFskLevels(s), myLevel);
 
     result = result.filter(passesFsk);
 
@@ -6608,13 +6654,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <div className="font-bold text-sm truncate">{ps.name}</div>
                         {ps.beschreibung && <div className="text-[11px] text-fg-muted truncate">{ps.beschreibung}</div>}
                         <div className="flex items-center gap-2 mt-1">
-                          {/* Aufgabe 193d: Pflicht-Altersfreigabe sichtbar machen. */}
-                          <span
-                            className="text-[10px] font-bold text-warning px-1.5 py-0.5 bg-warning-soft rounded"
-                            aria-label={`Altersfreigabe ab ${ps.fsk ?? 18} Jahren`}
-                          >
-                            FSK {ps.fsk ?? 18}
-                          </span>
+                          {/* Aufgabe 193d: Pflicht-Altersfreigabe sichtbar machen.
+                              1140: als MENGE — „ab X Jahren" stimmt nur, solange
+                              jede Menge nach oben geschlossen ist; ein per Hand
+                              freigegebenes Kinder-Haus hat eine Lücke, und dann
+                              wäre die Beschriftung schlicht falsch. */}
+                          {(() => {
+                            const psLevels = normalizeFskLevels(ps.fsk_levels) ?? normalizeFskLevels(ps.fsk ?? 18) ?? [18];
+                            return (
+                              <span
+                                className="text-[10px] font-bold text-warning px-1.5 py-0.5 bg-warning-soft rounded"
+                                aria-label={`Altersfreigabe für FSK ${psLevels.join(', ')}`}
+                              >
+                                FSK {psLevels.join(', ')}
+                              </span>
+                            );
+                          })()}
                           <span className="text-[10px] text-fg-muted">{ps.mitgliederzahl} Mitglieder</span>
                           {ps.tags.length > 0 && (
                             <span className="text-[10px] text-fg-muted">• {ps.tags.slice(0, 2).join(", ")}</span>
@@ -11577,7 +11632,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               const updated = { ...selectedSpace, visibility: opt.id };
                               saveSettings(updated);
                               if (opt.id === "public" && identity) {
-                                const { al_id } = await registerPublicSpace({
+                                const { al_id, fskLevels: registeredLevels } = await registerPublicSpace({
                                   space_id: selectedSpace.id,
                                   name: selectedSpace.name,
                                   beschreibung: selectedSpace.description,
@@ -11591,7 +11646,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                 // Aufgabe 359: vergebene AL-H-ID lokal am Haus festhalten
                                 // (server-autoritativ, kein Gossip/Toast nötig → persistSpace).
-                                if (al_id) persistSpace({ ...updated, alId: al_id });
+                                // 1140: die Stufen-Menge im selben Zug — auch sie kommt
+                                // server-autoritativ zurück.
+                                if (al_id || registeredLevels) {
+                                  persistSpace({
+                                    ...updated,
+                                    ...(al_id ? { alId: al_id } : {}),
+                                    ...(registeredLevels ? { fskLevels: registeredLevels, fsk: fskLevelsFloor(registeredLevels) } : {}),
+                                  });
+                                }
                               } else if (opt.id === "private" && identity) {
                                 await unregisterPublicSpace(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                               }
@@ -12173,7 +12236,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="bg-background rounded-xl p-3 space-y-1.5">
                               <div className="flex items-center justify-between text-xs">
                                 <span className="text-fg-muted">FSK-Stufe</span>
-                                <span className="font-medium text-fg">FSK {selectedSpace.fsk}</span>
+                                {/* 1140: Die Stufe ist eine Menge — sie steht auch
+                                    als Menge da. Ohne Freigabe unverändert „FSK 18";
+                                    mit Freigabe liest der Gründer hier das Ergebnis
+                                    seines Antrags, statt nur auf die E-Mail
+                                    angewiesen zu sein. */}
+                                <span className="font-medium text-fg">FSK {spaceFskLevels(selectedSpace).join(', ')}</span>
                               </div>
                               <div className="flex items-center justify-between text-xs">
                                 <span className="text-fg-muted">FSK-Modul</span>

@@ -6,6 +6,7 @@
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
+import { normalizeFskLevels, type FskLevel } from '@/app/auth/fsk';
 import { getSessionToken } from '@/app/auth/session-token';
 import { loadAlId, loadIdentity } from '@/app/auth/identity';
 import { encryptSpaceSync } from '@/app/lib/space-sync-crypto';
@@ -59,6 +60,9 @@ export interface PublicSpace {
   // liefert sie immer mit; fehlt sie (Alt-Eintrag vor dem Deploy), behandelt der
   // Client sie restriktiv als 18.
   fsk: 0 | 6 | 12 | 16 | 18;
+  // 1140: Die ganze Stufen-MENGE des Hauses; `fsk` ist ihre Untergrenze. Fehlend
+  // (Alt-Server) → der Client leitet die geschlossene Menge aus `fsk` ab.
+  fsk_levels?: FskLevel[];
   // Aufgabe 359: Öffentliche, vom Server vergebene, unveränderliche AL-H-ID des
   // Hauses (Häuser-Zähler, getrennt von Personen). Kann null sein für Häuser,
   // die seit dem Deploy nicht erneut registriert/geheartbeatet wurden.
@@ -92,14 +96,20 @@ export async function registerPublicSpace(data: {
   mitgliederzahl: number;
   gruender_id: string;
   // Aufgabe 193d (Audit 6.15): Pflicht-Altersfreigabe des Hauses (0/6/12/16/18).
+  //
+  // 1140: Der Client schickt hier bewusst KEINE Stufen-Menge (`fsk_levels`).
+  // Er hat keine eigene — sie kommt vom Server, und sie zurückzumelden hieße
+  // nur, einen eventuell veralteten Stand gegen die frische Freigabe zu halten.
+  // Der Server nimmt das Feld an (für den Tag, an dem der Gründer im Antrag eine
+  // Teilmenge wählt, Deckblatt 1156), und ohne es gilt schlicht die Freigabe.
   fsk: number;
   // Aufgabe 415: Beitritts-Anforderung ins Listing melden, damit der Anfragende
   // sie in der Suche sieht. Fehlend → der Server setzt 'displayName'.
   join_identity?: import('./spaces-domain').JoinIdentityRequirement;
-}, auth: SpaceOwnerAuth): Promise<{ ok: boolean; al_id: string | null }> {
+}, auth: SpaceOwnerAuth): Promise<{ ok: boolean; al_id: string | null; fskLevels: FskLevel[] | null }> {
   try {
     // 1097: Ein geschlossenes Haus taucht nicht wieder im Verzeichnis auf.
-    if (isSpaceDead(data.space_id)) return { ok: false, al_id: null };
+    if (isSpaceDead(data.space_id)) return { ok: false, al_id: null, fskLevels: null };
     const timestamp = Date.now();
     const canonical = `register-space|${data.space_id}|${data.gruender_id}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
@@ -108,12 +118,16 @@ export async function registerPublicSpace(data: {
       headers: JSON_HEADERS,
       body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
-    if (!res.ok) return { ok: false, al_id: null };
+    if (!res.ok) return { ok: false, al_id: null, fskLevels: null };
     // Aufgabe 359: Server liefert die öffentliche AL-H-ID des Hauses zurück.
     let al_id: string | null = null;
+    // 1140: … und die Stufen-Menge, die er gespeichert hat. Der Kommentar im
+    // Server sagte seit 524c „der Client übernimmt sie" — getan hat er es nie.
+    let fskLevels: FskLevel[] | null = null;
     try {
       const json = await res.json();
       al_id = json?.al_id ?? null;
+      fskLevels = normalizeFskLevels(json?.fsk_levels) ?? normalizeFskLevels(json?.fsk);
       // 1099d: Wurde die AL-H-ID zwangsgetauscht (2.1.19), reist der Grund in
       // DIESER Antwort mit — sie ist der einzige Kanal, den der Gründer für sein
       // Haus ohnehin regelmäßig anfragt, und er hat sie signiert. Hier
@@ -122,9 +136,9 @@ export async function registerPublicSpace(data: {
       // hinge sie am Aufrufer, fiele einer von beiden still durch.
       noteForcedSpaceAlIdNotice(data.space_id, data.name, json?.al_id_forced, al_id);
     } catch { /* ignore */ }
-    return { ok: true, al_id };
+    return { ok: true, al_id, fskLevels };
   } catch {
-    return { ok: false, al_id: null };
+    return { ok: false, al_id: null, fskLevels: null };
   }
 }
 
@@ -489,18 +503,19 @@ export async function maybeHeartbeat(data: {
   // Aufgabe 415: Beitritts-Anforderung beim Heartbeat mit-aktualisieren, damit
   // eine geänderte Regel im Listing nachzieht (analog FSK).
   join_identity?: import('./spaces-domain').JoinIdentityRequirement;
-}, auth: SpaceOwnerAuth): Promise<string | null> {
+}, auth: SpaceOwnerAuth): Promise<{ alId: string | null; fskLevels: FskLevel[] | null }> {
   const map = loadHeartbeats();
   const last = map[data.space_id];
-  if (last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return null;
+  if (last && Date.now() - new Date(last).getTime() < HEARTBEAT_INTERVAL_MS) return { alId: null, fskLevels: null };
 
-  const { ok, al_id } = await registerPublicSpace(data, auth);
+  const { ok, al_id, fskLevels } = await registerPublicSpace(data, auth);
   if (ok) {
     map[data.space_id] = new Date().toISOString();
     saveHeartbeats(map);
   }
   // Aufgabe 359: AL-H-ID zurückgeben, damit der Aufrufer sie lokal halten kann.
-  return ok ? al_id : null;
+  // 1140: dazu die Stufen-Menge, die der Server gespeichert hat.
+  return ok ? { alId: al_id, fskLevels } : { alId: null, fskLevels: null };
 }
 
 // ── Beitrittsanfragen ────────────────────────────────────────────────────────
@@ -1051,6 +1066,11 @@ export interface SpaceSyncPayload {
   // tatsächlichen Wert sehen — sonst greift bei ihnen der Bestands-Default 18.
   // Senkung über den Antrags-/Reviewer-Pfad propagiert so an alle Mitglieder.
   fsk?: 0 | 6 | 12 | 16 | 18;
+  // 1140: Die ganze Stufen-MENGE, `fsk` ist ihre Untergrenze. Nur vom Gründer
+  // gesetzt (er allein bekommt sie vom Server über den Anker) und nur, wenn er
+  // sie hat — sonst würde ein abgeleitetes `[18]` beim Mitglied eine echte,
+  // schon angekommene Menge überschreiben.
+  fskLevels?: FskLevel[];
   // Aufgabe 415: Beitritts-Anforderung des Gründers (none/displayName/fullName),
   // LWW über versionMeta wie andere Space-Felder. Fehlend = 'displayName'.
   joinIdentityRequirement?: import('./spaces-domain').JoinIdentityRequirement;
@@ -1275,6 +1295,13 @@ export interface SpaceSubscriptionState {
   // in der Antwort des Init-Endpunkts gesetzt; `fetchSpaceSubscription` (Lesen
   // für Mitglieder) trägt sie nicht.
   al_id?: string | null;
+  // 1140: Die per Hand freigegebene Stufen-MENGE des Hauses — genau derselbe
+  // Gedanke wie bei der AL-H-ID eine Zeile höher: dieser Aufruf ist der einzige,
+  // den JEDES eigene Haus geht (auch eins, das nie im Verzeichnis steht), also
+  // ist er der Rückkanal der Freigabe. Ohne Freigabe steht `[18]` drin. Nur in
+  // der Antwort des Init-Endpunkts gesetzt.
+  fsk_levels?: FskLevel[];
+  fsk?: number;
 }
 
 // Aufgabe 338a (Audit 6.59): Die Schreib-Endpoints des Raum-Abos (init, pay,
@@ -1479,6 +1506,11 @@ export interface FskApprovalStatus {
   approved: boolean;
   /** Die Stufe, die der Server durchsetzt — 18, wenn nichts (mehr) freigegeben ist. */
   fsk_stufe: number;
+  /**
+   * 1140: Die ganze freigegebene MENGE; `fsk_stufe` ist ihre Untergrenze.
+   * Fehlend (Alt-Server) → aus `fsk_stufe` abgeleitet, also die geschlossene Menge.
+   */
+  fsk_stufen: FskLevel[];
   letzter_heartbeat: string | null;
   /** 1134a: Freigabe ist beim Gründer-Wechsel erloschen. */
   revoked: boolean;
@@ -1500,9 +1532,11 @@ export async function fetchFskStatus(spaceId: string): Promise<FskApprovalStatus
     if (!res.ok) return null;
     const data = await res.json();
     if (!data || typeof data !== 'object') return null;
+    const fsk_stufe = typeof data.fsk_stufe === 'number' ? data.fsk_stufe : 18;
     return {
       approved: !!data.approved,
-      fsk_stufe: typeof data.fsk_stufe === 'number' ? data.fsk_stufe : 18,
+      fsk_stufe,
+      fsk_stufen: normalizeFskLevels(data.fsk_stufen) ?? normalizeFskLevels(fsk_stufe) ?? [18],
       letzter_heartbeat: typeof data.letzter_heartbeat === 'string' ? data.letzter_heartbeat : null,
       revoked: !!data.revoked,
     };

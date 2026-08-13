@@ -10,7 +10,7 @@ import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
-import { loadFsk, applyAccountFsk, relockAfterGuardianLoss } from "@/app/auth/fsk";
+import { loadFsk, applyAccountFsk, relockAfterGuardianLoss, normalizeFskLevels } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
@@ -1587,7 +1587,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 },
                 // 213g: Reagieren-Beschränkung in die Sync-Antwort.
                 restrictReactions: space.restrictReactions ?? false,
+                // 1140: Menge mitschicken wie in `buildSyncPayload` — nur wenn der
+                // Sender sie wirklich hat, sonst überschriebe ein abgeleitetes
+                // `[18]` beim Empfänger eine echte, schon angekommene Menge.
                 fsk: space.fsk ?? 18,
+                ...(space.fskLevels ? { fskLevels: space.fskLevels } : {}),
                 // 814: Emojis reisen als Bündel-Ref (spaceImages), nicht mehr
                 // inline. Die Refs MÜSSEN mit — ein Sync ohne Bündel-Ref und
                 // ohne Inline-Feld liest der Empfänger als „Sender hat keine
@@ -2095,7 +2099,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 681 (Parität zum früheren Meta-WS-Merge, 1258d): FSK-Stufe aus dem
               // Sync übernehmen, Fallback Bestand → 18. Der Versions-Sync kommt
               // seit der Versiegelung über diesen Pfad an.
+              // 1140: Die MENGE schlägt den Einzelwert — sie ist die Wahrheit,
+              // `fsk` nur ihre Untergrenze. Schickt der Gründer keine (Alt-Client
+              // oder er kennt sie selbst noch nicht), bleibt der lokale Stand
+              // stehen: ein Mitglied, dem die Menge schon einmal zugereist ist,
+              // soll sie nicht durch ein bloßes `fsk: 18` wieder verlieren.
               fsk: msg.fsk ?? existing[idx]?.fsk ?? 18,
+              fskLevels: normalizeFskLevels(msg.fskLevels) ?? existing[idx]?.fskLevels,
               createdAt: existing[idx]?.createdAt ?? new Date().toISOString(),
               // 235b: Eingehendes Feature-Set wie loadSpaces normalisieren —
               // unvollständige/alte Objekte (z.B. subrooms statt rooms) werden

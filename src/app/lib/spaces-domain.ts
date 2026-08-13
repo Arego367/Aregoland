@@ -10,7 +10,7 @@ import i18n from "@/i18n/i18n";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { resolveKnownMemberName } from "@/app/lib/app-helpers";
-import type { FskLevel } from "@/app/auth/fsk";
+import { fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/auth/fsk";
 import type { HeirMode, FounderGoneAction } from "@/app/lib/space-heirs";
 import { normalizeFounderGoneAction, normalizeHeirMode } from "@/app/lib/space-heirs";
 import type { RoomTaskAward } from "@/app/types";
@@ -439,6 +439,17 @@ export interface Space {
   createdAt: string;
   visibility: "public" | "private";
   fsk: FskLevel;
+  /**
+   * 1140 — Die Stufen-MENGE des Hauses; `fsk` ist ihre Untergrenze.
+   *
+   * **Nur gesetzt, wenn der Server sie geliefert hat** (Gründer-Anker
+   * `POST /spaces/:id/subscription`, oder Sync vom Gründer). Fehlt das Feld,
+   * gilt die geschlossene Menge zu `fsk` — genau das heutige Verhalten. Lesen
+   * immer über {@link spaceFskLevels}, nie direkt: ein Haus, das seine Menge
+   * noch nie vom Server gehört hat, hat hier `undefined`, und das ist ein
+   * anderer Zustand als „Menge = nur 18".
+   */
+  fskLevels?: FskLevel[];
   // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum, 1 € / 30 Tage).
   // Trial-Counter bei Erstellung 7 Tage, Karenz 7 Tage, Sperre 30 Tage, dann
   // Hard-Delete. Server ist die Wahrheit — diese Felder spiegeln den Sync.
@@ -842,6 +853,19 @@ export function normalizeMemberRoles<M extends SpaceMember>(member: M): M {
   return { ...member, roles, role: primaryRole(roles) as SpaceRole };
 }
 
+/**
+ * 1140 — Die Stufen-Menge eines Hauses, mit Ableitung für alles, was sie nicht
+ * kennt.
+ *
+ * Fehlt `fskLevels` (Bestands-Haus, frisch gegründet, Sync von einem Alt-Client),
+ * gilt die nach oben geschlossene Menge zu `fsk` — also genau das bisherige
+ * „ab dieser Stufe aufwärts". Jede Leseseite geht hier durch, damit nirgends ein
+ * roher `space.fskLevels`-Zugriff steht, der für den Normalfall `undefined` ist.
+ */
+export function spaceFskLevels(space: Pick<Space, "fsk" | "fskLevels">): FskLevel[] {
+  return normalizeFskLevels(space.fskLevels) ?? fskLevelsFromFloor(space.fsk ?? 18);
+}
+
 export function loadSpaces(): Space[] {
   try {
     const raw: Array<Space & { subrooms?: Room[] }> = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
@@ -950,7 +974,10 @@ export function featureHasContent(space: Space, key: keyof SpaceFeatures): boole
     case "customRoles":
       return (space.customRoles ?? []).length > 0;
     case "fsk":
-      return (space.fsk ?? 18) !== 18;
+      // 1140: „benutzt" heißt, dass das Haus mehr als nur FSK 18 trägt — als
+      // Menge gelesen, damit ein freigegebenes Kinder-Haus ({0,6,12}) hier
+      // nicht als ungenutzt durchfällt.
+      return spaceFskLevels(space).some(l => l !== 18);
     case "publicVisibility":
       return (space.visibility ?? "private") === "public";
   }
@@ -1470,7 +1497,13 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     restrictReactions: space.restrictReactions ?? false,
     // 1258d: FSK-Stufe des Raums mit-synchronisieren, damit Mitglieder den
     // tatsächlichen Wert sehen statt dem Bestands-Default 18.
+    // 1140: dazu die ganze Menge — sie ist die Wahrheit, `fsk` nur ihre
+    // Untergrenze. Der Gründer ist der Einzige, der sie vom Server bekommt
+    // (Anker), also reist sie von ihm zu den Mitgliedern. Nur mitschicken, wenn
+    // er sie hat: ein `[18]` aus einer Ableitung würde beim Mitglied eine echte,
+    // per Sync schon angekommene Menge überschreiben.
     fsk: space.fsk ?? 18,
+    ...(space.fskLevels ? { fskLevels: space.fskLevels } : {}),
     // Aufgabe 415: Beitritts-Anforderung mit-syncen, damit alle Geräte des
     // Gründers (und spätere Erben) dieselbe Regel halten. Fehlend → 'displayName'.
     joinIdentityRequirement: space.joinIdentityRequirement ?? 'displayName',

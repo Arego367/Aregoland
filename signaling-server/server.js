@@ -227,6 +227,25 @@ const SUPPORT_TOKEN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // neu (er sieht den Hinweis an seinem Haus) — und nach geprüftem Antrag wird der
 // Eintrag erst RAUSgenommen (Reconcile löscht die widerrufene Zeile) und dann
 // wieder eingetragen; zwei Schritte, sonst bleibt der Widerruf-Stempel stehen.
+//
+// 1140: Der Wert ist eine MENGE von Stufen, keine einzelne. Zwei Schreibweisen:
+//   '<space_id>': 12        → Kurzform für die Stufe UND alles darüber ({12,16,18})
+//   '<space_id>': [0, 6, 12] → genau diese Stufen (ein Haus, das ein Erwachsener
+//                              nicht findet — die Lücke ist der Unterschied)
+// Erlaubt sind alle fünf Stufen (0/6/12/16/18) statt der früheren drei (6/12/16):
+// FSK 0 muss freigebbar sein, sonst kommen die Jüngsten in kein Haus, und eine 18
+// in der Menge ist der Fall „alle auf einmal". Ein Wert, der keine gültige Menge
+// ergibt, wird verworfen — ein Vertipper setzt keinen Schutz, den es nicht gibt.
+//
+// ACHTUNG bei einer Menge MIT LÜCKE (`[0,6,12]` — 16 und 18 fehlen): sie schließt
+// nicht nur die Suche, sondern auch die drei Server-Türen an `spaceFskDenial` —
+// Beitrittsanfrage, Haus-Sync und Haus-Anruf. Die haben KEINE Mitglieds-Ausnahme
+// (der Server kennt die Mitgliederliste eines Hauses nicht, S2). Ein Verwalter
+// mit FSK 18, der im Kinder-Haus mit drin ist, verlöre damit den Sync — das Haus
+// wäre für ihn tot. Diese Ausnahme zu bauen ist Aufgabe 1133 Schritt H; **bis
+// dahin hier nur nach oben geschlossene Mengen eintragen** (also die Kurzform mit
+// einer Zahl). Die Lücken-Form steht schon bereit, damit 1156 sie nutzen kann,
+// sobald die Ausnahme steht.
 const MANUAL_FSK_APPROVALS = {
   // '<space_id>': 6,   // Beispiel — vom Developer nach geprüftem Schutz-Antrag gesetzt
   //
@@ -241,17 +260,53 @@ const MANUAL_FSK_APPROVALS = {
   'space-msq1pmit': 12,   // 12.08.2026 — Testlauf Schutz-Antrag, Support-Ticket #106 (Deckblatt 1136)
 };
 
+// ── 1140: Die Haus-Stufe ist eine MENGE ─────────────────────────────────────
+//
+// Ein Haus trägt eine Teilmenge von FSK_LEVELS, keinen Einzelwert. Wer sie liest,
+// fragt nicht „ist meine Stufe hoch genug", sondern „steht meine Stufe drin".
+//
+// Der Alt-Einzelwert `v` ist dabei die nach oben GESCHLOSSENE Menge {x >= v} —
+// für die sind „v ∈ Menge" und „v >= Untergrenze" wortgleich dasselbe. Darum
+// ändert die Mengen-Form am heutigen Verhalten nichts: jede Menge, die heute
+// entstehen kann, ist geschlossen. Erst eine Menge mit einer Lücke ({0,6,12} —
+// ein Kinder-Haus, das ein Erwachsener nicht findet) trennt die beiden Lesarten,
+// und die kann nur eine Hand-Freigabe erzeugen.
+const FSK_LEVELS = [0, 6, 12, 16, 18];
+
+/** Zahl ODER Liste → sortierte, doppelfreie Menge gültiger Stufen; `null` wenn nichts übrig bleibt. */
+function normalizeFskLevels(value) {
+  if (typeof value === 'number') return FSK_LEVELS.includes(value) ? fskLevelsFromFloor(value) : null;
+  if (!Array.isArray(value)) return null;
+  const set = FSK_LEVELS.filter((l) => value.some((v) => Number(v) === l));
+  return set.length ? set : null;
+}
+
+/** Die nach oben geschlossene Menge zu einer Stufe — die Alt-Bedeutung „ab v aufwärts". */
+function fskLevelsFromFloor(level) {
+  return FSK_LEVELS.filter((l) => l >= level);
+}
+
+/** Untergrenze der Menge = der Alt-Einzelwert. Leere/kaputte Menge → strengster Wert. */
+function fskLevelsFloor(levels) {
+  return Array.isArray(levels) && levels.length ? levels[0] : 18;
+}
+
+/** Darf ein Konto dieser Stufe? Fail-closed bei kaputter Menge (S10). */
+function fskLevelAllowed(levels, level) {
+  return Array.isArray(levels) && levels.includes(Number(level));
+}
+
 // Server-seitiger Override (Operator-Hand, .env: AREGOLAND_FSK_APPROVALS als
-// JSON-Objekt {"<space_id>": 12}). Gleiche Vertrauensebene wie die Code-Liste
-// (nur wer Server-Zugriff hat), kein Client-Weg. Dient v.a. Tests/Ops; die
-// kanonische Pflege ist die Code-Liste oben.
+// JSON-Objekt {"<space_id>": 12} oder {"<space_id>": [0,6,12]}). Gleiche
+// Vertrauensebene wie die Code-Liste (nur wer Server-Zugriff hat), kein
+// Client-Weg. Dient v.a. Tests/Ops; die kanonische Pflege ist die Code-Liste oben.
 const FSK_APPROVALS = (() => {
   // Ohne Prototyp — dieselbe Härtung wie bei ACCOUNT_FSK_GRANTS unten, und aus
   // demselben Grund: die Liste wird mit einer vom CLIENT gewählten Haus-ID
   // BEFRAGT (`space_id` aus dem Body von POST /spaces, aus der URL von
   // GET /fsk/status). Ein gewöhnliches Objekt liefert für `constructor` oder
   // `__proto__` einen geerbten Wert statt `undefined`, und der kommt an
-  // `effectiveApprovedFsk` durch die Frage „gibt es überhaupt eine Freigabe?"
+  // `effectiveApprovedFskLevels` durch die Frage „gibt es überhaupt eine Freigabe?"
   // (eine Funktion ist wahr). Heraus fällt trotzdem 18 — aber nur, weil es zu
   // so einem Namen keine Zeile in `fsk_approved_spaces` geben kann und die
   // Lebenszeichen-Prüfung deshalb greift. Daran soll der Schutz-Boden nicht
@@ -259,19 +314,21 @@ const FSK_APPROVALS = (() => {
   // richtig beantwortet statt zufällig richtig ausgegangen.
   //
   // Die Stufen-Prüfung dabei gilt jetzt für BEIDE Quellen (vorher nur für die
-  // ENV-Liste): ein Vertipper in der Code-Liste soll keinen Schutz-Boden setzen,
-  // den es nicht gibt. Erlaubt sind genau die drei Werte des Antrags-Wegs.
+  // ENV-Liste): ein Vertipper in der Code-Liste soll keine Freigabe setzen, die
+  // es nicht gibt. 1140: geprüft wird über `normalizeFskLevels` — was keine
+  // gültige Menge ergibt, fällt raus, und der Eintrag steht dann gar nicht drin
+  // (das Haus gilt als FSK 18).
   const merged = Object.create(null);
-  for (const [spaceId, stufe] of Object.entries(MANUAL_FSK_APPROVALS)) {
-    if ([6, 12, 16].includes(stufe)) merged[spaceId] = stufe;
-  }
+  const add = (spaceId, wert) => {
+    const levels = normalizeFskLevels(wert);
+    if (levels) merged[spaceId] = levels;
+  };
+  for (const [spaceId, stufe] of Object.entries(MANUAL_FSK_APPROVALS)) add(spaceId, stufe);
   try {
     const raw = process.env.AREGOLAND_FSK_APPROVALS;
     if (raw) {
       const parsed = JSON.parse(raw);
-      for (const [spaceId, stufe] of Object.entries(parsed)) {
-        if ([6, 12, 16].includes(stufe)) merged[spaceId] = stufe;
-      }
+      for (const [spaceId, stufe] of Object.entries(parsed)) add(spaceId, stufe);
     }
   } catch { /* ungültiges JSON ignorieren */ }
   return merged;
@@ -349,16 +406,20 @@ function reconcileFskApprovals() {
   const now = new Date().toISOString();
   const ids = Object.keys(FSK_APPROVALS);
   for (const spaceId of ids) {
-    const stufe = FSK_APPROVALS[spaceId];
+    const levels = FSK_APPROVALS[spaceId];
+    const stufe = fskLevelsFloor(levels);
+    const levelsJson = JSON.stringify(levels);
     // freischaltcode/code_* sind NOT NULL (Alt-Schema) — Platzhalter setzen.
     db.run(
       `INSERT OR IGNORE INTO fsk_approved_spaces
-         (space_id, fsk_stufe, freischaltcode, code_erstellt_am, code_gueltig_bis, code_eingeloest, letzter_heartbeat, gruender_id)
-       VALUES (?, ?, '', ?, ?, 1, ?, NULL)`,
-      [spaceId, stufe, now, now, now]
+         (space_id, fsk_stufe, fsk_stufen, freischaltcode, code_erstellt_am, code_gueltig_bis, code_eingeloest, letzter_heartbeat, gruender_id)
+       VALUES (?, ?, ?, '', ?, ?, 1, ?, NULL)`,
+      [spaceId, stufe, levelsJson, now, now, now]
     );
-    // Stufe nachziehen, falls der Developer den Wert in der Liste geändert hat.
-    db.run(`UPDATE fsk_approved_spaces SET fsk_stufe = ? WHERE space_id = ?`, [stufe, spaceId]);
+    // Stufe(n) nachziehen, falls der Developer den Wert in der Liste geändert hat.
+    // 1140: `fsk_stufe` bleibt als Untergrenze daneben stehen (Alt-Leser), die
+    // Wahrheit ist `fsk_stufen`.
+    db.run(`UPDATE fsk_approved_spaces SET fsk_stufe = ?, fsk_stufen = ? WHERE space_id = ?`, [stufe, levelsJson, spaceId]);
   }
   // Nicht (mehr) freigegebene Häuser entfernen → FSK 18. Das ist auch die
   // Stelle, an der ein Widerruf (1134a) endgültig verschwindet: solange die
@@ -415,16 +476,45 @@ function reconcileFskApprovals() {
 // für dieses Haus gerade. Vorher fiel das Haus erst 30 Tage später auf FSK 18,
 // weil der neue Gründer das Lebenszeichen gar nicht senden konnte (die Zeile ist
 // an den alten Gründer gebunden) — richtig im Ergebnis, aber 30 Tage zu spät.
-function effectiveApprovedFsk(spaceId) {
-  if (!db) return 18;
-  const stufe = FSK_APPROVALS[spaceId];
-  if (!stufe) return 18; // nicht hand-freigegeben → kein Absenken
+//
+// 1140: Die Freigabe ist eine MENGE, und dies ist die EINE Stelle, die sie live
+// prüft. Wer eine einzelne Zahl braucht, nimmt `fskLevelsFloor` davon — es gibt
+// keinen zweiten Rechenweg mehr, der auseinanderlaufen könnte.
+function effectiveApprovedFskLevels(spaceId) {
+  if (!db) return null;
+  const levels = FSK_APPROVALS[spaceId];
+  if (!levels) return null; // nicht hand-freigegeben → kein Absenken
   const rows = db.exec(`SELECT letzter_heartbeat, revoked_at FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
   const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
-  if (row && row[1]) return 18; // widerrufen (Gründer-Wechsel) → keine Senkung
+  if (row && row[1]) return null; // widerrufen (Gründer-Wechsel) → keine Senkung
   const letzter_heartbeat = row ? row[0] : null;
   const heartbeatAge = letzter_heartbeat ? Date.now() - new Date(letzter_heartbeat).getTime() : Infinity;
-  return heartbeatAge > 30 * 24 * 60 * 60 * 1000 ? 18 : stufe;
+  return heartbeatAge > 30 * 24 * 60 * 60 * 1000 ? null : levels;
+}
+
+/**
+ * 1140 — Was an Stufen für dieses Haus wirklich gilt. DIE Stelle, durch die jede
+ * Absenkung muss; sie ersetzt das frühere `Math.max(gemeldete FSK, Boden)`.
+ *
+ * Der `Math.max` konnte nie greifen: er *erlaubte* dem Haus, unter 18 zu gehen,
+ * melden musste den niedrigeren Wert der Client — und der meldete für jedes Haus
+ * 18. Die Freigabe war damit ein Boden ohne Wirkung.
+ *
+ *  - `erlaubt` = die aktive Freigabe, sonst {18}.
+ *  - OHNE ausdrückliche Wunsch-Menge (Alt-Client, Alt-Zeile, nur das Feld `fsk`)
+ *    gilt `erlaubt`. Das ist der Fix: eine Freigabe wirkt, ohne dass irgendein
+ *    Client mitspielen muss.
+ *  - MIT Wunsch-Menge die SCHNITTMENGE. Damit bleibt „strenger als die Freigabe
+ *    darf der Gründer jederzeit" erhalten (eine Teilmenge geht durch), und der
+ *    alte Schutz bleibt haargenau: eine Schnittmenge kann nichts hinzufügen, eine
+ *    Stufe unter der Freigabe kommt nicht hinein. Leere Schnittmenge → `erlaubt`
+ *    (ein Haus ohne jede Stufe gibt es nicht).
+ */
+function clampFskLevelsToApproval(spaceId, requestedLevels) {
+  const erlaubt = effectiveApprovedFskLevels(spaceId) ?? [18];
+  if (!Array.isArray(requestedLevels) || !requestedLevels.length) return erlaubt;
+  const schnitt = erlaubt.filter((l) => requestedLevels.includes(l));
+  return schnitt.length ? schnitt : erlaubt;
 }
 const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
@@ -972,6 +1062,13 @@ async function initDb() {
   // 18 — bewusst restriktiv: ein noch nicht (per Heartbeat) re-registrierter
   // Alt-Raum bleibt für Kinder unsichtbar, bis der Gründer seine echte FSK meldet.
   try { db.run(`ALTER TABLE public_spaces ADD COLUMN fsk INTEGER NOT NULL DEFAULT 18`); } catch {}
+  // 1140: Die Haus-Stufe ist eine MENGE (JSON-Liste). `fsk` daneben bleibt ihre
+  // Untergrenze — sie trägt den groben SQL-Vorfilter von GET /spaces und die
+  // Alt-Leser. NULL heißt „diese Zeile hat noch keine ausdrückliche Menge
+  // gemeldet"; dann gilt die Freigabe (clampFskLevelsToApproval), nicht die
+  // geschlossene Menge zur gespeicherten 18 — sonst schnitte eine Alt-Zeile die
+  // gerade erteilte Freigabe wieder weg.
+  try { db.run(`ALTER TABLE public_spaces ADD COLUMN fsk_levels TEXT DEFAULT NULL`); } catch {}
   // Aufgabe 415: Beitritts-Anforderung des Hauses (none/displayName/fullName) —
   // damit der Anfragende VOR dem Beitritt sieht, welche Angabe der Gründer will.
   // Bestandseinträge erben 'displayName' (heutiges Verhalten, keine Regression).
@@ -1428,6 +1525,12 @@ async function initDb() {
   // Alt-Zeilen (vor 199d eingelöst) haben NULL → erster gültig signierter
   // Heartbeat bindet den Gründer (Trust-on-first-use).
   try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN gruender_id TEXT DEFAULT NULL`); } catch {}
+  // 1140: Die Freigabe ist eine MENGE von Stufen (JSON-Liste). `fsk_stufe` bleibt
+  // als Untergrenze daneben stehen. Gelesen wird die Menge nicht von hier,
+  // sondern aus FSK_APPROVALS (der git-auditierbaren Liste) — diese Spalte ist
+  // die Spur dessen, was beim letzten Start galt, und hält Zeile und Liste
+  // sichtbar beieinander. `reconcileFskApprovals` zieht sie bei jedem Start nach.
+  try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN fsk_stufen TEXT DEFAULT NULL`); } catch {}
   // 1134a: Widerruf-Stempel. Eine Freigabe hängt an einer geprüften Person;
   // wechselt das Haus den Gründer, ist diese Person weg und die Freigabe endet
   // SOFORT (nicht erst 30 Tage später über das ausbleibende Lebenszeichen).
@@ -3461,7 +3564,7 @@ function swingFounderAnchor(spaceId, newFounderId, oldFounderId) {
     } catch {}
   }
   // Der Widerruf darf den Anker-Schwenk nie aufhalten: schlägt er fehl, hat das
-  // Haus trotzdem seinen neuen Gründer (und `effectiveApprovedFsk` liest den
+  // Haus trotzdem seinen neuen Gründer (und `effectiveApprovedFskLevels` liest den
   // Stempel bei jeder Anfrage frisch, es gibt also keinen Zwischenstand, in dem
   // ein Halb-Widerruf etwas freigäbe).
   try { revokeFskApprovalOnFounderChange(spaceId, newFounderId, oldFounderId); } catch (err) {
@@ -3541,7 +3644,7 @@ async function sendFskRevocationReports() {
   let pending = [];
   try {
     const rows = db.exec(
-      `SELECT space_id, fsk_stufe, gruender_id, revoked_at FROM fsk_approved_spaces
+      `SELECT space_id, fsk_stufe, gruender_id, revoked_at, fsk_stufen FROM fsk_approved_spaces
         WHERE revoked_at IS NOT NULL AND revoked_reported_at IS NULL`
     );
     if (rows.length) pending = rows[0].values;
@@ -3558,7 +3661,12 @@ async function sendFskRevocationReports() {
   // und nicht von einem Gerät — aber eine Haus-ID mit `|` oder Zeilenumbruch
   // würde die Meldung unlesbar machen, und lesbar muss sie sein.
   const cell = (v, max) => String(v ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
-  for (const [spaceId, stufe, altGruender, revokedAt] of pending) {
+  for (const [spaceId, stufe, altGruender, revokedAt, stufenJson] of pending) {
+    // 1140: Die Freigabe war eine MENGE — die Meldung nennt sie ganz, sonst
+    // stünde für ein Kinder-Haus {0,6,12} nur „FSK 0" da, und wer sie wieder
+    // eintragen soll, trüge die falsche Freigabe ein. Alt-Zeilen ohne die
+    // Spalte fallen auf die Untergrenze zurück.
+    const stufenText = (storedFskLevels(stufenJson) ?? [stufe]).join(', ');
     // Der neue Gründer steht nach dem Schwenk im Anker — kein eigenes Feld nötig.
     const neuerGruender = getSpaceFounderId(spaceId);
     const issueTitle = `FSK-Freigabe erloschen: ${cell(spaceId, 60)}`;
@@ -3572,7 +3680,7 @@ async function sendFskRevocationReports() {
       `| Feld | Wert |`,
       `|------|------|`,
       `| **Haus-ID** | \`${cell(spaceId, 100)}\` |`,
-      `| **Freigegeben war** | FSK ${cell(stufe, 4)} |`,
+      `| **Freigegeben war** | FSK ${cell(stufenText, 20)} |`,
       `| **Alter Gründer** | \`${altGruender ? cell(altGruender, 100) : '—'}\` |`,
       `| **Neuer Gründer** | \`${neuerGruender ? cell(neuerGruender, 100) : '—'}\` |`,
       `| **Erloschen am** | ${cell(revokedAt, 40)} |`,
@@ -8186,23 +8294,45 @@ function denyIfFskTooLow(res, deviceId, feature) {
 }
 
 /**
- * 1057c — Die Alters-Stufe eines öffentlich gelisteten Hauses.
+ * 1057c/1140 — Die Alters-Stufen eines öffentlich gelisteten Hauses.
  *
- * `public_spaces.fsk` ist die gemeldete Stufe, `effectiveApprovedFsk` hebt sie
- * live auf den Schutz-Boden an (Hand-Freigabe + 30-Tage-Lebenszeichen, 366ad/524c)
- * — dieselbe Rechnung wie im Verzeichnis, damit ein Haus mit abgelaufenem
+ * `public_spaces.fsk_levels` ist, was der Gründer gemeldet hat (meist nichts —
+ * dann gilt die Freigabe); `clampFskLevelsToApproval` legt die live geprüfte
+ * Hand-Freigabe darüber (30-Tage-Lebenszeichen + Widerruf, 366ad/524c/1134a) —
+ * dieselbe Rechnung wie im Verzeichnis, damit ein Haus mit abgelaufenem
  * Lebenszeichen wieder als 18 gilt.
  *
  * Ist das Haus dem Server unbekannt (nicht öffentlich gelistet), gibt es hier
  * KEINE Stufe zu prüfen: der Server kennt private Häuser nicht (S2). Dann `null`
  * — und der Aufrufer lässt es durch, statt eine Stufe zu erfinden.
  */
-function publicSpaceFsk(spaceId) {
+function publicSpaceFskLevels(spaceId) {
   if (!db || !spaceId) return null;
-  const rows = db.exec(`SELECT fsk FROM public_spaces WHERE space_id = ?`, [spaceId]);
+  const rows = db.exec(`SELECT fsk, fsk_levels FROM public_spaces WHERE space_id = ?`, [spaceId]);
   if (!rows.length || !rows[0].values.length) return null;
-  const listed = Number(rows[0].values[0][0]);
-  return Math.max(Number.isFinite(listed) ? listed : 18, effectiveApprovedFsk(spaceId));
+  const [, levelsJson] = rows[0].values[0];
+  return clampFskLevelsToApproval(spaceId, storedFskLevels(levelsJson));
+}
+
+/**
+ * 1140 — Die gemeldete Menge einer `public_spaces`-Zeile, oder `null`.
+ *
+ * `null` heißt „diese Zeile hat noch nie eine ausdrückliche Menge gemeldet"
+ * (Alt-Zeile oder Alt-Client). Dann greift in `clampFskLevelsToApproval` der
+ * Zweig „es gilt die Freigabe" — und genau das muss so sein: würde man hier
+ * ersatzweise die geschlossene Menge zur gespeicherten 18 zurückgeben, schnitte
+ * eine Alt-Zeile die gerade erteilte Freigabe wieder auf 18 zurück, und der
+ * ganze Weg wäre wieder tot.
+ *
+ * Ohne Freigabe ändert das nichts: `erlaubt` ist dann {18}, und mehr als 18
+ * kommt aus keinem der beiden Zweige heraus. Die Spalte `fsk` daneben wird hier
+ * bewusst NICHT als Ersatz gelesen — sie ist das Ergebnis, nicht der Wunsch.
+ */
+function storedFskLevels(levelsJson) {
+  if (typeof levelsJson === 'string' && levelsJson) {
+    try { return normalizeFskLevels(JSON.parse(levelsJson)); } catch { /* kaputt → wie fehlend */ }
+  }
+  return null;
 }
 
 /**
@@ -8240,12 +8370,15 @@ function isNestRendezvousPayload(payload) {
 }
 
 function spaceFskDenial(deviceId, spaceId) {
-  const spaceFsk = publicSpaceFsk(spaceId);
-  if (spaceFsk === null) return null; // privates Haus — der Server kennt keine Stufe
-  if (getAccountFsk(deviceId) >= spaceFsk) return null;
+  const spaceLevels = publicSpaceFskLevels(spaceId);
+  if (spaceLevels === null) return null; // privates Haus — der Server kennt keine Stufe
+  // 1140: „steht meine Stufe in der Menge" statt „ist sie hoch genug". Für jede
+  // heute mögliche (nach oben geschlossene) Menge ist das dasselbe Ergebnis.
+  if (fskLevelAllowed(spaceLevels, getAccountFsk(deviceId))) return null;
   // Kein Grund nach außen (Katalog): weder „du bist zu jung" an den Betroffenen
-  // noch eine Alters-Auskunft über einen Dritten an den Gründer (R4).
-  return { error: 'fsk_zu_niedrig', space_id: spaceId, required: spaceFsk };
+  // noch eine Alters-Auskunft über einen Dritten an den Gründer (R4). `required`
+  // bleibt die Untergrenze — die Antwort sagt bewusst nicht, welche Stufen fehlen.
+  return { error: 'fsk_zu_niedrig', space_id: spaceId, required: fskLevelsFloor(spaceLevels) };
 }
 
 /**
@@ -10573,7 +10706,7 @@ const server = createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const data = JSON.parse(body);
-      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, fsk, join_identity, signature, timestamp, gruender_public_key_jwk } = data;
+      const { space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, fsk_levels, join_identity, signature, timestamp, gruender_public_key_jwk } = data;
 
       if (!space_id || !name || !gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -10622,13 +10755,30 @@ const server = createServer(async (req, res) => {
       // Aufgabe 193d (Audit 6.15): FSK ist Pflicht. Nur die fünf gültigen Stufen,
       // sonst restriktiv auf 18 (kein heimliches Unterlaufen der Alters-Schranke
       // durch einen unbekannten/fehlenden Wert).
-      const requestedFsk = [0, 6, 12, 16, 18].includes(Number(fsk)) ? Number(fsk) : 18;
-      // 524c (Fälschungsschutz): Die ans Verzeichnis gemeldete FSK darf den per
-      // Hand geprüften Schutz-Boden nicht unterschreiten. Ohne legitime Freigabe
-      // ist der Boden 18 — ein im Body mitgeschicktes `fsk: 6` wird hart auf den
-      // Boden angehoben, egal ob über die App oder per direktem API-Aufruf. So
-      // lässt sich die FSK eines Hauses nicht durch Manipulation senken.
-      const fskNum = Math.max(requestedFsk, effectiveApprovedFsk(space_id));
+      //
+      // 1140: Gemeldet wird eine MENGE (`fsk_levels`). Das Alt-Feld `fsk` im Body
+      // wird **gelesen und verworfen** — es zählt nicht als ausdrücklicher
+      // Wunsch. Seine 18 ist der fest eingebaute Vorgabewert eines Clients, der
+      // seine Menge noch gar nicht kennt, keine Entscheidung des Gründers. Genau
+      // daran ist die Freigabe bisher gestorben: sie durfte senken, und der
+      // Client meldete unverdrossen 18 dagegen. Verloren geht dabei nichts:
+      // absenken konnte `fsk` ohnehin nie (die Freigabe ist der einzige Weg
+      // unter 18), und anheben über 18 gibt es nicht.
+      const requestedLevels = normalizeFskLevels(fsk_levels);
+      // 524c (Fälschungsschutz), 1140 verallgemeinert: Die ans Verzeichnis
+      // gemeldeten Stufen dürfen die per Hand geprüfte Freigabe nicht
+      // unterschreiten. Ohne Freigabe bleibt {18} übrig — ein im Body
+      // mitgeschicktes `fsk: 6` oder `fsk_levels: [6]` läuft ins Leere, egal ob
+      // über die App oder per direktem API-Aufruf. Mit Freigabe darf der Gründer
+      // eine Teilmenge melden (strenger geht immer), aber nichts hinzufügen.
+      const fskLevels = clampFskLevelsToApproval(space_id, requestedLevels);
+      const fskNum = fskLevelsFloor(fskLevels);
+      // Gespeichert wird NUR eine ausdrücklich gewünschte Menge, nicht das
+      // Ergebnis. Sonst friert die Zeile die Freigabe von heute ein: ändert Aras
+      // sie morgen von {12,16,18} auf {0,6,12}, käme aus der Schnittmenge mit
+      // dem eingefrorenen Stand {12} heraus — nicht das, was freigegeben wurde.
+      // NULL heißt „kein Wunsch" und lässt jede spätere Freigabe voll durch.
+      const fskLevelsJson = requestedLevels ? JSON.stringify(requestedLevels) : null;
       // Aufgabe 415: Beitritts-Anforderung. Nur die drei gültigen Stufen, sonst
       // 'displayName' (heutiges Verhalten) — kein heimliches Unterlaufen durch
       // einen unbekannten Wert.
@@ -10636,8 +10786,8 @@ const server = createServer(async (req, res) => {
 
       // UPSERT: wenn Space existiert → aktualisieren (Heartbeat), sonst → neu anlegen
       db.run(`
-        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, fsk, join_identity)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        INSERT INTO public_spaces (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id, erstellt_am, letzte_aktivitaet, oeffentlich, fsk, fsk_levels, join_identity)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
         ON CONFLICT(space_id) DO UPDATE SET
           name = excluded.name,
           beschreibung = excluded.beschreibung,
@@ -10646,8 +10796,9 @@ const server = createServer(async (req, res) => {
           mitgliederzahl = excluded.mitgliederzahl,
           letzte_aktivitaet = excluded.letzte_aktivitaet,
           fsk = excluded.fsk,
+          fsk_levels = excluded.fsk_levels,
           join_identity = excluded.join_identity
-      `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now, fskNum, joinIdentity]);
+      `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now, fskNum, fskLevelsJson, joinIdentity]);
 
       // Aufgabe 359 (Schritt P): Jedes öffentlich registrierte Haus bekommt
       // einmalig eine eigene AL-H-ID (eigener Zähler, getrennt von Personen,
@@ -10662,11 +10813,13 @@ const server = createServer(async (req, res) => {
       const alIdForced = readForcedSpaceAlIdNotice(space_id);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       // 524c: effektiv gespeicherte FSK zurückgeben (kann über die angefragte
-      // angehoben sein, wenn der Schutz-Boden griff) — der Client übernimmt sie.
+      // angehoben sein, wenn die Freigabe griff) — der Client übernimmt sie.
+      // 1140: dazu die ganze Menge; `fsk` ist nur noch ihre Untergrenze.
       res.end(JSON.stringify({
         ok: true,
         al_id: alId,
         fsk: fskNum,
+        fsk_levels: fskLevels,
         ...(alIdForced ? { al_id_forced: alIdForced } : {}),
       }));
     } catch {
@@ -10762,9 +10915,18 @@ const server = createServer(async (req, res) => {
       // Verzeichnis-Eintrag nie aufruft. Ohne diesen Zweig bekäme genau die
       // Gruppe, die neu eine AL-H-ID hat, ihre Tausch-Meldung nie zu sehen.
       const spaceAlIdForced = readForcedSpaceAlIdNotice(spaceId);
+      // 1140: Der Anker ist der RÜCKKANAL der Hand-Freigabe. Ein Haus, das nie im
+      // Verzeichnis steht, ruft `POST /spaces` nie auf — und das ist der
+      // Regelfall. Dieser Aufruf hier geht jedes eigene Haus, er ist
+      // gründer-signiert und läuft beim Mount. Also reist die freigegebene Menge
+      // auf demselben Weg zurück wie die AL-H-ID. Ohne Freigabe steht {18} drin
+      // (der Client sieht dann genau seinen bisherigen Stand).
+      const spaceFskLevels = effectiveApprovedFskLevels(spaceId) ?? [18];
       const withAlId = (s) => ({
         ...s,
         al_id: spaceAlId,
+        fsk: fskLevelsFloor(spaceFskLevels),
+        fsk_levels: spaceFskLevels,
         ...(spaceAlIdForced ? { al_id_forced: spaceAlIdForced } : {}),
       });
       // Server kann zwischen Trial-Ablauf und letztem Tick gegen den Client
@@ -11415,14 +11577,28 @@ const server = createServer(async (req, res) => {
       // Alters-Schranke anzeigen und gegen die Konto-FSK prüfen kann.
       // Aufgabe 415: ps.join_identity mitliefern, damit der Anfragende die
       // Beitritts-Anforderung schon in der Suche sieht (analog ps.fsk).
-      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, ps.join_identity, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.device_id = ps.space_id WHERE ps.oeffentlich = 1';
+      let query = 'SELECT ps.space_id, ps.name, ps.beschreibung, ps.sprache, ps.tags, ps.mitgliederzahl, ps.gruender_id, ps.erstellt_am, ps.letzte_aktivitaet, ps.oeffentlich, ps.fsk, ps.fsk_levels, ps.join_identity, reg.al_id FROM public_spaces ps LEFT JOIN al_id_registry reg ON reg.device_id = ps.space_id WHERE ps.oeffentlich = 1';
       const params = [];
 
       // Aufgabe 193d: Alters-Obergrenze als SQL-Vorfilter. 1057c: der Wert ist
       // jetzt die effektive Grenze (Konto-FSK, ggf. vom Aufrufer verschärft) und
       // steht damit IMMER — ein fehlender `max_fsk` hebt sie nicht mehr auf.
-      query += ' AND ps.fsk <= ?';
-      params.push(effectiveFskCap);
+      //
+      // 1140: Hand-freigegebene Häuser kommen am Vorfilter VORBEI. `ps.fsk` ist
+      // ein gespeicherter Wert vom letzten Heartbeat des Gründers (alle 3 Tage);
+      // eine seither erteilte Freigabe steht dort noch nicht drin, und das Haus
+      // fiele hier heraus, bevor die Zeile unten überhaupt gelesen wird — die
+      // Freigabe wirkte erst Tage später. Die Liste ist per Hand gepflegt und
+      // entsprechend kurz. Entschieden wird ohnehin erst beim Ausliefern; der
+      // Vorfilter darf zu viel durchlassen, nur nichts wegnehmen.
+      const approvedIds = Object.keys(FSK_APPROVALS);
+      if (approvedIds.length) {
+        query += ` AND (ps.fsk <= ? OR ps.space_id IN (${approvedIds.map(() => '?').join(',')}))`;
+        params.push(effectiveFskCap, ...approvedIds);
+      } else {
+        query += ' AND ps.fsk <= ?';
+        params.push(effectiveFskCap);
+      }
 
       if (sprache) {
         query += ' AND ps.sprache = ?';
@@ -11461,14 +11637,25 @@ const server = createServer(async (req, res) => {
       // Aufrufer verschärft) — und zwar IMMER. Vorher lief dieser zweite Filter
       // nur, wenn der Aufrufer einen `max_fsk` mitschickte; ohne ihn ging jedes
       // Haus durch, auch eines, dessen Freigabe gerade abgelaufen war.
+      //
+      // 1140: Beim Ausliefern entscheidet die MENGE, nicht ein Vergleich. Zwei
+      // getrennte Fragen, die vorher in einer Zahl (`effectiveFskCap`) steckten:
+      //  - **Schranke** (Schutz): steht die Stufe des ANFRAGENDEN KONTOS in der
+      //    Menge des Hauses? Für jede heute mögliche (nach oben geschlossene)
+      //    Menge ist das dasselbe Ergebnis wie das frühere `<=`.
+      //  - **Wunsch** (Oberfläche, `max_fsk`): darf nur verschärfen und arbeitet
+      //    weiter auf der Untergrenze — „zeig mir nur Häuser bis 6".
       const spaces = [];
       while (stmt.step()) {
         const row = stmt.getAsObject();
-        const clampedFsk = Math.max(Number(row.fsk) || 18, effectiveApprovedFsk(row.space_id));
-        if (clampedFsk > effectiveFskCap) continue;
+        const levels = clampFskLevelsToApproval(row.space_id, storedFskLevels(row.fsk_levels));
+        if (!fskLevelAllowed(levels, accountFskCap)) continue;
+        const clampedFsk = fskLevelsFloor(levels);
+        if (requestedFskCap !== null && clampedFsk > requestedFskCap) continue;
         spaces.push({
           ...row,
           fsk: clampedFsk,
+          fsk_levels: levels,
           tags: JSON.parse(row.tags || '[]'),
           oeffentlich: !!row.oeffentlich,
         });
@@ -19283,9 +19470,15 @@ const server = createServer(async (req, res) => {
   const fskStatusMatch = req.method === 'GET' && req.url?.match(/^\/fsk\/status\/(.+)$/);
   if (fskStatusMatch) {
     const spaceId = decodeURIComponent(fskStatusMatch[1]);
-    // 524c: dieselbe Boden-Logik wie das Verzeichnis (effectiveApprovedFsk) —
+    // 524c: dieselbe Freigabe-Logik wie das Verzeichnis (effectiveApprovedFskLevels) —
     // eine Quelle der Wahrheit für „darf dieses Haus unter 18?".
-    const effective = effectiveApprovedFsk(spaceId);
+    // 1140: `fsk_stufen` ist die ganze freigegebene MENGE, `fsk_stufe` nur noch
+    // ihre Untergrenze. Geliefert wird die FREIGABE, nicht ein am Verzeichnis
+    // gespeicherter Stand — dieser Endpunkt beantwortet „was ist für dieses Haus
+    // freigegeben", und daran soll sich der Client ausrichten können, auch wenn
+    // sein eigener Stand veraltet ist.
+    const levels = effectiveApprovedFskLevels(spaceId) ?? [18];
+    const effective = fskLevelsFloor(levels);
     const rows = db.exec(`SELECT letzter_heartbeat, revoked_at FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
     const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
     const letzter_heartbeat = row ? row[0] : null;
@@ -19293,6 +19486,7 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify({
       approved: effective < 18,
       fsk_stufe: effective,
+      fsk_stufen: levels,
       letzter_heartbeat,
       revoked: !!(row && row[1]),
     }));
