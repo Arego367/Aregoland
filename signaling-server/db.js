@@ -17,11 +17,36 @@
  * früheren `persistDb()`-Aufrufe entfallen (WAL persistiert sofort und sicher).
  */
 import Database from 'better-sqlite3';
+import { harvestAnchors, isAnchorColumn, rememberAnchor, looksLikeAnchor } from './eudi-guard.js';
+
+/**
+ * 1139: Die EINE Stelle, an der der Server einen EUDI-Anker in die Hand
+ * bekommt. Jede Abfrage läuft hier durch, also wird hier gemerkt, welche Werte
+ * Anker sind — der Riegel in `eudi-guard.js` erkennt sie danach an JEDEM
+ * Ausgang wieder, egal welcher Endpunkt sie einbaut und unter welchem Feldnamen
+ * sie reisen. Ein neuer Endpunkt braucht dafür nichts zu tun und kann nichts
+ * vergessen (S12).
+ *
+ * Am Namen der Spalte, nicht an einer Tabellen-Liste: eine neue Tabelle mit
+ * einer `eudi_hash`-Spalte ist von selbst mit drin.
+ */
+function harvestFromParams(sql, params) {
+  if (typeof sql !== 'string' || !params) return;
+  // Billiger Vorfilter — nur Statements, die überhaupt eine Anker-Spalte nennen.
+  if (!sql.includes('eudi') && !sql.includes('EUDI')) return;
+  const arr = Array.isArray(params) ? params : [params];
+  for (const p of arr) if (looksLikeAnchor(p)) rememberAnchor(p);
+}
 
 class CompatStatement {
   constructor(stmt) {
     this._stmt = stmt;
     this._cols = stmt.reader ? stmt.columns().map((c) => c.name) : [];
+    // Vorab merken, ob überhaupt eine Anker-Spalte dabei ist — dann kostet der
+    // Riegel pro Zeile nichts weiter als diesen Blick.
+    this._anchorCols = this._cols
+      .map((name, i) => (isAnchorColumn(name) ? i : -1))
+      .filter((i) => i >= 0);
     this._params = [];
     this._iter = null;
     this._lastRow = null;
@@ -32,6 +57,7 @@ class CompatStatement {
     this._params = Array.isArray(params) ? params : params == null ? [] : [params];
     this._iter = null;
     this._lastRow = null;
+    harvestFromParams(this._stmt.source, this._params);
     return this;
   }
 
@@ -47,6 +73,8 @@ class CompatStatement {
       return false;
     }
     this._lastRow = next.value;
+    // 1139: Anker aus dieser Zeile merken (siehe harvestFromParams oben).
+    for (const i of this._anchorCols) rememberAnchor(this._lastRow[i]);
     return true;
   }
 
@@ -97,6 +125,9 @@ class CompatDb {
       return;
     }
     const arr = Array.isArray(params) ? params : [params];
+    // 1139: auch beim Schreiben merken. Ein Anker, den der Client gerade erst
+    // geschickt hat, ist sonst bis zum ersten Lesen ungeschützt.
+    harvestFromParams(sql, arr);
     this._raw.prepare(sql).run(arr);
   }
 
@@ -109,15 +140,20 @@ class CompatDb {
       const arr = params === undefined || params === null
         ? []
         : Array.isArray(params) ? params : [params];
+      harvestFromParams(sql, arr);
       const values = arr.length > 0 ? rawStmt.all(arr) : rawStmt.all();
       if (values.length === 0) return [];
       const columns = stmt.columns().map((c) => c.name);
+      // 1139: hier läuft JEDES Lesen durch — die Anker aus diesem Ergebnis
+      // merken, damit der Riegel sie an jedem Ausgang wiedererkennt.
+      harvestAnchors(columns, values);
       return [{ columns, values }];
     }
     if (params === undefined || params === null) {
       stmt.run();
     } else {
       const arr = Array.isArray(params) ? params : [params];
+      harvestFromParams(sql, arr);
       stmt.run(arr);
     }
     return [];

@@ -9,6 +9,14 @@
 //   3. Signatur mit fremdem Schlüssel                       → 403 invalid_signature.
 //   4. Gültige, vom Inhaber selbst signierte Anfrage        → 200, device_id passt,
 //      und die zuvor registrierte eudi_identity_link-Zeile ist im Export enthalten.
+//   5. 1139: Der EUDI-Anker steht NICHT im Export — weder als Wert noch
+//      irgendwo sonst in der Antwort. Statt des Wertes benennt der Export die
+//      Kategorie (Art. 15 DSGVO ist damit gedeckt: was, wozu, wie lange).
+//
+// Punkt 5 stand hier bis 1139 andersherum („der Anker MUSS drinstehen") und
+// hätte den Riegel als Fehler aussehen lassen. Der Anker verbindet alle Geräte
+// und alle Profile einer Person; ein Export ist eine Datei, die durch fremde
+// Hände geht. Aras dazu (1142): „Das mit EUDI hat da nichts verloren."
 //
 // Lauf: node signaling-server/account-export-auth.smoke.mjs
 
@@ -87,7 +95,9 @@ try {
 
   const owner = await makeIdentity();
   const attacker = await makeIdentity();
-  const EUDI_HASH = 'eudi-hash-535f-' + owner.id.slice(-8);
+  // 1139: echte Anker-Form (64 Hex, wie generateEudiHashCandidate sie liefert) —
+  // sonst prüft Punkt 5 den Riegel nicht an dem Format, das im Betrieb vorkommt.
+  const EUDI_HASH = 'e0d1' + '535f1139'.repeat(7) + 'abcd';
 
   // Vorbereitung: einen Geräte-Anker (eudi_identity_link) für den Inhaber anlegen,
   // damit der Export nachweisbar server-seitige Daten enthält.
@@ -116,9 +126,21 @@ try {
   assertEq(r4.status, 200, '4 gültiger Eigen-Export Status');
   assertEq(r4.json?.export?.device_id, owner.id, '4 device_id im Export');
   assertEq(Array.isArray(r4.json?.export?.eudi_identity_link), true, '4 eudi_identity_link ist Liste');
-  const eudiRow = (r4.json?.export?.eudi_identity_link ?? []).find((r) => r.eudi_hash === EUDI_HASH);
-  assertEq(!!eudiRow, true, '4 registrierter Geräte-Anker enthalten');
+  const eudiRow = (r4.json?.export?.eudi_identity_link ?? []).find((r) => r.device_id === owner.id);
+  assertEq(!!eudiRow, true, '4 registrierte Anker-Zeile enthalten');
   assertEq(eudiRow?.device_id, owner.id, '4 Geräte-ID im Anker korrekt');
+
+  // 5) 1139: Der Anker-WERT ist nirgends in der Antwort — auch nicht in einer
+  //    Ecke, an die beim Bauen niemand gedacht hat. Darum über den ganzen Text
+  //    geprüft und nicht Feld für Feld.
+  const rohText = JSON.stringify(r4.json);
+  assertEq(rohText.includes(EUDI_HASH), false, '5 Anker-Wert nirgends im Export');
+  assertEq(typeof eudiRow?.eudi_hash === 'string' && eudiRow.eudi_hash.startsWith('EUDI-Anker vorhanden'), true,
+    '5 Kategorie statt Wert (Art. 15: was, wozu, wie lange)');
+  assertEq(
+    typeof r4.json?.export?.user_auth?.eudi_hash !== 'string'
+      || r4.json.export.user_auth.eudi_hash.startsWith('EUDI-Anker vorhanden'),
+    true, '5 auch user_auth trägt den Wert nicht');
 
   console.log('\nALL PASS');
 } catch (e) {

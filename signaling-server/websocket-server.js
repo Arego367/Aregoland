@@ -27,6 +27,8 @@
 import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+// 1139: EUDI-Riegel für den WS-Ausgang — siehe `send()` weiter unten.
+import { scrubOutbound } from './eudi-guard.js';
 
 /** Die feste Kennung aus RFC 6455 §1.3 — sie macht den Handschlag fälschungssicher. */
 const HANDSHAKE_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -126,8 +128,13 @@ export class WebSocketConnection extends EventEmitter {
 
   send(data) {
     if (this.readyState !== OPEN) return;
-    const isText = typeof data === 'string';
-    const payload = isText ? Buffer.from(data, 'utf8') : Buffer.from(data);
+    // 1139: EUDI-Riegel. Jeder WS-Rahmen geht durch diese eine Methode — der
+    // Anker kann die Leitung also nicht verlassen, egal welcher Aufrufer ihn
+    // in seine Nutzlast gebaut hat (S12/S13). Ohne Treffer kostet das nur den
+    // Blick über den Text.
+    const safe = scrubOutbound(data, 'websocket');
+    const isText = typeof safe === 'string';
+    const payload = isText ? Buffer.from(safe, 'utf8') : Buffer.from(safe);
     this._write(buildFrame(isText ? OPCODE.TEXT : OPCODE.BINARY, payload));
   }
 

@@ -126,6 +126,12 @@ import {
   // (`aregoland.eu/<slug>`) — dort an Wort-Grenzen statt als Teilstück.
   slugWordBlock,
 } from './al-id-policy.js';
+// 1139 — EUDI-Riegel: der Anker verlässt den Server auf keinem Weg. Ein Filter
+// je Ausgangs-Kanal, durch den alles muss (S12/S13). Volle Begründung und die
+// Erkennungs-Regeln stehen im Kopf von eudi-guard.js.
+import {
+  installOutboundGuard, guardHttpResponse, describeAnchorColumns, guardStats, allowAnchorRelease,
+} from './eudi-guard.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -428,6 +434,20 @@ const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 // Release-Downloads und Raum-URL-Antraege bleiben auf FORGEJO_REPO.
 const FORGEJO_SUPPORT_REPO = process.env.FORGEJO_SUPPORT_REPO || 'Aregoland/aregoland-support';
 const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
+
+// 1139: EUDI-Riegel scharfstellen — tauscht `globalThis.fetch` und die
+// `console`-Methoden. Damit sind die beiden Kanäle ohne eigene Sammelstelle zu:
+// jeder ausgehende HTTP-Aufruf (alle 9 Forgejo-Ausgänge, Push, S3) und jede
+// Log-Zeile, auch die, die morgen jemand dazuschreibt.
+//
+// Forgejo steht als `strict` drin: dorthin fällt schon die FORM des Ankers raus
+// (64 Hex), nicht nur ein bekannter Wert. Ein Issue-Body trägt nie etwas
+// Rechtmäßiges dieser Form — Geräte-IDs sind 24 Zeichen, Haus-IDs
+// `space-<base36>`, AL-IDs `AL-…`. Das schließt den Weg, den der Merk-Topf
+// allein nicht sieht: ein Anker, der direkt aus dem Anfrage-Körper in einen
+// Antrags-Text wandert, ohne je aus der Datenbank gelesen worden zu sein.
+// Beim Code-Repo wiegt das doppelt: das ist anonym lesbar.
+installOutboundGuard({ strictUrlPrefixes: [FORGEJO_BASE] });
 
 // 449c: TURN-Zugangsdaten werden server-seitig ausgegeben (Endpoint
 // GET /turn-credentials). HMAC-SHA1 über das coturn static-auth-secret wird HIER
@@ -9314,6 +9334,12 @@ function checkGuardianRateLimit(guardianId, kategorie) {
 
 // ── HTTP Server ──────────────────────────────────────────────────────────────
 const server = createServer(async (req, res) => {
+  // 1139: EUDI-Riegel vor JEDE Antwort. Ein Aufruf hier reicht für alle ~840
+  // `res.end`-Stellen — sie benutzen alle dasselbe `res`-Objekt, und ein neuer
+  // Endpunkt ist von selbst mit drin. Das ist die Stelle, durch die alles muss;
+  // eine Prüfliste pro Endpunkt wäre genau das, was S12 ausschließt.
+  guardHttpResponse(res);
+
   cors(res);
 
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
@@ -9326,7 +9352,16 @@ const server = createServer(async (req, res) => {
 
   // GET /api/health
   if (req.method === 'GET' && req.url === '/api/health') {
-    const body = JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() });
+    // 1139: Hat der EUDI-Riegel gegriffen, steht die Zahl hier — sonst fehlt
+    // das Feld ganz. Ein Treffer ist ein Befund (irgendwo baut jemand den Anker
+    // in eine Ausgabe) und soll auffallen, ohne dass jemand Logs durchsucht.
+    // Nur Zähler, nie ein Wert.
+    const eudiBlocked = guardStats().blockiert;
+    const body = JSON.stringify({
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      ...(eudiBlocked ? { eudiGuardBlocked: eudiBlocked } : {}),
+    });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(body);
     return;
@@ -16368,6 +16403,15 @@ const server = createServer(async (req, res) => {
         [guardian_id, child_id, minted ? 'account_anchor_created' : 'account_anchor_read', 'konto', new Date().toISOString()]
       );
 
+      // 1139: Die EINZIGE Stelle, an der ein EUDI-Anker den Server rechtmäßig
+      // verlässt — und darum die einzige mit einer Freigabe. Sie gilt nur für
+      // diese Antwort und nur für diesen einen Wert; jeder andere Anker fällt
+      // hier weiterhin heraus. Der Grund steht oben im Kopf dieses Endpunkts:
+      // ein Kind unter FSK 12 hat keine eigene EUDI-Identifikation, sein
+      // Verwalter ist die Vertrauens-Instanz, und ohne diesen Abruf ist das
+      // Konto nach einem verlorenen Handy für immer weg. Wer eine zweite
+      // Ausnahme braucht, findet diese hier über `allowAnchorRelease`.
+      allowAnchorRelease(res, 'Verwalter holt den Konto-Anker seines Kindes (< FSK 12)', anchor);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
@@ -17153,6 +17197,25 @@ const server = createServer(async (req, res) => {
       }
       // Generische Zeilen-Serialisierung: alle zum Gerät gehörenden Zeilen je
       // Tabelle als Objekt-Liste — robust gegen Spalten-Änderungen.
+      //
+      // 1139: OHNE den EUDI-Anker. Der Wert steht nicht im Export, seine
+      // Kategorie schon — mit Zweck und Frist, und das deckt Art. 15 DSGVO
+      // („welche Daten, wozu, wie lange"). Ein Export ist eine Datei, die durch
+      // fremde Hände geht (Mail, Cloud, Support); der Anker verbindet ALLE
+      // Geräte und ALLE Profile einer Person und gehört darum in keine davon.
+      // Der Inhaber hat den Wert ohnehin lokal. Der Riegel in eudi-guard.js
+      // fängt das zusätzlich am Ausgang ab — hier steht es, damit der Export
+      // eine ehrliche Auskunft gibt statt eines Platzhalters.
+      // Die Frist steht so in der Aufbewahrungs-Tabelle in `Aregoland.md` und
+      // wird von `runRetentionSweep1018` durchgesetzt (DSA_DECISION_RETENTION_MS,
+      // 182 Tage). Wer sie ändert, ändert sie an beiden Stellen — ein Export,
+      // der eine andere Frist zusagt als der Server einhält, ist ein R6-Verstoß.
+      const EUDI_KATEGORIE = 'EUDI-Anker vorhanden (Wert nicht im Export) — '
+        + 'Zweck: er hält deine Geräte und Profile als EIN Konto zusammen und '
+        + 'trägt deine Altersstufe. Frist: solange dein Konto besteht. Löschst '
+        + 'du es, bleibt höchstens 6 Monate eine Spur des Ankers übrig, damit '
+        + 'du dein Konto wiederbeleben kannst — meldest du denselben Anker '
+        + 'vorher neu an, fällt sie sofort. Den Wert selbst hat nur dein Gerät.';
       const rowsToObjects = (sql) => {
         const r = db.exec(sql, [deviceId]);
         if (!r.length) return [];
@@ -17160,7 +17223,7 @@ const server = createServer(async (req, res) => {
         return r[0].values.map((row) => {
           const o = {};
           for (let i = 0; i < cols.length; i++) o[cols[i]] = row[i];
-          return o;
+          return describeAnchorColumns(o, EUDI_KATEGORIE);
         });
       };
       const userAuth = rowsToObjects(`SELECT * FROM user_auth WHERE device_id = ?`);
