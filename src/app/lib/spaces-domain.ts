@@ -34,6 +34,8 @@ import type { RoleGrant, FounderTransfer, RoleDelegation } from "@/app/lib/space
 import type { RoleMatrixGrant } from "@/app/lib/space-role-matrix-signature";
 // 1107: Nachweis über die AL-H-ID des Hauses — ebenfalls nur als TYP.
 import type { SpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
+// 1151: Nachweis über die FSK-Stufen-Menge des Hauses — ebenfalls nur als TYP.
+import type { SpaceFskGrant } from "@/app/lib/space-fsk-grant";
 
 // ── Types ──
 
@@ -450,6 +452,18 @@ export interface Space {
    * anderer Zustand als „Menge = nur 18".
    */
   fskLevels?: FskLevel[];
+  /**
+   * 1151 — Der vom Gründer unterschriebene Nachweis „dieses Haus trägt die
+   * Stufen-Menge {…}" (space-fsk-grant.ts). ER entscheidet, ob ein eingehender
+   * Voll-Sync die Stufe ändern darf: ohne gültigen, echt neueren Nachweis bleibt
+   * der lokale Stand stehen. Vorher übernahm der Empfänger `msg.fsk` roh — jedes
+   * Mitglied konnte allen anderen eine beliebige Stufe unterschieben, und ein
+   * Nicht-Zahl-Wert lief bis in die Anzeige.
+   *
+   * Nur der Gründer stellt ihn aus (er allein bekommt die Stufe vom Server); auf
+   * seinem Gerät hält ihn `maintainSpaceFskGrant` still auf Stand.
+   */
+  fskGrant?: SpaceFskGrant;
   // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum, 1 € / 30 Tage).
   // Trial-Counter bei Erstellung 7 Tage, Karenz 7 Tage, Sperre 30 Tage, dann
   // Hard-Delete. Server ist die Wahrheit — diese Felder spiegeln den Sync.
@@ -1502,8 +1516,19 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // (Anker), also reist sie von ihm zu den Mitgliedern. Nur mitschicken, wenn
     // er sie hat: ein `[18]` aus einer Ableitung würde beim Mitglied eine echte,
     // per Sync schon angekommene Menge überschreiben.
+    // 1151: Beide Felder sind seither UNGEDECKT — ein neuer Empfänger liest sie
+    // gar nicht mehr, für ihn zählt allein `fskGrant`. Sie bleiben im Payload
+    // stehen, weil Alt-Empfänger nur sie kennen: sie wegzulassen nähme denen die
+    // echte Stufe, ohne irgendwem Schutz zu geben (ein Angreifer schickt sie
+    // ohnehin, was auch immer wir hier tun).
     fsk: space.fsk ?? 18,
     ...(space.fskLevels ? { fskLevels: space.fskLevels } : {}),
+    // 1151: Der Nachweis über die Stufen-Menge reist mit — DAS ist der Weg, auf
+    // dem die Stufe seither zu den Mitgliedern kommt. Er enthält nur öffentliches
+    // Schlüssel-Material, die Menge und die Unterschrift des Gründers; er geht
+    // darum an jeden Empfänger, der ohnehin einen Sync bekommt. Ohne ihn behält
+    // der Empfänger seinen lokalen Stand (fail-closed).
+    fskGrant: space.fskGrant,
     // Aufgabe 415: Beitritts-Anforderung mit-syncen, damit alle Geräte des
     // Gründers (und spätere Erben) dieselbe Regel halten. Fehlend → 'displayName'.
     joinIdentityRequirement: space.joinIdentityRequirement ?? 'displayName',

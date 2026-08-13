@@ -289,6 +289,8 @@ import {
 // ihren Häkchen) wird unterschrieben, sonst nimmt sie kein anderes Gerät an.
 import { signSpaceRoleMatrix, roleMatrixIsCurrent } from "@/app/lib/space-role-matrix-signature";
 import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } from "@/app/lib/space-al-id-grant";
+// 1151: Nachweis über die FSK-Stufen-Menge des Hauses (Gründer-Pfad).
+import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from "@/app/lib/space-fsk-grant";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
 // schaltet daraufhin alles ab (Card 6.87).
 import { createSpaceDeath, recordSpaceDeath, isSpaceDead, SPACE_DIED_EVENT } from "@/app/lib/space-death";
@@ -3062,6 +3064,55 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(after);
   };
 
+  // 1151: Den Stufen-Nachweis des Hauses auf Stand halten — das Gegenstück zum
+  // Kennungs-Nachweis darüber, gleicher Ablauf und gleiche Gründe.
+  //
+  // Läuft bei JEDER Haus-Änderung und deckt damit alle Fälle ohne Zusatz-Aufruf
+  // ab: Bestands-Haus (noch nie beglaubigt), frische Hand-Freigabe oder ihr
+  // Entzug (der Anker/`fetchFskStatus`/das Verzeichnis schreiben die neue Menge
+  // aufs Haus, danach passt der alte Nachweis nicht mehr) und Gründer-Wechsel
+  // (der alte Nachweis trägt den alten `founder_id`). Der neue trägt einen echt
+  // jüngeren `issued_at` (monoton), sticht also beim Empfänger den alten.
+  //
+  // Auch ein Haus mit dem Standard 18 wird beglaubigt: sonst hinge die Stufe
+  // beim Empfänger für immer am Bestandsschutz und ein frisch beigetretenes
+  // Gerät bekäme nie eine gedeckte Aussage.
+  //
+  // Touch-frei (`allowTouch:false`) wie die Kennungs-Beglaubigung: Hintergrund-
+  // Arbeit, ein Fingerabdruck-Dialog ohne Anlass wäre dort falsch. Fehlt das
+  // Konto-Zertifikat, bleibt es beim lokalen Stand der Mitglieder (fail-closed,
+  // kein Fehler) und der nächste Lauf versucht es erneut. Idempotent
+  // (`spaceFskGrantIsCurrent` ist danach true), der spaces-Effekt läuft also
+  // nicht endlos. Kein Versions-Bump: der Nachweis ist eine Randnotiz am Haus,
+  // kein Haus-Ereignis — beim Empfänger läuft er am Versions-Gate vorbei.
+  const maintainSpaceFskGrant = async (spaceId: string) => {
+    if (!identity) return;
+    const sp = loadSpaces().find(s => s.id === spaceId);
+    if (!sp || sp.founderId !== identity.deviceId) return;
+    if (spaceFskGrantIsCurrent(sp)) return;
+    const grant = await createSpaceFskGrant({
+      spaceId: sp.id,
+      // `grantableFskLevels` statt `spaceFskLevels`: dieselbe Ableitung, aber
+      // ein unbrauchbarer lokaler Rest fällt auf 18 statt auf die leere Menge —
+      // die unterschreibt niemand, und das Haus bliebe für immer ohne Nachweis.
+      levels: grantableFskLevels(sp),
+      founderId: identity.deviceId,
+      previousIssuedAt: sp.fskGrant?.issued_at,
+      allowTouch: false,
+    });
+    if (!grant) return;   // kein Zertifikat → beim nächsten Lauf erneut
+    // Frisch re-lesen (der Stand kann sich seit dem Signieren geändert haben)
+    // und nur anheften, wenn der Nachweis noch zur gespeicherten Stufe passt.
+    const after = loadSpaces();
+    const idx = after.findIndex(s => s.id === spaceId);
+    if (idx < 0 || after[idx].founderId !== identity.deviceId) return;
+    if (!spaceFskGrantIsCurrent({ ...after[idx], fskGrant: grant })) return;
+    if ((after[idx].fskGrant?.issued_at ?? 0) >= grant.issued_at) return;
+    after[idx] = { ...after[idx], fskGrant: grant };
+    saveSpaces(after);
+    setSpaces(after);
+  };
+
   // 814: Haus-Bilder auf den Ref-Stand bringen. (a) Nachladen: liegt im
   // Ref-Store ein neuerer Stand als lokal geladen (frischer Sync, gescheiterter
   // früherer Versuch), holt ensureSpaceImagesLoaded die Bytes aus dem
@@ -3081,6 +3132,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         void maintainRoleDelegations(sp.id);
         void maintainRoleMatrix(sp.id);
         void maintainSpaceAlIdGrant(sp.id);
+        void maintainSpaceFskGrant(sp.id);
       }
     }
   }, [spaces, identity]);

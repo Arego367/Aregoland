@@ -1121,6 +1121,24 @@ SMOKE_TESTS=(
   # fail-closed-Anzeige entschaerft -> 1 rot; LWW-Vergleich raus -> 1 rot;
   # monotoner Stempel raus -> 1 rot. Ohne Browser (~3 s).
   tests/space-al-id-grant.smoke.mjs
+  # HAUS-STUFE (1151, Card 6.49) — die FSK-Stufe reist wie die Kennung als vom
+  # GRUENDER unterschriebene Aussage im Haus-Sync. Vorher uebernahm der
+  # Empfaenger `msg.fsk` roh: ohne Wert-Check (der Konto-Pfad nimmt nur
+  # [0,6,12,16,18], der Haus-Pfad nahm auch eine Zeichenkette oder ein Objekt)
+  # und ohne Autoritaet, obwohl Rollen/Rechte-Matrix/Kennung an genau dieser
+  # Stelle Gates haben. Drei Klassen von Regression, die sonst still durchgingen:
+  # (a) die rohe Uebernahme kommt zurueck — dann setzt jedes Mitglied allen
+  # anderen eine beliebige Stufe, und ein Nicht-Zahl-Wert laeuft bis in die
+  # Anzeige; (b) der LWW-Anker wird weich und ein alter Nachweis holt eine
+  # ENTZOGENE Freigabe per Replay zurueck; (c) der Wert-Check faellt und eine
+  # nicht kanonische Menge landet so im Speicher. Dazu die Quell-Pruefung, dass
+  # der Nachweis in BEIDEN Sende-Wegen mitreist und am Versions-Gate vorbeilaeuft
+  # — er entsteht ohne Versions-Bump und kaeme sonst nie an.
+  # Gegenprobe vor dem Eintragen (jedes Mal rot, dann zurueckgedreht): rohe
+  # Uebernahme zurueck -> 1 rot; Kanonik-Pruefung raus -> 1 rot; LWW-Vergleich
+  # raus -> 2 rot; monotoner Stempel raus -> 2 rot; Gruender-Bindung raus -> 2
+  # rot. Ohne Browser (~4 s).
+  tests/space-fsk-grant.smoke.mjs
   # GERAETE-ABGLEICH — Payload-GROESSE des Voll-Syncs (814): Bilder reisen als
   # Objekt-Speicher-Refs, nie mehr als Base64 inline. Die harte Schranke im
   # Test reisst sofort, wenn je wieder ein Bild inline in buildSyncPayload

@@ -10,7 +10,7 @@ import { signData } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
-import { loadFsk, applyAccountFsk, relockAfterGuardianLoss, normalizeFskLevels } from "@/app/auth/fsk";
+import { loadFsk, applyAccountFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
@@ -67,6 +67,8 @@ import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotoni
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
 import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-role-matrix-signature";
 import { resolveIncomingSpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
+// 1151: Empfangs-Gate für die FSK-Stufe des Hauses (Nachweis vom Gründer).
+import { resolveIncomingSpaceFskGrant, canonicalFskLevels } from "@/app/lib/space-fsk-grant";
 import { SpaceVersionStore } from "@/app/lib/gossip";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
 import { decideNotif } from "@/app/lib/notif-gate";
@@ -1587,11 +1589,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                 },
                 // 213g: Reagieren-Beschränkung in die Sync-Antwort.
                 restrictReactions: space.restrictReactions ?? false,
-                // 1140: Menge mitschicken wie in `buildSyncPayload` — nur wenn der
-                // Sender sie wirklich hat, sonst überschriebe ein abgeleitetes
-                // `[18]` beim Empfänger eine echte, schon angekommene Menge.
+                // 1140/1151: Wie in `buildSyncPayload` — `fsk`/`fskLevels` sind
+                // ungedeckt und nur noch für Alt-Empfänger da, gelesen wird beim
+                // aktuellen Empfänger allein der Nachweis. Der MUSS hier mit:
+                // ein frisch beigetretenes Gerät fragt genau hier nach dem
+                // Haus-Stand; fehlte er, bliebe es auf der strengsten Stufe 18
+                // stehen und zeigte für ein freigegebenes Kinder-Haus die falsche.
                 fsk: space.fsk ?? 18,
                 ...(space.fskLevels ? { fskLevels: space.fskLevels } : {}),
+                fskGrant: space.fskGrant,
                 // 814: Emojis reisen als Bündel-Ref (spaceImages), nicht mehr
                 // inline. Die Refs MÜSSEN mit — ein Sync ohne Bündel-Ref und
                 // ohne Inline-Feld liest der Empfänger als „Sender hat keine
@@ -1872,6 +1878,21 @@ export function useInboxListener(args: InboxListenerArgs) {
               incomingGrant: (msg as any).alIdGrant,
               now: Date.now(),
             });
+            // 1151: Die FSK-Stufe des Hauses. Bis hierher wurde sie ROH aus dem
+            // Paket übernommen (`msg.fsk ?? …`) — ohne Wert-Check und ohne jede
+            // Autorität, obwohl die Nachbarfelder an genau dieser Stelle längst
+            // Gates haben. Jetzt gilt dasselbe Muster wie bei der Kennung: nur
+            // ein vom aufgelösten Gründer unterschriebener, ECHT neuerer Nachweis
+            // ändert die Stufe; sonst bleibt der lokale Stand stehen. Die Menge
+            // im Nachweis ist kanonisch geprüft (`[0,6,12,16,18]`), es kann also
+            // nichts anderes als eine gültige Stufe im Speicher landen.
+            const fskRes1151 = await resolveIncomingSpaceFskGrant({
+              spaceId: msg.space_id,
+              founderId: resolvedFounderId863,
+              localGrant: snap863?.fskGrant,
+              incomingGrant: (msg as any).fskGrant,
+              now: Date.now(),
+            });
 
             const deletedSpaces: string[] = JSON.parse(localStorage.getItem('aregoland_deleted_spaces') ?? '[]');
             if (deletedSpaces.includes(msg.space_id)) return;
@@ -1966,14 +1987,40 @@ export function useInboxListener(args: InboxListenerArgs) {
                   && alIdRes1107.via === 'incoming'
                   && !!alIdRes1107.alIdGrant
                   && (freshAlIdStamp1107 === null || alIdRes1107.alIdGrant.issued_at > freshAlIdStamp1107);
+                // 1151: Der Stufen-Nachweis läuft aus DEMSELBEN Grund am
+                // Versions-Gate vorbei wie der Kennungs-Nachweis — er ist
+                // verifiziert und LWW über ein signiertes `issued_at`, ein
+                // „alter" Sync kann ihn also nicht beschädigen. Er muss es
+                // sogar: der Gründer beglaubigt eine neue Freigabe still im
+                // Hintergrund und bumpt dabei bewusst KEINE Version, der
+                // Nachweis fährt im nächsten ohnehin fahrenden Sync mit. Ohne
+                // den Bypass käme eine Freigabe nie bei den Mitgliedern an.
+                // Gleiche Frisch-Prüfung wie dort: hat der Gründer während der
+                // Krypto-Prüfung selbst neu beglaubigt, darf unser älteres
+                // Ergebnis seinen frischen nicht zurückdrehen.
+                const freshFskStamp1151 = typeof localSpace.fskGrant?.issued_at === 'number'
+                  ? localSpace.fskGrant.issued_at
+                  : null;
+                const fskChanged1151 = bypassFounderId863 === resolvedFounderId863
+                  && fskRes1151.via === 'incoming'
+                  && !!fskRes1151.fskGrant
+                  && (freshFskStamp1151 === null || fskRes1151.fskGrant.issued_at > freshFskStamp1151);
                 const changed = rosterSig(authedMembers863, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
-                if (changed || delChanged863 || alIdChanged1107) {
+                if (changed || delChanged863 || alIdChanged1107 || fskChanged1151) {
                   existing[idx] = {
                     ...localSpace,
                     members: authedMembers863,
                     removedMembers: roster.removedMembers,
                     ...(delChanged863 ? { roleDelegations: delegations863 } : {}),
                     ...(alIdChanged1107 ? { alIdGrant: alIdRes1107.alIdGrant } : {}),
+                    // Menge und Untergrenze zusammen setzen — sonst zeigten
+                    // Anzeige (`fsk`) und Filter (`fskLevels`) auf verschiedene
+                    // Stände.
+                    ...(fskChanged1151 ? {
+                      fskGrant: fskRes1151.fskGrant,
+                      fskLevels: fskRes1151.fskGrant!.levels,
+                      fsk: fskLevelsFloor(fskRes1151.fskGrant!.levels),
+                    } : {}),
                   };
                   localStorage.setItem(SPACES_KEY, JSON.stringify(existing));
                   notifySpacesChanged();
@@ -2096,16 +2143,47 @@ export function useInboxListener(args: InboxListenerArgs) {
               })(),
               tags: msg.tags ?? [],
               visibility: msg.visibility ?? 'private',
-              // 681 (Parität zum früheren Meta-WS-Merge, 1258d): FSK-Stufe aus dem
-              // Sync übernehmen, Fallback Bestand → 18. Der Versions-Sync kommt
-              // seit der Versiegelung über diesen Pfad an.
-              // 1140: Die MENGE schlägt den Einzelwert — sie ist die Wahrheit,
-              // `fsk` nur ihre Untergrenze. Schickt der Gründer keine (Alt-Client
-              // oder er kennt sie selbst noch nicht), bleibt der lokale Stand
-              // stehen: ein Mitglied, dem die Menge schon einmal zugereist ist,
-              // soll sie nicht durch ein bloßes `fsk: 18` wieder verlieren.
-              fsk: msg.fsk ?? existing[idx]?.fsk ?? 18,
-              fskLevels: normalizeFskLevels(msg.fskLevels) ?? existing[idx]?.fskLevels,
+              // 1151: FSK-Stufe aus dem Empfangs-Gate (oben) — dieselben zwei
+              // Guards wie bei Matrix und Kennung. (a) Das Ergebnis gilt nur,
+              // wenn am Ende auch der Gründer gespeichert wird, gegen den es
+              // aufgelöst wurde. (b) Hat ein Fremd-Schreiber die Stufe seit dem
+              // Schnappschuss geändert (der Gründer holt sie nebenher vom
+              // Server), gilt SEINE Fassung, nicht die überholte.
+              //
+              // `msg.fsk`/`msg.fskLevels` werden NICHT mehr gelesen: sie reisen
+              // ungedeckt (jedes Mitglied kann sie setzen), und die Stufe eines
+              // Hauses ist eine Kinderschutz-Angabe. Ohne gültigen Nachweis
+              // bleibt der lokale Stand stehen (Bestandsschutz — ein stilles
+              // Zurücksetzen wäre selbst ein Hebel); ein Haus, das dieses Gerät
+              // noch nicht kennt, startet auf der strengsten Stufe 18.
+              ...(() => {
+                const local = existing[idx];
+                const sameFounder = founderIdToStore863 === resolvedFounderId863;
+                const untouched = (local?.fskGrant?.issued_at ?? null) === (snap863?.fskGrant?.issued_at ?? null)
+                  && (local?.fsk ?? null) === (snap863?.fsk ?? null);
+                // Der lokale Stand wird beim Weiterreichen normalisiert: liegt
+                // hier noch ein Unsinns-Wert (Rest aus der Zeit, in der der Sync
+                // ihn roh übernahm), fällt er auf die strengste Stufe, statt
+                // sich von Sync zu Sync weiterzuschreiben.
+                const keptLevels = canonicalFskLevels(local?.fskLevels);
+                const keepLocal = {
+                  fsk: keptLevels ? fskLevelsFloor(keptLevels) : (canonicalFskLevels(local?.fsk)?.[0] ?? 18),
+                  fskLevels: keptLevels ?? undefined,
+                  fskGrant: local?.fskGrant,
+                };
+                if (!sameFounder || !untouched) return keepLocal;
+                const grant = fskRes1151.fskGrant;
+                // Menge und Untergrenze zusammen setzen — sonst zeigten Anzeige
+                // (`fsk`) und Filter (`fskLevels`) auf verschiedene Stände.
+                if (fskRes1151.via === 'incoming' && grant) {
+                  return { fsk: fskLevelsFloor(grant.levels), fskLevels: grant.levels, fskGrant: grant };
+                }
+                // Der lokale Nachweis bleibt — samt der Stufe, die zu ihm
+                // gehört. Passt er nicht mehr zum Gründer (Übergabe), fällt er
+                // weg; die zuletzt bekannte Stufe bleibt trotzdem stehen, bis
+                // der neue Gründer beglaubigt.
+                return { ...keepLocal, fskGrant: fskRes1151.fskGrant };
+              })(),
               createdAt: existing[idx]?.createdAt ?? new Date().toISOString(),
               // 235b: Eingehendes Feature-Set wie loadSpaces normalisieren —
               // unvollständige/alte Objekte (z.B. subrooms statt rooms) werden

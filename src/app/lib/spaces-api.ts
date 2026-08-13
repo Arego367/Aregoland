@@ -1071,6 +1071,12 @@ export interface SpaceSyncPayload {
   // sie hat — sonst würde ein abgeleitetes `[18]` beim Mitglied eine echte,
   // schon angekommene Menge überschreiben.
   fskLevels?: FskLevel[];
+  // 1151: Der vom Gründer unterschriebene Nachweis über die Stufen-Menge. Für
+  // einen aktuellen Empfänger ist er die EINZIGE Quelle der Haus-Stufe: `fsk`/
+  // `fskLevels` oben sind ungedeckt und werden dort nicht mehr gelesen (sie
+  // stehen nur noch für Alt-Empfänger im Payload). Prüfung und Übernahme im
+  // Empfangs-Gate `resolveIncomingSpaceFskGrant`.
+  fskGrant?: import('./space-fsk-grant').SpaceFskGrant;
   // Aufgabe 415: Beitritts-Anforderung des Gründers (none/displayName/fullName),
   // LWW über versionMeta wie andere Space-Felder. Fehlend = 'displayName'.
   joinIdentityRequirement?: import('./spaces-domain').JoinIdentityRequirement;
