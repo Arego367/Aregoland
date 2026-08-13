@@ -819,11 +819,12 @@ const AREGOLAND_ADMIN_TOKEN = process.env.AREGOLAND_ADMIN_TOKEN || '';
 const URL_REQUEST_LABEL_DEFAULTS = ['triage', 'url-request'];
 
 // Aufgabe 1103a: Schutz-Schalter-Antrag (6.49). Landet BEWUSST im PRIVATEN
-// Support-Repo, nicht im öffentlichen Code-Repo: der Antrag trägt die AL-ID des
-// Gründers, die Haus-ID und die Kontakt-E-Mail einer Institution. Das Code-Repo
-// ist anonym lesbar — dort wäre das eine Veröffentlichung personenbezogener
-// Daten. Der Impressum-Weg (URL-Antrag) darf öffentlich sein, weil ein
-// Impressum von Rechts wegen öffentlich IST; ein Schutz-Antrag ist es nicht.
+// Support-Repo, nicht im öffentlichen Code-Repo: der Antrag trägt die Begründung
+// einer Institution, ihre Kontakt-E-Mail und im Footer die AL-ID des
+// Antragstellers. Das Code-Repo ist anonym lesbar — dort wäre das eine
+// Veröffentlichung personenbezogener Daten. Der Impressum-Weg (URL-Antrag) darf
+// öffentlich sein, weil ein Impressum von Rechts wegen öffentlich IST; ein
+// Schutz-Antrag ist es nicht.
 const PROTECTION_REQUEST_LABEL_DEFAULTS = ['triage', 'schutz-antrag'];
 // Welche Schalter beantragbar sind und welche Zielwerte je Schalter erlaubt
 // sind. Allowlist statt Freitext: Titel und Body des Issues werden daraus
@@ -5943,6 +5944,34 @@ export function backfillSpaceAlIds() {
     console.error('[AL-H-ID-1101c] Nachzug fehlgeschlagen:', err?.message || err);
   }
   return assigned;
+}
+
+// ── Kennung eines Hauses NACHSCHLAGEN, ohne sie zu vergeben (1146a) ─────────
+//
+// Beide Antrags-Wege (Schutz-Antrag 6.49, URL-Antrag 6.66) schreiben die AL-H-ID
+// des Hauses in ihr Forgejo-Issue. Sie dürfen dafür NICHT `assignAlIdIfAbsent`
+// nehmen, obwohl das der bequemere Weg wäre: beide Endpunkte stehen ohne
+// Gründer-Nachweis offen. Eine Vergabe dort ließe jeden Fremden mit erfundenen
+// Haus-Kennungen Nummern aus dem Häuser-Zähler verbrennen (er läuft nur
+// vorwärts, eine übersprungene Nummer kommt nie wieder) und für Häuser, die es
+// gar nicht gibt, eine Zeile in `al_id_registry` anlegen (S2).
+//
+// Ein echtes Haus hat seine Kennung ohnehin längst: der Gründer-Anker
+// (`POST /spaces/:id/subscription`) vergibt sie bei jedem Mount, und
+// `backfillSpaceAlIds()` holt beim Start jedes Haus nach, das der Server kennt.
+// Kennt der Server das Haus nicht, gibt es auch nichts zu schreiben — dann steht
+// im Issue ein `—` neben der Haus-ID, die daneben ohnehin sichtbar bleibt.
+function readSpaceAlId(spaceId) {
+  if (!db || !spaceId) return null;
+  try {
+    const rows = db.exec(
+      `SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'space' LIMIT 1`,
+      [String(spaceId)],
+    );
+    return rows.length && rows[0].values.length ? String(rows[0].values[0][0]) : null;
+  } catch {
+    return null;
+  }
 }
 
 // ── AL-ID wechseln (Aufgabe 997a) ───────────────────────────────────────────
@@ -14843,7 +14872,8 @@ const server = createServer(async (req, res) => {
   // ── POST /space-url-request — URL-Antrag stellen (1178a) ────────────────────
   // Body (JSON):
   //   space_id            — Pflicht
-  //   gruender_id         — Pflicht (Rate-Limit-Schlüssel UND landet im Issue)
+  //   gruender_id         — Pflicht (Rate-Limit-Schlüssel + Rückkanal zum
+  //                         Gründer; steht seit 1146a NICHT mehr im Issue)
   //   slug_wish           — Pflicht, alphanumerisch + _/- 3–40 Zeichen, eindeutig
   //   impressum_name      — Pflicht
   //   impressum_address   — Pflicht (Freitext: Straße, PLZ, Ort, Land)
@@ -14989,6 +15019,15 @@ const server = createServer(async (req, res) => {
       if (platform) footerParts.push(platform);
       const footer = footerParts.length ? `\n\n— ${footerParts.join(' · ')}` : '';
 
+      // 1146a: Die Geräte-ID des Gründers steht hier NICHT mehr. Sie belegte
+      // nichts (frei wählbare Client-Angabe, gegen nichts geprüft), gebraucht
+      // wurde sie für nichts — entschieden wird der Antrag am Haus, nicht an der
+      // Person — und dieses Repo ist anonym lesbar, die Kennung stand dort also
+      // dauerhaft öffentlich. Sichtbar ist jetzt die AL-H-ID des Hauses (Aras
+      // 1136f: „Es reicht AL-H-ID"), nachgeschlagen beim Server statt vom Client
+      // geglaubt. Die Haus-ID bleibt daneben stehen: sie ist der Schlüssel, mit
+      // dem der Antrag bearbeitet wird.
+      const spaceAlId = readSpaceAlId(space_id);
       const issueTitle = `URL-Antrag: ${slug} für Raum ${space_id}`;
       const issueBody = [
         `## URL-Antrag`,
@@ -14998,7 +15037,7 @@ const server = createServer(async (req, res) => {
         `| **Slug-Wunsch** | \`${slug}\` |`,
         `| **Ziel-URL** | https://aregoland.eu/${slug} |`,
         `| **Raum-ID** | \`${space_id}\` |`,
-        `| **Gründer-Aregoland-ID** | \`${gruender_id}\` |`,
+        `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${spaceAlId}\`` : '—'} |`,
         `| **Antrag-ID** | \`${requestId}\` |`,
         ``,
         `### Impressum (Gründer-Angabe, ungeprüft)`,
@@ -15075,7 +15114,8 @@ const server = createServer(async (req, res) => {
   // ── POST /space-protection-request — Schutz-Schalter-Antrag stellen (1103a) ──
   // Body (JSON):
   //   space_id      — Pflicht (Haus, um das es geht)
-  //   gruender_id   — Pflicht (Rate-Limit-Schlüssel UND landet im Issue)
+  //   gruender_id   — Pflicht (Rate-Limit-Schlüssel; steht seit 1146a NICHT
+  //                   mehr im Issue)
   //   field         — Pflicht, 'fsk' | 'featureFsk' (Allowlist)
   //   target_value  — Pflicht, je Schalter erlaubte Werte (Allowlist)
   //   institution   — Pflicht (Träger, der den Antrag stellt)
@@ -15203,6 +15243,16 @@ const server = createServer(async (req, res) => {
       const fieldLabel = fieldKey === 'fsk' ? 'FSK-Stufe des Hauses' : 'FSK-Modul abschalten';
       const targetLabel = fieldKey === 'fsk' ? `FSK ${targetKey}` : 'aus';
       const alId = sanitizeSupportAlId(al_id);
+      // 1146a: statt der Geräte-ID des Gründers steht die AL-H-ID des Hauses in
+      // der Tabelle. Die Geräte-ID belegte nichts (frei wählbare Client-Angabe,
+      // gegen nichts geprüft — der Antrag entscheidet sich am Haus) und wir
+      // speichern sie nicht, also lässt sich mit ihr auch nichts nachschlagen.
+      // Nachgeschlagen wird die Kennung beim Server, nicht vom Client geglaubt.
+      // Die persönliche AL-ID des Antragstellers läuft wie bisher unsichtbar im
+      // Footer mit (`buildSupportFooter`) — daran erkennt die KZ das Profil.
+      // Die Haus-ID bleibt sichtbar: `MANUAL_FSK_APPROVALS` nimmt sie, die
+      // Freigabe hängt an ihr.
+      const spaceAlId = readSpaceAlId(space_id);
 
       const authHeaders = {
         'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
@@ -15219,7 +15269,7 @@ const server = createServer(async (req, res) => {
         `|------|------|`,
         `| **Haus** | ${spaceNameStr || '—'} |`,
         `| **Haus-ID** | \`${cell(space_id, 100)}\` |`,
-        `| **Gründer-ID** | \`${cell(gruender_id, 100)}\` |`,
+        `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${cell(spaceAlId, 100)}\`` : '—'} |`,
         `| **Schalter** | \`${fieldKey}\` (${fieldLabel}) |`,
         `| **Zielwert** | ${targetLabel} |`,
         `| **Institution** | ${institutionStr} |`,
