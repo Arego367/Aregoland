@@ -1302,6 +1302,11 @@ export interface SpaceSubscriptionState {
   // der Antwort des Init-Endpunkts gesetzt.
   fsk_levels?: FskLevel[];
   fsk?: number;
+  // 1133g: Woher die Menge kommt — `true` = Hand-Freigabe, `false` = die Stufe
+  // des Gründers bei der Gründung. Nur fürs Lebenszeichen: das hält eine
+  // Freigabe am Leben, und nur eine Freigabe hat überhaupt eine Zeile, die
+  // altern kann. Fehlt das Feld (Alt-Server), gilt der bisherige Stand.
+  fsk_approved?: boolean;
 }
 
 // Aufgabe 338a (Audit 6.59): Die Schreib-Endpoints des Raum-Abos (init, pay,

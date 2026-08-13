@@ -1659,7 +1659,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Lebenszeichen an der SERVER-Antwort, nicht am lokalen Wert. Vorher
         // hing es an `selectedSpace.fsk < 18` — und weil kein Haus je unter 18
         // kam, lief es nie; die Freigabe wäre nach 30 Tagen still verfallen.
-        if (serverLevels && fskLevelsFloor(serverLevels) < 18) {
+        //
+        // 1133g: … aber nur, wenn die Menge auch aus einer Hand-Freigabe stammt.
+        // Seit die Gründungs-Stufe die zweite Quelle ist, heißt „unter 18" nicht
+        // mehr „freigegeben": ein Haus mit der Stufe seines Gründers hat keine
+        // Freigabe-Zeile, das Lebenszeichen liefe dort auf ein 404 — und weil ein
+        // Fehlversuch nichts merkt, bei jedem Mount erneut. `!== false` statt
+        // `=== true`: ein Alt-Server ohne das Feld verhält sich wie bisher.
+        if (serverLevels && fskLevelsFloor(serverLevels) < 18 && state.fsk_approved !== false) {
           maybeFskHeartbeat(space.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
         }
         setSpaces(prev => {

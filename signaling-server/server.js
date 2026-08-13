@@ -493,6 +493,93 @@ function effectiveApprovedFskLevels(spaceId) {
 }
 
 /**
+ * 1133g — Die Stufen-Menge, mit der dieses Haus GEGRÜNDET wurde. `null`, wenn
+ * nichts hinterlegt ist: jedes Haus von vor 1133g, und jedes Haus eines
+ * FSK-18-Gründers (dort ist {18} ohnehin schon der Vorgabewert, eine Zeile trüge
+ * nichts bei — siehe `rememberFounderFskLevels`).
+ */
+function founderFskLevels(spaceId) {
+  if (!db || !spaceId) return null;
+  try {
+    const rows = db.exec(`SELECT fsk_stufen FROM space_founder_fsk WHERE space_id = ?`, [spaceId]);
+    if (!rows.length || !rows[0].values.length) return null;
+    return normalizeFskLevels(JSON.parse(rows[0].values[0][0]));
+  } catch {
+    return null; // Zeile fehlt oder JSON kaputt → wie „keine Gründungs-Stufe" (S10)
+  }
+}
+
+/**
+ * 1133g — Beim ALLERERSTEN Anker-Aufruf eines Hauses festhalten, welche Stufe
+ * sein Gründer hatte. Zweite Quelle der Haus-Stufe neben der Hand-Freigabe; den
+ * Weg, auf dem eine Stufe unter 18 überhaupt am Haus ankommt, hat 1140 gebaut.
+ *
+ * **Die Stufe kommt aus `getAccountFsk`, nie aus dem Aufruf** (Katalog-Regel 3).
+ * Sie hängt an der Aregoland-ID, die einen Absatz vorher per Signatur bewiesen
+ * wurde — das ist die server-verbürgte Stufe des Kontos, nicht seine Behauptung.
+ *
+ * **Eine EINELEMENTIGE Menge** (`[12]`, nicht `[12,16,18]`): das ist die Sperre
+ * nach oben aus 1133 — ein Zwölfer-Haus taucht bei FSK 16 und 18 gar nicht erst
+ * auf. Für einen FSK-18-Gründer wäre `[18]` genau der Vorgabewert, darum
+ * entsteht dort GAR KEINE Zeile: die Tabelle bleibt so klein wie die Menge der
+ * Häuser, die wirklich anders sind, und der SQL-Vorfilter in `GET /spaces` (der
+ * sie ausnimmt) bleibt eine wirksame Schranke.
+ *
+ * **Geschrieben wird genau einmal, mit `INSERT OR IGNORE`, und nie aktualisiert.**
+ * Daran hängen zwei Zusagen aus 1133 Schritt G:
+ *  - Die Stufe bleibt beim HAUS, sie wandert nicht mit dem Gründer. Wird der
+ *    Zwölfjährige 16, bleibt sein Haus ein Zwölfer-Haus — sonst verlören alle
+ *    Kinder darin ihr Haus, weil einer Geburtstag hatte.
+ *  - Ein Gründer-Wechsel verschiebt sie nicht, weder nach unten noch nach oben.
+ *    `swingFounderAnchor` schwenkt Zeilen mit `gruender_id`; diese Tabelle hat
+ *    keine, es gibt hier also nichts zu schwenken.
+ *
+ * Heute schreibt das nichts: der Anker verlangt `space:create` (18), ein
+ * jüngerer Gründer kommt gar nicht bis hierher. Die Tür öffnet 1133 Schritt J —
+ * und erst danach kann eine Menge mit Lücke entstehen (siehe die Warnung über
+ * `MANUAL_FSK_APPROVALS`; die Mitglieds-Ausnahme baut 1133 Schritt H).
+ */
+function rememberFounderFskLevels(spaceId, founderId) {
+  if (!db || !spaceId || !founderId) return null;
+  const level = getAccountFsk(founderId);
+  if (!FSK_LEVELS.includes(level) || level >= 18) return null;
+  const levels = [level];
+  try {
+    db.run(
+      `INSERT OR IGNORE INTO space_founder_fsk (space_id, fsk_stufen) VALUES (?, ?)`,
+      [String(spaceId), JSON.stringify(levels)]
+    );
+  } catch (err) {
+    // Kein Abbruch: ohne Zeile gilt {18}, also der strengere Stand (S10).
+    console.error('[FSK-Gründungsstufe] konnte nicht festgehalten werden für', spaceId, err?.message || err);
+    return null;
+  }
+  return levels;
+}
+
+/**
+ * 1133g — Was für dieses Haus VON HAUS AUS gilt, ohne einen Wunsch des Gründers.
+ * Die eine Stelle, an der die beiden Quellen aufeinandertreffen:
+ *
+ *  1. **Hand-Freigabe** (`effectiveApprovedFskLevels`) — geprüft, git-auditierbar.
+ *  2. **Gründungs-Stufe** (`founderFskLevels`) — die Stufe des Gründers im
+ *     Moment der Gründung.
+ *  3. sonst `{18}`, der strengste Stand.
+ *
+ * **Die Freigabe schlägt die Gründungs-Stufe.** Sie ist der Weg, der über einen
+ * geprüften Antrag läuft, und sie muss in beide Richtungen können: eine
+ * Institution, der wir mehr Stufen erlaubt haben, soll sie bekommen, und eine
+ * strengere Freigabe soll strenger wirken. Wer eine Freigabe erteilt, sieht das
+ * Haus samt Gründer vor sich — eine automatische Obergrenze an der
+ * Gründungs-Stufe wäre eine zweite Meinung gegen eine schon gefällte
+ * Entscheidung. (Die Obergrenze für das, was ein Gründer BEANTRAGEN darf,
+ * entscheidet 1156.)
+ */
+function spaceBaseFskLevels(spaceId) {
+  return effectiveApprovedFskLevels(spaceId) ?? founderFskLevels(spaceId) ?? [18];
+}
+
+/**
  * 1140 — Was an Stufen für dieses Haus wirklich gilt. DIE Stelle, durch die jede
  * Absenkung muss; sie ersetzt das frühere `Math.max(gemeldete FSK, Boden)`.
  *
@@ -500,7 +587,9 @@ function effectiveApprovedFskLevels(spaceId) {
  * melden musste den niedrigeren Wert der Client — und der meldete für jedes Haus
  * 18. Die Freigabe war damit ein Boden ohne Wirkung.
  *
- *  - `erlaubt` = die aktive Freigabe, sonst {18}.
+ *  - `erlaubt` = was für das Haus von Haus aus gilt (`spaceBaseFskLevels`): die
+ *    aktive Freigabe, sonst die Gründungs-Stufe (1133g), sonst {18}. Der Name
+ *    dieser Funktion sagt nur die erste Quelle — geclamped wird gegen beide.
  *  - OHNE ausdrückliche Wunsch-Menge (Alt-Client, Alt-Zeile, nur das Feld `fsk`)
  *    gilt `erlaubt`. Das ist der Fix: eine Freigabe wirkt, ohne dass irgendein
  *    Client mitspielen muss.
@@ -511,7 +600,7 @@ function effectiveApprovedFskLevels(spaceId) {
  *    (ein Haus ohne jede Stufe gibt es nicht).
  */
 function clampFskLevelsToApproval(spaceId, requestedLevels) {
-  const erlaubt = effectiveApprovedFskLevels(spaceId) ?? [18];
+  const erlaubt = spaceBaseFskLevels(spaceId);
   if (!Array.isArray(requestedLevels) || !requestedLevels.length) return erlaubt;
   const schnitt = erlaubt.filter((l) => requestedLevels.includes(l));
   return schnitt.length ? schnitt : erlaubt;
@@ -1542,6 +1631,25 @@ async function initDb() {
   // (Forgejo-Issue, damit jemand die Hand-Liste pflegt) schon rausging.
   try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN revoked_at TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN revoked_reported_at TEXT DEFAULT NULL`); } catch {}
+  // 1133g: Die Stufe, mit der ein Haus GEGRÜNDET wurde — die zweite Quelle der
+  // Haus-Stufe neben der Hand-Freigabe (`spaceBaseFskLevels`).
+  //
+  // Eigene Tabelle statt einer Spalte an `space_subscriptions`, und zwar aus
+  // einem Grund: die Zeile dort schwenkt beim Gründer-Wechsel auf den neuen
+  // Gründer (`swingFounderAnchor`). Die Gründungs-Stufe darf das gerade NICHT —
+  // sie gehört dem Haus, nicht der Person. Hier kann kein Schwenk sie aus
+  // Versehen mitnehmen: die Tabelle hat keine `gruender_id`, und sie kennt genau
+  // einen Schreibweg (`INSERT OR IGNORE` beim allerersten Anker-Aufruf, siehe
+  // `rememberFounderFskLevels`). Ein UPDATE gibt es nirgends.
+  //
+  // Nur Häuser UNTER 18 stehen drin — für einen FSK-18-Gründer wäre die Zeile
+  // der Vorgabewert und damit reine Datenhaltung ohne Aussage (S2).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS space_founder_fsk (
+      space_id   TEXT PRIMARY KEY,
+      fsk_stufen TEXT NOT NULL
+    )
+  `);
   // child_links Tabelle entfernt — Verwalter-Info jetzt direkt in user_auth
   db.run(`
     CREATE TABLE IF NOT EXISTS user_auth (
@@ -2701,6 +2809,10 @@ export function purgeSpaceBoundRows(spaceId) {
   // Löschen nach ABLAUF im Tick — dort käme sie mit frischem Lebenszeichen
   // zurück und die Freigabe wäre ungewollt wieder scharf).
   try { db.run(`DELETE FROM fsk_approved_spaces WHERE space_id = ?`, [sid]); } catch {}
+  // 1133g: Gründungs-Stufe. Sie beschreibt genau dieses Haus — ohne das Haus hat
+  // sie keinen Gegenstand mehr. Bliebe sie stehen, trüge ein später unter
+  // derselben Haus-ID entstehendes Haus die Stufe eines fremden Gründers.
+  try { db.run(`DELETE FROM space_founder_fsk WHERE space_id = ?`, [sid]); } catch {}
   // Offene Beitritts-Anfragen.
   try { db.run(`DELETE FROM join_requests WHERE space_id = ?`, [sid]); } catch {}
   // Kanal-Lesekreise — Listen von Geräte-IDs. Standen in keinem Abbau-Pfad.
@@ -10945,6 +11057,23 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'init_failed' }));
         return;
       }
+      // 1133g: Ein NEU gegründetes Haus trägt die Stufe seines Gründers statt der
+      // festen 18. Bei jedem weiteren Aufruf (der Gründer ruft ihn bei jedem
+      // Mount) passiert hier nichts mehr: die Stufe wird einmal festgehalten und
+      // danach nie wieder angefasst.
+      //
+      // Ein Bestands-Haus bekommt ausdrücklich KEINE Gründungs-Stufe
+      // nachgereicht — es bliebe sonst dem Zufall überlassen, welche Stufe sein
+      // Gründer heute hat, und ein Haus spränge rückwirkend um. Dafür reicht
+      // `!existing` allein NICHT: die Anker-Zeile entsteht erst beim ersten
+      // Aufruf dieses Endpunkts, ein Haus von vor 1168c hat also keine, obwohl es
+      // längst steht. Es kommt der zweite Beleg dazu, den der Server über ein
+      // Haus führt: seine AL-H-ID. Beide fehlen = der Server hört zum ersten Mal
+      // von diesem Haus, und nur dann ist dieser Aufruf wirklich die Gründung.
+      // (`readSpaceAlId` liest nur; vergeben wird sie ein paar Zeilen tiefer,
+      // deshalb steht die Frage VOR `assignAlIdIfAbsent` — danach wäre sie immer
+      // beantwortet.)
+      if (!existing && !readSpaceAlId(spaceId)) rememberFounderFskLevels(spaceId, gruender_id);
       // 1101c (Aras): JEDES Haus bekommt seine AL-H-ID, immer — nicht erst,
       // wenn es sich ins Verzeichnis einträgt. Diese Stelle ist der richtige
       // Ort dafür, weil sie der Weg ist, den JEDES eigene Haus ohnehin geht:
@@ -10971,12 +11100,25 @@ const server = createServer(async (req, res) => {
       // gründer-signiert und läuft beim Mount. Also reist die freigegebene Menge
       // auf demselben Weg zurück wie die AL-H-ID. Ohne Freigabe steht {18} drin
       // (der Client sieht dann genau seinen bisherigen Stand).
-      const spaceFskLevels = effectiveApprovedFskLevels(spaceId) ?? [18];
+      //
+      // 1133g: Genau dieselbe Antwort trägt jetzt auch die Gründungs-Stufe ans
+      // Haus — sie ist die zweite Quelle in `spaceBaseFskLevels`. Der Client
+      // übernimmt beides ohne Unterschied: für ihn ist es die Menge seines
+      // Hauses, egal woher der Server sie hat.
+      const spaceFskLevels = spaceBaseFskLevels(spaceId);
+      // 1133g: Welcher der beiden Wege die Menge gesetzt hat, sieht man ihr nicht
+      // an — für die Anzeige ist das auch egal, fürs LEBENSZEICHEN nicht. Das
+      // Lebenszeichen hält eine Hand-Freigabe am Leben; ein Haus, das seine Stufe
+      // von seinem Gründer hat, hat keine und bekommt auf jeden Versuch ein 404.
+      // Ein fehlgeschlagener Versuch merkt sich nichts, also liefe er bei JEDEM
+      // Mount neu. Darum sagt der Server hier ausdrücklich, welcher Weg es war.
+      const spaceFskApproved = effectiveApprovedFskLevels(spaceId) !== null;
       const withAlId = (s) => ({
         ...s,
         al_id: spaceAlId,
         fsk: fskLevelsFloor(spaceFskLevels),
         fsk_levels: spaceFskLevels,
+        fsk_approved: spaceFskApproved,
         ...(spaceAlIdForced ? { al_id_forced: spaceAlIdForced } : {}),
       });
       // Server kann zwischen Trial-Ablauf und letztem Tick gegen den Client
@@ -11641,12 +11783,21 @@ const server = createServer(async (req, res) => {
       // Freigabe wirkte erst Tage später. Die Liste ist per Hand gepflegt und
       // entsprechend kurz. Entschieden wird ohnehin erst beim Ausliefern; der
       // Vorfilter darf zu viel durchlassen, nur nichts wegnehmen.
+      //
+      // 1133g: Häuser mit einer GRÜNDUNGS-Stufe kommen aus demselben Grund am
+      // Vorfilter vorbei. `ps.fsk` entsteht beim Verzeichnis-Heartbeat; wird ein
+      // Haus veröffentlicht, bevor sein Gründer-Anker gelaufen ist, steht dort
+      // noch die 18 des Clients — und ein Zwölfer-Haus fiele ausgerechnet für die
+      // Zwölfjährigen heraus, denen es gehört. Die Tabelle führt nur Häuser unter
+      // 18 (ein FSK-18-Gründer legt keine Zeile an), der Vorfilter bleibt also
+      // eine wirksame Schranke.
       const approvedIds = Object.keys(FSK_APPROVALS);
+      const founderLevelEscape = ' OR ps.space_id IN (SELECT space_id FROM space_founder_fsk)';
       if (approvedIds.length) {
-        query += ` AND (ps.fsk <= ? OR ps.space_id IN (${approvedIds.map(() => '?').join(',')}))`;
+        query += ` AND (ps.fsk <= ?${founderLevelEscape} OR ps.space_id IN (${approvedIds.map(() => '?').join(',')}))`;
         params.push(effectiveFskCap, ...approvedIds);
       } else {
-        query += ' AND ps.fsk <= ?';
+        query += ` AND (ps.fsk <= ?${founderLevelEscape})`;
         params.push(effectiveFskCap);
       }
 
@@ -19568,14 +19719,24 @@ const server = createServer(async (req, res) => {
     // gespeicherter Stand — dieser Endpunkt beantwortet „was ist für dieses Haus
     // freigegeben", und daran soll sich der Client ausrichten können, auch wenn
     // sein eigener Stand veraltet ist.
-    const levels = effectiveApprovedFskLevels(spaceId) ?? [18];
+    //
+    // 1133g: Geliefert wird, was für das Haus GILT — Freigabe oder
+    // Gründungs-Stufe (`spaceBaseFskLevels`). Der Gründer soll hier den Stand
+    // seines Hauses ablesen können, nicht nur den einen von zwei Wegen, über den
+    // er gerade zufällig gekommen ist.
+    const levels = spaceBaseFskLevels(spaceId);
     const effective = fskLevelsFloor(levels);
     const rows = db.exec(`SELECT letzter_heartbeat, revoked_at FROM fsk_approved_spaces WHERE space_id = ?`, [spaceId]);
     const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
     const letzter_heartbeat = row ? row[0] : null;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
-      approved: effective < 18,
+      // 1133g: `approved` heißt weiter „es gibt eine Hand-Freigabe" und wird
+      // darum direkt an ihr gemessen, nicht mehr an `effective < 18`. Bis 1133g
+      // war das dasselbe (unter 18 kam nur über eine Freigabe zustande); mit der
+      // Gründungs-Stufe wäre es eine falsche Auskunft — ein Zwölfer-Haus ohne
+      // jeden Antrag stünde als „freigegeben" da.
+      approved: effectiveApprovedFskLevels(spaceId) !== null,
       fsk_stufe: effective,
       fsk_stufen: levels,
       letzter_heartbeat,

@@ -318,6 +318,25 @@ async function run() {
       assertLevels(json.fsk_levels, [18], 'fsk_levels');
     });
 
+    // 1133g: Seit die Gründungs-Stufe die zweite Quelle der Haus-Stufe ist, heißt
+    // „unter 18" nicht mehr „hand-freigegeben". Der Menge sieht man nicht an,
+    // woher sie kommt — fürs LEBENSZEICHEN ist der Unterschied aber wesentlich:
+    // es hält eine Freigabe am Leben, und nur eine Freigabe hat eine Zeile, die
+    // altern kann. Darum sagt der Anker es ausdrücklich. Ohne dieses Feld schickt
+    // ein Haus mit Gründungs-Stufe bei JEDEM Mount ein Lebenszeichen gegen ein
+    // 404 (ein Fehlversuch merkt sich nichts, also wiederholt er sich ewig).
+    await check('1133g: Anker sagt, WOHER die Menge kommt (freigegebenes Haus)', async () => {
+      const { status, json } = await anchor(approvedFounder, APPROVED_SPACE);
+      assertEq(status, 200, 'status');
+      assertEq(json.fsk_approved, true, 'fsk_approved');
+    });
+
+    await check('1133g: Anker eines nicht-freigegebenen Hauses → fsk_approved=false', async () => {
+      const { status, json } = await anchor(unapprovedFounder, UNAPPROVED_SPACE);
+      assertEq(status, 200, 'status');
+      assertEq(json.fsk_approved, false, 'fsk_approved');
+    });
+
     // ── 5) GET /fsk/status spiegelt dieselbe Freigabe ─────────────────────────
     await check('status: freigegebenes Haus → approved=true, fsk_stufe=6, fsk_stufen=[6,12,16,18]', async () => {
       const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(APPROVED_SPACE)}`);
