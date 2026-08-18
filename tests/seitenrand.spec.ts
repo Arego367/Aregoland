@@ -152,6 +152,14 @@ async function openApp(page: Page): Promise<void> {
   await page.route('**/identity/revocation-check', (r) =>
     r.fulfill({ contentType: 'application/json', body: '{"revocation":null}' }),
   );
+  // 1159: Die Fern-Stilllegung fragt an denselben Kontakt-Momenten ihren eigenen
+  // Briefkasten ab. Ohne Attrappe daneben laeuft sie in denselben 404 wie der
+  // Widerruf darueber — den Endpunkt gibt es (POST /identity/suspension-check),
+  // nur nicht vor dem Dev-Server. Wer hier eine Attrappe braucht, braucht immer
+  // beide.
+  await page.route('**/identity/suspension-check', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{"suspension":null}' }),
+  );
 
   await page.goto('/');
   await page.evaluate(async () => {
