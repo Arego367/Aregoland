@@ -70,3 +70,11 @@ export function loadHiddenCallingGroupIds(): Set<string> {
   }
   return result;
 }
+
+/** Die Einstellungen einer Gruppe wegwerfen (Aufräumen beim Austritt, 11.26). */
+export function removeGroupSettings(groupId: string): void {
+  const all = loadAll();
+  if (!(groupId in all)) return;
+  delete all[groupId];
+  writeJson(GROUP_SETTINGS_KEY, all);
+}

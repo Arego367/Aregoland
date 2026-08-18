@@ -135,6 +135,7 @@ import { initPocketMoneySync } from "@/app/lib/pocket-money";
 import { initDiarySync } from "@/app/lib/diary";
 import { initGroupAreasSync } from "@/app/lib/group-areas";
 import { initGroupSync } from "@/app/lib/menschen-group-members";
+import { initGroupTeardown, removeGroupForMe } from "@/app/lib/group-teardown";
 import { initMomentSync } from "@/app/lib/moments";
 import { initFamilyRoundSync, computeFamilyRoundFor } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
@@ -1223,7 +1224,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupSync(); initMomentSync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupSync(); initMomentSync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
@@ -3412,9 +3413,9 @@ export default function App() {
               }
             }}
             onGroupLeft={() => {
-              // Aus PersistedChat-Liste raus, zurück zu Menschen.
-              const all = loadPersistedChats().filter((c) => c.id !== groupProfileData.groupId);
-              localStorage.setItem('aregoland_chats', JSON.stringify(all));
+              // Geräumt hat schon `removeGroupForMe` (11.26) — inklusive des
+              // Chat-Eintrags. Hier bleibt nur, die Liste neu zu lesen und den
+              // Schirm zu verlassen, auf dem die Gruppe stand.
               setChatListVersion((v) => v + 1);
               setGroupProfileData(null);
               setCurrentScreen("menschen");
@@ -3550,6 +3551,18 @@ export default function App() {
         {currentScreen === "kreis" && (
           <KreisScreen
             onStartGroupCall={(args) => { void startGroupCall(args); }}
+            onRemoveGroup={(groupId) => {
+              // Derselbe Weg wie „Gruppe verlassen" im Gruppen-Profil (4.15):
+              // erst das `left`-Event an die verbleibenden Mitglieder (es baut
+              // seine Empfänger aus der Mitglieder-Liste, die gleich fällt),
+              // dann die eine Aufräum-Stelle (11.26).
+              removeGroupForMe(groupId, () => {
+                const me = identity ?? loadIdentity();
+                if (!me) return;
+                void sendGroupEventToMembers(groupId, { action: 'left', memberDeviceId: me.deviceId });
+              });
+              setChatListVersion((v) => v + 1);
+            }}
             onBack={() => setCurrentScreen("dashboard")}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}

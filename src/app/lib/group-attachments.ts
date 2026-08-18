@@ -147,3 +147,46 @@ export function listAttachmentPendingRooms(): string[] {
   } catch { /* noop */ }
   return rooms;
 }
+
+/**
+ * Alle Anhang-Blobs eines Containers (Gruppe bzw. Freigabe-Aufgabe) löschen —
+ * Aufräumen beim eigenen Austritt (11.26). Geht über den ganzen Speicher statt
+ * über die Ids am Objekt: ein Blob, dessen Eintrag schon weg ist, wäre sonst
+ * eine Waise, die niemand mehr findet — genau das, was liegen bleiben würde.
+ * Liefert die Ids der gelöschten Blobs, damit der Aufrufer sie auch aus den
+ * wartenden Outboxen nehmen kann.
+ */
+export async function deleteAttachmentsForGroup(groupId: string): Promise<string[]> {
+  if (!groupId) return [];
+  const removed: string[] = [];
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      const req = store.openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        const blob = cursor.value as AttachmentBlob | undefined;
+        if (blob?.groupId === groupId) {
+          removed.push(String(cursor.key));
+          cursor.delete();
+        }
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch { /* IDB nicht erreichbar — dann bleiben die Bytes liegen */ }
+  if (removed.length > 0) {
+    for (const roomId of listAttachmentPendingRooms()) {
+      const ids = loadAttachmentPending(roomId);
+      const keep = ids.filter((id) => !removed.includes(id));
+      if (keep.length !== ids.length) writeAttachmentPending(roomId, keep);
+    }
+    notify();
+  }
+  return removed;
+}

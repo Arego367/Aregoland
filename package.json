@@ -46,6 +46,8 @@
     "test:group-device-sync": "tsx tests/group-device-sync.smoke.mjs",
     "test:moment-device-sync": "tsx tests/moment-device-sync.smoke.mjs",
     "test:group-areas": "tsx tests/group-areas.smoke.mjs",
+    "test:group-teardown": "tsx tests/group-teardown.smoke.mjs",
+    "test:group-remove-kreis": "playwright test tests/group-remove-kreis.spec.ts",
     "test:group-sender-name": "tsx tests/group-sender-name.smoke.mjs",
     "test:pinboard": "tsx tests/pinboard.smoke.mjs",
     "test:bring-list": "tsx tests/bring-list.smoke.mjs",

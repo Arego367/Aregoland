@@ -51,6 +51,30 @@ export const CASES: AuditCases = {
     },
     render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
   },
+  /**
+   * „Gruppe verwalten" (11.17/11.26) — das Blatt mit den Bereichs-Schaltern UND
+   * ganz unten „Gruppe entfernen". Gemessen wird es, seit dort eine GEFAHR-
+   * Aktion steht: ein zu kleiner oder zu blasser Rot-Knopf ist genau der Fall,
+   * der niemandem auffaellt, bis er danebengeht. Wie oben braucht die Karte
+   * ihren Chat-Eintrag, sonst steht sie gar nicht erst da.
+   */
+  'kreis/gruppe-verwalten': {
+    deck: '1188',
+    open: ['button:has-text("Wandergruppe")', 'button[aria-label="Gruppe Wandergruppe verwalten"]'],
+    seed: () => {
+      localStorage.setItem(
+        'aregoland_chats',
+        JSON.stringify([
+          {
+            id: 'group-1', name: 'Wandergruppe', avatarUrl: '', isGroup: true,
+            lastMessage: '', roomId: 'group-1', time: '10:00',
+            sortKey: 1_772_000_000_000, unreadCount: 0,
+          },
+        ]),
+      );
+    },
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+  },
 };
 
 export const { mountCase, caseTrigger, caseIds, unmountCase } = makeCaseApi(CASES);

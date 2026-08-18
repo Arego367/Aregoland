@@ -1,0 +1,125 @@
+/**
+ * „Gruppe entfernen" — der EINE Weg (11.26).
+ *
+ * Eine Gruppe zu entfernen heißt: sie geht bei MIR weg, auf allen meinen
+ * Geräten. Die anderen Mitglieder behalten sie; sie erfahren nur, dass ich raus
+ * bin (`left`-Event). Ein „für alle auflösen" gibt es NICHT — das würde fremde
+ * Inhalte löschen, die uns nicht gehören.
+ *
+ * Warum diese Datei: es gibt zwei Einstiege (Kreis → Bereiche-Blatt, 11.26; und
+ * Gruppen-Profil → „Gruppe verlassen", 4.15), und beide müssen dasselbe tun.
+ * Stünde die Aufräum-Arbeit zweimal im Code, liefe sie unweigerlich auseinander
+ * — der eine Weg räumte die Pinnwand mit, der andere nicht.
+ *
+ * Was geräumt wird (R6 — Daten nur so lange wie nötig): nicht nur die
+ * Stammdaten (Meta + Mitglieder), sondern JEDER Topf, der an der Gruppen-
+ * Kennung hängt — Momente, Pinnwand, Abstimmungen, Kosten, Wer-bringt-was,
+ * Budget, Bereichs-Schalter, Anhang-Blobs, Chat-Verlauf samt Medien, wartende
+ * Pakete in den Outboxen und die angefangenen Entwürfe. Sonst bliebe genau das
+ * liegen, was am meisten über die Gruppe erzählt — unsichtbar, aber da.
+ *
+ * Rein lokal: keine dieser Räumungen schickt eine Lösch-Notiz an die anderen
+ * Mitglieder. Die Lösch-Notizen, die entstehen (Gruppe, Momente,
+ * Bereichs-Schalter), gehen ausschließlich über den Daten-Verteiler an MEINE
+ * eigenen Geräte — dort steht derselbe Stand, und ohne sie käme die Gruppe beim
+ * nächsten Abgleich zurück.
+ */
+import { leaveGroup, setGroupTeardownHook } from "@/app/lib/menschen-group-members";
+import { clearChatLocal, removePersistedChat } from "@/app/lib/chats";
+import { setChatMuted } from "@/app/lib/chat-mute";
+import { removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/lib/calls";
+import { clearDraft } from "@/app/lib/drafts";
+import { removeGroupMomentsLocal } from "@/app/lib/moments";
+import { removeGroupPinboardLocal } from "@/app/lib/pinboard";
+import { removeGroupPollsLocal } from "@/app/lib/poll";
+import { removeGroupBringListsLocal } from "@/app/lib/bring-list";
+import { removeGroupCostsLocal } from "@/app/lib/cost-split";
+import { removeGroupBudgetLocal } from "@/app/lib/group-budget";
+import { removeGroupAreaState } from "@/app/lib/group-areas";
+import { removeGroupSettings } from "@/app/lib/menschen-groups";
+import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
+
+/**
+ * Alles an einer Gruppen-Kennung LÖSEN, außer den Stammdaten (Meta +
+ * Mitglieder). Getrennt von {@link removeGroupForMe}, weil der Weg auch dann
+ * gebraucht wird, wenn die Stammdaten schon weg sind: hat ein ANDERES meiner
+ * Geräte die Gruppe entfernt, kommt hier nur die Lösch-Notiz an — die räumt
+ * Meta, Mitglieder und Chat-Eintrag, und ohne diesen Aufruf bliebe der ganze
+ * Rest auf dem Zweitgerät als unsichtbare Waise liegen.
+ *
+ * Der Chat-Eintrag wird bewusst MIT geräumt: ohne ihn steht die Gruppe in
+ * keiner Liste mehr, und genau das ist gemeint.
+ */
+export function purgeGroupContentLocal(groupId: string): void {
+  if (!groupId) return;
+
+  // Inhalts-Töpfe. Jeder räumt zusätzlich, was von ihm noch in den
+  // Leitungs-Outboxen wartet — sonst schickte der nächste Reconnect Inhalte
+  // einer Gruppe nach, die es hier gar nicht mehr gibt.
+  removeGroupMomentsLocal(groupId);
+  removeGroupPinboardLocal(groupId);
+  removeGroupPollsLocal(groupId);
+  removeGroupBringListsLocal(groupId);
+  removeGroupCostsLocal(groupId);
+  removeGroupBudgetLocal(groupId);
+
+  // Einstellungen der Gruppe: Bereichs-Schalter (geteilt + persönlich
+  // ausgeblendet) und die Anruf-Knopf-Einstellung.
+  removeGroupAreaState(groupId);
+  removeGroupSettings(groupId);
+
+  // Die Bytes hinter Pinnwand-Fotos und Kosten-Belegen liegen in IndexedDB,
+  // nicht am Eintrag — sie fallen mit dem Eintrag NICHT von selbst weg.
+  // Bewusst nicht abgewartet: der Rest der Räumung darf nicht daran hängen, ob
+  // IndexedDB gerade antwortet.
+  void deleteAttachmentsForGroup(groupId);
+
+  // Chat: Verlauf + Medien + alle wartenden Nachrichten dieses Raums, dann der
+  // Eintrag aus der Liste. Bei einer Gruppe ist die Raum-Kennung die
+  // Gruppen-Kennung.
+  clearChatLocal(groupId);
+  removePersistedChat(groupId);
+  setChatMuted(groupId, false);
+  removeCallLogEntriesFor(groupId);
+  clearCallsSeenFor(groupId);
+
+  // Angefangene, nie abgeschickte Texte an dieser Gruppe (Kladde, rein lokal).
+  clearDraft(`chat:${groupId}`);
+  clearDraft(`chat-editing:${groupId}`);
+  clearDraft(`kreis-pinboard:${groupId}`);
+  clearDraft(`kreis-pinboard-link:${groupId}`);
+  clearDraft(`kreis-moment:${groupId}`);
+}
+
+/**
+ * Eine Gruppe bei mir entfernen — der Weg, den BEIDE Einstiege nehmen.
+ *
+ * `announceLeft` verschickt das `left`-Event an die verbleibenden Mitglieder.
+ * Es läuft ZUERST, denn es baut seine Empfänger aus der Mitglieder-Liste, die
+ * der nächste Schritt wegräumt. Wer keinen Fanout hat (oder ihn nicht braucht),
+ * lässt es weg — die Räumung läuft trotzdem.
+ */
+export function removeGroupForMe(groupId: string, announceLeft?: () => void): void {
+  if (!groupId) return;
+  // Der Austritt darf nicht daran scheitern, dass der Fanout stolpert: sonst
+  // stünde die Gruppe weiter da, obwohl der Mensch sie weghaben wollte.
+  try { announceLeft?.(); } catch { /* best-effort, wie jeder P2P-Versand */ }
+  // Stammdaten: Mitglieder + Meta (die Lösch-Notiz der Meta nimmt die Gruppe
+  // auf allen meinen Geräten weg) + noch wartende Gruppen-Events.
+  leaveGroup(groupId);
+  purgeGroupContentLocal(groupId);
+}
+
+/**
+ * Den Aufräum-Haken für die Lösch-Notiz eines anderen eigenen Geräts setzen.
+ * Gehört in die Sync-Init-Kette (App-Start), VOR `initGroupSync()` — sonst
+ * könnte eine früh eintreffende Notiz nur die halbe Räumung auslösen.
+ *
+ * Warum ein Haken und kein direkter Aufruf: `menschen-group-members.ts` ist die
+ * unterste Schicht und wird von den Inhalts-Töpfen selbst importiert. Riefe sie
+ * hier hinauf, entstünde ein Import-Ring — und der schlägt nicht als Fehler auf,
+ * sondern als leerer Wert zur Ladezeit.
+ */
+export function initGroupTeardown(): void {
+  setGroupTeardownHook(purgeGroupContentLocal);
+}

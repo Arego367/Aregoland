@@ -17,7 +17,7 @@
  * eingeschaltet — so bleibt eine Gruppe aufgeräumt und konvergiert trotzdem
  * (postet ein Mitglied etwas in einen Bereich, sehen ihn alle).
  */
-import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 
 /** Ein Bereich einer Gruppen-Karte. Feste Reihenfolge in `GROUP_AREA_KEYS`. */
 export type GroupAreaKey =
@@ -90,6 +90,9 @@ function notify(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(GROUP_AREAS_EVENT)); } catch { /* noop */ }
 }
+
+/** true, WÄHREND eine fremde Lösch-Notiz übernommen wird — dann nie zurücksenden. */
+let applyingConfig = false;
 
 /** Nur bekannte Schlüssel behalten (Vorwärts-Kompatibilität + Tipp-Schutz). */
 function sanitize(keys: unknown): GroupAreaKey[] {
@@ -231,6 +234,36 @@ export function setGroupAreaHidden(groupId: string, area: GroupAreaKey, hidden: 
   notify();
 }
 
+/**
+ * Bereichs-Stand einer Gruppe wegräumen — geteilter Einschalt-Stand UND mein
+ * persönliches Ausblenden. Teil des Aufräumens beim eigenen Austritt (11.26).
+ * Die Lösch-Notiz geht über den Daten-Verteiler an MEINE Geräte (dort steht
+ * derselbe Stand); an die Mitglieder geht nichts — für sie bleibt die Gruppe.
+ * Wartende Stände dieser Gruppe fliegen aus allen Outboxen.
+ */
+export function removeGroupAreaState(groupId: string): void {
+  if (!groupId) return;
+  const configs = readConfigs();
+  const hadConfig = groupId in configs;
+  if (hadConfig) {
+    delete configs[groupId];
+    writeConfigs(configs);
+  }
+  const hidden = readHidden();
+  const hadHidden = groupId in hidden;
+  if (hadHidden) {
+    delete hidden[groupId];
+    writeHidden(hidden);
+  }
+  if (hadConfig || hadHidden) notify();
+  if (hadConfig && !applyingConfig) syncRemove(POT_CONFIG, groupId);
+  for (const roomId of listGroupAreasPendingRooms()) {
+    const items = loadGroupAreasPending(roomId);
+    const keep = items.filter((c) => c.groupId !== groupId);
+    if (keep.length !== items.length) writeGroupAreasPending(roomId, keep);
+  }
+}
+
 // ── Der Auflöser ─────────────────────────────────────────────────────────────
 
 /**
@@ -302,7 +335,17 @@ export function initGroupAreasSync(): void {
     idOf: (c) => c.groupId,
     updatedAtOf: (c) => c.updatedAt ?? "",
     applyUpsert: (c) => applyIncomingGroupAreaConfig(c),
-    applyRemove: () => false,
+    // Lösch-Notiz eines anderen eigenen Geräts: dort wurde die Gruppe entfernt
+    // (11.26) — dann hat ihr Bereichs-Stand auch hier nichts mehr zu suchen.
+    applyRemove: (id) => {
+      applyingConfig = true;
+      try {
+        const before = readConfigs();
+        if (!(id in before)) return false;
+        removeGroupAreaState(id);
+        return true;
+      } finally { applyingConfig = false; }
+    },
     readState: () => Object.values(readConfigs()),
   });
 }

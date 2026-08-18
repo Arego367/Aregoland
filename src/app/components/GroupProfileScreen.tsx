@@ -18,10 +18,11 @@ import {
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember,
-  removeGroupMember, leaveGroup, isGroupOwner, subscribeGroupMembersChanged,
+  removeGroupMember, isGroupOwner, subscribeGroupMembersChanged,
   type GroupMember, type GroupMeta,
 } from "@/app/lib/menschen-group-members";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
+import { removeGroupForMe } from "@/app/lib/group-teardown";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { resolvePeerName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import Button from "@/app/components/Button";
@@ -128,9 +129,12 @@ export default function GroupProfileScreen({
     setRemoveConfirm(null);
   }, [groupId, onMemberRemoved]);
 
+  // Derselbe Weg wie „Gruppe entfernen" im Kreis (11.26): EINE Aufräum-Stelle,
+  // damit beide Einstiege nie auseinanderlaufen. Sie schickt zuerst das
+  // `left`-Event (das braucht die Mitglieder-Liste, die es danach wegräumt) und
+  // löst dann alles, was an der Gruppen-Kennung hängt.
   const handleLeave = useCallback(() => {
-    onMemberRemoved?.(myDeviceId);
-    leaveGroup(groupId);
+    removeGroupForMe(groupId, () => onMemberRemoved?.(myDeviceId));
     setLeaveConfirm(false);
     onGroupLeft();
   }, [groupId, myDeviceId, onGroupLeft, onMemberRemoved]);

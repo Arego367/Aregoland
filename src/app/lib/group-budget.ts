@@ -458,3 +458,48 @@ export function removeBudgetPending(roomId: string, item: PendingBudgetItem): vo
     else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(queue));
   } catch { /* Quota */ }
 }
+
+/** Alle Leitungen mit wartenden Budget-Ständen (nur fürs Aufräumen gebraucht). */
+function listBudgetPendingRooms(): string[] {
+  const rooms: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
+    }
+  } catch { /* noop */ }
+  return rooms;
+}
+
+/**
+ * Budget einer Gruppe LOKAL wegräumen — Konfigurationen ALLER Mitglieder plus
+ * das ganze Buch. Hart, ohne Fanout und ohne Grabstein: Aufräumen beim eigenen
+ * Austritt (11.26), kein „für alle löschen". Wartende Stände dieser Gruppe
+ * fliegen aus allen Outboxen.
+ */
+export function removeGroupBudgetLocal(groupId: string): void {
+  const configs = readConfigs();
+  let touched = false;
+  for (const [key, config] of Object.entries(configs)) {
+    if (config?.groupId !== groupId) continue;
+    delete configs[key];
+    touched = true;
+  }
+  if (touched) writeConfigs(configs);
+  const ledger = readLedger();
+  const rest = ledger.filter((e) => e.groupId !== groupId);
+  if (rest.length !== ledger.length) {
+    writeLedger(rest);
+    touched = true;
+  }
+  if (touched) notify();
+  for (const roomId of listBudgetPendingRooms()) {
+    const queue = loadBudgetPending(roomId);
+    const keep = queue.filter((p) => p.item?.groupId !== groupId);
+    if (keep.length === queue.length) continue;
+    try {
+      if (keep.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+      else localStorage.setItem(PENDING_PREFIX + roomId, JSON.stringify(keep));
+    } catch { /* Quota */ }
+  }
+}

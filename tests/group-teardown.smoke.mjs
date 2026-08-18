@@ -1,0 +1,193 @@
+// Smoke für „Gruppe entfernen" (src/app/lib/group-teardown.ts, 11.26).
+//
+// Der Befund dahinter (Support #111): eine Gruppe ließ sich im Kreis nicht
+// entfernen, und der einzige Weg (Gruppen-Profil → „Gruppe verlassen") räumte
+// nur die Stammdaten. Momente, Pinnwand, Abstimmungen, Kosten, Budget,
+// Wer-bringt-was, Bereichs-Schalter, Chat-Verlauf und alles Wartende blieben
+// liegen — unsichtbar, aber da (R6).
+//
+// Abgesichert:
+//   • purgeGroupContentLocal räumt JEDEN Pro-Gruppen-Topf, inklusive der
+//     wartenden Pakete in den Leitungs-Outboxen.
+//   • Eine ZWEITE Gruppe bleibt dabei unangetastet (kein Kahlschlag).
+//   • removeGroupForMe schickt das `left`-Event VOR dem Räumen — sonst baut der
+//     Fanout seine Empfänger aus einer schon geleerten Mitglieder-Liste.
+//   • Die Stammdaten (Meta + Mitglieder + Chat-Eintrag) sind danach weg.
+//
+// Läuft als:  npm run test:group-teardown
+
+// ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+const listeners = new Map();
+globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); };
+globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
+globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
+// Kein indexedDB: der Anhang-Griff fängt das ab (die Bytes bleiben dann liegen)
+// — genau der dokumentierte Pfad, der Rest der Räumung darf nicht daran hängen.
+
+const { purgeGroupContentLocal, removeGroupForMe } = await import("../src/app/lib/group-teardown.ts");
+const { loadGroupMeta, loadGroupMembers, saveGroupMeta, saveGroupMembers } = await import("../src/app/lib/menschen-group-members.ts");
+const { loadPersistedChats, savePersistedChat, loadHistory, saveHistory } = await import("../src/app/lib/chats.ts");
+const { loadPinboardEntries, loadPinboardPending } = await import("../src/app/lib/pinboard.ts");
+const { loadPolls, loadPollPending } = await import("../src/app/lib/poll.ts");
+const { loadBringLists, loadBringPending } = await import("../src/app/lib/bring-list.ts");
+const { loadExpenses, loadSettlements, loadCostPending } = await import("../src/app/lib/cost-split.ts");
+const { listBudgetConfigs, loadBudgetPending } = await import("../src/app/lib/group-budget.ts");
+const { enabledGroupAreas, hiddenGroupAreas, loadGroupAreasPending } = await import("../src/app/lib/group-areas.ts");
+const { loadMoments } = await import("../src/app/lib/moments.ts");
+const { getGroupSettings, setGroupSettings } = await import("../src/app/lib/menschen-groups.ts");
+const { isChatMuted, setChatMuted } = await import("../src/app/lib/chat-mute.ts");
+const { readDraft, writeDraft } = await import("../src/app/lib/drafts.ts");
+const { loadCallLog } = await import("../src/app/lib/calls.ts");
+
+let pass = 0, fail = 0;
+const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
+
+// Echte Gruppen-Kennungen: der Verlauf wird nur für erkannte Raum-Sorten
+// geschrieben (`isStorableRoom`, Präfix `group-`).
+const G = "group-weg";    // die Gruppe, die entfernt wird
+const K = "group-bleibt"; // eine zweite Gruppe — sie muss unangetastet bleiben
+const ROOM = "room-mit-mitglied"; // Pair-Room zu einem Mitglied (Outboxen)
+const now = "2026-08-18T10:00:00.000Z";
+
+/** Beide Gruppen mit dem gleichen Satz an Inhalten befüllen. */
+function seed(gid) {
+  saveGroupMeta({ id: gid, name: gid, createdAt: now });
+  saveGroupMembers(gid, [{ deviceId: "me", displayName: "Ich", role: "owner" }, { deviceId: "du", displayName: "Du" }]);
+  savePersistedChat({ id: gid, name: gid, avatarUrl: "", isGroup: true, lastMessage: "hi", roomId: gid, time: "10:00", sortKey: 1, unreadCount: 0 });
+  saveHistory(gid, [{ id: `m-${gid}`, text: "hallo", sender: "me", timestamp: now, isOwn: true }]);
+
+  // Inhalts-Töpfe direkt in den Speicher — die Schreib-Wege haben Absender- und
+  // Mitglieds-Prüfungen, die hier nichts prüfen sollen.
+  const put = (key, arr) => {
+    const cur = JSON.parse(localStorage.getItem(key) ?? "[]");
+    localStorage.setItem(key, JSON.stringify([...cur, ...arr]));
+  };
+  put("aregoland_pinboard", [{ id: `pin-${gid}`, groupId: gid, authorDeviceId: "me", authorName: "Ich", text: "Zettel", order: 1, createdAt: now, updatedAt: now }]);
+  put("aregoland_polls", [{ id: `poll-${gid}`, groupId: gid, question: "Wann?", options: [], votes: [], createdBy: "me", createdAt: now, updatedAt: now }]);
+  put("aregoland_bring_lists", [{ id: `bring-${gid}`, groupId: gid, title: "Grillen", items: [], createdBy: "me", createdAt: now, updatedAt: now }]);
+  put("aregoland_cost_expenses", [{ id: `exp-${gid}`, groupId: gid, note: "Pizza", amountCents: 900, payerDeviceId: "me", payerName: "Ich", participants: [], splitMode: "equal", createdBy: "me", createdAt: now, updatedAt: now }]);
+  put("aregoland_cost_settlements", [{ id: `set-${gid}`, groupId: gid, fromDeviceId: "du", fromName: "Du", toDeviceId: "me", toName: "Ich", amountCents: 450, status: "claimed", createdBy: "du", createdAt: now, updatedAt: now }]);
+  put("aregoland_budget_ledger", [{ id: `bud-${gid}`, groupId: gid, memberDeviceId: "me", kind: "expense", amountCents: 200, date: "2026-08-18", createdAt: now, updatedAt: now }]);
+  put("aregoland_moments", [{ id: `mom-${gid}`, groupId: gid, authorDeviceId: "me", authorName: "Ich", text: "Moment", recipients: [], createdAt: now, updatedAt: now }]);
+
+  const configs = JSON.parse(localStorage.getItem("aregoland_budget_config") ?? "{}");
+  configs[`${gid}:me`] = { groupId: gid, memberDeviceId: "me", limitCents: 5000, updatedAt: now, setBy: "me" };
+  localStorage.setItem("aregoland_budget_config", JSON.stringify(configs));
+
+  const areas = JSON.parse(localStorage.getItem("aregoland_group_area_config") ?? "{}");
+  areas[gid] = { groupId: gid, enabled: ["pinboard", "costs"], updatedAt: now, setBy: "me" };
+  localStorage.setItem("aregoland_group_area_config", JSON.stringify(areas));
+  const hidden = JSON.parse(localStorage.getItem("aregoland_group_area_hidden") ?? "{}");
+  hidden[gid] = ["moments"];
+  localStorage.setItem("aregoland_group_area_hidden", JSON.stringify(hidden));
+
+  setGroupSettings(gid, { hideCallButtons: true });
+  setChatMuted(gid, true);
+  writeDraft(`chat:${gid}`, "halb getippt");
+  writeDraft(`kreis-pinboard:${gid}`, "halber Zettel");
+
+  // Anruf-Log (contactId = die Gruppen-Kennung bei einem Gruppen-Anruf).
+  const log = JSON.parse(localStorage.getItem("aregoland_call_log") ?? "[]");
+  log.push({ id: `call-${gid}`, contactId: gid, contactName: gid, callType: "audio", direction: "outgoing", timestamp: 1, durationSeconds: 5 });
+  localStorage.setItem("aregoland_call_log", JSON.stringify(log));
+
+  // Wartende Pakete in der Leitung zu einem Mitglied — beide Gruppen im SELBEN
+  // Room, damit der Filter beweisen muss, dass er nach Gruppe trennt.
+  const push = (key, item) => {
+    const cur = JSON.parse(localStorage.getItem(key) ?? "[]");
+    localStorage.setItem(key, JSON.stringify([...cur, item]));
+  };
+  push(`aregoland_pinboard_pending_${ROOM}`, { id: `pin-${gid}`, groupId: gid, updatedAt: now });
+  push(`aregoland_poll_pending_${ROOM}`, { id: `poll-${gid}`, groupId: gid, updatedAt: now });
+  push(`aregoland_bring_pending_${ROOM}`, { id: `bring-${gid}`, groupId: gid, updatedAt: now });
+  push(`aregoland_cost_pending_${ROOM}`, { kind: "expense", item: { id: `exp-${gid}`, groupId: gid } });
+  push(`aregoland_budget_pending_${ROOM}`, { kind: "entry", item: { id: `bud-${gid}`, groupId: gid } });
+  push(`aregoland_group_areas_pending_${ROOM}`, { groupId: gid, enabled: [], updatedAt: now, setBy: "me" });
+  push(`aregoland_moments_pending_${ROOM}`, { kind: "post", momentId: `mom-${gid}`, moment: { id: `mom-${gid}` } });
+}
+
+seed(G);
+seed(K);
+
+// Vorbedingung: alles da (sonst prüft der Test unten nichts).
+ok(loadPinboardEntries(G).length === 1 && loadPolls(G).length === 1, "Aufbau: Inhalte der Gruppe liegen");
+ok(loadGroupAreasPending(ROOM).length === 2, "Aufbau: beide Gruppen warten in derselben Leitung");
+
+// ── 1. Reihenfolge: `left` läuft VOR dem Räumen ──────────────────────────────
+let membersAtAnnounce = -1;
+removeGroupForMe(G, () => { membersAtAnnounce = loadGroupMembers(G).length; });
+ok(membersAtAnnounce === 2, "left-Event sieht die Mitglieder-Liste noch (Reihenfolge)");
+
+// ── 2. Stammdaten weg ────────────────────────────────────────────────────────
+ok(loadGroupMeta(G) === null, "Gruppen-Meta weg");
+ok(loadGroupMembers(G).length === 0, "Mitglieder weg");
+ok(!loadPersistedChats().some((c) => c.id === G), "Chat-Eintrag weg");
+ok(loadHistory(G).length === 0, "Chat-Verlauf weg");
+
+// ── 3. Inhalts-Töpfe weg ─────────────────────────────────────────────────────
+ok(loadPinboardEntries(G).length === 0, "Pinnwand weg");
+ok(loadPolls(G).length === 0, "Abstimmungen weg");
+ok(loadBringLists(G).length === 0, "Wer-bringt-was weg");
+ok(loadExpenses(G).length === 0, "Kosten weg");
+ok(loadSettlements(G).length === 0, "Ausgleiche weg");
+ok(listBudgetConfigs(G).length === 0, "Budget-Konfiguration weg");
+ok(!loadMoments().some((m) => m.groupId === G), "Momente weg");
+ok(enabledGroupAreas(G).length === 0 && hiddenGroupAreas(G).length === 0, "Bereichs-Schalter weg");
+ok(getGroupSettings(G).hideCallButtons === false, "Gruppen-Einstellung zurück auf Standard");
+ok(!isChatMuted(G), "Stummschaltung weg");
+ok(readDraft(`chat:${G}`) === "" && readDraft(`kreis-pinboard:${G}`) === "", "Entwürfe weg");
+ok(!loadCallLog().some((e) => e.contactId === G), "Anruf-Einträge weg");
+
+// ── 4. Wartende Pakete dieser Gruppe weg ─────────────────────────────────────
+ok(!loadPinboardPending(ROOM).some((e) => e.groupId === G), "wartende Pinnwand weg");
+ok(!loadPollPending(ROOM).some((p) => p.groupId === G), "wartende Abstimmung weg");
+ok(!loadBringPending(ROOM).some((l) => l.groupId === G), "wartende Bring-Liste weg");
+ok(!loadCostPending(ROOM).some((p) => p.item?.groupId === G), "wartende Kosten weg");
+ok(!loadBudgetPending(ROOM).some((p) => p.item?.groupId === G), "wartendes Budget weg");
+ok(!loadGroupAreasPending(ROOM).some((c) => c.groupId === G), "wartender Bereichs-Stand weg");
+const momPending = () => JSON.parse(localStorage.getItem(`aregoland_moments_pending_${ROOM}`) ?? "[]");
+ok(!momPending().some((p) => p.momentId === `mom-${G}`), "wartender Moment weg");
+
+// ── 5. Die zweite Gruppe ist unangetastet ────────────────────────────────────
+ok(loadGroupMeta(K) !== null, "zweite Gruppe: Meta bleibt");
+ok(loadPersistedChats().some((c) => c.id === K), "zweite Gruppe: Chat-Eintrag bleibt");
+ok(loadPinboardEntries(K).length === 1, "zweite Gruppe: Pinnwand bleibt");
+ok(loadPolls(K).length === 1, "zweite Gruppe: Abstimmung bleibt");
+ok(loadBringLists(K).length === 1, "zweite Gruppe: Bring-Liste bleibt");
+ok(loadExpenses(K).length === 1 && loadSettlements(K).length === 1, "zweite Gruppe: Kosten bleiben");
+ok(listBudgetConfigs(K).length === 1, "zweite Gruppe: Budget bleibt");
+ok(loadMoments().some((m) => m.groupId === K), "zweite Gruppe: Momente bleiben");
+ok(enabledGroupAreas(K).length === 2 && hiddenGroupAreas(K).length === 1, "zweite Gruppe: Bereichs-Schalter bleiben");
+ok(getGroupSettings(K).hideCallButtons === true, "zweite Gruppe: Einstellung bleibt");
+ok(isChatMuted(K), "zweite Gruppe: Stummschaltung bleibt");
+ok(readDraft(`chat:${K}`) === "halb getippt", "zweite Gruppe: Entwurf bleibt");
+ok(loadCallLog().some((e) => e.contactId === K), "zweite Gruppe: Anruf-Eintrag bleibt");
+ok(loadPinboardPending(ROOM).some((e) => e.groupId === K), "zweite Gruppe: Wartendes bleibt in der Leitung");
+ok(loadHistory(K).length === 1, "zweite Gruppe: Chat-Verlauf bleibt");
+ok(momPending().some((p) => p.momentId === `mom-${K}`), "zweite Gruppe: wartender Moment bleibt");
+
+// ── 6. Ohne Fanout und ohne Stammdaten läuft die Räumung trotzdem ────────────
+// Das ist der Weg auf dem ZWEITGERÄT: dort kommt nur die Lösch-Notiz an, die
+// Stammdaten sind schon weg — die Inhalte müssen trotzdem fallen.
+purgeGroupContentLocal(K);
+ok(loadPinboardEntries(K).length === 0 && loadPolls(K).length === 0, "purgeGroupContentLocal räumt auch ohne Stammdaten");
+ok(!loadPersistedChats().some((c) => c.id === K), "purgeGroupContentLocal nimmt den Chat-Eintrag mit");
+
+// ── 7. Unbekannte/leere Kennung tut nichts ───────────────────────────────────
+removeGroupForMe("");
+purgeGroupContentLocal("group-gibt-es-nicht");
+ok(true, "leere/unbekannte Kennung wirft nicht");
+
+console.log(`${pass} ok, ${fail} fail`);
+process.exit(fail ? 1 : 0);

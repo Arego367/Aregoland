@@ -215,6 +215,26 @@ SMOKE_TESTS=(
   #        .ics-Export genommen -> vier Punkte rot; Nicht-stoeren wieder vom
   #        Original statt vom Ersatz gelesen -> drei Punkte rot.
   tests/block-substitute.smoke.mjs
+  # GRUPPE ENTFERNEN LAESST NICHTS LIEGEN (11.26, Deckblatt 1188) — eine Gruppe
+  #        zu entfernen heisst: sie geht bei MIR weg, auf allen meinen Geraeten.
+  #        Daran haengen dreizehn Toepfe (Meta, Mitglieder, Chat-Eintrag,
+  #        Verlauf, Momente, Pinnwand, Abstimmungen, Kosten, Budget,
+  #        Wer-bringt-was, Bereichs-Schalter, Gruppen-Einstellung, Entwuerfe)
+  #        plus sechs Leitungs-Outboxen. Jeder vergessene Topf ist unsichtbar:
+  #        die Karte ist weg, die Daten liegen weiter da (R6) — und ein
+  #        vergessener Outbox-Eintrag schickt beim naechsten Reconnect Inhalte
+  #        einer Gruppe nach, die es hier nicht mehr gibt. Der umgekehrte Fehler
+  #        ist genauso still: ein zu breiter Filter nimmt eine ANDERE Gruppe mit,
+  #        darum liegen im Test zwei Gruppen im selben Speicher und in derselben
+  #        Leitung. Ein neuer Pro-Gruppen-Topf, den niemand in die Raeumung
+  #        eintraegt, faellt hier NICHT auf — er muss beim Bauen mitgedacht
+  #        werden; was der Test haelt, ist der Bestand. Geprueft wird zusaetzlich
+  #        die Reihenfolge (das `left`-Event sieht die Mitglieder-Liste noch) und
+  #        der Zweitgeraet-Weg (Raeumung ohne Stammdaten). Rein rechnerisch, kein
+  #        Browser (~0,5 s). Gegenprobe vor dem Eintragen: den Pinnwand-Griff aus
+  #        purgeGroupContentLocal entfernt -> drei Punkte rot, zurueckgedreht
+  #        gruen.
+  tests/group-teardown.smoke.mjs
   # PC-APP IM HINTERGRUND (5.7 / 0.13): Die zwei Schalter („mit dem PC starten",
   #        „X schiebt in den Hintergrund") leben an ZWEI Stellen — Oberflaeche
   #        (TypeScript) und Huelle (Rust, die sie speichert und beim
@@ -1991,6 +2011,30 @@ PLAYWRIGHT_TESTS=(
   # Frist waere unter Gate-Last falsch rot. Der Ausblend-Weg hat einen eigenen
   # Test, dessen Zusicherungen last-fest in die sichere Richtung warten.
   tests/call-overlay-ui.spec.ts
+  # GRUPPE ENTFERNEN: DER KLICKPFAD (11.26, Support #111) — der Befund war nicht
+  # „die Funktion fehlt", sondern „ich finde sie nicht": es GAB einen Weg
+  # (Gruppen-Profil → „Gruppe verlassen"), vier Tipps tief. Was hier gehalten
+  # wird, sieht ein Smoke-Test nicht — dass der Knopf im Verwalten-Blatt steht,
+  # dass die Rueckfrage UEBER dem Blatt liegt (ohne `layer="stacked"` liegt sie
+  # darunter und ist untippbar) und dass die Kette Knopf → Prop → App.tsx →
+  # Aufraeum-Stelle wirklich haengt. Eine vergessene Prop waere ein stiller
+  # Klick ins Leere: nichts stuerzt ab, es passiert nur nichts. Zum Schluss
+  # liest der Test den Speicher — die Karte verschwindet auch dann, wenn nur
+  # der Chat-Eintrag faellt und der Inhalt liegen bleibt (R6), darum wird ein
+  # Pinnwand-Eintrag mitgeprueft. ~3 s, ein Browser-Kontext. Gegenprobe vor dem
+  # Eintragen: die Prop-Kette im Blatt gekappt (`onRemoveGroup` ruft nur noch
+  # `setAreaManagerGroup(null)`) -> das Blatt schliesst wie gewohnt, die Karte
+  # bleibt stehen und die Gruppen-Meta liegt weiter da -> rot; zurueckgedreht
+  # gruen. Genau dieser Fehler ist von Hand nicht zu sehen: es sieht aus, als
+  # haette man abgebrochen.
+  #
+  # NICHT gehalten wird die Stapel-Ebene der Rueckfrage: ohne `layer="stacked"`
+  # laeuft der Test trotzdem gruen (Playwright kommt an den Dialog heran, auch
+  # wenn er im Stapel falsch sitzt). Das ist eine Augen-Sache und bleibt beim
+  # UI-Standard-Pruefer (`ui-standard-audit.kreis.spec.ts`, Fall
+  # `kreis/gruppe-verwalten`) — dort ist mit einem 20-px-Knopf nachgewiesen,
+  # dass der Fall wirklich gemessen wird.
+  tests/group-remove-kreis.spec.ts
   # HAUS — alle Knoepfe im Kanal-Kopf (SpacesScreen), EAA: Zurueck, Sprach-
   # anruf, Videoanruf, Rollen-Uebersicht. Dieselbe Luecke wie bei
   # call-overlay-ui, nur eine Ebene hoeher: den Kopf, der den Haus-Anruf

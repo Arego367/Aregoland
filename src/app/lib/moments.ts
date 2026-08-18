@@ -300,6 +300,37 @@ export function removeMomentLocal(momentId: string): boolean {
 }
 
 /**
+ * Alle Momente EINER Gruppe lokal entfernen — das Aufräumen beim eigenen
+ * Austritt (11.26). Wie {@link removeMomentLocal} mit Lösch-Notiz: der Moment
+ * geht damit auf ALLEN meinen Geräten weg und kann von dort auch nicht wieder
+ * auferstehen. An die anderen Mitglieder geht NICHTS — sie behalten ihre Kopie,
+ * ich nehme nur meine mit. Erfasst wird allein, was die Gruppen-Kennung dieser
+ * Gruppe trägt (11.8); ein Bestands-Moment ohne Kennung bleibt liegen, statt auf
+ * eine Ableitung hin gelöscht zu werden, die auch danebenliegen kann.
+ * Räumt zusätzlich die wartenden Pakete dieser Momente aus allen Outboxen.
+ */
+export function removeGroupMomentsLocal(groupId: string): number {
+  if (!groupId) return 0;
+  const all = loadMoments();
+  const goneIds = all.filter((m) => m?.groupId === groupId).map((m) => m.id);
+  if (goneIds.length === 0) return 0;
+  const gone = new Set(goneIds);
+  writeMoments(all.filter((m) => !gone.has(m.id)));
+  notify();
+  if (!applyingSynced) for (const id of goneIds) syncRemove(POT_MOMENT, id);
+  for (const roomId of listMomentPendingRooms()) {
+    const items = loadMomentPending(roomId);
+    const keep = items.filter((x) => !gone.has(x.momentId));
+    if (keep.length === items.length) continue;
+    try {
+      if (keep.length === 0) localStorage.removeItem(pendingKey(roomId));
+      else localStorage.setItem(pendingKey(roomId), JSON.stringify(keep));
+    } catch { /* Quota */ }
+  }
+  return goneIds.length;
+}
+
+/**
  * Fern-Rückzug übernehmen: nur der GEBUNDENE Autor des lokal gespeicherten
  * Moments darf zurückziehen. True = entfernt.
  */

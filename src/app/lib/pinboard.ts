@@ -183,3 +183,26 @@ export function listPinboardPendingRooms(): string[] {
   } catch { /* noop */ }
   return rooms;
 }
+
+/**
+ * Alle Pinnwand-Einträge einer Gruppe LOKAL wegräumen — hart, ohne Fanout und
+ * ohne LWW-Marke: das ist kein „für alle löschen", sondern das Aufräumen beim
+ * eigenen Austritt (11.26). Die anderen Mitglieder behalten ihre Einträge.
+ * Räumt auch die noch wartenden Einträge dieser Gruppe aus allen Outboxen —
+ * sonst schickte der nächste Reconnect Inhalte einer Gruppe nach, die es hier
+ * nicht mehr gibt. Liefert die Foto-Ids der entfernten Einträge.
+ */
+export function removeGroupPinboardLocal(groupId: string): string[] {
+  const all = readAll();
+  const gone = all.filter((e) => e.groupId === groupId);
+  if (gone.length > 0) {
+    writeAll(all.filter((e) => e.groupId !== groupId));
+    notify();
+  }
+  for (const roomId of listPinboardPendingRooms()) {
+    const items = loadPinboardPending(roomId);
+    const rest = items.filter((e) => e.groupId !== groupId);
+    if (rest.length !== items.length) writePinboardPending(roomId, rest);
+  }
+  return gone.map((e) => e.photoId).filter((id): id is string => !!id);
+}

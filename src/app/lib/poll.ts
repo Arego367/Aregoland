@@ -313,3 +313,22 @@ export function isPollSenderMember(groupId: string, senderDeviceId: string): boo
     (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
   );
 }
+
+/**
+ * Alle Abstimmungen einer Gruppe LOKAL wegräumen — hart, ohne Fanout und ohne
+ * `deleted`-Marke: das ist das Aufräumen beim eigenen Austritt (11.26), kein
+ * „für alle löschen". Wartende Stände dieser Gruppe fliegen aus allen Outboxen.
+ */
+export function removeGroupPollsLocal(groupId: string): void {
+  const all = readAll();
+  const rest = all.filter((p) => p.groupId !== groupId);
+  if (rest.length !== all.length) {
+    writeAll(rest);
+    notify();
+  }
+  for (const roomId of listPollPendingRooms()) {
+    const items = loadPollPending(roomId);
+    const keep = items.filter((p) => p.groupId !== groupId);
+    if (keep.length !== items.length) writePollPending(roomId, keep);
+  }
+}

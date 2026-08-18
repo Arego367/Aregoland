@@ -801,5 +801,10 @@ export function deleteContactStatus(deviceId: string): void {
 export function removePersistedChat(chatId: string): void {
   const all = loadPersistedChats();
   const filtered = all.filter((c) => c.id !== chatId);
+  if (filtered.length === all.length) return;
   localStorage.setItem(CHATS_KEY, JSON.stringify(filtered));
+  // Ohne dieses Ereignis bliebe die entfernte Karte in jeder offenen Liste
+  // stehen, bis irgendetwas anderes sie neu aufbaut — im Kreis (11.26) und beim
+  // Abgleich von einem Zweitgerät ist das der Normalfall, nicht die Ausnahme.
+  notifyChatsChanged();
 }

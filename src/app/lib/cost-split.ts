@@ -443,3 +443,25 @@ export function isCostSenderMember(groupId: string, senderDeviceId: string): boo
     (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
   );
 }
+
+/**
+ * Alle Kosten-Einträge (Ausgaben + Ausgleiche) einer Gruppe LOKAL wegräumen —
+ * hart, ohne Fanout und ohne `deleted`-Marke: Aufräumen beim eigenen Austritt
+ * (11.26), kein „für alle löschen". Wartende Stände dieser Gruppe fliegen aus
+ * allen Outboxen. Liefert die Beleg-Ids der entfernten Ausgaben.
+ */
+export function removeGroupCostsLocal(groupId: string): string[] {
+  const expenses = readArr<Expense>(EXPENSE_KEY);
+  const goneExpenses = expenses.filter((e) => e.groupId === groupId);
+  if (goneExpenses.length > 0) writeArr(EXPENSE_KEY, expenses.filter((e) => e.groupId !== groupId));
+  const settlements = readArr<Settlement>(SETTLE_KEY);
+  const restSettlements = settlements.filter((s) => s.groupId !== groupId);
+  if (restSettlements.length !== settlements.length) writeArr(SETTLE_KEY, restSettlements);
+  if (goneExpenses.length > 0 || restSettlements.length !== settlements.length) notify();
+  for (const roomId of listCostPendingRooms()) {
+    const items = loadCostPending(roomId);
+    const keep = items.filter((p) => p.item?.groupId !== groupId);
+    if (keep.length !== items.length) writeCostPending(roomId, keep);
+  }
+  return goneExpenses.map((e) => e.receiptId).filter((id): id is string => !!id);
+}

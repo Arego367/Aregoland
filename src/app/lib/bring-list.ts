@@ -278,3 +278,22 @@ export function isBringSenderMember(groupId: string, senderDeviceId: string): bo
     (m) => m.deviceId === senderDeviceId || isSenderAccountBound(m.deviceId, senderDeviceId),
   );
 }
+
+/**
+ * Alle „Wer bringt was"-Listen einer Gruppe LOKAL wegräumen — hart, ohne Fanout
+ * und ohne `deleted`-Marke: Aufräumen beim eigenen Austritt (11.26), kein „für
+ * alle löschen". Wartende Stände dieser Gruppe fliegen aus allen Outboxen.
+ */
+export function removeGroupBringListsLocal(groupId: string): void {
+  const all = readAll();
+  const rest = all.filter((l) => l.groupId !== groupId);
+  if (rest.length !== all.length) {
+    writeAll(rest);
+    notify();
+  }
+  for (const roomId of listBringPendingRooms()) {
+    const items = loadBringPending(roomId);
+    const keep = items.filter((l) => l.groupId !== groupId);
+    if (keep.length !== items.length) writeBringPending(roomId, keep);
+  }
+}

@@ -12,10 +12,10 @@ import {
   X,
   Heart,
   Image as ImageIcon,
-  Layers,
   Link as LinkIcon,
   ListChecks,
   ListTodo,
+  LogOut,
   MessageCircle,
   Package,
   Phone,
@@ -44,7 +44,15 @@ import TextField from "./TextField";
 import NumberField from "./NumberField";
 import ProgressBar from "./ProgressBar";
 import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
-import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
+import {
+  AdaptiveSheet,
+  DialogTitle,
+  CenteredAlertDialog,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogAction,
+  AlertDialogCancel,
+} from "./ui/AppDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
@@ -253,6 +261,9 @@ interface KreisScreenProps {
   onLinkGuardian: () => void;
   /** Gruppen-Anruf (11.12): Kreis-Karte ruft ihre Mitglieder an (Mesh bis 8). */
   onStartGroupCall: (args: { memberDeviceIds: string[]; contextName: string; mediaType: "audio" | "video" }) => void;
+  /** „Gruppe entfernen" (11.26): `left`-Event an die Mitglieder + die eine
+   *  Aufräum-Stelle. App.tsx hält beides, weil der Fanout dort lebt. */
+  onRemoveGroup: (groupId: string) => void;
 }
 
 /**
@@ -273,7 +284,7 @@ function loadKreisGroupChats(): PersistedChat[] {
   return groupChats;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall, onRemoveGroup }: KreisScreenProps) {
   const { t } = useTranslation();
   const [kinderOpen, setKinderOpen] = useState(false);
 
@@ -940,7 +951,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <button key="__manage" type="button" onClick={() => setAreaManagerGroup(chat)}
                     aria-label={t("kreis.areaManageAria", { name: chat.name })}
                     className="w-full border-t border-line px-3 py-2.5 flex items-center justify-center gap-1.5 min-h-[44px] text-xs font-medium text-fg-muted hover:text-accent hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-                    <Layers size={14} aria-hidden="true" /> {t("kreis.areaManage")}
+                    <Settings2 size={14} aria-hidden="true" /> {t("kreis.areaManage")}
                   </button>,
                 );
                 return (
@@ -1214,6 +1225,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           identity={identity}
           memberDeviceIds={Array.from(groupMemberDevicesById[areaManagerGroup.id] ?? new Set<string>())}
           onClose={() => setAreaManagerGroup(null)}
+          onRemoveGroup={() => { const id = areaManagerGroup.id; setAreaManagerGroup(null); onRemoveGroup(id); }}
         />
       )}
       {identity && composePinboard && (
@@ -3055,21 +3067,30 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
 }
 
 /**
- * Bereichs-Verwaltung einer Gruppe (aus „Bereiche verwalten"): je Bereich
+ * Verwalten-Blatt einer Gruppe (aus „Gruppe verwalten"): je Bereich
  * ein-/ausschalten (geteilt) + einen von MIR ausgeblendeten Bereich wieder
- * einblenden (persönlich). Nur die schon gebauten Bereiche erscheinen hier;
+ * einblenden (persönlich) — und ganz unten, deutlich abgesetzt, „Gruppe
+ * entfernen" (11.26). Nur die schon gebauten Bereiche erscheinen hier;
  * die neuen (Kosten/…) reihen sich ein, sobald sie gebaut sind.
  */
-function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
+function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onRemoveGroup }: {
   group: PersistedChat;
   identity: UserIdentity;
   /** Alle Mitglieder-Geräte (für den geteilten Fanout; eigenes Gerät wird übersprungen). */
   memberDeviceIds: string[];
   onClose: () => void;
+  /** „Gruppe entfernen" — bestätigt. Das Blatt schließt der Aufrufer. */
+  onRemoveGroup: () => void;
 }) {
   const { t } = useTranslation();
   const [rev, setRev] = useState(0);
+  const [removeConfirm, setRemoveConfirm] = useState(false);
   void rev;
+  // Gleiches Tor wie im Gruppen-Profil (4.15): eine System-Gruppe folgt ihrer
+  // Beziehung, sie wird nicht von Hand entfernt. Im Kreis stehen sie ohnehin
+  // nicht (`loadKreisGroupChats`) — das Tor hier ist die Sicherung, falls doch
+  // einmal eine hereinkommt.
+  const isSystem = !!loadGroupMeta(group.id)?.system;
   const enabled = new Set(enabledGroupAreas(group.id));
   const hidden = new Set(hiddenGroupAreas(group.id));
   const areas: { key: GroupAreaKey; label: string; desc: string }[] = [
@@ -3122,7 +3143,42 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose }: {
             </div>
           ))}
         </div>
+
+        {/* „Gruppe entfernen" — ganz unten und durch Linie + Abstand deutlich von
+            den Schaltern getrennt: es ist keine weitere Einstellung, sondern die
+            eine Aktion, die das Blatt beendet. Wortlaut sagt genau, was passiert
+            (bei mir, auf allen meinen Geräten) — nicht mehr. */}
+        {!isSystem && (
+          <div className="pt-4 mt-2 border-t border-line space-y-2">
+            <p className="text-xs text-fg-muted">{t("kreis.groupRemoveHint")}</p>
+            <Button variant="soft" tone="danger" block onClick={() => setRemoveConfirm(true)}>
+              <LogOut size={16} aria-hidden="true" />
+              {t("kreis.groupRemove")}
+            </Button>
+          </div>
+        )}
       </div>
+
+      {/* Rückfrage — `layer="stacked"`, sonst läge sie unter dem Blatt. */}
+      <CenteredAlertDialog open={removeConfirm} onOpenChange={setRemoveConfirm} size="md" layer="stacked">
+        <AlertDialogTitle className="text-lg font-bold">
+          {t("kreis.groupRemoveTitle", { name: group.name })}
+        </AlertDialogTitle>
+        <AlertDialogDescription className="text-sm text-fg-muted mt-2">
+          {t("kreis.groupRemoveDesc")}
+        </AlertDialogDescription>
+        <div className="flex gap-2 mt-6">
+          <AlertDialogCancel asChild>
+            <Button variant="secondary" className="flex-1">{t("common.cancel")}</Button>
+          </AlertDialogCancel>
+          <AlertDialogAction asChild>
+            <Button variant="danger" className="flex-1" onClick={() => { setRemoveConfirm(false); onRemoveGroup(); }}>
+              <LogOut size={16} aria-hidden="true" />
+              {t("kreis.groupRemove")}
+            </Button>
+          </AlertDialogAction>
+        </div>
+      </CenteredAlertDialog>
     </AdaptiveSheet>
   );
 }

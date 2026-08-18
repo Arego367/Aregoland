@@ -344,7 +344,25 @@ function applyIncomingGroup(raw: unknown): boolean {
   return true;
 }
 
-/** Lösch-Notiz eines anderen eigenen Geräts: Gruppe hier restlos abbauen. */
+/**
+ * Was nach den Stammdaten noch an einer Gruppen-Kennung hängt (Momente,
+ * Pinnwand, Kosten, Chat-Verlauf …). Setzt `group-teardown.ts` beim App-Start.
+ * Als Haken statt als Import: diese Datei ist die unterste Schicht, die
+ * Inhalts-Töpfe importieren SIE — ein Aufruf hinauf wäre ein Import-Ring.
+ */
+type GroupTeardownHook = (groupId: string) => void;
+let teardownHook: GroupTeardownHook | null = null;
+
+export function setGroupTeardownHook(hook: GroupTeardownHook): void {
+  teardownHook = hook;
+}
+
+/**
+ * Lösch-Notiz eines anderen eigenen Geräts: Gruppe hier restlos abbauen.
+ * „Restlos" heißt mehr als Meta + Mitglieder + Chat-Eintrag — der Haken räumt
+ * auch die Inhalts-Töpfe, sonst bliebe auf diesem Gerät alles liegen, was die
+ * Gruppe je getragen hat, nur eben unsichtbar.
+ */
 function applyRemoveGroup(groupId: string): boolean {
   const metaMap = readAllMeta();
   const allMembers = readAllMembers();
@@ -361,6 +379,10 @@ function applyRemoveGroup(groupId: string): boolean {
   } finally {
     applying = false;
   }
+  // Außerhalb des `applying`-Fensters: die Inhalts-Töpfe hinterlassen ihre
+  // eigenen Lösch-Notizen (Momente, Bereichs-Schalter) an meine übrigen Geräte,
+  // und die haben mit dem Rücksende-Riegel dieser Datei nichts zu tun.
+  try { teardownHook?.(groupId); } catch { /* Räumung ist best-effort */ }
   return true;
 }
 
