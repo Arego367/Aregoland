@@ -1088,6 +1088,24 @@ SMOKE_TESTS=(
   # Schnappschuss reisst das 1-MiB-Body-Limit von /space-sync und geht STILL
   # verloren — dieselbe Klasse, die den Haus-Sync schon sechs Wochen tot gelegt
   # hat (814/815). Ohne Browser (~6 s).
+  #
+  # ZEIT-ANKER: `T0` in dieser Pruefung ist relativ zur echten Uhr
+  # (`Date.now() - 3 h`) und muss es bleiben — festes Kalender-Datum verboten.
+  # Die Bevollmaechtigten-Wege laufen durch den ECHTEN Modul-Code
+  # (applyIncomingRoomRights / mayAssignRoomRights / setMemberRoomRights), der
+  # gegen `Date.now()` misst und bewusst kein "Jetzt" von aussen annimmt. Eine
+  # Vollmacht lebt DELEGATION_TTL_DAYS = 30 Tage; ein festes T0 laesst die
+  # Pruefung darum exakt 30 Tage spaeter von selbst rot werden, ohne dass jemand
+  # Code angefasst hat. Genau so stand das Gate am 18.08.2026 (Fehler #81, T0
+  # war der 20.07.2026). Ein Waechter-Check ganz oben in der Datei faengt eine
+  # Rueckkehr zum festen Datum jetzt mit klarem Namen ab. Die acht anderen
+  # Vollmacht-Pruefungen sind NICHT betroffen (nachgemessen mit vorgestellter
+  # Uhr): sie fahren nur reine Funktionen mit ausdruecklichem `now:`.
+  # Nachgetragene Gegenprobe: die Punkt-in-der-Zeit-Pruefung
+  # (`delegationAllowsAt(pool, …, at)`) liess sich ganz entfernen, ohne dass ein
+  # Haekchen rot wurde — die JETZT-Pruefung daneben deckte jeden geprueften Fall
+  # mit ab. Der Fall, der nur an ihr haengt, ist jetzt drin: ein Nachweis, der
+  # AELTER ist als die Vollmacht selbst (Vordatierung statt Rueckdatierung).
   tests/space-room-rights-signature.smoke.mjs
   # 925: RECHTE-MATRIX-Signatur — die dritte und letzte unsignierte Stelle im
   # Haus-Sync. `customRoles` (die eigenen Rollen MIT ihren Haekchen) wurde beim

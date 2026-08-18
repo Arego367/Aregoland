@@ -113,7 +113,28 @@ function resetRights() {
 
 const RIGHTS = { canSee: true, canUpload: true, canDelete: false };
 const iso = (ms) => new Date(ms).toISOString();
-const T0 = Date.parse("2026-07-20T10:00:00.000Z");
+// Zeit-Anker der ganzen Prüfung — BEWUSST relativ zur echten Uhr, NIE ein festes
+// Datum. Der Grund ist die Vollmacht:
+//
+//   * `createRoleDelegation` gibt ihr eine Laufzeit von DELEGATION_TTL_DAYS (30)
+//     ab ihrem Ausstell-Zeitpunkt.
+//   * Die Bevollmächtigten-Wege hier laufen durch den ECHTEN Modul-Code
+//     (`applyIncomingRoomRights`, `mayAssignRoomRights`, `setMemberRoomRights`).
+//     Der misst gegen `Date.now()` und nimmt bewusst kein „Jetzt" von außen
+//     entgegen: ein NEU eingehender Nachweis muss auch JETZT noch von einer
+//     wirksamen Vollmacht gedeckt sein, sonst wären Widerruf und Ablauf per
+//     Rückdatierung von `updated_at` wirkungslos (verifyRoomRightsGrant).
+//
+// Ein festes Kalender-Datum ist damit eine Zeitbombe: 30 Tage danach läuft die
+// Vollmacht ab und drei Prüfungen werden rot, ohne dass jemand Code angefasst
+// hat. Genau so ist es am 18.08.2026 passiert — T0 stand auf dem 20.07.2026, die
+// Vollmacht lief am 18.08. um 10:00 UTC ab, und das Deploy-Gate stand mit einer
+// Ursache, die NICHT im auslösenden Commit lag (Fehler #81).
+//
+// Drei Stunden zurück: der späteste Datensatz hier (T0 + 2 h) liegt sicher in der
+// Vergangenheit (FUTURE_TOLERANCE_MS = 5 min), und die bei T0 - 24 h ausgestellte
+// Vollmacht hat noch ~29 Tage Laufzeit.
+const T0 = Date.now() - 3 * 60 * 60 * 1000;
 
 /** Baut die Sync-Nachricht, mit der ein Datensatz eintrifft. */
 const addMsg = (record) => ({ kind: "space-room-rights", op: "add", space_id: SPACE, record, ts: iso(T0) });
@@ -142,6 +163,12 @@ const delRolesOnly = await createRoleDelegation({
 ok(!!delManage && !!delRolesOnly, "Gründer stellt beide Vollmachten aus");
 ok(delegationAllowsAt([delManage], manager.deviceId, T0, CAP_ASSIGN_ROOM_RIGHTS),
   "Verwalter-Vollmacht erlaubt Raum-Rechte");
+// Zeitbomben-Wächter (Fehler #81): die Bevollmächtigten-Wege unten messen gegen
+// die ECHTE Uhr, nicht gegen T0. Wer T0 wieder auf ein festes Datum setzt, soll
+// HIER mit klarem Namen scheitern — statt weiter unten mit drei rätselhaften
+// roten Häkchen und einem Absturz auf `rec.grant`.
+ok(delegationAllowsAt([delManage], manager.deviceId, Date.now(), CAP_ASSIGN_ROOM_RIGHTS),
+  "Vollmacht ist auch zur LAUFZEIT dieser Prüfung wirksam (T0 muss relativ bleiben)");
 ok(!delegationAllowsAt([delRolesOnly], roleOnly.deviceId, T0, CAP_ASSIGN_ROOM_RIGHTS),
   "reine Rollen-Vollmacht erlaubt KEINE Raum-Rechte");
 ok(delegationAllowsAt([delRolesOnly], roleOnly.deviceId, T0, CAP_ASSIGN_ROLES),
@@ -283,6 +310,25 @@ const gRoleOnly = await createRoomRightsGrant({
 await applyIncomingRoomRights(addMsg(recordFor(gRoleOnly)));
 ok(getMemberRoomRights(SPACE, ROOM, member.deviceId) === null,
   "Rollen-Vollmacht allein reicht für Raum-Rechte NICHT");
+
+// VORdatierung: ein Nachweis, der ÄLTER ist als die Vollmacht selbst. Der
+// Bevollmächtigte hat heute eine gültige Vollmacht — er datiert den Nachweis
+// aber in eine Zeit zurück, in der er sie noch NICHT hatte. Gefangen wird das
+// allein von der Punkt-in-der-Zeit-Prüfung (`delegationAllowsAt(pool, …, at)`);
+// die JETZT-Prüfung daneben winkt so einen Nachweis durch, weil die Vollmacht
+// jetzt ja wirksam ist. Ohne diesen Fall hätte die `at`-Prüfung keine einzige
+// rot-machende Gegenprobe — nachgemessen bei Fehler #81: sie ganz zu entfernen
+// ließ die Prüfung komplett grün.
+resetRights();
+await signAs(manager);
+const gPredated = await createRoomRightsGrant({
+  spaceId: SPACE, roomId: ROOM, targetDeviceId: member.deviceId,
+  rights: RIGHTS, updatedAt: iso(T0 - 2 * 86_400_000), founderId: founder.deviceId,
+  delegation: delManage, allowTouch: false,
+});
+await applyIncomingRoomRights(addMsg(recordFor(gPredated)));
+ok(getMemberRoomRights(SPACE, ROOM, member.deviceId) === null,
+  "Nachweis aus der Zeit VOR der Vollmacht wird abgelehnt");
 
 // Widerruf der Verwalter-Vollmacht → spätere Vergabe verpufft.
 {
@@ -489,9 +535,14 @@ ok((await mayAssignRoomRights(SPACE)) === true, "Verwalter mit Vollmacht darf");
   const rec = await setMemberRoomRights(SPACE, ROOM, other.deviceId, RIGHTS);
   ok(!!rec?.grant && rec.grant.issuer_id === manager.deviceId,
     "Verwalter-Schreibweg hängt den Vollmacht-Nachweis an");
-  ok(rec.grant.updated_at === rec.updatedAt,
+  // Erst prüfen, dann zugreifen: bleibt der Schreibweg aus (`rec === null`), ist
+  // das EIN rotes Häkchen — kein Absturz, der alle folgenden Prüfungen
+  // verschluckt. Genau daran endete das Gate-Log bei Fehler #81 mitten im Lauf.
+  // Kein blosses `rec?.grant?.updated_at === rec?.updatedAt`: das wäre bei
+  // `rec === null` beidseitig `undefined` und damit grün.
+  ok(!!rec?.grant && rec.grant.updated_at === rec.updatedAt,
     "Zeit-Anker des Datensatzes ist signaturgedeckt");
-  ok(roomRightsGrantCanonical(rec.grant).startsWith("space-room-rights-d|"),
+  ok(!!rec?.grant && roomRightsGrantCanonical(rec.grant).startsWith("space-room-rights-d|"),
     "Vollmacht-Pfad hat sein eigenes Signier-Präfix (Cross-Protocol-Schutz)");
 }
 await signAs(founder);
