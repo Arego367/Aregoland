@@ -4982,6 +4982,8 @@
     "removeContact": "Kontakt entfernen",
     "contactRemovedToast": "{{name}} aus Kontakten entfernt.",
     "searchPlaceholder": "Haus suchen...",
+    "filterMine": "In meinen Häusern suchen",
+    "discoverLabel": "Häuser entdecken",
     "noSearchResults": "Kein Haus gefunden",
     "emptyHeading": "Noch kein Haus",
     "emptyDesc": "Häuser sind Bereiche für Gemeinschaften — Familie, Schule, Verein, Arbeit. Öffne oben rechts das Menü und tippe auf „Neues Haus\": dort kannst du offene Häuser durchsuchen oder eine Einladung annehmen.",

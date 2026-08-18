@@ -758,6 +758,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSelectedSpace(prev => prev ? (ordered.find(s => s.id === prev.id) ?? prev) : prev);
   }), []);
   const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "invite" | "discover" | "scanInvite" | "library">("list");
+  // 1154: Die Haus-Suche ist ab jetzt von ZWEI Stellen erreichbar — aus dem
+  // Kopf-Menü der Liste und aus „Neues Haus". Der Zurück-Pfeil muss dorthin
+  // führen, wo der Mensch hergekommen ist; ein fester Rücksprung auf „Neues
+  // Haus" setzte ihn sonst auf einen Schirm, den er nie geöffnet hat.
+  const [discoverFrom, setDiscoverFrom] = useState<"list" | "newMenu">("newMenu");
   /**
    * Wie viele gebundene Inhalte mein Konto besitzt (Card 6.96). Nur dafür da, ob
    * der Weg ins Regal in der Haus-Liste überhaupt dasteht — ein leeres Regal ist
@@ -6567,12 +6572,37 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               icon: Plus,
               onClick: () => setView("newMenu"),
             },
+            /* 1154: Die Haus-Suche steht hier selbst im Menü, nicht nur eine
+               Ebene tiefer hinter „Neues Haus". Vorher war der einzige Eintrag
+               mit einer Lupe die Filter-Leiste darunter — und die gibt es erst,
+               wenn schon ein Haus da ist. Wer noch in keinem Haus ist (also
+               genau der, der suchen will) sah damit gar nichts zum Suchen und
+               las das als Alters-Sperre. Gestuft ist die Suche NICHT (Katalog
+               `Agenten/FSK-Stufen.md`, „Haus-Suche"): gefiltert wird allein ihr
+               Ergebnis, am Server, nach der eigenen Stufe. `searchHidden` bleibt
+               davor — das ist der Verwalter-Schalter für ein Kind unter 12 und
+               das Konto, das ohnehin nirgends beitreten kann, beides aus 1129b. */
+            ...(!searchHidden
+              ? [
+                  {
+                    id: "discover",
+                    label: t('spaces.discoverLabel'),
+                    icon: Search,
+                    onClick: () => { setDiscoverFrom("list"); setView("discover"); },
+                  },
+                ]
+              : []),
             ...(spaces.length > 0
               ? [
                   {
                     id: "search",
-                    label: t('spaces.searchPlaceholder'),
-                    icon: Search,
+                    // 1154: „Haus suchen…" hieß bis hier die Leiste, die NUR die
+                    // eigenen Häuser filtert — derselbe Wortlaut wie die echte
+                    // Suche, und sichtbar nur mit Haus. Genau daran ist der
+                    // Unterschied zwischen zwei Konten als Alters-Sperre gelesen
+                    // worden. Name und Symbol sagen jetzt, was sie tut.
+                    label: t('spaces.filterMine'),
+                    icon: Filter,
                     active: searchOpen,
                     onClick: () => { setSearchOpen(!searchOpen); if (!searchOpen) setTimeout(() => searchInputRef.current?.focus(), 100); },
                   },
@@ -6610,8 +6640,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ref={searchInputRef}
                   value={searchQuery}
                   onChange={setSearchQuery}
-                  ariaLabel={t('spaces.searchPlaceholder')}
-                  placeholder={t('spaces.searchPlaceholder')}
+                  ariaLabel={t('spaces.filterMine')}
+                  placeholder={t('spaces.filterMine')}
                   size="sm"
                   className="flex-1"
                 />
@@ -6781,14 +6811,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 gleich"). */}
             {!searchHidden && (
             <button
-              onClick={() => setView("discover")}
+              onClick={() => { setDiscoverFrom("newMenu"); setView("discover"); }}
               className="w-full flex items-center gap-4 p-5 bg-surface hover:bg-surface border border-line rounded-2xl transition-all text-start"
             >
               <div className="w-12 h-12 rounded-xl bg-icon-violet-solid text-white flex items-center justify-center shrink-0">
                 <Search size={22} aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="font-bold text-sm">Häuser entdecken</div>
+                <div className="font-bold text-sm">{t('spaces.discoverLabel')}</div>
                 <div className="text-xs text-fg-muted mt-0.5">Häuser durchsuchen, die in der Suche stehen, und beitreten</div>
               </div>
               <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror"  aria-hidden="true" />
@@ -6822,7 +6852,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   if (view === "discover") {
     return (
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
-        {renderHeader("Häuser entdecken", () => setView("newMenu"))}
+        {renderHeader(t('spaces.discoverLabel'), () => setView(discoverFrom))}
         <div className="flex-1 overflow-y-auto p-4">
           <div className="space-y-4 max-w-lg mx-auto">
 

@@ -94,13 +94,21 @@ async function openApp(page: Page, setup: Setup): Promise<void> {
 }
 
 /**
+ * Von der Startseite ins Kopf-Menü der Haus-Liste — die Ebene, auf der Aras
+ * nachgesehen hat (1154).
+ */
+async function openSpacesHeaderMenu(page: Page): Promise<void> {
+  await page.getByTestId('dashboard-tile-community').click();
+  await page.getByRole('button', { name: 'Menü' }).click();
+}
+
+/**
  * Von der Startseite ins „Neues Haus"-Menü, in dem „Häuser entdecken" und
  * „Einladung annehmen" stehen. Die Seiten-Aktionen des Kopfes liegen im
  * Menü-Baustein (0.1.33) — erst aufklappen, dann wählen.
  */
 async function openNewSpaceMenu(page: Page): Promise<void> {
-  await page.getByTestId('dashboard-tile-community').click();
-  await page.getByRole('button', { name: 'Menü' }).click();
+  await openSpacesHeaderMenu(page);
   await page.getByRole('menuitem', { name: 'Neues Haus' }).click();
 }
 
@@ -170,5 +178,80 @@ test.describe('Was ein Kind vom Haus sieht (1129b)', () => {
       page.getByRole('button', { name: /Häuser entdecken/i }),
       'Vorgabe ist AN — die Stufe filtert bereits, was gefunden wird',
     ).toBeVisible();
+  });
+});
+
+
+/**
+ * Die Haus-Suche im Kopf-Menü (1154).
+ *
+ * Aras sah mit einem FSK-12-Konto keinen Eintrag zum Suchen, mit seinem
+ * FSK-18-Konto schon, und las das als Alters-Sperre. Gemessen war es etwas
+ * anderes: Der einzige Eintrag mit einer Lupe hieß „Haus suchen…", filterte aber
+ * nur die EIGENEN Häuser — und den gibt es erst, wenn schon ein Haus da ist. Sein
+ * 18er-Konto hatte Häuser, sein 12er nicht. Die Stufe hatte damit nie etwas damit
+ * zu tun; genau das hält der zweite Test fest, damit die Erklärung nicht wieder
+ * auf die Stufe rutscht.
+ *
+ * Die Suche ist nach `Agenten/FSK-Stufen.md` KEINE gestufte Funktion — gefiltert
+ * wird allein ihr Ergebnis, am Server, nach der eigenen Stufe.
+ *
+ * Gegenprobe: den Kopf-Eintrag `discover` in `SpacesScreen.tsx` wieder hinter
+ * `spaces.length > 0` hängen → Test 1 und 2 werden rot. `!searchHidden` davor
+ * entfernen → Test 3 wird rot.
+ */
+test.describe('Haus-Suche im Kopf-Menü (1154)', () => {
+  test('FSK 12 ohne Haus: „Häuser entdecken" steht im Kopf-Menü', async ({ page }) => {
+    await openApp(page, { level: 12 });
+
+    await openSpacesHeaderMenu(page);
+
+    await expect(
+      page.getByRole('menuitem', { name: /Häuser entdecken/i }),
+      'wer noch in keinem Haus ist, ist genau der, der suchen will',
+    ).toBeVisible();
+
+    // Der Eintrag muss auch hinführen, nicht nur dastehen — und der Zurück-Pfeil
+    // zurück auf die Liste, nicht auf „Neues Haus" (der Schirm, von dem dieses
+    // Konto nie kam).
+    await page.getByRole('menuitem', { name: /Häuser entdecken/i }).click();
+    await expect(page.getByPlaceholder('Haus suchen…')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Zurück' }).click();
+    await expect(page.getByRole('button', { name: 'Menü' })).toBeVisible();
+    await expect(page.getByText('Noch kein Haus')).toBeVisible();
+  });
+
+  test('Erwachsener ohne Haus: derselbe Eintrag — die Stufe macht keinen Unterschied', async ({ page }) => {
+    await openApp(page, { level: 18 });
+
+    await openSpacesHeaderMenu(page);
+
+    await expect(
+      page.getByRole('menuitem', { name: /Häuser entdecken/i }),
+      'derselbe Zustand wie bei 12 — sonst wäre die Stufe doch im Spiel',
+    ).toBeVisible();
+  });
+
+  test('Verwalter-Schalter „Häuser finden" aus: auch im Kopf-Menü kein Eintrag', async ({ page }) => {
+    await openApp(page, { level: 6, guardian: 'AC-VERWALTER-1129', sucheAus: true });
+
+    await openSpacesHeaderMenu(page);
+
+    await expect(
+      page.getByRole('menuitem', { name: /Häuser entdecken/i }),
+      'der zweite Weg darf keine Tür um den Verwalter-Schalter herum sein',
+    ).toHaveCount(0);
+  });
+
+  test('mit Haus: Suche und Listen-Filter sind zwei verschiedene Einträge', async ({ page }) => {
+    await openApp(page, { level: 12, mitHaus: true });
+
+    await openSpacesHeaderMenu(page);
+
+    // Der Wortlaut ist der Kern des Befunds: zweimal „Haus suchen" für zwei
+    // verschiedene Dinge war die Falle.
+    await expect(page.getByRole('menuitem', { name: /Häuser entdecken/i })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /In meinen Häusern suchen/i })).toBeVisible();
   });
 });
