@@ -262,6 +262,28 @@ const MANUAL_FSK_APPROVALS = {
   // echter Antrag von außen käme so nicht durch. Rückbau = Zeile löschen, dann
   // fällt das Haus auf FSK 18 zurück.
   'space-msq1pmit': 12,   // 12.08.2026 — Testlauf Schutz-Antrag, Support-Ticket #106 (Deckblatt 1136)
+  //
+  // GEPRÜFTER NACHWEIS (Deckblatt 1148): das offizielle Aregoland-Haus. Antrag
+  // Support #107 vom verbürgten Hauptprofil des Gründers, Institution Aregoland,
+  // aregoland.de, support@aregoland.de. Vor dem Eintrag gegengeprüft: die
+  // Haus-Kennung steht im Verzeichnis unter dem Namen „Aregoland", und die
+  // `gruender_id` im Antrag ist dieselbe wie in `public_spaces` UND im Anker
+  // `space_subscriptions` — die Person hinter dem Antrag ist also wirklich der
+  // Gründer dieses Hauses und nicht nur jemand, der seine Kennung kennt.
+  //
+  // ALLE FÜNF STUFEN, weil das Haus für jeden zugänglich sein soll — das ist
+  // der Fall „alle auf einmal" aus 1156 und damit lückenlos: niemand fällt an
+  // einer der `'entry'`-Türen heraus. Beantragt war ursprünglich FSK 6, der
+  // eigentliche Punkt des Antrags war aber, dass FSK 0 in der Auswahl fehlte.
+  // Eine einzelne niedrige Stufe hätte das Haus für alle Erwachsenen aus der
+  // Suche genommen; genau darum trägt ein Haus seit 1156 eine MENGE.
+  //
+  // Das ist KEINE Ausnahme für uns selbst (Aras, 1148 Schritt D: „wir bauen
+  // keine Ausnahmen für keinem, nicht mal für uns selbst"). Der Eintrag geht
+  // denselben Weg wie jeder andere — geprüfter Antrag, Hand-Liste, Lebenszeichen
+  // — und jedes Haus mit demselben Nachweis bekäme dasselbe. Rückbau = Zeile
+  // löschen, dann fällt das Haus auf FSK 18 zurück.
+  'space-msqh7bih': [0, 6, 12, 16, 18],   // 18.08.2026 — Aregoland, Schutz-Antrag Support #107 (Deckblatt 1148)
 };
 
 // ── 1140: Die Haus-Stufe ist eine MENGE ─────────────────────────────────────
