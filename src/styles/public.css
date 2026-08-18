@@ -1,0 +1,22 @@
+/* Stile der oeffentlichen Haus-Seite (aregoland.eu/<kuerzel>).
+ *
+ * Eigene Datei, weil die Seite einen eigenen Bau hat (vite.public.config.ts) und
+ * nur einen Bruchteil der App-Klassen benutzt. Der Suchbereich unten zaehlt
+ * darum genau die Dateien auf, die im oeffentlichen Buendel landen — statt ganz
+ * `src/` wie bei der App. Ergebnis: 29 kB statt 102 kB fuer einen Besucher, der
+ * vielleicht nur ein Impressum lesen will (P10).
+ *
+ * WER HIER EINE DATEI VERGISST, merkt es nicht am Bildschirm des Entwicklers,
+ * sondern erst als unformatierte Seite live — darum prueft der Bau es selbst:
+ * `quellenAbdeckungPruefen` in vite.public.config.ts vergleicht diese Liste mit
+ * den Dateien, die wirklich im Buendel liegen, und bricht bei einer Luecke ab.
+ *
+ * Kein `fonts.css`: die Barrierefreiheits-Schriften haengen an der Schriftwahl
+ * in „Mein Konto", die es hier nicht gibt — die Seite laeuft auf der
+ * System-Schrift. */
+@import './tailwind.css';
+@import './theme.css';
+
+@source '../public-main.tsx';
+@source '../app/components/PublicSpace.tsx';
+@source '../app/components/MediaOverlay.tsx';

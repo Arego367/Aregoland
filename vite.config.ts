@@ -290,7 +290,7 @@ type GetModuleInfo = (id: string) => ModuleInfoLike;
  * sich irgendein nachladbares Stück ändert. Läge der Unterbau in derselben
  * Datei, wäre die Trennung wirkungslos.
  */
-const BOOT_MODULES = /[\\/]src[\\/](main-app|main|public-main)\.tsx$|[\\/]src[\\/]app[\\/](App\.tsx|screen-chunks\.ts)$/;
+const BOOT_MODULES = /[\\/]src[\\/](main-app|main)\.tsx$|[\\/]src[\\/]app[\\/](App\.tsx|screen-chunks\.ts)$/;
 
 /**
  * Wurzel der Start-Kette. NICHT `main.tsx`: das ist zwar der Einstiegspunkt,
@@ -299,8 +299,6 @@ const BOOT_MODULES = /[\\/]src[\\/](main-app|main|public-main)\.tsx$|[\\/]src[\\
  * und der wird bei jedem Start geladen.
  */
 const APP_ROOT = path.resolve(projectDir, 'src/main-app.tsx');
-/** Zweiter Einstieg (öffentliche Seiten). Was von dort kommt, bleibt draußen. */
-const PUBLIC_ROOT = path.resolve(projectDir, 'src/public-main.tsx');
 
 let eagerSet: Set<string> | null = null;
 
@@ -345,7 +343,6 @@ function unterbauChunk(id: string, getModuleInfo: GetModuleInfo): string | undef
         `Wurde die Datei verschoben? Ohne sie ist die Aufteilung wirkungslos.`,
       );
     }
-    for (const id of collectStatic(PUBLIC_ROOT, getModuleInfo)) app.delete(id);
     eagerSet = app;
   }
   if (BOOT_MODULES.test(id) || !eagerSet.has(id)) return undefined;
@@ -528,6 +525,61 @@ function startPayloadGuardPlugin(): Plugin {
   };
 }
 
+/**
+ * Vite plugin: baut die öffentliche Haus-Seite gleich hinterher (Deckblatt 1163).
+ *
+ * `public.html` war früher ein zweiter Einstieg DIESES Baus. Damit lag sie in
+ * demselben Modul-Graph wie die App — und alles Geteilte (React, die Symbole,
+ * `MediaOverlay`) landete im Stück `unterbau`. Die kleine öffentliche Seite zog
+ * damit den kompletten Start-Rumpf der App über die Leitung, 1,74 MB für ein
+ * Impressum (P10). Seit 1163 hat sie einen eigenen Bau mit eigenem Graph:
+ * vite.public.config.ts.
+ *
+ * Warum hier angehängt und nicht als zweiter Befehl in den Skripten: die App
+ * wird an fünf Stellen gebaut (`pnpm build`, restart-frontend.sh, desktop- und
+ * android-release.sh, das Gate) — und alle rufen `vite build` direkt auf. Ein
+ * zweiter Befehl wäre an jeder einzelnen nachzutragen und beim nächsten
+ * Bau-Weg wieder zu vergessen; die Seite fehlte dann still im Bündel. So kann
+ * das nicht passieren: wer die App baut, baut die öffentliche Seite mit, auch
+ * mit `--outDir`.
+ *
+ * `enforce: 'post'` ist keine Kosmetik: der Service Worker sammelt seinen
+ * Vorrat in `closeBundle` ein (VitePWA). Liefe dieser Bau vorher, lägen seine
+ * Dateien schon im Ordner und die App würde die öffentliche Seite mit
+ * einlagern — Ballast auf jedem Gerät, für eine Seite, die die App nie öffnet.
+ */
+function oeffentlicheSeiteBauenPlugin(): Plugin {
+  let outDir = '';
+  let root = '';
+  return {
+    name: 'aregoland-public-page-build',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) {
+      root = config.root;
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      // Rückversicherung gegen einen Bau, der sich selbst startet. Heute kann
+      // das nicht passieren — `vite.public.config.ts` steht für sich und hat
+      // dieses Plugin nicht. Baut es jemand später auf dieser Datei auf (etwa
+      // per mergeConfig), liefe der Bau ohne die Sperre endlos.
+      if (process.env.AREGOLAND_PUBLIC_BUILD === '1') return;
+      const { build } = await import('vite');
+      process.env.AREGOLAND_PUBLIC_BUILD = '1';
+      try {
+        await build({
+          root,
+          configFile: path.resolve(projectDir, 'vite.public.config.ts'),
+          build: { outDir },
+        });
+      } finally {
+        delete process.env.AREGOLAND_PUBLIC_BUILD;
+      }
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
   define: {
     // __APP_VERSION__ ist mit Deckblatt 1003 entfallen: die Zahl kam aus
@@ -550,9 +602,10 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     rollupOptions: {
+      // Nur die App. `public.html` hat seit 1163 einen eigenen Bau
+      // (vite.public.config.ts), den `oeffentlicheSeiteBauenPlugin` anhängt.
       input: {
         main: path.resolve(projectDir, 'index.html'),
-        public: path.resolve(projectDir, 'public.html'),
       },
       output: {
         manualChunks(id: string, { getModuleInfo }: { getModuleInfo: GetModuleInfo }) {
@@ -680,6 +733,7 @@ export default defineConfig(({ command }) => ({
         enabled: true,
       },
     }),
+    oeffentlicheSeiteBauenPlugin(),
   ],
   resolve: {
     alias: {

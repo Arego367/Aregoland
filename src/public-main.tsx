@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import PublicSpace from "./app/components/PublicSpace";
-import "./styles/index.css";
+import "./styles/public.css";
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
 // (z.B. von einer früheren App-Variante auf dieser Domain) noch läuft,
@@ -15,25 +15,6 @@ if (typeof caches !== "undefined") {
     for (const key of keys) caches.delete(key);
   });
 }
-
-// Diese Seite spricht nur Deutsch — ihre Texte stehen hart in `PublicSpace`, es
-// gibt keine Sprach-Umschaltung. `public.html` sagt das auch (`lang="de"`), aber
-// der Wortschatz der App liegt im geteilten Bau-Stück und meldet beim Start die
-// GERÄTE-Sprache ans Dokument — auf einem englischen Gerät stand hier also
-// `lang="en"` über deutschem Text, und die Sprachausgabe las ihn mit englischer
-// Stimme vor (R5 / WCAG 3.1.1). Wir schreiben Deutsch darum fest und halten es:
-// die Meldung des Wortschatzes kommt erst, wenn seine Sprache geladen ist, also
-// nach diesem Aufruf. Der Vergleich vor dem Setzen bricht die Rückkopplung
-// (Setzen ist selbst wieder eine Änderung).
-function keepGerman(): void {
-  const html = document.documentElement;
-  if (html.lang !== "de") html.lang = "de";
-  if (html.dir !== "ltr") html.dir = "ltr";
-}
-keepGerman();
-new MutationObserver(keepGerman).observe(document.documentElement, {
-  attributeFilter: ["lang", "dir"],
-});
 
 /**
  * Routing für die Hauptseite:

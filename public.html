@@ -1,5 +1,13 @@
 <!DOCTYPE html>
-<html lang="de">
+<!-- lang/dir stehen hier fest und werden von nichts mehr überschrieben: die
+     Seite spricht nur Deutsch (ihre Texte stehen hart in `PublicSpace`, es gibt
+     keine Sprach-Umschaltung), und ihr Bündel enthält seit 1163 keinen
+     Wortschatz der App mehr, der die Geräte-Sprache ans Dokument melden könnte.
+     Vorher tat er das — auf einem englischen Gerät stand `lang="en"` über
+     deutschem Text und die Sprachausgabe las ihn englisch vor (R5 / WCAG 3.1.1);
+     `public-main.tsx` hielt dagegen mit einem MutationObserver. Mit dem eigenen
+     Bau ist der Grund weg, also ist auch die Klammer weg. -->
+<html lang="de" dir="ltr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

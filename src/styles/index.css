@@ -1,3 +1,8 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+
+/* Suchbereich der App: ganz `src/`. Tailwind erzeugt nur Klassen, die es hier
+   findet (`source(none)` in tailwind.css schaltet das Selber-Suchen ab). Die
+   oeffentliche Seite hat ihren eigenen, kleineren Suchbereich — public.css. */
+@source '../**/*.{js,ts,jsx,tsx}';

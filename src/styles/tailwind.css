@@ -1,7 +1,13 @@
 @import 'tailwindcss' source(none);
-@source '../**/*.{js,ts,jsx,tsx}';
-
 @import 'tw-animate-css';
+
+/* WELCHE Dateien Tailwind nach Klassennamen absucht, steht NICHT hier, sondern
+   im jeweiligen Einstieg (`index.css` fuer die App, `public.css` fuer die
+   oeffentliche Seite) — als `@source`-Zeile am Dateiende. Grund: die beiden
+   Einstiege brauchen verschieden viel. Die App braucht ganz `src/`, die
+   oeffentliche Haus-Seite nur ihre drei Dateien; stuende der Suchbereich hier,
+   truege die kleine Seite die Stile der ganzen App mit (102 kB statt 29 kB).
+   Was ein Besucher laedt, soll das sein, was er braucht (P10). */
 
 /* 501a: Safe-Area-Helfer für Vollbild-Overlays, die außerhalb der App-Schale
    (App.tsx) direkt am Bildschirmrand kleben — bei Android edge-to-edge zeichnet
