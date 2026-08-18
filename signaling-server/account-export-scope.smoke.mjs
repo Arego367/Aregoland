@@ -26,11 +26,20 @@
 //      Anzahl taucht irgendwo auf. Auch das Fehlen eines Feldes wäre eine
 //      Auskunft — darum wird die ganze Antwort verglichen, nicht ein Feld.
 //   6. Die Klarnamen aus dem Verzeichnis sind drin (der Hauptmangel aus 1142c).
+//   7. 1142o: Die acht Angaben aus Art. 15 Abs. 1 DSGVO sind da und tragen
+//      Inhalt, und die Kategorien-Liste kommt aus EXPORT_TABELLEN statt aus
+//      einer zweiten, handgepflegten Liste.
+//   8. Die Fristen werden VERWIESEN, nicht wiederholt: in den Fristen-Texten des
+//      Exports steht keine Zeitspanne als Zahl, dafür die eine öffentliche
+//      Quelle. Zwei Fassungen derselben Zusage laufen auseinander (R6).
+//   9. Der frühere Freitext `hinweis` ist wirklich abgelöst.
 //
 // Gegenprobe (dass der Test nicht bloß mitläuft): in `account-export.js` eine
 // Spalte aus `spalten` streichen → 1 rot. `sammleKontoKontext` auf `[deviceId]`
 // festnageln → 2 rot. `is_separated = 0` aus der Geräte-Abfrage nehmen → 3 rot.
-// `SPERREN_KATEGORIE` um einen Zähler ergänzen → 5 rot.
+// `SPERREN_KATEGORIE` um einen Zähler ergänzen → 5 rot. Eine `beschreibung` aus
+// einem Tabellen-Eintrag entfernen → 7 rot. In `speicherdauer` eine Frist als
+// Zahl schreiben → 8 rot.
 //
 // Lauf: node signaling-server/account-export-scope.smoke.mjs
 
@@ -194,9 +203,11 @@ try {
   });
   const gesperrt = await exportAccount(ich);
   assertEq(gesperrt.status, 200, '5a Export als Gesperrter → 200');
-  assertEq(gesperrt.json.export.sperren, vorher, '5b Sperren-Zeile wortgleich wie vorher');
+  assertTrue(gesperrt.json.export.sperren === vorher, '5b Sperren-Zeile wortgleich wie vorher');
   const nachherOhneZeit = JSON.stringify(gesperrt.json).replace(/"export_zeitstempel":"[^"]*"/, '');
-  assertEq(nachherOhneZeit, vorherOhneZeit, '5c die GANZE Antwort ist unverändert — auch kein neues Feld, kein Zähler');
+  // Nur das Urteil ins Log, nicht die ganze Antwort — sonst ersäuft der Lauf.
+  assertTrue(nachherOhneZeit === vorherOhneZeit,
+    '5c die GANZE Antwort ist unverändert — auch kein neues Feld, kein Zähler');
   const rohGesperrt = JSON.stringify(gesperrt.json);
   assertEq(rohGesperrt.includes('Testgrund-XYZ'), false, '5d kein Sperr-Grund in der Antwort');
   assertEq(rohGesperrt.includes('Bann-Grund-XYZ'), false, '5e kein Bann-Grund in der Antwort');
@@ -211,6 +222,47 @@ try {
   assertEq(verzeichnis.length, 1, '6a Verzeichnis-Zeile im Export (vorher fehlte sie ganz)');
   assertEq(verzeichnis[0]?.first_name, 'Vorname-XYZ', '6b Klarname steht drin');
   assertEq(verzeichnis[0]?.nickname, 'Spitzname-XYZ', '6c Spitzname steht drin');
+
+  // ── 7) 1142o: die acht Angaben aus Art. 15 Abs. 1 ───────────────────────
+  const a = mitNamen.json?.export?.auskunft;
+  assertTrue(!!a, '7a Auskunfts-Block vorhanden');
+  // Art. 15 Abs. 1 lit. a–h. Eine fehlende Angabe ist ein Rechtsmangel, kein
+  // Schönheitsfehler — darum jede einzeln und auf INHALT geprüft, nicht nur auf
+  // Vorhandensein.
+  for (const feld of ['was_das_ist', 'verantwortlicher', 'zwecke',
+    'empfaenger', 'speicherdauer', 'deine_rechte', 'beschwerderecht', 'herkunft',
+    'automatisierte_entscheidungen']) {
+    const w = a?.[feld];
+    const gefuellt = Array.isArray(w) ? w.length > 0 && w.every((x) => typeof x === 'string' && x.length > 20)
+      : typeof w === 'string' && w.length > 20;
+    assertTrue(gefuellt, `7b ${feld} ist da und trägt Inhalt`);
+  }
+  // lit. b: die Kategorien kommen aus EXPORT_TABELLEN, nicht aus einer zweiten,
+  // handgepflegten Liste — sonst wäre sie beim nächsten neuen Feld falsch.
+  assertEq(a.kategorien.length, exportierendeTabellen().length, '7c jede exportierende Tabelle ist als Kategorie genannt');
+  assertEq(a.kategorien.filter((k) => typeof k.beschreibung !== 'string' || k.beschreibung.length < 20).length, 0,
+    '7d jede Kategorie ist in einem Satz erklärt');
+  assertEq(a.kategorien.find((k) => k.gruppe === 'verzeichnis')?.zeilen, 1, '7e die Zeilen-Zahl stimmt (Stichprobe Verzeichnis)');
+  // Und die beiden, die als Kategorie ohne Werte dastehen, fehlen nicht.
+  assertEq((a.kategorien_ohne_werte ?? []).map((k) => k.gruppe).sort().join(','), 'eudi_anker,sperren',
+    '7f EUDI-Anker und Sperren stehen als Kategorie ohne Werte');
+
+  // ── 8) Fristen werden verwiesen, nicht wiederholt ───────────────────────
+  // Die Aufbewahrungs-Tabelle steht in Doku/Aregoland.md und öffentlich auf
+  // aregoland.eu/konto-loeschen. Eine zweite Fassung im Export-Text liefe
+  // irgendwann auseinander — dann sagt der Export eine Frist zu, die der Server
+  // nicht einhält (R6). Der Test klagt das mechanisch ein: in den Fristen-Texten
+  // des Exports darf keine Zeitspanne als Zahl stehen.
+  const zeitspanne = /\d+\s*(Tag|Tage|Monat|Monate|Jahr|Jahre|Woche|Wochen|Stunden?)/;
+  for (const [name, text] of [['speicherdauer', a.speicherdauer],
+    ['eudi_anker', mitNamen.json.export.eudi_anker], ['sperren', mitNamen.json.export.sperren]]) {
+    assertEq(zeitspanne.test(String(text)), false, `8a ${name} wiederholt keine Frist als Zahl`);
+  }
+  assertTrue(String(a.speicherdauer).includes('aregoland.eu/konto-loeschen'), '8b stattdessen steht dort die eine Quelle');
+
+  // ── 9) Der frühere Freitext ist wirklich abgelöst ───────────────────────
+  // `hinweis` trug zwei der acht Angaben und war als Freitext nicht auffindbar.
+  assertEq('hinweis' in mitNamen.json.export, false, '9 der alte Freitext `hinweis` ist weg');
 
   console.log('\nALL PASS');
 } catch (e) {

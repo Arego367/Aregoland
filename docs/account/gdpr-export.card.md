@@ -4,7 +4,8 @@
 Strukturierter Export aller Nutzerdaten in einem gängigen, maschinenlesbaren
 Format gemäß DSGVO Art. 15 (Auskunft) + Art. 20 (Datenübertragbarkeit). Der
 Export ist ein **ZIP-Archiv**: `daten.json` (alle localStorage-Daten + die
-server-seitig zum eigenen Gerät gespeicherten Konto-Metadaten) plus ein Ordner
+server-seitig zum eigenen KONTO gespeicherten Daten), `auskunft.txt` (die acht
+Angaben nach Art. 15 Abs. 1 als lesbarer Text) plus ein Ordner
 `medien/<mediaId>.<endung>` mit den echten Chat-Medien (Bilder, Videos,
 Sprachnachrichten, Anhänge). Fehlt zu einem Verweis der Inhalt, listet
 `fehlende-medien.txt` das sichtbar — nichts wird still weggelassen.
@@ -24,8 +25,8 @@ Knopf „Exportieren" → Dialog öffnet, `analyzeGdprMedia()` zählt die Chat-M
 je Art (Fotos & Videos / Sprachnachrichten / Anhänge) mit Anzahl + Größe → der
 Nutzer wählt an/aus, was mitkommt → `downloadGdprArchive()`:
 `collectGdprExportFull()` baut `daten.json` (localStorage + Server-Konto, private
-Schlüssel entfernt), `buildGdprArchive()` schreibt das ZIP (daten.json + medien/
-+ ggf. fehlende-medien.txt) → Browser-Download `aregoland-datenexport-YYYY-MM-DD.zip`.
+Schlüssel entfernt), `buildGdprArchive()` schreibt das ZIP (daten.json + auskunft.txt
++ medien/ + ggf. fehlende-medien.txt) → Browser-Download `aregoland-datenexport-YYYY-MM-DD.zip`.
 
 ## Datenfluss (Re-Import — nur Bibliothek, kein UI-Aufruf)
 `importGdprData(bytes)` erkennt am Datei-Typ ZIP (neu) vs. reines JSON (alt).
@@ -49,8 +50,14 @@ wie bisher, ohne Medien.
   steht Spalte für Spalte in `signaling-server/account-export.js` (`EXPORT_TABELLEN`);
   `SELECT *` gibt es nicht mehr, und `account-export-scope.smoke.mjs` wird rot,
   sobald eine Tabelle oder Spalte auftaucht, die niemand eingeordnet hat.
-  Draußen bleiben der EUDI-Anker (nur Kategorie mit Zweck und Frist) und die
-  Sperren (fester Text, bei jedem Menschen wortgleich).
+  Draußen bleiben der EUDI-Anker (nur Kategorie mit Zweck; die Frist steht bei
+  `auskunft.speicherdauer`) und die Sperren (fester Text, bei jedem wortgleich).
+- Das Archiv trägt seit 1142o zusätzlich `auskunft.txt`: die acht Angaben aus
+  Art. 15 Abs. 1 DSGVO (Zwecke, Kategorien, Empfänger, Speicherdauer, Rechte,
+  Beschwerderecht, Herkunft, automatisierte Entscheidungen) als lesbarer Text.
+  Die Sätze kommen vom Server (`export.auskunft`), `renderAuskunft` bricht sie
+  nur um — zwei Fassungen derselben Zusage liefen auseinander. Die Fristen
+  selbst stehen nicht drin, sondern verweisen auf `aregoland.eu/konto-loeschen`.
 - Export + Import laufen komplett lokal — kein Upload, kein Server-Puffer.
   Netzaufrufe sind genau **zwei**, beide holend: `GET /account/export/:device_id`
   für die eigenen Konto-Metadaten und `GET /child-settings/export/:device_id` für

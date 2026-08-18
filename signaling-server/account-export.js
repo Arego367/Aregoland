@@ -45,17 +45,21 @@ import { describeAnchorColumns } from './eudi-guard.js';
 /**
  * Der EUDI-Anker als Kategorie statt als Wert.
  *
- * Die Frist steht so in der Aufbewahrungs-Tabelle in `Doku/Aregoland.md` und wird
- * von `runRetentionSweep1018` durchgesetzt. Wer sie ändert, ändert sie an beiden
- * Stellen — ein Export, der eine andere Frist zusagt als der Server einhält, ist
- * ein R6-Verstoß.
+ * Die FRIST steht hier bewusst nicht als Zahl (1142o): sie lebt in der
+ * Aufbewahrungs-Tabelle (`Doku/Aregoland.md`, öffentlich in
+ * `public/konto-loeschen.html`) und wird von `runRetentionSweep1018` durchgesetzt.
+ * Eine zweite Fassung im Export-Text liefe irgendwann auseinander, und ein
+ * Export, der eine andere Frist zusagt als der Server einhält, ist ein
+ * R6-Verstoß. Der Text verweist darum auf `auskunft.speicherdauer`, und das
+ * verweist auf die eine Quelle.
  */
 export const EUDI_KATEGORIE = 'EUDI-Anker vorhanden (Wert nicht im Export) — '
   + 'Zweck: er hält deine Geräte und Profile als EIN Konto zusammen und '
-  + 'trägt deine Altersstufe. Frist: solange dein Konto besteht. Löschst '
-  + 'du es, bleibt höchstens 6 Monate eine Spur des Ankers übrig, damit '
-  + 'du dein Konto wiederbeleben kannst — meldest du denselben Anker '
-  + 'vorher neu an, fällt sie sofort. Den Wert selbst hat nur dein Gerät.';
+  + 'trägt deine Altersstufe. Er bleibt, solange dein Konto besteht; löschst '
+  + 'du es, bleibt noch eine Weile eine Spur davon übrig, damit du dein Konto '
+  + 'wiederbeleben kannst — meldest du denselben Anker vorher neu an, fällt sie '
+  + 'sofort. Wie lange genau, steht bei den Fristen (siehe `auskunft.speicherdauer`). '
+  + 'Den Wert selbst hat nur dein Gerät.';
 
 /**
  * Die Sperren: Kategorie genannt, Inhalt nicht — und die Zeile sieht bei JEDEM
@@ -77,8 +81,9 @@ export const EUDI_KATEGORIE = 'EUDI-Anker vorhanden (Wert nicht im Export) — '
  * durchschlagen könnte.
  */
 export const SPERREN_KATEGORIE = 'Sperren und Banns (Konto-Sperre auf Zeit, '
-  + 'Haus-Bann, Kontakt-Sperre) — Zweck: Missbrauchsprävention. Frist: 6 Monate '
-  + 'nach Wirkungsende. Ob es zu dir solche Einträge gibt, steht hier bewusst '
+  + 'Haus-Bann, Kontakt-Sperre) — Zweck: Missbrauchsprävention. Wie lange sie '
+  + 'stehen bleiben, steht bei den Fristen (siehe `auskunft.speicherdauer`). '
+  + 'Ob es zu dir solche Einträge gibt, steht hier bewusst '
   + 'nicht: diese Zeile ist bei jedem Menschen wortgleich, ob gesperrt oder '
   + 'nicht. Eine Kontakt-Sperre ist die Entscheidung eines anderen Menschen — '
   + 'wer sie gesetzt hat, ist sein Datum, nicht deins, und „X hat dich '
@@ -110,6 +115,7 @@ export const EXPORT_TABELLEN = {
   // ── Konto und Geräte ────────────────────────────────────────────────────
   user_auth: {
     gruppe: 'konto',
+    beschreibung: 'Dein Konto je Gerät: Altersstufe, letzter Kontakt, Konto-Schalter (Anrufe, Spitzname, unbekannte Anfragen), Ort deiner Sicherung.',
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['device_id', 'fsk_stufe', 'nickname_self_edit', 'letzter_heartbeat',
       'calls_enabled', 'max_call_participants', 'backup_s3_key', 'backup_updated_at',
@@ -129,6 +135,7 @@ export const EXPORT_TABELLEN = {
   },
   eudi_identity_link: {
     gruppe: 'geraete',
+    beschreibung: 'Deine Geräte an diesem Konto: Gerätename, wann angelegt, letzter Kontakt, Geräte-Nachweis und ob es ein Speicher-Gerät ist.',
     // Konto-weit: alle Geräte unter demselben Anker. Abgespaltene Geräte
     // (`is_separated = 1`) sind ein EIGENES Profil und gehören nicht in diese
     // Auskunft — ihre Daten sind die dieses anderen Profils.
@@ -140,6 +147,7 @@ export const EXPORT_TABELLEN = {
   },
   user_directory: {
     gruppe: 'verzeichnis',
+    beschreibung: 'Dein Eintrag im Verzeichnis, über den dich andere finden: Anzeigename, Vor- und Nachname, Spitzname.',
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['device_id', 'display_name', 'first_name', 'last_name', 'nickname',
       'updated_at', 'show_al_id'],
@@ -147,6 +155,7 @@ export const EXPORT_TABELLEN = {
   },
   push_tokens: {
     gruppe: 'push',
+    beschreibung: 'Deine Push-Anmeldung, damit dich Nachrichten und Anrufe auch bei geschlossener App erreichen.',
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['device_id', 'token', 'provider', 'updated_at', 'notify_messages',
       'notify_sounds', 'reveal'],
@@ -154,12 +163,14 @@ export const EXPORT_TABELLEN = {
   },
   reminder_schedule: {
     gruppe: 'erinnerungen',
+    beschreibung: 'Weckzeiten deiner Erinnerungen — nur der Zeitpunkt, nie der Inhalt.',
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['device_id', 'reminder_id', 'fire_at'],
     weggelassen: {},
   },
   device_revocation: {
     gruppe: 'geraete_widerrufe',
+    beschreibung: 'Von dir zurückgezogene eigene Geräte (verloren oder ausgetauscht), signiert.',
     // Aussteller UND Ziel liegen immer unter demselben Anker — der Endpunkt
     // erzwingt das (`issuerEudi !== targetEudi` → 403). Beide Kennungen sind
     // also eigene Geräte, keine fremden.
@@ -174,6 +185,7 @@ export const EXPORT_TABELLEN = {
   // ── AL-ID ───────────────────────────────────────────────────────────────
   al_id_registry: {
     gruppe: 'al_id',
+    beschreibung: 'Deine AL-ID je Gerät samt Vergabe- und Wunsch-Verlauf.',
     // Haus-Nummern (`kind='space'`) stehen in derselben Tabelle, tragen dort aber
     // die Haus-ID in `device_id`. Die Geräte-Liste trifft sie darum nicht.
     wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),
@@ -183,18 +195,21 @@ export const EXPORT_TABELLEN = {
   },
   al_id_account_anchor: {
     gruppe: 'al_id_konto',
+    beschreibung: 'Die AL-ID deines Kontos (gilt über alle Geräte).',
     wo: (ctx) => ({ sql: `eudi_hash = ?`, params: [ctx.anker] }),
     spalten: ['al_id', 'seq', 'created_at', 'changed_at', 'forced_word', 'forced_at', 'forced_kind'],
     weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
   },
   al_id_exemptions: {
     gruppe: 'al_id_freibrief',
+    beschreibung: 'Vermerk, dass deine AL-ID besonders geschützt ist.',
     wo: (ctx) => ({ sql: inListe('al_id', ctx.alIds), params: ctx.alIds }),
     spalten: ['al_id', 'note', 'created_at'],
     weggelassen: {},
   },
   al_id_vouchers: {
     gruppe: 'al_id_gutscheine',
+    beschreibung: 'Gutscheine, mit denen deine AL-ID umziehen kann.',
     wo: (ctx) => ({ sql: inListe('al_id', ctx.alIds), params: ctx.alIds }),
     spalten: ['code', 'al_id', 'created_at', 'redeemed_at'],
     weggelassen: {},
@@ -203,6 +218,7 @@ export const EXPORT_TABELLEN = {
   // ── Verwalter ───────────────────────────────────────────────────────────
   guardian_audit_log: {
     gruppe: 'verwalter_verlauf',
+    beschreibung: 'Verwalter-Verlauf zu deinem Konto: welche Art von Verwalter-Vorgang wann stattfand.',
     wo: (ctx) => ({ sql: inListe('child_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['id', 'child_id', 'aktion', 'kategorie', 'zeitstempel'],
     weggelassen: {
@@ -213,6 +229,7 @@ export const EXPORT_TABELLEN = {
   // ── Häuser, die dieser Mensch gegründet hat ─────────────────────────────
   public_spaces: {
     gruppe: 'meine_haeuser',
+    beschreibung: 'Häuser, die du gegründet hast, wie sie in der Suche stehen.',
     wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['space_id', 'name', 'beschreibung', 'sprache', 'tags', 'mitgliederzahl',
       'gruender_id', 'erstellt_am', 'letzte_aktivitaet', 'oeffentlich', 'fsk',
@@ -223,6 +240,7 @@ export const EXPORT_TABELLEN = {
   },
   space_subscriptions: {
     gruppe: 'haus_abos',
+    beschreibung: 'Gründer-Eintrag und Zahlungs-Zustand deiner Häuser.',
     wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['space_id', 'gruender_id', 'paid_until', 'auto_renew', 'pay_status',
       'created_at', 'updated_at', 'founder_gone_action'],
@@ -230,6 +248,7 @@ export const EXPORT_TABELLEN = {
   },
   fsk_approved_spaces: {
     gruppe: 'haus_freigaben',
+    beschreibung: 'Von Hand erteilte Altersfreigaben für deine Häuser.',
     wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['space_id', 'fsk_stufe', 'fsk_stufen', 'code_erstellt_am', 'code_gueltig_bis',
       'code_eingeloest', 'letzter_heartbeat', 'gruender_id', 'revoked_at', 'revoked_reported_at'],
@@ -239,12 +258,14 @@ export const EXPORT_TABELLEN = {
   },
   space_founder_fsk: {
     gruppe: 'haus_gruendungsstufe',
+    beschreibung: 'Die Altersstufe, mit der deine Häuser gegründet wurden.',
     wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
     spalten: ['space_id', 'fsk_stufen'],
     weggelassen: {},
   },
   space_url_requests: {
     gruppe: 'adress_antraege',
+    beschreibung: 'Deine Anträge auf eine eigene Haus-Adresse samt der gesetzlich verlangten Impressum-Angaben (Name, Anschrift, Kontakt).',
     wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['id', 'space_id', 'gruender_id', 'slug_wish', 'impressum_name',
       'impressum_address', 'impressum_contact', 'anmerkung', 'disclaimer_accepted_at',
@@ -254,6 +275,7 @@ export const EXPORT_TABELLEN = {
   },
   public_space_urls: {
     gruppe: 'adressen',
+    beschreibung: 'Freigeschaltete Haus-Adressen samt der Impressum-Angaben, die dabei festgehalten wurden.',
     // Zweite Kopie deiner Impressum-Angaben (Schnappschuss zur Freischaltung).
     // `granted_by` trägt konstant 'admin', ist also kein fremder Mensch.
     wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
@@ -263,6 +285,7 @@ export const EXPORT_TABELLEN = {
   },
   calendar_feed: {
     gruppe: 'haus_termine',
+    beschreibung: 'Öffentliche Termine deiner Häuser.',
     wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
     spalten: ['space_id', 'post_id', 'title', 'event_date', 'event_time', 'event_location',
       'updated_at', 'event_end_time', 'description', 'rrule', 'is_public'],
@@ -270,6 +293,7 @@ export const EXPORT_TABELLEN = {
   },
   public_space_downloads: {
     gruppe: 'haus_dateien',
+    beschreibung: 'Dateien, die du in deinen Häusern öffentlich gestellt hast.',
     wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
     spalten: ['space_id', 'entry_id', 'title', 'description', 'version', 'file_name',
       'size_bytes', 'content_hash', 'public_url', 'seal_json', 'updated_at'],
@@ -277,6 +301,7 @@ export const EXPORT_TABELLEN = {
   },
   invite_registry: {
     gruppe: 'einladungen',
+    beschreibung: 'Einladungs-Codes, die du ausgestellt hast.',
     wo: (ctx) => ({ sql: inListe('founder_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['short_code', 'space_id', 'space_name', 'role', 'founder_id', 'founder_name',
       'created_at', 'last_heartbeat', 'expires_at', 'single_use', 'join_identity'],
@@ -288,6 +313,7 @@ export const EXPORT_TABELLEN = {
   // ── Was dieser Mensch bei ANDEREN angefragt hat ─────────────────────────
   join_requests: {
     gruppe: 'meine_beitritts_anfragen',
+    beschreibung: 'Deine eigenen Beitritts-Anfragen an fremde Häuser.',
     // NUR die eigenen Anfragen (`user_id`). Anfragen AN meine Häuser sind das
     // Datum des Anfragenden, nicht meins (Maßstab 1).
     wo: (ctx) => ({ sql: inListe('user_id', ctx.geraete), params: ctx.geraete }),
@@ -299,6 +325,7 @@ export const EXPORT_TABELLEN = {
   },
   space_channel_acl: {
     gruppe: 'lesekreise',
+    beschreibung: 'Kanäle, in deren Lesekreis du stehst (ohne die Kennungen der anderen Leser).',
     // Kein SQL-Filter möglich: die Leser stehen als JSON-Liste in einer Spalte.
     // Vorfilter per LIKE, danach echte Prüfung auf der geparsten Liste — ein
     // LIKE-Treffer allein wäre nur ein Textfund, kein Beweis.
@@ -312,6 +339,7 @@ export const EXPORT_TABELLEN = {
   // ── Haus-Knoten und Anhänge ─────────────────────────────────────────────
   space_nodes: {
     gruppe: 'haus_knoten',
+    beschreibung: 'Haus-Knoten (eigene Hardware), die du beansprucht oder zurückgezogen hast.',
     wo: (ctx) => ({
       sql: `(${inListe('claimed_by', ctx.geraete)} OR ${inListe('revoked_by', ctx.geraete)})`,
       params: [...ctx.geraete, ...ctx.geraete],
@@ -334,6 +362,7 @@ export const EXPORT_TABELLEN = {
   },
   space_node_pending_claims: {
     gruppe: 'haus_knoten_offen',
+    beschreibung: 'Noch offene Anmeldungen von Haus-Knoten durch dich.',
     wo: (ctx) => ({ sql: inListe('claimed_by', ctx.geraete), params: ctx.geraete }),
     spalten: ['public_key', 'proposed_label', 'announced_at', 'expires_at', 'claimed_at',
       'claimed_by', 'claimed_node_id'],
@@ -343,6 +372,7 @@ export const EXPORT_TABELLEN = {
   },
   room_task_attachment_owners: {
     gruppe: 'hochgeladene_anhaenge',
+    beschreibung: 'Anhänge, die du in Raum-Aufgaben hochgeladen hast (Plattform-Rückfall).',
     wo: (ctx) => ({ sql: inListe('uploader_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['s3_key', 'uploader_id', 'created_at'],
     weggelassen: {},
@@ -465,8 +495,114 @@ function holeLesekreise(db, eintrag, ctx) {
 }
 
 /**
- * Die Auskunft. `kategorien` trägt die Zeilen je Gruppe, `hinweise` die Sachen,
- * die als Kategorie statt als Wert dastehen.
+ * Die acht Angaben aus Art. 15 Abs. 1 DSGVO (1142o).
+ *
+ * Eine Auskunft ist mehr als die Daten selbst: sie muss sagen, WOZU wir sie
+ * verarbeiten, WELCHE Kategorien es sind, WER sie bekommt, WIE LANGE wir sie
+ * halten, WELCHE Rechte der Mensch hat, dass er sich BESCHWEREN kann, WOHER die
+ * Daten stammen und ob AUTOMATISCH über ihn entschieden wird. Vorher stand hier
+ * ein einzelner Freitext-Satz (`hinweis`) — der trug davon zwei Punkte.
+ *
+ * ZWEI REGELN, nach denen die Texte hier gebaut sind:
+ *
+ *  1. **Die Fristen werden NICHT neu formuliert.** Sie stehen in der
+ *     Aufbewahrungs-Tabelle in `Doku/Aregoland.md` und öffentlich in
+ *     `public/konto-loeschen.html`. Eine dritte Fassung liefe irgendwann
+ *     auseinander, und dann wäre die Fristen-Zusage nach R6 nicht mehr gedeckt.
+ *     `speicherdauer` verweist darum auf die vorhandene Quelle, statt Zahlen zu
+ *     wiederholen.
+ *  2. **Die Kategorien werden nicht von Hand gepflegt**, sondern aus
+ *     `EXPORT_TABELLEN` abgeleitet. Eine Liste, die jemand nebenher pflegen
+ *     müsste, wäre spätestens beim nächsten neuen Feld falsch — und eine falsche
+ *     Auskunft ist schlimmer als eine knappe.
+ *
+ * Alles Übrige deckt sich wörtlich mit dem, was wir öffentlich sagen
+ * (`public/datenschutz.html`): Hosting, Push-Dienste, Rechte, Behörden. Wer eine
+ * dieser Angaben ändert, ändert sie dort zuerst.
+ */
+function baueArt15Auskunft(daten) {
+  const kategorien = [];
+  for (const [, eintrag] of exportierendeTabellen()) {
+    kategorien.push({
+      gruppe: eintrag.gruppe,
+      beschreibung: eintrag.beschreibung,
+      zeilen: (daten[eintrag.gruppe] ?? []).length,
+    });
+  }
+  return {
+    was_das_ist: 'Auskunft nach Art. 15 DSGVO über die Daten, die der Aregoland-Server '
+      + 'zu deinem KONTO hält — über alle deine Geräte hinweg, nicht nur über das, mit '
+      + 'dem du gefragt hast. Inhalte (Nachrichten, Anrufe, Profile, Termine) liegen '
+      + 'NICHT auf dem Server: sie sind Ende-zu-Ende verschlüsselt und liegen auf den '
+      + 'Geräten. Die exportierst du in derselben Datei über „Deine Daten" in der App.',
+    verantwortlicher: 'Das Aregoland-Projekt. Anschrift und Datenschutz-Kontakt stehen '
+      + 'unter https://aregoland.eu/datenschutz (Abschnitt 1). Fragen zu dieser Auskunft: '
+      + 'support@aregoland.de.',
+    // lit. a
+    zwecke: [
+      'Nachrichten und Anrufe zwischen deinen und fremden Geräten vermitteln (der Server verbindet, er liest nicht mit).',
+      'Deine Geräte als EIN Konto zusammenhalten und dein Konto wiederherstellbar machen.',
+      'Kinderschutz: Altersstufen und die Verwalter-Beziehung durchsetzen.',
+      'Missbrauchsprävention: Sperren wirken lassen und verlorene Geräte aussperren.',
+      'Push-Benachrichtigungen zustellen, damit dich etwas auch bei geschlossener App erreicht.',
+      'Häuser auffindbar machen, Beitritte und Einladungen abwickeln.',
+      'Gesetzliche Impressumspflicht für öffentlich erreichbare Haus-Adressen erfüllen.',
+      'NICHT: Werbung, Reichweiten-Messung, Nutzer-Profile, Weiterverkauf. Das gibt es bei Aregoland nicht und ist auch nicht vorgesehen.',
+    ],
+    // lit. b — abgeleitet, siehe Regel 2 oben
+    kategorien,
+    kategorien_ohne_werte: [
+      { gruppe: 'eudi_anker', beschreibung: EUDI_KATEGORIE },
+      { gruppe: 'sperren', beschreibung: SPERREN_KATEGORIE },
+    ],
+    // lit. c
+    empfaenger: [
+      'Hetzner Online GmbH, Nürnberg (EU) — Hosting und Objekt-Speicher, als Auftragsverarbeiter auf unsere Weisung.',
+      'Push-Dienst deiner Plattform, nur für die Zustellung: Android über Firebase Cloud Messaging (Google Ireland Limited). Übertragen wird nur, was zum Zustellen nötig ist — nie ein Inhalt.',
+      'Behörden und Gerichte auf eine rechtmäßige Anordnung: dann nennen wir Kennungen und ihre Verknüpfungen. Inhalte haben wir nicht und können sie nicht lesen.',
+      'Sonst niemand. Kein Werbenetzwerk, kein Analyse-Dienst, kein Datenhandel.',
+    ],
+    // lit. d — siehe Regel 1 oben: verweisen statt wiederholen
+    speicherdauer: 'Wie lange wir welche Kategorie halten, steht vollständig und je '
+      + 'Kategorie unter https://aregoland.eu/konto-loeschen („Welche Server-Daten '
+      + 'Aregoland überhaupt speichert"). Diese Auskunft wiederholt die Fristen '
+      + 'bewusst NICHT: zwei Fassungen laufen mit der Zeit auseinander, und dann '
+      + 'stimmte eine von beiden nicht mehr. Dort steht auch, was beim Löschen '
+      + 'deines Kontos in welcher Reihenfolge passiert.',
+    // lit. e
+    deine_rechte: [
+      'Auskunft (Art. 15) — diese Datei.',
+      'Berichtigung (Art. 16) — Namen und Konto-Einstellungen änderst du direkt in der App.',
+      'Löschung (Art. 17) — „Konto zurücksetzen" in der App; Anleitung unter https://aregoland.eu/konto-loeschen.',
+      'Einschränkung der Verarbeitung (Art. 18).',
+      'Datenübertragbarkeit (Art. 20) — diese Datei ist maschinenlesbar (JSON).',
+      'Widerspruch (Art. 21).',
+      'Für Berichtigung, Einschränkung und Widerspruch: support@aregoland.de.',
+    ],
+    // lit. f
+    beschwerderecht: 'Du kannst dich bei einer Datenschutz-Aufsichtsbehörde beschweren '
+      + '(Art. 77 DSGVO) — zuständig ist die Behörde deines Wohnorts oder die des '
+      + 'Verantwortlichen. Wer das ist, steht unter https://aregoland.eu/datenschutz.',
+    // lit. g
+    herkunft: 'Alles hier stammt von dir selbst: du hast es eingegeben oder es ist '
+      + 'entstanden, während du Aregoland benutzt hast (z. B. der Zeitpunkt deines '
+      + 'letzten Kontakts). Wir kaufen keine Daten zu und holen nichts aus fremden '
+      + 'Quellen. Eine Ausnahme, die dich betreffen kann: eine Sperre oder ein '
+      + 'Haus-Bann wird von einem anderen Menschen gesetzt — dazu siehe die '
+      + 'Kategorie „sperren".',
+    // lit. h
+    automatisierte_entscheidungen: [
+      'Ein Profiling im Sinne der DSGVO findet nicht statt — wir bewerten dich nicht, sagen nichts über dich vorher und sortieren dich in keine Gruppe.',
+      'Automatisch läuft aber zweierlei, und beides kann dich treffen: (1) Ein Konto ohne Lebenszeichen wird nach Ablauf der Frist automatisch gelöscht (Fristen unter https://aregoland.eu/konto-loeschen). (2) Bei wiederholten Sperren steigt die Dauer nach einer festen Stufenfolge.',
+      'Beides folgt festen Regeln, keiner Bewertung deiner Person, und du kannst dich in beiden Fällen an support@aregoland.de wenden.',
+    ],
+  };
+}
+
+/**
+ * Die Auskunft: `auskunft` trägt die Angaben nach Art. 15 Abs. 1, `daten` die
+ * Zeilen je Gruppe, `eudi_anker` und `sperren` die zwei Kategorien, die als Text
+ * statt als Werte dastehen.
  */
 export function buildAccountExport(db, deviceId) {
   const ctx = sammleKontoKontext(db, deviceId);
@@ -480,6 +616,7 @@ export function buildAccountExport(db, deviceId) {
     // Konto-weit: die Auskunft folgt dem Menschen, nicht dem Gerät, an dem er
     // gerade sitzt. Die Liste macht das nachprüfbar.
     konto_geraete: ctx.geraete,
+    auskunft: baueArt15Auskunft(daten),
     eudi_anker: EUDI_KATEGORIE,
     sperren: SPERREN_KATEGORIE,
     daten,

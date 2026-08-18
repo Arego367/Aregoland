@@ -18138,14 +18138,12 @@ const server = createServer(async (req, res) => {
       // hinausgeht, steht Spalte für Spalte in `account-export.js` — hier steht
       // bewusst KEIN `SELECT *` mehr: das war der Weg, auf dem der EUDI-Anker
       // hinausging, weil jede neue Spalte ungeprüft mitfuhr (1142c Punkt 3).
-      const auskunft = buildAccountExport(db, deviceId);
+      // 1142o: Der frühere Freitext `hinweis` ist entfallen — er trug zwei der
+      // acht Angaben aus Art. 15 Abs. 1 und keine davon auffindbar. An seiner
+      // Stelle steht `export.auskunft` mit allen acht, gebaut in
+      // `account-export.js`.
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        export: {
-          ...auskunft,
-          hinweis: 'Server-seitig zu deinem KONTO gespeicherte Daten — über alle deine Geräte hinweg, nicht nur das, mit dem du gerade fragst. Inhalte (Nachrichten, Profile, Termine) liegen NICHT auf dem Server — die exportierst du über „Deine Daten" in der App.',
-        },
-      }));
+      res.end(JSON.stringify({ export: buildAccountExport(db, deviceId) }));
     } catch {
       res.writeHead(500); res.end();
     }

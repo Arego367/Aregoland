@@ -537,6 +537,53 @@ export interface GdprMediaSelection {
  * hängen an der Auswahl. Jedes Medium wird hier frisch geladen und sofort in den
  * ZIP-Blob geschrieben — der Spitzen-Speicher bleibt bei EINEM Medium.
  */
+/**
+ * 1142o: Der Auskunfts-Block des Servers (Art. 15 Abs. 1 DSGVO) als lesbarer
+ * Text. Die Inhalte kommen VOM SERVER — hier wird nur umgebrochen, nichts
+ * formuliert: sonst gäbe es zwei Fassungen derselben Zusage, und die eine wäre
+ * irgendwann falsch (R6). Fehlt der Server-Teil (offline, kein Konto), gibt es
+ * die Datei nicht, statt eine leere Hülle beizulegen.
+ */
+function renderAuskunft(exportData: GdprExportResult): string | null {
+  const server = exportData.categories.find((c) => c.category === "server_konto")?.data as
+    | { auskunft?: Record<string, unknown> } | undefined;
+  const a = server?.auskunft;
+  if (!a || typeof a !== "object") return null;
+
+  const zeilen: string[] = ["Auskunft nach Art. 15 DSGVO", "=========================", ""];
+  const absatz = (titel: string, wert: unknown): void => {
+    if (wert === undefined || wert === null) return;
+    zeilen.push(titel, "-".repeat(titel.length));
+    if (Array.isArray(wert)) {
+      for (const e of wert) {
+        if (typeof e === "string") zeilen.push(`- ${e}`);
+        else if (e && typeof e === "object") {
+          const o = e as { gruppe?: string; beschreibung?: string; zeilen?: number };
+          const anzahl = typeof o.zeilen === "number" ? ` (${o.zeilen})` : "";
+          zeilen.push(`- ${o.gruppe ?? ""}${anzahl}: ${o.beschreibung ?? ""}`);
+        }
+      }
+    } else {
+      zeilen.push(String(wert));
+    }
+    zeilen.push("");
+  };
+
+  absatz("Worum es geht", a.was_das_ist);
+  absatz("Verantwortlicher", a.verantwortlicher);
+  absatz("Zwecke der Verarbeitung", a.zwecke);
+  absatz("Kategorien der Daten (in Klammern: wie viele Zeilen)", a.kategorien);
+  absatz("Kategorien ohne Werte", a.kategorien_ohne_werte);
+  absatz("Empfänger", a.empfaenger);
+  absatz("Speicherdauer", a.speicherdauer);
+  absatz("Deine Rechte", a.deine_rechte);
+  absatz("Beschwerderecht", a.beschwerderecht);
+  absatz("Herkunft der Daten", a.herkunft);
+  absatz("Automatisierte Entscheidungen", a.automatisierte_entscheidungen);
+  zeilen.push("Die Daten selbst stehen in daten.json, deine Medien im Ordner medien/.");
+  return zeilen.join("\n");
+}
+
 export async function buildGdprArchive(
   exportData: GdprExportResult,
   analysis: GdprMediaAnalysis,
@@ -544,6 +591,12 @@ export async function buildGdprArchive(
 ): Promise<Blob> {
   const zip = new ZipWriter(new Date());
   zip.addText("daten.json", JSON.stringify(exportData, null, 2));
+  // 1142o: Die Angaben nach Art. 15 Abs. 1 DSGVO zusätzlich als lesbare Datei.
+  // Sie stehen ohnehin in `daten.json` (Kategorie `server_konto`), aber wer sein
+  // Archiv öffnet, findet sie dort zwischen tausenden Zeilen JSON nicht — und
+  // eine Auskunft, die niemand lesen kann, ist keine.
+  const auskunftText = renderAuskunft(exportData);
+  if (auskunftText) zip.addText("auskunft.txt", auskunftText);
 
   // Medien-Speicher war beim Analysieren nicht lesbar: daten.json + eine ehrliche
   // Notiz, statt still ein medienloses Archiv.
