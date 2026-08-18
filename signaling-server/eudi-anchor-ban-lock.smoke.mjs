@@ -38,6 +38,12 @@
 //  11. Gegenprobe Bestand: zeigt die Bann-Zeile auf einen Anker, unter dem das
 //      Gerät nicht mehr hängt, bleibt der Nachmelde-Weg offen — Regel 2 gilt nur
 //      für das ankerlose Gerät.
+//  12. Geschwister-Gerät: ein Gerät, das nur über den SPIEGEL gebannt ist (keine
+//      eigene Bann-Zeile), kommt nach dem Entlinken ebenfalls nicht an einen
+//      neuen Anker.                                                     [Kern]
+//  13. Dasselbe beim Haus-Bann, und über die /identity/link-Tür.
+//  14. Gegenprobe: ein Geschwister an einem NICHT gebannten Anker darf wechseln,
+//      und nach dem Widerruf ist der mitgenommene Anker wirkungslos.
 //
 // Lauf: node signaling-server/eudi-anchor-ban-lock.smoke.mjs
 
@@ -48,7 +54,7 @@ import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityUnlink,
+  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityUnlink, signDeviceConfirm,
 } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
@@ -111,6 +117,7 @@ async function post(path, body) {
 const registerAnchor = async (id, value) => post('/eudi/register', await signEudiRegister(id, value));
 const linkAnchor = async (id, value, name) => post('/identity/link', await signIdentityLink(id, value, { device_name: name }));
 const unlinkSelf = async (id, value) => post('/identity/unlink', await signIdentityUnlink(id, value, id.id));
+const confirmDevice = async (id, value) => post('/identity/confirm-device', await signDeviceConfirm(id, value));
 
 // ── Signaturen der beiden Bann-Arten ────────────────────────────────────────
 async function signCanonical(priv, data) {
@@ -185,6 +192,8 @@ function withDb(fn) {
     raw.close();
   }
 }
+const carryRows = (deviceId) => withDb((raw) =>
+  raw.prepare(`SELECT eudi_hash FROM device_ban_anchor_carry WHERE device_id = ?`).all(deviceId).map((r) => r.eudi_hash));
 const contactBanAnchor = (targetId) => withDb((raw) =>
   raw.prepare(`SELECT target_eudi_hash FROM aregoland_contact_bans WHERE target_id = ? AND status = 'active'`)
     .all(targetId).map((r) => r.target_eudi_hash));
@@ -287,10 +296,13 @@ async function run() {
     assertEq((await setSpaceBan(founder, spaceId, x1.id)).status, 200, 'Bann gesetzt');
     assertEq((await spaceBansForSelf(x1)).length, 1, 'X1 sieht den Bann');
     assertEq((await unlinkSelf(x1, ankerX)).status, 200, 'Selbst-Entlinken');
+    assertEq(carryRows(x1.id).join(), ankerX, 'mitgenommener Anker festgehalten');
     const neu = await registerAnchor(x1, anchor());
     assertEq(neu.status, 409, 'neuer Anker');
     assertEq(neu.json?.error, 'anchor_binding_locked', 'Fehlercode');
     assertEq((await registerAnchor(x1, ankerX)).status, 200, 'zurück auf Anker X');
+    // Zweite Anker-Tür, gleiche Hygiene wie bei /identity/link (R6).
+    assertEq(carryRows(x1.id).length, 0, 'Satz beim Wiederverankern geräumt');
     assertEq((await spaceBansForSelf(x1)).length, 1, 'Bann steht weiter');
   });
 
@@ -369,6 +381,99 @@ async function run() {
     // Gegenprobe: sobald das Gerät wirklich ankerlos ist, greift Regel 2 wieder.
     assertEq((await unlinkSelf(rest, ankerH)).status, 200, 'Selbst-Entlinken');
     assertEq((await registerAnchor(rest, anchor())).status, 409, 'ankerlos → gesperrt');
+  });
+
+  // ════ 1162g — das Geschwister-Gerät ═══════════════════════════════════════
+  // Ein Gerät, das nur über den SPIEGEL gebannt ist, hat keine eigene Bann-Zeile.
+  // Die Abfrage von Regel 2 (`activeBanAnchorsForTarget`) fand für so ein Gerät
+  // nichts, und nach dem Entlinken war die Anker-Zuordnung weg.
+
+  await check('12. Geschwister-Gerät kommt nach dem Entlinken nicht an einen neuen Anker [Kern]', async () => {
+    const opfer = await makeIdentity();
+    const d = await makeIdentity();   // wird gebannt
+    const e = await makeIdentity();   // Geschwister-Gerät, nur über den Spiegel
+    const f = await makeIdentity();   // frisches Gerät am Ziel-Anker
+    const ankerA = anchor();
+    assertEq((await registerAnchor(d, ankerA)).status, 200, 'd holt Anker A');
+    assertEq((await linkAnchor(e, ankerA, 'Geschwister')).status, 200, 'e koppelt an A');
+    sockets.push(await online(TEST_PORT, d, { fsk: 18 }));
+    sockets.push(await online(TEST_PORT, e, { fsk: 18 }));
+    assertEq((await setContactBan(opfer, d.id)).status, 200, 'Block gegen d');
+    assertEq((await sendContactRequest(d, opfer.id)).status, 403, 'd → opfer');
+    // Der Server behandelt e als die gebannte Person — genau dafür ist der
+    // Spiegel da. Eine EIGENE Bann-Zeile hat e trotzdem nicht.
+    assertEq((await sendContactRequest(e, opfer.id)).status, 403, 'e → opfer (nur über den Spiegel)');
+    assertEq(contactBanAnchor(e.id).length, 0, 'e hat keine eigene Bann-Zeile');
+    // e bestätigt sich selbst (Testphase: eigener Anker genügt) und löst sich.
+    assertEq((await confirmDevice(e, ankerA)).status, 200, 'e bestätigt sich');
+    assertEq((await unlinkSelf(e, ankerA)).status, 200, 'e entlinkt sich');
+    assertEq(carryRows(e.id).join(), ankerA, 'mitgenommener Anker festgehalten');
+    const neu = await registerAnchor(e, anchor());
+    assertEq(neu.status, 409, 'e holt frischen Anker');
+    assertEq(neu.json?.error, 'anchor_binding_locked', 'Fehlercode');
+    // Und der Weg, den f gegangen wäre, existiert damit gar nicht erst.
+    assertEq((await linkAnchor(e, ankerA, 'e zurück')).status, 200, 'zurück an A bleibt offen');
+    // R6: der Satz hat seinen Zweck verloren, sobald e wieder an einem Anker
+    // hängt — er wirkt dann ohnehin nicht mehr (Regel 2 steigt vorher aus), aber
+    // eine Zeile über einen Menschen bleibt nicht ohne Grund stehen.
+    assertEq(carryRows(e.id).length, 0, 'Satz beim Wiederverankern geräumt');
+    assertEq((await sendContactRequest(e, opfer.id)).status, 403, 'e weiter geblockt');
+    void f;
+  });
+
+  await check('13. Haus-Bann + /identity/link-Tür: Geschwister ebenfalls gebunden', async () => {
+    const founder = await makeIdentity();
+    const g = await makeIdentity();   // wird gebannt
+    const h = await makeIdentity();   // Geschwister
+    const fremd = await makeIdentity();
+    const spaceId = 'smoke-haus-1162g';
+    const ankerG = anchor();
+    const ankerFremd = anchor();
+    assertEq((await registerAnchor(g, ankerG)).status, 200, 'g holt Anker');
+    assertEq((await linkAnchor(h, ankerG, 'Geschwister')).status, 200, 'h koppelt');
+    assertEq((await registerAnchor(fremd, ankerFremd)).status, 200, 'fremder Ziel-Anker');
+    sockets.push(await online(TEST_PORT, founder, { fsk: 18 }));
+    sockets.push(await online(TEST_PORT, h, { fsk: 18 }));
+    assertEq((await setSpaceBan(founder, spaceId, g.id)).status, 200, 'Bann gegen g');
+    assertEq((await spaceBansForSelf(h)).length, 1, 'h sieht den Bann über den Spiegel');
+    assertEq((await confirmDevice(h, ankerG)).status, 200, 'h bestätigt sich');
+    assertEq((await unlinkSelf(h, ankerG)).status, 200, 'h entlinkt sich');
+    // Beide Türen, nicht nur /eudi/register.
+    const viaRegister = await registerAnchor(h, anchor());
+    assertEq(viaRegister.status, 409, 'h über /eudi/register');
+    assertEq(viaRegister.json?.error, 'anchor_binding_locked', 'Fehlercode register');
+    const viaLink = await linkAnchor(h, ankerFremd, 'h woanders');
+    assertEq(viaLink.status, 409, 'h über /identity/link');
+    assertEq(viaLink.json?.error, 'anchor_binding_locked', 'Fehlercode link');
+  });
+
+  await check('14. Gegenproben: kein Bann am Anker → frei; nach dem Widerruf → frei', async () => {
+    // (a) Geschwister an einem Anker OHNE Bann darf wechseln — es entsteht gar
+    //     kein mitgenommener Anker.
+    const p1 = await makeIdentity();
+    const p2 = await makeIdentity();
+    const ankerFrei = anchor();
+    assertEq((await registerAnchor(p1, ankerFrei)).status, 200, 'p1 holt Anker');
+    assertEq((await linkAnchor(p2, ankerFrei, 'Geschwister')).status, 200, 'p2 koppelt');
+    assertEq((await confirmDevice(p2, ankerFrei)).status, 200, 'p2 bestätigt sich');
+    assertEq((await unlinkSelf(p2, ankerFrei)).status, 200, 'p2 entlinkt sich');
+    assertEq(carryRows(p2.id).length, 0, 'ohne Bann entsteht gar kein Satz');
+    assertEq((await registerAnchor(p2, anchor())).status, 200, 'p2 darf wechseln');
+
+    // (b) Mit Bann gesperrt — nach dem Widerruf sofort frei. Der mitgenommene
+    //     Anker wird dabei nicht angefasst; er zeigt nur ins Leere.
+    const opfer = await makeIdentity();
+    const q1 = await makeIdentity();
+    const q2 = await makeIdentity();
+    const ankerQ = anchor();
+    assertEq((await registerAnchor(q1, ankerQ)).status, 200, 'q1 holt Anker');
+    assertEq((await linkAnchor(q2, ankerQ, 'Geschwister')).status, 200, 'q2 koppelt');
+    assertEq((await setContactBan(opfer, q1.id)).status, 200, 'Block gegen q1');
+    assertEq((await confirmDevice(q2, ankerQ)).status, 200, 'q2 bestätigt sich');
+    assertEq((await unlinkSelf(q2, ankerQ)).status, 200, 'q2 entlinkt sich');
+    assertEq((await registerAnchor(q2, anchor())).status, 409, 'gesperrt, solange der Block läuft');
+    assertEq((await revokeContactBan(opfer, q1.id)).status, 200, 'Block aufgehoben');
+    assertEq((await registerAnchor(q2, anchor())).status, 200, 'jetzt frei');
   });
 }
 

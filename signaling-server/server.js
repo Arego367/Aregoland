@@ -2571,6 +2571,32 @@ async function initDb() {
   // über einen vollen Tabellen-Scan.
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_contact_bans_target_only ON aregoland_contact_bans(target_id, status)`); } catch {}
 
+  // 1162g: Der Anker, den ein Gerät verlassen hat, während gegen ihn ein Bann
+  // lief. EIN Satz je Gerät, und er zählt nur, solange dieser Bann läuft.
+  //
+  // Warum es das braucht: Ein Bann trifft eine Person über ihren Anker — jedes
+  // Gerät unter dem Anker gilt als sie (das ist der Spiegel, 1208/418b). Eine
+  // EIGENE Bann-Zeile hat aber nur das Gerät, gegen das jemand den Bann gesetzt
+  // hat. Ein Geschwister-Gerät hängt nur über den Anker mit drin, und mit dem
+  // Entlinken war diese Zuordnung weg: die Prüfung aus 1162c fand für dieses
+  // Gerät nichts und ließ es an einen frischen Anker. Hier bleibt sie stehen.
+  //
+  // Warum eine eigene Tabelle und nicht eine zweite Bann-Zeile: Bann-Zeilen
+  // lassen sich beliebig oft erzeugen (jedes neue Gerät koppeln + entlinken),
+  // und ihr Widerruf läuft beim Haus-Bann über die `id` — Schatten-Zeilen blieben
+  // stehen. Hier ist es ein Satz je Gerät (PRIMARY KEY), und ein Widerruf braucht
+  // ihn nicht anzufassen: fällt der Bann, zeigt der Satz ins Leere und wirkt
+  // nicht mehr. Der Spaltenname trägt `eudi_hash`, damit der Riegel aus 1139 den
+  // Wert als Anker erkennt und an keinem Ausgang durchlässt.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS device_ban_anchor_carry (
+      device_id   TEXT PRIMARY KEY,
+      eudi_hash   TEXT NOT NULL,
+      since       TEXT NOT NULL
+    )
+  `);
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_ban_anchor_carry_hash ON device_ban_anchor_carry(eudi_hash)`); } catch {}
+
   // Aufgabe 182k (Weg C, Teil 1): Server-seitige Zustell-Trennung pro Kanal.
   // Der Gründer veröffentlicht pro beschränktem Kanal die fertige Lese-Allowlist
   // (autorisierte Aregoland-IDs, clientseitig über `memberCanReadChannel`
@@ -3202,6 +3228,10 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // überleben (607s). Er fällt am Ende von deleteAccountForUser, wenn ALLE IDs
   // des Kontos durch sind.
   try { db.run(`DELETE FROM al_id_registry WHERE device_id = ?`, [deviceId]); } catch {}
+  // 1162g: Der mitgenommene Bann-Anker geht mit dem Gerät. Er ist eine Aussage
+  // über genau diese Geräte-ID; ohne sie hat er keinen Zweck mehr (R6). Der Bann
+  // selbst bleibt davon unberührt — der hat seine eigene Frist (1018d).
+  try { db.run(`DELETE FROM device_ban_anchor_carry WHERE device_id = ?`, [deviceId]); } catch {}
   // 1018d: Der Geräte-Widerruf ist ein Sicherheits-Zustand, kein Urteil über einen
   // Menschen — er bekommt deshalb KEINEN eigenen Timer, sondern geht mit dem
   // Konto. Bisher ging er gar nicht: auf `device_revocation` gab es nirgends ein
@@ -5049,6 +5079,67 @@ function activeBanAnchorsForTarget(deviceId) {
 }
 
 /**
+ * 1162g: Läuft gegen diesen Anker gerade ein Bann? Gefragt für den Anker selbst,
+ * nicht für ein Gerät — das ist die Seite, über die der Spiegel die anderen
+ * Geräte derselben Person erfasst.
+ */
+function anchorHasActiveBan(hash) {
+  if (!db || !hash) return false;
+  try {
+    const rows = db.exec(
+      `SELECT 1 FROM aregoland_space_bans WHERE eudi_hash = ? AND status = 'active' LIMIT 1`, [hash]
+    );
+    if (rows.length && rows[0].values.length) return true;
+  } catch {}
+  try {
+    const rows = db.exec(
+      `SELECT 1 FROM aregoland_contact_bans WHERE target_eudi_hash = ? AND status = 'active' LIMIT 1`, [hash]
+    );
+    if (rows.length && rows[0].values.length) return true;
+  } catch {}
+  return false;
+}
+
+/**
+ * 1162g: Merken, dass dieses Gerät einen Anker verlassen hat, gegen den ein Bann
+ * läuft. Nur dann — ohne laufenden Bann gibt es nichts zu merken und es entsteht
+ * auch keine Zeile (R6: eine Spur braucht ihren Zweck).
+ */
+function noteBanAnchorCarry(deviceId, hash) {
+  if (!db || !deviceId || !hash) return;
+  if (!anchorHasActiveBan(hash)) return;
+  try {
+    db.run(
+      `INSERT INTO device_ban_anchor_carry (device_id, eudi_hash, since) VALUES (?, ?, ?)
+       ON CONFLICT(device_id) DO UPDATE SET eudi_hash = excluded.eudi_hash, since = excluded.since`,
+      [deviceId, hash, new Date().toISOString()]
+    );
+  } catch {}
+}
+
+/**
+ * 1162g: Der mitgenommene Anker — aber nur, wenn dort NOCH ein Bann läuft. Damit
+ * braucht kein Widerruf diese Tabelle anzufassen: fällt der Bann, zeigt der Satz
+ * ins Leere und diese Funktion liefert null.
+ */
+function carriedBanAnchor(deviceId) {
+  if (!db || !deviceId) return null;
+  try {
+    const rows = db.exec(`SELECT eudi_hash FROM device_ban_anchor_carry WHERE device_id = ?`, [deviceId]);
+    if (!rows.length || !rows[0].values.length) return null;
+    const hash = rows[0].values[0][0];
+    return hash && anchorHasActiveBan(hash) ? hash : null;
+  } catch {}
+  return null;
+}
+
+/** 1162g: Der Satz hat sich erledigt — das Gerät hängt wieder an einem Anker. */
+function clearBanAnchorCarry(deviceId) {
+  if (!db || !deviceId) return;
+  try { db.run(`DELETE FROM device_ban_anchor_carry WHERE device_id = ?`, [deviceId]); } catch {}
+}
+
+/**
  * Regel 2: Darf dieses Gerät an `newHash` gebunden werden? Falsch, sobald ein
  * aktiver Bann gegen es auf einen ANDEREN Anker zeigt.
  *
@@ -5065,7 +5156,13 @@ function activeBanAnchorsForTarget(deviceId) {
 function anchorChangeBlockedByBan(deviceId, newHash) {
   if (!deviceId || !newHash) return false;
   if (findEudiHashForCleanup(deviceId)) return false;
-  return activeBanAnchorsForTarget(deviceId).some(a => a && a !== newHash);
+  if (activeBanAnchorsForTarget(deviceId).some(a => a && a !== newHash)) return true;
+  // 1162g: Zweite Quelle — der mitgenommene Anker. Ein Geschwister-Gerät hat
+  // keine eigene Bann-Zeile; es hing nur unter dem Anker mit drin und wurde
+  // genau deshalb vom Server als die gebannte Person abgewiesen. Ohne diese
+  // Zeile fand die Prüfung oben für so ein Gerät nichts.
+  const carried = carriedBanAnchor(deviceId);
+  return !!carried && carried !== newHash;
 }
 
 /**
@@ -5248,6 +5345,18 @@ export function runMaintenanceTick() {
   if (inactiveSpaces > 0) bumpLifetimeCounter('spaces_deleted', inactiveSpaces);
   const directoryCutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM user_directory WHERE updated_at < ?`, [directoryCutoff]);
+  // 1162g: Mitgenommene Bann-Anker aufräumen, deren Bann nicht mehr läuft. Sie
+  // wirken schon vorher nicht mehr (`carriedBanAnchor` fragt den Bann live ab),
+  // aber eine Zeile, die nichts mehr trägt, hat keinen Zweck (R6). Kein eigener
+  // Timer: der Bann selbst bringt seine Frist mit (1018d), und mit ihm fällt der
+  // Satz. Ein Widerruf braucht die Tabelle darum nirgends anzufassen.
+  try {
+    db.run(
+      `DELETE FROM device_ban_anchor_carry
+        WHERE eudi_hash NOT IN (SELECT eudi_hash FROM aregoland_space_bans WHERE eudi_hash IS NOT NULL AND status = 'active')
+          AND eudi_hash NOT IN (SELECT target_eudi_hash FROM aregoland_contact_bans WHERE target_eudi_hash IS NOT NULL AND status = 'active')`
+    );
+  } catch {}
   // ── Invite-Registry: gelöscht wird am Ablauf des CODES, nicht am Schweigen
   // des Ausstellers (1150) ────────────────────────────────────────────────────
   //
@@ -18910,6 +19019,10 @@ const server = createServer(async (req, res) => {
       // stand in der Bann-Zeile NULL und kein zweites Profil wäre je erfasst
       // worden. Kein Überschreiben: ein vorhandener Spiegel bleibt.
       mirrorAnchorIntoActiveBans(device_id, normalized);
+      // 1162g: Das Gerät hängt wieder an einem Anker — der mitgenommene hat sich
+      // erledigt. (Er kann hier nur der sein, an den es gerade zurückkehrt: an
+      // einen anderen hätte `anchorChangeBlockedByBan` es nicht gelassen.)
+      clearBanAnchorCarry(device_id);
 
       // Aufgabe 1212: Hash-Spur löschen — User ist mit neuer ID zurück, der
       // „du hattest hier mal eine ID"-Hinweis hat seinen Zweck erfüllt.
@@ -19393,6 +19506,7 @@ const server = createServer(async (req, res) => {
       // schon verknüpft ist und hier nur seinen Namen meldet, heilt damit eine
       // Bann-Zeile, die beim Setzen noch keinen Anker hatte.
       mirrorAnchorIntoActiveBans(id, normalized);
+      clearBanAnchorCarry(id);  // 1162g, siehe /eudi/register
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, al_id: linkedAlId, linked_identities: listLinkedIdentities(normalized) }));
     } catch {
@@ -19485,6 +19599,17 @@ const server = createServer(async (req, res) => {
       );
       if (!remaining.length || !remaining[0].values.length) {
         db.run(`UPDATE user_auth SET eudi_hash = NULL WHERE device_id = ?`, [target_device_id]);
+        // 1162g: Das Gerät ist jetzt ankerlos. Lief gegen den Anker, den es
+        // gerade verlassen hat, ein Bann, dann galt dieses Gerät bis eben als
+        // die gebannte Person (der Spiegel trifft JEDES Gerät unter dem Anker)
+        // — und ohne diesen Satz wäre das mit der Link-Zeile verschwunden. Der
+        // Satz hält die Bindung fest, bis das Gerät wieder an einen Anker kommt.
+        //
+        // Absichtlich für JEDES Entlinken, nicht nur das eigene: sonst genügte
+        // es, das Gerät von einem Geschwister-Gerät entfernen zu lassen. Ein
+        // gestohlenes Gerät zu entfernen bleibt davon unberührt — der Satz
+        // verbietet nichts, er hält nur die Bann-Bindung.
+        noteBanAnchorCarry(target_device_id, normalized);
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));

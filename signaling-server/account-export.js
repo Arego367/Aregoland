@@ -416,6 +416,11 @@ export const EXPORT_TABELLEN = {
   aregoland_soft_blocks: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
   aregoland_space_bans: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
   aregoland_contact_bans: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
+  // 1162g: Gehört zur Durchsetzung derselben Sperren und wird darum genauso
+  // behandelt. Die Zeile hält fest, dass ein Gerät einen Anker verlassen hat,
+  // gegen den ein Bann läuft — sie sagt über den Menschen nichts, was die
+  // Sperre selbst nicht schon sagt, und trägt sonst nur seine eigene Geräte-ID.
+  device_ban_anchor_carry: { nur_kategorie: 'Sperren — siehe SPERREN_KATEGORIE.' },
 
   // ── Nicht im Export, jeweils mit Grund ──────────────────────────────────
   al_id_counters: { nicht_im_export: 'Reiner Zählerstand, nennt keinen Menschen.' },
