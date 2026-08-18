@@ -147,6 +147,17 @@ test('Nach dem Anlegen einer Identitaet kommt das Dashboard ohne Fehler hoch', a
   await page.route('**/identity/revocation-check', (r) =>
     r.fulfill({ contentType: 'application/json', body: '{"revocation":null}' }),
   );
+  // Dieselbe Lage fuer die Stilllegung (1159): use-device-revocation-watch.ts:25
+  // haengt sie direkt an den Widerruf, sie faellt also im selben Atemzug an und
+  // 404et hinter Vite genauso. Gleiche Begruendung wie oben — Attrappe statt
+  // KNOWN_DEV_NOISE-Eintrag. KEIN echter Fehler wird stummgeschaltet: den
+  // Endpunkt gibt es (signaling-server/server.js, POST /identity/suspension-check),
+  // und die App behandelt seinen Ausfall sicher — src/app/auth/device-suspension.ts:302
+  // `if (!resp.ok) return; // Server-Fehler → nie sperren.`, dazu ein `catch`,
+  // das ebenso aussteigt (Schweigen ≠ Stilllegung).
+  await page.route('**/identity/suspension-check', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{"suspension":null}' }),
+  );
 
   await page.goto('/');
   // Die ECHTE Identitaets-Erzeugung der App nutzen statt ein Seed von Hand: ein

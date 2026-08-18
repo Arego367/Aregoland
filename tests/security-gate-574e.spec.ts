@@ -41,19 +41,26 @@ test('Sicherheit-Tab: Schalter 1 sperrt offline, hebt sich online', async ({ use
   //
   // Bedient wird per Attrappe und NICHT unten im Rauschen-Filter geduldet: der
   // müsste dafür alle 404er durchlassen und würde echte Fehler mitverschlucken.
-  // Es wird damit KEIN echter App-Fehler stummgeschaltet — beide Endpunkte gibt
-  // es (signaling-server/server.js), und beide Ausfälle fängt die App bewusst ab:
+  // Es wird damit KEIN echter App-Fehler stummgeschaltet — alle drei Endpunkte
+  // gibt es (signaling-server/server.js), und jeden Ausfall fängt die App bewusst ab:
   //  • /identity/revocation-check — angestoßen beim Mounten von
   //    use-device-revocation-watch.ts. Fällt er aus, steigt device-revocation.ts
   //    aus, ohne etwas zu löschen (`if (!resp.ok) return;` plus ein `catch`, das
   //    ebenso aussteigt: Schweigen ≠ Geräteverlust).
+  //  • /identity/suspension-check — die Stilllegung (1159), im selben Atemzug
+  //    angestoßen (use-device-revocation-watch.ts:25 hängt sie an den Widerruf).
+  //    Fällt sie aus, steigt device-suspension.ts:302 aus, ohne zu sperren
+  //    (`if (!resp.ok) return;` plus ein `catch`: Schweigen ≠ Stilllegung).
   //  • /push/reminders — angestoßen 2 s nach dem Mounten von use-push-routing.ts
   //    und damit mitten im Offline-Abschnitt unten; der Aufruf steckt in
   //    reminder-sync.ts in einem `try/catch` und ist ausdrücklich best-effort.
-  // Geantwortet wird wie der echte Server im Normalfall: kein Widerruf
-  // hinterlegt bzw. ein angenommener leerer Reminder-Satz.
+  // Geantwortet wird wie der echte Server im Normalfall: kein Widerruf und keine
+  // Stilllegung hinterlegt bzw. ein angenommener leerer Reminder-Satz.
   await page.route('**/identity/revocation-check', (r) =>
     r.fulfill({ contentType: 'application/json', body: '{"revocation":null}' }),
+  );
+  await page.route('**/identity/suspension-check', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{"suspension":null}' }),
   );
   await page.route('**/push/reminders', (r) =>
     r.fulfill({ contentType: 'application/json', body: '{"ok":true,"count":0}' }),
