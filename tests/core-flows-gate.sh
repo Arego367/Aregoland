@@ -135,6 +135,20 @@ pnpm typecheck
 # Ausnahme (`// feste-wartezeit-ok: <Grund>`) im Kopf der Datei.
 node tests/fixed-wait-guard.mjs
 
+# Selbsttest des Deploy-Waechters (Aufgabe 1161). Gleiche Klasse wie die Wache
+# darueber: reine Rechen-Pruefung mit erfundenen Commit-Listen, kein Netz, kein
+# Server, kein Browser, Bruchteil einer Sekunde — darum hier und nicht spaeter.
+#
+# Warum ueberhaupt geprueft wird: Der Waechter meldet einen Zustand, den sonst
+# NIEMAND meldet — dass der Stand von main gar nicht ausgeliefert ist. Im
+# Normalfall tut er nichts, man sieht ihm also nicht an, ob er noch richtig
+# urteilt. Verrutscht eine seiner Regeln, faellt das erst beim naechsten echten
+# Stillstand auf (dann schweigt er) oder am naechsten betriebsamen Push-Tag
+# (dann meldet er Unsinn). Genau die "leise kaputt"-Klasse, gegen die dieses
+# Netz gebaut ist. `-B`, damit auf dem Bau-Server kein __pycache__ liegen
+# bleibt.
+python3 -B tests/deploy-watchdog-selftest.py
+
 echo "Phase 0 gruen."
 
 # ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────

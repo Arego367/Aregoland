@@ -19,3 +19,11 @@ tests/accounts/data/
 .next
 dev-dist
 secrets/
+
+# Python-Bytecode. Seit dem Deploy-Waechter (1161) importiert ein Skript ein
+# anderes (deploy-watchdog.py → report-failure.py), dabei legt Python neben der
+# Quelle ein __pycache__/ an. Das gehoert nicht ins Repo — und ein mitgelieferter
+# alter Stand waere schlimmer als nutzlos: Python nimmt den Cache, solange
+# Groesse und Sekunde der Quelle passen, und fuehrt dann alten Code aus.
+__pycache__/
+*.pyc

@@ -1,0 +1,167 @@
+name: Deploy-Wächter — liegt main wirklich auf dem Server?
+
+# Aufgabe 1161. Ein Deploy-Stillstand kann VOELLIG STILL sein:
+#   * Seit 1119a schweigt der rote Lauf eines ueberholten Commits — richtig, denn
+#     fuer die Spitze laeuft ein eigener Lauf. Stirbt DER stumm (ein Neustart
+#     nimmt den Job-Container mit), meldet niemand mehr; vorher hat der aeltere
+#     Lauf ihn vertreten.
+#   * Und eine sichtbare Meldung reicht auch nicht: Fehler #78 stand da und
+#     trotzdem lief der App-Server tagelang auf einem alten Commit.
+#   * Am 18.08.2026 wieder: ab 15:26 UTC scheiterte jeder Lauf, sechs Commits
+#     blieben liegen, gemerkt hat es niemand — bis der Tester in Aufgabe 1157
+#     zufaellig gegen die laufenden Server gemessen hat (~3 h 45 min spaeter).
+#
+# Dieser Waechter misst darum NICHT die Farbe eines Laufs, sondern was auf dem
+# App-Server wirklich liegt, und vergleicht es mit der Spitze von main. Das
+# Urteil steht in .forgejo/scripts/deploy-watchdog.py, die Messung in
+# deploy-watchdog-measure.sh (laeuft per ssh auf dem App-Server).
+#
+# Warum hier und nicht als Cron auf dem App-Server: ein Cron dort braeuchte einen
+# eigenen Forgejo-Schreib-Token auf der Maschine — ein neues Geheimnis von Hand,
+# das ein Server-Neuaufbau still verliert. Hier laeuft alles mit den Mitteln, die
+# die anderen fuenf Workflows schon benutzen (P2), und steht vollstaendig im Repo.
+# Preis dieser Wahl: faellt die Actions-Maschinerie SELBST dauerhaft aus, laeuft
+# auch der Waechter nicht. Die belegten Faelle (gestorbener Job, rotes Gate,
+# stehender Deploy) deckt er ab, denn der Runner kommt nach einem Neustart von
+# selbst wieder.
+
+on:
+  # Alle 30 Minuten. Zusammen mit der 2-Stunden-Schwelle im Skript liegt die
+  # Entdeckung damit bei 2:00–2:30 h — beim Vorfall vom 18.08. haette der
+  # Waechter um 17:39 UTC angeschlagen statt gar nicht.
+  schedule:
+    - cron: '9,39 * * * *'
+  workflow_dispatch:
+
+# Hoechstens ein Waechter-Lauf gleichzeitig: der Runner nimmt nur EINEN Job auf
+# einmal, und ein Stau (langer Android-Bau) darf keine Schlange aus Waechtern
+# hinterlassen, die nacheinander dasselbe melden.
+concurrency:
+  group: deploy-watchdog
+  cancel-in-progress: true
+
+jobs:
+  waechter:
+    runs-on: ubuntu-latest
+    # Harte Schranke: dieser Job belegt den einzigen Runner-Platz. Haengt er,
+    # haengt jeder Deploy dahinter — genau der Zustand, den er finden soll.
+    timeout-minutes: 10
+    steps:
+      # Anders als in den anderen Workflows ist der Checkout hier PFLICHT: die
+      # Skripte SIND der Job. Faellt er aus, scheitert der Lauf und der
+      # Fehler-Zweig unten macht daraus eine Meldung.
+      - name: Skripte holen
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
+          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
+          keyscan_ok=""
+          for i in 1 2 3 4 5; do
+            ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
+            if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
+            echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+          done
+          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+
+      # Nur lesen: Buendel-Commit aus dist-*/build-commit.txt und die Git-Kennung
+      # jeder Datei in den laufenden Signaling-Containern. Kein Lock, kein Fetch,
+      # keine Aenderung auf dem App-Server.
+      #
+      # Drei Versuche, weil ein einzelner Netz-Zucker sonst ein Ticket „Waechter
+      # blind" ausloest — die Meldung soll etwas heissen.
+      - name: Ausgelieferten Stand vom App-Server messen
+        run: |
+          set -o pipefail
+          ok=""
+          for versuch in 1 2 3; do
+            # Zweite Bedingung: mindestens EIN lesbarer Buendel-Commit. Der
+            # Ausliefer-Schritt schwenkt dist-<ziel>/ mit zwei Umbenennungen ein
+            # — faellt die Messung in dieses Fenster (<50 ms), gaebe es sonst
+            # ein "Waechter blind"-Ticket fuer einen voellig gesunden Deploy.
+            if timeout 240 ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+                 -o ConnectTimeout=20 -o BatchMode=yes \
+                 ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' \
+                 < .forgejo/scripts/deploy-watchdog-measure.sh > /tmp/geliefert.txt \
+               && grep -Eq '^frontend (app|dev) [0-9a-f]{40}$' /tmp/geliefert.txt; then
+              ok=1; break
+            fi
+            echo "[waechter] Messung Versuch $versuch fehlgeschlagen — neuer Versuch in 20s…"
+            sleep 20
+          done
+          [ -n "$ok" ] || { echo "[waechter] App-Server nach 3 Versuchen nicht messbar."; exit 1; }
+          echo "[waechter] gemessen:"
+          grep '^frontend' /tmp/geliefert.txt || true
+          echo "[waechter] $(grep -c '^signaling ' /tmp/geliefert.txt || true) Container-Dateien erfasst"
+
+      # Vergleichen und NUR bei echtem Rueckstand melden. Das Skript schreibt
+      # /tmp/issue.json ausschliesslich, wenn die Schwelle gerissen ist.
+      #
+      # REPORT_ONLY_NEW=1: solange ein Ticket gleichen Titels OFFEN ist, sagt der
+      # Waechter gar nichts — auch keinen Kommentar. Ein Kommentar wuerde vom
+      # KZ-Poller als neuer Schritt an den Developer gespiegelt, aus einem
+      # Zustand wuerden also alle 30 Minuten Aufgaben. Ein GESCHLOSSENES Ticket
+      # zaehlt weiter nicht: faellt es zurueck, geht ein neues auf.
+      - name: Vergleichen und melden
+        env:
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          REPORT_ONLY_NEW: '1'
+          WATCHDOG_HOURS: '2'
+        run: |
+          python3 -B .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt /tmp/issue.json
+          if [ -f /tmp/issue.json ]; then
+            python3 .forgejo/scripts/report-failure.py /tmp/issue.json
+          fi
+
+      # Der Waechter selbst ist ausgefallen (Checkout, SSH, API, Skript-Fehler).
+      # Das MUSS auffallen: ein blinder Waechter ist genauso still wie der
+      # Stillstand, den er finden soll.
+      #
+      # Bewusst OHNE den direkten curl-Rueckfall der anderen Workflows: der
+      # Waechter laeuft alle 30 Minuten: ein Rueckfall ohne Doppel-Sperre
+      # machte aus einem Dauerfehler 48 Tickets am Tag. Fehlt das Melde-Skript,
+      # ist eine verlorene Meldung das kleinere Uebel.
+      - name: Waechter-Ausfall melden
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          REPORT_ONLY_NEW: '1'
+        run: |
+          if [ -z "$FORGEJO_TOKEN" ]; then
+            echo "SUPPORT_BOT_TOKEN nicht gesetzt — Meldung nicht möglich."
+            exit 0
+          fi
+          python3 - > /tmp/issue.json <<'PYEOF'
+          import json, os
+          payload = {
+            "title": "[Deploy-Failure] Deploy-Wächter läuft nicht",
+            "body": (
+              f"**Forgejo-Run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n\n"
+              "Der Wächter aus Aufgabe 1161 konnte den ausgelieferten Stand nicht messen "
+              "(Checkout, SSH zum App-Server, Forgejo-API oder das Skript selbst).\n\n"
+              "Solange das so ist, merkt **niemand**, wenn der Stand von `main` nicht "
+              "ausgeliefert wird — genau dafür gibt es ihn. Der rote Step im Lauf oben "
+              "sagt, woran es lag.\n\n"
+              "Von Hand nachmessen geht so:\n"
+              "```\n"
+              "ssh aregoland 'cat /root/Aregoland/dist-app/build-commit.txt'\n"
+              "curl -s https://forgejo.aregoland.de/api/v1/repos/aregoland/aregoland/branches/main\n"
+              "```\n\n"
+              "_Solange dieses Ticket offen ist, meldet der Wächter nicht erneut._"
+            ),
+          }
+          print(json.dumps(payload))
+          PYEOF
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+            || echo "[waechter] Melde-Skript nicht verfügbar — keine Meldung (bewusst kein Rückfall auf direktes Posten)."

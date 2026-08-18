@@ -37,6 +37,12 @@ Aufruf:
              TIP_COMMIT     Ueberholt-Pruefung an (alle drei noetig, sonst
              TIP_WORKFLOW   bleibt es beim Verhalten oben)
 
+             REPORT_ONLY_NEW=1  optional: bei einem schon offenen Ticket
+                            gleichen Titels GAR NICHTS tun — auch keinen
+                            Kommentar. Fuer Melder, die von sich aus im Takt
+                            laufen (Deploy-Waechter, Aufgabe 1161), siehe
+                            only_new().
+
 Beendet sich IMMER mit 0, sobald das Skript laeuft — ein Melde-Problem darf den
 ohnehin schon roten Lauf nicht zusaetzlich verwirren. Nur wenn das Skript selbst
 fehlt (Checkout ausgefallen), kommt Python gar nicht erst hierher; der Workflow
@@ -105,6 +111,17 @@ def request(method, url, token, payload=None):
         if versuch < RETRIES:
             time.sleep(2 * versuch)
     return None, None
+
+
+def only_new():
+    """True, wenn dieser Melder bei einem schon offenen Ticket SCHWEIGEN soll.
+
+    Standard ist Nein: die Workflow-Melder haengen einen Kommentar an, weil
+    ihre Wiederholungen an echten Laeufen haengen und darum von selbst enden.
+    Ein Melder, der im Takt laeuft (Deploy-Waechter), setzt REPORT_ONLY_NEW=1 —
+    sonst schriebe er stuendlich in dasselbe Ticket.
+    """
+    return (os.environ.get("REPORT_ONLY_NEW") or "").strip() == "1"
 
 
 def offenes_issue_finden(api, token, titel):
@@ -297,6 +314,18 @@ def main():
         return
 
     nummer = offenes_issue_finden(api, token, titel)
+
+    if nummer is not None and only_new():
+        # Melder, die von sich aus im Takt laufen (Deploy-Waechter, Aufgabe
+        # 1161), duerfen an einem offenen Ticket NICHT stuendlich kommentieren:
+        # der KZ-Poller spiegelt jeden Kommentar als neuen Schritt an den
+        # Developer, aus einem Zustand wuerden also stuendlich Aufgaben. Fuer
+        # sie ist ein offenes Ticket das Signal „ist schon gemeldet" — Schweigen
+        # ist hier die Meldung. Die Rueckfall-Regel bleibt unberuehrt: ein
+        # GESCHLOSSENES Ticket zaehlt nicht, dann geht ein neues auf.
+        print("Issue #%s ist schon offen — dieser Melder wiederholt sich nicht "
+              "(REPORT_ONLY_NEW=1)." % nummer)
+        return
 
     if nummer is not None:
         kommentar = (
