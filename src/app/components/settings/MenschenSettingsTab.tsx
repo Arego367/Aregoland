@@ -5,7 +5,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED, areChildCallsBlocked } from "@/app/lib/child-lock";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
-import { localContactNickname } from "@/app/lib/app-helpers";
+import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
 import CollapsibleSection from "../CollapsibleSection";
 import {
@@ -756,9 +756,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                         icon={<Ban size={16} aria-hidden="true" />}
                         iconTone="danger"
                         // 732 (Forgejo #70): eigener lokaler Spitzname vor dem
-                        // gespeicherten Kontakt-Namen.
-                        title={localContactNickname(id) || contact?.displayName || id}
-                        subtitle={id}
+                        // gespeicherten Kontakt-Namen. 1187: als letzte Stufe
+                        // stand hier die rohe Geräte-Kennung als Name eines
+                        // Menschen — jetzt die Kaskade bis AL-ID/Platzhalter.
+                        title={resolvePeerLabel(id, contact?.displayName)}
+                        // 1101a: sichtbar ist allein die AL-ID; kennt sie hier
+                        // niemand (gesperrter Fremder), entfällt die Zeile.
+                        subtitle={resolveContactAlId(id) ?? undefined}
                         actionLabel={t('settings.unblock')}
                         onAction={() => handleUnblock(id)}
                       />

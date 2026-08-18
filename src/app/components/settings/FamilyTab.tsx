@@ -7,7 +7,7 @@ import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSignin
 import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk } from "@/app/auth/fsk";
-import { signData } from "@/app/auth/crypto";
+import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { linkToGuardian } from "@/app/lib/fsk-actions";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
@@ -77,7 +77,7 @@ import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children"
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
 import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
-import { resolveContactAlId, resolveSenderDisplayName } from "@/app/lib/app-helpers";
+import { resolveContactAlId, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import {
   START_SCREENS,
@@ -127,8 +127,14 @@ function resolveVerwalterName(
   const trim = (s?: string) => s?.trim() ?? '';
   const sharedName = trim(shared?.displayName) || [shared?.firstName, shared?.lastName].map(trim).filter(Boolean).join(' ');
   const serverName = server ? (trim([server.firstName, server.lastName].filter(Boolean).join(' ')) || trim(server.displayName)) : '';
-  const contactName = contact && trim(contact.displayName) !== vid ? trim(contact.displayName) : '';
-  return sharedName || serverName || contactName || trim(server?.al_id) || trim(contact?.alId) || vid;
+  // 1187: `!== vid` reichte nicht — der gespeicherte Name kann eine ANDERE
+  // Geräte-Kennung tragen (Konto ohne Namen auf der Gegenseite). Und die
+  // Kaskade endete auf der rohen Kennung selbst; jetzt übernimmt die
+  // zentrale Auflösung den Rest (AL-ID, sonst „Unbekannt").
+  const stored = trim(contact?.displayName);
+  const contactName = stored && stored !== vid && !isDeviceId(stored) ? stored : '';
+  return sharedName || serverName || contactName || trim(server?.al_id)
+    || trim(contact?.alId) || resolvePeerLabel(vid);
 }
 
 // Übersetzung der Oberflächen-Texte. Diese Datei bekommt `t` als Prop; die
@@ -405,7 +411,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   const childIdToName = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of linkedChildren) {
-      const display = [c.firstName, c.lastName].filter(Boolean).join(" ") || c.displayName || c.al_id || t("menschen.unknownLabel");
+      // 1187: `displayName` aus dem linked_children-Zwischenspeicher kann die
+      // Geräte-Kennung des Kindes sein — dann weiterreichen an AL-ID.
+      const stored = c.displayName && !isDeviceId(c.displayName) ? c.displayName : "";
+      const display = [c.firstName, c.lastName].filter(Boolean).join(" ") || stored || c.al_id || t("menschen.unknownLabel");
       map.set(c.child_id, display);
     }
     return map;
@@ -782,7 +791,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // ── Child Detail View ──
   const activeChild = selectedChild ? linkedChildren.find(c => c.child_id === selectedChild) : null;
   if (activeChild) {
-    const childDisplayName = [activeChild.firstName, activeChild.lastName].filter(Boolean).join(' ') || activeChild.displayName || activeChild.al_id || t("menschen.unknownLabel");
+    // 1187: wie in `childIdToName` — eine Geräte-Kennung ist kein Name.
+    const activeStored = activeChild.displayName && !isDeviceId(activeChild.displayName) ? activeChild.displayName : '';
+    const childDisplayName = [activeChild.firstName, activeChild.lastName].filter(Boolean).join(' ') || activeStored || activeChild.al_id || t("menschen.unknownLabel");
     const childInitial = (activeChild.firstName?.[0] || activeChild.al_id?.[0] || '?').toUpperCase();
     // 503c: Alle Geräte DIESES Kindes (gleiche group_id). Mehrere Geräte desselben
     // Kind-Menschen erscheinen als EINE Karte; hier liegt die Geräte-Liste fürs
@@ -2586,8 +2597,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     }
                     return [...groups.entries()].map(([gid, devices]) => {
                       const rep = devices.find(d => d.child_id === gid) ?? devices[0];
-                      const name = [rep.firstName, rep.lastName].filter(Boolean).join(' ') || rep.displayName || rep.al_id || rep.child_id;
-                      const initial = (rep.firstName?.[0] || rep.child_id[0] || '?').toUpperCase();
+                      // 1187: die Kaskade endete auf der rohen Kind-Kennung, und
+                      // `displayName` kann selbst eine sein. Ende ist jetzt der
+                      // Platzhalter; das Initial kommt vom angezeigten Namen
+                      // statt vom ersten Zeichen der Kennung.
+                      const repStored = rep.displayName && !isDeviceId(rep.displayName) ? rep.displayName : '';
+                      const name = [rep.firstName, rep.lastName].filter(Boolean).join(' ') || repStored || rep.al_id || t("menschen.unknownLabel");
+                      const initial = (rep.firstName?.[0] || name[0] || '?').toUpperCase();
                       const fsk = Math.max(...devices.map(d => d.fsk_stufe ?? 0));
                       return (
                         <button key={gid} onClick={() => setSelectedChild(rep.child_id)} className="w-full p-4 border-b border-line last:border-0 flex items-center justify-between hover:bg-surface-2 transition-colors text-start">

@@ -2,6 +2,7 @@
 
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { loadIdentity } from "@/app/auth/identity";
+import { isDeviceId } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { removeContactRoster, deleteContactDeviceRosters } from "@/app/lib/contact-device-rosters";
@@ -53,9 +54,67 @@ export interface StoredContact {
 const CONTACTS_KEY = 'aregoland_contacts';
 const NONCES_KEY = 'aregoland_used_nonces';
 
+/**
+ * 1187 (Forgejo #110): Der Anzeigename eines Kontakts ist NIE eine Geräte-
+ * Kennung. Sie ist eine interne Routing-Adresse und steht nirgends in der
+ * Oberfläche (1101a); die sichtbare Kennung eines Menschen ist die AL-ID.
+ *
+ * Der Wert kommt von außen — jeder Anlege-Weg (Kurzcode, QR, Kontakt-Link,
+ * Sym-Pairing, contact_reverse, Familien-Sync, Verwalter-Freigabe, Anwesenheit,
+ * Geräte-Abgleich) übernimmt `displayName` roh aus dem Paket der Gegenseite. Ein
+ * Konto ohne gesetzten Namen trug vor 961 seine eigene Geräte-ID in genau diesem
+ * Feld und schickte sie so mit; eine Gegenseite auf altem Stand tut das bis
+ * heute. Statt jeden dieser Wege einzeln zu prüfen, wird die Kennung an der EINEN
+ * Stelle abgeräumt, durch die alle laufen.
+ *
+ * Ergebnis ist der leere Name — NICHT die AL-ID: die liegt in ihrem eigenen Feld
+ * (`alId`) und wird von der Anzeige-Kaskade als Notlösung ohnehin gezogen. Stünde
+ * sie im Namensfeld, schlüge sie später einen echten Namen aus dem geteilten
+ * Profil.
+ */
+function displayableContactName(deviceId: string, displayName: string | undefined): string {
+  const name = displayName?.trim() ?? '';
+  if (!name || name === deviceId || isDeviceId(name)) return '';
+  return name;
+}
+
+/** Wie {@link displayableContactName}, aber auf dem ganzen Kontakt. */
+function withDisplayableName(contact: StoredContact): StoredContact {
+  const name = displayableContactName(contact.deviceId, contact.displayName);
+  return name === contact.displayName ? contact : { ...contact, displayName: name };
+}
+
+/**
+ * 1187 (S15): Bestandskontakte, die die Kennung schon als Namen gespeichert
+ * haben, beim ersten Lesen einmalig heilen. Ohne das würde nur ein NEU
+ * angelegter Kontakt vom Fix profitieren und die vorhandene Liste zeigte die
+ * Kennung weiter — genau der gemeldete Fall.
+ *
+ * Bewusst ohne `persistContacts`: kein Änderungs-Ereignis (das Ergebnis dieses
+ * Aufrufs ist bereits geheilt, ein Ereignis mitten im Rendern würde nur Schleifen
+ * anstoßen) und kein Geräte-Abgleich-Broadcast — jedes eigene Gerät heilt seinen
+ * eigenen Speicher über denselben Weg, und ein Broadcast müsste am `addedAt`
+ * drehen, an dem die Konflikt-Auflösung hängt. Nach dem einen Schreibvorgang
+ * greift die Bedingung nie wieder.
+ */
+function healDeviceIdNames(all: StoredContact[]): StoredContact[] {
+  let changed = false;
+  const healed = all.map((c) => {
+    const name = displayableContactName(c.deviceId, c.displayName);
+    if (name === c.displayName) return c;
+    changed = true;
+    return { ...c, displayName: name };
+  });
+  if (changed) {
+    try { localStorage.setItem(CONTACTS_KEY, JSON.stringify(healed)); } catch { /* Speicher voll — Anzeige stimmt trotzdem */ }
+  }
+  return healed;
+}
+
 export function loadContacts(): StoredContact[] {
   try {
-    const all: StoredContact[] = JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? '[]');
+    const raw: StoredContact[] = JSON.parse(localStorage.getItem(CONTACTS_KEY) ?? '[]');
+    const all = healDeviceIdNames(Array.isArray(raw) ? raw : []);
     // 428 (Forgejo #21): Bestands-Selbsteinträge defensiv ausblenden — so
     // verschwindet ein bereits gespeicherter eigener Kontakt sofort, ohne
     // Migration. Neuanlage verhindert der Guard in internalSaveContact.
@@ -78,11 +137,17 @@ function notifyContactsChanged(): void {
 function nowIso(): string { return new Date().toISOString(); }
 
 export function saveContact(contact: StoredContact): void {
-  internalSaveContact(contact);
-  syncUpsert(POT_CONTACT, contact);
+  // 1187: gereinigt speichern UND gereinigt abgleichen — sonst trüge das eigene
+  // Zweitgerät die Kennung als Namen weiter.
+  const clean = withDisplayableName(contact);
+  internalSaveContact(clean);
+  syncUpsert(POT_CONTACT, clean);
 }
 
-function internalSaveContact(contact: StoredContact): boolean {
+function internalSaveContact(incoming: StoredContact): boolean {
+  // 1187: EINE Stelle für alle Wege — auch der Geräte-Abgleich läuft hier durch
+  // (`applyUpsert` weiter unten), nicht nur die App-seitigen Anlege-Pfade.
+  const contact = withDisplayableName(incoming);
   // 428 (Forgejo #21): Niemals sich selbst als Kontakt speichern. Zentraler
   // Guard für alle Pfade (QR/Kurzcode-Scan des eigenen Codes, reflektiertes
   // Sym-Pairing, Anfrage von sich selbst, Device-Sync-Echo). Eine eigene ID
@@ -180,11 +245,14 @@ export function deleteContacts(): void {
  * Empfangskanal nach, ein Re-Broadcast würde nur Schleifen erzeugen.
  */
 export function updateContactDisplayName(deviceId: string, displayName: string): boolean {
-  if (!deviceId || !displayName) return false;
+  // 1187: Auch der Nachtrage-Weg nimmt keine Kennung als Namen an — ein leerer
+  // Name wäre hier kein Nachtrag, sondern ein Löschen des vorhandenen.
+  const name = displayableContactName(deviceId, displayName);
+  if (!deviceId || !name) return false;
   const all = loadContacts();
   const idx = all.findIndex((c) => c.deviceId === deviceId);
-  if (idx < 0 || all[idx].displayName === displayName) return false;
-  all[idx] = { ...all[idx], displayName };
+  if (idx < 0 || all[idx].displayName === name) return false;
+  all[idx] = { ...all[idx], displayName: name };
   persistContacts(all);
   return true;
 }

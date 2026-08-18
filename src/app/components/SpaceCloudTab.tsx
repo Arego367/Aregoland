@@ -94,6 +94,7 @@ import { CAP_MANAGE, DEFAULT_TTL_DAYS } from '@/app/lib/space-cloud-delegation';
 import { loadUsableDelegation } from '@/app/lib/space-cloud-delegation-cache';
 import { distributeDelegation, requestSpaceCloudDelegation, DELEGATIONS_CHANGED_EVENT } from '@/app/lib/space-cloud-delegation-sync';
 import { loadIdentity } from '@/app/auth/identity';
+import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   loadFolderSharePolicy, saveFolderSharePolicy, clearFolderSharePolicy,
   type FolderSharePolicy,
@@ -1199,8 +1200,10 @@ export default function SpaceCloudTab({
       }
       // Rückmeldung: zugestellt + (ggf.) wer noch nicht erreichbar war.
       if (result.skippedNoKey.length > 0) {
+        // 1187: der Roster-Name kann leer sein oder die Geräte-Kennung
+        // tragen — dieser Text geht an den Menschen. Kaskade bis AL-ID.
         const names = result.skippedNoKey
-          .map((id) => spaceMembers.find((m) => m.deviceId === id)?.displayName || id)
+          .map((id) => resolvePeerLabel(id, spaceMembers.find((m) => m.deviceId === id)?.displayName))
           .join(', ');
         setShareNotice(t('spaceCloud.share.savedWithSkipped', {
           count: result.delivered.length,
@@ -1277,8 +1280,10 @@ export default function SpaceCloudTab({
       });
       renewRef.current = spaceId; // frisch verteilt → diese Sitzung nicht erneut
       if (result.skippedNoKey.length > 0) {
+        // 1187: der Roster-Name kann leer sein oder die Geräte-Kennung
+        // tragen — dieser Text geht an den Menschen. Kaskade bis AL-ID.
         const names = result.skippedNoKey
-          .map((id) => spaceMembers.find((m) => m.deviceId === id)?.displayName || id)
+          .map((id) => resolvePeerLabel(id, spaceMembers.find((m) => m.deviceId === id)?.displayName))
           .join(', ');
         setDelegationNotice(t('spaceCloud.delegation.savedWithSkipped', {
           count: result.delivered.length, names,

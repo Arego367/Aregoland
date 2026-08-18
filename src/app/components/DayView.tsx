@@ -109,7 +109,7 @@ import {
 import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
-import { localContactNickname, resolveMemberName, resolveShareableSenderName } from "@/app/lib/app-helpers";
+import { resolveMemberName, resolvePeerName, resolvePeerLabel, ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
@@ -364,7 +364,10 @@ export default function DayView({
   // Identitäts-Daten (für Mitglieder-Synchronisation, 1108d).
   const identity = useMemo(() => loadIdentity(), []);
   const myDeviceId = identity?.deviceId ?? "";
-  const myName = identity?.displayName ?? "";
+  // 1187: der eigene Name für alles, was mitreist — sonst die AL-ID. Der rohe
+  // Blob-Wert ist bei einem Konto ohne Namen leer (961), und leer stünde beim
+  // Empfänger als namenlose Zeile.
+  const myName = ownKnownDisplayName() ?? "";
 
   // Kontakt-Picker für Mitglieder-Auswahl (1108d).
   //
@@ -375,10 +378,13 @@ export default function DayView({
   // Picker, dort gewinnt der Spitzname.
   const contactPicker: ContactPickerEntry[] = useMemo(() => {
     void contactsVersion;
+    // 1187: beide Namen laufen durch die Auflösung — der gespeicherte
+    // Kontakt-Name kann leer sein (Konto ohne Namen auf der Gegenseite) und trug
+    // früher die rohe Kennung. Ende der Kaskade: AL-ID, sonst Platzhalter.
     return loadContacts().map((c) => ({
       deviceId: c.deviceId,
-      displayName: c.displayName,
-      label: localContactNickname(c.deviceId) || c.displayName,
+      displayName: resolvePeerName(c.deviceId, c.displayName),
+      label: resolvePeerLabel(c.deviceId, c.displayName),
     }));
   }, [contactsVersion]);
 
@@ -520,8 +526,11 @@ export default function DayView({
         const prev = existingMap.get(id);
         const contact = contactPicker.find((c) => c.deviceId === id);
         out.push(prev ?? {
+          // 1187: nie der Anfang einer Geräte-Kennung als Name — diese Zeile
+          // reist mit der Aufgabe an alle Mitglieder. `||` statt `??`, damit
+          // auch ein leerer Kontakt-Name auf die Auflösung fällt.
           deviceId: id,
-          name: contact?.displayName ?? id.slice(0, 8),
+          name: contact?.displayName || resolvePeerName(id),
           status: 'open',
           updatedAt: stamp,
         });
@@ -934,12 +943,14 @@ export default function DayView({
       for (const memberId of memberIds) {
         if (memberId === myDeviceId) continue;
         const c = contactPicker.find((cp) => cp.deviceId === memberId);
-        // 1101a: `resolveShareableSenderName` statt des Geräte-ID-Anfangs. Diese
-        // Zeile reist mit der Einladung an alle Listen-Mitglieder — der Anfang
-        // einer Geräte-ID stand dort sonst dauerhaft als „Name" (und damit in
-        // jeder Anzeige). Die Kaskade endet bei AL-ID bzw. Platzhalter, und
-        // „shareable" hält meinen rein lokalen Spitznamen aus dem Versand raus.
-        members.push({ deviceId: memberId, name: c?.displayName ?? resolveShareableSenderName(memberId), role: 'editor' });
+        // 1101a: Auflösung statt des Geräte-ID-Anfangs. Diese Zeile reist mit
+        // der Einladung an alle Listen-Mitglieder — der Anfang einer Geräte-ID
+        // stand dort sonst dauerhaft als „Name" (und damit in jeder Anzeige).
+        // Die Kaskade endet bei AL-ID bzw. Platzhalter, und `resolvePeerName`
+        // hält meinen rein lokalen Spitznamen aus dem Versand raus.
+        // 1187: `||` statt `??` — ein Kontakt ohne Namen liefert den leeren
+        // String, den `??` durchgelassen hätte.
+        members.push({ deviceId: memberId, name: c?.displayName || resolvePeerName(memberId), role: 'editor' });
       }
       const updatedList = setListMembers(id, members);
       const listMsg: TaskListInviteMessage = {
@@ -2389,7 +2400,9 @@ function ContainerBubble({
       const inviterId = list.invitedBy;
       const fromContacts = contacts?.find((c) => c.deviceId === inviterId)?.displayName;
       const fromMembers = list.invitedMembers?.find((m) => m.deviceId === inviterId)?.name;
-      collect(inviterId, fromContacts ?? fromMembers ?? inviterId.slice(0, 8));
+      // 1187: statt des Kennungs-Anfangs die volle Auflösung (AL-ID, sonst
+      // Platzhalter). `||` statt `??` — beide Quellen können leer sein.
+      collect(inviterId, fromContacts || fromMembers || resolvePeerLabel(inviterId));
     }
     return out;
   }, [kind, list, myDeviceId, contacts]);

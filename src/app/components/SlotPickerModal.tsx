@@ -25,6 +25,7 @@ import { X, Check, XCircle, Calendar, Clock, AlertCircle, ArrowRight } from "luc
 import Button from "./Button";
 import TextField from "./TextField";
 import { loadIdentity } from "@/app/auth/identity";
+import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { blockTypeAvailability } from "@/app/lib/block-dnd";
 import { resolveBlockOnDate } from "@/app/lib/block-substitute";
 import { loadCalendarPriorities } from "@/app/lib/slot-requests";
@@ -237,7 +238,8 @@ export default function SlotPickerModal({
       _t: "slot_response",
       requestId,
       responderDeviceId: myIdentity.deviceId,
-      responderName: myIdentity.displayName,
+      // 1187: eigener Name, sonst AL-ID — nie die rohe Kennung, nie leer.
+      responderName: ownKnownDisplayName() ?? "",
       kind,
       chosenSlot,
       counterSlot,

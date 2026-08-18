@@ -7,7 +7,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import type { UserIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
-import { resolveSenderDisplayName, resolveShareableSenderName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveShareableSenderName, resolvePeerName, ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { createGroup, type GroupMember } from "@/app/lib/menschen-group-members";
 import { savePersistedChat } from "@/app/lib/chats";
 import SettingRow from "./SettingRow";
@@ -100,12 +100,15 @@ export default function NewGroupModal({
     const memberContacts = contacts.filter((c) => picked.has(c.deviceId));
     const owner: GroupMember = {
       deviceId: identity.deviceId,
-      displayName: identity.displayName,
+      // 1187: eigener Name, sonst AL-ID — der rohe Blob-Wert ist bei einem
+      // Konto ohne Namen leer (961) und stand bei den anderen als leere Zeile.
+      displayName: ownKnownDisplayName() ?? "",
       role: "owner",
     };
     const members: GroupMember[] = memberContacts.map((c) => ({
       deviceId: c.deviceId,
-      displayName: c.displayName,
+      // 1187: gespeichert und verschickt — nie die Geräte-Kennung, nie leer.
+      displayName: resolvePeerName(c.deviceId, c.displayName),
       role: "member",
     }));
     const meta = createGroup({ name: trimmedName, owner, members });

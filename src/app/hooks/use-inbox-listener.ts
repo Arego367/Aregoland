@@ -6,7 +6,7 @@ import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth
 import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
-import { signData } from "@/app/auth/crypto";
+import { signData, isDeviceId } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
@@ -534,11 +534,22 @@ export function useInboxListener(args: InboxListenerArgs) {
               const familyKey = serverKeyOk
                 ? fc.publicKeyJwk
                 : getLearnedIdentityKey(fc.deviceId);
-              // 417k: Anzeige-Name → echter Name, sonst öffentliche AL-ID, erst
-              // zuletzt die interne Geräte-ID. So sieht das Kind seinen Verwalter
-              // als „AL-…" statt als langer Hex-Geräte-ID, bis der echte Name über
-              // den profile_share-Kanal nachgereicht wird.
-              const familyName = fc.displayName || fc.al_id || fc.deviceId;
+              // 417k: Anzeige-Name → echter Name, sonst öffentliche AL-ID. So
+              // sieht das Kind seinen Verwalter als „AL-…", bis der echte Name
+              // über den profile_share-Kanal nachgereicht wird.
+              //
+              // 1187: die Geräte-Kennung ist kein dritter Rückfall mehr — und die
+              // Reihenfolge kippte: ist `fc.displayName` SELBST die Kennung (Konto
+              // ohne Namen vor 961), gewann sie gegen ein danebenstehendes
+              // `fc.al_id`. Ist nichts bekannt, bleibt der Name LEER statt einen
+              // Platzhalter-Text festzuschreiben (der schlüge später einen echten
+              // Namen aus dem geteilten Profil); die Anzeige-Kaskade setzt dann
+              // beim Rendern AL-ID bzw. „Unbekannt" ein. Der Wert landet nicht nur
+              // im Kontakt (den reinigt `saveContact` ohnehin), sondern auch roh
+              // im Chat-Eintrag — die eine Stelle deckt beides ab.
+              const familyName = fc.displayName && !isDeviceId(fc.displayName)
+                ? fc.displayName
+                : (fc.al_id ?? '');
               const existing = existingContacts.find(c => c.deviceId === fc.deviceId);
               if (!existing && familyKey) {
                 saveContact({
@@ -562,7 +573,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 }
                 manager.ensureFreshConnection(rid);
                 changed = true;
-              } else if (existing && (!existing.displayName?.trim() || existing.displayName === fc.deviceId) && familyName !== fc.deviceId) {
+              } else if (existing && (!existing.displayName?.trim() || existing.displayName === fc.deviceId) && !!familyName) {
                 // 417k: Bestands-Kontakt nachbessern. Ein zuvor (z.B. über
                 // contact_reverse beim Verknüpfen) ohne Namen bzw. mit der rohen
                 // Geräte-ID als Name angelegter Verwalter wird auf Name bzw. AL-ID

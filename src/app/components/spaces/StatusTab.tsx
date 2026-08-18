@@ -10,7 +10,7 @@ import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";
 import SelectField from "@/app/components/SelectField";
 import { getAbsencesBySpace, subscribeAbsenceChanged } from "@/app/lib/member-absence";
-import { resolveMemberName } from "@/app/lib/app-helpers";
+import { resolveMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 
 type StatusFilter = "all" | AbsenceStatusType;
@@ -192,7 +192,9 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
                     )}
                     {reporter && (
                       <div className="text-[10px] text-fg-muted mt-1">
-                        {t('spaces.absenceReportedBy')}: {reporter.displayName}
+                        {/* 1187: wie die Namenszeile oben — der Roster-Name kann
+                            leer sein oder die Geräte-Kennung tragen. */}
+                        {t('spaces.absenceReportedBy')}: {resolvePeerLabel(reporter.deviceId, reporter.displayName)}
                       </div>
                     )}
                   </div>

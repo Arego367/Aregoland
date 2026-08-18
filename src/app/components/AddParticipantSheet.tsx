@@ -15,7 +15,7 @@ import { useTranslation } from "@/i18n/react";
 import { BottomSheet, DialogTitle } from '@/app/components/ui/AppDialog';
 import { SCREEN_EDGE } from './AppHeader';
 import { loadContacts, type StoredContact } from '@/app/auth/contacts';
-import { localContactNickname } from '@/app/lib/app-helpers';
+import { resolvePeerLabel } from '@/app/lib/app-helpers';
 import TextField from './TextField';
 
 interface AddParticipantSheetProps {
@@ -45,7 +45,11 @@ export default function AddParticipantSheet({
     const excluded = new Set(excludeIds);
     return all
       .filter(c => !excluded.has(c.deviceId))
-      .map(c => ({ contact: c, name: localContactNickname(c.deviceId) || c.displayName }));
+      // 1187: der gespeicherte Kontakt-Name war der letzte Rückfall — war er
+      // leer oder trug er die Geräte-Kennung, stand genau das hier als Name.
+      // `resolvePeerLabel` hält den Spitznamen vorn und endet bei AL-ID bzw.
+      // Platzhalter; `onSelect` bekommt weiter den UNVERÄNDERTEN Kontakt.
+      .map(c => ({ contact: c, name: resolvePeerLabel(c.deviceId, c.displayName) }));
   }, [excludeIds, open]); // reload when sheet opens
 
   const filtered = useMemo(() => {

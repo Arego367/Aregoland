@@ -14,6 +14,7 @@
 
 import { useState, useMemo, type FC } from "react";
 import { useTranslation } from "@/i18n/react";
+import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import { AnimatePresence, motion } from "@/app/components/ui/motion";
 import { X, Trash2, UserPlus, Lock, Users } from "lucide-react";
 import { BottomSheet, DialogTitle, type Layer } from "@/app/components/ui/AppDialog";
@@ -188,7 +189,10 @@ const TaskListEditorModal: FC<Props> = ({
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {memberIds.map((id) => {
                   const c = availableContacts.find((ct) => ct.deviceId === id);
-                  const name = c?.label ?? memberMap.get(id)?.name ?? c?.displayName ?? id.slice(0, 8);
+                  // 1187: `||` statt `??` (leerer Name eines Kontakts ohne
+                  // gesetzten Namen) und am Ende die Auflösung statt des
+                  // Geräte-Kennungs-Anfangs.
+                  const name = c?.label || memberMap.get(id)?.name || c?.displayName || resolvePeerLabel(id);
                   // Schildchen (0.1.39): der Baustein macht das Schildchen mit
                   // Entfernen-Kreuz 44 px hoch — von Hand war das Kreuz 12 px
                   // und trug als Namen nur „Schließen", ohne zu sagen WEN es

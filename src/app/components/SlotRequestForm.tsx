@@ -15,7 +15,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import Toggle from "./Toggle";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
-import { localContactNickname } from "@/app/lib/app-helpers";
+import { resolvePeerLabel, ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { loadIdentity } from "@/app/auth/identity";
 import { addSlotOutboxEntry } from "@/app/lib/slot-requests";
 import type { SlotCandidate, SlotRequestMessage } from "@/app/lib/p2p-manager";
@@ -71,11 +71,17 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
   // Empfänger. Der Spitzname bleibt dabei lokal: er landet nur im Outbox-Eintrag
   // (`aregoland_calendar_slot_outbox`, rein lokal, nicht gerätesynchron); die
   // gesendete Anfrage trägt nur `requesterName` (meinen eigenen Namen).
-  const contactName = (c: StoredContact) => localContactNickname(c.deviceId) || c.displayName;
+  //
+  // 1187 (Forgejo #110): Der gespeicherte Kontakt-Name war der EINZIGE Rückfall —
+  // trug er die Kennung (Konto ohne Namen auf der Gegenseite), stand sie hier als
+  // Name des Menschen. Jetzt die volle Kaskade bis zur AL-ID und „Unbekannt".
+  const contactName = (c: StoredContact) => resolvePeerLabel(c.deviceId, c.displayName);
 
+  // Gesucht wird über den angezeigten Namen und die AL-ID — die Geräte-Kennung
+  // ist nirgends sichtbar (1101a), also kann sie auch niemand eintippen.
   const filteredContacts = peopleContacts.filter((c) =>
     contactName(c).toLowerCase().includes(filter.toLowerCase()) ||
-    (c.deviceId ?? "").toLowerCase().includes(filter.toLowerCase()),
+    (c.alId ?? "").toLowerCase().includes(filter.toLowerCase()),
   );
 
   const addCandidate = () => {
@@ -113,7 +119,9 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
       _t: "slot_request",
       requestId,
       requesterDeviceId: myIdentity.deviceId,
-      requesterName: myIdentity.displayName,
+      // 1187: nie die rohe Kennung und nie leer auf die Leitung — der eigene
+      // Name, sonst die AL-ID (`ownKnownDisplayName`).
+      requesterName: ownKnownDisplayName() ?? "",
       candidates: slotCandidates,
       note: note.trim() || undefined,
       allowCounter,

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
+import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { sendWakeup, type WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { addMomentPending, type Moment } from '@/app/lib/moments';
 import { addPocketMoneyPending, type PocketMoneyConfig, type PocketMoneyEntry, type PocketMoneyRequest } from '@/app/lib/pocket-money';
@@ -101,7 +102,10 @@ export function useCalendarSyncOutbox(opts: {
   useEffect(() => {
     if (!identity) return;
     const myDeviceId = identity.deviceId;
-    const myName = identity.displayName;
+    // 1187: der Name, der mit Einladungen, Zu-/Absagen und Familien-Paketen
+    // rausgeht — eigener Name, sonst AL-ID. Der rohe Blob-Wert ist bei einem
+    // Konto ohne Namen leer (961) und stünde beim Empfänger als leere Zeile.
+    const myName = ownKnownDisplayName() ?? "";
     const signingKey = getSigningKey(identity);
 
     // 746 (B2): Empfänger einer nicht-live-zugestellten Alltag-Freigabe wecken —

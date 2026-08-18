@@ -390,7 +390,16 @@ export interface RestoreGroupSummary {
  * mit): angezeigt wird das Maximum je Topf, also die realistische Obergrenze
  * statt einer aufaddierten Fantasie-Zahl.
  */
-export function summarizeOffers(offers: RestoreOffer[]): RestoreGroupSummary[] {
+export function summarizeOffers(
+  offers: RestoreOffer[],
+  /**
+   * 1187: Beschriftung für ein Gerät ohne gesetzten Namen. Vorher stand dort der
+   * Anfang seiner Geräte-Kennung — die ist eine interne Adresse und steht
+   * nirgends in der Oberfläche (1101a). Diese Datei kommt bewusst ohne Importe
+   * aus, darum reicht die Abfrage den übersetzten Text herein.
+   */
+  unnamedDeviceLabel = "",
+): RestoreGroupSummary[] {
   const perGroup = new Map<string, RestoreGroupSummary>();
   const maxPerPot = new Map<string, { n: number; bytes: number }>();
   for (const offer of offers) {
@@ -408,7 +417,8 @@ export function summarizeOffers(offers: RestoreOffer[]): RestoreGroupSummary[] {
     perGroup.set(id, entry);
   }
   for (const offer of offers) {
-    const name = offer.deviceName || offer.deviceId.slice(0, 8);
+    const name = offer.deviceName?.trim() || unnamedDeviceLabel;
+    if (!name) continue;
     for (const [pot, stat] of Object.entries(offer.pots)) {
       if (!stat || !stat.n) continue;
       const entry = perGroup.get(groupForPot(pot));

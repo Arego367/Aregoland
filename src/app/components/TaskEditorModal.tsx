@@ -20,6 +20,7 @@ import { useState, useMemo, useId } from "react";
 import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useTranslation } from "@/i18n/react";
+import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   X,
   Trash2,
@@ -1167,7 +1168,10 @@ export default function TaskEditorModal({
                       key={id}
                       className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-accent-soft text-accent text-xs font-medium"
                     >
-                      {dot}{c?.label ?? c?.displayName ?? id.slice(0, 8)}
+                      {/* 1187: `||` statt `??` (ein Kontakt ohne Namen liefert
+                          den leeren String) und am Ende die Auflösung statt des
+                          Geräte-Kennungs-Anfangs. */}
+                      {dot}{c?.label || c?.displayName || resolvePeerLabel(id)}
                       {!readOnly && (
                         <button
                           type="button"

@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
+import i18nInstance from "@/i18n/i18n";
 import {
   CalendarDays,
   CheckSquare,
@@ -66,10 +67,22 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * 1187: Beschriftung eines Geräts, das keinen Namen gesetzt hat. Bewusst außerhalb
+ * der Komponente (der Merker im Ereignis-Höhrer bräuchte den Übersetzer sonst in
+ * seiner Abhängigkeits-Liste). Vorher stand dort der Anfang der Geräte-Kennung.
+ */
+function unnamedDeviceLabel(): string {
+  return i18nInstance.t("settings.deviceFallbackUnknown");
+}
+
 export default function RestoreChoiceDialog(): JSX.Element | null {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(() => isRestoreQuestionOpen());
-  const [summaries, setSummaries] = useState<RestoreGroupSummary[]>(() => summarizeOffers(listRestoreOffers()));
+  const [summaries, setSummaries] = useState<RestoreGroupSummary[]>(
+    // 1187: Gerät ohne Namen bekommt „Gerät" — nie den Anfang seiner Kennung.
+    () => summarizeOffers(listRestoreOffers(), unnamedDeviceLabel()),
+  );
   const [deviceCount, setDeviceCount] = useState(() => listRestoreOffers().length);
   // Vorbelegung: alles an. Wer nichts anfasst, bekommt den bisherigen Stand —
   // die Frage soll etwas WEGLASSEN können, nicht heimlich etwas vorenthalten.
@@ -86,7 +99,7 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
       if (!isRestoreQuestionOpen()) setOpen(false);
       const offers = listRestoreOffers();
       setDeviceCount(offers.length);
-      setSummaries(summarizeOffers(offers));
+      setSummaries(summarizeOffers(offers, unnamedDeviceLabel()));
     };
     window.addEventListener(RESTORE_CHANGED_EVENT, refresh);
     // Der Abgleich läuft in einem anderen Tab/Fenster genauso — dessen

@@ -59,8 +59,7 @@ import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "
 import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { loadContactNotes } from "@/app/lib/contact-notes";
-import { localContactNickname, resolveShareableSenderName } from "@/app/lib/app-helpers";
-import { isDeviceId } from "@/app/auth/crypto";
+import { resolvePeerName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadIdentity, isChildAccount, getVerwalter } from "@/app/auth/identity";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { loadSubscriptions, loadSubscribedEvents, subscribeSubscriptionsChanged, fetchSubscriptionFeed, type CalendarSubscription, type SubscribedEvent } from "@/app/lib/calendar-subscriptions";
@@ -153,8 +152,9 @@ const STORAGE_KEY = "aregoland_calendar_events";
  * Aufgaben-Zuweisungen und die Suche — nie die rohe Geräte-ID. Ein bereits
  * gespeicherter echter Name (`snapshot`) gewinnt; ist er selbst eine Geräte-ID
  * (namenloses Konto / Alt-Kontakt vor der Namensfreigabe), greift die zentrale
- * Auflösung {@link resolveShareableSenderName} (Kontakt → geteiltes Profil →
- * Spitzname → AL-ID → „Unbekannt"), die die ID nie durchreicht.
+ * Auflösung {@link resolvePeerName} (Kontakt → geteiltes Profil → Spitzname →
+ * AL-ID → „Unbekannt"), die die ID nie durchreicht. 1187: dieselbe Auflösung
+ * nutzen inzwischen auch die Termin-Anfragen, darum liegt sie in `app-helpers`.
  *
  * 732: Diese Fassung enthält BEWUSST NICHT meinen eigenen lokalen Spitznamen.
  * Ihr Ergebnis wird als `TaskInvitedMember.name` / `EventInvitee.displayName`
@@ -163,8 +163,7 @@ const STORAGE_KEY = "aregoland_calendar_events";
  * angezeigt wird, gibt es {@link pickerLabel}.
  */
 function pickerName(deviceId: string, snapshot?: string): string {
-  if (snapshot && !isDeviceId(snapshot)) return snapshot;
-  return resolveShareableSenderName(deviceId);
+  return resolvePeerName(deviceId, snapshot);
 }
 
 /**
@@ -174,7 +173,7 @@ function pickerName(deviceId: string, snapshot?: string): string {
  * die gespeichert oder gesendet werden.
  */
 function pickerLabel(deviceId: string, snapshot?: string): string {
-  return localContactNickname(deviceId) || pickerName(deviceId, snapshot);
+  return resolvePeerLabel(deviceId, snapshot);
 }
 
 function loadEvents(): CalendarEvent[] {
@@ -3712,7 +3711,8 @@ export default function CalendarScreen({
             setActiveSlotPicker({
               requestId: request.requestId,
               peerDeviceId: request.requesterDeviceId,
-              peerName: request.requesterName,
+              // 1187: der mitgereiste Name kann die Kennung oder leer sein.
+              peerName: pickerLabel(request.requesterDeviceId, request.requesterName),
               candidates,
               note: request.note,
               allowCounter: request.allowCounter !== false,
@@ -3728,7 +3728,7 @@ export default function CalendarScreen({
             setActiveSlotPicker({
               requestId: entry.requestId,
               peerDeviceId: entry.recipientDeviceId,
-              peerName: entry.recipientName,
+              peerName: pickerLabel(entry.recipientDeviceId, entry.recipientName),
               candidates,
               note: entry.note,
               allowCounter: entry.allowCounter !== false,
@@ -6203,7 +6203,12 @@ function DndSettingsForm({
     onChange({ ...dnd, allowedContacts: selected.filter(x => x !== id) });
   };
 
-  const labelFor = (id: string) => entries.find(e => e.id === id)?.label ?? id;
+  // 1187: Fehlt der Eintrag (Kontakt oder Liste inzwischen gelöscht), stand hier
+  // die rohe Geräte-Kennung — eine gelöschte Person bleibt ja in `allowedContacts`
+  // stehen. Die Auflösung endet bei der AL-ID bzw. „Unbekannt"; eine verwaiste
+  // Listen-Kennung (`list:…`) findet dort ohnehin nichts und bekommt denselben
+  // Platzhalter.
+  const labelFor = (id: string) => entries.find(e => e.id === id)?.label ?? resolvePeerLabel(id);
   const kindFor = (id: string) => entries.find(e => e.id === id)?.kind ?? 'contact';
 
   const filtered = entries.filter(e =>

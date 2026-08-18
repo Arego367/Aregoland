@@ -27,6 +27,7 @@ import { Calendar, Check, Clock, Inbox, Send, XCircle, ArrowRight, Undo2 } from 
 import Button from "./Button";
 import { EntityManagerSheet, EntityManagerRow } from "./EntityManagerSheet";
 import { loadIdentity } from "@/app/auth/identity";
+import { resolvePeerLabel, ownKnownDisplayName } from "@/app/lib/app-helpers";
 import {
   updateSlotOutboxStatus,
   updateSlotRequestStatus,
@@ -116,7 +117,10 @@ function IncomingPreview({ request }: { request: ReceivedSlotRequest }) {
     <div className="flex items-center gap-2 min-w-0">
       <Inbox size={14} className="text-warning shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-bold text-fg truncate">{request.requesterName}</div>
+        <div className="text-sm font-bold text-fg truncate">
+          {/* 1187: der mitgereiste Name kann die Kennung oder leer sein — auflösen. */}
+          {resolvePeerLabel(request.requesterDeviceId, request.requesterName)}
+        </div>
         <div className="text-xs text-fg-muted truncate">
           {t("calendar.slotRequestManager.direction.incoming")} · {request.candidates.length}{" "}
           {t("calendar.slotRequest.candidates")}
@@ -133,7 +137,9 @@ function OutgoingPreview({ entry }: { entry: OutboxSlotRequest }) {
     <div className="flex items-center gap-2 min-w-0">
       <Send size={14} className="text-accent shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-bold text-fg truncate">{entry.recipientName}</div>
+        <div className="text-sm font-bold text-fg truncate">
+          {resolvePeerLabel(entry.recipientDeviceId, entry.recipientName)}
+        </div>
         <div className="text-xs text-fg-muted truncate">
           {t("calendar.slotRequestManager.direction.outgoing")} · {entry.candidates.length}{" "}
           {t("calendar.slotRequest.candidates")}
@@ -153,7 +159,8 @@ function sendDeclineResponse(request: ReceivedSlotRequest): boolean {
     _t: "slot_response",
     requestId: request.requestId,
     responderDeviceId: myIdentity.deviceId,
-    responderName: myIdentity.displayName,
+    // 1187: eigener Name, sonst AL-ID — nie die rohe Kennung, nie leer.
+    responderName: ownKnownDisplayName() ?? "",
     kind: "decline",
   };
   window.dispatchEvent(

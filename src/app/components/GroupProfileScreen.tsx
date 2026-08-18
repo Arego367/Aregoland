@@ -23,6 +23,7 @@ import {
 } from "@/app/lib/menschen-group-members";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { resolvePeerName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import Button from "@/app/components/Button";
 import SettingRow from "@/app/components/SettingRow";
 import TextField from "@/app/components/TextField";
@@ -141,7 +142,10 @@ export default function GroupProfileScreen({
     }
     const member: GroupMember = {
       deviceId: contact.deviceId,
-      displayName: contact.displayName,
+      // 1187: dieser Name wird gespeichert und reist zu den anderen
+      // Mitgliedern — nie die Geräte-Kennung, nie leer. Teilbare Fassung:
+      // ohne meinen rein lokalen Spitznamen (732).
+      displayName: resolvePeerName(contact.deviceId, contact.displayName),
       role: "member",
     };
     addGroupMember(groupId, member);
@@ -573,7 +577,11 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
     const q = query.trim().toLocaleLowerCase("de-DE");
     return contacts
       .filter((c) => !existingIds.has(c.deviceId))
-      .filter((c) => !q || c.displayName.toLocaleLowerCase("de-DE").includes(q));
+      // 1187: gesucht wird über den ANGEZEIGTEN Namen — der gespeicherte
+      // kann leer sein; die AL-ID ist zusätzlich tippbar.
+      .filter((c) => !q
+        || resolvePeerLabel(c.deviceId, c.displayName).toLocaleLowerCase("de-DE").includes(q)
+        || (c.alId ?? "").toLocaleLowerCase("de-DE").includes(q));
   }, [contacts, query, existingIds]);
 
   return (
@@ -611,20 +619,26 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
               : t("groupProfile.noPickResults")}
           </li>
         )}
-        {candidates.map((c) => (
-          <li key={c.deviceId}>
-            <button
-              onClick={() => onPick(c)}
-              className="w-full px-4 py-3 flex items-center gap-3 hover:bg-surface text-start transition-colors"
-            >
-              <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
-                <span className="text-xs font-bold select-none">{getInitials(c.displayName)}</span>
-              </div>
-              <p className="text-sm font-medium text-fg truncate flex-1">{c.displayName}</p>
-              <UserPlus size={16} className="text-accent shrink-0" aria-hidden="true" />
-            </button>
-          </li>
-        ))}
+        {candidates.map((c) => {
+          // 1187: ein Kontakt ohne gesetzten Namen stand hier als leere Zeile
+          // (davor als rohe Geräte-Kennung). Ende der Kaskade: AL-ID, sonst
+          // „Unbekannt".
+          const name = resolvePeerLabel(c.deviceId, c.displayName);
+          return (
+            <li key={c.deviceId}>
+              <button
+                onClick={() => onPick(c)}
+                className="w-full px-4 py-3 flex items-center gap-3 hover:bg-surface text-start transition-colors"
+              >
+                <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
+                  <span className="text-xs font-bold select-none">{getInitials(name)}</span>
+                </div>
+                <p className="text-sm font-medium text-fg truncate flex-1">{name}</p>
+                <UserPlus size={16} className="text-accent shrink-0" aria-hidden="true" />
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </AdaptiveSheet>
   );

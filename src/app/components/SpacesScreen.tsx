@@ -160,7 +160,7 @@ import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-r
 import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
-import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import SpaceLibraryView from "./SpaceLibraryView";
@@ -1590,7 +1590,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         setAbsenceLinkedChildren(childIds.map(id => ({
           child_id: id,
           fsk_stufe: 0,
-          displayName: profiles[id]?.displayName || profiles[id]?.nickname || id.slice(0, 8),
+          // 1187: nie der Anfang einer Geräte-Kennung als Name eines Kindes.
+          // Die Auflösung kennt die verknüpften Kinder (linked_children) und
+          // endet bei der AL-ID bzw. „Unbekannt".
+          displayName: profiles[id]?.displayName || profiles[id]?.nickname || resolvePeerLabel(id),
           firstName: profiles[id]?.firstName,
         })));
       } else {
@@ -13780,7 +13783,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="text-xs font-semibold text-fg mb-2">{t('spaces.childScheduleTitle')}</div>
                           <div className="space-y-2">
                             {childIds.map(cid => {
-                              const name = childProfiles[cid]?.name ?? cid.slice(0, 8);
+                              // 1187: statt des Kennungs-Anfangs die Auflösung
+                              // (verknüpfte Kinder → AL-ID → Platzhalter).
+                              // `||` statt `??`, ein leerer Name fällt durch.
+                              const name = childProfiles[cid]?.name || resolvePeerLabel(cid);
                               const config = getConfigByChild(cid, selectedSpace.id);
                               const hasConfig = !!config;
                               return (
@@ -13943,7 +13949,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onChange={setDayPlanChildId}
                             options={childIds.map(cid => ({
                               value: cid,
-                              label: childProfiles[cid]?.name ?? cid.slice(0, 8),
+                              // 1187: wie oben — kein Kennungs-Anfang als Name.
+                              label: childProfiles[cid]?.name || resolvePeerLabel(cid),
                             }))}
                             ariaLabel={t('spaces.childScheduleTitle')}
                             size="sm"

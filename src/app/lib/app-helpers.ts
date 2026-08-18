@@ -230,6 +230,38 @@ export function resolveGroupSenderName(args: {
 }
 
 /**
+ * Anzeigename eines Gegenübers, zu dem ein Datensatz einen mitgereisten
+ * Namens-SCHNAPPSCHUSS trägt — Termin-Anfrage, Antwort, Einladung, Outbox-
+ * Eintrag. Diese Fassung ist die TEILBARE (ohne meinen lokalen Spitznamen),
+ * gedacht für Werte, die gespeichert oder gesendet werden.
+ *
+ * Der Schnappschuss ist nicht verlässlich: er kann leer sein (namenloses Konto)
+ * oder selbst die rohe Geräte-Kennung tragen (Gegenseite auf altem Stand, vor
+ * 961). Beides darf nie als Name auf dem Schirm landen (439k/711/1101a), darum
+ * fällt die Auflösung dann auf die übliche Kaskade zurück:
+ * Kontakt → geteiltes Profil → Chat-Eintrag → AL-ID → „Unbekannt".
+ *
+ * Aufgelöst wird beim RENDERN, nicht beim Empfang — so bekommt auch ein alter
+ * Datensatz einen später gelernten Namen (gleiche Linie wie `invitedMemberName`
+ * im Alltag).
+ */
+export function resolvePeerName(deviceId: string, wireName?: string): string {
+  const snapshot = wireName?.trim();
+  if (snapshot && snapshot !== deviceId && !isDeviceId(snapshot)) return snapshot;
+  return resolveShareableSenderName(deviceId);
+}
+
+/**
+ * Anzeige-Fassung von {@link resolvePeerName}: mein eigener lokaler Spitzname
+ * gewinnt (732, Forgejo #70 — „mein Eintrag soll angezeigt werden, nicht was der
+ * Kontakt bei sich hat"). Nur für Text, der auf dem Bildschirm landet — nie für
+ * Werte, die gespeichert oder gesendet werden.
+ */
+export function resolvePeerLabel(deviceId: string, wireName?: string): string {
+  return localContactNickname(deviceId) || resolvePeerName(deviceId, wireName);
+}
+
+/**
  * 439j: Resolves the readable Aregoland-ID (AL-ID) for a peer given its raw
  * device-ID, looking it up in the locally known stores (linked children →
  * contacts). Returns null when no AL-ID is known — callers then show a

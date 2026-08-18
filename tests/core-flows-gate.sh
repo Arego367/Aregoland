@@ -1431,6 +1431,18 @@ SMOKE_TESTS=(
   # im Weg. Der Test haelt beides fest: neue Konten bleiben sauber, und
   # Bestands-Konten mit Kennung im Blob werden beim Laden genau einmal geheilt.
   tests/identity-no-name.smoke.mjs
+  # KONTAKT-NAME (1187, Support #110) — die Gegenstelle zu 961: dort blieb die
+  # eigene Kennung im eigenen Blob, hier landet die FREMDE Kennung im
+  # Kontakt-Speicher. Jeder Anlege-Weg uebernimmt `displayName` roh aus dem Paket
+  # der Gegenseite, und zwei setzten sie sogar selbst als letzte Notloesung ein
+  # (`… || fc.deviceId`). Aras' Empfaengerliste in „Termin anfragen" zeigte
+  # darum zwei Kontakte mit ihrer 24-stelligen Kennung als Namen. Der Test haelt
+  # beide Haelften fest: die eine Stelle beim Speichern raeumt sie ab (alle Wege,
+  # auch der Geraete-Abgleich), und BESTANDSKONTAKTE werden beim Lesen genau
+  # einmal geheilt — ohne das profitierte nur ein neu angelegter Kontakt und die
+  # gemeldete Liste bliebe, wie sie ist (S15). Dazu die Anzeige-Kaskade: AL-ID,
+  # sonst Platzhalter, nie die Kennung und nie ihr Anfang.
+  tests/contact-name-no-device-id.smoke.mjs
   # GERAETE-STECKBRIEF (941) — Name/Art/App-Version reisen ueber dieselbe
   # Geraete-Liste; "zuletzt gesehen" fuehrt jeder Empfaenger nur lokal. Der Test
   # haelt drei Dinge fest, die leise kaputtgehen koennen: (1) zwei Geraete-Zeilen
