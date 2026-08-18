@@ -2070,12 +2070,20 @@ async function initDb() {
 
   // Backfill: bestehende user_auth.eudi_hash-Einträge in eudi_identity_link überführen
   // (jeder als is_separated=0 — Single-Device-Default).
+  //
+  // 1162a: Der Abgleich geht ALLEIN über die Geräte-ID, nicht mehr über das Paar
+  // (Gerät, Hash). Ein Gerät, das im Legacy-Feld einen ANDEREN Hash trägt als in
+  // seiner Link-Zeile, galt sonst als „noch nicht überführt" und bekam hier eine
+  // ZWEITE Zeile — bei jedem Serverstart aufs Neue. Genau der Doppel-Zustand, den
+  // die Sperre an /eudi/register und die Heilung weiter unten beseitigen; ein
+  // Backfill, der ihn nachlegt, macht beides zunichte. Überführt wird also nur
+  // noch, wer in der Link-Tabelle GAR NICHT steht — mehr war nie gemeint.
   try {
     const legacyRows = db.exec(
       `SELECT ua.device_id, ua.eudi_hash, ua.letzter_heartbeat
        FROM user_auth ua
        LEFT JOIN eudi_identity_link eil
-         ON eil.device_id = ua.device_id AND eil.eudi_hash = ua.eudi_hash
+         ON eil.device_id = ua.device_id
        WHERE ua.eudi_hash IS NOT NULL AND eil.device_id IS NULL`
     );
     if (legacyRows.length && legacyRows[0].values.length) {
@@ -2091,6 +2099,83 @@ async function initDb() {
       }
     }
   } catch {}
+
+  // 1162a: Doppelt verankerte Geräte im Bestand geradeziehen — beim Start, einmal,
+  // idempotent. Die Sperre an /eudi/register verhindert, dass NEUE entstehen; die
+  // schon doppelt hängen, bleiben es sonst, und mit ihnen bleibt der abgestreifte
+  // Bann-Spiegel liegen.
+  //
+  // Ein Gerät gehört zu GENAU EINEM Konto — jeder andere Weg sagt das auch schon:
+  // /identity/link lehnt einen zweiten Anker ab, /identity/separate legt für ein
+  // zweites Profil eine NEUE Geräte-ID an, /identity/unlink räumt die Zeile weg.
+  // /eudi/register war die einzige Stelle, an der eine zweite Zeile entstehen
+  // konnte. Also ist jede zweite Zeile durch diese Lücke gekommen.
+  //
+  // Behalten wird die ÄLTESTE Zeile: der zuerst gesetzte Anker ist der, unter dem
+  // das Konto entstanden ist, an dem seine Geschwister-Geräte hängen und gegen den
+  // Bann und Block gespiegelt wurden. Der spätere kann nur aus der Lücke stammen.
+  // Bei gleichem Zeitstempel entscheidet die Einfüge-Reihenfolge (rowid).
+  //
+  // Was die Heilung NICHT kann: Ein Gerät, das seinen Erst-Anker nur im Legacy-Feld
+  // trug (keine Link-Zeile), hat ihn beim Zweit-Anker überschrieben bekommen — der
+  // alte Wert steht nirgends mehr und ist nicht zurückzuholen. Und ein Fremd-Gerät,
+  // das sich inzwischen unter den Zweit-Anker gehängt hat, bleibt dort: es ist ein
+  // eigenes Konto, kein Doppel-Eintrag. Geheilt wird die Doppelbindung, nicht die
+  // Vergangenheit.
+  try {
+    // Schritt 1 — mehrere Link-Zeilen auf die älteste eindampfen.
+    const doppelte = db.exec(
+      `SELECT device_id FROM eudi_identity_link GROUP BY device_id HAVING COUNT(*) > 1`
+    );
+    const ids = doppelte.length ? doppelte[0].values.map(r => r[0]) : [];
+    let geraete = 0, zeilen = 0, spiegel = 0;
+    for (const id of ids) {
+      const anker = db.exec(
+        `SELECT eudi_hash FROM eudi_identity_link WHERE device_id = ? ORDER BY created_at ASC, rowid ASC`,
+        [id]
+      );
+      const werte = anker.length ? anker[0].values.map(r => r[0]) : [];
+      if (werte.length < 2) continue;
+      for (const hash of werte.slice(1)) {
+        db.run(`DELETE FROM eudi_identity_link WHERE device_id = ? AND eudi_hash = ?`, [id, hash]);
+        zeilen++;
+      }
+      geraete++;
+    }
+
+    // Schritt 2 — den Legacy-Spiegel auf die Link-Zeile ziehen. /eudi/register
+    // hat ihn beim Zweit-Anker mitgedreht; er zeigt danach auf einen Anker, den
+    // es für dieses Gerät nicht mehr gibt. Das fällt erst später auf: solange
+    // eine Link-Zeile da ist, liest findEudiHashForCleanup sie und der Spiegel
+    // schweigt — fällt sie weg, löst dasselbe Gerät plötzlich einen fremden
+    // Anker auf. Ein Wert, der still danebenliegt, bis ein anderer Umbau ihn
+    // hervorholt, ist keine Kleinigkeit; die Link-Tabelle ist die Wahrheit,
+    // also kommt er dorthin.
+    //
+    // Angefasst wird nur, wo BEIDES steht und auseinandergeht. Ein leerer
+    // Spiegel bleibt leer (das abgespaltene Profil hat gar keine user_auth-
+    // Zeile), und ein Gerät ganz ohne Link-Zeile behält seinen Wert — der ist
+    // dort dann die einzige Spur seines Ankers.
+    const schief = db.exec(
+      `SELECT ua.device_id,
+              (SELECT eil.eudi_hash FROM eudi_identity_link eil
+                WHERE eil.device_id = ua.device_id
+                ORDER BY eil.created_at ASC, eil.rowid ASC LIMIT 1) AS wahr
+         FROM user_auth ua
+        WHERE ua.eudi_hash IS NOT NULL AND ua.eudi_hash != ''
+          AND wahr IS NOT NULL AND wahr != ua.eudi_hash`
+    );
+    for (const [id, wahr] of (schief.length ? schief[0].values : [])) {
+      db.run(`UPDATE user_auth SET eudi_hash = ? WHERE device_id = ?`, [wahr, id]);
+      spiegel++;
+    }
+
+    if (geraete || spiegel) {
+      console.log(`[1162] Doppel-Anker geheilt: ${geraete} Gerät(e), ${zeilen} Zweit-Zeile(n) entfernt, ${spiegel} × Legacy-Spiegel geradegezogen`);
+    }
+  } catch (e) {
+    console.warn('[1162] Doppel-Anker heilen fehlgeschlagen:', e?.message ?? e);
+  }
 
   // Aufgabe 376a: al_id-Registry vom alten Pro-Gerät-Stand auf den Profil-Stand
   // bringen. Zwei Schritte, beide idempotent:
@@ -18534,6 +18619,54 @@ const server = createServer(async (req, res) => {
       if (!regValid) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'EUDI-Registrierung nicht vom Inhaber autorisiert' }));
+        return;
+      }
+
+      // 1162a: Hängt dieses Gerät SCHON unter einem anderen Anker? Dann nicht noch
+      // einen dazu. Genau diese Prüfung hat /identity/link seit jeher
+      // (`device_id_already_linked_to_other_eudi`) — hier fehlte sie, und das war
+      // die offene Tür: ein längst verankertes Gerät konnte sich mit einem frisch
+      // gewürfelten Hash einen ZWEITEN Anker holen (200), bekam eine zweite
+      // `eudi_identity_link`-Zeile, und `user_auth.eudi_hash` wurde dabei auf den
+      // neuen Wert gedreht. Danach hing dasselbe Gerät unter zwei Ankern.
+      //
+      // Was daran hängt: Haus-Bann (1208) und Kontakt-Block (418b) spiegeln beim
+      // Setzen den Anker des Getroffenen mit — dafür sind sie da, damit ein neues
+      // oder abgespaltenes Profil DESSELBEN Menschen ebenfalls hängenbleibt. Ein
+      // zweiter Anker hebelt genau das aus: ein frisches Gerät unter dem Zweit-
+      // Anker ist für beide Bann-Tabellen unbekannt, und über den Geräte-Abgleich
+      // (Kanal aus dem Hash, Schlüssel aus dem Konto-Geheimnis) zieht es die alten
+      // Daten mit. Zwei signierte Aufrufe, und der permanente Bann war weg.
+      // In der Oberfläche gibt es den Weg nicht (der „Anker erzeugen"-Knopf steht
+      // nur ohne Anker da) — aber ein Schutz, der nur nicht angeboten wird, ist
+      // keiner (S12). Er gehört an den Endpunkt.
+      //
+      // BEIDE Anker-Quellen prüfen, gleiche Begründung wie bei
+      // /child-settings/child-account-anchor: `eudi_identity_link` ist die
+      // moderne Wahrheit, `user_auth.eudi_hash` der Legacy-Spiegel. Ein Gerät aus
+      // der Zeit vor der Link-Tabelle trägt seinen Anker nur dort — es gälte
+      // sonst als „ankerlos" und bekäme denselben Zweit-Anker.
+      //
+      // Derselbe Hash noch einmal ist ausdrücklich in Ordnung (`!= ?`): darauf
+      // beruht der Nachmelde-Weg (`ensureEudiHashRegistered`), wenn die erste
+      // Registrierung am Netz gescheitert war.
+      const otherLink = db.exec(
+        `SELECT eudi_hash FROM eudi_identity_link WHERE device_id = ? AND eudi_hash != ? LIMIT 1`,
+        [device_id, normalized]
+      );
+      const otherAuth = db.exec(
+        `SELECT eudi_hash FROM user_auth
+          WHERE device_id = ? AND eudi_hash IS NOT NULL AND eudi_hash != '' AND eudi_hash != ?`,
+        [device_id, normalized]
+      );
+      if ((otherLink.length && otherLink[0].values.length) || (otherAuth.length && otherAuth[0].values.length)) {
+        // Kein Anker im Fehler-Body: der Riegel aus 1139 lässt ihn ohnehin nicht
+        // hinaus, und der Aufrufer braucht ihn nicht — er hat ihn.
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'device_id_already_linked_to_other_eudi',
+          message: 'Dieses Gerät hat schon einen Konto-Anker.',
+        }));
         return;
       }
 
