@@ -2565,6 +2565,11 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_contact_bans_blocker ON aregoland_contact_bans(blocker_id, status)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_contact_bans_target ON aregoland_contact_bans(blocker_id, target_id, status)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_contact_bans_beudi ON aregoland_contact_bans(blocker_eudi_hash, status)`); } catch {}
+  // 1162c: Nach dem GETROFFENEN allein suchen (ohne den Blockierenden) — das
+  // fragt die Anker-Bindung an jeder Anker-Tür. Der Index oben führt mit
+  // `blocker_id` und trägt dafür nicht; ohne diesen hier liefe jede Verankerung
+  // über einen vollen Tabellen-Scan.
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_contact_bans_target_only ON aregoland_contact_bans(target_id, status)`); } catch {}
 
   // Aufgabe 182k (Weg C, Teil 1): Server-seitige Zustell-Trennung pro Kanal.
   // Der Gründer veröffentlicht pro beschränktem Kanal die fertige Lese-Allowlist
@@ -4985,6 +4990,116 @@ function isContactBanned(recipientId, senderId) {
     }
   } catch {}
   return false;
+}
+
+// ── 1162c: Der Bann-Spiegel überlebt einen Anker-Wechsel ──────────────────────
+//
+// Haus-Bann (1208) und Kontakt-Block (418b) spiegeln beim Setzen den Anker des
+// Getroffenen mit — dafür sind sie da: ein neues oder abgespaltenes Profil
+// desselben Menschen soll ebenfalls hängenbleiben. Der Spiegel ist aber nur so
+// haltbar wie die Zuordnung Gerät → Anker, und die konnte das Gerät selbst
+// lösen: `/identity/unlink` nimmt das EIGENE Gerät als Ziel an (das ist gewollt,
+// der Konto-Wechsel aus Support #88 läuft genau so), und war es die letzte
+// Verknüpfung, fällt auch der Legacy-Spiegel auf NULL. Danach ist das Gerät
+// ankerlos, holt sich einen frischen Anker, und ein neues Gerät darunter ist für
+// beide Bann-Tabellen unbekannt — zieht sich über den Geräte-Abgleich aber die
+// alten Daten. Die Sperre aus 1162a greift dagegen nicht: sie schaut auf den
+// JETZIGEN Anker, und den gibt es in dem Moment nicht mehr.
+//
+// Zwei Regeln, beide an den Anker-Türen (`/eudi/register`, `/identity/link`,
+// `/child-settings/child-account-anchor`):
+//
+//  1. Trägt ein aktiver Bann gegen dieses Gerät noch KEINEN Anker, wird der jetzt
+//     gesetzte nachgetragen. Das schließt denselben Weg ohne jedes Entlinken:
+//     wer gebannt wird, BEVOR er einen Anker hat, bekam nie einen Spiegel.
+//  2. Trägt er einen ANDEREN, darf sich das jetzt ANKERLOSE Gerät nicht daran
+//     binden — seine Bindung ist festgenagelt, solange der Bann läuft. Nicht der
+//     Bann wandert mit: das hieße, für jeden Wechsel eine weitere Bann-Zeile
+//     anzulegen, und die könnte sich jeder beliebig oft selbst erzeugen.
+//     Ein Gerät, das noch einen Anker hat, geht diese Regel nichts an — dort
+//     entscheidet 1162a abschließend (Begründung an `anchorChangeBlockedByBan`).
+//
+// Warum das nichts Legitimes bricht: Der Konto-Wechsel legt eine NEUE Geräte-ID
+// an (`addThisDeviceToEudi` nach dem Selbst-Entlinken) — die trägt keinen Bann
+// und läuft durch. Und wird der Bann aufgehoben, ist der Anker sofort wieder
+// frei; die Bindung hängt an `status = 'active'`, nicht an einer Spur.
+
+/**
+ * Die gespiegelten Anker aller AKTIVEN Banns, die dieses Gerät als Getroffenen
+ * nennen. `null` in der Liste heißt: dieser Bann hat noch keinen Spiegel.
+ */
+function activeBanAnchorsForTarget(deviceId) {
+  const anchors = [];
+  if (!db || !deviceId) return anchors;
+  try {
+    const rows = db.exec(
+      `SELECT eudi_hash FROM aregoland_space_bans WHERE device_id = ? AND status = 'active'`,
+      [deviceId]
+    );
+    if (rows.length) for (const [hash] of rows[0].values) anchors.push(hash || null);
+  } catch {}
+  try {
+    const rows = db.exec(
+      `SELECT target_eudi_hash FROM aregoland_contact_bans WHERE target_id = ? AND status = 'active'`,
+      [deviceId]
+    );
+    if (rows.length) for (const [hash] of rows[0].values) anchors.push(hash || null);
+  } catch {}
+  return anchors;
+}
+
+/**
+ * Regel 2: Darf dieses Gerät an `newHash` gebunden werden? Falsch, sobald ein
+ * aktiver Bann gegen es auf einen ANDEREN Anker zeigt.
+ *
+ * Nur für das ANKERLOSE Gerät. Hat es noch einen, entscheidet die Sperre aus
+ * 1162a und zwar vollständig: derselbe Anker läuft durch, ein anderer ist schon
+ * dort 409. Diese Regel hier wäre daneben nicht nur überflüssig, sondern
+ * schädlich — sie würde den Nachmelde-Weg (`ensureEudiHashRegistered`, derselbe
+ * Anker noch einmal) für jedes Gerät sperren, dessen Bann-Zeile auf einen
+ * anderen Anker zeigt als der, unter dem es heute hängt. Genau das kann im
+ * Bestand vorkommen: war ein Gerät doppelt verankert, spiegelte der Bann mit
+ * `findEudiHashForCleanup` (LIMIT 1) womöglich den Anker, den die Heilung aus
+ * 1162a später entfernt hat. Der Gebannte säße dann ohne Grund fest.
+ */
+function anchorChangeBlockedByBan(deviceId, newHash) {
+  if (!deviceId || !newHash) return false;
+  if (findEudiHashForCleanup(deviceId)) return false;
+  return activeBanAnchorsForTarget(deviceId).some(a => a && a !== newHash);
+}
+
+/**
+ * Regel 1: Den gerade gesetzten Anker in alle aktiven Banns nachtragen, die noch
+ * keinen haben. NIE überschreiben — ein vorhandener Spiegel gehört zu dem Anker,
+ * unter dem gebannt wurde, und andere Geräte hängen noch dort.
+ *
+ * Beide Rollen: als Getroffener (damit der Bann das neue Profil erfasst) und als
+ * Blockierender (damit der eigene Block auch von den eigenen anderen Geräten aus
+ * gilt — dieselbe Wurzel, nur die andere Seite von `isContactBanned`).
+ */
+function mirrorAnchorIntoActiveBans(deviceId, hash) {
+  if (!db || !deviceId || !hash) return;
+  try {
+    db.run(
+      `UPDATE aregoland_space_bans SET eudi_hash = ?
+        WHERE device_id = ? AND status = 'active' AND (eudi_hash IS NULL OR eudi_hash = '')`,
+      [hash, deviceId]
+    );
+  } catch {}
+  try {
+    db.run(
+      `UPDATE aregoland_contact_bans SET target_eudi_hash = ?
+        WHERE target_id = ? AND status = 'active' AND (target_eudi_hash IS NULL OR target_eudi_hash = '')`,
+      [hash, deviceId]
+    );
+  } catch {}
+  try {
+    db.run(
+      `UPDATE aregoland_contact_bans SET blocker_eudi_hash = ?
+        WHERE blocker_id = ? AND status = 'active' AND (blocker_eudi_hash IS NULL OR blocker_eudi_hash = '')`,
+      [hash, deviceId]
+    );
+  } catch {}
 }
 
 // ── Aufgabe 182k (Weg C, Teil 1): Kanal-Lese-Gate ─────────────────────────────
@@ -17425,6 +17540,11 @@ const server = createServer(async (req, res) => {
              VALUES (?, ?, 0, NULL, ?, ?, 0)`,
             [anchor, child_id, nowAnchor, nowAnchor]
           );
+          // 1162c: Dritte Anker-Tür — auch hier den frisch gesetzten Anker in
+          // offene Banns gegen das Kind nachtragen (Regel 1). Eine Sperre braucht
+          // es hier nicht: gesetzt wird strikt nur, wo noch gar kein Anker steht
+          // (`WHERE eudi_hash IS NULL`), ein Wechsel ist ausgeschlossen.
+          mirrorAnchorIntoActiveBans(child_id, anchor);
         }
       }
 
@@ -18670,6 +18790,27 @@ const server = createServer(async (req, res) => {
         return;
       }
 
+      // 1162c: Läuft ein Bann gegen dieses Gerät, ist seine Anker-Bindung
+      // festgenagelt (Regel 2, siehe `anchorChangeBlockedByBan`). Ohne das
+      // genügten drei signierte Aufrufe statt zwei: selbst entlinken → ankerlos →
+      // frischer Anker → neues Gerät darunter ist für die Bann-Tabellen fremd.
+      //
+      // Der Fehler nennt den Grund NICHT. Der Kontakt-Block ist absichtlich still
+      // (418b: die Abweisung ist identisch zum 343c-Schutzschalter, damit der
+      // Geblockte den Block-Status nicht ableiten kann) — ein „du bist geblockt"
+      // an dieser Stelle wäre die Hintertür zu genau dieser Auskunft. Dass hier
+      // trotzdem kein Mensch ohne Grund gegen eine Wand läuft (P14), liegt daran,
+      // dass die Oberfläche diesen Weg gar nicht anbietet: der „Anker erzeugen"-
+      // Knopf steht nur da, wo noch keiner ist.
+      if (anchorChangeBlockedByBan(device_id, normalized)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'anchor_binding_locked',
+          message: 'Der Konto-Anker dieses Geräts lässt sich nicht wechseln.',
+        }));
+        return;
+      }
+
       // Prüfen ob dieser Hash bereits einem anderen Nutzer zugeordnet ist
       const existing = db.exec(
         `SELECT device_id FROM user_auth WHERE eudi_hash = ? AND device_id != ?`,
@@ -18763,6 +18904,12 @@ const server = createServer(async (req, res) => {
       } else {
         touchIdentityLastSeen(normalized, device_id);
       }
+
+      // 1162c: Anker in offene Banns nachtragen (Regel 1). Greift für den Fall,
+      // dass gegen dieses Gerät gebannt wurde, BEVOR es einen Anker hatte — dann
+      // stand in der Bann-Zeile NULL und kein zweites Profil wäre je erfasst
+      // worden. Kein Überschreiben: ein vorhandener Spiegel bleibt.
+      mirrorAnchorIntoActiveBans(device_id, normalized);
 
       // Aufgabe 1212: Hash-Spur löschen — User ist mit neuer ID zurück, der
       // „du hattest hier mal eine ID"-Hinweis hat seinen Zweck erfüllt.
@@ -19145,6 +19292,26 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'invalid_signature', message: 'Geräte-Verknüpfung nicht vom Geräte-Inhaber autorisiert' }));
           return;
         }
+        // 1162c: Wie bei /eudi/register — ein aktiver Bann nagelt die Anker-
+        // Bindung fest. Diese Tür allein zu lassen brächte nichts: nach dem
+        // Selbst-Entlinken kann ein ankerloses Gerät sich auch hier unter einen
+        // frischen Anker hängen, den ein zweites Gerät zuvor angelegt hat.
+        //
+        // NACH der Signaturprüfung, nicht bei der `conflict`-Abfrage oben: die
+        // steht vor jedem Nachweis, und der Fehlercode wäre dort für jeden
+        // abfragbar, der eine fremde Geräte-ID kennt. Grund nennt er auch hier
+        // keinen (stiller Kontakt-Block, 418b).
+        //
+        // Der Umbenenn-/Idempotenz-Zweig oben braucht die Prüfung nicht: dort
+        // hängt das Gerät bereits unter genau diesem Anker, es wechselt nichts.
+        if (anchorChangeBlockedByBan(id, normalized)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'anchor_binding_locked',
+            message: 'Der Konto-Anker dieses Geräts lässt sich nicht wechseln.',
+          }));
+          return;
+        }
         // 717: Kein Primär-Flag mehr — relevant ist nur das GRÜNDUNGS-Gerät
         // (erstes nicht-abgespaltenes Personen-Gerät unter dem Hash).
         const existingPerson = db.exec(
@@ -19221,6 +19388,11 @@ const server = createServer(async (req, res) => {
       // 611d: Ein Speicher-Gerät (Nest) meldet sich NIE als Person — keine Personen-
       // AL-ID, kein Erben/Heilen der Konto-AL-ID. Nur Personen-Geräte laufen hier durch.
       const linkedAlId = isStorageRole ? null : assignAlIdIfAbsent(id, 'person');
+      // 1162c: Anker in offene Banns nachtragen (Regel 1) — wie bei
+      // /eudi/register. Steht bewusst außerhalb des Insert-Zweigs: ein Gerät, das
+      // schon verknüpft ist und hier nur seinen Namen meldet, heilt damit eine
+      // Bann-Zeile, die beim Setzen noch keinen Anker hatte.
+      mirrorAnchorIntoActiveBans(id, normalized);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, al_id: linkedAlId, linked_identities: listLinkedIdentities(normalized) }));
     } catch {

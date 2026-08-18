@@ -1,0 +1,388 @@
+// Anker-Wechsel unter laufendem Bann (Aufgabe 1162c).
+//
+// DAS LOCH: 1162a hat die direkte Tür zugemacht — ein verankertes Gerät bekommt
+// keinen zweiten Anker (409 `device_id_already_linked_to_other_eudi`). Es blieb
+// der Umweg über einen Aufruf mehr: `/identity/unlink` nimmt das EIGENE Gerät als
+// Ziel an, und war es die letzte Verknüpfung, fällt auch der Legacy-Spiegel auf
+// NULL. Danach ist das Gerät ankerlos — und die Sperre aus 1162a schaut auf den
+// JETZIGEN Anker, den es in dem Moment nicht mehr gibt. Frischer Anker, frisches
+// Gerät darunter, und Haus-Bann wie Kontakt-Block waren abgestreift; die alten
+// Daten kamen über den Geräte-Abgleich mit.
+//
+// Selbst-Entlinken ist gewollt (der Konto-Wechsel aus Support #88 läuft genau
+// so), also wird es nicht verboten. Stattdessen zwei Regeln an den Anker-Türen:
+//   1. Ein aktiver Bann ohne Anker bekommt den jetzt gesetzten nachgetragen.
+//      Das schließt denselben Weg OHNE jedes Entlinken: wer gebannt wird, bevor
+//      er einen Anker hat, bekam nie einen Spiegel.
+//   2. Ein aktiver Bann mit einem ANDEREN Anker nagelt die Bindung fest — 409
+//      `anchor_binding_locked`, ohne Grund im Body (der Kontakt-Block ist
+//      absichtlich still, 418b).
+//
+// Geprüft:
+//   1. Kontakt-Block, Ablauf des Testers: Block greift, zweites Profil auch,
+//      direkter Zweit-Anker 409 (1162a), Selbst-Entlinken 200 …
+//   2. … und der Anker danach → 409 `anchor_binding_locked`.            [Kern]
+//   3. Der EIGENE Anker bleibt erlaubt (200) — kein Aussperren aus dem Konto.
+//   4. Der Spiegel wurde dabei nicht überschrieben: zweites Profil weiter 403.
+//   5. Umweg über /identity/link (fremder Anker, von einem zweiten Gerät
+//      angelegt) → ebenfalls 409.                                       [Kern]
+//   6. Haus-Bann, gleicher Ablauf → Anker nach dem Entlinken 409, Bann bleibt.
+//   7. Regel 1 ohne Entlinken: gegen ein Gerät OHNE Anker blocken, danach
+//      verankert es sich → der Spiegel wird nachgetragen, ein frisches Gerät
+//      unter diesem Anker ist geblockt.                                 [Kern]
+//   8. Gegenprobe: ein NICHT gebanntes Gerät darf entlinken und einen neuen
+//      Anker holen.
+//   9. Gegenprobe: nach dem Widerruf ist der Anker wieder frei.
+//  10. Gegenprobe Konto-Wechsel (Support #88): nach dem Selbst-Entlinken darf
+//      eine NEUE Geräte-ID unter einen fremden Anker koppeln.
+//  11. Gegenprobe Bestand: zeigt die Bann-Zeile auf einen Anker, unter dem das
+//      Gerät nicht mehr hängt, bleibt der Nachmelde-Weg offen — Regel 2 gilt nur
+//      für das ankerlose Gerät.
+//
+// Lauf: node signaling-server/eudi-anchor-ban-lock.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { webcrypto } from 'crypto';
+import Database from 'better-sqlite3';
+import {
+  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityUnlink,
+} from './test-child-identity.mjs';
+
+const { subtle } = webcrypto;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-eudi-anchor-ban-lock-smoke.db';
+// Eigener, mit keinem anderen Smoke geteilter Port (Gate-Wache in
+// tests/core-flows-gate.sh) und unter 32768, damit er nicht mit einem
+// Absender-Port kollidiert.
+const TEST_PORT = '30978';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+let checksOk = 0;
+let checksFail = 0;
+async function check(name, fn) {
+  try {
+    await fn();
+    checksOk++;
+    console.log(`✓ ${name}`);
+  } catch (err) {
+    checksFail++;
+    console.error(`✗ ${name} — ${err?.message || err}`);
+  }
+}
+function assertEq(actual, expected, label) {
+  if (actual !== expected) throw new Error(`${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+function anchor() {
+  return Buffer.from(webcrypto.getRandomValues(new Uint8Array(32))).toString('hex');
+}
+
+const childOutput = [];
+let childExit = null;
+let child = null;
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    // Schnellabbruch: ist der Server schon tot, ist Weiterpollen sinnlos —
+    // der echte Grund (z. B. EADDRINUSE) steht dann in childOutput.
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    // Eigene Frist je Versuch: haelt ein fremder Prozess den Port und nimmt die
+    // Verbindung an, ohne je zu antworten, haengt fetch sonst unbegrenzt.
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+const registerAnchor = async (id, value) => post('/eudi/register', await signEudiRegister(id, value));
+const linkAnchor = async (id, value, name) => post('/identity/link', await signIdentityLink(id, value, { device_name: name }));
+const unlinkSelf = async (id, value) => post('/identity/unlink', await signIdentityUnlink(id, value, id.id));
+
+// ── Signaturen der beiden Bann-Arten ────────────────────────────────────────
+async function signCanonical(priv, data) {
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, priv, new TextEncoder().encode(data));
+  return Buffer.from(sig).toString('base64');
+}
+function encodeSharePayload(id) {
+  const share = {
+    v: 1, deviceId: id.id, displayName: 'Smoke',
+    publicKeyJwk: id.jwk, exp: Date.now() + 86_400_000, n: `smoke-${id.id}`,
+  };
+  return Buffer.from(JSON.stringify(share)).toString('base64');
+}
+async function setContactBan(blocker, targetId) {
+  const ts = Date.now();
+  const signature = await signCanonical(blocker.priv, `contact-ban-set|${blocker.id}|${targetId}|${ts}`);
+  const r = await fetch(`${BASE}/contact-ban`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': blocker.id },
+    body: JSON.stringify({ target_id: targetId, timestamp: ts, signature, blocker_public_key_jwk: blocker.jwk }),
+  });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+async function revokeContactBan(blocker, targetId) {
+  const ts = Date.now();
+  const signature = await signCanonical(blocker.priv, `contact-ban-revoke|${blocker.id}|${targetId}|${ts}`);
+  const r = await fetch(`${BASE}/contact-ban/revoke`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': blocker.id },
+    body: JSON.stringify({ target_id: targetId, timestamp: ts, signature, blocker_public_key_jwk: blocker.jwk }),
+  });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+async function sendContactRequest(sender, targetId) {
+  const ts = Date.now();
+  const sig = await signCanonical(sender.priv, `contact-request|${sender.id}|${targetId}|${ts}`);
+  const r = await fetch(`${BASE}/contact-request/${encodeURIComponent(targetId)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payload: encodeSharePayload(sender), signature: sig, timestamp: ts }),
+  });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+async function setSpaceBan(founder, spaceId, targetId) {
+  const ts = Date.now();
+  const signature = await signCanonical(founder.priv, `space-ban-set|${founder.id}|${spaceId}|${targetId}|${ts}`);
+  const r = await fetch(`${BASE}/space-ban`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-aregoland-id': founder.id },
+    body: JSON.stringify({
+      space_id: spaceId, device_id: targetId, set_by: founder.id, reason: 'Smoke',
+      timestamp: ts, signature, set_by_public_key_jwk: founder.jwk,
+    }),
+  });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+async function spaceBansForSelf(id) {
+  const ts = Date.now();
+  const sig = await signCanonical(id.priv, `space-bans-for-user|${id.id}|${id.id}|${ts}`);
+  const q = new URLSearchParams({
+    device_id: id.id, ts: String(ts), sig, caller_pubkey: JSON.stringify(id.jwk),
+  });
+  const r = await fetch(`${BASE}/space-bans-for-user?${q}`, { headers: { 'x-aregoland-id': id.id } });
+  const data = await r.json().catch(() => ({}));
+  return Array.isArray(data.bans) ? data.bans : [];
+}
+
+// ── Datenbank-Blick (Server läuft; WAL erlaubt N Reader) ────────────────────
+function withDb(fn) {
+  const raw = new Database(TEST_DB);
+  try {
+    raw.pragma('journal_mode = WAL');
+    raw.pragma('busy_timeout = 5000');
+    return fn(raw);
+  } finally {
+    raw.close();
+  }
+}
+const contactBanAnchor = (targetId) => withDb((raw) =>
+  raw.prepare(`SELECT target_eudi_hash FROM aregoland_contact_bans WHERE target_id = ? AND status = 'active'`)
+    .all(targetId).map((r) => r.target_eudi_hash));
+
+const sockets = [];
+
+async function run() {
+  child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+    env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+  child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+  child.on('exit', (code, signal) => { childExit = { code, signal }; });
+  await waitForReady();
+  console.log('server ready\n');
+
+  // ════ Kontakt-Block — der Ablauf aus dem Befund ═══════════════════════════
+  const victim = await makeIdentity();   // blockt; bleibt offline (Ziel der Anfrage)
+  const alice = await makeIdentity();    // die geblockte Person, Gründungsgerät
+  const alice2 = await makeIdentity();   // zweites Profil unter demselben Anker
+  const ankerA = anchor();
+  const ankerB = anchor();
+
+  await check('1. Block greift, zweites Profil auch, direkter Zweit-Anker 409', async () => {
+    assertEq((await registerAnchor(alice, ankerA)).status, 200, 'Anker A');
+    assertEq((await linkAnchor(alice2, ankerA, 'Alice 2')).status, 200, 'alice2 unter A');
+    sockets.push(await online(TEST_PORT, alice, { fsk: 18 }));
+    sockets.push(await online(TEST_PORT, alice2, { fsk: 18 }));
+    assertEq((await setContactBan(victim, alice.id)).status, 200, 'Block gesetzt');
+    assertEq((await sendContactRequest(alice, victim.id)).status, 403, 'alice → victim');
+    assertEq((await sendContactRequest(alice2, victim.id)).status, 403, 'alice2 → victim (Spiegel)');
+    // 1162a hält die direkte Tür — hier ist noch nichts entlinkt.
+    const direkt = await registerAnchor(alice, ankerB);
+    assertEq(direkt.status, 409, 'Zweit-Anker direkt');
+    assertEq(direkt.json?.error, 'device_id_already_linked_to_other_eudi', 'Fehlercode');
+  });
+
+  await check('2. Selbst-Entlinken 200 → neuer Anker 409 anchor_binding_locked [Kern]', async () => {
+    assertEq((await unlinkSelf(alice, ankerA)).status, 200, 'Selbst-Entlinken');
+    const neu = await registerAnchor(alice, ankerB);
+    assertEq(neu.status, 409, 'neuer Anker nach dem Entlinken');
+    assertEq(neu.json?.error, 'anchor_binding_locked', 'Fehlercode');
+    // Der Grund darf nicht im Body stehen — der Kontakt-Block ist still (418b).
+    const body = JSON.stringify(neu.json ?? {}).toLowerCase();
+    for (const wort of ['ban', 'block', 'gebannt', 'geblockt', 'gesperrt']) {
+      if (body.includes(wort)) throw new Error(`Fehler-Body verrät den Grund („${wort}"): ${body}`);
+    }
+  });
+
+  await check('3. Der EIGENE Anker bleibt erlaubt — kein Aussperren aus dem Konto', async () => {
+    // Der Rückweg für ein entlinktes Gerät ist /identity/link, nicht
+    // /eudi/register: sobald ein Geschwister-Gerät am selben Anker hängt, trägt
+    // dessen `user_auth`-Zeile den Hash, und /eudi/register läuft in den ÄLTEREN
+    // Riegel `eudi_hash_conflict` (der Hash gehört schon einem anderen Gerät).
+    // Beide Codes werden hier festgehalten, damit ein späterer grüner Lauf noch
+    // zeigt, WELCHER Riegel greift.
+    const viaRegister = await registerAnchor(alice, ankerA);
+    assertEq(viaRegister.status, 409, 'via /eudi/register (Geschwister am Anker)');
+    assertEq(viaRegister.json?.error, 'eudi_hash_conflict', 'vorbestehender Riegel, nicht der neue');
+    assertEq((await linkAnchor(alice, ankerA, 'Alice zurück')).status, 200, 'zurück über /identity/link');
+  });
+
+  await check('4. Der Spiegel wurde nicht überschrieben — zweites Profil weiter 403', async () => {
+    assertEq(contactBanAnchor(alice.id).join(), ankerA, 'gespiegelter Anker in der Bann-Zeile');
+    assertEq((await sendContactRequest(alice2, victim.id)).status, 403, 'alice2 → victim');
+  });
+
+  await check('5. Umweg über /identity/link → ebenfalls 409 [Kern]', async () => {
+    // Eigenes Konto statt alice: die hängt nach Prüfung 3 als NEU angehängtes
+    // Gerät an ihrem Anker und ist damit nicht mehr `eudi_verified` (593a) —
+    // /identity/unlink verlangt das aber. Hier zählt der Umweg, nicht der
+    // Vertrauensstatus, also ein frischer Gründer.
+    const bob = await makeIdentity();
+    const opfer2 = await makeIdentity();
+    const fremd = await makeIdentity();
+    const ankerG = anchor();
+    const ankerC = anchor();
+    assertEq((await registerAnchor(bob, ankerG)).status, 200, 'bobs Anker G');
+    // Ein zweites Konto legt einen frischen Anker an; bob entlinkt sich und
+    // versucht, sich dort anzuhängen — das wäre der Sync-Kanal zu den alten Daten.
+    assertEq((await registerAnchor(fremd, ankerC)).status, 200, 'fremder Anker C');
+    assertEq((await setContactBan(opfer2, bob.id)).status, 200, 'Block gegen bob');
+    assertEq((await unlinkSelf(bob, ankerG)).status, 200, 'Selbst-Entlinken');
+    const link = await linkAnchor(bob, ankerC, 'Bob woanders');
+    assertEq(link.status, 409, 'link unter fremden Anker');
+    assertEq(link.json?.error, 'anchor_binding_locked', 'Fehlercode');
+    assertEq((await linkAnchor(bob, ankerG, 'Bob zurück')).status, 200, 'eigener Anker bleibt offen');
+  });
+
+  // ════ Haus-Bann — gleicher Ablauf ═════════════════════════════════════════
+  await check('6. Haus-Bann: Anker nach dem Entlinken 409, Bann bleibt', async () => {
+    const founder = await makeIdentity();
+    const x1 = await makeIdentity();
+    const spaceId = 'smoke-haus-1162c';
+    const ankerX = anchor();
+    assertEq((await registerAnchor(x1, ankerX)).status, 200, 'Anker X');
+    sockets.push(await online(TEST_PORT, founder, { fsk: 18 }));
+    sockets.push(await online(TEST_PORT, x1, { fsk: 18 }));
+    assertEq((await setSpaceBan(founder, spaceId, x1.id)).status, 200, 'Bann gesetzt');
+    assertEq((await spaceBansForSelf(x1)).length, 1, 'X1 sieht den Bann');
+    assertEq((await unlinkSelf(x1, ankerX)).status, 200, 'Selbst-Entlinken');
+    const neu = await registerAnchor(x1, anchor());
+    assertEq(neu.status, 409, 'neuer Anker');
+    assertEq(neu.json?.error, 'anchor_binding_locked', 'Fehlercode');
+    assertEq((await registerAnchor(x1, ankerX)).status, 200, 'zurück auf Anker X');
+    assertEq((await spaceBansForSelf(x1)).length, 1, 'Bann steht weiter');
+  });
+
+  // ════ Regel 1 — Nachtragung, ganz ohne Entlinken ══════════════════════════
+  await check('7. Block gegen ein Gerät OHNE Anker → Anker wird nachgetragen [Kern]', async () => {
+    const opfer = await makeIdentity();      // blockt
+    const spaet = await makeIdentity();      // wird geblockt, BEVOR es einen Anker hat
+    const spaet2 = await makeIdentity();     // zweites Profil, kommt später dazu
+    const ankerD = anchor();
+    assertEq((await setContactBan(opfer, spaet.id)).status, 200, 'Block gesetzt');
+    assertEq(contactBanAnchor(spaet.id).join(), '', 'Bann-Zeile hat noch keinen Anker');
+    // Jetzt verankert sich das geblockte Gerät — der Spiegel muss nachkommen.
+    assertEq((await registerAnchor(spaet, ankerD)).status, 200, 'Anker D');
+    assertEq(contactBanAnchor(spaet.id).join(), ankerD, 'Anker nachgetragen');
+    assertEq((await linkAnchor(spaet2, ankerD, 'Spaet 2')).status, 200, 'spaet2 unter D');
+    sockets.push(await online(TEST_PORT, spaet2, { fsk: 18 }));
+    assertEq((await sendContactRequest(spaet2, opfer.id)).status, 403, 'spaet2 → opfer');
+  });
+
+  // ════ Gegenproben — nichts Legitimes darf brechen ═════════════════════════
+  await check('8. Nicht gebanntes Gerät darf entlinken und neu verankern', async () => {
+    const frei = await makeIdentity();
+    const ankerE = anchor();
+    assertEq((await registerAnchor(frei, ankerE)).status, 200, 'Anker E');
+    assertEq((await unlinkSelf(frei, ankerE)).status, 200, 'Selbst-Entlinken');
+    assertEq((await registerAnchor(frei, anchor())).status, 200, 'frischer Anker');
+  });
+
+  await check('9. Nach dem Widerruf ist der Anker wieder frei', async () => {
+    const opfer = await makeIdentity();
+    const ziel = await makeIdentity();
+    const ankerF = anchor();
+    assertEq((await registerAnchor(ziel, ankerF)).status, 200, 'Anker F');
+    assertEq((await setContactBan(opfer, ziel.id)).status, 200, 'Block gesetzt');
+    assertEq((await unlinkSelf(ziel, ankerF)).status, 200, 'Selbst-Entlinken');
+    assertEq((await registerAnchor(ziel, anchor())).status, 409, 'gesperrt, solange der Block läuft');
+    assertEq((await revokeContactBan(opfer, ziel.id)).status, 200, 'Block aufgehoben');
+    assertEq((await registerAnchor(ziel, anchor())).status, 200, 'jetzt frei');
+  });
+
+  await check('10. Konto-Wechsel (Support #88) bleibt heil: NEUE Geräte-ID koppelt', async () => {
+    // Der gebaute Wechsel entlinkt das alte Gerät und hängt eine FRISCH erzeugte
+    // Identität an das Ziel-Konto. Die trägt keinen Bann und muss durchlaufen —
+    // sonst säße ein gebannter Mensch für immer an seinem alten Konto fest.
+    const wechsler = await makeIdentity();
+    const ziel = await makeIdentity();
+    const opfer = await makeIdentity();
+    const ankerAlt = anchor();
+    const ankerZiel = anchor();
+    assertEq((await registerAnchor(wechsler, ankerAlt)).status, 200, 'alter Anker');
+    assertEq((await registerAnchor(ziel, ankerZiel)).status, 200, 'Ziel-Konto');
+    assertEq((await setContactBan(opfer, wechsler.id)).status, 200, 'Block gegen das alte Gerät');
+    assertEq((await unlinkSelf(wechsler, ankerAlt)).status, 200, 'Selbst-Entlinken');
+    const neueId = await makeIdentity();
+    assertEq((await linkAnchor(neueId, ankerZiel, 'Neues Gerät')).status, 200, 'neue Geräte-ID koppelt');
+  });
+
+  await check('11. Bann-Zeile zeigt woanders hin → Nachmelde-Weg bleibt offen', async () => {
+    // Bestandsfall: war ein Gerät doppelt verankert, spiegelte der Bann
+    // womöglich den Anker, den die Heilung aus 1162a später entfernt hat. Die
+    // Bann-Zeile zeigt dann auf einen Anker, unter dem das Gerät nicht mehr
+    // hängt. Solange es überhaupt einen hat, entscheidet die 1162a-Sperre —
+    // sonst säße der Gebannte ohne Grund fest und käme nicht einmal an
+    // `ensureEudiHashRegistered` (derselbe Anker noch einmal).
+    const rest = await makeIdentity();
+    const opfer3 = await makeIdentity();
+    const ankerH = anchor();
+    const ankerWeg = anchor();
+    assertEq((await registerAnchor(rest, ankerH)).status, 200, 'Anker H');
+    assertEq((await setContactBan(opfer3, rest.id)).status, 200, 'Block gesetzt');
+    withDb((raw) => {
+      raw.prepare(`UPDATE aregoland_contact_bans SET target_eudi_hash = ? WHERE target_id = ? AND status = 'active'`)
+        .run(ankerWeg, rest.id);
+    });
+    assertEq((await registerAnchor(rest, ankerH)).status, 200, 'Nachmelde-Weg trotz schiefer Bann-Zeile');
+    // Gegenprobe: sobald das Gerät wirklich ankerlos ist, greift Regel 2 wieder.
+    assertEq((await unlinkSelf(rest, ankerH)).status, 200, 'Selbst-Entlinken');
+    assertEq((await registerAnchor(rest, anchor())).status, 409, 'ankerlos → gesperrt');
+  });
+}
+
+try {
+  await run();
+} catch (err) {
+  checksFail++;
+  console.error('\n' + (err?.message || err));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  for (const s of sockets) { try { s.close(); } catch {} }
+  if (child) child.kill('SIGTERM');
+  await new Promise((r) => setTimeout(r, 200));
+}
+
+console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
+process.exit(checksFail === 0 ? 0 : 1);
