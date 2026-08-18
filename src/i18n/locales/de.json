@@ -2575,7 +2575,29 @@
         "sicherung": "Sicherung — Backup-Pakete",
         "nest": "Nest — Verteilen auf deine Geräte"
       }
-    }
+    },
+    "deviceSuspendRow": "Aus der Ferne stilllegen",
+    "deviceSuspendSubtitle": "Bleibt im Konto, du machst es vor Ort wieder auf",
+    "deviceSuspend": "Stilllegen",
+    "deviceSuspendAria": "Gerät „{{device}}“ aus der Ferne stilllegen",
+    "deviceSuspendNeedsProof": "Dafür brauchst du zuerst deinen EUDI-Nachweis — nur mit ihm lässt sich das Gerät wieder aufmachen. Du richtest ihn in der Wolke unter „Konto-Rettung“ ein.",
+    "deviceSuspendConfirmTitle": "Gerät stilllegen?",
+    "deviceSuspendConfirmBody": "„{{device}}“ macht dann zu: keine Verbindung, keine Erinnerungen, keine Funktion. Es bleibt in deinem Konto und behält alles, was darauf liegt — gelöscht wird nichts. Ist es aus oder offline, passiert das beim nächsten Einschalten.",
+    "deviceSuspendProofIntro": "Damit machst du es wieder auf — schreib ihn dir jetzt auf:",
+    "deviceSuspendConfirmHint": "Aufmachen geht nur am Gerät selbst und nur mit diesem Nachweis. Aus der Ferne kann das niemand, wir auch nicht. Verglichen wird der Nachweis auf dem Gerät: Er hält jeden auf, der die App nur bedient — niemanden, der den Gerätespeicher direkt ausliest.",
+    "deviceSuspendConfirmBtn": "Stilllegen",
+    "deviceSuspendFailed": "Das Gerät konnte gerade nicht stillgelegt werden — es läuft unverändert weiter. Prüfe deine Verbindung und versuch es noch einmal.",
+    "deviceSuspendedNoteTitle": "„{{device}}“ wurde stillgelegt",
+    "deviceSuspendedNoteDesc": "Es ist weiter in deinem Konto, tut aber nichts, bis jemand es vor Ort mit dem EUDI-Nachweis wieder aufmacht. Ob das schon passiert ist, erfährt dieses Gerät hier nicht.",
+    "deviceSuspendedNoteDismiss": "Verstanden",
+    "deviceSuspendedNoteDismissAria": "Hinweis zu „{{device}}“ ausblenden",
+    "deviceSuspendedLockedTitle": "Dieses Gerät ist stillgelegt",
+    "deviceSuspendedLockedBody": "Von einem deiner anderen Geräte aus wurde dieses hier zugemacht. Darum tut die App gerade nichts: keine Verbindung, keine Erinnerungen, keine Funktion. Dein Konto und alles, was hier liegt, sind unverändert da.",
+    "deviceSuspendedLockedHint": "Gib deinen EUDI-Nachweis ein, dann geht es sofort weiter. Deine Daten liegen unangetastet auf diesem Gerät; wer den Speicher direkt ausliest, wird von dieser Sperre nicht aufgehalten.",
+    "deviceSuspendedNoFingerprint": "Zu dieser Sperre fehlt der Vergleichswert — sie lässt sich hier nicht aufmachen. Lade die App neu; hilft das nicht, koppel das Gerät von einem anderen Gerät aus neu.",
+    "eudiProofLabel": "EUDI-Nachweis",
+    "unlockTruthEudi": "Dein EUDI-Nachweis liegt nur bei dir. Wir bekommen ihn nie zu sehen — wir können hier also nicht aufsperren, auch wenn wir wollten. Verglichen wird er auf diesem Gerät.",
+    "deviceSuspendedUnlockBtn": "Wieder in Betrieb nehmen"
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

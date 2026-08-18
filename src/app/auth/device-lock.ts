@@ -1,5 +1,10 @@
 /**
- * Geräte-Sperre (Aufgabe 1029).
+ * Geräte-Sperre (Aufgabe 1029; zweiter Grund seit 1159).
+ *
+ * Zwei Wege legen ein Gerät hier still: es wurde aus dem Konto **entfernt**
+ * (`device-revocation.ts`), oder ein anderes eigenes Gerät hat es aus der Ferne
+ * **stillgelegt** (`device-suspension.ts`). Der Riegel selbst ist derselbe, nur
+ * die Tür zurück unterscheidet sich — siehe `DeviceLockReason`.
  *
  * Wird ein Gerät aus dem Konto entfernt, wird es **gesperrt — nicht gelöscht**.
  * Aras (1018n): „einer geht in sein Profil und entfernt das Gerät aus seiner
@@ -34,16 +39,39 @@ import { nativeSetReminders } from "@/app/lib/native/bridge";
 export const DEVICE_LOCK_KEY = "aregoland_device_lock";
 
 /**
- * Warum das Gerät gesperrt ist. Heute genau ein Grund — der Wert steht trotzdem
- * im Speicher, damit der Sperrbildschirm nicht raten muss, wenn ein zweiter
- * dazukommt.
+ * Warum das Gerät gesperrt ist. Der Sperrbildschirm liest es, statt zu raten —
+ * die beiden Gründe führen zu verschiedenen Texten UND zu verschiedenen Türen.
+ *
+ *  • `removed`   — aus dem Konto entfernt (`device-revocation.ts`). Aufgesperrt
+ *    mit dem [[2.7.7]] Entsperr-Geheimnis; das Gerät ist danach zwar offen, aber
+ *    nicht mehr im Konto.
+ *  • `suspended` — aus der Ferne stillgelegt (`device-suspension.ts`, 1159). Das
+ *    Gerät bleibt im Konto; aufgesperrt wird NUR mit dem EUDI-Nachweis, den der
+ *    Aussteller im selben Moment angezeigt bekam (Aras 1108h: „nur mit EUDI, das
+ *    wars dann"). Das Entsperr-Geheimnis öffnet diese Sperre nicht.
  */
-export type DeviceLockReason = "removed";
+export type DeviceLockReason = "removed" | "suspended";
+
+const KNOWN_REASONS: readonly DeviceLockReason[] = ["removed", "suspended"];
 
 export interface DeviceLockState {
   reason: DeviceLockReason;
   /** Wann die Sperre eingelegt wurde (ISO). */
   at: string;
+  /**
+   * Nur bei `suspended`: Fingerabdruck des EUDI-Nachweises, der wieder
+   * aufsperrt. Er kommt aus dem signierten Flag mit und liegt hier, WEIL der
+   * Weg zurück ohne Netz funktionieren muss — geprüft wird rein lokal gegen
+   * diesen Wert (`device-suspension.ts` erklärt, warum er nicht auf dem Ziel
+   * liegen kann). Aus ihm lässt sich der Nachweis nicht zurückrechnen.
+   */
+  proofFingerprint?: string;
+  /**
+   * Nur bei `suspended`: Ausstellungs-Zeit des Flags. Beim Aufsperren wird
+   * genau dieser Stand als erledigt gemerkt — sonst liefe das Gerät beim
+   * nächsten Kontakt in dasselbe, noch im Briefkasten liegende Flag.
+   */
+  issuedAt?: string;
 }
 
 /** Feuert, wenn die Sperre einrastet oder aufgeht — die Oberfläche hängt daran. */
@@ -64,8 +92,24 @@ export function getDeviceLock(): DeviceLockState | null {
     const parsed = JSON.parse(raw) as Partial<DeviceLockState>;
     // Nur bekannte Gründe akzeptieren: ein unlesbarer/fremder Wert darf niemanden
     // aussperren, sonst wäre ein kaputter Speicher-Eintrag eine Dauersperre.
-    if (parsed.reason !== "removed") return null;
-    return { reason: "removed", at: typeof parsed.at === "string" ? parsed.at : "" };
+    const reason = parsed.reason as DeviceLockReason | undefined;
+    if (!reason || !KNOWN_REASONS.includes(reason)) return null;
+    // 1159: Eine Stilllegung OHNE Fingerabdruck hätte keinen Weg zurück — das
+    // wäre keine Sperre mehr, sondern ein Ziegelstein. Ein solcher Eintrag gilt
+    // darum als NICHT gesperrt, dieselbe sichere Richtung wie oben.
+    if (reason === "suspended" && !(typeof parsed.proofFingerprint === "string" && parsed.proofFingerprint.trim())) {
+      return null;
+    }
+    return {
+      reason,
+      at: typeof parsed.at === "string" ? parsed.at : "",
+      ...(reason === "suspended"
+        ? {
+            proofFingerprint: parsed.proofFingerprint,
+            issuedAt: typeof parsed.issuedAt === "string" ? parsed.issuedAt : "",
+          }
+        : {}),
+    };
   } catch {
     return null;
   }
@@ -96,7 +140,10 @@ export function isDeviceLocked(): boolean {
  * Der Plan selbst bleibt liegen — beim Aufsperren stellt der normale Abgleich
  * die Wecker wieder. Gesperrt heißt gesperrt, nicht vergessen.
  */
-export async function lockDevice(reason: DeviceLockReason): Promise<void> {
+export async function lockDevice(
+  reason: DeviceLockReason,
+  extra?: { proofFingerprint?: string; issuedAt?: string },
+): Promise<void> {
   try {
     await clearLocalReminderAlarms();
   } catch {
@@ -105,7 +152,13 @@ export async function lockDevice(reason: DeviceLockReason): Promise<void> {
   try {
     localStorage.setItem(
       DEVICE_LOCK_KEY,
-      JSON.stringify({ reason, at: new Date().toISOString() } satisfies DeviceLockState),
+      JSON.stringify({
+        reason,
+        at: new Date().toISOString(),
+        ...(reason === "suspended"
+          ? { proofFingerprint: extra?.proofFingerprint, issuedAt: extra?.issuedAt }
+          : {}),
+      } satisfies DeviceLockState),
     );
   } catch {
     // Quota o.ä. — dann greift wenigstens die Sperre dieser Sitzung.
@@ -123,9 +176,10 @@ export async function lockDevice(reason: DeviceLockReason): Promise<void> {
 
 /**
  * Sperre aufheben. Ruft NUR der Sperrbildschirm auf, und nur nach bestandenem
- * EUDI-Hash-Vergleich (der läuft rein lokal, `AccountLockedModal`). Es gibt
- * keinen Server-Weg hier hinein — niemand kann für den Nutzer aufsperren, wir
- * auch nicht (S4).
+ * lokalem Vergleich (`AccountLockedModal`): bei `removed` gegen das
+ * Entsperr-Geheimnis, bei `suspended` gegen den Fingerabdruck des
+ * EUDI-Nachweises aus dem Riegel. Es gibt keinen Server-Weg hier hinein —
+ * niemand kann für den Nutzer aufsperren, wir auch nicht (S4, S11).
  */
 export function clearDeviceLock(): void {
   try {

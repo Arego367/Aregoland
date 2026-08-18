@@ -8,7 +8,8 @@ import {
 } from "@/app/auth/unlock-secret";
 import { getEudiHash } from "@/app/auth/identity";
 import { unlockLastContactByEudi } from "@/app/auth/security-lock";
-import { clearDeviceLock } from "@/app/auth/device-lock";
+import { clearDeviceLock, getDeviceLock } from "@/app/auth/device-lock";
+import { eudiProofFingerprint, isSelfEudiProofValue } from "@/app/auth/eudi-recovery";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
 import TextField from "./TextField";
@@ -37,10 +38,21 @@ import LockEmergencyPanel, {
  *    keinen Kontakt, und der Nutzer hat eingestellt, dass sie sich NICHT von
  *    selbst öffnen soll. Aufgehoben wird sie über `unlockLastContactByEudi()`
  *    (Riegel weg + frischer Kontakt-Stempel), nicht über das Selbst-Lock-Flag.
- *  • `device-removed` (1029) — dieses Gerät wurde aus dem Konto entfernt. Als
- *    einzige der drei legt sie die App wirklich still: kein Netz, keine
- *    Erinnerung, keine Funktion (`device-lock.ts`). Aufgehoben über
- *    `clearDeviceLock()`.
+ *  • `device-removed` (1029) — dieses Gerät wurde aus dem Konto entfernt. Legt
+ *    die App wirklich still: kein Netz, keine Erinnerung, keine Funktion
+ *    (`device-lock.ts`). Aufgehoben über `clearDeviceLock()`.
+ *  • `device-suspended` (1159) — ein anderes eigenes Gerät hat dieses hier aus
+ *    der Ferne stillgelegt. Legt die App genauso still, aber das Gerät BLEIBT im
+ *    Konto: es ist zugemacht, nicht hinausgeworfen.
+ *
+ * ── Die vierte Sperre geht als EINZIGE nicht über das Entsperr-Geheimnis ─────
+ * Aras (1108h): „Solche Entsperrung solle dann nur mit EUDI gehen, das wars
+ * dann." Bei `device-suspended` wird darum der EUDI-Nachweis verlangt und rein
+ * lokal gegen den Fingerabdruck verglichen, der im Riegel liegt
+ * (`device-suspension.ts`). Genau eine Tür: `verifyUnlockInput()` läuft hier
+ * nicht, auch nicht als Rückfallweg, und den alten Konto-Anker fragt sie
+ * ebenfalls nie. Der Vergleich ist asynchron (SHA-256) — deshalb ist `tryUnlock`
+ * unten async.
  *
  * Der Notfall-Knopf steht in ALLEN Fällen da — und er ist **reine Information**
  * (0 App Modul.md 0.27): Nummern und Links, sonst nichts. Kein
@@ -61,7 +73,7 @@ import LockEmergencyPanel, {
  * Privacy: kein Persistenz-Effekt. Die Sperre wird nach erfolgreicher
  * Bestätigung sofort aufgehoben; Identitätsdaten bleiben unverändert lokal.
  */
-export type AccountLockVariant = "self" | "stale-contact" | "device-removed";
+export type AccountLockVariant = "self" | "stale-contact" | "device-removed" | "device-suspended";
 
 interface Props {
   /** Welche Sperre steht. Vorgabe: der manuelle Selbst-Lock. */
@@ -107,8 +119,9 @@ export default function AccountLockedModal({
   // noch ein Vorhang. Derselbe Trap sichert den `SecurityGateScreen`.
   useFocusTrap(dialogRef);
 
-  // Nur Titel/Text/Hinweis unterscheiden sich — Eingabe, Vergleich, Fehler und
-  // Notfall-Knopf sind bei allen drei Sperren dieselben.
+  // Nur Titel/Text/Hinweis unterscheiden sich — Eingabe, Fehler und Notfall-Knopf
+  // sind bei allen vier Sperren dieselben. Der VERGLEICH unterscheidet sich seit
+  // 1159 bei einer davon (siehe `isSuspension` unten).
   const texts =
     variant === "stale-contact"
       ? {
@@ -122,11 +135,25 @@ export default function AccountLockedModal({
             body: t('settings.deviceRemovedLockedBody'),
             hint: t('settings.deviceRemovedLockedHint'),
           }
-        : {
-            title: t('settings.accountLockedTitle'),
-            body: t('settings.accountLockedBody'),
-            hint: t('settings.accountLockedHint'),
-          };
+        : variant === "device-suspended"
+          ? {
+              title: t('settings.deviceSuspendedLockedTitle'),
+              body: t('settings.deviceSuspendedLockedBody'),
+              hint: t('settings.deviceSuspendedLockedHint'),
+            }
+          : {
+              title: t('settings.accountLockedTitle'),
+              body: t('settings.accountLockedBody'),
+              hint: t('settings.accountLockedHint'),
+            };
+
+  /**
+   * 1159: Die Fern-Stilllegung geht NICHT über das Entsperr-Geheimnis, sondern
+   * allein über den EUDI-Nachweis (Aras 1108h). Alles, was unten am
+   * Entsperr-Geheimnis hängt — Rückfall auf den Konto-Anker, die
+   * Feld-Beschriftung, die Wahrheits-Zeile —, gilt für diese Sperre nicht.
+   */
+  const isSuspension = variant === "device-suspended";
 
   // 1061: Womit dieses Gerät aufsperrt. Regelfall ist das Entsperr-Geheimnis;
   // ein Gerät, auf dem noch nie eine Sperre eingeschaltet wurde, hat noch keins
@@ -142,11 +169,79 @@ export default function AccountLockedModal({
     window.addEventListener(UNLOCK_SECRET_EVENT, sync);
     return () => window.removeEventListener(UNLOCK_SECRET_EVENT, sync);
   }, []);
-  const fieldLabel = legacyOnly
-    ? t('settings.accountLockedHashLabel')
-    : t('settings.unlockSecretLabel');
+  const fieldLabel = isSuspension
+    ? t('settings.eudiProofLabel')
+    : legacyOnly
+      ? t('settings.accountLockedHashLabel')
+      : t('settings.unlockSecretLabel');
+
+  // Der Vergleich der Stilllegung rechnet einen SHA-256 — winzig, aber async.
+  // Solange er läuft, darf der Knopf nicht doppelt feuern.
+  const [checking, setChecking] = useState(false);
+
+  /**
+   * 1159: Aufsperren einer Fern-Stilllegung. Rein lokal, ohne Netz und ohne
+   * Server: verglichen wird der getippte EUDI-Nachweis gegen den Fingerabdruck,
+   * den das signierte Flag mitgebracht hat und der neben dem Riegel liegt.
+   *
+   * Fehlt der Fingerabdruck, gilt das Gerät gar nicht erst als gesperrt
+   * (`getDeviceLock()` wirft einen solchen Eintrag weg) — dieser Bildschirm
+   * stünde dann nicht. Der Zweig hier ist nur die zweite Absicherung: lieber
+   * eine Fehlermeldung als ein Vergleich gegen `undefined`.
+   */
+  const tryUnlockSuspension = async (): Promise<void> => {
+    const lock = getDeviceLock();
+    const expected = lock?.proofFingerprint;
+    if (!expected) {
+      setError(t('settings.deviceSuspendedNoFingerprint'));
+      return;
+    }
+    const typed = input.trim();
+    if (!typed) return;
+    setChecking(true);
+    try {
+      // `device-suspension` zur LAUFZEIT holen, nicht als fester Import: es zieht
+      // über `account-devices` die Abgleich-Schicht (`sync-engine`) mit, und
+      // dieser Bildschirm liegt in der Boot-Kette — dieselbe Trennung, aus der
+      // `unlock-secret-sync.ts` neben `unlock-secret.ts` steht. Hier ist es
+      // gratis: der Aufsperr-Weg läuft ohnehin erst auf einen Tastendruck hin.
+      const { markSuspensionLifted, clearOwnSuspensionFlag } =
+        await import("@/app/auth/device-suspension");
+      // Quelle `self` = die abtippbare Selbstauskunft der Testphase; sie
+      // vereinheitlicht Groß/klein, Leerzeichen und Bindestriche. Sieht der
+      // Wert NICHT danach aus, kommt er vermutlich aus einer Wallet und wird
+      // unverändert genommen — beide Fingerabdrücke werden geprüft, damit die
+      // Quelle niemanden aussperrt, der seinen Wert richtig abgetippt hat.
+      const candidates = isSelfEudiProofValue(typed)
+        ? ([{ source: "self", value: typed }] as const)
+        : ([{ source: "wallet", value: typed }, { source: "self", value: typed }] as const);
+      let hit = false;
+      for (const proof of candidates) {
+        if (await eudiProofFingerprint(proof) === expected) { hit = true; break; }
+      }
+      if (!hit) {
+        setError(t('settings.unlockMismatch'));
+        return;
+      }
+      // Reihenfolge: erst merken, dass DIESE Stilllegung erledigt ist, dann den
+      // Riegel öffnen. Andersherum liefe das Gerät in der Lücke dazwischen beim
+      // nächsten Kontakt in dasselbe, noch liegende Flag und schlösse sich
+      // sofort wieder zu.
+      markSuspensionLifted(lock?.issuedAt ?? "");
+      clearDeviceLock();
+      // Erst jetzt geht das Netz wieder — reines Bemühen, den Briefkasten
+      // aufzuräumen. Das Aufsperren hängt nicht daran.
+      void clearOwnSuspensionFlag();
+      onUnlock();
+    } catch {
+      setError(t('settings.unlockMismatch'));
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const tryUnlock = () => {
+    if (isSuspension) { void tryUnlockSuspension(); return; }
     if (legacyOnly && !getEudiHash()) {
       setError(t('settings.accountLockedNoHash'));
       return;
@@ -203,7 +298,16 @@ export default function AccountLockedModal({
               öffnenden Wert, und derselbe Satz wäre eine Lüge (S7). Vorher stand
               der starke Satz unbedingt da. */}
           <p className="text-xs text-fg-muted mb-4 leading-relaxed">
-            {legacyOnly ? t('settings.unlockTruthLegacy') : t('settings.unlockTruthOwn')}
+            {/* 1159: Die Stilllegung hat ihre eigene Wahrheits-Zeile. Weder
+                `unlockTruthOwn` noch `…Legacy` passt: hier öffnet weder das
+                Entsperr-Geheimnis noch der Konto-Anker, sondern der EUDI-
+                Nachweis — und bis zum echten Wallet-Bind ist auch der nur ein
+                lokaler Vergleich, also eine Wissens-Abfrage (S7). */}
+            {isSuspension
+              ? t('settings.unlockTruthEudi')
+              : legacyOnly
+                ? t('settings.unlockTruthLegacy')
+                : t('settings.unlockTruthOwn')}
           </p>
           {/* Eingabefeld (0.1.37) statt eines rohen Feldes. Das trug `py-2` und blieb
               damit unter dem Tap-Ziel von 44 px; der Baustein bringt es mit. Die
@@ -223,10 +327,17 @@ export default function AccountLockedModal({
           <div className="flex gap-2">
             <Button
               onClick={tryUnlock}
-              disabled={!input.trim()}
+              disabled={!input.trim() || checking}
               className="flex-1 bg-warning hover:bg-warning disabled:bg-warning disabled:opacity-40 focus-visible:ring-warning"
             >
-              <ShieldCheck size={14} aria-hidden="true" /> {t('settings.accountLockedUnlockBtn')}
+              <ShieldCheck size={14} aria-hidden="true" />{' '}
+              {/* 1159: Bei der Stilllegung war nie ein KONTO zu — es war dieses
+                  Gerät. „Konto entsperren" behauptete hier etwas anderes, als
+                  Titel und Text daneben sagen, und verwischte genau die
+                  Unterscheidung, die diese Sperre vom Entfernen trennt. */}
+              {isSuspension
+                ? t('settings.deviceSuspendedUnlockBtn')
+                : t('settings.accountLockedUnlockBtn')}
             </Button>
             <LockEmergencyButton onClick={() => setEmergency(true)} className="flex-1" />
           </div>

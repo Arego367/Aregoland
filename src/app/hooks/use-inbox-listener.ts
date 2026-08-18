@@ -6,10 +6,12 @@ import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth
 import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
+import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { setSessionToken } from "@/app/auth/session-token";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
+import { maybeCheckSuspension } from "@/app/auth/device-suspension";
 import { loadFsk, applyAccountFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
 import { decodePayload, deriveRoomId } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
@@ -195,6 +197,10 @@ export function useInboxListener(args: InboxListenerArgs) {
     // soll auf ALLEN verbleibenden Geräten stehen, nicht nur auf dem, an dem
     // jemand das Entfernen ausgelöst hat (S6).
     initRemovedDeviceSync();
+    // 1159: Dasselbe für „ein Gerät wurde aus der Ferne stillgelegt". Eigener
+    // Topf statt eines Feldes am obigen: ein Gerät, das den neuen Wert noch
+    // nicht kennt, läse eine Stilllegung sonst als Entfernung vor.
+    initSuspendedDeviceSync();
 
     const RECONNECT_DELAYS_MS = [1000, 2000, 5000, 15000, 60000] as const;
     let unmounted = false;
@@ -770,6 +776,15 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 1159: Derselbe Weckruf für die Fern-Stilllegung — ein anderes eigenes
+        // Gerät hat dieses hier zugemacht. Ebenfalls inhaltslos: die Wahrheit
+        // holt und verifiziert `maybeCheckSuspension` selbst (signiertes Flag
+        // gegen das lokale Roster), `force` umgeht nur die Drossel.
+        if (msg.type === 'device_suspended') {
+          void maybeCheckSuspension({ force: true });
+          return;
+        }
+
         // Aufgabe 36: FSK ist kontoweit. Ein anderes Gerät desselben Kontos hat
         // hochgestuft — der Server pusht den neuen Wert. Lokal anheben (nur hoch);
         // saveFsk feuert `aregoland-fsk-updated`, worauf App/Dashboard live neu
@@ -843,7 +858,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // 574g/685: derselbe natürliche Kontakt-Moment → prüfen, ob ein
           // signiertes Geräte-Widerruf-Flag vorliegt (seit 685 immer aktiv;
           // selbst-gedrosselt, keine eigene Polling-Schleife).
-          void maybeCheckRevocation();
+          void maybeCheckRevocation().then(() => maybeCheckSuspension());
           // 469: Online-Status entfernt — keine Anzeige mehr. Der presence_update
           // dient nur noch dem Schlüssel-Lernen (374) und der Outbox-Zustellung (371c).
           // 374 + 371c + 456: Ein beobachtetes Ziel ist online → ERST den live

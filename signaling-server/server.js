@@ -2357,6 +2357,31 @@ async function initDb() {
     )
   `);
 
+  // Aufgabe 1159: Fern-Stilllegung — DERSELBE Briefkasten-Bau wie darüber, aber
+  // ein EIGENER Topf. Grund: `device_revocation` ist ein Ein-Weg-Schalter pro
+  // Ziel (`ON CONFLICT(target_device_id) DO UPDATE`). Lägen beide Flags in einer
+  // Zeile, überschriebe eine Stilllegung den echten Widerruf — ein aus dem Konto
+  // geworfenes Gerät käme mit einer Sperre davon, die es selbst wieder aufmacht.
+  // Zwei Tabellen können sich nicht gegenseitig auslöschen; welches Flag
+  // schwerer wiegt, entscheidet allein das Ziel-Gerät (Widerruf vor Stilllegung).
+  //
+  // `proof_fingerprint`: SHA-256 des EUDI-Nachweises (120 Bit Zufall) — der
+  // einzige Weg zurück. Er liegt hier, weil das Ziel den Nachweis selbst
+  // meistens nicht hat und das Aufsperren trotzdem ohne Netz gehen muss; die
+  // Signatur deckt ihn mit ab, wir können ihn also nicht tauschen. Kein Inhalt,
+  // kein Klartext-Geheimnis — zurückrechnen lässt er sich nicht.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS device_suspension (
+      target_device_id  TEXT PRIMARY KEY,
+      issuer_device_id  TEXT NOT NULL,
+      action            TEXT NOT NULL,
+      issued_at         TEXT NOT NULL,
+      proof_fingerprint TEXT NOT NULL,
+      signature         TEXT NOT NULL,
+      created_at        TEXT NOT NULL
+    )
+  `);
+
   // Aufgabe 1138: Lifetime-Counter (KV) — kumulative Zähler, die aus den jetzigen
   // Tabellen nicht rekonstruiert werden können (gelöschte IDs/Räume/Hashes).
   // Wird beim Snapshot ausgewertet, niemals zurückgesetzt.
@@ -3096,6 +3121,10 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // also stets Geräte genau dieses einen Kontos. Eine Zeile, deren Aussteller
   // gelöscht ist, nennt sonst weiter die Aregoland-ID eines toten Kontos.
   try { db.run(`DELETE FROM device_revocation WHERE target_device_id = ? OR issuer_device_id = ?`, [deviceId, deviceId]); } catch {}
+  // 1159: dieselbe Begründung für die Fern-Stilllegung. Sie liegt in einem
+  // eigenen Topf, also braucht sie ihr eigenes DELETE — sonst bliebe genau der
+  // Rest stehen, den 1018d oben für den Widerruf weggeräumt hat.
+  try { db.run(`DELETE FROM device_suspension WHERE target_device_id = ? OR issuer_device_id = ?`, [deviceId, deviceId]); } catch {}
   // 1018d: Kontakt-Sperren, die dieses Konto gesetzt hat oder die gegen es
   // gerichtet sind. Sie haben zwar ihre eigene Sechs-Monats-Frist nach dem
   // Aufheben, aber sobald eine der beiden Seiten gelöscht ist, kann die Sperre
@@ -19266,6 +19295,179 @@ const server = createServer(async (req, res) => {
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ revocation }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/suspend — signiertes Stilllegungs-Flag hinterlegen ───────
+  // Aufgabe 1159. Body: { target_device_id, issuer_device_id, action:'suspend',
+  // issued_at, proof_fingerprint, signature, public_key_jwk }. Der Aussteller
+  // signiert `<target>device-suspend<issuer><issued_at><proof_fingerprint>` mit
+  // seinem Geräte-Schlüssel.
+  //
+  // WARUM EIN EIGENER TOPF (nicht `device_revocation` mitbenutzen): Die
+  // Flag-Ablage ist ein Ein-Weg-Schalter pro Ziel (`ON CONFLICT(target_device_id)
+  // DO UPDATE`). In derselben Zeile überschriebe eine später abgesetzte
+  // Stilllegung den echten Widerruf — ein aus dem Konto geworfenes Gerät käme
+  // dann mit einer Sperre davon, die sein Halter selbst wieder aufmacht. Zwei
+  // Tabellen können sich nicht gegenseitig auslöschen; was schwerer wiegt,
+  // entscheidet allein das Ziel-Gerät (es prüft den Widerruf zuerst).
+  //
+  // Der `proof_fingerprint` ist ein SHA-256 über den EUDI-Nachweis des Kontos
+  // (120 Bit Zufall) — daraus rechnet niemand den Nachweis zurück, und er ist
+  // von der Signatur mitgedeckt: der Server kann ihn nicht gegen einen eigenen
+  // tauschen und damit die Tür übernehmen. Er reist mit, weil das Ziel-Gerät den
+  // Nachweis meistens gar nicht liegen hat und der Weg zurück trotzdem OHNE Netz
+  // funktionieren muss. Gespeichert wird sonst nichts — kein Inhalt.
+  if (req.method === 'POST' && req.url === '/identity/suspend') {
+    try {
+      const body = await readBody(req);
+      const { target_device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature, public_key_jwk } = JSON.parse(body);
+      if (!target_device_id || !issuer_device_id || action !== 'suspend' || !issued_at || !proof_fingerprint || !signature || !public_key_jwk) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      if (target_device_id === issuer_device_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'cannot_suspend_self' }));
+        return;
+      }
+      // Deckel gegen einen aufgeblähten Briefkasten: der Fingerabdruck ist ein
+      // Hex-SHA-256, alles andere ist kein Fingerabdruck.
+      if (typeof proof_fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(proof_fingerprint)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'bad_proof_fingerprint' }));
+        return;
+      }
+      // Signatur des Ausstellers über die kanonische Zeichenkette prüfen
+      // (Eigentümer-Nachweis, Spam-Schutz). Das echte Sicherheits-Tor ist die
+      // lokale Roster-Prüfung auf dem Ziel-Gerät.
+      const suspendData = String(target_device_id) + 'device-suspend' + String(issuer_device_id) + String(issued_at) + String(proof_fingerprint);
+      const suspendIssuerOk = await verifyIdentityOwnership(issuer_device_id, signature, suspendData, public_key_jwk);
+      if (!suspendIssuerOk) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Aussteller und Ziel müssen unter DEMSELBEN EUDI-Hash verknüpft sein —
+      // ein fremdes Konto legt hier nichts stille.
+      const suspendIssuerEudi = findEudiHashForDeviceId(issuer_device_id);
+      const suspendTargetEudi = findEudiHashForDeviceId(target_device_id);
+      if (!suspendIssuerEudi || !suspendTargetEudi || suspendIssuerEudi !== suspendTargetEudi) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_same_account' }));
+        return;
+      }
+      db.run(
+        `INSERT INTO device_suspension (target_device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(target_device_id) DO UPDATE SET
+           issuer_device_id = excluded.issuer_device_id,
+           action = excluded.action,
+           issued_at = excluded.issued_at,
+           proof_fingerprint = excluded.proof_fingerprint,
+           signature = excluded.signature,
+           created_at = excluded.created_at`,
+        [target_device_id, issuer_device_id, 'suspend', String(issued_at), String(proof_fingerprint), signature, new Date().toISOString()]
+      );
+      // Ist das Ziel gerade online, sofort anstoßen — reiner inhaltsloser
+      // Weckruf. Das Gerät holt das Flag selbst und verifiziert die Signatur
+      // gegen sein LOKALES Roster; dieser Push allein legt nie etwas still.
+      // Kein Zustell-Puffer: ein offline-Ziel holt das Flag beim nächsten Start.
+      try {
+        const suspendSockets = onlineUsers.get(target_device_id);
+        if (suspendSockets && suspendSockets.size) {
+          const suspendNudge = JSON.stringify({
+            type: 'device_suspended',
+            device_id: target_device_id,
+            timestamp: new Date().toISOString(),
+          });
+          for (const ws of Array.from(suspendSockets)) {
+            try { ws.send(suspendNudge); } catch {}
+          }
+        }
+      } catch {}
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/suspension-check — Stilllegungs-Flag für ein Gerät ───────
+  // Aufgabe 1159. Body: { device_id }. Liefert das hinterlegte Flag oder null.
+  // Der Aussteller-Pubkey wird BEWUSST NICHT mitgegeben — das Ziel-Gerät
+  // verifiziert die Signatur ausschließlich gegen sein lokales Konto-Geräte-
+  // Roster. So kann auch ein übernommener Server keine Stilllegung erzwingen.
+  if (req.method === 'POST' && req.url === '/identity/suspension-check') {
+    try {
+      const body = await readBody(req);
+      const { device_id } = JSON.parse(body);
+      if (!device_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id erforderlich' }));
+        return;
+      }
+      const suspendRows = db.exec(
+        `SELECT issuer_device_id, action, issued_at, proof_fingerprint, signature
+         FROM device_suspension WHERE target_device_id = ? LIMIT 1`,
+        [device_id]
+      );
+      let suspension = null;
+      if (suspendRows.length && suspendRows[0].values.length) {
+        const [issuer_device_id, action, issued_at, proof_fingerprint, signature] = suspendRows[0].values[0];
+        suspension = { target_device_id: device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature };
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ suspension }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/suspension-clear — aufgesperrtes Flag wegräumen ──────────
+  // Aufgabe 1159. Body: { device_id, issued_at, signature, public_key_jwk }.
+  // Das Gerät signiert `<device_id>device-suspend-clear<issued_at>`, räumt also
+  // NUR sein eigenes Flag weg — für ein fremdes fehlt ihm der Schlüssel.
+  //
+  // Warum das keine Hintertür ist: Aufgesperrt wird die Sperre lokal, ohne Netz;
+  // dieses Gerät hat sich also schon geöffnet, bevor es hier anklopft. Der
+  // wirksame Teil ist sein lokaler Merker (`aregoland_device_suspension_seen`),
+  // nicht dieser Aufruf. Ein Gerät, das seine Sperre umgehen wollte, müsste sie
+  // gar nicht erst anwenden — durchgesetzt wird sie ohnehin nur auf ihm selbst.
+  // Der Aufruf hält bloß den Briefkasten sauber: nichts länger halten als nötig.
+  if (req.method === 'POST' && req.url === '/identity/suspension-clear') {
+    try {
+      const body = await readBody(req);
+      const { device_id, issued_at, signature, public_key_jwk } = JSON.parse(body);
+      if (!device_id || !issued_at || !signature) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+      // Frisches Zeitfenster wie bei /identity/unlink — eine einmal abgefangene
+      // Räum-Signatur soll nicht ewig wiederverwendbar sein.
+      const clearTsAge = Math.abs(Date.now() - new Date(issued_at).getTime());
+      if (!Number.isFinite(clearTsAge) || clearTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const clearData = String(device_id) + 'device-suspend-clear' + String(issued_at);
+      const clearOk = await verifyIdentityOwnership(device_id, signature, clearData, public_key_jwk);
+      if (!clearOk) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      db.run(`DELETE FROM device_suspension WHERE target_device_id = ?`, [device_id]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
     } catch {
       res.writeHead(400); res.end();
     }

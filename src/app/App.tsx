@@ -210,7 +210,7 @@ import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useAutoLock } from "@/app/hooks/use-auto-lock";
 import { useSecurityGate } from "@/app/hooks/use-security-gate";
-import { isDeviceLocked, DEVICE_LOCK_CHANGED_EVENT } from "@/app/auth/device-lock";
+import { isDeviceLocked, getDeviceLock, DEVICE_LOCK_CHANGED_EVENT } from "@/app/auth/device-lock";
 import { useDeviceRevocationWatch } from "@/app/hooks/use-device-revocation-watch";
 import { POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED } from "@/app/auth/device-revocation";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
@@ -2958,8 +2958,15 @@ export default function App() {
   // Wecker sind geräumt; hier bleibt nur, den Aufsperr-Bildschirm ÜBER alles
   // andere zu legen und den Rest der Oberfläche gar nicht erst zu zeigen.
   const [deviceLocked, setDeviceLocked] = useState<boolean>(() => isDeviceLocked());
+  // 1159: WELCHE der beiden Geräte-Sperren steht. Der Grund entscheidet über
+  // Text UND über die Tür zurück (Entsperr-Geheimnis vs. EUDI-Nachweis), darum
+  // wird er hier mitgelesen und nicht im Sperrbildschirm erraten.
+  const [deviceLockReason, setDeviceLockReason] = useState(() => getDeviceLock()?.reason ?? "removed");
   useEffect(() => {
-    const sync = () => setDeviceLocked(isDeviceLocked());
+    const sync = () => {
+      setDeviceLocked(isDeviceLocked());
+      setDeviceLockReason(getDeviceLock()?.reason ?? "removed");
+    };
     window.addEventListener(DEVICE_LOCK_CHANGED_EVENT, sync);
     return () => window.removeEventListener(DEVICE_LOCK_CHANGED_EVENT, sync);
   }, []);
@@ -3057,7 +3064,7 @@ export default function App() {
         weiterzuführen. */}
     {deviceLocked && (
       <AccountLockedModal
-        variant="device-removed"
+        variant={deviceLockReason === "suspended" ? "device-suspended" : "device-removed"}
         zClass="z-[90]"
         onUnlock={() => { try { window.location.reload(); } catch { setDeviceLocked(false); } }}
       />

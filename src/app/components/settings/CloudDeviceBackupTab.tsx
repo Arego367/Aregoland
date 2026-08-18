@@ -28,7 +28,7 @@ import {
   Trash2, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
   AlertTriangle,
-  UserX,
+  UserX, PowerOff,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
@@ -68,6 +68,14 @@ import {
   dismissRemovedDeviceNote,
   REMOVED_DEVICES_CHANGED_EVENT,
 } from "@/app/lib/removed-devices";
+import {
+  getSuspendedDeviceNotes,
+  noteDeviceSuspended,
+  dismissSuspendedDeviceNote,
+  SUSPENDED_DEVICES_CHANGED_EVENT,
+} from "@/app/lib/suspended-devices";
+import { reportDeviceSuspended } from "@/app/auth/device-suspension";
+import { getLocalEudiProof, formatEudiProofValue } from "@/app/auth/eudi-recovery";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import {
   setDeviceKeepMode,
@@ -194,6 +202,24 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     window.addEventListener(REMOVED_DEVICES_CHANGED_EVENT, handler);
     return () => window.removeEventListener(REMOVED_DEVICES_CHANGED_EVENT, handler);
   }, []);
+  // 1159 (S6): dasselbe für stillgelegte Geräte. Ein stillgelegtes Gerät bleibt
+  // in der Liste stehen und sieht dort aus wie jedes andere — ohne Notiz wüsste
+  // an einem dritten Gerät niemand, dass es gerade nichts tut.
+  const [suspendedNotes, setSuspendedNotes] = useState(() => getSuspendedDeviceNotes());
+  useEffect(() => {
+    const handler = () => setSuspendedNotes(getSuspendedDeviceNotes());
+    window.addEventListener(SUSPENDED_DEVICES_CHANGED_EVENT, handler);
+    return () => window.removeEventListener(SUSPENDED_DEVICES_CHANGED_EVENT, handler);
+  }, []);
+  // 1159: „Aus der Ferne stilllegen" — Ziel-Gerät der offenen Rückfrage.
+  const [suspendTarget, setSuspendTarget] = useState<string | null>(null);
+  // Der EUDI-Nachweis dieses Kontos. Er entscheidet, ob die Aktion überhaupt
+  // angeboten werden darf: ohne ihn gäbe es keinen Weg zurück, und eine Sperre
+  // ohne Weg zurück ist ein Ziegelstein, kein Schutz. Beim Öffnen des Dialogs
+  // wird er ANGEZEIGT — nach dem Stilllegen kommt man an dieses Gerät hier
+  // vielleicht so bald nicht wieder heran (gleiche Regel wie beim Notknopf,
+  // 2.7.6, der sein Entsperr-Geheimnis auch gleich mit zeigt).
+  const eudiProof = getLocalEudiProof();
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -360,6 +386,35 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     }
     setSelfRemoveConfirm(false);
     await removeOwnDevice();
+  };
+
+  /**
+   * 1159: Ein anderes eigenes Gerät aus der Ferne stilllegen.
+   *
+   * Bewusst KURZ und ohne Nebenwirkungen — anders als das Entfernen daneben
+   * rotiert hier nichts, wird nichts abgelöst und nichts geleert. Die
+   * Stilllegung besteht allein aus dem signierten Flag; kommt es nicht durch,
+   * ist NICHTS passiert, und genau das sagt der Hinweis dann auch (S6/S7). Beim
+   * Entfernen darf das Flag scheitern, weil dort die Rotation den eigentlichen
+   * Schutz trägt — hier gibt es nichts, was es auffangen könnte.
+   */
+  const suspendDevice = async (device: LinkedDevice) => {
+    if (!eudiProof) return;
+    setBusyId(device.deviceId);
+    setError(null);
+    try {
+      const ok = await reportDeviceSuspended(device.deviceId, eudiProof);
+      if (!ok) {
+        setError(t('settings.deviceSuspendFailed'));
+        return;
+      }
+      noteDeviceSuspended(device.deviceId, deviceLabel(device.deviceId));
+      setSuspendTarget(null);
+    } catch {
+      setError(t('settings.deviceSuspendFailed'));
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const removeDevice = async (device: LinkedDevice) => {
@@ -566,6 +621,34 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             </div>
           ))}
 
+          {/* 1159 (S6): „Hier wurde ein Gerät stillgelegt." Reist P2P zu den
+              eigenen weiteren Geräten. Ton `warning`, nicht `danger`: nichts ist
+              kaputt und nichts verloren — das Gerät ist zu, mehr nicht.
+              Der Text sagt ausdrücklich, was dieses Gerät NICHT weiß: ob drüben
+              schon wieder aufgesperrt wurde. Aufgesperrt wird ohne Netz und ohne
+              Server, also erfährt es davon nichts und darf es nicht behaupten
+              (S7). */}
+          {suspendedNotes.map((note) => (
+            <div key={note.id} role="status">
+              <StatusCard
+                tone="warning"
+                icon={<PowerOff size={20} aria-hidden="true" />}
+                title={t('settings.deviceSuspendedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                description={t('settings.deviceSuspendedNoteDesc')}
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => dismissSuspendedDeviceNote(note.id)}
+                    aria-label={t('settings.deviceSuspendedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                  >
+                    {t('settings.deviceSuspendedNoteDismiss')}
+                  </Button>
+                }
+              />
+            </div>
+          ))}
+
           {/* GERÄTE-LISTE — 510q: Struktur A. Jedes Gerät ist eine eigene
               aufklappbare Karte (SectionTile mit dem Symbol der Geraete-Art,
               Ton nach Rolle/Status),
@@ -754,6 +837,48 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                           Hinweis hilft genau dem nicht, für den er da ist.
                           Das Hauptgerät wählt die App automatisch (ältestes
                           Personen-Gerät), kein Schalter. */}
+                      {/* 1159: Fern-Stilllegung — Aras (1108c): „was ist wenn ich
+                          das da offen irgendwo gelassen habe und jetzt fummelt da
+                          jemand einfach dran?" In einer EIGENEN Karte über dem
+                          Entfernen, nicht als zweite Zeile daneben: im Ernstfall
+                          greift sonst jemand zum falschen Knopf, und die beiden
+                          Aktionen sind nicht umkehrbar gleich (das eine macht zu,
+                          das andere wirft hinaus).
+                          Nur für ANDERE Geräte: das eigene legt man vor Ort mit
+                          dem Notknopf still (2.7.6) — der braucht kein Netz und
+                          keinen Server. */}
+                      {!isOwn && (
+                        <SettingsCard padding="none" className="mb-2">
+                          <ActionRow
+                            icon={<PowerOff size={16} aria-hidden="true" />}
+                            // `accent`, NICHT `danger`: das Entfernen daneben ist
+                            // rot, und genau davon soll sich diese Zeile
+                            // unterscheiden — sie macht zu, sie wirft nichts weg.
+                            // Einen `warning`-Ton kennt der Baustein nicht, und
+                            // einen neuen erfindet ein einzelner Bildschirm nicht
+                            // (P3).
+                            iconTone="accent"
+                            title={t('settings.deviceSuspendRow')}
+                            subtitle={t('settings.deviceSuspendSubtitle')}
+                            actionLabel={t('settings.deviceSuspend')}
+                            actionAriaLabel={t('settings.deviceSuspendAria', { device: label })}
+                            onAction={() => setSuspendTarget(device.deviceId)}
+                            // P14: Ein „geht nicht" ohne Grund ist keine Antwort.
+                            // Ohne EUDI-Nachweis gäbe es keinen Weg zurück — das
+                            // steht dort, samt dem, was der Mensch dagegen tun
+                            // kann (den Nachweis in der Konto-Rettung einrichten).
+                            disabled={busy || !trusted || !eudiProof}
+                            disabledHint={
+                              !trusted
+                                ? t('deviceTrust.actionLockedHint')
+                                : !eudiProof
+                                  ? t('settings.deviceSuspendNeedsProof')
+                                  : undefined
+                            }
+                          />
+                        </SettingsCard>
+                      )}
+
                       <SettingsCard padding="none" className="divide-y divide-line">
                         <ActionRow
                           icon={<Trash2 size={16} aria-hidden="true" />}
@@ -851,6 +976,67 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                 <Button variant="primary" size="lg" block onClick={confirmCloudModeChange} disabled={busy}>
                   {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
                   {toStorage ? t('settings.deviceStorageConfirmBtnOn') : t('settings.deviceStorageConfirmBtnOff')}
+                </Button>
+                <AlertDialogCancel asChild>
+                  <Button variant="secondary" size="lg" block disabled={busy}>{t('common.cancel')}</Button>
+                </AlertDialogCancel>
+              </div>
+            </>
+          );
+        })()}
+      </CenteredAlertDialog>
+
+      {/* 1159: Stilllegen — Bestätigung. KEIN `ConfirmDialog`, sondern der
+          Alarm-Dialog: hier steht nicht nur eine Frage, sondern der Wert, den man
+          gleich braucht. Dieselbe Bauform wie der Notknopf (2.7.6), der sein
+          Entsperr-Geheimnis im Bestätigungs-Dialog zeigt — aus demselben Grund:
+          danach kommt man an dieses Gerät hier so bald nicht wieder heran.
+          Kein Abtipp-Zwang: wer stilllegt, hat es eilig, und nachschlagen kann
+          man den Nachweis jederzeit in der Konto-Rettung. */}
+      <CenteredAlertDialog
+        open={suspendTarget !== null}
+        onOpenChange={(next) => { if (next) return; if (busyId === suspendTarget) return; setSuspendTarget(null); }}
+      >
+        {(() => {
+          const std = devices.find(d => d.deviceId === suspendTarget);
+          const label = suspendTarget ? deviceLabel(suspendTarget) : '';
+          const busy = busyId === suspendTarget;
+          return (
+            <>
+              <div className="flex justify-center mb-4">
+                <div className="bg-warning-soft p-4 rounded-2xl"><PowerOff size={32} className="text-warning" aria-hidden="true" /></div>
+              </div>
+              <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
+                {t('settings.deviceSuspendConfirmTitle')}
+              </AlertDialogTitle>
+              {/* Was passiert — samt der ehrlichen Ansage fürs ausgeschaltete
+                  Ziel („passiert beim nächsten Einschalten", gleiche Zusage wie
+                  beim Entfernen). */}
+              <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-4">
+                {t('settings.deviceSuspendConfirmBody', { device: label })}
+              </AlertDialogDescription>
+              {/* Der Nachweis, mit dem drüben wieder aufgesperrt wird. Er steht
+                  hier, WEIL es die einzige Tür ist (Aras 1108h) — wer ihn nicht
+                  hat, kommt an das Gerät nicht mehr heran. `select-all` +
+                  Vierer-Gruppen wie überall, damit er sich abschreiben lässt. */}
+              <p className="text-xs text-fg-muted text-center mb-1">{t('settings.deviceSuspendProofIntro')}</p>
+              <p className="font-mono text-sm text-fg text-center select-all bg-surface-2 border border-line rounded-xl py-3 px-2 mb-3 break-all">
+                {eudiProof ? formatEudiProofValue(eudiProof.value, eudiProof.source) : ''}
+              </p>
+              {/* Ehrliche Grenze (S7) — genau so weit wie bei 2.7.11, nicht weiter. */}
+              <p className="text-xs text-fg-muted text-center leading-relaxed mb-4">
+                {t('settings.deviceSuspendConfirmHint')}
+              </p>
+              <div className="flex flex-col gap-2">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  block
+                  disabled={busy || !eudiProof}
+                  onClick={() => { if (std) void suspendDevice(std); }}
+                >
+                  {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+                  {t('settings.deviceSuspendConfirmBtn')}
                 </Button>
                 <AlertDialogCancel asChild>
                   <Button variant="secondary" size="lg" block disabled={busy}>{t('common.cancel')}</Button>

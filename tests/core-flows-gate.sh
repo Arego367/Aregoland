@@ -1653,6 +1653,26 @@ SMOKE_TESTS=(
   #       WebSocket-Riegel entfernt, fetch-Riegel entfernt, unbekannter Grund als
   #       gueltig akzeptiert → je rot, zurueckgedreht → gruen.
   tests/device-lock.smoke.mjs
+  # FERN-STILLLEGUNG (1159): Ein eigenes Geraet aus der Ferne zumachen, ohne es
+  #       aus dem Konto zu werfen — Aras (1108c): "was ist wenn ich das da offen
+  #       irgendwo gelassen habe und jetzt fummelt da jemand einfach dran?"
+  #       Aufgemacht wird NUR vor Ort und NUR mit dem EUDI-Nachweis (1108h: "das
+  #       wars dann"). Genau daran haengt alles: der Vergleichswert ist ein
+  #       Fingerabdruck, den das signierte Flag mitbringt und der neben dem Riegel
+  #       liegt — faellt er weg, ist die Sperre kein Schutz mehr, sondern ein
+  #       Ziegelstein, den NIEMAND je wieder aufmacht (auch wir nicht, S11). Der
+  #       Riegel muss einen solchen Eintrag darum als NICHT gesperrt lesen.
+  #       Zweite stille Bruchstelle: der Merker, der eine aufgesperrte
+  #       Stilllegung als erledigt vermerkt. Aufgesperrt wird ohne Netz, das Flag
+  #       liegt danach weiter im Briefkasten — faellt der Merker weg oder laesst
+  #       er sich zurueckdrehen, sperrt sich das Geraet beim naechsten Kontakt
+  #       sofort wieder zu, und aus "kurz zugemacht" wird eine Dauersperre.
+  #       Dazu die Abtipp-Schreibweise (der Nachweis wird von Hand abgeschrieben)
+  #       und dass eine SPAETERE Stilllegung wieder greift.
+  #       Gegenproben vor dem Eintragen: Fingerabdruck-Pruefung im Riegel
+  #       entfernt, Rueckdreh-Schutz des Merkers entfernt → je rot,
+  #       zurueckgedreht → gruen.
+  tests/device-suspension.smoke.mjs
   # ENTSPERR-GEHEIMNIS (1061): Der Wert, mit dem ein Geraet wieder aufsperrt
   #       (Sperrbildschirm, Notknopf, "Geraet entfernt", verstecktes Profil), war
   #       bis hierher der `eudi_hash` — und der liegt im Klartext beim Server

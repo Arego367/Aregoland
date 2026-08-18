@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
+import { maybeCheckSuspension } from "@/app/auth/device-suspension";
 
 /**
- * Wächter für die Geräte-Selbstlöschung (Aufgabe 574; seit 685 immer aktiv).
+ * Wächter für die Geräte-Sperren (Aufgabe 574; seit 685 immer aktiv; seit 1159
+ * auch für die Fern-Stilllegung).
  *
  * Stößt die Widerruf-Prüfung (`maybeCheckRevocation`) an natürlichen „jetzt
  * online / wieder im Vordergrund"-Momenten an: beim Mounten, bei `online`,
@@ -15,7 +17,13 @@ import { maybeCheckRevocation } from "@/app/auth/device-revocation";
  */
 export function useDeviceRevocationWatch(): void {
   useEffect(() => {
-    const run = () => { void maybeCheckRevocation(); };
+    // 1159: Beide Briefkästen an denselben Kontakt-Momenten. Der Widerruf läuft
+    // ZUERST und wird abgewartet: sperrt er, steht `isDeviceLocked()` und die
+    // Stilllegung tut nichts mehr — „aus dem Konto geworfen" darf nie zu „kurz
+    // zugemacht" verwässert werden. Beide sind selbst-gedrosselt (15 s).
+    const run = () => {
+      void maybeCheckRevocation().then(() => maybeCheckSuspension());
+    };
     run();
 
     const onVisible = () => { if (document.visibilityState === "visible") run(); };
