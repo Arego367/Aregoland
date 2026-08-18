@@ -1,0 +1,227 @@
+// Deckblatt 1142n — Umfang und Grenzen des DSGVO-Eigen-Exports.
+//
+// `GET /account/export/:device_id` gab vorher vier Tabellen mit `SELECT *` für
+// EIN Gerät heraus. Beides war falsch: Art. 15 DSGVO knüpft an die Person an,
+// nicht an ein Gerät, und `SELECT *` war der Weg, auf dem der EUDI-Anker
+// hinausging — jede neue Spalte fuhr ungeprüft mit.
+//
+// Der wichtigste Test hier ist Punkt 1: er hält fest, dass JEDE Tabelle und JEDE
+// Spalte der Datenbank eingeordnet ist. Wer morgen eine Spalte hinzufügt, muss
+// sagen, ob sie in die Auskunft gehört — er kann es nicht vergessen, weil sonst
+// dieser Test rot wird. Das ist der Ersatz für `SELECT *` (S12: unmöglich
+// machen statt verbieten).
+//
+// Geprüft:
+//   1. Vollständigkeit: jede Tabelle aus `sqlite_master` steht in
+//      EXPORT_TABELLEN, und je exportierender Tabelle ergeben `spalten` +
+//      `weggelassen` GENAU die echten Spalten — keine erfundene, keine
+//      vergessene.
+//   2. Konto-weit: ein zweites Gerät desselben Ankers steht im Export des
+//      ersten. Vorher bekam jedes Gerät nur seine eigene Teil-Auskunft.
+//   3. Ein ABGESPALTENES Gerät (`is_separated = 1`) steht NICHT drin — das ist
+//      ein eigenes Profil, seine Daten sind die dieses Profils.
+//   4. Der EUDI-Anker steht nirgends im Rohtext, seine Kategorie schon.
+//   5. Die Sperren: die Zeile ist bei einem Gesperrten WORTGLEICH mit der eines
+//      Nicht-Gesperrten, und weder Kennung noch Grund noch Zeitpunkt noch eine
+//      Anzahl taucht irgendwo auf. Auch das Fehlen eines Feldes wäre eine
+//      Auskunft — darum wird die ganze Antwort verglichen, nicht ein Feld.
+//   6. Die Klarnamen aus dem Verzeichnis sind drin (der Hauptmangel aus 1142c).
+//
+// Gegenprobe (dass der Test nicht bloß mitläuft): in `account-export.js` eine
+// Spalte aus `spalten` streichen → 1 rot. `sammleKontoKontext` auf `[deviceId]`
+// festnageln → 2 rot. `is_separated = 0` aus der Geräte-Abfrage nehmen → 3 rot.
+// `SPERREN_KATEGORIE` um einen Zähler ergänzen → 5 rot.
+//
+// Lauf: node signaling-server/account-export-scope.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { webcrypto } from 'crypto';
+import Database from 'better-sqlite3';
+import { makeIdentity, signEudiRegister, signIdentityLink } from './test-child-identity.mjs';
+import { EXPORT_TABELLEN, exportierendeTabellen } from './account-export.js';
+
+const { subtle } = webcrypto;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-account-export-scope-smoke.db';
+// Eigener, mit keinem anderen Smoke geteilter Port (Wache in
+// tests/core-flows-gate.sh) und unter 32768, damit er nicht mit einem
+// Absender-Port kollidiert.
+const TEST_PORT = '30967';
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const childOutput = [];
+let childExit = null;
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+function assertTrue(c, label) { if (!c) throw new Error(`FAIL ${label}`); console.log(`  ok: ${label}`); }
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function exportAccount(ident) {
+  const ts = new Date().toISOString();
+  const sigRaw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, ident.priv,
+    new TextEncoder().encode(ident.id + 'account_export' + ts));
+  const params = new URLSearchParams({
+    requester_id: ident.id,
+    signature: Buffer.from(sigRaw).toString('base64'),
+    timestamp: ts,
+    pubkey: JSON.stringify(ident.jwk),
+  });
+  const r = await fetch(`${BASE}/account/export/${encodeURIComponent(ident.id)}?${params}`);
+  return { status: r.status, json: await r.json().catch(() => null), text: null };
+}
+function withDb(fn) {
+  const sdb = new Database(TEST_DB);
+  sdb.pragma('journal_mode = WAL');
+  try { return fn(sdb); } finally { sdb.close(); }
+}
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const ich = await makeIdentity();
+  const zweitgeraet = await makeIdentity();
+  const abgespalten = await makeIdentity();
+  const fremder = await makeIdentity();
+  const ANKER = 'a0b1' + '1142c0de'.repeat(7) + 'beef';
+  const FREMD_ANKER = 'f0f1' + '99887766'.repeat(7) + 'cafe';
+
+  assertEq((await post('/eudi/register', await signEudiRegister(ich, ANKER))).status, 200, '0a Konto angelegt');
+  // Weitere Geräte kommen über /identity/link an denselben Anker — /eudi/register
+  // ist die Gründung und lehnt einen zweiten Aufruf mit 409 ab.
+  assertEq((await post('/identity/link', await signIdentityLink(zweitgeraet, ANKER, { device_name: 'Tablet' }))).status,
+    200, '0b Zweitgerät am selben Anker');
+  assertEq((await post('/identity/link', await signIdentityLink(abgespalten, ANKER, { device_name: 'Alt-Handy' }))).status,
+    200, '0c drittes Gerät am selben Anker');
+  assertEq((await post('/eudi/register', await signEudiRegister(fremder, FREMD_ANKER))).status, 200, '0d fremdes Konto');
+  // Das dritte Gerät spaltet sich ab → eigenes Profil.
+  withDb((s) => s.prepare(`UPDATE eudi_identity_link SET is_separated = 1 WHERE device_id = ?`).run(abgespalten.id));
+
+  // ── 1) Vollständigkeit — der eigentliche Ersatz für SELECT * ─────────────
+  const echteTabellen = withDb((s) => s
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+    .all().map((r) => r.name));
+  const fehlend = echteTabellen.filter((t) => !(t in EXPORT_TABELLEN));
+  assertEq(fehlend.join(', '), '', '1a jede Tabelle der Datenbank ist eingeordnet');
+  const zuviel = Object.keys(EXPORT_TABELLEN).filter((t) => !echteTabellen.includes(t));
+  assertEq(zuviel.join(', '), '', '1b keine erfundene Tabelle in der Liste');
+
+  const spaltenFehler = [];
+  for (const [tabelle, eintrag] of exportierendeTabellen()) {
+    const echt = withDb((s) => s.prepare(`PRAGMA table_info(${tabelle})`).all().map((r) => r.name)).sort();
+    const eingeordnet = [...eintrag.spalten, ...Object.keys(eintrag.weggelassen ?? {})].sort();
+    const nichtEingeordnet = echt.filter((c) => !eingeordnet.includes(c));
+    const erfunden = eingeordnet.filter((c) => !echt.includes(c));
+    if (nichtEingeordnet.length) spaltenFehler.push(`${tabelle}: nicht eingeordnet → ${nichtEingeordnet.join(', ')}`);
+    if (erfunden.length) spaltenFehler.push(`${tabelle}: gibt es gar nicht → ${erfunden.join(', ')}`);
+  }
+  assertEq(spaltenFehler.join(' | '), '', '1c jede Spalte jeder exportierenden Tabelle ist eingeordnet');
+  // Jede weggelassene Spalte trägt ihren Grund — ein leeres Feld wäre eine
+  // Entscheidung, die niemand mehr nachlesen kann.
+  const ohneGrund = [];
+  for (const [tabelle, eintrag] of exportierendeTabellen()) {
+    for (const [sp, grund] of Object.entries(eintrag.weggelassen ?? {})) {
+      if (typeof grund !== 'string' || grund.trim().length < 10) ohneGrund.push(`${tabelle}.${sp}`);
+    }
+  }
+  assertEq(ohneGrund.join(', '), '', '1d jede weggelassene Spalte nennt ihren Grund');
+
+  // ── 2) Konto-weit ────────────────────────────────────────────────────────
+  const meiner = await exportAccount(ich);
+  assertEq(meiner.status, 200, '2a Export → 200');
+  const geraete = meiner.json?.export?.konto_geraete ?? [];
+  assertTrue(geraete.includes(ich.id), '2b eigenes Gerät im Konto');
+  assertTrue(geraete.includes(zweitgeraet.id), '2c Zweitgerät desselben Ankers im Konto (vorher fehlte es)');
+  const geraeteZeilen = meiner.json?.export?.daten?.geraete ?? [];
+  assertTrue(geraeteZeilen.some((z) => z.device_id === zweitgeraet.id), '2d Zweitgerät auch in den Geräte-Zeilen');
+  const kontoZeilen = meiner.json?.export?.daten?.konto ?? [];
+  assertTrue(kontoZeilen.some((z) => z.device_id === zweitgeraet.id), '2e Konto-Zeile des Zweitgeräts ist dabei');
+
+  // ── 3) Abgespaltenes Gerät bleibt draußen ───────────────────────────────
+  assertEq(geraete.includes(abgespalten.id), false, '3a abgespaltenes Gerät NICHT im Konto');
+  assertEq(JSON.stringify(meiner.json).includes(abgespalten.id), false, '3b und nirgends in der Antwort');
+  assertEq(JSON.stringify(meiner.json).includes(fremder.id), false, '3c fremdes Konto erst recht nicht');
+
+  // ── 4) EUDI-Anker: Kategorie ja, Wert nein ──────────────────────────────
+  const roh = JSON.stringify(meiner.json);
+  assertEq(roh.includes(ANKER), false, '4a Anker-Wert nirgends in der Antwort');
+  assertTrue(String(meiner.json?.export?.eudi_anker ?? '').startsWith('EUDI-Anker vorhanden'), '4b Kategorie steht da');
+
+  // ── 5) Sperren: bei jedem wortgleich ────────────────────────────────────
+  const vorher = meiner.json.export.sperren;
+  const vorherOhneZeit = JSON.stringify(meiner.json).replace(/"export_zeitstempel":"[^"]*"/, '');
+  withDb((s) => {
+    s.prepare(`INSERT INTO aregoland_soft_blocks (device_id, scope, scope_target, reason, set_by, set_at, expires_at, status)
+               VALUES (?, 'global', '', 'Testgrund-XYZ', ?, ?, ?, 'active')`)
+      .run(ich.id, fremder.id, new Date().toISOString(), new Date(Date.now() + 864e5).toISOString());
+    s.prepare(`INSERT INTO aregoland_contact_bans (blocker_id, blocker_eudi_hash, target_id, target_eudi_hash, set_at, status)
+               VALUES (?, ?, ?, ?, ?, 'active')`)
+      .run(fremder.id, FREMD_ANKER, ich.id, ANKER, new Date().toISOString());
+    s.prepare(`INSERT INTO aregoland_space_bans (space_id, device_id, eudi_hash, reason, set_by, set_at, status)
+               VALUES ('haus-1', ?, ?, 'Bann-Grund-XYZ', ?, ?, 'active')`)
+      .run(ich.id, ANKER, fremder.id, new Date().toISOString());
+  });
+  const gesperrt = await exportAccount(ich);
+  assertEq(gesperrt.status, 200, '5a Export als Gesperrter → 200');
+  assertEq(gesperrt.json.export.sperren, vorher, '5b Sperren-Zeile wortgleich wie vorher');
+  const nachherOhneZeit = JSON.stringify(gesperrt.json).replace(/"export_zeitstempel":"[^"]*"/, '');
+  assertEq(nachherOhneZeit, vorherOhneZeit, '5c die GANZE Antwort ist unverändert — auch kein neues Feld, kein Zähler');
+  const rohGesperrt = JSON.stringify(gesperrt.json);
+  assertEq(rohGesperrt.includes('Testgrund-XYZ'), false, '5d kein Sperr-Grund in der Antwort');
+  assertEq(rohGesperrt.includes('Bann-Grund-XYZ'), false, '5e kein Bann-Grund in der Antwort');
+  assertEq(rohGesperrt.includes(fremder.id), false, '5f nicht, wer gesperrt hat');
+
+  // ── 6) Der Hauptmangel aus 1142c: die Klarnamen ─────────────────────────
+  withDb((s) => s.prepare(`INSERT OR REPLACE INTO user_directory (device_id, display_name, first_name, last_name, nickname, updated_at)
+                           VALUES (?, 'Anzeigename-XYZ', 'Vorname-XYZ', 'Nachname-XYZ', 'Spitzname-XYZ', ?)`)
+    .run(ich.id, new Date().toISOString()));
+  const mitNamen = await exportAccount(ich);
+  const verzeichnis = mitNamen.json?.export?.daten?.verzeichnis ?? [];
+  assertEq(verzeichnis.length, 1, '6a Verzeichnis-Zeile im Export (vorher fehlte sie ganz)');
+  assertEq(verzeichnis[0]?.first_name, 'Vorname-XYZ', '6b Klarname steht drin');
+  assertEq(verzeichnis[0]?.nickname, 'Spitzname-XYZ', '6c Spitzname steht drin');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.stack || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  try { child.kill('SIGTERM'); } catch {}
+  await new Promise((r) => setTimeout(r, 200));
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

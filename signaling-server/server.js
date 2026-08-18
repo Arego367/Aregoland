@@ -131,8 +131,11 @@ import {
 // je Ausgangs-Kanal, durch den alles muss (S12/S13). Volle Begründung und die
 // Erkennungs-Regeln stehen im Kopf von eudi-guard.js.
 import {
-  installOutboundGuard, guardHttpResponse, describeAnchorColumns, guardStats, allowAnchorRelease,
+  installOutboundGuard, guardHttpResponse, guardStats, allowAnchorRelease,
 } from './eudi-guard.js';
+// 1142n: Der DSGVO-Eigen-Export. Was er ausgibt, steht dort Spalte für Spalte —
+// hier wird er nur aufgerufen. `describeAnchorColumns` wanderte mit dorthin.
+import { buildAccountExport } from './account-export.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -18082,16 +18085,14 @@ const server = createServer(async (req, res) => {
   }
 
   // ── GET /account/export/:device_id — DSGVO Art. 15 + 20 Eigen-Export ────────
-  // Befund 535f: Der Server hält zu jedem Gerät personenbezogene Konto-/Geräte-
-  // Metadaten (user_auth: FSK/Verwalter/Backup-Ort, eudi_identity_link: Geräte-
-  // Anker/Name, push_tokens: Token, reminder_schedule: Fälligkeiten), die im rein
-  // lokalen Client-Export (gdpr-export.ts) fehlten. Dieser Endpunkt gibt dem
-  // Inhaber GENAU die server-seitig zu SEINEM Gerät gespeicherten Zeilen heraus —
-  // authentifiziert über die eigene Signatur (requester == device). Inhalte
-  // (Nachrichten/Profile/Termine) liegen nie am Server (eiserne Regel); die
-  // exportiert der Client lokal. SELECT * je Tabelle, damit der Export vollständig
-  // bleibt und Spalten-Änderungen (z.B. 535l: quiet_windows/tz_offset raus)
-  // automatisch mitziehen, ohne dass diese Stelle nachgepflegt werden muss.
+  // Befund 535f: Der Server hält personenbezogene Daten, die im rein lokalen
+  // Client-Export (gdpr-export.ts) fehlten. Dieser Endpunkt gibt sie dem Inhaber
+  // heraus — authentifiziert über die eigene Signatur (requester == device),
+  // mit Zeitstempel-Frist (1142d). Inhalte (Nachrichten/Profile/Termine) liegen
+  // nie am Server (eiserne Regel); die exportiert der Client lokal.
+  //
+  // WAS herausgeht, entscheidet `account-export.js` — konto-weit (alle Geräte am
+  // selben Anker) und Spalte für Spalte benannt. Hier steht nur noch der Zugang.
   const accountExportMatch = req.method === 'GET' && req.url?.match(/^\/account\/export\/([^?]+)/);
   if (accountExportMatch) {
     try {
@@ -18132,51 +18133,17 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      // Generische Zeilen-Serialisierung: alle zum Gerät gehörenden Zeilen je
-      // Tabelle als Objekt-Liste — robust gegen Spalten-Änderungen.
-      //
-      // 1139: OHNE den EUDI-Anker. Der Wert steht nicht im Export, seine
-      // Kategorie schon — mit Zweck und Frist, und das deckt Art. 15 DSGVO
-      // („welche Daten, wozu, wie lange"). Ein Export ist eine Datei, die durch
-      // fremde Hände geht (Mail, Cloud, Support); der Anker verbindet ALLE
-      // Geräte und ALLE Profile einer Person und gehört darum in keine davon.
-      // Der Inhaber hat den Wert ohnehin lokal. Der Riegel in eudi-guard.js
-      // fängt das zusätzlich am Ausgang ab — hier steht es, damit der Export
-      // eine ehrliche Auskunft gibt statt eines Platzhalters.
-      // Die Frist steht so in der Aufbewahrungs-Tabelle in `Aregoland.md` und
-      // wird von `runRetentionSweep1018` durchgesetzt (DSA_DECISION_RETENTION_MS,
-      // 182 Tage). Wer sie ändert, ändert sie an beiden Stellen — ein Export,
-      // der eine andere Frist zusagt als der Server einhält, ist ein R6-Verstoß.
-      const EUDI_KATEGORIE = 'EUDI-Anker vorhanden (Wert nicht im Export) — '
-        + 'Zweck: er hält deine Geräte und Profile als EIN Konto zusammen und '
-        + 'trägt deine Altersstufe. Frist: solange dein Konto besteht. Löschst '
-        + 'du es, bleibt höchstens 6 Monate eine Spur des Ankers übrig, damit '
-        + 'du dein Konto wiederbeleben kannst — meldest du denselben Anker '
-        + 'vorher neu an, fällt sie sofort. Den Wert selbst hat nur dein Gerät.';
-      const rowsToObjects = (sql) => {
-        const r = db.exec(sql, [deviceId]);
-        if (!r.length) return [];
-        const cols = r[0].columns;
-        return r[0].values.map((row) => {
-          const o = {};
-          for (let i = 0; i < cols.length; i++) o[cols[i]] = row[i];
-          return describeAnchorColumns(o, EUDI_KATEGORIE);
-        });
-      };
-      const userAuth = rowsToObjects(`SELECT * FROM user_auth WHERE device_id = ?`);
-      const eudiLinks = rowsToObjects(`SELECT * FROM eudi_identity_link WHERE device_id = ?`);
-      const pushTokens = rowsToObjects(`SELECT * FROM push_tokens WHERE device_id = ?`);
-      const reminders = rowsToObjects(`SELECT * FROM reminder_schedule WHERE device_id = ?`);
+      // 1142n: Die Auskunft folgt dem KONTO, nicht dem Gerät, und ihr Umfang
+      // ist die Aufbewahrungs-Tabelle statt vier handverlesener Tabellen. Was
+      // hinausgeht, steht Spalte für Spalte in `account-export.js` — hier steht
+      // bewusst KEIN `SELECT *` mehr: das war der Weg, auf dem der EUDI-Anker
+      // hinausging, weil jede neue Spalte ungeprüft mitfuhr (1142c Punkt 3).
+      const auskunft = buildAccountExport(db, deviceId);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         export: {
-          device_id: deviceId,
-          export_zeitstempel: new Date().toISOString(),
-          hinweis: 'Server-seitig zu deinem Gerät gespeicherte Konto- und Geräte-Daten. Inhalte (Nachrichten, Profile, Termine) liegen NICHT auf dem Server — die exportierst du über „Deine Daten" in der App.',
-          user_auth: userAuth[0] || null,
-          eudi_identity_link: eudiLinks,
-          push_tokens: pushTokens,
-          reminder_schedule: reminders,
+          ...auskunft,
+          hinweis: 'Server-seitig zu deinem KONTO gespeicherte Daten — über alle deine Geräte hinweg, nicht nur das, mit dem du gerade fragst. Inhalte (Nachrichten, Profile, Termine) liegen NICHT auf dem Server — die exportierst du über „Deine Daten" in der App.',
         },
       }));
     } catch {

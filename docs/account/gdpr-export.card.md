@@ -43,6 +43,14 @@ wie bisher, ohne Medien.
 
 ## Sicherheit
 - Private Keys via `sanitizeExport()` (Allowlist) + `stripPrivateJwksDeep()` (defensives Netz) entfernt
+- Der Server-Teil ist seit 1142n **konto-weit** (alle Geräte am selben EUDI-Anker,
+  abgespaltene Profile ausgenommen) und umfasst **25 von 40 Tabellen** statt vier —
+  Zuschnitt ist die Aufbewahrungs-Tabelle in `Doku/Aregoland.md`. Was hinausgeht,
+  steht Spalte für Spalte in `signaling-server/account-export.js` (`EXPORT_TABELLEN`);
+  `SELECT *` gibt es nicht mehr, und `account-export-scope.smoke.mjs` wird rot,
+  sobald eine Tabelle oder Spalte auftaucht, die niemand eingeordnet hat.
+  Draußen bleiben der EUDI-Anker (nur Kategorie mit Zweck und Frist) und die
+  Sperren (fester Text, bei jedem Menschen wortgleich).
 - Export + Import laufen komplett lokal — kein Upload, kein Server-Puffer.
   Netzaufrufe sind genau **zwei**, beide holend: `GET /account/export/:device_id`
   für die eigenen Konto-Metadaten und `GET /child-settings/export/:device_id` für

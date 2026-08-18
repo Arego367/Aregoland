@@ -1,17 +1,22 @@
 // DSGVO-Befund 535f — GET /account/export/:device_id gibt dem Inhaber die
-// server-seitig zu SEINEM Gerät gespeicherten Konto-/Geräte-Daten heraus
-// (Art. 15 + 20). Abgesichert wie der Kind-Export: nur die eigene, signierte
-// Anfrage; fremde IDs und falsche Signaturen werden abgewiesen.
+// server-seitig zu seinem KONTO gespeicherten Daten heraus (Art. 15 + 20).
+// Abgesichert wie der Kind-Export: nur die eigene, signierte Anfrage; fremde IDs
+// und falsche Signaturen werden abgewiesen.
+//
+// Diese Datei prüft den ZUGANG. Was der Export ausgibt und was bewusst nicht,
+// steht in account-export-scope.smoke.mjs (1142n).
 //
 // Geprüft:
 //   1. Ohne Signatur/Timestamp                              → 400.
 //   2. requester != Ziel-Gerät (fremdes Konto exportieren)  → 403 access_denied.
 //   3. Signatur mit fremdem Schlüssel                       → 403 invalid_signature.
 //   4. Gültige, vom Inhaber selbst signierte Anfrage        → 200, device_id passt,
-//      und die zuvor registrierte eudi_identity_link-Zeile ist im Export enthalten.
+//      und die zuvor registrierte Geräte-Zeile ist im Export enthalten.
 //   5. 1139: Der EUDI-Anker steht NICHT im Export — weder als Wert noch
 //      irgendwo sonst in der Antwort. Statt des Wertes benennt der Export die
 //      Kategorie (Art. 15 DSGVO ist damit gedeckt: was, wozu, wie lange).
+//   6.-8. 1142d: Der Zeitstempel läuft nach 5 Minuten ab (beidseitig, auch bei
+//      unlesbarem Wert), 9. dasselbe am Kind-Export.
 //
 // Punkt 5 stand hier bis 1139 andersherum („der Anker MUSS drinstehen") und
 // hätte den Riegel als Fehler aussehen lassen. Der Anker verbindet alle Geräte
@@ -125,22 +130,27 @@ try {
   const r4 = await exportAccount(owner.id, { signer: owner });
   assertEq(r4.status, 200, '4 gültiger Eigen-Export Status');
   assertEq(r4.json?.export?.device_id, owner.id, '4 device_id im Export');
-  assertEq(Array.isArray(r4.json?.export?.eudi_identity_link), true, '4 eudi_identity_link ist Liste');
-  const eudiRow = (r4.json?.export?.eudi_identity_link ?? []).find((r) => r.device_id === owner.id);
+  // 1142n: Die Zeilen stehen jetzt unter `daten.<Gruppe>` statt als Tabellen-
+  // Namen auf oberster Ebene, und die Auskunft ist konto- statt geräte-weit.
+  // Was welche Gruppe trägt, steht in `account-export.js`; der Umfang selbst
+  // wird in account-export-scope.smoke.mjs geprüft.
+  assertEq(Array.isArray(r4.json?.export?.daten?.geraete), true, '4 Geräte-Zeilen sind eine Liste');
+  const eudiRow = (r4.json?.export?.daten?.geraete ?? []).find((r) => r.device_id === owner.id);
   assertEq(!!eudiRow, true, '4 registrierte Anker-Zeile enthalten');
   assertEq(eudiRow?.device_id, owner.id, '4 Geräte-ID im Anker korrekt');
 
-  // 5) 1139: Der Anker-WERT ist nirgends in der Antwort — auch nicht in einer
-  //    Ecke, an die beim Bauen niemand gedacht hat. Darum über den ganzen Text
-  //    geprüft und nicht Feld für Feld.
+  // 5) 1139/1142n: Der Anker-WERT ist nirgends in der Antwort — auch nicht in
+  //    einer Ecke, an die beim Bauen niemand gedacht hat. Darum über den ganzen
+  //    Text geprüft und nicht Feld für Feld. Seit 1142n steht `eudi_hash` in
+  //    KEINER abgefragten Spalte mehr (kein `SELECT *`); an seiner Stelle nennt
+  //    der Export die Kategorie mit Zweck und Frist.
   const rohText = JSON.stringify(r4.json);
   assertEq(rohText.includes(EUDI_HASH), false, '5 Anker-Wert nirgends im Export');
-  assertEq(typeof eudiRow?.eudi_hash === 'string' && eudiRow.eudi_hash.startsWith('EUDI-Anker vorhanden'), true,
+  assertEq(String(r4.json?.export?.eudi_anker ?? '').startsWith('EUDI-Anker vorhanden'), true,
     '5 Kategorie statt Wert (Art. 15: was, wozu, wie lange)');
-  assertEq(
-    typeof r4.json?.export?.user_auth?.eudi_hash !== 'string'
-      || r4.json.export.user_auth.eudi_hash.startsWith('EUDI-Anker vorhanden'),
-    true, '5 auch user_auth trägt den Wert nicht');
+  assertEq('eudi_hash' in (eudiRow ?? {}), false, '5 die Geräte-Zeile hat gar keine Anker-Spalte mehr');
+  assertEq((r4.json?.export?.daten?.konto ?? []).some((z) => 'eudi_hash' in z), false,
+    '5 auch die Konto-Zeile trägt keine Anker-Spalte');
 
   // 6) 1142d: Der Zeitstempel läuft ab. Er hing bisher nur in der Signatur, sein
   //    Alter prüfte niemand — eine einmal erzeugte Export-Adresse blieb damit
