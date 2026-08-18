@@ -2580,7 +2580,7 @@
     "deviceSuspendSubtitle": "Bleibt im Konto, du machst es vor Ort wieder auf",
     "deviceSuspend": "Stilllegen",
     "deviceSuspendAria": "Gerät „{{device}}“ aus der Ferne stilllegen",
-    "deviceSuspendNeedsProof": "Dafür brauchst du zuerst deinen EUDI-Nachweis — nur mit ihm lässt sich das Gerät wieder aufmachen. Du richtest ihn in der Wolke unter „Konto-Rettung“ ein.",
+    "deviceSuspendNeedsProof": "Auf diesem Gerät liegt dein EUDI-Nachweis nicht (mehr) — und nur mit ihm ließe sich das andere Gerät wieder aufmachen. Hol ihn dir an einem Gerät, das ihn noch hat, oder leg unter „Konto-Rettung“ eine neue Rettung an.",
     "deviceSuspendConfirmTitle": "Gerät stilllegen?",
     "deviceSuspendConfirmBody": "„{{device}}“ macht dann zu: keine Verbindung, keine Erinnerungen, keine Funktion. Es bleibt in deinem Konto und behält alles, was darauf liegt — gelöscht wird nichts. Ist es aus oder offline, passiert das beim nächsten Einschalten.",
     "deviceSuspendProofIntro": "Damit machst du es wieder auf — schreib ihn dir jetzt auf:",
@@ -2597,7 +2597,8 @@
     "deviceSuspendedNoFingerprint": "Zu dieser Sperre fehlt der Vergleichswert — sie lässt sich hier nicht aufmachen. Lade die App neu; hilft das nicht, koppel das Gerät von einem anderen Gerät aus neu.",
     "eudiProofLabel": "EUDI-Nachweis",
     "unlockTruthEudi": "Dein EUDI-Nachweis liegt nur bei dir. Wir bekommen ihn nie zu sehen — wir können hier also nicht aufsperren, auch wenn wir wollten. Verglichen wird er auf diesem Gerät.",
-    "deviceSuspendedUnlockBtn": "Wieder in Betrieb nehmen"
+    "deviceSuspendedUnlockBtn": "Wieder in Betrieb nehmen",
+    "deviceSuspendProofIntroNew": "Das ist dein EUDI-Nachweis — nur damit machst du das Gerät wieder auf. Schreib ihn dir jetzt auf, du bekommst ihn hier nicht noch einmal zu sehen:"
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

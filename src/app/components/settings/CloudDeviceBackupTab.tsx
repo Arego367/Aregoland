@@ -75,7 +75,11 @@ import {
   SUSPENDED_DEVICES_CHANGED_EVENT,
 } from "@/app/lib/suspended-devices";
 import { reportDeviceSuspended } from "@/app/auth/device-suspension";
-import { getLocalEudiProof, formatEudiProofValue } from "@/app/auth/eudi-recovery";
+import {
+  getLocalEudiProof, setLocalEudiProof, formatEudiProofValue,
+  generateSelfEudiProofValue, type EudiProof,
+} from "@/app/auth/eudi-recovery";
+import { getDepositState } from "@/app/lib/nest/nest-recovery";
 import { clearOwnCache } from "@/app/lib/cloud-file-cache";
 import {
   setDeviceKeepMode,
@@ -213,13 +217,36 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   }, []);
   // 1159: „Aus der Ferne stilllegen" — Ziel-Gerät der offenen Rückfrage.
   const [suspendTarget, setSuspendTarget] = useState<string | null>(null);
-  // Der EUDI-Nachweis dieses Kontos. Er entscheidet, ob die Aktion überhaupt
-  // angeboten werden darf: ohne ihn gäbe es keinen Weg zurück, und eine Sperre
-  // ohne Weg zurück ist ein Ziegelstein, kein Schutz. Beim Öffnen des Dialogs
-  // wird er ANGEZEIGT — nach dem Stilllegen kommt man an dieses Gerät hier
-  // vielleicht so bald nicht wieder heran (gleiche Regel wie beim Notknopf,
-  // 2.7.6, der sein Entsperr-Geheimnis auch gleich mit zeigt).
-  const eudiProof = getLocalEudiProof();
+  /**
+   * Der EUDI-Nachweis dieses Kontos — der einzige Weg zurück aus einer
+   * Stilllegung. Beim Öffnen des Dialogs wird er ANGEZEIGT: nach dem Stilllegen
+   * kommt man an das Ziel-Gerät vielleicht so bald nicht wieder heran (gleiche
+   * Regel wie beim Notknopf, 2.7.6, der sein Entsperr-Geheimnis auch gleich
+   * mitzeigt).
+   *
+   * Liegt noch keiner, WÜRFELT der Dialog einen — sonst hinge die Fern-
+   * Stilllegung daran, dass jemand schon ein Nest betreibt: heute entsteht der
+   * Nachweis ausschließlich beim Hinterlegen der Konto-Rettung, und die braucht
+   * ein Nest (`depositRecoveryVault` bricht ohne Nest-Adresse ab). Ein Gerät
+   * zumachen zu können darf an einem Nest nicht hängen.
+   *
+   * Festgeschrieben wird erst beim Bestätigen (`suspendDevice`) — ein Abbruch
+   * lässt nichts zurück. Genau die Regel aus 2.7.6: ein still im Hintergrund
+   * gewürfelter Wert wäre kein Schutz, sondern eine Falle.
+   *
+   * EINE Ausnahme: Liegt eine Konto-Rettung auf einem Nest, der Nachweis aber
+   * NICHT mehr lokal (geräumter Speicher), dürfen wir keinen neuen erfinden —
+   * der aufgeschriebene ist dann die Wahrheit, und ein frischer machte den
+   * Tresor dort nicht auf. Dann bleibt die Zeile gesperrt, mit Grund.
+   */
+  const storedEudiProof = getLocalEudiProof();
+  const hasNestDeposit = getDepositState() !== null;
+  // Nur EINMAL würfeln, solange die Seite steht — sonst zeigte jeder Re-Render
+  // einen anderen Wert, und der Mensch schriebe den falschen ab.
+  const [draftProof] = useState<EudiProof>(() => ({ source: "self", value: generateSelfEudiProofValue() }));
+  const eudiProof: EudiProof | null = storedEudiProof ?? (hasNestDeposit ? null : draftProof);
+  /** Ist das ein frisch gewürfelter Wert, den der Mensch noch nie gesehen hat? */
+  const proofIsNew = !storedEudiProof && eudiProof !== null;
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -403,6 +430,10 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     setBusyId(device.deviceId);
     setError(null);
     try {
+      // Erst JETZT festschreiben — vorher war es nur ein angezeigter Entwurf.
+      // Und zwar VOR dem Absetzen: das Flag trägt seinen Fingerabdruck, und ein
+      // Nachweis, der nur im Flag steht und nirgends sonst, wäre keiner.
+      if (proofIsNew) setLocalEudiProof(eudiProof);
       const ok = await reportDeviceSuspended(device.deviceId, eudiProof);
       if (!ok) {
         setError(t('settings.deviceSuspendFailed'));
@@ -1019,7 +1050,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                   hier, WEIL es die einzige Tür ist (Aras 1108h) — wer ihn nicht
                   hat, kommt an das Gerät nicht mehr heran. `select-all` +
                   Vierer-Gruppen wie überall, damit er sich abschreiben lässt. */}
-              <p className="text-xs text-fg-muted text-center mb-1">{t('settings.deviceSuspendProofIntro')}</p>
+              <p className="text-xs text-fg-muted text-center mb-1">
+                {proofIsNew
+                  ? t('settings.deviceSuspendProofIntroNew')
+                  : t('settings.deviceSuspendProofIntro')}
+              </p>
               <p className="font-mono text-sm text-fg text-center select-all bg-surface-2 border border-line rounded-xl py-3 px-2 mb-3 break-all">
                 {eudiProof ? formatEudiProofValue(eudiProof.value, eudiProof.source) : ''}
               </p>
