@@ -45,6 +45,42 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!--
+      Standort fuer Wetter und Tagebuch (Deckblatt 1185, Support #108). Die
+      WebView fragt ueber `navigator.geolocation.getCurrentPosition` — den
+      Berechtigungs-Weg macht wieder die Tauri/wry-WebView selbst
+      (RustWebChromeClient.onGeolocationPermissionsShowPrompt, wry 0.55.1):
+      sie prueft ACCESS_COARSE_LOCATION + ACCESS_FINE_LOCATION und ruft sonst
+      permissionLauncher.launch(). Wir bauen also KEINEN eigenen Standort-Code
+      und ziehen KEIN Fremd-Paket (Googles play-services-location bleibt
+      draussen, Grundsatz P2) — wir muessen die Berechtigung nur deklarieren.
+
+      Ohne diese Deklaration weist Android die Laufzeit-Anfrage stumm ab: es
+      erscheint kein Dialog, die WebView bekommt nie eine Antwort, und
+      getCurrentPosition haengt bis in seinen eigenen 15-s-Timeout. Genau das
+      steht im Mitschnitt zu Support #108 — `location requested (weather)` und
+      15027 ms spaeter `location denied/failed (weather)`.
+
+      COARSE statt FINE ist Absicht, nicht Sparsamkeit an der falschen Stelle:
+      Wetter und Tagebuch-Ort brauchen die Stadt, nicht den Hauseingang. Mehr
+      abzufragen, als der Zweck traegt, waere Datenminimierung verletzt (R6).
+      Auf Android 12+ (API 31) faengt wry den Fall ab, dass nur COARSE erteilt
+      ist, und gibt der WebView trotzdem gruenes Licht.
+
+      ACCESS_FINE_LOCATION nur bis API 30: dort kennt die Plattform die
+      Unterscheidung genau/ungefaehr noch nicht, und wrys Rueckfall-Zweig greift
+      erst ab API 31 — ohne FINE bliebe der Standort auf Android 7 bis 11 also
+      abgelehnt, obwohl der Nutzer zugestimmt hat. Ab API 31 faellt FINE weg,
+      damit der System-Dialog auf heutigen Geraeten gar nicht erst „genau"
+      anbietet.
+
+      Kein uses-feature: Aregoland ist Messenger und muss auf Geraeten ohne
+      Standort-Sensor installierbar bleiben.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="30" />
+
+    <!--
       Foto-Sicherung (Aufgabe 497ap): Lese-Permissions für den MediaStore-
       ContentObserver. READ_MEDIA_IMAGES/VIDEO sind die granularen Laufzeit-
       Permissions ab Android 13 (API 33); davor deckt READ_EXTERNAL_STORAGE die

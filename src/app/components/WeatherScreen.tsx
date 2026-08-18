@@ -10,9 +10,11 @@ import {
   X,
 } from 'lucide-react';
 import AppHeader, { FLUSH_EDGE } from './AppHeader';
+import AppMenu, { type AppMenuAction } from './AppMenu';
 import Button from './Button';
 import ChoicePills from './ChoicePills';
 import CollapsibleSection from './CollapsibleSection';
+import NoticeBox from './NoticeBox';
 import ProgressBar from './ProgressBar';
 import TextField from './TextField';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
@@ -180,6 +182,7 @@ export default function WeatherScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<GeocodingHit[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [searchKind, setSearchKind] = useState<'home' | 'manual'>('manual');
   const searchAbortRef = useRef<AbortController | null>(null);
 
@@ -238,7 +241,15 @@ export default function WeatherScreen({
     setLoading(true);
     refreshLocation(active)
       .then((snap) => setSnapshot(snap))
-      .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+      // Der rohe Fehlertext des Netz-Stacks („Failed to fetch", „NetworkError
+      // when attempting to fetch resource") stand hier bisher unübersetzt in der
+      // roten Box. Ein englischer Technik-Satz sagt dem Nutzer nichts darüber,
+      // was gerade nicht geht und was er tun kann (P14, A15) — also ein eigener
+      // Satz. Die Ursache bleibt im Log; nur der Bildschirm spricht Deutsch.
+      .catch((err) => {
+        console.warn('[weather] forecast refresh failed', err);
+        setError(t('weather.loadFailed'));
+      })
       .finally(() => setLoading(false));
     refreshAirQuality(active)
       .then((snap) => setAirSnapshot(snap))
@@ -285,6 +296,7 @@ export default function WeatherScreen({
       window.removeEventListener('aregoland-marine-snapshot-changed', onMarineChange);
       window.removeEventListener('aregoland-climate-snapshot-changed', onClimateChange);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   // Klima-Daten holen wenn die Sektion erstmals geöffnet wird und der Cache
@@ -309,6 +321,7 @@ export default function WeatherScreen({
   useEffect(() => {
     if (!searchOpen || !searchQuery.trim()) {
       setSearchResults([]);
+      setSearchError(null);
       return;
     }
     const handle = window.setTimeout(async () => {
@@ -316,24 +329,33 @@ export default function WeatherScreen({
       const ctrl = new AbortController();
       searchAbortRef.current = ctrl;
       setSearching(true);
+      setSearchError(null);
       try {
         const results = await geocode(searchQuery.trim(), ctrl.signal);
         setSearchResults(results);
       } catch (err) {
         if ((err as { name?: string }).name !== 'AbortError') {
+          // Vorher blieb die Liste hier still leer — und die Anzeige sagte
+          // „Keine Treffer". Das ist nicht bloss karg, es ist falsch: der Ort
+          // existiert, nur die Anfrage kam nicht durch. Ein „geht nicht" ohne
+          // Grund ist keine Antwort (P14), ein FALSCHER Grund erst recht nicht.
           console.warn('[weather] geocode failed', err);
+          setSearchResults([]);
+          setSearchError(t('weather.searchFailed'));
         }
       } finally {
         setSearching(false);
       }
     }, 300);
     return () => window.clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, searchOpen]);
 
   const openSearch = (kind: 'home' | 'manual') => {
     setSearchKind(kind);
     setSearchQuery('');
     setSearchResults([]);
+    setSearchError(null);
     setSearchOpen(true);
   };
 
@@ -368,6 +390,19 @@ export default function WeatherScreen({
     }
   };
 
+  // Die drei Wege zu einem Standort — EINE Liste, zwei Auslöser: das Kopf-Menü
+  // (0.1.1: jede Seiten-Aktion läuft dorthin) und die Kachel am Ende der
+  // Standort-Reiter. Zwei Auslöser sind hier kein Zweitbau, sondern die Antwort
+  // auf Support #108: solange kein Standort da ist, stehen die drei großen
+  // Knöpfe im Leer-Zustand — sobald einer existiert, verschwanden sie, und der
+  // einzige verbliebene Weg lag hinter dem Konto-Avatar. Wer dort nicht sucht,
+  // findet nichts. Die Kachel steht da, wo die Standorte stehen.
+  const addActions: AppMenuAction[] = [
+    { id: 'home', label: t('weather.chooseHome'), icon: Home, onClick: () => openSearch('home') },
+    { id: 'city', label: t('weather.addByCity'), icon: MapPin, onClick: () => openSearch('manual') },
+    { id: 'gps', label: t('weather.useGps'), icon: Locate, onClick: () => void addLocationByGps() },
+  ];
+
   const handleRemove = (id: string) => {
     removeLocation(id);
     const remaining = loadLocations();
@@ -391,11 +426,7 @@ export default function WeatherScreen({
             id: 'addLocation',
             label: t('weather.addLocation'),
             icon: Plus,
-            submenu: [
-              { id: 'home', label: t('weather.chooseHome'), icon: Home, onClick: () => openSearch('home') },
-              { id: 'city', label: t('weather.addByCity'), icon: MapPin, onClick: () => openSearch('manual') },
-              { id: 'gps', label: t('weather.useGps'), icon: Locate, onClick: () => void addLocationByGps() },
-            ],
+            submenu: addActions,
           },
           { id: 'search', label: t('weather.search'), icon: Search, onClick: () => openSearch('manual') },
         ]}
@@ -403,45 +434,68 @@ export default function WeatherScreen({
 
       {/* Standort-Reiter */}
       {locations.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto px-4 py-3 border-b border-line shrink-0">
-          {locations.map((loc) => {
-            const isActive = active?.id === loc.id;
-            const Icon = loc.kind === 'home' ? Home : loc.kind === 'gps' ? Locate : MapPin;
-            return (
-              <div
-                key={loc.id}
-                className={`flex items-center rounded-xl whitespace-nowrap ${
-                  isActive
-                    ? 'bg-accent text-accent-fg'
-                    : 'bg-surface text-fg-muted'
-                }`}
+        <div className="flex items-center gap-2 px-4 py-3 border-b border-line shrink-0">
+          <div className="flex gap-2 overflow-x-auto flex-1 min-w-0">
+            {locations.map((loc) => {
+              const isActive = active?.id === loc.id;
+              const Icon = loc.kind === 'home' ? Home : loc.kind === 'gps' ? Locate : MapPin;
+              return (
+                <div
+                  key={loc.id}
+                  className={`flex items-center rounded-xl whitespace-nowrap ${
+                    isActive
+                      ? 'bg-accent text-accent-fg'
+                      : 'bg-surface text-fg-muted'
+                  }`}
+                >
+                  {/* EAA: zwei Geschwister-Knöpfe statt verschachteltem role="button"
+                      — Auswahl-Knopf + Entfernen-Knopf, je 44px Tap-Ziel. */}
+                  <button
+                    onClick={() => {
+                      setActiveLocationId(loc.id);
+                      setActiveIdState(loc.id);
+                    }}
+                    aria-pressed={isActive}
+                    className={`flex items-center gap-2 ps-3 pe-2 py-2 rounded-s-xl text-sm font-medium min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${isActive ? '' : 'hover:bg-surface-2'}`}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    <span>{loc.name}</span>
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemove(loc.id);
+                    }}
+                    aria-label={t('weather.removeLocation')}
+                    className="opacity-60 hover:opacity-100 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-e-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+          {/* Der sichtbare Weg zu einem weiteren Standort — dort, wo die
+              Standorte ohnehin stehen. Auslöser + Fläche + Einträge kommen aus
+              dem Menü-Baustein (0.1.33); der Kopf bleibt unberührt (0.1.1
+              erlaubt dort keinen eigenen Knopf).
+
+              Bewusst NEBEN der Roll-Leiste statt darin: bei zwei, drei Orten
+              scrollt die Leiste, und ein Weg, den man erst herschieben muss,
+              ist auf einem Handy so gut wie keiner. */}
+          <AppMenu
+            align="end"
+            label={t('weather.addLocation')}
+            actions={addActions}
+            trigger={
+              <button
+                aria-label={t('weather.addLocation')}
+                className="shrink-0 flex items-center justify-center rounded-xl bg-surface text-fg-muted min-h-[44px] min-w-[44px] hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
               >
-                {/* EAA: zwei Geschwister-Knöpfe statt verschachteltem role="button"
-                    — Auswahl-Knopf + Entfernen-Knopf, je 44px Tap-Ziel. */}
-                <button
-                  onClick={() => {
-                    setActiveLocationId(loc.id);
-                    setActiveIdState(loc.id);
-                  }}
-                  aria-pressed={isActive}
-                  className={`flex items-center gap-2 ps-3 pe-2 py-2 rounded-s-xl text-sm font-medium min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${isActive ? '' : 'hover:bg-surface-2'}`}
-                >
-                  <Icon size={16} aria-hidden="true" />
-                  <span>{loc.name}</span>
-                </button>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleRemove(loc.id);
-                  }}
-                  aria-label={t('weather.removeLocation')}
-                  className="opacity-60 hover:opacity-100 min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-e-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-                >
-                  <Trash2 size={14} aria-hidden="true" />
-                </button>
-              </div>
-            );
-          })}
+                <Plus size={20} aria-hidden="true" />
+              </button>
+            }
+          />
         </div>
       )}
 
@@ -693,7 +747,12 @@ export default function WeatherScreen({
           {searching && (
             <p className="px-4 py-6 text-sm text-fg-muted">{t('weather.searching')}</p>
           )}
-          {!searching && searchQuery.trim() && searchResults.length === 0 && (
+          {!searching && searchError && (
+            <div role="alert" className="px-4 py-4">
+              <NoticeBox tone="danger">{searchError}</NoticeBox>
+            </div>
+          )}
+          {!searching && !searchError && searchQuery.trim() && searchResults.length === 0 && (
             <p className="px-4 py-6 text-sm text-fg-muted">{t('weather.noMatches')}</p>
           )}
           {searchResults.map((hit, idx) => {
