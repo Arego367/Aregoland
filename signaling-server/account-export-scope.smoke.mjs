@@ -33,13 +33,18 @@
 //      Exports steht keine Zeitspanne als Zahl, dafür die eine öffentliche
 //      Quelle. Zwei Fassungen derselben Zusage laufen auseinander (R6).
 //   9. Der frühere Freitext `hinweis` ist wirklich abgelöst.
+//  10. Eine Fern-Stilllegung steht als eigene Zeile drin (sie ist DEINE
+//      Entscheidung über DEIN Gerät, keine Sperre), aber ohne
+//      `proof_fingerprint` — der ist aus dem EUDI-Nachweis gerechnet.
 //
 // Gegenprobe (dass der Test nicht bloß mitläuft): in `account-export.js` eine
 // Spalte aus `spalten` streichen → 1 rot. `sammleKontoKontext` auf `[deviceId]`
 // festnageln → 2 rot. `is_separated = 0` aus der Geräte-Abfrage nehmen → 3 rot.
 // `SPERREN_KATEGORIE` um einen Zähler ergänzen → 5 rot. Eine `beschreibung` aus
 // einem Tabellen-Eintrag entfernen → 7 rot. In `speicherdauer` eine Frist als
-// Zahl schreiben → 8 rot.
+// Zahl schreiben → 8 rot. `proof_fingerprint` bei `device_suspension` aus
+// `weggelassen` nach `spalten` schieben → 10 rot (1 bliebe grün — es ist ja
+// eingeordnet; genau dafür gibt es 10).
 //
 // Lauf: node signaling-server/account-export-scope.smoke.mjs
 
@@ -263,6 +268,24 @@ try {
   // ── 9) Der frühere Freitext ist wirklich abgelöst ───────────────────────
   // `hinweis` trug zwei der acht Angaben und war als Freitext nicht auffindbar.
   assertEq('hinweis' in mitNamen.json.export, false, '9 der alte Freitext `hinweis` ist weg');
+
+  // ── 10) Stilllegung: die Zeile ja, der Fingerabdruck nie ────────────────
+  // Punkt 1 sagt nur, dass jede Spalte EINGEORDNET ist — nicht, ob sie in
+  // `spalten` oder in `weggelassen` steht. Wer `proof_fingerprint` von der einen
+  // Liste in die andere schiebt, käme dort also grün durch. Der Fingerabdruck
+  // ist aus dem EUDI-NACHWEIS gerechnet (dem Geheimnis, das Konto und
+  // Nest-Tresor aufsperrt), und zwar als reines SHA-256 ohne Streckung — in
+  // einer Datei, die durch fremde Hände geht, wäre er eine Probier-Auskunft
+  // darauf. Darum wird die Entscheidung hier eigens festgenagelt.
+  withDb((s) => s.prepare(`INSERT INTO device_suspension (target_device_id, issuer_device_id, action, issued_at, proof_fingerprint, signature, created_at)
+                           VALUES (?, ?, 'suspend', ?, ?, 'sig-XYZ', ?)`)
+    .run(zweitgeraet.id, ich.id, new Date().toISOString(), 'dd'.repeat(32), new Date().toISOString()));
+  const mitStilllegung = await exportAccount(ich);
+  const stillgelegt = mitStilllegung.json?.export?.daten?.geraete_stilllegungen ?? [];
+  assertEq(stillgelegt.length, 1, '10a die eigene Stilllegung steht im Export');
+  assertEq(stillgelegt[0]?.target_device_id, zweitgeraet.id, '10b und nennt das stillgelegte Gerät');
+  assertEq('proof_fingerprint' in (stillgelegt[0] ?? {}), false, '10c ohne den Fingerabdruck des EUDI-Nachweises');
+  assertEq(JSON.stringify(mitStilllegung.json).includes('dd'.repeat(32)), false, '10d und er steht auch sonst nirgends in der Antwort');
 
   console.log('\nALL PASS');
 } catch (e) {

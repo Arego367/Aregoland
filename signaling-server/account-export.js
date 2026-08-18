@@ -34,6 +34,9 @@
  *     der Anker wirkt an anderer Stelle wie ein Losungswort, und ein Export ist
  *     eine Datei, die durch fremde Hände geht. Art. 15 ist mit der Kategorie
  *     gedeckt („welche Daten, wozu, wie lange"), den Wert hat sein Gerät ohnehin.
+ *     Dasselbe gilt für alles, was AUS dem EUDI gerechnet ist: der
+ *     `proof_fingerprint` in `device_suspension` bleibt aus demselben Grund
+ *     draußen (Begründung dort).
  *   * Die Sperren — siehe SPERREN_KATEGORIE unten.
  *
  * Die Art.-15-Abs.-1-Struktur der Ausgabedatei (Zwecke, Empfänger, Fristen,
@@ -180,6 +183,37 @@ export const EXPORT_TABELLEN = {
     }),
     spalten: ['target_device_id', 'issuer_device_id', 'action', 'issued_at', 'signature', 'created_at'],
     weggelassen: {},
+  },
+  device_suspension: {
+    gruppe: 'geraete_stilllegungen',
+    beschreibung: 'Von dir aus der Ferne stillgelegte eigene Geräte: welches Gerät du '
+      + 'stillgelegt hast, von welchem aus und wann, signiert.',
+    // Wie beim Widerruf darüber: Aussteller UND Ziel liegen zwingend unter
+    // demselben Anker (`/identity/suspend` → 403 `not_same_account`). Es ist
+    // also deine eigene Entscheidung über dein eigenes Gerät — KEINE Sperre im
+    // Sinne von SPERREN_KATEGORIE (die meint die Entscheidung eines ANDEREN
+    // Menschen über dich).
+    wo: (ctx) => ({
+      sql: `(${inListe('target_device_id', ctx.geraete)} OR ${inListe('issuer_device_id', ctx.geraete)})`,
+      params: [...ctx.geraete, ...ctx.geraete],
+    }),
+    spalten: ['target_device_id', 'issuer_device_id', 'action', 'issued_at', 'signature', 'created_at'],
+    weggelassen: {
+      // Derselbe Maßstab wie beim Anker: der Wert bleibt draußen, die Sache
+      // steht in der `beschreibung`. Der Fingerabdruck ist aus dem EUDI-NACHWEIS
+      // gerechnet — dem Geheimnis, mit dem ein Mensch sein Konto und seinen
+      // Nest-Tresor wieder aufmacht. Er ist ein reines SHA-256 ohne Streckung
+      // (`eudiProofFingerprint`), anders als die Wiederherstellungs-Kette, die
+      // bewusst durch PBKDF2 geht, „damit die Kette auch dann trägt, wenn ein
+      // Nachweis mal WENIGER Zufall hat". In einer Datei, die durch fremde Hände
+      // geht, wäre er also genau das: eine billige Probier-Auskunft auf den
+      // Nachweis — heute harmlos (120 Bit Zufall), ab der Wallet-Quelle nicht
+      // mehr. Zudem ist er über alle Profile eines Menschen derselbe Wert und
+      // damit ein Wiedererkennungs-Merkmal wie der Anker. Art. 15 ist gedeckt:
+      // die Kategorie und die Stilllegung selbst stehen hier, und den Nachweis
+      // hat sein Gerät ohnehin.
+      proof_fingerprint: 'Aus deinem EUDI-Nachweis gerechnet — derselbe Maßstab wie beim EUDI-Anker: kein Wert im Export. Er sperrt dein Gerät wieder auf; den Nachweis selbst hast du.',
+    },
   },
 
   // ── AL-ID ───────────────────────────────────────────────────────────────
