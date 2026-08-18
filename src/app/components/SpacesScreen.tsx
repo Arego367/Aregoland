@@ -1104,7 +1104,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [fskAntragInstitution, setFskAntragInstitution] = useState("");
   const [fskAntragWebsite, setFskAntragWebsite] = useState("");
   const [fskAntragEmail, setFskAntragEmail] = useState("");
-  const [fskAntragStufe, setFskAntragStufe] = useState<6 | 12 | 16>(6);
+  // 1156: Der Antrag wählt eine MENGE statt eines Zielwerts — „alle FSK müssten
+  // separat beantragbar sein, oder alle auf einmal. Nicht mehr nur einer."
+  // (Aras). Leer bis zur ersten Wahl: der Absende-Knopf bleibt so lange gesperrt,
+  // statt eine Stufe vorzugeben, die der Gründer gar nicht wollte.
+  const [fskAntragStufen, setFskAntragStufen] = useState<FskLevel[]>([]);
+  // Was der Antrag ANBIETET: die Obergrenze vom Anker (`fskRequestable`), sonst
+  // das, was das Haus schon trägt. Der Rückfall ist bewusst der strengere Stand —
+  // solange die Antwort des Ankers aussteht, wüsste dieses Gerät die Grenze nicht,
+  // und „alle fünf" böte in genau diesem Fenster einem Kind FSK 18 an (S10).
+  const fskAntragAngebot = useMemo<FskLevel[]>(() => {
+    if (!selectedSpace) return [];
+    return normalizeFskLevels(selectedSpace.fskRequestable) ?? spaceFskLevels(selectedSpace);
+  }, [selectedSpace]);
+  // Die Wahl wird am Angebot gemessen, nicht nur beim Klicken: wechselt der
+  // Gründer das Haus, stünde eine Stufe aus dem vorigen sonst weiter gewählt da,
+  // ohne dass sie noch angeboten wird — und liefe in die Absage des Servers.
+  const fskAntragGewaehlt = useMemo<FskLevel[]>(
+    () => fskAntragAngebot.filter((l) => fskAntragStufen.includes(l)),
+    [fskAntragAngebot, fskAntragStufen],
+  );
   const [fskAntragSent, setFskAntragSent] = useState(false);
   // 1103a: sperrt den Absende-Knopf, solange der Server antwortet — sonst legt
   // ein Doppeltipp zwei Anträge an.
@@ -1724,6 +1743,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // setzende Stelle schrieb die feste 18, und der Server durfte nur
         // senken, statt zu setzen.
         const serverLevels = normalizeFskLevels(state.fsk_levels);
+        // 1156: Auf demselben Weg kommt die Obergrenze fürs BEANTRAGEN. Nur der
+        // Gründer erfährt sie (dieser Aufruf ist gründer-signiert), und nur hier
+        // — am offenen `GET /fsk/status/:id` verriete sie bei einem Haus mit
+        // Freigabe die verdeckte Gründungs-Stufe an jeden, der die Haus-ID kennt.
+        const serverRequestable = normalizeFskLevels(state.fsk_requestable);
         // Lebenszeichen an der SERVER-Antwort, nicht am lokalen Wert. Vorher
         // hing es an `selectedSpace.fsk < 18` — und weil kein Haus je unter 18
         // kam, lief es nie; die Freigabe wäre nach 30 Tagen still verfallen.
@@ -1746,6 +1770,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             // Menge und ihre Untergrenze zusammen setzen — sonst zeigten
             // Anzeige (`fsk`) und Filter (`fskLevels`) auf verschiedene Stände.
             ...(serverLevels ? { fskLevels: serverLevels, fsk: fskLevelsFloor(serverLevels) } : {}),
+            // Fehlt sie (Alt-Server), bleibt ein schon bekannter Stand stehen —
+            // das Antrags-Formular fällt sonst auf „nur was das Haus hat" zurück.
+            ...(serverRequestable ? { fskRequestable: serverRequestable } : {}),
             // 1101c (Aras): Jedes Haus trägt seine AL-H-ID, auch eins, das nie
             // im Verzeichnis stand. Dieser Aufruf läuft für JEDES eigene Haus,
             // ist also der Weg, über den auch der Bestand seine Kennung nachholt.
@@ -12499,23 +12526,42 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                                 {/* Zielwert je nach Schalter */}
                                 <div className="space-y-1">
-                                  <label className="text-[11px] text-fg-muted">{t('spaces.protectionTargetLabel')}</label>
+                                  <label className="text-[11px] text-fg-muted">
+                                    {protectionField === "fsk" ? t('spaces.protectionTargetFskLabel') : t('spaces.protectionTargetLabel')}
+                                  </label>
                                   {protectionField === "fsk" && (
-                                    /* Auswahl-Pillen (0.1.15): drei kurze Beschriftungen,
-                                       eine Wahl. Die Stufen 12 und 16 trugen als
-                                       „ausgewählt" die Warn-Farbe — eine Bedeutungs-
-                                       Farbe sagt hier nichts über die Stufe (12 und 16
-                                       waren identisch gefärbt) und „ausgewählt" hat
-                                       app-weit EINE Farbe (0.1.7). */
-                                    <ChoicePills
-                                      options={([6, 12, 16] as const).map(level => ({
-                                        value: String(level),
-                                        label: `FSK ${level}`,
-                                      }))}
-                                      value={String(fskAntragStufe)}
-                                      onChange={(level) => setFskAntragStufe(Number(level) as 6 | 12 | 16)}
-                                      ariaLabel={t('spaces.protectionTargetLabel')}
-                                    />
+                                    /* 1156: Mehrfachauswahl (0.1.38) statt der Auswahl-Pillen
+                                       — die Stufen sind einzeln ankreuzbar, und der
+                                       Sammel-Schalter ist der Weg „alle auf einmal".
+                                       Angeboten wird nur, was die Gründungs-Stufe des
+                                       Hauses hergibt; was darüber liegt, erscheint gar
+                                       nicht (Katalog-Regel 1: kein ausgegrauter Knopf,
+                                       kein Hinweis auf Verborgenes). Kennt dieses Gerät
+                                       die Obergrenze noch nicht (der Anker hat noch nicht
+                                       geantwortet), steht dort, was das Haus schon hat —
+                                       ein Rückfall auf „alle fünf" böte in diesem Fenster
+                                       einem Kind FSK 18 an (S10). */
+                                    <>
+                                      <MultiSelect<FskLevel>
+                                        options={fskAntragAngebot.map(level => ({
+                                          value: level,
+                                          label: `FSK ${level}`,
+                                        }))}
+                                        value={fskAntragGewaehlt}
+                                        onChange={setFskAntragStufen}
+                                        ariaLabel={t('spaces.protectionTargetFskLabel')}
+                                        form="pills"
+                                        selectAll
+                                        // Kein `count` als Name: der löst im i18n die
+                                        // Mehrzahl-Nachschlage aus (`…_one`/`…_other`),
+                                        // und dieser Satz hat keine Mehrzahl-Formen.
+                                        summary={t('spaces.protectionTargetFskSummary', {
+                                          selected: fskAntragGewaehlt.length,
+                                          total: fskAntragAngebot.length,
+                                        })}
+                                      />
+                                      <p className="text-[11px] text-fg-muted">{t('spaces.protectionTargetFskHint')}</p>
+                                    </>
                                   )}
                                   {protectionField === "featureFsk" && (
                                     <div className="bg-surface rounded-xl px-3 py-2 text-xs text-fg-muted">{t('spaces.protectionTargetFeatureOff')}</div>
@@ -12564,7 +12610,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 />
 
                                 <Button
-                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !!fskAntragEmailError || !protectionJustification.trim() || fskAntragSubmitting}
+                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !!fskAntragEmailError || !protectionJustification.trim() || fskAntragSubmitting || (protectionField === "fsk" && fskAntragGewaehlt.length === 0)}
                                   block
                                   onClick={async () => {
                                     // 1266: Generisches Issue-Schema. `field` ist der Schutz-Schalter,
@@ -12585,7 +12631,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         space_id: selectedSpace.id,
                                         gruender_id: selectedSpace.founderId,
                                         field: protectionField,
-                                        target_value: protectionField === "fsk" ? String(fskAntragStufe) : "off",
+                                        // 1156: Die Menge geht KANONISCH raus — aufsteigend,
+                                        // doppelfrei, mit Komma verbunden („0,6,12"). Der
+                                        // Server nimmt nur diese Schreibweise an: sein
+                                        // Zielwert landet in der Betreffzeile des Issues,
+                                        // dort darf nichts Unvorhergesehenes stehen.
+                                        target_value: protectionField === "fsk" ? fskAntragGewaehlt.join(",") : "off",
                                         institution: fskAntragInstitution.trim(),
                                         email: fskAntragEmail.trim(),
                                         justification: protectionJustification.trim(),

@@ -2290,6 +2290,20 @@ PLAYWRIGHT_TESTS=(
   #       darum steht er extra drin); Abschalter des Mitglieds ignoriert → 1
   #       rot; zurueckgedreht → gruen. Ohne Anmeldung und ohne WebRTC → ~12 s.
   tests/space-look.spec.ts
+  # HAUS-STUFEN BEANTRAGEN (1156, Card 6.49) — der Schutz-Antrag waehlt eine
+  #       MENGE statt eines Zielwerts, und was ueber der Obergrenze des Hauses
+  #       liegt, ERSCHEINT GAR NICHT. Beides sieht kein Smoke: die Obergrenze
+  #       rechnet der Server (dafuer gibt es `fsk-space-floor.smoke.mjs`), was
+  #       davon ANGEBOTEN wird, entscheidet die Oberflaeche. Gemessen werden
+  #       die angebotenen Stufen (0/6/12 an einem Zwoelfer-Haus, 16/18 nirgends
+  #       — auch nicht als Satz), die Mehrfachwahl, der Sammel-Schalter („alle
+  #       auf einmal"), der gesperrte Absende-Knopf ohne Wahl und der Rueckfall
+  #       ohne Anker-Antwort (dann nur, was das Haus schon hat — „alle fuenf"
+  #       boete in diesem Fenster einem Kind FSK 18 an, S10). Dazu EAA: 44 px,
+  #       benannte Gruppe, Tastatur. Gegenprobe vor dem Eintragen: Angebot fest
+  #       auf alle fuenf → 3 rot (darunter der S10-Rueckfall); zurueckgedreht →
+  #       gruen. Ohne Anmeldung und ohne WebRTC → ~17 s.
+  tests/space-fsk-antrag.spec.ts
   # ZAHLEN-FELD OHNE NATIVE FORM (0 App Modul.md 0.1.31) — der stille
   #       Zahlendreher beim Geld. Solange das Feld ein `<input type="number">`
   #       war, raeumte der BROWSER den getippten Wert auf, bevor der Baustein

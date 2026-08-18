@@ -1367,6 +1367,13 @@ export interface SpaceSubscriptionState {
   // Freigabe am Leben, und nur eine Freigabe hat überhaupt eine Zeile, die
   // altern kann. Fehlt das Feld (Alt-Server), gilt der bisherige Stand.
   fsk_approved?: boolean;
+  // 1156: Was der Gründer für dieses Haus BEANTRAGEN darf — die Gründungs-Stufe
+  // des Hauses als Obergrenze, vereinigt mit dem, was das Haus schon trägt. Sie
+  // reist hier und NICHT am offenen `GET /fsk/status/:id`: der steht ohne
+  // Nachweis offen, und bei einem Haus mit Freigabe verriete eine Obergrenze
+  // daneben die verdeckte Gründungs-Stufe („der Gründer war zwölf") an jeden,
+  // der die Haus-ID kennt (R4). Dieser Aufruf ist gründer-signiert.
+  fsk_requestable?: FskLevel[];
 }
 
 // Aufgabe 338a (Audit 6.59): Die Schreib-Endpoints des Raum-Abos (init, pay,

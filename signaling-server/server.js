@@ -238,15 +238,15 @@ const SUPPORT_TOKEN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // in der Menge ist der Fall „alle auf einmal". Ein Wert, der keine gültige Menge
 // ergibt, wird verworfen — ein Vertipper setzt keinen Schutz, den es nicht gibt.
 //
-// ACHTUNG bei einer Menge MIT LÜCKE (`[0,6,12]` — 16 und 18 fehlen): sie schließt
-// nicht nur die Suche, sondern auch die drei Server-Türen an `spaceFskDenial` —
-// Beitrittsanfrage, Haus-Sync und Haus-Anruf. Die haben KEINE Mitglieds-Ausnahme
-// (der Server kennt die Mitgliederliste eines Hauses nicht, S2). Ein Verwalter
-// mit FSK 18, der im Kinder-Haus mit drin ist, verlöre damit den Sync — das Haus
-// wäre für ihn tot. Diese Ausnahme zu bauen ist Aufgabe 1133 Schritt H; **bis
-// dahin hier nur nach oben geschlossene Mengen eintragen** (also die Kurzform mit
-// einer Zahl). Die Lücken-Form steht schon bereit, damit 1156 sie nutzen kann,
-// sobald die Ausnahme steht.
+// Eine Menge MIT LÜCKE (`[0,6,12]` — 16 und 18 fehlen) ist seit 1133h ohne
+// Vorbehalt eintragbar. Vorher stand hier eine Warnung: die Lücke schloss nicht
+// nur die Suche, sondern auch die drei Server-Türen an `spaceFskDenial`, und ein
+// Verwalter mit FSK 18 im Kinder-Haus hätte dort den Sync verloren — das Haus
+// wäre für ihn tot gewesen. Diese Falle ist zu, seit die Türen zwei verschiedene
+// Fragen stellen: `'entry'` prüft die ganze Menge (dort will jemand HEREIN, es
+// kann niemand herausfallen), `'traffic'` nur ihre Untergrenze (dort lebt ein
+// bestehendes Haus). Wer hier einträgt, muss also nichts mehr abwägen — die
+// Lücke wirkt genau dort, wo sie soll: am Finden und am Hereinkommen.
 const MANUAL_FSK_APPROVALS = {
   // '<space_id>': 6,   // Beispiel — vom Developer nach geprüftem Schutz-Antrag gesetzt
   //
@@ -578,6 +578,53 @@ function rememberFounderFskLevels(spaceId, founderId) {
  */
 function spaceBaseFskLevels(spaceId) {
   return effectiveApprovedFskLevels(spaceId) ?? founderFskLevels(spaceId) ?? [18];
+}
+
+/**
+ * 1156 — Was der Gründer dieses Hauses BEANTRAGEN darf (Card 6.49, „Was ein
+ * Gründer beantragen darf: die Obergrenze ist sein Haus").
+ *
+ * Aras' Ansage: „Maximale FSK nur nach Gründer, wenn der FSK 12 ist, darf er nur
+ * FSK 12." Ein Zwölfer-Haus kann sich also nicht selbst zum Erwachsenen-Haus
+ * erklären — der AUTOMATISCHE Weg ist nach oben gedeckelt.
+ *
+ * **Das ist keine Sicherheits-Schranke** (S7, nicht schönreden). Ein Antrag ist
+ * keine Freischaltung: geprüft und in `MANUAL_FSK_APPROVALS` eingetragen wird von
+ * Hand. Die Obergrenze ist die Regel, nach der die Oberfläche anbietet und dieser
+ * Endpunkt annimmt; der Riegel ist die Prüfung dahinter. Die Hand-Freigabe selbst
+ * bleibt frei in BEIDE Richtungen — dort wäre ein Deckel eine zweite Meinung
+ * gegen eine Entscheidung, die ein Mensch mit dem ganzen Fall vor sich gefällt
+ * hat (`spaceBaseFskLevels`: „Die Freigabe schlägt die Gründungs-Stufe").
+ *
+ * **Die Obergrenze kommt vom HAUS, nicht vom Aufrufer.** `founderFskLevels` ist
+ * auf die Haus-Kennung geschlüsselt und wurde server-verbürgt geschrieben (aus
+ * `getAccountFsk` hinter der Anker-Signatur, nie aus einem Aufruf). Die beiden
+ * anderen Kandidaten tragen nicht: `gruender_id` aus dem Antrags-Body ist frei
+ * wählbar (Katalog-Regel 3), und `getAccountFsk(gruender_id)` wäre schlimmer als
+ * wirkungslos — eine Absage, die an der Stufe einer MITGESCHICKTEN Kennung hängt,
+ * sagt jedem Fremden, wie alt der Mensch dahinter ist (R4).
+ *
+ * **„Keine Zeile" heißt 18, und das ist kein Fail-open**, sondern die vereinbarte
+ * Kodierung: `rememberFounderFskLevels` legt für einen FSK-18-Gründer absichtlich
+ * keine Zeile an, weil {18} ohnehin der Vorgabewert ist. Kein Eintrag = 18er-
+ * Gründer oder Haus von vor der Gründungs-Stufe; in beiden Fällen ist die volle
+ * Menge beantragbar.
+ *
+ * **Dazu, was das Haus schon hat.** Die zweite Hälfte ist nötig, weil eine
+ * Hand-Freigabe die Gründungs-Stufe schlagen darf: einem Haus mit {0,6,12,16,18},
+ * dessen Gründer 16 war, böte die Oberfläche sonst weniger an, als das Haus heute
+ * trägt — das läse sich als Herabstufungs-Angebot. Aufweichen kann die
+ * Vereinigung nichts: hinzu kommt nur, was ein Mensch schon freigegeben hat.
+ *
+ * Sie schließt nebenbei die Auskunfts-Lücke am Antrags-Endpunkt: ohne Freigabe
+ * ist `spaceBaseFskLevels` die Gründungs-Stufe und ohnehin öffentlich lesbar
+ * (`GET /fsk/status/:id`), eine Absage verrät dort also nichts Neues.
+ */
+function requestableFskLevels(spaceId) {
+  const gruendung = founderFskLevels(spaceId);
+  const obergrenze = gruendung && gruendung.length ? Math.max(...gruendung) : 18;
+  const schonDa = spaceBaseFskLevels(spaceId);
+  return FSK_LEVELS.filter((l) => l <= obergrenze || schonDa.includes(l));
 }
 
 /**
@@ -1009,8 +1056,31 @@ const PROTECTION_REQUEST_LABEL_DEFAULTS = ['triage', 'schutz-antrag'];
 // Welche Schalter beantragbar sind und welche Zielwerte je Schalter erlaubt
 // sind. Allowlist statt Freitext: Titel und Body des Issues werden daraus
 // gebaut, es darf nichts frei Getipptes in die Betreffzeile wandern.
+//
+// 1156: Der FSK-Zielwert ist eine MENGE, kein Einzelwert mehr — beantragbar sind
+// die Stufen einzeln oder alle auf einmal (Aras: „alle FSK müssten separat
+// beantragbar sein, oder alle auf einmal. Nicht mehr nur einer."). Geschrieben
+// wird sie kanonisch: aufsteigend, doppelfrei, mit Komma verbunden („0,6,12").
+// Die Allowlist bleibt eine Allowlist — sie zählt einfach alle 31 nicht-leeren
+// Teilmengen von FSK_LEVELS auf, statt sie von Hand hinzuschreiben. Die frühere
+// Fassung kannte nur die drei Einzelwerte 6/12/16; FSK 0 fehlte ganz, und genau
+// das war der Auslöser (ein Haus, in das die Jüngsten hineinkommen, war nicht
+// beantragbar).
+function fskTargetAllowlist() {
+  const keys = new Set();
+  for (let maske = 1; maske < (1 << FSK_LEVELS.length); maske++) {
+    keys.add(FSK_LEVELS.filter((_, i) => maske & (1 << i)).join(','));
+  }
+  return keys;
+}
+
+/** „0,6,12" → [0,6,12]; alles andere → `null` (die Allowlist hat schon gefiltert). */
+function parseFskTargetLevels(targetKey) {
+  return normalizeFskLevels(String(targetKey).split(',').map((t) => Number(t.trim())));
+}
+
 const PROTECTION_FIELD_TARGETS = {
-  fsk: new Set(['6', '12', '16']),
+  fsk: fskTargetAllowlist(),
   featureFsk: new Set(['off']),
 };
 // Slug-Format: alphanumerisch + Unterstrich + Bindestrich, 3–40 Zeichen
@@ -11298,12 +11368,23 @@ const server = createServer(async (req, res) => {
       // Ein fehlgeschlagener Versuch merkt sich nichts, also liefe er bei JEDEM
       // Mount neu. Darum sagt der Server hier ausdrücklich, welcher Weg es war.
       const spaceFskApproved = effectiveApprovedFskLevels(spaceId) !== null;
+      // 1156: Seine Obergrenze erfährt der Gründer HIER und nicht am offenen
+      // `GET /fsk/status/:id`. Der steht ohne jeden Nachweis offen — wer eine
+      // Haus-ID kennt, soll daraus nichts über die Menschen dahinter lernen.
+      // Ohne Freigabe verriete eine Obergrenze dort nichts Neues (die Menge IST
+      // die Gründungs-Stufe); MIT Freigabe verdeckt die Freigabe die
+      // Gründungs-Stufe, und eine Obergrenze daneben stellte sie wieder frei:
+      // „der Gründer dieses Hauses war zwölf", an jeden, der die Haus-ID kennt
+      // (R4). Dieser Aufruf ist dagegen gründer-signiert — nur der Gründer
+      // erfährt seine eigene.
+      const spaceFskRequestable = requestableFskLevels(spaceId);
       const withAlId = (s) => ({
         ...s,
         al_id: spaceAlId,
         fsk: fskLevelsFloor(spaceFskLevels),
         fsk_levels: spaceFskLevels,
         fsk_approved: spaceFskApproved,
+        fsk_requestable: spaceFskRequestable,
         ...(spaceAlIdForced ? { al_id_forced: spaceAlIdForced } : {}),
       });
       // Server kann zwischen Trial-Ablauf und letztem Tick gegen den Client
@@ -15925,6 +16006,25 @@ const server = createServer(async (req, res) => {
         return;
       }
 
+      // 1156: Die Obergrenze — beantragbar ist nur, was die Gründungs-Stufe des
+      // HAUSES hergibt, dazu was das Haus schon trägt (`requestableFskLevels`).
+      // Sie ist KEINE Sicherheits-Schranke: ein Antrag ist keine Freischaltung,
+      // geprüft und eingetragen wird von Hand. Sie ist die Regel, nach der die
+      // Oberfläche anbietet und dieser Endpunkt annimmt — beide Enden müssen
+      // dieselbe Rechnung fahren, sonst böte die eine Seite an, was die andere
+      // abweist. Die Oberfläche bekommt die Menge über den Anker
+      // (`POST /spaces/:id/subscription`), hier wird sie am Haus nachgerechnet.
+      let fskZielStufen = null;
+      if (fieldKey === 'fsk') {
+        fskZielStufen = parseFskTargetLevels(targetKey);
+        const beantragbar = requestableFskLevels(String(space_id));
+        if (!fskZielStufen || fskZielStufen.some((l) => !beantragbar.includes(l))) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid_target', field: 'target_value' }));
+          return;
+        }
+      }
+
       // E-Mail-Form. Geprüft wird die FORM, nicht die Ernsthaftigkeit — ob eine
       // Adresse echt benutzt wird, sieht der Server ohnehin nicht, und
       // „a@a.de" ist formal gültig.
@@ -15970,7 +16070,9 @@ const server = createServer(async (req, res) => {
       // mehrzeilig bleiben; nur gedeckelt.
       const justificationStr = String(justification).trim().slice(0, 4000);
       const fieldLabel = fieldKey === 'fsk' ? 'FSK-Stufe des Hauses' : 'FSK-Modul abschalten';
-      const targetLabel = fieldKey === 'fsk' ? `FSK ${targetKey}` : 'aus';
+      // 1156: Die Menge steht ausgeschrieben da („FSK 0, 6, 12") — sie geht in
+      // die Betreffzeile und muss ohne Nachschlagen lesbar sein.
+      const targetLabel = fieldKey === 'fsk' ? `FSK ${fskZielStufen.join(', ')}` : 'aus';
       const alId = sanitizeSupportAlId(al_id);
       // 1146a: statt der Geräte-ID des Gründers steht die AL-H-ID des Hauses in
       // der Tabelle. Die Geräte-ID belegte nichts (frei wählbare Client-Angabe,
@@ -16012,6 +16114,18 @@ const server = createServer(async (req, res) => {
         ``,
         `---`,
         `Freigabe erfolgt von Hand über \`MANUAL_FSK_APPROVALS\` in \`signaling-server/server.js\` — es gibt keinen Selbst-Freischalt-Weg.`,
+        // 1156: Die Eintrag-Zeile gleich mitliefern, in der LISTEN-Form. In
+        // `MANUAL_FSK_APPROVALS` bedeutet eine blanke Zahl die Stufe UND alles
+        // darüber (`12` = {12,16,18}); beantragt sind aber genau die Stufen aus
+        // dem Antrag. Wer die Zahl abschreibt, trüge etwas anderes ein als das,
+        // was hier steht.
+        ...(fieldKey === 'fsk' ? [
+          `Eintrag nach geprüftem Nachweis (genau diese Stufen, Listen-Form — eine blanke Zahl hieße „Stufe und alles darüber"):`,
+          '',
+          '```js',
+          `'${cell(space_id, 100)}': [${fskZielStufen.join(', ')}],`,
+          '```',
+        ] : []),
         buildSupportFooter({ version, platform, locale: undefined, alId }).trimStart(),
       ].join('\n');
 

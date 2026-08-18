@@ -24,6 +24,18 @@
 //   8. Eine Menge MIT LÜCKE ({0,6,12}) wirkt wirklich als Menge: für FSK 6
 //      sichtbar, für FSK 18 nicht.
 //
+// 1156: Was ein Gründer BEANTRAGEN darf, ist nach oben gedeckelt — „maximale FSK
+// nur nach Gründer" (Aras). Die Obergrenze kommt aus der Gründungs-Stufe des
+// HAUSES (`space_founder_fsk`, server-verbürgt geschrieben), nie aus einer
+// Kennung im Antrag. Dazu geprüft:
+//   9. Der Anker sagt dem Gründer seine Obergrenze (`fsk_requestable`) — und nur
+//      ihm: `GET /fsk/status/:id` steht ohne Nachweis offen und trägt sie nicht.
+//  10. Ein Zwölfer-Haus bekommt {0,6,12}, ein Haus ohne Gründungs-Stufe alle fünf.
+//  11. Eine Hand-Freigabe ÜBER der Gründungs-Stufe kommt dazu — sonst böte die
+//      Oberfläche weniger an, als das Haus heute trägt.
+//  12. Der Antrags-Endpunkt rechnet dieselbe Grenze nach: über der Obergrenze →
+//      400 invalid_target, darunter → durch bis zum Token-Check.
+//
 // 1057c: Die Sicht auf das Verzeichnis hängt nicht mehr am Query-Parameter
 // `max_fsk`, sondern an der Stufe des ANFRAGENDEN KONTOS (Session-Token). Darum
 // haben die Gründer hier jetzt FSK 18 (unter 16 darf niemand mehr veröffentlichen)
@@ -48,6 +60,12 @@ const APPROVED_SPACE = 'space-floor-approved-524c';
 const UNAPPROVED_SPACE = 'space-floor-unapproved-524c';
 // 1140: Freigabe als MENGE MIT LÜCKE — ein Kinder-Haus, das ein Erwachsener nicht findet.
 const GAP_SPACE = 'space-floor-gap-1140';
+// 1156: Häuser eines ZWÖLFJÄHRIGEN Gründers. Ihre Gründungs-Stufe entsteht beim
+// allerersten Anker-Aufruf ({12}) und deckelt, was beantragbar ist. Das zweite
+// trägt zusätzlich eine Hand-Freigabe ÜBER dieser Grenze — der Fall, in dem die
+// Vereinigung mit dem, was das Haus schon hat, den Unterschied macht.
+const YOUNG_SPACE = 'space-floor-young-1156';
+const YOUNG_APPROVED_SPACE = 'space-floor-young-approved-1156';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -156,6 +174,8 @@ const unapprovedFounder = await generateIdentity();
 const childViewer = await generateIdentity();
 const adultViewer = await generateIdentity();
 const gapFounder = await generateIdentity();
+// 1156: Ein Zwölfjähriger darf gründen (space:create steht seit 1133j auf 12).
+const youngFounder = await generateIdentity();
 
 async function run() {
   const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
@@ -163,13 +183,22 @@ async function run() {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
       // Hand-Freigabe (legitime Verifikation): genau dieses Haus darf auf FSK 6.
       // 1140: Kurzform (Zahl = Stufe UND alles darüber) neben der genauen Menge.
-      AREGOLAND_FSK_APPROVALS: JSON.stringify({ [APPROVED_SPACE]: 6, [GAP_SPACE]: [0, 6, 12] }),
+      AREGOLAND_FSK_APPROVALS: JSON.stringify({
+        [APPROVED_SPACE]: 6, [GAP_SPACE]: [0, 6, 12],
+        // 1156: Freigabe ÜBER der Gründungs-Stufe des Zwölfjährigen (0 = alle fünf).
+        [YOUNG_APPROVED_SPACE]: 0,
+      }),
+      // 1156: Der Antrags-Endpunkt läuft hier mit — der Server darf dabei NIE ein
+      // echtes Issue anlegen, auch nicht, wenn die Bau-Umgebung ein Token gesetzt
+      // hat. Ein gültiger Antrag kommt so genau bis zum Token-Check (503).
+      FORGEJO_SUPPORT_BOT_TOKEN: '',
       // 1057c: Gründer brauchen mindestens 16 zum Veröffentlichen; die beiden
       // Betrachter stehen für die zwei Sichten aufs Verzeichnis.
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({
         [approvedFounder.deviceId]: 18,
         [unapprovedFounder.deviceId]: 18,
         [gapFounder.deviceId]: 18,
+        [youngFounder.deviceId]: 12,
         [childViewer.deviceId]: 6,
         [adultViewer.deviceId]: 18,
       }),
@@ -215,6 +244,7 @@ async function run() {
     await bringOnline(childViewer, 'child');
     await bringOnline(adultViewer, 'adult');
     await bringOnline(gapFounder, 'gapFounder');
+    await bringOnline(youngFounder, 'youngFounder');
     assertTrue(!!tokens.child && !!tokens.adult, 'Session-Tokens ausgestellt');
 
     // ── 1) Kern-Angriff: nicht-freigegebenes Haus meldet fsk=6 ────────────────
@@ -371,6 +401,89 @@ async function run() {
     await check('1140: Haus mit Lücke {0,6,12} — FSK-18-Konto sieht es NICHT', async () => {
       const spaces = await listSpaces(tokens.adult);
       assertTrue(!spaces.some((s) => s.space_id === GAP_SPACE), 'für FSK 18 unsichtbar');
+    });
+
+    // ── 7) 1156: Die Obergrenze fürs BEANTRAGEN ──────────────────────────────
+    //
+    // „Maximale FSK nur nach Gründer, wenn der FSK 12 ist, darf er nur FSK 12."
+    // Sie ist keine Sicherheits-Schranke (ein Antrag ist keine Freischaltung),
+    // sondern die Regel, nach der die Oberfläche anbietet und der Endpunkt
+    // annimmt — deshalb muss sie an BEIDEN Enden dieselbe sein. Der Client
+    // erfährt sie am Anker, der Server rechnet sie am Antrag nach.
+    await check('1156: erster Anker eines Zwölfjährigen → Gründungs-Stufe {12}, beantragbar {0,6,12}', async () => {
+      const { status, json } = await anchor(youngFounder, YOUNG_SPACE);
+      assertEq(status, 200, 'status');
+      assertLevels(json.fsk_levels, [12], 'Gründungs-Stufe (einelementig, Sperre nach oben)');
+      assertLevels(json.fsk_requestable, [0, 6, 12], 'beantragbar bis zur Stufe des Gründers');
+    });
+
+    await check('1156: Haus ohne Gründungs-Stufe → alle fünf beantragbar', async () => {
+      const { status, json } = await anchor(unapprovedFounder, UNAPPROVED_SPACE);
+      assertEq(status, 200, 'status');
+      // „Keine Zeile" heißt 18 — das ist die vereinbarte Kodierung (ein
+      // FSK-18-Gründer bekommt absichtlich keine), kein Fail-open.
+      assertLevels(json.fsk_requestable, [0, 6, 12, 16, 18], 'volle Menge');
+    });
+
+    await check('1156: Hand-Freigabe über der Gründungs-Stufe kommt dazu', async () => {
+      const { status, json } = await anchor(youngFounder, YOUNG_APPROVED_SPACE);
+      assertEq(status, 200, 'status');
+      assertLevels(json.fsk_levels, [0, 6, 12, 16, 18], 'die Freigabe schlägt die Gründungs-Stufe');
+      // Ohne die Vereinigung böte die Oberfläche hier {0,6,12} an, obwohl das
+      // Haus schon alle fünf trägt — das läse sich als Herabstufungs-Angebot.
+      assertLevels(json.fsk_requestable, [0, 6, 12, 16, 18], 'was das Haus schon hat, bleibt beantragbar');
+    });
+
+    await check('1156: der offene Status-Endpunkt trägt die Obergrenze NICHT', async () => {
+      // `GET /fsk/status/:id` steht ohne jeden Nachweis offen. Bei einem Haus mit
+      // Freigabe verdeckt die Freigabe die Gründungs-Stufe — eine Obergrenze
+      // daneben stellte sie wieder frei („der Gründer war zwölf"), an jeden, der
+      // die Haus-ID kennt (R4).
+      const res = await fetch(`${BASE}/fsk/status/${encodeURIComponent(YOUNG_APPROVED_SPACE)}`);
+      const json = await res.json();
+      assertLevels(json.fsk_stufen, [0, 6, 12, 16, 18], 'Menge des Hauses');
+      assertEq(json.fsk_requestable, undefined, 'keine Obergrenze am offenen Endpunkt');
+    });
+
+    // Derselbe Deckel am Antrags-Endpunkt. Ohne ihn böte die Oberfläche zwar
+    // nichts über der Grenze an, der Endpunkt nähme es aber trotzdem an — und
+    // „ausblenden" ist kein Riegel (S12).
+    async function antrag(spaceId, targetValue) {
+      const res = await fetch(`${BASE}/space-protection-request`, {
+        method: 'POST', headers: JSON_H,
+        body: JSON.stringify({
+          space_id: spaceId, gruender_id: youngFounder.deviceId,
+          field: 'fsk', target_value: targetValue,
+          institution: 'Kita Beispiel', email: 'kontakt@beispiel.de',
+          justification: 'Betreute Gruppe.',
+        }),
+      });
+      return { status: res.status, json: await res.json().catch(() => ({})) };
+    }
+
+    await check('1156: Antrag über der Obergrenze → 400 invalid_target', async () => {
+      for (const ziel of ['16', '18', '0,6,12,16,18']) {
+        const { status, json } = await antrag(YOUNG_SPACE, ziel);
+        assertEq(status, 400, `status für "${ziel}"`);
+        assertEq(json.error, 'invalid_target', `error für "${ziel}"`);
+        assertEq(json.field, 'target_value', `field für "${ziel}"`);
+      }
+    });
+
+    await check('1156: Antrag bis zur Obergrenze kommt durch', async () => {
+      for (const ziel of ['0', '0,6,12', '12']) {
+        const { status, json } = await antrag(YOUNG_SPACE, ziel);
+        // Ohne Forgejo-Token endet ein gültiger Antrag genau hier — das beweist,
+        // dass alle Prüfungen davor ihn durchgelassen haben.
+        assertEq(status, 503, `status für "${ziel}"`);
+        assertEq(json.error, 'forgejo_token_missing', `error für "${ziel}"`);
+      }
+    });
+
+    await check('1156: am freigegebenen Haus desselben Gründers geht auch 18', async () => {
+      const { status, json } = await antrag(YOUNG_APPROVED_SPACE, '0,6,12,16,18');
+      assertEq(status, 503, 'status');
+      assertEq(json.error, 'forgejo_token_missing', 'error');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

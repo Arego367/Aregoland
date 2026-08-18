@@ -464,6 +464,22 @@ export interface Space {
    * seinem Gerät hält ihn `maintainSpaceFskGrant` still auf Stand.
    */
   fskGrant?: SpaceFskGrant;
+  /**
+   * 1156 — Welche Stufen der Gründer für dieses Haus BEANTRAGEN darf (Card 6.49,
+   * „Was ein Gründer beantragen darf: die Obergrenze ist sein Haus").
+   *
+   * Kommt allein aus der Antwort des Gründer-Ankers (`POST
+   * /spaces/:id/subscription`) — server-gerechnet aus der Gründungs-Stufe des
+   * HAUSES, vereinigt mit dem, was das Haus schon trägt. Fehlt das Feld, kennt
+   * dieses Gerät die Obergrenze noch nicht; dann bietet der Antrag nur an, was
+   * das Haus schon hat (S10 — ein Rückfall auf „alle fünf" böte in diesem
+   * Fenster einem Kind FSK 18 an).
+   *
+   * **Reist NICHT im Sync** (`buildSyncPayload` führt eine feste Feldliste). Sie
+   * ist die Auskunft des Servers an den Gründer über sein eigenes Haus; bei den
+   * Mitgliedern wäre sie eine Alters-Aussage über einen Dritten (R4).
+   */
+  fskRequestable?: FskLevel[];
   // Aufgabe 1168 Sub c: Raum-Abo (Pay-as-you-go pro Raum, 1 € / 30 Tage).
   // Trial-Counter bei Erstellung 7 Tage, Karenz 7 Tage, Sperre 30 Tage, dann
   // Hard-Delete. Server ist die Wahrheit — diese Felder spiegeln den Sync.

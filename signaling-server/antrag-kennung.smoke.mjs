@@ -179,6 +179,24 @@ try {
   check(schutzText.includes(`<!-- al-id:${ANTRAGSTELLER_ALID} -->`),
     '4 Schutz-Antrag: AL-ID des Antragstellers läuft unsichtbar im Footer mit');
 
+  // ── 4b. 1156: Die Stufen-MENGE, und was der Reviewer daraus eintragen soll ─
+  //
+  // In `MANUAL_FSK_APPROVALS` bedeutet eine blanke Zahl „diese Stufe UND alles
+  // darüber" (`12` = {12,16,18}). Wer sie aus einem Zielwert „FSK 0, 6, 12"
+  // abschreibt, trüge damit etwas anderes ein, als beantragt wurde — und zwar
+  // in die Richtung, die den Schutz senkt. Darum steht die Eintrag-Zeile fertig
+  // im Issue, in der Listen-Form. Eigene Gründer-Kennung, damit die Tages-Bremse
+  // unten weiter bei ihrem gewohnten Stand misst.
+  const menge = await post('/space-protection-request', schutzAntrag({
+    gruender_id: 'bb49aa409b612a4fc8816004', target_value: '0,6,12',
+  }));
+  check(menge.status === 200, `4b Antrag mit Stufen-MENGE angenommen (${menge.status})`);
+  const mengeText = letztes();
+  check(mengeText.includes('| **Zielwert** | FSK 0, 6, 12 |'),
+    '4c die Menge steht ausgeschrieben in der Tabelle');
+  check(mengeText.includes(`'${HAUS}': [0, 6, 12],`),
+    '4d und die Eintrag-Zeile in der LISTEN-Form');
+
   // ── 1./2./3./4. URL-Antrag ────────────────────────────────────────────────
   const url = await post('/space-url-request', urlAntrag('smoke-haus'));
   check(url.status === 200, `1 URL-Antrag angenommen (${url.status})`);

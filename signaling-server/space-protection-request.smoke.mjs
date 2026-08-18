@@ -17,6 +17,10 @@
 //   2. Unbekannter Schalter → 400 invalid_field.
 //   3. `__proto__` als Schalter → 400 invalid_field (kein Prototyp-Treffer).
 //   4. Nicht erlaubter Zielwert je Schalter → 400 invalid_field.
+//   4c. 1156: Der FSK-Zielwert ist eine MENGE („0,6,12"), kanonisch geschrieben.
+//       FSK 0 ist beantragbar (der Auslöser des Modells), eine nicht-kanonische
+//       Schreibweise nicht. Die Obergrenze je Haus steht in
+//       `fsk-space-floor.smoke.mjs` — dort gibt es Gründungs-Stufen.
 //   5. Kaputte E-Mail → 400 invalid_email.
 //   6. Gültiger Antrag ohne Token → 503 forgejo_token_missing (nichts gesendet).
 //   7. Pro-IP-Bremse greift (429), auch für fehlgeschlagene Versuche.
@@ -76,9 +80,14 @@ function assert(cond, label) {
   if (!cond) throw new Error(`FAIL ${label}`);
   console.log(`  ok: ${label}`);
 }
-async function submit(body) {
+async function submit(body, ip) {
   const r = await fetch(`${BASE}/space-protection-request`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST',
+    // 1156: Wer die Pro-IP-Bremse NICHT messen will, schickt eine eigene
+    // Absender-IP mit — sonst verbraucht jede zusätzliche Prüfung ein Stück des
+    // 20er-Kontingents, und der Bremsen-Test unten misst am Ende sich selbst.
+    headers: { 'Content-Type': 'application/json', ...(ip ? { 'x-forwarded-for': ip } : {}) },
+    body: JSON.stringify(body),
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
@@ -134,14 +143,26 @@ try {
   // Eigener Code `invalid_target`: die App soll sagen können, ob der SCHALTER
   // oder der WERT nicht passt — beides in einen Topf zu werfen ergibt wieder
   // eine Absage, aus der niemand schlau wird.
-  for (const bad of ['0', '6; rm -rf /']) {
-    const r = await send({ ...valid, field: 'fsk', target_value: bad });
+  for (const [i, bad] of ['6; rm -rf /', '9', '6,9'].entries()) {
+    const r = i === 0
+      ? await send({ ...valid, field: 'fsk', target_value: bad })
+      : await submit({ ...valid, field: 'fsk', target_value: bad }, `203.0.113.${i}`);
     assert(r.status === 400 && r.json?.error === 'invalid_target' && r.json?.field === 'target_value',
       `4 fsk mit Zielwert "${bad}" → 400 invalid_target`);
   }
   const featureMitStufe = await send({ ...valid, field: 'featureFsk', target_value: '6' });
   assert(featureMitStufe.status === 400 && featureMitStufe.json?.error === 'invalid_target',
     '4b featureFsk mit FSK-Zielwert → 400 invalid_target');
+
+  // 1156: Die Menge kommt KANONISCH — aufsteigend, doppelfrei, ohne Leerzeichen.
+  // Die Allowlist zählt alle 31 Teilmengen auf; alles andere ist kein Zielwert,
+  // auch wenn es dieselben Stufen meint. Sonst stünde in der Betreffzeile des
+  // Issues eine Schreibweise, die niemand vorhergesehen hat.
+  for (const [i, bad] of ['12,6', '6,6', '0, 6', '6,', ',6', '6,,12'].entries()) {
+    const r = await submit({ ...valid, field: 'fsk', target_value: bad }, `203.0.113.${10 + i}`);
+    assert(r.status === 400 && r.json?.error === 'invalid_target' && r.json?.field === 'target_value',
+      `4c nicht-kanonische Menge "${bad}" → 400 invalid_target`);
+  }
 
   // ── 5. E-Mail-Form ────────────────────────────────────────────────────────
   for (const bad of ['keine-mail', 'a@b']) {
@@ -167,6 +188,17 @@ try {
   const gueltigFeature = await send({ ...valid, field: 'featureFsk', target_value: 'off' });
   assert(gueltigFeature.status === 503 && gueltigFeature.json?.error === 'forgejo_token_missing',
     '6b featureFsk/off ist ein gültiger Antrag');
+
+  // 1156: FSK 0 ist beantragbar — es war der Auslöser dieses Modells (die alte
+  // Pillen-Reihe kannte nur 6/12/16, ein Haus für die Jüngsten war damit gar
+  // nicht beantragbar). Dazu die Menge in beiden Formen: einzeln und alle fünf
+  // („alle auf einmal"). Dieses Haus hat keine Gründungs-Stufe, also deckelt
+  // hier nichts — die Obergrenze steht in `fsk-space-floor.smoke.mjs`.
+  for (const [i, ziel] of ['0', '0,6,12', '0,6,12,16,18', '18'].entries()) {
+    const r = await submit({ ...valid, field: 'fsk', target_value: ziel }, `203.0.113.${20 + i}`);
+    assert(r.status === 503 && r.json?.error === 'forgejo_token_missing',
+      `6c fsk-Zielmenge "${ziel}" ist ein gültiger Antrag`);
+  }
 
   // ── 7. Pro-IP-Bremse ──────────────────────────────────────────────────────
   // Sie zählt JEDEN Versuch, auch die abgelehnten oben — sonst könnte man mit
