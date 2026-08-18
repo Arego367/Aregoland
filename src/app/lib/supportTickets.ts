@@ -208,12 +208,13 @@ export const removeSupportTicket = (issueNumber: number): SupportTicket[] => {
 export const getSupportTicket = (issueNumber: number): SupportTicket | null =>
   loadSupportTickets().find((x) => x.issueNumber === issueNumber) ?? null;
 
-/** Jüngstes Anliegen — für „Support-Chat" direkt aus dem Menü (Kontinuität). */
-export const latestSupportTicket = (): SupportTicket | null => {
-  const list = loadSupportTickets();
-  if (!list.length) return null;
-  return [...list].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))[0];
-};
+/*
+ * 1189 — Hier stand `latestSupportTicket()`: das jüngste Anliegen, mit dem der
+ * Support-Chat beim Öffnen aus dem Menü weitermachte. Der Weg ist weg, und die
+ * Funktion mit ihm — der Chat beginnt aus dem Menü immer neu (Aras, Support #112).
+ * Ein Anliegen wird nur noch über seine Issue-Nummer geöffnet (`getSupportTicket`),
+ * also allein aus der Anliegen-Übersicht heraus.
+ */
 
 /** Erste Eigen-Nachricht als Betreff/Vorschau eines Anliegens (für die Übersicht). */
 export const supportTicketSubject = (ticket: SupportTicket): string => {

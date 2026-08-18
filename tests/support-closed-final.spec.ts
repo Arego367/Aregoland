@@ -87,6 +87,12 @@ async function stubReplies(page: Page, state: "open" | "closed", final: boolean)
   );
 }
 
+/**
+ * 1189: Der Chat öffnet das Anliegen NUR noch über seine Nummer — aus dem Menü
+ * beginnt er seit Support #112 immer neu. Jeder Aufruf hier gibt die Nummer darum
+ * mit, wie beim Antippen in „Meine Anliegen"; ohne sie stünde eine leere Meldung da
+ * und der Test prüfte nichts.
+ */
 async function mount(page: Page, opts: MountOptions): Promise<void> {
   await page.goto("/");
   await page.evaluate(async (o) => {
@@ -108,7 +114,7 @@ const neuesAnliegen = (page: Page) => page.getByRole("button", { name: "Neues An
 test.describe("990 — endgültig abgeschlossenes Anliegen", () => {
   test("gesperrt: keine Eingabe, Verlauf bleibt, Hinweis + Weg zum neuen Anliegen", async ({ page }) => {
     await stubReplies(page, "closed", true);
-    await mount(page, { language: "de", storage: ticketStorage(true) });
+    await mount(page, { language: "de", storage: ticketStorage(true), initialIssueNumber: ISSUE });
 
     // Regel 1 — die Eingabe ist WEG, nicht bloß ausgegraut. Auch Anhang und Senden.
     await expect(eingabe(page)).toHaveCount(0);
@@ -148,7 +154,7 @@ test.describe("990 — endgültig abgeschlossenes Anliegen", () => {
 
   test("618: nach der Team-Antwort geschlossen → bleibt beschreibbar", async ({ page }) => {
     await stubReplies(page, "closed", false);
-    await mount(page, { language: "de", storage: ticketStorage(false) });
+    await mount(page, { language: "de", storage: ticketStorage(false), initialIssueNumber: ISSUE });
 
     // Genau derselbe Zustand `closed` — aber ohne Abschied. Hier muss die Nachfrage
     // weiter möglich sein, sonst ist 618 zurückgedreht.
@@ -162,7 +168,7 @@ test.describe("990 — endgültig abgeschlossenes Anliegen", () => {
     // Lokal noch gesperrt gemerkt, der Server meldet beim Abruf die Wiedereröffnung.
     // Die Sperre darf nicht eingebrannt sein.
     await stubReplies(page, "open", false);
-    await mount(page, { language: "de", storage: ticketStorage(true) });
+    await mount(page, { language: "de", storage: ticketStorage(true), initialIssueNumber: ISSUE });
 
     await expect(eingabe(page)).toBeVisible();
     await expect(eingabe(page)).toBeEnabled();
@@ -171,7 +177,7 @@ test.describe("990 — endgültig abgeschlossenes Anliegen", () => {
 
   test("EAA: Hinweis ist angesagt, Knopf hat Namen, Tastatur und Tap-Ziel stimmen", async ({ page }) => {
     await stubReplies(page, "closed", true);
-    await mount(page, { language: "de", storage: ticketStorage(true) });
+    await mount(page, { language: "de", storage: ticketStorage(true), initialIssueNumber: ISSUE });
 
     // Der Hinweis ersetzt die Eingabe — die Sprachausgabe muss ihn ansagen.
     const status = page.getByRole("status").filter({ hasText: /endgültig abgeschlossen/ });

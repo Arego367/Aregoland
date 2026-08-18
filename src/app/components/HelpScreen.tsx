@@ -34,7 +34,8 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
   const [helpTarget, setHelpTarget] = useState<HelpTarget | null>(() => peekHelpTarget());
   const [active, setActive] = useState<HelpSubmenu>(helpTarget || initialBedienungFile ? "usage" : "main");
   // 570b: Aus der Anliegen-Übersicht angetipptes Anliegen, das der Support-Chat
-  // beim Öffnen anzeigen soll. null = jüngstes Anliegen fortführen (Menü-Klick).
+  // beim Öffnen anzeigen soll. 1189: null = neues, leeres Anliegen (Menü-Klick,
+  // Deep-Link) — früher wurde dabei das jüngste Anliegen fortgeführt.
   const [supportInitialIssue, setSupportInitialIssue] = useState<number | null>(null);
   const { t } = useTranslation();
   // 642g (#34): letzter Punkt der Spur vor der Anliegen-Zeile — der Eintrag
@@ -84,8 +85,9 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
   // Weg — er ist die Gegenstelle, die dem früheren Warte-Bildschirm fehlte: was
   // hier geschrieben wird, landet als Ticket bei uns.
   // Ein neues Anliegen wird bewusst NICHT von selbst abgeschickt: der Nutzer soll
-  // sehen, was rausgeht, und ergänzen können. Immer das jüngste Anliegen
-  // (kein `supportInitialIssue`) — der Entwurf trägt den Inhalt.
+  // sehen, was rausgeht, und ergänzen können. Immer ein NEUES Anliegen (kein
+  // `supportInitialIssue`, 1189) — der Entwurf trägt den Inhalt und bleibt dabei
+  // erhalten: er liegt unter `SUPPORT_DRAFT_KEY` im Speicher, nicht am Faden.
   useEffect(() => {
     const handler = () => { setSupportInitialIssue(null); setActive("support"); };
     window.addEventListener("aregoland-open-support", handler);

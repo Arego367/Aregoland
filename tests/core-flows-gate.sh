@@ -2862,6 +2862,20 @@ PLAYWRIGHT_TESTS=(
   # Endungs-Erkennung in isVideoFile entfernt → Video rot; je zurueckgedreht →
   # gruen.
   tests/support-attach.spec.ts
+  # SUPPORT — der Chat beginnt aus dem Menue IMMER neu (1189, Support #112). An
+  # derselben Komponente haengen ZWEI Wege, und beide brechen still: Hilfe →
+  # Support-Chat (und jeder Deep-Link, der eine Meldung vorbereitet) oeffnet einen
+  # LEEREN Faden — faellt das auf das frueher fortgefuehrte juengste Anliegen
+  # zurueck, landet jede neue Meldung wieder im alten Ticket. Umgekehrt fuehrt
+  # „Meine Anliegen" → Antippen den Faden ueber `initialIssueNumber` fort; faellt
+  # DAS weg, ist ein einmal verlassenes Anliegen von der Oberflaeche aus gar nicht
+  # mehr erreichbar und die Team-Antwort steht dort, wo niemand hinkommt. Dazu der
+  # Entwurf: er haengt am Speicher-Schluessel, nicht am Faden, und darf beim neuen
+  # Faden nicht verschwinden (getippter Text geht nie verloren). Ohne WebRTC → ~5 s.
+  # Gegenproben vor dem Eintragen: alten Rueckfall aufs juengste Anliegen wieder
+  # eingesetzt → Menue-Weg + Entwurf rot; Nummer im Mount-Helfer nicht durchgereicht
+  # → Uebersicht-Weg rot; je zurueckgedreht → gruen.
+  tests/support-new-thread.spec.ts
   # SUPPORT — endgueltig abgeschlossenes Anliegen ist schreibgeschuetzt (990).
   # Hier stehen sich ZWEI Anforderungen gegenueber, und beide brechen still — die
   # Seite sieht in jedem Fall normal aus. Ein Anliegen, das nach der Team-Antwort

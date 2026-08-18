@@ -22,7 +22,6 @@ import {
   type SupportMsg,
   type SupportTicket,
   getSupportTicket,
-  latestSupportTicket,
   upsertSupportTicket,
   markSupportTicketRead,
   notifySupportUnreadChanged,
@@ -150,8 +149,9 @@ export default function SupportChatTab({
 }: {
   onBack: () => void;
   identity: UserIdentity | null;
-  /** 570b: Aus der Anliegen-Übersicht angetipptes Anliegen. Ohne Angabe (aus dem
-   *  Menü) wird das jüngste Anliegen fortgeführt — wie bisher der Einzel-Verlauf. */
+  /** 570b: Aus der Anliegen-Übersicht angetipptes Anliegen (2.3.1.1) — der EINE Weg,
+   *  einen bestehenden Faden fortzuführen. Ohne Angabe (Hilfe-Menü, Deep-Links)
+   *  beginnt der Chat ein neues Anliegen (1189). */
   initialIssueNumber?: number | null;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
@@ -221,8 +221,19 @@ export default function SupportChatTab({
   >(null);
   const supportFileInputRef = useRef<HTMLInputElement>(null);
 
+  // 1189: Ohne `initialIssueNumber` beginnt der Chat mit einem LEEREN Faden. Vorher
+  // wurde hier das jüngste Anliegen fortgeführt (`latestSupportTicket()`); Aras in
+  // Support #112: „sehr selten brauche ich den gleichen, wenn ich brauche kann ich
+  // auch unter alle anliegen gehen und drauf zugreifen."
+  //
+  // NICHT OFFENSICHTLICH — was „neu" hier NICHT heißt: Auf dem Server entsteht
+  // nichts. Ein Issue legt erst `handleSendSupport` an, ein geöffneter und wieder
+  // verlassener Chat hinterlässt also kein leeres Anliegen. Und der bisherige Faden
+  // ist nicht weg: er steht vollständig unter Hilfe → Meine Anliegen (2.3.1.1) und
+  // wird beim Antippen von dort mit `initialIssueNumber` fortgeführt — das ist ab
+  // jetzt der einzige Weg dorthin.
   const [supportTicket, setSupportTicket] = useState<SupportTicket | null>(() =>
-    initialIssueNumber ? getSupportTicket(initialIssueNumber) : latestSupportTicket(),
+    initialIssueNumber ? getSupportTicket(initialIssueNumber) : null,
   );
   // 570b: ein Anliegen anlegen/aktualisieren — schreibt in die gemeinsame Liste
   // (supportTickets.ts) und setzt es als aktives Anliegen dieses Chats.

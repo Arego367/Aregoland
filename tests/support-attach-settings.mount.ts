@@ -24,6 +24,13 @@ export interface MountOptions {
   language: string;
   /** Vorbelegung des localStorage (Einstellungen, die der Sammler liest). */
   storage?: Record<string, string>;
+  /**
+   * 1189: Anliegen, das der Chat öffnen soll — wie beim Antippen in „Meine
+   * Anliegen" (2.3.1.1). Ohne diese Angabe beginnt der Chat ein NEUES, leeres
+   * Anliegen; ein im Speicher liegender Faden wird dann bewusst nicht gezeigt.
+   * Wer einen vorbelegten Verlauf prüfen will, muss die Nummer also mitgeben.
+   */
+  initialIssueNumber?: number;
 }
 
 export async function mount(opts: MountOptions): Promise<void> {
@@ -58,6 +65,7 @@ export async function mount(opts: MountOptions): Promise<void> {
     React.createElement(SupportChatTab, {
       onBack: () => {},
       identity,
+      ...(opts.initialIssueNumber ? { initialIssueNumber: opts.initialIssueNumber } : {}),
       onOpenProfile: () => {},
       onOpenQRCode: () => {},
       onOpenSettings: () => {},
