@@ -4997,6 +4997,7 @@
     "joinGuardianAsked": "Dein Verwalter wurde gefragt. Sobald er zustimmt, geht deine Anfrage an das Haus.",
     "joinGuardianNeeded": "Dein Verwalter muss zustimmen, bevor du einem Haus beitreten kannst.",
     "joinNoGuardian": "Dafür brauchst du einen Verwalter. Ohne einen Verwalter kannst du keinem Haus beitreten.",
+    "joinNoIdentity": "Dieses Gerät hat noch kein Konto. Richte zuerst dein Konto ein, dann kannst du beitreten.",
     "joinWaitingGuardian": "Verwalter gefragt",
     "joinConfirmTitle": "{{name}} beitreten",
     "joinConfirmButton": "Beitreten",

@@ -6349,6 +6349,87 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     />
   );
 
+  /**
+   * Aufgabe 415: BEITRITTS-BESTÄTIGUNG — der Anfragende sieht, welche Angabe das
+   * Haus verlangt, und willigt durch den Beitritt bewusst ein.
+   *
+   * 1198: Steht hier als Helfer und **gehört in JEDEN Ansichts-Zweig**, nicht nur
+   * in einen. `pendingJoin` wird aus mehreren Ansichten gesetzt — aus „Häuser
+   * entdecken" (Knopf „Beitreten"), aus „Einladung annehmen" (Kurzcode/Kamera)
+   * und aus der Liste heraus, wenn eine Einladung von außen hereinkommt
+   * (`?invite=`/allgemeiner QR-Scanner). Jeder `view === …`-Zweig kehrt eigen
+   * zurück; lag der Dialog nur in einem davon, setzte der Knopf zwar den Zustand,
+   * aber nichts erschien — der Knopf war stumm tot. Wer einen neuen Zweig anlegt,
+   * nimmt `{renderJoinConfirm()}` mit.
+   */
+  const renderJoinConfirm = () => {
+    if (!pendingJoin) return null;
+    const req = pendingJoin.requirement;
+    const fullNameMissing = req === 'fullName' && !joinFullNameInput.trim();
+    const close = () => { if (!joinSubmitting) { setPendingJoin(null); setJoinFullNameInput(""); } };
+    return (
+      <AdaptiveSheet open onClose={close} size="md" className="space-y-4">
+        <DialogTitle className="flex items-center gap-2 text-sm font-bold text-fg">
+          <UserPlus size={18} aria-hidden="true" />
+          {t('spaces.joinConfirmTitle', { name: pendingJoin.spaceName })}
+        </DialogTitle>
+
+        {req === 'none' && (
+          <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqNone')}</p>
+        )}
+
+        {req === 'displayName' && (
+          <div className="space-y-2">
+            <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqDisplayName')}</p>
+            <div className="bg-surface border border-line rounded-xl px-3 py-2">
+              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-0.5">{t('spaces.joinReqDisplayNameLabel')}</p>
+              {/* 961: Ein Konto ohne gesetzten Namen hat hier einen LEEREN
+                  Anzeigenamen (früher stand die Geräte-Kennung drin). Ein
+                  leeres Feld unter der Beschriftung „Dein Anzeigename" sieht
+                  kaputt aus — darum dieselbe Kaskade wie überall sonst:
+                  echter Name → lesbare AL-ID → „Unbekannt". */}
+              <p className="text-sm text-fg font-medium">{ownDisplayName()}</p>
+            </div>
+          </div>
+        )}
+
+        {req === 'fullName' && (
+          <div className="space-y-2">
+            <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqFullName')}</p>
+            <TextField
+              id="join-full-name"
+              value={joinFullNameInput}
+              onChange={setJoinFullNameInput}
+              label={t('spaces.joinFullNameLabel')}
+              hint={t('spaces.joinReqFullNameHint')}
+              placeholder={t('spaces.joinFullNamePlaceholder')}
+              maxLength={100}
+              autoComplete="name"
+              size="sm"
+            />
+          </div>
+        )}
+
+        <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.joinConsentNote')}</p>
+
+        <div className="flex gap-2">
+          <Button variant="ghost" size="md" className="flex-1" onClick={close} disabled={joinSubmitting}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            size="md"
+            className="flex-1"
+            onClick={submitPendingJoin}
+            disabled={joinSubmitting || fullNameMissing}
+          >
+            {t('spaces.joinConfirmButton')}
+          </Button>
+        </div>
+      </AdaptiveSheet>
+    );
+  };
+
   // 196b: Ziehen nur im Modus "Aktivität" ohne Suche/Tag-Filter erlaubt. Bei aktiver
   // Sortierung/Filterung/Suche weicht die gezeigte Liste (filteredSpaces) von der
   // gespeicherten Reihenfolge ab — Ziehen würde dann eine verdrehte Ordnung speichern.
@@ -6643,6 +6724,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
           )}
         </div>
+        {renderJoinConfirm()}
       </div>
     );
   }
@@ -6731,6 +6813,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </button>
           </div>
         </div>
+        {renderJoinConfirm()}
       </div>
     );
   }
@@ -6890,9 +6973,23 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           // nichts angekommen — „Angefragt" wäre hier gelogen.
                           <Badge tone="warning">{t('spaces.joinWaitingGuardian')}</Badge>
                         ) : (
-                          <button
+                          // 1198: Baustein statt Eigenbau (**P3**). Der frühere
+                          // Eigenbau-Knopf maß 28 px hoch — unter den 44 px, die
+                          // ein Tipp-Ziel braucht (**R5**); `Button` bringt sie
+                          // in jeder Größe mit.
+                          <Button
+                            variant="soft"
+                            tone="accent"
+                            size="sm"
+                            className="text-xs font-bold"
                             onClick={() => {
-                              if (!identity) return;
+                              // 1198 (**P14**): Ohne Identität führt der Knopf
+                              // nirgendwohin — dann steht wenigstens da, warum.
+                              // Vorher kehrte er stumm zurück.
+                              if (!identity) {
+                                onShowToast?.(t('spaces.joinNoIdentity'), "warning");
+                                return;
+                              }
                               // Aufgabe 415: erst die Anforderung des Hauses zeigen,
                               // dann (im Dialog) bewusst beitreten.
                               openJoinDialog({
@@ -6902,10 +6999,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 requirement: ps.join_identity,
                               });
                             }}
-                            className="text-xs font-bold text-accent px-3 py-1.5 bg-accent-soft rounded-lg hover:bg-accent-soft transition-colors"
                           >
                             Beitreten
-                          </button>
+                          </Button>
                         )}
                         {/* Aufgabe 1082: Kalender abonnieren — funktioniert auch ohne Beitritt.
                             Aufgabe 154k/154q: Ab FSK 12 abonniert das Kind selbst (FSK-Treppe).
@@ -6961,6 +7057,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
           </div>
         </div>
+        {renderJoinConfirm()}
       </div>
     );
   }
@@ -7029,6 +7126,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
           </div>
         </div>
+        {renderJoinConfirm()}
       </div>
     );
   }
@@ -7042,6 +7140,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
         {renderHeader(t('spaceLibrary.title'), () => setView("list"))}
         <SpaceLibraryView />
+        {renderJoinConfirm()}
       </div>
     );
   }
@@ -7110,6 +7209,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })}
           </div>
         </div>
+        {renderJoinConfirm()}
       </div>
     );
   }
@@ -7166,6 +7266,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {t('spaces.featuresStep_continue')} <ChevronRight className="rtl-mirror" size={18}  aria-hidden="true" />
           </Button>
         </div>
+        {renderJoinConfirm()}
       </div>
     );
   }
@@ -7400,6 +7501,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </Button>
           </div>
         </div>
+        {renderJoinConfirm()}
       </div>
     );
   }
@@ -14916,74 +15018,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         );
       })()}
 
-      {/* ── Aufgabe 415: BEITRITTS-BESTÄTIGUNG — der Anfragende sieht, welche
-            Angabe das Haus verlangt, und willigt durch den Beitritt bewusst ein. ── */}
-      {pendingJoin && (() => {
-        const req = pendingJoin.requirement;
-        const fullNameMissing = req === 'fullName' && !joinFullNameInput.trim();
-        const close = () => { if (!joinSubmitting) { setPendingJoin(null); setJoinFullNameInput(""); } };
-        return (
-          <AdaptiveSheet open onClose={close} size="md" className="space-y-4">
-            <DialogTitle className="flex items-center gap-2 text-sm font-bold text-fg">
-              <UserPlus size={18} aria-hidden="true" />
-              {t('spaces.joinConfirmTitle', { name: pendingJoin.spaceName })}
-            </DialogTitle>
-
-            {req === 'none' && (
-              <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqNone')}</p>
-            )}
-
-            {req === 'displayName' && (
-              <div className="space-y-2">
-                <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqDisplayName')}</p>
-                <div className="bg-surface border border-line rounded-xl px-3 py-2">
-                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-0.5">{t('spaces.joinReqDisplayNameLabel')}</p>
-                  {/* 961: Ein Konto ohne gesetzten Namen hat hier einen LEEREN
-                      Anzeigenamen (früher stand die Geräte-Kennung drin). Ein
-                      leeres Feld unter der Beschriftung „Dein Anzeigename" sieht
-                      kaputt aus — darum dieselbe Kaskade wie überall sonst:
-                      echter Name → lesbare AL-ID → „Unbekannt". */}
-                  <p className="text-sm text-fg font-medium">{ownDisplayName()}</p>
-                </div>
-              </div>
-            )}
-
-            {req === 'fullName' && (
-              <div className="space-y-2">
-                <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqFullName')}</p>
-                <TextField
-                  id="join-full-name"
-                  value={joinFullNameInput}
-                  onChange={setJoinFullNameInput}
-                  label={t('spaces.joinFullNameLabel')}
-                  hint={t('spaces.joinReqFullNameHint')}
-                  placeholder={t('spaces.joinFullNamePlaceholder')}
-                  maxLength={100}
-                  autoComplete="name"
-                  size="sm"
-                />
-              </div>
-            )}
-
-            <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.joinConsentNote')}</p>
-
-            <div className="flex gap-2">
-              <Button variant="ghost" size="md" className="flex-1" onClick={close} disabled={joinSubmitting}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                size="md"
-                className="flex-1"
-                onClick={submitPendingJoin}
-                disabled={joinSubmitting || fullNameMissing}
-              >
-                {t('spaces.joinConfirmButton')}
-              </Button>
-            </div>
-          </AdaptiveSheet>
-        );
-      })()}
+      {renderJoinConfirm()}
 
       {/* ── Aufgabe 190e: VORLAGE LÖSCHEN — Bestätigung (Modul 6.12) ── */}
       <ConfirmDialog
