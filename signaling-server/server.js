@@ -12060,7 +12060,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/join-request') {
     try {
       const body = await readBody(req);
-      const { user_id, space_id, gruender_id, sealed } = JSON.parse(body);
+      const { user_id, space_id, gruender_id, sealed, signature, timestamp, user_public_key_jwk } = JSON.parse(body);
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:pw1:`) — der Server
       // sieht nur Ciphertext und reicht ihn opak weiter (WS-Notify + Persistenz).
       const joinSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
@@ -12068,6 +12068,42 @@ const server = createServer(async (req, res) => {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'user_id, space_id, gruender_id erforderlich' }));
         return;
+      }
+      // Aufgabe 1157: Eigentümer-Nachweis über `user_id` — dieselbe Bauart wie
+      // 185e nebenan. Vorher stand hier NICHTS: wer eine fremde Geräte-ID kannte,
+      // legte in ihrem Namen eine Anfrage an ein frei erfundenes Haus an und trug
+      // SICH selbst als `gruender_id` ein. Damit war er sauber der Adressat seiner
+      // eigenen Anfrage — und die Adressaten-Prüfung beim Antworten (unten,
+      // /join-request/respond) ging glatt durch. Die Zeile hier ist der Beleg, auf
+      // den sich die dortige Prüfung stützt; ist sie fälschbar, ist die Prüfung
+      // wertlos. Der alte Kommentar „eine fremde ID einzutragen bringt nichts"
+      // stimmte nur, solange niemand die eingetragene Zeile weiterverwendete.
+      //
+      // Signiert wird über ALLE drei Felder — wer beitritt, wo, und an wen die
+      // Anfrage geht: sonst bliebe `gruender_id` frei umschreibbar und die
+      // Anfrage ließe sich auf einen anderen Adressaten umbiegen. Der Schlüssel
+      // kommt aus dem live im WS-Login bewiesenen Bestand (374); ein Konto, das
+      // gerade beitreten will, ist ohnehin online. `user_public_key_jwk` deckt
+      // zusätzlich den selbst-zertifizierenden Weg ab (Konten ohne
+      // Verzeichnis-Eintrag), genau wie beim Antworten.
+      const joinTs = Number(timestamp);
+      if (!signature || !Number.isFinite(joinTs)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - joinTs) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      {
+        const canonical = `join-request|${user_id}|${space_id}|${gruender_id}|${joinTs}`;
+        if (!(await verifyIdentityOwnership(user_id, signature, canonical, user_public_key_jwk ?? null))) {
+          res.writeHead(401, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid_signature' }));
+          return;
+        }
       }
       // 1168 Sub c: gesperrter Raum nimmt keine neuen Beitritte mehr an.
       const joinSub = loadSpaceSubscription(space_id);
@@ -12085,10 +12121,12 @@ const server = createServer(async (req, res) => {
       //
       // Geprüft wird die Stufe des `user_id`, unter dem die Anfrage entsteht: mit
       // dieser ID käme das Konto ins Haus, also ist es die richtige. Eine fremde ID
-      // einzutragen bringt nichts — dann gehört die Anfrage (und später die
-      // Mitgliedschaft) dieser fremden ID, nicht dem Absender. Wo ein
-      // Session-Token vorliegt, wird zusätzlich dessen Identität geprüft, damit ein
-      // ausgewiesenes Konto sich nicht hinter einer fremden ID versteckt.
+      // kann hier seit 1157 gar nicht mehr stehen — der Eigentümer-Nachweis oben
+      // bindet die Anfrage an genau dieses Konto. (Vorher stand hier, das
+      // Eintragen einer fremden ID „bringt nichts"; das galt nur, solange niemand
+      // die eingetragene Zeile weiterverwendete — /join-request/respond tut es.)
+      // Wo zusätzlich ein Session-Token vorliegt, wird auch dessen Identität
+      // geprüft.
       //
       // 1133h: Das ist eine `'entry'`-Tür (Vorgabe) — hier gilt die ganze Menge,
       // also auch die Sperre nach oben: ein Erwachsener klopft an einem
@@ -12203,6 +12241,23 @@ const server = createServer(async (req, res) => {
   // gegen Replay), geprüft via verifyIdentityOwnership (Verzeichnis-Schlüssel
   // ODER selbst-zertifizierender Public-Key — deckt auch Gründer ohne
   // Verzeichnis-Eintrag ab). Ungültig → verwerfen.
+  //
+  // Aufgabe 1157: Dieser Nachweis allein reichte nicht. Er beweist nur den
+  // BESITZ der genannten `gruender_id` — nicht, dass sie zu `space_id` gehört.
+  // Beide Felder kommen frei aus dem Aufruf: wer für seine EIGENE ID signiert,
+  // hatte damit einen formal gültigen Nachweis für JEDES beliebige Haus. Genau
+  // das Phishing von oben ging also weiter (frei erfundener Haus-Name,
+  // Beschreibung, Vorlage und Gründer-Name auf ein fremdes Gerät), und der
+  // DELETE unten löschte dabei die echte Anfrage eines anderen mit.
+  //
+  // Die Bindung, die der Server hat, ist die Anfrage selbst: sie wurde vom
+  // ANTRAGSTELLER an genau diese `gruender_id` adressiert. Also muss es sie als
+  // Ganzes geben — (user_id, space_id, gruender_id) —, sonst antwortet hier
+  // jemand, der nicht der Adressat ist. Wer wirklich Gründer eines Hauses ist,
+  // weiß der Server nicht und soll es nicht wissen: private Häuser stehen in
+  // keinem Verzeichnis. Nach einer Gründer-Übergabe wandern die offenen
+  // Anfragen mit (`UPDATE join_requests SET gruender_id`), der Erbe kann sie
+  // also weiterhin beantworten.
   if (req.method === 'POST' && req.url === '/join-request/respond') {
     try {
       const body = await readBody(req);
@@ -12236,8 +12291,27 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      // Anfrage löschen
-      db.run(`DELETE FROM join_requests WHERE user_id = ? AND space_id = ?`, [user_id, space_id]);
+      // Adressaten-Prüfung (1157): Es muss eine offene Anfrage geben, die genau
+      // an diese `gruender_id` gerichtet war. Ohne sie gibt es nichts zu
+      // beantworten — und nichts, was der Antwortende dem Antragsteller
+      // zustellen dürfte.
+      const pendingRows = db.exec(
+        `SELECT 1 FROM join_requests WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
+        [user_id, space_id, gruender_id],
+      );
+      if (!pendingRows.length || !pendingRows[0].values.length) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_pending_request' }));
+        return;
+      }
+
+      // Anfrage löschen — mit `gruender_id` in der Bedingung (1157). Es gibt je
+      // (user_id, space_id) genau eine Zeile (UNIQUE), sie kann aber an einen
+      // ANDEREN Gründer adressiert sein: ohne diese Bedingung räumte die Antwort
+      // eines Fremden die echte Anfrage weg, bevor der richtige Gründer sie je
+      // gesehen hatte. Gelöscht wird jetzt nur die eine Zeile, die oben geprüft
+      // wurde.
+      db.run(`DELETE FROM join_requests WHERE user_id = ? AND space_id = ? AND gruender_id = ?`, [user_id, space_id, gruender_id]);
 
       // Nutzer benachrichtigen — online per WebSocket, offline per Inbox-Pufferung
       const notify = JSON.stringify({

@@ -660,6 +660,9 @@ export async function sendJoinRequest(data: {
   // Aufgabe 415: Prüfgrad. Heute immer 'self' (selbst angegeben). 'eudi' ist für
   // die spätere geprüfte Variante reserviert.
   name_verification?: 'self' | 'eudi';
+}, auth: {
+  signingKey: SigningKey;
+  publicKeyJwk: JsonWebKey;
 }): Promise<boolean> {
   try {
     // 1097: In ein geschlossenes Haus tritt niemand mehr ein. Greift auch, wenn
@@ -668,7 +671,18 @@ export async function sendJoinRequest(data: {
     // Namenlos als Basis — der Name reist nie im Server-Klartext. Bei
     // Anforderung 'none' bleibt es dabei (der Gründer wollte keinen Namen).
     const sealed = await buildJoinSealed(data);
-    const body = JSON.stringify({ ...stripJoinMeta(data), user_name: '', ...(sealed ? { sealed } : {}) });
+    // Aufgabe 1157: Eigentümer-Nachweis über die eigene Kennung, gleiche Bauart
+    // wie beim Antworten (185e). Ohne ihn legte jeder, der eine fremde Kennung
+    // kennt, in deren Namen eine Anfrage an ein erfundenes Haus an und trug sich
+    // selbst als Gründer ein — und durfte sie dann als „Adressat" beantworten.
+    // Signiert werden alle drei Felder, damit auch der Adressat feststeht.
+    const timestamp = Date.now();
+    const canonical = `join-request|${data.user_id}|${data.space_id}|${data.gruender_id}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const body = JSON.stringify({
+      ...stripJoinMeta(data), user_name: '', ...(sealed ? { sealed } : {}),
+      signature, timestamp, user_public_key_jwk: auth.publicKeyJwk,
+    });
     // 1057c: Der Server weist eine Beitrittsanfrage ab, wenn die Stufe des
     // Anfragenden die des Hauses nicht erreicht. Er prüft die `user_id` aus dem
     // Body und — wenn ein Ausweis vorliegt — zusätzlich die Token-Identität, damit

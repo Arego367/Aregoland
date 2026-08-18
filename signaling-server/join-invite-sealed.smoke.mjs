@@ -120,9 +120,20 @@ try {
   founderSocket = await online(TEST_PORT, founderIdent);
   const JOIN_SEALED = 'enc:pw1:DEADBEEFCAFE';
 
+  // 1157: Die Anfrage trägt einen Eigentümer-Nachweis über `user_id` — ohne ihn
+  // weist der Server mit 401 ab (sonst legte jeder im Namen eines Fremden eine
+  // Anfrage an ein erfundenes Haus an und trug sich selbst als Gründer ein).
+  const a1Ts = Date.now();
+  const a1Sig = Buffer.from(await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, joinerIdent.priv,
+    new TextEncoder().encode(`join-request|${userId}|${spaceId}|${founderId}|${a1Ts}`),
+  )).toString('base64');
   const a1 = await fetch(`${BASE}/join-request`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: userId, user_name: '', space_id: spaceId, gruender_id: founderId, sealed: JOIN_SEALED }),
+    body: JSON.stringify({
+      user_id: userId, user_name: '', space_id: spaceId, gruender_id: founderId, sealed: JOIN_SEALED,
+      signature: a1Sig, timestamp: a1Ts, user_public_key_jwk: joinerIdent.jwk,
+    }),
   });
   assertEq(a1.status, 200, 'A1 POST /join-request mit sealed Status');
 

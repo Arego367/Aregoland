@@ -2517,6 +2517,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onShowToast?.(t('spaces.joinGuardianAsked'), "info");
       return;
     }
+    // 1157: Eigentümer-Nachweis mitgeben — sonst weist der Server die Anfrage
+    // als 401 ab (gleiche Bauart wie beim Antworten, 185e).
     const ok = await sendJoinRequest({
       user_id: identity.deviceId,
       user_name,
@@ -2524,7 +2526,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       gruender_id: founderId,
       name_kind,
       name_verification: 'self',
-    });
+    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     setJoinSubmitting(false);
     if (ok) {
       savePendingRequest({ space_id: spaceId, space_name: spaceName, gruender_id: founderId, sent_at: new Date().toISOString() });

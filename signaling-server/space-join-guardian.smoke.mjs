@@ -122,10 +122,24 @@ async function registerSpace(spaceId, fsk, name) {
   });
 }
 
-/** Beitrittsanfrage im Namen von `userId`, optional mit Sitzungs-Ausweis. */
-function joinRequest(userId, spaceId, token) {
+/**
+ * Beitrittsanfrage im Namen von `userId`, optional mit Sitzungs-Ausweis.
+ *
+ * 1157: Die Anfrage trägt einen Eigentümer-Nachweis über `user_id` — signiert
+ * wird mit dem Schlüssel, der zur genannten Kennung gehört. Ohne ihn weist der
+ * Server mit 401 ab (sonst legte jeder im Namen eines Fremden Anfragen an und
+ * durfte sie als selbst eingetragener „Gründer" gleich beantworten).
+ */
+async function joinRequest(userId, spaceId, token) {
+  const ident = [founder, adult, guardian, stranger, childIdent, lonely].find((i) => i.id === userId);
+  if (!ident) throw new Error(`keine Identität zu ${userId}`);
+  const timestamp = Date.now();
+  const signature = await signCanonical(ident.priv, `join-request|${userId}|${spaceId}|${founder.id}|${timestamp}`);
   return post('/join-request',
-    { user_id: userId, user_name: '', space_id: spaceId, gruender_id: founder.id },
+    {
+      user_id: userId, user_name: '', space_id: spaceId, gruender_id: founder.id,
+      signature, timestamp, user_public_key_jwk: ident.jwk,
+    },
     token ? { 'x-session-token': token } : {});
 }
 
@@ -179,6 +193,10 @@ try {
   assertEq(needsGuardian.json?.error, 'join_needs_guardian', '3b → join_needs_guardian');
 
   // ── 4) Fremde ID vorschieben hilft nicht: die Sitzung zählt mit ───────────
+  // 1157: Seitdem scheitert das Kind schon am Eigentümer-Nachweis — es hat den
+  // Schlüssel des Erwachsenen nicht. Hier wird trotzdem MIT gültigem Nachweis
+  // des Erwachsenen angeklopft, damit der zweite Riegel (Sitzungs-Identität)
+  // eigenständig geprüft bleibt und nicht unbemerkt hinter dem ersten verschwindet.
   if (!childToken) throw new Error('kein Sitzungs-Token des Kindes');
   assertEq((await joinRequest(adult.id, SPACE_OPEN, childToken)).status, 403,
     '4 Kind schiebt fremde user_id vor → 403');

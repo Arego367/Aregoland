@@ -33,7 +33,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
-import { enrichSpaceIsChild, fetchFounderDeletionStatus, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { enrichSpaceIsChild, fetchFounderDeletionStatus, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
@@ -1371,6 +1371,28 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Beitrittsantwort empfangen (Antragsteller)
         if (msg.type === 'join_response' && typeof msg.space_id === 'string') {
+          // Aufgabe 1157: Eine Zusage zählt nur, wenn wir selbst gefragt haben.
+          // Der Relay authentifiziert den Absender nicht; alles in dieser
+          // Nachricht — Haus-Kennung, Name, Beschreibung, Vorlage, Gründer-Name
+          // — sucht sich der Absender aus. Ohne diese Prüfung legte der Zweig
+          // unten ein Haus mit frei erfundenem, vertrauenswürdig klingendem
+          // Namen an („Deine Klasse 7b" von „Frau Meier"), mit dem Absender als
+          // `founder`, für das nie jemand eine Anfrage gestellt hatte. Der Beleg
+          // dagegen liegt auf diesem Gerät: die offene Anfrage, die wir beim
+          // Absenden hinterlegt haben (`savePendingRequest` — der eigene Weg wie
+          // auch der über den Verwalter). Gibt es sie nicht, war es nie unsere
+          // Anfrage: still verwerfen, kein Haus, keine Meldung.
+          //
+          // Geprüft wird nur das Haus, NICHT die Gründer-Kennung der Nachricht.
+          // Wer antworten darf, ist die Adressaten-Frage, und die entscheidet der
+          // Server: er hält die Anfrage-Zeile samt Gründer und weist seit 1157
+          // jeden ab, der nicht ihr Adressat ist. Die Zeile wandert bei einer
+          // Gründer-Übergabe mit (`UPDATE join_requests SET gruender_id`) — der
+          // Erbe darf die alte Anfrage also beantworten. Verglichen dieses Gerät
+          // hier zusätzlich gegen den Gründer, den es beim Absenden gesehen hat,
+          // fiele genau diese Antwort still unter den Tisch und der Antragsteller
+          // bliebe für immer auf seiner Anfrage sitzen.
+          if (!loadPendingRequests().some(r => r.space_id === msg.space_id)) return;
           // 366u: Haus-Name, Beschreibung und Gründer-Name stecken im für mich
           // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln;
           // Klartext-Felder als Rückfall (Alt-Client / ich nicht im Verzeichnis).

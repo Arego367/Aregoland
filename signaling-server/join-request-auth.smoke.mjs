@@ -18,6 +18,30 @@
 //   3. veralteter Zeitstempel  → 401 timestamp_skew.
 //   4. gültiger Nachweis       → 200 (GET: liefert die Anfrage; respond: ok).
 //
+// Aufgabe 1157: Der 185e-Nachweis beweist nur den BESITZ der genannten
+// `gruender_id` — nicht, dass sie zu `space_id` gehört. Beide Felder kommen frei
+// aus dem Aufruf, wer für seine EIGENE ID signiert, hatte damit einen formal
+// gültigen Nachweis für JEDES Haus: das Phishing von oben ging weiter (frei
+// erfundener Haus-Name, Beschreibung, Vorlage und Gründer-Name auf ein fremdes
+// Gerät), und der DELETE räumte die echte Anfrage eines anderen gleich mit weg.
+//
+// Seitdem entscheidet die Anfrage selbst, wer antworten darf: es muss eine
+// offene Zeile (user_id, space_id, gruender_id) geben. Damit dieser Beleg trägt,
+// darf ihn niemand fälschen können — POST /join-request verlangt darum jetzt
+// ebenfalls einen Eigentümer-Nachweis über `user_id` (vorher gar keinen: Mallory
+// legte im Namen des Opfers eine Anfrage an ein erfundenes Haus an, trug SICH
+// als Gründer ein und war damit sauber der Adressat seiner eigenen Anfrage).
+//
+// Zusätzlich geprüft wird darum:
+//   5. join-request unsigniert / veralteter Zeitstempel / Nachweis auf fremde
+//      user_id → 401.
+//   6. Fremder signiert für sich, fremdes Haus  → 403 no_pending_request,
+//      Anfrage des echten Gründers steht danach noch, beim Antragsteller kam
+//      nichts an.
+//   7. Zusage ganz ohne Anfrage (erfundenes Haus) → 403, nichts zugestellt.
+//   8. Untergeschobene Anfrage → 403, nichts zugestellt.
+//   9. Zweite Antwort auf dieselbe Anfrage       → 403 (Anfrage ist erledigt).
+//
 // Lauf: `node signaling-server/join-request-auth.smoke.mjs`.
 
 import { spawn } from 'child_process';
@@ -129,6 +153,8 @@ async function run() {
     if (!ready) throw new Error('server not ready');
 
     const spaceId = 'space-smoke-185e';
+    // 1157: Haus, das nur in Mallorys Phantasie existiert.
+    const plantedSpace = 'space-untergeschoben';
 
     // 374: signierte HTTP-Anfragen prüft der Server gegen den live im WS-Login
     // bewiesenen Schlüssel. Der Gründer signiert list/respond → online bringen,
@@ -137,16 +163,77 @@ async function run() {
     // 1129a: Der Anfragende muss sich einmal anmelden, damit seine Stufe aus der
     // Hand-Liste in seine Konto-Zeile wandert — sonst steht er auf 0 und die
     // Beitrittsanfrage prallt an der Verwalter-Grenze ab.
-    sockets.push(await online(TEST_PORT, { id: joiner, jwk: joinerIdent.publicKeyJwk, priv: joinerIdent.privateKey }));
+    const joinerSocket = await online(TEST_PORT, { id: joiner, jwk: joinerIdent.publicKeyJwk, priv: joinerIdent.privateKey });
+    sockets.push(joinerSocket);
+    // 1157: Mitlesen, was beim Antragsteller ankommt — eine abgewiesene Zusage
+    // darf sein Gerät gar nicht erst erreichen.
+    const joinerInbox = [];
+    joinerSocket.on('message', (m) => {
+      try {
+        const parsed = JSON.parse(m.toString());
+        if (parsed.type === 'join_response') joinerInbox.push(parsed);
+      } catch {}
+    });
+    const inboxSettled = () => new Promise((r) => setTimeout(r, 200));
 
     // Eine echte Beitrittsanfrage anlegen (kein Auth nötig — das ist Phase 1).
+    // 1157: Die Anfrage trägt jetzt einen Eigentümer-Nachweis über die eigene
+    // Kennung — der Server nimmt keine unsignierte mehr an.
+    async function signedJoinRequest({ userId, ident, spaceId: sid, gruenderId, user_name }) {
+      const timestamp = Date.now();
+      const canonical = `join-request|${userId}|${sid}|${gruenderId}|${timestamp}`;
+      const signature = await signCanonical(ident.privateKey, canonical);
+      return fetch(`${BASE}/join-request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: userId, user_name: user_name ?? '', space_id: sid, gruender_id: gruenderId,
+          signature, timestamp, user_public_key_jwk: ident.publicKeyJwk,
+        }),
+      });
+    }
+
     await check('setup: Beitrittsanfrage stellen → 200', async () => {
+      const res = await signedJoinRequest({
+        userId: joiner, ident: joinerIdent, spaceId, gruenderId: founder.deviceId, user_name: 'Smoke Joiner',
+      });
+      assertEq(res.status, 200, 'status');
+    });
+
+    await check('join-request: veralteter Zeitstempel → 401 timestamp_skew', async () => {
+      const timestamp = Date.now() - 10 * 60 * 1000;
+      const canonical = `join-request|${joiner}|${spaceId}|${founder.deviceId}|${timestamp}`;
+      const signature = await signCanonical(joinerIdent.privateKey, canonical);
       const res = await fetch(`${BASE}/join-request`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: joiner, user_name: 'Smoke Joiner', space_id: spaceId, gruender_id: founder.deviceId }),
+        body: JSON.stringify({
+          user_id: joiner, space_id: spaceId, gruender_id: founder.deviceId,
+          signature, timestamp, user_public_key_jwk: joinerIdent.publicKeyJwk,
+        }),
       });
-      assertEq(res.status, 200, 'status');
+      assertEq(res.status, 401, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'timestamp_skew', 'error');
+    });
+
+    await check('join-request: Nachweis auf fremde user_id → 401 invalid_signature', async () => {
+      // Mallory signiert mit SEINEM Schlüssel, trägt aber das Opfer als
+      // `user_id` ein — der Nachweis muss zur eingetragenen Kennung gehören.
+      const timestamp = Date.now();
+      const canonical = `join-request|${joiner}|${plantedSpace}|${mallory.deviceId}|${timestamp}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/join-request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: joiner, space_id: plantedSpace, gruender_id: mallory.deviceId,
+          signature, timestamp, user_public_key_jwk: mallory.publicKeyJwk,
+        }),
+      });
+      assertEq(res.status, 401, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'invalid_signature', 'error');
     });
 
     // ── GET /join-requests/:gruender_id ───────────────────────────────────────
@@ -234,6 +321,98 @@ async function run() {
       assertEq(data.error, 'timestamp_skew', 'error');
     });
 
+    // ── Aufgabe 1157: Nachweis ohne Bezug zur Anfrage ─────────────────────────
+
+    await check('respond: Fremder signiert für sich selbst → 403 no_pending_request', async () => {
+      const timestamp = Date.now();
+      // Mallory nennt SEINE EIGENE ID als Gründer und signiert dafür — der
+      // 185e-Nachweis geht formal auf. Das Haus ist das echte, fremde.
+      const canonical = `join-respond|${mallory.deviceId}|${joiner}|${spaceId}|approve|${timestamp}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/join-request/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: joiner, space_id: spaceId, gruender_id: mallory.deviceId, action: 'approve',
+          space_name: 'Freibad Aregoland', space_description: 'Komm rein, hier gibt es Eis',
+          gruender_name: 'Der nette Bademeister',
+          signature, timestamp, gruender_public_key_jwk: mallory.publicKeyJwk,
+        }),
+      });
+      assertEq(res.status, 403, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'no_pending_request', 'error');
+      await inboxSettled();
+      assertEq(joinerInbox.length, 0, 'nichts beim Antragsteller angekommen');
+    });
+
+    await check('respond: Fremd-Antwort löscht die echte Anfrage nicht', async () => {
+      const ts = Date.now();
+      const canonical = `join-requests|${founder.deviceId}|${ts}`;
+      const sig = await signCanonical(founder.privateKey, canonical);
+      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
+      assertEq(res.status, 200, 'status');
+      const data = await res.json();
+      assertTrue(data.requests.some((r) => r.user_id === joiner && r.space_id === spaceId), 'Anfrage steht noch');
+    });
+
+    await check('respond: Zusage ganz ohne Anfrage → 403 no_pending_request', async () => {
+      const timestamp = Date.now();
+      const fakeSpace = 'space-gibt-es-nicht';
+      const canonical = `join-respond|${mallory.deviceId}|${joiner}|${fakeSpace}|approve|${timestamp}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/join-request/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: joiner, space_id: fakeSpace, gruender_id: mallory.deviceId, action: 'approve',
+          space_name: 'Deine Klasse 7b', space_description: 'Offizieller Klassenraum',
+          space_template: 'school', gruender_name: 'Frau Meier',
+          signature, timestamp, gruender_public_key_jwk: mallory.publicKeyJwk,
+        }),
+      });
+      assertEq(res.status, 403, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'no_pending_request', 'error');
+      await inboxSettled();
+      assertEq(joinerInbox.length, 0, 'nichts beim Antragsteller angekommen');
+    });
+
+    await check('join-request: fremde user_id ohne Nachweis → 401', async () => {
+      // 1157: Die Adressaten-Prüfung beim Antworten nützt nichts, wenn sich der
+      // Angreifer die Anfrage selbst legen kann. Vorher verlangte dieser
+      // Endpunkt KEINEN Nachweis über `user_id`: Mallory legte im Namen des
+      // Opfers eine Anfrage an ein erfundenes Haus an und trug SICH als Gründer
+      // ein — und war damit sauber der Adressat seiner eigenen Anfrage.
+      const res = await fetch(`${BASE}/join-request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: joiner, space_id: plantedSpace, gruender_id: mallory.deviceId }),
+      });
+      assertEq(res.status, 401, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'signature_required', 'error');
+    });
+
+    await check('respond: untergeschobene Anfrage → 403 no_pending_request', async () => {
+      const timestamp = Date.now();
+      const canonical = `join-respond|${mallory.deviceId}|${joiner}|${plantedSpace}|approve|${timestamp}`;
+      const signature = await signCanonical(mallory.privateKey, canonical);
+      const res = await fetch(`${BASE}/join-request/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: joiner, space_id: plantedSpace, gruender_id: mallory.deviceId, action: 'approve',
+          space_name: 'Deine Klasse 7b', gruender_name: 'Frau Meier',
+          signature, timestamp, gruender_public_key_jwk: mallory.publicKeyJwk,
+        }),
+      });
+      assertEq(res.status, 403, 'status');
+      await inboxSettled();
+      assertEq(joinerInbox.length, 0, 'nichts beim Antragsteller angekommen');
+    });
+
     await check('respond: gültiger Nachweis → 200 ok', async () => {
       const timestamp = Date.now();
       const canonical = `join-respond|${founder.deviceId}|${joiner}|${spaceId}|approve|${timestamp}`;
@@ -246,6 +425,26 @@ async function run() {
       assertEq(res.status, 200, 'status');
       const data = await res.json();
       assertEq(data.ok, true, 'ok');
+      await inboxSettled();
+      assertTrue(joinerInbox.length === 1 && joinerInbox[0].gruender_id === founder.deviceId, 'echte Zusage kommt an');
+    });
+
+    await check('respond: zweite Antwort auf dieselbe Anfrage → 403 no_pending_request', async () => {
+      // 1157: Die Anfrage ist mit der ersten Antwort erledigt und gelöscht — die
+      // Adressaten-Prüfung findet nichts mehr. Beantwortet der Gründer erneut
+      // (379a: der Antragsteller war offline), stellt der Antragsteller die
+      // Anfrage neu; ein zweites Mal zustellen kann der Server nicht.
+      const timestamp = Date.now();
+      const canonical = `join-respond|${founder.deviceId}|${joiner}|${spaceId}|approve|${timestamp}`;
+      const signature = await signCanonical(founder.privateKey, canonical);
+      const res = await fetch(`${BASE}/join-request/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: joiner, space_id: spaceId, gruender_id: founder.deviceId, action: 'approve', signature, timestamp, gruender_public_key_jwk: founder.publicKeyJwk }),
+      });
+      assertEq(res.status, 403, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'no_pending_request', 'error');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

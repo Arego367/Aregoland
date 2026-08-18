@@ -79,6 +79,20 @@ async function signCanonical(identity, data) {
   return Buffer.from(sig).toString('base64');
 }
 
+/**
+ * 1157: Beitrittsanfrage mit Eigentümer-Nachweis über `user_id`. Ohne ihn weist
+ * der Server mit 401 ab — vorher konnte jeder im Namen eines Fremden eine
+ * Anfrage anlegen und sich selbst als Gründer eintragen.
+ */
+async function joinRequest(ident, spaceId, gruenderId, headers = {}) {
+  const timestamp = Date.now();
+  const signature = await signCanonical(ident, `join-request|${ident.id}|${spaceId}|${gruenderId}|${timestamp}`);
+  return post('/join-request', {
+    user_id: ident.id, space_id: spaceId, gruender_id: gruenderId,
+    signature, timestamp, user_public_key_jwk: ident.jwk,
+  }, headers);
+}
+
 async function registerSpace(founder, spaceId, fsk) {
   const timestamp = Date.now();
   const signature = await signCanonical(founder, `register-space|${spaceId}|${founder.id}|${timestamp}`);
@@ -280,9 +294,7 @@ async function run() {
 
     // ── 2) Beitrittsanfrage — Stufe des Hauses ───────────────────────────────
     await check('Beitritt: FSK-6-Konto klopft NICHT an einem 18er-Haus an', async () => {
-      const { status, json } = await post('/join-request', {
-        user_id: kid.id, space_id: ADULT_SPACE, gruender_id: adult.id,
-      }, { 'x-session-token': tokens.kid });
+      const { status, json } = await joinRequest(kid, ADULT_SPACE, adult.id, { 'x-session-token': tokens.kid });
       assertEq(status, 403, 'status');
       assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
     });
@@ -293,9 +305,7 @@ async function run() {
     // entsteht nur noch über `/child-settings/approve-space-join` — geprüft in
     // `space-join-guardian.smoke.mjs`.
     await check('Beitritt: FSK-6-Konto kommt auch ans 6er-Haus nicht allein', async () => {
-      const { status, json } = await post('/join-request', {
-        user_id: kid.id, space_id: KID_SPACE, gruender_id: adult.id,
-      }, { 'x-session-token': tokens.kid });
+      const { status, json } = await joinRequest(kid, KID_SPACE, adult.id, { 'x-session-token': tokens.kid });
       assertEq(status, 403, 'status');
       assertEq(json?.error, 'join_no_guardian', 'Fehlergrund');
     });
@@ -303,19 +313,18 @@ async function run() {
     // Positiv-Fall, damit der Endpunkt nicht einfach generell kaputt sein kann:
     // ab FSK 12 tritt jeder selbst bei (hier der Erwachsene am eigenen Haus).
     await check('Beitritt: FSK-18-Konto tritt selbst bei', async () => {
-      const { status } = await post('/join-request', {
-        user_id: adult.id, space_id: KID_SPACE, gruender_id: adult.id,
-      }, { 'x-session-token': tokens.adult });
+      const { status } = await joinRequest(adult, KID_SPACE, adult.id, { 'x-session-token': tokens.adult });
       assertEq(status, 200, 'status');
     });
 
-    // Der Riegel hängt an der Stufe, nicht am Ausweis: auch ohne Token wird die
-    // im Body genannte ID geprüft (mit ihr käme das Konto ja ins Haus).
-    await check('Beitritt: auch ohne Ausweis greift die Stufe der genannten ID', async () => {
-      const { status } = await post('/join-request', {
-        user_id: kid.id, space_id: ADULT_SPACE, gruender_id: adult.id,
-      });
+    // Der Riegel hängt an der Stufe, nicht am Sitzungs-Ausweis: auch ohne Token
+    // wird die Stufe der genannten ID geprüft (mit ihr käme das Konto ja ins
+    // Haus). 1157: Der Eigentümer-Nachweis über `user_id` muss trotzdem dabei
+    // sein — „ohne Ausweis" heißt hier ohne Sitzungs-Token, nicht ohne Nachweis.
+    await check('Beitritt: auch ohne Sitzungs-Token greift die Stufe der genannten ID', async () => {
+      const { status, json } = await joinRequest(kid, ADULT_SPACE, adult.id);
       assertEq(status, 403, 'status');
+      assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
     });
 
     // ── 3) Haus-Verkehr / Bestand — Stufe des Hauses ─────────────────────────
@@ -354,9 +363,7 @@ async function run() {
 
     // Die Sperre nach oben: wer über der Menge steht, klopft gar nicht erst an.
     await check('1133h: Eintritt — Erwachsener wird am Kinder-Haus abgewiesen', async () => {
-      const { status, json } = await post('/join-request', {
-        user_id: guardian.id, space_id: GAP_SPACE, gruender_id: adult.id,
-      }, { 'x-session-token': tokens.guardian });
+      const { status, json } = await joinRequest(guardian, GAP_SPACE, adult.id, { 'x-session-token': tokens.guardian });
       assertEq(status, 403, 'status');
       assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
     });
@@ -364,9 +371,7 @@ async function run() {
     // Gegenprobe, damit die Tür nicht einfach generell zu ist: FSK 12 steht in
     // der Menge und kommt durch.
     await check('1133h: Eintritt — FSK 12 kommt am Kinder-Haus durch', async () => {
-      const { status } = await post('/join-request', {
-        user_id: teen.id, space_id: GAP_SPACE, gruender_id: adult.id,
-      }, { 'x-session-token': tokens.teen });
+      const { status } = await joinRequest(teen, GAP_SPACE, adult.id, { 'x-session-token': tokens.teen });
       assertEq(status, 200, 'status');
     });
 
