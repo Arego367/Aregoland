@@ -28,6 +28,7 @@ import { logDiag } from '@/app/lib/diagnostics';
 import { buildIceServers } from '@/app/lib/p2p-manager';
 import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
+import { setSessionToken } from '@/app/auth/session-token';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
 // Aras (448bp/br): der Server soll beim Anruf reiner Vermittler sein — auch beim
@@ -480,6 +481,17 @@ export class SpaceCallManager {
 
       // 202g: Session steht — jetzt erst dem Call-Raum beitreten.
       if (msg.type === 'auth_ok') {
+        // 1171e: Den mitgelieferten Session-Token ablegen. Ein Gerät hält
+        // mehrere WS-Sitzungen (Inbox-Verbindung, dieser Anruf) und der Server
+        // gibt seit 1171e allen dieselbe — wer als Erster nach dem Ablauf der
+        // alten anmeldet, bringt die neue mit. Ohne diese Zeile hinge der
+        // Token allein an der Inbox-Verbindung, und ein Anruf im
+        // Ablauf-Moment ließe die Geräte-Liste bis zu deren nächstem
+        // Neuaufbau auf 401 laufen. `auth_ok` einer unbewiesenen Sitzung
+        // trägt gar kein Token-Feld — dann bleibt der gespeicherte stehen.
+        if (typeof msg.session_token === 'string' && msg.session_token) {
+          setSessionToken(msg.session_token);
+        }
         if (ws.readyState === ws.OPEN) {
           ws.send(JSON.stringify({
             type: 'join',

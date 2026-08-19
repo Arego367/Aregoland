@@ -176,6 +176,12 @@ function closeConn(): void {
   }
 }
 
+// 1171e: Diese Anmeldung trägt bewusst KEINEN Eigentums-Nachweis — der Helfer
+// reicht nur fremden Verkehr weiter und braucht keinen einzigen Pfad, der eine
+// bewiesene Identität verlangt. Er bekommt darum auch keinen Session-Token und
+// nimmt der Inbox-Verbindung desselben Geräts keinen weg (früher tat er genau
+// das, siehe issueSessionToken im signaling-server). Wer hier je einen Nachweis
+// nachrüstet: dann bitte auch den Token aus dem `auth_ok` ablegen.
 function sendAuth(ws: WebSocket): void {
   if (!currentIdentity) return;
   const fsk = loadFsk();

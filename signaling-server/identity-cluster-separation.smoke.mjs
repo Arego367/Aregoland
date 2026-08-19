@@ -34,9 +34,12 @@
 //  13. B signiert, setzt aber A's ID in den Body → 403 (fremder Schlüssel zur ID).
 //  14. Der Weg der APP: Ausweis über den `x-session-token` aus dem WS-Handshake —
 //      A sieht seinen Cluster, S nur sich selbst, ohne eine einzige Signatur.
-//  15. Ein Token aus einer WS-Sitzung, die ihre ID nur BEHAUPTET hat (kein
-//      signierter Handshake), trägt nicht → 401. Sonst wäre der Umweg offen:
-//      unter fremder ID anmelden, Token kassieren, fremden Cluster lesen.
+//  15. Eine WS-Sitzung, die ihre ID nur BEHAUPTET hat (kein signierter
+//      Handshake), bekommt gar keinen Token — und nimmt dem echten Eigentümer
+//      seinen auch nicht weg. Sonst wäre der Umweg offen: unter fremder ID
+//      anmelden und ihr die laufende Sitzung entwerten (S17).
+//  16. Ein Gerät, EIN Token: eine zweite eigene Sitzung (Anruf, Helfer) bekommt
+//      denselben und entwertet den zuerst abgelegten nicht.
 //
 // Schwester-Regression: `separated-profile-cluster-control.smoke.mjs` (322b) deckt
 // die STEUER-Seite ab — Entfernen, Wolke-Modus, Abspalten. Hier geht es um Ansehen
@@ -213,33 +216,58 @@ try {
   assertEq(r14c.status, 401, '14 erfundener Token trägt nicht');
   try { wsA.close(); wsS.close(); } catch { /* egal */ }
 
-  console.log('--- 15) ein Token ohne Eigentums-Nachweis trägt nicht ---');
-  // Der Server stellt JEDER WS-Sitzung einen Token aus, auch einer, die ihre ID
-  // bloß behauptet (`authOwner: false`). Ohne die authOwner-Bedingung wäre das der
-  // Umweg um alles: unter A's ID anmelden — ohne A's Schlüssel — und mit dem
-  // dabei ausgestellten Token A's Cluster lesen. Genau die Selbstauskunft, die
-  // S17 ausschließt.
+  console.log('--- 15) eine unbewiesene Sitzung bekommt gar keinen Token ---');
+  // Ausgestellt wird beim Handshake auf die Geräte-ID, die die Nachricht NENNT —
+  // der Eigentums-Nachweis läuft erst danach. Eine unbewiesene Sitzung bekommt
+  // darum seit 1171e überhaupt keinen Token mehr: er wäre ohnehin wertlos (jeder
+  // Leser verlangt `authOwner`), aber das Ausstellen selbst warf den Token des
+  // echten Eigentümers weg. Wer eine fremde Aregoland-ID kennt — die ist
+  // öffentlich — meldete sich damit unsigniert als dieses Gerät an und nahm ihm
+  // seine laufende Sitzung. Ohne Schlüssel, ohne Signatur (S17).
   const wsFake = new WebSocket(`ws://127.0.0.1:${TEST_PORT}/ws-signal`);
   await new Promise((res, rej) => { wsFake.once('open', res); wsFake.once('error', rej); });
-  let fakeToken = null;
+  let fakeAuthOk = null;
   const gotAuth = new Promise((res) => {
     const t = setTimeout(res, 1500);
     wsFake.on('message', (m) => {
       try {
         const msg = JSON.parse(m.toString());
-        if (msg.type === 'auth_ok') { fakeToken = msg.session_token; clearTimeout(t); res(); }
+        if (msg.type === 'auth_ok') { fakeAuthOk = msg; clearTimeout(t); res(); }
       } catch { /* egal */ }
     });
   });
   wsFake.send(JSON.stringify({ type: 'auth', deviceId: A.id }));   // KEINE Signatur
   await gotAuth;
-  assertEq(typeof fakeToken === 'string' && fakeToken.length > 0, true, '15 auch die unbewiesene Sitzung bekommt einen Token');
-  const r15 = await post('/identity/list', { eudi_hash: HASH }, { 'x-session-token': fakeToken });
-  assertEq(r15.status, 401, '15 unbewiesener Token öffnet die Liste nicht');
-  const r15b = await post('/identity/link', { eudi_hash: HASH, device_id: A.id, device_name: 'per Fremd-Token' }, { 'x-session-token': fakeToken });
-  assertEq(r15b.status, 403, '15 unbewiesener Token benennt auch nichts um');
+  assertEq(!!fakeAuthOk, true, '15 die unbewiesene Sitzung kommt durch (auth_ok)');
+  assertEq(fakeAuthOk.session_token ?? null, null, '15 bekommt aber KEINEN Token');
+  const r15 = await post('/identity/list', { eudi_hash: HASH }, { 'x-session-token': 'aa'.repeat(32) });
+  assertEq(r15.status, 401, '15 ein erfundener Token öffnet die Liste nicht');
+  const r15b = await post('/identity/link', { eudi_hash: HASH, device_id: A.id, device_name: 'per Fremd-Token' }, { 'x-session-token': 'aa'.repeat(32) });
+  assertEq(r15b.status, 403, '15 ein erfundener Token benennt auch nichts um');
   assertEq(nameOf(await post('/identity/list', await signIdentityList(A, HASH)), A.id), 'Gerät A', '15 A heißt unverändert');
+  // Der Kern des Befunds: A's Token muss die fremde Anmeldung ÜBERLEBEN.
+  const r15c = await post('/identity/list', { eudi_hash: HASH }, { 'x-session-token': tokenA });
+  assertEq(r15c.status, 200, '15 A’s Token trägt nach der fremden Anmeldung weiter');
+  assertEq(JSON.stringify(idsOf(r15c)), JSON.stringify(HAUPT_CLUSTER), '15 A sieht weiter seinen Cluster');
   try { wsFake.close(); } catch { /* egal */ }
+
+  console.log('--- 16) zweite eigene Sitzung entwertet die erste nicht ---');
+  // Ein Gerät hält mehrere WS-Sitzungen gleichzeitig (Inbox-Verbindung,
+  // Haus-Anruf, Netzwerk-Helfer). Abgelegt wird der Token in der App nur an
+  // einer Stelle — als jede Anmeldung noch einen frischen ausstellte und den
+  // vorherigen wegwarf, nahm die App sich selbst die Geräte-Liste weg (401 →
+  // leere Liste → Nest-Abgleich, Byte-Transport, Geheimnis-Rotation und
+  // Geräte-Roster pausieren). Also: ein Gerät, ein Token.
+  let tokenA2 = null;
+  const wsA2 = await online(TEST_PORT, A, { onAuthOk: (m) => { tokenA2 = m.session_token ?? null; } });
+  assertEq(tokenA2, tokenA, '16 die zweite Sitzung bekommt denselben Token');
+  const r16 = await post('/identity/list', { eudi_hash: HASH }, { 'x-session-token': tokenA });
+  assertEq(r16.status, 200, '16 der zuerst abgelegte Token trägt weiter');
+  assertEq(JSON.stringify(idsOf(r16)), JSON.stringify(HAUPT_CLUSTER), '16 und liefert denselben Cluster');
+  // Und die Trennung hängt weiterhin nicht daran: S bleibt bei sich.
+  const r16b = await post('/identity/list', { eudi_hash: HASH }, { 'x-session-token': tokenS });
+  assertEq(JSON.stringify(idsOf(r16b)), JSON.stringify([S.id]), '16 S sieht weiter nur sich selbst');
+  try { wsA2.close(); } catch { /* egal */ }
 
   console.log('\nALL PASS');
 } catch (err) {

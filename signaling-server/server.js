@@ -5739,14 +5739,48 @@ function getOnlineIdentityKey(deviceId) {
 // Pfad). Siehe Härtung am POST /space-sync.
 const SESSION_TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 h
 const sessionTokens = new Map();              // token → { deviceId, authOwner, expiresAt }
-const sessionTokenByDeviceId = new Map();  // deviceId → token (für Rotation)
+const sessionTokenByDeviceId = new Map();  // deviceId → token (ein Gerät, ein Token)
 
+// 1171e: EIN Gerät hat EINEN Token, und den bekommt nur eine nachgewiesene
+// Sitzung. Beides sitzt hier drin und nicht bei den Aufrufern — ein künftiger
+// zweiter Aufrufer kann die Regel damit nicht wieder aufmachen (S12).
+//
+// Vorher stellte diese Funktion JEDER WS-Sitzung einen frischen Token aus und
+// warf dabei den vorherigen Token derselben Geräte-ID weg. Beide Hälften waren
+// falsch:
+//
+//  (a) Ausstellen an eine BEHAUPTETE ID. `authOwner` wird beim Handshake erst
+//      nach dem Ausstellen geprüft; die Geräte-ID stammt aus der Nachricht. Wer
+//      eine fremde Aregoland-ID kennt (die ist öffentlich: Verzeichnis, Kontakt,
+//      QR), meldete sich unsigniert als dieses Gerät an — und entwertete mit dem
+//      Wegwerfen genau den Token, mit dem der echte Eigentümer gerade arbeitet.
+//      Ohne Schlüssel, ohne Signatur, beliebig wiederholbar. LESEN konnte er
+//      nichts (jeder Leser verlangt `authOwner`), aber er nahm dem Fremden
+//      /identity/list, /space-sync, /identity/al-id-available und die Nest-Code-
+//      Wege. Ein Token für eine unbewiesene Sitzung ist ohnehin wertlos — kein
+//      einziger Leser lässt ihn gelten. Also gibt es ihn gar nicht erst (S17).
+//
+//  (b) Rotieren gegen die eigene App. Ein Gerät hält MEHRERE WS-Sitzungen
+//      gleichzeitig (Inbox-Verbindung, Haus-Anruf, Netzwerk-Helfer). Gespeichert
+//      wird der Token aber nur an einer Stelle — jede weitere Anmeldung warf ihn
+//      weg, und ab da lief /identity/list auf 401. Die Geräte-Liste stand leer,
+//      Nest-Abgleich, Nest-Byte-Transport, Konto-Geheimnis-Rotation und
+//      Geräte-Roster pausierten, bis die Inbox-Verbindung neu aufbaute. Ein ganz
+//      normales Multi-Device, ohne jedes abgespaltene Profil. Darum: derselbe
+//      Token für alle Sitzungen desselben Geräts.
+//
+// Die TTL bleibt absolut (kein Nachschieben beim Wiederverwenden) — ein Token
+// altert weiter aus, statt bei einem Dauer-Online-Gerät ewig zu leben.
 function issueSessionToken(deviceId, authOwner) {
-  // Alten Token derselben Identität fallen lassen (Rotation hält die Map klein).
+  if (!deviceId || !authOwner) return null;
   const prev = sessionTokenByDeviceId.get(deviceId);
-  if (prev) sessionTokens.delete(prev);
+  if (prev) {
+    const rec = sessionTokens.get(prev);
+    if (rec && rec.authOwner && rec.expiresAt > Date.now()) return prev;
+    sessionTokens.delete(prev);
+  }
   const token = nodeRandomBytes(32).toString('hex');
-  sessionTokens.set(token, { deviceId, authOwner: !!authOwner, expiresAt: Date.now() + SESSION_TOKEN_TTL_MS });
+  sessionTokens.set(token, { deviceId, authOwner: true, expiresAt: Date.now() + SESSION_TOKEN_TTL_MS });
   sessionTokenByDeviceId.set(deviceId, token);
   return token;
 }
@@ -22867,9 +22901,11 @@ wss.on('connection', (ws, req) => {
       wsSessions.set(ws, session);
       sessionsByDeviceId.set(deviceId, session);
       // 240e: Session-Token ausstellen — Träger-Nachweis dieser (per authOwner
-      // signiert belegten) Identität für HTTP-Endpoints wie /space-sync. Der
-      // authOwner-Flag reist mit, sodass der Endpoint eine bewiesene von einer
-      // bloß behaupteten ID unterscheiden kann.
+      // signiert belegten) Identität für HTTP-Endpoints wie /space-sync.
+      // 1171e: Nur für eine NACHGEWIESENE Sitzung, und für alle Sitzungen
+      // desselben Geräts derselbe — sonst `null` (Begründung an
+      // issueSessionToken). Eine unbewiesene Sitzung bekommt hier also nichts
+      // und kann dem echten Eigentümer auch nichts wegnehmen.
       const sessionToken = issueSessionToken(deviceId, authOwner);
       session.token = sessionToken;
       presenceId = deviceId;
@@ -23098,7 +23134,10 @@ wss.on('connection', (ws, req) => {
         // 240e: Session-Token an den Client — er schickt ihn als
         // `x-session-token` bei HTTP-Aufrufen mit, die seine Identität
         // unfälschbar brauchen (z.B. /space-sync für Soft-Block-/Bann-Durchsetzung).
-        session_token: sessionToken,
+        // 1171e: Das Feld fehlt, wenn kein Eigentums-Nachweis vorlag — eine
+        // unbewiesene Sitzung bekommt keinen Token. Der Client überschreibt
+        // seinen gespeicherten Token darum nur, wenn hier wirklich einer steht.
+        ...(sessionToken ? { session_token: sessionToken } : {}),
         ...(authOwner ? {
           is_child: istKind,
           guardians,
