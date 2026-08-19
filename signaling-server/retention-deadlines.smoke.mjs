@@ -114,12 +114,22 @@ const seedSpaceRows = (sid, founder) => {
     `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'space', 1, ?)`,
     [sid, `AL-H-${sid}`, ago(10)]
   );
+  // 1183: Erben-Übergabe-Zeile. Bewusst mit LAUFENDER Frist (`awaiting_heir`,
+  // Ende in der Zukunft) geseedet — die räumt kein Timer, sie kann also nur
+  // über die Kette fallen. Sie trägt die Arego-ID eines gelöschten Kontos.
+  db.run(
+    `INSERT INTO space_founder_deleted
+       (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
+        current_heir_index, current_heir_window_ends_at, status, reason)
+     VALUES (?, ?, ?, ?, 0, ?, 'awaiting_heir', 'manual')`,
+    [sid, `AL-TOT-${sid}`, ago(5), ahead(55), ahead(9)]
+  );
 };
 
 seedSpaceRows('KETTE-HAUS', 'AL-GRUENDER');
 seedSpaceRows('NACHBAR-HAUS', 'AL-NACHBAR');
 
-// Die fünf Datenarten aus 1018c + die drei, die dieselbe Kette mitnimmt.
+// Die fünf Datenarten aus 1018c + alles, was dieselbe Kette seither mitnimmt.
 const CHAIN_TABLES = [
   ['space_subscriptions', 'Gründer-Anker'],
   ['fsk_approved_spaces', 'FSK-Freigabe'],
@@ -130,6 +140,7 @@ const CHAIN_TABLES = [
   ['space_url_requests', 'Raum-Adress-Antrag (Impressum!)'],
   ['public_space_urls', 'vergebene Raum-Adresse'],
   ['calendar_subscriptions', 'Kalender-Abo'],
+  ['space_founder_deleted', 'Erben-Übergabe (Arego-ID des gelöschten Gründers!)'],
 ];
 
 // Vorbedingung: alles wirklich geseedet — sonst prüfte ein grüner Test nichts.

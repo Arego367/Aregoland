@@ -368,6 +368,12 @@ expect(!spacesNachher.has(SCHLAF_HAUS), '30-Tage-Tick: Verzeichnis-Eintrag weg')
 expect(alIdsNachher.has(SCHLAF_HAUS), '30-Tage-Tick: AL-H-ID BLEIBT (Haus lebt P2P weiter)');
 expect(!spacesNachher.has(ERBE_HAUS), 'Erben-Frist abgelaufen: Verzeichnis-Eintrag weg');
 expect(!alIdsNachher.has(ERBE_HAUS), 'Erben-Frist abgelaufen: AL-H-ID weg (deleteSpaceCompletely)');
+// 1183: Die Übergabe-Zeile selbst geht mit — sie räumt seither die gemeinsame
+// Kette (`purgeSpaceBoundRows`), nicht mehr ein eigener DELETE in
+// `finalDeleteSpaceAfterGrace`. Sie trägt die Arego-ID eines gelöschten Kontos.
+const uebergabeZeilen = (sid) =>
+  (db.exec(`SELECT COUNT(*) FROM space_founder_deleted WHERE space_id = ?`, [sid])[0]?.values?.[0]?.[0] | 0);
+expect(uebergabeZeilen(ERBE_HAUS) === 0, 'Erben-Frist abgelaufen: Übergabe-Zeile weg (Kette)');
 
 // ── 1153: Der Gründer schließt sein Haus — der Server baut es ab ─────────────
 //

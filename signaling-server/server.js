@@ -3053,6 +3053,31 @@ export function purgeSpaceBoundRows(spaceId) {
   const sid = String(spaceId);
   // Gründer-Anker (trägt auch rein private Häuser).
   try { db.run(`DELETE FROM space_subscriptions WHERE space_id = ?`, [sid]); } catch {}
+  // 1183: Die Erben-Übergabe-Zeile — die Zeitachse, auf der der Anker oben an
+  // einen Erben wandert. Sie hat über die `space_id` überhaupt erst einen
+  // Gegenstand: ohne das Haus ist sie eine Frist für nichts, trägt aber weiter
+  // die Arego-ID eines GELÖSCHTEN Gründer-Kontos (`old_founder_id`) — genau der
+  // Rest, den R6 nicht durchgehen lässt. Bis hierher stand sie in keinem
+  // Abbau-Pfad: der einzige DELETE lag in `finalDeleteSpaceAfterGrace`, und der
+  // läuft nur im Gegenfall (niemand hat geerbt).
+  //
+  // NICHT OFFENSICHTLICH — eine LAUFENDE Übergabe (`awaiting_heir`) darf hier
+  // nicht sterben. Sie stirbt auch nicht, weil jeder Aufrufer dieser Kette das
+  // Haus WIRKLICH abbaut, und alle drei den laufenden Fall schon vorher
+  // aussortieren:
+  //   * Pay-Tick (`runSpacePayStatusTickSubC`) überspringt jedes Haus mit
+  //     `awaiting_heir` (`heirGraceSet`) — es kommt gar nicht erst hierher.
+  //   * Erben-Tick (`finalDeleteSpaceAfterGrace`) räumt genau die Zeile, deren
+  //     Frist abgelaufen ist; das ist ihr eigenes Ende.
+  //   * Konto-Löschung (`purgeSingleDeviceId`) ruft die Kette nur für die Häuser
+  //     auf „auflösen"; die auf „weitergeben" bekommen die Übergabe-Zeile und
+  //     laufen hier nie durch (beide Listen sind disjunkt).
+  //   * `POST /spaces/<id>/purge` (1153) ist der Gründer selbst, der sein Haus
+  //     zumacht — dann ist die Übergabe gegenstandslos.
+  // Wer einen VIERTEN Aufrufer anhängt, der nur räumt, was zum LEBENDEN Haus
+  // gehört (Verzeichnis-Abgang, Inaktivität), gehört ohnehin nicht in diese
+  // Kette — die ist der Abbau des Hauses, nicht sein Aufräumen.
+  try { db.run(`DELETE FROM space_founder_deleted WHERE space_id = ?`, [sid]); } catch {}
   // FSK-Freigabe. Ein Wiederbeleben durch `reconcileFskApprovals` droht nur,
   // solange die Haus-ID noch in der per Hand gepflegten Freigabe-Liste steht;
   // dann legt der nächste Server-Start eine Zeile für ein Haus an, das es nicht
@@ -3864,7 +3889,13 @@ function insertFounderDeletion(spaceId, oldFounderId, reason = 'unpaid') {
 // Räumt eine Zeile + alle Spuren des Raums weg. Wird aus dem Heir-Tick gerufen,
 // wenn die 60-Tage-Frist verstrichen ist und kein Erbe übernommen hat.
 function finalDeleteSpaceAfterGrace(spaceId) {
-  try { db.run(`DELETE FROM space_founder_deleted WHERE space_id = ?`, [spaceId]); } catch {}
+  // 1183: Die eigene Zeile räumt seit hier die gemeinsame Kette mit
+  // (`purgeSpaceBoundRows` in `deleteSpaceCompletely`) — kein zweiter Weg
+  // daneben (A13). Der frühere DELETE davor ist nicht nur überflüssig, er war
+  // auch die falsche Reihenfolge: bricht `deleteSpaceCompletely` ab, wäre die
+  // Zeile schon weg gewesen und der stündliche Tick hätte den halb abgebauten
+  // Raum nie wieder gefunden. So bleibt sie stehen und der nächste Lauf
+  // versucht es erneut.
   try { deleteSpaceCompletely(spaceId, 'unpaid'); } catch (err) {
     console.error('[Heir-1209] finalDelete fehlgeschlagen für', spaceId, err.message);
   }
