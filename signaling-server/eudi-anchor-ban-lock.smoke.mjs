@@ -45,6 +45,16 @@
 //  14. Gegenprobe: ein Geschwister an einem NICHT gebannten Anker darf wechseln,
 //      und nach dem Widerruf ist der mitgenommene Anker wirkungslos.
 //
+// 1162k — DAS EIGENTLICHE LOCH: Die Prüfungen 12/13 nageln das WIEDERVERANKERN
+// fest. Der Weg braucht das gar nicht. Der Spiegel fragte an seinen beiden
+// Durchsetzungspunkten nur „welchen Anker hat dieses Gerät JETZT" — für ein
+// ankerloses Gerät ist die Antwort `null`, und die ganze Spiegel-Prüfung fiel
+// durch. Verlassen genügte, wechseln war gar nicht nötig:
+//  15. Ankerlos: Kontakt-Block greift weiter (am echten /contact-request). [Kern]
+//  16. Ankerlos: Haus-Bann greift weiter (Liste + findActiveSpaceBan).     [Kern]
+//  17. /identity/separate hängt kein entlinktes Gerät unter einen fremden Anker.
+//  18. Gegenprobe: ein nie gebanntes ankerloses Gerät kommt normal durch.
+//
 // Lauf: node signaling-server/eudi-anchor-ban-lock.smoke.mjs
 
 import { spawn } from 'child_process';
@@ -55,6 +65,7 @@ import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import {
   makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityUnlink, signDeviceConfirm,
+  signIdentitySeparate,
 } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
@@ -166,6 +177,21 @@ async function setSpaceBan(founder, spaceId, targetId) {
     body: JSON.stringify({
       space_id: spaceId, device_id: targetId, set_by: founder.id, reason: 'Smoke',
       timestamp: ts, signature, set_by_public_key_jwk: founder.jwk,
+    }),
+  });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+// Der echte Durchsetzungspunkt des Haus-Banns (`findActiveSpaceBan`). Die
+// Bann-Prüfung steht dort HINTER dem FSK- und dem Verwalter-Riegel, darum
+// braucht der Absender eine Stufe in der Datenbank (siehe Prüfung 16).
+async function joinRequest(id, spaceId, gruenderId) {
+  const ts = Date.now();
+  const signature = await signCanonical(id.priv, `join-request|${id.id}|${spaceId}|${gruenderId}|${ts}`);
+  const r = await fetch(`${BASE}/join-request`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      user_id: id.id, space_id: spaceId, gruender_id: gruenderId,
+      timestamp: ts, signature, user_public_key_jwk: id.jwk,
     }),
   });
   return { status: r.status, data: await r.json().catch(() => ({})) };
@@ -474,6 +500,107 @@ async function run() {
     assertEq((await registerAnchor(q2, anchor())).status, 409, 'gesperrt, solange der Block läuft');
     assertEq((await revokeContactBan(opfer, q1.id)).status, 200, 'Block aufgehoben');
     assertEq((await registerAnchor(q2, anchor())).status, 200, 'jetzt frei');
+  });
+
+  // ════ 1162k — verlassen genügt ════════════════════════════════════════════
+
+  await check('15. Ankerlos: der Kontakt-Block greift weiter [Kern]', async () => {
+    const opfer = await makeIdentity();
+    const d = await makeIdentity();   // wird gebannt
+    const e = await makeIdentity();   // Geschwister — nur über den Spiegel
+    const ankerA = anchor();
+    assertEq((await registerAnchor(d, ankerA)).status, 200, 'd holt Anker');
+    assertEq((await linkAnchor(e, ankerA, 'Geschwister')).status, 200, 'e koppelt');
+    sockets.push(await online(TEST_PORT, d, { fsk: 18 }));
+    sockets.push(await online(TEST_PORT, e, { fsk: 18 }));
+    assertEq((await setContactBan(opfer, d.id)).status, 200, 'Block gegen d');
+    assertEq((await sendContactRequest(e, opfer.id)).status, 403, 'e → opfer (am Anker)');
+    // Kein neuer Anker — nur weg vom alten. Das war der ganze Trick.
+    assertEq((await confirmDevice(e, ankerA)).status, 200, 'e bestätigt sich');
+    assertEq((await unlinkSelf(e, ankerA)).status, 200, 'e entlinkt sich');
+    assertEq(carryRows(e.id).join(), ankerA, 'mitgenommener Anker festgehalten');
+    assertEq((await sendContactRequest(e, opfer.id)).status, 403, 'e → opfer (ankerlos)');
+    // Und das direkt gebannte Gerät bleibt es über seine eigene Zeile.
+    assertEq((await confirmDevice(d, ankerA)).status, 200, 'd bestätigt sich');
+    assertEq((await unlinkSelf(d, ankerA)).status, 200, 'd entlinkt sich');
+    assertEq((await sendContactRequest(d, opfer.id)).status, 403, 'd → opfer (ankerlos)');
+  });
+
+  await check('16. Ankerlos: der Haus-Bann greift weiter [Kern]', async () => {
+    const founder = await makeIdentity();
+    const g = await makeIdentity();
+    const h = await makeIdentity();
+    const spaceId = 'smoke-haus-1162k';
+    const ankerG = anchor();
+    assertEq((await registerAnchor(g, ankerG)).status, 200, 'g holt Anker');
+    assertEq((await linkAnchor(h, ankerG, 'Geschwister')).status, 200, 'h koppelt');
+    sockets.push(await online(TEST_PORT, founder, { fsk: 18 }));
+    sockets.push(await online(TEST_PORT, h, { fsk: 18 }));
+    assertEq((await setSpaceBan(founder, spaceId, g.id)).status, 200, 'Bann gegen g');
+    assertEq((await spaceBansForSelf(h)).length, 1, 'h am Anker: 1 Treffer');
+    // Stufe in der Datenbank, damit /join-request nicht vorher am FSK- bzw.
+    // Verwalter-Riegel endet — die Bann-Prüfung steht dahinter. Selbst-Setzen
+    // über die API gibt es seit 1056 nicht mehr, also hier direkt.
+    withDb((raw) => {
+      raw.prepare(`UPDATE user_auth SET fsk_stufe = 18 WHERE device_id = ?`).run(h.id);
+    });
+    assertEq((await joinRequest(h, spaceId, founder.id)).data.error, 'space_banned', 'h am Anker: Beitritt gesperrt');
+    assertEq((await confirmDevice(h, ankerG)).status, 200, 'h bestätigt sich');
+    assertEq((await unlinkSelf(h, ankerG)).status, 200, 'h entlinkt sich');
+    // Zwei getrennte Funktionen mit derselben Frage: die sichtbare Liste
+    // (`listSpaceBansForUser`) und der Riegel bei Beitritt, Anruf und Nachricht
+    // (`findActiveSpaceBan`). Beide messen.
+    assertEq((await spaceBansForSelf(h)).length, 1, 'h ankerlos: weiter 1 Treffer');
+    const gesperrt = await joinRequest(h, spaceId, founder.id);
+    assertEq(gesperrt.status, 403, 'h ankerlos: Beitritt weiter gesperrt');
+    assertEq(gesperrt.data.error, 'space_banned', 'Fehlercode');
+    // Gegenprobe: ein unbeteiligtes Gerät kommt in dasselbe Haus durch.
+    const frei = await makeIdentity();
+    assertEq((await registerAnchor(frei, anchor())).status, 200, 'frei holt Anker');
+    withDb((raw) => {
+      raw.prepare(`UPDATE user_auth SET fsk_stufe = 18 WHERE device_id = ?`).run(frei.id);
+    });
+    sockets.push(await online(TEST_PORT, frei, { fsk: 18 }));
+    assertEq((await joinRequest(frei, spaceId, founder.id)).status, 200, 'unbeteiligtes Gerät kommt durch');
+  });
+
+  await check('17. /identity/separate hängt ein entlinktes Gerät nicht unter einen fremden Anker', async () => {
+    const opfer = await makeIdentity();
+    const m = await makeIdentity();   // wird gebannt
+    const n = await makeIdentity();   // Geschwister, wird entlinkt
+    const dritt = await makeIdentity();  // sauberes Konto, ruft /identity/separate
+    const ankerM = anchor();
+    const ankerSauber = anchor();
+    assertEq((await registerAnchor(m, ankerM)).status, 200, 'm holt Anker');
+    assertEq((await linkAnchor(n, ankerM, 'Geschwister')).status, 200, 'n koppelt');
+    assertEq((await registerAnchor(dritt, ankerSauber)).status, 200, 'sauberer Anker');
+    // `action:'create'` verlangt FSK 18 (1057c) — der Riegel steht VOR dem hier
+    // geprüften. Die Stufe kommt aus der Datenbank (seit 1056b setzt sie sich
+    // kein Konto mehr selbst), also wird sie hier auch dort gesetzt: das stellt
+    // ein echtes Erwachsenen-Konto her, statt eine Behauptung zu schicken.
+    withDb((raw) => {
+      raw.prepare(`UPDATE user_auth SET fsk_stufe = 18 WHERE device_id = ?`).run(dritt.id);
+    });
+    assertEq((await setContactBan(opfer, m.id)).status, 200, 'Block gegen m');
+    assertEq((await confirmDevice(n, ankerM)).status, 200, 'n bestätigt sich');
+    assertEq((await unlinkSelf(n, ankerM)).status, 200, 'n entlinkt sich');
+    // Der Dritte signiert, nicht n — genau darum ist das eine eigene Tür.
+    const sep = await post('/identity/separate', await signIdentitySeparate(
+      dritt, ankerSauber, 'create', n.id, { new_device_id: n.id, device_name: 'untergeschoben' },
+    ));
+    assertEq(sep.status, 409, 'separate lehnt ab');
+    assertEq(sep.json?.error, 'anchor_binding_locked', 'Fehlercode');
+  });
+
+  await check('18. Gegenprobe: nie gebanntes ankerloses Gerät kommt normal durch', async () => {
+    const opfer = await makeIdentity();
+    const frei = await makeIdentity();
+    const ankerF = anchor();
+    assertEq((await registerAnchor(frei, ankerF)).status, 200, 'holt Anker');
+    sockets.push(await online(TEST_PORT, frei, { fsk: 18 }));
+    assertEq((await unlinkSelf(frei, ankerF)).status, 200, 'entlinkt sich');
+    assertEq(carryRows(frei.id).length, 0, 'kein Satz ohne Bann');
+    assertEq((await sendContactRequest(frei, opfer.id)).status, 202, 'ankerlos → durch');
   });
 }
 

@@ -4946,8 +4946,10 @@ function listSpaceBansForUser(deviceId) {
     );
     if (direct.length) for (const r of direct[0].values) collected.set(r[0], r);
   } catch {}
-  const eudiHash = findEudiHashForCleanup(deviceId);
-  if (eudiHash) {
+  // 1162k: BEIDE Anker (siehe `banAnchorsForDevice`) — sonst sähe ein Gerät,
+  // das seinen Anker verlassen hat, seinen eigenen Bann nicht mehr in „Aktive
+  // Sperren" stehen, obwohl er greift.
+  for (const eudiHash of banAnchorsForDevice(deviceId)) {
     try {
       const viaHash = db.exec(
         `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
@@ -4976,16 +4978,19 @@ function findActiveSpaceBan(spaceId, deviceId) {
     );
     if (direct.length && direct[0].values.length) return spaceBanRowToPublic(direct[0].values[0]);
   } catch {}
-  const eudiHash = findEudiHashForCleanup(deviceId);
-  if (!eudiHash) return null;
-  try {
-    const viaHash = db.exec(
-      `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
-       FROM aregoland_space_bans WHERE space_id = ? AND eudi_hash = ? AND status = 'active' LIMIT 1`,
-      [spaceId, eudiHash]
-    );
-    if (viaHash.length && viaHash[0].values.length) return spaceBanRowToPublic(viaHash[0].values[0]);
-  } catch {}
+  // 1162k: BEIDE Anker — der jetzige und der mitgenommene. Stand hier vorher nur
+  // `findEudiHashForCleanup`, kam ein ankerloses Gerät mit `null` durch und der
+  // Spiegel fiel ganz aus. Das ist der Riegel bei Beitritt, Anruf und Nachricht.
+  for (const eudiHash of banAnchorsForDevice(deviceId)) {
+    try {
+      const viaHash = db.exec(
+        `SELECT id, space_id, device_id, eudi_hash, reason, set_by, set_at, status, revoked_at, revoked_by
+         FROM aregoland_space_bans WHERE space_id = ? AND eudi_hash = ? AND status = 'active' LIMIT 1`,
+        [spaceId, eudiHash]
+      );
+      if (viaHash.length && viaHash[0].values.length) return spaceBanRowToPublic(viaHash[0].values[0]);
+    } catch {}
+  }
   return null;
 }
 
@@ -5002,7 +5007,20 @@ function findActiveSpaceBan(spaceId, deviceId) {
 function isContactBanned(recipientId, senderId) {
   if (!db || !recipientId || !senderId) return false;
   const recipientEudi = findEudiHashForCleanup(recipientId);
-  const senderEudi = findEudiHashForCleanup(senderId);
+  // 1162k: Auf der GEBLOCKTEN Seite beide Anker — der jetzige und der
+  // mitgenommene (siehe `banAnchorsForDevice`). Vorher stand hier nur der
+  // jetzige, und für ein ankerloses Gerät war das `null`: die Spiegel-Zeile
+  // unten fiel durch, und der Block traf nur noch die eine Geräte-ID. Ein Gerät
+  // musste seinen Anker also gar nicht wechseln — verlassen genügte.
+  //
+  // Die BLOCKIERENDE Seite bleibt beim jetzigen Anker. Ein mitgenommener
+  // entsteht nur, wo ein Bann gegen den Anker läuft; der Blockierende ist nicht
+  // der Gebannte, für ihn gäbe es also nichts zu tragen — und eine Spur über
+  // jemanden anzulegen, gegen den niemand etwas gesetzt hat, wäre eine Zeile
+  // ohne Zweck (R6). Folge: verlässt der Blockierende selbst seinen Anker,
+  // greift sein Block bis zur Rückkehr nur noch von der einen Geräte-ID aus.
+  // Das kostet ihn Reichweite, öffnet aber niemandem einen Weg.
+  const senderAnchors = banAnchorsForDevice(senderId);
   try {
     // Kandidaten: alle aktiven Blocks, deren Blockierender der Empfänger ist —
     // direkt oder über dessen EUDI-Hash (NULL matcht nie, daher fail-closed sicher).
@@ -5015,7 +5033,7 @@ function isContactBanned(recipientId, senderId) {
     if (rows.length) {
       for (const [targetId, targetEudi] of rows[0].values) {
         if (targetId === senderId) return true;
-        if (senderEudi && targetEudi && targetEudi === senderEudi) return true;
+        if (targetEudi && senderAnchors.includes(targetEudi)) return true;
       }
     }
   } catch {}
@@ -5137,6 +5155,34 @@ function carriedBanAnchor(deviceId) {
 function clearBanAnchorCarry(deviceId) {
   if (!db || !deviceId) return;
   try { db.run(`DELETE FROM device_ban_anchor_carry WHERE device_id = ?`, [deviceId]); } catch {}
+}
+
+/**
+ * 1162k: ALLE Anker, unter denen ein Bann dieses Gerät erfasst — der, an dem es
+ * jetzt hängt, UND der mitgenommene.
+ *
+ * Warum beide: Der Spiegel fragte bisher nur „welchen Anker hat dieses Gerät
+ * JETZT" (`findEudiHashForCleanup`). Für ein ankerloses Gerät ist die Antwort
+ * `null`, und damit fiel die ganze Spiegel-Prüfung durch — ein Gerät musste
+ * seinen Anker also gar nicht WECHSELN, es genügte, ihn zu VERLASSEN. Genau der
+ * Weg blieb offen, nachdem 1162c und 1162g das Wiederverankern festgenagelt
+ * hatten: drei signierte Aufrufe (koppeln, bestätigen, entlinken) und der Bann
+ * griff nicht mehr — am Kontakt-Block wie am Haus-Bann.
+ *
+ * Der mitgenommene Anker zählt auch dann mit, wenn das Gerät inzwischen wieder
+ * einen hat. Sonst bliebe eine Tür offen, die den Satz nicht aufräumt:
+ * `/identity/separate` hängt ein Gerät ohne Link-Zeile unter einen fremden
+ * Anker, ohne dass es selbst signiert. Die legitime Rückkehr räumt den Satz weg
+ * (`clearBanAnchorCarry` an beiden Anker-Türen), also steht hier nie beides für
+ * dasselbe Konto.
+ */
+function banAnchorsForDevice(deviceId) {
+  const anchors = [];
+  const jetzt = findEudiHashForCleanup(deviceId);
+  if (jetzt) anchors.push(jetzt);
+  const carried = carriedBanAnchor(deviceId);
+  if (carried && carried !== jetzt) anchors.push(carried);
+  return anchors;
 }
 
 /**
@@ -20271,6 +20317,22 @@ const server = createServer(async (req, res) => {
         );
         if (exists.length && exists[0].values.length) {
           res.writeHead(409); res.end(JSON.stringify({ error: 'device_id_already_used' })); return;
+        }
+        // 1162k: Vierte Anker-Tür. Der `exists`-Riegel oben schaut nur, ob die ID
+        // schon eine Link-Zeile HAT — ein eben entlinktes Gerät hat keine und
+        // käme hier unter einen sauberen Anker, ohne selbst zu signieren (der
+        // Caller ist ein anderes Gerät). Die Bann-Auflösung würde das zwar über
+        // den mitgenommenen Anker weiterhin fassen, aber ein Weg, auf dem ein
+        // Fremder die Anker-Bindung eines gebannten Geräts verstellt, gehört
+        // trotzdem zu. Grund nennt der Fehler auch hier keinen (stiller
+        // Kontakt-Block, 418b). Für eine wirklich neue Geräte-ID ein No-op.
+        if (anchorChangeBlockedByBan(newId, normalized)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'anchor_binding_locked',
+            message: 'Der Konto-Anker dieses Geräts lässt sich nicht wechseln.',
+          }));
+          return;
         }
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
         // Aufgabe 593a: Das abgespaltene Profil ist eine eigenständige Identität,
