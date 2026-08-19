@@ -45,7 +45,7 @@ import {
   installOutboundGuard, guardHttpResponse, allowAnchorRelease, scrubText, isKnownAnchor,
   guardStats, REDACTION,
 } from './eudi-guard.js';
-import { makeIdentity, signEudiRegister } from './test-child-identity.mjs';
+import { makeIdentity, signEudiRegister, signIdentityList } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-eudi-guard-smoke.db';
@@ -262,7 +262,7 @@ try {
   assertEq(reg.status, 200, '8 Anker beim echten Server angemeldet');
   assertEq(reg.text.includes(echterAnker), false, '8 /eudi/register gibt ihn nicht zurück');
 
-  const list = await post('/identity/list', { eudi_hash: echterAnker });
+  const list = await post('/identity/list', await signIdentityList(besitzer, echterAnker));
   assertEq(list.text.includes(echterAnker), false, '8 /identity/list gibt ihn nicht zurück');
 
   const recover = await post('/eudi/recover', { eudi_hash: echterAnker });

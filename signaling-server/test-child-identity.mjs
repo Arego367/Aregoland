@@ -285,6 +285,27 @@ export async function signIdentityLink(identity, eudiHash, extra = {}) {
   };
 }
 
+// Aufgabe 1171: Liefert den fertigen Body für POST /identity/list. Der Endpunkt
+// gibt seine Liste nur noch an einen AUSGEWIESENEN Aufrufer heraus und schneidet
+// sie auf dessen Cluster zu — der Anker allein reicht nicht mehr (er ist ein
+// Geheimnis der ganzen Konto-Familie, auch jedes abgespaltenen Profils). Für
+// Aufrufer ohne offene WS-Verbindung ist der Nachweis eine frische Signatur über
+// `<device_id>identity_list<hash><ts>`; die App nimmt stattdessen den
+// `x-session-token`.
+export async function signIdentityList(identity, eudiHash, extra = {}) {
+  const timestamp = new Date().toISOString();
+  const data = identity.id + 'identity_list' + eudiHash + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
+  return {
+    eudi_hash: eudiHash,
+    device_id: identity.id,
+    public_key_jwk: identity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    ...extra,
+  };
+}
+
 // 997a: Liefert den fertigen Body für POST /identity/change-al-id mit gültiger
 // Inhaber-Signatur. Spiegelbild von signAlIdChange im Client
 // (src/app/auth/identity.ts): Signatur über `<device_id>al_id_change<ts>`.

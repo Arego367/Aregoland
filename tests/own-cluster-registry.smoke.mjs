@@ -118,9 +118,29 @@ ok((await readOwnClusterDevices()).self === "unanswered", "ohne lokale Identitä
 setIdentity(SELF);
 
 // 1131n: Eine Kurzform ohne den Stand des eigenen Eintrags gibt es NICHT mehr —
-// sie war die Stelle, an der die Prüfung vergessen wurde. Wer den rohen Stand
-// über alle Cluster braucht (Hauptgerät-Wahl), nimmt listLinkedDevices.
+// sie war die Stelle, an der die Prüfung vergessen wurde. 1171: einen rohen Stand
+// über ALLE Cluster gibt es auch nicht mehr — der Server schneidet schon zu.
 ok(identity.listOwnClusterDevices === undefined, "keine ungeprüfte Kurzform mehr im Modul");
+
+// ── 3b. Hauptgerät-Wahl eines abgespaltenen Profils (1171) ──────────────────
+// Der Server liefert einem abgespaltenen Profil nur noch seine EIGENE Zeile.
+// `electMainDeviceId` überspringt abgespaltene Geräte, findet dort also keinen
+// Kandidaten — ohne Nachfassen bliebe die Wahl auf dem stehen, was einmal gecacht
+// wurde. Und gecacht war vor 1171 ein Gerät des HAUPT-Kontos: das Profil bekam
+// den rohen Server-Stand und wählte quer über die Trennungsgrenze. Ein
+// abgespaltenes Profil ist sein eigenes Hauptgerät.
+const ELECTED = "aregoland_elected_main_device";
+store.set(ELECTED, SIBLING);                                  // Alt-Stand: fremdes Gerät
+answer = [row(SELF, { is_separated: true })];
+await identity.listLinkedDevices();
+ok(store.get(ELECTED) === SELF, "abgespaltenes Profil ist sein eigenes Hauptgerät (kein fremdes)");
+
+store.delete(ELECTED);
+answer = [row(SELF), row(SIBLING)];
+await identity.listLinkedDevices();
+ok(store.get(ELECTED) === SELF || store.get(ELECTED) === SIBLING,
+  "normaler Cluster wählt weiterhin aus seinen eigenen Geräten");
+store.delete(ELECTED);
 
 // ── 4. Echter Wegwerf-Ort: pruneUnlinked (account-devices.ts) ────────────────
 const devices = await import("../src/app/lib/account-devices.ts");

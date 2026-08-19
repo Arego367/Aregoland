@@ -23,7 +23,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Image as ImageIcon, Video, FileText, Users, CalendarDays, CircleCheck, Clock, TriangleAlert, HardDrive, Plus, Loader2, Check, Trash2, Save, HardDriveDownload, RefreshCw, Inbox, LifeBuoy, Eye, EyeOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { loadIdentity, setLinkedDeviceName, type LinkedDevice } from "@/app/auth/identity";
+import { loadIdentity, type LinkedDevice } from "@/app/auth/identity";
+import { renameAccountDevice } from "@/app/lib/account-devices";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import {
   NEST_AREAS, isByteArea, type NestArea, type NestPlacement,
@@ -160,8 +161,8 @@ function formatBytes(bytes: number | null | undefined): string {
  * Einstellungs-Karte EINES Nest-Speicher-Geräts (588b). Aufgeklappt: aktueller
  * Stand (erreichbar? Auslastung, freier Platz), Geräte-Name und Speicher-Limit
  * zum Setzen — beides geht über den gekoppelten Kanal (PUT /nest/settings) ans
- * Nest, der Name zusätzlich in den Konto-Roster (`setLinkedDeviceName`), damit
- * er auch oben in der Geräte-Liste erscheint. Leeres Limit = freier Platz der
+ * Nest, der Name zusätzlich in den lokalen Konto-Roster (`renameAccountDevice`),
+ * damit er auch oben in der Geräte-Liste erscheint. Leeres Limit = freier Platz der
  * Platte (Default). Plus „Adresse entfernen".
  */
 function NestStorageDeviceCard({
@@ -233,9 +234,15 @@ function NestStorageDeviceCard({
     setLimit(res.storageLimitRaw);
     // Den wirksamen Namen (Default, falls leer) auch in den Konto-Roster, damit
     // er oben in der Geräte-Liste erscheint und beide Stellen übereinstimmen.
+    // 1171: in den LOKALEN Steckbrief, nicht mehr in die Server-Registry. Der Weg
+    // dorthin war der signaturfreie Idempotenz-Pfad von `/identity/link` — und der
+    // schrieb auf jede Zeile unter dem Anker, auch auf eine fremde. Der Server
+    // lässt das nicht mehr zu. Gebraucht wird er hier auch nicht: die Geräte-Liste
+    // zeigt seit 941 ohnehin den Steckbrief-Namen, und der reist P2P zu den
+    // anderen Geräten (Wolke-Karte 10.13 / Konto-Geräte-Topf).
     const targetId = res.deviceId || endpoint.deviceId;
     if (targetId) {
-      try { await setLinkedDeviceName(targetId, res.deviceName); } catch { /* best-effort */ }
+      try { renameAccountDevice(targetId, res.deviceName); } catch { /* best-effort */ }
     }
     setSaving(false);
     setSaved(true);

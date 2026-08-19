@@ -22,7 +22,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink, signIdentityList } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-user-cloud-smoke.db';
@@ -113,7 +113,7 @@ async function run() {
   res = await fetch(`${BASE}/identity/list`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ eudi_hash: EUDI }),
+    body: JSON.stringify(await signIdentityList(devAIdent, EUDI)),
   });
   assertEq(res.status, 200, 'list linked');
   let linked = (await res.json()).linked_identities;

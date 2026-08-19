@@ -17,10 +17,22 @@
 const STORAGE_KEY = 'aregoland_session_token';
 let cached: string | null = null;
 
+/**
+ * 1171: Feuert, wenn ein NEUER Token vorliegt. Seit 1171 hängt die Geräte-Liste
+ * am Token — der Server gibt sie nur noch einem ausgewiesenen Aufrufer heraus
+ * (`/identity/list`). Beim kalten Start ist der Token erst nach dem WS-Handshake
+ * da; ohne dieses Signal stünde ein Bildschirm, der vorher gefragt hat, bis zum
+ * nächsten Abruf leer da.
+ */
+export const SESSION_TOKEN_CHANGED_EVENT = 'aregoland-session-token-changed';
+
 /** Speichert den vom Server (auth_ok) ausgestellten Token. */
 export function setSessionToken(token: string): void {
+  const changed = cached !== token;
   cached = token;
   try { localStorage.setItem(STORAGE_KEY, token); } catch { /* Storage gesperrt → nur In-Memory */ }
+  if (!changed) return;
+  try { window.dispatchEvent(new CustomEvent(SESSION_TOKEN_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
 }
 
 /** Liefert den aktuellen Token oder null (noch nicht authentifiziert). */

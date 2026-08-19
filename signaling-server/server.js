@@ -5717,6 +5717,21 @@ function resolveSessionToken(token) {
   return rec;
 }
 
+// Aufgabe 1171: WER fragt hier gerade — kryptografisch belegt, nicht behauptet.
+// Liefert die Geräte-ID des Aufrufers, wenn er einen gültigen `x-session-token`
+// mitschickt, dessen Identität beim WS-Handshake signiert bewiesen wurde
+// (`authOwner`). Ohne diesen Nachweis: null.
+//
+// `authOwner` ist hier nicht optional. Der Token wird JEDER WS-Sitzung
+// ausgestellt, auch einer, die ihre Geräte-ID nur BEHAUPTET hat (Signatur
+// fehlgeschlagen/weggelassen) — wer sich dort mit einer fremden ID anmeldet,
+// bekäme sonst einen Token auf diese fremde ID und damit deren Sicht. Genau das
+// wäre die Selbstauskunft, die S17 ausschließt.
+function provenCallerFromSession(req) {
+  const rec = resolveSessionToken(req && req.headers ? req.headers['x-session-token'] : null);
+  return rec && rec.authOwner ? rec.deviceId : null;
+}
+
 // Aufgabe 1217 Sub b: Knoten-Sessions — eigene Identitäts-Schicht ohne
 // device_id. Eine WS-Verbindung ist entweder eine User-Session ODER eine
 // Knoten-Session — beides parallel ist nicht vorgesehen (Knoten sind reine
@@ -8844,6 +8859,80 @@ function listLinkedIdentities(eudiHash) {
       eudi_verified: eudiVerified === 1,
     };
   });
+}
+
+/**
+ * Aufgabe 1171: Die Geräte-Liste, die EIN Aufrufer sehen darf — sein eigener
+ * Cluster, nichts daneben.
+ *
+ * Ein abgespaltenes Profil (2.7.3) ist ein eigenes Konto, teilt sich aber den
+ * `eudi_hash` als Server-Anker mit dem Haupt-Konto. Wer roh nach dem Anker
+ * fragt, bekäme darum beide — und die Trennung hinge allein daran, dass die
+ * Oberfläche filtert. Ein Fehler in diesem Filter, ein neuer Leser oder ein
+ * anderer Client, und sie wäre weg: das ist kein Schutz, sondern eine
+ * Anzeige-Entscheidung (S12). Also entscheidet es der Server, der weiß, wer
+ * fragt.
+ *
+ * Cluster-Regel — dieselbe wie client-seitig in `readOwnClusterDevices`
+ * (src/app/auth/identity.ts), damit beide Seiten dasselbe meinen:
+ *  - Aufrufer ist ein normales Gerät → alle NICHT-abgespaltenen Zeilen
+ *    (Multi-Device bleibt vollständig, Geschwister sehen einander weiter).
+ *  - Aufrufer ist abgespalten → nur seine EIGENE Zeile. Der Server gruppiert
+ *    abgespaltene Zeilen nicht; jede ist ein eigenständiges Profil, Geschwister
+ *    sind gar nicht identifizierbar.
+ *  - Aufrufer steht nicht unter diesem Anker → leer. Eine Liste, in der der
+ *    Fragende selbst nicht vorkommt, ist keine Wahrheit über ihn (2.7.14).
+ */
+function listClusterForCaller(eudiHash, callerDeviceId) {
+  if (!callerDeviceId) return [];
+  const all = listLinkedIdentities(eudiHash);
+  const own = all.find(l => l.device_id === callerDeviceId);
+  if (!own) return [];
+  if (own.is_separated) return [own];
+  return all.filter(l => !l.is_separated);
+}
+
+/**
+ * Aufgabe 1171: Der Haupt-Cluster eines Ankers — für den EINEN Pfad, der noch
+ * keinen Aufrufer hat: `/eudi/recover`. Dort weist sich ein Gerät gerade erst
+ * ein und hat noch keine eigene Zeile; identifizieren lässt es sich also nicht.
+ * Abgespaltene Profile gehören dort ohnehin nicht hin — wiederhergestellt wird
+ * immer ins Haupt-Konto (der Endpunkt wählt sein Ziel selbst mit
+ * `is_separated = 0`), und ihre Profil-Daten liegen rein lokal auf dem Gerät,
+ * das sie angelegt hat (2.7.4). Sie hier auszulassen nimmt niemandem etwas und
+ * schließt die zweite Tür auf dieselbe Liste.
+ */
+function listMainClusterIdentities(eudiHash) {
+  return listLinkedIdentities(eudiHash).filter(l => !l.is_separated);
+}
+
+/**
+ * Aufgabe 1171: Steht hinter diesem Aufruf nachweislich das Gerät `id` selbst?
+ *
+ * Zwei akzeptierte Nachweise — dieselben zwei, die es in Aregoland ohnehin gibt:
+ *  1. `x-session-token` aus einem signierten WS-Handshake (`authOwner`). Der
+ *     billige Weg für die App: keine frische Signatur pro Aufruf, also auch kein
+ *     WebAuthn-Touch auf einem gepollten Pfad.
+ *  2. Frische Signatur über `dataToVerify` (±5 min) mit selbst-zertifizierendem
+ *     Public-Key — der Weg für Aufrufer ohne offene WS-Verbindung (Knoten/Nest,
+ *     Bootstrap, Tests). Gleiche Bauart wie `/identity/link` und `/identity/unlink`.
+ *
+ * Kein Nachweis = kein Aufrufer. Was ein Aufrufer über sich behauptet, gilt
+ * nicht (S17); eine bloß mitgeschickte `device_id` hätte er sich selbst gegeben.
+ */
+/** Aufgabe 289/1171: die signierte Form eines `/identity/link` — eine Quelle für beide Zweige. */
+function identityLinkSignedData(id, eudiHash, timestamp) {
+  return id + 'identity_link' + eudiHash + timestamp;
+}
+
+async function callerIsDevice(req, id, dataToVerify, proof = {}) {
+  if (id && provenCallerFromSession(req) === id) return true;
+  const { signature, timestamp, public_key_jwk } = proof;
+  if (!id || !signature || !timestamp) return false;
+  const age = Math.abs(Date.now() - new Date(timestamp).getTime());
+  if (!Number.isFinite(age) || age > 5 * 60 * 1000) return false;
+  if (await suppliedKeyAnchorError(id, public_key_jwk)) return false;
+  return await verifyIdentityOwnership(id, signature, dataToVerify, public_key_jwk);
 }
 
 function findEudiHashForDeviceId(deviceId) {
@@ -19060,8 +19149,17 @@ const server = createServer(async (req, res) => {
       }
       const normalized = eudi_hash.trim();
 
-      // Verknüpfte Identitäten aus eudi_identity_link laden
-      const linked = listLinkedIdentities(normalized);
+      // Verknüpfte Identitäten aus eudi_identity_link laden.
+      // 1171: nur der HAUPT-Cluster. Hier weist sich ein Gerät gerade erst ein und
+      // hat noch keine eigene Zeile — identifizieren lässt es sich also nicht, und
+      // ohne diesen Schnitt wäre der Endpunkt die zweite offene Tür auf die
+      // Konto-Familie: ein abgespaltenes Profil kennt den Anker und hätte hier
+      // dieselbe volle Liste bekommen, die /identity/list ihm jetzt verwehrt.
+      // Wiederhergestellt wird ohnehin immer ins Haupt-Konto (das Recovery-Ziel
+      // unten wählt `!is_separated`), und die Daten eines abgespaltenen Profils
+      // liegen rein lokal auf dem Gerät, das es angelegt hat (2.7.4) — es geht
+      // hier also nichts verloren.
+      const linked = listMainClusterIdentities(normalized);
 
       // 717: Ältestes nicht-abgespaltenes PERSONEN-Gerät als Recovery-Ziel wählen
       // (Liste ist created_at-sortiert; ein Nest ist nie Recovery-Ziel — 611d).
@@ -19204,20 +19302,58 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /identity/list — verknüpfte Geräte unter EUDI-Hash auflisten ────
-  // Body: { eudi_hash }. Antwort enthält online-Flag pro Gerät — wird vom
-  // DevicesTab/UI gepollt für die Geräte-Liste, leichter als /eudi/recover.
+  // ── POST /identity/list — Geräte des EIGENEN Clusters auflisten ──────────
+  // Body: { eudi_hash } + Nachweis, WER fragt: Header `x-session-token` (App,
+  // Normalfall) oder { device_id, signature, timestamp, public_key_jwk? } mit
+  // einer frischen Signatur über `<device_id>identity_list<hash><ts>` (Aufrufer
+  // ohne offene WS-Verbindung). Antwort enthält online-Flag pro Gerät — wird
+  // von der Geräte-Liste gepollt, leichter als /eudi/recover.
+  //
+  // Aufgabe 1171: Der Anker allein reicht hier NICHT mehr. Er ist ein
+  // Wallet-Geheimnis, das die ganze Konto-Familie kennt — auch jedes
+  // abgespaltene Profil (2.7.3). Wer nur ihn vorzeigt, hat damit gesagt „ich
+  // gehöre dazu", aber nicht „ich bin dieses Gerät"; die Antwort trug bis dahin
+  // alle Zeilen des Ankers und die Trennung hing allein am Filter der
+  // Oberfläche (S12). Jetzt schneidet `listClusterForCaller` sie am bewiesenen
+  // Aufrufer zu.
+  //
+  // Ohne Nachweis: 401. Das ist kein Rückschritt gegenüber „leere Liste" — die
+  // App liest jede unbrauchbare Antwort ohnehin als „unbeantwortet" und wirft
+  // dann nichts weg (2.7.14, S10). Eine halbe Liste wäre das Gefährliche: sie
+  // sähe aus wie „ich habe keine Geschwister".
   if (req.method === 'POST' && req.url === '/identity/list') {
     try {
       const body = await readBody(req);
-      const { eudi_hash } = JSON.parse(body);
+      const { eudi_hash, device_id, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!eudi_hash) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash erforderlich' }));
         return;
       }
       const normalized = eudi_hash.trim();
-      const linked = listLinkedIdentities(normalized).map(l => ({
+      let caller = provenCallerFromSession(req);
+      if (!caller && device_id) {
+        const claimed = sanitizeId(device_id);
+        const listData = claimed + 'identity_list' + normalized + timestamp;
+        if (claimed && await callerIsDevice(req, claimed, listData, { signature, timestamp, public_key_jwk })) {
+          caller = claimed;
+        }
+      }
+      if (!caller) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required', message: 'Wer fragt, muss sich ausweisen' }));
+        return;
+      }
+      // Leer heißt hier: der Aufrufer steht nicht (mehr) unter diesem Anker.
+      // Als 403 gesagt, nicht als leere 200 — sonst sähe „du bist raus" aus wie
+      // „das Konto hat keine Geräte" (P14: der Grund steht dort, wo es nicht ging).
+      const cluster = listClusterForCaller(normalized, caller);
+      if (!cluster.length) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      const linked = cluster.map(l => ({
         ...l,
         online: onlineUsers.has(l.device_id) && onlineUsers.get(l.device_id).size > 0,
       }));
@@ -19344,9 +19480,41 @@ const server = createServer(async (req, res) => {
         [normalized, id]
       );
       const now = new Date().toISOString();
+      // 1171: Steht hinter dem Aufruf nachweislich das Gerät `id` selbst? Wird
+      // im Idempotenz-Zweig für den Schreib-Riegel gebraucht und in BEIDEN
+      // Zweigen dafür, ob die Antwort eine Geräte-Liste tragen darf.
+      let linkCallerIsDevice = false;
 
       if (existing.length && existing[0].values.length) {
+        linkCallerIsDevice = await callerIsDevice(req, id, identityLinkSignedData(id, normalized, timestamp), { signature, timestamp, public_key_jwk });
         if (hasHardwareInput || typeof device_name === 'string') {
+          // Aufgabe 1171: Dieser Zweig war ein SCHREIBWEG AUF FREMDE ZEILEN.
+          // Er schreibt `device_name` (und die Hardware-Merkmale, aus denen die
+          // Geräte-Liste „an Hardware gebunden" ableitet) auf JEDE Zeile unter
+          // dem Anker — und verlangte dafür bewusst keine Signatur. Der Anker
+          // ist aber ein Geheimnis der ganzen Konto-Familie: ein abgespaltenes
+          // Profil (2.7.3) konnte damit Geräte des Haupt-Kontos umbenennen,
+          // quer über die Trennungsgrenze. Entfernen, Wolke-Modus und
+          // Widerruf-Flag weist der Server längst mit 403 ab; hier fehlte es.
+          //
+          // Der Zweig BLEIBT signaturfrei — das ist nicht der Punkt und hat
+          // seinen Grund (das Gerät hängt schon unter genau diesem Anker, es
+          // wechselt nichts). Neu ist nur: er taugt nicht mehr als Schreibweg
+          // auf eine fremde Zeile. Ein Gerät setzt seinen eigenen Namen, nicht
+          // den einer fremden Zeile — und ob es das eigene ist, entscheidet der
+          // Nachweis, nicht die mitgeschickte ID (S17).
+          //
+          // Der reine Herzschlag darunter (kein Name, keine Hardware-Angabe)
+          // bleibt völlig unangetastet: er behauptet nichts über eine Zeile,
+          // er frischt nur `last_seen_at` auf.
+          if (!linkCallerIsDevice) {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              error: 'not_this_device',
+              message: 'Nur das Gerät selbst setzt seinen Namen',
+            }));
+            return;
+          }
           // attestation = NULL: räumt zugleich evtl. vor 589e gespeicherte Alt-Blobs weg.
           // attestation_verified nur auf 1 hochziehen, nie zurückstufen.
           db.run(
@@ -19390,7 +19558,7 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'timestamp_expired' }));
           return;
         }
-        const linkDataToVerify = id + 'identity_link' + normalized + timestamp;
+        const linkDataToVerify = identityLinkSignedData(id, normalized, timestamp);
         // 374: kein Server-Schlüssel mehr — gegen den live bewiesenen ODER den
         // mitgelieferten selbst-zertifizierenden Public-Key prüfen.
         const linkKeyErr = await suppliedKeyAnchorError(id, public_key_jwk);
@@ -19405,6 +19573,9 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'invalid_signature', message: 'Geräte-Verknüpfung nicht vom Geräte-Inhaber autorisiert' }));
           return;
         }
+        // 1171: Eine neue Verknüpfung ist immer signiert — der Aufrufer IST das
+        // Gerät, und die Antwort darf seinen Cluster tragen.
+        linkCallerIsDevice = true;
         // 1162c: Wie bei /eudi/register — ein aktiver Bann nagelt die Anker-
         // Bindung fest. Diese Tür allein zu lassen brächte nichts: nach dem
         // Selbst-Entlinken kann ein ankerloses Gerät sich auch hier unter einen
@@ -19507,8 +19678,17 @@ const server = createServer(async (req, res) => {
       // Bann-Zeile, die beim Setzen noch keinen Anker hatte.
       mirrorAnchorIntoActiveBans(id, normalized);
       clearBanAnchorCarry(id);  // 1162g, siehe /eudi/register
+      // 1171: Die Geräte-Liste nur an einen nachgewiesenen Aufrufer, und nur
+      // seinen Cluster. Der reine Herzschlag (ohne Nachweis) bekommt sie nicht —
+      // sonst wäre dieser Endpunkt die zweite offene Tür neben /identity/list:
+      // ein abgespaltenes Profil müsste nur seine EIGENE Zeile melden und bekäme
+      // die des Haupt-Kontos zurück.
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, al_id: linkedAlId, linked_identities: listLinkedIdentities(normalized) }));
+      res.end(JSON.stringify({
+        ok: true,
+        al_id: linkedAlId,
+        linked_identities: linkCallerIsDevice ? listClusterForCaller(normalized, id) : [],
+      }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -19611,8 +19791,11 @@ const server = createServer(async (req, res) => {
         // verbietet nichts, er hält nur die Bann-Bindung.
         noteBanAnchorCarry(target_device_id, normalized);
       }
+      // 1171: nur der Cluster des (signiert nachgewiesenen) Aufrufers. Hat er
+      // sich selbst entlinkt, ist er nicht mehr drin und bekommt eine leere
+      // Liste — richtig so: er steht dem Konto ab jetzt nicht mehr vor (2.7.14).
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+      res.end(JSON.stringify({ ok: true, linked_identities: listClusterForCaller(normalized, device_id) }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -19951,8 +20134,10 @@ const server = createServer(async (req, res) => {
       // Live-Broadcast an alle online verknüpften Geräte, damit lokales UI
       // sich sofort spiegelt.
       pushCloudDeviceModeChanged(normalized, target_device_id, mode);
+      // 1171: nur der Cluster des Aufrufers (isLinkedUnderEudi oben lässt
+      // ohnehin nur ein nicht-abgespaltenes Gerät durch).
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+      res.end(JSON.stringify({ ok: true, linked_identities: listClusterForCaller(normalized, device_id) }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -20101,8 +20286,11 @@ const server = createServer(async (req, res) => {
       } else {
         res.writeHead(400); res.end(JSON.stringify({ error: 'invalid_action' })); return;
       }
+      // 1171: nur der Cluster des Aufrufers. Das eben abgespaltene Profil steht
+      // darum NICHT mehr in der Antwort — es ist ab dem Schreiben ein eigenes
+      // Konto, und der Client führt seine Profil-Liste ohnehin rein lokal (2.7.3).
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, linked_identities: listLinkedIdentities(normalized) }));
+      res.end(JSON.stringify({ ok: true, linked_identities: listClusterForCaller(normalized, device_id) }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -20483,8 +20671,9 @@ const server = createServer(async (req, res) => {
          WHERE eudi_hash = ? AND device_id = ?`,
         [new Date().toISOString(), normalized, device_id]
       );
+      // 1171: nur der Cluster des (signiert nachgewiesenen) Aufrufers.
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, eudi_verified: true, linked_identities: listLinkedIdentities(normalized) }));
+      res.end(JSON.stringify({ ok: true, eudi_verified: true, linked_identities: listClusterForCaller(normalized, device_id) }));
     } catch {
       res.writeHead(400); res.end();
     }

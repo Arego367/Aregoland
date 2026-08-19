@@ -39,6 +39,7 @@ import {
   AlertDialogDescription,
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
+import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 import {
   readOwnClusterDevices,
   unlinkDevice,
@@ -281,9 +282,15 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     const handler = () => { refresh(); };
     window.addEventListener('aregoland-main-device-changed', handler);
     window.addEventListener('aregoland-cloud-device-mode-changed', handler);
+    // 1171: Die Registry gibt die Liste nur noch gegen den Session-Token heraus
+    // (der Server schneidet sie am Aufrufer zu). Beim kalten Start kommt der Token
+    // erst mit dem WS-Handshake — ohne dieses Signal stünde die Seite bis zum
+    // nächsten 30-s-Takt leer da, obwohl längst alles bereit ist.
+    window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, handler);
     return () => {
       window.removeEventListener('aregoland-main-device-changed', handler);
       window.removeEventListener('aregoland-cloud-device-mode-changed', handler);
+      window.removeEventListener(SESSION_TOKEN_CHANGED_EVENT, handler);
     };
   }, [refresh]);
 
@@ -992,8 +999,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         </div>
         {(() => {
           const target2 = cloudModeTarget;
-          const td = devices.find(d => d.deviceId === target2?.id);
-          const label = td?.deviceName?.trim() || (target2 ? deviceLabel(target2.id) : '');
+          // 1171: Der Name kommt aus dem Steckbrief, wie in der Liste darüber —
+          // nicht mehr aus der Registry. Seit 941 erfährt der Server den Namen
+          // gar nicht mehr; sein `device_name` ist der Stand vom Verknüpfen und
+          // steht seit 1171 auch fest (nur das Gerät selbst kann ihn setzen). Der
+          // Dialog nannte damit als Einziger einen möglicherweise anderen Namen
+          // als die Zeile, auf die der Nutzer gerade getippt hat.
+          const label = target2 ? deviceLabel(target2.id) : '';
           const busy = busyId === target2?.id;
           const toStorage = target2?.nextMode === 'storage';
           return (

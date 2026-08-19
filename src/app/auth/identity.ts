@@ -1467,14 +1467,32 @@ export async function replaceDeviceOnEudi(
   return identity;
 }
 
-/** Liste aller verknüpften Geräte unter dem aktuellen EUDI-Hash. */
+/**
+ * Die Geräte des EIGENEN Profil-Clusters, so wie der Server sie zuschneidet.
+ *
+ * 1171: Der Schnitt sitzt am Server, nicht mehr hier. Er kennt den Aufrufer über
+ * den `x-session-token` (beim signierten WS-Handshake ausgestellt) und gibt einem
+ * normalen Gerät alle nicht-abgespaltenen Zeilen, einem abgespaltenen Profil nur
+ * seine eigene. Vorher lieferte er ALLE Zeilen unter dem Anker — die Trennung
+ * zwischen abgespaltenem Profil und Haupt-Konto hing damit an einem Filter der
+ * Oberfläche, und ein Filter ist kein Schutz (S12).
+ *
+ * Ohne Token antwortet der Server mit 401, hier also `[]` — dasselbe wie
+ * „Registry nicht erreichbar". Das ist gewollt: eine unbeantwortete Frage wirft
+ * nichts weg (2.7.14, S10). Der Token liegt nach dem ersten WS-Handshake im
+ * localStorage; bis dahin (kalter Start) bleibt die Liste eben leer.
+ */
 export async function listLinkedDevices(): Promise<LinkedDevice[]> {
   const eudi = getEudiHash();
   if (!eudi) return [];
   try {
+    const token = getSessionToken();
     const resp = await fetch('/identity/list', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'x-session-token': token } : {}),
+      },
       body: JSON.stringify({ eudi_hash: eudi }),
     });
     if (!resp.ok) return [];
@@ -1531,9 +1549,10 @@ export interface OwnClusterSnapshot {
  * invertiert ist: er warf dessen eigene Zeile weg und behielt die fremden.
  *
  * Eine Kurzform, die nur die Liste liefert, gibt es bewusst NICHT MEHR (1131n):
- * sie war die Stelle, an der die Prüfung vergessen wurde. Wer den rohen
- * Server-Stand über ALLE Cluster braucht (Hauptgerät-Wahl), nimmt
- * `listLinkedDevices` — und weiß dann, dass er ihn roh hat.
+ * sie war die Stelle, an der die Prüfung vergessen wurde. `listLinkedDevices`
+ * liefert seit 1171 keinen rohen Stand über ALLE Cluster mehr — der Server
+ * schneidet schon dort am Aufrufer zu; diese Funktion setzt nur noch die Frage
+ * „steht mein eigenes Gerät drin?" davor.
  *
  * Gleiche Vorsicht wie `reconcileOwnPlacements`/`setOwnPrivacyOnly`
  * (device-keep-mode) und `isConfirmedMirrorDevice` (940, media-mirror-reduce):
@@ -1573,19 +1592,14 @@ export async function unlinkDevice(targetDeviceId: string): Promise<LinkedDevice
   return mapLinked(data.linked_identities);
 }
 
-/** Setzt einen vom Nutzer gewählten Anzeige-Namen für ein verknüpftes Gerät. */
-export async function setLinkedDeviceName(targetDeviceId: string, name: string): Promise<void> {
-  const eudi = getEudiHash();
-  if (!eudi) return;
-  // Eigenes Gerät umbenannt → lokalen Namens-Spiegel (Sync-Historie) mitführen.
-  if (targetDeviceId === loadIdentity()?.deviceId) setOwnDeviceName(name);
-  // /identity/link ist idempotent: wenn die Zeile schon existiert, wird nur device_name + last_seen aktualisiert.
-  await fetch('/identity/link', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ eudi_hash: eudi, device_id: targetDeviceId, device_name: name }),
-  });
-}
+// 1171: `setLinkedDeviceName` ist ERSATZLOS WEG. Sie schrieb einen Namen über den
+// signaturfreien Idempotenz-Pfad von `/identity/link` — auf JEDE Zeile unter dem
+// Anker, also auch auf die eines fremden Clusters. Der Server lässt das seit 1171
+// nicht mehr zu (nur das Gerät selbst setzt seinen Namen), und gebraucht wird es
+// auch nicht mehr: Geräte-Namen leben seit 941 im Steckbrief und reisen P2P über
+// den Konto-Geräte-Topf (`renameAccountDevice` in lib/account-devices.ts) — der
+// Server erfährt sie gar nicht. Der `device_name` in der Registry ist nur noch
+// der Name, den ein Gerät beim Verknüpfen über sich selbst gemeldet hat.
 
 // ── Automatische Hauptgerät-Wahl (717, Welle B) ─────────────────────────────
 //
@@ -1623,8 +1637,19 @@ export function electMainDeviceId(devices: LinkedDevice[]): string | null {
 /** Frische Registry-Liste → Wahl neu rechnen, cachen und UI benachrichtigen. */
 function recordElectedMainDevice(devices: LinkedDevice[]): void {
   if (!devices.length) return; // Registry nicht erreichbar → Cache behalten
-  const elected = electMainDeviceId(devices);
-  if (elected === null) return; // keine Personen-Geräte (sollte nicht vorkommen)
+  let elected = electMainDeviceId(devices);
+  if (elected === null) {
+    // 1171: Der Server liefert nur noch den EIGENEN Cluster — für ein
+    // abgespaltenes Profil ist das genau seine eine Zeile, und `electMainDeviceId`
+    // überspringt abgespaltene Geräte, findet also keinen Kandidaten. Dann ist das
+    // Profil selbst sein Hauptgerät (es hat kein anderes). Vorher kam der rohe
+    // Server-Stand herein und die Wahl fiel auf ein Gerät des HAUPT-Kontos —
+    // quer über die Trennungsgrenze, und dorthin wanderten dann die
+    // Hauptgerät-Rollen (Sender-Keys, Wolke-Default).
+    const self = loadIdentity()?.deviceId;
+    if (!self || !devices.some(d => d.deviceId === self && d.isSeparated)) return;
+    elected = self;
+  }
   let prev: string | null = null;
   try { prev = localStorage.getItem(ELECTED_MAIN_DEVICE_KEY); } catch { /* ignore */ }
   if (prev === elected) return;

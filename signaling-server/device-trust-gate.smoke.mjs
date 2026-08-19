@@ -28,8 +28,8 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
-  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityUnlink,
-  signIdentitySeparate, signDeviceConfirm, signAccountDelete,
+  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityList,
+  signIdentityUnlink, signIdentitySeparate, signDeviceConfirm, signAccountDelete,
 } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -106,7 +106,8 @@ try {
   const wsB = await online(TEST_PORT, B);
 
   // Server-Wahrheit: A bestätigt, B unbestätigt.
-  const list0 = await post('/identity/list', { eudi_hash: HASH });
+  // 1171: /identity/list gibt seine Liste nur an einen ausgewiesenen Aufrufer.
+  const list0 = await post('/identity/list', await signIdentityList(A, HASH));
   const verifiedMap = Object.fromEntries((list0.json?.linked_identities || []).map(d => [d.device_id, d.eudi_verified]));
   assertEq(verifiedMap[A.id], true, 'setup: A eudi_verified=true');
   assertEq(verifiedMap[B.id], false, 'setup: B eudi_verified=false');
@@ -141,7 +142,7 @@ try {
   const r6 = await post('/identity/confirm-device', await signDeviceConfirm(B, HASH));
   assertEq(r6.status, 200, '6 confirm Status');
   assertEq(r6.json?.eudi_verified, true, '6 confirm eudi_verified');
-  const list1 = await post('/identity/list', { eudi_hash: HASH });
+  const list1 = await post('/identity/list', await signIdentityList(A, HASH));
   const vm1 = Object.fromEntries((list1.json?.linked_identities || []).map(d => [d.device_id, d.eudi_verified]));
   assertEq(vm1[B.id], true, '6 B jetzt eudi_verified=true');
 
@@ -163,7 +164,7 @@ try {
   const r9b = await post('/identity/confirm-device', await signDeviceConfirm(NEST, HASH));
   assertEq(r9b.status, 403, '9 Nest-confirm abgewiesen (Status)');
   assertEq(r9b.json?.error, 'storage_cannot_confirm', '9 Fehlercode storage_cannot_confirm');
-  const list9 = await post('/identity/list', { eudi_hash: HASH });
+  const list9 = await post('/identity/list', await signIdentityList(A, HASH));
   const vm9 = Object.fromEntries((list9.json?.linked_identities || []).map(d => [d.device_id, d.eudi_verified]));
   assertEq(vm9[NEST.id], false, '9 Nest bleibt eudi_verified=false');
 

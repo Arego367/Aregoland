@@ -24,7 +24,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, signEudiRegister, signIdentityLink, signIdentityUnlink } from './test-child-identity.mjs';
+import { makeIdentity, signEudiRegister, signIdentityLink, signIdentityList, signIdentityUnlink } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-identity-unlink-auth-smoke.db';
@@ -110,7 +110,7 @@ try {
   assertEq(r3.json?.error, 'timestamp_expired', '3 unlink abgelaufen Fehler');
 
   // B ist nach den drei Fehlversuchen noch verknüpft.
-  const stillThere = await post('/identity/list', { eudi_hash: HASH });
+  const stillThere = await post('/identity/list', await signIdentityList(A, HASH));
   const idsBefore = (stillThere.json?.linked_identities || []).map((d) => d.device_id);
   assertEq(idsBefore.includes(B.id), true, 'B noch verknüpft nach Fehlversuchen');
 
