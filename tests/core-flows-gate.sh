@@ -1464,6 +1464,27 @@ SMOKE_TESTS=(
   tests/guardian-anchors.smoke.mjs
   tests/account-key-cert.smoke.mjs
   tests/guardian-roster-binding.smoke.mjs
+  # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
+  #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
+  #        gibt sonst die ROHE Kennung aus. Genau das lief ueber Monate: die
+  #        Kategorien kamen nach und nach dazu, die Beschriftung nicht, und ein
+  #        Verwalter las in seiner Oberflaeche woertlich „space_search". Nichts
+  #        stuerzt ab, nichts wird rot — es steht nur Unsinn auf dem Schirm eines
+  #        Menschen, und aufgefallen ist es erst zufaellig bei einer anderen
+  #        Aufgabe. Der Test schreibt die Liste NICHT ab (das waere derselbe
+  #        Fehler eine Datei weiter), sondern holt sie aus server.js (jede
+  #        Einfuege-Stelle mit ihren Klartext-Werten) und aus
+  #        GUARDIAN_SETTING_CATEGORIES (fuer die eine Stelle, die ihre Kategorie
+  #        aus dem Auftrag uebernimmt). Weil Quelltext-Lesen still verrottet
+  #        (siehe Kopf dieser Datei), prueft der Lauf ZUERST sich selbst: Zahl
+  #        der Stellen, Zahl der uebernommenen Kategorien, Pflicht-Kennungen —
+  #        bricht das Lesen, wird er ROT statt still gruen. Gegenproben vor dem
+  #        Eintragen: neue Server-Kategorie ohne Beschriftung -> rot; neue
+  #        Einstellung in GUARDIAN_SETTING_CATEGORIES -> rot; Fall fuer `konto`
+  #        entfernt -> 2 rot; Schluessel zeigt ins Leere -> rot; SQL
+  #        umgeschrieben bzw. Einfuegen hinter einen Helfer gezogen -> 6 rot mit
+  #        „0 Einfuege-Stellen". Rein rechnerisch, kein Browser (<1 s).
+  tests/guardian-audit-categories.smoke.mjs
   # KIND-SCHALTER (986) — die drei Server-Schalter am Kind-Konto (Anrufen an/aus,
   # Obergrenze Anruf-Teilnehmer, "Spitzname selbst aendern") sind ECDSA-signiert.
   # Client und Server bauen den signierten String GETRENNT; weicht einer ab, laeuft
@@ -2253,6 +2274,26 @@ PLAYWRIGHT_TESTS=(
   #       dem Befund. Der UI-Standard-Pruefer, der so etwas sonst faende, laeuft
   #       bewusst NICHT im Gate. Ohne WebRTC, ~5 s, deterministisch.
   tests/button-tap-target.spec.ts
+  # AENDERUNGSVERLAUF am Schirm (1180) — die Gegenstelle zum statischen
+  #       Waechter oben: der misst, dass es fuer jede Art eine Beschriftung GIBT,
+  #       dieser, dass beim Menschen auch die richtige ANKOMMT. Zwei Zusagen
+  #       derselben Bruchart wie eaa-basics/tap-target: der Quelltext gibt sie
+  #       ausdruecklich, und ihr Bruch faellt erst auf einer Handy-Version auf.
+  #       (1) Keine rohe Kennung in der Liste — Vorrat und Sollwerte kommen aus
+  #       dem Einhaeng-Helfer, der die elf Verwalter-Einstellungen aus
+  #       GUARDIAN_SETTING_CATEGORIES ERZEUGT; eine neue steht damit von selbst
+  #       im gemessenen Verlauf. (2) Der Handelnde stimmt: der Server liefert nur
+  #       `guardian_id` und KEIN `child_id`, die Zeilen des Kindes tragen dort
+  #       seine eigene Kennung — vorher stand unter jeder Selbst-Handlung des
+  #       Kindes „von einem anderen Verwalter", eine Handlung zugeschrieben an
+  #       einen Menschen, der sie nicht getan hat. Dazu R5: WCAG-AA-Kontrast
+  #       hell wie dunkel (ueber Canvas gemessen, weil die App in `oklch` rechnet
+  #       und die halbdurchsichtige Flaeche sonst falsch herauskommt) und kein
+  #       abgeschnittener Text. Gegenproben: Fix der Zuschreibung
+  #       zurueckgedreht -> alle 6 rot; eigene Zweitgeraete aus dem Vergleich
+  #       genommen -> 1 rot. Mount statt Anmeldung, kein Signaling, kein WebRTC
+  #       -> ~9 s, deterministisch.
+  tests/child-audit-entries.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service
   #       Workers (sonst laedt jeder wieder alle 27 vorab); dass die App trotzdem
