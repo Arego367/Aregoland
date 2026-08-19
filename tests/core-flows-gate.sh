@@ -985,9 +985,17 @@ SMOKE_TESTS=(
   #       Grenze, gegen die 1215 gebaut ist.
   #   (4) Die Koepfe stimmen (200/206/416, Content-Range): daran haengt, ob ein
   #       Abspieler ueberhaupt springt und ob der Balken die Wahrheit zeigt.
+  #   (5) In der HUELLE (1215p) beantwortet nicht der Service Worker, sondern
+  #       ein eigenes Protokoll — und dort geht eine Antwort als GANZES heraus,
+  #       der Rumpf laesst sich nicht nachziehen. Kopf und Rumpf muessen darum
+  #       dasselbe sagen: `Content-Range` endet am GELIEFERTEN Haeppchen. Ein
+  #       Kopf, der mehr verspricht, laesst den Abspieler auf Bytes warten, die
+  #       nie kommen — und das sieht wie ein haengendes Video aus, nicht wie ein
+  #       Fehler.
   # Gegenprobe (gemessen): Ausschnitt im Stueck ignoriert -> 3 rot;
   # Haeppchen-Grenze raus -> 3 rot; Vorrat waechst unbegrenzt -> 1 rot; 416 wird
-  # stillgebogen -> 1 rot; Schluss-Bereich (bytes=-N) falsch gelesen -> 1 rot.
+  # stillgebogen -> 1 rot; Schluss-Bereich (bytes=-N) falsch gelesen -> 1 rot;
+  # Huellen-Antwort verspricht die volle Spanne statt des Haeppchens -> 2 rot.
   # Ohne Browser (~2 s), deterministisch.
   tests/space-download-stream.smoke.mjs
   # REGAL IN STUECKEN — das Stueck-Format des Download-Bereichs (Card 6.94/6.95,

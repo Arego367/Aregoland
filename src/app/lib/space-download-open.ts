@@ -313,7 +313,7 @@ async function openChunkedStream(
   plan: { chunkBytes: number; chunkCount: number },
 ): Promise<OpenBoundContent | null> {
   const reader = await makeChunkReader(entry, entryKey, plan, { autoVerify: true });
-  const handle = openStreamUrl({
+  const handle = await openStreamUrl({
     sizeBytes: entry.sizeBytes,
     chunkBytes: plan.chunkBytes,
     chunkCount: plan.chunkCount,

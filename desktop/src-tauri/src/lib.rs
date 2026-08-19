@@ -37,6 +37,7 @@ mod b64;
 mod background;
 mod ota_assets;
 mod ota_downloader;
+mod regal_stream;
 
 struct RootFolderState(Mutex<Option<PathBuf>>);
 
@@ -617,6 +618,16 @@ pub fn run() {
 
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()
+        // 1215p: Bereichs-Server für das Regal. Ohne ihn gäbe es in der Hülle
+        // nur den Weg über EINEN fertigen Blob — und der stirbt gemessen
+        // zwischen ~1,7 GB und 2 GiB still, während der Browser den Klartext
+        // von sich aus in Dateien auslagert (**S16**). Die Hülle beantwortet
+        // die Anfragen nicht selbst: sie fragt die Seite, die den Schlüssel
+        // hält (siehe `regal_stream.rs`).
+        .register_asynchronous_uri_scheme_protocol(
+            regal_stream::SCHEME,
+            regal_stream::handle,
+        )
         .plugin(tauri_plugin_dialog::init())
         // Aufgabe 497y: native Android-Brücke als Tauri-Plugin. Auf ALLEN
         // Plattformen registriert — auf Android führt es die vier Brücken-Befehle
@@ -730,6 +741,7 @@ pub fn run() {
             desktop_get_behavior,
             desktop_set_behavior,
             desktop_present_window,
+            regal_stream::regal_answer,
         ])
         .run(context)
         .expect("error while running aregoland-desktop");

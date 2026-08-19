@@ -22,7 +22,8 @@ globalThis.window = globalThis;
 const {
   chunksForRange, parseRangeHeader, answerStreamHead, answerStreamSpan,
   testOnlyLiveStream, MAX_CACHED_CHUNKS, MAX_RANGE_SPAN_BYTES,
-  streamingAvailable, openStreamUrl,
+  streamingAvailable, openStreamUrl, answerNativeAsk,
+  nativeStreamingAvailable, serviceWorkerStreamingAvailable, NATIVE_FULL_MAX_BYTES,
 } = await import("../src/app/lib/space-download-stream.ts");
 
 let failed = 0;
@@ -159,12 +160,64 @@ function frischeQuelle() {
     "jedes Stück wurde dabei genau EINMAL aufgemacht — der Vorrat greift beim Vorwärtslesen");
 }
 
-// ── 8) Ohne Service Worker gibt es keine Strom-Adresse ─────────────────────
+// ── 8) Ohne Leitung gibt es keine Strom-Adresse ───────────────────────────
 {
+  ok(nativeStreamingAvailable() === false && serviceWorkerStreamingAvailable() === false,
+    "hier gibt es weder Hülle noch Service Worker");
   ok(streamingAvailable() === false,
-    "ohne Service Worker sagt es das — statt eine Adresse auszugeben, die niemand beantwortet");
-  ok(openStreamUrl({ sizeBytes: 1, chunkBytes: 1, chunkCount: 1, mimeType: "x", readChunk: async () => new Uint8Array(1) }) === null,
-    "und der Aufrufer bekommt `null`, damit er den fertigen Blob nimmt");
+    "und das sagt es — statt eine Adresse auszugeben, die niemand beantwortet");
+  const ohne = await openStreamUrl({
+    sizeBytes: 1, chunkBytes: 1, chunkCount: 1, mimeType: "x",
+    readChunk: async () => new Uint8Array(1),
+  });
+  ok(ohne === null, "der Aufrufer bekommt `null`, damit er den fertigen Blob nimmt");
+}
+
+// ── 9) Die native Leitung (Hülle): eine Antwort, ein Rumpf (1215p) ────────
+// Anders als der Service Worker kann die Hülle keinen Rumpf nachziehen — eine
+// Antwort geht als GANZES heraus. Der Kopf darf darum nicht mehr versprechen,
+// als drin ist, sonst wartet der Abspieler auf Bytes, die nie kommen.
+{
+  const live = frischeQuelle();
+  // `bytes=0-` will den ganzen Rest (12,6 MB) — geliefert wird ein Häppchen.
+  const teil = await answerNativeAsk(live, "bytes=0-");
+  ok(teil.ok && teil.status === 206, "ein Bereich wird mit 206 beantwortet");
+  ok(teil.rangeEnd === MAX_RANGE_SPAN_BYTES - 1,
+    "der Kopf endet am GELIEFERTEN Häppchen, nicht am gewünschten Ende");
+  ok(teil.bytes.length === teil.rangeEnd - teil.rangeStart + 1,
+    "Kopf und Rumpf sagen dasselbe — ein Kopf, der mehr verspricht, ließe den Abspieler warten");
+  ok(teil.sizeBytes === SIZE, "die volle Größe steht trotzdem dabei — daran hängt das Springen");
+
+  // Passt der Rest in ein Häppchen, kommt er ganz — kein künstliches Zerteilen.
+  const rest = await answerNativeAsk(live, `bytes=${SIZE - 1000}-`);
+  ok(rest.ok && rest.rangeEnd === SIZE - 1 && rest.bytes.length === 1000,
+    "was in ein Häppchen passt, kommt in einem Stück");
+
+  const kleinLive = testOnlyLiveStream({
+    sizeBytes: 10, chunkBytes: 10, chunkCount: 1, mimeType: "image/png",
+    readChunk: async () => new Uint8Array(10).fill(7),
+  });
+  const ganz = await answerNativeAsk(kleinLive, null);
+  ok(ganz.ok && ganz.status === 200 && ganz.bytes.length === 10,
+    "eine kleine Datei ohne Bereich geht als Ganzes heraus (Bild, kurzer Text)");
+
+  // Eine wirklich große Datei OHNE Bereich: auch sie bekommt nur ein Häppchen,
+  // sonst läge sie wieder am Stück im Speicher.
+  const grossLive = testOnlyLiveStream({
+    sizeBytes: NATIVE_FULL_MAX_BYTES + 1,
+    chunkBytes: MAX_RANGE_SPAN_BYTES,
+    chunkCount: 9,
+    mimeType: "video/mp4",
+    readChunk: async () => new Uint8Array(MAX_RANGE_SPAN_BYTES),
+  });
+  const ohneBereich = await answerNativeAsk(grossLive, null);
+  ok(ohneBereich.ok && ohneBereich.status === 206
+    && ohneBereich.bytes.length === MAX_RANGE_SPAN_BYTES,
+    "eine große Datei ohne Bereich bekommt trotzdem nur ein Häppchen");
+
+  const daneben = await answerNativeAsk(live, `bytes=${SIZE + 5}-`);
+  ok(!daneben.ok && daneben.status === 416,
+    "ein Bereich hinter dem Datei-Ende bekommt auch hier 416");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

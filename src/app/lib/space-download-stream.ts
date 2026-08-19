@@ -29,12 +29,17 @@
  * Vorwärtslesen nicht dasselbe Stück zweimal aufmacht, und klein genug, dass der
  * Arbeitsspeicher flach bleibt.
  *
- * EHRLICHE GRENZE (**S7**): Das geht nur, wo es einen Service Worker gibt — im
- * Web und in der installierten Web-App. Die eingebettete Hülle (Weg A, Origin
- * `tauri.localhost`) registriert bewusst keinen (`main-app.tsx`); dort bleibt es
- * beim fertigen Blob, der bis knapp 2 GB trägt. {@link streamingAvailable} sagt,
- * was der Fall ist, und der Aufrufer entscheidet danach — statt eine Adresse
- * auszugeben, die niemand beantwortet.
+ * ZWEI LEITUNGEN, EINE RECHNUNG (1215p): Im Web beantwortet der Service Worker
+ * die Adresse. In der eingebetteten Hülle (Android und Schreibtisch, Origin
+ * `tauri.localhost`) gibt es keinen — dort meldet die Hülle selbst ein eigenes
+ * Protokoll an (`regal:`) und reicht jede Bereichs-Anfrage an diese Seite
+ * weiter (`regal_stream.rs`). Gerechnet wird beides Mal HIER; nur der Träger
+ * unterscheidet sich. Damit gibt es auf keinem Gerät mehr einen fertigen
+ * Klartext-Blob — und damit weder die still tötende 2-GB-Wand noch das
+ * Auslagern des Klartexts in Dateien durch den Browser (**S16**).
+ *
+ * {@link streamingAvailable} sagt, ob hier überhaupt eine Leitung da ist; ohne
+ * sie gibt der Aufrufer keine Adresse aus, die niemand beantwortet (**S7**).
  */
 
 import {
@@ -42,6 +47,7 @@ import {
   STREAM_RANGE_MESSAGE,
   type StreamAnswer,
 } from '@/app/lib/space-download-stream-protocol';
+import { isTauri } from '@/app/lib/tauri-bridge';
 
 export { STREAM_URL_PREFIX, STREAM_RANGE_MESSAGE };
 
@@ -155,15 +161,70 @@ const streams = new Map<string, LiveStream>();
 let messageWired = false;
 
 /**
+ * Beantwortet die Hülle selbst? In der eingebetteten Hülle gibt es keinen
+ * Service Worker, dafür das eigene Protokoll aus `regal_stream.rs`.
+ */
+export function nativeStreamingAvailable(): boolean {
+  return isTauri();
+}
+
+/**
  * Gibt es hier einen Service Worker, der die Adresse beantworten würde? Geprüft
  * wird der CONTROLLER, nicht bloß die Registrierung: eine Seite, die noch nicht
  * unter seiner Führung läuft (erster Aufruf nach dem Einrichten), bekäme sonst
  * eine Adresse, auf die niemand antwortet.
  */
-export function streamingAvailable(): boolean {
+export function serviceWorkerStreamingAvailable(): boolean {
   if (typeof navigator === 'undefined') return false;
   const sw = navigator.serviceWorker;
   return !!sw && !!sw.controller;
+}
+
+/** Ist hier IRGENDEINE Leitung da, die eine Strom-Adresse beantwortet? */
+export function streamingAvailable(): boolean {
+  return nativeStreamingAvailable() || serviceWorkerStreamingAvailable();
+}
+
+/**
+ * Bis hierher geht eine Anfrage OHNE Bereich als Ganzes heraus (Bild, kurzer
+ * Text). Darüber wird auch sie als Ausschnitt beantwortet — sonst läge die
+ * Datei wieder am Stück im Speicher, und genau das soll fallen. Ein Abspieler
+ * fragt ohnehin immer mit Bereich.
+ */
+export const NATIVE_FULL_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
+ * Die Antwort für den NATIVEN Weg. Unterschied zum Service Worker: dort wird
+ * der Rumpf nachgezogen (`pull`), hier geht eine Antwort als GANZES heraus —
+ * der Responder der Hülle kann keinen Strom. Darum nennt der Kopf hier genau
+ * das, was auch drin ist: `Content-Range` endet am gelieferten Häppchen, und
+ * der Abspieler fragt das nächste nach. Das ist erlaubt und üblich; ein Kopf,
+ * der mehr verspricht als der Rumpf hält, wäre der Fehler.
+ */
+export async function answerNativeAsk(
+  live: LiveStream,
+  rangeHeader: string | null,
+): Promise<
+  | { ok: true; status: 200 | 206; mimeType: string; rangeStart: number; rangeEnd: number; sizeBytes: number; bytes: Uint8Array }
+  | { ok: false; status: number }
+> {
+  const { sizeBytes, mimeType } = live.source;
+  const parsed = parseRangeHeader(rangeHeader, sizeBytes);
+  if (parsed === 'unsatisfiable') return { ok: false, status: 416 };
+  const wantsWhole = !parsed && sizeBytes <= NATIVE_FULL_MAX_BYTES;
+  const start = parsed ? parsed.start : 0;
+  const wantedEnd = parsed ? parsed.end : Math.max(0, sizeBytes - 1);
+  const end = wantsWhole ? wantedEnd : Math.min(wantedEnd, start + MAX_RANGE_SPAN_BYTES - 1);
+  const bytes = sizeBytes > 0 ? await bytesForRange(live, start, end) : new Uint8Array(0);
+  return {
+    ok: true,
+    status: wantsWhole ? 200 : 206,
+    mimeType,
+    rangeStart: start,
+    rangeEnd: end,
+    sizeBytes,
+    bytes,
+  };
 }
 
 function randomToken(): string {
@@ -286,26 +347,125 @@ function wireMessageListener(): void {
   });
 }
 
+// ── Die native Leitung (Hülle, 1215p) ───────────────────────────────────────
+
+/** Blockweise, damit auch ein 8-MiB-Häppchen nicht den Aufruf-Stapel sprengt. */
+function bytesToBase64(bytes: Uint8Array): string {
+  let bin = '';
+  const BLOCK = 8192;
+  for (let i = 0; i < bytes.length; i += BLOCK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + BLOCK));
+  }
+  return btoa(bin);
+}
+
+let nativeWired: Promise<boolean> | null = null;
+
 /**
- * Eine Strom-Adresse ausgeben. `null`, wenn es hier keinen Service Worker gibt —
+ * Einmal auf die Fragen der Hülle hören. Sie kommen als Ereignis `regal-ask`
+ * herein; beantwortet wird über den Befehl `regal_answer`. Die Hülle hält dabei
+ * die Anfrage offen — sie kennt weder Schlüssel noch Stücke.
+ */
+function wireNativeListener(): Promise<boolean> {
+  if (nativeWired) return nativeWired;
+  nativeWired = (async () => {
+    try {
+      const [{ listen }, { invoke }] = await Promise.all([
+        import('@tauri-apps/api/event'),
+        import('@tauri-apps/api/core'),
+      ]);
+      await listen<{ id: number; token: string; range?: string | null }>('regal-ask', (event) => {
+        void (async () => {
+          const { id, token, range } = event.payload ?? { id: 0, token: '' };
+          const live = token ? streams.get(token) : undefined;
+          if (!live) {
+            await invoke('regal_answer', {
+              id, ok: false, status: 404, mimeType: '',
+              rangeStart: 0, rangeEnd: 0, sizeBytes: 0, dataB64: '',
+            }).catch(() => {});
+            return;
+          }
+          try {
+            const answer = await answerNativeAsk(live, range ?? null);
+            if (!answer.ok) {
+              await invoke('regal_answer', {
+                id, ok: false, status: answer.status, mimeType: '',
+                rangeStart: 0, rangeEnd: 0, sizeBytes: 0, dataB64: '',
+              });
+              return;
+            }
+            await invoke('regal_answer', {
+              id,
+              ok: true,
+              status: answer.status,
+              mimeType: answer.mimeType,
+              rangeStart: answer.rangeStart,
+              rangeEnd: answer.rangeEnd,
+              sizeBytes: answer.sizeBytes,
+              dataB64: bytesToBase64(answer.bytes),
+            });
+          } catch {
+            await invoke('regal_answer', {
+              id, ok: false, status: 500, mimeType: '',
+              rangeStart: 0, rangeEnd: 0, sizeBytes: 0, dataB64: '',
+            }).catch(() => {});
+          }
+        })();
+      });
+      return true;
+    } catch {
+      // Kein Tauri-Modul erreichbar → keine native Leitung. Der Aufrufer nimmt
+      // dann den fertigen Blob, statt eine tote Adresse auszugeben.
+      nativeWired = null;
+      return false;
+    }
+  })();
+  return nativeWired;
+}
+
+/** Die Adresse für den nativen Weg — plattformrichtig gebaut. */
+async function nativeStreamUrl(token: string): Promise<string | null> {
+  try {
+    const { convertFileSrc } = await import('@tauri-apps/api/core');
+    return convertFileSrc(token, 'regal');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Eine Strom-Adresse ausgeben. `null`, wenn es hier gar keine Leitung gibt —
  * dann nimmt der Aufrufer den fertigen Blob.
  *
- * `release()` nimmt die Adresse zurück: ab dann antwortet der Service Worker mit
- * „gibt es nicht", und der Vorrat ist leer. Mehrfach aufrufbar.
+ * `release()` nimmt die Adresse zurück: ab dann antwortet die Leitung mit „gibt
+ * es nicht", und der Vorrat ist leer. Mehrfach aufrufbar.
  */
-export function openStreamUrl(source: StreamSource): { url: string; release(): void } | null {
-  if (!streamingAvailable()) return null;
-  wireMessageListener();
+export async function openStreamUrl(
+  source: StreamSource,
+): Promise<{ url: string; release(): void } | null> {
   const token = randomToken();
-  streams.set(token, { source, cache: new Map() });
-  return {
-    url: `${STREAM_URL_PREFIX}${token}`,
-    release: () => {
-      const live = streams.get(token);
-      if (live) live.cache.clear();
-      streams.delete(token);
-    },
+  const release = () => {
+    const live = streams.get(token);
+    if (live) live.cache.clear();
+    streams.delete(token);
   };
+
+  // Die Hülle zuerst: dort gibt es keinen Service Worker, und der Blob-Weg ist
+  // genau der, der weg soll.
+  if (nativeStreamingAvailable()) {
+    const wired = await wireNativeListener();
+    const url = wired ? await nativeStreamUrl(token) : null;
+    if (url) {
+      streams.set(token, { source, cache: new Map() });
+      return { url, release };
+    }
+    return null;
+  }
+
+  if (!serviceWorkerStreamingAvailable()) return null;
+  wireMessageListener();
+  streams.set(token, { source, cache: new Map() });
+  return { url: `${STREAM_URL_PREFIX}${token}`, release };
 }
 
 /** Alles fallen lassen (App-Sperre, Abmelden, Profil-Wechsel). */
