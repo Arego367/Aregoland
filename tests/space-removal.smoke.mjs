@@ -329,6 +329,15 @@ function seedSpaces() {
     { space_id: SPACE, space_name: "Haus a", gruender_id: "g", sent_at: "x" },
     { space_id: OTHER_SPACE, space_name: "Haus b", gruender_id: "g", sent_at: "x" },
   ]));
+  // Die zurueckgehaltene Beitritts-Zusage (Card 6.7) — sie traegt Haus-Name,
+  // Beschreibung, Gruender-Name und den versiegelten Blob, also INHALT.
+  store.set("aregoland_held_join_responses", JSON.stringify([
+    { space_id: SPACE, held_at: 1, msg: { type: "join_response", space_name: "Klasse 7b", gruender_name: "Gruender-Geheim", sealed: "enc:pw1:blob" } },
+    { space_id: OTHER_SPACE, held_at: 2, msg: { type: "join_response", space_name: "Haus b" } },
+  ]));
+  // Die offene Bitte eines Kindes an seine Verwalter — reine Kennungs-Liste,
+  // aber sie treibt das „warte auf deinen Verwalter" in der Haus-Suche.
+  store.set("aregoland_child_space_join_wish", JSON.stringify([SPACE, OTHER_SPACE]));
   // 1197t: Buchungs-ANFRAGEN tragen keine Haus-ID, nur `templateId` — nur über
   // die Vorlage auffindbar. Der Test steht und fällt mit der Reihenfolge.
   store.set("aregoland_booking_requests", JSON.stringify([
@@ -442,6 +451,16 @@ seedSpaces();
     const joins = JSON.parse(store.get("aregoland_pending_join_requests") ?? "[]");
     ok(joins.every(x => x.space_id !== SPACE) && joins.some(x => x.space_id === OTHER_SPACE),
       "offene Beitritts-Anfrage: dieses Haus weg, das andere steht");
+
+    const held = JSON.parse(store.get("aregoland_held_join_responses") ?? "[]");
+    ok(held.every(x => x.space_id !== SPACE) && held.some(x => x.space_id === OTHER_SPACE),
+      "zurueckgehaltene Zusage: dieses Haus weg, das andere steht");
+    ok(!(store.get("aregoland_held_join_responses") ?? "").includes("Gruender-Geheim"),
+      "… und der Gruender-Name aus dem Blob liegt nicht mehr auf dem Geraet");
+
+    const wishes = JSON.parse(store.get("aregoland_child_space_join_wish") ?? "[]");
+    ok(!wishes.includes(SPACE) && wishes.includes(OTHER_SPACE),
+      "Beitritts-Bitte ans Verwalter-Geraet: dieses Haus weg, das andere steht");
 
     // Die Reihenfolge-Falle: die Anfrage hängt NUR über `templateId` am Haus.
     const reqs = JSON.parse(store.get("aregoland_booking_requests") ?? "[]");

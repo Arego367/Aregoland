@@ -43,6 +43,7 @@ import { replaceCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { deleteMlsGroupRecord, listMlsGroupRecords } from "@/app/lib/mls/group-store";
 import { forgetFolderKeysForSpace } from "@/app/lib/space-cloud-folder-key-cache";
 import { dropVaultEntriesForSpace } from "@/app/lib/space-download-vault";
+import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { loadSpaces, saveSpaces, type Space } from "@/app/lib/spaces-domain";
 
 /** Merker, damit der Haus-Abgleich ein geräumtes Haus nicht neu anlegt. */
@@ -140,6 +141,15 @@ const RECORD_LISTS_WITH_SPACE_FIELD = [
   "aregoland_absence_statuses",
   "aregoland_booking_templates",
   "aregoland_pending_join_requests",
+  // Die zurückgehaltene Beitritts-Zusage (Card 6.7). Sie trägt Haus-Name,
+  // Beschreibung, Gründer-Name und den versiegelten Blob — also INHALT, und der
+  // geht nach Card 6.98 weg. Ein Grabstein ist sie nicht: nach dem Räumen hält
+  // sie das Haus nicht draußen (das tut `aregoland_deleted_spaces`) und belegt
+  // niemandem etwas. Im Regelfall hat die Zustimmung sie längst herausgenommen;
+  // liegen bleibt sie, wenn die Zustimmung nie greift — beim Wechsel auf FSK 12
+  // (987 verwirft sie dann) oder wenn ein Fremder eine Zusage für ein
+  // gewünschtes Haus eingelegt hat, die nie eingelöst wird.
+  "aregoland_held_join_responses",
 ] as const;
 
 /**
@@ -429,6 +439,16 @@ export async function purgeSpaceData(
   // Datensatz UND Termine — sonst holt der Kalender das Haus beim nächsten
   // Öffnen selbst zurück (1197t).
   forgetSpaceSubscription(spaceId);
+  // Die offene Bitte eines Kindes an seine Verwalter. Sie trägt keinen Inhalt,
+  // nur die Haus-Kennung — aber sie treibt eine Anzeige: die Haus-Suche setzt
+  // auf jedes Haus mit offener Bitte „warte auf deinen Verwalter"
+  // (`SpacesScreen`, `joinWishes`). Bleibt sie nach dem Räumen liegen, findet
+  // ein Kind sein geschlossenes oder verlorenes Haus in der Suche wieder und
+  // liest dort, dass es auf jemanden wartet, der längst nichts mehr entscheidet.
+  // Über die eigene Funktion, nicht über die Topf-Listen oben: nur sie meldet
+  // die Änderung weiter (`SPACE_JOIN_WISH_EVENT`), sonst stünde die Anzeige bis
+  // zum nächsten Öffnen weiter da.
+  removeSpaceJoinWish(spaceId);
 
   // 6. Der MLS-Zustand liegt in der IndexedDB, nicht im localStorage — ohne ihn
   //    bliebe der Gruppen-Schlüssel des Hauses auf dem Gerät.
