@@ -1,10 +1,16 @@
 /**
  * Faelle des UI-Standard-Pruefers — Bereich MEIN KONTO (Modul-Deckblatt 914).
  *
- * Gemessen werden die ECHTEN Dialoge, Blaetter und Menues des Moduls, je mit
- * einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere Listen messen
- * nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts` — hier steht
- * nur, was DIESEN Bereich betrifft. Ablauf und Regeln: `ui-standard-audit.suite.ts`.
+ * Zwei Sorten in EINER Datei (Doku 0.1.8):
+ *   - `modus: 'ansicht'` — der Schirm bzw. die Liste selbst, ueber den
+ *     Einhaeng-Punkt gemessen.
+ *   - `modus: 'portal'` (Standard) — die ECHTEN Dialoge, Blaetter und Menues,
+ *     ueber `open` aufgeklappt.
+ *
+ * Beides je mit einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere
+ * Listen messen nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts`
+ * — hier steht nur, was DIESEN Bereich betrifft. Ablauf und Regeln:
+ * `ui-standard-audit.suite.ts`.
  */
 import React from 'react';
 import i18n from '@/i18n/i18n';
@@ -16,10 +22,146 @@ import { StartScreenSettingsSections } from '@/app/components/settings/StartScre
 import DeviceConfirmBanner from '@/app/components/settings/DeviceConfirmBanner';
 import FamilyTab from '@/app/components/settings/FamilyTab';
 import ProfileScreen from '@/app/components/ProfileScreen';
+import SettingsScreen from '@/app/components/SettingsScreen';
 
 import { makeCaseApi, NAV, NOOP, type AuditCases } from './ui-standard-audit.base';
 
+/**
+ * Der Einstellungs-Schirm mit allen Rueckrufen, die er verlangt.
+ *
+ * Die Untermenues sind INNERER Zustand des Schirms (`activeSubmenu`) — es gibt
+ * keine Eigenschaft, die eines davon aufschlaegt. Ein Ansichts-Fall kommt darum
+ * ueber `open` dorthin: derselbe Weg, den der Nutzer geht.
+ */
+function einstellungen(): React.ReactElement {
+  return React.createElement(SettingsScreen, {
+    ...NAV,
+    onResetAccount: NOOP,
+    onExitFskDeepLink: NOOP,
+    onOpenDevices: NOOP,
+    notificationDeepLink: null,
+    onNotificationDeepLinkConsumed: NOOP,
+  } as never);
+}
+
 export const CASES: AuditCases = {
+  // ── Ansichten ─────────────────────────────────────────────────────────────
+  /**
+   * Das Hauptmenue: Profil-Chip, vier Gruppen Listen-Zeilen, die Modul-Kacheln.
+   * Bis 1172 stand davon nichts in einer Messung — der Bereich kannte nur seine
+   * acht Portal-Faelle.
+   */
+  'konto/uebersicht': {
+    deck: '914',
+    modus: 'ansicht',
+    render: einstellungen,
+  },
+  /**
+   * Dieselbe Liste mit offener Suche: das Suchfeld im Kopf-Bereich und die
+   * gefilterte Liste darunter. Eigener Fall, weil beides nur in diesem Zustand
+   * dasteht — das Feld gibt es sonst nicht, und die Liste sieht anders aus.
+   */
+  'konto/suche': {
+    deck: '914',
+    modus: 'ansicht',
+    // Die Kopf-Aktion sitzt IM Konto-Menue (0.1.1) — der Kopf traegt selbst
+    // keine seiten-eigenen Knoepfe. Der Weg ist darum Menue, dann Eintrag.
+    open: [
+      '[aria-label="Menü"]',
+      '[role="menuitem"]:has-text("Einstellungen durchsuchen")',
+      { fill: 'input[type="search"]', text: 'e' },
+    ],
+    render: einstellungen,
+  },
+  /**
+   * Die Untermenues, je einzeln. Jedes ist ein eigener Schirm mit eigenem Kopf
+   * und eigener Karten-Liste — zusammen der groesste Teil der Oberflaeche des
+   * Moduls.
+   */
+  'konto/app-einstellungen': {
+    deck: '914',
+    modus: 'ansicht',
+    // Ueber den sichtbaren Text, nicht ueber `aria-label`: eine Listen-Zeile
+    // traegt nur dann eines, wenn der Aufrufer es ausdruecklich setzt (heute
+    // allein „Sicherheit"). Sonst IST die Aufschrift der Name.
+    open: ['button:has-text("App Einstellungen")'],
+    render: einstellungen,
+  },
+  'konto/erscheinungsbild': {
+    deck: '914',
+    modus: 'ansicht',
+    open: ['button:has-text("Erscheinungsbild")'],
+    render: einstellungen,
+  },
+  'konto/benachrichtigungen': {
+    deck: '914',
+    modus: 'ansicht',
+    open: ['button:has-text("Benachrichtigungen")'],
+    render: einstellungen,
+  },
+  'konto/sicherheit': {
+    deck: '914',
+    modus: 'ansicht',
+    open: ['[aria-label="Sicherheit"]'],
+    render: einstellungen,
+  },
+  'konto/fsk': {
+    deck: '914',
+    modus: 'ansicht',
+    open: ['button:has-text("FSK Verifizierung")'],
+    render: einstellungen,
+  },
+  /**
+   * Die Modul-Einstellungen liegen alle hinter demselben Untermenue und
+   * unterscheiden sich nur im Inhalt. Menschen steht hier fuer die Form.
+   */
+  'konto/modul-einstellungen': {
+    deck: '914',
+    modus: 'ansicht',
+    open: ['button:has-text("Menschen")'],
+    render: einstellungen,
+  },
+  /**
+   * Die Profil-Liste als ganzer Schirm — im Portal-Fall `konto/profil-anlegen`
+   * wird nur ihr Dialog gemessen, die Liste dahinter nie.
+   */
+  'konto/profile': {
+    deck: '914',
+    modus: 'ansicht',
+    render: () =>
+      React.createElement(ProfilesTab, {
+        onBack: NOOP,
+        onNavigateFsk: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+        onOpenSearch: NOOP,
+      } as never),
+  },
+  /**
+   * Der Familien-Schirm mit den verknuepften Kindern — der Grund-Bestand bringt
+   * zwei mit.
+   */
+  'konto/familie': {
+    deck: '914',
+    modus: 'ansicht',
+    render: () =>
+      React.createElement(FamilyTab, {
+        // `t` ist PFLICHT: der Schirm ruft es beim Aufbau und bricht ohne ab —
+        // er rendert dann gar nichts, und der Fall faellt als „ging nicht auf"
+        // heraus statt als Fehler in seinem Inhalt.
+        t: i18n.t.bind(i18n),
+        onBack: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+        onOpenSearch: NOOP,
+      } as never),
+  },
+
+  // ── Portal-Ebenen ─────────────────────────────────────────────────────────
   'konto/erscheinungsbild-speichern': {
     deck: '914',
     open: ['button:has-text("Jetzige Einstellung speichern")'],
