@@ -1,0 +1,14 @@
+[Unit]
+# Bau-Cache-Aufräumen auf dem Bau-Server (Aufgabe 1217): Fälliges in die
+# Mülltonne, Abgelaufenes leeren. Nichts wird hart gelöscht — siehe
+# build-cache-prune.sh. Läuft nur, wenn gerade kein Bau den Lock hält.
+Description=Aregoland Bau-Cache aufräumen
+Documentation=file:/root/Aregoland/desktop/build-cache-prune.sh
+
+[Service]
+Type=oneshot
+# Aus dem Checkout, damit die Repo-Datei die einzige Wahrheit bleibt und eine
+# Änderung mit dem nächsten Deploy von selbst greift.
+ExecStart=/bin/bash /root/Aregoland/desktop/build-cache-prune.sh lauf
+Nice=10
+IOSchedulingClass=idle

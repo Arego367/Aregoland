@@ -133,6 +133,53 @@ von selbst. Scheitert der Auto-Build, legt der Workflow ein Forgejo-Issue an (wi
 zur Developer-Aufgabe) — kein stilles Scheitern. Der installierte Selbst-Updater
 zieht das neue Release beim nächsten Start.
 
+## Bau-Caches auf dem Bau-Server aufräumen (Aufgabe 1217)
+
+Auf dem Bau-Server liegt **alles auf einem Datenträger** (`/dev/sdb`, 99 GB) —
+per bind-mount (`/etc/fstab`): `/root/Aregoland`, `/root/.rustup`, `/root/.cargo`,
+`/root/.gradle`, `/root/.cache/cargo-xwin`, `/opt/android-sdk`. Seit Aufgabe 1212
+liegen dort **auch die Forgejo-Sicherungen** (rund 5,6 GB je Abzug). Die
+Bau-Caches wuchsen bis dahin unbegrenzt; im August 2026 waren es 62 GB bei noch
+19 GB frei. Läuft der Datenträger voll, scheitert der nächtliche Abzug — still.
+
+`desktop/build-cache-prune.sh` hält das auf Stand. Es räumt **nichts hart weg**
+(P6): Fälliges wandert in eine Mülltonne (`<Wurzel>/.muelltonne/<datum>/`) und
+liegt dort 7 Tage; geleert wird am *Anfang* jedes Laufs, damit der Platz sofort
+frei wird. Die Tonne liegt bewusst innerhalb der jeweiligen Wurzel — nur so
+bleibt `mv` auf demselben Dateisystem; ein Wurf über eine Grenze wäre ein
+Kopiervorgang und würde Platz fressen statt freigeben (das Skript prüft es und
+lässt im Zweifel liegen).
+
+```
+build-cache-prune.sh stand       # nur zeigen, was fällig wäre — fasst nichts an
+build-cache-prune.sh lauf        # Tonne leeren, dann Fälliges hineinwerfen
+build-cache-prune.sh leeren      # nur die Tonne leeren
+build-cache-prune.sh einrichten  # täglichen systemd-Timer einrichten (05:20)
+```
+
+**Die geltende Regel — was fliegt, was bleibt:**
+
+| Was | Regel | Warum |
+| --- | --- | --- |
+| `target/**/debug` | ab 7 Tagen unberührt | Kein Lauf baut je das Debug-Profil — `release.sh` und `android-release.sh` rufen nur `cargo tauri build` (Release). Ein Debug-Baum entsteht nur beim Bauen von Hand; die 7 Tage schützen eine laufende Sitzung. |
+| `target/<tripel>`, `target/release` | ab 45 Tagen unberührt | Das sind die echten Bau-Caches: wird das Ziel gebaut, ist der Ordner frisch. 45 Tage sind reichlich Abstand zur Kadenz (Android/Linux mehrmals im Monat, Windows seltener). Kommt ein Ziel zurück, kostet es einen Voll-Bau, keine Korrektheit. |
+| `$RUSTUP_HOME/toolchains/*` ≠ Pflock | sofort | **S8**, nicht Platz: ausgeliefert wird mit der Fassung aus `rust-toolchain.toml`/`toolchain.lock`. Eine zusätzlich herumliegende `stable` ist genau das „was gerade auf dem Rechner liegt", vor dem der Pflock schützt. Die festgenagelte Fassung fasst das Skript nie an; fehlte sie, holt rustup sie selbst — wieder dieselbe. Liest es den Pflock nicht eindeutig aus beiden Dateien, rührt es hier gar nichts an. |
+| `android-sdk/system-images`, `android-sdk/emulator` | ab 14 Tagen unbenutzt | Der Emulator ist **Diagnose-Werkzeug, kein Bau-Bestandteil**: kein Workflow und kein Skript ruft ihn auf, er steht in keiner `toolchain.lock`, nichts davon landet je in einer ausgelieferten Datei. Ein Abbild wiegt rund 4 GB. Wer länger daran misst, legt `.behalten` in den Ordner. |
+| NDK, Build-Tools, Plattformen | **bleiben** | In `toolchain.lock` verankert — S8. |
+| `gradle`, `cargo`, `cargo-xwin` | **bleiben** | Zusammen unter 6 GB und jedes Stück teuer nachzuladen (cargo-xwin trägt das Windows-SDK). |
+
+**Der Bau-Lock.** Das Skript nimmt denselben Lock wie deploy/desktop/android
+(`/root/.aregoland-build.lock`), und zwar **ohne zu warten**: läuft ein Bau,
+steigt es sofort und ohne Fehler aus — der nächste Lauf holt es nach. Ein
+Ordner, der einem laufenden Bau unter den Füßen weggezogen wird, gäbe sonst
+einen Fehlschlag, den niemand zuordnen kann. Wer von Hand aufräumt und den
+laufenden Bau abwarten will, setzt `AREGOLAND_CACHE_LOCK_WARTEN=<sekunden>`.
+
+Alle Grenzen sind über Umgebungsvariablen verstellbar
+(`AREGOLAND_CACHE_DEBUG_TAGE`, `…_TRIPEL_TAGE`, `…_EMU_TAGE`,
+`…_TONNE_TAGE`). Skript **und** Timer-Einheit liegen im Repo — server-lokale
+Infrastruktur ohne Repo-Kopie verschwindet unbemerkt (Lehre aus Support #101).
+
 ## Cross-Device-Pfad
 
 In 1227a deckt der Adapter nur den Single-Device-Pfad ab: die Tauri-App selbst greift auf ihren

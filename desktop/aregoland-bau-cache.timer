@@ -1,0 +1,16 @@
+[Unit]
+Description=Aregoland Bau-Cache — täglicher Lauf
+
+[Timer]
+# Täglich mit Streuung. Persistent: ein Lauf, der wegen Neustart ausfiel, wird
+# nachgeholt — sonst wüchse der Cache unbemerkt weiter, und genau so kam es zu
+# den 62 GB aus Aufgabe 1217.
+#
+# Bewusst NICHT um 03:00: dann läuft der Forgejo-Abzug auf demselben
+# Datenträger. Zwei Schreiblasten gleichzeitig auf /dev/sdb bringen nichts.
+OnCalendar=*-*-* 05:20:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
