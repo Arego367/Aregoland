@@ -85,6 +85,7 @@ import {
   type ChildNotifSettings,
 } from "@/app/lib/guardian-settings";
 import { QUIET_HOURS_DEFAULTS, type QuietHoursSettings } from "@/app/lib/quiet-hours";
+import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import QuietHoursEditor from "./QuietHoursEditor";
 import TextField from "../TextField";
 import Badge from "../Badge";
@@ -177,18 +178,74 @@ function auditEntryLabel(t: TranslateFn, kategorie: string, aktion: string): str
   switch (kategorie) {
     case "contact_approval": return t("settings.childAuditKindContact");
     case "calendar_sub_approval": return t("settings.childAuditKindCalendarSub");
+    case "space_join_approval": return t("settings.childAuditKindSpaceJoin");
     case "language": return t("settings.childAuditKindLanguage");
     case "start_screen": return t("settings.childAuditKindStartScreen");
     case "notifications": return t("settings.childAuditKindNotifications");
+    case "quiet_hours": return t("settings.childAuditKindQuietHours");
+    case "room_likes": return t("settings.childAuditKindRoomLikes");
+    case "allow_links": return t("settings.childAuditKindAllowLinks");
+    case "space_search": return t("settings.childAuditKindSpaceSearch");
+    case "fsk": return t("settings.childAuditKindFsk");
     case "world": return t("settings.childAuditKindWorld");
     case "visibility": return t("settings.childAuditKindVisibility");
     case "guardian_access":
       return aktion === "deactivated"
         ? t("settings.childAuditKindGuardianAccessOff")
         : t("settings.childAuditKindGuardianAccessOn");
+    // Der Verwalter hat den Konto-Anker des Kindes geholt (/child-settings/account-anchor).
+    // Er heißt in der App durchgängig „Konto-Anker" (settings.fskAnchorTitle);
+    // beim ersten Abruf wird er angelegt, danach nur noch gelesen. Beide Aktionen
+    // stehen einzeln da, weil „angelegt" ein einmaliger Vorgang ist.
+    case "konto":
+      if (aktion === "account_anchor_created") return t("settings.childAuditKindAnchorCreated");
+      if (aktion === "account_anchor_read") return t("settings.childAuditKindAnchorRead");
+      return kategorie;
+    // Das Kind hat ab FSK 12 einen Verwalter selbst entfernt
+    // (/child-settings/remove-guardian). Heute schreibt nur diese eine Aktion in die
+    // Kategorie; ein anderer Vorgang bekäme mit dieser Beschriftung eine
+    // falsche Aussage und bleibt darum beim Rohwert, bis er hier benannt wird.
+    case "guardian_link":
+      if (aktion === "removed_by_child") return t("settings.childAuditKindGuardianRemoved");
+      return kategorie;
     case "export": return t("settings.childAuditKindExport");
     default: return kategorie;
   }
+}
+
+// Änderungsverlauf-Handelnder (1180): WER die Zeile ausgelöst hat. Der Server
+// gibt vom Verlauf nur `guardian_id` zurück — und die Zeilen, die das KIND
+// selbst schreibt (`removed_by_child`: das Kind entfernt ab FSK 12 einen
+// Verwalter), tragen dort die eigene Kennung des Kindes. Ohne diese
+// Unterscheidung stand darunter „von einem anderen Verwalter": eine Handlung,
+// zugeschrieben an einen Menschen, der sie nicht getan hat.
+//
+// Erkannt wird der Fall an der Aktion ODER daran, dass der Handelnde ein Gerät
+// des Kind-Kontos ist. Beides zusammen, weil beides für sich lücken kann: die
+// Geräte-Liste des Verwalters kann ein frisch angehängtes Kind-Gerät noch
+// nicht kennen, und eine künftige Selbst-Aktion hieße nicht `removed_by_child`.
+//
+// „von dir" meint den MENSCHEN, nicht das Gerät: wer das Kind von seinem Handy
+// aus freigibt und den Verlauf am Rechner liest, hat es trotzdem selbst getan.
+// Der blanke Vergleich mit der eigenen Geräte-Kennung schrieb ihm dort „von
+// einem anderen Verwalter" — dieselbe falsche Zuschreibung, nur eine Person
+// weiter. `loadOwnLinkedDeviceIds()` ist dabei best-effort (ein frisch
+// gekoppeltes eigenes Gerät steht erst nach dem ersten Kanal-Kontakt drin);
+// fehlt es, bleibt es beim alten Text, es wird also nie schlechter.
+function auditEntryActor(
+  t: TranslateFn,
+  entry: { guardian_id: string; aktion: string },
+  childDeviceIds: string[],
+  childName: string,
+  myDeviceId: string | undefined,
+): string {
+  if (entry.aktion === "removed_by_child" || childDeviceIds.includes(entry.guardian_id)) {
+    return t("settings.childAuditBy", { who: t("settings.childAuditByChild", { name: childName }) });
+  }
+  const ichSelbst = entry.guardian_id === myDeviceId || loadOwnLinkedDeviceIds().includes(entry.guardian_id);
+  return t("settings.childAuditBy", {
+    who: t(ichSelbst ? "settings.childAuditByYou" : "settings.childAuditByOther"),
+  });
 }
 
 // 417o/503c: /child-unlink-Fehlercode → ehrliche, konkrete deutsche Meldung.
@@ -2040,7 +2097,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         {auditDetailMap.get(entry.id) && (
                           <p className="text-xs text-fg">{auditDetailMap.get(entry.id)}</p>
                         )}
-                        <p className="text-[10px] text-fg-muted mt-0.5">{t('settings.childAuditBy', { who: t(entry.guardian_id === identity?.deviceId ? 'settings.childAuditByYou' : 'settings.childAuditByOther') })}</p>
+                        <p className="text-[10px] text-fg-muted mt-0.5">{auditEntryActor(t, entry, groupDevices.map(d => d.child_id), childDisplayName, identity?.deviceId)}</p>
                       </div>
                     ))}
                   </div>
