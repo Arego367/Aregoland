@@ -1660,18 +1660,30 @@ function recordElectedMainDevice(devices: LinkedDevice[]): void {
   const self = loadIdentity()?.deviceId;
   const own = self ? devices.find(d => d.deviceId === self) : undefined;
   if (!self || !own) return;
-  let elected = electMainDeviceId(devices);
-  if (elected === null) {
-    // 1171: Der Server liefert nur noch den EIGENEN Cluster — für ein
-    // abgespaltenes Profil ist das genau seine eine Zeile, und `electMainDeviceId`
-    // überspringt abgespaltene Geräte, findet also keinen Kandidaten. Dann ist das
-    // Profil selbst sein Hauptgerät (es hat kein anderes). Vorher kam der rohe
-    // Server-Stand herein und die Wahl fiel auf ein Gerät des HAUPT-Kontos —
-    // quer über die Trennungsgrenze, und dorthin wanderten dann die
-    // Hauptgerät-Rollen (Sender-Keys, Wolke-Default).
-    if (!own.isSeparated) return;
-    elected = self;
-  }
+  // 1174d: Die Cluster-Frage steht VOR der Wahl, nicht nur in ihrem
+  // Leerlauf-Zweig. `electMainDeviceId` bleibt rein und cluster-blind — alle
+  // Geräte desselben Clusters bekommen dieselbe Antwort, und genau das trägt
+  // die Sender-Key-Einigkeit; WELCHE Liste sie zu sehen bekommt, entscheidet
+  // der Aufrufer. Die Regel ist wörtlich dieselbe wie in
+  // `readOwnClusterDevices` (2.7.17): ein abgespaltenes Profil ist sein eigener
+  // Cluster aus genau einer Zeile, jedes andere Gerät sieht die
+  // nicht-abgespaltenen.
+  //
+  // Vorher lief die Wahl über die ROHE Antwort. Kamen darin die eigene
+  // abgespaltene Zeile UND Zeilen des Haupt-Kontos, ließ der Riegel oben sie
+  // durch (die eigene Zeile stand ja drin), `electMainDeviceId` übersprang die
+  // eigene Zeile als `isSeparated` und wählte quer über die Trennungsgrenze —
+  // der Befund dieses Deckblatts durch die dritte Tür. Über unseren Server ist
+  // das nicht auslösbar (1171 schneidet schon am Aufrufer zu), aber die Wahl
+  // darf nicht davon abhängen, dass der Server sich richtig verhält (S12).
+  const elected = own.isSeparated
+    // Ein abgespaltenes Profil hat keinen anderen Kandidaten als sich selbst —
+    // es ist sein eigenes Hauptgerät (2.7.8).
+    ? self
+    : electMainDeviceId(devices.filter(d => !d.isSeparated));
+  // Kein Personen-Gerät im eigenen Cluster (nur Speicher-Geräte) → nichts zu
+  // wählen, der gecachte Wert bleibt stehen.
+  if (elected === null) return;
   let prev: string | null = null;
   try { prev = localStorage.getItem(ELECTED_MAIN_DEVICE_KEY); } catch { /* ignore */ }
   if (prev === elected) return;

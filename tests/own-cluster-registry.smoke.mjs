@@ -145,6 +145,34 @@ await identity.listLinkedDevices();
 ok(store.get(ELECTED) === SELF || store.get(ELECTED) === SIBLING,
   "normaler Cluster wählt weiterhin aus seinen eigenen Geräten");
 
+// Die GEMISCHTE Antwort (1174d): eigene abgespaltene Zeile UND Zeilen des
+// Haupt-Kontos. Der `missing`-Riegel aus 3c lässt sie durch — die eigene Zeile
+// steht ja drin. Läuft die Wahl danach über die ROHE Liste, überspringt
+// `electMainDeviceId` die eigene Zeile als `isSeparated` und wählt quer über die
+// Trennungsgrenze. Darum stellt der Aufrufer die Cluster-Frage VOR der Wahl,
+// wörtlich wie `readOwnClusterDevices`.
+store.set(ELECTED, SELF);
+answer = [row(SELF, { is_separated: true }), row(SIBLING), row(FOREIGN)];
+await identity.listLinkedDevices();
+ok(store.get(ELECTED) === SELF,
+  "abgespalten: fremde Zeilen in derselben Antwort ändern die Wahl nicht");
+
+store.set(ELECTED, SIBLING); // Alt-Stand aus der Zeit vor dem Zuschnitt
+answer = [row(SELF, { is_separated: true }), row(SIBLING)];
+await identity.listLinkedDevices();
+ok(store.get(ELECTED) === SELF,
+  "abgespalten: gemischte Antwort heilt einen alten fremden Wahl-Eintrag");
+
+// Gegenrichtung: ein NORMALES Gerät nimmt eine abgespaltene Zeile nicht als
+// Kandidat, auch wenn sie die älteste ist.
+store.delete(ELECTED);
+answer = [
+  row(SELF, { created_at: "2026-06-01T00:00:00.000Z" }),
+  row(SIBLING, { is_separated: true, created_at: "2025-01-01T00:00:00.000Z" }),
+];
+await identity.listLinkedDevices();
+ok(store.get(ELECTED) === SELF, "normal: abgespaltene Zeile ist kein Kandidat");
+
 // ── 3c. Wahl-Cache bei einer Antwort ohne den eigenen Eintrag (1174a) ───────
 // Dieselbe Regel wie für die anderen Leser (2.7.14): eine Antwort, in der das
 // eigene Gerät fehlt, ist keine Wahrheit über die eigenen Geschwister — also
