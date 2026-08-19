@@ -38,6 +38,7 @@ import Toggle, { ToggleTrack } from "@/app/components/Toggle";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import type { CalendarEvent, RecurrenceFreq, CalendarLayer, EventInvitee, InviteStatus, TimeBlock, TimeBlockType, BlockTypeDef, TimeBlockBuffer, TimeBlockReminder, TimeBlockException, CalendarLabel, CalendarEventDefaults, DoNotDisturbSettings, DndNotificationMode, Tab, Contact, CalendarBirthday, BirthdayReminder, BirthdayReminderPreset, EventReminder, EventReminderPreset } from "@/app/types";
 import { DragArea, SortableList, moveItem, useDraggable, useDropTarget, useSortableItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
+import { SwipeArea } from "@/app/components/ui/Swipe";
 import { expandRecurrence, buildRRule, parseRRule, rruleLabel, truncateRRuleBefore, type RecurrenceScope } from "@/app/lib/rrule";
 import {
   toDateStr,
@@ -2638,9 +2639,20 @@ export default function CalendarScreen({
     }
   };
 
+  /**
+   * Einen Schritt in der Zeit weiter — die EINE Stelle dafür. Sowohl die
+   * Vor/Zurück-Pfeile im Kopf als auch der Wisch über die Fläche (5.68) rufen
+   * hier hinein: zwei Wege auf denselben Code, damit sie nicht auseinander
+   * laufen können. Die Schrittweite gehört der Ansicht — Monat einen Monat,
+   * Tage eine Tage-Seite, Alltag einen Tag.
+   */
   const navigate = (dir: -1 | 1) => {
     const d = new Date(selectedDate);
-    if (view === "month") {
+    if (view === "alltag") {
+      const day = parseDate(alltagDay);
+      day.setDate(day.getDate() + dir);
+      setAlltagDay(toDateStr(day));
+    } else if (view === "month") {
       d.setMonth(d.getMonth() + dir);
       setSelectedDate(d);
     } else {
@@ -2666,6 +2678,14 @@ export default function CalendarScreen({
   // Long-Press-Activation (Touch + Desktop einheitlich) — Klick auf die Pille bleibt
   // erhalten, Drag startet erst nach 250 ms gehaltenem Druck.
   const eventDragActivation = { delay: 250, tolerance: 5 };
+  /**
+   * Läuft gerade ein Termin-Zug? Der Wisch (5.68) fragt das WÄHREND seiner
+   * Geste ab und merkt sich ein Ja: beide Gesten kommen mit demselben Finger
+   * und legen denselben Weg zurück, und der Zug hat Vorrang. Ein Ref, kein
+   * State — die Antwort muss im Ereignis-Handler sofort stimmen, nicht erst
+   * nach dem nächsten Rendern.
+   */
+  const eventDragActiveRef = useRef(false);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [dragHoverSlot, setDragHoverSlot] = useState<{ startMin: number; endMin: number } | null>(null);
   const [pendingDragMove, setPendingDragMove] = useState<{
@@ -2690,6 +2710,7 @@ export default function CalendarScreen({
   };
 
   const handleEventDragStart = useCallback((_e: DragMoveInfo) => {
+    eventDragActiveRef.current = true;
     setDragOverDate(null);
     setDragHoverSlot(null);
   }, []);
@@ -2708,6 +2729,7 @@ export default function CalendarScreen({
   }, []);
 
   const handleEventDragEnd = useCallback((e: DragMoveInfo) => {
+    eventDragActiveRef.current = false;
     const dragData = e.active.data as { eventId?: string; instanceDate?: string } | undefined;
     const overData = e.over?.data as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
     setDragOverDate(null);
@@ -3203,11 +3225,7 @@ export default function CalendarScreen({
               type="button"
               className={NAV_ARROW_CLS}
               aria-label={t('common.previous', { defaultValue: 'Vorheriger' })}
-              onClick={() => {
-                const d = parseDate(alltagDay);
-                d.setDate(d.getDate() - 1);
-                setAlltagDay(toDateStr(d));
-              }}
+              onClick={() => navigate(-1)}
             >
               <ChevronLeft className="rtl-mirror" size={18} aria-hidden="true" />
             </button>
@@ -3225,11 +3243,7 @@ export default function CalendarScreen({
               type="button"
               className={NAV_ARROW_CLS}
               aria-label={t('common.next', { defaultValue: 'Naechster' })}
-              onClick={() => {
-                const d = parseDate(alltagDay);
-                d.setDate(d.getDate() + 1);
-                setAlltagDay(toDateStr(d));
-              }}
+              onClick={() => navigate(1)}
             >
               <ChevronRight className="rtl-mirror" size={18} aria-hidden="true" />
             </button>
@@ -3433,8 +3447,13 @@ export default function CalendarScreen({
         </Button>
       )}
 
-      {/* Content */}
+      {/* Content — die Fläche ist zugleich die Wisch-Fläche (5.68): waagerecht
+          streichen blättert in der Zeit, genau einen Schritt wie die Pfeile im
+          Kopf, und über dieselbe `navigate()`. Die Pfeile bleiben; die Geste ist
+          eine Abkürzung, nie der einzige Weg (R5). Senkrechtes Scrollen bleibt
+          unangetastet — der Baustein setzt kein `touch-action`. */}
       {view === "alltag" ? (
+        <SwipeArea className="flex-1 min-h-0 flex flex-col" onSwipe={navigate}>
         <DayView
           onOpenEvent={openDetail}
           day={alltagDay}
@@ -3452,19 +3471,24 @@ export default function CalendarScreen({
           openListId={pendingOpenListId}
           onOpenListConsumed={() => setPendingOpenListId(null)}
         />
+        </SwipeArea>
       ) : view === "days" ? (
         // 648: px-2 gibt links wie rechts denselben schmalen Rand; das Tage-Raster füllt
         // die Fensterbreite symmetrisch. Die Stunden-Labels liegen als Overlay über der
         // linken Kante (kein reservierter Gutter-Platz), darum sitzen die Spalten links
         // so eng am Rand wie rechts.
-        <div className="flex-1 min-h-0 px-2 pb-4 flex flex-col">
+        <SwipeArea
+          className="flex-1 min-h-0 px-2 pb-4 flex flex-col"
+          onSwipe={navigate}
+          isBlocked={() => eventDragActiveRef.current}
+        >
           {/* 1085 — Zieh-Fläche für Termin-Verschiebung im Zeitraster */}
           <DragArea
             activation={eventDragActivation}
             onDragStart={handleEventDragStart}
             onDragMove={handleEventDragMove}
             onDragEnd={handleEventDragEnd}
-            onDragCancel={() => { setDragOverDate(null); setDragHoverSlot(null); }}
+            onDragCancel={() => { eventDragActiveRef.current = false; setDragOverDate(null); setDragHoverSlot(null); }}
           >
             <DaysView
               anchor={daysAnchor}
@@ -3493,9 +3517,9 @@ export default function CalendarScreen({
               dragHoverSlot={dragHoverSlot}
             />
           </DragArea>
-        </div>
+        </SwipeArea>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
+        <SwipeArea className="flex-1 min-h-0 overflow-y-auto px-4 pb-4" onSwipe={navigate}>
           <MonthView
             date={selectedDate}
             todayStr={todayStr}
@@ -3504,7 +3528,7 @@ export default function CalendarScreen({
             onSelectDate={(d) => switchToDayView(d)}
             onSelectBirthday={(bd) => setBirthdayManager({ defaultOpenId: bd.id })}
           />
-        </div>
+        </SwipeArea>
       )}
 
       {/* Event Form Modal */}
