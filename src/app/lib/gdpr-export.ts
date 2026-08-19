@@ -183,10 +183,50 @@ function sanitizeExport(categories: ExportCategory[]): ExportCategory[] {
   });
 }
 
+/**
+ * Warum eine Kategorie fehlt. Nur Gründe, bei denen wirklich etwas fehlt —
+ * „der Server gibt dazu bewusst nichts heraus" ist keine Lücke, sondern die
+ * richtige Antwort (siehe {@link fetchOwnGuardianAuditData}).
+ */
+export type GdprExportGapReason =
+  /** Das Signieren scheiterte (Fingerabdruck abgebrochen, Schlüssel nicht nutzbar). */
+  | "signature_failed"
+  /** Der Server war nicht erreichbar oder antwortete unlesbar. */
+  | "unreachable"
+  /** Der Server antwortete mit einem Fehler. */
+  | "server_error";
+
+/** Eine Kategorie, die in den Export gehört hätte, aber nicht geholt werden konnte. */
+export interface GdprExportGap {
+  /** Wie die Kategorie in `categories` hieße, wenn sie da wäre. */
+  category: string;
+  reason: GdprExportGapReason;
+  /** HTTP-Status, falls der Server überhaupt geantwortet hat. */
+  status?: number;
+}
+
 export interface GdprExportResult {
   exportDate: string;
   appVersion: string;
   categories: ExportCategory[];
+  /**
+   * Kategorien, die fehlen, obwohl es sie geben müsste. Fehlt das Feld, ist der
+   * Export vollständig. Landet zusätzlich als `fehlende-daten.txt` im Archiv —
+   * ein Export, der etwas verschweigt, ist bei einer Auskunft schlimmer als
+   * einer, der die Lücke benennt.
+   */
+  gaps?: GdprExportGap[];
+}
+
+/**
+ * Ergebnis eines der beiden Server-Teile. Die Unterscheidung ist der Kern:
+ * `data: null, gap: null` heißt „dazu gibt es nichts" (richtig so, z.B. ein
+ * Konto ohne Verwalter-Verlauf), `gap` gesetzt heißt „dazu gibt es etwas, wir
+ * kamen aber nicht heran". Nur der zweite Fall gehört sichtbar ins Archiv.
+ */
+export interface GdprServerPart {
+  data: unknown | null;
+  gap: GdprExportGap | null;
 }
 
 /** Collect all user data into a structured export object */
@@ -203,14 +243,24 @@ export function collectGdprExport(): GdprExportResult {
 /**
  * 535f: Holt die server-seitig zum eigenen Gerät gespeicherten Konto-/Geräte-
  * Daten (DSGVO Art. 15 + 20). Authentifiziert über die eigene Signatur; der
- * Server gibt nur Zeilen heraus, deren device_id == requester ist. Fehlschlag
- * (offline, kein Konto, Server-Fehler) → null, der lokale Export bleibt davon
- * unberührt. Inhalte hält der Server nie — nur Metadaten.
+ * Server gibt nur Zeilen heraus, deren device_id == requester ist. Inhalte hält
+ * der Server nie — nur Metadaten.
+ *
+ * Ein Fehlschlag (offline, Signatur abgebrochen, Server-Fehler) lässt den
+ * lokalen Export unberührt, wird aber als Lücke gemeldet: diese Kategorie gibt
+ * es für JEDES Konto, ein leeres Ergebnis ist hier also nie die richtige
+ * Antwort. Wer sie nicht bekommt, soll das schwarz auf weiß sehen.
  */
-export async function fetchServerAccountData(identity: UserIdentity): Promise<unknown | null> {
+export async function fetchServerAccountData(identity: UserIdentity): Promise<GdprServerPart> {
+  const category = "server_konto";
+  const ts = new Date().toISOString();
+  let sig: string;
   try {
-    const ts = new Date().toISOString();
-    const sig = await signData(getSigningKey(identity), identity.deviceId + "account_export" + ts);
+    sig = await signData(getSigningKey(identity), identity.deviceId + "account_export" + ts);
+  } catch {
+    return { data: null, gap: { category, reason: "signature_failed" } };
+  }
+  try {
     const params = new URLSearchParams({
       requester_id: identity.deviceId,
       signature: sig,
@@ -218,11 +268,11 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<un
       pubkey: JSON.stringify(identity.publicKeyJwk),
     });
     const resp = await fetch(`/account/export/${encodeURIComponent(identity.deviceId)}?${params}`);
-    if (!resp.ok) return null;
+    if (!resp.ok) return { data: null, gap: { category, reason: "server_error", status: resp.status } };
     const data = await resp.json();
-    return data?.export ?? null;
+    return { data: data?.export ?? null, gap: null };
   } catch {
-    return null;
+    return { data: null, gap: { category, reason: "unreachable" } };
   }
 }
 
@@ -235,48 +285,74 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<un
  * Export ihn hier mit: das Kind bekommt über Wolke → „Deine Daten" alles, was
  * der Verwalter vorher hatte, und mehr.
  *
- * Fehlschlag (unter FSK 12, kein Kind-Konto, offline) → null; der übrige Export
- * bleibt davon unberührt.
+ * Der übrige Export bleibt von einem Fehlschlag unberührt. Ob ein Fehlschlag
+ * eine LÜCKE ist, hängt an der Antwort des Servers: 403/404 heißt „diesen
+ * Verlauf gibt es für dich nicht" (kein Konto-Eintrag, oder unter FSK 12 liegt
+ * er beim Verwalter) — dann fehlt nichts. Alles andere (offline, abgebrochene
+ * Signatur, Server-Fehler) heißt „wir kamen nicht heran" und wird gemeldet.
  */
-export async function fetchOwnGuardianAuditData(identity: UserIdentity): Promise<unknown | null> {
+export async function fetchOwnGuardianAuditData(identity: UserIdentity): Promise<GdprServerPart> {
+  const category = "verwalter_verlauf";
+  const ts = new Date().toISOString();
+  let sig: string;
   try {
-    const ts = new Date().toISOString();
-    const sig = await signData(getSigningKey(identity), identity.deviceId + "export" + ts);
+    sig = await signData(getSigningKey(identity), identity.deviceId + "export" + ts);
+  } catch {
+    return { data: null, gap: { category, reason: "signature_failed" } };
+  }
+  try {
     const params = new URLSearchParams({
       requester_id: identity.deviceId,
       signature: sig,
       timestamp: ts,
     });
     const resp = await fetch(`/child-settings/export/${encodeURIComponent(identity.deviceId)}?${params}`);
-    if (!resp.ok) return null;
+    if (!resp.ok) {
+      if (resp.status === 403 || resp.status === 404) return { data: null, gap: null };
+      return { data: null, gap: { category, reason: "server_error", status: resp.status } };
+    }
     const data = await resp.json();
-    return data?.export ?? null;
+    return { data: data?.export ?? null, gap: null };
   } catch {
-    return null;
+    return { data: null, gap: { category, reason: "unreachable" } };
   }
 }
 
 /**
  * Wie collectGdprExport, aber inkl. der server-seitigen Konto-Daten (Art. 15).
- * Ohne Identität (nicht eingeloggt) oder bei nicht erreichbarem Server entfällt
- * die Server-Kategorie — der lokale Export bleibt vollständig erhalten.
+ * Ohne Identität (nicht eingeloggt) entfällt der Server-Teil — der lokale
+ * Export bleibt vollständig erhalten. Was trotz Identität nicht zu holen war,
+ * steht danach in `gaps` und im Archiv in `fehlende-daten.txt`.
  */
 export async function collectGdprExportFull(identity: UserIdentity | null): Promise<GdprExportResult> {
   const base = collectGdprExport();
   if (!identity) return base;
-  const [serverData, guardianData] = await Promise.all([
-    fetchServerAccountData(identity),
-    fetchOwnGuardianAuditData(identity),
-  ]);
-  if (serverData) {
+
+  // NACHEINANDER, nicht per Promise.all (1178): Beide Holer signieren vorher,
+  // und bei einem Passkey-Konto (`keyType: 'webauthn'`) ist jede Signatur ein
+  // `navigator.credentials.get()`. Davon lässt der Browser nur EINE gleichzeitig
+  // zu — die zweite scheitert sofort mit „A request is already pending.".
+  // Parallel geholt fehlte darum bei jedem Fingerabdruck-Konto genau eine der
+  // beiden Kategorien im Export, ohne Fehler und ohne Hinweis (nachgestellt in
+  // tests/gdpr-export-hardware-key.spec.ts). Ein Passkey-Konto fragt damit
+  // zweimal nach dem Finger — einmal je Signatur. Das ist der ehrliche Preis:
+  // vorher war es EIN Dialog, weil der zweite gar nicht erst zustande kam und
+  // seine Kategorie stillschweigend wegfiel.
+  const server = await fetchServerAccountData(identity);
+  const guardian = await fetchOwnGuardianAuditData(identity);
+
+  if (server.data) {
     // Defensives Netz auch über die Server-Daten (der Server hält zwar kein
     // privates Schlüsselmaterial, aber die Export-Garantie gilt überall gleich).
-    base.categories.push({ category: "server_konto", data: stripPrivateJwksDeep(serverData) });
+    base.categories.push({ category: "server_konto", data: stripPrivateJwksDeep(server.data) });
   }
-  if (guardianData) {
+  if (guardian.data) {
     // 987f: Verwalter-Verknüpfungen + Verwalter-Verlauf zum eigenen Konto.
-    base.categories.push({ category: "verwalter_verlauf", data: stripPrivateJwksDeep(guardianData) });
+    base.categories.push({ category: "verwalter_verlauf", data: stripPrivateJwksDeep(guardian.data) });
   }
+
+  const gaps = [server.gap, guardian.gap].filter((g): g is GdprExportGap => g !== null);
+  if (gaps.length) base.gaps = gaps;
   return base;
 }
 
@@ -509,6 +585,72 @@ function renderMissingList(missing: ChatMediaRef[]): string {
   ].join("\n");
 }
 
+/** Wie eine fehlende Kategorie im Klartext heißt. */
+const GAP_CATEGORY_LABEL: Record<string, string> = {
+  server_konto: "Deine Konto-Daten vom Server",
+  verwalter_verlauf: "Der Verwalter-Verlauf zu deinem Konto",
+};
+
+/** Was der Nutzer tun kann, je nachdem woran es lag. */
+function gapReasonText(gap: GdprExportGap): string {
+  switch (gap.reason) {
+    case "signature_failed":
+      return (
+        "Das Bestätigen mit Fingerabdruck, Gesicht oder Geräte-Schlüssel hat nicht " +
+        "geklappt (abgebrochen oder zu lange gewartet). Starte den Export noch " +
+        "einmal und bestätige, wenn dein Gerät danach fragt."
+      );
+    case "unreachable":
+      return (
+        "Der Server war nicht erreichbar. Prüfe deine Verbindung und starte den " +
+        "Export später noch einmal."
+      );
+    case "server_error":
+      return (
+        `Der Server hat mit einem Fehler geantwortet${gap.status ? ` (Code ${gap.status})` : ""}. ` +
+        "Starte den Export später noch einmal. Bleibt es dabei, melde dich über " +
+        "Hilfe & Support."
+      );
+  }
+}
+
+/**
+ * Hinweis fürs Archiv, wenn ein Server-Teil nicht geholt werden konnte (1178).
+ * Gleiche Linie wie `fehlende-medien.txt`: Ein Export, der eine Kategorie still
+ * weglässt, sieht vollständig aus und ist es nicht — bei einer Auskunft ist das
+ * der schlimmere Fehler. Also steht hier schwarz auf weiß, was fehlt und warum.
+ */
+function renderGapList(gaps: GdprExportGap[]): string {
+  const lines: string[] = [];
+  for (const gap of gaps) {
+    // `Object.hasOwn`, nicht der nackte Zugriff: ein Kategorie-Name wie
+    // „__proto__" träfe sonst die Prototyp-Kette und schriebe „[object Object]"
+    // ins Archiv, statt in den Rückfall zu laufen.
+    const label = Object.hasOwn(GAP_CATEGORY_LABEL, gap.category)
+      ? GAP_CATEGORY_LABEL[gap.category]
+      : gap.category;
+    lines.push(`- ${label} (${gap.category})`);
+    lines.push(`  ${gapReasonText(gap)}`);
+    lines.push("");
+  }
+  return [
+    "Fehlende Daten",
+    "==============",
+    "",
+    "Zu deinem Export gehören auch Angaben, die auf dem Server liegen. Die",
+    "folgenden konnten diesmal nicht geholt werden — sie fehlen also in",
+    "daten.json. Damit steht schwarz auf weiß, was fehlt; nichts wurde",
+    "stillschweigend weggelassen.",
+    "",
+    `Anzahl: ${gaps.length}`,
+    "",
+    ...lines,
+    "Fehlten zusätzlich Fotos, Videos oder Sprachnachrichten, steht das in",
+    "fehlende-medien.txt.",
+    "",
+  ].join("\n");
+}
+
 /** Hinweis fürs Archiv, wenn der Medien-Speicher beim Export gar nicht lesbar war. */
 function renderMediaUnavailableNote(): string {
   return [
@@ -597,6 +739,11 @@ export async function buildGdprArchive(
   // eine Auskunft, die niemand lesen kann, ist keine.
   const auskunftText = renderAuskunft(exportData);
   if (auskunftText) zip.addText("auskunft.txt", auskunftText);
+
+  // 1178: Was vom Server nicht zu holen war, wird benannt — VOR dem
+  // Medien-Ausstieg unten, sonst verschwindet der Hinweis genau dann, wenn
+  // ohnehin schon etwas schiefgeht.
+  if (exportData.gaps?.length) zip.addText("fehlende-daten.txt", renderGapList(exportData.gaps));
 
   // Medien-Speicher war beim Analysieren nicht lesbar: daten.json + eine ehrliche
   // Notiz, statt still ein medienloses Archiv.

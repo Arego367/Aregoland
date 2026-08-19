@@ -8,7 +8,8 @@ server-seitig zum eigenen KONTO gespeicherten Daten), `auskunft.txt` (die acht
 Angaben nach Art. 15 Abs. 1 als lesbarer Text) plus ein Ordner
 `medien/<mediaId>.<endung>` mit den echten Chat-Medien (Bilder, Videos,
 Sprachnachrichten, Anhänge). Fehlt zu einem Verweis der Inhalt, listet
-`fehlende-medien.txt` das sichtbar — nichts wird still weggelassen.
+`fehlende-medien.txt` das sichtbar; konnte ein Server-Teil nicht geholt werden,
+sagt `fehlende-daten.txt` welcher und warum — nichts wird still weggelassen.
 
 ## Status
 `aktiv`
@@ -26,7 +27,19 @@ je Art (Fotos & Videos / Sprachnachrichten / Anhänge) mit Anzahl + Größe → 
 Nutzer wählt an/aus, was mitkommt → `downloadGdprArchive()`:
 `collectGdprExportFull()` baut `daten.json` (localStorage + Server-Konto, private
 Schlüssel entfernt), `buildGdprArchive()` schreibt das ZIP (daten.json + auskunft.txt
-+ medien/ + ggf. fehlende-medien.txt) → Browser-Download `aregoland-datenexport-YYYY-MM-DD.zip`.
++ medien/ + ggf. fehlende-daten.txt + ggf. fehlende-medien.txt) → Browser-Download
+`aregoland-datenexport-YYYY-MM-DD.zip`.
+
+Die beiden Server-Teile holt `collectGdprExportFull` **nacheinander, nicht per
+`Promise.all`** (1178). Beide signieren vorher, und bei einem Passkey-Konto
+(`keyType: 'webauthn'`) ist jede Signatur ein `navigator.credentials.get()` —
+davon lässt der Browser nur EINE gleichzeitig zu, die zweite scheitert sofort mit
+`OperationError: A request is already pending.`. Parallel geholt fiel darum bei
+jedem Fingerabdruck-Konto eine der beiden Kategorien still aus dem Export
+(nachgestellt mit virtuellem Authenticator: `tests/gdpr-export-hardware-key.spec.ts`).
+Der Preis dafür sind zwei Bestätigungen statt einer — vorher war es eine, weil
+die zweite gar nicht erst zustande kam. Android-Keystore ist von der Sperre nicht
+betroffen (`setUserAuthenticationRequired(false)`, eigene `Signature` je Aufruf).
 
 ## Datenfluss (Re-Import — nur Bibliothek, kein UI-Aufruf)
 `importGdprData(bytes)` erkennt am Datei-Typ ZIP (neu) vs. reines JSON (alt).
@@ -71,6 +84,16 @@ wie bisher, ohne Medien.
   der Adresse — ohne Frist wäre eine einmal erzeugte Export-Adresse ein dauerhafter
   Schlüssel zu den Konto-Daten. Der Zeitstempel entsteht unmittelbar vor der Anfrage
   (`fetchServerAccountData`), es gibt keinen Wiederhol-Pfad mit alter Adresse.
+- **Eine Lücke bleibt nie still** (1178): Beide Holer geben `GdprServerPart`
+  zurück — `{data, gap}`. `gap: null` bei Erfolg UND wenn der Server bewusst
+  nichts herausgibt (`403`/`404` beim Verwalter-Verlauf: kein Konto-Eintrag oder
+  unter FSK 12 liegt er beim Verwalter — dann fehlt nichts). Gesetzt wird `gap`
+  nur, wenn wir nicht herankamen: `signature_failed` (Bestätigung abgebrochen),
+  `unreachable` (offline/unlesbar), `server_error` (mit Status). Die Lücken
+  stehen als `gaps` in `daten.json` und als Klartext in `fehlende-daten.txt`.
+  Die Datei wird VOR dem Medien-Ausstieg geschrieben, sonst verschwände der
+  Hinweis genau dann, wenn ohnehin schon etwas schiefgeht. Bei einer Auskunft ist
+  ein Export, der vollständig aussieht und es nicht ist, der schlimmere Fehler.
 
 ## Abhängigkeiten
 - Keine externen Abhängigkeiten — ZIP-Schreiber/-Leser sind Eigenbau (eiserne Regel „Wir bauen selbst")
