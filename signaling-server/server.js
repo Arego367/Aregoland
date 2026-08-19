@@ -5146,8 +5146,10 @@ function isContactBanned(recipientId, senderId) {
 // alten Daten. Die Sperre aus 1162a greift dagegen nicht: sie schaut auf den
 // JETZIGEN Anker, und den gibt es in dem Moment nicht mehr.
 //
-// Zwei Regeln, beide an den Anker-Türen (`/eudi/register`, `/identity/link`,
-// `/child-settings/child-account-anchor`):
+// Zwei Regeln, an ALLEN Anker-Türen (`/eudi/register`, `/identity/link`,
+// `/identity/separate`, `/child-settings/account-anchor` — der Endpunkt heißt
+// wirklich so, nicht `child-account-anchor`; der falsche Name hat beim Prüfen
+// schon einmal ein 404 erzeugt, das wie „hält" aussah):
 //
 //  1. Trägt ein aktiver Bann gegen dieses Gerät noch KEINEN Anker, wird der jetzt
 //     gesetzte nachgetragen. Das schließt denselben Weg ohne jedes Entlinken:
@@ -18014,6 +18016,32 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'no_anchor', message: 'Für dieses Kind ist kein Konto-Anker hinterlegt.' }));
           return;
         }
+        // 1162s: Fünfte Anker-Tür — dieselbe Frage wie an den anderen vier.
+        //
+        // Bis 1162k stand hier die Begründung, eine Sperre sei entbehrlich: gesetzt
+        // werde strikt nur, wo noch gar kein Anker steht (`WHERE eudi_hash IS NULL`),
+        // ein Wechsel sei ausgeschlossen. Das stimmte — bis „ankerlos" mit 1162k
+        // vom Randfall zum Kernfall wurde. Seitdem ist genau das der Zustand, in
+        // dem ein Gebannter steht, nachdem er sich selbst entlinkt hat, und die
+        // Prägung wird für ihn zur Anker-QUELLE: sein Verwalter prägt einen
+        // frischen, die Bann-Zeile zeigt weiter auf den alten, und ein neues Gerät
+        // unter dem neuen Anker ist für den Spiegel unsichtbar. Der Weg ist auch
+        // für ein Erwachsenen-Konto selbst fahrbar — `/child-link` nimmt eine
+        // beliebige zweite Identität als Verwalter an.
+        //
+        // Die Ausnahme ist damit hinfällig, ohne dass jemand sie angefasst hätte.
+        // Sie steht jetzt nicht mehr da. Für ein Kind ohne Bann ist die Prüfung
+        // ein No-op — und für ein gebanntes Kind, das noch NIE einen Anker hatte,
+        // ebenfalls: dessen Bann-Zeile trägt NULL, und `mirrorAnchorIntoActiveBans`
+        // weiter unten trägt den frisch geprägten nach.
+        if (anchorChangeBlockedByBan(child_id, proposed)) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            error: 'anchor_binding_locked',
+            message: 'Der Konto-Anker dieses Geräts lässt sich nicht wechseln.',
+          }));
+          return;
+        }
         // Fremd-Vergabe ausschließen: Ein Anker, der schon zu einem anderen Konto
         // gehört, würde das Kind in dessen Geräte-Verbund ziehen (getLinkedDeviceIds
         // hängt am eudi_hash) — der Verwalter könnte sein EIGENES Konto unterschieben.
@@ -19296,7 +19324,7 @@ const server = createServer(async (req, res) => {
       // keiner (S12). Er gehört an den Endpunkt.
       //
       // BEIDE Anker-Quellen prüfen, gleiche Begründung wie bei
-      // /child-settings/child-account-anchor: `eudi_identity_link` ist die
+      // /child-settings/account-anchor: `eudi_identity_link` ist die
       // moderne Wahrheit, `user_auth.eudi_hash` der Legacy-Spiegel. Ein Gerät aus
       // der Zeit vor der Link-Tabelle trägt seinen Anker nur dort — es gälte
       // sonst als „ankerlos" und bekäme denselben Zweit-Anker.

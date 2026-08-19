@@ -54,6 +54,9 @@
 //  16. Ankerlos: Haus-Bann greift weiter (Liste + findActiveSpaceBan).     [Kern]
 //  17. /identity/separate hängt kein entlinktes Gerät unter einen fremden Anker.
 //  18. Gegenprobe: ein nie gebanntes ankerloses Gerät kommt normal durch.
+//  19. Fünfte Tür: die Kind-Anker-Prägung (`/child-settings/account-anchor`) ist
+//      für ein ankerloses Gerät eine Anker-QUELLE — sie fragt jetzt mit. [Kern]
+//  20. Gegenprobe: ein Kind OHNE Bann bekommt seinen Anker weiter geprägt.
 //
 // Lauf: node signaling-server/eudi-anchor-ban-lock.smoke.mjs
 
@@ -65,7 +68,7 @@ import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import {
   makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityUnlink, signDeviceConfirm,
-  signIdentitySeparate,
+  signIdentitySeparate, signChildLink, signChildAccountAnchor,
 } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
@@ -601,6 +604,72 @@ async function run() {
     assertEq((await unlinkSelf(frei, ankerF)).status, 200, 'entlinkt sich');
     assertEq(carryRows(frei.id).length, 0, 'kein Satz ohne Bann');
     assertEq((await sendContactRequest(frei, opfer.id)).status, 202, 'ankerlos → durch');
+  });
+
+  // ════ 1162s — die fünfte Tür ══════════════════════════════════════════════
+  // `/child-settings/account-anchor` prägt einen Anker, wo noch keiner steht.
+  // Solange „ankerlos" ein Randfall war, konnte das kein Wechsel sein. Seit 1162k
+  // ist es der Zustand, in dem ein Gebannter nach dem Selbst-Entlinken steht —
+  // und die Prägung wird für ihn zur Anker-Quelle.
+  //
+  // Der Endpunkt heißt `/child-settings/account-anchor`. Zwei Code-Kommentare
+  // nannten ihn `child-account-anchor`; wer dem folgt, bekommt ein Routing-404,
+  // und das sieht beim Prüfen aus wie „hält".
+  const anchorTuer = async (guardian, childId, proposed) =>
+    post('/child-settings/account-anchor', await signChildAccountAnchor(guardian, childId, { proposedAnchor: proposed }));
+
+  // Ein Konto zum Kind machen: /child-link, dann muss der Verwalter bestätigt sein.
+  async function machZuKind(kind, guardian, guardianAnchor) {
+    const r = await post('/child-link', await signChildLink(kind, guardian.id));
+    if (r.status !== 200) throw new Error(`child-link: ${r.status} ${JSON.stringify(r.json)}`);
+    // Der Verwalter muss EUDI-bestätigt sein, sonst 403 device_not_verified.
+    await confirmDevice(guardian, guardianAnchor);
+  }
+
+  await check('19. Fünfte Tür: die Kind-Anker-Prägung fragt mit [Kern]', async () => {
+    const opfer = await makeIdentity();
+    const kind = await makeIdentity();
+    const verwalter = await makeIdentity();
+    const neuesGeraet = await makeIdentity();
+    const ankerK = anchor();
+    const ankerV = anchor();
+    assertEq((await registerAnchor(kind, ankerK)).status, 200, 'Kind holt Anker');
+    assertEq((await registerAnchor(verwalter, ankerV)).status, 200, 'Verwalter holt Anker');
+    await machZuKind(kind, verwalter, ankerV);
+    sockets.push(await online(TEST_PORT, kind, { fsk: 18 }));
+    assertEq((await setContactBan(opfer, kind.id)).status, 200, 'Block gegen das Kind');
+    assertEq((await sendContactRequest(kind, opfer.id)).status, 403, 'Kind → opfer');
+    // Ankerlos machen — der Zustand, in dem die Prägung zur Anker-Quelle wird.
+    assertEq((await confirmDevice(kind, ankerK)).status, 200, 'Kind bestätigt sich');
+    assertEq((await unlinkSelf(kind, ankerK)).status, 200, 'Kind entlinkt sich');
+    assertEq(carryRows(kind.id).join(), ankerK, 'mitgenommener Anker festgehalten');
+    // Und jetzt der Weg: der Verwalter prägt einen frischen Anker.
+    const gepraegt = await anchorTuer(verwalter, kind.id, anchor());
+    assertEq(gepraegt.status, 409, 'Prägung eines FREMDEN Ankers');
+    assertEq(gepraegt.json?.error, 'anchor_binding_locked', 'Fehlercode');
+    // Gegenprobe, dass der Riegel nicht am Routing scheitert: derselbe Aufruf mit
+    // dem EIGENEN Anker des Kindes läuft durch (kein Wechsel).
+    const zurueck = await anchorTuer(verwalter, kind.id, ankerK);
+    assertEq(zurueck.status, 200, 'eigener Anker bleibt prägbar');
+    assertEq(zurueck.json?.minted, true, 'und wird wirklich gesetzt');
+    // Damit hängt das Kind wieder an seinem alten Anker — ein neues Gerät
+    // darunter ist über den Spiegel erfasst.
+    assertEq((await linkAnchor(neuesGeraet, ankerK, 'neu')).status, 200, 'neues Gerät koppelt');
+    sockets.push(await online(TEST_PORT, neuesGeraet, { fsk: 18 }));
+    assertEq((await sendContactRequest(neuesGeraet, opfer.id)).status, 403, 'neues Gerät → opfer');
+  });
+
+  await check('20. Gegenprobe: Kind OHNE Bann bekommt seinen Anker geprägt', async () => {
+    const kind = await makeIdentity();
+    const verwalter = await makeIdentity();
+    const ankerV = anchor();
+    assertEq((await registerAnchor(verwalter, ankerV)).status, 200, 'Verwalter holt Anker');
+    // Das Kind hat NIE einen Anker gehabt — der Alt-Bestands-Fall, für den die
+    // Prägung gebaut ist.
+    await machZuKind(kind, verwalter, ankerV);
+    const gepraegt = await anchorTuer(verwalter, kind.id, anchor());
+    assertEq(gepraegt.status, 200, 'Prägung läuft');
+    assertEq(gepraegt.json?.minted, true, 'Anker wirklich gesetzt');
   });
 }
 
