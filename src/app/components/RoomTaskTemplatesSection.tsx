@@ -309,9 +309,9 @@ export default function RoomTaskTemplatesSection({
                 {canManage && confirmDeleteId !== tpl.id && (
                   <Button
                     variant="secondary"
-                    size="sm"
+                    size="icon"
                     onClick={() => setConfirmDeleteId(tpl.id)}
-                    className="bg-surface-2 hover:bg-danger text-fg-muted hover:text-danger-fg text-xs font-normal"
+                    className="bg-surface-2 hover:bg-danger text-fg-muted hover:text-danger-fg"
                     aria-label={t("spaces.taskTemplates.delete")}
                   >
                     <Trash2 size={14} aria-hidden="true" />
@@ -515,9 +515,8 @@ function TemplateFormCard({
                 <Button
                   variant="soft"
                   tone="danger"
-                  size="sm"
+                  size="icon"
                   onClick={() => removeItem(idx)}
-                  className="min-w-[44px] px-0"
                   aria-label={t("spaces.taskTemplates.removeItem")}
                 >
                   <X size={14} aria-hidden="true" />

@@ -304,10 +304,10 @@ export default function MiniChat({
           className="flex-1"
         />
         <Button
+          size="icon"
           onClick={handleSend}
           disabled={!input.trim()}
           aria-label={t("day.miniChatSend")}
-          className="w-9 h-9 min-h-0 rounded-md px-0"
         >
           <Send size={13} aria-hidden="true" />
         </Button>

@@ -282,9 +282,8 @@ export default function SlotRequestForm({ presetRecipient, outboxTotal = 0, outb
                         <Button
                           variant="soft"
                           tone="danger"
-                          size="sm"
+                          size="icon"
                           onClick={() => removeCandidate(c.id)}
-                          className="min-w-[44px] px-0"
                           aria-label={t("common.delete")}
                         >
                           <Trash2 size={14} aria-hidden="true" />

@@ -272,10 +272,9 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
                     <Button
                       variant="soft"
                       tone="danger"
-                      size="sm"
+                      size="icon"
                       onClick={() => onDelete(v.id)}
                       disabled={busy}
-                      className="min-w-[44px]"
                       aria-label={t('cloud.versions.deleteAria', { date: formatDate(v.archived_at) })}
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />

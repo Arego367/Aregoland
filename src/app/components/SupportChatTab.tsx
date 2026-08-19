@@ -711,9 +711,9 @@ export default function SupportChatTab({
                   gleichfarbigen Fläche der Box. */}
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon"
                 onClick={dismissSupportHint}
-                className="-my-1 min-w-[44px] px-0"
+                className="-my-1"
                 aria-label={t("spaces.officialSupportDismissHint")}
               >
                 <X size={14} aria-hidden="true" />

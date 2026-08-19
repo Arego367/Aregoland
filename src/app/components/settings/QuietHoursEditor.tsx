@@ -84,11 +84,10 @@ export default function QuietHoursEditor({ value, onChange, disabled, t }: Quiet
                 <Button
                   variant="soft"
                   tone="danger"
-                  size="sm"
+                  size="icon"
                   onClick={() => removeWindow(w.id)}
                   disabled={disabled}
                   aria-label={t("settings.quietHoursRemove")}
-                  className="min-w-[44px] px-0"
                 >
                   <Trash2 size={18} aria-hidden="true" />
                 </Button>

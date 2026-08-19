@@ -18,8 +18,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import i18n from '@/i18n/i18n';
 import { applyTheme, loadTheme, saveTheme } from '@/app/lib/theme';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
+import { AUDIT_HOST_ID, type AuditModus } from './ui-standard-audit';
 
-export const HOST_ID = 'ui-standard-audit-host';
+/**
+ * Der Einhaeng-Punkt. Die Kennung kommt aus `ui-standard-audit.ts` — dort ist
+ * sie zugleich die Wurzel des Ansichts-Modus, und zwei Schreibweisen desselben
+ * Wertes waeren genau die Art Fehler, die man erst beim leeren Bericht merkt.
+ */
+export const HOST_ID = AUDIT_HOST_ID;
 
 export const NOOP = (): void => undefined;
 
@@ -266,6 +272,21 @@ export interface AuditCase {
   /** Modul-Deckblatt, aus dem der Fall stammt. */
   deck: string;
   /**
+   * Was an diesem Fall gemessen wird — Standard ist `portal`.
+   *
+   * `portal`  — Dialog, Blatt oder Menue. Der Fall wird aufgebaut, ueber `open`
+   *             aufgeklappt, und gemessen wird die Portal-Ebene.
+   * `ansicht` — der Schirm bzw. die Liste selbst. Gemessen wird der
+   *             Einhaeng-Punkt; ein `open` braucht so ein Fall meist gar nicht.
+   *             Es bleibt trotzdem erlaubt: manche Ansicht liegt hinter einem
+   *             Reiter oder einer aufklappbaren Karte, und der Weg dorthin ist
+   *             derselbe Handgriff wie der Weg zu einem Dialog.
+   *
+   * Ein Bereich haelt beide Sorten in DERSELBEN Datei — die Trennung laeuft
+   * ueber das Modul, nicht ueber die Messart.
+   */
+  modus?: AuditModus;
+  /**
    * Baut den echten Schirm auf. Die Eigenschaften gehen bewusst als `as never`
    * hinein — ein Mess-Fall stellt den Schirm hin, er baut seine Typen nicht
    * nach. Darum steht hier `ReactElement<any, any>`: bei manchen Komponenten
@@ -304,6 +325,8 @@ export type AuditCases = Record<string, AuditCase>;
 export interface CaseApi {
   mountCase: (caseId: string, dark: boolean) => Promise<void>;
   caseTrigger: (caseId: string) => AuditStep[];
+  /** Portal-Ebene oder Ansicht? Entscheidet, was die Spec messen laesst. */
+  caseModus: (caseId: string) => AuditModus;
   caseIds: () => string[];
   unmountCase: () => Promise<void>;
 }
@@ -398,7 +421,7 @@ async function unmountCase(): Promise<void> {
  * Die vier Aufrufe, die jede Bereichs-Datei nach aussen gibt — gebunden an ihre
  * eigenen Faelle. Eine Zeile am Ende jeder `*.mount.ts`:
  *
- *   export const { mountCase, caseTrigger, caseIds, unmountCase } = makeCaseApi(CASES);
+ *   export const { mountCase, caseTrigger, caseModus, caseIds, unmountCase } = makeCaseApi(CASES);
  */
 export function makeCaseApi(cases: AuditCases): CaseApi {
   return {
@@ -412,6 +435,7 @@ export function makeCaseApi(cases: AuditCases): CaseApi {
      * das Menue-Primitiv horcht auf `pointerdown`.
      */
     caseTrigger: (caseId) => cases[caseId]?.open ?? [],
+    caseModus: (caseId) => cases[caseId]?.modus ?? 'portal',
     caseIds: () => Object.keys(cases),
     unmountCase,
   };

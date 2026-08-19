@@ -56,10 +56,14 @@ const SOFT_TONE: Record<ButtonTone, string> = {
   danger: "bg-danger-soft text-danger hover:bg-danger/25 active:bg-danger/30 focus-visible:ring-danger",
 };
 
+// Nur das AUSSEHEN je Groesse — Polsterung, Rundung, Schriftgrad. Die
+// Untergrenze des Tap-Ziels steht bewusst NICHT hier, sondern in TAP_ZIEL:
+// sie muss nach dem `className` der Aufrufstelle stehen, sonst laesst sie sich
+// von dort unterschreiten.
 const SIZE: Record<ButtonSize, string> = {
-  sm: "min-h-[44px] px-3 text-sm rounded-lg gap-1.5",
-  md: "min-h-[44px] px-4 py-2.5 text-sm rounded-xl gap-2",
-  lg: "min-h-[48px] px-5 py-3 text-base rounded-xl gap-2",
+  sm: "px-3 text-sm rounded-lg gap-1.5",
+  md: "px-4 py-2.5 text-sm rounded-xl gap-2",
+  lg: "px-5 py-3 text-base rounded-xl gap-2",
   icon: "w-11 h-11 rounded-full",
   // 56 px statt 44: fuer Leisten, die man im Gehen und ohne Hinsehen trifft —
   // heute die Anruf-Leiste (0.1.27). 44 waere dort ein Rueckschritt. Wer 56
@@ -68,12 +72,44 @@ const SIZE: Record<ButtonSize, string> = {
 };
 
 /**
+ * Das EAA-Tap-Ziel (R5) je Groesse — die Untergrenze, die der Baustein SELBST
+ * haelt.
+ *
+ * Vorher stand hier nur `min-h-[44px]`, also die Hoehe. Die BREITE ergab sich
+ * aus Polsterung plus Inhalt, und um ein 16-px-Symbol herum sind `px-3` genau
+ * 40 px — die Zusage „44 x 44 in allen Groessen" (0.1.7) hielt der Knopf also
+ * nicht. Gefunden am Oeffnen-Knopf der Bibliothek (40 x 44).
+ *
+ * Warum das im Baustein steht und nicht an den Fundstellen: `size="sm"` allein
+ * steht an ueber hundert Stellen. Eine Regel, an die sich jede davon und jede
+ * kuenftige erinnern muss, ist ein Schalter — und ein Schalter ist kein Schutz
+ * (S12). Hier kann die Zusage gar nicht erst gerissen werden.
+ *
+ * Und darum steht das Ganze ZULETZT in `cn`, nach dem `className` der
+ * Aufrufstelle: `cn` ist tailwind-merge, dort gewinnt je Eigenschaft der
+ * LETZTE Treffer. Ein `min-h-0` oder `w-7` von aussen kann die Untergrenze
+ * damit nicht mehr aushebeln (`min-width` schlaegt `width`, so will es CSS).
+ * Stuende es weiter oben, waere es nur ein Vorschlag.
+ */
+const TAP_ZIEL: Record<ButtonSize, string> = {
+  sm: "min-w-[44px] min-h-[44px]",
+  md: "min-w-[44px] min-h-[44px]",
+  lg: "min-w-[48px] min-h-[48px]",
+  icon: "min-w-[44px] min-h-[44px]",
+  "icon-lg": "min-w-[56px] min-h-[56px]",
+};
+
+/**
  * Aregoland-Standard-Knopf. Aufgabe 1343a: eine Komponente fuer Primary
  * (blau), Sekundaer (grau), Gefahr (rot), Ghost (transparent), Warn
  * (amber, Aufgabe 1356 — FSK-Banner, Hinweise) und Soft (weiche Toenung in
- * einem Bedeutungs-Ton). Touch-Ziel mindestens 44 px in jeder Groesse (EAA).
+ * einem Bedeutungs-Ton). Touch-Ziel mindestens 44 x 44 in jeder Groesse (EAA)
+ * — abgesichert im Baustein selbst, siehe TAP_ZIEL.
  * `size="icon"` liefert einen runden 44×44-Icon-Knopf (Back, Plus, Search,
  * Close), `size="icon-lg"` den runden 56×56 fuer die Anruf-Leiste (0.1.27).
+ * Ein Knopf, der NUR ein Symbol traegt, nimmt `icon` — nicht `sm`/`md` mit
+ * einem Symbol darin. Die 44 haelt zwar auch dort (TAP_ZIEL), aber die runde
+ * Form ist die richtige.
  *
  * Drei Lautstaerken fuer dieselbe Bedeutung (0.1.7): VOLL (`primary`/`warn`/
  * `danger`) fuer die eine Haupt-Aktion, WEICH (`soft` + `tone`) fuer dieselbe
@@ -103,6 +139,9 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
     variant === "soft" && SOFT_TONE[tone],
     block && "w-full",
     className,
+    // ZULETZT, mit Absicht: siehe TAP_ZIEL. Nach dem `className` der
+    // Aufrufstelle — nur so ist die 44 eine Untergrenze und keine Bitte.
+    TAP_ZIEL[size],
   );
 
   return (

@@ -12,7 +12,15 @@ import { test, expect, type Page } from '@playwright/test';
  * Welt-Editoren sofort zwei echte Fehler heraus (zu kleine Tap-Ziele, eine
  * Pille ausserhalb des Fensters).
  *
- * Gemessen wird darum ausdruecklich die Portal-Ebene (`ui-standard-audit.ts`),
+ * DIESELBE LUECKE EINE EBENE HOEHER: eine gewoehnliche ANSICHT — eine Liste, ein
+ * Schirm — hat gar keine Portal-Ebene. Ein Fall dafuer fiel mit „Ebenen 0,
+ * Bedienelemente 0" durch, und damit war jede Liste und jeder Schirm der App
+ * ungemessen. Darum kennt jeder Fall seit 1172 einen MODUS: `portal` misst die
+ * offene Ebene (Standard), `ansicht` misst den Einhaeng-Punkt selbst. Beide
+ * Sorten liegen in DERSELBEN Bereichs-Datei — getrennt wird nach Modul, nicht
+ * nach Messart.
+ *
+ * Gemessen wird beides mit demselben Satz Zusicherungen (`ui-standard-audit.ts`),
  * je in Hell UND Dunkel auf Handy-Breite (390 px):
  *   - Kontrast WCAG-AA (4,5:1 normal, 3:1 gross)   → WCAG 1.4.3
  *   - Tap-Ziel >= 44 x 44 px                        → EAA
@@ -83,6 +91,9 @@ interface Measurement {
  */
 type AuditStep = string | { fill: string; text: string } | { hold: string };
 
+/** Spiegel von `AuditModus` in `ui-standard-audit.ts`. */
+type AuditModus = 'portal' | 'ansicht';
+
 /**
  * Wie lange ein Finger liegen bleibt, bis das Halte-Menue aufgeht.
  *
@@ -140,13 +151,14 @@ async function halten(page: Page, selektor: string): Promise<void> {
 interface MountModule {
   mountCase: (caseId: string, dark: boolean) => Promise<void>;
   caseTrigger: (caseId: string) => AuditStep[];
+  caseModus: (caseId: string) => AuditModus;
   caseIds: () => string[];
   unmountCase: () => Promise<void>;
 }
 
 interface AuditModule {
-  settle: () => Promise<void>;
-  auditPortals: () => Measurement;
+  settle: (modus: AuditModus) => Promise<void>;
+  audit: (modus: AuditModus) => Measurement;
 }
 
 /** Nur diese Faelle nach `caseIds()` fragen — eine Quelle, keine zweite Liste. */
@@ -165,11 +177,11 @@ async function measure(page: Page, modul: string, caseId: string, dark: boolean)
   // laesst davon etwas stehen. Einzeln lief dann jeder Fall, im Durchgang
   // gingen die spaeteren nicht mehr auf — der teuerste Irrweg dieser Messung.
   await page.goto('/');
-  const trigger = await page.evaluate(
+  const { trigger, modus } = await page.evaluate(
     async ({ modul: pfad, caseId: id, dark: isDark }) => {
       const mount = (await import(pfad)) as MountModule;
       await mount.mountCase(id, isDark);
-      return mount.caseTrigger(id);
+      return { trigger: mount.caseTrigger(id), modus: mount.caseModus(id) };
     },
     { modul, caseId, dark },
   );
@@ -181,7 +193,11 @@ async function measure(page: Page, modul: string, caseId: string, dark: boolean)
   // Erst zur Ruhe kommen lassen. Mehrere Schirme rendern nach dem Mounten noch
   // ein paarmal nach (sie fragen beim Start Daten ab); ein Klick mitten hinein
   // findet den Knopf zwar, verliert ihn aber wieder, bevor er landet.
-  if (trigger.length > 0) await page.waitForTimeout(1_000);
+  // Auch OHNE Handgriff warten, wenn eine Ansicht gemessen wird: ein Schirm
+  // rendert nach dem Mounten noch ein paarmal nach (er fragt beim Start Daten
+  // ab, blendet Listen ein). Wer sofort misst, misst den halben Aufbau — und
+  // ein Knopf, den es dann noch gar nicht gibt, faellt nirgends auf.
+  if (trigger.length > 0 || modus === 'ansicht') await page.waitForTimeout(1_000);
 
   for (const step of trigger) {
     // Ein Feld FUELLEN statt druecken. Noetig, wo der Knopf davor gesperrt
@@ -252,17 +268,17 @@ async function measure(page: Page, modul: string, caseId: string, dark: boolean)
     await page.waitForTimeout(500);
   }
 
-  return page.evaluate(async ({ modul: pfad, audit: auditPfad }) => {
+  return page.evaluate(async ({ modul: pfad, audit: auditPfad, modus: m }) => {
     const mount = (await import(pfad)) as MountModule;
     const audit = (await import(auditPfad)) as AuditModule;
     // Erst messen, wenn die Einblendung wirklich durch ist — sonst misst der
     // Lauf die halb eingeblendete Karte (95 % Groesse, halbe Deckkraft) und
     // meldet 42 statt 44 px plus Kontrast-Werte nahe 1:1.
-    await audit.settle();
-    const result = audit.auditPortals();
+    await audit.settle(m);
+    const result = audit.audit(m);
     await mount.unmountCase();
     return result;
-  }, { modul, audit: AUDIT_MODUL });
+  }, { modul, audit: AUDIT_MODUL, modus });
 }
 
 /**
@@ -291,7 +307,7 @@ export function pruefeBereich(opts: {
   const bekannt = opts.bekannteBefunde ?? {};
   const modul = `/tests/ui-standard-audit.${bereich}.mount.ts`;
 
-  test.describe(`Portal-Ebenen — ${bereich}`, () => {
+  test.describe(`UI-Standard — ${bereich}`, () => {
     test.use({ viewport: VIEWPORT });
     test.describe.configure({ timeout: DURCHGANG_FRIST });
 
@@ -319,8 +335,17 @@ export function pruefeBereich(opts: {
           // gar nicht aufging, trivial erfuellt — der Durchgang koennte nicht
           // durchfallen. Sie laeuft in BEIDEN Erscheinungsbildern mit: ein Fall,
           // der nur in Dunkel nicht aufgeht, waere sonst still gruen.
+          //
+          // Im Ansichts-Modus heisst dasselbe Paar etwas anderes: `layers 0` ist
+          // dort ein Schirm, der GAR NICHTS gerendert hat (er bricht beim Aufbau
+          // ab, weil ihm im Bestand etwas fehlt — der haeufigste Fall ist ein
+          // Bestand ohne privaten Schluessel). Darum steht der Modus im Text.
           if (seen.layers === 0 || seen.interactives === 0) {
-            leer.push(`${id} (Ebenen ${seen.layers}, Bedienelemente ${seen.interactives})`);
+            const was = seen.layers === 0 ? 'Wurzeln' : 'Bedienelemente';
+            leer.push(
+              `${id} (Wurzeln ${seen.layers}, Bedienelemente ${seen.interactives}` +
+                ` — keine ${was} gefunden)`,
+            );
           }
           for (const f of seen.findings) {
             const key = `${id} · ${f.kind} · ${f.label}`;
@@ -342,7 +367,10 @@ export function pruefeBereich(opts: {
 
         // Weich, damit beide Listen im selben Lauf herauskommen: ein Fall, der
         // nicht aufging, wuerde sonst die Befunde der uebrigen verdecken.
-        expect.soft(leer, 'Faelle, die nicht aufgingen — Messung dort wertlos').toEqual([]);
+        expect.soft(
+          leer,
+          'Faelle ohne Inhalt (Dialog ging nicht auf bzw. Ansicht rendert nichts) — Messung dort wertlos',
+        ).toEqual([]);
         // Der volle Bericht kommt in die Fehlermeldung, nicht nur die Anzahl —
         // sonst muss man den Lauf wiederholen, um zu sehen, was gefunden wurde.
         expect(report.join('\n'), `Befunde in ${dark ? 'Dunkel' : 'Hell'}`).toBe('');

@@ -169,9 +169,10 @@ function SearchView({
         />
         <Button
           variant="ghost"
+          size="icon"
           onClick={onReload}
           disabled={dir.loading}
-          className="w-12 px-0 shrink-0 text-fg-muted hover:bg-surface"
+          className="text-fg-muted hover:bg-surface"
           aria-label={t('addContact.reload')}
         >
           <RefreshCw size={18} className={dir.loading ? 'animate-spin' : ''} aria-hidden="true" />

@@ -365,6 +365,12 @@ export default function LockScreen({ onUnlock }: Props) {
                 >
                   0
                 </Button>
+                {/* Traegt nur ein Symbol und bleibt trotzdem KEIN `size="icon"`:
+                    die Taste sitzt in einem 3-spaltigen Feld neben zehn Ziffern-
+                    Tasten derselben Groesse und fuellt ihre Zelle. Ein fester
+                    runder 44er waere hier kleiner als seine Nachbarn und faende
+                    sich schlechter — das Tap-Ziel ist ueber die Zelle ohnehin
+                    weit ueber 44. */}
                 <Button
                   variant="secondary"
                   size="lg"

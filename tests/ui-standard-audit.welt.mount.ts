@@ -98,4 +98,4 @@ export const CASES: AuditCases = {
   },
 };
 
-export const { mountCase, caseTrigger, caseIds, unmountCase } = makeCaseApi(CASES);
+export const { mountCase, caseTrigger, caseModus, caseIds, unmountCase } = makeCaseApi(CASES);

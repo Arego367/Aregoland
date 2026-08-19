@@ -7146,9 +7146,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 className="flex-1"
               />
               <Button
+                size="icon"
                 onClick={handleScanInvite}
                 disabled={!scanInput.trim()}
-                className="px-5 font-bold"
                 aria-label={t('common.confirm')}
               >
                 <Check size={18}  aria-hidden="true" />
@@ -8954,7 +8954,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       size="sm"
                                       className="flex-1"
                                     />
-                                    <Button variant="ghost" onClick={() => handleAddComment(post.id)} className="w-9 h-9 min-h-0 rounded-lg px-0 text-accent hover:bg-accent-soft" aria-label={t('spaces.commentSend')}><Send size={14}  aria-hidden="true" /></Button>
+                                    <Button variant="ghost" size="icon" onClick={() => handleAddComment(post.id)} className="text-accent hover:bg-accent-soft" aria-label={t('spaces.commentSend')}><Send size={14} aria-hidden="true" /></Button>
                                   </div>
                                 ) : post.comments.length === 0 ? (
                                   <p className="text-[11px] text-fg-muted mt-1">{t('spaces.reactRestricted')}</p>
@@ -9416,19 +9416,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 className="flex-1"
                               />
                               {chatInput.trim() ? (
-                                <Button onClick={handleSendMessage} className="w-11 h-11 px-0" aria-label={t('spaces.chatSend')}>
+                                <Button size="icon" onClick={handleSendMessage} aria-label={t('spaces.chatSend')}>
                                   <Send size={18} aria-hidden="true" />
                                 </Button>
                               ) : (
-                                <button
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
                                   onPointerDown={startRecording}
                                   onPointerUp={stopRecording}
                                   onPointerLeave={() => { if (isRecording) stopRecording(); }}
                                   aria-label="Sprachnachricht aufnehmen"
-                                  className="p-2.5 text-fg-muted hover:text-fg hover:bg-fg/5 rounded-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                                 >
                                   <Mic size={18} aria-hidden="true" />
-                                </button>
+                                </Button>
                               )}
                             </div>
                           </div>

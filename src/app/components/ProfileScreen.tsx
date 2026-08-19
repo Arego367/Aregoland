@@ -802,13 +802,28 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               <Camera size={16} aria-hidden="true" />
             </div>
             {profile.avatarBase64 && (
+              /* Tap-Ziel 44 x 44 (R5), sichtbar bleiben 28 px: der Knopf selbst
+                 ist durchsichtig und traegt sein Abzeichen als Kern. Ein voller
+                 44-px-Kreis wuerde ein Viertel des Bildes zudecken — WCAG 2.5.8
+                 verlangt die 44 fuer das ZIEL, nicht fuer das Bild darauf. Die
+                 negativen Kanten (-2 = 8 px) heben den groesseren Rahmen genau
+                 wieder auf: das Abzeichen sitzt, wo es vorher sass.
+                 Vorher stand hier `min-h-0 w-7 h-7` — die Aufrufstelle hat die
+                 Zusage des Bausteins unterschritten; heute kann sie das nicht
+                 mehr (Button, TAP_ZIEL). */
               <Button
-                variant="danger"
+                variant="ghost"
+                size="icon"
                 onClick={(e) => { e.stopPropagation(); update({ avatarBase64: null }); }}
-                className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-line"
+                className="absolute -top-2 -end-2"
                 aria-label={t('common.delete')}
               >
-                <X size={12} aria-hidden="true" />
+                <span
+                  className="w-7 h-7 rounded-full border-2 border-line bg-danger text-danger-fg flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <X size={12} />
+                </span>
               </Button>
             )}
             <input
@@ -1196,8 +1211,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     <Button
                       variant="soft"
                       tone="danger"
+                      size="icon"
                       onClick={() => update({ birthday: "" })}
-                      className="w-11 h-11 rounded-lg px-0"
                       aria-label={t('birthday.clear')}
                     >
                       <Trash2 size={16} aria-hidden="true" />
@@ -1329,10 +1344,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                         <span className="text-sm font-semibold text-accent">{addr.label}</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => openEditAddress(idx)} className="min-w-[44px] px-0" aria-label={t('common.edit')}>
+                        <Button variant="ghost" size="icon" onClick={() => openEditAddress(idx)} aria-label={t('common.edit')}>
                           <Pencil size={14} aria-hidden="true" />
                         </Button>
-                        <Button variant="soft" tone="danger" size="sm" onClick={() => removeAddress(idx)} className="min-w-[44px] px-0" aria-label={t('common.delete')}>
+                        <Button variant="soft" tone="danger" size="icon" onClick={() => removeAddress(idx)} aria-label={t('common.delete')}>
                           <Trash2 size={14} aria-hidden="true" />
                         </Button>
                       </div>
@@ -1489,9 +1504,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     <Button
                       variant="soft"
                       tone="danger"
-                      size="sm"
+                      size="icon"
                       onClick={() => removeSocialLink(idx)}
-                      className="min-w-[44px] px-0"
                       aria-label={t('common.delete')}
                     >
                       <Trash2 size={16} aria-hidden="true" />
@@ -1552,10 +1566,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                       <div className="text-xs text-fg-muted">{ct.label} · {entry.label}</div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <Button variant="ghost" size="sm" onClick={() => openEditContact(idx)} className="min-w-[44px] px-0" aria-label={t('common.edit')}>
+                      <Button variant="ghost" size="icon" onClick={() => openEditContact(idx)} aria-label={t('common.edit')}>
                         <Pencil size={14} aria-hidden="true" />
                       </Button>
-                      <Button variant="soft" tone="danger" size="sm" onClick={() => removeContact(idx)} className="min-w-[44px] px-0" aria-label={t('common.delete')}>
+                      <Button variant="soft" tone="danger" size="icon" onClick={() => removeContact(idx)} aria-label={t('common.delete')}>
                         <Trash2 size={14} aria-hidden="true" />
                       </Button>
                     </div>

@@ -226,10 +226,10 @@ export default function GroupProfileScreen({
                 maxLength={40}
                 className="flex-1"
               />
-              <Button onClick={handleSaveName} className="w-11 h-11 rounded-lg px-0" aria-label={t("common.save")}>
+              <Button size="icon" onClick={handleSaveName} aria-label={t("common.save")}>
                 <Check size={18} aria-hidden="true" />
               </Button>
-              <Button variant="secondary" onClick={() => { setEditingName(false); setDraftName(meta.name); }} className="w-11 h-11 rounded-lg px-0" aria-label={t("common.cancel")}>
+              <Button variant="secondary" size="icon" onClick={() => { setEditingName(false); setDraftName(meta.name); }} aria-label={t("common.cancel")}>
                 <X size={18} aria-hidden="true" />
               </Button>
             </div>

@@ -1478,7 +1478,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   {/* Ebene AUF dem Kind-Profilbild → Aufschrift auf Medien (0.1.27). */}
                   <div className={`absolute inset-0 ${MEDIA_SURFACE} rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity`}><Camera size={24} aria-hidden="true" /></div>
                   <div className="absolute bottom-0 end-0 bg-icon-pink-solid p-1.5 rounded-full border-3 border-background text-white"><Camera size={12} aria-hidden="true" /></div>
-                  {childAvatarBase64 && <Button variant="danger" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute top-0 end-0 min-h-0 w-7 h-7 px-0 rounded-full border-2 border-background" aria-label={t('settings.childAvatarRemove')}><X size={10} aria-hidden="true" /></Button>}
+                  {/* Tap-Ziel 44 x 44 (R5), sichtbar bleiben 28 px — gleiche Form wie
+                      am eigenen Profilbild: durchsichtiger Knopf, Abzeichen als Kern,
+                      negative Kanten (-2 = 8 px) heben den groesseren Rahmen auf. */}
+                  {childAvatarBase64 && <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); setChildAvatarBase64(null); }} className="absolute -top-2 -end-2" aria-label={t('settings.childAvatarRemove')}><span className="w-7 h-7 rounded-full border-2 border-background bg-danger text-danger-fg flex items-center justify-center" aria-hidden="true"><X size={10} /></span></Button>}
                   <input ref={childAvatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleChildAvatarUpload} />
                 </div>
                 )}

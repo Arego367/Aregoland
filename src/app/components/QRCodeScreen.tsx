@@ -758,9 +758,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   </Button>
                   <Button
                     variant="secondary"
+                    size="icon"
                     onClick={handleDownload}
                     disabled={shortCodeExpired}
-                    className="py-3.5 border border-line active:scale-95"
+                    className="self-center border border-line active:scale-95"
                     title={t('qrScreen.saveAsImage')}
                     aria-label={t('qrScreen.saveAsImage')}
                   >
@@ -904,6 +905,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           </Button>
                           <Button
                             variant="secondary"
+                            size="icon"
                             onClick={resetScan}
                             className="border border-line"
                             aria-label={t('common.cancel')}
@@ -981,6 +983,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </Button>
                         <Button
                           variant="secondary"
+                          size="icon"
                           onClick={resetScan}
                           className="border border-line"
                           aria-label={t('common.cancel')}
@@ -1042,6 +1045,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </Button>
                         <Button
                           variant="secondary"
+                          size="icon"
                           onClick={resetScan}
                           className="border border-line"
                           aria-label={t('common.cancel')}
@@ -1109,6 +1113,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </Button>
                         <Button
                           variant="secondary"
+                          size="icon"
                           onClick={resetScan}
                           className="border border-line"
                           aria-label={t('common.cancel')}
@@ -1160,8 +1165,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                             {t('qrScreen.openLink')}
                           </Button>
                         )}
+                        {/* Steht der Knopf ALLEIN in der Zeile, fuellt er sie (`flex-1`) — dann
+                            ist er kein Icon-Knopf, sondern ein breiter Knopf mit einem
+                            Symbol darin. Neben dem Link-Knopf ist er der runde 44er. */}
                         <Button
                           variant="secondary"
+                          size={linksAllowed ? "icon" : "md"}
                           onClick={resetScan}
                           className={linksAllowed ? "border border-line" : "flex-1 border border-line"}
                           aria-label={t('common.cancel')}
@@ -1194,6 +1203,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         </Button>
                         <Button
                           variant="secondary"
+                          size="icon"
                           onClick={resetScan}
                           className="border border-line"
                           aria-label={t('common.cancel')}

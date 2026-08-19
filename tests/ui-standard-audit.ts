@@ -1,5 +1,5 @@
 /**
- * Portal-faehiger Pruefer fuer Dialoge, Blaetter und Menues (Aufgabe 919c).
+ * UI-Standard-Pruefer — zwei Modi: PORTAL und ANSICHT (Doku 0.1.8).
  *
  * WARUM ES DIESEN PRUEFER GIBT: Die bisherigen DOM-Messungen haengten ihren
  * Suchlauf an den Einhaeng-Punkt der App (`#root`, `#chat-host`, …). Dialoge,
@@ -10,9 +10,22 @@
  * gruener Haken ohne Pruefung: die Modul-Durchgaenge 911 bis 918 haben ihre
  * Dialoge auf diese Weise nie gemessen.
  *
- * Der Pruefer hier sucht darum ausdruecklich die Portal-Ebenen — jedes
+ * Der PORTAL-Modus sucht darum ausdruecklich die Portal-Ebenen — jedes
  * `[role=dialog|alertdialog|menu]` bzw. jede Portal-Ebene an ihrer Marke
- * `data-app-overlay` AUSSERHALB von `#root` — und misst nur die. Vier Zusicherungen aus dem EAA-Check:
+ * `data-app-overlay` AUSSERHALB von `#root`.
+ *
+ * WARUM ES DEN ZWEITEN MODUS GIBT: Genau diese Schaerfe war die naechste Luecke.
+ * Eine gewoehnliche ANSICHT — eine Liste, ein Schirm — hat gar keine
+ * Portal-Ebene. Ein Fall dafuer fiel mit „Ebenen 0, Bedienelemente 0" als
+ * „ging nicht auf" durch, und damit war jede Liste und jeder Schirm der App fuer
+ * Antipp-Ziele, Namen und Kontrast UNGEMESSEN: geprueft wurde nur, was in einem
+ * Portal sitzt. Von Hand nachgestellt fiel sofort ein echter Verstoss heraus
+ * (ein Oeffnen-Knopf mass 40 x 44 statt 44 x 44).
+ *
+ * Der ANSICHTS-Modus misst darum denselben Satz Zusicherungen ueber den
+ * Einhaeng-Punkt des Falls (`#ui-standard-audit-host`) statt ueber die
+ * Portal-Ebenen. Sonst ist alles gleich — dieselben Ausnahmen, dieselben
+ * Messwerte, dieselbe Ausgabe. Vier Zusicherungen aus dem EAA-Check:
  *
  *   1. Kontrast (WCAG-AA)      — Text gegen die echte Flaeche dahinter,
  *                                4,5:1 normal / 3:1 gross
@@ -38,6 +51,22 @@ const PORTAL_LAYER =
 /** Grenzwert Tap-Ziel in px; die halbe Pixel Toleranz faengt Rundung ab. */
 const MIN_TAP = 43.5;
 
+/**
+ * Einhaeng-Punkt der gemessenen Faelle — die Wurzel des ANSICHTS-Modus.
+ *
+ * Steht hier und nicht in `ui-standard-audit.base.ts`, obwohl der Punkt DORT
+ * angelegt wird: diese Datei hat keine einzige Abhaengigkeit (kein React, kein
+ * i18n), die andere zieht den halben App-Baum nach. Base holt die Kennung von
+ * hier, nicht umgekehrt — so gibt es EINE Quelle und trotzdem keinen Ring.
+ */
+export const AUDIT_HOST_ID = 'ui-standard-audit-host';
+
+/**
+ * Was gemessen wird: die Portal-Ebenen (Dialog, Blatt, Menue) oder die Ansicht
+ * selbst (Schirm, Liste).
+ */
+export type AuditModus = 'portal' | 'ansicht';
+
 export interface Finding {
   /** Welche der vier Zusicherungen ist gerissen? */
   kind: 'contrast' | 'tap' | 'name' | 'overflow';
@@ -50,9 +79,13 @@ export interface Finding {
 }
 
 export interface AuditResult {
-  /** Wieviele Portal-Ebenen lagen offen? 0 = der Dialog ging gar nicht auf. */
+  /**
+   * Wieviele Wurzeln wurden gemessen? Im Portal-Modus die Zahl der offenen
+   * Ebenen (0 = der Dialog ging gar nicht auf), im Ansichts-Modus 1 fuer den
+   * gefuellten Einhaeng-Punkt (0 = der Schirm hat nichts gerendert).
+   */
   layers: number;
-  /** Wieviele Bedienelemente wurden gemessen? 0 = leere Ebene, Messung wertlos. */
+  /** Wieviele Bedienelemente wurden gemessen? 0 = leere Wurzel, Messung wertlos. */
   interactives: number;
   /**
    * Welches Erscheinungsbild lag beim Messen wirklich an — `dark` oder `light`?
@@ -259,12 +292,12 @@ function backgroundOf(el: Element, toRgb: ReturnType<typeof makeToRgb>): number[
  * aller Animationen warten, dann drei Frames mit unveraenderter Groesse als
  * Sicherheitsnetz fuer alles, was nicht ueber die Animations-API laeuft.
  */
-export async function settle(): Promise<void> {
+export async function settle(modus: AuditModus = 'portal'): Promise<void> {
   const nextFrame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
   await nextFrame();
   await nextFrame();
 
-  const layers = portalLayers();
+  const layers = auditRoots(modus);
   const running = layers.flatMap((el) => (el as HTMLElement).getAnimations?.({ subtree: true }) ?? []);
   // Auch der Ueberlagerungs-Schleier blendet ein und haengt als Geschwister
   // daneben — seine Animation zaehlt mit, sonst misst der Lauf gegen eine
@@ -279,7 +312,7 @@ export async function settle(): Promise<void> {
     let lastHeight = -1;
     let stableFrames = 0;
     const tick = (): void => {
-      const target = portalLayers()[0] as HTMLElement | undefined;
+      const target = auditRoots(modus)[0] as HTMLElement | undefined;
       const rect = target?.getBoundingClientRect();
       const w = rect?.width ?? -1;
       const h = rect?.height ?? -1;
@@ -309,14 +342,40 @@ export function portalLayers(): Element[] {
 }
 
 /**
- * Misst alle offenen Portal-Ebenen.
+ * Die Ansicht selbst — der Einhaeng-Punkt des Falls, EINE Wurzel.
+ *
+ * Ein leerer Einhaeng-Punkt zaehlt bewusst NICHT als Wurzel. Sonst meldet ein
+ * Schirm, der gar nichts gerendert hat (der klassische Fall: er bricht beim
+ * Aufbau ab, weil ihm im Bestand etwas fehlt), brav „1 Ebene, 0 Bedienelemente"
+ * — und die Leer-Pruefung der Spec haette zwei verschiedene Ursachen unter
+ * einem Wert. So faellt er als „ging gar nicht auf" heraus, genau wie ein
+ * Dialog, der nicht aufging.
+ *
+ * Die echte App im ausgeblendeten `#root` liegt AUSSERHALB dieses Punktes und
+ * kann darum nicht mitgemessen werden — dieselbe Trennung, die im Portal-Modus
+ * der `#root`-Filter oben leistet.
+ */
+export function viewRoots(): Element[] {
+  const host = document.getElementById(AUDIT_HOST_ID);
+  if (!host || host.children.length === 0) return [];
+  return [host];
+}
+
+/** Die Wurzeln, die in diesem Modus gemessen werden. */
+export function auditRoots(modus: AuditModus): Element[] {
+  return modus === 'ansicht' ? viewRoots() : portalLayers();
+}
+
+/**
+ * Misst die uebergebenen Wurzeln — im Portal-Modus die offenen Ebenen, im
+ * Ansichts-Modus den Einhaeng-Punkt. Ab hier ist beides dasselbe: gleiche
+ * Zusicherungen, gleiche Ausnahmen, gleiche Ausgabe.
  *
  * `viewportWidth` ist die Fensterbreite, gegen die der waagerechte Ueberlauf
  * geprueft wird — bewusst `documentElement.clientWidth`, also ohne Scrollbalken.
  */
-export function auditPortals(): AuditResult {
+export function auditIn(layers: Element[]): AuditResult {
   const toRgb = makeToRgb();
-  const layers = portalLayers();
   const viewportWidth = document.documentElement.clientWidth;
   const findings: Finding[] = [];
   // ZWEI Merklisten, nicht eine.
@@ -503,4 +562,19 @@ export function auditPortals(): AuditResult {
   const html = document.documentElement.classList;
   const theme = html.contains('dark') ? 'dark' : html.contains('light') ? 'light' : 'unbestimmt';
   return { layers: layers.length, interactives, theme, findings };
+}
+
+/** Misst alle offenen Portal-Ebenen (Dialog, Blatt, Menue). */
+export function auditPortals(): AuditResult {
+  return auditIn(portalLayers());
+}
+
+/** Misst die Ansicht selbst — den Schirm bzw. die Liste im Einhaeng-Punkt. */
+export function auditView(): AuditResult {
+  return auditIn(viewRoots());
+}
+
+/** Der Einstieg, den die Spec ruft: misst, was der Modus vorgibt. */
+export function audit(modus: AuditModus): AuditResult {
+  return auditIn(auditRoots(modus));
 }
