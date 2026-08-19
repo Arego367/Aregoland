@@ -60,7 +60,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -2518,6 +2518,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       fetchPublicTags().then(setDiscoverTags);
     }
   }, [view, loadDiscoverSpaces]);
+
+  // 1220: Beim Betreten der Suche den eigenen Anfrage-Stand nachlesen.
+  //
+  // Eine Zusage des Gründers wird genau einmal zugestellt und seit 379a nirgends
+  // gepuffert; die Anfrage-Zeile ist beim Antworten schon weg. War dieses Gerät
+  // in dem Moment offline, kommt sie NIE — die Marke blieb liegen und die Kachel
+  // stand für immer auf „Angefragt", ohne Grund und ohne Ausweg (**P14**). Die
+  // Suche ist der Ort, an dem dieses Warten sichtbar ist, also wird hier
+  // nachgelesen: Der Server sagt nur, ob die Anfrage noch offen ist — genau das
+  // steht danach an der Kachel.
+  //
+  // Sagt er nichts (kein Netz, Nachweis abgelehnt), bleibt alles wie es war: eine
+  // abgerissene Verbindung erklärt keine wartende Anfrage für beendet.
+  useEffect(() => {
+    if (view !== "discover" || !identity) return;
+    let cancelled = false;
+    reconcilePendingRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk)
+      .then(next => { if (!cancelled && next) setPendingRequests(next); })
+      .catch(() => { /* nichts erfahren → Anzeige bleibt, wie sie ist */ });
+    return () => { cancelled = true; };
+  }, [view, identity?.deviceId]);
 
   const processInvitePayload = useCallback((encoded: string): boolean => {
     try {
@@ -7110,6 +7131,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <div className="space-y-2">
                 {discoverSpaces.map(ps => {
                   const alreadyJoined = spaces.some(s => s.id === ps.space_id);
+                  // 1220: Die eigene Anfrage-Marke und ihr Stand. `joinRequestSent`
+                  // ist „gerade eben in dieser Sitzung gestellt" und schlägt darum
+                  // eine ältere, geschlossene Marke. `requestClosed` heißt: der
+                  // Server führt die Anfrage nicht mehr als offen — dann steht
+                  // statt des Abzeichens der Grund da, und der Beitreten-Knopf ist
+                  // wieder erreichbar (**P14**).
+                  const ownRequest = pendingRequests.find(r => r.space_id === ps.space_id);
+                  const waitingGuardian = joinWishes.includes(ps.space_id);
+                  const requestOpen = joinRequestSent.has(ps.space_id) || (!!ownRequest && !ownRequest.closed_at);
+                  const requestClosed = !alreadyJoined && !requestOpen && !waitingGuardian && !!ownRequest?.closed_at;
                   // 1207: umbrechende Reihe statt starrer Spalten. Die Knopf-
                   // Spalte rechts ist `shrink-0` und `Button` bringt
                   // `whitespace-nowrap` mit — auf einem Handy-Schirm nahm ihr
@@ -7177,9 +7208,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="flex flex-col items-end gap-1.5 shrink-0 ms-auto">
                         {alreadyJoined ? (
                           <Badge tone="accent">{t('spaces.discoverJoined')}</Badge>
-                        ) : pendingRequests.some(r => r.space_id === ps.space_id) || joinRequestSent.has(ps.space_id) ? (
+                        ) : requestOpen ? (
                           <Badge tone="warning">{t('spaces.discoverRequested')}</Badge>
-                        ) : joinWishes.includes(ps.space_id) ? (
+                        ) : waitingGuardian ? (
                           // 1129a: Die Bitte liegt beim Verwalter. Beim Haus ist noch
                           // nichts angekommen — „Angefragt" wäre hier gelogen.
                           <Badge tone="warning">{t('spaces.joinWaitingGuardian')}</Badge>
@@ -7193,6 +7224,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             tone="accent"
                             size="sm"
                             className="text-xs font-bold"
+                            // 1220 (**R5**): Steht der Grund unten, gehört er auch
+                            // vorgelesen — sonst hört ein Screenreader nur wieder
+                            // „Beitreten" und erfährt nie, dass hier schon einmal
+                            // eine Anfrage lief.
+                            aria-describedby={requestClosed ? `join-closed-${ps.space_id}` : undefined}
                             onClick={() => {
                               // 1198 (**P14**): Ohne Identität führt der Knopf
                               // nirgendwohin — dann steht wenigstens da, warum.
@@ -7261,6 +7297,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </Button>
                         )}
                       </div>
+                      {/* 1220 (**P14**): Der Grund steht dort, wo es nicht ging —
+                          an der Kachel, an der eben noch „Angefragt" stand — und
+                          er bleibt stehen, bis er behoben ist (die Marke trägt ihn
+                          über einen Neustart). Kein Toast: der wäre weg, bevor
+                          jemand ihn liest (Aras, 1138b). Eigene volle Zeile
+                          (`w-full` in der umbrechenden Reihe, 1207) statt in die
+                          schmale Knopf-Spalte gequetscht. */}
+                      {requestClosed && (
+                        <NoticeBox
+                          tone="warning"
+                          icon={<AlertTriangle size={14} aria-hidden="true" />}
+                          className="w-full"
+                        >
+                          <span id={`join-closed-${ps.space_id}`}>{t('spaces.joinRequestClosed')}</span>
+                        </NoticeBox>
+                      )}
                     </div>
                   );
                 })}

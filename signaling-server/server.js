@@ -12965,6 +12965,78 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  // ── GET /join-requests/mine/:user_id — der eigene Stand einer Anfrage ─────
+  //
+  // 1220: Eine Zusage wird GENAU EINMAL zugestellt — der Zweig unten löscht
+  // erst die Anfrage-Zeile und schickt dann den `notify`; gepuffert wird seit
+  // 379a nichts mehr. War der Antragsteller in diesem Moment offline, ist die
+  // Antwort für immer weg UND die Zeile mit ihr. Auf seinem Gerät blieb die
+  // Marke dagegen liegen: die Kachel stand dauerhaft auf „Angefragt", der
+  // Beitreten-Knopf war durch das Abzeichen ersetzt, ein Grund stand nirgends
+  // (**P14**). Der Rückweg über den Gründer, den der Kommentar bei 379a
+  // beschreibt, ist zu: dessen Liste kommt aus genau der gelöschten Zeile, und
+  // ein Antwort-Versuch von Hand prallt seit 1157 an der Adressaten-Prüfung ab
+  // (403 no_pending_request).
+  //
+  // Hier darf der Antragsteller nach seinen EIGENEN offenen Anfragen fragen.
+  // Es entsteht dabei nichts Neues (**S2**): gelesen wird allein die Zeile, die
+  // seine eigene Anfrage ohnehin angelegt hat. Steht sie nicht mehr da, ist die
+  // Anfrage beim Haus nicht mehr offen — ob zugesagt, abgelehnt oder nie
+  // angekommen, unterscheidet der Server nach dem Löschen selbst nicht mehr,
+  // und genau das ist auch die ehrliche Auskunft.
+  //
+  // Eigentümer-Nachweis wie überall (185e/374): Signatur über
+  // `join-requests-mine|<user_id>|<ts>` (±5 min gegen Replay), geprüft via
+  // verifyIdentityOwnership (Live-Schlüssel ODER selbst-zertifizierender
+  // Public-Key). Ohne ihn läse jeder, der eine Kennung kennt, mit, in welche
+  // Häuser dieser Mensch gerade will — dasselbe Metadaten-Leck, das 185e am
+  // Gründer-Endpunkt zugemacht hat. Herausgegeben werden NUR die
+  // Haus-Kennungen: Gründer, Name und Zeitstempel stehen dem Antragsteller
+  // ohnehin auf seinem eigenen Gerät, hier braucht sie niemand.
+  //
+  // Diese Route steht VOR `/join-requests/:gruender_id` — deren Muster kann
+  // einen zweiten Pfad-Abschnitt zwar heute nicht fressen, aber die Reihenfolge
+  // soll das auch dann noch entscheiden, wenn jemand dort einmal lockerer wird.
+  const joinReqMineMatch = req.method === 'GET' && req.url?.match(/^\/join-requests\/mine\/([^/?]+)(?:\?(.*))?$/);
+  if (joinReqMineMatch) {
+    try {
+      const userId = decodeURIComponent(joinReqMineMatch[1]);
+      const qs = new URLSearchParams(joinReqMineMatch[2] || '');
+      const sig = qs.get('sig');
+      const ts = qs.get('ts');
+      const tsNum = ts != null ? Number(ts) : NaN;
+      if (!sig || !ts || !Number.isFinite(tsNum)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      let pubkeyJwk = null;
+      const pubkeyRaw = qs.get('pubkey');
+      if (pubkeyRaw) { try { pubkeyJwk = JSON.parse(pubkeyRaw); } catch { pubkeyJwk = null; } }
+      const canonical = `join-requests-mine|${userId}|${ts}`;
+      if (!(await verifyIdentityOwnership(userId, sig, canonical, pubkeyJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const rows = db.exec(
+        `SELECT space_id FROM join_requests WHERE user_id = ? AND status = 'pending'`,
+        [userId],
+      );
+      const space_ids = rows.length ? rows[0].values.map((r) => r[0]) : [];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ space_ids }));
+    } catch {
+      res.writeHead(500); res.end();
+    }
+    return;
+  }
+
   // ── GET /join-requests/:gruender_id — Ausstehende Anfragen für Gründer ────
   //
   // Aufgabe 185e: Eigentümer-Nachweis. Vorher gab der Endpoint ungeprüft alle

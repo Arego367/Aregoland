@@ -995,6 +995,13 @@ export interface PendingJoinRequest {
   space_name: string;
   gruender_id: string;
   sent_at: string;
+  // 1220: Der Server hat gesagt, dass diese Anfrage beim Haus nicht mehr offen
+  // ist (ISO-Zeitpunkt der Auskunft). Die Marke bleibt trotzdem LIEGEN: sie ist
+  // seit 1157 der Beleg, dass wir selbst gefragt haben — nähme man sie weg,
+  // liefe eine Zusage, die doch noch eintrifft, in den Empfangs-Riegel und wäre
+  // endgültig verloren. Nur die Anzeige wechselt: aus dem Abzeichen „Angefragt"
+  // wird der Grund plus der Beitreten-Knopf (**P14**).
+  closed_at?: string;
 }
 
 export function loadPendingRequests(): PendingJoinRequest[] {
@@ -1010,6 +1017,84 @@ export function savePendingRequest(req: PendingJoinRequest) {
 export function removePendingRequest(spaceId: string) {
   const list = loadPendingRequests().filter(r => r.space_id !== spaceId);
   localStorage.setItem(PENDING_REQUESTS_KEY, JSON.stringify(list));
+}
+
+/**
+ * 1220 — Den eigenen Anfrage-Stand beim Server nachlesen.
+ *
+ * Eine Zusage des Gründers wird genau einmal zugestellt und seit 379a nirgends
+ * gepuffert; die Anfrage-Zeile ist beim Antworten schon weg. War dieses Gerät
+ * in dem Moment offline, kommt die Antwort NIE — die Marke unten bliebe für
+ * immer liegen und die Kachel stünde dauerhaft auf „Angefragt".
+ *
+ * Der Server gibt hier nur die Haus-Kennungen der eigenen, noch offenen
+ * Anfragen heraus (Eigentümer-Nachweis wie überall, 185e/374).
+ *
+ * Rückgabe `null` heißt „nicht erfahren" (kein Netz, Nachweis abgelehnt, Antwort
+ * unbrauchbar) — NICHT „nicht mehr offen". Der Unterschied ist der ganze Punkt:
+ * eine abgerissene Verbindung darf keine wartende Anfrage für beendet erklären
+ * (**S10** sinngemäß — keine Antwort ist kein Ergebnis).
+ */
+export async function fetchOwnJoinRequests(
+  userId: string,
+  signingKey: SigningKey,
+  publicKeyJwk: JsonWebKey,
+): Promise<string[] | null> {
+  try {
+    const ts = Date.now();
+    const canonical = `join-requests-mine|${userId}|${ts}`;
+    const sig = await signData(signingKey, canonical);
+    const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(publicKeyJwk) });
+    const res = await fetch(`${BASE}/join-requests/mine/${encodeURIComponent(userId)}?${params}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!Array.isArray(data?.space_ids)) return null;
+    return data.space_ids.filter((id: unknown): id is string => typeof id === 'string');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 1220 — Die eigenen Marken gegen den Server abgleichen.
+ *
+ * Was der Server nicht mehr als offen führt, bekommt `closed_at`; was er (wieder)
+ * führt, verliert es. Beides wird gespeichert, damit der Grund an der Kachel
+ * stehen bleibt, bis er behoben ist (**P14**) — auch nach einem Neustart und
+ * ohne zweite Server-Frage.
+ *
+ * Entfernt wird KEINE Marke: sie ist der 1157-Beleg für eine eintreffende Zusage
+ * (siehe `closed_at` oben).
+ *
+ * Rückgabe: die Liste, wie sie danach gilt — oder `null`, wenn der Server nichts
+ * gesagt hat. Dann bleibt alles, wie es war.
+ */
+export async function reconcilePendingRequests(
+  userId: string,
+  signingKey: SigningKey,
+  publicKeyJwk: JsonWebKey,
+): Promise<PendingJoinRequest[] | null> {
+  const list = loadPendingRequests();
+  if (!list.length) return list;
+  const openIds = await fetchOwnJoinRequests(userId, signingKey, publicKeyJwk);
+  if (!openIds) return null;
+  const open = new Set(openIds);
+  let changed = false;
+  const next = list.map(r => {
+    if (open.has(r.space_id)) {
+      if (!r.closed_at) return r;
+      // Wieder offen (eine erneute Anfrage kam durch, während die alte Marke
+      // noch stand): dann ist der Grund erledigt und verschwindet.
+      changed = true;
+      const { closed_at: _closed, ...rest } = r;
+      return rest;
+    }
+    if (r.closed_at) return r;
+    changed = true;
+    return { ...r, closed_at: new Date().toISOString() };
+  });
+  if (changed) localStorage.setItem(PENDING_REQUESTS_KEY, JSON.stringify(next));
+  return next;
 }
 
 // ── Zurückgehaltene Beitritts-Zusagen (1211) ─────────────────────────────────

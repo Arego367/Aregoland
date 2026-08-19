@@ -5063,6 +5063,7 @@
     "discoverJoin": "Beitreten",
     "discoverJoined": "Beigetreten",
     "discoverRequested": "Angefragt",
+    "joinRequestClosed": "Deine Anfrage ist bei diesem Haus nicht mehr offen. Eine Antwort ist hier nie angekommen — du kannst erneut anfragen.",
     "joinConfirmTitle": "{{name}} beitreten",
     "joinConfirmButton": "Beitreten",
     "joinConsentNote": "Mit dem Beitritt willigst du ein, diese Angabe an den Gründer zu übermitteln.",
