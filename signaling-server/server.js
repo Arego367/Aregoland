@@ -8276,7 +8276,7 @@ function buildIcs({ spaceId, spaceName, events }) {
   push('CALSCALE:GREGORIAN');
   push('METHOD:PUBLISH');
   push(`X-WR-CALNAME:${escapeIcsText(spaceName)}`);
-  push(`X-WR-CALDESC:${escapeIcsText(`Aregoland-Raum ${spaceName}`)}`);
+  push(`X-WR-CALDESC:${escapeIcsText(`Aregoland-Haus ${spaceName}`)}`);
   const dtstamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   for (const ev of events) {
     const dt = toIcsDateTime(ev.event_date, ev.event_time);

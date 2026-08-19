@@ -386,7 +386,7 @@ function buildSpaceEventVevent(se: SpaceEventSnapshot, dtstamp: string): string[
     dtend,
     isDate: isAllDay,
     summary: se.title,
-    description: `Raum: ${se.spaceName}`,
+    description: `Haus: ${se.spaceName}`,
     location: se.location,
   }, dtstamp);
 }
