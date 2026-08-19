@@ -1,10 +1,15 @@
 /**
  * Faelle des UI-Standard-Pruefers — Bereich ALLTAG (Modul-Deckblatt 912).
  *
- * Gemessen werden die ECHTEN Dialoge, Blaetter und Menues des Moduls, je mit
- * einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere Listen messen
- * nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts` — hier steht
- * nur, was DIESEN Bereich betrifft. Ablauf und Regeln: `ui-standard-audit.suite.ts`.
+ * Zwei Sorten in EINER Datei (Doku 0.1.8):
+ *   - `modus: 'ansicht'` — der Schirm selbst, ueber den Einhaeng-Punkt gemessen.
+ *   - `modus: 'portal'` (Standard) — die ECHTEN Dialoge, Blaetter und Menues,
+ *     ueber `open` aufgeklappt.
+ *
+ * Beides je mit einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere
+ * Listen messen nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts`
+ * — hier steht nur, was DIESEN Bereich betrifft. Ablauf und Regeln:
+ * `ui-standard-audit.suite.ts`.
  */
 import React from 'react';
 
@@ -20,7 +25,7 @@ import WeekPlanDialog from '@/app/components/WeekPlanDialog';
 import CalendarScreen from '@/app/components/CalendarScreen';
 import { TaskApprovalReportDialog, TaskApprovalDecideDialog } from '@/app/components/TaskApprovalDialogs';
 
-import { makeCaseApi, CONTACTS, IDENTITY, NAV, NOOP, TASK, type AuditCases } from './ui-standard-audit.base';
+import { makeCaseApi, CONTACTS, IDENTITY, NAV, NOOP, TASK, heute, type AuditCases } from './ui-standard-audit.base';
 
 const TASK_LIST = {
   id: 'list-1',
@@ -31,7 +36,95 @@ const TASK_LIST = {
   invitedMembers: [{ deviceId: 'AL-TEST-ANNA-0002', displayName: 'Anna Bergmann', addedAt: '2026-03-01T09:00:00.000Z' }],
 };
 
+/**
+ * Ein Termin heute, damit die drei Kalender-Ansichten nicht leer stehen.
+ *
+ * Der Grund-Bestand bringt eine faellige Aufgabe mit, aber keinen Termin — die
+ * Monats- und die Tage-Ansicht zeigen aber genau Termine. Ohne diesen Eintrag
+ * maesse ein Fall dort ein leeres Raster.
+ */
+function seedTermin(): void {
+  const tag = heute();
+  localStorage.setItem(
+    'aregoland_events',
+    JSON.stringify([
+      {
+        id: 'event-1',
+        title: 'Zahnarzt',
+        date: tag,
+        startTime: '10:00',
+        endTime: '10:45',
+        location: 'Hauptstrasse 5',
+        description: 'Kontrolle, bitte Karte mitnehmen.',
+        color: 'blue',
+        createdAt: '2026-03-01T09:00:00.000Z',
+        updatedAt: '2026-03-01T09:00:00.000Z',
+      },
+      {
+        id: 'event-2',
+        title: 'Chor',
+        date: tag,
+        startTime: '19:30',
+        endTime: '21:00',
+        color: 'violet',
+        createdAt: '2026-03-01T09:00:00.000Z',
+        updatedAt: '2026-03-01T09:00:00.000Z',
+      },
+    ]),
+  );
+}
+
 export const CASES: AuditCases = {
+  // ── Ansichten ─────────────────────────────────────────────────────────────
+  /**
+   * Die Alltag-Ansicht — der Schirm, wie er aufschlaegt. Werkzeug-Leiste,
+   * Aufgaben-Karte, Termin-Karte, die Zeilen darin. Bis 1172 stand davon nichts
+   * in einer Messung: die vierzehn Portal-Faelle messen alle nur, was UEBER dem
+   * Schirm liegt.
+   */
+  'alltag/tages-ansicht': {
+    deck: '912',
+    modus: 'ansicht',
+    render: () => React.createElement(CalendarScreen, NAV as never),
+    seed: seedTermin,
+  },
+  /**
+   * Die Monats-Ansicht: das Raster mit den Tages-Zellen und den Punkten darin.
+   * Ganz andere Oberflaeche als die Alltag-Liste — enge Zellen, kleine Schrift,
+   * genau die Stelle, an der Kontrast und Tap-Ziel knapp werden.
+   */
+  'alltag/monats-ansicht': {
+    deck: '912',
+    modus: 'ansicht',
+    open: ['[role="tab"]:has-text("Monat")'],
+    render: () => React.createElement(CalendarScreen, NAV as never),
+    seed: seedTermin,
+  },
+  /**
+   * Die Tage-Ansicht: die Spalten-Ansicht mit der Stunden-Achse.
+   */
+  'alltag/tage-ansicht': {
+    deck: '912',
+    modus: 'ansicht',
+    open: ['[role="tab"]:has-text("Tage")'],
+    render: () => React.createElement(CalendarScreen, NAV as never),
+    seed: seedTermin,
+  },
+  /**
+   * Der Leer-Zustand: ein Tag ohne Termin und ohne Aufgabe. Eigener Fall, weil
+   * dort Hinweis-Texte und Anlege-Knoepfe stehen, die der volle Schirm verdeckt.
+   */
+  'alltag/leer': {
+    deck: '912',
+    modus: 'ansicht',
+    render: () => React.createElement(CalendarScreen, NAV as never),
+    seed: () => {
+      localStorage.setItem('aregoland_tasks', '[]');
+      localStorage.removeItem('aregoland_events');
+    },
+  },
+
+  // ── Portal-Ebenen ─────────────────────────────────────────────────────────
   'alltag/aufgaben-editor': {
     deck: '912',
     render: () =>

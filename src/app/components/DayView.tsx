@@ -2945,24 +2945,39 @@ function ItemRow({
             {isDone ? <Check size={10} aria-hidden="true" /> : <CornerDownRight size={9} aria-hidden="true" />}
           </span>
         ) : (
+          /* 1172g: Ziel 44, Bild 16. Das Haekchen SIEHT aus wie vorher (16 px
+             Kasten), aber der Knopf darum misst volle 44 × 44 — vorher war er
+             selbst nur 16 × 16 und riss damit das EAA-Ziel (R5) um fast das
+             Dreifache. Dieselbe Form wie beim Loesch-Abzeichen am Profilbild
+             (0.1.7): der Knopf traegt die Trefferflaeche, der innere Kasten die
+             Optik. Die negativen Seiten-Kanten (`-ms-3.5 -me-3.5` = je 14 px)
+             heben die zusaetzliche BREITE wieder auf, damit die Zeile so dicht
+             bleibt wie bisher — senkrecht braucht es nichts, weil die
+             Titel-Zeile daneben jetzt ohnehin 44 px hoch ist.
+             Gefunden vom Ansichts-Modus des UI-Standard-Pruefers. */
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onToggle(item.id); }}
-            className={`mt-0.5 w-4 h-4 rounded border-2 shrink-0 flex items-center justify-center transition-colors ${
-              isDone
-                ? "bg-accent border-accent text-accent-fg"
-                : ownPendingApproval
-                  ? "border-warning text-warning"
-                  : "border-line hover:border-accent"
-            }`}
+            className="w-11 h-11 -ms-3.5 -me-3.5 shrink-0 flex items-center justify-center"
             aria-label={
               ownPendingApproval
                 ? t("day.approvalWithdraw")
                 : isDone ? t("day.taskUncheck") : t("day.taskCheck")
             }
           >
-            {isDone && <Check size={10} aria-hidden="true" />}
-            {!isDone && ownPendingApproval && <Clock3 size={10} aria-hidden="true" />}
+            <span
+              className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-colors ${
+                isDone
+                  ? "bg-accent border-accent text-accent-fg"
+                  : ownPendingApproval
+                    ? "border-warning text-warning"
+                    : "border-line"
+              }`}
+              aria-hidden="true"
+            >
+              {isDone && <Check size={10} aria-hidden="true" />}
+              {!isDone && ownPendingApproval && <Clock3 size={10} aria-hidden="true" />}
+            </span>
           </button>
         )}
         {showCounterPill && (
@@ -2976,7 +2991,9 @@ function ItemRow({
           type="button"
           onClick={() => onOpenItem(item)}
           aria-label={t("day.taskOpenEditor")}
-          className="flex-1 min-w-0 text-start"
+          /* 1172g: `min-h-[44px]` ist das EAA-Tap-Ziel (R5). Die Hoehe kam
+             vorher allein vom Text — die Zeile mass 300 × 20 px. */
+          className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-start"
         >
           <div className={`text-sm flex items-center gap-1.5 ${
             isDone ? "line-through text-fg-muted" : nested ? "text-fg-muted" : "text-fg"
