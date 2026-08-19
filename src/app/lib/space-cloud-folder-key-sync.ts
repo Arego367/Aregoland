@@ -53,7 +53,7 @@ import {
 } from '@/app/lib/space-cloud-folder-key-cache';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { loadSpaces, memberRoleList } from '@/app/lib/spaces-domain';
+import { loadSpaces, memberRoleList, memberHasDevice } from '@/app/lib/spaces-domain';
 import { loadIdentity } from '@/app/auth/identity';
 import { loadFolderSharePolicy } from '@/app/lib/space-cloud-folder-share-policy';
 
@@ -360,7 +360,7 @@ async function respondToFolderKeyRequest(
   if (!requesterId || requesterId === myDeviceId || requesterId === 'aregoland') return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return;
-  const requester = (space.members ?? []).find((m) => m.deviceId === requesterId);
+  const requester = (space.members ?? []).find(m => memberHasDevice(m, requesterId));
   if (!requester) return; // kein aktuelles Mitglied — keine Schlüssel
   const requesterRoles = memberRoleList(requester);
 

@@ -33,7 +33,7 @@
  */
 
 import { sendSpaceSync } from "@/app/lib/spaces-api";
-import { loadSpaces } from "@/app/lib/spaces-domain";
+import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
 import { purgeSpaceData } from "@/app/lib/space-purge";
 import {
   removalIsCurrent,
@@ -186,9 +186,21 @@ export async function broadcastSpaceRemoval(args: {
   removal: SpaceRemoval;
   members: readonly { deviceId?: string }[] | undefined;
   myDeviceId: string;
+  /**
+   * 1221: Die weiteren Geräte des Betroffenen — aus seinem Roster-Eintrag VOR dem
+   * Entfernen. Der Aufrufer muss sie mitgeben: nach dem Entfernen steht die Zeile
+   * nicht mehr im Haus, und die Auffächerung in `sendSpaceSync` findet sie dann
+   * auch nicht mehr. Ohne sie erführe das Zweitgerät des Rausgeworfenen erst über
+   * den Antwort-Weg davon (Weg 2, Modul-Kopf) — das greift, dauert aber, bis es
+   * das nächste Mal selbst sendet.
+   */
+  removedDevices?: readonly string[];
 }): Promise<void> {
   rememberSpaceRemoval(args.removal);
   const targets = new Set<string>([args.removal.removed_device_id]);
+  for (const id of args.removedDevices ?? []) {
+    if (id && id !== args.myDeviceId && id !== "aregoland") targets.add(id);
+  }
   for (const m of args.members ?? []) {
     const id = m?.deviceId;
     if (!id || id === args.myDeviceId || id === "aregoland") continue;
@@ -254,7 +266,13 @@ export async function applyIncomingSpaceRemoval(
   const space = loadSpaces().find((s) => s.id === expectedSpaceId);
   if (!space) return "ignored";
 
-  const aboutMe = removal.removed_device_id === myDeviceId;
+  // 1221: „Um mich" heißt: um mein MITGLIED. Wurde das Mitglied entfernt, mit dem
+  // dieses Gerät als Geschwister im Haus hängt, ist auch dieses Gerät draußen und
+  // muss räumen — sonst bliebe der Haus-Bestand ausgerechnet auf dem Zweitgerät
+  // liegen. Maßstab ist der geprüfte Geräte-Beweis im lokalen Roster.
+  const myMember = (space.members ?? []).find(m => m && memberHasDevice(m, myDeviceId));
+  const aboutMe = removal.removed_device_id === myDeviceId
+    || (!!myMember && removal.removed_device_id === myMember.deviceId);
   if (!(await verifySpaceRemoval(removal, {
     spaceId: expectedSpaceId,
     founderId: space.founderId,
@@ -270,7 +288,7 @@ export async function applyIncomingSpaceRemoval(
   }
 
   // Ein Re-Join überstimmt den Rauswurf — bin ich wieder drin, wird nicht geräumt.
-  const me = (space.members ?? []).find(m => m?.deviceId === myDeviceId);
+  const me = myMember ?? (space.members ?? []).find(m => m?.deviceId === myDeviceId);
   if (!removalIsCurrent(removal, me)) return "ignored";
 
   // Ab hier: das Haus gehört nicht mehr zu mir. Das Nachweis-Buch dieses Hauses

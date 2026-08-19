@@ -59,9 +59,24 @@ export interface BuildOrgTreeOptions {
   /** Mitglieder des Hauses (Quelle: Space.members). Für `house_members`-Check.
    *  187j: `roles` mitführen, damit `canAccessRoom` die Rollen-Sicht
    *  (`visibleRoles`) eines Raums berücksichtigen kann (multi-role). */
-  spaceMembers: { deviceId: string; role?: string; roles?: (string)[] }[];
+  spaceMembers: { deviceId: string; role?: string; roles?: (string)[]; memberDevices?: { devices?: string[] } }[];
   /** Founder-ID des Hauses (Quelle: Space.founderId). Sieht alles. */
   founderId: string;
+}
+
+/**
+ * 1221: Zu welcher MITGLIEDS-ID gehört das betrachtende Gerät? Für ein normales
+ * Mitglied ist das seine eigene ID; für ein Geschwister-Gerät die des Mitglieds,
+ * das es mitträgt (geprüfte Geräte-Liste, `space-member-devices.ts`). Wer gar
+ * kein Mitglied ist, behält seine ID und bleibt Gast.
+ */
+function resolveViewerMemberId(
+  viewerDeviceId: string,
+  spaceMembers: BuildOrgTreeOptions['spaceMembers'],
+): string {
+  if (!viewerDeviceId) return viewerDeviceId;
+  if (spaceMembers.some(m => m.deviceId === viewerDeviceId)) return viewerDeviceId;
+  return spaceMembers.find(m => m.memberDevices?.devices?.includes(viewerDeviceId))?.deviceId ?? viewerDeviceId;
 }
 
 /**
@@ -82,7 +97,11 @@ export function buildOrgTree<T extends OrgRoomLike>(
   rooms: T[],
   options: BuildOrgTreeOptions,
 ): OrgTreeNode<T>[] {
-  const { viewerDeviceId, spaceMembers, founderId } = options;
+  const { spaceMembers, founderId } = options;
+  // 1221: Ein Geschwister-Gerät sieht das Haus mit den Augen SEINES Mitglieds —
+  // sonst wäre mein Zweitgerät im eigenen Organigramm ein Fremder. Ab hier zählt
+  // die Mitglieds-ID; ein Nicht-Mitglied behält seine eigene (Gast-Sicht).
+  const viewerDeviceId = resolveViewerMemberId(options.viewerDeviceId, spaceMembers);
   const viewerRole = viewerDeviceId
     ? spaceMembers.find(m => m.deviceId === viewerDeviceId)?.role
     : undefined;
@@ -131,7 +150,7 @@ interface VisibilityCheckInput<T extends OrgRoomLike> {
   viewerDeviceId: string;
   isHouseMember: boolean;
   isFounderOrAdmin: boolean;
-  spaceMembers: { deviceId: string; role?: string; roles?: (string)[] }[];
+  spaceMembers: { deviceId: string; role?: string; roles?: (string)[]; memberDevices?: { devices?: string[] } }[];
 }
 
 function isNodeVisibleForViewer<T extends OrgRoomLike>(input: VisibilityCheckInput<T>): boolean {

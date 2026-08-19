@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { ClipboardList, ArrowUpDown, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import { memberHasDevice } from "@/app/lib/spaces-domain";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";
@@ -34,7 +35,7 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
   const [, setSyncVersion] = useState(0);
   useEffect(() => subscribeAbsenceChanged(() => setSyncVersion(v => v + 1)), []);
 
-  const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role ?? "guest";
+  const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
   const isModRole = myRole === "founder" || myRole === "admin";
   const statusCustomRole = (selectedSpace.customRoles ?? []).find(cr => cr.name === myRole);
   const isModerator = isModRole || !!statusCustomRole?.permissions.viewAbsenceDetails;
@@ -53,8 +54,8 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
   const filtered = statusFilter === "all" ? activeAbsences : activeAbsences.filter(a => a.type === statusFilter);
   const sorted = [...filtered].sort((a, b) => {
     if (statusSort === "name") {
-      const nameA = selectedSpace.members.find(m => m.deviceId === a.memberId)?.displayName ?? "";
-      const nameB = selectedSpace.members.find(m => m.deviceId === b.memberId)?.displayName ?? "";
+      const nameA = selectedSpace.members.find(m => memberHasDevice(m, a.memberId))?.displayName ?? "";
+      const nameB = selectedSpace.members.find(m => memberHasDevice(m, b.memberId))?.displayName ?? "";
       return nameA.localeCompare(nameB);
     }
     return new Date(b.reportedAt).getTime() - new Date(a.reportedAt).getTime();
@@ -160,9 +161,9 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
       ) : (
         <div className="space-y-2">
           {sorted.map(absence => {
-            const member = selectedSpace.members.find(m => m.deviceId === absence.memberId);
+            const member = selectedSpace.members.find(m => memberHasDevice(m, absence.memberId));
             const reporter = absence.reportedBy
-              ? selectedSpace.members.find(m => m.deviceId === absence.reportedBy)
+              ? selectedSpace.members.find(m => memberHasDevice(m, absence.reportedBy))
               : null;
             const dateLabel = absence.endDate
               ? `${absence.startDate} – ${absence.endDate}`

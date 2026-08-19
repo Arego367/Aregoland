@@ -32,6 +32,7 @@ import {
   isProtectedChildInRoom,
 } from '@/app/lib/menschen-kind-schutz';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
+import { memberHasDevice } from "@/app/lib/spaces-domain";
 
 // ── Storage-Keys ────────────────────────────────────────────────────────────
 
@@ -408,7 +409,7 @@ export function createAllowed(spaceId: string, userId: string): boolean {
   const space = loadSpace(spaceId);
   if (!space) return false;
   if (space.founderId === userId) return true;
-  const me = (space.members ?? []).find((m) => m.deviceId === userId);
+  const me = (space.members ?? []).find(m => memberHasDevice(m, userId));
   if (!me) return false;
   return me.role === 'founder' || me.role === 'admin';
 }
@@ -426,7 +427,7 @@ export function isRoomMember(spaceId: string, userId: string): boolean {
   const space = loadSpace(spaceId);
   if (!space) return false;
   if (space.founderId === userId) return true;
-  return (space.members ?? []).some((m) => m.deviceId === userId);
+  return (space.members ?? []).some(m => memberHasDevice(m, userId));
 }
 
 /**
@@ -617,7 +618,7 @@ function deriveStreak(days: string[], today: string): number {
 export function getRewardBalance(spaceId: string, memberId: string): RewardBalance | null {
   const space = loadSpace(spaceId);
   if (!space) return null;
-  const member = (space.members ?? []).find((m) => m.deviceId === memberId);
+  const member = (space.members ?? []).find(m => memberHasDevice(m, memberId));
   if (!member) return null;
   const awards = Array.isArray(member.rewardAwards) ? member.rewardAwards : [];
   const today = todayDayString();
@@ -789,7 +790,7 @@ export function awardRoomTaskCompletion(
   }
   // Space-Version erhöhen, sonst lehnt das Versions-Gate des Empfängers den
   // Sync mit den frischen Awards ab (siehe Funktions-Doku).
-  const myRole = members.find((m) => m.deviceId === myDeviceId)?.role ?? 'member';
+  const myRole = members.find(m => memberHasDevice(m, myDeviceId))?.role ?? 'member';
   SpaceVersionStore.increment(spaceId, myDeviceId, myRole);
   notifySpacesChanged();
   return awarded;

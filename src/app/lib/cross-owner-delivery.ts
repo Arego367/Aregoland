@@ -125,7 +125,10 @@ function decodeBase64(data: string): Uint8Array {
 const sendChains = new Map<string, Promise<void>>();
 function enqueueSend(target: string, msg: CrossOwnerDeliveryMessage): Promise<void> {
   const prev = sendChains.get(target) ?? Promise.resolve();
-  const next = prev.then(() => sendSpaceSync(target, msg)).then(() => {}, () => {});
+  // 1221: KEINE Auffächerung auf die Geschwister des Ziels — eine Zustellung
+  // geht an genau ein Gerät, und der Empfänger quittiert sie. Aufgefächert
+  // quittierten mehrere Geräte dieselbe Sendung.
+  const next = prev.then(() => sendSpaceSync(target, msg, { noFanout: true })).then(() => {}, () => {});
   sendChains.set(target, next);
   void next.then(() => { if (sendChains.get(target) === next) sendChains.delete(target); });
   return next;

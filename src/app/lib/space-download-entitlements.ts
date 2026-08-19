@@ -39,7 +39,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { loadSpaces } from "@/app/lib/spaces-domain";
+import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { ensureAccountKey, getAccountPublicKeyJwk } from "@/app/lib/account-key";
 import { ensureAccountKeyCert, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
@@ -519,7 +519,7 @@ export async function applyIncomingSpaceDownloadGrant(
   if (!space?.founderId) return;
   // Haus-Grenze wie im Wolke-Index: wer hier nicht Mitglied ist, ändert nichts.
   const isMember = space.founderId === sender
-    || (space.members ?? []).some((m) => m.deviceId === sender);
+    || (space.members ?? []).some(m => memberHasDevice(m, sender));
   if (!isMember) return;
 
   if (message.op === 'grant') {

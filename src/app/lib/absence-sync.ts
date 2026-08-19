@@ -33,6 +33,7 @@
  */
 
 import type { MemberAbsenceStatus, AbsenceRelayMessage, AbsenceStatusType } from "@/app/types";
+import { memberHasDevice } from "@/app/lib/spaces-domain";
 import type { Space, SpaceMember } from "@/app/lib/spaces-domain";
 import { loadIdentity } from "@/app/auth/identity";
 import { memberRoleList } from "@/app/lib/spaces-domain";
@@ -79,7 +80,7 @@ function loadSpace(spaceId: string): Space | null {
 }
 
 function isMember(space: Space, deviceId: string): boolean {
-  return (space.members ?? []).some((m) => m.deviceId === deviceId);
+  return (space.members ?? []).some(m => memberHasDevice(m, deviceId));
 }
 
 // Moderator = Gründer/Admin ODER eine Custom-Rolle mit viewAbsenceDetails.
@@ -106,7 +107,7 @@ function relevantAbsences(spaceId: string): MemberAbsenceStatus[] {
 // Sicht für einen einzelnen Empfänger: Moderatoren bekommen alles, normale
 // Mitglieder nur ihre eigenen Datensätze (gemeldet von oder über sie).
 function viewForMember(space: Space, all: MemberAbsenceStatus[], memberId: string): MemberAbsenceStatus[] {
-  const member = (space.members ?? []).find((m) => m.deviceId === memberId);
+  const member = (space.members ?? []).find(m => memberHasDevice(m, memberId));
   if (isModerator(space, member)) return all;
   return all.filter((a) => a.memberId === memberId || a.reportedBy === memberId);
 }

@@ -67,7 +67,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { registerFamilyVerbund } from "@/app/lib/person-identity";
-import { buildSyncPayload, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, applyFounderHandover, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance } from "@/app/lib/spaces-domain";
+import { buildSyncPayload, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, DEFAULT_INACTIVITY_SUCCESSION_DAYS, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, applyFounderHandover, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice } from "@/app/lib/spaces-domain";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { applyIncomingImageRefs, loadSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
@@ -75,6 +75,7 @@ import { computeAccessChangeNotices } from "@/app/lib/space-access-notify";
 import { getCurrentHeirAtIndex, normalizeFounderGoneAction, normalizeHeirMode } from "@/app/lib/space-heirs";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
+import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
 import { resolveIncomingRoleMatrix, canonicalRoleMatrix } from "@/app/lib/space-role-matrix-signature";
 import { resolveIncomingSpaceAlIdGrant } from "@/app/lib/space-al-id-grant";
@@ -1646,11 +1647,14 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // ausgerechnet über den Nachlade-Weg ein Haus an, in dem die
                 // Mitgliederliste bei jedem Namenlosen gar keine Kennung zeigt,
                 // und das Gerät müsste sie über den Server erfragen (S2, verboten).
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}) })),
+                // 1221: `memberDevices` (konto-signierte Geräte-Liste) ebenso —
+                // sonst käme ausgerechnet über den Nachlade-Weg ein Haus an, das
+                // die eigenen Geschwister-Geräte nicht mehr erreicht.
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}) })),
                 // Entfernungs-Tombstones wie buildSyncPayload: immer als Array
                 // (Feld-Anwesenheit = „Sender spricht Tombstones"), Inhalt nur
                 // an Mitglieder.
-                removedMembers: ((space.members ?? []) as any[]).some((m: any) => m.deviceId === msg.requester_id)
+                removedMembers: isSpaceMemberDevice((space.members ?? []) as any[], msg.requester_id)
                   ? (space.removedMembers ?? [])
                   : [],
                 // 237g: Pro Anfrager auf die sichtbaren Kanäle filtern
@@ -1985,6 +1989,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             const bestGrants863 = await computeBestGrants(
               msg.space_id, resolvedFounderId863, snap863?.members, msg.members as any[], delegations863,
             );
+            // 1221: Die Geräte-Beweise der Mitglieder im selben Zug prüfen. Wie
+            // die Rollen-Grants: der Roster-Merge schneidet jeden ungeprüften
+            // Beweis ab, hier kommt der GEPRÜFTE zurück (neuester gültiger je
+            // Mitglied, LWW über `issuedAt`). Ohne das erreichte ein Haus die
+            // eigenen Geschwister-Geräte nie.
+            const bestDevices1221 = await computeBestMemberDevices(
+              msg.space_id, snap863?.members, msg.members as any[],
+            );
             // 925: Rechte-Matrix (`customRoles` samt Häkchen) — bis hierher wurde
             // sie ROH aus dem Paket übernommen, wer eine echte eigene Rolle trug,
             // konnte ihr also per manipuliertem Sync beliebige Rechte anhängen.
@@ -2080,7 +2092,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const bypassFounderId863 = localSpace.founderId;
                 const bypassGrants863 = resolvedFounderId863 === bypassFounderId863 ? bestGrants863 : new Map();
                 const bypassLocalById863 = new Map<string, any>((localSpace.members ?? []).map((m: any) => [m.deviceId, m]));
-                const authedMembers863 = applyRosterRoles(roster.members, { founderId: bypassFounderId863, bestGrants: bypassGrants863, localById: bypassLocalById863 });
+                const authedMembers863 = applyMemberDevices(
+                  applyRosterRoles(roster.members, { founderId: bypassFounderId863, bestGrants: bypassGrants863, localById: bypassLocalById863 }),
+                  bestDevices1221,
+                  new Set(roster.removedMembers.map(t => t.deviceId)),
+                );
                 // Substanz-Signatur: entscheidet, ob der Bypass speichert. Erfasst
                 // alle rettens-werten Änderungen — Mitglieder-Menge, Rollen, Name,
                 // `joinedAt` (Re-Join-Anker), Reward-IDs, Tombstone-Menge UND deren
@@ -2090,8 +2106,13 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // Uhr — nur er erzeugte den Stale-Resend-Churn. `joinedAt`/`removedAt`
                 // sind bei ehrlichen Geräten stabil (nur echte (Re-)Beitritte/Kicks
                 // bewegen sie), bringen den Churn also nicht zurück.
+                // 1221: Die Geräte-Liste je Mitglied gehört in die Substanz —
+                // sie läuft aus demselben Grund am Versions-Gate vorbei wie die
+                // Grants (geprüft, eigene LWW-Bahn über `issuedAt`) und MUSS es:
+                // der Beweis entsteht ohne Versions-Bump (kein Sync-Churn), ohne
+                // den Bypass käme ein neu verknüpftes Gerät nie an.
                 const rosterSig = (members: any[], removed: any[]) => JSON.stringify([
-                  members.map((m: any) => [m.deviceId, m.role, memberRoleList(m).join('|'), m.displayName ?? '', m.joinedAt ?? '', (m.rewardAwards ?? []).map((a: any) => a.id).sort().join('|')]).sort(),
+                  members.map((m: any) => [m.deviceId, m.role, memberRoleList(m).join('|'), m.displayName ?? '', m.joinedAt ?? '', (m.rewardAwards ?? []).map((a: any) => a.id).sort().join('|'), [...(m.memberDevices?.devices ?? [])].sort().join('|')]).sort(),
                   removed.map((t: any) => [t.deviceId, t.removedAt]).sort(),
                 ]);
                 // 863f: Die Vollmachten laufen aus demselben Grund am Versions-Gate
@@ -2214,12 +2235,19 @@ export function useInboxListener(args: InboxListenerArgs) {
             const founderIdToStore863 = founderRes863.changed
               ? resolvedFounderId863
               : (existing[idx]?.founderId ?? resolvedFounderId863);
-            const mergedMembers = applyRosterRoles(roster.members, {
-              founderId: founderIdToStore863,
-              oldFounderId: oldFounderId863,
-              bestGrants: bestGrants863,
-              localById: localById863,
-            });
+            const mergedMembers = applyMemberDevices(
+              applyRosterRoles(roster.members, {
+                founderId: founderIdToStore863,
+                oldFounderId: oldFounderId863,
+                bestGrants: bestGrants863,
+                localById: localById863,
+              }),
+              // 1221: Geprüfte Geräte-Listen setzen (Spiegel von `applyRosterRoles`
+              // — dort die Rollen, hier die Zustell-Menge). Ein rausgeworfenes
+              // Gerät kommt dabei nicht als Geschwister zurück.
+              bestDevices1221,
+              new Set(roster.removedMembers.map(t => t.deviceId)),
+            );
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
@@ -2241,7 +2269,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // unangetastet lassen statt ihn zu leeren.
               posts: (() => {
                 const merged = mergeSpacePosts(existing[idx]?.posts, (msg as any).posts);
-                const myMemberForPosts = identity?.deviceId ? mergedMembers.find(m => m.deviceId === identity.deviceId) : undefined;
+                const myMemberForPosts = identity?.deviceId ? mergedMembers.find(m => memberHasDevice(m, identity.deviceId)) : undefined;
                 return myMemberForPosts ? merged.filter(p => canSeeContent(memberRoleList(myMemberForPosts), p)) : merged;
               })(),
               // 237g: Kanäle per Union mergen (statt voll ersetzen) — ein
@@ -2351,7 +2379,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // unangetastet lassen statt zu leeren.
                 // 187j: gegen die ganze Rollen-Liste (multi-role) — eine Meldung für
                 // eine nicht-primäre Rolle darf nicht fälschlich verworfen werden.
-                const myMemberForReports = identity?.deviceId ? mergedMembers.find(m => m.deviceId === identity.deviceId) : undefined;
+                const myMemberForReports = identity?.deviceId ? mergedMembers.find(m => memberHasDevice(m, identity.deviceId)) : undefined;
                 return myMemberForReports ? union.filter((r: any) => r.targetRoleId !== undefined && memberHasRole(myMemberForReports, r.targetRoleId)) : union;
               })(),
               // 863: `founderLastSeen` MONOTON (späterer Stempel gewinnt) — ein

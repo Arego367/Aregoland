@@ -1063,6 +1063,19 @@ SMOKE_TESTS=(
   tests/no-uncopyable-claims.smoke.mjs
   tests/space-access-notify.smoke.mjs
   tests/space-sync-roster.smoke.mjs
+  # HAUS AUF ALLEN EIGENEN GERAETEN (1221): Ein Mitglied traegt eine
+  # KONTO-SIGNIERTE Geraete-Liste; darueber faechern Haus-Sync, Sender-Keys und
+  # Kanal-ACL auf alle Geraete derselben Person auf. Zwei Bruch-Arten, beide
+  # leise: die Kette laesst ploetzlich mehr durch (ein Sync-Partner schreibt
+  # fremde Geraete in ein Haus — S17), oder sie laesst zu wenig durch (das
+  # eigene Zweitgeraet gilt wieder als Fremder und das Haus verschwindet dort,
+  # genau Aras' Symptom aus 1213). Beides sieht man keiner Datei an und beides
+  # faellt erst auf einem ZWEITEN Geraet auf. Der Test baut die Schluessel
+  # selbst ueber die echte WebCrypto-Kette, laeuft rein rechnerisch ohne
+  # Browser (~1 s). Gegenprobe vor dem Eintragen (jedes Mal rot, danach
+  # zurueckgedreht): Beweis-Schnitt in `sanitizeIncomingMember` entfernt -> 2
+  # rot; `filterMembersForRecipient` wieder auf den rohen ID-Vergleich -> 3 rot.
+  tests/space-member-devices.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim
   # Oeffnen seinen eigenen Roster-Eintrag, der Gruender sieht daran, wer seit
   # Monaten nicht mehr da war. Drei Sachen koennen hier still kaputtgehen und

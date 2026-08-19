@@ -268,6 +268,159 @@ export interface SpaceMember {
    * verankert.
    */
   roleGrant?: RoleGrant;
+  /**
+   * 1221: Die weiteren Geräte DESSELBEN Kontos, unter denen dieses Mitglied
+   * erreichbar ist — der Grund, warum ein Haus auf allen eigenen Geräten liegt.
+   *
+   * Die Mitglieds-Identität bleibt `deviceId` (das Gerät, das beigetreten ist).
+   * Alles, was an einer Mitgliedschaft hängt — Rollen-Nachweis, Entfernung,
+   * Mitgliederzahl, MLS-Schwelle, Gründer-Verankerung — bleibt damit an EINER
+   * Kennung; die Geschwister-Geräte fächern nur die Zustellung auf (Sync,
+   * Sender-Keys, Kanal-ACL). Genau die Form, die `contact-device-rosters` eine
+   * Ebene weiter oben schon benutzt.
+   *
+   * VERTRAUEN (S17): Der Beweis wird LOKAL geprüft, nie auf Zuruf geglaubt —
+   * `verifyAccountKeyChain` gegen die Mitglieds-`deviceId` als Anker
+   * (Geräte-ID → Geräte-Schlüssel → Konto-Schlüssel → Liste). Der Server sagt
+   * dazu nichts und weiß nichts davon (S2/S11); die eigene Geräte-Menge kommt
+   * aus dem eigenen Cluster (`readOwnClusterDevices`, abgespaltene Profile
+   * fallen dort heraus). Prüfung + Übernahme: `space-member-devices.ts`.
+   *
+   * Bestand ohne das Feld ist ein Ein-Geräte-Mitglied — kein Formatwechsel,
+   * kein Stichtag (S15). Alt-Geräte überlesen es.
+   */
+  memberDevices?: SpaceMemberDevices;
+}
+
+/**
+ * 1221: Der konto-signierte Beweis „diese Geräte gehören zum selben Konto wie
+ * das Mitglied". Reist im Roster mit (wie `roleGrant`), LWW über `issuedAt`.
+ */
+export interface SpaceMemberDevices {
+  /** Geräte-IDs OHNE die Mitglieds-ID selbst, aufsteigend sortiert. */
+  devices: string[];
+  /** ISO — LWW-Anker dieses Beweises (eigene Bahn, unabhängig von `updatedAt`). */
+  issuedAt: string;
+  /** Geräte-/Identitäts-Schlüssel des Mitglieds (hasht zur Mitglieds-`deviceId`). */
+  identityPublicKeyJwk: JsonWebKey;
+  /** Konto-Schlüssel des Mitglieds. */
+  accountKeyJwk: JsonWebKey;
+  /** Beglaubigung: der Geräte-Schlüssel unterschreibt den Konto-Schlüssel. */
+  accountKeyCert: string;
+  /** Signatur des Konto-Schlüssels über die kanonische Form (space+member+devices+issuedAt). */
+  sig: string;
+}
+
+/**
+ * 1221: Das Minimum, das ein Mitglied mitbringen muss, damit die Helfer unten
+ * greifen. Bewusst STRUKTURELL statt `Pick<SpaceMember, …>`: Module wie
+ * `org-tree` und `sender-key-distribution` reichen eigene, schlankere
+ * Mitglieds-Typen durch und sollen dafür nicht das ganze Haus-Modell importieren.
+ */
+export interface MemberDeviceRef {
+  deviceId: string;
+  memberDevices?: { devices?: string[] };
+}
+
+/**
+ * 1221: Alle Geräte-IDs, unter denen dieses Mitglied erreichbar ist — seine
+ * Mitglieds-ID zuerst, danach die geprüften Geschwister. Die eine Stelle, an
+ * der aus einem Mitglied eine Zustell-Menge wird (Sync, Sender-Keys, ACL).
+ */
+export function memberDeviceIds(member: MemberDeviceRef): string[] {
+  const extra = member.memberDevices?.devices ?? [];
+  if (!extra.length) return [member.deviceId];
+  return [member.deviceId, ...extra.filter(id => id && id !== member.deviceId)];
+}
+
+/** 1221: Gehört diese Geräte-ID zu diesem Mitglied (Mitglieds-ID oder Geschwister)? */
+export function memberHasDevice(
+  member: MemberDeviceRef,
+  deviceId: string | null | undefined,
+): boolean {
+  if (!deviceId) return false;
+  if (member.deviceId === deviceId) return true;
+  return member.memberDevices?.devices?.includes(deviceId) === true;
+}
+
+/**
+ * 1221: Das Mitglied zu einer Geräte-ID — der Ersatz für das frühere
+ * `members.find(m => m.deviceId === x)`. Findet ein Mitglied auch dann, wenn
+ * die ID eines seiner Geschwister-Geräte gemeint ist (mein Zweitgerät fragt
+ * nach seiner eigenen Rolle; ein Absender schreibt vom PC statt vom Handy).
+ */
+export function findSpaceMember<M extends MemberDeviceRef>(
+  members: readonly M[] | undefined,
+  deviceId: string | null | undefined,
+): M | undefined {
+  if (!deviceId) return undefined;
+  const list = members ?? [];
+  // Direkter Treffer zuerst: die Mitglieds-ID sticht immer, auch wenn ein
+  // (fehlerhafter) Beweis eines anderen Mitglieds dieselbe ID mitführte.
+  return list.find(m => m.deviceId === deviceId) ?? list.find(m => memberHasDevice(m, deviceId));
+}
+
+/** 1221: Ist diese Geräte-ID Mitglied des Hauses (eigenes Gerät oder Geschwister)? */
+export function isSpaceMemberDevice(
+  members: readonly MemberDeviceRef[] | undefined,
+  deviceId: string | null | undefined,
+): boolean {
+  return findSpaceMember(members, deviceId) !== undefined;
+}
+
+/**
+ * 1221: Sind zwei Geräte-IDs in diesem Haus DIESELBE Person? Für „meiner"- und
+ * „ich bin das"-Prüfungen (eigener Beitrag, eigene Nachricht, ich als Gründer),
+ * die sonst am Zweitgerät scheitern. Zwei unbekannte IDs sind nur dann dieselbe
+ * Person, wenn sie gleich sind — geraten wird nichts.
+ */
+export function isSameSpacePerson(
+  members: readonly MemberDeviceRef[] | undefined,
+  a: string | null | undefined,
+  b: string | null | undefined,
+): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const member = findSpaceMember(members, a);
+  return !!member && memberHasDevice(member, b);
+}
+
+/**
+ * 1221: Alle Geräte-IDs aller übergebenen Mitglieder — die Zustell-Menge eines
+ * Hauses (Sender-Key-Verteilung, Kanal-ACL). Reihenfolge stabil, keine Dubletten.
+ */
+export function spaceMemberDeviceIds(
+  members: readonly MemberDeviceRef[] | undefined,
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const m of members ?? []) {
+    for (const id of memberDeviceIds(m)) {
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+/**
+ * 1221: Ein Gerät, für das ein Entfernungs-Tombstone vorliegt, darf nicht als
+ * Geschwister eines anderen Mitglieds wieder ins Haus reisen. Der Beweis bleibt
+ * gültig, seine Wirkung wird nur lokal eingeengt — fail-closed, wie überall bei
+ * Entfernungen. Die Mitglieds-ID selbst bleibt unangetastet; über die entscheidet
+ * `applyMemberTombstones` (ein Tombstone auf ein Geschwister darf nie ein ganzes
+ * Mitglied fällen).
+ */
+export function narrowMemberDevices<M extends Pick<SpaceMember, "deviceId" | "memberDevices">>(
+  member: M,
+  removedDeviceIds: ReadonlySet<string>,
+): M {
+  const proof = member.memberDevices;
+  if (!proof?.devices?.length || removedDeviceIds.size === 0) return member;
+  const kept = proof.devices.filter(id => !removedDeviceIds.has(id));
+  if (kept.length === proof.devices.length) return member;
+  return { ...member, memberDevices: { ...proof, devices: kept } };
 }
 
 /**
@@ -1211,11 +1364,12 @@ export function mergeSpacePosts(local: SpacePost[] | undefined, remote: SpacePos
 export function filterReportsForRecipient(
   reports: SpaceReport[] | undefined,
   recipientId: string | undefined,
-  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[] | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[] | undefined,
 ): SpaceReport[] {
   if (!reports || reports.length === 0) return [];
   if (!recipientId) return [];
-  const recipient = (members ?? []).find(m => m.deviceId === recipientId);
+  // 1221: Der Empfänger darf auch ein Geschwister-Gerät eines Mitglieds sein.
+  const recipient = findSpaceMember(members, recipientId);
   if (!recipient) return [];
   // 187i: Empfänger sieht eine Meldung, wenn er die Ziel-Rolle in IRGENDEINER
   // seiner Rollen trägt (multi-role).
@@ -1244,11 +1398,11 @@ export function filterReportsForRecipient(
 export function filterPostsForRecipient(
   posts: SpacePost[] | undefined,
   recipientId: string | undefined,
-  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[] | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[] | undefined,
 ): SpacePost[] {
   if (!posts || posts.length === 0) return [];
   if (!recipientId) return posts;
-  const recipient = (members ?? []).find(m => m.deviceId === recipientId);
+  const recipient = findSpaceMember(members, recipientId);
   const roles = recipient ? memberRoleList(recipient) : ["guest"];
   return posts.filter(p => canSeeContent(roles, p));
 }
@@ -1274,11 +1428,11 @@ export function filterPostsForRecipient(
 export function filterChannelsForRecipient(
   channels: SpaceChannel[] | undefined,
   recipientId: string | undefined,
-  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[] | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[] | undefined,
 ): SpaceChannel[] {
   if (!channels || channels.length === 0) return [];
   if (!recipientId) return channels;
-  const recipient = (members ?? []).find(m => m.deviceId === recipientId);
+  const recipient = findSpaceMember(members, recipientId);
   const roles = recipient ? memberRoleList(recipient) : ["guest"];
   return channels.filter(ch => canSeeChannel(roles, ch));
 }
@@ -1299,14 +1453,18 @@ export function filterChannelsForRecipient(
 export function filterRoomsForRecipient(
   rooms: Room[] | undefined,
   recipientId: string | undefined,
-  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[] | undefined,
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[] | undefined,
   founderId: string | undefined,
 ): Room[] {
   if (!rooms || rooms.length === 0) return [];
   if (!recipientId) return rooms;
+  // 1221: Ist der Empfänger ein Geschwister-Gerät, zählt für Sichtbarkeit und
+  // Raum-Zugehörigkeit die MITGLIEDS-ID — sonst sähe mein Zweitgerät die Räume
+  // wie ein Fremder. Ein Nicht-Mitglied bleibt bei seiner eigenen ID (Gast).
+  const viewerId = findSpaceMember(members, recipientId)?.deviceId ?? recipientId;
   const tree = buildOrgTree(rooms, {
-    viewerDeviceId: recipientId,
-    spaceMembers: (members ?? []).map(m => ({ deviceId: m.deviceId, role: m.role, roles: memberRoleList(m) as string[] })),
+    viewerDeviceId: viewerId,
+    spaceMembers: (members ?? []).map(m => ({ deviceId: m.deviceId, role: m.role, roles: memberRoleList(m) as string[], memberDevices: m.memberDevices })),
     founderId: founderId ?? "",
   });
   const visibleIds = new Set<string>();
@@ -1314,7 +1472,7 @@ export function filterRoomsForRecipient(
     for (const n of nodes) { visibleIds.add(n.room.id); collect(n.children); }
   };
   collect(tree as OrgTreeNode<Room>[]);
-  const recipient = (members ?? []).find(m => m.deviceId === recipientId);
+  const recipient = findSpaceMember(members, viewerId);
   const roles = recipient ? memberRoleList(recipient) : ["guest"];
   return rooms
     .filter(r => visibleIds.has(r.id))
@@ -1344,13 +1502,16 @@ export function filterRoomsForRecipient(
  * (`SpaceVersionStore.shouldAccept`), dass die leere Liste einen frischeren
  * Stand überschreibt.
  */
-export function filterMembersForRecipient<M extends Pick<SpaceMember, "deviceId">>(
+export function filterMembersForRecipient<M extends Pick<SpaceMember, "deviceId" | "memberDevices">>(
   members: M[] | undefined,
   recipientId: string | undefined,
 ): M[] {
   const list = members ?? [];
   if (!recipientId) return [];
-  return list.some(m => m.deviceId === recipientId) ? list : [];
+  // 1221: Ein Geschwister-Gerät eines Mitglieds IST das Mitglied — es bekommt
+  // denselben Roster. Der Beweis dafür ist konto-signiert und wurde lokal
+  // geprüft, bevor er im Roster stand (space-member-devices.ts).
+  return isSpaceMemberDevice(list, recipientId) ? list : [];
 }
 
 /**
@@ -1448,6 +1609,10 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // dem Gerät liegen, das die Aufgabe abgehakt hat, und der Verwalter sieht 0.
     // `updatedAt` (LWW-Anker) mitschicken, sonst zählt jeder Eintrag beim
     // Empfänger als ältester Stand und verliert jeden Roster-Vergleich.
+    // 1221: `memberDevices` (konto-signierte Geräte-Liste je Mitglied) reist im
+    // Roster mit — sie ist der Weg, auf dem ein Haus die eigenen Geräte erreicht.
+    // Der Empfänger prüft sie, bevor er sie übernimmt (space-member-devices.ts);
+    // ein Alt-Gerät überliest das Feld und verhält sich wie vorher.
     // 863: `roleGrant` (Gründer-signierter Rollen-Nachweis) mit-syncen, sonst
     // könnte der Empfänger die Rollen nicht autorisieren und würde sie
     // grandfathern/auf guest kappen. Nur an Mitglieder (wie der Roster).
@@ -1463,14 +1628,14 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // `alId`/`alIdAt` (öffentliche Kennung je Mitglied) reisen ebenso mit. Der
     // Roster ist der EINZIGE Weg, auf dem sie ankommen darf: den Server danach
     // zu fragen verriete ihm, wer sich für wen interessiert (S2).
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}) })),
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}) })),
     // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
     // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
     // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
     // Roster nur an Mitglieder — ein Fremder bekommt auch keine Entfernungs-
     // Historie (leere Liste löst beim Empfänger wegen des Leer-Roster-Guards
     // nichts aus).
-    removedMembers: (space.members ?? []).some(m => m.deviceId === recipientId)
+    removedMembers: isSpaceMemberDevice(space.members, recipientId)
       ? (space.removedMembers ?? [])
       : [],
     // 237g: Pro Empfänger auf die Kanäle filtern, die seine Rolle sehen darf
@@ -1826,6 +1991,10 @@ export function mergeSpaceMembers(
       points: local.points,
       streak: local.streak,
       lastTaskDoneDay: local.lastTaskDoneDay,
+      // 1221: Der geprüfte Geräte-Beweis ist lokales Wissen — der eingehende
+      // Stand trägt ihn nie (abgeschnitten in `sanitizeIncomingMember`), also
+      // den lokalen durchreichen wie die Bestandsfelder.
+      ...(local.memberDevices ? { memberDevices: local.memberDevices } : {}),
     };
   });
 }
@@ -1969,7 +2138,15 @@ function clampMemberStamps<M extends { updatedAt?: string; joinedAt?: string; la
  * weiteren Sync.
  */
 function sanitizeIncomingMember<M extends SpaceMember>(m: M, nowMs: number): M {
-  const clamped = clampMemberStamps(m, nowMs);
+  // 1221: Der Geräte-Beweis wird hier IMMER abgeschnitten. Er ist das einzige
+  // Roster-Feld, das Zustell-Rechte vergibt (Sync, Sender-Keys, Kanal-ACL) —
+  // und die Prüfung dafür ist Krypto, also asynchron und in diesem synchronen
+  // Merge nicht zu haben. Übernommen wird er erst danach durch
+  // `applyMemberDevices` (space-member-devices.ts), aus geprüfter Quelle.
+  // Ohne diesen Schnitt könnte jeder Sync-Partner mit einer erfundenen Liste
+  // fremde Geräte in ein Haus schreiben (S17).
+  const stripped = (m.memberDevices !== undefined ? { ...m, memberDevices: undefined } : m) as M;
+  const clamped = clampMemberStamps(stripped, nowMs);
   if (clamped.alId === undefined && clamped.alIdAt === undefined) return clamped;
   const picked = pickMemberAlId(undefined, clamped);
   if (picked.alId === clamped.alId && picked.alIdAt === clamped.alIdAt) return clamped;
@@ -2103,6 +2280,14 @@ export function mergeSpaceRoster(
       guarded.add(m.deviceId);
     }
   }
+  // 1221: Der Schutz gilt der PERSON, nicht dem einzelnen Gerät — sonst würfe ein
+  // Tombstone auf das Zweitgerät des Gründers (oder auf mein eigenes Zweitgerät)
+  // dieses Gerät aus dem Haus, während das Mitglied selbst geschützt bleibt.
+  for (const m of local.members ?? []) {
+    if (memberDeviceIds(m).some(id => guarded.has(id))) {
+      for (const id of memberDeviceIds(m)) guarded.add(id);
+    }
+  }
   const localRemoved = sanitizeRemovedMembers(local.removedMembers, nowMs)
     .filter(t => !guarded.has(t.deviceId));
 
@@ -2165,6 +2350,8 @@ export function mergeSpaceRoster(
         points: localM.points,
         streak: localM.streak,
         lastTaskDoneDay: localM.lastTaskDoneDay,
+        // 1221: wie im Alt-Pfad — geprüfter Geräte-Beweis bleibt lokal stehen.
+        ...(localM.memberDevices ? { memberDevices: localM.memberDevices } : {}),
       });
     } else {
       byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...wake, ...alId, ...(rewardAwards ? { rewardAwards } : {}) });
@@ -2192,7 +2379,14 @@ function applyMemberTombstones(
     if (tomb) removedById.delete(m.deviceId);
     surviving.push(m);
   }
-  return { members: surviving, removedMembers: [...removedById.values()] };
+  // 1221: Ein rausgeworfenes Gerät darf nicht als Geschwister eines anderen
+  // Mitglieds zurückkommen. Der Tombstone bleibt dafür stehen (er wird nur von
+  // einem echten Re-Join des MITGLIEDS abgeräumt, oben).
+  const removedIds = new Set(removedById.keys());
+  return {
+    members: surviving.map(m => narrowMemberDevices(m, removedIds)),
+    removedMembers: [...removedById.values()],
+  };
 }
 
 export const ORDER_KEY = "aregoland_spaces_order";
@@ -2307,16 +2501,21 @@ export function canWriteChannel(
 // Beschränkte Kanäle ohne `readRoles` ergeben eine leere Allowlist (komplett
 // dicht). Der Gründer-Client publiziert das Ergebnis an `/space-channel-acl`.
 export function computeRestrictedChannelAcls(
-  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[],
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[],
   channels: Pick<SpaceChannel, "id" | "isGlobal" | "public" | "readRoles" | "excludedMemberIds">[],
 ): { channel_id: string; reader_ids: string[] }[] {
   const out: { channel_id: string; reader_ids: string[] }[] = [];
   for (const ch of channels) {
     if (ch.isGlobal === true || ch.public === true) continue;
     // 187i: gegen die ganze Rollen-Liste des Mitglieds prüfen (multi-role).
-    const readerIds = members
-      .filter(m => !ch.excludedMemberIds?.includes(m.deviceId) && canSeeChannel(memberRoleList(m), ch))
-      .map(m => m.deviceId);
+    // 1221: Die Entscheidung fällt am MITGLIED (Ausschluss + Rolle), gelistet
+    // werden seine GERÄTE — sonst käme ein Mitglied vom Zweitgerät nicht an den
+    // Kanal, obwohl seine Rolle ihn lesen darf. Damit steht die Erlaubnis
+    // ausdrücklich in der Liste, statt dass der Server sie über Konto-Geschwister
+    // erraten müsste.
+    const readerIds = spaceMemberDeviceIds(
+      members.filter(m => !ch.excludedMemberIds?.includes(m.deviceId) && canSeeChannel(memberRoleList(m), ch)),
+    );
     out.push({ channel_id: ch.id, reader_ids: readerIds });
   }
   return out;
@@ -2331,12 +2530,18 @@ export const CALL_ACL_CHANNEL = "__call__";
 // Rolle im Haus ist Mitglied; der Call ist haus-weit, nicht pro Kanal). Der
 // Gründer publiziert sie zusammen mit den Kanal-ACLs an `/space-channel-acl`;
 // der Server gated den space-call-Join dagegen — „keine Rolle → nicht mal sehen"
-// (Aras 202g). Zweit-/Drittgeräte (eigene deviceId) löst der Server über den
-// EUDI-Hash auf die hier gelistete Konto-ID auf.
+// (Aras 202g).
+//
+// 1221: Die weiteren Geräte eines Mitglieds stehen jetzt AUSDRÜCKLICH in der
+// Liste. Früher musste der Server sie über den EUDI-Hash erraten — und lag dabei
+// falsch, sobald ein Profil abgespalten war (der Erlaubnis-Pfad löste über den
+// Sperr-Helfer auf, der die Abspaltungs-Grenze absichtlich überschreitet). Die
+// Server-Auflösung bleibt für Alt-Clients bestehen, ist hier aber nicht mehr
+// nötig.
 export function computeCallAcl(
-  members: Pick<SpaceMember, "deviceId">[],
+  members: Pick<SpaceMember, "deviceId" | "memberDevices">[],
 ): { channel_id: string; reader_ids: string[] } {
-  return { channel_id: CALL_ACL_CHANNEL, reader_ids: members.map(m => m.deviceId) };
+  return { channel_id: CALL_ACL_CHANNEL, reader_ids: spaceMemberDeviceIds(members) };
 }
 
 // 202k: Reservierter Sentinel-channel_id für die Call-Moderatoren-Allowlist. Muss
@@ -2362,12 +2567,12 @@ export function memberCanModerateCalls(
 // 202k: „für jede Rolle soll seine Rechte bekommen — wie die es einstellen, ist
 // uns egal." Fail-open auf den Alt-Pfad (erster Joiner), solange nicht publiziert.
 export function computeCallModeratorAcl(
-  members: Pick<SpaceMember, "deviceId" | "role" | "roles">[],
+  members: Pick<SpaceMember, "deviceId" | "role" | "roles" | "memberDevices">[],
   customRoles: CustomRole[],
 ): { channel_id: string; reader_ids: string[] } {
-  const ids = members
-    .filter(m => memberCanModerateCalls(m, customRoles))
-    .map(m => m.deviceId);
+  // 1221: wie bei den Kanal-ACLs — die Rolle entscheidet am Mitglied, gelistet
+  // werden seine Geräte.
+  const ids = spaceMemberDeviceIds(members.filter(m => memberCanModerateCalls(m, customRoles)));
   return { channel_id: CALL_MOD_ACL_CHANNEL, reader_ids: ids };
 }
 

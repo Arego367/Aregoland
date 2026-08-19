@@ -4,6 +4,7 @@
 
 import { AlertTriangle, MessageCircle, User, Ban, Lock, Unlock, Check } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import { memberHasDevice } from "@/app/lib/spaces-domain";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { SpaceReport } from "@/app/lib/spaces-api";
@@ -43,7 +44,7 @@ export default function ReportsTab({
   handleRevokePermanentBan,
 }: ReportsTabProps) {
   const { t } = useTranslation();
-  const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role;
+  const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
   // 1176: nur Gründer/Admin dürfen Soft-Blocks setzen. „Mit der entsprechenden
   // Permission" — Founder/Admin plus Custom-Rollen, die explizit für
   // Mod-Aufgaben gewählt wurden.
@@ -55,7 +56,7 @@ export default function ReportsTab({
   const seenReports = inbox.filter(r => isReportSeen(r.id));
   void reportSeenBump;
 
-  const findMember = (aid: string | undefined) => aid ? selectedSpace.members.find(m => m.deviceId === aid) : undefined;
+  const findMember = (aid: string | undefined) => aid ? selectedSpace.members.find(m => memberHasDevice(m, aid)) : undefined;
   const formatTs = (iso: string) => {
     const d = new Date(iso);
     return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });

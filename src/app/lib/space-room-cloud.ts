@@ -28,7 +28,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { loadSpaces, saveSpaces, type Room } from "@/app/lib/spaces-domain";
+import { loadSpaces, saveSpaces, type Room, memberHasDevice } from "@/app/lib/spaces-domain";
 import {
   readSpaceRecord,
   readSpaceRecords,
@@ -341,7 +341,7 @@ export function mayDeviceDeleteIndexRecord(args: {
     return true;
   }
   if (listBridgeDeviceIds(args.spaceId).includes(signer)) return true;
-  if (!(space.members ?? []).some((m) => m.deviceId === signer)) return false;
+  if (!(space.members ?? []).some(m => memberHasDevice(m, signer))) return false;
   if (args.kind === 'settings') return false;
   const area = resolveRoomForIndexRecord(args.spaceId, args.kind, args.recordId);
   const roomId = area.known ? area.roomId : (args.claimedRoomId || null);
@@ -507,7 +507,7 @@ export function mayDeviceWriteIndexRecord(args: {
     return 'allow';
   }
   if (listBridgeDeviceIds(args.spaceId).includes(signer)) return 'allow';
-  if (!(space.members ?? []).some((m) => m.deviceId === signer)) return 'deny';
+  if (!(space.members ?? []).some(m => memberHasDevice(m, signer))) return 'deny';
   if (args.kind === 'settings') return 'deny';
   if (args.kind === 'fileDeleteRequest') {
     const req = args.record as SpaceIndexFileDeleteRequestRecord;

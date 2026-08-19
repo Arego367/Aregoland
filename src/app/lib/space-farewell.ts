@@ -41,8 +41,7 @@ import {
   addRemovedMember,
   buildSyncPayload,
   loadSpaces,
-  type Space,
-} from '@/app/lib/spaces-domain';
+  type Space, memberHasDevice } from '@/app/lib/spaces-domain';
 
 /** Ein Haus, von dem sich dieses Gerät verabschieden kann. */
 export interface SpaceFarewellPlan {
@@ -69,20 +68,25 @@ export function planSpaceFarewell(spaces: readonly Space[], myDeviceId: string, 
   for (const space of spaces) {
     if (!space?.id) continue;
     const members = space.members ?? [];
-    const me = members.find(m => m?.deviceId === myDeviceId);
+    // 1221: Auch wenn ich mit einem GESCHWISTER-Gerät ausräume, gilt der
+    // Abschied dem Mitglied — mit dem Konto gehen alle seine Geräte, und der
+    // Tombstone muss auf die Mitglieds-ID lauten, sonst verwirft ihn jeder
+    // Empfänger als unbekannt.
+    const me = members.find(m => m && memberHasDevice(m, myDeviceId));
     if (!me) continue;
+    const memberId = me.deviceId;
     // Gründer: der Tombstone würde beim Empfänger ohnehin verworfen.
-    if (space.founderId === myDeviceId || me.role === 'founder') continue;
+    if (space.founderId === memberId || me.role === 'founder') continue;
     const recipients = members
       .map(m => m?.deviceId)
-      .filter((id): id is string => !!id && id !== myDeviceId && id !== 'aregoland');
+      .filter((id): id is string => !!id && id !== memberId && id !== 'aregoland');
     if (recipients.length === 0) continue;
     plans.push({
       spaceId: space.id,
       space: {
         ...space,
-        members: members.filter(m => m?.deviceId !== myDeviceId),
-        removedMembers: addRemovedMember(space.removedMembers, myDeviceId, stamp),
+        members: members.filter(m => m?.deviceId !== memberId),
+        removedMembers: addRemovedMember(space.removedMembers, memberId, stamp),
       },
       recipients,
     });
@@ -104,7 +108,7 @@ export async function saySpaceFarewell(myDeviceId: string): Promise<void> {
   const sends: Promise<unknown>[] = [];
   for (const plan of plans) {
     const myRole = (loadSpaces().find(s => s.id === plan.spaceId)?.members ?? [])
-      .find(m => m.deviceId === myDeviceId)?.role ?? 'guest';
+      .find(m => memberHasDevice(m, myDeviceId))?.role ?? 'guest';
     SpaceVersionStore.increment(plan.spaceId, myDeviceId, myRole);
     for (const recipient of plan.recipients) {
       sends.push(sendSpaceSync(recipient, buildSyncPayload(plan.space, recipient)).catch(() => {}));

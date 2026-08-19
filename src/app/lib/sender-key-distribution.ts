@@ -10,27 +10,26 @@
 // `space_sender_key_share` über die normale WS-Verbindung, entschlüsselt mit
 // seiner libsignal-Session und speichert in `aregoland_received_sender_keys`.
 //
-// HINWEIS HAUS-GENERALÜBERHOLUNG (678, aufgefallen bei 664): Multi-Device-
-// Lücke dieser Architektur — Origination + Rotation sind auf das HAUPTGERÄT
-// gegated (alle `isMainDevice`-Gates unten), die Mitglieds-Identität im Raum
-// ist aber die Geräte-ID des BEITRETENDEN Geräts:
-//   1. Beitritt von einem Nicht-Hauptgerät: für diese Mitglieds-ID entsteht
-//      nie ein Sender-Key → das Mitglied kann nicht verschlüsselt senden
-//      (fail-closed seit 664), und der Ready-Check der anderen
-//      (`isChannelEncryptedReady`) wartet ewig auf einen Key unter seiner
-//      Mitglieds-ID (Amber-Schloss bleibt).
-//   2. Zweitgeräte generell: Key-Shares gehen nur an die Mitglieds-Geräte-
-//      IDs, nie an Geschwister-Geräte desselben Kontos — ein Zweitgerät kann
-//      Raum-Nachrichten weder lesen (kein empfangener Key) noch schreiben.
-//   3. Rotation bei Hauptgerät-Wechsel verteilt unter der NEUEN Hauptgerät-
-//      ID, die Mitglieds-ID im Raum bleibt die alte — gleiche Schieflage.
-// Vorgeschlagener Weg (bei der Haus-Überholung zusammen mit der Rollen-
-// Umstellung umsetzen, Aras/CEO 678b): Key-Origination pro Mitglieds-GERÄT
-// statt pro Hauptgerät (wie beim Raum-Call, Card 6.25) und/oder Konto→Geräte-
-// Auflösung bei der Key-Verteilung (wie MLS, `ep:mls/account-devices`).
-// Rotations-Pfade (`rotateAndDistributeOwnSenderKey`, `reconcile…` mit
-// rotate:true, `rotateSenderKeysForRevokedReaders`) mitziehen. Bis dahin gilt:
-// Multi-Device-Mitglieder können Raum-Chat nur vom Hauptgerät nutzen.
+// 1221 (löst die frühere Multi-Device-Lücke ab): Beides ist jetzt pro GERÄT
+// aufgelöst, nicht mehr pro Hauptgerät.
+//
+//   * **Erzeugen** — JEDES Gerät ist Key-Originator für die Kanäle, die es
+//     lesen darf. Vorher waren Origination und Rotation auf `isMainDevice`
+//     gegated, die Mitglieds-Identität im Raum ist aber die Geräte-ID des
+//     BEITRETENDEN Geräts: wer von einem Zweitgerät beitrat, bekam nie einen
+//     Key und konnte nicht verschlüsselt senden (fail-closed seit 664), und der
+//     Ready-Check der anderen wartete ewig. Genau der Weg, den der Raum-Call
+//     (Card 6.25) längst geht: eigener Key je Gerät, Empfänger entschlüsseln
+//     anhand des Keys, den sie pro Absender-Geräte-ID bekommen haben.
+//   * **Verteilen** — Empfänger sind ALLE GERÄTE der lese-berechtigten
+//     Mitglieder (`spaceMemberDeviceIds`), nicht mehr nur deren Mitglieds-IDs.
+//     Die Geräte-Menge steht konto-signiert und lokal geprüft im Roster
+//     (`space-member-devices.ts`); der Server sagt dazu nichts (S2/S11).
+//
+// Damit kann ein Mitglied den Raum-Chat von jedem seiner Geräte lesen UND
+// schreiben. Die Rollen-/Sicht-Regel bleibt unverändert am MITGLIED hängen
+// (`memberCanReadChannel`) — ein Gerät erbt genau die Sicht seines Mitglieds,
+// nie mehr.
 
 import {
   generateSenderKeyBase64,
@@ -41,7 +40,7 @@ import {
   saveReceivedSenderKey,
   type OwnSenderKey,
 } from './sender-keys';
-import { canSeeChannel } from './spaces-domain';
+import { canSeeChannel, memberHasDevice, spaceMemberDeviceIds } from './spaces-domain';
 
 const SIGNALING_BASE_URL =
   (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -76,19 +75,18 @@ async function loadSignal() {
 }
 
 /**
- * Sender-Key für einen Channel laden — und falls noch keiner existiert, vom
- * Hauptgerät erzeugen + persistieren. Auf Nicht-Hauptgeräten gibt diese
- * Funktion `null` zurück (Client-Geräte verteilen nicht selbst).
+ * Sender-Key für einen Channel laden — und falls noch keiner existiert,
+ * erzeugen + persistieren.
+ *
+ * 1221: Ohne Hauptgerät-Bedingung. Jedes Gerät hält seinen eigenen Sender-Key
+ * je Kanal; der Empfänger merkt sich Keys pro Absender-Geräte-ID
+ * (`saveReceivedSenderKey`), zwei Geräte desselben Mitglieds kommen sich also
+ * nicht ins Gehege. Vorher gab diese Funktion auf Zweitgeräten `null` zurück,
+ * und der Verschlüsselungs-Pfad blockierte das Senden fail-closed.
  */
-export function getOrCreateOwnSenderKey(
-  channelId: string,
-  options: { isMainDevice: boolean },
-): OwnSenderKey | null {
+export function getOrCreateOwnSenderKey(channelId: string): OwnSenderKey | null {
   const existing = loadOwnSenderKey(channelId);
   if (existing) return existing;
-  // Multi-Device-Lücke: trat das Mitglied von einem Nicht-Hauptgerät bei,
-  // entsteht hier NIE ein Key — siehe HINWEIS HAUS-GENERALÜBERHOLUNG oben.
-  if (!options.isMainDevice) return null;
   const entry: OwnSenderKey = {
     channelId,
     keyBase64: generateSenderKeyBase64(),
@@ -111,15 +109,11 @@ export async function distributeOwnSenderKey(args: {
   myDeviceId: string;
   spaceId: string;
   channelId: string;
+  /** 1221: GERÄTE-IDs der Empfänger — bereits über die Mitglieder aufgefächert. */
   memberIds: string[];
-  isMainDevice: boolean;
 }): Promise<{ delivered: string[]; skipped: string[] }> {
   const result = { delivered: [] as string[], skipped: [] as string[] };
-  // Multi-Device-Lücke: Empfänger sind nur die Mitglieds-Geräte-IDs, keine
-  // Konto→Geräte-Auflösung — siehe HINWEIS HAUS-GENERALÜBERHOLUNG oben.
-  if (!args.isMainDevice) return result;
-
-  const own = getOrCreateOwnSenderKey(args.channelId, { isMainDevice: true });
+  const own = getOrCreateOwnSenderKey(args.channelId);
   if (!own) return result;
 
   const recipients = args.memberIds.filter(id => id !== args.myDeviceId);
@@ -192,11 +186,7 @@ export async function rotateAndDistributeOwnSenderKey(args: {
   spaceId: string;
   channelId: string;
   memberIds: string[];
-  isMainDevice: boolean;
 }): Promise<void> {
-  // Multi-Device-Lücke im Rotations-Pfad — siehe HINWEIS HAUS-GENERAL-
-  // ÜBERHOLUNG oben (Punkt 3: Hauptgerät-Wechsel vs. Raum-Mitglieds-ID).
-  if (!args.isMainDevice) return;
   const fresh: OwnSenderKey = {
     channelId: args.channelId,
     keyBase64: generateSenderKeyBase64(),
@@ -218,13 +208,25 @@ export interface SenderKeyChannel {
   excludedMemberIds?: readonly string[];
 }
 
+/**
+ * 1221: Ein Mitglied, so wie die Sender-Key-Verteilung es braucht — Rollen für
+ * die Sicht-Regel, `memberDevices` für die Zustellung. Strukturell kompatibel
+ * mit `SpaceMember`.
+ */
+export interface SenderKeyMember {
+  deviceId: string;
+  role: string;
+  roles?: (string)[];
+  memberDevices?: { devices?: string[] };
+}
+
 /** 182i: Darf dieses Mitglied den Kanal lesen? Spiegelt exakt die UI-Sicht
  *  (`SpacesScreen` Kanal-Filter): erst der explizite Member-Ausschluss eines
  *  Raum-Kanals, dann die strikte Rollen-Regel `canSeeChannel`. Single Source of
  *  Truth fuer die Sicht-Permission, damit Schluessel-Verteilung und Anzeige
  *  nicht auseinanderlaufen. */
 function memberCanReadChannel(
-  member: { deviceId: string; role: string; roles?: (string)[] },
+  member: SenderKeyMember,
   channel: SenderKeyChannel,
 ): boolean {
   if (channel.excludedMemberIds?.includes(member.deviceId)) return false;
@@ -255,31 +257,30 @@ export async function reconcileSpaceSenderKeys(args: {
   myDeviceId: string;
   spaceId: string;
   channels: SenderKeyChannel[];
-  members: { deviceId: string; role: string; roles?: (string)[] }[];
-  isMainDevice: boolean;
+  members: SenderKeyMember[];
   rotate?: boolean;
 }): Promise<void> {
-  // Multi-Device-Lücke: Beitritt-/Rotations-Reconcile nur vom Hauptgerät —
-  // siehe HINWEIS HAUS-GENERALÜBERHOLUNG oben.
-  if (!args.isMainDevice) return;
   // 187j: das ganze Mitglied (inkl. roles) statt nur der Primaer-Rolle, damit der
   // Originator-Check dieselbe Multi-Role-Sicht nutzt wie die Empfaenger-Auswahl.
-  const me = args.members.find(m => m.deviceId === args.myDeviceId);
+  // 1221: Auch ein GESCHWISTER-Gerät findet hier sein Mitglied — es erbt dessen
+  // Rollen und ist damit Key-Originator fuer dieselben Kanaele.
+  const me = args.members.find(m => memberHasDevice(m, args.myDeviceId));
   for (const ch of args.channels) {
     // Wer den Kanal selbst nicht lesen darf, ist nicht Key-Originator dafuer.
     if (!me || !memberCanReadChannel(me, ch)) {
       continue;
     }
-    const memberIds = args.members
-      .filter(m => memberCanReadChannel(m, ch))
-      .map(m => m.deviceId);
+    // 1221: ALLE Geraete der lese-berechtigten Mitglieder — sonst kann ein
+    // Mitglied den Kanal nur von dem einen Geraet lesen, mit dem es beigetreten
+    // ist. Die Sicht-Regel bleibt am Mitglied: wer den Kanal nicht sehen darf,
+    // bekommt auf keinem seiner Geraete einen Schluessel.
+    const memberIds = spaceMemberDeviceIds(args.members.filter(m => memberCanReadChannel(m, ch)));
     if (args.rotate) {
       await rotateAndDistributeOwnSenderKey({
         myDeviceId: args.myDeviceId,
         spaceId: args.spaceId,
         channelId: ch.id,
         memberIds,
-        isMainDevice: true,
       });
     } else {
       await distributeOwnSenderKey({
@@ -287,7 +288,6 @@ export async function reconcileSpaceSenderKeys(args: {
         spaceId: args.spaceId,
         channelId: ch.id,
         memberIds,
-        isMainDevice: true,
       });
     }
   }
@@ -317,24 +317,20 @@ export async function rotateSenderKeysForRevokedReaders(args: {
   spaceId: string;
   before: {
     channels: SenderKeyChannel[];
-    members: { deviceId: string; role: string }[];
+    members: SenderKeyMember[];
   };
   after: {
     channels: SenderKeyChannel[];
-    members: { deviceId: string; role: string }[];
+    members: SenderKeyMember[];
   };
-  isMainDevice: boolean;
 }): Promise<void> {
-  // Multi-Device-Lücke im Rechte-Entzug-Rotations-Pfad — siehe HINWEIS
-  // HAUS-GENERALÜBERHOLUNG oben.
-  if (!args.isMainDevice) return;
+  // 1221: Der Leser-Satz zaehlt GERAETE, nicht Mitglieder — sonst bliebe ein
+  // abgehaengtes Zweitgeraet unbemerkt Leser und die Rotation unterbliebe.
   const readersOf = (
     channel: SenderKeyChannel,
-    members: { deviceId: string; role: string }[],
+    members: SenderKeyMember[],
   ): Set<string> =>
-    new Set(
-      members.filter(m => memberCanReadChannel(m, channel)).map(m => m.deviceId),
-    );
+    new Set(spaceMemberDeviceIds(members.filter(m => memberCanReadChannel(m, channel))));
 
   const beforeById = new Map(args.before.channels.map(c => [c.id, c]));
   const revokedChannels: SenderKeyChannel[] = [];
@@ -355,7 +351,6 @@ export async function rotateSenderKeysForRevokedReaders(args: {
     spaceId: args.spaceId,
     channels: revokedChannels,
     members: args.after.members,
-    isMainDevice: true,
     rotate: true,
   });
 }

@@ -66,6 +66,7 @@ import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, 
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
+import { reconcileOwnMemberDevicesForSpace } from "@/app/lib/space-member-devices-sync";
 import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
@@ -273,8 +274,7 @@ import {
   addRemovedMember,
   clearRemovedMember,
   applyFounderHandover,
-  spaceFskLevels,
-} from "@/app/lib/spaces-domain";
+  spaceFskLevels, memberHasDevice, isSameSpacePerson, memberDeviceIds } from "@/app/lib/spaces-domain";
 // Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
 // die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
 import {
@@ -1460,6 +1460,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // werden, S2). Tut nichts, wenn sie schon richtig drin steht — also nach dem
     // ersten Öffnen nie wieder, bis die AL-ID selbst wechselt.
     publishSpaceAlId(selectedSpace.id);
+    // 1221: Und beim selben Anlass die eigene Geräte-Liste ins Haus stellen —
+    // sie ist der Weg, auf dem dieses Haus meine anderen Geräte erreicht. Deckt
+    // vor allem das frisch gegründete/beigetretene Haus ab (man landet danach
+    // darin); sonst warteten meine anderen Geräte bis zum nächsten App-Start.
+    // Tut nichts, wenn die Liste schon stimmt.
+    void reconcileOwnMemberDevicesForSpace(selectedSpace.id).catch(() => {});
   }, [selectedSpace?.id, identity?.deviceId]);
 
   // Aufgabe 189f: nach eingehendem Abwesenheits-Sync die eigene Melde-Liste
@@ -2273,16 +2279,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    * Sender-Keys, den sie pro Sender-deviceId erhalten haben. Daher erzeugt
    * und verteilt JEDES Geraet (Haupt-, Zweit-, Drittgeraet) seinen eigenen
    * Call-Sender-Key — sonst fiele der Encrypt-Worker auf dem Zweit-/Drittgeraet
-   * auf Klartext-Pass-Through zurueck (Aufgabe 49). Das `isMainDevice: true`
-   * an die Sender-Key-Funktionen markiert nur „ich bin Key-Originator fuer
-   * DIESEN Channel"; gefahrlos, weil der synthetische `call:<spaceId>`-Channel
-   * von den Chat-Channels getrennt ist und der Chat-Pfad weiter mit dem echten
-   * `identity.isMainDevice` gated wird.
+   * auf Klartext-Pass-Through zurueck (Aufgabe 49).
+   *
+   * 1221: Der Chat-Pfad macht es jetzt genauso. Das frühere `isMainDevice`-Tor
+   * an den Sender-Key-Funktionen ist weg — der synthetische `call:<spaceId>`-
+   * Channel war nur der Vorreiter.
    */
   const buildCallE2EE = useCallback((spaceId: string): SpaceCallE2EE | undefined => {
     if (!identity) return undefined;
     const callChannelId = `call:${spaceId}`;
-    getOrCreateOwnSenderKey(callChannelId, { isMainDevice: true });
+    getOrCreateOwnSenderKey(callChannelId);
 
     const b64ToBytes = (b64: string): Uint8Array => {
       const binary = atob(b64);
@@ -2306,7 +2312,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           spaceId,
           channelId: callChannelId,
           memberIds: peerIds,
-          isMainDevice: true,
         });
       },
       rotateAndDistribute: async (remainingIds) => {
@@ -2315,7 +2320,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           spaceId,
           channelId: callChannelId,
           memberIds: remainingIds,
-          isMainDevice: true,
         });
       },
       subscribeKeyChanges: (handler) => subscribeSenderKeysChanged((changedChannelId) => handler(changedChannelId)),
@@ -2373,7 +2377,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 1101a: Die Geräte-ID (auch ihr Anfang) steht nirgends mehr in der
     // Oberfläche. Kennt der Roster den Teilnehmer nicht, greift dieselbe
     // Kaskade wie überall (Kontakt/Profil/Chat → AL-ID → Platzhalter).
-    const member = selectedSpace?.members.find(m => m.deviceId === deviceId);
+    const member = selectedSpace?.members.find(m => memberHasDevice(m, deviceId));
     if (member) return memberDisplayName(member);
     return resolveMemberName(deviceId, identity?.deviceId ?? "");
   }, [selectedSpace, identity?.deviceId]);
@@ -3078,7 +3082,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       for (let i = 0; i < next.length; i++) {
         if (next[i] !== current[i]) {
           const sp = next[i];
-          const newMeta = SpaceVersionStore.increment(sp.id, myId, sp.members.find(m => m.deviceId === myId)?.role ?? "guest");
+          const newMeta = SpaceVersionStore.increment(sp.id, myId, sp.members.find(m => memberHasDevice(m, myId))?.role ?? "guest");
           if (metaWsRef.current?.readyState === WebSocket.OPEN) {
             try { metaWsRef.current.send(JSON.stringify({ type: "space-version-probe", spaceId: sp.id, ...newMeta, responderId: myId })); } catch { /* ignore */ }
           }
@@ -3467,7 +3471,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Mitglied, deckt den früheren Founder-Sonderfall (Selbst-Lock-Out) mit ab.
     // Nicht-Mitglieder (öffentliche Räume in der Such-Discovery unten, offenes
     // Discover-Listing) bleiben streng nach eigener Stufe gefiltert — keine Anhebung.
-    const isMember = (s: Space) => !!(myId && s.members.some(m => m.deviceId === myId));
+    const isMember = (s: Space) => !!(myId && s.members.some(m => memberHasDevice(m, myId)));
     // 1140: „steht meine Stufe in der Menge" statt „ist sie hoch genug". Für
     // jede heute mögliche (nach oben geschlossene) Menge dasselbe Ergebnis.
     const passesFsk = (s: Space) => isMember(s) || fskLevelAllowed(spaceFskLevels(s), myLevel);
@@ -3512,7 +3516,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // createdAt, wenn kein eigener Datensatz vorliegt (z.B. öffentlich
         // entdeckte Räume, in denen man noch kein Mitglied ist).
         const ownJoinedAt = (s: Space) => {
-          const me = myId ? s.members.find(m => m.deviceId === myId) : undefined;
+          const me = myId ? s.members.find(m => memberHasDevice(m, myId)) : undefined;
           return new Date(me?.joinedAt ?? s.createdAt).getTime();
         };
         rest.sort((a, b) => ownJoinedAt(b) - ownJoinedAt(a));
@@ -3641,7 +3645,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     persistSpace(updated);
     // Gossip: Version inkrementieren + Probe broadcasten
     if (identity) {
-      const myRole = updated.members.find(m => m.deviceId === identity.deviceId)?.role ?? "guest";
+      const myRole = updated.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest";
       const newMeta = SpaceVersionStore.increment(updated.id, identity.deviceId, myRole);
       if (metaWsRef.current?.readyState === WebSocket.OPEN) {
         metaWsRef.current.send(JSON.stringify({ type: "space-version-probe", spaceId: updated.id, ...newMeta, responderId: identity.deviceId }));
@@ -3698,7 +3702,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Stelle.
   const applyRoleChange = async (deviceId: string, newRole: SpaceRole) => {
     if (!selectedSpace || !identity) return;
-    const member = selectedSpace.members.find(m => m.deviceId === deviceId);
+    const member = selectedSpace.members.find(m => memberHasDevice(m, deviceId));
     if (!member) return;
     if (roleAssignBlocked(selectedSpace, member, newRole)) return;
 
@@ -3723,7 +3727,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       id: `post-${Date.now().toString(36)}`,
       authorId: identity.deviceId,
       authorName: identity.displayName,
-      authorRole: (selectedSpace.members.find(m => m.deviceId === identity.deviceId)?.role ?? "guest") as SpaceRole,
+      authorRole: (selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest") as SpaceRole,
       title: t('spaces.roleChangedTitle'),
       text: t('spaces.roleChangedText', { name: member.displayName, role: roleLabel }),
       badge: "announcement" as const,
@@ -3747,13 +3751,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // eines Kanals, rotiert das Hauptgerät dessen Sender-Key und verteilt ihn nur
     // an die jetzt noch Berechtigten neu — sonst entschlüsselt es mit dem alten
     // Schlüssel weiter. Aufwertungen (mehr Rechte) lösen nichts aus.
-    if (identity.isMainDevice) {
+    // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
+    // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
+    if (identity) {
       rotateSenderKeysForRevokedReaders({
         myDeviceId: identity.deviceId,
         spaceId: updated.id,
         before: { channels: selectedSpace.channels, members: selectedSpace.members },
         after: { channels: updated.channels, members: updated.members },
-        isMainDevice: true,
       }).catch(err => console.warn("[sender-keys] rotate after role change failed", err));
     }
 
@@ -3774,7 +3779,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Normalfall (genau eine Rolle) läuft ohne Rückfrage durch.
   const handleChangeRole = async (deviceId: string, newRole: SpaceRole) => {
     if (!selectedSpace || !identity) return;
-    const member = selectedSpace.members.find(m => m.deviceId === deviceId);
+    const member = selectedSpace.members.find(m => memberHasDevice(m, deviceId));
     if (!member) return;
 
     if (roleAssignBlocked(selectedSpace, member, newRole)) {
@@ -3804,7 +3809,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Rotation nötig (vgl. handleChangeRole: nur Rechte-Entzug rotiert).
   const handleAddMemberToRole = async (deviceId: string, roleId: SpaceRole | string) => {
     if (!selectedSpace || !identity) return;
-    const member = selectedSpace.members.find(m => m.deviceId === deviceId);
+    const member = selectedSpace.members.find(m => memberHasDevice(m, deviceId));
     if (!member || memberHasRole(member, roleId)) return;
     // `updatedAt` = LWW-Anker des Roster-Merges (wie handleChangeRole).
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...addMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
@@ -3827,7 +3832,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // betroffenen Kanäle rotieren.
   const handleRemoveMemberFromRole = async (deviceId: string, roleId: SpaceRole | string) => {
     if (!selectedSpace || !identity) return;
-    const member = selectedSpace.members.find(m => m.deviceId === deviceId);
+    const member = selectedSpace.members.find(m => memberHasDevice(m, deviceId));
     if (!member || !memberHasRole(member, roleId)) return;
     // `updatedAt` = LWW-Anker des Roster-Merges (wie handleChangeRole).
     const updatedMembers = selectedSpace.members.map(m => m.deviceId === deviceId ? { ...removeMemberRole(m, roleId), updatedAt: new Date().toISOString() } : m);
@@ -3836,13 +3841,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const updated = { ...selectedSpace, members: membersWithGrant };
     updateSpace(updated);
     onShowToast?.(t('spaces.changeSaved'), "info");
-    if (identity.isMainDevice) {
+    // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
+    // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
+    if (identity) {
       rotateSenderKeysForRevokedReaders({
         myDeviceId: identity.deviceId,
         spaceId: updated.id,
         before: { channels: selectedSpace.channels, members: selectedSpace.members },
         after: { channels: updated.channels, members: updated.members },
-        isMainDevice: true,
       }).catch(err => console.warn("[sender-keys] rotate after role remove failed", err));
     }
     if (deviceId !== identity.deviceId) {
@@ -3885,7 +3891,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setOrganigramActiveDragLabel(roleName);
     } else if (id.startsWith('palette-member:')) {
       const memberId = id.slice('palette-member:'.length);
-      const member = selectedSpace?.members.find(m => m.deviceId === memberId);
+      const member = selectedSpace?.members.find(m => memberHasDevice(m, memberId));
       setOrganigramActiveDragType('member');
       setOrganigramActiveDragLabel(member ? memberDisplayName(member) : memberId);
     }
@@ -4222,7 +4228,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     membersAfter: readonly SpaceMember[],
   ) => {
     if (!identity?.deviceId || !space.founderId) return;
-    const myMember = space.members.find(m => m.deviceId === identity.deviceId);
+    const myMember = space.members.find(m => memberHasDevice(m, identity.deviceId));
     const myGrant = myMember?.roleGrant ?? null;
     for (const deviceId of removedDeviceIds) {
       if (!deviceId || deviceId === space.founderId) continue;
@@ -4235,7 +4241,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           allowTouch: true,
         });
         if (!removal) continue;
-        await broadcastSpaceRemoval({ removal, members: membersAfter, myDeviceId: identity.deviceId });
+        // 1221: Die Geräte des Betroffenen aus dem Stand VOR dem Entfernen —
+        // danach ist seine Zeile weg und niemand fände sie mehr.
+        const removedRow = space.members.find(m => m.deviceId === deviceId);
+        await broadcastSpaceRemoval({
+          removal,
+          members: membersAfter,
+          myDeviceId: identity.deviceId,
+          removedDevices: removedRow ? memberDeviceIds(removedRow) : undefined,
+        });
       } catch (err) {
         console.warn("[space-removal] Rauswurf-Mitteilung fehlgeschlagen", err);
       }
@@ -4262,13 +4276,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // eigenen Sender-Key und verteilen ihn neu — das ausgetretene Mitglied
     // kann ab jetzt keine neuen Nachrichten mehr entschlüsseln (Forward Secrecy
     // gegenüber dem ausgetretenen Teilnehmer).
-    if (identity?.isMainDevice) {
+    // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
+    // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
+    if (identity) {
       reconcileSpaceSenderKeys({
         myDeviceId: identity.deviceId,
         spaceId: updated.id,
         channels: updated.channels,
         members: updated.members,
-        isMainDevice: true,
         rotate: true,
       }).catch(err => console.warn("[sender-keys] rotate after remove failed", err));
       // 586be: In MLS-Räumen (>= Schwelle) reicht der Sender-Key-Rotate nicht —
@@ -4352,7 +4367,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         void signAndSendRemoval(selectedSpace, result.removedIds, updated.members);
       }
 
-      if (identity.isMainDevice) {
+      // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
+      // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
+      if (identity) {
         if (result.removedIds.length > 0) {
           // Austritt: alle verbliebenen Mitglieder bekommen frische Sender-Keys,
           // damit die Entfernten nichts Neues mehr mitlesen (Forward Secrecy).
@@ -4363,7 +4380,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             spaceId: updated.id,
             channels: updated.channels,
             members: updated.members,
-            isMainDevice: true,
             rotate: true,
           }).catch(err => console.warn("[sender-keys] rotate after cleanup failed", err));
           if (getActiveEncryptionMode(updated) === 'mls') {
@@ -4379,7 +4395,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             spaceId: updated.id,
             before: { channels: selectedSpace.channels, members: selectedSpace.members },
             after: { channels: updated.channels, members: updated.members },
-            isMainDevice: true,
           }).catch(err => console.warn("[sender-keys] rotate after downgrade failed", err));
         }
       }
@@ -4512,7 +4527,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const handleCreatePost = () => {
     if (!selectedSpace || !identity || !postTitle.trim()) return;
     if (postBadge === "event" && !postEventDate) return;
-    const myRole = selectedSpace.members.find(m => m.deviceId === identity.deviceId)?.role ?? "guest";
+    const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest";
     const post: SpacePost = {
       id: `post-${Date.now().toString(36)}`,
       authorId: identity.deviceId,
@@ -4595,7 +4610,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const canReactInSpace = (): boolean => {
     if (!selectedSpace || !identity) return false;
     if (!selectedSpace.restrictReactions) return true;
-    const myMember = selectedSpace.members.find(m => m.deviceId === identity.deviceId);
+    const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId));
     return memberGrantsPerm(myMember, selectedSpace.customRoles, "reactNews");
   };
 
@@ -4677,7 +4692,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // muss die Prüfung auch ausserhalb der UI greifen.
   const canManageSpaceEvent = (post: { authorId: string }): boolean => {
     if (!selectedSpace || !identity) return false;
-    const myMember = selectedSpace.members.find(m => m.deviceId === identity.deviceId);
+    const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId));
     // 187j: createEvents zählt aus JEDER Rolle des Mitglieds (multi-role).
     return memberGrantsPerm(myMember, selectedSpace.customRoles, "createEvents") || post.authorId === identity.deviceId;
   };
@@ -4940,7 +4955,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // authorId ist ueber das Entschluesseln invariant (kein Feld von
       // `EncryptedPayload`), die Pruefung auf `msg` gilt also auch fuer `workMsg`.
       {
-        const admitMember = selectedSpace?.members.find(m => m.deviceId === msg.authorId);
+        const admitMember = selectedSpace?.members.find(m => memberHasDevice(m, msg.authorId));
         const admitRoles = admitMember ? memberRoleList(admitMember) : [];
         const admission = await admitToPendingDecrypt(msg, admitRoles, channel);
         if (admission !== "admit") {
@@ -5394,13 +5409,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // kein Hauptgerät bin, ist der Aufruf ein No-Op (Client-Geräte verteilen
     // nicht selbst). Deckt Beitritt-Fall ab (idempotenter Share an alle
     // aktuellen Mitglieder; doppelte Shares ueberschreiben die alten Eintraege).
-    if (identity?.isMainDevice && selectedSpace) {
+    // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
+    // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
+    if (identity && selectedSpace) {
       reconcileSpaceSenderKeys({
         myDeviceId: identity.deviceId,
         spaceId: selectedSpace.id,
         channels: [channel],
         members: selectedSpace.members,
-        isMainDevice: true,
       }).catch(err => console.warn("[sender-keys] reconcile on channel open failed", err));
     }
   }, [selectedSpace, identity]);
@@ -5412,14 +5428,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (typeof window === "undefined") return;
     const handler = () => {
-      if (!identity?.isMainDevice) return;
+      // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
+      // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
+      if (!identity) return;
       for (const space of spaces) {
         reconcileSpaceSenderKeys({
           myDeviceId: identity.deviceId,
           spaceId: space.id,
           channels: space.channels,
           members: space.members,
-          isMainDevice: true,
           rotate: true,
         }).catch(err => console.warn("[sender-keys] rotate after main-device-change failed", err));
       }
@@ -5929,7 +5946,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Ohne eigenen Key sofort einen erzeugen (nur Hauptgeraet — auf
         // anderen Geraeten liefert das null und encrypt wirft fail-closed;
         // dort ist Schreiben mangels Mitglieds-Rolle ohnehin gesperrt).
-        getOrCreateOwnSenderKey(signed.channelId, { isMainDevice: !!identity?.isMainDevice });
+        getOrCreateOwnSenderKey(signed.channelId);
         wire = await encryptSpaceChatMessage(signed);
       } catch (err) {
         // 664: fail-closed — kein Klartext-Versand, sichtbar warnen. Bewusst
@@ -6193,7 +6210,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // (Vorraum-Sicht), also brauchts dann keinen Self-Access-Check.
   const wouldHaveOwnAccess = (): boolean => {
     if (channelPublic) return true;
-    const myMember = selectedSpace?.members.find(m => m.deviceId === identity?.deviceId);
+    const myMember = selectedSpace?.members.find(m => memberHasDevice(m, identity?.deviceId));
     if (!myMember) return false;
     // 187j: Zugriff über IRGENDEINE eigene Rolle (multi-role).
     return memberRoleList(myMember).some(r => channelReadRoles.has(r as string));
@@ -6230,13 +6247,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onShowToast?.(t('spaces.changeSaved'), "info");
       // 182j: Wurde readRoles enger gesetzt und verliert dadurch ein Mitglied den
       // Lese-Zugriff, rotiert das Hauptgerät den Sender-Key dieses Kanals.
-      if (identity?.isMainDevice) {
+      // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
+      // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
+      if (identity) {
         rotateSenderKeysForRevokedReaders({
           myDeviceId: identity.deviceId,
           spaceId: updated.id,
           before: { channels: selectedSpace.channels, members: selectedSpace.members },
           after: { channels: updated.channels, members: updated.members },
-          isMainDevice: true,
         }).catch(err => console.warn("[sender-keys] rotate after channel edit failed", err));
       }
     } else {
@@ -6276,7 +6294,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 1173b: „Mir Zugriff geben" im Confirmation-Dialog — fügt die eigene
   // Rolle in readRoles + writeRoles ein und erstellt dann den Kanal.
   const handleGrantSelfAccessAndCreate = () => {
-    const myRole = selectedSpace?.members.find(m => m.deviceId === identity?.deviceId)?.role;
+    const myRole = selectedSpace?.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
     if (myRole) {
       setChannelReadRoles(prev => new Set([...prev, myRole as string]));
       setChannelWriteRoles(prev => new Set([...prev, myRole as string]));
@@ -6412,13 +6430,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     } catch { /* ohne Signier-Schlüssel bleibt der Anker stehen; der Takt des Nachfolgers holt ihn nach */ }
     // 182j: Die Gründer-Übergabe stuft den alten Gründer auf admin herab — verliert
     // er dadurch Lese-Zugriff auf founder-only-Kanäle, rotieren deren Sender-Keys.
-    if (identity.isMainDevice) {
+    // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
+    // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
+    if (identity) {
       rotateSenderKeysForRevokedReaders({
         myDeviceId: identity.deviceId,
         spaceId: updated.id,
         before: { channels: selectedSpace.channels, members: selectedSpace.members },
         after: { channels: updated.channels, members: updated.members },
-        isMainDevice: true,
       }).catch(err => console.warn("[sender-keys] rotate after founder transfer failed", err));
     }
     setTransferToMember(null);
@@ -6443,7 +6462,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // (Self-Access-Pfad), je nach `grantSelfAccess`.
   const persistCreateRoom = (grantSelfAccess: boolean = false) => {
     if (!roomName.trim() || !selectedSpace) return;
-    const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role;
+    const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
     const newRoomId = `sub-${Date.now().toString(36)}`;
     const grantRoles = grantSelfAccess && myRole ? [myRole as string] : [];
     const generalChannel: SpaceChannel = {
@@ -7775,7 +7794,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // sehen statt des Tab-Inhalts nur das Sperr-Overlay.
     const spacePayState = ensureSpacePayState(selectedSpace);
     const spacePayStatusEff = effectiveSpacePayStatus(spacePayState);
-    const myDetailRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role ?? "guest";
+    const myDetailRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
     const spacePayMemberBlocked = myDetailRole !== "founder"
       && (spacePayStatusEff === "suspended" || spacePayStatusEff === "deleted_pending");
     // 1097: Der Gründer hat dieses Haus geschlossen — es ist tot. Kein Tab-Inhalt
@@ -7898,7 +7917,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           nicht erst in der Liste (`collectCleanupCandidates`), und `applyMemberCleanup`
           prüft das beim Übernehmen noch einmal. */}
       {cleanupOpen && selectedSpace && identity && (() => {
-        const myMember = selectedSpace.members.find(m => m.deviceId === identity.deviceId);
+        const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId));
         const canManage = myMember?.role === "founder" || myMember?.role === "admin";
         const canRemove = memberGrantsPerm(myMember, selectedSpace.customRoles, "removeMembers");
         const { inactive, unknown, protectedCount } = collectCleanupCandidates({
@@ -8136,7 +8155,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             // Schloss/MLS im Titel spiegeln den Sender-Key-Stand.
             void senderKeysVersion;
             const channelHasOtherMembers = !!identity
-              && selectedSpace.members.some(m => m.deviceId !== identity.deviceId);
+              && selectedSpace.members.some(m => !memberHasDevice(m, identity.deviceId));
             const channelE2eReady = !!identity && isChannelEncryptedReady(
               openChannel.id,
               identity.deviceId,
@@ -8285,7 +8304,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* 1171a: Vorraum-Banner für Gäste */}
             {(() => {
-              const myRoleForBanner = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role;
+              const myRoleForBanner = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
               if (myRoleForBanner !== "guest") return null;
               return (
                 <div className="bg-surface border border-line rounded-xl px-3 py-2 flex items-start gap-2.5">
@@ -8396,7 +8415,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // 1168 Sub c: Raum-Abo Banner / Overlay
               const payState = ensureSpacePayState(selectedSpace);
               const payStatusEff = effectiveSpacePayStatus(payState);
-              const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role ?? "guest";
+              const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
               const isFounder = myRole === "founder";
               if (payStatusEff === "grace") {
                 const days = spaceGraceDaysRemaining(payState);
@@ -8500,7 +8519,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               if (spaceDead) return null;
               const payState = ensureSpacePayState(selectedSpace);
               const payStatusEff = effectiveSpacePayStatus(payState);
-              const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role ?? "guest";
+              const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
               const isFounder = myRole === "founder";
               if (!isFounder && (payStatusEff === "suspended" || payStatusEff === "deleted_pending")) {
                 const days = spaceDeleteDaysRemaining(payState);
@@ -8521,7 +8540,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // alle Default-Kacheln, auch die hier weggefilterten).
               const allTiles = loadTileOrder(selectedSpace.id);
 
-              const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
+              const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRole = myMember?.role ?? "guest";
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               const isFounderOrAdmin = myRole === "founder" || myRole === "admin";
@@ -8911,7 +8930,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── NEWS TAB ── */}
             {activeTab === "news" && !spaceContentBlocked && (() => {
-              const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
+              const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               // 187j: postNews aus JEDER Rolle (multi-role).
               const canPost = memberGrantsPerm(myMember, selectedSpace.customRoles, "postNews");
@@ -9086,7 +9105,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     const badge = BADGE_STYLES[post.badge];
                     const isExpanded = expandedComments.has(post.id);
                     const hasUpvoted = identity ? post.upvotes.includes(identity.deviceId) : false;
-                    const canManagePost = identity && (post.authorId === identity.deviceId || selectedSpace.founderId === identity.deviceId);
+                    // 1221: „meiner" und „ich bin Gründer" gelten für die PERSON,
+                    // nicht für das eine Gerät — sonst könnte ich meinen eigenen
+                    // Beitrag vom Zweitgerät aus nicht mehr verwalten.
+                    const canManagePost = identity && (
+                      isSameSpacePerson(selectedSpace.members, post.authorId, identity.deviceId)
+                      || isSameSpacePerson(selectedSpace.members, selectedSpace.founderId, identity.deviceId)
+                    );
                     return (
                       <div key={post.id} className={`bg-surface border rounded-xl overflow-hidden ${post.pinned ? "border-warning/30" : "border-line"}`}>
                         {/* Post header */}
@@ -9094,10 +9119,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="flex items-center justify-between mb-2">
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold">
-                                {((() => { const m = selectedSpace.members.find(mm => mm.deviceId === post.authorId); return m ? memberDisplayName(m) : post.authorName; })()[0] ?? "?").toUpperCase()}
+                                {((() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, post.authorId)); return m ? memberDisplayName(m) : post.authorName; })()[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
-                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => mm.deviceId === post.authorId); return m ? memberDisplayName(m) : post.authorName; })()}</div>
+                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, post.authorId)); return m ? memberDisplayName(m) : post.authorName; })()}</div>
                                 <div className="text-xs text-fg-muted">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString()}</div>
                               </div>
                             </div>
@@ -9227,7 +9252,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "chats" && !spaceContentBlocked && (() => {
-              const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
+              const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRole = myMember?.role ?? "guest";
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               const canManage = myRole === "founder" || myRole === "admin";
@@ -9254,7 +9279,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // keinen Austausch, auf den zu warten waere. Dieselbe „andere als
                 // ich"-Rechnung wie in `isChannelEncryptedReady`.
                 const hasOtherMembers = !!identity
-                  && selectedSpace.members.some(m => m.deviceId !== identity.deviceId);
+                  && selectedSpace.members.some(m => !memberHasDevice(m, identity.deviceId));
                 void senderKeysVersion; // re-evaluiert bei Sender-Key-Aenderungen
                 return (
                   <div className="flex flex-col -m-4 h-[calc(100vh-12rem)]">
@@ -9398,7 +9423,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         // und hebt den Kommentar dort hervor (gleiches Muster
                         // wie die 1:1-Hauptchat-Pille aus 1155d).
                         if (msg.relatedTaskId) {
-                          const authorMember = selectedSpace.members.find(mm => mm.deviceId === msg.authorId);
+                          const authorMember = selectedSpace.members.find(mm => memberHasDevice(mm, msg.authorId));
                           const authorLabel = isMe
                             ? t('day.miniChatYou')
                             : authorMember
@@ -9456,7 +9481,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           >
                             <div className={`max-w-[75%] ${isMe ? "order-2" : ""} relative`}>
                               {!isMe && (
-                                <span className="text-[10px] text-fg-muted font-medium ms-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => mm.deviceId === msg.authorId); return m ? memberDisplayName(m) : msg.authorName; })()}</span>
+                                <span className="text-[10px] text-fg-muted font-medium ms-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, msg.authorId)); return m ? memberDisplayName(m) : msg.authorName; })()}</span>
                               )}
                               {canReportMsg && (
                                 <button
@@ -10181,7 +10206,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               }));
               const customRoleNames = (selectedSpace.customRoles ?? []).map(cr => cr.name);
               // 1171a: Vorraum-Sicht — Gäste sehen nur public Tasks.
-              const myRoleForTasks = selectedSpace.members.find(m => m.deviceId === identity.deviceId)?.role ?? "guest";
+              const myRoleForTasks = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest";
               return (
                 <RoomTaskManagerSection
                   spaceId={selectedSpace.id}
@@ -10197,7 +10222,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {/* ── EVENTS TAB (1159b) ── */}
             {activeTab === "events" && !spaceContentBlocked && (() => {
               if (!identity) return null;
-              const myMember = selectedSpace.members.find(m => m.deviceId === identity.deviceId);
+              const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId));
               const myRole = myMember?.role ?? "guest";
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
               // 187j: createEvents aus JEDER Rolle (multi-role).
@@ -10219,7 +10244,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             })()}
 
             {activeTab === "members" && !spaceContentBlocked && (() => {
-              const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
+              const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRole = myMember?.role;
               const canManage = myRole === "founder" || myRole === "admin";
               // 181b: removeMembers-Recht wird echt durchgesetzt — Custom-Rolle
@@ -10795,7 +10820,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {activeTab === "organigram" && !spaceContentBlocked && (() => {
               const orgRooms = selectedSpace.rooms ?? [];
               const viewerDeviceId = identity?.deviceId ?? '';
-              const myRoleHere = selectedSpace.members.find(m => m.deviceId === viewerDeviceId)?.role ?? "guest";
+              const myRoleHere = selectedSpace.members.find(m => memberHasDevice(m, viewerDeviceId))?.role ?? "guest";
               const canEditOrg = myRoleHere === "founder" || myRoleHere === "admin";
               const tree = buildOrgTree(orgRooms, {
                 viewerDeviceId,
@@ -11088,7 +11113,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 noch Sinn ergibt (aus meiner Liste nehmen), steht in der
                 Todes-Anzeige oben. */}
             {activeTab === "settings" && !spaceDead && (() => {
-              const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
+              const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               const myRole = myMember?.role ?? "guest";
               // 187j: alle Custom-Rollen des Mitglieds (multi-role).
               const myRoles = memberRoleList(myMember ?? { role: "guest" });
@@ -11673,7 +11698,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       Position: direkt nach „Allgemein", weil das Häkchen-Set die
                       Wirkung aller anderen Sektionen mitprägt (Tabs ein/aus). */}
                   {(() => {
-                    const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
+                    const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
                     const canToggleFeatures = !!(myMember && canToggleFeature(selectedSpace, myMember));
                     const showChats = canSeeSection("chats");
                     const showRoles = canSeeSection("roles");
@@ -11970,13 +11995,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   // guest zurück und streicht den Rollen-Namen aus den
                                   // Kanal-readRoles — beides entzieht Lese-Zugriff, also
                                   // Sender-Keys der betroffenen Kanäle rotieren.
-                                  if (identity?.isMainDevice) {
+                                  // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
+                                  // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
+                                  if (identity) {
                                     rotateSenderKeysForRevokedReaders({
                                       myDeviceId: identity.deviceId,
                                       spaceId: updated.id,
                                       before: { channels: selectedSpace.channels, members: selectedSpace.members },
                                       after: { channels: updated.channels, members: updated.members },
-                                      isMainDevice: true,
                                     }).catch(err => console.warn("[sender-keys] rotate after role delete failed", err));
                                   }
                                 }} aria-label={t('common.delete')} className="p-1 text-fg-muted hover:text-danger transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded">
@@ -13637,7 +13663,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           ) : (
                             <ol className="space-y-2">
                               {effective.map((aid, idx) => {
-                                const m = selectedSpace.members.find(mm => mm.deviceId === aid);
+                                const m = selectedSpace.members.find(mm => memberHasDevice(mm, aid));
                                 const name = m ? memberDisplayName(m) : aid;
                                 return (
                                   <li key={aid} className="flex items-center gap-2 bg-background border border-line rounded-xl px-3 py-2">
@@ -13788,7 +13814,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
             {/* ── TIMETABLE TAB ── */}
             {activeTab === "timetable" && !spaceContentBlocked && (() => {
-              const myMember = selectedSpace.members.find(m => m.deviceId === identity?.deviceId);
+              const myMember = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId));
               // 187j: manageSchedule aus JEDER Rolle (multi-role).
               const canManage = memberGrantsPerm(myMember, selectedSpace.customRoles, "manageSchedule");
               const isChild = isChildAccount();
@@ -15724,7 +15750,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
          Raum-Erstellung läuft seit 1195c inline im CreateRoomSheet — siehe
          dort die Self-Access-Buttons. ── */}
         {pendingCreateChannel && selectedSpace && (() => {
-          const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role;
+          const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
           const myRoleIsRealRole = !!myRole; // Auch "founder"/"admin" sind valide Rollen.
           const isEdit = pendingCreateChannel === "edit";
           const bodyKey = isEdit ? "spaces.channelNoSelfAccessBodyEdit" : "spaces.channelNoSelfAccessBody";
@@ -15958,7 +15984,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         {showCreateRoom && selectedSpace && (() => {
           const rooms = selectedSpace.rooms ?? [];
           const parentRoom = pendingParentRoomId ? findRoomById(rooms, pendingParentRoomId) : null;
-          const myRole = selectedSpace.members.find(m => m.deviceId === identity?.deviceId)?.role;
+          const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
           const myRoleIsRealRole = !!myRole;
           const houseName = selectedSpace.name;
           const sheetTitle = parentRoom
@@ -15973,7 +15999,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // Pool für Mitglieder-Auswahl: alle Haus-Members außer mir selbst
           // (der Ersteller landet implizit über `creatorId`, nicht über
           // `memberIds`).
-          const memberPool = selectedSpace.members.filter(m => m.deviceId !== identity?.deviceId);
+          const memberPool = selectedSpace.members.filter(m => !memberHasDevice(m, identity?.deviceId));
           return (
             <AdaptiveSheet open onClose={closeSheet} layer="stacked" size="md" className="space-y-4">
                 <div className="flex items-center justify-between">

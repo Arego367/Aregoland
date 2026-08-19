@@ -65,7 +65,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { loadSpaces, type Space } from "@/app/lib/spaces-domain";
+import { loadSpaces, type Space, memberHasDevice } from "@/app/lib/spaces-domain";
 import { canAccessRoom } from "@/app/lib/room-membership";
 import {
   readSpaceRecord,
@@ -239,7 +239,7 @@ export function mayPublishDownload(spaceId: string, roomId: string, deviceId: st
   if (!space || !roomId || !deviceId) return false;
   if (space.founderId === deviceId) return true;
   if (listBridgeDeviceIds(spaceId).includes(deviceId)) return true;
-  if (!(space.members ?? []).some((m) => m.deviceId === deviceId)) return false;
+  if (!(space.members ?? []).some(m => memberHasDevice(m, deviceId))) return false;
   return getMemberRoomRights(spaceId, roomId, deviceId)?.canUpload === true;
 }
 
@@ -249,7 +249,7 @@ export function mayRemoveDownload(spaceId: string, roomId: string, deviceId: str
   if (!space || !roomId || !deviceId) return false;
   if (space.founderId === deviceId) return true;
   if (listBridgeDeviceIds(spaceId).includes(deviceId)) return true;
-  if (!(space.members ?? []).some((m) => m.deviceId === deviceId)) return false;
+  if (!(space.members ?? []).some(m => memberHasDevice(m, deviceId))) return false;
   return getMemberRoomRights(spaceId, roomId, deviceId)?.canDelete === true;
 }
 

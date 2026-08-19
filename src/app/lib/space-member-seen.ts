@@ -39,7 +39,7 @@
 
 import { loadIdentity } from '@/app/auth/identity';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
+import { memberHasDevice, SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 
 /**
@@ -186,22 +186,29 @@ export function markSpaceVisited(spaceId: string): MarkVisitedResult {
   const spaces = readRawSpaces();
   const space = spaces.find(s => s?.id === spaceId);
   if (!space) return nothing;
-  const me = (space.members ?? []).find(m => m?.deviceId === myId);
+  // 1221: „Ich war hier" gilt der PERSON. Öffne ich das Haus auf meinem
+  // Zweitgerät, gehört der Stempel an den Roster-Eintrag meines MITGLIEDS —
+  // sonst bliebe das Haus für alle anderen scheinbar unbesucht, obwohl ich
+  // gerade drin war. Gesendet wird ebenfalls unter der Mitglieds-ID: der
+  // Empfänger prüft `payload.device_id === senderDeviceId` und würde einen
+  // Stempel unter meiner Geräte-ID keinem Mitglied zuordnen können.
+  const me = (space.members ?? []).find(m => m && memberHasDevice(m, myId));
   if (!me) return nothing;
+  const memberId = me.deviceId;
 
   const now = Date.now();
   // Takt: frisch genug → gar nichts tun (weder stempeln noch senden).
   if (now - stampMs(me.lastSeen) < MEMBER_SEEN_REFRESH_MS) return nothing;
 
   const lastSeen = new Date(now).toISOString();
-  if (!applyLastSeen(spaceId, myId, lastSeen)) return nothing;
+  if (!applyLastSeen(spaceId, memberId, lastSeen)) return nothing;
 
   const founderId = space.founderId;
-  if (!founderId || founderId === myId) return { stamped: true, announcedTo: null };
+  if (!founderId || founderId === memberId) return { stamped: true, announcedTo: null };
   const message: SpaceMemberSeenMessage = {
     kind: 'space-member-seen',
     space_id: spaceId,
-    device_id: myId,
+    device_id: memberId,
     last_seen: lastSeen,
   };
   sendSpaceSync(founderId, message).catch(() => { /* offline — nächstes Öffnen */ });
@@ -224,8 +231,18 @@ export function markSpaceVisited(spaceId: string): MarkVisitedResult {
  */
 export function applyIncomingMemberSeen(payload: SpaceMemberSeenMessage, senderDeviceId: string): void {
   if (!senderDeviceId) return;
-  if (typeof payload.device_id !== 'string' || payload.device_id !== senderDeviceId) return;
+  if (typeof payload.device_id !== 'string' || !payload.device_id) return;
   if (typeof payload.space_id !== 'string' || !payload.space_id) return;
   if (typeof payload.last_seen !== 'string' || !Date.parse(payload.last_seen)) return;
-  applyLastSeen(payload.space_id, senderDeviceId, payload.last_seen);
+  // 1221: Ein Mitglied darf weiterhin nur SEIN EIGENES Lebenszeichen setzen —
+  // aber von jedem seiner Geräte. Maßstab ist der geprüfte Geräte-Beweis im
+  // LOKALEN Roster, nicht die Behauptung des Absenders (S17): der Absender ist
+  // über die 1:1-Session authentifiziert, und nur wenn genau er in der
+  // Geräte-Liste des beanspruchten Mitglieds steht, zählt der Stempel.
+  if (payload.device_id !== senderDeviceId) {
+    const space = readRawSpaces().find(s => s?.id === payload.space_id);
+    const claimed = (space?.members ?? []).find(m => m?.deviceId === payload.device_id);
+    if (!claimed || !memberHasDevice(claimed, senderDeviceId)) return;
+  }
+  applyLastSeen(payload.space_id, payload.device_id, payload.last_seen);
 }

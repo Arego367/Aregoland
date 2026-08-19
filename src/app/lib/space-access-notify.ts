@@ -10,6 +10,7 @@
 
 import { memberRoleList } from "./spaces-domain";
 import { canAccessRoom, type RoomWithPrivacy, type MemberWithRoles } from "./room-membership";
+import { memberHasDevice } from "@/app/lib/spaces-domain";
 
 const BUILTIN_ROLE_LABELS: Record<string, string> = {
   founder: "Gründer",
@@ -50,8 +51,8 @@ export function computeAccessChangeNotices(
 
   const oldMembers = (oldSpace.members ?? []) as MemberWithRoles[];
   const newMembers = (newSpace.members ?? []) as MemberWithRoles[];
-  const oldMember = oldMembers.find(m => m.deviceId === myId);
-  const newMember = newMembers.find(m => m.deviceId === myId);
+  const oldMember = oldMembers.find(m => memberHasDevice(m, myId));
+  const newMember = newMembers.find(m => memberHasDevice(m, myId));
   const oldRoles = oldMember ? memberRoleList(oldMember as never) : [];
   const newRoles = newMember ? memberRoleList(newMember as never) : [];
   const gainedRoles = newRoles.filter(r => !oldRoles.includes(r));

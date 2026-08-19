@@ -47,7 +47,7 @@ import {
   KeyRound, Lock, Users, FolderLock,
 } from 'lucide-react';
 import Button from '@/app/components/Button';
-import { memberDisplayName } from '@/app/lib/spaces-domain';
+import { memberDisplayName, memberHasDevice } from '@/app/lib/spaces-domain';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import Toggle from '@/app/components/Toggle';
 import Breadcrumb from '@/app/components/Breadcrumb';
@@ -1203,7 +1203,7 @@ export default function SpaceCloudTab({
         // 1187: der Roster-Name kann leer sein oder die Geräte-Kennung
         // tragen — dieser Text geht an den Menschen. Kaskade bis AL-ID.
         const names = result.skippedNoKey
-          .map((id) => resolvePeerLabel(id, spaceMembers.find((m) => m.deviceId === id)?.displayName))
+          .map((id) => resolvePeerLabel(id, spaceMembers.find(m => memberHasDevice(m, id))?.displayName))
           .join(', ');
         setShareNotice(t('spaceCloud.share.savedWithSkipped', {
           count: result.delivered.length,
@@ -1283,7 +1283,7 @@ export default function SpaceCloudTab({
         // 1187: der Roster-Name kann leer sein oder die Geräte-Kennung
         // tragen — dieser Text geht an den Menschen. Kaskade bis AL-ID.
         const names = result.skippedNoKey
-          .map((id) => resolvePeerLabel(id, spaceMembers.find((m) => m.deviceId === id)?.displayName))
+          .map((id) => resolvePeerLabel(id, spaceMembers.find(m => memberHasDevice(m, id))?.displayName))
           .join(', ');
         setDelegationNotice(t('spaceCloud.delegation.savedWithSkipped', {
           count: result.delivered.length, names,
@@ -1927,7 +1927,7 @@ export default function SpaceCloudTab({
                         {entry.recipientDeviceId && (
                           <div className="text-icon-teal">
                             {t('spaceCloud.deliveredTo', {
-                              name: spaceMembers.find((m) => m.deviceId === entry.recipientDeviceId)?.displayName
+                              name: spaceMembers.find(m => memberHasDevice(m, entry.recipientDeviceId))?.displayName
                                 || entry.recipientDeviceId,
                               date: formatDateDe(entry.recipientReceivedAt || entry.createdAt),
                             })}
@@ -2468,7 +2468,7 @@ export default function SpaceCloudTab({
             {decideTarget && (
               <DialogDescription className="text-sm text-fg-muted mb-3 space-y-2">
                 <div>{t('spaceCloud.deleteRequestFromHint', {
-                  name: spaceMembers.find((m) => m.deviceId === decideTarget.requested_by_device_id)?.displayName
+                  name: spaceMembers.find(m => memberHasDevice(m, decideTarget.requested_by_device_id))?.displayName
                     || decideTarget.requested_by_device_id,
                 })}</div>
                 <div className="text-xs text-fg-muted">

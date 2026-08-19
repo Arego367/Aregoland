@@ -5386,18 +5386,51 @@ function memberMayReadChannel(spaceId, channelId, deviceId) {
   return readers.has(deviceId);
 }
 
+// 1221 (Befund aus 1221a): Konto-Auflösung für eine ERLAUBNIS. Filtert
+// `is_separated = 0` in BEIDEN Richtungen — genau wie `/mls/account-devices`.
+//
+// Warum ein eigener Helfer: `collectDeviceIdsForDeletion` löst absichtlich ÜBER
+// die Abspaltungs-Grenze hinweg auf (`findEudiHashForCleanup` filtert nicht,
+// und liest zusätzlich das Legacy-Feld `user_auth.eudi_hash`). Für eine SPERRE
+// ist das richtig — ein Haus-Bann (1208) soll Zweit-Profile mitfangen. Für eine
+// ERLAUBNIS dreht sich das Vorzeichen um: eine Sperrliste darf breit auflösen,
+// eine Erlaubnisliste muss eng auflösen. Mit dem breiten Helfer kam ein
+// abgespaltenes Profil in den Haus-Anruf eines Hauses, in dem nur sein
+// nicht-abgespaltenes Geschwister Mitglied ist — und über `isCallModerator` dort
+// sogar stummschalten und rauswerfen. Die Abspaltung ist ein Identitäts-Schnitt
+// (`/identity/separate` zieht sogar eine frische AL-ID, „sonst wäre die
+// Abspaltung nach außen nicht anonym", 376a); der Anruf darf sie nicht wieder
+// zusammenführen.
+//
+// Bewusst NUR `eudi_identity_link`: eine Zeile, die als abgespalten markiert ist,
+// behält denselben `eudi_hash` — über das ungefilterte Legacy-Feld käme sie sonst
+// durch die Hintertür wieder herein.
+function collectPermittedAccountDeviceIds(deviceId) {
+  const ids = new Set([deviceId]);
+  try {
+    const eudiHash = findEudiHashForDeviceId(deviceId);
+    if (eudiHash) {
+      for (const l of listLinkedIdentities(eudiHash)) {
+        if (!l.is_separated && l.device_id) ids.add(l.device_id);
+      }
+    }
+  } catch {}
+  return Array.from(ids);
+}
+
 // 202g: Darf diese beitretende Call-ID rein? Geprüft gegen die vom Gründer
-// publizierte Call-Allowlist (`CALL_ACL_CHANNEL`). Die Allowlist enthält die
-// Konto-IDs der Mitglieder; im Call ist aber jedes Gerät ein eigener Mesh-Peer
-// mit eigener deviceId (Card 6.25). Ein Zweit-/Drittgerät steht daher NICHT
-// direkt in der Liste — wir lösen seine ID über den EUDI-Hash auf die Konto-
-// Geschwister auf und akzeptieren, wenn das in der Mitglieder-Liste eingetragene
-// (Primär-)Gerät erlaubt ist. `readers` ist das bereits geladene Allowlist-Set.
+// publizierte Call-Allowlist (`CALL_ACL_CHANNEL`). Im Call ist jedes Gerät ein
+// eigener Mesh-Peer mit eigener deviceId (Card 6.25).
+//
+// Seit 1221 stehen die weiteren Geräte eines Mitglieds AUSDRÜCKLICH in der vom
+// Gründer publizierten Liste (der Client kennt sie aus dem konto-signierten
+// Geräte-Beweis im Roster) — der erste Zweig deckt sie also schon ab. Die
+// Konto-Auflösung bleibt als Rückfall für Häuser, deren Gründer noch eine ältere
+// Liste publiziert hat, jetzt aber ENG (nicht-abgespaltene Geschwister).
 function callJoinerIsMember(readers, deviceId) {
   if (readers.has(deviceId)) return true;
   try {
-    const { ids } = collectDeviceIdsForDeletion(deviceId);
-    return ids.some(id => readers.has(id));
+    return collectPermittedAccountDeviceIds(deviceId).some(id => readers.has(id));
   } catch { return false; }
 }
 
@@ -5408,7 +5441,8 @@ const CALL_MOD_ACL_CHANNEL = '__call_mod__';
 
 // 202k: Darf diese ID im Call moderieren (mute/kick)? Geprüft gegen die vom
 // Gründer publizierte Moderatoren-Allowlist (`CALL_MOD_ACL_CHANNEL`). Zweit-/
-// Drittgeräte werden über den EUDI-Hash aufs Konto aufgelöst (callJoinerIsMember).
+// Drittgeräte stehen seit 1221 in der Liste; der Rückfall über die Konto-
+// Auflösung ist derselbe enge Pfad wie beim Beitritt (callJoinerIsMember).
 // Fail-open auf den Alt-Pfad „erster Joiner = Moderator" (call.moderatorId),
 // solange (noch) keine Moderatoren-Allowlist publiziert ist.
 function isCallModerator(spaceId, call, deviceId) {

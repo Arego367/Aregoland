@@ -60,7 +60,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
-import { loadSpaces } from "@/app/lib/spaces-domain";
+import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import {
   markTombstone,
@@ -503,7 +503,7 @@ function isSpaceMember(spaceId: string, deviceId: string): boolean {
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space) return false;
   if (space.founderId && space.founderId === who) return true;
-  return (space.members ?? []).some((m) => m.deviceId === who);
+  return (space.members ?? []).some(m => memberHasDevice(m, who));
 }
 
 /** Eine Index-Nachricht an alle Mitglieder eines Hauses pushen (fire-and-forget). */

@@ -49,8 +49,7 @@ import {
   type Space,
   type SpaceMember,
   type SpaceWakeClass,
-  type SpaceWakePref,
-} from '@/app/lib/spaces-domain';
+  type SpaceWakePref, memberHasDevice } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { isSpaceDead } from '@/app/lib/space-death';
 
@@ -307,18 +306,22 @@ export function publishSpaceWakePref(spaceId: string, wake: SpaceWakePref): void
   if (!spaceId) return;
   const myId = loadIdentity()?.deviceId;
   if (!myId) return;
-  const wakeAt = new Date().toISOString();
-  if (!applyWakePref(spaceId, myId, wake, wakeAt)) return;
-
+  // 1221: Der Wunsch gehört der PERSON. Stelle ich am PC „stumm", muss er in den
+  // Roster-Eintrag MEINES Mitglieds — sonst schriebe mein Zweitgerät an einen
+  // Eintrag, den es gar nicht gibt, und der Schalter bliebe dort wirkungslos.
   const space = readRawSpaces().find(s => s?.id === spaceId);
+  const memberId = (space?.members ?? []).find(m => m && memberHasDevice(m, myId))?.deviceId ?? myId;
+  const wakeAt = new Date().toISOString();
+  if (!applyWakePref(spaceId, memberId, wake, wakeAt)) return;
+
   const message: SpaceWakePrefMessage = {
     kind: 'space-wake-pref',
     space_id: spaceId,
-    device_id: myId,
+    device_id: memberId,
     wake,
     wake_at: wakeAt,
   };
-  for (const target of directFanoutTargets(space, myId)) {
+  for (const target of directFanoutTargets(space, memberId)) {
     sendSpaceSync(target, message).catch(() => { /* offline — der Roster holt es nach */ });
   }
 }
@@ -331,7 +334,7 @@ function directFanoutTargets(space: Space | undefined, myId: string): string[] {
   const byActivity = [...members].sort((a, b) => stamp(b) - stamp(a));
   const picked: string[] = [];
   const founderId = space?.founderId;
-  if (founderId && founderId !== myId && members.some(m => m.deviceId === founderId)) {
+  if (founderId && founderId !== myId && members.some(m => memberHasDevice(m, founderId))) {
     picked.push(founderId);
   }
   for (const m of byActivity) {
@@ -358,7 +361,7 @@ export function reassertSpaceWakePref(spaceId: string, localPref: SpaceWakePref)
   const myId = loadIdentity()?.deviceId;
   if (!myId) return;
   const space = readRawSpaces().find(s => s?.id === spaceId);
-  const me = (space?.members ?? []).find(m => m?.deviceId === myId);
+  const me = (space?.members ?? []).find(m => m && memberHasDevice(m, myId));
   if (!me) return;
   // Nichts veröffentlicht und Standard gewollt → korrekt so, kein Verkehr.
   if (!me.wake && localPref === DEFAULT_SPACE_WAKE_PREF) return;
@@ -379,9 +382,17 @@ export function reassertSpaceWakePref(spaceId: string, localPref: SpaceWakePref)
  */
 export function applyIncomingWakePref(payload: SpaceWakePrefMessage, senderDeviceId: string): void {
   if (!senderDeviceId) return;
-  if (typeof payload.device_id !== 'string' || payload.device_id !== senderDeviceId) return;
+  if (typeof payload.device_id !== 'string' || !payload.device_id) return;
   if (typeof payload.space_id !== 'string' || !payload.space_id) return;
   if (typeof payload.wake_at !== 'string' || !Date.parse(payload.wake_at)) return;
+  // 1221: Weiterhin nur der EIGENE Wunsch — aber von jedem Gerät des Mitglieds.
+  // Maßstab ist der geprüfte Geräte-Beweis im LOKALEN Roster, nicht die
+  // Behauptung des Absenders (S17).
+  if (payload.device_id !== senderDeviceId) {
+    const claimSpace = readRawSpaces().find(s => s?.id === payload.space_id);
+    const claimed = (claimSpace?.members ?? []).find(m => m?.deviceId === payload.device_id);
+    if (!claimed || !memberHasDevice(claimed, senderDeviceId)) return;
+  }
   const myId = loadIdentity()?.deviceId;
   // Den EIGENEN Wunsch nie von außen setzen lassen. Er kann hier nur ankommen,
   // wenn ein Zweitgerät mit derselben Geräte-ID sendet (gibt es nicht) oder
@@ -391,7 +402,7 @@ export function applyIncomingWakePref(payload: SpaceWakePrefMessage, senderDevic
   const nowMs = Date.now();
   const stamp = Date.parse(payload.wake_at);
   const clamped = stamp > nowMs + 5 * 60 * 1000 ? new Date(nowMs).toISOString() : payload.wake_at;
-  applyWakePref(payload.space_id, senderDeviceId, normalizeSpaceWakePref(payload.wake), clamped);
+  applyWakePref(payload.space_id, payload.device_id, normalizeSpaceWakePref(payload.wake), clamped);
 }
 
 /** Nur für Tests: den wandernden Startpunkt zurücksetzen. */

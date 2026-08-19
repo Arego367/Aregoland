@@ -1,0 +1,148 @@
+/**
+ * Eigene Geräte-Liste in die eigenen Häuser stellen (Aufgabe 1221).
+ *
+ * Der aktive Teil zu {@link space-member-devices}: dort steht, wie ein
+ * Geräte-Beweis gebaut und geprüft wird — hier, WANN er entsteht und wie er
+ * hinausgeht.
+ *
+ * Läuft für jedes Haus, in dem GENAU DIESES Gerät das Mitglied ist. Ändert sich
+ * meine Geräte-Menge (neues Gerät verknüpft, eines abgehängt), schreibt der
+ * Abgleich einen frischen Beweis in den eigenen Roster-Eintrag und schiebt den
+ * Haus-Stand einmal an alle Mitglieder — samt der eigenen Geschwister, die ihn
+ * jetzt zum ersten Mal erreichen. Genau das ist der Weg, auf dem ein frisch
+ * verknüpftes Gerät den Bestand nachholt: nicht durch Ziehen (es kennt keine
+ * Haus-IDs), sondern weil das Gerät, das die Häuser hat, sie ihm schickt.
+ *
+ * Ein Haus, in dem ich als GESCHWISTER hänge (Mitglied ist ein anderes meiner
+ * Geräte), wird hier bewusst NICHT angefasst — den Beweis dafür kann nur jenes
+ * Gerät ausstellen (die Beglaubigung hängt an dessen Geräte-Schlüssel). Es tut
+ * es beim nächsten eigenen Abgleich.
+ *
+ * Verkehr: Der Abgleich schickt nur, wenn sich die Geräte-MENGE geändert hat —
+ * nicht bei jedem Aufruf. Ohne diese Bedingung funkte sich jedes Haus bei jedem
+ * App-Start selbst zu (Fan-Out-Grenzen, Card 6.23).
+ */
+
+import { loadIdentity } from "@/app/auth/identity";
+import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
+import { isSpaceDead } from "@/app/lib/space-death";
+import { buildOwnMemberDevices, memberDevicesDiffer } from "@/app/lib/space-member-devices";
+import { sendSpaceSync } from "@/app/lib/spaces-api";
+import { buildSyncPayload, SPACES_KEY, type Space, type SpaceMember } from "@/app/lib/spaces-domain";
+import { notifySpacesChanged } from "@/app/lib/spaces-events";
+
+function readRawSpaces(): Space[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRawSpaces(spaces: Space[]): boolean {
+  try {
+    localStorage.setItem(SPACES_KEY, JSON.stringify(spaces));
+    return true;
+  } catch {
+    return false; // Quota — nächster Abgleich versucht es erneut
+  }
+}
+
+/**
+ * Schreibt den eigenen Geräte-Beweis in genau einen Roster-Eintrag. `undefined`
+ * entfernt ihn.
+ *
+ * Rührt sonst NICHTS am Haus an — kein `versionMeta`-Inkrement und kein
+ * `updatedAt`-Bump. Der Beweis hat seine eigene LWW-Bahn (`issuedAt`) und wird
+ * beim Empfänger unabhängig vom Versions-Gate übernommen; ein Bump würde nur
+ * Roster-Churn erzeugen (dieselbe Überlegung wie beim Lebenszeichen, 903).
+ */
+function storeOwnProof(spaceId: string, myId: string, proof: SpaceMember["memberDevices"]): boolean {
+  const spaces = readRawSpaces();
+  const idx = spaces.findIndex(s => s?.id === spaceId);
+  if (idx < 0) return false;
+  const members: SpaceMember[] = spaces[idx].members ?? [];
+  const mIdx = members.findIndex(m => m?.deviceId === myId);
+  if (mIdx < 0) return false;
+  const nextMembers = members.slice();
+  nextMembers[mIdx] = { ...nextMembers[mIdx], memberDevices: proof };
+  const next = spaces.slice();
+  next[idx] = { ...next[idx], members: nextMembers };
+  return writeRawSpaces(next);
+}
+
+/**
+ * Den Haus-Stand einmal an alle Mitglieder schieben — die eigene Mitglieds-ID
+ * ausdrücklich EINGESCHLOSSEN. Genau darüber laufen die eigenen Geschwister:
+ * `sendSpaceSync` fächert auf die weiteren Geräte des angesprochenen Mitglieds
+ * auf und lässt dabei das eigene Gerät weg.
+ */
+function pushSpaceToAllMemberDevices(space: Space): void {
+  for (const m of space.members ?? []) {
+    if (!m?.deviceId) continue;
+    void sendSpaceSync(m.deviceId, buildSyncPayload(space, m.deviceId)).catch(() => {});
+  }
+}
+
+/**
+ * Der Abgleich. Idempotent und still, wenn sich nichts geändert hat.
+ *
+ * `allowTouch` nur aus einer Nutzer-Geste heraus (Fingerabdruck-Konten müssen
+ * ihren Konto-Schlüssel einmal beglaubigen); der Hintergrund-Lauf lässt es weg
+ * und tut dann eben nichts, bis der Touch anderswo passiert ist.
+ */
+export async function reconcileOwnMemberDevicesForSpace(
+  spaceId: string,
+  opts?: { allowTouch?: boolean },
+): Promise<boolean> {
+  const myId = loadIdentity()?.deviceId;
+  if (!myId || !spaceId) return false;
+  // Ein geschlossenes Haus sendet nichts mehr (1097) — und braucht auch keinen
+  // frischen Beweis.
+  if (isSpaceDead(spaceId)) return false;
+  const space = readRawSpaces().find(s => s?.id === spaceId);
+  if (!space) return false;
+  const me = (space.members ?? []).find(m => m?.deviceId === myId);
+  if (!me) return false; // hier bin ich Geschwister (oder gar nicht drin) — nicht meine Aufgabe
+
+  const result = await buildOwnMemberDevices(spaceId, { allowTouch: opts?.allowTouch });
+  // Keine verlässliche Auskunft → nichts anfassen. Ein Netz-Aussetzer darf die
+  // eigenen Geräte nicht aus dem Haus werfen (S10).
+  if (result.status === "unknown") return false;
+  const proof = result.status === "none" ? undefined : result.proof;
+
+  // Gleiche Geräte-Menge wie veröffentlicht → kein neuer Beweis, kein Verkehr.
+  if (!memberDevicesDiffer(me.memberDevices, proof)) return false;
+  if (!storeOwnProof(spaceId, myId, proof)) return false;
+  pushSpaceToAllMemberDevices({
+    ...space,
+    members: (space.members ?? []).map(m => m.deviceId === myId ? { ...m, memberDevices: proof } : m),
+  });
+  notifySpacesChanged();
+  return true;
+}
+
+/** Alle Häuser, in denen dieses Gerät das Mitglied ist. Siehe Modul-Kopf. */
+export async function reconcileOwnMemberDevices(opts?: { allowTouch?: boolean }): Promise<void> {
+  if (!loadIdentity()?.deviceId) return;
+  for (const space of readRawSpaces()) {
+    if (!space?.id) continue;
+    await reconcileOwnMemberDevicesForSpace(space.id, opts);
+  }
+}
+
+let wired = false;
+
+/**
+ * Einhängen beim App-Start: einmal abgleichen und danach immer, wenn sich die
+ * Konto-Geräte-Liste ändert (`aregoland-account-devices-updated` — dasselbe
+ * Signal, an dem die Kontakte ihre Geräte-Liste neu teilen, 506).
+ */
+export function initSpaceMemberDevices(): void {
+  if (wired) return;
+  wired = true;
+  const run = (): void => { void reconcileOwnMemberDevices().catch(() => {}); };
+  try { window.addEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, run); } catch { /* SSR/Tests */ }
+  run();
+}

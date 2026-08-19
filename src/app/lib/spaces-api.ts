@@ -1264,7 +1264,11 @@ export interface SpaceSyncPayload {
   // der ABSENDER eines Haus-Ereignisses liest daraus, wen er wecken darf
   // (`space-wake.ts`) — am gesperrten Handy kann der Empfänger nicht mehr
   // filtern, weil der Weck-Ruf inhaltsfrei ist.
-  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; lastSeen?: string; wake?: import('./spaces-domain').SpaceWakePref; wakeAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant }[];
+  // 1221: `memberDevices` = konto-signierte Geräte-Liste dieses Mitglieds. Der
+  // Empfänger prüft die Kette lokal (`space-member-devices.ts`), bevor er sie
+  // übernimmt — ungeprüft wird das Feld beim Merge abgeschnitten. Optional/
+  // abwärtskompatibel: ohne das Feld ist es ein Ein-Geräte-Mitglied wie bisher.
+  members: { deviceId: string; displayName: string; role: string; roles?: string[]; joinedAt?: string; updatedAt?: string; lastSeen?: string; wake?: import('./spaces-domain').SpaceWakePref; wakeAt?: string; is_child?: boolean; rewardAwards?: import('../types').RoomTaskAward[]; roleGrant?: import('./space-role-signature').RoleGrant; memberDevices?: import('./spaces-domain').SpaceMemberDevices }[];
   // Entfernungs-Tombstones des Rosters. Semantik der FELD-Anwesenheit: trägt
   // der Payload das Feld (auch leer), spricht der Sender Tombstones — der
   // Empfänger merged den Roster per Union + LWW + Tombstones statt zu ersetzen
@@ -1429,6 +1433,67 @@ export interface SpaceSyncResult {
   };
 }
 
+/**
+ * 1221: Die weiteren Geräte des ANGESPROCHENEN Mitglieds — die Auffächerung, die
+ * ein Haus auf alle eigenen Geräte bringt.
+ *
+ * Gelesen wird der lokale Haus-Bestand ROH (wie `space-wake.ts` und
+ * `space-member-seen.ts` es tun), nicht über `spaces-domain` — dieses Modul hält
+ * sich absichtlich aus dem großen Import-Ring heraus. Im Roster steht nur, was
+ * die Empfangsprüfung durchlaufen hat (`space-member-devices.ts`); hier wird also
+ * nichts geglaubt, was nicht vorher geprüft wurde.
+ *
+ * Das EIGENE Gerät fällt immer heraus — ein Sync an sich selbst wäre sinnlos.
+ * Genau dadurch erreicht der Aufrufer die eigenen Geschwister, indem er die
+ * eigene Mitglieds-ID adressiert wie jede andere.
+ */
+function siblingTargetsFor(spaceId: string, targetUserId: string, myDeviceId: string): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
+    if (!Array.isArray(raw)) return [];
+    const space = raw.find((s: any) => s?.id === spaceId);
+    const members: any[] = Array.isArray(space?.members) ? space.members : [];
+    const row = members.find((m: any) => m?.deviceId === targetUserId)
+      ?? members.find((m: any) => Array.isArray(m?.memberDevices?.devices) && m.memberDevices.devices.includes(targetUserId));
+    if (!row) return [];
+    const all: string[] = [row.deviceId, ...(Array.isArray(row.memberDevices?.devices) ? row.memberDevices.devices : [])];
+    const seen = new Set<string>([targetUserId, myDeviceId]);
+    const out: string[] = [];
+    for (const id of all) {
+      if (typeof id !== 'string' || !id || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 1221: Ein Paket an EIN weiteres Gerät desselben Mitglieds — derselbe Umschlag,
+ * derselbe Endpunkt, eigener Ciphertext (E2E ist pro Empfänger). Best-effort:
+ * der Rückgabewert von `sendSpaceSync` beschreibt weiter nur das adressierte
+ * Gerät, damit kein Aufrufer seine Bedeutung neu deuten muss. Was hier nicht
+ * ankommt, holt der nächste Sync nach (Versions-Probe beim Haus-Öffnen).
+ */
+async function postSpaceSyncEnvelope<T extends { space_id: string }>(
+  myId: string,
+  targetUserId: string,
+  payload: T,
+  headers: Record<string, string>,
+): Promise<void> {
+  try {
+    const enc = await encryptSpaceSync(myId, targetUserId, payload);
+    if (!enc) return;
+    await fetch(`${BASE}/space-sync`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ target_user_id: targetUserId, space_id: payload.space_id, enc }),
+    });
+  } catch { /* offline — nächster Sync holt es nach */ }
+}
+
 // 418f: generisch über jede `space_id`-tragende Nutzlast — derselbe opake
 // Envelope-/Relay-Pfad trägt neben dem Voll-Sync auch den gewrappten
 // Ordner-Schlüssel (`CloudFolderKeyMessage`). Der Server sieht weiterhin nur
@@ -1443,6 +1508,20 @@ export async function sendSpaceSync<T extends { space_id: string }>(
      * Nachricht ab, die den Tod bekannt macht.
      */
     allowDead?: boolean;
+    /**
+     * 1221: KEINE Auffächerung auf die weiteren Geräte des Ziels.
+     *
+     * Für einen ZUSTAND ist die Auffächerung richtig — jedes meiner Geräte
+     * braucht den Haus-Stand, die Nachweise, die Schlüssel. Für einen
+     * PUNKT-ZU-PUNKT-STROM ist sie falsch, und zwar zweifach: die Bytes gingen
+     * N-fach über die Leitung, und die Geschwister des Ziels würden auf einen
+     * Handschlag antworten, der gar nicht ihnen galt (der Brücken-Relay kürt
+     * einen Gewinner — mehrere Antworten zerlegen genau das). Gesetzt von
+     * `space-cloud-relay.ts` und `cross-owner-delivery.ts`; beide adressieren
+     * ein bestimmtes Gerät und halten dafür eine eigene, pro-Ziel serialisierte
+     * libsignal-Kette.
+     */
+    noFanout?: boolean;
   },
 ): Promise<SpaceSyncResult> {
   try {
@@ -1468,6 +1547,19 @@ export async function sendSpaceSync<T extends { space_id: string }>(
     // Der Server bekommt nur den opaken `enc`-Envelope + `space_id` (Routing und
     // Sperr-/Bann-/Soft-Block-Enforcement) zu sehen, nie den Klartext-Payload.
     const myId = loadIdentity()?.deviceId ?? '';
+    // 1221: Dasselbe Paket an die weiteren Geräte dieses Mitglieds. Nebenher und
+    // ohne den Rückgabewert zu berühren — der beschreibt weiter GENAU das
+    // adressierte Gerät, damit kein Aufrufer seine Bedeutung ändert. Jedes Gerät
+    // bekommt seinen eigenen Umschlag (E2E pro Empfänger, wie gehabt).
+    if (myId && !opts?.noFanout) {
+      for (const sibling of siblingTargetsFor(payload.space_id, targetUserId, myId)) {
+        void postSpaceSyncEnvelope(myId, sibling, payload, headers);
+      }
+      // Adressiert der Aufrufer die EIGENE Mitglieds-ID (so erreicht er seine
+      // Geschwister, ohne jede Schleife umzubauen), ist das Paket an sich selbst
+      // erledigt — der eigene Stand ist ja der Absender.
+      if (targetUserId === myId) return { ok: true };
+    }
     const enc = myId ? await encryptSpaceSync(myId, targetUserId, payload) : null;
     if (!enc) {
       // Keine libsignal-Session zum Ziel aufbaubar (kein Pre-Key-Bundle) — Sync

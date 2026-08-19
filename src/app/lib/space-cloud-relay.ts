@@ -199,7 +199,11 @@ function decodeBase64(data: string): Uint8Array {
 const sendChains = new Map<string, Promise<unknown>>();
 function enqueueSend(target: string, msg: SpaceCloudRelayMessage): Promise<SpaceSyncResult> {
   const prev = sendChains.get(target) ?? Promise.resolve();
-  const result = prev.then(() => sendSpaceSync(target, msg));
+  // 1221: KEINE Auffächerung auf die Geschwister des Ziels — das hier ist ein
+  // Punkt-zu-Punkt-Strom an genau eine Brücke. Aufgefächert gingen die
+  // 256-KiB-Stücke N-fach raus, und die Geschwister der Brücke würden den
+  // Handschlag mitbeantworten und die Gewinner-Kür zerlegen.
+  const result = prev.then(() => sendSpaceSync(target, msg, { noFanout: true }));
   // Die Kette selbst bleibt fehler-tolerant (sendSpaceSync wirft nie, aber die
   // Kette darf auch künftig nicht an einem Glied hängenbleiben).
   const next = result.then(() => {}, () => {});

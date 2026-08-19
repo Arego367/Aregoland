@@ -52,7 +52,7 @@ import { loadDelegationPolicy, saveDelegationPolicy } from '@/app/lib/space-clou
 import { encryptForRecipient, decryptFromSender } from '@/app/lib/cross-owner-crypto';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
-import { loadSpaces, memberRoleList } from '@/app/lib/spaces-domain';
+import { loadSpaces, memberRoleList, memberHasDevice } from '@/app/lib/spaces-domain';
 
 /** UI-Reaktivität: feuert, wenn ein empfangener Grant gecacht wurde — die
  *  offene Wolke-Ansicht prüft dann `loadUsableDelegation` neu (Knöpfe frei). */
@@ -291,7 +291,7 @@ async function respondToDelegationRequest(
   if (!requesterId || requesterId === myDeviceId || requesterId === 'aregoland') return;
   const space = loadSpaces().find((s) => s.id === spaceId);
   if (!space || !space.founderId || space.founderId !== myDeviceId) return;
-  const requester = (space.members ?? []).find((m) => m.deviceId === requesterId);
+  const requester = (space.members ?? []).find(m => memberHasDevice(m, requesterId));
   if (!requester) return; // kein aktuelles Mitglied — kein Nachweis
   const policy = loadDelegationPolicy(spaceId);
   if (!policy || policy.roles.length === 0) return;

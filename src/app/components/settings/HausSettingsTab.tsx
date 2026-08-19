@@ -24,7 +24,7 @@ import {
   type RoomNotificationsMode,
 } from "@/app/lib/menschen-rooms";
 import { publishSpaceWakePref } from "@/app/lib/space-wake";
-import { loadSpaceLook } from "@/app/lib/spaces-domain";
+import { loadSpaceLook, memberHasDevice } from "@/app/lib/spaces-domain";
 import { isSpaceLookOff, setSpaceLookOff } from "@/app/lib/space-look";
 import {
   getHelperConfig,
@@ -108,7 +108,7 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
     };
   }, []);
 
-  const mySpaces = spaces.filter(s => s.members?.some(m => m.deviceId === myId));
+  const mySpaces = spaces.filter(s => s.members?.some(m => memberHasDevice(m, myId)));
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -170,7 +170,7 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
             </SettingsCard>
           ) : (
             mySpaces.map(space => {
-              const me = space.members.find(m => m.deviceId === myId);
+              const me = space.members.find(m => memberHasDevice(m, myId));
               const isOpen = openSpaceId === space.id;
               const initial = (space.name[0] ?? "?").toUpperCase();
               return (
