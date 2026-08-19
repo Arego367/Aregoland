@@ -594,7 +594,14 @@ export interface JoinRequest {
   user_name: string;
   space_id: string;
   gruender_id: string;
+  // 1220: `'pending'` = wartet auf die Entscheidung des Gründers.
+  // `'answered'` = entschieden, aber die Antwort liegt noch beim Haus und
+  // wartet darauf, dass das Gerät des Antragstellers sie abholt. Mit der
+  // Quittung verschwindet die Zeile — und damit der Eintrag in der Liste.
   status: string;
+  // 1220: Die getroffene Entscheidung, solange sie noch nicht abgeholt ist.
+  // Nur bei `status === 'answered'` gesetzt.
+  response_action?: 'approve' | 'reject' | null;
   erstellt_am: string;
   // 366u: verschlüsselter Namens-Blob (`enc:pw1:`). Bei neuen Anfragen liegt der
   // Name hier statt in `user_name`; `fetchJoinRequests` entsiegelt ihn in

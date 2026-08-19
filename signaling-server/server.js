@@ -13259,7 +13259,17 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature' }));
         return;
       }
-      const stmt = db.prepare(`SELECT * FROM join_requests WHERE gruender_id = ? AND status = 'pending'`);
+      // 1220 (Schritt K): Auch die schon beantworteten Zeilen. Bis dahin
+      // verschwand der Eintrag im Moment des Antwortens, und der Gründer erfuhr
+      // nie, ob seine Zusage je angekommen ist. Jetzt bleibt er stehen, solange
+      // die Antwort beim Haus auf Abholung wartet — und verschwindet mit der
+      // Quittung von selbst. `status` und `response_action` reisen mit, damit
+      // die Liste beides auseinanderhalten kann; entschieden wird weiter nur
+      // über die `pending`-Zeilen (die Adressaten-Prüfung beim Antworten hängt
+      // unverändert an `status = 'pending'`).
+      const stmt = db.prepare(
+        `SELECT * FROM join_requests WHERE gruender_id = ? AND status IN ('pending', 'answered')`
+      );
       stmt.bind([gruenderId]);
       const requests = [];
       while (stmt.step()) requests.push(stmt.getAsObject());
@@ -13366,16 +13376,20 @@ const server = createServer(async (req, res) => {
       // überschriebe die Antwort eines Fremden die echte Anfrage, bevor der
       // richtige Gründer sie je gesehen hätte.
       //
-      // `sealed` wird dabei geleert: das war der für den GRÜNDER verschlüsselte
-      // Name des Anfragenden, und der hat gerade geantwortet — der Blob hat
-      // seinen Zweck erfüllt und muss nicht mit der Antwort weiterliegen.
-      // Gespeichert wird nur `response_sealed` (für den Antragsteller
+      // `sealed` (der für den GRÜNDER verschlüsselte Name des Anfragenden)
+      // bleibt stehen, bis die Zeile ganz verschwindet: der Gründer sieht den
+      // Eintrag weiter in seiner Liste, solange die Antwort nicht abgeholt ist,
+      // und ohne den Blob stünde dort statt des Namens nur noch eine Kennung.
+      // Kein zusätzliches Wissen für den Server — derselbe Ciphertext, der beim
+      // Anfragen schon lag, jetzt mit einer Frist darüber.
+      //
+      // Gespeichert wird sonst nur `response_sealed` (für den Antragsteller
       // verschlüsselt) und die nackte Entscheidung; die Klartext-Felder der
       // `join_response` bleiben reine Durchreiche (**S1**/366u).
       db.run(
         `UPDATE join_requests
             SET status = 'answered', response_action = ?, response_sealed = ?,
-                beantwortet_am = ?, sealed = NULL
+                beantwortet_am = ?
           WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
         [action, respondSealed, new Date().toISOString(), user_id, space_id, gruender_id],
       );

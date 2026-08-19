@@ -1,27 +1,34 @@
-// Der eigene Stand einer Beitrittsanfrage — die Kehrseite der einmaligen Zusage.
+// Der eigene Stand einer Beitrittsanfrage — und die Antwort, die liegen bleibt.
 //
-// Eine Zusage des Gründers wird GENAU EINMAL zugestellt: der Server löscht erst
-// die Anfrage-Zeile und schickt dann den `notify`, gepuffert wird seit 379a
-// nichts. War der Antragsteller in dem Moment offline, ist die Antwort weg —
-// und der Rückweg über den Gründer ebenfalls (seine Liste kommt aus genau der
+// Bis 1220 wurde eine Zusage GENAU EINMAL zugestellt: der Server löschte erst
+// die Anfrage-Zeile und schickte dann den `notify`, gepuffert wird seit 379a
+// nichts. War der Antragsteller in dem Moment offline, war die Antwort weg —
+// und der Rückweg über den Gründer ebenfalls (seine Liste kam aus genau der
 // gelöschten Zeile, ein Antwort-Versuch von Hand prallt seit 1157 an der
-// Adressaten-Prüfung ab). Auf seinem Gerät blieb die Marke dagegen liegen: die
-// Kachel stand dauerhaft auf „Angefragt", ohne Grund und ohne Ausweg (P14).
+// Adressaten-Prüfung ab). Auf seinem Gerät blieb die Marke liegen: die Kachel
+// stand dauerhaft auf „Angefragt", ohne Grund und ohne Ausweg (P14).
 //
-// Seit 1220 liest das Gerät seinen eigenen Stand nach. Der Test sichert ab:
-//   • Nicht mehr offen → die Marke bekommt `closed_at` und BLEIBT liegen (sie
-//     ist seit 1157 der Beleg für eine doch noch eintreffende Zusage).
-//   • Der Zeitpunkt wird nur EINMAL gestempelt — der Grund bleibt stehen, wie er
-//     zuerst galt.
-//   • Wieder offen → der Grund verschwindet wieder.
+// Seit 1220 bleibt die ANTWORT beim Haus liegen, bis sie abgeholt und quittiert
+// ist; das Gerät holt sie beim Verbinden. Der Test sichert ab:
+//   • Wartende Antwort → die Anfrage gilt weiter als offen (sonst führe der
+//     Mensch erneut an, statt hereinzukommen).
+//   • Die Quittung: Draht, kanonische Form, und dass sie NACH dem Anwenden
+//     läuft — davor wäre die Zusage bei einem Absturz wieder endgültig weg.
+//   • Abgeholt wird beim Verbinden, durch DENSELBEN Zweig wie eine live
+//     eintreffende Antwort — kein zweiter Weg ins Haus.
+//   • Der Server: `answered` statt Löschen, kein Klartext-Name in der Datenbank,
+//     eine Frist für beide Zustände (R6), und dass eine beantwortete Zeile einer
+//     neuen Anfrage weicht (sonst verschluckt `INSERT OR IGNORE` sie still).
+//   • Der Rest, der wirklich weg ist (verfallen / nie angekommen): die Marke
+//     bekommt `closed_at` und BLEIBT liegen (1157-Beleg), nur einmal gestempelt,
+//     und wird wieder frei, sobald der Server die Anfrage wieder führt.
 //   • Kein Netz / abgelehnter Nachweis / unbrauchbare Antwort → NICHTS ändert
 //     sich. Eine abgerissene Verbindung darf keine wartende Anfrage für beendet
 //     erklären.
 //   • Ohne Marke wird der Server gar nicht erst gefragt (Datensparsamkeit).
-//   • Der Draht: Pfad, Kanonische Form und Signatur sind genau das, was der
-//     Server prüft — sonst antwortet er 401 und der Grund erschiene nie.
 //   • Als Quell-Prüfung, weil die Anzeige in einem React-Baum sitzt: die Kachel
-//     zeigt den Grund, gibt den Beitreten-Knopf frei und liest ihn vor.
+//     zeigt den Grund und gibt den Beitreten-Knopf frei — und die Gründer-Liste
+//     zeigt ruhig an, was aus seiner Antwort geworden ist (Schritt K).
 //
 // Läuft als:  npx tsx tests/space-join-request-stand.smoke.mjs
 
@@ -230,8 +237,6 @@ ok(/UPDATE join_requests\s*\n\s*SET status = 'answered'/.test(srv),
   "Server: Antworten setzen die Zeile auf `answered`, statt sie zu löschen");
 ok(/status = 'answered', response_action = \?, response_sealed = \?/.test(srv),
   "Server: Entscheidung und verschlüsselter Blob werden gespeichert");
-ok(/beantwortet_am = \?, sealed = NULL/.test(srv),
-  "Server: der für den GRÜNDER versiegelte Name wird beim Antworten geleert");
 ok(!/response_space_name|response_gruender_name|response_description/.test(srv),
   "Server: KEIN Klartext-Name der Antwort landet in der Datenbank (S1)");
 ok(/DELETE FROM join_requests WHERE user_id = \? AND space_id = \? AND status = 'answered'/.test(srv),
@@ -271,6 +276,38 @@ ok(/\.then\(next => \{ if \(!cancelled && next\) setPendingRequests\(next\)/.tes
 const de = JSON.parse(src("src/i18n/locales/de.json"));
 ok(typeof de.spaces?.joinRequestClosed === "string" && de.spaces.joinRequestClosed.length > 20,
   "der Grund steht als deutscher Text bereit");
+
+// ── Der Gründer sieht den Stand (Schritt K) ─────────────────────────────────
+//
+// Vor 1220 verschwand der Eintrag im Moment des Antwortens — der Gründer erfuhr
+// nie, ob seine Zusage je angekommen ist. Jetzt bleibt er stehen, bis die
+// Antwort abgeholt ist, und sagt das ruhig. Drei Regressionen, die sonst still
+// durchgingen: die Liste holt die beantworteten Zeilen gar nicht mehr; der
+// Eintrag behält seine Ja/Nein-Knöpfe (dann liesse sich zweimal antworten, und
+// der Server wiese es mit 403 ab — ein Knopf, der nichts tut); oder die Zahl
+// oben zählt die erledigten mit und macht aus der Auskunft eine Aufforderung.
+ok(/SELECT \* FROM join_requests WHERE gruender_id = \? AND status IN \('pending', 'answered'\)/.test(srv),
+  "Server: die Gründer-Liste zeigt auch die beantworteten Zeilen");
+ok(!/SET status = 'answered'[^`]*sealed = NULL/.test(srv),
+  "Server: der Name des Anfragenden bleibt im Eintrag stehen (sonst nur noch eine Kennung)");
+ok(/const openJoinRequests = spaceJoinRequests\.filter\(r => r\.status !== 'answered'\)/.test(screen),
+  "Zahl oben zählt NUR die offenen — keine Aufforderung zu erledigter Arbeit");
+ok(/Beitrittsanfragen \(\{openJoinRequests\.length\}\)/.test(screen),
+  "die Überschrift nutzt genau diese Zahl");
+ok(/const reqAnswered = req\.status === 'answered'/.test(screen),
+  "der Eintrag kennt seinen Zustand");
+ok(/\{reqAnswered \? \(\s*<Badge tone="neutral">/.test(screen),
+  "beantwortet → ruhige Kennzeichnung statt der Ja\/Nein-Knöpfe (Baustein, kein Eigenbau)");
+ok(/joinReqAnsweredRejected[\s\S]{0,120}joinReqAnsweredApproved/.test(screen),
+  "zugestimmt und abgelehnt werden unterschiedlich benannt");
+ok(!/tone="warning"[\s\S]{0,80}reqAnswered/.test(screen) && /reqAnswered\s*\n?\s*\?\s*"bg-surface-2/.test(screen),
+  "beantwortet trägt NICHT das Warn-Amber der offenen Anfrage");
+ok((screen.match(/status: 'answered', response_action: '(approve|reject)' as const/g) || []).length === 2,
+  "nach dem Antworten bleibt der Eintrag stehen, statt lokal zu verschwinden");
+ok(typeof de.spaces?.joinReqAnsweredApproved === "string" && typeof de.spaces?.joinReqAnsweredRejected === "string",
+  "beide Zustände stehen als deutscher Text bereit");
+ok(!/erinner|nachfass|mahn/i.test(de.spaces.joinReqAnsweredApproved + de.spaces.joinReqAnsweredRejected),
+  "der Text fordert zu nichts auf — reine Auskunft");
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

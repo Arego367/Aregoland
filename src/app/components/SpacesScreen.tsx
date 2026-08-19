@@ -10556,6 +10556,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               // Anfragen für diesen Space filtern
               const spaceJoinRequests = joinRequests.filter(r => r.space_id === selectedSpace.id);
+              // 1220 (Schritt K): Seit die Antwort beim Haus liegen bleibt, bis der
+              // Antragsteller sie abholt, stehen hier zwei Sorten Einträge. Die
+              // Zahl oben zählt weiter NUR die offenen — sie ist das Signal „hier
+              // wartet eine Entscheidung auf dich". Eine schon beantwortete Zeile
+              // mitzuzählen machte daraus eine Aufforderung zu Arbeit, die längst
+              // getan ist; genau das wollte Aras nicht („oft muss es nicht sein").
+              const openJoinRequests = spaceJoinRequests.filter(r => r.status !== 'answered');
 
               return (
                 <div>
@@ -10563,7 +10570,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {canManage && spaceJoinRequests.length > 0 && (
                     <div className="space-y-2 mb-3">
                       <h3 className="text-xs font-bold text-warning uppercase tracking-wider px-1 flex items-center gap-1.5">
-                        <UserPlus size={12}  aria-hidden="true" /> Beitrittsanfragen ({spaceJoinRequests.length})
+                        <UserPlus size={12}  aria-hidden="true" /> Beitrittsanfragen ({openJoinRequests.length})
                       </h3>
                       {spaceJoinRequests.map(req => {
                         // Support #89: Auch die Anfrage kann namenlos hereinkommen
@@ -10575,11 +10582,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         const reqOwnName = req.user_name?.trim();
                         const reqNameIsOwn = !!reqOwnName && !isDeviceId(reqOwnName);
                         const reqName = reqNameIsOwn ? reqOwnName : resolveSenderDisplayName(req.user_id);
+                        // 1220 (Schritt K): Entschieden, aber noch nicht abgeholt.
+                        // Der Eintrag verschwand früher im Moment des Antwortens —
+                        // der Gründer erfuhr nie, ob seine Zusage je angekommen ist.
+                        // Jetzt bleibt er stehen, bis das Gerät des Antragstellers
+                        // die Antwort abgeholt hat, und verschwindet dann von selbst.
+                        //
+                        // Reine Auskunft, keine Aufforderung (Aras: „Solange das da
+                        // steht, versucht Gründer den Nutzer zu informieren, oft muss
+                        // es nicht sein"): kein Erinnern-Knopf, kein Nachfassen, und
+                        // vor allem NICHT das Warn-Amber der offenen Anfrage — die
+                        // Farbe ruft nach Handlung, und hier ist nichts mehr zu tun.
+                        const reqAnswered = req.status === 'answered';
                         return (
-                        <div key={req.id} className="bg-warning-soft border border-warning/30 rounded-xl p-3">
+                        <div
+                          key={req.id}
+                          className={reqAnswered
+                            ? "bg-surface-2 border border-line rounded-xl p-3"
+                            : "bg-warning-soft border border-warning/30 rounded-xl p-3"}
+                        >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-3">
-                              <div className="w-9 h-9 rounded-full bg-icon-amber-solid text-white flex items-center justify-center text-xs font-bold">
+                              <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold ${reqAnswered ? "bg-icon-amber-soft text-icon-amber" : "bg-icon-amber-solid text-white"}`}>
                                 {(reqName[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
@@ -10605,6 +10629,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 )}
                               </div>
                             </div>
+                            {/* 1220 (Schritt K): Ist entschieden, stehen hier keine
+                                Knöpfe mehr — es gibt nichts zu entscheiden. Statt
+                                ihrer die ruhige Auskunft, was aus der Antwort
+                                geworden ist. `Badge` im neutralen Ton (0.1er
+                                Baustein, kein Eigenbau), damit nichts nach
+                                Handlung ruft. */}
+                            {reqAnswered ? (
+                              <Badge tone="neutral">
+                                {req.response_action === 'reject'
+                                  ? t('spaces.joinReqAnsweredRejected')
+                                  : t('spaces.joinReqAnsweredApproved')}
+                              </Badge>
+                            ) : (
                             <div className="flex items-center gap-1.5">
                               <Button
                                 size="icon"
@@ -10655,7 +10692,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       removedMembers: clearRemovedMember(selectedSpace.removedMembers, req.user_id),
                                     };
                                     updateSpace(updatedSpace);
-                                    setJoinRequests(prev => prev.filter(r => r.id !== req.id));
+                                    // 1220 (Schritt K): nicht mehr aus der Liste
+                                    // werfen — der Eintrag bleibt stehen und sagt,
+                                    // dass die Zusage noch nicht abgeholt ist. Der
+                                    // Server hält die Zeile ohnehin bis zur
+                                    // Quittung; ein lokales Entfernen wäre nur bis
+                                    // zum nächsten Laden wahr.
+                                    setJoinRequests(prev => prev.map(r =>
+                                      r.id === req.id ? { ...r, status: 'answered', response_action: 'approve' as const } : r));
                                     // Vollständigen Space-Sync an neues Mitglied senden
                                     sendSpaceSync(req.user_id, buildSyncPayload(updatedSpace, req.user_id)).catch(() => {});
                                     // 873i: Das neue Mitglied wecken („du bist drin")
@@ -10701,7 +10745,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     space_name: selectedSpace.name,
                                   }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                   if (ok) {
-                                    setJoinRequests(prev => prev.filter(r => r.id !== req.id));
+                                    // 1220 (Schritt K): wie beim Zustimmen — der
+                                    // Eintrag bleibt, bis die Ablehnung abgeholt ist.
+                                    setJoinRequests(prev => prev.map(r =>
+                                      r.id === req.id ? { ...r, status: 'answered', response_action: 'reject' as const } : r));
                                   }
                                 }}
                                 variant="soft"
@@ -10711,6 +10758,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <X size={14} aria-hidden="true" />
                               </Button>
                             </div>
+                            )}
                           </div>
                         </div>
                         );

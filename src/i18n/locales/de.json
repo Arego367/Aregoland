@@ -5087,6 +5087,8 @@
     "joinFullNamePlaceholder": "Vor- und Nachname",
     "joinNameBadgeSelf": "selbst angegeben",
     "joinNameBadgeVerified": "geprüft",
+    "joinReqAnsweredApproved": "Zugestimmt · noch nicht abgeholt",
+    "joinReqAnsweredRejected": "Abgelehnt · noch nicht abgeholt",
     "joinIdentityTitle": "Beitritts-Angaben",
     "joinIdentityDesc": "Lege fest, welche Angabe du von Anfragenden sehen willst, bevor du sie aufnimmst. Die Angabe reist verschlüsselt mit der Anfrage — der Server sieht sie nie.",
     "joinIdentityNoneLabel": "Nichts",

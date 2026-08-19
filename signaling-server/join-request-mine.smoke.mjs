@@ -147,7 +147,7 @@ async function run() {
     sockets.push(joinerSocket);
     sockets.push(await online(TEST_PORT, { id: otherIdent.deviceId, jwk: otherIdent.publicKeyJwk, priv: otherIdent.privateKey }));
 
-    async function signedJoinRequest({ ident, spaceId: sid, gruenderId }) {
+    async function signedJoinRequest({ ident, spaceId: sid, gruenderId, sealed }) {
       const timestamp = Date.now();
       const canonical = `join-request|${ident.deviceId}|${sid}|${gruenderId}|${timestamp}`;
       const signature = await signCanonical(ident.privateKey, canonical);
@@ -157,6 +157,7 @@ async function run() {
         body: JSON.stringify({
           user_id: ident.deviceId, user_name: '', space_id: sid, gruender_id: gruenderId,
           signature, timestamp, user_public_key_jwk: ident.publicKeyJwk,
+          ...(sealed ? { sealed } : {}),
         }),
       });
     }
@@ -168,7 +169,12 @@ async function run() {
     }
 
     await check('setup: zwei Beitrittsanfragen stellen → 200', async () => {
-      const a = await signedJoinRequest({ ident: joinerIdent, spaceId, gruenderId: founder.deviceId });
+      // Mit versiegeltem Namen — der Gründer liest ihn in seiner Liste, und er
+      // muss dort auch nach dem Antworten noch stehen (Schritt K).
+      const a = await signedJoinRequest({
+        ident: joinerIdent, spaceId, gruenderId: founder.deviceId,
+        sealed: 'enc:pw1:name-des-anfragenden',
+      });
       assertEq(a.status, 200, 'status eigene Anfrage');
       const b = await signedJoinRequest({ ident: otherIdent, spaceId: otherSpace, gruenderId: founder.deviceId });
       assertEq(b.status, 200, 'status fremde Anfrage');
@@ -290,6 +296,29 @@ async function run() {
       const r = (await mine.json()).responses[0];
       assertEq(Object.keys(r).sort().join(','), 'action,gruender_id,sealed,space_id', 'genau vier Felder');
       assertTrue(!JSON.stringify(r).includes('Klartext'), 'kein Klartext-Name in der Antwort');
+    });
+
+    await check('der Gründer sieht den Stand seiner Antwort (Schritt K)', async () => {
+      // Vor 1220 verschwand der Eintrag im Moment des Antwortens — der Gründer
+      // erfuhr nie, ob seine Zusage je angekommen ist. Jetzt steht er weiter in
+      // seiner Liste, mit dem Zustand daneben, bis die Antwort abgeholt ist.
+      const ts = Date.now();
+      const canonical = `join-requests|${founder.deviceId}|${ts}`;
+      const sig = await signCanonical(founder.privateKey, canonical);
+      const params = new URLSearchParams({ sig, ts: String(ts), pubkey: JSON.stringify(founder.publicKeyJwk) });
+      const res = await fetch(`${BASE}/join-requests/${encodeURIComponent(founder.deviceId)}?${params}`);
+      assertEq(res.status, 200, 'status');
+      const rows = (await res.json()).requests;
+      const mine = rows.find((r) => r.space_id === spaceId && r.user_id === joiner);
+      assertTrue(!!mine, 'die beantwortete Anfrage steht noch in der Liste');
+      assertEq(mine.status, 'answered', 'sie ist als beantwortet gekennzeichnet');
+      assertEq(mine.response_action, 'approve', 'und sagt, wie entschieden wurde');
+      // Der Name des Anfragenden reist weiter mit — ohne ihn stünde im Eintrag
+      // nur noch eine Kennung.
+      assertEq(mine.sealed, 'enc:pw1:name-des-anfragenden', 'der versiegelte Name bleibt am Eintrag');
+      // Die noch offene Anfrage des anderen Kontos ist davon unberührt.
+      assertTrue(rows.some((r) => r.space_id === otherSpace && r.status === 'pending'),
+        'die offene Anfrage steht weiterhin als offen da');
     });
 
     await check('zweimal antworten geht nicht — die Zeile ist nicht mehr offen', async () => {
