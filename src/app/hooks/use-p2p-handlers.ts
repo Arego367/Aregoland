@@ -34,10 +34,11 @@ import {
   type GroupMember,
 } from "@/app/lib/menschen-group-members";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
+import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/profile-share-guard";
 import { targetForChat, encodeNotificationTarget, deliverNotificationTarget, claimNotificationTapFor } from "@/app/lib/notification-target";
 import { CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { postAppNotification, appIsInForeground, appIsVisible } from "@/app/lib/app-notification";
-import { saveContact, loadContacts, updateContactDisplayName } from "@/app/auth/contacts";
+import { saveContact, loadContacts, updateContactDisplayName, updateContactAlId } from "@/app/auth/contacts";
 import { isDeviceId } from "@/app/auth/crypto";
 import {
   buildMyProfileShare,
@@ -2773,9 +2774,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       })();
     });
 
-    manager.onProfileShare((_roomId, share) => {
+    manager.onProfileShare((roomId, share) => {
+      // 1187f (S17): WER hier spricht, entscheidet die Leitung — nicht das Feld
+      // im Paket. `senderDeviceId` wurde ungeprüft aus dem Inhalt übernommen:
+      // ein Kontakt konnte damit Namen, Bild, Geburtstag und sogar die
+      // Konto-Löschung eines ANDEREN Kontakts setzen, obwohl seine Leitung gar
+      // nicht zu dem gehört. Die Geräte-Liste nebenan macht es seit jeher
+      // richtig (`onDeviceRoster` liest das Gegenüber aus der Room-ID und
+      // ignoriert das mitgeschickte Feld) — hier jetzt genauso.
+      const myDeviceId = loadIdentity()?.deviceId;
+      const roomPeer = myDeviceId ? getPeerIdFromRoomId(roomId, myDeviceId) : null;
       const senderId = share.senderDeviceId;
-      if (!senderId) return;
+      if (!isProfileShareSenderAuthorized({ transportPeer: roomPeer, claimedSender: senderId })) return;
 
       // 69b: Segment eines großen Avatar-Bildes. Puffern, bei Vollständigkeit
       // zusammensetzen, Länge prüfen und ans geteilte Profil anhängen.
@@ -2836,7 +2846,34 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
 
       if (!share.profile) return;
-      if (!saveSharedContactProfile(senderId, share.profile, share.updatedAt)) return;
+      const fresher = saveSharedContactProfile(senderId, share.profile, share.updatedAt);
+
+      // 1187f: Die AL-ID des Kontakts kam bisher nur beim Hinzufügen mit; fehlte
+      // sie dort, blieb sie für immer leer und die Namens-Kaskade endete bei
+      // „Unbekannt", obwohl jeder Mensch eine AL-ID hat. Jetzt reist sie im
+      // geteilten Profil mit und füllt sich beim nächsten Verbinden von selbst
+      // nach — ohne Server-Auskunft „welche AL-ID hat diese Geräte-ID?" (S2,
+      // Card 1101a), ohne Zutun und ohne Neu-Koppeln (S15).
+      //
+      // Welcher Wert durchkommt, entscheidet `acceptSharedAlId` (Form, noch
+      // keine bekannt → jedes Alter, sonst nur aus einem neueren Profil).
+      const sharedAlId = acceptSharedAlId({
+        incoming: share.profile.alId,
+        known: loadContacts().find((c) => c.deviceId === senderId)?.alId,
+        fresher,
+      });
+      const alIdChanged = !!sharedAlId && updateContactAlId(senderId, sharedAlId);
+
+      if (!fresher) {
+        // Älteres Profil — nur die AL-ID durfte noch durch.
+        if (alIdChanged) {
+          setContactsVersion((v) => v + 1);
+          window.dispatchEvent(new CustomEvent('aregoland-shared-profile-updated', {
+            detail: { deviceId: senderId },
+          }));
+        }
+        return;
+      }
 
       // 711 (Forgejo #59): Ein geteilter Name, der selbst die rohe Geräte-ID ist
       // (Kontakt ohne echten Namen — `identity.displayName` fällt auf die deviceId
@@ -2847,7 +2884,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         share.profile.displayName && !isDeviceId(share.profile.displayName) ? share.profile.displayName
         : share.profile.nickname && !isDeviceId(share.profile.nickname) ? share.profile.nickname
         : '';
-      let dirty = false;
+      let dirty = alIdChanged;
       if (incomingName && updateContactDisplayName(senderId, incomingName)) {
         dirty = true;
       }

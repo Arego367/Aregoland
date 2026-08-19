@@ -51,7 +51,7 @@
 
 import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { loadIdentity } from "@/app/auth/identity";
+import { loadIdentity, normalizeAlId } from "@/app/auth/identity";
 
 /**
  * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wie bei der
@@ -66,22 +66,15 @@ import { loadIdentity } from "@/app/auth/identity";
 export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 /**
- * Form einer AL-ID, wörtlich gespiegelt von der Server-Prüfung
- * (`signaling-server/server.js`, `normAlIdInput`): `AL-…` bzw. `AL-H-…` mit bis
- * zu 32 Zeichen Kern. Ein Haus trägt immer die `AL-H-`-Form; die Personen-Form
- * bleibt zugelassen, damit die beiden Prüfungen nicht auseinanderlaufen.
+ * Taugt der Wert als AL-ID? Getrimmt geprüft, getrimmt zurückgegeben.
  *
- * Der Deckel ist der eigentliche Zweck: ohne ihn könnte ein Absender eine
- * megabyte-lange Zeichenkette als „Kennung" in den Signier-String und in den
- * Speicher jedes Mitglieds schieben.
+ * Ein Haus trägt immer die `AL-H-`-Form; die Personen-Form bleibt zugelassen,
+ * damit die beiden Prüfungen nicht auseinanderlaufen. Die Form selbst steht
+ * seit 1187f an EINER Stelle ({@link normalizeAlId} in `auth/identity.ts`) —
+ * dieselbe Prüfung greift für das geteilte Kontakt-Profil.
  */
-const AL_ID_SHAPE = /^AL-(H-)?[0-9A-Za-z]{1,32}$/;
-
-/** Taugt der Wert als AL-ID? Getrimmt geprüft, getrimmt zurückgegeben. */
 export function normalizeSpaceAlId(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  return AL_ID_SHAPE.test(trimmed) ? trimmed : null;
+  return normalizeAlId(raw);
 }
 
 /**

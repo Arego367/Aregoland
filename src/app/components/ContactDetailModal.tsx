@@ -21,7 +21,7 @@ import Badge from "@/app/components/Badge";
 import TextField from "@/app/components/TextField";
 import Toggle from "@/app/components/Toggle";
 import { Contact, Tab } from "@/app/types";
-import { blockContact, isBlocked, loadContacts, updateContactAlId } from "@/app/auth/contacts";
+import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import BirthdayAge from "@/app/components/BirthdayAge";
@@ -61,8 +61,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const [comingSoon, setComingSoon] = useState<string | null>(null);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
   const [idCopied, setIdCopied] = useState(false);
-  // 442 (Forgejo #24): erzwingt ein Neu-Rendern (und damit Neu-Lesen des Kontakt-
-  // Schnappschusses), sobald die AL-ID via /whoami nachgeladen wurde.
+  // 442/1187f: erzwingt ein Neu-Rendern (und damit Neu-Lesen des Kontakt-
+  // Schnappschusses), sobald die AL-ID des Kontakts eingetroffen ist.
   const [, setContactTick] = useState(0);
   // 1021t: Pro-Gruppe Toggle Anruf-Knöpfe verstecken in Listen-Ansichten.
   const [groupHideCalls, setGroupHideCalls] = useState(false);
@@ -130,24 +130,27 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
     }
   }, [contact]);
 
-  // 442 (Forgejo #24): AL-ID des Kontakts nachladen, falls noch nicht lokal.
-  // Bestandskontakte (vor 359) tragen keine AL-ID — ohne sie zeigte das Profil
-  // den Krypto-Fingerabdruck (Geräte-ID) als Namen. /whoami ist die Server-
-  // Wahrheitsquelle (liefert `al_id` ohne Eigentümer-Nachweis). Nur Einzel-
-  // kontakte ohne gespeicherte AL-ID.
+  // 1187f: Hier stand der Server-Nachschlag „welche AL-ID hat diese Geräte-ID?"
+  // (`GET /whoami/<Kontakt>`, aus 442). Genau den darf es nicht geben: der
+  // Endpunkt gibt die AL-ID OHNE Eigentümer-Nachweis heraus, jeder Aufruf sagt
+  // dem Server also „dieses Gerät interessiert sich für jenes" — die Beziehung,
+  // die er nicht haben darf (S2, ausdrücklich in Card 1101a; dieselbe Grenze
+  // führte im Haus zum P2P-Weg in 6.88). Die AL-ID eines Kontakts kommt jetzt
+  // von ihm selbst: sie reist im geteilten Profil mit und füllt sich bei jedem
+  // (Wieder-)Verbinden nach.
+  //
+  // Trifft sie ein, während das Detail offen ist, zieht diese Zeile nach — das
+  // geteilte Profil wurde bisher nur beim Öffnen einmal gelesen.
   useEffect(() => {
     if (!contact || contact.type === 'group') return;
-    const stored = loadContacts().find((c) => c.deviceId === contact.id);
-    if (!stored || stored.alId) return;
-    let cancelled = false;
-    fetch(`/whoami/${encodeURIComponent(contact.id)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.al_id) return;
-        if (updateContactAlId(contact.id, data.al_id)) setContactTick((n) => n + 1);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
+    const contactId = contact.id;
+    const refresh = (e: Event) => {
+      if ((e as CustomEvent<{ deviceId?: string }>).detail?.deviceId !== contactId) return;
+      setSharedProfile(getSharedContactProfile(contactId));
+      setContactTick((n) => n + 1);
+    };
+    window.addEventListener('aregoland-shared-profile-updated', refresh);
+    return () => window.removeEventListener('aregoland-shared-profile-updated', refresh);
   }, [contact]);
 
   const handleCopyId = () => {
@@ -166,8 +169,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   const isGroup = contact.type === "group";
 
   // 377/442: lokaler Kontakt-Schnappschuss + öffentliche AL-ID. Früh berechnet,
-  // weil schon der Anzeige-Name auf die AL-ID zurückfällt; nach dem /whoami-
-  // Nachladen erzwingt setContactTick ein Neu-Lesen.
+  // weil schon der Anzeige-Name auf die AL-ID zurückfällt; trifft die AL-ID
+  // später ein (1187f), erzwingt setContactTick ein Neu-Lesen.
   const storedForInsert = !isGroup ? loadContacts().find((c) => c.deviceId === contact.id) : undefined;
   // 377: sichtbare Personen-Kennung ist die AL-ID (aus dem Kontakt-/QR-Austausch,
   // Aufgabe 359). contact.id ist die interne Geräte-ID und wird nie als „seine ID"

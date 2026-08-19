@@ -12,6 +12,7 @@
  */
 
 import { isDeviceId } from "@/app/auth/crypto";
+import { normalizeAlId } from "@/app/auth/identity";
 import {
   reduceBirthday,
   readBirthdayParts,
@@ -29,6 +30,7 @@ const IDENTITY_KEY = 'aregoland_identity';
 // Anders als die reine Profil-Löschung (69a) ist die Person dauerhaft weg — die
 // Anzeige zeigt „Gelöschtes Konto" ohne Bild, der Chatverlauf bleibt lesbar.
 const DELETED_ACCOUNTS_KEY = 'aregoland_deleted_account_contacts';
+const AL_ID_KEY = 'aregoland_al_id';
 
 /**
  * Bild inline im `profile_share` teilen, nur wenn es zusammen mit Name/Status
@@ -55,6 +57,22 @@ export interface SharedProfileData {
   lastName?: string;
   nickname?: string;
   status?: string;
+  /**
+   * 1187f: Die öffentliche AL-ID des Absenders. Sie war bisher nur beim
+   * HINZUFÜGEN bekannt (Koppel-Payload, Feld `al_id`) — kam sie dort nicht mit,
+   * blieb sie für immer leer, und die Namens-Kaskade endete bei „Unbekannt",
+   * obwohl jeder Mensch eine AL-ID hat (Aras: „Wie kann AL ID unbekannt sein?
+   * Das dürfte nicht gehen."). Den Server fragen wir NICHT: „welche AL-ID hat
+   * diese Geräte-ID?" verriete ihm, wer sich für wen interessiert (S2, Card
+   * 1101a) — also reist sie P2P mit, so wie im Haus-Roster (6.88).
+   *
+   * Kein eigener Kanal, kein eigener Auslöser: das geteilte Profil geht bei
+   * JEDEM (Wieder-)Verbinden raus (`flushProfileShare`), füllt sich also von
+   * selbst nach. Der Absender sagt hier etwas über SICH — dieselbe Vertrauens-
+   * stufe wie der Name daneben und wie der Koppel-Payload. Dass er dabei
+   * wirklich der Kontakt ist, prüft der Empfang an der Leitung, nicht am Feld.
+   */
+  alId?: string;
   // Support #74: reduzierter Geburtstag (nur die freigegebenen Teile plus die
   // gewählten Alters-Einheiten — ohne Jahr kein Alter). Fehlt das Feld, teilt der Absender es nicht
   // (oder hat die Freigabe zurückgenommen) → Empfänger löscht es (Snapshot-
@@ -232,6 +250,12 @@ export function buildMyProfileShare(): SharedProfileData {
   if (typeof p.avatarBase64 === 'string' && p.avatarBase64.length <= AVATAR_SHARE_MAX) {
     out.avatarBase64 = p.avatarBase64;
   }
+  // 1187f: die eigene AL-ID mitgeben — roh aus dem Speicher gelesen wie die
+  // Identität darüber, geprüft mit der EINEN Formprüfung. Fehlt sie noch (Konto
+  // ohne Server-Kontakt seit dem Deploy), bleibt das Feld weg; der nächste
+  // Austausch bringt sie nach.
+  const myAlId = normalizeAlId(localStorage.getItem(AL_ID_KEY));
+  if (myAlId) out.alId = myAlId;
   return out;
 }
 

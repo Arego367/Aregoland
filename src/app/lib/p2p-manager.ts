@@ -1347,6 +1347,12 @@ export interface ProfileShareMessage {
     // Objekt selbst: was fehlt, ist nicht geteilt.
     birthday?: SharedBirthday;
     avatarBase64?: string | null;
+    // 1187f: die öffentliche AL-ID des Absenders. Sie war nur beim Hinzufügen
+    // bekannt; kam sie dort nicht mit, blieb sie leer und die Namens-Kaskade
+    // endete bei „Unbekannt". Den Server fragen wir dazu nicht (S2, Card 1101a)
+    // — sie reist P2P mit, wie im Haus-Roster (6.88). Ungeprüft von außen: der
+    // Empfang prüft Form und Absender-Berechtigung.
+    alId?: string;
   };
   deleted?: boolean;
   // 74: Grund der Löschung. `account_deleted` = das ganze Konto wurde gelöscht

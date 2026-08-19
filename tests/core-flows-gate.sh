@@ -1495,6 +1495,18 @@ SMOKE_TESTS=(
   # gemeldete Liste bliebe, wie sie ist (S15). Dazu die Anzeige-Kaskade: AL-ID,
   # sonst Platzhalter, nie die Kennung und nie ihr Anfang.
   tests/contact-name-no-device-id.smoke.mjs
+  # AL-ID NACHZIEHEN (1187f, Support #110) — Aras zum Fix oben: "Wie kann AL ID
+  # unbekannt sein? Das duerfte nicht gehen." Stimmt: jeder Mensch hat eine
+  # AL-ID. Sie kam aber NUR beim Hinzufuegen mit; fehlte sie dort, gab es keinen
+  # Nachzieh-Weg. Den Server fragen ist verboten ("welche AL-ID hat diese
+  # Geraete-ID?" verriete, wer sich fuer wen interessiert, S2/Card 1101a), also
+  # reist sie P2P im geteilten Profil mit. Damit traegt dieser Kanal erstmals eine
+  # KENNUNG — und dabei fiel auf, dass er seinen Absender nie geprueft hat:
+  # `senderDeviceId` kam ungeprueft aus dem Paket, ein verbundener Kontakt konnte
+  # also Name/Bild/Geburtstag eines ANDEREN setzen und dessen Eintrag loeschen.
+  # Der Test haelt beide Regeln fest (Absender = die Leitung, und welche AL-ID
+  # uebernommen werden darf) — beides leise kaputt, wenn es kippt.
+  tests/profile-share-al-id.smoke.mjs
   # GERAETE-STECKBRIEF (941) — Name/Art/App-Version reisen ueber dieselbe
   # Geraete-Liste; "zuletzt gesehen" fuehrt jeder Empfaenger nur lokal. Der Test
   # haelt drei Dinge fest, die leise kaputtgehen koennen: (1) zwei Geraete-Zeilen

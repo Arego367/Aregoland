@@ -537,6 +537,29 @@ export function deleteIdentity(): void {
 
 const AL_ID_KEY = "aregoland_al_id";
 
+/**
+ * Form einer AL-ID, wörtlich gespiegelt von der Server-Prüfung
+ * (`signaling-server/server.js`, `normAlIdInput`): `AL-…` bzw. `AL-H-…` mit bis
+ * zu 32 Zeichen Kern.
+ *
+ * Der Deckel ist der eigentliche Zweck: eine AL-ID, die von außen kommt (P2P im
+ * Haus-Sync, im geteilten Profil eines Kontakts), darf nicht als megabyte-lange
+ * Zeichenkette in den Speicher oder in einen Signier-String rutschen.
+ */
+const AL_ID_SHAPE = /^AL-(H-)?[0-9A-Za-z]{1,32}$/;
+
+/**
+ * Taugt der Wert als AL-ID? Getrimmt geprüft, getrimmt zurückgegeben, sonst
+ * `null`. Die EINE Prüfung für alle Wege, auf denen eine fremde AL-ID
+ * hereinkommt — der Haus-Nachweis (`normalizeSpaceAlId`) und das geteilte
+ * Kontakt-Profil hängen beide hier dran, damit sie nicht auseinanderlaufen.
+ */
+export function normalizeAlId(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return AL_ID_SHAPE.test(trimmed) ? trimmed : null;
+}
+
 /** Lädt die lokal gespiegelte eigene AL-ID, oder null wenn noch keine bekannt. */
 export function loadAlId(): string | null {
   const v = localStorage.getItem(AL_ID_KEY);
