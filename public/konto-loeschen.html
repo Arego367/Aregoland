@@ -299,7 +299,7 @@
       <li>Du verschwindest aus den Häusern deiner Kontakte</li>
       <li>Push-Notifications werden eingestellt</li>
       <li>Häuser, die du gegründet hast, werden <strong>weitergegeben statt gelöscht</strong> — das ist die Voreinstellung, damit ein Verein oder eine Schule nicht verschwindet, weil ein Mensch geht. Das Haus bleibt 60 Tage stehen und läuft normal weiter; der erste Erbe wird gefragt, ob er übernehmen möchte, und hat 14 Tage Zeit, dann der nächste. Nimmt niemand an, wird das Haus nach den 60 Tagen gelöscht — samt Kalender-Abos, Beitritts-Anfragen, vergebener Haus-Adresse und den Anhang-Dateien, die im Rückfall-Speicher zu diesen Häusern liegen. Du kannst das pro Haus umstellen: unter <em>Haus → Einstellungen → Erbfolge</em> gibt es die Wahl „Weitergeben" oder „Auflösen". Bei „Auflösen" geht das Haus sofort mit deinem Konto weg, so wie früher.</li>
-      <li>Solange so eine Übergabe läuft, behält der Server die Geräte-Kennung deines gelöschten Kontos noch bis zu 60 Tage und schickt sie an die gerade verbundenen Nutzer — die Geräte brauchen sie, um auszurechnen, wer als Nächstes erben darf. Danach ist sie weg. Bei „Auflösen" entsteht dieser Rest gar nicht erst.</li>
+      <li>Solange so eine Übergabe läuft, behält der Server die Geräte-Kennung deines gelöschten Kontos und schickt sie an die gerade verbundenen Nutzer — die Geräte brauchen sie, um auszurechnen, wer als Nächstes erben darf. <strong>Sie bleibt genau so lange, wie die Übergabe läuft, höchstens 60 Tage.</strong> Nimmt ein Erbe an, ist sie im selben Moment weg — dann steht sie also nur ein paar Tage da, nicht zwei Monate. Nimmt niemand an, geht sie am Tag 60 mit dem Haus. Und schließt jemand das Haus vorher, geht sie mit dem Haus. Bei „Auflösen" entsteht dieser Rest gar nicht erst.</li>
       <li>Anhänge, die du selbst in Raum-Aufgaben hochgeladen hast, werden aus dem Rückfall-Speicher gelöscht — die Datei, nicht nur der Vermerk</li>
       <li>Deine AL-ID-Zuordnung wird gelöscht — der Server merkt sich nicht, welche Nummer einmal zu deinem Konto gehört hat</li>
       <li>Lokale Daten werden bei „Konto zurücksetzen" automatisch gewipt (alle Aregoland-Storage-Keys, IndexedDB, Service-Worker-Caches); bei Geräteverlust sind sie kryptographisch unzugänglich</li>
@@ -379,7 +379,7 @@
         </tr>
         <tr>
           <td>Erben-Übergabe eines Hauses (welches Haus seinen Gründer verloren hat, wer als Nächstes erben darf, bis wann)</td>
-          <td>60 Tage Übergabe-Frist, danach wird das Haus gelöscht; jeder Erbe hat 14 Tage Zeit. Ein Eintrag entsteht, sobald ein Gründer-Konto wegfällt — egal aus welchem Grund — und sein Haus auf „Weitergeben" steht (die Voreinstellung). Steht es auf „Auflösen", geht das Haus sofort mit und es entsteht kein Eintrag.</td>
+          <td>Höchstens 60 Tage; jeder Erbe hat 14 Tage Zeit. Der Eintrag lebt genau so lange, wie die Übergabe läuft, und endet mit dem, was zuerst eintritt: nimmt ein Erbe an, ist er sofort weg; nimmt niemand an, wird das Haus am Tag 60 gelöscht und der Eintrag mit ihm; wird das Haus vorher aus einem anderen Grund abgebaut — etwa weil der Gründer es schließt —, geht er mit dem Haus. Ein Eintrag entsteht, sobald ein Gründer-Konto wegfällt — egal aus welchem Grund — und sein Haus auf „Weitergeben" steht (die Voreinstellung). Steht es auf „Auflösen", geht das Haus sofort mit und es entsteht kein Eintrag.</td>
           <td>Ein Haus nicht verwaisen lassen, wenn der Gründer wegfällt</td>
         </tr>
         <tr>
