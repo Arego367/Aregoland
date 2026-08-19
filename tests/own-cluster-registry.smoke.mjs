@@ -14,6 +14,10 @@
 //   2. Ein echter Wegwerf-Ort (`pruneUnlinked` in account-devices.ts, über
 //      `initAccountDevices`): wirft NICHT weg bei `missing`/`unanswered` — und
 //      wirft weiterhin weg bei `listed` (634a/744 bleibt wirksam).
+//   3. Die automatische Hauptgerät-Wahl (`recordElectedMainDevice`, läuft in
+//      `listLinkedDevices` mit, 1171/1174a): ein abgespaltenes Profil ist sein
+//      eigenes Hauptgerät, und eine Antwort ohne den eigenen Eintrag schreibt
+//      den Wahl-Cache nicht um.
 //
 // Läuft als:  npx tsx tests/own-cluster-registry.smoke.mjs
 
@@ -140,7 +144,43 @@ answer = [row(SELF), row(SIBLING)];
 await identity.listLinkedDevices();
 ok(store.get(ELECTED) === SELF || store.get(ELECTED) === SIBLING,
   "normaler Cluster wählt weiterhin aus seinen eigenen Geräten");
+
+// ── 3c. Wahl-Cache bei einer Antwort ohne den eigenen Eintrag (1174a) ───────
+// Dieselbe Regel wie für die anderen Leser (2.7.14): eine Antwort, in der das
+// eigene Gerät fehlt, ist keine Wahrheit über die eigenen Geschwister — also
+// auch kein Grund, die Wahl umzuschreiben. `recordElectedMainDevice` prüfte das
+// nur im „kein Kandidat"-Zweig; fand `electMainDeviceId` einen Kandidaten, wurde
+// gecacht, ohne dass das eigene Gerät in der Antwort stehen musste. Über unseren
+// Server ist das seit 1171 nicht mehr auslösbar (er gibt einem fremden Aufrufer
+// eine leere Liste) — es ist der zweite Riegel (S12): die Wahl darf nicht davon
+// abhängen, dass der Server sich richtig verhält. Und sie läuft bei JEDEM
+// Registry-Abruf mit.
+store.set(ELECTED, SELF);
+answer = [row(FOREIGN)];
+await identity.listLinkedDevices();
+ok(store.get(ELECTED) === SELF, "missing: fremder Cluster schreibt die Wahl nicht um");
+
+store.set(ELECTED, SELF);
+answer = [row(SIBLING)]; // eigenes Gerät entfernt, Geschwister steht noch drin
+await identity.listLinkedDevices();
+ok(store.get(ELECTED) === SELF, "missing: entferntes Gerät behält seine gecachte Wahl");
+
+store.set(ELECTED, SIBLING);
+answer = null; // Funkloch
+await identity.listLinkedDevices();
+ok(store.get(ELECTED) === SIBLING, "unanswered: keine Antwort ändert die Wahl nicht (S10)");
+
+// Der Riegel darf die echte Wahl nicht lähmen: steht das eigene Gerät drin,
+// wird weiterhin frisch gerechnet und ein alter Wert überschrieben.
+store.set(ELECTED, FOREIGN);
+answer = [row(SELF), row(SIBLING)];
+await identity.listLinkedDevices();
+ok(store.get(ELECTED) === SELF, "listed: die Wahl wird weiterhin frisch gerechnet");
 store.delete(ELECTED);
+
+// 1174a: `getMyMainDevice()` ist weg — sie hatte keinen Aufrufer, die
+// Hauptgerät-Rolle läuft überall über `UserIdentity.isMainDevice`.
+ok(identity.getMyMainDevice === undefined, "kein zweiter Weg zur Hauptgerät-Frage");
 
 // ── 4. Echter Wegwerf-Ort: pruneUnlinked (account-devices.ts) ────────────────
 const devices = await import("../src/app/lib/account-devices.ts");

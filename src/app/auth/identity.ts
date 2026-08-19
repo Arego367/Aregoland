@@ -1649,6 +1649,17 @@ export function electMainDeviceId(devices: LinkedDevice[]): string | null {
 /** Frische Registry-Liste → Wahl neu rechnen, cachen und UI benachrichtigen. */
 function recordElectedMainDevice(devices: LinkedDevice[]): void {
   if (!devices.length) return; // Registry nicht erreichbar → Cache behalten
+  // 1174a: Eine Antwort, in der das EIGENE Gerät fehlt, ist keine Wahrheit über
+  // die eigenen Geschwister — hier so wenig wie bei `pruneUnlinked` oder
+  // `isConfirmedMirrorDevice` (2.7.14). Ohne diese Prüfung schriebe eine Antwort
+  // über einen FREMDEN Cluster ein fremdes Gerät in den Wahl-Cache, und daran
+  // hängen Sender-Keys und der Wolke-Modus. Der Server schneidet seit 1171 schon
+  // am Aufrufer zu (2.7.17); dies ist der zweite Riegel (S12) — die Wahl darf
+  // nicht davon abhängen, dass der Server sich richtig verhält. Bei `missing`
+  // bleibt der gecachte Wert stehen, genau wie bei einer ausgebliebenen Antwort.
+  const self = loadIdentity()?.deviceId;
+  const own = self ? devices.find(d => d.deviceId === self) : undefined;
+  if (!self || !own) return;
   let elected = electMainDeviceId(devices);
   if (elected === null) {
     // 1171: Der Server liefert nur noch den EIGENEN Cluster — für ein
@@ -1658,8 +1669,7 @@ function recordElectedMainDevice(devices: LinkedDevice[]): void {
     // Server-Stand herein und die Wahl fiel auf ein Gerät des HAUPT-Kontos —
     // quer über die Trennungsgrenze, und dorthin wanderten dann die
     // Hauptgerät-Rollen (Sender-Keys, Wolke-Default).
-    const self = loadIdentity()?.deviceId;
-    if (!self || !devices.some(d => d.deviceId === self && d.isSeparated)) return;
+    if (!own.isSeparated) return;
     elected = self;
   }
   let prev: string | null = null;
@@ -1683,16 +1693,11 @@ export function clearElectedMainDevice(): void {
   try { localStorage.removeItem(ELECTED_MAIN_DEVICE_KEY); } catch { /* ignore */ }
 }
 
-/**
- * Liefert die lokale Identität, wenn DIESES Gerät das (automatisch gewählte)
- * Hauptgerät ist — sonst null. Kein Server-Roundtrip; Name und Signatur bleiben
- * für die bestehenden Verbraucher (Sender-Keys, MLS) unverändert.
- */
-export function getMyMainDevice(): UserIdentity | null {
-  const identity = loadIdentity();
-  if (!identity || !identity.isMainDevice) return null;
-  return identity;
-}
+// 1174a: `getMyMainDevice()` ist ERSATZLOS WEG. Sie war seit 717 ohne einen
+// einzigen Aufrufer — jeder Verbraucher der Hauptgerät-Rolle (Sender-Key-
+// Erzeugung und -Rotation, MLS-Auto-Switch, Wolke-Index-Quelle) liest das von
+// `loadIdentity()` berechnete Feld `UserIdentity.isMainDevice`. Zwei Wege zur
+// selben Frage laufen irgendwann auseinander; es bleibt der eine.
 
 // ── Wolke-Speicher-Modus pro Gerät (Aufgabe 1226a) ─────────────────────────
 //
