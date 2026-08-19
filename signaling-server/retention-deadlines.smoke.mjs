@@ -330,6 +330,34 @@ seedToken(205, 5, null, null);
 // Alt-Zeile ganz ohne Stempel, vor 40 Tagen angelegt → weg.
 seedToken(206, 40, null, null);
 
+// — Erben-Übergabe-Zeilen (1183) —
+// Die einzige Frist im Lauf, die nicht an einem Zeitstempel hängt: aufgelöst =
+// zweckfrei = weg. Beide Richtungen, sonst fiele ein Lauf nicht auf, der stumpf
+// alles räumt — und ausgerechnet die LAUFENDE Übergabe zu killen wäre der
+// teuerste Fehler (das Haus verlöre seinen Weg zu einem Erben).
+const seedUebergabe = (sid, status, graceAheadDays) => {
+  db.run(
+    `INSERT INTO space_founder_deleted
+       (space_id, old_founder_id, founder_deleted_at, grace_ends_at,
+        current_heir_index, current_heir_window_ends_at, status, resolved_at, resolved_by, reason)
+     VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, 'manual')`,
+    [
+      sid, `AL-TOT-${sid}`, ago(5), ahead(graceAheadDays), ahead(Math.min(9, graceAheadDays)),
+      status,
+      status === 'awaiting_heir' ? null : ago(1),
+      status === 'awaiting_heir' ? null : `AL-ERBE-${sid}`,
+    ]
+  );
+};
+// Läuft noch → bleibt, der Erben-Tick steuert sie weiter.
+seedUebergabe('UEBERGABE-LAEUFT', 'awaiting_heir', 30);
+// Frist längst abgelaufen, aber noch nicht abgebaut → bleibt AUCH. Sie ist der
+// Auslöser, an dem `runHeirTransitionTick` den Haus-Abbau nachholt; hier
+// vorweggelöscht wäre das Haus für immer halb abgebaut.
+seedUebergabe('UEBERGABE-UEBERFAELLIG', 'awaiting_heir', -30);
+// Aufgelöst (Bestands-Zeile von vor 1183) → weg, samt `old_founder_id`.
+seedUebergabe('UEBERGABE-ANGENOMMEN', 'heir_accepted', 30);
+
 runRetentionSweep1018();
 
 console.log('\n--- 1018d: nach dem Fristen-Lauf ---');
@@ -383,6 +411,16 @@ expect(!alive('support_reply_tokens', 'issue_number', 203), 'Support-Schlüssel,
 expect(!alive('support_reply_tokens', 'issue_number', 204), 'Support-Schlüssel, 40 Tage unbenutzt: weg');
 expect(alive('support_reply_tokens', 'issue_number', 205), 'Support-Schlüssel, Alt-Zeile 5 Tage alt: bleibt');
 expect(!alive('support_reply_tokens', 'issue_number', 206), 'Support-Schlüssel, Alt-Zeile 40 Tage alt: weg');
+
+expect(alive('space_founder_deleted', 'space_id', 'UEBERGABE-LAEUFT'), 'Übergabe läuft: bleibt');
+expect(
+  alive('space_founder_deleted', 'space_id', 'UEBERGABE-UEBERFAELLIG'),
+  'Übergabe überfällig, aber nicht abgebaut: bleibt (Auslöser für den Erben-Tick)',
+);
+expect(
+  !alive('space_founder_deleted', 'space_id', 'UEBERGABE-ANGENOMMEN'),
+  'Übergabe angenommen: weg (Bestands-Zeile von vor 1183, samt old_founder_id)',
+);
 
 // Zweiter Lauf: idempotent, und der frisch gestempelte 106 darf NICHT sofort
 // nachfallen (sein Stempel ist von jetzt, nicht von vor 182 Tagen).

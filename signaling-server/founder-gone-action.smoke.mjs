@@ -197,5 +197,56 @@ await check('„auflösen": keine Übergabe-Zeile (nichts wartet auf einen Erben
   assertEq(exists('space_founder_deleted', H_DISSOLVE), false, 'keine Übergabe-Zeile');
 });
 
+// ── 1183: Nimmt ein Erbe an, geht die Zeile mit ──────────────────────────────
+//
+// Vorher blieb sie als `heir_accepted` stehen — dauerhaft, ohne Frist und ohne
+// Leser: `GET /spaces/founder-deletion-status` gibt ausdrücklich nur
+// `awaiting_heir` heraus. Sie trug damit für immer die Arego-ID eines
+// GELÖSCHTEN Kontos (`old_founder_id`) weiter (**R6**). Der Zweck endet mit der
+// Annahme, also endet auch die Zeile dort.
+
+const erbe = await makeIdentity();
+
+await check('der Erbe nimmt an (echter signierter Aufruf) → 200', async () => {
+  const timestamp = Date.now();
+  const canonical = `space-heir-accept|${H_TRANSFER}|${erbe.id}|${timestamp}`;
+  const signature = await sign(erbe.privateKey, canonical);
+  const res = await fetch(`${BASE}/spaces/${encodeURIComponent(H_TRANSFER)}/heir-accept`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ device_id: erbe.id, signature, timestamp, public_key_jwk: erbe.publicKeyJwk }),
+  });
+  assertEq(res.status, 200, 'status');
+});
+
+await check('nach der Annahme: die Übergabe-Zeile ist weg (kein `heir_accepted`-Rest)', () => {
+  assertEq(exists('space_founder_deleted', H_TRANSFER), false, 'Übergabe-Zeile');
+  // Die Gegenprobe zur Wurzel: nirgends auf dem Server steht danach noch die
+  // Arego-ID des gelöschten Gründers als alter Gründer eines Hauses.
+  assertEq(rows(`SELECT space_id FROM space_founder_deleted WHERE old_founder_id = ?`, [TOT]).length, 0,
+    'keine Zeile mehr mit dem gelöschten Gründer');
+});
+
+await check('die Annahme wirkt trotzdem: der Anker steht auf dem Erben', () => {
+  assertEq(rows(`SELECT gruender_id FROM public_spaces WHERE space_id = ?`, [H_TRANSFER])[0][0], erbe.id, 'Verzeichnis');
+  assertEq(rows(`SELECT gruender_id FROM space_subscriptions WHERE space_id = ?`, [H_TRANSFER])[0][0], erbe.id, 'Abo-Zeile');
+});
+
+await check('die Statusabfrage sagt danach nichts mehr (wie vorher schon)', async () => {
+  const res = await fetch(`${BASE}/spaces/founder-deletion-status?space_ids=${encodeURIComponent(H_TRANSFER)}`);
+  assertEq(res.status, 200, 'status');
+  assertEq((await res.json()).deletions, {}, 'kein Eintrag');
+});
+
+await check('ein zweiter Annahme-Versuch wird abgewiesen', async () => {
+  const timestamp = Date.now();
+  const canonical = `space-heir-accept|${H_TRANSFER}|${erbe.id}|${timestamp}`;
+  const signature = await sign(erbe.privateKey, canonical);
+  const res = await fetch(`${BASE}/spaces/${encodeURIComponent(H_TRANSFER)}/heir-accept`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ device_id: erbe.id, signature, timestamp, public_key_jwk: erbe.publicKeyJwk }),
+  });
+  assertEq(res.status, 404, 'status');
+});
+
 console.log(`\n${ok} Prüfungen grün, ${failed} rot.`);
 process.exit(failed === 0 ? 0 : 1);

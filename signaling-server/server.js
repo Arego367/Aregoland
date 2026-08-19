@@ -4153,10 +4153,32 @@ async function sendFskRevocationReports() {
 }
 
 // Heir akzeptiert die Übernahme: Server schwenkt gruender_id in public_spaces
-// + space_subscriptions auf den neuen Founder, markiert status='heir_accepted'.
-// Der Client triggert P2P-Sync an alle Mitglieder (Founder-Wechsel auf der
-// Space-Datenstruktur). Server vertraut der Selbst-Auswahl — er kennt die
-// Mitgliedschaft nicht und prüft sie auch nicht (Privacy / P2P).
+// + space_subscriptions auf den neuen Founder. Der Client triggert P2P-Sync an
+// alle Mitglieder (Founder-Wechsel auf der Space-Datenstruktur). Server vertraut
+// der Selbst-Auswahl — er kennt die Mitgliedschaft nicht und prüft sie auch
+// nicht (Privacy / P2P).
+//
+// 1183: Die Zeile GEHT MIT DER ANNAHME, statt auf `heir_accepted` stehen zu
+// bleiben. Ihre Frist ist damit die kürzeste, die es gibt — null. Das ist nicht
+// gewählt, sondern nachgesehen: NIEMAND liest eine aufgelöste Zeile.
+//   * `GET /spaces/founder-deletion-status` liefert ausdrücklich nur
+//     `status === 'awaiting_heir'` aus — ein Gerät, das beim Annehmen offline
+//     war, bekam die aufgelöste Zeile beim Reconnect also noch nie zu sehen. Es
+//     bekommt gar keine Zeile, löscht daraufhin sein lokales `founderDeletion`
+//     und das Übergabe-Banner verschwindet. Genau das passiert weiterhin, Wort
+//     für Wort dasselbe Verhalten — nur ohne Rest in der Datenbank.
+//   * Wer der neue Gründer ist, sagt der Anker (`swingFounderAnchor`, direkt
+//     unten) und der P2P-Space-Sync des Erben; `resolved_by` war dafür nie die
+//     Quelle. `old_founder_id` ist die Arego-ID eines GELÖSCHTEN Kontos und
+//     nach der Übergabe zweckfrei (**R6**).
+//   * Der einzige Leser eines Nicht-`awaiting_heir`-Zustands ist der
+//     `ON CONFLICT … WHERE status != 'awaiting_heir'`-Zweig in
+//     `insertFounderDeletion`. Der bleibt unangetastet: eine FEHLENDE Zeile
+//     erfüllt ihn von selbst (dann greift der reine INSERT), und für Zeilen aus
+//     der Zeit vor dieser Änderung ist er weiter der doppelte Boden.
+// Ein zweiter Annahme-Versuch antwortet dadurch `404 not_found` statt vorher
+// `409 not_awaiting` — beides ist für den Client dasselbe (`acceptHeir` liest
+// nur `res.ok`), und abgewiesen wird er wie vorher.
 function acceptHeirOnServer(spaceId, newFounderId) {
   if (!db || !spaceId || !newFounderId) return { ok: false, error: 'bad_input' };
   const row = loadFounderDeletion(spaceId);
@@ -4164,12 +4186,7 @@ function acceptHeirOnServer(spaceId, newFounderId) {
   if (row.status !== 'awaiting_heir') return { ok: false, error: 'not_awaiting' };
   const nowIso = new Date().toISOString();
   try {
-    db.run(
-      `UPDATE space_founder_deleted
-         SET status = 'heir_accepted', resolved_at = ?, resolved_by = ?
-       WHERE space_id = ?`,
-      [nowIso, newFounderId, spaceId]
-    );
+    db.run(`DELETE FROM space_founder_deleted WHERE space_id = ?`, [spaceId]);
   } catch (err) {
     return { ok: false, error: 'update_failed', detail: err.message };
   }
@@ -4441,7 +4458,7 @@ function markExpiredSoftBlocks() {
   }
 }
 
-// ── Die Fristen der vier Datenarten, die Konto UND Haus überleben (1018d) ─────
+// ── Die Fristen der Datenarten, die Konto UND Haus überleben (1018d) ─────────
 //
 // Sperren/Banns, EUDI-Hash-Spur, Raum-Adress-Anträge und Support-Schlüssel
 // hatten bis hier gar keine Frist — auf keine der Tabellen gab es irgendwo ein
@@ -4452,9 +4469,13 @@ function markExpiredSoftBlocks() {
 //
 // Läuft im stündlichen Wartungs-Lauf, NACH `markExpiredSoftBlocks` — der setzt
 // erst den Status, danach räumt dieser Lauf. Die Reihenfolge ist aber nicht
-// kritisch: die Bedingungen unten hängen an den ZEITSTEMPELN, nicht am Status.
-// Ein Lauf, der aus irgendeinem Grund ohne den Expire-Schritt käme, räumt
-// trotzdem richtig.
+// kritisch: die Sperr-Bedingungen unten hängen an den ZEITSTEMPELN, nicht am
+// Status. Ein Lauf, der aus irgendeinem Grund ohne den Expire-Schritt käme,
+// räumt trotzdem richtig.
+//
+// 1183 hängt eine fünfte Datenart daran, die als einzige NICHT über einen
+// Zeitstempel geht: die aufgelöste Erben-Übergabe-Zeile. Ihre Frist ist null —
+// Begründung unten am Lauf selbst.
 export function runRetentionSweep1018() {
   if (!db) return;
   const nowMs = Date.now();
@@ -4597,6 +4618,29 @@ export function runRetentionSweep1018() {
     );
   } catch (err) {
     console.error('[Retention-1018] Support-Schlüssel räumen fehlgeschlagen:', err.message);
+  }
+
+  // ── Aufgelöste Erben-Übergabe: sofort (1183) ────────────────────────────────
+  // Eine Übergabe-Zeile hat genau einen Zweck: die LAUFENDE Übergabe zu steuern
+  // (Zeitachse + Erben-Index). Ist sie aufgelöst, liest sie niemand mehr — die
+  // Statusabfrage gibt ausdrücklich nur `awaiting_heir` heraus, und wer der neue
+  // Gründer ist, sagt der Anker. Der Zweck endet also mit der Auflösung, und
+  // damit ist die Frist null; sie zu strecken hieße, die Arego-ID eines
+  // gelöschten Kontos (`old_founder_id`) ohne Grund weiterzutragen (**R6**).
+  //
+  // Im laufenden Betrieb ist das ein Nulltreffer: `acceptHeirOnServer` löscht
+  // seine Zeile selbst, und der abgelaufene Fall geht über die Lösch-Kette. Der
+  // Lauf hier ist der BESTANDS-Aufräumer für die Zeilen, die vor 1183 als
+  // `heir_accepted` liegen geblieben sind — und der doppelte Boden, falls je ein
+  // weiterer Weg eine Zeile auflöst, ohne sie zu räumen.
+  //
+  // Ein `awaiting_heir`-Rest bleibt hier bewusst unangetastet, auch mit längst
+  // abgelaufener Frist: den holt `runHeirTransitionTick` samt Haus-Abbau, und
+  // ihn hier vorweg zu löschen nähme dem Tick genau den Auslöser dafür.
+  try {
+    db.run(`DELETE FROM space_founder_deleted WHERE status != 'awaiting_heir'`);
+  } catch (err) {
+    console.error('[Retention-1018] Aufgelöste Übergabe-Zeilen räumen fehlgeschlagen:', err.message);
   }
 
   // KEIN Waisen-Lauf über `space_nodes`/`space_channel_acl` — bewusst nicht.
