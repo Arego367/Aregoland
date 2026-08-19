@@ -17,7 +17,7 @@ sagt `fehlende-daten.txt` welcher und warum — nichts wird still weggelassen.
 ## Code-Anker
 - **Export-Logik:** `src/app/lib/gdpr-export.ts` — `collectGdprExportFull`, `analyzeGdprMedia`, `buildGdprArchive`, `downloadGdprArchive`
 - **ZIP selbst gebaut:** `src/app/lib/zip-writer.ts` (Schreiber) + `src/app/lib/zip-reader.ts` (Leser) — store-only, CRC32, ZIP64, keine Fremd-Bibliothek
-- **Vorab-Auswahl-Dialog:** `src/app/components/settings/GdprExportDialog.tsx`
+- **Vorab-Auswahl-Dialog:** `src/app/components/settings/GdprExportDialog.tsx` — inkl. Hinweis auf die zwei Signatur-Abfragen bei Passkey-Konten
 - **UI-Einstieg:** `src/app/components/settings/CloudSettingsTab.tsx` — Karte „Datenexport (DSGVO)" in der Wolke
 - **Re-Import (Bibliothek, ohne UI):** `importGdprData`, `importGdprExport`, `readGdprFile`
 
@@ -40,6 +40,16 @@ jedem Fingerabdruck-Konto eine der beiden Kategorien still aus dem Export
 Der Preis dafür sind zwei Bestätigungen statt einer — vorher war es eine, weil
 die zweite gar nicht erst zustande kam. Android-Keystore ist von der Sperre nicht
 betroffen (`setUserAuthenticationRequired(false)`, eigene `Signature` je Aufruf).
+
+**Der Dialog kündigt die zwei Abfragen an** (`GdprExportDialog`, `NoticeBox`
+tone `info` mit `Fingerprint`-Icon, Text `settings.gdprExportTwoPrompts`) —
+aber nur bei `identity.keyType === 'webauthn'`. Android-Keystore und der
+Software-Schlüssel signieren ohne Dialog, dort wäre der Satz falsch. Zwei
+Abfragen ohne ein Wort davor lesen sich wie „die erste hat nicht geklappt", und
+wer die zweite wegdrückt, verliert genau die Kategorie, die dann als Lücke im
+Archiv steht. Die Box hängt außerhalb der Medien-Weiche, damit sie auch bei
+nicht lesbarem Medien-Speicher steht. Beide Richtungen sind still falsch und
+darum festgenagelt: `tests/gdpr-export-two-prompts.spec.ts` (+ `.mount.ts`).
 
 ## Datenfluss (Re-Import — nur Bibliothek, kein UI-Aufruf)
 `importGdprData(bytes)` erkennt am Datei-Typ ZIP (neu) vs. reines JSON (alt).

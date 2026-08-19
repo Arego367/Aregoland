@@ -11,7 +11,7 @@
  */
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Loader2, AlertTriangle } from "lucide-react";
+import { Loader2, AlertTriangle, Fingerprint } from "lucide-react";
 import { CenteredDialog, DialogTitle } from "../ui/AppDialog";
 import Button from "../Button";
 import SettingRow from "../SettingRow";
@@ -74,6 +74,17 @@ export default function GdprExportDialog({ open, onClose, identity }: Props) {
     analysis.photo.count === 0 &&
     analysis.voice.count === 0 &&
     analysis.file.count === 0;
+
+  /**
+   * 1178: Der Export holt zwei Teile vom Server und signiert für jeden einzeln.
+   * Bei einem Passkey-Konto ist jede Signatur eine eigene Abfrage — das Gerät
+   * fragt also zweimal. Ohne ein Wort davor liest sich die zweite Abfrage wie
+   * „die erste hat nicht geklappt", und wer sie wegdrückt, verliert genau die
+   * Kategorie, die dann im Archiv als Lücke steht. Nur hier: Android-Keystore
+   * (`setUserAuthenticationRequired(false)`) und der Software-Schlüssel
+   * signieren ohne Dialog — dort wäre der Satz schlicht falsch.
+   */
+  const asksTwice = identity?.keyType === "webauthn";
 
   return (
     <CenteredDialog open={open} onClose={onClose} dismissable={!building} size="md">
@@ -154,6 +165,13 @@ export default function GdprExportDialog({ open, onClose, identity }: Props) {
                 </NoticeBox>
               )}
             </>
+          )}
+          {/* Steht außerhalb der Medien-Weiche: die zwei Abfragen kommen auch,
+              wenn der Medien-Speicher nicht lesbar ist. */}
+          {asksTwice && (
+            <NoticeBox tone="info" icon={<Fingerprint size={14} aria-hidden="true" />}>
+              {t("settings.gdprExportTwoPrompts")}
+            </NoticeBox>
           )}
         </div>
       )}

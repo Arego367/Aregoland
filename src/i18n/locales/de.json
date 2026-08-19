@@ -1957,6 +1957,7 @@
     "gdprExportNoMedia": "In deinen Chats sind keine Fotos oder Sprachnachrichten.",
     "gdprExportMissing_one": "Zu {{count}} Nachricht ist das Medium nicht mehr auf diesem Gerät. Es kommt als Liste („fehlende-medien.txt\") ins Archiv — nichts wird stillschweigend weggelassen.",
     "gdprExportMissing_other": "Zu {{count}} Nachrichten sind die Medien nicht mehr auf diesem Gerät. Sie kommen als Liste („fehlende-medien.txt\") ins Archiv — nichts wird stillschweigend weggelassen.",
+    "gdprExportTwoPrompts": "Dein Gerät fragt beim Export zweimal nach dem Fingerabdruck — einmal für jeden der beiden Teile, die vom Server kommen. Bestätige beide, damit alles mitkommt.",
     "gdprExportMediaUnavailable": "Deine Chat-Medien konnten nicht gelesen werden. Der Export enthält deine übrigen Daten.",
     "gdprExportError": "Der Export konnte nicht erstellt werden. Bitte versuche es noch einmal.",
     "cloudScopeTitle": "Was wird abgeglichen?",
