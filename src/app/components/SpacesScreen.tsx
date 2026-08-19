@@ -7100,28 +7100,49 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {isCrisisQuery(discoverSearch) ? (
               <CrisisHelpCard />
             ) : discoverLoading ? (
-              <div className="text-center py-12 text-fg-muted text-sm">Lade…</div>
+              <div className="text-center py-12 text-fg-muted text-sm">{t('spaces.discoverLoading')}</div>
             ) : discoverSpaces.length === 0 ? (
               <div className="text-center py-12">
                 <Globe size={32} className="mx-auto text-fg-muted mb-3"  aria-hidden="true" />
-                <p className="text-sm text-fg-muted">Kein Haus gefunden</p>
-                <p className="text-xs text-fg-muted mt-1">Versuche andere Filter oder gründe selbst ein Haus</p>
+                <p className="text-sm text-fg-muted">{t('spaces.noSearchResults')}</p>
+                <p className="text-xs text-fg-muted mt-1">{t('spaces.discoverEmptyHint')}</p>
               </div>
             ) : (
               <div className="space-y-2">
                 {discoverSpaces.map(ps => {
                   const alreadyJoined = spaces.some(s => s.id === ps.space_id);
+                  // 1207: umbrechende Reihe statt starrer Spalten. Die Knopf-
+                  // Spalte rechts ist `shrink-0` und `Button` bringt
+                  // `whitespace-nowrap` mit — auf einem Handy-Schirm nahm ihr
+                  // längster Text („Kalender-Abo beenden") der Inhalts-Spalte so
+                  // viel Breite weg, dass der Haus-Name abgeschnitten war und
+                  // FSK-Menge und Mitgliederzahl mehrzeilig umbrachen. Mit der
+                  // Untergrenze an der Inhalts-Spalte rutschen die Knöpfe in eine
+                  // eigene Zeile, sobald es eng wird; auf einem breiten Schirm
+                  // stehen sie weiter daneben. Eine Reihe, die umbricht, ist
+                  // lesbar — eine gequetschte nicht (`0 App Modul.md` 0.3).
                   return (
                     <div key={ps.space_id}
-                      className="flex items-center gap-3 p-4 bg-surface border border-line rounded-2xl"
+                      className="flex flex-wrap items-center gap-3 p-4 bg-surface border border-line rounded-2xl"
                     >
                       <div className="w-10 h-10 rounded-xl bg-icon-violet-solid flex items-center justify-center shrink-0">
                         <span className="text-sm font-bold text-fg">{ps.name[0]?.toUpperCase()}</span>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="font-bold text-sm truncate">{ps.name}</div>
+                      <div className="flex-1 min-w-[10rem]">
+                        {/* 1207: Der Name ist das, wonach in einer Suche gesucht
+                            wird — die AL-H-ID darunter unterscheidet zwar
+                            eindeutig, sagt aber nichts. Darum bricht er auf eine
+                            zweite Zeile um, statt in einer abgeschnitten zu
+                            werden. Bei zwei Zeilen ist Schluss: sonst schöbe ein
+                            langer Name die Nachbar-Treffer auseinander. */}
+                        <div className="font-bold text-sm line-clamp-2 break-words">{ps.name}</div>
                         {ps.beschreibung && <div className="text-[11px] text-fg-muted truncate">{ps.beschreibung}</div>}
-                        <div className="flex items-center gap-2 mt-1">
+                        {/* 1207: Die Merkmale brechen als GANZE um (`flex-wrap`,
+                            je `whitespace-nowrap`) — vorher brach der Text in
+                            ihnen um, und „FSK 0, 6, 12, 16, 18" stand dreizeilig
+                            untereinander. Die Schlagworte bleiben umbrechbar:
+                            ein einzelnes langes Wort liefe sonst aus der Karte. */}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
                           {/* Aufgabe 193d: Pflicht-Altersfreigabe sichtbar machen.
                               1140: als MENGE — „ab X Jahren" stimmt nur, solange
                               jede Menge nach oben geschlossen ist; ein per Hand
@@ -7131,14 +7152,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             const psLevels = normalizeFskLevels(ps.fsk_levels) ?? normalizeFskLevels(ps.fsk ?? 18) ?? [18];
                             return (
                               <span
-                                className="text-[10px] font-bold text-warning px-1.5 py-0.5 bg-warning-soft rounded"
-                                aria-label={`Altersfreigabe für FSK ${psLevels.join(', ')}`}
+                                className="text-[10px] font-bold text-warning px-1.5 py-0.5 bg-warning-soft rounded whitespace-nowrap"
+                                aria-label={t('spaces.discoverFskAria', { levels: psLevels.join(', ') })}
                               >
                                 FSK {psLevels.join(', ')}
                               </span>
                             );
                           })()}
-                          <span className="text-[10px] text-fg-muted">{ps.mitgliederzahl} Mitglieder</span>
+                          <span className="text-[10px] text-fg-muted whitespace-nowrap">{t('spaces.discoverMembers', { count: ps.mitgliederzahl })}</span>
                           {ps.tags.length > 0 && (
                             <span className="text-[10px] text-fg-muted">• {ps.tags.slice(0, 2).join(", ")}</span>
                           )}
@@ -7150,15 +7171,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             bleibt im `aria-label`. */}
                         {ps.al_id && (
                           <div className="mt-0.5 min-w-0">
-                            <span className="block truncate text-[10px] font-mono text-fg-muted" aria-label={`AL-ID des Hauses: ${ps.al_id}`}>{ps.al_id}</span>
+                            <span className="block truncate text-[10px] font-mono text-fg-muted" aria-label={t('spaces.discoverAlIdAria', { id: ps.al_id })}>{ps.al_id}</span>
                           </div>
                         )}
                       </div>
-                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <div className="flex flex-col items-end gap-1.5 shrink-0 ms-auto">
                         {alreadyJoined ? (
-                          <Badge tone="accent">Beigetreten</Badge>
+                          <Badge tone="accent">{t('spaces.discoverJoined')}</Badge>
                         ) : pendingRequests.some(r => r.space_id === ps.space_id) || joinRequestSent.has(ps.space_id) ? (
-                          <Badge tone="warning">Angefragt</Badge>
+                          <Badge tone="warning">{t('spaces.discoverRequested')}</Badge>
                         ) : joinWishes.includes(ps.space_id) ? (
                           // 1129a: Die Bitte liegt beim Verwalter. Beim Haus ist noch
                           // nichts angekommen — „Angefragt" wäre hier gelogen.
@@ -7191,7 +7212,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               });
                             }}
                           >
-                            Beitreten
+                            {t('spaces.discoverJoin')}
                           </Button>
                         )}
                         {/* Aufgabe 1082: Kalender abonnieren — funktioniert auch ohne Beitritt.
