@@ -33,7 +33,13 @@ const STORAGE_CLIMATE_CACHE_PREFIX = 'aregoland_climate_cache_';
 // und der WeatherWidgetProvider rendert von dort. Die Brücke läuft über das
 // Tauri-Android-Plugin und ist im Browser/PC-Tauri ein No-Op.
 
-import { nativeSetWeatherWidgetLocation, nativeRefreshWeatherWidget } from '@/app/lib/native/bridge';
+import {
+  nativeSetWeatherWidgetLocation,
+  nativeRefreshWeatherWidget,
+  nativeGetLocation,
+  isMissingNativeCommand,
+  isNativeShell,
+} from '@/app/lib/native/bridge';
 import { logDiag } from '@/app/lib/diagnostics';
 
 function pushWidgetActiveLocation(): void {
@@ -1180,23 +1186,130 @@ export function activePollen(snap: AirQualitySnapshot): { kind: PollenKind; curr
 // ── GPS ────────────────────────────────────────────────────────────────────
 
 /** Browser-Geolocation einmalig abfragen. Wirft, wenn nicht erlaubt/verfügbar. */
-export function getCurrentPosition(): Promise<GeolocationPosition> {
-  return new Promise((resolve, reject) => {
-    if (!('geolocation' in navigator)) {
-      reject(new Error('Geolocation nicht verfügbar'));
-      return;
+/** Warum kein Standort kam — trägt den Grund bis in die Oberfläche (P14). */
+export type LocationFailureReason =
+  | 'permission-denied'
+  | 'location-disabled'
+  | 'no-provider'
+  | 'no-fix'
+  | 'timeout'
+  | 'unavailable';
+
+/** Fehlschlag MIT Grund. Ein „geht nicht" ohne Grund ist keine Antwort (P14). */
+export class LocationError extends Error {
+  constructor(readonly reason: LocationFailureReason) {
+    super(reason);
+    this.name = 'LocationError';
+  }
+}
+
+/** Was wir vom Standort brauchen — bewusst weniger als `GeolocationPosition`. */
+export interface AppPosition {
+  coords: {
+    latitude: number;
+    longitude: number;
+    /** Genauigkeitsradius in Metern, wenn bekannt. */
+    accuracy: number | null;
+  };
+  timestamp: number;
+}
+
+/** i18n-Schlüssel zum Grund — damit der Nutzer liest, WER es auflösen kann. */
+export function locationErrorKey(err: unknown): string {
+  const reason = err instanceof LocationError ? err.reason : null;
+  switch (reason) {
+    case 'permission-denied':
+      return 'weather.gpsErrorPermission';
+    case 'location-disabled':
+      return 'weather.gpsErrorDisabled';
+    case 'no-provider':
+    case 'no-fix':
+      return 'weather.gpsErrorNoProvider';
+    case 'timeout':
+      return 'weather.gpsErrorTimeout';
+    default:
+      return 'weather.gpsError';
+  }
+}
+
+/** Übersetzt den Browser-Fehlercode in unseren Grund. */
+function reasonFromBrowser(err: GeolocationPositionError): LocationFailureReason {
+  switch (err.code) {
+    case err.PERMISSION_DENIED:
+      return 'permission-denied';
+    case err.POSITION_UNAVAILABLE:
+      return 'no-fix';
+    case err.TIMEOUT:
+      return 'timeout';
+    default:
+      return 'unavailable';
+  }
+}
+
+/**
+ * Ungefähren Standort holen — nativ in der Android-Hülle, sonst über den Browser.
+ *
+ * In der Hülle geht es NICHT über `navigator.geolocation`: wry beantwortet die
+ * Anfrage dort erst nach einer Prüfung, die den groben UND den genauen Standort
+ * verlangt. Den genauen fragen wir aus Datenminimierung nie an (R6), also ist
+ * die Prüfung immer falsch, also startet wry für jede Anfrage eine Berechtigungs-
+ * Activity — die schiebt die WebView weg, die WebView stellt ihre Anfrage beim
+ * Zurückkommen neu, und das im Kreis bis zum Timeout. Genau das steht im
+ * Mitschnitt zu Support #108 (Build 677 wie Build 678, jeweils ~15 s ohne jede
+ * Antwort). Der native Befehl umgeht diesen Zweig vollständig.
+ */
+export async function getCurrentPosition(source: 'weather' | 'diary' = 'weather'): Promise<AppPosition> {
+  // 571 sensors-Sonde: Standort wird abgefragt — nur die Tatsache, NIE die
+  // Koordinaten (die blieben sonst im Mitschnitt; Koordinaten sind Inhalt).
+  logDiag('sensors', `location requested (${source})`);
+
+  if (isNativeShell()) {
+    try {
+      const fix = await nativeGetLocation();
+      logDiag('sensors', `location granted (${source}, nativ, alter=${Math.round((fix.ageMs ?? 0) / 1000)}s)`);
+      return {
+        coords: {
+          latitude: fix.latitude,
+          longitude: fix.longitude,
+          accuracy: fix.accuracyMeters ?? null,
+        },
+        timestamp: Date.now() - (fix.ageMs ?? 0),
+      };
+    } catch (err) {
+      if (!isMissingNativeCommand(err)) {
+        const reason = String((err as { message?: unknown })?.message ?? err) as LocationFailureReason;
+        logDiag('sensors', `location denied/failed (${source}, nativ: ${reason})`);
+        throw new LocationError(reason);
+      }
+      // Ältere Hülle ohne den Befehl (Web-Teil aktualisiert sich von selbst, der
+      // native nur über den Store). Dann bleibt nur der Browser-Weg — er hängt
+      // dort zwar, aber ein stummes „geht nicht" wäre schlechter als der Versuch.
+      logDiag('sensors', 'location: nativer Weg fehlt, Browser-Weg');
     }
-    // 571 sensors-Sonde: Standort wird abgefragt — nur die Tatsache, NIE die
-    // Koordinaten (die blieben sonst im Mitschnitt; Koordinaten sind Inhalt).
-    logDiag('sensors', 'location requested (weather)');
+  }
+
+  if (!('geolocation' in navigator)) {
+    logDiag('sensors', `location denied/failed (${source}: unavailable)`);
+    throw new LocationError('unavailable');
+  }
+
+  return new Promise<AppPosition>((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        logDiag('sensors', 'location granted (weather)');
-        resolve(pos);
+        logDiag('sensors', `location granted (${source})`);
+        resolve({
+          coords: {
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: pos.coords.accuracy ?? null,
+          },
+          timestamp: pos.timestamp,
+        });
       },
       (err) => {
-        logDiag('sensors', 'location denied/failed (weather)');
-        reject(err);
+        const reason = reasonFromBrowser(err);
+        logDiag('sensors', `location denied/failed (${source}: ${reason})`);
+        reject(new LocationError(reason));
       },
       {
         enableHighAccuracy: false,

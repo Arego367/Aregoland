@@ -176,6 +176,17 @@ class CallScreenVisibleArgs {
             // kann companion-Member nicht als bloßen Namen auflösen. Wert muss
             // == MEDIA_PERMISSION_ALIAS bleiben (im Klassenrumpf unten genutzt).
             alias = "media",
+        ),
+        // Standort (Deckblatt 1185, Support #108): NUR der ungefähre Ort. Wetter
+        // und Tagebuch brauchen die Stadt, nicht den Hauseingang — mehr abzufragen,
+        // als der Zweck trägt, wäre Datenminimierung verletzt (R6).
+        // ACCESS_FINE_LOCATION fragen wir bewusst NIE an; deshalb holt
+        // [AregolandLocation] den Ort auch nie vom GPS_PROVIDER.
+        // Literal statt companion-Konstante (siehe Kommentar beim media-Alias);
+        // Wert muss == AregolandLocation.PERMISSION_ALIAS bleiben.
+        Permission(
+            strings = [Manifest.permission.ACCESS_COARSE_LOCATION],
+            alias = "location",
         )
     ]
 )
@@ -376,6 +387,9 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
     private val photoBackup: PhotoBackupObserver by photoBackupLazy
+
+    /** Ungefährer Standort über Androids LocationManager (Deckblatt 1185). */
+    private val location by lazy { AregolandLocation(activity) }
 
     /**
      * Plugin-Lifecycle: sobald die WebView lädt, zuerst die Root-Detection
@@ -905,6 +919,60 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         )
         photoBackup.refreshAccess()
         invoke.resolve()
+    }
+
+    // ── Standort (Deckblatt 1185, Support #108) ──────────────────────────────
+    //
+    // Warum überhaupt ein eigener Befehl, wo die WebView `navigator.geolocation`
+    // mitbringt: In der Tauri/wry-WebView beantwortet wry die Standort-Abfrage
+    // erst nach `PermissionHelper.hasPermissions(activity, [COARSE, FINE])` —
+    // und diese Prüfung verlangt BEIDE. FINE fragen wir aus Datenminimierung nie
+    // an (R6), also ist die Prüfung immer falsch, also startet wry bei JEDER
+    // Anfrage eine Berechtigungs-Activity. Die schiebt die WebView weg, die
+    // WebView stellt ihre Anfrage beim Zurückkommen neu — Schleife, bis der
+    // Timeout im Web-Teil zuschlägt. Ausführlich in [AregolandLocation].
+    //
+    // Der Befehl löst den invoke IMMER auf (Erfolg) oder ab (Grund als Text) —
+    // nie beides, nie keines. Koordinaten werden nirgends geloggt (S2/R7).
+
+    /**
+     * Einen ungefähren Standort holen. Fehlt die Berechtigung, fragt der Befehl
+     * sie an und antwortet danach — der Nutzer sieht also genau einen Dialog und
+     * bekommt im selben Zug sein Ergebnis, ohne ein zweites Mal zu tippen.
+     */
+    @Command
+    fun getLocation(invoke: Invoke) {
+        if (!location.hasPermission()) {
+            requestPermissionForAlias(AregolandLocation.PERMISSION_ALIAS, invoke, "onLocationPermissionResult")
+            return
+        }
+        deliverLocation(invoke)
+    }
+
+    /** Nach dem Berechtigungs-Dialog: erteilt → messen, abgelehnt → Grund melden. */
+    @PermissionCallback
+    fun onLocationPermissionResult(invoke: Invoke) {
+        if (!location.hasPermission()) {
+            invoke.reject("permission-denied")
+            return
+        }
+        deliverLocation(invoke)
+    }
+
+    private fun deliverLocation(invoke: Invoke) {
+        location.current(LOCATION_TIMEOUT_MS) { result ->
+            when (result) {
+                is AregolandLocation.Result.Fix -> {
+                    val payload = JSObject()
+                        .put("latitude", result.latitude)
+                        .put("longitude", result.longitude)
+                        .put("ageMs", result.ageMs)
+                    result.accuracyMeters?.let { payload.put("accuracyMeters", it.toDouble()) }
+                    invoke.resolve(payload)
+                }
+                is AregolandLocation.Result.Failure -> invoke.reject(result.reason)
+            }
+        }
     }
 
     /** Observer einschalten. includeExisting=false (Default) sichert nur Neues. */
@@ -1875,6 +1943,14 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
         /** Permission-Alias für die Foto-Sicherung (Aufgabe 497ap). */
         const val MEDIA_PERMISSION_ALIAS = "media"
+
+        /**
+         * Zeitlimit für eine frische Standort-Messung (Deckblatt 1185). Kürzer
+         * als der 15-s-Timeout im Web-Teil, damit der native Weg mit seinem
+         * eigenen GRUND antwortet statt in den stummen Web-Timeout zu laufen —
+         * ein „geht nicht" ohne Grund ist keine Antwort (P14).
+         */
+        const val LOCATION_TIMEOUT_MS = 12_000L
 
         /**
          * Aufgabe 497s: Ist die Activity gerade sichtbar (resumed)? Der FCM-Dienst

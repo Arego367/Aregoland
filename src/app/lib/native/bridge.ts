@@ -872,6 +872,58 @@ export function nativeRefreshWeatherWidget(): void {
   void invokeNativePlugin<void>('refresh_weather_widget').catch(() => {});
 }
 
+// ── Standort (Deckblatt 1185, Support #108) ──────────────────────────────────
+//
+// In der nativen Hülle holen wir den Standort NICHT über `navigator.geolocation`.
+// Der Weg ist dort nachweislich kaputt: wry beantwortet die Anfrage der WebView
+// erst nach einer Prüfung, die BEIDE Standort-Berechtigungen verlangt (grob UND
+// genau). Die genaue fragen wir aus Datenminimierung nie an (R6) — also ist die
+// Prüfung immer falsch, also startet wry für jede Anfrage eine Berechtigungs-
+// Activity, die die WebView in den Hintergrund schiebt. Die WebView bricht ihre
+// laufende Anfrage ab und stellt sie beim Zurückkommen neu: eine Schleife, die
+// im Mitschnitt zu #108 als ~150 Sichtbarkeits-Wechsel steht und erst mit
+// unserem eigenen 15-s-Timeout endet. Antwort kam nie eine.
+//
+// Der native Befehl umgeht das komplett (Androids LocationManager, kein
+// Fremd-Paket — P2). Im Browser und auf dem PC bleibt `navigator.geolocation`
+// der Weg; dort funktioniert er.
+
+/** Ungefährer Standort aus der nativen Hülle. Koordinaten bleiben im Gerät. */
+export interface NativeLocationFix {
+  latitude: number;
+  longitude: number;
+  /** Genauigkeitsradius in Metern, falls das Gerät ihn mitliefert. */
+  accuracyMeters?: number;
+  /** Alter des Fixes in Millisekunden (0 = frisch gemessen). */
+  ageMs?: number;
+}
+
+/**
+ * Holt den ungefähren Standort über die native Hülle. Die Hülle fragt die
+ * Berechtigung bei Bedarf selbst an und antwortet danach.
+ *
+ * Wirft mit dem GRUND als `message` ("permission-denied" / "location-disabled" /
+ * "no-provider" / "no-fix" / "timeout"), damit der Aufrufer sagen kann, warum es
+ * nicht ging und wer es auflösen kann (P14). Wirft auch, wenn die Hülle den
+ * Befehl noch nicht kennt — dann meldet Tauri „not found"/„not allowed", und der
+ * Aufrufer fällt auf den Browser-Weg zurück ([isMissingNativeCommand]).
+ */
+export function nativeGetLocation(): Promise<NativeLocationFix> {
+  return invokeNativePlugin<NativeLocationFix>('get_location');
+}
+
+/**
+ * Kennt diese Hülle den Befehl gar nicht? Dann läuft eine ältere Fassung, in
+ * der das Web-Bündel schon neu ist (die Web-Aktualisierung erreicht die alte
+ * Hülle, der native Teil kommt nur mit einem Store-Update). Nur DANN ist der
+ * Browser-Weg der richtige Rückfall — bei einem echten Grund wie
+ * „permission-denied" wäre er nur ein zweiter, stummer 15-s-Timeout.
+ */
+export function isMissingNativeCommand(err: unknown): boolean {
+  const msg = String((err as { message?: unknown })?.message ?? err ?? '').toLowerCase();
+  return msg.includes('not found') || msg.includes('not allowed') || msg.includes('unknown command');
+}
+
 // ── Alltag-Widgets (Aufgabe 697) ──────────────────────────────────────────────
 //
 // Zwei Homescreen-AppWidgets („Heute" + „Monat"). Sie haben keinen localStorage-

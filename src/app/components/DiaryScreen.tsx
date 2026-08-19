@@ -36,7 +36,6 @@ import { applyFormat } from "@/app/lib/diary-format";
 import { plainText } from "@/app/lib/text-format";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { getCurrentPosition } from "@/app/lib/weather";
-import { logDiag } from "@/app/lib/diagnostics";
 import { useVoiceRecorder } from "@/app/hooks/use-voice-recorder";
 import {
   DIARY_EVENT,
@@ -355,9 +354,9 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const onAddPlace = async () => {
     setBusyPlace(true);
     try {
-      // Sensor-Sonde: nur die Tatsache, nie die Koordinaten (die sind Inhalt).
-      logDiag("sensors", "location requested (diary)");
-      const pos = await getCurrentPosition();
+      // Sensor-Sonde steckt in getCurrentPosition — die Quelle geht mit, damit
+      // im Mitschnitt steht, WOHER die Anfrage kam (nie die Koordinaten).
+      const pos = await getCurrentPosition("diary");
       setPlace({
         lat: pos.coords.latitude,
         lon: pos.coords.longitude,

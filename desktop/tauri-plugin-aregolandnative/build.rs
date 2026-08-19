@@ -27,6 +27,7 @@ const COMMANDS: &[&str] = &[
     "is_photo_backup_running",
     "has_media_permissions",
     "request_media_permissions",
+    "get_location",
     "enable_photo_backup",
     "disable_photo_backup",
     "read_media_item_bytes",

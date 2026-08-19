@@ -11,8 +11,8 @@ use tauri::{
 };
 
 use crate::models::{
-    BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, MediaBytesResult,
-    SetRemindersResult, ShellInfo, SignatureResult,
+    BatteryState, BoolResult, CallReadiness, FcmTokenResult, HardwareKeyResult, LocationFix,
+    MediaBytesResult, SetRemindersResult, ShellInfo, SignatureResult,
 };
 
 #[cfg(target_os = "android")]
@@ -270,6 +270,15 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn has_media_permissions(&self) -> crate::Result<bool> {
         let r: BoolResult = self.0.run_mobile_plugin("hasMediaPermissions", ())?;
         Ok(r.value)
+    }
+
+    /// Ungefährer Standort über Androids LocationManager (Deckblatt 1185).
+    /// Die Kotlin-Seite fragt die Berechtigung bei Bedarf selbst an und
+    /// antwortet danach; ein Fehlschlag kommt als Grund-Text zurück
+    /// ("permission-denied" / "location-disabled" / "no-provider" / "no-fix" /
+    /// "timeout"), damit die App sagen kann WARUM (P14).
+    pub fn get_location(&self) -> crate::Result<LocationFix> {
+        Ok(self.0.run_mobile_plugin("getLocation", ())?)
     }
 
     pub fn request_media_permissions(&self) -> crate::Result<()> {

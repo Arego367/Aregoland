@@ -47,10 +47,29 @@ interface Netz {
   /** Ortssuche: Treffer, leere Liste oder gar keine Verbindung. */
   geocoding?: 'treffer' | 'leer' | 'weg';
   /** Wetter-Abruf: hier immer weg — echte Wetterdaten misst dieser Lauf nicht. */
+  /** Was der Standort-Sensor antwortet (Browser-Weg). */
+  gps?: 'abgelehnt' | 'zu-spaet';
 }
 
 async function mount(page: Page, netz: Netz = {}): Promise<void> {
   const geo = netz.geocoding ?? 'treffer';
+  if (netz.gps) {
+    // Der Sensor antwortet mit einem echten Fehlercode. Gemessen wird nicht der
+    // Sensor, sondern was davon beim Nutzer ankommt: der GRUND (P14).
+    const code = netz.gps === 'abgelehnt' ? 1 : 3;
+    await page.addInitScript((c: number) => {
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: {
+          getCurrentPosition: (_ok: unknown, fail: (e: unknown) => void) => {
+            fail({ code: c, message: 'stub', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+          },
+          watchPosition: () => 0,
+          clearWatch: () => {},
+        },
+      });
+    }, code);
+  }
   await page.route('**/geocoding-api.open-meteo.com/**', (route) => {
     if (geo === 'weg') return route.abort();
     return route.fulfill({
@@ -159,4 +178,28 @@ test('Kommt das Wetter nicht durch, steht kein englischer Technik-Satz da', asyn
   const text = await box.innerText();
   expect(text, 'kein roher fetch-Fehler auf dem Schirm').not.toContain('fetch');
   expect(text).toContain('Verbindung');
+});
+
+test('Sagt der Sensor „nicht erlaubt", steht genau das da — nicht der Sammel-Satz', async ({ page }) => {
+  await mount(page, { gps: 'abgelehnt' });
+
+  await kachel(page).tap();
+  await page.getByRole('menuitem', { name: 'Aktueller Standort (GPS)' }).tap();
+
+  // P14: der Grund sagt, WER es auflösen kann — hier der Mensch, in seinen
+  // Geräte-Einstellungen. Der alte Sammel-Satz („Standort konnte nicht
+  // ermittelt werden") liess ihn raten.
+  await expect(host(page).getByText(/darf nicht auf deinen Standort zugreifen/i)).toBeVisible();
+});
+
+test('Kommt der Standort zu spät, steht das da — und nicht „nicht erlaubt"', async ({ page }) => {
+  await mount(page, { gps: 'zu-spaet' });
+
+  await kachel(page).tap();
+  await page.getByRole('menuitem', { name: 'Aktueller Standort (GPS)' }).tap();
+
+  // Zwei verschiedene Ursachen dürfen nie denselben Satz bekommen: beim einen
+  // muss der Nutzer etwas umstellen, beim anderen reicht ein zweiter Versuch.
+  await expect(host(page).getByText(/nicht rechtzeitig/i)).toBeVisible();
+  await expect(host(page).getByText(/darf nicht auf deinen Standort zugreifen/i)).toHaveCount(0);
 });

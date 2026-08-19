@@ -76,6 +76,7 @@ import {
   compassDirection,
   geocode,
   getCurrentPosition,
+  locationErrorKey,
   startPolling,
   stopAllPolling,
   weatherCodeLabel,
@@ -385,7 +386,10 @@ export default function WeatherScreen({
       });
       setActiveLocationId(entry.id);
     } catch (err) {
-      setError(t('weather.gpsError'));
+      // P14: der Grund steht dort, wo es nicht ging — und sagt, wer ihn
+      // auflösen kann (Berechtigung/Standort-Schalter = der Mensch, kein
+      // Anbieter = wir).
+      setError(t(locationErrorKey(err)));
       console.warn('[weather] gps failed', err);
     }
   };

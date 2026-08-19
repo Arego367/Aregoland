@@ -7,8 +7,8 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Runtime};
 
 use crate::models::{
-    BatteryState, CallReadiness, HardwareKeyResult, MediaBytesResult, SetRemindersResult, ShellInfo,
-    SignatureResult,
+    BatteryState, CallReadiness, HardwareKeyResult, LocationFix, MediaBytesResult, SetRemindersResult,
+    ShellInfo, SignatureResult,
 };
 use crate::AregolandNativeExt;
 use crate::Result;
@@ -169,6 +169,20 @@ pub(crate) fn has_media_permissions<R: Runtime>(app: AppHandle<R>) -> Result<boo
 #[tauri::command]
 pub(crate) fn request_media_permissions<R: Runtime>(app: AppHandle<R>) -> Result<()> {
     app.aregolandnative().request_media_permissions()
+}
+
+/// Ungefährer Standort über Androids LocationManager (Deckblatt 1185,
+/// Support #108). Umgeht `navigator.geolocation`, das in der Tauri/wry-WebView
+/// nie antwortet, weil wry für jede Anfrage eine Berechtigungs-Activity startet
+/// (Begründung in android/.../AregolandLocation.kt).
+///
+/// Fehlschlag kommt als Grund-Text ("permission-denied" / "location-disabled" /
+/// "no-provider" / "no-fix" / "timeout") — die App sagt dem Nutzer damit, WARUM
+/// es nicht ging und wer es auflösen kann (P14). Koordinaten laufen nur bis zur
+/// WebView und stehen in keinem Log (S2/R7).
+#[tauri::command]
+pub(crate) fn get_location<R: Runtime>(app: AppHandle<R>) -> Result<LocationFix> {
+    app.aregolandnative().get_location()
 }
 
 /// Observer einschalten. `include_existing=false` (Default) sichert nur neu

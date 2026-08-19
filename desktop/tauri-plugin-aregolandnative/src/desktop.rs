@@ -134,6 +134,12 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    /// Desktop/PC kennt keinen nativen Standort — dort holt ihn der Browser-Weg
+    /// (`navigator.geolocation`) selbst, und der funktioniert dort auch.
+    pub fn get_location(&self) -> crate::Result<crate::models::LocationFix> {
+        Err(Error::Other("location_unavailable".into()))
+    }
+
     pub fn enable_photo_backup(&self, _include_existing: bool) -> crate::Result<()> {
         Ok(())
     }

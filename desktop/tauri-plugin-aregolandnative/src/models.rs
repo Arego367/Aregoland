@@ -117,3 +117,25 @@ pub struct FcmTokenResult {
 pub struct MediaBytesResult {
     pub base64: String,
 }
+
+/// Ergebnis von `get_location` (Deckblatt 1185, Support #108): ein UNGEFÄHRER
+/// Standort aus Androids LocationManager. Bewusst nur ungefähr — Wetter und
+/// Tagebuch brauchen die Stadt, nicht den Hauseingang (R6).
+///
+/// Die Koordinaten reichen wir unverändert an die WebView durch und sonst an
+/// niemanden: sie gehen nie an unseren Server und stehen in keinem Log (S2/R7).
+/// Nur auf Mobil konstruiert (mobile.rs); auf Desktop liefert der Stub einen
+/// Fehler, dort holt der Browser-Weg den Standort selbst.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocationFix {
+    pub latitude: f64,
+    pub longitude: f64,
+    /// Genauigkeitsradius in Metern, falls das Gerät ihn mitliefert.
+    #[serde(default)]
+    pub accuracy_meters: Option<f64>,
+    /// Alter des Fixes in Millisekunden (0 = frisch gemessen).
+    #[serde(default)]
+    pub age_ms: i64,
+}
