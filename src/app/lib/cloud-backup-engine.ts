@@ -225,7 +225,14 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
     ],
   },
   tasks: { keys: ['aregoland_tasks', 'aregoland_task_lists'] },
-  spaces: { keys: ['aregoland_spaces', 'aregoland_spaces_order', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_versions'] },
+  // 1211: `aregoland_pending_join_requests` gehört mit dazu. Es ist keine
+  // Mitgliedschaft, sondern eine offene Anfrage — aber seit 1157 ist es der
+  // einzige Beleg, dass dieses Gerät selbst gefragt hat, und ohne ihn wird die
+  // Zusage des Gründers still verworfen. Auf den nativen Hüllen übersteht der
+  // Schlüssel ein Wiederherstellen über `storage-mirror.ts`; im Browser nicht —
+  // wer dort sein Gerät neu aufsetzt oder seine Browserdaten leert, während
+  // seine Anfrage offen ist, wartet danach auf etwas, das schon da war.
+  spaces: { keys: ['aregoland_spaces', 'aregoland_spaces_order', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_versions', 'aregoland_pending_join_requests'] },
   world: { keys: ['aregoland_world_filters', 'aregoland_world_lists', 'aregoland_world_seen', 'aregoland_world_settings'] },
   settings: {
     perDevice: true,

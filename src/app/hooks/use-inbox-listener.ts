@@ -35,7 +35,8 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
-import { enrichSpaceIsChild, fetchFounderDeletionStatus, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { enrichSpaceIsChild, fetchFounderDeletionStatus, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
 import { isCloudDelegationMessage, applyIncomingCloudDelegation, type CloudDelegationSyncMessage } from "@/app/lib/space-cloud-delegation-sync";
@@ -1244,7 +1245,41 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Beitrittsanfrage hat der Server beim Zustimmen schon angelegt — das
         // Kind prüft hier nur die Verwalter-Signatur und stellt seine Anzeige um.
         if (msg.type === 'child_space_join_approved' && typeof msg.space_id === 'string') {
-          void child.handleChildSpaceJoinApproved(msg);
+          const approvedSpaceId = msg.space_id;
+          void child.handleChildSpaceJoinApproved(msg).then(() => {
+            // 1211, erster Fall: Die Outbox stellt zu, bis das Kind quittiert
+            // (483h) — eine erneut zugestellte Zustimmung kann also ein Haus
+            // betreffen, in dem das Kind längst drin ist. `savePendingRequest`
+            // legte darauf eben eine Marke für eine Anfrage an, die niemand
+            // mehr beantwortet: eine Anzeige, die nie auflöst. Marke und
+            // gehaltene Zusage sind dann beide überholt.
+            const SPACES_KEY = 'aregoland_spaces';
+            let alreadyMember = false;
+            try {
+              const spaces: unknown = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+              alreadyMember = Array.isArray(spaces) && spaces.some((sp: any) => sp?.id === approvedSpaceId);
+            } catch { /* unlesbar → wie „nicht drin" behandeln */ }
+            if (alreadyMember) {
+              removePendingRequest(approvedSpaceId);
+              takeHeldJoinResponse(approvedSpaceId);
+              return;
+            }
+            // 1211, zweiter Fall: Kam die Zusage des Gründers vor der
+            // Zustimmung an, liegt sie gehalten (siehe `join_response` unten).
+            // Erst jetzt steht die Marke, die sie aufschließt — die Zustimmung
+            // ist signatur- und replay-geprüft, ihr Ergebnis
+            // (`savePendingRequest`) ist also genau der Beleg, den 1157
+            // verlangt. Fehlt die Marke, hat die Zustimmung nicht gegriffen (ab
+            // FSK 12 wird sie verworfen, 987): dann bleibt die Zusage liegen
+            // und verfällt.
+            const held = loadPendingRequests().some(r => r.space_id === approvedSpaceId)
+              ? takeHeldJoinResponse(approvedSpaceId)
+              : null;
+            if (!held) return;
+            // Durch denselben Zweig schicken, den die Zusage genommen hätte,
+            // wäre sie eine Minute später gekommen — kein zweiter Weg ins Haus.
+            handleMessage(ws, new MessageEvent('message', { data: JSON.stringify(held) }));
+          }).catch(() => { /* Zusage bleibt liegen, bis sie verfällt */ });
           return;
         }
 
@@ -1416,7 +1451,20 @@ export function useInboxListener(args: InboxListenerArgs) {
           // hier zusätzlich gegen den Gründer, den es beim Absenden gesehen hat,
           // fiele genau diese Antwort still unter den Tisch und der Antragsteller
           // bliebe für immer auf seiner Anfrage sitzen.
-          if (!loadPendingRequests().some(r => r.space_id === msg.space_id)) return;
+          //
+          // 1211: Beim Kind unter FSK 12 entsteht die Marke erst mit der
+          // signierten Verwalter-Zustimmung — beim Server steht seine Anfrage
+          // aber schon, seit der Verwalter zugestimmt hat. In diesem Fenster
+          // kann eine ECHTE Zusage ein Gerät ohne Marke treffen. Wegwerfen
+          // wäre endgültig (der Server puffert nicht, 379a, und die
+          // Anfrage-Zeile ist mit der Antwort weg), also halten wir sie und
+          // lösen sie unten mit der Zustimmung ein. Gehalten wird nur, was zu
+          // einem eigenen Beitritts-Wunsch dieses Geräts passt — und der
+          // Wunsch schaltet nichts frei, er begrenzt nur, was liegen bleibt.
+          if (!loadPendingRequests().some(r => r.space_id === msg.space_id)) {
+            if (hasSpaceJoinWish(msg.space_id)) holdJoinResponse(msg.space_id, msg);
+            return;
+          }
           // 366u: Haus-Name, Beschreibung und Gründer-Name stecken im für mich
           // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln;
           // Klartext-Felder als Rückfall (Alt-Client / ich nicht im Verzeichnis).

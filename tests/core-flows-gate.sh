@@ -1189,6 +1189,25 @@ SMOKE_TESTS=(
   # -> 1 rot; Empfangs-Sperre raus -> 1 rot; Gruender-Bindung der Pruefung raus
   # -> 4 rot. Ohne Browser (~5 s).
   tests/space-death.smoke.mjs
+  # ZURUECKGEHALTENE BEITRITTS-ZUSAGEN (Card 6.7) — die Kehrseite des
+  # Empfangs-Riegels. Der Riegel nimmt eine `join_response` nur an, wenn die
+  # Marke einer eigenen Anfrage vorliegt; beim Kind unter FSK 12 entsteht die
+  # aber erst mit der signierten Verwalter-Zustimmung, waehrend die Anfrage beim
+  # Server schon steht. In diesem Fenster trifft eine ECHTE Zusage ein Gerät
+  # ohne Marke — sie wird gehalten statt verworfen. Zwei Klassen von Regression,
+  # die sonst still durchgingen: (a) der Beitritts-WUNSCH wird zum Beleg
+  # befoerdert — er ueberlebt eine Ablehnung absichtlich, ein Kind kaeme damit
+  # ueber eine gefaelschte Zusage im offenen Relay an dem „nein" seines
+  # Verwalters vorbei ins Haus; (b) die Marke faellt aus der Cloud-Sicherung,
+  # dann verliert ein neu aufgesetzter Browser seine Zusage still. Der
+  # Halte-Speicher wird echt gefahren (Rundlauf, Deckel, Frist relativ
+  # gerechnet, unlesbarer Speicher); der Zweig selbst sitzt in einem React-Hook
+  # und steht als Quell-Pruefung drin. Gegenprobe vor dem Eintragen (jedes Mal
+  # rot, dann zurueckgedreht): Wunsch schliesst auf statt der Zustimmung -> 2
+  # rot; Wunsch-Schranke beim Halten raus -> 1 rot; 1157-Riegel aufgemacht -> 3
+  # rot; alreadyMember-Zweig abgeschaltet -> 1 rot; Deckel aufgehoben -> 2 rot;
+  # Frist abgeschaltet -> 1 rot; Marke aus der Sicherung -> 1 rot. Ohne Browser (<2 s).
+  tests/space-join-hold.smoke.mjs
   # HAUS-KENNUNG (1107, Card 6.90) — die AL-H-ID reist als vom GRUENDER
   # unterschriebene Aussage im Haus-Sync mit. Ohne sie kann ein Mitglied sein Haus
   # nicht benennen, wenn es das Haus bei uns melden will (der Grund, aus dem die

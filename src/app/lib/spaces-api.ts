@@ -1012,6 +1012,96 @@ export function removePendingRequest(spaceId: string) {
   localStorage.setItem(PENDING_REQUESTS_KEY, JSON.stringify(list));
 }
 
+// ── Zurückgehaltene Beitritts-Zusagen (1211) ─────────────────────────────────
+//
+// Seit 1157 zählt eine Zusage des Gründers nur, wenn auf diesem Gerät die Marke
+// oben liegt — der Beleg, dass wir selbst gefragt haben. Für ein Kind unter
+// FSK 12 entsteht diese Marke aber nicht beim Fragen, sondern erst, wenn die
+// signierte Zustimmung seines Verwalters ankommt (`use-child-actions.ts`), und
+// die reist über die Verwalter-Outbox: sie braucht Kind UND Verwalter
+// gleichzeitig online (483h). Beim Server steht die Anfrage in diesem Fenster
+// längst — der Verwalter hat sie mit seinem Zustimmen angelegt. Sagt der
+// Gründer jetzt zu, trifft eine echte Zusage ein Gerät ohne Marke.
+//
+// Diese Zusage kommt nie wieder: der Server puffert sie nicht (379a) und löscht
+// die Anfrage-Zeile mit der Antwort. Fiele sie unter den Tisch, bliebe das Kind
+// auf „warte auf deinen Verwalter" stehen, obwohl es aufgenommen ist. Sie wird
+// darum hier gehalten und eingelöst, sobald die Zustimmung eintrifft.
+//
+// WARUM nicht einfach den Beitritts-Wunsch des Kindes als zweiten Beleg gelten
+// lassen: Der Wunsch sagt „ich möchte", nicht „mein Verwalter ist
+// einverstanden" — und er bleibt nach einer Ablehnung ABSICHTLICH stehen (das
+// Kind soll das „nein" nicht vorgeführt bekommen, `space-join-guardian.ts`).
+// Wer eine Zusage in den offenen Inbox-Relay legt, führte ein Kind damit an der
+// Entscheidung seines Verwalters vorbei ins Haus — genau die Tür, die 1129a
+// zuhält. Der Wunsch entscheidet hier deshalb nur, WELCHE Zusage überhaupt
+// aufgehoben wird; aufgeschlossen wird allein mit der signierten Zustimmung.
+
+const HELD_JOIN_RESPONSES_KEY = 'aregoland_held_join_responses';
+
+/** Mehr offene Bitten hat kein Kind — die Grenze deckelt nur den Speicher. */
+const HELD_JOIN_RESPONSES_MAX = 8;
+
+/**
+ * Danach ist eine gehaltene Zusage wertlos: die Anfrage-Zeile beim Server ist
+ * mit der Antwort gelöscht worden, und wer nach einem Monat noch keine
+ * Zustimmung hat, bekommt sie nicht mehr. Ohne diese Frist bliebe eine fremd
+ * eingelegte Zusage für immer scharf.
+ */
+const HELD_JOIN_RESPONSE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface HeldJoinResponse {
+  space_id: string;
+  held_at: number;
+  /** Die Zusage im Wortlaut, wie sie hereinkam — beim Einlösen unverändert weitergereicht. */
+  msg: Record<string, unknown>;
+}
+
+function loadHeldJoinResponses(): HeldJoinResponse[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(HELD_JOIN_RESPONSES_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    const oldestAllowed = Date.now() - HELD_JOIN_RESPONSE_TTL_MS;
+    return parsed.filter((h): h is HeldJoinResponse =>
+      !!h && typeof h === 'object'
+      && typeof (h as HeldJoinResponse).space_id === 'string'
+      && typeof (h as HeldJoinResponse).held_at === 'number'
+      && (h as HeldJoinResponse).held_at >= oldestAllowed
+      && !!(h as HeldJoinResponse).msg && typeof (h as HeldJoinResponse).msg === 'object');
+  } catch {
+    return [];
+  }
+}
+
+function saveHeldJoinResponses(list: HeldJoinResponse[]): void {
+  try {
+    if (list.length) localStorage.setItem(HELD_JOIN_RESPONSES_KEY, JSON.stringify(list));
+    else localStorage.removeItem(HELD_JOIN_RESPONSES_KEY);
+  } catch { /* Quota — eine gehaltene Zusage ist kein Grund, den Speicher zu sprengen */ }
+}
+
+/**
+ * Hält eine Zusage zurück, bis die Verwalter-Zustimmung sie freischaltet.
+ * Je Haus bleibt nur die jüngste liegen — eine ältere Antwort auf dieselbe
+ * Anfrage ist überholt.
+ */
+export function holdJoinResponse(spaceId: string, msg: Record<string, unknown>): void {
+  if (!spaceId) return;
+  const list = loadHeldJoinResponses().filter(h => h.space_id !== spaceId);
+  list.push({ space_id: spaceId, held_at: Date.now(), msg });
+  saveHeldJoinResponses(list.slice(-HELD_JOIN_RESPONSES_MAX));
+}
+
+/** Nimmt die gehaltene Zusage heraus (und aus dem Speicher). `null` = keine da. */
+export function takeHeldJoinResponse(spaceId: string): Record<string, unknown> | null {
+  const list = loadHeldJoinResponses();
+  const hit = list.find(h => h.space_id === spaceId);
+  // Auch ohne Treffer zurückschreiben: `loadHeldJoinResponses` hat dabei
+  // verfallene Einträge weggelassen, und das soll auch auf der Platte ankommen.
+  saveHeldJoinResponses(list.filter(h => h.space_id !== spaceId));
+  return hit ? hit.msg : null;
+}
+
 // ── Space Sync ──────────────────────────────────────────────────────────────
 
 export type { SpaceVersionMeta } from './gossip';
