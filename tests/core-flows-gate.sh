@@ -12,10 +12,11 @@
 # Davor laeuft seit 774 Phase 0: Lint (eslint). Gleicher Anlass — der Linter war
 # auf main unbemerkt rot, weil ihn kein Gate aufrief. Begruendung siehe dort.
 #
-# Dazu die EAA-Basics (eaa-basics.spec.ts): kein Kern-Ablauf, aber dieselbe
-# Bruchart — Zusicherungen, die der Quelltext ausdruecklich gibt und deren Bruch
-# niemand bemerkt, bis eine Handy-Version draussen ist, die sich nicht mehr
-# bedienen laesst.
+# Dazu die EAA-Basics (eaa-basics.spec.ts) und das Tap-Ziel des Knopfes
+# (button-tap-target.spec.ts): kein Kern-Ablauf, aber dieselbe Bruchart —
+# Zusicherungen, die der Quelltext ausdruecklich gibt und deren Bruch niemand
+# bemerkt, bis eine Handy-Version draussen ist, die sich nicht mehr bedienen
+# laesst. Beim Tap-Ziel trifft dieser Bruch JEDEN Knopf der App auf einmal.
 #
 # KURATIERT, nicht "alles in tests/": die Liste unten enthaelt NUR Tests, die
 # gegen den aktuellen Code verifiziert gruen sind. Veraltete Tests (Test-Rot aus
@@ -2235,6 +2236,23 @@ PLAYWRIGHT_TESTS=(
   #       Handy-Version draussen ist, die niemand mehr bedienen kann. Ohne
   #       Browser-Anmeldung und ohne WebRTC → ~10 s, deterministisch.
   tests/eaa-basics.spec.ts
+  # EAA — der Knopf haelt sein Tap-Ziel (1172o). Dieselbe Klasse wie
+  #       eaa-basics, nur breiter: dort bricht eine Stelle, hier JEDER Knopf der
+  #       App auf einmal. Die 44 x 44 stehen seit 1172a im Baustein selbst
+  #       (`TAP_ZIEL` in Button.tsx) und ALS LETZTES Argument in `cn` — `cn` ist
+  #       tailwind-merge, dort gewinnt je Eigenschaft der letzte Treffer, und nur
+  #       darum kann eine Aufrufstelle die Untergrenze nicht mehr unterschreiten.
+  #       Genau das ist die Zerbrechlichkeit: die REIHENFOLGE zweier Argumente
+  #       kippt die Zusage lautlos, ohne dass der Typcheck oder der Linter etwas
+  #       merkt. Wir haben den Fehler unmoeglich gemacht (S12) — eine
+  #       Absicherung, die niemand nachprueft, ist selbst wieder nur ein
+  #       Schalter. Geprueft: alle fuenf Groessen und vier absichtlich boesartige
+  #       Aufrufstellen (`min-h-0 min-w-0 w-7 h-7 px-0`), je in Hell und Dunkel.
+  #       Gegenprobe (1172a): `TAP_ZIEL` vor `className` geschoben -> rot;
+  #       `min-w` entfernt -> rot mit „sm — Breite (40x…)", genau dem Wert aus
+  #       dem Befund. Der UI-Standard-Pruefer, der so etwas sonst faende, laeuft
+  #       bewusst NICHT im Gate. Ohne WebRTC, ~5 s, deterministisch.
+  tests/button-tap-target.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service
   #       Workers (sonst laedt jeder wieder alle 27 vorab); dass die App trotzdem
