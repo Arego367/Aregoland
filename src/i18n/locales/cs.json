@@ -3607,7 +3607,6 @@
     "softBlockStageLabel": "Navržena úroveň {{stage}}",
     "softBlockStage2Hint": "Tento člen dostal za poslední měsíc už {{count}}× dočasné zablokování — doporučena úroveň 2 (7 dní).",
     "softBlockStage3Hint": "Opakovaně nápadné: {{count}}× dočasné zablokování za posledních 90 dní — doporučena úroveň 3 (30 dní). Eskalace na centrálu Aregoland přijde v pozdějším kroku.",
-    "softBlockBlockedToast": "Tato akce je zablokována do {{date}}.",
     "permanentBanSet": "Trvalé vyloučení",
     "permanentBanStatusLabel": "Trvalé vyloučení nastaveno",
     "permanentBanStatusBody": "Tento člen je z tohoto domu trvale vyloučen.",
@@ -3625,7 +3624,6 @@
     "permanentBanReasonLabel": "Zdůvodnění (interní, volitelné)",
     "permanentBanReasonPlaceholder": "Krátká poznámka — zobrazí se jen tomu, kdo vyloučení nastavil, a spolumoderátorům.",
     "permanentBanConfirm": "Trvale vyloučit",
-    "permanentBanBlockedToast": "Jsi z tohoto domu trvale vyloučen.",
     "role_founder": "Zakladatel",
     "role_admin": "Admin",
     "role_moderator": "Moderátor",
@@ -4388,22 +4386,7 @@
     "menu": {
       "title": "Menu",
       "newTab": "Nová karta",
-      "blocks": "Aktivní omezení",
       "editTab": "Upravit záložku «{{name}}»"
-    },
-    "blocks": {
-      "title": "Aktivní omezení",
-      "hint": "Tyto akce máš dočasně zablokované. Tvůj účet zůstává i tak plně použitelný.",
-      "empty": "Žádná aktivní omezení — vše volné.",
-      "scope_space-post": "Přidávání příspěvků v domě",
-      "scope_space-call": "Volání v domě",
-      "scope_world-post": "Přidávání příspěvků ve Světě",
-      "scope_message-send": "Přímé zprávy",
-      "expiresAt": "Zablokováno do {{date}}",
-      "reason": "Důvod",
-      "banLabel": "Trvalé vyloučení — {{space}}",
-      "banSetAt": "Vyloučení platí od {{date}}",
-      "banHint": "Tento dům je pro tebe trvale uzavřený. V rámci celé platformy zůstává tvůj účet normálně použitelný."
     },
     "kinds": {
       "person": "Lidé",

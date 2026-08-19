@@ -3613,7 +3613,6 @@
     "softBlockStageLabel": "Ieteikta {{stage}}. pakāpe",
     "softBlockStage2Hint": "Šis dalībnieks pēdējā mēnesī jau saņēmis {{count}} pagaidu bloķēšanu(-as) — ieteicama 2. pakāpe (7 dienas).",
     "softBlockStage3Hint": "Atkārtoti pamanīts: {{count}} pagaidu bloķēšanas pēdējās 90 dienās — ieteicama 3. pakāpe (30 dienas). Eskalācija uz Aregoland centrāli notiks vēlākā solī.",
-    "softBlockBlockedToast": "Šī darbība ir bloķēta līdz {{date}}.",
     "permanentBanSet": "Pastāvīga bloķēšana",
     "permanentBanStatusLabel": "Pastāvīga bloķēšana iestatīta",
     "permanentBanStatusBody": "Šis dalībnieks ir pastāvīgi izslēgts no šīs mājas.",
@@ -3631,7 +3630,6 @@
     "permanentBanReasonLabel": "Pamatojums (iekšējs, neobligāts)",
     "permanentBanReasonPlaceholder": "Īsa piezīme — redzama tikai tam, kas to iestatīja, un līdzmoderatoriem.",
     "permanentBanConfirm": "Bloķēt pastāvīgi",
-    "permanentBanBlockedToast": "Tu esi pastāvīgi izslēgts no šīs mājas.",
     "role_founder": "Dibinātājs",
     "role_admin": "Admins",
     "role_moderator": "Moderators",
@@ -4394,22 +4392,7 @@
     "menu": {
       "title": "Izvēlne",
       "newTab": "Jauna cilne",
-      "blocks": "Aktīvie bloķējumi",
       "editTab": "Rediģēt cilni „{{name}}\""
-    },
-    "blocks": {
-      "title": "Aktīvie bloķējumi",
-      "hint": "Šīs darbības tev ir īslaicīgi bloķētas. Tavs konts joprojām ir lietojams.",
-      "empty": "Nav aktīvu bloķējumu — viss brīvs.",
-      "scope_space-post": "Ziņu publicēšana mājā",
-      "scope_space-call": "Zvani mājā",
-      "scope_world-post": "Ziņu publicēšana Pasaulē",
-      "scope_message-send": "Tiešās ziņas",
-      "expiresAt": "Bloķēts līdz {{date}}",
-      "reason": "Iemesls",
-      "banLabel": "Pastāvīga bloķēšana — {{space}}",
-      "banSetAt": "Bloķēts kopš {{date}}",
-      "banHint": "Tu esi pastāvīgi izslēgts no šīs mājas. Visā platformā tavs konts joprojām ir normāli lietojams."
     },
     "kinds": {
       "person": "Personas",

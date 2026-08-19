@@ -3613,7 +3613,6 @@
     "softBlockStageLabel": "Siūlomas {{stage}} lygis",
     "softBlockStage2Hint": "Šis narys per pastarąjį mėnesį jau gavo {{count}} laikiną(-us) blokavimą(-us) — rekomenduojamas 2 lygis (7 dienos).",
     "softBlockStage3Hint": "Pakartotinai pastebėtas: {{count}} laikini blokavimai per pastarąsias 90 dienų — rekomenduojamas 3 lygis (30 dienų). Eskalavimas į Aregoland centrinę būstinę bus vėlesniame žingsnyje.",
-    "softBlockBlockedToast": "Šis veiksmas užblokuotas iki {{date}}.",
     "permanentBanSet": "Nuolatinis blokavimas",
     "permanentBanStatusLabel": "Nuolatinis blokavimas nustatytas",
     "permanentBanStatusBody": "Šis narys visam laikui nebegali patekti į šią Erdvę.",
@@ -3631,7 +3630,6 @@
     "permanentBanReasonLabel": "Paaiškinimas (vidinis, neprivalomas)",
     "permanentBanReasonPlaceholder": "Trumpa pastaba — rodoma tik nustačiusiam asmeniui ir bendrai moderuojantiems.",
     "permanentBanConfirm": "Blokuoti visam laikui",
-    "permanentBanBlockedToast": "Jums visam laikui užblokuota prieiga prie šios Erdvės.",
     "role_founder": "Įkūrėjas",
     "role_admin": "Administratorius",
     "role_moderator": "Moderatorius",
@@ -4394,22 +4392,7 @@
     "menu": {
       "title": "Meniu",
       "newTab": "Nauja kortelė",
-      "blocks": "Aktyvūs blokavimai",
       "editTab": "Redaguoti kortelę „{{name}}“"
-    },
-    "blocks": {
-      "title": "Aktyvūs blokavimai",
-      "hint": "Šie veiksmai jums laikinai užblokuoti. Jūsų paskyra išlieka naudojama toliau.",
-      "empty": "Nėra aktyvių blokavimų — viskas laisva.",
-      "scope_space-post": "Rašymas erdvėje",
-      "scope_space-call": "Skambučiai erdvėje",
-      "scope_world-post": "Rašymas Pasaulyje",
-      "scope_message-send": "Tiesioginės žinutės",
-      "expiresAt": "Blokuota iki {{date}}",
-      "reason": "Priežastis",
-      "banLabel": "Nuolatinis blokavimas — {{space}}",
-      "banSetAt": "Blokuota nuo {{date}}",
-      "banHint": "Jums visam laikui uždrausta patekti į šią erdvę. Visoje platformoje jūsų paskyra ir toliau veikia įprastai."
     },
     "kinds": {
       "person": "Asmenys",

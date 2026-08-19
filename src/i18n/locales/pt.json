@@ -3622,7 +3622,6 @@
     "softBlockStageLabel": "Nível {{stage}} sugerido",
     "softBlockStage2Hint": "Este membro já recebeu {{count}} bloqueio(s) temporário(s) no último mês — recomendado o nível 2 (7 dias).",
     "softBlockStage3Hint": "Reincidente: {{count}} bloqueios temporários nos últimos 90 dias — recomendado o nível 3 (30 dias). A escalada para a central do Aregoland virá num passo posterior.",
-    "softBlockBlockedToast": "Esta ação está bloqueada até {{date}}.",
     "permanentBanSet": "Banimento permanente",
     "permanentBanStatusLabel": "Banimento permanente aplicado",
     "permanentBanStatusBody": "Este membro está permanentemente excluído deste espaço.",
@@ -3640,7 +3639,6 @@
     "permanentBanReasonLabel": "Justificação (interna, opcional)",
     "permanentBanReasonPlaceholder": "Nota curta — mostrada apenas a quem aplica e aos co-moderadores.",
     "permanentBanConfirm": "Excluir permanentemente",
-    "permanentBanBlockedToast": "Estás permanentemente excluído deste espaço.",
     "role_founder": "Fundador",
     "role_admin": "Admin",
     "role_moderator": "Moderador",
@@ -4404,22 +4402,7 @@
     "menu": {
       "title": "Menu",
       "newTab": "Novo separador",
-      "blocks": "Bloqueios ativos",
       "editTab": "Editar o separador «{{name}}»"
-    },
-    "blocks": {
-      "title": "Bloqueios ativos",
-      "hint": "Estas ações estão temporariamente bloqueadas para ti. A tua conta continua utilizável.",
-      "empty": "Nenhum bloqueio ativo — tudo livre.",
-      "scope_space-post": "Publicar num espaço",
-      "scope_space-call": "Chamadas num espaço",
-      "scope_world-post": "Publicar no Mundo",
-      "scope_message-send": "Mensagens diretas",
-      "expiresAt": "Bloqueado até {{date}}",
-      "reason": "Motivo",
-      "banLabel": "Bloqueio permanente — {{space}}",
-      "banSetAt": "Bloqueado desde {{date}}",
-      "banHint": "Estás permanentemente excluído deste espaço. Em toda a plataforma, a tua conta continua utilizável normalmente."
     },
     "kinds": {
       "person": "Pessoas",

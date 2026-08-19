@@ -297,6 +297,9 @@ import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from 
 // schaltet daraufhin alles ab (Card 6.87).
 import { createSpaceDeath, recordSpaceDeath, isSpaceDead, SPACE_DIED_EVENT } from "@/app/lib/space-death";
 import { broadcastSpaceDeath } from "@/app/lib/space-death-sync";
+import { createSpaceRemoval } from "@/app/lib/space-removal";
+import { broadcastSpaceRemoval, forgetSpaceRemovals } from "@/app/lib/space-removal-sync";
+import { purgeSpaceData, allowSpaceAgain } from "@/app/lib/space-purge";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
 import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
@@ -1264,6 +1267,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [spacePermanentBans, setSpacePermanentBans] = useState<Record<string, SpaceBan[]>>({});
   // Pro Raum die Blocks aller Mitglieder cachen (für den Status der Meldungen).
   const [spaceSoftBlocks, setSpaceSoftBlocks] = useState<Record<string, SoftBlock[]>>({});
+  // 1197: MEINE eigenen Zeit-Sperren. Anders als der Dauer-Bann und der Rauswurf
+  // bleibt die Zeit-Sperre sichtbar — er bleibt ja Mitglied, das Haus steht, er
+  // liest mit. Dann greift der ERSTE Ausgang von P14: der Grund steht dort, wo es
+  // nicht ging, und bleibt stehen, solange die Sperre läuft. Nicht als Meldung,
+  // die aufblitzt, wenn er es versucht — er soll es sehen, ohne erst scheitern zu
+  // müssen. Geholt beim Öffnen des Hauses (`/soft-blocks`, signierte Abfrage: die
+  // vollen Datensätze samt Grund gibt der Server nur dem Betroffenen selbst).
+  const [mySoftBlocks, setMySoftBlocks] = useState<SoftBlock[]>([]);
 
   // Timetable
   const [timetableDay, setTimetableDay] = useState<number>(() => {
@@ -2053,6 +2064,40 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, []);
   const searchHidden = isSpaceSearchHidden(spaceSearchOff);
 
+  /**
+   * 1197: Meine eigenen Zeit-Sperren holen. Nur für mich selbst — der Server gibt
+   * die vollen Datensätze (mit dem Grund, den das Haus getippt hat) allein dem
+   * Betroffenen heraus, darum die signierte Abfrage.
+   */
+  const refreshMySoftBlocks = useCallback(async () => {
+    if (!identity) { setMySoftBlocks([]); return; }
+    try {
+      const { blocks } = await listSoftBlocks(identity.deviceId, {
+        callerId: identity.deviceId,
+        signingKey: getSigningKey(identity),
+        publicKeyJwk: identity.publicKeyJwk,
+      });
+      setMySoftBlocks(blocks);
+    } catch { /* offline — der nächste Haus-Wechsel holt es nach */ }
+  }, [identity]);
+
+  // Beim Öffnen eines Hauses nachziehen: der Hinweis soll schon dastehen, bevor
+  // er es versucht.
+  useEffect(() => {
+    if (!selectedSpace) return;
+    void refreshMySoftBlocks();
+  }, [selectedSpace?.id, refreshMySoftBlocks]);
+
+  /** Meine laufende Sperre für eine Aktion in DIESEM Haus (null = frei). */
+  const myPostBlock = useMemo(
+    () => (selectedSpace ? findActiveSoftBlock(mySoftBlocks, 'space-post', selectedSpace.id) : null),
+    [mySoftBlocks, selectedSpace?.id],
+  );
+  const myCallBlock = useMemo(
+    () => (selectedSpace ? findActiveSoftBlock(mySoftBlocks, 'space-call', selectedSpace.id) : null),
+    [mySoftBlocks, selectedSpace?.id],
+  );
+
   const maxCallParticipants = useMemo(() => {
     try {
       const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}");
@@ -2069,8 +2114,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onParticipantsChange: setSpaceCallParticipants,
       onLocalStream: setSpaceCallLocalStream,
       onError: (err) => {
-        console.error("[SpaceCall] Fehler:", err);
-        if (onShowToast) onShowToast(err, "warning");
+        console.error("[SpaceCall] Fehler:", err.code);
+        // 1197: Kennung → Text, hier und nicht im Server. Zwei Kennungen bleiben
+        // STUMM: `space_banned` und `not_a_member`. Sie sagten dem Betroffenen
+        // genau das, was er nicht erfahren soll — dass er ausgesperrt bzw.
+        // hinausgeworfen wurde. Der Server schickt sie seit 1197 nicht mehr; der
+        // Riegel steht hier trotzdem, falls ein älterer Server antwortet.
+        if (err.code === "space_banned" || err.code === "not_a_member") return;
+        const text = err.code === "soft_blocked" && err.expiresAt
+          ? t("spaceCall.errorSoftBlocked", { date: formatBlockExpiry(err.expiresAt) })
+          : t(`spaceCall.error_${err.code}`, { defaultValue: t("spaceCall.errorGeneric") });
+        if (onShowToast) onShowToast(text, "warning");
+        // Der Grund des Hauses steht danach an seinem Ort (Hinweis im Haus) —
+        // dafür den eigenen Sperr-Stand nachziehen.
+        if (err.code === "soft_blocked") void refreshMySoftBlocks();
       },
       onModeratorsChange: setSpaceCallModeratorIds,
       onReconnectingChange: setSpaceCallReconnecting,
@@ -4123,6 +4180,47 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     onShowToast?.(t('spaces.permanentBanRevokedToast'), 'info');
   };
 
+  /**
+   * Card 6.99: Den Rauswurf unterschreiben und verteilen. Der Betroffene räumt
+   * daraufhin sein Haus selbst — die Mitteilung befiehlt das nicht, sie stellt
+   * nur die Tatsache fest (Aras 1131q: kein Fern-Löschbefehl).
+   *
+   * Best-effort und BEWUSST ohne Abbruch: scheitert das Unterschreiben (kein
+   * Konto-Schlüssel, Touch abgebrochen), bleibt es beim alten Verhalten — der
+   * Betroffene ist raus, räumt aber nicht auf. Anders als beim Haus-Tod wäre
+   * „dann eben gar nicht entfernen" hier der schlechtere Ausgang.
+   *
+   * NACHEINANDER, nicht parallel: `allowTouch` legt das Konto-Zertifikat beim
+   * ERSTEN Aufruf an (auf einem Fingerabdruck-Konto mit einem Touch), die
+   * weiteren nehmen es fertig vom Stapel. Liefen die Unterschriften parallel,
+   * verlangte das Sammel-Aufräumen einen Fingerabdruck pro Person.
+   */
+  const signAndSendRemoval = async (
+    space: Space,
+    removedDeviceIds: readonly string[],
+    membersAfter: readonly SpaceMember[],
+  ) => {
+    if (!identity?.deviceId || !space.founderId) return;
+    const myMember = space.members.find(m => m.deviceId === identity.deviceId);
+    const myGrant = myMember?.roleGrant ?? null;
+    for (const deviceId of removedDeviceIds) {
+      if (!deviceId || deviceId === space.founderId) continue;
+      try {
+        const removal = await createSpaceRemoval({
+          spaceId: space.id,
+          removedDeviceId: deviceId,
+          founderId: space.founderId,
+          myGrant,
+          allowTouch: true,
+        });
+        if (!removal) continue;
+        await broadcastSpaceRemoval({ removal, members: membersAfter, myDeviceId: identity.deviceId });
+      } catch (err) {
+        console.warn("[space-removal] Rauswurf-Mitteilung fehlgeschlagen", err);
+      }
+    }
+  };
+
   const handleRemoveMember = (deviceId: string) => {
     if (!selectedSpace) return;
     const updated = {
@@ -4136,6 +4234,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       removedMembers: addRemovedMember(selectedSpace.removedMembers, deviceId, new Date().toISOString()),
     };
     updateSpace(updated);
+    // Card 6.99: … und die unterschriebene Mitteilung hinterher, damit das Gerät
+    // des Entfernten die Haus-Daten wegräumen kann.
+    void signAndSendRemoval(selectedSpace, [deviceId], updated.members);
     // 1175c: nach Austritt eines Mitglieds rotieren bestehende Mitglieder ihren
     // eigenen Sender-Key und verteilen ihn neu — das ausgetretene Mitglied
     // kann ab jetzt keine neuen Nachrichten mehr entschlüsseln (Forward Secrecy
@@ -4222,6 +4323,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
       const updated: Space = { ...selectedSpace, members, removedMembers: result.removedMembers };
       updateSpace(updated);
+
+      // Card 6.99: Jeder Entfernte bekommt seine unterschriebene Mitteilung —
+      // auch aus dem Sammel-Aufräumen heraus. Sonst räumte nur auf, wer einzeln
+      // entfernt wurde.
+      if (result.removedIds.length > 0) {
+        void signAndSendRemoval(selectedSpace, result.removedIds, updated.members);
+      }
 
       if (identity.isMainDevice) {
         if (result.removedIds.length > 0) {
@@ -4676,68 +4784,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   /**
-   * 1097: Den lokalen Bestand eines Hauses wegräumen — ohne jede Wirkung nach
-   * außen. Zwei Verwender: der Gründer nach dem Schließen (oben) und ein
-   * MITGLIED, das ein totes Haus aus seiner Liste nimmt. Denn was auf einem
-   * Gerät liegt, bleibt liegen, bis sein Besitzer es selbst löscht (P11) — wir
-   * räumen kein fremdes Gerät auf, und genau darum braucht es hier einen Knopf.
+   * 1097 / Card 6.98: Den lokalen Bestand eines Hauses wegräumen — ohne jede
+   * Wirkung nach außen. Drei Verwender: der Gründer nach dem Schließen, ein
+   * MITGLIED, das ein totes Haus aus seiner Liste nimmt, und der Rausgeworfene
+   * (dort ruft der Empfangs-Pfad das Modul direkt, ohne Oberfläche).
+   *
+   * Das Räumen selbst liegt in `space-purge.ts` — eine Liste aller rund vierzig
+   * Haus-Töpfe an EINER Stelle (S12). Hier bleibt nur, was zur Oberfläche gehört:
+   * zurück in die Liste.
    */
   const purgeSpaceLocally = (id: string) => {
-    // FRISCH aus dem Speicher, nicht aus dem Render-Stand: zwischen dem
-    // Unterschreiben (auf einem Fingerabdruck-Konto wartet dort ein Touch) und
-    // hier kann ein eingehender Sync die Liste verändert haben. Der Render-Stand
-    // wäre dann veraltet und schriebe die Änderung beim Speichern weg. Dieselbe
-    // Ableitung wie im `subscribeSpacesChanged`-Abo oben.
-    const fresh = applyOrder(loadSpaces());
-    const updated = fresh.filter(s => s.id !== id);
-    setSpaces(updated);
-    saveSpaces(updated);
+    forgetSpaceRemovals(id);
+    void purgeSpaceData(id).catch(err => console.warn("[space-purge] Räumen fehlgeschlagen", err));
     setView("list");
     setSelectedSpace(null);
-    // Zugehörige Daten bereinigen
-    try {
-      // Appearance
-      const allApp = JSON.parse(localStorage.getItem("aregoland_space_appearance") ?? "{}");
-      delete allApp[id];
-      localStorage.setItem("aregoland_space_appearance", JSON.stringify(allApp));
-      // 814: Custom-Emojis (fehlte hier bislang) + Bild-Refs des Hauses
-      replaceCustomEmojis(id, []);
-      clearSpaceImageRefs(id);
-      // Chat-Messages — und ihre ausgelagerten Medien. Die Bytes der Bilder und
-      // Sprachnachrichten liegen seit der Trennung im Medien-Speicher
-      // (IndexedDB), nicht mehr im Verlauf: die Kanäle hier zu löschen räumt sie
-      // nicht mit weg. Wie `clearChatLocal` (chats.ts) darum die `mediaId`s VOR
-      // dem Löschen einsammeln — danach ist der einzige Verweis auf sie weg und
-      // sie wanderten sonst bis zum Waisen-Aufräumen (30 Tage) weiter in die
-      // Sicherung.
-      const allChats: Record<string, unknown> = JSON.parse(localStorage.getItem("aregoland_space_chats") ?? "{}");
-      const orphanedMediaIds: string[] = [];
-      for (const key of Object.keys(allChats)) {
-        if (!key.includes(id)) continue;
-        const msgs = allChats[key];
-        if (Array.isArray(msgs)) {
-          for (const m of msgs as { mediaId?: string }[]) if (m?.mediaId) orphanedMediaIds.push(m.mediaId);
-        }
-        delete allChats[key];
-      }
-      localStorage.setItem("aregoland_space_chats", JSON.stringify(allChats));
-      void deleteChatMedia(orphanedMediaIds);
-      // Tile-Order
-      localStorage.removeItem(`aregoland_space_tiles_${id}`);
-      // Version
-      const allVer = JSON.parse(localStorage.getItem("aregoland_space_versions") ?? "{}");
-      delete allVer[id];
-      localStorage.setItem("aregoland_space_versions", JSON.stringify(allVer));
-      // 1153: Die Zwangstausch-Meldung dieses Hauses (2.1.19). Sie blieb hier als
-      // einziger Haus-Topf stehen — mit dem Namen des toten Hauses und einem Stück
-      // seiner alten Adresse, und ohne jede Aussicht darauf, je wieder gebraucht
-      // zu werden: den Merker hält nur der wiederkehrende Heartbeat am Leben, und
-      // den gibt es für ein weggeräumtes Haus nicht mehr.
-      forgetForcedSpaceAlIdNotice(id);
-      // Blocklist: verhindert dass Gossip-Sync den Space wieder anlegt
-      const blocked: string[] = JSON.parse(localStorage.getItem("aregoland_deleted_spaces") ?? "[]");
-      if (!blocked.includes(id)) { blocked.push(id); localStorage.setItem("aregoland_deleted_spaces", JSON.stringify(blocked)); }
-    } catch { /* ignore */ }
   };
 
   // ── WebSocket für Space-Chat (mit Gossip Protocol) ──
@@ -5152,16 +5212,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const data = JSON.parse(ev.data);
         if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
 
-        // 1176: Soft-Block-Hinweis vom Server. Server schluckt die Nachricht,
-        // der Client zeigt eine klare Inline-Meldung — kein technischer Fehler.
+        // 1197: Die Zeit-Sperre steht jetzt AN IHREM ORT — statt des Schreibfelds
+        // im Kanal, mit Frist und dem Grund des Hauses, und sie bleibt stehen,
+        // solange sie läuft (P14). Diese Nachricht kommt darum nur noch im Rennen
+        // vor (gesperrt, während der Kanal offen ist); sie frischt den Hinweis
+        // auf, statt kurz aufzublitzen.
+        // Den Dauer-Bann sagt der Server seit 1197 gar nicht mehr an — wer
+        // dauerhaft ausgesperrt ist, sieht das Haus nicht mehr, statt es
+        // gesperrt zu sehen.
         if (data.type === "soft_block_blocked") {
-          onShowToast?.(t('spaces.softBlockBlockedToast', { date: formatBlockExpiry(String(data.expires_at)) }), 'info');
-          return;
-        }
-        // 1208: Permanent-Bann — der Betroffene sieht eine kurze deutsche
-        // Meldung ohne Begründungsdetail (Haus-internes Audit nicht offen).
-        if (data.type === "space_ban_blocked") {
-          onShowToast?.(t('spaces.permanentBanBlockedToast'), 'info');
+          void refreshMySoftBlocks();
           return;
         }
 
@@ -5533,9 +5593,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Ebene (Update der Mitgliederliste) ist meist Nicht-Schreib-Aktion;
         // der Toast oben am Chat-Pfad reicht für die Hauptkanal-Aktion.
         if (data.type === "soft_block_blocked") {
-          return;
-        }
-        if (data.type === "space_ban_blocked") {
+          void refreshMySoftBlocks();
           return;
         }
 
@@ -8049,8 +8107,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </h1>
                   </div>
                 }
-                /* 1097: Kein Anruf-Knopf in einem toten Haus. */
-                callActions={callsAllowed && !spaceDead && spaceCallState === "idle"
+                /* 1097: Kein Anruf-Knopf in einem toten Haus.
+                   1197: Und keiner, solange meine Anruf-Sperre läuft — WARUM
+                   nicht, steht als stehender Hinweis im Haus (P14: der Grund
+                   steht dort, wo es nicht ging, nicht erst nach einem
+                   gescheiterten Versuch). */
+                callActions={callsAllowed && !spaceDead && !myCallBlock && spaceCallState === "idle"
                   ? {
                       onAudio: () => handleJoinSpaceCall("audio"),
                       onVideo: () => handleJoinSpaceCall("video"),
@@ -8316,6 +8378,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               }
               return null;
             })()}
+
+            {/* 1197: Meine laufende Anruf-Sperre — sichtbar, weil ich Mitglied
+                BLEIBE. Das Haus steht, ich lese mit, nur diese eine Aktion ist
+                für eine Frist zu. Dann greift der erste Ausgang von P14: der
+                Grund steht da, und er bleibt stehen, solange die Sperre läuft.
+                Der Text ist der des Gründers (P11) — wir bewerten niemanden. */}
+            {myCallBlock && !spaceDead && (
+              <NoticeBox tone="warning" icon={<Lock size={14} aria-hidden="true" />}>
+                <span className="font-semibold">
+                  {t('spaces.callBlockedUntil', { date: formatBlockExpiry(myCallBlock.expires_at) })}
+                </span>
+                {myCallBlock.reason && (
+                  <div className="text-fg-muted mt-1">{t('spaces.blockReason')}: {myCallBlock.reason}</div>
+                )}
+              </NoticeBox>
+            )}
 
             {/* 1097: Das Haus ist geschlossen. Steht VOR dem Abo-Overlay — der
                 Tod ist der endgültigere Zustand und die einzige Auskunft, die
@@ -9385,7 +9463,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     </div>
 
                     {/* Input */}
-                    {canWrite ? (
+                    {/* 1197: Die Zeit-Sperre steht an ihrem ORT — statt des
+                        Schreibfelds, mit Frist und dem Grund, den das Haus
+                        eingetippt hat. Er soll es sehen, ohne erst scheitern zu
+                        müssen, und es bleibt stehen, solange die Sperre läuft
+                        (P14). Der Grund ist die Entscheidung des Gründers, die er
+                        erklärt (P11) — keine Aussage von uns über einen Menschen.
+                        Sie steht VOR der Schreibrecht-Prüfung: eine Sperre wiegt
+                        schwerer als „hier darf deine Rolle ohnehin nicht". */}
+                    {myPostBlock ? (
+                      <div className="px-4 py-3 border-t border-line shrink-0">
+                        <NoticeBox tone="warning" icon={<Lock size={14} aria-hidden="true" />}>
+                          <span className="font-semibold">
+                            {t('spaces.postBlockedUntil', { date: formatBlockExpiry(myPostBlock.expires_at) })}
+                          </span>
+                          {myPostBlock.reason && (
+                            <div className="text-fg-muted mt-1">
+                              {t('spaces.blockReason')}: {myPostBlock.reason}
+                            </div>
+                          )}
+                        </NoticeBox>
+                      </div>
+                    ) : canWrite ? (
                       <div className="border-t border-line shrink-0">
                         {/* @Mentions popup */}
                         {showMentions && selectedSpace && (

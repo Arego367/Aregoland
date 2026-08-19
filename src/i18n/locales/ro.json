@@ -4221,7 +4221,6 @@
     "softBlockStageLabel": "Nivelul {{stage}} recomandat",
     "softBlockStage2Hint": "Acest membru a primit deja {{count}} blocare(-ări) temporară(e) în ultima lună — se recomandă nivelul 2 (7 zile).",
     "softBlockStage3Hint": "Comportament repetat: {{count}} blocări temporare în ultimele 90 de zile — se recomandă nivelul 3 (30 de zile). Escaladarea către centrala Aregoland urmează într-un pas ulterior.",
-    "softBlockBlockedToast": "Această acțiune este blocată până la {{date}}.",
     "permanentBanSet": "Interdicție permanentă",
     "permanentBanStatusLabel": "Interdicție permanentă aplicată",
     "permanentBanStatusBody": "Acest membru este exclus definitiv din acest spațiu.",
@@ -4239,7 +4238,6 @@
     "permanentBanReasonLabel": "Motivare (internă, opțională)",
     "permanentBanReasonPlaceholder": "Notă scurtă — este afișată doar celui care o aplică și co-moderatorilor.",
     "permanentBanConfirm": "Exclude definitiv",
-    "permanentBanBlockedToast": "Ești exclus definitiv din acest spațiu.",
     "role_founder": "Fondator",
     "role_admin": "Admin",
     "role_moderator": "Moderator",
@@ -5092,22 +5090,7 @@
     "menu": {
       "title": "Meniu",
       "newTab": "Filă nouă",
-      "blocks": "Blocări active",
       "editTab": "Editează fila «{{name}}»"
-    },
-    "blocks": {
-      "title": "Blocări active",
-      "hint": "Aceste acțiuni îți sunt blocate temporar. Contul tău rămâne utilizabil în continuare.",
-      "empty": "Nicio blocare activă — totul este liber.",
-      "scope_space-post": "Postare într-un Spațiu",
-      "scope_space-call": "Apeluri într-un Spațiu",
-      "scope_world-post": "Postare în Lume",
-      "scope_message-send": "Mesaje directe",
-      "expiresAt": "Blocat până la {{date}}",
-      "reason": "Motiv",
-      "banLabel": "Interdicție permanentă — {{space}}",
-      "banSetAt": "Interdicție din {{date}}",
-      "banHint": "Ai o interdicție permanentă pentru acest Spațiu. La nivelul platformei, contul tău rămâne utilizabil normal."
     },
     "kinds": {
       "person": "Persoane",

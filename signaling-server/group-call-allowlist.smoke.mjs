@@ -10,9 +10,9 @@
 // und prüft:
 //  1. Ersteller (signiert) + Allowlist → space_call_joined.
 //  2. Gelistetes Mitglied (signiert, ohne eigene Liste) → joint.
-//  3. Nicht-Gelisteter (signiert) → space_call_error: not_a_member.
+//  3. Nicht-Gelisteter (signiert) → space_call_error: not_invited.
 //  4. Anti-Hijack: Nicht-Gelisteter schickt am LAUFENDEN Call eine eigene
-//     Allowlist mit sich selbst → wird ignoriert → not_a_member.
+//     Allowlist mit sich selbst → wird ignoriert → not_invited.
 //  5. Frischer group-Raum OHNE Allowlist → space_call_error: allowlist_required.
 //  6. Ersteller OHNE Signatur → space_call_error: ownership_required.
 //  7. Call-Ende (alle Sockets zu) → Raum-Objekt weg; ein neuer Erst-Joiner
@@ -161,12 +161,16 @@ async function run() {
       assertEq(joinedMsg.sfuAvailable, false, 'kein SFU bei Gruppen-Calls');
     });
 
-    // ── 3. Nicht-Gelisteter → not_a_member ───────────────────────────────────
-    await check('Nicht-Gelisteter (signiert) → not_a_member', async () => {
+    // ── 3. Nicht-Gelisteter → not_invited ────────────────────────────────────
+    // 1197: eigene Kennung statt `not_a_member`. Der HAUS-Fall heißt weiter so
+    // und schweigt seither (er verriete einen stillen Rauswurf); der
+    // Gruppen-Anruf hat kein Haus, verrät darum nichts und darf seinen Grund
+    // behalten (P14: ein „geht nicht" ohne Grund ist keine Antwort).
+    await check('Nicht-Gelisteter (signiert) → not_invited', async () => {
       const { log } = await joinGroupCall(callSpaceId, outsider, { signed: true });
       const err = log.find(m => m.type === 'space_call_error');
       assertTrue(!!err, 'space_call_error erwartet');
-      assertEq(err.error, 'not_a_member', 'error');
+      assertEq(err.error, 'not_invited', 'error');
       assertTrue(!log.some(m => m.type === 'space_call_joined'), 'kein Join erwartet');
     });
 
@@ -178,7 +182,7 @@ async function run() {
       });
       const err = log.find(m => m.type === 'space_call_error');
       assertTrue(!!err, 'space_call_error erwartet');
-      assertEq(err.error, 'not_a_member', 'error');
+      assertEq(err.error, 'not_invited', 'error');
     });
 
     // ── 5. Frischer Raum ohne Allowlist → allowlist_required ─────────────────

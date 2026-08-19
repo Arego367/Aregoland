@@ -11,7 +11,8 @@
 // und prüft:
 //  1. Ohne publizierte Allowlist (fail-open) → fremde ID mit signiertem auth joint.
 //  2. Mit Allowlist → Mitglied (signiert) joint → space_call_joined.
-//  3. Mit Allowlist → Nicht-Mitglied (signiert) → space_call_error: not_a_member.
+//  3. Mit Allowlist → Nicht-Mitglied (signiert) → still abgewiesen, ohne jede
+//     Auskunft (1197: der Grund verriet einem still Rausgeworfenen seinen Zustand).
 //  4. Mit Allowlist → Mitglied OHNE Signatur → space_call_error: ownership_required.
 //
 // Lauf: `node signaling-server/space-call-membership.smoke.mjs`.
@@ -219,13 +220,17 @@ async function run() {
       assertTrue(!log.some(m => m.type === 'space_call_error'), 'kein Fehler erwartet');
     });
 
-    // ── 3. Nicht-Mitglied (signiert) → not_a_member ──────────────────────────
-    await check('gate: Nicht-Mitglied (signiert) → space_call_error not_a_member', async () => {
+    // ── 3. Nicht-Mitglied (signiert) → STILL abgewiesen (1197) ───────────────
+    // Bis 1197 kam hier `space_call_error: not_a_member` mit dem Satz „Nur
+    // Mitglieder dieses Hauses können dem Anruf beitreten." Der verriet einem
+    // still Rausgeworfenen genau seinen Zustand (Aras 1142m: „Er sieht den haus
+    // nicht mehr"). Jetzt schweigt der Server — das Gate wirkt unverändert, es
+    // sagt nur nichts mehr. Geprüft wird darum beides: kein Join UND keine
+    // Auskunft.
+    await check('gate: Nicht-Mitglied (signiert) → still abgewiesen, kein Grund (1197)', async () => {
       const log = await joinCall(spaceId, outsider, { signed: true });
-      const err = log.find(m => m.type === 'space_call_error');
-      assertTrue(!!err, 'space_call_error erwartet');
-      assertEq(err.error, 'not_a_member', 'error');
       assertTrue(!log.some(m => m.type === 'space_call_joined'), 'KEIN Join erwartet');
+      assertTrue(!log.some(m => m.type === 'space_call_error'), 'KEINE Auskunft erwartet');
     });
 
     // ── 4. Mitglied OHNE Signatur → ownership_required (Gate nicht umgehbar) ──
@@ -290,12 +295,10 @@ async function run() {
       assertTrue(!log.some(m => m.type === 'space_call_error'), 'kein Fehler erwartet');
     });
 
-    await check('1133n: mit Allowlist → erwachsener FREMDER bleibt draußen', async () => {
+    await check('1133n: mit Allowlist → erwachsener FREMDER bleibt draußen (still, 1197)', async () => {
       const log = await joinCall(KID_SPACE, adultOutsider, { signed: true });
-      const err = log.find(m => m.type === 'space_call_error');
-      assertTrue(!!err, 'space_call_error erwartet');
-      assertEq(err.error, 'not_a_member', 'error');
       assertTrue(!log.some(m => m.type === 'space_call_joined'), 'KEIN Join erwartet');
+      assertTrue(!log.some(m => m.type === 'space_call_error'), 'KEINE Auskunft erwartet');
     });
 
   } catch (err) {

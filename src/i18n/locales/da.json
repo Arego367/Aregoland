@@ -3607,7 +3607,6 @@
     "softBlockStageLabel": "Niveau {{stage}} foreslået",
     "softBlockStage2Hint": "Dette medlem har allerede fået {{count}} midlertidig(e) blokering(er) i den seneste måned — niveau 2 (7 dage) anbefales.",
     "softBlockStage3Hint": "Gentagne gange bemærket: {{count}} midlertidige blokeringer i de seneste 90 dage — niveau 3 (30 dage) anbefales. Eskalering til Aregoland-centralen kommer i et senere trin.",
-    "softBlockBlockedToast": "Denne handling er spærret indtil {{date}}.",
     "permanentBanSet": "Permanent bandlysning",
     "permanentBanStatusLabel": "Permanent bandlysning indført",
     "permanentBanStatusBody": "Dette medlem er permanent udelukket fra dette hus.",
@@ -3625,7 +3624,6 @@
     "permanentBanReasonLabel": "Begrundelse (intern, valgfrit)",
     "permanentBanReasonPlaceholder": "Kort note — vises kun for den, der indfører den, og co-moderatorer.",
     "permanentBanConfirm": "Spær permanent",
-    "permanentBanBlockedToast": "Du er permanent udelukket fra dette hus.",
     "role_founder": "Grundlægger",
     "role_admin": "Admin",
     "role_moderator": "Moderator",
@@ -4388,22 +4386,7 @@
     "menu": {
       "title": "Menu",
       "newTab": "Ny fane",
-      "blocks": "Aktive blokeringer",
       "editTab": "Rediger fanen «{{name}}»"
-    },
-    "blocks": {
-      "title": "Aktive blokeringer",
-      "hint": "Disse handlinger er midlertidigt blokeret for dig. Din konto kan stadig bruges.",
-      "empty": "Ingen aktive blokeringer — alt er frit.",
-      "scope_space-post": "Poste i et hus",
-      "scope_space-call": "Opkald i et hus",
-      "scope_world-post": "Poste i Verden",
-      "scope_message-send": "Direkte beskeder",
-      "expiresAt": "Blokeret indtil {{date}}",
-      "reason": "Årsag",
-      "banLabel": "Permanent bandlysning — {{space}}",
-      "banSetAt": "Bandlyst siden {{date}}",
-      "banHint": "Du er permanent bandlyst fra dette hus. På tværs af platformen kan din konto stadig bruges normalt."
     },
     "kinds": {
       "person": "Personer",

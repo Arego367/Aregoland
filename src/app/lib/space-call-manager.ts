@@ -132,11 +132,34 @@ export interface CallAuthProof {
   publicKeyJwk?: JsonWebKey;
 }
 
+/**
+ * 1197: Ein Anruf-Fehler ist eine KENNUNG, kein Satz. Vorher schickte der Server
+ * fertiges Deutsch (samt `de-DE`-Datum), das ungefiltert in eine Meldung wanderte
+ * — in 26 Sprachen unübersetzbar, und bei einer Sperre hätte der Server über
+ * einen Menschen geredet. Jetzt kommt nur die Kennung plus die nötigen Daten; den
+ * Satz baut die Oberfläche aus ihren eigenen Texten.
+ *
+ * Zwei Kennungen kommen bewusst NICHT mehr an: `space_banned` und (im Haus)
+ * `not_a_member`. Der Server weist beide still ab — sie hätten einem Gesperrten
+ * bzw. still Rausgeworfenen genau seinen Zustand verraten (P14). Die Oberfläche
+ * kennt sie trotzdem und schweigt zu ihnen, falls ein älterer Server sie schickt.
+ */
+export interface SpaceCallError {
+  /** Maschinen-Kennung, z.B. `soft_blocked`, `call_full`, `calls_disabled`. */
+  code: string;
+  /** Bei `soft_blocked`: bis wann die Sperre läuft (ISO). */
+  expiresAt?: string;
+  /** Bei `soft_blocked`: der Grund, den das Haus eingetippt hat. */
+  reason?: string;
+  /** Bei `call_full`: die geltende Obergrenze. */
+  cap?: number;
+}
+
 export interface SpaceCallCallbacks {
   onStateChange: (state: SpaceCallState) => void;
   onParticipantsChange: (participants: SpaceCallParticipant[]) => void;
   onLocalStream: (stream: MediaStream | null) => void;
-  onError: (error: string) => void;
+  onError: (error: SpaceCallError) => void;
   onModeratorsChange: (moderatorIds: string[]) => void;
   onKicked: () => void;
   onMutedByModerator: (track: 'audio' | 'video') => void;
@@ -431,7 +454,7 @@ export class SpaceCallManager {
       await this.connectSignaling(spaceId);
     } catch (err) {
       console.error('[SpaceCallManager] join FEHLER:', err);
-      this.callbacks.onError(err instanceof Error ? err.message : 'Beitritt fehlgeschlagen');
+      this.callbacks.onError({ code: 'join_failed' });
       this.cleanup();
     }
   }
@@ -503,8 +526,8 @@ export class SpaceCallManager {
       }
       if (msg.type === 'auth_error') {
         console.error('[SpaceCallManager] Auth-Fehler:', msg.error);
-        rejectJoin?.(new Error(msg.message ?? 'Anmeldung fehlgeschlagen'));
-        this.callbacks.onError(msg.message ?? 'Anmeldung fehlgeschlagen');
+        rejectJoin?.(new Error(String(msg.error ?? 'auth_failed')));
+        this.callbacks.onError({ code: 'auth_failed' });
         this.cleanup();
         return;
       }
@@ -594,8 +617,13 @@ export class SpaceCallManager {
         this.handleSfuToken(msg);
         break;
       case 'space_call_error':
-        console.error('[SpaceCallManager] Server-Fehler:', msg.error, msg.message);
-        this.callbacks.onError(msg.message ?? msg.error);
+        console.error('[SpaceCallManager] Server-Fehler:', msg.error);
+        this.callbacks.onError({
+          code: String(msg.error ?? 'unknown'),
+          ...(typeof msg.expires_at === 'string' ? { expiresAt: msg.expires_at } : {}),
+          ...(typeof msg.reason === 'string' ? { reason: msg.reason } : {}),
+          ...(typeof msg.cap === 'number' ? { cap: msg.cap } : {}),
+        });
         this.cleanup();
         break;
     }
@@ -1408,7 +1436,7 @@ export class SpaceCallManager {
       return;
     }
     if (!SpaceCallManager.isScreenShareSupported()) {
-      this.callbacks.onError('Screen Sharing wird von diesem Browser nicht unterstuetzt');
+      this.callbacks.onError({ code: 'screenshare_unsupported' });
       return;
     }
 
@@ -1420,7 +1448,7 @@ export class SpaceCallManager {
 
       const screenTrack = this.screenStream.getVideoTracks()[0];
       if (!screenTrack) {
-        this.callbacks.onError('Kein Screen-Track erhalten');
+        this.callbacks.onError({ code: 'screenshare_no_track' });
         return;
       }
       // 571 sensors-Sonde: Bildschirm-Freigabe an.
@@ -1465,7 +1493,7 @@ export class SpaceCallManager {
         return;
       }
       console.error('[SpaceCallManager] Screen Sharing Fehler:', err);
-      this.callbacks.onError('Screen Sharing fehlgeschlagen');
+      this.callbacks.onError({ code: 'screenshare_failed' });
     }
   }
 

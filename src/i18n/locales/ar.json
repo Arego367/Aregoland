@@ -3622,7 +3622,6 @@
     "softBlockStageLabel": "المستوى المقترح: {{stage}}",
     "softBlockStage2Hint": "تلقى هذا العضو {{count}} من مرات الحظر المؤقت خلال الشهر الماضي — يُنصح بالمستوى 2 (7 أيام).",
     "softBlockStage3Hint": "تكرار الانتهاكات: {{count}} من مرات الحظر المؤقت خلال آخر 90 يوماً — يُنصح بالمستوى 3 (30 يوماً). ويأتي التصعيد إلى إدارة Aregoland المركزية في خطوة لاحقة.",
-    "softBlockBlockedToast": "هذا الإجراء محظور حتى «{{date}}».",
     "permanentBanSet": "حظر دائم",
     "permanentBanStatusLabel": "تم تعيين حظر دائم",
     "permanentBanStatusBody": "هذا العضو محظور دائماً من هذه المساحة.",
@@ -3640,7 +3639,6 @@
     "permanentBanReasonLabel": "المبرر (داخلي، اختياري)",
     "permanentBanReasonPlaceholder": "ملاحظة قصيرة — تظهر لك وللمشرفين المشاركين فقط.",
     "permanentBanConfirm": "حظر بشكل دائم",
-    "permanentBanBlockedToast": "أنت محظور دائماً من هذه المساحة.",
     "role_founder": "المؤسس",
     "role_admin": "مشرف",
     "role_moderator": "مشرف محتوى",
@@ -4404,22 +4402,7 @@
     "menu": {
       "title": "القائمة",
       "newTab": "علامة تبويب جديدة",
-      "blocks": "الحظر النشط",
       "editTab": "تعديل علامة التبويب «{{name}}»"
-    },
-    "blocks": {
-      "title": "الحظر النشط",
-      "hint": "هذه الإجراءات محظورة عليك مؤقتًا. ويبقى حسابك قابلًا للاستخدام.",
-      "empty": "لا يوجد حظر نشط — كل شيء متاح.",
-      "scope_space-post": "النشر في مساحة",
-      "scope_space-call": "المكالمات في مساحة",
-      "scope_world-post": "النشر في العالم",
-      "scope_message-send": "الرسائل المباشرة",
-      "expiresAt": "محظور حتى {{date}}",
-      "reason": "السبب",
-      "banLabel": "حظر دائم — {{space}}",
-      "banSetAt": "محظور منذ {{date}}",
-      "banHint": "أنت محظور دائمًا من هذه المساحة. أما على مستوى المنصة فيبقى حسابك قابلًا للاستخدام بشكل طبيعي."
     },
     "kinds": {
       "person": "أشخاص",

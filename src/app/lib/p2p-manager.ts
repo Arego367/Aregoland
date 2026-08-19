@@ -3256,10 +3256,40 @@ export class P2PManager {
     return results;
   }
 
+  /**
+   * 1197: Habe ich diesen Peer gesperrt? DIE eine Frage für alles, was von MIR
+   * zu IHM geht — Profil, Bild-Segmente, Geräte-Liste.
+   *
+   * Wer sperrt, hat entschieden, wohin seine Daten nicht mehr gehen. Das Sperren
+   * entfernt den Kontakt aber NICHT aus `aregoland_contacts` (es ist eine eigene
+   * Liste), und die Verteiler filtern nur gegen die Kontaktliste — ohne diesen
+   * Riegel liefen Name, Bild und Status-Text also weiter zum Gesperrten.
+   *
+   * Der Riegel sitzt hier unten am Sende-Weg und nicht an den drei Verteilern
+   * darüber (S12): so fällt er auch für den nächsten Verteiler an, den jemand
+   * anlegt, ohne an das Sperren zu denken.
+   *
+   * Für den Gesperrten sieht das aus wie „der Andere hat halt nichts geändert" —
+   * die meisten ändern ihr Profil selten. Was schon bei ihm liegt, bleibt bei
+   * ihm: kein Fern-Löschbefehl, dieselbe Linie wie beim Haus.
+   */
+  private isBlockedRoom(roomId: string): boolean {
+    try {
+      if (!roomId.includes(':')) return false;
+      const me = loadIdentity()?.deviceId;
+      if (!me) return false;
+      const peerId = roomId.split(':').find(p => p !== me);
+      return !!peerId && isBlocked(peerId);
+    } catch {
+      return false;
+    }
+  }
+
   /** Sendet die eigenen geteilten Profildaten an einen Kontakt (Aufgabe 63a) */
   async sendProfileShare(roomId: string, msg: ProfileShareMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (this.isBlockedRoom(roomId)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'profile_share');
@@ -3272,6 +3302,7 @@ export class P2PManager {
   async sendDeviceRoster(roomId: string, msg: DeviceRosterMessage): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (this.isBlockedRoom(roomId)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'device_roster');
@@ -3295,6 +3326,7 @@ export class P2PManager {
   ): Promise<boolean> {
     const c = this.conns.get(roomId);
     if (!this.isEncryptionReady(c)) return false;
+    if (this.isBlockedRoom(roomId)) return false;
     if (await this.chatFailClosed(roomId)) return false;
     try {
       for (const avatarChunk of chunks) {

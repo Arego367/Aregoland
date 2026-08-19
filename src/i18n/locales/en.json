@@ -3676,7 +3676,6 @@
     "softBlockStageLabel": "Level {{stage}} suggested",
     "softBlockStage2Hint": "This member has already had {{count}} soft block(s) in the last month — level 2 (7 days) recommended.",
     "softBlockStage3Hint": "Repeatedly causing trouble: {{count}} soft blocks in the last 90 days — level 3 (30 days) recommended. Escalation to the Aregoland central office comes in a later step.",
-    "softBlockBlockedToast": "This action is blocked until {{date}}.",
     "permanentBanSet": "Permanent ban",
     "permanentBanStatusLabel": "Permanent ban set",
     "permanentBanStatusBody": "This member is permanently locked out of this Space.",
@@ -3694,7 +3693,6 @@
     "permanentBanReasonLabel": "Reason (internal, optional)",
     "permanentBanReasonPlaceholder": "Short note — only shown to you and the co-mods.",
     "permanentBanConfirm": "Ban permanently",
-    "permanentBanBlockedToast": "You are permanently locked out of this Space.",
     "role_founder": "Founder",
     "role_admin": "Admin",
     "role_moderator": "Moderator",
@@ -4472,22 +4470,7 @@
     "menu": {
       "title": "Menu",
       "newTab": "New tab",
-      "blocks": "Active blocks",
       "editTab": "Edit the \"{{name}}\" tab"
-    },
-    "blocks": {
-      "title": "Active blocks",
-      "hint": "These actions are blocked for you for now. Your account stays usable.",
-      "empty": "No active blocks — all clear.",
-      "scope_space-post": "Posting in a Space",
-      "scope_space-call": "Calls in a Space",
-      "scope_world-post": "Posting in the world",
-      "scope_message-send": "Direct messages",
-      "expiresAt": "Blocked until {{date}}",
-      "reason": "Reason",
-      "banLabel": "Permanent ban — {{space}}",
-      "banSetAt": "Banned since {{date}}",
-      "banHint": "You're permanently banned from this Space. Across the platform your account stays normal to use."
     },
     "kinds": {
       "person": "People",

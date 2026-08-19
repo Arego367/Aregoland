@@ -1,0 +1,363 @@
+/**
+ * Aregoland — Haus-Daten vom eigenen Gerät räumen (Card 6.98).
+ *
+ * DIE EINE STELLE, an der ein Haus lokal verschwindet. Drei Verwender:
+ *  1. Der Gründer, nachdem er sein Haus geschlossen hat.
+ *  2. Ein Mitglied, das ein totes Haus aus seiner Liste nimmt.
+ *  3. **Der Rausgeworfene**, sobald sein Gerät die unterschriebene
+ *     Rauswurf-Mitteilung geprüft hat (`space-removal.ts`).
+ *
+ * WARUM EINE STELLE (S12): Vorher lag das Räumen als 100-Zeilen-Block mitten im
+ * Haus-Bildschirm und kannte sieben von rund vierzig Haus-Töpfen. Was es nicht
+ * kannte, blieb liegen — darunter die **Schlüssel** (Sender-Keys, MLS-Zustand,
+ * Wolke-Ordner-Geheimnisse, Herunterlade-Schlüssel). Das ist der Unterschied
+ * zwischen „die Daten sind weg" und „die Daten sind weg, aber jederzeit wieder
+ * lesbar". Ein Riegel, den man an jedem neuen Topf einzeln nachziehen muss, wird
+ * beim nächsten Topf vergessen; darum steht hier eine LISTE, die jeder sieht, der
+ * einen Topf anlegt.
+ *
+ * DIE KANAL-FALLE: Nur der globale Kanal trägt die Haus-ID in seiner eigenen ID
+ * (`ch-global-<spaceId>`), jeder weitere heißt `ch-<zeit>`. Ein Räumen, das
+ * Kanal-Töpfe über „Schlüssel enthält die Haus-ID" sucht, erwischt darum genau
+ * einen Kanal und lässt alle anderen stehen. Deshalb nimmt dieses Modul den
+ * HAUS-STAND entgegen und löst Kanäle und Räume daraus auf, bevor es das Haus
+ * selbst wegwirft.
+ *
+ * KEIN FERN-LÖSCHBEFEHL. Dieses Modul räumt immer nur das EIGENE Gerät und wird
+ * nie über ein Paket von außen ausgelöst — der Rauswurf-Pfad prüft erst die
+ * Unterschrift (`verifySpaceRemoval`) und zieht das Räumen als eigene Folgerung.
+ * Aras 1131q: ein Gerät löscht sich nie auf Zuruf.
+ *
+ * EHRLICH BLEIBEN (S7/S12): Das ist ein Wunsch, kein Riegel. Wer die App
+ * verändert, behält seine Kopie; was E2E bei ihm angekommen ist, war bei ihm.
+ * Für den ehrlichen Nutzer ist es trotzdem der Unterschied zwischen „raus" und
+ * „raus, aber alles noch da" — nur darf daraus kein Versprechen an den Gründer
+ * werden, das wir nicht halten können.
+ */
+
+import { deleteChatMedia } from "@/app/lib/chat-media";
+import { deleteSubscribedEventsForSpace } from "@/app/lib/calendar-subscriptions";
+import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
+import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
+import { replaceCustomEmojis } from "@/app/lib/space-custom-emojis";
+import { deleteMlsGroupRecord, listMlsGroupRecords } from "@/app/lib/mls/group-store";
+import { loadSpaces, saveSpaces, type Space } from "@/app/lib/spaces-domain";
+
+/** Merker, damit der Haus-Abgleich ein geräumtes Haus nicht neu anlegt. */
+const DELETED_SPACES_KEY = "aregoland_deleted_spaces";
+
+/**
+ * Töpfe, die EIN Objekt halten und darin nach Haus-ID schlüsseln
+ * (`{ [spaceId]: … }`). Geräumt wird die eine Eigenschaft.
+ */
+const MAPS_BY_SPACE_ID = [
+  "aregoland_space_appearance",
+  "aregoland_space_versions",
+  "aregoland_space_wake_cursor",
+  "aregoland_space_look_off",
+  "aregoland_space_heartbeats",
+  "aregoland_space_gone_action_mirror",
+  "aregoland_space_anchor_claims",
+] as const;
+
+/**
+ * Töpfe, deren Schlüssel die Haus-ID ANHÄNGT (`<prefix><spaceId>`). Geräumt wird
+ * der ganze Eintrag.
+ */
+const KEYS_WITH_SPACE_SUFFIX = [
+  "aregoland_space_tiles_",
+  "aregoland_room_tasks_",
+  "aregoland_room_task_comments_",
+  "aregoland_room_task_templates_",
+  "aregoland_room_tasks_pending_",
+] as const;
+
+/**
+ * Töpfe, deren Schlüssel mit `<prefix>:<spaceId>` BEGINNT und dahinter noch
+ * etwas trägt (Ordner-ID). Geräumt wird jeder passende Eintrag.
+ */
+const KEY_PREFIXES_WITH_SPACE = [
+  "aregoland_space_delegation",
+  "aregoland_space_folder_share",
+] as const;
+
+/**
+ * Töpfe, die eine LISTE von Datensätzen halten, in denen die Haus-ID als Feld
+ * steht. Geräumt werden die Datensätze dieses Hauses; die anderen Häuser bleiben.
+ * Zwei Schreibweisen, weil beide im Bestand vorkommen.
+ */
+const RECORD_LISTS_WITH_SPACE_FIELD = [
+  "aregoland_space_index_files",
+  "aregoland_space_index_folders",
+  "aregoland_space_index_versions",
+  "aregoland_space_index_tags",
+  "aregoland_space_index_settings",
+  "aregoland_space_index_delete_requests",
+  "aregoland_space_index_downloads",
+  "aregoland_space_index_deletions",
+  "aregoland_space_room_rights",
+  "aregoland_space_room_rights_revoked",
+  "aregoland_space_download_keys",
+  "aregoland_space_download_grants",
+  "aregoland_space_download_entitlements",
+  "aregoland_space_download_account_keys",
+  "aregoland_space_cloud_folder_secrets",
+] as const;
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const parsed = JSON.parse(raw) as T;
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Quota */ }
+}
+
+/**
+ * Ein Datensatz gehört zu diesem Haus. Beide Schreibweisen (`space_id` vom Draht,
+ * `spaceId` aus dem App-Modell) — ein Topf, der die falsche prüft, räumt nichts.
+ */
+function belongsToSpace(record: unknown, spaceId: string): boolean {
+  if (!record || typeof record !== "object") return false;
+  const r = record as { space_id?: unknown; spaceId?: unknown };
+  return r.space_id === spaceId || r.spaceId === spaceId;
+}
+
+/** Alle localStorage-Schlüssel — eigene Kopie, weil wir während des Löschens iterieren. */
+function allStorageKeys(): string[] {
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k) out.push(k);
+    }
+  } catch { /* kein localStorage */ }
+  return out;
+}
+
+/**
+ * Kanal-IDs dieses Hauses — aus dem Haus-Stand, NICHT aus den Speicher-Schlüsseln
+ * (siehe „Kanal-Falle" am Modul-Kopf). Räume tragen ihre Kanäle verschachtelt.
+ */
+function channelIdsOf(space: Space | null | undefined): string[] {
+  const ids = new Set<string>();
+  for (const c of space?.channels ?? []) if (c?.id) ids.add(c.id);
+  for (const r of space?.rooms ?? []) {
+    for (const c of r?.channels ?? []) if (c?.id) ids.add(c.id);
+  }
+  return [...ids];
+}
+
+/** Raum-IDs dieses Hauses (verschachtelte Räume eingeschlossen). */
+function roomIdsOf(space: Space | null | undefined): string[] {
+  const ids = new Set<string>();
+  const walk = (rooms: readonly { id?: string; rooms?: unknown }[] | undefined) => {
+    for (const r of rooms ?? []) {
+      if (r?.id) ids.add(r.id);
+      walk(r?.rooms as readonly { id?: string; rooms?: unknown }[] | undefined);
+    }
+  };
+  walk(space?.rooms as readonly { id?: string; rooms?: unknown }[] | undefined);
+  return [...ids];
+}
+
+/**
+ * Räumt die Kanal-gebundenen Töpfe: Verläufe (samt ausgelagerter Medien),
+ * Lese-Stände, wartende Entschlüsselungen und die Sender-Schlüssel.
+ *
+ * Die Medien-Bytes liegen seit der Trennung im Medien-Speicher (IndexedDB), nicht
+ * mehr im Verlauf. Wer nur den Verlauf löscht, lässt sie liegen — darum werden die
+ * `mediaId`s VOR dem Löschen eingesammelt (wie in `clearChatLocal`).
+ */
+function purgeChannelPots(channelIds: readonly string[]): void {
+  if (channelIds.length === 0) return;
+  const channels = new Set(channelIds);
+
+  const chats = readJson<Record<string, { mediaId?: string }[]>>("aregoland_space_chats", {});
+  const orphanedMediaIds: string[] = [];
+  let chatsTouched = false;
+  for (const key of Object.keys(chats)) {
+    if (!channels.has(key)) continue;
+    const msgs = chats[key];
+    if (Array.isArray(msgs)) {
+      for (const m of msgs) if (m?.mediaId) orphanedMediaIds.push(m.mediaId);
+    }
+    delete chats[key];
+    chatsTouched = true;
+  }
+  if (chatsTouched) writeJson("aregoland_space_chats", chats);
+  // Mit `catch`: der Medien-Speicher kann fehlen (privater Modus, kein
+  // IndexedDB) oder vollaufen. Ohne den Fänger risse eine abgewiesene Zusage den
+  // ganzen Lauf ab — und das Räumen wäre dann auf halbem Weg stehengeblieben.
+  if (orphanedMediaIds.length) {
+    void deleteChatMedia(orphanedMediaIds).catch(() => { /* Verlauf ist weg, die Bytes holt das Waisen-Aufräumen */ });
+  }
+
+  for (const key of ["aregoland_space_chat_read", "aregoland_space_chat_pending_decrypt", "aregoland_sender_keys"]) {
+    const map = readJson<Record<string, unknown>>(key, {});
+    let touched = false;
+    for (const k of Object.keys(map)) {
+      if (!channels.has(k)) continue;
+      delete map[k];
+      touched = true;
+    }
+    if (touched) writeJson(key, map);
+  }
+
+  // Empfangene Sender-Schlüssel liegen zwei Ebenen tief: Absender → Kanal.
+  const received = readJson<Record<string, Record<string, unknown>>>("aregoland_received_sender_keys", {});
+  let receivedTouched = false;
+  for (const senderId of Object.keys(received)) {
+    const perChannel = received[senderId];
+    if (!perChannel || typeof perChannel !== "object") continue;
+    for (const channelId of Object.keys(perChannel)) {
+      if (!channels.has(channelId)) continue;
+      delete perChannel[channelId];
+      receivedTouched = true;
+    }
+    if (Object.keys(perChannel).length === 0) delete received[senderId];
+  }
+  if (receivedTouched) writeJson("aregoland_received_sender_keys", received);
+
+  // Zusagen zu Datei-Anhängen sind mit `<channelId>:<msgId>` geschlüsselt.
+  const consent = readJson<Record<string, unknown>>("aregoland_space_file_consent", {});
+  let consentTouched = false;
+  for (const k of Object.keys(consent)) {
+    if (!channels.has(k.split(":")[0])) continue;
+    delete consent[k];
+    consentTouched = true;
+  }
+  if (consentTouched) writeJson("aregoland_space_file_consent", consent);
+}
+
+/** Räumt die raum-gebundenen Töpfe (wartende MLS-Willkommen, Raum-Einstellungen). */
+function purgeRoomPots(roomIds: readonly string[], spaceId: string): void {
+  for (const roomId of roomIds) {
+    try { localStorage.removeItem(`aregoland_mls_welcome_pending_${roomId}`); } catch { /* ignorieren */ }
+  }
+  // Die „schwebenden Räume" in Menschen sind nach Haus geschlüsselt.
+  const floating = readJson<Record<string, unknown>>("aregoland_room_floating", {});
+  if (spaceId in floating) {
+    delete floating[spaceId];
+    writeJson("aregoland_room_floating", floating);
+  }
+}
+
+/**
+ * Räumt ALLES, was dieses Gerät zu einem Haus hält — und nimmt es aus der Liste.
+ *
+ * `space` ist der Haus-Stand VOR dem Räumen; fehlt er, wird er aus dem Speicher
+ * geholt. Ohne ihn lassen sich Kanäle und Räume nicht auflösen, und genau deren
+ * Töpfe (Verläufe, Medien, Sender-Schlüssel) sind die wichtigsten.
+ *
+ * `keepDeletedMarker: false` lässt den Wiederanlege-Schutz weg — für den Fall,
+ * dass das Haus gleich wieder aufgebaut werden soll. Standard ist `true`: ein
+ * geräumtes Haus darf nicht über den nächsten Abgleich eines anderen Mitglieds
+ * zurückkommen.
+ */
+export async function purgeSpaceData(
+  spaceId: string,
+  opts?: { space?: Space | null; keepDeletedMarker?: boolean },
+): Promise<void> {
+  if (!spaceId) return;
+
+  const spaces = loadSpaces();
+  const space = opts?.space ?? spaces.find(s => s.id === spaceId) ?? null;
+  const channelIds = channelIdsOf(space);
+  const roomIds = roomIdsOf(space);
+
+  // 1. Das Haus selbst aus der Liste — zuerst, damit die Oberfläche sofort
+  //    nachzieht (`saveSpaces` meldet die Änderung) und nichts mehr nachlädt.
+  const remaining = spaces.filter(s => s.id !== spaceId);
+  if (remaining.length !== spaces.length) saveSpaces(remaining);
+
+  const order = readJson<string[]>("aregoland_spaces_order", []);
+  if (Array.isArray(order) && order.includes(spaceId)) {
+    writeJson("aregoland_spaces_order", order.filter(id => id !== spaceId));
+  }
+
+  // 2. Kanäle und Räume — muss vor dem Vergessen des Haus-Stands laufen.
+  purgeChannelPots(channelIds);
+  purgeRoomPots(roomIds, spaceId);
+
+  // 3. Die haus-geschlüsselten Töpfe.
+  for (const key of MAPS_BY_SPACE_ID) {
+    const map = readJson<Record<string, unknown>>(key, {});
+    if (map && typeof map === "object" && spaceId in map) {
+      delete map[spaceId];
+      writeJson(key, map);
+    }
+  }
+  for (const prefix of KEYS_WITH_SPACE_SUFFIX) {
+    try { localStorage.removeItem(`${prefix}${spaceId}`); } catch { /* ignorieren */ }
+  }
+  for (const prefix of KEY_PREFIXES_WITH_SPACE) {
+    const start = `${prefix}:${spaceId}`;
+    for (const key of allStorageKeys()) {
+      if (key === start || key.startsWith(`${start}:`)) {
+        try { localStorage.removeItem(key); } catch { /* ignorieren */ }
+      }
+    }
+  }
+  for (const key of RECORD_LISTS_WITH_SPACE_FIELD) {
+    const list = readJson<unknown[]>(key, []);
+    if (!Array.isArray(list) || list.length === 0) continue;
+    const kept = list.filter(r => !belongsToSpace(r, spaceId));
+    if (kept.length !== list.length) writeJson(key, kept);
+  }
+
+  // 4. Der „gesehen"-Merker der Meldungen ist nach MELDUNGS-ID geschlüsselt, nicht
+  //    nach Haus — er lässt sich nur über den Haus-Stand auflösen.
+  const reportIds = new Set((space?.reports ?? []).map(r => r?.id).filter((id): id is string => !!id));
+  if (reportIds.size) {
+    const seen = readJson<Record<string, unknown>>("aregoland_space_report_seen", {});
+    let seenTouched = false;
+    for (const id of Object.keys(seen)) {
+      if (!reportIds.has(id)) continue;
+      delete seen[id];
+      seenTouched = true;
+    }
+    if (seenTouched) writeJson("aregoland_space_report_seen", seen);
+  }
+
+  // 5. Töpfe mit eigener Aufräum-Funktion (sie melden ihre Änderung weiter).
+  replaceCustomEmojis(spaceId, []);
+  clearSpaceImageRefs(spaceId);
+  forgetForcedSpaceAlIdNotice(spaceId);
+  deleteSubscribedEventsForSpace(spaceId);
+
+  // 6. Der MLS-Zustand liegt in der IndexedDB, nicht im localStorage — ohne ihn
+  //    bliebe der Gruppen-Schlüssel des Hauses auf dem Gerät.
+  try {
+    for (const rec of await listMlsGroupRecords()) {
+      if (rec?.spaceId === spaceId) await deleteMlsGroupRecord(rec.spaceId, rec.registrationId);
+    }
+  } catch { /* kein MLS-Speicher */ }
+
+  // 7. Wiederanlege-Schutz: ohne ihn baut der nächste Abgleich eines anderen
+  //    Mitglieds das Haus sofort wieder auf.
+  if (opts?.keepDeletedMarker !== false) {
+    const blocked = readJson<string[]>(DELETED_SPACES_KEY, []);
+    if (Array.isArray(blocked) && !blocked.includes(spaceId)) {
+      writeJson(DELETED_SPACES_KEY, [...blocked, spaceId]);
+    }
+  }
+}
+
+/**
+ * Nimmt den Wiederanlege-Schutz zurück. Nötig, wenn derselbe Mensch später
+ * WIEDER in dasselbe Haus aufgenommen wird: ohne das bliebe das Haus für ihn für
+ * immer unsichtbar, obwohl er drin ist.
+ */
+export function allowSpaceAgain(spaceId: string): void {
+  if (!spaceId) return;
+  const blocked = readJson<string[]>(DELETED_SPACES_KEY, []);
+  if (!Array.isArray(blocked) || !blocked.includes(spaceId)) return;
+  writeJson(DELETED_SPACES_KEY, blocked.filter(id => id !== spaceId));
+}

@@ -2015,7 +2015,18 @@ export default function App() {
         }
       },
       onLocalStream: setGroupCallLocalStream,
-      onError: (err) => { showAppToast({ text: err, type: "warning" }); },
+      // 1197: Der Anruf meldet eine Kennung, keinen fertigen Satz — den Text
+      // baut die App aus ihren eigenen Sprachen. `space_banned`/`not_a_member`
+      // bleiben stumm (sie verrieten Sperre bzw. Rauswurf); im Gruppen-Anruf
+      // können sie ohnehin nicht auftreten, der Riegel steht der Vollständigkeit
+      // halber. Dieselbe Zuordnung wie im Haus-Bildschirm.
+      onError: (err) => {
+        if (err.code === "space_banned" || err.code === "not_a_member") return;
+        showAppToast({
+          text: i18n.t(`spaceCall.error_${err.code}`, { defaultValue: i18n.t("spaceCall.errorGeneric") }),
+          type: "warning",
+        });
+      },
       onModeratorsChange: setGroupCallModeratorIds,
       onReconnectingChange: setGroupCallReconnecting,
       onKicked: () => { showAppToast({ text: i18n.t("spaceCall.kicked"), type: "warning" }); },

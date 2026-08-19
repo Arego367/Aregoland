@@ -3614,7 +3614,6 @@
     "softBlockStageLabel": "Soovitatud tase {{stage}}",
     "softBlockStage2Hint": "See liige on viimase kuu jooksul juba saanud {{count}} ajutist blokeeringut — soovitatav on tase 2 (7 päeva).",
     "softBlockStage3Hint": "Korduvalt silma paistnud: {{count}} ajutist blokeeringut viimase 90 päeva jooksul — soovitatav on tase 3 (30 päeva). Eskaleerimine Aregolandi keskusesse tuleb hilisemas etapis.",
-    "softBlockBlockedToast": "See tegevus on blokeeritud kuni {{date}}.",
     "permanentBanSet": "Püsiv blokeering",
     "permanentBanStatusLabel": "Püsiv blokeering määratud",
     "permanentBanStatusBody": "See liige on sellest majast püsivalt välja visatud.",
@@ -3632,7 +3631,6 @@
     "permanentBanReasonLabel": "Põhjendus (sisemine, valikuline)",
     "permanentBanReasonPlaceholder": "Lühike märkus — kuvatakse ainult määrajale ja kaasmoderaatoritele.",
     "permanentBanConfirm": "Blokeeri püsivalt",
-    "permanentBanBlockedToast": "Sa oled sellest majast püsivalt välja visatud.",
     "role_founder": "Asutaja",
     "role_admin": "Admin",
     "role_moderator": "Moderaator",
@@ -4396,22 +4394,7 @@
     "menu": {
       "title": "Menüü",
       "newTab": "Uus vahekaart",
-      "blocks": "Aktiivsed blokeeringud",
       "editTab": "Muuda vahelehte „{{name}}\""
-    },
-    "blocks": {
-      "title": "Aktiivsed blokeeringud",
-      "hint": "Need tegevused on sinu jaoks ajutiselt blokeeritud. Sinu konto jääb endiselt kasutatavaks.",
-      "empty": "Aktiivseid blokeeringuid ei ole — kõik on vaba.",
-      "scope_space-post": "Postitamine majas",
-      "scope_space-call": "Kõned majas",
-      "scope_world-post": "Postitamine Maailmas",
-      "scope_message-send": "Otsesõnumid",
-      "expiresAt": "Blokeeritud kuni {{date}}",
-      "reason": "Põhjus",
-      "banLabel": "Püsiv blokeering — {{space}}",
-      "banSetAt": "Blokeeritud alates {{date}}",
-      "banHint": "Sind on sellest majast püsivalt välja visatud. Platvormiüleselt jääb sinu konto tavapäraselt kasutatavaks."
     },
     "kinds": {
       "person": "Inimesed",

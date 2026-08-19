@@ -3622,7 +3622,6 @@
     "softBlockStageLabel": "Javasolt szint: {{stage}}",
     "softBlockStage2Hint": "Ez a tag az elmúlt hónapban már {{count}} ideiglenes tiltást kapott — a 2. szint (7 nap) ajánlott.",
     "softBlockStage3Hint": "Ismételten feltűnt: {{count}} ideiglenes tiltás az elmúlt 90 napban — a 3. szint (30 nap) ajánlott. Az Aregoland központjához való továbbítás egy későbbi lépésben jön.",
-    "softBlockBlockedToast": "Ez a művelet tiltva van eddig: {{date}}.",
     "permanentBanSet": "Végleges kitiltás",
     "permanentBanStatusLabel": "Végleges kitiltás beállítva",
     "permanentBanStatusBody": "Ez a tag véglegesen ki van tiltva ebből a térből.",
@@ -3640,7 +3639,6 @@
     "permanentBanReasonLabel": "Indoklás (belső, opcionális)",
     "permanentBanReasonPlaceholder": "Rövid megjegyzés — csak a beállítója és a moderátortársak látják.",
     "permanentBanConfirm": "Végleges kitiltás",
-    "permanentBanBlockedToast": "Véglegesen ki vagy tiltva ebből a térből.",
     "role_founder": "Alapító",
     "role_admin": "Admin",
     "role_moderator": "Moderátor",
@@ -4404,22 +4402,7 @@
     "menu": {
       "title": "Menü",
       "newTab": "Új lap",
-      "blocks": "Aktív tiltások",
       "editTab": "„{{name}}” lap szerkesztése"
-    },
-    "blocks": {
-      "title": "Aktív tiltások",
-      "hint": "Ezek a műveletek átmenetileg tiltva vannak számodra. A fiókod továbbra is használható.",
-      "empty": "Nincs aktív tiltás — minden szabad.",
-      "scope_space-post": "Bejegyzés közzététele egy térben",
-      "scope_space-call": "Hívások egy térben",
-      "scope_world-post": "Bejegyzés közzététele a Világban",
-      "scope_message-send": "Közvetlen üzenetek",
-      "expiresAt": "Tiltva eddig: {{date}}",
-      "reason": "Indok",
-      "banLabel": "Végleges kitiltás — {{space}}",
-      "banSetAt": "Tiltva ettől: {{date}}",
-      "banHint": "Ebből a térből véglegesen ki vagy tiltva. A platform egészén a fiókod továbbra is normálisan használható."
     },
     "kinds": {
       "person": "Emberek",

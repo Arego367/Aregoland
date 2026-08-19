@@ -3607,7 +3607,6 @@
     "softBlockStageLabel": "Nivå {{stage}} foreslått",
     "softBlockStage2Hint": "Dette medlemmet har allerede fått {{count}} midlertidig(e) blokkering(er) den siste måneden — nivå 2 (7 dager) anbefales.",
     "softBlockStage3Hint": "Gjentatte ganger bemerket: {{count}} midlertidige blokkeringer de siste 90 dagene — nivå 3 (30 dager) anbefales. Eskalering til Aregoland-sentralen kommer i et senere trinn.",
-    "softBlockBlockedToast": "Denne handlingen er sperret til {{date}}.",
     "permanentBanSet": "Permanent utestengelse",
     "permanentBanStatusLabel": "Permanent utestengelse satt",
     "permanentBanStatusBody": "Dette medlemmet er permanent utestengt fra dette huset.",
@@ -3625,7 +3624,6 @@
     "permanentBanReasonLabel": "Begrunnelse (intern, valgfritt)",
     "permanentBanReasonPlaceholder": "Kort notat — vises bare til den som setter sperren og med-moderatorer.",
     "permanentBanConfirm": "Sperr permanent",
-    "permanentBanBlockedToast": "Du er permanent utestengt fra dette huset.",
     "role_founder": "Grunnlegger",
     "role_admin": "Admin",
     "role_moderator": "Moderator",
@@ -4388,22 +4386,7 @@
     "menu": {
       "title": "Meny",
       "newTab": "Ny fane",
-      "blocks": "Aktive blokkeringer",
       "editTab": "Rediger fane «{{name}}»"
-    },
-    "blocks": {
-      "title": "Aktive blokkeringer",
-      "hint": "Disse handlingene er midlertidig blokkert for deg. Kontoen din kan fortsatt brukes.",
-      "empty": "Ingen aktive blokkeringer — alt er fritt.",
-      "scope_space-post": "Poste i et hus",
-      "scope_space-call": "Anrop i et hus",
-      "scope_world-post": "Poste i Verden",
-      "scope_message-send": "Direktemeldinger",
-      "expiresAt": "Blokkert til {{date}}",
-      "reason": "Årsak",
-      "banLabel": "Permanent utestengelse — {{space}}",
-      "banSetAt": "Utestengt siden {{date}}",
-      "banHint": "Du er permanent utestengt fra dette huset. På resten av plattformen kan kontoen din brukes som normalt."
     },
     "kinds": {
       "person": "Personer",

@@ -3622,7 +3622,6 @@
     "softBlockStageLabel": "Taso {{stage}} ehdotettu",
     "softBlockStage2Hint": "Tämä jäsen on jo saanut {{count}} väliaikaista estoa viime kuukauden aikana — suositellaan tasoa 2 (7 päivää).",
     "softBlockStage3Hint": "Toistuvasti huomiota herättänyt: {{count}} väliaikaista estoa viimeisen 90 päivän aikana — suositellaan tasoa 3 (30 päivää). Eskalointi Aregolandin keskukseen tulee myöhemmässä vaiheessa.",
-    "softBlockBlockedToast": "Tämä toiminto on estetty {{date}} asti.",
     "permanentBanSet": "Pysyvä esto",
     "permanentBanStatusLabel": "Pysyvä esto asetettu",
     "permanentBanStatusBody": "Tämä jäsen on pysyvästi suljettu pois tästä tilasta.",
@@ -3640,7 +3639,6 @@
     "permanentBanReasonLabel": "Perustelu (sisäinen, valinnainen)",
     "permanentBanReasonPlaceholder": "Lyhyt muistiinpano — näytetään vain asettajalle ja co-modeille.",
     "permanentBanConfirm": "Estä pysyvästi",
-    "permanentBanBlockedToast": "Sinut on suljettu pysyvästi pois tästä tilasta.",
     "role_founder": "Perustaja",
     "role_admin": "Ylläpitäjä",
     "role_moderator": "Moderaattori",
@@ -4404,22 +4402,7 @@
     "menu": {
       "title": "Valikko",
       "newTab": "Uusi välilehti",
-      "blocks": "Aktiiviset estot",
       "editTab": "Muokkaa välilehteä ”{{name}}”"
-    },
-    "blocks": {
-      "title": "Aktiiviset estot",
-      "hint": "Nämä toiminnot on väliaikaisesti estetty sinulta. Tilisi on edelleen käytettävissä.",
-      "empty": "Ei aktiivisia estoja — kaikki vapaana.",
-      "scope_space-post": "Julkaiseminen tilassa",
-      "scope_space-call": "Puhelut tilassa",
-      "scope_world-post": "Julkaiseminen Maailmassa",
-      "scope_message-send": "Suorat viestit",
-      "expiresAt": "Estetty {{date}} asti",
-      "reason": "Syy",
-      "banLabel": "Pysyvä esto — {{space}}",
-      "banSetAt": "Estetty {{date}} alkaen",
-      "banHint": "Sinut on suljettu pysyvästi pois tästä tilasta. Koko alustalla tilisi toimii normaalisti."
     },
     "kinds": {
       "person": "Henkilöt",

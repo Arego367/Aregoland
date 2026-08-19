@@ -13825,15 +13825,11 @@ const server = createServer(async (req, res) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, 'active')`,
         [id, String(space_id), String(device_id), eudiHash ?? null, String(reason ?? ''), String(set_by), now]
       );
-      // Push an den Betroffenen — UI kann die „Aktive Sperren"-Sektion
-      // live aktualisieren und laufende Aktionen zurückziehen.
-      const userSockets = onlineUsers.get(String(device_id));
-      if (userSockets) {
-        const msg = JSON.stringify({ type: 'space_ban_set', id, space_id: String(space_id), reason: String(reason ?? '') });
-        for (const ws of userSockets) {
-          if (ws.readyState === 1) ws.send(msg);
-        }
-      }
+      // 1197: KEIN Push an den Betroffenen mehr. Er versorgte die „Aktive
+      // Sperren"-Anzeige, und die ist weg: wer dauerhaft ausgesperrt ist, soll
+      // das Haus nicht mehr sehen, statt es gesperrt zu sehen. Ein Live-Hinweis
+      // im Moment des Bannens wäre das genaue Gegenteil davon. Der Bann selbst
+      // bleibt unverändert wirksam — er wird nur nicht mehr angesagt.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
@@ -14023,13 +14019,9 @@ const server = createServer(async (req, res) => {
         `UPDATE aregoland_space_bans SET status = 'revoked', revoked_at = ?, revoked_by = ? WHERE id = ?`,
         [now, String(revokedBy), id]
       );
-      const userSockets = onlineUsers.get(String(deviceId));
-      if (userSockets) {
-        const msg = JSON.stringify({ type: 'space_ban_revoked', id, space_id: String(spaceId) });
-        for (const ws of userSockets) {
-          if (ws.readyState === 1) ws.send(msg);
-        }
-      }
+      // 1197: Auch der Widerruf wird dem Betroffenen nicht angesagt — er hätte
+      // ihm rückwirkend verraten, dass es überhaupt einen Bann gab. Das Haus
+      // taucht bei ihm wieder auf, sobald er ihm erneut beitritt.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, id, status: 'revoked', revoked_at: now }));
     } catch (err) {
@@ -21773,11 +21765,26 @@ const server = createServer(async (req, res) => {
       }
       // Push-Tokens des Ziels + dessen gespiegelte Benachrichtigungs-Einstellungen
       // laden (459f).
-      const rows = db.exec(
-        `SELECT token, provider, notify_messages, notify_sounds, reveal
-           FROM push_tokens WHERE device_id = ?`,
-        [target_device_id]
-      );
+      //
+      // 1197: Hat das Ziel den Absender gesperrt, gibt es hier KEINE Tokens.
+      // Vorher hielt die Sperre den Inhalt raus und den Lärm nicht: die Nachricht
+      // verwarf das Empfangsgerät, aber der Weckruf kam durch und zeigte „Neue
+      // Nachricht" — wer jemanden sperrte, bekam von genau dieser Person weiter
+      // Meldungen.
+      //
+      // Der Riegel sitzt an der Token-Abfrage und nicht als eigener Zweig, damit
+      // der Absender KEINEN Unterschied messen kann: er bekommt Wort für Wort
+      // dieselbe Antwort (`no_tokens`) zur selben Zeit wie bei jemandem, der
+      // schlicht keine Weckrufe angemeldet hat — der häufigste Normalfall
+      // überhaupt. Ein eigener Zweig wäre schneller zurück und damit selbst die
+      // Auskunft „du bist gesperrt".
+      const rows = (!isTest && isContactBanned(target_device_id, device_id))
+        ? []
+        : db.exec(
+            `SELECT token, provider, notify_messages, notify_sounds, reveal
+               FROM push_tokens WHERE device_id = ?`,
+            [target_device_id]
+          );
       if (!rows.length || !rows[0].values.length) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         // `no_tokens` ist beim Test-Weckruf die wichtigste Antwort: dieses Gerät
@@ -22085,12 +22092,21 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Push-Tokens ALLER Geräte des Angerufenen laden (Multi-Device via EUDI-Link).
+      //
+      // 1197: Wie beim Weckruf — hat der Angerufene den Anrufer gesperrt, gibt es
+      // keine Tokens. Am Handy fängt die native Hülle den Anruf-Weckruf eines
+      // Gesperrten zwar schon ab (`native-call-gate.ts`), im Browser aber nicht:
+      // dort baut der Service Worker die Anruf-Meldung, und der kennt die
+      // Sperr-Liste nicht (kein localStorage). Antwort und Zeitverhalten bleiben
+      // die von `no_tokens` — der Anrufer misst keinen Unterschied.
       const targetIds = [...getLinkedDeviceIds(target_device_id)];
       const placeholders = targetIds.map(() => '?').join(',');
-      const rows = db.exec(
-        `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
-        targetIds
-      );
+      const rows = isContactBanned(target_device_id, device_id)
+        ? []
+        : db.exec(
+            `SELECT token, provider FROM push_tokens WHERE device_id IN (${placeholders})`,
+            targetIds
+          );
       timestamps.push(now);
       pushCallRateLimit.set(device_id, timestamps);
       if (!rows.length || !rows[0].values.length) {
@@ -22649,22 +22665,20 @@ wss.on('connection', (ws, req) => {
         // Aufgabe 1208: Permanent-Bann — gebannte ID (oder EUDI-Hash-Match)
         // darf gar nicht erst in den Call-Raum. (Haus-gebunden — für
         // Gruppen-Calls gibt es kein Haus; dort gated die Allowlist.)
+        // 1197: STILL abweisen. Der Satz „Du bist aus diesem Haus dauerhaft
+        // ausgesperrt" war genau die Auskunft, die es nicht mehr geben soll —
+        // wer dauerhaft ausgesperrt ist, sieht das Haus nicht mehr (P14).
         const callBan = isGroupCall ? null : findActiveSpaceBan(spaceId, session.device_id);
-        if (callBan) {
-          ws.send(JSON.stringify({
-            type: 'space_call_error',
-            error: 'space_banned',
-            space_id: spaceId,
-            message: 'Du bist aus diesem Haus dauerhaft ausgesperrt.',
-          }));
-          return;
-        }
+        if (callBan) return;
 
         // Aufgabe 1176: Soft-Block — Mitglied darf in diesem Raum keine Anrufe
         // beitreten. Konto/App selbst bleiben nutzbar, nur diese spezifische
         // Aktion (space-call in genau diesem Raum) ist gesperrt.
         const callBlock = isGroupCall ? null : findActiveSoftBlock(session.device_id, 'space-call', spaceId);
         if (callBlock) {
+          // 1197: Nur Kennung und Daten — den Satz baut die App. Vorher stand
+          // hier fest verdrahtetes Deutsch samt `de-DE`-Datum: in 26 Sprachen
+          // unübersetzbar, und der Server hätte über einen Menschen geredet.
           ws.send(JSON.stringify({
             type: 'space_call_error',
             error: 'soft_blocked',
@@ -22672,7 +22686,6 @@ wss.on('connection', (ws, req) => {
             scope_target: callBlock.scope_target,
             expires_at: callBlock.expires_at,
             reason: callBlock.reason,
-            message: 'Diese Aktion ist gesperrt bis ' + new Date(callBlock.expires_at).toLocaleString('de-DE'),
           }));
           return;
         }
@@ -22696,12 +22709,7 @@ wss.on('connection', (ws, req) => {
           // Allowlist besteht aus behauptbaren Geräte-Ids, ohne signierten
           // WS-auth wäre sie wertlos.
           if (!session.auth_owner) {
-            ws.send(JSON.stringify({
-              type: 'space_call_error',
-              error: 'ownership_required',
-              space_id: spaceId,
-              message: 'Beitritt erfordert einen Eigentums-Nachweis.',
-            }));
+            ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: spaceId }));
             return;
           }
           const existingGroupCall = spaceCalls.get(spaceId);
@@ -22710,12 +22718,11 @@ wss.on('connection', (ws, req) => {
             // eine mitgeschickte Liste späterer Joiner wird ignoriert (kein
             // nachträgliches Aufbohren des Teilnehmerkreises).
             if (!existingGroupCall.allowedDeviceIds || !existingGroupCall.allowedDeviceIds.has(session.device_id)) {
-              ws.send(JSON.stringify({
-                type: 'space_call_error',
-                error: 'not_a_member',
-                space_id: spaceId,
-                message: 'Nur eingeladene Mitglieder können diesem Anruf beitreten.',
-              }));
+              // 1197: `not_invited` statt `not_a_member` — der Gruppen-Anruf hat
+              // kein Haus und verrät darum auch keinen Rauswurf; er darf seinen
+              // Grund behalten. Der HAUS-Fall darunter heißt weiter
+              // `not_a_member` und schweigt.
+              ws.send(JSON.stringify({ type: 'space_call_error', error: 'not_invited', space_id: spaceId }));
               return;
             }
           } else {
@@ -22725,12 +22732,7 @@ wss.on('connection', (ws, req) => {
               ? rawAllowed.filter((x) => typeof x === 'string' && x.length > 0 && x.length <= 64).slice(0, 64)
               : [];
             if (allowed.length === 0) {
-              ws.send(JSON.stringify({
-                type: 'space_call_error',
-                error: 'allowlist_required',
-                space_id: spaceId,
-                message: 'Gruppen-Anruf braucht eine Teilnehmer-Liste.',
-              }));
+              ws.send(JSON.stringify({ type: 'space_call_error', error: 'allowlist_required', space_id: spaceId }));
               return;
             }
             if (!allowed.includes(session.device_id)) allowed.push(session.device_id);
@@ -22782,35 +22784,21 @@ wss.on('connection', (ws, req) => {
           if (callDenial) {
             // Wortlaut wie bei „nicht Mitglied": kein „du bist zu jung" — die
             // Oberfläche zeigt den Anruf gar nicht erst an (1057d).
-            ws.send(JSON.stringify({
-              type: 'space_call_error',
-              error: 'fsk_zu_niedrig',
-              space_id: spaceId,
-              message: 'Beitritt nicht möglich.',
-            }));
+            ws.send(JSON.stringify({ type: 'space_call_error', error: 'fsk_zu_niedrig', space_id: spaceId }));
             return;
           }
         }
 
         if (callReaders !== null) {
           if (!session.auth_owner) {
-            ws.send(JSON.stringify({
-              type: 'space_call_error',
-              error: 'ownership_required',
-              space_id: spaceId,
-              message: 'Beitritt erfordert einen Eigentums-Nachweis.',
-            }));
+            ws.send(JSON.stringify({ type: 'space_call_error', error: 'ownership_required', space_id: spaceId }));
             return;
           }
-          if (!callJoinerIsMember(callReaders, session.device_id)) {
-            ws.send(JSON.stringify({
-              type: 'space_call_error',
-              error: 'not_a_member',
-              space_id: spaceId,
-              message: 'Nur Mitglieder dieses Hauses können dem Anruf beitreten.',
-            }));
-            return;
-          }
+          // 1197: STILL abweisen. „Nur Mitglieder dieses Hauses können dem
+          // Anruf beitreten" verriet einem still Rausgeworfenen genau seinen
+          // Zustand. Wer draußen ist, sieht das Haus ohnehin nicht mehr — der
+          // Knopf, den dieser Satz erklärte, existiert bei ihm nicht.
+          if (!callJoinerIsMember(callReaders, session.device_id)) return;
         }
 
         // Aufgabe 529: Steht ein SFU-Knoten dieses Hauses online, trägt er den
@@ -22834,7 +22822,7 @@ wss.on('connection', (ws, req) => {
           const { calls_enabled: callsEnabled, max_call_participants: maxParticipants } =
             effectiveChildSwitches(session.device_id, undefined, authRows[0].values[0][0], authRows[0].values[0][1]);
           if (!callsEnabled) {
-            ws.send(JSON.stringify({ type: 'space_call_error', error: 'calls_disabled', message: 'Anrufe sind deaktiviert' }));
+            ws.send(JSON.stringify({ type: 'space_call_error', error: 'calls_disabled' }));
             return;
           }
           // 529: Der per-User-Cap (max_call_participants) ist ein Kinderschutz-
@@ -22852,12 +22840,7 @@ wss.on('connection', (ws, req) => {
         }
         const existingCall = spaceCalls.get(spaceId);
         if (existingCall && existingCall.participants.size >= effectiveCap) {
-          ws.send(JSON.stringify({
-            type: 'space_call_error',
-            error: 'call_full',
-            cap: effectiveCap,
-            message: 'Maximale Teilnehmerzahl erreicht',
-          }));
+          ws.send(JSON.stringify({ type: 'space_call_error', error: 'call_full', cap: effectiveCap }));
           return;
         }
 
@@ -22880,7 +22863,7 @@ wss.on('connection', (ws, req) => {
         const prevWs = call.participants.get(session.device_id);
         if (prevWs === ws) {
           // Exakt dieselbe WS joint doppelt — echter Doppel-Join, abweisen.
-          ws.send(JSON.stringify({ type: 'space_call_error', error: 'already_joined', message: 'Bereits im Call' }));
+          ws.send(JSON.stringify({ type: 'space_call_error', error: 'already_joined' }));
           return;
         }
         const isReregister = prevWs !== undefined;
@@ -23004,13 +22987,12 @@ wss.on('connection', (ws, req) => {
           ? roomId.slice('space-chat:'.length).split(':')[0]
           : roomId.slice('space-meta:'.length).split(':')[0];
         if (bannedSpaceId) {
+          // 1197: STILL abweisen. Vorher ging hier ein `space_ban_blocked` an
+          // den Betroffenen, aus dem die App eine Meldung baute — genau die
+          // Auskunft „du bist hier ausgesperrt", die es nicht mehr geben soll.
+          // Wer dauerhaft ausgesperrt ist, sieht das Haus nicht mehr (P14).
           const joinBan = findActiveSpaceBan(bannedSpaceId, joinSession.device_id);
-          if (joinBan) {
-            try {
-              ws.send(JSON.stringify({ type: 'space_ban_blocked', space_id: joinBan.space_id, set_at: joinBan.set_at }));
-            } catch {}
-            return;
-          }
+          if (joinBan) return;
         }
       }
 
@@ -24282,17 +24264,10 @@ wss.on('connection', (ws, req) => {
         blockSpaceId = relayRoom.slice('space-call:'.length).split(':')[0];
       }
       if (blockSpaceId) {
+        // 1197: STILL verwerfen — siehe Beitritts-Gate oben. Der Bann wirkt
+        // unverändert, er wird dem Betroffenen nur nicht mehr angesagt.
         const ban = findActiveSpaceBan(blockSpaceId, senderSession.device_id);
-        if (ban) {
-          try {
-            ws.send(JSON.stringify({
-              type: 'space_ban_blocked',
-              space_id: ban.space_id,
-              set_at: ban.set_at,
-            }));
-          } catch {}
-          return;
-        }
+        if (ban) return;
       }
       if (blockScope && blockSpaceId) {
         const block = findActiveSoftBlock(senderSession.device_id, blockScope, blockSpaceId);

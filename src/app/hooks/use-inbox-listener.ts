@@ -51,6 +51,14 @@ import { isSpaceWakePrefMessage, applyIncomingWakePref, type SpaceWakePrefMessag
 // 1097: Haus-Tod — der Merker (Sperre) und der Transport (annehmen/antworten).
 import { isSpaceDead } from "@/app/lib/space-death";
 import { isSpaceDeathMessage, applyIncomingSpaceDeath, answerWithSpaceDeath, type SpaceDeathMessage } from "@/app/lib/space-death-sync";
+import {
+  isSpaceRemovalMessage,
+  applyIncomingSpaceRemoval,
+  answerWithSpaceRemoval,
+  currentSpaceRemoval,
+  type SpaceRemovalMessage,
+} from "@/app/lib/space-removal-sync";
+import { allowSpaceAgain } from "@/app/lib/space-purge";
 import { noteGuardianPresence } from "@/app/lib/guardian-relay-outbox";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -1154,22 +1162,12 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
-        // 1208 (Audit 6.71): Permanent-Bann gesetzt/widerrufen. Server schickt
-        // den Event an den Betroffenen. ActiveBlocksSheet (Menschen, Drei-
-        // Punkte-Menü) hört auf das CustomEvent und lädt seine „Aktive
-        // Sperren“-Liste live nach.
-        if (msg.type === 'space_ban_set' && msg.space_id) {
-          window.dispatchEvent(new CustomEvent('aregoland-space-ban-changed', {
-            detail: { id: msg.id ?? null, space_id: msg.space_id, action: 'set' },
-          }));
-          return;
-        }
-        if (msg.type === 'space_ban_revoked' && msg.space_id) {
-          window.dispatchEvent(new CustomEvent('aregoland-space-ban-changed', {
-            detail: { id: msg.id ?? null, space_id: msg.space_id, action: 'revoked' },
-          }));
-          return;
-        }
+        // 1197: Der Live-Hinweis „du wurdest gesperrt/entsperrt" ist weg. Er
+        // versorgte allein den Bildschirm „Aktive Sperren", und der ist genau
+        // die Anzeige, die es nicht mehr geben soll: wer dauerhaft ausgesperrt
+        // ist, sieht das Haus gar nicht mehr, statt es gesperrt zu sehen (P14 —
+        // darf der Grund nicht heraus, ist die Sache nicht da). Der Server
+        // schickt die beiden Nachrichten seit 1197 nicht mehr.
 
         // Verwalter: Kind hat eigene Felder bearbeitet (Nickname, Social Media ab FSK 16)
         if (msg.type === 'child_profile_self_edit' && msg.child_id && msg.profile) {
@@ -1453,6 +1451,11 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Beitritts-Antwort frisch aufs Gerät zurück.
           if (isSpaceDead(msg.space_id)) { removePendingRequest(msg.space_id); return; }
           if (msg.action === 'approve') {
+            // Card 6.99: Ein Rauswurf ist kein Tod — wer wieder aufgenommen wird,
+            // kommt wieder herein. Der Wiederanlege-Schutz, den das Räumen nach
+            // dem Rauswurf gesetzt hat, muss darum hier fallen: sonst bliebe das
+            // Haus für ihn für immer unsichtbar, obwohl er drin ist.
+            allowSpaceAgain(msg.space_id);
             try {
               const SPACES_KEY = 'aregoland_spaces';
               const existing: unknown[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
@@ -1528,6 +1531,15 @@ export function useInboxListener(args: InboxListenerArgs) {
           // `space_sync_enc`-Trichter, er braucht seine eigene Sperre.)
           if (isSpaceDead(msg.space_id)) {
             answerWithSpaceDeath(msg.requester_id, msg.space_id);
+            return;
+          }
+          // Card 6.99: Ebenso bekommt ein Rausgeworfener nichts mehr — sondern
+          // seine unterschriebene Rauswurf-Mitteilung, sofern wir sie halten. Er
+          // kommt gerade zurück und weiß es noch nicht; danach räumt sein Gerät
+          // das Haus selbst. Ohne Nachweis fällt der Zweig durch und die
+          // Mitgliedschafts-Prüfung weiter unten entscheidet wie bisher.
+          if (currentSpaceRemoval(msg.space_id, msg.requester_id)) {
+            answerWithSpaceRemoval(msg.requester_id, msg.space_id);
             return;
           }
           try {
@@ -1713,7 +1725,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceDownloadGrantSyncMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceDownloadGrantSyncMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage | SpaceRemovalMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 1097: Die Todesnachricht ZUERST — sie ist das Einzige, was ein
             // totes Haus noch erreichen darf, und sie muss auch bei einem
@@ -1736,8 +1748,30 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Tod ihn auch Wochen später noch erreicht. Sie geht nur auf
             // Nicht-Todes-Pakete und ist gebremst — eine Schleife kann daraus
             // nicht werden (Begründung am Modul-Kopf von `space-death-sync.ts`).
+            // Card 6.99: Die Rauswurf-Mitteilung gleich hinter der Todesnachricht
+            // — auch sie muss ankommen, bevor irgendein Merge läuft. Betrifft sie
+            // MICH und geht die Unterschrift gegen den lokal bekannten Gründer
+            // auf, räumt dieses Gerät das Haus als eigene Folgerung (kein
+            // Fern-Löschbefehl, Aras 1131q). Betrifft sie jemand anderen, wandert
+            // sie ins Nachweis-Buch, damit wir IHM später antworten können.
+            if (isSpaceRemovalMessage(payload)) {
+              applyIncomingSpaceRemoval(payload, encSpaceId, myId).then((outcome) => {
+                if (outcome === "purged") notifySpacesChanged();
+              }).catch(() => {});
+              return;
+            }
             if (isSpaceDead(encSpaceId)) {
               if (encSender) answerWithSpaceDeath(encSender, encSpaceId);
+              return;
+            }
+            // Card 6.99: Ein Paket von jemandem, den wir als hinausgeworfen
+            // BELEGEN können, wird nicht verarbeitet — er bekommt stattdessen den
+            // Nachweis. Genau wie beim toten Haus ist das der Weg, auf dem ein
+            // lange offline gewesener Betroffener es noch erfährt. Ohne Nachweis
+            // im Buch ändert sich nichts (der bloße Grabstein ist unbeglaubigt
+            // und taugt nicht als Grund, jemanden abzuweisen).
+            if (encSender && currentSpaceRemoval(encSpaceId, encSender)) {
+              answerWithSpaceRemoval(encSender, encSpaceId);
               return;
             }
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-

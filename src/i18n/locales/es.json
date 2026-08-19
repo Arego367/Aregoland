@@ -3622,7 +3622,6 @@
     "softBlockStageLabel": "Nivel {{stage}} propuesto",
     "softBlockStage2Hint": "Este miembro ya ha recibido {{count}} bloqueo(s) suave(s) el último mes — se recomienda el nivel 2 (7 días).",
     "softBlockStage3Hint": "Reincidente: {{count}} bloqueos suaves en los últimos 90 días — se recomienda el nivel 3 (30 días). La escalada a la central de Aregoland llega en un paso posterior.",
-    "softBlockBlockedToast": "Esta acción está bloqueada hasta {{date}}.",
     "permanentBanSet": "Veto permanente",
     "permanentBanStatusLabel": "Veto permanente puesto",
     "permanentBanStatusBody": "Este miembro está excluido de este espacio de forma permanente.",
@@ -3640,7 +3639,6 @@
     "permanentBanReasonLabel": "Justificación (interna, opcional)",
     "permanentBanReasonPlaceholder": "Nota breve — solo se muestra a quien lo pone y a los comoderadores.",
     "permanentBanConfirm": "Excluir de forma permanente",
-    "permanentBanBlockedToast": "Estás excluido de este espacio de forma permanente.",
     "role_founder": "Fundador",
     "role_admin": "Admin",
     "role_moderator": "Moderador",
@@ -4404,22 +4402,7 @@
     "menu": {
       "title": "Menú",
       "newTab": "Nueva pestaña",
-      "blocks": "Bloqueos activos",
       "editTab": "Editar la pestaña «{{name}}»"
-    },
-    "blocks": {
-      "title": "Bloqueos activos",
-      "hint": "Estas acciones están bloqueadas temporalmente para ti. Tu cuenta sigue siendo utilizable.",
-      "empty": "No hay bloqueos activos — todo libre.",
-      "scope_space-post": "Publicar en un espacio",
-      "scope_space-call": "Llamadas en un espacio",
-      "scope_world-post": "Publicar en el Mundo",
-      "scope_message-send": "Mensajes directos",
-      "expiresAt": "Bloqueado hasta {{date}}",
-      "reason": "Motivo",
-      "banLabel": "Bloqueo permanente — {{space}}",
-      "banSetAt": "Bloqueado desde {{date}}",
-      "banHint": "Estás excluido de este espacio de forma permanente. En el resto de la plataforma tu cuenta sigue siendo utilizable con normalidad."
     },
     "kinds": {
       "person": "Personas",

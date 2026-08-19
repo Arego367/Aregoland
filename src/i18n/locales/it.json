@@ -3622,7 +3622,6 @@
     "softBlockStageLabel": "Livello {{stage}} suggerito",
     "softBlockStage2Hint": "Questo membro ha già ricevuto {{count}} blocco/i temporaneo/i nell'ultimo mese — consigliato il livello 2 (7 giorni).",
     "softBlockStage3Hint": "Ripetutamente problematico: {{count}} blocchi temporanei negli ultimi 90 giorni — consigliato il livello 3 (30 giorni). L'escalation alla centrale di Aregoland arriverà in un passaggio successivo.",
-    "softBlockBlockedToast": "Questa azione è bloccata fino al {{date}}.",
     "permanentBanSet": "Bando permanente",
     "permanentBanStatusLabel": "Bando permanente impostato",
     "permanentBanStatusBody": "Questo membro è escluso in modo permanente da questo spazio.",
@@ -3640,7 +3639,6 @@
     "permanentBanReasonLabel": "Motivazione (interna, facoltativa)",
     "permanentBanReasonPlaceholder": "Breve nota — mostrata solo a chi lo imposta e ai co-moderatori.",
     "permanentBanConfirm": "Escludi in modo permanente",
-    "permanentBanBlockedToast": "Sei escluso in modo permanente da questo spazio.",
     "role_founder": "Fondatore",
     "role_admin": "Admin",
     "role_moderator": "Moderatore",
@@ -4404,22 +4402,7 @@
     "menu": {
       "title": "Menu",
       "newTab": "Nuova scheda",
-      "blocks": "Blocchi attivi",
       "editTab": "Modifica la scheda «{{name}}»"
-    },
-    "blocks": {
-      "title": "Blocchi attivi",
-      "hint": "Queste azioni sono temporaneamente bloccate per te. Il tuo account resta utilizzabile.",
-      "empty": "Nessun blocco attivo — tutto libero.",
-      "scope_space-post": "Pubblicare in uno spazio",
-      "scope_space-call": "Chiamate in uno spazio",
-      "scope_world-post": "Pubblicare nel Mondo",
-      "scope_message-send": "Messaggi diretti",
-      "expiresAt": "Bloccato fino al {{date}}",
-      "reason": "Motivo",
-      "banLabel": "Blocco permanente — {{space}}",
-      "banSetAt": "Bloccato dal {{date}}",
-      "banHint": "Sei escluso in modo permanente da questo spazio. Sull'intera piattaforma il tuo account resta utilizzabile normalmente."
     },
     "kinds": {
       "person": "Persone",

@@ -3607,7 +3607,6 @@
     "softBlockStageLabel": "Predložena razina {{stage}}",
     "softBlockStage2Hint": "Ovaj član je u posljednjem mjesecu već dobio {{count}} privremenih blokada — preporučena razina 2 (7 dana).",
     "softBlockStage3Hint": "Ponovljeno upadljivo: {{count}} privremenih blokada u posljednjih 90 dana — preporučena razina 3 (30 dana). Eskalacija prema Aregoland središnjici dolazi u kasnijem koraku.",
-    "softBlockBlockedToast": "Ova radnja je blokirana do {{date}}.",
     "permanentBanSet": "Trajno isključenje",
     "permanentBanStatusLabel": "Trajno isključenje postavljeno",
     "permanentBanStatusBody": "Ovaj je član trajno isključen iz ove kuće.",
@@ -3625,7 +3624,6 @@
     "permanentBanReasonLabel": "Obrazloženje (interno, neobavezno)",
     "permanentBanReasonPlaceholder": "Kratka bilješka — prikazuje se samo osobi koja postavlja i su-moderatorima.",
     "permanentBanConfirm": "Trajno isključi",
-    "permanentBanBlockedToast": "Trajno si isključen/a iz ove kuće.",
     "role_founder": "Osnivač",
     "role_admin": "Admin",
     "role_moderator": "Moderator",
@@ -4388,22 +4386,7 @@
     "menu": {
       "title": "Izbornik",
       "newTab": "Nova kartica",
-      "blocks": "Aktivne blokade",
       "editTab": "Uredi karticu «{{name}}»"
-    },
-    "blocks": {
-      "title": "Aktivne blokade",
-      "hint": "Ove radnje su za tebe privremeno blokirane. Tvoj račun ostaje i dalje upotrebljiv.",
-      "empty": "Nema aktivnih blokada — sve je slobodno.",
-      "scope_space-post": "Objavljivanje u kući",
-      "scope_space-call": "Pozivi u kući",
-      "scope_world-post": "Objavljivanje u Svijetu",
-      "scope_message-send": "Izravne poruke",
-      "expiresAt": "Blokirano do {{date}}",
-      "reason": "Razlog",
-      "banLabel": "Trajna blokada — {{space}}",
-      "banSetAt": "Blokirano od {{date}}",
-      "banHint": "Trajno si isključen/a iz ove kuće. Na cijeloj platformi tvoj račun ostaje normalno upotrebljiv."
     },
     "kinds": {
       "person": "Osobe",

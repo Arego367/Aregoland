@@ -3607,7 +3607,6 @@
     "softBlockStageLabel": "Proponowany poziom {{stage}}",
     "softBlockStage2Hint": "Ten członek otrzymał już {{count}} tymczasowych blokad w ostatnim miesiącu — zalecany poziom 2 (7 dni).",
     "softBlockStage3Hint": "Powtarzające się naruszenia: {{count}} tymczasowych blokad w ostatnich 90 dniach — zalecany poziom 3 (30 dni). Eskalacja do centrali Aregoland nastąpi w kolejnym kroku.",
-    "softBlockBlockedToast": "Ta czynność jest zablokowana do {{date}}.",
     "permanentBanSet": "Trwałe wykluczenie",
     "permanentBanStatusLabel": "Trwałe wykluczenie ustawione",
     "permanentBanStatusBody": "Ten członek jest trwale wykluczony z tego domu.",
@@ -3625,7 +3624,6 @@
     "permanentBanReasonLabel": "Uzasadnienie (wewnętrzne, opcjonalne)",
     "permanentBanReasonPlaceholder": "Krótka notatka — widoczna tylko dla ustawiającego i współmoderatorów.",
     "permanentBanConfirm": "Wyklucz trwale",
-    "permanentBanBlockedToast": "Twoje konto jest trwale wykluczone z tego domu.",
     "role_founder": "Założyciel",
     "role_admin": "Admin",
     "role_moderator": "Moderator",
@@ -4388,22 +4386,7 @@
     "menu": {
       "title": "Menu",
       "newTab": "Nowa karta",
-      "blocks": "Aktywne blokady",
       "editTab": "Edytuj kartę «{{name}}»"
-    },
-    "blocks": {
-      "title": "Aktywne blokady",
-      "hint": "Te działania są dla Ciebie tymczasowo zablokowane. Twoje konto pozostaje w pełni użyteczne.",
-      "empty": "Brak aktywnych blokad — wszystko odblokowane.",
-      "scope_space-post": "Publikowanie w domu",
-      "scope_space-call": "Połączenia w domu",
-      "scope_world-post": "Publikowanie w Świecie",
-      "scope_message-send": "Wiadomości bezpośrednie",
-      "expiresAt": "Zablokowane do {{date}}",
-      "reason": "Powód",
-      "banLabel": "Trwałe wykluczenie — {{space}}",
-      "banSetAt": "Zablokowane od {{date}}",
-      "banHint": "Zostałeś trwale wykluczony z tego domu. W całej platformie Twoje konto pozostaje normalnie użyteczne."
     },
     "kinds": {
       "person": "Osoby",

@@ -3607,7 +3607,6 @@
     "softBlockStageLabel": "Navrhnutá úroveň {{stage}}",
     "softBlockStage2Hint": "Tento člen dostal za posledný mesiac už {{count}}× dočasné zablokovanie — odporúčaná úroveň 2 (7 dní).",
     "softBlockStage3Hint": "Opakovane nápadný: {{count}} dočasných zablokovaní za posledných 90 dní — odporúčaná úroveň 3 (30 dní). Eskalácia na centrálu Aregoland príde v neskoršom kroku.",
-    "softBlockBlockedToast": "Táto akcia je zablokovaná do {{date}}.",
     "permanentBanSet": "Trvalé vylúčenie",
     "permanentBanStatusLabel": "Trvalé vylúčenie nastavené",
     "permanentBanStatusBody": "Tento člen je trvalo vylúčený z tohto domu.",
@@ -3625,7 +3624,6 @@
     "permanentBanReasonLabel": "Zdôvodnenie (interné, voliteľné)",
     "permanentBanReasonPlaceholder": "Krátka poznámka — zobrazí sa iba tomu, kto ju nastavil, a spolu-moderátorom.",
     "permanentBanConfirm": "Trvalo vylúčiť",
-    "permanentBanBlockedToast": "Tvoj prístup do tohto domu je trvalo zablokovaný.",
     "role_founder": "Zakladateľ",
     "role_admin": "Admin",
     "role_moderator": "Moderátor",
@@ -4388,22 +4386,7 @@
     "menu": {
       "title": "Menu",
       "newTab": "Nová karta",
-      "blocks": "Aktívne obmedzenia",
       "editTab": "Upraviť kartu «{{name}}»"
-    },
-    "blocks": {
-      "title": "Aktívne obmedzenia",
-      "hint": "Tieto akcie máš dočasne zablokované. Tvoj účet zostáva aj tak plne použiteľný.",
-      "empty": "Žiadne aktívne obmedzenia — všetko voľné.",
-      "scope_space-post": "Pridávanie príspevkov v dome",
-      "scope_space-call": "Volanie v dome",
-      "scope_world-post": "Pridávanie príspevkov vo Svete",
-      "scope_message-send": "Priame správy",
-      "expiresAt": "Zablokované do {{date}}",
-      "reason": "Dôvod",
-      "banLabel": "Trvalé vylúčenie — {{space}}",
-      "banSetAt": "Vylúčenie platí od {{date}}",
-      "banHint": "Tento dom je pre teba trvalo uzavretý. V rámci celej platformy zostáva tvoj účet bežne použiteľný."
     },
     "kinds": {
       "person": "Ľudia",

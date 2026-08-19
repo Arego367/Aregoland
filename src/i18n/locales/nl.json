@@ -3607,7 +3607,6 @@
     "softBlockStageLabel": "Niveau {{stage}} voorgesteld",
     "softBlockStage2Hint": "Dit lid heeft de afgelopen maand al {{count}} tijdelijke blokkade(s) gekregen — niveau 2 (7 dagen) aanbevolen.",
     "softBlockStage3Hint": "Herhaaldelijk opvallend: {{count}} tijdelijke blokkades in de afgelopen 90 dagen — niveau 3 (30 dagen) aanbevolen. Escalatie naar de Aregoland-centrale volgt in een latere stap.",
-    "softBlockBlockedToast": "Deze actie is geblokkeerd tot {{date}}.",
     "permanentBanSet": "Permanente ban",
     "permanentBanStatusLabel": "Permanente ban ingesteld",
     "permanentBanStatusBody": "Dit lid is permanent uit dit huis verbannen.",
@@ -3625,7 +3624,6 @@
     "permanentBanReasonLabel": "Reden (intern, optioneel)",
     "permanentBanReasonPlaceholder": "Korte notitie — wordt alleen getoond aan degene die instelt en aan co-mods.",
     "permanentBanConfirm": "Permanent verbannen",
-    "permanentBanBlockedToast": "Je bent permanent uit dit huis verbannen.",
     "role_founder": "Oprichter",
     "role_admin": "Admin",
     "role_moderator": "Moderator",
@@ -4388,22 +4386,7 @@
     "menu": {
       "title": "Menu",
       "newTab": "Nieuw tabblad",
-      "blocks": "Actieve blokkades",
       "editTab": "Tabblad «{{name}}» bewerken"
-    },
-    "blocks": {
-      "title": "Actieve blokkades",
-      "hint": "Deze acties zijn voor jou tijdelijk geblokkeerd. Je account blijft verder bruikbaar.",
-      "empty": "Geen actieve blokkades — alles vrij.",
-      "scope_space-post": "Posten in een huis",
-      "scope_space-call": "Bellen in een huis",
-      "scope_world-post": "Posten in de wereld",
-      "scope_message-send": "Directe berichten",
-      "expiresAt": "Geblokkeerd tot {{date}}",
-      "reason": "Reden",
-      "banLabel": "Permanente ban — {{space}}",
-      "banSetAt": "Verbannen sinds {{date}}",
-      "banHint": "Je bent permanent verbannen uit dit huis. Platformbreed blijft je account gewoon bruikbaar."
     },
     "kinds": {
       "person": "Personen",

@@ -3607,7 +3607,6 @@
     "softBlockStageLabel": "Nivå {{stage}} föreslagen",
     "softBlockStage2Hint": "Den här medlemmen har redan fått {{count}} tillfällig(a) blockering(ar) den senaste månaden — nivå 2 (7 dagar) rekommenderas.",
     "softBlockStage3Hint": "Upprepat uppmärksammad: {{count}} tillfälliga blockeringar de senaste 90 dagarna — nivå 3 (30 dagar) rekommenderas. Eskalering till Aregoland-centralen kommer i ett senare steg.",
-    "softBlockBlockedToast": "Den här åtgärden är spärrad till {{date}}.",
     "permanentBanSet": "Permanent avstängning",
     "permanentBanStatusLabel": "Permanent avstängning satt",
     "permanentBanStatusBody": "Den här medlemmen är permanent avstängd från det här huset.",
@@ -3625,7 +3624,6 @@
     "permanentBanReasonLabel": "Motivering (intern, valfritt)",
     "permanentBanReasonPlaceholder": "Kort anteckning — visas endast för den som satte avstängningen och co-moderatorer.",
     "permanentBanConfirm": "Stäng av permanent",
-    "permanentBanBlockedToast": "Du är permanent avstängd från det här huset.",
     "role_founder": "Grundare",
     "role_admin": "Admin",
     "role_moderator": "Moderator",
@@ -4388,22 +4386,7 @@
     "menu": {
       "title": "Meny",
       "newTab": "Ny flik",
-      "blocks": "Aktiva blockeringar",
       "editTab": "Redigera fliken «{{name}}»"
-    },
-    "blocks": {
-      "title": "Aktiva blockeringar",
-      "hint": "De här åtgärderna är tillfälligt blockerade för dig. Ditt konto går fortfarande att använda.",
-      "empty": "Inga aktiva blockeringar — allt är fritt.",
-      "scope_space-post": "Skriva inlägg i ett hus",
-      "scope_space-call": "Samtal i ett hus",
-      "scope_world-post": "Skriva inlägg i Världen",
-      "scope_message-send": "Direktmeddelanden",
-      "expiresAt": "Blockerad till {{date}}",
-      "reason": "Anledning",
-      "banLabel": "Permanent avstängning — {{space}}",
-      "banSetAt": "Avstängd sedan {{date}}",
-      "banHint": "Du är permanent avstängd från det här huset. På plattformen i övrigt går ditt konto att använda som vanligt."
     },
     "kinds": {
       "person": "Personer",

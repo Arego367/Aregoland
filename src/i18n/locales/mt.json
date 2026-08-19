@@ -3622,7 +3622,6 @@
     "softBlockStageLabel": "Livell {{stage}} issuġġerit",
     "softBlockStage2Hint": "Dan il-membru diġà rċieva {{count}} imblukkar temporanju fl-aħħar xahar — livell 2 (7 ijiem) irrakkomandat.",
     "softBlockStage3Hint": "Problemi ripetuti: {{count}} imblukkar temporanju fl-aħħar 90 jum — livell 3 (30 jum) irrakkomandat. L-eskalazzjoni lejn iċ-ċentru ta’ Aregoland tasal f’pass aktar tard.",
-    "softBlockBlockedToast": "Din l-azzjoni hija mblukkata sa {{date}}.",
     "permanentBanSet": "Projbizzjoni permanenti",
     "permanentBanStatusLabel": "Projbizzjoni permanenti ssettjata",
     "permanentBanStatusBody": "Dan il-membru ġie eskluż għal dejjem minn dan l-ispazju.",
@@ -3640,7 +3639,6 @@
     "permanentBanReasonLabel": "Raġuni (interna, mhux obbligatorja)",
     "permanentBanReasonPlaceholder": "Nota qasira — tidher biss lilek u lill-ko-moderaturi.",
     "permanentBanConfirm": "Eskludi għal dejjem",
-    "permanentBanBlockedToast": "Int eskluż għal dejjem minn dan l-ispazju.",
     "role_founder": "Fundatur",
     "role_admin": "Admin",
     "role_moderator": "Moderatur",
@@ -4404,22 +4402,7 @@
     "menu": {
       "title": "Menu",
       "newTab": "Tab ġdid",
-      "blocks": "Imblukkar attiv",
       "editTab": "Editja t-tab “{{name}}”"
-    },
-    "blocks": {
-      "title": "Imblukkar attiv",
-      "hint": "Dawn l-azzjonijiet huma mblukkati għalik temporanjament. Il-kont tiegħek jibqa’ jintuża bħas-soltu.",
-      "empty": "L-ebda imblukkar attiv — kollox liberu.",
-      "scope_space-post": "Pubblikazzjoni fi spazju",
-      "scope_space-call": "Sejħiet fi spazju",
-      "scope_world-post": "Pubblikazzjoni fid-Dinja",
-      "scope_message-send": "Messaġġi diretti",
-      "expiresAt": "Imblukkat sa {{date}}",
-      "reason": "Raġuni",
-      "banLabel": "Projbizzjoni permanenti — {{space}}",
-      "banSetAt": "Ipprojbit sa minn {{date}}",
-      "banHint": "Int eskluż għal dejjem minn dan l-ispazju. Fuq il-pjattaforma kollha l-kont tiegħek jibqa’ jintuża bħas-soltu."
     },
     "kinds": {
       "person": "Persuni",
