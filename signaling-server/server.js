@@ -16830,7 +16830,7 @@ const server = createServer(async (req, res) => {
       // geglaubt. Die Haus-ID bleibt daneben stehen: sie ist der Schlüssel, mit
       // dem der Antrag bearbeitet wird.
       const spaceAlId = readSpaceAlId(space_id);
-      const issueTitle = `URL-Antrag: ${slug} für Raum ${space_id}`;
+      const issueTitle = `URL-Antrag: ${slug} für Haus ${space_id}`;
       const issueBody = [
         `## URL-Antrag`,
         ``,
@@ -16838,7 +16838,7 @@ const server = createServer(async (req, res) => {
         `|------|------|`,
         `| **Slug-Wunsch** | \`${slug}\` |`,
         `| **Ziel-URL** | https://aregoland.eu/${slug} |`,
-        `| **Raum-ID** | \`${space_id}\` |`,
+        `| **Haus-ID** | \`${space_id}\` |`,
         `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${spaceAlId}\`` : '—'} |`,
         `| **Antrag-ID** | \`${requestId}\` |`,
         ``,

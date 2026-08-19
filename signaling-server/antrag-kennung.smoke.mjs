@@ -260,7 +260,7 @@ try {
   check(!urlText.includes(GRUENDER), '1 URL-Antrag: Geräte-ID des Gründers steht nirgends');
   check(urlText.includes(`| **AL-H-ID des Hauses** | \`${HAUS_ALHID}\` |`),
     '2 URL-Antrag: AL-H-ID des Hauses steht sichtbar drin');
-  check(urlText.includes(`| **Raum-ID** | \`${HAUS}\` |`),
+  check(urlText.includes(`| **Haus-ID** | \`${HAUS}\` |`),
     '3 URL-Antrag: Haus-ID bleibt sichtbar');
   // Der Footer-Marker gehört NICHT hierher: dieses Repo ist anonym lesbar, ein
   // AL-ID-Marker wäre dort dieselbe Veröffentlichung wie die Geräte-ID vorher.
