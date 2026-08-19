@@ -330,6 +330,39 @@ seedToken(205, 5, null, null);
 // Alt-Zeile ganz ohne Stempel, vor 40 Tagen angelegt → weg.
 seedToken(206, 40, null, null);
 
+// — Beitritts-Anfragen und die Antworten darauf (1220) —
+// Vor 1220 starb die Zeile mit der Entscheidung des Gründers und brauchte
+// deshalb nie eine eigene Frist. Jetzt bleibt die ANTWORT darin liegen, bis der
+// Antragsteller sie abholt und quittiert — wer nie wiederkommt, ließe sie sonst
+// für immer liegen (R6). Gezählt wird COALESCE(beantwortet_am, erstellt_am),
+// die Frist deckt also BEIDE Zustände: auch die nie beantwortete Anfrage, die
+// vor 1220 als einzige Zeile der Tabelle unbefristet stehenblieb.
+const seedJoinRequest = (userId, spaceId, createdDaysAgo, answeredDaysAgo = null) => {
+  db.run(
+    `INSERT INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, response_action, beantwortet_am)
+     VALUES (?, '', ?, 'AL-GR', ?, ?, ?, ?)`,
+    [
+      userId, spaceId,
+      answeredDaysAgo === null ? 'pending' : 'answered',
+      ago(createdDaysAgo),
+      answeredDaysAgo === null ? null : 'approve',
+      answeredDaysAgo === null ? null : ago(answeredDaysAgo),
+    ]
+  );
+};
+// Offen, vor 5 Tagen gestellt → bleibt (der Gründer darf sich Zeit lassen).
+seedJoinRequest('JR-OFFEN-JUNG', 'haus-1', 5);
+// Offen, aber seit 40 Tagen unbeantwortet → weg (der Rest, den R6 vorher offen ließ).
+seedJoinRequest('JR-OFFEN-ALT', 'haus-2', 40);
+// Vor 3 Tagen beantwortet, noch nicht abgeholt → bleibt (er soll sie noch bekommen).
+seedJoinRequest('JR-WARTET', 'haus-3', 50, 3);
+// Vor 40 Tagen beantwortet und nie abgeholt → weg.
+seedJoinRequest('JR-VERFALLEN', 'haus-4', 50, 40);
+// Uralt gestellt, aber GESTERN beantwortet → bleibt: gezählt wird ab der
+// Antwort, nicht ab der Anfrage. Ohne COALESCE-Reihenfolge fiele genau diese
+// frische Zusage weg, und zwar die eines Menschen, der lange gewartet hat.
+seedJoinRequest('JR-SPAET-BEANTWORTET', 'haus-5', 300, 1);
+
 // — Erben-Übergabe-Zeilen (1183) —
 // Die einzige Frist im Lauf, die nicht an einem Zeitstempel hängt: aufgelöst =
 // zweckfrei = weg. Beide Richtungen, sonst fiele ein Lauf nicht auf, der stumpf
@@ -411,6 +444,12 @@ expect(!alive('support_reply_tokens', 'issue_number', 203), 'Support-Schlüssel,
 expect(!alive('support_reply_tokens', 'issue_number', 204), 'Support-Schlüssel, 40 Tage unbenutzt: weg');
 expect(alive('support_reply_tokens', 'issue_number', 205), 'Support-Schlüssel, Alt-Zeile 5 Tage alt: bleibt');
 expect(!alive('support_reply_tokens', 'issue_number', 206), 'Support-Schlüssel, Alt-Zeile 40 Tage alt: weg');
+
+expect(alive('join_requests', 'user_id', 'JR-OFFEN-JUNG'), 'Beitritts-Anfrage, 5 Tage offen: bleibt');
+expect(!alive('join_requests', 'user_id', 'JR-OFFEN-ALT'), 'Beitritts-Anfrage, 40 Tage unbeantwortet: weg');
+expect(alive('join_requests', 'user_id', 'JR-WARTET'), 'Antwort wartet seit 3 Tagen auf Abholung: bleibt');
+expect(!alive('join_requests', 'user_id', 'JR-VERFALLEN'), 'Antwort seit 40 Tagen nie abgeholt: weg');
+expect(alive('join_requests', 'user_id', 'JR-SPAET-BEANTWORTET'), 'alt gestellt, gestern beantwortet: bleibt (ab der Antwort gezählt)');
 
 expect(alive('space_founder_deleted', 'space_id', 'UEBERGABE-LAEUFT'), 'Übergabe läuft: bleibt');
 expect(

@@ -1020,26 +1020,41 @@ export function removePendingRequest(spaceId: string) {
 }
 
 /**
+ * 1220 — Eine Antwort des Gründers, die beim Haus auf uns gewartet hat.
+ *
+ * Genau die Felder, die der Server tragen darf: die Entscheidung, wer sie
+ * getroffen hat, und der für UNS verschlüsselte Blob. Haus-Name, Beschreibung
+ * und Gründer-Name stehen nur in `sealed` — im Klartext hat der Server sie nie
+ * gesehen (**S1**, 366u).
+ */
+export interface WaitingJoinResponse {
+  space_id: string;
+  action: 'approve' | 'reject';
+  gruender_id: string;
+  sealed?: string;
+}
+
+/**
  * 1220 — Den eigenen Anfrage-Stand beim Server nachlesen.
  *
- * Eine Zusage des Gründers wird genau einmal zugestellt und seit 379a nirgends
- * gepuffert; die Anfrage-Zeile ist beim Antworten schon weg. War dieses Gerät
- * in dem Moment offline, kommt die Antwort NIE — die Marke unten bliebe für
- * immer liegen und die Kachel stünde dauerhaft auf „Angefragt".
+ * Zwei Dinge in einer Frage: welche eigenen Anfragen noch OFFEN sind, und welche
+ * ANTWORTEN beim Haus auf dieses Gerät warten. Die Antwort wird nicht mehr genau
+ * einmal zugestellt (das war der Fehler, den 1220 zumacht) — sie bleibt liegen,
+ * bis sie abgeholt und quittiert ist.
  *
- * Der Server gibt hier nur die Haus-Kennungen der eigenen, noch offenen
- * Anfragen heraus (Eigentümer-Nachweis wie überall, 185e/374).
+ * Eigentümer-Nachweis wie überall (185e/374): ohne ihn läse jeder, der eine
+ * Kennung kennt, mit, in welche Häuser dieser Mensch gerade will.
  *
  * Rückgabe `null` heißt „nicht erfahren" (kein Netz, Nachweis abgelehnt, Antwort
- * unbrauchbar) — NICHT „nicht mehr offen". Der Unterschied ist der ganze Punkt:
- * eine abgerissene Verbindung darf keine wartende Anfrage für beendet erklären
+ * unbrauchbar) — NICHT „nichts da". Der Unterschied ist der ganze Punkt: eine
+ * abgerissene Verbindung darf keine wartende Anfrage für beendet erklären
  * (**S10** sinngemäß — keine Antwort ist kein Ergebnis).
  */
 export async function fetchOwnJoinRequests(
   userId: string,
   signingKey: SigningKey,
   publicKeyJwk: JsonWebKey,
-): Promise<string[] | null> {
+): Promise<{ openIds: string[]; responses: WaitingJoinResponse[] } | null> {
   try {
     const ts = Date.now();
     const canonical = `join-requests-mine|${userId}|${ts}`;
@@ -1049,9 +1064,58 @@ export async function fetchOwnJoinRequests(
     if (!res.ok) return null;
     const data = await res.json();
     if (!Array.isArray(data?.space_ids)) return null;
-    return data.space_ids.filter((id: unknown): id is string => typeof id === 'string');
+    const openIds = data.space_ids.filter((id: unknown): id is string => typeof id === 'string');
+    // `responses` fehlt bei einem Server, der 1220 noch nicht ausliefert — dann
+    // ist die Liste leer und der Rest verhält sich wie vorher. Jeder Eintrag
+    // wird einzeln geprüft: was der Server hier liefert, ist zwar unser eigener
+    // Stand, aber ein kaputtes Feld darf nicht als Haus-Kennung durchgehen.
+    const responses: WaitingJoinResponse[] = Array.isArray(data?.responses)
+      ? data.responses.filter((r: unknown): r is WaitingJoinResponse => {
+          const o = r as Record<string, unknown> | null;
+          return !!o && typeof o.space_id === 'string' && !!o.space_id
+            && (o.action === 'approve' || o.action === 'reject')
+            && typeof o.gruender_id === 'string'
+            && (o.sealed === undefined || typeof o.sealed === 'string');
+        })
+      : [];
+    return { openIds, responses };
   } catch {
     return null;
+  }
+}
+
+/**
+ * 1220 — Quittieren, dass eine wartende Antwort verarbeitet ist.
+ *
+ * Erst die Quittung löscht die Zeile beim Server („abgeholt heißt weg"). Bis
+ * dahin liegt sie weiter da — ein Absturz zwischen Abholen und Anwenden kostet
+ * die Zusage also nicht. Läuft absichtlich auch auf dem LIVE-Weg mit: dann ist
+ * es dieselbe Quittung, nur früher.
+ *
+ * Fehler sind bewusst folgenlos (`false`): eine nicht angekommene Quittung
+ * bedeutet nur, dass die Zeile bis zur Frist liegen bleibt und die Antwort beim
+ * nächsten Mal noch einmal kommt — das Anlegen des Hauses ist dagegen gesichert.
+ */
+export async function ackJoinResponse(
+  userId: string,
+  spaceId: string,
+  auth: { signingKey: SigningKey; publicKeyJwk: JsonWebKey },
+): Promise<boolean> {
+  try {
+    const timestamp = Date.now();
+    const canonical = `join-request-ack|${userId}|${spaceId}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
+    const res = await fetch(`${BASE}/join-request/ack`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: userId, space_id: spaceId,
+        signature, timestamp, user_public_key_jwk: auth.publicKeyJwk,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 
@@ -1076,9 +1140,14 @@ export async function reconcilePendingRequests(
 ): Promise<PendingJoinRequest[] | null> {
   const list = loadPendingRequests();
   if (!list.length) return list;
-  const openIds = await fetchOwnJoinRequests(userId, signingKey, publicKeyJwk);
-  if (!openIds) return null;
-  const open = new Set(openIds);
+  const stand = await fetchOwnJoinRequests(userId, signingKey, publicKeyJwk);
+  if (!stand) return null;
+  // 1220: Eine Anfrage, deren ANTWORT gerade beim Haus auf Abholung wartet, gilt
+  // hier weiter als offen. Sonst stünde an der Kachel „nicht mehr offen, frag
+  // erneut an", während die Zusage danebenliegt — der Mensch führe erneut an,
+  // statt hereinzukommen. Abgeholt wird sie ohnehin gleich (der Empfangs-Weg
+  // fragt beim Verbinden nach); danach ist die Marke ganz weg, nicht gestempelt.
+  const open = new Set([...stand.openIds, ...stand.responses.map(r => r.space_id)]);
   let changed = false;
   const next = list.map(r => {
     if (open.has(r.space_id)) {

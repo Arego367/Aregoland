@@ -35,7 +35,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop, installDesktopRelayHandler } from "@/app/lib/tauri-bridge";
-import { enrichSpaceIsChild, fetchFounderDeletionStatus, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { ackJoinResponse, enrichSpaceIsChild, fetchFounderDeletionStatus, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -374,6 +374,40 @@ export function useInboxListener(args: InboxListenerArgs) {
       // 358g: Verzeichnis-Heartbeat — hält den „Öffentlich auffindbar"-Eintrag vor
       // dem 3-Tage-Cutoff des Servers am Leben. No-op wenn der Schalter aus ist.
       maybeDirectoryHeartbeat();
+
+      // 1220 (Abholen): Beitritts-Antworten holen, die beim Haus auf dieses
+      // Gerät gewartet haben. Bis 1220 wurde eine Zusage GENAU EINMAL zugestellt
+      // — war das Gerät in dem Moment aus, war sie für immer weg. Jetzt bleibt
+      // sie beim Server liegen, und hier wird sie abgeholt: „wenn ein Nutzer
+      // vorbei kommt, sieht sein Gerät das und aktualisiert alles" (Aras).
+      //
+      // Genau hier und nicht im Haus-Bildschirm: Vorbeikommen heißt, dass die
+      // App läuft und verbunden ist — nicht, dass jemand zufällig die Haus-Suche
+      // öffnet. Dieselbe Stelle, an der schon die Kind-Seite ihre verpassten
+      // Verwalter-Zustellungen nachzieht (454cx/483h).
+      //
+      // Durch DENSELBEN Zweig geschickt, den die Antwort live genommen hätte
+      // (`handleMessage`) — kein zweiter Weg ins Haus, und der 1157-Riegel greift
+      // unverändert: ohne eigene Marke wird auch eine abgeholte Antwort nicht
+      // angewendet. Quittiert wird erst dort, nach dem Anwenden.
+      try {
+        void fetchOwnJoinRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk)
+          .then(stand => {
+            if (!stand?.responses.length || ws.readyState !== ws.OPEN) return;
+            for (const r of stand.responses) {
+              handleMessage(ws, new MessageEvent('message', {
+                data: JSON.stringify({
+                  type: 'join_response',
+                  space_id: r.space_id,
+                  action: r.action,
+                  gruender_id: r.gruender_id,
+                  ...(r.sealed ? { sealed: r.sealed } : {}),
+                }),
+              }));
+            }
+          })
+          .catch(() => { /* nichts erfahren → die Antwort bleibt liegen und kommt beim nächsten Mal */ });
+      } catch { /* ignore */ }
     };
 
     const handleMessage = (ws: WebSocket, e: MessageEvent) => {
@@ -1466,6 +1500,21 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (hasSpaceJoinWish(msg.space_id)) holdJoinResponse(msg.space_id, msg);
             return;
           }
+          // 1220: Quittieren, dass diese Antwort verarbeitet ist — dann räumt der
+          // Server seine Zeile weg („abgeholt heißt weg"). Läuft auf BEIDEN Wegen:
+          // live wie abgeholt, denn beide landen in diesem Zweig. Bewusst erst
+          // NACH dem Anwenden (unten, an jedem Ausgang) — quittierten wir vorher,
+          // wäre die Antwort bei einem Absturz dazwischen wieder für immer weg,
+          // also genau der Fehler, den 1220 zumacht. Ein fehlgeschlagenes
+          // Quittieren ist folgenlos: die Zeile bleibt bis zur Frist liegen und
+          // die Antwort kommt noch einmal — das Anlegen des Hauses prüft ohnehin,
+          // ob es schon da ist.
+          const ackThisResponse = () => {
+            if (!identity) return;
+            void ackJoinResponse(identity.deviceId, msg.space_id as string, {
+              signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk,
+            });
+          };
           // 366u: Haus-Name, Beschreibung und Gründer-Name stecken im für mich
           // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln;
           // Klartext-Felder als Rückfall (Alt-Client / ich nicht im Verzeichnis).
@@ -1498,7 +1547,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // 1097: Eine Zusage für ein Haus, das inzwischen geschlossen ist, legt
           // es hier nicht wieder an — sonst käme ein totes Haus über die
           // Beitritts-Antwort frisch aufs Gerät zurück.
-          if (isSpaceDead(msg.space_id)) { removePendingRequest(msg.space_id); return; }
+          if (isSpaceDead(msg.space_id)) { removePendingRequest(msg.space_id); ackThisResponse(); return; }
           if (msg.action === 'approve') {
             // Card 6.99: Ein Rauswurf ist kein Tod — wer wieder aufgenommen wird,
             // kommt wieder herein. Der Wiederanlege-Schutz, den das Räumen nach
@@ -1549,6 +1598,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               }
             } catch { /* ignore */ }
             removePendingRequest(msg.space_id);
+            ackThisResponse();
             const approvedSpaceId = msg.space_id;
             setToast({
               text: `Deine Anfrage für „${spaceName}" wurde angenommen`,
@@ -1560,6 +1610,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             });
           } else {
             removePendingRequest(msg.space_id);
+            ackThisResponse();
             setToast({
               text: `Deine Anfrage für „${spaceName}" wurde abgelehnt`,
               type: 'warning',

@@ -225,37 +225,150 @@ async function run() {
       // eine Tatsache, um die es geht.
       const res = await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk });
       const data = await res.json();
-      assertEq(Object.keys(data).join(','), 'space_ids', 'nur ein Feld in der Antwort');
+      assertEq(Object.keys(data).sort().join(','), 'responses,space_ids', 'genau zwei Felder in der Antwort');
       assertTrue(data.space_ids.every((v) => typeof v === 'string'), 'nur Zeichenketten');
+      assertEq(data.responses.length, 0, 'noch keine Antwort unterwegs');
     });
 
-    await check('mine: Gründer antwortet offline → Anfrage ist nicht mehr offen', async () => {
-      // Der eigentliche Fall aus 1220: Der Antragsteller ist weg, wenn die
-      // Zusage kommt. Der Server löscht die Zeile und schickt sie einmal ins
-      // Leere — genau daran erkennt das Gerät später, dass es nicht mehr wartet.
-      joinerSocket.close();
-      await new Promise((r) => setTimeout(r, 300));
-
-      const timestamp = Date.now();
-      const canonical = `join-respond|${founder.deviceId}|${joiner}|${spaceId}|approve|${timestamp}`;
-      const signature = await signCanonical(founder.privateKey, canonical);
-      const res = await fetch(`${BASE}/join-request/respond`, {
+    async function signedAck({ ident, spaceId: sid, timestamp = Date.now(), privateKey }) {
+      const canonical = `join-request-ack|${ident.deviceId}|${sid}|${timestamp}`;
+      const signature = await signCanonical(privateKey ?? ident.privateKey, canonical);
+      return fetch(`${BASE}/join-request/ack`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          user_id: joiner, space_id: spaceId, gruender_id: founder.deviceId, action: 'approve',
-          signature, timestamp, gruender_public_key_jwk: founder.publicKeyJwk,
+          user_id: ident.deviceId, space_id: sid,
+          signature, timestamp, user_public_key_jwk: ident.publicKeyJwk,
         }),
       });
+    }
+    async function respondAs({ action, sealed }) {
+      const timestamp = Date.now();
+      const canonical = `join-respond|${founder.deviceId}|${joiner}|${spaceId}|${action}|${timestamp}`;
+      const signature = await signCanonical(founder.privateKey, canonical);
+      return fetch(`${BASE}/join-request/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          user_id: joiner, space_id: spaceId, gruender_id: founder.deviceId, action,
+          space_name: 'Klartext-Haus', space_description: 'Klartext-Text',
+          gruender_name: 'Klartext-Gründer', space_template: 'community',
+          signature, timestamp, gruender_public_key_jwk: founder.publicKeyJwk,
+          ...(sealed ? { sealed } : {}),
+        }),
+      });
+    }
+
+    await check('Gründer antwortet offline → die Zusage BLEIBT liegen (1220)', async () => {
+      // Der eigentliche Fall: Der Antragsteller ist weg, wenn die Zusage kommt.
+      // Früher löschte der Server die Zeile und schickte sie einmal ins Leere —
+      // die Zusage war für immer verloren. Jetzt bleibt sie beim Haus liegen.
+      joinerSocket.close();
+      await new Promise((r) => setTimeout(r, 300));
+
+      const res = await respondAs({ action: 'approve', sealed: 'enc:pw1:versiegelt' });
       assertEq(res.status, 200, 'respond status');
 
-      // Wieder online — und nachfragen. Der Server hat die Zusage nicht
-      // aufgehoben (379a), aber er kann sagen, dass nichts mehr offen ist.
+      // Wieder da — und die Zusage liegt noch.
       sockets.push(await online(TEST_PORT, { id: joiner, jwk: joinerIdent.publicKeyJwk, priv: joinerIdent.privateKey }));
       const mine = await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk });
       assertEq(mine.status, 200, 'mine status');
       const data = await mine.json();
-      assertEq(data.space_ids.length, 0, 'nichts mehr offen');
+      assertEq(data.space_ids.length, 0, 'nicht mehr offen (sie ist ja beantwortet)');
+      assertEq(data.responses.length, 1, 'die Zusage wartet');
+      assertEq(data.responses[0].space_id, spaceId, 'für das richtige Haus');
+      assertEq(data.responses[0].action, 'approve', 'die Entscheidung reist mit');
+      assertEq(data.responses[0].gruender_id, founder.deviceId, 'der Gründer reist mit');
+      assertEq(data.responses[0].sealed, 'enc:pw1:versiegelt', 'der verschlüsselte Blob reist mit');
+    });
+
+    await check('die wartende Antwort trägt KEINEN Klartext-Namen (S1)', async () => {
+      // Der Gründer hat Haus-Name, Beschreibung und seinen Namen im Klartext
+      // mitgeschickt (Durchreiche für den Live-Weg). Liegen bleiben darf davon
+      // nichts — sonst wäre 366u rückgängig gemacht.
+      const mine = await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk });
+      const r = (await mine.json()).responses[0];
+      assertEq(Object.keys(r).sort().join(','), 'action,gruender_id,sealed,space_id', 'genau vier Felder');
+      assertTrue(!JSON.stringify(r).includes('Klartext'), 'kein Klartext-Name in der Antwort');
+    });
+
+    await check('zweimal antworten geht nicht — die Zeile ist nicht mehr offen', async () => {
+      // Der 1157-Riegel hängt an `status='pending'`. Er muss dicht bleiben,
+      // jetzt wo es einen zweiten Zustand gibt.
+      const res = await respondAs({ action: 'reject' });
+      assertEq(res.status, 403, 'status');
+      const data = await res.json().catch(() => ({}));
+      assertEq(data.error, 'no_pending_request', 'error');
+      // Und die wartende Zusage steht unverändert — eine zweite Antwort darf
+      // sie nicht in eine Ablehnung umbiegen.
+      const mine = await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk });
+      assertEq((await mine.json()).responses[0].action, 'approve', 'immer noch die Zusage');
+    });
+
+    await check('ack: unsigniert → 401, die Zusage bleibt liegen', async () => {
+      const res = await fetch(`${BASE}/join-request/ack`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: joiner, space_id: spaceId }),
+      });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'signature_required', 'error');
+      const mine = await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk });
+      assertEq((await mine.json()).responses.length, 1, 'nichts weggeräumt');
+    });
+
+    await check('ack: fremde Hand → 401, die Zusage bleibt liegen', async () => {
+      // Ohne Nachweis räumte ein Fremder wartende Zusagen weg, bevor ihr
+      // Empfänger sie je gesehen hat — stille Sabotage genau dieses Lochs.
+      const res = await signedAck({ ident: joinerIdent, spaceId, privateKey: mallory.privateKey });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'invalid_signature', 'error');
+      const mine = await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk });
+      assertEq((await mine.json()).responses.length, 1, 'nichts weggeräumt');
+    });
+
+    await check('ack: veralteter Zeitstempel → 401', async () => {
+      const res = await signedAck({ ident: joinerIdent, spaceId, timestamp: Date.now() - 6 * 60 * 1000 });
+      assertEq(res.status, 401, 'status');
+      assertEq((await res.json().catch(() => ({}))).error, 'timestamp_skew', 'error');
+    });
+
+    await check('ack: eigene Hand → abgeholt heißt weg', async () => {
+      const res = await signedAck({ ident: joinerIdent, spaceId });
+      assertEq(res.status, 200, 'status');
+      const mine = await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk });
+      const data = await mine.json();
+      assertEq(data.responses.length, 0, 'die Antwort ist weg');
+      assertEq(data.space_ids.length, 0, 'und offen ist auch nichts');
+    });
+
+    await check('erneut anfragen wird NICHT still verschluckt', async () => {
+      // `UNIQUE(user_id, space_id)` + `INSERT OR IGNORE`: läge die beantwortete
+      // Zeile noch da, verschwände die neue Anfrage spurlos — der Mensch drückt
+      // auf Beitreten und nichts passiert (P14, eine Ebene tiefer).
+      // Erst den Fall herstellen: antworten, NICHT quittieren.
+      const a = await signedJoinRequest({ ident: joinerIdent, spaceId, gruenderId: founder.deviceId });
+      assertEq(a.status, 200, 'neue Anfrage nach dem Quittieren');
+      let mine = await (await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk })).json();
+      assertEq(mine.space_ids.length, 1, 'sie steht wieder offen');
+
+      assertEq((await respondAs({ action: 'reject' })).status, 200, 'antworten');
+      mine = await (await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk })).json();
+      assertEq(mine.responses.length, 1, 'die Ablehnung wartet (unquittiert)');
+
+      // Und jetzt der Fall: erneut anfragen, OHNE quittiert zu haben.
+      const b = await signedJoinRequest({ ident: joinerIdent, spaceId, gruenderId: founder.deviceId });
+      assertEq(b.status, 200, 'erneute Anfrage angenommen');
+      mine = await (await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk })).json();
+      assertEq(mine.space_ids.length, 1, 'sie steht wirklich wieder offen');
+      assertEq(mine.responses.length, 0, 'die überholte Antwort ist gewichen');
+    });
+
+    await check('eine OFFENE Anfrage übersteht eine Quittung', async () => {
+      // Die Quittung räumt nur `answered`. Sonst nähme ein Client seine eigene
+      // wartende Anfrage zurück, ohne dass je jemand entschieden hat.
+      assertEq((await signedAck({ ident: joinerIdent, spaceId })).status, 200, 'ack status');
+      const mine = await (await askMine({ userId: joiner, privateKey: joinerIdent.privateKey, publicKeyJwk: joinerIdent.publicKeyJwk })).json();
+      assertEq(mine.space_ids.length, 1, 'die offene Anfrage steht noch');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

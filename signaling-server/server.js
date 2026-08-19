@@ -27,7 +27,9 @@
  *
  *  POST /join-request          → Beitrittsanfrage stellen
  *  GET  /join-requests/:id     → Ausstehende Anfragen für Gründer
+ *  GET  /join-requests/mine/:id → Eigener Stand: offene Anfragen + wartende Antworten
  *  POST /join-request/respond  → Anfrage genehmigen oder ablehnen
+ *  POST /join-request/ack      → Antwort abgeholt → Zeile löschen
  *
  *  POST /fsk/heartbeat          → Lebenszeichen des Hauses (hält Hand-Freigabe aktiv, 30-Tage-Frist)
  *  GET  /fsk/status/:id         → FSK-Status eines Spaces prüfen (Hand-Freigabe + Lebenszeichen)
@@ -193,6 +195,23 @@ const DSA_DECISION_RETENTION_MS = 182 * 24 * 60 * 60 * 1000;
 // sondern ein reiner Zugangs-Prüfwert. Ist sein Anliegen erledigt, hat er keinen
 // Grund weiterzuleben — kein Gesetz verlangt hier mehr.
 const SUPPORT_TOKEN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+// 1220: Beitritts-Anfragen hatten bisher gar keine eigene Frist — sie
+// verschwanden, sobald der Gründer entschied, und sonst nur über die
+// Lösch-Kette (Haus oder eines der beiden Konten). Seit die ANTWORT liegen
+// bleibt, bis der Antragsteller sie abholt, trägt die Zeile das Warten selbst,
+// und R6 verlangt dafür eine Zahl.
+//
+// 30 Tage — dieselbe wie `HELD_JOIN_RESPONSE_TTL_MS` auf der Gegenseite (die
+// Zusage, die auf dem Kind-Gerät auf die Verwalter-Zustimmung wartet). Beide
+// beantworten dieselbe Frage: wie lange hebt man eine Beitritts-Antwort für
+// jemanden auf, der gerade nicht da ist. Zwei verschiedene Zahlen für dieselbe
+// Sache wären nur Zufall; wer eine ändert, soll die andere mitsehen.
+//
+// Gilt für BEIDE Zustände: eine beantwortete Zeile ab `beantwortet_am`, eine
+// nie beantwortete ab `erstellt_am`. Sonst bliebe die offene Anfrage an einen
+// Gründer, der nie antwortet, unbefristet stehen — das war der Rest, den R6
+// hier bisher offen ließ.
+const JOIN_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ── FSK-Senkung eines Hauses: nur per Hand, kein Selbst-Freischalten (366ad) ──
 //
@@ -1339,6 +1358,22 @@ async function initDb() {
   // serverseitig ERZWUNGEN leer geschrieben (auch wenn ein Alt-/Fremd-Client
   // Klartext schickt); die Spalte bleibt nur fürs Schema von Alt-Deployments.
   try { db.run(`ALTER TABLE join_requests ADD COLUMN sealed TEXT DEFAULT NULL`); } catch {}
+  // 1220: Die Antwort liegt jetzt genauso, wie die Anfrage schon lag. Vorher
+  // löschte `POST /join-request/respond` die Zeile und schickte den `notify` —
+  // war der Antragsteller in dem Moment offline, war die Zusage weg (seit 379a
+  // puffert der Server nicht) UND der Rückweg zu: die Gründer-Liste kommt aus
+  // genau dieser Zeile, ein Antwort-Versuch von Hand prallt an der
+  // Adressaten-Prüfung ab. Jetzt bleibt die Zeile als `status='answered'`
+  // liegen, bis der Antragsteller sie abholt und quittiert.
+  //
+  // `response_sealed` ist das Gegenstück zu `sealed`: für den ANTRAGSTELLER
+  // verschlüsselt, vom Server nie lesbar. Haus-Name, Beschreibung und
+  // Gründer-Name liegen NUR dort — die Klartext-Felder der `join_response`
+  // werden bewusst nicht mitgespeichert (**S1**/366u), sie sind reine
+  // Durchreiche für den Live-Weg.
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN response_action TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN response_sealed TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN beantwortet_am TEXT DEFAULT NULL`); } catch {}
   // 374: Das Verzeichnis hält nur noch Name + ID (freigegebene öffentliche Felder,
   // 367) — KEINEN Krypto-Schlüssel mehr. Der frühere `public_key_jwk` ist entfernt;
   // der Server hält überhaupt keinen Schlüssel-Vorrat mehr. Für Neu-Installationen
@@ -4641,6 +4676,29 @@ export function runRetentionSweep1018() {
     db.run(`DELETE FROM space_founder_deleted WHERE status != 'awaiting_heir'`);
   } catch (err) {
     console.error('[Retention-1018] Aufgelöste Übergabe-Zeilen räumen fehlgeschlagen:', err.message);
+  }
+
+  // ── Beitritts-Anfragen und die Antworten darauf: 30 Tage (1220) ─────────────
+  // Bis 1220 verschwand eine Anfrage, sobald der Gründer entschied — eine
+  // eigene Frist brauchte sie deshalb nie. Jetzt bleibt die ANTWORT liegen, bis
+  // der Antragsteller sie abholt und quittiert, und wer nie wiederkommt, ließe
+  // sie sonst für immer liegen (**R6**).
+  //
+  // Gezählt wird ab dem Zeitpunkt, an dem das Warten begann: bei einer
+  // beantworteten Zeile ab `beantwortet_am`, bei einer nie beantworteten ab
+  // `erstellt_am`. Damit fällt auch der Rest, den R6 hier schon vor 1220 offen
+  // ließ — die Anfrage an einen Gründer, der einfach nicht antwortet.
+  //
+  // `COALESCE` statt zweier Läufe: Alt-Zeilen ohne `beantwortet_am` (angelegt
+  // vor dieser Änderung) fallen sauber auf `erstellt_am` zurück, statt durch
+  // einen NULL-Vergleich unsichtbar durchzurutschen.
+  try {
+    db.run(
+      `DELETE FROM join_requests WHERE COALESCE(beantwortet_am, erstellt_am) < ?`,
+      [new Date(nowMs - JOIN_REQUEST_RETENTION_MS).toISOString()]
+    );
+  } catch (err) {
+    console.error('[Retention-1018] Beitritts-Anfragen räumen fehlgeschlagen:', err.message);
   }
 
   // KEIN Waisen-Lauf über `space_nodes`/`space_channel_acl` — bewusst nicht.
@@ -9504,6 +9562,23 @@ function spaceJoinGuardianDenial(deviceId) {
  */
 function recordJoinRequest({ userId, spaceId, gruenderId, sealed }) {
   const now = new Date().toISOString();
+  // 1220: Seit die Antwort liegen bleibt, kann hier eine BEANTWORTETE Zeile im
+  // Weg stehen — und `UNIQUE(user_id, space_id)` + `INSERT OR IGNORE` hätten
+  // die neue Anfrage dann still verschluckt: der Mensch drückt auf Beitreten
+  // und es passiert nichts, ohne Grund und ohne Ausweg (**P14**), genau eine
+  // Ebene unter dem Loch, das dieses Deckblatt zumacht.
+  //
+  // Eine beantwortete Zeile weicht darum der neuen Anfrage. Das ist kein
+  // Verlust: wer erneut anfragt, hat die alte Antwort entweder schon
+  // verarbeitet oder will sie nicht mehr — und abgeholt wird ohnehin zuerst
+  // (das Gerät fragt beim Verbinden nach, bevor jemand auf Beitreten kommt).
+  // Eine noch OFFENE Anfrage bleibt dagegen unangetastet: dort ist das stille
+  // Ignorieren richtig, ein zweites Klopfen soll den Gründer nicht doppelt
+  // wecken.
+  db.run(
+    `DELETE FROM join_requests WHERE user_id = ? AND space_id = ? AND status <> 'pending'`,
+    [userId, spaceId],
+  );
   db.run(`
     INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed)
     VALUES (?, '', ?, ?, 'pending', ?, ?)
@@ -13063,10 +13138,85 @@ const server = createServer(async (req, res) => {
         [userId],
       );
       const space_ids = rows.length ? rows[0].values.map((r) => r[0]) : [];
+      // 1220: Dazu die Antworten, die hier auf ihn warten. Ohne sie meldete
+      // dieser Endpunkt „nicht mehr offen", während die Zusage danebenliegt —
+      // der Mensch führe erneut an, statt hereinzukommen. Herausgegeben wird
+      // nur, was der Antragsteller ohnehin bekommen sollte: die Entscheidung,
+      // der Gründer, der sie getroffen hat, und der für IHN verschlüsselte
+      // Blob. Klartext-Namen hat der Server hier nie gesehen (**S1**/366u).
+      const answered = db.exec(
+        `SELECT space_id, response_action, gruender_id, response_sealed
+           FROM join_requests
+          WHERE user_id = ? AND status = 'answered' AND response_action IS NOT NULL`,
+        [userId],
+      );
+      const responses = answered.length
+        ? answered[0].values.map((r) => ({
+            space_id: r[0], action: r[1], gruender_id: r[2],
+            ...(r[3] ? { sealed: r[3] } : {}),
+          }))
+        : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ space_ids }));
+      res.end(JSON.stringify({ space_ids, responses }));
     } catch {
       res.writeHead(500); res.end();
+    }
+    return;
+  }
+
+  // ── POST /join-request/ack — abgeholt, also weg ──────────────────────────
+  //
+  // 1220: Die Gegenseite zu `GET /join-requests/mine`. Der Antragsteller sagt,
+  // dass er die Antwort verarbeitet hat; erst danach verschwindet die Zeile.
+  //
+  // Warum nicht gleich beim Ausliefern löschen: dann wäre die Antwort genau
+  // einmal unterwegs — und ein Absturz, ein geschlossener Tab oder ein Fehler
+  // beim Anlegen des Hauses zwischen Lesen und Anwenden verlöre sie endgültig.
+  // Das ist derselbe Fehler, den dieses Deckblatt gerade zumacht, nur eine
+  // Ebene später. Erst quittieren, dann löschen (mindestens-einmal), heißt im
+  // schlechtesten Fall: der Mensch bekommt seine Zusage zweimal zu sehen — und
+  // das Anlegen des Hauses ist ohnehin schon dagegen gesichert (es prüft, ob
+  // das Haus bereits liegt).
+  //
+  // Eigentümer-Nachweis wie überall (185e/374): ohne ihn räumte ein Fremder,
+  // der eine Kennung kennt, wartende Zusagen weg, bevor ihr Empfänger sie je
+  // gesehen hat — eine stille Sabotage genau des Lochs, das hier zugeht.
+  if (req.method === 'POST' && req.url === '/join-request/ack') {
+    try {
+      const { user_id, space_id, signature, timestamp, user_public_key_jwk } = JSON.parse(await readBody(req));
+      if (!user_id || !space_id) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'user_id, space_id erforderlich' }));
+        return;
+      }
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const ackCanonical = `join-request-ack|${user_id}|${space_id}|${timestamp}`;
+      const ackJwk = user_public_key_jwk && typeof user_public_key_jwk === 'object' ? user_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(user_id, signature, ackCanonical, ackJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // NUR die beantwortete Zeile. Eine noch offene Anfrage darf eine Quittung
+      // nicht wegräumen — sonst könnte ein Client seine eigene wartende Anfrage
+      // aus Versehen zurücknehmen, ohne dass es je jemand entschieden hat.
+      db.run(
+        `DELETE FROM join_requests WHERE user_id = ? AND space_id = ? AND status = 'answered'`,
+        [user_id, space_id],
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      res.writeHead(400); res.end();
     }
     return;
   }
@@ -13200,13 +13350,35 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      // Anfrage löschen — mit `gruender_id` in der Bedingung (1157). Es gibt je
-      // (user_id, space_id) genau eine Zeile (UNIQUE), sie kann aber an einen
-      // ANDEREN Gründer adressiert sein: ohne diese Bedingung räumte die Antwort
-      // eines Fremden die echte Anfrage weg, bevor der richtige Gründer sie je
-      // gesehen hatte. Gelöscht wird jetzt nur die eine Zeile, die oben geprüft
-      // wurde.
-      db.run(`DELETE FROM join_requests WHERE user_id = ? AND space_id = ? AND gruender_id = ?`, [user_id, space_id, gruender_id]);
+      // 1220: Die Antwort bleibt LIEGEN, statt die Zeile zu löschen. Vorher
+      // stand hier ein `DELETE` — war der Antragsteller in diesem Moment
+      // offline, ging nur ein Weck-Ruf raus (379a puffert nichts mehr) und die
+      // Zusage war für immer weg. Der Rückweg über den Gründer war mit
+      // derselben Zeile zu: seine Liste kommt aus ihr, und ein Antwort-Versuch
+      // von Hand prallt an der Adressaten-Prüfung darüber ab. Jetzt holt der
+      // Antragsteller sie beim nächsten Vorbeikommen selbst ab
+      // (`GET /join-requests/mine`) und quittiert (`POST /join-request/ack`) —
+      // erst die Quittung löscht. Abgeholt heißt weg.
+      //
+      // Bedingung wie beim früheren `DELETE` inklusive `gruender_id` (1157): es
+      // gibt je (user_id, space_id) genau eine Zeile (UNIQUE), sie kann aber an
+      // einen ANDEREN Gründer adressiert sein. Ohne diese Bedingung
+      // überschriebe die Antwort eines Fremden die echte Anfrage, bevor der
+      // richtige Gründer sie je gesehen hätte.
+      //
+      // `sealed` wird dabei geleert: das war der für den GRÜNDER verschlüsselte
+      // Name des Anfragenden, und der hat gerade geantwortet — der Blob hat
+      // seinen Zweck erfüllt und muss nicht mit der Antwort weiterliegen.
+      // Gespeichert wird nur `response_sealed` (für den Antragsteller
+      // verschlüsselt) und die nackte Entscheidung; die Klartext-Felder der
+      // `join_response` bleiben reine Durchreiche (**S1**/366u).
+      db.run(
+        `UPDATE join_requests
+            SET status = 'answered', response_action = ?, response_sealed = ?,
+                beantwortet_am = ?, sealed = NULL
+          WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
+        [action, respondSealed, new Date().toISOString(), user_id, space_id, gruender_id],
+      );
 
       // Nutzer benachrichtigen — online per WebSocket, offline per Inbox-Pufferung
       const notify = JSON.stringify({

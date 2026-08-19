@@ -50,8 +50,16 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const src = (rel) => readFileSync(path.join(root, rel), "utf8");
 
-const { savePendingRequest, loadPendingRequests, reconcilePendingRequests, fetchOwnJoinRequests } =
+const { savePendingRequest, loadPendingRequests, reconcilePendingRequests, fetchOwnJoinRequests, ackJoinResponse } =
   await import("../src/app/lib/spaces-api.ts");
+
+// Prüft eine ECDSA-Signatur gegen genau die Zeichenkette, die der Server bildet.
+// Weicht eine Seite ab, antwortet der Server 401 und der ganze Weg ist tot.
+const verifySig = async (jwk, sigB64, canonical) => {
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key,
+    Uint8Array.from(Buffer.from(sigB64, "base64")), new TextEncoder().encode(canonical));
+};
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
@@ -159,9 +167,92 @@ ok(/SELECT space_id FROM join_requests WHERE user_id = \? AND status = 'pending'
 
 // ── fetchOwnJoinRequests: nur Zeichenketten kommen durch ────────────────────
 responder = () => ({ ok: true, json: async () => ({ space_ids: ["haus-a", 42, null, { x: 1 }, "haus-b"] }) });
-const ids = await fetchOwnJoinRequests(USER, signingKey, publicKeyJwk);
-ok(Array.isArray(ids) && ids.length === 2 && ids[0] === "haus-a" && ids[1] === "haus-b",
+const stand = await fetchOwnJoinRequests(USER, signingKey, publicKeyJwk);
+ok(stand && stand.openIds.length === 2 && stand.openIds[0] === "haus-a" && stand.openIds[1] === "haus-b",
   "Müll in der Antwort fällt weg, statt als Haus-Kennung zu gelten");
+ok(stand && Array.isArray(stand.responses) && stand.responses.length === 0,
+  "fehlendes `responses` (Alt-Server) ist eine leere Liste, kein Absturz");
+
+// ── 1220 (liegen bleiben): wartende Antworten ───────────────────────────────
+//
+// Die Antwort wird nicht mehr genau einmal zugestellt, sondern bleibt beim Haus
+// liegen, bis sie abgeholt UND quittiert ist. Zwei Dinge müssen dabei stimmen:
+// eine Anfrage mit wartender Antwort darf NICHT als „nicht mehr offen" gelten
+// (sonst führe der Mensch erneut an, statt hereinzukommen), und Müll in der
+// Antwort-Liste darf nicht als Zusage durchgehen.
+responder = () => ({ ok: true, json: async () => ({
+  space_ids: [],
+  responses: [
+    { space_id: "haus-z", action: "approve", gruender_id: "g1", sealed: "enc:pw1:x" },
+    { space_id: "haus-y", action: "reject", gruender_id: "g2" },
+    { space_id: "haus-x", action: "vielleicht", gruender_id: "g3" },   // erfundene Entscheidung
+    { space_id: 42, action: "approve", gruender_id: "g4" },            // keine Kennung
+    { action: "approve", gruender_id: "g5" },                          // ohne Haus
+    null,
+  ],
+}) });
+const withResp = await fetchOwnJoinRequests(USER, signingKey, publicKeyJwk);
+ok(withResp && withResp.responses.length === 2,
+  "nur brauchbare Antworten kommen durch (erfundene Entscheidung/Kennung fällt weg)");
+ok(withResp && withResp.responses[0].space_id === "haus-z" && withResp.responses[0].action === "approve"
+  && withResp.responses[0].sealed === "enc:pw1:x",
+  "die Zusage reist mit Entscheidung, Gründer und verschlüsseltem Blob");
+ok(withResp && withResp.responses[1].sealed === undefined,
+  "ohne `sealed` bleibt das Feld weg, statt leer zu erscheinen");
+
+store.clear();
+savePendingRequest({ space_id: "haus-z", space_name: "Z", gruender_id: "g1", sent_at: new Date().toISOString() });
+const afterWaiting = await reconcilePendingRequests(USER, signingKey, publicKeyJwk);
+ok(afterWaiting && afterWaiting.length === 1 && !afterWaiting[0].closed_at,
+  "wartende Antwort → die Anfrage gilt weiter als offen, nicht als geschlossen");
+
+// ── Quittung: Draht und kanonische Form ─────────────────────────────────────
+let ackCall = null;
+responder = (url, init) => { ackCall = { url, init }; return { ok: true, json: async () => ({ ok: true }) }; };
+const acked = await ackJoinResponse(USER, "haus-z", { signingKey, publicKeyJwk });
+ok(acked === true, "Quittung meldet Erfolg");
+ok(ackCall && ackCall.url.endsWith("/join-request/ack"), "Quittung geht an /join-request/ack");
+const ackBody = JSON.parse(ackCall.init.body);
+ok(ackBody.user_id === USER && ackBody.space_id === "haus-z",
+  "Quittung nennt das eigene Konto und das Haus");
+ok(await verifySig(publicKeyJwk, ackBody.signature,
+  `join-request-ack|${USER}|haus-z|${ackBody.timestamp}`),
+  "die Signatur deckt genau die kanonische Form der Quittung");
+ok(src("signaling-server/server.js").includes("join-request-ack|${user_id}|${space_id}|${timestamp}"),
+  "server.js prüft dieselbe kanonische Form der Quittung");
+responder = () => { throw new Error("kein Netz"); };
+ok((await ackJoinResponse(USER, "haus-z", { signingKey, publicKeyJwk })) === false,
+  "gescheiterte Quittung meldet das, statt zu werfen");
+
+// ── Quell-Prüfung: Server hält die Antwort, statt sie wegzuwerfen ───────────
+const srv = src("signaling-server/server.js");
+ok(/UPDATE join_requests\s*\n\s*SET status = 'answered'/.test(srv),
+  "Server: Antworten setzen die Zeile auf `answered`, statt sie zu löschen");
+ok(/status = 'answered', response_action = \?, response_sealed = \?/.test(srv),
+  "Server: Entscheidung und verschlüsselter Blob werden gespeichert");
+ok(/beantwortet_am = \?, sealed = NULL/.test(srv),
+  "Server: der für den GRÜNDER versiegelte Name wird beim Antworten geleert");
+ok(!/response_space_name|response_gruender_name|response_description/.test(srv),
+  "Server: KEIN Klartext-Name der Antwort landet in der Datenbank (S1)");
+ok(/DELETE FROM join_requests WHERE user_id = \? AND space_id = \? AND status = 'answered'/.test(srv),
+  "Server: erst die Quittung löscht — und nur die beantwortete Zeile");
+ok(/DELETE FROM join_requests WHERE user_id = \? AND space_id = \? AND status <> 'pending'/.test(srv),
+  "Server: eine beantwortete Zeile weicht einer neuen Anfrage (kein stilles Verschlucken)");
+ok(/DELETE FROM join_requests WHERE COALESCE\(beantwortet_am, erstellt_am\) < \?/.test(srv),
+  "Server: es gibt eine Frist für beide Zustände (R6)");
+ok(/const JOIN_REQUEST_RETENTION_MS = 30 \* 24 \* 60 \* 60 \* 1000/.test(srv),
+  "Server: die Frist ist 30 Tage — dieselbe wie auf der Gegenseite");
+
+// ── Quell-Prüfung: Abholen beim Verbinden (React-Hook) ──────────────────────
+const inbox = src("src/app/hooks/use-inbox-listener.ts");
+ok(/fetchOwnJoinRequests\(identity\.deviceId/.test(inbox),
+  "Abholen: beim Verbinden wird der eigene Stand geholt");
+ok(/handleMessage\(ws, new MessageEvent\('message', \{\s*data: JSON\.stringify\(\{\s*type: 'join_response'/.test(inbox),
+  "Abholen: die Antwort läuft durch DENSELBEN Zweig wie eine live eintreffende");
+ok((inbox.match(/ackThisResponse\(\)/g) || []).length >= 3,
+  "Quittiert wird an jedem Ausgang (angenommen, abgelehnt, totes Haus)");
+ok(inbox.indexOf("removePendingRequest(msg.space_id);\n            ackThisResponse();") > -1,
+  "Quittiert wird NACH dem Anwenden, nicht davor");
 
 // ── Quell-Prüfung: die Kachel (React-Baum) ──────────────────────────────────
 const screen = src("src/app/components/SpacesScreen.tsx");

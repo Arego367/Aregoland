@@ -1333,25 +1333,34 @@ SMOKE_TESTS=(
   # rot; alreadyMember-Zweig abgeschaltet -> 1 rot; Deckel aufgehoben -> 2 rot;
   # Frist abgeschaltet -> 1 rot; Marke aus der Sicherung -> 1 rot. Ohne Browser (<2 s).
   tests/space-join-hold.smoke.mjs
-  # VERLORENE ZUSAGE (1220, Card 6.7) — die Kehrseite der EINMALIGEN Zustellung.
-  # `/join-request/respond` loescht erst die Anfrage-Zeile und schickt dann den
-  # `notify`; gepuffert wird seit 379a nichts. War der Antragsteller offline, ist
-  # die Zusage weg UND der Rueckweg zu (die Gruender-Liste kommt aus genau der
-  # geloeschten Zeile, ein Antwort-Versuch von Hand prallt seit 1157 an der
-  # Adressaten-Pruefung ab). Das Geraet liest darum seinen EIGENEN Stand nach.
-  # Drei Klassen von Regression, die sonst still durchgingen: (a) „nichts
-  # erfahren" wird als „nicht mehr offen" gelesen — dann erklaert jeder
-  # Netz-Aussetzer eine wartende Anfrage fuer beendet und der Mensch fragt
-  # sinnlos erneut; (b) die Marke wird beim Abgleich ENTFERNT statt gestempelt —
-  # dann laeuft eine doch noch eintreffende Zusage in den 1157-Riegel und ist
-  # endgueltig verloren; (c) die Kachel faellt auf „jede Marke = Angefragt"
-  # zurueck — dann steht der Grund nicht mehr da, wo es nicht ging (P14).
-  # Gegenprobe vor dem Eintragen (jedes Mal rot, dann zurueckgedreht):
-  # `closed_at` wird nie gesetzt -> 1 rot; keine Antwort gilt als „nicht mehr
-  # offen" -> 8 rot; Marke entfernt statt gestempelt -> 4 rot; Kachel zurueck auf
-  # „jede Marke = Angefragt" -> 1 rot; Server prueft eine andere kanonische Form
-  # -> 1 rot. Ohne Browser (<2 s). Den Endpunkt selbst faehrt Phase 1b echt
-  # (`signaling-server/join-request-mine.smoke.mjs`, per GLOB).
+  # VERLORENE ZUSAGE (1220, Card 6.7) — die Antwort bleibt LIEGEN, statt genau
+  # einmal zugestellt zu werden. Frueher loeschte `/join-request/respond` die
+  # Anfrage-Zeile und schickte dann den `notify`; war der Antragsteller in dem
+  # Moment offline, war die Zusage weg (379a puffert nichts) UND der Rueckweg zu
+  # (die Gruender-Liste kommt aus genau der geloeschten Zeile, ein
+  # Antwort-Versuch von Hand prallt seit 1157 an der Adressaten-Pruefung ab).
+  # Jetzt steht die Zeile auf `answered`, das Geraet holt sie beim Verbinden ab
+  # und quittiert — erst die Quittung loescht.
+  # Klassen von Regression, die sonst still durchgingen: (a) „nichts erfahren"
+  # wird als „nicht mehr offen" gelesen — dann erklaert jeder Netz-Aussetzer eine
+  # wartende Anfrage fuer beendet; (b) eine Anfrage mit WARTENDER Antwort gilt
+  # als geschlossen — dann fragt der Mensch erneut an, statt hereinzukommen;
+  # (c) quittiert wird VOR dem Anwenden — dann ist die Zusage bei einem Absturz
+  # dazwischen wieder endgueltig weg, also genau der alte Fehler; (d) die Marke
+  # wird beim Abgleich ENTFERNT statt gestempelt — dann laeuft eine doch noch
+  # eintreffende Zusage in den 1157-Riegel; (e) die Kachel faellt auf „jede Marke
+  # = Angefragt" zurueck — dann steht der Grund nicht mehr da, wo es nicht ging
+  # (P14). Gegenprobe vor dem Eintragen (jedes Mal rot, dann zurueckgedreht):
+  # wartende Antwort im Abgleich ignoriert -> 1 rot; `closed_at` wird nie gesetzt
+  # -> 1 rot; keine Antwort gilt als „nicht mehr offen" -> 8 rot; Marke entfernt
+  # statt gestempelt -> 4 rot; Kachel zurueck auf „jede Marke = Angefragt" ->
+  # 1 rot; Server prueft eine andere kanonische Form -> 1 rot. Ohne Browser
+  # (<2 s). Den Endpunkt selbst faehrt Phase 1b echt
+  # (`signaling-server/join-request-mine.smoke.mjs`, per GLOB) — dort auch das
+  # Liegenbleiben, die Quittung und das erneute Anfragen gegen einen echten
+  # Server. Gegenprobe dort: UPDATE zurueck auf DELETE -> 7 rot; die
+  # beantwortete Zeile weicht der neuen Anfrage nicht -> 2 rot; die Quittung
+  # loescht jeden Status -> 1 rot.
   tests/space-join-request-stand.smoke.mjs
   # HAUS-KENNUNG (1107, Card 6.90) — die AL-H-ID reist als vom GRUENDER
   # unterschriebene Aussage im Haus-Sync mit. Ohne sie kann ein Mitglied sein Haus
