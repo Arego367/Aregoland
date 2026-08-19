@@ -385,6 +385,25 @@ export async function signIdentitySeparate(callerIdentity, eudiHash, action, tar
   return body;
 }
 
+// 1171k: Liefert den fertigen Body für POST /identity/cloud-device-mode mit
+// gültiger Aufrufer-Signatur. Ziel-Gerät UND Modus sind mitsigniert, damit die
+// Signatur nicht auf ein anderes Gerät oder einen anderen Wert umgebogen werden
+// kann. Spiegelbild von signIdentityCloudMode im Client (src/app/auth/identity.ts).
+export async function signIdentityCloudMode(callerIdentity, eudiHash, targetDeviceId, mode) {
+  const timestamp = new Date().toISOString();
+  const data = callerIdentity.id + 'identity_cloud_mode' + eudiHash + targetDeviceId + mode + timestamp;
+  const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, callerIdentity.priv, new TextEncoder().encode(data));
+  return {
+    eudi_hash: eudiHash,
+    device_id: callerIdentity.id,
+    target_device_id: targetDeviceId,
+    mode,
+    public_key_jwk: callerIdentity.jwk,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+  };
+}
+
 // Aufgabe 593a: Spiegelbild von signDeviceConfirm im Client. Das Gerät weist sich
 // per EUDI aus — Signatur über `<id>device_confirm<hash><ts>`.
 export async function signDeviceConfirm(identity, eudiHash, extra = {}) {

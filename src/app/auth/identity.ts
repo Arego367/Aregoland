@@ -250,6 +250,25 @@ export async function signIdentitySeparate(
 }
 
 /**
+ * 1171k: Signiert eine POST /identity/cloud-device-mode-Anfrage. Ziel-Gerät UND
+ * Modus reisen mit in der Signatur, damit sie sich nicht auf ein anderes Gerät
+ * oder einen anderen Wert umbiegen lässt. Gleiche Bauart wie das Abspalten.
+ */
+export async function signIdentityCloudMode(
+  identity: UserIdentity,
+  eudiHash: string,
+  target: string,
+  mode: string,
+): Promise<{ signature: string; timestamp: string }> {
+  const timestamp = new Date().toISOString();
+  const signature = await signData(
+    getSigningKey(identity),
+    identity.deviceId + 'identity_cloud_mode' + eudiHash + target + mode + timestamp,
+  );
+  return { signature, timestamp };
+}
+
+/**
  * Aufgabe 593a: Signiert eine POST /identity/confirm-device-Anfrage. Der Server
  * gibt die kritischen Aktionen eines neu hinzugefügten Geräts erst frei, wenn es
  * sich per EUDI ausweist. In der Testphase ist der Nachweis das Einkoppeln des
@@ -1693,6 +1712,10 @@ export async function setCloudDeviceMode(
   const eudi = getEudiHash();
   const identity = loadIdentity();
   if (!eudi || !identity) return [];
+  // 1171k: Eigentums-Nachweis mitschicken. Der Server nahm vorher die bloß
+  // behauptete `device_id` — damit setzte jeder, der eine verknüpfte ID kannte,
+  // die Wolke-Rolle fremder Geräte und bekam deren Liste zurück (S17).
+  const { signature, timestamp } = await signIdentityCloudMode(identity, eudi, targetDeviceId, mode);
   const resp = await fetch('/identity/cloud-device-mode', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1701,6 +1724,9 @@ export async function setCloudDeviceMode(
       device_id: identity.deviceId,
       target_device_id: targetDeviceId,
       mode,
+      signature,
+      timestamp,
+      public_key_jwk: identity.publicKeyJwk,
     }),
   });
   if (!resp.ok) {

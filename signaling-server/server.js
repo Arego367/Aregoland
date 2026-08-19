@@ -19235,27 +19235,23 @@ const server = createServer(async (req, res) => {
       }
       const normalized = eudi_hash.trim();
 
-      // Verknüpfte Identitäten aus eudi_identity_link laden.
-      // 1171: nur der HAUPT-Cluster. Hier weist sich ein Gerät gerade erst ein und
-      // hat noch keine eigene Zeile — identifizieren lässt es sich also nicht.
-      // Wiederhergestellt wird ohnehin immer ins Haupt-Konto (das Recovery-Ziel
-      // unten wählt `!is_separated`), und die Daten eines abgespaltenen Profils
-      // liegen rein lokal auf dem Gerät, das es angelegt hat (2.7.4) — es geht
-      // hier also nichts verloren.
+      // Verknüpfte Identitäten aus eudi_identity_link laden — NUR noch, um unten
+      // das Recovery-Ziel zu wählen. Diese Liste verlässt den Server nicht (1171h,
+      // Begründung am Antwort-Objekt); ein Gerät, das sich gerade erst einweist,
+      // hat noch keine eigene Zeile und ließe sich hier ohnehin nicht zuschneiden.
       //
-      // 1171f: Was dieser Schnitt NICHT tut — und was hier vorher falsch stand.
-      // Er hält abgespaltene Zeilen aus der ANTWORT (Richtung Haupt-Konto →
-      // abgespaltenes Profil, der Geheim-Modus aus 2.7.4). Er hindert ein
-      // abgespaltenes Profil nicht am FRAGEN: der Endpunkt verlangt keinen
-      // Nachweis, nur den Anker, und den hat das Profil lokal
-      // (`profiles.ts`, `createSeparatedProfile`). Für die Richtung, um die es
-      // in 1171 geht, ist diese Tür also offen — ein abgespaltenes Profil holt
-      // sich hier die Geräte-Liste des Haupt-Kontos, die /identity/list ihm
-      // seit 1171a verwehrt. Das ist bekannt und ausgehalten, nicht übersehen:
-      // dass dieser Endpunkt ohne Anmeldung antwortet, ist die Entscheidung aus
-      // 662 (Kommentar oben, Testphasen-Interim bis EUDI). Solange sie gilt,
-      // hängt die Trennung beim Ansehen an dieser Stelle weiter am Client-Filter
-      // — ehrlich benannt statt zugeschrieben (S7). Siehe Card 2.7.17.
+      // 1171m: Hier stand bis eben noch der Zwischenstand aus 1171f — „diese Tür
+      // ist offen, ein abgespaltenes Profil holt sich hier die Geräte-Liste des
+      // Haupt-Kontos". Das beschreibt ein Loch, das seit 1171h zu ist, und wäre
+      // jetzt in die andere Richtung falsch (S7).
+      //
+      // Der Schnitt auf den Haupt-Cluster bleibt trotzdem richtig und bleibt
+      // stehen: er hält abgespaltene Zeilen aus dem, was der Server hier
+      // überhaupt anfasst (Richtung Haupt-Konto → abgespaltenes Profil, der
+      // Geheim-Modus aus 2.7.4), und das Recovery-Ziel muss ohnehin ein
+      // nicht-abgespaltenes Gerät sein. Die Gegenrichtung — abgespaltenes Profil
+      // fragt nach dem Haupt-Konto — hängt nicht mehr an diesem Filter, sondern
+      // daran, dass es hier keine Geräte-Liste mehr zu holen gibt.
       const linked = listMainClusterIdentities(normalized);
 
       // 717: Ältestes nicht-abgespaltenes PERSONEN-Gerät als Recovery-Ziel wählen
@@ -19482,8 +19478,34 @@ const server = createServer(async (req, res) => {
   // Verzeichnis-Anker (bleibt nach 379e): liefert nur die Konto→Geräte-Auflösung,
   // hält aber keine Schlüssel — der Schlüssel-Vorrat (/prekeys, /mls/keypackages)
   // ist mit 379e entfallen.
+  //
+  // 1171L: NUR gegen Ausweis. Der Pfad stand über nginx (`location /mls`) offen
+  // für jeden, ohne Token und ohne Signatur — und er beantwortet die Frage
+  // „welche Kennungen gehören derselben Person". Eine EINZELNE Aregoland-ID ist
+  // öffentlich (Verzeichnis, Kontakt, QR); ihre GRUPPIERUNG zu einem Konto ist es
+  // nicht, die gibt es sonst nirgends her. Wer öffentliche IDs einsammelt, konnte
+  // hier den Konto-Graphen daraus bauen (R7/S2). Jetzt muss der Fragende
+  // wenigstens ein nachgewiesenes Konto sein.
+  //
+  // EHRLICH: Das ist eine Verengung, KEIN Verschluss — die eigentliche Lücke aus
+  // 1171L bleibt offen. Ein abgespaltenes Profil weist SICH SELBST nach und fragt
+  // dann nach einer Haupt-Cluster-ID (die es aus /eudi/recover hat) — es bekommt
+  // die Geschwister-IDs weiter. Zumachen ginge nur, wenn der Server prüfte, ob
+  // Fragender und Ziel wirklich zusammen in einem Raum sind — und genau das weiß
+  // er nicht und soll es nicht wissen (S2: Mitgliedschaft privater Häuser liegt
+  // nicht auf dem Server, vgl. spaceFskDenial „privates Haus — der Server kennt
+  // keine Stufe"). Der saubere Weg wäre, die Auflösung ganz vom Server zu nehmen:
+  // jedes Mitglied teilt seine Geräte selbst signiert P2P mit (die Mechanik gibt
+  // es für Kontakte schon, `device-roster-share.ts`/`contact-device-rosters.ts`).
+  // Das ist ein Umbau am MLS-Kern mit eigener Entscheidung — als Schritt an den
+  // CEO gemeldet, nicht hier still mitgebaut.
   if (req.method === 'POST' && req.url === '/mls/account-devices') {
     try {
+      if (!provenCallerFromSession(req)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'session_token_required' }));
+        return;
+      }
       const body = await readBody(req);
       const { device_ids } = JSON.parse(body);
       if (!Array.isArray(device_ids)) {
@@ -20190,14 +20212,39 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/cloud-device-mode — Wolke-Modus pro Gerät (Aufgabe 1226a) ──
-  // Body: { eudi_hash, device_id (Caller), target_device_id, mode: 'storage'|'mirror' }
-  // Auth wie /identity/main-device: EUDI-Mitgliedschaft des Callers reicht (nicht
-  // destruktiv; jedes verknüpfte Gerät darf den Modus für jedes andere setzen,
-  // weil unter einem EUDI-Hash sowieso alle dieselbe Trust-Domain sind).
+  // Body: { eudi_hash, device_id (Caller), target_device_id, mode: 'storage'|'mirror',
+  //         signature, timestamp, public_key_jwk? }
+  //
+  // 1171k: Signatur-pflichtig wie die Nachbar-Türen. Vorher stand hier allein
+  // `isLinkedUnderEudi(hash, device_id)` mit der Begründung „EUDI-Mitgliedschaft
+  // des Callers reicht … unter einem EUDI-Hash sind sowieso alle dieselbe
+  // Trust-Domain". Beide Hälften trugen nicht mehr:
+  //
+  //  (a) Die Prüfung sagt nur „diese ID hängt unter dem Anker", nicht „der
+  //      Anrufer IST diese ID" — die `device_id` war die reine Behauptung des
+  //      Aufrufers (S17). Wortgleich begründet das der Kommentar an
+  //      /identity/unlink; /identity/separate und /identity/confirm-device
+  //      halten es genauso. Nur hier stand die Prüfung allein.
+  //  (b) „Alle dieselbe Trust-Domain" stimmt seit dem abgespaltenen Profil nicht:
+  //      Es kennt den Anker (das ist der Ausgangspunkt von 1171) und braucht nur
+  //      EINE Haupt-Cluster-ID, um sich hier als sie auszugeben. `isLinkedUnderEudi`
+  //      hätte seine EIGENE Zeile abgewiesen (is_separated), die fremde nicht.
+  //
+  // Der Schaden ging in beide Richtungen: die Antwort trägt `linked_identities`,
+  // also bekam das Profil damit genau die Geräte-Liste des Haupt-Kontos zurück,
+  // die 1171a entfernt hat — ein zugeschnittener Filter auf einen unbewiesenen
+  // Aufrufer ist kein Schnitt. Und es ist ein SCHREIB-Weg über die Trennungsgrenze:
+  // derselbe Aufruf stellt die Wolke-Rolle eines fremden Geräts um und broadcastet
+  // sie an alle online Geräte des Kontos — dieselbe Art Grenzüberschreitung wie
+  // das Umbenennen (1171b), die dort schon geschlossen ist.
+  //
+  // „Nicht destruktiv" bleibt richtig und ändert nichts: der Nachweis kostet
+  // keinen Nutzer-Touch (Software-Schlüssel signieren still), und die Aktion
+  // läuft nicht gepollt, sondern auf Knopfdruck.
   if (req.method === 'POST' && req.url === '/identity/cloud-device-mode') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, target_device_id, mode } = JSON.parse(body);
+      const { eudi_hash, device_id, target_device_id, mode, signature, timestamp, public_key_jwk } = JSON.parse(body);
       if (!eudi_hash || !device_id || !target_device_id || !mode) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'eudi_hash, device_id, target_device_id und mode erforderlich' }));
@@ -20212,6 +20259,32 @@ const server = createServer(async (req, res) => {
       if (!isLinkedUnderEudi(normalized, device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      // 1171k: Eigentums-Nachweis des Aufrufers — Ziel und Anker mitsigniert,
+      // damit die Signatur nicht auf ein anderes Gerät oder Konto umgebogen
+      // werden kann. Gleiche Bauart wie /identity/unlink und /identity/separate.
+      if (!signature || !timestamp) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'auth_required', message: 'signature und timestamp erforderlich' }));
+        return;
+      }
+      const cloudTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(cloudTsAge) || cloudTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const cloudKeyErr = await suppliedKeyAnchorError(device_id, public_key_jwk);
+      if (cloudKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: cloudKeyErr, message: suppliedKeyAnchorMessage(cloudKeyErr) }));
+        return;
+      }
+      const cloudDataToVerify = device_id + 'identity_cloud_mode' + normalized + target_device_id + mode + timestamp;
+      if (!(await verifyIdentityOwnership(device_id, signature, cloudDataToVerify, public_key_jwk))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature', message: 'Wolke-Modus nicht vom Geräte-Inhaber autorisiert' }));
         return;
       }
       const targetRow = db.exec(
@@ -20236,8 +20309,8 @@ const server = createServer(async (req, res) => {
       // Live-Broadcast an alle online verknüpften Geräte, damit lokales UI
       // sich sofort spiegelt.
       pushCloudDeviceModeChanged(normalized, target_device_id, mode);
-      // 1171: nur der Cluster des Aufrufers (isLinkedUnderEudi oben lässt
-      // ohnehin nur ein nicht-abgespaltenes Gerät durch).
+      // 1171: nur der Cluster des Aufrufers — und seit 1171k ist „der Aufrufer"
+      // hier bewiesen statt behauptet, sonst wäre der Zuschnitt wertlos.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, linked_identities: listClusterForCaller(normalized, device_id) }));
     } catch {

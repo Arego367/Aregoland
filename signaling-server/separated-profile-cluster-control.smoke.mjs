@@ -13,7 +13,13 @@
 // Aufbau: Gründer A (primär) + verknüpftes Gerät B unter einem EUDI-Hash, dann
 // ein abgespaltenes Profil S. Geprüft:
 //   1–5. S als Aufrufer auf jedem Steuer-Endpoint → 403 caller_not_linked_under_eudi.
+//   5b/5c. 1171k: S gibt sich als A aus. Das Gate `isLinkedUnderEudi` sagt nur
+//         „diese ID hängt unter dem Anker", nicht „der Anrufer IST diese ID" —
+//         `/identity/cloud-device-mode` stand als einzige Steuer-Tür ohne
+//         Signatur dahinter. Ohne Nachweis → 401, mit eigener Signatur unter
+//         fremder ID → 403, und in der Abfuhr keine Geräte-Liste (S17).
 //   6.   Gegenprobe: nicht-separierter Aufrufer A steuert weiter → 200.
+//   6b.  Die Signatur trägt nur für ihr Ziel und ihren Modus (kein Umbiegen).
 //
 // Lauf: node signaling-server/separated-profile-cluster-control.smoke.mjs
 
@@ -21,7 +27,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, online, signEudiRegister, signIdentityLink, signIdentitySeparate } from './test-child-identity.mjs';
+import { makeIdentity, online, signEudiRegister, signIdentityLink, signIdentitySeparate, signIdentityCloudMode } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-separated-cluster-control-smoke.db';
@@ -130,14 +136,38 @@ try {
   assertEq(r5.status, 403, '5 separate(mark) durch S Status');
   assertEq(r5.json?.error, 'caller_not_linked_under_eudi', '5 separate(mark) durch S Fehler');
 
+  // 5b) 1171k: S gibt sich als A aus. `isLinkedUnderEudi` lässt das durch — die
+  // Prüfung sagt nur „diese ID hängt unter dem Anker", nicht „der Anrufer IST
+  // diese ID". Genau so kam ein abgespaltenes Profil bis 1171k an die Wolke-Rolle
+  // fremder Geräte UND an die Geräte-Liste des Haupt-Kontos in der Antwort. Die
+  // fremde ID kennt es aus /eudi/recover (Recovery-Ziel) — sie ist kein Geheimnis,
+  // der private Schlüssel dazu schon (S17).
+  const r5b = await post('/identity/cloud-device-mode', {
+    eudi_hash: HASH, device_id: A.id, target_device_id: B.id, mode: 'mirror',
+  });
+  assertEq(r5b.status, 401, '5b behauptete fremde ID ohne Signatur Status');
+  assertEq(r5b.json?.error, 'auth_required', '5b behauptete fremde ID ohne Signatur Fehler');
+
+  // 5c) Und mit EIGENER Signatur unter fremder ID geht es auch nicht.
+  const gefaelscht = await signIdentityCloudMode(S, HASH, B.id, 'mirror');
+  gefaelscht.device_id = A.id;   // Signatur + Schlüssel bleiben die von S
+  const r5c = await post('/identity/cloud-device-mode', gefaelscht);
+  assertEq(r5c.status, 403, '5c fremde ID mit eigener Signatur Status');
+  assertEq(!!r5c.json?.error, true, '5c fremde ID mit eigener Signatur abgewiesen');
+  assertEq(r5c.json?.linked_identities === undefined, true, '5c und KEINE Geräte-Liste in der Abfuhr');
+
   console.log('--- Gegenprobe: nicht-separierter Aufrufer A steuert weiter ---');
 
   // 6) A (non-separated) darf den Wolke-Modus weiter setzen → 200.
-  const r6 = await post('/identity/cloud-device-mode', {
-    eudi_hash: HASH, device_id: A.id, target_device_id: B.id, mode: 'mirror',
-  });
+  const r6 = await post('/identity/cloud-device-mode', await signIdentityCloudMode(A, HASH, B.id, 'mirror'));
   assertEq(r6.status, 200, '6 cloud-device-mode durch A Status');
   assertEq(r6.json?.ok, true, '6 cloud-device-mode durch A ok');
+
+  // 6b) Die Signatur trägt nur für DAS Ziel und DEN Modus, für die sie gemacht ist.
+  const umgebogen = await signIdentityCloudMode(A, HASH, B.id, 'mirror');
+  umgebogen.mode = 'storage';
+  const r6b = await post('/identity/cloud-device-mode', umgebogen);
+  assertEq(r6b.status, 403, '6b Modus nachträglich umgebogen Status');
 
   console.log('\nALL PASS');
 } catch (e) {

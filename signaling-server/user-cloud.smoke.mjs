@@ -22,7 +22,7 @@ import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentity, signIdentityLink, signIdentityList } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink, signIdentityList, signIdentityCloudMode } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-user-cloud-smoke.db';
@@ -124,12 +124,11 @@ async function run() {
   console.log('  ✓ 1226a/717: Server hält nur den ausdrücklichen Wert, kein Default');
 
   // ── 2) Modus explizit setzen ────────────────────────────────────────────
+  // 1171k: signatur-pflichtig — die bloß behauptete `device_id` zählt nicht mehr.
   res = await fetch(`${BASE}/identity/cloud-device-mode`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      eudi_hash: EUDI, device_id: DEV_A, target_device_id: DEV_B, mode: 'storage',
-    }),
+    body: JSON.stringify(await signIdentityCloudMode(devAIdent, EUDI, DEV_B, 'storage')),
   });
   assertJsonContentType(res, 'cloud-device-mode set');
   assertEq(res.status, 200, 'set cloud-device-mode status');

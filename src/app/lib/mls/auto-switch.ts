@@ -40,6 +40,7 @@ import { bytesToBase64 } from './group-store';
 import type { SigningKey } from '@/app/auth/crypto';
 import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/identity';
+import { getSessionToken } from '@/app/auth/session-token';
 
 const SIGNALING_BASE_URL =
   (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -51,11 +52,21 @@ const SIGNALING_BASE_URL =
  *  Geräte-Konto als eigenes Leaf aufnehmen und je ein Welcome dorthin fanout-en,
  *  sonst bekommt ein Zweitgerät nie Welcome/Leaf.
  *
- *  Diese Auflösung (deviceId → eudi_hash → Geschwister-deviceIds) kann
- *  nur der Server (`POST /mls/account-devices`), weil der eudi_hash ein
- *  Wallet-Geheimnis ist, das ein fremdes Mitglied nie besitzt. Zurück kommen
+ *  Diese Auflösung (deviceId → eudi_hash → Geschwister-deviceIds) macht heute
+ *  der Server (`POST /mls/account-devices`), weil der eudi_hash ein
+ *  Wallet-Geheimnis ist, das ein fremdes Mitglied nicht besitzt. Zurück kommen
  *  nur die Geräte-deviceIds, nie der eudi_hash. Abgespaltene Geräte sind
  *  eigene Konten und werden serverseitig herausgefiltert.
+ *
+ *  1171L — die Begründung trägt nicht ganz: Ein ABGESPALTENES Profil hat den
+ *  Anker sehr wohl (es teilt ihn mit dem Haupt-Konto), und der Endpunkt fragt
+ *  nicht, ob Fragender und Ziel etwas miteinander zu tun haben. Seit 1171L
+ *  verlangt er wenigstens einen Ausweis, aber zu ist damit nichts: Die
+ *  Gruppierung „diese Kennungen sind dieselbe Person" bekommt weiter jeder
+ *  ausgewiesene Fragende. Sauber wäre, dass jedes Mitglied seine Geräte selbst
+ *  signiert P2P mitteilt (Mechanik gibt es für Kontakte schon,
+ *  `device-roster-share.ts`) — ein Umbau am MLS-Kern, entschieden wird er nicht
+ *  hier.
  *
  *  Liefert die deduplizierte, flache Liste ALLER Geräte-deviceIds. Bei
  *  Server-Fehler Fallback auf die Eingabe-IDs (jede zählt als Single-Device). */
@@ -76,9 +87,20 @@ async function resolveAccountDevicesResult(
   const unique = Array.from(new Set(deviceIds.filter(Boolean)));
   if (unique.length === 0) return { devices: [], resolved: true };
   try {
+    // 1171L: Der Server beantwortet die Konto→Geräte-Auflösung nur noch einem
+    // ausgewiesenen Aufrufer (`x-session-token` aus dem signierten WS-Handshake).
+    // Fehlt der Token — kalter Start, bevor die Inbox-Verbindung stand —, kommt
+    // 401 und wir landen im `resolved: false`-Zweig unten: die Eingabe-IDs
+    // gelten dann als Single-Device. Das ist derselbe Rückfall wie bei jedem
+    // anderen Server-Fehler und ausdrücklich abgesichert (der Remove-Pfad rührt
+    // bei `resolved: false` nichts an); der nächste Switch-Tick zieht nach.
+    const token = getSessionToken();
     const res = await fetch(`${SIGNALING_BASE_URL}/mls/account-devices`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'x-session-token': token } : {}),
+      },
       body: JSON.stringify({ device_ids: unique }),
     });
     if (!res.ok) return { devices: unique, resolved: false };
