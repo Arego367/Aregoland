@@ -298,7 +298,7 @@ import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from 
 import { createSpaceDeath, recordSpaceDeath, isSpaceDead, SPACE_DIED_EVENT } from "@/app/lib/space-death";
 import { broadcastSpaceDeath } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
-import { broadcastSpaceRemoval, forgetSpaceRemovals } from "@/app/lib/space-removal-sync";
+import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
 import { purgeSpaceData, allowSpaceAgain } from "@/app/lib/space-purge";
 // 898: Wer die Haus-Wolke verwalten darf (CAP_MANAGE-Notiz des Gründers), darf
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
@@ -4794,7 +4794,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    * zurück in die Liste.
    */
   const purgeSpaceLocally = (id: string) => {
-    forgetSpaceRemovals(id);
     void purgeSpaceData(id).catch(err => console.warn("[space-purge] Räumen fehlgeschlagen", err));
     setView("list");
     setSelectedSpace(null);

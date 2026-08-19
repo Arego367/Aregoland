@@ -153,7 +153,7 @@ const { sha256Hex, removeSpaceDownload } = await import("../src/app/lib/space-do
 const { internalSaveSpaceRecord } = await import("../src/app/lib/space-cloud-index-sync.ts");
 const {
   putVaultEntry, getVaultCipher, hasVaultEntry, listVaultEntries,
-  dropVaultEntry, clearOwnVault, vaultKey,
+  dropVaultEntry, clearOwnVault, dropVaultEntriesForSpace, vaultKey,
 } = await import("../src/app/lib/space-download-vault.ts");
 const {
   openBoundDownload, releaseAllOpenBoundContent, viewerShapeFor,
@@ -450,6 +450,34 @@ await reset(reader);
   ok((await listVaultEntries(SPACE)).length === 1, "Vom-Gerät-nehmen räumt genau einen");
   ok((await clearOwnVault()) === 1, "und der Profil-Griff den Rest");
   ok((await listVaultEntries()).length === 0, "danach liegt nichts mehr da");
+}
+
+// ── 1197t: Das Haus-weise Räumen (nach einem Rauswurf) ──────────────────────
+// Der Geheimtext wäre ohne Schlüssel zwar zu — aber `fileName`, `mimeType` und
+// `sizeBytes` stehen im Klartext daneben, und ein Dateiname ist Inhalt. Nach dem
+// Rauswurf muss beides weg (Card 6.98).
+{
+  console.log("\n── Haus-weise räumen (1197t) ──");
+  const ZWEITES_HAUS = "space-zweites";
+  for (const [space, entry, name] of [
+    [SPACE, "dl-a1", "geheim-a1.bin"],
+    [SPACE, "dl-a2", "geheim-a2.bin"],
+    [ZWEITES_HAUS, "dl-b1", "bleibt-b1.bin"],
+  ]) {
+    await putVaultEntry({
+      spaceId: space, entryId: entry, cipher: CIPHER, keyId: entryKey.keyId,
+      contentHash: HASH, fileName: name, mimeType: "application/octet-stream",
+      sizeBytes: KLARTEXT.byteLength,
+    });
+  }
+  ok((await dropVaultEntriesForSpace(SPACE)) === 2, "räumt genau die Einträge DIESES Hauses");
+  ok((await listVaultEntries(SPACE)).length === 0, "danach liegt vom Haus nichts mehr da");
+  const rest = await listVaultEntries(ZWEITES_HAUS);
+  ok(rest.length === 1 && rest[0].fileName === "bleibt-b1.bin",
+    "das andere Haus ist unangetastet — samt seinem Dateinamen");
+  ok((await dropVaultEntriesForSpace(SPACE)) === 0, "ein zweiter Lauf räumt nichts mehr");
+  ok((await dropVaultEntriesForSpace("")) === 0, "ohne Haus-ID passiert nichts");
+  await clearOwnVault();
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

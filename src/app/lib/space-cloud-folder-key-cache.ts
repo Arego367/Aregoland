@@ -213,3 +213,33 @@ export async function loadLatestFolderKeysForSpace(spaceId: string): Promise<Map
     req.onerror = () => reject(req.error);
   });
 }
+
+/**
+ * 1197t: ALLE Schlüssel-Generationen eines Hauses vom Gerät nehmen. Gehört zum
+ * Räumen nach einem Rauswurf (`space-purge.ts`, Card 6.98) — und ist dort der
+ * wichtigste Schritt: hier liegt ROHES AES-256-Material für die Ordner der
+ * Haus-Wolke. Bleibt es liegen, sind die Dateien nicht weg, sondern nur zugedeckt.
+ *
+ * Über den `space`-Index, damit nicht der ganze Speicher durchgegangen werden
+ * muss. Liefert die Anzahl der geräumten Generationen.
+ */
+export async function forgetFolderKeysForSpace(spaceId: string): Promise<number> {
+  if (!spaceId || typeof indexedDB === 'undefined') return 0;
+  const db = await openDb();
+  try {
+    return await new Promise<number>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      const req = store.index('space').getAllKeys(spaceId);
+      req.onsuccess = () => {
+        const keys = req.result as IDBValidKey[];
+        for (const k of keys) store.delete(k);
+        tx.oncomplete = () => resolve(keys.length);
+        tx.onerror = () => reject(tx.error);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  } finally {
+    db.close();
+  }
+}

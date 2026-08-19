@@ -36,11 +36,13 @@
  */
 
 import { deleteChatMedia } from "@/app/lib/chat-media";
-import { deleteSubscribedEventsForSpace } from "@/app/lib/calendar-subscriptions";
+import { forgetSpaceSubscription } from "@/app/lib/calendar-subscriptions";
 import { clearSpaceImageRefs } from "@/app/lib/space-image-refs";
 import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import { replaceCustomEmojis } from "@/app/lib/space-custom-emojis";
 import { deleteMlsGroupRecord, listMlsGroupRecords } from "@/app/lib/mls/group-store";
+import { forgetFolderKeysForSpace } from "@/app/lib/space-cloud-folder-key-cache";
+import { dropVaultEntriesForSpace } from "@/app/lib/space-download-vault";
 import { loadSpaces, saveSpaces, type Space } from "@/app/lib/spaces-domain";
 
 /** Merker, damit der Haus-Abgleich ein geräumtes Haus nicht neu anlegt. */
@@ -58,6 +60,13 @@ const MAPS_BY_SPACE_ID = [
   "aregoland_space_heartbeats",
   "aregoland_space_gone_action_mirror",
   "aregoland_space_anchor_claims",
+  // 1197t: Wer im Haus als Kind markiert war — mit KINDER- und VERWALTER-NAMEN
+  // (`menschen-kind-schutz.ts`). Das Empfindlichste in der ganzen Liste.
+  "aregoland_child_in_space",
+  // 1197t: Das Nachweis-Buch der Rauswürfe. Stand vorher nur im Rauswurf-Pfad
+  // (`forgetSpaceRemovals`) und blieb liegen, wenn der Gründer schloss oder ein
+  // Mitglied ein totes Haus wegnahm — gegen die eigene „DIE EINE STELLE"-Linie.
+  "aregoland_space_removal_proofs",
 ] as const;
 
 /**
@@ -124,6 +133,21 @@ const RECORD_LISTS_WITH_SPACE_FIELD = [
   "aregoland_space_download_entitlements",
   "aregoland_space_download_account_keys",
   "aregoland_space_cloud_folder_secrets",
+  // 1197t: die vier, die keiner Haus-Namenskonvention folgen und darum lange
+  // niemandem auffielen — Stundenplan, Abwesenheiten, Buchungs-Vorlagen und die
+  // eigene offene Beitritts-Anfrage.
+  "aregoland_timetable_entries",
+  "aregoland_absence_statuses",
+  "aregoland_booking_templates",
+  "aregoland_pending_join_requests",
+] as const;
+
+/**
+ * Töpfe, die EIN Objekt halten, dessen EINTRAGS-Schlüssel mit der Haus-ID
+ * beginnt (`<spaceId>:<etwas>`). Geräumt wird jeder passende Eintrag.
+ */
+const MAPS_WITH_SPACE_PREFIXED_ENTRY_KEYS = [
+  "aregoland_succession_notices",
 ] as const;
 
 function readJson<T>(key: string, fallback: T): T {
@@ -343,6 +367,40 @@ export async function purgeSpaceData(
       }
     }
   }
+  // Buchungs-ANFRAGEN tragen keine Haus-ID, nur `templateId` — das Haus ist
+  // allein über die Vorlage erreichbar. Darum ZUERST, solange die Vorlagen noch
+  // stehen: fallen sie vorher, bleiben die Anfragen (mit Nachrichtentext und
+  // Absender) als Waisen liegen, die niemand mehr einem Haus zuordnen kann.
+  {
+    const templates = readJson<{ id?: unknown }[]>("aregoland_booking_templates", []);
+    const ownIds = new Set(
+      (Array.isArray(templates) ? templates : [])
+        .filter(t => belongsToSpace(t, spaceId))
+        .map(t => t?.id)
+        .filter((id): id is string => typeof id === "string" && !!id),
+    );
+    if (ownIds.size) {
+      const requests = readJson<{ templateId?: unknown }[]>("aregoland_booking_requests", []);
+      if (Array.isArray(requests) && requests.length) {
+        const kept = requests.filter(r => typeof r?.templateId !== "string" || !ownIds.has(r.templateId));
+        if (kept.length !== requests.length) writeJson("aregoland_booking_requests", kept);
+      }
+    }
+  }
+
+  for (const key of MAPS_WITH_SPACE_PREFIXED_ENTRY_KEYS) {
+    const map = readJson<Record<string, unknown>>(key, {});
+    if (!map || typeof map !== "object") continue;
+    const start = `${spaceId}:`;
+    let touched = false;
+    for (const k of Object.keys(map)) {
+      if (!k.startsWith(start)) continue;
+      delete map[k];
+      touched = true;
+    }
+    if (touched) writeJson(key, map);
+  }
+
   for (const key of RECORD_LISTS_WITH_SPACE_FIELD) {
     const list = readJson<unknown[]>(key, []);
     if (!Array.isArray(list) || list.length === 0) continue;
@@ -368,7 +426,9 @@ export async function purgeSpaceData(
   replaceCustomEmojis(spaceId, []);
   clearSpaceImageRefs(spaceId);
   forgetForcedSpaceAlIdNotice(spaceId);
-  deleteSubscribedEventsForSpace(spaceId);
+  // Datensatz UND Termine — sonst holt der Kalender das Haus beim nächsten
+  // Öffnen selbst zurück (1197t).
+  forgetSpaceSubscription(spaceId);
 
   // 6. Der MLS-Zustand liegt in der IndexedDB, nicht im localStorage — ohne ihn
   //    bliebe der Gruppen-Schlüssel des Hauses auf dem Gerät.
@@ -377,6 +437,13 @@ export async function purgeSpaceData(
       if (rec?.spaceId === spaceId) await deleteMlsGroupRecord(rec.spaceId, rec.registrationId);
     }
   } catch { /* kein MLS-Speicher */ }
+  // 1197t: Der Ordner-Schlüssel-Zwischenspeicher — ROHES AES-256-Material für die
+  // Ordner der Haus-Wolke. Von allen Töpfen der wichtigste: bleibt er liegen, sind
+  // die Dateien nicht weg, sondern nur zugedeckt.
+  try { await forgetFolderKeysForSpace(spaceId); } catch { /* kein Speicher */ }
+  // 1197t: Die gebundene Ablage. Der Geheimtext wäre ohne Schlüssel zwar zu, aber
+  // Dateiname, Typ und Größe stehen im Klartext daneben — und ein Name ist Inhalt.
+  try { await dropVaultEntriesForSpace(spaceId); } catch { /* kein Speicher */ }
 
   // 7. Wiederanlege-Schutz: ohne ihn baut der nächste Abgleich eines anderen
   //    Mitglieds das Haus sofort wieder auf.

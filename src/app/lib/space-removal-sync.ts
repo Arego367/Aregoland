@@ -273,10 +273,9 @@ export async function applyIncomingSpaceRemoval(
   const me = (space.members ?? []).find(m => m?.deviceId === myDeviceId);
   if (!removalIsCurrent(removal, me)) return "ignored";
 
-  // Ab hier: das Haus gehört nicht mehr zu mir. Erst das Buch dieses Hauses
-  // vergessen (es beträfe gleich ein Haus, das es hier nicht mehr gibt), dann
-  // räumen.
-  forgetSpaceRemovals(expectedSpaceId);
+  // Ab hier: das Haus gehört nicht mehr zu mir. Das Nachweis-Buch dieses Hauses
+  // räumt `purgeSpaceData` mit (1197t) — es steht in seiner Topf-Liste, damit es
+  // auch bei den anderen beiden Verwendern fällt und nicht nur hier.
   await purgeSpaceData(expectedSpaceId, { space });
   return "purged";
 }

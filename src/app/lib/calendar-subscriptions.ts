@@ -164,6 +164,31 @@ export function saveSubscribedEventsForSpace(spaceId: string, events: Subscribed
   notifySubscriptionsChanged();
 }
 
+/**
+ * 1197t: Das Abo eines Hauses GANZ vergessen — Datensatz UND Termine.
+ *
+ * `deleteSubscribedEventsForSpace` räumt nur die Termine. Bleibt der Abo-Datensatz
+ * stehen (`spaceId`, `spaceName`, `spaceColor`, `subToken`), holt sich der Kalender
+ * die Termine beim nächsten Öffnen selbst zurück: `CalendarScreen` pollt alle Abos,
+ * und der Server-Feed prüft nur das Token, nie eine Mitgliedschaft. Nach einem
+ * Rauswurf stand das Haus damit kurz darauf wieder da — unter seinem Namen, als
+ * eigene Kalender-Ebene. Darum ruft `space-purge.ts` DIESE Funktion.
+ *
+ * Bewusst OHNE Server-Abmeldung (anders als {@link unsubscribeFromSpaceCalendar}):
+ * das Räumen soll nichts nach außen tun, und der Verwalter-Hinweis eines
+ * FSK-12-Kindes gehört zu einer bewussten Abmeldung, nicht zum Aufräumen. Dass das
+ * Token am Server weiterlebt, ist eine eigene Sache (Feed ohne Mitgliedschafts-
+ * Prüfung, Deckblatt 1262).
+ */
+export function forgetSpaceSubscription(spaceId: string): void {
+  if (!spaceId) return;
+  const subs = loadSubscriptions();
+  if (subs.some(s => s.spaceId === spaceId)) {
+    saveSubscriptions(subs.filter(s => s.spaceId !== spaceId));
+  }
+  deleteSubscribedEventsForSpace(spaceId);
+}
+
 export function deleteSubscribedEventsForSpace(spaceId: string): void {
   const all = loadSubscribedEvents();
   if (all[spaceId]) {

@@ -62,6 +62,8 @@ const {
   MAX_REMOVAL_PROOFS_PER_SPACE,
 } = await import("../src/app/lib/space-removal-sync.ts");
 const { purgeSpaceData, allowSpaceAgain } = await import("../src/app/lib/space-purge.ts");
+const { forgetFolderKeysForSpace } = await import("../src/app/lib/space-cloud-folder-key-cache.ts");
+const { dropVaultEntriesForSpace } = await import("../src/app/lib/space-download-vault.ts");
 
 let failed = 0;
 function ok(cond, msg) { if (cond) { console.log(`✓ ${msg}`); } else { failed++; console.error(`✗ ${msg}`); } }
@@ -301,6 +303,48 @@ function seedSpaces() {
   store.set("aregoland_room_floating", JSON.stringify({ [SPACE]: { showInMenschen: true }, [OTHER_SPACE]: { showInMenschen: true } }));
   store.set("aregoland_space_report_seen", JSON.stringify({ "rep-a": true, "rep-b": true }));
   store.set("aregoland_calendar_subscribed_events", JSON.stringify({ [SPACE]: [{ id: "e1" }], [OTHER_SPACE]: [{ id: "e2" }] }));
+  // 1197t: Der Abo-DATENSATZ — die Hälfte, die vorher liegen blieb. Solange er
+  // steht, holt der Kalender die Termine beim nächsten Öffnen selbst zurück.
+  store.set("aregoland_calendar_subscriptions", JSON.stringify([
+    { spaceId: SPACE, spaceName: "Haus a", spaceColor: "blue", subToken: "tok-a", subscribedAt: "2026-01-01T00:00:00.000Z", lastSyncedAt: null, visible: true },
+    { spaceId: OTHER_SPACE, spaceName: "Haus b", spaceColor: "red", subToken: "tok-b", subscribedAt: "2026-01-01T00:00:00.000Z", lastSyncedAt: null, visible: true },
+  ]));
+  // 1197t: Kind-Markierungen im Haus — mit Kinder- und Verwalter-NAMEN. Beide
+  // Häuser, damit belegt ist, dass das andere stehen bleibt.
+  store.set("aregoland_child_in_space", JSON.stringify({
+    [SPACE]: [{ childId: "c1", parentId: "p1", childName: "Kind-Geheim", parentName: "Eltern-Geheim", registeredAt: 1 }],
+    [OTHER_SPACE]: [{ childId: "c2", parentId: "p2", childName: "Kind-Anderes", parentName: "Eltern-Anderes", registeredAt: 2 }],
+  }));
+  // 1197t: Die vier Listen ohne Haus-Namenskonvention.
+  store.set("aregoland_timetable_entries", JSON.stringify([
+    { id: "tt1", spaceId: SPACE, subject: "Mathe" }, { id: "tt2", spaceId: OTHER_SPACE },
+  ]));
+  store.set("aregoland_absence_statuses", JSON.stringify([
+    { id: "ab1", spaceId: SPACE, memberId: "m1" }, { id: "ab2", spaceId: OTHER_SPACE },
+  ]));
+  store.set("aregoland_booking_templates", JSON.stringify([
+    { id: "tpl-a", spaceId: SPACE, title: "Elternabend" }, { id: "tpl-b", spaceId: OTHER_SPACE },
+  ]));
+  store.set("aregoland_pending_join_requests", JSON.stringify([
+    { space_id: SPACE, space_name: "Haus a", gruender_id: "g", sent_at: "x" },
+    { space_id: OTHER_SPACE, space_name: "Haus b", gruender_id: "g", sent_at: "x" },
+  ]));
+  // 1197t: Buchungs-ANFRAGEN tragen keine Haus-ID, nur `templateId` — nur über
+  // die Vorlage auffindbar. Der Test steht und fällt mit der Reihenfolge.
+  store.set("aregoland_booking_requests", JSON.stringify([
+    { id: "req1", templateId: "tpl-a", message: "Anfrage-Geheim" },
+    { id: "req2", templateId: "tpl-b", message: "bleibt" },
+  ]));
+  // 1197t: Merker mit haus-präfigiertem EINTRAGS-Schlüssel.
+  store.set("aregoland_succession_notices", JSON.stringify({
+    [`${SPACE}:neuerGruender`]: "1", [`${OTHER_SPACE}:neuerGruender`]: "1",
+  }));
+  // 1197t: Das Nachweis-Buch der Rauswürfe — gehört ins Räumen, nicht nur in den
+  // Rauswurf-Pfad.
+  store.set("aregoland_space_removal_proofs", JSON.stringify({
+    [SPACE]: { devX: { space_id: SPACE, removed_device_id: "devX", removed_at: 1 } },
+    [OTHER_SPACE]: { devY: { space_id: OTHER_SPACE, removed_device_id: "devY", removed_at: 1 } },
+  }));
 }
 
 seedSpaces();
@@ -374,6 +418,51 @@ seedSpaces();
     "Der gesehen-Merker der Meldungen dieses Hauses ist weg (über die Meldungs-IDs aufgelöst)");
   ok(!(SPACE in JSON.parse(store.get("aregoland_calendar_subscribed_events"))), "Kalender-Abo des Hauses weg");
   ok(OTHER_SPACE in JSON.parse(store.get("aregoland_calendar_subscribed_events")), "… das andere Abo nicht");
+
+  // ── 1197t: die Funde der Gegenprobe ────────────────────────────────────────
+  {
+    const subs = JSON.parse(store.get("aregoland_calendar_subscriptions") ?? "[]");
+    ok(subs.every(x => x.spaceId !== SPACE),
+      "Kalender: auch der Abo-DATENSATZ ist weg (sonst holt der Kalender das Haus zurück)");
+    ok(subs.some(x => x.spaceId === OTHER_SPACE), "… das Abo des anderen Hauses steht");
+
+    const kinder = JSON.parse(store.get("aregoland_child_in_space") ?? "{}");
+    ok(!(SPACE in kinder), "Kind-Markierungen des Hauses weg (Kinder- und Verwalter-Namen)");
+    ok(OTHER_SPACE in kinder, "… die des anderen Hauses nicht");
+
+    for (const [key, label] of [
+      ["aregoland_timetable_entries", "Stundenplan"],
+      ["aregoland_absence_statuses", "Abwesenheiten"],
+      ["aregoland_booking_templates", "Buchungs-Vorlagen"],
+    ]) {
+      const list = JSON.parse(store.get(key) ?? "[]");
+      ok(list.every(x => x.spaceId !== SPACE) && list.some(x => x.spaceId === OTHER_SPACE),
+        `${label}: dieses Haus weg, das andere steht`);
+    }
+    const joins = JSON.parse(store.get("aregoland_pending_join_requests") ?? "[]");
+    ok(joins.every(x => x.space_id !== SPACE) && joins.some(x => x.space_id === OTHER_SPACE),
+      "offene Beitritts-Anfrage: dieses Haus weg, das andere steht");
+
+    // Die Reihenfolge-Falle: die Anfrage hängt NUR über `templateId` am Haus.
+    const reqs = JSON.parse(store.get("aregoland_booking_requests") ?? "[]");
+    ok(reqs.every(r => r.templateId !== "tpl-a"),
+      "Buchungs-Anfragen des Hauses weg — über die Vorlage aufgelöst, VOR deren Löschung");
+    ok(reqs.some(r => r.templateId === "tpl-b"), "… die des anderen Hauses nicht");
+
+    const notices = JSON.parse(store.get("aregoland_succession_notices") ?? "{}");
+    ok(!Object.keys(notices).some(k => k.startsWith(`${SPACE}:`)), "Nachfolge-Merker des Hauses weg");
+    ok(Object.keys(notices).some(k => k.startsWith(`${OTHER_SPACE}:`)), "… die des anderen Hauses nicht");
+
+    const proofs = JSON.parse(store.get("aregoland_space_removal_proofs") ?? "{}");
+    ok(!(SPACE in proofs), "Nachweis-Buch dieses Hauses weg — auch ohne den Rauswurf-Pfad");
+    ok(OTHER_SPACE in proofs, "… das des anderen Hauses nicht");
+
+    const alles = JSON.stringify([...store.values()]);
+    ok(!alles.includes("Kind-Geheim") && !alles.includes("Eltern-Geheim"),
+      "kein Kinder- oder Verwalter-Name dieses Hauses mehr im Speicher");
+    ok(!alles.includes("Anfrage-Geheim"), "kein Buchungs-Anfragetext dieses Hauses mehr im Speicher");
+    ok(alles.includes("Kind-Anderes"), "… und das andere Haus ist unangetastet");
+  }
 
   ok(!store.has("aregoland_space_chat_read") || !("ch-frei-a" in JSON.parse(store.get("aregoland_space_chat_read"))),
     "Lese-Stände des Hauses weg");
@@ -466,6 +555,20 @@ ok(!store.has("aregoland_deleted_spaces") || !JSON.parse(store.get("aregoland_de
 await purgeSpaceData("gibt-es-nicht");
 ok(true, "ein unbekanntes Haus zu räumen stürzt nicht ab");
 
+// ── 6b) Die zwei IndexedDB-Speicher ──────────────────────────────────────────
+// Ihr Verhalten lässt sich hier nicht fahren (kein IndexedDB im Knoten, und ein
+// Nachbau wäre ein Prüfstand, der nur sich selbst prüft — genau der Fehler aus
+// 1197n). Geprüft wird darum das, was hier ehrlich geht: sie stürzen OHNE
+// IndexedDB nicht ab (sonst risse das Räumen mittendrin ab und ließe einen
+// Halbstand zurück), und das Räumen ruft sie wirklich (Quell-Prüfung unten).
+// Der Speicher-Blick am Bildschirm steht im Tester-Szenario 13.
+console.log("\n── IndexedDB-Speicher ohne IndexedDB ──");
+{
+  ok((await forgetFolderKeysForSpace(SPACE)) === 0, "Ordner-Schlüssel: ohne IndexedDB 0 statt Absturz");
+  ok((await dropVaultEntriesForSpace(SPACE)) === 0, "Gebundene Ablage: ohne IndexedDB 0 statt Absturz");
+  ok((await forgetFolderKeysForSpace("")) === 0, "… und ohne Haus-ID ebenfalls nichts");
+}
+
 // ── 7) Quell-Prüfung: die Riegel, die kein Modultest fährt ───────────────────
 console.log("\n── Quell-Prüfung ──");
 const { readFileSync } = await import("node:fs");
@@ -504,6 +607,19 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
   ok(/signAndSendRemoval/.test(spaces), "der Rauswurf wird unterschrieben und verteilt");
   ok(/for \(const deviceId of removedDeviceIds\)[\s\S]{0,400}await createSpaceRemoval/.test(spaces),
     "… und zwar NACHEINANDER (sonst ein Fingerabdruck pro Person beim Sammel-Aufräumen)");
+}
+{
+  const purge = src("src/app/lib/space-purge.ts");
+  ok(/forgetFolderKeysForSpace\(spaceId\)/.test(purge),
+    "das Räumen nimmt den Ordner-Schlüssel-Zwischenspeicher mit (ROHES Schlüsselmaterial)");
+  ok(/dropVaultEntriesForSpace\(spaceId\)/.test(purge),
+    "… und die gebundene Ablage (Dateiname und Größe stehen dort im Klartext)");
+  ok(/forgetSpaceSubscription\(spaceId\)/.test(purge),
+    "… und das Kalender-Abo GANZ, nicht nur seine Termine");
+  ok(purge.indexOf('aregoland_booking_requests') < purge.indexOf('for (const key of RECORD_LISTS_WITH_SPACE_FIELD)'),
+    "die Buchungs-Anfragen werden VOR den Vorlagen aufgelöst (sonst bleiben sie Waisen)");
+  ok(!/"aregoland_space_deaths"/.test(purge),
+    "das Toten-Buch bleibt bewusst stehen — ohne es kann niemand mehr einem spät Zurückkehrenden den Haus-Tod belegen (6.87)");
 }
 {
   const de = JSON.parse(src("src/i18n/locales/de.json"));

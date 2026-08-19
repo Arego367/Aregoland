@@ -288,3 +288,44 @@ export async function clearOwnVault(): Promise<number> {
     db.close();
   }
 }
+
+/**
+ * 1197t: ALLE abgelegten Einträge eines Hauses vom Gerät nehmen. Gehört zum
+ * Räumen nach einem Rauswurf (`space-purge.ts`, Card 6.98).
+ *
+ * Der Geheimtext selbst wäre ohne Schlüssel ohnehin nicht zu öffnen — aber
+ * `fileName`, `mimeType` und `sizeBytes` stehen im Klartext daneben, und ein
+ * Dateiname ist Inhalt. Anders als {@link clearOwnVault} filtert das hier nach
+ * HAUS, nicht nach Profil: die Ablagen der übrigen Häuser bleiben.
+ *
+ * Liefert die Anzahl der geräumten Einträge.
+ */
+export async function dropVaultEntriesForSpace(spaceId: string): Promise<number> {
+  const owner = getOwner();
+  if (!spaceId || !owner || typeof indexedDB === 'undefined') return 0;
+  const db = await openDb();
+  try {
+    const removed = await new Promise<number>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      // Über `ownerSpace` (`[ownerDeviceId, spaceId]`) — NICHT über den
+      // Schlüssel-Präfix. Auf einem geteilten Gerät liegen hier auch die
+      // Ablagen ANDERER Profile desselben Hauses; die gehören nicht mir, und
+      // wer sie mitnimmt, räumt fremdes Eigentum weg. Derselbe Index, den auch
+      // `listVaultEntries(spaceId)` benutzt.
+      const req = tx.objectStore(STORE).index('ownerSpace').openCursor(IDBKeyRange.only([owner, spaceId]));
+      let count = 0;
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(count); return; }
+        cursor.delete();
+        count++;
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error ?? new Error('vault_space_clear_failed'));
+    });
+    if (removed > 0) dispatchChanged();
+    return removed;
+  } finally {
+    db.close();
+  }
+}
