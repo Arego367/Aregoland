@@ -26,7 +26,9 @@
 //   5. S nennt eine fremde device_id ohne Nachweis → 401 (Selbstauskunft zählt nicht, S17).
 //   6. S signiert korrekt, behauptet dabei aber A's ID → 401.
 //   7. Gerät ganz ohne Zeile unter dem Anker → 403 caller_not_linked_under_eudi.
-//   8. /eudi/recover (der Pfad ohne Aufrufer) trägt das abgespaltene Profil nicht mit.
+//   8. /eudi/recover (der Pfad ohne Aufrufer) nennt ÜBERHAUPT kein Gerät mehr —
+//      auch nicht die des Haupt-Kontos. Das war die letzte Tür, durch die ein
+//      abgespaltenes Profil über den geteilten Anker an fremde Geräte kam.
 //   9. /identity/link als reiner Herzschlag ohne Nachweis → keine Geräte-Liste zurück.
 //  10. S benennt A um → 403 not_this_device, A's Name unverändert.
 //  11. Auch das Geschwister-Gerät B benennt A nicht um → 403.
@@ -92,7 +94,12 @@ async function post(path, body, headers = {}) {
   const r = await fetch(`${BASE}${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
   });
-  return { status: r.status, json: await r.json().catch(() => null) };
+  // Roh-Text mitgeben: Fall 8 prüft, dass eine fremde Geräte-ID NIRGENDWO in der
+  // Antwort steht — auch nicht in einem Feld, das erst später dazukommt.
+  const text = await r.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* kein JSON — json bleibt null */ }
+  return { status: r.status, json, text };
 }
 const idsOf = (resp) => (resp.json?.linked_identities || []).map((d) => d.device_id).sort();
 const nameOf = (resp, id) => (resp.json?.linked_identities || []).find((d) => d.device_id === id)?.device_name ?? null;
@@ -161,11 +168,21 @@ try {
   assertEq(r7.status, 403, '7 nicht verknüpft Status');
   assertEq(r7.json?.error, 'caller_not_linked_under_eudi', '7 nicht verknüpft Fehler');
 
-  console.log('--- 8) /eudi/recover trägt das abgespaltene Profil nicht mit ---');
+  console.log('--- 8) /eudi/recover nennt ÜBERHAUPT keine Geräte ---');
+  // Der Endpunkt verlangt keinen Nachweis (662, Testphasen-Interim) — ein
+  // abgespaltenes Profil hat den geteilten Anker lokal und konnte sich hier
+  // genau die Liste holen, die /identity/list ihm verwehrt. Ein Riegel, der nur
+  // greift, wenn der Fragende sich freiwillig ausweist, wäre keiner (S12); also
+  // fällt das Feld weg. Es begründete allein die Wahl „bestehendes Gerät
+  // ablösen", die es in der Oberfläche nie gab.
   const r8 = await post('/eudi/recover', { eudi_hash: HASH });
-  assertEq(r8.json?.found, true, '8 recover findet das Konto');
-  assertEq(idsOf(r8).includes(S.id), false, '8 recover nennt das abgespaltene Profil nicht');
-  assertEq(JSON.stringify(idsOf(r8)), JSON.stringify(HAUPT_CLUSTER), '8 recover nennt genau den Haupt-Cluster');
+  assertEq(r8.json?.found, true, '8 recover findet das Konto weiter');
+  assertEq('linked_identities' in (r8.json ?? {}), false, '8 recover trägt gar keine Geräte-Liste mehr');
+  assertEq(r8.text.includes(S.id), false, '8 das abgespaltene Profil steht nirgends in der Antwort');
+  assertEq(r8.text.includes(B.id), false, '8 auch kein Geschwister-Gerät des Haupt-Kontos');
+  assertEq(r8.text.includes(NEST.id), false, '8 auch nicht das Nest');
+  // Was die Wiederherstellung braucht, ist noch da: das Recovery-Ziel.
+  assertEq(r8.json?.device_id, A.id, '8 das Recovery-Ziel steht weiter drin');
 
   console.log('--- 9) reiner Herzschlag ohne Nachweis bekommt keine Liste ---');
   const r9 = await post('/identity/link', { eudi_hash: HASH, device_id: S.id });

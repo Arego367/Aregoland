@@ -5,10 +5,12 @@
 //
 // Angriff (vorher live, Status 200): Das Caller-Gate war nur isLinkedUnderEudi —
 // es prüfte bloß, ob die mitgegebene device_id unter dem Hash verknüpft ist, ohne
-// eine Signatur. /eudi/recover liefert ohne jede Auth alle device_ids eines Hashes;
-// wer den Hash kennt, konnte eine fremde verknüpfte ID als `device_id` einsetzen
-// und ein beliebiges Gerät aus dem Konto werfen — ohne den privaten Schlüssel zu
-// besitzen. Jetzt signiert der Caller `<device_id>identity_unlink<hash><target><ts>`.
+// eine Signatur. Wer eine fremde verknüpfte device_id kannte, konnte sie damit
+// einsetzen und ein beliebiges Gerät aus dem Konto werfen — ohne den privaten
+// Schlüssel zu besitzen. (Bis 1171h gab `/eudi/recover` solche IDs ohne jede Auth
+// heraus; das ist zu, ändert hier aber nichts: eine Aregoland-ID ist ohnehin
+// öffentlich, und eine Selbstauskunft zählt nie — S17.)
+// Jetzt signiert der Caller `<device_id>identity_unlink<hash><target><ts>`.
 //
 // Aufbau: Gründer A registriert den EUDI-Hash, Geräte B + C werden verknüpft.
 // Geprüft:

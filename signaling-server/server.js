@@ -19206,8 +19206,9 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /eudi/recover — Konto via EUDI-Hash wiederherstellen ─────────────
-  // Antwort enthält bei mehreren verknüpften Geräten die volle Liste, damit der
-  // Client „Dieses Gerät hinzufügen" vs. „Bestehendes Gerät ablösen" anbieten kann.
+  // Antwort nennt das Recovery-ZIEL (`device_id`, das älteste nicht-abgespaltene
+  // Personen-Gerät) und die Konto-Eckdaten, die das neue Gerät zum Starten
+  // braucht — KEINE Geräte-Liste (1171h, Begründung unten am Antwort-Objekt).
   // Der frühere Konflikt-Stub (1067) wurde mit dem Multi-Device-Modell ersetzt.
   //
   // 662 (Code-Notiz, Aras-Entscheidung): Dieser Endpoint ist heute OHNE Anmeldung
@@ -19218,6 +19219,11 @@ const server = createServer(async (req, res) => {
   // KEIN Schlüsselmaterial mehr — wer ihn kennt, kann Konto-Metadaten sehen und ein
   // Gerät anhängen, aber die E2E-Daten (Geräte-Abgleich, Cloud-Sicherung) NICHT
   // lesen (das Konto-Geheimnis reist nur über die Geräte-Kopplung, client-seitig).
+  // Was ein Hash-Kenner hier weiterhin bekommt, steht ehrlich in Card 2.7.17: die
+  // Ziel-ID, den Klarnamen (bei Nicht-Kind-Konten), die FSK-Stufe und die
+  // Verwalter-IDs. Das ist die 662-Interim-Grenze und gilt für JEDEN, der den
+  // Anker hat — sie ist nicht die Trennung abgespaltener Profile, die sitzt seit
+  // 1171 am Server.
   if (req.method === 'POST' && req.url === '/eudi/recover') {
     try {
       const body = await readBody(req);
@@ -19323,12 +19329,6 @@ const server = createServer(async (req, res) => {
             publicKeyJwk: null }
         : null;
 
-      // Online-Status pro verknüpfter ID — Client nutzt das für UI-Status
-      const linkedWithOnline = linked.map(l => ({
-        ...l,
-        online: onlineUsers.has(l.device_id) && onlineUsers.get(l.device_id).size > 0,
-      }));
-
       // Heartbeat aktualisieren
       db.run(`UPDATE user_auth SET letzter_heartbeat = ? WHERE device_id = ?`,
         [new Date().toISOString(), deviceId]);
@@ -19346,7 +19346,14 @@ const server = createServer(async (req, res) => {
         // seinen eigenständigen Voreinstellungen, nicht mit dem alten Verwalter-Stand.
         calls_enabled: recoverSwitches.calls_enabled,
         max_call_participants: recoverSwitches.max_call_participants,
-        linked_identities: linkedWithOnline,
+        // 1171h: KEINE `linked_identities` mehr. Sie begründeten allein die Wahl
+        // „bestehendes Gerät ablösen", die es in der Oberfläche nie gab
+        // (`replaceDeviceOnEudi` hatte keinen Aufrufer und ist mit entfallen) —
+        // gelesen hat das Feld kein Client und kein Test. Damit fällt die letzte
+        // Tür, durch die ein abgespaltenes Profil über den geteilten Anker an die
+        // Geräte des Haupt-Kontos kam (1171f): hier gibt es keine Liste mehr, und
+        // /identity/list verlangt einen Nachweis. Die Trennung sitzt jetzt
+        // vollständig am Server (S12), nicht mehr im Filter der Oberfläche.
       }));
     } catch {
       res.writeHead(400); res.end();
@@ -19806,10 +19813,14 @@ const server = createServer(async (req, res) => {
       // Aufgabe 583h: Entlinken ist destruktiv (Gerät verliert seinen Konto-
       // Zugang) und braucht denselben Eigentümer-Nachweis wie /identity/link
       // (anhängen) und /identity/revoke (widerrufen). Die reine isLinkedUnderEudi-
-      // Prüfung genügt NICHT: /eudi/recover liefert ohne jede Auth alle device_ids
-      // eines Hashes — wer den Hash kennt, könnte sonst eine fremde verknüpfte ID
-      // als `device_id` einsetzen und ein beliebiges Gerät aus dem Konto werfen,
-      // ohne den privaten Schlüssel zu besitzen. Der Caller signiert daher
+      // Prüfung genügt NICHT: sie sagt nur „diese ID hängt unter dem Anker", nicht
+      // „der Anrufer IST diese ID" — wer eine fremde verknüpfte ID kennt, könnte
+      // sie sonst als `device_id` einsetzen und ein beliebiges Gerät aus dem Konto
+      // werfen, ohne den privaten Schlüssel zu besitzen (S17). Bis 1171h war
+      // `/eudi/recover` der bequeme Weg an solche IDs (es gab sie ohne jede Auth
+      // heraus); das ist zu, aber es ändert an dieser Stelle nichts — eine
+      // Aregoland-ID ist ohnehin öffentlich (Verzeichnis, Kontakt, QR), und eine
+      // Selbstauskunft zählt nie. Der Caller signiert daher
       // `<device_id>identity_unlink<hash><target><ts>` (Ziel + Hash mitsigniert,
       // damit die Signatur nicht auf ein anderes Ziel/Konto umgebogen werden kann).
       // Geprüft gegen den live bewiesenen Schlüssel ODER den mitgelieferten

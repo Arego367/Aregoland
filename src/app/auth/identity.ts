@@ -1135,7 +1135,6 @@ export interface RecoverFoundResult {
   guardianIds: string[];
   callsEnabled: boolean;
   maxCallParticipants: number;
-  linkedIdentities: LinkedDevice[];
 }
 
 export type RecoverResult = { found: false } | { found: true; existing: RecoverFoundResult };
@@ -1143,8 +1142,14 @@ export type RecoverResult = { found: false } | { found: true; existing: RecoverF
 /**
  * Fragt den Server, ob ein EUDI-Hash bereits existiert.
  * Anders als früher wird hier **keine** Identität mehr lokal gespeichert —
- * der Caller muss explizit `addThisDeviceToEudi` oder `replaceDeviceOnEudi`
- * aufrufen, sobald der Nutzer sich entschieden hat.
+ * der Caller muss explizit `addThisDeviceToEudi` aufrufen, sobald der Nutzer
+ * sich entschieden hat.
+ *
+ * 1171h: Die Antwort trägt KEINE Geräte-Liste. Sie begründete allein die Wahl
+ * „bestehendes Gerät ablösen", die es in der Oberfläche nie gab; gelesen hat
+ * das Feld niemand. Damit kommt auch ein abgespaltenes Profil, das den geteilten
+ * Anker lokal hat, über diesen Weg nicht mehr an die Geräte des Haupt-Kontos
+ * (S12 — der Schutz sitzt am Server, nicht in einem Filter der Oberfläche).
  *
  * 662 (Code-Notiz, Aras-Entscheidung 662d):
  *  (a) ZIEL: Diese Wiederherstellung verlangt künftig eine EUDI-Identifikation
@@ -1179,7 +1184,6 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
         guardianIds: [data.guardian_1, data.guardian_2].filter(Boolean),
         callsEnabled: !!data.calls_enabled,
         maxCallParticipants: data.max_call_participants ?? 2,
-        linkedIdentities: mapLinked(data.linked_identities),
       },
     };
   } catch {
@@ -1198,15 +1202,6 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
           guardianIds: [],
           callsEnabled: true,
           maxCallParticipants: 2,
-          linkedIdentities: [{
-            deviceId: identity.deviceId,
-            isSeparated: false,
-            deviceName: null,
-            createdAt: identity.createdAt,
-            lastSeenAt: identity.createdAt,
-            online: true,
-            hasAttestation: false,
-          }],
         },
       };
     }
@@ -1457,38 +1452,13 @@ export async function addThisDeviceToEudi(
   }
 }
 
-/**
- * „Bestehendes Gerät ablösen" — fügt dieses Gerät hinzu (link) und entfernt
- * danach das vom Nutzer gewählte alte Gerät via /identity/unlink.
- */
-export async function replaceDeviceOnEudi(
-  hash: string,
-  existing: RecoverFoundResult,
-  targetDeviceIdToUnlink: string,
-  deviceName?: string,
-  opts: CreateIdentityOptions = {},
-): Promise<UserIdentity> {
-  const identity = await addThisDeviceToEudi(hash, existing, deviceName, opts);
-  try {
-    const normalized = hash.trim();
-    const { signature, timestamp } = await signIdentityUnlink(identity, normalized, targetDeviceIdToUnlink);
-    await fetch('/identity/unlink', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        eudi_hash: normalized,
-        device_id: identity.deviceId,
-        target_device_id: targetDeviceIdToUnlink,
-        signature,
-        timestamp,
-        public_key_jwk: identity.publicKeyJwk,
-      }),
-    });
-  } catch {
-    // Schon hinzugefügt — Unlink kann nachträglich über die Geräte-Liste (CloudDeviceBackupTab) erledigt werden
-  }
-  return identity;
-}
+// 1171h: `replaceDeviceOnEudi` („Bestehendes Gerät ablösen") ist ersatzlos
+// entfallen. Sie hatte nie einen Aufrufer — die Oberfläche bot diese Wahl nicht
+// an —, und sie war der einzige Grund, warum `/eudi/recover` eine Geräte-Liste
+// mitschickte. Die Liste ist damit weg (die Trennung abgespaltener Profile hing
+// als letzte Stelle daran, 1171f). Wer ein altes Gerät entfernen will, tut das
+// in der Geräte-Liste (`CloudDeviceBackupTab` → `unlinkDevice`), wo er ausgewiesen
+// ist und seinen eigenen Cluster sieht.
 
 /**
  * Die Geräte des EIGENEN Profil-Clusters, so wie der Server sie zuschneidet.
