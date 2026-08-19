@@ -937,6 +937,13 @@ SMOKE_TESTS=(
   #       zurueck (sonst bleibt Geheimtext ohne Eintrag daneben liegen, R6).
   #       Und weiter gilt: was VOR dem Umbau am Stueck abgelegt wurde, geht
   #       danach weiter auf (S15) — das fahren die Abschnitte 1-11 unveraendert.
+  #   (6) WEITERMACHEN STATT VON VORN (1215b): Ein abgebrochener Abruf laesst
+  #       liegen, was er schon geholt hat — sonst finge jeder Netz-Aussetzer bei
+  #       einer grossen Datei wieder bei null an. Zwei Seiten davon brechen
+  #       still: ein Abbruch darf NICHT raeumen (nur falsche Bytes duerfen das),
+  #       und eine Kopf-Zeile, der ein Stueck fehlt, darf NICHT weiter
+  #       „Auf diesem Geraet" behaupten (S7) — sie faellt auf „angefangen"
+  #       zurueck, waehrend die vorhandenen Stuecke liegen bleiben.
   # Gegenprobe (gemessen): Sperr-Tor beim Oeffnen raus -> 1 rot; Fallenlassen
   # beim Zugehen raus -> 1 rot; Nachpruefung nach dem Ausgeben raus -> 2 rot;
   # Berechtigungs-Pruefung raus -> 1 rot; Besitzer-Bindung raus -> 1 rot;
@@ -944,9 +951,31 @@ SMOKE_TESTS=(
   # 1 rot; Hash-Gegenrechnung raus -> 2 rot; angefangene Ablage gilt als
   # vorhanden -> 1 rot; Raeumen nimmt nur die Kopf-Zeile -> 1 rot; Liste zaehlt
   # Stueck-Zeilen mit -> 2 rot; Hash ueber das Ganze beim Stueck-Lesen raus ->
-  # 3 rot.
+  # 3 rot; kein Fortsetzen (jeder Anlauf faengt neu an) -> 7 rot; Abbruch
+  # raeumt das Geholte weg -> 3 rot; Abzeichen bleibt trotz fehlendem Stueck
+  # -> 2 rot.
   # Ohne Browser, deterministisch.
   tests/space-download-vault.smoke.mjs
+  # REGAL ALS STROM — Bereichs-Anfragen auf einen gestueckelten Eintrag
+  # (Card 6.95, 1215b). Ein Film soll SOFORT an jede Stelle springen, statt erst
+  # ganz geladen zu werden. Der Service Worker beantwortet dafuer eine
+  # gewoehnliche Adresse wie ein Datei-Server; gerechnet wird alles in der Seite,
+  # und genau das prueft diese Sorte (der Worker selbst bleibt dumm). Vier
+  # Zusagen, die alle STILL brechen — es sieht identisch aus, wenn im
+  # Hintergrund doch die ganze Datei durchlaeuft:
+  #   (1) Ein Sprung holt NUR die Stuecke, in denen die gefragten Bytes liegen.
+  #   (2) Der Vorrat aufgemachter Stuecke bleibt klein, egal wie lang gelesen
+  #       wird — sonst stapelt sich der Klartext waehrend des Films.
+  #   (3) `bytes=0-` („den ganzen Rest") wird BEGRENZT beantwortet. Woertlich
+  #       genommen laege die Datei wieder am Stueck im Speicher, also genau die
+  #       Grenze, gegen die 1215 gebaut ist.
+  #   (4) Die Koepfe stimmen (200/206/416, Content-Range): daran haengt, ob ein
+  #       Abspieler ueberhaupt springt und ob der Balken die Wahrheit zeigt.
+  # Gegenprobe (gemessen): Ausschnitt im Stueck ignoriert -> 3 rot;
+  # Haeppchen-Grenze raus -> 3 rot; Vorrat waechst unbegrenzt -> 1 rot; 416 wird
+  # stillgebogen -> 1 rot; Schluss-Bereich (bytes=-N) falsch gelesen -> 1 rot.
+  # Ohne Browser (~2 s), deterministisch.
+  tests/space-download-stream.smoke.mjs
   # REGAL IN STUECKEN — das Stueck-Format des Download-Bereichs (Card 6.94/6.95,
   # 1215a). Eine grosse Datei laeuft nicht mehr am Stueck durch den
   # Arbeitsspeicher: sie wird geschnitten, jedes Stueck einzeln verschluesselt

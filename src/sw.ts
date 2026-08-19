@@ -9,6 +9,15 @@ import {
   NOTIFICATION_TARGET_FRAGMENT,
   type NotificationTarget,
 } from "@/app/lib/notification-target";
+// Nur die Verabredung, kein Rumpf: die Datei hat keine eigenen Abhängigkeiten
+// und trägt darum nichts in den Worker hinein (siehe Kopf dort).
+import {
+  STREAM_URL_PREFIX,
+  STREAM_RANGE_MESSAGE,
+  STREAM_ANSWER_TIMEOUT_MS,
+  type StreamAnswer,
+  type StreamHeadAnswer,
+} from "@/app/lib/space-download-stream-protocol";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -41,6 +50,112 @@ self.addEventListener('fetch', (event) => {
       }
     })()
   );
+});
+
+// ── Regal-Strom: Bereichs-Server für gebundene Inhalte (1215b) ──────────────
+//
+// Ein gebundener Eintrag liegt in Stücken (Card 6.94/6.95). Damit ein Film
+// SOFORT an jede Stelle springen kann, statt erst ganz geladen zu werden,
+// beantwortet dieser Worker eine gewöhnliche Adresse (`/__regal/<Kennung>`) wie
+// ein Datei-Server: mit `Range`, `206` und `Accept-Ranges`.
+//
+// ER WEISS DABEI NICHTS. Weder Schlüssel noch Stücke noch welcher Eintrag
+// gemeint ist — er fragt die Seite „gib mir Byte X bis Y" und reicht durch, was
+// zurückkommt. Der Klartext entsteht in der Seite und endet dort (**S16**);
+// ist die Seite zu oder die Adresse zurückgenommen, gibt es nichts mehr.
+//
+// Der Rumpf wird STÜCKWEISE nachgezogen (`pull`): ein Abspieler fragt gern
+// `bytes=0-`, und ohne das läge die ganze Datei wieder am Stück im Speicher.
+
+/** Eine Frage an die Seite stellen und auf ihre Antwort warten. */
+async function askClient(
+  client: Client,
+  ask: Record<string, unknown>,
+): Promise<StreamAnswer | null> {
+  return await new Promise<StreamAnswer | null>((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(null), STREAM_ANSWER_TIMEOUT_MS);
+    channel.port1.onmessage = (event) => {
+      clearTimeout(timer);
+      resolve((event.data as StreamAnswer) ?? null);
+    };
+    try {
+      client.postMessage({ type: STREAM_RANGE_MESSAGE, ...ask }, [channel.port2]);
+    } catch {
+      clearTimeout(timer);
+      resolve(null);
+    }
+  });
+}
+
+/** Die Seite finden, die diese Anfrage gestellt hat (sonst irgendeine offene). */
+async function clientForEvent(event: FetchEvent): Promise<Client | null> {
+  if (event.clientId) {
+    const direct = await self.clients.get(event.clientId);
+    if (direct) return direct;
+  }
+  const all = await self.clients.matchAll({ type: 'window' });
+  return all[0] ?? null;
+}
+
+async function serveRegalStream(event: FetchEvent, token: string): Promise<Response> {
+  const client = await clientForEvent(event);
+  if (!client) return new Response('', { status: 503 });
+  const head = await askClient(client, {
+    token,
+    head: true,
+    rangeHeader: event.request.headers.get('range'),
+  });
+  if (!head || !head.ok) {
+    return new Response('', { status: (head && 'status' in head && head.status) || 404 });
+  }
+  const info = head as StreamHeadAnswer;
+  let next = info.rangeStart + info.bytes.byteLength;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (info.bytes.byteLength > 0) controller.enqueue(new Uint8Array(info.bytes));
+      if (next > info.rangeEnd) controller.close();
+    },
+    async pull(controller) {
+      if (next > info.rangeEnd) { controller.close(); return; }
+      const more = await askClient(client, { token, start: next, end: info.rangeEnd });
+      if (!more || !more.ok || !('bytes' in more)) {
+        controller.error(new Error('regal_stream_gone'));
+        return;
+      }
+      const part = new Uint8Array(more.bytes);
+      if (part.byteLength === 0) { controller.close(); return; }
+      next += part.byteLength;
+      controller.enqueue(part);
+      if (next > info.rangeEnd) controller.close();
+    },
+  });
+  const headers = new Headers({
+    'Content-Type': info.mimeType || 'application/octet-stream',
+    'Content-Length': String(info.rangeEnd - info.rangeStart + 1),
+    'Accept-Ranges': 'bytes',
+    // Der Inhalt gehört zum Konto und lebt nur, solange die Seite offen ist —
+    // er hat in keinem Zwischenspeicher etwas verloren (**S16**).
+    'Cache-Control': 'no-store',
+  });
+  if (info.status === 206) {
+    headers.set('Content-Range', `bytes ${info.rangeStart}-${info.rangeEnd}/${info.sizeBytes}`);
+  }
+  return new Response(stream, { status: info.status, headers });
+}
+
+self.addEventListener('fetch', (event) => {
+  let url: URL;
+  try {
+    url = new URL(event.request.url);
+  } catch {
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+  if (!url.pathname.startsWith(STREAM_URL_PREFIX)) return;
+  const token = url.pathname.slice(STREAM_URL_PREFIX.length);
+  if (!token) return;
+  event.respondWith(serveRegalStream(event, token).catch(() => new Response('', { status: 503 })));
 });
 
 // ── Workbox Precaching ──────────────────────────────────────────────────────

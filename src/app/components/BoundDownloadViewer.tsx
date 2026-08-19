@@ -58,6 +58,12 @@ export default function BoundDownloadViewer({ content, title, onClose }: BoundDo
   // Text wird geholt, nicht eingebettet: `<iframe>` und `<object>` reichen den
   // Inhalt an eine fremde Darstellung weiter, `fetch` auf die eigene
   // Objekt-Adresse bleibt in der App.
+  //
+  // GELESEN WIRD NUR DER ANFANG (1215b): Wir zeigen ohnehin höchstens
+  // `MAX_TEXT_BYTES`, also wird auch nur so viel geholt und der Rest abgebrochen.
+  // Vorher lief die GANZE Datei erst in den Speicher und wurde danach
+  // abgeschnitten — bei einer großen Datei ist genau das der Weg, auf dem die
+  // Anzeige-Einheit stirbt.
   useEffect(() => {
     if (!content || shape !== 'text') { setText(null); return; }
     let alive = true;
@@ -65,10 +71,39 @@ export default function BoundDownloadViewer({ content, title, onClose }: BoundDo
     void (async () => {
       try {
         const res = await fetch(content.url);
-        const buf = await res.arrayBuffer();
-        const cut = buf.byteLength > MAX_TEXT_BYTES;
-        const slice = cut ? buf.slice(0, MAX_TEXT_BYTES) : buf;
-        const decoded = new TextDecoder('utf-8', { fatal: false }).decode(slice);
+        const reader = res.body?.getReader();
+        const parts: Uint8Array[] = [];
+        let read = 0;
+        let cut = false;
+        if (reader) {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done || !value) break;
+            parts.push(value);
+            read += value.byteLength;
+            if (read >= MAX_TEXT_BYTES) {
+              cut = true;
+              await reader.cancel().catch(() => {});
+              break;
+            }
+          }
+        } else {
+          // Kein lesbarer Strom (alte Umgebung) — dann eben am Stück, aber
+          // ebenfalls nur bis zur Grenze schneiden.
+          const buf = await res.arrayBuffer();
+          cut = buf.byteLength > MAX_TEXT_BYTES;
+          parts.push(new Uint8Array(buf, 0, Math.min(buf.byteLength, MAX_TEXT_BYTES)));
+          read = Math.min(buf.byteLength, MAX_TEXT_BYTES);
+        }
+        const joined = new Uint8Array(Math.min(read, MAX_TEXT_BYTES));
+        let off = 0;
+        for (const part of parts) {
+          if (off >= joined.length) break;
+          const take = Math.min(part.length, joined.length - off);
+          joined.set(part.subarray(0, take), off);
+          off += take;
+        }
+        const decoded = new TextDecoder('utf-8', { fatal: false }).decode(joined);
         if (alive) setText(cut ? `${decoded}\n\n${t('spaceDownloads.viewerTextCut')}` : decoded);
       } catch {
         if (alive) setText(null);

@@ -55,11 +55,15 @@ import {
   type SpaceIndexDownloadRecord,
 } from '@/app/lib/space-downloads';
 import {
-  getVaultCipher, getVaultEntryInfo, getVaultChunk,
-  putVaultEntry, beginVaultChunks, putVaultChunk, finishVaultChunks, dropVaultEntry,
+  getVaultCipher, getVaultChunk, listVaultChunkIndexes,
+  putVaultEntry, beginVaultChunks, putVaultChunk, finishVaultChunks,
+  dropVaultChunk, dropVaultEntry, markVaultEntryPending,
 } from '@/app/lib/space-download-vault';
 import { Sha256Stream } from '@/app/lib/sha256-stream';
 import { storedSizeFor } from '@/app/lib/space-download-chunks';
+import {
+  streamingAvailable, openStreamUrl, releaseAllStreams,
+} from '@/app/lib/space-download-stream';
 import type { FolderKey } from '@/app/lib/space-cloud-folder-key';
 
 /**
@@ -100,6 +104,12 @@ export interface OpenBoundContent {
   sizeBytes: number;
   /** Lag der Geheimtext schon auf diesem Gerät? (Nur zur Anzeige.) */
   fromDevice: boolean;
+  /**
+   * Kommt der Inhalt als STROM (Bereichs-Adresse, 1215b) statt als fertiger
+   * Blob? Dann ist beim Öffnen noch nichts geholt, und `sizeBytes` ist die
+   * Angabe aus dem Datensatz statt einer gemessenen Länge.
+   */
+  streamed?: boolean;
   /** Adresse zurücknehmen. Mehrfach aufrufbar. */
   release(): void;
 }
@@ -144,6 +154,10 @@ function revoke(url: string): void {
  */
 export function releaseAllOpenBoundContent(): void {
   for (const url of Array.from(liveUrls)) revoke(url);
+  // Ein Strom hängt nicht an einer Objekt-Adresse, sondern an einer Kennung im
+  // Register — er muss eigens zurückgenommen werden, sonst beantwortete der
+  // Service Worker sie hinter dem Sperr-Schirm weiter (**S16**).
+  releaseAllStreams();
 }
 
 function wireLockWatcher(): void {
@@ -175,6 +189,16 @@ export async function openBoundDownload(
   if (!entryKey) throw new NoEntitlementError();
 
   const plan = downloadChunkPlan(entry);
+
+  // DER STROM-WEG (1215b): Ein gestückelter Eintrag geht als Bereichs-Adresse
+  // heraus, sobald es hier einen Service Worker gibt. Dann wird VORHER nichts
+  // geholt — der Abspieler fragt die Bytes an, die er gerade braucht, und ein
+  // Sprung an Minute 40 holt genau die zwei Stücke, die dort liegen.
+  if (plan && streamingAvailable()) {
+    const streamed = await openChunkedStream(entry, entryKey, plan);
+    if (streamed) return streamed;
+  }
+
   const { blob, fromDevice } = plan
     ? await gatherChunked(entry, entryKey, plan)
     : await gatherWhole(entry, entryKey);
@@ -195,6 +219,161 @@ export async function openBoundDownload(
     fromDevice,
     release: () => revoke(url),
   };
+}
+
+/**
+ * Den Eintrag als Bereichs-Adresse aufmachen. Nichts wird vorab geholt; was ein
+ * Abspieler anfragt, wird Stück für Stück nachgezogen und dabei abgelegt.
+ *
+ * `null` heißt „geht hier nicht" (kein Service Worker mehr da) — dann nimmt der
+ * Aufrufer den fertigen Blob.
+ */
+async function openChunkedStream(
+  entry: SpaceIndexDownloadRecord,
+  entryKey: FolderKey,
+  plan: { chunkBytes: number; chunkCount: number },
+): Promise<OpenBoundContent | null> {
+  const reader = await makeChunkReader(entry, entryKey, plan, { autoVerify: true });
+  const handle = openStreamUrl({
+    sizeBytes: entry.sizeBytes,
+    chunkBytes: plan.chunkBytes,
+    chunkCount: plan.chunkCount,
+    mimeType: entry.mimeType || 'application/octet-stream',
+    readChunk: (index) => reader.readChunk(index),
+  });
+  if (!handle) return null;
+  // Dieselbe Nachprüfung wie beim Blob: zwischen der Sperr-Frage oben und hier
+  // liegt der Aufbau des Lesers, und die Auto-Sperre kann dazwischen zugehen.
+  if (isAppLockedNow()) { handle.release(); throw new AppLockedError(); }
+  return {
+    url: handle.url,
+    mimeType: entry.mimeType || 'application/octet-stream',
+    fileName: entry.fileName,
+    sizeBytes: entry.sizeBytes,
+    fromDevice: reader.hadEverything,
+    streamed: true,
+    release: () => handle.release(),
+  };
+}
+
+/**
+ * Der Stück-Leser: „gib mir Stück i". Erst die Ablage, sonst der Speicher des
+ * Hauses — und was von dort kommt, bleibt liegen. Jedes Stück wird dabei
+ * geprüft (Nummer, Anzahl, Länge, Prüfsumme; beim gebundenen Eintrag deckt die
+ * Verschlüsselung den Kopf mit).
+ *
+ * FORTSETZEN STATT VON VORN (1215b): Was ein abgebrochener Abruf schon abgelegt
+ * hat, bleibt liegen und wird nicht noch einmal geholt — auch über einen
+ * App-Neustart hinweg. Das ist derselbe Mechanismus, mit dem der Strom nur holt,
+ * was gerade gebraucht wird.
+ */
+async function makeChunkReader(
+  entry: SpaceIndexDownloadRecord,
+  entryKey: FolderKey,
+  plan: { chunkBytes: number; chunkCount: number },
+  opts: { autoVerify: boolean },
+): Promise<{ readChunk(index: number): Promise<Uint8Array>; hadEverything: boolean }> {
+  // Die Ablage darf nur zählen, wenn sie zur AKTUELLEN Fassung gehört; sonst
+  // wird sie hier verworfen und neu angefangen.
+  let storing = await beginVaultChunks({
+    spaceId: entry.spaceId,
+    entryId: entry.id,
+    chunkBytes: plan.chunkBytes,
+    chunkCount: plan.chunkCount,
+    cipherBytes: storedSizeFor(entry.sizeBytes, plan.chunkBytes),
+    keyId: entry.entryKeyId ?? '',
+    contentHash: entry.contentHash,
+    fileName: entry.fileName,
+    mimeType: entry.mimeType,
+    sizeBytes: entry.sizeBytes,
+  }).then(() => true).catch(() => false);
+
+  const have = await listVaultChunkIndexes(entry.spaceId, entry.id).catch(() => new Set<number>());
+  const hadEverything = have.size >= plan.chunkCount;
+  // Fehlt ein Stück, ist der Eintrag NICHT vollständig hier — auch wenn die
+  // Kopf-Zeile das behauptet (geräumtes Stück, halber Abbruch von früher). Dann
+  // fällt das Abzeichen sofort weg, statt eine falsche Auskunft zu geben.
+  if (!hadEverything) await markVaultEntryPending(entry.spaceId, entry.id).catch(() => {});
+  let verifying = false;
+
+  const maybeVerifyWhole = (): void => {
+    if (!opts.autoVerify || verifying) return;
+    if (have.size < plan.chunkCount) return;
+    verifying = true;
+    // Erst wenn ALLE Stücke hier liegen, lässt sich der Hash über das Ganze
+    // rechnen — und erst dann darf „Auf diesem Gerät" dastehen. Im Hintergrund:
+    // das Ansehen soll darauf nicht warten.
+    void verifyWholeAndFinish(entry, entryKey, plan).catch(() => {});
+  };
+  if (hadEverything) maybeVerifyWhole();
+
+  return {
+    hadEverything,
+    async readChunk(index: number): Promise<Uint8Array> {
+      let frame = await getVaultChunk(entry.spaceId, entry.id, index).catch(() => null);
+      let fresh = !frame;
+      if (frame) {
+        // Was hier liegt, wird geprüft wie alles andere. Hält es nicht, ist es
+        // Müll und nicht die Datei: Stück weg, aus dem Haus nachholen — statt
+        // den ganzen Eintrag für unlesbar zu erklären.
+        try {
+          return await readSpaceDownloadChunk({
+            entry, frame, index, count: plan.chunkCount, entryKey,
+          });
+        } catch {
+          have.delete(index);
+          await dropVaultChunk(entry.spaceId, entry.id, index).catch(() => {});
+          frame = null;
+          fresh = true;
+        }
+      }
+      if (!frame) {
+        frame = await fetchSpaceDownloadChunk(entry, index);
+        if (!frame) throw new BoundContentUnreachableError();
+      }
+      const plain = await readSpaceDownloadChunk({
+        entry, frame, index, count: plan.chunkCount, entryKey,
+      });
+      if (fresh && storing) {
+        // Kein Platz oder ein zickiger Speicher hält das Ansehen NICHT auf — das
+        // Stück ist ja schon hier. Es bleibt dann nur nichts liegen.
+        const ok = await putVaultChunk(entry.spaceId, entry.id, index, frame)
+          .then(() => true).catch(() => false);
+        if (ok) { have.add(index); maybeVerifyWhole(); } else { storing = false; }
+      }
+      return plain;
+    },
+  };
+}
+
+/**
+ * Alle Stücke liegen hier — jetzt einmal den Hash über das GANZE rechnen und die
+ * Kopf-Zeile gültig setzen. Erst danach steht „Auf diesem Gerät" da.
+ *
+ * Warum überhaupt: Die Prüfsumme je Stück sagt, dass jedes Stück heil ist. Dass
+ * die Stücke ZUSAMMEN die versprochene Datei ergeben, sagt allein der SHA-256
+ * aus Datensatz und Siegel — und der lässt sich erst rechnen, wenn nichts mehr
+ * fehlt. Stimmt er nicht, geht alles weg.
+ */
+async function verifyWholeAndFinish(
+  entry: SpaceIndexDownloadRecord,
+  entryKey: FolderKey,
+  plan: { chunkBytes: number; chunkCount: number },
+): Promise<void> {
+  const hash = new Sha256Stream();
+  for (let i = 0; i < plan.chunkCount; i++) {
+    const frame = await getVaultChunk(entry.spaceId, entry.id, i);
+    if (!frame) return; // doch nicht vollständig — nichts behaupten
+    const plain = await readSpaceDownloadChunk({
+      entry, frame, index: i, count: plan.chunkCount, entryKey,
+    });
+    hash.update(plain);
+  }
+  if (hash.digestHex() !== entry.contentHash) {
+    await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
+    return;
+  }
+  await finishVaultChunks(entry.spaceId, entry.id).catch(() => {});
 }
 
 /** Der Eintrag liegt am Stück — ein Objekt, ein Blob. Wie vor 1215. */
@@ -243,86 +422,43 @@ async function gatherWhole(
 }
 
 /**
- * Der Eintrag liegt in Stücken. Entweder ganz von hier (dann liegt jedes Stück
- * abgelegt) oder ganz aus dem Haus (dann wird beim Holen abgelegt) — ein
- * Halb-und-halb gibt es nicht: die Kopf-Zeile der Ablage gilt erst, wenn alle
- * Stücke da sind.
+ * Der Eintrag liegt in Stücken, und es gibt keinen Service Worker (eingebettete
+ * Hülle) — dann wird alles geholt und zu EINEM Blob zusammengesetzt. Das trägt
+ * bis knapp 2 GB; darüber gäbe es den Blob nicht mehr, und das sagt der Aufrufer
+ * dann auch so (**S7**).
  *
- * Stimmt an der Ablage doch etwas nicht (ein Stück fehlt, oder die Stücke
- * ergeben zusammen nicht die versprochene Datei), wird sie weggeräumt und EINMAL
- * aus dem Haus geholt. Sonst stünde für immer „Auf diesem Gerät" an einem
- * Eintrag, der sich nie wieder öffnen lässt.
+ * Geholt wird trotzdem Stück für Stück: im Arbeitsspeicher liegt nie mehr als
+ * eines, der Klartext sammelt sich als Blob, den der Browser selbst verwaltet.
+ * Was schon abgelegt war, wird nicht noch einmal geholt (Fortsetzen).
  */
 async function gatherChunked(
   entry: SpaceIndexDownloadRecord,
   entryKey: FolderKey,
   plan: { chunkBytes: number; chunkCount: number },
-  forceHouse = false,
 ): Promise<{ blob: Blob; fromDevice: boolean }> {
-  const info = forceHouse ? null : await getVaultEntryInfo(entry.spaceId, entry.id, {
-    keyId: entry.entryKeyId,
-    contentHash: entry.contentHash,
-  }).catch(() => null);
-  const fromDevice = !!info
-    && info.chunkCount === plan.chunkCount
-    && info.chunkBytes === plan.chunkBytes;
-
-  /** Die Ablage taugt nicht — wegräumen und einmal aus dem Haus holen. */
-  const retryFromHouse = async (): Promise<{ blob: Blob; fromDevice: boolean }> => {
-    await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
-    return gatherChunked(entry, entryKey, plan, true);
-  };
-
-  // Von hier gelesen wird nichts abgelegt; frisch geholt schon — dann aber als
-  // „angefangen", bis das letzte Stück da ist und der Hash stimmt.
-  let storing = false;
-  if (!fromDevice) {
-    storing = await beginVaultChunks({
-      spaceId: entry.spaceId,
-      entryId: entry.id,
-      chunkBytes: plan.chunkBytes,
-      chunkCount: plan.chunkCount,
-      cipherBytes: storedSizeFor(entry.sizeBytes, plan.chunkBytes),
-      keyId: entry.entryKeyId ?? '',
-      contentHash: entry.contentHash,
-      fileName: entry.fileName,
-      mimeType: entry.mimeType,
-      sizeBytes: entry.sizeBytes,
-    }).then(() => true).catch(() => false);
-  }
-
+  // `autoVerify: false` — dieser Weg rechnet den Hash über das Ganze ohnehin
+  // gleich mit, während er liest; ein zweiter Durchlauf wäre dieselbe Arbeit
+  // noch einmal.
+  const reader = await makeChunkReader(entry, entryKey, plan, { autoVerify: false });
   const parts: Blob[] = [];
   const hash = new Sha256Stream();
   try {
     for (let i = 0; i < plan.chunkCount; i++) {
-      let frame = fromDevice ? await getVaultChunk(entry.spaceId, entry.id, i) : null;
-      if (!frame) {
-        if (fromDevice) return await retryFromHouse();
-        frame = await fetchSpaceDownloadChunk(entry, i);
-        if (!frame) throw new BoundContentUnreachableError();
-        if (storing) {
-          // Kein Platz oder ein zickiger Speicher hält das Ansehen NICHT auf —
-          // das Stück ist ja schon hier. Es bleibt dann nur nichts liegen.
-          const ok = await putVaultChunk(entry.spaceId, entry.id, i, frame)
-            .then(() => true).catch(() => false);
-          if (!ok) storing = false;
-        }
-      }
-      const plain = await readSpaceDownloadChunk({
-        entry, frame, index: i, count: plan.chunkCount, entryKey,
-      });
+      const plain = await reader.readChunk(i);
       hash.update(plain);
       // Sofort in einen Blob: der Browser hält ihn selbst, statt dass sich der
       // Klartext Stück für Stück im Arbeitsspeicher stapelt.
       parts.push(new Blob([plain as BlobPart]));
     }
   } catch (err) {
-    // Was schon abgelegt wurde, geht wieder weg: eine halbe oder falsche Datei
-    // soll nicht als „Auf diesem Gerät" stehen bleiben.
-    await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
-    // Lag das kaputte Stück HIER, kann die Ablage schuld sein — dann einmal
-    // frisch aus dem Haus holen, statt den Eintrag für immer unlesbar zu lassen.
-    if (fromDevice) return await gatherChunked(entry, entryKey, plan, true);
+    // FALSCHE Bytes werfen alles weg — eine halbe oder untergeschobene Datei soll
+    // nicht als „Auf diesem Gerät" stehen bleiben. Ein ABBRUCH dagegen (keine
+    // Brücke online, Netz weg) lässt liegen, was schon da ist: genau daraus
+    // besteht das Weitermachen. Der Eintrag gilt ohnehin erst als abgelegt, wenn
+    // die Kopf-Zeile gültig wird.
+    if (!(err instanceof BoundContentUnreachableError)) {
+      await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
+    }
     throw err;
   }
 
@@ -331,16 +467,12 @@ async function gatherChunked(
   // ergeben.
   if (hash.digestHex() !== entry.contentHash) {
     await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
-    // Lagen die Stücke hier, kann die Ablage schuld sein — einmal frisch holen.
-    if (fromDevice) return await retryFromHouse();
     throw new Error('space_download_hash_mismatch');
   }
-
-  if (storing) await finishVaultChunks(entry.spaceId, entry.id).catch(() => {});
-  else if (!fromDevice) await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
+  await finishVaultChunks(entry.spaceId, entry.id).catch(() => {});
 
   return {
     blob: new Blob(parts, { type: entry.mimeType || 'application/octet-stream' }),
-    fromDevice,
+    fromDevice: reader.hadEverything,
   };
 }

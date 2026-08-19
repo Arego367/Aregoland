@@ -228,13 +228,21 @@ export async function putVaultEntry(args: {
 // ── In Stücken ablegen (1215a) ──────────────────────────────────────────────
 
 /**
- * Einen gestückelten Eintrag ANFANGEN. Schreibt die Kopf-Zeile als `pending` und
- * räumt vorher alles weg, was von einem früheren Versuch übrig ist.
+ * Einen gestückelten Eintrag ANFANGEN — oder einen angefangenen FORTSETZEN.
  *
- * `pending` ist der Kern: solange die Zeile so dasteht, gilt der Eintrag als
+ * `pending` ist der Kern: solange die Kopf-Zeile so dasteht, gilt der Eintrag als
  * NICHT abgelegt — kein Abzeichen, keine Liste, kein Treffer beim Öffnen. Bricht
- * der Abruf mittendrin ab, bleibt also kein halber Eintrag im Regal stehen, der
- * beim Antippen ins Leere liefe.
+ * der Abruf mittendrin ab, steht also kein halber Eintrag im Regal, der beim
+ * Antippen ins Leere liefe.
+ *
+ * WEGGERÄUMT WIRD ABER NICHTS (1215b): die schon abgelegten Stücke bleiben
+ * liegen, wenn die Kopf-Zeile zur selben Fassung gehört (gleiche
+ * Schlüssel-Generation, gleicher Inhalt-Hash, gleiche Stückelung). Der nächste
+ * Versuch holt nur, was fehlt — das ist der Unterschied zwischen „weitermachen"
+ * und „von vorn". Gehört sie zu einer ANDEREN Fassung, geht alles weg: dann sind
+ * die alten Stücke Müll, kein Anfang.
+ *
+ * Liefert `true`, wenn fortgesetzt wird (es lag schon etwas da).
  *
  * Der Platz wird für die GANZE Menge einmal vorab geprüft — ein Eintrag, der am
  * Ende ohnehin nicht passt, soll nicht erst 50 Stücke lang Platz belegen.
@@ -251,11 +259,20 @@ export async function beginVaultChunks(args: {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
-}): Promise<void> {
+}): Promise<boolean> {
   const owner = getOwner();
-  if (!owner) return;
+  if (!owner) return false;
   const blocker = storageFitBlocker(args.cipherBytes);
   if (blocker) throw new VaultFullError(blocker.capacityBytes, blocker.reason);
+  const head = await readHeadRaw(args.spaceId, args.entryId);
+  const sameVersion = !!head
+    && head.ownerDeviceId === owner
+    && head.keyId === args.keyId
+    && head.contentHash === args.contentHash
+    && head.chunkBytes === args.chunkBytes
+    && head.chunkCount === args.chunkCount;
+  // Dieselbe Fassung liegt schon (ganz oder halb) da → nichts anfassen.
+  if (sameVersion) return true;
   await dropVaultEntry(args.spaceId, args.entryId);
   const db = await openDb();
   try {
@@ -277,6 +294,57 @@ export async function beginVaultChunks(args: {
     };
     tx.objectStore(STORE).put(entry);
     await txDone(tx);
+  } finally {
+    db.close();
+  }
+  return false;
+}
+
+/**
+ * Die Kopf-Zeile OHNE die `pending`-Schranke — nur für den Schreibweg, der
+ * entscheiden muss, ob er fortsetzen oder neu anfangen kann. Alles, was liest,
+ * geht über {@link getVaultEntryInfo} und sieht Angefangenes bewusst nicht.
+ */
+async function readHeadRaw(spaceId: string, entryId: string): Promise<VaultEntry | null> {
+  const db = await openDb();
+  try {
+    return await new Promise<VaultEntry | null>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(vaultKey(spaceId, entryId));
+      req.onsuccess = () => resolve((req.result as VaultEntry | undefined) ?? null);
+      req.onerror = () => reject(req.error ?? new Error('vault_get_failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Wie weit ein angefangener Abruf gekommen ist: die Nummern der Stücke, die
+ * schon hier liegen. Grundlage fürs Weitermachen und für die Fortschritts-Zahl.
+ */
+export async function listVaultChunkIndexes(
+  spaceId: string,
+  entryId: string,
+): Promise<Set<number>> {
+  const owner = getOwner();
+  const out = new Set<number>();
+  if (!owner || typeof indexedDB === 'undefined') return out;
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).index('ownerSpace').openCursor(IDBKeyRange.only([owner, spaceId]));
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) { resolve(); return; }
+        const row = cursor.value as { entryId?: string; part?: number };
+        if (row.entryId === entryId && typeof row.part === 'number') out.add(row.part);
+        cursor.continue();
+      };
+      req.onerror = () => reject(req.error ?? new Error('vault_chunk_list_failed'));
+    });
+    return out;
   } finally {
     db.close();
   }
@@ -303,6 +371,47 @@ export async function putVaultChunk(
       blob: frame,
     };
     tx.objectStore(STORE).put(row);
+    await txDone(tx);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Die Kopf-Zeile wieder auf „angefangen" setzen — wenn sich beim Lesen zeigt,
+ * dass ein Stück fehlt. Dann ist der Eintrag NICHT vollständig hier, und das
+ * Abzeichen „Auf diesem Gerät" wäre eine falsche Auskunft (**S7**). Die Stücke,
+ * die da sind, bleiben liegen: der nächste Versuch holt nur den Rest.
+ */
+export async function markVaultEntryPending(spaceId: string, entryId: string): Promise<void> {
+  const owner = getOwner();
+  if (!owner) return;
+  const head = await readHeadRaw(spaceId, entryId);
+  if (!head || head.ownerDeviceId !== owner || head.pending) return;
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put({ ...head, pending: true });
+    await txDone(tx);
+    dispatchChanged();
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * EIN Stück wieder hergeben — wenn es sich beim Lesen als unbrauchbar erweist.
+ * Dann fehlt es einfach wieder, und der nächste Griff holt es aus dem Haus.
+ */
+export async function dropVaultChunk(
+  spaceId: string,
+  entryId: string,
+  index: number,
+): Promise<void> {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(vaultChunkKey(spaceId, entryId, index));
     await txDone(tx);
   } finally {
     db.close();

@@ -176,6 +176,7 @@ const {
   putVaultEntry, getVaultCipher, hasVaultEntry, listVaultEntries,
   dropVaultEntry, clearOwnVault, dropVaultEntriesForSpace, vaultKey,
   beginVaultChunks, putVaultChunk, finishVaultChunks, getVaultChunk, vaultChunkKey,
+  listVaultChunkIndexes,
 } = await import("../src/app/lib/space-download-vault.ts");
 const { buildChunkFrame } = await import("../src/app/lib/space-download-chunks.ts");
 const {
@@ -533,12 +534,17 @@ await reset(reader);
     const liste = await listVaultEntries(SPACE);
     ok(liste.length === 1 && liste[0].entryId === ENTRY_G,
       "die Liste zählt den Eintrag EINMAL, nicht je Stück");
-    const geoeffnet = await openBoundDownload(grossEntry());
-    const gezeigt = new Uint8Array(await liveObjectUrls.get(geoeffnet.url).arrayBuffer());
+    // Bewusst abgefangen: geht hier etwas schief (z.B. weil die Ablage doch neu
+    // angefangen statt fortgesetzt würde), soll eine rote Zeile dastehen und
+    // nicht der ganze Lauf abbrechen.
+    let geoeffnet = null;
+    try { geoeffnet = await openBoundDownload(grossEntry()); } catch { /* bleibt null */ }
+    ok(geoeffnet !== null, "der abgelegte Eintrag geht auf");
+    const gezeigt = geoeffnet ? new Uint8Array(await liveObjectUrls.get(geoeffnet.url).arrayBuffer()) : new Uint8Array(0);
     ok(Buffer.from(gezeigt).equals(Buffer.from(GROSS)),
       "aus den Stücken kommt Byte für Byte dieselbe Datei heraus");
-    ok(geoeffnet.fromDevice === true, "und zwar von hier, ohne den Haus-Speicher zu fragen");
-    geoeffnet.release();
+    ok(geoeffnet?.fromDevice === true, "und zwar von hier, ohne den Haus-Speicher zu fragen");
+    geoeffnet?.release();
   }
 
   // (c) Der Klartext steht in keiner einzigen Zeile.
@@ -611,6 +617,63 @@ await reset(reader);
     try { await openBoundDownload(grossEntry({ contentHash: "0".repeat(64) })); } catch (e) { err = e; }
     ok(err instanceof BoundContentUnreachableError,
       "hat das Haus die Datei ersetzt, gelten die alten Stücke nicht als Treffer");
+    await dropVaultEntry(SPACE, ENTRY_G);
+  }
+
+  // (f2) Ein ABGEBROCHENER Abruf lässt liegen, was schon da ist (1215b).
+  //      Genau daraus besteht das Weitermachen: der nächste Versuch holt nur den
+  //      Rest. Würde hier geräumt, finge jeder Abbruch wieder bei null an.
+  {
+    await beginVaultChunks({
+      spaceId: SPACE, entryId: ENTRY_G, chunkBytes: STUECK, chunkCount: ANZAHL,
+      cipherBytes: GROSS.length, keyId: entryKey.keyId, contentHash: GROSS_HASH,
+      fileName: "gross.bin", mimeType: "application/octet-stream", sizeBytes: GROSS.length,
+    });
+    for (let i = 0; i < ANZAHL - 1; i++) await putVaultChunk(SPACE, ENTRY_G, i, rahmen[i]);
+    ok(!(await hasVaultEntry(SPACE, ENTRY_G)),
+      "solange ein Stück fehlt, gilt der Eintrag als NICHT abgelegt");
+
+    let err = null;
+    try { await openBoundDownload(grossEntry()); } catch (e) { err = e; }
+    ok(err instanceof BoundContentUnreachableError,
+      "ist keine Brücke da, sagt der Abruf das ehrlich");
+    const nachAbbruch = await listVaultChunkIndexes(SPACE, ENTRY_G);
+    ok(nachAbbruch.size === ANZAHL - 1,
+      "und die schon geholten Stücke bleiben liegen — der nächste Versuch macht weiter");
+
+    // Ein zweiter Anlauf auf DIESELBE Fassung wirft sie nicht weg …
+    const fortgesetzt = await beginVaultChunks({
+      spaceId: SPACE, entryId: ENTRY_G, chunkBytes: STUECK, chunkCount: ANZAHL,
+      cipherBytes: GROSS.length, keyId: entryKey.keyId, contentHash: GROSS_HASH,
+      fileName: "gross.bin", mimeType: "application/octet-stream", sizeBytes: GROSS.length,
+    });
+    ok(fortgesetzt === true && (await listVaultChunkIndexes(SPACE, ENTRY_G)).size === ANZAHL - 1,
+      "derselbe Eintrag wird fortgesetzt, nicht neu angefangen");
+
+    // … eine ANDERE Fassung schon: dann sind die alten Stücke Müll, kein Anfang.
+    const neuAngefangen = await beginVaultChunks({
+      spaceId: SPACE, entryId: ENTRY_G, chunkBytes: STUECK, chunkCount: ANZAHL,
+      cipherBytes: GROSS.length, keyId: entryKey.keyId, contentHash: "0".repeat(64),
+      fileName: "gross.bin", mimeType: "application/octet-stream", sizeBytes: GROSS.length,
+    });
+    ok(neuAngefangen === false && (await listVaultChunkIndexes(SPACE, ENTRY_G)).size === 0,
+      "hat das Haus die Datei ersetzt, wird bei null angefangen statt auf altem Müll aufgebaut");
+    await dropVaultEntry(SPACE, ENTRY_G);
+  }
+
+  // (f3) Fehlt ein Stück, fällt das Abzeichen sofort weg — auch wenn die
+  //      Kopf-Zeile noch „fertig" sagt (geräumtes Stück, **S7**).
+  {
+    await ablegen();
+    ok(await hasVaultEntry(SPACE, ENTRY_G), "vorher gilt er als abgelegt");
+    rows.delete(vaultChunkKey(SPACE, ENTRY_G, 2));
+    let err = null;
+    try { await openBoundDownload(grossEntry()); } catch (e) { err = e; }
+    ok(err instanceof BoundContentUnreachableError, "das fehlende Stück fällt beim Öffnen auf");
+    ok(!(await hasVaultEntry(SPACE, ENTRY_G)),
+      "und „Auf diesem Gerät“ steht nicht mehr da — die Auskunft wäre falsch");
+    ok((await listVaultChunkIndexes(SPACE, ENTRY_G)).size === ANZAHL - 1,
+      "die übrigen Stücke bleiben trotzdem liegen");
     await dropVaultEntry(SPACE, ENTRY_G);
   }
 
