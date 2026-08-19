@@ -18332,6 +18332,18 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
         return;
       }
+      // 1177: Zeitstempel-Frist wie an den beiden Export-Endpunkten (1142d). Der
+      // Zeitstempel hing bisher nur in der Signatur, sein ALTER prüfte niemand.
+      // Beim GET stehen Kennung, Zeit und Signatur aber komplett in der Adresse:
+      // eine einmal erzeugte Adresse war damit ein unbegrenzt gültiger Schlüssel
+      // zum ganzen Verwalter-Verlauf dieses Kindes — wer sie irgendwo aufschnappt
+      // (Verlauf, Protokoll, geteilter Bildschirm), liest ihn Jahre später noch.
+      // Vor der Signaturprüfung, damit die Frist als erstes greift.
+      if (!isTimestampFresh(ts)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
       // ECDSA-Signaturverifikation
       const valid = await verifyEcdsaSignature(requesterId, sig, kindId + 'audit' + ts);
       if (!valid) {
@@ -18758,6 +18770,16 @@ const server = createServer(async (req, res) => {
       if (!requesterId || !sig || !ts) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      // 1177: Zeitstempel-Frist, gleiche Lage wie am Verlauf darüber und an den
+      // Export-Endpunkten (1142d) — das Alter des Zeitstempels prüfte hier
+      // niemand. Was hier herausgeht, nennt der Kommentar oben selbst sensible
+      // Kind-Daten: FSK-Stufe, Verwalter-Beziehung und die Kind-Schalter. Ohne
+      // Frist bliebe eine einmal erzeugte Adresse dauerhaft gültig.
+      if (!isTimestampFresh(ts)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
       // ECDSA-Signaturverifikation des Anfragenden

@@ -42,7 +42,11 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-mls-account-devices-auth-smoke.db';
-const TEST_PORT = '30823';
+// Eigener Horch-Port. Der vorherige gehoert seit 963a turn-credentials.smoke.mjs
+// (dessen zweiter Server). Die Doppel-Vergabe liess die Port-Wache in Phase 1b des
+// Gates rot laufen, und zwar noch vor dem ersten Test — kein Deploy kam durch
+// (aufgefallen bei 1177). Beim Aendern: die Wache vergleicht ueber ALLE Smokes.
+const TEST_PORT = '30829';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
