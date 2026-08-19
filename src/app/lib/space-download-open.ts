@@ -58,7 +58,9 @@ import {
   getVaultCipher, getVaultChunk, listVaultChunkIndexes,
   putVaultEntry, beginVaultChunks, putVaultChunk, finishVaultChunks,
   dropVaultChunk, dropVaultEntry, markVaultEntryPending,
+  wasKeptOnDevice, VaultFullError,
 } from '@/app/lib/space-download-vault';
+import { ensureStoragePersisted } from '@/app/lib/storage-persist';
 import { Sha256Stream } from '@/app/lib/sha256-stream';
 import { storedSizeFor } from '@/app/lib/space-download-chunks';
 import {
@@ -110,16 +112,83 @@ export interface OpenBoundContent {
    * Angabe aus dem Datensatz statt einer gemessenen Länge.
    */
   streamed?: boolean;
+  /**
+   * Der Inhalt lag auf diesem Gerät und wurde vom System weggeräumt — er wird
+   * gerade neu geholt. Kein Fehler, aber eine Auskunft, die dem Menschen zusteht
+   * (1215c, **P14**).
+   */
+  wasEvicted?: boolean;
   /** Adresse zurücknehmen. Mehrfach aufrufbar. */
   release(): void;
 }
 
-/** Kein Weg zu den Bytes — keine Brücke online, kein Direkt-Adapter. */
+/**
+ * Kein Weg zu den Bytes — keine Brücke online, kein Direkt-Adapter.
+ *
+ * `wasEvicted` (1215c) unterscheidet zwei Lagen, die sich für den Menschen sehr
+ * verschieden anfühlen: „war nie hier" (dann fehlt eben eine Brücke) und „lag
+ * hier und ist vom System weggeräumt worden". Das Zweite ist kein Fehler der
+ * App, aber es ist eine Auskunft, die ihm zusteht (**P14**).
+ */
 export class BoundContentUnreachableError extends Error {
-  constructor() {
+  constructor(public readonly wasEvicted = false) {
     super('space_download_unreachable');
     this.name = 'BoundContentUnreachableError';
   }
+}
+
+/**
+ * Diese Datei ist zu groß, um sie auf DIESEM Weg zu zeigen (1215c).
+ *
+ * Es ist die eine harte Grenze, die nach dem Umbau übrig bleibt: ohne
+ * Service Worker gibt es keinen Bereichs-Server, also muss der Inhalt als EIN
+ * Blob zusammengesetzt werden — und ein Blob ab {@link BLOB_VIEW_MAX_BYTES} ist
+ * nicht mehr lesbar, samt jedem Ausschnitt daraus (gemessen). Früher lief die
+ * App in genau diese Wand und starb dabei ohne Fehler. Jetzt steht es VORHER da,
+ * mit Grund und mit dem, was hilft.
+ */
+export class ContentTooLargeError extends Error {
+  constructor(
+    public readonly sizeBytes: number,
+    public readonly limitBytes: number,
+  ) {
+    super('space_download_too_large');
+    this.name = 'ContentTooLargeError';
+  }
+}
+
+/**
+ * Die gemessene Grenze eines Blobs: ab hier lässt er sich nicht mehr lesen —
+ * auch ein 8-MB-Ausschnitt daraus nicht (`NotReadableError`). Keine Zahl von
+ * uns, sondern eine feste Grenze des Browsers; ein größeres Gerät hebt sie
+ * nicht auf. Sie trifft nur den Weg OHNE Bereichs-Server (eingebettete Hülle);
+ * mit ihm gibt es überhaupt keinen Blob mehr.
+ */
+export const BLOB_VIEW_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+
+/** Warum ein Inhalt nicht auf dem Gerät bleiben konnte (1215c). */
+export interface StoreIssue {
+  spaceId: string;
+  entryId: string;
+  /** `limit` = selbst gesetztes Limit, `device` = was der Browser hergibt, `error` = Speicher zickt. */
+  reason: 'limit' | 'device' | 'error';
+  /** Die Obergrenze, an der es scheitert (bei `error` unbekannt). */
+  capacityBytes?: number;
+}
+
+/**
+ * Feuert, wenn ein Inhalt gezeigt werden konnte, aber NICHT auf dem Gerät
+ * bleiben durfte. Vorher wurde das still verschluckt: der Inhalt erschien, das
+ * Abzeichen „Auf diesem Gerät" blieb einfach aus, und niemand sagte warum —
+ * ein „geht nicht" ohne Grund (**P14**).
+ */
+export const DOWNLOAD_STORE_ISSUE_EVENT = 'aregoland-space-download-store-issue';
+
+function reportStoreIssue(issue: StoreIssue): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent<StoreIssue>(DOWNLOAD_STORE_ISSUE_EVENT, { detail: issue }));
+  } catch { /* SSR/Tests */ }
 }
 
 /** Keine (gültige) Berechtigung des Hauses auf mein Konto. */
@@ -190,6 +259,15 @@ export async function openBoundDownload(
 
   const plan = downloadChunkPlan(entry);
 
+  // WAS DIESES GERÄT NICHT TRÄGT, WIRD VORHER GESAGT (1215c, **P14**). Ohne
+  // Bereichs-Server muss der Inhalt als EIN Blob zusammengesetzt werden, und
+  // ab knapp 2 GB ist ein Blob nicht mehr lesbar. Früher lief die App genau
+  // hier in die Wand und starb ohne Fehler — kein `catch` griff, niemand konnte
+  // etwas erklären. Jetzt steht es davor, mit Grund und mit dem, was hilft.
+  if (!streamingAvailable() && entry.sizeBytes >= BLOB_VIEW_MAX_BYTES) {
+    throw new ContentTooLargeError(entry.sizeBytes, BLOB_VIEW_MAX_BYTES);
+  }
+
   // DER STROM-WEG (1215b): Ein gestückelter Eintrag geht als Bereichs-Adresse
   // heraus, sobald es hier einen Service Worker gibt. Dann wird VORHER nichts
   // geholt — der Abspieler fragt die Bytes an, die er gerade braucht, und ein
@@ -199,7 +277,7 @@ export async function openBoundDownload(
     if (streamed) return streamed;
   }
 
-  const { blob, fromDevice } = plan
+  const { blob, fromDevice, wasEvicted } = plan
     ? await gatherChunked(entry, entryKey, plan)
     : await gatherWhole(entry, entryKey);
 
@@ -217,6 +295,7 @@ export async function openBoundDownload(
     fileName: entry.fileName,
     sizeBytes: blob.size,
     fromDevice,
+    wasEvicted,
     release: () => revoke(url),
   };
 }
@@ -252,6 +331,7 @@ async function openChunkedStream(
     sizeBytes: entry.sizeBytes,
     fromDevice: reader.hadEverything,
     streamed: true,
+    wasEvicted: reader.wasEvicted,
     release: () => handle.release(),
   };
 }
@@ -272,7 +352,22 @@ async function makeChunkReader(
   entryKey: FolderKey,
   plan: { chunkBytes: number; chunkCount: number },
   opts: { autoVerify: boolean },
-): Promise<{ readChunk(index: number): Promise<Uint8Array>; hadEverything: boolean }> {
+): Promise<{
+  readChunk(index: number): Promise<Uint8Array>;
+  hadEverything: boolean;
+  /** Lag hier, ist vom System geräumt worden — wird gerade neu geholt. */
+  wasEvicted: boolean;
+}> {
+  // ZUERST der Merker, vor allem anderen: gleich wird die Ablage womöglich neu
+  // angefangen, und dabei fällt er weg. Danach ließe sich „lag hier und ist
+  // weg" nicht mehr von „war nie hier" unterscheiden (1215c).
+  const keptBefore = wasKeptOnDevice(entry.spaceId, entry.id);
+
+  // Die Zusage „räum das nicht weg" hier noch einmal erbitten — an dieser Stelle
+  // legt jemand bewusst einen Inhalt auf sein Gerät, und der Browser entscheidet
+  // nach Engagement (1215c). Fire-and-forget, das Ansehen wartet nicht darauf.
+  void ensureStoragePersisted().catch(() => {});
+
   // Die Ablage darf nur zählen, wenn sie zur AKTUELLEN Fassung gehört; sonst
   // wird sie hier verworfen und neu angefangen.
   let storing = await beginVaultChunks({
@@ -286,10 +381,22 @@ async function makeChunkReader(
     fileName: entry.fileName,
     mimeType: entry.mimeType,
     sizeBytes: entry.sizeBytes,
-  }).then(() => true).catch(() => false);
+  }).then(() => true).catch((err) => {
+    // Kein Platz: das Ansehen läuft trotzdem — aber jetzt SAGT es das auch.
+    reportStoreIssue({
+      spaceId: entry.spaceId,
+      entryId: entry.id,
+      reason: err instanceof VaultFullError ? err.reason : 'error',
+      capacityBytes: err instanceof VaultFullError ? err.capacityBytes : undefined,
+    });
+    return false;
+  });
 
   const have = await listVaultChunkIndexes(entry.spaceId, entry.id).catch(() => new Set<number>());
   const hadEverything = have.size >= plan.chunkCount;
+  // Nichts mehr da, aber es lag schon einmal hier → das System hat geräumt.
+  // Das ist keine Vermutung, sondern der Merker aus der Ablage (1215c).
+  const evicted = have.size === 0 && keptBefore;
   // Fehlt ein Stück, ist der Eintrag NICHT vollständig hier — auch wenn die
   // Kopf-Zeile das behauptet (geräumtes Stück, halber Abbruch von früher). Dann
   // fällt das Abzeichen sofort weg, statt eine falsche Auskunft zu geben.
@@ -309,6 +416,7 @@ async function makeChunkReader(
 
   return {
     hadEverything,
+    wasEvicted: evicted,
     async readChunk(index: number): Promise<Uint8Array> {
       let frame = await getVaultChunk(entry.spaceId, entry.id, index).catch(() => null);
       let fresh = !frame;
@@ -329,17 +437,21 @@ async function makeChunkReader(
       }
       if (!frame) {
         frame = await fetchSpaceDownloadChunk(entry, index);
-        if (!frame) throw new BoundContentUnreachableError();
+        if (!frame) throw new BoundContentUnreachableError(evicted);
       }
       const plain = await readSpaceDownloadChunk({
         entry, frame, index, count: plan.chunkCount, entryKey,
       });
       if (fresh && storing) {
         // Kein Platz oder ein zickiger Speicher hält das Ansehen NICHT auf — das
-        // Stück ist ja schon hier. Es bleibt dann nur nichts liegen.
+        // Stück ist ja schon hier. Es bleibt dann nur nichts liegen, und GENAU
+        // DAS wird jetzt gesagt statt verschluckt (**P14**).
         const ok = await putVaultChunk(entry.spaceId, entry.id, index, frame)
           .then(() => true).catch(() => false);
-        if (ok) { have.add(index); maybeVerifyWhole(); } else { storing = false; }
+        if (ok) { have.add(index); maybeVerifyWhole(); } else {
+          storing = false;
+          reportStoreIssue({ spaceId: entry.spaceId, entryId: entry.id, reason: 'error' });
+        }
       }
       return plain;
     },
@@ -380,7 +492,7 @@ async function verifyWholeAndFinish(
 async function gatherWhole(
   entry: SpaceIndexDownloadRecord,
   entryKey: FolderKey,
-): Promise<{ blob: Blob; fromDevice: boolean }> {
+): Promise<{ blob: Blob; fromDevice: boolean; wasEvicted: boolean }> {
   // Die Ablage zählt nur, wenn sie zur AKTUELLEN Fassung passt — hat das Haus
   // die Datei ersetzt, steht dort Geheimtext einer alten Generation.
   let fromDevice = true;
@@ -388,11 +500,13 @@ async function gatherWhole(
     keyId: entry.entryKeyId,
     contentHash: entry.contentHash,
   }).catch(() => null);
+  const evicted = !stored && wasKeptOnDevice(entry.spaceId, entry.id);
 
   if (!stored) {
     fromDevice = false;
+    void ensureStoragePersisted().catch(() => {});
     stored = await fetchSpaceDownloadCipher(entry);
-    if (!stored) throw new BoundContentUnreachableError();
+    if (!stored) throw new BoundContentUnreachableError(evicted);
   }
 
   // Aufmachen (mit Hash-Gegenrechnung) BEVOR abgelegt wird: was nicht aufgeht
@@ -412,12 +526,20 @@ async function gatherWhole(
       fileName: entry.fileName,
       mimeType: entry.mimeType,
       sizeBytes: entry.sizeBytes,
-    }).catch(() => {});
+    }).catch((err) => {
+      reportStoreIssue({
+        spaceId: entry.spaceId,
+        entryId: entry.id,
+        reason: err instanceof VaultFullError ? err.reason : 'error',
+        capacityBytes: err instanceof VaultFullError ? err.capacityBytes : undefined,
+      });
+    });
   }
 
   return {
     blob: new Blob([plain], { type: entry.mimeType || 'application/octet-stream' }),
     fromDevice,
+    wasEvicted: evicted,
   };
 }
 
@@ -435,7 +557,7 @@ async function gatherChunked(
   entry: SpaceIndexDownloadRecord,
   entryKey: FolderKey,
   plan: { chunkBytes: number; chunkCount: number },
-): Promise<{ blob: Blob; fromDevice: boolean }> {
+): Promise<{ blob: Blob; fromDevice: boolean; wasEvicted: boolean }> {
   // `autoVerify: false` — dieser Weg rechnet den Hash über das Ganze ohnehin
   // gleich mit, während er liest; ein zweiter Durchlauf wäre dieselbe Arbeit
   // noch einmal.
@@ -474,5 +596,6 @@ async function gatherChunked(
   return {
     blob: new Blob(parts, { type: entry.mimeType || 'application/octet-stream' }),
     fromDevice: reader.hadEverything,
+    wasEvicted: reader.wasEvicted,
   };
 }

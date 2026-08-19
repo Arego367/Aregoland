@@ -44,12 +44,14 @@ import {
 } from '@/app/lib/space-library';
 import {
   openBoundDownload, AppLockedError, NoEntitlementError, BoundContentUnreachableError,
+  ContentTooLargeError,
   type OpenBoundContent,
 } from '@/app/lib/space-download-open';
 import {
   dropVaultEntry, VAULT_CHANGED_EVENT,
 } from '@/app/lib/space-download-vault';
 import { ENTITLEMENTS_CHANGED_EVENT } from '@/app/lib/space-download-entitlements';
+import { storageMayBeEvicted } from '@/app/lib/storage-persist';
 
 const DOWNLOADS_CHANGED = 'aregoland-space-index-downloads-changed';
 
@@ -109,7 +111,15 @@ export default function SpaceLibraryView() {
   const explain = useCallback((err: unknown): string => {
     if (err instanceof AppLockedError) return t('spaceLibrary.errAppLocked');
     if (err instanceof NoEntitlementError) return t('spaceLibrary.errNoEntitlement');
-    if (err instanceof BoundContentUnreachableError) return t('spaceLibrary.errUnreachable');
+    if (err instanceof ContentTooLargeError) {
+      return t('spaceLibrary.errTooLarge', {
+        size: formatBytes(err.sizeBytes), limit: formatBytes(err.limitBytes),
+      });
+    }
+    if (err instanceof BoundContentUnreachableError) {
+      // Geräumt ist etwas anderes als nie da gewesen (1215c).
+      return err.wasEvicted ? t('spaceLibrary.errEvicted') : t('spaceLibrary.errUnreachable');
+    }
     const msg = err instanceof Error ? err.message : '';
     if (msg === 'space_download_hash_mismatch') return t('spaceLibrary.errHashMismatch');
     return t('spaceLibrary.errGeneric');
@@ -304,6 +314,15 @@ export default function SpaceLibraryView() {
         {items.length > 0 && (
           <p className="text-xs text-fg-muted px-1 pt-1 leading-relaxed">
             {t('spaceLibrary.deviceNote')}
+          </p>
+        )}
+
+        {/* „Auf diesem Gerät" verspricht mehr, als wir halten können, solange
+            der Browser die Dauerhaft-Zusage nicht gegeben hat — dann steht die
+            Wahrheit dazu (**S7**, **S15**). Nur wenn wirklich etwas hier liegt. */}
+        {items.some((i) => i.onDevice) && storageMayBeEvicted() && (
+          <p className="text-xs text-fg-muted px-1 leading-relaxed">
+            {t('spaceLibrary.mayEvictNote')}
           </p>
         )}
       </div>

@@ -170,6 +170,76 @@ function dispatchChanged(): void {
   try { window.dispatchEvent(new Event(VAULT_CHANGED_EVENT)); } catch { /* SSR/Tests */ }
 }
 
+// ── Merker „lag hier" (1215c) ───────────────────────────────────────────────
+//
+// WOZU: Räumt das System den Speicher (das darf es, solange die Dauerhaft-Zusage
+// nicht erteilt ist), verschwindet die Ablage lautlos. Beim nächsten Antippen
+// liest der Mensch dann „nicht erreichbar" — was stimmt, aber den Grund nicht
+// nennt. Dieser Merker ist das Gedächtnis dafür: er hält NUR die Kennungen von
+// Einträgen, die hier einmal vollständig lagen. Keine Bytes, keine Namen, kein
+// Inhalt — allein daran lässt sich „war da und ist weg" von „war nie da"
+// unterscheiden.
+//
+// Er liegt in `localStorage`, nicht in derselben Datenbank: würde er mit
+// weggeräumt, wüsste hinterher wieder niemand etwas. Beides kann das System
+// räumen, aber nicht immer zugleich — und genau die Fälle, in denen die
+// Datenbank fällt, sind die häufigen.
+
+const KEPT_KEY = 'aregoland_space_download_kept_v1';
+/** Mehr als so viele Kennungen braucht niemand — ältere fallen hinten raus. */
+const KEPT_MAX = 500;
+
+interface KeptRow { owner: string; key: string }
+
+function readKept(): KeptRow[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(KEPT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as KeptRow[]).filter((r) => r && r.owner && r.key) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeKept(rows: KeptRow[]): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(KEPT_KEY, JSON.stringify(rows.slice(-KEPT_MAX)));
+  } catch {
+    /* Speicher gesperrt/voll — der Merker ist eine Zugabe, kein Muss. */
+  }
+}
+
+/** Merken: dieser Eintrag lag hier vollständig. */
+function rememberKept(spaceId: string, entryId: string): void {
+  const owner = getOwner();
+  if (!owner) return;
+  const key = vaultKey(spaceId, entryId);
+  const rows = readKept().filter((r) => !(r.owner === owner && r.key === key));
+  rows.push({ owner, key });
+  writeKept(rows);
+}
+
+/** Vergessen — wenn der Eintrag bewusst hergegeben oder geräumt wurde. */
+function forgetKept(match: (row: KeptRow) => boolean): void {
+  const rows = readKept();
+  const rest = rows.filter((r) => !match(r));
+  if (rest.length !== rows.length) writeKept(rest);
+}
+
+/**
+ * Lag dieser Eintrag hier schon einmal vollständig? Nur diese eine Frage — sie
+ * unterscheidet „vom System geräumt" von „war nie hier", und daran hängt, was
+ * der Mensch zu lesen bekommt (**P14**).
+ */
+export function wasKeptOnDevice(spaceId: string, entryId: string): boolean {
+  const owner = getOwner();
+  if (!owner) return false;
+  const key = vaultKey(spaceId, entryId);
+  return readKept().some((r) => r.owner === owner && r.key === key);
+}
+
 /** Der Platz auf dem Gerät reicht für diesen Eintrag nicht (gesetztes Limit oder Gerät). */
 export class VaultFullError extends Error {
   constructor(public readonly capacityBytes: number, public readonly reason: 'limit' | 'device') {
@@ -219,6 +289,7 @@ export async function putVaultEntry(args: {
     };
     tx.objectStore(STORE).put(entry);
     await txDone(tx);
+    rememberKept(args.spaceId, args.entryId);
     dispatchChanged();
   } finally {
     db.close();
@@ -439,6 +510,7 @@ export async function finishVaultChunks(spaceId: string, entryId: string): Promi
     delete done.pending;
     tx.objectStore(STORE).put(done);
     await txDone(tx);
+    rememberKept(spaceId, entryId);
     dispatchChanged();
   } finally {
     db.close();
@@ -591,6 +663,9 @@ export async function dropVaultEntry(spaceId: string, entryId: string): Promise<
     const tx = db.transaction(STORE, 'readwrite');
     tx.objectStore(STORE).delete(vaultKeyRange(spaceId, entryId));
     await txDone(tx);
+    // Bewusst hergegeben heißt: es lag hier, und das ist erledigt. Bliebe der
+    // Merker stehen, hieße es beim nächsten Öffnen fälschlich „geräumt".
+    forgetKept((r) => r.key === vaultKey(spaceId, entryId));
     dispatchChanged();
   } finally {
     db.close();
@@ -621,6 +696,7 @@ export async function clearOwnVault(): Promise<number> {
       };
       req.onerror = () => reject(req.error ?? new Error('vault_clear_failed'));
     });
+    forgetKept((r) => r.owner === owner);
     if (removed > 0) dispatchChanged();
     return removed;
   } finally {
@@ -662,6 +738,9 @@ export async function dropVaultEntriesForSpace(spaceId: string): Promise<number>
       };
       req.onerror = () => reject(req.error ?? new Error('vault_space_clear_failed'));
     });
+    // Auch der Merker geht mit: nach einem Rauswurf soll nichts mehr auf dieses
+    // Haus zeigen (**R6**).
+    forgetKept((r) => r.owner === owner && r.key.startsWith(`${spaceId}/`));
     if (removed > 0) dispatchChanged();
     return removed;
   } finally {

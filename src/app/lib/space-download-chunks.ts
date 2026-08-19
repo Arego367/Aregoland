@@ -66,6 +66,15 @@ export const DOWNLOAD_CHUNK_BYTES = DEFAULT_CHUNK_SIZE; // 8 MiB
  */
 export const OPEN_SINGLE_MAX_BYTES = 1024 * 1024 * 1024; // 1 GiB
 
+/**
+ * Ab hier wird beim OFFENEN Eintrag vorher gesagt, worauf man sich einlässt
+ * (1215c, **P14**). Er geht als EIN Objekt hinaus, und der Transport packt es
+ * dafür einmal am Stück aus — auf einem kleinen Gerät kann das schiefgehen. Das
+ * ist keine Sperre, sondern die Auskunft, die zur Wahl gehört: gebunden wird
+ * dieselbe Datei in Stücken übertragen.
+ */
+export const OPEN_SINGLE_WARN_BYTES = 256 * 1024 * 1024; // 256 MiB
+
 const MAGIC = new Uint8Array([0x53, 0x44, 0x43, 0x31]); // "SDC1"
 /** Magic(4) + Nummer(4) + Anzahl(4) + Länge(4) + SHA-256(32). */
 export const CHUNK_HEADER_BYTES = 48;

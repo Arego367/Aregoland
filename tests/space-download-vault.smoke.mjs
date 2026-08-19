@@ -21,6 +21,10 @@
 //     einziges Stück zurück. Was VOR dem Umbau am Stück abgelegt wurde, wird
 //     weiter gelesen (**S15**) — das prüfen die Abschnitte 1–11, die
 //     unverändert die alte Form fahren.
+//   • GRENZEN UND WAHRHEIT (1215c): Was das Gerät nicht trägt, steht VOR dem
+//     Versuch da (statt dass die Anzeige-Einheit stirbt). Konnte ein Inhalt
+//     nicht liegen bleiben, wird der Grund gesagt. Und war er vom System
+//     geräumt, heißt es „geräumt" und nicht „nicht erreichbar".
 //
 // Geprüft wird der ECHTE Modul-Code (`space-download-vault.ts`,
 // `space-download-open.ts`, `space-downloads.ts`,
@@ -176,12 +180,13 @@ const {
   putVaultEntry, getVaultCipher, hasVaultEntry, listVaultEntries,
   dropVaultEntry, clearOwnVault, dropVaultEntriesForSpace, vaultKey,
   beginVaultChunks, putVaultChunk, finishVaultChunks, getVaultChunk, vaultChunkKey,
-  listVaultChunkIndexes,
+  listVaultChunkIndexes, wasKeptOnDevice,
 } = await import("../src/app/lib/space-download-vault.ts");
 const { buildChunkFrame } = await import("../src/app/lib/space-download-chunks.ts");
 const {
   openBoundDownload, releaseAllOpenBoundContent, viewerShapeFor,
   AppLockedError, NoEntitlementError, BoundContentUnreachableError,
+  ContentTooLargeError, BLOB_VIEW_MAX_BYTES, DOWNLOAD_STORE_ISSUE_EVENT,
 } = await import("../src/app/lib/space-download-open.ts");
 
 let failed = 0;
@@ -693,6 +698,143 @@ await reset(reader);
     alt.release();
     await clearOwnVault();
   }
+}
+
+// ── 13) Grenzen und Wahrheit (1215c) ──────────────────────────────────────
+{
+  console.log("\n── Grenzen und Wahrheit (1215c) ──");
+  const STUECK = 1000;
+  const ENTRY_R = "dl-bound-riesig";
+
+  // (a) Zu groß für den Blob-Weg → das steht VORHER da, statt dass es die
+  //     Anzeige-Einheit zerlegt. Und es wird dafür nichts geholt.
+  await reset(reader, { withEntitlement: true });
+  zusatzBerechtigungen.push(await mintEntitlementFor(reader, ENTRY_R));
+  await reset(reader, { withEntitlement: true });
+  {
+    const riesig = boundEntry({
+      id: ENTRY_R, sizeBytes: BLOB_VIEW_MAX_BYTES + 1, chunkBytes: STUECK,
+      contentHash: "a".repeat(64), storageKey: `space-downloads/${SPACE}/${ENTRY_R}`,
+    });
+    internalSaveSpaceRecord("download", riesig);
+    let err = null;
+    try { await openBoundDownload(riesig); } catch (e) { err = e; }
+    ok(err instanceof ContentTooLargeError,
+      "was das Gerät nicht am Stück anzeigen kann, sagt es VOR dem Versuch (**P14**)");
+    ok(err?.limitBytes === BLOB_VIEW_MAX_BYTES && err?.sizeBytes === BLOB_VIEW_MAX_BYTES + 1,
+      "und nennt beide Zahlen — die Größe und die Grenze");
+    ok(rows.size === 0, "es wird dafür nichts geholt und nichts abgelegt");
+  }
+
+  // (b) Kein Platz → der Grund wird gesagt, statt still zu verschlucken.
+  {
+    await reset(reader, { withEntitlement: true });
+    const GROSS2 = new Uint8Array(3 * STUECK);
+    const HASH2 = await sha256Hex(GROSS2);
+    const eintrag = boundEntry({
+      id: ENTRY_R, sizeBytes: GROSS2.length, contentHash: HASH2, chunkBytes: STUECK,
+      storageKey: `space-downloads/${SPACE}/${ENTRY_R}`,
+    });
+    internalSaveSpaceRecord("download", eintrag);
+    // Ein selbst gesetztes Limit, das kleiner ist als die Datei: „passt hier nie".
+    store.set(`aregoland.storage.limit.v1.${reader.deviceId}`, "100");
+    const gemeldet = [];
+    const horcher = (ev) => gemeldet.push(ev.detail);
+    globalThis.addEventListener(DOWNLOAD_STORE_ISSUE_EVENT, horcher);
+    try { await openBoundDownload(eintrag); } catch { /* ohne Brücke nicht erreichbar */ }
+    globalThis.removeEventListener(DOWNLOAD_STORE_ISSUE_EVENT, horcher);
+    store.delete(`aregoland.storage.limit.v1.${reader.deviceId}`);
+    ok(gemeldet.length === 1 && gemeldet[0].reason === "limit" && gemeldet[0].capacityBytes === 100,
+      "passt der Inhalt nicht auf das Gerät, wird der Grund gemeldet — statt „geht nicht“ ohne Grund");
+    ok(gemeldet[0]?.entryId === ENTRY_R, "und zwar für genau diesen Eintrag");
+  }
+
+  // (c) Vom System geräumt → das heißt „geräumt", nicht „nicht erreichbar".
+  {
+    await reset(reader, { withEntitlement: true });
+    const GROSS3 = new Uint8Array(2 * STUECK);
+    const HASH3 = await sha256Hex(GROSS3);
+    const ANZ3 = 2;
+    const eintrag = boundEntry({
+      id: ENTRY_R, sizeBytes: GROSS3.length, contentHash: HASH3, chunkBytes: STUECK,
+      storageKey: `space-downloads/${SPACE}/${ENTRY_R}`,
+    });
+    internalSaveSpaceRecord("download", eintrag);
+    await beginVaultChunks({
+      spaceId: SPACE, entryId: ENTRY_R, chunkBytes: STUECK, chunkCount: ANZ3,
+      cipherBytes: GROSS3.length, keyId: entryKey.keyId, contentHash: HASH3,
+      fileName: "r.bin", mimeType: "application/octet-stream", sizeBytes: GROSS3.length,
+    });
+    for (let i = 0; i < ANZ3; i++) {
+      await putVaultChunk(SPACE, ENTRY_R, i, await buildChunkFrame({
+        index: i, count: ANZ3,
+        plain: GROSS3.subarray(i * STUECK, (i + 1) * STUECK), entryKey,
+      }));
+    }
+    await finishVaultChunks(SPACE, ENTRY_R);
+    ok(wasKeptOnDevice(SPACE, ENTRY_R), "was hier vollständig lag, ist als solches gemerkt");
+
+    // Das System räumt die Datenbank — der Merker in localStorage bleibt.
+    rows.clear();
+    let err = null;
+    try { await openBoundDownload(eintrag); } catch (e) { err = e; }
+    ok(err instanceof BoundContentUnreachableError && err.wasEvicted === true,
+      "war der Inhalt hier und ist weg, heißt es „geräumt“ — nicht bloß „nicht erreichbar“");
+  }
+
+  // (d) Selbst hergegeben ist NICHT geräumt — sonst stünde beim nächsten Mal
+  //     eine falsche Erklärung da.
+  {
+    await reset(reader, { withEntitlement: true });
+    await putVaultEntry({
+      spaceId: SPACE, entryId: ENTRY, cipher: CIPHER, keyId: entryKey.keyId,
+      contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+      sizeBytes: KLARTEXT.byteLength,
+    });
+    ok(wasKeptOnDevice(SPACE, ENTRY), "auch der Eintrag am Stück wird gemerkt");
+    await dropVaultEntry(SPACE, ENTRY);
+    ok(!wasKeptOnDevice(SPACE, ENTRY),
+      "gibt jemand den Inhalt selbst her, ist das erledigt — kein „geräumt“ beim nächsten Öffnen");
+  }
+}
+
+// ── 14) Die Dauerhaft-Zusage: erbitten, und sonst die Wahrheit sagen (1215c) ─
+// „Auf diesem Gerät" ist eine Zusage. Gibt der Browser die Dauerhaftigkeit nicht,
+// darf er den Speicher jederzeit räumen — dann muss die Oberfläche das sagen
+// dürfen (**S7**, **S15**). Beides hängt an diesen zwei Funktionen.
+{
+  console.log("\n── Dauerhaft-Zusage (1215c) ──");
+  const { ensureStoragePersisted, storageMayBeEvicted, getStoragePersistState } =
+    await import("../src/app/lib/storage-persist.ts");
+
+  ok(storageMayBeEvicted() === false && getStoragePersistState().persisted === null,
+    "ohne Antwort wird nichts behauptet — Ungewissheit ist kein Grund zu beunruhigen");
+  ok((await ensureStoragePersisted()) === null,
+    "gibt es die Frage auf dieser Plattform nicht, kommt „weiß nicht“ zurück");
+
+  let gefragt = 0;
+  const setStorage = (persisted, grant) => {
+    Object.defineProperty(globalThis.navigator, "storage", {
+      value: {
+        persisted: async () => persisted,
+        persist: async () => { gefragt++; return grant; },
+      },
+      configurable: true,
+    });
+  };
+
+  setStorage(false, false);
+  ok((await ensureStoragePersisted()) === false && gefragt === 1,
+    "ist sie noch nicht erteilt, wird gefragt");
+  ok(storageMayBeEvicted() === true,
+    "und ein Nein heißt: das System darf räumen — das gehört an die Oberfläche");
+
+  ok((await ensureStoragePersisted()) === false && gefragt === 1,
+    "gleich noch einmal fragen bringt nichts und passiert darum auch nicht");
+
+  setStorage(true, true);
+  // Der Drossel-Zähler steht noch — erst nach der Wartezeit wird wieder gefragt.
+  ok((await ensureStoragePersisted()) === false, "die Drossel gilt auch für die gute Nachricht");
 }
 
 // ── 1197t: Das Haus-weise Räumen (nach einem Rauswurf) ──────────────────────

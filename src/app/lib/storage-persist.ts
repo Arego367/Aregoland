@@ -83,3 +83,57 @@ export async function refreshStorageEstimate(): Promise<StoragePersistState> {
 export function getStoragePersistState(): StoragePersistState {
   return state;
 }
+
+/**
+ * Öfter als so wird nicht nachgefragt. Die Zusage hängt an einer
+ * Engagement-Heuristik des Browsers; sie im Sekundentakt zu erbitten ändert
+ * nichts und kostet nur.
+ */
+const PERSIST_RETRY_MS = 60 * 60 * 1000;
+let lastPersistTry = 0;
+
+/**
+ * Die Dauerhaft-Zusage ERNEUT erbitten — an der Stelle, an der sie wirklich
+ * zählt (1215c).
+ *
+ * Warum nicht nur beim Boot: Chrome vergibt sie nach Engagement (installierte
+ * App, erteilte Benachrichtigung, Nutzung über die Zeit). Beim allerersten Start
+ * ist davon nichts da, und die Bitte wird abgelehnt — gemessen. Später, wenn
+ * jemand einen Inhalt bewusst auf sein Gerät legt, steht die Sache anders. Also
+ * wird hier noch einmal gefragt, statt es bei einem „nein" von Minute eins zu
+ * belassen. Höchstens einmal je Stunde.
+ *
+ * Liefert den bekannten Stand: `true` = zugesagt, `false` = abgelehnt,
+ * `null` = die Frage lässt sich hier nicht stellen (keine API). Das ist genau
+ * die Unterscheidung, die die Oberfläche braucht — sie soll nichts behaupten,
+ * was sie nicht weiß (**S7**).
+ */
+export async function ensureStoragePersisted(): Promise<boolean | null> {
+  const storage = typeof navigator !== "undefined" ? navigator.storage : undefined;
+  if (!storage || typeof storage.persisted !== "function" || typeof storage.persist !== "function") {
+    return state.persisted;
+  }
+  if (state.persisted === true) return true;
+  const now = Date.now();
+  if (now - lastPersistTry < PERSIST_RETRY_MS) return state.persisted;
+  lastPersistTry = now;
+  try {
+    const already = await storage.persisted();
+    const granted = already ? true : await storage.persist();
+    state = { ...state, persisted: granted };
+    return granted;
+  } catch {
+    return state.persisted;
+  }
+}
+
+/**
+ * Darf das System diesen Speicher jederzeit räumen? `true` heißt: ja, und dann
+ * ist „Auf diesem Gerät" eine Zusage, die wir nicht halten können — die
+ * Oberfläche schreibt das dazu (**S7**, **S15**). `false` bei zugesagter
+ * Dauerhaftigkeit; bei unbekanntem Stand ebenfalls `false`, denn Ungewissheit
+ * ist kein Grund, jemanden zu beunruhigen.
+ */
+export function storageMayBeEvicted(): boolean {
+  return state.persisted === false;
+}

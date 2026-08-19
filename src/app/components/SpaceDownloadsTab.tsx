@@ -67,8 +67,11 @@ import { NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
 import {
   openBoundDownload, AppLockedError, NoEntitlementError, BoundContentUnreachableError,
-  type OpenBoundContent,
+  ContentTooLargeError, DOWNLOAD_STORE_ISSUE_EVENT,
+  type OpenBoundContent, type StoreIssue,
 } from '@/app/lib/space-download-open';
+import { storageMayBeEvicted } from '@/app/lib/storage-persist';
+import { OPEN_SINGLE_WARN_BYTES, OPEN_SINGLE_MAX_BYTES } from '@/app/lib/space-download-chunks';
 import {
   listVaultEntries, dropVaultEntry, VAULT_CHANGED_EVENT,
 } from '@/app/lib/space-download-vault';
@@ -143,6 +146,12 @@ export default function SpaceDownloadsTab({
    * ein Kreisel ohne Zahl sagt einem Menschen nicht, ob es noch läuft (**P14**).
    */
   const [progress, setProgress] = useState<number | null>(null);
+  /**
+   * Was der Ablage im Weg stand, und ob ein Inhalt vom System geräumt war —
+   * beides Auskünfte, die vorher still verschluckt wurden (1215c, **P14**).
+   */
+  const [storeIssue, setStoreIssue] = useState<StoreIssue | null>(null);
+  const [evictedNote, setEvictedNote] = useState(false);
 
   // Öffentlich-Schalter und Berechtigungen
   const [publicTarget, setPublicTarget] = useState<SpaceIndexDownloadRecord | null>(null);
@@ -175,6 +184,17 @@ export default function SpaceDownloadsTab({
     // Öffnen kostet nichts und richtet das ohne Zutun.
     if (mayListPublicly(spaceId, actorDeviceId)) void broadcastPublicDownloads(spaceId);
   }, [spaceId, actorDeviceId]);
+
+  // Der Inhalt wird gezeigt, bleibt aber nicht liegen — das sagt der Öffnen-Weg
+  // jetzt, statt es zu verschlucken.
+  useEffect(() => {
+    const onIssue = (ev: Event) => {
+      const detail = (ev as CustomEvent<StoreIssue>).detail;
+      if (detail?.spaceId === spaceId) setStoreIssue(detail);
+    };
+    window.addEventListener(DOWNLOAD_STORE_ISSUE_EVENT, onIssue);
+    return () => window.removeEventListener(DOWNLOAD_STORE_ISSUE_EVENT, onIssue);
+  }, [spaceId]);
 
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
@@ -254,7 +274,16 @@ export default function SpaceDownloadsTab({
     if (err instanceof RoomCloudAccessDeniedError) return t('spaceDownloads.errNotAllowed');
     if (err instanceof AppLockedError) return t('spaceDownloads.errAppLocked');
     if (err instanceof NoEntitlementError) return t('spaceDownloads.errNoEntitlement');
-    if (err instanceof BoundContentUnreachableError) return t('spaceDownloads.errNoBridge');
+    if (err instanceof ContentTooLargeError) {
+      return t('spaceDownloads.errTooLarge', {
+        size: formatBytes(err.sizeBytes), limit: formatBytes(err.limitBytes),
+      });
+    }
+    if (err instanceof BoundContentUnreachableError) {
+      // „War hier und ist weg" ist etwas anderes als „war nie hier" — und nur
+      // das Erste erklärt, warum ein Inhalt plötzlich eine Brücke braucht.
+      return err.wasEvicted ? t('spaceDownloads.errEvicted') : t('spaceDownloads.errNoBridge');
+    }
     const msg = err instanceof Error ? err.message : '';
     if (msg === 'space_download_hash_mismatch') return t('spaceDownloads.errHashMismatch');
     if (msg === 'space_download_no_entry_key') return t('spaceDownloads.errNoEntitlement');
@@ -364,8 +393,11 @@ export default function SpaceDownloadsTab({
   const handleOpenBound = useCallback(async (entry: SpaceIndexDownloadRecord) => {
     setBusy(entry.id);
     setError(null);
+    setStoreIssue(null);
+    setEvictedNote(false);
     try {
       const content = await openBoundDownload(entry);
+      setEvictedNote(!!content.wasEvicted);
       setViewing({ content, title: entry.title });
     } catch (err) {
       setError(explain(err));
@@ -460,6 +492,34 @@ export default function SpaceDownloadsTab({
           </NoticeBox>
         </div>
       )}
+      {/* „Geht nicht" bekommt einen Grund — und zwar dort, wo es nicht ging. */}
+      {storeIssue && (
+        <div aria-live="polite">
+          <NoticeBox tone="warning">
+            {storeIssue.reason === 'limit'
+              ? t('spaceDownloads.storeIssueLimit', {
+                  capacity: formatBytes(storeIssue.capacityBytes ?? 0),
+                })
+              : storeIssue.reason === 'device'
+                ? t('spaceDownloads.storeIssueDevice', {
+                    capacity: formatBytes(storeIssue.capacityBytes ?? 0),
+                  })
+                : t('spaceDownloads.storeIssueError')}
+          </NoticeBox>
+        </div>
+      )}
+      {evictedNote && (
+        <div aria-live="polite">
+          <NoticeBox tone="info">{t('spaceDownloads.noteEvicted')}</NoticeBox>
+        </div>
+      )}
+      {/* Steht irgendwo „Auf diesem Gerät", ohne dass der Browser die
+          Dauerhaft-Zusage gegeben hat, verspricht das Abzeichen mehr, als wir
+          halten können — dann steht die Wahrheit einmal darüber (**S7**).
+          Einmal, nicht an jedem Eintrag: die App bleibt ruhig (**P13**). */}
+      {onDevice.size > 0 && storageMayBeEvicted() && (
+        <NoticeBox tone="info">{t('spaceDownloads.mayEvictNote')}</NoticeBox>
+      )}
 
       {entries.length === 0 && (
         <div className="text-center py-8 text-fg-muted">
@@ -511,6 +571,7 @@ export default function SpaceDownloadsTab({
                       {t('spaceDownloads.onDeviceBadge')}
                     </Badge>
                   )}
+
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -638,6 +699,15 @@ export default function SpaceDownloadsTab({
               <NoticeBox tone="info">{t('spaceDownloads.kindBoundHolds')}</NoticeBox>
               <NoticeBox tone="warning">{t('spaceDownloads.kindBoundLimit')}</NoticeBox>
             </>
+          )}
+          {/* Vor dem Versuch, nicht danach: ein großer OFFENER Eintrag geht am
+              Stück hinaus, und das kann auf einem kleinen Gerät scheitern. Die
+              Wahl steht direkt darüber (**P14**). */}
+          {fAccess === 'open' && fFile != null
+            && fFile.size > OPEN_SINGLE_WARN_BYTES && fFile.size <= OPEN_SINGLE_MAX_BYTES && (
+            <NoticeBox tone="warning">
+              {t('spaceDownloads.openBigWarn', { size: formatBytes(fFile.size) })}
+            </NoticeBox>
           )}
         </div>
         <div className="flex justify-end gap-2 mt-4">

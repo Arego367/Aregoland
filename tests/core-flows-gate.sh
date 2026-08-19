@@ -944,6 +944,17 @@ SMOKE_TESTS=(
   #       und eine Kopf-Zeile, der ein Stueck fehlt, darf NICHT weiter
   #       „Auf diesem Geraet" behaupten (S7) — sie faellt auf „angefangen"
   #       zurueck, waehrend die vorhandenen Stuecke liegen bleiben.
+  #   (7) GRENZEN UND WAHRHEIT (1215c): Was das Geraet nicht traegt, steht VOR
+  #       dem Versuch da — frueher lief die App in die 2-GiB-Blob-Wand und die
+  #       Anzeige-Einheit starb ohne Fehler, es gab also gar keine Stelle mehr,
+  #       die etwas haette sagen koennen. Konnte ein Inhalt nicht liegen
+  #       bleiben, wird der Grund gemeldet statt verschluckt. Und war er vom
+  #       System GERAEUMT, heisst es „geraeumt" und nicht „nicht erreichbar" —
+  #       dafuer merkt sich die Ablage (nur) die Kennungen dessen, was hier
+  #       einmal vollstaendig lag, und liest den Merker BEVOR sie neu anfaengt.
+  #       Dazu die Dauerhaft-Zusage: erbeten wird sie dort, wo sie zaehlt; wo
+  #       sie fehlt, sagt die Oberflaeche das, statt „Auf diesem Geraet" ueber
+  #       ihre Deckung hinaus zu behaupten (S7, S15).
   # Gegenprobe (gemessen): Sperr-Tor beim Oeffnen raus -> 1 rot; Fallenlassen
   # beim Zugehen raus -> 1 rot; Nachpruefung nach dem Ausgeben raus -> 2 rot;
   # Berechtigungs-Pruefung raus -> 1 rot; Besitzer-Bindung raus -> 1 rot;
@@ -953,7 +964,10 @@ SMOKE_TESTS=(
   # Stueck-Zeilen mit -> 2 rot; Hash ueber das Ganze beim Stueck-Lesen raus ->
   # 3 rot; kein Fortsetzen (jeder Anlauf faengt neu an) -> 7 rot; Abbruch
   # raeumt das Geholte weg -> 3 rot; Abzeichen bleibt trotz fehlendem Stueck
-  # -> 2 rot.
+  # -> 2 rot; Grenze wird nicht vorher gesagt -> 3 rot; Speicher-Not wieder
+  # verschluckt -> 2 rot; Merker beim Fertigwerden nicht gesetzt -> 2 rot;
+  # Merker bleibt nach dem Hergeben stehen -> 1 rot; Merker erst NACH dem
+  # Neuanfang gelesen -> 1 rot; Zusage nie erneut erbeten -> 4 rot.
   # Ohne Browser, deterministisch.
   tests/space-download-vault.smoke.mjs
   # REGAL ALS STROM — Bereichs-Anfragen auf einen gestueckelten Eintrag
