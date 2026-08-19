@@ -2935,10 +2935,18 @@ PLAYWRIGHT_TESTS=(
   # DAS weg, ist ein einmal verlassenes Anliegen von der Oberflaeche aus gar nicht
   # mehr erreichbar und die Team-Antwort steht dort, wo niemand hinkommt. Dazu der
   # Entwurf: er haengt am Speicher-Schluessel, nicht am Faden, und darf beim neuen
-  # Faden nicht verschwinden (getippter Text geht nie verloren). Ohne WebRTC → ~5 s.
-  # Gegenproben vor dem Eintragen: alten Rueckfall aufs juengste Anliegen wieder
-  # eingesetzt → Menue-Weg + Entwurf rot; Nummer im Mount-Helfer nicht durchgereicht
-  # → Uebersicht-Weg rot; je zurueckgedreht → gruen.
+  # Faden nicht verschwinden (getippter Text geht nie verloren). Und der Weg zurueck
+  # selbst: der Knopf „Meine Anliegen" im Chat (Aras' Nachtrag im selben Anliegen) —
+  # im leeren Chat ist er der EINZIGE Zugang zu einem bestehenden Faden. Geprueft
+  # wird, dass er den Wechsel wirklich ausloest, rechts von „Neues Anliegen" steht,
+  # auf 320 px ganz im Bild bleibt und 44 x 44 haelt. Ein Fall laeuft ohne Browser
+  # und liest `HelpScreen.tsx`: der Mount-Helfer legt `onOpenTickets` selbst unter,
+  # ohne diese Quelltext-Probe bliebe alles gruen, waehrend der Knopf in der echten
+  # App gar nicht erst erscheint. Ohne WebRTC → ~8 s. Gegenproben vor dem Eintragen:
+  # alten Rueckfall aufs juengste Anliegen wieder eingesetzt → Menue-Weg + Entwurf
+  # rot; Nummer im Mount-Helfer nicht durchgereicht → Uebersicht-Weg rot; Knopf
+  # entfernt → die drei Knopf-Faelle rot; `onOpenTickets` in HelpScreen weggelassen →
+  # Durchreich-Fall rot; je zurueckgedreht → gruen.
   tests/support-new-thread.spec.ts
   # SUPPORT — endgueltig abgeschlossenes Anliegen ist schreibgeschuetzt (990).
   # Hier stehen sich ZWEI Anforderungen gegenueber, und beide brechen still — die

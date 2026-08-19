@@ -66,6 +66,12 @@ export async function mount(opts: MountOptions): Promise<void> {
       onBack: () => {},
       identity,
       ...(opts.initialIssueNumber ? { initialIssueNumber: opts.initialIssueNumber } : {}),
+      // Weg in die Anliegen-Übersicht: hier gibt es keine Hilfe-Seite drumherum, also
+      // zählt der Helfer die Klicks mit — so kann eine Spec prüfen, dass der Knopf
+      // „Meine Anliegen" wirklich dorthin führt und nicht nur dasteht.
+      onOpenTickets: () => {
+        window.__supportTicketsOpened = (window.__supportTicketsOpened ?? 0) + 1;
+      },
       onOpenProfile: () => {},
       onOpenQRCode: () => {},
       onOpenSettings: () => {},
@@ -76,6 +82,8 @@ export async function mount(opts: MountOptions): Promise<void> {
 declare global {
   interface Window {
     __mountSupportAttach: typeof mount;
+    /** Wie oft der Knopf „Meine Anliegen" den Weg in die Übersicht angestoßen hat. */
+    __supportTicketsOpened?: number;
   }
 }
 window.__mountSupportAttach = mount;

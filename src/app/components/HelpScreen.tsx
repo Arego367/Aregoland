@@ -110,6 +110,9 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
           onBack={goMain}
           identity={identity}
           initialIssueNumber={supportInitialIssue}
+          // Der Knopf „Meine Anliegen" im Chat führt hierher zurück — derselbe
+          // Wechsel wie der Menü-Eintrag und der Deep-Link `aregoland-open-tickets`.
+          onOpenTickets={() => setActive("tickets")}
           {...accountSlots}
         />
       </Suspense>

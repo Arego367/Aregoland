@@ -146,6 +146,7 @@ export default function SupportChatTab({
   onOpenQRCode,
   onOpenSettings,
   onOpenHelp,
+  onOpenTickets,
 }: {
   onBack: () => void;
   identity: UserIdentity | null;
@@ -157,6 +158,12 @@ export default function SupportChatTab({
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
+  /**
+   * Weg in die Anliegen-Übersicht (2.3.1.1). Optional, weil der Chat auch
+   * eigenständig gerendert wird (Prüfläufe); ohne ihn fällt der Knopf weg statt
+   * ins Leere zu führen.
+   */
+  onOpenTickets?: () => void;
 }) {
   const { t } = useTranslation();
 
@@ -247,6 +254,10 @@ export default function SupportChatTab({
     setSupportTicket(null);
     setSupportResult(null);
   }, []);
+
+  // Hat der Chat einen Faden mit Verlauf vor sich? Trennt die beiden Ansichten:
+  // frische Meldung (leer) vs. laufendes Anliegen (Kopfzeile, Sprechblasen).
+  const hatVerlauf = !!supportTicket && supportTicket.messages.length > 0;
 
   // 990: Ist das gezeigte Anliegen endgültig abgeschlossen? Dann ist es
   // schreibgeschützt — Eingabe weg, Hinweis statt dessen. Das Urteil kommt vom
@@ -732,24 +743,55 @@ export default function SupportChatTab({
             </p>
           </div>
 
-          {/* 566b: Gesprächsverlauf — eigene Nachrichten und Team-Antworten als
-              Sprechblasen, nach Zeit sortiert. */}
-          {supportTicket && supportTicket.messages.length > 0 && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
+          {/* Kopfzeile über dem Verlauf: links, WELCHES Anliegen offen ist, rechts die
+              Wege hinaus.
+
+              Sie steht auch im LEEREN Chat — dort trägt sie nur „Meine Anliegen", und
+              genau dort ist der Knopf am wichtigsten: seit der Chat immer neu beginnt
+              (Support #112), ist die Übersicht der einzige Weg zurück in einen
+              bestehenden Faden, und aus dem Chat heraus führte bis dahin keiner dorthin
+              — man musste erst zurück ins Hilfe-Menü. Der Wunsch kam von Aras im selben
+              Anliegen: „Im Chat hier ist ein Knopf für neues Anliegen. Rechts davon
+              würde sehr gut ‚meine Anliegen‘ passen."
+
+              Beschriftung ist bewusst dieselbe wie im Hilfe-Menü (`help.myTickets`):
+              gleicher Ort, gleiches Wort. */}
+          {(hatVerlauf || onOpenTickets) && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {supportTicket && hatVerlauf && (
                 <span className="text-[11px] text-fg-muted">
                   {t("spaces.officialSupportTicketLabel", { number: supportTicket.issueNumber })}
                 </span>
+              )}
+              {/* `ms-auto`: beim Umbruch auf schmalen Schirmen bleibt die Knopf-Gruppe
+                  am Zeilenende stehen, statt nach links zu springen. */}
+              <div className="flex items-center gap-2 ms-auto">
                 {/* Kein Verweis, sondern eine Handlung: `startNewTicket` legt
                     das laufende Anliegen weg und öffnet die leere Meldung. Also
                     ein Knopf (0.1.7) statt unterstrichener Akzent-Schrift, deren
                     `hover:text-accent` sich selbst setzte. Derselbe Knopf für
                     dieselbe Sache steht schon im Schluss-Hinweis weiter unten —
-                    beide jetzt `secondary`. */}
-                <Button variant="secondary" size="sm" onClick={startNewTicket}>
-                  {t("spaces.officialSupportNewTicket")}
-                </Button>
+                    beide jetzt `secondary`. Im leeren Chat fällt er weg: dort
+                    wäre er ein Knopf, der nichts tut. */}
+                {hatVerlauf && (
+                  <Button variant="secondary" size="sm" onClick={startNewTicket}>
+                    {t("spaces.officialSupportNewTicket")}
+                  </Button>
+                )}
+                {onOpenTickets && (
+                  <Button variant="secondary" size="sm" onClick={onOpenTickets}>
+                    {t("help.myTickets")}
+                  </Button>
+                )}
+
               </div>
+            </div>
+          )}
+
+          {/* 566b: Gesprächsverlauf — eigene Nachrichten und Team-Antworten als
+              Sprechblasen, nach Zeit sortiert. */}
+          {supportTicket && hatVerlauf && (
+            <div className="space-y-3">
               <ul className="space-y-2" aria-label={t("spaces.officialSupportConversationLabel")}>
                 {[...supportTicket.messages]
                   .sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0))

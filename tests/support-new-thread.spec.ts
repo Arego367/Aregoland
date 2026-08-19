@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { stableBoundingBox } from "./stable-box";
 
 /**
  * 1189 — Der Support-Chat beginnt aus dem Menü IMMER neu (2 Mein Konto Modul.md
@@ -20,9 +22,17 @@ import { test, expect, type Page } from "@playwright/test";
  * Speicher-Schlüssel (`SUPPORT_DRAFT_KEY`), nicht am Faden — der neue, leere
  * Faden darf ihn nicht mitnehmen.
  *
- * Gegenprobe vor dem Eintragen: in `SupportChatTab` den alten Rückfall
+ * Und der Weg zurück: Weil die Übersicht der einzige Zugang zu einem bestehenden
+ * Faden ist, steht der Knopf „Meine Anliegen" IM Chat — gerade im leeren, wo es
+ * sonst gar keinen Weg dorthin gäbe (Aras, Support #112: „Rechts davon würde sehr
+ * gut ‚meine Anliegen‘ passen"). Ein Knopf, der nur dasteht, reicht nicht: geprüft
+ * wird, dass er den Wechsel wirklich auslöst.
+ *
+ * Gegenproben vor dem Eintragen: in `SupportChatTab` den alten Rückfall
  * (`latestSupportTicket()`) wieder eingesetzt → „Menü-Weg" und „Entwurf" rot; die
- * Nummer im Mount-Helfer nicht durchgereicht → „Übersicht-Weg" rot.
+ * Nummer im Mount-Helfer nicht durchgereicht → „Übersicht-Weg" rot; den Knopf
+ * „Meine Anliegen" entfernt → die drei Knopf-Fälle rot; `onOpenTickets` in
+ * `HelpScreen` weggelassen → der Durchreich-Fall rot.
  */
 
 const HOST = "#support-attach-host";
@@ -85,6 +95,10 @@ async function mount(page: Page, opts: MountOptions): Promise<void> {
 }
 
 const eingabe = (page: Page) => page.locator("#support-message-input");
+const meineAnliegen = (page: Page) => page.locator(HOST).getByRole("button", { name: "Meine Anliegen" });
+const neuesAnliegen = (page: Page) => page.locator(HOST).getByRole("button", { name: "Neues Anliegen" });
+/** Wie oft der Knopf den Weg in die Übersicht angestoßen hat (Zähler im Mount-Helfer). */
+const uebersichtGeoeffnet = (page: Page) => page.evaluate(() => window.__supportTicketsOpened ?? 0);
 
 test.describe("1189 — Support-Chat beginnt neu", () => {
   test("Menü-Weg: leerer Faden, obwohl ein Anliegen im Speicher liegt", async ({ page }) => {
@@ -128,5 +142,73 @@ test.describe("1189 — Support-Chat beginnt neu", () => {
 
     await expect(eingabe(page)).toHaveValue(entwurf);
     await expect(page.getByText(`Anliegen Nr. ${ISSUE}`)).toHaveCount(0);
+  });
+
+  test("Leerer Chat: „Meine Anliegen“ führt zurück, „Neues Anliegen“ fehlt", async ({ page }) => {
+    await stubReplies(page);
+    await mount(page, { language: "de", storage: ticketStorage() });
+
+    // Der einzige Weg zurück in einen bestehenden Faden — hier ist er am nötigsten.
+    await expect(meineAnliegen(page)).toBeVisible();
+    // „Neues Anliegen" wäre hier ein Knopf, der nichts tut: der Chat IST schon neu.
+    await expect(neuesAnliegen(page)).toHaveCount(0);
+
+    // Und er tut wirklich etwas: der Wechsel wird angestoßen, nicht nur angezeigt.
+    expect(await uebersichtGeoeffnet(page)).toBe(0);
+    await meineAnliegen(page).click();
+    expect(await uebersichtGeoeffnet(page)).toBe(1);
+  });
+
+  test("Laufendes Anliegen: beide Knöpfe, „Meine Anliegen“ rechts daneben", async ({ page }) => {
+    await stubReplies(page);
+    await mount(page, { language: "de", storage: ticketStorage(), initialIssueNumber: ISSUE });
+
+    await expect(neuesAnliegen(page).first()).toBeVisible();
+    await expect(meineAnliegen(page)).toBeVisible();
+
+    // Reihenfolge wie im Wunsch: „Meine Anliegen" RECHTS von „Neues Anliegen".
+    const neu = await stableBoundingBox(neuesAnliegen(page).first());
+    const meine = await stableBoundingBox(meineAnliegen(page));
+    expect(neu).not.toBeNull();
+    expect(meine).not.toBeNull();
+    expect(meine!.x).toBeGreaterThan(neu!.x);
+
+    await meineAnliegen(page).click();
+    expect(await uebersichtGeoeffnet(page)).toBe(1);
+  });
+
+  test("Die Hilfe reicht den Weg wirklich durch", async () => {
+    // Der einzige Fall ohne Browser — und er MUSS hier stehen: Der Mount-Helfer
+    // legt `onOpenTickets` selbst unter (er hat keine Hilfe-Seite drumherum), also
+    // bliebe jeder Browser-Fall grün, wenn `HelpScreen` den Weg gar nicht mehr
+    // durchreicht. Der Knopf stünde dann in der echten App gar nicht erst da.
+    const src = readFileSync(new URL("../src/app/components/HelpScreen.tsx", import.meta.url), "utf8");
+    const chatBlock = src.match(/<SupportChatTab[\s\S]*?\/>/);
+    expect(chatBlock, "SupportChatTab-Einbindung in HelpScreen gefunden").not.toBeNull();
+    expect(chatBlock![0]).toMatch(/onOpenTickets=\{\(\)\s*=>\s*setActive\("tickets"\)\}/);
+  });
+
+  test("EAA: Tap-Ziel 44 px und ganz im Bild — auch auf dem schmalsten Schirm", async ({ page }) => {
+    // 320 px ist die schmalste Größe, die wir tragen. Zwei Knöpfe plus die
+    // Anliegen-Nummer in einer Zeile ist genau die Stelle, an der etwas aus dem
+    // Bild rutscht — dann ist der Weg zurück unerreichbar, ohne dass es auffällt.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await stubReplies(page);
+    await mount(page, { language: "de", storage: ticketStorage(), initialIssueNumber: ISSUE });
+
+    for (const knopf of [neuesAnliegen(page).first(), meineAnliegen(page)]) {
+      const box = await stableBoundingBox(knopf);
+      expect(box).not.toBeNull();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.width).toBeGreaterThanOrEqual(44);
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+    }
+
+    // Per Tastatur erreichbar und auslösbar (nicht nur mit dem Finger).
+    await meineAnliegen(page).focus();
+    await expect(meineAnliegen(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    expect(await uebersichtGeoeffnet(page)).toBe(1);
   });
 });
