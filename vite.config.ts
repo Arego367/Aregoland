@@ -580,6 +580,166 @@ function oeffentlicheSeiteBauenPlugin(): Plugin {
   };
 }
 
+/**
+ * Saubere URLs, die auf `aregoland.eu` eine STATISCHE Datei liefern statt der
+ * öffentlichen Seite. Muss zu den `location = /…`-Blöcken in
+ * deploy/nginx/aregoland.conf passen — kommt dort eine Rechts-Seite dazu,
+ * gehört sie auch hierher. Ohne die Liste zeigte der Dev-Server für
+ * `/datenschutz` die „Diese Seite existiert nicht"-Ansicht der öffentlichen
+ * Seite: das Kürzel-Format trifft auf diese Pfade nämlich zu.
+ */
+const NGINX_STATISCHE_SEITEN = ['datenschutz', 'konto-loeschen'];
+
+/** Einmal gewarnt reicht — sonst pro Seitenaufruf eine Zeile im Terminal. */
+let pwaRestGemeldet = false;
+
+/**
+ * Nimmt der öffentlichen Seite wieder ab, was VitePWA ihr im Dev-Server anhängt:
+ * den `<link rel="manifest">` und die Registrierung des Entwicklungs-Service-
+ * Workers.
+ *
+ * Warum: Die Seite läuft hier durch die Umwandlungs-Kette der APP, weil es im
+ * Dev-Server nur einen Server und eine Konfiguration gibt. Ihr eigener Bau
+ * (vite.public.config.ts) kennt VitePWA gar nicht — live hat sie also weder das
+ * eine noch das andere. Beides stehen zu lassen wäre kein Schönheitsfehler: der
+ * Manifest-Link böte auf der öffentlichen Seite die App zur Installation an, und
+ * der Service Worker beantwortet Navigationen mit gecachter `index.html`, sobald
+ * das Netz einmal nicht antwortet — dann stünde beim Nachladen die App da, wo
+ * die öffentliche Seite geprüft werden sollte. Genau solche Unterschiede
+ * zwischen Entwicklung und Live soll dieser Weg abbauen, nicht neu schaffen.
+ */
+function ohnePwaZutaten(html: string, logger: { warn(msg: string): void }): string {
+  const sauber = html
+    .replace(/\s*<link\s+rel="manifest"[^>]*>/gi, '')
+    .replace(/\s*<script\s+id="vite-plugin-pwa:[^"]*"[\s\S]*?<\/script>/gi, '');
+  // Ändert VitePWA sein Markup, greift das Muster nicht mehr — dann soll das
+  // laut auffallen und nicht still wieder in der Seite landen.
+  if (!pwaRestGemeldet && /vite-plugin-pwa|rel="manifest"/i.test(sauber)) {
+    pwaRestGemeldet = true;
+    logger.warn(
+      '\n  [Öffentliche Seite] VitePWA hängt der Seite etwas an, das `ohnePwaZutaten`\n' +
+      '  (vite.config.ts) nicht mehr trifft. Live hat die Seite das nicht — Muster nachziehen.\n',
+    );
+  }
+  return sauber;
+}
+
+/**
+ * Vite plugin: `/<kürzel>` zeigt auch im Dev-Server die öffentliche Haus-Seite
+ * (Deckblatt 1225).
+ *
+ * Live macht das nginx: auf `aregoland.eu` fängt `try_files $uri $uri/
+ * /public.html` jeden Pfad ab, der keine Datei ist, und `public-main.tsx`
+ * entscheidet dann selbst, ob es ein gültiges Kürzel ist (sonst weiter in die
+ * App). Der Dev-Server kannte diesen Rückfall nicht — er beantwortete jeden
+ * unbekannten Pfad mit `index.html`, also mit der App. Die öffentliche Seite
+ * war damit nur über einen Umweg zu sehen (Navigation von Hand umbiegen), und
+ * ein Umweg kann einen echten Unterschied zwischen Entwicklung und Live
+ * verdecken — gerade seit die Seite ihren eigenen Bau und ihren eigenen
+ * Stil-Suchbereich hat (vite.public.config.ts).
+ *
+ * DIE REGEL IST ABSICHTLICH WEITER ALS DAS KÜRZEL-FORMAT und kennt es gar
+ * nicht: alles, was ein einzelner Pfad-Abschnitt ohne Punkt ist, bekommt
+ * `public.html`. Damit bleibt die Entscheidung, was ein Kürzel ist, an genau
+ * einer Stelle — `extractSlug` in src/public-main.tsx, wie live. Eine zweite
+ * Kopie des Formats hier könnte strenger werden als die echte und ein gültiges
+ * Kürzel still in die App schicken; so kann das nicht passieren. Was kein
+ * Kürzel ist, landet auf demselben Weg wie live in der App: die Seite leitet
+ * selbst auf `/index.html` weiter.
+ *
+ * Was NICHT hierher kommt (jeweils wie live):
+ *   * `/` und `/index.html` → die App. Live leitet nginx beides auf
+ *     app.aregoland.eu; hier ist die App schon da, das Ziel ist dasselbe.
+ *   * Pfade mit Punkt oder mit einem zweiten Abschnitt → Dateien, Vite-Interna
+ *     (`/@vite/…`, `/src/…`) und die Bau-Stücke.
+ *   * Anfragen ohne `Accept: text/html` → keine Navigation, sondern ein
+ *     `fetch` der App (`/version`, `/turn-credentials`, …). Die gingen sonst
+ *     mit einer HTML-Seite als Antwort nach Hause.
+ *   * ein Pfad, unter dem wirklich eine Datei liegt → nginx' `try_files $uri`.
+ */
+function oeffentlicheSeiteDevPlugin(): Plugin {
+  const publicHtml = path.resolve(projectDir, 'public.html');
+  const publicDir = path.resolve(projectDir, 'public');
+  /** Ziel für die Haus-Daten; leer = keins gesetzt (siehe `server.proxy`). */
+  const signalingZiel = process.env.VITE_SIGNALING_HTTP_URL ?? '';
+  let zielHinweisGezeigt = false;
+
+  return {
+    name: 'aregoland-public-page-dev',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+
+        const roh = (req.url ?? '/').split('?')[0].split('#')[0];
+        let pfad: string;
+        try {
+          pfad = decodeURIComponent(roh);
+        } catch {
+          return next(); // kaputte Prozent-Kodierung: Vite soll das beantworten
+        }
+
+        // Die Haus-Daten der öffentlichen Seite. Live proxyt nginx sie auf den
+        // Signaling-Server (`location /public-space/`), hier tut das
+        // `server.proxy` — aber nur, wenn ein Ziel gesetzt ist. Ohne Ziel liefe
+        // die Anfrage in den SPA-Rückfall und käme als index.html mit HTTP 200
+        // zurück; die Seite meldete dann „Netzfehler" und der Grund stünde
+        // nirgends (P14). Darum eine klare Absage plus ein Wort im Terminal.
+        if (pfad.startsWith('/public-space/')) {
+          if (signalingZiel) return next(); // der Proxy übernimmt
+          if (!zielHinweisGezeigt) {
+            zielHinweisGezeigt = true;
+            server.config.logger.warn(
+              `\n  [Öffentliche Seite] Die Seite hat Haus-Daten angefragt (${pfad}), aber es ist kein\n` +
+              `  Signaling-Server eingetragen. Dev-Server mit Ziel neu starten, z.B.:\n` +
+              `      VITE_SIGNALING_HTTP_URL=http://127.0.0.1:3002 pnpm dev\n`,
+            );
+          }
+          res.statusCode = 503;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'no_signaling_target' }));
+          return;
+        }
+
+        const abschnitt = pfad.replace(/^\//, '').replace(/\/$/, '');
+        if (!abschnitt) return next();                 // die Wurzel = App
+        if (abschnitt.includes('/')) return next();    // mehr als ein Abschnitt
+        if (abschnitt.includes('.')) return next();    // Datei-Anfrage
+        if (/^[_@]/.test(abschnitt)) return next();    // Vite-Interna, /__dev-server-root
+        if (!(req.headers.accept ?? '').includes('text/html')) return next();
+
+        // `try_files $uri`: liegt dort wirklich etwas, gewinnt die Datei.
+        if (existsSync(path.join(publicDir, abschnitt)) || existsSync(path.join(projectDir, abschnitt))) {
+          return next();
+        }
+
+        // Die Rechts-Seiten liegen live unter ihrer sauberen URL, nicht unter
+        // der öffentlichen Seite. `try_files /<name>.html` — hier reicht es,
+        // die Adresse umzuschreiben; den Rest macht Vites Auslieferung.
+        if (NGINX_STATISCHE_SEITEN.includes(abschnitt)) {
+          req.url = `/${abschnitt}.html`;
+          return next();
+        }
+
+        try {
+          const mitPwa = await server.transformIndexHtml(
+            req.url ?? '/',
+            readFileSync(publicHtml, 'utf-8'),
+            req.originalUrl,
+          );
+          const html = ohnePwaZutaten(mitPwa, server.config.logger);
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.end(req.method === 'HEAD' ? '' : html);
+        } catch (e) {
+          next(e);
+        }
+      });
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
   define: {
     // __APP_VERSION__ ist mit Deckblatt 1003 entfallen: die Zahl kam aus
@@ -635,6 +795,23 @@ export default defineConfig(({ command }) => ({
     // Lieber lauter Abbruch als ein Server auf einem Port, den keiner kennt.
     strictPort: true,
     allowedHosts: true,
+    // Die Haus-Daten der öffentlichen Seite (`/public-space/<kürzel>`). Live
+    // hängt der Pfad hinter nginx auf dem Signaling-Server; die Seite fragt ihn
+    // darum same-origin und relativ ab. Damit sie auch hier etwas anderes zeigt
+    // als ihren Fehler-Zustand, macht der Dev-Server dasselbe — sobald ein Ziel
+    // eingetragen ist (`VITE_SIGNALING_HTTP_URL`, die vorhandene Dev-Adresse des
+    // Backends). Ein Proxy statt einer absoluten URL im Seiten-Code, weil die
+    // Anfrage dann genau die bleibt, die auch live rausgeht: same-origin,
+    // relativ, ohne CORS. Ohne Ziel sagt die Middleware in
+    // `oeffentlicheSeiteDevPlugin` klar ab, statt still index.html zu liefern.
+    proxy: process.env.VITE_SIGNALING_HTTP_URL
+      ? {
+          '/public-space': {
+            target: process.env.VITE_SIGNALING_HTTP_URL,
+            changeOrigin: true,
+          },
+        }
+      : undefined,
     hmr: {
       overlay: false,
     },
@@ -660,6 +837,10 @@ export default defineConfig(({ command }) => ({
     // The React and Tailwind plugins are both required for Make, even if
     // Tailwind is not being actively used – do not remove them
     devServerRootPlugin(),
+    // Nach devServerRootPlugin: beide hängen ihre Middleware vor Vites eigene,
+    // in dieser Reihenfolge. `/__dev-server-root` bliebe zwar ohnehin
+    // unangetastet (führender Unterstrich), aber wer zuerst dransteht, gewinnt.
+    oeffentlicheSeiteDevPlugin(),
     startPayloadGuardPlugin(),
     bedienungIndexPlugin(),
     i18nLocalesPlugin(),
