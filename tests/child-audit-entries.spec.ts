@@ -27,14 +27,18 @@ import { test, expect, type Page } from '@playwright/test';
 
 const HOST = '#child-audit-host';
 
-/** Alle Kategorie-Kennungen, die `signaling-server/server.js` heute schreibt.
- *  Keine davon darf je im Klartext auf dem Schirm stehen. */
-const ROHE_KENNUNGEN = [
-  'konto', 'guardian_link', 'contact_approval', 'calendar_sub_approval',
-  'space_join_approval', 'language', 'start_screen', 'notifications',
-  'quiet_hours', 'room_likes', 'allow_links', 'space_search', 'world',
-  'fsk', 'export',
-];
+/**
+ * Der Vorrat, den der Einhaeng-Helfer unterschiebt — Kennungen und Anzahl
+ * kommen aus IHM, nicht aus einer zweiten Abschrift hier. Die Liste der
+ * Verwalter-Einstellungen erzeugt er selbst aus der App
+ * (`GUARDIAN_SETTING_CATEGORIES`), eine neue steht also von selbst mit drin.
+ */
+async function vorrat(page: Page): Promise<{ kategorie: string; aktion: string }[]> {
+  return page.evaluate(async () => {
+    const m = await import('/tests/child-audit-entries.mount.ts');
+    return m.AUDIT_ROWS.map((r) => ({ kategorie: r.kategorie, aktion: r.aktion }));
+  });
+}
 
 async function mount(page: Page, opts: { named?: boolean } = {}): Promise<void> {
   await page.goto('/');
@@ -75,13 +79,15 @@ async function zeilen(page: Page): Promise<{ art: string; von: string }[]> {
 
 test('jede Art des Verlaufs traegt eine Beschriftung — keine nackte Kennung', async ({ page }) => {
   await mount(page);
+  const soll = await vorrat(page);
   const rows = await zeilen(page);
-  // 17 Zeilen im Vorrat, je eine pro Art die der Server schreibt.
-  expect(rows.length).toBe(17);
+  // Jede Zeile des Vorrats muss auch wirklich dastehen — sonst misst der Rest
+  // unten nur die Zeilen, die zufaellig gerendert wurden.
+  expect(rows.length).toBe(soll.length);
 
   const arten = rows.map(r => r.art);
-  for (const kennung of ROHE_KENNUNGEN) {
-    expect(arten, `„${kennung}" steht als nackte Kennung in der Oberflaeche`).not.toContain(kennung);
+  for (const { kategorie } of soll) {
+    expect(arten, `„${kategorie}" steht als nackte Kennung in der Oberflaeche`).not.toContain(kategorie);
   }
   // Und die beiden, um die es in 1180 ging, im Wortlaut.
   expect(arten).toContain('Konto-Anker angelegt');

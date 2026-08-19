@@ -57,6 +57,8 @@
     "test:share-consent": "tsx tests/share-consent.smoke.mjs",
     "test:child-device-replace": "tsx tests/child-device-replace-anchor.smoke.mjs",
     "test:child-settings-resend": "tsx tests/child-settings-resend.smoke.mjs",
+    "test:guardian-audit-categories": "tsx tests/guardian-audit-categories.smoke.mjs",
+    "test:child-audit-entries": "playwright test tests/child-audit-entries.spec.ts",
     "test:poll": "tsx tests/poll.smoke.mjs",
     "test:cost-split": "tsx tests/cost-split.smoke.mjs",
     "test:pocket-money": "tsx tests/pocket-money.smoke.mjs",

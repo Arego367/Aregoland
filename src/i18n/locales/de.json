@@ -2381,6 +2381,8 @@
     "childAuditKindStartScreen": "Startbildschirm geändert",
     "childAuditKindNotifications": "Benachrichtigungen geändert",
     "childAuditKindQuietHours": "Ruhezeiten geändert",
+    "childAuditKindVisibleSpaces": "Sichtbare Kalender-Layer geändert",
+    "childAuditKindCalls": "Anrufe geändert",
     "childAuditKindRoomLikes": "„Gefällt mir“ im Haus geändert",
     "childAuditKindAllowLinks": "Link-Erlaubnis geändert",
     "childAuditKindSpaceSearch": "Haus-Suche geändert",

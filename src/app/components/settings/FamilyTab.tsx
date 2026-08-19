@@ -86,6 +86,7 @@ import {
 } from "@/app/lib/guardian-settings";
 import { QUIET_HOURS_DEFAULTS, type QuietHoursSettings } from "@/app/lib/quiet-hours";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
+import { auditEntryLabel } from "@/app/lib/child-audit-labels";
 import QuietHoursEditor from "./QuietHoursEditor";
 import TextField from "../TextField";
 import Badge from "../Badge";
@@ -167,50 +168,6 @@ function startScreenLabel(t: TranslateFn, id: string): string {
 function formatActivityDate(ts: number): string {
   const d = new Date(ts);
   return `${d.getDate().toString().padStart(2, "0")}.${(d.getMonth() + 1).toString().padStart(2, "0")}.${d.getFullYear()}`;
-}
-
-// Änderungsverlauf-Beschriftung (368g, Weg A): Der Server speichert vom Verlauf
-// nur noch ART + DATUM — KEINE konkrete Kontakt-/Raum-ID. Hier übersetzen wir
-// den ART-Typ (`kategorie` + `aktion`) in einen kurzen deutschen Satz, sodass
-// die Zeile „Kontakt-Freigabe, am 4.6." lesbar ist. Der ausführliche Verlauf
-// mit Namen lebt lokal beim Verwalter-Gerät (kommt mit dem Geräte-Abgleich).
-function auditEntryLabel(t: TranslateFn, kategorie: string, aktion: string): string {
-  switch (kategorie) {
-    case "contact_approval": return t("settings.childAuditKindContact");
-    case "calendar_sub_approval": return t("settings.childAuditKindCalendarSub");
-    case "space_join_approval": return t("settings.childAuditKindSpaceJoin");
-    case "language": return t("settings.childAuditKindLanguage");
-    case "start_screen": return t("settings.childAuditKindStartScreen");
-    case "notifications": return t("settings.childAuditKindNotifications");
-    case "quiet_hours": return t("settings.childAuditKindQuietHours");
-    case "room_likes": return t("settings.childAuditKindRoomLikes");
-    case "allow_links": return t("settings.childAuditKindAllowLinks");
-    case "space_search": return t("settings.childAuditKindSpaceSearch");
-    case "fsk": return t("settings.childAuditKindFsk");
-    case "world": return t("settings.childAuditKindWorld");
-    case "visibility": return t("settings.childAuditKindVisibility");
-    case "guardian_access":
-      return aktion === "deactivated"
-        ? t("settings.childAuditKindGuardianAccessOff")
-        : t("settings.childAuditKindGuardianAccessOn");
-    // Der Verwalter hat den Konto-Anker des Kindes geholt (/child-settings/account-anchor).
-    // Er heißt in der App durchgängig „Konto-Anker" (settings.fskAnchorTitle);
-    // beim ersten Abruf wird er angelegt, danach nur noch gelesen. Beide Aktionen
-    // stehen einzeln da, weil „angelegt" ein einmaliger Vorgang ist.
-    case "konto":
-      if (aktion === "account_anchor_created") return t("settings.childAuditKindAnchorCreated");
-      if (aktion === "account_anchor_read") return t("settings.childAuditKindAnchorRead");
-      return kategorie;
-    // Das Kind hat ab FSK 12 einen Verwalter selbst entfernt
-    // (/child-settings/remove-guardian). Heute schreibt nur diese eine Aktion in die
-    // Kategorie; ein anderer Vorgang bekäme mit dieser Beschriftung eine
-    // falsche Aussage und bleibt darum beim Rohwert, bis er hier benannt wird.
-    case "guardian_link":
-      if (aktion === "removed_by_child") return t("settings.childAuditKindGuardianRemoved");
-      return kategorie;
-    case "export": return t("settings.childAuditKindExport");
-    default: return kategorie;
-  }
 }
 
 // Änderungsverlauf-Handelnder (1180): WER die Zeile ausgelöst hat. Der Server

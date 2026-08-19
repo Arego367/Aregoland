@@ -22,6 +22,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import FamilyTab from '@/app/components/settings/FamilyTab';
 import i18n from '@/i18n/i18n';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
+import { GUARDIAN_SETTING_CATEGORIES } from '@/app/lib/guardian-settings';
 
 export const HOST_ID = 'child-audit-host';
 
@@ -51,35 +52,49 @@ interface AuditRow {
 }
 
 /**
- * Je eine Zeile pro Art, die `signaling-server/server.js` heute schreibt.
- * Reihenfolge wie der Server sie liefert (neueste zuerst).
+ * Die Zeilen, die `server.js` mit FESTER Kategorie schreibt — Werte wörtlich
+ * wie dort. Neueste zuerst, wie der Server sie liefert.
+ */
+const FESTE_ZEILEN: Omit<AuditRow, 'id' | 'zeitstempel'>[] = [
+  // Das Kind selbst — traegt SEINE Kennung im Feld `guardian_id`.
+  { guardian_id: CHILD_ID, aktion: 'removed_by_child', kategorie: 'guardian_link' },
+  // Dieselbe Selbst-Handlung vom ZWEITEN Geraet des Kindes.
+  { guardian_id: CHILD_ID_2, aktion: 'removed_by_child', kategorie: 'guardian_link' },
+  // Konto-Anker: einmal angelegt (von mir), einmal nur gelesen (vom anderen).
+  { guardian_id: GUARDIAN_ID, aktion: 'account_anchor_created', kategorie: 'konto' },
+  { guardian_id: OTHER_GUARDIAN_ID, aktion: 'account_anchor_read', kategorie: 'konto' },
+  // Die drei Freigaben. Die mittlere kommt von MEINEM zweiten Geraet —
+  // derselbe Mensch, also weiterhin „von dir".
+  { guardian_id: GUARDIAN_ID, aktion: 'approve_contact', kategorie: 'contact_approval' },
+  { guardian_id: GUARDIAN_ID_MEIN_2, aktion: 'approve_calendar_sub', kategorie: 'calendar_sub_approval' },
+  { guardian_id: GUARDIAN_ID, aktion: 'approve_space_join', kategorie: 'space_join_approval' },
+  // Der Verwalter-Datenexport (nur unter FSK 12).
+  { guardian_id: OTHER_GUARDIAN_ID, aktion: 'art20_export', kategorie: 'export' },
+];
+
+/**
+ * Der ganze Vorrat: die festen Zeilen plus je EINE pro Verwalter-Einstellung.
+ *
+ * Die elf Einstellungen laufen alle durch `/child-settings/update`, das seine
+ * Kategorie aus dem Auftrag uebernimmt — welche es gibt, sagt allein die
+ * App-Liste. Sie wird darum ERZEUGT und nicht abgeschrieben: kommt eine
+ * Einstellung dazu, steht sie von selbst in diesem Verlauf, und der Lauf faellt
+ * ueber ihre fehlende Beschriftung, statt sie zu uebersehen.
+ *
+ * Zeitstempel aus dem Index (kein `Date.now()`) — der Lauf soll an jedem Tag
+ * dasselbe messen.
  */
 export const AUDIT_ROWS: AuditRow[] = [
-  // Das Kind selbst — traegt SEINE Kennung im Feld `guardian_id`.
-  { id: 1, guardian_id: CHILD_ID, aktion: 'removed_by_child', kategorie: 'guardian_link', zeitstempel: '2026-08-18T10:00:00.000Z' },
-  // Dieselbe Selbst-Handlung vom ZWEITEN Geraet des Kindes.
-  { id: 2, guardian_id: CHILD_ID_2, aktion: 'removed_by_child', kategorie: 'guardian_link', zeitstempel: '2026-08-18T09:00:00.000Z' },
-  // Konto-Anker: einmal angelegt, einmal nur gelesen.
-  { id: 3, guardian_id: GUARDIAN_ID, aktion: 'account_anchor_created', kategorie: 'konto', zeitstempel: '2026-08-17T10:00:00.000Z' },
-  { id: 4, guardian_id: OTHER_GUARDIAN_ID, aktion: 'account_anchor_read', kategorie: 'konto', zeitstempel: '2026-08-17T09:00:00.000Z' },
-  // Die drei Freigaben.
-  { id: 5, guardian_id: GUARDIAN_ID, aktion: 'approve_contact', kategorie: 'contact_approval', zeitstempel: '2026-08-16T10:00:00.000Z' },
-  // Von MEINEM zweiten Geraet — derselbe Mensch, also weiterhin „von dir".
-  { id: 6, guardian_id: GUARDIAN_ID_MEIN_2, aktion: 'approve_calendar_sub', kategorie: 'calendar_sub_approval', zeitstempel: '2026-08-16T09:00:00.000Z' },
-  { id: 7, guardian_id: GUARDIAN_ID, aktion: 'approve_space_join', kategorie: 'space_join_approval', zeitstempel: '2026-08-16T08:00:00.000Z' },
-  // Die Einstellungs-Kategorien (alle ueber /child-settings/update, aktion 'update').
-  { id: 8, guardian_id: GUARDIAN_ID, aktion: 'update', kategorie: 'language', zeitstempel: '2026-08-15T10:00:00.000Z' },
-  { id: 9, guardian_id: GUARDIAN_ID, aktion: 'update', kategorie: 'start_screen', zeitstempel: '2026-08-15T09:00:00.000Z' },
-  { id: 10, guardian_id: GUARDIAN_ID, aktion: 'update', kategorie: 'notifications', zeitstempel: '2026-08-15T08:00:00.000Z' },
-  { id: 11, guardian_id: GUARDIAN_ID, aktion: 'update', kategorie: 'quiet_hours', zeitstempel: '2026-08-15T07:00:00.000Z' },
-  { id: 12, guardian_id: GUARDIAN_ID, aktion: 'update', kategorie: 'room_likes', zeitstempel: '2026-08-15T06:00:00.000Z' },
-  { id: 13, guardian_id: GUARDIAN_ID, aktion: 'update', kategorie: 'allow_links', zeitstempel: '2026-08-15T05:00:00.000Z' },
-  { id: 14, guardian_id: GUARDIAN_ID, aktion: 'update', kategorie: 'space_search', zeitstempel: '2026-08-15T04:00:00.000Z' },
-  { id: 15, guardian_id: GUARDIAN_ID, aktion: 'update', kategorie: 'world', zeitstempel: '2026-08-15T03:00:00.000Z' },
-  { id: 16, guardian_id: GUARDIAN_ID, aktion: 'update', kategorie: 'fsk', zeitstempel: '2026-08-15T02:00:00.000Z' },
-  // Der Verwalter-Datenexport (nur unter FSK 12).
-  { id: 17, guardian_id: OTHER_GUARDIAN_ID, aktion: 'art20_export', kategorie: 'export', zeitstempel: '2026-08-14T10:00:00.000Z' },
-];
+  ...FESTE_ZEILEN,
+  ...GUARDIAN_SETTING_CATEGORIES.map((kategorie) => ({
+    guardian_id: GUARDIAN_ID, aktion: 'update', kategorie,
+  })),
+].map((z, i) => ({
+  ...z,
+  id: i + 1,
+  // Absteigend ab dem 18.8.2026, 12:00 — eine Stunde je Zeile.
+  zeitstempel: new Date(Date.UTC(2026, 7, 18, 10, 0, 0) - i * 3_600_000).toISOString(),
+}));
 
 const KEYS = [
   'aregoland_identity',
