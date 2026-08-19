@@ -52,7 +52,9 @@
 #
 # ── WAS BEWUSST NICHT MITGESICHERT WIRD (Aras, 1095f) ───────────────────────
 # Kurzlebige Daten fliegen VOR dem Verschlüsseln aus der Kopie — welche genau,
-# steht bei `FLUECHTIGE_TABELLEN` weiter unten.
+# steht bei `FLUECHTIGE_TABELLEN` und `FLUECHTIGE_SPALTEN` weiter unten. Es gibt
+# zwei Listen, weil manches ein ganzer Topf ist und manches eine einzelne Spalte
+# in einem Topf, der bleiben muss.
 # Aras: „macht eh kein Sinn das zu schützen, wer grade auffindbar sein will? Wir
 # sparen Daten und Aufwand und Nutzer behalten unser Versprechen." Genau das ist
 # der Punkt: eine Sicherung verlängert faktisch jede Frist um ihre eigene
@@ -80,10 +82,48 @@
 #      Wiederaufsperren — und S2 zeigt in dieselbe Richtung, die Sicherung ist
 #      die langlebigste Kopie, die wir überhaupt anlegen.
 #
-# Frage 2 zieht weiter als Frage 1: Alles, was selbst ein Zugangsweg ist —
-# Codes, Einladungen, Kopplungs-Anfragen, Antwort-Schlüssel — gehört unabhängig
-# von seiner Frist hinaus. Wer eine neue Tabelle dieser Art anlegt, trägt sie
-# hier ein, ohne erst auf eine Frist zu schauen.
+# Frage 2 zieht weiter als Frage 1: sie hängt an gar keiner Frist. In ihrem
+# Wortlaut sortiert sie aber noch nichts — eine Wiederherstellung dreht die Zeit
+# zurück, also belebt sie ALLES Widerrufliche wieder. Was wirklich hinaus
+# gehört, erkennt man an drei Fragen, und ALLE DREI müssen ja sein (1181):
+#
+#   a) Liegt der Schlüssel AUSSERHALB, bei jemandem, den wir weder kennen noch
+#      erreichen können?
+#   b) Wirkt er nach dem Zurückholen VON SELBST wieder, ohne dass jemand etwas
+#      tut?
+#   c) Kann der, der zugemacht hat, das NICHT SEHEN und nicht selbst noch
+#      einmal zumachen?
+#
+# `invite_registry` und `public_spaces.caldav_token` sind dreimal ja, beide
+# stehen deshalb in den Listen. Die drei Kandidaten, die 1181 daneben geprüft
+# hat, fallen je an einer Frage und BLEIBEN AUSDRÜCKLICH DRIN:
+#
+#   calendar_subscriptions.sub_token — fällt an a) und c). Wer hier zumacht, ist
+#     der Abonnent selbst, für sich selbst (`DELETE /spaces/:id/subscribe/…`);
+#     ein zurückkehrendes Token öffnet seinen eigenen Zugang wieder, nicht den
+#     eines Dritten, und er hält Token und Abmelde-Knopf weiter in der Hand.
+#     Dagegen stünde: die Tabelle auszuschließen bricht nach einer
+#     Wiederherstellung jedes Abo jedes Hauses auf einmal, und der Abonnent
+#     bekommt keinen Fehler, sondern nur nichts mehr.
+#   support_reply_tokens — fällt an a) und b). Die Tabelle hält einen HASH
+#     (`token_hash`), nicht den Schlüssel: eine zurückgeholte Zeile gibt
+#     niemandem einen Schlüssel in die Hand, sie lässt nur den wieder wirken,
+#     den der Nutzer ohnehin in seiner App hat. Beendet wird dieser Zugang von
+#     einer Frist (30 Tage — da fällt die Sicherungsdauer nicht ins Gewicht,
+#     Frage 1 trägt hier also auch nicht) oder von uns beim Schließen, nicht von
+#     einem Menschen, der sich schützt. Ausschließen ließe jedes laufende
+#     Support-Gespräch still fallen: der Client zählt die 404 und legt das
+#     Anliegen nach drei Fehlgriffen still — der Nutzer hielte uns für
+#     schweigend.
+#   space_nodes.public_key — fällt an b). Widerrufen ist ein STATUS-WECHSEL,
+#     kein Löschen (`UPDATE space_nodes SET status = 'revoked'`), die Zeile
+#     bleibt stehen. Die Sperre reist damit IN der Tabelle mit: eine Sicherung
+#     von nach dem Widerruf bringt den Knoten widerrufen zurück. Die Spalte
+#     auszuschließen träfe dagegen jeden lebenden Knoten jedes Hauses
+#     gleichzeitig, und neu koppeln geht nur am Gerät.
+#
+# Die Gegenprobe daneben, sie fängt genau diese drei ab: TRÄGT DIE ZEILE IHRE
+# EIGENE SPERRE IN EINEM STATUS-FELD, GEHÖRT SIE REIN.
 #
 # ABER: „hat mit Zugang zu tun" ist kein Kriterium. Der Maßstab dahinter ist
 # **die Sicherung darf keine Entscheidung eines Menschen rückgängig machen** —
@@ -99,8 +139,20 @@
 # Die Frage bei einer neuen Tabelle ist also nicht, ob sie mit Zugang zu tun
 # hat, sondern auf welcher Seite die Entscheidung stand.
 # Herausgelöscht wird nur in der KOPIE, nie am Original, und mit `VACUUM`
-# hinterher: ein blosses DELETE lässt die Bytes als freie Seiten in der Datei
-# stehen, sie wären in der Sicherung weiterhin lesbar.
+# hinterher: ein blosses DELETE kann die Bytes als freie Seiten in der Datei
+# stehen lassen, sie wären in der Sicherung weiterhin lesbar. Fürs Leeren einzelner
+# SPALTEN ist das VACUUM genauso zwingend, und zwar aus demselben Grund: ein
+# `UPDATE … = NULL` überschreibt den alten Wert nicht, es schreibt die Zeile neu
+# und die alte Fassung kann samt Token in der Datei stehenbleiben. Nachgemessen
+# am 19.08.2026 an 500 Zeilen mit `PRAGMA secure_delete=0`: nach dem UPDATE
+# waren 55 der 500 Token weiter im Klartext in der Datei zu finden, nach dem
+# DELETE alle 500 Erinnerungs-Werte — nach dem VACUUM keiner mehr.
+# Der sqlite3 dieser Server ist zwar mit `SECURE_DELETE` übersetzt, dann räumt
+# schon das UPDATE/DELETE selbst auf (gemessen: 0 Treffer auch ohne VACUUM).
+# Das ist aber eine Eigenschaft des installierten Programms, nicht unserer
+# Daten: ein anderes Paket, ein anderer Rechner, und die Annahme ist still weg.
+# Das VACUUM ist die Zusage, die NICHT davon abhängt, womit sqlite3 gebaut
+# wurde — es wird darum nie eingespart, auch nicht „weil es ja schon leer ist".
 #
 # BEFEHLE
 #   backup-secrets.sh sichern      Sichern (senden oder lokal, je nach Rolle)
@@ -138,6 +190,19 @@ WARN_ALTER_TAGE="${AREGOLAND_BACKUP_WARN_TAGE:-2}"
 #   space_node_pending_claims  [1+2] eingelöste Kopplungs-Anfragen 24 Stunden
 FLUECHTIGE_TABELLEN="user_directory invite_registry pairing_codes codes reminder_schedule space_node_pending_claims"
 
+# Dasselbe für EINZELNE SPALTEN, deren Tabelle bleiben muss (1181). Form:
+# `tabelle.spalte`, geleert wird per `UPDATE … = NULL`.
+#   public_spaces.caldav_token  [2] Der CalDAV-Feed ist ein Dauer-Lesezugang auf
+#                                   den Kalender eines Hauses, und die URL liegt
+#                                   beim Abonnenten in seinem Kalender-Programm.
+#                                   `DELETE /spaces/:id/caldav-token` setzt die
+#                                   Spalte auf NULL, die alte URL gibt danach
+#                                   404 — käme das Token aus einer Sicherung
+#                                   zurück, wirkte sie wieder. Die Tabelle
+#                                   selbst darf NICHT hinaus, sie ist der
+#                                   Verzeichnis-Eintrag der öffentlichen Häuser.
+FLUECHTIGE_SPALTEN="public_spaces.caldav_token"
+
 HEUTE="$(date +%Y%m%d)"
 log() { echo "[$(date '+%F %T')] [sicherung] $*"; }
 
@@ -159,15 +224,33 @@ hole_datenbank() {
   sqlite3 "file:$quelle?mode=ro" ".backup '$ziel'" 2>/dev/null || { log "FEHLER beim Kopieren der Datenbank"; return 1; }
 
   # Kurzlebiges raus — nur hier in der Kopie.
-  local geleert=""
+  local geleert="" spalten=""
   for t in $FLUECHTIGE_TABELLEN; do
     sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$t';" 2>/dev/null | grep -q 1 || continue
     sqlite3 "$ziel" "DELETE FROM $t;" 2>/dev/null && geleert="$geleert $t"
   done
-  # Ohne VACUUM blieben die gelöschten Zeilen als freie Seiten in der Datei
-  # stehen und wären in der Sicherung weiter lesbar.
+  # Einzelne Spalten, deren Tabelle bleiben muss (1181).
+  local eintrag tabelle spalte
+  for eintrag in $FLUECHTIGE_SPALTEN; do
+    tabelle="${eintrag%%.*}"; spalte="${eintrag#*.}"
+    sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$tabelle';" 2>/dev/null | grep -q 1 || continue
+    # Die Spalte muss einzeln geprüft werden: `caldav_token` kommt per
+    # ALTER TABLE zur Laufzeit dazu und fehlt auf einer alten Datenbank. Ohne
+    # diese Zeile scheiterte das UPDATE dort still (`2>/dev/null`) und die
+    # Sicherung sähe aus, als wäre geleert worden.
+    sqlite3 "$ziel" "PRAGMA table_info($tabelle);" 2>/dev/null | cut -d'|' -f2 | grep -qx "$spalte" || continue
+    sqlite3 "$ziel" "UPDATE $tabelle SET $spalte = NULL;" 2>/dev/null && spalten="$spalten $eintrag"
+  done
+  # Ohne VACUUM können die gelöschten Zeilen als freie Seiten in der Datei
+  # stehenbleiben und wären in der Sicherung weiter lesbar — für die geleerten
+  # SPALTEN genauso wie für die geleerten Tabellen (`UPDATE … = NULL`
+  # überschreibt den alten Wert nicht). Ob etwas zurückbleibt, hängt daran, ob
+  # der örtliche sqlite3 mit SECURE_DELETE übersetzt ist; das VACUUM ist die
+  # Zusage, die davon unabhängig gilt. Zahlen im Kopf.
   sqlite3 "$ziel" "VACUUM;" 2>/dev/null || { log "FEHLER: VACUUM misslungen — Kopie verworfen, sie trüge gelöschte Daten weiter"; return 1; }
-  [ -n "$geleert" ] && log "kurzlebige Daten aus der Kopie entfernt:$geleert"
+  if [ -n "$geleert" ] || [ -n "$spalten" ]; then
+    log "aus der Kopie entfernt — Tabellen:${geleert:- keine} · Spalten:${spalten:- keine}"
+  fi
 
   sqlite3 "$ziel" "PRAGMA integrity_check;" 2>/dev/null | head -1 | grep -qx "ok" \
     || { log "FEHLER: Kopie besteht die Integritätsprüfung nicht"; return 1; }
