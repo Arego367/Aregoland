@@ -390,7 +390,17 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                     {t('dashboard.comingSoon')}
                   </span>
                 )}
-                <div className={`relative ${three ? "mb-3" : "mb-4"} rounded-2xl shadow-lg shadow-fg/20 text-fg overflow-hidden ${tile.image ? "" : tile.color} ${tile.image ? "" : three ? "p-4" : "p-5"}`}>
+                {/* 1172k: ZWEI Ebenen statt einer — der Zähler wurde sonst
+                    abgeschnitten. Er sitzt bewusst `-top-2 -end-2`, ragt also
+                    über die Icon-Fläche hinaus; die trug aber `overflow-hidden`
+                    (nötig, damit ein eigenes Bild die runden Ecken einhält) und
+                    schnitt ihn damit ab: gemessen 80 px Inhalt in einem 72 px
+                    breiten Behälter. Jetzt klammert eine Hülle OHNE Beschnitt
+                    Icon-Fläche und Zähler zusammen; der Beschnitt bleibt, wo er
+                    gebraucht wird — an der Icon-Fläche selbst. Gefunden vom
+                    Ansichts-Modus des UI-Standard-Prüfers. */}
+                <div className={`relative ${three ? "mb-3" : "mb-4"}`}>
+                <div className={`rounded-2xl shadow-lg shadow-fg/20 text-fg overflow-hidden ${tile.image ? "" : tile.color} ${tile.image ? "" : three ? "p-4" : "p-5"}`}>
                   {tile.image ? (
                     // 725: Eigenes Bild — füllt die quadratische Icon-Fläche.
                     <img
@@ -402,6 +412,7 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   ) : (
                     <tile.icon size={three ? 26 : 32} aria-hidden="true" />
                   )}
+                </div>
                   {/* Ungelesen-Zähler an der Kachel — Menschen zählt ALLE Chats,
                       Kreis nur die Gruppen (Forgejo #98: „auch nichts auf Kachel
                       selbst"). Baustein `Badge form="count"` (0.1.39) statt der
