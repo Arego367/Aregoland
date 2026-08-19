@@ -98,6 +98,9 @@ const SPACE = "space-1197";
 const OTHER_SPACE = "space-fremd";
 const T0 = Date.parse("2026-08-19T12:00:00.000Z");
 
+/** Die Paar-Raum-Schlüssel, unter denen `seedSpaces` die Warteschlange sät. */
+let PAIR_ROOMS = [];
+
 const CUSTOM_ROLES = [
   { id: "r1", name: "helfer", color: "blue", permissions: { removeMembers: false, manageChats: true } },
   { id: "r2", name: "aufraeumer", color: "red", permissions: { removeMembers: true } },
@@ -244,10 +247,26 @@ function seedSpaces() {
   }
   // Schlüssel-Suffix-Töpfe
   for (const prefix of ["aregoland_space_tiles_", "aregoland_room_tasks_", "aregoland_room_task_comments_",
-                        "aregoland_room_task_templates_", "aregoland_room_tasks_pending_"]) {
+                        "aregoland_room_task_templates_"]) {
     store.set(`${prefix}${SPACE}`, JSON.stringify(["a"]));
     store.set(`${prefix}${OTHER_SPACE}`, JSON.stringify(["b"]));
   }
+  // Die Warteschlange der Raum-Aufgaben — in ihrer ECHTEN Schlüssel-Form: nach
+  // dem P2P-Paar-Raum (`<meineID>:<PeerID>`), NICHT nach dem Haus. Genau hier lag
+  // der Fehler (1197n): das Räumen löschte `…_pending_<HausID>`, ein Schlüssel,
+  // den es nie gab, und der Test säte ihn genauso falsch — er hat also die
+  // Annahme des Räumens nachgebaut statt sie zu prüfen und blieb grün.
+  // Unter EINEM Paar-Raum liegen die Pakete MEHRERER Häuser: das eine muss weg,
+  // das andere bleiben.
+  PAIR_ROOMS = [`${kicked.deviceId}:${founder.deviceId}`, `${kicked.deviceId}:${admin.deviceId}`];
+  store.set(`aregoland_room_tasks_pending_${PAIR_ROOMS[0]}`, JSON.stringify([
+    { kind: "room_task_upsert", spaceId: SPACE, taskId: "t1", msg: { spaceId: SPACE, task: { id: "t1", title: "Geheim" } } },
+    { kind: "room_task_upsert", spaceId: OTHER_SPACE, taskId: "t2", msg: { spaceId: OTHER_SPACE, task: { id: "t2" } } },
+  ]));
+  // Ein Paar-Raum, in dem NUR dieses Haus liegt — der Schlüssel muss ganz fallen.
+  store.set(`aregoland_room_tasks_pending_${PAIR_ROOMS[1]}`, JSON.stringify([
+    { kind: "room_task_comment", spaceId: SPACE, taskId: "t1", commentId: "c1", msg: { spaceId: SPACE } },
+  ]));
   // Präfix-Töpfe mit Doppelpunkt
   store.set(`aregoland_space_delegation:${SPACE}`, JSON.stringify({ roles: [] }));
   store.set(`aregoland_space_delegation:${OTHER_SPACE}`, JSON.stringify({ roles: [] }));
@@ -305,9 +324,23 @@ seedSpaces();
   ok(maps.every(k => OTHER_SPACE in JSON.parse(store.get(k))), "… und das andere Haus steht noch drin");
 
   const suffixes = ["aregoland_space_tiles_", "aregoland_room_tasks_", "aregoland_room_task_comments_",
-                    "aregoland_room_task_templates_", "aregoland_room_tasks_pending_"];
+                    "aregoland_room_task_templates_"];
   ok(suffixes.every(p => !store.has(`${p}${SPACE}`)), "Aufgaben/Kacheln des Hauses weg");
   ok(suffixes.every(p => store.has(`${p}${OTHER_SPACE}`)), "… die des anderen Hauses nicht");
+
+  // 1197n: die Warteschlange wird EINTRAGSWEISE geräumt. Sie hält den vollen
+  // Aufgaben-Text des Hauses — und der ehrliche Client reicht sie beim nächsten
+  // Start nach. Bleibt sie liegen, redet ein Rausgeworfener nach dem Räumen
+  // weiter ins Haus.
+  {
+    const rest = JSON.parse(store.get(`aregoland_room_tasks_pending_${PAIR_ROOMS[0]}`) ?? "[]");
+    ok(rest.every(i => i.spaceId !== SPACE), "Warteschlange: die Pakete dieses Hauses sind weg");
+    ok(rest.some(i => i.spaceId === OTHER_SPACE), "… die des anderen Hauses im SELBEN Paar-Raum nicht");
+    ok(!store.has(`aregoland_room_tasks_pending_${PAIR_ROOMS[1]}`),
+      "… und ein Paar-Raum, in dem nur dieses Haus lag, fällt ganz weg");
+    ok(!JSON.stringify([...store.values()]).includes("Geheim"),
+      "der Aufgaben-Text des Hauses steht nirgends mehr im Speicher");
+  }
 
   ok(!store.has(`aregoland_space_delegation:${SPACE}`) && !store.has(`aregoland_space_folder_share:${SPACE}:f1`),
     "Vollmacht- und Freigabe-Merker des Hauses weg");

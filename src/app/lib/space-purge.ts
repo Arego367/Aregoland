@@ -63,12 +63,34 @@ const MAPS_BY_SPACE_ID = [
 /**
  * Töpfe, deren Schlüssel die Haus-ID ANHÄNGT (`<prefix><spaceId>`). Geräumt wird
  * der ganze Eintrag.
+ *
+ * VORSICHT — hier gehört nur herein, was WIRKLICH nach Haus-ID schlüsselt. Jede
+ * Zeile ist am Schreiber nachzusehen, nicht am Namen: `aregoland_room_tasks_`,
+ * `_comments_` und `_templates_` tun es (`room-tasks.ts`, `room-task-templates.ts`),
+ * die Warteschlange `aregoland_room_tasks_pending_` sah genauso aus und tut es
+ * NICHT — sie steht darum unten bei {@link PREFIXED_RECORD_LISTS}. Ein Eintrag,
+ * der hier falsch steht, löscht einen Schlüssel, den es nie gab: kein Fehler,
+ * keine Spur, und der Topf bleibt liegen (Befund 1197n).
  */
 const KEYS_WITH_SPACE_SUFFIX = [
   "aregoland_space_tiles_",
   "aregoland_room_tasks_",
   "aregoland_room_task_comments_",
   "aregoland_room_task_templates_",
+] as const;
+
+/**
+ * Töpfe, die auf VIELE Schlüssel verteilt sind, deren Schlüssel aber NICHTS mit
+ * dem Haus zu tun hat — das Haus steht als Feld in den Datensätzen. Geräumt wird
+ * je Schlüssel eintragsweise; leergeräumte Schlüssel fallen ganz weg.
+ *
+ * Der eine Fall heute ist die Warteschlange der Raum-Aufgaben: sie ist nach dem
+ * P2P-PAAR-RAUM geschlüsselt (`<meineID>:<PeerID>`, `deriveRoomId`), nicht nach
+ * dem Haus — jeder Peer hat einen Schlüssel, und darin liegen die noch nicht
+ * zugestellten Pakete ALLER gemeinsamen Häuser. Den ganzen Schlüssel zu löschen
+ * wäre darum falsch: es risse die Pakete der anderen Häuser desselben Peers mit.
+ */
+const PREFIXED_RECORD_LISTS = [
   "aregoland_room_tasks_pending_",
 ] as const;
 
@@ -296,6 +318,22 @@ export async function purgeSpaceData(
   }
   for (const prefix of KEYS_WITH_SPACE_SUFFIX) {
     try { localStorage.removeItem(`${prefix}${spaceId}`); } catch { /* ignorieren */ }
+  }
+  // Eintragsweise, NICHT schlüsselweise: unter demselben Schlüssel liegen auch
+  // die Pakete anderer Häuser desselben Peers (Begründung an der Tabelle).
+  for (const prefix of PREFIXED_RECORD_LISTS) {
+    for (const key of allStorageKeys()) {
+      if (!key.startsWith(prefix)) continue;
+      const list = readJson<unknown[]>(key, []);
+      if (!Array.isArray(list)) continue;
+      const kept = list.filter(r => !belongsToSpace(r, spaceId));
+      if (kept.length === list.length) continue;
+      if (kept.length === 0) {
+        try { localStorage.removeItem(key); } catch { /* ignorieren */ }
+      } else {
+        writeJson(key, kept);
+      }
+    }
   }
   for (const prefix of KEY_PREFIXES_WITH_SPACE) {
     const start = `${prefix}:${spaceId}`;

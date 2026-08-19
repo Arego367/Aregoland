@@ -230,6 +230,20 @@ SMOKE_TESTS=(
   #        .ics-Export genommen -> vier Punkte rot; Nicht-stoeren wieder vom
   #        Original statt vom Ersatz gelesen -> drei Punkte rot.
   tests/block-substitute.smoke.mjs
+  # RAUSWURF: UNTERSCHRIFT UND RAEUMEN (6.98/6.99, Deckblatt 1197) — nach einem
+  #        Rauswurf raeumt das Geraet des Betroffenen die Haus-Daten selbst weg.
+  #        Traegt zwei Sachen, die still regressieren koennen: (1) die
+  #        Rauswurf-Mitteilung ist UNTERSCHRIEBEN — gefaelscht, fuer ein fremdes
+  #        Haus, ueber ein fremdes Geraet, von einem Nicht-Berechtigten oder
+  #        vorausdatiert darf sie NICHTS loeschen (Aras hat den Fern-Loeschbefehl
+  #        in 1131q verworfen; tragbar ist die Sache nur wegen der Unterschrift).
+  #        (2) das Raeumen erwischt jeden Haus-Topf einzeln, waehrend ein zweites
+  #        Haus unangetastet bleibt. Rein rechnerisch, kein Browser (~10 s).
+  #        Gegenprobe vor dem Eintragen (jedes Mal rot, zurueckgedreht gruen):
+  #        Warteschlange der Raum-Aufgaben aus dem Raeumen genommen -> drei
+  #        Punkte rot; sie schluesselweise statt eintragsweise geloescht (der
+  #        naive Fix) -> "die des anderen Hauses im SELBEN Paar-Raum" rot.
+  tests/space-removal.smoke.mjs
   # GRUPPE ENTFERNEN LAESST NICHTS LIEGEN (11.26, Deckblatt 1188) — eine Gruppe
   #        zu entfernen heisst: sie geht bei MIR weg, auf allen meinen Geraeten.
   #        Daran haengen dreizehn Toepfe (Meta, Mitglieder, Chat-Eintrag,
