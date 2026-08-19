@@ -20,6 +20,7 @@
  *  POST /spaces/:id/downloads-broadcast    → Öffentliche Dateien pushen (Gründer-signiert, Card 6.94)
  *  GET  /spaces/:id/calendar-feed?token=…  → Subscriber pulled Events
  *
+ *  GET  /spaces/:id/caldav-token?sig=…      → Zustand des CalDAV-Feeds lesen, ohne ihn zu erzeugen (Gründer)
  *  POST /spaces/:id/caldav-token            → Externen CalDAV-ICS-Feed aktivieren/regenerieren (Gründer)
  *  DELETE /spaces/:id/caldav-token          → Externen CalDAV-ICS-Feed deaktivieren (Gründer)
  *  GET  /spaces/:id/calendar.ics?token=…    → RFC 5545 iCalendar-Feed für Drittanbieter (read-only)
@@ -11450,6 +11451,88 @@ const server = createServer(async (req, res) => {
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ space_id: spaceId, events }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── GET /spaces/:id/caldav-token — Zustand des Feeds NUR LESEN ──────────────
+  // Deckblatt 1182: Die Oberfläche kannte den Zustand des Feeds bis hierher nur
+  // aus ihrem eigenen Sitzungs-Zwischenspeicher. Der endet mit dem Browser-Tab —
+  // in jedem neuen Tab und auf jedem anderen Gerät stand der Feed darum auf
+  // „aus", auch wenn er in Wahrheit lief und die alte Adresse weiter auslieferte.
+  // Der Gründer sah also weder, dass ein Dauer-Lesezugang auf seinen Haus-
+  // Kalender offen ist, noch kam er an den Abschalt-Knopf (S6).
+  //
+  // Gefehlt hat genau ein Weg, den Zustand zu ERFRAGEN, ohne ihn zu ERZEUGEN:
+  // die einzige Adresse war der POST unten, und der legt bei fehlendem Token
+  // eins an. Dieser Handler schreibt NIE — kein UPDATE, kein Erzeugen. Wer den
+  // Feed anschalten will, nimmt weiterhin den POST.
+  //
+  // Der Token ist das Geheimnis, mit dem die Adresse funktioniert; er wird
+  // deshalb an denselben Eigentümer-Nachweis gebunden wie das Setzen (193b):
+  // Signatur über `caldav-status|<space_id>|<gruender_id>|<ts>` (±5 min gegen
+  // Replay) als Query-Parameter (sig, ts, pubkey) — gleiche Bauart wie
+  // /join-requests (185e). Eigener Verb-Teil in der kanonischen Zeichenkette,
+  // damit eine abgefangene Status-Signatur nicht als Enable/Disable durchgeht.
+  const caldavGetMatch = req.method === 'GET' && req.url?.match(/^\/spaces\/([^/?]+)\/caldav-token(?:\?(.*))?$/);
+  if (caldavGetMatch) {
+    try {
+      const spaceId = decodeURIComponent(caldavGetMatch[1]);
+      const qs = new URLSearchParams(caldavGetMatch[2] || '');
+      const gruenderId = qs.get('gruender_id') ?? '';
+      const sig = qs.get('sig');
+      const ts = qs.get('ts');
+      const tsNum = ts != null ? Number(ts) : NaN;
+      if (!gruenderId) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'gruender_id erforderlich' }));
+        return;
+      }
+      if (!sig || !ts || !Number.isFinite(tsNum)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - tsNum) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      let caldavGetJwk = null;
+      const caldavGetPubkeyRaw = qs.get('pubkey');
+      if (caldavGetPubkeyRaw) { try { caldavGetJwk = JSON.parse(caldavGetPubkeyRaw); } catch { caldavGetJwk = null; } }
+      const caldavGetCanonical = `caldav-status|${spaceId}|${gruenderId}|${ts}`;
+      if (!(await verifyIdentityOwnership(gruenderId, sig, caldavGetCanonical, caldavGetJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      const caldavGetRows = db.exec(`SELECT gruender_id, oeffentlich, caldav_token FROM public_spaces WHERE space_id = ?`, [spaceId]);
+      if (!caldavGetRows.length || !caldavGetRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space not found' }));
+        return;
+      }
+      const [caldavGetFounder, caldavGetPublic, caldavGetToken] = caldavGetRows[0].values[0];
+      if (caldavGetFounder !== gruenderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'nur der Gründer darf den CalDAV-Feed verwalten' }));
+        return;
+      }
+      // `active` = ein Token liegt. Auch bei einem gerade nicht öffentlichen Raum
+      // ist das die ehrliche Antwort: der ICS-Abruf gibt zwar 404, aber der
+      // Zugang lebt weiter und liefert wieder, sobald der Raum öffentlich ist.
+      // `public` sagt daneben, ob er GERADE ausliefert — die Oberfläche soll
+      // beides auseinanderhalten können, statt „aus" zu behaupten.
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        active: !!caldavGetToken,
+        caldav_token: caldavGetToken || null,
+        public: Number(caldavGetPublic) === 1,
+      }));
     } catch {
       res.writeHead(400); res.end();
     }

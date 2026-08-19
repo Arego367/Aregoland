@@ -2442,6 +2442,24 @@ PLAYWRIGHT_TESTS=(
   #       auf alle fuenf → 3 rot (darunter der S10-Rueckfall); zurueckgedreht →
   #       gruen. Ohne Anmeldung und ohne WebRTC → ~17 s.
   tests/space-fsk-antrag.spec.ts
+  # KALENDER-FEED: DER ZUSTAND KOMMT VOM SERVER (1182, Card 5.54) — der
+  #       Abschnitt „Externer Kalender-Feed" las seinen Zustand nur aus
+  #       `sessionStorage`. Der endet mit dem Tab: in jedem neuen Tab und auf
+  #       jedem anderen Geraet stand der Feed auf „aus" und zeigte
+  #       „Aktivieren", obwohl er lief und die alte Adresse weiter auslieferte
+  #       — der Gruender sah einen offenen Dauer-Lesezugang auf seinen
+  #       Haus-Kalender nicht und kam an den Abschalt-Knopf nicht heran (S6).
+  #       Kein Server-Smoke sieht das: der Endpoint war in Ordnung, die
+  #       Oberflaeche fragte ihn nur nie. Geprueft wird darum genau das
+  #       Aufklappen — es ruft GET und NIE POST (der POST LEGT bei fehlendem
+  #       Token einen Feed AN, das ist die Falle), ein laufender Feed zeigt
+  #       Adresse und Abschalt-Knopf ohne jeden Zwischenspeicher, und ist der
+  #       Server nicht erreichbar, steht dort „wissen wir nicht" plus
+  #       „Nochmal nachsehen" statt „aus" (P14, 44 px). Gegenprobe vor dem
+  #       Eintragen (jedes Mal rot, dann zurueckgedreht): Lese-Effekt
+  #       stillgelegt, Fehlschlag wieder als „aus" gezeigt, Aufklappen wieder
+  #       auf den POST gelegt. Netz vollstaendig abgefangen, kein WebRTC → ~12 s.
+  tests/caldav-feed-state.spec.ts
   # ZAHLEN-FELD OHNE NATIVE FORM (0 App Modul.md 0.1.31) — der stille
   #       Zahlendreher beim Geld. Solange das Feld ein `<input type="number">`
   #       war, raeumte der BROWSER den getippten Wert auf, bevor der Baustein

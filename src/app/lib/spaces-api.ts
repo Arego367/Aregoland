@@ -191,11 +191,49 @@ export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, au
 
 // ── Externer CalDAV-ICS-Feed (Aufgabe 1161) ─────────────────────────────────
 // Drittanbieter-Kalender-Apps (Apple, Google, Thunderbird) können einen
-// öffentlichen Raum als read-only iCalendar abonnieren. Der Toggle in den
-// Raum-Settings ruft enableCaldavToken auf, „Neu generieren" denselben Endpoint
-// (Server vergibt frischen Token, alte URL geht ins 401), Toggle-off ruft
-// disableCaldavToken. Die URL zum Reinkopieren in die Drittanbieter-App baut
-// das UI selbst (siehe buildCaldavFeedUrl).
+// öffentlichen Raum als read-only iCalendar abonnieren. Beim Aufklappen der
+// Sektion LIEST fetchCaldavToken den Zustand (schreibt nie); der Toggle ruft
+// enableCaldavToken auf, „Neu generieren" denselben Endpoint (Server vergibt
+// frischen Token, alte URL geht ins 401), Toggle-off ruft disableCaldavToken.
+// Die URL zum Reinkopieren in die Drittanbieter-App baut das UI selbst (siehe
+// buildCaldavFeedUrl).
+
+/**
+ * Zustand des Feeds LESEN, ohne ihn zu erzeugen (Deckblatt 1182).
+ *
+ * Vorher wusste die Oberfläche nur, was in ihrem eigenen Sitzungs-Speicher
+ * stand — der endet mit dem Tab. In jedem neuen Tab und auf jedem anderen
+ * Gerät stand der Feed damit auf „aus", obwohl er lief und die alte Adresse
+ * weiter auslieferte (S6). Nachfragen ging nicht: die einzige Adresse war
+ * `enableCaldavToken`, und die legt bei fehlendem Token eins an.
+ *
+ * Rückgabe:
+ *   { active, token } — geklärt: der Feed läuft (token gesetzt) oder nicht.
+ *   null              — NICHT geklärt (Server nicht erreichbar, Nachweis
+ *                       abgelehnt). Der Aufrufer darf daraus kein „aus"
+ *                       machen, sondern muss sagen, dass er es nicht weiß.
+ */
+export async function fetchCaldavToken(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<{ active: boolean; token: string | null; public: boolean } | null> {
+  try {
+    const ts = Date.now();
+    const canonical = `caldav-status|${spaceId}|${gruenderId}|${ts}`;
+    const sig = await signData(auth.signingKey, canonical);
+    const params = new URLSearchParams({
+      gruender_id: gruenderId,
+      sig,
+      ts: String(ts),
+      pubkey: JSON.stringify(auth.publicKeyJwk),
+    });
+    const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/caldav-token?${params}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.ok !== true) return null;
+    const token = typeof data.caldav_token === 'string' && data.caldav_token ? data.caldav_token : null;
+    return { active: data.active === true && !!token, token, public: data.public !== false };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Externen ICS-Feed aktivieren (idempotent — wenn schon vorhanden, kommt der

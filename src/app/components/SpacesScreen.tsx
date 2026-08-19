@@ -60,7 +60,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, sendSpaceSync, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, acceptHeir, declineHeir, giveFounderAnchor, maybeClaimFounderAnchor, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { isCurrentHeir, buildEffectiveHeirOrder, heirStaggerIndex, isHeirDueAt, normalizeFounderGoneAction, normalizeHeirMode,
   DEFAULT_FOUNDER_GONE_ACTION, DEFAULT_HEIR_MODE, HEIR_GRACE_DAYS, HEIR_WINDOW_DAYS,
   type FounderGoneAction, type HeirMode } from "@/app/lib/space-heirs";
@@ -940,12 +940,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [inviteCodeCopied, setInviteCodeCopied] = useState(false);
   const [settingsInviteOpen, setSettingsInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<Record<string, boolean>>({});
-  // Aufgabe 1161: externer CalDAV-Feed pro Raum (Token lazy-geladen sobald
-  // die Sektion erstmals geöffnet wird; Werte beim Wechsel des selectedSpace
-  // bewusst nicht zurückgesetzt — beim nächsten Section-Open wird neu geladen).
+  // Aufgabe 1161: externer CalDAV-Feed pro Raum. Der angezeigte Zustand kam bis
+  // Deckblatt 1182 aus `sessionStorage` — der endet mit dem Tab, also stand der
+  // Feed in jedem neuen Tab und auf jedem anderen Gerät auf „aus", obwohl er
+  // lief und die alte Adresse weiter auslieferte. Jetzt wird er beim Aufklappen
+  // vom Server GELESEN (fetchCaldavToken, schreibt nie), nicht mehr geraten.
+  //
+  //   'loading' — wir fragen gerade nach
+  //   'on'      — Feed läuft, `caldavToken` trägt die Adresse
+  //   'off'     — Feed ist aus
+  //   'unknown' — wir konnten nicht nachsehen. Bewusst ein eigener Zustand:
+  //               „weiß ich nicht" als „aus" anzuzeigen wäre genau der Fehler,
+  //               den 1182 behebt (S6 — kein stilles Herabstufen).
+  const [caldavState, setCaldavState] = useState<'loading' | 'on' | 'off' | 'unknown'>('loading');
   const [caldavToken, setCaldavToken] = useState<string | null>(null);
+  // Läuft gerade eine ÄNDERUNG (an/neu/aus)? Getrennt vom Lese-Zustand oben.
   const [caldavLoading, setCaldavLoading] = useState(false);
   const [caldavCopied, setCaldavCopied] = useState(false);
+  // „Nochmal nachsehen" nach einem fehlgeschlagenen Abruf (P14 — der Nutzer
+  // bekommt den Weg mitgeliefert, nicht nur die Meldung).
+  const [caldavReloadTick, setCaldavReloadTick] = useState(0);
   // Single-Open-Akkordeon: das Öffnen einer Sektion schließt jede andere offene Sektion
   // (inkl. der separat verwalteten QR-Code-Sektion).
   const toggleSection = (key: string) => {
@@ -2145,6 +2159,51 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener("aregoland-space-node-revoked", onRevoked);
     };
   }, [selectedSpace?.id, settingsOpen["nodes"], identity?.deviceId]);
+
+  // 1182: Zustand des externen Kalender-Feeds beim Aufklappen der Sektion vom
+  // Server holen. Lesen, nicht erzeugen — `fetchCaldavToken` legt kein Token an
+  // (das tut nur der „Aktivieren"-Knopf). Genau darum hängt der Abruf hier am
+  // Aufklappen: bloßes Öffnen darf keinen Feed einschalten.
+  //
+  // Am `selectedSpace.id` mit aufgehängt, damit beim Haus-Wechsel nie die
+  // Adresse des vorigen Hauses stehenbleibt — die Sektion bleibt beim Wechsel
+  // ja offen. Erreicht uns der Server nicht, wird 'unknown' gesetzt, NICHT
+  // 'off': ein „aus", das wir nicht wissen, wäre wieder die alte Lüge.
+  useEffect(() => {
+    if (!selectedSpace || !settingsOpen["caldav"] || !identity?.deviceId) {
+      setCaldavToken(null);
+      setCaldavState('loading');
+      return;
+    }
+    const spaceId = selectedSpace.id;
+    const gruenderId = identity.deviceId;
+    // Kann dieses Gerät gar nicht unterschreiben (Identität ohne privaten
+    // Schlüssel / ohne Passkey), gibt es keine Auskunft — aber auch dann kein
+    // „aus": wir WISSEN es nicht. Ohne den Fang risse der Wurf hier den ganzen
+    // Haus-Schirm mit.
+    let auth: { signingKey: ReturnType<typeof getSigningKey>; publicKeyJwk: JsonWebKey };
+    try {
+      auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
+    } catch {
+      setCaldavToken(null);
+      setCaldavState('unknown');
+      return;
+    }
+    let cancelled = false;
+    setCaldavState('loading');
+    void (async () => {
+      const status = await fetchCaldavToken(spaceId, gruenderId, auth);
+      if (cancelled) return;
+      if (!status) {
+        setCaldavToken(null);
+        setCaldavState('unknown');
+        return;
+      }
+      setCaldavToken(status.token);
+      setCaldavState(status.active ? 'on' : 'off');
+    })();
+    return () => { cancelled = true; };
+  }, [selectedSpace?.id, settingsOpen["caldav"], identity?.deviceId, caldavReloadTick]);
 
   /**
    * Bruecke fuer den Call-Sender-Key (6.24): synthetischer Channel
@@ -12308,30 +12367,53 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     title={t('spaces.caldavFeedTitle')}
                     visible={canSeeSection("visibility") && (selectedSpace.visibility ?? "private") === "public"}
                     isOpen={settingsOpen["caldav"] ?? false}
-                    onToggle={() => {
-                      const willOpen = !settingsOpen["caldav"];
-                      toggleSection("caldav");
-                      if (willOpen && identity && (selectedSpace.visibility ?? "private") === "public") {
-                        // Beim Aufklappen: idempotent fragen, ob ein Token existiert.
-                        // Server liefert den bestehenden Token oder erzeugt einen frischen.
-                        setCaldavLoading(true);
-                        // Bewusst KEIN regenerate=true beim Aufklappen — sonst würde
-                        // jedes Öffnen die laufenden Drittanbieter-Abos zerstören.
-                        // Stattdessen: wir wissen vorher nicht, ob der Token existiert.
-                        // Lösung: erst lokal cachen (sessionStorage) — wenn nichts da
-                        // ist, leer lassen und auf den „Aktivieren"-Klick warten.
-                        try {
-                          const cached = sessionStorage.getItem(`aregoland_caldav_${selectedSpace.id}`);
-                          setCaldavToken(cached || null);
-                        } catch { setCaldavToken(null); }
-                        setCaldavLoading(false);
-                      }
-                    }}
+                    /* 1182: Das Aufklappen schaltet NICHTS ein. Den Zustand holt
+                       der Lese-Effekt weiter oben vom Server; er hängt an genau
+                       diesem `settingsOpen["caldav"]`. */
+                    onToggle={() => toggleSection("caldav")}
                   >
                     <p className="text-[11px] text-fg-muted leading-relaxed">
                       {t('spaces.caldavFeedDesc')}
                     </p>
-                    {!caldavToken && (
+
+                    {/* 1182: Der Zustand steht immer da — auch „wird geladen" und
+                        „wissen wir gerade nicht". aria-live, damit die
+                        Sprachausgabe den Wechsel mitbekommt (R5). */}
+                    <div role="status" aria-live="polite">
+                      {caldavState === 'loading' && (
+                        <NoticeBox tone="info">{t('spaces.caldavFeedStateLoading')}</NoticeBox>
+                      )}
+                      {caldavState === 'on' && (
+                        <NoticeBox tone="accent" icon={<Rss size={14} />}>
+                          {t('spaces.caldavFeedStateOn')}
+                        </NoticeBox>
+                      )}
+                      {caldavState === 'off' && (
+                        <NoticeBox tone="info">{t('spaces.caldavFeedStateOff')}</NoticeBox>
+                      )}
+                      {caldavState === 'unknown' && (
+                        <NoticeBox tone="warning">{t('spaces.caldavFeedStateUnknown')}</NoticeBox>
+                      )}
+                    </div>
+
+                    {/* Konnten wir nicht nachsehen: kein „Aktivieren"-Knopf (der
+                        legt einen Feed an, den es vielleicht schon gibt), sondern
+                        der Weg zurück zur Wahrheit (P14). */}
+                    {caldavState === 'unknown' && (
+                      <Button
+                        variant="soft"
+                        tone="accent"
+                        size="sm"
+                        block
+                        onClick={() => setCaldavReloadTick(n => n + 1)}
+                        className="text-[12px]"
+                      >
+                        <RotateCcw size={14} aria-hidden="true" />
+                        {t('spaces.caldavFeedStateRetry')}
+                      </Button>
+                    )}
+
+                    {caldavState === 'off' && (
                       <button
                         disabled={caldavLoading || !identity}
                         onClick={async () => {
@@ -12341,9 +12423,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           setCaldavLoading(false);
                           if (token) {
                             setCaldavToken(token);
-                            try { sessionStorage.setItem(`aregoland_caldav_${selectedSpace.id}`, token); } catch {}
+                            setCaldavState('on');
                             onShowToast?.(t('spaces.caldavFeedEnabledToast'), 'info');
                           } else {
+                            // 1182: Fehlgeschlagen heißt NICHT „ist aus" — die
+                            // Anfrage kann den Server erreicht und die Antwort
+                            // verloren haben. Also frisch nachlesen statt raten.
+                            setCaldavReloadTick(n => n + 1);
                             onShowToast?.(t('spaces.caldavFeedError'), 'warning');
                           }
                         }}
@@ -12352,7 +12438,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {caldavLoading ? '…' : t('spaces.caldavFeedEnable')}
                       </button>
                     )}
-                    {caldavToken && (
+                    {caldavState === 'on' && caldavToken && (
                       <div className="space-y-2">
                         <div className="bg-surface border border-line rounded-xl p-3">
                           <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{t('spaces.caldavFeedUrlLabel')}</p>
@@ -12391,9 +12477,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               setCaldavLoading(false);
                               if (token) {
                                 setCaldavToken(token);
-                                try { sessionStorage.setItem(`aregoland_caldav_${selectedSpace.id}`, token); } catch {}
+                                setCaldavState('on');
                                 onShowToast?.(t('spaces.caldavFeedRegenerated'), 'info');
                               } else {
+                                setCaldavReloadTick(n => n + 1);
                                 onShowToast?.(t('spaces.caldavFeedError'), 'warning');
                               }
                             }}
@@ -12416,9 +12503,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             setCaldavLoading(false);
                             if (ok) {
                               setCaldavToken(null);
-                              try { sessionStorage.removeItem(`aregoland_caldav_${selectedSpace.id}`); } catch {}
+                              setCaldavState('off');
                               onShowToast?.(t('spaces.caldavFeedDisabledToast'), 'info');
                             } else {
+                              // Abschalten fehlgeschlagen: erst recht nicht „aus"
+                              // anzeigen. Neu nachlesen, damit der Gründer sieht,
+                              // ob der Zugang noch offen ist.
+                              setCaldavReloadTick(n => n + 1);
                               onShowToast?.(t('spaces.caldavFeedError'), 'warning');
                             }
                           }}
