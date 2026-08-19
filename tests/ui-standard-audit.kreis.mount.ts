@@ -1,10 +1,16 @@
 /**
  * Faelle des UI-Standard-Pruefers — Bereich KREIS (Modul-Deckblatt 918).
  *
- * Gemessen werden die ECHTEN Dialoge, Blaetter und Menues des Moduls, je mit
- * einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere Listen messen
- * nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts` — hier steht
- * nur, was DIESEN Bereich betrifft. Ablauf und Regeln: `ui-standard-audit.suite.ts`.
+ * Zwei Sorten in EINER Datei (Doku 0.1.8):
+ *   - `modus: 'ansicht'` — der Schirm bzw. die Liste selbst, ueber den
+ *     Einhaeng-Punkt gemessen.
+ *   - `modus: 'portal'` (Standard) — die ECHTEN Dialoge, Blaetter und Menues,
+ *     ueber `open` aufgeklappt.
+ *
+ * Beides je mit einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere
+ * Listen messen nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts`
+ * — hier steht nur, was DIESEN Bereich betrifft. Ablauf und Regeln:
+ * `ui-standard-audit.suite.ts`.
  */
 import React from 'react';
 
@@ -12,7 +18,100 @@ import KreisScreen from '@/app/components/KreisScreen';
 
 import { makeCaseApi, IDENTITY, NAV, type AuditCases } from './ui-standard-audit.base';
 
+/**
+ * Die Gruppen-Karte im Kreis kommt aus den CHATS, nicht aus dem Gruppen-Topf
+ * des Grund-Bestands (`loadKreisGroupChats`). Ohne diesen Eintrag steht im
+ * Kreis gar keine Gruppe — nur der Leer-Hinweis.
+ */
+function seedGruppenChat(): void {
+  localStorage.setItem(
+    'aregoland_chats',
+    JSON.stringify([
+      {
+        id: 'group-1', name: 'Wandergruppe', avatarUrl: '', isGroup: true,
+        lastMessage: '', roomId: 'group-1', time: '10:00',
+        sortKey: 1_772_000_000_000, unreadCount: 0,
+      },
+    ]),
+  );
+}
+
+/**
+ * Alle neun Bereiche einer Gruppen-Karte eingeschaltet.
+ *
+ * Ein eingeschalteter Bereich steht auch OHNE Inhalt da — mit seinem
+ * Leer-Zustand und seinem Anlege-Knopf. Genau darum werden sie hier
+ * eingeschaltet statt gefuellt: die Oberflaeche ist vollstaendig, ohne dass
+ * neun verschiedene Bestands-Formen nachgebaut werden muessten (die liefen
+ * garantiert irgendwann an ihren echten Typen vorbei — siehe TASK in der Base).
+ */
+function seedAlleBereiche(): void {
+  seedGruppenChat();
+  localStorage.setItem(
+    'aregoland_group_area_config',
+    JSON.stringify({
+      'group-1': {
+        groupId: 'group-1',
+        enabled: ['events', 'tasks', 'lists', 'moments', 'pinboard', 'costs', 'budget', 'polls', 'bring'],
+        updatedAt: '2026-03-01T09:00:00.000Z',
+        setBy: IDENTITY.deviceId,
+      },
+    }),
+  );
+}
+
 export const CASES: AuditCases = {
+  // ── Ansichten ─────────────────────────────────────────────────────────────
+  /**
+   * Der Schirm, wie er aufschlaegt: die zugeklappte Gruppen-Karte und die
+   * zugeklappte Kinder-Karte. Bis 1172 war davon nichts gemessen — der Bereich
+   * kannte nur seine drei Portal-Faelle.
+   */
+  'kreis/uebersicht': {
+    deck: '918',
+    modus: 'ansicht',
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+    seed: seedGruppenChat,
+  },
+  /**
+   * Die aufgeklappte Gruppen-Karte mit ALLEN neun Bereichen — die inhaltlich
+   * reichste Ansicht des Moduls und die mit den meisten kleinen Knoepfen
+   * (Anlegen, Ausblenden, Verwalten je Bereich).
+   */
+  'kreis/gruppe-offen': {
+    deck: '918',
+    modus: 'ansicht',
+    open: ['button:has-text("Wandergruppe")'],
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+    seed: seedAlleBereiche,
+  },
+  /**
+   * Die aufgeklappte Kinder-Karte: je verknuepftem Kind die Taschengeld-Spur
+   * und „Verwalten". Der Grund-Bestand bringt zwei Kinder mit.
+   */
+  'kreis/kinder-offen': {
+    deck: '918',
+    modus: 'ansicht',
+    open: ['button:has-text("Kinder")'],
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+    seed: seedGruppenChat,
+  },
+  /**
+   * Der Leer-Zustand: ein Konto ohne Gruppe und ohne Kind. Eigener Fall, weil
+   * er eine ganz andere Oberflaeche ist als der volle Schirm — ein Hinweis-Feld
+   * statt Karten, und genau die Sorte Text, die gern zu blass gerat.
+   */
+  'kreis/leer': {
+    deck: '918',
+    modus: 'ansicht',
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+    seed: () => {
+      localStorage.removeItem('aregoland_chats');
+      localStorage.removeItem('aregoland_linked_children');
+    },
+  },
+
+  // ── Portal-Ebenen ─────────────────────────────────────────────────────────
   'kreis/gruppe-erstellen': {
     deck: '918',
     open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Gruppe erstellen")'],

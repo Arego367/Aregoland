@@ -292,6 +292,28 @@ function backgroundOf(el: Element, toRgb: ReturnType<typeof makeToRgb>): number[
  * aller Animationen warten, dann drei Frames mit unveraenderter Groesse als
  * Sicherheitsnetz fuer alles, was nicht ueber die Animations-API laeuft.
  */
+/**
+ * Laeuft diese Animation ueberhaupt jemals aus?
+ *
+ * Auf eine ENDLOSE zu warten heisst warten bis in alle Ewigkeit: ihr `finished`
+ * loest nie auf, und `settle()` kaeme nie zurueck — der Durchgang haengt, bis
+ * die Frist ihn abraeumt, ohne einen einzigen Messwert.
+ *
+ * Im Portal-Modus fiel das nie auf: ein Dialog blendet ein und steht dann. Eine
+ * ANSICHT dagegen ist voll davon — der unbestimmte Fortschrittsbalken (0.1.41,
+ * `progress-drift … infinite`), jeder Lade-Kreisel, der Puls am eingehenden
+ * Anruf. Genau daran blieb der erste Lauf des Baustein-Schaufensters haengen.
+ *
+ * Uebersprungen wird nur das WARTEN, nicht die Messung: die Drei-Frames-Probe
+ * darunter laeuft weiter, und eine endlose Animation aendert ohnehin nur, was
+ * sie staendig aendert — ihr „fertig" gibt es nicht abzuwarten.
+ */
+function endlich(a: Animation): boolean {
+  const timing = a.effect?.getComputedTiming();
+  if (!timing) return true;
+  return Number.isFinite(timing.iterations ?? 1) && Number.isFinite(Number(timing.endTime ?? 0));
+}
+
 export async function settle(modus: AuditModus = 'portal'): Promise<void> {
   const nextFrame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
   await nextFrame();
@@ -305,7 +327,9 @@ export async function settle(modus: AuditModus = 'portal'): Promise<void> {
   const siblings = Array.from(document.body.children).flatMap(
     (el) => (el as HTMLElement).getAnimations?.({ subtree: true }) ?? [],
   );
-  await Promise.all([...running, ...siblings].map((a) => a.finished.catch(() => undefined)));
+  await Promise.all(
+    [...running, ...siblings].filter(endlich).map((a) => a.finished.catch(() => undefined)),
+  );
 
   await new Promise<void>((resolve) => {
     let lastWidth = -1;
@@ -546,6 +570,26 @@ export function auditIn(layers: Element[]): AuditResult {
       // Zeile nicht mehr, sie loescht (aus „NextCloud · Konto waehlen" wird
       // „Next…", und welcher Anbieter dasteht, ist nicht mehr zu erkennen).
       if (style.textOverflow === 'ellipsis' && node.clientWidth * 2 >= node.scrollWidth) continue;
+      // Wo nichts drin ist, geht auch nichts verloren.
+      //
+      // Diese Pruefung fragt „wird Inhalt abgeschnitten und ist dadurch nicht
+      // mehr erreichbar". Inhalt heisst: Text, ein Bedienelement oder ein Bild.
+      // Ein Behaelter ohne all das kann nichts einbuessen — was dort ueber die
+      // Kante laeuft, ist Zierde, und die abzuschneiden ist gerade der Zweck
+      // des `overflow: hidden`.
+      //
+      // Der Fall, an dem es auffiel: die Spur des unbestimmten Fortschritts-
+      // balkens (0.1.41). Ihr Stueck wandert von `-40%` bis `100%` und wird von
+      // der Spur beschnitten — genau so gebaut, gemeldet als „499 px in 358 px".
+      // Dieselbe Form haben Lade-Kreisel und Schimmer-Platzhalter.
+      //
+      // Eng genug, um nichts Echtes durchzulassen: jeder wirkliche Befund
+      // dieser Art — die abgeschnittene Pillen-Reihe, der halbierte Name —
+      // traegt Text oder einen Knopf, sonst waere er nicht der Rede wert.
+      const traegtInhalt =
+        (node.textContent ?? '').trim() !== '' ||
+        node.querySelector(INTERACTIVE + ', img') !== null;
+      if (!traegtInhalt) continue;
       // Steht der Grund schon als eigener Befund darunter (ein Knopf ragt aus
       // dem Fenster), waere die Eltern-Zeile nur dieselbe Sache ein zweites
       // Mal — jede Ebene bis zum Dialog wuerde sie noch einmal melden.
