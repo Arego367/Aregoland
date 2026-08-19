@@ -661,7 +661,18 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       <Loader2 size={32} className="text-fg-muted animate-spin" aria-hidden="true" />
                     </div>
                   ) : shortCodeError ? (
-                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-danger text-sm text-center px-4" role="alert">
+                    /*
+                      1172m: Fehler-Text in FESTEM Dunkelrot, nicht in der
+                      Gefahr-Rolle. Die Flaeche darunter ist fest weiss (ein QR
+                      braucht weissen Grund, 0.1.19) und kippt nicht mit dem
+                      Theme — die Schrift darauf darf es dann auch nicht.
+                      `text-danger` ist im Dunkel-Modus hell und stand damit auf
+                      Weiss bei 2,68 : 1 (R5). Genau derselbe Gedanke wie bei der
+                      Warte-Kachel darunter, deren Kommentar ihn schon nannte;
+                      hier war er nur nie angewendet. Fest weisse Flaeche =>
+                      feste Schrift, wie auf den Palette-Kacheln (0.1.2).
+                    */
+                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-red-700 text-sm text-center px-4" role="alert">
                       {shortCodeError}
                     </div>
                   ) : shortCode ? (
@@ -679,7 +690,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     // kippen. Darum auch die Schrift theme-unabhängig dunkel: eine
                     // Text-Rolle wäre im Dunkel-Modus hell und damit auf Weiss
                     // unlesbar (text-gray-400 lag hier bei 2,6:1).
-                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-fg-muted">...</div>
+                    //
+                    // 1172m: …und genau das stand hier trotzdem. `text-fg-muted`
+                    // IST eine Text-Rolle und kippt mit dem Theme — der Kommentar
+                    // sagte das Richtige, die Klasse tat das Gegenteil.
+                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-black">...</div>
                   )}
 
                   {shortCodeExpired && (
@@ -743,7 +758,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
 
                 <p className="text-fg-muted text-center text-sm leading-relaxed mb-6 px-2">
                   {t('qrScreen.scanHint')} <br />
-                  <span className="text-xs opacity-60">{t('qrScreen.autoRenew')}</span>
+                  {/* 1172m: `opacity-60` ist raus. `text-fg-muted` ist ohnehin
+                      die leiseste Text-Rolle und genau so gemessen, dass sie
+                      WCAG-AA gerade noch haelt (0.1.2) — jede zusaetzliche
+                      Deckkraft darunter reisst sie. Gemessen waren es 2,85 : 1
+                      bei 12 px. Leiser wird die Zeile ueber den Schriftgrad,
+                      nicht ueber Durchsichtigkeit. */}
+                  <span className="text-xs">{t('qrScreen.autoRenew')}</span>
                 </p>
 
                 {/* Action Buttons */}

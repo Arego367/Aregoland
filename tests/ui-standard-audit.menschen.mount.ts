@@ -24,6 +24,7 @@ import NewGroupModal from '@/app/components/NewGroupModal';
 import MenschenSettingsTab from '@/app/components/settings/MenschenSettingsTab';
 import MenschenScreen from '@/app/components/MenschenScreen';
 import GroupProfileScreen from '@/app/components/GroupProfileScreen';
+import { AddContactScreen } from '@/app/components/AddContactScreen';
 
 import { makeCaseApi, IDENTITY, NAV, NOOP, PUBLIC_KEY_JWK, type AuditCases } from './ui-standard-audit.base';
 
@@ -168,6 +169,51 @@ export const CASES: AuditCases = {
     seed: () => {
       localStorage.setItem('aregoland_menschen_tabs', JSON.stringify(MENSCHEN_TABS));
     },
+  },
+
+  /**
+   * Die Kontakt-Anlege-Seite (`AddContactScreen`) — eine ganze Seite mit
+   * aufklappbaren Karten, kein Blatt. Sie haengt am Plus-Knopf der Liste und
+   * war bis zum Abschluss-Blick (1172m) in keinem Fall: sie ist keine
+   * `*Screen*`-Datei im Wortsinn und faellt darum durch jede Datei-Suche.
+   */
+  'menschen/kontakt-anlegen': {
+    deck: '913',
+    modus: 'ansicht',
+    render: () =>
+      React.createElement(AddContactScreen, {
+        open: true,
+        onClose: NOOP,
+        identity: IDENTITY,
+        onContactAdded: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+        onScanQRCode: NOOP,
+      } as never),
+  },
+  /**
+   * Dieselbe Seite mit aufgeklappter SUCH-Karte (`initialView: 'search'`) —
+   * das Verzeichnis mit Suchfeld, Sortier-Wahl und Treffer-Zeilen. Zugeklappt
+   * misst sie kein Fall.
+   */
+  'menschen/kontakt-suche': {
+    deck: '913',
+    modus: 'ansicht',
+    render: () =>
+      React.createElement(AddContactScreen, {
+        open: true,
+        initialView: 'search',
+        onClose: NOOP,
+        identity: IDENTITY,
+        onContactAdded: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+        onScanQRCode: NOOP,
+      } as never),
   },
 
   // ── Portal-Ebenen ─────────────────────────────────────────────────────────

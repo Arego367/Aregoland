@@ -889,7 +889,22 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               die alte ID danach tot ist, „melden" als reine Neben-Aktion.
               Gewechselt werden kann nur, wenn schon eine ID da ist.
             */}
-            <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+          </div>
+
+          {/*
+            1172m: Die Neben-Aktionen stehen UNTER der Karte, nicht darin.
+            Grund ist der Kontrast, nicht der Geschmack: Die Karte ist eine
+            weiche Toenung (`bg-accent-soft`), der Wechseln-Knopf ebenfalls
+            (`variant="soft" tone="warning"`). Zwei Toenungen uebereinander
+            ergeben einen Grund, fuer den die gemessene Zusage nicht gilt — sie
+            gilt fuer `text-<rolle>` auf `bg-<rolle>-soft` ueber den DREI
+            neutralen Flaechen (0.1.2), nicht ueber einer zweiten Toenung.
+            Gemessen: 3,94 : 1 bei 14 px statt der noetigen 4,5 (R5).
+            Hier unten liegt neutraler Grund, und die Zusage haelt wieder —
+            fuer alle vier Knoepfe und fuer jeden, der spaeter dazukommt.
+            Gefunden vom Ansichts-Modus des UI-Standard-Pruefers.
+          */}
+          <div className="w-full flex flex-wrap items-center justify-center gap-2 mb-4">
               {/*
                 1057d: „Wechseln" gibt es ab FSK 12 — darunter erscheint der Knopf
                 gar nicht (Katalog `Agenten/FSK-Stufen.md`). Kein Hinweis, kein
@@ -940,7 +955,6 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               <Button variant="secondary" size="sm" onClick={openIdReport}>
                 {t('profile.idReport')}
               </Button>
-            </div>
           </div>
 
           {/*

@@ -22,6 +22,7 @@ import { StartScreenSettingsSections } from '@/app/components/settings/StartScre
 import DeviceConfirmBanner from '@/app/components/settings/DeviceConfirmBanner';
 import FamilyTab from '@/app/components/settings/FamilyTab';
 import ProfileScreen from '@/app/components/ProfileScreen';
+import QRCodeScreen from '@/app/components/QRCodeScreen';
 import SettingsScreen from '@/app/components/SettingsScreen';
 
 import { makeCaseApi, NAV, NOOP, type AuditCases } from './ui-standard-audit.base';
@@ -158,6 +159,53 @@ export const CASES: AuditCases = {
         onOpenSettings: NOOP,
         onOpenHelp: NOOP,
         onOpenSearch: NOOP,
+      } as never),
+  },
+
+  /**
+   * Der eigene Profil-Schirm als ANSICHT. Der Portal-Fall daneben
+   * (`konto/profil-plattform`) misst nur ein Blatt darueber; der Schirm mit
+   * seinen Feldern, dem Ablesefeld der AL-ID und den vielen Icon-Knoepfen war
+   * nie vermessen — dabei sitzen dort allein sieben davon (1172a).
+   */
+  'konto/profil-schirm': {
+    deck: '914',
+    modus: 'ansicht',
+    render: () => React.createElement(ProfileScreen, NAV as never),
+  },
+  /**
+   * Der QR-Schirm in seiner Anzeige-Form — der eine zentrale QR-Platz der App
+   * (Mein Konto -> QR-Code). Bis zum Abschluss-Blick (1172m) in keinem Fall,
+   * obwohl er acht Icon-Knoepfe traegt.
+   */
+  'konto/qr-anzeigen': {
+    deck: '914',
+    modus: 'ansicht',
+    render: () =>
+      React.createElement(QRCodeScreen, {
+        onBack: NOOP,
+        initialMode: 'display',
+        onOpenProfile: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+        onJoinSpace: NOOP,
+      } as never),
+  },
+  /**
+   * Derselbe Schirm in der SCAN-Form. Eigene Oberflaeche (Kamera-Flaeche statt
+   * Code-Kachel) und eigene Knoepfe — der Anzeige-Fall misst davon nichts.
+   */
+  'konto/qr-scannen': {
+    deck: '914',
+    modus: 'ansicht',
+    render: () =>
+      React.createElement(QRCodeScreen, {
+        onBack: NOOP,
+        initialMode: 'scan',
+        onOpenProfile: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+        onJoinSpace: NOOP,
       } as never),
   },
 
