@@ -411,7 +411,14 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
    */
   const confirmSelfRemoveByEudi = async () => {
     if (unlockOnLegacyAnchor && !getEudiHash()) {
-      setSelfRemoveError(t('settings.accountLockedNoHash'));
+      // Dieselbe Lage wie in den Sperr-Bildschirmen — aber ein ANDERER Ausweg,
+      // deshalb seit 1195 ein eigener Text (`settings.accountLockedNoHash` hängt
+      // jetzt am Sackgassen-Fall der Sperren). Hier steht der Mensch IN der
+      // geöffneten App: er kann sich unter Sicherheit ein Entsperr-Geheimnis
+      // anlegen und ist damit durch. Ihn stattdessen auf „App-Daten im
+      // Betriebssystem löschen" zu schicken, wäre der weit drastischere Weg an
+      // dem vorbei, der direkt nebenan liegt.
+      setSelfRemoveError(t('settings.deviceSelfRemoveNoValue'));
       return;
     }
     if (!verifyUnlockInput(selfRemoveHash)) {

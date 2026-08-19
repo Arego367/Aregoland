@@ -404,6 +404,34 @@ test.describe('Sperr-Bildschirm — lokal aufsperren', () => {
     await expect(page.locator(`${HOST} [role="alert"]`)).toHaveText(de.settings.accountLockedNoHash);
     expect(await wasUnlocked(page)).toBe(false);
   });
+
+  test('die Sackgasse nennt den einen Weg, der noch offen steht', async ({ page }) => {
+    // P14 (1195): Ein „geht nicht" ohne Ausweg ist keine Antwort. Von einem
+    // Sperrbildschirm aus bleibt genau ein Weg, und der gehört dem Menschen
+    // ohnehin — die App-Daten im Betriebssystem löschen und neu einrichten. Ein
+    // KNOPF dafür kommt bewusst nicht in die Sperre (Aras 1131s: „Das können wir
+    // nicht verhindern und sollten auch nicht"); der Satz ist eine Auskunft.
+    // Der obere Test hängt nur am Schlüssel und ließe eine Rückkehr zum bloßen
+    // „hier passt nichts" durchgehen — deshalb prüft dieser den Inhalt.
+    const message = de.settings.accountLockedNoHash;
+    expect(message).toContain('löschen');
+    expect(message).toContain('neu einrichten');
+    // Und er verspricht dabei nichts, was er nicht hält (S7): weg ist nur, was
+    // auf diesem Gerät liegt.
+    expect(message).toContain('bleiben');
+
+    // Derselbe Zustand steht in der geöffneten App (Geräte-Seite, Zwischen-
+    // speicher leeren) vor einem ANDEREN Ausweg — dort kann der Mensch sich ein
+    // Entsperr-Geheimnis anlegen und ist durch. Darum zwei Texte; wer sie wieder
+    // zusammenlegt, schickt einen von beiden auf den falschen Weg.
+    expect(de.settings.deviceSelfRemoveNoValue).not.toBe(message);
+    expect(de.settings.deviceSelfRemoveNoValue).not.toContain('neu einrichten');
+
+    // Und die Sperre gibt dabei weiterhin nichts frei.
+    await mount(page, { language: 'de', pin: true, anchor: false });
+    await submitRecovery(page, ANCHOR, 'de');
+    expect(await wasUnlocked(page)).toBe(false);
+  });
 });
 
 interface Control {

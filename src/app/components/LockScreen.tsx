@@ -172,7 +172,11 @@ export default function LockScreen({ onUnlock }: Props) {
     }
     // `no_value` ist kein Tippfehler, sondern eine Sackgasse: hier liegt gar kein
     // Wert, der aufsperrt. „Stimmt nicht, versuch's nochmal" wäre da eine
-    // Endlosschleife statt einer Auskunft.
+    // Endlosschleife statt einer Auskunft. Seit 1195 nennt der Text auch den
+    // einen Weg, der von hier aus noch offen steht (App-Daten im Betriebssystem
+    // löschen, neu einrichten) — ein „geht nicht" ohne Grund und ohne Ausweg ist
+    // keine Antwort (P14). Ein Knopf dafür kommt NICHT in die Sperre: den Weg
+    // hat der Mensch ohnehin, und die Sperre gibt weiterhin nichts frei.
     setRecoveryError(
       result === "no_value"
         ? t("settings.accountLockedNoHash")

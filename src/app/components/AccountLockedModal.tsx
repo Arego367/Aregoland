@@ -243,6 +243,13 @@ export default function AccountLockedModal({
   const tryUnlock = () => {
     if (isSuspension) { void tryUnlockSuspension(); return; }
     if (legacyOnly && !getEudiHash()) {
+      // Die Sackgasse: hier liegt gar kein Wert, gegen den dieses Feld je
+      // aufginge. Der Text sagt seit 1195 auch, was der Mensch dann noch tun
+      // kann — App-Daten im Betriebssystem löschen und neu einrichten. Das ist
+      // eine AUSKUNFT, kein Angebot: einen eigenen Lösch-Knopf bekommt die
+      // Sperre bewusst nicht (Aras 1131s — wer sein Gerät in der Hand hält,
+      // räumt die App ohnehin über sein System auf; ein zweiter Weg zum selben
+      // Ziel wäre Verdopplung, und er müsste hier durch den Riegel).
       setError(t('settings.accountLockedNoHash'));
       return;
     }
