@@ -145,15 +145,25 @@ async function importAesKey(folderKey: FolderKey, usages: KeyUsage[]): Promise<C
  * Verschlüsselt einen Klartext-Buffer mit dem Ordner-Schlüssel (Blob-Layout
  * `SFv1`). Analog `encryptSpaceFileForUpload`, aber Schlüssel = Ordner-Schlüssel
  * statt MLS-Exporter.
+ *
+ * `aad` (1215a) sind MITGEDECKTE Zusatz-Bytes: sie wandern NICHT in den Blob,
+ * müssen beim Aufmachen aber Byte für Byte wieder anliegen — sonst schlägt die
+ * Entschlüsselung fehl. So lässt sich ein Stück an seinen Platz binden (Eintrag,
+ * laufende Nummer, Anzahl), und ein vertauschtes oder aus einem anderen Eintrag
+ * untergeschobenes Stück fällt dort auf, wo es ankommt. Ohne Angabe bleibt alles
+ * wie zuvor — dieselben Bytes, dieselbe Lesbarkeit für den Bestand (**S15**).
  */
 export async function encryptFileWithFolderKey(
   folderKey: FolderKey,
   plaintext: ArrayBuffer,
+  aad?: Uint8Array,
 ): Promise<Blob> {
   if (!crypto?.subtle) throw new Error('space_cloud_folder_key_subtle_unavailable');
   const key = await importAesKey(folderKey, ['encrypt']);
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const ctBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, plaintext);
+  const params: AesGcmParams = { name: 'AES-GCM', iv: iv as BufferSource };
+  if (aad) params.additionalData = aad as BufferSource;
+  const ctBuf = await crypto.subtle.encrypt(params, key, plaintext);
   const ct = new Uint8Array(ctBuf);
   const out = new Uint8Array(HEADER_LEN + ct.length);
   let off = 0;
@@ -163,21 +173,41 @@ export async function encryptFileWithFolderKey(
   return new Blob([out], { type: 'application/octet-stream' });
 }
 
-/** Entschlüsselt einen `SFv1`-Blob mit dem (gecachten) Ordner-Schlüssel. */
+/**
+ * Entschlüsselt einen `SFv1`-Blob mit dem (gecachten) Ordner-Schlüssel. `aad`
+ * muss dasselbe sein wie beim Verschlüsseln (siehe oben), sonst gibt es nichts.
+ */
 export async function decryptFileWithFolderKey(
   folderKey: FolderKey,
   blob: Blob,
+  aad?: Uint8Array,
 ): Promise<ArrayBuffer> {
   if (!crypto?.subtle) throw new Error('space_cloud_folder_key_subtle_unavailable');
   const buf = new Uint8Array(await blob.arrayBuffer());
+  return decryptFolderKeyBytes(folderKey, buf, aad);
+}
+
+/**
+ * Derselbe Weg, aber ab Bytes statt ab Blob — für den, der das Stück ohnehin
+ * schon im Speicher hält (Regal-Stücke, 1215a). Spart die zweite Kopie, die
+ * `blob.arrayBuffer()` anlegt.
+ */
+export async function decryptFolderKeyBytes(
+  folderKey: FolderKey,
+  buf: Uint8Array,
+  aad?: Uint8Array,
+): Promise<ArrayBuffer> {
+  if (!crypto?.subtle) throw new Error('space_cloud_folder_key_subtle_unavailable');
   if (buf.length < HEADER_LEN + GCM_TAG_BYTES) throw new Error('space_cloud_folder_key_blob_too_small');
   for (let i = 0; i < FMAGIC.length; i++) {
     if (buf[i] !== FMAGIC[i]) throw new Error('space_cloud_folder_key_bad_magic');
   }
-  const iv = buf.slice(FMAGIC.length, FMAGIC.length + IV_BYTES);
-  const ct = buf.slice(HEADER_LEN);
+  const iv = buf.subarray(FMAGIC.length, FMAGIC.length + IV_BYTES);
+  const ct = buf.subarray(HEADER_LEN);
   const key = await importAesKey(folderKey, ['decrypt']);
-  return crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
+  const params: AesGcmParams = { name: 'AES-GCM', iv: iv as BufferSource };
+  if (aad) params.additionalData = aad as BufferSource;
+  return crypto.subtle.decrypt(params, key, ct as BufferSource);
 }
 
 /** True, wenn der Blob das `SFv1`-Magic trägt (Ordner-Schlüssel-Pfad). */

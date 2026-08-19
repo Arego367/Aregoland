@@ -4068,6 +4068,8 @@
     "edit": "Bearbeiten",
     "remove": "Entfernen",
     "saving": "Wird gespeichert …",
+    "savingPercent": "Wird gespeichert … {{percent}} %",
+    "progressBusy": "Große Datei: {{percent}} % übertragen.",
     "fieldTitle": "Titel",
     "fieldTitlePlaceholder": "Wofür ist die Datei?",
     "fieldDesc": "Beschreibung",

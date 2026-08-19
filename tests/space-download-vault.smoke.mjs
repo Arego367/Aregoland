@@ -15,6 +15,12 @@
 //   • Was die App nicht selbst anzeigen kann, wird nicht an eine fremde App
 //     weitergereicht — der Weg aus dem Schutz heraus ist zu (`viewerShapeFor`).
 //   • Ein entferntes Angebot lässt keinen Geheimtext zurück (**R6**).
+//   • IN STÜCKEN (1215a): Ein großer Eintrag liegt als Reihe von Stücken hier.
+//     Dieselben Zusagen gelten Stück für Stück — und zusätzlich: was angefangen,
+//     aber nicht fertig ist, gilt als NICHT vorhanden, und ein Räumen lässt kein
+//     einziges Stück zurück. Was VOR dem Umbau am Stück abgelegt wurde, wird
+//     weiter gelesen (**S15**) — das prüfen die Abschnitte 1–11, die
+//     unverändert die alte Form fahren.
 //
 // Geprüft wird der ECHTE Modul-Code (`space-download-vault.ts`,
 // `space-download-open.ts`, `space-downloads.ts`,
@@ -95,7 +101,19 @@ function makeIndexedDB() {
   const objectStore = {
     put: (v) => { rows.set(v.key, v); return {}; },
     get: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.get(k); r.onsuccess?.(); }); return r; },
-    delete: (k) => { rows.delete(k); return {}; },
+    // Löschen per Schlüssel ODER per Bereich — die Ablage nimmt einen Eintrag
+    // samt seiner Stück-Zeilen in EINEM Griff weg (1215a). Zeichenketten
+    // vergleicht IndexedDB Code-Einheit für Code-Einheit, genau wie JS.
+    delete: (k) => {
+      if (k && typeof k === "object" && "lower" in k) {
+        for (const key of [...rows.keys()]) {
+          if (key >= k.lower && key <= k.upper) rows.delete(key);
+        }
+      } else {
+        rows.delete(k);
+      }
+      return {};
+    },
     indexNames: { contains: () => false },
     createIndex: () => {},
     index: (name) => ({
@@ -130,7 +148,10 @@ function makeIndexedDB() {
   };
 }
 globalThis.indexedDB = makeIndexedDB();
-globalThis.IDBKeyRange = { only: (v) => ({ only: v }) };
+globalThis.IDBKeyRange = {
+  only: (v) => ({ only: v }),
+  bound: (lower, upper) => ({ lower, upper }),
+};
 
 // Der echte Schreibweg sendet auch — libsignal gibt es in Node nicht, das Modul
 // steigt sauber aus und schreibt eine Warnung samt Stacktrace. Erwartet, aber
@@ -154,7 +175,9 @@ const { internalSaveSpaceRecord } = await import("../src/app/lib/space-cloud-ind
 const {
   putVaultEntry, getVaultCipher, hasVaultEntry, listVaultEntries,
   dropVaultEntry, clearOwnVault, dropVaultEntriesForSpace, vaultKey,
+  beginVaultChunks, putVaultChunk, finishVaultChunks, getVaultChunk, vaultChunkKey,
 } = await import("../src/app/lib/space-download-vault.ts");
+const { buildChunkFrame } = await import("../src/app/lib/space-download-chunks.ts");
 const {
   openBoundDownload, releaseAllOpenBoundContent, viewerShapeFor,
   AppLockedError, NoEntitlementError, BoundContentUnreachableError,
@@ -229,12 +252,12 @@ function resetSpace() {
 }
 
 /** Eine echte, vom Gründer unterschriebene Berechtigung auf `accountJwk`. */
-async function mintEntitlementFor(target) {
+async function mintEntitlementFor(target, entryId = ENTRY) {
   await signAs(founder);
   const accountId = await accountIdFromAccountKey(target.acctPub);
   const wrapped = await wrapFolderKeyForRecipient(entryKey, accountId, target.acctPub);
   const ent = await createSpaceDownloadEntitlement({
-    spaceId: SPACE, entryId: ENTRY, accountId,
+    spaceId: SPACE, entryId, accountId,
     accountPublicKeyJwk: target.acctPub,
     keyId: entryKey.keyId, wrappedKey: wrapped,
     expiresAt: null, founderId: founder.deviceId, delegation: null,
@@ -245,6 +268,8 @@ async function mintEntitlementFor(target) {
 }
 
 const readerEntitlement = await mintEntitlementFor(reader);
+/** Weitere Berechtigungen, die ein Abschnitt zusätzlich braucht (1215a). */
+const zusatzBerechtigungen = [];
 
 /** Ausgangszustand: Haus + Datensatz da, Ablage leer, App offen, `who` am Gerät. */
 async function reset(who, { withEntitlement = false } = {}) {
@@ -256,7 +281,8 @@ async function reset(who, { withEntitlement = false } = {}) {
   await signAs(who);
   internalSaveSpaceRecord("download", boundEntry());
   if (withEntitlement) {
-    store.set("aregoland_space_download_entitlements", JSON.stringify([readerEntitlement]));
+    store.set("aregoland_space_download_entitlements",
+      JSON.stringify([readerEntitlement, ...zusatzBerechtigungen]));
   }
 }
 
@@ -450,6 +476,160 @@ await reset(reader);
   ok((await listVaultEntries(SPACE)).length === 1, "Vom-Gerät-nehmen räumt genau einen");
   ok((await clearOwnVault()) === 1, "und der Profil-Griff den Rest");
   ok((await listVaultEntries()).length === 0, "danach liegt nichts mehr da");
+}
+
+// ── 12) In Stücken: ablegen, öffnen, räumen (1215a) ────────────────────────
+// Eine Datei, die am Stück nicht mehr ginge. Hier klein nachgestellt: 3 volle
+// Stücke plus Rest. Geprüft wird dasselbe wie oben, nur Stück für Stück.
+{
+  console.log("\n── In Stücken (1215a) ──");
+  const STUECK = 1000;
+  const GROSS = new Uint8Array(3 * STUECK + 77);
+  for (let i = 0; i < GROSS.length; i++) GROSS[i] = (i * 53 + 19) & 0xff;
+  const GROSS_HASH = await sha256Hex(GROSS);
+  const ANZAHL = Math.ceil(GROSS.length / STUECK);
+  const ENTRY_G = "dl-bound-gross";
+
+  const rahmen = [];
+  for (let i = 0; i < ANZAHL; i++) {
+    rahmen.push(await buildChunkFrame({
+      index: i, count: ANZAHL,
+      plain: GROSS.subarray(i * STUECK, Math.min((i + 1) * STUECK, GROSS.length)),
+      entryKey,
+    }));
+  }
+  const grossEntry = (over = {}) => boundEntry({
+    id: ENTRY_G, sizeBytes: GROSS.length, contentHash: GROSS_HASH,
+    storageKey: `space-downloads/${SPACE}/${ENTRY_G}`, chunkBytes: STUECK, ...over,
+  });
+
+  /** Alle Stücke ablegen — wie der Lese-Weg es beim Holen tut. */
+  async function ablegen({ bisStueck = ANZAHL, fertig = true } = {}) {
+    await beginVaultChunks({
+      spaceId: SPACE, entryId: ENTRY_G, chunkBytes: STUECK, chunkCount: ANZAHL,
+      cipherBytes: GROSS.length, keyId: entryKey.keyId, contentHash: GROSS_HASH,
+      fileName: "gross.bin", mimeType: "application/octet-stream", sizeBytes: GROSS.length,
+    });
+    for (let i = 0; i < bisStueck; i++) await putVaultChunk(SPACE, ENTRY_G, i, rahmen[i]);
+    if (fertig) await finishVaultChunks(SPACE, ENTRY_G);
+  }
+
+  // Die Berechtigung hängt am EINTRAG — für den großen braucht es eine eigene.
+  zusatzBerechtigungen.push(await mintEntitlementFor(reader, ENTRY_G));
+
+  // (a) Angefangen, nicht fertig → gilt als nicht vorhanden.
+  await reset(reader, { withEntitlement: true });
+  internalSaveSpaceRecord("download", grossEntry());
+  await ablegen({ bisStueck: 2, fertig: false });
+  ok(!(await hasVaultEntry(SPACE, ENTRY_G)),
+    "ein angefangener Eintrag gilt als NICHT abgelegt — kein Abzeichen für eine halbe Datei");
+  ok((await listVaultEntries(SPACE)).every((e) => e.entryId !== ENTRY_G),
+    "und er steht auch nicht in der Liste");
+
+  // (b) Fertig abgelegt → er öffnet von hier, Stück für Stück.
+  await ablegen();
+  ok(await hasVaultEntry(SPACE, ENTRY_G), "fertig abgelegt liegt er da");
+  {
+    const liste = await listVaultEntries(SPACE);
+    ok(liste.length === 1 && liste[0].entryId === ENTRY_G,
+      "die Liste zählt den Eintrag EINMAL, nicht je Stück");
+    const geoeffnet = await openBoundDownload(grossEntry());
+    const gezeigt = new Uint8Array(await liveObjectUrls.get(geoeffnet.url).arrayBuffer());
+    ok(Buffer.from(gezeigt).equals(Buffer.from(GROSS)),
+      "aus den Stücken kommt Byte für Byte dieselbe Datei heraus");
+    ok(geoeffnet.fromDevice === true, "und zwar von hier, ohne den Haus-Speicher zu fragen");
+    geoeffnet.release();
+  }
+
+  // (c) Der Klartext steht in keiner einzigen Zeile.
+  {
+    const heu = [];
+    for (const row of rows.values()) {
+      if (row.blob) heu.push(Buffer.from(await row.blob.arrayBuffer()).toString("latin1"));
+    }
+    const nadel = Buffer.from(GROSS.subarray(0, 200)).toString("latin1");
+    ok(!heu.join("").includes(nadel), "kein Stück im Gerätespeicher trägt den Klartext");
+    ok(rows.has(vaultChunkKey(SPACE, ENTRY_G, 0)) && rows.has(vaultChunkKey(SPACE, ENTRY_G, ANZAHL - 1)),
+      "jedes Stück hat seine eigene Zeile — kein Paket, das ab 2 GB unlesbar wäre");
+    ok((await getVaultCipher(SPACE, ENTRY_G)) === null,
+      "am Stück gibt es ihn nicht heraus — wer so fragt, bekommt nichts Halbes");
+  }
+
+  // (d) Ein fehlendes Stück: ehrliche Meldung statt halber Anzeige.
+  {
+    rows.delete(vaultChunkKey(SPACE, ENTRY_G, 1));
+    let err = null;
+    try { await openBoundDownload(grossEntry()); } catch (e) { err = e; }
+    ok(err instanceof BoundContentUnreachableError,
+      "fehlt ein Stück und ist keine Brücke da, sagt es das — statt die halbe Datei zu zeigen");
+    ok(liveObjectUrls.size === 0, "und es entsteht keine Adresse darauf");
+    ok(!(await hasVaultEntry(SPACE, ENTRY_G)),
+      "die kaputte Ablage bleibt nicht als Abzeichen „Auf diesem Gerät“ stehen");
+  }
+
+  // (d2) Alle Stücke heil, ergeben zusammen aber eine ANDERE Datei: das fängt
+  //      nur noch der Hash über das Ganze — die Prüfsumme je Stück stimmt ja.
+  {
+    const ANDERS = new Uint8Array(GROSS.length);
+    for (let i = 0; i < ANDERS.length; i++) ANDERS[i] = (i * 91 + 5) & 0xff;
+    await beginVaultChunks({
+      spaceId: SPACE, entryId: ENTRY_G, chunkBytes: STUECK, chunkCount: ANZAHL,
+      cipherBytes: GROSS.length, keyId: entryKey.keyId, contentHash: GROSS_HASH,
+      fileName: "gross.bin", mimeType: "application/octet-stream", sizeBytes: GROSS.length,
+    });
+    for (let i = 0; i < ANZAHL; i++) {
+      await putVaultChunk(SPACE, ENTRY_G, i, await buildChunkFrame({
+        index: i, count: ANZAHL,
+        plain: ANDERS.subarray(i * STUECK, Math.min((i + 1) * STUECK, ANDERS.length)),
+        entryKey,
+      }));
+    }
+    await finishVaultChunks(SPACE, ENTRY_G);
+    let err = null;
+    try { await openBoundDownload(grossEntry()); } catch (e) { err = e; }
+    ok(err !== null, "untergeschobene Stücke gehen nicht durch — der Hash über das Ganze fängt sie");
+    ok(liveObjectUrls.size === 0, "und es entsteht keine Adresse darauf");
+    ok(!(await hasVaultEntry(SPACE, ENTRY_G)), "und sie bleiben auch nicht liegen");
+  }
+
+  // (e) Räumen lässt kein Stück zurück (**R6**).
+  {
+    await ablegen();
+    const stueckZeilen = (praefix) =>
+      [...rows.keys()].filter((k) => typeof k === "string" && k.startsWith(praefix));
+    ok(stueckZeilen(`${vaultKey(SPACE, ENTRY_G)}#`).length === ANZAHL,
+      "vorher liegen alle Stücke da");
+    await dropVaultEntry(SPACE, ENTRY_G);
+    ok(stueckZeilen(vaultKey(SPACE, ENTRY_G)).length === 0,
+      "Vom-Gerät-nehmen räumt Kopf UND jedes Stück");
+  }
+
+  // (f) Ein Eintrag, dessen Stücke zu einer ANDEREN Fassung gehören, zählt nicht.
+  {
+    await ablegen();
+    let err = null;
+    try { await openBoundDownload(grossEntry({ contentHash: "0".repeat(64) })); } catch (e) { err = e; }
+    ok(err instanceof BoundContentUnreachableError,
+      "hat das Haus die Datei ersetzt, gelten die alten Stücke nicht als Treffer");
+    await dropVaultEntry(SPACE, ENTRY_G);
+  }
+
+  // (g) Der Bestand bleibt lesbar (**S15**): derselbe Eintrag, am Stück abgelegt,
+  //     ohne `chunkBytes` — genau wie vor dem Umbau.
+  {
+    await reset(reader, { withEntitlement: true });
+    await putVaultEntry({
+      spaceId: SPACE, entryId: ENTRY, cipher: CIPHER, keyId: entryKey.keyId,
+      contentHash: HASH, fileName: "spiel.bin", mimeType: "application/octet-stream",
+      sizeBytes: KLARTEXT.byteLength,
+    });
+    const alt = await openBoundDownload(boundEntry());
+    const gezeigt = new Uint8Array(await liveObjectUrls.get(alt.url).arrayBuffer());
+    ok(Buffer.from(gezeigt).equals(Buffer.from(KLARTEXT)),
+      "was VOR dem Umbau am Stück abgelegt wurde, geht danach weiter auf (**S15**)");
+    alt.release();
+    await clearOwnVault();
+  }
 }
 
 // ── 1197t: Das Haus-weise Räumen (nach einem Rauswurf) ──────────────────────

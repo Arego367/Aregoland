@@ -20,6 +20,19 @@
  *  4. **Aufmachen** im Arbeitsspeicher, mit Gegenrechnung des SHA-256.
  *  5. **Objekt-Adresse** heraus, in einem Register vermerkt.
  *
+ * IN STÜCKEN (1215a): Ein großer Eintrag liegt weder im Haus noch auf dem Gerät
+ * am Stück. Dann läuft Schritt 3 und 4 Stück für Stück — holen, aufmachen,
+ * prüfen, weg damit — und der Hash über das Ganze läuft dabei mit. Im
+ * Arbeitsspeicher liegt nie mehr als ein Stück; der Klartext sammelt sich als
+ * Blob, den der Browser selbst verwaltet.
+ *
+ * EINE REIHENFOLGE ÄNDERT SICH DABEI: am Stück wird erst geprüft und dann
+ * abgelegt („was nicht aufgeht, soll gar nicht erst liegen bleiben"). In Stücken
+ * geht das nicht — dafür müsste alles gleichzeitig da sein, also genau das, was
+ * hier fallen soll. Stattdessen wird Stück für Stück abgelegt, und stimmt am
+ * Ende der Hash nicht, wird das Abgelegte wieder weggeräumt. Bis dahin gilt es
+ * als „angefangen" und damit als nicht vorhanden.
+ *
  * UND WIEDER ZU: jede ausgegebene Adresse wird zurückgenommen, wenn der Aufrufer
  * loslässt (`release()`) — und ohne sein Zutun, sobald die App zugeht
  * (`APP_LOCK_STATE_EVENT`). Sonst hinge der Klartext weiter im Speicher und
@@ -35,10 +48,19 @@ import { APP_LOCK_STATE_EVENT, isAppLockedNow } from '@/app/auth/app-lock';
 import { loadMyDownloadKey } from '@/app/lib/space-download-entitlements';
 import {
   fetchSpaceDownloadCipher,
+  fetchSpaceDownloadChunk,
+  readSpaceDownloadChunk,
   decryptSpaceDownloadBytes,
+  downloadChunkPlan,
   type SpaceIndexDownloadRecord,
 } from '@/app/lib/space-downloads';
-import { getVaultCipher, putVaultEntry } from '@/app/lib/space-download-vault';
+import {
+  getVaultCipher, getVaultEntryInfo, getVaultChunk,
+  putVaultEntry, beginVaultChunks, putVaultChunk, finishVaultChunks, dropVaultEntry,
+} from '@/app/lib/space-download-vault';
+import { Sha256Stream } from '@/app/lib/sha256-stream';
+import { storedSizeFor } from '@/app/lib/space-download-chunks';
+import type { FolderKey } from '@/app/lib/space-cloud-folder-key';
 
 /**
  * Wie ein gebundener Inhalt in der App gezeigt werden kann.
@@ -152,6 +174,34 @@ export async function openBoundDownload(
   const entryKey = await loadMyDownloadKey(entry.spaceId, entry.id);
   if (!entryKey) throw new NoEntitlementError();
 
+  const plan = downloadChunkPlan(entry);
+  const { blob, fromDevice } = plan
+    ? await gatherChunked(entry, entryKey, plan)
+    : await gatherWhole(entry, entryKey);
+
+  const url = URL.createObjectURL(blob);
+  liveUrls.add(url);
+  // Zwischen der Prüfung oben und hier liegt ein Download: bei einer großen
+  // Datei kann die Auto-Sperre genau dazwischen zugegangen sein. Das Fallenlassen
+  // hätte diese Adresse dann noch nicht gekannt — sie stünde hinter dem
+  // Sperr-Schirm offen. Darum eintragen, dann noch einmal nachsehen.
+  if (isAppLockedNow()) { revoke(url); throw new AppLockedError(); }
+
+  return {
+    url,
+    mimeType: entry.mimeType || 'application/octet-stream',
+    fileName: entry.fileName,
+    sizeBytes: blob.size,
+    fromDevice,
+    release: () => revoke(url),
+  };
+}
+
+/** Der Eintrag liegt am Stück — ein Objekt, ein Blob. Wie vor 1215. */
+async function gatherWhole(
+  entry: SpaceIndexDownloadRecord,
+  entryKey: FolderKey,
+): Promise<{ blob: Blob; fromDevice: boolean }> {
   // Die Ablage zählt nur, wenn sie zur AKTUELLEN Fassung passt — hat das Haus
   // die Datei ersetzt, steht dort Geheimtext einer alten Generation.
   let fromDevice = true;
@@ -186,22 +236,111 @@ export async function openBoundDownload(
     }).catch(() => {});
   }
 
-  const url = URL.createObjectURL(
-    new Blob([plain], { type: entry.mimeType || 'application/octet-stream' }),
-  );
-  liveUrls.add(url);
-  // Zwischen der Prüfung oben und hier liegt ein Download: bei einer großen
-  // Datei kann die Auto-Sperre genau dazwischen zugegangen sein. Das Fallenlassen
-  // hätte diese Adresse dann noch nicht gekannt — sie stünde hinter dem
-  // Sperr-Schirm offen. Darum eintragen, dann noch einmal nachsehen.
-  if (isAppLockedNow()) { revoke(url); throw new AppLockedError(); }
+  return {
+    blob: new Blob([plain], { type: entry.mimeType || 'application/octet-stream' }),
+    fromDevice,
+  };
+}
+
+/**
+ * Der Eintrag liegt in Stücken. Entweder ganz von hier (dann liegt jedes Stück
+ * abgelegt) oder ganz aus dem Haus (dann wird beim Holen abgelegt) — ein
+ * Halb-und-halb gibt es nicht: die Kopf-Zeile der Ablage gilt erst, wenn alle
+ * Stücke da sind.
+ *
+ * Stimmt an der Ablage doch etwas nicht (ein Stück fehlt, oder die Stücke
+ * ergeben zusammen nicht die versprochene Datei), wird sie weggeräumt und EINMAL
+ * aus dem Haus geholt. Sonst stünde für immer „Auf diesem Gerät" an einem
+ * Eintrag, der sich nie wieder öffnen lässt.
+ */
+async function gatherChunked(
+  entry: SpaceIndexDownloadRecord,
+  entryKey: FolderKey,
+  plan: { chunkBytes: number; chunkCount: number },
+  forceHouse = false,
+): Promise<{ blob: Blob; fromDevice: boolean }> {
+  const info = forceHouse ? null : await getVaultEntryInfo(entry.spaceId, entry.id, {
+    keyId: entry.entryKeyId,
+    contentHash: entry.contentHash,
+  }).catch(() => null);
+  const fromDevice = !!info
+    && info.chunkCount === plan.chunkCount
+    && info.chunkBytes === plan.chunkBytes;
+
+  /** Die Ablage taugt nicht — wegräumen und einmal aus dem Haus holen. */
+  const retryFromHouse = async (): Promise<{ blob: Blob; fromDevice: boolean }> => {
+    await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
+    return gatherChunked(entry, entryKey, plan, true);
+  };
+
+  // Von hier gelesen wird nichts abgelegt; frisch geholt schon — dann aber als
+  // „angefangen", bis das letzte Stück da ist und der Hash stimmt.
+  let storing = false;
+  if (!fromDevice) {
+    storing = await beginVaultChunks({
+      spaceId: entry.spaceId,
+      entryId: entry.id,
+      chunkBytes: plan.chunkBytes,
+      chunkCount: plan.chunkCount,
+      cipherBytes: storedSizeFor(entry.sizeBytes, plan.chunkBytes),
+      keyId: entry.entryKeyId ?? '',
+      contentHash: entry.contentHash,
+      fileName: entry.fileName,
+      mimeType: entry.mimeType,
+      sizeBytes: entry.sizeBytes,
+    }).then(() => true).catch(() => false);
+  }
+
+  const parts: Blob[] = [];
+  const hash = new Sha256Stream();
+  try {
+    for (let i = 0; i < plan.chunkCount; i++) {
+      let frame = fromDevice ? await getVaultChunk(entry.spaceId, entry.id, i) : null;
+      if (!frame) {
+        if (fromDevice) return await retryFromHouse();
+        frame = await fetchSpaceDownloadChunk(entry, i);
+        if (!frame) throw new BoundContentUnreachableError();
+        if (storing) {
+          // Kein Platz oder ein zickiger Speicher hält das Ansehen NICHT auf —
+          // das Stück ist ja schon hier. Es bleibt dann nur nichts liegen.
+          const ok = await putVaultChunk(entry.spaceId, entry.id, i, frame)
+            .then(() => true).catch(() => false);
+          if (!ok) storing = false;
+        }
+      }
+      const plain = await readSpaceDownloadChunk({
+        entry, frame, index: i, count: plan.chunkCount, entryKey,
+      });
+      hash.update(plain);
+      // Sofort in einen Blob: der Browser hält ihn selbst, statt dass sich der
+      // Klartext Stück für Stück im Arbeitsspeicher stapelt.
+      parts.push(new Blob([plain as BlobPart]));
+    }
+  } catch (err) {
+    // Was schon abgelegt wurde, geht wieder weg: eine halbe oder falsche Datei
+    // soll nicht als „Auf diesem Gerät" stehen bleiben.
+    await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
+    // Lag das kaputte Stück HIER, kann die Ablage schuld sein — dann einmal
+    // frisch aus dem Haus holen, statt den Eintrag für immer unlesbar zu lassen.
+    if (fromDevice) return await gatherChunked(entry, entryKey, plan, true);
+    throw err;
+  }
+
+  // Der Anker bleibt der Hash über das GANZE. Die Prüfsumme je Stück sagt nur,
+  // dass jedes Stück heil ist — nicht, dass sie zusammen die versprochene Datei
+  // ergeben.
+  if (hash.digestHex() !== entry.contentHash) {
+    await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
+    // Lagen die Stücke hier, kann die Ablage schuld sein — einmal frisch holen.
+    if (fromDevice) return await retryFromHouse();
+    throw new Error('space_download_hash_mismatch');
+  }
+
+  if (storing) await finishVaultChunks(entry.spaceId, entry.id).catch(() => {});
+  else if (!fromDevice) await dropVaultEntry(entry.spaceId, entry.id).catch(() => {});
 
   return {
-    url,
-    mimeType: entry.mimeType || 'application/octet-stream',
-    fileName: entry.fileName,
-    sizeBytes: plain.byteLength,
+    blob: new Blob(parts, { type: entry.mimeType || 'application/octet-stream' }),
     fromDevice,
-    release: () => revoke(url),
   };
 }

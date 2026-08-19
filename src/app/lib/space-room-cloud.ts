@@ -425,6 +425,12 @@ function downloadRecordIsWellFormed(rec: SpaceIndexDownloadRecord): boolean {
   if (typeof rec.contentHash !== 'string' || !/^[0-9a-f]{64}$/.test(rec.contentHash)) return false;
   if (typeof rec.sizeBytes !== 'number' || !Number.isFinite(rec.sizeBytes) || rec.sizeBytes < 0) return false;
   if (typeof rec.publicListed !== 'boolean') return false;
+  // 1215a — gestückelte Ablage: entweder gar nicht angegeben (am Stück, wie der
+  // ganze Bestand) oder eine echte Stückgröße. Eine kaputte Zahl hier hieße, der
+  // Leser rechnet die Stücke falsch aus und findet nichts.
+  if (rec.chunkBytes !== undefined) {
+    if (typeof rec.chunkBytes !== 'number' || !Number.isInteger(rec.chunkBytes) || rec.chunkBytes <= 0) return false;
+  }
   // Achse 2 ↔ Schlüssel: gebunden heißt verschlüsselt, offen heißt Klartext.
   if (rec.access === 'bound' && (typeof rec.entryKeyId !== 'string' || !rec.entryKeyId)) return false;
   if (rec.access === 'open' && rec.entryKeyId !== null) return false;

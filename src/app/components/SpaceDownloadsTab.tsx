@@ -50,7 +50,7 @@ import {
   visibleSpaceDownloads, getSpaceDownload,
   mayPublishDownload, mayRemoveDownload, mayListPublicly, maySealDownloads,
   spaceCanHostDownloads, NoSpaceStorageError,
-  putSpaceDownloadBytes, fetchSpaceDownloadBytes,
+  putSpaceDownloadFile, fetchSpaceDownloadContent,
   buildSpaceDownload, saveSpaceDownload, removeSpaceDownload,
   setSpaceDownloadPublic, sealSpaceDownload, newSpaceDownloadId,
   downloadSealIsValid,
@@ -107,11 +107,9 @@ function formatBytes(n: number): string {
  * `openBoundDownload` + `BoundDownloadViewer` — das ist der ganze Unterschied
  * zwischen den beiden Sorten, und er soll laut brechen statt still.
  */
-function saveToDisk(entry: SpaceIndexDownloadRecord, bytes: ArrayBuffer): void {
+function saveToDisk(entry: SpaceIndexDownloadRecord, content: Blob): void {
   if (entry.access !== 'open') throw new Error('space_download_bound_never_to_disk');
-  const url = URL.createObjectURL(
-    new Blob([bytes], { type: entry.mimeType || 'application/octet-stream' }),
-  );
+  const url = URL.createObjectURL(content);
   const a = document.createElement('a');
   a.href = url;
   a.download = entry.fileName || 'download';
@@ -140,6 +138,11 @@ export default function SpaceDownloadsTab({
   const [fAccess, setFAccess] = useState<SpaceDownloadAccess>('open');
   const [fFile, setFFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  /**
+   * Anteil 0..1, solange etwas Großes läuft — eine Datei in Stücken dauert, und
+   * ein Kreisel ohne Zahl sagt einem Menschen nicht, ob es noch läuft (**P14**).
+   */
+  const [progress, setProgress] = useState<number | null>(null);
 
   // Öffentlich-Schalter und Berechtigungen
   const [publicTarget, setPublicTarget] = useState<SpaceIndexDownloadRecord | null>(null);
@@ -271,19 +274,24 @@ export default function SpaceDownloadsTab({
       let contentHash = existing?.contentHash ?? '';
       let sizeBytes = existing?.sizeBytes ?? 0;
       let entryKeyId = existing?.entryKeyId ?? null;
+      let chunkBytes = existing?.chunkBytes ?? 0;
       let fileName = existing?.fileName ?? '';
       let mimeType = existing?.mimeType ?? 'application/octet-stream';
 
       if (fFile) {
-        const bytes = await fFile.arrayBuffer();
-        const put = await putSpaceDownloadBytes({
-          spaceId, entryId, access: fAccess, bytes,
+        // Die Datei geht als Blob weiter, nicht als Speicher-Block: gelesen wird
+        // abschnittsweise, und über 2 GB gäbe es den Block gar nicht (1215a).
+        const put = await putSpaceDownloadFile({
+          spaceId, entryId, access: fAccess, file: fFile,
           mimeType: fFile.type || 'application/octet-stream',
+          previous: existing ?? null,
+          onProgress: (done, total) => setProgress(total > 0 ? done / total : null),
         });
         storageProvider = put.provider;
         storageKey = put.storageKey;
         contentHash = put.contentHash;
         sizeBytes = put.sizeBytes;
+        chunkBytes = put.chunkBytes;
         entryKeyId = fAccess === 'bound' ? (put.entryKey?.keyId ?? null) : null;
         fileName = fFile.name;
         mimeType = fFile.type || 'application/octet-stream';
@@ -300,7 +308,7 @@ export default function SpaceDownloadsTab({
         spaceId, roomId, entryId,
         title: fTitle.trim(), description: fDesc.trim(), version: fVersion.trim(),
         fileName, mimeType, sizeBytes, contentHash, storageProvider, storageKey,
-        access: fAccess, entryKeyId,
+        access: fAccess, entryKeyId, chunkBytes,
         // Ein Eintrag verliert seine Freigabe, wenn eine NEUE Datei
         // dahinterliegt: das Siegel deckt den alten Inhalt, und was unter der
         // Adresse des Hauses steht, soll niemand unbemerkt austauschen können.
@@ -322,6 +330,7 @@ export default function SpaceDownloadsTab({
       setError(explain(err));
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   }, [editId, fTitle, fDesc, fVersion, fAccess, fFile, spaceId, roomId, actorDeviceId, isFounder, resetForm, explain, t]);
 
@@ -333,13 +342,17 @@ export default function SpaceDownloadsTab({
     setBusy(entry.id);
     setError(null);
     try {
-      const bytes = await fetchSpaceDownloadBytes({ entry });
-      if (!bytes) { setError(t('spaceDownloads.errNoBridge')); return; }
-      saveToDisk(entry, bytes);
+      const content = await fetchSpaceDownloadContent({
+        entry,
+        onProgress: (done, total) => setProgress(total > 0 ? done / total : null),
+      });
+      if (!content) { setError(t('spaceDownloads.errNoBridge')); return; }
+      saveToDisk(entry, content);
     } catch (err) {
       setError(explain(err));
     } finally {
       setBusy(null);
+      setProgress(null);
     }
   }, [explain, t]);
 
@@ -439,6 +452,14 @@ export default function SpaceDownloadsTab({
         <NoticeBox tone="warning">{t('spaceDownloads.noStorage')}</NoticeBox>
       )}
       {error && <NoticeBox tone="danger">{error}</NoticeBox>}
+      {/* Große Dateien laufen in Stücken — ohne Zahl sähe es aus, als hinge es. */}
+      {progress != null && (
+        <div aria-live="polite">
+          <NoticeBox tone="info">
+            {t('spaceDownloads.progressBusy', { percent: Math.round(progress * 100) })}
+          </NoticeBox>
+        </div>
+      )}
 
       {entries.length === 0 && (
         <div className="text-center py-8 text-fg-muted">
@@ -627,7 +648,11 @@ export default function SpaceDownloadsTab({
             onClick={() => void handleSave()}
             disabled={!fTitle.trim() || (!editId && !fFile) || busy != null || !hasStorage}
           >
-            {busy != null ? t('spaceDownloads.saving') : t('common.save')}
+            {busy == null
+              ? t('common.save')
+              : progress != null
+                ? t('spaceDownloads.savingPercent', { percent: Math.round(progress * 100) })
+                : t('spaceDownloads.saving')}
           </Button>
         </div>
       </CenteredDialog>

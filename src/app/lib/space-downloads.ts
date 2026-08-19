@@ -53,6 +53,15 @@
  *
  * SIEGEL: `space-download-signature.ts`. Es hängt am Datensatz und bindet den
  * SHA-256 des Klartexts — „diese Datei kommt wirklich von diesem Haus".
+ *
+ * IN STÜCKEN (1215a): Was nicht mehr am Stück durch den Arbeitsspeicher passt,
+ * wird geschnitten — Stück für Stück gelesen, verschlüsselt und als EIGENES
+ * Objekt abgelegt (`<storageKey>.c0`, `.c1`, …). Der Datensatz merkt sich dazu
+ * nur eine Zahl (`chunkBytes`); fehlt sie, liegt der Eintrag am Stück, so wie
+ * jeder Eintrag vor 1215 (**S15**). Der Inhalt-Hash über das GANZE bleibt
+ * derselbe Wert wie zuvor — er läuft beim Schneiden mit
+ * (`sha256-stream.ts`), statt eine Voll-Kopie zu verlangen. Das Format der
+ * Stücke steht in `space-download-chunks.ts`.
  */
 
 import { loadIdentity } from "@/app/auth/identity";
@@ -77,6 +86,14 @@ import {
   decryptFileWithFolderKey,
   type FolderKey,
 } from "@/app/lib/space-cloud-folder-key";
+import {
+  chunkBytesFor,
+  chunkCountFor,
+  chunkStorageKey,
+  buildChunkFrame,
+  readChunkFrame,
+} from "@/app/lib/space-download-chunks";
+import { Sha256Stream, sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
   createSpaceDownloadSeal,
   resolveSpaceDownloadSigner,
@@ -261,24 +278,44 @@ export class NoSpaceStorageError extends Error {
 
 // ── Bytes ablegen und holen ──────────────────────────────────────────────────
 
+/** Was nach dem Ablegen im Datensatz stehen muss. */
+export interface PutSpaceDownloadResult {
+  provider: string;
+  storageKey: string;
+  contentHash: string;
+  sizeBytes: number;
+  entryKey: FolderKey | null;
+  /** 0 = am Stück abgelegt; sonst die Klartext-Bytes je Stück. */
+  chunkBytes: number;
+}
+
 /**
  * Legt die Bytes eines Eintrags im Haus-Speicher ab und liefert, was der
  * Datensatz darüber festhalten muss.
  *
+ * DIE DATEI WIRD NIE AM STÜCK GELESEN. Der Aufrufer übergibt sie als Blob (die
+ * Datei-Auswahl gibt genau das her); gelesen wird abschnittsweise. Was in EIN
+ * Stück passt, geht wie bisher als ein Objekt hinaus; alles Größere wird
+ * geschnitten und Stück für Stück abgelegt (`space-download-chunks.ts`). Im
+ * Arbeitsspeicher liegt dabei immer nur ein Stück — daran hängt, ob eine große
+ * Datei überhaupt eingestellt werden kann.
+ *
  * `open` geht im Klartext hinaus — das ist die Sorte, kein Versehen. `bound`
- * wird vorher mit dem Eintrags-Schlüssel verschlüsselt (SFv1); der Schlüssel
- * wird hier ERZEUGT und zurückgegeben, abgelegt wird er nicht: er gehört in die
- * Berechtigungen (`space-download-entitlements.ts`), die ihn pro Konto wrappen.
+ * wird vorher mit dem Eintrags-Schlüssel verschlüsselt (SFv1, je Stück einzeln);
+ * der Schlüssel wird hier ERZEUGT und zurückgegeben, abgelegt wird er nicht: er
+ * gehört in die Berechtigungen (`space-download-entitlements.ts`), die ihn pro
+ * Konto wrappen.
  *
  * Der Transport ist derselbe, den die Haus-Anhänge nutzen (Weg A/B). Sein
  * Parameter heißt dort `encrypted`, weil der Anhang-Pfad nie Klartext hat;
  * bewegt werden die Bytes so oder so unverändert.
  */
-export async function putSpaceDownloadBytes(args: {
+export async function putSpaceDownloadFile(args: {
   spaceId: string;
   entryId: string;
   access: SpaceDownloadAccess;
-  bytes: ArrayBuffer;
+  /** Die Quelle. Wird abschnittsweise gelesen, nie als Ganzes. */
+  file: Blob;
   mimeType: string;
   /**
    * Nur für den Sonderfall „nimm genau diesen Schlüssel". Ohne Angabe wird beim
@@ -289,43 +326,142 @@ export async function putSpaceDownloadBytes(args: {
    * `forgetDownloadEntry` — dann ist es eine bewusste Handlung.
    */
   entryKey?: FolderKey | null;
-}): Promise<{
-  provider: string;
-  storageKey: string;
-  contentHash: string;
-  sizeBytes: number;
-  entryKey: FolderKey | null;
-}> {
+  /**
+   * Der Datensatz, der ERSETZT wird. Nur, um seine übrig gebliebenen Stücke
+   * hinterher wegzuräumen: hatte die alte Fassung mehr Stücke als die neue,
+   * blieben sie sonst als Waisen im Speicher des Hauses liegen.
+   */
+  previous?: SpaceIndexDownloadRecord | null;
+  /** Fortschritt in Bytes — eine große Datei dauert, und das soll man sehen. */
+  onProgress?: (doneBytes: number, totalBytes: number) => void;
+}): Promise<PutSpaceDownloadResult> {
   if (!spaceCanHostDownloads(args.spaceId)) throw new NoSpaceStorageError(args.spaceId);
-  const contentHash = await sha256Hex(args.bytes);
-  const sizeBytes = args.bytes.byteLength;
+  const sizeBytes = args.file.size;
+  const contentType = args.mimeType || 'application/octet-stream';
+  const baseKey = downloadStorageKey(args.spaceId, args.entryId);
   let entryKey: FolderKey | null = null;
-  let blob: Blob;
   if (args.access === 'bound') {
     entryKey = args.entryKey ?? loadDownloadEntryKey(args.spaceId, args.entryId) ?? generateFolderKey();
-    blob = await encryptFileWithFolderKey(entryKey, args.bytes);
     // Der Schlüssel bleibt beim Aussteller — ohne ihn könnte er später keine
     // weitere Berechtigung mehr ausstellen. Hier statt beim Aufrufer, damit ihn
     // kein Weg vergessen kann.
     storeDownloadEntryKey(args.spaceId, args.entryId, entryKey);
-  } else {
-    blob = new Blob([args.bytes], { type: args.mimeType || 'application/octet-stream' });
   }
-  const storageKey = downloadStorageKey(args.spaceId, args.entryId);
-  const res = await uploadAttachmentDirect({
-    spaceId: args.spaceId,
-    storageKey,
-    encrypted: blob,
-    contentType: args.mimeType || 'application/octet-stream',
-  });
-  if (!res) throw new NoSpaceStorageError(args.spaceId);
-  return { provider: res.provider, storageKey: res.storageKey, contentHash, sizeBytes, entryKey };
+  const chunkBytes = chunkBytesFor(args.access, sizeBytes);
+
+  if (!chunkBytes) {
+    // Am Stück — genau wie vor 1215. Der Hash läuft trotzdem abschnittsweise,
+    // und beim offenen Eintrag geht die Datei unverändert weiter: kein
+    // `arrayBuffer()` auf unserer Seite.
+    const contentHash = await sha256HexOfBlob(args.file);
+    const blob = args.access === 'bound'
+      ? await encryptFileWithFolderKey(entryKey!, await args.file.arrayBuffer())
+      : args.file;
+    const res = await uploadAttachmentDirect({
+      spaceId: args.spaceId, storageKey: baseKey, encrypted: blob, contentType,
+    });
+    if (!res) throw new NoSpaceStorageError(args.spaceId);
+    args.onProgress?.(sizeBytes, sizeBytes);
+    await dropLeftoverChunks(args.previous, 0);
+    return { provider: res.provider, storageKey: res.storageKey, contentHash, sizeBytes, entryKey, chunkBytes: 0 };
+  }
+
+  const chunkCount = chunkCountFor(sizeBytes, chunkBytes);
+  const hash = new Sha256Stream();
+  let provider = '';
+  let written = 0;
+  try {
+    for (let i = 0; i < chunkCount; i++) {
+      const start = i * chunkBytes;
+      const buf = await args.file.slice(start, Math.min(start + chunkBytes, sizeBytes)).arrayBuffer();
+      const plain = new Uint8Array(buf);
+      hash.update(plain);
+      const frame = await buildChunkFrame({ index: i, count: chunkCount, plain, entryKey });
+      const res = await uploadAttachmentDirect({
+        spaceId: args.spaceId,
+        storageKey: chunkStorageKey(baseKey, i),
+        encrypted: frame,
+        contentType: 'application/octet-stream',
+      });
+      if (!res) throw new NoSpaceStorageError(args.spaceId);
+      provider = res.provider;
+      written = i + 1;
+      args.onProgress?.(Math.min(start + chunkBytes, sizeBytes), sizeBytes);
+    }
+  } catch (err) {
+    // Was schon oben liegt, wieder herunternehmen: ein abgebrochener Upload soll
+    // keine halbe Datei im Speicher des Hauses zurücklassen. Best effort — nur
+    // ein Brücken-Gerät kann direkt löschen.
+    for (let i = 0; i < written; i++) {
+      try {
+        await deleteAttachmentDirect({
+          spaceId: args.spaceId, provider, storageKey: chunkStorageKey(baseKey, i),
+        });
+      } catch { /* Waise bleibt liegen — der Datensatz entsteht ohnehin nicht. */ }
+    }
+    throw err;
+  }
+  await dropLeftoverChunks(args.previous, chunkCount);
+  return {
+    provider,
+    storageKey: baseKey,
+    contentHash: hash.digestHex(),
+    sizeBytes,
+    entryKey,
+    chunkBytes,
+  };
+}
+
+/**
+ * Wegräumen, was von der VORIGEN Fassung liegen bleibt, weil die neue es nicht
+ * mehr überschreibt. Zwei Fälle, und beide hinterlassen sonst Waisen — beim
+ * gebundenen Eintrag Geheimtext, den nie wieder jemand aufmacht (**R6**):
+ *  - die alte Fassung hatte MEHR Stücke als die neue,
+ *  - die alte lag AM STÜCK und die neue wird gestückelt (dann schreibt niemand
+ *    mehr auf das alte Objekt unter dem nackten `storageKey`).
+ */
+async function dropLeftoverChunks(
+  previous: SpaceIndexDownloadRecord | null | undefined,
+  keepCount: number,
+): Promise<void> {
+  if (!previous) return;
+  const drop = async (storageKey: string): Promise<void> => {
+    try {
+      await deleteAttachmentDirect({
+        spaceId: previous.spaceId,
+        provider: previous.storageProvider,
+        storageKey,
+      });
+    } catch { /* nur eine Brücke kann löschen — sonst bleibt eine Waise. */ }
+  };
+  const oldChunkBytes = previous.chunkBytes ?? 0;
+  if (!oldChunkBytes) {
+    if (keepCount > 0) await drop(previous.storageKey);
+    return;
+  }
+  const oldCount = chunkCountFor(previous.sizeBytes, oldChunkBytes);
+  for (let i = keepCount; i < oldCount; i++) {
+    await drop(chunkStorageKey(previous.storageKey, i));
+  }
+}
+
+/**
+ * Wie dieser Eintrag abgelegt ist: `null` = am Stück (ein Objekt), sonst die
+ * Stückelung. Beide Seiten — Ablegen und Holen — rechnen mit derselben Auskunft.
+ */
+export function downloadChunkPlan(
+  entry: SpaceIndexDownloadRecord,
+): { chunkBytes: number; chunkCount: number } | null {
+  const chunkBytes = entry.chunkBytes ?? 0;
+  if (!chunkBytes || chunkBytes <= 0) return null;
+  return { chunkBytes, chunkCount: chunkCountFor(entry.sizeBytes, chunkBytes) };
 }
 
 /**
  * Holt die Bytes eines Eintrags SO, WIE SIE IM HAUS-SPEICHER LIEGEN — bei `open`
  * ist das der Klartext, bei `bound` der SFv1-Geheimtext. Hier wird nichts
- * entschlüsselt.
+ * entschlüsselt. Gilt für den Eintrag AM STÜCK; für die Stück-Form ist
+ * {@link fetchSpaceDownloadChunk} der Weg.
  *
  * Getrennt vom Klartext-Weg darunter, weil die gebundene Ablage auf dem Gerät
  * (`space-download-vault.ts`) genau diese Form braucht: sie legt den Geheimtext
@@ -340,6 +476,19 @@ export async function fetchSpaceDownloadCipher(
     provider: entry.storageProvider,
     storageKey: entry.storageKey,
     mimeType: entry.mimeType || 'application/octet-stream',
+  });
+}
+
+/** EIN Stück eines gestückelten Eintrags, so wie es im Haus-Speicher liegt. */
+export async function fetchSpaceDownloadChunk(
+  entry: SpaceIndexDownloadRecord,
+  index: number,
+): Promise<Blob | null> {
+  return downloadAttachmentDirect({
+    spaceId: entry.spaceId,
+    provider: entry.storageProvider,
+    storageKey: chunkStorageKey(entry.storageKey, index),
+    mimeType: 'application/octet-stream',
   });
 }
 
@@ -371,20 +520,70 @@ export async function decryptSpaceDownloadBytes(args: {
 }
 
 /**
- * Holt die Bytes eines Eintrags im Klartext (holen + aufmachen in einem Zug).
+ * EIN Stück aufmachen und prüfen — Nummer, Anzahl, Länge und Prüfsumme des
+ * Stücks. Der Hash über das GANZE gehört nicht hierher: er entsteht erst aus
+ * allen Stücken zusammen, und der Aufrufer rechnet ihn mit.
+ */
+export async function readSpaceDownloadChunk(args: {
+  entry: SpaceIndexDownloadRecord;
+  frame: Blob;
+  index: number;
+  count: number;
+  entryKey?: FolderKey | null;
+}): Promise<Uint8Array> {
+  if (args.entry.access === 'bound' && !args.entryKey) {
+    throw new Error('space_download_no_entry_key');
+  }
+  const bytes = new Uint8Array(await args.frame.arrayBuffer());
+  return readChunkFrame({
+    frame: bytes,
+    index: args.index,
+    count: args.count,
+    entryKey: args.entry.access === 'bound' ? (args.entryKey ?? null) : null,
+  });
+}
+
+/**
+ * Holt den Inhalt eines Eintrags im Klartext (holen + aufmachen in einem Zug) —
+ * als Blob, nicht als ein Speicher-Block: ab 2 GB gäbe es den gar nicht mehr,
+ * und ein Blob aus Teilen kostet keinen zusätzlichen Arbeitsspeicher.
  *
  * Für den OFFENEN Eintrag ist das der ganze Weg — er darf als Datei heraus. Ein
  * GEBUNDENER geht dagegen über `space-download-open.ts`: der legt den Geheimtext
  * in die gebundene Ablage und macht ihn nur im Arbeitsspeicher auf, damit der
  * Klartext das Gerät nicht als Datei erreicht (**S16**).
  */
-export async function fetchSpaceDownloadBytes(args: {
+export async function fetchSpaceDownloadContent(args: {
   entry: SpaceIndexDownloadRecord;
   entryKey?: FolderKey | null;
-}): Promise<ArrayBuffer | null> {
-  const stored = await fetchSpaceDownloadCipher(args.entry);
-  if (!stored) return null;
-  return decryptSpaceDownloadBytes({ entry: args.entry, stored, entryKey: args.entryKey });
+  onProgress?: (doneBytes: number, totalBytes: number) => void;
+}): Promise<Blob | null> {
+  const { entry } = args;
+  const mime = entry.mimeType || 'application/octet-stream';
+  const plan = downloadChunkPlan(entry);
+  if (!plan) {
+    const stored = await fetchSpaceDownloadCipher(entry);
+    if (!stored) return null;
+    const plain = await decryptSpaceDownloadBytes({ entry, stored, entryKey: args.entryKey });
+    args.onProgress?.(entry.sizeBytes, entry.sizeBytes);
+    return new Blob([plain], { type: mime });
+  }
+  const parts: Blob[] = [];
+  const hash = new Sha256Stream();
+  for (let i = 0; i < plan.chunkCount; i++) {
+    const frame = await fetchSpaceDownloadChunk(entry, i);
+    if (!frame) return null;
+    const plain = await readSpaceDownloadChunk({
+      entry, frame, index: i, count: plan.chunkCount, entryKey: args.entryKey,
+    });
+    hash.update(plain);
+    parts.push(new Blob([plain as BlobPart]));
+    args.onProgress?.(Math.min((i + 1) * plan.chunkBytes, entry.sizeBytes), entry.sizeBytes);
+  }
+  // Der Anker bleibt der Hash über das GANZE — die Prüfsummen der Stücke sagen
+  // nur, dass jedes Stück heil ist, nicht dass es die versprochene Datei ergibt.
+  if (hash.digestHex() !== entry.contentHash) throw new Error('space_download_hash_mismatch');
+  return new Blob(parts, { type: mime });
 }
 
 // ── Datensatz schreiben ──────────────────────────────────────────────────────
@@ -441,6 +640,8 @@ export function buildSpaceDownload(args: {
   storageKey: string;
   access: SpaceDownloadAccess;
   entryKeyId?: string | null;
+  /** 0/weggelassen = am Stück abgelegt; sonst Klartext-Bytes je Stück. */
+  chunkBytes?: number;
   publicListed?: boolean;
   seal?: SpaceDownloadSeal;
   createdByDeviceId: string;
@@ -463,6 +664,9 @@ export function buildSpaceDownload(args: {
     storageKey: args.storageKey,
     access: args.access,
     entryKeyId: args.access === 'bound' ? (args.entryKeyId ?? null) : null,
+    // Nur setzen, wenn wirklich gestückelt: ein `chunkBytes: 0` im Datensatz
+    // hieße dasselbe wie „fehlt", stünde aber bei jedem Bestands-Eintrag neu drin.
+    ...(args.chunkBytes ? { chunkBytes: args.chunkBytes } : {}),
     publicListed: !!args.publicListed,
     ...(args.seal ? { seal: args.seal } : {}),
     createdByDeviceId: args.createdByDeviceId,
@@ -561,14 +765,21 @@ export async function removeSpaceDownload(entryId: string): Promise<boolean> {
   const entry = getSpaceDownload(entryId);
   if (!entry) return false;
   await removeAndBroadcastSpaceRecord('download', entry.spaceId, entry.id);
-  try {
-    await deleteAttachmentDirect({
-      spaceId: entry.spaceId,
-      provider: entry.storageProvider,
-      storageKey: entry.storageKey,
-    });
-  } catch {
-    /* Nur ein Brücken-Gerät kann direkt löschen — sonst bleibt eine Waise. */
+  const plan = downloadChunkPlan(entry);
+  // Ein gestückelter Eintrag ist nicht EIN Objekt, sondern viele — jedes einzeln.
+  const keys = plan
+    ? Array.from({ length: plan.chunkCount }, (_, i) => chunkStorageKey(entry.storageKey, i))
+    : [entry.storageKey];
+  for (const storageKey of keys) {
+    try {
+      await deleteAttachmentDirect({
+        spaceId: entry.spaceId,
+        provider: entry.storageProvider,
+        storageKey,
+      });
+    } catch {
+      /* Nur ein Brücken-Gerät kann direkt löschen — sonst bleibt eine Waise. */
+    }
   }
   // Schlüssel, Merker und gehaltene Berechtigung gehen mit: ein Eintrag, den es
   // nicht mehr gibt, soll kein Schlüssel-Material hinterlassen (**R6**).

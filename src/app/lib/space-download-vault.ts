@@ -36,6 +36,18 @@
  * Bauform: `cloud-file-cache.ts` (Aufgabe 1226a) — dieselbe Datenbank-Anlage,
  * dieselbe Besitzer-Bindung, dieselbe Räum-Ordnung. Nichts Neues erfunden
  * (**A13**).
+ *
+ * IN STÜCKEN (1215a): Ein großer Eintrag liegt nicht als EIN Blob hier, sondern
+ * als Reihe von Stücken — je Stück eine Zeile (`<spaceId>/<entryId>#<Nummer>`),
+ * dazu eine Kopf-Zeile ohne Bytes. Das ist keine Sparsamkeit, sondern eine
+ * gemessene Grenze: ein Blob ab 2 GB lässt sich gar nicht mehr lesen — auch ein
+ * 8-MB-Ausschnitt daraus nicht. Wer am Stück ablegt, hat ein Paket, das niemand
+ * je wieder aufmacht.
+ *
+ * Was VOR 1215 am Stück abgelegt wurde, bleibt genau so liegen und wird weiter
+ * gelesen (**S15**): eine Kopf-Zeile mit `blob` ist der Bestand, eine mit
+ * `chunkCount` die neue Form. Beide Formen leben nebeneinander, keine wird
+ * umgeschrieben.
  */
 import { loadIdentity } from '@/app/auth/identity';
 import { storageFitBlocker } from '@/app/lib/storage-limit';
@@ -54,8 +66,21 @@ export interface VaultEntry {
   entryId: string;
   /** Wie im Datei-Cache: ein Profil-/Konto-Wechsel gibt nichts heraus. */
   ownerDeviceId: string;
-  /** Der SFv1-Geheimtext, unverändert aus dem Speicher des Hauses. */
-  blob: Blob;
+  /**
+   * Der SFv1-Geheimtext am Stück — nur beim Bestand und bei kleinen Einträgen.
+   * Fehlt er, liegt der Eintrag in Stücken (`chunkCount`).
+   */
+  blob?: Blob;
+  /** Klartext-Bytes je Stück; fehlt = am Stück abgelegt. */
+  chunkBytes?: number;
+  /** Wie viele Stück-Zeilen zu diesem Eintrag gehören. */
+  chunkCount?: number;
+  /**
+   * Angefangen, aber noch nicht fertig. Eine solche Zeile gilt als NICHT
+   * vorhanden — sonst stünde nach einem Abbruch ein halber Eintrag im Regal,
+   * der beim Öffnen ins Leere liefe.
+   */
+  pending?: boolean;
   /** Die Schlüssel-Generation, gegen die dieser Geheimtext steht. */
   keyId: string;
   /** SHA-256 des KLARTEXTS — beim Öffnen gegengerechnet. */
@@ -70,8 +95,40 @@ export interface VaultEntry {
 /** Was die Oberfläche über einen abgelegten Eintrag wissen will (ohne Bytes). */
 export type VaultEntryInfo = Omit<VaultEntry, 'blob'>;
 
+/**
+ * Eine Stück-Zeile. Sie trägt Besitzer und Haus mit, damit die vorhandenen
+ * Räum-Läufe (`clearOwnVault`, `dropVaultEntriesForSpace`) sie über dieselben
+ * Zeiger mitnehmen — ein Stück, das ein Räumen überlebt, wäre Geheimtext ohne
+ * Eintrag daneben (**R6**).
+ */
+interface VaultChunkRow {
+  key: string;
+  spaceId: string;
+  entryId: string;
+  ownerDeviceId: string;
+  /** Laufende Nummer des Stücks. Nur Stück-Zeilen haben sie. */
+  part: number;
+  blob: Blob;
+}
+
 export function vaultKey(spaceId: string, entryId: string): string {
   return `${spaceId}/${entryId}`;
+}
+
+/** Der Schlüssel EINER Stück-Zeile. `#` trennt — es kommt in keiner Haus-/Eintrags-Id vor. */
+export function vaultChunkKey(spaceId: string, entryId: string, index: number): string {
+  return `${vaultKey(spaceId, entryId)}#${index}`;
+}
+
+/**
+ * Alle Zeilen eines Eintrags in einem Griff — die Kopf-Zeile und jede Stück-Zeile.
+ * Die obere Grenze steht sicher über allen `#<Nummer>`-Schlüsseln und sicher
+ * unter dem Schlüssel jedes anderen Eintrags (`#` ist 0x23, kleiner als jedes
+ * Zeichen, das in einer Id vorkommt).
+ */
+function vaultKeyRange(spaceId: string, entryId: string): IDBKeyRange {
+  const k = vaultKey(spaceId, entryId);
+  return IDBKeyRange.bound(k, `${k}#\uffff`);
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -168,22 +225,180 @@ export async function putVaultEntry(args: {
   }
 }
 
+// ── In Stücken ablegen (1215a) ──────────────────────────────────────────────
+
 /**
- * Den abgelegten Geheimtext holen — `null`, wenn nichts (mehr) da ist, der
- * Eintrag einem anderen Profil gehört oder er gegen eine ANDERE
+ * Einen gestückelten Eintrag ANFANGEN. Schreibt die Kopf-Zeile als `pending` und
+ * räumt vorher alles weg, was von einem früheren Versuch übrig ist.
+ *
+ * `pending` ist der Kern: solange die Zeile so dasteht, gilt der Eintrag als
+ * NICHT abgelegt — kein Abzeichen, keine Liste, kein Treffer beim Öffnen. Bricht
+ * der Abruf mittendrin ab, bleibt also kein halber Eintrag im Regal stehen, der
+ * beim Antippen ins Leere liefe.
+ *
+ * Der Platz wird für die GANZE Menge einmal vorab geprüft — ein Eintrag, der am
+ * Ende ohnehin nicht passt, soll nicht erst 50 Stücke lang Platz belegen.
+ */
+export async function beginVaultChunks(args: {
+  spaceId: string;
+  entryId: string;
+  chunkBytes: number;
+  chunkCount: number;
+  /** Erwartete Gesamt-Größe des Geheimtexts (für die Platz-Frage). */
+  cipherBytes: number;
+  keyId: string;
+  contentHash: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+}): Promise<void> {
+  const owner = getOwner();
+  if (!owner) return;
+  const blocker = storageFitBlocker(args.cipherBytes);
+  if (blocker) throw new VaultFullError(blocker.capacityBytes, blocker.reason);
+  await dropVaultEntry(args.spaceId, args.entryId);
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    const entry: VaultEntry = {
+      key: vaultKey(args.spaceId, args.entryId),
+      spaceId: args.spaceId,
+      entryId: args.entryId,
+      ownerDeviceId: owner,
+      chunkBytes: args.chunkBytes,
+      chunkCount: args.chunkCount,
+      pending: true,
+      keyId: args.keyId,
+      contentHash: args.contentHash,
+      fileName: args.fileName,
+      mimeType: args.mimeType,
+      sizeBytes: args.sizeBytes,
+      storedAt: new Date().toISOString(),
+    };
+    tx.objectStore(STORE).put(entry);
+    await txDone(tx);
+  } finally {
+    db.close();
+  }
+}
+
+/** Ein einzelnes Stück ablegen. Der Geheimtext, so wie er aus dem Haus kam. */
+export async function putVaultChunk(
+  spaceId: string,
+  entryId: string,
+  index: number,
+  frame: Blob,
+): Promise<void> {
+  const owner = getOwner();
+  if (!owner) return;
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE, 'readwrite');
+    const row: VaultChunkRow = {
+      key: vaultChunkKey(spaceId, entryId, index),
+      spaceId,
+      entryId,
+      ownerDeviceId: owner,
+      part: index,
+      blob: frame,
+    };
+    tx.objectStore(STORE).put(row);
+    await txDone(tx);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Fertig: die Kopf-Zeile gilt ab jetzt. Erst hier wird der Eintrag sichtbar —
+ * und erst hier meldet die Oberfläche „Auf diesem Gerät".
+ */
+export async function finishVaultChunks(spaceId: string, entryId: string): Promise<void> {
+  const owner = getOwner();
+  if (!owner) return;
+  const db = await openDb();
+  try {
+    const head = await new Promise<VaultEntry | null>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(vaultKey(spaceId, entryId));
+      req.onsuccess = () => resolve((req.result as VaultEntry | undefined) ?? null);
+      req.onerror = () => reject(req.error ?? new Error('vault_get_failed'));
+    });
+    if (!head || head.ownerDeviceId !== owner) return;
+    const tx = db.transaction(STORE, 'readwrite');
+    const done: VaultEntry = { ...head, storedAt: new Date().toISOString() };
+    delete done.pending;
+    tx.objectStore(STORE).put(done);
+    await txDone(tx);
+    dispatchChanged();
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Ein Stück zurückholen. `null`, wenn es (noch) nicht da ist oder einem anderen
+ * Profil gehört — der Aufrufer holt es dann aus dem Haus.
+ */
+export async function getVaultChunk(
+  spaceId: string,
+  entryId: string,
+  index: number,
+): Promise<Blob | null> {
+  const owner = getOwner();
+  if (!owner) return null;
+  const db = await openDb();
+  try {
+    return await new Promise<Blob | null>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(vaultChunkKey(spaceId, entryId, index));
+      req.onsuccess = () => {
+        const row = req.result as VaultChunkRow | undefined;
+        resolve(row && row.ownerDeviceId === owner ? row.blob : null);
+      };
+      req.onerror = () => reject(req.error ?? new Error('vault_chunk_get_failed'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Den abgelegten Geheimtext AM STÜCK holen — `null`, wenn nichts (mehr) da ist,
+ * der Eintrag einem anderen Profil gehört, er gegen eine ANDERE
  * Schlüssel-Generation steht (dann hat das Haus die Datei ersetzt, und der alte
- * Blob ist Müll, kein Treffer).
+ * Blob ist Müll, kein Treffer) — oder wenn er in STÜCKEN liegt. Für die
+ * Stück-Form ist {@link getVaultChunk} der Weg; wer sie hier abfragt, bekommt
+ * `null` und holt aus dem Haus, statt etwas Halbes zu bekommen.
  */
 export async function getVaultCipher(
   spaceId: string,
   entryId: string,
   expect?: { keyId?: string | null; contentHash?: string | null },
 ): Promise<Blob | null> {
+  const entry = await getVaultEntryInfo(spaceId, entryId, expect);
+  if (!entry) return null;
+  return (await readVaultEntry(spaceId, entryId))?.blob ?? null;
+}
+
+/**
+ * Die Kopf-Angaben eines abgelegten Eintrags — ohne Bytes, mit derselben
+ * Fassungs-Prüfung wie {@link getVaultCipher}. Damit entscheidet der Lese-Weg
+ * EINMAL, ob die Ablage überhaupt zur aktuellen Fassung passt, und liest danach
+ * Stück für Stück.
+ */
+export async function getVaultEntryInfo(
+  spaceId: string,
+  entryId: string,
+  expect?: { keyId?: string | null; contentHash?: string | null },
+): Promise<VaultEntryInfo | null> {
   const entry = await readVaultEntry(spaceId, entryId);
   if (!entry) return null;
   if (expect?.keyId && entry.keyId !== expect.keyId) return null;
   if (expect?.contentHash && entry.contentHash !== expect.contentHash) return null;
-  return entry.blob;
+  const { blob: _blob, ...info } = entry;
+  void _blob;
+  return info;
 }
 
 async function readVaultEntry(spaceId: string, entryId: string): Promise<VaultEntry | null> {
@@ -196,7 +411,8 @@ async function readVaultEntry(spaceId: string, entryId: string): Promise<VaultEn
       const req = tx.objectStore(STORE).get(vaultKey(spaceId, entryId));
       req.onsuccess = () => {
         const entry = req.result as VaultEntry | undefined;
-        resolve(entry && entry.ownerDeviceId === owner ? entry : null);
+        // `pending` = angefangen, nicht fertig: gilt als nicht vorhanden.
+        resolve(entry && entry.ownerDeviceId === owner && !entry.pending ? entry : null);
       };
       req.onerror = () => reject(req.error ?? new Error('vault_get_failed'));
     });
@@ -233,11 +449,17 @@ export async function listVaultEntries(spaceId?: string): Promise<VaultEntryInfo
           resolve(out);
           return;
         }
-        // Der Blob wird bewusst nicht mitgenommen: eine Liste soll keine
-        // Gigabyte in den Arbeitsspeicher ziehen.
-        const { blob: _blob, ...info } = cursor.value as VaultEntry;
-        void _blob;
-        out.push(info);
+        // Stück-Zeilen sind keine Einträge — sie tragen `part` und gehören zu
+        // einer Kopf-Zeile. Und was angefangen, aber nicht fertig ist, gilt als
+        // nicht vorhanden.
+        const row = cursor.value as VaultEntry & { part?: number };
+        if (row.part === undefined && !row.pending) {
+          // Der Blob wird bewusst nicht mitgenommen: eine Liste soll keine
+          // Gigabyte in den Arbeitsspeicher ziehen.
+          const { blob: _blob, ...info } = row;
+          void _blob;
+          out.push(info);
+        }
         cursor.continue();
       };
       req.onerror = () => reject(req.error ?? new Error('vault_list_failed'));
@@ -247,12 +469,18 @@ export async function listVaultEntries(spaceId?: string): Promise<VaultEntryInfo
   }
 }
 
-/** Einen Eintrag vom Gerät nehmen (Nutzer-Handlung, oder wenn das Haus ihn entfernt). */
+/**
+ * Einen Eintrag vom Gerät nehmen (Nutzer-Handlung, oder wenn das Haus ihn
+ * entfernt) — Kopf-Zeile UND alle Stücke in einem Griff. Über den
+ * Schlüssel-Bereich, nicht über die gemerkte Stück-Zahl: nach einem Abbruch
+ * kennt niemand die Zahl, und ein zurückgelassenes Stück wäre Geheimtext ohne
+ * Eintrag daneben (**R6**).
+ */
 export async function dropVaultEntry(spaceId: string, entryId: string): Promise<void> {
   const db = await openDb();
   try {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).delete(vaultKey(spaceId, entryId));
+    tx.objectStore(STORE).delete(vaultKeyRange(spaceId, entryId));
     await txDone(tx);
     dispatchChanged();
   } finally {
@@ -276,8 +504,10 @@ export async function clearOwnVault(): Promise<number> {
       req.onsuccess = () => {
         const cursor = req.result;
         if (!cursor) { resolve(count); return; }
+        // Stück-Zeilen gehen mit, zählen aber nicht: gemeint sind Einträge, und
+        // „drei geräumt" bei einem einzigen Film wäre eine falsche Auskunft.
+        if ((cursor.value as { part?: number }).part === undefined) count++;
         cursor.delete();
-        count++;
         cursor.continue();
       };
       req.onerror = () => reject(req.error ?? new Error('vault_clear_failed'));
@@ -317,8 +547,8 @@ export async function dropVaultEntriesForSpace(spaceId: string): Promise<number>
       req.onsuccess = () => {
         const cursor = req.result;
         if (!cursor) { resolve(count); return; }
+        if ((cursor.value as { part?: number }).part === undefined) count++;
         cursor.delete();
-        count++;
         cursor.continue();
       };
       req.onerror = () => reject(req.error ?? new Error('vault_space_clear_failed'));

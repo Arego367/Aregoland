@@ -213,6 +213,13 @@ export interface SpaceIndexDownloadRecord extends SpaceIndexBase {
   /** Wo die Bytes liegen (Haus-Speicher, client-direkt). */
   storageProvider: string;
   storageKey: string;
+  /**
+   * 1215a — Klartext-Bytes je Stück, wenn der Eintrag GESTÜCKELT abgelegt ist:
+   * dann liegen unter `<storageKey>.c0`, `.c1`, … einzelne Objekte statt eines
+   * einzigen. Fehlt das Feld (oder ist es 0), liegt der Eintrag am Stück — so
+   * wie jeder Eintrag vor 1215 (**S15**: der Bestand bleibt lesbar).
+   */
+  chunkBytes?: number;
   /** Achse 2. */
   access: 'open' | 'bound';
   /** Generation des Eintrags-Schlüssels bei `bound`; `null` bei `open`. */

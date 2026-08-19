@@ -80,6 +80,9 @@ export interface PublicDownloadWire {
  * Herkunfts-Regeln des Browsers, auch wenn das Objekt offen lesbar ist. Ein
  * solcher Test lieferte also falsche Nein-Antworten — und ein falsches Nein
  * wäre schlimmer als gar keine Prüfung.
+ *
+ * GILT NUR FÜR EINEN EINTRAG AM STÜCK. Wer gestückelt abgelegt ist, hat kein
+ * einzelnes Objekt — der Aufrufer fragt hier gar nicht erst (siehe `toWire`).
  */
 export function derivePublicDownloadUrl(spaceId: string, storageKey: string): string | null {
   const folder = getSpaceAttachmentFolder(spaceId);
@@ -139,7 +142,13 @@ function toWire(entry: SpaceIndexDownloadRecord): PublicDownloadWire {
     file_name: entry.fileName,
     size_bytes: entry.sizeBytes,
     content_hash: entry.contentHash,
-    public_url: derivePublicDownloadUrl(entry.spaceId, entry.storageKey),
+    // Ein GESTÜCKELTER Eintrag hat kein einzelnes Objekt, auf das ein Link
+    // zeigen könnte (1215a) — dann steht auf der Seite ehrlich, dass er nur in
+    // der App zu laden ist, statt eines Links, der ins Leere führt. Genau
+    // deshalb bleibt ein offener Eintrag am Stück, solange er es kann.
+    public_url: entry.chunkBytes
+      ? null
+      : derivePublicDownloadUrl(entry.spaceId, entry.storageKey),
     seal_json: entry.seal ? JSON.stringify(entry.seal) : null,
   };
 }

@@ -929,13 +929,61 @@ SMOKE_TESTS=(
   #   (4) Was die App nicht selbst anzeigen kann, wird NICHT an eine fremde App
   #       weitergereicht (PDF, Installer) — das waere der Weg aus dem Schutz
   #       heraus. SVG laeuft aus demselben Grund nicht durch ein Bild-Element.
+  #   (5) IN STUECKEN (1215a): Ein grosser Eintrag liegt als Reihe von Stuecken
+  #       hier, je Stueck eine Zeile. Dazu kommen zwei Zusagen, die still
+  #       brechen: was ANGEFANGEN, aber nicht fertig ist, gilt als NICHT
+  #       vorhanden (sonst stuende „Auf diesem Geraet" an einer halben Datei,
+  #       die sich nie oeffnen laesst), und ein Raeumen laesst KEIN Stueck
+  #       zurueck (sonst bleibt Geheimtext ohne Eintrag daneben liegen, R6).
+  #       Und weiter gilt: was VOR dem Umbau am Stueck abgelegt wurde, geht
+  #       danach weiter auf (S15) — das fahren die Abschnitte 1-11 unveraendert.
   # Gegenprobe (gemessen): Sperr-Tor beim Oeffnen raus -> 1 rot; Fallenlassen
   # beim Zugehen raus -> 1 rot; Nachpruefung nach dem Ausgeben raus -> 2 rot;
   # Berechtigungs-Pruefung raus -> 1 rot; Besitzer-Bindung raus -> 1 rot;
   # Generations-Pruefung raus -> 2 rot; Ablage-Raeumung beim Entfernen raus ->
-  # 1 rot; Hash-Gegenrechnung raus -> 2 rot.
+  # 1 rot; Hash-Gegenrechnung raus -> 2 rot; angefangene Ablage gilt als
+  # vorhanden -> 1 rot; Raeumen nimmt nur die Kopf-Zeile -> 1 rot; Liste zaehlt
+  # Stueck-Zeilen mit -> 2 rot; Hash ueber das Ganze beim Stueck-Lesen raus ->
+  # 3 rot.
   # Ohne Browser, deterministisch.
   tests/space-download-vault.smoke.mjs
+  # REGAL IN STUECKEN — das Stueck-Format des Download-Bereichs (Card 6.94/6.95,
+  # 1215a). Eine grosse Datei laeuft nicht mehr am Stueck durch den
+  # Arbeitsspeicher: sie wird geschnitten, jedes Stueck einzeln verschluesselt
+  # und einzeln abgelegt. Vier Zusagen haengen daran, alle still brechbar:
+  #   (1) Der Inhalt-Hash ueber das GANZE bleibt DERSELBE Wert. Er steht im
+  #       Datensatz und im Siegel des Hauses; aenderte ihn das Stueckeln, waere
+  #       jede gesiegelte Datei auf einen Schlag ungueltig — und das faellt erst
+  #       beim Pruefen des Siegels auf, nicht beim Bauen.
+  #   (2) Jedes Stueck traegt seine eigene Pruefsumme, damit ein falsches Stueck
+  #       dort auffaellt, wo es ankommt — nicht Gigabytes spaeter.
+  #   (3) Beim GEBUNDENEN Eintrag ist der Kopf des Stuecks mitgedeckt (aad):
+  #       vertauscht, umnummeriert oder aus einem anderen Eintrag
+  #       untergeschoben geht gar nicht erst auf. Beim OFFENEN gibt es keinen
+  #       Schluessel — dort ist der Kopf ein Fehler-Pruefer, kein
+  #       Echtheits-Beweis, und genau so steht es auch dran (S7).
+  #   (4) Ein OFFENER Eintrag bleibt am Stueck, solange er kann: an seinem einen
+  #       Objekt haengt die oeffentliche Adresse. Wer ihn frueher stueckelt,
+  #       nimmt jeder oeffentlich gestellten Datei ihren direkten Link.
+  # Gegenprobe (gemessen): Pruefsumme je Stueck raus -> 1 rot; Kopf nicht
+  # mitgedeckt (kein aad, beide Seiten) -> 1 rot; Nummern-Pruefung raus -> 1 rot;
+  # Anzahl-Pruefung raus -> 1 rot; Laengen-Pruefung raus -> 1 rot; offener
+  # Eintrag wie gebunden gestueckelt -> 1 rot.
+  # Ohne Browser (~2 s), deterministisch.
+  tests/space-download-chunks.smoke.mjs
+  # MITLAUFENDES SHA-256 (1215a). `crypto.subtle.digest` kann nur alles auf
+  # einmal — die Bytes muessten dafuer am Stueck im Speicher liegen, also genau
+  # das, was im Regal fallen soll. Der mitlaufende Rechner (Eigenbau, FIPS 180-4)
+  # muss darum BIT FUER BIT dasselbe liefern wie der eingebaute: an diesem Wert
+  # haengen der Datensatz, das Siegel des Hauses und jeder schon abgelegte
+  # Eintrag. Ein Fehler hier faellt nirgends auf — er macht nur irgendwann ein
+  # Siegel ungueltig. Geprueft wird gegen `crypto.subtle.digest` bei jeder Laenge
+  # rund um die 64-Byte-Bloecke und mit beliebig zerschnittener Eingabe.
+  # Gegenprobe (gemessen): Laengenfeld im Abschluss weggelassen -> 4 rot; eine
+  # Runden-Konstante verdreht -> 5 rot; Rest-Puffer zwischen den Aufrufen
+  # ignoriert -> 3 rot.
+  # Ohne Browser (~2 s), deterministisch.
+  tests/sha256-stream.smoke.mjs
   # HAUS — DIE BIBLIOTHEK, das Regal des Kontos (Card 6.96, 1081c). Was ein Konto
   # laden darf, gehoert dem KONTO — nicht dem Geraet und nicht dem einen Haus.
   # Drei Sachen koennen hier still falsch werden:
