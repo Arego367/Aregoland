@@ -65,9 +65,23 @@ function ok(cond, msg) {
 
 // ── Feste Welt ───────────────────────────────────────────────────────────────
 // A1 teilt Aufgabe T mit B1 (wir sind B1) und C1.
-const T0 = "2026-01-01T00:00:00.000Z"; // Erstellung / letzte Member-Stempel
-const T1 = "2026-06-01T00:00:00.000Z"; // B's Austritt
-const T2 = "2026-06-02T00:00:00.000Z"; // A's Edit NACH dem Austritt
+//
+// Die Zeitpunkte stehen BEWUSST relativ zur echten Uhr, nie auf einem festen
+// Kalender-Datum: die Lösch-Notiz (`markTombstone`) verfällt nach 180 Tagen, und
+// `tombstonedAt` misst diese Frist gegen `Date.now()` — nicht gegen ein „Jetzt"
+// von außen. Ein festes Datum wäre damit eine Zeitbombe: 180 Tage später ist die
+// Notiz weggeräumt, der Rückzug lebt wieder auf und drei Prüfungen werden rot,
+// ohne dass jemand Code angefasst hat (so geschehen bei Fehler #81 an einer
+// anderen Frist, siehe `space-room-rights-signature.smoke.mjs`).
+const ANKER = Date.now() - 3 * 60 * 60 * 1000;   // 3 h zurück: alles bleibt Vergangenheit
+const T0 = new Date(ANKER - 30 * 86_400_000).toISOString(); // Erstellung / letzte Member-Stempel
+const T1 = new Date(ANKER).toISOString();                   // B's Austritt
+const T2 = new Date(ANKER + 60 * 60 * 1000).toISOString();  // A's Edit NACH dem Austritt
+// Zeitbomben-Wächter (Fehler #81): die Aufbewahrung misst gegen die ECHTE Uhr, nicht
+// gegen ANKER. Wer die Zeitpunkte wieder auf feste Daten setzt, soll HIER mit klarem
+// Namen scheitern — statt weiter unten mit vier rätselhaften roten Häkchen.
+ok(Date.now() - ANKER < 179 * 86_400_000 && Date.parse(T2) < Date.now(),
+  "Zeit-Anker liegt in der Aufbewahrung der Lösch-Notizen und in der Vergangenheit (muss relativ bleiben)");
 
 const member = (deviceId, name, updatedAt = T0) => ({ deviceId, name, status: "open", updatedAt });
 const sharedTask = (overrides = {}) => ({

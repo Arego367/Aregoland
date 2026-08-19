@@ -231,7 +231,9 @@ eq(age.years, 0, "einen Tag alt → 0 Jahre");
 eq(age.totalDays, 1, "einen Tag alt → 1 Tag");
 eq(computeAge(birth, new Date(2026, 2, 14).getTime()).years, 40, "Tag vor dem Geburtstag → noch 40");
 eq(computeAge(birth, new Date(2026, 2, 15).getTime()).years, 41, "am Geburtstag → 41");
-ok(computeAge(new Date(2030, 0, 1).getTime(), Date.now()) === null, "Datum in der Zukunft → kein Alter");
+// „Zukunft" relativ zur echten Uhr — ein festes Jahr hier ist eine Zeitbombe: es
+// kommt irgendwann an und die Prüfung wird von selbst rot (vorher stand `2030`).
+ok(computeAge(Date.now() + 365 * 86_400_000, Date.now()) === null, "Datum in der Zukunft → kein Alter");
 
 // ===== 9. Teil-Datum formatieren — auch die neuen Kombinationen =====
 

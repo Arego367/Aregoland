@@ -123,10 +123,28 @@ const ORDNER_A = "folder-a";        // RAUM_A zugewiesen
 const ORDNER_B = "folder-b";        // RAUM_B zugewiesen
 const ORDNER_FREI = "folder-frei";  // keinem Raum zugewiesen
 
-const T0 = Date.parse("2026-08-01T10:00:00.000Z");
+// Zeit-Anker der ganzen Prüfung — BEWUSST relativ zur echten Uhr, NIE ein festes
+// Kalender-Datum. Zwei Fristen laufen hier gegen `Date.now()` und nehmen kein
+// „Jetzt" von außen entgegen:
+//   * Lösch-Notizen verfallen nach 180 Tagen (`device-sync-tombstones.ts`) — auf
+//     einem festen Datum lebt der gelöschte Eintrag danach wieder auf.
+//   * Die Vollmacht (`createRoleDelegation`) läuft nach 30 Tagen ab.
+// Ein festes Datum ist damit eine Zeitbombe: sie zündet ohne Code-Änderung und
+// legt das Deploy-Gate lahm (so geschehen bei Fehler #81, siehe
+// `space-room-rights-signature.smoke.mjs`).
+// Elf Tage zurück, weil der späteste Stempel hier `T0 + 10 Tage` ist: der bleibt
+// damit einen Tag in der Vergangenheit (FUTURE_TOLERANCE_MS = 5 min), und die bei
+// T0 - 48 h ausgestellte Vollmacht ist 13 Tage alt — noch gut die Hälfte ihrer
+// 30 Tage übrig. Wer den Abstand ändert, prüft BEIDE Enden nach.
+const T0 = Date.now() - 11 * 86_400_000;
 const iso = (ms) => new Date(ms).toISOString();
 const T_ALT = iso(T0 - 86_400_000);
 const T_NEU = iso(T0 + 86_400_000);
+// Zeitbomben-Wächter (Fehler #81): die Wege unten messen gegen die ECHTE Uhr, nicht
+// gegen T0. Wer T0 wieder auf ein festes Datum setzt, soll HIER mit klarem Namen
+// scheitern — statt weiter unten mit vier rätselhaften roten Häkchen.
+ok(Date.now() - T0 < 28 * 86_400_000,
+  "Zeit-Anker liegt im Vollmacht-Fenster und in der Notiz-Aufbewahrung (T0 muss relativ bleiben)");
 
 await signAs(founder);
 const delManage = await createRoleDelegation({

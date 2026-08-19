@@ -769,6 +769,14 @@ SMOKE_TESTS=(
   # `isKnownKind`-Pruefung raus -> 3 rot; Array-/Objekt-Pruefung der Nutzlast
   # raus -> 1 bzw. 3 rot; Datei-Id nicht mehr aus dem Schlagwort-Schluessel
   # gelesen -> 1 rot. Ohne Browser (~0,6 s), deterministisch.
+  #
+  # ZEIT-ANKER (1203): `T0` ist relativ zur echten Uhr (`Date.now() - 3 h`) und muss
+  # es bleiben — festes Kalender-Datum verboten. Zwei Fristen laufen hier gegen
+  # `Date.now()` und nehmen kein "Jetzt" von aussen: die Loesch-Notizen verfallen
+  # nach 180 Tagen (device-sync-tombstones.ts), die Vollmacht nach 30. Auf einem
+  # festen Datum wird die Pruefung darum von selbst rot — dieselbe Klasse wie
+  # Fehler #81. Ein Waechter-Check direkt unter T0 faengt einen Rueckfall mit
+  # klarem Namen ab.
   tests/space-cloud-index-tombstones.smoke.mjs
   # HAUS-WOLKE-INDEX — HAUS-GRENZE beim SCHREIBEN (1051a). Der Index ALLER
   # Haeuser liegt in denselben Toepfen und ist dort nach `id` geschluesselt. Eine
@@ -848,6 +856,14 @@ SMOKE_TESTS=(
   # (vorhandenen Nachweis nie ersetzen) ist die zweite Sicherung derselben Stelle
   # (allein 0 rot, zusammen mit dem Filter entschaerft 3 rot).
   # Ohne Browser (~6 s), deterministisch.
+  #
+  # ZEIT-ANKER (1203): `T0` ist relativ zur echten Uhr (`Date.now() - 11 Tage`) und
+  # muss es bleiben — festes Kalender-Datum verboten. Elf Tage, weil der spaeteste
+  # Stempel hier `T0 + 10 Tage` ist: der bleibt damit Vergangenheit (Zukunfts-Grenze
+  # 5 min), und die bei `T0 - 48 h` ausgestellte Vollmacht ist erst 13 ihrer 30 Tage
+  # alt. Die Loesch-Notizen verfallen zusaetzlich nach 180 Tagen — beide Fristen
+  # messen gegen `Date.now()`. Auf einem festen Datum wird die Pruefung von selbst
+  # rot (Klasse Fehler #81); ein Waechter-Check direkt unter T0 faengt das ab.
   tests/space-cloud-index-write-rights.smoke.mjs
   # HAUS — DOWNLOAD-BEREICH, Datenmodell und Ablage (Card 6.94). Ein Haus stellt
   # Dateien bereit; drei Achsen entscheiden GETRENNT, und genau ihre Trennung ist
@@ -1331,6 +1347,13 @@ SMOKE_TESTS=(
   # frisch (bewusste Neu-Einladung nach verarbeitetem Austritt) → angenommen.
   # Gegenprobe: das Repro lief VOR dem Anker-Check mit exakt den 3 erwarteten
   # Prüfungen rot (Resurrection nach Austritt UND nach Rueckzug), danach gruen.
+  #
+  # ZEIT-ANKER (1203): die Zeitpunkte stehen relativ zur echten Uhr (`ANKER =
+  # Date.now() - 3 h`) und muessen es bleiben — festes Kalender-Datum verboten. Die
+  # Loesch-Notiz verfaellt nach 180 Tagen (device-sync-tombstones.ts), gemessen
+  # gegen `Date.now()`; auf einem festen Datum lebt der Rueckzug danach wieder auf
+  # und vier Pruefungen werden von selbst rot (Klasse Fehler #81). Ein
+  # Waechter-Check direkt unter dem Anker faengt einen Rueckfall ab.
   tests/task-decline-resurrection.smoke.mjs
   # ALLTAG — gemeinsame Flush-Kette der Task-Outbox (flushTaskPendingQueue):
   # Reconnect-Flush und Mount-Pass hielten je eine EIGENE Typ-Kette; als
@@ -1400,6 +1423,13 @@ SMOKE_TESTS=(
   # Posten weg → 1 rot; readState deckelt die Menge statt der Bytes → 3 rot;
   # Medien-Budget ohne Wirkung → 1 rot; Union/Bytes-Nachnahme weg → 3 rot;
   # Loesch-Notiz weg → 1 rot.
+  #
+  # ZEIT-ANKER (1203): die Zeit-Achse `t(n)` steht relativ zur echten Uhr (`t(0)` =
+  # 10 Tage zurueck) und muss es bleiben — festes Kalender-Datum verboten. Die
+  # Loesch-Notiz des Rueckzugs verfaellt nach 180 Tagen (device-sync-tombstones.ts),
+  # gemessen gegen `Date.now()`; auf festen Daten lebt der zurueckgezogene Moment
+  # danach wieder auf und die letzte Pruefung wird von selbst rot (Klasse Fehler
+  # #81). Ein Waechter-Check neben `ok()` faengt einen Rueckfall ab.
   tests/moment-device-sync.smoke.mjs
   # KREIS — der Moment traegt seine Gruppen-Kennung selbst (1076). Vorher hing
   # die Zuordnung an der Empfaenger-Menge: ein Moment gehoerte zur Gruppe,
@@ -1774,6 +1804,13 @@ SMOKE_TESTS=(
   tests/nest-recovery.smoke.mjs
   tests/nest-settings.smoke.mjs
   tests/nest-storage-quota.smoke.mjs
+  # ZEIT-ANKER (1203) in `nest-sync-store`: die Zeit-Achse `t(n)` steht relativ zur
+  # echten Uhr (`t(0)` = 10 Tage zurueck) und muss es bleiben — festes
+  # Kalender-Datum verboten. Die Loesch-Notizen im Speicher werden nach 180 Tagen
+  # geraeumt (daemon/nest/sync-store.js, TOMBSTONE_RETENTION_MS, gegen
+  # `Date.now()`); auf festen Daten lebt der geloeschte Eintrag danach wieder auf
+  # und die Pruefung wird von selbst rot (Klasse Fehler #81). Ein Waechter-Check
+  # ganz oben in der Datei faengt einen Rueckfall ab.
   tests/nest-sync-store.smoke.mjs
   # MELDE-STELLE DER CI-LAEUFE (1119): der Waechter ueber dem Waechter. Seit
   #       1119 kann `report-failure.py` eine Meldung auch BEWUSST unterdruecken —

@@ -41,6 +41,19 @@ globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
+// Zeit-Achse der ganzen Prüfung — BEWUSST relativ zur echten Uhr, NIE ein festes
+// Kalender-Datum. Der Rückzug unten reist als Lösch-Notiz, und die verfällt nach
+// 180 Tagen (`device-sync-tombstones.ts`, gemessen gegen `Date.now()`). Auf einem
+// festen Datum wäre das eine Zeitbombe: 180 Tage später ist die Notiz weggeräumt,
+// der zurückgezogene Moment lebt wieder auf und die letzte Prüfung wird rot, ohne
+// dass jemand Code angefasst hat (so geschehen bei Fehler #81 an einer anderen
+// Frist, siehe `space-room-rights-signature.smoke.mjs`).
+// `t(0)` liegt 10 Tage zurück, der späteste Stempel `t(8)` damit sicher in der
+// Vergangenheit — die Abstände zwischen den Ständen bleiben wie gehabt.
+const ANKER = Date.now() - 10 * 86_400_000;
+const t = (tage, stunden = 10) =>
+  new Date(ANKER + tage * 86_400_000 + stunden * 60 * 60 * 1000).toISOString();
+
 // BESTAND: zwei Momente liegen schon im Speicher, BEVOR der Verteiler den Topf
 // kennt — genau Aras' Lage (die Fotos waren längst gepostet, als der Abgleich
 // eingebaut wurde). Muss vor dem Import stehen, `initMomentSync` liest sie.
@@ -50,11 +63,11 @@ const ALT = {
   authorName: "Ich",
   text: "älteres Foto",
   photo: "data:image/jpeg;base64,AAAA",
-  createdAt: "2026-08-01T10:00:00.000Z",
-  updatedAt: "2026-08-01T10:00:00.000Z",
+  createdAt: t(0),
+  updatedAt: t(0),
   recipients: [{ deviceId: "MIA", name: "Mia" }],
 };
-const NEU = { ...ALT, id: "moment-neu", text: "neueres Foto", createdAt: "2026-08-05T10:00:00.000Z", updatedAt: "2026-08-05T10:00:00.000Z" };
+const NEU = { ...ALT, id: "moment-neu", text: "neueres Foto", createdAt: t(4), updatedAt: t(4) };
 store.set("aregoland_moments", JSON.stringify([NEU, ALT]));
 
 const {
@@ -64,6 +77,12 @@ const { buildFullState, applySyncState, exportChangesSince } = await import("../
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
+
+// Zeitbomben-Wächter (Fehler #81): die Aufbewahrung der Lösch-Notizen misst gegen
+// die ECHTE Uhr, nicht gegen ANKER. Wer die Achse wieder auf feste Daten setzt, soll
+// HIER mit klarem Namen scheitern — statt unten mit einer rätselhaften roten Zeile.
+ok(Date.now() - Date.parse(t(8)) < 179 * 86_400_000 && Date.parse(t(8)) < Date.now(),
+   "Zeit-Achse liegt in der Aufbewahrung der Lösch-Notizen und in der Vergangenheit (muss relativ bleiben)");
 
 /** Was dieses Gerät zu den Momenten hinausgibt. */
 const stateOf = (id) => (buildFullState((pot) => pot === "moment").pots.moment ?? []).find((m) => m.id === id) ?? null;
@@ -116,15 +135,15 @@ const VOM_HANDY = {
   authorName: "Ich",
   text: "auf dem Handy gepostet",
   photo: "data:image/jpeg;base64,CCCC",
-  createdAt: "2026-08-06T10:00:00.000Z",
-  updatedAt: "2026-08-06T10:00:00.000Z",
+  createdAt: t(5),
+  updatedAt: t(5),
   recipients: [{ deviceId: "MIA", name: "Mia" }],
 };
 await receive(VOM_HANDY);
 ok(!!loadMoments().find((m) => m.id === VOM_HANDY.id), "Stand vom eigenen Gerät wird übernommen");
-await receive({ ...VOM_HANDY, text: "alt", updatedAt: "2026-08-02T10:00:00.000Z" });
+await receive({ ...VOM_HANDY, text: "alt", updatedAt: t(1) });
 ok(loadMoments().find((m) => m.id === VOM_HANDY.id)?.text === "auf dem Handy gepostet", "älterer Stand ändert nichts (LWW)");
-await receive({ ...VOM_HANDY, text: "neu", updatedAt: "2026-08-07T10:00:00.000Z" });
+await receive({ ...VOM_HANDY, text: "neu", updatedAt: t(6) });
 ok(loadMoments().find((m) => m.id === VOM_HANDY.id)?.text === "neu", "neuerer Stand zieht nach");
 
 // ── 5) Nicht neuer: Herzen/Kommentare vereinigen, fehlende Bytes nachnehmen ─
@@ -132,27 +151,27 @@ setOwnMomentHeart(VOM_HANDY.id, { deviceId: "MEIN-PC", name: "Ich" }, true);
 await receive({
   ...VOM_HANDY,
   text: "neu",
-  updatedAt: "2026-08-07T10:00:00.000Z",
-  hearts: [{ deviceId: "MIA", name: "Mia", at: "2026-08-07T11:00:00.000Z", on: true }],
-  comments: [{ id: "comment-1", authorDeviceId: "MIA", authorName: "Mia", text: "schön!", createdAt: "2026-08-07T11:00:00.000Z" }],
+  updatedAt: t(6),
+  hearts: [{ deviceId: "MIA", name: "Mia", at: t(6, 11), on: true }],
+  comments: [{ id: "comment-1", authorDeviceId: "MIA", authorName: "Mia", text: "schön!", createdAt: t(6, 11) }],
 });
 const vereinigt = loadMoments().find((m) => m.id === VOM_HANDY.id);
 ok((vereinigt?.hearts ?? []).length === 2, "Herzen werden vereinigt, auch ohne neueren Stempel");
 ok((vereinigt?.comments ?? []).length === 1, "Kommentar kommt dazu");
 
-const OHNE_BYTES = { ...VOM_HANDY, id: "moment-ohne-bytes", photo: undefined, updatedAt: "2026-08-08T10:00:00.000Z" };
+const OHNE_BYTES = { ...VOM_HANDY, id: "moment-ohne-bytes", photo: undefined, updatedAt: t(7) };
 await receive(OHNE_BYTES);
 await receive({ ...OHNE_BYTES, photo: "data:image/jpeg;base64,DDDD" });
 ok(loadMoments().find((m) => m.id === OHNE_BYTES.id)?.photo === "data:image/jpeg;base64,DDDD",
    "fehlende Medien-Bytes werden nachgenommen (Reaktions-Spiegel reist ohne sie)");
 
 // ── 5b) Gruppen-Kennung (1076) geht zwischen den eigenen Geräten nie verloren ─
-const MIT_KENNUNG = { ...VOM_HANDY, id: "moment-kennung", groupId: "group-ab", updatedAt: "2026-08-08T10:00:00.000Z" };
+const MIT_KENNUNG = { ...VOM_HANDY, id: "moment-kennung", groupId: "group-ab", updatedAt: t(7) };
 await receive({ ...MIT_KENNUNG, groupId: undefined });
 await receive(MIT_KENNUNG);
 ok(loadMoments().find((m) => m.id === MIT_KENNUNG.id)?.groupId === "group-ab",
    "ein Schwestergerät reicht die nachgetragene Kennung herüber");
-await receive({ ...MIT_KENNUNG, text: "neuer, ohne Kennung", groupId: undefined, updatedAt: "2026-08-09T10:00:00.000Z" });
+await receive({ ...MIT_KENNUNG, text: "neuer, ohne Kennung", groupId: undefined, updatedAt: t(8) });
 const nachNeuerem = loadMoments().find((m) => m.id === MIT_KENNUNG.id);
 ok(nachNeuerem?.groupId === "group-ab" && nachNeuerem?.text === "neuer, ohne Kennung",
    "ein Gerät mit älterem Stand nimmt dem Moment seine Gruppe nicht wieder weg");
@@ -163,9 +182,9 @@ const seqVorRueckzug = exportChangesSince(null).maxSeq;
 removeMomentLocal(eigener.id);
 ok(exportChangesSince(seqVorRueckzug).changes.some((c) => c.pot === "moment" && c.id === eigener.id && c.op === "remove"),
    "eigener Rückzug reist als Lösch-Notiz an die eigenen Geräte");
-await receiveRemove(VOM_HANDY.id, Date.parse("2026-08-09T10:00:00.000Z"));
+await receiveRemove(VOM_HANDY.id, Date.parse(t(8)));
 ok(!loadMoments().some((m) => m.id === VOM_HANDY.id), "Lösch-Notiz greift: Moment weg");
-await receive({ ...VOM_HANDY, text: "wieder da", updatedAt: "2026-08-08T10:00:00.000Z" });
+await receive({ ...VOM_HANDY, text: "wieder da", updatedAt: t(7) });
 ok(!loadMoments().some((m) => m.id === VOM_HANDY.id), "ein älterer Nachzügler belebt den Rückzug nicht wieder");
 
 console.log(`\n${fail === 0 ? "OK" : "ROT"} — ${pass} gruen, ${fail} rot`);

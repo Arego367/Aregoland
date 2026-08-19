@@ -20,6 +20,20 @@ import {
 
 const dir = mkdtempSync(join(tmpdir(), 'nest-sync-'));
 
+// Zeit-Achse der ganzen Prüfung — BEWUSST relativ zur echten Uhr, NIE ein festes
+// Kalender-Datum. Die Lösch-Notizen im Speicher verfallen nach 180 Tagen
+// (`daemon/nest/sync-store.js`, TOMBSTONE_RETENTION_MS, geräumt gegen `Date.now()`).
+// Auf einem festen Datum ist das eine Zeitbombe: 180 Tage später ist die Notiz weg,
+// der gelöschte Eintrag lebt wieder auf und die Prüfung wird rot, ohne dass jemand
+// Code angefasst hat (Klasse Fehler #81).
+// `t(0)` liegt 10 Tage zurück, der späteste Stempel `t(4)` damit sicher in der
+// Vergangenheit — die Abstände zwischen den Ständen bleiben wie gehabt.
+const ANKER = Date.now() - 10 * 86_400_000;
+const t = (tage, stunden = 10) =>
+  new Date(ANKER + tage * 86_400_000 + stunden * 60 * 60 * 1000).toISOString();
+assert.ok(Date.now() - Date.parse(t(3)) < 179 * 86_400_000 && Date.parse(t(4)) < Date.now(),
+  'Zeit-Achse liegt in der Aufbewahrung der Lösch-Notizen und in der Vergangenheit (muss relativ bleiben)');
+
 function upsert(pot, id, updatedAt, item, origin) {
   return { pot, id, op: 'upsert', updatedAt, origin, item };
 }
@@ -33,13 +47,13 @@ async function main() {
 
   // ── 1) Upserts landen, LWW: Älteres verliert ────────────────────────────────
   let r = sync.applyChanges([
-    upsert('task', 't1', '2026-07-01T10:00:00Z', { id: 't1', title: 'Alt' }, 'Handy'),
-    upsert('contact', 'c1', '2026-07-01T11:00:00Z', { deviceId: 'c1', displayName: 'Lena' }, 'PC'),
+    upsert('task', 't1', t(0), { id: 't1', title: 'Alt' }, 'Handy'),
+    upsert('contact', 'c1', t(0, 11), { deviceId: 'c1', displayName: 'Lena' }, 'PC'),
   ]);
   assert.strictEqual(r.applied, 2, '1 zwei Upserts übernommen');
-  r = sync.applyChanges([upsert('task', 't1', '2026-07-01T09:00:00Z', { id: 't1', title: 'Uralt' })]);
+  r = sync.applyChanges([upsert('task', 't1', t(0, 9), { id: 't1', title: 'Uralt' })]);
   assert.strictEqual(r.applied, 0, '1 älterer Stand abgelehnt (LWW)');
-  r = sync.applyChanges([upsert('task', 't1', '2026-07-02T10:00:00Z', { id: 't1', title: 'Neu' }, 'Tablet')]);
+  r = sync.applyChanges([upsert('task', 't1', t(1), { id: 't1', title: 'Neu' }, 'Tablet')]);
   assert.strictEqual(r.applied, 1, '1 jüngerer Stand übernommen');
 
   // ── 2) Voll-Stand (since=0) + Delta (seit Sequenz) ─────────────────────────
@@ -51,7 +65,7 @@ async function main() {
   assert.strictEqual(t1.origin, 'Tablet', '2 Geräte-NAME reist mit');
 
   const cut = full.maxSeq;
-  sync.applyChanges([upsert('task', 't2', '2026-07-03T10:00:00Z', { id: 't2', title: 'Später' })]);
+  sync.applyChanges([upsert('task', 't2', t(2), { id: 't2', title: 'Später' })]);
   const delta = sync.changesSince(cut);
   assert.strictEqual(delta.full, false, '3 seit Sequenz → Delta');
   assert.strictEqual(delta.changes.length, 1, '3 Delta trägt nur das Neue');
@@ -59,7 +73,7 @@ async function main() {
 
   // ── 3) Löschen: Lösch-Notiz + Delta trägt remove + Wiederbelebungs-Schutz ──
   const cut2 = sync.changesSince(0).maxSeq;
-  const delAt = Date.parse('2026-07-04T10:00:00Z');
+  const delAt = Date.parse(t(3));
   r = sync.applyChanges([remove('task', 't1', delAt)]);
   assert.strictEqual(r.applied, 1, '4 Löschung übernommen');
   const afterDel = sync.changesSince(cut2);
@@ -67,10 +81,10 @@ async function main() {
   assert.strictEqual(sync.changesSince(0).changes.some((c) => c.op === 'upsert' && c.id === 't1'), false, '4 Eintrag ist weg');
 
   // Gleichalter/älterer Stand darf den gelöschten Eintrag NICHT wiederbeleben.
-  r = sync.applyChanges([upsert('task', 't1', '2026-07-04T10:00:00Z', { id: 't1', title: 'Zombie' })]);
+  r = sync.applyChanges([upsert('task', 't1', t(3), { id: 't1', title: 'Zombie' })]);
   assert.strictEqual(r.applied, 0, '4 Gleichstand → Löschung gewinnt (Lösch-Bias)');
   // Ein echt JÜNGERER Stand überholt die Notiz (legitimes Wieder-Anlegen).
-  r = sync.applyChanges([upsert('task', 't1', '2026-07-05T10:00:00Z', { id: 't1', title: 'Wieder da' })]);
+  r = sync.applyChanges([upsert('task', 't1', t(4), { id: 't1', title: 'Wieder da' })]);
   assert.strictEqual(r.applied, 1, '4 jüngerer Stand überholt die Lösch-Notiz');
 
   // ── 4) Krypto-Rundlauf der Abgleich-Antwort (iv||ct||tag) ───────────────────
