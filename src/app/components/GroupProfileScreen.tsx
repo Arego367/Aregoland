@@ -315,7 +315,12 @@ export default function GroupProfileScreen({
                   <button
                     onClick={() => { if (!isMe) setDetailMember(m); }}
                     disabled={isMe}
-                    className="flex items-center gap-3 flex-1 min-w-0 text-start disabled:cursor-default"
+                    /* 1172e: `min-h-[44px]` ist das EAA-Tap-Ziel (R5). Die Hoehe
+                       kam vorher allein vom 40-px-Avatar — die Zeile mass
+                       334 × 40. Die Polsterung des `<li>` half nicht: sie
+                       vergroessert die ZEILE, nicht den Knopf, und getroffen
+                       werden muss der Knopf. */
+                    className="flex items-center gap-3 flex-1 min-w-0 min-h-[44px] text-start disabled:cursor-default"
                   >
                     <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
                       {m.avatar ? (

@@ -648,23 +648,33 @@ export default function MenschenScreen({
                       ) : (
                         /* Call buttons (Räume haben keine 1:1-Anruf-Knöpfe; 1021i: hideCallButtons pro Raum; 1021t: hideCallButtons pro Gruppe) */
                         !isRoom && !hiddenCallIds.has(entry.id) && !(entry.kind === "group" && hiddenGroupIds.has(entry.id)) && (
+                          /* 1172e: Waren zwei Eigenbau-`<button>` mit `p-2.5` —
+                             18 px Symbol plus 2 × 10 px Polsterung = 38 × 38,
+                             also unter dem EAA-Ziel (R5), und am Baustein
+                             vorbei (P3). Der Icon-Knopf (0.1.7) ist genau diese
+                             Form und haelt seine 44 selbst. Gefunden vom
+                             Ansichts-Modus des UI-Standard-Pruefers; in einem
+                             Dialog stand diese Zeile nie, also sah sie bis
+                             dahin keine Messung. */
                           <div className="flex items-center gap-1 shrink-0">
-                            <button
+                            <Button
+                              variant="ghost"
+                              size="icon"
                               onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "audio"); }}
-                              className="p-2.5 text-fg-muted hover:text-fg hover:bg-accent-soft active:bg-accent-soft rounded-full transition-colors"
                               title={t("menschen.callBtn")}
                               aria-label={t("menschen.callBtn")}
                             >
                               <Phone size={18} aria-hidden="true" />
-                            </button>
-                            <button
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
                               onClick={(e) => { e.stopPropagation(); onStartCall?.(entry, "video"); }}
-                              className="p-2.5 text-fg-muted hover:text-fg hover:bg-accent-soft active:bg-accent-soft rounded-full transition-colors"
                               title={t("menschen.videoBtn")}
                               aria-label={t("menschen.videoBtn")}
                             >
                               <Video size={18} aria-hidden="true" />
-                            </button>
+                            </Button>
                           </div>
                         )
                       )}

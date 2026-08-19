@@ -1,10 +1,16 @@
 /**
  * Faelle des UI-Standard-Pruefers — Bereich MENSCHEN (Modul-Deckblatt 913).
  *
- * Gemessen werden die ECHTEN Dialoge, Blaetter und Menues des Moduls, je mit
- * einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere Listen messen
- * nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts` — hier steht
- * nur, was DIESEN Bereich betrifft. Ablauf und Regeln: `ui-standard-audit.suite.ts`.
+ * Zwei Sorten in EINER Datei (Doku 0.1.8):
+ *   - `modus: 'ansicht'` — der Schirm bzw. die Liste selbst, ueber den
+ *     Einhaeng-Punkt gemessen.
+ *   - `modus: 'portal'` (Standard) — die ECHTEN Dialoge, Blaetter und Menues,
+ *     ueber `open` aufgeklappt.
+ *
+ * Beides je mit einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere
+ * Listen messen nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts`
+ * — hier steht nur, was DIESEN Bereich betrifft. Ablauf und Regeln:
+ * `ui-standard-audit.suite.ts`.
  */
 import React from 'react';
 import i18n from '@/i18n/i18n';
@@ -42,7 +48,129 @@ const MENSCHEN_TABS = [
   { id: 'tab-friends', label: 'Freunde', hidden: false },
 ];
 
+/** Der Menschen-Schirm mit dem Kopf-Bestand, den fast jeder Fall braucht. */
+function menschenSchirm(): React.ReactElement {
+  return React.createElement(MenschenScreen, { ...NAV, identity: IDENTITY } as never);
+}
+
+/** Die Einstellungs-Seite des Moduls, mit ihrem Pflicht-`t`. */
+function menschenEinstellungen(): React.ReactElement {
+  return React.createElement(MenschenSettingsTab, {
+    onBack: NOOP,
+    t: i18n.t.bind(i18n),
+    onOpenProfile: NOOP,
+    onOpenQRCode: NOOP,
+    onOpenSettings: NOOP,
+    onOpenHelp: NOOP,
+    onOpenSearch: NOOP,
+  } as never);
+}
+
 export const CASES: AuditCases = {
+  // ── Ansichten ─────────────────────────────────────────────────────────────
+  /**
+   * Die Liste selbst — die meistbenutzte Ansicht des Moduls und bis 1172
+   * vollstaendig ungemessen: der Bereich kannte nur seine neun Portal-Faelle.
+   * Der Grund-Bestand bringt drei Kontakte mit.
+   */
+  'menschen/liste': {
+    deck: '913',
+    modus: 'ansicht',
+    render: menschenSchirm,
+  },
+  /**
+   * Dieselbe Liste mit offener Suche und Treffern. Eigene Oberflaeche: das
+   * Suchfeld im Kopf, darunter Treffer-Gruppen mit eigenen Ueberschriften
+   * statt der gewohnten Zeilen.
+   */
+  'menschen/suche': {
+    deck: '913',
+    modus: 'ansicht',
+    // Die Kopf-Aktion sitzt im Konto-Menue (0.1.1), nicht als Knopf im Kopf.
+    open: [
+      '[aria-label="Menü"]',
+      '[role="menuitem"]:has-text("Suchen")',
+      { fill: 'input[type="search"]', text: 'Anna' },
+    ],
+    render: menschenSchirm,
+  },
+  /**
+   * Der Leer-Zustand — was ein frisches Konto zuerst sieht. Ganz andere
+   * Oberflaeche als die volle Liste (Hinweis-Feld statt Zeilen), darum eigener
+   * Fall.
+   */
+  'menschen/leer': {
+    deck: '913',
+    modus: 'ansicht',
+    render: menschenSchirm,
+    seed: () => {
+      localStorage.setItem('aregoland_contacts', '[]');
+      localStorage.removeItem('aregoland_chats');
+      localStorage.removeItem('aregoland_group_meta');
+      localStorage.removeItem('aregoland_group_members');
+    },
+  },
+  /**
+   * Ein eigener Reiter mit Filter. Steht neben dem Vorgabe-Reiter und faerbt
+   * die Reiter-Leiste anders ein — der gewaehlte Reiter traegt eine andere
+   * Flaeche als die uebrigen, und ein Kontrast-Fehler steckt immer nur in
+   * einem der beiden Zustaende.
+   */
+  'menschen/reiter': {
+    deck: '913',
+    modus: 'ansicht',
+    open: ['button:has-text("Freunde")'],
+    render: menschenSchirm,
+    seed: () => {
+      localStorage.setItem('aregoland_menschen_tabs', JSON.stringify(MENSCHEN_TABS));
+    },
+  },
+  /**
+   * Das Gruppen-Profil als ganzer Schirm — im Portal-Fall daneben wird nur
+   * sein Blatt gemessen, der Schirm dahinter nie.
+   */
+  'menschen/gruppen-profil-schirm': {
+    deck: '913',
+    modus: 'ansicht',
+    render: () =>
+      React.createElement(GroupProfileScreen, {
+        groupId: 'group-1',
+        myDeviceId: IDENTITY.deviceId,
+        onBack: NOOP,
+        onStartChat: NOOP,
+        onStartCall: NOOP,
+        onOpenMember: NOOP,
+        onGroupLeft: NOOP,
+        onOpenProfile: NOOP,
+        onOpenQRCode: NOOP,
+        onOpenSettings: NOOP,
+        onOpenHelp: NOOP,
+      } as never),
+  },
+  /**
+   * Die Einstellungs-Seite des Moduls, zugeklappt wie beim Aufschlagen — eine
+   * Karten-Liste nach Struktur A (0.1.5).
+   */
+  'menschen/einstellungen': {
+    deck: '913',
+    modus: 'ansicht',
+    render: menschenEinstellungen,
+  },
+  /**
+   * Dieselbe Seite mit aufgeklappter Reiter-Karte: die Liste der eigenen
+   * Reiter samt Ziehgriffen und Randknoepfen. Zugeklappt steht davon nichts da.
+   */
+  'menschen/einstellungen-reiter': {
+    deck: '913',
+    modus: 'ansicht',
+    open: ['button:has-text("Reiter")'],
+    render: menschenEinstellungen,
+    seed: () => {
+      localStorage.setItem('aregoland_menschen_tabs', JSON.stringify(MENSCHEN_TABS));
+    },
+  },
+
+  // ── Portal-Ebenen ─────────────────────────────────────────────────────────
   'menschen/kontakt-karte': {
     deck: '913',
     render: () =>
