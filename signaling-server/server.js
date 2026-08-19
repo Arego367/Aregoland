@@ -19231,14 +19231,25 @@ const server = createServer(async (req, res) => {
 
       // Verknüpfte Identitäten aus eudi_identity_link laden.
       // 1171: nur der HAUPT-Cluster. Hier weist sich ein Gerät gerade erst ein und
-      // hat noch keine eigene Zeile — identifizieren lässt es sich also nicht, und
-      // ohne diesen Schnitt wäre der Endpunkt die zweite offene Tür auf die
-      // Konto-Familie: ein abgespaltenes Profil kennt den Anker und hätte hier
-      // dieselbe volle Liste bekommen, die /identity/list ihm jetzt verwehrt.
+      // hat noch keine eigene Zeile — identifizieren lässt es sich also nicht.
       // Wiederhergestellt wird ohnehin immer ins Haupt-Konto (das Recovery-Ziel
       // unten wählt `!is_separated`), und die Daten eines abgespaltenen Profils
       // liegen rein lokal auf dem Gerät, das es angelegt hat (2.7.4) — es geht
       // hier also nichts verloren.
+      //
+      // 1171f: Was dieser Schnitt NICHT tut — und was hier vorher falsch stand.
+      // Er hält abgespaltene Zeilen aus der ANTWORT (Richtung Haupt-Konto →
+      // abgespaltenes Profil, der Geheim-Modus aus 2.7.4). Er hindert ein
+      // abgespaltenes Profil nicht am FRAGEN: der Endpunkt verlangt keinen
+      // Nachweis, nur den Anker, und den hat das Profil lokal
+      // (`profiles.ts`, `createSeparatedProfile`). Für die Richtung, um die es
+      // in 1171 geht, ist diese Tür also offen — ein abgespaltenes Profil holt
+      // sich hier die Geräte-Liste des Haupt-Kontos, die /identity/list ihm
+      // seit 1171a verwehrt. Das ist bekannt und ausgehalten, nicht übersehen:
+      // dass dieser Endpunkt ohne Anmeldung antwortet, ist die Entscheidung aus
+      // 662 (Kommentar oben, Testphasen-Interim bis EUDI). Solange sie gilt,
+      // hängt die Trennung beim Ansehen an dieser Stelle weiter am Client-Filter
+      // — ehrlich benannt statt zugeschrieben (S7). Siehe Card 2.7.17.
       const linked = listMainClusterIdentities(normalized);
 
       // 717: Ältestes nicht-abgespaltenes PERSONEN-Gerät als Recovery-Ziel wählen
