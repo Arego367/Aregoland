@@ -6499,8 +6499,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Schriftfarbe, die das Haus für seine Farb-Fläche gewählt hat (0.1.42).
     // `undefined` = nichts gewählt, dann bleibt die Kachel bei den Text-Rollen
     // wie bisher. Gefahr/Warnung unten bleiben in JEDEM Fall unangetastet.
-    const inkClass = spaceTextClass(app?.textColor);
-    const inkMutedClass = spaceTextMutedClass(app?.textColor);
+    // 1172h: Ohne eigene Wahl steht die Aufschrift WEISS, nicht auf den
+    // Text-Rollen. Die Kachel ist eine voll-deckende Palette-Flaeche
+    // (`-solid`, fester Mittelton L 0.53) — und fuer die sagt 0.1.2 seit jeher
+    // „weisse Aufschrift", gemessen 4,62:1 bis 5,71:1 auf allen acht Toenen.
+    // Der frueher hier stehende Rueckfall auf `text-fg`/`text-fg-muted` mass
+    // in Hell 3,40:1 fuer den Namen und 1,40:1 fuer die Beschreibung, in
+    // Dunkel 2,13:1 fuer die Beschreibung — die zweite Zeile war praktisch
+    // unsichtbar, und zwar bei JEDEM Haus, das die Einstellung nie angefasst
+    // hat, also bei fast allen (R5). Gefunden vom Ansichts-Modus des
+    // UI-Standard-Pruefers, Faelle `haus/liste` und `haus/reiter-*`.
+    const inkClass = spaceTextClass(app?.textColor) ?? "text-white";
+    const inkMutedClass = spaceTextMutedClass(app?.textColor) ?? "text-white";
     return (
       <div
         /* Voll-deckender Palette-Ton statt roher Verlaufs-Klassen (0.1.42).
@@ -6523,14 +6533,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           })()}
           {/* Text-Block */}
           <div className="flex-1 min-w-0 flex flex-col justify-center">
-            <h3 className={`text-base font-bold truncate flex items-center gap-1.5 ${inkClass ?? ""}`}>
+            <h3 className={`text-base font-bold truncate flex items-center gap-1.5 ${inkClass}`}>
               {space.name}
               {(() => {
                 // 1097: Ein geschlossenes Haus ist in der Liste sofort als
                 // solches zu erkennen — sonst tippt man es an und wundert sich,
                 // warum nichts mehr geht. Der Tod steht vor dem Abo-Stand.
                 if (isSpaceDead(space.id)) {
-                  return <Lock size={12} className={`shrink-0 ${inkMutedClass ?? "text-fg-muted"}`} aria-hidden="true" />;
+                  return <Lock size={12} className={`shrink-0 ${inkMutedClass}`} aria-hidden="true" />;
                 }
                 const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
                 if (ps === "suspended" || ps === "deleted_pending") {
@@ -6542,10 +6552,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return null;
               })()}
             </h3>
-            {space.description && <p className={`text-xs mt-0.5 line-clamp-1 ${inkMutedClass ?? "text-fg-muted"}`}>{space.description}</p>}
+            {space.description && <p className={`text-xs mt-0.5 line-clamp-1 ${inkMutedClass}`}>{space.description}</p>}
             {(() => {
               if (isSpaceDead(space.id)) {
-                return <p className={`text-[10px] mt-0.5 ${inkMutedClass ?? "text-fg-muted"}`}>{t('spaces.deadListLabel')}</p>;
+                return <p className={`text-[10px] mt-0.5 ${inkMutedClass}`}>{t('spaces.deadListLabel')}</p>;
               }
               const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
               if (ps === "suspended" || ps === "deleted_pending") {
@@ -8025,8 +8035,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onOpenHelp={onOpenHelp}
               backgroundClass={PALETTE_SOLID_CLASS[toPaletteTone(selectedSpace.color)]}
               /* Wer die Fläche wählt, wählt auch die Aufschrift darauf (0.1.42).
-                 Ohne Wahl bleibt der Kopf bei den Theme-Rollen wie bisher. */
-              inkClass={spaceTextClass(loadSpaceTextColor(selectedSpace.id))}
+                 OHNE Wahl steht sie weiß — der Kopf sitzt auf derselben
+                 voll-deckenden Palette-Fläche wie die Kachel, und für die gilt
+                 0.1.2: weiße Aufschrift. Der frühere Rückfall auf die
+                 Theme-Rollen maß in Hell 3,40:1 (1172h). */
+              inkClass={spaceTextClass(loadSpaceTextColor(selectedSpace.id)) ?? "text-white"}
               actions={[
                 // 1293: Laufenden Space-Call verlassen — nur in overview bei aktivem Call.
                 ...(activeTab === "overview" && spaceCallState === "active"

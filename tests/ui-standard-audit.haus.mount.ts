@@ -1,10 +1,16 @@
 /**
  * Faelle des UI-Standard-Pruefers — Bereich HAUS (Modul-Deckblatt 911).
  *
- * Gemessen werden die ECHTEN Dialoge, Blaetter und Menues des Moduls, je mit
- * einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere Listen messen
- * nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts` — hier steht
- * nur, was DIESEN Bereich betrifft. Ablauf und Regeln: `ui-standard-audit.suite.ts`.
+ * Zwei Sorten in EINER Datei (Doku 0.1.8):
+ *   - `modus: 'ansicht'` — der Schirm bzw. der Reiter selbst, ueber den
+ *     Einhaeng-Punkt gemessen.
+ *   - `modus: 'portal'` (Standard) — die ECHTEN Dialoge, Blaetter und Menues,
+ *     ueber `open` aufgeklappt.
+ *
+ * Beides je mit einem vorbereiteten Zustand, der die Oberflaeche fuellt (leere
+ * Listen messen nichts). Der Grund-Bestand kommt aus `ui-standard-audit.base.ts`
+ * — hier steht nur, was DIESEN Bereich betrifft. Ablauf und Regeln:
+ * `ui-standard-audit.suite.ts`.
  */
 import React from 'react';
 
@@ -183,6 +189,114 @@ function seedDownloads(): void {
 }
 
 export const CASES: AuditCases = {
+  // ── Ansichten ─────────────────────────────────────────────────────────────
+  /**
+   * Die Haus-LISTE — der Schirm vor jedem Haus. Bis 1172 stand davon nichts in
+   * einer Messung, obwohl es der Einstieg des ganzen Moduls ist.
+   */
+  'haus/liste': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen(),
+  },
+  /**
+   * Der Leer-Zustand: ein Konto ohne Haus. Ganz andere Oberflaeche als die
+   * volle Liste — Hinweis und die beiden Einstiegs-Knoepfe.
+   */
+  'haus/liste-leer': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen(),
+    seed: () => {
+      localStorage.setItem('aregoland_spaces', '[]');
+    },
+  },
+  /**
+   * Die dreizehn Reiter EINES Hauses. Jeder ist ein eigener Schirm mit eigener
+   * Liste; zusammen sind sie der groesste Teil der Oberflaeche des Moduls, und
+   * keiner davon war je vermessen — die vierunddreissig Portal-Faelle messen
+   * alle nur, was UEBER einem Reiter liegt.
+   */
+  /** Die Uebersicht — der Reiter, auf dem der Schirm aufschlaegt. */
+  'haus/reiter-overview': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'overview' }),
+  },
+  /** Die Neuigkeiten des Hauses. */
+  'haus/reiter-news': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'news' }),
+  },
+  /** Die Kanal-Liste mit dem Kanal-Kopf. */
+  'haus/reiter-chats': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'chats' }),
+  },
+  /** Aufgaben des Hauses samt Vorlagen-Bereich. */
+  'haus/reiter-tasks': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'tasks' }),
+  },
+  /** Termine des Hauses. */
+  'haus/reiter-events': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'events' }),
+  },
+  /** Die Mitglieder-Liste — der Grund-Bestand bringt drei mit, in drei Rollen. */
+  'haus/reiter-members': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'members' }),
+  },
+  /** Die Einstellungs-Seite des Hauses (Struktur A, 0.1.5). */
+  'haus/reiter-settings': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'settings' }),
+  },
+  /** Der Welt-Bereich des Hauses. */
+  'haus/reiter-world': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'world' }),
+  },
+  /** Die eigenen Raeume. */
+  'haus/reiter-myrooms': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'myRooms' }),
+  },
+  /** Die Status-Ansicht mit ihren Filtern. */
+  'haus/reiter-status': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'status' }),
+  },
+  /** Der Stundenplan mit seinem Raster. */
+  'haus/reiter-timetable': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'timetable' }),
+  },
+  /** Die Meldungen — nur fuer die Leitung sichtbar. */
+  'haus/reiter-reports': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'reports' }),
+  },
+  /** Das Organigramm mit Rollen und Mitgliedern. */
+  'haus/reiter-organigram': {
+    deck: '916',
+    modus: 'ansicht',
+    render: () => spacesScreen({ spaceId: 'space-1', tab: 'organigram' }),
+  },
+
+  // ── Portal-Ebenen ─────────────────────────────────────────────────────────
   'haus/teilnehmer-blatt': {
     deck: '911',
     render: () => React.createElement(AddParticipantSheet, { open: true, onClose: NOOP, onSelect: NOOP } as never),

@@ -8,6 +8,7 @@ import { useTranslation } from "@/i18n/react";
 import type { Space } from "@/app/lib/spaces-domain";
 import type { UserIdentity } from "@/app/auth/identity";
 import type { AbsenceStatusType } from "@/app/types";
+import Button from "@/app/components/Button";
 import SelectField from "@/app/components/SelectField";
 import { getAbsencesBySpace, subscribeAbsenceChanged } from "@/app/lib/member-absence";
 import { resolveMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
@@ -135,13 +136,18 @@ export default function StatusTab({ selectedSpace, identity, statusFilter, setSt
       </div>
 
       <div className="flex items-center gap-2">
-        <button
+        {/* 1172h: War ein Eigenbau-`<button>` mit `py-1.5` — 165 x 30 px, also
+            unter dem EAA-Ziel (R5) und am Baustein vorbei (P3). Der
+            Standard-Knopf (0.1.7) haelt seine 44 selbst. Gefunden vom
+            Ansichts-Modus des UI-Standard-Pruefers, Fall `haus/reiter-status`. */}
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={() => setStatusSort(statusSort === "name" ? "date" : "name")}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-line bg-surface text-fg-muted hover:border-line transition-all"
         >
           <ArrowUpDown size={12} aria-hidden="true" />
           {statusSort === "name" ? t('spaces.sortByName') : t('spaces.sortByDate')}
-        </button>
+        </Button>
       </div>
 
       {sorted.length === 0 ? (

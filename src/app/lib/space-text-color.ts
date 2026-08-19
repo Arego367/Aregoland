@@ -55,9 +55,25 @@ export function spaceTextClass(raw: unknown): string | undefined {
   return value === "light" ? "text-white" : "text-black";
 }
 
-/** Wie `spaceTextClass`, nur für die zweite Zeile (Beschreibung, Nebentext). */
+/**
+ * Wie `spaceTextClass`, nur für die zweite Zeile (Beschreibung, Nebentext).
+ *
+ * **Sie ist bewusst NICHT gedämpft — auf dieser Fläche geht das nicht.** Der
+ * Solid-Ton ist ein fester Mittelton (L 0.53), und weiß hält darauf 4,62 : 1
+ * bis 5,71 : 1 (0.1.2). Im engsten Fall sind das **0,12 über der Grenze** —
+ * jede Deckkraft unter 100 % reißt WCAG-AA. Gemessen: `text-white/80` ergab auf
+ * blau 4,02 : 1 (1172h). Bei schwarz ist es noch enger: das hält schon voll nur
+ * 3,68 : 1 bis 4,24 : 1, ein `/70` machte eine bewusste Nutzer-Wahl noch
+ * schlechter, als sie ohnehin ist.
+ *
+ * Die zweite Zeile hebt sich darum über **Schriftgrad** ab (12 px gegen
+ * 16 px fett), nicht über Deckkraft. Das ist ohnehin die verlässlichere
+ * Unterscheidung — Farbe allein trägt nie die Bedeutung (0.3).
+ *
+ * Die Funktion bleibt trotzdem stehen, obwohl sie heute dasselbe liefert wie
+ * `spaceTextClass`: die Aufruf-Stellen sagen so weiter, was sie meinen, und
+ * eine Fläche mit echtem Spielraum könnte hier wieder dämpfen.
+ */
 export function spaceTextMutedClass(raw: unknown): string | undefined {
-  const value = toSpaceTextColor(raw);
-  if (!value) return undefined;
-  return value === "light" ? "text-white/80" : "text-black/70";
+  return spaceTextClass(raw);
 }

@@ -77,9 +77,15 @@ ok("Prototyp-Namen liefern kein Objekt und keine Funktion (Positiv-Listen-Falle)
 // ── 2. Die Klassen ──────────────────────────────────────────────────────────
 assert.equal(spaceTextClass("light"), "text-white");
 assert.equal(spaceTextClass("dark"), "text-black");
-assert.equal(spaceTextMutedClass("light"), "text-white/80");
-assert.equal(spaceTextMutedClass("dark"), "text-black/70");
-ok("die Klassen sind fest");
+// Die zweite Zeile ist NICHT gedaempft — auf dieser Flaeche geht das nicht.
+// Der Solid-Ton ist ein fester Mittelton (L 0.53); weiss haelt darauf im
+// engsten Fall 4,62 : 1, also 0,12 ueber der Grenze. Jede Deckkraft unter
+// 100 % reisst WCAG-AA — gemessen ergab `text-white/80` auf blau 4,02 : 1
+// (1172h). Die zweite Zeile hebt sich ueber den Schriftgrad ab, nicht ueber
+// Deckkraft.
+assert.equal(spaceTextMutedClass("light"), "text-white");
+assert.equal(spaceTextMutedClass("dark"), "text-black");
+ok("die Klassen sind fest — und die zweite Zeile ist nicht gedaempft");
 
 for (const cls of [spaceTextClass("light"), spaceTextClass("dark"), spaceTextMutedClass("light"), spaceTextMutedClass("dark")]) {
   // Eine Theme-Rolle (text-fg, text-fg-muted, text-accent …) verspricht
