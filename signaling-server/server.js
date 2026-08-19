@@ -4006,8 +4006,8 @@ function revokeFskApprovalOnFounderChange(spaceId, newFounderId, oldFounderId) {
 }
 
 // Schickt für jeden noch nicht gemeldeten Widerruf ein Issue ins PRIVATE
-// Support-Repo (wie der Schutz-Antrag selbst, 6.49 — es stehen Haus- und
-// Gründer-IDs drin, das öffentliche Code-Repo wäre eine Veröffentlichung).
+// Support-Repo — dorthin, wo auch der Schutz-Antrag liegt, den diese Meldung
+// zurücknimmt (6.49): dieselbe Liste, dieselben Labels, ein Vorgang an einem Ort.
 // Erst nach erfolgreich angelegtem Issue wird `revoked_reported_at` gesetzt;
 // jeder andere Ausgang lässt die Zeile für den nächsten Versuch stehen.
 let _fskRevocationFlushRunning = false;
@@ -4030,7 +4030,7 @@ async function sendFskRevocationReports() {
   let pending = [];
   try {
     const rows = db.exec(
-      `SELECT space_id, fsk_stufe, gruender_id, revoked_at, fsk_stufen FROM fsk_approved_spaces
+      `SELECT space_id, fsk_stufe, revoked_at, fsk_stufen FROM fsk_approved_spaces
         WHERE revoked_at IS NOT NULL AND revoked_reported_at IS NULL`
     );
     if (rows.length) pending = rows[0].values;
@@ -4047,14 +4047,28 @@ async function sendFskRevocationReports() {
   // und nicht von einem Gerät — aber eine Haus-ID mit `|` oder Zeilenumbruch
   // würde die Meldung unlesbar machen, und lesbar muss sie sein.
   const cell = (v, max) => String(v ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
-  for (const [spaceId, stufe, altGruender, revokedAt, stufenJson] of pending) {
+  for (const [spaceId, stufe, revokedAt, stufenJson] of pending) {
     // 1140: Die Freigabe war eine MENGE — die Meldung nennt sie ganz, sonst
     // stünde für ein Kinder-Haus {0,6,12} nur „FSK 0" da, und wer sie wieder
     // eintragen soll, trüge die falsche Freigabe ein. Alt-Zeilen ohne die
     // Spalte fallen auf die Untergrenze zurück.
     const stufenText = (storedFskLevels(stufenJson) ?? [stufe]).join(', ');
-    // Der neue Gründer steht nach dem Schwenk im Anker — kein eigenes Feld nötig.
-    const neuerGruender = getSpaceFounderId(spaceId);
+    // 1179: Die Geräte-IDs des alten und des neuen Gründers stehen hier NICHT
+    // mehr — sichtbar ist die AL-H-ID des Hauses, wie in beiden Anträgen
+    // (1146a). Aras 1136f: „Wir speichern Geräte ID nicht, also uns bringt diese
+    // Infos auch nichts was wir nutzen können. Es reicht AL-H-ID und das im
+    // Hintergrund AL-ID vorerst." Die Meldung bittet um genau eine Arbeit —
+    // Eintrag aus `MANUAL_FSK_APPROVALS` nehmen —, und die hängt am HAUS. Wer
+    // die beiden Menschen sind, sagen zwei Geräte-IDs ohnehin nicht, und DASS
+    // gewechselt wurde, steht schon im ersten Satz. Braucht das Haus die
+    // Freigabe unter dem neuen Gründer weiter, stellt er den Antrag neu — der
+    // trägt seine Kennung mit.
+    //
+    // Nachgeschlagen wird die Kennung, nicht vergeben (`readSpaceAlId`): eine
+    // Vergabe hier verbrennte für ein dem Server unbekanntes Haus eine Nummer
+    // aus dem Zähler, der nur vorwärts läuft. Kennt er das Haus nicht, steht ein
+    // `—` da; die Haus-ID daneben bleibt sichtbar, die Freigabe hängt an ihr.
+    const spaceAlId = readSpaceAlId(spaceId);
     const issueTitle = `FSK-Freigabe erloschen: ${cell(spaceId, 60)}`;
     const issueBody = [
       `## FSK-Freigabe erloschen (Gründer-Wechsel)`,
@@ -4066,9 +4080,8 @@ async function sendFskRevocationReports() {
       `| Feld | Wert |`,
       `|------|------|`,
       `| **Haus-ID** | \`${cell(spaceId, 100)}\` |`,
+      `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${cell(spaceAlId, 100)}\`` : '—'} |`,
       `| **Freigegeben war** | FSK ${cell(stufenText, 20)} |`,
-      `| **Alter Gründer** | \`${altGruender ? cell(altGruender, 100) : '—'}\` |`,
-      `| **Neuer Gründer** | \`${neuerGruender ? cell(neuerGruender, 100) : '—'}\` |`,
       `| **Erloschen am** | ${cell(revokedAt, 40)} |`,
       ``,
       `### Zu tun`,

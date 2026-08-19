@@ -14,7 +14,14 @@
 //      wird auf 18 angehoben.
 //   3. Das Lebenszeichen ist für BEIDE tot (410 approval_revoked) — der neue
 //      Gründer bekommt den echten Grund, nicht „du bist nicht der Gründer".
-//   4. DIE FALLE: `MANUAL_FSK_APPROVALS` ist die Quelle, die DB-Zeile nur der
+//   4. Was in der Meldung an uns steht (1179): KEINE Geräte-ID — weder die des
+//      alten noch die des neuen Gründers —, dafür die AL-H-ID des Hauses und
+//      weiter die Haus-ID (`MANUAL_FSK_APPROVALS` nimmt sie). Dafür läuft ein
+//      GEFÄLSCHTES Forgejo mit: der Server legt sein Issue wirklich an, und wir
+//      lesen mit, was er sendet. Ohne diesen Punkt könnten die Gründer-Zeilen
+//      still zurückkommen, und auffallen würde es erst an einem angelegten
+//      Issue.
+//   5. DIE FALLE: `MANUAL_FSK_APPROVALS` ist die Quelle, die DB-Zeile nur der
 //      Abgleich. Ein Neustart mit unveränderter Hand-Liste darf die Freigabe
 //      NICHT wiederbeleben (`reconcileFskApprovals` fasst bestehende Zeilen
 //      nicht an) — und erst das Herausnehmen aus der Liste räumt sie ganz weg.
@@ -22,6 +29,7 @@
 // Lauf: `node signaling-server/fsk-founder-swing.smoke.mjs`.
 
 import { spawn } from 'child_process';
+import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -30,11 +38,47 @@ import { online } from './test-child-identity.mjs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-founder-swing-smoke.db';
 const TEST_PORT = '30976';
+// Eigener, mit keinem anderen Smoke geteilter Port für das gefälschte Forgejo —
+// geteilte Ports fallen mit EADDRINUSE um, wenn der Vorgänger seinen noch hält.
+const FORGEJO_PORT = '31179';
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const SPACE_ID = 'space-smoke-1134a';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+// ── Gefälschtes Forgejo (1179) ───────────────────────────────────────────────
+// Nimmt Issues an und legt sie ab. `/labels` antwortet 404 — `resolveLabelIds`
+// fängt das ab und legt das Issue ohne Label an; genau dieser Pfad soll hier
+// laufen, sonst bräuchte der Test eine Label-Verwaltung, die nichts beweist.
+const gesendeteIssues = [];
+const forgejo = createServer((req, res) => {
+  let roh = '';
+  req.on('data', (c) => { roh += c; });
+  req.on('end', () => {
+    if (req.method === 'POST' && req.url.endsWith('/issues')) {
+      let geparst = {};
+      try { geparst = JSON.parse(roh || '{}'); } catch {}
+      gesendeteIssues.push(geparst);
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ number: gesendeteIssues.length }));
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end('[]');
+  });
+});
+await new Promise((r) => forgejo.listen(Number(FORGEJO_PORT), '127.0.0.1', r));
+
+/** Die Meldung geht fire-and-forget raus (der Widerruf wartet nicht auf sie). */
+async function warteAufIssue(timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (gesendeteIssues.length) return gesendeteIssues.at(-1);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('kein Issue beim gefälschten Forgejo angekommen');
 }
 
 let checksOk = 0;
@@ -155,6 +199,10 @@ async function startServer(approvals) {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
       AREGOLAND_FSK_APPROVALS: JSON.stringify(approvals),
+      // 1179: Die Widerruf-Meldung fährt nur mit Token los; ohne beides bliebe
+      // Punkt 4 blind.
+      FORGEJO_BASE: `http://127.0.0.1:${FORGEJO_PORT}`,
+      FORGEJO_SUPPORT_BOT_TOKEN: 'smoke-token',
       // Veröffentlichen setzt FSK 16 voraus; der Betrachter steht für ein Konto,
       // das das Haus nur sehen darf, solange die Freigabe gilt.
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({
@@ -192,6 +240,7 @@ async function stopServer() {
 async function run() {
   const sockets = [];
   const tokens = {};
+  let hausAlId = null;
   /** Anmelden: erst der WS-Login schreibt die hand-geprüfte Konto-Stufe. */
   async function bringOnline(who, label) {
     const ws = await online(
@@ -216,6 +265,10 @@ async function run() {
       const { status, json } = await registerSpace(founder, 12);
       assertEq(status, 200, 'status');
       assertEq(json.fsk, 12, 'effektive FSK');
+      // Der Verzeichnis-Eintrag vergibt die AL-H-ID des Hauses mit (1101c) —
+      // sie ist es, die unten in der Meldung stehen muss.
+      hausAlId = json.al_id ?? null;
+      assertTrue(!!hausAlId, 'Haus hat seine AL-H-ID');
     });
 
     await check('vorher: Lebenszeichen des Gründers → 200 (bindet ihn)', async () => {
@@ -297,7 +350,55 @@ async function run() {
       assertEq(json.error, 'approval_revoked', 'error');
     });
 
-    // ── 4) Die Falle: Neustart darf die Freigabe nicht wiederbeleben ──────────
+    // ── 4) Die Meldung an uns: Kennung statt Geräte-ID (1179) ─────────────────
+    //
+    // Aras 1136f: „Es reicht AL-H-ID und das im Hintergrund AL-ID vorerst."
+    // Die Meldung bittet um eine Arbeit am HAUS (Eintrag aus der Hand-Liste
+    // nehmen) — wer die beiden Menschen sind, sagen zwei Geräte-IDs ohnehin
+    // nicht, und dass gewechselt wurde, steht im ersten Satz.
+
+    const meldung = await warteAufIssue().catch(() => null);
+    const meldungText = meldung ? `${meldung.title || ''}\n${meldung.body || ''}` : '';
+
+    await check('Meldung: sie geht überhaupt raus', async () => {
+      assertTrue(!!meldung, 'Issue beim gefälschten Forgejo angekommen');
+      assertTrue(meldungText.includes('FSK-Freigabe erloschen'), 'Betreff der Meldung');
+    });
+
+    await check('Meldung: keine Geräte-ID des alten Gründers', async () => {
+      assertTrue(!meldungText.includes(founder.deviceId), `${founder.deviceId} steht nirgends`);
+    });
+
+    await check('Meldung: keine Geräte-ID des neuen Gründers', async () => {
+      assertTrue(!meldungText.includes(heir.deviceId), `${heir.deviceId} steht nirgends`);
+    });
+
+    await check('Meldung: AL-H-ID des Hauses steht als eigene Tabellenzeile drin', async () => {
+      assertTrue(meldungText.includes(`| **AL-H-ID des Hauses** | \`${hausAlId}\` |`),
+        `Zeile mit ${hausAlId} fehlt`);
+    });
+
+    await check('Meldung: Haus-ID bleibt sichtbar (die Hand-Liste nimmt sie)', async () => {
+      assertTrue(meldungText.includes(`| **Haus-ID** | \`${SPACE_ID}\` |`), 'Haus-ID-Zeile');
+      assertTrue(meldungText.includes(`'${SPACE_ID}'`), 'Eintrag-Zeile für MANUAL_FSK_APPROVALS');
+    });
+
+    // 1140: Die Freigabe ist eine MENGE. Die Hand-Liste bekam hier die blanke
+    // `12` — das heißt „12 und alles darüber", also {12,16,18}, und genau so
+    // muss es dastehen: wer den Eintrag später wieder setzt, schreibt von hier
+    // ab.
+    await check('Meldung: die widerrufene Stufen-Menge steht ganz drin', async () => {
+      assertTrue(meldungText.includes('| **Freigegeben war** | FSK 12, 16, 18 |'),
+        `Stufen-Zeile fehlt — gesendet wurde:\n${meldungText}`);
+    });
+
+    // Kein AL-ID-Marker: die Meldung läuft in der KZ zur Sichtung bei Aras ein,
+    // sie gehört keinem Nutzer-Profil. Ein Marker wäre eine eigene Entscheidung.
+    await check('Meldung: kein AL-ID-Marker im Footer (Routing unverändert)', async () => {
+      assertTrue(!meldungText.includes('al-id:'), 'kein <!-- al-id:… -->');
+    });
+
+    // ── 5) Die Falle: Neustart darf die Freigabe nicht wiederbeleben ──────────
 
     for (const s of sockets.splice(0)) { try { s.close(); } catch {} }
     await stopServer();
@@ -345,6 +446,7 @@ async function run() {
   } finally {
     try { for (const s of sockets) s.close(); } catch {}
     await stopServer();
+    try { forgejo.close(); } catch {}
   }
 
   console.log(`\n${checksOk} checks passed, ${checksFail} failed.`);
