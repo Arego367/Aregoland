@@ -57,8 +57,13 @@ const {
   spaceDeathCanonical, createSpaceDeath, verifySpaceDeath,
   isSpaceDead, getSpaceDeath, recordSpaceDeath, deadSpaceIds,
   needsDeathForward, markDeathForwarded, SPACE_DEATHS_KEY,
+  getDeathPending, hasPendingSpaceDeaths, pendingDeathDeliveries,
 } = await import("../src/app/lib/space-death.ts");
-const { isSpaceDeathMessage, applyIncomingSpaceDeath } = await import("../src/app/lib/space-death-sync.ts");
+const {
+  isSpaceDeathMessage, applyIncomingSpaceDeath,
+  isSpaceDeathAckMessage, applyIncomingSpaceDeathAck,
+  broadcastSpaceDeath, flushSpaceDeaths, ackSpaceDeath,
+} = await import("../src/app/lib/space-death-sync.ts");
 const { sendSpaceSync } = await import("../src/app/lib/spaces-api.ts");
 
 let failed = 0;
@@ -269,6 +274,137 @@ console.log("\n── Sende-Sperre ──");
     "nur die Todesnachricht selbst kommt noch durch (allowDead)");
 }
 
+// ── 6b) Zustell-Outbox: der Tod wird GEHALTEN, nicht zugerufen (1213) ────────
+//
+// Der Befund: Aras schloss sein Haus, beim beigetretenen Konto stand es
+// unverändert in der Liste. Grund war nicht der Nachweis (der stimmte), sondern
+// die Zustellung — ein einziger Zuruf in die Sekunde des Löschens. Der Server
+// puffert für Offline-Empfänger NICHTS (379a: „Empfänger offline heißt: Sender
+// hält lokal und versucht später erneut"), das Ergebnis des Sendens wurde
+// weggeworfen, und der Weitertrage-Merker stand schon VOR dem Versuch. Wer in
+// dem Moment nicht verbunden war, erfuhr es nie.
+//
+// Diese Prüfungen halten die Gegenrichtung fest: jeder Empfänger bleibt in der
+// Outbox stehen, bis er SELBST quittiert.
+console.log("\n── Zustell-Outbox ──");
+ok(isSpaceDeathAckMessage({ kind: "space-death-ack", space_id: SPACE }), "Empfangs-Quittung wird erkannt");
+ok(!isSpaceDeathAckMessage({ kind: "space-death", space_id: SPACE, death }), "die Todesnachricht selbst ist keine Quittung");
+ok(!isSpaceDeathAckMessage({ kind: "space-death-ack" }), "ohne Haus-ID keine Quittung");
+
+{
+  // Der Gründer schließt — beide Mitglieder sind offline (in dieser Umgebung
+  // gibt es gar keine libsignal-Sitzung, jedes Senden scheitert also).
+  store.delete(SPACE_DEATHS_KEY);
+  await signAs(founder);
+  const members = [
+    { deviceId: founder.deviceId }, { deviceId: member.deviceId },
+    { deviceId: delegate.deviceId }, { deviceId: "aregoland" },
+  ];
+  putSpace({ spaceId: SPACE, founderId: founder.deviceId, members });
+  recordSpaceDeath(death);
+  await broadcastSpaceDeath({ death, members, myDeviceId: founder.deviceId });
+
+  const pending = getDeathPending(SPACE);
+  ok(pending.includes(member.deviceId) && pending.includes(delegate.deviceId),
+    "beim Schließen wandern die Mitglieder in die Outbox — auch die, die gerade offline sind");
+  ok(!pending.includes(founder.deviceId), "sich selbst schuldet der Gründer nichts");
+  ok(!pending.includes("aregoland"), "der Systemeintrag ist kein Empfänger");
+  ok(hasPendingSpaceDeaths() && pendingDeathDeliveries().length === 1,
+    "der Wiederhol-Takt findet die offene Zustellung");
+
+  // DER KERN: eine Runde, die niemanden erreicht, räumt nichts ab.
+  await flushSpaceDeaths();
+  ok(getDeathPending(SPACE).length === 2,
+    "ein Versuch ohne Quittung lässt die Outbox stehen (kein stilles Abhaken)");
+
+  // Neustart-Probe: das Buch wird aus dem Rohtext neu gelesen. Die Reinigung in
+  // `loadRecords` baut jeden Eintrag NEU auf — trägt sie die Outbox nicht mit,
+  // ist sie beim nächsten App-Start weg und der Tod wieder ein Einmal-Zuruf.
+  {
+    const raw = store.get(SPACE_DEATHS_KEY);
+    store.set(SPACE_DEATHS_KEY, "{}");
+    isSpaceDead(SPACE); // Zwischenspeicher verwerfen
+    store.set(SPACE_DEATHS_KEY, raw);
+    ok(getDeathPending(SPACE).length === 2, "die Outbox überlebt den App-Start (liegt dauerhaft im Buch)");
+  }
+
+  // Quittungen streichen — genau den, der quittiert hat.
+  applyIncomingSpaceDeathAck({ kind: "space-death-ack", space_id: SPACE }, SPACE, member.deviceId);
+  ok(!getDeathPending(SPACE).includes(member.deviceId) && getDeathPending(SPACE).includes(delegate.deviceId),
+    "die Quittung streicht den Quittierenden — und nur ihn");
+  applyIncomingSpaceDeathAck({ kind: "space-death-ack", space_id: OTHER_SPACE }, SPACE, delegate.deviceId);
+  ok(getDeathPending(SPACE).includes(delegate.deviceId), "eine Quittung für ein anderes Haus zählt nicht");
+  applyIncomingSpaceDeathAck({ kind: "space-death-ack", space_id: SPACE }, SPACE, "");
+  ok(getDeathPending(SPACE).includes(delegate.deviceId),
+    "ohne beglaubigten Absender wird niemand gestrichen (S17: der Umschlag sagt, wer quittiert)");
+  applyIncomingSpaceDeathAck({ kind: "space-death-ack", space_id: SPACE }, SPACE, attacker.deviceId);
+  ok(getDeathPending(SPACE).includes(delegate.deviceId),
+    "ein Fremder kann kein anderes Mitglied aus der Wiederhol-Liste streichen");
+  applyIncomingSpaceDeathAck({ kind: "space-death-ack", space_id: SPACE }, SPACE, delegate.deviceId);
+  ok(getDeathPending(SPACE).length === 0 && !hasPendingSpaceDeaths(),
+    "haben alle quittiert, ist die Outbox leer und der Takt ruht");
+}
+
+{
+  // Der Gründer räumt sein Haus unmittelbar nach dem Schließen lokal weg — wenn
+  // die Quittungen eintreffen, KENNT er das Haus also gar nicht mehr. Eine
+  // Quittung, die einen bekannten Haus-Stand voraussetzte, käme bei ihm nie an,
+  // und seine Outbox liefe für immer weiter. Sie darf allein am Toten-Buch
+  // hängen.
+  store.delete(SPACE_DEATHS_KEY);
+  store.delete("aregoland_spaces"); // Haus lokal weggeräumt
+  recordSpaceDeath(death);
+  await broadcastSpaceDeath({
+    death,
+    members: [{ deviceId: member.deviceId }, { deviceId: delegate.deviceId }],
+    myDeviceId: founder.deviceId,
+  });
+  ok(getDeathPending(SPACE).length === 2, "die Outbox steht, obwohl das Haus lokal schon weg ist");
+  applyIncomingSpaceDeathAck({ kind: "space-death-ack", space_id: SPACE }, SPACE, member.deviceId);
+  applyIncomingSpaceDeathAck({ kind: "space-death-ack", space_id: SPACE }, SPACE, delegate.deviceId);
+  ok(!hasPendingSpaceDeaths(),
+    "und die Quittungen räumen sie — ohne dass der Gründer das Haus noch kennt");
+}
+
+{
+  // Die Quittung muss aus einem TOTEN Haus hinausdürfen — sonst finge die
+  // Sende-Sperre genau die Nachricht ab, die den Absender aufhören lässt, und
+  // seine Outbox liefe für immer weiter. `no_session` heißt hier „durchgelassen"
+  // (bis zur Verschlüsselung gekommen), `rejected` hieße „abgefangen".
+  await signAs(member);
+  const out = await ackSpaceDeath(founder.deviceId, SPACE);
+  ok(out?.ok === false && out.reason === "no_session",
+    "die Quittung kommt durch die Sende-Sperre des toten Hauses (allowDead)");
+  ok((await ackSpaceDeath("", SPACE)) === null && (await ackSpaceDeath(founder.deviceId, "")) === null,
+    "ohne Gegenüber oder ohne Haus wird nichts quittiert");
+}
+
+{
+  // Weg 2: ein Mitglied lernt den Tod und hält ihn seinerseits für die übrigen —
+  // aus dem einen Sender werden viele, und jeder hält durch. Ohne das stirbt die
+  // Kette an dem Mitglied, das beim Weitertragen gerade offline war.
+  store.delete(SPACE_DEATHS_KEY);
+  await signAs(member);
+  putSpace({
+    spaceId: SPACE, founderId: founder.deviceId,
+    members: [
+      { deviceId: founder.deviceId }, { deviceId: member.deviceId },
+      { deviceId: delegate.deviceId }, { deviceId: attacker.deviceId },
+    ],
+  });
+  ok(await applyIncomingSpaceDeath(msg, SPACE, member.deviceId, founder.deviceId),
+    "das Mitglied nimmt die Todesnachricht des Gründers an");
+  const p = getDeathPending(SPACE);
+  ok(p.includes(delegate.deviceId) && p.includes(attacker.deviceId),
+    "und hält sie für die übrigen Mitglieder, bis die quittieren");
+  ok(!p.includes(founder.deviceId), "nicht zurück an den Absender — der weiß es");
+  ok(!p.includes(member.deviceId), "und nicht an sich selbst");
+  ok(!(await applyIncomingSpaceDeath(msg, SPACE, member.deviceId, founder.deviceId)),
+    "ein zweiter Eingang lernt nichts Neues");
+  ok(getDeathPending(SPACE).length === 2,
+    "und setzt die eigene Outbox nicht zurück (sonst begänne jede Runde von vorn)");
+}
+
 // ── 7) Die Sperren an den Wegen ohne `sendSpaceSync` ─────────────────────────
 // Chat-Raum, Meta-Raum, Anruf, Weck-Ruf, Schreib-Weg, Empfangs-Trichter und die
 // Beitritts-Wege laufen NICHT über den einen Chokepoint. Fällt eine dieser
@@ -318,6 +454,17 @@ console.log("\n── Sperren an den Wegen ──");
     "das Toten-Buch liegt in der Sicherung (sonst leben die Häuser nach dem Rückspielen wieder)");
   ok(src("src/app/lib/gdpr-export.ts").includes("aregoland_space_deaths"),
     "das Toten-Buch steht in der Daten-Auskunft");
+
+  // 1213: Die Outbox ist nur so viel wert wie das, was sie abarbeitet.
+  ok(/isSpaceDead\(expectedSpaceId\)\) \{\s*\n\s*void ackSpaceDeath/.test(src("src/app/lib/space-death-sync.ts")),
+    "ein schon bekannter Tod wird TROTZDEM quittiert — sonst sendet der Absender ewig weiter");
+  {
+    const app = src("src/app/App.tsx");
+    ok(/hasPendingSpaceDeaths\(\)/.test(app) && /flushSpaceDeaths\(\)/.test(app),
+      "der Backoff-Takt arbeitet die offenen Todes-Zustellungen ab (ohne ihn liegt die Outbox nur herum)");
+  }
+  ok(!src("src/app/lib/space-purge.ts").includes("aregoland_space_deaths"),
+    "das lokale Aufräumen rührt das Toten-Buch nicht an — der Gründer räumt gleich nach dem Schließen auf und verlöre sonst genau die Outbox, die er eben gefüllt hat");
 
   const api = src("src/app/lib/spaces-api.ts");
   ok(/isSpaceDead\(data\.space_id\)/.test(api), "Verzeichnis: ein totes Haus wird nicht neu eingetragen");

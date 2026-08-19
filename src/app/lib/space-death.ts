@@ -168,6 +168,31 @@ interface DeathRecord {
   death: SpaceDeath;
   /** ISO-Stempel des einmaligen Weitertragens an die anderen Mitglieder. */
   forwardedAt?: string;
+  /**
+   * 1213 — DIE ZUSTELL-OUTBOX: wem wir den Tod noch schulden. Geräte-IDs der
+   * Mitglieder, von denen noch keine Empfangs-Quittung da ist.
+   *
+   * Warum es sie geben MUSS: der Server hält keinen Offline-Puffer (379a,
+   * „Empfänger offline heißt: Sender hält lokal und versucht später erneut").
+   * Wer gerade nicht verbunden ist, bekommt vom `POST /space-sync` nur einen
+   * inhaltsleeren Weck-Ruf — die Nachricht selbst ist weg. Ohne diese Liste war
+   * der Tod also ein einziger Zuruf in die Sekunde des Löschens: wer da nicht
+   * online war, erfuhr es nie, und der Gründer merkte davon nichts (der
+   * Rückgabewert wurde weggeworfen, der Weitertrage-Merker VOR dem Senden
+   * gesetzt). Genau dieser Zustand ist Deckblatt 1213.
+   *
+   * Die Liste leert sich NUR gegen die Quittung des Empfängers
+   * (`space-death-ack`) — nicht gegen ein „der Server hat's angenommen" und
+   * nicht gegen „an einen offenen Socket übergeben". Beides sagt nichts darüber,
+   * ob der Tod im Buch der Gegenseite steht: ein Umschlag, den der Empfänger
+   * nicht aufbekommt (Sitzung neu aufgesetzt), wäre sonst still verbucht.
+   *
+   * Kein Ablauf und kein Deckel — dieselbe Haltung wie bei der Verwalter→Kind-
+   * Outbox (483h): die Zustellung kommt an, sobald sich beide Geräte einmal
+   * gleichzeitig sehen, und sei es Monate später. Ein Ablauf wäre nichts als
+   * eine Frist, nach der ein geschlossenes Haus bei jemandem weiterlebt.
+   */
+  pending?: string[];
 }
 
 /**
@@ -204,9 +229,17 @@ function loadRecords(): Record<string, DeathRecord> {
         if (!spaceId || !rec || typeof rec !== "object") continue;
         if (!isDeathShape(rec.death)) continue;
         if (rec.death.space_id !== spaceId) continue;
+        // 1213: Die Outbox muss durch diese Reinigung MIT durch — sie wird hier
+        // sonst bei jedem Lesen still weggeputzt (die Reinigung baut den Eintrag
+        // neu auf, statt ihn durchzureichen), und die Zustellung endete wieder
+        // mit dem Neustart der App.
+        const pending = Array.isArray(rec.pending)
+          ? [...new Set(rec.pending.filter((id): id is string => typeof id === "string" && !!id))]
+          : [];
         next[spaceId] = {
           death: rec.death,
           ...(typeof rec.forwardedAt === "string" ? { forwardedAt: rec.forwardedAt } : {}),
+          ...(pending.length ? { pending } : {}),
         };
       }
     }
@@ -285,4 +318,76 @@ export function markDeathForwarded(spaceId: string, nowIso?: string): void {
   const rec = records[spaceId];
   if (!rec || rec.forwardedAt) return;
   saveRecords({ ...records, [spaceId]: { ...rec, forwardedAt: nowIso ?? new Date().toISOString() } });
+}
+
+// ── Die Zustell-Outbox (1213) ─────────────────────────────────────────────────
+//
+// `forwardedAt` beantwortet „haben wir unsere Runde angestoßen?" — genau einmal
+// pro Gerät. Die Outbox darunter beantwortet die andere Frage: „ist sie auch
+// angekommen?". Beides muss getrennt bleiben: das Anstoßen darf sich nicht
+// wiederholen (sonst startet jeder App-Start eine neue Verteil-Runde), das
+// Zustellen dagegen MUSS sich wiederholen, bis es geklappt hat.
+
+/**
+ * Nimmt Empfänger in die Outbox auf (Vereinigung mit dem, was schon offen ist).
+ *
+ * Nur für ein Haus, das im Buch steht: die Outbox ohne Nachweis wäre eine Liste
+ * von Geräte-IDs ohne etwas zu senden. Sich selbst und den Systemeintrag lassen
+ * wir gar nicht erst hinein.
+ */
+export function setDeathPending(spaceId: string, recipients: readonly string[]): void {
+  if (!spaceId || !recipients.length) return;
+  const records = loadRecords();
+  const rec = records[spaceId];
+  if (!rec) return;
+  const next = new Set(rec.pending ?? []);
+  for (const id of recipients) {
+    if (typeof id !== "string" || !id || id === "aregoland") continue;
+    next.add(id);
+  }
+  if (next.size === (rec.pending?.length ?? 0)) return;
+  saveRecords({ ...records, [spaceId]: { ...rec, pending: [...next] } });
+}
+
+/** Wem wir den Tod dieses Hauses noch schulden. */
+export function getDeathPending(spaceId: string | undefined | null): string[] {
+  if (!spaceId) return [];
+  return [...(loadRecords()[spaceId]?.pending ?? [])];
+}
+
+/**
+ * Streicht Empfänger aus der Outbox — aufgerufen ausschließlich mit einer
+ * eingegangenen Empfangs-Quittung (`space-death-ack`), deren Absender der
+ * libsignal-Umschlag beglaubigt hat. Nie mit einer selbst behaupteten ID (S17).
+ */
+export function clearDeathPending(spaceId: string, recipients: readonly string[]): void {
+  if (!spaceId || !recipients.length) return;
+  const records = loadRecords();
+  const rec = records[spaceId];
+  if (!rec?.pending?.length) return;
+  const gone = new Set(recipients);
+  const left = rec.pending.filter((id) => !gone.has(id));
+  if (left.length === rec.pending.length) return;
+  const { pending: _drop, ...rest } = rec;
+  saveRecords({ ...records, [spaceId]: left.length ? { ...rest, pending: left } : rest });
+}
+
+/** Alle offenen Zustellungen — die Arbeitsliste des Wiederhol-Takts. */
+export function pendingDeathDeliveries(): { spaceId: string; death: SpaceDeath; pending: string[] }[] {
+  const out: { spaceId: string; death: SpaceDeath; pending: string[] }[] = [];
+  for (const [spaceId, rec] of Object.entries(loadRecords())) {
+    if (rec.pending?.length) out.push({ spaceId, death: rec.death, pending: [...rec.pending] });
+  }
+  return out;
+}
+
+/**
+ * Liegt überhaupt etwas an? Der Wiederhol-Takt fragt das bei jedem Tick — die
+ * Antwort kostet einen Blick ins zwischengespeicherte Buch, keinen Verkehr.
+ */
+export function hasPendingSpaceDeaths(): boolean {
+  for (const rec of Object.values(loadRecords())) {
+    if (rec.pending?.length) return true;
+  }
+  return false;
 }

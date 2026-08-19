@@ -1188,6 +1188,27 @@ SMOKE_TESTS=(
   # Eintragen (jedes Mal rot, dann zurueckgedreht): Sende-Sperre entschaerft
   # -> 1 rot; Empfangs-Sperre raus -> 1 rot; Gruender-Bindung der Pruefung raus
   # -> 4 rot. Ohne Browser (~5 s).
+  #        1213 ergaenzt die DRITTE, teuerste Klasse: der Nachweis stimmt, aber
+  #        er kommt nicht an. Der Server puffert fuer Offline-Empfaenger nichts
+  #        (379a: "Empfaenger offline heisst: Sender haelt lokal und versucht
+  #        spaeter erneut") — der Tod war trotzdem ein einziger Zuruf in die
+  #        Sekunde des Loeschens, Ergebnis weggeworfen, Weitertrage-Merker schon
+  #        VOR dem Versuch gesetzt. Wer da nicht verbunden war, sah sein Haus
+  #        unveraendert weiter in der Liste, und der Gruender merkte nichts
+  #        davon. Diese Klasse ist besonders still: alles Sichtbare (Signatur,
+  #        Sperren, Oberflaeche) bleibt gruen, nur die Zustellung fehlt. Der Test
+  #        haelt jetzt die Outbox — Mitglieder wandern beim Schliessen hinein,
+  #        eine Runde ohne Quittung raeumt NICHTS ab, sie ueberlebt den
+  #        App-Start (die Reinigung in `loadRecords` baut jeden Eintrag neu auf
+  #        und wuerde sie sonst still wegputzen), und gestrichen wird nur gegen
+  #        den vom Umschlag beglaubigten Quittierenden (S17). Gegenprobe vor dem
+  #        Eintragen (jedes Mal rot, zurueckgedreht gruen): Outbox aus
+  #        `broadcastSpaceDeath` genommen (der Ur-Zustand von 1213) -> 8 rot;
+  #        Flush hakt ungequittiert ab -> 8 rot; Sanitizer traegt `pending` nicht
+  #        mit -> 5 rot; Weitertragen ohne eigene Outbox -> 2 rot; `allowDead`
+  #        von der Quittung genommen -> 1 rot; Quittung verlangt einen bekannten
+  #        Haus-Stand (den der Gruender nach dem Aufraeumen nicht mehr hat)
+  #        -> 1 rot.
   tests/space-death.smoke.mjs
   # ZURUECKGEHALTENE BEITRITTS-ZUSAGEN (Card 6.7) — die Kehrseite des
   # Empfangs-Riegels. Der Riegel nimmt eine `join_response` nur an, wenn die

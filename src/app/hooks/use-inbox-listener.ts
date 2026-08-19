@@ -51,7 +51,7 @@ import { isSpaceMemberAlIdMessage, applyIncomingMemberAlId, type SpaceMemberAlId
 import { isSpaceWakePrefMessage, applyIncomingWakePref, type SpaceWakePrefMessage } from "@/app/lib/space-wake";
 // 1097: Haus-Tod — der Merker (Sperre) und der Transport (annehmen/antworten).
 import { isSpaceDead } from "@/app/lib/space-death";
-import { isSpaceDeathMessage, applyIncomingSpaceDeath, answerWithSpaceDeath, type SpaceDeathMessage } from "@/app/lib/space-death-sync";
+import { isSpaceDeathMessage, isSpaceDeathAckMessage, applyIncomingSpaceDeath, applyIncomingSpaceDeathAck, answerWithSpaceDeath, type SpaceDeathMessage, type SpaceDeathAckMessage } from "@/app/lib/space-death-sync";
 import {
   isSpaceRemovalMessage,
   applyIncomingSpaceRemoval,
@@ -1773,16 +1773,27 @@ export function useInboxListener(args: InboxListenerArgs) {
           const encSender = typeof (msg.enc as { sender_device_id?: unknown }).sender_device_id === 'string'
             ? (msg.enc as { sender_device_id: string }).sender_device_id
             : '';
-          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceDownloadGrantSyncMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage | SpaceRemovalMessage>(msg.enc, myId).then((payload) => {
+          decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceDownloadGrantSyncMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage | SpaceDeathAckMessage | SpaceRemovalMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
             // 1097: Die Todesnachricht ZUERST — sie ist das Einzige, was ein
             // totes Haus noch erreichen darf, und sie muss auch bei einem
             // lebenden ankommen (dort tötet sie es). Geprüft wird sie gegen den
             // lokal bekannten Gründer, nicht gegen etwas Mitgereistes.
             if (isSpaceDeathMessage(payload)) {
-              applyIncomingSpaceDeath(payload, encSpaceId, myId).then((died) => {
+              // 1213: `encSender` ist die vom Umschlag BEGLAUBIGTE Absender-ID —
+              // an sie geht die Empfangs-Quittung, die den Sender aufhören lässt.
+              applyIncomingSpaceDeath(payload, encSpaceId, myId, encSender).then((died) => {
                 if (died) notifySpacesChanged();
               }).catch(() => {});
+              return;
+            }
+            // 1213: Die Quittung zum Tod — gleich hinter der Todesnachricht und
+            // VOR der Sperre unten. Beim Gründer ist das Haus ja tot; liefe die
+            // Quittung in die Sperre, bekäme der Quittierende die Todesnachricht
+            // zurück und beide schöben sie im Kreis. Gestrichen wird gegen
+            // `encSender`, nie gegen eine ID aus dem Rumpf (S17).
+            if (isSpaceDeathAckMessage(payload)) {
+              if (encSender) applyIncomingSpaceDeathAck(payload, encSpaceId, encSender);
               return;
             }
             // 1097: DIE Empfangs-Sperre für ein totes Haus — an EINER Stelle,

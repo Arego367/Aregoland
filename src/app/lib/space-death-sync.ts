@@ -14,17 +14,39 @@
  * daran hängen, dass jemand im selben Moment verbunden war:
  *
  *  1. **Der Gründer sendet an alle** ({@link broadcastSpaceDeath}), sobald er
- *     schließt. Erreicht, wer gerade da ist.
+ *     schließt — und HÄLT, was nicht quittiert wurde ({@link flushSpaceDeaths}).
  *  2. **Jedes Mitglied trägt EINMAL weiter** ({@link applyIncomingSpaceDeath}
- *     → `needsDeathForward`). Aus dem einen Sender werden so viele — wer beim
- *     Schließen offline war, hört es später von einem anderen Mitglied. Genau
- *     einmal pro Gerät, dauerhaft gemerkt: sonst startete jeder App-Start eine
- *     neue Runde.
+ *     → `needsDeathForward`) und hält seinerseits, bis quittiert ist. Aus dem
+ *     einen Sender werden so viele — wer beim Schließen offline war, hört es
+ *     später von einem anderen Mitglied. Angestoßen genau einmal pro Gerät,
+ *     dauerhaft gemerkt: sonst startete jeder App-Start eine neue Runde.
  *  3. **Wer noch sendet, bekommt die Antwort** ({@link answerWithSpaceDeath}).
  *     Ein Mitglied, das lange weg war, schickt beim Zurückkommen ganz normale
  *     Haus-Pakete — jedes davon läuft bei uns in die Sperre und wird mit der
  *     Todesnachricht beantwortet. Das ist der Weg, der auch dann noch greift,
  *     wenn die Runden 1 und 2 längst vorbei sind.
+ *
+ * 1213 — HALTEN STATT ZURUFEN. Die Wege 1 und 2 waren ein einziger Zuruf in die
+ * Sekunde des Löschens: Ergebnis weggeworfen, Weitertrage-Merker VOR dem Senden
+ * gesetzt, kein zweiter Versuch. Der Server puffert für Offline-Empfänger aber
+ * nichts (379a: „Empfänger offline heißt: Sender hält lokal und versucht später
+ * erneut") — wer beim Schließen nicht verbunden war, bekam nur einen
+ * inhaltsleeren Weck-Ruf, und die Nachricht war weg. Beim Mitglied stand das
+ * Haus danach unverändert in der Liste, als wäre nichts.
+ *
+ * Jetzt trägt jeder Sender eine OUTBOX (`pending` im Toten-Buch): jeder
+ * Empfänger bleibt darin stehen, bis er SELBST quittiert
+ * ({@link SpaceDeathAckMessage}), und {@link flushSpaceDeaths} schickt in
+ * wachsenden Abständen erneut (Takt in `App.tsx`, derselbe wie für die
+ * Verwalter→Kind-Zustellungen). Quittiert wird gegen den vom libsignal-Umschlag
+ * BEGLAUBIGTEN Absender, nie gegen eine ID aus dem Rumpf (S17), und nicht gegen
+ * das „angenommen" des Servers: dass ein Umschlag an einem offenen Socket
+ * ankam, sagt nicht, dass der Empfänger ihn aufbekommen hat.
+ *
+ * DIE GRENZE, ehrlich benannt: der Tod kommt an, sobald sich zwei Geräte einmal
+ * gleichzeitig sehen — sei es Monate später. Früher geht es nicht, denn der
+ * Server speichert nichts (S2), und ein Ablauf käme nicht in Frage: er wäre nur
+ * die Frist, nach der ein geschlossenes Haus bei jemandem weiterlebt.
  *
  * KEINE SCHLEIFE: die Antwort aus Weg 3 geht nur auf Pakete, die NICHT selbst
  * die Todesnachricht sind, und ein totes Haus sendet keine gewöhnlichen Pakete
@@ -34,14 +56,17 @@
  * ({@link ANSWER_THROTTLE_MS}).
  */
 
-import { sendSpaceSync } from "@/app/lib/spaces-api";
+import { sendSpaceSync, type SpaceSyncResult } from "@/app/lib/spaces-api";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import {
+  clearDeathPending,
   getSpaceDeath,
   isSpaceDead,
   markDeathForwarded,
   needsDeathForward,
+  pendingDeathDeliveries,
   recordSpaceDeath,
+  setDeathPending,
   verifySpaceDeath,
   type SpaceDeath,
 } from "@/app/lib/space-death";
@@ -71,6 +96,31 @@ export function isSpaceDeathMessage(payload: unknown): payload is SpaceDeathMess
     && typeof p.space_id === "string" && !!p.space_id
     && !!p.death
     && typeof p.death === "object";
+}
+
+/**
+ * Empfangs-Quittung (1213): „der Tod dieses Hauses steht bei mir im Buch."
+ * Erst sie streicht den Absender aus der Outbox.
+ *
+ * Sie trägt bewusst NICHTS außer der Haus-ID — wer quittiert, sagt der
+ * beglaubigte Absender des Umschlags (libsignal 1:1), nicht ein Feld im Rumpf
+ * (S17). Eine eigene Unterschrift braucht sie darum nicht: der Umschlag ist der
+ * Nachweis, und mehr als „streich mich aus deiner Wiederhol-Liste" kann sie
+ * ohnehin nicht bewirken — für jeden anderen als das gemeinte Mitglied ist das
+ * wirkungslos.
+ */
+export interface SpaceDeathAckMessage {
+  kind: "space-death-ack";
+  space_id: string;
+}
+
+/** True, wenn ein entschlüsselter Haus-Umschlag eine Empfangs-Quittung ist. */
+export function isSpaceDeathAckMessage(payload: unknown): payload is SpaceDeathAckMessage {
+  const p = payload as SpaceDeathAckMessage | null;
+  return !!p
+    && typeof p === "object"
+    && p.kind === "space-death-ack"
+    && typeof p.space_id === "string" && !!p.space_id;
 }
 
 /** Die übrigen Mitglieder eines Haus-Stands (ohne mich, ohne den Systemeintrag). */
@@ -110,14 +160,22 @@ export async function sendSpaceDeathTo(
  * Gründer-Pfad: den Tod an alle Mitglieder verteilen und das Weitertragen als
  * erledigt vermerken (der Gründer HAT ja gerade verteilt — eine zweite Runde
  * beim nächsten Start wäre nur Verkehr).
+ *
+ * 1213: Die Mitglieder wandern dabei ZUERST in die Outbox und bleiben dort, bis
+ * jeder quittiert hat. Der Aufrufer (`handleDeleteSpace`) räumt das Haus
+ * unmittelbar danach lokal weg — ab dann gibt es keine Mitgliederliste mehr, aus
+ * der sich ein zweiter Versuch speisen könnte. Wer hier nicht in die Outbox
+ * kommt, ist für immer unerreichbar.
  */
 export async function broadcastSpaceDeath(args: {
   death: SpaceDeath;
   members: readonly { deviceId?: string }[] | undefined;
   myDeviceId: string;
 }): Promise<void> {
-  markDeathForwarded(args.death.space_id);
-  await sendSpaceDeathTo(otherMembers(args.members, args.myDeviceId), args.death);
+  const spaceId = args.death.space_id;
+  setDeathPending(spaceId, otherMembers(args.members, args.myDeviceId));
+  markDeathForwarded(spaceId);
+  await flushSpaceDeaths(spaceId);
 }
 
 /**
@@ -135,6 +193,7 @@ export async function applyIncomingSpaceDeath(
   message: SpaceDeathMessage,
   expectedSpaceId: string,
   myDeviceId: string,
+  senderDeviceId?: string,
 ): Promise<boolean> {
   // Die Haus-ID kommt aus dem UMSCHLAG, nicht aus dem Datensatz — dieselbe Regel
   // wie beim Wolke-Index (1051a): was im Rumpf steht, ist Absender-Wort.
@@ -142,7 +201,16 @@ export async function applyIncomingSpaceDeath(
   // „Schon tot" zuerst: das ist der billigste Ausgang (ein Blick ins Buch), und
   // ein Gerät, das uns dieselbe Todesnachricht wieder und wieder schickt, kostet
   // uns dann weder das Lesen des Haus-Stands noch eine Krypto-Prüfung.
-  if (isSpaceDead(expectedSpaceId)) return false;
+  //
+  // 1213: Quittiert wird hier trotzdem — und zwar JEDES Mal. Der Absender
+  // wiederholt, bis er eine Quittung hat; ging seine erste verloren (er war beim
+  // Senden online, wir beim Quittieren schon wieder weg), muss die zweite Runde
+  // sie erneut auslösen können. Ein „das weiß ich schon" ohne Quittung ließe ihn
+  // für immer weitersenden.
+  if (isSpaceDead(expectedSpaceId)) {
+    void ackSpaceDeath(senderDeviceId, expectedSpaceId);
+    return false;
+  }
   const space = loadSpaces().find((s) => s.id === expectedSpaceId);
   if (!space) return false;
   if (!(await verifySpaceDeath(message.death, {
@@ -152,11 +220,76 @@ export async function applyIncomingSpaceDeath(
     return false;
   }
   if (!recordSpaceDeath(message.death)) return false;
+  void ackSpaceDeath(senderDeviceId, expectedSpaceId);
   if (needsDeathForward(expectedSpaceId)) {
     markDeathForwarded(expectedSpaceId);
-    void sendSpaceDeathTo(otherMembers(space.members, myDeviceId), message.death);
+    // Die übrigen Mitglieder wandern in UNSERE Outbox — wir tragen den Tod nicht
+    // nur einmal in die Gegend, sondern so lange, bis jeder quittiert hat. Den
+    // Absender lassen wir aus: er weiß es offensichtlich.
+    setDeathPending(
+      expectedSpaceId,
+      otherMembers(space.members, myDeviceId).filter((id) => id !== senderDeviceId),
+    );
+    void flushSpaceDeaths(expectedSpaceId);
   }
   return true;
+}
+
+/**
+ * Quittiert dem Absender den Empfang — er streicht uns daraufhin aus seiner
+ * Outbox. Best-effort: bleibt sie aus, wiederholt er einfach, und die nächste
+ * eingehende Todesnachricht löst die Quittung erneut aus.
+ *
+ * Liefert das Sende-Ergebnis (null, wenn es niemanden zu quittieren gibt) —
+ * daran hängt die Prüfung, dass die Quittung NICHT in der Sende-Sperre des toten
+ * Hauses landet.
+ */
+export async function ackSpaceDeath(
+  senderDeviceId: string | undefined,
+  spaceId: string,
+): Promise<SpaceSyncResult | null> {
+  if (!senderDeviceId || !spaceId) return null;
+  const ack: SpaceDeathAckMessage = { kind: "space-death-ack", space_id: spaceId };
+  // `allowDead` ist hier PFLICHT: bei uns ist das Haus ja gerade tot geworden,
+  // und ohne die Ausnahme finge die Sende-Sperre genau die Quittung ab, die den
+  // Absender aufhören lässt — seine Outbox liefe dann für immer weiter.
+  return sendSpaceSync(senderDeviceId, ack, { allowDead: true }).catch(() => null);
+}
+
+/**
+ * Nimmt eine eingegangene Empfangs-Quittung an: dieser Empfänger hat den Tod im
+ * Buch, er fällt aus der Outbox.
+ *
+ * `senderDeviceId` MUSS die vom libsignal-Umschlag beglaubigte Absender-ID sein
+ * (`enc.sender_device_id`) — mit einer ID aus dem Rumpf könnte jeder, der
+ * überhaupt eine Sitzung zu uns hat, fremde Empfänger aus unserer Wiederhol-
+ * Liste streichen und den Tod so bei ihnen aufhalten (S17).
+ */
+export function applyIncomingSpaceDeathAck(
+  message: SpaceDeathAckMessage,
+  expectedSpaceId: string,
+  senderDeviceId: string,
+): void {
+  if (!expectedSpaceId || !senderDeviceId) return;
+  if (message.space_id !== expectedSpaceId) return;
+  clearDeathPending(expectedSpaceId, [senderDeviceId]);
+}
+
+/**
+ * Der Wiederhol-Takt: schickt jede offene Todesnachricht erneut an alle, die
+ * noch nicht quittiert haben. Getrieben vom Backoff-Ticker in `App.tsx`
+ * (30 s → ~17 min) — demselben, der die Verwalter→Kind-Zustellungen hält.
+ *
+ * Nichts wird hier gestrichen: die Outbox leert allein die eingehende Quittung.
+ * Ein Versuch, der ins Leere lief, bleibt darum ein offener Versuch — genau das
+ * Verhalten, das dem Tod bisher fehlte.
+ */
+export async function flushSpaceDeaths(onlySpaceId?: string): Promise<void> {
+  const open = pendingDeathDeliveries()
+    .filter((entry) => !onlySpaceId || entry.spaceId === onlySpaceId);
+  for (const entry of open) {
+    await sendSpaceDeathTo(entry.pending, entry.death);
+  }
 }
 
 // ── Antwort an Sender, die es noch nicht wissen ──────────────────────────────
