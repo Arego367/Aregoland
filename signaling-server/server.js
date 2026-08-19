@@ -2413,9 +2413,12 @@ async function initDb() {
   // EUDI-verknüpfte Gruppe komplett löscht, bleibt nur der Hash hier als Marker
   // — kein Klartext, keine alten Daten. `/eudi/recover` antwortet bei Treffer
   // mit `previously_existed:true`, damit der Client einen Wiederbeleben-Dialog
-  // anzeigen kann (neue ID, alte ID wird nicht zurückgeholt). Kein TTL: die
-  // Spur soll Jahre überdauern, weil EUDI-Wiederbelebung jederzeit möglich
-  // sein muss. Wird beim erfolgreichen `/eudi/register` gelöscht (User ist da).
+  // anzeigen kann (neue ID, alte ID wird nicht zurückgeholt). TTL 6 Monate ab
+  // `deleted_at`, durchgesetzt von `runRetentionSweep1018` über
+  // DSA_DECISION_RETENTION_MS (1018d) — die Spur ist eine Identitäts-Spur und
+  // fällt unter denselben Maßstab wie die Sperren. Der frühere Ausgang bleibt
+  // der Regelfall: beim erfolgreichen `/eudi/register` wird sie sofort
+  // gelöscht (User ist da).
   db.run(`
     CREATE TABLE IF NOT EXISTS deleted_eudi_traces (
       eudi_hash  TEXT PRIMARY KEY,
