@@ -24,9 +24,11 @@
 //      taucht beim URL-Antrag NICHT auf: dessen Repo ist öffentlich.
 //   5. Ein Haus ohne Kennung bricht nichts (`—`) und lockt die Geräte-ID nicht
 //      als Ersatz zurück.
-//   6. Kein Endpunkt VERGIBT eine Kennung: beide stehen ohne Gründer-Nachweis
-//      offen, eine Vergabe dort ließe jeden Fremden Nummern aus dem Zähler
-//      verbrennen und Zeilen für erfundene Häuser anlegen (S2).
+//   6. Kein Endpunkt VERGIBT eine Kennung — eine Vergabe dort ließe Nummern aus
+//      dem Zähler verbrennen und Zeilen für Häuser anlegen, die es nicht gibt
+//      (S2). Nötig ist sie auch nicht: der Gründer-Anker vergibt sie bei jedem
+//      Mount, hier steht nur der Nachschlag (`readSpaceAlId`). Beim URL-Antrag
+//      (6.66) kommt dazu, dass er weiterhin ohne Gründer-Nachweis offen steht.
 //   7. Die Tages-Bremse je Gründer greift unverändert (5 Schutz-Anträge,
 //      10 URL-Anträge) — sie hängt an der Geräte-ID, und die darf beim Umbau
 //      nicht mit ihr aus dem Code verschwinden. Gemessen wird sie mit je
@@ -37,6 +39,8 @@
 
 import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
+import { webcrypto } from 'crypto';
+import { makeIdentity } from './test-child-identity.mjs';
 
 const TEST_DB = '/tmp/aregoland-antrag-kennung-smoke.db';
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -124,14 +128,53 @@ const letztes = () => {
   return `${g.title || ''}\n${g.body || ''}`;
 };
 
-// Die Geräte-ID hat die Form, die ein echtes Gerät trägt (reines Kleinbuchstaben-
-// Hex, 24 Zeichen) — an einer erfundenen Zeichenkette wie „AL-SMOKE" ließe sich
-// nicht zeigen, dass wirklich die Geräte-ID gemeint ist.
-const GRUENDER = 'aa49aa409b612a4fc8816004';
+// Die Geräte-ID ist eine ECHTE — der Fingerabdruck eines frisch erzeugten
+// Schlüssels. An einer erfundenen Zeichenkette wie „AL-SMOKE" ließe sich nicht
+// zeigen, dass wirklich die Geräte-ID gemeint ist; und seit 1206 muss sie
+// ohnehin echt sein: der Schutz-Antrag ist gründer-signiert, eine ausgedachte
+// Kennung käme gar nicht mehr am Nachweis vorbei.
+const gruender = await makeIdentity();
+const zweitGruender = await makeIdentity();
+const GRUENDER = gruender.id;
 const HAUS = 'space-smoke-1146';
 const HAUS_ALHID = 'AL-H-1146SMOKE';
 const HAUS_OHNE = 'space-smoke-1146-ohne';
+// 1206: Der zweite Antrag (Stufen-MENGE) läuft über ein eigenes Haus mit eigenem
+// Gründer — die Tages-Bremse hängt am Gründer, und der ist jetzt ans Haus
+// gebunden. Vorher genügte dafür eine zweite frei erfundene Kennung.
+const HAUS_ZWEI = 'space-smoke-1206-zwei';
+const HAUS_ZWEI_ALHID = 'AL-H-1206ZWEI';
 const ANTRAGSTELLER_ALID = 'AL-1146ANTRAG';
+
+// 1206: Der kanonische Signier-String des Schutz-Antrags — Spiegel von
+// `submitSpaceProtectionRequest` (`spaces-api.ts`) und des Endpunkts.
+async function schutzSigniert(body, identity) {
+  const timestamp = Date.now();
+  const canonical = `space-protection-request|${body.space_id}|${body.gruender_id}|${timestamp}`;
+  const sig = await webcrypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(canonical),
+  );
+  return {
+    ...body,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    gruender_public_key_jwk: identity.jwk,
+  };
+}
+// Der Server erfährt erst über den Gründer-Anker, wem ein Haus gehört. Im
+// Betrieb legt ihn der Gründer bei jedem Mount an; hier wird die Zeile geseedet
+// — der Anker selbst ist in `space-protection-request.smoke.mjs` end-to-end
+// geprüft, und ein direkter Seed hält diesen Test bei seiner Frage (was steht
+// im Issue) statt bei der Anmeldemechanik.
+function seedeAnker(spaceId, gruenderId) {
+  const jetzt = new Date().toISOString();
+  db.run(
+    `INSERT OR REPLACE INTO space_subscriptions
+       (space_id, gruender_id, paid_until, auto_renew, pay_status, created_at, updated_at)
+     VALUES (?, ?, NULL, 0, 'active', ?, ?)`,
+    [spaceId, gruenderId, jetzt, jetzt],
+  );
+}
 
 let failed = false;
 try {
@@ -143,6 +186,15 @@ try {
     `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'space', 11460, ?)`,
     [HAUS, HAUS_ALHID, new Date().toISOString()],
   );
+  db.run(
+    `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'space', 12060, ?)`,
+    [HAUS_ZWEI, HAUS_ZWEI_ALHID, new Date().toISOString()],
+  );
+  // 1206: … und seinen Gründer. `HAUS_OHNE` bekommt bewusst nur den Anker und
+  // KEINE Kennung — das ist der Fall „Haus ohne AL-H-ID" aus Punkt 5.
+  seedeAnker(HAUS, GRUENDER);
+  seedeAnker(HAUS_OHNE, GRUENDER);
+  seedeAnker(HAUS_ZWEI, zweitGruender.id);
 
   const schutzAntrag = (extra = {}) => ({
     space_id: HAUS,
@@ -167,7 +219,8 @@ try {
   });
 
   // ── 1./2./3./4. Schutz-Antrag ─────────────────────────────────────────────
-  const schutz = await post('/space-protection-request', schutzAntrag());
+  const schutz = await post('/space-protection-request',
+    await schutzSigniert(schutzAntrag(), gruender));
   check(schutz.status === 200, `1 Schutz-Antrag angenommen (${schutz.status})`);
   const schutzText = letztes();
   check(!schutzText.includes(GRUENDER), '1 Schutz-Antrag: Geräte-ID des Gründers steht nirgends');
@@ -185,17 +238,20 @@ try {
   // darüber" (`12` = {12,16,18}). Wer sie aus einem Zielwert „FSK 0, 6, 12"
   // abschreibt, trüge damit etwas anderes ein, als beantragt wurde — und zwar
   // in die Richtung, die den Schutz senkt. Darum steht die Eintrag-Zeile fertig
-  // im Issue, in der Listen-Form. Eigene Gründer-Kennung, damit die Tages-Bremse
-  // unten weiter bei ihrem gewohnten Stand misst.
-  const menge = await post('/space-protection-request', schutzAntrag({
-    gruender_id: 'bb49aa409b612a4fc8816004', target_value: '0,6,12',
-  }));
+  // im Issue, in der Listen-Form. Eigenes Haus mit eigenem Gründer, damit die
+  // Tages-Bremse unten weiter bei ihrem gewohnten Stand misst (sie hängt am
+  // Gründer, und der ist seit 1206 ans Haus gebunden).
+  const menge = await post('/space-protection-request', await schutzSigniert(schutzAntrag({
+    space_id: HAUS_ZWEI, gruender_id: zweitGruender.id, target_value: '0,6,12',
+  }), zweitGruender));
   check(menge.status === 200, `4b Antrag mit Stufen-MENGE angenommen (${menge.status})`);
   const mengeText = letztes();
   check(mengeText.includes('| **Zielwert** | FSK 0, 6, 12 |'),
     '4c die Menge steht ausgeschrieben in der Tabelle');
-  check(mengeText.includes(`'${HAUS}': [0, 6, 12],`),
+  check(mengeText.includes(`'${HAUS_ZWEI}': [0, 6, 12],`),
     '4d und die Eintrag-Zeile in der LISTEN-Form');
+  check(!mengeText.includes(zweitGruender.id),
+    '4e auch beim zweiten Haus steht die Geräte-ID des Gründers nirgends');
 
   // ── 1./2./3./4. URL-Antrag ────────────────────────────────────────────────
   const url = await post('/space-url-request', urlAntrag('smoke-haus'));
@@ -211,7 +267,8 @@ try {
   check(!urlText.includes('al-id:'), '4 URL-Antrag: kein AL-ID-Marker im öffentlichen Repo');
 
   // ── 5. Haus ohne Kennung ──────────────────────────────────────────────────
-  const ohne = await post('/space-protection-request', schutzAntrag({ space_id: HAUS_OHNE }));
+  const ohne = await post('/space-protection-request',
+    await schutzSigniert(schutzAntrag({ space_id: HAUS_OHNE }), gruender));
   check(ohne.status === 200, `5 Antrag für Haus ohne Kennung geht durch (${ohne.status})`);
   const ohneText = letztes();
   check(ohneText.includes('| **AL-H-ID des Hauses** | — |'),
@@ -228,7 +285,8 @@ try {
   // Schutz-Antrag: 5 pro Tag. Zwei sind oben schon verbraucht.
   let schutzBremse = null;
   for (let i = 0; i < 6 && schutzBremse === null; i++) {
-    const r = await post('/space-protection-request', schutzAntrag());
+    const r = await post('/space-protection-request',
+      await schutzSigniert(schutzAntrag(), gruender));
     if (r.status === 429) schutzBremse = { nach: i, json: r.json };
   }
   check(schutzBremse !== null, '7 Schutz-Antrag: Tages-Bremse je Gründer greift weiter');

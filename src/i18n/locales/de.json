@@ -5102,6 +5102,7 @@
     "protectionRequestInvalidTarget": "Diese Stufe lässt sich für diesen Schalter nicht beantragen. Bitte Schalter und Stufe noch einmal auswählen.",
     "protectionRequestNoConnection": "Keine Verbindung. Bitte Internet prüfen und noch einmal absenden — dein Text bleibt stehen.",
     "protectionRequestServerProblem": "Das lag an uns, nicht an deinen Angaben: Wir konnten den Antrag gerade nicht eintragen. Bitte später noch einmal absenden. ({{code}})",
+    "protectionRequestNotFounder": "Wir konnten nicht bestätigen, dass du dieses Haus gegründet hast. Öffne dein Haus einmal mit Internet-Verbindung und sende dann erneut. Geht es weiter nicht, prüfe die Uhrzeit deines Geräts.",
     "publicUrlTitle": "Öffentliche URL",
     "publicUrlExplanation": "Für Häuser, die in der Suche zu finden sind, kannst du eine kurze URL unter aregoland.eu/<name> beantragen. Wir prüfen Anträge manuell und schalten den Slug nach erfolgreicher Prüfung frei. Du übernimmst die rechtliche Verantwortung (Impressum, § 5 DDG).",
     "publicUrlStatusLoading": "Status wird geladen…",

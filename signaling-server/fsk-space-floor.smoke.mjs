@@ -36,6 +36,18 @@
 //  12. Der Antrags-Endpunkt rechnet dieselbe Grenze nach: über der Obergrenze →
 //      400 invalid_target, darunter → durch bis zum Token-Check.
 //
+// 1206: Diese Grenze war zugleich eine Alters-Auskunft — der Antrags-Endpunkt
+// hatte keinen Gründer-Nachweis, also konnte jeder, der eine Haus-ID kannte,
+// Zielwerte anklopfen und aus der Absage lesen, dass der Gründer jünger ist als
+// diese Stufe (**R4**). Dazu geprüft:
+//  13. Zwei Häuser mit derselben Hand-Freigabe {0,6,12} — eines unter einem
+//      18er-Gründer, eines unter einem Zwölfer. Von außen (`GET /fsk/status`)
+//      sind sie ununterscheidbar, für ihre echten Gründer unterscheiden sich
+//      die Antworten weiterhin (16 geht / 16 geht nicht).
+//  14. Ein Fremder mit eigenem, echtem Schlüssel bekommt an BEIDEN Häusern für
+//      jeden Zielwert dieselbe Antwort (403 not_space_founder) — der Nachweis
+//      steht vor der Obergrenze, sonst stünde die Auskunft unverändert da.
+//
 // 1057c: Die Sicht auf das Verzeichnis hängt nicht mehr am Query-Parameter
 // `max_fsk`, sondern an der Stufe des ANFRAGENDEN KONTOS (Session-Token). Darum
 // haben die Gründer hier jetzt FSK 18 (unter 16 darf niemand mehr veröffentlichen)
@@ -66,6 +78,11 @@ const GAP_SPACE = 'space-floor-gap-1140';
 // Vereinigung mit dem, was das Haus schon hat, den Unterschied macht.
 const YOUNG_SPACE = 'space-floor-young-1156';
 const YOUNG_APPROVED_SPACE = 'space-floor-young-approved-1156';
+// 1206: Der eine Fall, in dem die Obergrenze wirklich etwas verrät — eine
+// Hand-Freigabe MIT LÜCKE über einem minderjährigen Gründer. Nach außen sieht
+// dieses Haus aus wie GAP_SPACE ({0,6,12}, Gründer 18); nur die Antwort des
+// Antrags-Endpunkts kannte den Unterschied.
+const GAP_YOUNG_SPACE = 'space-floor-gap-young-1206';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -187,6 +204,9 @@ async function run() {
         [APPROVED_SPACE]: 6, [GAP_SPACE]: [0, 6, 12],
         // 1156: Freigabe ÜBER der Gründungs-Stufe des Zwölfjährigen (0 = alle fünf).
         [YOUNG_APPROVED_SPACE]: 0,
+        // 1206: dieselbe Menge mit Lücke wie GAP_SPACE — aber unter einem
+        // minderjährigen Gründer. Die beiden Häuser sehen von außen gleich aus.
+        [GAP_YOUNG_SPACE]: [0, 6, 12],
       }),
       // 1156: Der Antrags-Endpunkt läuft hier mit — der Server darf dabei NIE ein
       // echtes Issue anlegen, auch nicht, wenn die Bau-Umgebung ein Token gesetzt
@@ -448,14 +468,30 @@ async function run() {
     // Derselbe Deckel am Antrags-Endpunkt. Ohne ihn böte die Oberfläche zwar
     // nichts über der Grenze an, der Endpunkt nähme es aber trotzdem an — und
     // „ausblenden" ist kein Riegel (S12).
-    async function antrag(spaceId, targetValue) {
+    //
+    // 1206: Der Antrag ist gründer-signiert. `wer` unterschreibt und stellt sich
+    // dabei als sich selbst vor — für die Obergrenze ist das der echte Gründer,
+    // für die Orakel-Probe weiter unten ein Fremder mit eigenem, echtem
+    // Schlüssel.
+    let antragIp = 0;
+    async function antrag(spaceId, targetValue, wer = youngFounder) {
+      const ts = Date.now();
+      const signature = await signCanonical(
+        wer.privateKey,
+        `space-protection-request|${spaceId}|${wer.deviceId}|${ts}`,
+      );
       const res = await fetch(`${BASE}/space-protection-request`, {
-        method: 'POST', headers: JSON_H,
+        method: 'POST',
+        // Jeder Antrag mit eigener Absender-IP: die Pro-IP-Bremse (20/Minute)
+        // gehört nicht zu dem, was hier gemessen wird — sonst hinge die Zahl der
+        // Prüfungen an ihr, und die nächste zusätzliche Probe fiele um.
+        headers: { ...JSON_H, 'x-forwarded-for': `198.51.100.${(antragIp++) % 250}` },
         body: JSON.stringify({
-          space_id: spaceId, gruender_id: youngFounder.deviceId,
+          space_id: spaceId, gruender_id: wer.deviceId,
           field: 'fsk', target_value: targetValue,
           institution: 'Kita Beispiel', email: 'kontakt@beispiel.de',
           justification: 'Betreute Gruppe.',
+          signature, timestamp: ts, gruender_public_key_jwk: wer.publicKeyJwk,
         }),
       });
       return { status: res.status, json: await res.json().catch(() => ({})) };
@@ -484,6 +520,55 @@ async function run() {
       const { status, json } = await antrag(YOUNG_APPROVED_SPACE, '0,6,12,16,18');
       assertEq(status, 503, 'status');
       assertEq(json.error, 'forgejo_token_missing', 'error');
+    });
+
+    // ── 8) 1206: Die Obergrenze darf niemandem sagen, wie alt der Gründer ist ─
+    //
+    // Zwei Häuser, nach außen ununterscheidbar: beide tragen die Hand-Freigabe
+    // {0,6,12}, beide sagen das am offenen `GET /fsk/status/:id`. Der Unterschied
+    // steckt allein in der Gründungs-Stufe — 18 beim einen, 12 beim anderen. Bis
+    // 1206 beantwortete der Antrags-Endpunkt genau diesen Unterschied jedem, der
+    // die Haus-ID kannte: „18 geht" gegen „18 geht nicht" heißt „der Gründer ist
+    // jünger als 18" (**R4**).
+    await check('1206: der ECHTE Gründer sieht den Unterschied weiterhin', async () => {
+      const { status, json } = await anchor(youngFounder, GAP_YOUNG_SPACE);
+      assertEq(status, 200, 'Anker steht');
+      assertLevels(json.fsk_levels, [0, 6, 12], 'Freigabe mit Lücke');
+      assertLevels(json.fsk_requestable, [0, 6, 12], 'Obergrenze aus der Gründungs-Stufe');
+      // Beim 18er-Gründer desselben Aussehens ist 16 beantragbar …
+      const beimAchtzehner = await antrag(GAP_SPACE, '16', gapFounder);
+      assertEq(beimAchtzehner.status, 503, 'GAP_SPACE (Gründer 18) nimmt 16 an');
+      // … beim Zwölfer nicht. Genau diese zwei Antworten waren die Auskunft.
+      const beimZwoelfer = await antrag(GAP_YOUNG_SPACE, '16');
+      assertEq(beimZwoelfer.status, 400, 'GAP_YOUNG_SPACE (Gründer 12) weist 16 ab');
+      assertEq(beimZwoelfer.json.error, 'invalid_target', 'und zwar als Zielwert-Absage');
+    });
+
+    await check('1206: ein Fremder bekommt an BEIDEN Häusern dieselbe Antwort', async () => {
+      // `unapprovedFounder` hat einen echten, bewiesenen Schlüssel — er ist nur
+      // nicht der Gründer dieser beiden Häuser. Mehr braucht ein Angreifer nicht:
+      // die Haus-ID steht im Einladungslink, die Menge am offenen Status.
+      const antworten = new Set();
+      for (const haus of [GAP_SPACE, GAP_YOUNG_SPACE]) {
+        for (const ziel of ['12', '16', '18', '0,6,12,16,18']) {
+          const { status, json } = await antrag(haus, ziel, unapprovedFounder);
+          antworten.add(`${status}/${json.error}`);
+        }
+      }
+      assertEq(antworten.size, 1, `eine einzige Antwort (${[...antworten].join(' | ')})`);
+      assertTrue(antworten.has('403/not_space_founder'), 'und zwar der Gründer-Riegel');
+    });
+
+    await check('1206: von außen sehen die beiden Häuser weiterhin gleich aus', async () => {
+      // Die Gegenprobe zur Probe: wäre schon der offene Status verschieden,
+      // bewiese die Gleichheit oben nichts.
+      const lies = async (id) => (await (await fetch(`${BASE}/fsk/status/${encodeURIComponent(id)}`)).json());
+      const a = await lies(GAP_SPACE);
+      const b = await lies(GAP_YOUNG_SPACE);
+      assertLevels(a.fsk_stufen, [0, 6, 12], 'GAP_SPACE');
+      assertLevels(b.fsk_stufen, [0, 6, 12], 'GAP_YOUNG_SPACE');
+      assertEq(a.fsk_requestable, undefined, 'keine Obergrenze am offenen Endpunkt (GAP_SPACE)');
+      assertEq(b.fsk_requestable, undefined, 'keine Obergrenze am offenen Endpunkt (GAP_YOUNG_SPACE)');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

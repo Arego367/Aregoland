@@ -13037,11 +13037,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     // nie ein Antrag angekommen. Jetzt entscheidet die Server-Antwort,
                                     // ob der Erfolgs-Zustand gesetzt wird.
                                     if (fskAntragSubmitting) return;
+                                    // 1206: Ohne eigene Identität gibt es keine
+                                    // Unterschrift — und ohne Konto auch kein Haus,
+                                    // dessen Gründer man wäre. Der Knopf steht dann
+                                    // gar nicht da; die Abfrage ist nur der Riegel
+                                    // davor, damit unten nichts Ungesichertes rausgeht.
+                                    if (!identity) return;
                                     setFskAntragSubmitting(true);
                                     try {
                                       const result = await submitSpaceProtectionRequest({
                                         space_id: selectedSpace.id,
-                                        gruender_id: selectedSpace.founderId,
+                                        // 1206: Der Antrag ist jetzt gründer-signiert, und
+                                        // unterschreiben können wir nur mit der EIGENEN
+                                        // Identität — darum steht hier `identity.deviceId`
+                                        // statt der lokal gemerkten `founderId`. Für einen
+                                        // Gründer ist das dieselbe ID (die Sektion ist
+                                        // gründer-only); laufen die beiden auseinander,
+                                        // sagt der Server das ehrlich, statt eine fremde
+                                        // Kennung unbewiesen durchzuwinken.
+                                        gruender_id: identity.deviceId,
                                         field: protectionField,
                                         // 1156: Die Menge geht KANONISCH raus — aufsteigend,
                                         // doppelfrei, mit Komma verbunden („0,6,12"). Der
@@ -13057,7 +13071,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                         al_id: loadAlId() ?? undefined,
                                         version: window.__APP_VERSION ?? '',
                                         platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
-                                      });
+                                      }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                       if (result.ok) {
                                         setFskAntragSent(true);
                                         onShowToast?.(t('spaces.fskApplicationSentToast'));
@@ -13084,7 +13098,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                           result.error === 'missing_fields' && genannt ? t('spaces.protectionRequestMissing', { fields: genannt }) :
                                           result.error === 'network_error' ? t('spaces.protectionRequestNoConnection') :
                                           result.error === 'invalid_field' || result.error === 'invalid_target'
-                                            ? t('spaces.protectionRequestInvalidTarget')
+                                            ? t('spaces.protectionRequestInvalidTarget') :
+                                          // 1206: Der Gründer-Nachweis hat nicht getragen. Für
+                                          // einen echten Gründer bleibt genau ein Grund übrig:
+                                          // der Server kennt sein Haus noch nicht (die
+                                          // Anker-Zeile entsteht beim Öffnen des Hauses mit
+                                          // Internet). Das ist behebbar, also sagen wir wie —
+                                          // ein „geht nicht" ohne Grund ist keine Antwort (P14).
+                                          result.error === 'not_space_founder'
+                                          || result.error === 'signature_required'
+                                          || result.error === 'invalid_signature'
+                                          || result.error === 'timestamp_skew'
+                                            ? t('spaces.protectionRequestNotFounder')
                                             // Rest sind Server-/Forgejo-Störungen: nicht seine
                                             // Schuld, also auch nicht nach einer Änderung an den
                                             // Feldern verlangen. Der Code steht dabei, damit ein

@@ -1781,6 +1781,13 @@ export function isEmailShaped(value: string): boolean {
  * Forgejo-Issue an — nicht die App: nur der Server hat das Bot-Token. Vorher
  * versuchte der Browser das selbst, mit einem Token, das es nie gab; dabei ist
  * nie ein Antrag entstanden (1103a).
+ *
+ * 1206: Der Antrag ist gründer-signiert. `gruender_id` war bis dahin eine
+ * blanke Behauptung, und seit 1156 weist der Endpunkt einen Zielwert ab, den
+ * die Gründungs-Stufe des Hauses nicht hergibt — wer eine Haus-ID kannte,
+ * konnte daraus das Alter des Gründers ablesen (**R4**). Signiert wird mit der
+ * EIGENEN Identität; sie ist die einzige, die wir beweisen können, und der
+ * Server hält sie gegen den Gründer, den er zum Haus kennt.
  */
 export async function submitSpaceProtectionRequest(data: {
   space_id: string;
@@ -1795,12 +1802,15 @@ export async function submitSpaceProtectionRequest(data: {
   al_id?: string;
   version?: string;
   platform?: string;
-}): Promise<{ ok: true; issue_number: number | null; html_url: string | null } | { ok: false; error: string; fields?: string[] }> {
+}, auth: SpaceOwnerAuth): Promise<{ ok: true; issue_number: number | null; html_url: string | null } | { ok: false; error: string; fields?: string[] }> {
   try {
+    const timestamp = Date.now();
+    const canonical = `space-protection-request|${data.space_id}|${data.gruender_id}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/space-protection-request`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {

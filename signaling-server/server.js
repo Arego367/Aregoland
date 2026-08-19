@@ -16623,7 +16623,11 @@ const server = createServer(async (req, res) => {
   // Body (JSON):
   //   space_id      — Pflicht (Haus, um das es geht)
   //   gruender_id   — Pflicht (Rate-Limit-Schlüssel; steht seit 1146a NICHT
-  //                   mehr im Issue)
+  //                   mehr im Issue). Seit 1206 nachgewiesen statt behauptet.
+  //   signature     — Pflicht (1206), ECDSA über
+  //                   `space-protection-request|<space_id>|<gruender_id>|<ts>`
+  //   timestamp     — Pflicht (1206), ±5 min
+  //   gruender_public_key_jwk — optional, für Aufrufer ohne offene WS-Verbindung
   //   field         — Pflicht, 'fsk' | 'featureFsk' (Allowlist)
   //   target_value  — Pflicht, je Schalter erlaubte Werte (Allowlist)
   //   institution   — Pflicht (Träger, der den Antrag stellt)
@@ -16670,6 +16674,7 @@ const server = createServer(async (req, res) => {
       const {
         space_id, gruender_id, field, target_value, institution, email,
         justification, space_name, website, al_id, version, platform,
+        signature, timestamp, gruender_public_key_jwk,
       } = payload;
 
       // 1103p: Jede Absage sagt, WELCHES Feld sie meint. Vorher kam nur
@@ -16685,6 +16690,62 @@ const server = createServer(async (req, res) => {
       if (fehlendeFelder.length) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields', fields: fehlendeFelder }));
+        return;
+      }
+
+      // ── 1206: Gründer-Nachweis. Er steht VOR der Obergrenzen-Prüfung ────────
+      //
+      // Bis hierher war `gruender_id` eine blanke Behauptung: sie diente als
+      // Schlüssel der Tages-Bremse und wurde gegen nichts geprüft. Seit 1156
+      // weist der Endpunkt einen Zielwert ab, den die Gründungs-Stufe des
+      // HAUSES nicht hergibt — wer eine Haus-ID kennt, konnte damit Stufen
+      // anklopfen und aus der Absage lesen, dass der Gründer jünger ist als
+      // diese Stufe. Das ist eine Alters-Auskunft über einen Dritten (**R4**),
+      // derselbe Fall wie der Einladungs-Heartbeat vor 1150.
+      //
+      // Die REIHENFOLGE ist der Kern, nicht der Nachweis allein: stünde er
+      // hinter der Obergrenze, antwortete der Endpunkt weiter jedem, und die
+      // Auskunft bliebe wortgleich dieselbe. Darum gilt hier wie an den
+      // Einladungscodes „der Nachweis kommt vor der Stufe"
+      // (`Agenten/FSK-Stufen.md`) — wer daran umbaut, tauscht die beiden
+      // nicht. Aus demselben Grund steht er vor der Zielwert-Allowlist: alles,
+      // was über das HAUS entscheidet, liegt hinter ihm.
+      //
+      // Mechanik wörtlich vom Anker (`POST /spaces/:id/subscription`, 338a):
+      // Signatur über einen kanonischen String mit Zeitstempel, geprüft via
+      // `verifyIdentityOwnership` (Live-Schlüssel der offenen WS-Verbindung ODER
+      // mitgelieferter selbst-zertifizierender Public-Key). Der Server speichert
+      // dabei keinen Schlüssel (374).
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const antragCanonical = `space-protection-request|${String(space_id)}|${String(gruender_id)}|${timestamp}`;
+      const antragJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object'
+        ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(String(gruender_id), signature, antragCanonical, antragJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Die Signatur belegt nur den Schlüsselbesitz — noch nicht, dass diese ID
+      // dieses Haus gegründet hat. Das sagt allein der Server-Stand
+      // (`public_spaces.gruender_id`, sonst der Anker `space_subscriptions`,
+      // beide beim Erb-Wechsel synchron geschwenkt). Fail-closed wie überall:
+      // kennt der Server das Haus nicht, ist niemand sein Gründer.
+      //
+      // Was diese Antwort verrät, weiß der Aufrufer schon: er hat seinen eigenen
+      // Schlüssel bewiesen und erfährt nur, dass ER dieses Haus nicht gegründet
+      // hat. Ein Haus, das es nicht gibt, ist davon nicht zu unterscheiden.
+      if (!isSpaceFounderActor(space_id, gruender_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
 
@@ -16744,6 +16805,13 @@ const server = createServer(async (req, res) => {
       // Tages-Limit pro Gründer. Nur PRÜFEN — verbraucht wird der Slot erst nach
       // erfolgreich angelegtem Issue (241b), damit ein Server-Fehler dem
       // Gründer keinen Versuch wegnimmt.
+      //
+      // 1206: Diese Bremse trägt erst jetzt wirklich. Ihr Schlüssel war eine
+      // frei behauptete `gruender_id` — wer sie rotierte, hatte beliebig viele
+      // Tages-Kontingente, und gedeckelt hat den Fall allein die IP-Bremse
+      // oben. Seit dem Nachweis darüber ist der Schlüssel eine bewiesene ID,
+      // die zum Haus gehört: fünf Anträge pro Tag und Gründer, nicht pro
+      // Behauptung.
       const now = Date.now();
       const dayAgo = now - 24 * 60 * 60 * 1000;
       const stamps = (protectionRequestRateLimit.get(String(gruender_id)) ?? []).filter(t => t > dayAgo);
