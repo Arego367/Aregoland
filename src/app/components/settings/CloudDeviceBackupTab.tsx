@@ -172,11 +172,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // kanonische ActionRow sein kann.
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   // 1029: „Dieses Gerät entfernen" leert den Zwischenspeicher — das passiert erst
-  // nach ausdrücklicher EUDI-Bestätigung, nicht auf einen Tastendruck (Aras
-  // 1018n: „Nicht einfach alles löschen wenn es nur gedrückt wird"). Steht hier
-  // ein Wert, ist die Rückfrage beantwortet und die Hash-Eingabe offen.
+  // nach ausdrücklicher Bestätigung, nicht auf einen Tastendruck (Aras 1018n:
+  // „Nicht einfach alles löschen wenn es nur gedrückt wird"). Bestätigt wird
+  // seit 1061 mit dem Entsperr-Wert (`verifyUnlockInput`), nicht mit dem
+  // EUDI-Anker. Steht hier ein Wert, ist die Rückfrage beantwortet und die
+  // Eingabe offen.
   const [selfRemoveConfirm, setSelfRemoveConfirm] = useState(false);
-  const [selfRemoveHash, setSelfRemoveHash] = useState("");
+  const [selfRemoveInput, setSelfRemoveInput] = useState("");
   const [selfRemoveError, setSelfRemoveError] = useState<string | null>(null);
   // 510q: Akkordeon — genau eine Karte gleichzeitig offen (Geräte-Karten je
   // deviceId, plus die „Zusätzliche Sicherung"-Karte). Referenz: Menschen-Seite.
@@ -399,17 +401,22 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   };
 
   /**
-   * 1029: Der Nachweis vor dem Leeren. Rein lokal — 1061: gegen das
+   * 1029: Die Bestätigung vor dem Leeren. Rein lokal — 1061: gegen das
    * Entsperr-Geheimnis (`auth/unlock-secret.ts`), das der Server nie zu sehen
    * bekommt, nicht mehr gegen den öffentlichen Anker `eudi_hash`. Niemand außer
    * dem Halter dieses Werts kann das auslösen, wir auch nicht.
+   *
+   * NICHT der EUDI-Nachweis (1219). Der liegt bei `suspendDevice` weiter unten
+   * und prüft etwas anderes (`eudi-recovery.ts`); bis 1219 hieß dieser Weg hier
+   * ebenso „…ByEudi" und wurde deshalb in 1159 einmal dafür gehalten. Name und
+   * geprüfter Wert sagen jetzt dasselbe — wer das umbaut, hält sie zusammen.
    *
    * Ehrlich benannte Grenze (S7): Der Wert liegt lokal auf dem Gerät. Er hält
    * jeden auf, der den Knopf nur drückt — er hält niemanden auf, der den
    * Gerätespeicher direkt ausliest. Genau das, und nicht mehr, verspricht auch
    * der Text daneben.
    */
-  const confirmSelfRemoveByEudi = async () => {
+  const confirmSelfRemoveByUnlock = async () => {
     if (unlockOnLegacyAnchor && !getEudiHash()) {
       // Dieselbe Lage wie in den Sperr-Bildschirmen — aber ein ANDERER Ausweg,
       // deshalb seit 1195 ein eigener Text (`settings.accountLockedNoHash` hängt
@@ -421,7 +428,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setSelfRemoveError(t('settings.deviceSelfRemoveNoValue'));
       return;
     }
-    if (!verifyUnlockInput(selfRemoveHash)) {
+    if (!verifyUnlockInput(selfRemoveInput)) {
       setSelfRemoveError(t('settings.unlockMismatch'));
       return;
     }
@@ -464,8 +471,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
 
   const removeDevice = async (device: LinkedDevice) => {
     if (device.deviceId === ownDeviceId) {
-      // Kein Löschen auf Tastendruck: erst die EUDI-Bestätigung öffnen.
-      setSelfRemoveHash("");
+      // Kein Löschen auf Tastendruck: erst die Entsperr-Bestätigung öffnen.
+      setSelfRemoveInput("");
       setSelfRemoveError(null);
       setSelfRemoveConfirm(true);
       return;
@@ -1105,7 +1112,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           zustands-gesteuert, passt zur ActionRow. Die Beschreibung nennt die
           Konsequenz (eigenes Gerät vs. anderes Gerät).
           1029: Beim EIGENEN Gerät ist das nur die erste Stufe — danach kommt die
-          EUDI-Bestätigung unten, und erst die leert wirklich. */}
+          Entsperr-Bestätigung unten, und erst die leert wirklich. */}
       {(() => {
         const td = devices.find(d => d.deviceId === removeTarget);
         const isOwn = removeTarget === ownDeviceId;
@@ -1119,9 +1126,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               ? t('settings.deviceRemoveConfirmOwn')
               : t('settings.deviceRemoveConfirmOther', { device: td ? deviceLabel(td.deviceId) : '' })}
             // 1029: Beim eigenen Gerät öffnet dieser Knopf nur die
-            // EUDI-Bestätigung — geleert wird hier noch nichts, und das steht
-            // auch drauf („Weiter") statt eines Knopfes, der so aussieht, als
-            // wäre danach alles weg.
+            // Entsperr-Bestätigung — geleert wird hier noch nichts, und das
+            // steht auch drauf („Weiter") statt eines Knopfes, der so aussieht,
+            // als wäre danach alles weg.
             confirmLabel={isOwn ? t('settings.deviceRemoveSelfNext') : t('settings.deviceRemove')}
             cancelLabel={t('common.cancel')}
             variant="destructive"
@@ -1131,11 +1138,14 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
         );
       })()}
 
-      {/* 1029: EUDI-Bestätigung vor dem Leeren des eigenen Geräts. Aras (1018n):
-          „Bestätigung durch EUDI zum Löschen. Nicht einfach alles löschen wenn es
-          nur gedrückt wird." Kein Ablauf-Timer, kein „wenn du nicht
-          widersprichst" — es braucht ein ausdrückliches Ja (S10), und zwar eines,
-          das nur der Halter des Hashes geben kann.
+      {/* 1029: Entsperr-Bestätigung vor dem Leeren des eigenen Geräts. Aras
+          (1018n): „Bestätigung durch EUDI zum Löschen. Nicht einfach alles
+          löschen wenn es nur gedrückt wird." Den Auftrag löst seit 1061 der
+          Entsperr-Wert ein, nicht mehr der Anker — was der Satz verlangt (ein
+          Wert, den nur der Halter hat), leistet er unverändert. Kein
+          Ablauf-Timer, kein „wenn du nicht widersprichst" — es braucht ein
+          ausdrückliches Ja (S10), und zwar eines, das nur der Halter dieses
+          Werts geben kann.
           Bausteine: CenteredAlertDialog + TextField + Button (0 App Modul.md),
           derselbe Weg wie im Sperrbildschirm. */}
       <CenteredAlertDialog
@@ -1146,19 +1156,19 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           <div className="bg-danger-soft p-4 rounded-2xl"><Trash2 size={32} className="text-danger" aria-hidden="true" /></div>
         </div>
         <AlertDialogTitle className="text-lg font-bold text-fg text-center mb-2">
-          {t('settings.deviceSelfRemoveEudiTitle')}
+          {t('settings.deviceSelfRemoveUnlockTitle')}
         </AlertDialogTitle>
         <AlertDialogDescription className="text-sm text-fg-muted text-center leading-relaxed mb-2">
-          {t('settings.deviceSelfRemoveEudiBody')}
+          {t('settings.deviceSelfRemoveUnlockBody')}
         </AlertDialogDescription>
         {/* Ehrlich, was die Bestätigung leistet — und was nicht (S7). */}
         <p className="text-xs text-fg-muted text-center leading-relaxed mb-4">
-          {t('settings.deviceSelfRemoveEudiHint')}
+          {t('settings.deviceSelfRemoveUnlockHint')}
         </p>
         <TextField
           ariaLabel={unlockField}
-          value={selfRemoveHash}
-          onChange={(v) => { setSelfRemoveHash(v); setSelfRemoveError(null); }}
+          value={selfRemoveInput}
+          onChange={(v) => { setSelfRemoveInput(v); setSelfRemoveError(null); }}
           placeholder={unlockField}
           error={selfRemoveError ?? undefined}
           charwise
@@ -1168,11 +1178,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           <Button
             variant="danger"
             block
-            disabled={!selfRemoveHash.trim() || busyId === ownDeviceId}
-            onClick={() => { void confirmSelfRemoveByEudi(); }}
+            disabled={!selfRemoveInput.trim() || busyId === ownDeviceId}
+            onClick={() => { void confirmSelfRemoveByUnlock(); }}
           >
             {busyId === ownDeviceId && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
-            {t('settings.deviceSelfRemoveEudiConfirm')}
+            {t('settings.deviceSelfRemoveUnlockConfirm')}
           </Button>
           <AlertDialogCancel asChild>
             <Button variant="secondary" disabled={busyId === ownDeviceId} className="border border-line" block>
