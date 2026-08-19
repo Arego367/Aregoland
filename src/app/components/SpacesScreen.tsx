@@ -927,6 +927,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // nach der Antwort des Servers, denn er entscheidet die Gestalt.
   const [inviteQrOnly, setInviteQrOnly] = useState(false);
   const [inviteCodeLoading, setInviteCodeLoading] = useState(false);
+  // 1173: Warum kein Code da ist. Vorher stand an dieser Stelle fest „Server
+  // nicht erreichbar" — seit 1137 signiert `registerInviteToRegistry` vor dem
+  // Aufruf, und ein abgebrochener Fingerabdruck landete in derselben Zeile.
+  // `postInviteCode` wirft nie (es fängt selbst und liefert `status: 0`), der
+  // umschließende `catch` ist also praktisch nur noch der Signier-Pfad.
+  //   sign    — nicht bestätigt (Touch abgebrochen, Keystore/Passkey-Fehler)
+  //   offline — Anfrage kam gar nicht an (`status: 0`)
+  //   denied  — Server hat geantwortet und abgelehnt (401/403/400)
+  //   retry   — 5× Code-Kollision, sonst nichts kaputt
+  const [inviteCodeError, setInviteCodeError] = useState<"sign" | "offline" | "denied" | "retry" | null>(null);
   const [inviteCodeCopied, setInviteCodeCopied] = useState(false);
   const [settingsInviteOpen, setSettingsInviteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<Record<string, boolean>>({});
@@ -4208,6 +4218,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!identity) return;
     setInviteCodeLoading(true);
     setInviteShortCode("");
+    setInviteCodeError(null);
     try {
       const expiresAt = ttlMs >= 365 * 24 * 60 * 60 * 1000 ? null : new Date(Date.now() + ttlMs).toISOString();
       // 366u (Grundsatz „Server nur Ciphertext"): Haus-Name + Gründer-Name lagen
@@ -4223,7 +4234,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Fingerabdruck (dieses Panel holt sich seinen Code beim Öffnen von selbst).
       const auth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
       const timestamp = Date.now();
-      const signature = await signData(auth.signingKey, inviteCreateCanonical(space.id, identity.deviceId, timestamp));
+      // 1173: Das Signieren hat einen EIGENEN catch. Steckte es weiter im großen
+      // try, wäre ein abgebrochener Fingerabdruck von einem toten Netz nicht mehr
+      // zu unterscheiden — und der Nutzer läse „Server nicht erreichbar", obwohl
+      // nur seine Bestätigung fehlt (P14: der Grund muss stimmen).
+      let signature: string;
+      try {
+        signature = await signData(auth.signingKey, inviteCreateCanonical(space.id, identity.deviceId, timestamp));
+      } catch {
+        setInviteCodeError("sign");
+        setInviteCodeLoading(false);
+        return;
+      }
       // 1133i: Kinder-Haus → Vor-Ort-QR statt Kurzcode. Weiß dieses Gerät die
       // Stufen-Menge noch nicht, fängt es beim Kurzcode an und stellt um, sobald
       // der Server `qr_only` sagt — entschieden wird dort, nicht hier.
@@ -4246,7 +4268,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // Einlöser sie VOR dem Beitritt sieht (Default 'displayName').
           joinIdentity: space.joinIdentityRequirement ?? 'displayName',
         }, auth, { signature, timestamp });
-        if (res.status === 409) continue; // Kollision → neuer Code
+        if (res.status === 409) { setInviteCodeError("retry"); continue; } // Kollision → neuer Code
         // 1133i: Der Server kennt die Stufe des Hauses sicher, dieses Gerät nur
         // vielleicht. Sagt er `qr_only`, war die Vermutung oben zu lasch —
         // einmal umstellen und denselben Weg mit dem langen Token gehen.
@@ -4257,10 +4279,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // QR enthält nur den Kurzcode
           setInviteEncoded(finalCode);
           setInviteQrOnly(qrOnly);
+          setInviteCodeError(null);
+        } else {
+          // 1173: `status: 0` heißt, die Anfrage kam gar nicht erst an — nur DAS
+          // ist „Server nicht erreichbar". Jede andere Antwort hat der Server
+          // selbst geschickt: er ist erreichbar und sagt Nein (401 Signatur,
+          // 403 FSK-Riegel, 400 fehlende Angaben).
+          setInviteCodeError(res.status === 0 ? "offline" : "denied");
         }
         break;
       }
-    } catch { /* server unreachable */ }
+    } catch {
+      // 1173: Hierher kommt nur noch, was NEBEN dem Signieren und dem Aufruf
+      // schiefgeht (Sealen des Namens-Blobs, Code-Erzeugung). Das ist kein
+      // Netz-Problem, also wird auch keines behauptet.
+      setInviteCodeError("retry");
+    }
     setInviteCodeLoading(false);
   };
 
@@ -12509,6 +12543,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <span className="text-xs font-semibold text-fg">{t('spaces.inviteQrOnlyTitle')}</span>
                                   </div>
                                   <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.inviteQrOnlyHint')}</p>
+                                  {/* 1173: Derselbe Fehl-Pfad wie beim Kurzcode — hier stand
+                                      bisher gar nichts, der QR blieb einfach aus. Der Knopf
+                                      darunter ist der Weg zurück, der Grund gehört daneben. */}
+                                  {inviteCodeError && !inviteCodeLoading && (
+                                    <p className="text-[11px] text-warning leading-relaxed mt-2" role="status" aria-live="polite">
+                                      {t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
+                                        : inviteCodeError === "denied" ? 'spaces.inviteErrDenied'
+                                        : inviteCodeError === "retry" ? 'spaces.inviteErrRetry'
+                                        : 'spaces.inviteErrOffline')}
+                                    </p>
+                                  )}
                                   {inviteCodeLoading ? (
                                     <div className="flex justify-center py-2">
                                       <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
@@ -12529,8 +12574,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <div className="flex items-center justify-between mb-2">
                                   <div className="flex items-center gap-1.5">
                                     <Hash size={13} className="text-accent"  aria-hidden="true" />
-                                    <span className="text-xs font-semibold text-fg">Kurzcode</span>
-                                    <span className="text-[10px] text-fg-muted">— 1h gültig, einmalig</span>
+                                    <span className="text-xs font-semibold text-fg">{t('spaces.inviteShortCodeTitle')}</span>
+                                    {/* 1173: Hier stand fest verdrahtet „— 1h gültig, einmalig".
+                                        Beide Hälften waren falsch: die Frist wählt der Nutzer
+                                        selbst (sie steht als `inviteValidFor` über dem QR), und
+                                        `singleUse` ist in diesem Zweig immer `false` — der Server
+                                        löscht den Code beim Nachschlagen nur, wenn `single_use`
+                                        gesetzt ist, und das ist er nur beim Vor-Ort-QR. Ein Code,
+                                        den man für einmalig hält, wird sorgloser weitergereicht
+                                        als einer, von dem man weiß, dass er offen bleibt. */}
+                                    <span className="text-[10px] text-fg-muted">{t('spaces.inviteShortCodeMultiUse')}</span>
                                   </div>
                                 </div>
                                 {inviteCodeLoading ? (
@@ -12551,9 +12604,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       {inviteCodeCopied ? <Check size={14} className="text-accent"  aria-hidden="true" /> : <Copy size={14}  aria-hidden="true" />}
                                     </button>
                                   </div>
-                                ) : (
-                                  <p className="text-[10px] text-fg-muted text-center">Server nicht erreichbar</p>
-                                )}
+                                ) : inviteCodeError ? (
+                                  /* 1173: Der Grund steht dort, wo es nicht ging, und sagt, wer
+                                     ihn auflösen kann (P14). Vorher stand hier für JEDEN Fehler
+                                     „Server nicht erreichbar" — seit 1137 signiert diese Funktion
+                                     vorher, und ein abgebrochener Fingerabdruck landete in
+                                     derselben Zeile. Ohne Grund kein Text: solange nichts
+                                     versucht wurde, wird auch nichts behauptet. */
+                                  <div className="space-y-2">
+                                    {/* R5: Der Grund taucht erst nach dem Fehlschlag auf — ohne
+                                        Live-Bereich bliebe er beim Vorlesen unbemerkt, und der
+                                        Schirm zeigte einfach nichts an. */}
+                                    <p className="text-[11px] text-warning text-center leading-relaxed" role="status" aria-live="polite">
+                                      {t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
+                                        : inviteCodeError === "denied" ? 'spaces.inviteErrDenied'
+                                        : inviteCodeError === "retry" ? 'spaces.inviteErrRetry'
+                                        : 'spaces.inviteErrOffline')}
+                                    </p>
+                                    <Button onClick={() => regenerateInvite()} variant="soft" className="w-full font-bold">
+                                      <RotateCcw size={14}  aria-hidden="true" />
+                                      {t('spaces.inviteRetry')}
+                                    </Button>
+                                  </div>
+                                ) : null}
                               </div>
                               )}
 
@@ -12580,7 +12653,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 </Button>
                                 )}
                                 <Button
-                                  onClick={() => { setInviteEncoded(""); setInviteShortCode(""); setSettingsInviteOpen(false); }}
+                                  onClick={() => { setInviteEncoded(""); setInviteShortCode(""); setInviteCodeError(null); setSettingsInviteOpen(false); }}
                                   variant="soft"
                                   tone="danger"
                                   className={inviteQrOnly ? "flex-1 font-bold" : undefined}
