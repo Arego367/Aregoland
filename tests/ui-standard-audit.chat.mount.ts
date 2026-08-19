@@ -79,8 +79,8 @@ function seedVerlauf(): void {
  * ein `undefined` aus einem `await` waere ein stiller Sonderfall, den der Schirm
  * nie zu sehen bekommen soll.
  */
-function chatScreen() {
-  return React.createElement(ChatScreen, {
+function chatScreenProps() {
+  return {
     ...NAV,
     chatId: 'AL-TEST-ANNA-0002',
     chatName: 'Anna Bergmann',
@@ -121,10 +121,72 @@ function chatScreen() {
     isCallPathReady: () => true,
     deepLinkMessageId: null,
     onDeepLinkConsumed: NOOP,
-  } as never);
+  };
+}
+
+/** Der Schirm im Normalfall — die Eigenschaften oben, unveraendert. */
+function chatScreen() {
+  return React.createElement(ChatScreen, chatScreenProps() as never);
 }
 
 export const CASES: AuditCases = {
+  // ── Ansichten ─────────────────────────────────────────────────────────────
+  /**
+   * Der Chat selbst: Kopf mit Sicherheits-Zustand, die Blasen beider Seiten,
+   * die Eingabe-Leiste mit Anhang-, Emoji- und Sende-Knopf. Bis 1172 stand
+   * davon nichts in einer Messung — der Bereich kannte nur seine sechs
+   * Portal-Faelle, und die messen alle nur, was UEBER dem Chat liegt.
+   *
+   * Beide Blasen-Rollen sind drin (eigene und fremde): sie tragen
+   * verschiedene Flaechen, ein Kontrast-Fehler steckt darum immer nur in einer
+   * von beiden.
+   */
+  'chat/verlauf': {
+    deck: '913',
+    modus: 'ansicht',
+    render: chatScreen,
+    seed: seedVerlauf,
+  },
+  /**
+   * Derselbe Schirm mit angefangener Antwort: die Antwort-Leiste ueber dem
+   * Eingabefeld samt Verwerfen-Kreuz. Gibt es nur in diesem Zustand.
+   */
+  'chat/antwort-angefangen': {
+    deck: '913',
+    modus: 'ansicht',
+    open: [{ hold: '[data-msg-id="chat-msg-2"] > div' }, '[role="menuitem"]:has-text("Antworten")'],
+    render: chatScreen,
+    seed: seedVerlauf,
+  },
+  /**
+   * Der leere Chat — was man beim ersten Oeffnen sieht. Eigene Oberflaeche
+   * (Hinweis statt Blasen) und darum ein eigener Fall.
+   */
+  'chat/leer': {
+    deck: '913',
+    modus: 'ansicht',
+    render: chatScreen,
+    seed: () => {
+      localStorage.removeItem(`aregoland_msg_${CHAT_ROOM}`);
+    },
+  },
+  /**
+   * Der gesperrte Chat: statt der Eingabe-Leiste steht dort ein Grund. Der
+   * haeufigste Fall ist die FSK-Sperre — und der Text ist das Einzige, was der
+   * Nutzer dann noch sieht, also muss gerade er lesbar sein.
+   */
+  'chat/gesperrt': {
+    deck: '913',
+    modus: 'ansicht',
+    render: () =>
+      React.createElement(ChatScreen, {
+        ...chatScreenProps(),
+        chatLockReason: 'Dieser Chat ist gesperrt, solange dein Alter nicht bestaetigt ist.',
+      } as never),
+    seed: seedVerlauf,
+  },
+
+  // ── Portal-Ebenen ─────────────────────────────────────────────────────────
   /**
    * Das Halte-Menue an der Nachricht. Der einzige Fall des Pruefers, der nicht
    * ueber einen Klick aufgeht: gedrueckt und GEHALTEN (`{ hold }`, siehe
