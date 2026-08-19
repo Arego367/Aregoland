@@ -43,11 +43,42 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { readOwnClusterDevices } from "@/app/auth/identity";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
-import { narrowMemberDevices, type SpaceMember, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
+import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyCertificate, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import { narrowMemberDevices, type SpaceMember, type SpaceMemberDevice, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
 
-/** Domänen-Trenner — diese Signatur darf mit keiner anderen verwechselbar sein. */
-const DEVICES_DOMAIN = "aregoland-space-member-devices:v1:";
+/**
+ * Domänen-Trenner — diese Signatur darf mit keiner anderen verwechselbar sein.
+ *
+ * `v2` seit 1221k: jedes aufgeführte Gerät bringt seinen eigenen Schlüssel und
+ * seine eigene Konto-Beglaubigung mit, und beides steckt in der signierten Form.
+ * Ein `v1`-Beweis (reine ID-Liste, vom Mitglied allein behauptet) geht damit
+ * nicht mehr auf — gewollt: genau das war die Lücke. Bestand fällt auf
+ * „Ein-Geräte-Mitglied" zurück und wird vom Mitglieds-Gerät neu ausgestellt
+ * (`space-member-devices-sync.ts` merkt am ungültigen Beweis, dass es soweit ist).
+ */
+const DEVICES_DOMAIN = "aregoland-space-member-devices:v2:";
+
+/**
+ * Zukunfts-Grenze für `issuedAt` (1221j). Spiegelt `FUTURE_TOLERANCE_MS` beim
+ * Rollen-Nachweis, und aus demselben Grund: `issuedAt` steckt in der SIGNIERTEN
+ * Form und lässt sich darum beim Empfang nicht kappen wie die Roster-Stempel
+ * (`clampMemberStamps`) — eine Kappung bräche die Signatur. Ohne die Grenze
+ * gewönne ein vordatierter Beweis die LWW dauerhaft, und die Entfernung eines
+ * Geräts (die allein über einen FRISCHEREN Beweis wirkt) wäre nicht mehr
+ * durchsetzbar. Ehrliche Geräte liegen im Sekunden-Bereich; ein verstellt-
+ * schnelles heilt sich beim nächsten Abgleich selbst.
+ */
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+
+/** Kanonische Form EINES aufgeführten Geräts — alles, was seine Prüfung braucht. */
+function canonicalDeviceEntry(d: SpaceMemberDevice): { id: string; key: string; cert: string } {
+  return {
+    id: d.deviceId,
+    key: JSON.stringify({ kty: d.publicKeyJwk?.kty, crv: d.publicKeyJwk?.crv, x: d.publicKeyJwk?.x, y: d.publicKeyJwk?.y }),
+    cert: d.accountKeyCert,
+  };
+}
 
 /**
  * Deterministische Serialisierung der Geräte-Liste fürs Signieren/Prüfen.
@@ -55,9 +86,21 @@ const DEVICES_DOMAIN = "aregoland-space-member-devices:v1:";
  * Liste eines Mitglieds lässt sich nicht an ein anderes Mitglied hängen.
  * Geräte aufsteigend sortiert, damit Sender und Empfänger denselben String
  * bilden, unabhängig von der Reihenfolge.
+ *
+ * 1221k: Schlüssel und Beglaubigung je Gerät stehen MIT in der signierten Form.
+ * Jeder Eintrag prüft sich zwar auch für sich allein (die ID ist der
+ * Fingerabdruck des Schlüssels), aber so ist an der Liste überhaupt nichts mehr
+ * austauschbar, ohne die Unterschrift des Mitglieds zu brechen.
  */
-function canonicalMemberDevices(spaceId: string, memberId: string, devices: readonly string[], issuedAt: string): string {
-  const sorted = [...devices].filter(Boolean).sort();
+function canonicalMemberDevices(
+  spaceId: string,
+  memberId: string,
+  devices: readonly SpaceMemberDevice[],
+  issuedAt: string,
+): string {
+  const sorted = [...devices]
+    .map(canonicalDeviceEntry)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return DEVICES_DOMAIN + JSON.stringify({ spaceId, memberId, devices: sorted, issuedAt });
 }
 
@@ -70,8 +113,18 @@ export async function verifyMemberDevices(
   spaceId: string,
   memberId: string,
   proof: SpaceMemberDevices | undefined,
+  now?: number,
 ): Promise<boolean> {
   if (!proof || !spaceId || !memberId) return false;
+  // 1221j: Die ZEIT-Prüfung läuft IMMER frisch, VOR dem Merker und außerhalb von
+  // ihm. Sonst hinge ein gemerktes Urteil an dem „jetzt", zu dem es gefällt
+  // wurde: ein Gerät mit vorgehender Uhr merkte sich einen vordatierten Beweis
+  // als gültig, und er bliebe es auch, nachdem die Uhr sich korrigiert hat. Was
+  // unten gemerkt wird, ist darum reine Krypto über unveränderliche Werte —
+  // zeitlos wahr oder zeitlos falsch.
+  const issued = typeof proof.issuedAt === "string" ? Date.parse(proof.issuedAt) : NaN;
+  if (!issued || Number.isNaN(issued)) return false;
+  if (issued > (typeof now === "number" ? now : Date.now()) + FUTURE_TOLERANCE_MS) return false;
   // Ergebnis-Merker: ein Haus-Sync prüft die Beweise ALLER Mitglieder, und die
   // meisten sind bei jedem Sync dieselben. Ohne den Merker liefe bei jedem
   // eingehenden Paket die volle Kette (drei Krypto-Schritte) je Mitglied neu —
@@ -89,17 +142,21 @@ export async function verifyMemberDevices(
     JSON.stringify(proof.accountKeyJwk ?? null),
     proof.accountKeyCert,
   ].join("\u0000");
-  const cached = verifyCache.get(cacheKey);
-  if (cached !== undefined) return cached;
+  if (verifyCache.has(cacheKey)) return true;
   const result = await verifyMemberDevicesUncached(spaceId, memberId, proof);
-  if (verifyCache.size >= VERIFY_CACHE_MAX) verifyCache.clear();
-  verifyCache.set(cacheKey, result);
+  // Gemerkt wird nur das Ja. Ein Nein kann aus einem noch unbekannten Grund
+  // kommen (fehlendes Feld, das ein späterer Stand mitbringt); ein Ja über
+  // unveränderliche Werte bleibt eines.
+  if (result) {
+    if (verifyCache.size >= VERIFY_CACHE_MAX) verifyCache.clear();
+    verifyCache.add(cacheKey);
+  }
   return result;
 }
 
 /** Deckel des Ergebnis-Merkers — bei Überlauf komplett leeren (billig, selten). */
 const VERIFY_CACHE_MAX = 2000;
-const verifyCache = new Map<string, boolean>();
+const verifyCache = new Set<string>();
 
 /** Nur für Tests: den Merker leeren. */
 export function resetMemberDevicesVerifyCacheForTests(): void {
@@ -112,21 +169,41 @@ async function verifyMemberDevicesUncached(
   proof: SpaceMemberDevices,
 ): Promise<boolean> {
   if (!Array.isArray(proof.devices) || !proof.devices.length) return false;
-  if (typeof proof.issuedAt !== "string" || !Date.parse(proof.issuedAt)) return false;
-  if (proof.devices.some(id => typeof id !== "string" || !id)) return false;
+  const ids = proof.devices.map(d => d?.deviceId);
+  if (ids.some(id => typeof id !== "string" || !id)) return false;
   // Die Mitglieds-ID selbst gehört nicht in die Liste — sie steht ohnehin im
   // Roster. Ein Beweis, der sie mitführt, ist nicht wohlgeformt.
-  if (proof.devices.includes(memberId)) return false;
-  if (new Set(proof.devices).size !== proof.devices.length) return false;
+  if (ids.includes(memberId)) return false;
+  if (new Set(ids).size !== ids.length) return false;
   if (proof.devices.length > MAX_MEMBER_DEVICES) return false;
-  return verifyAccountKeyChain({
+
+  // Glied 1-3: das MITGLIED hat diese Liste ausgestellt.
+  if (!(await verifyAccountKeyChain({
     senderDeviceId: memberId,
     identityPublicKeyJwk: proof.identityPublicKeyJwk,
     accountKeyJwk: proof.accountKeyJwk,
     accountKeyCert: proof.accountKeyCert,
     payload: canonicalMemberDevices(spaceId, memberId, proof.devices, proof.issuedAt),
     accountSignature: proof.sig,
-  });
+  }))) return false;
+
+  // 1221k, Glied 4: JEDES aufgeführte Gerät belegt seine Konto-Zugehörigkeit
+  // SELBST — sein Geräte-Schlüssel hasht zu seiner ID und hat GENAU DIESEN
+  // Konto-Schlüssel beglaubigt. Das kann das ausstellende Mitglied nicht für ein
+  // fremdes Gerät erfinden: dafür bräuchte es dessen privaten Geräte-Schlüssel.
+  // Ohne diesen Schritt war die Liste ein blosses Wort des Ausstellers, und ein
+  // Mitglied konnte ein wildfremdes Gerät in Lesekreis, Sender-Key-Verteilung
+  // und Anruf-Erlaubnis schreiben (S17: was ein Aufrufer über sich behauptet,
+  // gilt nicht).
+  for (const d of proof.devices) {
+    if (!(await verifyAccountKeyCertificate({
+      deviceId: d.deviceId,
+      identityPublicKeyJwk: d.publicKeyJwk,
+      accountKeyJwk: proof.accountKeyJwk,
+      accountKeyCert: d.accountKeyCert,
+    }))) return false;
+  }
+  return true;
 }
 
 /**
@@ -151,6 +228,7 @@ export async function computeBestMemberDevices(
   spaceId: string,
   localMembers: readonly Pick<SpaceMember, "deviceId" | "memberDevices">[] | undefined,
   incomingMembers: readonly { deviceId: string; memberDevices?: SpaceMemberDevices }[] | undefined,
+  now?: number,
 ): Promise<Map<string, SpaceMemberDevices>> {
   const best = new Map<string, SpaceMemberDevices>();
   const consider = async (memberId: string, proof: SpaceMemberDevices | undefined): Promise<void> => {
@@ -158,7 +236,7 @@ export async function computeBestMemberDevices(
     const cur = best.get(memberId);
     // Nur prüfen, was überhaupt gewinnen kann (spart Krypto bei Wiederholungen).
     if (cur && !(Date.parse(proof.issuedAt) > Date.parse(cur.issuedAt))) return;
-    if (!(await verifyMemberDevices(spaceId, memberId, proof))) return;
+    if (!(await verifyMemberDevices(spaceId, memberId, proof, now))) return;
     best.set(memberId, proof);
   };
   for (const m of localMembers ?? []) await consider(m.deviceId, m.memberDevices);
@@ -229,13 +307,36 @@ export async function buildOwnMemberDevices(
 
   const snapshot = await readOwnClusterDevices();
   if (snapshot.self !== "listed") return { status: "unknown" };
-  const devices = snapshot.devices
-    .map(d => d.deviceId)
-    .filter(id => !!id && id !== memberId)
-    .sort()
-    .slice(0, MAX_MEMBER_DEVICES);
-  // Verlässliche Auskunft, und sie sagt: ich bin allein. Ein vorhandener Beweis
-  // gehört dann WEG (ein abgehängtes Gerät soll nicht im Haus bleiben).
+  // WELCHE Geräte dazugehören, sagt der eigene Cluster (Schritt B: die Menge
+  // kommt von dort, nicht vom Server als Auskunft über Zugehörigkeit).
+  const clusterIds = new Set(
+    snapshot.devices.map(d => d.deviceId).filter(id => !!id && id !== memberId),
+  );
+  // WOMIT sie das belegen, steht in der Konto-Geräte-Liste: Schlüssel und eigene
+  // Beglaubigung, die jedes Gerät selbst dort veröffentlicht (`account-devices.ts`).
+  // Ein Gerät ohne beides wird NICHT aufgeführt — lieber ein Gerät zu wenig als
+  // ein Beweis, den der Empfänger ohnehin verwerfen müsste. Nachgereicht wird es
+  // von selbst, sobald seine Beglaubigung im Topf ankommt (das Listen-Ereignis
+  // stößt den Abgleich erneut an).
+  const byId = new Map(getAccountRoster().map(d => [d.deviceId, d]));
+  const devices: SpaceMemberDevice[] = [];
+  for (const id of [...clusterIds].sort()) {
+    const entry = byId.get(id);
+    if (!entry?.publicKeyJwk || !entry.accountKeyCert) continue;
+    // Gegen den eigenen Konto-Schlüssel gegenprüfen, bevor es hinausgeht — sonst
+    // stellte man einen Beweis aus, den jeder Empfänger ablehnt, und merkte es nie.
+    if (!(await verifyAccountKeyCertificate({
+      deviceId: id,
+      identityPublicKeyJwk: entry.publicKeyJwk,
+      accountKeyJwk,
+      accountKeyCert: entry.accountKeyCert,
+    }))) continue;
+    devices.push({ deviceId: id, publicKeyJwk: entry.publicKeyJwk, accountKeyCert: entry.accountKeyCert });
+    if (devices.length >= MAX_MEMBER_DEVICES) break;
+  }
+  // Verlässliche Auskunft, und sie sagt: ich bin allein (oder kein Geschwister
+  // kann sich ausweisen). Ein vorhandener Beweis gehört dann WEG — ein
+  // abgehängtes Gerät soll nicht im Haus bleiben.
   if (!devices.length) return { status: "none" };
 
   const issuedAt = new Date().toISOString();
@@ -263,7 +364,7 @@ export function memberDevicesDiffer(
   a: SpaceMemberDevices | undefined,
   b: SpaceMemberDevices | undefined,
 ): boolean {
-  const listA = [...(a?.devices ?? [])].sort().join("|");
-  const listB = [...(b?.devices ?? [])].sort().join("|");
-  return listA !== listB;
+  const ids = (p: SpaceMemberDevices | undefined) =>
+    [...(p?.devices ?? [])].map(d => d?.deviceId ?? "").sort().join("|");
+  return ids(a) !== ids(b);
 }

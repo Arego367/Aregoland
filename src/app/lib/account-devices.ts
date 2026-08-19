@@ -26,6 +26,7 @@
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { loadIdentity, readOwnClusterDevices, setOwnDeviceName } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
 import {
   detectOwnDeviceFacts,
   sameDeviceProfile,
@@ -55,6 +56,24 @@ export interface AccountDevice extends DeviceProfile {
   publicKeyJwk: JsonWebKey;
   isMain: boolean;
   updatedAt: string;
+  /**
+   * 1221k: Die Konto-Schlüssel-Beglaubigung DIESES Geräts ({@link account-key-cert}) —
+   * seine Unterschrift unter den gemeinsamen Konto-Schlüssel.
+   *
+   * Warum sie hier mitreist: Führt ein Haus-Mitglied seine weiteren Geräte auf
+   * (`space-member-devices.ts`), muss jedes aufgeführte Gerät seine
+   * Konto-Zugehörigkeit SELBST belegen — sonst könnte ein Mitglied ein
+   * wildfremdes Gerät als seines ausgeben. Belegen kann das nur eine Signatur
+   * des Geräte-Schlüssels jenes Geräts, und die gibt es genau einmal: als diese
+   * Beglaubigung. Das ausstellende Mitglied braucht sie also VORLIEGEN, und der
+   * kürzeste Weg dorthin ist der Topf, über den die Geräte sich ohnehin kennen.
+   *
+   * Opak durchgereicht — geprüft wird sie dort, wo sie etwas entscheidet
+   * (`verifyAccountKeyCertificate` beim Bauen und beim Empfangen des
+   * Haus-Beweises). Eine kaputte Beglaubigung schadet nur dem Gerät selbst: es
+   * wird dann in keinem Haus mitgeführt.
+   */
+  accountKeyCert?: string;
 }
 
 const ROSTER_KEY = "aregoland_account_devices";
@@ -239,11 +258,17 @@ export function applyPeerDeviceName(deviceId: string, name: string, profileAt: s
 function buildSelfDevice(updatedAt: string): AccountDevice | null {
   const id = loadIdentity();
   if (!id || !id.deviceId || !id.publicKeyJwk) return null;
+  // 1221k: die eigene Beglaubigung mitgeben, sobald es sie gibt. Sie entsteht
+  // einmalig (ein Fingerabdruck-Touch bei Touch-Konten) und ändert sich danach
+  // nur mit dem Konto-Schlüssel — `ensureAccountKeyCert` feuert bei beidem das
+  // Listen-Ereignis, das diesen Bau erneut anstößt.
+  const cert = getAccountKeyCertSig();
   return {
     deviceId: id.deviceId,
     publicKeyJwk: id.publicKeyJwk,
     isMain: id.isMainDevice === true,
     updatedAt,
+    ...(cert ? { accountKeyCert: cert } : {}),
     ...getOwnDeviceProfile(),
   };
 }
@@ -258,6 +283,7 @@ function sameDeviceContent(a: AccountDevice | undefined, b: AccountDevice): bool
   return a.deviceId === b.deviceId
     && a.isMain === b.isMain
     && JSON.stringify(a.publicKeyJwk) === JSON.stringify(b.publicKeyJwk)
+    && (a.accountKeyCert ?? "") === (b.accountKeyCert ?? "")
     && sameDeviceProfile(a, b);
 }
 
@@ -323,11 +349,17 @@ async function mergeDevice(device: AccountDevice): Promise<boolean> {
         profileAt: existing?.profileAt,
       };
 
+  // 1221k: Die Beglaubigung folgt dem KERN (sie gehört zum Schlüssel-Material,
+  // nicht zum Steckbrief). Ein eingehender Stand ohne sie löscht eine vorhandene
+  // NICHT weg — ein Alt-Gerät kennt das Feld gar nicht, und die Beglaubigung ist
+  // eine dauerhaft wahre Aussage, die niemand für ein anderes Gerät erfinden kann.
+  const keptCert = (coreNewer ? device.accountKeyCert : existing?.accountKeyCert) ?? existing?.accountKeyCert;
   map[device.deviceId] = {
     deviceId: device.deviceId,
     publicKeyJwk: coreNewer ? device.publicKeyJwk : existing!.publicKeyJwk,
     isMain: coreNewer ? device.isMain === true : existing!.isMain,
     updatedAt: coreNewer ? device.updatedAt : existing!.updatedAt,
+    ...(keptCert ? { accountKeyCert: keptCert } : {}),
     ...stripEmpty(keptProfile),
   };
   saveRoster(map);

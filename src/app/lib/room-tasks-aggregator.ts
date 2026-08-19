@@ -44,7 +44,7 @@ interface SpaceRaw {
   color?: string;
   template?: string;
   founderId?: string;
-  members?: Array<{ deviceId?: string; memberDevices?: { devices?: string[] } } | null | undefined>;
+  members?: Array<{ deviceId?: string; memberDevices?: { devices?: Array<{ deviceId?: string }> } } | null | undefined>;
 }
 
 function loadSpaceList(): SpaceRaw[] {
@@ -63,7 +63,7 @@ function isMemberOf(space: SpaceRaw, myId: string): boolean {
   for (const m of space.members ?? []) {
     // 1221: Auch ein Geschwister-Gerät desselben Kontos ist Mitglied — sonst
     // fehlten meine Haus-Aufgaben auf meinem Zweitgerät.
-    if (m && (m.deviceId === myId || m.memberDevices?.devices?.includes(myId))) return true;
+    if (m && (m.deviceId === myId || m.memberDevices?.devices?.some(d => d?.deviceId === myId))) return true;
   }
   return false;
 }

@@ -26,7 +26,7 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { isSpaceDead } from "@/app/lib/space-death";
-import { buildOwnMemberDevices, memberDevicesDiffer } from "@/app/lib/space-member-devices";
+import { buildOwnMemberDevices, memberDevicesDiffer, verifyMemberDevices } from "@/app/lib/space-member-devices";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import { buildSyncPayload, SPACES_KEY, type Space, type SpaceMember } from "@/app/lib/spaces-domain";
 import { notifySpacesChanged } from "@/app/lib/spaces-events";
@@ -112,8 +112,20 @@ export async function reconcileOwnMemberDevicesForSpace(
   if (result.status === "unknown") return false;
   const proof = result.status === "none" ? undefined : result.proof;
 
-  // Gleiche Geräte-Menge wie veröffentlicht → kein neuer Beweis, kein Verkehr.
-  if (!memberDevicesDiffer(me.memberDevices, proof)) return false;
+  // Taugt der veröffentlichte Beweis überhaupt noch? Er kann aus einem älteren
+  // Format stammen (1221k: die reine ID-Liste ohne Mit-Unterschrift geht nicht
+  // mehr auf) oder ein Gerät führen, das seine Beglaubigung verloren hat. Dann
+  // muss ein frischer raus, auch wenn die GERÄTE-MENGE gleich geblieben ist —
+  // sonst bliebe ein Bestands-Mitglied für immer bei einem Beweis, den jeder
+  // Empfänger verwirft, und seine Geräte kämen nie wieder ins Haus.
+  const staleProof = !!me.memberDevices
+    && !(await verifyMemberDevices(spaceId, myId, me.memberDevices));
+
+  // Gleiche Geräte-Menge und der alte Beweis trägt noch → kein Verkehr.
+  if (!memberDevicesDiffer(me.memberDevices, proof) && !staleProof) return false;
+  // Ein frischer Beweis, der selbst nicht aufginge, wäre nur Lärm: er würde bei
+  // jedem Aufruf neu geschrieben und verschickt. Lieber gar nichts.
+  if (proof && !(await verifyMemberDevices(spaceId, myId, proof))) return false;
   if (!storeOwnProof(spaceId, myId, proof)) return false;
   pushSpaceToAllMemberDevices({
     ...space,

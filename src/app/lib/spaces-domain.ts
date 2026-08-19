@@ -297,8 +297,14 @@ export interface SpaceMember {
  * das Mitglied". Reist im Roster mit (wie `roleGrant`), LWW über `issuedAt`.
  */
 export interface SpaceMemberDevices {
-  /** Geräte-IDs OHNE die Mitglieds-ID selbst, aufsteigend sortiert. */
-  devices: string[];
+  /**
+   * Die weiteren Geräte OHNE die Mitglieds-ID selbst, aufsteigend sortiert.
+   *
+   * 1221k: Jeder Eintrag bringt seinen eigenen Beleg mit — vorher war das eine
+   * blosse ID-Liste, also ein Wort des Ausstellers, und ein Mitglied konnte ein
+   * wildfremdes Gerät hineinschreiben.
+   */
+  devices: SpaceMemberDevice[];
   /** ISO — LWW-Anker dieses Beweises (eigene Bahn, unabhängig von `updatedAt`). */
   issuedAt: string;
   /** Geräte-/Identitäts-Schlüssel des Mitglieds (hasht zur Mitglieds-`deviceId`). */
@@ -312,6 +318,22 @@ export interface SpaceMemberDevices {
 }
 
 /**
+ * 1221k: Ein aufgeführtes Gerät — und sein eigener Beleg dafür, dass es zum
+ * selben Konto gehört.
+ *
+ * `publicKeyJwk` hasht zu `deviceId` (self-zertifizierend), und `accountKeyCert`
+ * ist die Unterschrift GENAU DIESES Geräte-Schlüssels unter den Konto-Schlüssel
+ * des Mitglieds ({@link account-key-cert}). Beides zusammen kann nur das Gerät
+ * selbst hergestellt haben; das ausstellende Mitglied kann es für ein fremdes
+ * Gerät nicht erfinden, weil ihm dessen privater Geräte-Schlüssel fehlt.
+ */
+export interface SpaceMemberDevice {
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  accountKeyCert: string;
+}
+
+/**
  * 1221: Das Minimum, das ein Mitglied mitbringen muss, damit die Helfer unten
  * greifen. Bewusst STRUKTURELL statt `Pick<SpaceMember, …>`: Module wie
  * `org-tree` und `sender-key-distribution` reichen eigene, schlankere
@@ -319,7 +341,7 @@ export interface SpaceMemberDevices {
  */
 export interface MemberDeviceRef {
   deviceId: string;
-  memberDevices?: { devices?: string[] };
+  memberDevices?: { devices?: readonly { deviceId?: string }[] };
 }
 
 /**
@@ -330,7 +352,8 @@ export interface MemberDeviceRef {
 export function memberDeviceIds(member: MemberDeviceRef): string[] {
   const extra = member.memberDevices?.devices ?? [];
   if (!extra.length) return [member.deviceId];
-  return [member.deviceId, ...extra.filter(id => id && id !== member.deviceId)];
+  const ids = extra.map(d => d?.deviceId).filter((id): id is string => !!id && id !== member.deviceId);
+  return [member.deviceId, ...ids];
 }
 
 /** 1221: Gehört diese Geräte-ID zu diesem Mitglied (Mitglieds-ID oder Geschwister)? */
@@ -340,7 +363,7 @@ export function memberHasDevice(
 ): boolean {
   if (!deviceId) return false;
   if (member.deviceId === deviceId) return true;
-  return member.memberDevices?.devices?.includes(deviceId) === true;
+  return member.memberDevices?.devices?.some(d => d?.deviceId === deviceId) === true;
 }
 
 /**
@@ -418,7 +441,7 @@ export function narrowMemberDevices<M extends Pick<SpaceMember, "deviceId" | "me
 ): M {
   const proof = member.memberDevices;
   if (!proof?.devices?.length || removedDeviceIds.size === 0) return member;
-  const kept = proof.devices.filter(id => !removedDeviceIds.has(id));
+  const kept = proof.devices.filter(d => !removedDeviceIds.has(d.deviceId));
   if (kept.length === proof.devices.length) return member;
   return { ...member, memberDevices: { ...proof, devices: kept } };
 }

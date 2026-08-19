@@ -17,12 +17,25 @@
 //     Sync-Payload, Rollen-Lookup) — ein Fremder weiterhin nicht.
 //   • Ein rausgeworfenes Gerät kommt nicht als Geschwister zurück.
 //   • Kanal-/Call-ACL listen die Geräte, entscheiden aber am Mitglied.
+//   • 1221j: `issuedAt` in der Zukunft fällt durch — sonst überstimmte ein
+//     vordatierter Beweis jeden späteren echten per LWW dauerhaft, und die
+//     Geräte-Entfernung (die NUR über einen frischeren Beweis wirkt) wäre nicht
+//     mehr durchsetzbar. Der Merker darf ein Nein nicht überleben lassen.
+//   • 1221k: JEDES aufgeführte Gerät belegt seine Konto-Zugehörigkeit selbst
+//     (eigener Schlüssel + eigene Konto-Beglaubigung). Ein Mitglied kann kein
+//     fremdes Gerät als seines ausgeben.
 //
-// Gegenprobe vor dem Eintragen ins Gate (jedes Mal rot, danach zurückgedreht):
-// den Beweis-Schnitt in `sanitizeIncomingMember` entfernen → „ein NEUES Mitglied
-// bringt seinen Beweis nicht ungeprüft in den Speicher" rot;
-// `filterMembersForRecipient` wieder auf den rohen ID-Vergleich → „mein
-// Zweitgerät bekommt den vollen Roster" rot.
+// Gegenproben (jedes Mal rot gemessen, danach zurückgedreht): den Beweis-Schnitt
+// in `sanitizeIncomingMember` entfernen → 2 rot; `filterMembersForRecipient`
+// wieder auf den rohen ID-Vergleich → 3 rot; die Zukunfts-Grenze entfernen → 2
+// rot; die Mit-Unterschrift je Gerät nicht prüfen → 3 rot.
+//
+// Die beiden Zeit-Prüfungen hängen ZUSAMMEN und sind mit Absicht in dieser
+// Reihenfolge: erst wird derselbe vordatierte Beweis zu einem späteren „jetzt"
+// als gültig geprüft, dann zu einem früheren wieder abgewiesen. Genau daran ist
+// eine frühere Fassung durchgefallen — sie merkte sich das Ja samt seiner Zeit,
+// und ein Gerät mit vorgehender Uhr hätte den Beweis auch nach der Korrektur
+// weiter geglaubt. Die Zeit-Prüfung gehört darum VOR und AUSSERHALB des Merkers.
 //
 // Rein rechnerisch, kein Browser und kein Netz (~1 s) — die Schlüssel entstehen
 // im Test selbst über die echte WebCrypto-Kette.
@@ -77,7 +90,7 @@ function ok(cond, msg) {
 
 // ── Ein echtes Konto bauen: Geräte-Schlüssel + Konto-Schlüssel + Beglaubigung ─
 const CERT_DOMAIN = "aregoland-account-key-cert:v1:";
-const DEVICES_DOMAIN = "aregoland-space-member-devices:v1:";
+const DEVICES_DOMAIN = "aregoland-space-member-devices:v2:";
 
 function canonicalPub(jwk) {
   return JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });
@@ -91,13 +104,35 @@ async function makeAccount() {
   return { deviceId, device, account, cert };
 }
 
+/**
+ * Ein weiteres GERÄT desselben Kontos: eigener Schlüssel, eigene ID — und seine
+ * eigene Unterschrift unter DEN Konto-Schlüssel. Genau das kann das ausstellende
+ * Mitglied nicht für ein fremdes Gerät herstellen.
+ */
+async function makeSibling(accountPublicJwk) {
+  const device = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const deviceId = await deriveDeviceIdFromJwk(device.publicKeyJwk);
+  const accountKeyCert = await signData(
+    { privateKeyJwk: device.privateKeyJwk },
+    CERT_DOMAIN + canonicalPub(accountPublicJwk),
+  );
+  return { deviceId, publicKeyJwk: device.publicKeyJwk, accountKeyCert, device };
+}
+
 /** Baut einen Geräte-Beweis genau so, wie `buildOwnMemberDevices` es tut. */
 async function makeProof(acc, spaceId, memberId, devices, issuedAt) {
-  const sorted = [...devices].sort();
-  const payload = DEVICES_DOMAIN + JSON.stringify({ spaceId, memberId, devices: sorted, issuedAt });
+  const entries = [...devices]
+    .map(d => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, accountKeyCert: d.accountKeyCert }))
+    .sort((a, b) => (a.deviceId < b.deviceId ? -1 : a.deviceId > b.deviceId ? 1 : 0));
+  const canon = entries.map(d => ({
+    id: d.deviceId,
+    key: JSON.stringify({ kty: d.publicKeyJwk.kty, crv: d.publicKeyJwk.crv, x: d.publicKeyJwk.x, y: d.publicKeyJwk.y }),
+    cert: d.accountKeyCert,
+  }));
+  const payload = DEVICES_DOMAIN + JSON.stringify({ spaceId, memberId, devices: canon, issuedAt });
   const sig = await signData({ privateKeyJwk: acc.account.privateKeyJwk }, payload);
   return {
-    devices: sorted,
+    devices: entries,
     issuedAt,
     identityPublicKeyJwk: acc.device.publicKeyJwk,
     accountKeyJwk: acc.account.publicKeyJwk,
@@ -111,41 +146,103 @@ const OTHER_SPACE = "haus-fremd";
 
 const founderAcc = await makeAccount();          // Aras' Handy — Gründer
 const FOUNDER = founderAcc.deviceId;
-const FOUNDER_PC = "aras-windows@aregoland";     // sein Zweitgerät
+const founderPc = await makeSibling(founderAcc.account.publicKeyJwk);   // sein Windows-Gerät
+const FOUNDER_PC = founderPc.deviceId;
 const memberAcc = await makeAccount();           // ein anderes Mitglied
 const MEMBER = memberAcc.deviceId;
-const MEMBER_TABLET = "anna-tablet@aregoland";
-const STRANGER = "fremder@aregoland";
+const memberTablet = await makeSibling(memberAcc.account.publicKeyJwk);
+const MEMBER_TABLET = memberTablet.deviceId;
 
-const founderProof = await makeProof(founderAcc, SPACE, FOUNDER, [FOUNDER_PC], "2026-08-01T10:00:00.000Z");
-const memberProof = await makeProof(memberAcc, SPACE, MEMBER, [MEMBER_TABLET], "2026-08-01T10:00:00.000Z");
+// Ein wildfremdes Konto — sein Gerät hat eine gültige Beglaubigung, aber unter
+// SEINEM eigenen Konto-Schlüssel, nicht unter dem des Mitglieds.
+const strangerAcc = await makeAccount();
+const strangerDev = await makeSibling(strangerAcc.account.publicKeyJwk);
+const STRANGER = strangerDev.deviceId;
+
+const NOW = Date.parse("2026-08-02T00:00:00.000Z");
+const founderProof = await makeProof(founderAcc, SPACE, FOUNDER, [founderPc], "2026-08-01T10:00:00.000Z");
+const memberProof = await makeProof(memberAcc, SPACE, MEMBER, [memberTablet], "2026-08-01T10:00:00.000Z");
 
 // ── 1. Die Kette ─────────────────────────────────────────────────────────────
-ok(await verifyMemberDevices(SPACE, FOUNDER, founderProof), "gültiger Geräte-Beweis geht auf");
-ok(!(await verifyMemberDevices(OTHER_SPACE, FOUNDER, founderProof)), "derselbe Beweis gilt NICHT in einem anderen Haus");
-ok(!(await verifyMemberDevices(SPACE, MEMBER, founderProof)), "der Beweis lässt sich nicht an ein anderes Mitglied hängen");
+ok(await verifyMemberDevices(SPACE, FOUNDER, founderProof, NOW), "gültiger Geräte-Beweis geht auf");
+ok(!(await verifyMemberDevices(OTHER_SPACE, FOUNDER, founderProof, NOW)), "derselbe Beweis gilt NICHT in einem anderen Haus");
+ok(!(await verifyMemberDevices(SPACE, MEMBER, founderProof, NOW)), "der Beweis lässt sich nicht an ein anderes Mitglied hängen");
 ok(
-  !(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, devices: [...founderProof.devices, STRANGER] })),
+  !(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, devices: [...founderProof.devices, strangerDev] }, NOW)),
   "ein nachträglich eingeschmuggeltes Gerät bricht die Signatur",
 );
 ok(
-  !(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, accountKeyJwk: memberAcc.account.publicKeyJwk })),
+  !(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, accountKeyJwk: memberAcc.account.publicKeyJwk }, NOW)),
   "ein fremder Konto-Schlüssel ohne passende Beglaubigung fällt durch",
 );
 ok(
-  !(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, identityPublicKeyJwk: memberAcc.device.publicKeyJwk })),
+  !(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, identityPublicKeyJwk: memberAcc.device.publicKeyJwk }, NOW)),
   "ein Geräte-Schlüssel, der nicht zur Mitglieds-ID hasht, fällt durch",
 );
-ok(!(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, devices: [FOUNDER] })), "die Mitglieds-ID selbst gehört nicht in die Liste");
-ok(!(await verifyMemberDevices(SPACE, FOUNDER, undefined)), "kein Beweis ist kein Beweis (fail-closed)");
+ok(
+  !(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, devices: [{ ...founderPc, deviceId: FOUNDER }] }, NOW)),
+  "die Mitglieds-ID selbst gehört nicht in die Liste",
+);
+ok(!(await verifyMemberDevices(SPACE, FOUNDER, undefined, NOW)), "kein Beweis ist kein Beweis (fail-closed)");
 // Der Ergebnis-Merker darf ein „gültig" nicht auf einen anderen Inhalt übertragen:
 // derselbe Beweis wurde eben als gültig gemerkt, hier kommt er mit ANDERER
 // Geräte-Liste bei gleicher Signatur zurück.
 ok(
-  !(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, devices: [STRANGER] })),
+  !(await verifyMemberDevices(SPACE, FOUNDER, { ...founderProof, devices: [strangerDev] }, NOW)),
   "gleiche Signatur + andere Geräte-Liste erbt kein gemerktes „gültig“",
 );
-ok(await verifyMemberDevices(SPACE, FOUNDER, founderProof), "…und der echte Beweis bleibt danach gültig");
+ok(await verifyMemberDevices(SPACE, FOUNDER, founderProof, NOW), "…und der echte Beweis bleibt danach gültig");
+
+// ── 1221j: Zukunfts-Grenze ───────────────────────────────────────────────────
+const futureProof = await makeProof(founderAcc, SPACE, FOUNDER, [founderPc], "2099-01-01T00:00:00.000Z");
+ok(!(await verifyMemberDevices(SPACE, FOUNDER, futureProof, NOW)), "ein vordatierter Beweis fällt durch");
+ok(
+  await verifyMemberDevices(SPACE, FOUNDER, futureProof, Date.parse("2099-01-01T00:01:00.000Z")),
+  "…und wird gültig, sobald die Zeit ihn eingeholt hat (kein gemerktes Nein)",
+);
+const skewProof = await makeProof(founderAcc, SPACE, FOUNDER, [founderPc], new Date(NOW + 60_000).toISOString());
+ok(await verifyMemberDevices(SPACE, FOUNDER, skewProof, NOW), "eine leicht vorgehende Uhr (1 min) bleibt gültig");
+
+// Der ehrliche frische Beweis muss den vordatierten schlagen können — genau das
+// war der Kern des Befunds (Geräte-Entfernung wirkt NUR über einen neueren Beweis).
+const bestVsFuture = await computeBestMemberDevices(
+  SPACE,
+  [{ deviceId: FOUNDER, memberDevices: founderProof }],
+  [{ deviceId: FOUNDER, memberDevices: futureProof }],
+  NOW,
+);
+ok(
+  bestVsFuture.get(FOUNDER)?.issuedAt === founderProof.issuedAt,
+  "ein vordatierter Beweis gewinnt die LWW nicht mehr",
+);
+
+// ── 1221k: fremdes Gerät ─────────────────────────────────────────────────────
+// Das Mitglied unterschreibt die Liste korrekt — aber das Gerät darin gehört zu
+// einem FREMDEN Konto und hat nie DIESEN Konto-Schlüssel beglaubigt.
+const foreignProof = await makeProof(founderAcc, SPACE, FOUNDER, [strangerDev], "2026-08-01T11:00:00.000Z");
+ok(
+  !(await verifyMemberDevices(SPACE, FOUNDER, foreignProof, NOW)),
+  "ein Gerät eines FREMDEN Kontos wird als Geschwister abgewiesen",
+);
+// Auch nicht mit geliehener Beglaubigung: das Mitglied hängt seine EIGENE
+// Beglaubigung an die fremde ID — die passt dann nicht zum fremden Schlüssel.
+ok(
+  !(await verifyMemberDevices(SPACE, FOUNDER, await makeProof(
+    founderAcc, SPACE, FOUNDER,
+    [{ deviceId: STRANGER, publicKeyJwk: strangerDev.publicKeyJwk, accountKeyCert: founderAcc.cert }],
+    "2026-08-01T11:00:00.000Z",
+  ), NOW)),
+  "…auch nicht, wenn das Mitglied seine eigene Beglaubigung anhängt",
+);
+// Und nicht mit gefälschtem Schlüssel zur fremden ID.
+ok(
+  !(await verifyMemberDevices(SPACE, FOUNDER, await makeProof(
+    founderAcc, SPACE, FOUNDER,
+    [{ deviceId: STRANGER, publicKeyJwk: founderPc.publicKeyJwk, accountKeyCert: founderPc.accountKeyCert }],
+    "2026-08-01T11:00:00.000Z",
+  ), NOW)),
+  "…und nicht, wenn der Schlüssel nicht zur aufgeführten ID hasht",
+);
 
 // ── 2. Lese-Helfer ───────────────────────────────────────────────────────────
 const members = [
@@ -175,20 +272,20 @@ const space = {
 };
 const toSibling = buildSyncPayload(space, FOUNDER_PC);
 ok(toSibling.members.length === 2, "der Sync an mein Zweitgerät trägt den Roster");
-ok(toSibling.members.find(m => m.deviceId === FOUNDER)?.memberDevices?.devices?.includes(FOUNDER_PC) === true,
+ok(toSibling.members.find(m => m.deviceId === FOUNDER)?.memberDevices?.devices?.some(d => d.deviceId === FOUNDER_PC) === true,
    "…und den Geräte-Beweis mit");
 ok(toSibling.removedMembers.length === 1, "…und die Entfernungs-Historie (es ist ja ein Mitglied)");
 ok(buildSyncPayload(space, STRANGER).members.length === 0, "ein Fremder bekommt weiterhin nichts");
 
 // ── 4. Merge: ungeprüfte Beweise werden abgeschnitten ────────────────────────
-const forgedProof = { ...founderProof, devices: [STRANGER], sig: "AAAA" };
+const forgedProof = { ...founderProof, devices: [strangerDev], sig: "AAAA" };
 const merged = mergeSpaceRoster(
   { members: [{ deviceId: FOUNDER, displayName: "Aras", role: "founder", roles: ["founder"], joinedAt: "2026-01-01T00:00:00.000Z", memberDevices: founderProof }], removedMembers: [] },
   { members: [{ deviceId: FOUNDER, displayName: "Aras", role: "founder", roles: ["founder"], joinedAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-09-01T00:00:00.000Z", memberDevices: forgedProof }], removedMembers: [] },
   FOUNDER, FOUNDER,
 );
-ok(!merged.members[0].memberDevices?.devices?.includes(STRANGER), "ein gefälschter Beweis kommt NICHT durch den Merge");
-ok(merged.members[0].memberDevices?.devices?.includes(FOUNDER_PC) === true, "…und der lokale, geprüfte Beweis bleibt stehen");
+ok(!merged.members[0].memberDevices?.devices?.some(d => d.deviceId === STRANGER), "ein gefälschter Beweis kommt NICHT durch den Merge");
+ok(merged.members[0].memberDevices?.devices?.some(d => d.deviceId === FOUNDER_PC) === true, "…und der lokale, geprüfte Beweis bleibt stehen");
 
 // Der schärfere Fall: ein Mitglied, das wir noch GAR NICHT kennen, bringt einen
 // Beweis mit. Hier gibt es keinen lokalen Stand, der ihn überschreibt — nur der
@@ -218,11 +315,12 @@ ok(freshLegacy.members.find(m => m.deviceId === MEMBER)?.memberDevices === undef
    "…auch über den Alt-Pfad ohne Entfernungs-Notizen");
 
 // ── 5. LWW + Anwendung ───────────────────────────────────────────────────────
-const older = await makeProof(founderAcc, SPACE, FOUNDER, [FOUNDER_PC, "altes-geraet@aregoland"], "2026-07-01T00:00:00.000Z");
-const best = await computeBestMemberDevices(SPACE, [{ deviceId: FOUNDER, memberDevices: founderProof }], [{ deviceId: FOUNDER, memberDevices: older }]);
+const oldSibling = await makeSibling(founderAcc.account.publicKeyJwk);
+const older = await makeProof(founderAcc, SPACE, FOUNDER, [founderPc, oldSibling], "2026-07-01T00:00:00.000Z");
+const best = await computeBestMemberDevices(SPACE, [{ deviceId: FOUNDER, memberDevices: founderProof }], [{ deviceId: FOUNDER, memberDevices: older }], NOW);
 ok(best.get(FOUNDER)?.issuedAt === founderProof.issuedAt, "LWW: der ältere Beweis belebt ein abgehängtes Gerät nicht wieder");
 
-const bestForged = await computeBestMemberDevices(SPACE, undefined, [{ deviceId: FOUNDER, memberDevices: forgedProof }]);
+const bestForged = await computeBestMemberDevices(SPACE, undefined, [{ deviceId: FOUNDER, memberDevices: forgedProof }], NOW);
 ok(bestForged.size === 0, "ein gefälschter Beweis wird gar nicht erst aufgenommen");
 
 const appliedNoProof = applyMemberDevices([{ deviceId: FOUNDER, role: "founder", displayName: "Aras", memberDevices: founderProof }], new Map());

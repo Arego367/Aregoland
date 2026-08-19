@@ -217,7 +217,7 @@ export interface SenderKeyMember {
   deviceId: string;
   role: string;
   roles?: (string)[];
-  memberDevices?: { devices?: string[] };
+  memberDevices?: { devices?: readonly { deviceId?: string }[] };
 }
 
 /** 182i: Darf dieses Mitglied den Kanal lesen? Spiegelt exakt die UI-Sicht

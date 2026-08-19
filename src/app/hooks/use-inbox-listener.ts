@@ -2046,7 +2046,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Mitglied, LWW über `issuedAt`). Ohne das erreichte ein Haus die
             // eigenen Geschwister-Geräte nie.
             const bestDevices1221 = await computeBestMemberDevices(
-              msg.space_id, snap863?.members, msg.members as any[],
+              msg.space_id, snap863?.members, msg.members as any[], Date.now(),
             );
             // 925: Rechte-Matrix (`customRoles` samt Häkchen) — bis hierher wurde
             // sie ROH aus dem Paket übernommen, wer eine echte eigene Rolle trug,
@@ -2163,7 +2163,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // der Beweis entsteht ohne Versions-Bump (kein Sync-Churn), ohne
                 // den Bypass käme ein neu verknüpftes Gerät nie an.
                 const rosterSig = (members: any[], removed: any[]) => JSON.stringify([
-                  members.map((m: any) => [m.deviceId, m.role, memberRoleList(m).join('|'), m.displayName ?? '', m.joinedAt ?? '', (m.rewardAwards ?? []).map((a: any) => a.id).sort().join('|'), [...(m.memberDevices?.devices ?? [])].sort().join('|')]).sort(),
+                  members.map((m: any) => [m.deviceId, m.role, memberRoleList(m).join('|'), m.displayName ?? '', m.joinedAt ?? '', (m.rewardAwards ?? []).map((a: any) => a.id).sort().join('|'), [...(m.memberDevices?.devices ?? [])].map((d: any) => d?.deviceId ?? '').sort().join('|')]).sort(),
                   removed.map((t: any) => [t.deviceId, t.removedAt]).sort(),
                 ]);
                 // 863f: Die Vollmachten laufen aus demselben Grund am Versions-Gate

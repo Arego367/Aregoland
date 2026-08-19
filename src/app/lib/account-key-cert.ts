@@ -150,15 +150,49 @@ export async function verifyAccountKeyChain(params: {
   accountSignature: string | null | undefined;
 }): Promise<boolean> {
   const { senderDeviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert, payload, accountSignature } = params;
-  if (!identityPublicKeyJwk || !accountKeyJwk || !accountKeyCert || !accountSignature) return false;
+  if (!accountSignature || !accountKeyJwk) return false;
   try {
-    // 1. Geräte-Schlüssel hasht self-zertifizierend zur (vertrauten) Geräte-ID.
-    if (!(await isKeySelfCertifying(senderDeviceId, identityPublicKeyJwk))) return false;
-    // 2. Der Geräte-Schlüssel beglaubigt den Konto-Schlüssel.
-    if (!(await verifyAnyIdentitySignature(identityPublicKeyJwk, accountKeyCert, certPayload(accountKeyJwk)))) return false;
+    // 1.+2. Geräte-ID → Geräte-Schlüssel → Konto-Schlüssel.
+    if (!(await verifyAccountKeyCertificate({
+      deviceId: senderDeviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
+    }))) return false;
     // 3. Der Konto-Schlüssel signiert die Nutzlast.
     if (!(await verifyAnyIdentitySignature(accountKeyJwk, accountSignature, payload))) return false;
     return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Die ersten ZWEI Glieder der Kette allein: Geräte-ID → Geräte-Schlüssel →
+ * Konto-Schlüssel. Also die Frage „gehört dieses Gerät zum Konto mit DIESEM
+ * Konto-Schlüssel?" — ohne dass es gerade etwas unterschrieben haben muss.
+ *
+ * Herausgezogen für 1221k: dort führt ein Mitglied die weiteren Geräte seines
+ * Kontos auf, und jedes aufgeführte Gerät muss seine Zugehörigkeit selbst
+ * belegen. Es kann nichts Frisches unterschreiben (es ist nicht dabei, wenn die
+ * Liste entsteht) — aber es hat schon einmal mit seinem EIGENEN Geräte-Schlüssel
+ * genau diesen Konto-Schlüssel beglaubigt, und das kann kein anderer für es tun.
+ * Genau darum trägt der Beweis diese Beglaubigung je Gerät mit.
+ *
+ * Das Zertifikat ist bewusst NICHT an Zeit, Haus oder Zweck gebunden: es ist
+ * eine dauerhaft wahre Aussage („mein Geräte-Schlüssel steht für diesen
+ * Konto-Schlüssel"), und ein Wiedervorlegen ändert daran nichts. Dass ein
+ * abgehängtes Gerät nicht mehr mitgeführt wird, entscheidet die Liste, die es
+ * aufführt — nicht dieses Zertifikat.
+ */
+export async function verifyAccountKeyCertificate(params: {
+  deviceId: string;
+  identityPublicKeyJwk: JsonWebKey | null | undefined;
+  accountKeyJwk: JsonWebKey | null | undefined;
+  accountKeyCert: string | null | undefined;
+}): Promise<boolean> {
+  const { deviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert } = params;
+  if (!deviceId || !identityPublicKeyJwk || !accountKeyJwk || !accountKeyCert) return false;
+  try {
+    if (!(await isKeySelfCertifying(deviceId, identityPublicKeyJwk))) return false;
+    return await verifyAnyIdentitySignature(identityPublicKeyJwk, accountKeyCert, certPayload(accountKeyJwk));
   } catch {
     return false;
   }

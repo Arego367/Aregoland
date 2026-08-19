@@ -59,7 +59,7 @@ export interface BuildOrgTreeOptions {
   /** Mitglieder des Hauses (Quelle: Space.members). Für `house_members`-Check.
    *  187j: `roles` mitführen, damit `canAccessRoom` die Rollen-Sicht
    *  (`visibleRoles`) eines Raums berücksichtigen kann (multi-role). */
-  spaceMembers: { deviceId: string; role?: string; roles?: (string)[]; memberDevices?: { devices?: string[] } }[];
+  spaceMembers: { deviceId: string; role?: string; roles?: (string)[]; memberDevices?: { devices?: readonly { deviceId?: string }[] } }[];
   /** Founder-ID des Hauses (Quelle: Space.founderId). Sieht alles. */
   founderId: string;
 }
@@ -76,7 +76,7 @@ function resolveViewerMemberId(
 ): string {
   if (!viewerDeviceId) return viewerDeviceId;
   if (spaceMembers.some(m => m.deviceId === viewerDeviceId)) return viewerDeviceId;
-  return spaceMembers.find(m => m.memberDevices?.devices?.includes(viewerDeviceId))?.deviceId ?? viewerDeviceId;
+  return spaceMembers.find(m => m.memberDevices?.devices?.some(d => d?.deviceId === viewerDeviceId))?.deviceId ?? viewerDeviceId;
 }
 
 /**
@@ -150,7 +150,7 @@ interface VisibilityCheckInput<T extends OrgRoomLike> {
   viewerDeviceId: string;
   isHouseMember: boolean;
   isFounderOrAdmin: boolean;
-  spaceMembers: { deviceId: string; role?: string; roles?: (string)[]; memberDevices?: { devices?: string[] } }[];
+  spaceMembers: { deviceId: string; role?: string; roles?: (string)[]; memberDevices?: { devices?: readonly { deviceId?: string }[] } }[];
 }
 
 function isNodeVisibleForViewer<T extends OrgRoomLike>(input: VisibilityCheckInput<T>): boolean {

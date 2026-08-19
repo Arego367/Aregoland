@@ -1530,9 +1530,9 @@ function siblingTargetsFor(spaceId: string, targetUserId: string, myDeviceId: st
     const space = raw.find((s: any) => s?.id === spaceId);
     const members: any[] = Array.isArray(space?.members) ? space.members : [];
     const row = members.find((m: any) => m?.deviceId === targetUserId)
-      ?? members.find((m: any) => Array.isArray(m?.memberDevices?.devices) && m.memberDevices.devices.includes(targetUserId));
+      ?? members.find((m: any) => Array.isArray(m?.memberDevices?.devices) && m.memberDevices.devices.some((d: any) => d?.deviceId === targetUserId));
     if (!row) return [];
-    const all: string[] = [row.deviceId, ...(Array.isArray(row.memberDevices?.devices) ? row.memberDevices.devices : [])];
+    const all: string[] = [row.deviceId, ...(Array.isArray(row.memberDevices?.devices) ? row.memberDevices.devices.map((d: any) => d?.deviceId) : [])];
     const seen = new Set<string>([targetUserId, myDeviceId]);
     const out: string[] = [];
     for (const id of all) {
