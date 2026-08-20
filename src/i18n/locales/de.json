@@ -740,6 +740,11 @@
     "title": "Post"
   },
   "chat": {
+    "call": {
+      "errLocked": "Anrufen geht hier gerade nicht — dieser Chat ist gesperrt.",
+      "errRejected": "Der andere hat den Anruf abgelehnt.",
+      "errUnreachable": "Wir haben das Gerät der Gegenseite nicht erreicht. Das liegt nicht an dir — versuch es gleich noch einmal."
+    },
     "storageFullTrimmed": "Der Speicher ist voll. Die ältesten Nachrichten in diesem Chat wurden gelöscht, damit neue ankommen.",
     "storageFullUnsaved": "Der Speicher ist voll. Diese Nachricht konnte nicht gespeichert werden und ist nach dem Schließen der App weg.",
     "groupMembers_one": "{{count}} Mitglied · tippen für Profil",
@@ -757,12 +762,10 @@
       "allowAria": "Ja, {{name}} darf euren gemeinsamen Verlauf zurückholen",
       "denyAria": "Nein, {{name}} bekommt euren Verlauf nicht",
       "askAria": "{{name}} um euren gemeinsamen Verlauf bitten",
-      "grantedToast": "Euer gemeinsamer Verlauf geht raus.",
       "emptyTitle": "Hier ist noch nichts",
       "emptyBody": "Neues Gerät? {{name}} hat eure gemeinsamen Nachrichten noch. Du kannst danach fragen — {{name}} muss zustimmen. Zurück kommen nur geschriebene Nachrichten, keine Bilder, Sprachnachrichten oder Dateien.",
       "emptyWaiting": "Deine Anfrage liegt bereit. Sobald {{name}} online ist und zustimmt, kommt euer Verlauf zurück.",
       "ask": "Verlauf anfragen",
-      "askedToast": "Anfrage vorgemerkt. Sie geht raus, sobald ihr euch trefft.",
       "doneToast_one": "{{count}} Nachricht zurückgeholt.",
       "doneToast_other": "{{count}} Nachrichten zurückgeholt.",
       "calendarToast_one": "{{count}} gemeinsamer Termin ist wieder da.",
@@ -868,6 +871,9 @@
     "clearDialog": {
       "title": "Chatverlauf löschen?",
       "desc": "Möchtest du wirklich alle Nachrichten in diesem Chat löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
+      "doneBoth": "Der Verlauf ist bei euch beiden gelöscht.",
+      "donePending": "Bei dir ist der Verlauf gelöscht. Beim Gegenüber wird er gelöscht, sobald es wieder online ist.",
+      "doneLocalOnly": "Bei dir ist der Verlauf gelöscht — beim Gegenüber steht er noch. Das lag an der Verbindung, nicht an dir; bei der nächsten Gelegenheit kannst du es erneut versuchen.",
       "localOnly": "Nur lokal löschen"
     },
     "deleteContactDialog": {

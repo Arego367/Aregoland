@@ -87,6 +87,7 @@ import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
 import NoticeBox from "./NoticeBox";
 import InlineError from "./InlineError";
+import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import Badge, { type BadgeTone } from "./Badge";
 import ColorPicker from "./ColorPicker";
@@ -1247,6 +1248,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // besonders schlecht: wer im Gehen anruft, schaut nicht sechs Sekunden lang
   // auf den Bildschirm.
   const [spaceCallError, setSpaceCallError] = useState<string | null>(null);
+  // Voller Speicher im offenen Kanal — Zustand, kein Knopf-Ergebnis (0.1.56).
+  const [channelStorageTrouble, setChannelStorageTrouble] = useState<ChatStorageTrouble | null>(null);
+  useEffect(() => {
+    const lesen = () => setChannelStorageTrouble(openChannel ? loadChatStorageState(openChannel.id) : null);
+    lesen();
+    window.addEventListener(CHAT_STORAGE_STATE_EVENT, lesen);
+    return () => window.removeEventListener(CHAT_STORAGE_STATE_EVENT, lesen);
+  }, [openChannel]);
   // Die Kalender-Bitte an die Verwalter hinterlässt an der Kachel nichts —
   // darum beschriftet sich ihr Knopf um und bleibt so (0.1.56).
   const [calendarRequested, setCalendarRequested] = useState<Set<string>>(new Set());
@@ -9591,6 +9600,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                     {/* Messages */}
                     <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+                      {/* Voller Speicher — gilt für DIESEN Kanal und bleibt
+                          sichtbar, statt als Einblendung vorbeizuziehen
+                          (`0 App Modul.md` 0.1.56, „Zustand statt Handlung"). */}
+                      {channelStorageTrouble === 'unsaved' ? (
+                        <InlineError>{t('chat.storageFullUnsaved')}</InlineError>
+                      ) : channelStorageTrouble === 'trimmed' ? (
+                        <NoticeBox tone="warning" icon={<Clock size={14} aria-hidden="true" />}>
+                          <p role="status">{t('chat.storageFullTrimmed')}</p>
+                        </NoticeBox>
+                      ) : null}
                       {chatMessages.length === 0 && (
                         <div className="text-center py-10 text-fg-muted">
                           <MessageCircle size={28} className="mx-auto mb-2 opacity-50"  aria-hidden="true" />

@@ -51,8 +51,7 @@ import {
   loadReceivedSenderKey,
 } from "./sender-keys";
 import { externalizeMedia, inlineMediaForWire } from "./chat-media";
-import { showAppToast } from "@/app/lib/app-toast";
-import i18n from "@/i18n/i18n";
+import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from "@/app/lib/chat-storage-state";
 
 export interface SpaceChatMessage {
   id: string;
@@ -207,8 +206,7 @@ export function loadAllSpaceChatMessages(): Record<string, SpaceChatMessage[]> {
   return readAll();
 }
 
-/** Gekürzte Kanäle dieser Sitzung — die Warnung dazu genügt einmal pro Kanal. */
-const trimWarnedChannels = new Set<string>();
+
 
 /**
  * Schreibt den größten Rest des Kanal-Verlaufs, der noch ins Kontingent passt,
@@ -362,10 +360,9 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
   // Verlauf einfrieren: ohne das Kürzen käme ab jetzt KEINE Nachricht mehr in
   // den Speicher, auch keine kleine.
   if (writeLargestFittingChannel(all, channelId, capped) > 0) {
-    if (!trimWarnedChannels.has(channelId)) {
-      trimWarnedChannels.add(channelId);
-      showAppToast({ text: i18n.t("chat.storageFullTrimmed"), type: "warning", durationMs: 10_000 });
-    }
+    // Gemerkt statt eingeblendet — angezeigt wird der Zustand über dem Kanal,
+    // in dem er gilt, und er bleibt dort stehen (`chat-storage-state.ts`).
+    noteChatStorageTrimmed(channelId);
     dispatchSpaceChatsChanged(channelId);
     return true;
   }
@@ -376,7 +373,7 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
   console.warn("[space-chat] saving message failed — history not persisted", {
     channelId, msgId: msg.id,
   });
-  showAppToast({ text: i18n.t("chat.storageFullUnsaved"), type: "danger", durationMs: 10_000 });
+  noteChatStorageUnsaved(channelId);
   return false;
 }
 
@@ -1185,7 +1182,7 @@ export function addPendingDecrypt(channelId: string, msg: SpaceChatMessage): boo
   // `_pendingAt`, im selben ms adoptiert).
   const held = (all[channelId] ?? []).some(m => m.id === msg.id);
   if (!writePendingDecrypt(all)) {
-    showAppToast({ text: i18n.t("chat.storageFullUnsaved"), type: "danger", durationMs: 10_000 });
+    noteChatStorageUnsaved(channelId);
     return false;
   }
   return held;

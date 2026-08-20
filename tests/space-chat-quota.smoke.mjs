@@ -55,16 +55,21 @@ const {
   saveSpaceChatMessage, loadSpaceChatMessages,
   addPendingDecrypt, loadPendingDecrypt,
 } = await import("../src/app/lib/space-chats.ts");
-const { subscribeAppToast, hideAppToast } = await import("../src/app/lib/app-toast.ts");
+const { loadChatStorageState, clearChatStorageState } =
+  await import("../src/app/lib/chat-storage-state.ts");
 
 // Was der Nutzer zu sehen bekommt — der Kern von „nicht still verlieren".
-let toasts = [];
-subscribeAppToast((list) => { toasts = list; });
+//
+// Seit dem Umbau auf die Absage am Ort (`0 App Modul.md` 0.1.56) ist das KEIN
+// Toast mehr: der volle Speicher trifft auch den EMPFANG, wo gerade niemand
+// etwas gedrückt hat, und eine Einblendung wäre weg, bevor jemand hinsieht. Der
+// Zustand wird stattdessen gemerkt und über dem betroffenen Verlauf angezeigt —
+// hier prüfen wir genau diesen Zustand. Er ist die strengere Zusage: er bleibt,
+// bis das Speichern wieder klappt.
+const zustand = (kanal) => loadChatStorageState(kanal);
 
-// Wegräumen wie das Auto-Ausblenden in der App: NUR die lokale Liste zu leeren
-// würde den Store weiterlaufen lassen — sein Flut-Schutz schluckte dann jede
-// Wiederholung und der Test wäre auch mit kaputter Dämpfung grün.
-const clearToasts = () => { hideAppToast(); toasts = []; };
+// Wegräumen wie ein geglückter Schreibvorgang in der App.
+const clearToasts = () => { clearChatStorageState("kanal-a"); clearChatStorageState("kanal-b"); };
 
 const msg = (id, channelId, text = "hallo") => ({
   id, channelId, authorId: "dev-1", authorName: "Testerin", text,
@@ -77,7 +82,7 @@ quotaLimit = Infinity;
 const savedOk = await saveSpaceChatMessage("kanal-a", msg("a1", "kanal-a"));
 ok("mit Platz wird gespeichert (Rückgabe true)", savedOk === true);
 ok("… die Nachricht steht im Verlauf", loadSpaceChatMessages("kanal-a").some((m) => m.id === "a1"));
-ok("… ohne Meldung an den Nutzer", toasts.length === 0);
+ok("… ohne Meldung an den Nutzer", zustand("kanal-a") === null);
 
 // Bestand in einem ZWEITEN Kanal — der darf beim Kürzen von Kanal A nie fallen:
 // alle Kanäle teilen sich EINEN Speicher-Schlüssel.
@@ -100,14 +105,16 @@ const trimmed = loadSpaceChatMessages("kanal-a");
 ok("am vollen Speicher wird gekürzt gespeichert (Rückgabe true)", trimSaved === true);
 ok("… die jüngste Nachricht ist dabei", trimmed[trimmed.length - 1]?.id === "x-neu");
 ok("… die ältesten sind die, die wegfallen", trimmed.length < 202 && trimmed[0]?.id !== "a1");
-ok("… der Nutzer wird gewarnt (nicht still)", toasts.some((t) => t.type === "warning"));
+ok("… der Nutzer wird gewarnt (nicht still)", zustand("kanal-a") === "trimmed");
 ok("… der andere Kanal bleibt vollständig", loadSpaceChatMessages("kanal-b").length === 5);
 
 // Zweiter Anlauf im selben Kanal: die Warnung wiederholt sich nicht endlos.
 clearToasts();
 quotaLimit = usedChars();
 await saveSpaceChatMessage("kanal-a", msg("x-neu2", "kanal-a", "noch eine"));
-ok("die Kürzungs-Warnung kommt nur einmal je Kanal", !toasts.some((t) => t.type === "warning"));
+// Der Zustand ist derselbe wie beim ersten Mal — er steht, statt sich zu
+// wiederholen. Genau darum braucht es keine Dämpfung mehr.
+ok("die Kürzung bleibt EIN Zustand, keine zweite Meldung", zustand("kanal-a") === "trimmed");
 ok("… gespeichert wird trotzdem weiter", loadSpaceChatMessages("kanal-a").some((m) => m.id === "x-neu2"));
 
 // ── 3) Passt gar nichts: deutlich melden, nichts zerstören ──────────────────
@@ -117,7 +124,7 @@ const before = loadSpaceChatMessages("kanal-a").length;
 quotaLimit = 10; // nicht einmal die jüngste Nachricht allein passt
 const lostSaved = await saveSpaceChatMessage("kanal-a", msg("verloren", "kanal-a", "kommt nie an"));
 ok("passt gar nichts, meldet save das (Rückgabe false)", lostSaved === false);
-ok("… und deutlich an den Nutzer", toasts.some((t) => t.type === "danger"));
+ok("… und deutlich an den Nutzer", zustand("kanal-a") === "unsaved");
 ok("… der alte Verlauf bleibt unversehrt stehen", loadSpaceChatMessages("kanal-a").length === before);
 
 // ── 4) Warte-Puffer: gleicher Speicher, gleiche Ehrlichkeit ─────────────────
@@ -132,7 +139,7 @@ clearToasts();
 quotaLimit = 10;
 ok("Warte-Puffer am vollen Speicher meldet den Verlust (Rückgabe false)",
   addPendingDecrypt("kanal-a", msg("p2", "kanal-a")) === false);
-ok("… mit deutlicher Meldung an den Nutzer", toasts.some((t) => t.type === "danger"));
+ok("… mit deutlicher Meldung an den Nutzer", zustand("kanal-a") === "unsaved");
 
 quotaLimit = Infinity;
 

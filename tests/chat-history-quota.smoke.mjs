@@ -100,16 +100,19 @@ globalThis.CustomEvent = class { constructor(type, init) { this.type = type; thi
 
 const { saveHistory, loadHistory, clearChatLocal } = await import("../src/app/lib/chats.ts");
 const { internalizeMedia, externalizeMedia } = await import("../src/app/lib/chat-media.ts");
-const { subscribeAppToast, hideAppToast } = await import("../src/app/lib/app-toast.ts");
+const { loadChatStorageState, clearChatStorageState } =
+  await import("../src/app/lib/chat-storage-state.ts");
 
 // Was der Nutzer zu sehen bekommt — der Kern von „nicht still verlieren".
-let toasts = [];
-subscribeAppToast((list) => { toasts = list; });
-
-// Wegräumen wie das Auto-Ausblenden in der App: NUR die lokale Liste zu leeren
-// würde den Store weiterlaufen lassen — sein Flut-Schutz schluckte dann jede
-// Wiederholung und der Test wäre auch mit kaputter Dämpfung grün.
-const clearToasts = () => { hideAppToast(); toasts = []; };
+//
+// Seit dem Umbau auf die Absage am Ort (`0 App Modul.md` 0.1.56) ist das KEIN
+// Toast mehr: der volle Speicher trifft auch den EMPFANG, wo gerade niemand
+// etwas gedrückt hat. Der Zustand wird gemerkt und über dem betroffenen Verlauf
+// angezeigt — und er BLEIBT, bis das Speichern wieder klappt. Genau das prüfen
+// wir hier, statt einer Einblendung, die von selbst verschwindet.
+const zustand = (raum = ROOM) => loadChatStorageState(raum);
+// Der Zustand hängt AM RAUM — das Räumen darum an allen, die dieser Test nutzt.
+const clearToasts = () => { for (const r of [ROOM, "c:d", "e:f", "g:h"]) clearChatStorageState(r); };
 
 const msg = (id, text = "hallo") => ({
   id, text, sender: "them", timestamp: "12:00", status: "delivered", type: "text",
@@ -123,7 +126,7 @@ const ROOM = "a:b";
 quotaLimit = Infinity;
 saveHistory(ROOM, [msg("m1"), msg("m2")]);
 ok("mit Platz wird alles gespeichert", loadHistory(ROOM).length === 2);
-ok("dabei keine Meldung an den Nutzer", toasts.length === 0);
+ok("dabei keine Meldung an den Nutzer", zustand() === null);
 
 // Jetzt so eng, dass die vollen 300 nicht passen — aber eine gekürzte Fassung schon.
 const many = Array.from({ length: 300 }, (_, i) => msg(`x${i}`, "x".repeat(40)));
@@ -137,7 +140,7 @@ ok("es wurde gekürzt gespeichert statt gar nicht", trimmed.length > 0 && trimme
 // Die NEUESTEN müssen überleben — sie sind der Grund für den Schreibvorgang.
 ok("die jüngste Nachricht ist dabei", trimmed[trimmed.length - 1].id === "x299");
 ok("die ältesten sind die, die wegfallen", trimmed[0].id !== "x0");
-ok("der Nutzer wird gewarnt (nicht still)", toasts.some((t) => t.type === "warning"));
+ok("der Nutzer wird gewarnt (nicht still)", zustand() === "trimmed");
 
 // Der Kern: es darf nicht mehr weggeworfen werden als nötig. Jede Nachricht,
 // die gepasst hätte und trotzdem fiel, ist für immer weg. Also nachrechnen,
@@ -163,7 +166,7 @@ ok("nach dem vollen Topf geht reiner Text weiter", loadHistory(ROOM).some((m) =>
 clearToasts();
 quotaLimit = 12_000;
 saveHistory(ROOM, many);
-ok("die Kürzungs-Warnung kommt nur einmal je Raum", !toasts.some((t) => t.type === "warning"));
+ok("die Kürzung bleibt EIN Zustand, keine zweite Meldung", zustand() === "trimmed");
 
 // Ein kurzer Verlauf, dessen ÄLTESTE Nachricht ein dickes Bild ist: keine grobe
 // Stufe greift bei so wenigen Stücken — die Leiter muss trotzdem bis nach unten
@@ -187,7 +190,8 @@ ok("… das dicke Alte ist raus, das Neue drin",
 clearToasts();
 quotaLimit = 60;
 saveHistory("c:d", many);
-ok("passt gar nichts, wird deutlich gemeldet", toasts.some((t) => t.type === "danger"));
+// Der Zustand gehört zu DEM Raum, in dem er entstand — hier „c:d", nicht ROOM.
+ok("passt gar nichts, wird deutlich gemeldet", zustand("c:d") === "unsaved");
 
 quotaLimit = Infinity;
 

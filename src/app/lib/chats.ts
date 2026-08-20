@@ -5,8 +5,7 @@ import { isGroupRoomId } from '@/app/lib/room-id';
 import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
-import { showAppToast } from '@/app/lib/app-toast';
-import i18n from '@/i18n/i18n';
+import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
 
@@ -250,9 +249,6 @@ export function loadHistory(roomId: string): StoredMessage[] {
   }
 }
 
-/** Gekürzte Räume dieser Sitzung — die Warnung dazu genügt einmal pro Raum. */
-const trimWarnedRooms = new Set<string>();
-
 /** Räume, für die schon vor inline-Medien gewarnt wurde — einmal je Sitzung genügt. */
 const inlineMediaWarnedRooms = new Set<string>();
 
@@ -342,6 +338,8 @@ export function saveHistory(roomId: string, messages: StoredMessage[]): void {
   const capped = messages.slice(-MAX_MESSAGES);
   try {
     localStorage.setItem(key, JSON.stringify(capped));
+    // Es passt wieder — ein früherer Engpass ist damit vorbei.
+    clearChatStorageState(roomId);
     return;
   } catch {
     /* Kontingent voll — stufenweise kürzen, siehe unten. */
@@ -350,17 +348,15 @@ export function saveHistory(roomId: string, messages: StoredMessage[]): void {
   // Lieber die ältesten Nachrichten verlieren als den ganzen Raum: ohne das
   // Kürzen käme auch die GERADE eingetroffene Nachricht nie an.
   if (writeLargestFittingHistory(key, capped) > 0) {
-    if (!trimWarnedRooms.has(roomId)) {
-      trimWarnedRooms.add(roomId);
-      showAppToast({ text: i18n.t('chat.storageFullTrimmed'), type: 'warning', durationMs: 10_000 });
-    }
+    // Der Zustand wird gemerkt, nicht eingeblendet: angezeigt wird er über dem
+    // betroffenen Verlauf und bleibt dort stehen (`chat-storage-state.ts`).
+    noteChatStorageTrimmed(roomId);
     return;
   }
 
   // Nicht einmal die jüngste Nachricht allein passt. Nichts mehr zu kürzen,
-  // also melden: hier geht gerade eine Nachricht verloren. Der Flut-Schutz im
-  // Toast-Store dämpft die Wiederholung, solange die Meldung noch steht.
-  showAppToast({ text: i18n.t('chat.storageFullUnsaved'), type: 'danger', durationMs: 10_000 });
+  // also melden: hier geht gerade eine Nachricht verloren.
+  noteChatStorageUnsaved(roomId);
 }
 
 /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */

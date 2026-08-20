@@ -25,6 +25,8 @@ import ContentLink from "@/app/components/ContentLink";
 import { logDiag } from "@/app/lib/diagnostics";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import NoticeBox from "@/app/components/NoticeBox";
+import InlineError from "@/app/components/InlineError";
+import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import {
   canAskForHistory,
   noteRestoreAsk,
@@ -733,14 +735,40 @@ export default function ChatScreen({
     [messages.length, isGroup, canonicalRoomId],
   );
 
+  // Absage rund um den Anruf. Der Anruf-Knopf sitzt im Kopf des Chats — unter
+  // ihm ist kein Platz, also steht die Zeile oben im Verlauf, unmittelbar
+  // darunter, und bleibt stehen (`0 App Modul.md` 0.1.56). Ein Toast war hier
+  // besonders schlecht: wer anruft, hält das Gerät ans Ohr und liest nicht.
+  const [callError, setCallError] = useState<string | null>(null);
+  // Absage im Melde-Dialog — unter dessen Absende-Knopf; das Blatt bleibt offen.
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportSent, setReportSent] = useState(false);
+  // Was aus dem Löschen wurde: „für beide" kann beim Gegenüber liegen bleiben.
+  // Der Satz gehört an die Stelle, an der gelöscht wurde, und bleibt dort.
+  const [clearResult, setClearResult] = useState<{ text: string; ok: boolean } | null>(null);
+  // Voller Speicher: der Verlauf wird gekürzt (oder die jüngste Nachricht passt
+  // gar nicht mehr). Das passiert beim Ablegen — auch beim EMPFANGEN, wo gerade
+  // niemand etwas gedrückt hat. Also ein Zustand, kein Knopf-Ergebnis: er steht
+  // über dem Verlauf und bleibt, bis das Speichern wieder klappt (0.1.56).
+  const [storageTrouble, setStorageTrouble] = useState<ChatStorageTrouble | null>(
+    () => loadChatStorageState(roomId),
+  );
+  useEffect(() => {
+    const lesen = () => setStorageTrouble(loadChatStorageState(roomId));
+    lesen();
+    window.addEventListener(CHAT_STORAGE_STATE_EVENT, lesen);
+    return () => window.removeEventListener(CHAT_STORAGE_STATE_EVENT, lesen);
+  }, [roomId]);
+
   /** „Verlauf zurückholen" — die Frage lokal vormerken und rausschicken lassen. */
   const handleAskForHistory = useCallback(() => {
     if (!isPairRoom(roomId)) return;
     noteRestoreAsk(roomId, canonicalRoomId);
     setRestoreAsked(true);
     window.dispatchEvent(new CustomEvent(RESTORE_FLUSH_EVENT, { detail: { roomId } }));
-    showToast?.(t('chat.restore.askedToast'), 'info');
-  }, [roomId, canonicalRoomId, showToast, t]);
+    // Kein Erfolgs-Toast: das Banner darüber schaltet sichtbar auf „warte auf
+    // Antwort" um — das ist die Rückmeldung (0.1.56).
+  }, [roomId, canonicalRoomId]);
 
   /** „Ja" — der gemeinsame Verlauf geht an dieses eine Gerät, für diese eine Anfrage. */
   const handleGrantRestore = useCallback(() => {
@@ -750,8 +778,8 @@ export default function ChatScreen({
     window.dispatchEvent(
       new CustomEvent(RESTORE_FLUSH_EVENT, { detail: { roomId: granted.transportRoomId } }),
     );
-    showToast?.(t('chat.restore.grantedToast'), 'info');
-  }, [canonicalRoomId, showToast, t]);
+    // Kein Erfolgs-Toast: die Frage verschwindet aus dem Verlauf.
+  }, [canonicalRoomId]);
 
   /** „Nein" — es geht NICHTS zurück, auch keine Absage (kein Druck auf den Fragenden). */
   const handleDenyRestore = useCallback(() => {
@@ -1087,10 +1115,6 @@ export default function ChatScreen({
     if (identity) cm.setDeviceIds(identity.deviceId, chatId);
   }, [cm, chatId]);
 
-  // Stable ref für showToast — so bleibt der CallManager-Effekt an [cm]
-  // gebunden und ruft nicht bei jedem showToast-Wechsel cm.destroy() im Cleanup.
-  const showToastRef = useRef(showToast);
-  useEffect(() => { showToastRef.current = showToast; }, [showToast]);
 
   // CallManager Callbacks registrieren
   useEffect(() => {
@@ -1120,7 +1144,10 @@ export default function ChatScreen({
               : phase === 'accept'
                 ? 'Anruf konnte nicht angenommen werden.'
                 : 'Anruf konnte nicht aufgebaut werden.';
-      showToastRef.current?.(name ? `${reason} (${name})` : reason, 'warning');
+      // Der Anruf-Aufbau ist eine eigene Handlung — die Absage gehört an ihren
+      // Ort und bleibt dort stehen (0.1.56). `setCallError` ist stabil, der
+      // Effekt bleibt darum an `[cm]` gebunden.
+      setCallError(name ? `${reason} (${name})` : reason);
     });
     return () => { cm.destroy(); };
   }, [cm]);
@@ -1164,8 +1191,9 @@ export default function ChatScreen({
   }, [isGroup, chatId, roomId, roomStatus, getCallChannelSecurity, isCallPathReady]);
 
   const startCall = useCallback(async (type: CallType) => {
+    setCallError(null);
     if (chatLockReason) {
-      showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
+      setCallError(t('chat.call.errLocked'));
       return;
     }
     // 786: Zweites Gate wie bei chatLockReason. Nicht nur Wiederholung von
@@ -1173,7 +1201,7 @@ export default function ChatScreen({
     // läuft später über tryFlushPendingCall hier herein — legt der Verwalter den
     // Schalter in diesem Fenster um, ginge er sonst trotzdem raus.
     if (areChildCallsBlocked()) {
-      showToast?.(t('groupCall.callsDisabled'), 'warning');
+      setCallError(t('groupCall.callsDisabled'));
       return;
     }
     // 635 (Schicht 3): Start sobald IRGENDEIN Ziel-Gerät der Person eine geprüfte
@@ -1190,7 +1218,7 @@ export default function ChatScreen({
             : p2pStatus === 'disconnected'
               ? 'Empfänger ist offline — Anruf gerade nicht möglich.'
               : 'Verbindung zum Empfänger wird gerade aufgebaut — gleich nochmal versuchen.';
-        showToast?.(msg, 'warning');
+        setCallError(msg);
         return;
       }
       // 454cn — fail-closed für ALLE Konten: kein Anruf über die ungeprüfte
@@ -1198,7 +1226,7 @@ export default function ChatScreen({
       // nicht, lieber gar nicht anrufen — mit klarer Meldung statt stummem
       // Fehlschlag. Der harte Backstop sitzt zusätzlich im P2PManager
       // (sendCallSignal). Im Normalfall steht die Linie via 454k ab Sekunde 1.
-      showToast?.(t('call.security.childBlockedToast'), 'warning');
+      setCallError(t('call.security.childBlockedToast'));
       return;
     }
     // 440ae: ausgehenden Anruf vormerken — die genaue Richtung/Dauer wird beim
@@ -1207,7 +1235,7 @@ export default function ChatScreen({
     // Der Orchestrator fächert selbst über alle Geräte des Kontakts auf und sendet
     // pro Ziel-Room (sendForRoom im Konstruktor).
     await cm.startCall(type);
-  }, [p2pStatus, p2pError, chatLockReason, cm, showToast, pickReadyTargetRoom, t, onStartGroupCall]);
+  }, [p2pStatus, p2pError, chatLockReason, cm, pickReadyTargetRoom, t, onStartGroupCall]);
 
   const acceptCall = useCallback(async () => {
     // 786: Annehmen ist der letzte Schritt, an dem der Schalter noch greifen kann.
@@ -1218,7 +1246,7 @@ export default function ChatScreen({
     // (App.tsx), wo das Annehmen eines Gruppen-Anrufs genauso gated ist; beide
     // Anruf-Arten müssen sich gleich verhalten.
     if (areChildCallsBlocked()) {
-      showToast?.(t('groupCall.callsDisabled'), 'warning');
+      setCallError(t('groupCall.callsDisabled'));
       return;
     }
     // 506: Nimmt dieses Gerät einen eingehenden Anruf an, den anderen eigenen
@@ -1228,7 +1256,7 @@ export default function ChatScreen({
       if (callerId) notifyCallHandledElsewhere(callerId);
     }
     await cm.acceptCall();
-  }, [cm, showToast, t]);
+  }, [cm, t]);
 
   // 426: Anruf direkt aus dem Toast/Banner annehmen. App.tsx feuert dieses Event,
   // wenn der Nutzer dort schon „Annehmen" getippt hat. Wir merken das vor und
@@ -1576,7 +1604,7 @@ export default function ChatScreen({
   // Offer geht dann automatisch raus (Effekt unten). Wecken läuft best-effort.
   const initiateCall = useCallback((type: CallType) => {
     if (chatLockReason) {
-      showToast?.('Anruf nicht möglich — Chat ist gesperrt.', 'warning');
+      setCallError(t('chat.call.errLocked'));
       return;
     }
     // 786: Verwalter-Schalter „Anrufe" — aus heißt auch AUSGEHEND aus, ausnahmslos
@@ -1584,7 +1612,7 @@ export default function ChatScreen({
     // zugleich den entkoppelten Einstieg über das 'aregoland-start-call'-Ereignis
     // (Menschen-Liste, Kontakt-Detail) mit ab, der hier zusammenläuft.
     if (areChildCallsBlocked()) {
-      showToast?.(t('groupCall.callsDisabled'), 'warning');
+      setCallError(t('groupCall.callsDisabled'));
       return;
     }
     // Gruppen-Chat: der Anruf ist ein Mesh-Gruppen-Call (11.12) — App-Ebene
@@ -1680,10 +1708,7 @@ export default function ChatScreen({
     if (pendingCallTimerRef.current) clearTimeout(pendingCallTimerRef.current);
     pendingCallTimerRef.current = setTimeout(() => {
       if (pendingCallTypeRef.current) {
-        showToast?.(
-          'Empfänger konnte nicht erreicht werden — gleich nochmal versuchen.',
-          'warning',
-        );
+        setCallError(t('chat.call.errUnreachable'));
         // 435b: Wähl-Bildschirm schließen und die Wach-Benachrichtigung beim
         // nie-erreichten Empfänger wegräumen.
         endOutgoingDialing(true);
@@ -1713,11 +1738,14 @@ export default function ChatScreen({
       endOutgoingDialing(false);
       const s = cm.getState();
       if (s === 'ringing' || s === 'connecting') cm.hangup();
-      showToastRef.current?.('Anruf abgelehnt.', 'info');
+      // Die Gegenseite hat abgelehnt — ein Ereignis von dort, kein Ergebnis
+      // der eigenen Handlung. Es gehört trotzdem an DIESEN Chat, weil er offen
+      // vor dem Nutzer steht: die Zeile bleibt stehen, statt zu verschwinden.
+      setCallError(t('chat.call.errRejected'));
     };
     window.addEventListener('aregoland-call-rejected-by-peer', onPeerRejected);
     return () => window.removeEventListener('aregoland-call-rejected-by-peer', onPeerRejected);
-  }, [roomId, endOutgoingDialing, cm]);
+  }, [roomId, endOutgoingDialing, cm, t]);
 
   // 666: Der Angerufene hat ANGENOMMEN, seine Leitung steht aber noch nicht
   // (Annehmen am gesperrten Gerät — die aufgetaute WebView braucht für Reconnect
@@ -1748,10 +1776,7 @@ export default function ChatScreen({
           clearTimeout(pendingCallTimerRef.current);
           pendingCallTimerRef.current = setTimeout(() => {
             if (pendingCallTypeRef.current) {
-              showToastRef.current?.(
-                'Empfänger konnte nicht erreicht werden — gleich nochmal versuchen.',
-                'warning',
-              );
+              setCallError(t('chat.call.errUnreachable'));
               endOutgoingDialing(true);
             }
           }, 30_000);
@@ -1761,7 +1786,7 @@ export default function ChatScreen({
     };
     window.addEventListener('aregoland-call-accept-pending', onPeerAcceptPending);
     return () => window.removeEventListener('aregoland-call-accept-pending', onPeerAcceptPending);
-  }, [roomId, endOutgoingDialing, cm]);
+  }, [roomId, endOutgoingDialing, cm, t]);
 
   // 538: Vorgemerkten Anruf starten, sobald Verbindung UND geprüfte Signal-Linie
   // stehen. Beide Bedingungen müssen erfüllt sein — sonst würde startCall sofort
@@ -1865,6 +1890,9 @@ export default function ChatScreen({
   useEffect(() => {
     const handler = () => {
       setMessages([]);
+      // Ereignis von der Gegenseite, kein Ergebnis einer eigenen Handlung —
+      // das darf ein Toast bleiben (0.1.20). Ein Ziel braucht er nicht: der
+      // betroffene Verlauf steht bereits offen vor dem Nutzer.
       showToast?.('Der Chatverlauf wurde von der anderen Seite gelöscht.', 'info');
     };
     registerClearHandler(handler);
@@ -2204,6 +2232,7 @@ export default function ChatScreen({
   };
 
   const submitReport = async () => {
+    setReportError(null);
     if (!reportTarget || reportSending) return;
     const identity = loadIdentity();
     if (!identity) return;
@@ -2247,16 +2276,17 @@ export default function ChatScreen({
         }),
       });
       if (res.ok) {
-        setReportTarget(null);
-        setReportNote("");
-        showToast?.(t('chat.report.sentToast'), 'info');
+        // Die Meldung ist raus und hinterlässt hier nichts Sichtbares — darum
+        // weicht das Formular der Bestätigung, statt sich zu schließen und einen
+        // Toast hinterherzuschicken (0.1.56).
+        setReportSent(true);
       } else if (res.status === 429) {
-        showToast?.(t('chat.report.errRate'), 'warning');
+        setReportError(t('chat.report.errRate'));
       } else {
-        showToast?.(t('chat.report.errSend'), 'warning');
+        setReportError(t('chat.report.errSend'));
       }
     } catch {
-      showToast?.(t('chat.report.errNetwork'), 'warning');
+      setReportError(t('chat.report.errNetwork'));
     }
     setReportSending(false);
   };
@@ -2291,15 +2321,18 @@ export default function ChatScreen({
     if (!isPairRoom(roomId)) return;
     try {
       const result = await sendP2PChatClear();
+      // Der eigene Verlauf ist sichtbar leer — was beim GEGENÜBER daraus wurde,
+      // sieht man dagegen nicht. Genau das sagt die Zeile oben im Verlauf, und
+      // sie bleibt stehen (0.1.56), statt nach sechs Sekunden zu verschwinden.
       if (result === 'delivered') {
-        showToast?.('Verlauf für beide gelöscht.', 'info');
+        setClearResult({ text: t('chat.clearDialog.doneBoth'), ok: true });
       } else if (result === 'pending') {
-        showToast?.('Verlauf gelöscht — wird beim Peer übermittelt sobald online.', 'info');
+        setClearResult({ text: t('chat.clearDialog.donePending'), ok: true });
       } else {
-        showToast?.('Verlauf nur lokal gelöscht — Peer-Sync nicht möglich.', 'warning');
+        setClearResult({ text: t('chat.clearDialog.doneLocalOnly'), ok: false });
       }
     } catch {
-      showToast?.('Verlauf nur lokal gelöscht — Peer-Sync fehlgeschlagen.', 'warning');
+      setClearResult({ text: t('chat.clearDialog.doneLocalOnly'), ok: false });
     }
   };
 
@@ -2574,6 +2607,30 @@ export default function ChatScreen({
           <span className="bg-surface border border-line text-fg-muted text-xs px-3 py-1 rounded-full shadow-sm">{t('chat.today')}</span>
         </div>
 
+        {/* Die Absage zum Anruf steht direkt unter dem Kopf, in dem sein Knopf
+            sitzt, und bleibt bis zum nächsten Versuch stehen (0.1.56). */}
+        {callError && <InlineError className="mb-2">{callError}</InlineError>}
+
+        {/* Voller Speicher — der Zustand gilt für DIESEN Verlauf und bleibt
+            sichtbar, statt als Einblendung vorbeizuziehen. */}
+        {storageTrouble === 'unsaved' ? (
+          <InlineError className="mb-2">{t('chat.storageFullUnsaved')}</InlineError>
+        ) : storageTrouble === 'trimmed' ? (
+          <NoticeBox tone="warning" className="mb-2" icon={<History size={16} aria-hidden="true" />}>
+            <p role="status">{t('chat.storageFullTrimmed')}</p>
+          </NoticeBox>
+        ) : null}
+
+        {/* Was aus „für beide löschen" wurde — der eigene Verlauf ist sichtbar
+            leer, der Stand beim Gegenüber ist es nicht. */}
+        {clearResult && (clearResult.ok ? (
+          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />} className="mb-2">
+            <p role="status">{clearResult.text}</p>
+          </NoticeBox>
+        ) : (
+          <InlineError className="mb-2">{clearResult.text}</InlineError>
+        ))}
+
         {/* 901: Leerer Chat auf einem Gerät, das den Verlauf verloren hat — hier
             fragt man beim Kontakt nach. Bewusst kein automatisches Anfragen bei
             jedem Kontakt: der Nutzer entscheidet je Chat, und der Kontakt
@@ -2703,6 +2760,11 @@ export default function ChatScreen({
                       label: t('chat.actions.copy'),
                       icon: Copy,
                       onClick: () => {
+                        // „Kopiert" bleibt eine Einblendung: die Nachricht selbst
+                        // ändert sich nicht, es gibt also keine Stelle, an der man
+                        // es sonst sähe. Kein Ziel, also auch kein Antippen —
+                        // das ist die Quittung einer Zwischenablage-Aktion, keine
+                        // Absage (0.1.20/0.1.56).
                         navigator.clipboard?.writeText(msg.text)
                           .then(() => showToast?.(t('chat.toast.copied'), 'info'))
                           .catch(() => showToast?.(t('chat.toast.copyFailed'), 'warning'));
@@ -3061,15 +3123,36 @@ export default function ChatScreen({
             placeholder={t('chat.report.notePlaceholder')}
           />
 
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-            <Button variant="ghost" block className="border border-line sm:w-auto" disabled={reportSending} onClick={() => { setReportTarget(null); setReportNote(""); }}>
-              {t('common.cancel')}
-            </Button>
-            <Button variant="primary" block className="sm:w-auto" disabled={reportSending} onClick={() => void submitReport()}>
-              <Flag size={16} aria-hidden="true" />
-              {reportSending ? t('chat.report.sending') : t('chat.report.send')}
-            </Button>
-          </div>
+          {reportSent ? (
+            <>
+              <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                <p role="status">{t('chat.report.sentToast')}</p>
+              </NoticeBox>
+              <Button block onClick={() => { setReportTarget(null); setReportNote(""); setReportSent(false); }}>
+                {t('common.close')}
+              </Button>
+            </>
+          ) : (
+            <>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <Button variant="ghost" block className="border border-line sm:w-auto" disabled={reportSending} onClick={() => { setReportTarget(null); setReportNote(""); setReportError(null); }}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                block
+                className="sm:w-auto"
+                disabled={reportSending}
+                onClick={() => void submitReport()}
+                aria-describedby={reportError ? "chat-melden-absage" : undefined}
+              >
+                <Flag size={16} aria-hidden="true" />
+                {reportSending ? t('chat.report.sending') : t('chat.report.send')}
+              </Button>
+            </div>
+            {reportError && <InlineError id="chat-melden-absage">{reportError}</InlineError>}
+            </>
+          )}
         </div>
       </CenteredDialog>
 
