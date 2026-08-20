@@ -28,6 +28,12 @@
 // Beweis, wird er gespeichert, wird ein Versand ausgelöst); die Zustellung selbst
 // deckt `space-sync-e2e.smoke.mjs` ab.
 //
+// 1253: `buildOwnMemberDevices` kennt kein `none` mehr. „Ich bin allein" ist ein
+// unterschriebener Beweis über die LEERE Geräte-Liste — nur so unterscheidet der
+// Gründer eine Antwort von einem Schweigen, seit die MLS-Auflösung aus dem
+// Roster kommt statt vom Server (`member-device-resolution.ts`). `unknown` bleibt
+// unverändert das „keine verlässliche Auskunft" und schreibt nichts.
+//
 // Gegenproben (gemessen, jedes Mal rot, danach zurückgedreht): den Ersatz eines
 // nicht mehr aufgehenden Beweises aus dem Abgleich nehmen → 2 rot; die
 // Cluster-Wache `self === 'listed'` entfernen → 2 rot.
@@ -232,8 +238,17 @@ ok((await buildOwnMemberDevices(SPACE)).status === "proof",
    "Fingerabdruck-Konto MIT Beglaubigung: der Beweis entsteht ganz normal");
 
 seed({ withSiblingCert: false });
-ok((await buildOwnMemberDevices(SPACE)).status === "none",
-   "Geschwister ohne veröffentlichte Beglaubigung: `none` — es wird nicht aufgeführt");
+{
+  // 1253: „ich bin allein" ist jetzt ein unterschriebener Beweis über die LEERE
+  // Liste, kein fehlender Beweis. Das Geschwister ohne Beglaubigung wird
+  // weiterhin nicht aufgeführt — aber die Aussage darüber wird ausgesprochen,
+  // damit der Gründer sie von „hat noch nicht geantwortet" unterscheiden kann.
+  const res = await buildOwnMemberDevices(SPACE);
+  ok(res.status === "proof" && res.proof.devices.length === 0,
+     "Geschwister ohne veröffentlichte Beglaubigung: leerer Beweis — es wird nicht aufgeführt");
+  ok(res.status === "proof" && !!res.proof.sig,
+     "…und der leere Beweis ist unterschrieben (sonst wäre er kein Beweis)");
+}
 
 seed();
 clusterAnswer = [{ device_id: pc.deviceId, is_separated: false }]; // eigenes Gerät fehlt
@@ -250,8 +265,11 @@ clusterAnswer = [
   { device_id: phone.deviceId, is_separated: false },
   { device_id: pc.deviceId, is_separated: true },   // abgespalten
 ];
-ok((await buildOwnMemberDevices(SPACE)).status === "none",
-   "abgespaltenes Geschwister: `none` — es trägt nichts mit");
+{
+  const res = await buildOwnMemberDevices(SPACE);
+  ok(res.status === "proof" && res.proof.devices.length === 0,
+     "abgespaltenes Geschwister: leerer Beweis — es trägt nichts mit");
+}
 
 // ── 3. Bestand: ein Beweis, der nicht mehr aufgeht, wird ERSETZT ─────────────
 seed();

@@ -1128,6 +1128,23 @@ SMOKE_TESTS=(
   # (nur noch „hat sich die Menge geaendert") -> 2 rot; die Cluster-Wache
   # `self === 'listed'` entfernen -> 2 rot.
   tests/space-member-devices-publish.smoke.mjs
+  # …UND WOFUER DAS ALLES DA IST (1253): Der MLS-Fanout loest die Geraete eines
+  # Mitglieds seitdem aus GENAU DIESEM Beweis auf, nicht mehr ueber den Server
+  # (`POST /mls/account-devices` ist weg — die Frage „welche Kennungen gehoeren
+  # derselben Person" beantwortet er nicht mehr, S12). Damit haengt an der
+  # Auflösung etwas, das vorher an einem Netz-Aufruf hing, und sie hat einen
+  # neuen Zustand: unvollstaendig. Zwei leise Brueche:
+  #   (1) Ein Mitglied, dessen Geraete-Liste noch unterwegs ist, sieht aus wie
+  #       eines, das allein ist. Dann wuerde der Abgleich sein Zweitgeraet als
+  #       „ausgetreten" aus der MLS-Gruppe werfen (586be) und einen echten
+  #       Menschen lautlos vom Haus-Chat abschneiden.
+  #   (2) Faellt die Vollstaendigkeits-Wache weg, passiert dasselbe direkt.
+  # Beides sieht man keiner Datei an und beides faellt erst auf einem ZWEITEN
+  # Geraet auf. Rein rechnerisch, kein Browser, kein Netz, kein MLS (~1 s).
+  # Gegenprobe vor dem Eintragen (gemessen, danach zurueckgedreht): fehlenden
+  # Beweis als „ist eben allein" behandeln -> 7 rot; `resolution.complete` in
+  # `planMlsMembership` ueberbruecken -> 1 rot (genau der Remove-Punkt).
+  tests/mls-member-device-resolution.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim
   # Oeffnen seinen eigenen Roster-Eintrag, der Gruender sieht daran, wer seit
   # Monaten nicht mehr da war. Drei Sachen koennen hier still kaputtgehen und

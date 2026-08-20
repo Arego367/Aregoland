@@ -40,82 +40,24 @@ import { bytesToBase64 } from './group-store';
 import type { SigningKey } from '@/app/auth/crypto';
 import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/identity';
-import { getSessionToken } from '@/app/auth/session-token';
+import {
+  planMlsMembership,
+  resolveSpaceMemberDevices,
+  type ResolvableMember,
+} from '@/app/lib/mls/member-device-resolution';
 
-const SIGNALING_BASE_URL =
-  (import.meta as unknown as { env?: { VITE_SIGNALING_HTTP_URL?: string } }).env?.VITE_SIGNALING_HTTP_URL ?? '';
-
-/** Konto→Geräte-Auflösung (Aufgabe 340a). In Aregoland ist eine deviceId
- *  genau EIN Gerät; mehrere Geräte einer Person sind getrennte deviceIds
- *  unter demselben eudi_hash (eudi_identity_link). Ein Raum-Mitglied steht mit
- *  nur EINER deviceId in `space.members` — der MLS-Bootstrap muss aber jedes
- *  Geräte-Konto als eigenes Leaf aufnehmen und je ein Welcome dorthin fanout-en,
- *  sonst bekommt ein Zweitgerät nie Welcome/Leaf.
- *
- *  Diese Auflösung (deviceId → eudi_hash → Geschwister-deviceIds) macht heute
- *  der Server (`POST /mls/account-devices`), weil der eudi_hash ein
- *  Wallet-Geheimnis ist, das ein fremdes Mitglied nicht besitzt. Zurück kommen
- *  nur die Geräte-deviceIds, nie der eudi_hash. Abgespaltene Geräte sind
- *  eigene Konten und werden serverseitig herausgefiltert.
- *
- *  1171L — die Begründung trägt nicht ganz: Ein ABGESPALTENES Profil hat den
- *  Anker sehr wohl (es teilt ihn mit dem Haupt-Konto), und der Endpunkt fragt
- *  nicht, ob Fragender und Ziel etwas miteinander zu tun haben. Seit 1171L
- *  verlangt er wenigstens einen Ausweis, aber zu ist damit nichts: Die
- *  Gruppierung „diese Kennungen sind dieselbe Person" bekommt weiter jeder
- *  ausgewiesene Fragende. Sauber wäre, dass jedes Mitglied seine Geräte selbst
- *  signiert P2P mitteilt (Mechanik gibt es für Kontakte schon,
- *  `device-roster-share.ts`) — ein Umbau am MLS-Kern, entschieden wird er nicht
- *  hier.
- *
- *  Liefert die deduplizierte, flache Liste ALLER Geräte-deviceIds. Bei
- *  Server-Fehler Fallback auf die Eingabe-IDs (jede zählt als Single-Device). */
-export async function resolveAccountDevices(deviceIds: string[]): Promise<string[]> {
-  return (await resolveAccountDevicesResult(deviceIds)).devices;
-}
-
-/** Wie `resolveAccountDevices`, meldet aber zusätzlich, OB die Server-Auflösung
- *  sicher gelang (`resolved`). Wichtig für den Remove-Pfad: bei Server-Fehler
- *  fällt die Auflösung auf die reinen Eingabe-IDs zurück (jede zählt als
- *  Single-Device) — dann fehlen die Geschwister-Geräte echter Mitglieder im
- *  Soll-Satz, und ein naiver „Leaf nicht im Soll = entfernen"-Vergleich würde
- *  legitime Zweitgeräte rauswerfen. Der Aufrufer entfernt darum NUR, wenn
- *  `resolved === true`. */
-async function resolveAccountDevicesResult(
-  deviceIds: string[],
-): Promise<{ devices: string[]; resolved: boolean }> {
-  const unique = Array.from(new Set(deviceIds.filter(Boolean)));
-  if (unique.length === 0) return { devices: [], resolved: true };
-  try {
-    // 1171L: Der Server beantwortet die Konto→Geräte-Auflösung nur noch einem
-    // ausgewiesenen Aufrufer (`x-session-token` aus dem signierten WS-Handshake).
-    // Fehlt der Token — kalter Start, bevor die Inbox-Verbindung stand —, kommt
-    // 401 und wir landen im `resolved: false`-Zweig unten: die Eingabe-IDs
-    // gelten dann als Single-Device. Das ist derselbe Rückfall wie bei jedem
-    // anderen Server-Fehler und ausdrücklich abgesichert (der Remove-Pfad rührt
-    // bei `resolved: false` nichts an); der nächste Switch-Tick zieht nach.
-    const token = getSessionToken();
-    const res = await fetch(`${SIGNALING_BASE_URL}/mls/account-devices`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { 'x-session-token': token } : {}),
-      },
-      body: JSON.stringify({ device_ids: unique }),
-    });
-    if (!res.ok) return { devices: unique, resolved: false };
-    const json = await res.json();
-    const accounts = (json?.accounts ?? {}) as Record<string, unknown>;
-    const out = new Set<string>();
-    for (const id of unique) {
-      const devices = Array.isArray(accounts[id]) ? (accounts[id] as unknown[]) : [id];
-      for (const d of devices) if (typeof d === 'string' && d) out.add(d);
-    }
-    return { devices: out.size ? Array.from(out) : unique, resolved: true };
-  } catch {
-    return { devices: unique, resolved: false };
-  }
-}
+// Konto→Geräte-Auflösung (Aufgabe 340a): Ein Raum-Mitglied steht mit nur EINER
+// deviceId in `space.members` — der MLS-Bootstrap muss aber jedes Gerät des
+// Kontos als eigenes Leaf aufnehmen und je ein Welcome dorthin fanout-en, sonst
+// bekommt ein Zweitgerät nie Welcome/Leaf.
+//
+// 1253: Das macht NICHT mehr der Server (`POST /mls/account-devices` ist
+// entfallen — er beantwortete die Frage „welche Kennungen gehören derselben
+// Person", S12). Die Geräte kommen aus dem Haus-Roster, wo jedes Mitglied seine
+// Liste selbst unterschreibt. Warum, wie und mit welchen Fallstricken steht
+// vollständig in `member-device-resolution.ts`; hier zählt nur die Folge:
+// die Auflösung kann nicht mehr „fehlschlagen" wie ein Netz-Aufruf, sie kann
+// nur UNVOLLSTÄNDIG sein (`pending` / `complete`).
 
 /** Ergebnis eines Switch-Versuchs. */
 export interface MlsSwitchResult {
@@ -123,6 +65,11 @@ export interface MlsSwitchResult {
   reason: string;
   addedDevices?: number;
   newEpoch?: number;
+  /** 1253: Mitglieder, deren Geräte-Auskunft noch fehlt — ihre weiteren Geräte
+   *  konnten darum kein Leaf bekommen. Diagnose; sichtbar wird der Wartezustand
+   *  auf dem betroffenen Gerät selbst (`spaces.mlsLeafPendingWarning` im
+   *  Kanal-Kopf, `SpacesScreen.tsx`). */
+  pendingMembers?: number;
 }
 
 /** Liefert `true`, wenn der Aufrufer (Gründer-Hauptgerät) den MLS-Bootstrap
@@ -139,19 +86,26 @@ export function shouldRunSwitch(args: {
 }
 
 /** Bootstrap-Pipeline: KeyPackages anlegen, eigene Group starten, alle
- *  bekannten Mitglieder-Geräte über Server-KeyPackages adden, Welcome an
- *  jedes neue Gerät verteilen, Commit über den Raum-WS-Relay broadcasten.
+ *  bekannten Mitglieder-Geräte adden, Welcome an jedes neue Gerät verteilen,
+ *  Commit über den Raum-WS-Relay broadcasten.
  *
- *  Caller-Pflicht: nur dann aufrufen, wenn `shouldRunSwitch` true ist und
- *  ein freier Server-RTT verfügbar ist. Die Funktion ist nicht idempotent
- *  bei parallelem Aufruf — `hasGroupForSpace` schützt vor Doppel-Bootstrap. */
+ *  Der Server hält dabei nichts und wird nichts gefragt: die KeyPackages kommen
+ *  aus dem P2P gelernten Pool (379e) und die Geräte eines Mitglieds aus seinem
+ *  eigenen signierten Beweis im Roster (1253). Er relayt nur den Commit.
+ *
+ *  Caller-Pflicht: nur dann aufrufen, wenn `shouldRunSwitch` true ist. Die
+ *  Funktion ist nicht idempotent bei parallelem Aufruf — `hasGroupForSpace`
+ *  schützt vor Doppel-Bootstrap. */
 export async function runMlsBootstrap(args: {
   myDeviceId: string;
   registrationId: number;
   identityKey: string;
   signingKey: SigningKey;
   spaceId: string;
-  memberDeviceIds: string[];
+  /** Der Roster des Hauses — je Mitglied seine ID und (falls schon angekommen)
+   *  sein signierter Geräte-Beweis. 1253: Früher stand hier eine reine ID-Liste
+   *  und der Server löste die Geschwister auf. */
+  members: readonly ResolvableMember[];
   /** Selbst-zertifizierender Public-Key für den KeyPackage-Upload (Aufgabe 325):
    *  ohne ihn könnten Kinder (kein Verzeichnis-Eintrag) keine KeyPackages
    *  publizieren und an keiner MLS-Gruppe teilnehmen. */
@@ -189,8 +143,9 @@ export async function runMlsBootstrap(args: {
   //    dann je deviceId das eine veröffentlichte KeyPackage holen — wer nichts
   //    hat, wird beim nächsten Switch-Tick nachgezogen (nicht beim ersten Versuch).
   //    Aufgabe 340b: ein KeyPackage je deviceId, keine registration_id-Fanout-Schleife.
-  const allRegistrationIds = await resolveAccountDevices(args.memberDeviceIds);
-  const otherMembers = allRegistrationIds.filter(id => id !== args.myDeviceId);
+  //    1253: aus dem Roster, nicht vom Server.
+  const resolution = resolveSpaceMemberDevices(args.members);
+  const otherMembers = resolution.devices.filter(id => id !== args.myDeviceId);
   const adds: Array<{ deviceId: string; encodedPublic: string }> = [];
   for (const memberId of otherMembers) {
     try {
@@ -202,7 +157,7 @@ export async function runMlsBootstrap(args: {
   }
 
   if (adds.length === 0) {
-    return { triggered: true, reason: 'bootstrap_only', addedDevices: 0 };
+    return { triggered: true, reason: 'bootstrap_only', addedDevices: 0, pendingMembers: resolution.pending.length };
   }
 
   // 4) Add-Commit über alle gesammelten Geräte erzeugen, Welcome + Commit
@@ -219,6 +174,7 @@ export async function runMlsBootstrap(args: {
     reason: 'bootstrap_with_members',
     addedDevices: adds.length,
     newEpoch,
+    pendingMembers: resolution.pending.length,
   };
 }
 
@@ -318,6 +274,8 @@ export interface MlsReconcileResult {
   addedDevices?: number;
   removedDevices?: number;
   newEpoch?: number;
+  /** 1253: Mitglieder ohne Geräte-Auskunft. Solange > 0 wird nichts entfernt. */
+  pendingMembers?: number;
 }
 
 /** Aufgabe 340c — spät hinzukommendes Gerät nachträglich in eine bestehende
@@ -328,7 +286,7 @@ export interface MlsReconcileResult {
  *  das kann nur ein bestehendes Mitglied, das den Group-State hält. Darum
  *  gleicht der Gründer (Single-Writer wie beim Switch) periodisch ab:
  *
- *    Soll-Geräte = resolveAccountDevices(alle Mitglieder)   (Konto→Geräte, 340a)
+ *    Soll-Geräte = resolveSpaceMemberDevices(Roster)       (Konto→Geräte, 340a/1253)
  *    Ist-Geräte  = aktuelle Group-Leaves
  *    fehlend     = Soll − Ist − ich selbst    → Add
  *    ausgetreten = Ist − Soll − ich selbst    → Remove (586be)
@@ -337,36 +295,39 @@ export interface MlsReconcileResult {
  *  (commitAddMembers + Welcome + Commit-Broadcast) nachgezogen. Wer noch kein
  *  KeyPackage hat, kommt im nächsten Tick. 586be: ausgetretene Geräte (Leaf
  *  nicht mehr im Soll) werden per Remove-Commit aus dem Tree geworfen
- *  (Epoch-Rotation → Forward Secrecy); Reihenfolge erst Remove, dann Add. Das
- *  Entfernen läuft NUR bei sicher gelungener Konto→Geräte-Auflösung
- *  (`resolution.resolved`), sonst würde ein Server-Fehler legitime Zweitgeräte
- *  fälschlich rauswerfen. Voraussetzung: dieses Gerät hält bereits den lokalen
- *  Group-State (`hasGroupForSpace`). */
+ *  (Epoch-Rotation → Forward Secrecy); Reihenfolge erst Remove, dann Add.
+ *
+ *  Das Entfernen läuft NUR bei VOLLSTÄNDIGER Auflösung (`resolution.complete` —
+ *  jedes Mitglied hat seine Geräte-Liste ausgestellt, und sei es die leere).
+ *  Fehlt auch nur eine, ist der Soll-Satz lückenhaft und ein Leaf außerhalb
+ *  davon ununterscheidbar von einem legitimen Zweitgerät, dessen Beweis nur noch
+ *  nicht angekommen ist — es rauszuwerfen schnitte einen echten Menschen vom
+ *  Haus-Chat ab. Gleiche Vorsicht wie vor 1253 beim `resolved`-Rückfall, nur mit
+ *  einer Bedingung, die lokal beantwortbar ist. Voraussetzung im Übrigen: dieses
+ *  Gerät hält bereits den lokalen Group-State (`hasGroupForSpace`). */
 export async function reconcileMlsMembership(args: {
   myDeviceId: string;
   registrationId: number;
   spaceId: string;
-  memberDeviceIds: string[];
+  members: readonly ResolvableMember[];
 }): Promise<MlsReconcileResult> {
   if (!(await hasGroupForSpace(args.spaceId, args.registrationId))) {
     return { triggered: false, reason: 'no_local_group' };
   }
 
-  const resolution = await resolveAccountDevicesResult(args.memberDeviceIds);
-  const sollSet = new Set(resolution.devices);
+  const resolution = resolveSpaceMemberDevices(args.members);
   const currentLeaves = await listGroupMemberIdentities(args.spaceId, args.registrationId);
-  const currentSet = new Set(currentLeaves);
-  const missing = resolution.devices.filter(id => id !== args.myDeviceId && !currentSet.has(id));
-  // 586be — ausgetretene Geräte: Leaves, die NICHT (mehr) im Soll-Satz stehen.
-  // Nur wenn die Konto→Geräte-Auflösung sicher gelang (sonst würde ein
-  // transienter Server-Fehler legitime Zweitgeräte fälschlich rauswerfen, da
-  // der Fallback-Soll nur die Eingabe-IDs ohne Geschwister-Geräte enthält).
-  const stale = resolution.resolved
-    ? currentLeaves.filter(id => id !== args.myDeviceId && !sollSet.has(id))
-    : [];
+  // Die Entscheidung selbst ist eine reine Funktion (`planMlsMembership`) — dort
+  // steht auch, warum bei unvollständiger Auflösung NICHTS entfernt wird, und
+  // dort ist sie ohne MLS und ohne Speicher prüfbar.
+  const { missing, stale } = planMlsMembership({
+    myDeviceId: args.myDeviceId,
+    resolution,
+    currentLeaves,
+  });
 
   if (missing.length === 0 && stale.length === 0) {
-    return { triggered: false, reason: 'already_consistent' };
+    return { triggered: false, reason: 'already_consistent', pendingMembers: resolution.pending.length };
   }
 
   // Erst entfernen (Forward Secrecy hat Vorrang — der Ausgetretene soll so früh
@@ -408,7 +369,7 @@ export async function reconcileMlsMembership(args: {
   }
 
   if (addedDevices === 0 && removedDevices === 0) {
-    return { triggered: false, reason: 'no_keypackages' };
+    return { triggered: false, reason: 'no_keypackages', pendingMembers: resolution.pending.length };
   }
   return {
     triggered: true,
@@ -418,6 +379,7 @@ export async function reconcileMlsMembership(args: {
     addedDevices,
     removedDevices,
     newEpoch: lastEpoch,
+    pendingMembers: resolution.pending.length,
   };
 }
 
@@ -431,7 +393,7 @@ export type { GeneratedKeyPackage };
  * belasten. Liefert das `MlsSwitchResult` zurück (für Toast/Debug).
  */
 export async function runMlsBootstrapForSpace(args: {
-  space: SpaceLike & { id: string; founderId?: string; members: { deviceId: string }[] };
+  space: SpaceLike & { id: string; founderId?: string; members: ResolvableMember[] };
   identity: UserIdentity;
 }): Promise<MlsSwitchResult> {
   if (!args.identity.isMainDevice) return { triggered: false, reason: 'not_main_device' };
@@ -452,7 +414,7 @@ export async function runMlsBootstrapForSpace(args: {
     identityKey: identityKeyBase64,
     signingKey: getSigningKey(args.identity),
     spaceId: args.space.id,
-    memberDeviceIds: args.space.members.map(m => m.deviceId),
+    members: args.space.members,
     publicKeyJwk: args.identity.publicKeyJwk,
   });
 }
@@ -469,7 +431,7 @@ export async function runMlsBootstrapForSpace(args: {
 const reconcileInFlight = new Set<string>();
 
 export async function reconcileMlsMembershipForSpace(args: {
-  space: SpaceLike & { id: string; founderId?: string; members: { deviceId: string }[] };
+  space: SpaceLike & { id: string; founderId?: string; members: ResolvableMember[] };
   identity: UserIdentity;
 }): Promise<MlsReconcileResult> {
   if (!args.identity.isMainDevice) return { triggered: false, reason: 'not_main_device' };
@@ -491,7 +453,7 @@ export async function reconcileMlsMembershipForSpace(args: {
       myDeviceId: args.identity.deviceId,
       registrationId: registrationId,
       spaceId: args.space.id,
-      memberDeviceIds: args.space.members.map(m => m.deviceId),
+      members: args.space.members,
     });
   } finally {
     reconcileInFlight.delete(args.space.id);

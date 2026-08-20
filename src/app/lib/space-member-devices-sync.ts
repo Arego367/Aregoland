@@ -111,7 +111,11 @@ export async function reconcileOwnMemberDevicesForSpace(
   // Keine verlässliche Auskunft → nichts anfassen. Ein Netz-Aussetzer darf die
   // eigenen Geräte nicht aus dem Haus werfen (S10).
   if (result.status === "unknown") return false;
-  const proof = result.status === "none" ? undefined : result.proof;
+  // 1253: Es gibt nur noch DIESEN Zweig. „Ich bin allein" ist ein Beweis über die
+  // leere Liste, kein fehlender Beweis — sonst sähe das Mitglied für den Gründer
+  // aus wie eines, dessen Auskunft noch aussteht, und der MLS-Bootstrap müsste
+  // ewig auf etwas warten, das längst da ist.
+  const proof = result.proof;
 
   // Taugt der veröffentlichte Beweis überhaupt noch? Er kann aus einem älteren
   // Format stammen (1221k: die reine ID-Liste ohne Mit-Unterschrift geht nicht

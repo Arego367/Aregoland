@@ -20175,85 +20175,31 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /mls/account-devices — Konto→Geräte-Auflösung für MLS-Fanout (340a) ──
-  // Body: { device_ids: [...] }. Antwort: { accounts: { <input-id>: [<geräte-id>, …] } }.
+  // ── POST /mls/account-devices — ENTFALLEN (1253) ────────────────────────────
   //
-  // Warum: In Aregoland ist eine deviceId genau EIN Gerät; mehrere Geräte
-  // einer Person sind getrennte deviceIds unter demselben eudi_hash
-  // (eudi_identity_link). Ein Raum-Mitglied steht mit nur EINER deviceId in
-  // der Mitglieder-Liste — der MLS-Bootstrap muss aber alle Geräte des Kontos
-  // als Leaf aufnehmen und je ein Welcome dorthin fanout-en. Diese Auflösung
-  // (deviceId → eudi_hash → Geschwister-deviceIds) kann nur der Server,
-  // weil der eudi_hash ein Wallet-Geheimnis ist, das ein anderes Mitglied nie hat.
+  // Der Endpunkt löste eine Geräte-ID über den Konto-Anker in ALLE Geschwister-
+  // Geräte desselben Kontos auf. Damit beantwortete der Server die Frage „welche
+  // Kennungen gehören derselben Person" — und genau die beantwortet er nicht mehr.
   //
-  // Datenschutz: Der eudi_hash verlässt den Server NICHT — zurück gehen nur die
-  // Geräte-deviceIds. Die Konto-Geräte-Verknüpfung muss der Bootstrapper aber
-  // ohnehin erfahren (das KeyPackage-Credential trägt die Geräte-deviceId);
-  // die Verknüpfung ist dem client-seitigen MLS-Leaf-Aufbau inhärent. Abgespaltene
-  // (`is_separated`) Geräte sind eigene Konten und werden NICHT mit zurückgegeben.
-  // Verzeichnis-Anker (bleibt nach 379e): liefert nur die Konto→Geräte-Auflösung,
-  // hält aber keine Schlüssel — der Schlüssel-Vorrat (/prekeys, /mls/keypackages)
-  // ist mit 379e entfallen.
+  // WARUM ER WEG IST, NICHT NUR ENGER: Eine einzelne Aregoland-ID ist öffentlich
+  // (Verzeichnis, Kontakt, QR); ihre GRUPPIERUNG zu einem Konto ist es nicht. Die
+  // Verengung aus 1171L (Ausweis-Pflicht) war eine Zugriffsregel, kein Schutz: ein
+  // Konto entsteht selbst-zertifizierend auf dem Gerät, ein Wegwerf-Konto genügte,
+  // und der Endpunkt fragte nie, ob Fragender und Ziel überhaupt etwas miteinander
+  // zu tun haben. S12 verlangt das Gegenteil — Schutz wird unmöglich gemacht, nicht
+  // verboten. Solange der Server die Auflösung KANN, hängt sie an einer Regel.
   //
-  // 1171L: NUR gegen Ausweis. Der Pfad stand über nginx (`location /mls`) offen
-  // für jeden, ohne Token und ohne Signatur — und er beantwortet die Frage
-  // „welche Kennungen gehören derselben Person". Eine EINZELNE Aregoland-ID ist
-  // öffentlich (Verzeichnis, Kontakt, QR); ihre GRUPPIERUNG zu einem Konto ist es
-  // nicht, die gibt es sonst nirgends her. Wer öffentliche IDs einsammelt, konnte
-  // hier den Konto-Graphen daraus bauen (R7/S2). Jetzt muss der Fragende
-  // wenigstens ein nachgewiesenes Konto sein.
+  // WAS AN SEINE STELLE TRAT: Jedes Mitglied stellt seine Geräte-Liste selbst aus
+  // und unterschreibt sie mit seinem Konto-Schlüssel (`SpaceMember.memberDevices`,
+  // 1221). Sie reist im verschlüsselten Haus-Sync mit, der Empfänger prüft sie
+  // gegen die Mitglieds-ID als Anker, und der MLS-Bootstrap liest sie lokal aus
+  // dem Roster (`src/app/lib/mls/member-device-resolution.ts`). Der Server sieht
+  // davon nur den opaken Umschlag — er muss die Mitgliedschaft privater Häuser
+  // nicht kennen und soll es nicht (S2).
   //
-  // EHRLICH: Das ist eine Verengung, KEIN Verschluss — die eigentliche Lücke aus
-  // 1171L bleibt offen. Ein abgespaltenes Profil weist SICH SELBST nach und fragt
-  // dann nach einer Haupt-Cluster-ID (die es aus /eudi/recover hat) — es bekommt
-  // die Geschwister-IDs weiter. Zumachen ginge nur, wenn der Server prüfte, ob
-  // Fragender und Ziel wirklich zusammen in einem Raum sind — und genau das weiß
-  // er nicht und soll es nicht wissen (S2: Mitgliedschaft privater Häuser liegt
-  // nicht auf dem Server, vgl. spaceFskDenial „privates Haus — der Server kennt
-  // keine Stufe"). Der saubere Weg wäre, die Auflösung ganz vom Server zu nehmen:
-  // jedes Mitglied teilt seine Geräte selbst signiert P2P mit (die Mechanik gibt
-  // es für Kontakte schon, `device-roster-share.ts`/`contact-device-rosters.ts`).
-  // Das ist ein Umbau am MLS-Kern mit eigener Entscheidung — als Schritt an den
-  // CEO gemeldet, nicht hier still mitgebaut.
-  if (req.method === 'POST' && req.url === '/mls/account-devices') {
-    try {
-      if (!provenCallerFromSession(req)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'session_token_required' }));
-        return;
-      }
-      const body = await readBody(req);
-      const { device_ids } = JSON.parse(body);
-      if (!Array.isArray(device_ids)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'device_ids erforderlich' }));
-        return;
-      }
-      const accounts = {};
-      const seenInput = new Set();
-      for (const raw of device_ids.slice(0, 500)) {
-        const id = sanitizeId(raw);
-        if (!id || seenInput.has(id)) continue;
-        seenInput.add(id);
-        const eudiHash = findEudiHashForDeviceId(id);
-        if (!eudiHash) {
-          // Nicht verknüpft (Single-Device / vor erstem /identity/link) oder
-          // abgespaltenes Konto: das Gerät steht für sich selbst.
-          accounts[id] = [id];
-          continue;
-        }
-        const devices = listLinkedIdentities(eudiHash)
-          .filter(l => !l.is_separated)
-          .map(l => l.device_id);
-        accounts[id] = devices.length ? devices : [id];
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ accounts }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
+  // Ein Alt-Client, der hier noch anfragt, bekommt über nginx ein sauberes 404
+  // (`location /mls`) und fällt in seinen vorhandenen Rückfall: die Eingabe-IDs
+  // zählen als Ein-Geräte-Mitglieder, der Remove-Pfad rührt nichts an.
 
   // ── POST /identity/link — neues Gerät am EUDI-Hash registrieren ───────────
   // Body: { eudi_hash, device_id, device_name?, attestation?, key_material? }. Erstes Gerät wird primär.

@@ -189,6 +189,8 @@ import {
   reconcileMlsMembershipForSpace,
   getActiveEncryptionMode,
   getMlsRegistrationId,
+  hasGroupForSpace,
+  MLS_GROUPS_CHANGED_EVENT,
 } from "@/app/lib/mls";
 import {
   type SpaceCustomEmoji,
@@ -1067,6 +1069,54 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     });
     return unsub;
   }, []);
+  // 1253: Dasselbe für den MLS-Gruppen-Stand. Er entsteht, wenn ein Welcome
+  // verarbeitet wurde (`MLS_GROUPS_CHANGED_EVENT`) — genau der Moment, in dem
+  // dieses Gerät im Haus mitlesen darf. Zwei Dinge hängen daran: der
+  // Warte-Puffer läuft an, und der Wartehinweis unten verschwindet.
+  const [mlsGroupsVersion, setMlsGroupsVersion] = useState(0);
+  useEffect(() => {
+    const onGroups = () => {
+      setMlsGroupsVersion(v => v + 1);
+      void retryPendingDecryptRef.current?.();
+    };
+    window.addEventListener(MLS_GROUPS_CHANGED_EVENT, onGroups);
+    return () => window.removeEventListener(MLS_GROUPS_CHANGED_EVENT, onGroups);
+  }, []);
+
+  // 1253: Liest DIESES Gerät im geöffneten Haus überhaupt mit?
+  //
+  // Ein Haus auf MLS verschlüsselt für seine Leaves. Wer keinen lokalen
+  // Gruppen-Stand hat, ist kein Leaf — er sieht die Nachrichten kommen und kann
+  // sie nicht öffnen. Bis hierher passierte das lautlos (ein `console.warn` und
+  // weg), und mit 1253 kommt ein weiterer Grund dazu: die Geräte eines
+  // Mitglieds löst nicht mehr der Server auf, sondern das Mitglied stellt seine
+  // Liste selbst signiert aus — bis sie beim Gründer ankommt, bekommt ein
+  // Zweitgerät kein Leaf. Genau dieser Wartezustand darf nicht wie „hier ist
+  // eben nichts" aussehen (P14).
+  //
+  // Bewusst am WIRKLICHEN Zustand gemessen (habe ich einen Gruppen-Stand?),
+  // nicht am vermuteten Grund: der Hinweis stimmt dann für jede Ursache — Beweis
+  // noch unterwegs, Gründer offline, KeyPackage noch nicht ausgetauscht — und
+  // geht von selbst weg, sobald das Welcome verarbeitet ist.
+  const mlsWaitingSpaceId = selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls'
+    ? selectedSpace.id
+    : null;
+  const [mlsLeafPending, setMlsLeafPending] = useState(false);
+  useEffect(() => {
+    if (!mlsWaitingSpaceId) { setMlsLeafPending(false); return; }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const registrationId = await getMlsRegistrationId();
+        const has = await hasGroupForSpace(mlsWaitingSpaceId, registrationId);
+        if (!cancelled) setMlsLeafPending(!has);
+      } catch {
+        // Kein Urteil möglich → nicht behaupten, es sei etwas kaputt (S10).
+        if (!cancelled) setMlsLeafPending(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [mlsWaitingSpaceId, mlsGroupsVersion]);
 
   // Aufgabe 1172a: Custom-Emojis pro Raum. State enthält die Liste für den
   // aktuell geöffneten Raum — wird beim Raum-Wechsel neu geladen und über
@@ -5215,8 +5265,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           if (result === 'decrypted') {
             workMsg = decoded;
           } else if (result === 'missing_state') {
-            console.warn('[space-chat] dropping mls message — no local group state yet', { msgId: msg.id });
-            seenSet.add(msg.id);
+            // 1253: nicht mehr verwerfen — parken wie beim fehlenden Sender-Key
+            // (664). Dieses Gerät ist noch kein Leaf der Gruppe; sobald das
+            // Welcome da ist, läuft der Warte-Puffer an
+            // (`retryPendingDecrypt`, MLS_GROUPS_CHANGED_EVENT / Kanal-Öffnen)
+            // und die Nachricht wird ganz normal verarbeitet. Verworfen hieß
+            // hier: dauerhaft weg, und der Mensch erfuhr nichts davon — der
+            // Wartehinweis über der Liste sagt es jetzt (P14).
+            console.warn('[space-chat] buffering mls message — no local group state yet', { msgId: msg.id });
+            if (addPendingDecrypt(channel.id, msg)) {
+              seenSet.add(msg.id); // verhindert Gossip-Re-Flood; der Puffer haelt sie
+            }
             return;
           } else if (result === 'failed') {
             console.warn('[space-chat] dropping mls message — decrypt failed', { msgId: msg.id });
@@ -5337,13 +5396,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // dem `removePendingDecrypt` gleich darunter auch aus dem Puffer weg
     // (in DIESEN Kanal war er nie zustellbar).
     const retryPendingDecrypt = async () => {
+      // 1253: Im Puffer liegen jetzt zwei Sorten. Eine Sender-Key-Nachricht
+      // wartet auf den Key ihres AUTORS, eine MLS-Nachricht auf den eigenen
+      // Gruppen-Stand — der gilt für alle auf einmal. Darum wird er höchstens
+      // einmal je Lauf ermittelt (IndexedDB-Zugriff) und dann wiederverwendet.
+      let mlsReady: boolean | null = null;
+      const mlsGroupReady = async (): Promise<boolean> => {
+        if (mlsReady === null) {
+          try {
+            const mlsSpaceId = selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls'
+              ? selectedSpace.id
+              : null;
+            mlsReady = mlsSpaceId
+              ? await hasGroupForSpace(mlsSpaceId, await getMlsRegistrationId())
+              : false;
+          } catch {
+            mlsReady = false;
+          }
+        }
+        return mlsReady;
+      };
       for (const buffered of loadPendingDecrypt(channel.id)) {
-        const hasAuthorKey =
-          !!loadReceivedSenderKey(buffered.authorId, channel.id) ||
-          // Eigene Nachrichten aus dem Backfill (Verlaufs-Wiederherstellung)
-          // sind mit dem EIGENEN Sender-Key versiegelt.
-          (buffered.authorId === identity?.deviceId && !!loadOwnSenderKey(channel.id));
-        if (!hasAuthorKey) continue;
+        const ready = buffered.mls
+          ? await mlsGroupReady()
+          : !!loadReceivedSenderKey(buffered.authorId, channel.id) ||
+            // Eigene Nachrichten aus dem Backfill (Verlaufs-Wiederherstellung)
+            // sind mit dem EIGENEN Sender-Key versiegelt.
+            (buffered.authorId === identity?.deviceId && !!loadOwnSenderKey(channel.id));
+        if (!ready) continue;
         if (removePendingDecrypt(channel.id, [buffered.id]) === 0) continue;
         await processIncomingMsg(buffered, { retry: true });
       }
@@ -9611,6 +9691,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="px-4 pt-3 shrink-0">
                         <NoticeBox tone="warning" icon={<Unlock size={14} />}>
                           {t('spaces.channelKeysPendingWarning')}
+                        </NoticeBox>
+                      </div>
+                    )}
+
+                    {/* 1253: Dieses Gerät ist (noch) kein Leaf der MLS-Gruppe —
+                        es kann hier nicht mitlesen. Vorher fiel das lautlos aus
+                        (die Nachricht wurde verworfen und geloggt); jetzt steht
+                        der Grund dort, wo es nicht geht, und bleibt stehen, bis
+                        er weg ist (P14). Geht mit dem Welcome von selbst weg. */}
+                    {mlsLeafPending && (
+                      <div className="px-4 pt-3 shrink-0">
+                        <NoticeBox tone="warning" icon={<Unlock size={14} aria-hidden="true" />}>
+                          <p role="status">{t('spaces.mlsLeafPendingWarning')}</p>
                         </NoticeBox>
                       </div>
                     )}

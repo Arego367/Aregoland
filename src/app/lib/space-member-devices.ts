@@ -35,9 +35,16 @@
  * die Quelle: das ist ein Sperr-Werkzeug und löst absichtlich über die
  * Abspaltungs-Grenze hinweg auf.
  *
- * BESTAND (S15): Das Feld ist optional. Ein Mitglied ohne Liste ist ein
- * Ein-Geräte-Mitglied — kein Formatwechsel, kein Stichtag. Alt-Geräte überlesen
- * es und verhalten sich exakt wie vorher.
+ * BESTAND (S15): Das Feld ist optional. Kein Formatwechsel, kein Stichtag —
+ * Alt-Geräte überlesen es und verhalten sich exakt wie vorher.
+ *
+ * 1253: Ein Mitglied OHNE Liste heißt seitdem „hat noch nicht geantwortet", nicht
+ * mehr „ist allein". Wer allein ist, sagt das ausdrücklich: mit einem
+ * unterschriebenen Beweis über die LEERE Geräte-Liste. Nötig, seit der
+ * MLS-Bootstrap die Geräte eines Mitglieds hier liest statt sie beim Server zu
+ * erfragen — dort muss ein Schweigen sichtbar bleiben und darf nicht wie eine
+ * Antwort aussehen (P14). Ein Alt-Gerät, das den leeren Beweis noch verwirft,
+ * landet beim alten Verhalten (Ein-Geräte-Mitglied) und verliert nichts.
  */
 
 import { loadIdentity } from "@/app/auth/identity";
@@ -168,7 +175,14 @@ async function verifyMemberDevicesUncached(
   memberId: string,
   proof: SpaceMemberDevices,
 ): Promise<boolean> {
-  if (!Array.isArray(proof.devices) || !proof.devices.length) return false;
+  // 1253: Die LEERE Liste ist ein gültiger Beweis und heißt „ich bin allein".
+  // Vorher fiel sie hier durch, und ein Ein-Geräte-Mitglied hatte darum gar
+  // keinen Beweis — ununterscheidbar von einem Mitglied, dessen Beweis nur noch
+  // nicht angekommen ist. Genau diese Verwechslung darf es nicht geben, seit die
+  // MLS-Auflösung aus dem Roster kommt statt vom Server: „noch keine Auskunft"
+  // muss anders aussehen als „Auskunft: ich bin allein" (sonst wäre jedes
+  // Warten unsichtbar, P14, und das Entfernen ausgetretener Geräte nie sicher).
+  if (!Array.isArray(proof.devices)) return false;
   const ids = proof.devices.map(d => d?.deviceId);
   if (ids.some(id => typeof id !== "string" || !id)) return false;
   // Die Mitglieds-ID selbst gehört nicht in die Liste — sie steht ohnehin im
@@ -267,17 +281,22 @@ export function applyMemberDevices(
 }
 
 /**
- * Was `buildOwnMemberDevices` sagen kann — bewusst DREI Antworten, nicht zwei.
+ * Was `buildOwnMemberDevices` sagen kann — zwei Antworten.
  *
  * `unknown` heißt „keine verlässliche Auskunft": keine Beglaubigung, kein
  * Konto-Schlüssel, oder die Cluster-Antwort taugt nicht als Maßstab
- * (`self !== 'listed'`). Wer das mit `none` verwechselt, räumt bei jedem
- * Netz-Aussetzer die eigene Geräte-Liste ab und schneidet sich vom eigenen Haus
- * ab. Keine Antwort ist ein Nein (S10) — hier heißt Nein: nichts ändern.
+ * (`self !== 'listed'`). Wer das mit „ich bin allein" verwechselt, räumt bei
+ * jedem Netz-Aussetzer die eigene Geräte-Liste ab und schneidet sich vom eigenen
+ * Haus ab. Keine Antwort ist ein Nein (S10) — hier heißt Nein: nichts ändern.
+ *
+ * 1253: Das frühere `none` gibt es nicht mehr. „Ich bin allein" ist jetzt ein
+ * `proof` mit LEERER Geräte-Liste — eine ausgesprochene, unterschriebene
+ * Auskunft statt eines Schweigens. Nötig, seit der MLS-Bootstrap die Geräte
+ * eines Mitglieds aus dem Roster liest: dort muss „hat geantwortet: allein" von
+ * „hat noch nicht geantwortet" unterscheidbar sein.
  */
 export type OwnMemberDevicesResult =
   | { status: "proof"; proof: SpaceMemberDevices }
-  | { status: "none" }
   | { status: "unknown" };
 
 /**
@@ -334,10 +353,12 @@ export async function buildOwnMemberDevices(
     devices.push({ deviceId: id, publicKeyJwk: entry.publicKeyJwk, accountKeyCert: entry.accountKeyCert });
     if (devices.length >= MAX_MEMBER_DEVICES) break;
   }
-  // Verlässliche Auskunft, und sie sagt: ich bin allein (oder kein Geschwister
-  // kann sich ausweisen). Ein vorhandener Beweis gehört dann WEG — ein
-  // abgehängtes Gerät soll nicht im Haus bleiben.
-  if (!devices.length) return { status: "none" };
+  // Kein Geschwister (oder keines, das sich ausweisen kann) → die Liste ist
+  // leer, und genau das wird unterschrieben: „ich bin allein". 1253: Früher kam
+  // hier gar nichts heraus, der Beweis wurde entfernt und das Mitglied sah aus
+  // wie eines, dessen Auskunft noch fehlt. Ein abgehängtes Gerät fällt trotzdem
+  // heraus — es steht in der leeren Liste eben nicht mehr drin, und der frischere
+  // `issuedAt` gewinnt die LWW gegen den alten Beweis.
 
   const issuedAt = new Date().toISOString();
   const sig = await signWithAccountKey(canonicalMemberDevices(spaceId, memberId, devices, issuedAt));
@@ -359,11 +380,17 @@ export async function buildOwnMemberDevices(
  * Hat sich an meiner Geräte-Menge etwas geändert? Vergleicht die Mengen, nicht
  * die Stempel — sonst schriebe jeder Aufruf einen neuen Beweis und jedes Haus
  * funkte sich mit Roster-Änderungen zu.
+ *
+ * 1253: „gar kein Beweis" und „Beweis mit leerer Liste" sind ein Unterschied,
+ * obwohl beide Mengen leer sind. Ohne diese Zeile bliebe ein Ein-Geräte-Mitglied
+ * für immer ohne Beweis — es hätte ja „nichts zu ändern" — und der Gründer
+ * wüsste nie, ob es allein ist oder nur noch nicht geantwortet hat.
  */
 export function memberDevicesDiffer(
   a: SpaceMemberDevices | undefined,
   b: SpaceMemberDevices | undefined,
 ): boolean {
+  if (!a !== !b) return true;
   const ids = (p: SpaceMemberDevices | undefined) =>
     [...(p?.devices ?? [])].map(d => d?.deviceId ?? "").sort().join("|");
   return ids(a) !== ids(b);
