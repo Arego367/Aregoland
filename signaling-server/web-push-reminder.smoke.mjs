@@ -21,6 +21,7 @@ import { createServer } from 'http';
 import crypto from 'crypto';
 import { webcrypto } from 'crypto';
 import { makeIdentity, signDirectory, online } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -29,8 +30,8 @@ const TEST_DB = '/tmp/aregoland-webpush-reminder-smoke.db';
 // al-id-account-anchor) und 30893 (auch eudi-identity-auth): teilt sich ein Smoke
 // den Port mit einem anderen und bleibt dort ein Server haengen, stirbt der hiesige
 // beim Binden (EADDRINUSE) — im Gate-Log stand dann nur "server not ready".
-const TEST_PORT = '30940';
-const MOCK_PORT = 30941;
+const TEST_PORT = await smokePort();
+const MOCK_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const TICK_MS = 400;
 

@@ -2255,6 +2255,8 @@ if [ -n "$BAD_PORT_LINES" ]; then
   echo "$BAD_PORT_LINES" | head -20
   echo "   Feste Horch-Ports gehoeren UNTER 32768, sonst kollidieren sie zufaellig"
   echo "   mit den Absender-Ports ausgehender Verbindungen (EADDRINUSE)."
+  echo "   Ein neuer Smoke braucht gar keinen festen Port: await smokePort()"
+  echo "   aus signaling-server/test-port.mjs vergibt einen freien."
   exit 1
 fi
 
@@ -2273,12 +2275,73 @@ DUP_PORTS=$(echo "$PORT_SITES" | awk -F'\t' 'NF >= 2 { seen[$1 "\t" $2] = 1 }
 if [ -n "$DUP_PORTS" ]; then
   echo "Phase 1b ROT — derselbe Horch-Port in mehreren Smokes:"
   echo "$DUP_PORTS" | head -20
-  echo "   Jeder Smoke braucht einen eigenen Port (Signaling 30717-30974,"
-  echo "   Daemon ab 30980),"
-  echo "   sonst faellt er zufaellig mit EADDRINUSE um, wenn der Vorgaenger"
-  echo "   seinen Port noch haelt."
+  echo "   Jeder Smoke braucht einen eigenen Port, sonst faellt er zufaellig mit"
+  echo "   EADDRINUSE um, wenn der Vorgaenger seinen Port noch haelt."
+  echo "   Such dir keinen neuen aus — lass ihn dir geben:"
+  echo "       import { smokePort } from './test-port.mjs';"
+  echo "       const TEST_PORT = await smokePort();"
   exit 1
 fi
+
+# Dritte Wache: die Zahl der von Hand gewaehlten Horch-Ports waechst nicht mehr.
+#
+# Die beiden Wachen darueber fangen den Irrtum erst, wenn er schon auf main steht
+# — und dann steht das Gate fuer ALLE. Genau so ging es 1177b aus: ein neuer Smoke
+# nahm einen Port, den ein anderer seit 963a hielt, und weil diese Pruefungen VOR
+# dem ersten Test laufen, kam 21 Minuten lang kein Deploy mehr durch; sechs
+# Commits blieben liegen, die mit der Sache nichts zu tun hatten.
+#
+# Der Irrtum war nicht Nachlaessigkeit. Solange die Wahl im Kopf des Schreibenden
+# passiert, ist sie ein Ratespiel: ueber hundert feste Ports kennt niemand
+# auswendig, und die Wache sagt es einem erst hinterher.
+#
+# Darum gibt es seit 1254 eine Stelle, die vergibt (signaling-server/test-port.mjs)
+# — sie kann einen belegten Port gar nicht erst herausgeben. Diese Wache haelt
+# fest, dass niemand an ihr vorbei von Hand waehlt: der Bestand ist eingefroren.
+#
+# Verglichen wird gegen einen eingefrorenen BESTAND statt gegen eine Zahl: so
+# steht in der Meldung, WELCHE Datei es ist. Das Failure-Issue landet nicht
+# zwangslaeufig bei dem, der den Port geschrieben hat (bei 1177b sah es jemand,
+# der mit der Sache nichts zu tun hatte) — der braucht den Dateinamen, nicht die
+# Auskunft, dass irgendwo eine Zahl dazugekommen ist.
+#
+# Der Bestand darf nur SCHRUMPFEN, nie wachsen. Ein geloeschter oder umgestellter
+# Smoke laesst einen Eintrag ohne Besitzer zurueck, und das ist Absicht: wuerde
+# die Wache darauf anspringen, blockierte ausgerechnet das Aufraeumen den Deploy
+# fuer alle — derselbe Schaden, gegen den sie steht.
+# Der eingefrorene Bestand: die festen Horch-Ports, die es beim Umstellen gab.
+# Die Liste darf nur SCHRUMPFEN. Wer einen Smoke loescht oder auf die Vergabe
+# umstellt, darf seinen Port hier streichen — muss aber nicht: ein Eintrag ohne
+# Smoke stoert niemanden. Dazuschreiben ist der Fehler, den die Wache abfaengt.
+BESTAND_FESTE_PORTS="
+30717 30718 30719 30720 30721 30729 30731 30734 30741 30742 30748 30751
+30752 30753 30754 30756 30757 30758 30759 30761 30762 30763 30768 30791
+30800 30801 30802 30803 30804 30805 30806 30807 30808 30809 30810 30811
+30812 30813 30814 30815 30816 30817 30818 30819 30820 30821 30826 30829
+30861 30872 30874 30877 30879 30881 30882 30883 30889 30890 30891 30892
+30893 30894 30895 30896 30897 30898 30899 30900 30902 30907 30912 30914
+30915 30917 30921 30931 30934 30945 30948 30960 30965 30966 30967 30970
+30971 30972 30973 30974 30975 30977 30978 30980 30981 30983 30987 30993
+30994 30996 31177 31178 31245 31402
+"
+NEUE_FESTE_PORTS=$(echo "$PORT_SITES" | awk -F'\t' -v bestand="$BESTAND_FESTE_PORTS" '
+  BEGIN { n = split(bestand, b, /[ \t\n]+/); for (i = 1; i <= n; i++) if (b[i] != "") bekannt[b[i]] = 1 }
+  NF >= 2 && !($1 in bekannt) { neu[$1 "\t" $2] = 1 }
+  END { for (k in neu) { split(k, a, "\t"); print "   Port " a[1] " in " a[2] } }' | sort)
+if [ -n "$NEUE_FESTE_PORTS" ]; then
+  echo "Phase 1b ROT — hier ist ein fester Horch-Port von Hand gewaehlt worden:"
+  echo "$NEUE_FESTE_PORTS" | head -20
+  echo "   Such dir keinen aus — lass ihn dir geben:"
+  echo
+  echo "       import { smokePort } from './test-port.mjs';"
+  echo "       const TEST_PORT = await smokePort();"
+  echo
+  echo "   Die Vergabe kann keinen belegten Port herausgeben (eigenes Fenster,"
+  echo "   vor der Ausgabe frei nachgesehen). Ein Smoke mit zwei Servern ruft"
+  echo "   einfach zweimal auf."
+  exit 1
+fi
+
 SIGNALING_RED=()
 SIGNALING_RUN=0
 for f in signaling-server/*.smoke.mjs; do

@@ -19,6 +19,7 @@ import { unlinkSync, existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import crypto from 'crypto';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -29,8 +30,8 @@ const TURN_TTL = 60 * 60;
 
 const TEST_DB_A = '/tmp/aregoland-turn-smoke-a.db';
 const TEST_DB_B = '/tmp/aregoland-turn-smoke-b.db';
-const PORT_A = '30822'; // mit Secret
-const PORT_B = '30823'; // ohne Secret
+const PORT_A = await smokePort(); // mit Secret
+const PORT_B = await smokePort(); // ohne Secret
 const BASE_A = `http://127.0.0.1:${PORT_A}`;
 const BASE_B = `http://127.0.0.1:${PORT_B}`;
 

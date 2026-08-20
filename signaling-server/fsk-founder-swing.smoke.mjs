@@ -34,13 +34,14 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { online } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-founder-swing-smoke.db';
-const TEST_PORT = '30976';
+const TEST_PORT = await smokePort();
 // Eigener, mit keinem anderen Smoke geteilter Port für das gefälschte Forgejo —
 // geteilte Ports fallen mit EADDRINUSE um, wenn der Vorgänger seinen noch hält.
-const FORGEJO_PORT = '31179';
+const FORGEJO_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const SPACE_ID = 'space-smoke-1134a';
 

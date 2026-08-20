@@ -47,6 +47,7 @@
 import { unlinkSync, existsSync } from 'fs';
 import { createServer } from 'http';
 import { makeIdentity } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const TEST_DB = '/tmp/aregoland-delete-leftovers-smoke.db';
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -59,7 +60,7 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 // den horcht schon separated-profile-cluster-control ab, und geteilte Ports
 // fallen zufaellig mit EADDRINUSE um, wenn der Vorgaenger seinen noch haelt
 // (Wache in tests/core-flows-gate.sh, Phase 1b).
-const MOCK_S3_PORT = 30827;
+const MOCK_S3_PORT = await smokePort();
 const deletedKeys = [];
 const mockS3 = createServer((req, res) => {
   if (req.method === 'DELETE') deletedKeys.push(decodeURIComponent((req.url || '').split('?')[0]));
@@ -71,7 +72,7 @@ await new Promise((r) => mockS3.listen(MOCK_S3_PORT, '127.0.0.1', r));
 // 1020: fester Horch-Port statt '0'. `DELETE /spaces/<id>` liegt inline im
 // Request-Handler — es gibt keine aufrufbare Funktion dafür, der Weg führt nur
 // über eine echte HTTP-Anfrage. Eigener Port, mit keinem anderen Smoke geteilt.
-const TEST_PORT = 30828;
+const TEST_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 process.env.DB_PATH = TEST_DB;

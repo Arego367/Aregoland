@@ -43,16 +43,17 @@ import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { smokePort } from './test-port.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const FORGEJO_PORT = 30722;
+const FORGEJO_PORT = await smokePort();
 // Feste, eigene Ports aus dem Signaling-Band (30717-30974; ab 30980 gehoert
 // dem Daemon). Die Port-Wache des Gates liest sie aus genau diesen Zeilen und
 // schlaegt Alarm, wenn ein anderer Smoke dieselbe Nummer nimmt.
-const SERVER_PORT_A = 30723;
-const SERVER_PORT_B = 30724;
-const SERVER_PORT_C = 30725;
-const SERVER_PORT_D = 30726;
+const SERVER_PORT_A = await smokePort();
+const SERVER_PORT_B = await smokePort();
+const SERVER_PORT_C = await smokePort();
+const SERVER_PORT_D = await smokePort();
 const REPO = 'Aregoland/aregoland';
 
 function assert(cond, label) {

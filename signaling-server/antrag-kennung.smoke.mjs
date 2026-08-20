@@ -41,6 +41,7 @@ import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { makeIdentity } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
 
 const TEST_DB = '/tmp/aregoland-antrag-kennung-smoke.db';
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -51,8 +52,8 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 // selbst und das gefälschte Forgejo. Geteilte Ports fallen mit EADDRINUSE um,
 // wenn der Vorgänger seinen noch hält (Wache in tests/core-flows-gate.sh,
 // Phase 1b).
-const TEST_PORT = '30736';
-const FORGEJO_PORT = '30737';
+const TEST_PORT = await smokePort();
+const FORGEJO_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 // ── Gefälschtes Forgejo ──────────────────────────────────────────────────────
