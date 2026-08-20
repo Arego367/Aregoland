@@ -4,10 +4,35 @@
 // Die Primär-Rolle und die Nutzer-Wahl des Hauptgeräts sind abgeschafft; das
 // Hauptgerät wählt die App deterministisch: ÄLTESTES nicht-abgespaltenes
 // Personen-Gerät (createdAt ASC, Tiebreak deviceId), Speicher-Geräte (Nest) nie.
-// Der Modul-Code hängt an TS + @/-Alias; wie die anderen Sync-Smokes bildet
-// dieser Test die reine Wahl-Funktion nach und prüft die Regeln.
 //
-// Lauf:  node tests/main-device-election.smoke.mjs
+// 1257a: Bis hierher bildete dieser Test die Wahl-Funktion NACH statt sie zu
+// importieren — sieben grüne Zeilen, die nur ihre eigene Kopie prüften. Die
+// Gegenprobe hat es bewiesen: dem ECHTEN `electMainDeviceId` den
+// `isSeparated`-Riegel wegzunehmen ließ den Test vollständig grün. Ein Test, der
+// beim Kaputtmachen des Geprüften grün bleibt, belegt nichts (S7) — er ist
+// schlimmer als kein Test, weil er Deckung vortäuscht, die niemand nachprüft.
+// Die alte Begründung („der Modul-Code hängt an TS + @/-Alias") trägt nicht:
+// `npx tsx` importiert das Modul direkt, wie in `own-cluster-registry.smoke.mjs`.
+// Nachgebaut wird nur noch die UMGEBUNG (localStorage/window), nie das Geprüfte.
+//
+// Lauf:  npx tsx tests/main-device-election.smoke.mjs
+
+// ── Umgebung: identity.ts liest beim Laden Browser-Globals ───────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.addEventListener ??= () => {};
+globalThis.removeEventListener ??= () => {};
+globalThis.dispatchEvent ??= () => true;
+globalThis.fetch ??= async () => ({ ok: true, status: 200, json: async () => ({}) });
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -19,18 +44,13 @@ const expect = (label, actual, expected) => {
   }
 };
 
-// Spiegel von electMainDeviceId (identity.ts).
-const electMainDeviceId = (devices) => {
-  let best = null;
-  for (const d of devices) {
-    if (d.isSeparated || d.isStorageDevice) continue;
-    if (!best) { best = d; continue; }
-    const tb = Date.parse(best.createdAt) || 0;
-    const td = Date.parse(d.createdAt) || 0;
-    if (td < tb || (td === tb && d.deviceId < best.deviceId)) best = d;
-  }
-  return best?.deviceId ?? null;
-};
+const { electMainDeviceId } = await import("../src/app/auth/identity.ts");
+
+// Vorbedingung: ohne den echten Import prüft der Rest nichts (1257a).
+if (typeof electMainDeviceId !== "function") {
+  console.error("X electMainDeviceId ist nicht aus identity.ts importiert");
+  process.exit(1);
+}
 
 const dev = (deviceId, createdAt, extra = {}) => ({ deviceId, createdAt, isSeparated: false, isStorageDevice: false, ...extra });
 
@@ -77,6 +97,9 @@ expect("kein Personen-Gerät → null", electMainDeviceId([
 
 // ── 7) Einzel-Gerät → dieses Gerät ────────────────────────────────────────────
 expect("Einzel-Gerät ist Hauptgerät", electMainDeviceId([dev("solo", "2026-01-01T00:00:00Z")]), "solo");
+
+// ── 8) Leere Liste → null (kein Kandidat, kein Absturz) ──────────────────────
+expect("leere Liste → null", electMainDeviceId([]), null);
 
 if (failed) { console.error("\nFEHLGESCHLAGEN"); process.exit(1); }
 console.log("\nAlle Hauptgerät-Wahl-Checks bestanden.");

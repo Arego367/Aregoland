@@ -1847,6 +1847,23 @@ SMOKE_TESTS=(
   # pruneUnlinked auf die alte Laengen-Pruefung zurueckgedreht -> 1 rot;
   # missing-Erkennung in readOwnClusterDevices auf `listed` gedreht -> 3 rot.
   tests/own-cluster-registry.smoke.mjs
+  # HAUPTGERAET-WAHL (717, 1257a) — WELCHES Geraet Hauptgeraet ist, entscheidet
+  # keine Nutzer-Wahl und kein Server-Zustand, sondern eine reine Funktion, die
+  # jedes Geraet ueber dieselbe Registry-Liste selbst rechnet: aeltestes
+  # nicht-abgespaltenes Personen-Geraet, createdAt ASC, Tiebreak deviceId.
+  # Daran haengen die Sender-Keys fuers Haus und das Default-`storage`-Geraet der
+  # Wolke — rechnen zwei Geraete verschieden, zerfaellt die Sender-Key-Einigkeit
+  # still, ohne Fehlermeldung. Zwei Riegel sind die eigentliche Aussage: ein
+  # ABGESPALTENES Profil ist nie Kandidat (sonst waehlten Geraete quer ueber die
+  # Trennungsgrenze), und ein SPEICHER-Geraet (Nest) ist es auch dann nicht, wenn
+  # es das aelteste ist (sonst laege der Sender-Key auf einer Kiste ohne Mensch).
+  # Bis 1257a stand hier kein Eintrag — der Test lief in KEINEM Workflow, und er
+  # haette auch nichts bewiesen: er bildete `electMainDeviceId` im Testfile nach,
+  # statt es zu importieren. Beides ist zu: er faehrt jetzt das ECHTE Modul.
+  # Gegenproben vor dem Eintragen: `isSeparated`-Riegel aus electMainDeviceId
+  # entfernt -> 2 rot; `isStorageDevice`-Riegel entfernt -> 2 rot; deviceId-
+  # Tiebreak entfernt -> 1 rot. (Mit dem alten Spiegel-Test: alle drei gruen.)
+  tests/main-device-election.smoke.mjs
   # KONTO-GERAETE (1131b, S6) — „Dieses Geraet steht nicht in der Geraete-Liste".
   # Ein aus dem Konto entferntes Geraet merkte davon nichts: die sichtbare Spur
   # (removed-devices.ts) entsteht nur auf den VERBLEIBENDEN Geraeten, und das
