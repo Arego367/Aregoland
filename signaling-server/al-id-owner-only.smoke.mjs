@@ -29,6 +29,24 @@
 //      Konto-Anker, nicht die Geräte-ID) — das ist der Ersatzweg für die
 //      Geräte-Übernahme, die für ein fremdes Zielgerät nie signieren kann.
 //
+// Ein Rundlauf über ALLE Server-Antworten, die zu einer Geräte-ID eine AL-ID
+// nennen, fand danach drei weitere Türen derselben Bauart. Die Fälle 9-11 halten
+// sie zu:
+//   9. `POST /identity/link` nannte `al_id` neben `linked_identities` — nur dass
+//      die Liste am Nachweis hing (`linkCallerIsDevice`) und die AL-ID nicht. Der
+//      Herzschlag-Zweig verlangt bewusst keine Signatur, und er nennt die AL-ID
+//      des mitgeschickten, FREMDEN Geräts. Es ist die gerichtete Frage „welche
+//      AL-ID hat DIESES Gerät?", nur mit einer Vorbedingung davor.
+//  10. Zwei WS-Pushes tragen eine AL-ID (`al_id_changed`, `child_profile_self_edit`),
+//      und `onlineUsers` ist nach der BEHAUPTETEN Geräte-ID geschlüsselt: `authOwner`
+//      steuerte den INHALT von `auth_ok`, nie die ZUSTELLUNG. Wer eine fremde
+//      Geräte-ID kannte, meldete sich unsigniert unter ihr an und las mit, ohne
+//      dass der Inhaber etwas merkte (die Sockets sind ein Set).
+//  11. Derselbe Weg beim Verwalter ist der R4-Fall: `child_profile_self_edit`
+//      trägt Geräte-ID, AL-ID UND FSK-Stufe des KINDES — an jeden, der die
+//      Geräte-ID eines Verwalters kennt. Das Kind steht nie im Verzeichnis.
+//      Zustellung an eine bewiesene Sitzung; die unbewiesene bekommt nichts.
+//
 // Lauf: node signaling-server/al-id-owner-only.smoke.mjs
 
 import { spawn } from 'child_process';
@@ -39,7 +57,7 @@ import { WebSocket } from './websocket-client.js';
 import Database from 'better-sqlite3';
 import {
   makeIdentity, makeChildIdentity, signEudiRegister, signChildLink,
-  signWhoamiQuery, signWsAuth,
+  signWhoamiQuery, signWsAuth, signIdentityLink, signAlIdChange,
 } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -127,10 +145,45 @@ async function authOnce(identity, { proof = true } = {}) {
   ws.close();
   return msg;
 }
+/**
+ * Meldet sich unter `claimId` an und BLEIBT offen, alles Empfangene wird
+ * gesammelt. `proof` = die Identität, mit der signiert wird; `null` = gar kein
+ * Nachweis (genau der Fall, den `onlineUsers` bisher nicht unterschied).
+ */
+async function listenAs(claimId, proof = null) {
+  const ws = new WebSocket(WS_URL);
+  await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
+  const seen = [];
+  let ready;
+  const authOk = new Promise((res) => { ready = res; });
+  ws.on('message', (m) => {
+    try {
+      const parsed = JSON.parse(m.toString());
+      if (parsed.type === 'auth_ok') { ready(parsed); return; }
+      seen.push(parsed);
+    } catch {}
+  });
+  const extra = proof ? await signWsAuth(proof) : {};
+  ws.send(JSON.stringify({
+    type: 'auth', deviceId: claimId,
+    ...(proof ? { publicKeyJwk: proof.jwk } : {}),
+    hideOnlineStatus: true, ...extra,
+  }));
+  await Promise.race([authOk, new Promise((r) => setTimeout(r, 10_000))]);
+  return { ws, seen, close: () => { try { ws.close(); } catch {} } };
+}
+/** Kurz Luft lassen, damit ein ausgeloester Push wirklich ankaeme, wenn es ihn gaebe. */
+const settle = () => new Promise((r) => setTimeout(r, 400));
 function withDb(fn) {
   const sdb = new Database(TEST_DB);
   sdb.pragma('journal_mode = WAL');
   try { return fn(sdb); } finally { sdb.close(); }
+}
+/** Stufe direkt in der Server-Wahrheit setzen (der Login liest sie nur, 1056b). */
+function setFsk(deviceId, stufe) {
+  withDb((s) => s.prepare(
+    `UPDATE user_auth SET fsk_stufe = ? WHERE device_id = ?`
+  ).run(stufe, deviceId));
 }
 /** Liest die AL-ID-Zeile direkt aus der DB — beweist, ob VERGEBEN wurde. */
 function alIdRow(deviceId) {
@@ -214,6 +267,54 @@ try {
   assertEq(recover.status, 200, '8 /eudi/recover → 200');
   assertEq(recover.json?.device_id, a.id, '8 findet das Recovery-Ziel');
   assertEq(recover.json?.al_id, alIdA, '8 und nennt dessen AL-ID');
+
+  // ── 9) POST /identity/link nennt die AL-ID nur dem nachgewiesenen Gerät ────
+  // Der Herzschlag-Zweig (Gerät hängt schon unter diesem Anker) verlangt bewusst
+  // keine Signatur — und lief bis hierher trotzdem durch die Lazy-Vergabe und gab
+  // die AL-ID heraus. Direkt daneben hängt `linked_identities` am Nachweis; die
+  // AL-ID war schlicht mitgelaufen, wie im /whoami-Fall.
+  const linkOhne = await post('/identity/link', { eudi_hash: 'eudi-hash-1245-a', device_id: a.id });
+  assertEq(linkOhne.status, 200, '9 Herzschlag ohne Signatur bleibt erlaubt (er behauptet nichts)');
+  assertTrue(!linkOhne.json?.al_id, '9 aber er nennt KEINE al_id mehr');
+  assertEq(linkOhne.json?.linked_identities?.length, 0, '9 und wie gehabt keine Geräte-Liste');
+  const linkMit = await post('/identity/link', await signIdentityLink(a, 'eudi-hash-1245-a'));
+  assertEq(linkMit.status, 200, '9 mit Signatur → 200');
+  assertEq(linkMit.json?.al_id, alIdA, '9 das nachgewiesene Gerät bekommt seine AL-ID (Heilung bleibt)');
+
+  // ── 10) `al_id_changed` geht nur an eine BEWIESENE Sitzung ────────────────
+  // Zweites Gerät ans selbe Konto, damit es überhaupt einen Push-Empfänger gibt.
+  const a2 = await makeIdentity();
+  assertEq((await post('/identity/link', await signIdentityLink(a2, 'eudi-hash-1245-a'))).status, 200,
+    '10 Zweitgerät ans Konto gehängt');
+  // Der Mithörer behauptet nur die Geräte-ID des Zweitgeräts — kein Schlüssel.
+  const mithoerer = await listenAs(a2.id);
+  const echt = await listenAs(a2.id, a2);
+  setFsk(a.id, 12); // AL-ID wechseln ist ab 12 (Katalog); der Login liest die Stufe nur.
+  const wechsel = await post('/identity/change-al-id', await signAlIdChange(a));
+  assertEq(wechsel.status, 200, '10 AL-ID-Wechsel des Erstgeräts → 200');
+  await settle();
+  const neueAlId = wechsel.json?.al_id;
+  assertTrue(!mithoerer.seen.some((m) => m.type === 'al_id_changed'),
+    '10 die unbewiesene Sitzung bekommt KEIN al_id_changed');
+  assertEq(echt.seen.find((m) => m.type === 'al_id_changed')?.al_id, neueAlId,
+    '10 das echte Geschwister-Gerät bekommt es weiterhin');
+  mithoerer.close(); echt.close();
+
+  // ── 11) Dasselbe beim Verwalter — der R4-Fall ─────────────────────────────
+  // `child_profile_self_edit` trägt Geräte-ID, AL-ID UND Stufe des KINDES. Wer
+  // nur die Geräte-ID des Verwalters kennt, darf davon nichts bekommen.
+  setFsk(kind.id, 12); // Kind darf ab 12 selbst wechseln — der Auslöser der Meldung.
+  const verwalterMithoerer = await listenAs(a.id);
+  const verwalterEcht = await listenAs(a.id, a);
+  const kindWechsel = await post('/identity/change-al-id', await signAlIdChange(kind));
+  assertEq(kindWechsel.status, 200, '11 das Kind wechselt seine AL-ID → 200');
+  await settle();
+  assertTrue(!verwalterMithoerer.seen.some((m) => m.type === 'child_profile_self_edit'),
+    '11 wer nur die Geräte-ID des Verwalters kennt, erfährt NICHTS über das Kind');
+  const beimVerwalter = verwalterEcht.seen.find((m) => m.type === 'child_profile_self_edit');
+  assertEq(beimVerwalter?.child_id, kind.id, '11 der echte Verwalter bekommt die Meldung weiterhin');
+  assertEq(beimVerwalter?.profile?.alId, kindWechsel.json?.al_id, '11 mit der neuen AL-ID des Kindes');
+  verwalterMithoerer.close(); verwalterEcht.close();
 
   console.log('\nALLE CHECKS BESTANDEN ✓');
 } catch (err) {

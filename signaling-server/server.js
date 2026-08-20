@@ -7361,6 +7361,46 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
   return result;
 }
 
+/**
+ * Zustellung an eine Geräte-ID, die der EMPFÄNGER bewiesen hat.
+ *
+ * `onlineUsers` ist nach der BEHAUPTETEN Geräte-ID geschlüsselt: der WS-Handshake
+ * trägt jede Verbindung unter der ID ein, die sie nennt, und das ist Absicht — ein
+ * `auth` ohne Nachweis ist ein alltäglicher Vorgang (der Haus-Helfer meldet sich
+ * so an, space-helper.ts), und ohne den Eintrag fiele seine Zustellung ins Leere.
+ * `authOwner` steuerte bisher nur den INHALT von `auth_ok`, nie die ZUSTELLUNG.
+ *
+ * Für alles Unverfängliche ist das richtig. Für eine Nachricht, die etwas ÜBER
+ * jemanden sagt, ist es die offene Tür: wer eine fremde Geräte-ID kennt, meldet
+ * sich unsigniert unter ihr an und liest mit — der Inhaber merkt nichts, die
+ * Sockets sind ein Set und seine Verbindung bleibt unberührt. Das ist kein
+ * Nachschlagen wie in `/whoami`, sondern ein Mitlesen (man muss verbunden sein,
+ * während es passiert, und den Auslöser nicht erzwingen können) — die
+ * herausgegebene Verknüpfung ist aber dieselbe, die Card 1101a verbietet.
+ *
+ * Darum diese eine Stelle statt eines Riegels je Nachricht: wer künftig etwas
+ * Verfängliches pusht, nimmt sie und muss nichts wissen. Sie prüft, dass die
+ * Sitzung genau diese ID nachgewiesen hat (`auth_owner` + `device_id`), nicht nur
+ * irgendeine. Liefert `true`, wenn wenigstens eine bewiesene Sitzung es bekam —
+ * so bleibt der inhaltsfreie Weck-Ruf als Rückfallweg intakt.
+ *
+ * Bewusst NICHT der Riegel am `onlineUsers`-Eintrag selbst: der trüge den
+ * Haus-Helfer mit weg. Ob außer den beiden AL-ID-Meldungen noch andere Pushes
+ * Verfängliches tragen, ist eine eigene Frage und hier nicht beantwortet.
+ */
+function sendToProvenSessions(deviceId, payload) {
+  const sockets = onlineUsers.get(deviceId);
+  if (!sockets) return false;
+  let delivered = false;
+  for (const ws of sockets) {
+    if (ws.readyState !== 1) continue;
+    const session = wsSessions.get(ws);
+    if (!session || !session.auth_owner || session.device_id !== deviceId) continue;
+    try { ws.send(payload); delivered = true; } catch {}
+  }
+  return delivered;
+}
+
 // Die anderen Geräte desselben Kontos tragen ab sofort dieselbe neue AL-ID. Sind
 // sie online, sagen wir es ihnen sofort — sonst sähen sie bis zum nächsten
 // /whoami die alte. Reine Zustands-Meldung, kein Inhalt. Wechsel (997a) und
@@ -7377,13 +7417,12 @@ function notifyAlIdChanged(deviceId, alId) {
       [eudiHash, deviceId]
     );
     if (!linked.length) return;
-    for (const [id] of linked[0].values) {
-      const sockets = onlineUsers.get(id);
-      if (!sockets) continue;
-      for (const ws of sockets) {
-        if (ws.readyState === 1) { try { ws.send(notice); } catch {} }
-      }
-    }
+    // Nur an bewiesene Sitzungen der Geschwister-Geräte (sendToProvenSessions).
+    // Ein Geschwister, das gerade keine bewiesene Verbindung offen hat, verliert
+    // nichts Dauerhaftes: die neue AL-ID holt es beim nächsten signierten
+    // /whoami bzw. im auth_ok — beide sind seit demselben Zug ebenfalls am
+    // Nachweis. Nur der Live-Sprung entfällt.
+    for (const [id] of linked[0].values) sendToProvenSessions(id, notice);
   } catch {}
 }
 
@@ -7437,12 +7476,15 @@ function notifyGuardiansOfAlIdChange(deviceId, alId) {
       for (const id of getLinkedDeviceIds(parentId)) ziele.add(id);
     }
     for (const id of ziele) {
-      const sockets = onlineUsers.get(id);
-      let delivered = false;
-      if (sockets) {
-        for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(payload); delivered = true; } catch {} } }
-      }
+      // Nur an bewiesene Sitzungen (sendToProvenSessions). Diese Meldung ist die
+      // verfänglichste der beiden: sie trägt Geräte-ID, AL-ID UND Stufe eines
+      // KINDES, und das Kind steht nie im Verzeichnis (R4). Wer bloß die
+      // Geräte-ID eines Verwalters kannte, bekam sie hier frei Haus.
+      const delivered = sendToProvenSessions(id, payload);
       // Offline → nur der inhaltsfreie Weck-Ruf, kein Server-Puffer (eiserne Regel).
+      // „Offline" heißt seither auch: keine BEWIESENE Sitzung offen. Der Weck-Ruf
+      // ist genau der richtige Rückfall — er sagt nichts, er holt den Verwalter
+      // nur an eine Verbindung, an der er sich ausweist.
       // Damit gilt: ist der Verwalter gerade nirgends erreichbar, ist DIESER Hinweis
       // weg — anders als bei den Verwalter→Kind-Zustellungen gibt es hier keinen
       // Absender, der ihn wiederholen könnte (die Meldung entsteht im Server).
@@ -20408,10 +20450,21 @@ const server = createServer(async (req, res) => {
       // sonst wäre dieser Endpunkt die zweite offene Tür neben /identity/list:
       // ein abgespaltenes Profil müsste nur seine EIGENE Zeile melden und bekäme
       // die des Haupt-Kontos zurück.
+      //
+      // Und `al_id` hängt am selben Nachweis. Sie stand hier direkt NEBEN der
+      // Geräte-Liste, ohne deren Riegel — dieselbe Bauart wie in `/whoami` und im
+      // `auth_ok`, nur eine Datei-Stelle weiter: der Herzschlag-Zweig verlangt
+      // bewusst keine Signatur (er behauptet nichts, er frischt `last_seen_at`
+      // auf), lief danach aber durch die Lazy-Vergabe und nannte die AL-ID des
+      // MITGESCHICKTEN Geräts. Das ist die gerichtete Frage „welche AL-ID hat
+      // DIESES Gerät?", die dem Server verboten ist (Card 1101a, S2) — dass eine
+      // Vorbedingung davorsteht (Anker kennen, Gerät hängt schon darunter) macht
+      // sie nicht zu einer anderen Frage. Wer die Heilung braucht, weist sich
+      // ohnehin aus: der einzige Aufrufer (`addThisDeviceToEudi`) signiert immer.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         ok: true,
-        al_id: linkedAlId,
+        al_id: linkCallerIsDevice ? linkedAlId : null,
         linked_identities: linkCallerIsDevice ? listClusterForCaller(normalized, id) : [],
       }));
     } catch {
