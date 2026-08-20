@@ -2681,7 +2681,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const json = new TextDecoder().decode(Uint8Array.from(atob(encoded.trim()), c => c.charCodeAt(0)));
       const payload = JSON.parse(json);
       if (payload.type !== "space-invite") return false;
-      if (payload.exp && payload.exp < Date.now()) { setInviteScanError("Einladung abgelaufen"); return false; }
+      if (payload.exp && payload.exp < Date.now()) { setInviteScanError(t('spaces.inviteExpired')); return false; }
       // 1097: Eine Einladung in ein geschlossenes Haus führt nirgendwo mehr hin —
       // und legt es hier vor allem nicht neu an. Alte QR-Codes und Links
       // überleben das Schließen, dieser Riegel muss also hier stehen.
@@ -3038,7 +3038,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000)),
       ]);
       if (!cameras || cameras.length === 0) {
-        setInviteScanError("Keine Kamera gefunden");
+        setInviteScanError(t('spaces.scanNoCamera'));
         return;
       }
       const scanner = new QrCameraScanner("invite-scan-region");
@@ -3067,7 +3067,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         inviteScannerRef.current.stop().catch(() => {});
         inviteScannerRef.current = null;
       }
-      setInviteScanError("Kamera konnte nicht gestartet werden");
+      setInviteScanError(t('spaces.scanCameraFailed'));
     }
   }, [joinFromCode, t]);
 
@@ -7568,18 +7568,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {!inviteScanning && !inviteScanError && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/80">
                   <Camera size={32} className="text-fg-muted mb-2"  aria-hidden="true" />
-                  <p className="text-xs text-fg-muted">Kamera wird gestartet…</p>
+                  <p className="text-xs text-fg-muted">{t('spaces.scanCameraStarting')}</p>
                 </div>
               )}
               {inviteScanError && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/90 gap-3">
                   <p className="text-sm text-danger text-center px-4">{inviteScanError}</p>
-                  <button
+                  {/* 1252: Hier stand ein hand-gebautes `<button>` mit eigenen
+                      Klassen — samt `py-2` bei `text-xs`, also rund 32 px hoch
+                      statt der 44 aus R5. Der Baustein (0.1.7) bringt die
+                      Untergrenze selbst mit, darum löst der Umbau auf ihn beide
+                      Punkte auf einmal. `secondary`, nicht `primary`: die eine
+                      volle Aktion dieser Seite ist der Bestätigen-Knopf am
+                      getippten Code, und ein zweiter voller Ton daneben nähme
+                      ihm den Rang.
+                      Die Beschriftung kommt aus `common.retry` statt aus einem
+                      neuen Haus-Schlüssel: dasselbe Wort, und es liegt bereits
+                      in allen 27 Sprachen — ein eigener Schlüssel stünde bis
+                      zum Sprachen-Loop überall auf Deutsch. */}
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => { setInviteScanError(""); startInviteScanner(); }}
-                    className="flex items-center gap-2 px-4 py-2 bg-surface rounded-xl text-xs text-fg-muted hover:bg-surface-2 transition-colors"
                   >
-                    <RotateCcw size={14}  aria-hidden="true" /> Nochmal versuchen
-                  </button>
+                    <RotateCcw size={14}  aria-hidden="true" />
+                    {t('common.retry')}
+                  </Button>
                 </div>
               )}
             </div>
