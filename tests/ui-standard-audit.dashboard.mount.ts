@@ -8,8 +8,20 @@
  * Zwei Sorten in EINER Datei (Doku 0.1.8):
  *   - `modus: 'ansicht'` — der Schirm selbst, ueber den Einhaeng-Punkt gemessen.
  *   - `modus: 'portal'` (Standard) — Dialoge, Blaetter und Menues, ueber `open`
- *     aufgeklappt. Hier steht heute keiner: Portal-Faelle dieses Moduls sind
- *     ausdruecklich NICHT Teil von 1172k und bekommen ein eigenes Deckblatt.
+ *     aufgeklappt. Seit 1258 auch hier; bis dahin trug die Datei nur Ansichten.
+ *
+ * WAS DIE STARTSEITE AN PORTALEN HAT — und was nicht:
+ *   - Das Konto-Menue am Avatar. Es ist das EINZIGE Portal des Moduls.
+ *   - Der Hinweis an einer gesperrten Kachel ist KEINES. Er laeuft ueber den
+ *     Toast-Stapel, und der haengt am `AppToastHost` in `App.tsx` — also in der
+ *     echten App, im `#root`. Der Pruefer sucht Portal-Ebenen ausdruecklich
+ *     AUSSERHALB davon; ein Toast traegt weder Dialog-Rolle noch die Marke
+ *     `data-app-overlay` und waere selbst dann keine Ebene, wenn man den Wirt
+ *     mit einhinge. Gemessen gehoert er trotzdem — aber als eigener Baustein,
+ *     nicht als Startseiten-Fall.
+ *   - Handgebaute Ueberlagerungen (`fixed inset-0` ohne Dialog-Rolle, die
+ *     tueckischste Blindstelle aus 0.1.8) gibt es in `DashboardScreen.tsx`
+ *     keine — nachgesehen, nicht vermutet.
  *
  * Der Grund-Bestand kommt aus `ui-standard-audit.base.ts` — hier steht nur, was
  * DIESEN Bereich betrifft. Ablauf und Regeln: `ui-standard-audit.suite.ts`.
@@ -117,6 +129,28 @@ export const CASES: AuditCases = {
     modus: 'ansicht',
     render: () => startseite({ chatUnreadCount: 3, kreisUnreadCount: 12 }),
     seed: seedWetter,
+  },
+
+  // ── Portal-Ebenen ─────────────────────────────────────────────────────────
+  /**
+   * Das Konto-Menue am Avatar — Profil, QR-Code, Einstellungen, Hilfe.
+   *
+   * Der Kopf haengt es ueber den gemeinsamen Menue-Baustein (0.1.33) an den
+   * Dokument-Rumpf; gemessen wird also die aufgeklappte Ebene, nicht der Kopf.
+   * Ausloeser ist der Avatar selbst (`[aria-label="Menue"]`, hier mit Umlaut) —
+   * er IST der Knopf, ein zweites Kopf-Menue gibt es nicht (0.1.1).
+   *
+   * Der Fall misst die Startseiten-Fassung des Menues: vier Eintraege, keine
+   * Seiten-Aktionen. Das ist keine Doppelung des Chat-Falls, sondern die andere
+   * Haelfte derselben Flaeche — der Chat schiebt Seiten-Aktionen samt
+   * Trennstrich dazu, die Startseite nicht, und die kurze Liste steht damit auf
+   * einer anderen Hoehe im Fenster. Kommt hier je eine Seiten-Aktion dazu, faellt
+   * sie ab dem Tag in diesen Fall.
+   */
+  'dashboard/kopf-menue': {
+    deck: '3',
+    open: ['[aria-label="Menü"]'],
+    render: () => startseite(),
   },
 };
 
