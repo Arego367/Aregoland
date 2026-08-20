@@ -4,6 +4,11 @@ import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth/identity";
 // 1094b: Zwangstausch der AL-ID — Meldung aus dem auth_ok ablegen (Card 2.1.19).
 import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
+import {
+  IDENTITY_REPROVE_EVENT,
+  noteAuthProven,
+  resetIdentityProofState,
+} from "@/app/lib/identity-proof-state";
 import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@/app/lib/guardian-anchors";
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
 import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
@@ -417,6 +422,18 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Auth-Handshake Antwort
         if (msg.type === 'auth_ok') {
+          // 1247: Zuerst den Zustand DIESER Sitzung verbuchen. `proven:false`
+          // heißt: der Server hat die ID nur als Behauptung genommen und stellt
+          // an diese Verbindung nichts zu (Riegel vor `onlineUsers`, S17). Das
+          // ist ein vorgesehener Fall — wir melden uns absichtlich ohne Nachweis
+          // an, wenn das Signieren scheitert (abgebrochener Touch, siehe
+          // handleOpen) —, aber er darf nicht still bleiben (P14): der Hinweis
+          // steht app-weit, bis ein Handshake wieder mit Nachweis durchgeht.
+          // Gelesen statt geraten: ein Nachweis kann auch scheitern, obwohl wir
+          // ihn geschickt haben (Uhr-Versatz), und dann wüssten wir es hier
+          // sonst nicht. Ein `auth_ok` eines alten Servers ohne das Feld gilt
+          // als nachgewiesen — der kennt den Riegel nicht und stellt weiter zu.
+          noteAuthProven(msg.proven !== false);
           // 240e: Session-Token sichern — Träger-Nachweis für HTTP-Endpoints,
           // die unsere Identität unfälschbar brauchen (z.B. /space-sync für
           // Soft-Block-/Bann-Durchsetzung). Wird bei jedem (Re-)Auth erneuert.
@@ -3264,6 +3281,20 @@ export function useInboxListener(args: InboxListenerArgs) {
     };
     window.addEventListener('aregolandnative:user-unlocked', onUserUnlocked);
 
+    // 1247: „Jetzt ausweisen" aus dem stehenden Hinweis (ProofMissingBanner).
+    // Der zwischengespeicherte Nachweis wird verworfen — sonst liefe der neue
+    // Anlauf in denselben alten (oder gar keinen) und der Touch käme nie —, dann
+    // die Verbindung frisch aufgebaut. handleOpen signiert daraufhin neu und
+    // fragt die Bestätigung erneut ab; gelingt sie, meldet das nächste `auth_ok`
+    // `proven:true` und der Hinweis verschwindet von selbst. Bricht der Mensch
+    // wieder ab, bleibt er stehen — das ist der wahre Zustand.
+    const onReprove = () => {
+      cachedAuthProof = null;
+      reconnectAttempt = 0;
+      connect();
+    };
+    window.addEventListener(IDENTITY_REPROVE_EVENT, onReprove);
+
     // 371c: Wird ein neuer Kontakt-Sender-Outbox-Auftrag eingereiht (Ziel war
     // offline), muss der Server dieses Ziel ab sofort mit-beobachten — sonst
     // bliebe der Presence-Weckruf aus. Wir schicken die volle Watch-Liste
@@ -3291,7 +3322,12 @@ export function useInboxListener(args: InboxListenerArgs) {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
+      window.removeEventListener(IDENTITY_REPROVE_EVENT, onReprove);
       window.removeEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
+      // 1247: Der Hinweis gehört zur laufenden Verbindung dieses Kontos. Beim
+      // Abmelden/Identitätswechsel stünde er sonst über dem nächsten Konto,
+      // das noch gar nicht angemeldet ist.
+      resetIdentityProofState();
       if (reconnectTimer !== null) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;

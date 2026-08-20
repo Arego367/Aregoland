@@ -43,6 +43,7 @@ import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
+import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
 import AccountLockedModal, { isSelfLocked } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
@@ -3254,6 +3255,10 @@ export default function App() {
           niemanden erreicht, der ausgesperrt ist. Sperrt nichts, blockiert
           nichts — steht nur da, bis das Gerät wieder in der Liste steht. */}
       <DeviceUnlistedBanner />
+      {/* 1247 (S6/P14): Die Anmeldung lief ohne Eigentums-Nachweis — der Server
+          stellt an diese Verbindung nichts zu. Steht app-weit, bis der Nachweis
+          gelingt, und trägt den Weg zurück (Bestätigung wiederholen). */}
+      <ProofMissingBanner />
       <UpdateRequiredScreen />
       <NativeUpdateRequiredScreen />
       {accountLocked && (

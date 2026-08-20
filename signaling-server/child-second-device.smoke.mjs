@@ -20,7 +20,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery, signIdentityLink } from './test-child-identity.mjs';
+import { makeChildIdentity, makeIdentity, signChildLink, signWhoamiQuery, signIdentityLink, signWsAuth } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-second-device-smoke.db';
@@ -77,13 +77,21 @@ async function whoami(id, signer) {
   return r.json();
 }
 
+// 1247: Der Server stellt nur noch an eine Sitzung zu, die ihre Aregoland-ID
+// bewiesen hat (Card 4.100). Dieser Helfer meldete sich unsigniert an — das war
+// ein Kurzweg des Tests, nie das Verhalten der App: `use-inbox-listener.ts`
+// signiert den Handshake. Ohne Nachweis kommt jetzt kein Push mehr an, also
+// signiert der Helfer wie die App. `identity` ist die volle Form aus
+// makeIdentity ({id,jwk,priv}); fehlt sie (ID ohne Schlüsselpaar), bleibt die
+// Anmeldung unsigniert — dann darf der Test aber auch keine Zustellung erwarten.
 class Device {
-  constructor(id) { this.id = id; this.events = []; this.ws = null; }
+  constructor(id, identity = null) { this.id = id; this.identity = identity; this.events = []; this.ws = null; }
   async connect(fsk) {
     this.ws = new WebSocket(WS_URL);
     await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
     this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
-    this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, fsk_stufe: fsk }));
+    const proof = this.identity ? { publicKeyJwk: this.identity.jwk, ...(await signWsAuth(this.identity)) } : {};
+    this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, fsk_stufe: fsk, ...proof }));
     this.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${this.id}` }));
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -105,7 +113,7 @@ try {
   assertEq((await post('/identity/link', await signIdentityLink(C1, EUDI_CHILD, { device_name: 'Kind Gerät 1' }))).status, 200, 'link C1 status');
 
   // A online, damit der child_linked-Push beim Zweitgerät-Link ankommt.
-  const devA = new Device(A.id); await devA.connect(18);
+  const devA = new Device(A.id, A); await devA.connect(18);
 
   // A verknüpft C1 als Kind.
   console.log('--- A verknüpft Kind-Gerät C1 ---');

@@ -13,7 +13,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeChildIdentity, signChildLink } from './test-child-identity.mjs';
+import { makeChildIdentity, signChildLink, signWsAuth } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-child-profile-sync-smoke.db';
@@ -61,13 +61,21 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
+// 1247: Der Server stellt nur noch an eine Sitzung zu, die ihre Aregoland-ID
+// bewiesen hat (Card 4.100). Dieser Helfer meldete sich unsigniert an — das war
+// ein Kurzweg des Tests, nie das Verhalten der App: `use-inbox-listener.ts`
+// signiert den Handshake. Ohne Nachweis kommt jetzt kein Push mehr an, also
+// signiert der Helfer wie die App. `identity` ist die volle Form aus
+// makeIdentity ({id,jwk,priv}); fehlt sie (ID ohne Schlüsselpaar), bleibt die
+// Anmeldung unsigniert — dann darf der Test aber auch keine Zustellung erwarten.
 class Device {
-  constructor(id) { this.id = id; this.events = []; this.ws = null; }
+  constructor(id, identity = null) { this.id = id; this.identity = identity; this.events = []; this.ws = null; }
   async connect(fsk = 0) {
     this.ws = new WebSocket(WS_URL);
     await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
     this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
-    this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, fsk_stufe: fsk }));
+    const proof = this.identity ? { publicKeyJwk: this.identity.jwk, ...(await signWsAuth(this.identity)) } : {};
+    this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, fsk_stufe: fsk, ...proof }));
     this.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${this.id}` }));
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -93,7 +101,7 @@ try {
   // ── Test 1: Kind online beim Save -> Live-Sync ──────────────────────────
   console.log('--- Test 1: Kind online, Live-Sync ---');
   const parent = new Device(PARENT); await parent.connect(18);
-  const childDev = new Device(CHILD); await childDev.connect(0);
+  const childDev = new Device(CHILD, childIdent); await childDev.connect(0);
 
   // 368h: Das Profil läuft Ende-zu-Ende (PWCv1). Der Verwalter liefert pro
   // Empfänger einen Ciphertext; der Server leitet nur den passenden weiter und
@@ -131,7 +139,7 @@ try {
   await new Promise((r) => setTimeout(r, 300));
 
   // Kind kommt wieder online (App-Neustart).
-  const childDev2 = new Device(CHILD); await childDev2.connect(0);
+  const childDev2 = new Device(CHILD, childIdent); await childDev2.connect(0);
   await new Promise((r) => setTimeout(r, 300));
 
   const caught = childDev2.received('child_profile_sync');

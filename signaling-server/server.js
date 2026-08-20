@@ -7364,29 +7364,23 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
 /**
  * Zustellung an eine Geräte-ID, die der EMPFÄNGER bewiesen hat.
  *
- * `onlineUsers` ist nach der BEHAUPTETEN Geräte-ID geschlüsselt: der WS-Handshake
- * trägt jede Verbindung unter der ID ein, die sie nennt, und das ist Absicht — ein
- * `auth` ohne Nachweis ist ein alltäglicher Vorgang (der Haus-Helfer meldet sich
- * so an, space-helper.ts), und ohne den Eintrag fiele seine Zustellung ins Leere.
- * `authOwner` steuerte bisher nur den INHALT von `auth_ok`, nie die ZUSTELLUNG.
+ * Prüft, dass die Sitzung genau diese ID nachgewiesen hat (`auth_owner` +
+ * `device_id`), nicht nur irgendeine. Liefert `true`, wenn wenigstens eine
+ * bewiesene Sitzung es bekam — so bleibt der inhaltsfreie Weck-Ruf als
+ * Rückfallweg intakt.
  *
- * Für alles Unverfängliche ist das richtig. Für eine Nachricht, die etwas ÜBER
- * jemanden sagt, ist es die offene Tür: wer eine fremde Geräte-ID kennt, meldet
- * sich unsigniert unter ihr an und liest mit — der Inhaber merkt nichts, die
- * Sockets sind ein Set und seine Verbindung bleibt unberührt. Das ist kein
- * Nachschlagen wie in `/whoami`, sondern ein Mitlesen (man muss verbunden sein,
- * während es passiert, und den Auslöser nicht erzwingen können) — die
- * herausgegebene Verknüpfung ist aber dieselbe, die Card 1101a verbietet.
- *
- * Darum diese eine Stelle statt eines Riegels je Nachricht: wer künftig etwas
- * Verfängliches pusht, nimmt sie und muss nichts wissen. Sie prüft, dass die
- * Sitzung genau diese ID nachgewiesen hat (`auth_owner` + `device_id`), nicht nur
- * irgendeine. Liefert `true`, wenn wenigstens eine bewiesene Sitzung es bekam —
- * so bleibt der inhaltsfreie Weck-Ruf als Rückfallweg intakt.
- *
- * Bewusst NICHT der Riegel am `onlineUsers`-Eintrag selbst: der trüge den
- * Haus-Helfer mit weg. Ob außer den beiden AL-ID-Meldungen noch andere Pushes
- * Verfängliches tragen, ist eine eigene Frage und hier nicht beantwortet.
+ * 1247: `onlineUsers` selbst hängt seit diesem Zug am Nachweis (Begründung am
+ * Auth-Zweig), die Tabelle enthält also gar keine bloß behaupteten Sitzungen
+ * mehr. Diese Funktion bleibt trotzdem — als zweite, ausdrückliche Aussage an
+ * den Stellen, die etwas ÜBER einen Menschen tragen (die beiden AL-ID-Meldungen).
+ * Wer den Riegel oben je lockert, hält sie hier noch; und der Aufrufer liest an
+ * ihrem Namen, dass die Zustellung an einen Nachweis gebunden IST, statt es aus
+ * dem Auth-Zweig erschließen zu müssen. Die frühere Fassung dieses Kommentars
+ * hielt den Riegel am `onlineUsers`-Eintrag für unmöglich, weil er den
+ * Haus-Helfer mitnähme — das war eine Annahme und sie war falsch: der Helfer
+ * empfängt über `helperSocketsBySpaceId` (Zugang nur mit gültiger Signatur in
+ * `helper_sub`) und stand in `onlineUsers` nur mit, ohne je etwas daraus zu
+ * brauchen.
  */
 function sendToProvenSessions(deviceId, payload) {
   const sockets = onlineUsers.get(deviceId);
@@ -23637,12 +23631,17 @@ wss.on('connection', (ws, req) => {
       // registrieren, damit Cross-Device-Bridge-Anfragen die richtige WS
       // finden. Anfragen-Backlog wird im selben Schritt an die Anfrager-Inboxen
       // zurückgespielt.
-      if (msg.client_type === 'aregoland-desktop') {
+      // 1247: Nur die NACHGEWIESENE Sitzung. Eine bloß behauptete ID darf sich
+      // nicht als der PC eines fremden Kontos eintragen — sonst landen dessen
+      // Cross-Device-Anfragen bei ihr (S17).
+      if (msg.client_type === 'aregoland-desktop' && authOwner) {
         session.client_type = 'aregoland-desktop';
         registerDesktopSession(deviceId, ws);
       }
       wsSessions.set(ws, session);
-      sessionsByDeviceId.set(deviceId, session);
+      // 1247: dito — eine unbewiesene Sitzung darf den Sitzungs-Eintrag des
+      // echten Eigentümers nicht überschreiben.
+      if (authOwner) sessionsByDeviceId.set(deviceId, session);
       // 240e: Session-Token ausstellen — Träger-Nachweis dieser (per authOwner
       // signiert belegten) Identität für HTTP-Endpoints wie /space-sync.
       // 1171e: Nur für eine NACHGEWIESENE Sitzung, und für alle Sitzungen
@@ -23653,16 +23652,25 @@ wss.on('connection', (ws, req) => {
       session.token = sessionToken;
       presenceId = deviceId;
 
-      // last_seen_at auf eudi_identity_link aktualisieren (Aufgabe 1070, Sub a)
-      const eudiHashOfId = findEudiHashForDeviceId(deviceId);
+      // last_seen_at auf eudi_identity_link aktualisieren (Aufgabe 1070, Sub a).
+      // 1247: nur der nachgewiesene Eigentümer — das Lebenszeichen ist eine
+      // Schreibe auf der Zeile eines fremden Kontos (S17). Eine unbewiesene
+      // Sitzung soll die Geräte-Liste eines anderen Menschen nicht warmhalten.
+      const eudiHashOfId = authOwner ? findEudiHashForDeviceId(deviceId) : null;
       if (eudiHashOfId) touchIdentityLastSeen(eudiHashOfId, deviceId);
 
-      // Hidden-Presence: wenn User seinen Status verbirgt
+      // Hidden-Presence: wenn User seinen Status verbirgt.
+      // 1247: Auch das ist eine Schreibe AUF die genannte ID — ohne Nachweis
+      // könnte eine fremde Sitzung den Sichtbarkeits-Zustand eines anderen
+      // umlegen (`delete` macht einen versteckten Menschen sichtbar). Darum
+      // fasst eine unbewiesene Sitzung das Set gar nicht an.
       const hideOnline = !!msg.hideOnlineStatus;
-      if (hideOnline) {
-        hiddenPresenceUsers.add(presenceId);
-      } else {
-        hiddenPresenceUsers.delete(presenceId);
+      if (authOwner) {
+        if (hideOnline) {
+          hiddenPresenceUsers.add(presenceId);
+        } else {
+          hiddenPresenceUsers.delete(presenceId);
+        }
       }
 
       // 1332: `onlineUsers` ist die Routing-Tabelle für Inbox-Delivery
@@ -23674,12 +23682,43 @@ wss.on('connection', (ws, req) => {
       // dann ganz verloren — der Eintrag in onlineUsers ist also Pflicht).
       // Sichtbarkeit für andere wird ausschließlich über hiddenPresenceUsers
       // gegated; Watcher-Pushes und die Status-Antworten respektieren das.
-      if (!onlineUsers.has(presenceId)) onlineUsers.set(presenceId, new Set());
-      onlineUsers.get(presenceId).add(ws);
+      //
+      // 1247: Der Eintrag hängt jetzt am NACHWEIS, nicht an der Behauptung.
+      // Vorher trug der Handshake jede Verbindung unter der ID ein, die sie
+      // nannte — und weil diese Tabelle die Zustellung steuert, bekam jeder, der
+      // eine fremde Aregoland-ID kennt (Verzeichnis, Kontakt, QR), deren
+      // Live-Inbox in Kopie: unsigniert anmelden genügte, das Opfer merkte
+      // nichts (seine eigene Verbindung blieb unberührt, die Sockets sind ein
+      // Set). Betroffen war alles über `deliverLiveOnly` — `sym_pairing`,
+      // `contact_request`, `contact_share`, `contact_removed` —, und der
+      // `sym_pairing`-Umschlag ist kein Ciphertext, sondern base64-JSON mit ID
+      // und Schlüssel des Anfragenden: der Mitleser sah nicht nur DASS jemand
+      // Kontakt sucht, sondern WER. Genau das verbietet S17.
+      //
+      // Warum HIER und nicht je Nachricht: diese Tabelle IST die Zustellung.
+      // Ein Riegel pro Push müsste an jeder der ~30 Fundstellen sitzen und die
+      // nächste neue vergäße ihn. Der Riegel hier deckt alle mit, auch den
+      // Multi-Device-Fallback (`getOnlineLinkedFallbackSockets` liest dieselbe
+      // Tabelle) und die Online-Auskunft (`onlineUsers.has`).
+      //
+      // Der Haus-Helfer (`space-helper.ts`) meldet sich weiterhin absichtlich
+      // ohne Nachweis an und verliert dadurch NICHTS: sein Verkehr läuft über
+      // `helperSocketsBySpaceId`, und dort kommt er nur mit einer gültigen
+      // Signatur hinein (`helper_sub`). Er stand in `onlineUsers` nur mit, ohne
+      // je etwas daraus zu brauchen.
+      //
+      // Was eine unbewiesene Sitzung verliert, ist die Inbox-Zustellung — und
+      // das sagen wir dem Menschen, statt es still geschehen zu lassen (P14):
+      // `auth_ok.proven` trägt den Zustand, die App zeigt ihn stehend an und
+      // bietet den Weg zurück (erneut ausweisen).
+      if (authOwner) {
+        if (!onlineUsers.has(presenceId)) onlineUsers.set(presenceId, new Set());
+        onlineUsers.get(presenceId).add(ws);
+      }
 
       // Kontakt-Präsenz abonnieren (nur wenn eigener Status sichtbar — Gegenseitigkeit)
       watchIds = [];
-      if (!hideOnline) {
+      if (!hideOnline && authOwner) {
         watchIds = Array.isArray(msg.watchIds)
           ? msg.watchIds.map(id => String(id ?? '').slice(0, 64)).filter(Boolean).slice(0, 200)
           : [];
@@ -23879,6 +23918,16 @@ wss.on('connection', (ws, req) => {
         fsk_stufe: fskStufe,
         nickname_self_edit: nickSelfEdit,
         statuses,
+        // 1247: Der Zustand dieser Sitzung, ausgesprochen statt erraten. `false`
+        // heißt: die ID ist nur behauptet, also steht diese Verbindung NICHT in
+        // der Zustell-Tabelle — es kommt nichts an. Der Client soll das nicht aus
+        // dem Fehlen anderer Felder ableiten müssen: ein Nachweis kann auch
+        // scheitern, obwohl das Gerät ihn geschickt hat (Uhr-Versatz, verworfene
+        // Signatur) — dann glaubt der Client, alles sei in Ordnung, und wartet
+        // still auf Nachrichten, die nie kommen. Darum sagt es der Server (S6),
+        // und die App zeigt es stehend an (P14). Der Haus-Helfer bekommt hier
+        // erwartungsgemäß `false` und zeigt nichts an — er hat keine Inbox.
+        proven: authOwner,
         // 374: Identitäts-Schlüssel der sichtbar-online beobachteten Ziele (live,
         // selbst-zertifizierend) — nur senden, wenn welche vorliegen.
         ...(Object.keys(presenceKeys).length ? { keys: presenceKeys } : {}),
@@ -23909,8 +23958,10 @@ wss.on('connection', (ws, req) => {
         } : {}),
       }));
 
-      // Allen die MICH beobachten mitteilen dass ich online bin (nur wenn nicht versteckt)
-      if (!hideOnline) {
+      // Allen die MICH beobachten mitteilen dass ich online bin (nur wenn nicht versteckt).
+      // 1247: und nur, wenn ich diese ID nachgewiesen habe — sonst meldet eine
+      // fremde Sitzung den Beobachtern eines anderen Menschen, er sei jetzt da.
+      if (!hideOnline && authOwner) {
         const myWatchers = presenceWatchers.get(presenceId);
         if (myWatchers) {
           // 374: meinen selbst-zertifizierenden Identitäts-Schlüssel live mitschicken,
@@ -24116,6 +24167,12 @@ wss.on('connection', (ws, req) => {
     // ── Live Presence Toggle — Status im laufenden Betrieb ändern ──────────
     if (msg.type === 'update_presence') {
       if (!presenceId) return;
+      // 1247: Derselbe Riegel wie im Auth-Zweig. Dieser Pfad legt den
+      // Sichtbarkeits-Zustand DER GENANNTEN ID um und meldet ihren Beobachtern
+      // ein Kommen/Gehen — beides Aussagen über einen Menschen, die nur er
+      // selbst treffen darf (S17). Ohne den Riegel wäre der Riegel oben umsonst:
+      // eine unbewiesene Sitzung käme über diese zweite Tür an dieselbe Wirkung.
+      if (!wsSessions.get(ws)?.auth_owner) return;
       const hide = !!msg.hideOnlineStatus;
 
       if (hide) {

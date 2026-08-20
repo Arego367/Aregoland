@@ -18,7 +18,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, signIdentityLink } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink, signWsAuth } from './test-child-identity.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = '/tmp/aregoland-fsk-multidevice-smoke.db';
@@ -85,15 +85,23 @@ async function whoamiFsk(id) {
   return j.fsk_stufe;
 }
 
+// 1247: Der Server stellt nur noch an eine Sitzung zu, die ihre Aregoland-ID
+// bewiesen hat (Card 4.100). Dieser Helfer meldete sich unsigniert an — das war
+// ein Kurzweg des Tests, nie das Verhalten der App: `use-inbox-listener.ts`
+// signiert den Handshake. Ohne Nachweis kommt jetzt kein Push mehr an, also
+// signiert der Helfer wie die App. `identity` ist die volle Form aus
+// makeIdentity ({id,jwk,priv}); fehlt sie (ID ohne Schlüsselpaar), bleibt die
+// Anmeldung unsigniert — dann darf der Test aber auch keine Zustellung erwarten.
 class Device {
-  constructor(id) { this.id = id; this.events = []; this.ws = null; }
+  constructor(id, identity = null) { this.id = id; this.identity = identity; this.events = []; this.ws = null; }
   // `fsk` ist die vom Gerät BEHAUPTETE Stufe. Der Server ignoriert sie seit
   // 1056b — das Feld bleibt hier drin, damit genau das geprüft werden kann.
   async connect(fsk) {
     this.ws = new WebSocket(WS_URL);
     await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
     this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
-    this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, fsk_stufe: fsk }));
+    const proof = this.identity ? { publicKeyJwk: this.identity.jwk, ...(await signWsAuth(this.identity)) } : {};
+    this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, fsk_stufe: fsk, ...proof }));
     this.ws.send(JSON.stringify({ type: 'join', roomId: `inbox:${this.id}` }));
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -115,12 +123,12 @@ try {
 
   // B geht zuerst online und BEHAUPTET dabei FSK 6. Es steht nicht in der
   // Freischalt-Liste — also bleibt es auf 0. Das ist der Kern von 1056b.
-  const devB = new Device(B); await devB.connect(6);
+  const devB = new Device(B, bIdentity); await devB.connect(6);
   assertEq(await whoamiFsk(B), 0, 'B bleibt auf 0 (behauptete Stufe zählt nicht)');
 
   // A geht online und ist hand-freigeschaltet (16). Die Stufe greift beim Login.
   console.log('--- A: Login mit Hand-Freischaltung auf FSK 16 ---');
-  const devA = new Device(A); await devA.connect(0);
+  const devA = new Device(A, aIdentity); await devA.connect(0);
   await new Promise((r) => setTimeout(r, 300));
 
   // 1) B bekommt Live-Push.
