@@ -2118,6 +2118,19 @@ SMOKE_TESTS=(
   # `emits` auf `true` festgenagelt -> 1 rot; `holderDeviceIds` zaehlt `only-this`
   # mit -> 1 rot.
   tests/nest-distribution.smoke.mjs
+  # WOLKE AUSLAGERN (577d) — welche Dateien der Auslagern-Filter trifft und was
+  # „Bereinigen" lokal wirklich loeschen darf. Der Bereinigen-Plan ist die
+  # gefaehrliche Haelfte: `cleanable` sind Dateien, die lokal WEGGELOESCHT werden,
+  # weil sie in der Wolke liegen. Faellt die `inCloud`-Unterscheidung, loescht die
+  # App Bytes, die es sonst nirgends mehr gibt. Der Filter selbst trifft ueber
+  # Vorlage (Foto/Video/Dokument aus dem MIME) ODER Endung — zwei Wege, die beide
+  # einzeln tragen muessen. Seit 1257t faehrt der Test das ECHTE Modul; vorher
+  # bildete er es im Testfile nach und konnte gar nicht rot werden, und er lief
+  # ausserdem in KEINEM Workflow.
+  # Gegenproben vor dem Eintragen: Vorlagen-Treffer aus `fileMatchesOffloadFilter`
+  # entfernt -> 3 rot; `cachedLocally`-Unterscheidung in `planOffloadCleanup`
+  # ignoriert -> 5 rot.
+  tests/cloud-offload.smoke.mjs
   tests/nest-fs-storage.smoke.mjs
   tests/nest-recovery.smoke.mjs
   tests/nest-settings.smoke.mjs

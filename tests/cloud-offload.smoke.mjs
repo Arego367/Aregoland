@@ -1,12 +1,17 @@
 // Aufgabe 577d — Smoke-Test für den Wolke-Auslagern-Filter + Bereinigen-Plan.
 //
-// Der echte Modul-Code (`src/app/lib/cloud-offload.ts`) hängt an TS + dem @/-Alias
-// und ist in Node nicht ohne Build importierbar. Wie die anderen Wolke-/Nest-
-// Smokes bildet dieser Test die REINE Spezifikation eigenständig nach und prüft
-// Filter-Treffer + die Bereinigen-Klassifizierung. Bricht die Spezifikation,
-// bricht dieser Test.
+// Geprüft wird das ECHTE `src/app/lib/cloud-offload.ts`: Endungs-Erkennung,
+// Filter-Treffer (Vorlage ODER Endung) und die Bereinigen-Klassifizierung.
 //
-// Lauf:  node tests/cloud-offload.smoke.mjs
+// 1257t: Bis hierher bildete dieser Test die Funktionen im Testfile NACH — er
+// prüfte damit nur seine eigene Kopie, keine Änderung am Modul konnte ihn rot
+// machen. Ein Test, der beim Kaputtmachen des Geprüften grün bleibt, belegt
+// nichts (S7). Die Begründung („hängt an TS + dem @/-Alias, in Node nicht ohne
+// Build importierbar") trägt nicht: `npx tsx` löst beides auf.
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/cloud-offload.smoke.mjs
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -20,40 +25,25 @@ const expect = (label, actual, expected) => {
   }
 };
 
-// ── Nachbau der reinen Funktionen (Spiegel von cloud-offload.ts) ──────────────
-const areaForMime = (mime) => {
-  const m = (mime ?? '').toLowerCase();
-  if (m.startsWith('image/')) return 'photos';
-  if (m.startsWith('video/')) return 'videos';
-  return 'documents';
-};
-const extensionOf = (name) => {
-  const dot = name.lastIndexOf('.');
-  if (dot <= 0 || dot === name.length - 1) return '';
-  return name.slice(dot + 1).toLowerCase();
-};
-const normalizeExtension = (raw) => raw.trim().toLowerCase().replace(/^\.+/, '');
-const isOffloadFilterEmpty = (f) => !f || (f.kinds.length === 0 && f.extensions.length === 0);
-const fileMatchesOffloadFilter = (file, filter) => {
-  if (filter.kinds.includes(areaForMime(file.mime_type))) return true;
-  const ext = extensionOf(file.name);
-  return ext.length > 0 && filter.extensions.includes(ext);
-};
-const planOffloadCleanup = (entries) => {
-  const cleanable = [], needsUpload = [], alreadyClean = [];
-  for (const e of entries) {
-    if (!e.cachedLocally) { if (e.inCloud) alreadyClean.push(e); continue; }
-    if (e.inCloud) cleanable.push(e); else needsUpload.push(e);
-  }
-  const sum = (arr) => arr.reduce((s, e) => s + (e.sizeBytes || 0), 0);
-  return { cleanable, needsUpload, alreadyClean, cleanableBytes: sum(cleanable), needsUploadBytes: sum(needsUpload) };
-};
+const {
+  extensionOf,
+  normalizeExtension,
+  isOffloadFilterEmpty,
+  fileMatchesOffloadFilter,
+  planOffloadCleanup,
+} = await import("../src/app/lib/cloud-offload.ts");
 
 // ── Endung / Normalisierung ───────────────────────────────────────────────────
 expect('extensionOf foto.jpg', extensionOf('foto.JPG'), 'jpg');
 expect('extensionOf ohne Endung', extensionOf('README'), '');
 expect('extensionOf versteckte Datei', extensionOf('.gitignore'), '');
 expect('extensionOf doppelt', extensionOf('a.tar.gz'), 'gz');
+// Name endet auf den Punkt. Der zweite Riegel in `extensionOf`
+// (`dot === name.length - 1`) laesst sich hier NICHT durch eine Gegenprobe
+// festnageln: ohne ihn faellt der Aufruf auf `slice(dot + 1)` durch und liefert
+// denselben leeren String. Der Riegel ist also redundant, nicht ungeprueft --
+// die Zeile haelt das Verhalten fest, nicht den Riegel.
+expect('extensionOf endet auf Punkt', extensionOf('datei.'), '');
 expect('normalizeExtension .RAW', normalizeExtension('  .RAW '), 'raw');
 
 // ── Filter leer ───────────────────────────────────────────────────────────────
