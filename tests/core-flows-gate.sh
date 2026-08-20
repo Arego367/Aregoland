@@ -2346,6 +2346,24 @@ SMOKE_TESTS=(
   # laesst das Geheimnis in der offenen Config -> rot; unbekannter Anbieter: alles
   # gilt als geheim -> rot; Prune ignoriert die Ordner-Grenze -> rot.
   tests/cloud-folder-secret-sync.smoke.mjs
+  # ANBIETER-WALLET (548g) — die zentral angelegten Speicher-Konten (NextCloud,
+  # S3, WebDAV). Ihr Zugang zerfaellt in zwei Haelften: die offene Config wandert
+  # in den `providerAccountRef`-Index, der P2P zwischen den eigenen Geraeten
+  # reist; das Geheimnis bleibt im getrennten Geheimnis-Topf. Bleibt das Passwort
+  # im Index stehen, reist es mit — der Test prueft darum ausdruecklich, dass es
+  # im serialisierten Index-Speicher NIRGENDS vorkommt. Beim Loeschen muessen
+  # BEIDE Haelften verschwinden: ein zurueckbleibendes Geheimnis waere ein Zugang
+  # ohne sichtbares Konto, den niemand mehr findet. Dazu die Belegt-Rechnung, die
+  # die Unterordner der Kette mitzaehlt (die Anbieter-Kette vererbt sich nach
+  # unten) — sonst zeigt die Oberflaeche zu wenig an und ein Konto laeuft
+  # unbemerkt voll.
+  # Seit 1257w faehrt der Test das ECHTE Modul; vorher baute er die Trennung und
+  # die Belegt-Rechnung im Testfile nach und lief in KEINEM Workflow.
+  # Gegenproben vor dem Eintragen: Geheimnis bleibt im P2P-Index -> rot; Loeschen
+  # laesst das Geheimnis liegen -> rot; Belegt zaehlt Unterordner nicht mit ->
+  # rot; Wallet-Geheimnis wird gar nicht abgelegt -> rot; es kommt leer zurueck
+  # -> rot.
+  tests/cloud-wallet-accounts.smoke.mjs
   # ANBIETER-GEHEIMNISSE DER HAUS-WOLKE (524bi/524bw) — dasselbe wie oben, aber
   # haus-skopiert, und mit einem zusaetzlichen Riegel, an dem echte Zugangsdaten
   # haengen. Drei Dinge muessen halten: (1) die id traegt das HAUS mit — zwei
