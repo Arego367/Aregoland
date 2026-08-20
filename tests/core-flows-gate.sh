@@ -763,6 +763,21 @@ SMOKE_TESTS=(
   # entschaerft -> 2 Checks rot. Ohne Browser (~0,2 s), deterministisch.
   tests/desktop-cloud-relay.smoke.mjs
   tests/space-cloud-crypto.smoke.mjs
+  # HAUS-WOLKE ORDNER-SCHLUESSEL (418e/1215a, S1) — der Schluessel, mit dem die
+  # Dateien eines eingeschraenkten Ordners liegen. Drei Aussagen haengen daran:
+  # der gewrappte Schluessel geht NUR beim gemeinten Empfaenger auf (fremdes
+  # Keypair und falsche Geraete-ID scheitern beide), der Server sieht nur
+  # SFv1-Ciphertext, und ein ENTZOGENES Recht bleibt entzogen — der neue
+  # Schluessel oeffnet die alte Datei nicht, der alte die neue nicht. Dazu die
+  # mitgedeckten Zusatz-Bytes (1215a): ein Stueck ist an seinen Platz gebunden,
+  # ein vertauschtes geht nicht auf. Bricht davon etwas, faellt es NICHT auf —
+  # Ver- und Entschluesseln stimmen ja weiter miteinander ueberein.
+  # Seit 1257i faehrt der Test das ECHTE Modul; vorher baute er PWv1 und SFv1 im
+  # Testfile nach und konnte gar nicht rot werden.
+  # Gegenproben vor dem Eintragen: `aad` beim Entschluesseln ignoriert -> 2 rot;
+  # SFv1-Magic-Pruefung in `decryptFolderKeyBytes` entfernt -> 1 rot. Die zweite
+  # lief zunaechst gruen durch: es gab keinen Fall mit fremdem Magic (SCv1, der
+  # MLS-Pfad). Der fehlt jetzt nicht mehr.
   tests/space-cloud-folder-key.smoke.mjs
   tests/space-cloud-folder-key-sync.smoke.mjs
   # HAUS-WOLKE DELEGATION (418v) — der Gruender stellt einen selbst-tragenden
