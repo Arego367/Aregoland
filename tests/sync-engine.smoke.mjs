@@ -1,14 +1,48 @@
 // Aufgabe 717 (Welle A) — Smoke-Test für den gemeinsamen Daten-Verteiler
 // (`src/app/lib/sync-engine.ts`).
 //
-// Wie die anderen Sync-Smokes bildet dieser Test die REINE Spezifikation
-// eigenständig nach (der Modul-Code hängt an TS + @/-Alias + localStorage) und
-// prüft die Kern-Regeln: Änderungs-Historie (monotone Sequenz, neuester Stand pro
-// Eintrag, Horizont), Delta-Auswahl („was kam seit X?" inkl. Voll-Stand-Fallback
-// und Remove-Erkennung), LWW-Annahme-Regel und die Outbox-Einstufung der neuen
-// Wire-Ereignisse. Bricht die Spezifikation, bricht dieser Test.
+// Geprüft wird das ECHTE Modul über seine öffentliche Fläche: ein Topf wird
+// registriert (`registerJsonArrayPot`), Einträge laufen durch `syncUpsert` /
+// `syncRemove`, und die Kern-Regeln werden an dem abgelesen, was
+// `exportChangesSince`, `buildFullState` und `applySyncState` daraus machen:
 //
-// Lauf:  node tests/sync-engine.smoke.mjs
+//   1) Änderungs-Historie: pro Topf+ID bleibt nur der neueste Stand.
+//   2) Delta-Auswahl „was kam seit X?" — Neueres, Removes, Voll-Stand-Fallback.
+//   3) LWW beim Übernehmen: jünger gewinnt, älter und Gleichstand verlieren.
+//   4) Lösch-Notiz: eine Löschung wird nicht durch einen gleich alten oder
+//      älteren Stand wiederbelebt (Lösch-Bias bei Gleichstand).
+//   5) Der Prüf-Haken `accept` verwirft einen Fern-Eintrag fail-closed.
+//
+// 1257s: Bis hierher bildete dieser Test die Engine-Regeln im Testfile NACH und
+// prüfte damit nur seine eigene Kopie — keine Änderung am Modul konnte ihn rot
+// machen. Ein Test, der beim Kaputtmachen des Geprüften grün bleibt, belegt
+// nichts (S7). Dieser Test war ausserdem der, auf den sich die anderen beriefen
+// („wie die anderen Sync-Smokes"); die Begründung („hängt an TS + @/-Alias +
+// localStorage") trägt nicht — `npx tsx` löst den Alias auf, und localStorage
+// ist Umgebung, die man stellen darf.
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/sync-engine.smoke.mjs
+
+// ── Umgebung ────────────────────────────────────────────────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -22,117 +56,130 @@ const expect = (label, actual, expected) => {
   }
 };
 
-// ── Nachbau der reinen Engine-Regeln (Spiegel von sync-engine.ts) ─────────────
+const {
+  registerJsonArrayPot,
+  syncUpsert,
+  syncRemove,
+  exportChangesSince,
+  buildFullState,
+  applySyncState,
+} = await import("../src/app/lib/sync-engine.ts");
 
-// Historie: `${pot} ${id}` → { s: Sequenz, o: Geräte-NAME }; start = Horizont.
-const makeHistory = (now) => ({ seq: now, start: now, entries: {} });
-const nextSeq = (h, now) => (h.seq = Math.max(h.seq + 1, now));
-const recordHistory = (h, pot, id, origin, now, cap = 4000, pruneTo = 3000) => {
-  h.entries[`${pot} ${id}`] = { s: nextSeq(h, now), o: origin };
-  const keys = Object.keys(h.entries);
-  if (keys.length > cap) {
-    const sorted = keys.sort((a, b) => h.entries[a].s - h.entries[b].s);
-    const drop = sorted.slice(0, keys.length - pruneTo);
-    for (const k of drop) delete h.entries[k];
-    h.start = h.entries[sorted[drop.length]]?.s ?? h.seq;
-  }
+const POT = "smoke_item";
+const KEY = "aregoland_smoke_items";
+
+// Ein Prüf-Haken, der sich zur Laufzeit umlegen lässt (Fall 5).
+let acceptAll = true;
+registerJsonArrayPot({
+  pot: POT,
+  storageKey: KEY,
+  accept: (item) => acceptAll || item.id !== "abgelehnt",
+});
+
+const read = () => JSON.parse(localStorage.getItem(KEY) ?? "[]");
+const write = (arr) => localStorage.setItem(KEY, JSON.stringify(arr));
+const item = (id, updatedAt, text = id) => ({ id, updatedAt, text });
+
+// Wie die App: der ORT schreibt lokal, danach kuendigt `syncUpsert` die
+// Aenderung an. Der Verteiler schreibt lokale Aenderungen nicht selbst — er
+// fuehrt die Historie und sendet.
+const lokalSpeichern = (it) => {
+  const arr = read().filter((x) => x.id !== it.id);
+  arr.push(it);
+  write(arr);
+  syncUpsert(POT, it);
 };
-
-// Delta-Auswahl: seit `since` — null/vor dem Horizont → Voll-Stand.
-const buildStateSince = (h, since, itemsByKey) => {
-  if (since === null || since < h.start) return { full: true };
-  const upserts = [];
-  const removes = [];
-  for (const [key, entry] of Object.entries(h.entries)) {
-    if (entry.s <= since) continue;
-    if (itemsByKey[key] !== undefined) upserts.push(key);
-    else removes.push(key);
-  }
-  return { full: false, upserts: upserts.sort(), removes: removes.sort() };
+const lokalLoeschen = (id, atMs) => {
+  write(read().filter((x) => x.id !== id));
+  syncRemove(POT, id, atMs);
 };
+const state = (pots, opts = {}) => ({
+  type: "sync_state", full: false, maxSeq: 0, pots, ts: new Date().toISOString(), ...opts,
+});
 
-// LWW-Annahme: fehlender Stempel zählt als Epoche, Gleichstand → Bestand bleibt.
-const ts = (u) => (u ? Date.parse(u) || 0 : 0);
-const lwwAccepts = (existingAt, incomingAt) => ts(existingAt) < ts(incomingAt);
-
-// Lösch-Notiz: Notiz nicht älter als der Eintrag → Wiederbelebung abgelehnt.
-const isResurrection = (tombAt, recordTs) => tombAt > 0 && tombAt >= recordTs;
-
-// Outbox-Einstufung (device-sync-outbox.ts): flüchtig vs. persistent + Dedupe-Key.
-const isTransient = (ev) =>
-  ev.type === "sync_state" ||
-  ev.type === "sync_state_request" ||
-  (ev.type === "sync_change" && ev.vol === true) ||
-  ev.type === "backup_manifest_request" ||
-  ev.type === "backup_manifest";
-const outboxKey = (ev) =>
-  ev.type === "sync_change" ? `sync_change:${ev.pot}:${ev.id}` : `${ev.type}:`;
-
-// ── 1) Historie: monoton, neuester Stand pro Eintrag, Geräte-NAME ─────────────
+// ── 1) Historie: pro Topf+ID nur der neueste Stand ───────────────────────────
+lokalSpeichern(item("a", "2026-01-01T00:00:00Z"));
+lokalSpeichern(item("b", "2026-01-01T00:00:00Z"));
+lokalSpeichern(item("a", "2026-01-02T00:00:00Z", "a neu"));
 {
-  const h = makeHistory(1000);
-  recordHistory(h, "task", "t1", "Handy", 1000);
-  const s1 = h.entries["task t1"].s;
-  recordHistory(h, "task", "t2", "PC", 1000);
-  const s2 = h.entries["task t2"].s;
-  recordHistory(h, "task", "t1", "PC", 1000); // t1 erneut → NUR neuester Stand bleibt
-  const s3 = h.entries["task t1"].s;
-  expect("Sequenz steigt streng monoton", s1 < s2 && s2 < s3, true);
-  expect("pro Topf+ID nur der neueste Stand", Object.keys(h.entries).length, 2);
-  expect("Historie trägt den Geräte-NAMEN (nicht die ID)", h.entries["task t1"].o, "PC");
-  expect("Uhr-Sprung nach vorn wird übernommen", nextSeq(h, 99999) >= 99999, true);
+  const alles = exportChangesSince(null);
+  expect("Voll-Stand kennt beide Einträge", alles.changes.filter((c) => c.pot === POT).map((c) => c.id).sort(), ["a", "b"]);
+  const nurA = alles.changes.filter((c) => c.pot === POT && c.id === "a");
+  expect("pro Topf+ID nur EIN Eintrag im Voll-Stand", nurA.length, 1);
+  expect("und zwar der neueste", nurA[0].item.text, "a neu");
 }
 
-// ── 2) Delta-Auswahl: nur Neueres, Removes erkannt, Voll-Stand-Fallback ───────
+// ── 2) Delta-Auswahl: nur Neueres, Removes erkannt, Voll-Stand-Fallback ──────
 {
-  const h = makeHistory(1000);
-  recordHistory(h, "task", "t1", "A", 1000);
-  const cut = h.seq; // Frager kennt alles bis hier
-  recordHistory(h, "task", "t2", "A", 1000);
-  recordHistory(h, "contact", "c1", "A", 1000); // c1 wurde danach GELÖSCHT
-  const items = { "task t1": 1, "task t2": 1 /* contact c1 fehlt im Bestand */ };
-  expect("seit X: nur die 2 neueren Einträge", buildStateSince(h, cut, items), {
-    full: false,
-    upserts: ["task t2"],
-    removes: ["contact c1"],
-  });
-  expect("seit nie (null) → Voll-Stand", buildStateSince(h, null, items), { full: true });
-  expect("vor dem Horizont → Voll-Stand", buildStateSince(h, h.start - 1, items), { full: true });
-  expect("auf dem neuesten Stand → leeres Delta", buildStateSince(h, h.seq, items), {
-    full: false, upserts: [], removes: [],
-  });
+  const cut = exportChangesSince(null).maxSeq; // Frager kennt alles bis hier
+  lokalSpeichern(item("c", "2026-01-03T00:00:00Z"));
+  lokalLoeschen("b", Date.parse("2026-01-03T00:00:00Z"));
+
+  const delta = exportChangesSince(cut);
+  expect("Delta ist kein Voll-Stand", delta.full, false);
+  expect("seit X: nur die neueren Einträge",
+    delta.changes.filter((c) => c.op === "upsert").map((c) => c.id).sort(), ["c"]);
+  expect("seit X: die Löschung reist als remove mit",
+    delta.changes.filter((c) => c.op === "remove").map((c) => c.id), ["b"]);
+
+  expect("seit nie (null) → Voll-Stand", exportChangesSince(null).full, true);
+  // Wer nach einem Stand VOR dem Horizont fragt (lange weg gewesen, die alten
+  // Historie-Eintraege sind laengst weggestutzt), bekommt den Voll-Stand. Ohne
+  // diesen Rueckfall bekaeme er ein Delta, das die Luecke nicht enthaelt, und
+  // bliebe still fuer immer unvollstaendig. Der Fall fehlte hier: die Gegenprobe
+  // (Rueckfall entfernt) lief zunaechst gruen durch.
+  expect("Frage vor dem Horizont → Voll-Stand", exportChangesSince(0).full, true);
+  expect("auf dem neuesten Stand → leeres Delta",
+    exportChangesSince(exportChangesSince(null).maxSeq).changes.filter((c) => c.pot === POT).length, 0);
 }
 
-// ── 3) Historie-Deckel: Älteste fallen raus, Horizont rückt vor ───────────────
+// ── 3) LWW beim Übernehmen ───────────────────────────────────────────────────
+await applySyncState(state({ [POT]: [item("a", "2026-06-01T00:00:00Z", "von fern, jünger")] }), "peer");
+expect("jünger gewinnt", read().find((i) => i.id === "a").text, "von fern, jünger");
+
+await applySyncState(state({ [POT]: [item("a", "2026-01-01T00:00:00Z", "von fern, älter")] }), "peer");
+expect("älter verliert", read().find((i) => i.id === "a").text, "von fern, jünger");
+
+await applySyncState(state({ [POT]: [item("a", "2026-06-01T00:00:00Z", "Gleichstand")] }), "peer");
+expect("Gleichstand → Bestand bleibt", read().find((i) => i.id === "a").text, "von fern, jünger");
+
+// ── 4) Lösch-Notiz: keine Wiederbelebung ─────────────────────────────────────
 {
-  const h = makeHistory(0);
-  // Deckel 10 / Eindampfen auf 8: beim 11. Eintrag wird auf 8 gestutzt, der 12.
-  // kommt danach dazu → 9 Einträge, nie mehr als der Deckel.
-  for (let i = 0; i < 12; i++) recordHistory(h, "p", `id${i}`, "A", 0, 10, 8);
-  expect("Deckel greift (12 Einträge → 9, nie über 10)", Object.keys(h.entries).length, 9);
-  const oldestKept = Math.min(...Object.values(h.entries).map((e) => e.s));
-  expect("Horizont = ältester verbliebener Eintrag", h.start, oldestKept);
-  expect("Anfrage unter dem Horizont → Voll-Stand", buildStateSince(h, h.start - 1, {}).full, true);
+  const geloeschtAm = Date.parse("2026-07-01T00:00:00Z");
+  lokalLoeschen("c", geloeschtAm);
+  expect("c ist lokal weg", read().some((i) => i.id === "c"), false);
+
+  // Ein Stand von GENAU dem Lösch-Zeitpunkt darf nicht wiederbeleben.
+  await applySyncState(state({ [POT]: [item("c", new Date(geloeschtAm).toISOString(), "zurück?")] }), "peer");
+  expect("Gleichstand mit der Lösch-Notiz → bleibt gelöscht", read().some((i) => i.id === "c"), false);
+
+  // Ein ÄLTERER Stand erst recht nicht.
+  await applySyncState(state({ [POT]: [item("c", "2026-06-01T00:00:00Z", "zurück?")] }), "peer");
+  expect("älter als die Lösch-Notiz → bleibt gelöscht", read().some((i) => i.id === "c"), false);
+
+  // Ein nachweislich JÜNGERER Stand kommt zurück — sonst wäre jede Löschung
+  // endgültig und ein neu angelegter Eintrag gleicher ID käme nie an.
+  await applySyncState(state({ [POT]: [item("c", "2026-08-01T00:00:00Z", "neu angelegt")] }), "peer");
+  expect("jünger als die Lösch-Notiz → kommt zurück", read().find((i) => i.id === "c")?.text, "neu angelegt");
 }
 
-// ── 4) LWW-Annahme-Regel ──────────────────────────────────────────────────────
-expect("jünger gewinnt", lwwAccepts("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"), true);
-expect("älter verliert", lwwAccepts("2026-01-02T00:00:00Z", "2026-01-01T00:00:00Z"), false);
-expect("Gleichstand → Bestand bleibt", lwwAccepts("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"), false);
-expect("fehlender Bestands-Stempel (Epoche) verliert immer", lwwAccepts("", "2026-01-01T00:00:00Z"), true);
+// ── 5) Prüf-Haken `accept` verwirft fail-closed ──────────────────────────────
+{
+  acceptAll = false;
+  await applySyncState(state({ [POT]: [item("abgelehnt", "2026-09-01T00:00:00Z")] }), "peer");
+  expect("accept:false verwirft den Fern-Eintrag", read().some((i) => i.id === "abgelehnt"), false);
 
-// ── 5) Lösch-Notiz-Regel (Lösch-Bias bei Gleichstand) ─────────────────────────
-expect("Notiz jünger als Eintrag → abgelehnt", isResurrection(2000, 1000), true);
-expect("Gleichstand → Löschung gewinnt", isResurrection(2000, 2000), true);
-expect("Eintrag jünger als Notiz → angenommen", isResurrection(2000, 3000), false);
-expect("keine Notiz → angenommen", isResurrection(0, 1000), false);
+  acceptAll = true;
+  await applySyncState(state({ [POT]: [item("abgelehnt", "2026-09-01T00:00:00Z")] }), "peer");
+  expect("accept:true lässt denselben Eintrag durch", read().some((i) => i.id === "abgelehnt"), true);
+}
 
-// ── 6) Outbox-Einstufung der Wire-Ereignisse ──────────────────────────────────
-expect("sync_change ist persistent", isTransient({ type: "sync_change", pot: "task", id: "t1" }), false);
-expect("sync_change mit vol=true ist flüchtig (Datei-Bytes)", isTransient({ type: "sync_change", pot: "chat_message", id: "m1", vol: true }), true);
-expect("sync_state ist flüchtig", isTransient({ type: "sync_state" }), true);
-expect("sync_state_request ist flüchtig", isTransient({ type: "sync_state_request" }), true);
-expect("Dedupe-Key = Topf + ID", outboxKey({ type: "sync_change", pot: "task", id: "t1" }), "sync_change:task:t1");
+// ── 6) Voll-Stand für Antworten/Sicherung ────────────────────────────────────
+{
+  const voll = buildFullState();
+  expect("buildFullState liefert den Topf mit", Array.isArray(voll.pots?.[POT]), true);
+  expect("buildFullState markiert sich als Voll-Stand", voll.full, true);
+}
 
 if (failed) { console.error("\nFEHLGESCHLAGEN"); process.exit(1); }
 console.log("\nAlle Daten-Verteiler-Checks bestanden.");

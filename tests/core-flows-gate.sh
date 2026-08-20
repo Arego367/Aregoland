@@ -2230,6 +2230,25 @@ SMOKE_TESTS=(
   # entfernt -> 3 rot; `cachedLocally`-Unterscheidung in `planOffloadCleanup`
   # ignoriert -> 5 rot.
   tests/cloud-offload.smoke.mjs
+  # DATEN-VERTEILER (717 Welle A) — der gemeinsame Unterbau, ueber den JEDER
+  # Topf zwischen den eigenen Geraeten abgeglichen wird (Aufgaben, Kontakte,
+  # Termine, Chat-Spiegel …). Vier Regeln tragen alles darauf: pro Topf+ID bleibt
+  # nur der neueste Stand; „was kam seit X?" liefert Neues UND Loeschungen, und
+  # faellt auf den VOLL-Stand zurueck, wenn der Frager vor dem Horizont liegt
+  # (sonst bleibt ein lange abwesendes Geraet still fuer immer unvollstaendig);
+  # LWW nimmt nur echt Juengeres an; und eine Loeschung wird von einem gleich
+  # alten oder aelteren Stand NICHT wiederbelebt. Dazu der Pruef-Haken `accept`,
+  # an dem die Toepfe ihre eigenen Riegel haengen (Selbst-Zertifizierung,
+  # Absender-Autoritaet) — faellt er, greifen die alle nicht mehr.
+  # Seit 1257s faehrt der Test das ECHTE Modul ueber seine oeffentliche Flaeche.
+  # Vorher bildete er die Regeln im Testfile nach — und war der Test, auf den
+  # sich die anderen Sync-Smokes zur Begruendung beriefen. Er lief ausserdem in
+  # KEINEM Workflow.
+  # Gegenproben vor dem Eintragen: Wiederbelebungs-Riegel raus -> rot;
+  # `accept`-Pruefhaken raus -> rot; Delta-Filter „nur Neueres" raus -> rot;
+  # Horizont-Rueckfall auf den Voll-Stand raus -> rot (lief zunaechst gruen
+  # durch, dafuer fehlte der Fall).
+  tests/sync-engine.smoke.mjs
   tests/nest-fs-storage.smoke.mjs
   tests/nest-recovery.smoke.mjs
   tests/nest-settings.smoke.mjs
