@@ -86,6 +86,7 @@ import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
 import NoticeBox from "./NoticeBox";
+import InlineError from "./InlineError";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import Badge, { type BadgeTone } from "./Badge";
 import ColorPicker from "./ColorPicker";
@@ -1160,6 +1161,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 1103a: sperrt den Absende-Knopf, solange der Server antwortet — sonst legt
   // ein Doppeltipp zwei Anträge an.
   const [fskAntragSubmitting, setFskAntragSubmitting] = useState(false);
+  // Die Absage zum Antrag — sie steht unter dem Absende-Knopf und bleibt dort
+  // stehen, bis der nächste Versuch startet (0.1.56). Vorher war sie ein Toast
+  // und damit nach sechs Sekunden weg, während der Gründer noch überlegte,
+  // was er ändern soll.
+  const [fskAntragError, setFskAntragError] = useState<string | null>(null);
   type ProtectionField = "fsk" | "featureFsk";
   const [protectionField, setProtectionField] = useState<ProtectionField>("fsk");
   const [protectionJustification, setProtectionJustification] = useState("");
@@ -13170,6 +13176,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <Button
                                   disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !!fskAntragEmailError || !protectionJustification.trim() || fskAntragSubmitting || (protectionField === "fsk" && fskAntragGewaehlt.length === 0)}
                                   block
+                                  // Wer später zum Knopf zurückkehrt, hört sonst nur
+                                  // „Antrag senden" und nicht, warum es beim letzten
+                                  // Mal nicht ging — die Ansage ist einmalig, die
+                                  // Zeile bleibt (0.1.56).
+                                  aria-describedby={fskAntragError ? "fsk-antrag-absage" : undefined}
                                   onClick={async () => {
                                     // 1266: Generisches Issue-Schema. `field` ist der Schutz-Schalter,
                                     // `target_value` der Wunsch-Wert (FSK-Stufe / "off").
@@ -13189,6 +13200,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     // gar nicht da; die Abfrage ist nur der Riegel
                                     // davor, damit unten nichts Ungesichertes rausgeht.
                                     if (!identity) return;
+                                    // Die alte Absage geht, BEVOR es erneut losläuft
+                                    // — sonst stünde beim zweiten Versuch noch der
+                                    // Grund des ersten da (0.1.56).
+                                    setFskAntragError(null);
                                     setFskAntragSubmitting(true);
                                     try {
                                       const result = await submitSpaceProtectionRequest({
@@ -13220,7 +13235,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                       if (result.ok) {
                                         setFskAntragSent(true);
-                                        onShowToast?.(t('spaces.fskApplicationSentToast'));
+                                        // Kein Erfolgs-Toast (0.1.20): das Formular
+                                        // weicht der Bestätigungs-Box „Antrag
+                                        // gesendet" — der geänderte Zustand IST die
+                                        // Rückmeldung, und er bleibt stehen.
                                       } else {
                                         // 1103p: Jede Absage nennt den Grund. Vorher fielen alle
                                         // Fälle außer der Bremse in EINEN Satz („konnte nicht
@@ -13261,7 +13279,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                             // Feldern verlangen. Der Code steht dabei, damit ein
                                             // Screenshot uns weiterhilft.
                                             : t('spaces.protectionRequestServerProblem', { code: result.error });
-                                        onShowToast?.(meldung, 'warning');
+                                        setFskAntragError(meldung);
                                       }
                                     } finally {
                                       setFskAntragSubmitting(false);
@@ -13271,6 +13289,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <Send size={14}  aria-hidden="true" />
                                   {t('spaces.fskSendApplication')}
                                 </Button>
+                                {fskAntragError && (
+                                  <InlineError id="fsk-antrag-absage">{fskAntragError}</InlineError>
+                                )}
                               </div>
                             )}
 

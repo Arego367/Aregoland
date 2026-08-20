@@ -4047,7 +4047,6 @@
     "fskEmail": "Official email address",
     "fskSendApplication": "Submit request",
     "fskApplicationSent": "Request sent — under review.",
-    "fskApplicationSentToast": "Your request has been sent to support and is being reviewed. Once it's approved, we'll set the age rating for your Space centrally — you don't need to enter anything else. We'll try to reply as quickly as we can.",
     "fskManualHint": "Once your request has been reviewed, we'll set the age rating for your Space centrally. You don't need to enter anything here. As long as your Space is active, the rating stays in place; if your Space goes quiet for 30 days, it falls back to 18.",
     "publicUrlTitle": "Public URL",
     "publicUrlExplanation": "For fully public Spaces you can request a short URL at aregoland.eu/<name>. We review requests by hand and unlock the slug once it's approved. You take on the legal responsibility (imprint, § 5 DDG).",

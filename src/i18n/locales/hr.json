@@ -3977,7 +3977,6 @@
     "fskEmail": "Službena e-mail adresa",
     "fskSendApplication": "Pošalji zahtjev",
     "fskApplicationSent": "Zahtjev poslan — u provjeri je.",
-    "fskApplicationSentToast": "Tvoj zahtjev poslan je podršci i u provjeri je. Nakon uspješne provjere sami ćemo centralno postaviti dobnu granicu za tvoju kuću — ne moraš više ništa unositi. Trudimo se odgovoriti što je brže moguće.",
     "fskManualHint": "Nakon provjere tvog zahtjeva centralno ćemo postaviti dobnu granicu za tvoju kuću. Ovdje ne moraš ništa unositi. Dok je tvoja kuća aktivna, granica ostaje na snazi; ako se tvoja kuća 30 dana ne javi, ona se vraća natrag na 18.",
     "publicUrlTitle": "Javni URL",
     "publicUrlExplanation": "Za potpuno javne kuće možeš zatražiti kratki URL na aregoland.eu/<ime>. Zahtjeve provjeravamo ručno i nakon uspješne provjere otključavamo slug. Ti preuzimaš pravnu odgovornost (impresum, § 5 DDG).",

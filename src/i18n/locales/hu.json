@@ -3992,7 +3992,6 @@
     "fskEmail": "Hivatalos e-mail-cím",
     "fskSendApplication": "Kérelem elküldése",
     "fskApplicationSent": "Kérelem elküldve — ellenőrzés alatt.",
-    "fskApplicationSentToast": "A kérelmedet elküldtük az ügyfélszolgálatnak, és ellenőrizzük. Sikeres ellenőrzés után központilag beállítjuk a tered korhatár-besorolását — neked semmi mást nem kell megadnod. Igyekszünk a lehető leggyorsabban válaszolni.",
     "fskManualHint": "A kérelmed ellenőrzése után központilag beállítjuk a tered korhatár-besorolását. Itt semmit sem kell megadnod. Amíg a tered aktív, a besorolás érvényben marad; ha a tered 30 napig nem jelentkezik, visszaáll 18-ra.",
     "publicUrlTitle": "Nyilvános URL",
     "publicUrlExplanation": "Teljesen nyilvános terekhez rövid URL-t igényelhetsz az aregoland.eu/<nev> címen. A kérelmeket kézzel ellenőrizzük, és sikeres ellenőrzés után engedélyezzük a slugot. A jogi felelősséget te vállalod (impresszum, § 5 DDG).",

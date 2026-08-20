@@ -4658,7 +4658,6 @@
     "fskEmail": "Adresă de e-mail oficială",
     "fskSendApplication": "Trimite cererea",
     "fskApplicationSent": "Cerere trimisă — este în verificare.",
-    "fskApplicationSentToast": "Cererea ta a fost trimisă către suport și este în verificare. După verificarea cu succes, setăm central clasificarea de vârstă pentru spațiul tău — nu trebuie să mai introduci nimic. Încercăm să răspundem cât mai repede posibil.",
     "fskManualHint": "După verificarea cererii tale, setăm central clasificarea de vârstă pentru spațiul tău. Nu trebuie să introduci nimic aici. Cât timp spațiul tău este activ, clasificarea rămâne valabilă; dacă spațiul tău nu se activează timp de 30 de zile, ea revine la 18.",
     "publicUrlTitle": "URL public",
     "publicUrlExplanation": "Pentru spații complet publice poți solicita un URL scurt sub aregoland.eu/<nume>. Verificăm cererile manual și deblocăm slug-ul după o verificare reușită. Tu preiei responsabilitatea legală (Impressum, § 5 DDG).",

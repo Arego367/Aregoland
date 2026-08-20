@@ -3977,7 +3977,6 @@
     "fskEmail": "Officiell e-postadress",
     "fskSendApplication": "Skicka ansökan",
     "fskApplicationSent": "Ansökan skickad — granskas.",
-    "fskApplicationSentToast": "Din ansökan har skickats till supporten och granskas. Efter godkänd granskning ställer vi in åldersgränsen för ditt hus centralt — du behöver inte göra något mer. Vi försöker svara så snabbt som möjligt.",
     "fskManualHint": "Efter granskning av din ansökan ställer vi in åldersgränsen för ditt hus centralt. Du behöver inte ange något här. Så länge ditt hus är aktivt gäller åldersgränsen; om ditt hus inte hör av sig på 30 dagar återgår den till 18.",
     "publicUrlTitle": "Offentlig URL",
     "publicUrlExplanation": "För helt offentliga hus kan du ansöka om en kort URL under aregoland.eu/<namn>. Vi granskar ansökningar manuellt och aktiverar slugen efter godkänd granskning. Du tar det juridiska ansvaret (impressum, § 5 DDG).",

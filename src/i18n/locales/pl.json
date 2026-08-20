@@ -3977,7 +3977,6 @@
     "fskEmail": "Oficjalny adres e-mail",
     "fskSendApplication": "Wyślij wniosek",
     "fskApplicationSent": "Wniosek wysłany — jest sprawdzany.",
-    "fskApplicationSentToast": "Twój wniosek został wysłany do pomocy technicznej i jest sprawdzany. Po pomyślnej weryfikacji sami ustawimy centralnie kategorię wiekową dla Twojego domu — nie musisz nic więcej wprowadzać. Staramy się odpowiadać najszybciej, jak to możliwe.",
     "fskManualHint": "Po sprawdzeniu Twojego wniosku sami ustawimy centralnie kategorię wiekową dla Twojego domu. Nie musisz tu nic wprowadzać. Dopóki Twój dom jest aktywny, kategoria pozostaje w mocy; jeśli dom nie zgłosi się przez 30 dni, wraca ona do poziomu 18.",
     "publicUrlTitle": "Publiczny URL",
     "publicUrlExplanation": "Dla w pełni publicznych domów możesz wnioskować o krótki URL pod adresem aregoland.eu/<nazwa>. Wnioski sprawdzamy ręcznie i po pomyślnej weryfikacji odblokowujemy slug. Ty przejmujesz odpowiedzialność prawną (nota prawna, § 5 DDG).",

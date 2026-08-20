@@ -3977,7 +3977,6 @@
     "fskEmail": "Uradni e-poštni naslov",
     "fskSendApplication": "Pošlji prošnjo",
     "fskApplicationSent": "Prošnja poslana — v pregledu.",
-    "fskApplicationSentToast": "Tvoja prošnja je bila poslana podpori in je v pregledu. Po uspešnem pregledu starostno omejitev za tvojo hišo nastavimo centralno — ni ti treba vnesti ničesar več. Potrudili se bomo odgovoriti čim prej.",
     "fskManualHint": "Po pregledu tvoje prošnje starostno omejitev za tvojo hišo nastavimo centralno. Tukaj ti ni treba ničesar vnesti. Dokler je tvoja hiša aktivna, omejitev ostane veljavna; če se tvoja hiša 30 dni ne oglasi, se ponovno vrne na 18.",
     "publicUrlTitle": "Javni URL",
     "publicUrlExplanation": "Za povsem javne hiše lahko zaprosiš za kratek URL pod aregoland.eu/<ime>. Prošnje preverimo ročno in po uspešnem pregledu sprostimo slug. Prevzameš pravno odgovornost (impresum, § 5 DDG).",

@@ -3977,7 +3977,6 @@
     "fskEmail": "Officieel e-mailadres",
     "fskSendApplication": "Aanvraag verzenden",
     "fskApplicationSent": "Aanvraag verzonden — wordt gecontroleerd.",
-    "fskApplicationSentToast": "Je aanvraag is naar de support verzonden en wordt gecontroleerd. Na een succesvolle controle stellen wij de leeftijdsgrens voor je huis centraal in — je hoeft verder niets in te voeren. We proberen zo snel mogelijk te antwoorden.",
     "fskManualHint": "Na controle van je aanvraag stellen wij de leeftijdsgrens voor je huis centraal in. Je hoeft hier niets in te voeren. Zolang je huis actief is, blijft de vrijgave bestaan; meldt je huis zich 30 dagen lang niet, dan valt ze terug naar 18.",
     "publicUrlTitle": "Openbare URL",
     "publicUrlExplanation": "Voor volledig openbare huizen kun je een korte URL onder aregoland.eu/<naam> aanvragen. Wij controleren aanvragen handmatig en schakelen de slug na een succesvolle controle vrij. Je neemt de wettelijke verantwoordelijkheid op je (Impressum, § 5 DDG).",

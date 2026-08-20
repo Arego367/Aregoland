@@ -3992,7 +3992,6 @@
     "fskEmail": "Dirección de correo oficial",
     "fskSendApplication": "Enviar la solicitud",
     "fskApplicationSent": "Solicitud enviada — se está revisando.",
-    "fskApplicationSentToast": "Tu solicitud se ha enviado al soporte y se está revisando. Tras una revisión con éxito, configuramos la clasificación de edad de tu espacio de forma centralizada — no tienes que introducir nada más. Intentamos responder lo antes posible.",
     "fskManualHint": "Tras revisar tu solicitud, configuramos la clasificación de edad de tu espacio de forma centralizada. Aquí no tienes que introducir nada. Mientras tu espacio esté activo, la habilitación se mantiene; si tu espacio no da señales durante 30 días, vuelve a caer a 18.",
     "publicUrlTitle": "URL pública",
     "publicUrlExplanation": "Para espacios totalmente públicos puedes solicitar una URL corta en aregoland.eu/<nombre>. Revisamos las solicitudes manualmente y habilitamos el slug tras una revisión con éxito. Asumes la responsabilidad legal (aviso legal, § 5 DDG).",

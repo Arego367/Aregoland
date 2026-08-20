@@ -3977,7 +3977,6 @@
     "fskEmail": "Officiel e-mailadresse",
     "fskSendApplication": "Send ansøgning",
     "fskApplicationSent": "Ansøgning sendt — bliver gennemgået.",
-    "fskApplicationSentToast": "Din ansøgning er sendt til support og bliver gennemgået. Efter en godkendt gennemgang indstiller vi aldersfrigivelsen for dit hus centralt — du skal ikke gøre mere. Vi svarer så hurtigt som muligt.",
     "fskManualHint": "Efter gennemgang af din ansøgning indstiller vi aldersfrigivelsen for dit hus centralt. Du skal ikke indtaste noget her. Så længe dit hus er aktivt, forbliver frigivelsen; melder dit hus sig ikke i 30 dage, falder den tilbage til 18.",
     "publicUrlTitle": "Offentlig URL",
     "publicUrlExplanation": "For fuldt offentlige huse kan du ansøge om en kort URL under aregoland.eu/<navn>. Vi gennemgår ansøgninger manuelt og frigiver slug'en efter en godkendt gennemgang. Du overtager det juridiske ansvar (Impressum, § 5 DDG).",

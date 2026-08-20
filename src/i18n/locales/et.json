@@ -3984,7 +3984,6 @@
     "fskEmail": "Ametlik e-posti aadress",
     "fskSendApplication": "Saada taotlus",
     "fskApplicationSent": "Taotlus saadetud — seda kontrollitakse.",
-    "fskApplicationSentToast": "Sinu taotlus saadeti toele ja seda kontrollitakse. Pärast edukat kontrolli seadistame sinu maja vanusepiirangu tsentraalselt — sul pole vaja midagi rohkem sisestada. Püüame vastata nii kiiresti kui võimalik.",
     "fskManualHint": "Pärast sinu taotluse kontrollimist seadistame sinu maja vanusepiirangu tsentraalselt. Siin ei pea sa midagi sisestama. Kuni sinu maja on aktiivne, jääb vanusepiirang kehtima; kui sinu maja 30 päeva jooksul endast märku ei anna, langeb see tagasi 18-le.",
     "publicUrlTitle": "Avalik URL",
     "publicUrlExplanation": "Täiesti avalike majade jaoks saad taotleda lühikest URL-i aadressil aregoland.eu/<nimi>. Kontrollime taotlusi käsitsi ja aktiveerime slugi pärast edukat kontrolli. Sina kannad õigusliku vastutuse (impressum, § 5 DDG).",

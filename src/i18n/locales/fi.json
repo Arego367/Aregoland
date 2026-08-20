@@ -3992,7 +3992,6 @@
     "fskEmail": "Virallinen sähköpostiosoite",
     "fskSendApplication": "Lähetä hakemus",
     "fskApplicationSent": "Hakemus lähetetty — tarkistetaan.",
-    "fskApplicationSentToast": "Hakemuksesi on lähetetty tukeen ja se tarkistetaan. Onnistuneen tarkistuksen jälkeen asetamme talosi ikäsuosituksen keskitetysti — sinun ei tarvitse syöttää mitään muuta. Yritämme vastata mahdollisimman nopeasti.",
     "fskManualHint": "Hakemuksesi tarkistuksen jälkeen asetamme talosi ikäsuosituksen keskitetysti. Sinun ei tarvitse syöttää tähän mitään. Niin kauan kuin talosi on aktiivinen, suositus pysyy voimassa; jos talosi ei ole ollut yhteydessä 30 päivään, se palautuu takaisin arvoon 18.",
     "publicUrlTitle": "Julkinen URL-osoite",
     "publicUrlExplanation": "Täysin julkisille taloille voit hakea lyhyttä URL-osoitetta muodossa aregoland.eu/<nimi>. Tarkistamme hakemukset manuaalisesti ja aktivoimme slugin onnistuneen tarkistuksen jälkeen. Otat oikeudellisen vastuun (Impressum, § 5 DDG).",

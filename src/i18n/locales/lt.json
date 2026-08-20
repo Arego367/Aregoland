@@ -3983,7 +3983,6 @@
     "fskEmail": "Oficialus el. pašto adresas",
     "fskSendApplication": "Siųsti prašymą",
     "fskApplicationSent": "Prašymas išsiųstas — tikrinamas.",
-    "fskApplicationSentToast": "Jūsų prašymas išsiųstas palaikymo komandai ir yra tikrinamas. Sėkmingai patikrinus, jūsų erdvės amžiaus kategoriją nustatysime centralizuotai — jums daugiau nieko įvesti nereikės. Stengiamės atsakyti kuo greičiau.",
     "fskManualHint": "Patikrinę jūsų prašymą, jūsų erdvės amžiaus kategoriją nustatysime centralizuotai. Čia jums nieko įvesti nereikia. Kol jūsų erdvė aktyvi, kategorija išlieka; jei erdvė 30 dienų neprisijungia, ji vėl grįžta į 18.",
     "publicUrlTitle": "Viešas URL",
     "publicUrlExplanation": "Visiškai viešoms erdvėms galite prašyti trumpo URL adresu aregoland.eu/<pavadinimas>. Prašymus tikriname rankiniu būdu ir po sėkmingo patikrinimo atrakiname slug. Jūs prisiimate teisinę atsakomybę (teisinė informacija, § 5 DDG).",

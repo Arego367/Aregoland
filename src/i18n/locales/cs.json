@@ -3977,7 +3977,6 @@
     "fskEmail": "Oficiální e-mailová adresa",
     "fskSendApplication": "Odeslat žádost",
     "fskApplicationSent": "Žádost odeslána — probíhá kontrola.",
-    "fskApplicationSentToast": "Tvá žádost byla odeslána podpoře a bude prověřena. Po úspěšném ověření nastavíme věkovou hranici pro tvůj dům centrálně — nic dalšího už zadávat nemusíš. Snažíme se odpovědět co nejrychleji.",
     "fskManualHint": "Po prověření tvé žádosti nastavíme věkovou hranici pro tvůj dům centrálně. Tady nic zadávat nemusíš. Dokud je tvůj dům aktivní, hranice zůstává v platnosti; pokud se tvůj dům 30 dní neozve, vrátí se zpět na 18.",
     "publicUrlTitle": "Veřejná URL",
     "publicUrlExplanation": "Pro plně veřejné domy můžeš požádat o krátkou URL na aregoland.eu/<name>. Žádosti prověřujeme ručně a slug uvolníme po úspěšné kontrole. Přebíráš právní odpovědnost (tiráž, § 5 DDG).",

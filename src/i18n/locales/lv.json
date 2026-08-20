@@ -3983,7 +3983,6 @@
     "fskEmail": "Oficiālā e-pasta adrese",
     "fskSendApplication": "Nosūtīt pieteikumu",
     "fskApplicationSent": "Pieteikums nosūtīts — tiek pārbaudīts.",
-    "fskApplicationSentToast": "Tavs pieteikums nosūtīts atbalsta dienestam un tiek pārbaudīts. Pēc veiksmīgas pārbaudes mēs centralizēti iestatīsim vecuma ierobežojumu tavai mājai — tev vairs nekas nav jāievada. Mēs cenšamies atbildēt pēc iespējas ātrāk.",
     "fskManualHint": "Pēc tava pieteikuma pārbaudes mēs centralizēti iestatīsim vecuma ierobežojumu tavai mājai. Šeit nekas nav jāievada. Kamēr tava māja ir aktīva, atļauja saglabājas; ja māja 30 dienas nepiesakās, tā atkal samazinās līdz 18.",
     "publicUrlTitle": "Publiskā URL",
     "publicUrlExplanation": "Pilnībā publiskām mājām vari pieprasīt īsu URL formātā aregoland.eu/<nosaukums>. Mēs pārbaudām pieteikumus manuāli un pēc veiksmīgas pārbaudes atbloķējam slug. Tu uzņemies juridisko atbildību (impresums, § 5 DDG).",

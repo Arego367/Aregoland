@@ -13,9 +13,10 @@ import {
   type KeyboardEventHandler,
   type MutableRefObject,
 } from "react";
-import { AlertCircle, CalendarDays, Clock, Eye, EyeOff, Search, X, type LucideIcon } from "lucide-react";
+import { CalendarDays, Clock, Eye, EyeOff, Search, X, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { cn } from "./ui/utils";
+import InlineError from "./InlineError";
 import { DatePickerSheet, TimePickerSheet } from "./DateTimePickers";
 import {
   dateMask,
@@ -931,10 +932,12 @@ const TextField = forwardRef<TextFieldElement, TextFieldProps>(function TextFiel
       )}
 
       {error ? (
-        <p id={errorId} role="alert" className="flex items-start gap-1.5 mt-1.5 text-xs text-danger">
-          <AlertCircle size={14} aria-hidden="true" className="shrink-0 mt-0.5" />
-          <span className="min-w-0">{error}</span>
-        </p>
+        // Die Fehlerzeile wird NICHT hier gemalt, sondern vom Absage-Baustein
+        // (0.1.56) — dieselbe Zeile, die unter einem Knopf steht, wenn eine
+        // Handlung abgelehnt wird. Das Feld reicht nur den Satz hinein und
+        // hängt ihn über `aria-describedby` an sich; eine Änderung am Aussehen
+        // trifft damit beide Orte auf einmal.
+        <InlineError id={errorId}>{error}</InlineError>
       ) : hint ? (
         <p id={hintId} className="mt-1.5 text-xs text-fg-muted">
           {hint}
