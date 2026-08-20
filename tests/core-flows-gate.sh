@@ -817,6 +817,23 @@ SMOKE_TESTS=(
   tests/space-cloud-name-key.smoke.mjs
   tests/space-cloud-rejoin-key.smoke.mjs
   tests/space-cloud-upload-path.smoke.mjs
+  # HAUS-WOLKE INDEX (524a A5 / 1051a) — die Metadaten-Ablage der Haus-Wolke
+  # (Ordner, Dateien, Versionen, Marken, Loesch-Antraege). Sie ist
+  # HAUSUEBERGREIFEND nach `id` geschluesselt, und darum haengt hier ein Riegel,
+  # der nicht wie ein Sicherheits-Riegel aussieht: ein Record aus Haus A darf
+  # NIE einen gleichnamigen aus Haus B ueberschreiben. Faellt er, biegt ein
+  # Mitglied von Haus A Name und Speicher-Ort einer Datei aus Haus B um, ohne je
+  # in B gewesen zu sein — die Id allein genuegt. Dazu LWW (kein
+  # Stale-Overwrite), der Wiederbelebungs-Riegel (eine Loeschung ueberlebt einen
+  # gleich alten Schnappschuss) und der Diskriminator, der den Index-Payload von
+  # Ordner-Schluessel und Delegation trennt: verwechselt er sie, laeuft ein
+  # Schluessel durch den Index-Merge.
+  # Seit 1257n faehrt der Test das ECHTE Modul; vorher baute er einen eigenen
+  # Mini-Store mit eigener LWW-Rechnung und konnte gar nicht rot werden.
+  # Gegenproben vor dem Eintragen: Haus-Grenze beim Speichern raus -> rot;
+  # Haus-Grenze beim Loeschen raus -> rot; LWW-Riegel raus -> rot;
+  # Wiederbelebungs-Riegel raus -> rot; Diskriminator auf „irgendein kind"
+  # aufgeweicht -> rot.
   tests/space-cloud-index-sync.smoke.mjs
   # HAUS-WOLKE-INDEX — LOESCHEN (944). Eine Loeschung im Wolke-Index reiste als
   # blosse Loesch-Notiz: eine Zahl in einem Buendel, das jeder frei erfinden
