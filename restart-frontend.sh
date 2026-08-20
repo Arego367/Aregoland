@@ -27,6 +27,15 @@
 #                   — solange dort ein Checkout mit Bau-Werkzeugen steht.
 set -euo pipefail
 
+# 1239: Ausgang 90 = gebaut und ausgeliefert, ABER das OTA-Huellen-Bundle ist
+# unsigniert geblieben. Bewusst ein EIGENER Ausgang und nicht 1: es ist kein
+# Bau-Fehler, die Oberflaeche steht vollstaendig. Der Aufrufer soll deshalb
+# seine restliche Arbeit zu Ende machen duerfen und den Lauf trotzdem rot
+# beenden (siehe deploy.yml, Job deploy-manual). Vorher lief genau dieser Fall
+# still als Erfolg durch — eine Herabstufung, die niemand sieht (S6).
+readonly AUSGANG_OTA_UNSIGNIERT=90
+OTA_UNSIGNIERT=0
+
 MODE="full"
 ARGS=()
 for arg in "$@"; do
@@ -187,6 +196,7 @@ build_target() {
       echo "    ✓ Shell-Bundle signiert: $shell_name ($(stat -c%s "$shell_tar_path") Bytes)"
     else
       rm -f "$shell_tar_path"
+      OTA_UNSIGNIERT=1
       echo "    ⚠ Shell-Bundle NICHT signiert (kein Schlüssel/Fehler) — Hülle bleibt eingebettet"
     fi
 
@@ -295,6 +305,27 @@ run_target() {
   if [[ "$MODE" != "build" ]];   then publish_target "$suffix"; fi
 }
 
+# 1239: Der Guard beim Signieren laesst den Deploy bewusst nie scheitern — die
+# Oberflaeche soll auch ohne Signier-Schluessel rausgehen. Still durchlaufen darf
+# er trotzdem nicht: ohne `shellBundleUrl` holt die eingebaute Aktualisierung auf
+# den Geraeten nichts Neues mehr, und das sieht man an keinem Lauf. Darum ganz am
+# ENDE — nach dem Ausliefern, nie davor — mit eigenem Ausgang enden, damit der
+# Aufrufer daraus eine Meldung machen kann.
+ota_abschluss() {
+  [[ "$OTA_UNSIGNIERT" -eq 1 ]] || return 0
+  {
+    echo ""
+    echo "✗ OTA-Hüllen-Bundle ist UNSIGNIERT geblieben ($TARGET)."
+    echo "  Ausgeliefert wurde trotzdem alles — die Oberfläche steht, hier ist nichts kaputt."
+    echo "  Für die Geräte heißt es: die eingebaute Aktualisierung bleibt auf dem letzten"
+    echo "  unterschriebenen Stand stehen und holt nichts Neues mehr, bis wieder auf dem"
+    echo "  Bau-Server gebaut wird."
+    echo "  Ursache: secrets/tauri-signing.env fehlt auf dieser Maschine, oder das Signieren"
+    echo "  selbst ist gescheitert (cargo tauri signer)."
+  } >&2
+  exit "$AUSGANG_OTA_UNSIGNIERT"
+}
+
 case "$TARGET" in
   dev)  run_target dev no  ;;
   prod) run_target app yes ;;
@@ -305,6 +336,7 @@ esac
 # gehoeren dem App-Server, nicht der Bau-Maschine.
 if [[ "$MODE" == "build" ]]; then
   echo "✓ Frontend-Build abgeschlossen ($TARGET) — Buendel liegen bereit zum Uebertragen"
+  ota_abschluss
   exit 0
 fi
 
@@ -342,3 +374,4 @@ else
 fi
 
 echo "✓ Frontend-Deploy abgeschlossen ($TARGET)"
+ota_abschluss
