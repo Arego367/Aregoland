@@ -1389,6 +1389,26 @@ SMOKE_TESTS=(
   # mit ab. Der Fall, der nur an ihr haengt, ist jetzt drin: ein Nachweis, der
   # AELTER ist als die Vollmacht selbst (Vordatierung statt Rueckdatierung).
   tests/space-room-rights-signature.smoke.mjs
+  # RAUM-RECHTE: AUFLOESUNG + DURCHSETZUNG (524bx/1051b) — die Signatur-Seite
+  # steht darueber; hier geht es darum, WORAUF ein Recht ueberhaupt angewendet
+  # wird. Eine Datei erbt ihren Raum ueber die Ordner-Eltern-Kette, und daran
+  # haengen zwei Riegel, die still kippen koennen: der Zyklus-Schutz (ohne ihn
+  # dreht die Aufloesung ewig — im Gate als HAENGER sichtbar, nicht als rote
+  # Zeile) und die 1051b-Unterscheidung „gehoert zu keinem Raum" gegen „diesen
+  # Ordner kenne ich nicht". Faellt die zweite, kommt ein Eintrag in einem hier
+  # unbekannten Ordner OHNE Raum-Gate durch und haengt spaeter in einem Raum, in
+  # dem sein Urheber nie schreiben durfte. Dazu die Durchsetzung selbst: das
+  # Operations-Haekchen muss zur Operation passen (sehen != hochladen !=
+  # loeschen), und ein Recht aus einem ANDEREN Haus darf hier nicht zaehlen —
+  # der Topf ist hausuebergreifend nach `${roomId}:${deviceId}` geschluesselt.
+  # Seit 1257z faehrt der Test die ECHTEN Module; vorher baute er Diskriminator,
+  # Store, Resolver und Durchsetzung im Testfile nach.
+  # Gegenproben vor dem Eintragen: Zyklus-Schutz raus -> Haenger;
+  # 1051b-Riegel raus -> rot; Operations-Haekchen ignoriert -> rot; Raum-Gate
+  # uebersprungen -> rot; Diskriminator aufgeweicht -> rot; Haus-Filter beim
+  # Rechte-Lesen raus -> rot (lief zunaechst gruen durch — es gab nur ein Haus im
+  # Test; das zweite ist jetzt drin).
+  tests/space-room-rights-sync.smoke.mjs
   # 925: RECHTE-MATRIX-Signatur — die dritte und letzte unsignierte Stelle im
   # Haus-Sync. `customRoles` (die eigenen Rollen MIT ihren Haekchen) wurde beim
   # Empfang ROH ersetzt; das einzige Tor davor war die Versionsnummer, die der
