@@ -2107,6 +2107,16 @@ SMOKE_TESTS=(
   tests/nest-account-crypto.smoke.mjs
   tests/nest-byte-crypto.smoke.mjs
   tests/nest-byte-retrieval.smoke.mjs
+  # NEST-VERTEILUNG (577a) — welches Geraet die Daten eines Bereichs HAELT, an wen
+  # es sie schiebt und ob es sie danach lokal loescht. Drei Optionen pro Bereich
+  # (`all`/`only-this`/`not-this`); jedes Geraet rechnet dieselbe reine Funktion
+  # ueber dieselbe abgeglichene Wahl-Tabelle. Kippt die Wahrheits-Tabelle, loescht
+  # ein Geraet still Daten weg, die sonst niemand haelt — `anyHolder` ist genau die
+  # Schwelle dafuer. Seit 1257p faehrt der Test das ECHTE Modul; vorher bildete er
+  # es im Testfile nach und konnte gar nicht rot werden.
+  # Gegenproben vor dem Eintragen: `holdsLocally` auf nur `all` verkuerzt -> 1 rot;
+  # `emits` auf `true` festgenagelt -> 1 rot; `holderDeviceIds` zaehlt `only-this`
+  # mit -> 1 rot.
   tests/nest-distribution.smoke.mjs
   tests/nest-fs-storage.smoke.mjs
   tests/nest-recovery.smoke.mjs

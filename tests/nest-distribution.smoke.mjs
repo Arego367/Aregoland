@@ -1,12 +1,20 @@
 // Aufgabe 577a — Smoke-Test für die Nest-Verteilungs-Entscheidungen (Schicht 1).
 //
-// Der echte Modul-Code (`src/app/lib/nest/nest-distribution.ts`) ist rein, hängt
-// aber an TS + dem @/-Alias und ist in Node nicht ohne Build importierbar. Wie die
-// anderen Wolke-/Sync-Smokes bildet dieser Test die REINE Spezifikation
-// eigenständig nach und prüft die Wahrheits-Tabelle + die Halter-/Ziel-Berechnung
-// + die Gate-Zuordnung. Bricht die Spezifikation, bricht dieser Test.
+// Geprüft wird das ECHTE `src/app/lib/nest/nest-distribution.ts`: die
+// Wahrheits-Tabelle der drei Optionen, die Halter-/Ziel-Berechnung und die
+// Gate-Zuordnung Topf → Bereich.
 //
-// Lauf:  node tests/nest-distribution.smoke.mjs
+// 1257p: Bis hierher bildete dieser Test die Funktionen im Testfile NACH — er
+// prüfte damit nur seine eigene Kopie, und keine Änderung am Modul konnte ihn
+// rot machen. Ein Test, der beim Kaputtmachen des Geprüften grün bleibt, belegt
+// nichts (S7). Die Begründung („hängt an TS + dem @/-Alias, in Node nicht ohne
+// Build importierbar") trägt nicht: `npx tsx` löst beides auf.
+//
+// Gegenproben am ECHTEN Modul gefahren: `holdsLocally` auf nur `all` verkuerzt
+// -> 1 rot; `emits` auf `true` festgenagelt -> 1 rot; `holderDeviceIds` zaehlt
+// `only-this` mit -> 1 rot. (Mit dem alten Nachbau: alle drei gruen.)
+//
+// Lauf:  npx tsx tests/nest-distribution.smoke.mjs
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -20,26 +28,16 @@ const expect = (label, actual, expected) => {
   }
 };
 
-// ── Nachbau der reinen Funktionen (Spiegel von nest-distribution.ts) ──────────
-const DEFAULT = "all";
-const placementFor = (map, deviceId, area) =>
-  map[deviceId]?.placements?.[area] ?? DEFAULT;
-const holdsLocally = (p) => p === "all" || p === "only-this";
-const emits = (p) => p !== "only-this";
-const dropAfterPush = (p) => p === "not-this";
-const holderDeviceIds = (map, area, known) =>
-  known.filter((id) => placementFor(map, id, area) === "all");
-const pushTargets = (map, area, own, known) =>
-  holderDeviceIds(map, area, known).filter((id) => id !== own);
-const areaSafety = (map, area, known) => {
-  const h = holderDeviceIds(map, area, known);
-  return { holderCount: h.length, anyHolder: h.length > 0 };
-};
-const nestGateAreaForPot = (pot) => {
-  if (pot === "contact" || pot === "blocked" || pot === "chat_message") return "people";
-  if (pot.startsWith("cal_")) return "day";
-  return null;
-};
+const {
+  placementFor,
+  holdsLocally,
+  emits,
+  dropAfterPush,
+  holderDeviceIds,
+  pushTargets,
+  areaSafety,
+  nestGateAreaForPot,
+} = await import("../src/app/lib/nest/nest-distribution.ts");
 
 // ── 1) Wahrheits-Tabelle der drei Optionen ────────────────────────────────────
 expect("all: hält+sendet, kein drop", [holdsLocally("all"), emits("all"), dropAfterPush("all")], [true, true, false]);
