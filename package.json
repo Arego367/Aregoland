@@ -17,6 +17,7 @@
     "test:test-notification": "tsx tests/test-notification-kinds.smoke.mjs",
     "test:reminder-due": "node tests/reminder-due-logic.smoke.mjs",
     "test:reminder-local": "tsx tests/reminder-local.smoke.mjs",
+    "test:reminder-sync-storm": "tsx tests/reminder-sync-storm.smoke.mjs",
     "test:notification-target-parity": "tsx tests/notification-target-native-parity.smoke.mjs",
     "test:notification-open": "tsx tests/notification-open.smoke.mjs",
     "test:call-accept-window": "tsx tests/call-accept-window.smoke.mjs",

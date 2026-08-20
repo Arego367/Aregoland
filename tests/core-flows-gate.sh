@@ -210,6 +210,25 @@ SMOKE_TESTS=(
   #        TROTZDEM gespiegelt" rot; nativeLocal in needsServerSchedule ignoriert
   #        -> "Huelle weckt selbst -> NICHTS beim Server" rot.
   tests/reminder-local.smoke.mjs
+  # ERINNERUNGS-ABGLEICH OHNE STURM (5.7, Deckblatt 1243): Jeder Wechsel auf
+  #        `hidden` gleicht mit Absicht SOFORT ab (kein Debounce, der Tab kann
+  #        gleich weg sein). Ohne Untergrenze wurde daraus ein Sturm, sobald die
+  #        Sichtbarkeit flattert (Berechtigungs-Dialog, Teilen-Blatt, Bildschirm
+  #        an/aus): im Mitschnitt zu Support #108 dutzende POST /push/reminders
+  #        in 35 s, fast alle mit 429 — unser Server sperrte unsere eigene App
+  #        aus, und das trifft dann den EINEN Abgleich, der wirklich etwas Neues
+  #        zu sagen hat. Zwei Bremsen, beide still regressierbar: das Gedaechtnis
+  #        fuer den zuletzt gesendeten Satz und die Mindestpause des sofortigen
+  #        Weges. Die Gegen-Falle steckt im Gedaechtnis: Der ERSTE leere
+  #        Raeum-Satz („Push aus") muss durch, sonst weckt der Server weiter.
+  #        Rein rechnerisch, kein Browser (~1 s). Gegenprobe vor dem Eintragen
+  #        (jedes Mal rot, zurueckgedreht gruen): erster Satz nicht mehr
+  #        bedingungslos -> „ERSTE leere Raeum-Satz" + Verdrahtung rot;
+  #        Gedaechtnis nach Fehlschlag nicht geloescht -> „nach einer Abweisung
+  #        wird erneut versucht" rot; Nachlauf bei jedem Wechsel neu aufgezogen
+  #        -> „Nachlauf steht schon" rot; Unterdrueckung ganz weg (alter Zustand)
+  #        -> „derselbe Satz kurz danach" + „20 weitere Wechsel" rot.
+  tests/reminder-sync-storm.smoke.mjs
   # ERSATZ-BLOCK: DIE RECHNUNG DAHINTER (5.10.3, Deckblatt 1064) — an EINER
   #        Stelle wird entschieden, ob an einem Urlaubs-Tag ein Loch klafft oder
   #        ein anderer Block im Fenster steht (block-substitute.ts). An ihr

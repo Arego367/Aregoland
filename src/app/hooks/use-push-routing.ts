@@ -4,7 +4,7 @@ import { getSigningKey } from "@/app/auth/identity";
 import { syncWeatherWidgetOnce } from "@/app/lib/weather";
 import { setupDayWidgetSync } from "@/app/lib/day-widget";
 import { ensureWebPushSubscription, disableWebPushSubscription } from "@/app/lib/web-push";
-import { syncReminderSchedule } from "@/app/lib/reminder-sync";
+import { syncReminderSchedule, planImmediateSync } from "@/app/lib/reminder-sync";
 import { startLocalReminderRunner } from "@/app/lib/reminder-runner";
 import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib/quiet-hours";
 import { syncNotifSettingsToBackground, defaultPushEnabled } from "@/app/lib/notif-settings";
@@ -67,13 +67,41 @@ export function usePushRouting(opts: {
     };
     scheduleSync(); // initial beim Start
 
+    // 1243: Der sofortige Weg (App wird versteckt) bekommt eine Untergrenze.
+    // Flattert die Sichtbarkeit — Berechtigungs-Dialog, Teilen-Blatt, Bildschirm
+    // an/aus —, lief er bisher pro Wechsel; im Mitschnitt zu Support #108 wurden
+    // daraus dutzende Server-Anfragen in 35 Sekunden. Ein Wechsel innerhalb der
+    // Pause wird nicht verworfen, sondern EINMALIG ans Ende der Pause gehängt
+    // (Nachlauf). Die Entscheidung selbst steckt in `planImmediateSync`, damit
+    // sie prüfbar ist; hier hängt nur der Zeitgeber daran.
+    let lastImmediateSyncAt = 0;
+    let trailingTimer: ReturnType<typeof setTimeout> | null = null;
+    const syncNowOrTrailing = () => {
+      const wait = planImmediateSync({
+        now: Date.now(),
+        lastSyncAt: lastImmediateSyncAt,
+        trailingPending: trailingTimer !== null,
+      });
+      if (wait === null) return; // Nachlauf steht schon
+      if (wait === 0) {
+        lastImmediateSyncAt = Date.now();
+        doSync();
+        return;
+      }
+      trailingTimer = setTimeout(() => {
+        trailingTimer = null;
+        lastImmediateSyncAt = Date.now();
+        doSync();
+      }, wait);
+    };
+
     const onRemindersChanged = () => scheduleSync();
     const onFocus = () => scheduleSync();
     const onVisibility = () => {
       // Beim Schließen/Verstecken sofort (kein Debounce) — der Tab kann gleich
       // weg sein. Beim Sichtbarwerden debounced als Catch-all für Reminder-Typen
       // ohne eigenes Änderungs-Event (Slots/Aufgaben), die offline entstanden.
-      if (document.visibilityState === "hidden") doSync();
+      if (document.visibilityState === "hidden") syncNowOrTrailing();
       else scheduleSync();
     };
 
@@ -91,6 +119,7 @@ export function usePushRouting(opts: {
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       if (syncTimer) clearTimeout(syncTimer);
+      if (trailingTimer) clearTimeout(trailingTimer);
       window.removeEventListener("aregoland:notifications-changed", onNotifChanged);
       window.removeEventListener("aregoland:reminders-changed", onRemindersChanged);
       window.removeEventListener("focus", onFocus);

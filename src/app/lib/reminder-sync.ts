@@ -22,6 +22,15 @@
  * Server ersetzt damit den gespeicherten Satz dieses Geräts (idempotent). Der
  * Aufruf passiert beim App-Start und (debounced) bei jeder Reminder-Änderung
  * über das `aregoland:reminders-changed`-Event (usePushRouting).
+ *
+ * Was nichts Neues sagt, geht nicht raus (1243): Der Abgleich merkt sich den
+ * zuletzt bestätigt gesendeten Satz. Ist der nächste Zeichen für Zeichen
+ * derselbe, bleibt das Netz aus — der Server weiß es ja schon. Der ERSTE Satz
+ * geht dagegen immer, auch der leere: Bliebe ein Räum-Satz („Push aus") einmal
+ * im Gedächtnis hängen, weckte der Server weiter. Ein fehlgeschlagenes Senden
+ * wird nicht gemerkt (also beim nächsten Anlass wiederholt), und nach
+ * {@link RESEND_UNCHANGED_AFTER_MS} geht der Satz auch unverändert wieder raus:
+ * Das Gedächtnis ist eine Abkürzung, kein Beweis über den Server-Zustand.
  */
 
 import { signData, type SigningKey } from '@/app/auth/crypto';
@@ -47,6 +56,12 @@ const MAX_REMINDERS = 500;
 // Abgelaufene Einträge im lokalen Plan wegräumen, sobald sie älter als ein Tag
 // sind (der Wecker/Läufer hat sie dann längst abgearbeitet).
 const PRUNE_AFTER_MS = 24 * 60 * 60_000;
+// 1243: Mindestpause zwischen zwei SOFORTIGEN (nicht entprellten) Abgleichen —
+// die Untergrenze, die dem Weg beim Verstecken bisher fehlte.
+export const MIN_IMMEDIATE_SYNC_INTERVAL_MS = 5_000;
+// 1243: Nach dieser Zeit geht ein Satz auch unverändert wieder raus, damit ein
+// auseinandergelaufener Server-Stand von selbst wieder zusammenkommt.
+export const RESEND_UNCHANGED_AFTER_MS = 6 * 60 * 60_000;
 
 /** Master-Push-Schalter aus den Benachrichtigungs-Einstellungen (Default an). */
 function isMasterPushOn(): boolean {
@@ -162,6 +177,64 @@ export function needsServerSchedule(opts: {
   return opts.webPush;
 }
 
+/**
+ * Muss dieser Satz überhaupt raus? (1243)
+ *
+ * Rein, damit die Entscheidung prüfbar ist — an ihr hängt, ob ein Sturm von
+ * Sichtbarkeits-Wechseln zu einem Sturm von Server-Anfragen wird. Im Mitschnitt
+ * zu Support #108 standen dutzende `POST /push/reminders` in 35 Sekunden, fast
+ * alle mit 429 abgewiesen: unser eigener Server wehrte sich gegen unsere App.
+ *
+ * - noch nie etwas gesendet → ja. Deckt auch den leeren Räum-Satz ab: Er ist
+ *   der erste seiner Art und darf nie in einem Gedächtnis hängenbleiben, sonst
+ *   weckt der Server weiter, obwohl Push aus ist.
+ * - echte Änderung → ja, sofort. Genau dafür gibt es den nicht entprellten Weg.
+ * - derselbe Satz, Auffrisch-Frist noch nicht um → nein, kein Netz.
+ * - derselbe Satz, Frist um → ja. Wären die beiden Seiten je auseinander-
+ *   gelaufen, kommen sie so von selbst wieder zusammen.
+ */
+export function shouldPostReminders(opts: {
+  next: string;
+  lastSent: string | null;
+  lastSentAt: number;
+  now: number;
+}): boolean {
+  if (opts.lastSent === null) return true;
+  if (opts.lastSent !== opts.next) return true;
+  return opts.now - opts.lastSentAt >= RESEND_UNCHANGED_AFTER_MS;
+}
+
+/**
+ * Wann darf der SOFORTIGE (nicht entprellte) Abgleich laufen? (1243)
+ *
+ * Beim Verstecken wird mit Absicht ohne Entprellung abgeglichen — der Tab kann
+ * im nächsten Moment weg sein, ein entprellter Aufruf käme dann nie an. Ohne
+ * Untergrenze wird daraus aber ein Sturm, sobald die Sichtbarkeit flattert:
+ * Berechtigungs-Dialog für Kamera/Mikrofon, Teilen-Blatt, Bildschirm an/aus —
+ * oder ein Fehler wie in 1185, der sie fünfmal pro Sekunde umschlagen ließ.
+ *
+ * Darum: der erste Wechsel sofort, jeder weitere innerhalb der Mindestpause
+ * EINMALIG ans Ende der Pause gehängt statt verworfen. Es geht also nichts
+ * verloren — und die Begründung fürs sofortige Senden trifft beim Flattern
+ * gerade nicht zu: Wer einen zweiten Wechsel schickt, ist beweisbar noch da.
+ *
+ * @returns `0` → jetzt abgleichen. `> 0` → in so vielen ms nachholen. `null` →
+ *   nichts tun, der Nachlauf ist schon gebucht (kein Neu-Aufziehen: ein
+ *   dauernd zurückgesetzter Zeitgeber liefe beim Flattern nie ab).
+ */
+export function planImmediateSync(opts: {
+  now: number;
+  lastSyncAt: number;
+  trailingPending: boolean;
+}): number | null {
+  const since = opts.now - opts.lastSyncAt;
+  if (since >= MIN_IMMEDIATE_SYNC_INTERVAL_MS) return 0;
+  if (opts.trailingPending) return null;
+  // Uhr-Sprung rückwärts (`since` negativ) darf den Nachlauf nicht ins Weite
+  // schieben — länger als die Pause selbst wartet er nie.
+  return Math.min(MIN_IMMEDIATE_SYNC_INTERVAL_MS - since, MIN_IMMEDIATE_SYNC_INTERVAL_MS);
+}
+
 async function postReminders(
   deviceId: string,
   signingKey: SigningKey,
@@ -176,6 +249,55 @@ async function postReminders(
     body: JSON.stringify({ device_id: deviceId, reminders: remindersJson, signature, timestamp }),
   });
   return resp.ok;
+}
+
+// Gedächtnis für den zuletzt bestätigt gesendeten Satz (1243). Bewusst nur im
+// Arbeitsspeicher: Ein Neuladen gleicht wieder von Null ab — genau die
+// Selbstheilung, die man will, falls die beiden Seiten je auseinanderliefen.
+// An die Geräte-Kennung gebunden, damit ein Konto-Wechsel nichts erbt.
+let lastSentDeviceId: string | null = null;
+let lastSentSet: string | null = null;
+let lastSentAt = 0;
+
+/**
+ * Satz an den Server bringen — aber nur, wenn er dort nicht ohnehin schon so
+ * liegt. Schreibt die Diagnose-Zeile so, wie es wirklich lief: `unveraendert`
+ * heißt, dass NICHTS ans Netz ging.
+ */
+async function sendReminderSet(
+  deviceId: string,
+  signingKey: SigningKey,
+  reminders: { id: string; fireAt: number }[],
+  note: string,
+): Promise<boolean> {
+  const next = JSON.stringify(reminders);
+  const now = Date.now();
+  const lastSent = lastSentDeviceId === deviceId ? lastSentSet : null;
+  const line = `count=${reminders.length}${note ? ` ${note}` : ''}`;
+  if (!shouldPostReminders({ next, lastSent, lastSentAt, now })) {
+    logDiag('day', 'reminder times → server', `${line} unveraendert`);
+    return true;
+  }
+  logDiag('day', 'reminder times → server', line);
+  // Erst merken, dann senden: Zwei überlappende Abgleiche mit demselben Satz
+  // sollen nicht beide ans Netz. Bleibt das Senden aus (Fehler, 429, Absturz),
+  // wird das Gedächtnis sofort wieder gelöscht — ein Räum-Satz darf nie einmal
+  // verloren gehen, und ein abgewiesener Satz muss beim nächsten Anlass erneut
+  // versucht werden.
+  lastSentDeviceId = deviceId;
+  lastSentSet = next;
+  lastSentAt = now;
+  let sent = false;
+  try {
+    sent = await postReminders(deviceId, signingKey, reminders);
+    return sent;
+  } finally {
+    if (!sent) {
+      lastSentDeviceId = null;
+      lastSentSet = null;
+      lastSentAt = 0;
+    }
+  }
 }
 
 /**
@@ -193,8 +315,7 @@ export async function syncReminderSchedule(deviceId: string, signingKey: Signing
       // Push aus → beide Ziele räumen: der Server soll nicht mehr wecken, und
       // die Hülle braucht keinen Plan mehr vorzuhalten.
       await syncReminderTitlesToNative([]);
-      logDiag("day", "reminder times → server", "count=0 push=off");
-      return await postReminders(deviceId, signingKey, []);
+      return await sendReminderSet(deviceId, signingKey, [], 'push=off');
     }
     const now = Date.now();
     // Abgelaufenes wegräumen, bevor gelesen wird — in den eigenen Apps löscht
@@ -218,8 +339,7 @@ export async function syncReminderSchedule(deviceId: string, signingKey: Signing
       webPush: isWebPushSupported(),
     });
     if (!wantServer) {
-      logDiag("day", "reminder times → server", `count=0 lokal=${nativeLocal ? 'huelle' : 'geraet'}`);
-      return await postReminders(deviceId, signingKey, []);
+      return await sendReminderSet(deviceId, signingKey, [], `lokal=${nativeLocal ? 'huelle' : 'geraet'}`);
     }
 
     const seen = new Set<string>();
@@ -231,8 +351,7 @@ export async function syncReminderSchedule(deviceId: string, signingKey: Signing
       out.push({ id, fireAt: r.fireAt });
       if (out.length >= MAX_REMINDERS) break;
     }
-    logDiag("day", "reminder times → server", `count=${out.length}`);
-    return await postReminders(deviceId, signingKey, out);
+    return await sendReminderSet(deviceId, signingKey, out, '');
   } catch {
     return false;
   }
