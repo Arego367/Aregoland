@@ -4113,7 +4113,7 @@
     "noStorage": "Dieses Haus hat noch keinen eigenen Speicher. Solange keiner eingerichtet ist, kann es nichts zum Laden bereitstellen — wir legen nichts bei uns ab.",
     "errNoStorage": "Dieses Haus hat keinen eigenen Speicher. Richte erst einen ein.",
     "errNoBridge": "Gerade ist kein Verwalter-Gerät online. Die Datei lässt sich erst übertragen, wenn eines da ist.",
-    "errTooLarge": "{{size}} — so groß lässt sich eine Datei auf diesem Gerät nicht anzeigen. Ab {{limit}} kann der Browser einen Inhalt nicht mehr am Stück lesen; das ist seine feste Grenze, kein Platzproblem. In der Web-Fassung der App geht sie: dort wird der Inhalt in Stücken geholt.",
+    "errTooLarge": "{{size}} — auf diesem Weg lässt sich die Datei nicht anzeigen: sie müsste dafür am Stück im Speicher liegen, und auf diesem Gerät ist bei {{limit}} Schluss. Lade die App neu — danach holt sie den Inhalt in Stücken, und die Größe spielt keine Rolle mehr.",
     "errEvicted": "Dieser Inhalt lag auf diesem Gerät, und das System hat ihn weggeräumt. Er lässt sich neu holen, sobald ein Verwalter-Gerät des Hauses online ist.",
     "noteEvicted": "Dieser Inhalt war vom System weggeräumt worden und wurde gerade neu geholt.",
     "storeIssueLimit": "Wird angezeigt, bleibt aber nicht auf dem Gerät: dein Speicher-Limit ist {{capacity}}. Du kannst es in den App-Einstellungen erhöhen.",
@@ -4165,7 +4165,7 @@
     "errAppLocked": "Die App ist gerade gesperrt. Entsperre sie, dann geht es weiter.",
     "errNoEntitlement": "Für diesen Inhalt hast du keine gültige Freigabe (mehr).",
     "errUnreachable": "Gerade ist niemand aus dem Haus online. Der Inhalt lässt sich erst holen, wenn jemand da ist.",
-    "errTooLarge": "{{size}} — so groß lässt sich eine Datei auf diesem Gerät nicht anzeigen. Ab {{limit}} kann der Browser einen Inhalt nicht mehr am Stück lesen; das ist seine feste Grenze, kein Platzproblem. In der Web-Fassung der App geht sie.",
+    "errTooLarge": "{{size}} — auf diesem Weg lässt sich die Datei nicht anzeigen: sie müsste dafür am Stück im Speicher liegen, und auf diesem Gerät ist bei {{limit}} Schluss. Lade die App neu — danach holt sie den Inhalt in Stücken, und die Größe spielt keine Rolle mehr.",
     "errEvicted": "Dieser Inhalt lag auf diesem Gerät, und das System hat ihn weggeräumt. Er lässt sich neu holen, sobald ein Verwalter-Gerät des Hauses online ist.",
     "errHashMismatch": "Der geladene Inhalt ist nicht der, der hier steht. Er wurde verworfen.",
     "errGeneric": "Das hat nicht geklappt. Versuch es noch einmal."

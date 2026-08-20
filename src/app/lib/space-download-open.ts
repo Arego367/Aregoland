@@ -55,7 +55,7 @@ import {
   type SpaceIndexDownloadRecord,
 } from '@/app/lib/space-downloads';
 import {
-  getVaultCipher, getVaultChunk, listVaultChunkIndexes,
+  getVaultCipher, getVaultEntryInfo, getVaultChunk, listVaultChunkIndexes,
   putVaultEntry, beginVaultChunks, putVaultChunk, finishVaultChunks,
   dropVaultChunk, dropVaultEntry, markVaultEntryPending,
   wasKeptOnDevice, VaultFullError,
@@ -161,10 +161,57 @@ export class ContentTooLargeError extends Error {
  * Die gemessene Grenze eines Blobs: ab hier lässt er sich nicht mehr lesen —
  * auch ein 8-MB-Ausschnitt daraus nicht (`NotReadableError`). Keine Zahl von
  * uns, sondern eine feste Grenze des Browsers; ein größeres Gerät hebt sie
- * nicht auf. Sie trifft nur den Weg OHNE Bereichs-Server (eingebettete Hülle);
- * mit ihm gibt es überhaupt keinen Blob mehr.
+ * nicht auf. Sie ist aber nur die ZWEITE Wand.
  */
 export const BLOB_VIEW_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+
+/**
+ * Die ERSTE Wand, und die eigentliche: der Blob-Weg braucht die Datei am Stück
+ * im Speicher. Gemessen (Gegenprobe 1215d, in einer 2-GB-Schranke): 1536 MB →
+ * Spitze 1848 MB, geht; 1664 MB → 1978 MB, geht; **1792 MB → die Anzeige-Einheit
+ * ist weg, ohne Fehler**. Die Spitze liegt also rund 300 MB über der Dateigröße,
+ * und wo die Schranke steht, hängt am GERÄT — nicht an einer Zahl von uns.
+ * Genau daran ist die feste 2-GiB-Warnung vorbeigelaufen: zwischen ~1,7 GB und
+ * 2 GiB starb die App weiter still.
+ */
+const BLOB_PEAK_OVERHEAD_BYTES = 300 * 1024 * 1024;
+
+/**
+ * Wie viel vom Geräte-Speicher der Anzeige-Einheit überhaupt zusteht. Der
+ * Browser sagt es uns nicht; die Hälfte ist die vorsichtige Annahme, die zur
+ * Messung passt (ein Gerät mit 4 GB gibt der Anzeige rund 2 GB — dort ging
+ * 1664 MB und starb 1792 MB, und diese Rechnung sagt 1748 MB).
+ */
+const RENDERER_MEMORY_SHARE = 0.5;
+
+/**
+ * Sagt das Gerät gar nicht, wie viel Speicher es hat (Firefox, Safari), gilt
+ * diese vorsichtige Grenze. Lieber eine ehrliche Absage mit Ausweg als ein
+ * stiller Tod — genau das ist der Sinn der ganzen Sache (**P14**).
+ */
+const BLOB_VIEW_UNKNOWN_MAX_BYTES = 1024 * 1024 * 1024;
+
+/**
+ * Was DIESES Gerät auf dem Blob-Weg noch anzeigen kann. Fragt den Speicher des
+ * Geräts (`navigator.deviceMemory`, gerundete GB — genau die Browser, die den
+ * Weg überhaupt noch nehmen, melden ihn) und rechnet den gemessenen Aufschlag
+ * heraus. Die feste Browser-Wand bleibt die Obergrenze.
+ *
+ * Exportiert, damit die Oberfläche dieselbe Zahl nennen kann, gegen die geprüft
+ * wurde — eine Meldung mit einer anderen Zahl wäre schlimmer als keine.
+ */
+export function blobViewLimitBytes(): number {
+  const nav = typeof navigator === 'undefined'
+    ? undefined
+    : (navigator as Navigator & { deviceMemory?: number });
+  const gib = typeof nav?.deviceMemory === 'number' && nav.deviceMemory > 0
+    ? nav.deviceMemory
+    : null;
+  const fromDevice = gib === null
+    ? BLOB_VIEW_UNKNOWN_MAX_BYTES
+    : Math.floor(gib * 1024 * 1024 * 1024 * RENDERER_MEMORY_SHARE) - BLOB_PEAK_OVERHEAD_BYTES;
+  return Math.max(0, Math.min(BLOB_VIEW_MAX_BYTES, fromDevice));
+}
 
 /** Warum ein Inhalt nicht auf dem Gerät bleiben konnte (1215c). */
 export interface StoreIssue {
@@ -259,15 +306,6 @@ export async function openBoundDownload(
 
   const plan = downloadChunkPlan(entry);
 
-  // WAS DIESES GERÄT NICHT TRÄGT, WIRD VORHER GESAGT (1215c, **P14**). Ohne
-  // Bereichs-Server muss der Inhalt als EIN Blob zusammengesetzt werden, und
-  // ab knapp 2 GB ist ein Blob nicht mehr lesbar. Früher lief die App genau
-  // hier in die Wand und starb ohne Fehler — kein `catch` griff, niemand konnte
-  // etwas erklären. Jetzt steht es davor, mit Grund und mit dem, was hilft.
-  if (!streamingAvailable() && entry.sizeBytes >= BLOB_VIEW_MAX_BYTES) {
-    throw new ContentTooLargeError(entry.sizeBytes, BLOB_VIEW_MAX_BYTES);
-  }
-
   // DER STROM-WEG (1215b): Ein gestückelter Eintrag geht als Bereichs-Adresse
   // heraus, sobald es hier einen Service Worker gibt. Dann wird VORHER nichts
   // geholt — der Abspieler fragt die Bytes an, die er gerade braucht, und ein
@@ -275,6 +313,17 @@ export async function openBoundDownload(
   if (plan && streamingAvailable()) {
     const streamed = await openChunkedStream(entry, entryKey, plan);
     if (streamed) return streamed;
+  }
+
+  // AB HIER IST ES DER BLOB-WEG — und was DIESES Gerät darauf nicht trägt, wird
+  // VORHER gesagt (1215c/1215n, **P14**). Die Prüfung steht bewusst hier und
+  // nicht oben: ob es einen Strom gibt, weiß man erst, wenn er versucht wurde;
+  // eine Prüfung davor ließe genau den Fall durch, in dem der Strom scheitert.
+  // Früher lief die App hier in die Wand und starb ohne Fehler — kein `catch`
+  // griff, niemand konnte etwas erklären.
+  const blobLimit = blobViewLimitBytes();
+  if (entry.sizeBytes > blobLimit) {
+    throw new ContentTooLargeError(entry.sizeBytes, blobLimit);
   }
 
   const { blob, fromDevice, wasEvicted } = plan
@@ -392,6 +441,14 @@ async function makeChunkReader(
     return false;
   });
 
+  // Gilt die Kopf-Zeile schon? Dann ist der Hash über das Ganze längst gerechnet
+  // (`finishVaultChunks` setzt sie erst danach) — und ein zweiter Durchlauf sagt
+  // nichts Neues. Gemessen kostete er 12,5 s je GB, bei JEDEM Öffnen (1215n).
+  const alreadyVerified = !!(await getVaultEntryInfo(entry.spaceId, entry.id, {
+    keyId: entry.entryKeyId,
+    contentHash: entry.contentHash,
+  }).catch(() => null));
+
   const have = await listVaultChunkIndexes(entry.spaceId, entry.id).catch(() => new Set<number>());
   const hadEverything = have.size >= plan.chunkCount;
   // Nichts mehr da, aber es lag schon einmal hier → das System hat geräumt.
@@ -405,6 +462,9 @@ async function makeChunkReader(
 
   const maybeVerifyWhole = (): void => {
     if (!opts.autoVerify || verifying) return;
+    // Schon geprüft heißt schon geprüft. Die Prüfsumme je Stück läuft beim Lesen
+    // ohnehin mit; über das Ganze ist beim zweiten Mal nichts mehr zu sagen.
+    if (alreadyVerified) return;
     if (have.size < plan.chunkCount) return;
     verifying = true;
     // Erst wenn ALLE Stücke hier liegen, lässt sich der Hash über das Ganze

@@ -83,6 +83,8 @@ URL.revokeObjectURL = (url) => { liveObjectUrls.delete(url); };
 // `ownerSpace`. Der Zeiger liefert ganze Datensätze — läse die Liste je die
 // Blobs mit, fiele es hier auf (sie zieht sie bewusst nicht heran).
 const rows = new Map();
+/** Wie oft eine STÜCK-Zeile gelesen wurde — zeigt doppelte Durchläufe (1215n). */
+let stueckLesungen = 0;
 function makeIndexedDB() {
   const cursorReq = (hits) => {
     const req = {};
@@ -104,7 +106,12 @@ function makeIndexedDB() {
   };
   const objectStore = {
     put: (v) => { rows.set(v.key, v); return {}; },
-    get: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.get(k); r.onsuccess?.(); }); return r; },
+    get: (k) => {
+      if (typeof k === "string" && k.includes("#")) stueckLesungen++;
+      const r = {};
+      queueMicrotask(() => { r.result = rows.get(k); r.onsuccess?.(); });
+      return r;
+    },
     // Löschen per Schlüssel ODER per Bereich — die Ablage nimmt einen Eintrag
     // samt seiner Stück-Zeilen in EINEM Griff weg (1215a). Zeichenketten
     // vergleicht IndexedDB Code-Einheit für Code-Einheit, genau wie JS.
@@ -186,7 +193,7 @@ const { buildChunkFrame } = await import("../src/app/lib/space-download-chunks.t
 const {
   openBoundDownload, releaseAllOpenBoundContent, viewerShapeFor,
   AppLockedError, NoEntitlementError, BoundContentUnreachableError,
-  ContentTooLargeError, BLOB_VIEW_MAX_BYTES, DOWNLOAD_STORE_ISSUE_EVENT,
+  ContentTooLargeError, BLOB_VIEW_MAX_BYTES, blobViewLimitBytes, DOWNLOAD_STORE_ISSUE_EVENT,
 } = await import("../src/app/lib/space-download-open.ts");
 
 let failed = 0;
@@ -706,23 +713,54 @@ await reset(reader);
   const STUECK = 1000;
   const ENTRY_R = "dl-bound-riesig";
 
+  // (a0) Die Grenze fragt das GERÄT, nicht eine feste Zahl (1215n). Gemessen
+  //      starb der Blob-Weg schon ab ~1,7 GB in einer 2-GB-Schranke — die alte
+  //      feste 2-GiB-Warnung lief daran vorbei, und dazwischen starb die App
+  //      weiter still.
+  {
+    const setzeSpeicher = (gb) => {
+      Object.defineProperty(globalThis.navigator, "deviceMemory", {
+        value: gb, configurable: true,
+      });
+    };
+    setzeSpeicher(undefined);
+    ok(blobViewLimitBytes() === 1024 * 1024 * 1024,
+      "sagt das Gerät nichts über seinen Speicher, gilt eine vorsichtige Grenze statt einer erfundenen");
+    setzeSpeicher(4);
+    const vier = blobViewLimitBytes();
+    ok(vier > 1_800_000_000 && vier < 1_900_000_000,
+      `ein 4-GB-Gerät bekommt rund 1,75 GB — genau dort lag die Messung (war: ${Math.round(vier / 1024 / 1024)} MB)`);
+    setzeSpeicher(2);
+    ok(blobViewLimitBytes() < vier,
+      "ein kleineres Gerät bekommt eine kleinere Grenze — die Zahl hängt am Gerät");
+    setzeSpeicher(32);
+    ok(blobViewLimitBytes() === BLOB_VIEW_MAX_BYTES,
+      "und über der festen Browser-Wand geht es auch auf einem großen Gerät nicht weiter");
+    setzeSpeicher(4);
+  }
+
   // (a) Zu groß für den Blob-Weg → das steht VORHER da, statt dass es die
   //     Anzeige-Einheit zerlegt. Und es wird dafür nichts geholt.
   await reset(reader, { withEntitlement: true });
   zusatzBerechtigungen.push(await mintEntitlementFor(reader, ENTRY_R));
   await reset(reader, { withEntitlement: true });
   {
+    // 1,9 GB: unter der festen Browser-Wand (2 GiB), aber über dem, was ein
+    // 4-GB-Gerät trägt (rund 1,83 GB). Genau die Lücke, in der die App still starb.
+    const GRENZE = blobViewLimitBytes();
     const riesig = boundEntry({
-      id: ENTRY_R, sizeBytes: BLOB_VIEW_MAX_BYTES + 1, chunkBytes: STUECK,
+      id: ENTRY_R, sizeBytes: 1_900_000_000, chunkBytes: STUECK,
       contentHash: "a".repeat(64), storageKey: `space-downloads/${SPACE}/${ENTRY_R}`,
     });
+    ok(riesig.sizeBytes < BLOB_VIEW_MAX_BYTES && riesig.sizeBytes > GRENZE,
+      "der Fall liegt UNTER der festen Browser-Wand und trotzdem über dem, was das Gerät trägt");
     internalSaveSpaceRecord("download", riesig);
     let err = null;
     try { await openBoundDownload(riesig); } catch (e) { err = e; }
     ok(err instanceof ContentTooLargeError,
       "was das Gerät nicht am Stück anzeigen kann, sagt es VOR dem Versuch (**P14**)");
-    ok(err?.limitBytes === BLOB_VIEW_MAX_BYTES && err?.sizeBytes === BLOB_VIEW_MAX_BYTES + 1,
-      "und nennt beide Zahlen — die Größe und die Grenze");
+    ok(err?.limitBytes === GRENZE && err?.sizeBytes === riesig.sizeBytes,
+      "und nennt beide Zahlen — die Größe und die Grenze DIESES Geräts");
     ok(rows.size === 0, "es wird dafür nichts geholt und nichts abgelegt");
   }
 
@@ -780,6 +818,61 @@ await reset(reader);
     try { await openBoundDownload(eintrag); } catch (e) { err = e; }
     ok(err instanceof BoundContentUnreachableError && err.wasEvicted === true,
       "war der Inhalt hier und ist weg, heißt es „geräumt“ — nicht bloß „nicht erreichbar“");
+  }
+
+  // (c2) Ein fertig abgelegter Eintrag wird beim Öffnen NICHT noch einmal ganz
+  //      durchgerechnet (1215n). Der Hash über das Ganze steht schon fest —
+  //      `finishVaultChunks` setzt die Kopf-Zeile erst danach. Gemessen kostete
+  //      der zweite Durchlauf 12,5 s je GB, bei JEDEM Öffnen.
+  {
+    await reset(reader, { withEntitlement: true });
+    const GROSS4 = new Uint8Array(4 * STUECK);
+    const HASH4 = await sha256Hex(GROSS4);
+    const ANZ4 = 4;
+    const eintrag = boundEntry({
+      id: ENTRY_R, sizeBytes: GROSS4.length, contentHash: HASH4, chunkBytes: STUECK,
+      storageKey: `space-downloads/${SPACE}/${ENTRY_R}`,
+    });
+    internalSaveSpaceRecord("download", eintrag);
+    await beginVaultChunks({
+      spaceId: SPACE, entryId: ENTRY_R, chunkBytes: STUECK, chunkCount: ANZ4,
+      cipherBytes: GROSS4.length, keyId: entryKey.keyId, contentHash: HASH4,
+      fileName: "r.bin", mimeType: "application/octet-stream", sizeBytes: GROSS4.length,
+    });
+    for (let i = 0; i < ANZ4; i++) {
+      await putVaultChunk(SPACE, ENTRY_R, i, await buildChunkFrame({
+        index: i, count: ANZ4,
+        plain: GROSS4.subarray(i * STUECK, (i + 1) * STUECK), entryKey,
+      }));
+    }
+    await finishVaultChunks(SPACE, ENTRY_R);
+
+    stueckLesungen = 0;
+    const geoeffnet = await openBoundDownload(eintrag);
+    // Dem Hintergrund-Durchlauf Zeit geben, falls es ihn (fälschlich) gibt.
+    await new Promise((r) => setTimeout(r, 60));
+    ok(stueckLesungen === ANZ4,
+      `auf dem Blob-Weg wird ein fertiger Eintrag genau EINMAL gelesen (waren: ${stueckLesungen})`);
+    geoeffnet.release();
+
+    // Und auf dem STROM-Weg, wo der doppelte Durchlauf gemessen wurde: dort
+    // wird beim Öffnen noch gar nichts gebraucht — der Abspieler fragt später.
+    // Ein Prüf-Durchlauf über die ganze Datei hätte hier nichts zu suchen.
+    const echterSw = globalThis.navigator.serviceWorker;
+    Object.defineProperty(globalThis.navigator, "serviceWorker", {
+      value: { controller: {}, addEventListener: () => {}, removeEventListener: () => {} },
+      configurable: true,
+    });
+    stueckLesungen = 0;
+    const gestroemt = await openBoundDownload(eintrag);
+    await new Promise((r) => setTimeout(r, 60));
+    ok(gestroemt.streamed === true, "mit Leitung kommt der Inhalt als Strom, nicht als Blob");
+    ok(stueckLesungen === 0,
+      `beim Öffnen wird dafür kein einziges Stück gelesen (waren: ${stueckLesungen})`);
+    gestroemt.release();
+    Object.defineProperty(globalThis.navigator, "serviceWorker", {
+      value: echterSw, configurable: true,
+    });
   }
 
   // (d) Selbst hergegeben ist NICHT geräumt — sonst stünde beim nächsten Mal

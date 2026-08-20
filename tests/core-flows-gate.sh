@@ -955,6 +955,14 @@ SMOKE_TESTS=(
   #       Dazu die Dauerhaft-Zusage: erbeten wird sie dort, wo sie zaehlt; wo
   #       sie fehlt, sagt die Oberflaeche das, statt „Auf diesem Geraet" ueber
   #       ihre Deckung hinaus zu behaupten (S7, S15).
+  #   (8) DIE GRENZE FRAGT DAS GERAET (1215n): Eine feste Zahl geht daran
+  #       vorbei — gemessen starb der Blob-Weg schon ab ~1,7 GB in einer
+  #       2-GB-Schranke, waehrend die Warnung erst bei 2 GiB griff. Dazwischen
+  #       starb die App weiter STILL, also genau der Zustand, gegen den 1215
+  #       gebaut ist. Und: ein fertig abgelegter Eintrag darf beim Oeffnen NICHT
+  #       noch einmal ganz durchgerechnet werden (gemessen 12,5 s je GB, bei
+  #       jedem Oeffnen) — die Kopf-Zeile gilt erst, wenn der Hash stimmt, also
+  #       ist beim zweiten Mal nichts mehr zu sagen.
   # Gegenprobe (gemessen): Sperr-Tor beim Oeffnen raus -> 1 rot; Fallenlassen
   # beim Zugehen raus -> 1 rot; Nachpruefung nach dem Ausgeben raus -> 2 rot;
   # Berechtigungs-Pruefung raus -> 1 rot; Besitzer-Bindung raus -> 1 rot;
@@ -967,7 +975,9 @@ SMOKE_TESTS=(
   # -> 2 rot; Grenze wird nicht vorher gesagt -> 3 rot; Speicher-Not wieder
   # verschluckt -> 2 rot; Merker beim Fertigwerden nicht gesetzt -> 2 rot;
   # Merker bleibt nach dem Hergeben stehen -> 1 rot; Merker erst NACH dem
-  # Neuanfang gelesen -> 1 rot; Zusage nie erneut erbeten -> 4 rot.
+  # Neuanfang gelesen -> 1 rot; Zusage nie erneut erbeten -> 4 rot; Grenze
+  # wieder als feste Zahl -> 3 rot; Geraete-Speicher ignoriert -> 3 rot;
+  # fertiger Eintrag wird doch neu durchgerechnet -> 1 rot.
   # Ohne Browser, deterministisch.
   tests/space-download-vault.smoke.mjs
   # REGAL ALS STROM — Bereichs-Anfragen auf einen gestueckelten Eintrag
