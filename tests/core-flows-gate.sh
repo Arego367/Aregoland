@@ -801,6 +801,19 @@ SMOKE_TESTS=(
   # 1 rot. (Die ersten beiden blieben mit dem alten Nachbau gruen.)
   tests/space-cloud-delegation.smoke.mjs
   tests/space-cloud-delegation-sync.smoke.mjs
+  # HAUS-WOLKE NAMEN KLEINER RAEUME (418m, S1) — Raeume unter der MLS-Schwelle
+  # hatten keinen Gruppen-Schluessel; Datei- und Ordner-NAMEN liefen darum
+  # Klartext, der Server las sie mit. Seit 418m tragen sie das Format
+  # `enc:fn1:<keyId>:…`. Zwei Dinge muessen halten: der Diskriminator (ein fn1-Name
+  # darf nie mit dem MLS-Namen `enc:sn1:` verwechselt werden, sonst laeuft der
+  # Name durch den falschen Schluessel-Pfad), und der frische IV — zweimal
+  # derselbe Name muss verschieden aussehen, sonst erkennt der Server gleiche
+  # Namen an gleichen Bytes wieder, ohne sie zu entschluesseln.
+  # Seit 1257l faehrt der Test das ECHTE Modul; vorher baute er das Format im
+  # Testfile nach und konnte gar nicht rot werden.
+  # Gegenproben vor dem Eintragen: Namens-IV fest statt zufaellig -> 1 rot; leere
+  # keyId im Praefix zugelassen -> 1 rot; fn1-Diskriminator auf `enc:`
+  # aufgeweicht (sn1 gilt dann als fn1) -> rot.
   tests/space-cloud-name-key.smoke.mjs
   tests/space-cloud-rejoin-key.smoke.mjs
   tests/space-cloud-upload-path.smoke.mjs
