@@ -2383,6 +2383,30 @@ SMOKE_TESTS=(
   # Ablauf-Riegel raus -> rot; Nur-der-Gruender-Riegel raus -> rot; Prune
   # ignoriert die Haus-/Ordner-Grenze -> rot.
   tests/space-cloud-folder-secret-sync.smoke.mjs
+  # HAUS-WOLKE DIREKT-ADAPTER (524bv) — wer die Bytes selbst bewegen darf. Ein
+  # Adapter entsteht NUR fuer einen direkt-faehigen Anbieter, dessen Slot an
+  # diesem Geraet wirklich liegt UND dessen Zugang hier vollstaendig ist. Der
+  # gefaehrlichste Fehler ist nicht ein fehlender Adapter (dann faellt der
+  # Transfer auf Server/Relay zurueck), sondern ein Adapter aus FREMDER Config:
+  # „eigener PC" braucht gar keine Config, also nimmt sein Adapter alles, was man
+  # ihm gibt — die Bytes laegen dann woanders, als die Datei-Zeile behauptet, und
+  # nichts meldet sich. Der Test faehrt darum genau diesen Fall (S3-Slot, gefragt
+  # wird nach „eigener PC").
+  # Seit 1257ad faehrt er das ECHTE Modul; vorher baute er die drei Funktionen im
+  # Testfile nach und lief in KEINEM Workflow.
+  # Gegenproben vor dem Eintragen: Haus faellt aus dem Praefix -> rot; Haus
+  # faellt aus der slotId -> rot; `extractNonSecretConfig` behaelt das Geheimnis
+  # -> rot; BEIDE Anbieter-Filter (aussen in `buildSpaceDirectAdapterByProvider`
+  # + innen in `buildSpaceDirectAdapter`) zugleich raus -> rot.
+  # WISSENSWERT: die beiden Anbieter-Filter sind ein DOPPELTER Riegel — jeder
+  # einzeln entfernt bleibt gruen, weil der andere greift. Das ist Absicht (S12),
+  # aber es heisst: eine rote Zeile hier bedeutet, dass BEIDE weg sind. Ebenso
+  # nicht festnagelbar: der Zweig „Anbieter nicht direkt-faehig" (onedrive) —
+  # `resolveStorageAdapter` gibt fuer ihn ohnehin null zurueck, die Gegenprobe
+  # bleibt also gruen. Und `webdav` taugt in Node NICHT als Gegen-Anbieter: es
+  # scheitert schon an `isNativeHttpAvailable()`, die Zeile praefte dann nichts
+  # (genau der Fehler, den 1257ad in der ersten Fassung hatte).
+  tests/space-cloud-direct-transfer.smoke.mjs
   tests/nest-fs-storage.smoke.mjs
   tests/nest-recovery.smoke.mjs
   tests/nest-settings.smoke.mjs
