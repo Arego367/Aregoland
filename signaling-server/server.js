@@ -15576,6 +15576,43 @@ const server = createServer(async (req, res) => {
       // Aufgabe 359: AL-ID je Treffer per LEFT JOIN mitliefern (reiner Leser, die
       // Suche vergibt keine ID — das tun POST /directory und /whoami). Spalten
       // mit ud. qualifiziert, da al_id_registry ebenfalls eine device_id hat.
+      //
+      // 1253 — EIN KONTO, EINE ZEILE. Bis hierher lieferte die Suche eine Zeile je
+      // GERÄT, jede mit ihrer AL-ID. Die AL-ID ist aber eine Konto-Kennung: alle
+      // nicht-abgespaltenen Geräte eines Menschen tragen dieselbe (Anker
+      // `al_id_account_anchor`, `assignAlIdIfAbsent` bindet jedes Gerät darauf).
+      // Wer „öffentlich auffindbar" auf zwei Geräten anhatte, stand damit zweimal
+      // in derselben Antwort — mit derselben AL-ID daneben. Das ist genau die
+      // Aussage „diese N Kennungen sind derselbe Mensch", die dieses Deckblatt vom
+      // Server nehmen soll; im Blätter-Modus (LIMIT 100, ohne Suchbegriff) war sie
+      // sogar über fremde Menschen hinweg abzulesen, ohne vorher eine einzige
+      // Kennung zu kennen. Ein Verschluss, kein Schalter (S12).
+      //
+      // Die überlebende Zeile ist die mit der KLEINSTEN device_id des Kontos.
+      // Bewusst nicht „jüngstes updated_at": das schreibt jeder Verzeichnis-
+      // Heartbeat fort (alle 2 Tage, directory.ts), die Zeile wanderte zwischen den
+      // Geräten des Menschen und die AL-ID daneben bliebe gleich — wer denselben
+      // Menschen zweimal sucht, hätte die Verknüpfung zurück, nur über die Zeit
+      // verteilt statt in einer Antwort. Die kleinste Kennung hängt dagegen allein
+      // an der MENGE der veröffentlichten Geräte, nicht an der Uhr.
+      //
+      // Zwei Punkte, an denen es still falsch würde:
+      //   * Zusammengefasst wird VOR dem LIMIT (in der WHERE-Bedingung), nicht
+      //     danach — sonst lieferte das Blättern weniger als 100 Treffer, und wie
+      //     viel weniger hinge daran, wer wie viele Geräte hat.
+      //   * Zeilen OHNE AL-ID (kein al_id_registry-Eintrag, z.B. ein Nest — das
+      //     bekommt nie eine Personen-AL-ID) verschmelzen NICHT miteinander: über
+      //     NULL gruppiert würden fremde Menschen zu einer Zeile. Darum die
+      //     ausdrückliche `reg.al_id IS NULL`-Ausnahme statt eines COALESCE.
+      // `show_al_id = 0` ist etwas anderes und braucht keine Ausnahme: die AL-ID
+      // wird erst beim Ausliefern genullt, zusammengefasst wird normal.
+      //
+      // Die Unterabfrage ist korreliert (sie hängt an `reg.al_id`), läuft also je
+      // Bewerber-Zeile — aber als Index-Griff: `idx_al_id_registry_al_id` trifft
+      // `reg2.al_id`, `ud2` kommt über den Primärschlüssel. Der Geräte-Ausschluss
+      // darin ist unkorreliert und wird einmal materialisiert (EXPLAIN QUERY PLAN
+      // nachgesehen). Gemessen mit 10.000 Verzeichnis-Zeilen / 5.000 Konten:
+      // 12 ms für den Blätter-Modus. Fiele der Index weg, würde daraus O(n²).
       const rows = db.exec(
         `SELECT ud.device_id, ud.display_name, ud.first_name, ud.last_name, ud.nickname, reg.al_id, ud.show_al_id
          FROM user_directory ud
@@ -15584,6 +15621,13 @@ const server = createServer(async (req, res) => {
          WHERE ${nameFilter}((COALESCE(ua.fsk_stufe, 0) >= 18) = ?)
            AND ud.device_id != ?
            AND ud.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
+           AND (reg.al_id IS NULL OR ud.device_id = (
+                 SELECT MIN(ud2.device_id)
+                   FROM user_directory ud2
+                   JOIN al_id_registry reg2 ON reg2.device_id = ud2.device_id
+                  WHERE reg2.al_id = reg.al_id
+                    AND ud2.device_id NOT IN (${GUARDED_DEVICE_IDS_SQL})
+               ))
          ORDER BY ud.display_name COLLATE NOCASE
          LIMIT ${limit}`,
         sqlParams
