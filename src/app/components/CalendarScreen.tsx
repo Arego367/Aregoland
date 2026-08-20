@@ -557,6 +557,34 @@ function assignLanes(timed: TimedEvent[]): { ev: TimedEvent; lane: number; lanes
   return out;
 }
 
+/**
+ * Zeiger-Y → die 30-Min-Zelle, IN der der Zeiger steht (Tage-Raster, 1251).
+ *
+ * Bewusst abgerundet statt gerundet wie `snapPointerToWindow`: Ein Zug legt
+ * eine Pille an die nächste Rasterlinie — dort ist die nächstgelegene Linie
+ * gemeint. Ein Tipp meint dagegen die Zeile, in der er gelandet ist. Gerundet
+ * läge ein Tipp knapp über der 15-Uhr-Linie schon bei 15:00, obwohl er sichtbar
+ * im 14-Uhr-Band steht. Abgerundet trifft er dieselbe Zelle, die früher der
+ * Knopf an dieser Stelle war — der Ausgang bleibt also Zeichen für Zeichen der
+ * von vorher.
+ */
+function pointerToSlotOfWindow(
+  pointerY: number,
+  rect: { top: number; height: number },
+  windowStartMin: number,
+  windowEndMin: number,
+): { startMin: number; endMin: number } {
+  const range = Math.max(1, windowEndMin - windowStartMin);
+  if (rect.height <= 0) {
+    return { startMin: windowStartMin, endMin: Math.min(windowEndMin, windowStartMin + SLOT_MIN) };
+  }
+  const ratio = Math.max(0, Math.min(1, (pointerY - rect.top) / rect.height));
+  const floored = Math.floor((windowStartMin + ratio * range) / SLOT_MIN) * SLOT_MIN;
+  // Der Tipp auf die unterste Kante ergäbe sonst eine Zelle hinter dem Fenster.
+  const startMin = Math.min(Math.max(windowStartMin, floored), Math.max(windowStartMin, windowEndMin - SLOT_MIN));
+  return { startMin, endMin: Math.min(startMin + SLOT_MIN, windowEndMin) };
+}
+
 /** Pointer-Y → 30-Min-Slot, linear auf dem sichtbaren Stunden-Fenster. */
 function snapPointerToWindow(
   pointerY: number,
@@ -598,7 +626,6 @@ interface DayTimeColumnProps {
   /** sichtbares Stunden-Fenster (in Minuten) — bereits auto-erweitert in DaysView */
   windowStartMin: number;
   windowEndMin: number;
-  freeLabel: string;
   density?: "normal" | "compact";
   timeBlocks?: TimeBlock[];
   /** dragHoverSlot: aktuell gehoverter 15-Min-Slot in dieser Spalte (für visuelles Feedback während Drag); null wenn nicht aktiv */
@@ -709,7 +736,6 @@ function DayTimeColumn({
   height,
   windowStartMin,
   windowEndMin,
-  freeLabel,
   density = "normal",
   timeBlocks,
   dragHoverSlot,
@@ -719,6 +745,14 @@ function DayTimeColumn({
   const range = windowEndMin - windowStartMin;
   const timed = useMemo(() => timedEventsOf(events), [events]);
   const laid = useMemo(() => assignLanes(timed), [timed]);
+  // 1251 — eigener Ref auf die Tipp-Fläche: die Uhrzeit kommt aus der Lage des
+  // Zeigers, dafür braucht es die Lage GENAU dieser Fläche (nicht die der
+  // Spalte, die oben noch Kopfzeilen trägt).
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  // Vorschau unter der Maus: welcher 30-Min-Schlitz getroffen würde und ob er
+  // in einem gesperrten Block liegt. Das leistete früher das `hover:` bzw. das
+  // `cursor-not-allowed` des einzelnen Knopfes.
+  const [hover, setHover] = useState<{ startMin: number; blocked: boolean } | null>(null);
 
   if (height <= 0 || range <= 0) return null;
   const compact = density === "compact";
@@ -744,11 +778,29 @@ function DayTimeColumn({
     })
     .filter(Boolean) as { tb: TimeBlock; top: number; height: number }[];
 
-  // 30-Min-Raster-Zellen — gleichzeitig anklickbare freie Slots (Raster-Linien via border-t).
+  // 30-Min-Raster-Zellen — seit 1251 nur noch Raster-Linien (border-t); der
+  // Tipp läuft über die Fläche darunter.
   const cells: { start: number; end: number }[] = [];
   for (let m = windowStartMin; m < windowEndMin; m += SLOT_MIN) {
     cells.push({ start: m, end: Math.min(m + SLOT_MIN, windowEndMin) });
   }
+
+  // Liegt der Schlitz in einem nicht-unterbrechbaren Block? Genau die Rechnung,
+  // die vorher jede Zelle für ihr `disabled` gemacht hat — auch die
+  // Prioritäts-Auflösung (`tbAt`: der zuletzt passende Block gewinnt) bleibt
+  // dieselbe, ein unterbrechbarer Ersatz-Block macht die Zeit also weiter frei.
+  const isBlocked = (startMin: number, endMin: number): boolean => {
+    const tb = tbAt(startMin + (endMin - startMin) / 2);
+    return !!tb && !tb.isInterruptible;
+  };
+
+  /** Zeiger-Lage → getroffener Schlitz. `null`, solange die Fläche nicht steht. */
+  const slotAtPointer = (clientY: number) => {
+    const rect = surfaceRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const slot = pointerToSlotOfWindow(clientY, rect, windowStartMin, windowEndMin);
+    return { ...slot, blocked: isBlocked(slot.startMin, slot.endMin) };
+  };
 
   const hoverOverlay = dragHoverSlot ? (() => {
     const top = yOf(dragHoverSlot.startMin);
@@ -779,25 +831,76 @@ function DayTimeColumn({
         );
       })}
 
-      {/* 30-Min-Raster + freie Slots */}
-      {cells.map(({ start, end }) => {
-        const mid = start + (end - start) / 2;
-        const tb = tbAt(mid);
-        const blocked = !!tb && !tb.isInterruptible;
-        const isHour = start % 60 === 0;
-        return (
-          <button
+      {/* Tipp-Fläche (1251) — EIN Ziel über der ganzen Spalte statt einem Knopf
+          je halber Stunde. Bis dahin war jede Raster-Zeile ein eigener
+          `<button>`: 48 Stück je Spalte, auf Handy-Breite 124 x 12 px, nötig
+          sind 44 x 44 (R5). Größer ging nicht — die Höhe einer Zeile IST ihre
+          halbe Stunde; für 44 px dürfte das Tages-Fenster höchstens 6,5 Stunden
+          umfassen. Also nimmt die Spalte den Tipp entgegen und rechnet die
+          Uhrzeit aus der Zeiger-Lage.
+
+          Die Fläche ist ein ZEIGER-Weg und gibt sich bewusst nicht als
+          Tastatur-Weg aus (`aria-hidden`, kein Tabstopp, kein Name): ein Ziel,
+          das „frei 14:00" hieße, aber je nach Tipp-Ort etwas anderes tut, wäre
+          für die Sprachausgabe schlechter als gar keins. Der gleichwertige Weg
+          mit vollem Ziel ist „Termine" im Kopf-Menü → „Neuer Termin" — dort
+          steht ein tippbares Uhrzeit-Feld.
+
+          Liegt UNTER den Termin-Pillen (zIndex 2): ein Tipp auf eine Pille
+          öffnet weiterhin den Termin, nicht die Anlege-Maske. */}
+      {onClickFreeSlot && (
+        <div
+          ref={surfaceRef}
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{ zIndex: 1, cursor: hover?.blocked ? "not-allowed" : "pointer" }}
+          onClick={(e) => {
+            const slot = slotAtPointer(e.clientY);
+            // Über einem nicht-unterbrechbaren Zeitblock passiert nichts —
+            // dieselbe Sperre, die vorher `disabled` am Knopf war.
+            if (!slot || slot.blocked) return;
+            onClickFreeSlot(slot.startMin, slot.endMin);
+          }}
+          onPointerMove={(e) => {
+            // Nur die Maus bekommt die Vorschau: ein Finger ließe sie stehen,
+            // nachdem er längst weg ist.
+            if (e.pointerType !== "mouse") return;
+            const slot = slotAtPointer(e.clientY);
+            const next = slot ? { startMin: slot.startMin, blocked: slot.blocked } : null;
+            setHover((prev) =>
+              prev?.startMin === next?.startMin && prev?.blocked === next?.blocked ? prev : next,
+            );
+          }}
+          onPointerLeave={() => setHover(null)}
+        />
+      )}
+
+      {/* Vorschau unter der Maus (1251): der Schlitz, den ein Tipp trifft — das,
+          was früher das `hover:` des einzelnen Knopfes leistete. Während eines
+          Zuges hat dessen eigenes Band Vorrang. */}
+      {hover && !hover.blocked && !dragHoverSlot && (
+        <div
+          className="absolute start-0 end-0 bg-surface-2 pointer-events-none"
+          style={{
+            top: yOf(hover.startMin),
+            height: (Math.min(hover.startMin + SLOT_MIN, windowEndMin) - hover.startMin) * pxPerMin,
+            zIndex: 1,
+          }}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* 30-Min-Raster — reine Optik, liegt über der Tipp-Fläche, damit die
+          Linien auch auf der Vorschau sichtbar bleiben. */}
+      <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 1 }} aria-hidden="true">
+        {cells.map(({ start, end }) => (
+          <div
             key={start}
-            onClick={blocked ? undefined : () => onClickFreeSlot?.(start, end)}
-            disabled={blocked}
-            aria-label={blocked ? undefined : `${freeLabel} ${formatMinuteOfDay(start)}`}
-            className={`absolute start-0 end-0 border-t ${isHour ? "border-line" : "border-line"} ${
-              blocked ? "cursor-not-allowed" : "hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-            }`}
-            style={{ top: yOf(start), height: (end - start) * pxPerMin, zIndex: 1 }}
+            className="absolute start-0 end-0 border-t border-line"
+            style={{ top: yOf(start), height: (end - start) * pxPerMin }}
           />
-        );
-      })}
+        ))}
+      </div>
 
       {/* Termin-Pillen — im eingerückten Container (648): in der ersten Spalte um den
           Stunden-Label-Overlay eingerückt, sonst volle Breite (insetInlineStart 0). */}
@@ -4413,7 +4516,6 @@ function DaysView({
                 height={gridHeight}
                 windowStartMin={windowMin.startMin}
                 windowEndMin={windowMin.endMin}
-                freeLabel={t('calendar.free')}
                 density={config.count === 1 ? "normal" : "compact"}
                 timeBlocks={dayTbs}
                 dateStr={ds}

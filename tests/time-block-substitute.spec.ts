@@ -16,6 +16,9 @@ import { test, expect, type Page } from '@playwright/test';
  *     Fenster vom Ersatz, wäre das Band kürzer und läge woanders.
  *   • Seine Regeln gelten: der unterbrechbare Ersatz macht die Zeit anklickbar,
  *     die das nicht-unterbrechbare Original sperrt. Genau darum geht es Aras.
+ *     Gemessen wird das seit 1251 an der WIRKUNG eines Tipps statt an der
+ *     Existenz eines Knopfes: das Raster trägt keine 48 Halbstunden-Knöpfe mehr
+ *     (124 x 12 px waren kein Tap-Ziel, R5), sondern EINE Tipp-Fläche je Spalte.
  *   • Ohne Ersatz bleibt alles wie vorher: kein Band, der Tag ist frei.
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
@@ -26,6 +29,8 @@ import { test, expect, type Page } from '@playwright/test';
 const MITTWOCH = '2026-08-12T09:00:00';
 /** Nur der Donnerstag ist unterbrochen — Mi und Fr bleiben Vergleichs-Tage. */
 const DONNERSTAG = '2026-08-13';
+/** Derselbe Mittwoch als Datum-Zeichenkette — wählt seine Spalte im Raster. */
+const MITTWOCH_TAG = '2026-08-12';
 
 const ARBEIT = {
   id: 'tb-work',
@@ -102,6 +107,26 @@ function baender(page: Page) {
   return page.locator('div.absolute.end-0.overflow-hidden');
 }
 
+/**
+ * Tippt in der Spalte `tag` auf die Lage einer vollen Stunde.
+ *
+ * Die Y-Lage kommt aus dem Arbeits-Band der ERSTEN Spalte (Mittwoch,
+ * 08:00–17:00 = neun Stunden): es steht in beiden Fällen dieser Datei und ist
+ * damit das Lineal des Rasters. Getippt wird in die Mitte der ersten halben
+ * Stunde — dort, wo vor 1251 der Knopf „frei HH:00" lag.
+ */
+async function tippeAufUhrzeit(page: Page, tag: string, stunde: number): Promise<void> {
+  const lineal = await baender(page).nth(0).boundingBox();
+  const spalte = await page.locator(`[data-day-col="${tag}"]`).boundingBox();
+  expect(lineal).not.toBeNull();
+  expect(spalte).not.toBeNull();
+  const stundeHoch = lineal!.height / 9;
+  await page.mouse.click(
+    spalte!.x + spalte!.width / 2,
+    lineal!.y + (stunde - 8) * stundeHoch + stundeHoch / 4,
+  );
+}
+
 test('Unterbrechungs-Tag zeigt den Ersatz im Fenster des Originals', async ({ page }) => {
   await openTage(page, blocksMit('tb-vac'));
 
@@ -129,20 +154,21 @@ test('die Regeln des Ersatzes gelten — die Zeit wird wieder anklickbar', async
   await openTage(page, blocksMit('tb-vac'));
   await expect(baender(page)).toHaveCount(3);
 
-  // Freie Slots tragen ihre Uhrzeit als Screenreader-Namen; über einem
-  // NICHT-unterbrechbaren Block bekommen sie keinen — sie sind gesperrt.
-  // 10:00 liegt bei allen drei Tagen mitten im Arbeits-Fenster; klickbar ist
-  // er nur an dem Tag, an dem der unterbrechbare Ersatz steht.
-  const frei = page.getByRole('button', { name: 'frei 10:00' });
-  await expect(frei).toHaveCount(1);
+  // 10:00 liegt an allen drei Tagen mitten im Arbeits-Fenster. Am Mittwoch
+  // deckt es das nicht-unterbrechbare Original — ein Tipp dort läuft ins Leere.
+  await tippeAufUhrzeit(page, MITTWOCH_TAG, 10);
+  // Kurz warten, bevor die Abwesenheit gemessen wird: `toHaveCount(0)` trifft
+  // sonst schon zu, bevor eine Maske überhaupt Zeit zum Aufgehen hatte, und
+  // ginge auch dann durch, wenn die Sperre gar nicht griffe.
+  await page.waitForTimeout(400);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  // …und zwar in der mittleren Spalte (Donnerstag).
-  const slot = await frei.boundingBox();
-  const urlaubsBand = await baender(page).nth(1).boundingBox();
-  expect(slot).not.toBeNull();
-  expect(urlaubsBand).not.toBeNull();
-  expect(slot!.x).toBeGreaterThanOrEqual(urlaubsBand!.x - 60);
-  expect(slot!.x + slot!.width).toBeLessThanOrEqual(urlaubsBand!.x + urlaubsBand!.width + 60);
+  // Am Donnerstag steht der unterbrechbare Ersatz: derselbe Tipp öffnet die
+  // Anlege-Maske, und zwar auf die getippte Stunde vorbelegt.
+  await tippeAufUhrzeit(page, DONNERSTAG, 10);
+  const maske = page.getByRole('dialog');
+  await expect(maske).toBeVisible();
+  await expect(maske.getByRole('textbox', { name: 'Uhrzeit' })).toHaveValue('10:00');
 });
 
 test('ohne Ersatz bleibt das Loch — unverändert zum Bestand', async ({ page }) => {
@@ -155,5 +181,8 @@ test('ohne Ersatz bleibt das Loch — unverändert zum Bestand', async ({ page }
 
   // Der leere Tag ist frei anklickbar (kein Block deckt ihn) — das war schon
   // vorher so und bleibt es.
-  await expect(page.getByRole('button', { name: 'frei 10:00' })).toHaveCount(1);
+  await tippeAufUhrzeit(page, DONNERSTAG, 10);
+  const maske = page.getByRole('dialog');
+  await expect(maske).toBeVisible();
+  await expect(maske.getByRole('textbox', { name: 'Uhrzeit' })).toHaveValue('10:00');
 });
