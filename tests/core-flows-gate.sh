@@ -1744,6 +1744,24 @@ SMOKE_TESTS=(
   # ANMELDEN — Menschen-Aufbau, Org-Baum, Kind-Kontakt-Freigabe, Verwalter-Krypto
   tests/menschen-build.smoke.mjs
   tests/org-tree.smoke.mjs
+  # KINDERSCHUTZ-HARDLOCK 4.9 (297/467/368c/987) — wann ein Kind-Geraet einen vom
+  # Verwalter freigegebenen Kontakt uebernimmt. Der Inbox-Relay authentifiziert den
+  # Absender NICHT: ohne diese Kette schiebt ein Fremder ohne Login einen Kontakt in
+  # die Liste eines Kindes. Vier Riegel haengen daran: die Verwalter-Signatur ueber
+  # den kanonischen String, die Verwalter-LISTE (echt signiert reicht nicht, es muss
+  # ein Verwalter DIESES Kindes sein), die Selbst-Zertifizierung des mitgelieferten
+  # `parent_public_key_jwk` (sonst legt ein Fremder seinen Key unter die echte
+  # Verwalter-ID) und der mitsignierte Namens-Blob (sonst haengt der Server einen
+  # echten Blob aus einer ANDEREN Freigabe um: Kind sieht "Oma" bei Lenas ID).
+  # Dazu 987: ab FSK 12 entscheidet das Kind selbst — eine ECHTE Freigabe wird dann
+  # verworfen.
+  # Seit 1257f faehrt der Test das ECHTE `applyApprovedContact` (ueber die Fabrik
+  # `createChildActionHandlers`). Vorher baute er die ganze Kette im Testfile nach
+  # und konnte gar nicht rot werden — genau das war der Anlass von Deckblatt 1257.
+  # Gegenproben vor dem Eintragen: Signaturpruefung auf `const valid = true` -> 4
+  # rot (blieb mit dem alten Nachbau gruen); `isKeySelfCertifying` auf `return
+  # true` -> 1 rot (blieb ebenfalls gruen); Verwalter-Listen-Riegel raus -> 1 rot;
+  # 987-Riegel raus -> 1 rot; Namens-Blob nicht mitsigniert -> 2 rot.
   tests/child-contact-approval.smoke.mjs
   # VERWALTER->KIND-EINSTELLUNGEN (154f, S1) — welche Raeume ein Verwalter dem Kind
   # freigibt, welche Sprache, welcher Start-Bildschirm: das laeuft ueber das
