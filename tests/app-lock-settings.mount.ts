@@ -10,6 +10,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppLockSettingsSections } from '@/app/components/settings/AppLockTab';
 import AppToastHost from '@/app/components/AppToast';
+import { subscribeAppToast } from '@/app/lib/app-toast';
 import i18n from '@/i18n/i18n';
 
 const LOCK_KEY = 'aregoland_app_lock';
@@ -17,6 +18,26 @@ const AUTO_KEY = 'aregoland_app_lock_auto';
 
 export const HOST_ID = 'app-lock-settings-host';
 export const TOAST_HOST_ID = 'app-lock-toast-host';
+
+/**
+ * Jeder Toast, der seit dem Mount veröffentlicht wurde — auch der, der längst
+ * wieder ausgeblendet ist.
+ *
+ * Warum mitschreiben, statt am Ende in den Toast-Bereich zu schauen: Ein Toast
+ * blendet sich nach `durationMs` selbst aus (hier: 2,4 s). Jede Playwright-
+ * Zusicherung wiederholt aber, bis sie zutrifft — „der Bereich ist leer" wird
+ * also spätestens in dem Moment wahr, in dem der Toast von selbst verschwindet,
+ * und geht grün durch, OBWOHL er da war. Nachgemessen: mit einem wieder
+ * eingebauten `showAppToast` in `AppLockTab` blieb der Test so grün. Wer die
+ * Abwesenheit prüfen will, muss an der QUELLE mithören, nicht im DOM nachsehen.
+ */
+let gesehen: string[] = [];
+let abo: (() => void) | null = null;
+
+/** Was seit dem letzten Mount an Toasts kam (Reihenfolge des Auftauchens). */
+export function toastsSeen(): string[] {
+  return [...gesehen];
+}
 
 /** Akkordeon-Schlüssel der drei Karten (müssen zu AppLockTab passen). */
 export type SectionKey = 'appLockBio' | 'appLockPin' | 'appLockAuto';
@@ -183,5 +204,15 @@ export async function mountAppLockSettings(opts: MountOptions): Promise<void> {
   document.body.appendChild(host);
   createRoot(host).render(React.createElement(Harness, { initialOpen: opts.open ?? null }));
 
+  // Mithören, was an Toasts herausgeht. Das Abo läuft neben dem Host her; der
+  // Host zeigt sie, hier werden sie gezählt.
+  abo?.();
+  abo = subscribeAppToast((liste) => {
+    for (const t of liste) if (!gesehen.includes(t.text)) gesehen.push(t.text);
+  });
+
   await new Promise((r) => setTimeout(r, 250));
+  // ERST JETZT auf null: was die echte App beim Hochfahren gemeldet hat, gehört
+  // nicht dem Test. Ab hier zählt nur noch, was die Seite selbst auslöst.
+  gesehen = [];
 }

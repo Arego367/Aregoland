@@ -19,7 +19,7 @@ import path from 'node:path';
  *   - `en` zeigt die englischen Texte, und KEIN deutsches Bruchstück bleibt
  *     stehen — auch nicht in aria-Label oder Platzhalter
  *   - alle drei Karten (Biometrie, PIN, Automatische Sperre) und der PIN-Dialog
- *   - die Fehler-Texte und Toasts werden wirklich AUSGELÖST, nicht nur der
+ *   - die Fehler-Texte werden wirklich AUSGELÖST, nicht nur der
  *     Ruhezustand abgelichtet: PIN zu kurz, PINs ungleich, Speichern gescheitert,
  *     Biometrie abgebrochen/gescheitert/weggebrochen, beide Nicht-verfügbar-
  *     Hinweise. Ein Text, den kein Test auf den Schirm bringt, ist für die
@@ -40,7 +40,6 @@ import path from 'node:path';
  */
 
 const HOST = '#app-lock-settings-host';
-const TOASTS = '#app-lock-toast-host';
 // Der PIN-Dialog hängt per Portal an `document.body` — NICHT im Host. Er wird
 // darum über seine Rolle gegriffen.
 const DIALOG = '[role="dialog"]';
@@ -308,32 +307,89 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
     await expect(page.locator(`${DIALOG} [role="alert"]`)).toHaveText('PIN could not be saved.');
     expectNoGerman(await shownText(page, DIALOG));
   });
+});
 
-  test('die vier Bestätigungs-Toasts sprechen Englisch', async ({ page }) => {
-    // Biometrie AN — die Attrappe liefert einen Nachweis.
+/**
+ * Hier stand bis 1165f der Gegentest: vier Bestätigungs-Toasts („Biometrics
+ * turned on." und die drei anderen), geprüft auf ihr Englisch. Die vier gibt es
+ * nicht mehr, und das ist kein Versehen — `0 App Modul.md` 0.1.56 sagt, dass der
+ * Erfolg einer eigenen Handlung kein Gegenstück braucht: „Gelingt die Aktion,
+ * ist der geänderte Zustand die Rückmeldung … der Schalter steht um." Ein Toast
+ * ist nur noch für ein Ereignis von woanders da (0.1.20). Die vier i18n-
+ * Schlüssel sind mit den Meldungen in allen 27 Sprachen gelöscht.
+ *
+ * Der Test bleibt darum stehen, nur andersherum — und BEIDE Hälften zählen:
+ *   • Der Schalter springt wirklich um. Ohne das hieße „kein Toast" nur, dass
+ *     gar nichts passiert ist.
+ *   • Und daneben wird nichts eingeblendet. Ohne das käme der Toast beim
+ *     nächsten Umbau still zurück, weil ihn niemand mehr vermisst.
+ */
+test.describe('App-Sperre-Einstellungen — Rückmeldung (0.1.56)', () => {
+  const KEIN_TOAST = 'Ein gelungener Schalter blendet nichts ein — der Zustand sagt es selbst (0.1.56)';
+
+  /**
+   * Die Abwesenheit wird an der QUELLE geprüft, nicht im Toast-Bereich.
+   *
+   * Der naheliegende Weg — `expect(page.locator('#app-lock-toast-host'))
+   * .toHaveText('')` — ist
+   * hier KAPUTT, und zwar lautlos: eine Playwright-Zusicherung wiederholt, bis
+   * sie zutrifft, und der Toast blendet sich nach 2,4 s selbst aus. „Der
+   * Bereich ist leer" wird also spätestens dann wahr und geht grün durch,
+   * obwohl der Toast dastand. Nachgemessen, nicht vermutet: mit einem wieder
+   * eingebauten `showAppToast` in `AppLockTab` blieb der Test grün — auch mit
+   * vorgeschalteter Wartezeit, denn Warten hilft dem Wiederholen nur beim
+   * Verschwinden. Auch `toBeEmpty()` ging aus demselben Grund durch.
+   *
+   * Der Mount-Helfer hört darum am Toast-Kanal mit (`toastsSeen`) und behält
+   * JEDEN Text, der herausging — ausgeblendet oder nicht. Hier steht dann eine
+   * einfache, nicht wiederholende Zusicherung darauf.
+   *
+   * Kein Warten nötig: `showAppToast` läuft synchron im Klick-Handler, und der
+   * Aufrufer prüft vorher den umgesprungenen Schalter — der Handler ist zu
+   * diesem Zeitpunkt also längst durch.
+   */
+  async function erwarteKeinToast(page: Page): Promise<void> {
+    const gesehen = await page.evaluate(async () => {
+      const m = await import('/tests/app-lock-settings.mount.ts');
+      return m.toastsSeen();
+    });
+    expect(gesehen, KEIN_TOAST).toEqual([]);
+  }
+
+  test('Biometrie an und aus: der Schalter sagt es, kein Toast', async ({ page }) => {
+    // AN — die Attrappe liefert einen Nachweis.
     await mount(page, { language: 'en', open: 'appLockBio', outcome: 'ok' });
-    await toggle(page, 'Lock app with biometrics').click();
-    await expect(page.locator(TOASTS)).toContainText('Biometrics turned on.');
-    expectNoGerman(await shownText(page, TOASTS));
+    const bioAus = toggle(page, 'Lock app with biometrics');
+    await expect(bioAus).toHaveAttribute('aria-checked', 'false');
+    await bioAus.click();
+    await expect(bioAus).toHaveAttribute('aria-checked', 'true');
+    await erwarteKeinToast(page);
 
-    // Biometrie AUS.
+    // AUS.
     await mount(page, { language: 'en', open: 'appLockBio', biometric: true });
-    await toggle(page, 'Lock app with biometrics').click();
-    await expect(page.locator(TOASTS)).toContainText('Biometrics turned off.');
-    expectNoGerman(await shownText(page, TOASTS));
+    const bioAn = toggle(page, 'Lock app with biometrics');
+    await expect(bioAn).toHaveAttribute('aria-checked', 'true');
+    await bioAn.click();
+    await expect(bioAn).toHaveAttribute('aria-checked', 'false');
+    await erwarteKeinToast(page);
+  });
 
-    // PIN AN — über den Dialog.
+  test('PIN an und aus: der Schalter sagt es, kein Toast', async ({ page }) => {
+    // AN — über den Dialog. Dass er zugeht, ist der Beleg, dass gespeichert ist.
     await mount(page, { language: 'en', open: 'appLockPin' });
     await openPinDialog(page);
     await fillPin(page, '1234', '1234');
-    await expect(page.locator(TOASTS)).toContainText('PIN turned on.');
-    expectNoGerman(await shownText(page, TOASTS));
+    await expect(page.locator(DIALOG)).toHaveCount(0);
+    await expect(toggle(page, 'Lock app with PIN')).toHaveAttribute('aria-checked', 'true');
+    await erwarteKeinToast(page);
 
-    // PIN AUS.
+    // AUS.
     await mount(page, { language: 'en', open: 'appLockPin', pin: true });
-    await toggle(page, 'Lock app with PIN').click();
-    await expect(page.locator(TOASTS)).toContainText('PIN turned off.');
-    expectNoGerman(await shownText(page, TOASTS));
+    const pinAn = toggle(page, 'Lock app with PIN');
+    await expect(pinAn).toHaveAttribute('aria-checked', 'true');
+    await pinAn.click();
+    await expect(pinAn).toHaveAttribute('aria-checked', 'false');
+    await erwarteKeinToast(page);
   });
 });
 

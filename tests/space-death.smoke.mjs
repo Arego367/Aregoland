@@ -467,9 +467,33 @@ console.log("\n── Sperren an den Wegen ──");
     "das lokale Aufräumen rührt das Toten-Buch nicht an — der Gründer räumt gleich nach dem Schließen auf und verlöre sonst genau die Outbox, die er eben gefüllt hat");
 
   const api = src("src/app/lib/spaces-api.ts");
-  ok(/isSpaceDead\(data\.space_id\)/.test(api), "Verzeichnis: ein totes Haus wird nicht neu eingetragen");
-  ok(/isSpaceDead\(spaceId\)\) return false/.test(api), "aus einem toten Haus wird nichts nachgefordert");
-  ok(/isSpaceDead\(data\.space_id\)\) return false/.test(api), "Beitritts-Anfrage an ein totes Haus geht gar nicht erst raus");
+  // Der Ausschnitt einer Funktion von ihrem Kopf bis zu ihrem ersten `await
+  // fetch(` — genau dort muss die Sperre stehen, sonst ginge die Anfrage
+  // trotzdem raus. Zwei Gründe für den Ausschnitt statt einer Suche über die
+  // ganze Datei:
+  //   • Verankerung: `registerPublicSpace` und `sendJoinRequest` prüfen beide
+  //     dieselbe `data.space_id`. Über die ganze Datei gesucht, deckt EIN
+  //     Treffer beide Zusicherungen ab — fiele eine der beiden Sperren heraus,
+  //     bliebe der Test grün. Genau das, wogegen er gebaut ist.
+  //   • Haltbarkeit: geprüft wird „Sperre + sofortiges Return VOR dem Absenden",
+  //     nicht die Antwortform. 1165e hat `sendJoinRequest` von `false` auf ein
+  //     Grund-Objekt umgestellt (**P14**) — die Sperre stand unverändert da, der
+  //     Test war trotzdem rot und stoppte den Deploy. Die Sperre ist die Aussage,
+  //     nicht ihr Rückgabewert.
+  // Findet der Anker nichts (Funktion umbenannt/entfernt), ist der Ausschnitt
+  // leer und die Prüfung schlägt fehl — fail-closed statt still grün.
+  const vorDemSenden = (kopf) => {
+    const i = api.indexOf(kopf);
+    if (i < 0) return "";
+    const f = api.indexOf("await fetch(", i);
+    return f < 0 ? "" : api.slice(i, f);
+  };
+  ok(/isSpaceDead\(data\.space_id\)\) return /.test(vorDemSenden("export async function registerPublicSpace(")),
+    "Verzeichnis: ein totes Haus wird nicht neu eingetragen");
+  ok(/isSpaceDead\(spaceId\)\) return /.test(vorDemSenden("export async function requestSpaceSync(")),
+    "aus einem toten Haus wird nichts nachgefordert");
+  ok(/isSpaceDead\(data\.space_id\)\) return /.test(vorDemSenden("export async function sendJoinRequest(")),
+    "Beitritts-Anfrage an ein totes Haus geht gar nicht erst raus");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
