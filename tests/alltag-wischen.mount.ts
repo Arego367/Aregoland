@@ -6,11 +6,15 @@
  *  - `mountProbe()` — der nackte Baustein (`ui/Swipe.tsx`) mit einer Anzeige,
  *    die jeden gemeldeten Wisch mitschreibt. Damit lassen sich die Regeln
  *    einzeln einklagen, die im echten Kalender kaum zu treffen wären
- *    (Maus wird nicht angesehen, senkrecht zählt nicht, zu kurz zählt nicht,
- *    laufender Zug hat Vorrang, Leserichtung dreht die Bedeutung).
+ *    (zu kurz, zu steil, Maus, laufender Zug, Leserichtung, Eingabefeld).
  *  - `mountCalendar()` — der ECHTE Kalender-Schirm. Nur so ist belegt, dass
  *    der Wisch dasselbe tut wie die Pfeile daneben, und zwar in allen drei
  *    Ansichten.
+ *
+ * **Die Wisch-Fläche der Probe liegt um eine scrollbare Liste herum.** Das ist
+ * kein Beiwerk, sondern der Fall, an dem die Geste am Gerät einmal lautlos
+ * ausgefallen ist (Support #109): ein `overflow-y-auto` zwischen Finger und
+ * Fläche. Eine Probe ohne Roller hätte das nie gezeigt.
  *
  * Liegt bewusst unter tests/ (nicht src/): der Dev-Server liefert und
  * transformiert es, in den Produktions-Build geht es nicht ein.
@@ -27,7 +31,7 @@ function host(): HTMLElement {
   document.getElementById('wisch-host')?.remove();
   const h = document.createElement('div');
   h.id = 'wisch-host';
-  h.style.cssText = 'position:fixed;inset:0;z-index:9999;background:var(--color-background,#fff);display:flex;flex-direction:column;';
+  h.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;';
   document.body.appendChild(h);
   return h;
 }
@@ -47,21 +51,28 @@ export async function mountProbe(opts?: { blocked?: boolean; rtl?: boolean }): P
         SwipeArea,
         {
           className: 'flex-1',
-          style: { minHeight: '300px', background: '#eee' },
+          style: { minHeight: '400px', display: 'flex', flexDirection: 'column', background: '#eee' },
           isBlocked: opts?.blocked ? () => true : undefined,
           onSwipe: (dir: -1 | 1) => setLog((l) => [...l, dir > 0 ? 'vor' : 'zurueck']),
         },
-        React.createElement('div', { 'data-testid': 'wisch-flaeche', style: { height: '200px' } }, 'Wisch-Fläche'),
-        // Zwei Flächen, die das waagerechte Streichen schon selbst beanspruchen.
-        React.createElement('input', {
-          'data-testid': 'wisch-feld',
-          defaultValue: 'Text zum Auswählen',
-          style: { width: '300px', height: '44px' },
-        }),
+        // Der Roller zwischen Finger und Fläche — der Fall aus Support #109.
         React.createElement(
           'div',
-          { 'data-testid': 'wisch-streifen', style: { width: '300px', height: '60px', overflowX: 'auto' } },
-          React.createElement('div', { style: { width: '2000px', height: '40px', background: '#ccc' } }, 'breit'),
+          { 'data-testid': 'wisch-roller', style: { flex: 1, overflowY: 'auto', minHeight: 0 } },
+          React.createElement('div', { 'data-testid': 'wisch-flaeche', style: { height: '300px' } }, 'Wisch-Fläche'),
+          // Zwei Flächen, die das waagerechte Streichen schon selbst beanspruchen.
+          React.createElement('input', {
+            'data-testid': 'wisch-feld',
+            defaultValue: 'Text zum Auswählen',
+            style: { width: '300px', height: '44px' },
+          }),
+          React.createElement(
+            'div',
+            { 'data-testid': 'wisch-streifen', style: { width: '300px', height: '60px', overflowX: 'auto' } },
+            React.createElement('div', { style: { width: '2000px', height: '40px', background: '#ccc' } }, 'breit'),
+          ),
+          // Sorgt dafür, dass der Roller wirklich rollt.
+          React.createElement('div', { style: { height: '900px' } }, 'Fuellung'),
         ),
       ),
       React.createElement('output', { 'data-testid': 'wisch-log' }, log.join(',')),
@@ -69,7 +80,7 @@ export async function mountProbe(opts?: { blocked?: boolean; rtl?: boolean }): P
   }
 
   createRoot(h).render(React.createElement(Probe));
-  await new Promise((r) => setTimeout(r, 60));
+  await new Promise((r) => setTimeout(r, 80));
 }
 
 /**

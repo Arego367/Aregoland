@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page, type CDPSession } from '@playwright/test';
 
 /**
  * Wischen blättert im Alltag durch die Zeit (5 Alltag Modul.md 5.68,
@@ -10,9 +10,25 @@ import { test, expect, type Page } from '@playwright/test';
  * Ansichten, jeweils mit deren eigener Schrittweite. Ein Test gegen „irgendein
  * anderes Datum" würde eine falsche Schrittweite durchwinken.
  *
+ * ## Gewischt wird mit ECHTEN Touch-Ereignissen, und das ist der Punkt
+ *
+ * Die erste Fassung dieses Tests baute die Geste aus einzeln abgeschickten
+ * `PointerEvent`s zusammen. Sie war grün, und am Gerät passierte trotzdem
+ * nichts: von Hand abgeschickte Ereignisse laufen an der Gesten-Erkennung des
+ * Browsers vorbei. Der echte Browser stuft eine waagerechte Bewegung nach dem
+ * ersten Zucken als Scroll-Versuch ein, bricht die Zeiger-Kette ab und schickt
+ * keine weiteren `pointermove` — der Wisch kam nie über seinen Mindest-Weg.
+ *
+ * Darum geht jede Geste hier über `Input.dispatchTouchEvent` (CDP). Das ist
+ * derselbe Weg, den ein Finger nimmt: Gesten-Erkennung, Scroll-Übernahme und
+ * Abbruch inklusive. Gegengeprüft — ein senkrechter Wisch rollt die Liste
+ * damit wirklich (`scrollTop` 0 → 404).
+ *
  * Läuft am echt gerenderten Bauteil über die baseURL gegen den Dev-Server
  * DIESES Arbeitsordners (playwright.config.ts + assert-own-dev-server.ts).
  */
+
+test.use({ hasTouch: true });
 
 const VOR = 'Weiter';
 const ZURUECK = 'Vorheriger';
@@ -33,43 +49,23 @@ async function mount(page: Page, name: 'mountProbe' | 'mountCalendar', arg?: unk
   );
 }
 
-/**
- * Ein Wisch aus echten Zeiger-Ereignissen. Aufgesetzt wird auf dem Element, das
- * an der Stelle wirklich liegt — der Wisch muss von überall aus der Fläche
- * aufsteigen, nicht nur von einem eigens gesetzten Test-Haken.
- */
+/** Ein echter Finger-Wisch: aufsetzen, in Schritten ziehen, abheben. */
 async function wisch(
   page: Page,
-  opts: { dx: number; dy?: number; at?: { x: number; y: number }; zeigerArt?: 'touch' | 'pen' | 'mouse' },
+  opts: { dx: number; dy?: number; at?: { x: number; y: number } },
 ): Promise<void> {
-  await page.evaluate(
-    ({ dx, dy, at, zeigerArt }) => {
-      const x0 = at ? at.x : window.innerWidth / 2;
-      const y0 = at ? at.y : window.innerHeight * 0.7;
-      const ziel = document.elementFromPoint(x0, y0);
-      if (!ziel) throw new Error(`Kein Element bei ${x0}/${y0}`);
-      const init = (x: number, y: number, buttons: number) => ({
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-        pointerId: 1,
-        pointerType: zeigerArt ?? 'touch',
-        isPrimary: true,
-        clientX: x,
-        clientY: y,
-        buttons,
-      });
-      ziel.dispatchEvent(new PointerEvent('pointerdown', init(x0, y0, 1)));
-      const schritte = 8;
-      for (let i = 1; i <= schritte; i++) {
-        window.dispatchEvent(
-          new PointerEvent('pointermove', init(x0 + (dx * i) / schritte, y0 + ((dy ?? 0) * i) / schritte, 1)),
-        );
-      }
-      window.dispatchEvent(new PointerEvent('pointerup', init(x0 + dx, y0 + (dy ?? 0), 0)));
-    },
-    { dx: opts.dx, dy: opts.dy, at: opts.at, zeigerArt: opts.zeigerArt },
-  );
+  const start = opts.at ?? { x: 400, y: 500 };
+  const cdp: CDPSession = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start.x, y: start.y }] });
+  const schritte = 10;
+  for (let i = 1; i <= schritte; i++) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: start.x + (opts.dx * i) / schritte, y: start.y + ((opts.dy ?? 0) * i) / schritte }],
+    });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(120);
 }
 
 /** Die Datums-Beschriftung zwischen den beiden Pfeilen der Kopfleiste. */
@@ -79,8 +75,15 @@ async function datumsText(page: Page): Promise<string> {
   );
 }
 
+/** Mittelpunkt der Inhaltsfläche — unterhalb des Kopfes, in der Liste. */
+async function inhaltsMitte(page: Page): Promise<{ x: number; y: number }> {
+  const groesse = page.viewportSize()!;
+  return { x: Math.round(groesse.width / 2), y: Math.round(groesse.height * 0.7) };
+}
+
 /** Ein Wisch muss dasselbe Datum erzeugen wie der Pfeil daneben. */
 async function pfeilUndWischGleich(page: Page): Promise<void> {
+  const at = await inhaltsMitte(page);
   const start = await datumsText(page);
   expect(start, 'keine Datums-Beschriftung im Kopf gefunden').not.toBe('');
 
@@ -91,10 +94,10 @@ async function pfeilUndWischGleich(page: Page): Promise<void> {
   expect(await datumsText(page)).toBe(start);
 
   // Wisch nach LINKS holt das Nächste herein (Leserichtung links-nach-rechts).
-  await wisch(page, { dx: -140 });
+  await wisch(page, { dx: -180, at });
   expect(await datumsText(page), 'Wisch nach links blättert nicht wie der Vor-Pfeil').toBe(nachPfeilVor);
 
-  await wisch(page, { dx: 140 });
+  await wisch(page, { dx: 180, at });
   expect(await datumsText(page), 'Wisch nach rechts blättert nicht wie der Zurück-Pfeil').toBe(start);
 }
 
@@ -110,10 +113,30 @@ test('Alltag: Wisch blättert einen Tag — wie die Pfeile', async ({ page }) =>
   // gegeneinander.
   const morgen = new Date();
   morgen.setDate(morgen.getDate() + 1);
-  await wisch(page, { dx: -140 });
+  await wisch(page, { dx: -180, at: await inhaltsMitte(page) });
   expect(await datumsText(page), 'ein Schritt im Alltag ist nicht genau ein Tag').toMatch(
     new RegExp(`\\b${morgen.getDate()}\\.`),
   );
+});
+
+test('Alltag: senkrecht rollt die Liste weiter — der Wisch fängt sie nicht ab', async ({ page }) => {
+  await mount(page, 'mountCalendar');
+  const at = await inhaltsMitte(page);
+  const datumVorher = await datumsText(page);
+  const rollerStand = () =>
+    page.evaluate(
+      ({ x, y }) => {
+        const el = document.elementFromPoint(x, y) as HTMLElement | null;
+        return el?.closest('.overflow-y-auto')?.scrollTop ?? -1;
+      },
+      at,
+    );
+
+  expect(await rollerStand(), 'die Liste steht nicht am Anfang').toBe(0);
+  await wisch(page, { dx: 0, dy: -220, at });
+
+  expect(await rollerStand(), 'senkrechter Wisch hat die Liste nicht gerollt').toBeGreaterThan(50);
+  expect(await datumsText(page), 'senkrechtes Rollen hat den Tag weitergeblättert').toBe(datumVorher);
 });
 
 test('Monat: Wisch blättert einen Monat — wie die Pfeile', async ({ page }) => {
@@ -142,44 +165,34 @@ test('Tage: der Termin-Zug bricht den Wisch nicht — und umgekehrt', async ({ p
   const pille = page.getByRole('button', { name: /Zahnarzt/ }).first();
   await expect(pille, 'kein Termin im Tages-Raster — der heikle Fall fehlt').toBeVisible();
   const box = (await pille.boundingBox())!;
+  const mitte = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const start = await datumsText(page);
 
   // Langdruck auf die Pille (250 ms), dann waagerecht weiterziehen: das ist ein
   // ZUG (5.35), kein Wisch. Beide Gesten kommen mit demselben Finger und legen
   // denselben Weg zurück — der Zug hat Vorrang, die Ansicht darf nicht blättern.
-  const mitte = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  await page.evaluate(async ({ x, y }) => {
-    const ziel = document.elementFromPoint(x, y)!;
-    const init = (cx: number, cy: number, buttons: number) => ({
-      bubbles: true, cancelable: true, composed: true,
-      pointerId: 1, pointerType: 'touch', isPrimary: true,
-      clientX: cx, clientY: cy, buttons,
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: mitte.x, y: mitte.y }] });
+  await page.waitForTimeout(400); // Langdruck reift aus
+  for (let i = 1; i <= 10; i++) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: mitte.x - (180 * i) / 10, y: mitte.y }],
     });
-    ziel.dispatchEvent(new PointerEvent('pointerdown', init(x, y, 1)));
-    await new Promise((r) => setTimeout(r, 350)); // Langdruck reift aus
-    for (let i = 1; i <= 8; i++) {
-      window.dispatchEvent(new PointerEvent('pointermove', init(x - (140 * i) / 8, y, 1)));
-    }
-  }, mitte);
+  }
 
   // Der Zug läuft wirklich — die gezogene Pille blasst ab (`isDragging`).
   // Ohne diese Prüfung könnte der Test auch grün sein, weil der Zug GAR NICHT
   // angesprungen ist, und dann prüft er den heiklen Fall gar nicht.
-  await expect(pille).toHaveCSS('opacity', '0.4');
+  await expect(pille, 'der Termin-Zug ist nicht angesprungen').toHaveCSS('opacity', '0.4');
 
-  await page.evaluate(({ x, y }) => {
-    window.dispatchEvent(new PointerEvent('pointerup', {
-      bubbles: true, cancelable: true, composed: true,
-      pointerId: 1, pointerType: 'touch', isPrimary: true,
-      clientX: x - 140, clientY: y, buttons: 0,
-    }));
-  }, mitte);
-
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(150);
   expect(await datumsText(page), 'ein Termin-Zug hat die Ansicht weitergeblättert').toBe(start);
 
   // Und der Wisch daneben tut es weiterhin — der Zug hat ihn nicht dauerhaft
   // stillgelegt.
-  await wisch(page, { dx: -140 });
+  await wisch(page, { dx: -180, at: await inhaltsMitte(page) });
   expect(await datumsText(page), 'nach einem Zug wischt es nicht mehr').not.toBe(start);
 });
 
@@ -197,31 +210,53 @@ test('die Pfeile bleiben bedienbar und treffbar (R5)', async ({ page }) => {
   }
 });
 
+/** Mittelpunkt eines Prüfstand-Elements. */
+async function mitteVon(page: Page, testid: string): Promise<{ x: number; y: number }> {
+  const b = (await page.getByTestId(testid).boundingBox())!;
+  return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + Math.min(b.height / 2, 30)) };
+}
+
 test('Baustein: was ein Wisch ist — und was keiner', async ({ page }) => {
   await mount(page, 'mountProbe');
   const log = page.getByTestId('wisch-log');
+  const at = await mitteVon(page, 'wisch-flaeche');
 
-  await wisch(page, { dx: -140, at: { x: 400, y: 150 } });
+  await wisch(page, { dx: -180, at });
   await expect(log).toHaveText('vor');
 
-  await wisch(page, { dx: 140, at: { x: 400, y: 150 } });
+  await wisch(page, { dx: 180, at });
   await expect(log).toHaveText('vor,zurueck');
 
   // Zu kurz — unter dem Mindest-Weg passiert nichts.
-  await wisch(page, { dx: -40, at: { x: 400, y: 150 } });
+  await wisch(page, { dx: -40, at });
   await expect(log).toHaveText('vor,zurueck');
 
-  // Zu steil — das wollte scrollen.
-  await wisch(page, { dx: -140, dy: 200, at: { x: 400, y: 150 } });
+  // Zu steil — das wollte scrollen (und rollt weiterhin).
+  await wisch(page, { dx: -100, dy: 200, at });
   await expect(log).toHaveText('vor,zurueck');
+});
 
-  // Die Maus zieht Text auf, nicht Seiten um.
-  await wisch(page, { dx: -140, at: { x: 400, y: 150 }, zeigerArt: 'mouse' });
-  await expect(log).toHaveText('vor,zurueck');
+test('Baustein: die Maus blättert nicht', async ({ page }) => {
+  await mount(page, 'mountProbe');
+  const at = await mitteVon(page, 'wisch-flaeche');
+  // Mit gedrückter Maus quer ziehen heißt Text auswählen, nicht blättern —
+  // eine Maus erzeugt keine Touch-Ereignisse, also sieht der Baustein sie nie.
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(at.x - i * 18, at.y);
+  await page.mouse.up();
+  await expect(page.getByTestId('wisch-log')).toHaveText('');
+});
 
-  // Der Stift zählt wie der Finger.
-  await wisch(page, { dx: -140, at: { x: 400, y: 150 }, zeigerArt: 'pen' });
-  await expect(log).toHaveText('vor,zurueck,vor');
+test('Baustein: der Roller dazwischen rollt weiter', async ({ page }) => {
+  await mount(page, 'mountProbe');
+  const at = await mitteVon(page, 'wisch-flaeche');
+  const stand = () => page.getByTestId('wisch-roller').evaluate((el) => el.scrollTop);
+
+  expect(await stand()).toBe(0);
+  await wisch(page, { dx: 0, dy: -200, at });
+  expect(await stand(), 'der Roller unter der Wisch-Fläche rollt nicht mehr').toBeGreaterThan(50);
+  await expect(page.getByTestId('wisch-log'), 'Rollen wurde als Wisch gezählt').toHaveText('');
 });
 
 test('Baustein: Eingabefeld und Quer-Roller behalten ihr Streichen', async ({ page }) => {
@@ -230,31 +265,31 @@ test('Baustein: Eingabefeld und Quer-Roller behalten ihr Streichen', async ({ pa
 
   // Quer über ein Textfeld ziehen wählt Text aus — das schlägt das Blättern.
   const feld = (await page.getByTestId('wisch-feld').boundingBox())!;
-  await wisch(page, { dx: -140, at: { x: feld.x + feld.width - 20, y: feld.y + feld.height / 2 } });
+  await wisch(page, { dx: -180, at: { x: Math.round(feld.x + feld.width - 20), y: Math.round(feld.y + feld.height / 2) } });
   await expect(log).toHaveText('');
 
   // Ein Streifen, der selbst quer rollt, rollt — er blättert nicht zusätzlich.
   const streifen = (await page.getByTestId('wisch-streifen').boundingBox())!;
-  await wisch(page, { dx: -140, at: { x: streifen.x + streifen.width - 20, y: streifen.y + streifen.height / 2 } });
+  await wisch(page, { dx: -180, at: { x: Math.round(streifen.x + streifen.width - 20), y: Math.round(streifen.y + streifen.height / 2) } });
   await expect(log).toHaveText('');
 
   // Daneben, auf der freien Fläche, wischt es weiterhin.
-  const frei = (await page.getByTestId('wisch-flaeche').boundingBox())!;
-  await wisch(page, { dx: -140, at: { x: frei.x + frei.width / 2, y: frei.y + frei.height / 2 } });
+  await wisch(page, { dx: -180, at: await mitteVon(page, 'wisch-flaeche') });
   await expect(log).toHaveText('vor');
 });
 
 test('Baustein: ein laufender Zug hat Vorrang', async ({ page }) => {
   await mount(page, 'mountProbe', { blocked: true });
-  await wisch(page, { dx: -140, at: { x: 400, y: 150 } });
+  await wisch(page, { dx: -180, at: await mitteVon(page, 'wisch-flaeche') });
   await expect(page.getByTestId('wisch-log')).toHaveText('');
 });
 
 test('Baustein: in RTL dreht sich die Bedeutung mit', async ({ page }) => {
   await mount(page, 'mountProbe', { rtl: true });
   const log = page.getByTestId('wisch-log');
-  await wisch(page, { dx: -140, at: { x: 400, y: 150 } });
+  const at = await mitteVon(page, 'wisch-flaeche');
+  await wisch(page, { dx: -180, at });
   await expect(log).toHaveText('zurueck');
-  await wisch(page, { dx: 140, at: { x: 400, y: 150 } });
+  await wisch(page, { dx: 180, at });
   await expect(log).toHaveText('zurueck,vor');
 });

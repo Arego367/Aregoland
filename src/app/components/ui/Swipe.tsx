@@ -3,10 +3,8 @@
  *
  * App-weiter Baustein für „mit dem Finger quer über die Fläche streichen und
  * damit eine Seite weiterblättern". Eigenbau wie das Ziehen & Ablegen daneben
- * (`ui/DragDrop.tsx`) — ein eigener Zeiger-Nachbau pro Screen ist verboten,
- * weil die heiklen Teile überall dieselben sind: senkrechtes Scrollen darf die
- * Geste nicht verlieren, ein laufender Zug muss Vorrang behalten, und die
- * Leserichtung dreht die Bedeutung um.
+ * (`ui/DragDrop.tsx`) — ein eigener Nachbau pro Screen ist verboten, weil die
+ * heiklen Teile überall dieselben sind und keiner davon offensichtlich ist.
  *
  * **Wischen ist nie der einzige Weg** (R5). Der Baustein bewegt nichts von
  * selbst und ersetzt keine Bedienelemente — er meldet nur „vor" oder „zurück".
@@ -14,9 +12,37 @@
  * denn eine Geste ist mit Tastatur nicht auslösbar und wird von Screenreadern
  * abgefangen, bevor sie hier ankommt.
  *
- * **Nur Finger und Stift.** Mit der Maus zieht man Text auf, nicht Seiten um;
- * am Rechner sind die Knöpfe der Weg. Darum sieht der Baustein `pointerType`
- * `mouse` gar nicht erst an.
+ * ## Warum Touch-Ereignisse und nicht Zeiger-Ereignisse
+ *
+ * Das ist der Kern des Bausteins, und er ist die Antwort auf einen Fehler, der
+ * am Gerät auftrat, während der Prüfstand grün blieb (Support #109).
+ *
+ * Auf Zeiger-Ereignissen gebaut, gibt es die Geste in einer scrollbaren Liste
+ * **nicht** — lautlos. Sobald der Browser die Bewegung als Scroll-Versuch
+ * einstuft (nach dem ersten Zucken, ~16 px), bricht er die Zeiger-Kette mit
+ * `pointercancel` ab und schickt keine weiteren `pointermove` mehr. Dass die
+ * Fläche gar nicht quer rollen KANN, hält ihn davon nicht ab. Am gerenderten
+ * Alltag gemessen, ein waagerechter Wisch über 180 px:
+ *
+ * | | Ereignisse |
+ * | --- | --- |
+ * | `pointermove` | **1**, dann `pointercancel` |
+ * | `touchmove`   | **alle 10**, bis zum vollen Weg |
+ *
+ * Touch-Ereignisse überleben den Abbruch. Darum hört der Baustein auf sie.
+ *
+ * **`touch-action` wäre der falsche Weg gewesen.** Naheliegend ist, dem
+ * Browser das waagerechte Pannen per `touch-action: pan-y` abzunehmen. Das
+ * greift hier aber nicht: der Wert wird nur vom berührten Element bis zum
+ * **nächsten scrollenden Vorfahren** geschnitten. Liegt zwischen Finger und
+ * Wisch-Fläche eine Liste mit `overflow-y-auto` — im Alltag genau so —, wird
+ * der Wert der Fläche nie ausgewertet. Nachgemessen und verworfen; er hätte
+ * zusätzlich das Aufziehen (R5, WCAG 1.4.4) und jeden quer rollenden Streifen
+ * innerhalb der Fläche gekostet.
+ *
+ * **Nur Finger (und Stift, wo er als Finger gemeldet wird).** Mit der Maus
+ * zieht man Text auf, nicht Seiten um; am Rechner sind die Knöpfe der Weg. Das
+ * ergibt sich hier von selbst: eine Maus erzeugt keine Touch-Ereignisse.
  *
  * **Kein Klick-Schlucker.** Naheliegend wäre, den Klick nach dem Wisch
  * abzufangen (so macht es das Ziehen & Ablegen nebenan) — damit ein Wisch über
@@ -33,7 +59,8 @@ import * as React from "react";
 const MIN_DISTANCE_PX = 60;
 /**
  * Erlaubte Schräglage: der senkrechte Weg darf höchstens 60 % des waagerechten
- * sein. Alles Steilere wollte scrollen.
+ * sein. Alles Steilere wollte scrollen — und scrollt auch weiterhin, denn der
+ * Baustein greift nicht ein.
  */
 const MAX_OFF_AXIS_RATIO = 0.6;
 /** Kleines Wackeln, das noch nicht als Bewegungs-Beginn zählt. */
@@ -78,7 +105,8 @@ function claimedByTarget(target: Element | null, root: Element | null): boolean 
 }
 
 interface Track {
-  pointerId: number;
+  /** Welcher Finger — mehrere gleichzeitig sind kein Wisch. */
+  touchId: number;
   startX: number;
   startY: number;
   x: number;
@@ -99,7 +127,7 @@ export interface SwipeAreaProps {
    */
   onSwipe: (direction: -1 | 1) => void;
   /**
-   * Wird beim Loslassen gefragt: `true` schluckt den Wisch. Für Flächen, auf
+   * Wird während der Geste gefragt: `true` schluckt den Wisch. Für Flächen, auf
    * denen gleichzeitig etwas gezogen werden kann — dort hat der Zug Vorrang.
    * Muss synchron antworten (üblicherweise aus einem Ref).
    */
@@ -114,10 +142,9 @@ export interface SwipeAreaProps {
  * Klassen und Kinder kommen von außen, damit sie im Layout an die Stelle des
  * Containers treten kann, den sie ersetzt.
  *
- * Setzt bewusst **kein** `touch-action`: senkrechtes Scrollen bleibt Sache des
- * Browsers und wird nicht angefasst. Bricht der Browser die Geste dabei ab
- * (`pointercancel`), wird derselbe Maßstab angelegt wie beim Loslassen — ein
- * Scroll-Abbruch erfüllt ihn nicht, ein zur Seite fortgeführter Wisch schon.
+ * Fasst das Scrollen **nicht** an: kein `touch-action`, kein `preventDefault`.
+ * Senkrecht rollt die Liste weiter wie zuvor, Aufziehen bleibt möglich, und ein
+ * zu steiler Weg zählt schlicht nicht als Wisch.
  */
 export function SwipeArea({ onSwipe, isBlocked, className, style, children }: SwipeAreaProps) {
   const nodeRef = React.useRef<HTMLDivElement | null>(null);
@@ -152,12 +179,10 @@ export function SwipeArea({ onSwipe, isBlocked, className, style, children }: Sw
     // zurück.
     //
     // Gefragt wird, ob WÄHREND der Geste ein Zug lief — nicht, ob beim
-    // Loslassen noch einer läuft. Der Unterschied ist der ganze Punkt: beide
-    // hängen am selben `pointerup`, und der Zug hängt sich zuerst ein (sein
-    // Handler sitzt an der Termin-Pille, unserer an der Fläche darüber — die
-    // Pille kommt zuerst dran). Er räumt also auf und meldet „kein Zug mehr",
-    // bevor wir überhaupt gefragt werden. Ein Blick auf den Ist-Zustand käme
-    // immer zu spät und würde jeden Termin-Zug zusätzlich als Wisch zählen.
+    // Loslassen noch einer läuft. Der Unterschied ist der ganze Punkt: der Zug
+    // räumt beim Loslassen auf und meldet „kein Zug mehr", bevor wir überhaupt
+    // gefragt werden. Ein Blick auf den Ist-Zustand käme immer zu spät und
+    // würde jeden Termin-Zug zusätzlich als Wisch zählen.
     if (t.blocked) return;
     // Erst hier gefragt, nicht beim Aufsetzen: die Suche läuft den Elternpfad
     // hinauf und kostet etwas — für jeden gewöhnlichen Tipp wäre das umsonst.
@@ -169,52 +194,65 @@ export function SwipeArea({ onSwipe, isBlocked, className, style, children }: Sw
     cbRef.current.onSwipe(toTheLeft !== rtl ? 1 : -1);
   }, [detach, passes]);
 
-  const handlePointerDown = React.useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
+  const handleTouchStart = React.useCallback(
+    (event: React.TouchEvent<HTMLDivElement>) => {
       // Zweiter Finger (Aufziehen/Zusammenziehen) — die laufende Geste ist
       // damit keine Wisch-Geste mehr.
-      if (trackRef.current) {
+      if (trackRef.current || event.touches.length !== 1) {
         detach();
         return;
       }
-      if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
-
-      const pointerId = event.pointerId;
+      const touch = event.touches[0];
+      const touchId = touch.identifier;
       trackRef.current = {
-        pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        x: event.clientX,
-        y: event.clientY,
+        touchId,
+        startX: touch.clientX,
+        startY: touch.clientY,
+        x: touch.clientX,
+        y: touch.clientY,
         movedAt: null,
         blocked: cbRef.current.isBlocked?.() === true,
         target: event.target instanceof Element ? event.target : null,
       };
 
-      const onMove = (e: PointerEvent) => {
+      /** Unseren Finger aus dem Ereignis fischen — er muss nicht der erste sein. */
+      const mine = (list: TouchList, id: number): Touch | null => {
+        for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
+        return null;
+      };
+
+      const onMove = (e: TouchEvent) => {
         const t = trackRef.current;
-        if (!t || e.pointerId !== t.pointerId) return;
-        t.x = e.clientX;
-        t.y = e.clientY;
+        if (!t) return;
+        if (e.touches.length > 1) { detach(); return; }
+        const touchNow = mine(e.touches, t.touchId);
+        if (!touchNow) return;
+        t.x = touchNow.clientX;
+        t.y = touchNow.clientY;
         if (t.movedAt == null && Math.hypot(t.x - t.startX, t.y - t.startY) > SLOP_PX) {
           t.movedAt = Date.now();
         }
         // Einmal gesperrt, für diese Geste gesperrt (siehe `finish`).
         if (!t.blocked && cbRef.current.isBlocked?.() === true) t.blocked = true;
       };
-      const onUp = (e: PointerEvent) => {
+      const onEnd = (e: TouchEvent) => {
         const t = trackRef.current;
-        if (!t || e.pointerId !== t.pointerId) return;
+        if (!t) return;
+        // Nur reagieren, wenn UNSER Finger losgelassen wurde.
+        if (!mine(e.changedTouches, t.touchId)) return;
         finish();
       };
+      const onCancel = () => detach();
 
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onUp);
+      // `passive` bleibt der Standard (true) — wir rufen nie `preventDefault`,
+      // und der Browser soll beim Scrollen nicht auf uns warten müssen.
+      window.addEventListener("touchmove", onMove);
+      window.addEventListener("touchend", onEnd);
+      window.addEventListener("touchcancel", onCancel);
       detachRef.current = () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
+        window.removeEventListener("touchmove", onMove);
+        window.removeEventListener("touchend", onEnd);
+        window.removeEventListener("touchcancel", onCancel);
       };
     },
     [detach, finish],
@@ -224,7 +262,7 @@ export function SwipeArea({ onSwipe, isBlocked, className, style, children }: Sw
   React.useEffect(() => detach, [detach]);
 
   return (
-    <div ref={nodeRef} className={className} style={style} onPointerDown={handlePointerDown}>
+    <div ref={nodeRef} className={className} style={style} onTouchStart={handleTouchStart}>
       {children}
     </div>
   );
