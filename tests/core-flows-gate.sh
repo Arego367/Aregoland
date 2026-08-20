@@ -765,6 +765,25 @@ SMOKE_TESTS=(
   tests/space-cloud-crypto.smoke.mjs
   tests/space-cloud-folder-key.smoke.mjs
   tests/space-cloud-folder-key-sync.smoke.mjs
+  # HAUS-WOLKE DELEGATION (418v) — der Gruender stellt einen selbst-tragenden
+  # Grant aus ("Geraet G darf in Haus S verwalten, gueltig bis T"). Geprueft wird
+  # der Sign-String (`grantCanonical` — jedes Feld muss ihn veraendern, sonst
+  # deckt eine Signatur darueber das Feld nicht ab), das Ausstellen und
+  # `isGrantUsable`: Haus-, Geraete- und Capability-Bindung plus Ablauf und
+  # Uhr-Toleranz. Faellt eine dieser Bindungen, waehlt der Client einen fremden
+  # oder abgelaufenen Grant fuer eine Verwalter-Aktion aus.
+  # Seit 1257g faehrt der Test das ECHTE Modul; vorher baute er die Primitive im
+  # Testfile nach und blieb gruen, als der Ablauf-Riegel und die Haus-Bindung aus
+  # `isGrantUsable` entfernt wurden.
+  # ACHTUNG, bewusste Luecke: Der alte Nachbau enthielt ein
+  # `verifyDelegationGrant` (angeblich `signaling-server/server.js`) — diese
+  # Funktion ist mit 418x/A6b AUSGEBAUT. Die Grant-Signatur wird im
+  # ausgelieferten Code nirgends geprueft. Wer sie pruefen soll, entscheidet
+  # Deckblatt 1320; bis dahin behauptet dieser Test KEINE Echtheitspruefung.
+  # Gegenproben vor dem Eintragen: Ablauf-Riegel raus -> 2 rot; Haus-Bindung raus
+  # -> 1 rot; Geraete-Bindung raus -> 1 rot; Zukunfts-Riegel raus -> 1 rot;
+  # Capability-Riegel raus -> 2 rot; Capability-Sortierung im Canonical raus ->
+  # 1 rot. (Die ersten beiden blieben mit dem alten Nachbau gruen.)
   tests/space-cloud-delegation.smoke.mjs
   tests/space-cloud-delegation-sync.smoke.mjs
   tests/space-cloud-name-key.smoke.mjs
