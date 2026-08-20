@@ -127,9 +127,15 @@ function noteArrival(kind: string): void {
   }
   // Niemand schaut auf die Einstellungs-Seite (Nutzer ist weitergezogen) —
   // dann sagt es die Einblendung.
+  // Der Weckruf kommt ASYNCHRON an, oft Minuten später und auf einem anderen
+  // Bildschirm — insofern ein Ereignis, kein unmittelbares Ergebnis eines
+  // Knopfdrucks. Als Toast bleibt er darum erlaubt, muss aber an seine Stelle
+  // führen (`0 App Modul.md` 0.1.20): zurück in die Benachrichtigungs-
+  // Einstellungen, wo der Test gestartet wurde und sein Ergebnis hingehört.
   showAppToast({
     text: i18n.t("settings.notifTestArrivedToast", { type: testKindLabel(kind) }),
     type: "success",
+    onClick: () => window.dispatchEvent(new Event("aregoland-open-notifications")),
   });
 }
 

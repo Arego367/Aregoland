@@ -385,8 +385,6 @@
     "delete": "Verwijderen",
     "deleteConfirmTitle": "Notitie verwijderen?",
     "deleteConfirmBody": "De notitie en de bijbehorende foto's, spraakberichten en locatie worden van dit apparaat verwijderd. Dit kan niet ongedaan worden gemaakt.",
-    "deleted": "Notitie verwijderd",
-    "saved": "Notitie opgeslagen",
     "nothingToSave": "Schrijf iets, kies een stemming of voeg iets toe — dan kan ik het opslaan.",
     "empty": "Nog geen notitie. Tik hierboven op het schrijfveld en schrijf gewoon los — alleen voor jou, op dit apparaat.",
     "noText": "(zonder tekst)",
@@ -938,7 +936,6 @@
   },
   "profile": {
     "title": "Mijn profiel",
-    "savedLocally": "Profiel lokaal opgeslagen!",
     "avatarTooLarge": "De afbeelding is te groot ({{size}} KB). Maximaal toegestaan is 500 KB. Kies een kleinere afbeelding.",
     "yourId": "Je Aregoland ID",
     "idPending": "Wordt geladen …",
@@ -2568,7 +2565,6 @@
     "description": "Beschrijving",
     "descPlaceholder": "Waar gaat deze Space over?",
     "createBtn": "Space aanmaken",
-    "createSuccess": "Connect-huis aangemaakt!",
     "previewTitle": "Voorbeeld",
     "previewBody": "Dit gedeelte is een proefopzet. De categorieën zijn voorbeelden, de plusknop en de verificatieschakelaar hebben nog geen werking. We bouwen dit later helemaal af."
   },
@@ -4436,7 +4432,6 @@
     "body": "{{from}} wil {{kind}} met je delen.",
     "bodyNamed": "{{from}} wil {{kind}} met je delen: «{{title}}».",
     "hint": "Het verschijnt pas voor je zodra je accepteert.",
-    "acceptedToast": "Geaccepteerd — je vindt het nu in de app.",
     "kind_shopping_list": "een boodschappenlijst",
     "kind_bring_list": "een «Wie brengt wat»-lijst",
     "kind_poll": "een stemming",
@@ -4449,8 +4444,7 @@
   },
   "contactLink": {
     "title": "Contact toevoegen",
-    "body": "Deze persoon heeft je zijn of haar contactlink gestuurd. Jij beslist zelf of je diegene toevoegt.",
-    "addedToast": "{{name}} is toegevoegd als contact"
+    "body": "Deze persoon heeft je zijn of haar contactlink gestuurd. Jij beslist zelf of je diegene toevoegt."
   },
   "groupProfile": {
     "title": "Groep",

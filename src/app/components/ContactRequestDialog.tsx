@@ -5,6 +5,7 @@ import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@
 import Button from './Button';
 import type { IncomingContactRequest } from '@/app/lib/contact-requests';
 import { resolveContactRequestName } from '@/app/lib/app-helpers';
+import NoticeBox from "./NoticeBox";
 
 interface ContactRequestDialogProps {
   /** Offene Anfrage, oder null wenn der Dialog geschlossen ist. */
@@ -16,6 +17,12 @@ interface ContactRequestDialogProps {
   onReject: (request: IncomingContactRequest) => void;
   /** Blockieren → Absender blockieren + Anfrage verwerfen. */
   onBlock: (request: IncomingContactRequest) => void;
+  /**
+   * Was aus dem Annehmen wurde. Steht IM Blatt und hält es offen
+   * (`0 App Modul.md` 0.1.56) — vorher schloss es sich, und ein Toast trug die
+   * Auskunft davon, ob die Antwort schon rausging oder erst später geht.
+   */
+  result?: string | null;
 }
 
 function getInitials(name: string): string {
@@ -37,6 +44,7 @@ export function ContactRequestDialog({
   onAccept,
   onReject,
   onBlock,
+  result = null,
 }: ContactRequestDialogProps) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
@@ -65,6 +73,18 @@ export function ContactRequestDialog({
         const name = resolveContactRequestName(request);
         return (
         <div className="space-y-5">
+          {/* Angenommen — und was daraus wurde. Der Kontakt steht ab jetzt in
+              der Liste; ob die Antwort SCHON beim anderen ist, sieht man dort
+              aber nicht. Darum bleibt das Blatt stehen und sagt es (0.1.56). */}
+          {result && (
+            <div className="space-y-3">
+              <NoticeBox tone="accent" icon={<UserCheck size={16} aria-hidden="true" />}>
+                <p role="status">{result}</p>
+              </NoticeBox>
+              <Button block onClick={onClose}>{t('common.done')}</Button>
+            </div>
+          )}
+          {!result && (
           <div className="flex flex-col items-center text-center space-y-3">
             <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
               <span className="text-2xl font-bold select-none" aria-hidden="true">
@@ -81,12 +101,16 @@ export function ContactRequestDialog({
               {t('contactRequest.body', { name })}
             </AlertDialogDescription>
           </div>
+          )}
 
+          {!result && (
           <div className="flex items-start gap-2 bg-accent-soft border border-accent/30 rounded-xl p-3">
             <ShieldCheck size={15} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
             <p className="text-xs text-accent leading-relaxed">{t('contactRequest.hint')}</p>
           </div>
+          )}
 
+          {!result && (
           <div className="space-y-2">
             <Button variant="primary" block size="lg" onClick={handleAccept} disabled={busy}>
               {busy ? (
@@ -106,6 +130,7 @@ export function ContactRequestDialog({
               {t('contactRequest.block')}
             </Button>
           </div>
+          )}
         </div>
         );
       })()}

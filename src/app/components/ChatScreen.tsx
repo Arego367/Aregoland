@@ -79,7 +79,12 @@ interface ChatScreenProps {
    * Gruppen-Anruf (11.12): die Anruf-Knöpfe einer Gruppe starten den
    * Mesh-Gruppen-Call der App-Ebene statt des 1:1-Orchestrators.
    */
-  onStartGroupCall?: (type: CallType) => void;
+  /**
+   * Startet den Mesh-Gruppen-Anruf der App-Ebene. Rückgabe: `null` = läuft,
+   * sonst der GRUND, warum nicht — der Chat zeigt ihn an seiner Stelle
+   * (`0 App Modul.md` 0.1.56), statt dass die App-Ebene eine Einblendung wirft.
+   */
+  onStartGroupCall?: (type: CallType) => string | null;
   chatId: string;
   chatName: string;
   chatAvatar: string;
@@ -1618,7 +1623,7 @@ export default function ChatScreen({
     // Gruppen-Chat: der Anruf ist ein Mesh-Gruppen-Call (11.12) — App-Ebene
     // übernimmt (Klingeln + Call-Raum), hier läuft kein 1:1-Orchestrator an.
     if (isGroup && onStartGroupCall) {
-      onStartGroupCall(type);
+      setCallError(onStartGroupCall(type));
       return;
     }
     // Doppelklick-/Re-Entry-Schutz: läuft schon ein Wähl-Vorgang (outgoingDialing)

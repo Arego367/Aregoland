@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "@/app/components/ui/motion";
 import { Phone, PhoneOff, Video, MessageSquare } from "lucide-react";
 import Button from "@/app/components/Button";
+import InlineError from "@/app/components/InlineError";
 import i18n from "@/i18n/i18n";
 import { CallTone } from "@/app/lib/call-tone";
 import { loadRejectTemplates, type RejectTemplate } from "@/app/lib/reject-templates";
@@ -52,13 +53,20 @@ interface Props {
   onReject: () => void;
   /** 448t: Ablehnen UND eine kurze Chat-Nachricht an den Anrufer senden. */
   onRejectWithMessage: (text: string) => void;
+  /**
+   * Warum das Annehmen nicht ging. Steht unter den Knöpfen des Banners und
+   * hält es offen (`0 App Modul.md` 0.1.56) — vorher verschwand das Banner und
+   * ein Toast trug den Grund davon, während der Mensch noch auf „Annehmen"
+   * starrte.
+   */
+  acceptError?: string | null;
 }
 
 // Vibrations-Muster (Hör-Alternative, EAA) — wiederholt, solange das Banner steht.
 const VIBRATION_PATTERN = [400, 200, 400];
 const VIBRATION_INTERVAL_MS = 1600;
 
-export default function IncomingCallBanner({ incomingCall, onAccept, onReject, onRejectWithMessage }: Props) {
+export default function IncomingCallBanner({ incomingCall, onAccept, onReject, onRejectWithMessage, acceptError = null }: Props) {
   const reduceMotion = useReducedMotion();
   const roomId = incomingCall?.roomId;
   const connecting = incomingCall?.connecting === true;
@@ -170,6 +178,7 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                   <Button
                     size="icon"
                     onClick={onAccept}
+                    aria-describedby={acceptError ? "anruf-annehmen-absage" : undefined}
                     aria-label={
                       incomingCall.callType === 'video'
                         ? i18n.t('call.acceptVideo', { defaultValue: 'Videoanruf annehmen' })
@@ -184,6 +193,8 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
                 )}
               </div>
             </div>
+
+            {acceptError && <InlineError id="anruf-annehmen-absage">{acceptError}</InlineError>}
 
             {/* 448t: Vorlagen-Auswahl — Tippen lehnt ab UND sendet die Nachricht. */}
             <AnimatePresence>

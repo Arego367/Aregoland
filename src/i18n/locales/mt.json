@@ -386,8 +386,6 @@
     "delete": "Ħassar",
     "deleteConfirmTitle": "Tħassar l-entrata?",
     "deleteConfirmBody": "L-entrata u r-ritratti, in-noti bil-vuċi u l-post tagħha jitħassru minn dan l-apparat. Dan ma jistax jitreġġa’ lura.",
-    "deleted": "L-entrata tħassret",
-    "saved": "L-entrata ġiet issejvjata",
     "nothingToSave": "Ikteb xi ħaġa, agħżel burdata jew waħħal xi ħaġa — imbagħad nista’ nissejvjaha.",
     "empty": "Għad m’hemm l-ebda entrata. Ittappja fuq il-kaxxa tal-kitba hawn fuq u sempliċiment ibda tikteb — għalik biss, fuq dan l-apparat.",
     "noText": "(mingħajr test)",
@@ -939,7 +937,6 @@
   },
   "profile": {
     "title": "Il-Profil Tiegħi",
-    "savedLocally": "Profil issejvjat lokalment!",
     "avatarTooLarge": "L-istampa hija kbira wisq ({{size}} KB). L-ogħla permess huwa 500 KB. Jekk jogħġbok agħżel stampa iżgħar.",
     "yourId": "L-AL-ID Tiegħek",
     "idPending": "Qed jillowdja …",
@@ -2576,7 +2573,6 @@
     "description": "Deskrizzjoni",
     "descPlaceholder": "Dwar xiex inhu dan l-ispazju?",
     "createBtn": "Oħloq spazju",
-    "createSuccess": "Inħoloq spazju Connect!",
     "previewTitle": "Ħarsa minn qabel",
     "previewBody": "Din it-taqsima hija biss verżjoni ta’ prova. Il-kategoriji huma eżempji, u l-buttuna Plus u l-iswiċċ Verifikat għadhom ma jagħmlu xejn. Se nibnuha sew aktar tard."
   },
@@ -4451,7 +4447,6 @@
     "body": "{{from}} jixtieq jaqsam {{kind}} miegħek.",
     "bodyNamed": "{{from}} jixtieq jaqsam {{kind}} miegħek: “{{title}}”.",
     "hint": "Jidher għandek biss meta taċċetta.",
-    "acceptedToast": "Aċċettat – issa ssibu fl-app.",
     "kind_shopping_list": "lista tax-xiri",
     "kind_bring_list": "lista “min iġib xiex”",
     "kind_poll": "votazzjoni",
@@ -4464,8 +4459,7 @@
   },
   "contactLink": {
     "title": "Żid kuntatt",
-    "body": "Din il-persuna bagħtitlek il-link tal-kuntatt tagħha. Int tiddeċiedi jekk iżżidhiex.",
-    "addedToast": "{{name}} ġie miżjud bħala kuntatt"
+    "body": "Din il-persuna bagħtitlek il-link tal-kuntatt tagħha. Int tiddeċiedi jekk iżżidhiex."
   },
   "groupProfile": {
     "title": "Grupp",

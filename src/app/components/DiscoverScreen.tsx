@@ -11,7 +11,6 @@ import SettingRow from "./SettingRow";
 import RadioCardGroup from "./RadioCardGroup";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
-import { showAppToast } from "@/app/lib/app-toast";
 import { PALETTE_SOLID_CLASS, type PaletteTone } from "@/app/lib/palette-color";
 
 interface DiscoverScreenProps {
@@ -82,13 +81,18 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const [selectedCategory, setSelectedCategory] = useState<ConnectCategory>("dating");
   const [description, setDescription] = useState("");
   const [requireVerification, setRequireVerification] = useState(false);
+  // Der Vorschau-Hinweis unter „Erstellen" — er bleibt stehen, bis der Weg
+  // wieder verlassen wird.
+  const [createNote, setCreateNote] = useState(false);
 
   const handleCreateSpace = () => {
-    // Probe-Aufbau: es wird noch nichts angelegt. Die Rückmeldung läuft über den
-    // Toast-Baustein (0.1.20), nicht über die System-Meldung `alert()` — die
-    // sieht auf jedem Gerät anders aus und kennt das Erscheinungsbild nicht.
-    showAppToast({ text: t('discover.createSuccess'), type: "success" });
-    setView("overview");
+    // Probe-Aufbau: es wird noch nichts angelegt — und genau das sagt die
+    // Rückmeldung jetzt, statt „erstellt!" zu behaupten. Sie steht unter dem
+    // Knopf, der sie ausgelöst hat, und bleibt dort stehen (`0 App Modul.md`
+    // 0.1.56); der frühere Toast war nach sechs Sekunden weg, und wer ihn
+    // verpasste, hielt ein Haus für angelegt, das es nie gab (**P14**: was nicht
+    // ging, sagt warum). Darum springt die Ansicht auch nicht mehr zurück.
+    setCreateNote(true);
   };
 
   const renderHeader = (title: string, backAction: () => void) => (
@@ -166,9 +170,19 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
               />
             </SettingsCard>
 
-            <Button block size="lg" onClick={handleCreateSpace}>
+            <Button
+              block
+              size="lg"
+              onClick={handleCreateSpace}
+              aria-describedby={createNote ? "entdecken-vorschau-hinweis" : undefined}
+            >
               {t('discover.createBtn')}
             </Button>
+            {createNote && (
+              <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
+                <p role="status" id="entdecken-vorschau-hinweis">{t('discover.createPreviewNote')}</p>
+              </NoticeBox>
+            )}
 
           </div>
         </div>

@@ -385,8 +385,6 @@
     "delete": "Dzēst",
     "deleteConfirmTitle": "Dzēst ierakstu?",
     "deleteConfirmBody": "Ieraksts un tā fotoattēli, balss piezīmes un vieta tiks dzēsti no šīs ierīces. To nevar atsaukt.",
-    "deleted": "Ieraksts dzēsts",
-    "saved": "Ieraksts saglabāts",
     "nothingToSave": "Uzraksti kaut ko, izvēlies noskaņojumu vai pievieno kaut ko — tad varēšu to saglabāt.",
     "empty": "Vēl nav neviena ieraksta. Pieskaries augšā rakstīšanas laukam un vienkārši sāc rakstīt — tikai tev, šajā ierīcē.",
     "noText": "(bez teksta)",
@@ -938,7 +936,6 @@
   },
   "profile": {
     "title": "Mans profils",
-    "savedLocally": "Profils saglabāts lokāli!",
     "avatarTooLarge": "Attēls ir pārāk liels ({{size}} KB). Atļauti ir ne vairāk kā 500 KB. Lūdzu, izvēlies mazāku attēlu.",
     "yourId": "Tava Aregoland ID",
     "idPending": "Ielādē …",
@@ -2573,7 +2570,6 @@
     "description": "Apraksts",
     "descPlaceholder": "Par ko ir šī māja?",
     "createBtn": "Izveidot māju",
-    "createSuccess": "Connect māja izveidota!",
     "previewTitle": "Priekšskatījums",
     "previewBody": "Šī sadaļa ir izmēģinājuma versija. Kategorijas ir piemēri, plusa poga un verifikācijas slēdzis vēl nedarbojas. Vēlāk mēs to izveidosim pienācīgi."
   },
@@ -4442,7 +4438,6 @@
     "body": "{{from}} vēlas ar tevi dalīties ar {{kind}}.",
     "bodyNamed": "{{from}} vēlas ar tevi dalīties ar {{kind}}: „{{title}}“.",
     "hint": "Tev tas parādīsies tikai tad, kad pieņemsi.",
-    "acceptedToast": "Pieņemts – tagad to atradīsi lietotnē.",
     "kind_shopping_list": "iepirkumu sarakstu",
     "kind_bring_list": "sarakstu „Kurš ko atnesīs“",
     "kind_poll": "aptauju",
@@ -4455,8 +4450,7 @@
   },
   "contactLink": {
     "title": "Pievienot kontaktu",
-    "body": "Šī persona tev nosūtīja savu kontakta saiti. Tu pats izlem, vai to pievienot.",
-    "addedToast": "{{name}} tika pievienots kā kontakts"
+    "body": "Šī persona tev nosūtīja savu kontakta saiti. Tu pats izlem, vai to pievienot."
   },
   "groupProfile": {
     "title": "Grupa",

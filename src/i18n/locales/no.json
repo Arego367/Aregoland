@@ -385,8 +385,6 @@
     "delete": "Slett",
     "deleteConfirmTitle": "Slette notatet?",
     "deleteConfirmBody": "Notatet og bildene, talenotatene og stedet blir slettet fra denne enheten. Dette kan ikke angres.",
-    "deleted": "Notat slettet",
-    "saved": "Notat lagret",
     "nothingToSave": "Skriv noe, velg et humør eller legg ved noe — så kan jeg lagre det.",
     "empty": "Ingen notater ennå. Trykk på skrivefeltet øverst og bare begynn å skrive — bare for deg, på denne enheten.",
     "noText": "(uten tekst)",
@@ -938,7 +936,6 @@
   },
   "profile": {
     "title": "Min profil",
-    "savedLocally": "Profil lagret lokalt!",
     "avatarTooLarge": "Bildet er for stort ({{size}} KB). Maks tillatt er 500 KB. Velg et mindre bilde.",
     "yourId": "Din Aregoland-ID",
     "idPending": "Laster …",
@@ -2568,7 +2565,6 @@
     "description": "Beskrivelse",
     "descPlaceholder": "Hva handler dette Space om?",
     "createBtn": "Opprett Space",
-    "createSuccess": "Connect-hus opprettet!",
     "previewTitle": "Forhåndsvisning",
     "previewBody": "Dette området er en prøveoppsett. Kategoriene er eksempler, plussknappen og verifisert-bryteren har ingen funksjon ennå. Vi bygger dette skikkelig senere."
   },
@@ -4436,7 +4432,6 @@
     "body": "{{from}} vil dele {{kind}} med deg.",
     "bodyNamed": "{{from}} vil dele {{kind}} med deg: «{{title}}».",
     "hint": "Det dukker opp hos deg først når du godtar.",
-    "acceptedToast": "Godtatt — du finner det i appen nå.",
     "kind_shopping_list": "en handleliste",
     "kind_bring_list": "en «Hvem tar med hva»-liste",
     "kind_poll": "en avstemning",
@@ -4449,8 +4444,7 @@
   },
   "contactLink": {
     "title": "Legg til kontakt",
-    "body": "Denne personen har sendt deg kontaktlenken sin. Du bestemmer selv om du legger dem til.",
-    "addedToast": "{{name}} ble lagt til som kontakt"
+    "body": "Denne personen har sendt deg kontaktlenken sin. Du bestemmer selv om du legger dem til."
   },
   "groupProfile": {
     "title": "Gruppe",

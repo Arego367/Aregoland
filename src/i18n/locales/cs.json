@@ -385,8 +385,6 @@
     "delete": "Odstranit",
     "deleteConfirmTitle": "Odstranit zápis?",
     "deleteConfirmBody": "Zápis a jeho fotky, hlasové poznámky a místo budou z tohoto zařízení odstraněny. Tuto akci nelze vrátit zpět.",
-    "deleted": "Zápis odstraněn",
-    "saved": "Zápis uložen",
     "nothingToSave": "Napiš něco, vyber náladu nebo něco přilož — pak to můžu uložit.",
     "empty": "Zatím žádný zápis. Klepni nahoře na pole pro psaní a jen piš — jen pro tebe, na tomto zařízení.",
     "noText": "(bez textu)",
@@ -938,7 +936,6 @@
   },
   "profile": {
     "title": "Můj profil",
-    "savedLocally": "Profil uložen lokálně!",
     "avatarTooLarge": "Obrázek je příliš velký ({{size}} KB). Povoleno je nejvýše 500 KB. Vyber prosím menší obrázek.",
     "yourId": "Tvá Aregoland ID",
     "idPending": "Načítá se …",
@@ -2568,7 +2565,6 @@
     "description": "Popis",
     "descPlaceholder": "O čem tento Space je?",
     "createBtn": "Vytvořit Space",
-    "createSuccess": "Connect Space vytvořen!",
     "previewTitle": "Náhled",
     "previewBody": "Tato oblast je zkušební verze. Kategorie jsou příklady, tlačítko plus a přepínač Ověřeno zatím nemají žádnou funkci. Později to doděláme pořádně."
   },
@@ -4436,7 +4432,6 @@
     "body": "{{from}} chce s tebou sdílet {{kind}}.",
     "bodyNamed": "{{from}} chce s tebou sdílet {{kind}}: «{{title}}».",
     "hint": "Objeví se ti to, teprve až to přijmeš.",
-    "acceptedToast": "Přijato — teď to najdeš v aplikaci.",
     "kind_shopping_list": "nákupní seznam",
     "kind_bring_list": "seznam «Kdo co přinese»",
     "kind_poll": "hlasování",
@@ -4449,8 +4444,7 @@
   },
   "contactLink": {
     "title": "Přidat kontakt",
-    "body": "Tato osoba ti poslala svůj kontaktní odkaz. Rozhodnutí, jestli ji přidáš, je na tobě.",
-    "addedToast": "Kontakt {{name}} byl přidán"
+    "body": "Tato osoba ti poslala svůj kontaktní odkaz. Rozhodnutí, jestli ji přidáš, je na tobě."
   },
   "groupProfile": {
     "title": "Skupina",

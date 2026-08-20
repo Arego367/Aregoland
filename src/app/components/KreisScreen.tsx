@@ -53,7 +53,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from "./ui/AppDialog";
-import { showAppToast } from "@/app/lib/app-toast";
+import InlineError from "./InlineError";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
@@ -715,14 +715,20 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [budgetConfigTarget, setBudgetConfigTarget] = useState<{ groupId: string; groupName: string } | null>(null);
   const [budgetSpendTarget, setBudgetSpendTarget] = useState<{ groupId: string; groupName: string } | null>(null);
   const [budgetLedgerTarget, setBudgetLedgerTarget] = useState<{ groupId: string; groupName: string } | null>(null);
+  // Absage zum Gruppen-Anruf, gebunden an DIE Gruppe, an der sie entstand.
+  const [groupCallError, setGroupCallError] = useState<{ chatId: string; text: string } | null>(null);
 
   /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
   const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
     const members = loadGroupMembers(chat.id);
     if (members.length > 8) {
-      showAppToast({ text: t("groupCall.tooMany", { max: 8 }), type: "info", durationMs: 3000 });
+      // Die Absage gehört an DIESE Gruppe — darum ihre Kennung dazu; in einer
+      // Liste aus Gruppen wäre sonst nicht zu sehen, welche gemeint ist
+      // (`0 App Modul.md` 0.1.56).
+      setGroupCallError({ chatId: chat.id, text: t("groupCall.tooMany", { max: 8 }) });
       return;
     }
+    setGroupCallError(null);
     onStartGroupCall({ memberDeviceIds: members.map((m) => m.deviceId), contextName: chat.name, mediaType });
   }, [onStartGroupCall, t]);
 
@@ -962,7 +968,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     onToggle={() => setGroupOpen((s) => ({ ...s, [chat.id]: !s[chat.id] }))}
                     onOpenChat={() => onOpenGroupChat(chat)}
                     onCall={(mediaType) => startGroupCallForGroup(chat, mediaType)}
-                    areas={<>{sections}</>}
+                    areas={<>
+                      {/* Die Absage zum Gruppen-Anruf steht an DIESER Gruppe. */}
+                      {groupCallError?.chatId === chat.id && (
+                        <InlineError>{groupCallError.text}</InlineError>
+                      )}
+                      {sections}
+                    </>}
                   />
                 );
               })}
@@ -3565,15 +3577,18 @@ function MomentComposeSheet({
   const [text, setText, clearTextDraft] = useDraft(`kreis-moment:${circleId}`);
   const [photo, setPhoto] = useState<string | undefined>(undefined);
   const [video, setVideo] = useState<string | undefined>(undefined);
+  // Absage zum gewählten Bild/Video — im Blatt, wo ausgewählt wird (0.1.56).
+  const [mediaError, setMediaError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const canShare = !busy && (text.trim().length > 0 || !!photo || !!video);
 
   const pickMedia = async (file: File | undefined) => {
     if (!file) return;
+    setMediaError(null);
     if (file.type.startsWith("video/")) {
       // Browser können Videos nicht nachkomprimieren — harte Größen-Grenze.
       if (file.size > 3 * 1024 * 1024) {
-        showAppToast({ text: t("kreis.videoTooBig"), type: "warning", durationMs: 3500 });
+        setMediaError(t("kreis.videoTooBig"));
         return;
       }
       setBusy(true);
@@ -3587,7 +3602,7 @@ function MomentComposeSheet({
         setVideo(dataUrl);
         setPhoto(undefined);
       } catch {
-        showAppToast({ text: t("kreis.momentPhotoFailed"), type: "warning", durationMs: 3000 });
+        setMediaError(t("kreis.momentPhotoFailed"));
       } finally {
         setBusy(false);
       }
@@ -3598,7 +3613,7 @@ function MomentComposeSheet({
       setPhoto(await compressPhotoToDataUrl(file));
       setVideo(undefined);
     } catch {
-      showAppToast({ text: t("kreis.momentPhotoFailed"), type: "warning", durationMs: 3000 });
+      setMediaError(t("kreis.momentPhotoFailed"));
     } finally {
       setBusy(false);
     }
@@ -3654,6 +3669,9 @@ function MomentComposeSheet({
           </span>
           <span className="text-xs text-fg-muted truncate">{t("kreis.memberCount", { count: members.length })}</span>
         </div>
+        {/* Die Absage zum gewählten Bild/Video steht im Blatt, unter der
+            Stelle, an der ausgewählt wird, und bleibt bis zur nächsten Wahl. */}
+        {mediaError && <InlineError>{mediaError}</InlineError>}
         <Button block disabled={!canShare} onClick={() => { const t = text.trim(); clearTextDraft(); onShare(t, photo, video); }}>
           {busy ? t("kreis.composeBusy") : t("kreis.composeShare")}
         </Button>

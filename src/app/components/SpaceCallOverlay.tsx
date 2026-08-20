@@ -23,6 +23,7 @@ import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import Button from './Button';
 import CallControlButton from './CallControlButton';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
+import InlineError from "@/app/components/InlineError";
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -41,6 +42,13 @@ interface SpaceCallOverlayProps {
   isScreenSharing: boolean;
   /** Signaling-Verbindung wird nach Abbruch (z.B. Server-Neustart) neu aufgebaut. */
   reconnecting?: boolean;
+  /**
+   * Was am Anruf nicht ging (Beitritt abgelehnt, Bildschirm-Teilen nicht
+   * möglich). Steht IM Anruf-Bild und bleibt stehen, bis der nächste Versuch
+   * läuft (`0 App Modul.md` 0.1.56) — ein Toast wäre hier besonders schlecht:
+   * wer im Anruf ist, schaut auf das Bild, nicht auf den Bildschirmrand.
+   */
+  callError?: string | null;
   /** Callback: Teilnehmer-Anzeigename ermitteln */
   getDisplayName: (deviceId: string) => string;
   onLeave: () => void;
@@ -320,6 +328,7 @@ function ScreenShareView({
 export default function SpaceCallOverlay({
   callState, mediaType, spaceName,
   participants, localStream, localScreenStream, moderatorIds, myDeviceId, isScreenSharing,
+  callError = null,
   reconnecting = false,
   getDisplayName, onLeave, onToggleMic, onToggleCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick,
@@ -519,6 +528,17 @@ export default function SpaceCallOverlay({
           <div className="flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-sm font-medium text-warning-fg shadow-lg motion-safe:animate-pulse">
             <WifiOff size={16} aria-hidden="true" />
             <span>{t('spaceCall.reconnecting')}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Die Absage im Anruf — an ihrem Ort, und sie bleibt stehen. Auf dem
+          dunklen Anruf-Bild sitzt sie in einer eigenen Fläche, damit die
+          Gefahr-Rolle lesbar bleibt (0.1.2: Fläche wählt die Aufschrift). */}
+      {callError && (
+        <div className="absolute top-36 inset-x-0 z-30 flex justify-center px-4">
+          <div className="max-w-md w-full rounded-xl bg-surface px-3 py-2 shadow-lg">
+            <InlineError className="mt-0">{callError}</InlineError>
           </div>
         </div>
       )}

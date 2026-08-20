@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
-import { showAppToast } from "@/app/lib/app-toast";
+import InlineError from "./InlineError";
 import { useTranslation } from "@/i18n/react";
 import {
   MessageCircle, Phone, Video, Pencil, Check, X, UserPlus,
@@ -34,7 +34,11 @@ interface GroupProfileScreenProps {
   myDeviceId: string;
   onBack: () => void;
   onStartChat: () => void;
-  onStartCall: (type: "audio" | "video") => void;
+  /**
+   * Startet den Gruppen-Anruf. Rückgabe: `null` = läuft, sonst der GRUND — er
+   * steht dann unter der Knopf-Reihe (`0 App Modul.md` 0.1.56).
+   */
+  onStartCall: (type: "audio" | "video") => string | null;
   /** Owner tappt auf ein Mitglied → 1:1-Chat dieses Mitglieds öffnen. */
   onOpenMember: (member: GroupMember) => void;
   /** Wird gerufen, nachdem die Gruppe verlassen wurde — App.tsx soll zurück zur Menschen-Liste. */
@@ -74,6 +78,10 @@ export default function GroupProfileScreen({
   onMetaUpdated,
 }: GroupProfileScreenProps) {
   const { t } = useTranslation();
+  // Absage zum Gruppen-Anruf — unter der Knopf-Reihe, aus der sie kam (0.1.56).
+  const [callError, setCallError] = useState<string | null>(null);
+  // „Bild ändern folgt bald" — steht nach dem Tipp unter dem Bild und bleibt.
+  const [avatarNote, setAvatarNote] = useState(false);
   const [meta, setMeta] = useState<GroupMeta | null>(() => loadGroupMeta(groupId));
   const [members, setMembers] = useState<GroupMember[]>(() => loadGroupMembers(groupId));
   const [editingName, setEditingName] = useState(false);
@@ -195,10 +203,14 @@ export default function GroupProfileScreen({
         {/* Group Avatar + Name */}
         <section className={`${SCREEN_EDGE} py-8 flex flex-col items-center text-center border-b border-line`}>
           <button
-            onClick={() => showAppToast({ text: t("groupProfile.avatarSoon"), type: 'info', durationMs: 2400 })}
+            // Der Tipp bewirkt nichts — dann steht wenigstens da, warum, und
+            // zwar an der Stelle, an der getippt wurde (**P14**,
+            // `0 App Modul.md` 0.1.56). Vorher war es ein Toast am oberen Rand.
+            onClick={() => setAvatarNote(true)}
             className="relative group"
             title={t("groupProfile.avatarSoon")}
             aria-label={t("groupProfile.avatarSoon")}
+            aria-describedby={avatarNote ? "gruppenbild-absage" : undefined}
           >
             <div className="w-28 h-28 rounded-full overflow-hidden bg-icon-violet-solid text-white flex items-center justify-center border-4 border-line shadow-xl">
               {meta.avatar ? (
@@ -211,6 +223,9 @@ export default function GroupProfileScreen({
               <UsersIcon size={16} aria-hidden="true" />
             </span>
           </button>
+          {avatarNote && (
+            <InlineError id="gruppenbild-absage" className="justify-center">{t("groupProfile.avatarSoon")}</InlineError>
+          )}
 
           {editingName ? (
             <div className="mt-4 flex items-center gap-2 w-full max-w-xs">
@@ -256,8 +271,9 @@ export default function GroupProfileScreen({
             </Button>
             <Button
               variant="secondary"
-              onClick={() => onStartCall("audio")}
+              onClick={() => setCallError(onStartCall("audio"))}
               disabled={hideCalls}
+              aria-describedby={callError ? "gruppen-anruf-absage" : undefined}
               className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto disabled:opacity-30 font-medium"
             >
               <Phone size={22} aria-hidden="true" />
@@ -265,14 +281,16 @@ export default function GroupProfileScreen({
             </Button>
             <Button
               variant="secondary"
-              onClick={() => onStartCall("video")}
+              onClick={() => setCallError(onStartCall("video"))}
               disabled={hideCalls}
+              aria-describedby={callError ? "gruppen-anruf-absage" : undefined}
               className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto disabled:opacity-30 font-medium"
             >
               <Video size={22} aria-hidden="true" />
               <span className="text-xs">{t("groupProfile.video")}</span>
             </Button>
           </div>
+          {callError && <InlineError id="gruppen-anruf-absage">{callError}</InlineError>}
         </section>
 
         {/* 11.11: Safe-Space-Hinweis — Mitglieder folgen der Verwalter-Beziehung. */}

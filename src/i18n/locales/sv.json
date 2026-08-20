@@ -385,8 +385,6 @@
     "delete": "Ta bort",
     "deleteConfirmTitle": "Ta bort anteckning?",
     "deleteConfirmBody": "Anteckningen och dess foton, röstanteckningar och plats tas bort från den här enheten. Det går inte att ångra.",
-    "deleted": "Anteckning borttagen",
-    "saved": "Anteckning sparad",
     "nothingToSave": "Skriv något, välj ett humör eller bifoga något — då kan jag spara det.",
     "empty": "Ingen anteckning än. Tryck på skrivfältet ovan och börja skriva — bara för dig, på den här enheten.",
     "noText": "(utan text)",
@@ -938,7 +936,6 @@
   },
   "profile": {
     "title": "Min profil",
-    "savedLocally": "Profil sparad lokalt!",
     "avatarTooLarge": "Bilden är för stor ({{size}} KB). Högst 500 KB är tillåtet. Välj en mindre bild.",
     "yourId": "Ditt Aregoland ID",
     "idPending": "Laddas …",
@@ -2568,7 +2565,6 @@
     "description": "Beskrivning",
     "descPlaceholder": "Vad handlar denna Space om?",
     "createBtn": "Skapa Space",
-    "createSuccess": "Connect-hus skapat!",
     "previewTitle": "Förhandsvisning",
     "previewBody": "Det här området är en provuppsättning. Kategorierna är exempel, plusknappen och verifierad-reglaget har ännu ingen funktion. Vi bygger det ordentligt senare."
   },
@@ -4436,7 +4432,6 @@
     "body": "{{from}} vill dela {{kind}} med dig.",
     "bodyNamed": "{{from}} vill dela {{kind}} med dig: «{{title}}».",
     "hint": "Det dyker upp hos dig först när du accepterar.",
-    "acceptedToast": "Accepterat — du hittar det nu i appen.",
     "kind_shopping_list": "en inköpslista",
     "kind_bring_list": "en «Vem tar med vad»-lista",
     "kind_poll": "en omröstning",
@@ -4449,8 +4444,7 @@
   },
   "contactLink": {
     "title": "Lägg till kontakt",
-    "body": "Den här personen har skickat dig sin kontaktlänk. Du bestämmer själv om du lägger till personen.",
-    "addedToast": "{{name}} har lagts till som kontakt"
+    "body": "Den här personen har skickat dig sin kontaktlänk. Du bestämmer själv om du lägger till personen."
   },
   "groupProfile": {
     "title": "Grupp",

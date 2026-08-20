@@ -386,8 +386,6 @@
     "delete": "Törlés",
     "deleteConfirmTitle": "Törlöd a bejegyzést?",
     "deleteConfirmBody": "A bejegyzés a hozzá tartozó fotókkal, hangjegyzetekkel és hellyel együtt törlődik erről az eszközről. Ezt nem lehet visszavonni.",
-    "deleted": "Bejegyzés törölve",
-    "saved": "Bejegyzés mentve",
     "nothingToSave": "Írj valamit, válassz hangulatot vagy csatolj valamit — akkor el tudom menteni.",
     "empty": "Még nincs bejegyzés. Koppints fent az írómezőre, és csak írj — csak neked, ezen az eszközön.",
     "noText": "(szöveg nélkül)",
@@ -939,7 +937,6 @@
   },
   "profile": {
     "title": "Profilom",
-    "savedLocally": "Profil helyileg mentve!",
     "avatarTooLarge": "A kép túl nagy ({{size}} KB). Legfeljebb 500 KB engedélyezett. Kérjük, válassz kisebb képet.",
     "yourId": "Az AL-ID-d",
     "idPending": "Betöltés …",
@@ -2576,7 +2573,6 @@
     "description": "Leírás",
     "descPlaceholder": "Miről szól ez a tér?",
     "createBtn": "Tér létrehozása",
-    "createSuccess": "Felfedezés tér létrehozva!",
     "previewTitle": "Előnézet",
     "previewBody": "Ez a rész csak próbafelépítés. A kategóriák példák, a plusz gombnak és az ellenőrzött kapcsolónak még nincs hatása. Később rendesen megépítjük."
   },
@@ -4451,7 +4447,6 @@
     "body": "{{from}} meg szeretne osztani veled {{kind}}.",
     "bodyNamed": "{{from}} meg szeretne osztani veled {{kind}}: „{{title}}”.",
     "hint": "Csak akkor jelenik meg nálad, ha elfogadod.",
-    "acceptedToast": "Elfogadva – mostantól megtalálod az alkalmazásban.",
     "kind_shopping_list": "egy bevásárlólistát",
     "kind_bring_list": "egy „ki mit hoz” listát",
     "kind_poll": "egy szavazást",
@@ -4464,8 +4459,7 @@
   },
   "contactLink": {
     "title": "Névjegy hozzáadása",
-    "body": "Ez a személy elküldte neked a saját névjegylinkjét. Te döntöd el, hogy hozzáadod-e.",
-    "addedToast": "{{name}} hozzáadva a névjegyek közé"
+    "body": "Ez a személy elküldte neked a saját névjegylinkjét. Te döntöd el, hogy hozzáadod-e."
   },
   "groupProfile": {
     "title": "Csoport",

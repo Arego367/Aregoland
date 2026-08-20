@@ -386,8 +386,6 @@
     "delete": "Supprimer",
     "deleteConfirmTitle": "Supprimer l'entrée ?",
     "deleteConfirmBody": "L'entrée, ainsi que ses photos, notes vocales et le lieu, seront supprimés de cet appareil. Cela ne peut pas être annulé.",
-    "deleted": "Entrée supprimée",
-    "saved": "Entrée enregistrée",
     "nothingToSave": "Écris quelque chose, choisis une humeur ou joins un élément — et je pourrai l'enregistrer.",
     "empty": "Pas encore d'entrée. Appuie en haut sur le champ d'écriture et lance-toi — rien que pour toi, sur cet appareil.",
     "noText": "(sans texte)",
@@ -939,7 +937,6 @@
   },
   "profile": {
     "title": "Mon profil",
-    "savedLocally": "Profil enregistré localement !",
     "avatarTooLarge": "L'image est trop grande ({{size}} Ko). 500 Ko au maximum sont autorisés. Choisis une image plus petite.",
     "yourId": "Ton AL-ID",
     "idPending": "Chargement …",
@@ -2576,7 +2573,6 @@
     "description": "Description",
     "descPlaceholder": "De quoi parle cet espace ?",
     "createBtn": "Créer l'espace",
-    "createSuccess": "Espace Connect créé !",
     "previewTitle": "Aperçu",
     "previewBody": "Cette zone est une maquette d'essai. Les catégories sont des exemples, le bouton plus et l'interrupteur vérifié n'ont pas encore d'effet. Nous construirons cela correctement plus tard."
   },
@@ -4451,7 +4447,6 @@
     "body": "{{from}} veut partager {{kind}} avec toi.",
     "bodyNamed": "{{from}} veut partager {{kind}} avec toi : « {{title}} ».",
     "hint": "Ça n'apparaît chez toi qu'une fois que tu acceptes.",
-    "acceptedToast": "Accepté – tu le retrouves maintenant dans l'application.",
     "kind_shopping_list": "une liste de courses",
     "kind_bring_list": "une liste « Qui apporte quoi »",
     "kind_poll": "un vote",
@@ -4464,8 +4459,7 @@
   },
   "contactLink": {
     "title": "Ajouter un contact",
-    "body": "Cette personne t'a envoyé son lien de contact. Tu décides toi-même si tu l'ajoutes.",
-    "addedToast": "{{name}} a été ajouté en contact"
+    "body": "Cette personne t'a envoyé son lien de contact. Tu décides toi-même si tu l'ajoutes."
   },
   "groupProfile": {
     "title": "Groupe",

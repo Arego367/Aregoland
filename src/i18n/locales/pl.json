@@ -385,8 +385,6 @@
     "delete": "Usuń",
     "deleteConfirmTitle": "Usunąć wpis?",
     "deleteConfirmBody": "Wpis oraz jego zdjęcia, notatki głosowe i miejsce zostaną usunięte z tego urządzenia. Tego nie da się cofnąć.",
-    "deleted": "Wpis usunięty",
-    "saved": "Wpis zapisany",
     "nothingToSave": "Napisz coś, wybierz nastrój lub coś dołącz — dopiero wtedy będzie co zapisać.",
     "empty": "Jeszcze brak wpisu. Dotknij pola do pisania powyżej i po prostu zacznij — tylko dla Ciebie, na tym urządzeniu.",
     "noText": "(bez tekstu)",
@@ -938,7 +936,6 @@
   },
   "profile": {
     "title": "Mój profil",
-    "savedLocally": "Profil zapisany lokalnie!",
     "avatarTooLarge": "Obraz jest za duży ({{size}} KB). Dozwolone jest maksymalnie 500 KB. Wybierz mniejszy obraz.",
     "yourId": "Twoje Aregoland ID",
     "idPending": "Ładowanie…",
@@ -2568,7 +2565,6 @@
     "description": "Opis",
     "descPlaceholder": "O czym jest ta przestrzeń?",
     "createBtn": "Utwórz przestrzeń",
-    "createSuccess": "Dom Connect utworzony!",
     "previewTitle": "Podgląd",
     "previewBody": "Ten obszar to przykładowa struktura. Kategorie są przykładowe, przycisk plus i przełącznik weryfikacji nie mają jeszcze żadnego działania. Zbudujemy to później właściwie."
   },
@@ -4436,7 +4432,6 @@
     "body": "{{from}} chce udostępnić Ci {{kind}}.",
     "bodyNamed": "{{from}} chce udostępnić Ci {{kind}}: «{{title}}».",
     "hint": "Pojawi się u Ciebie dopiero, gdy przyjmiesz.",
-    "acceptedToast": "Przyjęto — znajdziesz to teraz w aplikacji.",
     "kind_shopping_list": "listę zakupów",
     "kind_bring_list": "listę «Kto co przynosi»",
     "kind_poll": "głosowanie",
@@ -4449,8 +4444,7 @@
   },
   "contactLink": {
     "title": "Dodaj kontakt",
-    "body": "Ta osoba przesłała Ci swój link kontaktowy. Sam decydujesz, czy chcesz ją dodać.",
-    "addedToast": "{{name}} został dodany jako kontakt"
+    "body": "Ta osoba przesłała Ci swój link kontaktowy. Sam decydujesz, czy chcesz ją dodać."
   },
   "groupProfile": {
     "title": "Grupa",

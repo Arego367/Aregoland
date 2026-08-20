@@ -386,8 +386,6 @@
     "delete": "Kustuta",
     "deleteConfirmTitle": "Kustutada kanne?",
     "deleteConfirmBody": "Kanne ning selle fotod, häälmärkused ja asukoht kustutatakse sellest seadmest. Seda ei saa hiljem tagasi võtta.",
-    "deleted": "Kanne kustutatud",
-    "saved": "Kanne salvestatud",
     "nothingToSave": "Kirjuta midagi, vali tuju või lisa manus — siis saan selle salvestada.",
     "empty": "Kannet pole veel. Puuduta üleval kirjutusvälja ja hakka lihtsalt kirjutama — ainult sinu jaoks, sellel seadmel.",
     "noText": "(ilma tekstita)",
@@ -939,7 +937,6 @@
   },
   "profile": {
     "title": "Minu profiil",
-    "savedLocally": "Profiil salvestatud lokaalselt!",
     "avatarTooLarge": "Pilt on liiga suur ({{size}} KB). Lubatud on kõige rohkem 500 KB. Palun vali väiksem pilt.",
     "yourId": "Sinu Aregoland ID",
     "idPending": "Laaditakse …",
@@ -2574,7 +2571,6 @@
     "description": "Kirjeldus",
     "descPlaceholder": "Millest see maja räägib?",
     "createBtn": "Loo maja",
-    "createSuccess": "Connect-maja loodud!",
     "previewTitle": "Eelvaade",
     "previewBody": "See ala on katseversioon. Kategooriad on näited, plussnupp ja kinnitatud-lüliti ei tee veel midagi. Ehitame selle hiljem korralikult valmis."
   },
@@ -4444,7 +4440,6 @@
     "body": "{{from}} soovib sinuga jagada {{kind}}.",
     "bodyNamed": "{{from}} soovib sinuga jagada {{kind}}: „{{title}}“.",
     "hint": "See ilmub sinu juurde alles siis, kui nõustud.",
-    "acceptedToast": "Vastu võetud – leiad selle nüüd rakendusest.",
     "kind_shopping_list": "ostunimekirja",
     "kind_bring_list": "nimekirja „Kes mida toob“",
     "kind_poll": "küsitlust",
@@ -4457,8 +4452,7 @@
   },
   "contactLink": {
     "title": "Lisa kontakt",
-    "body": "See inimene saatis sulle oma kontaktilingi. Sina otsustad ise, kas lisad ta.",
-    "addedToast": "{{name}} lisati kontaktiks"
+    "body": "See inimene saatis sulle oma kontaktilingi. Sina otsustad ise, kas lisad ta."
   },
   "groupProfile": {
     "title": "Grupp",

@@ -4,6 +4,7 @@ import { Share2, Loader2, UserPlus, XCircle } from 'lucide-react';
 import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@/app/components/ui/AppDialog';
 import Button from './Button';
 import type { IncomingContactShare } from '@/app/lib/contact-shares';
+import NoticeBox from "./NoticeBox";
 
 interface ContactShareDialogProps {
   /** Offene Empfehlung, oder null wenn der Dialog geschlossen ist. */
@@ -13,6 +14,12 @@ interface ContactShareDialogProps {
   onRequest: (share: IncomingContactShare) => Promise<void> | void;
   /** Verwerfen → Empfehlung rein lokal verwerfen. */
   onDismiss: (share: IncomingContactShare) => void;
+  /**
+   * Bestätigung nach dem Anfragen. Die Anfrage liegt beim anderen und
+   * hinterlässt hier nichts Sichtbares — das Blatt bleibt darum stehen und sagt
+   * es (`0 App Modul.md` 0.1.56), statt einen Toast hinterherzuschicken.
+   */
+  result?: string | null;
 }
 
 function getInitials(name: string): string {
@@ -28,7 +35,7 @@ function getInitials(name: string): string {
  * „von X empfohlen" und lässt den Empfänger selbst entscheiden, ob er daraus
  * eine Kontakt-Anfrage startet. Niemand wird ohne eigene Zustimmung verbunden.
  */
-export function ContactShareDialog({ share, onClose, onRequest, onDismiss }: ContactShareDialogProps) {
+export function ContactShareDialog({ share, onClose, onRequest, onDismiss, result = null }: ContactShareDialogProps) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
 
@@ -73,6 +80,16 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss }: Con
             <p className="text-xs text-icon-cyan leading-relaxed">{t('contactShare.hint')}</p>
           </div>
 
+          {result ? (
+            /* Die Anfrage liegt jetzt beim anderen — hier sieht man davon
+               nichts. Also bleibt das Blatt stehen und sagt es (0.1.56). */
+            <div className="space-y-3">
+              <NoticeBox tone="accent" icon={<UserPlus size={16} aria-hidden="true" />}>
+                <p role="status">{result}</p>
+              </NoticeBox>
+              <Button block onClick={onClose}>{t('common.done')}</Button>
+            </div>
+          ) : (
           <div className="space-y-2">
             <Button variant="primary" block size="lg" onClick={handleRequest} disabled={busy}>
               {busy ? (
@@ -87,6 +104,7 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss }: Con
               {t('contactShare.dismiss')}
             </Button>
           </div>
+          )}
         </div>
       )}
     </CenteredAlertDialog>

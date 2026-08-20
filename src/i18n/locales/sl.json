@@ -385,8 +385,6 @@
     "delete": "Izbriši",
     "deleteConfirmTitle": "Izbriši vnos?",
     "deleteConfirmBody": "Vnos ter njegove fotografije, glasovna sporočila in kraj bodo izbrisani s te naprave. Tega ni mogoče razveljaviti.",
-    "deleted": "Vnos izbrisan",
-    "saved": "Vnos shranjen",
     "nothingToSave": "Napiši nekaj, izberi razpoloženje ali pripni kaj — potem lahko to shranim.",
     "empty": "Še ni vnosov. Tapni zgoraj na polje za pisanje in kar začni pisati — samo zate, na tej napravi.",
     "noText": "(brez besedila)",
@@ -938,7 +936,6 @@
   },
   "profile": {
     "title": "Moj profil",
-    "savedLocally": "Profil lokalno shranjen!",
     "avatarTooLarge": "Slika je prevelika ({{size}} KB). Dovoljenih je največ 500 KB. Izberi manjšo sliko.",
     "yourId": "Tvoj Aregoland ID",
     "idPending": "Se nalaga …",
@@ -2568,7 +2565,6 @@
     "description": "Opis",
     "descPlaceholder": "Za kaj gre v tem prostoru?",
     "createBtn": "Ustvari prostor",
-    "createSuccess": "Hiša Connect je ustvarjena!",
     "previewTitle": "Predogled",
     "previewBody": "To območje je poskusna postavitev. Kategorije so primeri, gumb plus in stikalo za preverjeno še nimata učinka. To bomo pozneje dokončno izdelali."
   },
@@ -4436,7 +4432,6 @@
     "body": "{{from}} želi deliti {{kind}} s tabo.",
     "bodyNamed": "{{from}} želi deliti {{kind}} s tabo: «{{title}}».",
     "hint": "Pri tebi se prikaže šele, ko sprejmeš.",
-    "acceptedToast": "Sprejeto – zdaj je na voljo v aplikaciji.",
     "kind_shopping_list": "nakupovalni seznam",
     "kind_bring_list": "seznam «Kdo prinese kaj»",
     "kind_poll": "glasovanje",
@@ -4449,8 +4444,7 @@
   },
   "contactLink": {
     "title": "Dodaj stik",
-    "body": "Ta oseba ti je poslala svojo povezavo za stik. Sam se odločiš, ali jo boš dodal.",
-    "addedToast": "{{name}} je bil dodan kot stik"
+    "body": "Ta oseba ti je poslala svojo povezavo za stik. Sam se odločiš, ali jo boš dodal."
   },
   "groupProfile": {
     "title": "Skupina",

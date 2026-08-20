@@ -3,7 +3,6 @@ import { useTranslation } from "@/i18n/react";
 import { isLinkSafetyEnabled, LINK_SAFETY_EVENT } from "@/app/lib/link-safety";
 import {
   LINK_SAFETY_LISTS_EVENT,
-  downloadLinkSafetyLists,
   ensureLinkSafetyIndexLoaded,
   isLinkListed,
   isLinkSafetyIndexReady,
@@ -94,28 +93,27 @@ function maybeAskToRefresh(t: Translate): void {
   if (days === null) return;
   refreshAsked = true;
 
+  // Ein Ereignis von woanders: der Bestand ist alt geworden, ohne dass jemand
+  // etwas gedrückt hat. Als Toast ist das erlaubt — aber nur, wenn er AN SEINE
+  // STELLE führt (`0 App Modul.md` 0.1.20). Er führt darum in die
+  // Sicherheits-Einstellung, wo das Auffrischen mit Fortschritt, Alter und
+  // Fehler-Zeile längst steht (`SecuritySettingsTab`, `loadLists`).
+  //
+  // Vorher lud der Toast die Listen SELBST und meldete Lauf, Erfolg und
+  // Fehlschlag in drei weiteren Einblendungen — Rückmeldung auf eine eigene
+  // Handlung, und zwar an einem Ort, an dem danach nichts davon stehen blieb.
   showAppToast({
     text: t("links.staleHint", { count: days }),
     type: "warning",
     durationMs: 12_000,
+    onClick: () => window.dispatchEvent(new Event("aregoland-open-security")),
     actions: [
-      { label: t("links.staleRefresh"), onAction: () => void refreshLists(t) },
+      {
+        label: t("links.staleRefresh"),
+        onAction: () => window.dispatchEvent(new Event("aregoland-open-security")),
+      },
       // „Später" schließt nur — mit dem vorhandenen Bestand wird weiter geprüft.
       { label: t("links.staleLater"), onAction: () => {} },
     ],
   });
-}
-
-/** Listen neu laden und das Ergebnis sagen. Auch bei Fehlschlag bleibt der alte Bestand. */
-async function refreshLists(t: Translate): Promise<void> {
-  showAppToast({ text: t("links.staleRefreshing"), type: "info" });
-  try {
-    const { failed } = await downloadLinkSafetyLists();
-    showAppToast({
-      text: failed.length > 0 ? t("links.staleRefreshFailed") : t("links.staleRefreshed"),
-      type: failed.length > 0 ? "danger" : "success",
-    });
-  } catch {
-    showAppToast({ text: t("links.staleRefreshFailed"), type: "danger" });
-  }
 }

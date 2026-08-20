@@ -385,8 +385,6 @@
     "delete": "Slet",
     "deleteConfirmTitle": "Slet opslag?",
     "deleteConfirmBody": "Opslaget og dets fotos, talebeskeder og sted bliver slettet fra denne enhed. Det kan ikke fortrydes.",
-    "deleted": "Opslag slettet",
-    "saved": "Opslag gemt",
     "nothingToSave": "Skriv noget, vælg et humør, eller vedhæft noget — så kan jeg gemme det.",
     "empty": "Endnu intet opslag. Tryk på skrivefeltet foroven, og skriv bare løs — kun for dig, på denne enhed.",
     "noText": "(uden tekst)",
@@ -938,7 +936,6 @@
   },
   "profile": {
     "title": "Min profil",
-    "savedLocally": "Profil gemt lokalt!",
     "avatarTooLarge": "Billedet er for stort ({{size}} KB). Højst 500 KB er tilladt. Vælg venligst et mindre billede.",
     "yourId": "Dit Aregoland ID",
     "idPending": "Indlæses …",
@@ -2568,7 +2565,6 @@
     "description": "Beskrivelse",
     "descPlaceholder": "Hvad handler dette Space om?",
     "createBtn": "Opret Space",
-    "createSuccess": "Connect-hus oprettet!",
     "previewTitle": "Forhåndsvisning",
     "previewBody": "Dette område er en prøveopbygning. Kategorierne er eksempler, og plus-knappen og verificeringskontakten har endnu ingen effekt. Vi bygger det rigtigt senere."
   },
@@ -4436,7 +4432,6 @@
     "body": "{{from}} vil gerne dele {{kind}} med dig.",
     "bodyNamed": "{{from}} vil gerne dele {{kind}} med dig: «{{title}}».",
     "hint": "Det vises først hos dig, når du accepterer.",
-    "acceptedToast": "Accepteret — du finder det i appen nu.",
     "kind_shopping_list": "en indkøbsliste",
     "kind_bring_list": "en «Hvem tager hvad med»-liste",
     "kind_poll": "en afstemning",
@@ -4449,8 +4444,7 @@
   },
   "contactLink": {
     "title": "Tilføj kontakt",
-    "body": "Denne person har sendt dig sit kontaktlink. Du bestemmer selv, om du vil tilføje personen.",
-    "addedToast": "{{name}} blev tilføjet som kontakt"
+    "body": "Denne person har sendt dig sit kontaktlink. Du bestemmer selv, om du vil tilføje personen."
   },
   "groupProfile": {
     "title": "Gruppe",

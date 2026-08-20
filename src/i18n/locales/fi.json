@@ -386,8 +386,6 @@
     "delete": "Poista",
     "deleteConfirmTitle": "Poistetaanko merkintä?",
     "deleteConfirmBody": "Merkintä sekä sen kuvat, ääniviestit ja sijainti poistetaan tältä laitteelta. Tätä ei voi perua.",
-    "deleted": "Merkintä poistettu",
-    "saved": "Merkintä tallennettu",
     "nothingToSave": "Kirjoita jotain, valitse mielentila tai liitä jotain — sitten voin tallentaa sen.",
     "empty": "Ei vielä merkintöjä. Napauta yllä olevaa kirjoituskenttää ja aloita kirjoittaminen — vain sinua varten, tällä laitteella.",
     "noText": "(ei tekstiä)",
@@ -939,7 +937,6 @@
   },
   "profile": {
     "title": "Oma profiili",
-    "savedLocally": "Profiili tallennettu paikallisesti!",
     "avatarTooLarge": "Kuva on liian suuri ({{size}} KB). Sallittu enintään 500 KB. Valitse pienempi kuva.",
     "yourId": "AL-ID:si",
     "idPending": "Ladataan …",
@@ -2576,7 +2573,6 @@
     "description": "Kuvaus",
     "descPlaceholder": "Mistä tämä tila kertoo?",
     "createBtn": "Luo tila",
-    "createSuccess": "Connect-tila luotu!",
     "previewTitle": "Esikatselu",
     "previewBody": "Tämä osio on koekokoonpano. Kategoriat ovat esimerkkejä, plus-painikkeella ja Varmennettu-kytkimellä ei vielä ole toimintoa. Rakennamme tämän myöhemmin kunnolla."
   },
@@ -4451,7 +4447,6 @@
     "body": "{{from}} haluaa jakaa kanssasi {{kind}}.",
     "bodyNamed": "{{from}} haluaa jakaa kanssasi {{kind}}: ”{{title}}”.",
     "hint": "Se ilmestyy sinulle vasta, kun hyväksyt.",
-    "acceptedToast": "Hyväksytty – löydät sen nyt sovelluksesta.",
     "kind_shopping_list": "ostoslistaa",
     "kind_bring_list": "”Kuka tuo mitä”-listaa",
     "kind_poll": "kyselyä",
@@ -4464,8 +4459,7 @@
   },
   "contactLink": {
     "title": "Lisää yhteystieto",
-    "body": "Tämä henkilö lähetti sinulle yhteystietolinkkinsä. Päätät itse, lisäätkö hänet.",
-    "addedToast": "{{name}} lisättiin yhteystiedoksi"
+    "body": "Tämä henkilö lähetti sinulle yhteystietolinkkinsä. Päätät itse, lisäätkö hänet."
   },
   "groupProfile": {
     "title": "Ryhmä",

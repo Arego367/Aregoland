@@ -1,5 +1,4 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { showAppToast } from "@/app/lib/app-toast";
 import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
@@ -19,6 +18,7 @@ import ChoicePills from "./ChoicePills";
 import SettingsCard from "./SettingsCard";
 import SettingRow from "./SettingRow";
 import NoticeBox from "./NoticeBox";
+import InlineError from "./InlineError";
 import BirthdayAge from "./BirthdayAge";
 import {
   reduceBirthday,
@@ -274,6 +274,10 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // ── 997b: AL-ID wechseln und melden ────────────────────────────────────────
   const [showIdChange, setShowIdChange] = useState(false);
   const [idChanging, setIdChanging] = useState(false);
+  // Absage der AL-ID-Wege (wechseln, aussuchen, Gutschein), soweit sie NICHT am
+  // getippten Text liegt — die Text-Absagen stehen weiter am Feld. Diese hier
+  // steht unter der Knopf-Reihe und bleibt bis zum nächsten Versuch (0.1.56).
+  const [idActionError, setIdActionError] = useState<string | null>(null);
   const [showIdReport, setShowIdReport] = useState(false);
   const [reportId, setReportId] = useState("");
   const [reportLang, setReportLang] = useState("");
@@ -482,29 +486,29 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
    */
   const handleChangeAlId = async () => {
     if (!identity || idChanging) return;
+    setIdActionError(null);
     setIdChanging(true);
     const res = await changeAlIdOnServer(identity);
     setIdChanging(false);
     setShowIdChange(false);
     if (res.ok) {
-      showAppToast({ type: "success", text: t('profile.idChanged', { id: res.alId }) });
+      // Kein Erfolgs-Toast: die neue AL-ID steht ab jetzt oben im Profil — der
+      // geänderte Stand IST die Rückmeldung (`0 App Modul.md` 0.1.56).
+      setIdActionError(null);
       return;
     }
+    // Die Absage steht unter der Knopf-Reihe, aus der sie kam, und bleibt dort
+    // bis zum nächsten Versuch. Vorher schloss der Dialog und ein Toast trug den
+    // Grund davon — samt dem Zeitpunkt, den man sich hätte merken sollen.
     if (res.reason === 'too_soon') {
       // Der Server sagt, ab wann es wieder geht — den Zeitpunkt zeigen wir, statt
       // den Nutzer raten zu lassen. Fehlt er (Alt-Server), bleibt der Satz allgemein.
-      showAppToast({
-        type: "warning",
-        text: res.nextAt
-          ? t('profile.idChangeTooSoonAt', { when: res.nextAt.toLocaleString(i18n.language) })
-          : t('profile.idChangeTooSoon'),
-      });
+      setIdActionError(res.nextAt
+        ? t('profile.idChangeTooSoonAt', { when: res.nextAt.toLocaleString(i18n.language) })
+        : t('profile.idChangeTooSoon'));
       return;
     }
-    showAppToast({
-      type: "danger",
-      text: res.reason === 'no_al_id' ? t('profile.idChangeNoId') : t('profile.idChangeFailed'),
-    });
+    setIdActionError(res.reason === 'no_al_id' ? t('profile.idChangeNoId') : t('profile.idChangeFailed'));
   };
 
   /**
@@ -574,18 +578,18 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     const res = await wishAlIdOnServer(identity, core);
     setWishBusy(false);
     if (res.ok) {
+      // Kein Erfolgs-Toast: die gewählte AL-ID steht oben im Profil.
       setShowIdWish(false);
-      showAppToast({ type: "success", text: t('profile.idWishDone', { id: res.alId }) });
+      setIdActionError(null);
       return;
     }
     if (res.reason === 'too_soon') {
+      // „Zu früh" liegt nicht am getippten Text — die Absage gehört darum nicht
+      // ans Feld, sondern unter die Knopf-Reihe, aus der der Weg kam.
       setShowIdWish(false);
-      showAppToast({
-        type: "warning",
-        text: res.nextAt
-          ? t('profile.idChangeTooSoonAt', { when: res.nextAt.toLocaleString(i18n.language) })
-          : t('profile.idChangeTooSoon'),
-      });
+      setIdActionError(res.nextAt
+        ? t('profile.idChangeTooSoonAt', { when: res.nextAt.toLocaleString(i18n.language) })
+        : t('profile.idChangeTooSoon'));
       return;
     }
     // Grund am Feld stehen lassen (das Blatt bleibt offen) — der Mensch soll
@@ -636,8 +640,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     const res = await redeemAlIdVoucherOnServer(identity, code);
     setVoucherBusy(false);
     if (res.ok) {
+      // Kein Erfolgs-Toast: die eingelöste AL-ID steht oben im Profil.
       setShowIdVoucher(false);
-      showAppToast({ type: "success", text: t('profile.idVoucherDone', { id: res.alId }) });
+      setIdActionError(null);
       return;
     }
     // Der Grund bleibt am Feld stehen und das Blatt offen — wer sich vertippt
@@ -739,7 +744,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     broadcastOwnProfile();
     // Notify other components (Dashboard, ChatList) about avatar change
     window.dispatchEvent(new Event("aregoland-profile-updated"));
-    showAppToast({ text: t('profile.savedLocally'), type: 'success', durationMs: 2500 });
+    // Kein Erfolgs-Toast: Name und Bild stehen ab jetzt oben im Profil — und in
+    // jeder Liste, die sie zeigt (0.1.56).
   };
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -952,10 +958,20 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               >
                 {t('profile.idVoucher')}
               </Button>
-              <Button variant="secondary" size="sm" onClick={openIdReport}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={openIdReport}
+                aria-describedby={idActionError ? "al-id-absage" : undefined}
+              >
                 {t('profile.idReport')}
               </Button>
           </div>
+          {/* Die Absage zu den AL-ID-Wegen — unter der Reihe, aus der sie kam,
+              und sie bleibt bis zum nächsten Versuch stehen (0.1.56). */}
+          {idActionError && (
+            <div className="w-full mb-4"><InlineError id="al-id-absage">{idActionError}</InlineError></div>
+          )}
 
           {/*
             997b: Wechsel-Bestätigung. Unumkehrbar (die alte Nummer wird nie

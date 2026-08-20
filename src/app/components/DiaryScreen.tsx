@@ -29,7 +29,7 @@ import Badge from "./Badge";
 import TextField, { type TextFieldElement } from "./TextField";
 import FormatToolbar, { type FormatToolId } from "./FormatToolbar";
 import { ConfirmDialog, FullScreenDialog } from "./ui/AppDialog";
-import { showAppToast } from "@/app/lib/app-toast";
+import InlineError from "./InlineError";
 import { useDraft, useDraftValue } from "@/app/hooks/use-draft";
 import { readDraft } from "@/app/lib/drafts";
 import { applyFormat } from "@/app/lib/diary-format";
@@ -165,6 +165,10 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [impulseHidden, setImpulseHidden] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
   const [dailySkipped, setDailySkipped] = useState(false);
+  // Eine Zeile für alle Absagen des Schreibfelds (Speichern, Foto, Aufnahme,
+  // Ort). Sie steht unter dessen Knopf-Reihe und bleibt, bis der nächste
+  // Versuch läuft (`0 App Modul.md` 0.1.56).
+  const [composerError, setComposerError] = useState<string | null>(null);
   const [busyPhoto, setBusyPhoto] = useState(false);
   const [busyPlace, setBusyPlace] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -278,6 +282,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   };
 
   const handleSave = async () => {
+    setComposerError(null);
     const text = draft.trim();
     const cleanTitle = title.trim();
     const cleanAnswers = Object.fromEntries(
@@ -288,7 +293,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       !text && !cleanTitle && photos.length === 0 && voices.length === 0 && !place && mood == null &&
       Object.keys(cleanAnswers).length === 0;
     if (empty) {
-      showAppToast({ text: t("diary.nothingToSave"), type: "info", durationMs: 2500 });
+      setComposerError(t("diary.nothingToSave"));
       return;
     }
     saveDiaryEntry({
@@ -305,7 +310,8 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const removed = initialMedia.filter((id) => !photos.includes(id) && !voices.includes(id));
     resetComposer();
     await deleteDiaryMedia(removed);
-    showAppToast({ text: t("diary.saved"), type: "success", durationMs: 2000 });
+    // Kein Erfolgs-Toast: der Eintrag steht ab jetzt in der Liste — das ist die
+    // Rückmeldung (`0 App Modul.md` 0.1.56).
   };
 
   const handleDelete = async (id: string) => {
@@ -313,7 +319,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setViewingId(null);
     await deleteDiaryEntry(id);
     resetComposer();
-    showAppToast({ text: t("diary.deleted"), type: "success", durationMs: 2000 });
+    // Kein Erfolgs-Toast: der Eintrag ist aus der Liste verschwunden.
   };
 
   const onPickPhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -328,7 +334,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setMediaCache((cache) => ({ ...cache, [id]: dataUrl }));
       setPhotos((list) => [...list, id]);
     } catch {
-      showAppToast({ text: t("diary.photoError"), type: "warning", durationMs: 3000 });
+      setComposerError(t("diary.photoError"));
     } finally {
       setBusyPhoto(false);
     }
@@ -338,7 +344,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (recorder.recording) {
       const dataUrl = await recorder.stop();
       if (!dataUrl) {
-        showAppToast({ text: t("diary.voiceTooShort"), type: "info", durationMs: 2500 });
+        setComposerError(t("diary.voiceTooShort"));
         return;
       }
       const id = newDiaryMediaId();
@@ -348,10 +354,11 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       return;
     }
     const ok = await recorder.start();
-    if (!ok) showAppToast({ text: t("diary.micError"), type: "warning", durationMs: 3000 });
+    if (!ok) setComposerError(t("diary.micError"));
   };
 
   const onAddPlace = async () => {
+    setComposerError(null);
     setBusyPlace(true);
     try {
       // Sensor-Sonde steckt in getCurrentPosition — die Quelle geht mit, damit
@@ -363,7 +370,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         name: t("diary.placeDefaultName"),
       });
     } catch {
-      showAppToast({ text: t("diary.placeError"), type: "warning", durationMs: 4000 });
+      setComposerError(t("diary.placeError"));
     } finally {
       setBusyPlace(false);
     }
@@ -637,11 +644,19 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <Button variant="ghost" size="sm" onClick={cancelComposer}>
                     {t("common.cancel")}
                   </Button>
-                  <Button size="sm" onClick={handleSave}>
+                  <Button
+                    size="sm"
+                    onClick={handleSave}
+                    aria-describedby={composerError ? "tagebuch-absage" : undefined}
+                  >
                     {t("diary.save")}
                   </Button>
                 </div>
               </div>
+              {/* Absage des Schreibfelds — Speichern, Foto, Aufnahme, Ort teilen
+                  sich EINE Zeile unter ihrer Knopf-Reihe und sie bleibt stehen,
+                  bis der nächste Versuch läuft (`0 App Modul.md` 0.1.56). */}
+              {composerError && <InlineError id="tagebuch-absage">{composerError}</InlineError>}
             </div>
           ) : (
             <button

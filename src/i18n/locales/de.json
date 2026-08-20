@@ -459,8 +459,6 @@
     "delete": "Löschen",
     "deleteConfirmTitle": "Eintrag löschen?",
     "deleteConfirmBody": "Der Eintrag und seine Fotos, Sprachnotizen und der Ort werden von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.",
-    "deleted": "Eintrag gelöscht",
-    "saved": "Eintrag gespeichert",
     "nothingToSave": "Schreib etwas, wähl eine Stimmung oder häng etwas an — dann kann ich es speichern.",
     "empty": "Noch kein Eintrag. Tipp oben auf das Schreibfeld und schreib einfach los — nur für dich, auf diesem Gerät.",
     "noText": "(ohne Text)",
@@ -1068,7 +1066,6 @@
   },
   "profile": {
     "title": "Mein Profil",
-    "savedLocally": "Profil lokal gespeichert!",
     "avatarTooLarge": "Das Bild ist zu groß ({{size}} KB). Erlaubt sind höchstens 500 KB. Bitte wähle ein kleineres Bild.",
     "yourId": "Deine AL-ID",
     "idPending": "Wird geladen …",
@@ -1076,7 +1073,6 @@
     "idChangeTitle": "Neue AL-ID?",
     "idChangeExplain": "Du bekommst eine neue AL-ID. Aussuchen kannst du sie nicht — der Server gibt dir die nächste. Die alte gilt danach nicht mehr: Wer sie sich notiert hat, erkennt dich daran nicht wieder. Deine Kontakte bleiben alle da. Wechseln geht einmal am Tag.",
     "idChangeConfirm": "Wechseln",
-    "idChanged": "Deine neue AL-ID: {{id}}",
     "idForcedTitle": "Deine AL-ID wurde getauscht",
     "idForcedLead": "In deiner bisherigen AL-ID steckte ein Wort, das bei uns gesperrt ist. Ausgesucht hast du sie dir nicht — sie kam als laufende Nummer vom Server, und dass darin ein Schimpfwort steht, konnte dabei niemand sehen. Wir haben sie darum ausgetauscht.",
     "idForcedLeadReserved": "In deiner bisherigen AL-ID steckte ein Name, der geschützt ist — er gehört jemand anderem oder zu Aregoland selbst. Ausgesucht hast du sie dir nicht: sie kam als laufende Nummer vom Server. Wir haben sie darum ausgetauscht.",
@@ -1117,7 +1113,6 @@
     "idWishFree": "{{id}} ist frei.",
     "idWishReserved": "AL-IDs mit weniger als 5 Zeichen sind reserviert und werden nicht frei vergeben.",
     "idWishSubmit": "AL-ID übernehmen",
-    "idWishDone": "Deine neue AL-ID: {{id}}",
     "idWishReason": {
       "taken": "Diese AL-ID ist schon vergeben. Such dir bitte eine andere aus.",
       "blocked": "Dieses Wort geht nicht. Such dir bitte etwas anderes aus.",
@@ -1147,7 +1142,6 @@
     "idVoucherHint": "So wie er auf dem Gutschein steht. Groß oder klein und die Striche sind egal.",
     "idVoucherPlaceholder": "z. B. 4KQ7-W1XM-9TB2",
     "idVoucherSubmit": "Gutschein einlösen",
-    "idVoucherDone": "Deine neue AL-ID: {{id}}",
     "idVoucherReason": {
       "unknown_voucher": "Diesen Gutschein gibt es nicht. Schau bitte noch mal auf den Code.",
       "voucher_used": "Dieser Gutschein wurde schon eingelöst.",
@@ -3389,10 +3383,7 @@
     "staleHint_one": "Deine Gefahren-Liste ist {{count}} Tag alt. Auffrischen?",
     "staleHint_other": "Deine Gefahren-Liste ist {{count}} Tage alt. Auffrischen?",
     "staleRefresh": "Auffrischen",
-    "staleLater": "Später",
-    "staleRefreshing": "Die Listen werden aufgefrischt …",
-    "staleRefreshed": "Gefahren-Listen sind wieder frisch.",
-    "staleRefreshFailed": "Das Auffrischen hat nicht geklappt. Es wird mit der bisherigen Liste weitergeprüft."
+    "staleLater": "Später"
   },
   "discover": {
     "title": "Entdecken",
@@ -3417,7 +3408,7 @@
     "description": "Beschreibung",
     "descPlaceholder": "Worum geht es in diesem Haus?",
     "createBtn": "Haus erstellen",
-    "createSuccess": "Connect-Haus erstellt!",
+    "createPreviewNote": "Das ist eine Vorschau: Es wurde noch kein Connect-Haus angelegt. Sobald es die Funktion wirklich gibt, sagen wir es dir hier.",
     "previewTitle": "Vorschau",
     "previewBody": "Dieser Bereich ist ein Probe-Aufbau. Die Kategorien sind Beispiele, der Plus-Knopf und der Verifiziert-Schalter haben noch keine Wirkung. Wir bauen das später richtig."
   },
@@ -5680,7 +5671,6 @@
     "body": "{{from}} möchte {{kind}} mit dir teilen.",
     "bodyNamed": "{{from}} möchte {{kind}} mit dir teilen: „{{title}}“.",
     "hint": "Es erscheint bei dir erst, wenn du annimmst.",
-    "acceptedToast": "Angenommen – du findest es jetzt in der App.",
     "kind_shopping_list": "eine Einkaufsliste",
     "kind_bring_list": "eine „Wer bringt was“-Liste",
     "kind_poll": "eine Umfrage",
@@ -5693,8 +5683,7 @@
   },
   "contactLink": {
     "title": "Kontakt hinzufügen",
-    "body": "Diese Person hat dir ihren Kontakt-Link geschickt. Du entscheidest selbst, ob du sie hinzufügst.",
-    "addedToast": "{{name}} wurde als Kontakt hinzugefügt"
+    "body": "Diese Person hat dir ihren Kontakt-Link geschickt. Du entscheidest selbst, ob du sie hinzufügst."
   },
   "groupProfile": {
     "title": "Gruppe",
@@ -6057,6 +6046,7 @@
   },
   "groupCall": {
     "tooMany": "Anrufe gehen bis {{max}} Teilnehmer — diese Runde ist größer.",
+    "busy": "Es läuft schon ein Anruf. Beende ihn zuerst, dann geht der neue.",
     "callsDisabled": "Anrufe sind bei dir ausgeschaltet.",
     "fallbackName": "Gruppe"
   },

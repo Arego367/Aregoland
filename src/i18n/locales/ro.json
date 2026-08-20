@@ -445,8 +445,6 @@
     "delete": "Șterge",
     "deleteConfirmTitle": "Ștergi însemnarea?",
     "deleteConfirmBody": "Însemnarea și pozele, notele vocale și locul ei vor fi șterse de pe acest dispozitiv. Asta nu poate fi anulat.",
-    "deleted": "Însemnare ștearsă",
-    "saved": "Însemnare salvată",
     "nothingToSave": "Scrie ceva, alege o stare sau atașează ceva — atunci pot să salvez.",
     "empty": "Încă nicio însemnare. Atinge câmpul de sus și scrie liber — doar pentru tine, pe acest dispozitiv.",
     "noText": "(fără text)",
@@ -1038,14 +1036,12 @@
   },
   "profile": {
     "title": "Profilul meu",
-    "savedLocally": "Profil salvat local!",
     "avatarTooLarge": "Imaginea este prea mare ({{size}} KB). Sunt permise cel mult 500 KB. Te rugăm să alegi o imagine mai mică.",
     "yourId": "ID-ul tău Aregoland",
     "idPending": "Se încarcă …",
     "idChange": "Schimbă AL-ID-ul",
     "idChangeTitle": "AL-ID nou?",
     "idChangeConfirm": "Schimbă",
-    "idChanged": "Noul tău AL-ID: {{id}}",
     "idChangeTooSoon": "Poți schimba o dată pe zi. Încearcă din nou mai târziu.",
     "idChangeTooSoonAt": "Poți schimba o dată pe zi. Din nou posibil din {{when}}.",
     "idChangeNoId": "Pentru acest dispozitiv nu există niciun AL-ID de schimbat.",
@@ -1058,7 +1054,6 @@
     "idWishFree": "{{id}} este liber.",
     "idWishReserved": "AL-ID-urile cu mai puțin de 5 caractere sunt rezervate și nu sunt atribuite liber.",
     "idWishSubmit": "Preia AL-ID-ul",
-    "idWishDone": "Noul tău AL-ID: {{id}}",
     "idWishReason": {
       "taken": "Acest AL-ID este deja atribuit. Te rugăm să alegi altul.",
       "blocked": "Acest cuvânt nu este permis. Te rugăm să alegi altceva.",
@@ -3110,10 +3105,7 @@
     "staleHint_one": "Lista ta de pericole are {{count}} zi vechime. O reîmprospătezi?",
     "staleHint_other": "Lista ta de pericole are {{count}} zile vechime. O reîmprospătezi?",
     "staleRefresh": "Reîmprospătează",
-    "staleLater": "Mai târziu",
-    "staleRefreshing": "Listele se reîmprospătează …",
-    "staleRefreshed": "Listele de pericole sunt din nou la zi.",
-    "staleRefreshFailed": "Reîmprospătarea nu a reușit. Se verifică în continuare cu lista existentă."
+    "staleLater": "Mai târziu"
   },
   "discover": {
     "title": "Descoperă",
@@ -3138,7 +3130,6 @@
     "description": "Descriere",
     "descPlaceholder": "Despre ce este acest spațiu?",
     "createBtn": "Creează spațiu",
-    "createSuccess": "Spațiul Connect a fost creat!",
     "previewTitle": "Previzualizare",
     "previewBody": "Această zonă este o structură de probă. Categoriile sunt exemple, butonul plus și comutatorul de verificare încă nu au niciun efect. O vom construi corect mai târziu."
   },
@@ -5140,7 +5131,6 @@
     "body": "{{from}} vrea să partajeze {{kind}} cu tine.",
     "bodyNamed": "{{from}} vrea să partajeze {{kind}} cu tine: «{{title}}».",
     "hint": "Îți apare abia după ce accepți.",
-    "acceptedToast": "Acceptat — acum apare în aplicație.",
     "kind_shopping_list": "o listă de cumpărături",
     "kind_bring_list": "o listă «Cine aduce ce»",
     "kind_poll": "un sondaj",
@@ -5153,8 +5143,7 @@
   },
   "contactLink": {
     "title": "Adaugă contact",
-    "body": "Această persoană ți-a trimis linkul ei de contact. Tu decizi dacă o adaugi.",
-    "addedToast": "{{name}} a fost adăugat la contacte"
+    "body": "Această persoană ți-a trimis linkul ei de contact. Tu decizi dacă o adaugi."
   },
   "groupProfile": {
     "title": "Grup",

@@ -42,7 +42,7 @@ interface SettingsScreenProps {
    * Tap eindeutig, damit ein zweiter Sprung auch dann greift, wenn die Seite
    * schon offen war.
    */
-  notificationDeepLink?: { submenu: "notifications"; nonce: number } | null;
+  notificationDeepLink?: { submenu: "notifications" | "security" | "app"; nonce: number } | null;
   onNotificationDeepLinkConsumed?: () => void;
 }
 
@@ -61,6 +61,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
     window.addEventListener("aregoland-open-fsk", handler);
     return () => window.removeEventListener("aregoland-open-fsk", handler);
   }, []);
+
 
   // Deep-Link aus einer Benachrichtigung (Test-Benachrichtigung → hierher
   // zurück). Einmal je `nonce` ausführen und sofort abmelden, sonst spränge ein

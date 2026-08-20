@@ -386,8 +386,6 @@
     "delete": "Elimina",
     "deleteConfirmTitle": "Eliminare la voce?",
     "deleteConfirmBody": "La voce e le sue foto, note vocali e il luogo verranno eliminati da questo dispositivo. Non è reversibile.",
-    "deleted": "Voce eliminata",
-    "saved": "Voce salvata",
     "nothingToSave": "Scrivi qualcosa, scegli un umore o allega qualcosa — così posso salvarla.",
     "empty": "Ancora nessuna voce. Tocca in alto il campo di scrittura e inizia a scrivere — solo per te, su questo dispositivo.",
     "noText": "(senza testo)",
@@ -939,7 +937,6 @@
   },
   "profile": {
     "title": "Il mio profilo",
-    "savedLocally": "Profilo salvato localmente!",
     "avatarTooLarge": "L'immagine è troppo grande ({{size}} KB). Il massimo consentito è 500 KB. Scegli un'immagine più piccola.",
     "yourId": "Il tuo AL-ID",
     "idPending": "Caricamento …",
@@ -2576,7 +2573,6 @@
     "description": "Descrizione",
     "descPlaceholder": "Di cosa tratta questo spazio?",
     "createBtn": "Crea spazio",
-    "createSuccess": "Spazio Connect creato!",
     "previewTitle": "Anteprima",
     "previewBody": "Quest'area è una configurazione di prova. Le categorie sono esempi, il pulsante Più e l'interruttore Verificato non hanno ancora effetto. La costruiremo per bene più avanti."
   },
@@ -4451,7 +4447,6 @@
     "body": "{{from}} vuole condividere {{kind}} con te.",
     "bodyNamed": "{{from}} vuole condividere {{kind}} con te: «{{title}}».",
     "hint": "Compare per te solo dopo che lo accetti.",
-    "acceptedToast": "Accettato – ora lo trovi nell'app.",
     "kind_shopping_list": "una lista della spesa",
     "kind_bring_list": "un elenco «Chi porta cosa»",
     "kind_poll": "un sondaggio",
@@ -4464,8 +4459,7 @@
   },
   "contactLink": {
     "title": "Aggiungi contatto",
-    "body": "Questa persona ti ha inviato il suo link di contatto. Decidi tu se aggiungerla.",
-    "addedToast": "{{name}} è stato aggiunto come contatto"
+    "body": "Questa persona ti ha inviato il suo link di contatto. Decidi tu se aggiungerla."
   },
   "groupProfile": {
     "title": "Gruppo",

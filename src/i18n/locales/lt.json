@@ -385,8 +385,6 @@
     "delete": "Pašalinti",
     "deleteConfirmTitle": "Pašalinti įrašą?",
     "deleteConfirmBody": "Įrašas ir jo nuotraukos, balso žinutės bei vieta bus pašalinti iš šio įrenginio. Šio veiksmo atšaukti negalima.",
-    "deleted": "Įrašas pašalintas",
-    "saved": "Įrašas išsaugotas",
     "nothingToSave": "Parašykite ką nors, pasirinkite nuotaiką arba pridėkite priedą — tuomet galėsiu tai išsaugoti.",
     "empty": "Kol kas nėra jokio įrašo. Bakstelėkite viršuje esantį rašymo laukelį ir tiesiog pradėkite rašyti — tai skirta tik jums, šiame įrenginyje.",
     "noText": "(be teksto)",
@@ -938,7 +936,6 @@
   },
   "profile": {
     "title": "Mano profilis",
-    "savedLocally": "Profilis išsaugotas vietinai!",
     "avatarTooLarge": "Paveikslėlis per didelis ({{size}} KB). Leidžiama ne daugiau kaip 500 KB. Pasirinkite mažesnį paveikslėlį.",
     "yourId": "Jūsų Aregoland ID",
     "idPending": "Kraunama…",
@@ -2573,7 +2570,6 @@
     "description": "Aprašymas",
     "descPlaceholder": "Apie ką ši erdvė?",
     "createBtn": "Sukurti erdvę",
-    "createSuccess": "Connect erdvė sukurta!",
     "previewTitle": "Peržiūra",
     "previewBody": "Ši sritis yra bandomoji versija. Kategorijos yra pavyzdinės, o pliuso mygtukas ir patvirtinimo jungiklis kol kas neveikia. Vėliau tai įgyvendinsime tinkamai."
   },
@@ -4442,7 +4438,6 @@
     "body": "{{from}} nori pasidalinti {{kind}} su jumis.",
     "bodyNamed": "{{from}} nori pasidalinti {{kind}} su jumis: „{{title}}\".",
     "hint": "Tai pas jus atsiras tik tada, kai priimsite.",
-    "acceptedToast": "Priimta – dabar tai rasite programėlėje.",
     "kind_shopping_list": "pirkinių sąrašu",
     "kind_bring_list": "sąrašu „Kas ką atsineša\"",
     "kind_poll": "apklausa",
@@ -4455,8 +4450,7 @@
   },
   "contactLink": {
     "title": "Pridėti kontaktą",
-    "body": "Šis asmuo atsiuntė jums savo kontakto nuorodą. Jūs patys nusprendžiate, ar norite jį pridėti.",
-    "addedToast": "{{name}} pridėtas kaip kontaktas"
+    "body": "Šis asmuo atsiuntė jums savo kontakto nuorodą. Jūs patys nusprendžiate, ar norite jį pridėti."
   },
   "groupProfile": {
     "title": "Grupė",

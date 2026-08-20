@@ -353,7 +353,16 @@ export default function App() {
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
   // schon offen war.
-  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications"; nonce: number } | null>(null);
+  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app"; nonce: number } | null>(null);
+  // Absage am eingehenden Anruf (Annehmen ging nicht) — sie steht im Banner
+  // unter dessen Knöpfen und hält es offen (`0 App Modul.md` 0.1.56).
+  const [incomingCallError, setIncomingCallError] = useState<string | null>(null);
+  // Absage im laufenden/startenden Gruppen-Anruf — sie steht im Anruf-Bild.
+  const [groupCallError, setGroupCallError] = useState<string | null>(null);
+  // Was aus dem Annehmen einer Kontakt-Anfrage wurde — steht im Blatt (0.1.56).
+  const [contactRequestResult, setContactRequestResult] = useState<string | null>(null);
+  // Dasselbe für die angenommene Kontakt-Empfehlung.
+  const [contactShareResult, setContactShareResult] = useState<string | null>(null);
   // Kreis → „Verwalten": Einstellungen direkt im Familie-Untermenü öffnen.
   // 11.16: Deep-Link-Vorbelegung fürs FamilyTab (jetzt vom Kreis gerendert).
   const [familyInitialChildId, setFamilyInitialChildId] = useState<string | null>(null);
@@ -1455,6 +1464,42 @@ export default function App() {
     return () => window.removeEventListener("aregoland-open-family", handler);
   }, []);
 
+  // Und dieselbe Tür für den Hinweis auf einen alten Link-Listen-Bestand: er
+  // führt in die Sicherheits-Einstellung, wo das Auffrischen samt Fortschritt
+  // und Fehler-Zeile steht — statt selbst zu laden und das Ergebnis in drei
+  // weiteren Einblendungen zu melden (`0 App Modul.md` 0.1.20/0.1.56).
+  useEffect(() => {
+    const handler = () => {
+      setSettingsDeepLink({ submenu: "security", nonce: Date.now() });
+      setCurrentScreen("settings");
+    };
+    window.addEventListener("aregoland-open-security", handler);
+    return () => window.removeEventListener("aregoland-open-security", handler);
+  }, []);
+
+  // Und für den Speicher-Hinweis: er führt in die App-Einstellungen, wo Stand,
+  // Grenze und der Ausweg dauerhaft stehen (`0 App Modul.md` 0.1.20 — ein Toast
+  // darf melden, was im Hintergrund schiefging, wenn er dorthin führt).
+  useEffect(() => {
+    const handler = () => {
+      setSettingsDeepLink({ submenu: "app", nonce: Date.now() });
+      setCurrentScreen("settings");
+    };
+    window.addEventListener("aregoland-open-storage", handler);
+    return () => window.removeEventListener("aregoland-open-storage", handler);
+  }, []);
+
+  // Und für den angekommenen Test-Weckruf: zurück in die Benachrichtigungs-
+  // Einstellungen, wo er gestartet wurde.
+  useEffect(() => {
+    const handler = () => {
+      setSettingsDeepLink({ submenu: "notifications", nonce: Date.now() });
+      setCurrentScreen("settings");
+    };
+    window.addEventListener("aregoland-open-notifications", handler);
+    return () => window.removeEventListener("aregoland-open-notifications", handler);
+  }, []);
+
   // ── Chat öffnen ────────────────────────────────────────────────────────────
 
   const openChat = (chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => {
@@ -1686,7 +1731,9 @@ export default function App() {
     }
 
     removeContactRequest(req.deviceId);
-    setContactRequestDetail(null);
+    // Das Blatt bleibt OFFEN, bis das Sym-Pairing draußen ist — erst dann steht
+    // fest, was zu sagen ist (Antwort ist raus / geht später raus). Vorher
+    // schloss es sofort, und ein Toast trug die Auskunft davon (0.1.56).
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
     notifyGuardianOfDecision(req, 'accepted');
@@ -1700,12 +1747,9 @@ export default function App() {
     // 366x: Der Anfragende-Pubkey liegt in der angenommenen Anfrage — damit
     // sealt das Sym-Pairing unseren eigenen Namen für ihn (Server nur Ciphertext).
     const ok = await sendSymPairing(me, req.deviceId, req.publicKeyJwk);
-    showAppToast({
-      text: ok
-        ? i18n.t('contactRequest.acceptedToast', { name: acceptedName })
-        : i18n.t('contactRequest.acceptedOfflineToast', { name: acceptedName }),
-      type: ok ? 'info' : 'warning',
-    });
+    setContactRequestResult(ok
+      ? i18n.t('contactRequest.acceptedToast', { name: acceptedName })
+      : i18n.t('contactRequest.acceptedOfflineToast', { name: acceptedName }));
   }, [identity, manager, updateContactStatus, notifyGuardianOfDecision]);
 
   // 343a: Ablehnen → Anfrage rein lokal verwerfen.
@@ -1746,10 +1790,11 @@ export default function App() {
     // ein normaler Versand). Will er's wissen, anrufen.
     await sendContactRequest(me, share.recommendedDeviceId);
     removeContactShare(share.recommendedDeviceId);
-    setContactShareDetail(null);
+    // Das Blatt bleibt stehen und trägt die Bestätigung (0.1.56) — die Anfrage
+    // liegt beim anderen, hier ist davon nichts zu sehen.
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
-    showAppToast({ text: i18n.t('contactRequest.sentToast'), type: 'info' });
+    setContactShareResult(i18n.t('contactRequest.sentToast'));
   }, [identity]);
 
   // 343b: „Verwerfen" → Empfehlung rein lokal verwerfen.
@@ -1779,7 +1824,10 @@ export default function App() {
     acceptPendingShare(share.id);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
-    showAppToast({ text: i18n.t('shareConsent.acceptedToast'), type: 'success' });
+    // Kein Erfolgs-Toast: das Geteilte steht ab jetzt in seinem Modul, und der
+    // Eintrag ist aus der Freigabe-Liste weg — dieselbe Linie wie bei der
+    // Beitrittsanfrage, deren Aktions-Toast auch keine Quittung nachschiebt
+    // (`0 App Modul.md` 0.1.20/0.1.56).
     advancePendingShare(share.fromDeviceId);
   }, [advancePendingShare]);
 
@@ -1975,6 +2023,9 @@ export default function App() {
   useEffect(() => {
     const mgr = new SpaceCallManager({
       onStateChange: (st) => {
+        // Ein neuer Anruf-Zustand räumt die alte Absage weg — ihr Grund ist mit
+        // dem vorigen Versuch vorbei (0.1.56: sie bleibt, bis er weg ist).
+        if (st === "joining" || st === "idle") setGroupCallError(null);
         setGroupCallState(st);
         if (st !== "idle") return;
         // Call zu Ende (aufgelegt, Fehler, gekickt): Klingeln bei Nie-
@@ -2040,13 +2091,16 @@ export default function App() {
       // halber. Dieselbe Zuordnung wie im Haus-Bildschirm.
       onError: (err) => {
         if (err.code === "space_banned" || err.code === "not_a_member") return;
-        showAppToast({
-          text: i18n.t(`spaceCall.error_${err.code}`, { defaultValue: i18n.t("spaceCall.errorGeneric") }),
-          type: "warning",
-        });
+        // Die Absage steht IM Anruf-Bild und bleibt, bis der nächste Versuch
+        // läuft (`0 App Modul.md` 0.1.56) — wer im Anruf ist, schaut auf das
+        // Bild, nicht auf den oberen Bildschirmrand.
+        setGroupCallError(i18n.t(`spaceCall.error_${err.code}`, { defaultValue: i18n.t("spaceCall.errorGeneric") }));
       },
       onModeratorsChange: setGroupCallModeratorIds,
       onReconnectingChange: setGroupCallReconnecting,
+      // Beides tut ein ANDERER an mir (Moderator) — ein Ereignis von woanders,
+      // und das darf ein Toast sein (0.1.20). Ein Ziel braucht er nicht: das
+      // Anruf-Bild, um das es geht, steht bereits vor dem Nutzer.
       onKicked: () => { showAppToast({ text: i18n.t("spaceCall.kicked"), type: "warning" }); },
       onMutedByModerator: () => { showAppToast({ text: i18n.t("spaceCall.mutedByModerator"), type: "info" }); },
       onScreenShareChange: (sharing, deviceId) => {
@@ -2096,18 +2150,19 @@ export default function App() {
   }, [identity, manager]);
 
   // Gemeinsamer Beitritts-Pfad (Initiator UND Annehmender).
-  const beginGroupCall = useCallback(async (args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }): Promise<boolean> => {
+  //
+  // Rückgabe: `null` = läuft, sonst der GRUND, warum nicht. Wer den Beitritt
+  // ausgelöst hat, zeigt ihn an seiner Stelle — die Bibliothek blendet nichts
+  // mehr selbst ein (`0 App Modul.md` 0.1.56).
+  const beginGroupCall = useCallback(async (args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }): Promise<string | null> => {
     const me = identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
-    if (!me || !mgr || mgr.getState() !== "idle") return false;
+    if (!me || !mgr || mgr.getState() !== "idle") return i18n.t("groupCall.busy");
     // 786: Kind-Gate am gemeinsamen Beitritt — deckt BEIDE Wege ab. Der Check in
     // startGroupCall fängt nur den Initiator; das ANNEHMEN eines Gruppen-Anrufs
     // (acceptIncomingCall) landet direkt hier und lief sonst am Schalter vorbei,
     // obwohl Annehmen echten Mikro-/Kamera-Fluss startet.
-    if (areChildCallsBlocked()) {
-      showAppToast({ text: i18n.t("groupCall.callsDisabled"), type: "warning" });
-      return false;
-    }
+    if (areChildCallsBlocked()) return i18n.t("groupCall.callsDisabled");
     groupCallSpaceIdRef.current = args.callSpaceId;
     groupCallJoinedRef.current = new Set([me.deviceId]);
     setGroupCallName(args.contextName);
@@ -2119,7 +2174,7 @@ export default function App() {
     // Join (Mikro verweigert, Netz), räumt der idle-Pfad die schon
     // angeklingelten Geräte über cancel + cancel-Push automatisch ab.
     void mgr.join(args.callSpaceId, me.deviceId, args.mediaType, e2ee, groupCallAuthProvider(), { allowedDeviceIds: allow });
-    return true;
+    return null;
   }, [identity, groupCallAuthProvider, sendGroupCallKeyWithRetry]);
 
   /**
@@ -2131,11 +2186,10 @@ export default function App() {
     const me = identity ?? loadIdentity();
     if (!me) return;
     // Früh raus, bevor Ziele aufgelöst und ein Call-Raum erzeugt wird. Die harte
-    // Sperre sitzt in beginGroupCall (deckt auch das Annehmen ab).
-    if (areChildCallsBlocked()) {
-      showAppToast({ text: i18n.t("groupCall.callsDisabled"), type: "warning" });
-      return;
-    }
+    // Sperre sitzt in beginGroupCall (deckt auch das Annehmen ab). Gemeldet wird
+    // hier NICHT mehr: die Aufrufstelle prüft dasselbe vorab und zeigt den Grund
+    // an ihrer Stelle (0.1.56).
+    if (areChildCallsBlocked()) return;
     // Personen → ALLE ihre Geräte (Multi-Device-Klingeln wie beim 1:1-Anruf).
     const index = buildPersonIndex();
     const targets = new Set<string>();
@@ -2148,8 +2202,8 @@ export default function App() {
     if (targets.size === 0) return;
     const callSpaceId = generateGroupCallSpaceId();
     const allDeviceIds = [...Array.from(targets), me.deviceId];
-    const ok = await beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType });
-    if (!ok) return;
+    const abgelehnt = await beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType });
+    if (abgelehnt) return;
     groupCallRungRef.current = Array.from(targets);
     const signingKey = getSigningKey(me);
     const baseRing: Omit<GroupCallRingMessage, "ts"> = {
@@ -2482,15 +2536,27 @@ export default function App() {
     // 1:1-Offer zu beantworten. Geschwister-Geräte hören auf zu klingeln.
     if (incomingCall.groupCall) {
       const gc = incomingCall.groupCall;
-      notifyCallHandledElsewhere(gc.initiatorDeviceId);
-      setIncomingCall(null);
-      suppressSystemIncomingCallUi();
-      void beginGroupCall({
-        callSpaceId: gc.callSpaceId,
-        memberDeviceIds: gc.memberDeviceIds,
-        contextName: gc.contextName,
-        mediaType: incomingCall.callType,
-      });
+      const anruf = incomingCall;
+      setIncomingCallError(null);
+      void (async () => {
+        const grund = await beginGroupCall({
+          callSpaceId: gc.callSpaceId,
+          memberDeviceIds: gc.memberDeviceIds,
+          contextName: gc.contextName,
+          mediaType: anruf.callType,
+        });
+        if (grund) {
+          // Das Banner bleibt STEHEN und trägt den Grund unter seinen Knöpfen
+          // (`0 App Modul.md` 0.1.56). Vorher verschwand es sofort, und ein
+          // Toast trug die Absage davon — der Mensch sah nur, dass sein
+          // „Annehmen" nichts tat.
+          setIncomingCallError(grund);
+          return;
+        }
+        notifyCallHandledElsewhere(gc.initiatorDeviceId);
+        setIncomingCall(null);
+        suppressSystemIncomingCallUi();
+      })();
       return;
     }
     const { chatId, roomId, chatName, chatAvatar } = incomingCall;
@@ -2542,7 +2608,7 @@ export default function App() {
       }
     };
     setTimeout(replay, 50);
-  }, [incomingCall, openChat]);
+  }, [incomingCall, openChat, beginGroupCall]);
 
   const rejectIncomingCall = useCallback(() => {
     if (!incomingCall) return;
@@ -3061,6 +3127,11 @@ export default function App() {
       const notice = localStorage.getItem(POST_RESET_NOTICE_KEY);
       if (notice === POST_RESET_NOTICE_DEVICE_REMOVED) {
         localStorage.removeItem(POST_RESET_NOTICE_KEY);
+        // Ereignis von woanders: ein anderes Gerät hat DIESES aus dem Konto
+        // genommen, die App startet darum leer. Kein Ergebnis einer eigenen
+        // Handlung — das darf ein Toast sein (0.1.20). Ein Ziel hat er nicht,
+        // weil nach dem Zurücksetzen nichts mehr da ist, wohin er führen könnte;
+        // die lange Standzeit gibt dafür Lesezeit.
         showAppToast({ text: i18n.t('settings.deviceRemovedResetToast'), type: 'warning', durationMs: 15_000 });
       }
     } catch { /* Storage nicht lesbar — dann ohne Hinweis */ }
@@ -3211,15 +3282,18 @@ export default function App() {
             onStartGroupCall={(type) => {
               const gid = activeChatData.id;
               const members = loadGroupMembers(gid);
+              // Der Grund geht zurück an den Chat — dort steht er unter dem
+              // Kopf, in dem der Anruf-Knopf sitzt (`0 App Modul.md` 0.1.56).
               if (members.length > MAX_GROUP_CALL_MEMBERS) {
-                showAppToast({ text: i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS }), type: "info" });
-                return;
+                return i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS });
               }
+              if (areChildCallsBlocked()) return i18n.t("groupCall.callsDisabled");
               void startGroupCall({
                 memberDeviceIds: members.map((m) => m.deviceId),
                 contextName: activeChatData.name,
                 mediaType: type,
               });
+              return null;
             }}
             onBack={() => setCurrentScreen("menschen")}
             onDeleteContact={(contactId) => {
@@ -3414,16 +3488,19 @@ export default function App() {
             onStartCall={(type) => {
               const gid = groupProfileData.groupId;
               const members = loadGroupMembers(gid);
+              // Der Grund geht zurück ans Gruppen-Profil und steht dort unter
+              // der Knopf-Reihe (`0 App Modul.md` 0.1.56).
               if (members.length > MAX_GROUP_CALL_MEMBERS) {
-                showAppToast({ text: i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS }), type: "info" });
-                return;
+                return i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS });
               }
+              if (areChildCallsBlocked()) return i18n.t("groupCall.callsDisabled");
               const meta = loadGroupMeta(gid);
               void startGroupCall({
                 memberDeviceIds: members.map((m) => m.deviceId),
                 contextName: meta?.name ?? i18n.t("groupCall.fallbackName"),
                 mediaType: type,
               });
+              return null;
             }}
             onOpenMember={(member) => {
               // 1:1-Chat dieses Mitglieds öffnen.
@@ -3717,9 +3794,10 @@ export default function App() {
       {/* 343b: Dialog auf eine eingehende Kontakt-Empfehlung („Teilen"). */}
       <ContactShareDialog
         share={contactShareDetail}
-        onClose={() => setContactShareDetail(null)}
+        onClose={() => { setContactShareDetail(null); setContactShareResult(null); }}
         onRequest={handleRequestContactShare}
         onDismiss={handleDismissContactShare}
+        result={contactShareResult}
       />
 
       {/* 864: Dialog auf eine eingehende Freigabe („X möchte … mit dir teilen"). */}
@@ -3734,10 +3812,13 @@ export default function App() {
       <ContactLinkDialog
         payload={linkContactPayload}
         onClose={() => setLinkContactPayload(null)}
-        onAdded={(name) => {
+        onAdded={() => {
+          // Kein Erfolgs-Toast: der Dialog zeigt seine eigene Bestätigung
+          // („Kontakt hinzugefügt" samt Haken und Fertig-Knopf) und bleibt
+          // dafür stehen — der Toast sagte dasselbe ein zweites Mal, quer über
+          // den Schirm (`0 App Modul.md` 0.1.56).
           setContactsVersion((v) => v + 1);
           setChatListVersion((v) => v + 1);
-          showAppToast({ text: i18n.t('contactLink.addedToast', { name }), type: 'info' });
         }}
       />
 
@@ -3753,10 +3834,11 @@ export default function App() {
       {/* 343a: Antwort-Dialog auf eine eingehende Kontakt-Anfrage. */}
       <ContactRequestDialog
         request={contactRequestDetail}
-        onClose={() => setContactRequestDetail(null)}
+        onClose={() => { setContactRequestDetail(null); setContactRequestResult(null); }}
         onAccept={handleAcceptContactRequest}
         onReject={handleRejectContactRequest}
         onBlock={handleBlockContactRequest}
+        result={contactRequestResult}
       />
 
       {/* 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus
@@ -3860,6 +3942,7 @@ export default function App() {
         onAccept={acceptIncomingCall}
         onReject={rejectIncomingCall}
         onRejectWithMessage={rejectIncomingCallWithMessage}
+        acceptError={incomingCallError}
       />
 
       {/* Gruppen-Anruf (11.12): laufender Mesh-Call — gleiche Oberfläche wie
@@ -3874,6 +3957,7 @@ export default function App() {
           localScreenStream={groupCallLocalScreenStream}
           isScreenSharing={groupCallIsScreenSharing}
           reconnecting={groupCallReconnecting}
+          callError={groupCallError}
           moderatorIds={groupCallModeratorIds}
           myDeviceId={identity.deviceId}
           getDisplayName={(deviceId) => {

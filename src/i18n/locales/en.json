@@ -410,8 +410,6 @@
     "delete": "Delete",
     "deleteConfirmTitle": "Delete entry?",
     "deleteConfirmBody": "The entry and its photos, voice notes and place will be deleted from this device. This cannot be undone.",
-    "deleted": "Entry deleted",
-    "saved": "Entry saved",
     "nothingToSave": "Write something, pick a mood or attach something — then I can save it.",
     "empty": "No entry yet. Tap the writing field above and just start — just for you, on this device.",
     "noText": "(no text)",
@@ -974,7 +972,6 @@
   },
   "profile": {
     "title": "My Profile",
-    "savedLocally": "Profile saved locally!",
     "avatarTooLarge": "The picture is too big ({{size}} KB). The most allowed is 500 KB. Please choose a smaller picture.",
     "yourId": "Your Aregoland ID",
     "idPending": "Loading …",
@@ -2634,7 +2631,6 @@
     "description": "Description",
     "descPlaceholder": "What is this Space about?",
     "createBtn": "Create Space",
-    "createSuccess": "Connect Space created!",
     "previewTitle": "Preview",
     "previewBody": "This area is a trial setup. The categories are examples, and the plus button and the Verified switch don't do anything yet. We'll build this properly later."
   },
@@ -4520,7 +4516,6 @@
     "body": "{{from}} wants to share {{kind}} with you.",
     "bodyNamed": "{{from}} wants to share {{kind}} with you: “{{title}}”.",
     "hint": "It only appears for you once you accept.",
-    "acceptedToast": "Accepted – you’ll find it in the app now.",
     "kind_shopping_list": "a shopping list",
     "kind_bring_list": "a “who brings what” list",
     "kind_poll": "a poll",
@@ -4533,8 +4528,7 @@
   },
   "contactLink": {
     "title": "Add contact",
-    "body": "This person has sent you their contact link. It's up to you whether you add them.",
-    "addedToast": "{{name}} was added as a contact"
+    "body": "This person has sent you their contact link. It's up to you whether you add them."
   },
   "groupProfile": {
     "title": "Group",

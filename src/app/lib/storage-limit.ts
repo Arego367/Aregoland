@@ -237,7 +237,17 @@ export function warnStorageLimitReached(): void {
   if (now - lastWarnAt < WARN_COOLDOWN_MS) return;
   lastWarnAt = now;
   try {
-    showAppToast({ type: "warning", text: i18n.t("settings.storageLimit.warnToast"), durationMs: 8000 });
+    // Ein Ausfall im Hintergrund: hier hat gerade niemand einen Knopf gedrückt,
+    // die Datei wurde beim Ablegen übersprungen. Als Toast ist das erlaubt —
+    // aber nur, weil er AN SEINE STELLE führt (`0 App Modul.md` 0.1.20): in die
+    // Speicher-Einstellung, wo Stand, Grenze und der Ausweg dauerhaft stehen.
+    // Dasselbe Muster wie beim Abgleich-Ausfall der Geräte.
+    showAppToast({
+      type: "warning",
+      text: i18n.t("settings.storageLimit.warnToast"),
+      durationMs: 8000,
+      onClick: () => window.dispatchEvent(new Event("aregoland-open-storage")),
+    });
   } catch {
     /* Toast/i18n nicht bereit — Warnung ist best effort. */
   }
@@ -269,7 +279,12 @@ export function noticeCleanupNotAllowed(): void {
   lastTightNoticeAt = now;
   tightNoticeCount++;
   try {
-    showAppToast({ type: "warning", text: i18n.t("settings.storageLimit.tightNoConsentToast"), durationMs: 10000 });
+    showAppToast({
+      type: "warning",
+      text: i18n.t("settings.storageLimit.tightNoConsentToast"),
+      durationMs: 10000,
+      onClick: () => window.dispatchEvent(new Event("aregoland-open-storage")),
+    });
   } catch {
     /* Toast/i18n nicht bereit — Hinweis ist best effort. */
   }
