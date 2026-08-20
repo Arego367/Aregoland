@@ -79,7 +79,7 @@ Aregoland erzeugt einen **QR-Code** und einen **Kurzcode** (6 Zeichen, z.B. „9
 
 Hat dein Haus **„Öffentlich auffindbar"** angeschaltet, finden Leute es über **„Neues Haus → Spaces entdecken"**. Sie schicken eine **Beitrittsanfrage**, du als Admin bekommst sie in der **Mitglieder-Kachel → „Anfragen"** und kannst sie annehmen oder ablehnen.
 
-**Beitritts-Angaben:** In den Einstellungen legst du fest, was Anfragende dabei preisgeben — **„Nichts"** (anonym, nur eine Geräte-Kennung), **„Anzeigename"** oder **„Voller Name"**. Diese Angabe wird verschlüsselt mit der Anfrage übertragen.
+**Beitritts-Angaben:** In den Einstellungen legst du fest, was Anfragende dabei preisgeben — **„Nichts"** (anonym, du siehst nur ihre AL-ID), **„Anzeigename"** oder **„Voller Name"**. Diese Angabe wird verschlüsselt mit der Anfrage übertragen.
 
 ### Öffentliche URL beantragen
 
