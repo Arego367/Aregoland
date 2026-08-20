@@ -8,6 +8,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import ProfileScreen from '@/app/components/ProfileScreen';
 import AppToastHost from '@/app/components/AppToast';
+import { subscribeAppToast } from '@/app/lib/app-toast';
 import { deriveDeviceIdFromJwk } from '@/app/auth/crypto';
 import i18n from '@/i18n/i18n';
 
@@ -40,6 +41,26 @@ const EMPTY_PROFILE = {
  * der Ausweis für die Sofort-Auskunft beim Tippen; ohne ihn fragt die App gar
  * nicht erst.
  */
+/**
+ * Jeder Toast, der seit dem Mount herausging — auch der, der längst wieder
+ * ausgeblendet ist.
+ *
+ * Warum an der Quelle und nicht im DOM: Eine Playwright-Zusicherung wiederholt,
+ * bis sie zutrifft, und ein Toast blendet sich nach `durationMs` selbst aus.
+ * „Der Toast-Bereich ist leer" wird also spätestens beim Verschwinden wahr und
+ * geht GRÜN durch, obwohl der Toast dastand — auch mit vorgeschalteter
+ * Wartezeit, denn Warten hilft dem Wiederholen nur beim Verschwinden. Wer
+ * Abwesenheit prüfen will, hört darum am Kanal mit (dieselbe Bauform wie in
+ * `app-lock-settings.mount.ts`).
+ */
+let gesehen: string[] = [];
+let abo: (() => void) | null = null;
+
+/** Was seit dem letzten Mount an Toasts kam (Reihenfolge des Auftauchens). */
+export function toastsSeen(): string[] {
+  return [...gesehen];
+}
+
 export async function mountAlIdSection(
   alId: string | null,
   { fskLevel = 0, sessionToken = null }: { fskLevel?: number; sessionToken?: string | null } = {},
@@ -110,6 +131,17 @@ export async function mountAlIdSection(
       React.createElement(AppToastHost),
     ),
   );
+
+  // Mithören, was an Toasts herausgeht. Das Abo läuft neben dem Halter her; der
+  // Halter zeigt sie, hier werden sie gezählt.
+  abo?.();
+  abo = subscribeAppToast((liste) => {
+    for (const t of liste) if (!gesehen.includes(t.text)) gesehen.push(t.text);
+  });
+
   await new Promise((r) => setTimeout(r, 250));
+  // ERST JETZT auf null: was beim Hochfahren gemeldet wurde, gehört nicht dem
+  // Test. Ab hier zählt nur, was die Seite selbst auslöst.
+  gesehen = [];
   return deviceId;
 }

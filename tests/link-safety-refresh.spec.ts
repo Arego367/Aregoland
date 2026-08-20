@@ -18,7 +18,7 @@ import { test, expect, type Page } from '@playwright/test';
  *   - frischer Bestand → kein Hinweis
  *   - alter Bestand → Hinweis beim Prüfen, mit dem Alter in Tagen
  *   - „Später" → weg, und es wird mit der alten Liste weitergeprüft
- *   - „Auffrischen" → lädt neu und meldet Vollzug
+ *   - „Auffrischen" → führt in die Sicherheits-Einstellung (lädt NICHT selbst)
  *   - der Hinweis kommt nur EINMAL je Sitzung
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
@@ -75,14 +75,32 @@ test.describe('Link-Sicherheitsprüfung — Auffrisch-Hinweis', () => {
     ).toContainText('als gefährlich gemeldet');
   });
 
-  test('„Auffrischen" lädt neu und meldet Vollzug', async ({ page }) => {
+  /**
+   * Seit dem Umbau auf die Absage am Ort (`0 App Modul.md` 0.1.56/0.1.20) lädt
+   * der Hinweis NICHT mehr selbst: er führt in die Sicherheits-Einstellung, wo
+   * das Auffrischen mit Fortschritt, Alter und Fehler-Zeile steht. Vorher lud
+   * er die Listen und meldete Lauf, Erfolg und Fehlschlag in drei weiteren
+   * Einblendungen — Rückmeldung auf eine eigene Handlung, und zwar an einem
+   * Ort, an dem danach nichts davon stehen blieb.
+   *
+   * Geprüft wird darum beides: dass der Knopf das Ziel-Ereignis feuert UND dass
+   * er die Listen in Ruhe lässt (der Ladezeitpunkt bleibt, wie er war).
+   */
+  test('„Auffrischen" führt in die Sicherheits-Einstellung, statt selbst zu laden', async ({ page }) => {
     await mount(page, { language: 'de', safetyOn: true, withLists: true, ageDays: 30 });
 
     const before = await fetchedAt(page);
+    await page.evaluate(() => {
+      const w = window as unknown as { __openSecurity?: number };
+      w.__openSecurity = 0;
+      window.addEventListener('aregoland-open-security', () => { w.__openSecurity = (w.__openSecurity ?? 0) + 1; });
+    });
+
     await page.locator(TOASTS).getByRole('button', { name: 'Auffrischen' }).click();
 
-    await expect(page.locator(TOASTS).getByText('Gefahren-Listen sind wieder frisch.')).toBeVisible();
-    expect(await fetchedAt(page)).toBeGreaterThan(before);
+    const gerufen = await page.evaluate(() => (window as unknown as { __openSecurity?: number }).__openSecurity ?? 0);
+    expect(gerufen, 'der Knopf führt an seine Stelle (0.1.20)').toBe(1);
+    expect(await fetchedAt(page), 'er lädt die Listen nicht mehr selbst').toBe(before);
   });
 
   test('der Hinweis nörgelt nicht: nur einmal je Sitzung', async ({ page }) => {

@@ -118,6 +118,24 @@ async function mount(page: Page, alId: string | null, opts: MountOpts = {}): Pro
  * hängen als Portal am Dokument-Rumpf und werden über `page` gesucht.
  */
 const host = (page: Page) => page.locator('#al-id-host');
+
+/**
+ * „Es kam KEIN Toast" — an der QUELLE gemessen.
+ *
+ * Nicht `toHaveText('')`/`toBeEmpty()` auf den Toast-Bereich: eine
+ * Playwright-Zusicherung wiederholt, bis sie zutrifft, und ein Toast blendet
+ * sich nach `durationMs` selbst aus. Die Abwesenheit wird damit spätestens beim
+ * Verschwinden wahr und geht grün durch, obwohl der Toast dastand. Der
+ * Mount-Helfer hört darum am Kanal mit und behält jeden Text, der herausging.
+ */
+async function erwarteKeinToast(page: Page, wobei: string): Promise<void> {
+  const gesehen = await page.evaluate(async () => {
+    const m = await import('/tests/al-id-section.mount.ts');
+    return m.toastsSeen();
+  });
+  expect(gesehen, `${wobei}: die Rückmeldung gehört an ihren Ort, nicht in eine Einblendung (0.1.56)`).toEqual([]);
+}
+
 const changeBtn = (page: Page) => host(page).getByRole('button', { name: 'AL-ID wechseln' });
 const reportBtn = (page: Page) => host(page).getByRole('button', { name: 'AL-ID melden' }).first();
 
@@ -175,11 +193,12 @@ test('Der Wechsel warnt vorher — und die neue ID steht sofort in der Anzeige',
 
   await dialog.getByRole('button', { name: 'Wechseln' }).click();
 
-  // `exact`, weil der Erfolgs-Toast die neue ID ebenfalls nennt — gemeint ist
-  // hier die Anzeige oben, die ohne Neu-Öffnen umspringen muss.
+  // Die Anzeige oben springt ohne Neu-Öffnen um — und genau DAS ist seit dem
+  // Umbau auf die Absage am Ort die ganze Rückmeldung (`0 App Modul.md`
+  // 0.1.56): der geänderte Zustand sagt es, kein Erfolgs-Toast daneben.
   await expect(host(page).getByText(NEW_ID, { exact: true })).toBeVisible();
   await expect(host(page).getByText(OLD_ID, { exact: true })).toHaveCount(0);
-  await expect(host(page).getByText(`Deine neue AL-ID: ${NEW_ID}`)).toBeVisible();
+  await erwarteKeinToast(page, 'AL-ID gewechselt');
 });
 
 test('Abbrechen wechselt nichts', async ({ page }) => {
@@ -451,7 +470,7 @@ test('Der ausgesuchte Wunsch steht sofort in der Anzeige, das Blatt geht zu', as
   await expect(wishSheet(page)).toBeHidden();
   await expect(host(page).getByText('AL-SONNE23', { exact: true })).toBeVisible();
   await expect(host(page).getByText(OLD_ID, { exact: true })).toHaveCount(0);
-  await expect(host(page).getByText('Deine neue AL-ID: AL-SONNE23')).toBeVisible();
+  await erwarteKeinToast(page, 'Wunsch-AL-ID vergeben');
 });
 
 /**
@@ -736,7 +755,7 @@ test('Der eingelöste Gutschein steht sofort in der Anzeige, das Blatt geht zu',
   // Die Anzeige-Schreibweise vom Gutschein bleibt stehen — nicht großgebügelt.
   await expect(host(page).getByText('AL-Arego', { exact: true })).toBeVisible();
   await expect(host(page).getByText(OLD_ID, { exact: true })).toHaveCount(0);
-  await expect(host(page).getByText('Deine neue AL-ID: AL-Arego')).toBeVisible();
+  await erwarteKeinToast(page, 'Gutschein eingelöst');
 });
 
 test('Der getippte Code darf beliebig aussehen — geschickt wird, was dasteht', async ({ page }) => {
