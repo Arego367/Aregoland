@@ -1,18 +1,56 @@
 // Aufgabe 524ax — Smoke-Test für den client-seitigen Ordner-Anbieter-Geheimnis-
-// Speicher (cloud-folder-secret-sync.ts). Der echte Modul-Code hängt an
-// localStorage + der device-sync-P2P-Verteilung — in Node nicht nachstellbar.
-// Dieser Test bildet (wie die sibling-Smokes) die NEUE reine Logik 1:1 nach:
+// Speicher (`src/app/lib/cloud-folder-secret-sync.ts`).
 //
-//   1) extractProviderSecrets: nur die geheimen Felder je Provider; leeres/fehlendes
-//      Secret -> null (= „behalten", kein Überschreiben); Nicht-Cred-Provider -> null.
-//   2) LWW-Merge: jüngerer Record ersetzt, älterer wird abgewiesen (kein Stale-Overwrite).
-//   3) Tombstone/Resurrection: ein entferntes Geheimnis wird nicht durch einen
-//      gleich-alten/älteren Schnappschuss wiederbelebt; ein jüngerer Record überholt.
-//   4) Prune-on-shorten: fällt eine Kettenposition weg, wird ihr Geheimnis entfernt;
-//      eine noch vorhandene Position (ohne Neu-Eingabe) bleibt erhalten.
-//   5) Snapshot-Merge: Lösch-Notizen verdecken lokale Einträge.
+// Geprüft wird das ECHTE Modul:
 //
-// Lauf:  node tests/cloud-folder-secret-sync.smoke.mjs
+//   1) `extractProviderSecrets` / `stripProviderSecretFields`: was ein Geheimnis
+//      ist und was nicht. Ein leeres Secret-Feld zählt NICHT als Geheimnis
+//      (= „behalten", kein Überschreiben mit Nichts); ein Anbieter ohne
+//      Zugangsdaten (OAuth/Konto-Verweis) hat gar keins.
+//   2) Trennung: der geheime Teil landet im Geheimnis-Speicher, der Rest bleibt
+//      als Klartext-Config — die beiden dürfen sich nicht überschneiden.
+//   3) Setzen/Lesen/Entfernen über die echte Ablage.
+//   4) Prune-on-shorten: fällt eine Ketten-Position weg, verschwindet ihr
+//      Geheimnis; eine erhaltene Position bleibt, ein fremder Ordner bleibt
+//      unberührt.
+//
+// 1257u: Bis hierher baute dieser Test `extractProviderSecrets` und einen
+// eigenen Mini-Store im Testfile NACH und prüfte damit nur seine eigene Kopie —
+// keine Änderung am Modul konnte ihn rot machen. Ein Test, der beim
+// Kaputtmachen des Geprüften grün bleibt, belegt nichts (S7). Die Begründung
+// („hängt an localStorage + der device-sync-P2P-Verteilung — in Node nicht
+// nachstellbar") trägt nicht: das Modul lädt über `npx tsx`, localStorage ist
+// Umgebung, und der Verteiler sendet nur — die Ablage-Entscheidungen fällt das
+// Modul selbst.
+//
+// Die LWW- und Tombstone-Rechnung liegt NICHT in diesem Modul, sondern im
+// gemeinsamen Daten-Verteiler (`sync-engine.ts`); dort ist sie seit 1257s gegen
+// echten Code geprüft (`tests/sync-engine.smoke.mjs`). Sie hier zu spiegeln war
+// doppelt falsch — falsche Stelle UND Nachbau.
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/cloud-folder-secret-sync.smoke.mjs
+
+// ── Umgebung ────────────────────────────────────────────────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -26,123 +64,78 @@ const expect = (label, actual, expected) => {
   }
 };
 
-// ── 1:1-Nachbau extractProviderSecrets ───────────────────────────────────────
-const FIELDS = {
-  'custom-s3': ['secretKey'],
-  'webdav': ['password'],
-};
-function extractProviderSecrets(provider, config) {
-  const fields = FIELDS[provider];
-  if (!fields || !config || typeof config !== 'object') return null;
-  const out = {};
-  let any = false;
-  for (const f of fields) {
-    const v = config[f];
-    if (v !== undefined && v !== null && v !== '') { out[f] = v; any = true; }
-  }
-  return any ? out : null;
-}
+const {
+  extractProviderSecrets,
+  stripProviderSecretFields,
+  folderProviderSecretId,
+  setFolderProviderSecret,
+  getFolderProviderSecret,
+  removeFolderProviderSecret,
+  pruneFolderProviderSecrets,
+  readFolderProviderSecrets,
+} = await import('../src/app/lib/cloud-folder-secret-sync.ts');
 
+// ── 1) Was ist ein Geheimnis? ───────────────────────────────────────────────
 expect('extract: s3 secretKey',
   extractProviderSecrets('custom-s3', { endpoint: 'e', accessKey: 'a', secretKey: 'S' }), { secretKey: 'S' });
 expect('extract: webdav password',
   extractProviderSecrets('webdav', { url: 'u', username: 'n', password: 'P' }), { password: 'P' });
-expect('extract: leeres Passwort -> null (behalten)',
+expect('extract: leeres Passwort -> null (behalten, nicht mit Nichts überschreiben)',
   extractProviderSecrets('webdav', { url: 'u', username: 'n', password: '' }), null);
 expect('extract: kein Secret-Feld -> null',
   extractProviderSecrets('custom-s3', { endpoint: 'e', accessKey: 'a' }), null);
-expect('extract: Account-/OAuth-Provider ohne Cred -> null',
+expect('extract: Account-/OAuth-Provider ohne Zugangsdaten -> null',
   extractProviderSecrets('google-drive', { account_id: 'x' }), null);
+expect('extract: ohne Config -> null', extractProviderSecrets('webdav', null), null);
 
-// ── Minimal-Store mit LWW + Tombstones (Nachbau der Kernlogik) ───────────────
-const ts = (u) => (u ? Date.parse(u) || 0 : 0);
-function makeStore() { return { records: [], tombstones: {} }; }
-function isResurrection(store, id, recTsMs) {
-  const at = store.tombstones[id] ?? 0;
-  return at > 0 && at >= recTsMs;
-}
-function save(store, rec) {
-  if (isResurrection(store, rec.id, ts(rec.updatedAt))) return false;
-  const idx = store.records.findIndex((r) => r.id === rec.id);
-  if (idx >= 0) {
-    if (ts(store.records[idx].updatedAt) >= ts(rec.updatedAt)) return false;
-    store.records[idx] = rec;
-  } else {
-    store.records.push(rec);
-  }
-  delete store.tombstones[rec.id];
-  return true;
-}
-function remove(store, id, atMs) {
-  store.tombstones[id] = atMs;
-  const before = store.records.length;
-  store.records = store.records.filter((r) => r.id !== id);
-  return store.records.length !== before;
-}
-const mkRec = (folderId, position, provider, secrets, updatedAt) =>
-  ({ id: `${folderId}:${position}`, folderId, position, provider, secrets, updatedAt });
-
-// 2) LWW
+// ── 2) Trennung: geheim raus, Rest bleibt ───────────────────────────────────
 {
-  const s = makeStore();
-  save(s, mkRec('f1', 0, 'webdav', { password: 'old' }, '2026-06-20T10:00:00.000Z'));
-  const younger = save(s, mkRec('f1', 0, 'webdav', { password: 'new' }, '2026-06-20T11:00:00.000Z'));
-  const older = save(s, mkRec('f1', 0, 'webdav', { password: 'stale' }, '2026-06-20T09:00:00.000Z'));
-  expect('LWW: jüngerer akzeptiert', younger, true);
-  expect('LWW: älterer abgewiesen', older, false);
-  expect('LWW: Endwert = neu', s.records[0].secrets.password, 'new');
+  const config = { endpoint: 'e', bucket: 'b', accessKey: 'a', secretKey: 'S' };
+  const geheim = extractProviderSecrets('custom-s3', config);
+  const offen = stripProviderSecretFields('custom-s3', config);
+  expect('strip: das Geheimnis ist raus', Object.prototype.hasOwnProperty.call(offen, 'secretKey'), false);
+  expect('strip: der Rest bleibt vollständig', offen, { endpoint: 'e', bucket: 'b', accessKey: 'a' });
+  // Die beiden Hälften dürfen sich nicht überschneiden — sonst läge ein Geheimnis
+  // doppelt, und die offene Hälfte reist unverschlüsselt mit.
+  const doppelt = Object.keys(geheim ?? {}).filter((k) => k in offen);
+  expect('strip/extract überschneiden sich nicht', doppelt, []);
+  expect('unbekannter Anbieter: nichts wird herausgeschnitten',
+    stripProviderSecretFields('onedrive', { a: 1, password: 'P' }), { a: 1, password: 'P' });
 }
 
-// 3) Tombstone / Resurrection
+// ── 3) Setzen / Lesen / Entfernen ───────────────────────────────────────────
 {
-  const s = makeStore();
-  save(s, mkRec('f1', 0, 'custom-s3', { secretKey: 'S' }, '2026-06-20T10:00:00.000Z'));
-  remove(s, 'f1:0', Date.parse('2026-06-20T12:00:00.000Z'));
-  const stale = save(s, mkRec('f1', 0, 'custom-s3', { secretKey: 'S' }, '2026-06-20T11:00:00.000Z'));
-  expect('Tombstone: älterer Record bleibt gelöscht', stale, false);
-  expect('Tombstone: Store leer', s.records.length, 0);
-  const revive = save(s, mkRec('f1', 0, 'custom-s3', { secretKey: 'S2' }, '2026-06-20T13:00:00.000Z'));
-  expect('Resurrection: jüngerer Record überholt Lösch-Notiz', revive, true);
-  expect('Resurrection: Wert wieder da', s.records[0]?.secrets.secretKey, 'S2');
+  store.clear();
+  expect('id ist Ordner + Position', folderProviderSecretId('f1', 0), 'f1:0');
+
+  setFolderProviderSecret('f1', 0, 'webdav', { url: 'u', username: 'n', password: 'P' });
+  expect('gesetztes Geheimnis ist lesbar', getFolderProviderSecret('f1', 0), { password: 'P' });
+  expect('nur der geheime Teil liegt im Speicher',
+    Object.keys(getFolderProviderSecret('f1', 0) ?? {}), ['password']);
+
+  // Ein leeres Passwort loescht das Geheimnis NICHT — sonst raeumte ein Formular,
+  // das das Feld leer laesst, den Zugang weg.
+  setFolderProviderSecret('f1', 0, 'webdav', { url: 'u', username: 'n', password: '' });
+  expect('leeres Feld überschreibt das Geheimnis nicht', getFolderProviderSecret('f1', 0), { password: 'P' });
+
+  removeFolderProviderSecret('f1', 0);
+  expect('entferntes Geheimnis ist weg', getFolderProviderSecret('f1', 0), null);
 }
 
-// 4) Prune-on-shorten (Nachbau pruneFolderProviderSecrets)
-function prune(store, folderId, keepIds, atMs) {
-  const prefix = `${folderId}:`;
-  for (const rec of [...store.records]) {
-    if (rec.id.startsWith(prefix) && !keepIds.has(rec.id)) remove(store, rec.id, atMs);
-  }
-}
+// ── 4) Prune-on-shorten ─────────────────────────────────────────────────────
 {
-  const s = makeStore();
-  save(s, mkRec('f1', 0, 'custom-s3', { secretKey: 'S0' }, '2026-06-20T10:00:00.000Z'));
-  save(s, mkRec('f1', 1, 'webdav', { password: 'P1' }, '2026-06-20T10:00:00.000Z'));
-  save(s, mkRec('f2', 0, 'webdav', { password: 'PX' }, '2026-06-20T10:00:00.000Z'));
-  // Kette von f1 auf eine Position gekürzt -> nur f1:0 bleibt; f2 ist ein anderer Ordner.
-  prune(s, 'f1', new Set(['f1:0']), Date.parse('2026-06-20T12:00:00.000Z'));
-  expect('Prune: gekürzte Position entfernt', s.records.find((r) => r.id === 'f1:1'), undefined);
-  expect('Prune: erhaltene Position bleibt', s.records.find((r) => r.id === 'f1:0')?.secrets.secretKey, 'S0');
-  expect('Prune: fremder Ordner unberührt', s.records.find((r) => r.id === 'f2:0')?.secrets.password, 'PX');
+  store.clear();
+  setFolderProviderSecret('f1', 0, 'custom-s3', { endpoint: 'e', accessKey: 'a', secretKey: 'S0' });
+  setFolderProviderSecret('f1', 1, 'webdav', { url: 'u', username: 'n', password: 'P1' });
+  setFolderProviderSecret('f2', 0, 'webdav', { url: 'u', username: 'n', password: 'PX' });
+  expect('Aufbau: drei Geheimnisse', readFolderProviderSecrets().length, 3);
+
+  // Die Kette von f1 wurde auf eine Position gekürzt.
+  pruneFolderProviderSecrets('f1', new Set(['f1:0']));
+  expect('Prune: gekürzte Position entfernt', getFolderProviderSecret('f1', 1), null);
+  expect('Prune: erhaltene Position bleibt', getFolderProviderSecret('f1', 0), { secretKey: 'S0' });
+  expect('Prune: fremder Ordner unberührt', getFolderProviderSecret('f2', 0), { password: 'PX' });
 }
 
-// 5) Snapshot-Merge: fremde Lösch-Notiz verdeckt lokalen Eintrag
-{
-  const s = makeStore();
-  save(s, mkRec('f1', 0, 'webdav', { password: 'local' }, '2026-06-20T10:00:00.000Z'));
-  // Eingehender Snapshot trägt eine Lösch-Notiz, die jünger ist als der lokale Record.
-  const incomingTombstones = { 'cloud_folder_secret': { 'f1:0': Date.parse('2026-06-20T11:00:00.000Z') } };
-  for (const [, set] of Object.entries(incomingTombstones)) {
-    for (const [id, at] of Object.entries(set)) {
-      store_merge_tombstone(s, id, at);
-    }
-  }
-  // pruneTombstoned: lokale Einträge entfernen, die eine Lösch-Notiz verdecken.
-  s.records = s.records.filter((r) => !isResurrection(s, r.id, ts(r.updatedAt)));
-  expect('Snapshot: lokaler Eintrag von fremder Lösch-Notiz verdeckt entfernt', s.records.length, 0);
-}
-function store_merge_tombstone(store, id, at) {
-  store.tombstones[id] = Math.max(store.tombstones[id] ?? 0, at);
-}
-
-console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE GRÜN');
-process.exit(failed ? 1 : 0);
+if (failed) { console.error('\nFEHLGESCHLAGEN'); process.exit(1); }
+console.log('\nAlle Geheimnis-Speicher-Checks bestanden.');

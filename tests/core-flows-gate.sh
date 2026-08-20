@@ -2329,6 +2329,23 @@ SMOKE_TESTS=(
   # Horizont-Rueckfall auf den Voll-Stand raus -> rot (lief zunaechst gruen
   # durch, dafuer fehlte der Fall).
   tests/sync-engine.smoke.mjs
+  # ANBIETER-GEHEIMNISSE DER NUTZER-WOLKE (524ax) — die Zugangsdaten zum
+  # Speicher-Anbieter (S3-Secret, WebDAV-Passwort) liegen in einem EIGENEN Topf,
+  # getrennt von der Klartext-Config. Zwei Dinge muessen dabei halten: (1) die
+  # Trennung selbst — was `stripProviderSecretFields` in der offenen Haelfte
+  # stehen laesst, reist unverschluesselt mit, ein dort vergessenes Passwort waere
+  # also ein echtes Leck; (2) ein LEERES Feld ist kein Geheimnis. Faellt das,
+  # raeumt ein Formular, in dem der Nutzer das Passwort-Feld leer laesst, seinen
+  # Zugang weg — und das faellt erst beim naechsten Upload auf. Dazu
+  # Prune-on-shorten mit Ordner-Grenze: eine gekuerzte Kette darf nur ihre EIGENEN
+  # Geheimnisse verlieren, nicht die eines Nachbar-Ordners.
+  # Seit 1257u faehrt der Test das ECHTE Modul; vorher baute er
+  # `extractProviderSecrets` und einen Mini-Store im Testfile nach und lief in
+  # KEINEM Workflow.
+  # Gegenproben vor dem Eintragen: Leer-Wert zaehlt als Geheimnis -> rot; `strip`
+  # laesst das Geheimnis in der offenen Config -> rot; unbekannter Anbieter: alles
+  # gilt als geheim -> rot; Prune ignoriert die Ordner-Grenze -> rot.
+  tests/cloud-folder-secret-sync.smoke.mjs
   tests/nest-fs-storage.smoke.mjs
   tests/nest-recovery.smoke.mjs
   tests/nest-settings.smoke.mjs
