@@ -1,22 +1,62 @@
 // Aufgabe 958c — Smoke-Test für den Gerät→eigener-PC-Weg der PC-Wolke
-// (`src/app/lib/desktop-cloud-relay.ts`). Der echte Modul-Code hängt am
-// Geräte-Kanal (WebRTC-Mesh + Konto-Krypto) und an localStorage — in Node nicht
-// nachstellbar. Dieser Test bildet (wie `space-cloud-relay.smoke.mjs`, dessen
-// Muster der Weg spiegelt) die reine Logik 1:1 nach:
+// (`src/app/lib/desktop-cloud-relay.ts`).
 //
-//   1) Stück-Planung + Zusammensetzen nach `seq` — auch wenn die Stücke in
-//      falscher Reihenfolge ankommen, mit Lücke, und bei der leeren Datei.
-//   2) Gewinner-Auswahl: die ERSTE Zusage gewinnt, alle anderen bekommen ein
-//      `cancel`; sagt nur „unsupported" oder gar nichts zurück, ist der PC nicht
-//      erreichbar → Offline-Fehler (KEIN Server-Puffer).
-//   3) Das Tor auf der PC-Seite: zugesagt wird NUR, wenn dieser PC den Ordner
-//      wirklich hält (Geräte-Bindung). Ein zweiter PC desselben Kontos lehnt ab —
-//      sonst schriebe er in seinen eigenen Ordner und die Dateien lägen verstreut.
-//   4) Fremde Absender werden ignoriert; nach der Zusage zählt nur der Gewinner.
-//   5) base64-Roundtrip und die Kopplung der Stückgröße an das Frame-Limit der
-//      Geräte-Mesh (verschlüsselt + base64 muss unter 48 000 Zeichen bleiben).
+// Geprüft wird das ECHTE Modul auf der PC-SEITE — dort sitzt das Tor:
 //
-// Lauf:  node tests/desktop-cloud-relay.smoke.mjs
+//   1) Diskriminator: eine `desktop-cloud-relay`-Nutzlast wird erkannt, eine
+//      fremde NICHT.
+//   2) Geräte-Bindung: zugesagt wird NUR, wenn DIESER PC den Ordner wirklich
+//      hält. Ein zweiter PC desselben Kontos lehnt ab — sonst schriebe er in
+//      seinen eigenen Ordner und die Dateien lägen verstreut. Ein Altbestand
+//      ohne Bindung gilt als eigener; ein fremder Anbieter am selben Ordner ist
+//      nicht zuständig; die Kette vererbt sich vom Top-Ordner nach unten.
+//   3) Absender-Regeln: die eigene Nachricht wird ignoriert; Stücke zählen nur
+//      vom Gerät, dem zugesagt wurde.
+//   4) Zusammensetzen: erst wenn ALLE Stücke 0..last da sind, geht es weiter —
+//      bei einer Lücke passiert nichts (die Gegenseite bekommt keine Antwort,
+//      statt eine halbe Datei zu schreiben). Reihenfolge ist egal.
+//   5) Die Stückgröße muss in einen Frame der Geräte-Mesh passen.
+//
+// NICHT hier: die Anfrager-Seite (`uploadToDesktopCloud` & Co.) — sie hängt an
+// Zeitabläufen und am echten Mesh-Versand. Was sie tut, ist die Kehrseite von
+// (3)+(4) und steht im Modul direkt daneben.
+//
+// 1257q: Bis hierher baute dieser Test Stück-Planung, Gewinner-Auswahl,
+// Geräte-Bindung und Absender-Regeln im Testfile NACH und prüfte damit nur
+// seine eigene Kopie — keine Änderung am Modul konnte ihn rot machen. Ein Test,
+// der beim Kaputtmachen des Geprüften grün bleibt, belegt nichts (S7). Die
+// Begründung („hängt am Geräte-Kanal und an localStorage — in Node nicht
+// nachstellbar") trägt nicht: der Geräte-Kanal ist ein Singleton, dessen
+// Versand-Methode der Test abfängt, und localStorage ist Umgebung.
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/desktop-cloud-relay.smoke.mjs
+
+// ── Umgebung ────────────────────────────────────────────────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+// Das PC-Tor gibt es nur in der PC-Huelle: `isDesktopShell()` = Tauri, aber
+// keine native (Android-)Huelle. Das ist Umgebung — wir stellen sie, damit der
+// echte Riegel ueberhaupt laeuft. Ohne diese Zeile ist jede Antwort ein
+// pauschales „nicht zustaendig" und der Test pruefte nichts.
+globalThis.__TAURI_INTERNALS__ = { invoke: async () => { throw new Error('kein echter PC'); } };
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -30,131 +70,137 @@ const expect = (label, actual, expected) => {
   }
 };
 
-const CHUNK_SIZE = 4; // klein für den Test (Modul: 24 000)
+const PC1 = 'pc1';       // dieses Gerät (der gebundene PC)
+const PC2 = 'pc2';       // zweiter PC desselben Kontos
+const HANDY = 'handy2';  // der Anfrager
 
-// ── 1) Stück-Planung + Zusammensetzen ────────────────────────────────────────
+store.set('aregoland_identity', JSON.stringify({
+  deviceId: PC1, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
+  keyType: 'jwk', displayName: 'PC', createdAt: '2026-01-01T00:00:00.000Z',
+}));
+// Ordner-Kette: fSub haengt unter fTop; die Anbieter-Kette sitzt am Top-Ordner.
+store.set('aregoland_cloud_index_folders', JSON.stringify([
+  { id: 'fTop', name: 'Oben', parentFolderId: null, updatedAt: '2026-01-01T00:00:00.000Z' },
+  { id: 'fSub', name: 'Unten', parentFolderId: 'fTop', updatedAt: '2026-01-01T00:00:00.000Z' },
+  { id: 'fFremd', name: 'Fremd', parentFolderId: null, updatedAt: '2026-01-01T00:00:00.000Z' },
+  { id: 'fAlt', name: 'Altbestand', parentFolderId: null, updatedAt: '2026-01-01T00:00:00.000Z' },
+]));
+const providerRecords = (desktopDeviceId) => ([
+  { id: 'fTop:0', provider: 'aregoland-desktop', config: { desktop_device_id: desktopDeviceId, root: '/wolke' }, updatedAt: '2026-01-01T00:00:00.000Z' },
+  { id: 'fFremd:0', provider: 'custom-s3', config: { bucket: 'b' }, updatedAt: '2026-01-01T00:00:00.000Z' },
+  { id: 'fAlt:0', provider: 'aregoland-desktop', config: { root: '/wolke' }, updatedAt: '2026-01-01T00:00:00.000Z' },
+]);
+store.set('aregoland_cloud_index_providers', JSON.stringify(providerRecords(PC1)));
 
-function planChunks(total) {
-  const out = [];
-  let seq = 0;
-  for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
-    const last = off + CHUNK_SIZE >= total;
-    out.push({ seq: seq++, start: off, end: Math.min(off + CHUNK_SIZE, total), last });
-    if (last) break;
-  }
-  return out;
+const { isDesktopCloudRelayMessage, applyIncomingDesktopCloudRelay } = await import(
+  '../src/app/lib/desktop-cloud-relay.ts'
+);
+const { getDeviceSync } = await import('../src/app/lib/device-sync.ts');
+
+// Der Geraete-Kanal ist ein Singleton — wir fangen seinen Versand ab, statt ein
+// echtes Mesh zu bauen. Das ist Umgebung: die ENTSCHEIDUNGEN trifft das Modul.
+const gesendet = [];
+getDeviceSync().sendEventTo = (target, event) => { gesendet.push({ target, payload: event.payload }); };
+const letzte = () => gesendet[gesendet.length - 1]?.payload ?? null;
+const leeren = () => { gesendet.length = 0; };
+
+const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+let rid = 0;
+const neueId = () => `req-${++rid}`;
+
+// ── 1) Diskriminator ────────────────────────────────────────────────────────
+expect('Diskriminator: eigene Nutzlast erkannt',
+  isDesktopCloudRelayMessage({ kind: 'desktop-cloud-relay', requestId: 'r', op: 'accept' }), true);
+expect('Diskriminator: fremde Nutzlast NICHT',
+  isDesktopCloudRelayMessage({ kind: 'space-cloud-relay', requestId: 'r', op: 'accept' }), false);
+expect('Diskriminator: null NICHT', isDesktopCloudRelayMessage(null), false);
+
+// ── 2) Geräte-Bindung ───────────────────────────────────────────────────────
+const angebot = (folderId, id = neueId()) => ({
+  kind: 'desktop-cloud-relay', requestId: id, op: 'upload-offer',
+  folderId, storageKey: 'k1', contentType: 'application/octet-stream',
+});
+
+{
+  leeren();
+  applyIncomingDesktopCloudRelay(angebot('fTop'), HANDY);
+  expect('der gebundene PC sagt zu', letzte()?.op, 'accept');
+
+  leeren();
+  applyIncomingDesktopCloudRelay(angebot('fSub'), HANDY);
+  expect('die Anbieter-Kette vererbt sich vom Top-Ordner nach unten', letzte()?.op, 'accept');
+
+  leeren();
+  applyIncomingDesktopCloudRelay(angebot('fFremd'), HANDY);
+  expect('anderer Anbieter am Ordner → nicht zuständig', letzte()?.reason, 'unsupported');
+
+  leeren();
+  applyIncomingDesktopCloudRelay(angebot('fNieGesehen'), HANDY);
+  expect('unbekannter Ordner → Absage', letzte()?.reason, 'unsupported');
+
+  leeren();
+  applyIncomingDesktopCloudRelay(angebot('fAlt'), HANDY);
+  expect('Altbestand ohne Bindung → zusagen', letzte()?.op, 'accept');
 }
 
-expect('10 Bytes → 3 Stücke, letztes markiert',
-  planChunks(10).map((c) => [c.start, c.end, c.last]), [[0, 4, false], [4, 8, false], [8, 10, true]]);
-expect('genau eine Stückgröße → ein Stück', planChunks(4).map((c) => [c.start, c.end, c.last]), [[0, 4, true]]);
-expect('leere Datei → EIN leeres Stück (sonst wartet die Gegenseite ewig)',
-  planChunks(0).map((c) => [c.start, c.end, c.last]), [[0, 0, true]]);
-
-/** Spiegel der Sammel-Logik im Dispatcher: fertig, sobald alle 0..lastSeq da sind. */
-function assemble(received) {
-  const chunks = new Map();
-  let lastSeq = null;
-  for (const { seq, data, last } of received) {
-    chunks.set(seq, data);
-    if (last) lastSeq = seq;
-    if (lastSeq != null && chunks.size === lastSeq + 1) {
-      let out = '';
-      for (let i = 0; i <= lastSeq; i++) out += chunks.get(i);
-      return out;
-    }
-  }
-  return null; // unvollständig
+// Derselbe Ordner, aber die Kette zeigt auf den ANDEREN PC: dieses Gerät lehnt ab.
+{
+  store.set('aregoland_cloud_index_providers', JSON.stringify(providerRecords(PC2)));
+  leeren();
+  applyIncomingDesktopCloudRelay(angebot('fTop'), HANDY);
+  expect('ein zweiter PC desselben Kontos lehnt ab', letzte()?.reason, 'unsupported');
+  store.set('aregoland_cloud_index_providers', JSON.stringify(providerRecords(PC1)));
 }
 
-expect('Reihenfolge egal', assemble([
-  { seq: 2, data: 'CD', last: true }, { seq: 0, data: 'AB', last: false }, { seq: 1, data: 'xy', last: false },
-]), 'ABxyCD');
-expect('Lücke → unvollständig, nichts wird ausgeliefert', assemble([
-  { seq: 0, data: 'AB', last: false }, { seq: 2, data: 'CD', last: true },
-]), null);
-expect('leeres Stück ergibt die leere Datei', assemble([{ seq: 0, data: '', last: true }]), '');
+// ── 3) Absender-Regeln ──────────────────────────────────────────────────────
+{
+  leeren();
+  applyIncomingDesktopCloudRelay(angebot('fTop'), PC1); // von mir selbst
+  expect('die eigene Nachricht wird ignoriert (keine Antwort)', gesendet.length, 0);
 
-// ── 2) Gewinner-Auswahl in der Angebots-Phase ────────────────────────────────
-
-/**
- * Spiegel von `askOwnDevices`: die erste `accept`-Antwort gewinnt, alle anderen
- * Geräte bekommen ein `cancel`. Ohne Zusage → Offline.
- */
-function pickWinner(devices, answers) {
-  const cancelled = [];
-  let winner = null;
-  for (const { from, op } of answers) {
-    if (winner) continue;
-    if (op !== 'accept') continue;
-    winner = from;
-    for (const d of devices) if (d !== from) cancelled.push(d);
-  }
-  return { winner, cancelled, offline: winner === null };
+  const id = neueId();
+  leeren();
+  applyIncomingDesktopCloudRelay(angebot('fTop', id), HANDY);
+  expect('Aufbau: zugesagt', letzte()?.op, 'accept');
+  leeren();
+  // Ein FREMDES Gerät schiebt ein Stück zu einer laufenden Anfrage nach.
+  applyIncomingDesktopCloudRelay({
+    kind: 'desktop-cloud-relay', requestId: id, op: 'upload-chunk', seq: 0, data: b64('BOESE'), last: true,
+  }, PC2);
+  expect('Stück von einem fremden Gerät wird verworfen', gesendet.length, 0);
 }
 
-const DEVICES = ['pc1', 'pc2', 'handy2'];
-expect('erste Zusage gewinnt, Rest wird abgeräumt',
-  pickWinner(DEVICES, [
-    { from: 'pc2', op: 'reject' }, { from: 'pc1', op: 'accept' }, { from: 'handy2', op: 'accept' },
-  ]),
-  { winner: 'pc1', cancelled: ['pc2', 'handy2'], offline: false });
-expect('nur Absagen → PC nicht erreichbar',
-  pickWinner(DEVICES, [{ from: 'pc1', op: 'reject' }, { from: 'pc2', op: 'reject' }]),
-  { winner: null, cancelled: [], offline: true });
-expect('keine Antwort → PC nicht erreichbar',
-  pickWinner(DEVICES, []), { winner: null, cancelled: [], offline: true });
-expect('kein anderes Gerät verknüpft → sofort offline (kein Warten)',
-  pickWinner([], []), { winner: null, cancelled: [], offline: true });
+// ── 4) Zusammensetzen: erst vollständig, dann weiter ────────────────────────
+{
+  const id = neueId();
+  applyIncomingDesktopCloudRelay(angebot('fTop', id), HANDY);
+  leeren();
+  // Letztes Stück zuerst, dann eine Lücke lassen.
+  applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: id, op: 'upload-chunk', seq: 2, data: b64('CD'), last: true }, HANDY);
+  await new Promise((r) => setTimeout(r, 10));
+  expect('nur das letzte Stück → keine Antwort (unvollständig)', gesendet.length, 0);
 
-// ── 3) Das Tor auf der PC-Seite (Geräte-Bindung) ─────────────────────────────
+  applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: id, op: 'upload-chunk', seq: 0, data: b64('AB'), last: false }, HANDY);
+  await new Promise((r) => setTimeout(r, 10));
+  expect('Lücke bei seq 1 → immer noch keine Antwort', gesendet.length, 0);
 
-/** Spiegel von `localDesktopAdapter` + `acceptIfMine`. */
-function answerOffer(myDeviceId, chainSlots, folderId) {
-  const slot = chainSlots.find((s) => s.folderId === folderId && s.provider === 'aregoland-desktop');
-  if (!slot) return { op: 'reject', reason: 'unsupported' };
-  const bound = slot.config?.desktop_device_id ?? null;
-  // Ohne Bindung (Altbestand) gilt der Eintrag als eigener.
-  if (bound !== null && bound !== myDeviceId) return { op: 'reject', reason: 'unsupported' };
-  return { op: 'accept' };
+  applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: id, op: 'upload-chunk', seq: 1, data: b64('xy'), last: false }, HANDY);
+  await new Promise((r) => setTimeout(r, 30));
+  // Vollständig → das Modul schreibt. Ohne PC-Hülle wirft der Schreibweg, und
+  // genau DAS zeigt, dass es bis dorthin gekommen ist (Reihenfolge egal).
+  expect('vollständig → das Modul schreibt und antwortet', letzte()?.op, 'upload-result');
+  expect('ohne PC-Hülle meldet es den Schreibfehler ehrlich', letzte()?.ok, false);
+  expect('und nennt einen Grund', String(letzte()?.error ?? '').length > 0, true);
 }
 
-const CHAIN = [{ folderId: 'f1', provider: 'aregoland-desktop', config: { desktop_device_id: 'pc1' } }];
-expect('der gebundene PC sagt zu', answerOffer('pc1', CHAIN, 'f1'), { op: 'accept' });
-expect('ein zweiter PC lehnt ab', answerOffer('pc2', CHAIN, 'f1').reason, 'unsupported');
-expect('unbekannter Ordner → Absage', answerOffer('pc1', CHAIN, 'f-fremd').reason, 'unsupported');
-expect('Altbestand ohne Bindung → zusagen',
-  answerOffer('pc9', [{ folderId: 'f1', provider: 'aregoland-desktop', config: {} }], 'f1'), { op: 'accept' });
-expect('anderer Anbieter am selben Ordner → nicht zuständig',
-  answerOffer('pc1', [{ folderId: 'f1', provider: 'custom-s3', config: {} }], 'f1').reason, 'unsupported');
-
-// ── 4) Absender-Regeln im Dispatcher ─────────────────────────────────────────
-
-/** Spiegel: eigene Nachrichten ignorieren; nach der Zusage zählt nur der Gewinner. */
-function accepts(msgFrom, { me, winner }) {
-  if (!msgFrom || msgFrom === me) return false;
-  if (winner && msgFrom !== winner) return false;
-  return true;
+// ── 5) Stückgröße passt in einen Mesh-Frame ─────────────────────────────────
+{
+  const MODULE_CHUNK = 24_000;      // desktop-cloud-relay.ts
+  const MESH_FRAME_LIMIT = 48_000;  // device-sync-mesh.ts
+  const worstCase = Math.ceil(MODULE_CHUNK * 4 / 3) /* base64 */ + 512 /* Envelope + Felder */;
+  expect('Stückgröße passt in einen Mesh-Frame', worstCase < MESH_FRAME_LIMIT, true);
 }
-
-expect('eigene Nachricht wird ignoriert', accepts('me', { me: 'me', winner: null }), false);
-expect('vor der Zusage darf jedes eigene Gerät antworten', accepts('pc2', { me: 'me', winner: null }), true);
-expect('nach der Zusage zählt nur der Gewinner', accepts('pc2', { me: 'me', winner: 'pc1' }), false);
-expect('der Gewinner wird angenommen', accepts('pc1', { me: 'me', winner: 'pc1' }), true);
-
-// ── 5) base64 + Kopplung an das Frame-Limit der Geräte-Mesh ──────────────────
-
-const toB64 = (bytes) => Buffer.from(bytes).toString('base64');
-const fromB64 = (s) => new Uint8Array(Buffer.from(s, 'base64'));
-const probe = new Uint8Array([0, 1, 250, 255, 128, 64]);
-expect('base64 hin und zurück', Array.from(fromB64(toB64(probe))), Array.from(probe));
-
-// Ein Stück reist verschlüsselt + base64-kodiert durch die Geräte-Mesh und muss
-// unter deren Frame-Limit bleiben, sonst zerlegt sie es noch einmal selbst.
-const MODULE_CHUNK = 24_000;      // desktop-cloud-relay.ts
-const MESH_FRAME_LIMIT = 48_000;  // device-sync-mesh.ts
-const worstCase = Math.ceil(MODULE_CHUNK * 4 / 3) /* base64 */ + 512 /* Envelope + Felder */;
-expect('Stückgröße passt in einen Mesh-Frame', worstCase < MESH_FRAME_LIMIT, true);
 
 if (failed) { console.error('\nFEHLGESCHLAGEN'); process.exit(1); }
 console.log('\nAlle PC-Wolke-Relay-Smokes grün.');
+process.exit(0);

@@ -761,6 +761,25 @@ SMOKE_TESTS=(
   # Gegenprobe vor dem Eintragen: Bindungspruefung entschaerft -> 1 Check rot
   # („ein zweiter PC lehnt ab"); Vollstaendigkeits-Pruefung beim Zusammensetzen
   # entschaerft -> 2 Checks rot. Ohne Browser (~0,2 s), deterministisch.
+  # PC-WOLKE: DAS TOR AUF DER PC-SEITE (958c) — ein Handy schiebt eine Datei in
+  # den Wolke-Ordner auf dem eigenen PC. Der PC beantwortet die Anfrage seiner
+  # Geschwister; drei Riegel sitzen dort, und alle drei brechen LEISE:
+  # (1) Geraete-Bindung — zusagt NUR der PC, auf dem der Ordner wirklich liegt.
+  # Faellt sie, sagt ein zweiter PC desselben Kontos auch zu, schreibt in SEINEN
+  # Ordner, und die Dateien liegen verstreut, ohne dass irgendwo ein Fehler
+  # erscheint. (2) Absender-Bindung — Stuecke zaehlen nur vom Geraet, dem zugesagt
+  # wurde. (3) Vollstaendigkeit — geschrieben wird erst, wenn ALLE Stuecke 0..last
+  # da sind; ohne den Riegel landet eine halbe Datei auf der Platte und sieht aus
+  # wie eine ganze.
+  # Der Test faehrt seit 1257q das ECHTE Modul: er stellt die PC-Huelle
+  # (`isDesktopShell`) und faengt den Versand des Geraete-Kanals ab (Singleton),
+  # trifft die Entscheidungen aber nirgends selbst. Vorher baute er Stueck-Planung,
+  # Gewinner-Auswahl und Geraete-Bindung im Testfile nach und konnte gar nicht rot
+  # werden.
+  # Gegenproben vor dem Eintragen: Geraete-Bindung raus -> rot; Absender-Bindung
+  # am Stueck raus -> rot; Vollstaendigkeits-Riegel raus -> rot; Anbieter-Filter
+  # raus -> rot; Selbst-Nachricht-Riegel raus -> rot; `isDesktopSlotForDevice`
+  # immer true -> rot.
   tests/desktop-cloud-relay.smoke.mjs
   tests/space-cloud-crypto.smoke.mjs
   # HAUS-WOLKE ORDNER-SCHLUESSEL (418e/1215a, S1) — der Schluessel, mit dem die
