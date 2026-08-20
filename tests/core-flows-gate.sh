@@ -1094,6 +1094,21 @@ SMOKE_TESTS=(
   # zurueckgedreht): Beweis-Schnitt in `sanitizeIncomingMember` entfernt -> 2
   # rot; `filterMembersForRecipient` wieder auf den rohen ID-Vergleich -> 3 rot.
   tests/space-member-devices.smoke.mjs
+  # …UND DIE ANDERE HAELFTE: entsteht der Beweis ueberhaupt und geht er hinaus?
+  # Der Test darueber deckt das PRUEFEN ab (Empfangsseite). Die Veroeffentlichung
+  # war von nichts gedeckt — und genau dort sass Aras' Befund: sein Handy stellte
+  # lautlos keinen Beweis aus, weil ein Fingerabdruck-Konto seine
+  # Konto-Beglaubigung nicht im Hintergrund erzeugen kann. Diese Seite hat viele
+  # stille Ausgaenge (kein Konto-Schluessel, Cluster-Antwort taugt nicht,
+  # Geschwister ohne Beglaubigung); jeder endet in einem `return false`, das
+  # niemand sieht. Geprueft wird darum: im Normalfall entsteht der Beweis WIRKLICH,
+  # jeder stille Ausgang greift genau dann, wenn er soll, und ein Beweis der
+  # Alt-Fassung wird ersetzt statt ewig liegen zu bleiben. Ohne Browser (~2 s).
+  # Gegenprobe vor dem Eintragen (gemessen, jedes Mal rot, danach zurueckgedreht):
+  # den Ersatz eines nicht mehr aufgehenden Beweises aus dem Abgleich nehmen
+  # (nur noch „hat sich die Menge geaendert") -> 2 rot; die Cluster-Wache
+  # `self === 'listed'` entfernen -> 2 rot.
+  tests/space-member-devices-publish.smoke.mjs
   # HAUS — Lebenszeichen "zuletzt hier" (903): Jedes Mitglied stempelt beim
   # Oeffnen seinen eigenen Roster-Eintrag, der Gruender sieht daran, wer seit
   # Monaten nicht mehr da war. Drei Sachen koennen hier still kaputtgehen und

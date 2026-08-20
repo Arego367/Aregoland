@@ -24,6 +24,7 @@
  */
 
 import { loadIdentity } from "@/app/auth/identity";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { isSpaceDead } from "@/app/lib/space-death";
 import { buildOwnMemberDevices, memberDevicesDiffer, verifyMemberDevices } from "@/app/lib/space-member-devices";
@@ -154,7 +155,20 @@ let wired = false;
 export function initSpaceMemberDevices(): void {
   if (wired) return;
   wired = true;
-  const run = (): void => { void reconcileOwnMemberDevices().catch(() => {}); };
+  const run = (): void => {
+    // 1221o: Ohne Konto-Schlüssel-Beglaubigung entsteht KEIN Geräte-Beweis, und
+    // ein Haus erreicht die eigenen Geräte nie — still. Für ein Software-Konto
+    // ist sie hier in einem Zug geholt (touch-frei, unsichtbar); vorher hing sie
+    // daran, dass zufällig ein anderer Weg sie einmal angelegt hatte (Verwalter-
+    // Bereich, FSK-Aktion, Rauswurf). Wer sie nur mit Fingerabdruck erzeugen kann,
+    // bekommt hier NICHTS zu sehen — ein Hintergrund-Lauf reißt kein
+    // Fingerabdruck-Fenster auf. Für den steht der Grund sichtbar in den
+    // Haus-Einstellungen (`SpaceDeviceCertBanner`, P14).
+    void ensureAccountKeyCert({ allowTouch: false })
+      .catch(() => null)
+      .then(() => reconcileOwnMemberDevices())
+      .catch(() => {});
+  };
   try { window.addEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, run); } catch { /* SSR/Tests */ }
   run();
 }

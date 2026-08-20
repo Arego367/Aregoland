@@ -37,6 +37,7 @@ import {
 import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { getRewardBalance, POINTS_PER_STAR } from "@/app/lib/room-tasks";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
+import SpaceDeviceCertBanner from "./SpaceDeviceCertBanner";
 import CollapsibleSection from "../CollapsibleSection";
 import SettingsCard from "../SettingsCard";
 import SettingRow from "../SettingRow";
@@ -122,6 +123,10 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
       />
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
+        {/* 1221o: Steht hier, weil dieser Bildschirm ALLE Häuser auflistet — und
+            der fehlende Schritt gilt fürs ganze Konto, nicht für ein einzelnes
+            Haus. Rendert nichts, solange nichts fehlt. */}
+        <SpaceDeviceCertBanner />
         <div className="space-y-4 max-w-lg mx-auto">
           <p className="text-xs text-fg-muted leading-relaxed px-1">
             {t('hausSettings.intro')}
