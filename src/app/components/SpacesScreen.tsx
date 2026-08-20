@@ -68,6 +68,7 @@ import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import { markSpaceVisited, daysSinceLastSeen } from "@/app/lib/space-member-seen";
 import { reconcileOwnMemberDevicesForSpace } from "@/app/lib/space-member-devices-sync";
 import { publishSpaceAlId } from "@/app/lib/space-member-al-id";
+import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import { collectCleanupCandidates, applyMemberCleanup, CLEANUP_THRESHOLD_DAYS, type CleanupAction, type CleanupThresholdDays } from "@/app/lib/space-member-cleanup";
 import { applyTopUpToSpacePayState, effectiveSpacePayStatus, ensureSpacePayState, makeInitialSpacePayState, spaceDeleteDaysRemaining, spaceGraceDaysRemaining, spaceShowsGraceBanner, spaceShowsSuspendedOverlay, spaceWritesAllowed, type SpacePayStatus } from "@/app/auth/space-subscription";
 import { setSoftBlock, listSoftBlocks, revokeSoftBlock, findActiveBlock as findActiveSoftBlock, formatBlockExpiry, type SoftBlock, type SoftBlockScope, type SoftBlockSuggestion } from "@/app/lib/soft-blocks";
@@ -10957,6 +10958,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       removedMembers: clearRemovedMember(selectedSpace.removedMembers, req.user_id),
                                     };
                                     updateSpace(updatedSpace);
+                                    // 1246: Ist der Aufgenommene schon ein Kontakt,
+                                    // dessen AL-ID hier noch fehlt, trägt sie sich
+                                    // aus seinem Beitritts-Blob nach. Das ist der
+                                    // einzige Weg, auf dem eine Roster-Kennung
+                                    // entsteht, ohne dass ein Roster ankommt — ohne
+                                    // diese Zeile fände sie erst der Start-Durchlauf.
+                                    adoptRosterAlIdsIntoContacts([newMember]);
                                     // 1220 (Schritt K): nicht mehr aus der Liste
                                     // werfen — der Eintrag bleibt stehen und sagt,
                                     // dass die Zusage noch nicht abgeholt ist. Der

@@ -43,6 +43,7 @@ import { loadAlId, loadIdentity } from '@/app/auth/identity';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { SPACES_KEY, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
+import { adoptRosterAlIdsIntoContacts } from '@/app/lib/space-roster-contact-al-id';
 
 /** Toleranz für Uhren-Versatz beim Kappen eines Zukunfts-Stempels. Spiegelt
  * `CLOCK_SKEW_TOLERANCE_MS` in `spaces-domain.ts`. */
@@ -229,5 +230,10 @@ export function applyIncomingMemberAlId(payload: SpaceMemberAlIdMessage, senderD
   if (!alId) return;
   const myId = loadIdentity()?.deviceId;
   if (myId && senderDeviceId === myId) return;
-  applyAlId(payload.space_id, senderDeviceId, alId, payload.al_id_at);
+  if (!applyAlId(payload.space_id, senderDeviceId, alId, payload.al_id_at)) return;
+  // 1246: Ist der Absender zugleich ein Kontakt, wandert die Kennung von hier in
+  // seinen Kontakt-Eintrag. Diese Meldung geht nur an den GRÜNDER — der lernt
+  // sie also aus erster Hand (authentifizierter Absender = Betroffener), lange
+  // bevor sie über seinen Heartbeat-Roster bei den anderen ankommt.
+  adoptRosterAlIdsIntoContacts([{ deviceId: senderDeviceId, alId }]);
 }

@@ -48,6 +48,7 @@ import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloud
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
 import { isSpaceMemberAlIdMessage, applyIncomingMemberAlId, type SpaceMemberAlIdMessage } from "@/app/lib/space-member-al-id";
+import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import { isSpaceWakePrefMessage, applyIncomingWakePref, type SpaceWakePrefMessage } from "@/app/lib/space-wake";
 // 1097: Haus-Tod — der Merker (Sperre) und der Transport (annehmen/antworten).
 import { isSpaceDead } from "@/app/lib/space-death";
@@ -2135,6 +2136,14 @@ export function useInboxListener(args: InboxListenerArgs) {
                   localSpace.founderId,
                   identity?.deviceId,
                 );
+                // 1246: Kennungen aus dem angekommenen Roster in die Kontakte
+                // nachtragen. Bewusst HIER und nicht erst beim Speichern des
+                // Hauses: die Substanz-Signatur unten kennt `alId` nicht, ein
+                // Sync, der NUR eine neue Kennung bringt, wird also gar nicht
+                // gespeichert — angekommen ist sie trotzdem, und für den
+                // Kontakt zählt genau das. Füllt nur Lücken (Begründung im
+                // Modul), legt nie einen Kontakt an.
+                adoptRosterAlIdsIntoContacts(roster.members);
                 // 863: Auch dieser Bypass darf Rollen nicht ungeprüft übernehmen.
                 // Der Gründer bleibt hier unverändert (kein founderId-Wechsel über
                 // den Reject-Pfad), also gegen den LOKALEN Gründer autorisieren. Die
@@ -2269,6 +2278,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               resolvedFounderId863 || (existing[idx]?.founderId ?? msg.founderId),
               identity?.deviceId,
             );
+            // 1246: Der Regelweg, auf dem ein Roster hereinkommt — hier trägt
+            // sich die AL-ID eines Kontakts nach, mit dem man ein Haus teilt,
+            // ohne dass seine Seite dafür etwas tun muss (1187f brauchte ihn als
+            // Absender). Nur Lücken werden gefüllt; Begründung im Modul.
+            adoptRosterAlIdsIntoContacts(roster.members);
             // 863: Rollen autoritativ setzen — NICHT per LWW. Der `founderId`-
             // Wechsel wurde oben (`resolveIncomingFounderId`) berechtigt geprüft;
             // hier trägt das `founderId`-Mitglied die `founder`-Rolle, der

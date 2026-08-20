@@ -1798,6 +1798,18 @@ SMOKE_TESTS=(
   # Der Test haelt beide Regeln fest (Absender = die Leitung, und welche AL-ID
   # uebernommen werden darf) — beides leise kaputt, wenn es kippt.
   tests/profile-share-al-id.smoke.mjs
+  # AL-ID AUS DEM HAUS-ROSTER (1246) — der Weg oben hat eine Wartezeit: er haengt
+  # daran, dass die GEGENSEITE aktualisiert und sich einmal verbindet, denn sie
+  # ist der Absender. Wer ein Haus mit mir teilt, hat seine Kennung aber laengst
+  # auf meinem Geraet liegen (sie reist seit 6.88 im Roster mit) — sie wird von
+  # dort in den Kontakt nachgetragen. Uebertragen wird nichts, kein Server-
+  # Nachschlag. Der Test haelt die zwei Entscheidungen fest, die leise kippen
+  # koennen: eine BEKANNTE Kennung wird nie abgeloest (die Roster-Kennung ist
+  # zweiter Hand, der Gruender traegt sie unsigniert weiter — sonst haengte er
+  # einem Kontakt app-weit eine fremde Kennung an), und der schon gespeicherte
+  # Bestand wird bei jedem Start mit ausgewertet (S15) statt auf den naechsten
+  # Roster zu warten. Dazu: ein Haus ist kein Verzeichnis (nie ein neuer Kontakt).
+  tests/space-roster-contact-al-id.smoke.mjs
   # GERAETE-STECKBRIEF (941) — Name/Art/App-Version reisen ueber dieselbe
   # Geraete-Liste; "zuletzt gesehen" fuehrt jeder Empfaenger nur lokal. Der Test
   # haelt drei Dinge fest, die leise kaputtgehen koennen: (1) zwei Geraete-Zeilen

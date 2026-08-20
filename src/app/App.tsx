@@ -103,6 +103,7 @@ import { rememberScreen, readSpot, type UiSpot } from "@/app/lib/ui-restore";
 import { pruneDrafts } from "@/app/lib/drafts";
 import { initBackground } from "@/app/lib/background";
 import { runGroupToSpaceRollbackOnce } from "@/app/lib/group-to-space-rollback";
+import { adoptStoredRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import {
   savePersistedChat, loadPersistedChats, updateChatLastMessage,
   removePersistedChat, clearChatUnread, getTotalUnread, getGroupUnread,
@@ -1058,6 +1059,18 @@ export default function App() {
 
   // 1167a: Rollback der 1160c-Migration — implizite Stub-Räume aus dem Bestand entfernen.
   useEffect(() => { runGroupToSpaceRollbackOnce(); }, []);
+
+  // 1246 (S15): Die Kennungen, die in den schon gespeicherten Haus-Rostern
+  // liegen, einmal in die Kontakte nachtragen. Ohne das müsste ein Bestands-Haus
+  // erst auf den nächsten Roster warten (Gründer-Heartbeat, 6 h aufwärts) — also
+  // genau die Wartezeit, die diese Änderung abschaffen soll. Absichtlich ohne
+  // Erledigt-Marker: der Durchlauf füllt nur Lücken, findet danach nichts mehr
+  // und erwischt so auch einen später hinzugekommenen Kontakt. Braucht die
+  // Identität, weil `loadContacts()` daran den eigenen Eintrag ausblendet.
+  useEffect(() => {
+    if (!identity?.deviceId) return;
+    adoptStoredRosterAlIdsIntoContacts();
+  }, [identity?.deviceId]);
 
   // 755 (Support #84): Bestands-Kind ohne Konto-Anker nachrüsten. Ein per Tür B
   // (Verwalter-QR) verknüpftes Kind bekam früher keinen `eudi_hash` — ohne den
