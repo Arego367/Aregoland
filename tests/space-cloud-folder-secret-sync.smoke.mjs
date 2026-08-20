@@ -1,21 +1,55 @@
 // Aufgabe 524bi — Smoke-Test für den client-seitigen HAUS-Anbieter-Geheimnis-
-// Speicher (space-cloud-folder-secret-sync.ts). Der echte Modul-Code hängt an
-// localStorage + der Haus-Sync-P2P-Verteilung (ECIES) — in Node nicht nachstellbar.
-// Dieser Test bildet (wie die sibling-Smokes) die NEUE reine Logik 1:1 nach:
+// Speicher (`src/app/lib/space-cloud-folder-secret-sync.ts`).
 //
-//   1) Haus-skopierte id: `${spaceId}:${folderId}:${position}` (anders als die
-//      Nutzer-Wolke, die nur `${folderId}:${position}` nutzt) — zwei Häuser mit
-//      gleichem Ordner/Position kollidieren NICHT.
-//   2) extractProviderSecrets (Wiederverwendung aus der Nutzer-Wolke): nur die
-//      geheimen Felder; leeres/fehlendes Secret -> null (= behalten).
-//   3) LWW-Merge + Tombstone/Resurrection (Brücken-Geräte gleichen ab).
-//   4) Prune-on-shorten: fällt eine Kettenposition weg, wird ihr Geheimnis entfernt;
-//      eine noch vorhandene Position bleibt; FREMDES Haus unberührt.
-//   5) listBridgeDeviceIds: Gründer + CAP_MANAGE-Verwalter (issuedDeviceIds),
-//      dedupliziert, ohne den Server-Pseudo ('aregoland').
-//   6) Wire-Diskriminator: isSpaceFolderProviderSecretMessage erkennt nur `kind`.
+// Geprüft wird das ECHTE Modul:
 //
-// Lauf:  node tests/space-cloud-folder-secret-sync.smoke.mjs
+//   1) Haus-skopierte id `${spaceId}:${folderId}:${position}` — anders als die
+//      Nutzer-Wolke, die nur `${folderId}:${position}` nutzt. Zwei Häuser mit
+//      gleichem Ordner und gleicher Position kollidieren NICHT.
+//   2) Trennung geheim/offen: `extractProviderSecrets` nimmt nur die geheimen
+//      Felder, `extractNonSecretConfig` nur den Rest — und beim Zusammensetzen
+//      für den Adapter gewinnt das GEHEIMNIS bei Namensgleichheit.
+//   3) Brücke oder nicht: ohne lokales Geheimnis gibt es keine volle Config und
+//      damit keinen Direkt-Adapter.
+//   4) Prune-on-shorten innerhalb des eigenen Hauses und Ordners.
+//   5) Der Sicherheits-Kern des Catch-ups (524bw): Wer darf einen
+//      Geheimnis-Snapshot anfordern? NUR der Gründer antwortet, und NUR einem
+//      Gerät aus seiner eigenen Bevollmächtigten-Liste mit noch GÜLTIGEM Grant.
+//
+// 1257v: Bis hierher baute dieser Test die id-Bildung, `extractProviderSecrets`
+// und einen Mini-Store im Testfile NACH und prüfte damit nur seine eigene Kopie
+// — keine Änderung am Modul konnte ihn rot machen. Ein Test, der beim
+// Kaputtmachen des Geprüften grün bleibt, belegt nichts (S7). Die Begründung
+// („hängt an localStorage + der Haus-Sync-P2P-Verteilung (ECIES) — in Node
+// nicht nachstellbar") trägt nicht: die Ablage-Entscheidungen fällt das Modul
+// selbst, die Verteilung sendet nur.
+//
+// Die LWW-/Tombstone-Rechnung selbst steht im gemeinsamen Verteiler und ist seit
+// 1257s in `tests/sync-engine.smoke.mjs` gegen echten Code geprüft.
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/space-cloud-folder-secret-sync.smoke.mjs
+
+// ── Umgebung ────────────────────────────────────────────────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -29,328 +63,128 @@ const expect = (label, actual, expected) => {
   }
 };
 
-// ── id-Schema (Haus-skopiert) ───────────────────────────────────────────────
-const id = (spaceId, folderId, position) => `${spaceId}:${folderId}:${position}`;
-expect('id: Haus-skopiert', id('sA', 'f1', 0), 'sA:f1:0');
-expect('id: zweites Haus kollidiert nicht', id('sB', 'f1', 0) !== id('sA', 'f1', 0), true);
+const GRUENDER = 'devFounder';
+const BRUECKE = 'devBridge';
+const FREMD = 'devStranger';
+const HAUS_A = 'sA';
+const HAUS_B = 'sB';
+const JETZT = Date.parse('2026-06-01T00:00:00.000Z');
 
-// ── 1:1-Nachbau extractProviderSecrets ───────────────────────────────────────
-const FIELDS = { 'custom-s3': ['secretKey'], 'webdav': ['password'], 'sftp': ['password', 'privateKey', 'passphrase'] };
-function extractProviderSecrets(provider, config) {
-  const fields = FIELDS[provider];
-  if (!fields || !config || typeof config !== 'object') return null;
-  const out = {}; let any = false;
-  for (const f of fields) {
-    const v = config[f];
-    if (v !== undefined && v !== null && v !== '') { out[f] = v; any = true; }
-  }
-  return any ? out : null;
-}
-expect('extract: s3 secretKey', extractProviderSecrets('custom-s3', { endpoint: 'e', accessKey: 'a', secretKey: 'S' }), { secretKey: 'S' });
-expect('extract: leeres Passwort -> null (behalten)', extractProviderSecrets('webdav', { url: 'u', username: 'n', password: '' }), null);
-expect('extract: Account-Provider ohne Cred -> null', extractProviderSecrets('aregoland-hetzner', {}), null);
+store.set('aregoland_identity', JSON.stringify({
+  deviceId: GRUENDER, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
+  keyType: 'jwk', displayName: 'Gruender', createdAt: '2026-01-01T00:00:00.000Z',
+}));
+store.set('aregoland_spaces', JSON.stringify([
+  { id: HAUS_A, name: 'Haus A', founderId: GRUENDER, rooms: [] },
+  { id: HAUS_B, name: 'Haus B', founderId: 'jemandAnders', rooms: [] },
+]));
+store.set(`aregoland_space_delegation:${HAUS_A}`, JSON.stringify({
+  roles: ['manager'], issuedDeviceIds: [BRUECKE], lastIssuedAt: '2026-01-01T00:00:00.000Z',
+  expiresAt: JETZT + 86_400_000,
+}));
 
-// ── Minimal-Store mit LWW + Tombstones (Nachbau der Kernlogik) ───────────────
-const ts = (u) => (u ? Date.parse(u) || 0 : 0);
-function makeStore() { return { records: [], tombstones: {} }; }
-function isResurrection(store, rid, recTsMs) {
-  const at = store.tombstones[rid] ?? 0;
-  return at > 0 && at >= recTsMs;
-}
-function save(store, rec) {
-  if (isResurrection(store, rec.id, ts(rec.updatedAt))) return false;
-  const idx = store.records.findIndex((r) => r.id === rec.id);
-  if (idx >= 0) {
-    if (ts(store.records[idx].updatedAt) >= ts(rec.updatedAt)) return false;
-    store.records[idx] = rec;
-  } else { store.records.push(rec); }
-  delete store.tombstones[rec.id];
-  return true;
-}
-function remove(store, rid, atMs) {
-  store.tombstones[rid] = atMs;
-  const before = store.records.length;
-  store.records = store.records.filter((r) => r.id !== rid);
-  return store.records.length !== before;
-}
-const mkRec = (spaceId, folderId, position, provider, secrets, updatedAt) =>
-  ({ id: id(spaceId, folderId, position), spaceId, folderId, position, provider, secrets, updatedAt });
+const {
+  spaceFolderProviderSecretId,
+  extractNonSecretConfig,
+  setSpaceFolderProviderSecret,
+  getSpaceFolderProviderSecret,
+  getSpaceFolderProviderFullConfig,
+  removeSpaceFolderProviderSecret,
+  pruneSpaceFolderProviderSecrets,
+  readSpaceFolderProviderSecrets,
+  isEligibleBridgeRequester,
+} = await import('../src/app/lib/space-cloud-folder-secret-sync.ts');
+const { extractProviderSecrets } = await import('../src/app/lib/cloud-folder-secret-sync.ts');
 
-// 3) LWW + Tombstone/Resurrection
-{
-  const s = makeStore();
-  save(s, mkRec('sA', 'f1', 0, 'webdav', { password: 'old' }, '2026-06-20T10:00:00.000Z'));
-  expect('LWW: jüngerer akzeptiert', save(s, mkRec('sA', 'f1', 0, 'webdav', { password: 'new' }, '2026-06-20T11:00:00.000Z')), true);
-  expect('LWW: älterer abgewiesen', save(s, mkRec('sA', 'f1', 0, 'webdav', { password: 'stale' }, '2026-06-20T09:00:00.000Z')), false);
-  expect('LWW: Endwert = neu', s.records[0].secrets.password, 'new');
-  remove(s, 'sA:f1:0', Date.parse('2026-06-20T12:00:00.000Z'));
-  expect('Tombstone: älterer Record bleibt gelöscht', save(s, mkRec('sA', 'f1', 0, 'webdav', { password: 'z' }, '2026-06-20T11:30:00.000Z')), false);
-  expect('Resurrection: jüngerer Record überholt Lösch-Notiz', save(s, mkRec('sA', 'f1', 0, 'webdav', { password: 'rev' }, '2026-06-20T13:00:00.000Z')), true);
-}
-
-// 4) Prune-on-shorten (Nachbau pruneSpaceFolderProviderSecrets, Haus-skopiert)
-function prune(store, spaceId, folderId, keepIds, atMs) {
-  const prefix = `${spaceId}:${folderId}:`;
-  for (const rec of [...store.records]) {
-    if (rec.id.startsWith(prefix) && !keepIds.has(rec.id)) remove(store, rec.id, atMs);
-  }
-}
-{
-  const s = makeStore();
-  save(s, mkRec('sA', 'f1', 0, 'custom-s3', { secretKey: 'S0' }, '2026-06-20T10:00:00.000Z'));
-  save(s, mkRec('sA', 'f1', 1, 'webdav', { password: 'P1' }, '2026-06-20T10:00:00.000Z'));
-  save(s, mkRec('sB', 'f1', 0, 'sftp', { password: 'PX' }, '2026-06-20T10:00:00.000Z')); // anderes Haus, gleiche f1/0
-  prune(s, 'sA', 'f1', new Set(['sA:f1:0']), Date.parse('2026-06-20T12:00:00.000Z'));
-  expect('Prune: gekürzte Position entfernt', s.records.find((r) => r.id === 'sA:f1:1'), undefined);
-  expect('Prune: erhaltene Position bleibt', s.records.find((r) => r.id === 'sA:f1:0')?.secrets.secretKey, 'S0');
-  expect('Prune: FREMDES Haus (gleiche f1/0) unberührt', s.records.find((r) => r.id === 'sB:f1:0')?.secrets.password, 'PX');
-}
-
-// 5) listBridgeDeviceIds (Nachbau: Gründer + issuedDeviceIds, dedup, ohne 'aregoland')
-function listBridgeDeviceIds(founderId, issuedDeviceIds) {
-  const ids = new Set();
-  if (founderId) ids.add(founderId);
-  for (const d of issuedDeviceIds ?? []) if (d) ids.add(d);
-  ids.delete('aregoland');
-  return Array.from(ids);
-}
-expect('Brücken: nur Gründer', listBridgeDeviceIds('F', []), ['F']);
-expect('Brücken: Gründer + zwei Verwalter', listBridgeDeviceIds('F', ['M1', 'M2']), ['F', 'M1', 'M2']);
-expect('Brücken: dedupliziert Gründer in der Verwalter-Liste', listBridgeDeviceIds('F', ['F', 'M1']), ['F', 'M1']);
-expect('Brücken: Server-Pseudo entfernt', listBridgeDeviceIds('F', ['aregoland', 'M1']), ['F', 'M1']);
-
-// 6) Wire-Diskriminator
-function isSpaceFolderProviderSecretMessage(p) {
-  return !!p && typeof p === 'object' && p.kind === 'space-folder-secret';
-}
-expect('Diskriminator: eigene Nachricht', isSpaceFolderProviderSecretMessage({ kind: 'space-folder-secret', op: 'upsert' }), true);
-expect('Diskriminator: Ordner-Schlüssel abgelehnt', isSpaceFolderProviderSecretMessage({ kind: 'cloud-folder-key' }), false);
-expect('Diskriminator: Voll-Sync (kein kind) abgelehnt', isSpaceFolderProviderSecretMessage({ space_id: 's' }), false);
-
-// ── 524bw: Catch-up Empfänger-Gating (isEligibleBridgeRequester, 1:1-Nachbau) ──
-// SICHERHEITS-KERN: nur der Gründer antwortet, und nur an ein Gerät aus seiner
-// eigenen issuedDeviceIds-Liste mit nicht abgelaufenem Grant. Ein normales Mitglied
-// (nicht gelistet / Grant abgelaufen) wird abgewiesen → kann das Speicher-Geheimnis
-// NICHT per request abgreifen.
-function isEligibleBridgeRequester(space, policy, requesterId, myDeviceId, now) {
-  if (!requesterId || requesterId === 'aregoland' || requesterId === myDeviceId) return false;
-  if (!space || !space.founderId || space.founderId !== myDeviceId) return false; // nur Gründer
-  if (!policy) return false;
-  if (!policy.issuedDeviceIds.includes(requesterId)) return false;
-  if (!(policy.expiresAt > now)) return false; // abgelaufen
-  return true;
-}
-{
-  const NOW = Date.parse('2026-06-21T12:00:00.000Z');
-  const FUTURE = Date.parse('2026-07-01T00:00:00.000Z');
-  const PAST = Date.parse('2026-06-01T00:00:00.000Z');
-  const space = { id: 'sA', founderId: 'F' };
-  const policy = { issuedDeviceIds: ['M1', 'M2'], expiresAt: FUTURE };
-
-  // Gründer (me=F) beantwortet eine echte Brücke (M1) mit gültigem Grant.
-  expect('Gating: gültige Brücke (M1) wird beantwortet',
-    isEligibleBridgeRequester(space, policy, 'M1', 'F', NOW), true);
-  // Normales Mitglied (X, nicht in issuedDeviceIds) wird ABGEWIESEN.
-  expect('Gating: Nicht-Brücke (X) abgewiesen',
-    isEligibleBridgeRequester(space, policy, 'X', 'F', NOW), false);
-  // Abgelaufener Grant → ABGEWIESEN, auch wenn M1 gelistet ist.
-  expect('Gating: abgelaufener Grant abgewiesen',
-    isEligibleBridgeRequester(space, { issuedDeviceIds: ['M1'], expiresAt: PAST }, 'M1', 'F', NOW), false);
-  // Antworter ist NICHT der Gründer (me=M2) → niemand wird beantwortet.
-  expect('Gating: Nicht-Gründer antwortet nicht',
-    isEligibleBridgeRequester(space, policy, 'M1', 'M2', NOW), false);
-  // Selbst-Anfrage (requester === me) → abgewiesen.
-  expect('Gating: Selbst-Anfrage abgewiesen',
-    isEligibleBridgeRequester(space, policy, 'F', 'F', NOW), false);
-  // Kein Policy-Merker beim Gründer → niemand wird beantwortet.
-  expect('Gating: ohne Policy keine Antwort',
-    isEligibleBridgeRequester(space, null, 'M1', 'F', NOW), false);
-  // Server-Pseudo als Anfrager → abgewiesen.
-  expect('Gating: Server-Pseudo (aregoland) abgewiesen',
-    isEligibleBridgeRequester(space, { issuedDeviceIds: ['aregoland'], expiresAt: FUTURE }, 'aregoland', 'F', NOW), false);
-}
-
-// ── 524bw: Wire-Diskriminator erkennt auch die request-Nachricht ──────────────
-expect('Diskriminator: request-Nachricht erkannt',
-  isSpaceFolderProviderSecretMessage({ kind: 'space-folder-secret', op: 'request', space_id: 'sA', requester_id: 'M1' }), true);
-
-// ── 524ct: Reorder-robuste Capture (planSpaceProviderChainSecrets, 1:1-Nachbau) ──
-// BUG (Befund Review 524cs): Der Haus-Geheimnis-Store ist die EINZIGE client-seitige
-// Quelle der Haus-Provider-Kette (getSpaceFolderProviderChain + Seeding lesen ihn).
-// Bisher wurde ein Slot nur geschrieben, wenn ein Secret eingegeben war — beim Reorder
-// einer Mehr-Anbieter-Kette mit MASKIERTEN (leeren) Secrets blieb die Position↔Anbieter-
-// Zuordnung stale und die bewegte Position verlor Config+Secret. FIX: ein nicht neu
-// eingetipptes Geheimnis FOLGT seinem Anbieter (Identität endpoint/bucket bzw.
-// url/username) auf die neue Position; die Soll-Records werden UNBEDINGT geschrieben.
-function extractNonSecretConfig(provider, config) {
-  if (!config || typeof config !== 'object') return undefined;
-  const secretFields = new Set(FIELDS[provider] ?? []);
-  const out = {};
-  for (const [k, v] of Object.entries(config)) {
-    if (secretFields.has(k)) continue;
-    if (v === undefined || v === null || v === '') continue;
-    out[k] = v;
-  }
-  return Object.keys(out).length ? out : undefined;
-}
-function spaceProviderIdentity(provider, config) {
-  const c = config && typeof config === 'object' ? config : {};
-  const s = (v) => (v === undefined || v === null ? '' : String(v));
-  switch (provider) {
-    case 'custom-s3': return `custom-s3|${s(c.endpoint)}|${s(c.region)}|${s(c.bucket)}|${s(c.accessKey)}`;
-    case 'webdav': return `webdav|${s(c.url)}|${s(c.username)}`;
-    default: return `${provider}|${Object.keys(c).sort().map((k) => `${k}=${s(c[k])}`).join('&')}`;
-  }
-}
-function findCarrySecret(existing, consumed, provider, nonSecretConfig, position) {
-  const wantId = spaceProviderIdentity(provider, nonSecretConfig);
-  for (const r of existing) {
-    if (consumed.has(r.id) || r.provider !== provider) continue;
-    if (spaceProviderIdentity(r.provider, r.config) === wantId) return r;
-  }
-  for (const r of existing) {
-    if (consumed.has(r.id) || r.provider !== provider) continue;
-    if (r.position === position) return r;
-  }
-  return null;
-}
-// Anbieter ohne Zugangsdaten bekommen trotzdem einen Slot — sonst verschwände ihr
-// Ketten-Eintrag beim Speichern (dieser Store IST die Haus-Kette). „Eigener PC"
-// speichert in einen Ordner auf der Platte des Verwalter-PCs.
-const SECRETLESS_PROVIDERS = new Set(['aregoland-desktop']);
-function planSpaceProviderChainSecrets({ spaceId, folderId, existing, inputProviders, resultProviders, nowIso }) {
-  const consumed = new Set();
-  const keep = new Set();
-  const save = [];
-  for (const p of resultProviders) {
-    const recId = id(spaceId, folderId, p.position);
-    const input = inputProviders[p.position];
-    const nonSecret = extractNonSecretConfig(p.provider, input?.config);
-    const freshSecret = extractProviderSecrets(p.provider, input?.config);
-    const match = findCarrySecret(existing, consumed, p.provider, nonSecret, p.position);
-    if (match) consumed.add(match.id);
-    const secrets = freshSecret ?? match?.secrets ?? (SECRETLESS_PROVIDERS.has(p.provider) ? {} : null);
-    if (!secrets) continue;
-    keep.add(recId);
-    save.push({ id: recId, spaceId, folderId, position: p.position, provider: p.provider, secrets, config: nonSecret ?? match?.config, updatedAt: nowIso });
-  }
-  const removeIds = [];
-  const removed = [];
-  for (const rec of existing) {
-    if (keep.has(rec.id)) continue;
-    removeIds.push(rec.id);
-    removed.push({ folderId: rec.folderId, position: rec.position });
-  }
-  return { save, removeIds, removed };
-}
-const mkFull = (spaceId, folderId, position, provider, secrets, config, updatedAt) =>
-  ({ id: id(spaceId, folderId, position), spaceId, folderId, position, provider, secrets, config, updatedAt });
+// ── 1) Haus-skopierte id ────────────────────────────────────────────────────
+expect('id trägt das Haus mit',
+  spaceFolderProviderSecretId(HAUS_A, 'f1', 0), `${HAUS_A}:f1:0`);
+expect('zwei Häuser mit gleichem Ordner + Position kollidieren nicht',
+  spaceFolderProviderSecretId(HAUS_A, 'f1', 0) !== spaceFolderProviderSecretId(HAUS_B, 'f1', 0), true);
 
 {
-  const T0 = '2026-06-20T10:00:00.000Z';
-  const NOW = '2026-06-21T12:00:00.000Z';
-  // Zwei-Anbieter-Kette: S3 (bucketA) @0, WebDAV (nc1) @1.
-  const s3Cfg = { endpoint: 'https://s3.example', region: 'eu', bucket: 'bucketA', accessKey: 'AK' };
-  const davCfg = { url: 'https://nc.example/dav', username: 'nc1' };
-  const existing = [
-    mkFull('sA', 'f1', 0, 'custom-s3', { secretKey: 'S3SECRET' }, s3Cfg, T0),
-    mkFull('sA', 'f1', 1, 'webdav', { password: 'DAVPASS' }, davCfg, T0),
-  ];
-
-  // REORDER mit MASKIERTEN Secrets: WebDAV nach @0, S3 nach @1 — Editor sendet die
-  // non-secret Config (Identitäts-Felder vorhanden), aber KEIN Secret.
-  const plan = planSpaceProviderChainSecrets({
-    spaceId: 'sA', folderId: 'f1', existing,
-    inputProviders: [{ provider: 'webdav', config: { ...davCfg } }, { provider: 'custom-s3', config: { ...s3Cfg } }],
-    resultProviders: [{ position: 0, provider: 'webdav' }, { position: 1, provider: 'custom-s3' }],
-    nowIso: NOW,
-  });
-  const at = (pos) => plan.save.find((r) => r.position === pos);
-  expect('Reorder: @0 ist jetzt WebDAV', at(0)?.provider, 'webdav');
-  expect('Reorder: WebDAV-Secret folgt auf @0', at(0)?.secrets.password, 'DAVPASS');
-  expect('Reorder: WebDAV-Config folgt auf @0', at(0)?.config.username, 'nc1');
-  expect('Reorder: @1 ist jetzt S3', at(1)?.provider, 'custom-s3');
-  expect('Reorder: S3-Secret folgt auf @1', at(1)?.secrets.secretKey, 'S3SECRET');
-  expect('Reorder: S3-Config folgt auf @1', at(1)?.config.bucket, 'bucketA');
-  expect('Reorder: nichts entfernt (beide Positionen bleiben)', plan.removeIds, []);
-  expect('Reorder: Records unbedingt geschrieben (2)', plan.save.length, 2);
-
-  // Single-Provider-Re-Save mit maskiertem Secret → Secret bleibt erhalten, Config aktuell.
-  const single = planSpaceProviderChainSecrets({
-    spaceId: 'sA', folderId: 'f1',
-    existing: [mkFull('sA', 'f1', 0, 'webdav', { password: 'KEEP' }, davCfg, T0)],
-    inputProviders: [{ provider: 'webdav', config: { url: davCfg.url, username: 'nc1-renamed' } }],
-    resultProviders: [{ position: 0, provider: 'webdav' }],
-    nowIso: NOW,
-  });
-  expect('Re-Save: Secret behalten', single.save[0]?.secrets.password, 'KEEP');
-  expect('Re-Save: Config aktualisiert', single.save[0]?.config.username, 'nc1-renamed');
-
-  // Kette kürzen [S3@0, DAV@1] → [S3@0]: DAV-Slot entfernt, S3 bleibt.
-  const shorten = planSpaceProviderChainSecrets({
-    spaceId: 'sA', folderId: 'f1', existing,
-    inputProviders: [{ provider: 'custom-s3', config: { ...s3Cfg } }],
-    resultProviders: [{ position: 0, provider: 'custom-s3' }],
-    nowIso: NOW,
-  });
-  expect('Kürzen: S3 @0 bleibt mit Secret', shorten.save.find((r) => r.position === 0)?.secrets.secretKey, 'S3SECRET');
-  expect('Kürzen: WebDAV-Slot entfernt', shorten.removeIds, ['sA:f1:1']);
-
-  // Neu-Eingabe für bewegten Anbieter: frisches Secret gewinnt, alte Position aufgeräumt.
-  const retyped = planSpaceProviderChainSecrets({
-    spaceId: 'sA', folderId: 'f1', existing,
-    inputProviders: [{ provider: 'webdav', config: { ...davCfg, password: 'NEWPASS' } }, { provider: 'custom-s3', config: { ...s3Cfg } }],
-    resultProviders: [{ position: 0, provider: 'webdav' }, { position: 1, provider: 'custom-s3' }],
-    nowIso: NOW,
-  });
-  expect('Neu-Eingabe: frisches WebDAV-Secret @0', retyped.save.find((r) => r.position === 0)?.secrets.password, 'NEWPASS');
-  expect('Neu-Eingabe: S3-Secret folgt @1', retyped.save.find((r) => r.position === 1)?.secrets.secretKey, 'S3SECRET');
-
-  // Brand-neuer Anbieter ohne Secret → kein Record (keine Phantom-Kette).
-  const noSecret = planSpaceProviderChainSecrets({
-    spaceId: 'sA', folderId: 'f2', existing: [],
-    inputProviders: [{ provider: 'custom-s3', config: { endpoint: 'e', bucket: 'b', accessKey: 'a' } }],
-    resultProviders: [{ position: 0, provider: 'custom-s3' }],
-    nowIso: NOW,
-  });
-  expect('Ohne Secret: kein Record geschrieben', noSecret.save.length, 0);
-
-  // „Eigener PC": kein Geheimnis, aber trotzdem ein Slot — sonst wäre der
-  // Ketten-Eintrag nach dem Speichern weg (dieser Store ist die Haus-Kette).
-  // Die Geräte-Bindung reist als non-secret Config mit.
-  const desktopNew = planSpaceProviderChainSecrets({
-    spaceId: 'sA', folderId: 'f3', existing: [],
-    inputProviders: [{ provider: 'aregoland-desktop', config: { desktop_device_id: 'AL-PC1' } }],
-    resultProviders: [{ position: 0, provider: 'aregoland-desktop' }],
-    nowIso: NOW,
-  });
-  expect('Eigener PC: Slot entsteht ohne Geheimnis', desktopNew.save.length, 1);
-  expect('Eigener PC: leerer Geheimnis-Topf', desktopNew.save[0]?.secrets, {});
-  expect('Eigener PC: Bindung in der Config', desktopNew.save[0]?.config?.desktop_device_id, 'AL-PC1');
-
-  // Re-Save derselben Kette (Editor schickt die Config zurück): Slot bleibt,
-  // Bindung bleibt — nichts wird weggeprunt.
-  const desktopAgain = planSpaceProviderChainSecrets({
-    spaceId: 'sA', folderId: 'f3', existing: desktopNew.save,
-    inputProviders: [{ provider: 'aregoland-desktop', config: { desktop_device_id: 'AL-PC1' } }],
-    resultProviders: [{ position: 0, provider: 'aregoland-desktop' }],
-    nowIso: NOW,
-  });
-  expect('Eigener PC: Re-Save behält den Slot', desktopAgain.removeIds, []);
-  expect('Eigener PC: Re-Save behält die Bindung', desktopAgain.save[0]?.config?.desktop_device_id, 'AL-PC1');
-
-  // Gemischte Kette [eigener PC @0, S3 @1]: beide Slots stehen.
-  const mixed = planSpaceProviderChainSecrets({
-    spaceId: 'sA', folderId: 'f4', existing: [],
-    inputProviders: [
-      { provider: 'aregoland-desktop', config: { desktop_device_id: 'AL-PC1' } },
-      { provider: 'custom-s3', config: { ...s3Cfg, secretKey: 'S3SECRET' } },
-    ],
-    resultProviders: [{ position: 0, provider: 'aregoland-desktop' }, { position: 1, provider: 'custom-s3' }],
-    nowIso: NOW,
-  });
-  expect('Misch-Kette: beide Slots', mixed.save.map((r) => r.provider), ['aregoland-desktop', 'custom-s3']);
+  store.delete('aregoland_space_cloud_folder_secrets');
+  setSpaceFolderProviderSecret(HAUS_A, 'f1', 0, 'webdav', { url: 'uA', username: 'nA', password: 'A-Passwort' });
+  setSpaceFolderProviderSecret(HAUS_B, 'f1', 0, 'webdav', { url: 'uB', username: 'nB', password: 'B-Passwort' });
+  expect('Haus A behält sein eigenes Geheimnis',
+    getSpaceFolderProviderSecret(HAUS_A, 'f1', 0), { password: 'A-Passwort' });
+  expect('Haus B behält sein eigenes Geheimnis',
+    getSpaceFolderProviderSecret(HAUS_B, 'f1', 0), { password: 'B-Passwort' });
+  expect('beide liegen nebeneinander', readSpaceFolderProviderSecrets().length, 2);
 }
 
-console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE GRÜN');
-process.exit(failed ? 1 : 0);
+// ── 2) Trennung geheim/offen + Zusammensetzen ───────────────────────────────
+{
+  const config = { url: 'https://wolke.example', username: 'anna', password: 'geheim' };
+  expect('extractNonSecretConfig lässt das Passwort weg',
+    extractNonSecretConfig('webdav', config), { url: 'https://wolke.example', username: 'anna' });
+  expect('extractProviderSecrets nimmt nur das Passwort',
+    extractProviderSecrets('webdav', config), { password: 'geheim' });
+
+  store.delete('aregoland_space_cloud_folder_secrets');
+  setSpaceFolderProviderSecret(HAUS_A, 'f9', 0, 'webdav', config);
+  expect('volle Config = offen + geheim zusammengesetzt',
+    getSpaceFolderProviderFullConfig(HAUS_A, 'f9', 0),
+    { url: 'https://wolke.example', username: 'anna', password: 'geheim' });
+}
+
+// Bei Namensgleichheit gewinnt das GEHEIMNIS — sonst überschriebe eine
+// (verteilte, unverschlüsselte) offene Config den echten Zugang mit einem
+// Platzhalter, und der Zugriff schlüge lautlos fehl.
+{
+  store.set('aregoland_space_cloud_folder_secrets', JSON.stringify([{
+    id: `${HAUS_A}:fk:0`, spaceId: HAUS_A, folderId: 'fk', position: 0, provider: 'webdav',
+    config: { url: 'u', password: 'PLATZHALTER' },
+    secrets: { password: 'echt' },
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  }]));
+  expect('bei Kollision gewinnt das Geheimnis',
+    getSpaceFolderProviderFullConfig(HAUS_A, 'fk', 0)?.password, 'echt');
+}
+
+// ── 3) Ohne Geheimnis keine Brücke ──────────────────────────────────────────
+{
+  store.delete('aregoland_space_cloud_folder_secrets');
+  expect('kein Record → keine volle Config (dieses Gerät ist keine Brücke)',
+    getSpaceFolderProviderFullConfig(HAUS_A, 'fX', 0), null);
+  expect('kein Record → kein Geheimnis', getSpaceFolderProviderSecret(HAUS_A, 'fX', 0), null);
+}
+
+// ── 4) Prune-on-shorten, haus- und ordner-genau ─────────────────────────────
+{
+  store.delete('aregoland_space_cloud_folder_secrets');
+  setSpaceFolderProviderSecret(HAUS_A, 'f1', 0, 'custom-s3', { endpoint: 'e', accessKey: 'a', secretKey: 'S0' });
+  setSpaceFolderProviderSecret(HAUS_A, 'f1', 1, 'webdav', { url: 'u', username: 'n', password: 'P1' });
+  setSpaceFolderProviderSecret(HAUS_A, 'f2', 0, 'webdav', { url: 'u', username: 'n', password: 'PX' });
+  setSpaceFolderProviderSecret(HAUS_B, 'f1', 1, 'webdav', { url: 'u', username: 'n', password: 'PB' });
+
+  pruneSpaceFolderProviderSecrets(HAUS_A, 'f1', new Set([`${HAUS_A}:f1:0`]));
+  expect('Prune: gekürzte Position entfernt', getSpaceFolderProviderSecret(HAUS_A, 'f1', 1), null);
+  expect('Prune: erhaltene Position bleibt', getSpaceFolderProviderSecret(HAUS_A, 'f1', 0), { secretKey: 'S0' });
+  expect('Prune: anderer Ordner im selben Haus unberührt',
+    getSpaceFolderProviderSecret(HAUS_A, 'f2', 0), { password: 'PX' });
+  expect('Prune: gleicher Ordner in einem ANDEREN Haus unberührt',
+    getSpaceFolderProviderSecret(HAUS_B, 'f1', 1), { password: 'PB' });
+
+  removeSpaceFolderProviderSecret(HAUS_A, 'f1', 0);
+  expect('Entfernen wirkt', getSpaceFolderProviderSecret(HAUS_A, 'f1', 0), null);
+}
+
+// ── 5) Wer darf einen Geheimnis-Snapshot anfordern? (524bw) ─────────────────
+expect('bevollmächtigte Brücke mit gültigem Grant darf fragen',
+  isEligibleBridgeRequester(HAUS_A, BRUECKE, GRUENDER, JETZT), true);
+expect('ein normales Mitglied darf NICHT fragen',
+  isEligibleBridgeRequester(HAUS_A, FREMD, GRUENDER, JETZT), false);
+expect('abgelaufener Grant → nein',
+  isEligibleBridgeRequester(HAUS_A, BRUECKE, GRUENDER, JETZT + 2 * 86_400_000), false);
+expect('nur der Gründer antwortet (ich bin es nicht)',
+  isEligibleBridgeRequester(HAUS_A, BRUECKE, 'irgendwer', JETZT), false);
+expect('fremdes Haus (ich bin dort nicht Gründer) → nein',
+  isEligibleBridgeRequester(HAUS_B, BRUECKE, GRUENDER, JETZT), false);
+expect('an sich selbst antwortet niemand',
+  isEligibleBridgeRequester(HAUS_A, GRUENDER, GRUENDER, JETZT), false);
+expect('der Server („aregoland") fragt nie',
+  isEligibleBridgeRequester(HAUS_A, 'aregoland', GRUENDER, JETZT), false);
+
+if (failed) { console.error('\nFEHLGESCHLAGEN'); process.exit(1); }
+console.log('\nAlle Haus-Geheimnis-Speicher-Checks bestanden.');

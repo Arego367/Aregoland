@@ -2346,6 +2346,25 @@ SMOKE_TESTS=(
   # laesst das Geheimnis in der offenen Config -> rot; unbekannter Anbieter: alles
   # gilt als geheim -> rot; Prune ignoriert die Ordner-Grenze -> rot.
   tests/cloud-folder-secret-sync.smoke.mjs
+  # ANBIETER-GEHEIMNISSE DER HAUS-WOLKE (524bi/524bw) — dasselbe wie oben, aber
+  # haus-skopiert, und mit einem zusaetzlichen Riegel, an dem echte Zugangsdaten
+  # haengen. Drei Dinge muessen halten: (1) die id traegt das HAUS mit — zwei
+  # Haeuser mit gleichem Ordner und gleicher Position duerfen sich nicht
+  # ueberschreiben, sonst bekommt Haus A den Speicher-Zugang von Haus B; (2) beim
+  # Zusammensetzen fuer den Adapter gewinnt das GEHEIMNIS ueber die offene Config
+  # — die offene Haelfte wird verteilt und koennte den echten Zugang sonst mit
+  # einem Platzhalter ueberschreiben; (3) der Catch-up: einen Geheimnis-Snapshot
+  # bekommt NUR ein bevollmaechtigtes Bruecken-Geraet mit noch gueltigem Grant,
+  # und nur der Gruender antwortet ueberhaupt. Faellt einer dieser drei Riegel,
+  # gibt ein Geraet die Zugangsdaten der Haus-Wolke an jemanden heraus, der sie
+  # nicht haben darf — lautlos.
+  # Seit 1257v faehrt der Test das ECHTE Modul; vorher baute er id-Bildung,
+  # Extraktion und einen Mini-Store im Testfile nach und lief in KEINEM Workflow.
+  # Gegenproben vor dem Eintragen: Haus faellt aus der id -> rot; offene Config
+  # gewinnt ueber das Geheimnis -> rot; Bevollmaechtigten-Liste raus -> rot;
+  # Ablauf-Riegel raus -> rot; Nur-der-Gruender-Riegel raus -> rot; Prune
+  # ignoriert die Haus-/Ordner-Grenze -> rot.
+  tests/space-cloud-folder-secret-sync.smoke.mjs
   tests/nest-fs-storage.smoke.mjs
   tests/nest-recovery.smoke.mjs
   tests/nest-settings.smoke.mjs
