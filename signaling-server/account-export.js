@@ -351,10 +351,15 @@ export const EXPORT_TABELLEN = {
     // NUR die eigenen Anfragen (`user_id`). Anfragen AN meine Häuser sind das
     // Datum des Anfragenden, nicht meins (Maßstab 1).
     wo: (ctx) => ({ sql: inListe('user_id', ctx.geraete), params: ctx.geraete }),
-    spalten: ['id', 'user_id', 'user_name', 'space_id', 'status', 'erstellt_am'],
+    // 1220j: Die Antwort bleibt jetzt liegen, bis du sie abholst. Die
+    // Entscheidung und ihr Zeitpunkt sind der Ausgang DEINER eigenen Anfrage —
+    // sie gehören genauso in die Auskunft wie die Anfrage selbst.
+    spalten: ['id', 'user_id', 'user_name', 'space_id', 'status', 'erstellt_am',
+      'response_action', 'beantwortet_am'],
     weggelassen: {
       gruender_id: 'Kennung eines anderen Menschen (der Gründer des Hauses). Welches Haus du angefragt hast, steht dabei.',
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen.',
+      response_sealed: 'Verschlüsselte Hülle mit der Antwort — der Server kann sie nicht lesen. Darin stehen Name und Beschreibung des Hauses und der Name des Gründers; das ist deren Datum, und die Entscheidung selbst steht daneben.',
     },
   },
   space_channel_acl: {
