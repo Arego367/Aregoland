@@ -91,14 +91,24 @@ async function resolveGuardianPublicKey(
 function showFlashToast(
   text: string,
   palette: 'green' | 'red' | 'blue' | 'orange',
-  opts?: { durationMs?: number },
+  opts?: { durationMs?: number; onClick?: () => void },
 ) {
   const type =
     palette === 'green' ? 'success'
     : palette === 'red' ? 'danger'
     : palette === 'orange' ? 'warning'
     : 'info';
-  showAppToast({ text, type, durationMs: opts?.durationMs ?? 4000 });
+  showAppToast({ text, type, durationMs: opts?.durationMs ?? 4000, onClick: opts?.onClick });
+}
+
+/**
+ * Ein Toast, der zum Handeln auffordert, muss auch dorthin FÜHREN
+ * (`0 App Modul.md` 0.1.20) — sonst sagt er nur, dass anderswo etwas liegt, und
+ * ist weg, bevor der Mensch gefunden hat, wo. Die drei Bitten eines Kindes
+ * („in „Familie" prüfen") öffnen darum den Familien-Bereich beim Antippen.
+ */
+function openFamily() {
+  window.dispatchEvent(new Event('aregoland-open-family'));
 }
 
 export interface ChildActionsContext {
@@ -913,9 +923,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       preview: kind === 'message' && typeof msg.preview === 'string' ? msg.preview : undefined,
     });
     showFlashToast(
-      `Jemand möchte ${getChildDisplayName(childId)} erreichen — in „Familie" prüfen.`,
+      `Jemand möchte ${getChildDisplayName(childId)} erreichen — zum Prüfen antippen.`,
       'orange',
-      { durationMs: 5000 },
+      { durationMs: 5000, onClick: openFamily },
     );
   };
 
@@ -1036,9 +1046,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
     addPendingChildCalendarRequest({ childId, spaceId, spaceName });
     showFlashToast(
-      `${getChildDisplayName(childId)} möchte einen Kalender abonnieren — in „Familie" prüfen.`,
+      `${getChildDisplayName(childId)} möchte einen Kalender abonnieren — zum Prüfen antippen.`,
       'orange',
-      { durationMs: 5000 },
+      { durationMs: 5000, onClick: openFamily },
     );
   };
 
@@ -1062,9 +1072,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const sealed = typeof msg.sealed === 'string' ? msg.sealed : '';
     addPendingChildSpaceJoinRequest({ childId, spaceId, spaceName, gruenderId, sealed });
     showFlashToast(
-      `${getChildDisplayName(childId)} möchte einem Haus beitreten — in „Familie" prüfen.`,
+      `${getChildDisplayName(childId)} möchte einem Haus beitreten — zum Prüfen antippen.`,
       'orange',
-      { durationMs: 5000 },
+      { durationMs: 5000, onClick: openFamily },
     );
   };
 

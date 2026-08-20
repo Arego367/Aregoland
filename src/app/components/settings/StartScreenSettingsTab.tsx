@@ -29,7 +29,7 @@ import Button from "../Button";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import { CenteredDialog, DialogTitle } from "../ui/AppDialog";
-import { showAppToast } from "@/app/lib/app-toast";
+import InlineError from "../InlineError";
 import {
   DASHBOARD_TILE_DEFAULT_ORDER,
   loadDashboardTilePrefs,
@@ -149,19 +149,24 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
   // 725: Personalisierung pro Kachel (Name/Farbe/Symbol/Bild). Der Editor
   // liegt in einem Dialog; `personalizeId` steuert, welche Kachel offen ist.
   const [personalizeId, setPersonalizeId] = useState<DashboardTileId | null>(null);
+  // Die Absage zum eigenen Kachel-Bild — sie steht im Dialog unter dem
+  // Auswahl-Knopf und bleibt, bis das nächste Bild gewählt wird (0.1.56).
+  // Vorher war sie ein Toast, der über dem offenen Dialog lag und verschwand,
+  // während der Mensch noch nach einem kleineren Bild suchte.
+  const [tileImageError, setTileImageError] = useState<string | null>(null);
   const patchTile = (id: DashboardTileId, patch: Partial<DashboardTilePref>) => {
     updateTilePrefs(tilePrefs.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
   const handlePickTileImage = async (id: DashboardTileId, file: File) => {
+    setTileImageError(null);
     try {
       const dataUrl = await readTileImageFile(file);
       await setTileImage(id, dataUrl);
       patchTile(id, { hasImage: true });
     } catch (e) {
-      const msg = e instanceof Error && e.message === "too-large"
+      setTileImageError(e instanceof Error && e.message === "too-large"
         ? t("startScreen.personalizeImageTooLarge", { mb: Math.round(MAX_TILE_IMAGE_BYTES / (1024 * 1024)) })
-        : t("startScreen.personalizeImageError");
-      showAppToast({ text: msg, type: "danger" });
+        : t("startScreen.personalizeImageError"));
     }
   };
   const handleClearTileImage = async (id: DashboardTileId) => {
@@ -453,11 +458,12 @@ export function StartScreenSettingsSections({ openSection, onToggle }: StartScre
           {personalizeId && (
             <TilePersonalizeDialog
               pref={tilePrefs.find((p) => p.id === personalizeId)!}
-              onClose={() => setPersonalizeId(null)}
+              onClose={() => { setPersonalizeId(null); setTileImageError(null); }}
               onLabel={(label) => patchTile(personalizeId, { customLabel: label || undefined })}
               onTone={(tone) => patchTile(personalizeId, { customTone: tone })}
               onIcon={(icon) => patchTile(personalizeId, { customIcon: icon })}
               onPickImage={(file) => handlePickTileImage(personalizeId, file)}
+              imageError={tileImageError}
               onClearImage={() => handleClearTileImage(personalizeId)}
               onReset={() => handleResetTile(personalizeId)}
             />
@@ -546,6 +552,8 @@ interface TilePersonalizeDialogProps {
   onTone: (tone: IconTone) => void;
   onIcon: (icon: TileIconKey) => void;
   onPickImage: (file: File) => void;
+  /** Die Absage zum gewählten Bild — steht unter dem Auswahl-Knopf (0.1.56). */
+  imageError?: string | null;
   onClearImage: () => void;
   onReset: () => void;
 }
@@ -556,7 +564,7 @@ interface TilePersonalizeDialogProps {
  * Handler schreiben die Kachel-Pref bzw. das Bild). Bausteine: `CenteredDialog`,
  * `Button`, Swatch-/Icon-Raster als echte `radiogroup`.
  */
-function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickImage, onClearImage, onReset }: TilePersonalizeDialogProps) {
+function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickImage, imageError, onClearImage, onReset }: TilePersonalizeDialogProps) {
   const { t } = useTranslation();
   const meta = TILE_META[pref.id];
   const DefaultIcon = meta.icon;
@@ -686,6 +694,7 @@ function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickI
               </Button>
             )}
           </div>
+          {imageError && <InlineError>{imageError}</InlineError>}
         </div>
       </div>
 

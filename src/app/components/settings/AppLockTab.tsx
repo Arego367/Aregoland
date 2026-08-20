@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { showAppToast } from "@/app/lib/app-toast";
 import { Fingerprint, KeyRound, AlertCircle, Timer } from "lucide-react";
 import { CenteredDialog, DialogTitle, DialogDescription } from "@/app/components/ui/AppDialog";
+import InlineError from "../InlineError";
 import { loadIdentity } from "@/app/auth/identity";
 import {
   canUseBiometric,
@@ -104,8 +104,8 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
     setBioError(null);
     if (bioOn) {
       disableBiometric();
+      // Kein Erfolgs-Toast: der Schalter steht sichtbar um (0.1.56).
       setBioOn(false);
-      showAppToast({ text: t('appLock.settingsBioOffToast'), type: 'success', durationMs: 2400 });
       return;
     }
     if (!webAuthnSupported || !platformAvail) {
@@ -123,7 +123,6 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
         displayName: me?.displayName || "Aregoland",
       });
       setBioOn(true);
-      showAppToast({ text: t('appLock.settingsBioOnToast'), type: 'success', durationMs: 2400 });
     } catch (e: any) {
       const code = e?.message ?? "";
       if (code === "biometric_cancelled") {
@@ -142,8 +141,8 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
     setPinError(null);
     if (pinOn) {
       disablePin();
+      // Kein Erfolgs-Toast: der Schalter steht sichtbar um (0.1.56).
       setPinOn(false);
-      showAppToast({ text: t('appLock.settingsPinOffToast'), type: 'success', durationMs: 2400 });
       return;
     }
     setPinValue("");
@@ -167,7 +166,6 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
       setPinSetupOpen(false);
       setPinValue("");
       setPinValue2("");
-      showAppToast({ text: t('appLock.settingsPinOnToast'), type: 'success', durationMs: 2400 });
     } catch {
       setPinError(t("appLock.settingsPinSaveFailed"));
     }
@@ -201,11 +199,10 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
               {t("appLock.settingsBioNoPlatform")}
             </NoticeBox>
           )}
-          {bioError && (
-            <NoticeBox tone="danger" icon={<AlertCircle size={14} aria-hidden="true" />}>
-              {bioError}
-            </NoticeBox>
-          )}
+          {/* Die Absage zum Schalter — eine Form für alle Absagen der App
+              (0.1.56); vorher eine getönte Gefahr-Box, die lauter war als die
+              beiden Hinweis-Boxen darüber und dieselbe Aussage anders malte. */}
+          {bioError && <InlineError id="applock-bio-absage">{bioError}</InlineError>}
         </div>
       </CollapsibleSection>
 

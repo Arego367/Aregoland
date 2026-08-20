@@ -1445,6 +1445,16 @@ export default function App() {
     return () => window.removeEventListener("aregoland-open-device-settings", handler);
   }, []);
 
+  // Dieselbe Tür für die Bitten eines Kindes: der Toast, der um eine
+  // Entscheidung bittet („möchte einem Haus beitreten"), führt beim Antippen in
+  // den Familien-Bereich, wo die Bitte liegt. Ein Toast, der nur SAGT, wo etwas
+  // liegt, ist weg, bevor der Mensch es gefunden hat (`0 App Modul.md` 0.1.20).
+  useEffect(() => {
+    const handler = () => setCurrentScreen("family");
+    window.addEventListener("aregoland-open-family", handler);
+    return () => window.removeEventListener("aregoland-open-family", handler);
+  }, []);
+
   // ── Chat öffnen ────────────────────────────────────────────────────────────
 
   const openChat = (chatId: string, data: { id: string; name: string; avatarUrl: string; isGroup: boolean; roomId: string }) => {

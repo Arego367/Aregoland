@@ -10,8 +10,9 @@
  * gesteuert.
  */
 
-import { showAppToast } from "@/app/lib/app-toast";
 import { useState, useEffect } from "react";
+import NoticeBox from "../NoticeBox";
+import { Check } from "lucide-react";
 import { Users, Trash2, HardDrive, Loader2 } from "lucide-react";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { deleteAccountOnServer, wipeLocalCacheKeepIdentity } from "@/app/auth/account-deletion";
@@ -37,6 +38,11 @@ interface Props {
 }
 
 export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccount }: Props) {
+  // Das gelöschte Profil hinterlässt an dieser Stelle nichts Sichtbares — die
+  // Zeile bleibt stehen, wie sie war. Darum die Bestätigung an genau dieser
+  // Zeile, und sie bleibt (`0 App Modul.md` 0.1.56); vorher trug ein Toast sie
+  // 2,5 Sekunden lang quer über den Schirm.
+  const [profilGeloescht, setProfilGeloescht] = useState(false);
 
   return (
     <>
@@ -61,9 +67,16 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
                 localStorage.removeItem("aregoland_profile");
                 markMyProfileDeleted();
                 window.dispatchEvent(new Event("aregoland-profile-updated"));
-                showAppToast({ text: t('settings.profileDeleted'), type: 'success', durationMs: 2500 });
+                setProfilGeloescht(true);
               }}
             />
+            {profilGeloescht && (
+              <div className="p-3">
+                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                  <p role="status">{t('settings.profileDeleted')}</p>
+                </NoticeBox>
+              </div>
+            )}
             <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
             <DeleteRowLocalDelete t={t} />
           </SettingsCard>

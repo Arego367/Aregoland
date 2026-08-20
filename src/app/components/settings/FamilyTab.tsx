@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { showAppToast } from "@/app/lib/app-toast";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2 } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, AlertCircle } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, type LinkedChild } from "@/app/auth/identity";
 import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
@@ -52,6 +51,7 @@ import SettingsCard from "../SettingsCard";
 import Tabs from "../Tabs";
 import Toggle from "../Toggle";
 import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
 import HelpLink from "../HelpLink";
 import StatusCard from "../StatusCard";
 import CollapsibleSection from "../CollapsibleSection";
@@ -320,6 +320,38 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // den Bestätigungs-Dialog; das Lösen ist endgültig, darum nie ohne Rückfrage.
   const [removeGuardianTarget, setRemoveGuardianTarget] = useState<{ id: string; name: string } | null>(null);
   const [removingGuardian, setRemovingGuardian] = useState(false);
+  // Die Absage im Verwalter-Entfernen-Dialog. Sie steht unter dessen Knopf und
+  // hält den Dialog offen (`0 App Modul.md` 0.1.56) — vorher schloss er sich,
+  // und ein Toast trug den Grund fünf Sekunden lang davon, während in der Liste
+  // der Verwalter unverändert stand.
+  const [removeGuardianError, setRemoveGuardianError] = useState<string | null>(null);
+  // Absage an EINER Bitte aus der Verwalter-Inbox — sie steht unter deren
+  // Knöpfen, darum die Kennung der Bitte dazu (0.1.56).
+  const [inboxError, setInboxError] = useState<{ id: string; text: string } | null>(null);
+  // Der leere Geräte-Name ist ein FELD-Fehler — er gehört an das Feld, nicht in
+  // eine Einblendung am oberen Rand (0.1.56 / 0.1.37).
+  const [renameDeviceError, setRenameDeviceError] = useState<string | null>(null);
+  // Eine Einstellung ging los, kam beim Kind aber nicht an — Zustand, kein
+  // Knopf-Ergebnis: bleibt im Abschnitt stehen (0.1.56).
+  const [settingDeliveryError, setSettingDeliveryError] = useState<string | null>(null);
+  // Absage beim Setzen der Alters-Stufe — unter der Stufen-Auswahl.
+  const [fskError, setFskError] = useState<string | null>(null);
+  // Absagen an den beiden Kind-Schaltern (Spitzname selbst ändern, Anrufe). Der
+  // Schalter springt bei einem Fehlschlag zurück — warum, steht seit dem Umbau
+  // darunter und bleibt dort (0.1.56).
+  const [nickSwitchError, setNickSwitchError] = useState<string | null>(null);
+  const [callsSwitchError, setCallsSwitchError] = useState<string | null>(null);
+  // Absagen der beiden Lösch-Dialoge (ganze Verknüpfung / einzelnes Gerät). Sie
+  // halten ihren Dialog offen und stehen unter dessen Knopf (0.1.56) — vorher
+  // schloss er sich, und ein Toast trug den Grund davon, während das Kind
+  // unverändert in der Liste stand.
+  const [unlinkError, setUnlinkError] = useState<string | null>(null);
+  const [removeDeviceError, setRemoveDeviceError] = useState<string | null>(null);
+  // „Kind hinzufügen" braucht ein bestätigtes Gerät — die Absage steht unter dem
+  // Knopf und bleibt, bis das Gerät bestätigt ist (0.1.56).
+  const [addChildError, setAddChildError] = useState<string | null>(null);
+  // Der kopierte Verknüpfungs-Code sagt es am Knopf selbst („Kopiert", 2 s).
+  const [linkCodeCopied, setLinkCodeCopied] = useState(false);
   // 503c: ein EINZELNES Gerät eines Kindes entfernen (Verwalter-Slot nur dieses
   // Geräts lösen). removeDeviceTarget öffnet den Bestätigungs-Dialog.
   const [removeDeviceTarget, setRemoveDeviceTarget] = useState<{ deviceId: string; label: string } | null>(null);
@@ -467,6 +499,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // Familien-Gruppen des Ex-Verwalters) macht der vorhandene Handler dafür.
   const handleRemoveGuardian = async () => {
     if (!identity || !removeGuardianTarget || removingGuardian) return;
+    setRemoveGuardianError(null);
     setRemovingGuardian(true);
     try {
       const ts = new Date().toISOString();
@@ -488,18 +521,20 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       if (resp.ok) {
         // Lokal sofort nachziehen — der eigene `child_unlinked`-Push kommt über
         // den offenen WS, aber die Liste soll nicht darauf warten.
+        // Kein Erfolgs-Toast: der Verwalter verschwindet aus der Liste — das
+        // ist die Rückmeldung (0.1.56).
         removeVerwalter(removeGuardianTarget.id);
         setVerwalterNames(prev => prev.filter(v => v.id !== removeGuardianTarget.id));
         setRemoveGuardianTarget(null);
-        showAppToast({ text: t('settings.childRemoveGuardianDone', { name: removeGuardianTarget.name }), type: 'success', durationMs: 3000 });
       } else {
         const err = await resp.json().catch(() => ({}));
         console.error('remove-guardian Fehler:', resp.status, err);
-        showAppToast({ text: t('settings.childRemoveGuardianFailed'), type: 'danger', durationMs: 5000 });
+        // Der Dialog bleibt offen und trägt den Grund unter seinem Knopf.
+        setRemoveGuardianError(t('settings.childRemoveGuardianFailed'));
       }
     } catch (err) {
       console.error('remove-guardian Netzwerkfehler:', err);
-      showAppToast({ text: t('settings.childRemoveGuardianFailed'), type: 'danger', durationMs: 5000 });
+      setRemoveGuardianError(t('settings.childRemoveGuardianNetworkError'));
     }
     setRemovingGuardian(false);
   };
@@ -536,8 +571,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // ist die Bitte weg und nichts passiert — dem Kind wird kein Grund genannt
   // (Katalog: keine Alters-Begründung nach außen).
   const handleAcceptSpaceJoinRequest = async (req: PendingChildSpaceJoinRequest) => {
-    removePendingChildSpaceJoinRequest(req.id);
     if (!identity) return;
+    setInboxError(null);
     try {
       const ok = await approveSpaceJoinForChild({
         identity,
@@ -551,10 +586,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         childPublicKeyJwk: getChildPublicKey(req.childId),
       });
       if (!ok) {
-        showAppToast({ text: t('settings.spaceJoinRequestFailed'), type: 'danger', durationMs: 5000 });
+        // Die Bitte bleibt LIEGEN, wenn sie nicht durchkam — vorher flog sie
+        // schon vor dem Aufruf aus der Inbox, und beim Scheitern war sie weg,
+        // während ein Toast fünf Sekunden lang den Grund trug. Danach stand der
+        // Verwalter ohne Bitte und ohne Erklärung da (P14).
+        setInboxError({ id: req.id, text: t('settings.spaceJoinRequestFailed') });
+        return;
       }
+      removePendingChildSpaceJoinRequest(req.id);
     } catch {
-      showAppToast({ text: t('settings.spaceJoinRequestFailed'), type: 'danger', durationMs: 5000 });
+      setInboxError({ id: req.id, text: t('settings.spaceJoinRequestNetworkError') });
     }
   };
   const handleRejectSpaceJoinRequest = (req: PendingChildSpaceJoinRequest) => {
@@ -823,6 +864,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // jederzeit selbst herausnehmen, egal welche Stufe — Aras 987k) und die
     // Geräte-Liste (Anzeige + der eigene Slot).
     const isSelfDetermined = childFsk >= SELF_DETERMINATION_FSK;
+    // Fehlt der Schlüssel des Kindes, kommt keine Einstellung an — fail-closed
+    // (154f). Der Zustand wird sichtbar angezeigt, statt erst beim Tippen zu
+    // melden; die Regler bleiben bedienbar, sie melden nur nichts mehr ins Leere.
+    const kindSchluesselFehlt = !groupDevices.some(d => getChildPublicKey(d.child_id));
     // Spitzname/Social/Kontaktdaten waren schon ab 16 schreibgeschützt; ab 12
     // kommt der Rest des Profils dazu.
     const nickLocked = isFsk16Plus || isSelfDetermined;
@@ -842,9 +887,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Verbinden zum Kind trägt (peerProfiles). Der Server erfährt ihn nicht.
     const commitChildDeviceRename = (deviceId: string) => {
       if (!setPeerDeviceName(deviceId, renameDeviceValue)) {
-        showAppToast({ text: t('settings.childDeviceRenameEmpty'), type: 'warning' });
+        setRenameDeviceError(t('settings.childDeviceRenameEmpty'));
         return;
       }
+      setRenameDeviceError(null);
       setRenamingDeviceId(null);
       setDeviceCardTick(v => v + 1);
       try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* egal */ }
@@ -949,9 +995,10 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       const res = await sendGuardianSettingToChildDevices(
         identity, groupDevices.map(d => d.child_id), kategorie, aktion, payload,
       );
-      if (res.missingKey) {
-        showAppToast({ text: t('settings.childSettingNoKey'), type: 'danger', durationMs: 4000 });
-      }
+      // Der Versand lief los, kam aber nicht bis zum Kind — das ist kein
+      // Knopf-Ergebnis mehr, sondern ein Zustand: die Meldung bleibt im
+      // Abschnitt stehen, statt als Toast vorbeizuziehen.
+      setSettingDeliveryError(res.missingKey ? t('settings.childSettingNoKey') : null);
       setChildSettingSaving(false);
     };
 
@@ -967,8 +1014,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       // fail-closed (kein optimistisches Übernehmen, keine Erfolgsmeldung).
       // 417e: gelernter/Kontakt-Schlüssel zählt (Server liefert seit 374 keinen).
       // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
-      if (!groupDevices.some(d => getChildPublicKey(d.child_id))) {
-        showAppToast({ text: t('settings.childSettingNoKey'), type: 'danger', durationMs: 4000 });
+      if (kindSchluesselFehlt) {
+        // Der Grund steht bereits über den Reglern und bleibt dort stehen.
         return;
       }
       const next = { ...childGuardianSettings, ...patch };
@@ -980,7 +1027,8 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         localStorage.setItem(CHILD_GUARDIAN_SETTINGS_KEY, JSON.stringify(safeMap));
       } catch { /* Speicher voll/gesperrt — Versand läuft trotzdem */ }
       void handleVerwalterSettingUpdate(kategorie, 'update', payload);
-      showAppToast({ text: confirmMsg, type: 'success', durationMs: 2600 });
+      // Kein Erfolgs-Toast: die Zeile zeigt den neuen Wert, der Schalter steht um.
+      void confirmMsg;
     };
 
     // Aufgabe 369: Verwalter setzt FSK 0 oder 6 fürs Kind — OHNE EUDI. Die Stufe
@@ -990,15 +1038,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // aktualisiert. 12/16/18 bleiben EUDI-pflichtig (Kind selbst).
     const pushFskLevel = async (level: 0 | 6) => {
       if (!identity || childSettingSaving) return;
+      setFskError(null);
       // FSK ist kontoweit; childFsk ist die höchste Stufe über alle Geräte.
       if (childFsk === level) return;
       // 417e: Server liefert seit 374 keinen Kind-Schlüssel in linked_children —
       // auf den live gelernten/Kontakt-Schlüssel zurückfallen, sonst meldet das
       // FSK-Setzen „Schlüssel des Kindes fehlt", obwohl der Schlüssel da ist.
       // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
-      const hasAnyKey = groupDevices.some(d => getChildPublicKey(d.child_id));
-      if (!hasAnyKey) {
-        showAppToast({ text: t('settings.childFskNoKey'), type: 'danger', durationMs: 4000 });
+      if (kindSchluesselFehlt) {
+        setFskError(t('settings.childFskNoKey'));
         return;
       }
       setChildSettingSaving(true);
@@ -1056,15 +1104,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           }
         }
         if (anyOk) {
+          // Kein Erfolgs-Toast: die gewählte Stufe steht sichtbar in der Auswahl.
+          setFskError(null);
           setLinkedChildren(prev => prev.map(c =>
             (c.group_id ?? c.child_id) === groupId ? { ...c, fsk_stufe: level } : c
           ));
-          showAppToast({ text: t('settings.childFskSet', { level }), type: 'success', durationMs: 2600 });
         } else {
-          showAppToast({ text: t('settings.childFskSetFailed'), type: 'danger', durationMs: 4000 });
+          setFskError(t('settings.childFskSetFailed'));
         }
       } catch (err) {
         console.error('child-settings/update FSK Netzwerkfehler:', err);
+        setFskError(t('settings.childFskSetNetworkError'));
       }
       setChildSettingSaving(false);
     };
@@ -1247,8 +1297,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       // der eingetippte Name auch unter Menschen erscheint.
       const childContactName = [profile.firstName, profile.lastName].filter(Boolean).join(' ').trim() || profile.nickname.trim();
       if (childContactName) updateContactDisplayName(activeChild.child_id, childContactName);
+      // Kein Erfolgs-Toast: der neue Name steht ab jetzt oben am Kind und in
+      // der Kinder-Liste.
       setChildNameSaving(false);
-      showAppToast({ text: t('settings.childNameSaved'), type: 'success', durationMs: 2500 });
     };
 
     const handleToggleNickSelfEdit = async () => {
@@ -1263,14 +1314,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setLinkedChildren(prev => prev.map(c =>
             c.child_id === activeChild.child_id ? { ...c, nickname_self_edit: newVal } : c
           ));
+          setNickSwitchError(null);
         } else {
           const err = await resp.json().catch(() => ({}));
           console.error('child-settings Fehler:', err);
-          showAppToast({ text: t('settings.childSwitchFailed'), type: 'danger', durationMs: 4000 });
+          setNickSwitchError(t('settings.childSwitchFailed'));
         }
       } catch (err) {
         console.error('child-settings Fehler:', err);
-        showAppToast({ text: t('settings.childSwitchFailed'), type: 'danger', durationMs: 4000 });
+        setNickSwitchError(t('settings.childSwitchNetworkError'));
       }
     };
 
@@ -1306,14 +1358,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           // diese Zustellung ab, der Server-Schalter bleibt gesetzt und das
           // Kind-Gerät zieht den Stand beim nächsten Start (/whoami).
           void handleVerwalterSettingUpdate('calls', 'update', String(newVal));
+          setCallsSwitchError(null);
         } else {
           const err = await resp.json().catch(() => ({}));
           console.error('child-settings calls_enabled Fehler:', err);
-          showAppToast({ text: t('settings.childSwitchFailed'), type: 'danger', durationMs: 4000 });
+          setCallsSwitchError(t('settings.childSwitchFailed'));
         }
       } catch (err) {
         console.error('child-settings calls_enabled Fehler:', err);
-        showAppToast({ text: t('settings.childSwitchFailed'), type: 'danger', durationMs: 4000 });
+        setCallsSwitchError(t('settings.childSwitchNetworkError'));
       }
     };
 
@@ -1354,6 +1407,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // ein zweites Gerät als verwaister Kind-Eintrag zurück.
     const handleUnlinkChild = async () => {
       if (!identity || unlinking) return;
+      setUnlinkError(null);
       setUnlinking(true);
       try {
         let anyOk = false;
@@ -1368,11 +1422,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           setSelectedChild(null);
           setFamilyRefreshBump(v => v + 1);
         } else {
-          showAppToast({ text: unlinkErrorMessage(t, lastErr), type: 'danger', durationMs: 7000 });
+          setUnlinkError(unlinkErrorMessage(t, lastErr));
         }
       } catch (err) {
         console.error('child-unlink Fehler:', err);
-        showAppToast({ text: t('settings.childUnlinkNetworkError'), type: 'danger', durationMs: 5000 });
+        setUnlinkError(t('settings.childUnlinkNetworkError'));
       }
       setUnlinking(false);
     };
@@ -1382,6 +1436,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Hauptgerät), schließt die Detailansicht. Liste danach frisch vom Server holen.
     const handleRemoveDevice = async (deviceId: string) => {
       if (!identity || removingDevice) return;
+      setRemoveDeviceError(null);
       setRemovingDevice(true);
       try {
         const r = await unlinkOneDevice(deviceId);
@@ -1391,13 +1446,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           if (deviceId === activeChild.child_id || groupDevices.length <= 1) setSelectedChild(null);
           setFamilyRefreshBump(v => v + 1);
         } else {
-          setRemoveDeviceTarget(null);
-          showAppToast({ text: unlinkErrorMessage(t, r.code ?? ''), type: 'danger', durationMs: 7000 });
+          // Das Ziel bleibt stehen — der Dialog trägt den Grund, statt sich zu
+          // schließen und ihn einem Toast mitzugeben.
+          setRemoveDeviceError(unlinkErrorMessage(t, r.code ?? ''));
         }
       } catch (err) {
         console.error('child-unlink (Gerät) Fehler:', err);
-        setRemoveDeviceTarget(null);
-        showAppToast({ text: t('settings.childDeviceRemoveNetworkError'), type: 'danger', durationMs: 5000 });
+        setRemoveDeviceError(t('settings.childDeviceRemoveNetworkError'));
       }
       setRemovingDevice(false);
     };
@@ -1606,6 +1661,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     onChange={() => void handleToggleNickSelfEdit()}
                     disabled={isFsk16Plus}
                   />
+                  {nickSwitchError && <InlineError>{nickSwitchError}</InlineError>}
                   {isFsk16Plus && <NoticeBox tone="accent">{t('settings.childNicknameFsk16Auto')}</NoticeBox>}
                 </SettingsCard>
               )}
@@ -1671,6 +1727,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                           { value: '6', label: t('settings.childFskOption6') },
                         ]}
                       />
+                      {/* Die Absage zur Stufe steht unter der Auswahl, an der sie
+                          entstanden ist, und bleibt bis zum nächsten Versuch. */}
+                      {fskError && <InlineError>{fskError}</InlineError>}
                       {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
                       <div className="pt-1">
                         <p className="text-xs font-medium text-fg mb-1">{t('settings.childWorldTitle')}</p>
@@ -1698,6 +1757,18 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               >
                 <div className="p-3 space-y-3">
                   <p className="text-xs text-fg-muted">{t('settings.childGuardianSettingsDesc')}</p>
+                  {/* Ohne Schlüssel des Kindes kann hier NICHTS verschlüsselt
+                      zugestellt werden — das ist ein Zustand, kein Ergebnis eines
+                      Knopfdrucks. Er steht darum sichtbar über den Reglern und
+                      bleibt, solange er gilt (`0 App Modul.md` 0.1.56, Abgrenzung
+                      „Zustand statt Handlung"); vorher erfuhr man ihn erst NACH
+                      einem Tipp, und der Toast war nach vier Sekunden weg. */}
+                  {kindSchluesselFehlt && (
+                    <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                      <p role="status">{t('settings.childSettingNoKey')}</p>
+                    </NoticeBox>
+                  )}
+                  {settingDeliveryError && <InlineError>{settingDeliveryError}</InlineError>}
                   <SettingsCard padding="none" className="divide-y divide-line">
                     <ActionRow
                       icon={<Bell size={16} aria-hidden="true" />}
@@ -1750,6 +1821,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     onChange={() => void handleToggleCallsEnabled()}
                     disabled={childSettingSaving}
                   />
+                  {callsSwitchError && <InlineError>{callsSwitchError}</InlineError>}
                   {/* 552h: Gefällt-mir/Upvote im Haus — für Kinder per Default aus
                       (EU-Leitlinie 6.3.1.9). Der Verwalter schaltet die Zähler hier
                       bewusst frei. */}
@@ -1952,12 +2024,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                             <div className="flex items-center gap-2 p-3">
                               <TextField
                                 value={renameDeviceValue}
-                                onChange={setRenameDeviceValue}
+                                onChange={(v) => { setRenameDeviceValue(v); setRenameDeviceError(null); }}
                                 maxLength={60}
                                 autoFocus
                                 ariaLabel={t('settings.familyDeviceRenameAria', { name: label })}
                                 size="sm"
                                 className="flex-1 min-w-0"
+                                error={renameDeviceError ?? undefined}
                               />
                               <Button size="icon" onClick={() => commitChildDeviceRename(d.child_id)} aria-label={t('settings.childDeviceRenameSave')}>
                                 <Check size={16} aria-hidden="true" />
@@ -2227,9 +2300,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             {t('settings.childUnlinkConfirmDesc', { name: childDisplayName })}
           </DialogDescription>
           <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => setShowUnlinkConfirm(false)} disabled={unlinking}>{t('common.cancel')}</Button>
-            <Button variant="danger" onClick={() => void handleUnlinkChild()} disabled={unlinking || !trusted} title={!trusted ? t('deviceTrust.actionLockedHint') : undefined}>{unlinking ? '...' : t('settings.childUnlinkTitle')}</Button>
+            <Button variant="secondary" onClick={() => { setShowUnlinkConfirm(false); setUnlinkError(null); }} disabled={unlinking}>{t('common.cancel')}</Button>
+            <Button
+              variant="danger"
+              onClick={() => void handleUnlinkChild()}
+              disabled={unlinking || !trusted}
+              title={!trusted ? t('deviceTrust.actionLockedHint') : undefined}
+              aria-describedby={unlinkError ? "verknuepfung-absage" : undefined}
+            >{unlinking ? '...' : t('settings.childUnlinkTitle')}</Button>
           </div>
+          {unlinkError && <InlineError id="verknuepfung-absage">{unlinkError}</InlineError>}
         </CenteredDialog>
 
         {/* 503c: Einzelnes Gerät entfernen — Bestätigung */}
@@ -2241,9 +2321,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               : t('settings.childDeviceRemoveConfirmSingle', { name: childDisplayName })}
           </DialogDescription>
           <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => setRemoveDeviceTarget(null)} disabled={removingDevice}>{t('common.cancel')}</Button>
-            <Button variant="danger" onClick={() => { if (removeDeviceTarget) void handleRemoveDevice(removeDeviceTarget.deviceId); }} disabled={removingDevice}>{removingDevice ? '...' : t('settings.childDeviceRemoveAction')}</Button>
+            <Button variant="secondary" onClick={() => { setRemoveDeviceTarget(null); setRemoveDeviceError(null); }} disabled={removingDevice}>{t('common.cancel')}</Button>
+            <Button
+              variant="danger"
+              onClick={() => { if (removeDeviceTarget) void handleRemoveDevice(removeDeviceTarget.deviceId); }}
+              disabled={removingDevice}
+              aria-describedby={removeDeviceError ? "geraet-weg-absage" : undefined}
+            >{removingDevice ? '...' : t('settings.childDeviceRemoveAction')}</Button>
           </div>
+          {removeDeviceError && <InlineError id="geraet-weg-absage">{removeDeviceError}</InlineError>}
         </CenteredDialog>
       </div>
     );
@@ -2436,13 +2522,22 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                         </div>
                       </div>
                       <div className="flex gap-2">
-                        <Button variant="primary" size="sm" className="flex-1" onClick={() => void handleAcceptSpaceJoinRequest(req)}>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => void handleAcceptSpaceJoinRequest(req)}
+                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                        >
                           <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
                         </Button>
                         <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectSpaceJoinRequest(req)}>
                           <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                         </Button>
                       </div>
+                      {inboxError?.id === req.id && (
+                        <InlineError id={`inbox-absage-${req.id}`}>{inboxError.text}</InlineError>
+                      )}
                     </div>
                   );
                 })}
@@ -2740,6 +2835,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               mit Erklärung: das ist keine Altersgrenze, sondern ein Zustand, den
               der Mensch selbst auflösen kann — da IST der Hinweis die Hilfe. */}
           {!isChildAccount && isFsk18 && (!showAddChild ? (
+            <>
             <Button
               variant={trusted ? "primary" : "secondary"}
               size="lg"
@@ -2753,15 +2849,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                 if (!isFsk18) return;
                 // 593a: Kind verknüpfen ist eine kritische Aktion — Gerät erst bestätigen.
                 if (!trusted) {
-                  showAppToast({ text: t('deviceTrust.actionLockedHint'), type: 'warning', durationMs: 3000 });
+                  setAddChildError(t('deviceTrust.actionLockedHint'));
                   return;
                 }
+                setAddChildError(null);
                 handleGenerateQR();
               }}
               aria-disabled={!trusted}
+              aria-describedby={addChildError ? "kind-hinzufuegen-absage" : undefined}
             >
               <QrCode size={20} aria-hidden="true" /> {t('settings.addChild')}
             </Button>
+            {addChildError && <InlineError id="kind-hinzufuegen-absage">{addChildError}</InlineError>}
+            </>
           ) : (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
               <SettingsCard padding="lg" className="space-y-4">
@@ -2786,15 +2886,22 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                     size="sm"
                     onClick={() => {
                       void navigator.clipboard?.writeText(childLinkCode).then(
-                        () => showAppToast({ text: t('settings.fskParentCodeCopied'), type: 'success', durationMs: 2000 }),
+                        () => {
+                          setLinkCodeCopied(true);
+                          setTimeout(() => setLinkCodeCopied(false), 2000);
+                        },
                         () => {},
                       );
                     }}
                     className="max-w-full whitespace-normal py-2 text-xs"
                     aria-label={t('settings.fskParentShareCode')}
                   >
-                    <LinkIcon size={13} aria-hidden="true" className="shrink-0" />
-                    <span className="font-mono break-all">{childLinkCode}</span>
+                    {linkCodeCopied
+                      ? <Check size={13} aria-hidden="true" className="shrink-0" />
+                      : <LinkIcon size={13} aria-hidden="true" className="shrink-0" />}
+                    <span className="font-mono break-all">
+                      {linkCodeCopied ? t('common.copied') : childLinkCode}
+                    </span>
                   </Button>
                 </div>
               )}
@@ -2883,11 +2990,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
             {t('settings.childRemoveGuardianConfirmDesc', { name: removeGuardianTarget?.name ?? '' })}
           </DialogDescription>
           <div className="flex gap-2 justify-end">
-            <Button variant="secondary" onClick={() => setRemoveGuardianTarget(null)} disabled={removingGuardian}>{t('common.cancel')}</Button>
-            <Button variant="danger" onClick={() => void handleRemoveGuardian()} disabled={removingGuardian}>
+            <Button variant="secondary" onClick={() => { setRemoveGuardianTarget(null); setRemoveGuardianError(null); }} disabled={removingGuardian}>{t('common.cancel')}</Button>
+            <Button
+              variant="danger"
+              onClick={() => void handleRemoveGuardian()}
+              disabled={removingGuardian}
+              aria-describedby={removeGuardianError ? "verwalter-weg-absage" : undefined}
+            >
               {removingGuardian ? '...' : t('settings.childRemoveGuardianAction')}
             </Button>
           </div>
+          {removeGuardianError && <InlineError id="verwalter-weg-absage">{removeGuardianError}</InlineError>}
         </CenteredDialog>
       </div>
     </div>
