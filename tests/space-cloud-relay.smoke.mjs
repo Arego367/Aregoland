@@ -1,18 +1,65 @@
 // Aufgabe 524ca — Smoke-Test für das Mitglied→Brücke-Relay der HAUS-Wolke.
-// Der echte Modul-Code (space-cloud-relay.ts) hängt an libsignal/sendSpaceSync +
-// localStorage + den Eigenbau-Adaptern — in Node nicht nachstellbar. Dieser Test
-// bildet (wie die sibling-Smokes) die NEUE reine Logik 1:1 nach:
 //
-//   1) Chunk-Planung + Reassemblierung nach seq (Out-of-Order, Lücken-Erkennung,
-//      Leerdatei-Sonderfall).
-//   2) Gewinner-Auswahl in der Angebots-Phase: erste „accept" gewinnt; ein
-//      „reject:denied" VOR jeder Zusage = Recht verweigert; nur unsupported /
-//      keine Antwort = keine Brücke online.
-//   3) Brücken-Rechte-Gate: aus dem evaluateRoomCloudAccess-Ergebnis wird accept
-//      bzw. reject:denied/unsupported.
-//   4) base64-Roundtrip (Chunk-Kodierung).
+// Geprüft wird das ECHTE `src/app/lib/space-cloud-relay.ts` auf der
+// BRÜCKEN-SEITE — dort sitzt das Tor:
 //
-// Lauf:  node tests/space-cloud-relay.smoke.mjs
+//   1) Diskriminator: eine `space-cloud-relay`-Nutzlast wird erkannt, eine
+//      fremde NICHT (und eine ohne `requestId` auch nicht).
+//   2) Brücken-Gate: die Brücke lädt für ein Mitglied nur hoch, wenn dieses im
+//      Ziel-Ordner „hochladen" darf. Ohne Rechte-Eintrag: verweigert.
+//   3) Der Sicherheits-Kern (524ca): Das Gate prüft NICHT nur den vom Mitglied
+//      BEHAUPTETEN Ordner, sondern auch die ECHTEN Ordner, zu denen der
+//      Ziel-Schlüssel schon gehört — Datei UND archivierte Version. Sonst nennt
+//      ein Mitglied mit Recht in Ordner A einen Speicher-Schlüssel aus Ordner B
+//      und überschreibt dort eine Datei, in der es nie schreiben durfte.
+//   4) Ohne Brücken-Slot für den Ordner (dieses Gerät hält kein Geheimnis) gibt
+//      es eine Absage, keinen halben Transfer.
+//   5) Stücke zählen nur vom Gerät, dem zugesagt wurde; erst wenn alle da sind,
+//      geht es zum Speicher.
+//
+// BEOBACHTET wird am Speicher-Zugriff: die Brücke ist hier mit einem
+// S3-Slot bestückt, also erreicht ein durchgelassener Transfer den
+// HTTP-Aufruf zum Anbieter. Kommt keiner, hat das Gate gehalten. Die
+// Relay-ANTWORTEN (accept/reject) reisen libsignal-verschlüsselt und sind im
+// Test nicht lesbar — die Wirkung ist die härtere Beobachtung.
+//
+// 1257y: Bis hierher baute dieser Test Chunk-Planung, Gewinner-Auswahl und das
+// Rechte-Gate im Testfile NACH und prüfte damit nur seine eigene Kopie — keine
+// Änderung am Modul konnte ihn rot machen. Ein Test, der beim Kaputtmachen des
+// Geprüften grün bleibt, belegt nichts (S7).
+//
+// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+//
+// Lauf:  npx tsx tests/space-cloud-relay.smoke.mjs
+
+// ── Umgebung ────────────────────────────────────────────────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+// Jeder Netz-Zugriff wird mitgeschrieben. Ein Aufruf an den S3-Anbieter heisst:
+// das Gate hat den Transfer DURCHGELASSEN.
+const netz = [];
+globalThis.fetch = async (url, init) => {
+  netz.push(String(url));
+  return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) };
+};
+const speicherZugriffe = () => netz.filter((u) => u.includes('bruecke-speicher')).length;
+const netzLeeren = () => { netz.length = 0; };
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -26,182 +73,175 @@ const expect = (label, actual, expected) => {
   }
 };
 
-const CHUNK_SIZE = 4; // klein für den Test (Modul: 256 KiB)
+const BRUECKE = 'devBridge';       // dieses Gerät
+const MITGLIED = 'devMember';      // darf in ordnerA hochladen
+const FREMD = 'devStranger';       // darf nirgends
+const SPACE = 's1';
 
-// 1) Chunk-Planung (Spiegel der Schleife im Modul) ────────────────────────────
-function planChunks(total) {
-  const out = [];
-  let seq = 0;
-  for (let off = 0; off < total || seq === 0; off += CHUNK_SIZE) {
-    const start = off;
-    const end = Math.min(off + CHUNK_SIZE, total);
-    const last = off + CHUNK_SIZE >= total;
-    out.push({ seq: seq++, start, end, last });
-    if (last) break;
-  }
-  return out;
-}
-expect('plan: 10 Bytes → 3 Chunks (4+4+2), letzter last',
-  planChunks(10),
-  [{ seq: 0, start: 0, end: 4, last: false }, { seq: 1, start: 4, end: 8, last: false }, { seq: 2, start: 8, end: 10, last: true }]);
-expect('plan: leere Datei → genau ein leerer last-Chunk',
-  planChunks(0),
-  [{ seq: 0, start: 0, end: 0, last: true }]);
-expect('plan: exakt 1 Chunk-Grenze (4 Bytes) → ein Chunk last',
-  planChunks(4),
-  [{ seq: 0, start: 0, end: 4, last: true }]);
+store.set('aregoland_identity', JSON.stringify({
+  deviceId: BRUECKE, publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
+  keyType: 'jwk', displayName: 'Bruecke', createdAt: '2026-01-01T00:00:00.000Z',
+}));
+store.set('aregoland_spaces', JSON.stringify([{
+  id: SPACE, name: 'Haus', founderId: 'devFounder',
+  rooms: [
+    { id: 'roomA', name: 'Raum A', cloudFolderId: 'ordnerA' },
+    { id: 'roomB', name: 'Raum B', cloudFolderId: 'ordnerB' },
+  ],
+}]));
+store.set('aregoland_space_index_folders', JSON.stringify([
+  { spaceId: SPACE, id: 'ordnerA', name: 'A', parentFolderId: null, updatedAt: '2026-01-01T00:00:00.000Z' },
+  { spaceId: SPACE, id: 'ordnerB', name: 'B', parentFolderId: null, updatedAt: '2026-01-01T00:00:00.000Z' },
+]));
+// In ordnerB liegt bereits eine Datei unter dem Schluessel `key-aus-B`.
+store.set('aregoland_space_index_files', JSON.stringify([
+  {
+    spaceId: SPACE, id: 'dateiB', folderId: 'ordnerB', name: 'geheim.pdf',
+    storageProvider: 'custom-s3', storageKey: 'key-aus-B', updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+]));
+// Das Mitglied darf NUR in ordnerA hochladen.
+store.set('aregoland_space_room_rights', JSON.stringify([
+  {
+    spaceId: SPACE, id: `roomA:${MITGLIED}`, updatedAt: '2026-01-01T00:00:00.000Z',
+    roomId: 'roomA', memberDeviceId: MITGLIED, canSee: true, canUpload: true, canDelete: false,
+  },
+]));
+// Diese Bruecke haelt fuer beide Ordner einen direkt-faehigen Slot.
+const slot = (folderId) => ({
+  id: `${SPACE}:${folderId}:0`, spaceId: SPACE, folderId, position: 0, provider: 'custom-s3',
+  config: { endpoint: 'https://bruecke-speicher.example', bucket: 'haus', region: 'eu' },
+  secrets: { accessKey: 'AK', secretKey: 'SK' },
+  updatedAt: '2026-01-01T00:00:00.000Z',
+});
+store.set('aregoland_space_cloud_folder_secrets', JSON.stringify([slot('ordnerA'), slot('ordnerB')]));
 
-// 1b) Reassemblierung nach seq (Spiegel der Empfänger-Logik) ──────────────────
-function reassemble(received /* Map seq→Uint8Array */, lastSeq) {
-  if (lastSeq == null) return null;          // noch kein last gesehen
-  if (received.size !== lastSeq + 1) return null; // Lücke → unvollständig
-  let total = 0;
-  for (let i = 0; i <= lastSeq; i++) total += received.get(i).length;
-  const out = new Uint8Array(total);
-  let pos = 0;
-  for (let i = 0; i <= lastSeq; i++) { const c = received.get(i); out.set(c, pos); pos += c.length; }
-  return out;
+const { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay } = await import(
+  '../src/app/lib/space-cloud-relay.ts'
+);
+
+const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+let rid = 0;
+const neueId = () => `req-${++rid}`;
+
+/** Ein vollständiger Upload-Versuch eines Mitglieds über die Brücke. */
+async function versuch({ von, folderId, storageKey }) {
+  const requestId = neueId();
+  netzLeeren();
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-offer',
+    folderId, storageKey, contentType: 'application/pdf', totalBytes: 4,
+  }, von);
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
+    seq: 0, data: b64('DATA'), last: true,
+  }, von);
+  await new Promise((r) => setTimeout(r, 30));
+  return { requestId, speicher: speicherZugriffe() };
 }
+
+// ── 1) Diskriminator ────────────────────────────────────────────────────────
+expect('Diskriminator: eigene Nutzlast erkannt',
+  isSpaceCloudRelayMessage({ kind: 'space-cloud-relay', requestId: 'r', op: 'accept' }), true);
+expect('Diskriminator: fremde Nutzlast NICHT',
+  isSpaceCloudRelayMessage({ kind: 'desktop-cloud-relay', requestId: 'r', op: 'accept' }), false);
+expect('Diskriminator: ohne requestId NICHT',
+  isSpaceCloudRelayMessage({ kind: 'space-cloud-relay', op: 'accept' }), false);
+expect('Diskriminator: null NICHT', isSpaceCloudRelayMessage(null), false);
+
+// ── 2) Brücken-Gate ─────────────────────────────────────────────────────────
 {
-  const src = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-  const plan = planChunks(src.length);
-  // Out-of-Order eintreffen lassen: 2, 0, 1
-  const recv = new Map();
-  let lastSeq = null;
-  for (const i of [2, 0, 1]) {
-    const p = plan[i];
-    recv.set(p.seq, src.subarray(p.start, p.end));
-    if (p.last) lastSeq = p.seq;
-  }
-  expect('reassemble: Out-of-Order korrekt zusammengesetzt', Array.from(reassemble(recv, lastSeq)), Array.from(src));
+  const ok = await versuch({ von: MITGLIED, folderId: 'ordnerA', storageKey: 'neuer-key' });
+  expect('Mitglied MIT Hochladen-Recht kommt bis zum Speicher', ok.speicher > 0, true);
 
-  // Lücke: seq 1 fehlt → null bis sie nachkommt
-  const recv2 = new Map();
-  recv2.set(0, src.subarray(0, 4));
-  recv2.set(2, src.subarray(8, 10));
-  expect('reassemble: Lücke (seq 1 fehlt) → unvollständig', reassemble(recv2, 2), null);
-  recv2.set(1, src.subarray(4, 8));
-  expect('reassemble: Lücke geschlossen → vollständig', Array.from(reassemble(recv2, 2)), Array.from(src));
+  const nein = await versuch({ von: FREMD, folderId: 'ordnerA', storageKey: 'neuer-key-2' });
+  expect('Mitglied OHNE Rechte-Eintrag erreicht den Speicher nicht', nein.speicher, 0);
 }
 
-// 2) Gewinner-Auswahl (Spiegel der onOffer-Logik) ────────────────────────────
-// Verarbeitet Antworten in Ankunfts-Reihenfolge; Rückgabe: {winner}|{denied}|{noBridge}
-function decideOffer(replies) {
-  let decided = null;
-  for (const r of replies) {
-    if (decided) break;
-    if (r.op === 'accept') decided = { winner: r.from };
-    else if (r.op === 'reject' && r.reason === 'denied') decided = { denied: true };
-    // reject:unsupported/error → ignorieren, auf weitere / Timeout warten
-  }
-  return decided ?? { noBridge: true };
-}
-expect('offer: erste accept gewinnt',
-  decideOffer([{ from: 'B1', op: 'reject', reason: 'unsupported' }, { from: 'B2', op: 'accept' }, { from: 'B3', op: 'accept' }]),
-  { winner: 'B2' });
-expect('offer: denied vor accept → Recht verweigert',
-  decideOffer([{ from: 'B1', op: 'reject', reason: 'denied' }, { from: 'B2', op: 'accept' }]),
-  { denied: true });
-expect('offer: nur unsupported → keine Brücke',
-  decideOffer([{ from: 'B1', op: 'reject', reason: 'unsupported' }, { from: 'B2', op: 'reject', reason: 'unsupported' }]),
-  { noBridge: true });
-expect('offer: gar keine Antwort (Timeout) → keine Brücke',
-  decideOffer([]),
-  { noBridge: true });
-
-// 3) Brücken-Rechte-Gate (Spiegel: canServe + evaluateRoomCloudAccess → Antwort) ─
-// access: { allowed:boolean }, capable:boolean (hat Geheimnis/Adapter)
-function bridgeAnswer(capable, access) {
-  if (!capable) return { op: 'reject', reason: 'unsupported' };
-  if (!access.allowed) return { op: 'reject', reason: 'denied' };
-  return { op: 'accept' };
-}
-expect('gate: keine Brücke (kein Geheimnis) → unsupported',
-  bridgeAnswer(false, { allowed: true }), { op: 'reject', reason: 'unsupported' });
-expect('gate: Brücke, aber Recht fehlt → denied',
-  bridgeAnswer(true, { allowed: false }), { op: 'reject', reason: 'denied' });
-expect('gate: Brücke + Recht → accept',
-  bridgeAnswer(true, { allowed: true }), { op: 'accept' });
-
-// 3b) Sicherheits-Gate: ECHTER Ordner aus dem Index, nicht der behauptete ──────
-// (Spiegel von resolveFolderForStorageKey + der Gate-Ordner-Logik im Modul.)
-const INDEX = [
-  { folderId: 'A', storageProvider: 's3', storageKey: 'kA' },
-  { folderId: 'B', storageProvider: 's3', storageKey: 'kB' },
-];
-function resolveFolderForStorageKey(provider, key) {
-  for (const r of INDEX) if (r.storageKey === key && r.storageProvider === provider) return r.folderId;
-  return null;
-}
-// rights: Map folder→{see,upload}; hier hat das Mitglied A voll, B gar nicht.
-const RIGHTS = { A: { see: true, upload: true }, B: { see: false, upload: false } };
-function allowed(folder, op) { return !!RIGHTS[folder]?.[op]; }
-
-// Download: Mitglied behauptet folderId=A, nennt aber kB (Ordner B). Gate MUSS B nehmen.
-function downloadGate(claimedFolder, provider, key, op) {
-  const real = resolveFolderForStorageKey(provider, key);
-  if (!real) return { reject: 'unsupported' };
-  return allowed(real, op) ? { accept: true, gatedFolder: real } : { reject: 'denied' };
-}
-expect('download-gate: kB (Ordner B) trotz behauptetem A → gegen B geprüft, denied',
-  downloadGate('A', 's3', 'kB', 'see'), { reject: 'denied' });
-expect('download-gate: kA (Ordner A) → gegen A, accept',
-  downloadGate('A', 's3', 'kA', 'see'), { accept: true, gatedFolder: 'A' });
-expect('download-gate: unbekannter Schlüssel → unsupported',
-  downloadGate('A', 's3', 'kX', 'see'), { reject: 'unsupported' });
-
-// Upload (856): das Mitglied gibt NUR den client-gemünzten Ziel-`storageKey` mit
-// (keine Kandidaten-Kette, keinen Provider mehr) — die Brücke gatet den behaupteten
-// Ordner UND ALLE ECHTEN Ordner, die den Key referenzieren. Provider-agnostisch,
-// über BEIDE Töpfe (file + fileVersion) und ALLE Treffer, nicht nur den ersten.
-// (Spiegel von resolveFoldersForStorageKeyAny + der Gate-Ordner-Logik im Modul.)
-const FILES = [
-  { id: 'fSpoof', folderId: 'A', storageKey: 'kB' }, // untergeschoben, steht VOR dem echten
-  { id: 'fA', folderId: 'A', storageKey: 'kA' },
-  { id: 'fB', folderId: 'B', storageKey: 'kB' },     // echte Datei in Ordner B
-];
-const VERSIONS = [
-  { fileId: 'fB', storageKey: 'kBv' },               // archivierte alte Version der B-Datei
-];
-function resolveFoldersForStorageKeyAny(key) {
-  const folders = new Set();
-  for (const r of FILES) if (r.storageKey === key) folders.add(r.folderId);
-  for (const v of VERSIONS) {
-    if (v.storageKey !== key) continue;
-    const parent = FILES.find((f) => f.id === v.fileId);
-    if (parent) folders.add(parent.folderId);
-  }
-  return [...folders];
-}
-function uploadGate(claimedFolder, storageKey) {
-  const gateFolders = new Set([claimedFolder]);
-  for (const f of resolveFoldersForStorageKeyAny(storageKey)) gateFolders.add(f);
-  for (const f of gateFolders) if (!allowed(f, 'upload')) return { reject: 'denied' };
-  return { accept: true };
-}
-expect('upload-gate: neuer Schlüssel in A → accept',
-  uploadGate('A', 'kNEU'), { accept: true });
-expect('upload-gate: Überschreiben von kB (echte Datei Ordner B) trotz untergeschobenem A-Record → denied (ALLE Treffer)',
-  uploadGate('A', 'kB'), { reject: 'denied' });
-expect('upload-gate: Überschreiben einer ALTEN Version (kBv → Elternordner B) → denied',
-  uploadGate('A', 'kBv'), { reject: 'denied' });
-
-// 4) base64-Roundtrip (Spiegel encodeBase64/decodeBase64) ─────────────────────
-function encodeBase64(bytes) {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return Buffer.from(binary, 'binary').toString('base64');
-}
-function decodeBase64(data) {
-  const bin = Buffer.from(data, 'base64').toString('binary');
-  const arr = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return arr;
-}
+// ── 3) Sicherheits-Kern: der ECHTE Ordner des Schlüssels zählt mit ──────────
 {
-  const src = new Uint8Array([0, 1, 2, 250, 251, 255, 128, 64]);
-  expect('base64: Roundtrip erhält Bytes', Array.from(decodeBase64(encodeBase64(src))), Array.from(src));
+  // Das Mitglied darf in ordnerA — nennt aber einen Schlüssel, der zu einer
+  // Datei in ordnerB gehört. Ohne den Riegel überschriebe es geheim.pdf.
+  const angriff = await versuch({ von: MITGLIED, folderId: 'ordnerA', storageKey: 'key-aus-B' });
+  expect('Überschreiben einer Datei aus einem fremden Ordner wird verweigert', angriff.speicher, 0);
+}
+
+// ── 4) Kein Brücken-Slot für den Ordner → Absage ────────────────────────────
+{
+  store.set('aregoland_space_cloud_folder_secrets', JSON.stringify([slot('ordnerB')]));
+  const ohne = await versuch({ von: MITGLIED, folderId: 'ordnerA', storageKey: 'noch-ein-key' });
+  expect('ohne Brücken-Slot passiert nichts', ohne.speicher, 0);
+  store.set('aregoland_space_cloud_folder_secrets', JSON.stringify([slot('ordnerA'), slot('ordnerB')]));
+}
+
+// ── 5) Stücke zählen nur vom zugesagten Gerät ───────────────────────────────
+{
+  const requestId = neueId();
+  netzLeeren();
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-offer',
+    folderId: 'ordnerA', storageKey: 'key-fremdstueck', contentType: 'application/pdf', totalBytes: 4,
+  }, MITGLIED);
+  // Ein FREMDES Gerät schiebt das Stück nach.
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
+    seq: 0, data: b64('BOESE'), last: true,
+  }, FREMD);
+  await new Promise((r) => setTimeout(r, 30));
+  expect('Stück von einem fremden Gerät erreicht den Speicher nicht', speicherZugriffe(), 0);
+
+  // Dasselbe Stück vom zugesagten Gerät läuft durch.
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
+    seq: 0, data: b64('DATA'), last: true,
+  }, MITGLIED);
+  await new Promise((r) => setTimeout(r, 30));
+  expect('vom zugesagten Gerät läuft es durch', speicherZugriffe() > 0, true);
+}
+
+// ── 6) Reihenfolge egal: das LETZTE Stück darf zuerst kommen ────────────────
+// Wichtig, weil daran ein Riegel haengt, der leicht wie eine Formalitaet
+// aussieht: erst wenn ALLE Stuecke da sind, geht es weiter. Wer stattdessen
+// schon beim `last`-Stueck losgeht, raeumt den Transfer ab — das spaeter
+// eintreffende erste Stueck findet dann keinen Vorgang mehr und die Datei kommt
+// nie an, ohne dass irgendwo ein Fehler steht.
+{
+  const requestId = neueId();
+  netzLeeren();
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-offer',
+    folderId: 'ordnerA', storageKey: 'key-verdreht', contentType: 'application/pdf', totalBytes: 4,
+  }, MITGLIED);
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
+    seq: 1, data: b64('CD'), last: true,
+  }, MITGLIED);
+  await new Promise((r) => setTimeout(r, 20));
+  expect('letztes Stück allein → noch nichts zum Speicher', speicherZugriffe(), 0);
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
+    seq: 0, data: b64('AB'), last: false,
+  }, MITGLIED);
+  await new Promise((r) => setTimeout(r, 30));
+  expect('nachgereichtes erstes Stück vollendet den Transfer', speicherZugriffe() > 0, true);
+}
+
+// ── 7) Unvollständig bleibt unvollständig ───────────────────────────────────
+{
+  const requestId = neueId();
+  netzLeeren();
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-offer',
+    folderId: 'ordnerA', storageKey: 'key-luecke', contentType: 'application/pdf', totalBytes: 8,
+  }, MITGLIED);
+  await applyIncomingSpaceCloudRelay({
+    kind: 'space-cloud-relay', space_id: SPACE, requestId, op: 'upload-chunk',
+    seq: 1, data: b64('CD'), last: true,
+  }, MITGLIED);
+  await new Promise((r) => setTimeout(r, 30));
+  expect('Lücke bei seq 0 → nichts geht zum Speicher', speicherZugriffe(), 0);
 }
 
 if (failed) { console.error('\nFEHLGESCHLAGEN'); process.exit(1); }
-console.log('\nAlle Relay-Smokes grün.');
+console.log('\nAlle Haus-Wolke-Relay-Smokes grün.');
+process.exit(0);

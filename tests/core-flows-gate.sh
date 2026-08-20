@@ -781,6 +781,30 @@ SMOKE_TESTS=(
   # raus -> rot; Selbst-Nachricht-Riegel raus -> rot; `isDesktopSlotForDevice`
   # immer true -> rot.
   tests/desktop-cloud-relay.smoke.mjs
+  # HAUS-WOLKE BRUECKEN-RELAY (524ca) — ein Mitglied ohne eigenen Speicher-Zugang
+  # schickt seine Bytes ueber ein BRUECKEN-Geraet (der Gruender oder ein
+  # Bevollmaechtigter, der das Anbieter-Geheimnis haelt) in die Haus-Wolke. Die
+  # Bruecke handelt dabei fuer jemand anderen — sie MUSS also selbst pruefen, ob
+  # der Auftraggeber im Ziel-Ordner hochladen darf. Der Sicherheits-Kern ist
+  # subtiler als er klingt: gegatet wird nicht nur der vom Mitglied BEHAUPTETE
+  # Ordner, sondern auch die ECHTEN Ordner, zu denen der Ziel-Schluessel schon
+  # gehoert (Datei UND archivierte Version). Ohne das nennt ein Mitglied mit Recht
+  # in Ordner A einen Schluessel aus Ordner B und ueberschreibt dort eine Datei,
+  # in der es nie schreiben durfte — und die Bruecke tut es in seinem Namen.
+  # Beobachtet wird am SPEICHER-Zugriff: die Bruecke ist im Test mit einem
+  # S3-Slot bestueckt, ein durchgelassener Transfer erreicht also den HTTP-Aufruf
+  # zum Anbieter. Die Relay-Antworten selbst reisen libsignal-verschluesselt und
+  # sind nicht lesbar — die Wirkung ist die haertere Beobachtung.
+  # Seit 1257y faehrt der Test das ECHTE Modul; vorher baute er Chunk-Planung,
+  # Gewinner-Auswahl und Rechte-Gate im Testfile nach und lief in KEINEM Workflow.
+  # Gegenproben vor dem Eintragen: Sicherheits-Kern raus (nur der behauptete
+  # Ordner gegatet) -> rot; Rechte-Gate ganz raus -> rot; Absender-Bindung am
+  # Stueck raus -> rot; Vollstaendigkeits-Riegel raus -> rot (lief zunaechst
+  # gruen durch — es fehlte der Fall, in dem das LETZTE Stueck zuerst ankommt).
+  # NICHT festgenagelt: der Zweig „kein Bruecken-Slot fuer diesen Ordner".
+  # Entfernt man ihn, bleibt die Wirkung dieselbe (nichts erreicht den Speicher),
+  # nur die Absage faellt weg — und die ist verschluesselt, also nicht messbar.
+  tests/space-cloud-relay.smoke.mjs
   tests/space-cloud-crypto.smoke.mjs
   # HAUS-WOLKE ORDNER-SCHLUESSEL (418e/1215a, S1) — der Schluessel, mit dem die
   # Dateien eines eingeschraenkten Ordners liegen. Drei Aussagen haengen daran:
