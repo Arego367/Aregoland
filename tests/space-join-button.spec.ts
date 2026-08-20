@@ -196,9 +196,17 @@ test.describe('Beitreten in „Häuser entdecken" (1198)', () => {
     await page.getByRole('button', { name: 'Beitreten', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Beitreten', exact: true }).click();
 
-    // Ein „geht nicht" ohne Grund ist keine Antwort — der Server lehnt ab, und
-    // das muss auf dem Schirm ankommen statt still zu verpuffen.
-    await expect(page.getByText(/konnte nicht gesendet werden/i)).toBeVisible();
+    // Ein „geht nicht" ohne Grund ist keine Antwort — der Server lehnt ab (403),
+    // und das muss auf dem Schirm ankommen statt still zu verpuffen. Seit der
+    // Umstellung auf die Absage am Ort (`0 App Modul.md` 0.1.56) nennt sie den
+    // Grund GETRENNT: hier hat das Haus abgelehnt, also sagt sie genau das —
+    // und nicht mehr „bitte versuche es erneut", was bei einer Ablehnung ins
+    // Leere läuft.
+    await expect(page.getByText(/nimmt deine Anfrage nicht an/i)).toBeVisible();
+    // Sie steht IM Dialog, unter dem Knopf, der sie ausgelöst hat — und der
+    // Dialog bleibt dafür offen (vorher schloss er, und ein Toast trug den
+    // Grund sechs Sekunden lang davon).
+    await expect(page.getByRole('dialog')).toBeVisible();
     // Und die Karte darf NICHT „Angefragt" zeigen — es liegt ja nichts vor.
     await expect(page.getByText('Angefragt')).toHaveCount(0);
   });

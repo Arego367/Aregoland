@@ -13,6 +13,7 @@ import type { SpaceBan } from "@/app/lib/space-bans";
 import { memberDisplayName, isReportSeen } from "@/app/lib/spaces-domain";
 import { formatBlockExpiry } from "@/app/lib/soft-blocks";
 import Button from "../Button";
+import InlineError from "../InlineError";
 
 interface ReportsTabProps {
   selectedSpace: Space;
@@ -27,6 +28,13 @@ interface ReportsTabProps {
   handleRevokeSoftBlock: (report: SpaceReport, block: SoftBlock) => void;
   handleOpenPermanentBanBagatelle: (report: SpaceReport) => void;
   handleRevokePermanentBan: (report: SpaceReport, ban: SpaceBan) => void;
+  /**
+   * Die Absage zu EINER Meldung — sie steht unter deren Knöpfen und bleibt dort
+   * (`0 App Modul.md` 0.1.56). Vorher trug ein Toast sie sechs Sekunden lang
+   * quer über den Schirm, und in einer Liste aus Meldungen war danach nicht
+   * mehr zu sehen, welche gemeint war.
+   */
+  moderationError?: { reportId: string; text: string } | null;
 }
 
 export default function ReportsTab({
@@ -42,6 +50,7 @@ export default function ReportsTab({
   handleRevokeSoftBlock,
   handleOpenPermanentBanBagatelle,
   handleRevokePermanentBan,
+  moderationError,
 }: ReportsTabProps) {
   const { t } = useTranslation();
   const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
@@ -235,6 +244,9 @@ export default function ReportsTab({
               </Button>
             )}
           </div>
+        )}
+        {moderationError?.reportId === r.id && (
+          <InlineError>{moderationError.text}</InlineError>
         )}
       </div>
     );

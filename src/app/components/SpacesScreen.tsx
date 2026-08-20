@@ -12,7 +12,7 @@ import {
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, ShieldAlert,
-  Library,
+  Library, AlertCircle,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from '@/i18n/i18n';
@@ -1181,6 +1181,78 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [urlSheetOpen, setUrlSheetOpen] = useState(false);
   const [urlSlug, setUrlSlug] = useState("");
   const [urlSlugStatus, setUrlSlugStatus] = useState<"idle" | "checking" | "available" | "invalid_format" | "reserved" | "taken" | "blocked">("idle");
+  // Absage zum URL-Antrag, die NICHT am Wunsch-Namen liegt (Bremse, Ausfall bei
+  // uns). Sie steht unter dem Absende-Knopf; was am Namen liegt, steht am Feld.
+  const [urlError, setUrlError] = useState<string | null>(null);
+  // Absage am Kalender-Zugang (an/aus/neu vergeben/kopieren). Sie steht unter
+  // den Knöpfen dieses Abschnitts und bleibt, bis der nächste Versuch läuft.
+  const [caldavError, setCaldavError] = useState<string | null>(null);
+  // Wie „Kopiert!" am Kopier-Knopf: der neu vergebene Zugang ist am Knopf kurz
+  // bestätigt. Die Adresse darüber ändert sich zwar, aber ein Fremd-Token sieht
+  // aus wie das vorige — ohne dieses Zeichen bliebe der Tipp ohne Antwort.
+  const [caldavRegenerated, setCaldavRegenerated] = useState(false);
+  // Absage im Erbfolge-Banner — sie steht unter dessen Knöpfen (0.1.56).
+  const [heirError, setHeirError] = useState<string | null>(null);
+  // Absage an EINEM Mitglied (Kontakt-Anfrage) — sie steht unter dessen Knopf,
+  // darum die Geräte-Kennung dazu (0.1.56).
+  const [memberActionError, setMemberActionError] = useState<{ deviceId: string; text: string } | null>(null);
+  // Eine gesendete Kontakt-Anfrage hinterlässt hier nichts Sichtbares — sie
+  // liegt beim Empfänger. Damit der Knopf nicht so aussieht, als sei nichts
+  // passiert, merkt sich die Ansicht die Anfrage und beschriftet ihn um.
+  const [contactRequested, setContactRequested] = useState<Set<string>>(new Set());
+  // Absage im Organigramm-Bearbeitungsmodus. Gezogen und fallen gelassen wird
+  // überall auf der Tafel — der eine Ort, den beide Wege gemeinsam haben, ist
+  // ihre Palette; dort steht die Zeile (0.1.56).
+  const [organigramError, setOrganigramError] = useState<string | null>(null);
+  // Was der Aufräum-Lauf getan hat, in Zahlen. Die Mitglieder-Liste zeigt zwar
+  // das Ergebnis, aber nicht, WIE VIELE zu Gästen wurden und wie viele weg sind
+  // — darum bleibt das Blatt offen und trägt die Bestätigung, statt sie einem
+  // Toast mitzugeben, der nach sechs Sekunden weg ist (0.1.56).
+  const [cleanupResult, setCleanupResult] = useState<string | null>(null);
+  // Zwei Absagen in den Gründer-Einstellungen: die Unterschrift fürs Schließen
+  // bzw. fürs Übergeben kam nicht zustande (Touch abgebrochen, Schlüssel-Chip
+  // sagt nein). Beide stehen unter ihrem eigenen Knopf und bleiben (0.1.56).
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [transferError, setTransferError] = useState<string | null>(null);
+  // Das Emoji-Bündel geht NACH dem Speichern in den Objekt-Speicher. Scheitert
+  // das, ist das Formular längst leer und kein Knopf mehr im Spiel — die Meldung
+  // gehört darum an den Abschnitt und bleibt dort stehen (0.1.56, „Zustand statt
+  // Handlung"). Vorher landete sie in der Fehlerzeile des Formulars, das gerade
+  // geleert worden war, bzw. in einem Toast.
+  const [emojiSyncError, setEmojiSyncError] = useState<string | null>(null);
+  // „Kopiert!" am Knopf statt Toast: Kopieren hinterlässt nichts Sichtbares,
+  // also sagt es der Knopf selbst — am Ort, und ohne Einblendung (0.1.56).
+  const [publicUrlCopied, setPublicUrlCopied] = useState(false);
+  // Absage beim Aufladen des Haus-Abos — unter dem Aufladen-Knopf.
+  const [topUpError, setTopUpError] = useState<string | null>(null);
+  // Absage beim Entfernen eines Haus-Knotens — im Blatt unter dessen Knopf.
+  const [revokeNodeError, setRevokeNodeError] = useState<string | null>(null);
+  // Absage an EINER Kachel der Haus-Suche (Beitreten ohne Konto, Kalender-Abo
+  // hat nicht geklappt). Sie steht an der Kachel, an der getippt wurde, und
+  // bleibt dort — dasselbe Muster wie der Grund einer geschlossenen Anfrage.
+  const [discoverError, setDiscoverError] = useState<{ spaceId: string; text: string } | null>(null);
+  // Absage beim Buchen eines Termins. Das Blatt bleibt dafür offen, bis die
+  // Antwort da ist — vorher schloss es sofort, und die Absage kam als Toast in
+  // eine Ansicht, in der der gewählte Termin gar nicht mehr stand (0.1.56).
+  const [slotBookError, setSlotBookError] = useState<string | null>(null);
+  // Absage und Bestätigung der Abwesenheits-Meldung. Beide bleiben IM Blatt
+  // stehen: gemeldet wird für Tage in der Zukunft, und danach ist auf dem
+  // Bildschirm nichts, woran man ablesen könnte, ob es geklappt hat (0.1.56).
+  const [absenceError, setAbsenceError] = useState<string | null>(null);
+  const [absenceDone, setAbsenceDone] = useState(false);
+  // Absage rund um den Haus-Anruf (Beitreten voll, Anmeldung abgelehnt,
+  // Bildschirm-Teilen geht nicht). Der Knopf sitzt im Kopf des Hauses — dort
+  // ist unter ihm kein Platz, also steht die Zeile oben im Haus-Inhalt,
+  // unmittelbar darunter, und bleibt stehen (0.1.56). Ein Toast war hier
+  // besonders schlecht: wer im Gehen anruft, schaut nicht sechs Sekunden lang
+  // auf den Bildschirm.
+  const [spaceCallError, setSpaceCallError] = useState<string | null>(null);
+  // Die Kalender-Bitte an die Verwalter hinterlässt an der Kachel nichts —
+  // darum beschriftet sich ihr Knopf um und bleibt so (0.1.56).
+  const [calendarRequested, setCalendarRequested] = useState<Set<string>>(new Set());
+  // Eine gestellte Termin-Anfrage liegt beim Moderator, nicht in der eigenen
+  // Ansicht — das Blatt bleibt darum offen und trägt die Bestätigung (0.1.56).
+  const [bookingRequestDone, setBookingRequestDone] = useState(false);
   const [urlName, setUrlName] = useState("");
   const [urlStreet, setUrlStreet] = useState("");
   const [urlPlz, setUrlPlz] = useState("");
@@ -1402,9 +1474,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     });
     // Aufgabe 190b: neue Vorlage gefiltert an alle Mitglieder verteilen.
     distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    // Kein Erfolgs-Toast: die neue Vorlage steht in der Liste.
     setShowBookingWizard(false);
-    if (onShowToast) onShowToast(t("spaces.bookingTemplateCreated"), "info");
-  }, [selectedSpace, identity, bookingTitle, bookingDate, bookingStartTime, bookingEndTime, bookingSlotDuration, bookingSlotFlex, bookingBreakMin, bookingMaxPerMember, onShowToast, t]);
+  }, [selectedSpace, identity, bookingTitle, bookingDate, bookingStartTime, bookingEndTime, bookingSlotDuration, bookingSlotFlex, bookingBreakMin, bookingMaxPerMember]);
 
   // Space booking templates for member view (memoized)
   const spaceBookingTemplates = useMemo(() => {
@@ -1489,30 +1561,38 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const openSlotPicker = useCallback((tmpl: BookingTemplate) => {
     setSlotPickerTemplate(tmpl);
     setSlotPickerConfirm(null);
+    setSlotBookError(null);
     setShowSlotPicker(true);
   }, []);
 
   const confirmBookSlot = useCallback(() => {
     if (!slotPickerTemplate || !slotPickerConfirm || !identity || !selectedSpace) return;
+    setSlotBookError(null);
     // Aufgabe 190b: autoritatives Buchen über das Sync-Teilsystem. Bin ich
     // selbst der Moderator, wird lokal fortgeschrieben + verteilt; sonst
     // optimistisch lokal + Aktion an den Moderator. Quota/Verfügbarkeit prüft
     // bookSlotAsMember; bei Ablehnung korrigiert der nächste Moderator-Sync.
     bookSlotAsMember(selectedSpace.id, slotPickerTemplate, slotPickerConfirm, identity.deviceId)
       .then((r) => {
-        if (!onShowToast) return;
-        if (r.ok) onShowToast(t("spaces.bookingBooked"), "info");
-        else if (r.reason === "quota") onShowToast(t("spaces.bookingMaxReached"), "warning");
-        else onShowToast(t("spaces.bookingAllBooked"), "warning");
+        if (r.ok) {
+          // Kein Erfolgs-Toast: der Termin steht danach als deiner in der Liste.
+          setShowSlotPicker(false);
+          return;
+        }
+        // Die Absage bleibt IM Blatt stehen — der Mensch sieht den Termin, den er
+        // wollte, und daneben, warum er ihn nicht bekommt.
+        setSlotBookError(r.reason === "quota"
+          ? t("spaces.bookingMaxReached")
+          : t("spaces.bookingAllBooked"));
       })
-      .catch(() => {});
-    setShowSlotPicker(false);
-  }, [slotPickerTemplate, slotPickerConfirm, identity, selectedSpace, onShowToast, t]);
+      .catch(() => setSlotBookError(t("spaces.bookingAllBooked")));
+  }, [slotPickerTemplate, slotPickerConfirm, identity, selectedSpace, t]);
 
   const openBookingRequestForm = useCallback((templateId: string) => {
     setBookingReqTemplateId(templateId);
     setBookingReqTimes([""]);
     setBookingReqMessage("");
+    setBookingRequestDone(false);
     setShowBookingRequest(true);
   }, []);
 
@@ -1531,9 +1611,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       message: bookingReqMessage.trim() || undefined,
     });
     submitRequestAsMember(selectedSpace.id, tmpl, rec, identity.deviceId).catch(() => {});
-    setShowBookingRequest(false);
-    if (onShowToast) onShowToast(t("spaces.bookingRequestSent"), "info");
-  }, [identity, bookingReqTemplateId, bookingReqTimes, bookingReqMessage, selectedSpace, onShowToast, t]);
+    setBookingRequestDone(true);
+  }, [identity, bookingReqTemplateId, bookingReqTimes, bookingReqMessage, selectedSpace]);
 
   // ── Moderator-Anfragen-Inbox (Aufgabe 190d, Modul 6.12) ──
   // Der Vorlagen-Ersteller sieht eingegangene Anfragen flexibler Vorlagen und
@@ -1573,17 +1652,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     updateRequestStatus(req.id, "accepted");
     notifyBookingChanged();
     distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    // Kein Erfolgs-Toast: die Anfrage steht in der Inbox jetzt auf „angenommen".
     setAssignState(null);
-    if (onShowToast) onShowToast(t("spaces.bookingRequestAccepted"), "info");
-  }, [selectedSpace, identity, onShowToast, t]);
+  }, [selectedSpace, identity]);
 
   const declineRequest = useCallback((req: BookingRequest) => {
     if (!selectedSpace || !identity) return;
     updateRequestStatus(req.id, "declined");
     notifyBookingChanged();
+    // Kein Erfolgs-Toast: die Anfrage steht jetzt auf „abgelehnt".
     distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
-    if (onShowToast) onShowToast(t("spaces.bookingRequestDeclined"), "info");
-  }, [selectedSpace, identity, onShowToast, t]);
+  }, [selectedSpace, identity]);
 
   // Gegenvorschlag: Anfrage auf 'counter' mit vorgeschlagenem Slot setzen. Der
   // Slot wird noch nicht belegt — das Mitglied muss den Vorschlag erst annehmen.
@@ -1592,9 +1671,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     updateRequestStatus(req.id, "counter", slotId);
     notifyBookingChanged();
     distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    // Kein Erfolgs-Toast: die Anfrage trägt jetzt den Gegenvorschlag.
     setAssignState(null);
-    if (onShowToast) onShowToast(t("spaces.bookingCounterSent"), "info");
-  }, [selectedSpace, identity, onShowToast, t]);
+  }, [selectedSpace, identity]);
 
   // ── Aufgabe 190e: Vorlage bearbeiten / löschen (Moderator) ──
   const openEditTemplate = useCallback((tmpl: BookingTemplate) => {
@@ -1616,9 +1695,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Aufgabe 190b: aktualisierte (gefilterte) Sicht an alle Mitglieder verteilen.
     distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
     setShowEditTemplate(false);
+    // Kein Erfolgs-Toast: die Vorlage zeigt die neuen Werte.
     setEditTemplateId(null);
-    if (onShowToast) onShowToast(t("spaces.bookingTemplateUpdated"), "info");
-  }, [selectedSpace, identity, editTemplateId, editTemplateTitle, editTemplateDate, editTemplateMaxPerMember, onShowToast, t]);
+  }, [selectedSpace, identity, editTemplateId, editTemplateTitle, editTemplateDate, editTemplateMaxPerMember]);
 
   const confirmDeleteTemplate = useCallback(() => {
     if (!selectedSpace || !identity || !deleteTemplateId) return;
@@ -1628,9 +1707,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // ersetzt das Vorlagen-Set des Moderators komplett, so verschwindet die
     // entfernte Vorlage auch in der Sicht aller Mitglieder.
     distributeBookingState(selectedSpace.id, identity.deviceId).catch(() => {});
+    // Kein Erfolgs-Toast: die Vorlage ist aus der Liste weg.
     setDeleteTemplateId(null);
-    if (onShowToast) onShowToast(t("spaces.bookingTemplateDeleted"), "info");
-  }, [selectedSpace, identity, deleteTemplateId, onShowToast, t]);
+  }, [selectedSpace, identity, deleteTemplateId]);
 
   const openAbsenceModal = useCallback(() => {
     // Determine if user is a parent (has linked children)
@@ -1664,6 +1743,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setAbsenceStartDate(new Date().toISOString().slice(0, 10));
     setAbsenceEndDate("");
     setAbsenceRangeMode("today");
+    setAbsenceError(null);
+    setAbsenceDone(false);
     if (selectedSpace && identity) {
       const todayStr = new Date().toISOString().slice(0, 10);
       setMyAbsenceReports(
@@ -1682,7 +1763,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Bug 3: End-Datum darf nicht vor dem Start-Datum liegen, sonst filtert
     // getActiveAbsences die Meldung dauerhaft raus, obwohl der Toast Erfolg meldet.
     if (endDate && endDate < startDate) {
-      if (onShowToast) onShowToast(t("spaces.absenceInvalidRange"), "warning");
+      // Kein Toast: das End-Datum-Feld trägt den Grund bereits als Fehlerzeile
+      // („Ende liegt vor dem Beginn") — dort, wo der Wert geändert wird.
       return;
     }
     const childForReport = absenceIsParent && absenceSelectedChild ? absenceSelectedChild : undefined;
@@ -1713,22 +1795,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // damit die Meldung auf allen Geräten/beim Moderator ankommt. Der Erfolgs-
     // Toast kommt erst, wenn die lokale Speicherung geklappt hat (sonst:
     // Speicher voll/nicht verfügbar).
+    setAbsenceError(null);
     reportAbsence(record).then(() => {
-      setShowAbsenceModal(false);
-      if (onShowToast) onShowToast(t("spaces.absenceReported"), "info");
+      // Das Blatt bleibt offen und trägt die Bestätigung: die Meldung gilt für
+      // Tage, die noch kommen — auf dem Bildschirm dahinter ändert sich nichts,
+      // woran man sie ablesen könnte.
+      setAbsenceDone(true);
+      const todayStr = new Date().toISOString().slice(0, 10);
+      setMyAbsenceReports(
+        getActiveAbsences(selectedSpace.id, todayStr).filter(a => a.reportedBy === identity.deviceId),
+      );
     }).catch(() => {
-      if (onShowToast) onShowToast(t("spaces.absenceSaveError"), "warning");
+      setAbsenceError(t("spaces.absenceSaveError"));
     });
-  }, [selectedSpace, identity, absenceIsParent, absenceSelectedChild, absenceLinkedChildren, absenceType, absenceLabel, absenceStartDate, absenceEndDate, absenceRangeMode, absenceNote, onShowToast, t]);
+  }, [selectedSpace, identity, absenceIsParent, absenceSelectedChild, absenceLinkedChildren, absenceType, absenceLabel, absenceStartDate, absenceEndDate, absenceRangeMode, absenceNote, t]);
 
   // Bug 2: eine versehentliche Meldung zurücknehmen können. Aufgabe 189f: die
   // Rücknahme propagiert über den Gründer-Sync an alle Geräte/den Moderator.
   const withdrawAbsenceReport = useCallback((id: string) => {
     if (!selectedSpace) return;
     withdrawAbsence(selectedSpace.id, id).catch(() => {});
+    // Kein Erfolgs-Toast: die Meldung verschwindet aus der Liste darüber.
     setMyAbsenceReports(prev => prev.filter(r => r.id !== id));
-    if (onShowToast) onShowToast(t("spaces.absenceWithdrawn"), "info");
-  }, [selectedSpace, onShowToast, t]);
+  }, [selectedSpace]);
 
   // Discover — öffentliche Space-Suche
   const [discoverSpaces, setDiscoverSpaces] = useState<PublicSpace[]>([]);
@@ -2046,6 +2135,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Offene Bitten ans Verwalter-Gerät (Haus-IDs) — daraus wird „Warte auf
   // Verwalter" statt „Beitreten".
   const [joinWishes, setJoinWishes] = useState<string[]>(() => loadSpaceJoinWishes());
+  // Die Absage im Beitritts-Dialog. Sie steht unter dessen Knopf und bleibt
+  // dort, bis der nächste Versuch startet oder der Dialog zugeht (0.1.56).
+  const [joinError, setJoinError] = useState<string | null>(null);
   useEffect(() => {
     const refresh = () => {
       // Ab FSK 12 gibt es keinen Verwalter-Weg mehr — alte Bitten wären eine
@@ -2136,7 +2228,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const text = err.code === "soft_blocked" && err.expiresAt
           ? t("spaceCall.errorSoftBlocked", { date: formatBlockExpiry(err.expiresAt) })
           : t(`spaceCall.error_${err.code}`, { defaultValue: t("spaceCall.errorGeneric") });
-        if (onShowToast) onShowToast(text, "warning");
+        setSpaceCallError(text);
         // Der Grund des Hauses steht danach an seinem Ort (Hinweis im Haus) —
         // dafür den eigenen Sperr-Stand nachziehen.
         if (err.code === "soft_blocked") void refreshMySoftBlocks();
@@ -2365,15 +2457,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (res.ok) {
           const info = await res.json() as { participantCount?: number };
           if (typeof info.participantCount === 'number' && info.participantCount >= maxCallParticipants) {
-            if (onShowToast) onShowToast(t("spaceCall.maxParticipantsReached"), "warning");
+            setSpaceCallError(t("spaceCall.maxParticipantsReached"));
             return;
           }
         }
       } catch { /* Netz-Fehler: Server-Gate faengt es */ }
     }
+    setSpaceCallError(null);
     setSpaceCallMediaType(mediaType);
     mgr.join(selectedSpace.id, identity.deviceId, mediaType, buildCallE2EE(selectedSpace.id), buildCallAuthProvider());
-  }, [selectedSpace, identity, callsAllowed, maxCallParticipants, onShowToast, t, buildCallE2EE, buildCallAuthProvider]);
+  }, [selectedSpace, identity, callsAllowed, maxCallParticipants, t, buildCallE2EE, buildCallAuthProvider]);
 
   const handleLeaveSpaceCall = useCallback(() => {
     spaceCallManagerRef.current?.leave();
@@ -2397,6 +2490,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const inviteScanContainerRef = useRef<HTMLDivElement>(null);
   const [inviteScanning, setInviteScanning] = useState(false);
   const [inviteScanError, setInviteScanError] = useState("");
+  // Die Absage zum GETIPPTEN Code. Eigener Zustand, weil sie einen eigenen Ort
+  // hat: unter der Code-Zeile, nicht über dem Kamerabild (0.1.56). Vorher
+  // teilten sich beide Wege eine Meldung — wer einen Code eintippte, bekam sie
+  // über die Kamera gelegt, samt „Nochmal versuchen", das den Scanner startet.
+  const [inviteTypedError, setInviteTypedError] = useState("");
+  // Eine Einladung, mit der die App von außen geöffnet wurde (Link/QR), und die
+  // nicht trägt. Dazu hat gerade niemand einen Knopf gedrückt — die Meldung
+  // steht darum oben in der Liste und bleibt, bis sie gelesen ist.
+  const [inviteLinkError, setInviteLinkError] = useState("");
+  // Absagen im Meldungen-Tab. Sie hängen an EINER Meldung — darum die Nummer
+  // dazu: die Zeile steht unter den Knöpfen genau dieser Meldung (0.1.56),
+  // nicht irgendwo am Tab.
+  const [moderationError, setModerationError] = useState<{ reportId: string; text: string } | null>(null);
+  // Absagen in den beiden Sperr-Blättern — je unter deren Absende-Knopf.
+  const [softBlockError, setSoftBlockError] = useState<string | null>(null);
+  // Eine abgeschickte Meldung hinterlässt beim Melder NICHTS Sichtbares — sie
+  // geht an die Moderatoren, nicht in seine Ansicht. Darum weicht das Formular
+  // einer Bestätigung, die stehen bleibt (0.1.56, „Der Erfolg ist kein
+  // Gegenstück"); vorher trug ein Toast sie sechs Sekunden lang.
+  const [reportSent, setReportSent] = useState(false);
+  const [permanentBanError, setPermanentBanError] = useState<string | null>(null);
   const [inviteJoined, setInviteJoined] = useState(false);
 
   // Deep-Link: direkt in einen Space + Tab navigieren (optional mit autoCall)
@@ -2683,6 +2797,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       name_kind = 'displayName';
     }
     setJoinSubmitting(true);
+    setJoinError(null);
     // 1129a (Aras 1104t): Unter FSK 12 stellt das Kind die Anfrage nicht selbst —
     // der Server weist sie ab. Aus demselben Knopf wird eine Bitte an die
     // Verwalter; erst nach signierter Zustimmung entsteht die Beitrittsanfrage
@@ -2693,12 +2808,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // AL-ID) und reist verschlossen über den Verwalter zum Gründer.
     if (joinGate !== 'free') {
       setJoinSubmitting(false);
-      setPendingJoin(null);
-      setJoinFullNameInput("");
       if (joinGate === 'blocked') {
         // Ohne Verwalter gibt es niemanden, der zustimmen könnte. Kein „warte
         // auf jemanden", der nicht existiert.
-        onShowToast?.(t('spaces.joinNoGuardian'), "warning");
+        //
+        // Die Absage bleibt im offenen Dialog stehen (0.1.56). Vorher schloss er
+        // sich und ein Warn-Toast trug den Grund sechs Sekunden lang davon — wer
+        // ihn verpasste, sah nur einen Knopf, bei dem nichts passiert.
+        setJoinError(t('spaces.joinNoGuardian'));
         return;
       }
       const sealed = await buildJoinSealed({
@@ -2706,12 +2823,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       });
       requestSpaceJoinApproval({ spaceId, spaceName, gruenderId: founderId, sealed });
       addSpaceJoinWish(spaceId);
-      onShowToast?.(t('spaces.joinGuardianAsked'), "info");
+      // Kein Erfolgs-Toast: die Zeile des Hauses trägt ab jetzt „Warte auf
+      // Verwalter" (`joinWishes`, das Speichern feuert sein Ereignis selbst) —
+      // dieser geänderte Zustand IST die Rückmeldung, und er bleibt stehen.
+      setPendingJoin(null);
+      setJoinFullNameInput("");
       return;
     }
     // 1157: Eigentümer-Nachweis mitgeben — sonst weist der Server die Anfrage
     // als 401 ab (gleiche Bauart wie beim Antworten, 185e).
-    const ok = await sendJoinRequest({
+    const versuch = await sendJoinRequest({
       user_id: identity.deviceId,
       user_name,
       space_id: spaceId,
@@ -2720,7 +2841,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       name_verification: 'self',
     }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     setJoinSubmitting(false);
-    if (ok) {
+    if (versuch.ok) {
       savePendingRequest({ space_id: spaceId, space_name: spaceName, gruender_id: founderId, sent_at: new Date().toISOString() });
       setPendingRequests(loadPendingRequests());
       setJoinRequestSent(prev => new Set([...prev, spaceId]));
@@ -2731,13 +2852,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // des Hauses nicht; der Gründer zählt damit als Standard und wird für dieses
       // wichtige Ereignis geweckt.
       wakeSpaceMembers(identity, { id: spaceId }, { important: [founderId] });
-      onShowToast?.(t('spaces.joinRequestSent'), "info");
+      // Kein Erfolgs-Toast: die Zeile des Hauses trägt jetzt die Anfrage-Marke
+      // („Anfrage läuft", aus `joinRequestSent`/`pendingRequests`).
+      setPendingJoin(null);
+      setJoinFullNameInput("");
     } else {
-      onShowToast?.(t('spaces.joinRequestFailed'), "warning");
+      // Jeder Grund bekommt seinen eigenen Satz, und jeder sagt, wer ihn
+      // auflösen kann (**P14**). Vorher stand hier für ALLE Fälle „konnte nicht
+      // gesendet werden. Bitte versuche es erneut" — ein Rat, der bei einem
+      // geschlossenen Haus, einer Ablehnung und einem Ausfall bei uns gleich
+      // dreimal ins Leere läuft.
+      setJoinError(
+        versuch.reason === 'space_closed' ? t('spaces.joinFailedClosed') :
+        versuch.reason === 'no_guardian' ? t('spaces.joinNoGuardian') :
+        versuch.reason === 'needs_guardian' ? t('spaces.joinFailedNeedsGuardian') :
+        versuch.reason === 'declined' ? t('spaces.joinFailedDeclined') :
+        versuch.reason === 'identity' ? t('spaces.joinFailedIdentity') :
+        versuch.reason === 'offline' ? t('spaces.joinFailedOffline') :
+        t('spaces.joinFailedServer', { code: versuch.code ?? '' })
+      );
     }
-    setPendingJoin(null);
-    setJoinFullNameInput("");
-  }, [pendingJoin, identity, joinFullNameInput, onShowToast, t, joinGate]);
+  }, [pendingJoin, identity, joinFullNameInput, t, joinGate]);
 
   // Registry-basierte Einladung einlösen (Kurzcode → Server-Lookup)
   const redeemInviteCode = useCallback(async (code: string): Promise<boolean> => {
@@ -2771,9 +2906,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // Bereits Mitglied?
       const existing = spaces.find(s => s.id === data.spaceId);
       if (existing) {
+        // Kein Toast: die App springt ins Haus, und dort zu stehen sagt
+        // deutlicher als ein Satz, dass man längst Mitglied ist.
         setSelectedSpace(existing);
         setView("detail");
-        onShowToast?.(t('spaces.alreadyMember'), "info");
         return true;
       }
       // Aufgabe 415: Statt sofort zu senden, erst die Beitritts-Bestätigung
@@ -2840,7 +2976,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // generische „Code ungültig"-Meldung drüberschreibt.
     if (isAccountUnverified()) {
       setInviteScanError(t('verifyWall.socialBlockedHint'));
-      onShowToast?.(t('verifyWall.socialBlockedHint'), 'warning');
       return true;
     }
     // 1129a: Ohne Verwalter kommt ein Konto unter FSK 12 nirgends rein — dann
@@ -2849,18 +2984,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // ungültig"-Meldung drüberschreibt.
     if (joinGate === 'blocked') {
       setInviteScanError(t('spaces.joinNoGuardian'));
-      onShowToast?.(t('spaces.joinNoGuardian'), 'warning');
       return true;
     }
     const redeemed = await redeemInviteCode(code);
     if (redeemed) return true;
     return processInvitePayload(code);
-  }, [redeemInviteCode, processInvitePayload, t, onShowToast, joinGate]);
+  }, [redeemInviteCode, processInvitePayload, t, joinGate]);
 
   const handleScanInvite = async () => {
     if (!scanInput.trim()) return;
+    setInviteTypedError("");
+    // Die Kamera-Meldung gehört nicht zum Tippen — sonst stünde die Absage des
+    // vorigen Scans noch über dem Bild, während der getippte Code läuft.
+    setInviteScanError("");
     if (!(await joinFromCode(scanInput))) {
-      setInviteScanError(t('spaces.inviteCodeInvalid'));
+      setInviteTypedError(t('spaces.inviteCodeInvalid'));
     }
   };
 
@@ -2872,7 +3010,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     let cancelled = false;
     (async () => {
       const ok = await joinFromCode(initialInvite);
-      if (!cancelled && !ok) onShowToast?.(t('spaces.inviteCodeInvalid'), "warning");
+      if (!cancelled && !ok) setInviteLinkError(t('spaces.inviteCodeInvalid'));
       if (!cancelled) onInviteConsumed?.();
     })();
     return () => { cancelled = true; };
@@ -3035,7 +3173,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // die man nicht verpassen darf — eine Ruhezeit soll sie nicht verschlucken.
         // Wer Haus-Benachrichtigungen ganz abschaltet, bekommt aber auch das nicht.
         if (succD?.enabled) {
-          onShowToast?.(t('spaces.successionAutoTakeover', { name: space.name }), 'info');
+          // Ereignis von woanders (der alte Gründer ist weg, die Nachfolge hat
+          // gegriffen) — das darf ein Toast sein. Aber nur, wenn er an seine
+          // Stelle führt (0.1.20): Antippen öffnet das Haus, um das es geht.
+          showAppToast({
+            text: t('spaces.successionAutoTakeover', { name: space.name }),
+            type: 'info',
+            onClick: () => { setSelectedSpace(space); setActiveTab('overview'); setView('detail'); },
+          });
         }
         try {
           if (succD?.show) {
@@ -3625,7 +3770,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaceIcon(null); setSpaceBanner(null); setSelectedTags(new Set());
     setSelectedFeatures({ ...ALL_FEATURES_OFF });
     setExpandedTemplate(null);
-    showAppToast({ text: t('spaces.spaceCreated'), type: 'success', durationMs: 2500 });
+    // Kein Erfolgs-Toast: die Ansicht steht danach IM neuen Haus, und der
+    // Erbfolge-Hinweis liegt sichtbar obendrauf.
+
     // Aufgabe 1173a: Hinweis-Banner mit Erbfolge-Empfehlung. Default-immer-anzeigen
     // (Spec). Wird via „Verstanden"-Knopf geschlossen.
     setSuccessionHint({ spaceId: space.id, spaceName: space.name });
@@ -3751,7 +3898,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       posts: [...(selectedSpace.posts ?? []), rolePost],
     };
     updateSpace(updated);
-    onShowToast?.(t('spaces.changeSaved'), "info");
 
     // 182j: Verliert das Mitglied durch den Rollenwechsel die Lese-Berechtigung
     // eines Kanals, rotiert das Hauptgerät dessen Sender-Key und verteilt ihn nur
@@ -3789,9 +3935,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!member) return;
 
     if (roleAssignBlocked(selectedSpace, member, newRole)) {
-      onShowToast?.(t('spaces.founderRoleLocked'), "warning");
+      // Die Absage gehört an das Mitglied, dessen Rolle nicht wechseln kann —
+      // im Organigramm zusätzlich an die Palette, von der gezogen wurde.
+      setMemberActionError({ deviceId, text: t('spaces.founderRoleLocked') });
+      setOrganigramError(t('spaces.founderRoleLocked'));
       return;
     }
+
+    // Der Grund von eben ist weg — die Absage geht mit ihm.
+    setMemberActionError(null);
+    setOrganigramError(null);
 
     // 197b: Leerlauf-Schutz — trägt das Mitglied schon GENAU diese eine Rolle,
     // gibt es keinen Post, keine Versions-Erhöhung und keinen Sync.
@@ -3823,7 +3976,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
     const updated = { ...selectedSpace, members: membersWithGrant };
     updateSpace(updated);
-    onShowToast?.(t('spaces.changeSaved'), "info");
     // Direkten Sync an das betroffene Mitglied schicken (sofortiger Stand);
     // alle anderen ziehen über die Gossip-Probe aus updateSpace nach.
     if (deviceId !== identity.deviceId) {
@@ -3846,7 +3998,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const membersWithGrant = await attachRoleGrant(selectedSpace, updatedMembers, deviceId);
     const updated = { ...selectedSpace, members: membersWithGrant };
     updateSpace(updated);
-    onShowToast?.(t('spaces.changeSaved'), "info");
     // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
     // Kanaele, die es lesen darf (sonst kann ein Zweitgeraet nicht mitreden).
     if (identity) {
@@ -3871,7 +4022,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const room = (selectedSpace.rooms ?? []).find(r => r.id === roomId);
     if (!room) return;
     if (room.memberIds.includes(memberId)) {
-      onShowToast?.(t('spaces.organigram.editMode.alreadyMember'), 'info');
+      setOrganigramError(t('spaces.organigram.editMode.alreadyMember'));
       return;
     }
     const updatedRoom: Room = { ...room, memberIds: [...room.memberIds, memberId] };
@@ -3880,7 +4031,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       rooms: (selectedSpace.rooms ?? []).map(r => r.id === roomId ? updatedRoom : r),
     };
     updateSpace(updated);
-    onShowToast?.(t('spaces.organigram.editMode.memberAddedToast'), 'info');
+    // Kein Erfolgs-Toast: das Mitglied steht ab jetzt im Raum.
+    setOrganigramError(null);
     // 187l: dem freigeschalteten Mitglied direkt syncen, damit es sofort die
     // „Du siehst jetzt den Raum X"-Benachrichtigung bekommt (Empfänger-Erkennung
     // in use-inbox-listener). Die Rollen-Pfade syncen schon direkt; hier fehlte es.
@@ -3940,6 +4092,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const openReportMessage = (msg: SpaceChatMessage, channelId: string) => {
     const preview = (msg.text ?? msg.fileName ?? "").slice(0, 200);
+    setReportSent(false);
     setReportSheet({ type: "message", targetId: msg.id, channelId, preview });
     setReportTargetRole("founder");
     setReportAnonymous(false);
@@ -3947,6 +4100,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   const openReportMember = (deviceId: string) => {
+    setReportSent(false);
     setReportSheet({ type: "member", targetId: deviceId });
     setReportTargetRole("founder");
     setReportAnonymous(false);
@@ -3991,8 +4145,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 873i: Eine Meldung soll die zuständigen Moderatoren auch bei geschlossener
     // App erreichen — vorher erfuhren sie es nur, wenn sie gerade online waren.
     wakeSpaceMembers(identity, updated, { important: recipients.map(r => r.deviceId) });
-    setReportSheet(null);
-    onShowToast?.(t("spaces.reportSentToast"), "info");
+    setReportSent(true);
   };
 
   const handleMarkReportSeen = (reportId: string) => {
@@ -4063,10 +4216,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const messages = loadSpaceChatMessages(channel.id);
     const targetMsg = messages.find(m => m.id === report.targetId);
     if (!targetMsg) {
-      onShowToast?.(t('spaces.softBlockMessageMissing'), 'info');
+      setModerationError({ reportId: report.id, text: t('spaces.softBlockMessageMissing') });
       return;
     }
     const targetUser = targetMsg.authorId;
+    setModerationError(null);
     setSoftBlockSheet({ report });
     setSoftBlockScope('space-post');
     setSoftBlockReason("");
@@ -4079,6 +4233,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // pro Report (für den „bearbeitet"-Status im Meldungen-Tab).
   const handleSubmitSoftBlock = async () => {
     if (!softBlockSheet || !selectedSpace || !identity) return;
+    setSoftBlockError(null);
     const report = softBlockSheet.report;
 
     let targetUser: string | null = null;
@@ -4093,7 +4248,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
     }
     if (!targetUser) {
-      onShowToast?.(t('spaces.softBlockMessageMissing'), 'info');
+      setSoftBlockError(t('spaces.softBlockMessageMissing'));
       return;
     }
 
@@ -4106,7 +4261,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       set_by: identity.deviceId,
     }, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     if (!block) {
-      onShowToast?.(t('spaces.softBlockFailed'), 'info');
+      setSoftBlockError(t('spaces.softBlockFailed'));
       return;
     }
     setSoftBlocksByReport(prev => ({ ...prev, [report.id]: block }));
@@ -4114,9 +4269,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const list = prev[selectedSpace.id] ?? [];
       return { ...prev, [selectedSpace.id]: [block, ...list] };
     });
+    // Kein Erfolgs-Toast: die Meldung trägt ab jetzt sichtbar den Sperr-Block
+    // („Gesperrt bis …" samt Aufheben-Knopf) — das ist die Rückmeldung.
     setSoftBlockSheet(null);
     setSoftBlockSuggestion(null);
-    onShowToast?.(t('spaces.softBlockSetToast'), 'info');
   };
 
   // Widerruf eines gesetzten Blocks aus dem Meldungen-Tab.
@@ -4124,7 +4280,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!identity) return;
     const ok = await revokeSoftBlock(block.id, identity.deviceId, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     if (!ok) {
-      onShowToast?.(t('spaces.softBlockRevokeFailed'), 'info');
+      setModerationError({ reportId: report.id, text: t('spaces.softBlockRevokeFailed') });
       return;
     }
     setSoftBlocksByReport(prev => {
@@ -4138,7 +4294,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         [selectedSpace.id]: (prev[selectedSpace.id] ?? []).filter(b => b.id !== block.id),
       }));
     }
-    onShowToast?.(t('spaces.softBlockRevokedToast'), 'info');
+    // Kein Erfolgs-Toast: der Sperr-Block verschwindet aus der Meldung.
+    setModerationError(null);
   };
 
   // 1208: Permanent-Bann — Step 1: Bagatell-Hinweis öffnen.
@@ -4161,9 +4318,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
     }
     if (!targetUser) {
-      onShowToast?.(t('spaces.permanentBanMessageMissing'), 'info');
+      setModerationError({ reportId: report.id, text: t('spaces.permanentBanMessageMissing') });
       return;
     }
+    setModerationError(null);
+    setPermanentBanError(null);
     setPermanentBanReason("");
     setPermanentBanSheet({ report, targetId: targetUser });
   };
@@ -4172,6 +4331,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // und merkt ihn lokal pro Report für den „bearbeitet"-Status im Tab.
   const handleSubmitPermanentBan = async () => {
     if (!permanentBanSheet || !selectedSpace || !identity) return;
+    setPermanentBanError(null);
     const { report, targetId } = permanentBanSheet;
     const ban = await setSpaceBan({
       space_id: selectedSpace.id,
@@ -4180,7 +4340,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       set_by: identity.deviceId,
     }, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     if (!ban) {
-      onShowToast?.(t('spaces.permanentBanFailed'), 'info');
+      setPermanentBanError(t('spaces.permanentBanFailed'));
       return;
     }
     setPermanentBansByReport(prev => ({ ...prev, [report.id]: ban }));
@@ -4188,15 +4348,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const list = prev[selectedSpace.id] ?? [];
       return { ...prev, [selectedSpace.id]: [ban, ...list.filter(b => b.id !== ban.id)] };
     });
+    // Kein Erfolgs-Toast: die Meldung trägt ab jetzt den Bann-Block.
     setPermanentBanSheet(null);
-    onShowToast?.(t('spaces.permanentBanSetToast'), 'info');
   };
 
   const handleRevokePermanentBan = async (report: SpaceReport, ban: SpaceBan) => {
     if (!identity) return;
     const ok = await revokeSpaceBan(ban.id, identity.deviceId, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
     if (!ok) {
-      onShowToast?.(t('spaces.permanentBanRevokeFailed'), 'info');
+      setModerationError({ reportId: report.id, text: t('spaces.permanentBanRevokeFailed') });
       return;
     }
     setPermanentBansByReport(prev => {
@@ -4210,7 +4370,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         [selectedSpace.id]: (prev[selectedSpace.id] ?? []).filter(b => b.id !== ban.id),
       }));
     }
-    onShowToast?.(t('spaces.permanentBanRevokedToast'), 'info');
+    // Kein Erfolgs-Toast: der Bann-Block verschwindet aus der Meldung.
+    setModerationError(null);
   };
 
   /**
@@ -4306,7 +4467,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         );
       }
     }
-    onShowToast?.(t('spaces.changeSaved'), "info");
   };
 
   // 903: „Zuletzt hier" — das Lebenszeichen in Alltagsdeutsch. Grob gerundet
@@ -4413,11 +4573,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
 
       setCleanupDecisions({});
-      setCleanupOpen(false);
-      onShowToast?.(
-        t('spaces.cleanupDone', { guests: result.guestIds.length, removed: result.removedIds.length }),
-        'info',
-      );
+      setCleanupResult(t('spaces.cleanupDone', { guests: result.guestIds.length, removed: result.removedIds.length }));
     } finally {
       setCleanupBusy(false);
     }
@@ -4800,8 +4956,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Nur der Gründer schließt. Die Oberfläche zeigt den Knopf ohnehin nur ihm;
     // der Riegel steht hier trotzdem, weil das Schließen unwiderruflich ist.
     if (!space || !identity || space.founderId !== identity.deviceId) return;
+    setDeleteError(null);
     const death = await createSpaceDeath({ spaceId: id, allowTouch: true });
-    if (!death) { onShowToast?.(t('spaces.deleteSignFailed'), "warning"); return; }
+    if (!death) { setDeleteError(t('spaces.deleteSignFailed')); return; }
     recordSpaceDeath(death);
     void broadcastSpaceDeath({ death, members: space.members, myDeviceId: identity.deviceId });
     // 1153: Der Server soll das geschlossene Haus wirklich abbauen — Anker-Zeile,
@@ -4837,6 +4994,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    */
   const purgeSpaceLocally = (id: string) => {
     void purgeSpaceData(id).catch(err => console.warn("[space-purge] Räumen fehlgeschlagen", err));
+    // Die Lösch-Treppe zurück auf Stufe 0 — sonst stünde beim nächsten Haus,
+    // dessen Einstellungen man öffnet, sofort die letzte Warnung da.
+    setDeleteStep(0);
+    setDeleteError(null);
     setView("list");
     setSelectedSpace(null);
   };
@@ -6250,7 +6411,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ),
       };
       updateSpace(updated);
-      onShowToast?.(t('spaces.changeSaved'), "info");
       // 182j: Wurde readRoles enger gesetzt und verliert dadurch ein Mitglied den
       // Lese-Zugriff, rotiert das Hauptgerät den Sender-Key dieses Kanals.
       // 1221: kein Hauptgeraet-Tor mehr — jedes Geraet ist Key-Originator fuer die
@@ -6277,7 +6437,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         unreadCount: 0,
       };
       updateSpace({ ...selectedSpace, channels: [...(selectedSpace.channels ?? []), channel] });
-      onShowToast?.(t('spaces.changeSaved'), "info");
     }
     resetChannelForm();
     setShowCreateChannel(false);
@@ -6325,7 +6484,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ),
       };
       updateSpace(updated);
-      onShowToast?.(t('spaces.changeSaved'), "info");
     } else {
       const channel: SpaceChannel = {
         id: `ch-${Date.now().toString(36)}`,
@@ -6339,7 +6497,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         unreadCount: 0,
       };
       updateSpace({ ...selectedSpace, channels: [...(selectedSpace.channels ?? []), channel] });
-      onShowToast?.(t('spaces.changeSaved'), "info");
     }
     resetChannelForm();
     setShowCreateChannel(false);
@@ -6406,8 +6563,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // sonst stünde der Wechsel nur lokal und die anderen Geräte lehnten ihn ab
     // (gespaltenes Haus).
     if (identity.deviceId !== selectedSpace.founderId) return;
+    setTransferError(null);
     const transfer = await createFounderTransfer({ spaceId: selectedSpace.id, newFounderId: toDeviceId, allowTouch: true });
-    if (!transfer) { onShowToast?.(t('spaces.founderTransferFailed'), "warning"); setTransferToMember(null); return; }
+    // Die Wahl bleibt stehen: wer die Unterschrift abgebrochen hat, will sie
+    // gleich noch einmal geben — und nicht erst wieder das Mitglied heraussuchen.
+    if (!transfer) { setTransferError(t('spaces.founderTransferFailed')); return; }
     const updated = {
       ...selectedSpace,
       founderId: toDeviceId,
@@ -6456,7 +6616,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       channels: selectedSpace.channels.filter(ch => ch.id !== channelId),
     };
     updateSpace(updated);
-    onShowToast?.(t('spaces.changeSaved'), "info");
     if (openChannel?.id === channelId) handleCloseChannel();
   };
 
@@ -6567,7 +6726,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!pendingJoin) return null;
     const req = pendingJoin.requirement;
     const fullNameMissing = req === 'fullName' && !joinFullNameInput.trim();
-    const close = () => { if (!joinSubmitting) { setPendingJoin(null); setJoinFullNameInput(""); } };
+    const close = () => { if (!joinSubmitting) { setPendingJoin(null); setJoinFullNameInput(""); setJoinError(null); } };
     return (
       <AdaptiveSheet open onClose={close} size="md" className="space-y-4">
         <DialogTitle className="flex items-center gap-2 text-sm font-bold text-fg">
@@ -6623,10 +6782,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             className="flex-1"
             onClick={submitPendingJoin}
             disabled={joinSubmitting || fullNameMissing}
+            aria-describedby={joinError ? "join-absage" : undefined}
           >
             {t('spaces.joinConfirmButton')}
           </Button>
         </div>
+        {joinError && <InlineError id="join-absage">{joinError}</InlineError>}
       </AdaptiveSheet>
     );
   };
@@ -6862,6 +7023,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </AnimatePresence>
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
+
+          {/* Eine Einladung von außen, die nicht trägt. Sie hat keinen Knopf, unter
+              den sie gehört — also steht sie hier, wo der Mensch nach dem Öffnen
+              des Links landet, und bleibt stehen, bis er sie wegtippt (0.1.56,
+              Abgrenzung „Zustand statt Handlung"). */}
+          {inviteLinkError && (
+            <NoticeBox tone="danger" className="mb-3" icon={<AlertCircle size={16} aria-hidden="true" />}>
+              <div className="flex items-start gap-2">
+                <p role="alert" className="flex-1 min-w-0">{inviteLinkError}</p>
+                <button
+                  onClick={() => setInviteLinkError("")}
+                  aria-label={t('common.close')}
+                  className="shrink-0 min-w-[44px] min-h-[44px] -my-2 flex items-center justify-center text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger rounded-lg"
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </NoticeBox>
+          )}
 
           {/* Die Bibliothek (Card 6.96) — der Weg zu den eigenen gebundenen
               Inhalten. Sie steht nur da, wenn es etwas zu sehen gibt: ein leeres
@@ -7259,7 +7439,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               // nirgendwohin — dann steht wenigstens da, warum.
                               // Vorher kehrte er stumm zurück.
                               if (!identity) {
-                                onShowToast?.(t('spaces.joinNoIdentity'), "warning");
+                                setDiscoverError({ spaceId: ps.space_id, text: t('spaces.joinNoIdentity') });
                                 return;
                               }
                               // Aufgabe 415: erst die Anforderung des Hauses zeigen,
@@ -7299,13 +7479,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             variant="soft"
                             tone="accent"
                             size="sm"
+                            disabled={calendarRequested.has(ps.space_id)}
                             onClick={() => {
                               requestChildCalendarSubscription({ id: ps.space_id, name: ps.name });
-                              if (onShowToast) onShowToast(t('calendar.subscribeRequested'), "info");
+                              setCalendarRequested(prev => new Set([...prev, ps.space_id]));
                             }}
                             className="text-[10px] font-bold"
                           >
-                            <Calendar size={10}  aria-hidden="true" /> {t('calendar.requestCalendar')}
+                            <Calendar size={10}  aria-hidden="true" />
+                            {calendarRequested.has(ps.space_id) ? t('calendar.subscribeRequested') : t('calendar.requestCalendar')}
                           </Button>
                         ) : (
                           <Button
@@ -7313,8 +7495,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             tone="accent"
                             size="sm"
                             onClick={async () => {
+                              setDiscoverError(null);
                               const sub = await subscribeToSpaceCalendar({ id: ps.space_id, name: ps.name, color: "purple" });
-                              if (!sub && onShowToast) onShowToast(t('calendar.subscribeFailed'), "warning");
+                              if (!sub) setDiscoverError({ spaceId: ps.space_id, text: t('calendar.subscribeFailed') });
                             }}
                             className="text-[10px] font-bold"
                           >
@@ -7337,6 +7520,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         >
                           <span id={`join-closed-${ps.space_id}`}>{t('spaces.joinRequestClosed')}</span>
                         </NoticeBox>
+                      )}
+                      {discoverError?.spaceId === ps.space_id && (
+                        <InlineError id={`discover-absage-${ps.space_id}`} className="w-full">{discoverError.text}</InlineError>
                       )}
                     </div>
                   );
@@ -7397,7 +7583,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             <div className="flex gap-2">
               <TextField
                 value={scanInput}
-                onChange={v => { setScanInput(v); setInviteScanError(""); }}
+                onChange={v => { setScanInput(v); setInviteScanError(""); setInviteTypedError(""); }}
                 ariaLabel={t('spaces.scanInputAria')}
                 placeholder="Einladungscode einfügen…"
                 size="sm"
@@ -7408,10 +7594,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 onClick={handleScanInvite}
                 disabled={!scanInput.trim()}
                 aria-label={t('common.confirm')}
+                aria-describedby={inviteTypedError ? "invite-code-absage" : undefined}
               >
                 <Check size={18}  aria-hidden="true" />
               </Button>
             </div>
+            {inviteTypedError && <InlineError id="invite-code-absage">{inviteTypedError}</InlineError>}
           </div>
         </div>
         {renderJoinConfirm()}
@@ -8000,14 +8188,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <p className="text-[11px] text-fg-muted">{t('spaces.cleanupProtected', { count: protectedCount })}</p>
             )}
 
-            <Button
-              variant="primary"
-              block
-              disabled={chosenCount === 0 || cleanupBusy}
-              onClick={() => { handleCleanupInactive(visibleIds); }}
-            >
-              {chosenCount === 0 ? t('spaces.cleanupApplyNone') : t('spaces.cleanupApply', { count: chosenCount })}
-            </Button>
+            {cleanupResult ? (
+              <>
+                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                  <p role="status">{cleanupResult}</p>
+                </NoticeBox>
+                <Button block onClick={() => { setCleanupResult(null); setCleanupOpen(false); }}>
+                  {t('common.close')}
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="primary"
+                block
+                disabled={chosenCount === 0 || cleanupBusy}
+                onClick={() => { handleCleanupInactive(visibleIds); }}
+              >
+                {chosenCount === 0 ? t('spaces.cleanupApplyNone') : t('spaces.cleanupApply', { count: chosenCount })}
+              </Button>
+            )}
           </AdaptiveSheet>
         );
       })()}
@@ -8137,8 +8336,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             removedMembers: clearRemovedMember(selectedSpace.removedMembers, contact.deviceId),
           };
           updateSpace(updated);
+          // Kein Erfolgs-Toast: der Mensch steht ab jetzt in der Mitglieder-Liste
+          // des Hauses.
           sendSpaceSync(contact.deviceId, buildSyncPayload(updated, contact.deviceId)).catch(() => {});
-          if (onShowToast) onShowToast(t('call.participantAdded', { name: contact.displayName }), 'info');
         }}
       />
       <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -8346,9 +8546,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const noHeirsAtAll = effectiveHeirs.length === 0;
               const handleAccept = async () => {
                 if (!confirm(t('spaces.heirAcceptConfirm', { name: selectedSpace.name }))) return;
+                setHeirError(null);
                 const ok = await acceptHeir(selectedSpace.id, myId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                 if (!ok) {
-                  onShowToast?.(t('spaces.heirAcceptFailed'), 'info');
+                  setHeirError(t('spaces.heirAcceptFailed'));
                   return;
                 }
                 const updated: Space = {
@@ -8368,16 +8569,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     sendSpaceSync(m.deviceId, buildSyncPayload(updated, m.deviceId)).catch(() => {});
                   }
                 }
-                onShowToast?.(t('spaces.heirAcceptedToast', { name: selectedSpace.name }), 'info');
+                // Kein Erfolgs-Toast: das Banner verschwindet, und das Haus steht
+                // ab jetzt mit dir als Gründer da — das ist die Rückmeldung.
               };
               const handleDecline = async () => {
                 if (!confirm(t('spaces.heirDeclineConfirm', { name: selectedSpace.name }))) return;
+                setHeirError(null);
                 const result = await declineHeir(selectedSpace.id, myId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                 if (!result.ok) {
-                  onShowToast?.(t('spaces.heirDeclineFailed'), 'info');
+                  setHeirError(t('spaces.heirDeclineFailed'));
                   return;
                 }
-                onShowToast?.(t('spaces.heirDeclinedToast'), 'info');
+                // Kein Erfolgs-Toast: das Banner ist danach weg bzw. nennt den
+                // nächsten Erben — der geänderte Stand sagt es.
               };
               if (amHeir) {
                 return (
@@ -8392,13 +8596,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <Button variant="warn" onClick={handleAccept} className="flex-1">
+                      <Button
+                        variant="warn"
+                        onClick={handleAccept}
+                        className="flex-1"
+                        aria-describedby={heirError ? "erbe-absage" : undefined}
+                      >
                         {t('spaces.heirAcceptButton')}
                       </Button>
-                      <Button variant="secondary" onClick={handleDecline} className="flex-1">
+                      <Button
+                        variant="secondary"
+                        onClick={handleDecline}
+                        className="flex-1"
+                        aria-describedby={heirError ? "erbe-absage" : undefined}
+                      >
                         {t('spaces.heirDeclineButton')}
                       </Button>
                     </div>
+                    {heirError && <InlineError id="erbe-absage">{heirError}</InlineError>}
                   </div>
                 );
               }
@@ -8481,6 +8696,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 für eine Frist zu. Dann greift der erste Ausgang von P14: der
                 Grund steht da, und er bleibt stehen, solange die Sperre läuft.
                 Der Text ist der des Gründers (P11) — wir bewerten niemanden. */}
+            {spaceCallError && (
+              <InlineError className="mb-2">{spaceCallError}</InlineError>
+            )}
+
             {myCallBlock && !spaceDead && (
               <NoticeBox tone="warning" icon={<Lock size={14} aria-hidden="true" />}>
                 <span className="font-semibold">
@@ -10408,8 +10627,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               onChange={() => {
                                 if (!identity) return;
                                 if (isKidMarked) {
+                                  // Kein Toast: der Schalter kippt sichtbar um.
                                   unregisterKindInRoom(selectedSpace.id, member.deviceId);
-                                  onShowToast?.(t('spaces.kidUnmarkToast', { name }), 'info');
                                 } else {
                                   registerKindInRoom(selectedSpace.id, {
                                     childId: member.deviceId,
@@ -10418,7 +10637,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     childName: name,
                                     registeredAt: Date.now(),
                                   });
-                                  onShowToast?.(t('spaces.kidMarkToast', { name }), 'info');
                                 }
                                 setKidMarkBump(b => b + 1);
                               }}
@@ -10501,7 +10719,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           size="sm"
                           onClick={() => {
                             removeContact(member.deviceId);
-                            onShowToast?.(t('spaces.contactRemovedToast', { name }), 'warning');
+                            // Kein Toast: der Knopf wird zu „Einfügen" — dafür muss
+                            // die Zeile aber neu gezeichnet werden, sonst bliebe die
+                            // eigene Handlung ohne jede Antwort.
+                            setMemberActionError(null);
+                            setKidMarkBump(b => b + 1);
                           }}
                           block
                           variant="soft"
@@ -10515,28 +10737,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         /* 343b „Einfügen": ein Mitglied, mit dem man nicht verbunden
                            ist, direkt als Kontakt anfragen (Kontakt-Anfrage-System
                            343a). Der Empfänger entscheidet Ja/Nein/Blockieren. */
+                        <>
                         <Button
                           size="sm"
+                          disabled={contactRequested.has(member.deviceId)}
                           onClick={async () => {
                             if (!identity) return;
+                            setMemberActionError(null);
                             const result = await sendContactRequest(identity, member.deviceId);
                             // 454cz: neutrale Bestätigung der eigenen Aktion — ein
                             // requests_disabled (Gegenseite nimmt keine Anfragen) sieht
                             // aus wie ein normaler Versand, kein Leak (Stealth 454az/454bd).
                             const sent = result.ok || result.reason === 'requests_disabled';
-                            onShowToast?.(
-                              sent
-                                ? t('contactRequest.sentToast')
-                                : t('spaces.insertContactFailed', { name }),
-                              sent ? 'info' : 'warning',
-                            );
+                            if (sent) {
+                              // Der Knopf selbst sagt es ab jetzt („Anfrage
+                              // gesendet") und bleibt so — vorher trug ein Toast
+                              // die Bestätigung sechs Sekunden lang, und danach
+                              // stand da wieder „Einfügen", als wäre nichts
+                              // geschehen.
+                              setContactRequested(prev => new Set([...prev, member.deviceId]));
+                            } else {
+                              setMemberActionError({ deviceId: member.deviceId, text: t('spaces.insertContactFailed', { name }) });
+                            }
                           }}
                           block
+                          aria-describedby={memberActionError?.deviceId === member.deviceId ? `mitglied-absage-${member.deviceId}` : undefined}
                           className="bg-accent-soft hover:bg-accent-soft text-accent border border-accent/30 text-xs font-medium"
                         >
-                          <UserPlus size={12}  aria-hidden="true" />
-                          {t('spaces.insertContact')}
+                          {contactRequested.has(member.deviceId)
+                            ? <Check size={12} aria-hidden="true" />
+                            : <UserPlus size={12} aria-hidden="true" />}
+                          {contactRequested.has(member.deviceId)
+                            ? t('contactRequest.sentToast')
+                            : t('spaces.insertContact')}
                         </Button>
+                        {memberActionError?.deviceId === member.deviceId && (
+                          <InlineError id={`mitglied-absage-${member.deviceId}`}>{memberActionError.text}</InlineError>
+                        )}
+                        </>
                       );
                     })()}
 
@@ -10842,7 +11080,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       variant="secondary"
                       block
                       className="mt-3 text-sm"
-                      onClick={() => { setCleanupDecisions({}); setCleanupOpen(true); }}
+                      onClick={() => { setCleanupDecisions({}); setCleanupResult(null); setCleanupOpen(true); }}
                     >
                       <UserMinus size={14} aria-hidden="true" />
                       {t('spaces.cleanupInactive')}
@@ -11101,6 +11339,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return (
                   <div className="mb-3 p-3 rounded-lg bg-icon-indigo-soft border border-icon-indigo/30 space-y-3">
                     <p className="text-[11px] text-icon-indigo leading-snug">{t('spaces.organigram.editMode.hint')}</p>
+                    {organigramError && <InlineError>{organigramError}</InlineError>}
                     <div>
                       <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.rolesPaletteHeading')}</p>
                       <div className="flex flex-wrap gap-1.5">
@@ -11199,7 +11438,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Auto-Save Wrapper für Einstellungen
               const saveSettings = (updated: Space) => {
                 updateSpace(updated);
-                onShowToast?.(t('spaces.changeSaved'), "info");
               };
 
               // 925: Auto-Save für Änderungen an der RECHTE-MATRIX (Rolle anlegen,
@@ -11618,9 +11856,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   className="flex-1"
                                 />
                               </div>
-                              {newEmojiUploadError && (
-                                <p className="text-[10px] text-danger px-0.5">{newEmojiUploadError}</p>
-                              )}
+                              {newEmojiUploadError && <InlineError>{newEmojiUploadError}</InlineError>}
                               <div className="flex gap-2">
                                 <Button
                                   size="sm"
@@ -11655,10 +11891,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     // Objekt-Speicher — nach jeder Änderung neu hochladen, DANN die
                                     // Version bumpen, damit der Sync die frische Bündel-Ref trägt.
                                     // Lokal ist das Emoji sofort da (addCustomEmoji oben).
+                                    setEmojiSyncError(null);
                                     uploadEmojiBundle(selectedSpace.id, loadCustomEmojis(selectedSpace.id), identity?.deviceId ?? '')
                                       .then(() => updateSpace(selectedSpace))
-                                      .catch(() => setNewEmojiUploadError(t('spaces.customEmoji_uploadFailed')));
-                                    onShowToast?.(t('spaces.customEmoji_addedToast', { code: sc }), 'info');
+                                      .catch(() => setEmojiSyncError(t('spaces.customEmoji_uploadFailed')));
+                                    // Kein Erfolgs-Toast: das Emoji steht ab jetzt
+                                    // in der Liste darüber.
                                   }}
                                   disabled={!newEmojiShortcode.trim()}
                                   className="flex-1 text-xs"
@@ -11682,11 +11920,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 label={t('spaces.customEmoji_addBtn')}
                                 onClick={() => emojiFileRef.current?.click()}
                               />
-                              {newEmojiUploadError && (
-                                <p className="text-[10px] text-danger px-0.5">{newEmojiUploadError}</p>
-                              )}
+                              {newEmojiUploadError && <InlineError>{newEmojiUploadError}</InlineError>}
                             </>
                           )}
+                          {emojiSyncError && <InlineError>{emojiSyncError}</InlineError>}
                           <p className="text-[10px] text-fg-muted px-0.5 leading-relaxed">
                             {t('spaces.customEmoji_hint')}
                           </p>
@@ -11725,9 +11962,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               } else {
                                 uploadEmojiBundle(selectedSpace.id, remaining, identity?.deviceId ?? '')
                                   .then(() => updateSpace(selectedSpace))
-                                  .catch(() => onShowToast?.(t('spaces.customEmoji_uploadFailed'), 'warning'));
+                                  .catch(() => setEmojiSyncError(t('spaces.customEmoji_uploadFailed')));
                               }
-                              onShowToast?.(t('spaces.customEmoji_deletedToast', { code: target.shortcode }), 'warning');
+                              // Kein Erfolgs-Toast: das Emoji ist aus der Liste weg.
                             }}
                             className="flex-1 text-xs"
                           >
@@ -12526,12 +12763,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   size="sm"
                                   onClick={() => {
                                     navigator.clipboard?.writeText(`https://aregoland.eu/${slug}`);
-                                    onShowToast?.(t('spaces.publicUrlCopied'));
+                                    setPublicUrlCopied(true);
+                                    setTimeout(() => setPublicUrlCopied(false), 2000);
                                   }}
                                   className="flex-1 text-xs"
                                 >
-                                  <Copy size={12}  aria-hidden="true" />
-                                  {t('spaces.publicUrlCopyUrl')}
+                                  {publicUrlCopied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+                                  {publicUrlCopied ? t('common.copied') : t('spaces.publicUrlCopyUrl')}
                                 </Button>
                                 <Button
                                   size="sm"
@@ -12669,25 +12907,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         disabled={caldavLoading || !identity}
                         onClick={async () => {
                           if (!identity) return;
+                          setCaldavError(null);
                           setCaldavLoading(true);
                           const token = await enableCaldavToken(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, false);
                           setCaldavLoading(false);
                           if (token) {
+                            // Kein Erfolgs-Toast: der Abschnitt zeigt ab jetzt die
+                            // Adresse samt Kopier-Knopf — deutlicher geht es nicht.
                             setCaldavToken(token);
                             setCaldavState('on');
-                            onShowToast?.(t('spaces.caldavFeedEnabledToast'), 'info');
                           } else {
                             // 1182: Fehlgeschlagen heißt NICHT „ist aus" — die
                             // Anfrage kann den Server erreicht und die Antwort
                             // verloren haben. Also frisch nachlesen statt raten.
                             setCaldavReloadTick(n => n + 1);
-                            onShowToast?.(t('spaces.caldavFeedError'), 'warning');
+                            setCaldavError(t('spaces.caldavFeedError'));
                           }
                         }}
+                        aria-describedby={caldavError ? "caldav-absage" : undefined}
                         className="w-full py-2.5 rounded-xl bg-accent-soft border border-accent/30 text-accent text-sm font-semibold hover:bg-accent-soft transition-colors disabled:opacity-50"
                       >
                         {caldavLoading ? '…' : t('spaces.caldavFeedEnable')}
                       </button>
+                    )}
+                    {caldavState === 'off' && caldavError && (
+                      <InlineError id="caldav-absage">{caldavError}</InlineError>
                     )}
                     {caldavState === 'on' && caldavToken && (
                       <div className="space-y-2">
@@ -12705,12 +12949,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onClick={async () => {
                               const url = buildCaldavFeedUrl(selectedSpace.id, caldavToken);
                               try {
+                                setCaldavError(null);
                                 await navigator.clipboard.writeText(url);
+                                // Kein Erfolgs-Toast: der Knopf selbst sagt
+                                // „Kopiert!" — am Ort, sofort, ohne Einblendung.
                                 setCaldavCopied(true);
-                                onShowToast?.(t('spaces.caldavFeedCopied'), 'info');
                                 setTimeout(() => setCaldavCopied(false), 2000);
                               } catch {
-                                onShowToast?.(t('spaces.caldavFeedCopyError'), 'warning');
+                                setCaldavError(t('spaces.caldavFeedCopyError'));
                               }
                             }}
                             className="flex-1 text-[12px]"
@@ -12723,16 +12969,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             onClick={async () => {
                               if (!identity) return;
                               if (!window.confirm(t('spaces.caldavFeedRegenerateConfirm'))) return;
+                              setCaldavError(null);
                               setCaldavLoading(true);
                               const token = await enableCaldavToken(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }, true);
                               setCaldavLoading(false);
                               if (token) {
                                 setCaldavToken(token);
                                 setCaldavState('on');
-                                onShowToast?.(t('spaces.caldavFeedRegenerated'), 'info');
+                                setCaldavRegenerated(true);
+                                setTimeout(() => setCaldavRegenerated(false), 2000);
                               } else {
                                 setCaldavReloadTick(n => n + 1);
-                                onShowToast?.(t('spaces.caldavFeedError'), 'warning');
+                                setCaldavError(t('spaces.caldavFeedError'));
                               }
                             }}
                             variant="soft"
@@ -12740,8 +12988,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             size="sm"
                             className="flex-1 text-[12px]"
                           >
-                            <RotateCcw size={14}  aria-hidden="true" />
-                            {t('spaces.caldavFeedRegenerate')}
+                            {caldavRegenerated ? <Check size={14} aria-hidden="true" /> : <RotateCcw size={14} aria-hidden="true" />}
+                            {caldavRegenerated ? t('spaces.caldavFeedRegenerated') : t('spaces.caldavFeedRegenerate')}
                           </Button>
                         </div>
                         <Button
@@ -12749,21 +12997,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           onClick={async () => {
                             if (!identity) return;
                             if (!window.confirm(t('spaces.caldavFeedDisableConfirm'))) return;
+                            setCaldavError(null);
                             setCaldavLoading(true);
                             const ok = await disableCaldavToken(selectedSpace.id, identity.deviceId, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                             setCaldavLoading(false);
                             if (ok) {
+                              // Kein Erfolgs-Toast: die Adresse verschwindet, und
+                              // der Abschnitt steht wieder auf „aus".
                               setCaldavToken(null);
                               setCaldavState('off');
-                              onShowToast?.(t('spaces.caldavFeedDisabledToast'), 'info');
                             } else {
                               // Abschalten fehlgeschlagen: erst recht nicht „aus"
                               // anzeigen. Neu nachlesen, damit der Gründer sieht,
                               // ob der Zugang noch offen ist.
                               setCaldavReloadTick(n => n + 1);
-                              onShowToast?.(t('spaces.caldavFeedError'), 'warning');
+                              setCaldavError(t('spaces.caldavFeedError'));
                             }
                           }}
+                          aria-describedby={caldavError ? "caldav-absage-on" : undefined}
                           variant="soft"
                           tone="danger"
                           size="sm"
@@ -12772,6 +13023,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         >
                           {t('spaces.caldavFeedDisable')}
                         </Button>
+                        {caldavError && <InlineError id="caldav-absage-on">{caldavError}</InlineError>}
                       </div>
                     )}
                     <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
@@ -13539,6 +13791,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 block
                                 onClick={async () => {
                                   if (!identity) return;
+                                  setTopUpError(null);
                                   const local = applyTopUpToSpacePayState(payState);
                                   const optimistic = {
                                     ...selectedSpace,
@@ -13555,16 +13808,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       autoRenew: state.auto_renew,
                                       payStatus: state.pay_status as SpacePayStatus,
                                     });
-                                    onShowToast?.(t('spaces.roomSubTopUpDone'));
+                                    // Kein Erfolgs-Toast: die Karte darüber zeigt
+                                    // das neue Datum „bezahlt bis …".
                                   } else {
-                                    onShowToast?.(t('spaces.roomSubTopUpFailed'), 'warning');
+                                    setTopUpError(t('spaces.roomSubTopUpFailed'));
                                   }
                                 }}
+                                aria-describedby={topUpError ? "aufladen-absage" : undefined}
                                 className="text-sm"
                               >
                                 <Euro size={16} aria-hidden="true" />
                                 {t('spaces.roomSubTopUpNow', { price: PAY_TOP_UP_PRICE })}
                               </Button>
+                              {topUpError && <InlineError id="aufladen-absage">{topUpError}</InlineError>}
 
                               {/* Voucher-Stub (9.3) — 341a: Variante B. Sichtbar,
                                   aber als "Bald verfügbar" deaktiviert (Eingabe
@@ -13794,9 +14050,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           ]}
                         />
                         {transferToMember && (
-                          <Button variant="warn" block onClick={() => { if (confirm(t('spaces.transferFounderConfirm'))) handleTransferFounder(transferToMember); }}>
+                          <>
+                          <Button
+                            variant="warn"
+                            block
+                            onClick={() => { if (confirm(t('spaces.transferFounderConfirm'))) handleTransferFounder(transferToMember); }}
+                            aria-describedby={transferError ? "uebergabe-absage" : undefined}
+                          >
                             {t('spaces.transferFounderButton')}
                           </Button>
+                          {transferError && <InlineError id="uebergabe-absage">{transferError}</InlineError>}
+                          </>
                         )}
                       </div>
                   </SettingsSection>
@@ -13855,9 +14119,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       <div className="bg-danger-soft border border-danger/30 rounded-xl p-4 space-y-3">
                         <p className="text-sm font-bold text-danger">{t('spaces.deleteFinalTitle')}</p>
                         <div className="flex gap-2">
-                          <Button variant="danger" size="sm" onClick={() => { void handleDeleteSpace(selectedSpace.id); setDeleteStep(0); }} className="flex-1 text-xs font-medium">{t('spaces.deleteFinalConfirm')}</Button>
-                          <Button variant="secondary" size="sm" onClick={() => setDeleteStep(0)} className="flex-1 text-fg-muted text-xs font-medium">{t('common.cancel')}</Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => { void handleDeleteSpace(selectedSpace.id); }}
+                            className="flex-1 text-xs font-medium"
+                            aria-describedby={deleteError ? "schliessen-absage" : undefined}
+                          >{t('spaces.deleteFinalConfirm')}</Button>
+                          <Button variant="secondary" size="sm" onClick={() => { setDeleteStep(0); setDeleteError(null); }} className="flex-1 text-fg-muted text-xs font-medium">{t('common.cancel')}</Button>
                         </div>
+                        {deleteError && <InlineError id="schliessen-absage">{deleteError}</InlineError>}
                       </div>
                     )}
                   </div>
@@ -14750,6 +15021,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 handleRevokeSoftBlock={handleRevokeSoftBlock}
                 handleOpenPermanentBanBagatelle={handleOpenPermanentBanBagatelle}
                 handleRevokePermanentBan={handleRevokePermanentBan}
+                moderationError={moderationError}
               />
             )}
           </div>
@@ -14769,15 +15041,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </DialogClose>
               </div>
 
+              {absenceDone && (
+                /* Gemeldet. Der Bildschirm dahinter zeigt davon nichts — die
+                   Bestätigung bleibt darum hier stehen, bis der Mensch zumacht. */
+                <>
+                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                    <p role="status">{t("spaces.absenceReported")}</p>
+                  </NoticeBox>
+                  <Button block onClick={() => setShowAbsenceModal(false)}>{t('common.close')}</Button>
+                </>
+              )}
+
               {/* Step indicator */}
+              {!absenceDone && (
               <div className="flex gap-1">
                 {(absenceIsParent ? [0, 1, 2] : [0, 1, 2]).map(s => (
                   <div key={s} className={`h-1 flex-1 rounded-full transition-colors ${absenceStep >= s ? "bg-warning" : "bg-surface-2"}`} />
                 ))}
               </div>
+              )}
 
               {/* ── EIGENE AKTIVE MELDUNGEN (zurücknehmen) ── */}
-              {absenceStep === 0 && myAbsenceReports.length > 0 && (
+              {!absenceDone && absenceStep === 0 && myAbsenceReports.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceMyReports")}</p>
                   {myAbsenceReports.map(r => (
@@ -14802,7 +15087,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               )}
 
               {/* ── PARENT FLOW ── */}
-              {absenceIsParent && absenceStep === 0 && (
+              {!absenceDone && absenceIsParent && absenceStep === 0 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceSelectChild")}</p>
                   {/* Auswahl-Karten (0.1.16): eine aus wenigen, jede mit Zeichen
@@ -14829,7 +15114,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
               )}
 
-              {absenceIsParent && absenceStep === 1 && (
+              {!absenceDone && absenceIsParent && absenceStep === 1 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceSelectType")}</p>
                   {/* Auswahl-Karten (0.1.16). Die früheren Kacheln setzten ihre
@@ -14848,7 +15133,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
               )}
 
-              {absenceIsParent && absenceStep === 2 && (
+              {!absenceDone && absenceIsParent && absenceStep === 2 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceConfirm")}</p>
                   {absenceType === "other" && (
@@ -14871,13 +15156,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   />
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setAbsenceStep(1)} className="flex-1">{t("common.back")}</Button>
-                    <Button variant="warn" onClick={submitAbsenceReport} className="flex-1">{t("spaces.absenceSubmit")}</Button>
+                    <Button
+                      variant="warn"
+                      onClick={submitAbsenceReport}
+                      className="flex-1"
+                      aria-describedby={absenceError ? "abwesenheit-absage" : undefined}
+                    >{t("spaces.absenceSubmit")}</Button>
                   </div>
+                  {absenceError && <InlineError id="abwesenheit-absage">{absenceError}</InlineError>}
                 </div>
               )}
 
               {/* ── EMPLOYEE FLOW ── */}
-              {!absenceIsParent && absenceStep === 0 && (
+              {!absenceDone && !absenceIsParent && absenceStep === 0 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceSelectType")}</p>
                   {/* Auswahl-Karten (0.1.16). Die früheren Kacheln färbten den
@@ -14899,7 +15190,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
               )}
 
-              {!absenceIsParent && absenceStep === 1 && (
+              {!absenceDone && !absenceIsParent && absenceStep === 1 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceSelectPeriod")}</p>
                   {/* Auswahl-Pillen (0.1.15): zwei kurze Wörter, eine Wahl. Die
@@ -14946,7 +15237,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
               )}
 
-              {!absenceIsParent && absenceStep === 2 && (
+              {!absenceDone && !absenceIsParent && absenceStep === 2 && (
                 <div className="space-y-3">
                   <p className="text-sm text-fg-muted">{t("spaces.absenceConfirm")}</p>
                   <div className="bg-surface rounded-xl p-3 space-y-1 text-sm">
@@ -14973,8 +15264,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   />
                   <div className="flex gap-2">
                     <Button variant="secondary" onClick={() => setAbsenceStep(1)} className="flex-1">{t("common.back")}</Button>
-                    <Button variant="warn" onClick={submitAbsenceReport} className="flex-1">{t("spaces.absenceSubmit")}</Button>
+                    <Button
+                      variant="warn"
+                      onClick={submitAbsenceReport}
+                      className="flex-1"
+                      aria-describedby={absenceError ? "abwesenheit-absage" : undefined}
+                    >{t("spaces.absenceSubmit")}</Button>
                   </div>
+                  {absenceError && <InlineError id="abwesenheit-absage">{absenceError}</InlineError>}
                 </div>
               )}
           </AdaptiveSheet>
@@ -15214,8 +15511,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   onClick={confirmBookSlot}
                   disabled={!slotPickerConfirm}
                   className="flex-1 font-bold"
+                  aria-describedby={slotBookError ? "buchen-absage" : undefined}
                 >{t("spaces.bookingConfirmBook")}</Button>
               </div>
+              {slotBookError && <InlineError id="buchen-absage">{slotBookError}</InlineError>}
           </AdaptiveSheet>
         )}
 
@@ -15232,9 +15531,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </DialogClose>
               </div>
 
+              {!bookingRequestDone && (
               <p className="text-sm text-fg-muted">{t("spaces.bookingRequestDesc")}</p>
+              )}
 
               {/* Preferred times */}
+              {!bookingRequestDone && (
               <div className="space-y-2">
                 <label className="text-[10px] text-fg-muted block">{t("spaces.bookingPreferredTimes")}</label>
                 {bookingReqTimes.map((time, i) => (
@@ -15263,8 +15565,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   ><Plus size={12}  aria-hidden="true" /> {t("spaces.bookingAddTime")}</Button>
                 )}
               </div>
+              )}
 
               {/* Message */}
+              {!bookingRequestDone && (
               <TextField
                 form="multiline"
                 value={bookingReqMessage}
@@ -15274,12 +15578,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 rows={3}
                 size="sm"
               />
+              )}
 
               {/* Submit */}
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setShowBookingRequest(false)} className="flex-1 text-fg-muted">{t("common.cancel")}</Button>
-                <Button onClick={submitBookingRequest} className="flex-1 font-bold">{t("spaces.bookingRequestSubmit")}</Button>
-              </div>
+              {bookingRequestDone ? (
+                <>
+                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                    <p role="status">{t("spaces.bookingRequestSent")}</p>
+                  </NoticeBox>
+                  <Button block onClick={() => setShowBookingRequest(false)}>{t('common.close')}</Button>
+                </>
+              ) : (
+                <div className="flex gap-2">
+                  <Button variant="secondary" onClick={() => setShowBookingRequest(false)} className="flex-1 text-fg-muted">{t("common.cancel")}</Button>
+                  <Button onClick={submitBookingRequest} className="flex-1 font-bold">{t("spaces.bookingRequestSubmit")}</Button>
+                </div>
+              )}
           </AdaptiveSheet>
         )}
 
@@ -15564,7 +15878,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const targetRoles = getTargetRoles(selectedSpace);
           const isMessage = reportSheet.type === "message";
           return (
-            <AdaptiveSheet open onClose={() => setReportSheet(null)} size="md" className="space-y-4">
+            <AdaptiveSheet open onClose={() => { setReportSheet(null); setReportSent(false); }} size="md" className="space-y-4">
                 <div className="flex items-center justify-between">
                   <DialogTitle className="text-lg font-bold text-fg flex items-center gap-2">
                     <Flag size={18} className="text-warning"  aria-hidden="true" />
@@ -15577,6 +15891,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </DialogClose>
                 </div>
 
+                {reportSent ? (
+                  /* Die Meldung ist raus. Der Melder sieht sonst nichts davon —
+                     also steht die Bestätigung hier und bleibt, bis er zumacht. */
+                  <>
+                    <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                      <p role="status">{t('spaces.reportSentToast')}</p>
+                    </NoticeBox>
+                    <Button block onClick={() => { setReportSheet(null); setReportSent(false); }}>
+                      {t('common.close')}
+                    </Button>
+                  </>
+                ) : (
+                <>
                 {isMessage && reportSheet.preview && (
                   <div className="bg-surface border border-line rounded-xl px-3 py-2">
                     <div className="text-[10px] text-fg-muted uppercase tracking-wider mb-0.5">{t('spaces.reportPreviewLabel')}</div>
@@ -15640,6 +15967,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <Button variant="secondary" onClick={() => setReportSheet(null)} className="flex-1">{t('common.cancel')}</Button>
                   <Button variant="warn" onClick={submitReport} className="flex-1">{t('spaces.reportSend')}</Button>
                 </div>
+                </>
+                )}
             </AdaptiveSheet>
           );
         })()}
@@ -15744,9 +16073,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               />
 
               <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); }} className="flex-1 text-fg-muted">{t('common.cancel')}</Button>
-                <Button variant="danger" onClick={handleSubmitSoftBlock} className="flex-1 font-bold">{t('spaces.softBlockConfirm')}</Button>
+                <Button variant="secondary" onClick={() => { setSoftBlockSheet(null); setSoftBlockSuggestion(null); setSoftBlockError(null); }} className="flex-1 text-fg-muted">{t('common.cancel')}</Button>
+                <Button
+                  variant="danger"
+                  onClick={handleSubmitSoftBlock}
+                  className="flex-1 font-bold"
+                  aria-describedby={softBlockError ? "softblock-absage" : undefined}
+                >{t('spaces.softBlockConfirm')}</Button>
               </div>
+              {softBlockError && <InlineError id="softblock-absage">{softBlockError}</InlineError>}
           </AdaptiveSheet>
         )}
 
@@ -15808,9 +16143,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               />
 
               <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setPermanentBanSheet(null)} className="flex-1 text-fg-muted">{t('common.cancel')}</Button>
-                <Button onClick={handleSubmitPermanentBan} className="flex-1 bg-danger hover:bg-danger focus-visible:ring-danger font-bold">{t('spaces.permanentBanConfirm')}</Button>
+                <Button variant="secondary" onClick={() => { setPermanentBanSheet(null); setPermanentBanError(null); }} className="flex-1 text-fg-muted">{t('common.cancel')}</Button>
+                <Button
+                  onClick={handleSubmitPermanentBan}
+                  className="flex-1 bg-danger hover:bg-danger focus-visible:ring-danger font-bold"
+                  aria-describedby={permanentBanError ? "permanentban-absage" : undefined}
+                >{t('spaces.permanentBanConfirm')}</Button>
               </div>
+              {permanentBanError && <InlineError id="permanentban-absage">{permanentBanError}</InlineError>}
           </AdaptiveSheet>
         )}
 
@@ -15993,6 +16333,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 className="font-bold"
                 onClick={async () => {
                   if (!identity || !selectedSpace) return;
+                  setUrlError(null);
                   setUrlSubmitting(true);
                   try {
                     const impressumAddress = [
@@ -16012,26 +16353,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
                     });
                     if (result.ok) {
+                      // Kein Erfolgs-Toast: die Karte trägt danach „Antrag in
+                      // Prüfung (Issue #…)" — derselbe Satz, aber er bleibt
+                      // stehen, statt nach sechs Sekunden zu verschwinden.
                       const fresh = await fetchSpaceUrlRequest(selectedSpace.id);
                       setUrlRequest(fresh);
                       setUrlSheetOpen(false);
-                      onShowToast?.(t('spaces.publicUrlSentToast', { number: result.issue_number ?? '–' }));
-                    } else if (result.reason === 'taken') {
-                      setUrlSlugStatus('taken');
-                      onShowToast?.(t('spaces.publicUrlSlugTaken'), 'warning');
-                    } else if (result.reason === 'reserved') {
-                      setUrlSlugStatus('reserved');
-                      onShowToast?.(t('spaces.publicUrlSlugReserved'), 'warning');
-                    } else if (result.reason === 'invalid_format') {
-                      setUrlSlugStatus('invalid_format');
-                      onShowToast?.(t('spaces.publicUrlSlugInvalid'), 'warning');
-                    } else if (result.reason === 'blocked') {
-                      setUrlSlugStatus('blocked');
-                      onShowToast?.(t('spaces.publicUrlSlugBlocked'), 'warning');
+                    } else if (result.reason === 'taken' || result.reason === 'reserved'
+                            || result.reason === 'invalid_format' || result.reason === 'blocked') {
+                      // Liegt am Wunsch-Namen — die Absage gehört damit AN DAS FELD
+                      // (0.1.56), und dort steht sie über `urlSlugStatus` bereits.
+                      // Der Toast daneben sagte dasselbe ein zweites Mal und war
+                      // weg, bevor der Gründer den neuen Namen getippt hatte.
+                      setUrlSlugStatus(result.reason);
                     } else if (result.error === 'rate_limited') {
-                      onShowToast?.(t('spaces.publicUrlRateLimited'), 'warning');
+                      setUrlError(t('spaces.publicUrlRateLimited'));
                     } else {
-                      onShowToast?.(t('spaces.publicUrlSubmitFailed'), 'warning');
+                      // Nicht seine Angaben — also auch keine Aufforderung, sie zu
+                      // ändern. Der Kenn-Code steht dabei, damit ein Bildschirmfoto
+                      // uns weiterhilft (**P14**).
+                      setUrlError(t('spaces.publicUrlSubmitFailedServer', { code: result.error }));
                     }
                   } finally {
                     setUrlSubmitting(false);
@@ -16041,6 +16382,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Send size={14}  aria-hidden="true" />
                 {urlSubmitting ? t('spaces.publicUrlSubmitting') : t('spaces.publicUrlSubmit')}
               </Button>
+              {urlError && <InlineError id="url-antrag-absage">{urlError}</InlineError>}
           </AdaptiveSheet>
         )}
 
@@ -16219,12 +16561,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </div>
               )}
 
-              {addNodeError && (
-                <div role="alert" className="bg-danger-soft border border-danger/30 rounded-xl p-3 text-xs text-danger">
-                  {addNodeError}
-                </div>
-              )}
-
               <div className="flex gap-2 pt-2 border-t border-line">
                 <Button
                   variant="secondary"
@@ -16257,7 +16593,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       setAddNodeLabel("");
                       setAddNodeScopeMode("all");
                       setAddNodeRoomIds(new Set());
-                      onShowToast?.(t('spaces.nodesAddedToast'));
+                      // Kein Erfolgs-Toast: der Knoten steht ab jetzt in der Liste.
                     } else {
                       const messages: Record<string, string> = {
                         token_not_found: t('spaces.nodesErrorTokenNotFound'),
@@ -16273,6 +16609,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {addNodeSubmitting ? t('spaces.nodesAdding') : t('spaces.nodesAddConfirm')}
                 </Button>
               </div>
+              {addNodeError && <InlineError id="knoten-absage">{addNodeError}</InlineError>}
           </AdaptiveSheet>
         )}
 
@@ -16281,7 +16618,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const node = spaceNodes.find(n => n.id === revokeNodeId);
           const labelText = node?.label || t('spaces.nodesUnnamed');
           return (
-            <AdaptiveSheet open onClose={() => setRevokeNodeId(null)} dismissable={!revokeNodeBusy} size="md" className="space-y-4">
+            <AdaptiveSheet open onClose={() => { setRevokeNodeId(null); setRevokeNodeError(null); }} dismissable={!revokeNodeBusy} size="md" className="space-y-4">
                 <DialogTitle className="text-lg font-bold text-fg">{t('spaces.nodesRevokeTitle')}</DialogTitle>
                 <p className="text-sm text-fg-muted">{t('spaces.nodesRevokeBody', { label: labelText })}</p>
                 <p className="text-xs text-fg-muted leading-relaxed">{t('spaces.nodesRevokeBodyDetails')}</p>
@@ -16303,17 +16640,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       const ok = await revokeSpaceNode(revokeNodeId, identity.deviceId, getSigningKey(identity));
                       setRevokeNodeBusy(false);
                       if (ok) {
+                        // Kein Erfolgs-Toast: der Knoten ist aus der Liste weg.
+                        setRevokeNodeError(null);
                         setRevokeNodeId(null);
-                        onShowToast?.(t('spaces.nodesRevokedToast', { label: labelText }));
                       } else {
-                        onShowToast?.(t('spaces.nodesErrorNetwork'), 'warning');
+                        setRevokeNodeError(t('spaces.nodesErrorNetwork'));
                       }
                     }}
                     className="flex-1"
+                    aria-describedby={revokeNodeError ? "knoten-weg-absage" : undefined}
                   >
                     {revokeNodeBusy ? t('spaces.nodesRevoking') : t('spaces.nodesRevokeConfirm')}
                   </Button>
                 </div>
+                {revokeNodeError && <InlineError id="knoten-weg-absage">{revokeNodeError}</InlineError>}
             </AdaptiveSheet>
           );
         })()}

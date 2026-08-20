@@ -693,6 +693,26 @@ export async function buildJoinSealed(data: {
   }
 }
 
+/**
+ * Warum eine Beitrittsanfrage nicht durchkam. Jeder Grund hat einen eigenen
+ * Satz in der Oberfläche — welcher davon der Mensch selbst auflösen kann und
+ * welcher bei uns liegt, steht dort (**P14**, `0 App Modul.md` 0.1.56).
+ */
+export type JoinRequestResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason:
+        | 'space_closed'    // das Haus ist geschlossen
+        | 'needs_guardian'  // erst muss der Verwalter zustimmen
+        | 'no_guardian'     // es gibt keinen Verwalter, der zustimmen könnte
+        | 'declined'        // das Haus nimmt die Anfrage nicht an
+        | 'identity'        // das Gerät konnte sich nicht ausweisen
+        | 'offline'         // die Anfrage ist gar nicht erst rausgegangen
+        | 'server';         // liegt an uns
+      code?: string;
+    };
+
 export async function sendJoinRequest(data: {
   user_id: string;
   user_name: string;
@@ -708,11 +728,11 @@ export async function sendJoinRequest(data: {
 }, auth: {
   signingKey: SigningKey;
   publicKeyJwk: JsonWebKey;
-}): Promise<boolean> {
+}): Promise<JoinRequestResult> {
   try {
     // 1097: In ein geschlossenes Haus tritt niemand mehr ein. Greift auch, wenn
     // jemand einen alten Einladungs-Code oder QR einlöst, der noch herumliegt.
-    if (isSpaceDead(data.space_id)) return false;
+    if (isSpaceDead(data.space_id)) return { ok: false, reason: 'space_closed' };
     // Namenlos als Basis — der Name reist nie im Server-Klartext. Bei
     // Anforderung 'none' bleibt es dabei (der Gründer wollte keinen Namen).
     const sealed = await buildJoinSealed(data);
@@ -738,9 +758,25 @@ export async function sendJoinRequest(data: {
       headers: joinToken ? { ...JSON_HEADERS, 'x-session-token': joinToken } : JSON_HEADERS,
       body,
     });
-    return res.ok;
+    if (res.ok) return { ok: true };
+    // Der Server SAGT, warum er ablehnt — bis hierher fiel das weg, und der
+    // Anfragende bekam „konnte nicht gesendet werden. Bitte versuche es erneut",
+    // also einen Rat, der bei jedem dieser Gründe ins Leere läuft. Ein „geht
+    // nicht" ohne Grund ist keine Antwort (**P14**), darum reicht der Aufruf den
+    // Grund nach oben durch.
+    const fehler = await res.json().catch(() => ({})) as { error?: string };
+    if (fehler.error === 'join_needs_guardian') return { ok: false, reason: 'needs_guardian' };
+    if (fehler.error === 'join_no_guardian') return { ok: false, reason: 'no_guardian' };
+    // Die Stufen-Absage (`fsk_zu_niedrig`) nennt der Server bewusst nicht beim
+    // Namen — weder dem Betroffenen („du bist zu jung") noch dem Gründer (R4).
+    // Das gilt hier weiter: sie fällt mit Bann und Sperre in EINE Absage, die
+    // sagt, dass das Haus nicht aufmacht, und nichts über die Person verrät.
+    if (res.status === 403) return { ok: false, reason: 'declined' };
+    if (res.status === 401) return { ok: false, reason: 'identity' };
+    return { ok: false, reason: 'server', code: String(res.status) };
   } catch {
-    return false;
+    // Kein Netz (oder abgebrochen) — das ist kein Nein des Hauses.
+    return { ok: false, reason: 'offline' };
   }
 }
 
