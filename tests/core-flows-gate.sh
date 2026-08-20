@@ -1597,6 +1597,26 @@ SMOKE_TESTS=(
   # Empfangs-Härtung, Union/LWW/Idempotenz, Tages-Serie mit Karenz, Bilanz je Kind
   # und das Präge-Gate (nur verknüpftes Kind, idempotent über die Aufgaben-id).
   tests/family-rewards.smoke.mjs
+  # UPLOAD-DROSSEL (524z) — der Nutzer stellt ein, wie viel Leitung die Wolke
+  # nehmen darf. Zwei Klassen von Fehlern haengen hier: (1) die Drossel bremst
+  # NICHT (Refill fuellt zu schnell, gespeicherter Ueberhang wird nach dem
+  # Runter-Regeln weiter ausgegeben) — dann belegt der Upload wieder die ganze
+  # Leitung, ohne dass die Einstellung sichtbar ignoriert wird; (2) die Drossel
+  # bremst FUER IMMER: faellt der Unbegrenzt-Kurzschluss oder die
+  # Kapazitaets-Haeppchen-Schleife, laeuft `take()` nicht mehr zu Ende und der
+  # Transfer haengt still. Diese zweite Klasse zeigt sich im Gate als HAENGER,
+  # nicht als rote Zeile — die Haenger-Bremse (SMOKE_TIMEOUT) faengt sie ab.
+  # Uhr und Schlaf sind am Modul injizierbar; der Test haengt eine virtuelle Uhr
+  # ein und misst exakte Wartezeiten statt echt zu warten. Seit 1257r faehrt er
+  # das ECHTE Modul; vorher bildete er den Token-Bucket im Testfile nach.
+  # Gegenproben vor dem Eintragen: Refill fuellt immer voll -> rot; `setRate`
+  # kappt den Ueberhang nicht -> rot; Unbegrenzt-Kurzschluss raus -> Haenger;
+  # Kapazitaets-Haeppchen raus -> Haenger. Die ersten beiden liefen zunaechst
+  # gruen durch — dafuer fehlten die Faelle 5b/5c, die jetzt drin sind.
+  # Nicht abgedeckt (bewusst): die Groesse der EINZELNEN Wartezeit. `waitMs` auf
+  # 1 ms zu setzen bleibt gruen, weil die Gesamt-Pacing-Zeit dieselbe ist — nur
+  # in vielen kleinen Schlafen statt einem. Das kostet CPU, verletzt aber keine
+  # Zusage; wer es festnageln will, muesste die Zahl der Schlafe zaehlen.
   tests/transfer-throttle.smoke.mjs
   tests/task-sender-binding.smoke.mjs
   tests/task-item-ownership.smoke.mjs
