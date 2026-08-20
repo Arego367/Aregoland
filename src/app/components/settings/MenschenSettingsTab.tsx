@@ -1,9 +1,9 @@
 import { useState, useMemo, useEffect } from "react";
-import { showAppToast } from "@/app/lib/app-toast";
 import { Eye, EyeOff, Clock, Baby, Shield, Check, Ban, Users, MapPin, Phone, Link as LinkIcon, UserPlus, UserX, X, DoorOpen, MessageSquareOff, MessageSquare, Plus, Trash2, List, ArrowDownAZ, Lock, Pencil } from "lucide-react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadFskLevel, canSelfUnlockReachability, isEudiVerifiedAge, SELF_UNLOCK_TESTPHASE_ENABLED, areChildCallsBlocked } from "@/app/lib/child-lock";
 import ChildSafeDefaultsSection from "./ChildSafeDefaultsSection";
+import InlineError from "../InlineError";
 import { loadBlocked, unblockContact, loadContacts } from "@/app/auth/contacts";
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 import { loadUnknownPolicy, setUnknownPolicy, type UnknownPolicy } from "@/app/lib/menschen-unknown";
@@ -173,13 +173,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     if (!text) return;
     addRejectTemplate(text);
     setRejectTemplates(loadRejectTemplates());
+    // Kein Erfolgs-Toast: die neue Vorlage steht in der Liste darunter.
     setNewTemplate("");
-    showToast(t('settings.rejectTemplateAdded'));
   };
   const handleRemoveTemplate = (id: string) => {
     removeRejectTemplate(id);
+    // Kein Erfolgs-Toast: die Vorlage ist aus der Liste weg.
     setRejectTemplates(loadRejectTemplates());
-    showToast(t('settings.rejectTemplateRemoved'));
   };
 
   // 471: Menschen-Reiter + Sortierung sind aus dem Drei-Punkte-Menü der
@@ -239,14 +239,14 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
 
   const updateUnknownPolicy = (policy: UnknownPolicy) => {
     setUnknownPolicy(policy);
+    // Kein Erfolgs-Toast: die gewählte Regel steht sichtbar in der Auswahl.
     setUnknownPolicyState(policy);
-    showToast(t('settings.unknownPolicySaved'));
   };
 
   const handleUnblock = (id: string) => {
     unblockContact(id);
+    // Kein Erfolgs-Toast: der Eintrag verschwindet aus der Sperr-Liste.
     setBlockedList(loadBlocked());
-    showToast(t('settings.userUnblocked'));
   };
 
   // 343c: Beim Öffnen den server-seitigen Stand holen (Quelle der Wahrheit),
@@ -260,8 +260,13 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     return () => { cancelled = true; };
   }, [isChildAccount, identity]);
 
-  const showToast = (msg: string, isError = false) =>
-    showAppToast({ text: msg, type: isError ? 'danger' : 'success', durationMs: 2000 });
+  // Absagen dieser Seite. Jede steht an ihrer Stelle und bleibt dort, bis der
+  // nächste Versuch läuft (`0 App Modul.md` 0.1.56) — der frühere `showToast`-
+  // Helfer machte aus jeder Rückmeldung eine Einblendung, auch aus dem reinen
+  // „gespeichert", das der umgelegte Schalter ohnehin zeigt.
+  const [feldError, setFeldError] = useState<string | null>(null);
+  const [policyError, setPolicyError] = useState<string | null>(null);
+  const [kindResetError, setKindResetError] = useState<string | null>(null);
 
   // 470: „Öffentlich auffindbar" und „Anfragen erlauben" sind gekoppelt (Variante
   // B). In der Suche auffindbar sein ergibt nur Sinn, wenn man auch angefragt
@@ -299,16 +304,19 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     if (discoverabilityLocked) return;
     const onCount = Object.values(discoverableFields).filter(Boolean).length;
     if (discoverableFields[key] && onCount <= 1) {
-      showToast(t('settings.discoverableMinOneField'), true);
+      setFeldError(t('settings.discoverableMinOneField'));
       return;
     }
+    setFeldError(null);
     const next = { ...discoverableFields, [key]: !discoverableFields[key] };
     setDiscoverableFields(next);
     saveDiscoverableFields(next);
     if (discoverable && !discoverabilityLocked) {
       // directoryRegister liest das Feld-Set frisch aus dem Storage.
       const ok = await directoryRegister(identity?.deviceId ?? "", identity?.displayName ?? "");
-      showToast(ok ? t('settings.discoverableFieldsSaved') : t('common.error'), !ok);
+      // Kein Erfolgs-Toast: der Schalter steht sichtbar um. Nur wenn es NICHT
+      // geklappt hat, bleibt der Grund unter der Schalter-Liste stehen.
+      setFeldError(ok ? null : t('common.error'));
     }
   };
 
@@ -327,9 +335,10 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
     setContactRequestPolicyState(policy);
     const ok = await setContactRequestPolicy(policy, identity);
     if (ok) {
-      showToast(t('settings.contactRequestPolicySaved'));
+      // Kein Erfolgs-Toast: der Schalter zeigt den neuen Stand.
+      setPolicyError(null);
     } else {
-      showToast(t('settings.contactRequestPolicySyncFailed'), true);
+      setPolicyError(t('settings.contactRequestPolicySyncFailed'));
       // Auf den echten Server-Stand zurückspiegeln.
       fetchContactRequestPolicy(identity).then((p) => { if (p) setContactRequestPolicyState(p); });
     }
@@ -492,9 +501,10 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               t={t}
               isOpen={openSection === "childSafeReset"}
               onToggle={() => toggleSection("childSafeReset")}
-              onResult={(msg, isError) => showToast(msg, isError)}
+              onResult={(msg, isError) => setKindResetError(isError ? msg : null)}
             />
           )}
+          {kindResetError && <InlineError>{kindResetError}</InlineError>}
 
           {/* 894 (0.36) — Vorrang der Chat-Medien in der Übertragungs-Schleuse.
               Steht hier, weil Menschen seine Einstellungen hier hat; Tempo für
@@ -550,6 +560,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   />
                 </div>
               )}
+              {/* Kam der Schalter nicht bis zum Server, steht der Grund hier —
+                  unter dem Schalter, der zurückgesprungen ist (0.1.56). */}
+              {policyError && <InlineError>{policyError}</InlineError>}
 
               {/* Schalter 2: In der Suche auffindbar (Verzeichnis). Nur einschaltbar,
                   wenn Anfragen erlaubt sind (Kopplung) und das Konto nicht gesperrt
@@ -608,6 +621,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                     </div>
                   ))}
                 </div>
+                {feldError && <InlineError>{feldError}</InlineError>}
                 <p className="text-[9px] text-fg-muted">{t('settings.discoverableOnlyIfSet')}</p>
               </div>
               )}

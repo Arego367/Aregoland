@@ -339,7 +339,6 @@ interface SpacesScreenProps {
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
-  onShowToast?: (text: string, type?: 'info' | 'warning') => void;
   deepLink?: {
     spaceId: string;
     tab?: string;
@@ -717,7 +716,7 @@ function roleBadgeTone(roleId: string, customRoles?: CustomRole[]): BadgeTone {
   return cr ? toPaletteTone(cr.color) : "neutral";
 }
 
-export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onShowToast, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
+export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
   // 223b: FSK live halten — saveFsk feuert `aregoland-fsk-updated`. Sonst bleiben
@@ -2245,10 +2244,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       onModeratorsChange: setSpaceCallModeratorIds,
       onReconnectingChange: setSpaceCallReconnecting,
       onKicked: () => {
-        if (onShowToast) onShowToast(t("spaceCall.kicked"), "warning");
+        // Ereignis von woanders (ein Moderator hat gehandelt) — bleibt Toast
+        // und läuft jetzt direkt über den Baustein statt über die Prop, die
+        // „warning" heimlich in die Gefahr-Rolle übersetzte (0.1.20).
+        showAppToast({ text: t("spaceCall.kicked"), type: "warning" });
       },
       onMutedByModerator: (track) => {
-        if (onShowToast) onShowToast(t("spaceCall.mutedByModerator"), "info");
+        showAppToast({ text: t("spaceCall.mutedByModerator"), type: "info" });
       },
       onScreenShareChange: (sharing, deviceId) => {
         // Eigener Screen-Share treibt das Local-Stream-Bild im Overlay,
@@ -3257,7 +3259,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     tick();
     const handle = setInterval(tick, 5 * 60 * 1000);
     return () => clearInterval(handle);
-  }, [identity, onShowToast, t]);
+  }, [identity, t]);
 
   // 863: Bestands-Migration (nur Gründer). Für jedes ELEVIERTE Mitglied (nicht
   // guest, nicht der Gründer) OHNE gültigen Rollen-Grant einen touch-frei
@@ -4048,7 +4050,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (memberId !== identity?.deviceId) {
       sendSpaceSync(memberId, buildSyncPayload(updated, memberId)).catch(() => {});
     }
-  }, [selectedSpace, t, onShowToast, identity]);
+  }, [selectedSpace, t, identity]);
 
   const handleOrgDragStart = useCallback((event: DragMoveInfo) => {
     const id = event.active.id;

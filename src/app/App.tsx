@@ -3318,7 +3318,6 @@ export default function App() {
             sendP2PEdit={sendP2PEdit}
             sendP2PDelete={sendP2PDelete}
             sendP2PChatClear={sendP2PChatClear}
-            showToast={(text, type) => showAppToast({ text, type: type === 'warning' ? 'danger' : type })}
             onLastMessage={(text) => { updateChatLastMessage(activeChatData.id, text); setChatListVersion((v) => v + 1); }}
             registerMessageHandler={registerMessageHandlerCb}
             unregisterMessageHandler={unregisterMessageHandlerCb}
@@ -3628,7 +3627,6 @@ export default function App() {
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
             onOpenHelp={openHelp}
-            onShowToast={(text, type) => showAppToast({ text, type: type === 'warning' ? 'danger' : (type ?? 'info') })}
             deepLink={spaceDeepLink}
             onDeepLinkConsumed={() => setSpaceDeepLink(null)}
             initialInvite={pendingSpaceInvite}

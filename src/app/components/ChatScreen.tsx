@@ -26,6 +26,7 @@ import { logDiag } from "@/app/lib/diagnostics";
 import { mirrorChatMessage } from "@/app/lib/chat-mirror-sync";
 import NoticeBox from "@/app/components/NoticeBox";
 import InlineError from "@/app/components/InlineError";
+import { showAppToast } from "@/app/lib/app-toast";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import {
   canAskForHistory,
@@ -106,7 +107,6 @@ interface ChatScreenProps {
   /** „Für beide löschen": sendet ein chat_clear-Signal oder queued bei Offline */
   sendP2PChatClear: () => Promise<'delivered' | 'pending' | false>;
   /** Toast-Anzeige (wird in App.tsx zentral gerendert) */
-  showToast?: (text: string, type: 'info' | 'warning') => void;
   /** App.tsx ruft handler(msg) auf wenn eine P2P-Nachricht für diesen Room ankommt */
   registerMessageHandler: (handler: (msg: StoredMessage) => void) => void;
   unregisterMessageHandler: () => void;
@@ -610,7 +610,7 @@ const isPairRoom = (roomId: string) => roomId.includes(':');
 export default function ChatScreen({
   chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall,
   chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
-  sendP2PEdit, sendP2PDelete, sendP2PChatClear, showToast,
+  sendP2PEdit, sendP2PDelete, sendP2PChatClear,
   registerMessageHandler, unregisterMessageHandler,
   registerStatusHandler, unregisterStatusHandler,
   registerEditHandler, unregisterEditHandler,
@@ -1719,7 +1719,7 @@ export default function ChatScreen({
         endOutgoingDialing(true);
       }
     }, 20_000);
-  }, [chatLockReason, isGroup, chatId, startCall, showToast, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, t]);
+  }, [chatLockReason, isGroup, chatId, startCall, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, t]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -1897,12 +1897,14 @@ export default function ChatScreen({
       setMessages([]);
       // Ereignis von der Gegenseite, kein Ergebnis einer eigenen Handlung —
       // das darf ein Toast bleiben (0.1.20). Ein Ziel braucht er nicht: der
-      // betroffene Verlauf steht bereits offen vor dem Nutzer.
-      showToast?.('Der Chatverlauf wurde von der anderen Seite gelöscht.', 'info');
+      // betroffene Verlauf steht bereits offen vor dem Nutzer. Gerufen wird der
+      // Baustein direkt; die frühere Prop-Durchreichung übersetzte „warning" in
+      // die Gefahr-Rolle und war damit ein zweiter Weg mit anderer Bedeutung.
+      showAppToast({ text: t('chat.clearedByPeer'), type: 'info' });
     };
     registerClearHandler(handler);
     return () => unregisterClearHandler();
-  }, [roomId, registerClearHandler, unregisterClearHandler, showToast]);
+  }, [roomId, registerClearHandler, unregisterClearHandler, t]);
 
   // Verlauf bei jeder Änderung persistieren — 1:1 UND Gruppe, darum
   // `isPersistableRoom` und nicht `isPairRoom`: dieser Effekt ist der EINZIGE
@@ -2771,8 +2773,8 @@ export default function ChatScreen({
                         // das ist die Quittung einer Zwischenablage-Aktion, keine
                         // Absage (0.1.20/0.1.56).
                         navigator.clipboard?.writeText(msg.text)
-                          .then(() => showToast?.(t('chat.toast.copied'), 'info'))
-                          .catch(() => showToast?.(t('chat.toast.copyFailed'), 'warning'));
+                          .then(() => showAppToast({ text: t('chat.toast.copied'), type: 'info' }))
+                          .catch(() => showAppToast({ text: t('chat.toast.copyFailed'), type: 'danger' }));
                       },
                     }]
                   : []),
