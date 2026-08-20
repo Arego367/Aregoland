@@ -58,6 +58,20 @@
 //      für ein ankerloses Gerät eine Anker-QUELLE — sie fragt jetzt mit. [Kern]
 //  20. Gegenprobe: ein Kind OHNE Bann bekommt seinen Anker weiter geprägt.
 //
+// 1249 — DIE ANDERE SEITE DESSELBEN SPIEGELS: Alles oben schützt davor, dass ein
+// GEBANNTER seinem Bann entkommt. Wechselt dagegen der BLOCKIERENDE selbst den
+// Anker, verlor er Schutz: `blocker_eudi_hash` ist eine Momentaufnahme vom
+// Setzen und wird nie umgeschrieben, seine NEUEN Geräte standen also außerhalb
+// seines eigenen Blocks. Behoben nicht durch Umschreiben (das hätte die Geräte
+// am alten Anker verloren), sondern durch eine zweite, LIVE gestellte Frage —
+// „hängt das setzende Gerät gerade im Konto des Empfängers?". Damit gelten alter
+// UND neuer Anker, ohne neue Spalte und ohne neue Spur:
+//  21. Blocker wechselt den Anker → sein Block greift an BEIDEN Ankern. [Kern]
+//  22. Gegenprobe: die geweitete Frage sperrt niemanden zusätzlich — ein
+//      Unbeteiligter kommt bei denselben Geräten weiter durch.
+//  23. Durchsetzen und Aufheben reichen gleich weit: das Gerät am NEUEN Anker
+//      kann den Block, den es durchsetzt, auch wieder lösen.            [Kern]
+//
 // Lauf: node signaling-server/eudi-anchor-ban-lock.smoke.mjs
 
 import { spawn } from 'child_process';
@@ -670,6 +684,98 @@ async function run() {
     const gepraegt = await anchorTuer(verwalter, kind.id, anchor());
     assertEq(gepraegt.status, 200, 'Prägung läuft');
     assertEq(gepraegt.json?.minted, true, 'Anker wirklich gesetzt');
+  });
+
+  // ════ 1249 — der Blockierende wechselt den Anker ═══════════════════════════
+  // Spiegelbildlich zu allem oben: nicht der Gebannte entkommt, sondern der
+  // GESCHÜTZTE verliert. `blocker_eudi_hash` steht seit dem Setzen fest; nach
+  // einem eigenen Anker-Wechsel zeigte er dauerhaft auf den ALTEN Anker, und die
+  // Geräte am NEUEN nahmen die Anfrage der gesperrten Person wieder an.
+  //
+  // Der Test hält beide Seiten gleichzeitig fest — daran hängt der ganze Fix.
+  // Nur „neuer Anker 403" ginge auch mit stumpfem Überschreiben durch, und das
+  // hätte die Geschwister am alten Anker aus dem Schutz geworfen.
+  await check('21. Blocker wechselt den Anker → Block greift an BEIDEN Ankern [Kern]', async () => {
+    const opfer = await makeIdentity();       // setzt den Block, wechselt danach
+    const opferAlt = await makeIdentity();    // Geschwister-Gerät am ALTEN Anker
+    const opferNeu = await makeIdentity();    // Gerät am NEUEN Anker
+    const gesperrt = await makeIdentity();    // gegen den der Block läuft
+    const ankerV = anchor();
+    const ankerW = anchor();
+    const ankerG = anchor();
+    assertEq((await registerAnchor(opfer, ankerV)).status, 200, 'opfer holt Anker V');
+    assertEq((await linkAnchor(opferAlt, ankerV, 'alt')).status, 200, 'Geschwister koppelt an V');
+    assertEq((await registerAnchor(gesperrt, ankerG)).status, 200, 'gesperrt holt Anker');
+    sockets.push(await online(TEST_PORT, gesperrt, { fsk: 18 }));
+    assertEq((await setContactBan(opfer, gesperrt.id)).status, 200, 'Block gesetzt');
+    assertEq((await sendContactRequest(gesperrt, opfer.id)).status, 403, 'vorher: → opfer');
+    assertEq((await sendContactRequest(gesperrt, opferAlt.id)).status, 403, 'vorher: → Geschwister');
+
+    // Der Anker-Wechsel des Blockierenden: entlinken, neu verankern, neues Gerät.
+    assertEq((await unlinkSelf(opfer, ankerV)).status, 200, 'opfer entlinkt sich');
+    assertEq((await registerAnchor(opfer, ankerW)).status, 200, 'opfer holt Anker W');
+    assertEq((await linkAnchor(opferNeu, ankerW, 'neu')).status, 200, 'neues Gerät koppelt an W');
+
+    assertEq((await sendContactRequest(gesperrt, opfer.id)).status, 403, 'nachher: → opfer selbst');
+    // Das ist der eigentliche Befund gewesen: hier stand 202.
+    assertEq((await sendContactRequest(gesperrt, opferNeu.id)).status, 403, 'nachher: → NEUER Anker');
+    // Und das ist die Hälfte, die ein Überschreiben gekostet hätte.
+    assertEq((await sendContactRequest(gesperrt, opferAlt.id)).status, 403, 'nachher: → ALTER Anker');
+  });
+
+  await check('22. Gegenprobe: die geweitete Frage sperrt niemanden zusätzlich', async () => {
+    const opfer = await makeIdentity();
+    const opferNeu = await makeIdentity();
+    const gesperrt = await makeIdentity();
+    const fremder = await makeIdentity();     // hat nie jemanden geblockt
+    const ankerV = anchor();
+    const ankerW = anchor();
+    assertEq((await registerAnchor(opfer, ankerV)).status, 200, 'opfer holt Anker V');
+    assertEq((await registerAnchor(gesperrt, anchor())).status, 200, 'gesperrt holt Anker');
+    assertEq((await registerAnchor(fremder, anchor())).status, 200, 'fremder holt Anker');
+    sockets.push(await online(TEST_PORT, gesperrt, { fsk: 18 }));
+    sockets.push(await online(TEST_PORT, fremder, { fsk: 18 }));
+    assertEq((await setContactBan(opfer, gesperrt.id)).status, 200, 'Block gesetzt');
+    assertEq((await unlinkSelf(opfer, ankerV)).status, 200, 'opfer entlinkt sich');
+    assertEq((await registerAnchor(opfer, ankerW)).status, 200, 'opfer holt Anker W');
+    assertEq((await linkAnchor(opferNeu, ankerW, 'neu')).status, 200, 'neues Gerät koppelt an W');
+    // Derselbe Empfänger, der den Gesperrten abweist, nimmt den Unbeteiligten an.
+    assertEq((await sendContactRequest(gesperrt, opferNeu.id)).status, 403, 'gesperrt → neues Gerät');
+    assertEq((await sendContactRequest(fremder, opferNeu.id)).status, 202, 'fremder → neues Gerät');
+    assertEq((await sendContactRequest(fremder, opfer.id)).status, 202, 'fremder → opfer selbst');
+    // Und nach dem Widerruf ist auch der Gesperrte wieder frei — der Block hängt
+    // an `status = 'active'`, die Live-Frage ändert daran nichts.
+    assertEq((await revokeContactBan(opfer, gesperrt.id)).status, 200, 'Block widerrufen');
+    assertEq((await sendContactRequest(gesperrt, opferNeu.id)).status, 202, 'nach Widerruf → durch');
+  });
+
+  // Durchsetzen und Aufheben müssen gleich weit reichen. Sonst entsteht genau
+  // die Falle, die der Fix vermeiden soll: das Gerät am neuen Anker setzt den
+  // Block durch, kann ihn aber nicht lösen — und merkt es nicht einmal, weil
+  // /contact-ban/revoke unabhängig von der Treffer-Zahl mit 200 antwortet.
+  // Darum wird hier NICHT die Antwort geprüft, sondern die Wirkung danach.
+  await check('23. Das Gerät am NEUEN Anker kann den Block auch lösen [Kern]', async () => {
+    const opfer = await makeIdentity();
+    const opferAlt = await makeIdentity();
+    const opferNeu = await makeIdentity();
+    const gesperrt = await makeIdentity();
+    const ankerV = anchor();
+    const ankerW = anchor();
+    assertEq((await registerAnchor(opfer, ankerV)).status, 200, 'opfer holt Anker V');
+    assertEq((await linkAnchor(opferAlt, ankerV, 'alt')).status, 200, 'Geschwister koppelt an V');
+    assertEq((await registerAnchor(gesperrt, anchor())).status, 200, 'gesperrt holt Anker');
+    sockets.push(await online(TEST_PORT, gesperrt, { fsk: 18 }));
+    assertEq((await setContactBan(opfer, gesperrt.id)).status, 200, 'Block gesetzt');
+    assertEq((await unlinkSelf(opfer, ankerV)).status, 200, 'opfer entlinkt sich');
+    assertEq((await registerAnchor(opfer, ankerW)).status, 200, 'opfer holt Anker W');
+    assertEq((await linkAnchor(opferNeu, ankerW, 'neu')).status, 200, 'neues Gerät koppelt an W');
+    assertEq((await sendContactRequest(gesperrt, opferNeu.id)).status, 403, 'neues Gerät setzt durch');
+    // Und jetzt löst genau dieses Gerät den Block — es hat ihn nie gesetzt,
+    // aber es gehört derselben Person (Aufheben gilt person-weit, 418b).
+    assertEq((await revokeContactBan(opferNeu, gesperrt.id)).status, 200, 'neues Gerät widerruft');
+    assertEq((await sendContactRequest(gesperrt, opferNeu.id)).status, 202, 'wirklich weg: → neues Gerät');
+    assertEq((await sendContactRequest(gesperrt, opfer.id)).status, 202, 'wirklich weg: → opfer selbst');
+    assertEq((await sendContactRequest(gesperrt, opferAlt.id)).status, 202, 'wirklich weg: → ALTER Anker');
   });
 }
 

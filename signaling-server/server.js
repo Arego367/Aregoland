@@ -5144,12 +5144,46 @@ function findActiveSpaceBan(spaceId, deviceId) {
   return null;
 }
 
+/**
+ * 1249: Wer für einen Aufruf als „der Blockierende" zählt — die aufrufende
+ * Geräte-ID selbst und jedes Gerät, das GERADE unter ihrem Anker hängt.
+ *
+ * Das ist die live gestellte Hälfte der Blockierenden-Frage. Die andere Hälfte
+ * ist `blocker_eudi_hash` in der Bann-Zeile: eine Momentaufnahme vom Setzen des
+ * Blocks, die nie umgeschrieben wird. Beide zusammen decken den alten UND den
+ * neuen Anker ab, wenn der Blockierende seinen Anker wechselt — ohne dafür eine
+ * Spalte, eine Tabelle oder eine Schreibstelle zu brauchen (Begründung
+ * ausführlich an `isContactBanned`).
+ *
+ * Ohne Anker bleibt es bei der einen ID; dann trägt allein die Momentaufnahme.
+ * Bewusst OHNE Filter auf abgespalten/Speicher-Gerät: genauso breit wie der
+ * Hash-Vergleich, dessen Gegenstück es ist.
+ *
+ * Beide Seiten des Blocks fragen damit dasselbe — Durchsetzen
+ * (`isContactBanned`) und Aufheben (`/contact-ban/revoke`). Das muss so
+ * bleiben: ein Gerät, das den Block seiner Person durchsetzt, ihn aber nicht
+ * lösen kann, wäre eine Falle — die App meldet „aufgehoben" (der Endpunkt
+ * antwortet unabhängig von der Treffer-Zahl mit 200), und gesperrt bliebe es
+ * trotzdem.
+ */
+function blockerDeviceIdsFor(deviceId, eudiHash) {
+  const ids = [String(deviceId)];
+  if (!db || !eudiHash) return ids;
+  try {
+    const rows = db.exec(`SELECT device_id FROM eudi_identity_link WHERE eudi_hash = ?`, [eudiHash]);
+    if (rows.length) for (const [id] of rows[0].values) if (id && !ids.includes(id)) ids.push(id);
+  } catch {}
+  return ids;
+}
+
 // ── Aufgabe 418b: Persönlicher Kontakt-Block auf EUDI-Hash ────────────────────
 // Prüft, ob der Empfänger `recipientId` den Absender `senderId` blockiert hat —
 // als echter Person-zu-Person-Block über beide EUDI-Hashes:
 //   * Blockierende Seite: ein Block greift, wenn der Empfänger die blockierende
-//     Person ist — direkt (blocker_id == recipientId) ODER über deren EUDI-Hash
-//     (eine Anfrage an mein Zweit-Gerät greift genauso).
+//     Person ist — direkt (blocker_id == recipientId), über den beim Setzen
+//     gespiegelten EUDI-Hash ODER darüber, dass das setzende Gerät JETZT unter
+//     dem Anker des Empfängers hängt (eine Anfrage an mein Zweit-Gerät greift
+//     genauso, 1249).
 //   * Geblockte Seite: der Block trifft den Absender — direkt (target_id ==
 //     senderId) ODER über dessen EUDI-Hash (neues/abgespaltenes Profil).
 // Liefert true bei aktivem Block. Server-intern; der Blockierende erfährt den
@@ -5163,22 +5197,53 @@ function isContactBanned(recipientId, senderId) {
   // unten fiel durch, und der Block traf nur noch die eine Geräte-ID. Ein Gerät
   // musste seinen Anker also gar nicht wechseln — verlassen genügte.
   //
-  // Die BLOCKIERENDE Seite bleibt beim jetzigen Anker. Ein mitgenommener
-  // entsteht nur, wo ein Bann gegen den Anker läuft; der Blockierende ist nicht
-  // der Gebannte, für ihn gäbe es also nichts zu tragen — und eine Spur über
-  // jemanden anzulegen, gegen den niemand etwas gesetzt hat, wäre eine Zeile
-  // ohne Zweck (R6). Folge: verlässt der Blockierende selbst seinen Anker,
-  // greift sein Block bis zur Rückkehr nur noch von der einen Geräte-ID aus.
-  // Das kostet ihn Reichweite, öffnet aber niemandem einen Weg.
+  // 1249: Die BLOCKIERENDE Seite wird in ZWEI Richtungen gefragt, und beide
+  // zusammen sind der Punkt.
+  //
+  // `blocker_eudi_hash` ist eine MOMENTAUFNAHME: der Server löst den Anker beim
+  // Setzen des Blocks einmal auf und schreibt ihn nie wieder um (Absicht — an
+  // dem Anker hängen die Geschwister-Geräte, die mitgeschützt sein sollen).
+  // Wechselt der Blockierende danach selbst seinen Anker (entlinken, neu
+  // verankern), zeigt der Wert dauerhaft auf den alten. Seine NEUEN Geräte
+  // standen damit außerhalb seines eigenen Blocks: die gesperrte Person kam bei
+  // ihnen wieder durch. Gemessen am `/contact-request` — alter Anker 403, neuer
+  // Anker 202.
+  //
+  // Es sieht nach einem Entweder-oder aus (mit dem Anker mitziehen ODER am
+  // alten bleiben — eine Spalte kann nur eines), ist aber keins: die zweite
+  // Richtung braucht gar keinen gespeicherten Wert. Statt zu fragen „stand
+  // beim Setzen MEIN Anker in der Zeile?" wird zusätzlich LIVE gefragt „hängt
+  // das setzende Gerät gerade unter dem Anker des Empfängers?". Beides
+  // zusammen deckt den alten UND den neuen Anker ab, ohne eine einzige neue Zeile,
+  // Spalte oder Schreibstelle — und damit auch ohne eine Spur über jemanden,
+  // gegen den niemand etwas gesetzt hat (R6, die Begründung, an der die
+  // Blockierenden-Seite in 1162k hängengeblieben war).
+  //
+  // Die Live-Richtung ist genau so breit wie die Momentaufnahme (alle Geräte
+  // unter dem Anker, ohne Filter auf abgespalten/Speicher) — es ist dieselbe
+  // Frage, nur von der anderen Seite gestellt. Sie kann nichts überdehnen:
+  // sie trifft ausschließlich Geräte, die JETZT im Konto des Blockierenden
+  // stehen, und ein fremdes Gerät kommt dort ohne dessen Signatur nicht hin.
+  //
+  // Rest-Grenze, bewusst offen: bei ZWEI Wechseln hintereinander (V→W→X) fällt
+  // der mittlere Anker heraus — die Momentaufnahme hält V, die Live-Frage
+  // liefert X. Geräte, die genau zwischen den beiden Wechseln unter W gekoppelt
+  // wurden, verlieren den Schutz. Die Oberfläche bietet den Anker-Wechsel unter
+  // Beibehaltung der Geräte-ID gar nicht an (der Konto-Wechsel legt eine NEUE ID
+  // an), der Weg steht nur roh am Endpunkt offen; eine Anker-Historie dafür wäre
+  // eine Spur ohne Anlass.
   const senderAnchors = banAnchorsForDevice(senderId);
+  const blockerIds = blockerDeviceIdsFor(recipientId, recipientEudi);
   try {
     // Kandidaten: alle aktiven Blocks, deren Blockierender der Empfänger ist —
-    // direkt oder über dessen EUDI-Hash (NULL matcht nie, daher fail-closed sicher).
+    // direkt, live über den Anker-Cluster des Empfängers oder über den beim
+    // Setzen gespiegelten EUDI-Hash (NULL matcht nie, daher fail-closed sicher).
     const rows = db.exec(
       `SELECT target_id, target_eudi_hash FROM aregoland_contact_bans
        WHERE status = 'active'
-         AND (blocker_id = ? OR (blocker_eudi_hash IS NOT NULL AND blocker_eudi_hash = ?))`,
-      [recipientId, recipientEudi ?? null]
+         AND (blocker_id IN (${blockerIds.map(() => '?').join(',')})
+              OR (blocker_eudi_hash IS NOT NULL AND blocker_eudi_hash = ?))`,
+      [...blockerIds, recipientEudi ?? null]
     );
     if (rows.length) {
       for (const [targetId, targetEudi] of rows[0].values) {
@@ -14486,12 +14551,22 @@ const server = createServer(async (req, res) => {
       // anderes Profil derselben Person gesetzt wurde.
       const blockerEudi = findEudiHashForCleanup(String(callerId));
       const targetEudi = findEudiHashForCleanup(String(target_id));
+      // 1249: Die Blockierenden-Seite wird hier GENAUSO gefragt wie beim
+      // Durchsetzen — direkt, live über den Anker-Cluster des Aufrufers und über
+      // die Momentaufnahme. Beides muss deckungsgleich sein: seit `isContactBanned`
+      // die Live-Richtung mitfragt, setzen auch die Geräte am NEUEN Anker den
+      // Block durch. Bliebe das Aufheben allein bei der Momentaufnahme, könnte
+      // genau dieses Gerät den Block seiner eigenen Person nicht mehr lösen —
+      // und würde es nicht einmal merken, weil dieser Endpunkt unabhängig von
+      // der Treffer-Zahl mit 200 antwortet.
+      const blockerIds = blockerDeviceIdsFor(callerId, blockerEudi);
       db.run(
         `UPDATE aregoland_contact_bans SET status = 'revoked', revoked_at = ?
          WHERE status = 'active'
-           AND (blocker_id = ? OR (blocker_eudi_hash IS NOT NULL AND blocker_eudi_hash = ?))
+           AND (blocker_id IN (${blockerIds.map(() => '?').join(',')})
+                OR (blocker_eudi_hash IS NOT NULL AND blocker_eudi_hash = ?))
            AND (target_id = ? OR (target_eudi_hash IS NOT NULL AND target_eudi_hash = ?))`,
-        [now, String(callerId), blockerEudi ?? null, String(target_id), targetEudi ?? null]
+        [now, ...blockerIds, blockerEudi ?? null, String(target_id), targetEudi ?? null]
       );
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, status: 'revoked', revoked_at: now }));
