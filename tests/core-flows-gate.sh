@@ -1984,6 +1984,29 @@ SMOKE_TESTS=(
   #       Anbieter-Art, Haus-Namen statt Anzahl, Standard-Marke immer an, eigene
   #       Kachel-Beschriftung statt Modul-Name → je rot, zurueckgedreht → gruen.
   tests/settings-info.smoke.mjs
+  # AUSKUNFT NACH ART. 15 — DER EXPORT SELBST (2.6, Deckblatt 1256): das, was
+  #       ein Betroffener in die Hand bekommt, wenn er seine Daten anfordert.
+  #       Zwei Ebenen, beide still brechbar, und beide fallen beim Klicken
+  #       niemandem auf.
+  #       (1) Der ZIP-Schreiber ist Eigenbau (P2). Ein falsch gesetztes Laengen-
+  #       oder Pruefsummen-Feld, und kein Programm bekommt das Archiv mehr auf:
+  #       die Auskunft ist erteilt und trotzdem nicht lesbar. Geprueft wird gegen
+  #       einen UNABHAENGIGEN Parser im Test, nicht gegen unseren eigenen Leser —
+  #       der machte denselben Fehler zweimal und faende ihn nie.
+  #       (2) Der Sammler laeuft die Medien-Verweise der Chats ab. Ein Verweis
+  #       ohne Bytes MUSS sichtbar in `fehlende-medien.txt` landen statt still zu
+  #       verschwinden; abgewaehlte Fotos duerfen fehlen, Sprachnachrichten und
+  #       Anhaenge nie. Genau hier sitzt die Rechtspflicht: ein Export, dem still
+  #       etwas fehlt, ist keine unvollstaendige Auskunft, sondern eine FALSCHE —
+  #       und die Datei sieht dabei vollstaendig aus. Dazu der Rueckweg
+  #       (Wieder-Einlesen), damit ein Archiv nicht nur schreibbar, sondern auch
+  #       wieder brauchbar ist (Art. 20).
+  #       Rein rechnerisch, kein Browser (~1 s zusammen). Gegenprobe vor dem
+  #       Eintragen (jeweils zurueckgedreht -> gruen): CRC im Zentralverzeichnis
+  #       auf 0 gesetzt -> gdpr-zip 2x rot; die Zeile, die `fehlende-medien.txt`
+  #       ins Archiv legt, entfernt -> gdpr-export 5x rot.
+  tests/gdpr-zip.smoke.mjs
+  tests/gdpr-export.smoke.mjs
   # GERAETE-SPERRE (1029): Wird ein Geraet aus dem Konto entfernt, legt es sich
   #       still — "gar keine Verbindung mit Internet oder Funktionen" (Aras
   #       1018b). Das ist genau die Sorte Versprechen, die still brechen kann:
@@ -3500,6 +3523,45 @@ PLAYWRIGHT_TESTS=(
   # gesetzter localStorage-Stand. 4 Tests, ~9 s lokal. Gegenprobe vor dem
   # Eintragen: alter roher Filter wieder eingesetzt -> 2 rot.
   tests/device-list-cluster.spec.ts
+  # AUSKUNFT MIT HARDWARE-SCHLUESSEL (1178, `2 Mein Konto Modul.md` 2.6.7) —
+  # der Bruch, den kein Klick-Test sieht. `collectGdprExportFull` holte seine
+  # beiden Server-Teile per `Promise.all`; beide signieren vorher, und bei einem
+  # Passkey-Konto ist jede Signatur ein `navigator.credentials.get()`. Davon
+  # laesst der Browser nur EINE gleichzeitig zu — die zweite scheiterte sofort,
+  # ihr Holer schluckte den Fehler und lieferte `null`. Damit fiel eine ganze
+  # Kategorie aus der Auskunft: der Betroffene bekam eine vollstaendig
+  # aussehende Datei mit einem Loch darin, und gemerkt hat es erst jemand, der
+  # von Hand nachsah. Genau die Bruchart, gegen die dieses Netz gebaut ist —
+  # hier zusaetzlich eine Rechtspflicht (Art. 15: eine Auskunft, der still eine
+  # Kategorie fehlt, ist nicht unvollstaendig, sondern falsch).
+  #
+  # Gemessen wird mit einem ECHTEN virtuellen Authenticator ueber CDP, nicht mit
+  # einer Attrappe fuer `navigator.credentials`: die Ein-Anfrage-Sperre sitzt im
+  # Browser, eine Attrappe haette sie nicht und waere immer gruen.
+  #
+  # Warum er trotz CDP hier drin steht — die Sorge war, so etwas flackert und
+  # haelt dann jeden Deploy auf. Nachgemessen statt geschaetzt: 60 Laeufe gegen
+  # den heilen Stand (dieser Spec plus der naechste, 2 Arbeiter, KEINE
+  # Wiederholungen) — alle gruen. Falsch rot wird er also nicht.
+  # Gegenprobe vor dem Eintragen: `Promise.all` wieder eingesetzt -> 24 von 24
+  # Laeufen rot, zurueckgedreht -> gruen. Er trifft den Rueckfall damit
+  # deterministisch, nicht nur mit Wahrscheinlichkeit: `Promise.all` startet
+  # beide Holer im selben Zug, die zweite `credentials.get()` ueberlappt die
+  # erste also immer — es gibt kein Rennen, das sie aneinander vorbeilassen
+  # koennte.
+  tests/gdpr-export-hardware-key.spec.ts
+  # DIE ANKUENDIGUNG DAZU (1178e): weil ein Passkey-Konto seither ZWEIMAL nach
+  # dem Finger fragt, sagt der Export-Dialog das vorher. Der Satz haengt an
+  # EINER Bedingung (`identity.keyType === 'webauthn'`), und beide Richtungen
+  # sind still falsch: fehlt er beim Passkey-Konto, liest sich die zweite
+  # Abfrage wie „die erste hat nicht geklappt" — wer sie wegdrueckt, verliert
+  # wieder eine Kategorie. Steht er beim Software- oder Keystore-Konto,
+  # kuendigt die App eine Abfrage an, die dort nie kommt. Beides sieht ein
+  # Klick-Test nicht: der Dialog geht auf und zu, und ein fehlender Satz wirft
+  # keinen Fehler. Mountet den ECHTEN `GdprExportDialog`, kein WebRTC (~2 s).
+  # Gegenprobe vor dem Eintragen: die Bedingung umgedreht -> alle 3 rot,
+  # zurueckgedreht -> gruen.
+  tests/gdpr-export-two-prompts.spec.ts
 )
 
 echo
