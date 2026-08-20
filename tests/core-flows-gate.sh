@@ -1745,6 +1745,20 @@ SMOKE_TESTS=(
   tests/menschen-build.smoke.mjs
   tests/org-tree.smoke.mjs
   tests/child-contact-approval.smoke.mjs
+  # VERWALTER->KIND-EINSTELLUNGEN (154f, S1) — welche Raeume ein Verwalter dem Kind
+  # freigibt, welche Sprache, welcher Start-Bildschirm: das laeuft ueber das
+  # Server-Feld `payload_encrypted`, und bis 154f war das Feld trotz Namen
+  # KLARTEXT — der Server las mit, welche Raum-IDs freigegeben werden. Bricht die
+  # Verschluesselung, faellt das Feld still auf Klartext zurueck und niemand sieht
+  # es: das Kind bekommt seine Einstellungen weiterhin. Der Test faehrt seit 1257h
+  # das ECHTE Modul; vorher baute er PWCv1 im Testfile nach ("direkt auf
+  # WebCrypto, ohne App-Module/Alias") und konnte gar nicht rot werden.
+  # Gegenproben vor dem Eintragen: `encryptGuardianSettingPayload` gibt den
+  # Klartext zurueck -> 7 rot; PWCv1-Erkennung im Entschluesseln ausgehebelt
+  # (alles gilt als Alt-Klartext) -> 5 rot; Empfaenger-ID aus der HKDF-Ableitung
+  # entfernt -> 1 rot. Die dritte Gegenprobe blieb zunaechst gruen: die Bindung an
+  # die Geraete-ID hatte gar keinen Fall (richtiger Schluessel, falsche ID). Der
+  # fehlt jetzt nicht mehr.
   tests/guardian-settings-crypto.smoke.mjs
   tests/guardian-fsk-stale.smoke.mjs
   tests/guardian-anchors.smoke.mjs
