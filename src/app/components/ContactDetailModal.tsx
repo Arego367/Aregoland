@@ -131,13 +131,17 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
   }, [contact]);
 
   // 1187f: Hier stand der Server-Nachschlag „welche AL-ID hat diese Geräte-ID?"
-  // (`GET /whoami/<Kontakt>`, aus 442). Genau den darf es nicht geben: der
-  // Endpunkt gibt die AL-ID OHNE Eigentümer-Nachweis heraus, jeder Aufruf sagt
-  // dem Server also „dieses Gerät interessiert sich für jenes" — die Beziehung,
-  // die er nicht haben darf (S2, ausdrücklich in Card 1101a; dieselbe Grenze
-  // führte im Haus zum P2P-Weg in 6.88). Die AL-ID eines Kontakts kommt jetzt
-  // von ihm selbst: sie reist im geteilten Profil mit und füllt sich bei jedem
-  // (Wieder-)Verbinden nach.
+  // (`GET /whoami/<Kontakt>`, aus 442). Genau den darf es nicht geben: jeder
+  // Aufruf sagt dem Server „dieses Gerät interessiert sich für jenes" — die
+  // Beziehung, die er nicht haben darf (S2, ausdrücklich in Card 1101a; dieselbe
+  // Grenze führte im Haus zum P2P-Weg in 6.88). Die AL-ID eines Kontakts kommt
+  // jetzt von ihm selbst: sie reist im geteilten Profil mit und füllt sich bei
+  // jedem (Wieder-)Verbinden nach.
+  //
+  // 1245: Seither gibt der Endpunkt die AL-ID auch nur noch gegen Eigentümer-
+  // Nachweis heraus — hier zurückzubauen ginge also gar nicht mehr, aber der
+  // Grund oben bleibt der eigentliche: die Frage selbst ist das Leck, nicht erst
+  // die Antwort.
   //
   // Trifft sie ein, während das Detail offen ist, zieht diese Zeile nach — das
   // geteilte Profil wurde bisher nur beim Öffnen einmal gelesen.

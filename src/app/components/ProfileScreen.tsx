@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
 import {
   loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer,
+  buildWhoamiUrl,
   wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN,
   redeemAlIdVoucherOnServer,
   type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason,
@@ -324,9 +325,12 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // vergibt sie lazy) und liefert für Kinder nickname_self_edit. Aufgabe 425: für
   // ALLE Konten holen, damit die AL-ID auch ohne Boot-Race vorliegt und nie auf
   // die Geräte-ID zurückgefallen wird.
+  // 1245: mit Eigentümer-Nachweis (buildWhoamiUrl) — die eigene AL-ID gibt der
+  // Server nur noch gegen Signatur heraus.
   useEffect(() => {
     if (!identity) return;
-    fetch(`/whoami/${encodeURIComponent(identity.deviceId)}`)
+    buildWhoamiUrl(identity)
+      .then(url => fetch(url))
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data) { setNickSelfEdit(!!data.nickname_self_edit); saveAlId(data.al_id); } })
       .catch(() => {});

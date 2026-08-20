@@ -1148,6 +1148,13 @@ function normalizeServerSecurityLevel(v: string | null | undefined): HardwareSec
 
 export interface RecoverFoundResult {
   deviceId: string;
+  /**
+   * 1245: Öffentliche AL-ID des Recovery-Ziels, `null` wenn es noch keine hat.
+   * Kommt aus `/eudi/recover`, weil `/whoami` sie nur noch dem nachgewiesenen
+   * Eigentümer nennt — für ein FREMDES Zielgerät kann dieses Gerät keinen
+   * Nachweis führen. Rein zur Anzeige in der Übernahme-Bestätigung.
+   */
+  alId: string | null;
   fskLevel: number;
   profile: { displayName?: string; firstName?: string; lastName?: string; nickname?: string; publicKeyJwk?: JsonWebKey } | null;
   isChild: boolean;
@@ -1197,6 +1204,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
       found: true,
       existing: {
         deviceId: data.device_id,
+        alId: typeof data.al_id === 'string' && data.al_id ? data.al_id : null,
         fskLevel: data.fsk_level ?? 0,
         profile: data.profile ?? null,
         isChild: !!data.is_child,
@@ -1215,6 +1223,8 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
         found: true,
         existing: {
           deviceId: identity.deviceId,
+          // Offline-Fallback: die eigene AL-ID liegt lokal, kein Server nötig.
+          alId: loadAlId(),
           fskLevel: fsk?.level ?? 0,
           profile: { displayName: identity.displayName },
           isChild: false,

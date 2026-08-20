@@ -12,7 +12,7 @@ import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAn
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey, loadAlId, saveAlId } from "@/app/auth/identity";
+import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey, loadAlId, saveAlId, buildWhoamiUrl } from "@/app/auth/identity";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { ownDisplayName } from "@/app/lib/app-helpers";
@@ -201,9 +201,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     window.addEventListener('aregoland-al-id-updated', onUpdate);
     return () => window.removeEventListener('aregoland-al-id-updated', onUpdate);
   }, []);
+  // 1245: mit Eigentümer-Nachweis (buildWhoamiUrl) — die eigene AL-ID gibt der
+  // Server nur noch gegen Signatur heraus.
   useEffect(() => {
     if (!identity) return;
-    fetch(`/whoami/${encodeURIComponent(identity.deviceId)}`)
+    buildWhoamiUrl(identity)
+      .then(url => fetch(url))
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data) saveAlId(data.al_id); })
       .catch(() => {});

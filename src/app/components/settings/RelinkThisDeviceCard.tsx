@@ -157,16 +157,16 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
             if (isChildAccount()) throw new Error("relink_child_locked");
             const recovered = await recoverByEudiHash(eudiHash);
             if (!recovered.found) throw new Error("relink_error");
-            // AL-ID des Ziel-Kontos für die Bestätigung holen (best-effort,
-            // rein informativ — /whoami liefert sie ohne Eigentümer-Nachweis).
-            let targetAlId: string | null = null;
-            try {
-              const resp = await fetch(`/whoami/${encodeURIComponent(recovered.existing.deviceId)}`);
-              if (resp.ok) {
-                const data = await resp.json();
-                targetAlId = typeof data?.al_id === "string" && data.al_id ? data.al_id : null;
-              }
-            } catch { /* Anzeige-Detail — Bestätigung geht auch ohne */ }
+            // AL-ID des Ziel-Kontos für die Bestätigung (rein informativ).
+            // 1245: Hier stand ein `GET /whoami/<Zielgerät>`. Genau die Auskunft
+            // gibt es nicht mehr — „welche AL-ID hat diese Geräte-ID?" ist dem
+            // Server verboten (Card 1101a, S2). Nachweisen könnte dieses Gerät
+            // sich für das FREMDE Zielgerät ohnehin nicht: es hat dessen privaten
+            // Schlüssel nicht. Die AL-ID kommt jetzt aus derselben Antwort, aus
+            // der ohnehin Ziel-ID und Name stammen (`/eudi/recover`) — dort ist
+            // der Nachweis der Konto-Anker, den der Nutzer gerade eingescannt hat.
+            // Fehlt sie (Ziel hat noch keine), nennt die Bestätigung nur den Namen.
+            const targetAlId = recovered.existing.alId ?? null;
             const targetName = recovered.existing.profile?.displayName?.trim() || null;
             pendingSwitch.current = {
               eudiHash,

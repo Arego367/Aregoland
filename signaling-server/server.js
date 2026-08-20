@@ -17594,7 +17594,9 @@ const server = createServer(async (req, res) => {
   // ── GET /whoami/:device_id — Server als einzige Wahrheitsquelle ──────────────
   // Aufgabe 280: Sensible Felder (guardian_1/2, is_child, linked_children inkl.
   // Kind-Klarnamen/Spitznamen) gibt der Endpoint NUR gegen einen Eigentümer-
-  // Nachweis heraus. Ohne gültige Signatur liefert er ausschließlich unsensible
+  // Nachweis heraus. 1245: `al_id` gehört seit jetzt dazu — die Verknüpfung
+  // „Geräte-ID → AL-ID" ist die Auskunft, die Card 1101a dem Server verbietet.
+  // Ohne gültige Signatur liefert er ausschließlich unsensible
   // Konto-Felder (FSK, Anruf-Einstellungen). Der Nachweis ist eine ECDSA-Signatur
   // über `<device_id>whoami<ts>` (gleiche Bauart wie die anderen signierten
   // Endpoints): geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht
@@ -17665,16 +17667,10 @@ const server = createServer(async (req, res) => {
         );
       } catch {}
 
-      // Aufgabe 359: Lazy-Vergabe der öffentlichen AL-ID — so bekommen auch
-      // Konten ohne Verzeichnis-Eintrag (Kinder, 1186d) und Bestandskonten beim
-      // nächsten Kontakt eine AL-ID, robust mit und ohne DB-Neustart. /whoami ist
-      // der Polling-Endpoint, das Konto existiert hier nachweislich (user_auth).
-      const al_id = assignAlIdIfAbsent(deviceId, 'person');
-
       // Unsensible Basis-Antwort — immer (FSK + Konto-Einstellungen, keine PII).
+      // 1245: `al_id` steht hier NICHT mehr. Siehe Eigentümer-Zweig unten.
       const payload = {
         device_id: deviceId,
-        al_id,
         fsk_stufe,
         // 987b: effektive Schalter — ab FSK 12 gilt die Voreinstellung des
         // eigenständigen Kontos. /whoami ist der Boot-Weg, über den das Kind-Gerät
@@ -17699,6 +17695,25 @@ const server = createServer(async (req, res) => {
         // Steht im Eigentümer-Zweig, weil sie SCHREIBT: der Zustand gehört dem
         // Kontoinhaber, ein fremder Abruf soll ihn nicht anfassen.
         healAccountGuardians(deviceId);
+        // Aufgabe 359: Lazy-Vergabe der öffentlichen AL-ID — so bekommen auch
+        // Konten ohne Verzeichnis-Eintrag (Kinder, 1186d) und Bestandskonten beim
+        // nächsten Kontakt eine AL-ID, robust mit und ohne DB-Neustart. /whoami ist
+        // der Polling-Endpoint, das Konto existiert hier nachweislich (user_auth).
+        //
+        // 1245: Vergabe UND Auskunft stehen seit jetzt im Eigentümer-Zweig. Die
+        // Verknüpfung „Geräte-ID → AL-ID" ist keine unsensible Konto-Einstellung:
+        // sie ist genau die Auskunft, die Card 1101a dem Server verbietet (S2) —
+        // wer sie erfragt, sagt dem Server damit, für wen er sich interessiert.
+        // Betroffen war auch jedes Kind, das nie im Verzeichnis steht (R4): seine
+        // AL-ID lag hinter der bloßen Kenntnis seiner Geräte-ID. Aufgabe 280 hatte
+        // die übrigen sensiblen Felder schon hierher gezogen; die AL-ID kam erst
+        // mit 359 dazu und war bei der Einordnung mitgelaufen.
+        //
+        // Das eigene Gerät verliert nichts: es führt den Nachweis ohnehin
+        // (buildWhoamiUrl), Kinder über ihren selbst-zertifizierenden Schlüssel
+        // (1186d). Die Vergabe steht mit im Zweig, weil sie SCHREIBT — gleicher
+        // Grund wie bei healAccountGuardians eine Zeile darüber.
+        payload.al_id = assignAlIdIfAbsent(deviceId, 'person');
         const { v1: guardian_1, v2: guardian_2 } = getAccountGuardians(deviceId);
         const is_child = !!(guardian_1 || guardian_2);
         // Sensible Felder NUR an den nachgewiesenen Eigentümer (= zugleich der
@@ -19909,6 +19924,20 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({
         found: true,
         device_id: deviceId,
+        // 1245: Die AL-ID des Recovery-Ziels. Sie steht hier, weil sie in
+        // `/whoami` nicht mehr steht: die Geräte-Übernahme („dieses Gerät zu
+        // jenem Konto hinzufügen", RelinkThisDeviceCard) zeigt sie in der
+        // Bestätigung, kann für das FREMDE Zielgerät aber keinen Eigentümer-
+        // Nachweis führen — sie hat dessen privaten Schlüssel nicht. Der Nachweis
+        // hier ist ein anderer und ein stärkerer: der Besitz des Konto-Ankers
+        // (eudi_hash), auf dem diese ganze Antwort schon fußt. Wer ihn hat,
+        // bekommt oben ohnehin Ziel-ID, Klarnamen, Stufe und Verwalter (662,
+        // Card 2.7.17) — die AL-ID ist davon das Harmloseste und öffnet keine
+        // Geräte-ID→AL-ID-Auskunft, weil der Anker sie nicht hergibt.
+        // Nur GELESEN, nie vergeben: eine Vergabe wäre ein Schreiben auf einem
+        // fremden Konto. Hat das Ziel noch keine, bleibt es bei `null` und die
+        // Bestätigung nennt nur den Namen.
+        al_id: currentAlId(deviceId, 'person'),
         fsk_level: fskStufe,
         profile,
         is_child: !!(v1 || v2),
@@ -23772,8 +23801,16 @@ wss.on('connection', (ws, req) => {
       // erst seit dem user_auth-INSERT oben in der DB) — der Nutzer sähe sonst bis
       // zum nächsten Neustart seine Geräte-ID als „seine AL-ID". Hier ist das Konto
       // nachweislich registriert; die Lazy-Vergabe greift, der Client spiegelt sie
-      // sofort (use-inbox-listener → saveAlId). Unsensibel (öffentliche Profil-ID).
-      const al_id = assignAlIdIfAbsent(deviceId, 'person');
+      // sofort (use-inbox-listener → saveAlId).
+      //
+      // 1245: NUR an den nachgewiesenen Eigentümer — dieselbe Grenze wie in
+      // /whoami. Ein `auth` ohne Nachweis ist ein alltäglicher Vorgang (der
+      // Haus-Helfer meldet sich absichtlich unsigniert an, space-helper.ts), und
+      // eine behauptete ID ist hier genau so billig wie dort: wer eine fremde
+      // Geräte-ID kennt, hätte diesen Weg sonst als zweite Tür zu ihrer AL-ID.
+      // Ein `/whoami`-Riegel neben einer offenen WS-Tür wäre keiner.
+      // Die Vergabe steht mit im Nachweis-Zweig, weil sie SCHREIBT.
+      const al_id = authOwner ? assignAlIdIfAbsent(deviceId, 'person') : null;
 
       // 1094b: … und, falls seine AL-ID zwischenzeitlich zwangsgetauscht wurde,
       // der Grund dafür. Nachgeschlagen wird NACH assignAlIdIfAbsent: ein frisch

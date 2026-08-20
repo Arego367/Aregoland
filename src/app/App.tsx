@@ -51,6 +51,7 @@ import OnboardingScreen from "@/app/components/OnboardingScreen";
 
 import {
   loadIdentity, createIdentity, UserIdentity, getSigningKey, saveAlId, getVerwalter,
+  buildWhoamiUrl,
 } from "@/app/auth/identity";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveGuardianTargets } from "@/app/lib/signal/guardian-targets";
@@ -1160,10 +1161,19 @@ export default function App() {
 
       // Server als Wahrheitsquelle: /whoami überschreibt lokale FSK, Abo, Kind-Status.
       // 1137a: 410 = Konto wurde gelöscht → Auto-Reset triggern.
+      // 1245: MIT Eigentümer-Nachweis (buildWhoamiUrl). Der Server gibt die eigene
+      // AL-ID nur noch gegen Signatur heraus — ohne sie stünde im Profil bis zum
+      // nächsten `auth_ok` der Platzhalter. Kein neuer Fingerabdruck-Griff: der
+      // WS-Handshake signiert beim Start ohnehin schon dasselbe (287), und der
+      // Android-Keystore signiert touch-frei (setUserAuthenticationRequired(false)).
+      // Schlägt das Signieren doch fehl, liefert buildWhoamiUrl die nackte Adresse
+      // und alles Unsensible (FSK, Anruf-Schalter, Gerätevertrauen) kommt weiter.
       // 1079: Zeitpunkt der ANFRAGE merken — die Antwort ist ein Schnappschuss von
       // vor der Anmeldung, und ob sie noch gilt, entscheidet sich weiter unten.
-      const whoamiAskedAt = Date.now();
-      fetch(`/whoami/${encodeURIComponent(existing.deviceId)}`)
+      // Steht NACH dem Signieren, weil die Anfrage erst dann rausgeht.
+      let whoamiAskedAt = Date.now();
+      buildWhoamiUrl(existing)
+        .then(url => { whoamiAskedAt = Date.now(); return fetch(url); })
         .then(r => {
           if (r.status === 410) { triggerAccountAutoReset(); return null; }
           return r.ok ? r.json() : null;
