@@ -7,6 +7,7 @@
 # BEFEHLE
 #   ssh-schutz.sh laden   Tabelle aus der Regel-Datei frisch laden
 #   ssh-schutz.sh stand   Was liegt drin, wie oft hat es gegriffen
+#   ssh-schutz.sh offen   RETTUNGSWEG: Erlaubnis-Liste aufheben, Flut-Sperren behalten
 #   ssh-schutz.sh weg     Tabelle entfernen (Not-Ausstieg; nichts anderes wird angefasst)
 #
 # EINEN BEREICH AUFNEHMEN ODER HERAUSNEHMEN gibt es hier bewusst NICHT als
@@ -73,11 +74,32 @@ stand)
 	echo "gar nicht erst, taucht also in keinem Protokoll und in keiner Sperre auf."
 	;;
 
+offen)
+	# DER RETTUNGSWEG. Nimmt NUR die Erlaubnis-Liste zurueck: der SSH-Zugang
+	# steht danach wieder allen offen, die bekannten Fluter bleiben aber
+	# geworfen. Gedacht fuer den Fall, dass die KZ eine Adresse ausserhalb des
+	# Einwahl-Pools bekommt und niemand mehr hereinkommt — dann tippt man das
+	# in der Hetzner-Konsole und ist wieder drin.
+	nft list table $TABELLE >/dev/null 2>&1 || fehler "Tabelle ist gar nicht geladen — der Zugang haengt nicht an ihr."
+	nft flush set $TABELLE erlaubt4 2>/dev/null
+	nft flush set $TABELLE erlaubt6 2>/dev/null
+	# Eine LEERE Erlaubnis-Liste wuerde ALLES verwerfen (nichts ist in der
+	# leeren Menge enthalten). Die Sperr-Regeln muessen also mit weg.
+	for h in $(nft -a list chain $TABELLE eingang 2>/dev/null | awk '/!= @erlaubt/{print $NF}'); do
+		nft delete rule $TABELLE eingang handle "$h" 2>/dev/null
+	done
+	echo "Erlaubnis-Liste ist aufgehoben — SSH steht wieder allen offen."
+	echo "Die Flut-Sperren bleiben. Dauerhaft wird das erst mit:"
+	echo "  systemctl disable --now aregoland-ssh-schutz.service"
+	echo "Zum Zurueckstellen, sobald die Adresse wieder stimmt:"
+	echo "  ssh-schutz.sh laden"
+	;;
+
 weg)
 	nft delete table $TABELLE 2>/dev/null && echo "Tabelle entfernt." || echo "Tabelle war nicht geladen."
 	;;
 
 *)
-	fehler "unbekannter Befehl '${1:-}' — laden | stand | weg"
+	fehler "unbekannter Befehl '${1:-}' — laden | stand | offen | weg"
 	;;
 esac

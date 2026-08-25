@@ -60,11 +60,61 @@ table inet aregoland-ssh {
 		comment "Auf Zeit gesperrte IPv4-Bereiche (Stufen-Sperre)"
 	}
 
+	# NUR DIESE BEREICHE DUERFEN SSH NEU AUFMACHEN. Alles andere wird verworfen.
+	#
+	# Erhoben aus 4,5 Monaten Protokoll (Bau-Server, ab 08.04.2026) und aus
+	# `last`: in dieser Zeit haben sich genau vier Sorten Quellen erfolgreich
+	# angemeldet — der NetCologne-Einwahl-Pool (20 verschiedene Adressen, alle
+	# in 195.14.217–221), der Bau-Server, der App-Server und Dockers Runner.
+	#
+	# 195.14.216.0/21 statt einer einzelnen Adresse: Der Anschluss, hinter dem
+	# die KZ sitzt, hat eine WECHSELNDE Adresse. Die Registry weist
+	# 195.14.216.0 bis 195.14.223.255 durchgehend als `NC-DIAL-IN-POOL` aus;
+	# 195.14.215.x und 195.14.224.x gehoeren schon nicht mehr dazu. Der Pool ist
+	# also genau dieses /21, und alle je gesehenen Adressen liegen darin.
+	set erlaubt4 {
+		type ipv4_addr
+		flags interval
+		comment "Duerfen SSH neu aufmachen (IPv4)"
+		elements = {
+			195.14.216.0/21,    # NetCologne-Einwahl-Pool — dahinter sitzt die KZ
+			204.168.253.41,     # Bau-Server (Deploy)
+			46.225.115.51,      # App-Server (naechtliche Sicherung zum Bau-Server)
+			172.16.0.0/12,      # Docker-Bruecken — der Forgejo-Runner meldet sich von 172.18.0.6 an
+			127.0.0.0/8
+		}
+	}
+
+	set erlaubt6 {
+		type ipv6_addr
+		flags interval
+		comment "Duerfen SSH neu aufmachen (IPv6)"
+		elements = {
+			2001:4dd3::/32,     # NC-DIAL-IN-POOL-V6 — derselbe Anschluss ueber IPv6
+			::1
+		}
+	}
+
 	chain eingang {
 		type filter hook input priority filter - 10; policy accept;
 
+		# ZUERST: eine schon stehende Sitzung wird NIE gekappt. Das ist das
+		# Sicherheitsventil dieser Datei. Wer sich mit einer falschen
+		# Erlaubnis-Liste aussperrt, verliert sonst im selben Augenblick auch
+		# die Sitzung, in der er den Fehler beheben koennte. So bleibt sie
+		# stehen, und der Fehler ist eine Zeile weit weg von der Heilung.
+		tcp dport 1612 ct state established,related counter accept
+
+		# Bekannte Fluter fliegen, auch wenn sie irgendwie in einer
+		# Erlaubnis-Liste stuenden.
 		tcp dport 1612 ip  saddr @flut4 counter drop
 		tcp dport 1612 ip6 saddr @flut6 counter drop
 		tcp dport 1612 ip  saddr @auto4 counter drop
+
+		# Und neu aufmachen darf nur, wer in der Erlaubnis-Liste steht.
+		# `ip saddr` greift nur IPv4-Pakete, `ip6 saddr` nur IPv6 — die beiden
+		# Zeilen stehen sich also nicht im Weg.
+		tcp dport 1612 ip  saddr != @erlaubt4 counter drop
+		tcp dport 1612 ip6 saddr != @erlaubt6 counter drop
 	}
 }
