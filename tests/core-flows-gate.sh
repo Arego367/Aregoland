@@ -1852,6 +1852,41 @@ SMOKE_TESTS=(
   # entfernt → 1 rot; Mitglieds-Pruefung beim Empfang auf `true` verkuerzt →
   # 2 rot; Erhalt der schon vergebenen Kennung weg → 1 rot.
   tests/moments.smoke.mjs
+  # KREIS — Gruender-Entfernen bei Momenten (1323). Aras: „Ich als Gruppen
+  # Gruender wuerde gerne es auch moderieren koennen. Ich meine Momente, auch
+  # loeschen koennen wo andere angelegt haben." Der Gruender (`owner`) und sein
+  # `admin` schicken dafuer ein `moment_revoke` mit gesetztem `removedBy`. Das
+  # Paket LOESCHT Daten auf FREMDEN Geraeten — was es darf, entscheidet allein die
+  # Rollen-Pruefung beim EMPFAENGER (S17: Autoritaet aus dem eigenen Spiegel, nie
+  # aus dem Paket). Die Bruchart waere still und schwer: ein einfaches Mitglied
+  # raeumt der ganzen Gruppe die Momente weg, und niemand sieht eine Fehlermeldung.
+  # Prueft die drei Erschleich-Wege (behaupteter Absender im Body, mitgeschickte
+  # Mitglieder-Liste, behauptete Gruppen-Kennung an einem Moment OHNE vergebene
+  # Kennung), den Gruender von nebenan, die Zeile beim Verfasser (steht nur dort,
+  # nennt WER und nie WARUM, nimmt danach keinen Inhalt mehr an) und dass sie den
+  # Geraete-Abgleich in BEIDEN LWW-Richtungen uebersteht.
+  #
+  # ZEIT-ANKER: die Achse `t(n)` steht relativ zur echten Uhr (`t(0)` = 10 Tage
+  # zurueck) und muss es bleiben — festes Kalender-Datum verboten (Klasse Fehler
+  # #81). Der Stempel der Zeile kommt aus der ECHTEN Uhr; die LWW-Zweige werden
+  # darum bewusst ueber eine vom Schwestergeraet hereingereichte Zeile mit
+  # kontrolliertem Stempel angefahren (`legeMarkiert`) — ohne den Griff liefen sie
+  # gruen durch, ohne irgendetwas zu pruefen.
+  #
+  # Gemessen vor dem Eintragen (nicht geschaetzt): heiler Stand 0 von 24 Laeufen
+  # rot. Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil: Rollen-Pruefung
+  # auf `return true` verkuerzt -> 12 rot; fail-closed ohne Kennung entfernt ->
+  # 2 rot; Autoritaet aus der BEHAUPTETEN statt der gespeicherten Kennung -> 2 rot;
+  # Verfasser verliert seine Zeile (immer hart loeschen) -> 1 rot; keepRemovedEmpty
+  # ohne Wirkung -> 4 rot; Zeile ueberlebt den frischeren Voll-Stand nicht -> 2 rot;
+  # Zeile reist ohne neueren Stempel nicht herueber -> 4 rot; Stempel nicht
+  # angehoben -> 1 rot; Nachzuegler laesst den Moment auferstehen -> 1 rot;
+  # Markierung nimmt wieder Herzen/Kommentare an -> 2 rot; wartende Pakete nicht
+  # geraeumt -> 1 rot. EINE Gegenprobe schlaegt NICHT an: `if (!transportPeerId)
+  # return false` entfernt -> 0 rot. Das ist keine Luecke, sondern doppelt
+  # gesichert — `mayModerateGroup` weist ein leeres Geraet ohnehin ab. Wer die
+  # Rollen-Pruefung dort einmal lockert, hat den Schutz allein an dieser Zeile.
+  tests/moment-moderation.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
   # lokalen Gruppen-Verlauf ab — ein aus der Gruppe ENTFERNTES Mitglied konnte

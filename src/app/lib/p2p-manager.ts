@@ -1271,6 +1271,16 @@ export interface MomentRevokeMessage {
   momentId: string;
   authorDeviceId: string;
   deletedAt: string;
+  /**
+   * Moderation (11.8): Gründer/Admin der Gruppe entfernt einen FREMDEN Moment,
+   * statt dass der Autor seinen eigenen zurückzieht. Gesetzt = Moderations-Paket.
+   *
+   * Der Inhalt ist reine ANZEIGE-Hilfe für die Zeile beim Verfasser. WER
+   * entfernen darf, liest der Empfänger ausschließlich in seinem EIGENEN Spiegel
+   * nach — Rolle in der Gruppe des GESPEICHERTEN Moments, gebunden an den
+   * Transport-Peer. Nichts an diesem Feld erteilt ein Recht (S17).
+   */
+  removedBy?: { name: string };
 }
 
 // ── Absence & Booking Messages über P2P DataChannel ─────────────────────────

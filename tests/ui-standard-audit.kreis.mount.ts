@@ -174,6 +174,71 @@ export const CASES: AuditCases = {
     },
     render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
   },
+  /**
+   * Die Vollansicht eines FREMDEN Moments, gesehen vom Gruenderauge (11.27).
+   * Nur hier steht „Moment entfernen" — eine Gefahr-Aktion an einem fremden
+   * Beitrag, also dieselbe Klasse wie „Gruppe entfernen" oben: ein zu kleiner
+   * oder zu blasser Rot-Knopf faellt niemandem auf, bis er danebengeht.
+   * Der Grund-Bestand fuehrt mich in `group-1` schon als `owner` und Anna als
+   * Mitglied — es fehlt nur der Moment selbst und der eingeschaltete Bereich.
+   */
+  'kreis/moment-entfernen': {
+    deck: '1323',
+    open: ['button:has-text("Wandergruppe")', 'button[aria-label="Beitrag von Anna Bergmann öffnen"]'],
+    seed: () => {
+      seedAlleBereiche();
+      localStorage.setItem(
+        'aregoland_moments',
+        JSON.stringify([
+          {
+            id: 'moment-audit-1',
+            authorDeviceId: 'AL-TEST-ANNA-0002',
+            authorName: 'Anna Bergmann',
+            text: 'Oben am Gipfel war es klar und windstill.',
+            createdAt: '2026-03-01T09:00:00.000Z',
+            updatedAt: '2026-03-01T09:00:00.000Z',
+            groupId: 'group-1',
+            recipients: [
+              { deviceId: IDENTITY.deviceId, name: 'Ich selbst' },
+              { deviceId: 'AL-TEST-BENE-0003', name: 'Bene Christensen' },
+            ],
+          },
+        ]),
+      );
+    },
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+  },
+  /**
+   * Die Gegenseite desselben Vorgangs (11.27): mein EIGENER Moment, den der
+   * Gruender entfernt hat. Statt Inhalt steht dort die nuechterne Zeile und
+   * „Wegraeumen" — eine Oberflaeche, die es NUR in diesem Zustand gibt und die
+   * sonst nirgends gemessen wuerde. Genau die Sorte Text, die gern zu blass
+   * gerat (ein Hinweis-Feld in gedaempfter Farbe).
+   */
+  'kreis/moment-entfernt': {
+    deck: '1323',
+    open: ['button:has-text("Wandergruppe")', 'button[aria-label="Von Anna Bergmann entfernt"]'],
+    seed: () => {
+      seedAlleBereiche();
+      localStorage.setItem(
+        'aregoland_moments',
+        JSON.stringify([
+          {
+            id: 'moment-audit-2',
+            authorDeviceId: IDENTITY.deviceId,
+            authorName: 'Ich selbst',
+            text: '',
+            createdAt: '2026-03-01T09:00:00.000Z',
+            updatedAt: '2026-03-02T09:00:00.000Z',
+            groupId: 'group-1',
+            recipients: [{ deviceId: 'AL-TEST-ANNA-0002', name: 'Anna Bergmann' }],
+            removedBy: { name: 'Anna Bergmann', at: '2026-03-02T09:00:00.000Z' },
+          },
+        ]),
+      );
+    },
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+  },
 };
 
 export const { mountCase, caseTrigger, caseModus, caseIds, unmountCase } = makeCaseApi(CASES);

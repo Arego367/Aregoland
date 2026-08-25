@@ -26,6 +26,7 @@ import {
   Plus,
   Settings2,
   ShoppingCart,
+  Trash2,
   UsersRound,
   Wallet,
 } from "lucide-react";
@@ -46,6 +47,7 @@ import ProgressBar from "./ProgressBar";
 import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import {
   AdaptiveSheet,
+  ConfirmDialog,
   DialogTitle,
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -163,7 +165,10 @@ import {
   addOwnMomentComment,
   assignMissingMomentGroupIds,
   compressPhotoToDataUrl,
+  dropMomentFromPending,
+  isMomentRemoved,
   loadMoments,
+  mayModerateGroup,
   removeMomentLocal,
   setOwnMomentHeart,
   type Moment,
@@ -734,6 +739,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // Momente: Vollansicht + Compose-Sheet.
   const [momentView, setMomentView] = useState<Moment | null>(null);
+  /** Rückfrage vor der Moderations-Entfernung (1323) — der Moment, um den es geht. */
+  const [moderateConfirm, setModerateConfirm] = useState<Moment | null>(null);
 
   /**
    * Fanout-Ziele eines Moments: alle Geräte von Autor + Empfängern, ohne mich.
@@ -812,6 +819,46 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       removeMomentLocal(moment.id);
     },
     [identity, personIndex, ownDeviceIds],
+  );
+
+  /**
+   * Moderation (1323): der Gründer/Admin entfernt einen FREMDEN Moment aus seiner
+   * Gruppe. Zustellung wie beim Zurückziehen — Fanout an Autor-Geräte +
+   * Empfänger-Geräte, offline über die Momente-Outbox mit dem STILLEN Weck-Typ
+   * `revoke`. Die eigenen Geräte erreicht die Entfernung über die Lösch-Notiz des
+   * Verteilers (`removeMomentLocal`).
+   *
+   * Ob es angenommen wird, entscheidet jede Gegenstelle in ihrem EIGENEN Spiegel
+   * (`mayModerateGroup` in `moments.ts`) — dieser Aufruf behauptet nichts.
+   */
+  const removeForeignMoment = useCallback(
+    (moment: Moment) => {
+      if (!identity) return;
+      const msg: MomentRevokeMessage = {
+        _t: "moment_revoke",
+        momentId: moment.id,
+        authorDeviceId: moment.authorDeviceId,
+        deletedAt: new Date().toISOString(),
+        removedBy: { name: ownDisplayName() },
+      };
+      window.dispatchEvent(
+        new CustomEvent("aregoland-send-moment-revoke", {
+          detail: { msg, recipientDeviceIds: momentFanoutTargets(moment) },
+        }),
+      );
+      dropMomentFromPending(moment.id);
+      removeMomentLocal(moment.id);
+    },
+    [identity, momentFanoutTargets],
+  );
+
+  /** Darf ich diesen Moment als Gründer/Admin seiner Gruppe entfernen? */
+  const canModerateMoment = useCallback(
+    (moment: Moment) =>
+      !!identity
+      && !ownDeviceIds.has(moment.authorDeviceId)
+      && mayModerateGroup(moment.groupId, identity.deviceId),
+    [identity, ownDeviceIds],
   );
 
 
@@ -1096,6 +1143,38 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           // Live-Stand aus dem Snapshot — Herzen/Kommentare aktualisieren im offenen Sheet.
           const live = snapshot.moments.find((m) => m.id === momentView.id) ?? momentView;
           const myHeart = identity ? activeHearts(live).some((h) => h.deviceId === identity.deviceId) : false;
+          // Vom Gründer entfernt (1323): der Verfasser behält die Stelle, sieht
+          // aber nur noch WER — der Grund bleibt beim Gründer (P11). Kein Herz,
+          // keine Kommentare, kein Zurückziehen; nur das eigene Wegräumen.
+          if (isMomentRemoved(live)) return (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <InitialBubble name={live.authorName} tone={toneForId(live.authorDeviceId)} />
+                <div className="min-w-0">
+                  <DialogTitle className="text-base font-bold text-fg truncate">{live.authorName}</DialogTitle>
+                  <p className="text-xs text-fg-muted">
+                    {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
+                  </p>
+                </div>
+              </div>
+              <NoticeBox tone="info">
+                {live.removedBy?.name
+                  ? t("kreis.momentRemovedBy", { name: live.removedBy.name })
+                  : t("kreis.momentRemovedByUnknown")}
+              </NoticeBox>
+              <ActionRow
+                icon={<Trash2 size={18} aria-hidden="true" />}
+                title={t("kreis.momentRemovedDismissTitle")}
+                subtitle={t("kreis.momentRemovedDismissHint")}
+                actionLabel={t("kreis.momentRemovedDismiss")}
+                actionAriaLabel={t("kreis.momentRemovedDismissAria")}
+                onAction={() => {
+                  removeMomentLocal(live.id);
+                  setMomentView(null);
+                }}
+              />
+            </div>
+          );
           return (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
@@ -1166,10 +1245,45 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 }}
               />
             )}
+
+            {/* Moderation (1323): dieselbe Stelle wie das eigene „Zurückziehen",
+                nur für den Gründer/Admin am FREMDEN Moment. Rückfrage davor —
+                kein Entfernen mit einem Tipp (wie im Haus beim Raum-Löschen). */}
+            {canModerateMoment(live) && (
+              <ActionRow
+                icon={<Trash2 size={18} aria-hidden="true" />}
+                iconTone="danger"
+                title={t("kreis.momentModerateTitle")}
+                subtitle={t("kreis.momentModerateHint")}
+                actionLabel={t("kreis.memberRemoveAction")}
+                actionAriaLabel={t("kreis.momentModerateAria", { author: live.authorName })}
+                actionVariant="danger"
+                onAction={() => setModerateConfirm(live)}
+              />
+            )}
           </div>
           );
         })()}
       </AdaptiveSheet>
+
+      {/* Rückfrage vor der Moderation — `layer="stacked"`, sonst läge sie unter
+          der Vollansicht. Der Wortlaut verspricht nichts Endgültiges: der Moment
+          wird AUS DER GRUPPE entfernt, nicht „überall gelöscht" (P11). */}
+      <ConfirmDialog
+        open={moderateConfirm !== null}
+        onOpenChange={(o) => { if (!o) setModerateConfirm(null); }}
+        layer="stacked"
+        title={t("kreis.momentModerateConfirmTitle")}
+        description={moderateConfirm ? t("kreis.momentModerateConfirmBody", { author: moderateConfirm.authorName }) : ""}
+        confirmLabel={t("kreis.memberRemoveAction")}
+        cancelLabel={t("common.cancel")}
+        variant="destructive"
+        onConfirm={() => {
+          if (moderateConfirm) removeForeignMoment(moderateConfirm);
+          setModerateConfirm(null);
+          setMomentView(null);
+        }}
+      />
 
 
       {/* Moment in einer Gruppe teilen (R5): Empfänger = genau die Mitglieder
@@ -3487,6 +3601,29 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
   const { t } = useTranslation();
   const hearts = activeHearts(moment).length;
   const comments = (moment.comments ?? []).length;
+  // Vom Gründer entfernt (1323): die Kachel bleibt an ihrer Stelle, trägt aber
+  // nur noch die Zeile. Sie steht ausschließlich beim Verfasser — bei allen
+  // anderen ist der Moment weg.
+  if (isMomentRemoved(moment)) {
+    const line = moment.removedBy?.name
+      ? t("kreis.momentRemovedBy", { name: moment.removedBy.name })
+      : t("kreis.momentRemovedByUnknown");
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={line}
+        className="text-start rounded-2xl overflow-hidden bg-surface-2 border border-line border-dashed hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <span className="aspect-video bg-surface flex items-center justify-center p-2">
+          <Trash2 size={18} className="text-fg-muted" aria-hidden="true" />
+        </span>
+        <span className="block p-2.5">
+          <span className="block text-[11px] text-fg-muted line-clamp-2">{line}</span>
+        </span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"

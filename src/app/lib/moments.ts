@@ -9,6 +9,8 @@
  * Pending-Outbox beim nächsten gemeinsamen Online-Fenster.
  */
 
+import { isDeviceId } from "@/app/auth/crypto";
+import { loadIdentity } from "@/app/auth/identity";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
@@ -48,6 +50,23 @@ export interface Moment extends MomentWire {
   video?: string;
   hearts?: MomentHeart[];
   comments?: MomentComment[];
+  /**
+   * Der Gründer/Admin der Gruppe hat den Moment entfernt (11.8, Moderation).
+   * Steht NUR beim Verfasser und seinen Geräten: er behält die Stelle mit einer
+   * nüchternen Zeile, damit sein Beitrag nicht wortlos verschwindet. Bei allen
+   * übrigen Mitgliedern ist der Moment einfach weg — eine sichtbare Lösch-Spur
+   * vor der Gruppe wäre die öffentliche Markierung eines Menschen.
+   *
+   * Trägt WER, nie WARUM: den Grund erklärt der Gründer selbst (P11). Inhalt
+   * (Text, Medien, Herzen, Kommentare) fällt dabei weg — was bleibt, ist die
+   * leere Stelle mit ihrer Zeile.
+   */
+  removedBy?: { name: string; at: string };
+}
+
+/** Ist der Moment eine Entfernungs-Markierung (Inhalt weg, Zeile bleibt)? */
+export function isMomentRemoved(moment: Moment | null | undefined): boolean {
+  return !!moment?.removedBy;
 }
 
 const MOMENTS_KEY = "aregoland_moments";
@@ -79,6 +98,32 @@ function writeMoments(moments: Moment[]): void {
   // Sortierung nicht werfen — sonst bliebe der ganze Schreibvorgang liegen.
   const sorted = [...moments].sort((a, b) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? "")).slice(0, MOMENTS_CAP);
   try { localStorage.setItem(MOMENTS_KEY, JSON.stringify(sorted)); } catch { /* Quota */ }
+}
+
+/**
+ * Ein Stempel, der GARANTIERT neuer ist als `previous`. Die Entfernungs-Zeile
+ * gewinnt ihren LWW nur über den Stempel: nimmt sie den mitgereisten `deletedAt`
+ * (eine Absender-Behauptung) oder eine nachgehende lokale Uhr, könnte ein
+ * Schwestergerät sie mit seinem alten Voll-Stand wieder überschreiben und die
+ * Markierung wäre beim Verfasser weg.
+ */
+function stampAfter(previous: string | undefined): string {
+  const now = new Date().toISOString();
+  if (!previous || now > previous) return now;
+  const ms = Date.parse(previous);
+  return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : now;
+}
+
+/**
+ * Eine Entfernungs-Markierung trägt nie wieder Inhalt. Wird auf JEDES
+ * Merge-Ergebnis angewandt: Union von Herzen/Kommentaren und die Nachnahme
+ * fehlender Medien-Bytes (`applySyncedMoment`) füllten die leere Stelle sonst
+ * aus einem Nachzügler wieder auf.
+ */
+function keepRemovedEmpty(moment: Moment): Moment {
+  if (!moment.removedBy) return moment;
+  const { photo: _photo, video: _video, hearts: _hearts, comments: _comments, ...rest } = moment;
+  return { ...rest, text: "" };
 }
 
 function newMomentId(): string {
@@ -195,7 +240,12 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
       // App-Stand (oder ein Paket, dem sie oben abgenommen wurde) darf den
       // Moment nicht wieder aus seiner Gruppe werfen.
       ...(!vetted.groupId && all[idx].groupId ? { groupId: all[idx].groupId } : {}),
+      // Dasselbe für die Entfernungs-Markierung: sie überlebt jeden Nachzügler,
+      // egal wie frisch sein Stempel ist — ein entfernter Moment darf nicht über
+      // ein spätes Paket wieder auferstehen.
+      ...(all[idx].removedBy ? { removedBy: all[idx].removedBy } : {}),
     };
+    stored = keepRemovedEmpty(stored);
     all[idx] = stored;
   } else {
     stored = vetted;
@@ -217,6 +267,10 @@ function mutateMoment(momentId: string, mutate: (m: Moment) => Moment): boolean 
   const all = loadMoments();
   const idx = all.findIndex((m) => m.id === momentId);
   if (idx < 0) return false;
+  // Eine Entfernungs-Markierung nimmt nichts mehr an — weder ein Herz noch einen
+  // Kommentar. Sonst füllte ein Nachzügler aus der Outbox die leere Stelle beim
+  // Verfasser wieder mit Zählern auf.
+  if (all[idx].removedBy) return false;
   all[idx] = mutate(all[idx]);
   writeMoments(all);
   notify();
@@ -330,17 +384,149 @@ export function removeGroupMomentsLocal(groupId: string): number {
   return goneIds.length;
 }
 
+// ── Moderation: der Gründer entfernt einen fremden Moment (11.8) ────────────
+//
+// Aras 1323: „Ich als Gruppen Gründer würde gerne es auch moderieren können. Ich
+// meine Momente, auch löschen können wo andere angelegt haben." Hausrecht hat der
+// Gründer (P11) — dieselbe Linie wie im Haus, wo der News-Tab das längst kennt
+// (6.39). Das Paket ist ein `moment_revoke` mit gesetztem `removedBy`.
+//
+// Autorität kommt AUSSCHLIESSLICH aus dem eigenen Spiegel (S17): Rolle in genau
+// der Gruppe, in der der GESPEICHERTE Moment liegt, gebunden an den Transport-
+// Peer. Nichts, was im Paket steht, erteilt ein Recht — weder ein behaupteter
+// Absender noch eine behauptete Gruppen-Kennung.
+
 /**
- * Fern-Rückzug übernehmen: nur der GEBUNDENE Autor des lokal gespeicherten
- * Moments darf zurückziehen. True = entfernt.
+ * Darf `deviceId` in dieser Gruppe moderieren — Gründer (`owner`) oder ein von
+ * ihm ernannter `admin`? Das ist genau die Menge, die schon `member_removed`
+ * senden darf: wer jemanden aus der Gruppe werfen darf, darf erst recht einen
+ * Beitrag daraus entfernen.
+ *
+ * Konto-gebunden nachgeschlagen (wie `onGroupEvent`, 1039g): der Mitglieds-
+ * Eintrag trägt die kanonische Kennung der PERSON, gehandelt wird aber von
+ * irgendeinem ihrer Geräte — geräte-exakt verglichen verlöre ein Gründer seine
+ * Rechte, sobald er am Zweitgerät sitzt. Eine Rolle wird NUR in der übergebenen
+ * Gruppe gelesen: der Gründer einer ANDEREN Gruppe entfernt hier nichts.
+ *
+ * Dieselbe Regel bedient beide Seiten — die Anzeige des Knopfes und die Annahme
+ * des Pakets. Zwei Fassungen liefen auseinander.
+ */
+export function mayModerateGroup(groupId: string | null | undefined, deviceId: string | null | undefined): boolean {
+  if (!groupId || !deviceId) return false;
+  const role = loadGroupMembers(groupId).find(
+    (m) => m.deviceId === deviceId || isSenderAccountBound(m.deviceId, deviceId),
+  )?.role;
+  return role === "owner" || role === "admin";
+}
+
+/**
+ * Den Moment beim VERFASSER auf die Entfernungs-Zeile setzen (statt ihn hart zu
+ * löschen). Ohne sie verschwände sein Beitrag wortlos, er stellte ihn wieder ein
+ * und erführe nie, warum.
+ */
+function markMomentRemoved(momentId: string, byName: string): boolean {
+  const all = loadMoments();
+  const idx = all.findIndex((m) => m.id === momentId);
+  if (idx < 0) return false;
+  const at = stampAfter(all[idx].updatedAt);
+  all[idx] = keepRemovedEmpty({ ...all[idx], updatedAt: at, removedBy: { name: byName, at } });
+  writeMoments(all);
+  notify();
+  // An meine anderen Geräte als INHALTS-Änderung, NICHT als Lösch-Notiz: eine
+  // Notiz nähme dem Verfasser die Zeile drüben doch wieder weg — und mit ihr die
+  // einzige Auskunft, die er über den entfernten Beitrag noch hat.
+  mirrorMoment(all[idx], true);
+  return true;
+}
+
+/**
+ * Anzeige-Name des Entfernenden. Der Name im Paket ist eine Behauptung; maßgeblich
+ * ist der eigene Spiegel. Ein leerer Name oder eine Geräte-Kennung als „Name"
+ * (961) wird verworfen, sonst stünde beim Verfasser eine Kennung statt eines
+ * Menschen.
+ */
+function removerDisplayName(groupId: string, transportPeerId: string, claimed: string | undefined): string {
+  const mirrored = loadGroupMembers(groupId).find(
+    (m) => m.deviceId === transportPeerId || isSenderAccountBound(m.deviceId, transportPeerId),
+  )?.displayName;
+  const usable = (name: string | undefined): string => {
+    const trimmed = (name ?? "").trim();
+    return trimmed && !isDeviceId(trimmed) ? trimmed : "";
+  };
+  return usable(mirrored) || usable(claimed);
+}
+
+/**
+ * Fern-Rückzug übernehmen. Zwei getrennte Wege:
+ *
+ * 1. **Autoren-Rückzug** (ohne `removedBy`): nur der GEBUNDENE Autor des lokal
+ *    gespeicherten Moments darf zurückziehen.
+ * 2. **Moderation** (mit `removedBy`): der Absender muss in MEINEM Spiegel
+ *    Gründer/Admin genau der Gruppe sein, in der der gespeicherte Moment liegt.
+ *
+ * True = angenommen (entfernt bzw. beim Verfasser markiert).
  */
 export function applyRemoteMomentRevoke(msg: MomentRevokeMessage, transportPeerId: string | null | undefined): boolean {
   if (!msg || typeof msg.momentId !== "string" || !msg.momentId) return false;
   const stored = loadMoments().find((m) => m.id === msg.momentId);
   if (!stored) return false;
+  if (msg.removedBy) return applyModerationRemoval(stored, msg, transportPeerId);
   if (stored.authorDeviceId !== msg.authorDeviceId) return false;
   if (!isSenderAccountBound(msg.authorDeviceId, transportPeerId)) return false;
   return removeMomentLocal(msg.momentId);
+}
+
+function applyModerationRemoval(
+  stored: Moment,
+  msg: MomentRevokeMessage,
+  transportPeerId: string | null | undefined,
+): boolean {
+  if (!transportPeerId) return false;
+  // Schon markiert: nichts zu tun (ein zweites Paket erneuert die Zeile nicht).
+  if (stored.removedBy) return false;
+  // Ohne VERGEBENE Gruppen-Kennung am gespeicherten Moment gibt es keine Gruppe,
+  // in der eine Rolle gelten könnte — fail-closed. Die Ableitung aus 11.2 ist
+  // eine lokale Einordnung und begründet kein Lösch-Recht; eine vom Absender
+  // behauptete Kennung erst recht nicht (darum `stored`, nie `msg`).
+  const groupId = typeof stored.groupId === "string" ? stored.groupId : "";
+  if (!groupId) return false;
+  if (!mayModerateGroup(groupId, transportPeerId)) return false;
+  // Wartende Pakete zu diesem Moment fallen weg — ein Herz aus der Outbox darf
+  // dem entfernten Beitrag nicht hinterherreisen.
+  dropMomentFromPending(stored.id);
+  // Der Verfasser (und seine Zweitgeräte) behält die Stelle; alle anderen
+  // löschen hart — eine sichtbare Lösch-Spur vor der Gruppe wäre die öffentliche
+  // Markierung eines Menschen.
+  if (isOwnAccountDevice(stored.authorDeviceId)) {
+    return markMomentRemoved(stored.id, removerDisplayName(groupId, transportPeerId, msg.removedBy?.name));
+  }
+  return removeMomentLocal(stored.id);
+}
+
+/** Gehört diese Geräte-Kennung zu MEINEM Konto (dieses Gerät oder ein Zweitgerät)? */
+function isOwnAccountDevice(deviceId: string | null | undefined): boolean {
+  const me = loadIdentity();
+  if (!deviceId || !me?.deviceId) return false;
+  if (deviceId === me.deviceId) return true;
+  return isSenderAccountBound(deviceId, me.deviceId);
+}
+
+/**
+ * Alle wartenden Pakete zu einem Moment aus ALLEN Leitungs-Outboxen nehmen.
+ * Gleicher Griff wie beim Gruppen-Austritt (`removeGroupMomentsLocal`), nur für
+ * einen einzelnen Moment.
+ */
+export function dropMomentFromPending(momentId: string): void {
+  if (!momentId) return;
+  for (const roomId of listMomentPendingRooms()) {
+    const items = loadMomentPending(roomId);
+    const keep = items.filter((x) => x.momentId !== momentId);
+    if (keep.length === items.length) continue;
+    try {
+      if (keep.length === 0) localStorage.removeItem(pendingKey(roomId));
+      else localStorage.setItem(pendingKey(roomId), JSON.stringify(keep));
+    } catch { /* Quota */ }
+  }
 }
 
 // ── Bestand: Gruppen-Kennung nachtragen ──────────────────────────────────────
@@ -515,7 +701,7 @@ export function applySyncedMoment(incoming: Moment): boolean {
   const all = loadMoments();
   const idx = all.findIndex((m) => m.id === incoming.id);
   if (idx < 0) {
-    writeMoments([incoming, ...all]);
+    writeMoments([keepRemovedEmpty(incoming), ...all]);
     notify();
     return true;
   }
@@ -523,7 +709,7 @@ export function applySyncedMoment(incoming: Moment): boolean {
   const newer = (local.updatedAt ?? "") < (incoming.updatedAt ?? "");
   const hearts = unionHearts(local.hearts, incoming.hearts);
   const comments = unionComments(local.comments, incoming.comments);
-  const merged: Moment = newer
+  const merged: Moment = keepRemovedEmpty(newer
     ? {
         ...incoming,
         hearts,
@@ -532,6 +718,10 @@ export function applySyncedMoment(incoming: Moment): boolean {
         // vergeben (Post oder Nachzug) und der frischere Stand trägt keine,
         // bleibt meine stehen.
         ...(!incoming.groupId && local.groupId ? { groupId: local.groupId } : {}),
+        // Die Entfernungs-Markierung (11.8) genauso: hat dieses Gerät das
+        // Moderations-Paket schon bekommen und das Schwestergerät noch nicht,
+        // dürfte dessen frischerer Voll-Stand die Zeile nicht wieder überschreiben.
+        ...(local.removedBy ? { removedBy: local.removedBy } : {}),
       }
     : {
         ...local,
@@ -544,7 +734,11 @@ export function applySyncedMoment(incoming: Moment): boolean {
         // Dasselbe für die Gruppen-Kennung: hat ein Schwestergerät sie schon
         // nachgetragen und dieses noch nicht, wird sie hier übernommen.
         ...(!local.groupId && incoming.groupId ? { groupId: incoming.groupId } : {}),
-      };
+        // … und für die Entfernungs-Markierung: sie reist auch ohne neueren
+        // Stempel herüber, damit sie auf allen meinen Geräten an derselben
+        // Stelle steht.
+        ...(!local.removedBy && incoming.removedBy ? { removedBy: incoming.removedBy } : {}),
+      });
   if (JSON.stringify(merged) === JSON.stringify(local)) return false;
   all[idx] = merged;
   writeMoments(all);
