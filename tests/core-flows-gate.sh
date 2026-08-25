@@ -2092,13 +2092,30 @@ SMOKE_TESTS=(
   # alles, was reisen soll, kommt an. Der Geraete-Verteiler behaelt bewusst die andere
   # Regel — von dort kommen nur eigene Geraete, und dorthin gehoeren diese Felder.
   #
+  # SECHSTE RUNDE (Nachpruefung 1323y, kein Fund) — dazugekommen ist nur eine
+  # Zusicherung, die vorher unausgesprochen war: die Entfernungs-Zeile VERLAESST DAS
+  # GERAET NICHT. Das ist die P11-Zusage „kein Grabstein bei den uebrigen
+  # Mitgliedern" von der Sende-Seite her, und sie haelt heute aus ZWEI unabhaengigen
+  # Gruenden, die beide Zufaelle der Reihenfolge sind: die Leitungs-Outbox wird beim
+  # Markieren geraeumt, UND die Momentaufnahme darin stammt ohnehin von VOR der
+  # Markierung. Gemessen, nicht angenommen. Wer spaeter einen Re-Fanout eines
+  # BESTEHENDEN Moments baut, reisst genau das auf — dann wird hier rot, statt dass
+  # ein fremder Name in einer fremden Gruppe auftaucht.
+  #
+  # ZUR SENDE-SEITE, damit es nicht als Fehler gelesen wird: `sendMoment` nimmt den
+  # GESPEICHERTEN Moment und wirft nur Foto und Video heraus. Ein eigener Post geht
+  # damit mit `groupIdVetted: true` hinaus — lokale Buchfuehrung auf der Leitung.
+  # Beim Empfaenger prallt sie an der Positiv-Liste ab, es entsteht also nichts;
+  # `removedBy` kann diesen Weg gar nicht erst nehmen (siehe oben). Ein Gegenstueck
+  # `momentToWire` waere das saubere Aufraeumen, ist aber kein Befund.
+  #
   # WAS DIESE PRUEFUNG NICHT ZEIGT: die zwei Quellen sind nicht unabhaengig. Der
   # Autor baut seine Liste aus SEINEM Spiegel, und der ist genauso faelschbar wie
   # meiner. Wer BEIDE faelscht, bekommt zwei Ja. Der Angriff ist teurer geworden,
   # nicht unmoeglich — die Wurzel ist Deckblatt 1380.
   #
   # Gemessen vor dem Eintragen (nicht geschaetzt): heiler Stand 0 von 24 Laeufen
-  # rot bei 142 Checks. 35 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
+  # rot bei 147 Checks. 35 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
   # — JEDE schlaegt an: Rollen-Pruefung auf `return true` -> 5 rot; Beglaubigung
   # ignoriert -> 6 rot; Renn-Fall-Behauptung wieder weggeworfen -> 4 rot;
   # Nachhol-Lauf liest die geratene Kennung -> 1 rot; Nachhol-Lauf prueft die
@@ -2123,7 +2140,7 @@ SMOKE_TESTS=(
   # Voll-Stand nicht -> 2 rot; Zeile reist ohne neueren Stempel nicht herueber ->
   # 4 rot; Stempel nicht angehoben -> 1 rot; Nachzuegler laesst den Moment
   # auferstehen -> 1 rot; Markierung nimmt wieder Herzen/Kommentare an -> 2 rot;
-  # wartende Pakete nicht geraeumt -> 1 rot.
+  # wartende Pakete nicht geraeumt -> 2 rot.
   #
   # EINE der 35 schlaegt NICHT an, und das ist so richtig: `keepRemovedEmpty` beim
   # FRISCHEN Einbau -> 0 rot. Seit der Positiv-Liste kann dort gar keine Marke mehr

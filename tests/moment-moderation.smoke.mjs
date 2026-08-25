@@ -48,6 +48,7 @@ const {
   addMomentPending,
   dropMomentFromPending,
   loadMomentPending,
+  listMomentPendingRooms,
   loadMoments,
   mayModerateGroup,
   momentSyncState,
@@ -776,6 +777,27 @@ addMomentPending("room-2", { kind: "react", momentId: "moment-9", msg: { _t: "mo
 applyRemoteMomentRevoke(paket(), "GRUENDER");
 ok(loadMomentPending("room-1").length === 0 && loadMomentPending("room-2").length === 1,
    "das Entfernen räumt alle wartenden Pakete ZU DIESEM Moment aus allen Leitungen — fremde bleiben liegen");
+
+// Und die Zeile verlässt das Gerät nicht — das ist die P11-Zusage „kein Grabstein
+// bei den übrigen Mitgliedern" von der Sende-Seite her. Sie hält heute aus ZWEI
+// unabhängigen Gründen, und beide sind Zufälle der Reihenfolge: die Outbox wird
+// beim Markieren geräumt, UND die Momentaufnahme darin stammt ohnehin von vor der
+// Markierung. Wer später einen Re-Fanout eines BESTEHENDEN Moments baut, reißt
+// genau das auf — dann wird hier rot, statt dass ein fremder Name in einer
+// fremden Gruppe auftaucht.
+store.clear(); alsIch(); spiegel(GRUPPE);
+const eigenerPost = addOwnMoment({
+  authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "meiner", groupId: "group-ab",
+  moderators: loadGroupMembersFuerTest("group-ab"), recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
+});
+addMomentPending("room-lea", { kind: "post", momentId: eigenerPost.id, moment: eigenerPost });
+ok(loadMomentPending("room-lea").length === 1, "das Paket wartet in der Outbox (Empfänger offline)");
+ok(applyRemoteMomentRevoke({ _t: "moment_revoke", momentId: eigenerPost.id, authorDeviceId: "MEIN-HANDY", deletedAt: t(2), removedBy: { name: "Mama" } }, "GRUENDER") === true,
+   "die Gründerin entfernt — beim Verfasser steht die Zeile");
+ok(isMomentRemoved(loadMoments()[0]), "… Marke sitzt");
+const nochWartend = listMomentPendingRooms().flatMap((r) => loadMomentPending(r));
+ok(nochWartend.length === 0, "… und nichts wartet mehr: die Zeile kann nicht hinausgehen");
+ok(!nochWartend.some((x) => x.moment?.removedBy), "… erst recht keine Momentaufnahme MIT Zeile");
 
 // dropMomentFromPending für sich (der Sender ruft es direkt).
 lege(momentVon("MITGLIED"));
