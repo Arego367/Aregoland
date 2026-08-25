@@ -1,0 +1,44 @@
+# fail2ban-Jail fuer sshd — Vorlage fuer BEIDE Maschinen (Deckblatt 1359).
+#
+# `einrichten.sh` legt daraus `/etc/fail2ban/jail.local` an und ersetzt dabei
+# @KZ_ANSCHLUSS@ durch die Adresse, hinter der die KZ gerade sitzt.
+#
+# WARUM DIESE DATEI IM REPO LIEGT: Ohne sie kaeme der Fehler bei jedem
+# Neuaufbau einer Maschine zurueck. In Debians Vorgabe steht `port = ssh`, und
+# das loest ueber /etc/services zu Port 22 auf — sshd hoert bei uns aber auf
+# 1612. Die Sperr-Regel lag damit auf einem toten Port: `fail2ban-client status
+# sshd` meldete 18 gesperrte Adressen und 93.125 erkannte Fehlversuche, und
+# genau diese 18 Adressen fluteten ungebremst weiter. Der Zustand sah in jeder
+# Statusabfrage gesund aus; sichtbar war er nur im `nft`-Regelwerk.
+
+[DEFAULT]
+bantime  = 1h
+findtime = 10m
+maxretry = 5
+
+# Unsere eigenen Wege duerfen nie gesperrt werden — ab dem Moment, wo die
+# Sperre auf dem richtigen Port liegt, koennte sie sonst UNS treffen.
+#
+#   @KZ_ANSCHLUSS@   Anschluss, hinter dem die KZ sitzt. Sie misst jede Minute
+#                    beide Maschinen und zieht die Forgejo-Sicherungen. Die
+#                    Adresse ist eine Einwahl-Adresse und WECHSELT — nach einem
+#                    Wechsel steht hier eine veraltete. Sie schadet dann nicht
+#                    (die KZ meldet sich mit Schluessel an und loest den Filter
+#                    gar nicht aus), aber die Ausnahme greift auch nicht mehr.
+#   204.168.253.41   Bau-Server — von dort laeuft der Deploy.
+#   46.225.115.51    App-Server — von dort kommt nachts die verschluesselte
+#                    Sicherung auf den Bau-Server.
+#   172.16.0.0/12    Dockers Bruecken-Netze. Auf dem Bau-Server meldet sich der
+#                    Forgejo-Runner von 172.18.0.6 als root an; eine Selbstsperre
+#                    dort legte die ganze Bau-Kette lahm. Auf dem App-Server
+#                    meldet sich aus Docker-Netzen nichts an (in 24 h null
+#                    Zeilen) — die Ausnahme steht dort nur mit, damit beide
+#                    Maschinen dieselbe Datei tragen.
+ignoreip = 127.0.0.1/8 ::1 @KZ_ANSCHLUSS@ 204.168.253.41 46.225.115.51 172.16.0.0/12
+
+[sshd]
+enabled = true
+# NICHT `ssh` schreiben — siehe Kopf. Wer den Port hier aendert, aendert ihn
+# auch in `ssh-schutz.nft`; `ssh-schutz.sh` prueft beides gegen `sshd -T` und
+# laedt lieber gar nicht als falsch.
+port = 1612

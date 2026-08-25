@@ -1,0 +1,58 @@
+#!/usr/sbin/nft -f
+#
+# Aregoland SSH-Schutz (Deckblatt 1359).
+#
+# WOZU: Flutende Adressbereiche werden VOR sshd verworfen, statt dass sshd sie
+# abarbeitet. Jede abgearbeitete Klopf-Verbindung zaehlt in `maxstartups` mit —
+# und wenn der Zaehler oben haengt, wirft sshd auch UNSERE Verbindungen weg
+# (`kex_exchange_identification: Connection reset by peer`). Genau das ist bei
+# 1324 fuenf Mal passiert, und der Deploy geht denselben Weg.
+#
+# WARUM EINE EIGENE TABELLE: `/etc/nftables.conf` beginnt auf beiden Maschinen
+# mit `flush ruleset`. Wer den Schutz dort hineinschreibt und die Einheit
+# `nftables.service` scharf macht, raeumt beim naechsten Start Dockers Ketten
+# und die Sperr-Tabelle von fail2ban mit weg. Diese Tabelle steht deshalb fuer
+# sich, wird einzeln geladen und fasst nichts anderes an.
+#
+# PRIORITAET: `filter - 10` haengt vor fail2bans `f2b-table` (`filter - 1`).
+# Der billige Bereichs-Wurf kommt damit zuerst, die teurere Einzel-Adress-Pruefung
+# danach.
+#
+# `drop` statt `reject`: Ein Wurf ohne Antwort kostet uns kein Paket zurueck und
+# sagt der Gegenseite nichts. `reject` waere zusaetzlicher Ausgangs-Verkehr an
+# genau die Bots, die uns fluten.
+#
+# Der Port steht hier fest auf 1612 und wird von `ssh-schutz.sh` gegen
+# `sshd -T` geprueft, bevor geladen wird. Grund: Der Fehler, den dieses
+# Deckblatt aufdeckt, war eine Sperr-Regel auf dem falschen Port (fail2ban
+# sperrte auf 22, sshd hoert auf 1612) — sie sah scharf aus und griff nie.
+
+table inet aregoland-ssh
+delete table inet aregoland-ssh
+
+table inet aregoland-ssh {
+	# Dauerhaft verworfene Bereiche. `flags interval` erlaubt CIDR-Eintraege,
+	# damit ein ganzer Block mit EINEM Eintrag faellt statt mit achtzehn.
+	set flut4 {
+		type ipv4_addr
+		flags interval
+		comment "Dauerhaft verworfene IPv4-Bereiche (SSH)"
+		elements = {
+			77.83.39.0/24,
+			194.59.31.3
+		}
+	}
+
+	set flut6 {
+		type ipv6_addr
+		flags interval
+		comment "Dauerhaft verworfene IPv6-Bereiche (SSH)"
+	}
+
+	chain eingang {
+		type filter hook input priority filter - 10; policy accept;
+
+		tcp dport 1612 ip  saddr @flut4 counter drop
+		tcp dport 1612 ip6 saddr @flut6 counter drop
+	}
+}

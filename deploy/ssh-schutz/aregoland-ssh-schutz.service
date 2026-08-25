@@ -1,0 +1,23 @@
+[Unit]
+# Aregoland SSH-Schutz (Deckblatt 1359) — laedt die eigene nftables-Tabelle
+# `inet aregoland-ssh` beim Start. Sie faellt sonst mit jedem Neustart weg,
+# denn nftables-Tabellen leben nur im Kern.
+#
+# NICHT ueber `nftables.service` / `/etc/nftables.conf` — die Datei beginnt auf
+# beiden Maschinen mit `flush ruleset` und wuerde Dockers Ketten und fail2bans
+# Sperr-Tabelle mit wegraeumen.
+Description=Aregoland SSH-Schutz (flutende Bereiche vor sshd verwerfen)
+Documentation=https://forgejo.aregoland.de/aregoland/aregoland/src/branch/main/deploy/ssh-schutz
+After=network-pre.target nftables.service docker.service
+Wants=network-pre.target
+# Vor sshd, damit zwischen Start und Schutz keine Luecke klafft.
+Before=ssh.service sshd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/ssh-schutz.sh laden
+ExecStop=/usr/local/sbin/ssh-schutz.sh weg
+
+[Install]
+WantedBy=multi-user.target

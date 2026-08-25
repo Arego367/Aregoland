@@ -1,0 +1,83 @@
+#!/bin/bash
+# Aregoland SSH-Schutz — laden und nachsehen (Deckblatt 1359).
+#
+# Laeuft auf App-Server (46.225.115.51) und Bau-Server (204.168.253.41). Beide
+# hoeren auf Port 1612.
+#
+# BEFEHLE
+#   ssh-schutz.sh laden   Tabelle aus der Regel-Datei frisch laden
+#   ssh-schutz.sh stand   Was liegt drin, wie oft hat es gegriffen
+#   ssh-schutz.sh weg     Tabelle entfernen (Not-Ausstieg; nichts anderes wird angefasst)
+#
+# EINEN BEREICH AUFNEHMEN ODER HERAUSNEHMEN gibt es hier bewusst NICHT als
+# eigenen Befehl. Es geht so:
+#
+#   1. Bereich in `/etc/aregoland/ssh-schutz.nft` eintragen bzw. streichen
+#      (und dieselbe Zeile in `deploy/ssh-schutz/ssh-schutz.nft` im Repo,
+#      sonst faellt sie beim naechsten Einrichten wieder weg).
+#   2. `ssh-schutz.sh laden`
+#
+# Grund fuer diesen Umweg: Ein Pflege-Befehl muesste den Eintrag an ZWEI Stellen
+# nachziehen — in die laufende Tabelle im Kern und in die Datei, aus der beim
+# naechsten Start geladen wird. Faellt eine der beiden aus, sieht der Schutz
+# scharf aus und ist nach dem naechsten Neustart ein anderer. Genau diese Sorte
+# Fehler deckt dieses Deckblatt auf (fail2ban sperrte auf Port 22, sshd hoerte
+# auf 1612 — 18 gesperrte Adressen fluteten weiter). Der Weg ueber die Datei hat
+# diesen Fehlerfall nicht: die Datei IST der Stand, und `laden` prueft sie.
+
+set -u
+
+NFT_DATEI="${SSH_SCHUTZ_NFT:-/etc/aregoland/ssh-schutz.nft}"
+TABELLE="inet aregoland-ssh"
+
+fehler() { echo "FEHLER: $*" >&2; exit 1; }
+
+# Der Port in der Regel-Datei muss der Port sein, auf dem sshd wirklich hoert.
+# Eine Sperr-Regel auf einem toten Port beruehrt nie ein Paket und taeuscht
+# Schutz vor — deshalb wird lieber gar nicht geladen als falsch.
+port_pruefen() {
+	local echt datei
+	echt=$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')
+	[ -n "$echt" ] || fehler "sshd -T liefert keinen Port — laeuft sshd?"
+	datei=$(grep -oE 'tcp dport [0-9]+' "$NFT_DATEI" | awk '{print $3}' | sort -u)
+	[ -n "$datei" ] || fehler "in $NFT_DATEI steht keine 'tcp dport'-Regel"
+	if [ "$(printf '%s\n' "$datei" | wc -l)" -ne 1 ] || [ "$datei" != "$echt" ]; then
+		fehler "Port-Vergleich gescheitert: sshd hoert auf $echt, in $NFT_DATEI steht '$(printf '%s' "$datei" | tr '\n' ' ')'.
+Eine Sperr-Regel auf dem falschen Port sieht scharf aus und greift nie — deshalb
+wird hier nicht geladen. Port in $NFT_DATEI berichtigen und erneut versuchen."
+	fi
+	echo "Port geprueft: sshd und Regel stehen beide auf $echt."
+}
+
+case "${1:-stand}" in
+laden)
+	[ -r "$NFT_DATEI" ] || fehler "$NFT_DATEI nicht lesbar"
+	port_pruefen
+	nft -c -f "$NFT_DATEI" || fehler "Regel-Datei ist fehlerhaft — nichts geladen"
+	nft -f "$NFT_DATEI"    || fehler "Laden fehlgeschlagen"
+	# Nachsehen statt annehmen: die Tabelle muss danach wirklich stehen.
+	nft list table $TABELLE >/dev/null 2>&1 \
+		|| fehler "nft meldete Erfolg, aber $TABELLE steht nicht — von Hand nachsehen"
+	echo "Geladen."
+	;;
+
+stand)
+	if ! nft list table $TABELLE >/dev/null 2>&1; then
+		echo "Tabelle $TABELLE ist NICHT geladen."
+		exit 1
+	fi
+	nft list table $TABELLE
+	echo
+	echo "Der Zaehler an der Wurf-Regel ist der Beleg, dass der Schutz arbeitet."
+	echo "fail2bans Sperr-Liste sagt dazu nichts: was hier faellt, erreicht sshd"
+	echo "gar nicht erst, taucht also in keinem Protokoll und in keiner Sperre auf."
+	;;
+
+weg)
+	nft delete table $TABELLE 2>/dev/null && echo "Tabelle entfernt." || echo "Tabelle war nicht geladen."
+	;;
+
+*)
+	fehler "unbekannter Befehl '${1:-}' — laden | stand | weg"
+	;;
+esac
