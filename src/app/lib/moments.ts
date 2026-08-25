@@ -118,7 +118,7 @@ function groupOf(source: Moment): { groupId?: string; groupIdVetted?: true } {
  * dabei nichts Neues: die Marke wandert nur mit, wenn beide Seiten von DERSELBEN
  * Kennung reden.
  */
-function groupOfMerge(primary: Moment, other: Moment): {
+function groupOfMerge(primary: Moment, other: Moment, stored?: Moment): {
   groupId?: string; groupIdVetted?: true; groupIdClaimed?: string;
 } {
   const base = primary.groupId ? groupOf(primary) : groupOf(other);
@@ -130,9 +130,14 @@ function groupOfMerge(primary: Moment, other: Moment): {
   const withMark = vetted && base.groupId
     ? { groupId: base.groupId, groupIdVetted: true as const }
     : base;
-  // Die offene Behauptung wird nur weitergetragen, solange nichts beglaubigt ist.
+  // Die offene Behauptung wird nur weitergetragen, solange nichts beglaubigt ist —
+  // und der HIER schon liegende Anspruch gewinnt (Befund 1323u). Er entscheidet,
+  // WELCHE Gruppe später beglaubigt wird; ein Stand von drüben darf ihn darum
+  // ebenso wenig ersetzen wie die Moderations-Liste. Heute erreicht diesen Weg nur
+  // ein eigenes Gerät — die Ungleichbehandlung wäre trotzdem genau die Sorte, die
+  // später zur Lücke wird.
   if ("groupIdVetted" in withMark && withMark.groupIdVetted) return withMark;
-  const claimed = primary.groupIdClaimed ?? other.groupIdClaimed;
+  const claimed = stored?.groupIdClaimed ?? primary.groupIdClaimed ?? other.groupIdClaimed;
   return claimed ? { ...withMark, groupIdClaimed: claimed } : withMark;
 }
 
@@ -150,6 +155,17 @@ function groupOfMerge(primary: Moment, other: Moment): {
 export function moderationGroupIdOf(moment: Moment | null | undefined): string {
   if (!moment?.groupIdVetted) return "";
   return typeof moment.groupId === "string" ? moment.groupId : "";
+}
+
+/**
+ * Form-Schranke für den aufgehobenen Anspruch. Er ist reiner Absender-Text und —
+ * anders als eine beglaubigte Kennung — an nichts Vorhandenes gebunden; ohne
+ * Deckel schreibt ein einziges Paket beliebig viel in den Speicher (Befund 1323u).
+ * EINE Stelle für alle Wege, damit nicht wieder ein Weg daran vorbeiführt.
+ */
+function sanitizeClaimedGroupId(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 128) return undefined;
+  return isGroupRoomId(value) ? value : undefined;
 }
 
 /** Deckel für die Moderations-Liste — ein Paket von außen darf nicht wuchern. */
@@ -367,10 +383,15 @@ function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | unde
  * trägt die Kennung nach, sobald die Gruppe da ist.
  */
 function vetClaimedGroupId(incoming: Moment): Moment {
-  // Eine mitgereiste Beglaubigung ist eine Behauptung — sie wird IMMER
-  // weggeworfen und hier neu vergeben. Ohne diesen Griff schriebe der Absender
-  // sich seine eigene Beglaubigung und mit ihr das Lösch-Recht (11.27).
-  const { groupIdVetted: _claimed, ...bare } = incoming;
+  // Beglaubigung UND aufgehobener Anspruch sind Felder, die nur ICH vergebe —
+  // beide werden aus dem Paket IMMER weggeworfen und unten neu gesetzt.
+  //
+  // Der Anspruch gehört hier ausdrücklich dazu (Befund 1323u): trägt das Paket gar
+  // keine `groupId`, kehrt die Funktion gleich unten um — und nahm einen im Paket
+  // mitgeschickten Anspruch UNGEPRÜFT mit in den Speicher, vorbei an der Form- und
+  // Längen-Schranke. Ein einziges Paket eines ganz normalen Kontakts schrieb so
+  // 2 MB. Dass das Feld nicht auf `MomentWire` steht, hält zur Laufzeit nichts ab.
+  const { groupIdVetted: _mark, groupIdClaimed: _claim, ...bare } = incoming;
   const claimed = typeof bare.groupId === "string" ? bare.groupId : "";
   if (!claimed) return bare as Moment;
   const authorIsMember = loadGroupMembers(claimed).some(
@@ -388,7 +409,7 @@ function vetClaimedGroupId(incoming: Moment): Moment {
   // Absender-Text im Speicher, denn anders als die beglaubigte Kennung ist diese
   // an nichts Vorhandenes gebunden.
   const { groupId: _drop, ...rest } = bare;
-  const keep = claimed.length <= 128 && isGroupRoomId(claimed) ? claimed : "";
+  const keep = sanitizeClaimedGroupId(claimed);
   return (keep ? { ...rest, groupIdClaimed: keep } : rest) as Moment;
 }
 
@@ -427,7 +448,7 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
       // App-Stand (oder ein Paket, dem sie oben abgenommen wurde) darf den
       // Moment nicht wieder aus seiner Gruppe werfen. Kennung, Beglaubigung und
       // offene Behauptung werden dabei zusammen geführt, nie einzeln (11.27).
-      ...groupOfMerge(vetted, all[idx]),
+      ...groupOfMerge(vetted, all[idx], all[idx]),
       // Dasselbe für die Entfernungs-Markierung: sie überlebt jeden Nachzügler,
       // egal wie frisch sein Stempel ist — ein entfernter Moment darf nicht über
       // ein spätes Paket wieder auferstehen.
@@ -939,7 +960,17 @@ export function momentSyncState(): Moment[] {
  * LWW über `updatedAt`; ist der Stand nicht neuer, werden nur Herzen/Kommentare
  * vereinigt und fehlende Medien-Bytes angenommen.
  */
-export function applySyncedMoment(incoming: Moment): boolean {
+export function applySyncedMoment(raw: Moment): boolean {
+  // Was von einem eigenen Gerät hereinkommt, wird EINMAL auf Form gebracht, bevor
+  // irgendein Zweig es anfasst (Befund 1323u): der `newer`-Zweig nahm `...incoming`
+  // roh und legte dabei `["CARLA",{"boese":1},"CARLA","",123]` ab, während der
+  // andere Zweig säuberte. Kein Recht entstand daraus — beim Lesen wird ohnehin
+  // sanitisiert —, aber im Speicher lag je nach Weg etwas anderes, und zwei Zweige
+  // sagten Verschiedenes. Der Anspruch bekommt dieselbe Form-Schranke wie beim
+  // Empfang; er ist auch hier nichts, was ein anderer setzen dürfte.
+  const incoming: Moment = raw && typeof raw === "object"
+    ? { ...raw, moderators: sanitizeModerators(raw.moderators), groupIdClaimed: sanitizeClaimedGroupId(raw.groupIdClaimed) }
+    : raw;
   if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
   if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
   if (typeof incoming.createdAt !== "string" || typeof incoming.updatedAt !== "string") return false;
@@ -964,7 +995,7 @@ export function applySyncedMoment(incoming: Moment): boolean {
         // nicht: ein Schwestergerät, das die Gruppe noch nicht kennt, schickt
         // seinen Stand MIT Kennung, aber OHNE Marke und nahm sie mir damit weg
         // (Befund 1323r). `groupOfMerge` führt beide zusammen, nie einzeln.
-        ...groupOfMerge(incoming, local),
+        ...groupOfMerge(incoming, local, local),
         // Die Entfernungs-Markierung (11.8) genauso: hat dieses Gerät das
         // Moderations-Paket schon bekommen und das Schwestergerät noch nicht,
         // dürfte dessen frischerer Voll-Stand die Zeile nicht wieder überschreiben.
@@ -990,7 +1021,7 @@ export function applySyncedMoment(incoming: Moment): boolean {
         // Dasselbe für die Gruppen-Kennung: hat ein Schwestergerät sie schon
         // nachgetragen oder BEGLAUBIGT und dieses noch nicht, wird beides hier
         // übernommen — dieselbe Zusammenführung wie oben, nur mit gedrehten Rollen.
-        ...groupOfMerge(local, incoming),
+        ...groupOfMerge(local, incoming, local),
         // … und für die Entfernungs-Markierung: sie reist auch ohne neueren
         // Stempel herüber, damit sie auf allen meinen Geräten an derselben
         // Stelle steht.

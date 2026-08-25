@@ -2031,13 +2031,27 @@ SMOKE_TESTS=(
   # bleibt sie stehen; sie wird nur vom Autor selbst geaendert. Gefunden beim
   # Nachfahren der Fremd-Probe des Testers, nicht vom eigenen Test.
   #
+  # VIERTE RUNDE (Befund 1323u): Die Form- und Laengen-Schranke am aufgehobenen
+  # Anspruch lag nur in EINEM Zweig von `vetClaimedGroupId`. Trug ein Paket gar
+  # keine `groupId`, kehrte die Funktion vorher um — und nahm ein mitgeschicktes
+  # `groupIdClaimed` UNGEPRUEFT mit in den Speicher: ein einziges Paket eines ganz
+  # normalen Kontakts schrieb 2 MB. Dass das Feld nicht auf `MomentWire` steht,
+  # haelt zur Laufzeit nichts ab. Jetzt werden Marke UND Anspruch aus dem Paket
+  # immer weggeworfen und nur aus der eigenen Pruefung neu gesetzt; die Schranke
+  # steht als EINE Funktion (`sanitizeClaimedGroupId`) fuer alle Wege. Dazu zwei
+  # Ungleichbehandlungen geradegezogen, beide heute nur ueber den eigenen
+  # Verteiler erreichbar: der `newer`-Zweig nahm die Moderations-Liste roh
+  # (`["CARLA",{"boese":1},"CARLA","",123]` lag im Speicher), und ein Stand von
+  # drueben durfte den hier liegenden Anspruch ersetzen — der entscheidet, WELCHE
+  # Gruppe beglaubigt wird, und ist damit so schutzwuerdig wie die Liste.
+  #
   # WAS DIESE PRUEFUNG NICHT ZEIGT: die zwei Quellen sind nicht unabhaengig. Der
   # Autor baut seine Liste aus SEINEM Spiegel, und der ist genauso faelschbar wie
   # meiner. Wer BEIDE faelscht, bekommt zwei Ja. Der Angriff ist teurer geworden,
   # nicht unmoeglich — die Wurzel ist Deckblatt 1380.
   #
   # Gemessen vor dem Eintragen (nicht geschaetzt): heiler Stand 0 von 24 Laeufen
-  # rot bei 123 Checks. 28 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
+  # rot bei 129 Checks. 31 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
   # — JEDE schlaegt an: Rollen-Pruefung auf `return true` -> 5 rot; Beglaubigung
   # ignoriert -> 6 rot; Renn-Fall-Behauptung wieder weggeworfen -> 4 rot;
   # Nachhol-Lauf liest die geratene Kennung -> 1 rot; Nachhol-Lauf prueft die
@@ -2046,7 +2060,9 @@ SMOKE_TESTS=(
   # Marke -> 1 rot; Marke wandert auf eine FREMDE Kennung -> 1 rot;
   # Verteiler-Kanal ersetzt die Autoren-Liste -> 1 rot; Verteiler-Kanal reicht sie
   # gar nicht mehr herueber -> 1 rot (letztere blieb zuerst bei 0 rot: der Testfall
-  # lief ueber den `newer`-Zweig und erreichte die Zeile nicht); Autoren-Liste ignoriert (nur noch der Spiegel) -> 7 rot;
+  # lief ueber den `newer`-Zweig und erreichte die Zeile nicht); Anspruch aus dem
+  # PAKET wird uebernommen -> 1 rot; Abgleich saeubert den hereinkommenden Stand
+  # nicht -> 1 rot; Verteiler ersetzt den hier liegenden Anspruch -> 2 rot; Autoren-Liste ignoriert (nur noch der Spiegel) -> 7 rot;
   # leere Autoren-Liste als Freibrief -> 4 rot; Spiegel-Pruefung faellt weg (nur
   # noch die Autoren-Liste) -> 1 rot; Autoren-Liste reist beim Posten nicht mit ->
   # 2 rot; Deckel der Liste faellt weg -> 1 rot; Nachzug beglaubigt seine geratene

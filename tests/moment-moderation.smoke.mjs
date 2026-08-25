@@ -476,6 +476,48 @@ applyReceivedMoment({ ...bobFrueh, id: "m-lang", groupId: "group-" + "a".repeat(
 ok(!loadMoments().find((m) => m.id === "m-lang")?.groupIdClaimed,
    "… und eine überlange auch nicht");
 
+// ── 3f) Der Anspruch ist NIE etwas aus dem Paket (Befund 1323u) ───────────
+//
+// Die Form- und Längen-Schranke lag zuerst nur in EINEM Zweig von
+// `vetClaimedGroupId`. Trug ein Paket gar keine `groupId`, kehrte die Funktion
+// vorher um — und nahm ein mitgeschicktes `groupIdClaimed` UNGEPRÜFT mit in den
+// Speicher. Ein einziges Paket eines ganz normalen Kontakts schrieb so 2 MB.
+// Dass das Feld nicht auf `MomentWire` steht, hält zur Laufzeit nichts ab.
+
+store.clear();
+store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
+spiegel({});
+const rohesPaket = (over) => ({
+  id: "m-anspruch", authorDeviceId: "BOB", authorName: "Bob", text: "hi",
+  createdAt: t(0), updatedAt: t(1), moderators: ["CARLA"],
+  recipients: [{ deviceId: "ALICE", name: "Alice" }], ...over,
+});
+applyReceivedMoment(rohesPaket({ groupIdClaimed: "group-" + "a".repeat(400) }), "BOB");
+ok(!loadMoments()[0].groupIdClaimed,
+   "ein Anspruch AUS DEM PAKET wird nie übernommen — auch nicht auf dem Weg ohne groupId");
+const gespeichert = (store.get("aregoland_moments") ?? "").length;
+ok(gespeichert < 2000, `… der Speicher bleibt klein (${gespeichert} Zeichen)`);
+
+// Auch wenn das Paket eine Kennung trägt: der Anspruch wird weggeworfen und
+// ausschließlich aus der eigenen Prüfung neu gesetzt.
+store.clear();
+store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
+spiegel({});
+applyReceivedMoment(rohesPaket({ id: "m-a2", groupId: "group-echt", groupIdClaimed: "group-mallory" }), "BOB");
+ok(loadMoments()[0].groupIdClaimed === "group-echt",
+   "der Anspruch kommt aus MEINER Prüfung, nicht aus dem Feld des Absenders");
+
+// Und über den Verteiler-Kanal wird ein hier liegender Anspruch nicht ersetzt.
+store.clear();
+store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
+spiegel({});
+applyReceivedMoment(rohesPaket({ id: "m-a3", groupId: "group-echt" }), "BOB");
+applySyncedMoment({ ...rohesPaket({ id: "m-a3", updatedAt: t(9) }), groupIdClaimed: "group-mallory" });
+ok(loadMoments()[0].groupIdClaimed === "group-echt",
+   "ein Stand vom Schwestergerät ersetzt den Anspruch nicht — er entscheidet, WELCHE Gruppe beglaubigt wird");
+applySyncedMoment({ ...rohesPaket({ id: "m-a3", updatedAt: t(9, 12) }), groupIdClaimed: "x".repeat(400) });
+ok(loadMoments()[0].groupIdClaimed === "group-echt", "… und eine unbrauchbare Form erst recht nicht");
+
 // ── 4) Beim Verfasser bleibt die Stelle stehen ──────────────────────────────
 lege(momentVon("MEIN-HANDY", { authorName: "Ich" }));
 ok(applyRemoteMomentRevoke(paket({ authorDeviceId: "MEIN-HANDY" }), "GRUENDER") === true, "beim Verfasser wird das Paket angenommen");
@@ -644,6 +686,14 @@ ok(JSON.stringify(loadMoments()[0].moderators) === JSON.stringify(["GRUENDER", "
    "ein Schwester-Stand ersetzt die Moderations-Liste NICHT");
 ok(mayModerateMoment(loadMoments()[0], "MITGLIED") === false,
    "… das einfache Mitglied kommt darüber nicht zu einem Recht");
+
+// Der `newer`-Zweig nahm die Liste roh, der andere gesäubert — im Speicher lag je
+// nach Weg etwas anderes. Kein Recht entstand daraus (beim Lesen wird ohnehin
+// sanitisiert), aber zwei Zweige sagten Verschiedenes (Befund 1323u).
+lege(momentVon("MITGLIED", { updatedAt: t(1), moderators: undefined }));
+applySyncedMoment(momentVon("MITGLIED", { updatedAt: t(6), moderators: ["GRUENDER", { boese: 1 }, "GRUENDER", "", 123] }));
+ok(JSON.stringify(loadMoments()[0].moderators) === JSON.stringify(["GRUENDER"]),
+   "auch der frischere Zweig bringt die Liste auf Form");
 
 // Liegt hier noch gar keine, ist das Schwestergerät die einzige Quelle — dann ja.
 // ACHTUNG beim Lesen: der Stand von drüben muss hier ÄLTER sein, sonst läuft der
