@@ -352,6 +352,9 @@ export default function App() {
   // Tap auf eine Erinnerungs-/Termin-Benachrichtigung: springt auf den Tag und
   // öffnet — wenn die Termin-Kennung lokal auflösbar war — direkt das Detail.
   const [calendarDeepLink, setCalendarDeepLink] = useState<{ date?: string; eventId?: string } | null>(null);
+  // Kreis → Aufgaben-/Listen-Zeile einer Gruppen-Karte: den Eintrag im Alltag
+  // aufschlagen. Termine laufen über `calendarDeepLink` (Tag + Detail).
+  const [calendarEntryLink, setCalendarEntryLink] = useState<{ kind: "task" | "list"; id: string; date?: string } | null>(null);
   // Tap auf die TEST-Benachrichtigung: zurück in die Benachrichtigungs-
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
@@ -3623,6 +3626,8 @@ export default function App() {
             onMiniChatDeepLinkConsumed={() => setAlltagDeepLink(null)}
             notificationDeepLink={calendarDeepLink}
             onNotificationDeepLinkConsumed={() => setCalendarDeepLink(null)}
+            entryDeepLink={calendarEntryLink}
+            onEntryDeepLinkConsumed={() => setCalendarEntryLink(null)}
             circleCreatePreset={circleCreatePreset}
             onCircleCreatePresetConsumed={() => setCircleCreatePreset(null)}
             onCircleCreateDone={() => {
@@ -3761,7 +3766,23 @@ export default function App() {
               }
             }}
             onGroupCreated={handleGroupCreated}
-            onOpenCalendar={() => setCurrentScreen("calendar")}
+            onOpenCalendar={(target) => {
+              // Eine Zeile der Gruppen-Karte verspricht „Termin … öffnen". Ohne
+              // Ziel landete der Tap im Alltag von HEUTE — ein Termin an einem
+              // anderen Tag war über die Gruppe damit gar nicht erreichbar.
+              // Jetzt trägt jede Zeile ihr Ziel mit und schlägt es auf.
+              setCalendarDeepLink(
+                target?.kind === "event" ? { date: target.date, eventId: target.eventId }
+                : target?.kind === "day" ? { date: target.date }
+                : null,
+              );
+              setCalendarEntryLink(
+                target?.kind === "task" ? { kind: "task", id: target.taskId, date: target.date }
+                : target?.kind === "list" ? { kind: "list", id: target.listId }
+                : null,
+              );
+              setCurrentScreen("calendar");
+            }}
             onCreateCircleEvent={(inviteeIds, includeSelf, groupId) => {
               // Die Zuweisung liefert immer mindestens einen Zuständigen — mich
               // selbst oder ein Mitglied (5.66). Darum ohne Längen-Prüfung: nur

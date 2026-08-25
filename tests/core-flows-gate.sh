@@ -3197,6 +3197,41 @@ PLAYWRIGHT_TESTS=(
   # ganze Weg, die Einzel-Faelle blieben alle gruen. Zurueckgedreht jedes Mal
   # wieder 8 von 8 gruen.
   tests/kreis-anlegen-rueckkehr.spec.ts
+  # KREIS -> EINE ZEILE DER GRUPPEN-KARTE OEFFNET IHREN EINTRAG (Deckblatt 1329)
+  # — der Befund war „ich habe mehrere Termine in der Gruppe erstellt, aber ich
+  # kann die nicht bearbeiten; wenn ein Termin nicht an mich zugewiesen ist,
+  # kann ich das nicht mehr anklicken". Die Zeile WAR ein Knopf und hiess
+  # „Termin … oeffnen" — sie oeffnete aber nur den Kalender, und der stand auf
+  # HEUTE. Ein Termin an einem anderen Tag war ueber die Gruppe damit gar nicht
+  # erreichbar: kein Detail, kein Bearbeiten, kein Entfernen. Wer einen Termin
+  # nur fuers Kind stellt, hat ausser dieser Zeile keinen Weg dorthin.
+  #
+  # Warum im Gate: dieselbe Bruchart wie die beiden Eintraege darueber — eine
+  # Kette ueber DREI Dateien (KreisScreen -> App.tsx -> CalendarScreen), deren
+  # Glieder einzeln unauffaellig sind. Ein weggefallenes Ziel ist kein Absturz
+  # und keine Fehlermeldung: der Knopf faerbt sich, ein Schirm wechselt, und
+  # der Eintrag ist trotzdem nicht da. Von Hand sieht das aus wie „hat wohl
+  # nicht geladen". Die Zeilen-Arten stehen einzeln drin, weil sie
+  # verschiedene Wege nehmen: Termin und Einladung ueber den Termin-Deep-Link
+  # (Tag + Detail), Aufgabe und Liste ueber den Eintrags-Deep-Link. Die
+  # Einladung liegt NICHT in den eigenen Terminen, sie wird erst aus
+  # `invitations` aufgeloest — faellt diese Aufloesung weg, bleibt genau diese
+  # eine Zeile stumm und die drei anderen gehen weiter.
+  #
+  # Der erste Fall hoert nicht beim geoeffneten Detail auf, sondern aendert den
+  # Titel und liest ihn aus dem Speicher zurueck: „ich kann die nicht
+  # bearbeiten" ist erst dann beantwortet, wenn die Aenderung liegen bleibt.
+  #
+  # Gemessen, nicht geschaetzt — 5 Faelle, ~13 s. Verlaesslichkeit: 16 Laeufe
+  # gegen den heilen Stand, 16 von 16 gruen, kein einziger flaky; gegen den
+  # kaputten Stand (Termin-Zeile ohne Ziel = der Rueckfall selbst) 8 von 8
+  # gefangen. Gegenprobe vor dem Eintragen, jede Mutation einzeln, Rest heil:
+  # Termin-Zeile ohne Ziel 2 von 5 rot; Aufgaben-Zeile ohne Ziel 1 rot;
+  # Listen-Zeile ohne Ziel 1 rot; Sammel-Link „+N weitere" ohne Ziel 1 rot;
+  # Eintrags-Deep-Link in App.tsx gekappt 2 rot; Termin-Deep-Link in App.tsx
+  # gekappt 3 rot; Einladungs-Aufloesung im CalendarScreen entfernt 1 rot.
+  # Jedes Mal zurueckgedreht wieder 5 von 5 gruen.
+  tests/kreis-eintrag-oeffnen.spec.ts
   # STUNDENPLAN-BEREICH IM KREIS (11.28): Der Bereich zeigt den heutigen Tag —
   # und darunter, WAS MIT MUSS. Genau diese Verbindung ist die, die man
   # verlieren kann, ohne dass irgendwo etwas rot wird: die Pack-Posten haengen

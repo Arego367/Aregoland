@@ -1277,6 +1277,15 @@ interface CalendarScreenProps {
    */
   notificationDeepLink?: { date?: string; eventId?: string } | null;
   onNotificationDeepLinkConsumed?: () => void;
+  /**
+   * Kreis → Tap auf eine Aufgaben-/Listen-Zeile einer Gruppen-Karte: den
+   * Eintrag im Alltag zum Bearbeiten aufschlagen. `date` springt zusätzlich auf
+   * den Fälligkeitstag, damit die Aufgabe auch in ihrer Tages-Blase steht.
+   * Termine laufen über `notificationDeepLink` — dort steckt der Weg zum
+   * Termin-Detail schon.
+   */
+  entryDeepLink?: { kind: "task" | "list"; id: string; date?: string } | null;
+  onEntryDeepLinkConsumed?: () => void;
   /** 1155d: Mini-Chat-Header „Im Chat öffnen"-Link öffnet 1:1-Chat. */
   onOpenContainerChat?: (peerDeviceId: string) => void;
   /**
@@ -1309,6 +1318,8 @@ export default function CalendarScreen({
   onMiniChatDeepLinkConsumed,
   notificationDeepLink = null,
   onNotificationDeepLinkConsumed,
+  entryDeepLink = null,
+  onEntryDeepLinkConsumed,
   onOpenContainerChat,
   onOpenSpaceTasks,
   circleCreatePreset = null,
@@ -1381,6 +1392,7 @@ export default function CalendarScreen({
   const [detailInstanceDate, setDetailInstanceDate] = useState<string | null>(null);
   // Welches Benachrichtigungs-Ziel schon verbraucht ist (siehe Konsum-Effekt).
   const consumedNotificationLinkRef = useRef<object | null>(null);
+  const consumedEntryLinkRef = useRef<object | null>(null);
   const [editingInstanceDate, setEditingInstanceDate] = useState<string | null>(null);
   const [calSearchOpen, setCalSearchOpen] = useState(false);
   const [calSearchQuery, setCalSearchQuery] = useState("");
@@ -1979,7 +1991,13 @@ export default function CalendarScreen({
     if (consumedNotificationLinkRef.current === notificationDeepLink) return;
     consumedNotificationLinkRef.current = notificationDeepLink;
     const { date, eventId } = notificationDeepLink;
-    const master = eventId ? events.find((e) => e.id === eventId) : undefined;
+    // Eigene Termine zuerst; findet sich dort nichts, kann es eine empfangene
+    // Einladung sein (`invite-…`, aus dem Kreis angetippt). Die liegt nicht in
+    // `events`, sondern nur in `invitations`.
+    const master = eventId
+      ? (events.find((e) => e.id === eventId)
+        ?? invitationsToEvents(invitations).find((e) => e.id === eventId))
+      : undefined;
     // Ohne Datum im Ziel den Tag des Termins nehmen (Einmal-Termin mit genau
     // einer Erinnerung trägt nur die blanke Termin-Kennung).
     const day = date ?? master?.date;
@@ -1993,7 +2011,24 @@ export default function CalendarScreen({
       setDetailInstanceDate(day ?? master.date);
     }
     onNotificationDeepLinkConsumed?.();
-  }, [notificationDeepLink, events, onNotificationDeepLinkConsumed]);
+  }, [notificationDeepLink, events, invitations, onNotificationDeepLinkConsumed]);
+
+  // Kreis → Aufgaben-/Listen-Zeile einer Gruppen-Karte. Gleiches Versprechen wie
+  // beim Termin oben: die Zeile schlägt IHREN Eintrag auf, nicht bloß den
+  // Kalender. Einmal verbrauchen, sonst risse ein Refresh den Editor erneut auf.
+  useEffect(() => {
+    if (!entryDeepLink) return;
+    if (consumedEntryLinkRef.current === entryDeepLink) return;
+    consumedEntryLinkRef.current = entryDeepLink;
+    if (entryDeepLink.date) {
+      setAlltagDay(entryDeepLink.date);
+      setSelectedDate(parseDate(entryDeepLink.date));
+    }
+    setView("alltag");
+    if (entryDeepLink.kind === "task") setPendingOpenTaskId(entryDeepLink.id);
+    else setPendingOpenListId(entryDeepLink.id);
+    onEntryDeepLinkConsumed?.();
+  }, [entryDeepLink, onEntryDeepLinkConsumed]);
 
   // Öffnet die Termin-Erstellungs-Maske DIREKT (Forgejo #53). Der frühere
   // Zwischenschritt — Plus-/Stift-Einstieg öffnete den add-only

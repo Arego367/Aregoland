@@ -207,9 +207,25 @@ import { areChildRoomLikesBlocked } from "@/app/lib/child-lock";
  */
 
 
+/**
+ * Ziel eines Taps auf eine Zeile der Gruppen-Karte. Die Zeile verspricht „Termin
+ * … öffnen" — also führt sie zum EINTRAG, nicht bloß in den Kalender: der Tap
+ * landete früher im Alltag von HEUTE, und ein Termin an einem anderen Tag war
+ * damit über die Gruppe gar nicht mehr erreichbar (Support: „wenn ein Termin
+ * nicht an mich zugewiesen ist, kann ich das nicht mehr anklicken").
+ * `day` ist der Sammel-Sprung von „+N weitere": Tag aufschlagen, kein Detail.
+ */
+export type CircleOpenTarget =
+  | { kind: "event"; eventId: string; date: string }
+  | { kind: "task"; taskId: string; date?: string }
+  | { kind: "list"; listId: string }
+  | { kind: "day"; date: string };
+
 /** Kommender Kreis-Termin (echt): eigener Termin oder empfangene Einladung. */
 interface CircleEventItem {
   key: string;
+  /** Kalender-Kennung zum Aufschlagen: eigener Termin `ev.id`, Einladung `invite-<id>`. */
+  eventId: string;
   title: string;
   /** Nächstes Vorkommen (Serien expandiert), YYYY-MM-DD. */
   date: string;
@@ -222,6 +238,8 @@ interface CircleEventItem {
 /** Geteilte Kreis-Aufgabe (echt) mit Beteiligten-Zusammenfassung. */
 interface CircleTaskItem {
   key: string;
+  /** Aufgaben-Kennung zum Aufschlagen (Alltag-Editor). */
+  taskId: string;
   title: string;
   done: boolean;
   dueDate: string;
@@ -263,8 +281,9 @@ interface KreisScreenProps {
   onOpenPersonChat: (deviceId: string, displayName: string) => void;
   /** Nach dem Anlegen: P2P-Einladung + Chat öffnen (gleicher Pfad wie in Menschen). */
   onGroupCreated: (groupId: string) => void;
-  /** Öffnet den Kalender (Tap auf einen Kreis-Termin / „+N weitere"). */
-  onOpenCalendar: () => void;
+  /** Öffnet den Kalender. Mit Ziel schlägt er den angetippten Eintrag auf
+   *  (Termin-Detail bzw. Aufgaben-/Listen-Editor), ohne Ziel nur den Alltag. */
+  onOpenCalendar: (target?: CircleOpenTarget) => void;
   /** „+ Termin" im Kreis: Kalender öffnen + Termin-Maske mit diesen Eingeladenen
    *  vorbelegen. `includeSelf` = stehe ich selbst mit drin (5.66). `groupId` =
    *  die Gruppen-Karte, aus der es losging — dorthin geht es danach zurück. */
@@ -526,8 +545,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Geräte-Menge Kind(+seine Geräte) bzw. Verwalter gefiltert. Abgeschirmt ist
   // das automatisch: Einladungen reisen ohnehin nur an genau diese Geräte.
   type RoundContent = {
-    events: { items: CircleEventItem[]; more: number };
-    tasks: { items: CircleTaskItem[]; more: number };
+    // `moreDate` = Tag des ersten NICHT gezeigten Eintrags. „+N weitere" springt
+    // dorthin statt auf heute — sonst führt auch dieser Weg ins Leere.
+    events: { items: CircleEventItem[]; more: number; moreDate?: string };
+    tasks: { items: CircleTaskItem[]; more: number; moreDate?: string };
     lists: { items: TaskList[]; more: number };
     total: number;
   };
@@ -542,18 +563,21 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // gestern begann und heute noch läuft, gehört weiter in die Liste.
       const next = eventDatesInRange(ev, today, horizon)[0] ?? null;
       if (!next) continue;
-      events.push({ key: `ev-${ev.id}`, title: ev.title, date: next, startTime: ev.startTime, tag: { kind: "all" } });
+      events.push({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date: next, startTime: ev.startTime, tag: { kind: "all" } });
     }
     for (const inv of snapshot.invitations) {
       if (inv.blocked || inv.myStatus === "declined") continue;
       if (!deviceIds.has(inv.organizerDeviceId) || inv.date < today) continue;
-      events.push({ key: `inv-${inv.eventId}`, title: inv.title, date: inv.date, startTime: inv.startTime, tag: { kind: "all" } });
+      // Empfangene Einladung: im Kalender liegt sie unter `invite-<eventId>`
+      // (invitationsToEvents) — nicht unter der nackten Termin-Kennung.
+      events.push({ key: `inv-${inv.eventId}`, eventId: `invite-${inv.eventId}`, title: inv.title, date: inv.date, startTime: inv.startTime, tag: { kind: "all" } });
     }
     events.sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
     const tasks: CircleTaskItem[] = snapshot.tasks
       .filter((task) => (task.invitedMembers ?? []).some((m) => deviceIds.has(m.deviceId)))
       .map((task) => ({
         key: `task-${task.id}`,
+        taskId: task.id,
         title: task.title,
         done: task.status === "done",
         dueDate: task.dueDate ?? "",
@@ -567,8 +591,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       .filter((l) => (l.invitedMembers ?? []).some((m) => deviceIds.has(m.deviceId)))
       .sort((a, b) => a.title.localeCompare(b.title));
     return {
-      events: { items: events.slice(0, 2), more: Math.max(0, events.length - 2) },
-      tasks: { items: tasks.slice(0, 2), more: Math.max(0, tasks.length - 2) },
+      events: { items: events.slice(0, 2), more: Math.max(0, events.length - 2), moreDate: events[2]?.date },
+      tasks: { items: tasks.slice(0, 2), more: Math.max(0, tasks.length - 2), moreDate: tasks[2]?.dueDate || undefined },
       lists: { items: lists.slice(0, 2), more: Math.max(0, lists.length - 2) },
       total: events.length + tasks.length + lists.length,
     };
@@ -1044,24 +1068,24 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   if (area === "events") {
                     sections.push(
                       <GroupAreaExtras key="events" title={t("kreis.areaEvents")} icon={<CalendarDays size={13} aria-hidden="true" />}
-                        rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} onOpen={onOpenCalendar} />)}
-                        moreCount={content.events.more} onOpenMore={onOpenCalendar}
+                        rows={content.events.items.map((item) => <CircleEventRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "event", eventId: item.eventId, date: item.date })} />)}
+                        moreCount={content.events.more} onOpenMore={() => onOpenCalendar(content.events.moreDate ? { kind: "day", date: content.events.moreDate } : undefined)}
                         addLabel={t("kreis.childAddEventShort")} addAria={t("kreis.groupAddEventAria", { name: chat.name })}
                         onAdd={() => setAssignTarget({ chat, kind: "event" })} onHide={() => hideArea("events")} groupName={chat.name} />,
                     );
                   } else if (area === "tasks") {
                     sections.push(
                       <GroupAreaExtras key="tasks" title={t("kreis.areaTasks")} icon={<ListTodo size={13} aria-hidden="true" />}
-                        rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} onOpen={onOpenCalendar} />)}
-                        moreCount={content.tasks.more} onOpenMore={onOpenCalendar}
+                        rows={content.tasks.items.map((item) => <CircleTaskRow key={item.key} item={item} onOpen={() => onOpenCalendar({ kind: "task", taskId: item.taskId, date: item.dueDate || undefined })} />)}
+                        moreCount={content.tasks.more} onOpenMore={() => onOpenCalendar(content.tasks.moreDate ? { kind: "day", date: content.tasks.moreDate } : undefined)}
                         addLabel={t("kreis.childAddTaskShort")} addAria={t("kreis.groupAddTaskAria", { name: chat.name })}
                         onAdd={() => setAssignTarget({ chat, kind: "task" })} onHide={() => hideArea("tasks")} groupName={chat.name} />,
                     );
                   } else if (area === "lists") {
                     sections.push(
                       <GroupAreaExtras key="lists" title={t("kreis.areaLists")} icon={<ListChecks size={13} aria-hidden="true" />}
-                        rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={onOpenCalendar} />)}
-                        moreCount={content.lists.more} onOpenMore={onOpenCalendar}
+                        rows={content.lists.items.map((l) => <CircleListRow key={l.id} list={l} onOpen={() => onOpenCalendar({ kind: "list", listId: l.id })} />)}
+                        moreCount={content.lists.more} onOpenMore={() => onOpenCalendar()}
                         addLabel={t("kreis.childAddListShort")} addAria={t("kreis.groupAddListAria", { name: chat.name })}
                         onAdd={() => setAssignTarget({ chat, kind: "list" })} onHide={() => hideArea("lists")} groupName={chat.name} />,
                     );
