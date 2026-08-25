@@ -36,11 +36,42 @@ set -uo pipefail
 
 EINGANG="${AREGOLAND_BACKUP_EINGANG:-$HOME/eingang}"
 AUFBEWAHRUNG_TAGE="${AREGOLAND_BACKUP_TAGE:-7}"
+# Wie viel FRÜHER als die Frist das Aufräumen zugreift, in Minuten. Das ist der
+# eigene Takt des Aufräum-Laufs (täglich = 1440), nicht eine frei gewählte
+# Marge — warum das so sein MUSS, steht bei `ueber_der_frist`. Kleiner als ein
+# Takt lässt zwangsläufig ein Zeitfenster offen, in dem etwas über der Frist
+# liegt und kein Lauf es wegräumen kann.
+AUFRAEUM_VORLAUF_MIN="${AREGOLAND_BACKUP_VORLAUF_MIN:-1440}"
 # Deckel gegen eine Lieferung, die die Platte füllt. Die Datenbank liegt bei
 # ~1 MB; 512 MB sind grosszügig und trotzdem eine Grenze.
 MAX_BYTES="${AREGOLAND_BACKUP_MAX_BYTES:-536870912}"
 
 log() { echo "[$(date '+%F %T')] [annahme] $*" >> "${AREGOLAND_BACKUP_LOG:-$HOME/annahme.log}"; }
+
+# ── Was liegt über der Frist? ────────────────────────────────────────────────
+# Nennt die Lieferungen, deren Alter über $1 Sekunden liegt — SEKUNDENGENAU.
+#
+# Warum nicht `find -mtime +N`: das rundet das Alter auf ganze Tage AB und
+# verlangt dann „mehr als N" — es greift also erst ab N+1 vollen Tagen. Was
+# täglich zur selben Uhrzeit entsteht, lebt damit einen ganzen Tag länger als
+# zugesagt.
+#
+# Und warum der Vorlauf: er ist KEINE Sicherheitsmarge, sondern der eigene Takt
+# des Aufräumens. Es läuft einmal am Tag. Alles, was nach einem Lauf über die
+# Frist wandert, liegt bis zum nächsten Lauf über der Frist — bis zu 24 Stunden
+# lang, und kein Aufräumen kann daran in dieser Zeit etwas ändern. Ein Aufräumen
+# im Tagestakt hält „höchstens $AUFBEWAHRUNG_TAGE Tage" also nur ein, wenn es
+# schon alles wegräumt, was vor seinem NÄCHSTEN Lauf die Frist erreicht — darum
+# Vorlauf = ein voller Aufräum-Takt.
+#
+# Geprüft wird dagegen gegen die Frist selbst. So bleibt der Alarm ehrlich: er
+# schlägt an, wenn das Aufräumen wirklich ausgefallen ist, und nicht dauernd
+# wegen der Lücke zwischen zwei Läufen. Zu früh weggeräumt ist gegenüber R6
+# harmlos, zu spät nicht.
+ueber_der_frist() {
+  local grenze; grenze=$(( $(date +%s) - $1 ))
+  find "$EINGANG" -maxdepth 1 -type f -name '*.cms' ! -newermt "@$grenze" 2>/dev/null
+}
 
 # ── aufräumen: abgelaufene Lieferungen hart löschen ──────────────────────────
 aufraeumen() {
@@ -48,8 +79,11 @@ aufraeumen() {
   local weg=0
   while IFS= read -r datei; do
     rm -f "$datei" && weg=$((weg + 1))
-  done < <(find "$EINGANG" -maxdepth 1 -type f -name '*.cms' -mtime "+$AUFBEWAHRUNG_TAGE" 2>/dev/null)
-  [ "$weg" -gt 0 ] && log "$weg abgelaufene Lieferung(en) weggeräumt (älter als $AUFBEWAHRUNG_TAGE Tage)"
+  done < <(ueber_der_frist "$(( AUFBEWAHRUNG_TAGE * 86400 - AUFRAEUM_VORLAUF_MIN * 60 ))")
+  # Die Zahl im Protokoll ist die Kante, an der WIRKLICH gelöscht wurde — nicht
+  # die Frist. Beide stehen da, sonst liest sich ein Wurf bei 6 Tagen wie ein
+  # Fehler gegen die 7-Tage-Zusage.
+  [ "$weg" -gt 0 ] && log "$weg abgelaufene Lieferung(en) weggeräumt (ab $(( AUFBEWAHRUNG_TAGE * 1440 - AUFRAEUM_VORLAUF_MIN )) min Alter; Frist $AUFBEWAHRUNG_TAGE Tage, Vorlauf $AUFRAEUM_VORLAUF_MIN min)"
   return 0
 }
 
@@ -145,7 +179,7 @@ pruefen() {
   fi
   # Gegenprobe zur Frist: nichts darf älter sein als die Aufbewahrung.
   local zu_alt
-  zu_alt=$(find "$EINGANG" -maxdepth 1 -type f -name '*.cms' -mtime "+$AUFBEWAHRUNG_TAGE" 2>/dev/null | wc -l)
+  zu_alt=$(ueber_der_frist "$(( AUFBEWAHRUNG_TAGE * 86400 ))" | wc -l)
   if [ "$zu_alt" -gt 0 ]; then
     echo "FEHLER: $zu_alt Sicherung(en) älter als $AUFBEWAHRUNG_TAGE Tage — Aufräumen greift nicht (R6)"
     fehler=1

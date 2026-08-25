@@ -171,6 +171,12 @@ ZIEL_DATEI="${AREGOLAND_BACKUP_ZIEL_DATEI:-$CHECKOUT/secrets/backup-ziel.env}"
 LOKAL_DIR="${AREGOLAND_BACKUP_DIR:-/root/backups/aregoland}"
 AUFBEWAHRUNG_TAGE="${AREGOLAND_BACKUP_TAGE:-7}"
 WARN_ALTER_TAGE="${AREGOLAND_BACKUP_WARN_TAGE:-2}"
+# Wie viel FRÜHER als die Frist das Aufräumen zugreift, in Minuten. Das ist der
+# eigene Takt des Aufräum-Laufs (täglich = 1440), nicht eine frei gewählte
+# Marge — warum das so sein MUSS, steht bei `ueber_der_frist`. Kleiner als ein
+# Takt lässt zwangsläufig ein Zeitfenster offen, in dem etwas über der Frist
+# liegt und kein Lauf es wegräumen kann.
+AUFRAEUM_VORLAUF_MIN="${AREGOLAND_BACKUP_VORLAUF_MIN:-1440}"
 
 # Was nicht in die Sicherung gehört — die beiden Fragen stehen im Kopf. Hinter
 # jedem Eintrag steht, WELCHE der beiden ihn hier hält (1 = kurze zugesagte
@@ -361,6 +367,31 @@ cmd_sichern() {
   [ "$FEHLER" -eq 0 ]
 }
 
+# ── Was liegt über der Frist? ────────────────────────────────────────────────
+# Nennt die Sicherungen, deren Alter über $1 Sekunden liegt — SEKUNDENGENAU.
+#
+# Warum nicht `find -mtime +N`: das rundet das Alter auf ganze Tage AB und
+# verlangt dann „mehr als N" — es greift also erst ab N+1 vollen Tagen. Was
+# täglich zur selben Uhrzeit entsteht, lebt damit einen ganzen Tag länger als
+# zugesagt.
+#
+# Und warum der Vorlauf: er ist KEINE Sicherheitsmarge, sondern der eigene Takt
+# des Aufräumens. Es läuft einmal am Tag. Alles, was nach einem Lauf über die
+# Frist wandert, liegt bis zum nächsten Lauf über der Frist — bis zu 24 Stunden
+# lang, und kein Aufräumen kann daran in dieser Zeit etwas ändern. Ein Aufräumen
+# im Tagestakt hält „höchstens $AUFBEWAHRUNG_TAGE Tage" also nur ein, wenn es
+# schon alles wegräumt, was vor seinem NÄCHSTEN Lauf die Frist erreicht — darum
+# Vorlauf = ein voller Aufräum-Takt.
+#
+# Geprüft wird dagegen gegen die Frist selbst. So bleibt der Alarm ehrlich: er
+# schlägt an, wenn das Aufräumen wirklich ausgefallen ist, und nicht dauernd
+# wegen der Lücke zwischen zwei Läufen. Zu früh weggeräumt ist gegenüber R6
+# harmlos, zu spät nicht.
+ueber_der_frist() {
+  local grenze; grenze=$(( $(date +%s) - $1 ))
+  find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' ! -newermt "@$grenze" 2>/dev/null
+}
+
 # ── Abgelaufenes wegräumen (nur Rolle „lokal") ───────────────────────────────
 # Hart löschen, nicht in die Datenmülltonne: P6 nimmt Daten mit zugesagter Frist
 # ausdrücklich aus — die Tonne würde die Frist um ihre eigene Standzeit (30 Tage)
@@ -370,7 +401,7 @@ cmd_aufraeumen() {
   local weg=0
   while IFS= read -r datei; do
     rm -f "$datei" && weg=$((weg + 1)) && log "abgelaufen, weggeräumt: $(basename "$datei")"
-  done < <(find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' -mtime "+$AUFBEWAHRUNG_TAGE" 2>/dev/null)
+  done < <(ueber_der_frist "$(( AUFBEWAHRUNG_TAGE * 86400 - AUFRAEUM_VORLAUF_MIN * 60 ))")
   return 0
 }
 
@@ -430,7 +461,7 @@ cmd_pruefen() {
   fi
   local alter_tage=$(( ( $(date +%s) - $(stat -c%Y "$juengste") ) / 86400 ))
   [ "$alter_tage" -gt "$WARN_ALTER_TAGE" ] && { echo "FEHLER: jüngste Sicherung ist $alter_tage Tage alt"; fehler=1; }
-  local zu_alt; zu_alt=$(find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' -mtime "+$AUFBEWAHRUNG_TAGE" 2>/dev/null | wc -l)
+  local zu_alt; zu_alt=$(ueber_der_frist "$(( AUFBEWAHRUNG_TAGE * 86400 ))" | wc -l)
   [ "$zu_alt" -gt 0 ] && { echo "FEHLER: $zu_alt Sicherung(en) über der Frist — Aufräumen greift nicht (R6)"; fehler=1; }
   [ "$fehler" -eq 0 ] && echo "in Ordnung: jüngste Sicherung $alter_tage Tage alt, keine über der Frist"
   return "$fehler"

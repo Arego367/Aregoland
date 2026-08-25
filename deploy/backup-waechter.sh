@@ -6,7 +6,7 @@
 # **sieben Wochen** still war. Die wöchentliche Wartung kann das nicht auffangen:
 # sie hat Prio -2, verfallene Termine sind ausdrücklich gewollt (bei Deckblatt
 # 875 verfielen drei in Folge, 23 Tage), und der Eingang ist nach spätestens
-# 8 Tagen leer. Ein Schutz, den jemand von Hand anstoßen muss, ist keiner (S12);
+# 7 Tagen leer. Ein Schutz, den jemand von Hand anstoßen muss, ist keiner (S12);
 # ein Sicherheits-Versprechen ohne Beweis ist Werbung (S7).
 #
 # WO ES LÄUFT: täglich per Cron auf dem Forgejo-/Bau-Server — der einzigen
@@ -126,7 +126,7 @@ koerper_bauen() {
   cat <<'ENDE'
 ---
 
-**Was das heißt:** Der Eingang wird weiter nach 7 Tagen geleert, auch wenn nichts Neues ankommt (so muss es sein — sonst lägen Nutzerdaten unbefristet, R6). Bleibt das hier stehen, ist nach spätestens acht Tagen **gar keine** Sicherung mehr da, nicht nur eine veraltete.
+**Was das heißt:** Der Eingang wird weiter nach 7 Tagen geleert, auch wenn nichts Neues ankommt (so muss es sein — sonst lägen Nutzerdaten unbefristet, R6). Bleibt das hier stehen, ist nach spätestens sieben Tagen **gar keine** Sicherung mehr da, nicht nur eine veraltete.
 
 **Wo nachsehen:**
 

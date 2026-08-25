@@ -842,6 +842,34 @@ SMOKE_TESTS=(
   # `data.channelId` umgestellt -> die zwei Quelltext-Checks rot. Ohne Browser ->
   # Millisekunden, deterministisch.
   tests/space-chat-channel-binding.smoke.mjs
+  # DIE EIGENE SICHERUNG DER SERVER — wie lange sie liegen darf (R6). Zwei
+  # Skripte, dasselbe Versprechen an zwei Orten: `backup-secrets.sh` sichert die
+  # Signier-Geheimnisse des Bau-Servers, `backup-annehmen.sh` nimmt die taegliche
+  # Lieferung des App-Servers an. Beide raeumen nach sieben Tagen weg — und beide
+  # pruefen selbst nach, ob das auch wirklich passiert ist.
+  #
+  # WARUM INS GATE, obwohl der Waechter taeglich meldet: der Waechter sieht nur
+  # das Ergebnis, Tage nach der Ursache, und sagt nicht WARUM. Beim Fehler aus
+  # 1335 benutzten beide Seiten der Frist — Wegraeumen und Nachpruefen —
+  # dieselbe falsche Rechnung: die eine raeumte zu spaet weg, die andere meldete
+  # das jeden Tag, und abstellen liess es sich nicht. Gemessen lagen neun statt
+  # sieben Staende auf dem Bau-Server und acht statt sieben im Eingang.
+  #
+  # DIE ZUSICHERUNG IN EINEM SATZ: ein Aufraeumen im Tagestakt haelt „hoechstens
+  # sieben Tage" nur ein, wenn es schon wegraeumt, was vor seinem NAECHSTEN Lauf
+  # sieben Tage erreicht. Der Vorlauf ist darum genau ein Aufraeum-Takt und keine
+  # gewaehlte Marge; geprueft wird gegen die Frist SELBST, sonst waere „repariert"
+  # von „Alarm leiser gestellt" nicht zu unterscheiden (dafuer steht die
+  # Gegenprobe im Test: laeuft das Aufraeumen nicht, MUSS `pruefen` anschlagen).
+  #
+  # Gegenprobe vor dem Eintragen, gemessen — nicht geschaetzt: zurueck auf
+  # `find -mtime +N` (der Original-Fehler) -> 12 Checks rot, 3 von 3 Laeufen;
+  # Vorlauf auf 60 min (faengt nur die Anniversar-Sekunde, nicht die Taktluecke)
+  # -> 4 rot, 3 von 3; Vorlauf ganz raus -> 10 rot, 2 von 2. Gegen den heilen
+  # Stand 12 von 12 Laeufen gruen, 0 falsch rot. Ohne Browser, ~0,6 s,
+  # deterministisch: die Testdateien tragen ihr Alter im Zeitstempel, es wird
+  # nichts abgewartet und keine Uhr gestellt.
+  tests/backup-aufbewahrung.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   tests/cloud-backup-engine.smoke.mjs
   tests/cloud-backup-chunks.smoke.mjs

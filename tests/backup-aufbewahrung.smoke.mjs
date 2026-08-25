@@ -1,0 +1,211 @@
+// Smoke-Test: die Sicherungen leben genau so lange wie zugesagt (R6) — und der
+// Prüflauf meldet nur, was das Aufräumen auch wirklich hätte wegräumen können.
+//
+// DER FEHLER, DEN ES HIER GAB (Deckblatt 1335, Forgejo #89):
+// Zwei Dinge zusammen, und nur beide zusammen erklären den Zustand.
+//   (a) Beide Skripte fragten mit `find -mtime +7`, was über der Frist liegt.
+//       Das rundet das Alter auf ganze Tage AB und verlangt dann „mehr als 7" —
+//       es greift also erst ab acht vollen Tagen. Was täglich zur selben Uhrzeit
+//       entsteht, lebt damit einen ganzen Tag zu lang.
+//   (b) Das Aufräumen läuft einmal am Tag. Alles, was NACH einem Lauf über die
+//       Frist wandert, liegt bis zum nächsten Lauf über der Frist — bis zu 24
+//       Stunden, und kein Aufräumen kann in dieser Zeit etwas daran ändern.
+// Beobachtet am 25.08.2026: neun Stände statt sieben auf dem Bau-Server
+// (17.–25.08.), acht statt sieben im Eingang. Der Wächter zwei Stunden nach dem
+// Aufräum-Lauf sah täglich denselben zu alten Stand und meldete „Aufräumen
+// greift nicht (R6)" — und das war wahr und mit (a)+(b) nicht abstellbar.
+//
+// DIE REGEL, DIE DARAUS FOLGT: ein Aufräumen im Tagestakt hält „höchstens sieben
+// Tage" nur ein, wenn es schon wegräumt, was vor seinem NÄCHSTEN Lauf sieben
+// Tage erreicht — der Vorlauf ist also keine gewählte Marge, sondern genau ein
+// Aufräum-Takt. Geprüft wird gegen die Frist selbst, damit der Alarm ehrlich
+// bleibt.
+//
+// WAS HIER FESTGENAGELT WIRD — die drei Aussagen, die zusammen den Fall decken:
+//   1. Was über der Frist liegt, ist nach dem Aufräum-Lauf WEG. Auch die Datei,
+//      die exakt eine Sekunde nach dem Lauf entstanden ist (der Fall oben).
+//   2. Was noch nicht über der Frist liegt, BLEIBT. Sonst wäre die Frist nur
+//      dadurch eingehalten, dass zu früh gelöscht wird.
+//   3. Nach dem Aufräumen findet `pruefen` nichts mehr — auch nicht Stunden
+//      später, wenn der Wächter läuft. Und umgekehrt: läuft das Aufräumen NICHT,
+//      schlägt `pruefen` an. Das ist der Punkt, an dem sich „repariert" von
+//      „Alarm abgestellt" unterscheidet.
+// Dazu der Dauerlauf über 14 Tage, der den beobachteten Zustand nachstellt:
+// jeden Tag erst aufräumen, dann sichern. Im Eingang dürfen nie mehr als
+// $AUFBEWAHRUNG_TAGE Stände liegen (beobachtet waren es 9).
+//
+// Die Uhr wird nicht gestellt — stattdessen tragen die Testdateien ihr Alter im
+// Zeitstempel, und „zwei Stunden später" heißt: alle Zeitstempel zwei Stunden
+// zurücksetzen. Damit ist der Test frei von Wartezeiten und kann nicht flackern.
+//
+// Läuft als:  npx tsx tests/backup-aufbewahrung.smoke.mjs
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readdirSync, utimesSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, "..");
+const TAG = 86400;
+const FRIST_TAGE = 7;              // AUFBEWAHRUNG_TAGE, Standard beider Skripte
+const VORLAUF_S = 24 * 60 * 60;    // AUFRAEUM_VORLAUF_MIN, Standard beider Skripte
+const TAKT_S = 24 * 60 * 60;       // so oft läuft das Aufräumen (Cron, täglich)
+const FRIST_S = FRIST_TAGE * TAG;
+
+let pass = 0, fail = 0;
+const ok = (c, n) => { c ? pass++ : (fail++, console.error(`  FAIL: ${n}`)); };
+
+const arbeit = mkdtempSync(path.join(tmpdir(), "backup-frist-"));
+const zertifikat = path.join(arbeit, "zertifikat-attrappe.pem");
+writeFileSync(zertifikat, "nur da, damit `pruefen` nicht am fehlenden Zertifikat scheitert\n");
+
+// ── Die beiden Skripte hinter einer gemeinsamen Bedienung ────────────────────
+// Sie sichern dasselbe Versprechen an zwei Orten: der App-Server liefert, der
+// Bau-Server nimmt an und sichert daneben seine eigenen Geheimnisse. Ein Fehler
+// in der Frist ist an beiden Orten derselbe Fehler, also wird auch beides
+// gleich geprüft.
+const SEITEN = [
+  {
+    name: "backup-secrets.sh (eigene Sicherung des Bau-Servers)",
+    skript: path.join(root, "deploy/backup-secrets.sh"),
+    ordner: path.join(arbeit, "aregoland"),
+    datei: (i) => `sicherung-${String(i).padStart(4, "0")}.cms`,
+    umgebung: (o) => ({
+      AREGOLAND_BACKUP_DIR: o,
+      AREGOLAND_BACKUP_ZERT: zertifikat,
+      // Ohne Ziel-Datei gilt die Rolle „lokal sichern" — nur die hat eine
+      // Aufbewahrung. Der Pfad darf es darum nicht geben.
+      AREGOLAND_BACKUP_ZIEL_DATEI: path.join(arbeit, "kein-ziel.env"),
+    }),
+  },
+  {
+    name: "backup-annehmen.sh (Eingang der Lieferungen vom App-Server)",
+    skript: path.join(root, "deploy/backup-annehmen.sh"),
+    ordner: path.join(arbeit, "eingang"),
+    datei: (i) => `sicherung-2026010${i % 10}-033002-${1000 + i}.cms`,
+    umgebung: (o) => ({
+      AREGOLAND_BACKUP_EINGANG: o,
+      AREGOLAND_BACKUP_LOG: path.join(arbeit, "annahme.log"),
+    }),
+  },
+];
+
+function ruf(seite, befehl) {
+  const umgebung = { ...process.env, ...seite.umgebung(seite.ordner) };
+  // `backup-annehmen.sh` erzwingt `annehmen`, sobald es eine SSH-Sitzung sieht.
+  // Der Test läuft aber oft selbst über SSH — ohne dieses Aufräumen der
+  // Umgebung würde er die Standardeingabe entgegennehmen statt zu prüfen.
+  delete umgebung.SSH_CONNECTION;
+  delete umgebung.SSH_CLIENT;
+  delete umgebung.SSH_TTY;
+  try {
+    return { rc: 0, text: execFileSync("bash", [seite.skript, befehl], { env: umgebung, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) };
+  } catch (e) {
+    return { rc: e.status ?? 1, text: `${e.stdout ?? ""}${e.stderr ?? ""}` };
+  }
+}
+
+/** Legt eine Datei an, deren Zeitstempel `alterS` Sekunden zurückliegt. */
+function lege(seite, name, alterS) {
+  const p = path.join(seite.ordner, name);
+  writeFileSync(p, "x".repeat(200));
+  const t = Date.now() / 1000 - alterS;
+  utimesSync(p, t, t);
+  return name;
+}
+
+const liste = (seite) => readdirSync(seite.ordner).filter((f) => f.endsWith(".cms")).sort();
+const dumm = (seite) => new Set(liste(seite));
+
+/** Setzt alle Zeitstempel um `sekunden` zurück — „so viel später". */
+function spuleVor(seite, sekunden) {
+  for (const f of liste(seite)) {
+    const p = path.join(seite.ordner, f);
+    const t = statSync(p).mtimeMs / 1000 - sekunden;
+    utimesSync(p, t, t);
+  }
+}
+
+for (const seite of SEITEN) {
+  console.log(`\n── ${seite.name}`);
+  rmSync(seite.ordner, { recursive: true, force: true });
+  mkdirSync(seite.ordner, { recursive: true });
+
+  // ── 1./2. Die Grenze sitzt da, wo sie hingehört ────────────────────────────
+  // Aufgeräumt wird ab `Frist − Vorlauf`, und der Vorlauf ist ein voller
+  // Aufräum-Takt. Beide Seiten der Kante werden geprüft, sonst wäre „alles
+  // löschen" ein bestandener Test.
+  //
+  // Die Kanten-SEKUNDE selbst steht hier bewusst nicht: `date +%s` in den
+  // Skripten rechnet in ganzen Sekunden, die Zeitstempel der Dateien tragen
+  // Bruchteile. Wer genau auf der Kante liegt, entscheidet damit ein
+  // Rundungsrest — das ist keine Zusicherung, die jemand halten kann, und ein
+  // Test, der sie verlangt, flackert. Geprüft wird darum je eine Minute
+  // daneben; für die Frist macht eine Sekunde ohnehin keinen Unterschied.
+  const faelle = [
+    // [Alter in Sekunden, soll es weg?, wofür der Fall steht]
+    [FRIST_S - 1,          true,  "eine Sekunde vor der vollen Frist — GENAU der Fall aus 1335"],
+    [8 * TAG - 1,          true,  "acht Tage minus eine Sekunde — was `-mtime +7` liegen ließ"],
+    [9 * TAG,              true,  "neun Tage — so alt wurden sie tatsächlich"],
+    [FRIST_S - VORLAUF_S + 60, true,  "eine Minute nach der Aufräum-Kante"],
+    [FRIST_S - VORLAUF_S - 60, false, "eine Minute vor der Aufräum-Kante"],
+    [5 * TAG,              false, "fünf Tage — mitten in der Frist"],
+    [60,                   false, "eben erst entstanden"],
+  ];
+  const erwartetWeg = new Set(), erwartetDa = new Set();
+  faelle.forEach(([alter, weg], i) => {
+    const n = lege(seite, seite.datei(i), alter);
+    (weg ? erwartetWeg : erwartetDa).add(n);
+  });
+
+  const nachAufraeumen = (ruf(seite, "aufraeumen"), dumm(seite));
+  faelle.forEach(([alter, weg, wofuer], i) => {
+    const n = seite.datei(i);
+    ok(nachAufraeumen.has(n) === !weg,
+      `${weg ? "muss weg" : "muss bleiben"}: ${wofuer} (${alter}s alt)`);
+  });
+
+  // ── 3. Was übrig ist, überlebt bis zum nächsten Aufräum-Lauf ohne Alarm ───
+  // Das ist die Aussage, an der es hing — und zwar in ihrer vollen Länge: der
+  // nächste Lauf, der etwas wegräumen KÖNNTE, kommt erst einen Takt später.
+  // Alles, was bis dahin über die Frist wandert, hätte das Aufräumen schon
+  // jetzt erwischen müssen. Hält der Vorlauf einen ganzen Takt aus, hält er
+  // auch den Wächter zwei Stunden nach dem Lauf aus — die kürzere Probe ist
+  // darin enthalten.
+  spuleVor(seite, TAKT_S);
+  const wache = ruf(seite, "pruefen");
+  ok(wache.rc === 0 && !/FEHLER/.test(wache.text),
+    `Prüflauf einen vollen Aufräum-Takt später ist still (Ausgang ${wache.rc}: ${wache.text.trim().split("\n")[0]})`);
+
+  // ── 3b. Läuft das Aufräumen NICHT, schlägt der Prüflauf an ────────────────
+  // Die Gegenprobe zur Reparatur: der Alarm darf nicht dadurch verschwunden
+  // sein, dass er leiser gestellt wurde.
+  lege(seite, seite.datei(90), FRIST_S + 60);
+  const alarm = ruf(seite, "pruefen");
+  ok(alarm.rc !== 0 && /FEHLER: .*(über der Frist|älter als)/.test(alarm.text),
+    `Prüflauf schlägt an, wenn wirklich etwas über der Frist liegt (Ausgang ${alarm.rc})`);
+
+  // ── 4. Dauerlauf: 14 Tage „erst aufräumen, dann sichern" ──────────────────
+  // Genau die Reihenfolge des echten Cron-Eintrags, und die neue Datei entsteht
+  // eine Sekunde NACH dem Aufräumen — das war die Falle. Beobachtet wurden neun
+  // Stände im Ordner; liegen dürfen höchstens sieben.
+  rmSync(seite.ordner, { recursive: true, force: true });
+  mkdirSync(seite.ordner, { recursive: true });
+  let hoechststand = 0, aeltestesAmWaechter = 0;
+  for (let tag = 0; tag < 14; tag++) {
+    spuleVor(seite, TAG);              // ein Tag vergeht
+    ruf(seite, "aufraeumen");          // 3:30:00 — der Cron-Lauf räumt zuerst auf
+    lege(seite, seite.datei(200 + tag), -1); // 3:30:01 — und legt dann den neuen Stand ab
+    hoechststand = Math.max(hoechststand, liste(seite).length);
+    // 5:30 — der Wächter schaut zwei Stunden später.
+    const alter = liste(seite).map((f) => Date.now() / 1000 - statSync(path.join(seite.ordner, f)).mtimeMs / 1000 + 2 * 60 * 60);
+    aeltestesAmWaechter = Math.max(aeltestesAmWaechter, ...alter);
+  }
+  ok(hoechststand <= FRIST_TAGE,
+    `Dauerlauf: nie mehr als ${FRIST_TAGE} Stände im Ordner (waren: ${hoechststand})`);
+  ok(aeltestesAmWaechter <= FRIST_S,
+    `Dauerlauf: nichts ist zur Wächter-Zeit über der Frist (ältestes: ${(aeltestesAmWaechter / TAG).toFixed(3)} Tage)`);
+}
+
+rmSync(arbeit, { recursive: true, force: true });
+console.log(`\n${pass} ok, ${fail} fehlgeschlagen`);
+process.exit(fail === 0 ? 0 : 1);
