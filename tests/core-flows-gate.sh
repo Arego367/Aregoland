@@ -1953,19 +1953,32 @@ SMOKE_TESTS=(
   # kontrolliertem Stempel angefahren (`legeMarkiert`) — ohne den Griff liefen sie
   # gruen durch, ohne irgendetwas zu pruefen.
   #
+  # NACHGESCHAERFT (Befund des Testers zu 1323b): Autoritaet haengt seither an
+  # einer BEGLAUBIGTEN Kennung (`groupIdVetted`), nicht mehr an irgendeiner. Der
+  # Nachzug (11.2, `assignMissingMomentGroupIds`) RAET die Gruppe aus der
+  # Empfaenger-Menge und schrieb sie in denselben `groupId`-Platz wie eine
+  # geprueffte — wer nur „ist eine Kennung da?" fragte, machte das Raten zur
+  # Rechtsgrundlage. Und das Raten ist steuerbar: wer mir eine eigene Gruppe
+  # ankuendigt, bestimmt deren Mitglieder-Liste selbst (Bootstrap in
+  # `onGroupAnnounce` uebernimmt sie samt Rollen), also auch die Runde, gegen die
+  # geraten wird. Der Fall steht als 3c im Test, End-to-End ueber den echten
+  # Empfangs-Weg: ein Kontakt, der NIE in der Gruppe des Autors war, loeschte
+  # fremde Beitraege von den Geraeten Dritter.
+  #
   # Gemessen vor dem Eintragen (nicht geschaetzt): heiler Stand 0 von 24 Laeufen
-  # rot. Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil: Rollen-Pruefung
-  # auf `return true` verkuerzt -> 12 rot; fail-closed ohne Kennung entfernt ->
-  # 2 rot; Autoritaet aus der BEHAUPTETEN statt der gespeicherten Kennung -> 2 rot;
-  # Verfasser verliert seine Zeile (immer hart loeschen) -> 1 rot; keepRemovedEmpty
-  # ohne Wirkung -> 4 rot; Zeile ueberlebt den frischeren Voll-Stand nicht -> 2 rot;
-  # Zeile reist ohne neueren Stempel nicht herueber -> 4 rot; Stempel nicht
-  # angehoben -> 1 rot; Nachzuegler laesst den Moment auferstehen -> 1 rot;
-  # Markierung nimmt wieder Herzen/Kommentare an -> 2 rot; wartende Pakete nicht
-  # geraeumt -> 1 rot. EINE Gegenprobe schlaegt NICHT an: `if (!transportPeerId)
-  # return false` entfernt -> 0 rot. Das ist keine Luecke, sondern doppelt
-  # gesichert — `mayModerateGroup` weist ein leeres Geraet ohnehin ab. Wer die
-  # Rollen-Pruefung dort einmal lockert, hat den Schutz allein an dieser Zeile.
+  # rot bei 78 Checks. 18 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
+  # — JEDE schlaegt an: Rollen-Pruefung auf `return true` -> 12 rot; Beglaubigung
+  # ignoriert (Autoritaet wieder aus jeder Kennung) -> 7 rot; Nachzug beglaubigt
+  # seine geratene Kennung -> 4 rot; Absender darf seine Beglaubigung selbst
+  # behaupten -> 1 rot; Empfang beglaubigt gar nicht -> 3 rot; eigener Post nicht
+  # beglaubigt -> 1 rot; Marke faellt beim Erhalt der Kennung weg -> 1 rot; Marke
+  # faellt im Abgleich weg (beide Richtungen) -> je 1 rot; fail-closed ohne
+  # Kennung entfernt -> 4 rot; Verfasser verliert seine Zeile -> 1 rot;
+  # keepRemovedEmpty ohne Wirkung -> 4 rot; Zeile ueberlebt den frischeren
+  # Voll-Stand nicht -> 2 rot; Zeile reist ohne neueren Stempel nicht herueber ->
+  # 4 rot; Stempel nicht angehoben -> 1 rot; Nachzuegler laesst den Moment
+  # auferstehen -> 1 rot; Markierung nimmt wieder Herzen/Kommentare an -> 2 rot;
+  # wartende Pakete nicht geraeumt -> 1 rot.
   tests/moment-moderation.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im

@@ -62,6 +62,52 @@ export interface Moment extends MomentWire {
    * leere Stelle mit ihrer Zeile.
    */
   removedBy?: { name: string; at: string };
+  /**
+   * Die `groupId` ist BEGLAUBIGT — nur dann darf sie Autorität begründen (11.27).
+   * Gesetzt wird sie an genau zwei Stellen, beide mit frischer Prüfung im Rücken:
+   * beim eigenen Posten (ich habe die Gruppe selbst gewählt) und beim Empfang,
+   * wenn der Autor in MEINEM Spiegel Mitglied genau dieser Gruppe ist
+   * ({@link vetClaimedGroupId}).
+   *
+   * NICHT gesetzt wird sie vom Nachzug ({@link assignMissingMomentGroupIds}): der
+   * rät die Gruppe aus der Empfänger-Menge, und das Raten ist steuerbar — wer mir
+   * eine eigene Gruppe ankündigt, bestimmt deren Mitglieder-Liste selbst und damit
+   * die Runde, gegen die geraten wird.
+   *
+   * Absichtlich NICHT Teil von `MomentWire`: eine mitgereiste Marke ist eine
+   * Behauptung des Absenders. Sie wird beim Empfang IMMER weggeworfen und neu
+   * vergeben — dass sie auf dem Weg nach draußen am Objekt hängt (wie `hearts`
+   * und `comments` auch), erteilt darum niemandem etwas.
+   */
+  groupIdVetted?: true;
+}
+
+/**
+ * Kennung und Beglaubigung immer im DOPPEL übernehmen. Eine Marke, die an einer
+ * ANDEREN Kennung hängen bliebe, wäre genau die erschlichene Beglaubigung, gegen
+ * die sie gebaut ist — darum gibt es keinen Griff, der nur eine von beiden setzt.
+ */
+function groupOf(source: Moment): { groupId?: string; groupIdVetted?: true } {
+  if (!source.groupId) return {};
+  return source.groupIdVetted
+    ? { groupId: source.groupId, groupIdVetted: true }
+    : { groupId: source.groupId };
+}
+
+/**
+ * Die Gruppen-Kennung, die an diesem Moment ein Lösch-Recht begründen darf — oder
+ * `""`, wenn es keine gibt. Eine ABGELEITETE Kennung zählt hier nicht (11.27).
+ *
+ * Fail-closed, und das trifft auch den Bestand von vor dieser Änderung: dort ist
+ * nicht mehr feststellbar, woher die Kennung kam, also begründet sie nichts. Ein
+ * Re-Fanout des Autors beglaubigt sie beim nächsten Empfang von selbst.
+ *
+ * Dieselbe Regel bedient beide Seiten — die Anzeige des Knopfes und die Annahme
+ * des Pakets. Zwei Fassungen liefen auseinander.
+ */
+export function moderationGroupIdOf(moment: Moment | null | undefined): string {
+  if (!moment?.groupIdVetted) return "";
+  return typeof moment.groupId === "string" ? moment.groupId : "";
 }
 
 /** Ist der Moment eine Entfernungs-Markierung (Inhalt weg, Zeile bleibt)? */
@@ -153,7 +199,9 @@ export function addOwnMoment(input: {
     text: input.text,
     ...(input.photo ? { photo: input.photo } : {}),
     ...(input.video ? { video: input.video } : {}),
-    ...(input.groupId ? { groupId: input.groupId } : {}),
+    // Beglaubigt: ich stelle den Moment SELBST in diese Gruppe, die Kennung ist
+    // keine Vermutung und keine fremde Behauptung (11.27).
+    ...(input.groupId ? { groupId: input.groupId, groupIdVetted: true as const } : {}),
     ...(input.family ? { family: true } : {}),
     createdAt: now,
     updatedAt: now,
@@ -202,13 +250,19 @@ function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | unde
  * trägt die Kennung nach, sobald die Gruppe da ist.
  */
 function vetClaimedGroupId(incoming: Moment): Moment {
-  const claimed = typeof incoming.groupId === "string" ? incoming.groupId : "";
-  if (!claimed) return incoming;
+  // Eine mitgereiste Beglaubigung ist eine Behauptung — sie wird IMMER
+  // weggeworfen und hier neu vergeben. Ohne diesen Griff schriebe der Absender
+  // sich seine eigene Beglaubigung und mit ihr das Lösch-Recht (11.27).
+  const { groupIdVetted: _claimed, ...bare } = incoming;
+  const claimed = typeof bare.groupId === "string" ? bare.groupId : "";
+  if (!claimed) return bare as Moment;
   const authorIsMember = loadGroupMembers(claimed).some(
-    (m) => m.deviceId === incoming.authorDeviceId || isSenderAccountBound(m.deviceId, incoming.authorDeviceId),
+    (m) => m.deviceId === bare.authorDeviceId || isSenderAccountBound(m.deviceId, bare.authorDeviceId),
   );
-  if (authorIsMember) return incoming;
-  const { groupId: _drop, ...rest } = incoming;
+  // Genau diese Prüfung ist die Beglaubigung: sie hält den Zeitpunkt fest, zu dem
+  // ich nachgesehen habe, dass der Autor in DIESER Gruppe steht.
+  if (authorIsMember) return { ...bare, groupIdVetted: true } as Moment;
+  const { groupId: _drop, ...rest } = bare;
   return rest as Moment;
 }
 
@@ -238,8 +292,9 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
       comments: unionComments(all[idx].comments, vetted.comments),
       // Eine schon vergebene Gruppen-Kennung überlebt: ein Absender mit älterem
       // App-Stand (oder ein Paket, dem sie oben abgenommen wurde) darf den
-      // Moment nicht wieder aus seiner Gruppe werfen.
-      ...(!vetted.groupId && all[idx].groupId ? { groupId: all[idx].groupId } : {}),
+      // Moment nicht wieder aus seiner Gruppe werfen. MIT ihrer Beglaubigung —
+      // `groupOf` nimmt beide oder keine (11.27).
+      ...(!vetted.groupId && all[idx].groupId ? groupOf(all[idx]) : {}),
       // Dasselbe für die Entfernungs-Markierung: sie überlebt jeden Nachzügler,
       // egal wie frisch sein Stempel ist — ein entfernter Moment darf nicht über
       // ein spätes Paket wieder auferstehen.
@@ -484,11 +539,20 @@ function applyModerationRemoval(
   if (!transportPeerId) return false;
   // Schon markiert: nichts zu tun (ein zweites Paket erneuert die Zeile nicht).
   if (stored.removedBy) return false;
-  // Ohne VERGEBENE Gruppen-Kennung am gespeicherten Moment gibt es keine Gruppe,
-  // in der eine Rolle gelten könnte — fail-closed. Die Ableitung aus 11.2 ist
-  // eine lokale Einordnung und begründet kein Lösch-Recht; eine vom Absender
-  // behauptete Kennung erst recht nicht (darum `stored`, nie `msg`).
-  const groupId = typeof stored.groupId === "string" ? stored.groupId : "";
+  // Ohne BEGLAUBIGTE Gruppen-Kennung am gespeicherten Moment gibt es keine Gruppe,
+  // in der eine Rolle gelten könnte — fail-closed. Gelesen wird `stored`, nie
+  // `msg`: eine vom Absender behauptete Kennung erteilt nichts.
+  //
+  // Und auch die ABGELEITETE Kennung des Nachzugs (11.2) erteilt nichts. Das ist
+  // keine Feinheit, sondern der Befund zu 1323: Mallory kündigt Alice eine eigene
+  // Gruppe an, bestimmt dabei deren Mitglieder-Liste selbst (Bootstrap in
+  // `onGroupAnnounce` übernimmt sie samt Rollen) und schreibt Bob hinein. Kommt
+  // Bobs Moment bei Alice an, BEVOR sie Bobs echte Gruppe kennt, nimmt
+  // `vetClaimedGroupId` ihm die Kennung ab — und der Nachzug ordnet ihn danach
+  // Mallorys Gruppe zu. Ohne diese Zeile wäre Mallory ab da Gründerin „seiner"
+  // Gruppe und löschte Bobs Beitrag von Alices Gerät, ohne je in seiner Gruppe
+  // gewesen zu sein.
+  const groupId = moderationGroupIdOf(stored);
   if (!groupId) return false;
   if (!mayModerateGroup(groupId, transportPeerId)) return false;
   // Wartende Pakete zu diesem Moment fallen weg — ein Herz aus der Outbox darf
@@ -604,7 +668,14 @@ export function assignMissingMomentGroupIds(candidates: MomentGroupCandidate[]):
     // Kein neuer `updatedAt`: die Zuordnung ist eine lokale Einordnung, keine
     // Änderung am Inhalt — ein Stempel-Sprung würde den LWW gegen den Autor
     // verschieben.
-    all[i] = { ...moment, groupId };
+    //
+    // Und KEINE Beglaubigung (11.27): geraten ist nicht geprüft. Der Moment steht
+    // damit in seiner Gruppe und wird dort angezeigt — ein Lösch-Recht begründet
+    // die Kennung aber nicht. Die Marke wird ausdrücklich abgeräumt statt nur
+    // weggelassen: „hier kann keine liegen" ist die Sorte Annahme, die beim
+    // nächsten Umbau von allein falsch wird.
+    const { groupIdVetted: _ungeprueft, ...ohneMarke } = moment;
+    all[i] = { ...ohneMarke, groupId };
     assigned += 1;
   }
   if (!assigned) return 0;
@@ -717,7 +788,7 @@ export function applySyncedMoment(incoming: Moment): boolean {
         // Die Gruppen-Kennung geht nie verloren: hat sie hier schon jemand
         // vergeben (Post oder Nachzug) und der frischere Stand trägt keine,
         // bleibt meine stehen.
-        ...(!incoming.groupId && local.groupId ? { groupId: local.groupId } : {}),
+        ...(!incoming.groupId && local.groupId ? groupOf(local) : {}),
         // Die Entfernungs-Markierung (11.8) genauso: hat dieses Gerät das
         // Moderations-Paket schon bekommen und das Schwestergerät noch nicht,
         // dürfte dessen frischerer Voll-Stand die Zeile nicht wieder überschreiben.
@@ -733,7 +804,7 @@ export function applySyncedMoment(incoming: Moment): boolean {
         ...(!local.video && incoming.video ? { video: incoming.video } : {}),
         // Dasselbe für die Gruppen-Kennung: hat ein Schwestergerät sie schon
         // nachgetragen und dieses noch nicht, wird sie hier übernommen.
-        ...(!local.groupId && incoming.groupId ? { groupId: incoming.groupId } : {}),
+        ...(!local.groupId && incoming.groupId ? groupOf(incoming) : {}),
         // … und für die Entfernungs-Markierung: sie reist auch ohne neueren
         // Stempel herüber, damit sie auf allen meinen Geräten an derselben
         // Stelle steht.

@@ -198,6 +198,51 @@ export const CASES: AuditCases = {
             createdAt: '2026-03-01T09:00:00.000Z',
             updatedAt: '2026-03-01T09:00:00.000Z',
             groupId: 'group-1',
+            // BEGLAUBIGT (11.27) — ohne die Marke stuende der Entfernen-Knopf gar
+            // nicht da und der Fall maesse still eine Vollansicht ohne ihn.
+            groupIdVetted: true,
+            recipients: [
+              { deviceId: IDENTITY.deviceId, name: 'Ich selbst' },
+              { deviceId: 'AL-TEST-BENE-0003', name: 'Bene Christensen' },
+            ],
+          },
+        ]),
+      );
+    },
+    render: () => React.createElement(KreisScreen, { ...NAV, identity: IDENTITY } as never),
+  },
+  /**
+   * Die Rueckfrage vor dem Entfernen (11.27) — eine Gefahr-Bestaetigung, also
+   * dieselbe Klasse wie oben.
+   *
+   * Sie traegt hier doppelte Last: der letzte `open`-Schritt klickt den
+   * Entfernen-Knopf, und ein Klick auf etwas, das nicht da ist, laeuft in einen
+   * Fehler. Damit ist dieser Fall der POSITIVE Nachweis, dass der Knopf ueberhaupt
+   * steht — ohne ihn koennte `kreis/moment-entfernen` still eine Vollansicht ganz
+   * ohne Knopf messen und trotzdem gruen bleiben (z.B. wenn die Beglaubigung im
+   * Nachschlag fehlt).
+   */
+  'kreis/moment-entfernen-rueckfrage': {
+    deck: '1323',
+    open: [
+      'button:has-text("Wandergruppe")',
+      'button[aria-label="Beitrag von Anna Bergmann öffnen"]',
+      'button[aria-label="Moment von Anna Bergmann aus der Gruppe entfernen"]',
+    ],
+    seed: () => {
+      seedAlleBereiche();
+      localStorage.setItem(
+        'aregoland_moments',
+        JSON.stringify([
+          {
+            id: 'moment-audit-1',
+            authorDeviceId: 'AL-TEST-ANNA-0002',
+            authorName: 'Anna Bergmann',
+            text: 'Oben am Gipfel war es klar und windstill.',
+            createdAt: '2026-03-01T09:00:00.000Z',
+            updatedAt: '2026-03-01T09:00:00.000Z',
+            groupId: 'group-1',
+            groupIdVetted: true,
             recipients: [
               { deviceId: IDENTITY.deviceId, name: 'Ich selbst' },
               { deviceId: 'AL-TEST-BENE-0003', name: 'Bene Christensen' },

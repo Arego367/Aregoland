@@ -55,6 +55,9 @@ const {
   applyMomentReaction,
   applyMomentComment,
   applyReceivedMoment,
+  addOwnMoment,
+  assignMissingMomentGroupIds,
+  moderationGroupIdOf,
 } = await import("../src/app/lib/moments.ts");
 
 let pass = 0, fail = 0;
@@ -95,6 +98,11 @@ const momentVon = (authorDeviceId, over = {}) => ({
   createdAt: t(0),
   updatedAt: t(0),
   groupId: "group-ab",
+  // BEGLAUBIGT (11.27): so sieht ein Moment aus, dessen Kennung geprüft ist —
+  // entweder habe ich ihn selbst gepostet oder der Autor war beim Empfang
+  // nachweislich Mitglied genau dieser Gruppe. Nur so eine Kennung begründet ein
+  // Lösch-Recht; der Fall OHNE Marke steht weiter unten in Abschnitt 3b.
+  groupIdVetted: true,
   recipients: [{ deviceId: "GRUENDER", name: "Mama" }, { deviceId: "MITGLIED", name: "Lea" }],
   ...over,
 });
@@ -177,6 +185,95 @@ ok(loadMoments().length === 1, "… Moment bleibt");
 // Gegenprobe zum Wert des vorigen Checks: mit vergebener Kennung geht es sehr wohl.
 lege(momentVon("MITGLIED"));
 ok(applyRemoteMomentRevoke(paket(), "GRUENDER") === true, "Gegenprobe: mit VERGEBENER Kennung greift dieselbe Prüfung");
+
+// ── 3b) Eine ABGELEITETE Kennung erteilt nichts (Befund zu 1323b) ──────────
+//
+// Der Nachzug (11.2, `assignMissingMomentGroupIds`) rät die Gruppe aus der
+// Empfänger-Menge und schreibt sie in denselben `groupId`-Platz wie eine geprüfte
+// Kennung. Wer beim Entfernen nur „ist eine Kennung da?" fragt, macht das Raten
+// zur Rechtsgrundlage — und das Raten ist STEUERBAR.
+
+// Zuerst die Regel für sich: Kennung ja, Beglaubigung nein → kein Recht.
+lege(momentVon("MITGLIED", { groupIdVetted: undefined }));
+ok(moderationGroupIdOf(loadMoments()[0]) === "", "eine Kennung ohne Beglaubigung begründet keine Autorität");
+ok(applyRemoteMomentRevoke(paket(), "GRUENDER") === false,
+   "… und der echte Gründer entfernt darüber nichts (fail-closed, trifft auch den Bestand von vorher)");
+ok(loadMoments().length === 1, "… der Moment bleibt");
+
+// Wer beglaubigt, beglaubigt sich nicht selbst.
+store.clear(); alsIch(); spiegel(GRUPPE);
+const eigener = addOwnMoment({
+  authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "meiner",
+  groupId: "group-ab", recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
+});
+ok(eigener.groupIdVetted === true, "mein EIGENER Post ist beglaubigt — die Gruppe habe ich selbst gewählt");
+
+store.clear(); alsIch(); spiegel(GRUPPE);
+applyReceivedMoment(momentVon("MITGLIED", { id: "m-v1", groupIdVetted: undefined }), "MITGLIED");
+ok(moderationGroupIdOf(loadMoments()[0]) === "group-ab",
+   "Empfang beglaubigt, wenn der Autor in MEINEM Spiegel Mitglied dieser Gruppe ist");
+
+store.clear(); alsIch(); spiegel(GRUPPE);
+// Der Absender behauptet die Beglaubigung selbst — sie wird weggeworfen und neu
+// vergeben. Hier ist der Autor kein Mitglied, also fällt die Kennung ganz weg.
+applyReceivedMoment(momentVon("FREMD", { id: "m-v2", groupIdVetted: true }), "FREMD");
+const behauptet = loadMoments()[0];
+ok(!behauptet.groupId && !behauptet.groupIdVetted,
+   "eine im Paket BEHAUPTETE Beglaubigung wird weggeworfen (sonst schriebe der Absender sie sich selbst)");
+ok(!!behauptet, "… der Moment selbst bleibt trotzdem erhalten (1076)");
+
+// Und jetzt der ganze Weg, wie er beim Nutzer abliefe.
+console.log("── 3c) End-to-End: Kontakt erschleicht sich Lösch-Recht über eine eigene Gruppe ──");
+store.clear();
+store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
+// Alice kennt NUR Mallorys Gruppe. Mallory hat sie ihr angekündigt und dabei die
+// Mitglieder-Liste SELBST bestimmt — der Bootstrap in `onGroupAnnounce` übernimmt
+// sie bei leerem Spiegel samt Rollen. Also steht Bob darin, ohne je gefragt zu
+// werden, und Mallory steht als `owner` da.
+spiegel({
+  "group-mallory": [
+    { deviceId: "MALLORY", displayName: "Mallory", role: "owner" },
+    { deviceId: "BOB", displayName: "Bob", role: "member" },
+    { deviceId: "ALICE", displayName: "Alice", role: "member" },
+  ],
+});
+const bobsMoment = {
+  id: "moment-bob", authorDeviceId: "BOB", authorName: "Bob", text: "Bobs Beitrag",
+  photo: "data:image/jpeg;base64,AAAA", createdAt: t(0), updatedAt: t(0),
+  groupId: "group-echt",
+  recipients: [{ deviceId: "ALICE", name: "Alice" }, { deviceId: "MALLORY", name: "Mallory" }],
+};
+ok(applyReceivedMoment(bobsMoment, "BOB") === true, "Bobs Moment kommt bei Alice an");
+ok(!loadMoments()[0].groupId, "… die Kennung wird abgenommen, Alice kennt group-echt noch nicht (1076, gewollt)");
+const mallorysPaket = { _t: "moment_revoke", momentId: "moment-bob", authorDeviceId: "BOB", deletedAt: t(1), removedBy: { name: "Mallory" } };
+ok(applyRemoteMomentRevoke(mallorysPaket, "MALLORY") === false, "Mallorys Paket wird abgewiesen — noch ohne Kennung");
+// Der Nachzug läuft, wie ihn der Kreis-Schirm aufruft: Kandidaten sind ALLE
+// Gruppen aus Alices Liste. Mallory bestimmt ihre Runde selbst, also passt sie.
+assignMissingMomentGroupIds([{
+  groupId: "group-mallory",
+  roundDeviceIds: ["MALLORY", "BOB", "ALICE"],
+  memberDeviceIds: [["MALLORY"], ["BOB"]],
+}]);
+ok(loadMoments()[0].groupId === "group-mallory", "der Nachzug ordnet Bobs Moment MALLORYS Gruppe zu (das Raten ist steuerbar)");
+ok(moderationGroupIdOf(loadMoments()[0]) === "", "… aber geraten ist nicht geprüft: keine Autorität");
+ok(applyRemoteMomentRevoke(mallorysPaket, "MALLORY") === false,
+   "DASSELBE Paket wird weiterhin abgewiesen — Mallory war nie in Bobs Gruppe");
+ok(loadMoments().length === 1, "… Bobs Beitrag liegt weiter auf Alices Gerät");
+// Gegenprobe, damit der Fall nicht bloß „nichts geht mehr" prüft: dieselbe Lage,
+// aber Alice kennt Bobs echte Gruppe schon — dann greift die Moderation sehr wohl.
+store.clear();
+store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
+spiegel({
+  "group-echt": [
+    { deviceId: "CHEFIN", displayName: "Chefin", role: "owner" },
+    { deviceId: "BOB", displayName: "Bob", role: "member" },
+    { deviceId: "ALICE", displayName: "Alice", role: "member" },
+  ],
+});
+applyReceivedMoment(bobsMoment, "BOB");
+ok(moderationGroupIdOf(loadMoments()[0]) === "group-echt", "Gegenprobe: die geprüfte Kennung begründet sehr wohl Autorität");
+ok(applyRemoteMomentRevoke({ ...mallorysPaket, removedBy: { name: "Chefin" } }, "CHEFIN") === true,
+   "… und die ECHTE Gründerin entfernt Bobs Moment");
 
 // ── 4) Beim Verfasser bleibt die Stelle stehen ──────────────────────────────
 lege(momentVon("MEIN-HANDY", { authorName: "Ich" }));
@@ -277,6 +374,43 @@ lege(momentVon("MEIN-HANDY"));
 applyRemoteMomentRevoke(paket({ authorDeviceId: "MEIN-HANDY" }), "GRUENDER");
 const imStand = momentSyncState().find((m) => m.id === "moment-1");
 ok(!!imStand && !!imStand.removedBy, "der markierte Moment steht mit seiner Zeile im Stand nach draußen");
+
+// ── 6b) Kennung und Beglaubigung reisen im DOPPEL ──────────────────────────
+//
+// Jede Stelle, die eine schon vergebene Kennung erhält oder übernimmt, muss die
+// Marke mitnehmen. Bliebe sie an einer ANDEREN Kennung hängen, wäre genau das die
+// erschlichene Beglaubigung; ginge sie verloren, verlöre der Gründer sein Recht
+// bei jedem Nachzügler-Paket.
+lege(momentVon("MITGLIED"));
+applyReceivedMoment(momentVon("MITGLIED", { updatedAt: t(5), text: "frischer", groupId: undefined, groupIdVetted: undefined }), "MITGLIED");
+const nachPaketOhneKennung = loadMoments()[0];
+ok(nachPaketOhneKennung.text === "frischer", "ein Paket ohne Kennung zieht inhaltlich nach");
+ok(moderationGroupIdOf(nachPaketOhneKennung) === "group-ab",
+   "… und nimmt dem Moment weder seine Kennung noch ihre Beglaubigung");
+
+// Geräte-Abgleich, Richtung „mein Stand ist älter": das Schwestergerät schickt
+// einen frischeren Stand ohne Kennung.
+lege(momentVon("MEIN-HANDY", { updatedAt: t(2) }));
+applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(7), text: "vom Tablet", groupId: undefined, groupIdVetted: undefined }));
+ok(moderationGroupIdOf(loadMoments()[0]) === "group-ab",
+   "frischerer Stand ohne Kennung nimmt die Beglaubigung nicht mit weg");
+
+// … und die Gegenrichtung: hier fehlt die Kennung, das Schwestergerät hat sie.
+lege(momentVon("MEIN-HANDY", { updatedAt: t(7), groupId: undefined, groupIdVetted: undefined }));
+applySyncedMoment(momentVon("MEIN-HANDY", { updatedAt: t(2) }));
+ok(moderationGroupIdOf(loadMoments()[0]) === "group-ab",
+   "die beglaubigte Kennung des Schwestergeräts kommt MIT ihrer Marke herüber");
+
+// Der Nachzug darf keine Marke setzen — auch nicht an einem Moment, an dem
+// versehentlich eine läge.
+store.clear(); alsIch(); spiegel(GRUPPE);
+store.set("aregoland_moments", JSON.stringify([{
+  ...momentVon("MITGLIED"), id: "m-nachzug", groupId: undefined, groupIdVetted: true,
+}]));
+assignMissingMomentGroupIds([{ groupId: "group-ab", roundDeviceIds: ["MEIN-HANDY", "MITGLIED", "GRUENDER"], memberDeviceIds: [["MITGLIED"], ["GRUENDER"]] }]);
+const nachNachzug = loadMoments()[0];
+ok(nachNachzug.groupId === "group-ab", "der Nachzug ordnet weiter zu (Anzeige bleibt)");
+ok(moderationGroupIdOf(nachNachzug) === "", "… räumt eine vorgefundene Marke aber ab, statt sie zu erben");
 
 // ── 7) Wartende Pakete zum Moment fallen weg ───────────────────────────────
 lege(momentVon("MITGLIED"));

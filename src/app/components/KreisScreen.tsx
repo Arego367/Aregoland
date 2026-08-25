@@ -175,6 +175,7 @@ import {
   isMomentRemoved,
   loadMoments,
   mayModerateGroup,
+  moderationGroupIdOf,
   removeMomentLocal,
   setOwnMomentHeart,
   type Moment,
@@ -858,12 +859,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     [identity, momentFanoutTargets],
   );
 
-  /** Darf ich diesen Moment als Gründer/Admin seiner Gruppe entfernen? */
+  /**
+   * Darf ich diesen Moment als Gründer/Admin seiner Gruppe entfernen?
+   *
+   * `moderationGroupIdOf` statt `moment.groupId`: eine nur ABGELEITETE Kennung
+   * (Nachzug 11.2) begründet nichts — dieselbe Regel, die auch die Annahme des
+   * Pakets entscheidet. Sonst zeigte der Knopf ein Recht an, das die Gegenstelle
+   * gar nicht befolgt, und wer ihn tippt, hielte das für einen Fehler.
+   */
   const canModerateMoment = useCallback(
     (moment: Moment) =>
       !!identity
       && !ownDeviceIds.has(moment.authorDeviceId)
-      && mayModerateGroup(moment.groupId, identity.deviceId),
+      && mayModerateGroup(moderationGroupIdOf(moment), identity.deviceId),
     [identity, ownDeviceIds],
   );
 
