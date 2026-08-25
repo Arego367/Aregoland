@@ -91,6 +91,40 @@ jobs:
           done
           [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
+          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
+          # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
+          # Schritt des Jobs `deploy` weiter unten; hier dieselbe Hilfe, damit ein
+          # weggeworfener Verbindungsversuch nicht das ganze Gate rot faerbt.
+          cat > ~/.ssh/dssh <<'DSSH'
+          #!/bin/bash
+          tries="${DSSH_TRIES:-5}"
+          log=$(mktemp)
+          attempt=1
+          while :; do
+            : > "$log"
+            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+            rc=$?
+            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
+            # entfernten Kommando und wird unveraendert durchgereicht.
+            [ "$rc" -ne 255 ] && break
+            [ "$attempt" -ge "$tries" ] && break
+            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
+            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
+            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
+            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            sed 's/^/[dssh]   /' "$log" >&2
+            sleep "$w"
+            attempt=$((attempt + 1))
+          done
+          cat "$log" >&2
+          rm -f "$log"
+          exit "$rc"
+          DSSH
+          chmod +x ~/.ssh/dssh
+
       # Laeuft auf dem BAU-Server. Die Tests brauchen die ausgelieferte App nicht:
       # Playwright faehrt seinen eigenen Vite-Dienst hoch, der Zwei-Kontext-Anruf
       # seinen eigenen Signaling-Unterprozess. Voraussetzung war, dass keine
@@ -128,7 +162,7 @@ jobs:
           # wartende Bau aufgibt — der laeuft dann durch, statt rot zu melden.
           # Wer die Grenze hochsetzt, muss den Abstand erhalten (sonst ist die
           # Bremse fuer alle anderen Bauten wirkungslos).
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
@@ -244,6 +278,63 @@ jobs:
             [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
           done
 
+          # ~/.ssh/dssh — jede SSH-Verbindung dieses Deploys laeuft hierueber.
+          #
+          # WARUM: Port 1612 steht unter dauerndem, verteiltem Einbruchs-Flood.
+          # sshd wirft dann Verbindungen weg, BEVOR sich jemand angemeldet hat
+          # (MaxStartups). Gemessen am 2026-08-25 ueber 24 h auf dem App-Server:
+          # 1191 Throttle-Episoden, zusammen 13136 s — 15 % der Zeit —, laengste
+          # Episode 66 s, 15207 Einbruchsversuche von 18 IPs. Genau daran ist
+          # Lauf 3179 gestorben: gebaut war alles, uebertragen war alles, und die
+          # ERSTE Verbindung des Ausliefer-Schritts wurde beim Schluesseltausch
+          # zurueckgesetzt. Ergebnis: Deploy rot, Bundle fertig auf dem Server,
+          # nichts davon ausgeliefert.
+          #
+          # WIEDERHOLT WIRD NUR VOR DER ANMELDUNG. Stirbt die Verbindung beim
+          # Schluesseltausch, hat das entfernte Kommando nachweislich nicht
+          # gelaufen — ein zweiter Versuch kann nichts doppelt tun. Ein Abbruch
+          # MITTEN in der Sitzung wird bewusst NICHT wiederholt: dort koennte
+          # drueben noch ein Build unter dem Lock laufen, und ein zweiter Anlauf
+          # wuerde gegen den eigenen Waisen-Prozess arbeiten.
+          #
+          # `ssh -E` ist der Grund, warum das sauber geht: es lenkt NUR die
+          # ssh-eigenen Meldungen in eine Datei, waehrend stdout, stderr und der
+          # Ausgang des entfernten Kommandos unveraendert durchlaufen. Die
+          # Wiederhol-Entscheidung sieht also ausschliesslich SSH-Diagnose und
+          # verschluckt nichts vom Log des Deploys.
+          #
+          # Wartezeiten 5/15/30/60 s = 110 s ueber vier Wiederholungen, gegen die
+          # gemessene laengste Episode von 66 s.
+          cat > ~/.ssh/dssh <<'DSSH'
+          #!/bin/bash
+          tries="${DSSH_TRIES:-5}"
+          log=$(mktemp)
+          attempt=1
+          while :; do
+            : > "$log"
+            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+            rc=$?
+            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
+            # entfernten Kommando und wird unveraendert durchgereicht.
+            [ "$rc" -ne 255 ] && break
+            [ "$attempt" -ge "$tries" ] && break
+            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
+            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
+            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
+            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            sed 's/^/[dssh]   /' "$log" >&2
+            sleep "$w"
+            attempt=$((attempt + 1))
+          done
+          cat "$log" >&2
+          rm -f "$log"
+          exit "$rc"
+          DSSH
+          chmod +x ~/.ssh/dssh
+
       # Bauen auf dem BAU-Server. Erzeugt dist-dev/ + dist-app/ samt OTA-/Shell-
       # Bundle und version.json, ruehrt aber weder nginx noch das Signaling-Volume
       # an — beides gehoert dem App-Server (--build-only).
@@ -254,7 +345,7 @@ jobs:
       - name: Beide Oberflächen auf dem Bau-Server bauen
         if: needs.detect-changes.outputs.frontend_changed == 'true'
         run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
@@ -289,23 +380,41 @@ jobs:
         if: needs.detect-changes.outputs.frontend_changed == 'true'
         run: |
           set -o pipefail
-          SSH_OPTS="-i $HOME/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes"
-          echo "[transfer] hole das im Bau-Schritt geschnuerte Archiv…"
-          ssh $SSH_OPTS ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
-            'cat /tmp/aregoland-dist.tgz' \
-          | ssh $SSH_OPTS ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
-            'set -e
-             cd /root/Aregoland
-             rm -rf .incoming-tmp dist-incoming-dev dist-incoming-app
-             mkdir -p .incoming-tmp
-             tar -xzf - -C .incoming-tmp
-             # Erst wenn BEIDE vollstaendig entpackt sind, unter den Namen legen,
-             # den der Ausliefer-Schritt erwartet. Ein abgebrochener Transfer
-             # hinterlaesst so kein halbes dist-incoming-*.
-             mv .incoming-tmp/dist-dev dist-incoming-dev
-             mv .incoming-tmp/dist-app dist-incoming-app
-             rmdir .incoming-tmp
-             echo "[transfer] empfangen: $(du -sh dist-incoming-dev dist-incoming-app | tr "\n" " ")"'
+          # Hier wird die GANZE Pipe wiederholt, nicht die einzelne Verbindung:
+          # faellt die empfangende Seite weg, ist der Strom der sendenden Seite
+          # verloren und ein zweiter Anlauf nur einer Haelfte bekaeme nichts mehr.
+          # Darum laufen beide Seiten mit DSSH_TRIES=1 (keine Wiederholung in der
+          # Hilfe) und die Schleife hier setzt komplett neu an.
+          #
+          # Das ist gefahrlos, weil der Empfaenger als ERSTES alles wegraeumt und
+          # der Sender nur liest: jeder Anlauf faengt bei null an.
+          for attempt in 1 2 3 4 5; do
+            echo "[transfer] hole das im Bau-Schritt geschnuerte Archiv… (Versuch $attempt/5)"
+            rc=0
+            DSSH_TRIES=1 ~/.ssh/dssh ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
+              'cat /tmp/aregoland-dist.tgz' \
+            | DSSH_TRIES=1 ~/.ssh/dssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
+              'set -e
+               cd /root/Aregoland
+               rm -rf .incoming-tmp dist-incoming-dev dist-incoming-app
+               mkdir -p .incoming-tmp
+               tar -xzf - -C .incoming-tmp
+               # Erst wenn BEIDE vollstaendig entpackt sind, unter den Namen legen,
+               # den der Ausliefer-Schritt erwartet. Ein abgebrochener Transfer
+               # hinterlaesst so kein halbes dist-incoming-*.
+               mv .incoming-tmp/dist-dev dist-incoming-dev
+               mv .incoming-tmp/dist-app dist-incoming-app
+               rmdir .incoming-tmp
+               echo "[transfer] empfangen: $(du -sh dist-incoming-dev dist-incoming-app | tr "\n" " ")"' || rc=$?
+            [ "$rc" -eq 0 ] && break
+            # 255 heisst: eine der beiden Verbindungen kam nicht zustande. Alles
+            # andere ist ein echter Fehler drueben (volle Platte, tar kaputt) und
+            # wird nicht schoengewartet.
+            [ "$rc" -ne 255 ] && { echo "[transfer] Fehler $rc auf der Gegenseite — keine Wiederholung."; exit "$rc"; }
+            [ "$attempt" -eq 5 ] && { echo "[transfer] nach 5 Versuchen keine Verbindung — Abbruch."; exit "$rc"; }
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[transfer] Verbindung abgewiesen — neuer Versuch in ${w}s…"; sleep "$w"
+          done
 
       # Ausliefern auf dem APP-Server: einschwenken, Signaling-Volume nachziehen,
       # systemd-Units, Vite stoppen, nginx reload. Baut nichts (--publish-only).
@@ -317,7 +426,7 @@ jobs:
       - name: Auf dem App-Server ausliefern
         if: needs.detect-changes.outputs.frontend_changed == 'true'
         run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
@@ -343,7 +452,7 @@ jobs:
       - name: Pull main (signaling-only change)
         if: needs.detect-changes.outputs.frontend_changed == 'false'
         run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
@@ -368,7 +477,7 @@ jobs:
       # stundenlang weiter auf dem Stand davor — ohne dass es auffiel.
       - name: Signaling-Stand abgleichen (Neustart nur bei Abweichung)
         run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               cd /root/Aregoland
               ./restart-signaling.sh all --if-changed
@@ -380,7 +489,7 @@ jobs:
       # https://aregoland.eu/nest/install + /nest/nest-bundle.tar.gz aktuell.
       - name: Publish Nest one-command installer (aregoland.eu/nest)
         run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               cd /root/Aregoland
               bash scripts/publish-nest-installer.sh
@@ -388,7 +497,7 @@ jobs:
 
       - name: Reload nginx
         run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               nginx -t || { echo "nginx config test failed — aborting reload"; exit 1; }
               nginx -s reload
@@ -397,7 +506,7 @@ jobs:
 
       - name: Health check dev. + app.
         run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               sleep 3
               systemctl is-active --quiet nginx || { echo "Nginx is not running"; exit 1; }
@@ -509,6 +618,40 @@ jobs:
           done
           [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
+          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
+          # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
+          # Schritt des Jobs `deploy`. Gerade der Hand-Weg braucht sie: er wird
+          # gerufen, wenn ohnehin schon etwas klemmt.
+          cat > ~/.ssh/dssh <<'DSSH'
+          #!/bin/bash
+          tries="${DSSH_TRIES:-5}"
+          log=$(mktemp)
+          attempt=1
+          while :; do
+            : > "$log"
+            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+            rc=$?
+            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
+            # entfernten Kommando und wird unveraendert durchgereicht.
+            [ "$rc" -ne 255 ] && break
+            [ "$attempt" -ge "$tries" ] && break
+            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
+            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
+            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
+            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            sed 's/^/[dssh]   /' "$log" >&2
+            sleep "$w"
+            attempt=$((attempt + 1))
+          done
+          cat "$log" >&2
+          rm -f "$log"
+          exit "$rc"
+          DSSH
+          chmod +x ~/.ssh/dssh
+
       # Der Not-/Hand-Weg: baut UND liefert auf einer Maschine aus. 900 s fuer den
       # Frontend-Teil gegen 48 s p95 / 106 s max (506 Laeufe des frueheren
       # Kombi-Schritts auf dieser Maschine). 1200 s fuers Signaling, weil dort ein
@@ -518,7 +661,7 @@ jobs:
         id: redeploy
         run: |
           rc=0
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"

@@ -150,6 +150,34 @@ node tests/fixed-wait-guard.mjs
 # bleibt.
 python3 -B tests/deploy-watchdog-selftest.py
 
+# Selbsttest der Deploy-SSH-Hilfe (Aufgabe 1360). Dieselbe Klasse wie die zwei
+# darueber: reine Rechen-Pruefung mit einer ssh-Attrappe, kein Netz, kein Server,
+# kein Browser.
+#
+# Anlass: Lauf 3179 starb an einer Verbindung, die sshd wegwarf, BEVOR sich
+# jemand angemeldet hatte — Einbruchs-Flood auf Port 1612, MaxStartups. Gemessen
+# am 2026-08-25 ueber 24 h auf dem App-Server: 1191 Throttle-Episoden, zusammen
+# 15 % der Zeit. Gebaut und uebertragen war da schon alles; nur ausgeliefert
+# wurde nichts. Die Hilfe faengt das mit Wiederholung ab.
+#
+# Warum das ins Netz gehoert: Das Empfindliche ist nicht, DASS sie wiederholt,
+# sondern WANN. Wiederholte sie auch einen Abbruch MITTEN in der Sitzung, liefe
+# der zweite Anlauf gegen den eigenen, drueben noch lebenden Waisen-Prozess —
+# zwei Bauten unter demselben Lock. Dieser Fehler zeigt sich nur bei einem
+# Abbruch zum richtigen Zeitpunkt, ist also genau "leise kaputt". Der Test
+# prueft die Hilfe so, wie sie ausgeliefert wird: aus dem Workflow geloest,
+# samt YAML-Einrueckung und samt der Frage, ob alle drei Job-Kopien gleich sind.
+#
+# Gemessen vor dem Eintragen: 30 Laeufe gegen den heilen Stand -> 30x gruen,
+# 0x falsch-rot, langsamster Lauf 164 ms. Gegen kaputte Staende (jeweils alle
+# drei Kopien mutiert, danach zurueckgedreht) -> rot bei: Wiederhol-Urteil
+# entfernt; DSSH_TRIES ignoriert; Aufgeben-Grenze verschoben; stdout verschluckt;
+# eine Aufrufstelle zurueck auf direktes ssh; Kopien auseinandergelaufen;
+# Heredoc-Einrueckung kaputt. Nicht gefangen — und nachgewiesen gleichwertig,
+# also keine Luecke: `-ne 255` zu `-eq 0` (die Zeile ist nur ein Schnellweg, das
+# Urteil faellt am grep darunter; Fall-Matrix ueber fuenf Faelle identisch).
+bash tests/deploy-ssh-retry-selftest.sh
+
 echo "Phase 0 gruen."
 
 # ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────
