@@ -89,6 +89,26 @@ bantime.maxtime     = 30d
 #    an gueltigen Namen klopfen, gab es in 24 h genau EINE — unseren eigenen
 #    Bau-Server. Ein langes Zeitfenster kann uns also nicht einholen.
 #
+# DAS `+` IM MITGELIEFERTEN journalmatch IST EIN ODER, KEIN UND.
+# fail2ban horcht mit `_SYSTEMD_UNIT=sshd.service + _COMM=sshd`. Unsere Unit
+# heisst in Wirklichkeit `ssh.service` — der erste Zweig trifft also fast nichts
+# (1 Zeile in 24 h). Der zweite faengt trotzdem ALLES: 46.776 Zeilen in 24 h,
+# mehr als `journalctl -u ssh` liefert. Das Jail ist also NICHT blind.
+#
+# Wer die Zeile als UND liest, misst 0 und haelt ein gesundes Jail fuer kaputt —
+# genau so geschehen (1359n). Nachgemessen: fuenf echte `Invalid user`-Versuche
+# erzeugt, `Total failed` stieg von 0 auf genau 5.
+#
+# Hier NICHT `journalmatch = _COMM=sshd` festnageln: heute gleichwertig, ab
+# OpenSSH 9.8 aber verlustig, weil die Sitzungs-Prozesse dort als `sshd-session`
+# laufen. `einrichten.sh` prueft stattdessen bei jedem Lauf, ob der Filter des
+# LAUFENDEN Dienstes ueberhaupt Zeilen trifft, und bricht bei 0 ab.
+#
+# Und: `Total failed: 0` ist im Normalbetrieb der ERWARTETE Zustand. Seit der
+# Erlaubnis-Liste erreicht sshd nur noch, wer ohnehin in `ignoreip` steht — es
+# gibt also niemanden mehr zu zaehlen. Die Leiter ist die zweite Reihe hinter
+# der Tuer, nicht die Tuer.
+
 # NICHT auf `mode = ddos` oder `aggressive` stellen. Die zaehlen auch das blosse
 # `Connection closed by <IP> [preauth]` — und das erzeugt unser Bau-Server bei
 # jedem Deploy (ssh-keyscan). Wir wuerden zuerst uns selbst sperren.

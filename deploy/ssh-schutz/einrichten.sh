@@ -95,6 +95,40 @@ echo "  dbpurgeage = ${f2b_purge}s"
 # die Steigerung stuende dann nur auf dem Papier. 30 Tage = 2592000 s.
 [ "${f2b_purge:-0}" -gt 2592000 ] \
 	|| { echo "  FEHLER: Gedaechtnis kuerzer als die laengste Sperre (30d) — Steigerung waere wirkungslos." >&2; exit 1; }
+# EINGANGS-PRUEFUNG: sieht das Jail ueberhaupt einen Strom?
+#
+# Ein Jail, dessen `journalmatch` auf nichts passt, ist voellig still und sieht
+# in JEDER Statusabfrage gesund aus — dieselbe Bruchart wie die Sperre auf dem
+# toten Port. Geprueft wird darum nicht die Vermutung, sondern der Filter, den
+# fail2ban WIRKLICH benutzt: er wird beim Dienst abgefragt und damit gezaehlt.
+#
+# Achtung beim Lesen des Ergebnisses: das `+` in der Filterzeile ist ein ODER,
+# kein UND (journalctl-Konvention). `_SYSTEMD_UNIT=sshd.service + _COMM=sshd`
+# heisst also „Unit sshd.service ODER Programm sshd" — der zweite Zweig faengt
+# alles, auch wenn die Unit in Wirklichkeit `ssh.service` heisst. Wer die Zeile
+# als UND liest, misst 0 und haelt ein gesundes Jail fuer blind.
+echo "--- Sieht das Jail den Journal-Strom? ---"
+jm=$(fail2ban-client get sshd journalmatch 2>/dev/null | tail -1)
+echo "  Filter: ${jm:-<keiner>}"
+if [ -n "$jm" ]; then
+	# Unquoted gewollt: die Filterzeile IST eine journalctl-Argumentliste.
+	#
+	# `-q` ist NICHT Kosmetik: ohne es schreibt journalctl bei einem leeren
+	# Treffer die Zeile „-- No entries --", und `wc -l` liefert dann **1** statt
+	# 0. Die Pruefung unten ginge damit ausgerechnet im Fehlerfall durch —
+	# beim Gegentest genau so passiert.
+	treffer=$(journalctl $jm --since "24 hours ago" --no-pager -q 2>/dev/null | wc -l)
+	echo "  Zeilen in 24 h: $treffer"
+	[ "${treffer:-0}" -gt 0 ] || {
+		echo "  FEHLER: Der Filter des Jails trifft KEINE Zeile. Das Jail zaehlt nichts," >&2
+		echo "  kann also nie sperren — und sieht dabei in jeder Statusabfrage gesund aus." >&2
+		echo "  Echte Unit dieser Maschine: $(systemctl show sshd.service -p Id --value)" >&2
+		exit 1
+	}
+else
+	echo "  FEHLER: Jail liefert keinen journalmatch — laeuft fail2ban?" >&2
+	exit 1
+fi
 echo "--- Stufen der Sperre ---"
 fail2ban-client get sshd bantime | tail -1 | awk '{print "  Grundzeit: " $0 "s"}'
 fail2ban-client get sshd maxretry | tail -1 | awk '{print "  Schwelle:  " $0 " Versuche"}'
