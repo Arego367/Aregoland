@@ -1291,6 +1291,12 @@ interface CalendarScreenProps {
    */
   circleCreatePreset?: { kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean } | null;
   onCircleCreatePresetConsumed?: () => void;
+  /**
+   * Diese Maske ist wieder zu — angelegt oder abgebrochen. Nur für den Weg aus
+   * dem Kreis: der Alltag war hier bloß die Durchreise, also gehört der Nutzer
+   * danach zurück in den Kreis. App.tsx schaltet um.
+   */
+  onCircleCreateDone?: () => void;
 }
 
 export default function CalendarScreen({
@@ -1307,6 +1313,7 @@ export default function CalendarScreen({
   onOpenSpaceTasks,
   circleCreatePreset = null,
   onCircleCreatePresetConsumed,
+  onCircleCreateDone,
 }: CalendarScreenProps) {
   const { t, i18n } = useTranslation();
   const [events, setEvents] = useState<CalendarEvent[]>(loadEvents);
@@ -2013,6 +2020,11 @@ export default function CalendarScreen({
     setShowForm(true);
   };
 
+  // Der Alltag ist auf dem Kreis-Weg nur die Durchreise: er hält die Maske, die
+  // im Kreis angestoßen wurde. Hier steht, welche das war und ob sie schon
+  // aufgegangen ist — der Wächter darunter meldet ihr Zufallen.
+  const circleReturn = useRef<{ kind: "event" | "task" | "list"; opened: boolean } | null>(null);
+
   // Kreis → „+ Termin/Aufgabe/Liste": beim Mount mit Preset direkt die passende
   // Anlege-Maske öffnen, Kreis-Mitglieder vorbelegt. Kind-Konten laufen beim
   // Termin über den Vorschlags-Zweig von openNewEventForm (ohne Vorbelegung).
@@ -2024,10 +2036,31 @@ export default function CalendarScreen({
       if (circleCreatePreset.kind === "event") openNewEventForm(circleCreatePreset.memberIds, self);
       else if (circleCreatePreset.kind === "task") openNewTaskForm(circleCreatePreset.memberIds, self);
       else if (circleCreatePreset.kind === "list") openNewListForm(circleCreatePreset.memberIds, self);
+      circleReturn.current = { kind: circleCreatePreset.kind, opened: false };
       onCircleCreatePresetConsumed?.();
     }
     // Bewusst nur beim Mount — das Preset wird beim Navigieren gesetzt.
   }, []);
+
+  // Fällt die Maske zu — angelegt oder abgebrochen —, geht es zurück in den
+  // Kreis; App.tsx schaltet um. `opened` sorgt dafür, dass wir erst ab dem
+  // wirklichen Aufgehen zählen: beim Aufbau steht das Öffnen noch als
+  // Zustands-Änderung an, die Maske ist in diesem Durchgang also noch zu und
+  // wäre sonst sofort als „fertig" gelesen.
+  useEffect(() => {
+    const pending = circleReturn.current;
+    if (!pending) return;
+    // Ein Kind bekommt beim Termin die Vorschlags-Maske statt der Anlege-Maske
+    // — für die Rückkehr zählt beides gleich.
+    const stillOpen =
+      pending.kind === "event" ? (showForm || showProposalForm)
+      : pending.kind === "task" ? showNewTask
+      : showNewList;
+    if (stillOpen) { pending.opened = true; return; }
+    if (!pending.opened) return;
+    circleReturn.current = null;
+    onCircleCreateDone?.();
+  }, [showForm, showProposalForm, showNewTask, showNewList, onCircleCreateDone]);
 
   // ── Forgejo #53: Aufgabe/Liste direkt anlegen ─────────────────────────────
   // Öffnen die Erstellungs-Maske DIREKT — der frühere Umweg über den add-only

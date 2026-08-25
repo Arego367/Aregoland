@@ -257,12 +257,18 @@ interface KreisScreenProps {
   /** Öffnet den Kalender (Tap auf einen Kreis-Termin / „+N weitere"). */
   onOpenCalendar: () => void;
   /** „+ Termin" im Kreis: Kalender öffnen + Termin-Maske mit diesen Eingeladenen
-   *  vorbelegen. `includeSelf` = stehe ich selbst mit drin (5.66). */
-  onCreateCircleEvent: (inviteeIds: string[], includeSelf: boolean) => void;
+   *  vorbelegen. `includeSelf` = stehe ich selbst mit drin (5.66). `groupId` =
+   *  die Gruppen-Karte, aus der es losging — dorthin geht es danach zurück. */
+  onCreateCircleEvent: (inviteeIds: string[], includeSelf: boolean, groupId: string) => void;
   /** „+ Aufgabe" im Kreis: Kalender öffnen + Aufgaben-Editor mit diesen Mitgliedern vorbelegen. */
-  onCreateCircleTask: (memberIds: string[], includeSelf: boolean) => void;
+  onCreateCircleTask: (memberIds: string[], includeSelf: boolean, groupId: string) => void;
   /** „+ Liste" im Kreis: Kalender öffnen + Listen-Editor mit diesen Mitgliedern vorbelegen. */
-  onCreateCircleList: (memberIds: string[], includeSelf: boolean) => void;
+  onCreateCircleList: (memberIds: string[], includeSelf: boolean, groupId: string) => void;
+  /** Rückkehr aus dem Alltag: diese Gruppen-Karte steht beim Aufbau wieder offen
+   *  und wird ins Bild gescrollt — der Nutzer sieht dasselbe wie beim Verlassen.
+   *  Gilt nur für diesen einen Aufbau, danach `onInitialOpenGroupConsumed`. */
+  initialOpenGroupId?: string | null;
+  onInitialOpenGroupConsumed?: () => void;
   /** „Verwalten" am Kind: Einstellungen direkt im Familie-Untermenü öffnen. */
   onManageChildren: (childId?: string) => void;
   /** „+ Kind hinzufügen": bestehender QR-Verknüpfungs-Flow (Kind-Code zeigen). */
@@ -296,7 +302,7 @@ function loadKreisGroupChats(): PersistedChat[] {
   return groupChats;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall, onRemoveGroup }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onLinkGuardian, onStartGroupCall, onRemoveGroup, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
   const [kinderOpen, setKinderOpen] = useState(false);
 
@@ -705,7 +711,23 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     return map;
   }, [allGroups, identity]);
 
-  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
+  // Der Kreis wird beim Verlassen abgebaut — seine offenen Karten sind danach
+  // weg. Kommt der Nutzer aus dem Alltag zurück, weil er dort einen Termin/eine
+  // Aufgabe/Liste dieser Gruppe angelegt hat, steht ihre Karte darum wieder
+  // offen: er sieht dasselbe wie vor dem Anlegen, nicht eine zugeklappte Liste.
+  const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>(
+    () => (initialOpenGroupId ? { [initialOpenGroupId]: true } : {}),
+  );
+  // Die wieder geöffnete Karte gehört auch ins Bild — in einer längeren
+  // Gruppen-Liste läge sie sonst unter dem Rand und wirkte wie nicht offen.
+  const returnCardRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!initialOpenGroupId) return;
+    returnCardRef.current?.scrollIntoView({ block: "start" });
+    onInitialOpenGroupConsumed?.();
+    // Nur beim Aufbau — die Vorbelegung gilt für genau diese eine Rückkehr.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [composeGroup, setComposeGroup] = useState<PersistedChat | null>(null);
   const [areaManagerGroup, setAreaManagerGroup] = useState<PersistedChat | null>(null);
   // „Mitglied zuweisen" (609dv): beim Anlegen eines Termins/einer Aufgabe/Liste in
@@ -715,9 +737,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const confirmAssign = (memberIds: string[], includeSelf: boolean) => {
     if (!assignTarget) return;
     const devices = Array.from(new Set(memberIds.flatMap((id) => devicesOfPerson(id))));
-    if (assignTarget.kind === "event") onCreateCircleEvent(devices, includeSelf);
-    else if (assignTarget.kind === "task") onCreateCircleTask(devices, includeSelf);
-    else onCreateCircleList(devices, includeSelf);
+    // Die Gruppen-Kennung reist mit: aus ihr baut sich der Kreis nach dem
+    // Anlegen wieder so auf, wie der Nutzer ihn verlassen hat.
+    const groupId = assignTarget.chat.id;
+    if (assignTarget.kind === "event") onCreateCircleEvent(devices, includeSelf, groupId);
+    else if (assignTarget.kind === "task") onCreateCircleTask(devices, includeSelf, groupId);
+    else onCreateCircleList(devices, includeSelf, groupId);
     setAssignTarget(null);
   };
   const [composePinboard, setComposePinboard] = useState<PersistedChat | null>(null);
@@ -1022,21 +1047,24 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   </button>,
                 );
                 return (
-                  <GroupCard
-                    key={chat.id}
-                    chat={chat}
-                    isOpen={groupOpen[chat.id] ?? false}
-                    onToggle={() => setGroupOpen((s) => ({ ...s, [chat.id]: !s[chat.id] }))}
-                    onOpenChat={() => onOpenGroupChat(chat)}
-                    onCall={(mediaType) => startGroupCallForGroup(chat, mediaType)}
-                    areas={<>
-                      {/* Die Absage zum Gruppen-Anruf steht an DIESER Gruppe. */}
-                      {groupCallError?.chatId === chat.id && (
-                        <InlineError>{groupCallError.text}</InlineError>
-                      )}
-                      {sections}
-                    </>}
-                  />
+                  // Der Halter trägt nur die Marke für die Rückkehr aus dem
+                  // Alltag — an ihr findet der Kreis die Karte zum Ins-Bild-Holen.
+                  <div key={chat.id} ref={chat.id === initialOpenGroupId ? returnCardRef : undefined}>
+                    <GroupCard
+                      chat={chat}
+                      isOpen={groupOpen[chat.id] ?? false}
+                      onToggle={() => setGroupOpen((s) => ({ ...s, [chat.id]: !s[chat.id] }))}
+                      onOpenChat={() => onOpenGroupChat(chat)}
+                      onCall={(mediaType) => startGroupCallForGroup(chat, mediaType)}
+                      areas={<>
+                        {/* Die Absage zum Gruppen-Anruf steht an DIESER Gruppe. */}
+                        {groupCallError?.chatId === chat.id && (
+                          <InlineError>{groupCallError.text}</InlineError>
+                        )}
+                        {sections}
+                      </>}
+                    />
+                  </div>
                 );
               })}
             </div>

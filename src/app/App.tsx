@@ -372,6 +372,14 @@ export default function App() {
   const [familyInitialShowAddChild, setFamilyInitialShowAddChild] = useState(false);
   // Kreis → „+ Termin/Aufgabe/Liste": Anlege-Maske im Kalender mit vorbelegten Kreis-Mitgliedern.
   const [circleCreatePreset, setCircleCreatePreset] = useState<{ kind: "event" | "task" | "list"; memberIds: string[]; includeSelf?: boolean } | null>(null);
+  // Aus welcher Gruppen-Karte des Kreises das Anlegen kam. Der Alltag ist dabei
+  // nur die Durchreise — er hält die Maske. Ist sie zu (angelegt oder
+  // abgebrochen), geht es zurück in den Kreis auf genau diese Karte, statt den
+  // Nutzer im Alltag stehen zu lassen, wo er nie hinwollte.
+  const [circleReturnGroupId, setCircleReturnGroupId] = useState<string | null>(null);
+  // Dieselbe Kennung, aber erst gesetzt, wenn die Rückkehr wirklich ansteht —
+  // sonst stünde die Karte auch bei einem ganz normalen Gang in den Kreis offen.
+  const [kreisInitialOpenGroupId, setKreisInitialOpenGroupId] = useState<string | null>(null);
 
   // Eingehender Anruf wenn Chat nicht offen
   // 955: Startet die App gerade, weil der Nutzer „Annehmen" getippt hat, steht
@@ -3617,6 +3625,15 @@ export default function App() {
             onNotificationDeepLinkConsumed={() => setCalendarDeepLink(null)}
             circleCreatePreset={circleCreatePreset}
             onCircleCreatePresetConsumed={() => setCircleCreatePreset(null)}
+            onCircleCreateDone={() => {
+              // Die Maske aus dem Kreis ist zu — zurück auf ihre Gruppen-Karte.
+              // Ohne gemerkte Gruppe (Alt-Zustand) bleibt der Nutzer schlicht im
+              // Alltag: eine Rückkehr ins Nichts wäre schlimmer als keine.
+              if (!circleReturnGroupId) return;
+              setKreisInitialOpenGroupId(circleReturnGroupId);
+              setCircleReturnGroupId(null);
+              setCurrentScreen("kreis");
+            }}
             onOpenContainerChat={(peerId) => {
               const persisted = loadPersistedChats().find((c) => c.id === peerId);
               if (persisted) {
@@ -3689,6 +3706,8 @@ export default function App() {
         {/* 609: Kreis — Prototyp mit Beispiel-Daten (Familie & Freunde). */}
         {currentScreen === "kreis" && (
           <KreisScreen
+            initialOpenGroupId={kreisInitialOpenGroupId}
+            onInitialOpenGroupConsumed={() => setKreisInitialOpenGroupId(null)}
             onStartGroupCall={(args) => { void startGroupCall(args); }}
             onRemoveGroup={(groupId) => {
               // Derselbe Weg wie „Gruppe verlassen" im Gruppen-Profil (4.15):
@@ -3743,19 +3762,22 @@ export default function App() {
             }}
             onGroupCreated={handleGroupCreated}
             onOpenCalendar={() => setCurrentScreen("calendar")}
-            onCreateCircleEvent={(inviteeIds, includeSelf) => {
+            onCreateCircleEvent={(inviteeIds, includeSelf, groupId) => {
               // Die Zuweisung liefert immer mindestens einen Zuständigen — mich
               // selbst oder ein Mitglied (5.66). Darum ohne Längen-Prüfung: nur
               // ich ausgewählt heisst „nicht geteilt", nicht „nichts anlegen".
               setCircleCreatePreset({ kind: "event", memberIds: inviteeIds, includeSelf });
+              setCircleReturnGroupId(groupId);
               setCurrentScreen("calendar");
             }}
-            onCreateCircleTask={(memberIds, includeSelf) => {
+            onCreateCircleTask={(memberIds, includeSelf, groupId) => {
               setCircleCreatePreset({ kind: "task", memberIds, includeSelf });
+              setCircleReturnGroupId(groupId);
               setCurrentScreen("calendar");
             }}
-            onCreateCircleList={(memberIds, includeSelf) => {
+            onCreateCircleList={(memberIds, includeSelf, groupId) => {
               setCircleCreatePreset({ kind: "list", memberIds, includeSelf });
+              setCircleReturnGroupId(groupId);
               setCurrentScreen("calendar");
             }}
             onManageChildren={(childId) => {

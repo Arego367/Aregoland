@@ -3014,6 +3014,37 @@ PLAYWRIGHT_TESTS=(
   # denselben sechs Prozessen: erste Fassung 6 von 60 rot, nach dem
   # Blatt-Anker 3 von 60, nach `ruhigerKasten` 2 von 60, danach keiner mehr.
   tests/group-remove-kreis.spec.ts
+  # KREIS -> ANLEGEN -> ZURUECK IN DEN KREIS (11.29, Aufgabe 1326a) — der Befund
+  # war „nach dem erstellen lande ich im Alltag". Der Alltag ist auf diesem Weg
+  # nur die Durchreise: er haelt die Maske, die im Kreis angestossen wurde.
+  # Faellt sie zu, gehoert der Nutzer zurueck auf seine Gruppen-Karte.
+  #
+  # Warum im Gate: die Zusicherung haengt an einer Kette ueber DREI Dateien
+  # (KreisScreen -> App.tsx -> CalendarScreen -> App.tsx -> KreisScreen). Jedes
+  # Glied ist fuer sich unauffaellig — eine vergessene Gruppen-Kennung in
+  # App.tsx ist kein Absturz und keine Fehlermeldung, der Nutzer steht nur
+  # wieder falsch. Genau deshalb misst der letzte Fall den Weg in der laufenden
+  # App und nicht nur die beiden Schirme einzeln: die fuenf Einzel-Faelle
+  # bleiben bei gekappter Verdrahtung gruen.
+  #
+  # Zwei Gegenproben tragen den Test, sonst waere „meldet immer" die einfachste
+  # Art gruen zu werden: ein ohne Kreis-Auftrag betretener Alltag darf beim
+  # Schliessen einer Maske NICHT in den Kreis werfen, und ein normal betretener
+  # Kreis darf keine Karte von selbst aufklappen.
+  #
+  # Gemessen, nicht geschaetzt — 8 Faelle, ~14 s, ein Browser-Kontext.
+  # Verlaesslichkeit: 10 Laeufe gegen den heilen Stand (5x workers=1, 3x mit
+  # Standard-Workern, 2x im CI-Modus) — 10 von 10 gruen, kein einziger flaky.
+  # Gegenprobe vor dem Eintragen, jede Mutation einzeln, Rest heil, jedes Mal
+  # rot: Meldung ausgebaut (`onCircleCreateDone?.()` gestrichen — der Rueckfall
+  # selbst) 5 von 8 rot; `opened`-Sperre im Waechter entfernt (meldet schon beim
+  # Aufbau, bevor die Maske aufgeht) 4 rot; meldet auch ohne Kreis-Auftrag
+  # 1 rot; Karte klappt nach der Rueckkehr nicht auf 2 rot; Karten klappen IMMER
+  # auf 1 rot; Vorbelegung wird nie verbraucht 1 rot; in App.tsx die
+  # Gruppen-Kennung beim Termin nicht mitgegeben 1 rot — und das sieht NUR der
+  # ganze Weg, die Einzel-Faelle blieben alle gruen. Zurueckgedreht jedes Mal
+  # wieder 8 von 8 gruen.
+  tests/kreis-anlegen-rueckkehr.spec.ts
   # HAUS — alle Knoepfe im Kanal-Kopf (SpacesScreen), EAA: Zurueck, Sprach-
   # anruf, Videoanruf, Rollen-Uebersicht. Dieselbe Luecke wie bei
   # call-overlay-ui, nur eine Ebene hoeher: den Kopf, der den Haus-Anruf

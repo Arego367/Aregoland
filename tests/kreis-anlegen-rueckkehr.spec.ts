@@ -1,0 +1,235 @@
+/**
+ * Kreis → „+ Termin/Aufgabe/Liste" → Alltag → ZURÜCK in den Kreis (11.29).
+ *
+ * Der Befund (1326a): „Wenn ich das in der Kreis mache, nach dem erstellen,
+ * lande ich im Alltag. Das sollte so nicht sein — ich soll wieder das gleiche
+ * sehen wo ich war." Der Alltag ist auf diesem Weg nur die Durchreise: er hält
+ * die Anlege-Maske, die im Kreis angestoßen wurde. Fällt sie zu, gehört der
+ * Nutzer zurück auf die Gruppen-Karte, von der er kam.
+ *
+ * Geprüft wird die Verdrahtung an den ECHTEN Schirmen, jeder für sich — genau
+ * da, wo die Zusicherung hängt. Zwei Hälften, denn App.tsx knüpft sie:
+ *
+ *   1. `CalendarScreen` meldet das Zufallen über `onCircleCreateDone` — und nur
+ *      dann, wenn die Maske aus dem Kreis kam und wirklich offen war.
+ *   2. `KreisScreen` baut sich mit `initialOpenGroupId` so wieder auf, wie der
+ *      Nutzer ihn verlassen hat: diese Gruppen-Karte steht offen.
+ *
+ * Die beiden Gegenproben tragen den Test: ein Alltag, der ohne Kreis-Auftrag
+ * betreten wurde, darf den Nutzer NICHT in den Kreis werfen — und ein normal
+ * betretener Kreis darf keine Karte von selbst aufklappen. Ohne sie wäre
+ * „meldet immer" die einfachste Art, grün zu werden.
+ *
+ * Läuft als:  npx playwright test tests/kreis-anlegen-rueckkehr.spec.ts
+ */
+
+import { test, expect, type Page, type Locator } from '@playwright/test';
+
+const HOST = '#rueckkehr-host';
+
+/**
+ * Der Auf-/Zuklapper der Gruppen-Karte. Über `aria-expanded` gegriffen, nicht
+ * über den Namen: steht die Karte offen, trägt auch ihr „Gruppe … verwalten"
+ * den Gruppen-Namen — ein Namens-Treffer wäre dann doppeldeutig, und der Test
+ * fiele ausgerechnet im geöffneten Zustand um, den er prüfen soll.
+ */
+function gruppenKarte(page: Page): Locator {
+  return page.locator(HOST).locator('button[aria-expanded]').filter({ hasText: 'Wandergruppe' });
+}
+
+/** Was die Aufbauten nach außen melden (siehe `.mount.ts`). */
+interface RueckkehrFenster {
+  __rueckkehrGemeldet: number;
+  __rueckkehrVerbraucht: string | null;
+}
+
+type Aufbau = 'mountAlltagAusKreis' | 'mountAlltagDirekt' | 'mountKreisRueckkehr' | 'mountKreisNormal';
+
+async function mount(page: Page, aufbau: Aufbau, art?: 'event' | 'task' | 'list'): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async ([n, a]) => {
+    const m = (await import('/tests/kreis-anlegen-rueckkehr.mount.ts')) as unknown as
+      Record<string, (x?: string) => Promise<void>>;
+    await m[n!]!(a);
+  }, [aufbau, art]);
+}
+
+/** Wie oft der Alltag „Maske zu → zurück in den Kreis" gemeldet hat. */
+function gemeldet(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as RueckkehrFenster).__rueckkehrGemeldet);
+}
+
+/**
+ * Die Anlege-Masken liegen als Dialog in einem PORTAL an `document.body`, nicht
+ * im gemessenen Host — wer nur den Host abfragt, sieht sie nie und hält eine
+ * offene Maske für „schon zu".
+ */
+function maske(page: Page): Locator {
+  return page.getByRole('dialog').first();
+}
+
+/** Titel-Feld je Maske: beim Termin trägt es nur einen Platzhalter, sonst ein Etikett. */
+function titelFeld(page: Page, art: 'event' | 'task' | 'list'): Locator {
+  return art === 'event'
+    ? maske(page).getByPlaceholder('Titel')
+    : maske(page).getByLabel('Titel', { exact: true });
+}
+
+const ANLEGEN: Record<'event' | 'task' | 'list', string> = {
+  event: 'Termin erstellen',
+  task: 'Speichern',
+  list: 'Speichern',
+};
+
+// ── 1. Angelegt → zurück in den Kreis ──────────────────────────────────────
+// Der Fall aus dem Befund, für alle drei Sachen, die der Kreis anlegen lässt.
+for (const art of ['event', 'task', 'list'] as const) {
+  test(`Aus dem Kreis angelegt (${art}) → Rückkehr wird gemeldet`, async ({ page }) => {
+    await mount(page, 'mountAlltagAusKreis', art);
+
+    // Die Maske geht von selbst auf — der Alltag hat sie im Auftrag des Kreises.
+    await expect(maske(page)).toBeVisible();
+    // Und solange sie offen steht, wird NICHT zurückgeschickt. Fiele die
+    // `opened`-Sperre im Wächter weg, meldete er schon hier: beim Aufbau steht
+    // das Öffnen noch als Zustands-Änderung an, die Maske ist in diesem
+    // Durchgang also noch zu und läse sich als „fertig".
+    expect(await gemeldet(page)).toBe(0);
+
+    await titelFeld(page, art).fill(`Rückkehr ${art}`);
+    await maske(page).getByRole('button', { name: ANLEGEN[art], exact: true }).click();
+
+    // Angelegt, Maske zu — jetzt gehört der Nutzer zurück in den Kreis.
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect.poll(() => gemeldet(page)).toBe(1);
+  });
+}
+
+// ── 2. Abgebrochen → auch zurück ───────────────────────────────────────────
+test('Aus dem Kreis abgebrochen → Rückkehr wird gemeldet', async ({ page }) => {
+  await mount(page, 'mountAlltagAusKreis', 'event');
+  await expect(maske(page)).toBeVisible();
+
+  // Wer abbricht, wollte genauso wenig in den Alltag wie der, der anlegt —
+  // ihn dort stehen zu lassen wäre derselbe Fehlwurf.
+  await maske(page).getByRole('button', { name: /Schlie/ }).first().click();
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(() => gemeldet(page)).toBe(1);
+});
+
+// ── 3. Gegenprobe: der Alltag als Ziel, nicht als Durchreise ───────────────
+test('Alltag direkt betreten → eine Maske dort wirft NICHT in den Kreis', async ({ page }) => {
+  await mount(page, 'mountAlltagDirekt');
+  // Ohne Auftrag aus dem Kreis geht hier von selbst gar nichts auf.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  // Von Hand geöffnet und wieder geschlossen: ein ganz normaler Vorgang im
+  // Alltag. Er darf den Nutzer nirgendwohin schicken.
+  await page.locator(HOST).getByRole('button', { name: 'Neuer Termin' }).first().click();
+  await expect(maske(page)).toBeVisible();
+  await maske(page).getByRole('button', { name: /Schlie/ }).first().click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  expect(await gemeldet(page)).toBe(0);
+});
+
+// ── 4. Der Kreis nach der Rückkehr ─────────────────────────────────────────
+test('Kreis nach der Rückkehr → die Gruppen-Karte steht wieder offen', async ({ page }) => {
+  await mount(page, 'mountKreisRueckkehr');
+
+  const karte = gruppenKarte(page);
+  await expect(karte).toHaveAttribute('aria-expanded', 'true');
+  // Der Inhalt der Karte hängt an derselben Bedingung — steht er da, ist sie
+  // wirklich aufgeklappt und nicht nur so beschriftet.
+  await expect(page.locator(HOST).getByRole('button', { name: 'Chat öffnen' })).toBeVisible();
+
+  // Die Vorbelegung gilt für genau diese eine Rückkehr und wird verbraucht;
+  // bliebe sie stehen, klappte die Karte bei jedem Gang in den Kreis auf.
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as RueckkehrFenster).__rueckkehrVerbraucht))
+    .toBe('group-1');
+});
+
+// ── 5. Gegenprobe: der Kreis im Regelfall ──────────────────────────────────
+test('Kreis normal betreten → alle Gruppen-Karten bleiben zu', async ({ page }) => {
+  await mount(page, 'mountKreisNormal');
+
+  const karte = gruppenKarte(page);
+  await expect(karte).toBeVisible();
+  await expect(karte).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator(HOST).getByRole('button', { name: 'Chat öffnen' })).toHaveCount(0);
+});
+
+// ── 6. Der ganze Weg in der laufenden App ──────────────────────────────────
+// Die fünf Fälle oben messen die beiden Schirme EINZELN. Geknüpft werden sie in
+// `App.tsx` — und genau dort lag der Befund: eine vergessene Kennung wäre ein
+// stiller Fehlwurf, bei dem beide Hälften für sich grün blieben. Darum hier
+// derselbe Weg noch einmal, aber getippt wie ein Nutzer: Kreis → „+ Termin" →
+// Zuweisung → Alltag → anlegen → wieder Kreis.
+const E2E_GRUPPE = 'Wandergruppe E2E';
+const E2E_ID = 'group-e2e-rueckkehr';
+
+test('Ganzer Weg: aus der Gruppe angelegt → wieder in der Gruppe', async ({ page }) => {
+  // Hinter der Test-Adresse steht nur Vite, kein Signaling-Server (1159: wer
+  // eine dieser Attrappen braucht, braucht alle drei).
+  await page.route('**/identity/id-taken*', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{"taken":false}' }));
+  await page.route('**/identity/revocation-check', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{"revocation":null}' }));
+  await page.route('**/identity/suspension-check', (r) =>
+    r.fulfill({ contentType: 'application/json', body: '{"suspension":null}' }));
+
+  await page.goto('/');
+  await page.evaluate(async ([gid, gname]) => {
+    const { createIdentity } = await import('/src/app/auth/identity.ts');
+    await createIdentity('Rückkehr Tester');
+    const { recordPrivacyConsent } = await import('/src/app/lib/privacy-consent.ts');
+    recordPrivacyConsent();
+    const { saveFsk } = await import('/src/app/auth/fsk.ts');
+    saveFsk({ level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'eudi' });
+
+    const { saveGroupMeta, saveGroupMembers } = await import('/src/app/lib/menschen-group-members.ts');
+    const { savePersistedChat } = await import('/src/app/lib/chats.ts');
+    saveGroupMeta({ id: gid!, name: gname!, createdAt: new Date().toISOString() });
+    saveGroupMembers(gid!, [{ deviceId: 'AC-FREMD-1', displayName: 'Mitglied', role: 'member' }]);
+    savePersistedChat({
+      id: gid!, name: gname!, avatarUrl: '', isGroup: true, lastMessage: '',
+      roomId: gid!, time: '10:00', sortKey: Date.now(), unreadCount: 0,
+    });
+    // Ohne eingeschalteten Bereich zeigt die Karte gar kein „+ Termin" — der
+    // Bereich erscheint sonst erst, wenn schon ein Termin darin liegt.
+    const { setGroupAreasEnabled } = await import('/src/app/lib/group-areas.ts');
+    setGroupAreasEnabled(gid!, ['events'], 'AL-SELBST');
+  }, [E2E_ID, E2E_GRUPPE]);
+
+  await page.goto('/');
+  await page.click('[data-testid="dashboard-tile-kreis"]');
+
+  // 1. Gruppen-Karte aufklappen.
+  const karte = page.locator('button[aria-expanded]').filter({ hasText: E2E_GRUPPE });
+  await expect(karte).toBeVisible();
+  await karte.click();
+  await expect(karte).toHaveAttribute('aria-expanded', 'true');
+
+  // 2. „+ Termin" in DIESER Gruppe → die Zuweisung geht auf.
+  await page.locator(`button[aria-label="Termin in ${E2E_GRUPPE} anlegen"]`).click();
+  const zuweisung = page.getByRole('dialog').first();
+  await expect(zuweisung).toBeVisible();
+  await zuweisung.getByRole('button', { name: 'Anlegen', exact: true }).click();
+
+  // 3. Jetzt hält der Alltag die Termin-Maske, vorbelegt aus der Gruppe.
+  const maskeE2E = page.getByRole('dialog').filter({ hasText: 'Neuer Termin' }).first();
+  await expect(maskeE2E).toBeVisible();
+  await maskeE2E.getByPlaceholder('Titel').fill('Wanderung');
+  await maskeE2E.getByRole('button', { name: 'Termin erstellen', exact: true }).click();
+
+  // 4. Und der Nutzer steht wieder da, wo er losgegangen ist: im Kreis, auf
+  //    seiner Gruppe — nicht im Alltag (1326a).
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const karteZurueck = page.locator('button[aria-expanded]').filter({ hasText: E2E_GRUPPE });
+  await expect(karteZurueck).toBeVisible();
+  await expect(karteZurueck).toHaveAttribute('aria-expanded', 'true');
+  // Der angelegte Termin steht in ihr — der Weg hat wirklich etwas angelegt und
+  // nicht bloß eine Maske auf- und zugemacht.
+  await expect(page.getByRole('button', { name: /Wanderung/ }).first()).toBeVisible();
+});
