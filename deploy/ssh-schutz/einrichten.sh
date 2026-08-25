@@ -38,9 +38,29 @@ HINT
 fi
 
 install -d -m 755 /etc/aregoland
+install -d -m 755 /etc/fail2ban/fail2ban.d
+install -m 644 "$QUELLE/fail2ban-aregoland.conf"      /etc/fail2ban/fail2ban.d/aregoland.conf
 install -m 644 "$QUELLE/ssh-schutz.nft"               /etc/aregoland/ssh-schutz.nft
 install -m 755 "$QUELLE/ssh-schutz.sh"                /usr/local/sbin/ssh-schutz.sh
 install -m 644 "$QUELLE/aregoland-ssh-schutz.service" /etc/systemd/system/aregoland-ssh-schutz.service
+install -m 755 "$QUELLE/ssh-bereich-eskalation.sh"    /usr/local/sbin/ssh-bereich-eskalation.sh
+install -m 644 "$QUELLE/aregoland-ssh-bereiche.service" /etc/systemd/system/aregoland-ssh-bereiche.service
+install -m 644 "$QUELLE/aregoland-ssh-bereiche.timer"   /etc/systemd/system/aregoland-ssh-bereiche.timer
+install -d -m 755 /var/lib/aregoland
+
+# sshd-Zusatz. NIEMALS ohne Pruefung neu laden: eine fehlerhafte Datei laesst
+# sshd beim naechsten Start nicht mehr hochkommen, und dann ist die Maschine nur
+# noch ueber die Hetzner-Konsole erreichbar.
+install -m 644 "$QUELLE/sshd-aregoland.conf" /etc/ssh/sshd_config.d/aregoland.conf
+if ! sshd -t 2>/tmp/sshd-pruefung.txt; then
+	echo "sshd lehnt die Konfiguration ab — Zusatz wird zurueckgenommen:" >&2
+	cat /tmp/sshd-pruefung.txt >&2
+	rm -f /etc/ssh/sshd_config.d/aregoland.conf
+	exit 1
+fi
+# `reload`, nicht `restart`: bestehende Sitzungen bleiben stehen. Wer sich hier
+# selbst hinauswirft, hat keinen zweiten Versuch.
+systemctl reload ssh
 
 # fail2ban: Vorlage mit der KZ-Adresse fuellen. Der Platzhalter darf danach
 # nicht mehr dastehen — sonst haetten wir eine Ausnahme, die keine ist.
@@ -57,6 +77,7 @@ systemctl restart fail2ban
 systemctl daemon-reload
 systemctl enable --now aregoland-ssh-schutz.service
 systemctl restart aregoland-ssh-schutz.service
+systemctl enable --now aregoland-ssh-bereiche.timer
 
 echo
 echo "=== Nachsehen statt annehmen ==="
@@ -65,8 +86,22 @@ nft list table inet aregoland-ssh >/dev/null 2>&1 \
 	&& echo "  steht" || { echo "  FEHLT" >&2; exit 1; }
 echo "--- fail2ban-Ausnahmen ---"
 fail2ban-client get sshd ignoreip
-echo "--- sshd-Port laut sshd -T ---"
-sshd -T | awk '/^port /{print "  " $2}'
+echo "--- sshd: Port, Drossel-Schwelle, Anmeldefrist ---"
+sshd -T | awk '/^port |^maxstartups |^logingracetime /{print "  " $0}'
+echo "--- Gedaechtnis der Stufen-Sperre (muss deutlich ueber 30d liegen) ---"
+f2b_purge=$(fail2ban-client get dbpurgeage | tail -1 | tr -dc '0-9')
+echo "  dbpurgeage = ${f2b_purge}s"
+# Ohne ausreichendes Gedaechtnis faengt jeder Rueckkehrer wieder bei Stufe 1 an;
+# die Steigerung stuende dann nur auf dem Papier. 30 Tage = 2592000 s.
+[ "${f2b_purge:-0}" -gt 2592000 ] \
+	|| { echo "  FEHLER: Gedaechtnis kuerzer als die laengste Sperre (30d) — Steigerung waere wirkungslos." >&2; exit 1; }
+echo "--- Stufen der Sperre ---"
+fail2ban-client get sshd bantime | tail -1 | awk '{print "  Grundzeit: " $0 "s"}'
+fail2ban-client get sshd maxretry | tail -1 | awk '{print "  Schwelle:  " $0 " Versuche"}'
+fail2ban-client get sshd findtime | tail -1 | awk '{print "  Zeitfenster: " $0 "s"}'
+echo "--- Bereichs-Stufensperre ---"
+systemctl is-active aregoland-ssh-bereiche.timer | sed 's/^/  Zeitgeber: /'
+/usr/local/sbin/ssh-bereich-eskalation.sh stand | head -3 | sed 's/^/  /'
 echo
 echo "Fertig. Die Sperr-Regel von fail2ban entsteht erst mit der ersten Sperre;"
 echo "sie muss dann auf demselben Port stehen wie oben:"

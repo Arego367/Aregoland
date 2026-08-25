@@ -49,10 +49,22 @@ table inet aregoland-ssh {
 		comment "Dauerhaft verworfene IPv6-Bereiche (SSH)"
 	}
 
+	# Von `ssh-bereich-eskalation.sh` gepflegt — Bereiche, die AUF ZEIT gesperrt
+	# sind (Aras' Leiter: 1 Tag, 7 Tage, dann 30). Steht hier leer: die einzige
+	# Wahrheit ist die Merkliste `/var/lib/aregoland/ssh-bereiche.tsv`, aus der
+	# das Set nach jedem Laden neu gesetzt wird. Wer hier von Hand etwas
+	# eintraegt, verliert es beim naechsten Lauf.
+	set auto4 {
+		type ipv4_addr
+		flags interval
+		comment "Auf Zeit gesperrte IPv4-Bereiche (Stufen-Sperre)"
+	}
+
 	chain eingang {
 		type filter hook input priority filter - 10; policy accept;
 
 		tcp dport 1612 ip  saddr @flut4 counter drop
 		tcp dport 1612 ip6 saddr @flut6 counter drop
+		tcp dport 1612 ip  saddr @auto4 counter drop
 	}
 }

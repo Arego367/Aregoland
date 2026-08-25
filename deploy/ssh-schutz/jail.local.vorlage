@@ -23,8 +23,9 @@ maxretry = 5
 #                    beide Maschinen und zieht die Forgejo-Sicherungen. Die
 #                    Adresse ist eine Einwahl-Adresse und WECHSELT — nach einem
 #                    Wechsel steht hier eine veraltete. Sie schadet dann nicht
-#                    (die KZ meldet sich mit Schluessel an und loest den Filter
-#                    gar nicht aus), aber die Ausnahme greift auch nicht mehr.
+#                    (die KZ meldet sich mit gueltigem Namen an und loest den
+#                    Filter gar nicht aus, siehe unten), aber die Ausnahme
+#                    greift auch nicht mehr.
 #   204.168.253.41   Bau-Server — von dort laeuft der Deploy.
 #   46.225.115.51    App-Server — von dort kommt nachts die verschluesselte
 #                    Sicherung auf den Bau-Server.
@@ -42,3 +43,52 @@ enabled = true
 # auch in `ssh-schutz.nft`; `ssh-schutz.sh` prueft beides gegen `sshd -T` und
 # laedt lieber gar nicht als falsch.
 port = 1612
+
+# ---------------------------------------------------------------------------
+# Aras' Stufen-Sperre (Wortlaut aus 1359b): "nach 20 mal oder so einfach ban
+# fuer 24h. Bei gleichem der nach 24h kommt und wieder 20 falsch macht, ban
+# fuer 7d, und wenn wieder er kommt wieder fuer 30d, und wenn er dennoch kommt
+# wieder fuer nur 30d usw."
+#
+#   bantime 1d + multipliers "1 7 30" ergibt genau das:
+#     1. Sperre  1 x 1d =  1 Tag
+#     2. Sperre  7 x 1d =  7 Tage
+#     3. Sperre 30 x 1d = 30 Tage
+#     4. und jede weitere: der letzte Multiplikator wiederholt sich = 30 Tage
+#
+# `bantime.maxtime` deckelt zusaetzlich hart bei 30 Tagen, damit kein Rechenweg
+# je darueber hinauslaeuft. `bantime.rndtime` bleibt leer: Aras hat feste
+# Zeiten genannt, keine gewuerfelten.
+# ---------------------------------------------------------------------------
+maxretry = 20
+findtime = 1d
+bantime  = 1d
+
+bantime.increment   = true
+bantime.multipliers = 1 7 30
+bantime.maxtime     = 30d
+
+# WARUM findtime = 1d UND WARUM DAS GEFAHRLOS IST.
+# Gezaehlt wird nur, was der Filter als Fehlversuch wertet — und das ist im
+# Modus `normal` praktisch nur die Zeile `Invalid user <name> from <IP>`.
+# Nachgemessen am 25.08.2026 ueber 24 h auf dem App-Server (`fail2ban-regex`
+# gegen das echte Journal): 45.535 sshd-Zeilen, davon 18.454 gezaehlt — alle
+# aus genau diesem Muster. Die Zeilen `Connection closed by ... [preauth]`
+# tragen im Filter `<F-NOFAIL>` und zaehlen fuer sich gar nicht.
+#
+# Daraus zweierlei:
+#
+#  * Der Zaehler erreicht die 20 muehelos. Der SCHWAECHSTE Fluter kam in 24 h
+#    auf 903 Treffer. Die Sorge, ein Zaehler koenne die Schwelle nie erreichen,
+#    weil Passwort-Anmeldung aus ist, hat sich nicht bestaetigt: die Bots raten
+#    Namen (`admin`, `test`, `postgres`, `ubuntu`, `oracle`, `guest`), und schon
+#    das Raten erzeugt die gezaehlte Zeile.
+#  * Unsere eigenen Wege koennen gar nicht mitzaehlen. Sie melden sich an
+#    GUELTIGEN Namen an (`root`, `aras`, `aregoland-backup`) und erzeugen darum
+#    nie ein `Invalid user`. Nachgemessen: von allen Adressen, die ausschliesslich
+#    an gueltigen Namen klopfen, gab es in 24 h genau EINE — unseren eigenen
+#    Bau-Server. Ein langes Zeitfenster kann uns also nicht einholen.
+#
+# NICHT auf `mode = ddos` oder `aggressive` stellen. Die zaehlen auch das blosse
+# `Connection closed by <IP> [preauth]` — und das erzeugt unser Bau-Server bei
+# jedem Deploy (ssh-keyscan). Wir wuerden zuerst uns selbst sperren.

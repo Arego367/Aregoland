@@ -1,0 +1,11 @@
+[Unit]
+# Stufen-Sperre fuer ganze Adress-Bereiche (Deckblatt 1359c).
+Description=Aregoland SSH-Bereichs-Sperre (Journal auswerten, Stufen fortschreiben)
+Documentation=https://forgejo.aregoland.de/aregoland/aregoland/src/branch/main/deploy/ssh-schutz
+# Ohne die Tabelle gibt es die Menge nicht, in die geschrieben wird.
+After=aregoland-ssh-schutz.service
+Requires=aregoland-ssh-schutz.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ssh-bereich-eskalation.sh pruefen

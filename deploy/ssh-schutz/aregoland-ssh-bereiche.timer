@@ -1,0 +1,16 @@
+[Unit]
+Description=Aregoland SSH-Bereichs-Sperre regelmaessig pruefen
+Documentation=https://forgejo.aregoland.de/aregoland/aregoland/src/branch/main/deploy/ssh-schutz
+
+[Timer]
+# Alle 10 Minuten. Haeufiger bringt nichts: das Zeitfenster der Auswertung ist
+# ein Tag, ein Block faellt also nicht in Sekunden auf. Seltener liesse eine
+# frische Flut zu lange laufen.
+OnBootSec=3min
+OnUnitActiveSec=10min
+# Nach einem Neustart faellt das Set im Kern weg — der erste Lauf setzt es aus
+# der Merkliste sofort wieder.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
