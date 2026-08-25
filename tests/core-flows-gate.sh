@@ -283,6 +283,32 @@ SMOKE_TESTS=(
   #        purgeGroupContentLocal entfernt -> drei Punkte rot, zurueckgedreht
   #        gruen.
   tests/group-teardown.smoke.mjs
+  # BEREICHS-SCHALTER + MEINE REIHENFOLGE (11.17 / 1325): der Speicher-Kern
+  #        hinter der Gruppen-Karte — welche Bereiche sie zeigt (an ODER mit
+  #        Inhalt, UND nicht persoenlich ausgeblendet), die LWW-Uebernahme des
+  #        geteilten Schalter-Stands, die Pending-Outbox und seit 1325 MEINE
+  #        Reihenfolge. Lief bisher nur als npm-Skript (`test:group-areas`) und
+  #        damit in keinem Workflow — genau die Sorte Prueflauf, die unbemerkt
+  #        verrottet. Rein rechnerisch, kein Browser (~1 s).
+  #
+  #        Was er haelt und von Hand nicht zu sehen ist: eine Reihenfolge, die
+  #        vor einem neuen Bereich gespeichert wurde, darf ihn nicht aus der
+  #        Liste kippen (er haengt kanonisch hinten an) — sonst verschwindet ein
+  #        spaeter gebauter Bereich bei jedem, der einmal sortiert hat, und
+  #        niemand findet den Grund. Dazu: der Standard wird NICHT gespeichert
+  #        (ein Zug hin und zurueck laesst keinen toten Stand liegen, gemessen
+  #        am WERT, nicht an der Schluessel-Existenz), unbekannte Schluessel
+  #        fliegen raus statt die Liste zu vergiften, und der eigene Austritt
+  #        raeumt die Reihenfolge mit (R6, dieselbe Stelle wie group-teardown).
+  #
+  #        Verlaesslichkeit gemessen: 20 von 20 Laeufen gruen (deterministisch,
+  #        keine Zeitfenster, kein Browser). Gegenprobe vor dem Eintragen (jede
+  #        Mutation einzeln, Rest heil, danach zurueckgedreht): das kanonische
+  #        Anhaengen in `groupAreaOrder` entfernt -> 5 Punkte rot;
+  #        `visibleGroupAreas` wieder auf `GROUP_AREA_KEYS` -> 2 rot; den
+  #        Standard doch speichern -> 1 rot; `removeGroupAreaState` raeumt die
+  #        Reihenfolge nicht mehr -> 2 rot. Im heilen Zustand 42 ok, 0 fail.
+  tests/group-areas.smoke.mjs
   # PC-APP IM HINTERGRUND (5.7 / 0.13): Die zwei Schalter („mit dem PC starten",
   #        „X schiebt in den Hintergrund") leben an ZWEI Stellen — Oberflaeche
   #        (TypeScript) und Huelle (Rust, die sie speichert und beim
@@ -2862,6 +2888,64 @@ PLAYWRIGHT_TESTS=(
   # UI-Standard-Pruefer (`ui-standard-audit.kreis.spec.ts`, Fall
   # `kreis/gruppe-verwalten`) — dort ist mit einem 20-px-Knopf nachgewiesen,
   # dass der Fall wirklich gemessen wird.
+  #
+  # ZWEI WEITERE TESTS IN DERSELBEN DATEI (1325): die Bereiche im selben Blatt
+  # per Ziehen & Ablegen SORTIEREN — einmal per Tastatur, einmal per Maus. Kein
+  # eigener Eintrag noetig, die Datei steht ja schon hier. Gehalten wird die
+  # Verdrahtung, die kein Smoke-Test sieht: dass JEDE der neun Zeilen einen
+  # Griff hat (eine halbe Liste hiesse, man kann einen Bereich nicht ueberall
+  # hin schieben), dass ein Zug wirklich in der gespeicherten Reihenfolge landet
+  # statt nur im Bild zu verrutschen, und dass die Gruppen-Karte danach dieser
+  # Reihenfolge folgt — ein Sortieren ohne Wirkung waere von Hand kaum zu
+  # bemerken.
+  #
+  # Warum ZWEI Wege und nicht einer: sie pruefen Verschiedenes. Die Tastatur
+  # (Griff fokussieren, Space, Pfeil, Space) ruft die Sortier-Logik direkt und
+  # haelt nebenbei WCAG 2.1.1; die Maus muss erst durch Aktivierungs-Schwelle,
+  # Treffer-Erkennung und Ablegen — und genau das hat Aras erbeten. Der
+  # Maus-Test faellt auch dann, wenn nur die Schwelle verstellt ist, wovon der
+  # Tastatur-Test nichts merkt. Die generische Zeiger-Mechanik hat ihren
+  # eigenen Ort (`drag-drop.spec.ts`), die Speicher-Logik ebenfalls
+  # (`group-areas.smoke.mjs`, oben) — hier zaehlt nur, dass beides IM BLATT
+  # greift, mit seinem Scroll-Bereich und dem Schalter direkt neben dem Griff.
+  #
+  # DREI FALLEN fuer den, der hier etwas anbaut — alle drei haben unter Last
+  # echte Laeufe rot gemacht, KEINE davon lag am Produkt:
+  #   1. `page.mouse` rechnet in Fenster-Koordinaten und scrollt — anders als
+  #      `.click()` — nichts heran. Der Griff sitzt im Blatt bei y≈849 und damit
+  #      ausserhalb des 720-px-Fensters; ohne `scrollIntoViewIfNeeded` drueckt
+  #      der Zug daneben, es passiert nichts, und es sieht aus wie ein kaputter
+  #      Griff.
+  #   2. `.click()` wartet selbst darauf, dass der Kasten zur Ruhe kommt,
+  #      `page.mouse` nicht. Faellt das Messen in eine laufende Bewegung, beginnt
+  #      der Zug neben dem Griff — dafuer steht `ruhigerKasten`.
+  #   3. Und selbst dann liefert der Browser einen synthetischen Zug unter
+  #      schwerer Last gelegentlich gar nicht aus. Darum wird der Zug
+  #      wiederholt, aber NUR solange sich nichts geruehrt hat: ein gelungener
+  #      Zug wird nie ein zweites Mal gezogen (sonst wanderte „Termine" weiter
+  #      nach unten), und ein Griff, der gar nicht ziehen KANN, laeuft in den
+  #      Zeitablauf und faellt.
+  # Dieselbe verschluckte-Klick-Falle traf den Entfernen-Test darueber: er
+  # klickte „Gruppe verwalten" frueher blind an und war 2 von 20 Laeufen rot.
+  # Beide gehen jetzt ueber `oeffneBlatt`.
+  #
+  # Gegenprobe vor dem Eintragen (jede Mutation einzeln, Rest heil, danach
+  # zurueckgedreht; „heil" ist 3 von 3 gruen):
+  #   • `visibleGroupAreas` wieder auf `GROUP_AREA_KEYS` statt auf meine
+  #     Reihenfolge          -> 2 rot (Tastatur + Maus)
+  #   • `{...handleProps}` am Griff entfernt   -> 2 rot
+  #   • `setGroupAreaOrder` speichert nicht    -> 2 rot
+  #   • „Reihenfolge zuruecksetzen" versteckt  -> 1 rot (nur Tastatur)
+  #   • Zeiger-Schwelle von 6 auf 600 px       -> 1 rot (nur Maus)
+  # Die letzten beiden sind der Beleg, dass die zwei Wege wirklich
+  # Verschiedenes halten — wer einen davon spart, verliert eine ganze Zeile.
+  #
+  # Verlaesslichkeit GEMESSEN, nicht geschaetzt: 120 von 120 Laeufen gruen
+  # (zweimal alle drei Tests je 20-fach) unter kuenstlicher CPU-Last — sechs
+  # Dauerlast-Prozesse neben den Playwright-Workern, also deutlich haerter als
+  # das Gate mit seinen zwei Workern. Zum Vergleich der Weg dorthin, mit
+  # denselben sechs Prozessen: erste Fassung 6 von 60 rot, nach dem
+  # Blatt-Anker 3 von 60, nach `ruhigerKasten` 2 von 60, danach keiner mehr.
   tests/group-remove-kreis.spec.ts
   # HAUS — alle Knoepfe im Kanal-Kopf (SpacesScreen), EAA: Zurueck, Sprach-
   # anruf, Videoanruf, Rollen-Uebersicht. Dieselbe Luecke wie bei

@@ -12,10 +12,22 @@
  * Knopf → Prop → App → Aufräum-Stelle wirklich hängt. Eine fehlende Prop wäre
  * hier ein stiller Klick ins Leere.
  *
+ * Dazu (1325) der zweite Weg im selben Blatt: die Bereiche per Ziehen & Ablegen
+ * sortieren. Die Zug-Mechanik selbst steht in `drag-drop.spec.ts` und die
+ * Speicher-Logik in `group-areas.smoke.mjs` — hier hängt nur die Verdrahtung
+ * dran: Griff im Blatt vorhanden, ein Zug landet wirklich in meiner
+ * Reihenfolge, und die Gruppen-Karte zeigt die Bereiche danach in dieser
+ * Reihenfolge. Genau das sieht kein Smoke-Test.
+ *
+ * Das steht ZWEIMAL da — einmal per Tastatur, einmal per Maus —, weil beide
+ * Wege Verschiedenes prüfen: die Tastatur ruft die Sortier-Logik direkt, der
+ * Zeiger muss erst durch Aktivierungs-Schwelle, Treffer-Erkennung und Ablegen.
+ * Verstellt jemand nur die Schwelle, fällt allein der Maus-Test.
+ *
  * Läuft als:  npx playwright test tests/group-remove-kreis.spec.ts
  */
 
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 
 const GROUP_ID = 'group-e2e-weg';
 const GROUP_NAME = 'Alte Wandergruppe';
@@ -71,6 +83,65 @@ async function seedGroup(page: Page, groupId: string, name: string): Promise<voi
   }, { groupId, name });
 }
 
+/** Kreis öffnen, Gruppen-Karte aufklappen, Verwalten-Blatt öffnen. */
+async function openManageSheet(page: Page, name: string): Promise<void> {
+  await page.goto('/');
+  await page.waitForSelector('[data-testid="dashboard-tile-kreis"]', { state: 'visible' });
+  await page.click('[data-testid="dashboard-tile-kreis"]');
+  await page.getByRole('button', { name: new RegExp(name) }).first().click();
+  await oeffneBlatt(page, name);
+}
+
+/**
+ * „Gruppe verwalten" antippen und warten, bis das Blatt WIRKLICH steht. Zwei
+ * Dinge hängen daran, und beide haben unter Last echte Läufe rot gemacht:
+ *
+ *  • Der Klick fällt in die Aufklapp-Bewegung der Karte. Geht das Layout
+ *    zwischen Maus-runter und Maus-hoch, lässt der Browser den `click` aus:
+ *    der Knopf bekommt den Fokus (`[active]` im Schnappschuss), das Blatt
+ *    öffnet nie. Darum wird geklickt, bis es steht — nicht einmal blind.
+ *  • Und danach steht das Blatt noch nicht sofort im DOM. Ein blankes
+ *    `sheetOrder` läse in die leere Liste: `evaluateAll` wartet auf nichts,
+ *    es nimmt, was gerade da ist.
+ *
+ * Anker ist das Blatt selbst, nicht ein Griff — bricht das Sortieren weg, soll
+ * der Lauf mit der richtigen Meldung fallen statt in einem Timeout.
+ */
+async function oeffneBlatt(page: Page, name: string): Promise<void> {
+  const blatt = page.getByRole("dialog", { name: "Gruppe verwalten" });
+  await expect(async () => {
+    await page.locator(`button[aria-label="Gruppe ${name} verwalten"]`).click();
+    await expect(blatt).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+/**
+ * Wartet, bis der Kasten eines Elements zweimal hintereinander gleich gemessen
+ * wird, und gibt ihn zurück. Nötig überall dort, wo mit `page.mouse` auf feste
+ * Koordinaten gezielt wird: `.click()` wartet selbst auf Ruhe, `page.mouse`
+ * nicht — trifft eine noch laufende Bewegung dazwischen, drückt der Zug neben
+ * das Ziel und es sieht aus wie ein kaputter Griff.
+ */
+async function ruhigerKasten(ziel: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  let vorher = await ziel.boundingBox();
+  for (let i = 0; i < 30; i++) {
+    await ziel.page().waitForTimeout(50);
+    const jetzt = await ziel.boundingBox();
+    if (vorher && jetzt && jetzt.x === vorher.x && jetzt.y === vorher.y
+        && jetzt.width === vorher.width && jetzt.height === vorher.height) return jetzt;
+    vorher = jetzt;
+  }
+  throw new Error("Kasten kam nicht zur Ruhe");
+}
+
+/** Die Bereichs-Griffe des Blatts in DOM-Reihenfolge — „Termine verschieben" → „Termine". */
+async function sheetOrder(page: Page): Promise<string[]> {
+  const labels = await page.locator('[aria-roledescription="verschiebbar"]').evaluateAll(
+    (nodes) => nodes.map((n) => n.getAttribute('aria-label') ?? ''),
+  );
+  return labels.map((l) => l.replace(/ verschieben$/, ''));
+}
+
 test('Kreis: Gruppe über das Verwalten-Blatt entfernen', async ({ page }) => {
   await bootApp(page);
   await seedGroup(page, GROUP_ID, GROUP_NAME);
@@ -85,9 +156,11 @@ test('Kreis: Gruppe über das Verwalten-Blatt entfernen', async ({ page }) => {
 
   // 2. Der Einstieg heißt jetzt „Gruppe verwalten" — das Blatt trägt mehr als
   //    Bereiche, also darf die Beschriftung nicht mehr nur von ihnen sprechen.
+  //    Geklickt wird über `oeffneBlatt`: der Klick fällt sonst in die
+  //    Aufklapp-Bewegung der Karte und wird verschluckt (siehe dort).
   const verwalten = page.locator(`button[aria-label="Gruppe ${GROUP_NAME} verwalten"]`);
   await expect(verwalten).toBeVisible();
-  await verwalten.click();
+  await oeffneBlatt(page, GROUP_NAME);
 
   // 3. Unten im Blatt steht „Gruppe entfernen".
   const entfernen = page.getByRole('button', { name: 'Gruppe entfernen' }).first();
@@ -119,4 +192,139 @@ test('Kreis: Gruppe über das Verwalten-Blatt entfernen', async ({ page }) => {
   expect(rest.members).toBe(0);
   expect(rest.chats).toBe(0);
   expect(rest.pins).toBe(0);
+});
+
+test('Kreis: Bereiche im Verwalten-Blatt per Tastatur umsortieren', async ({ page }) => {
+  await bootApp(page);
+  await seedGroup(page, GROUP_ID, GROUP_NAME);
+  await openManageSheet(page, GROUP_NAME);
+
+  // 1. Ausgangslage: kanonische Reihenfolge, und JEDE Zeile hat einen Griff.
+  //    Ein Griff ohne den anderen wäre eine halbe Liste — man könnte einen
+  //    Bereich nicht überall hin schieben. Die Zahl wird mit einer wartenden
+  //    Zusicherung genommen, nicht mit einem blanken Lesen — sonst haengt das
+  //    Ergebnis daran, ob React seine Zeilen schon gestellt hat.
+  await expect(page.locator('[aria-roledescription="verschiebbar"]')).toHaveCount(9);
+  const start = await sheetOrder(page);
+  expect(start.slice(0, 3)).toEqual(['Termine', 'Aufgaben', 'Listen']);
+
+  // 2. Tastatur-Weg (EAA / WCAG 2.1.1): greifen, eins runter, ablegen.
+  //    Über die Tastatur, weil das der deterministische Weg ist — die
+  //    Zeiger-Mechanik selbst hängt in `drag-drop.spec.ts`.
+  await page.getByRole('button', { name: 'Termine verschieben' }).focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Space');
+
+  // 3. Das Blatt zeigt die neue Reihenfolge sofort.
+  await expect.poll(() => sheetOrder(page).then((o) => o.slice(0, 3)))
+    .toEqual(['Aufgaben', 'Termine', 'Listen']);
+
+  // 4. Und sie ist wirklich gespeichert — nicht nur im Bild verschoben.
+  const stored = await page.evaluate(async (gid) => {
+    const { groupAreaOrder } = await import('/src/app/lib/group-areas.ts');
+    return groupAreaOrder(gid);
+  }, GROUP_ID);
+  expect(stored.slice(0, 3)).toEqual(['tasks', 'events', 'lists']);
+
+  // 5. Der Zweck der Sache: die Gruppen-Karte zeigt die Bereiche in DIESER
+  //    Reihenfolge. Ohne das wäre das Sortieren eine Einstellung ohne Wirkung.
+  const visible = await page.evaluate(async (gid) => {
+    const { visibleGroupAreas } = await import('/src/app/lib/group-areas.ts');
+    return visibleGroupAreas(gid, { events: true, tasks: true, lists: true });
+  }, GROUP_ID);
+  expect(visible).toEqual(['tasks', 'events', 'lists']);
+
+  // 6. Zurücksetzen taucht erst auf, wenn es etwas zurückzusetzen gibt — und
+  //    stellt die kanonische Reihenfolge wieder her.
+  const zurueck = page.getByRole('button', { name: 'Reihenfolge zurücksetzen' });
+  await expect(zurueck).toBeVisible();
+  await zurueck.click();
+  await expect.poll(() => sheetOrder(page).then((o) => o.slice(0, 3)))
+    .toEqual(['Termine', 'Aufgaben', 'Listen']);
+  await expect(zurueck).toHaveCount(0);
+});
+
+test('Kreis: Bereiche im Verwalten-Blatt mit der Maus umsortieren', async ({ page }) => {
+  // Derselbe Weg wie oben, nur mit dem ZEIGER statt der Tastatur — das ist,
+  // was Aras erbeten hat („einfach per Drag and Drop verschieben"), und es ist
+  // nicht dasselbe: die Tastatur ruft die Sortier-Logik direkt, der Zeiger muss
+  // erst durch Schwelle, Treffer-Erkennung und Ablegen. Die generische Mechanik
+  // hängt in `drag-drop.spec.ts`; hier zählt, dass sie IM BLATT greift — mit
+  // seinem Scroll-Bereich, seinen 54-px-Zeilen und dem Schalter direkt neben
+  // dem Griff.
+  await bootApp(page);
+  await seedGroup(page, GROUP_ID, GROUP_NAME);
+  await openManageSheet(page, GROUP_NAME);
+  await expect(page.locator('[aria-roledescription="verschiebbar"]')).toHaveCount(9);
+
+  // Zwei Bereiche einschalten, damit sie auf der Gruppen-Karte überhaupt
+  // stehen — sonst ließe sich am Ende nicht sehen, ob der Zug dort ankommt.
+  // Das geschieht VOR dem Zug: danach säßen die Zeilen schon in der neuen
+  // Reihenfolge, und ein Schalter-Klick träfe unter Last die Nachbarzeile.
+  await page.getByRole('switch', { name: 'Termine' }).click();
+  await page.getByRole('switch', { name: 'Aufgaben' }).click();
+
+  // Der Griff muss IM BLICK sein: `page.mouse` rechnet in Fenster-Koordinaten
+  // und scrollt — anders als `.click()` — nichts heran. Ohne das drückt der Zug
+  // neben das Fenster, nichts passiert, und es sieht aus wie ein kaputter Griff.
+  //
+  // Und der Kasten muss RUHIG sein, bevor gedrückt wird: eine noch laufende
+  // Bewegung verschiebt ihn zwischen Messen und Maus-runter, der Zug beginnt
+  // dann neben dem Griff. `.click()` prüft das von selbst, `page.mouse` nicht —
+  // darum hier von Hand. (Unter Last war genau das der eine rote Lauf von 60.)
+  //
+  // Und dann kommt der Zug unter schwerer Last gelegentlich trotzdem nicht an:
+  // der Browser liefert die synthetischen Bewegungen gar nicht erst aus, die
+  // Liste steht danach unverändert da (gemessen: 2 von 20 Läufen bei sechs
+  // Dauerlast-Prozessen neben den Workern). Darum wird der Zug wiederholt —
+  // aber NUR, solange sich nichts gerührt hat. Ein gelungener Zug wird nie ein
+  // zweites Mal gezogen, sonst wanderte „Termine" weiter nach unten; die
+  // Schleife hört auf, sobald die Reihenfolge steht. Ein Griff, der gar nicht
+  // ziehen KANN, läuft dagegen in den Zeitablauf und der Lauf ist rot — genau
+  // so soll es sein.
+  const griff = page.getByRole('button', { name: 'Termine verschieben' });
+  const zeilenhoehe = await page.locator('[aria-roledescription="verschiebbar"]').first()
+    .evaluate((n) => (n.parentElement as HTMLElement).getBoundingClientRect().height);
+
+  await expect(async () => {
+    if ((await sheetOrder(page))[0] === 'Termine') {
+      await griff.scrollIntoViewIfNeeded();
+      const kasten = await ruhigerKasten(griff);
+      const x = kasten.x + kasten.width / 2;
+      const y = kasten.y + kasten.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      // Erst über die 6-px-Schwelle (darunter ist es ein Klick, kein Zug),
+      // dann eine ganze Zeile tiefer und ein Stück darüber hinaus.
+      await page.mouse.move(x, y + 10, { steps: 3 });
+      await page.mouse.move(x, y + zeilenhoehe + 20, { steps: 12 });
+      await page.mouse.up();
+    }
+    // Der Zug ist angekommen — im Blatt.
+    expect((await sheetOrder(page)).slice(0, 3)).toEqual(['Aufgaben', 'Termine', 'Listen']);
+  }).toPass({ timeout: 20_000 });
+
+  // Und im Speicher.
+  const stored = await page.evaluate(async (gid) => {
+    const { groupAreaOrder } = await import('/src/app/lib/group-areas.ts');
+    return groupAreaOrder(gid);
+  }, GROUP_ID);
+  expect(stored.slice(0, 3)).toEqual(['tasks', 'events', 'lists']);
+
+  // Und der Zweck der ganzen Sache: die GRUPPEN-KARTE steht danach so da —
+  // nicht der Rückgabewert einer Funktion, sondern die Überschriften im echten
+  // DOM, in der Reihenfolge, in der sie dort stehen. Gegengeprüft: hängt
+  // `visibleGroupAreas` wieder an `GROUP_AREA_KEYS` statt an meiner
+  // Reihenfolge, faellt genau diese Zusicherung.
+  //
+  // Was sie NICHT haelt (gemessen, nicht vermutet): das Live-Nachziehen der
+  // Karte. Nimmt man den `GROUP_AREAS_EVENT`-Horcher aus `KreisScreen` heraus,
+  // bleibt der Test gruen — das Schliessen des Blatts baut die Karte ohnehin
+  // neu. Ein Loch ist das keins: der Nutzer sieht die Karte erst wieder, wenn
+  // das Blatt zu ist.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Gruppe verwalten' })).toHaveCount(0);
+  await expect.poll(() => page.locator('h4').evaluateAll((n) => n.map((e) => e.textContent?.trim() ?? '')))
+    .toEqual(['Aufgaben', 'Termine', 'Pinnwand']);
 });

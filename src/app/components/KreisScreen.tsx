@@ -10,6 +10,7 @@ import {
   Circle,
   EyeOff,
   X,
+  GripVertical,
   Heart,
   Image as ImageIcon,
   Link as LinkIcon,
@@ -34,6 +35,7 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import CollapsibleSection from "./CollapsibleSection";
 import SectionTile from "./SectionTile";
 import SettingRow from "./SettingRow";
+import { SortableList, useSortableItem, moveItem } from "@/app/components/ui/DragDrop";
 import NoticeBox from "./NoticeBox";
 import RadioCardGroup from "./RadioCardGroup";
 import ActionRow from "./ActionRow";
@@ -87,6 +89,10 @@ import {
   setGroupAreaHidden,
   hiddenGroupAreas,
   announceGroupAreaConfig,
+  groupAreaOrder,
+  setGroupAreaOrder,
+  resetGroupAreaOrder,
+  isDefaultGroupAreaOrder,
   type GroupAreaKey,
 } from "@/app/lib/group-areas";
 import {
@@ -3194,10 +3200,15 @@ function ExpenseComposeSheet({ group, identity, members, memberDeviceIds, onClos
 
 /**
  * Verwalten-Blatt einer Gruppe (aus „Gruppe verwalten"): je Bereich
- * ein-/ausschalten (geteilt) + einen von MIR ausgeblendeten Bereich wieder
- * einblenden (persönlich) — und ganz unten, deutlich abgesetzt, „Gruppe
- * entfernen" (11.26). Nur die schon gebauten Bereiche erscheinen hier;
- * die neuen (Kosten/…) reihen sich ein, sobald sie gebaut sind.
+ * ein-/ausschalten (geteilt), die Reihenfolge per Ziehen & Ablegen ändern
+ * (persönlich) + einen von MIR ausgeblendeten Bereich wieder einblenden
+ * (persönlich) — und ganz unten, deutlich abgesetzt, „Gruppe entfernen"
+ * (11.26). Nur die schon gebauten Bereiche erscheinen hier; die neuen
+ * (Kosten/…) reihen sich ein, sobald sie gebaut sind.
+ *
+ * Sortiert wird an derselben Stelle wie geschaltet — es ist dieselbe Liste,
+ * nur mit einem Griff davor. Die Reihenfolge gilt sofort für die Bereiche der
+ * Gruppen-Karte (`visibleGroupAreas`) und nur für mich.
  */
 function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onRemoveGroup }: {
   group: PersistedChat;
@@ -3219,17 +3230,29 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onRe
   const isSystem = !!loadGroupMeta(group.id)?.system;
   const enabled = new Set(enabledGroupAreas(group.id));
   const hidden = new Set(hiddenGroupAreas(group.id));
-  const areas: { key: GroupAreaKey; label: string; desc: string }[] = [
-    { key: "events", label: t("kreis.areaEvents"), desc: t("kreis.areaEventsDesc") },
-    { key: "tasks", label: t("kreis.areaTasks"), desc: t("kreis.areaTasksDesc") },
-    { key: "lists", label: t("kreis.areaLists"), desc: t("kreis.areaListsDesc") },
-    { key: "moments", label: t("kreis.areaMoments"), desc: t("kreis.areaMomentsDesc") },
-    { key: "pinboard", label: t("kreis.areaPinboard"), desc: t("kreis.areaPinboardDesc") },
-    { key: "costs", label: t("kreis.areaCosts"), desc: t("kreis.areaCostsDesc") },
-    { key: "budget", label: t("kreis.areaBudget"), desc: t("kreis.areaBudgetDesc") },
-    { key: "polls", label: t("kreis.areaPolls"), desc: t("kreis.areaPollsDesc") },
-    { key: "bring", label: t("kreis.areaBring"), desc: t("kreis.areaBringDesc") },
-  ];
+  const areaText: Record<GroupAreaKey, { label: string; desc: string }> = {
+    events: { label: t("kreis.areaEvents"), desc: t("kreis.areaEventsDesc") },
+    tasks: { label: t("kreis.areaTasks"), desc: t("kreis.areaTasksDesc") },
+    lists: { label: t("kreis.areaLists"), desc: t("kreis.areaListsDesc") },
+    moments: { label: t("kreis.areaMoments"), desc: t("kreis.areaMomentsDesc") },
+    pinboard: { label: t("kreis.areaPinboard"), desc: t("kreis.areaPinboardDesc") },
+    costs: { label: t("kreis.areaCosts"), desc: t("kreis.areaCostsDesc") },
+    budget: { label: t("kreis.areaBudget"), desc: t("kreis.areaBudgetDesc") },
+    polls: { label: t("kreis.areaPolls"), desc: t("kreis.areaPollsDesc") },
+    bring: { label: t("kreis.areaBring"), desc: t("kreis.areaBringDesc") },
+  };
+  // Gezeigt wird MEINE Reihenfolge (ohne eigenen Stand die kanonische).
+  const order = groupAreaOrder(group.id);
+  const areas = order.map((key) => ({ key, ...areaText[key] }));
+  // Maus/Stift greifen nach 6 px Weg, der Finger nach 200 ms Langdruck (bis
+  // dahin scrollt ein Wisch im Blatt ganz normal) — dieselben Werte wie in der
+  // Startbildschirm-Kachelliste. Tastatur-Bedienung steckt in `SortableList`.
+  const dragActivation = { distance: 6 };
+  const dragTouchActivation = { delay: 200, tolerance: 5 };
+  const reorder = (from: number, to: number) => {
+    setGroupAreaOrder(group.id, moveItem(order, from, to));
+    setRev((n) => n + 1);
+  };
   const toggle = (area: GroupAreaKey, on: boolean) => {
     const config = setGroupAreaEnabled(group.id, area, on, identity.deviceId);
     // Einschalten hebt ein persönliches Ausblenden auf — „an" heißt sichtbar.
@@ -3256,19 +3279,39 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onRe
           </button>
         </div>
         <p className="text-xs text-fg-muted">{t("kreis.areaManageHint")}</p>
-        <div className="space-y-2">
-          {areas.map((a) => (
-            <div key={a.key} className="rounded-xl bg-surface-2 border border-line px-3 py-1">
-              <SettingRow title={a.label} description={a.desc} checked={enabled.has(a.key)} onChange={(on) => toggle(a.key, on)} />
-              {hidden.has(a.key) && (
-                /* Leichte Aktion → `ghost` (0.1.7), nicht Akzent-Schrift ohne Fläche. */
-                <Button variant="ghost" size="sm" onClick={() => unhide(a.key)} className="mb-2">
-                  {t("kreis.areaUnhide")}
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
+        <p className="text-xs text-fg-muted">{t("kreis.areaOrderHint")}</p>
+        {/* Steht nur da, wenn es etwas zurückzusetzen gibt — sonst wäre es ein
+            Knopf ohne Wirkung. Leichte Aktion → `ghost` (0.1.7). */}
+        {!isDefaultGroupAreaOrder(group.id) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => { resetGroupAreaOrder(group.id); setRev((n) => n + 1); }}
+          >
+            {t("kreis.areaOrderReset")}
+          </Button>
+        )}
+        <SortableList
+          items={areas.map((a) => a.key)}
+          onReorder={reorder}
+          activation={dragActivation}
+          touchActivation={dragTouchActivation}
+        >
+          <div className="space-y-2">
+            {areas.map((a) => (
+              <GroupAreaRow
+                key={a.key}
+                area={a.key}
+                label={a.label}
+                desc={a.desc}
+                enabled={enabled.has(a.key)}
+                hidden={hidden.has(a.key)}
+                onToggle={(on) => toggle(a.key, on)}
+                onUnhide={() => unhide(a.key)}
+              />
+            ))}
+          </div>
+        </SortableList>
 
         {/* „Gruppe entfernen" — ganz unten und durch Linie + Abstand deutlich von
             den Schaltern getrennt: es ist keine weitere Einstellung, sondern die
@@ -3306,6 +3349,51 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onRe
         </div>
       </CenteredAlertDialog>
     </AdaptiveSheet>
+  );
+}
+
+/**
+ * Eine Bereichs-Zeile im Verwalten-Blatt: Griff (ziehen) + Schalter-Zeile
+ * (0.1.5) + der „wieder einblenden"-Knopf, wenn ich den Bereich für mich
+ * ausgeblendet habe. Der Griff ist ein EIGENES Element — der Schalter daneben
+ * bleibt so mit einem Tipp erreichbar, ohne dass ein Druck versehentlich zum
+ * Zug wird. Tastatur-Bedienung liefert `useSortableItem` (0.1.44) mit.
+ */
+function GroupAreaRow({ area, label, desc, enabled, hidden, onToggle, onUnhide }: {
+  area: GroupAreaKey;
+  label: string;
+  desc: string;
+  enabled: boolean;
+  hidden: boolean;
+  onToggle: (on: boolean) => void;
+  onUnhide: () => void;
+}) {
+  const { t } = useTranslation();
+  const { setNodeRef, handleProps, transform, transition, isDragging } = useSortableItem(area);
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform, transition, zIndex: isDragging ? 50 : undefined, opacity: isDragging ? 0.95 : 1 }}
+      className={`flex items-center gap-1 rounded-xl border border-line ps-1 pe-3 py-1 ${isDragging ? "bg-surface" : "bg-surface-2"}`}
+    >
+      <button
+        type="button"
+        {...handleProps}
+        aria-label={t("dragSort.handle", { name: label })}
+        className="shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center rounded text-fg-muted hover:text-fg cursor-grab active:cursor-grabbing touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <GripVertical size={18} aria-hidden="true" />
+      </button>
+      <div className="flex-1 min-w-0">
+        <SettingRow title={label} description={desc} checked={enabled} onChange={onToggle} />
+        {hidden && (
+          /* Leichte Aktion → `ghost` (0.1.7), nicht Akzent-Schrift ohne Fläche. */
+          <Button variant="ghost" size="sm" onClick={onUnhide} className="mb-2">
+            {t("kreis.areaUnhide")}
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 

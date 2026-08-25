@@ -317,6 +317,8 @@
     "areaManageAria": "Gruppe {{name}} verwalten",
     "areaManageTitle": "Gruppe verwalten",
     "areaManageHint": "Schalte Bereiche für diese Gruppe ein oder aus. Ausgeblendete Bereiche kannst du hier wieder einblenden.",
+    "areaOrderHint": "Mit dem Griff links ziehst du einen Bereich nach oben oder unten. In dieser Reihenfolge stehen sie dann in der Gruppe — nur bei dir.",
+    "areaOrderReset": "Reihenfolge zurücksetzen",
     "areaUnhide": "Wieder einblenden",
     "groupRemove": "Gruppe entfernen",
     "groupRemoveHint": "Entfernt die Gruppe bei dir — auf allen deinen Geräten. Für die anderen bleibt sie bestehen.",

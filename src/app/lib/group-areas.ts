@@ -12,6 +12,10 @@
  *    Geräte über den Sync-Topf `group_areas`. KEIN Server (eiserne Regel).
  *  - AUSBLENDEN ist PERSÖNLICH-lokal je Nutzer/Gerät: jeder blendet für sich
  *    leere/ungewollte Bereiche aus. Reist nie, liegt nur lokal.
+ *  - Die REIHENFOLGE ist ebenfalls PERSÖNLICH-lokal (wie das Ausblenden):
+ *    jeder ordnet sich die Bereiche selbst. Sie reist nicht — sonst würde ein
+ *    Mitglied allen anderen die Karte umsortieren, und das ist keine
+ *    Eigenschaft der Gruppe, sondern meine Sicht auf sie.
  *
  * Auto-Einblendung: ein Bereich mit Inhalt taucht auf, auch wenn nicht
  * eingeschaltet — so bleibt eine Gruppe aufgeräumt und konvergiert trotzdem
@@ -46,6 +50,7 @@ export const GROUP_AREA_KEYS: GroupAreaKey[] = [
 
 const CONFIG_KEY = "aregoland_group_area_config"; // Record<groupId, GroupAreaConfig> (geteilt, LWW)
 const HIDDEN_KEY = "aregoland_group_area_hidden"; // Record<groupId, GroupAreaKey[]>  (lokal je Nutzer)
+const ORDER_KEY = "aregoland_group_area_order";   // Record<groupId, GroupAreaKey[]>  (lokal je Nutzer)
 const PENDING_PREFIX = "aregoland_group_areas_pending_";
 const POT_CONFIG = "group_areas";
 
@@ -84,6 +89,17 @@ function readHidden(): Record<string, GroupAreaKey[]> {
 
 function writeHidden(map: Record<string, GroupAreaKey[]>): void {
   try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+}
+
+function readOrder(): Record<string, GroupAreaKey[]> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ORDER_KEY) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch { return {}; }
+}
+
+function writeOrder(map: Record<string, GroupAreaKey[]>): void {
+  try { localStorage.setItem(ORDER_KEY, JSON.stringify(map)); } catch { /* Quota */ }
 }
 
 function notify(): void {
@@ -234,9 +250,64 @@ export function setGroupAreaHidden(groupId: string, area: GroupAreaKey, hidden: 
   notify();
 }
 
+// ── Persönliche Reihenfolge (nur lokal) ──────────────────────────────────────
+
 /**
- * Bereichs-Stand einer Gruppe wegräumen — geteilter Einschalt-Stand UND mein
- * persönliches Ausblenden. Teil des Aufräumens beim eigenen Austritt (11.26).
+ * MEINE Reihenfolge der Bereiche einer Gruppe — immer ALLE bekannten Bereiche,
+ * auch die ausgeschalteten (im Verwalten-Blatt stehen sie ja alle). Ohne
+ * eigenen Stand gilt die kanonische Reihenfolge `GROUP_AREA_KEYS`.
+ *
+ * Ein Bereich, den es beim Speichern noch nicht gab, hängt hinten an (in
+ * kanonischer Reihenfolge) — ein später gebauter Bereich fällt so nie aus der
+ * Liste, nur weil einmal sortiert wurde.
+ */
+export function groupAreaOrder(groupId: string): GroupAreaKey[] {
+  const stored = sanitize(readOrder()[groupId]);
+  if (stored.length === 0) return [...GROUP_AREA_KEYS];
+  const seen = new Set<GroupAreaKey>(stored);
+  return [...stored, ...GROUP_AREA_KEYS.filter((k) => !seen.has(k))];
+}
+
+/** true, solange die kanonische Reihenfolge gilt (nichts von Hand sortiert). */
+export function isDefaultGroupAreaOrder(groupId: string): boolean {
+  // Am WERT gemessen, nicht daran ob der Schlüssel existiert: ein Zug hin und
+  // wieder zurück ist wieder der Standard.
+  const order = groupAreaOrder(groupId);
+  return order.every((k, i) => k === GROUP_AREA_KEYS[i]);
+}
+
+/**
+ * Meine Reihenfolge setzen (kein Fanout — reist nicht). Entspricht sie der
+ * kanonischen, fliegt der Eintrag wieder raus: kein toter Stand im Speicher.
+ */
+export function setGroupAreaOrder(groupId: string, order: GroupAreaKey[]): void {
+  if (!groupId) return;
+  const clean = sanitize(order);
+  const seen = new Set<GroupAreaKey>(clean);
+  const full = [...clean, ...GROUP_AREA_KEYS.filter((k) => !seen.has(k))];
+  const map = readOrder();
+  if (full.every((k, i) => k === GROUP_AREA_KEYS[i])) {
+    if (!(groupId in map)) return;
+    delete map[groupId];
+  } else {
+    map[groupId] = full;
+  }
+  writeOrder(map);
+  notify();
+}
+
+/** Zurück auf die kanonische Reihenfolge. */
+export function resetGroupAreaOrder(groupId: string): void {
+  const map = readOrder();
+  if (!(groupId in map)) return;
+  delete map[groupId];
+  writeOrder(map);
+  notify();
+}
+
+/**
+ * Bereichs-Stand einer Gruppe wegräumen — geteilter Einschalt-Stand, mein
+ * persönliches Ausblenden UND meine Reihenfolge. Teil des Aufräumens beim eigenen Austritt (11.26).
  * Die Lösch-Notiz geht über den Daten-Verteiler an MEINE Geräte (dort steht
  * derselbe Stand); an die Mitglieder geht nichts — für sie bleibt die Gruppe.
  * Wartende Stände dieser Gruppe fliegen aus allen Outboxen.
@@ -255,7 +326,13 @@ export function removeGroupAreaState(groupId: string): void {
     delete hidden[groupId];
     writeHidden(hidden);
   }
-  if (hadConfig || hadHidden) notify();
+  const order = readOrder();
+  const hadOrder = groupId in order;
+  if (hadOrder) {
+    delete order[groupId];
+    writeOrder(order);
+  }
+  if (hadConfig || hadHidden || hadOrder) notify();
   if (hadConfig && !applyingConfig) syncRemove(POT_CONFIG, groupId);
   for (const roomId of listGroupAreasPendingRooms()) {
     const items = loadGroupAreasPending(roomId);
@@ -269,7 +346,8 @@ export function removeGroupAreaState(groupId: string): void {
 /**
  * Welche Bereiche eine Gruppen-Karte zeigt: eingeschaltet ODER mit Aktivität,
  * und NICHT persönlich ausgeblendet. `activity[area] === true` heißt „dort
- * liegt etwas". Reihenfolge folgt `GROUP_AREA_KEYS`.
+ * liegt etwas". Reihenfolge folgt MEINER Sortierung (`groupAreaOrder`) und
+ * damit ohne eigenen Stand weiter `GROUP_AREA_KEYS`.
  */
 export function visibleGroupAreas(
   groupId: string,
@@ -277,7 +355,7 @@ export function visibleGroupAreas(
 ): GroupAreaKey[] {
   const enabled = new Set(enabledGroupAreas(groupId));
   const hidden = new Set(hiddenGroupAreas(groupId));
-  return GROUP_AREA_KEYS.filter(
+  return groupAreaOrder(groupId).filter(
     (k) => (enabled.has(k) || activity[k] === true) && !hidden.has(k),
   );
 }

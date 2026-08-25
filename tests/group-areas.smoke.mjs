@@ -8,6 +8,9 @@
 //   • applyIncomingGroupAreaConfig: LWW über updatedAt; sanitize wirft
 //     unbekannte Bereichs-Schlüssel weg.
 //   • Pending-Outbox: pro Gruppe nur die neueste Fassung; entfernen.
+//   • Persoenliche Reihenfolge (1325): groupAreaOrder haengt neue Bereiche
+//     hinten an, setGroupAreaOrder raeumt den Standard wieder weg,
+//     visibleGroupAreas folgt der Sortierung, removeGroupAreaState raeumt sie.
 //
 // Läuft als:  npx tsx tests/group-areas.smoke.mjs
 
@@ -44,6 +47,11 @@ const {
   removeGroupAreasPending,
   announceGroupAreaConfig,
   initGroupAreasSync,
+  groupAreaOrder,
+  setGroupAreaOrder,
+  resetGroupAreaOrder,
+  isDefaultGroupAreaOrder,
+  removeGroupAreaState,
 } = await import("../src/app/lib/group-areas.ts");
 
 initGroupAreasSync();
@@ -116,6 +124,56 @@ addEventListener("aregoland-send-group-areas", (e) => { firedGA = e.detail; });
 announceGroupAreaConfig({ groupId: G, enabled: ["events"], updatedAt: "z", setBy: "me1" }, ["dev2"]);
 ok(firedGA && Array.isArray(firedGA.recipientDeviceIds) && firedGA.recipientDeviceIds[0] === "dev2", "announce feuert mit recipientDeviceIds");
 ok(firedGA && firedGA.config && firedGA.config.groupId === G, "announce trägt die config");
+
+// 12. Persoenliche Reihenfolge (1325)
+const GO = "group-order";
+ok(JSON.stringify(groupAreaOrder(GO)) === JSON.stringify(GROUP_AREA_KEYS), "ohne eigenen Stand → kanonische Reihenfolge");
+ok(isDefaultGroupAreaOrder(GO), "ohne eigenen Stand → isDefault");
+
+// Ein UNVOLLSTAENDIG gespeicherter Stand: die fehlenden Bereiche haengen
+// kanonisch hinten an. Das ist der Fall „spaeter kommt ein Bereich dazu" —
+// eine vor dem Umbau gespeicherte Reihenfolge kennt ihn nicht, und er darf
+// deswegen nicht aus der Liste fallen. Deshalb hier NICHT ueber
+// setGroupAreaOrder gesetzt (das vervollstaendigt schon beim Schreiben und
+// wuerde den Fall wegbuegeln), sondern direkt in den Speicher gelegt.
+localStorage.setItem("aregoland_group_area_order", JSON.stringify({ [GO]: ["bring", "polls"] }));
+const partial = groupAreaOrder(GO);
+ok(partial[0] === "bring" && partial[1] === "polls", "gesetzte Reihenfolge steht vorn");
+ok(partial.length === GROUP_AREA_KEYS.length, "alle Bereiche bleiben in der Liste");
+ok(new Set(partial).size === GROUP_AREA_KEYS.length, "keine Doppelten");
+ok(JSON.stringify(partial.slice(2)) === JSON.stringify(GROUP_AREA_KEYS.filter((k) => k !== "bring" && k !== "polls")), "der Rest folgt kanonisch");
+ok(!isDefaultGroupAreaOrder(GO), "sortiert → nicht mehr Standard");
+
+// Die Karte folgt der Sortierung — Filter (an/Aktivitaet/ausgeblendet) bleibt.
+setGroupAreasEnabled(GO, ["events", "bring", "polls"], "dev1");
+ok(JSON.stringify(visibleGroupAreas(GO, {})) === JSON.stringify(["bring", "polls", "events"]), "visibleGroupAreas folgt meiner Reihenfolge");
+setGroupAreaHidden(GO, "polls", true);
+ok(JSON.stringify(visibleGroupAreas(GO, {})) === JSON.stringify(["bring", "events"]), "Ausblenden wirkt weiter (in meiner Reihenfolge)");
+setGroupAreaHidden(GO, "polls", false);
+
+// Unbekannte Schluessel fliegen raus, statt die Liste zu vergiften.
+setGroupAreaOrder(GO, ["BOGUS", "lists", "lists"]);
+const cleaned = groupAreaOrder(GO);
+ok(cleaned[0] === "lists" && !cleaned.includes("BOGUS"), "unbekannte/doppelte Schluessel verworfen");
+ok(cleaned.length === GROUP_AREA_KEYS.length, "Liste bleibt vollstaendig");
+
+// Zurueck auf kanonisch → der Eintrag verschwindet (kein toter Stand).
+setGroupAreaOrder(GO, GROUP_AREA_KEYS);
+ok(isDefaultGroupAreaOrder(GO), "kanonisch gesetzt → wieder Standard");
+ok(localStorage.getItem("aregoland_group_area_order") === null
+   || JSON.parse(localStorage.getItem("aregoland_group_area_order"))[GO] === undefined, "Standard wird nicht gespeichert");
+
+// resetGroupAreaOrder raeumt eine Sortierung weg.
+setGroupAreaOrder(GO, ["bring"]);
+ok(!isDefaultGroupAreaOrder(GO), "vor dem Zuruecksetzen sortiert");
+resetGroupAreaOrder(GO);
+ok(isDefaultGroupAreaOrder(GO), "resetGroupAreaOrder → wieder kanonisch");
+
+// Austritt raeumt auch die Reihenfolge weg (11.26).
+setGroupAreaOrder(GO, ["bring", "polls"]);
+removeGroupAreaState(GO);
+ok(isDefaultGroupAreaOrder(GO), "removeGroupAreaState raeumt die Reihenfolge");
+ok(JSON.parse(localStorage.getItem("aregoland_group_area_order") ?? "{}")[GO] === undefined, "Reihenfolge-Eintrag ist weg");
 
 console.log(`${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
