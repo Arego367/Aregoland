@@ -201,6 +201,9 @@ export const CASES: AuditCases = {
             // BEGLAUBIGT (11.27) — ohne die Marke stuende der Entfernen-Knopf gar
             // nicht da und der Fall maesse still eine Vollansicht ohne ihn.
             groupIdVetted: true,
+            // Wen der AUTOR als Moderation anerkennt (11.27) — beide Quellen
+            // muessen zustimmen, sonst gibt es den Knopf nicht.
+            moderators: [IDENTITY.deviceId],
             recipients: [
               { deviceId: IDENTITY.deviceId, name: 'Ich selbst' },
               { deviceId: 'AL-TEST-BENE-0003', name: 'Bene Christensen' },
@@ -243,6 +246,9 @@ export const CASES: AuditCases = {
             updatedAt: '2026-03-01T09:00:00.000Z',
             groupId: 'group-1',
             groupIdVetted: true,
+            // Wen der AUTOR als Moderation anerkennt (11.27) — beide Quellen
+            // muessen zustimmen, sonst gibt es den Knopf nicht.
+            moderators: [IDENTITY.deviceId],
             recipients: [
               { deviceId: IDENTITY.deviceId, name: 'Ich selbst' },
               { deviceId: 'AL-TEST-BENE-0003', name: 'Bene Christensen' },

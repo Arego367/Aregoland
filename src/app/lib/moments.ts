@@ -110,6 +110,62 @@ export function moderationGroupIdOf(moment: Moment | null | undefined): string {
   return typeof moment.groupId === "string" ? moment.groupId : "";
 }
 
+/** Deckel für die Moderations-Liste — ein Paket von außen darf nicht wuchern. */
+const MODERATORS_CAP = 32;
+
+/** Nur Zeichenketten, entdoppelt, gedeckelt. */
+function sanitizeModerators(list: unknown): string[] | undefined {
+  if (!Array.isArray(list)) return undefined;
+  const clean = Array.from(new Set(
+    list.filter((x): x is string => typeof x === "string" && !!x.trim()),
+  )).slice(0, MODERATORS_CAP);
+  return clean.length ? clean : undefined;
+}
+
+/**
+ * Erkennt der AUTOR dieses Geräts Moderation an diesem Moment an? Gelesen wird
+ * `moment.moderators` — die Liste, die der Autor beim Posten aus SEINEM Spiegel
+ * mitgegeben hat (11.27).
+ *
+ * Konto-gebunden verglichen: der Eintrag trägt die Kennung eines Geräts, gehandelt
+ * wird von irgendeinem Gerät derselben Person — sonst verlöre eine Gründerin ihr
+ * Recht, sobald sie am Zweitgerät sitzt.
+ *
+ * Fail-closed: keine Liste = niemand. Das trifft den Bestand von vor dieser
+ * Änderung und Momente aus einer älteren App-Fassung.
+ */
+function isDesignatedModerator(moment: Moment, deviceId: string): boolean {
+  const list = sanitizeModerators(moment.moderators);
+  if (!list) return false;
+  return list.some((id) => id === deviceId || isSenderAccountBound(id, deviceId));
+}
+
+/**
+ * Darf `deviceId` DIESEN Moment entfernen? Die eine Regel für Anzeige UND Annahme.
+ *
+ * ZWEI unabhängige Quellen müssen zustimmen, und das ist der Kern:
+ *
+ * 1. **Der Autor** — `deviceId` steht in der Moderations-Liste, die MIT dem Moment
+ *    aus dem Paket des Autors kam (transport-gebunden an ihn).
+ * 2. **Mein eigener Spiegel** — `deviceId` ist dort `owner`/`admin` genau der
+ *    Gruppe, in der der Moment liegt, und diese Kennung ist beglaubigt (S17).
+ *
+ * Keine der beiden Quellen genügt allein. Mein Spiegel ist erschleichbar: wer eine
+ * Gruppen-Kennung kennt (jedes Mitglied kennt sie) und sie mir ankündigt, BEVOR
+ * ich die Gruppe habe, bestimmt deren Rollen — der Bootstrap übernimmt bei leerem
+ * Spiegel die mitgeschickte Liste samt Rollen. Ein einfaches Mitglied ernannte
+ * sich so zur Gründerin und löschte fremde Beiträge von meinem Gerät (Befund
+ * 1323k). Die Liste des Autors ist dagegen nicht erschleichbar — und der Autor
+ * ist genau der, um dessen Beitrag es geht.
+ */
+export function mayModerateMoment(moment: Moment | null | undefined, deviceId: string | null | undefined): boolean {
+  if (!moment || !deviceId) return false;
+  const groupId = moderationGroupIdOf(moment);
+  if (!groupId) return false;
+  if (!isDesignatedModerator(moment, deviceId)) return false;
+  return mayModerateGroup(groupId, deviceId);
+}
+
 /** Ist der Moment eine Entfernungs-Markierung (Inhalt weg, Zeile bleibt)? */
 export function isMomentRemoved(moment: Moment | null | undefined): boolean {
   return !!moment?.removedBy;
@@ -188,6 +244,12 @@ export function addOwnMoment(input: {
   recipients: { deviceId: string; name: string }[];
   /** Die Gruppe, in der gepostet wird — der Zuordnungs-Anker (siehe unten). */
   groupId?: string;
+  /**
+   * Wen ICH als Moderation dieser Gruppe anerkenne (11.27) — Gründer und Admins
+   * aus meinem Spiegel. Reist mit und ist beim Empfänger die zweite, nicht
+   * erschleichbare Quelle neben seinem eigenen Spiegel.
+   */
+  moderators?: string[];
   /** 11.15: markiert einen Familien-Moment (Publikum = Familien-Gruppe(n) des Kindes). */
   family?: boolean;
 }): Moment {
@@ -202,6 +264,10 @@ export function addOwnMoment(input: {
     // Beglaubigt: ich stelle den Moment SELBST in diese Gruppe, die Kennung ist
     // keine Vermutung und keine fremde Behauptung (11.27).
     ...(input.groupId ? { groupId: input.groupId, groupIdVetted: true as const } : {}),
+    // Nur zusammen mit einer Gruppe sinnvoll — ohne sie gibt es keine Moderation.
+    ...(input.groupId && sanitizeModerators(input.moderators)
+      ? { moderators: sanitizeModerators(input.moderators) }
+      : {}),
     ...(input.family ? { family: true } : {}),
     createdAt: now,
     updatedAt: now,
@@ -278,6 +344,13 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
   if (!Array.isArray(incoming.recipients)) return false;
   if (!isSenderAccountBound(incoming.authorDeviceId, transportPeerId)) return false;
   const vetted = vetClaimedGroupId(incoming);
+  // Die Moderations-Liste ist die Aussage des AUTORS über seinen eigenen Beitrag
+  // (11.27) — sie wird nicht umgeschrieben, nur auf Form und Deckel gebracht. Sie
+  // gilt, weil das Paket oben an den Autor gebunden wurde; ein Dritter kann keinen
+  // Moment in seinem Namen zustellen.
+  const sanitizedModerators = sanitizeModerators(vetted.moderators);
+  if (sanitizedModerators) vetted.moderators = sanitizedModerators;
+  else delete vetted.moderators;
   const all = loadMoments();
   const idx = all.findIndex((m) => m.id === vetted.id);
   let stored: Moment;
@@ -553,8 +626,7 @@ function applyModerationRemoval(
   // Gruppe und löschte Bobs Beitrag von Alices Gerät, ohne je in seiner Gruppe
   // gewesen zu sein.
   const groupId = moderationGroupIdOf(stored);
-  if (!groupId) return false;
-  if (!mayModerateGroup(groupId, transportPeerId)) return false;
+  if (!mayModerateMoment(stored, transportPeerId)) return false;
   // Wartende Pakete zu diesem Moment fallen weg — ein Herz aus der Outbox darf
   // dem entfernten Beitrag nicht hinterherreisen.
   dropMomentFromPending(stored.id);

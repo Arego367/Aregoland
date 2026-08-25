@@ -58,6 +58,7 @@ const {
   addOwnMoment,
   assignMissingMomentGroupIds,
   moderationGroupIdOf,
+  mayModerateMoment,
 } = await import("../src/app/lib/moments.ts");
 
 let pass = 0, fail = 0;
@@ -89,6 +90,12 @@ const GRUPPE = {
   ],
 };
 
+/** Wie der Kreis-Schirm die Liste beim Posten baut: owner + admin aus MEINEM Spiegel. */
+const loadGroupMembersFuerTest = (groupId) =>
+  (JSON.parse(store.get("aregoland_group_members") ?? "{}")[groupId] ?? [])
+    .filter((m) => m.role === "owner" || m.role === "admin")
+    .map((m) => m.deviceId);
+
 const momentVon = (authorDeviceId, over = {}) => ({
   id: "moment-1",
   authorDeviceId,
@@ -103,6 +110,10 @@ const momentVon = (authorDeviceId, over = {}) => ({
   // nachweislich Mitglied genau dieser Gruppe. Nur so eine Kennung begründet ein
   // Lösch-Recht; der Fall OHNE Marke steht weiter unten in Abschnitt 3b.
   groupIdVetted: true,
+  // Wen der AUTOR als Moderation anerkennt (11.27) — so sieht ein Moment aus, den
+  // eine aktuelle App gepostet hat. Ohne diese Liste darf NIEMAND entfernen; der
+  // Fall steht in Abschnitt 3d.
+  moderators: ["GRUENDER", "ADMIN"],
   recipients: [{ deviceId: "GRUENDER", name: "Mama" }, { deviceId: "MITGLIED", name: "Lea" }],
   ...over,
 });
@@ -207,6 +218,17 @@ const eigener = addOwnMoment({
   groupId: "group-ab", recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
 });
 ok(eigener.groupIdVetted === true, "mein EIGENER Post ist beglaubigt — die Gruppe habe ich selbst gewählt");
+// Der Post trägt die Moderations-Liste MIT hinaus — ohne sie käme beim Empfänger
+// ein Moment an, den niemand entfernen darf, und die Funktion wäre still tot.
+const eigenerMitListe = addOwnMoment({
+  authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "meiner",
+  groupId: "group-ab", recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
+  moderators: loadGroupMembersFuerTest("group-ab"),
+});
+ok(JSON.stringify(eigenerMitListe.moderators) === JSON.stringify(["GRUENDER", "ADMIN"]),
+   "… und trägt die Moderations-Liste des Autors mit hinaus");
+ok(loadMoments().find((m) => m.id === eigenerMitListe.id)?.moderators?.length === 2,
+   "… sie liegt auch im Speicher");
 
 store.clear(); alsIch(); spiegel(GRUPPE);
 applyReceivedMoment(momentVon("MITGLIED", { id: "m-v1", groupIdVetted: undefined }), "MITGLIED");
@@ -241,6 +263,8 @@ const bobsMoment = {
   id: "moment-bob", authorDeviceId: "BOB", authorName: "Bob", text: "Bobs Beitrag",
   photo: "data:image/jpeg;base64,AAAA", createdAt: t(0), updatedAt: t(0),
   groupId: "group-echt",
+  // Bobs eigener Spiegel: in seiner ECHTEN Gruppe ist Chefin die Gründerin.
+  moderators: ["CHEFIN"],
   recipients: [{ deviceId: "ALICE", name: "Alice" }, { deviceId: "MALLORY", name: "Mallory" }],
 };
 ok(applyReceivedMoment(bobsMoment, "BOB") === true, "Bobs Moment kommt bei Alice an");
@@ -274,6 +298,99 @@ applyReceivedMoment(bobsMoment, "BOB");
 ok(moderationGroupIdOf(loadMoments()[0]) === "group-echt", "Gegenprobe: die geprüfte Kennung begründet sehr wohl Autorität");
 ok(applyRemoteMomentRevoke({ ...mallorysPaket, removedBy: { name: "Chefin" } }, "CHEFIN") === true,
    "… und die ECHTE Gründerin entfernt Bobs Moment");
+
+// ── 3d) Der Spiegel allein genügt nicht (Befund zu 1323k) ──────────────────
+//
+// Mein eigener Spiegel ist ERSCHLEICHBAR: eine Gruppen-Kennung ist bloßer Zufall
+// und an ihren Erzeuger nicht gebunden (`generateGroupId`), also kennt sie jedes
+// Mitglied. Wer sie mir ankündigt, BEVOR ich die Gruppe habe, füllt meinen leeren
+// Spiegel samt Rollen (`onGroupAnnounce`-Bootstrap verlangt nur, dass der Absender
+// sich selbst als `owner` einträgt). Ein einfaches Mitglied ernannte sich so zur
+// Gründerin — und weil der Autor in diesem gefälschten Spiegel steht, wurde sein
+// Moment sogar ordentlich beglaubigt.
+//
+// Zweite Quelle dagegen: die Moderations-Liste des AUTORS. Sie reist in seinem
+// Paket, und das ist an ihn gebunden — fälschen kann sie nur er selbst, und er
+// entscheidet damit ausschließlich über den eigenen Beitrag.
+
+store.clear();
+store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
+// Alices Spiegel NACH Mallorys Ankündigung: gleiche Kennung wie Bobs echte Gruppe,
+// Mallory selbst ernannt, Bob und Alice als Mitglieder eingetragen.
+spiegel({
+  "group-echt": [
+    { deviceId: "MALLORY", displayName: "Mallory", role: "owner" },
+    { deviceId: "BOB", displayName: "Bob", role: "member" },
+    { deviceId: "ALICE", displayName: "Alice", role: "member" },
+  ],
+});
+const bobsPost = {
+  id: "moment-bob2", authorDeviceId: "BOB", authorName: "Bob", text: "Bobs Beitrag",
+  createdAt: t(0), updatedAt: t(0), groupId: "group-echt",
+  // Bobs Spiegel ist der ECHTE: Carla ist Gründerin, Dana Admin, Mallory nur Mitglied.
+  moderators: ["CARLA", "DANA"],
+  recipients: [{ deviceId: "ALICE", name: "Alice" }, { deviceId: "MALLORY", name: "Mallory" }],
+};
+ok(applyReceivedMoment(bobsPost, "BOB") === true, "Bobs Moment kommt bei Alice an");
+const beiAlice = loadMoments()[0];
+ok(beiAlice.groupIdVetted === true,
+   "die Kennung wird sogar BEGLAUBIGT — Bob steht im (gefälschten) Spiegel, das allein trägt also nicht");
+ok(mayModerateGroup("group-echt", "MALLORY") === true,
+   "… und der Spiegel gibt Mallory die Gründer-Rolle (genau das ist erschlichen)");
+ok(mayModerateMoment(beiAlice, "MALLORY") === false,
+   "trotzdem kein Recht: Mallory steht nicht in der Liste des AUTORS");
+ok(applyRemoteMomentRevoke({ _t: "moment_revoke", momentId: "moment-bob2", authorDeviceId: "BOB", deletedAt: t(1), removedBy: { name: "Mallory" } }, "MALLORY") === false,
+   "Mallorys Entfernen-Paket wird abgewiesen");
+ok(loadMoments().length === 1, "… Bobs Beitrag liegt weiter auf Alices Gerät");
+
+// Beide Quellen müssen zustimmen — auch die Gegenrichtung wird geprüft.
+ok(mayModerateMoment(beiAlice, "CARLA") === false,
+   "Carla steht in Bobs Liste, ist in MEINEM Spiegel aber niemand — auch das reicht nicht");
+
+// Gegenprobe mit unverfälschtem Spiegel: dann greift es wie gewollt.
+store.clear();
+store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName: "Alice" }));
+spiegel({
+  "group-echt": [
+    { deviceId: "CARLA", displayName: "Carla", role: "owner" },
+    { deviceId: "DANA", displayName: "Dana", role: "admin" },
+    { deviceId: "BOB", displayName: "Bob", role: "member" },
+    { deviceId: "MALLORY", displayName: "Mallory", role: "member" },
+    { deviceId: "ALICE", displayName: "Alice", role: "member" },
+  ],
+});
+applyReceivedMoment({ ...bobsPost }, "BOB");
+const echt = loadMoments()[0];
+ok(mayModerateMoment(echt, "CARLA") === true, "Gegenprobe: die echte Gründerin darf");
+ok(mayModerateMoment(echt, "DANA") === true, "… der von ihr ernannte Admin auch");
+ok(mayModerateMoment(echt, "MALLORY") === false, "… das einfache Mitglied nicht");
+ok(applyRemoteMomentRevoke({ _t: "moment_revoke", momentId: "moment-bob2", authorDeviceId: "BOB", deletedAt: t(1), removedBy: { name: "Carla" } }, "CARLA") === true,
+   "… und Carlas Paket wird angenommen");
+
+// Ohne Liste darf niemand — der Bestand und ältere App-Fassungen.
+store.clear(); alsIch(); spiegel(GRUPPE);
+store.set("aregoland_moments", JSON.stringify([momentVon("MITGLIED", { moderators: undefined })]));
+ok(mayModerateMoment(loadMoments()[0], "GRUENDER") === false,
+   "ohne Moderations-Liste darf auch der echte Gründer nicht (fail-closed)");
+ok(applyRemoteMomentRevoke(paket(), "GRUENDER") === false, "… sein Paket wird abgewiesen");
+
+// Eine leere oder unbrauchbare Liste ist wie keine.
+lege(momentVon("MITGLIED", { moderators: [] }));
+ok(mayModerateMoment(loadMoments()[0], "GRUENDER") === false, "leere Liste erteilt nichts");
+lege(momentVon("MITGLIED", { moderators: [42, null, "  "] }));
+ok(mayModerateMoment(loadMoments()[0], "GRUENDER") === false, "unbrauchbare Einträge erteilen nichts");
+
+// Konto-gebunden: die Gründerin sitzt am Zweitgerät.
+store.clear(); alsIch(); spiegel(GRUPPE);
+store.set("aregoland_device_sync_known_devices", JSON.stringify([]));
+lege(momentVon("MITGLIED"));
+ok(mayModerateMoment(loadMoments()[0], "GRUENDER") === true, "die Gründerin an ihrem Hauptgerät darf");
+
+// Deckel: eine wuchernde Liste aus dem Paket wird gestutzt.
+lege(momentVon("MITGLIED", { moderators: Array.from({ length: 200 }, (_, i) => `X${i}`) }));
+applyReceivedMoment(momentVon("MITGLIED", { id: "m-cap", updatedAt: t(4), moderators: Array.from({ length: 200 }, (_, i) => `X${i}`) }), "MITGLIED");
+ok((loadMoments().find((m) => m.id === "m-cap")?.moderators ?? []).length === 32,
+   "eine Liste von außen wird auf 32 Einträge gedeckelt");
 
 // ── 4) Beim Verfasser bleibt die Stelle stehen ──────────────────────────────
 lege(momentVon("MEIN-HANDY", { authorName: "Ich" }));

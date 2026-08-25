@@ -1965,15 +1965,30 @@ SMOKE_TESTS=(
   # Empfangs-Weg: ein Kontakt, der NIE in der Gruppe des Autors war, loeschte
   # fremde Beitraege von den Geraeten Dritter.
   #
+  # ZWEITE NACHSCHAERFUNG (Befund 1323k): Der Spiegel des EMPFAENGERS allein traegt
+  # nicht. Eine Gruppen-Kennung ist bloss Zufall und an ihren Erzeuger nicht
+  # gebunden (`generateGroupId`) — jedes Mitglied kennt sie. Wer sie mir ankuendigt,
+  # BEVOR ich die Gruppe habe, fuellt meinen leeren Spiegel samt Rollen (der
+  # Bootstrap verlangt nur, dass der Absender sich selbst als `owner` eintraegt).
+  # Ein einfaches Mitglied ernannte sich so zur Gruenderin, und weil der Autor in
+  # diesem gefaelschten Spiegel steht, wurde sein Moment sogar ordentlich
+  # beglaubigt. Darum ENTSCHEIDEN JETZT ZWEI QUELLEN: zusaetzlich die
+  # Moderations-Liste des AUTORS (`Moment.moderators`, Gruender+Admins aus SEINEM
+  # Spiegel beim Posten). Sie reist in seinem Paket, und das ist an ihn gebunden —
+  # faelschen kann sie nur er selbst, und er entscheidet damit ausschliesslich
+  # ueber den eigenen Beitrag. Faelle 3d.
+  #
   # Gemessen vor dem Eintragen (nicht geschaetzt): heiler Stand 0 von 24 Laeufen
-  # rot bei 78 Checks. 18 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
-  # — JEDE schlaegt an: Rollen-Pruefung auf `return true` -> 12 rot; Beglaubigung
-  # ignoriert (Autoritaet wieder aus jeder Kennung) -> 7 rot; Nachzug beglaubigt
-  # seine geratene Kennung -> 4 rot; Absender darf seine Beglaubigung selbst
-  # behaupten -> 1 rot; Empfang beglaubigt gar nicht -> 3 rot; eigener Post nicht
-  # beglaubigt -> 1 rot; Marke faellt beim Erhalt der Kennung weg -> 1 rot; Marke
-  # faellt im Abgleich weg (beide Richtungen) -> je 1 rot; fail-closed ohne
-  # Kennung entfernt -> 4 rot; Verfasser verliert seine Zeile -> 1 rot;
+  # rot bei 97 Checks. 22 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
+  # — JEDE schlaegt an: Rollen-Pruefung auf `return true` -> 5 rot; Beglaubigung
+  # ignoriert -> 5 rot; Autoren-Liste ignoriert (nur noch der Spiegel) -> 7 rot;
+  # leere Autoren-Liste als Freibrief -> 4 rot; Spiegel-Pruefung faellt weg (nur
+  # noch die Autoren-Liste) -> 1 rot; Autoren-Liste reist beim Posten nicht mit ->
+  # 2 rot; Deckel der Liste faellt weg -> 1 rot; Nachzug beglaubigt seine geratene
+  # Kennung -> 2 rot; Absender behauptet seine Beglaubigung selbst -> 1 rot;
+  # Empfang beglaubigt gar nicht -> 7 rot; eigener Post nicht beglaubigt -> 1 rot;
+  # Marke faellt beim Erhalt der Kennung weg -> 1 rot; Marke faellt im Abgleich weg
+  # (beide Richtungen) -> je 1 rot; Verfasser verliert seine Zeile -> 1 rot;
   # keepRemovedEmpty ohne Wirkung -> 4 rot; Zeile ueberlebt den frischeren
   # Voll-Stand nicht -> 2 rot; Zeile reist ohne neueren Stempel nicht herueber ->
   # 4 rot; Stempel nicht angehoben -> 1 rot; Nachzuegler laesst den Moment

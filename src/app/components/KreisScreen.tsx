@@ -175,8 +175,7 @@ import {
   dropMomentFromPending,
   isMomentRemoved,
   loadMoments,
-  mayModerateGroup,
-  moderationGroupIdOf,
+  mayModerateMoment,
   removeMomentLocal,
   setOwnMomentHeart,
   type Moment,
@@ -951,7 +950,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     (moment: Moment) =>
       !!identity
       && !ownDeviceIds.has(moment.authorDeviceId)
-      && mayModerateGroup(moderationGroupIdOf(moment), identity.deviceId),
+      && mayModerateMoment(moment, identity.deviceId),
     [identity, ownDeviceIds],
   );
 
@@ -1407,6 +1406,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               // auch wenn später jemand sie verlässt. Wer ihn bekommt, sagt
               // weiter allein `recipients`.
               groupId: composeGroup.id,
+              // Wen ICH als Moderation dieser Gruppe anerkenne (11.27): Gründer und
+              // Admins aus MEINEM Spiegel, festgehalten im Augenblick des Postens.
+              // Beim Empfänger ist das die zweite, nicht erschleichbare Quelle —
+              // sein eigener Spiegel allein genügt nicht (Befund 1323k).
+              moderators: loadGroupMembers(composeGroup.id)
+                .filter((m) => m.role === "owner" || m.role === "admin")
+                .map((m) => m.deviceId),
             });
             const targets = new Set(groupMemberDevicesById[composeGroup.id] ?? []);
             targets.delete(identity.deviceId);

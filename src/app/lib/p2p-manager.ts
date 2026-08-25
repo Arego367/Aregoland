@@ -928,6 +928,24 @@ export interface MomentWire {
    */
   groupId?: string;
   /**
+   * Wen der AUTOR als Moderation seiner Gruppe anerkennt (11.27) — die
+   * Geräte-Kennungen von Gründer und Admins, wie sie sein Spiegel beim Posten
+   * ausweist. Nur wer hier steht, darf diesen Moment entfernen.
+   *
+   * Das ist die zweite, unabhängige Quelle neben dem Spiegel des EMPFÄNGERS: der
+   * Empfänger-Spiegel allein ist erschleichbar (wer eine Gruppen-Kennung kennt und
+   * sie ankündigt, bevor der Empfänger die Gruppe hat, bestimmt dessen Rollen —
+   * Bootstrap in `onGroupAnnounce`). Diese Liste ist es nicht: sie reist im Paket
+   * des Autors, und das ist an ihn gebunden (`isSenderAccountBound` gegen den
+   * Transport-Peer). Sie gilt NUR für diesen einen Moment — ein Autor bestimmt
+   * damit über seinen eigenen Beitrag, nie über fremde.
+   *
+   * Punkt in der Zeit: wer erst NACH dem Posten zum Admin ernannt wird, steht
+   * nicht drin und entfernt diesen Moment nicht. Fail-closed, und der Autor kann
+   * jederzeit selbst zurückziehen.
+   */
+  moderators?: string[];
+  /**
    * Familien-Moment-Markierung (11.15): vom Autor (immer ein Kind) beim Verfassen
    * gesetzt. Trennt Familien-Momente sauber von Kreis-Gruppen-Momenten, ohne dass
    * jeder Empfänger das volle (aus mehreren Gruppen vereinigte) Publikum kennen
