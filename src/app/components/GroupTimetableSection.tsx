@@ -868,6 +868,12 @@ export default function GroupTimetableSection({ groupId, groupName, myDeviceId, 
     return getHolidayForDate(plan.spaceLink.spaceId, heuteIso) ?? null;
   }, [plan?.spaceLink, wirksam]);
 
+  // Ein FRISCH angelegter Plan ist nicht „schulfrei" — dort ist nur noch nichts
+  // eingetragen. Der Unterschied fällt am Bildschirm sofort auf (ein neuer Plan
+  // behauptete an jedem Wochentag schulfrei), im Code aber nicht: beide Fälle
+  // sind „keine Stunde an diesem Tag".
+  const planLeer = !!plan && zeigtRaster(plan) && !plan.lessons.some((l) => !l.removed);
+  const freiText = planLeer ? t("kreis.timetableNothingYet") : t("kreis.timetableFreeDay");
   const heutigeStunden = plan ? lessonsForDay(plan, heute, woche) : [];
   const morgenStunden = plan ? lessonsForDay(plan, morgenIdx, woche) : [];
   const heutigesMit = plan ? bringForDay(plan, heute, woche) : [];
@@ -958,7 +964,7 @@ export default function GroupTimetableSection({ groupId, groupName, myDeviceId, 
               {zeigtTabelle
                 ? spanne(plan, heutigeStunden)
                   ? ` · ${spanne(plan, heutigeStunden)}`
-                  : ` · ${t("kreis.timetableFreeDay")}`
+                  : ` · ${freiText}`
                 : dayInfo(plan, heute)?.endTime
                   ? ` · ${t("kreis.timetableEndsAt", { time: dayInfo(plan, heute)?.endTime })}`
                   : ""}
@@ -1000,7 +1006,7 @@ export default function GroupTimetableSection({ groupId, groupName, myDeviceId, 
             {" · "}
             {morgenStunden.length > 0
               ? `${spanne(plan, morgenStunden)} · ${morgenStunden.map((l) => l.subject).join(", ")}`
-              : t("kreis.timetableFreeDay")}
+              : freiText}
             {morgenMit.length > 0 && (
               <>
                 {" · "}

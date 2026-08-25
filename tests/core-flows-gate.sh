@@ -3250,6 +3250,16 @@ PLAYWRIGHT_TESTS=(
   # nicht am `onAnnounce`-Rueckruf des Pruefstands: wer am Rueckruf vorbei
   # feuert, geht trotzdem hinaus — auch das war nachweislich gruen, bevor der
   # Mitschnitt dazukam.
+  #
+  # LEERER PLAN IST NICHT SCHULFREI (24. Fall, 3 Mutationen, alle 3 rot): beim
+  # Abklicken des Wegs fuer Aras aufgefallen — ein frisch angelegter Plan sagte
+  # an JEDEM Wochentag „schulfrei". Das ist keine leere Anzeige, sondern eine
+  # Falschaussage: der Tag ist nicht frei, es steht nur noch nichts drin. Im
+  # Code sind beide Faelle „keine Stunde an diesem Tag", am Bildschirm sind es
+  # zwei Saetze. Der dritte Mutant deckt den Rueckweg: wer seine einzige Stunde
+  # wieder streicht, hat wieder einen leeren Plan — die `removed`-Marke bleibt
+  # aber liegen, also haelt „Liste nicht leer" den Plan faelschlich fuer
+  # gefuellt.
   tests/group-timetable-ui.spec.ts
   # ZUWEISUNGS-BLATT IM KREIS: MENSCHEN, NICHT GERAETE (11.30, Aufgabe 1326b) —
   # der Befund kam mit einem Bild: neben „Ich selbst" stand nochmal der eigene

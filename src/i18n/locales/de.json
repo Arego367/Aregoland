@@ -524,7 +524,8 @@
     "timetableEndsAt": "bis {{time}}",
     "timetableNoEndTime": "keine Zeit eingetragen",
     "timetableEditDayAria": "{{day}} eintragen",
-    "timetableBringDayHint": "Mehrere mit Komma trennen. Gilt für diesen Wochentag."
+    "timetableBringDayHint": "Mehrere mit Komma trennen. Gilt für diesen Wochentag.",
+    "timetableNothingYet": "noch nichts eingetragen"
   },
   "diary": {
     "title": "Tagebuch",

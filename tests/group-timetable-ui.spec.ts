@@ -538,3 +538,47 @@ test('morgen ist die Liste von morgen — gestern gilt heute nicht', async ({ pa
     'das Häkchen von gestern steht heute noch',
   ).toHaveAttribute('aria-checked', 'false');
 });
+
+test('ein frisch angelegter Plan behauptet nicht „schulfrei"', async ({ page }) => {
+  // Beim Abklicken des Wegs für Aras aufgefallen: ein Plan ohne eine einzige
+  // Stunde sagte an JEDEM Wochentag „schulfrei". Das ist keine leere Anzeige,
+  // sondern eine Falschaussage — der Tag ist nicht frei, es steht nur noch
+  // nichts drin. Im Code sind beide Fälle „keine Stunde an diesem Tag"; am
+  // Bildschirm sind es zwei verschiedene Sätze.
+  await mount(page, 'mountOhnePlan');
+  const wirt = page.locator(HOST);
+  await wirt.getByRole('button', { name: /Stundenplan anlegen/ }).click();
+  const blatt = page.getByRole('dialog');
+  await blatt.getByRole('textbox').first().fill('Neu');
+  await blatt.getByRole('button', { name: 'Anlegen' }).click();
+  await page.waitForTimeout(400);
+
+  await expect(wirt.getByText('schulfrei', { exact: false })).toHaveCount(0);
+  await expect(wirt.getByText('noch nichts eingetragen', { exact: false }).first()).toBeVisible();
+
+  // Und sobald EINE Stunde irgendwo steht, ist ein leerer Tag wieder ein
+  // freier Tag — sonst hätte der Plan den umgekehrten Fehler.
+  const heute = heuteIndex();
+  const anderer = heute === 0 ? 1 : 0;
+  await wirt.getByRole('button', { name: /Ganze Woche/ }).click();
+  await page.waitForTimeout(400);
+  await wirt.getByRole('button', { name: new RegExp(`^${TAGE[anderer]}, 1\\. Stunde`) }).click();
+  const b2 = page.getByRole('dialog');
+  await b2.getByRole('textbox', { name: 'Fach' }).fill('Mathe');
+  await b2.getByRole('button', { name: 'Speichern' }).click();
+  await page.waitForTimeout(400);
+  if (anderer !== heute) {
+    await expect(wirt.getByText('schulfrei', { exact: false }).first()).toBeVisible();
+  }
+
+  // Und wer seine einzige Stunde wieder streicht, hat wieder einen leeren Plan
+  // — nicht einen mit lauter freien Tagen. Eine gestrichene Stunde bleibt als
+  // `removed`-Marke liegen (sonst holte ein Nachzügler sie zurück); wer nur die
+  // Länge der Liste zählt, hält den Plan darum fälschlich für gefüllt.
+  await wirt.getByRole('button', { name: new RegExp(`^${TAGE[anderer]}, 1\\. Stunde.*Mathe`) }).click();
+  const b3 = page.getByRole('dialog');
+  await b3.getByRole('button', { name: 'Stunde streichen' }).click();
+  await page.waitForTimeout(400);
+  await expect(wirt.getByText('schulfrei', { exact: false })).toHaveCount(0);
+  await expect(wirt.getByText('noch nichts eingetragen', { exact: false }).first()).toBeVisible();
+});

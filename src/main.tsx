@@ -12,21 +12,6 @@
 import { restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 
 void (async () => {
-  // 1327a: Entwurfs-Vorlage „Stundenplan im Kreis" — steht VOR allem anderen.
-  // Trifft der Parameter zu, startet die App gar nicht; es kommt allein der
-  // Entwurf mit erfundenen Daten (`main-draft.tsx`, dort steht das Warum).
-  // Nachgeladen, damit das Stück bei allen anderen nie über die Leitung geht.
-  try {
-    if (new URLSearchParams(window.location.search).get("entwurf") === "stundenplan") {
-      const { startTimetableDraft } = await import("./main-draft");
-      await startTimetableDraft();
-      return;
-    }
-  } catch {
-    // Entwurf kaputt/nicht ladbar? Dann normal weiter in die App — eine
-    // Entscheidungs-Vorlage darf den Start nie verhindern.
-  }
-
   try {
     await restoreLocalStorageIfWiped();
   } catch {
