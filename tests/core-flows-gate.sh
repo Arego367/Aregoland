@@ -1861,6 +1861,21 @@ SMOKE_TESTS=(
   # Empfangs-Härtung, Union/LWW/Idempotenz, Tages-Serie mit Karenz, Bilanz je Kind
   # und das Präge-Gate (nur verknüpftes Kind, idempotent über die Aufgaben-id).
   tests/family-rewards.smoke.mjs
+  # KREIS — Kind-Geraete-Aliasse (child-device-aliases.ts): Alles, was ein
+  # Verwalter ueber sein Kind haelt (Profil, Taschengeld, Familien-Punkte),
+  # haengt an einer GERAETE-Kennung. Die wechselt aber: der Vertreter der
+  # Geraete-Gruppe rueckt nach, wenn ein Geraet wegfaellt, und ein nach dem
+  # Speicher-Leeren neu gekoppeltes Geraet bringt eine weitere mit. Genau das
+  # liess Aras' Kind mit Profil und Taschengeld verschwinden (1347/1336c),
+  # ohne dass er an seinem eigenen Geraet etwas getan hatte — und genau das
+  # faellt still aus, weil nichts abstuerzt: die Karte steht da, nur leer.
+  # Prueft die Faltung ueber Gruppen-Kennung UND AL-ID, die Abgrenzung gegen
+  # ein fremdes Kind, dass Profil/Taschengeld/Punkte ihr Kind unter jeder
+  # seiner Kennungen finden, dass ein Kennungs-Wechsel keine Gutschrift
+  # doppelt bucht, und den Drift-Waechter ueber die gespiegelten
+  # Speicher-Schluessel. Gegenproben: 6 Mutationen (Aliasse je Speicher weg,
+  # AL-ID-Faltung weg, Dedup weg) machen ihn rot; heiler Stand 30/30 gruen.
+  tests/child-device-aliases.smoke.mjs
   # UPLOAD-DROSSEL (524z) — der Nutzer stellt ein, wie viel Leitung die Wolke
   # nehmen darf. Zwei Klassen von Fehlern haengen hier: (1) die Drossel bremst
   # NICHT (Refill fuellt zu schnell, gespeicherter Ueberhang wird nach dem

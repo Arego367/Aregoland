@@ -13,6 +13,7 @@
  * Lesepfad: read-only Helfer in Aggregator + UI-Komponenten.
  */
 
+import { childDeviceAliases, type ChildAliasHint } from '@/app/lib/child-device-aliases';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { loadContacts } from '@/app/auth/contacts';
 import i18n from '@/i18n/i18n';
@@ -118,9 +119,28 @@ function deriveProfileName(p: ChildProfileEntry): string {
   return (p.nickname?.trim() || full || '').trim();
 }
 
-/** Dauerhaft gespeichertes Kind-Profil oder `undefined`. */
-export function getChildProfile(childId: string): ChildProfileEntry | undefined {
-  return loadChildProfiles()[childId];
+/**
+ * Dauerhaft gespeichertes Kind-Profil oder `undefined`.
+ *
+ * 1347a: Gesucht wird unter ALLEN Geräte-Kennungen dieses Kindes
+ * ({@link childDeviceAliases}), nicht nur unter der gefragten — sonst stünde
+ * die Kind-Karte ohne Namen und ohne Avatar da, sobald der Vertreter der
+ * Geräte-Gruppe wechselt (altes Gerät weg, neues dazu). Bei mehreren Treffern
+ * gewinnt der jüngste Stand (`updatedAt`), gleiche Regel wie beim
+ * Geräte-Abgleich. `hint` reicht Gruppen-Kennung/AL-ID durch, wenn das Gerät
+ * noch in keiner zwischengespeicherten Zeile steht.
+ */
+export function getChildProfile(childId: string, hint?: ChildAliasHint): ChildProfileEntry | undefined {
+  const map = loadChildProfiles();
+  const direct = map[childId];
+  if (direct) return direct;
+  let best: ChildProfileEntry | undefined;
+  for (const alias of childDeviceAliases(childId, hint)) {
+    const entry = map[alias];
+    if (!entry) continue;
+    if (!best || (entry.updatedAt ?? '') > (best.updatedAt ?? '')) best = entry;
+  }
+  return best;
 }
 
 /**
@@ -179,11 +199,13 @@ export function removeChildProfileLocal(childId: string): boolean {
  * abgeglichene Name eingesetzt. Feuert das Update-Event, wenn sich etwas ändert.
  */
 export function reapplyChildProfilesToCache(): void {
-  const profiles = loadChildProfiles();
   const list = loadLinkedChildren();
   let changed = false;
   for (const c of list) {
-    const p = profiles[c.childId];
+    // 1347a: über alle Geräte-Kennungen dieses Kindes suchen — ein frisch
+    // gekoppeltes Zweitgerät hat noch kein eigenes Profil, der Name des Kindes
+    // steht aber schon am Geschwister-Gerät.
+    const p = getChildProfile(c.childId, { groupId: c.groupId, alId: c.alId });
     if (!p) continue;
     const name = deriveProfileName(p);
     // Existiert ein (geräte-synchron gepflegtes) Profil mit Namen, ist es die
@@ -221,7 +243,6 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
     localStorage.setItem(STORAGE_KEY, '[]');
     return;
   }
-  const profiles = loadChildProfiles();
   // 448bd: bisher gecachte Kinder, um einen zuvor bekannten echten Namen / eine
   // bekannte AL-ID NICHT zurückzustufen, wenn der Server sie (A3-Privacy) nicht
   // mehr liefert und der lokale Profil-Cache gerade leer ist (z.B. nach
@@ -233,9 +254,23 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
   for (const raw of rawList as RawLinkedChild[]) {
     if (!raw || typeof raw.child_id !== 'string' || !raw.child_id) continue;
     const childId = raw.child_id;
+    // 1347a: Der Zwischenspeicher ist geräte-, das Kind aber personen-gebunden.
+    // Zeigt die Zeile auf ein GERÄT, das dieses Kind neu bekommen hat (Speicher
+    // geleert und neu ans Konto gehängt, Gerät ersetzt), gibt es zu ihr weder
+    // einen alten Stand noch ein Profil. Beides steht am Geschwister-Gerät —
+    // also über die Kennungen desselben Kindes suchen statt nur über diese eine.
+    // Ohne das erschien das Kind nach so einem Vorgang namenlos, obwohl der
+    // Verwalter seinen Namen nie angefasst hatte.
+    const hint: ChildAliasHint = { groupId: raw.group_id, alId: raw.al_id };
+    const aliases = childDeviceAliases(childId, hint);
     const prev = previous.find((c) => c.childId === childId);
+    const geschwister = aliases
+      .filter((id) => id !== childId)
+      .map((id) => previous.find((c) => c.childId === id))
+      .filter((c): c is CachedLinkedChild => !!c);
     const serverName = resolveServerName(raw);
-    const profileName = profiles[childId] ? deriveProfileName(profiles[childId]) : '';
+    const profile = getChildProfile(childId, hint);
+    const profileName = profile ? deriveProfileName(profile) : '';
     // 1042a: „Echt" heißt: KEIN Rückfall-Wert. Bisher zählte nur die Geräte-ID
     // nicht als Name — die AL-ID schon, obwohl sie in der Zeile darunter selbst
     // nur der Rückfall ist. Hatte das Kind keinen Namen, wurde seine damalige
@@ -243,9 +278,11 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
     // löste das Kind einen AL-ID-Gutschein ein (2.1.17), hieß es beim Verwalter
     // für immer weiter wie vorher. Ein wirklich gesetzter Name gewinnt
     // unverändert (der Sinn von 448bd).
-    const prevRealName =
-      prev?.displayName?.trim() && prev.displayName !== childId && prev.displayName !== prev.alId
-        ? prev.displayName : '';
+    const echterName = (c: CachedLinkedChild | undefined): string =>
+      c?.displayName?.trim() && c.displayName !== c.childId && c.displayName !== c.alId
+        ? c.displayName : '';
+    const prevRealName = echterName(prev) || geschwister.map(echterName).find(Boolean) || '';
+    const geschwisterAlId = geschwister.map((c) => c.alId).find(Boolean) ?? null;
     // 417: ohne Name fällt die Anzeige auf die öffentliche AL-ID. 448bd: ein
     // vorher gesetzter echter Name gewinnt vor dem AL-ID-Fallback.
     // 1101a: Die interne Geräte-ID (`childId`) stand hier als LETZTER Rückfall —
@@ -253,14 +290,14 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
     // Verwalter-Meldungen, „Beim Kind einfügen"). Sie ist ersatzlos weg: kennt
     // niemand einen Namen und ist noch keine AL-ID da, bleibt das Feld leer und
     // die Anzeige setzt ihren eigenen Platzhalter (`getChildDisplayName`).
-    const fallbackName = serverName || profileName || prevRealName || raw.al_id || prev?.alId || '';
+    const fallbackName = serverName || profileName || prevRealName || raw.al_id || prev?.alId || geschwisterAlId || '';
     cleaned.push({
       childId,
       displayName: fallbackName,
-      firstName: raw.firstName ?? profiles[childId]?.firstName ?? prev?.firstName,
-      lastName: raw.lastName ?? profiles[childId]?.lastName ?? prev?.lastName,
-      nickname: raw.nickname ?? profiles[childId]?.nickname ?? prev?.nickname,
-      alId: raw.al_id ?? prev?.alId ?? null,
+      firstName: raw.firstName ?? profile?.firstName ?? prev?.firstName,
+      lastName: raw.lastName ?? profile?.lastName ?? prev?.lastName,
+      nickname: raw.nickname ?? profile?.nickname ?? prev?.nickname,
+      alId: raw.al_id ?? prev?.alId ?? geschwisterAlId ?? null,
       fsk_stufe: typeof raw.fsk_stufe === 'number' ? raw.fsk_stufe : prev?.fsk_stufe,
       groupId: raw.group_id ?? prev?.groupId ?? null,
     });

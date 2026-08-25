@@ -15,6 +15,7 @@
  * Regel) — reine Geräte-Kennungen zwischen Kind und Verwaltern.
  */
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { childAliasSet, childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { getVerwalter, isChildAccount } from "@/app/auth/identity";
 
@@ -51,9 +52,25 @@ function notify(): void {
   try { window.dispatchEvent(new Event(FAMILY_ROUND_EVENT)); } catch { /* noop */ }
 }
 
-/** Die empfangene Runde des Kindes (auf Kind-Geräten; sonst null). */
+/**
+ * Die empfangene Runde des Kindes (auf Kind-Geräten; sonst null).
+ *
+ * 1347a: Auch hier über alle Geräte-Kennungen des Kindes — die Runde kommt
+ * unter der Kennung an, die der SENDER führt (Verwalter: Vertreter der
+ * Geräte-Gruppe; Kind: sein eigenes Gerät). Auf einem Kind-Zweitgerät stand
+ * sonst keine Runde, und daran hängt die Rollen-Zuordnung des Taschengelds.
+ */
 export function getFamilyRound(childId: string): FamilyRound | null {
-  return readRounds()[childId] ?? null;
+  const map = readRounds();
+  const direct = map[childId];
+  if (direct) return direct;
+  let best: FamilyRound | null = null;
+  for (const alias of childDeviceAliases(childId)) {
+    const round = map[alias];
+    if (!round) continue;
+    if (!best || (round.updatedAt ?? "") > (best.updatedAt ?? "")) best = round;
+  }
+  return best;
 }
 
 /**
@@ -79,9 +96,13 @@ export function computeFamilyRoundFor(childId: string, myDeviceId: string): Fami
   if (isChildAccount() && childId === myDeviceId) {
     return { childId, guardianIds: getVerwalter(), siblingIds: [], sentBy: myDeviceId, updatedAt: now };
   }
+  // 1347a: Ausgenommen sind ALLE Geräte dieses Kindes, nicht nur das gefragte —
+  // sonst stand das Kind-Zweitgerät in der eigenen Geschwister-Liste und das
+  // Kind schickte seine Momente an sich selbst.
+  const eigene = childAliasSet(childId);
   const siblings = loadLinkedChildren()
     .map((c) => c.childId)
-    .filter((id) => id !== childId);
+    .filter((id) => !eigene.has(id));
   return { childId, guardianIds: [myDeviceId], siblingIds: siblings, sentBy: myDeviceId, updatedAt: now };
 }
 

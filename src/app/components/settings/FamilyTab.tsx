@@ -74,6 +74,7 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { postChildSwitches } from "@/app/lib/child-switches-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
+import { pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
 import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
@@ -713,7 +714,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           // bleiben Server-Wahrheit.
           const enriched = (data.linked_children as LinkedChild[]).map(c => {
             if (c.firstName || c.lastName || c.displayName) return c;
-            const p = getChildProfile(c.child_id);
+            const p = getChildProfile(c.child_id, { groupId: c.group_id, alId: c.al_id });
             if (!p) return c;
             const full = [p.firstName, p.lastName].filter(Boolean).join(' ').trim();
             return {
@@ -776,8 +777,12 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     setReleaseBusyId(null);
     const child = linkedChildren.find(c => c.child_id === selectedChild);
     if (!child) return;
-    const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
-    const cp = childProfiles[child.child_id] ?? {};
+    // 1347a: über alle Geräte-Kennungen dieses Kindes lesen. Rückt beim Server
+    // ein anderes Gerät zum Vertreter der Gruppe nach (altes Gerät weg, neues
+    // nach dem Speicher-Leeren dazu), lag das Profil sonst unerreichbar unter
+    // der vorigen Kennung — die Seite stand leer da.
+    const cp = (getChildProfile(child.child_id, { groupId: child.group_id, alId: child.al_id })
+      ?? {}) as Record<string, any>;
     setChildFirstName(cp.firstName ?? child.firstName ?? '');
     setChildLastName(cp.lastName ?? child.lastName ?? '');
     setChildNickname(cp.nickname ?? child.nickname ?? '');
@@ -791,7 +796,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // visibleSpaceIds — parent-side per-child Whitelist (Aufgabe 1083)
     try {
       const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
-      const ids = map[child.child_id];
+      const ids = pickByChildAlias<string[]>(map, child.child_id, { groupId: child.group_id, alId: child.al_id });
       setChildVisibleSpaceIds(Array.isArray(ids) ? ids : null);
     } catch { setChildVisibleSpaceIds(null); }
     // Räume des Verwalters laden — Quelle für die Multi-Select-Liste
@@ -804,7 +809,9 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // Aufgabe 80: zuletzt gesetzte Verwalter-Einstellungen für dieses Kind laden.
     try {
       const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
-      setChildGuardianSettings((map && typeof map === 'object' ? map[child.child_id] : null) ?? {});
+      setChildGuardianSettings(
+        pickByChildAlias<Record<string, unknown>>(map, child.child_id, { groupId: child.group_id, alId: child.al_id }) ?? {},
+      );
     } catch { setChildGuardianSettings({}); }
   }, [selectedChild, linkedChildren]);
 
@@ -812,8 +819,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   useEffect(() => {
     if (!selectedChild) return;
     const handler = () => {
-      const childProfiles = JSON.parse(localStorage.getItem('aregoland_child_profiles') ?? '{}');
-      const cp = childProfiles[selectedChild] ?? {};
+      const cp = (getChildProfile(selectedChild) ?? {}) as Record<string, any>;
       if (cp.nickname !== undefined) setChildNickname(cp.nickname);
       if (cp.socialLinks !== undefined) setChildSocialLinks(cp.socialLinks);
       if (cp.contactEntries !== undefined) setChildContactEntries(cp.contactEntries);
@@ -1220,13 +1226,23 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       void (async () => {
         const profileJson = JSON.stringify(profile);
         const encrypted: Record<string, string> = {};
-        const childKey = getChildPublicKey(activeChild.child_id);
-        if (childKey) {
+        // 1347a: an ALLE Geräte des Kindes, nicht nur an den Vertreter der Gruppe.
+        // Der Vertreter ist das ÄLTESTE Gerät des Kind-Kontos — bei Aras war das
+        // ein längst totes (zuletzt gesehen einen Monat davor). Das Profil wurde
+        // gegen dessen Schlüssel verschlüsselt und an dessen Kennung zugestellt;
+        // bei den lebenden Geräten des Kindes kam nie etwas an. Genau das ist sein
+        // „Ich kann jetzt meinem Kind nichts einfügen" (1336c). Dieselbe Fächerung
+        // über die Geräte-Gruppe nutzt die Einstellungs-Nachstellung längst
+        // (`child-settings-resend.ts`). Geräte ohne bekannten Schlüssel fallen
+        // still heraus — es gibt keinen Klartext-Rückfall (368h).
+        const kindZiele = groupDevices.map((d) => d.child_id).filter(Boolean);
+        for (const zielId of kindZiele) {
+          if (encrypted[zielId]) continue;
+          const childKey = getChildPublicKey(zielId);
+          if (!childKey) continue;
           try {
-            encrypted[activeChild.child_id] = await encryptGuardianSettingPayload(
-              activeChild.child_id, childKey, profileJson,
-            );
-          } catch { /* Schlüssel des Kindes unbrauchbar — Empfänger fällt weg */ }
+            encrypted[zielId] = await encryptGuardianSettingPayload(zielId, childKey, profileJson);
+          } catch { /* Schlüssel dieses Geräts unbrauchbar — Empfänger fällt weg */ }
         }
         // Familien-Kontakte (Kategorie 'family') mit Public-Key — der zweite
         // Verwalter ist hierüber erreichbar; weitere Familien-Kontakte schaden
@@ -1244,20 +1260,27 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           } catch { /* Kontakt-Schlüssel unbrauchbar — überspringen */ }
         }
         if (Object.keys(encrypted).length === 0) return;
-        const syncMsg = JSON.stringify({
-          type: 'child_profile_sync',
-          child_id: activeChild.child_id,
-          encrypted_profiles: encrypted,
-        });
-        const sendSync = (attempt: number) => {
+        const sendSync = (syncMsg: string, attempt: number) => {
           const wsRaw = (window as any).__aregolandWs;
           if (wsRaw && wsRaw.readyState === 1) {
             wsRaw.send(syncMsg);
           } else if (attempt < 3) {
-            setTimeout(() => sendSync(attempt + 1), 1000 * Math.pow(2, attempt));
+            setTimeout(() => sendSync(syncMsg, attempt + 1), 1000 * Math.pow(2, attempt));
           }
         };
-        sendSync(0);
+        // Der Server leitet je Auftrag NUR an die ID weiter, die in `child_id`
+        // steht (plus den zweiten Verwalter) — also ein Auftrag je erreichbarem
+        // Kind-Gerät. Der Ciphertext für den Mit-Verwalter reist nur im ERSTEN
+        // mit; sonst würde er je Kind-Gerät erneut geweckt.
+        const relayZiele = kindZiele.filter((id) => encrypted[id]);
+        const auftraege = relayZiele.length ? relayZiele : [activeChild.child_id];
+        auftraege.forEach((zielId, i) => {
+          sendSync(JSON.stringify({
+            type: 'child_profile_sync',
+            child_id: zielId,
+            encrypted_profiles: i === 0 ? encrypted : { [zielId]: encrypted[zielId] },
+          }), 0);
+        });
         // 483l: Der frühere Server-Offline-Puffer (pending_child_sync, 48h) ist WEG.
         // Damit das Kind-Profil das Kind auch dann erreicht, wenn es beim Speichern
         // offline ist, wird es zusätzlich lokal gehalten und per Hold-und-Pull
@@ -1266,16 +1289,15 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         // Live-Weg ans Kind UND den zweiten Verwalter; die Outbox sichert das Kind
         // über lange Offline-Zeiten. Voraussetzung: ein für das Kind verschlüsselter
         // Ciphertext liegt vor (sonst kann das Kind nichts entschlüsseln).
-        const childCipher = encrypted[activeChild.child_id];
-        if (childCipher) {
+        for (const zielId of relayZiele) {
           sendGuardianDelivery(
-            activeChild.child_id,
-            childProfileDeliveryKey(activeChild.child_id),
+            zielId,
+            childProfileDeliveryKey(zielId),
             {
               type: 'child_profile_sync',
-              child_id: activeChild.child_id,
+              child_id: zielId,
               from: identity.deviceId,
-              encrypted_profile: childCipher,
+              encrypted_profile: encrypted[zielId],
             },
           );
         }

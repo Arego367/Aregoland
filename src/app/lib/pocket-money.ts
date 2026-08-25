@@ -27,6 +27,7 @@
  * P2P — die errechnet jede Seite nur selbst).
  */
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
+import { childAliasSet } from "@/app/lib/child-device-aliases";
 
 const CONFIG_KEY = "aregoland_pocket_money_config";
 const LEDGER_KEY = "aregoland_pocket_money_ledger";
@@ -154,8 +155,28 @@ export function loadPocketMoneyConfigs(): Record<string, PocketMoneyConfig> {
   return readConfigs();
 }
 
+/**
+ * Die Einstellung dieses Kindes.
+ *
+ * 1347a: Gelesen wird über ALLE Geräte-Kennungen des Kindes
+ * ({@link childAliasSet}) — Verwalter und Kind meinen nicht dieselbe: der
+ * Verwalter rechnet mit dem Vertreter der Geräte-Gruppe, das Kind auf seinem
+ * Gerät mit seiner eigenen Kennung, und ein neu gekoppeltes Kind-Gerät bringt
+ * eine weitere mit. Vorher war das Taschengeld auf jeder Seite weg, die gerade
+ * eine andere Kennung führte. Bei mehreren Ständen gewinnt der jüngste
+ * (`updatedAt`) — dieselbe LWW-Regel wie beim Empfang.
+ */
 export function getPocketMoneyConfig(childId: string): PocketMoneyConfig | null {
-  return readConfigs()[childId] ?? null;
+  const map = readConfigs();
+  const direct = map[childId];
+  if (direct) return direct;
+  let best: PocketMoneyConfig | null = null;
+  for (const alias of childAliasSet(childId)) {
+    const config = map[alias];
+    if (!config) continue;
+    if (!best || (config.updatedAt ?? "") > (best.updatedAt ?? "")) best = config;
+  }
+  return best;
 }
 
 function isValidConfigShape(c: Partial<PocketMoneyConfig>): boolean {
@@ -218,8 +239,9 @@ export function applyIncomingPocketMoneyConfig(raw: unknown): boolean {
 // ── Kassenbuch ───────────────────────────────────────────────────────────────
 
 export function loadPocketMoneyLedger(childId: string): PocketMoneyEntry[] {
+  const aliases = childAliasSet(childId); // 1347a: ein Kind, mehrere Geräte-Kennungen
   return readLedger()
-    .filter((e) => e.childId === childId)
+    .filter((e) => aliases.has(e.childId))
     .sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
 }
 
@@ -347,8 +369,9 @@ export function confirmPocketMoneyReceived(entryId: string): PocketMoneyEntry | 
 // ── Wünsche + Bargeld-Anfragen ───────────────────────────────────────────────
 
 export function loadPocketMoneyRequests(childId: string): PocketMoneyRequest[] {
+  const aliases = childAliasSet(childId); // 1347a
   return readRequests()
-    .filter((r) => r.childId === childId)
+    .filter((r) => aliases.has(r.childId))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -490,10 +513,20 @@ export function ensurePocketMoneyCredits(childId: string, today = new Date().toI
   if (!config) return false;
   const ledger = readLedger();
   const known = new Set(ledger.map((e) => e.id));
+  // 1347a: Die feste Gutschrift-Id trägt die Geräte-Kennung. Wechselt die
+  // Kennung, unter der dieses Kind geführt wird (Vertreter der Geräte-Gruppe,
+  // neu gekoppeltes Gerät), errechnet dieselbe Einstellung für DENSELBEN Tag
+  // eine andere Id — und der Tag würde ein zweites Mal gutgeschrieben. Darum
+  // zählt nicht nur die Id, sondern auch „für diesen Tag liegt unter irgendeiner
+  // Kennung dieses Kindes schon eine Gutschrift".
+  const aliases = childAliasSet(childId);
+  const gutgeschrieben = new Set(
+    ledger.filter((e) => e.kind === "credit" && aliases.has(e.childId)).map((e) => e.date),
+  );
   let added = false;
   for (const date of computeDueCreditDates(config, today)) {
     const id = creditIdFor(childId, date);
-    if (known.has(id)) continue;
+    if (known.has(id) || gutgeschrieben.has(date)) continue;
     const entry: PocketMoneyEntry = {
       id,
       childId,
@@ -505,6 +538,7 @@ export function ensurePocketMoneyCredits(childId: string, today = new Date().toI
     };
     ledger.push(entry);
     known.add(id);
+    gutgeschrieben.add(date);
     syncUpsert(POT_ENTRY, entry);
     added = true;
   }
@@ -517,9 +551,10 @@ export function ensurePocketMoneyCredits(childId: string, today = new Date().toI
 
 /** Stand in Cent: Gutschriften − Ausgaben − BESTÄTIGTE Auszahlungen. */
 export function pocketMoneyBalanceCents(childId: string): number {
+  const aliases = childAliasSet(childId); // 1347a
   let sum = 0;
   for (const e of readLedger()) {
-    if (e.childId !== childId) continue;
+    if (!aliases.has(e.childId)) continue;
     if (e.kind === "credit") sum += e.amountCents;
     else if (e.kind === "expense") sum -= e.amountCents;
     else if (e.kind === "payout" && e.payoutStatus === "confirmed") sum -= e.amountCents;

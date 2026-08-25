@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import Button, { type ButtonVariant } from "./Button";
 
 // Aufgabe 434c: Kanonische Aktions-/Lösch-Zeile. Davor baute jede Seite ihre
@@ -35,7 +35,14 @@ interface ActionRowProps {
   actionVariant?: ButtonVariant;
   /** Sperrt den Aktions-Knopf (z.B. Aktion braucht Online-Verbindung). */
   disabled?: boolean;
-  /** Hover/Screenreader-Hinweis am gesperrten Knopf, warum er gesperrt ist. */
+  /**
+   * Warum der Knopf gesperrt ist. Steht bei gesperrtem Knopf SICHTBAR in der
+   * Zeile (1347b) — vorher lag der Grund allein im `title`, also hinter einem
+   * Mauszeiger, den es auf einem Finger-Gerät nicht gibt. Ein gesperrter Knopf
+   * ohne lesbaren Grund ist genau das wortlose „geht nicht", das **P14**
+   * verbietet: der Grund steht dort, wo es nicht ging. Wer ihn setzt, schreibt
+   * also auch hinein, WER ihn auflösen kann.
+   */
   disabledHint?: string;
   className?: string;
 }
@@ -58,6 +65,8 @@ export default function ActionRow({
   disabledHint,
   className,
 }: ActionRowProps) {
+  const hintId = useId();
+  const zeigeGrund = disabled && !!disabledHint;
   return (
     <div className={`flex items-center justify-between gap-3 p-4 ${className ?? ""}`}>
       <div className="flex items-center gap-3 min-w-0">
@@ -72,6 +81,10 @@ export default function ActionRow({
         <div className="min-w-0">
           <div className="text-sm font-medium text-fg truncate">{title}</div>
           {subtitle && <div className="text-xs text-fg-muted truncate">{subtitle}</div>}
+          {zeigeGrund && (
+            // Bewusst OHNE `truncate`: ein abgeschnittener Grund ist kein Grund.
+            <p id={hintId} className="text-xs text-warning mt-0.5 leading-snug">{disabledHint}</p>
+          )}
         </div>
       </div>
       <Button
@@ -80,6 +93,7 @@ export default function ActionRow({
         onClick={onAction}
         disabled={disabled}
         title={disabled ? disabledHint : undefined}
+        aria-describedby={zeigeGrund ? hintId : undefined}
         aria-label={actionAriaLabel}
         className="shrink-0"
       >

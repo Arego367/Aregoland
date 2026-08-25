@@ -1,6 +1,19 @@
 /**
  * DataDeletionSection — Struktur-A-Karte „Daten löschen".
  *
+ * 1347b: Die drei Zeilen tun sehr Verschiedenes, sagten es aber nicht. Aras
+ * wollte auf dem Gerät seines Kindes ein NEUES Konto anlegen, griff zu
+ * „Profildaten löschen" und „Lokal löschen" — und wunderte sich, dass die alte
+ * AL-ID danach wieder dastand („ging nicht", 1336b). Sie steht zu Recht: beide
+ * Zeilen lassen die Identität ausdrücklich stehen, und der Server füllt die
+ * AL-ID beim nächsten `/whoami` von selbst nach. Der Weg zum frischen Gerät ist
+ * allein „Konto zurücksetzen". Jede Zeile trägt jetzt in ihrer Unterzeile, was
+ * sie mit Konto und AL-ID macht, und die Karten-Beschreibung nennt den einen
+ * Weg zum neuen Konto (**P14** — der Grund steht dort, wo es nicht ging).
+ * „Konto zurücksetzen" ist auf einem noch nicht bestätigten oder offline
+ * stehenden Gerät gesperrt; warum, steht seit 1347b sichtbar in der Zeile
+ * ({@link ActionRow}) statt nur im Mauszeiger-Hinweis.
+ *
  * 576a: aus dem aufgelösten Eintrag „Datenschutz & Sicherheit" (PrivacyTab)
  * in die Wolke gezogen — dort liegt künftig alles rund um Daten. Inhalt
  * unverändert: Profildaten löschen, Konto zurücksetzen (zweistufig,
@@ -60,6 +73,7 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
             <ActionRow
               icon={<Users size={16} aria-hidden="true" />}
               title={t('settings.deleteProfile')}
+              subtitle={t('settings.deleteProfileHint')}
               actionLabel={t('settings.deleteProfileBtn')}
               actionAriaLabel={t('settings.deleteProfile')}
               actionVariant="danger"
@@ -127,6 +141,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
         icon={<Trash2 size={16} aria-hidden="true" />}
         iconTone="danger"
         title={t('settings.resetAccount')}
+        subtitle={t('settings.resetAccountHint')}
         actionLabel={t('settings.resetAccountBtn')}
         actionAriaLabel={t('settings.resetAccount')}
         actionVariant="danger"

@@ -25,6 +25,7 @@ import { buildPersonIndex } from "@/app/lib/person-identity";
 import { getFamilyRound } from "@/app/lib/family-round";
 import { getVerwalter, isChildAccount, loadIdentity } from "@/app/auth/identity";
 import { isMyChild } from "@/app/lib/guardian-children";
+import { childAliasSet } from "@/app/lib/child-device-aliases";
 
 const KEY = "aregoland_family_rewards";
 /** UI-Aktualisierung nach lokaler ODER empfangener Änderung. */
@@ -212,8 +213,9 @@ export function deriveRewardStreak(days: Iterable<string>, today: string): numbe
 }
 
 export function familyRewardBalance(childDeviceId: string, today: string): FamilyRewardBalance {
+  const aliases = childAliasSet(childDeviceId); // 1347a: ein Kind, mehrere Geräte-Kennungen
   const awards = loadFamilyAwards()
-    .filter((a) => a.childDeviceId === childDeviceId)
+    .filter((a) => aliases.has(a.childDeviceId))
     .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)); // neueste zuerst
   let points = 0;
   const days: string[] = [];
