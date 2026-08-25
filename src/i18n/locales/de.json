@@ -5169,6 +5169,7 @@
     "joinFailedServer": "Das lag an uns, nicht an deinen Angaben: Wir konnten die Anfrage gerade nicht weitergeben. Bitte später noch einmal versuchen. ({{code}})",
     "joinGuardianNeeded": "Dein Verwalter muss zustimmen, bevor du einem Haus beitreten kannst.",
     "joinNoGuardian": "Dafür brauchst du einen Verwalter. Ohne einen Verwalter kannst du keinem Haus beitreten.",
+    "joinGuardianCannot": "Dafür muss dein Verwalter zustimmen — das kann er gerade nicht. Sprich mit ihm.",
     "joinNoIdentity": "Dieses Gerät hat noch kein Konto. Richte zuerst dein Konto ein, dann kannst du beitreten.",
     "joinWaitingGuardian": "Verwalter gefragt",
     "discoverLoading": "Lade …",

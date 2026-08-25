@@ -32,8 +32,23 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
 }
 
+// 1346: Die Verwalter entstehen VOR dem Server-Start und stehen auf 18 — die
+// Stufe seines Kindes setzt nur ein bestätigter Erwachsener, und die
+// Hand-Freischalt-Liste liest der Server beim Start ein (ihre IDs müssen also
+// schon da sein). Geprüft wird hier die Rück-Sperre beim Lösen, nicht die
+// Verwalter-Schwelle; die hat ihren eigenen Smoke (`guardian-confirmed.smoke.mjs`).
+const guardian = await makeIdentityWide();
+const g1 = await makeIdentityWide();
+const g2 = await makeIdentityWide();
+const g3 = await makeIdentityWide();
+
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
-  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({
+      [guardian.id]: 18, [g1.id]: 18, [g2.id]: 18, [g3.id]: 18,
+    }),
+  },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 const childOutput = [];
@@ -90,7 +105,6 @@ try {
   console.log('server ready');
 
   // ── 1) Verknüpfen + FSK 6 setzen ────────────────────────────────────────────
-  const guardian = await makeIdentityWide();
   const kid = await makeIdentityWide();
   const link = await post('/child-link', await signChildLink(kid, guardian.id));
   assertEq(link.status, 200, '1 /child-link akzeptiert');
@@ -104,8 +118,6 @@ try {
 
   // ── 3) Zwei Verwalter, nur einer löst → Stufe bleibt ────────────────────────
   const kid2 = await makeIdentityWide();
-  const g1 = await makeIdentityWide();
-  const g2 = await makeIdentityWide();
   await post('/child-link', await signChildLink(kid2, g1.id));
   await post('/child-link', await signChildLink(kid2, g2.id));
   await setFskViaGuardian(g1, kid2.id, 6);
@@ -120,7 +132,6 @@ try {
   // an `eudi_hash IS NULL` hängen. FSK 0/6 fällt beim letzten Verwalter auf 0 —
   // auch mit gesetztem Anker (Kriterium ist jetzt fsk_stufe < 12).
   const kid3 = await makeIdentityWide();
-  const g3 = await makeIdentityWide();
   await post('/child-link', await signChildLink(kid3, g3.id));
   const reg = await post('/eudi/register', await signEudiRegister(kid3, 'a'.repeat(64)));
   assertEq(reg.status, 200, '4 /eudi/register (Kind-Anker) akzeptiert');

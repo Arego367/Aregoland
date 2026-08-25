@@ -897,6 +897,46 @@ export function getVerwalter(): string[] {
   } catch { return []; }
 }
 
+/**
+ * 1346 — Trägt die Verwalterschaft dieses Kontos? Nur ein BESTÄTIGTER Verwalter
+ * (FSK 18) kann für ein Kind entscheiden; ein unbestätigter bleibt eingetragen,
+ * kann aber nichts öffnen (Server: `denyIfGuardianUnconfirmed`).
+ *
+ * Der Wert ist server-verbürgt und kommt im `auth_ok` an den nachgewiesenen
+ * Eigentümer — die App rechnet ihn NIE selbst aus: die Stufe eines fremden
+ * Kontos ist nichts, was auf diesem Gerät läge (**S17**, **R4**).
+ *
+ * **Fehlt das Feld, gilt „ja".** Nicht aus Nachlässigkeit: Der Wert steuert nur
+ * die ANZEIGE (Haus-Kachel, Haus-Suche) — den Riegel hält der Server. Ein noch
+ * nie verbundenes Gerät (frisch aktualisiert, offline gestartet) hätte sonst dem
+ * ordentlich betreuten Kind bis zur ersten Anmeldung seine Häuser versteckt.
+ * Nur ein ausdrückliches `false` aus einem nachgewiesenen `auth_ok` sperrt —
+ * dasselbe Muster wie bei den Verwalter-Vorgaben (`guardian-locks.ts`).
+ */
+export function hasConfirmedVerwalter(): boolean {
+  try {
+    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    return id.guardian_confirmed !== false;
+  } catch { return true; }
+}
+
+/**
+ * 1346 — Spiegelt die Server-Auskunft aus dem `auth_ok`. Schreibt nur bei echter
+ * Abweichung und meldet die Änderung über `aregoland-profile-updated` — an dem
+ * Ereignis hängt die Startseite, die daraufhin die Haus-Kachel neu bewertet.
+ */
+export function setVerwalterConfirmed(confirmed: boolean): void {
+  try {
+    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    if (id.guardian_confirmed === confirmed) return;
+    id.guardian_confirmed = confirmed;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(id));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('aregoland-profile-updated'));
+    }
+  } catch { /* Speicher nicht lesbar — der Riegel liegt ohnehin am Server. */ }
+}
+
 /** Setzt das Konto als Kind-Konto mit Verwalter (max 2) */
 export function setKindStatus(parentId: string): void {
   try {

@@ -22,6 +22,8 @@
 //   3. Der Verwalter-Weg funktioniert weiter (0 ↔ 6) und bleibt bei 12 dicht.
 //   4. Die Hand-Freischaltung (AREGOLAND_ACCOUNT_FSK) setzt die Stufe, und bei
 //      18 löst sie die Verwalter-Aufsicht wie früher automatisch (555c).
+//   5. 1346: Ein UNBESTÄTIGTES Konto als Verwalter setzt keine Stufe — sonst
+//      wäre die Selbstauskunft bloß auf zwei Konten verteilt.
 //
 // Lauf: node signaling-server/fsk-no-self-declaration.smoke.mjs
 
@@ -46,17 +48,25 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 
 // Die Identitäten entstehen VOR dem Server-Start: ihre Aregoland-IDs sind
 // Fingerabdrücke frisch erzeugter Schlüssel und müssen in die Freischalt-Liste,
-// die der Server beim Start einliest. `erwachsen` steht drin (18), das Kind
-// bewusst nicht — sonst könnte Schritt 3 nicht zeigen, dass ein nicht
-// freigeschaltetes Konto auf 0 bleibt.
+// die der Server beim Start einliest. `erwachsen` und `verwalter` stehen drin
+// (18), das Kind bewusst nicht — sonst könnte Schritt 3 nicht zeigen, dass ein
+// nicht freigeschaltetes Konto auf 0 bleibt.
+//
+// 1346: `verwalter` steht seit jetzt AUCH auf 18, und das ist der ganze Punkt —
+// vorher war er selbst FSK 0 und hob sein „Kind" trotzdem auf 6. Genau diese
+// Selbstauskunft über zwei Konten fuhr dieser Test grün, ohne sie zu benennen
+// (gemessen in 1345d). Der Riegel dafür sitzt in `denyIfGuardianUnconfirmed`;
+// die volle Matrix steht in `guardian-confirmed.smoke.mjs`, hier bleibt der
+// Gegen-Beleg (Schritt 5), dass ein unbestätigtes Konto nichts setzen kann.
 const kind = await makeChildIdentity();
 const erwachsen = await makeChildIdentity();
 const verwalter = await makeChildIdentity();
+const unbestaetigt = await makeChildIdentity();
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [erwachsen.id]: 18 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [erwachsen.id]: 18, [verwalter.id]: 18 }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -166,6 +176,33 @@ try {
   const geloest = await whoami(erwachsen.id, erwachsen);
   assertEq(geloest.json?.fsk_stufe, 18, '4 Hand-Freischaltung greift erneut');
   assertEq(geloest.json?.guardian_1, null, '4 Verwalter-Verknüpfung automatisch gelöst');
+
+  // 5) 1346 — dieselbe Selbstauskunft, nur über zwei Konten: ein UNBESTÄTIGTES
+  //    Konto (FSK 0, steht in keiner Liste) belegt den zweiten Verwalter-Platz
+  //    des Kindes und will es auf 6 setzen. Genau so hat es 1345d gemessen, und
+  //    genau so lief es hier grün durch, bis der Riegel kam.
+  //
+  //    Die VERKNÜPFUNG selbst bleibt mit Absicht offen (200): sie zu verweigern
+  //    hieße, eine Absage an die Stufe einer MITGESCHICKTEN Kennung zu hängen —
+  //    dann wäre der Endpunkt eine Alters-Auskunft über Dritte (R4, dieselbe
+  //    Falle wie bei `founderFskLevels`). Wirkungslos ist sie trotzdem.
+  sockets.push(await online(TEST_PORT, unbestaetigt));
+  const zweiterLink = await post('/child-link', await signChildLink(kind, unbestaetigt.id));
+  assertEq(zweiterLink.status, 200, '5 unbestätigtes Konto darf sich eintragen');
+  const versuch = await post('/child-settings/update',
+    await signGuardianSettingUpdate(unbestaetigt, kind.id, 'fsk', { fsk_level: 6 }));
+  assertEq(versuch.status, 403, '5 unbestätigter Verwalter setzt keine Stufe');
+  assertEq(versuch.json?.error, 'guardian_not_confirmed', '5 Fehlercode guardian_not_confirmed');
+
+  //    Gegenprobe in der anderen Richtung: `kind` (FSK 6, unbestätigt) ist jetzt
+  //    selbst als Verwalter eingetragen — und setzt beim anderen genauso nichts.
+  const kindLink = await post('/child-link', await signChildLink(unbestaetigt, kind.id));
+  assertEq(kindLink.status, 200, '5 Gegenrichtung: Verknüpfung angelegt');
+  const gegen = await post('/child-settings/update',
+    await signGuardianSettingUpdate(kind, unbestaetigt.id, 'fsk', { fsk_level: 6 }));
+  assertEq(gegen.status, 403, '5 Gegenrichtung ebenfalls abgewiesen');
+  assertEq((await whoami(unbestaetigt.id, unbestaetigt)).json?.fsk_stufe, 0,
+    '5 das andere Konto bleibt auf FSK 0');
 
   console.log('\nALL PASS');
 } catch (e) {

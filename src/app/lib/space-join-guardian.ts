@@ -19,7 +19,7 @@
  */
 
 import { loadFskLevel, isChildAccount, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
-import { getVerwalter } from "@/app/auth/identity";
+import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
 
 /** Haus-Speicher — muss zu `SPACES_KEY` in `spaces-domain.ts` passen (siehe Modul-Kopf). */
 const SPACES_KEY = "aregoland_spaces";
@@ -39,9 +39,16 @@ export const SPACE_JOIN_WISH_EVENT = "aregoland-space-join-wish-changed";
  */
 export type SpaceJoinGate = "free" | "guardian" | "blocked";
 
+/**
+ * 1346: „mit Verwalter" heißt mit einem BESTÄTIGTEN Verwalter. Ein unbestätigter
+ * bleibt eingetragen, kann aber nicht zustimmen — der Server weist seine Freigabe
+ * ab (`denyIfGuardianUnconfirmed`) und zählt ihn beim Beitritt wie keinen
+ * (`spaceJoinGuardianDenial` → `join_no_guardian`). Stünde hier „guardian",
+ * wartete das Kind auf eine Zustimmung, die nicht kommen kann.
+ */
 export function spaceJoinGate(): SpaceJoinGate {
   if (loadFskLevel() >= SELF_DETERMINATION_FSK) return "free";
-  return getVerwalter().length > 0 ? "guardian" : "blocked";
+  return getVerwalter().length > 0 && hasConfirmedVerwalter() ? "guardian" : "blocked";
 }
 
 /**
@@ -160,7 +167,22 @@ export function pruneSpaceJoinWishesIfSelfDetermined(): void {
   saveSpaceJoinWishes([]);
 }
 
-/** Ist dieses Konto ein Kind, dessen Verwalter überhaupt etwas einstellen kann? */
+/** Ist dieses Konto ein Kind, dessen Verwalterschaft trägt (1346)? */
 export function isGuardedChild(): boolean {
   return isChildAccount() && spaceJoinGate() === "guardian";
+}
+
+/**
+ * 1346 — Welcher Satz erklärt ein `blocked`, ohne zu lügen?
+ *
+ * `blocked` hat seit 1346 zwei Ursachen, und „ohne einen Verwalter kannst du
+ * keinem Haus beitreten" stimmt nur für die eine. Für ein Kind, das sehr wohl
+ * einen Verwalter hat, dessen Konto aber nicht bestätigt ist, wäre der Satz
+ * schlicht falsch — und ein falscher Grund ist schlimmer als keiner (**P14**).
+ *
+ * Gesagt wird beide Male, WER es auflösen kann, und beide Male ohne ein Wort
+ * über Alter oder Stufe (Katalog: keine Alters-Begründung nach außen).
+ */
+export function spaceJoinBlockedKey(): string {
+  return getVerwalter().length > 0 ? "spaces.joinGuardianCannot" : "spaces.joinNoGuardian";
 }

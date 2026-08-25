@@ -870,6 +870,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     // jederzeit selbst herausnehmen, egal welche Stufe — Aras 987k) und die
     // Geräte-Liste (Anzeige + der eigene Slot).
     const isSelfDetermined = childFsk >= SELF_DETERMINATION_FSK;
+    // 1346: Die Stufe seines Kindes setzt nur ein BESTÄTIGTES Konto (FSK 18) —
+    // der Server weist alles andere ab (`guardian_not_confirmed`). Dieselbe
+    // Schwelle wie bei „Kind hinzufügen" (1057m) und derselbe Umgang: die Wahl
+    // wird GAR NICHT gezeigt, statt grau dazustehen und beim Tippen eine
+    // Alters-Begründung nachzuliefern (Katalog-Regel 1). Wer die Stufe nicht
+    // setzen kann, kann sein Kind trotzdem enger stellen — die zehn übrigen
+    // Vorgaben bleiben offen, und die Verknüpfung lösen kann er jederzeit.
+    const mayVerwaltenFsk = (loadFsk()?.level ?? 0) >= 18;
     // Fehlt der Schlüssel des Kindes, kommt keine Einstellung an — fail-closed
     // (154f). Der Zustand wird sichtbar angezeigt, statt erst beim Tippen zu
     // melden; die Regler bleiben bedienbar, sie melden nur nichts mehr ins Leere.
@@ -1732,13 +1740,17 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   dieser Karte ist damit entfallen. */}
               <CollapsibleSection
                 variant="card"
-                title={t('settings.childFskCardTitle')}
+                // 1346: Ohne die Stufen-Wahl trägt die Karte nur noch den
+                // Welt-Hebel — dann heißt sie auch danach. „Altersfreigabe" über
+                // einer Karte ohne Altersfreigabe wäre eine falsche Beschriftung.
+                title={mayVerwaltenFsk ? t('settings.childFskCardTitle') : t('settings.childWorldTitle')}
                 leading={<SectionTile icon={ShieldCheck} tone="green" />}
                 isOpen={openChildSection === 'fsk'}
                 onToggle={() => toggleChildSection('fsk')}
               >
                 <div className="p-3 space-y-3">
                     <>
+                      {mayVerwaltenFsk && <>
                       <p className="text-xs text-fg-muted">{t('settings.childFskChoiceDesc')}</p>
                       <ChoicePills<'0' | '6'>
                         ariaLabel={t('settings.childFskChoiceAria')}
@@ -1752,6 +1764,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                       {/* Die Absage zur Stufe steht unter der Auswahl, an der sie
                           entstanden ist, und bleibt bis zum nächsten Versuch. */}
                       {fskError && <InlineError>{fskError}</InlineError>}
+                      </>}
                       {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
                       <div className="pt-1">
                         <p className="text-xs font-medium text-fg mb-1">{t('settings.childWorldTitle')}</p>

@@ -68,12 +68,18 @@ let childExit = null;
 // Der Server wird zweimal gestartet: erst ohne Freischaltung (das Kind steht auf
 // 0/6), später mit `childId: 12`. Genau so läuft es in Produktion — die geprüfte
 // Freischaltung ist eine Code-/Env-Liste, sie greift mit dem nächsten Start.
+// 1346: Beide Verwalter stehen IMMER auf 18 — Verwalter sein darf nur ein
+// bestätigter Erwachsener, sonst weist der Server jede ihrer Freigaben ab
+// (`guardian_not_confirmed`). Geprüft wird hier die Zwölfer-Grenze des KINDES,
+// nicht die Verwalter-Schwelle; die hat ihren eigenen Smoke
+// (`guardian-confirmed.smoke.mjs`).
+const GUARDIAN_FSK = { [guardian.id]: 18, [guardian2.id]: 18 };
 function startServer(accountFsk = null) {
   childExit = null;
   child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     env: {
       ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-      ...(accountFsk ? { AREGOLAND_ACCOUNT_FSK: JSON.stringify(accountFsk) } : {}),
+      AREGOLAND_ACCOUNT_FSK: JSON.stringify({ ...GUARDIAN_FSK, ...(accountFsk ?? {}) }),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

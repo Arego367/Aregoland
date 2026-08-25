@@ -415,6 +415,19 @@ const FSK_APPROVALS = (() => {
 const MANUAL_ACCOUNT_FSK = {
   // 'AL-10000': 18,   // Beispiel — vom Developer nach geprüftem Nachweis gesetzt
   'AL-1000A': 12,      // 12.08.2026 — Support-Ticket #102, freigegeben von Aras (Deckblatt 1078)
+  // 25.08.2026 — Aras selbst, entschieden von ihm in Deckblatt 1346 („Ja").
+  //
+  // Sein Konto steht in der Datenbank BEREITS auf 18 (beide Geräte, nachgesehen
+  // am 25.08.2026) — die Zahl ändert dieser Eintrag also nicht, `nur hoch, nie
+  // runter` lässt sie in Ruhe. Was er ändert, ist ihre HERKUNFT: geschrieben
+  // haben sie kann nur der Weg von vor 1056b (der WS-Login übernahm die vom
+  // Gerät gemeldete Stufe) oder der entfernte `/fsk/eudi-upgrade` — beides
+  // Selbstauskunft, beides abgeschafft. Eine 18, die auf einem abgeschafften Weg
+  // ruht, ist keine geprüfte Stufe; ab hier ruht sie auf einem Eintrag mit
+  // Commit, Zeitpunkt und Menschen daneben. Nötig ist sie, weil seit 1346 nur
+  // ein bestätigtes Konto Verwalter sein kann — ohne Bestätigung könnte Aras den
+  // Eltern-Ablauf nicht mehr testen.
+  'AL-Arego': 18,
 };
 
 // Server-seitiger Override (Operator-Hand, .env: AREGOLAND_ACCOUNT_FSK als
@@ -9618,6 +9631,75 @@ function spaceFskDenial(deviceId, spaceId, door = 'entry') {
 }
 
 /**
+ * 1346 — Verwalter sein darf nur ein BESTÄTIGTER Erwachsener.
+ *
+ * Aras (1346): „jeder FSK 18 der sein Kind anlegt und sagt FSK 6, darf dennoch
+ * kein Welt bzw. andere Kinder zuschauen ohne EUDI Bestätigung." Daraus die
+ * Regel des Katalogs: „In ein Haus kommt nur, wer selbst bestätigt ist oder
+ * einen bestätigten Verwalter hat" (`Agenten/FSK-Stufen.md`).
+ *
+ * Das Loch davor (gemessen 1345d): zwei frische Konten hoben sich GEGENSEITIG
+ * über die Mauer. A erklärt B zu seinem Verwalter (nur B signiert, am `parent_id`
+ * prüfte niemand etwas), dann setzte A — selbst FSK 0, unbestätigt — B auf FSK 6.
+ * FSK 6 heißt im Client `verified: true`, also fiel die harte Mauer (441i). Eine
+ * Person mit zwei Geräten reichte; Nachweis: keiner. Der Sache nach war das die
+ * Selbstauskunft, die 1056 abgeschafft hat — nur auf zwei Konten verteilt.
+ *
+ * Die Stufe kommt aus `getAccountFsk` (Anker in `user_auth`), nie aus dem Aufruf
+ * (**S17**, Katalog-Regel 3).
+ */
+const GUARDIAN_MIN_FSK = 18;
+
+/** 1346 — Ist dieses Konto ein bestätigter Erwachsener (und damit verwalter-fähig)? */
+function isConfirmedAdultAccount(deviceId) {
+  return getAccountFsk(deviceId) >= GUARDIAN_MIN_FSK;
+}
+
+/**
+ * 1346 — Steht hinter diesem Kind-Konto mindestens EIN bestätigter Verwalter?
+ *
+ * Kontoweit gelesen (1046): die Verwalter des KONTOS, nicht der Zeile des gerade
+ * fragenden Geräts. Ein unbestätigter Verwalter zählt hier wie keiner — die
+ * Verknüpfung bleibt bestehen, sie trägt nur keine Vollmacht. Wird sein Konto
+ * später bestätigt (Hand-Freischaltung, ab 2027 EUDI), lebt sie von selbst auf;
+ * es braucht kein erneutes Verknüpfen.
+ */
+function hasConfirmedGuardian(childId) {
+  const { guardians } = getAccountGuardians(childId);
+  return guardians.some((g) => isConfirmedAdultAccount(g));
+}
+
+/**
+ * 1346 — Riegel für die Verwalter-Endpunkte. True = abgewiesen, Aufrufer bricht ab.
+ *
+ * Gehört an JEDE Stelle, an der ein Verwalter etwas ÖFFNET: die Stufe des Kindes
+ * setzen und die drei Freigaben (Kontakt, Kalender-Abo, Haus-Beitritt). NICHT an
+ * die Stellen, die etwas zurückgeben oder nur einschränken — ein unbestätigter
+ * Verwalter darf sein Kind weiter enger stellen (**R1**: strenger ja, weicher
+ * nie) und die Verknüpfung lösen; und die Konto-Rettung des Kindes
+ * (`/child-settings/account-anchor`) ist Konto-Hoheit, die nie an einer
+ * Altersgrenze hängt (**R12**).
+ *
+ * Steht IMMER hinter dem Eigentümer-Nachweis (`verifyEcdsaSignature` /
+ * `verifyIdentityOwnership`) — die Stufe wird also an einer BEWIESENEN Kennung
+ * gelesen, nie an einer mitgeschickten. Rutschte der Riegel davor, wäre der
+ * Endpunkt eine Alters-Auskunft über Dritte (Katalog: „der Nachweis kommt vor
+ * der Stufe", gemessen in 1150; dieselbe Falle steht bei `founderFskLevels`).
+ */
+function denyIfGuardianUnconfirmed(res, guardianId) {
+  if (isConfirmedAdultAccount(guardianId)) return false;
+  // Der Grund geht an den Verwalter über SEIN EIGENES Konto — keine Auskunft über
+  // einen Dritten (**R4**). Er kann ihn auflösen: Nachweis zeigen, dann heben wir
+  // die Stufe (MANUAL_ACCOUNT_FSK), ab 2027 über die eigene Wallet (**P14**).
+  res.writeHead(403, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({
+    error: 'guardian_not_confirmed',
+    message: 'Nur ein bestätigtes Konto kann für ein Kind entscheiden.',
+  }));
+  return true;
+}
+
+/**
  * 1129a — Die Zwölfer-Grenze beim BEITRETEN (Aras 1104t, Katalog „Haus"):
  * „FSK 0/6 dürfen nur nicht eigenständig beitreten, das muss dann Verwalter/
  * Elternteil entscheiden. Ab FSK 12 nicht mehr, der kann alles selber."
@@ -9637,13 +9719,22 @@ function spaceFskDenial(deviceId, spaceId, door = 'entry') {
  *
  * Fail-closed: ein Konto ohne `user_auth`-Zeile zählt als 0 und fällt damit in
  * den zweiten Ausgang (S10 — keine Antwort ist ein Nein).
+ *
+ * 1346 — „Verwalter" heißt hier BESTÄTIGTER Verwalter. Ein unbestätigter kann
+ * dem Beitritt nicht zustimmen (`/child-settings/approve-space-join` weist ihn
+ * ab), also gibt es für dieses Kind niemanden, der zustimmen könnte — genau der
+ * zweite Ausgang. Die Alternative wäre `join_needs_guardian` gewesen: das Kind
+ * wartete dann für immer auf eine Zustimmung, die nicht kommen kann, und das ist
+ * nach dem Katalog „keine Höflichkeit, sondern eine Enttäuschung". Zugleich ist
+ * es der Bestands-Fall aus `Agenten/FSK-Stufen.md` („der Zugang endet, die Stufe
+ * bleibt"): Ein Kind, das schon auf 6 steht, behält seine Zahl, der Weg ins Haus
+ * ist zu — und die App versteckt das Haus, statt einen Grund zu nennen.
  */
 function spaceJoinGuardianDenial(deviceId) {
   if (getAccountFsk(deviceId) >= SELF_DETERMINATION_FSK) return null;
   // 1046: Verwalter kontoweit lesen — ein Kind-Zweitgerät ohne eigene
   // Verwalter-Spalte gilt sonst fälschlich als verwalterlos.
-  const { guardians } = getAccountGuardians(deviceId);
-  return guardians.length
+  return hasConfirmedGuardian(deviceId)
     ? { error: 'join_needs_guardian' }
     : { error: 'join_no_guardian' };
 }
@@ -17939,6 +18030,16 @@ const server = createServer(async (req, res) => {
         payload.guardian_1 = guardian_1;
         payload.guardian_2 = guardian_2;
         payload.is_child = is_child;
+        // 1346: Trägt die Verwalterschaft dieses Kontos überhaupt? Nur ein
+        // bestätigter Verwalter kann für es entscheiden; ohne einen ist der Weg
+        // ins Haus zu (`spaceJoinGuardianDenial`). Die App braucht den Wert, um
+        // gar nicht erst einen Weg anzubieten, der nirgends hinführt — der
+        // Riegel selbst liegt hier, nicht dort.
+        //
+        // Steht im Eigentümer-Zweig: es ist eine Aussage über das EIGENE Konto
+        // des Fragenden, nie über ein fremdes (**R4**). Ohne Nachweis fehlt das
+        // Feld, wie is_child und guardian_1/2 daneben.
+        payload.guardian_confirmed = is_child ? hasConfirmedGuardian(deviceId) : false;
         payload.linked_children = linked_children;
       }
 
@@ -18298,6 +18399,17 @@ const server = createServer(async (req, res) => {
       // um Verzeichnis-Band + Verwalter-Inbox-Routing aktuell zu halten.
       // Autorisiert ist der Aufruf durch die oben geprüfte Verwalter-Signatur.
       if (kategorie === 'fsk') {
+        // 1346: … und setzen darf sie nur ein BESTÄTIGTER Verwalter. Das ist die
+        // Stelle, an der das Loch aus 1345d saß: hier stand kein Wort über den
+        // Verwalter, also hob ein FSK-0-Konto sein „Kind" auf 6 und damit über
+        // die harte Mauer. Steht hinter dem Signatur- und Verwalter-Nachweis
+        // oben, liest also eine bewiesene Kennung (siehe
+        // `denyIfGuardianUnconfirmed`).
+        //
+        // Nur diese Kategorie: die übrigen zehn schränken das Kind ein, statt
+        // ihm etwas zu öffnen. Sie einem unbestätigten Verwalter zu nehmen,
+        // machte sein Kind FREIER — das Gegenteil von R1.
+        if (denyIfGuardianUnconfirmed(res, guardian_id)) return;
         const targetFsk = Number(fsk_level);
         if (targetFsk !== 0 && targetFsk !== 6) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -18661,6 +18773,10 @@ const server = createServer(async (req, res) => {
         denyChildSelfDetermined(res, 'Ab FSK 12 entscheidet das Kind selbst über seine Kontakte — keine Verwalter-Freigabe.');
         return;
       }
+      // 1346: Eine Kontakt-Freigabe öffnet dem Kind einen Fremden — das darf nur
+      // ein bestätigter Verwalter. Steht hinter dem Signatur-Nachweis oben, liest
+      // also eine bewiesene Kennung.
+      if (denyIfGuardianUnconfirmed(res, parent_id)) return;
       // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
       const rateCheck = checkGuardianRateLimit(parent_id, 'contact_approval');
       if (!rateCheck.allowed) {
@@ -18805,6 +18921,9 @@ const server = createServer(async (req, res) => {
         denyChildSelfDetermined(res, 'Ab FSK 12 entscheidet das Kind selbst über seine Kalender — keine Verwalter-Freigabe.');
         return;
       }
+      // 1346: wie die Kontakt-Freigabe — ein Abo aus einem fremden Haus gibt es
+      // nur auf das Wort eines bestätigten Verwalters.
+      if (denyIfGuardianUnconfirmed(res, parent_id)) return;
       // Rate Limiting (gemeinsamer Topf mit anderen Verwalter-Aktionen)
       const rateCheck = checkGuardianRateLimit(parent_id, 'calendar_sub_approval');
       if (!rateCheck.allowed) {
@@ -18952,6 +19071,11 @@ const server = createServer(async (req, res) => {
         denyChildSelfDetermined(res, 'Ab FSK 12 entscheidet das Kind selbst, welchem Haus es beitritt — keine Verwalter-Freigabe.');
         return;
       }
+      // 1346: Der Beitritt öffnet einen Raum voller Fremder — dazu braucht es
+      // einen bestätigten Verwalter. Deckungsgleich zu `spaceJoinGuardianDenial`
+      // (dort zählt ein unbestätigter Verwalter wie keiner), damit das Kind gar
+      // nicht erst auf eine Zustimmung wartet, die hier abgewiesen würde.
+      if (denyIfGuardianUnconfirmed(res, parent_id)) return;
       // 1168 Sub c: gesperrtes Haus nimmt keine neuen Beitritte an — dieselbe
       // Prüfung wie in `/join-request`, sonst wäre der Verwalter-Weg die Lücke.
       const approveSub = loadSpaceSubscription(space_id);
@@ -24006,6 +24130,11 @@ wss.on('connection', (ws, req) => {
         ...(authOwner ? {
           is_child: istKind,
           guardians,
+          // 1346: Trägt die Verwalterschaft? Ein unbestätigter Verwalter bleibt
+          // eingetragen, kann aber nichts öffnen — die App soll dem Kind dann
+          // keinen Weg anbieten, der am Server endet (gleiche Auskunft wie in
+          // /whoami, und wie dort nur an den nachgewiesenen Eigentümer).
+          guardian_confirmed: istKind ? hasConfirmedGuardian(deviceId) : false,
           linked_children: linkedChildren,
           family_contacts: familyContacts,
           // 1094b: Steht ein Zwangstausch offen (2.1.19), reist der Grund hier mit

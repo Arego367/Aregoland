@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import type { UserIdentity } from "@/app/auth/identity";
-import { getSigningKey, saveAlId, getVerwalter, setKindStatus } from "@/app/auth/identity";
+import { getSigningKey, saveAlId, getVerwalter, setKindStatus, setVerwalterConfirmed } from "@/app/auth/identity";
 // 1094b: Zwangstausch der AL-ID — Meldung aus dem auth_ok ablegen (Card 2.1.19).
 import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import {
@@ -525,6 +525,16 @@ export function useInboxListener(args: InboxListenerArgs) {
                 }
               }
             } catch {}
+          }
+
+          // 1346: Trägt die Verwalterschaft? Ein unbestätigter Verwalter (FSK
+          // unter 18) bleibt eingetragen, kann aber nichts freigeben — die App
+          // bietet dem Kind dann keinen Weg an, der am Server endet. Steht im
+          // selben Nachweis-Zweig wie is_child/guardians: fehlt das Feld, hat der
+          // Server die sensiblen Felder gar nicht mitgeschickt, und dann wird
+          // hier nichts überschrieben.
+          if (typeof msg.guardian_confirmed === 'boolean') {
+            setVerwalterConfirmed(msg.guardian_confirmed);
           }
 
           // 1079: Die FSK-Stufe aus DIESER Anmelde-Antwort übernehmen. Der Server

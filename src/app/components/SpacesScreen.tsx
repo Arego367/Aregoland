@@ -26,6 +26,7 @@ import { isAccountUnverified, areChildRoomLikesBlocked, areChildCallsBlocked, is
 // (`spaceJoinGuardianDenial`); hier läuft nur die Oberfläche davor.
 import {
   spaceJoinGate,
+  spaceJoinBlockedKey,
   addSpaceJoinWish,
   loadSpaceJoinWishes,
   pruneSpaceJoinWishesIfSelfDetermined,
@@ -2756,7 +2757,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Ohne Gründer-ID gibt es niemanden, an den eine Anfrage gehen könnte —
         // dann endet der Weg hier, statt das Haus doch lokal anzulegen.
         if (!payload.founderId) {
-          setInviteScanError(t(joinGate === 'blocked' ? 'spaces.joinNoGuardian' : 'spaces.joinGuardianNeeded'));
+          setInviteScanError(t(joinGate === 'blocked' ? spaceJoinBlockedKey() : 'spaces.joinGuardianNeeded'));
           return true;
         }
         setJoinFullNameInput("");
@@ -2877,7 +2878,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // Die Absage bleibt im offenen Dialog stehen (0.1.56). Vorher schloss er
         // sich und ein Warn-Toast trug den Grund sechs Sekunden lang davon — wer
         // ihn verpasste, sah nur einen Knopf, bei dem nichts passiert.
-        setJoinError(t('spaces.joinNoGuardian'));
+        setJoinError(t(spaceJoinBlockedKey()));
         return;
       }
       const sealed = await buildJoinSealed({
@@ -2926,7 +2927,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // dreimal ins Leere läuft.
       setJoinError(
         versuch.reason === 'space_closed' ? t('spaces.joinFailedClosed') :
-        versuch.reason === 'no_guardian' ? t('spaces.joinNoGuardian') :
+        versuch.reason === 'no_guardian' ? t(spaceJoinBlockedKey()) :
         versuch.reason === 'needs_guardian' ? t('spaces.joinFailedNeedsGuardian') :
         versuch.reason === 'declined' ? t('spaces.joinFailedDeclined') :
         versuch.reason === 'identity' ? t('spaces.joinFailedIdentity') :
@@ -2991,7 +2992,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // für ein Konto unter FSK 12 gibt es dort niemanden, der zustimmen könnte,
       // also endet der Weg hier statt an einer Beitrittsanfrage ins Leere.
       if (joinGate !== 'free') {
-        setInviteScanError(t(joinGate === 'blocked' ? 'spaces.joinNoGuardian' : 'spaces.joinGuardianNeeded'));
+        setInviteScanError(t(joinGate === 'blocked' ? spaceJoinBlockedKey() : 'spaces.joinGuardianNeeded'));
         return true;
       }
       // Fallback: Space direkt lokal erstellen (wie bisher)
@@ -3045,7 +3046,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // „erledigt" (true) zurück, damit der Aufrufer nicht die generische „Code
     // ungültig"-Meldung drüberschreibt.
     if (joinGate === 'blocked') {
-      setInviteScanError(t('spaces.joinNoGuardian'));
+      setInviteScanError(t(spaceJoinBlockedKey()));
       return true;
     }
     const redeemed = await redeemInviteCode(code);
