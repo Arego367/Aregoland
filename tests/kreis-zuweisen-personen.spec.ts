@@ -28,12 +28,14 @@ const MEIN_ZWEIT_NAME = 'Aras Wilkat';
 const ANNA_ZWEIT = 'AL-64-ANNA-ZWEIT';
 const NAMENLOS_ALS_NAME = 'AC-DE-AD-BE-EF';
 
-async function oeffneZuweisung(page: Page): Promise<Locator> {
+type Variante = 'spitzname' | 'kontaktAmZweitgeraet';
+
+async function oeffneZuweisung(page: Page, variante?: Variante): Promise<Locator> {
   await page.goto('/');
-  await page.evaluate(async () => {
+  await page.evaluate(async (v) => {
     const m = await import('/tests/kreis-zuweisen-personen.mount.ts');
-    await (m as unknown as { mountKreisMitGruppe: () => Promise<void> }).mountKreisMitGruppe();
-  });
+    await (m as unknown as { mountKreisMitGruppe: (v?: string) => Promise<void> }).mountKreisMitGruppe(v);
+  }, variante);
   // Die Karte steht schon offen (11.29) — „+ Termin" öffnet das Blatt.
   await page.locator(HOST).locator('button[aria-label*="Termin in"]').first().click();
   const blatt = page.getByRole('dialog').first();
@@ -95,4 +97,32 @@ test('Gegenprobe: wer nur aus der Gruppe bekannt ist, behält seinen Namen', asy
   // stünde hier „Unbekannt", und das Aufräumen hätte etwas kaputt gemacht,
   // was vorher ging.
   expect(await zeilen(blatt)).toContain('Nur aus der Gruppe');
+});
+
+// ── Umbenennen gilt für mich, nicht für alle (1326d) ───────────────────────
+// Aras' Regel: „in der Gruppe darf jeder den Anderen umbenennen, aber für sich
+// selbst, nicht für alle … von Kontakt der bei einem liegt." Genau das leistet
+// die Namens-Kaskade — hier wird belegt, dass sie in dieser Liste auch greift.
+
+test('Mein eigener Spitzname schlägt den Namen, den die Gruppe kennt', async ({ page }) => {
+  const blatt = await oeffneZuweisung(page, 'spitzname');
+
+  // In meiner Kontakt-Liste heisst sie „Emi" — also steht das hier, obwohl die
+  // Gruppe sie als „Anna Bergmann" führt. Rein lokal: gesendet wird der
+  // Spitzname nie (732).
+  expect(await zeilen(blatt)).toContain('Emi');
+  expect(await zeilen(blatt)).not.toContain('Anna Bergmann');
+  // Und sie bleibt EIN Mensch — das Umbenennen darf die Faltung nicht lösen.
+  await expect(blatt.getByRole('checkbox')).toHaveCount(4);
+});
+
+test('Der Name wird am Menschen gesucht, nicht an einer einzelnen Kennung', async ({ page }) => {
+  const blatt = await oeffneZuweisung(page, 'kontaktAmZweitgeraet');
+
+  // Ich habe Anna über ihr ZWEITgerät aufgenommen; ihre kanonische Kennung
+  // (das Hauptgerät) kennt bei mir niemand. Würde nur diese eine Kennung
+  // gefragt, fiele die Zeile auf den Namen aus der Mitglieder-Liste zurück —
+  // oder, wenn dort nichts Brauchbares steht, auf „Unbekannt".
+  expect(await zeilen(blatt)).toContain('Anna Bergmann');
+  await expect(blatt.getByRole('checkbox')).toHaveCount(4);
 });

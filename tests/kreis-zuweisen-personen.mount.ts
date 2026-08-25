@@ -114,10 +114,55 @@ function seedMitgliederFallen(): void {
 }
 
 /** Der Kreis mit aufgeklappter Gruppen-Karte — bereit fürs „+ Termin". */
-export async function mountKreisMitGruppe(): Promise<void> {
+export type Variante = 'spitzname' | 'kontaktAmZweitgeraet';
+
+export const SPITZNAME = 'Emi';
+
+/**
+ * Wie ich Anna bei MIR kenne — die beiden Fälle aus der Umbenennungs-Regel
+ * (1326d): jeder darf einen anderen umbenennen, aber nur für sich, und zwar
+ * über den Kontakt, der bei einem selbst liegt.
+ *
+ *  - `spitzname`: ich habe sie in meiner Kontakt-Liste umbenannt.
+ *  - `kontaktAmZweitgeraet`: ich habe sie über ihr ZWEITgerät aufgenommen —
+ *    ihre kanonische Kennung (das Hauptgerät) kennt bei mir also niemand.
+ *    Der Name muss trotzdem gefunden werden, sonst hinge er daran, mit welchem
+ *    ihrer Geräte ich sie zufällig eingetragen habe.
+ */
+function seedVariante(variante: Variante): void {
+  if (variante === 'spitzname') {
+    localStorage.setItem(
+      'aregoland_contact_notes',
+      JSON.stringify({ [ANNA_HAUPT]: { nickname: SPITZNAME } }),
+    );
+    return;
+  }
+  // Kontakt NUR am Zweitgerät: der Eintrag zum Hauptgerät fällt weg.
+  const contacts = JSON.parse(localStorage.getItem('aregoland_contacts') ?? '[]') as Array<{ deviceId: string }>;
+  localStorage.setItem(
+    'aregoland_contacts',
+    JSON.stringify([
+      ...contacts.filter((c) => c.deviceId !== ANNA_HAUPT),
+      { deviceId: ANNA_ZWEIT, displayName: 'Anna Bergmann', addedAt: '2026-02-01T08:00:00.000Z', alId: ANNA_ZWEIT },
+    ]),
+  );
+  // Und die Mitglieder-Liste darf hier NICHTS beisteuern: stünde dort weiter
+  // „Anna Bergmann", käme der Name auch ohne die Geräte-Suche zustande und der
+  // Prüflauf bewiese nichts (gemessen: die Suche liesse sich dann spurlos
+  // ausbauen). Ihr Hauptgerät trägt darum eine Kennung als „Name" — den weist
+  // die Liste ab, also bleibt allein der Kontakt am Zweitgerät als Quelle.
+  const members = JSON.parse(localStorage.getItem('aregoland_group_members') ?? '{}') as Record<string, Array<{ deviceId: string; displayName: string }>>;
+  for (const m of members[GRUPPE] ?? []) {
+    if (m.deviceId === ANNA_HAUPT) m.displayName = 'AC-BE-EF-00-11';
+  }
+  localStorage.setItem('aregoland_group_members', JSON.stringify(members));
+}
+
+export async function mountKreisMitGruppe(variante?: Variante): Promise<void> {
   await ensureRealKeyPair();
   seedStorage();
   seedMitgliederFallen();
+  if (variante) seedVariante(variante);
   await i18n.changeLanguage('de'); // Card 0.31: ohne Wahl gibt es keine Sprachdatei
 
   // Die laufende App im `#root` würde sonst mitmessen — sie liegt darunter und

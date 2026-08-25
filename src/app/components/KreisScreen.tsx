@@ -728,24 +728,35 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         const personId = personIndex.personIdOf(m.deviceId);
         if (seen.has(personId)) continue;
         seen.add(personId);
-        // Der Name kommt zuerst aus der app-weiten Kaskade und erst danach roh
-        // aus der Mitglieder-Liste: die haelt den Namen vom Beitritt fest und
-        // weiß nichts von einer späteren Umbenennung. Gefragt wird zuerst die
-        // kanonische Kennung — ein Zweitgerät hat oft keinen eigenen
-        // Kontakt-Eintrag und fiele sonst auf seine AL-ID zurück.
+        // Der Name gehört dem MENSCHEN, nicht einem seiner Geräte (1326d):
+        // gefragt wird die app-weite Kaskade der Reihe nach für JEDES seiner
+        // Geräte, bis eines etwas weiß. Ein einzelnes Gerät reicht nicht —
+        // mein Kontakt-Eintrag und mein Spitzname hängen an genau der Kennung,
+        // unter der ich den Menschen aufgenommen habe, und die muss weder die
+        // kanonische sein noch die, mit der er in dieser Gruppe steht. Fragte
+        // man nur eine davon, stünde hier wieder der alte Name aus der
+        // Mitglieder-Liste.
         //
-        // Die Mitglieder-Liste bleibt aber als Rueckfall stehen, und das ist
-        // kein Beiwerk: die Kaskade kennt nur Kontakte, verknüpfte Kinder,
-        // geteilte Steckbriefe und 1:1-Chats — ein Mensch, den ich AUSSCHLIESS-
-        // LICH aus dieser Gruppe kenne, steht in keiner davon. Ohne diesen
-        // Schritt würde aus seinem gut lesbaren Gruppen-Namen ein
-        // „Unbekannt". Nur eine Geräte-Kennung wird nie als Name gezeigt
-        // (439k/711) — die fällt durch auf den Platzhalter.
+        // Damit greift auch die Umbenennungs-Regel: jeder darf einen anderen
+        // umbenennen, aber nur für sich — der Spitzname aus MEINER
+        // Kontakt-Liste steht in der Kaskade ganz vorn (732) und schlägt jeden
+        // gesendeten Namen.
+        let ausKaskade: string | null = null;
+        for (const kandidat of [personId, m.deviceId, ...devicesOfPerson(m.deviceId)]) {
+          ausKaskade = resolveKnownMemberName(kandidat, identity.deviceId);
+          if (ausKaskade) break;
+        }
+        // Die Mitglieder-Liste bleibt als Rückfall stehen, und das ist kein
+        // Beiwerk: die Kaskade kennt nur Kontakte, verknüpfte Kinder, geteilte
+        // Steckbriefe und 1:1-Chats — ein Mensch, den ich AUSSCHLIESSLICH aus
+        // dieser Gruppe kenne, steht in keiner davon. Ohne diesen Schritt
+        // würde aus seinem gut lesbaren Gruppen-Namen ein „Unbekannt". Nur
+        // eine Geräte-Kennung wird nie als Name gezeigt (439k/711) — die fällt
+        // durch auf den Platzhalter.
         const fromRoster = m.displayName?.trim();
         persons.push({
           id: m.deviceId,
-          name: resolveKnownMemberName(personId, identity.deviceId)
-            ?? resolveKnownMemberName(m.deviceId, identity.deviceId)
+          name: ausKaskade
             ?? (fromRoster && !isDeviceId(fromRoster) ? fromRoster : null)
             ?? resolveMemberName(m.deviceId, identity.deviceId),
         });
@@ -753,7 +764,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       map[chat.id] = persons;
     }
     return map;
-  }, [allGroups, identity, ownDeviceIds, personIndex]);
+  }, [allGroups, identity, ownDeviceIds, personIndex, devicesOfPerson]);
 
   // Der Kreis wird beim Verlassen abgebaut — seine offenen Karten sind danach
   // weg. Kommt der Nutzer aus dem Alltag zurück, weil er dort einen Termin/eine

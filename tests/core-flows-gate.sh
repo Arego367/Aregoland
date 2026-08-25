@@ -3068,15 +3068,32 @@ PLAYWRIGHT_TESTS=(
   # Mitglieder-Liste haette das Aufraeumen aus einem gut lesbaren Namen ein
   # „Unbekannt" gemacht. Diese Verschlimmbesserung meldet niemand.
   #
-  # Gemessen, nicht geschaetzt — 5 Faelle, ~9 s, ein Browser-Kontext.
+  # Zwei Faelle kamen mit Aras' Antwort dazu (1326d): sein Wunsch ist, dass hier
+  # steht, was der Betrachter SELBST ueber den Menschen gespeichert hat — „in
+  # der Gruppe darf jeder den Anderen umbenennen, aber fuer sich selbst, nicht
+  # fuer alle … von Kontakt der bei einem liegt". Das leistet die
+  # Namens-Kaskade; gehalten wird, dass sie in DIESER Liste auch greift, und
+  # dass der Name am MENSCHEN gesucht wird statt an einer einzelnen Kennung
+  # (mein Kontakt-Eintrag haengt an der Kennung, unter der ich ihn aufgenommen
+  # habe — die muss weder die kanonische noch die aus dieser Gruppe sein).
+  #
+  # Gemessen, nicht geschaetzt — 7 Faelle, ~11 s, ein Browser-Kontext.
   # Verlaesslichkeit: 10 Laeufe gegen den heilen Stand (6x workers=1, 2x mit
   # Standard-Workern, 2x im CI-Modus) — 10 von 10 gruen, kein einziger flaky.
   # Gegenprobe vor dem Eintragen, jede Mutation einzeln, Rest heil, jedes Mal
-  # rot: eigene Geraete nur am aktuellen gefiltert 2 von 5 rot; Faltung auf die
-  # Person entfernt 2 rot; Name wieder roh aus der Mitglieder-Liste 2 rot;
-  # Rueckfall auf die Mitglieder-Liste entfernt (die Gegenprobe oben) 2 rot;
-  # die ganze Liste zurueck auf den gemeldeten Stand 4 von 5 rot.
-  # Zurueckgedreht jedes Mal wieder 5 von 5 gruen.
+  # rot: eigene Geraete nur am aktuellen gefiltert 4 von 7 rot; Faltung auf die
+  # Person entfernt 4 rot; Name wieder roh aus der Mitglieder-Liste 4 rot;
+  # Rueckfall auf die Mitglieder-Liste entfernt 2 rot; Namenssuche nur an der
+  # kanonischen Kennung 1 rot; nur an der Gruppen-Kennung 1 rot; Kaskade ganz
+  # weg 2 rot; die ganze Liste zurueck auf den gemeldeten Stand 6 von 7 rot.
+  # Zurueckgedreht jedes Mal wieder 7 von 7 gruen.
+  #
+  # Zu den beiden 1-rot-Mutationen: die Geraete-Suche war beim ersten Anlauf
+  # NICHT gehalten (0 rot gemessen) — die Mitglieder-Liste lieferte denselben
+  # Namen als Rueckfall, der Fall waere also auch ohne sie gruen geblieben. Der
+  # Aufbau gibt dem Hauptgeraet darum jetzt eine Kennung als „Name", die die
+  # Liste abweist; erst damit ist der Kontakt am Zweitgeraet die einzige Quelle.
+  # Wer den Aufbau anfasst: das muss so bleiben, sonst prueft der Fall nichts.
   tests/kreis-zuweisen-personen.spec.ts
   # HAUS — alle Knoepfe im Kanal-Kopf (SpacesScreen), EAA: Zurueck, Sprach-
   # anruf, Videoanruf, Rollen-Uebersicht. Dieselbe Luecke wie bei
