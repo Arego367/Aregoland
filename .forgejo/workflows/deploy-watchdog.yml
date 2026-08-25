@@ -75,29 +75,129 @@ jobs:
       # jeder Datei in den laufenden Signaling-Containern. Kein Lock, kein Fetch,
       # keine Aenderung auf dem App-Server.
       #
-      # Drei Versuche, weil ein einzelner Netz-Zucker sonst ein Ticket „Waechter
-      # blind" ausloest — die Meldung soll etwas heissen.
+      # WIEDERHOLT WIRD IN EINEM ZEITFENSTER, NICHT IN EINER ANZAHL (Aufgabe 1361).
+      # Auf Port 1612 des App-Servers lief bis zum 25.08.2026 ein Einbruchs-Flood;
+      # sshd warf Verbindungen weg, BEVOR sich jemand angemeldet hatte
+      # (MaxStartups) — in Episoden bis 66 s Laenge, zusammen 15 % der Zeit
+      # (0 App Modul.md 0.43). Seit dem 25.08.2026 06:21 UTC sind die flutenden
+      # Bereiche vor sshd gesperrt (nftables `inet aregoland-ssh`, 0.44, Aufgabe
+      # 1359): in den 19 Minuten danach EINE Drossel-Meldung statt ~460 je Stunde,
+      # 25 von 25 Verbindungen glatt. Die frueheren drei
+      # Versuche im 20-s-Takt spannten zusammen nur 40 s und lagen damit INNERHALB
+      # einer einzigen Episode — das waren keine drei unabhaengigen Proben,
+      # sondern drei Blicke auf denselben Augenblick.
+      #
+      # Gemessen ueber 303 Waechter-Laeufe (18.-25.08.2026): Versuch 1 scheiterte
+      # 17x, Versuch 2 noch 2x, Versuch 3 noch 1x. Waeren die Versuche unabhaengig,
+      # haetten aus 17 ersten Fehlschlaegen etwa ein zweiter und praktisch kein
+      # dritter werden duerfen — die beobachtete Treppe 17/2/1 IST der Beleg fuer
+      # die Klumpenbildung. Dieses eine Mal (Lauf 3182) machte ein
+      # 40-Sekunden-Zucker das Ticket "Deploy-Waechter laeuft nicht" auf und legte
+      # den Waechter damit stumm, bis ein Mensch es schloss: eine Netz-Zuckung
+      # schaltete das Sicherheitsnetz ab. Das Fenster muss die Episode
+      # UEBERDAUERN, nicht sie zufaellig verfehlen.
+      #
+      # Wiederholt wird hier die GANZE Messung, auch ein Abbruch mitten in der
+      # Sitzung — anders als in deploy.yml (0.43) ist das gefahrlos: die Messung
+      # liest nur, nimmt keinen Lock und aendert nichts, ein zweiter Anlauf kann
+      # also nichts doppelt tun. Darum braucht der Waechter die dortige Hilfe
+      # `dssh` nicht: sie unterscheidet vor/nach der Anmeldung, was hier keine
+      # Rolle spielt, und ihr Fenster von 110 s waere fuer einen Melder, der 48x
+      # am Tag laeuft, zu knapp.
+      #
+      # Die Pausen sind bewusst NICHT kuerzer: jeder eigene Versuch zaehlt drueben
+      # selbst in den MaxStartups-Zaehler. Schnelles Nachschlagen verlaengerte
+      # genau die Drossel, unter der man gerade leidet — und traefe einen
+      # eventuell parallel laufenden Deploy gleich mit.
+      #
+      # Das Fenster bleibt, obwohl die Flut gesperrt ist. Es haengt nicht an ihr:
+      # ein einzelner nicht messbarer Augenblick darf den Waechter nicht
+      # stilllegen, und das gilt fuer JEDE Stoerung (Netz, Neustart, sshd-Reload,
+      # die naechste Flut vor dem Eintragen ihrer Bereiche). Im ruhigen Fall
+      # kostet es nichts: ein Griff, keine Pause — genau das nagelt der
+      # Selbsttest als erste Zusicherung fest.
       - name: Ausgelieferten Stand vom App-Server messen
         run: |
           set -o pipefail
+          # 6 Minuten. Der Job hat 10 (timeout-minutes), Checkout und Setup
+          # brauchen Sekunden, der Vergleich danach ebenso — der Rest ist
+          # Sicherheitsabstand, damit der Waechter nie in die Job-Schranke laeuft
+          # und dadurch selbst zu dem Haenger wird, den er finden soll.
+          # Fest verdrahtet, kein Schalter: der Selbsttest
+          # (tests/deploy-watchdog-selftest.py) haengt sich an `date`, nicht an
+          # eine Umgebungs-Variable — so bleibt im Betrieb keine Naht stehen,
+          # an der jemand das Fenster unbemerkt kleiner drehen koennte.
+          FENSTER_S=360
+          ENDE=$(( $(date +%s) + FENSTER_S ))
           ok=""
-          for versuch in 1 2 3; do
+          versuch=0
+          # Bleibt nur 1, wenn JEDER Fehlversuch die bekannte Drossel war.
+          nur_drossel=1
+          : > /tmp/ssh-diagnose.txt
+          rm -f /tmp/waechter-diagnose.txt
+
+          while :; do
+            rest=$(( ENDE - $(date +%s) ))
+            [ "$rest" -gt 0 ] || break
+            versuch=$(( versuch + 1 ))
+            # Ein haengender Versuch darf das Fenster nicht allein aufbrauchen.
+            grenze=240
+            [ "$grenze" -le "$rest" ] || grenze="$rest"
+            : > /tmp/ssh-lauf.log
             # Zweite Bedingung: mindestens EIN lesbarer Buendel-Commit. Der
             # Ausliefer-Schritt schwenkt dist-<ziel>/ mit zwei Umbenennungen ein
             # — faellt die Messung in dieses Fenster (<50 ms), gaebe es sonst
             # ein "Waechter blind"-Ticket fuer einen voellig gesunden Deploy.
-            if timeout 240 ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            #
+            # `ssh -E` legt NUR SSHs eigene Meldungen in die Datei; stdout (die
+            # Messung), stderr und der Ausgang des entfernten Kommandos laufen
+            # unveraendert durch. Das Urteil unten sieht damit ausschliesslich
+            # SSH-Diagnose und haelt einen Fehler der Messung nie faelschlich
+            # fuer die Drossel.
+            if timeout "$grenze" ssh -E /tmp/ssh-lauf.log \
+                 -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
                  -o ConnectTimeout=20 -o BatchMode=yes \
                  ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' \
                  < .forgejo/scripts/deploy-watchdog-measure.sh > /tmp/geliefert.txt \
                && grep -Eq '^frontend (app|dev) [0-9a-f]{40}$' /tmp/geliefert.txt; then
               ok=1; break
             fi
-            echo "[waechter] Messung Versuch $versuch fehlgeschlagen — neuer Versuch in 20s…"
-            sleep 20
+            # Wegen -E steht SSHs Meldung nicht mehr auf stderr — hier ins
+            # Lauf-Log heben, damit weiterhin sichtbar ist, woran es lag.
+            cat /tmp/ssh-lauf.log
+            cat /tmp/ssh-lauf.log >> /tmp/ssh-diagnose.txt
+            grep -Eq 'kex_exchange_identification|Connection (reset|closed) by' /tmp/ssh-lauf.log \
+              || nur_drossel=0
+            rest=$(( ENDE - $(date +%s) ))
+            [ "$rest" -gt 0 ] || break
+            pause=$(( 20 + 10 * (versuch - 1) ))
+            [ "$pause" -le 45 ] || pause=45
+            [ "$pause" -le "$rest" ] || pause="$rest"
+            echo "[waechter] Messung Versuch $versuch fehlgeschlagen — neuer Versuch in ${pause}s…"
+            sleep "$pause"
           done
-          [ -n "$ok" ] || { echo "[waechter] App-Server nach 3 Versuchen nicht messbar."; exit 1; }
-          echo "[waechter] gemessen:"
+
+          if [ -z "$ok" ]; then
+            echo "[waechter] App-Server in $FENSTER_S s ($versuch Versuche) nicht messbar."
+            # P14: der Grund gehoert in die Meldung, nicht nur ins Lauf-Log. Aber
+            # nur, wenn WIRKLICH jeder Versuch vor der Anmeldung abgewiesen wurde
+            # — sonst schoebe die Meldung einen echten Defekt auf den Flood.
+            if [ "$nur_drossel" = 1 ] && [ -s /tmp/ssh-diagnose.txt ]; then
+              {
+                echo "Jeder der $versuch Versuche wurde **vor der Anmeldung** abgewiesen"
+                echo '(kex_exchange_identification / Connection reset by). Der App-Server hat'
+                echo 'die Verbindung also weggeworfen, bevor irgendetwas lief — nicht der'
+                echo 'Schluessel, nicht das Skript, nicht der Checkout.'
+                echo "Das hielt ueber die vollen $FENSTER_S Sekunden an und ist damit deutlich"
+                echo 'laenger als die laengste je gemessene Drossel-Episode (66 s).'
+                echo 'Erster Griff: steht die SSH-Sperre noch? `nft list table inet aregoland-ssh`'
+                echo 'auf dem App-Server (0 App Modul.md 0.44). Bis 25.08.2026 war die Drossel'
+                echo 'unter der SSH-Flut der Dauerzustand (0.43); Mechanik des Fensters: 0.38.'
+              } > /tmp/waechter-diagnose.txt
+            fi
+            exit 1
+          fi
+          echo "[waechter] gemessen (Versuch $versuch, Fenster $FENSTER_S s):"
           grep '^frontend' /tmp/geliefert.txt || true
           echo "[waechter] $(grep -c '^signaling ' /tmp/geliefert.txt || true) Container-Dateien erfasst"
 
@@ -144,15 +244,36 @@ jobs:
           fi
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
+
+          # Der Mess-Schritt legt hier eine Zeile ab, wenn er die Ursache SICHER
+          # kennt (Aufgabe 1361). Ohne sie bleibt es beim Vier-Wege-Achselzucken
+          # darunter — geraten wird nicht (A17).
+          try:
+              with open("/tmp/waechter-diagnose.txt", encoding="utf-8") as f:
+                  grund = f.read().strip()
+          except OSError:
+              grund = ""
+
+          # P14: steht der Grund fest, gehoert er nach oben statt einer Liste von
+          # Moeglichkeiten, die der Leser selbst durchprobieren muss.
+          ursache = (
+            ("**Woran es lag:** " + grund + "\n\n"
+             "Der Wächter aus Aufgabe 1161 hat den ausgelieferten Stand darum nicht "
+             "gemessen. Das ist KEIN Defekt an ihm — wohl aber ein blinder Fleck, "
+             "solange es anhält.\n\n")
+            if grund else
+            ("Der Wächter aus Aufgabe 1161 konnte den ausgelieferten Stand nicht messen "
+             "(Checkout, SSH zum App-Server, Forgejo-API oder das Skript selbst). "
+             "Der rote Step im Lauf oben sagt, woran es lag.\n\n")
+          )
+
           payload = {
             "title": "[Deploy-Failure] Deploy-Wächter läuft nicht",
             "body": (
               f"**Forgejo-Run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n\n"
-              "Der Wächter aus Aufgabe 1161 konnte den ausgelieferten Stand nicht messen "
-              "(Checkout, SSH zum App-Server, Forgejo-API oder das Skript selbst).\n\n"
+              + ursache +
               "Solange das so ist, merkt **niemand**, wenn der Stand von `main` nicht "
-              "ausgeliefert wird — genau dafür gibt es ihn. Der rote Step im Lauf oben "
-              "sagt, woran es lag.\n\n"
+              "ausgeliefert wird — genau dafür gibt es ihn.\n\n"
               "Von Hand nachmessen geht so:\n"
               "```\n"
               "ssh aregoland 'cat /root/Aregoland/dist-app/build-commit.txt'\n"

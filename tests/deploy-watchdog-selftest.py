@@ -16,6 +16,8 @@ Von Hand:  python3 tests/deploy-watchdog-selftest.py
 import datetime
 import importlib.util
 import os
+import re
+import subprocess
 import sys
 import tempfile
 
@@ -231,6 +233,239 @@ gerufen = lauf_mit_offenem_ticket(nur_neu=False)
 pruefe("ohne den Schalter bleibt es beim Kommentar — die anderen Workflows aendern sich nicht",
        [u for m, u in gerufen if m == "POST"] == ["https://example.invalid/api/v1/repos/a/b/issues/7/comments"])
 pruefe("Schalter wirkt nur, wenn er genau '1' ist", melden.only_new() is False)
+
+# ── Wiederhol-Fenster der Messung (Aufgabe 1361) ─────────────────────────────
+print()
+print("Wiederhol-Fenster der Messung (gegen die SSH-Drossel des App-Servers):")
+
+# Anlass: Lauf 3182 (25.08.2026). Die Messung hatte DREI Versuche im 20-s-Takt,
+# zusammen 40 s Spanne. Auf Port 1612 des App-Servers laeuft ein Einbruchs-Flood;
+# sshd wirft dann Verbindungen weg, BEVOR sich jemand anmeldet, in Episoden bis
+# 66 s (0 App Modul.md 0.43). 40 s Spanne liegen INNERHALB einer Episode — die
+# drei Versuche waren also keine drei Proben, sondern drei Blicke auf denselben
+# Augenblick. Ueber 303 Laeufe gemessen: Versuch 1 scheiterte 17x, Versuch 2 noch
+# 2x, Versuch 3 noch 1x — und dieses eine Mal legte ein 40-Sekunden-Zucker den
+# Waechter still, bis ein Mensch das Ticket schloss.
+#
+# Warum das hier geprueft wird und nicht im Betrieb auffaellt: Der Waechter tut
+# im Normalfall NICHTS. Ob sein Fenster 40 s oder 6 min spannt, sieht man ihm nur
+# an den seltenen Tagen an, an denen es darauf ankommt — und dann ist der Schaden
+# schon da (ein stillgelegtes Sicherheitsnetz). Genau die Sorte "leise kaputt".
+#
+# Geprueft wird der Block, wie er ausgeliefert wird: aus dem Workflow geloest,
+# samt YAML-Einrueckung, gegen ssh- und sleep-Attrappen. Kein Netz, kein Server.
+
+WORKFLOW = os.path.join(WURZEL, ".forgejo", "workflows", "deploy-watchdog.yml")
+SCHRITT_NAME = "      - name: Ausgelieferten Stand vom App-Server messen"
+
+
+def mess_block():
+    """Den run-Block des Mess-Schritts aus dem Workflow loesen.
+
+    Bewusst OHNE YAML-Bibliothek: dieser Selbsttest laeuft in Phase 0 und soll
+    nur die Standard-Bibliothek brauchen. Findet er den Schritt oder seinen
+    Block nicht, ist das selbst ein Befund — dann ist der Schritt umbenannt oder
+    die Einrueckung kaputt, und stillschweigend nichts mehr zu pruefen waere das
+    Schlimmste, was diesem Test passieren kann.
+    """
+    zeilen = open(WORKFLOW, encoding="utf-8").read().split("\n")
+    i = zeilen.index(SCHRITT_NAME)
+    while zeilen[i].strip() != "run: |":
+        i += 1
+    i += 1
+    block = []
+    while i < len(zeilen) and (zeilen[i].startswith(" " * 10) or not zeilen[i].strip()):
+        block.append(zeilen[i][10:])
+        i += 1
+    return "\n".join(block)
+
+
+# Attrappe fuer ssh. Spielt drei Verhalten, umgeschaltet ueber STUB_MODUS:
+#   drossel  — sshd wirft VOR der Anmeldung weg: -E-Datei beschrieben, Ausgang 255
+#   muell    — Verbindung steht, aber das Buendel ist gerade im Umschwenk-Fenster
+#              (<50 ms): kein lesbarer Commit, Ausgang 0, -E-Datei LEER
+#   gut      — richtige Messung
+# STUB_FEHLVERSUCHE sagt, wie viele der ersten Aufrufe misslingen; danach `gut`.
+STUB_SSH = r"""#!/bin/sh
+n=$(( $(cat "$STUB_ZAEHLER" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$STUB_ZAEHLER"
+elog=""; prev=""
+for a in "$@"; do
+  [ "$prev" = "-E" ] && elog="$a"
+  prev="$a"
+done
+modus="gut"
+if [ "$n" -le "$STUB_FEHLVERSUCHE" ]; then
+  modus="$STUB_MODUS"
+  # "gemischt": erst die Drossel, danach ein anderer Fehler — dann darf die
+  # Meldung die Drossel NICHT beim Namen nennen.
+  if [ "$modus" = "gemischt" ]; then
+    if [ "$n" = "1" ]; then modus="drossel"; else modus="muell"; fi
+  fi
+fi
+case "$modus" in
+  drossel)
+    [ -n "$elog" ] && {
+      echo "kex_exchange_identification: read: Connection reset by peer" > "$elog"
+      echo "Connection reset by 46.225.115.51 port 1612" >> "$elog"
+    }
+    exit 255 ;;
+  muell)
+    echo "frontend app unbekannt"
+    echo "frontend dev unbekannt"
+    exit 0 ;;
+  *)
+    echo "frontend app aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    echo "frontend dev aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    echo "signaling aregoland-signaling server.js bbbbbbbb"
+    exit 0 ;;
+esac
+"""
+
+# Attrappe fuer sleep: schreibt die GEWUENSCHTE Wartezeit mit und wartet selbst
+# nicht. Die Pausen-Treppe ist damit pruefbar, ohne sie abzusitzen.
+STUB_SLEEP = r"""#!/bin/sh
+echo "$1" >> "$STUB_PAUSEN"
+exit 0
+"""
+
+# Attrappe fuer `date +%s`: eine gestellte Uhr, die bei jedem Blick um
+# STUB_TAKT Sekunden weiterspringt.
+#
+# Sie ist der Grund, warum dieser Abschnitt das ECHTE Fenster von 360 s pruefen
+# kann und trotzdem in Sekundenbruchteilen durchlaeuft — abgesessen wird nichts.
+# Zwei Fliegen: (a) im Workflow bleibt keine Test-Naht stehen, an der jemand das
+# Fenster im Betrieb kleiner drehen koennte; (b) der Test wird deterministisch.
+# Vorher lief er ueber ein verkuerztes Fenster gegen die echte Uhr und zeigte in
+# 1 von 30 Laeufen falsch rot: `date +%s` zaehlt in ganzen Sekunden, ein Fenster
+# von 1 s ist darum in Wirklichkeit irgendetwas zwischen fast 0 und 1 s.
+STUB_DATE = r"""#!/bin/sh
+jetzt=$(cat "$STUB_UHR" 2>/dev/null || echo 1000000)
+echo "$jetzt"
+echo "$(( jetzt + ${STUB_TAKT:-5} ))" > "$STUB_UHR"
+"""
+
+
+def fahre(fehlversuche, modus="drossel", takt="20"):
+    """Den Block gegen die Attrappen fahren.
+
+    Gibt (ausgang, ausgabe, ssh_aufrufe, gewuenschte_pausen, diagnose) zurueck.
+    Die /tmp-Pfade werden in ein Wegwerf-Verzeichnis umgebogen — sonst
+    schriebe der Test in dieselben Dateien wie ein echter Lauf.
+
+    Gefahren wird gegen das AUSGELIEFERTE Fenster (360 s) — nur die Uhr ist
+    gestellt. `takt` sagt, um wie viele Sekunden sie bei jedem Blick
+    weiterspringt; der Block schaut zweimal je Runde hin, eine Runde kostet die
+    gestellte Uhr also 40 s. Ein 360-s-Fenster sind damit rund neun Runden —
+    genug, um "mehr als die frueheren drei Versuche" zu belegen, und wenig
+    genug, dass der ganze Abschnitt weit unter einer Sekunde bleibt.
+    """
+    with tempfile.TemporaryDirectory() as ordner:
+        code = mess_block()
+        code = re.sub(r"\$\{\{[^}]*\}\}", "attrappe", code, count=1)
+        code = re.sub(r"\$\{\{[^}]*\}\}", "attrappe.invalid", code, count=1)
+        code = code.replace("/tmp/", ordner + "/")
+        for name, inhalt in (("ssh", STUB_SSH), ("sleep", STUB_SLEEP), ("date", STUB_DATE)):
+            pfad = os.path.join(ordner, name)
+            with open(pfad, "w", encoding="utf-8") as f:
+                f.write(inhalt)
+            os.chmod(pfad, 0o755)
+        umgebung = dict(
+            os.environ,
+            PATH=ordner + os.pathsep + os.environ["PATH"],
+            STUB_UHR=os.path.join(ordner, "uhr"),
+            STUB_TAKT=takt,
+            STUB_ZAEHLER=os.path.join(ordner, "zaehler"),
+            STUB_PAUSEN=os.path.join(ordner, "pausen"),
+            STUB_FEHLVERSUCHE=str(fehlversuche),
+            STUB_MODUS=modus,
+        )
+        try:
+            fertig = subprocess.run(["bash", "-c", code], cwd=WURZEL, env=umgebung,
+                                    capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            # Ein Mess-Block, der nicht von selbst aufgibt, ist genau der
+            # Haenger, den der Waechter finden soll — er belegt den einzigen
+            # Runner-Platz. Hier wird daraus ein sauberes Rot statt eines
+            # Rueckverfolgungs-Auszugs.
+            class _Haenger:
+                returncode, stdout, stderr = 124, "", "ZEITUEBERSCHREITUNG"
+            fertig = _Haenger()
+
+        def lies(name, standard=""):
+            try:
+                with open(os.path.join(ordner, name), encoding="utf-8") as f:
+                    return f.read()
+            except OSError:
+                return standard
+
+        aufrufe = int(lies("zaehler", "0").strip() or 0)
+        pausen = [z for z in lies("pausen").split("\n") if z]
+        return (fertig.returncode, fertig.stdout + fertig.stderr,
+                aufrufe, pausen, lies("waechter-diagnose.txt", None))
+
+
+try:
+    mess_block()
+    block_da = True
+except (ValueError, IndexError, OSError) as e:
+    block_da = False
+    pruefe("Mess-Block laesst sich aus dem Workflow loesen (sonst prueft dieser "
+           "Test nichts mehr): %s" % e, False)
+
+if block_da:
+    # 1) Der Regelfall darf nicht teurer werden: ein Griff, keine Pause.
+    rc, ausgabe, aufrufe, pausen, diagnose = fahre(0)
+    pruefe("Messung beim ersten Griff → Ausgang 0, genau EIN ssh, keine Pause",
+           rc == 0 and aufrufe == 1 and pausen == [])
+    pruefe("geglueckte Messung schreibt keine Ursachen-Zeile",
+           diagnose is None)
+
+    # 2) DIE Regression aus Lauf 3182: fuenf Fehlversuche in Folge. Mit den
+    #    frueheren drei Versuchen war hier Schluss — und aus einem 40-Sekunden-
+    #    Zucker wurde ein Ticket, das den Waechter stilllegte.
+    rc, ausgabe, aufrufe, pausen, diagnose = fahre(5)
+    pruefe("fuenf Drossel-Abweisungen, dann Erfolg → Ausgang 0 (mit drei "
+           "Versuchen war das ein Fehlalarm)",
+           rc == 0 and aufrufe == 6)
+    pruefe("kein Fehlalarm-Ticket nach spaetem Erfolg", diagnose is None)
+
+    # 3) Die Pausen steigen und decken zusammen mehr ab als die laengste
+    #    gemessene Episode (66 s) — und sie sind nicht kuerzer, denn jeder
+    #    eigene Versuch zaehlt drueben in den MaxStartups-Zaehler.
+    pruefe("Pausen-Treppe 20/30/40/45/45 (Deckel bei 45)",
+           pausen == ["20", "30", "40", "45", "45"])
+    pruefe("die ersten vier Pausen ueberdauern die laengste Episode (66 s)",
+           sum(int(p) for p in pausen[:4]) > 66)
+
+    # 4) Haelt die Drossel wirklich an, gibt der Waechter am Fenster-Ende auf —
+    #    er haengt nicht bis in die Job-Schranke, sonst waere er selbst der
+    #    Haenger, den er finden soll.
+    rc, ausgabe, aufrufe, pausen, diagnose = fahre(10 ** 6)
+    pruefe("Dauer-Drossel → Ausgang 1 am Fenster-Ende (kein Haenger)", rc == 1)
+    pruefe("Dauer-Drossel → deutlich mehr als die frueheren drei Versuche",
+           aufrufe > 3)
+    # Zwei Haelften: die Meldung sagt WAS war (vor der Anmeldung abgewiesen) und
+    # WO man nachsieht. Der Hinweis auf die SSH-Sperre ist seit dem 25.08.2026
+    # der erste sinnvolle Griff — bis dahin war die Drossel Dauerzustand, seither
+    # heisst dasselbe Muster eher "die Sperre steht nicht mehr".
+    pruefe("P14: die Meldung nennt den Grund beim Namen",
+           diagnose is not None and "vor der Anmeldung" in diagnose)
+    pruefe("P14: und wo man nachsieht (SSH-Sperre auf dem App-Server)",
+           diagnose is not None and "aregoland-ssh" in diagnose)
+
+    # 5) Und sie nennt ihn NUR, wenn er stimmt. Ein anderer Dauerfehler darf
+    #    nicht dem Flood angehaengt werden — sonst sucht der naechste Leser an
+    #    der falschen Stelle (A17: ableiten ja, raten nie).
+    rc, ausgabe, aufrufe, pausen, diagnose = fahre(10 ** 6, modus="muell")
+    pruefe("unlesbares Buendel (kein SSH-Fehler) → Ausgang 1, aber KEINE "
+           "Drossel-Behauptung", rc == 1 and diagnose is None)
+
+    # 6) Auch gemischt nicht: eine Drossel plus ein anderer Fehler ist kein
+    #    "war alles die Drossel".
+    rc, ausgabe, aufrufe, pausen, diagnose = fahre(10 ** 6, modus="gemischt")
+    pruefe("Drossel UND anderer Fehler → keine Drossel-Behauptung",
+           rc == 1 and diagnose is None)
 
 print()
 if FEHLER:
