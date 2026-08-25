@@ -1978,10 +1978,47 @@ SMOKE_TESTS=(
   # faelschen kann sie nur er selbst, und er entscheidet damit ausschliesslich
   # ueber den eigenen Beitrag. Faelle 3d.
   #
+  # DRITTE RUNDE (1323m + Befund 1323r): (a) Der RENN-FALL heilt. Kam ein Moment an,
+  # BEVOR ich die Gruppe seines Autors kannte, nahm `vetClaimedGroupId` ihm die
+  # Kennung ab und NICHTS holte das nach — ein brandneuer, einwandfreier Moment
+  # blieb fuer immer unmoderierbar, waehrend der daneben den Knopf zeigte. Die
+  # Behauptung wird jetzt aufgehoben (`groupIdClaimed`, auf Form und Laenge
+  # geprueft) und dieselbe Pruefung nachgeholt (`revetClaimedMomentGroups`), sobald
+  # die Gruppe da ist. Der Nachhol-Lauf liest NUR die Behauptung des Autors, nie
+  # die GERATENE Kennung — sonst kaeme 1323b durch die Hintertuer zurueck; die
+  # zugehoerige Gegenprobe schlug zuerst NICHT an, der Testfall traf die Bedingung
+  # nicht (jetzt: Moment ohne Behauptung, Autor in der geratenen Gruppe).
+  # (b) Der GERAETE-ABGLEICH nahm die Beglaubigung weg: ein Schwestergeraet, das
+  # die Gruppe noch nicht kennt, schickt seinen Stand MIT Kennung, aber OHNE Marke,
+  # und der rohe Gewinner-Stand gewann. Derselbe Moment, auf einem Geraet der Knopf
+  # da, auf dem anderen nicht. `groupOfMerge` fuehrt Kennung, Marke und offene
+  # Behauptung jetzt ueberall zusammen — die Marke wandert dabei NIE auf eine
+  # andere Kennung.
+  #
+  # (c) Der Marken-Erhalt aus (b) machte eine Stelle ueberhaupt erst erreichbar,
+  # die vorher verdeckt war: ueber den VERTEILER-KANAL kam eine fremde
+  # Moderations-Liste herein. Der Verteiler prueft keine Absender-Bindung (er kann
+  # nicht, er ist konto-verschluesselt) — ein Stand von drueben darf darum keine
+  # Liste hereinreichen, die der Autor nie geschrieben hat. Liegt hier schon eine,
+  # bleibt sie stehen; sie wird nur vom Autor selbst geaendert. Gefunden beim
+  # Nachfahren der Fremd-Probe des Testers, nicht vom eigenen Test.
+  #
+  # WAS DIESE PRUEFUNG NICHT ZEIGT: die zwei Quellen sind nicht unabhaengig. Der
+  # Autor baut seine Liste aus SEINEM Spiegel, und der ist genauso faelschbar wie
+  # meiner. Wer BEIDE faelscht, bekommt zwei Ja. Der Angriff ist teurer geworden,
+  # nicht unmoeglich — die Wurzel ist Deckblatt 1380.
+  #
   # Gemessen vor dem Eintragen (nicht geschaetzt): heiler Stand 0 von 24 Laeufen
-  # rot bei 97 Checks. 22 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
+  # rot bei 123 Checks. 28 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
   # — JEDE schlaegt an: Rollen-Pruefung auf `return true` -> 5 rot; Beglaubigung
-  # ignoriert -> 5 rot; Autoren-Liste ignoriert (nur noch der Spiegel) -> 7 rot;
+  # ignoriert -> 6 rot; Renn-Fall-Behauptung wieder weggeworfen -> 4 rot;
+  # Nachhol-Lauf liest die geratene Kennung -> 1 rot; Nachhol-Lauf prueft die
+  # Mitgliedschaft nicht -> 2 rot; Behauptung ohne Form-Pruefung -> 2 rot;
+  # Abgleich nimmt den rohen Gewinner-Stand -> 2 rot; Abgleich-Gegenrichtung ohne
+  # Marke -> 1 rot; Marke wandert auf eine FREMDE Kennung -> 1 rot;
+  # Verteiler-Kanal ersetzt die Autoren-Liste -> 1 rot; Verteiler-Kanal reicht sie
+  # gar nicht mehr herueber -> 1 rot (letztere blieb zuerst bei 0 rot: der Testfall
+  # lief ueber den `newer`-Zweig und erreichte die Zeile nicht); Autoren-Liste ignoriert (nur noch der Spiegel) -> 7 rot;
   # leere Autoren-Liste als Freibrief -> 4 rot; Spiegel-Pruefung faellt weg (nur
   # noch die Autoren-Liste) -> 1 rot; Autoren-Liste reist beim Posten nicht mit ->
   # 2 rot; Deckel der Liste faellt weg -> 1 rot; Nachzug beglaubigt seine geratene

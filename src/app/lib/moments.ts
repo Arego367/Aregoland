@@ -12,6 +12,7 @@
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
@@ -80,6 +81,17 @@ export interface Moment extends MomentWire {
    * und `comments` auch), erteilt darum niemandem etwas.
    */
   groupIdVetted?: true;
+  /**
+   * Die vom AUTOR behauptete Gruppen-Kennung, die beim Empfang (noch) nicht
+   * beglaubigt werden konnte — weil ich seine Gruppe damals noch gar nicht kannte
+   * (11.27, Renn-Fall). Sie wird aufgehoben, damit dieselbe Prüfung später
+   * NACHGEHOLT werden kann, sobald die Gruppe da ist (`revetClaimedMomentGroups`).
+   *
+   * Erteilt selbst NIE etwas — `moderationGroupIdOf` liest sie nicht an. Ohne sie
+   * bliebe ein brandneuer, völlig einwandfreier Moment für immer unmoderierbar,
+   * nur weil ein Paket schneller war als die Gruppen-Ankündigung.
+   */
+  groupIdClaimed?: string;
 }
 
 /**
@@ -92,6 +104,36 @@ function groupOf(source: Moment): { groupId?: string; groupIdVetted?: true } {
   return source.groupIdVetted
     ? { groupId: source.groupId, groupIdVetted: true }
     : { groupId: source.groupId };
+}
+
+/**
+ * Kennung, Beglaubigung und offene Behauptung aus ZWEI Ständen zusammenführen.
+ * `primary` ist der maßgebliche Stand (LWW-Gewinner), `other` der andere.
+ *
+ * Warum nicht einfach der Gewinner-Stand: Die Beglaubigung ist eine Feststellung
+ * über GENAU DIESE Kennung, und sie kann auf dem einen Gerät schon getroffen sein
+ * und auf dem anderen noch nicht. Ein Schwestergerät, das die Gruppe noch nicht
+ * kennt, schickt seinen Stand MIT Kennung, aber OHNE Marke — und nahm sie mir
+ * damit weg, weil der rohe Gewinner-Stand gewann (Befund 1323r). Sie erteilt
+ * dabei nichts Neues: die Marke wandert nur mit, wenn beide Seiten von DERSELBEN
+ * Kennung reden.
+ */
+function groupOfMerge(primary: Moment, other: Moment): {
+  groupId?: string; groupIdVetted?: true; groupIdClaimed?: string;
+} {
+  const base = primary.groupId ? groupOf(primary) : groupOf(other);
+  // Die Marke der Gegenseite zählt NUR für dieselbe Kennung — nie über eine
+  // fremde hinweg, sonst wäre sie die erschlichene Beglaubigung.
+  const vetted = base.groupIdVetted
+    || (!!base.groupId && other.groupId === base.groupId && !!other.groupIdVetted)
+    || (!!base.groupId && primary.groupId === base.groupId && !!primary.groupIdVetted);
+  const withMark = vetted && base.groupId
+    ? { groupId: base.groupId, groupIdVetted: true as const }
+    : base;
+  // Die offene Behauptung wird nur weitergetragen, solange nichts beglaubigt ist.
+  if ("groupIdVetted" in withMark && withMark.groupIdVetted) return withMark;
+  const claimed = primary.groupIdClaimed ?? other.groupIdClaimed;
+  return claimed ? { ...withMark, groupIdClaimed: claimed } : withMark;
 }
 
 /**
@@ -155,8 +197,17 @@ function isDesignatedModerator(moment: Moment, deviceId: string): boolean {
  * ich die Gruppe habe, bestimmt deren Rollen — der Bootstrap übernimmt bei leerem
  * Spiegel die mitgeschickte Liste samt Rollen. Ein einfaches Mitglied ernannte
  * sich so zur Gründerin und löschte fremde Beiträge von meinem Gerät (Befund
- * 1323k). Die Liste des Autors ist dagegen nicht erschleichbar — und der Autor
- * ist genau der, um dessen Beitrag es geht.
+ * 1323k). Die Liste des Autors ist dagegen nicht FÄLSCHBAR: sie reist in seinem
+ * Paket, und das ist an ihn gebunden.
+ *
+ * ABER: sie ist BEEINFLUSSBAR, und das gehört hierher, weil es sonst in einem
+ * halben Jahr wie eine Zusicherung gelesen wird (Befund 1323r). Der Autor baut
+ * seine Liste aus SEINEM Spiegel — und der ist mit demselben Griff zu fälschen wie
+ * meiner. Wer BEIDE Spiegel fälscht, bekommt von beiden Quellen ein Ja. Zwei
+ * Quellen heißt hier also: derselbe Hebel muss zweimal angesetzt werden, bei zwei
+ * Menschen, die die Gruppe beide noch nicht kennen. Das ist teurer, nicht
+ * unmöglich — die eigentliche Reparatur ist die Bindung der Gruppen-Kennung an
+ * ihre Gründerin (Deckblatt 1380), und diese Regel hier ersetzt sie nicht.
  */
 export function mayModerateMoment(moment: Moment | null | undefined, deviceId: string | null | undefined): boolean {
   if (!moment || !deviceId) return false;
@@ -328,8 +379,17 @@ function vetClaimedGroupId(incoming: Moment): Moment {
   // Genau diese Prüfung ist die Beglaubigung: sie hält den Zeitpunkt fest, zu dem
   // ich nachgesehen habe, dass der Autor in DIESER Gruppe steht.
   if (authorIsMember) return { ...bare, groupIdVetted: true } as Moment;
+  // Nicht beglaubigt — die Kennung kommt aus dem Anzeige-Feld heraus. Sie wird
+  // aber AUFGEHOBEN (11.27, Renn-Fall): kannte ich die Gruppe des Autors beim
+  // Empfang noch nicht, holt `revetClaimedMomentGroups` genau diese Prüfung
+  // später nach, sobald sie da ist. Ohne das bliebe ein einwandfreier Moment für
+  // immer unmoderierbar, nur weil ein Paket schneller war als die Ankündigung.
+  // Gedeckelt auf die Form einer Gruppen-Kennung: hier landet sonst beliebiger
+  // Absender-Text im Speicher, denn anders als die beglaubigte Kennung ist diese
+  // an nichts Vorhandenes gebunden.
   const { groupId: _drop, ...rest } = bare;
-  return rest as Moment;
+  const keep = claimed.length <= 128 && isGroupRoomId(claimed) ? claimed : "";
+  return (keep ? { ...rest, groupIdClaimed: keep } : rest) as Moment;
 }
 
 /**
@@ -365,9 +425,9 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
       comments: unionComments(all[idx].comments, vetted.comments),
       // Eine schon vergebene Gruppen-Kennung überlebt: ein Absender mit älterem
       // App-Stand (oder ein Paket, dem sie oben abgenommen wurde) darf den
-      // Moment nicht wieder aus seiner Gruppe werfen. MIT ihrer Beglaubigung —
-      // `groupOf` nimmt beide oder keine (11.27).
-      ...(!vetted.groupId && all[idx].groupId ? groupOf(all[idx]) : {}),
+      // Moment nicht wieder aus seiner Gruppe werfen. Kennung, Beglaubigung und
+      // offene Behauptung werden dabei zusammen geführt, nie einzeln (11.27).
+      ...groupOfMerge(vetted, all[idx]),
       // Dasselbe für die Entfernungs-Markierung: sie überlebt jeden Nachzügler,
       // egal wie frisch sein Stempel ist — ein entfernter Moment darf nicht über
       // ein spätes Paket wieder auferstehen.
@@ -756,6 +816,49 @@ export function assignMissingMomentGroupIds(candidates: MomentGroupCandidate[]):
   return assigned;
 }
 
+/**
+ * Die aufgehobene Behauptung nachträglich beglaubigen (11.27, Renn-Fall).
+ *
+ * Ein Moment kann ankommen, BEVOR ich die Gruppe seines Autors kenne — die
+ * Ankündigung der Gruppe und das Moment-Paket laufen über verschiedene Leitungen
+ * und überholen sich. `vetClaimedGroupId` nahm ihm die Kennung dann ab und hob
+ * sie als `groupIdClaimed` auf; hier wird GENAU DIESELBE Prüfung nachgeholt: ist
+ * der Autor in MEINEM Spiegel Mitglied genau dieser Gruppe?
+ *
+ * Nichts daran ist neu oder schwächer als beim Empfang:
+ * * Es wird nur die vom AUTOR behauptete Kennung geprüft, nie die GERATENE aus
+ *   `assignMissingMomentGroupIds` — die begründet weiterhin nichts (Befund 1323b).
+ *   Darum liest die Prüfung `groupIdClaimed`, nie `groupId`.
+ * * Die Behauptung war beim Empfang schon an den Autor gebunden (der Transport-
+ *   Peer musste konto-gebunden zu ihm gehören), sie ist also nicht nachträglich
+ *   von einem Dritten hereingereicht.
+ * * Eine beglaubigte Kennung schlägt eine geratene: der Nachzug ist eine
+ *   Vermutung, das hier eine Feststellung.
+ *
+ * Kein neuer `updatedAt` — wie beim Nachzug ist das eine lokale Einordnung, kein
+ * Inhalts-Wechsel. Idempotent; liefert die Anzahl der neu beglaubigten Momente.
+ */
+export function revetClaimedMomentGroups(): number {
+  const all = loadMoments();
+  let vetted = 0;
+  for (let i = 0; i < all.length; i++) {
+    const moment = all[i];
+    const claimed = moment?.groupIdClaimed;
+    if (!moment || !claimed || moment.groupIdVetted) continue;
+    const authorIsMember = loadGroupMembers(claimed).some(
+      (m) => m.deviceId === moment.authorDeviceId || isSenderAccountBound(m.deviceId, moment.authorDeviceId),
+    );
+    if (!authorIsMember) continue;
+    const { groupIdClaimed: _done, ...rest } = moment;
+    all[i] = { ...rest, groupId: claimed, groupIdVetted: true };
+    vetted += 1;
+  }
+  if (!vetted) return 0;
+  writeMoments(all);
+  notify();
+  return vetted;
+}
+
 // ── Geräte-Abgleich: ein Moment liegt auf ALLEN meinen Geräten ──────────────
 //
 // Aras 1060: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos die ich
@@ -857,14 +960,24 @@ export function applySyncedMoment(incoming: Moment): boolean {
         ...incoming,
         hearts,
         comments,
-        // Die Gruppen-Kennung geht nie verloren: hat sie hier schon jemand
-        // vergeben (Post oder Nachzug) und der frischere Stand trägt keine,
-        // bleibt meine stehen.
-        ...(!incoming.groupId && local.groupId ? groupOf(local) : {}),
+        // Die Gruppen-Kennung geht nie verloren — und ihre Beglaubigung auch
+        // nicht: ein Schwestergerät, das die Gruppe noch nicht kennt, schickt
+        // seinen Stand MIT Kennung, aber OHNE Marke und nahm sie mir damit weg
+        // (Befund 1323r). `groupOfMerge` führt beide zusammen, nie einzeln.
+        ...groupOfMerge(incoming, local),
         // Die Entfernungs-Markierung (11.8) genauso: hat dieses Gerät das
         // Moderations-Paket schon bekommen und das Schwestergerät noch nicht,
         // dürfte dessen frischerer Voll-Stand die Zeile nicht wieder überschreiben.
         ...(local.removedBy ? { removedBy: local.removedBy } : {}),
+        // Die Moderations-Liste ist eine Aussage des AUTORS über seinen Beitrag,
+        // kein Inhalt, der sich später ändert. Über diesen Kanal kommt sie darum
+        // NIE dazu: der Verteiler prüft keine Absender-Bindung (er kann es nicht,
+        // er ist konto-verschlüsselt), also dürfte ein Stand von drüben sonst eine
+        // Liste hereinreichen, die der Autor nie geschrieben hat. Liegt hier schon
+        // eine, bleibt sie stehen — geändert wird sie nur vom Autor selbst über
+        // `applyReceivedMoment`. Fiel beim Prüfen der Fremd-Probe auf, nachdem der
+        // Marken-Erhalt oben die Stelle überhaupt erst erreichbar machte.
+        ...(local.moderators ? { moderators: local.moderators } : {}),
       }
     : {
         ...local,
@@ -875,12 +988,20 @@ export function applySyncedMoment(incoming: Moment): boolean {
         ...(!local.photo && incoming.photo ? { photo: incoming.photo } : {}),
         ...(!local.video && incoming.video ? { video: incoming.video } : {}),
         // Dasselbe für die Gruppen-Kennung: hat ein Schwestergerät sie schon
-        // nachgetragen und dieses noch nicht, wird sie hier übernommen.
-        ...(!local.groupId && incoming.groupId ? groupOf(incoming) : {}),
+        // nachgetragen oder BEGLAUBIGT und dieses noch nicht, wird beides hier
+        // übernommen — dieselbe Zusammenführung wie oben, nur mit gedrehten Rollen.
+        ...groupOfMerge(local, incoming),
         // … und für die Entfernungs-Markierung: sie reist auch ohne neueren
         // Stempel herüber, damit sie auf allen meinen Geräten an derselben
         // Stelle steht.
         ...(!local.removedBy && incoming.removedBy ? { removedBy: incoming.removedBy } : {}),
+        // Die Moderations-Liste kommt nur herüber, wenn hier noch GAR KEINE liegt
+        // — dann ist das Schwestergerät die einzige Quelle, die ich habe (so
+        // erreicht mich ein Moment, den nur es bekommen hat). Eine vorhandene wird
+        // nie ersetzt: erweitern könnte sie sonst jemand, verengen nie.
+        ...(!local.moderators && incoming.moderators
+          ? { moderators: sanitizeModerators(incoming.moderators) }
+          : {}),
       });
   if (JSON.stringify(merged) === JSON.stringify(local)) return false;
   all[idx] = merged;

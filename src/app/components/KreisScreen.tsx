@@ -171,6 +171,7 @@ import {
   addOwnMoment,
   addOwnMomentComment,
   assignMissingMomentGroupIds,
+  revetClaimedMomentGroups,
   compressPhotoToDataUrl,
   dropMomentFromPending,
   isMomentRemoved,
@@ -697,6 +698,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (momentBackfillTried.current === signature) return;
     momentBackfillTried.current = signature;
     assignMissingMomentGroupIds(momentGroupCandidates);
+    // … und im selben Zug die Behauptungen nachbeglaubigen, die beim Empfang noch
+    // nicht zu prüfen waren (11.27, Renn-Fall). Hier ist der richtige Ort: dieser
+    // Lauf hängt genau an den Änderungen an Gruppen und Momenten, also greift er
+    // in dem Augenblick, in dem eine Gruppe neu bekannt wird.
+    revetClaimedMomentGroups();
   }, [momentGroupCandidates, snapshot.moments]);
 
   // Die Gruppen-PERSONEN (ohne mich) fürs Momente-Compose (Anzeige + recipients).
