@@ -144,9 +144,7 @@
       "namePlaceholder": "npr. Družina, Ekipa, Projekt …",
       "membersLabel": "Dodaj člane ({{n}})",
       "noContacts": "Še nimaš stikov. Najprej dodaj stike, nato lahko ustvarjaš skupine.",
-      "create": "Ustvari skupino",
-      "areasLabel": "Področja",
-      "areasHint": "Privzeto izklopljeno. Vklopi, kar potrebujete — pozneje lahko kadar koli spremeniš."
+      "create": "Ustvari skupino"
     },
     "areaEvents": "Termini",
     "areaTasks": "Naloge",

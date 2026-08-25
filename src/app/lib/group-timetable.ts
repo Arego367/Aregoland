@@ -1,5 +1,5 @@
 /**
- * Stundenplan je Gruppe (11.28) — ein Plan je Kind, geteilt mit der Gruppe.
+ * Stundenplan je Gruppe (11.31) — ein Plan je Kind, geteilt mit der Gruppe.
  *
  * Der Bereich ist für **Eltern** gedacht, nicht für Lehrkräfte: der Haus-
  * Stundenplan (6.40–6.45) gehört den Lehrkräften und wird von hier aus nie
@@ -29,6 +29,22 @@ import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 /** Woher der Plan kommt. Ein Plan, drei Quellen — umschaltbar, nichts geht weg. */
 export type TimetableSource = "own" | "image" | "space";
 
+/**
+ * Woher eine einzelne Raster-Zeile bzw. eine Stunde stammt. Fehlend = selbst
+ * eingetragen.
+ *
+ * **Das ist der Kern von Aras' „ersetzbar".** Eigene und aus einem Haus
+ * übernommene Stücke liegen NEBENEINANDER in denselben Listen, nur verschieden
+ * markiert — die Leser zeigen jeweils die der aktiven Quelle. Wer vom eigenen
+ * Plan auf das Haus umschaltet und wieder zurück, findet seine Einträge
+ * unverändert vor; kein Zweig überschreibt den anderen. Ein einziger Topf pro
+ * Quelle wäre dreimal dieselbe Merge-Logik gewesen.
+ */
+export type TimetableOrigin = "own" | "space";
+
+/** Was das Haus über eine Stunde sagt (6.40) — reist beim Übernehmen mit. */
+export type TimetableLessonStatus = "cancelled" | "substitution";
+
 /** Wechselwoche. Ein Plan ohne Wechselwochen kennt nur „A". */
 export type TimetableWeek = "A" | "B";
 
@@ -54,6 +70,8 @@ export interface TimetableSlot {
   to: string;
   /** Pausen stehen im Raster, nehmen aber keine Fächer auf. */
   isBreak?: boolean;
+  /** Fehlend = selbst gesetzt; `space` = aus einem Haus übernommen. */
+  src?: TimetableOrigin;
   updatedAt: string;
   removed?: boolean;
 }
@@ -76,8 +94,58 @@ export interface TimetableLesson {
    * weg, fällt der Posten mit weg.
    */
   bring?: string[];
+  /** Fehlend = selbst eingetragen; `space` = aus einem Haus übernommen. */
+  src?: TimetableOrigin;
+  /**
+   * Ausfall/Vertretung — kommt aus dem Haus mit und wird hier nie gesetzt.
+   * Genau dafür ist die Haus-Quelle da: die Schule weiss es zuerst.
+   */
+  status?: TimetableLessonStatus;
+  substituteTeacher?: string;
+  substituteRoom?: string;
+  statusNote?: string;
   updatedAt: string;
   removed?: boolean;
+}
+
+/**
+ * Ein Wochentag am BILD-Plan.
+ *
+ * Ein Foto hat kein Raster — die App kann aus ihm nichts herauslesen, und ein
+ * geratener Plan wäre schlimmer als keiner (**A17**). Der Mensch trägt darum
+ * nur das ein, wonach abends wirklich gefragt wird: wann Schluss ist und was
+ * mitmuss. Beides ist zugleich das, was der Sprachausgabe sonst fehlte — ein
+ * Foto ist für sie stumm (**R5**).
+ */
+export interface TimetableDay {
+  /** 0 = Montag … 4 = Freitag. */
+  weekday: number;
+  /** „13:15" — wann das Kind Schluss hat. Leer = nicht eingetragen. */
+  endTime?: string;
+  bring?: string[];
+  updatedAt: string;
+}
+
+/** Das Foto des Plans (Blob liegt getrennt, 11.20). */
+export interface TimetableImage {
+  attachmentId: string;
+  mime: string;
+  /**
+   * Wie das Bild heisst („Stundenplan 4b, Halbjahr 2"). Pflicht, nicht Beiwerk:
+   * für die Sprachausgabe IST der Name das Bild (**R5**).
+   */
+  name: string;
+}
+
+/** Aus welchem Haus zuletzt übernommen wurde. */
+export interface TimetableSpaceLink {
+  spaceId: string;
+  /** Name zum Zeitpunkt des Holens — der Plan soll auch sagen können, woher er
+   *  kommt, wenn das Haus auf diesem Gerät gar nicht (mehr) liegt. */
+  spaceName: string;
+  /** Reisen Lehrkraft und Raum mit? Standard aus (**R6**). */
+  withDetails: boolean;
+  updatedAt: string;
 }
 
 /** Ein Plan — je Kind einer, mehrere je Gruppe. */
@@ -96,6 +164,19 @@ export interface TimetablePlan {
   settingsUpdatedAt: string;
   slots: TimetableSlot[];
   lessons: TimetableLesson[];
+  /** Das Foto — nur bei Quelle `image` sichtbar, bleibt aber sonst liegen. */
+  image?: TimetableImage;
+  /**
+   * LWW-Stempel fürs Bild. Liegt am PLAN, nicht am Bild: ein weggenommenes Bild
+   * ist `undefined` und könnte keinen Stempel mehr tragen — der Empfänger
+   * bekäme das alte zurückgespült, sobald ein Nachzügler aus einer Outbox
+   * eintrifft. Ein Feld, das genau dann noch da ist, wenn das andere fehlt.
+   */
+  imageUpdatedAt?: string;
+  /** Schluss-Zeit und „was muss mit" je Wochentag — gehört zum Bild-Plan. */
+  days?: TimetableDay[];
+  /** Woher zuletzt übernommen wurde — nur bei Quelle `space` sichtbar. */
+  spaceLink?: TimetableSpaceLink;
   createdBy: string;
   createdAt: string;
   deleted?: boolean;
@@ -181,19 +262,84 @@ export function neueRasterZeile(nummer: number, nach?: string): TimetableSlot {
   return { id: rid("slot"), label: `${nummer}. Stunde`, from: beginn, to: ende, updatedAt: now() };
 }
 
-/** Die sichtbaren Raster-Zeilen eines Plans, nach Beginn sortiert. */
+/** Hat eine Quelle an diesem Plan überhaupt etwas liegen? */
+export function quelleHatInhalt(plan: TimetablePlan, quelle: TimetableSource): boolean {
+  if (quelle === "image") return !!plan.image;
+  const h: TimetableOrigin = quelle === "space" ? "space" : "own";
+  return plan.lessons.some((l) => !l.removed && (l.src ?? "own") === h);
+}
+
+/**
+ * Was WIRKLICH gezeigt wird.
+ *
+ * Die gewählte Quelle kann leer sein — wer auf „aus dem Haus" umstellt, dessen
+ * Schule aber kein Haus hat, bekommt von dort nichts. Statt einer leeren Seite
+ * zeigt der Plan dann weiter, was er hat, und die Ansicht sagt es dazu. Genau
+ * diesen Fall hat Aras an den Entwürfen geprüft (Jonas: Haus gewählt, es kam
+ * nichts, sein Bild stand weiter) — das ist sein „ersetzbar": das Umschalten
+ * darf nie etwas wegnehmen, auch nicht die Sicht darauf.
+ *
+ * Die Rangfolge ist fest (selbst → Bild → Haus), damit zweimal dieselbe Lage
+ * nie zwei verschiedene Antworten gibt.
+ */
+export function wirksameQuelle(plan: TimetablePlan): TimetableSource {
+  if (quelleHatInhalt(plan, plan.source)) return plan.source;
+  for (const q of ["own", "image", "space"] as TimetableSource[]) {
+    if (q !== plan.source && quelleHatInhalt(plan, q)) return q;
+  }
+  return plan.source;
+}
+
+/** Welche Herkunft die wirksame Quelle liest. Ein Bild-Plan behält sein eigenes Raster. */
+function aktiveHerkunft(plan: TimetablePlan): TimetableOrigin {
+  return wirksameQuelle(plan) === "space" ? "space" : "own";
+}
+
+function vonHerkunft(x: { src?: TimetableOrigin }, h: TimetableOrigin): boolean {
+  return (x.src ?? "own") === h;
+}
+
+/**
+ * Zeigt dieser Plan eine Stunden-Tabelle — oder das Foto?
+ *
+ * Ein Bild-Plan hat keine Stunden: aus einem Foto liest die App nichts heraus,
+ * und ein geratener Plan wäre schlimmer als keiner (**A17**).
+ */
+export function zeigtRaster(plan: TimetablePlan): boolean {
+  return wirksameQuelle(plan) !== "image";
+}
+
+/** Die sichtbaren Raster-Zeilen der AKTIVEN Quelle, nach Beginn sortiert. */
 export function planSlots(plan: TimetablePlan): TimetableSlot[] {
+  const h = aktiveHerkunft(plan);
   return plan.slots
-    .filter((s) => !s.removed)
+    .filter((s) => !s.removed && vonHerkunft(s, h))
+    .sort((a, b) => a.from.localeCompare(b.from));
+}
+
+/**
+ * Die SELBST gesetzten Raster-Zeilen — was die Zeitraster-Maske bearbeitet.
+ *
+ * Getrennt von {@link planSlots}, weil die beiden bei Haus-Quelle
+ * auseinanderlaufen: angezeigt wird dann das Raster des Hauses, bearbeitet
+ * wird immer nur das eigene. Ohne diese Trennung würde ein Speichern der Maske
+ * das übernommene Raster wegmarkieren — und beim Zurückschalten stünde der
+ * Mensch vor einem leeren Plan.
+ */
+export function eigeneSlots(plan: TimetablePlan): TimetableSlot[] {
+  return plan.slots
+    .filter((s) => !s.removed && vonHerkunft(s, "own"))
     .sort((a, b) => a.from.localeCompare(b.from));
 }
 
 /** Die sichtbaren Stunden eines Tages in der gewählten Wechselwoche. */
 export function lessonsForDay(plan: TimetablePlan, weekday: number, week: TimetableWeek): TimetableLesson[] {
+  if (!zeigtRaster(plan)) return [];
+  const h = aktiveHerkunft(plan);
   const slots = planSlots(plan);
   const rang = new Map(slots.map((s, i) => [s.id, i]));
   return plan.lessons
-    .filter((l) => !l.removed && l.weekday === weekday)
+    .filter((l) => !l.removed && l.weekday === weekday && vonHerkunft(l, h))
     // Ohne Woche gilt der Eintrag in beiden; mit Woche nur in seiner.
     .filter((l) => !plan.alternating || !l.week || l.week === week)
     .filter((l) => rang.has(l.slotId))
@@ -207,19 +353,41 @@ export function lessonAt(
   slotId: string,
   week: TimetableWeek,
 ): TimetableLesson | null {
+  const h = aktiveHerkunft(plan);
   return (
     plan.lessons.find(
       (l) =>
         !l.removed &&
         l.weekday === weekday &&
         l.slotId === slotId &&
+        vonHerkunft(l, h) &&
         (!plan.alternating || !l.week || l.week === week),
     ) ?? null
   );
 }
 
-/** Was an diesem Tag mitmuss — aus den Stunden des Tages, ohne Doppelte. */
+/** Was für einen Wochentag am Bild-Plan eingetragen ist (Schluss-Zeit, Posten). */
+export function dayInfo(plan: TimetablePlan, weekday: number): TimetableDay | null {
+  return (plan.days ?? []).find((d) => d.weekday === weekday) ?? null;
+}
+
+/**
+ * Was an diesem Tag mitmuss — ohne Doppelte.
+ *
+ * Beim Raster-Plan kommt es aus den Stunden des Tages (wer Schwimmen hat,
+ * braucht das Schwimmzeug); beim Bild-Plan aus dem, was der Mensch je Wochentag
+ * eingetragen hat. EINE Frage, EINE Antwort: die Pack-Liste und der Kasten in
+ * der Ansicht lesen beide nur hier, egal welche Quelle der Plan gerade hat.
+ */
 export function bringForDay(plan: TimetablePlan, weekday: number, week: TimetableWeek): string[] {
+  if (!zeigtRaster(plan)) {
+    const tag = dayInfo(plan, weekday);
+    const raus: string[] = [];
+    for (const b of tag?.bring ?? []) {
+      if (b && !raus.includes(b)) raus.push(b);
+    }
+    return raus;
+  }
   const raus: string[] = [];
   for (const l of lessonsForDay(plan, weekday, week)) {
     for (const b of l.bring ?? []) {
@@ -310,11 +478,15 @@ export function setTimetableSlots(planId: string, slots: TimetableSlot[]): Timet
   const stamp = now();
   return mutatePlan(planId, (p) => {
     const bleibt = new Set(slots.map((s) => s.id));
+    // Übernommene Zeilen (`src: "space"`) gehen die Maske nichts an — sie
+    // gehören dem Haus. Ohne diese Grenze würde ein Speichern der Maske das
+    // Haus-Raster wegmarkieren, und der Plan stünde beim Zurückschalten leer da.
+    const fremd = p.slots.filter((s) => !vonHerkunft(s, "own"));
     // Weggenommene Zeilen werden MARKIERT, nicht entfernt — sonst brächte ein
     // Nachzügler aus der Outbox sie zurück, und die Stunden daran hingen wieder
     // an einer Zeile, die es nicht mehr geben soll.
     const alt = p.slots
-      .filter((s) => !bleibt.has(s.id))
+      .filter((s) => vonHerkunft(s, "own") && !bleibt.has(s.id))
       .map((s) => (s.removed ? s : { ...s, removed: true, updatedAt: stamp }));
     const neu = slots.map((s) => {
       const vorher = p.slots.find((x) => x.id === s.id);
@@ -327,9 +499,13 @@ export function setTimetableSlots(planId: string, slots: TimetableSlot[]): Timet
         !vorher.removed;
       // Nur wirklich Geändertes bekommt einen neuen Stempel: sonst überschriebe
       // ein Aufmachen-und-Speichern ohne Änderung die Zeile eines anderen.
-      return gleich ? vorher : { ...s, removed: undefined, updatedAt: stamp };
+      return gleich ? vorher : { ...s, src: undefined, removed: undefined, updatedAt: stamp };
     });
-    return { ...p, slots: [...neu, ...alt] };
+    // Über eine Map statt über drei aneinandergehängte Listen: so kann keine
+    // Zeile zweimal im Ergebnis landen, egal wie die Filter oben stehen.
+    const zusammen = new Map<string, TimetableSlot>();
+    for (const s of [...fremd, ...alt, ...neu]) zusammen.set(s.id, s);
+    return { ...p, slots: Array.from(zusammen.values()) };
   });
 }
 
@@ -359,15 +535,20 @@ export function setTimetableLesson(
   const stamp = now();
   const bring = (lesson.bring ?? []).map((b) => b.trim()).filter(Boolean);
   return mutatePlan(planId, (p) => {
+    // Nur EIGENE Stunden: eine übernommene gehört dem Haus und wird hier weder
+    // geändert noch aus Versehen getroffen, wenn sie zufällig in derselben Zelle
+    // liegt (die Zellen sind bei Haus-Quelle ohnehin nur anzeigend).
     const treffer = lesson.id
-      ? p.lessons.find((l) => l.id === lesson.id)
+      ? p.lessons.find((l) => l.id === lesson.id && vonHerkunft(l, "own"))
       : p.lessons.find(
           (l) =>
             !l.removed &&
+            vonHerkunft(l, "own") &&
             l.weekday === lesson.weekday &&
             l.slotId === lesson.slotId &&
             (l.week ?? null) === (lesson.week ?? null),
         );
+    if (lesson.id && !treffer) return p;
     const gesetzt: TimetableLesson = {
       id: treffer?.id ?? rid("tl"),
       weekday: lesson.weekday,
@@ -389,7 +570,7 @@ export function setTimetableLesson(
       // desselben Fachs — NICHT Tag und Zeile, die sind je Stunde eigen.
       const altesFach = treffer?.subject ?? subject;
       lessons = lessons.map((l) =>
-        l.id !== gesetzt.id && !l.removed && l.subject === altesFach
+        l.id !== gesetzt.id && !l.removed && vonHerkunft(l, "own") && l.subject === altesFach
           ? { ...l, subject, room: gesetzt.room, teacher: gesetzt.teacher, bring: gesetzt.bring, updatedAt: stamp }
           : l,
       );
@@ -398,12 +579,197 @@ export function setTimetableLesson(
   });
 }
 
+/**
+ * Das Foto des Plans setzen oder wegnehmen.
+ *
+ * Weggenommen wird nur die REFERENZ; den Blob räumt der Austritt aus der Gruppe
+ * mit weg (`deleteAttachmentsForGroup` geht über die Gruppen-Kennung, 11.20).
+ * Ein Bild ohne Namen gibt es nicht: für die Sprachausgabe wäre der Plan sonst
+ * eine stumme Fläche (**R5**).
+ */
+export function setTimetableImage(
+  planId: string,
+  image: { attachmentId: string; mime: string; name: string } | null,
+): TimetablePlan | null {
+  const stamp = now();
+  return mutatePlan(planId, (p) => ({
+    ...p,
+    image: image
+      ? { attachmentId: image.attachmentId, mime: image.mime, name: image.name.trim() || "—" }
+      : undefined,
+    imageUpdatedAt: stamp,
+  }));
+}
+
+/** Schluss-Zeit und Pack-Posten eines Wochentags am Bild-Plan setzen. */
+export function setTimetableDay(
+  planId: string,
+  weekday: number,
+  patch: { endTime?: string; bring?: string[] },
+): TimetablePlan | null {
+  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 4) return null;
+  const stamp = now();
+  const bring = (patch.bring ?? []).map((b) => b.trim()).filter(Boolean);
+  return mutatePlan(planId, (p) => {
+    const tag: TimetableDay = {
+      weekday,
+      endTime: patch.endTime?.trim() || undefined,
+      bring: bring.length > 0 ? bring : undefined,
+      updatedAt: stamp,
+    };
+    const rest = (p.days ?? []).filter((d) => d.weekday !== weekday);
+    return { ...p, days: [...rest, tag] };
+  });
+}
+
+/**
+ * Eine Stunde, wie sie aus dem Haus-Stundenplan kommt (6.40).
+ *
+ * Bewusst eine eigene, schmale Form statt `TimetableEntry`: die Übernahme
+ * gehört damit keiner Haus-Datei an, ist ohne Haus-Bestand prüfbar, und die
+ * eine Stelle, an der die beiden Wochentag-Zählungen aufeinandertreffen,
+ * steht hier — im Haus ist Montag die **1**, hier die **0**.
+ */
+export interface SpaceLessonInput {
+  id: string;
+  subject: string;
+  /** 1 = Montag … 5 = Freitag (Haus-Zählung). */
+  weekday: number;
+  startTime: string;
+  endTime: string;
+  room?: string;
+  teacherName?: string;
+  status?: "normal" | TimetableLessonStatus;
+  substituteTeacherName?: string;
+  substituteRoom?: string;
+  statusNote?: string;
+}
+
+/**
+ * Den Plan aus einem Haus holen — **kopieren, nicht spiegeln**.
+ *
+ * Ein Spiegel wäre nur für die sichtbar, die selbst im Haus sind. Genau die
+ * anderen sind der Grund für diesen Bereich: Oma, die Tagesmutter, ein drittes
+ * Elternteil — bei den Schul-Apps bekommen pro Kind zwei Eltern einen Zugang,
+ * sonst niemand. Das Übernommene wird darum echter Inhalt des Plans und reist
+ * mit ihm zu allen Gruppen-Mitgliedern.
+ *
+ * **Am Haus wird nichts geändert** (6.40–6.45 gehört den Lehrkräften) — hier
+ * wird nur gelesen.
+ *
+ * **Standard ist wenig** (**R6**): Lehrkraft und Raum reisen nur mit, wenn der
+ * Mensch es einschaltet. Ausfall und Vertretung kommen immer mit — dafür ist
+ * die Haus-Quelle da, die Schule weiss es zuerst.
+ *
+ * Die Kennungen sind aus Haus und Stunde ABGELEITET, nicht gewürfelt: ein
+ * zweites Holen trifft damit dieselben Zeilen (LWW ersetzt sie) statt den Plan
+ * bei jedem Mal zu verdoppeln. Was nicht mehr kommt, wird `removed`-markiert.
+ */
+export function applyTimetableFromSpace(
+  planId: string,
+  link: { spaceId: string; spaceName: string; withDetails: boolean },
+  lessons: SpaceLessonInput[],
+): TimetablePlan | null {
+  const stamp = now();
+  const brauchbar = lessons.filter(
+    (e) =>
+      e && typeof e.id === "string" && typeof e.subject === "string" && e.subject.trim() !== "" &&
+      Number.isInteger(e.weekday) && e.weekday >= 1 && e.weekday <= 5 &&
+      typeof e.startTime === "string" && typeof e.endTime === "string",
+  );
+
+  // Raster aus den Zeiten ableiten: das Haus setzt jede Stunde einzeln, hier
+  // hängen die Zeiten am Raster. Gleiche Zeitspanne = eine Zeile.
+  const spannen: string[] = [];
+  for (const e of brauchbar) {
+    const key = `${e.startTime}-${e.endTime}`;
+    if (!spannen.includes(key)) spannen.push(key);
+  }
+  spannen.sort();
+  const slotId = (key: string) => `tts-${link.spaceId}-${key}`;
+  const neueSlots: TimetableSlot[] = spannen.map((key, i) => {
+    const [from, to] = key.split("-");
+    return { id: slotId(key), label: `${i + 1}. Stunde`, from, to, src: "space", updatedAt: stamp };
+  });
+
+  const neueLessons: TimetableLesson[] = brauchbar.map((e) => ({
+    id: `ttx-${link.spaceId}-${e.id}`,
+    weekday: e.weekday - 1, // Haus zählt Montag als 1, hier ist Montag die 0.
+    slotId: slotId(`${e.startTime}-${e.endTime}`),
+    subject: e.subject.trim(),
+    room: link.withDetails ? e.room?.trim() || undefined : undefined,
+    teacher: link.withDetails ? e.teacherName?.trim() || undefined : undefined,
+    src: "space",
+    status: e.status === "cancelled" || e.status === "substitution" ? e.status : undefined,
+    substituteTeacher: link.withDetails ? e.substituteTeacherName?.trim() || undefined : undefined,
+    substituteRoom: link.withDetails ? e.substituteRoom?.trim() || undefined : undefined,
+    statusNote: e.statusNote?.trim() || undefined,
+    updatedAt: stamp,
+  }));
+
+  return mutatePlan(planId, (p) => {
+    const eigeneS = p.slots.filter((x) => vonHerkunft(x, "own"));
+    const eigeneL = p.lessons.filter((x) => vonHerkunft(x, "own"));
+    const kommtS = new Set(neueSlots.map((x) => x.id));
+    const kommtL = new Set(neueLessons.map((x) => x.id));
+
+    // Nur wirklich Geändertes bekommt einen neuen Stempel — sonst überschriebe
+    // ein zweites Holen ohne Änderung den Stand eines anderen Geräts.
+    const gleichS = (a: TimetableSlot, b: TimetableSlot) =>
+      a.label === b.label && a.from === b.from && a.to === b.to && !a.removed;
+    const gleichL = (a: TimetableLesson, b: TimetableLesson) =>
+      a.subject === b.subject && a.weekday === b.weekday && a.slotId === b.slotId &&
+      (a.room ?? "") === (b.room ?? "") && (a.teacher ?? "") === (b.teacher ?? "") &&
+      (a.status ?? "") === (b.status ?? "") &&
+      (a.substituteTeacher ?? "") === (b.substituteTeacher ?? "") &&
+      (a.substituteRoom ?? "") === (b.substituteRoom ?? "") &&
+      (a.statusNote ?? "") === (b.statusNote ?? "") && !a.removed;
+
+    const slots = [
+      ...eigeneS,
+      ...neueSlots.map((n) => {
+        const vor = p.slots.find((x) => x.id === n.id);
+        return vor && gleichS(vor, n) ? vor : n;
+      }),
+      // Was das Haus nicht mehr schickt, ist dort gestrichen worden.
+      ...p.slots
+        .filter((x) => !vonHerkunft(x, "own") && !kommtS.has(x.id))
+        .map((x) => (x.removed ? x : { ...x, removed: true, updatedAt: stamp })),
+    ];
+    const lessons = [
+      ...eigeneL,
+      ...neueLessons.map((n) => {
+        const vor = p.lessons.find((x) => x.id === n.id);
+        return vor && gleichL(vor, n) ? vor : n;
+      }),
+      ...p.lessons
+        .filter((x) => !vonHerkunft(x, "own") && !kommtL.has(x.id))
+        .map((x) => (x.removed ? x : { ...x, removed: true, updatedAt: stamp })),
+    ];
+    return {
+      ...p,
+      slots,
+      lessons,
+      source: "space",
+      settingsUpdatedAt: stamp,
+      spaceLink: {
+        spaceId: link.spaceId,
+        spaceName: link.spaceName.trim() || "—",
+        withDetails: link.withDetails === true,
+        updatedAt: stamp,
+      },
+    };
+  });
+}
+
 /** Eine Stunde streichen (removed-LWW-Marke). */
 export function removeTimetableLesson(planId: string, lessonId: string): TimetablePlan | null {
   const stamp = now();
   return mutatePlan(planId, (p) => ({
     ...p,
-    lessons: p.lessons.map((l) => (l.id === lessonId ? { ...l, removed: true, updatedAt: stamp } : l)),
+    lessons: p.lessons.map((l) =>
+      l.id === lessonId && vonHerkunft(l, "own") ? { ...l, removed: true, updatedAt: stamp } : l,
+    ),
   }));
 }
 
@@ -428,6 +794,7 @@ function sanitizeSlots(raw: unknown): TimetableSlot[] {
         from: s.from,
         to: s.to,
         isBreak: s.isBreak === true ? true : undefined,
+        src: s.src === "space" ? "space" : undefined,
         updatedAt: s.updatedAt,
         removed: s.removed === true ? true : undefined,
       });
@@ -454,12 +821,57 @@ function sanitizeLessons(raw: unknown): TimetableLesson[] {
         room: typeof l.room === "string" ? l.room : undefined,
         teacher: typeof l.teacher === "string" ? l.teacher : undefined,
         bring: Array.isArray(l.bring) ? l.bring.filter((b: unknown) => typeof b === "string") : undefined,
+        src: l.src === "space" ? "space" : undefined,
+        status: l.status === "cancelled" || l.status === "substitution" ? l.status : undefined,
+        substituteTeacher: typeof l.substituteTeacher === "string" ? l.substituteTeacher : undefined,
+        substituteRoom: typeof l.substituteRoom === "string" ? l.substituteRoom : undefined,
+        statusNote: typeof l.statusNote === "string" ? l.statusNote : undefined,
         updatedAt: l.updatedAt,
         removed: l.removed === true ? true : undefined,
       });
     }
   }
   return out;
+}
+
+function sanitizeDays(raw: unknown): TimetableDay[] {
+  if (!Array.isArray(raw)) return [];
+  const out: TimetableDay[] = [];
+  for (const d of raw) {
+    if (
+      d && Number.isInteger(d.weekday) && d.weekday >= 0 && d.weekday <= 4 &&
+      typeof d.updatedAt === "string" && !out.some((x) => x.weekday === d.weekday)
+    ) {
+      out.push({
+        weekday: d.weekday,
+        endTime: typeof d.endTime === "string" ? d.endTime : undefined,
+        bring: Array.isArray(d.bring) ? d.bring.filter((b: unknown) => typeof b === "string") : undefined,
+        updatedAt: d.updatedAt,
+      });
+    }
+  }
+  return out;
+}
+
+function sanitizeImage(raw: unknown): TimetableImage | undefined {
+  const i = raw as TimetableImage | undefined;
+  if (!i || typeof i.attachmentId !== "string" || !i.attachmentId) return undefined;
+  return {
+    attachmentId: i.attachmentId,
+    mime: typeof i.mime === "string" ? i.mime : "image/jpeg",
+    name: typeof i.name === "string" && i.name.trim() ? i.name : "—",
+  };
+}
+
+function sanitizeSpaceLink(raw: unknown): TimetableSpaceLink | undefined {
+  const l = raw as TimetableSpaceLink | undefined;
+  if (!l || typeof l.spaceId !== "string" || !l.spaceId || typeof l.updatedAt !== "string") return undefined;
+  return {
+    spaceId: l.spaceId,
+    spaceName: typeof l.spaceName === "string" && l.spaceName.trim() ? l.spaceName : "—",
+    withDetails: l.withDetails === true,
+    updatedAt: l.updatedAt,
+  };
 }
 
 /**
@@ -482,6 +894,10 @@ export function applyReceivedTimetablePlan(incoming: TimetablePlan): boolean {
     settingsUpdatedAt: typeof incoming.settingsUpdatedAt === "string" ? incoming.settingsUpdatedAt : "",
     slots: sanitizeSlots(incoming.slots),
     lessons: sanitizeLessons(incoming.lessons),
+    image: sanitizeImage(incoming.image),
+    imageUpdatedAt: typeof incoming.imageUpdatedAt === "string" ? incoming.imageUpdatedAt : undefined,
+    days: sanitizeDays(incoming.days),
+    spaceLink: sanitizeSpaceLink(incoming.spaceLink),
     createdBy: typeof incoming.createdBy === "string" ? incoming.createdBy : "",
     createdAt: typeof incoming.createdAt === "string" ? incoming.createdAt : now(),
     deleted: incoming.deleted === true ? true : undefined,
@@ -500,6 +916,10 @@ export function applyReceivedTimetablePlan(incoming: TimetablePlan): boolean {
   const nameNeuer = clean.nameUpdatedAt > (local.nameUpdatedAt ?? "");
   const settingsNeuer = clean.settingsUpdatedAt > (local.settingsUpdatedAt ?? "");
   const delNeuer = (clean.deletedAt ?? "") > (local.deletedAt ?? "");
+  // Das Bild hängt am eigenen Stempel: ein WEGGENOMMENES Bild ist `undefined`
+  // und hätte sonst nichts, womit es sich gegen das alte durchsetzen könnte.
+  const bildNeuer = (clean.imageUpdatedAt ?? "") > (local.imageUpdatedAt ?? "");
+  const hausNeuer = (clean.spaceLink?.updatedAt ?? "") > (local.spaceLink?.updatedAt ?? "");
 
   // Raster-Zeilen und Einträge: Union nach Id, je Stück LWW über updatedAt.
   const slots = new Map<string, TimetableSlot>();
@@ -514,6 +934,14 @@ export function applyReceivedTimetablePlan(incoming: TimetablePlan): boolean {
     const cur = lessons.get(l.id);
     if (!cur || (l.updatedAt ?? "") > (cur.updatedAt ?? "")) lessons.set(l.id, l);
   }
+  // Die Wochentage des Bild-Plans: je Tag ein eigener Stempel, damit zwei
+  // Menschen an verschiedenen Tagen gleichzeitig eintragen können.
+  const days = new Map<number, TimetableDay>();
+  for (const d of local.days ?? []) days.set(d.weekday, d);
+  for (const d of clean.days ?? []) {
+    const cur = days.get(d.weekday);
+    if (!cur || (d.updatedAt ?? "") > (cur.updatedAt ?? "")) days.set(d.weekday, d);
+  }
 
   all[idx] = {
     ...local,
@@ -524,8 +952,12 @@ export function applyReceivedTimetablePlan(incoming: TimetablePlan): boolean {
     settingsUpdatedAt: settingsNeuer ? clean.settingsUpdatedAt : local.settingsUpdatedAt,
     deleted: delNeuer ? clean.deleted : local.deleted,
     deletedAt: delNeuer ? clean.deletedAt : local.deletedAt,
+    image: bildNeuer ? clean.image : local.image,
+    imageUpdatedAt: bildNeuer ? clean.imageUpdatedAt : local.imageUpdatedAt,
+    spaceLink: hausNeuer ? clean.spaceLink : local.spaceLink,
     slots: Array.from(slots.values()),
     lessons: Array.from(lessons.values()),
+    days: Array.from(days.values()),
   };
   writeAll(all);
   notify();

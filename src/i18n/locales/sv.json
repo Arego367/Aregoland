@@ -144,9 +144,7 @@
       "namePlaceholder": "t.ex. familj, lag, projekt…",
       "membersLabel": "Lägg till medlemmar ({{n}})",
       "noContacts": "Du har inga kontakter än. Lägg till kontakter först, sedan kan du skapa grupper.",
-      "create": "Skapa grupp",
-      "areasLabel": "Områden",
-      "areasHint": "Avstängt som standard. Slå på det ni behöver — går att ändra när som helst senare."
+      "create": "Skapa grupp"
     },
     "areaEvents": "Möten",
     "areaTasks": "Uppgifter",

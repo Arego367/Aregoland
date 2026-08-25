@@ -144,9 +144,7 @@
       "namePlaceholder": "piem., Ģimene, Komanda, Projekts…",
       "membersLabel": "Pievienot dalībniekus ({{n}})",
       "noContacts": "Tev vēl nav kontaktu. Vispirms pievieno kontaktus, tad varēsi izveidot grupas.",
-      "create": "Izveidot grupu",
-      "areasLabel": "Sadaļas",
-      "areasHint": "Pēc noklusējuma izslēgts. Ieslēdz to, kas tev vajadzīgs — vēlāk vienmēr maināms."
+      "create": "Izveidot grupu"
     },
     "areaEvents": "Tikšanās",
     "areaTasks": "Uzdevumi",

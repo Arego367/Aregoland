@@ -10,23 +10,22 @@ import { loadContacts } from "@/app/auth/contacts";
 import { resolveSenderDisplayName, resolveShareableSenderName, resolvePeerName, ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { createGroup, type GroupMember } from "@/app/lib/menschen-group-members";
 import { savePersistedChat } from "@/app/lib/chats";
-import SettingRow from "./SettingRow";
-import { setGroupAreasEnabled, announceGroupAreaConfig, type GroupAreaKey } from "@/app/lib/group-areas";
-import { buildPersonIndex } from "@/app/lib/person-identity";
-
-/** Die schon gebauten Bereiche, die man bei der Erstellung einschalten kann. */
-const CREATE_AREA_OPTIONS: { key: GroupAreaKey; label: string }[] = [
-  { key: "events", label: "kreis.areaEvents" },
-  { key: "tasks", label: "kreis.areaTasks" },
-  { key: "lists", label: "kreis.areaLists" },
-  { key: "moments", label: "kreis.areaMoments" },
-];
 
 /**
  * Gruppen-Anlege-Sheet (app-weit) — aus dem MenschenScreen extrahiert, damit
  * auch der Kreis Gruppen anlegen kann. Name + Mitglieder-Multi-Select; bei
  * „Erstellen" wird die Gruppe lokal angelegt (`createGroup`) + als Chat
  * persistiert, der Aufrufer übernimmt announce + Chat-Öffnen (`onCreated`).
+ *
+ * **Hier stehen keine Bereichs-Schalter** (11.17). Der Moment, in dem jemand
+ * eine Gruppe anlegt, ist der schlechteste für diese Wahl: er hat die Gruppe
+ * noch nie gesehen und weiss nicht, was „Momente", „Pinnwand" oder „Wer bringt
+ * was" für ihn bedeuten — zehn Schalter vor der ersten Nutzung sind zehn Fragen
+ * ohne Grundlage (**P13**). Geschaltet wird ausschliesslich in „Gruppe
+ * verwalten", dort, wo auch das Ausblenden und das Entfernen sitzen; der
+ * Standard ist aus, und ein Bereich mit Inhalt taucht ohnehin von selbst auf
+ * (Auto-Aktivität, 11.17). Es geht nichts verloren — es rückt einen Fingertipp
+ * dorthin, wo die Gruppe schon vor einem steht.
  */
 
 /**
@@ -69,7 +68,6 @@ export default function NewGroupModal({
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [contacts, setContacts] = useState(() => loadGroupCandidates());
   // Bereiche stehen standardmäßig AUS (Aras) — der Ersteller schaltet ein, was gebraucht wird.
-  const [areas, setAreas] = useState<Set<GroupAreaKey>>(() => new Set());
 
   useEffect(() => {
     if (open) {
@@ -79,7 +77,6 @@ export default function NewGroupModal({
       // Vorbelegung nur mit tatsächlich wählbaren Kontakten.
       const candidateIds = new Set(candidates.map((c) => c.deviceId));
       setPicked(new Set((initialMemberIds ?? []).filter((id) => candidateIds.has(id))));
-      setAreas(new Set());
     }
     // initialMemberIds bewusst nur beim Öffnen ausgewertet (Schnappschuss).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -124,15 +121,7 @@ export default function NewGroupModal({
       sortKey: Date.now(),
       unreadCount: 0,
     });
-    // Bereiche der neuen Gruppe einschalten (geteilt) + an die Mitglieder fächern (kein Server).
-    const areaConfig = setGroupAreasEnabled(meta.id, Array.from(areas), identity.deviceId);
-    const idx = buildPersonIndex();
-    const recipients = new Set<string>();
-    for (const m of members) {
-      recipients.add(m.deviceId);
-      for (const d of idx.devicesOf(m.deviceId)) recipients.add(d.deviceId);
-    }
-    announceGroupAreaConfig(areaConfig, Array.from(recipients));
+    // Hier werden KEINE Bereiche eingeschaltet — siehe Kopf-Kommentar.
     onCreated(meta.id);
   };
 
@@ -197,27 +186,6 @@ export default function NewGroupModal({
           );
         })}
       </ul>
-      <div className="px-4 py-3 border-t border-line">
-        <p className="text-xs font-semibold text-fg-muted uppercase tracking-wider">{t("kreis.newGroup.areasLabel")}</p>
-        <p className="mt-1 text-xs text-fg-muted">{t("kreis.newGroup.areasHint")}</p>
-        <div className="mt-2 space-y-1">
-          {CREATE_AREA_OPTIONS.map((a) => (
-            <SettingRow
-              key={a.key}
-              title={t(a.label)}
-              checked={areas.has(a.key)}
-              onChange={(on) =>
-                setAreas((prev) => {
-                  const next = new Set(prev);
-                  if (on) next.add(a.key);
-                  else next.delete(a.key);
-                  return next;
-                })
-              }
-            />
-          ))}
-        </div>
-      </div>
       <footer className="px-4 py-3 border-t border-line flex gap-2">
         <Button variant="secondary" onClick={onClose} className="flex-1">
           {t("common.cancel")}

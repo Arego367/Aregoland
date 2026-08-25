@@ -144,9 +144,7 @@
       "namePlaceholder": "bijv. familie, team, project…",
       "membersLabel": "Leden toevoegen ({{n}})",
       "noContacts": "Je hebt nog geen contacten. Voeg eerst contacten toe, dan kun je groepen aanmaken.",
-      "create": "Groep aanmaken",
-      "areasLabel": "Onderdelen",
-      "areasHint": "Standaard uit. Zet aan wat jullie nodig hebben — je kunt dit later altijd aanpassen."
+      "create": "Groep aanmaken"
     },
     "areaEvents": "Afspraken",
     "areaTasks": "Taken",

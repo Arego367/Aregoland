@@ -202,9 +202,7 @@
       "namePlaceholder": "de ex. Familie, Echipă, Proiect…",
       "membersLabel": "Adaugă membri ({{n}})",
       "noContacts": "Încă nu ai niciun contact. Adaugă mai întâi contacte, apoi poți crea grupuri.",
-      "create": "Creează grupul",
-      "areasLabel": "Secțiuni",
-      "areasHint": "Implicit dezactivate. Activează ce ai nevoie — poți schimba oricând mai târziu."
+      "create": "Creează grupul"
     },
     "areaEvents": "Evenimente",
     "areaTasks": "Sarcini",

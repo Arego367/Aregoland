@@ -144,9 +144,7 @@
       "namePlaceholder": "npr. obitelj, momčad, projekt…",
       "membersLabel": "Dodaj članove ({{n}})",
       "noContacts": "Još nemaš kontakata. Prvo dodaj kontakte, a zatim možeš stvarati grupe.",
-      "create": "Stvori grupu",
-      "areasLabel": "Područja",
-      "areasHint": "Prema zadanim postavkama isključeno. Uključi ono što vam treba — kasnije se uvijek može promijeniti."
+      "create": "Stvori grupu"
     },
     "areaEvents": "Termini",
     "areaTasks": "Zadaci",

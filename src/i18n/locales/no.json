@@ -144,9 +144,7 @@
       "namePlaceholder": "f.eks. Familie, Lag, Prosjekt…",
       "membersLabel": "Legg til medlemmer ({{n}})",
       "noContacts": "Du har ingen kontakter ennå. Legg til kontakter først, så kan du opprette grupper.",
-      "create": "Opprett gruppe",
-      "areasLabel": "Områder",
-      "areasHint": "Av som standard. Slå på det dere trenger — kan endres når som helst senere."
+      "create": "Opprett gruppe"
     },
     "areaEvents": "Avtaler",
     "areaTasks": "Oppgaver",

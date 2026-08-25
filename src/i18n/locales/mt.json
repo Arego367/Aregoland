@@ -145,9 +145,7 @@
       "namePlaceholder": "eż. Familja, Tim, Proġett…",
       "membersLabel": "Żid membri ({{n}})",
       "noContacts": "Għad m’għandek l-ebda kuntatt. L-ewwel żid xi kuntatti, imbagħad tista’ toħloq gruppi.",
-      "create": "Oħloq grupp",
-      "areasLabel": "Taqsimiet",
-      "areasHint": "Awtomatikament mitfija. Ixgħel dak li teħtieġu — tista’ tibdilhom meta trid aktar tard."
+      "create": "Oħloq grupp"
     },
     "areaEvents": "Appuntamenti",
     "areaTasks": "Kompiti",

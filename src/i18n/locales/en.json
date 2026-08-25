@@ -169,9 +169,7 @@
       "namePlaceholder": "e.g. family, team, project…",
       "membersLabel": "Add members ({{n}})",
       "noContacts": "You don't have any contacts yet. Add some contacts first, then you can create groups.",
-      "create": "Create group",
-      "areasLabel": "Sections",
-      "areasHint": "Off by default. Turn on what you need — you can change this anytime later."
+      "create": "Create group"
     },
     "areaEvents": "Events",
     "areaTasks": "Tasks",

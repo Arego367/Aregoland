@@ -145,9 +145,7 @@
       "namePlaceholder": "esim. Perhe, Joukkue, Projekti…",
       "membersLabel": "Lisää jäseniä ({{n}})",
       "noContacts": "Sinulla ei ole vielä yhteystietoja. Lisää ensin yhteystietoja, jotta voit luoda ryhmiä.",
-      "create": "Luo ryhmä",
-      "areasLabel": "Osa-alueet",
-      "areasHint": "Oletuksena pois päältä. Kytke päälle se, mitä tarvitsette — muutettavissa myöhemmin milloin tahansa."
+      "create": "Luo ryhmä"
     },
     "areaEvents": "Tapaamiset",
     "areaTasks": "Tehtävät",

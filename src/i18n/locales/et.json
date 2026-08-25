@@ -145,9 +145,7 @@
       "namePlaceholder": "nt pere, meeskond, projekt…",
       "membersLabel": "Lisa liikmeid ({{n}})",
       "noContacts": "Sul ei ole veel kontakte. Lisa kõigepealt kontakte, siis saad luua rühmi.",
-      "create": "Loo rühm",
-      "areasLabel": "Valdkonnad",
-      "areasHint": "Vaikimisi väljas. Lülita sisse, mida vajate — hiljem alati muudetav."
+      "create": "Loo rühm"
     },
     "areaEvents": "Sündmused",
     "areaTasks": "Ülesanded",

@@ -144,9 +144,7 @@
       "namePlaceholder": "napr. Rodina, Tím, Projekt…",
       "membersLabel": "Pridať členov ({{n}})",
       "noContacts": "Zatiaľ nemáš žiadne kontakty. Najprv pridaj kontakty, potom môžeš vytvárať skupiny.",
-      "create": "Vytvoriť skupinu",
-      "areasLabel": "Oblasti",
-      "areasHint": "Predvolene vypnuté. Zapni, čo potrebujete — neskôr kedykoľvek zmeniteľné."
+      "create": "Vytvoriť skupinu"
     },
     "areaEvents": "Termíny",
     "areaTasks": "Úlohy",

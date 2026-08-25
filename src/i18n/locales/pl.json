@@ -144,9 +144,7 @@
       "namePlaceholder": "np. Rodzina, Drużyna, Projekt…",
       "membersLabel": "Dodaj członków ({{n}})",
       "noContacts": "Nie masz jeszcze żadnych kontaktów. Najpierw dodaj kontakty, żeby móc zakładać grupy.",
-      "create": "Utwórz grupę",
-      "areasLabel": "Obszary",
-      "areasHint": "Domyślnie wyłączone. Włącz to, czego potrzebujecie — później zawsze można to zmienić."
+      "create": "Utwórz grupę"
     },
     "areaEvents": "Terminy",
     "areaTasks": "Zadania",

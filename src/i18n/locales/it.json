@@ -145,9 +145,7 @@
       "namePlaceholder": "ad es. famiglia, squadra, progetto…",
       "membersLabel": "Aggiungi membri ({{n}})",
       "noContacts": "Non hai ancora contatti. Aggiungi prima dei contatti, poi potrai creare gruppi.",
-      "create": "Crea il gruppo",
-      "areasLabel": "Aree",
-      "areasHint": "Disattivate per impostazione predefinita. Attiva ciò che vi serve — modificabile in qualsiasi momento."
+      "create": "Crea il gruppo"
     },
     "areaEvents": "Appuntamenti",
     "areaTasks": "Attività",

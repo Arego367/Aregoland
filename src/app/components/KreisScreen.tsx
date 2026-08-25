@@ -1095,7 +1095,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   } else if (area === "timetable") {
                     sections.push(
                       <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
-                        myDeviceId={identity?.deviceId ?? ""} plans={loadTimetablePlans(chat.id)}
+                        myDeviceId={identity?.deviceId ?? ""} memberDeviceIds={memberDevicesWithMe}
+                        plans={loadTimetablePlans(chat.id)}
                         canEdit={canCreateGroup} onAnnounce={announceTimetableTo}
                         onHide={() => hideArea("timetable")} />,
                     );

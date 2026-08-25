@@ -1,5 +1,5 @@
 /**
- * Der Stundenplan-Bereich einer Gruppe (11.28) — an der echten Komponente.
+ * Der Stundenplan-Bereich einer Gruppe (11.31) — an der echten Komponente.
  *
  * Was hier festgenagelt wird, ist genau das, wofür Aras den Bereich wollte:
  * der heutige Tag steht gross da, und darunter steht, WAS MIT MUSS. Diese
@@ -35,7 +35,12 @@ function morgenIndex(heute: number): number {
   return heute >= 4 ? 0 : heute + 1;
 }
 
-async function mount(page: Page, fn: 'mountMitPlan' | 'mountOhnePlan' | 'mountNurLesend'): Promise<void> {
+type Aufbau =
+  | 'mountMitPlan' | 'mountOhnePlan' | 'mountNurLesend'
+  | 'mountMitBild' | 'mountAusHaus' | 'mountLeereQuelle'
+  | 'mountHausWaehlbar' | 'mountBildWaehlbar';
+
+async function mount(page: Page, fn: Aufbau): Promise<void> {
   const heute = heuteIndex();
   await page.goto('/');
   await page.evaluate(async ([name, h, m]) => {
@@ -233,4 +238,212 @@ test('das Raster steht ganz im Bild — auch auf dem schmalsten Schirm', async (
   }));
   expect(mass.quer, 'das Raster rollt quer').toBeLessThanOrEqual(1);
   expect(mass.zelle, `Zelle nur ${mass.zelle} px breit`).toBeGreaterThanOrEqual(44);
+});
+
+// ── Schritt I: die beiden anderen Quellen ───────────────────────────────────
+
+test('Bild-Quelle: das Foto IST der Plan, und es hat einen Namen', async ({ page }) => {
+  await mount(page, 'mountMitBild');
+  const wirt = page.locator(HOST);
+  // Der Name ist nicht Beiwerk: für die Sprachausgabe IST er das Bild (R5).
+  // Ein `alt`-loses Foto wäre hier eine stumme Fläche, und der ganze Bereich
+  // hätte für ein blindes Elternteil keinen Inhalt.
+  const bild = wirt.getByRole('img', { name: 'Stundenplan 3a' });
+  await expect(bild).toHaveCount(1);
+  // Kein Raster: aus einem Foto liest die App nichts heraus, also tut sie auch
+  // nicht so. Eine leere Tabelle daneben wäre eine Lüge über den Inhalt.
+  await expect(wirt.locator('table')).toHaveCount(0);
+  await expect(wirt.getByRole('button', { name: /Ganze Woche/ })).toHaveCount(0);
+});
+
+test('Bild-Quelle: Schluss-Zeit und was mitmuss hängen am Wochentag', async ({ page }) => {
+  await mount(page, 'mountMitBild');
+  const wirt = page.locator(HOST);
+  const heute = heuteIndex();
+  const anderer = heute === 2 ? 3 : 2;
+
+  await wirt.getByRole('button', { name: `${TAGE[anderer]} eintragen` }).click();
+  const blatt = page.getByRole('dialog');
+  await expect(blatt).toBeVisible();
+  await blatt.getByLabel('Schluss').fill('13:15');
+  await blatt.getByRole('textbox', { name: 'Was muss mit' }).fill('Schwimmzeug, Handtuch');
+  await blatt.getByRole('button', { name: 'Speichern' }).click();
+  await page.waitForTimeout(300);
+
+  // Am eingetragenen Tag steht beides — und NUR dort. Hinge es am Plan statt am
+  // Tag, stünde das Schwimmzeug plötzlich an jedem Wochentag.
+  const zeile = wirt.getByRole('button', { name: `${TAGE[anderer]} eintragen` });
+  await expect(zeile).toContainText('bis 13:15');
+  await expect(zeile).toContainText('Schwimmzeug');
+  const nachbar = wirt.getByRole('button', { name: `${TAGE[anderer === 4 ? 0 : anderer + 1]} eintragen` });
+  await expect(nachbar).not.toContainText('Schwimmzeug');
+
+  // Und der Kasten „Was muss mit" zeigt HEUTE — nicht irgendeinen Tag. Ohne
+  // diese Prüfung wäre „nimm den Tag“ von „nimm den ersten, den du findest“
+  // nicht zu unterscheiden, und der Kasten sagte an jedem Wochentag dasselbe.
+  // Genau das ist Aras' Punkt: „morgen ist was anders drin".
+  await expect(wirt.getByText('Heute nichts Besonderes.')).toBeVisible();
+  await wirt.getByRole('button', { name: `${TAGE[heute]} eintragen` }).click();
+  const heuteBlatt = page.getByRole('dialog');
+  await heuteBlatt.getByRole('textbox', { name: 'Was muss mit' }).fill('Turnbeutel');
+  await heuteBlatt.getByRole('button', { name: 'Speichern' }).click();
+  await page.waitForTimeout(300);
+  await expect(wirt.getByText('Heute nichts Besonderes.')).toHaveCount(0);
+  await expect(wirt.getByText('Turnbeutel', { exact: true })).toBeVisible();
+
+  // Und der Bereich hat den Plan zum Verteilen gemeldet — er reist P2P.
+  expect(await page.evaluate(() => window.__ttAnnounced)).toBeGreaterThan(0);
+});
+
+test('Haus-Quelle: der Plan kommt aus dem Haus, samt Ausfall', async ({ page }) => {
+  await mount(page, 'mountAusHaus');
+  const wirt = page.locator(HOST);
+  await expect(wirt.getByText('Mathe', { exact: true })).toBeVisible();
+  await expect(wirt.getByText('Grundschule Nord', { exact: false })).toBeVisible();
+  // Ausfall steht in WORTEN da, nicht nur als Durchstreichung: wer die Linie
+  // nicht sieht, muss es trotzdem lesen können (R5).
+  await expect(wirt.getByText('fällt aus', { exact: true })).toBeVisible();
+  await expect(wirt.getByText('Frau krank', { exact: true })).toBeVisible();
+  // Standard ist wenig (R6): ohne Schalter reisen Lehrkraft und Raum NICHT mit.
+  await expect(wirt.getByText('Frau Adam', { exact: false })).toHaveCount(0);
+  await expect(wirt.getByText('R 3', { exact: false })).toHaveCount(0);
+});
+
+test('Haus-Quelle: das Raster ist reine Anzeige, kein Knopf der nichts tut', async ({ page }) => {
+  await mount(page, 'mountAusHaus');
+  const wirt = page.locator(HOST);
+  await wirt.getByRole('button', { name: /Ganze Woche/ }).click();
+  await page.waitForTimeout(400);
+  const heute = heuteIndex();
+  // Die Zelle trägt ihren Namen (sie sagt, WO sie steht) — aber sie ist kein
+  // Knopf: der Plan gehört den Lehrkräften, hier wird er gelesen. Ein Knopf,
+  // der nichts tut, wird von der Sprachausgabe angekündigt und fängt die
+  // Tastatur ein.
+  const zellenKnoepfe = await wirt.locator('td button').count();
+  expect(zellenKnoepfe, 'Haus-Raster hat antippbare Zellen').toBe(0);
+  await expect(wirt.locator('table')).toContainText('Mathe');
+  // Gegenprobe: beim eigenen Plan SIND es Knöpfe — sonst würde diese Prüfung
+  // auch dann grün, wenn das Raster gar keine Zellen mehr zeichnet.
+  await mount(page, 'mountMitPlan');
+  await page.locator(HOST).getByRole('button', { name: /Ganze Woche/ }).click();
+  await page.waitForTimeout(400);
+  expect(
+    await page.locator(HOST).locator('td button').count(),
+    'eigenes Raster hat keine antippbaren Zellen',
+  ).toBeGreaterThan(0);
+  expect(heute).toBeGreaterThanOrEqual(0);
+});
+
+test('leere Quelle nimmt dem Plan nicht die Sicht — Aras’ „ersetzbar“', async ({ page }) => {
+  await mount(page, 'mountLeereQuelle');
+  const wirt = page.locator(HOST);
+  // Gewählt ist „Aus Haus", von dort kam nichts — trotzdem steht sein Bild da,
+  // und der Bereich sagt, warum. Eine leere Seite wäre die falsche Antwort:
+  // das Umschalten darf nichts wegnehmen, auch nicht die Sicht darauf.
+  await expect(wirt.getByRole('img', { name: 'Stundenplan 3a' })).toHaveCount(1);
+  await expect(wirt.getByText(/liegt noch nichts/)).toBeVisible();
+  await expect(wirt.getByText(/Gezeigt wird: Bild/)).toBeVisible();
+});
+
+test('die drei Quellen sind ein Schalter am selben Plan', async ({ page }) => {
+  await mount(page, 'mountMitPlan');
+  const wirt = page.locator(HOST);
+  await expect(wirt.getByText('Deutsch', { exact: true })).toBeVisible();
+
+  await wirt.getByRole('radio', { name: 'Bild', exact: true }).click();
+  await page.waitForTimeout(300);
+  // Umgeschaltet auf eine leere Quelle — die eigenen Stunden stehen weiter da
+  // (nichts geht weg), und der Weg zum Bild ist sichtbar.
+  await expect(wirt.getByText('Deutsch', { exact: true })).toBeVisible();
+  await expect(wirt.getByRole('button', { name: /Bild hinzufügen/ })).toBeVisible();
+
+  await wirt.getByRole('radio', { name: 'Selbst', exact: true }).click();
+  await page.waitForTimeout(300);
+  await expect(wirt.getByText('Deutsch', { exact: true })).toBeVisible();
+  await expect(wirt.getByRole('button', { name: /Ganze Woche/ })).toBeVisible();
+});
+
+// ── Die Wege, die ein Mensch wirklich klickt ────────────────────────────────
+// Die Fälle oben setzen den Zustand im Prüfstand. Diese beiden stellen ihn über
+// die OBERFLÄCHE her — sonst bliebe genau die Hälfte des Wegs ungeprüft: die
+// Blätter „Aus einem Haus holen" und „Bild des Plans" selbst.
+
+test('aus dem Haus holen: der Schalter entscheidet, ob die Lehrkraft mitreist', async ({ page }) => {
+  await mount(page, 'mountHausWaehlbar');
+  const wirt = page.locator(HOST);
+
+  // Erster Durchgang: Schalter AUS (der Standard) — nur Fächer und Zeiten.
+  await wirt.getByRole('button', { name: /Aus einem Haus holen/ }).click();
+  const blatt = page.getByRole('dialog');
+  await expect(blatt).toBeVisible();
+  await expect(blatt.getByText(/Grundschule Nord/)).toBeVisible();
+  await blatt.getByRole('button', { name: 'Holen' }).click();
+  await page.waitForTimeout(400);
+
+  await expect(wirt.getByText('Mathe', { exact: true })).toBeVisible();
+  await expect(wirt.getByText('Frau Adam', { exact: false })).toHaveCount(0);
+  await expect(wirt.getByText('fällt aus', { exact: true })).toBeVisible();
+
+  // Zweiter Durchgang: Schalter AN — jetzt kommen Lehrkraft und Raum mit.
+  // Über den Schalter geprüft, nicht über einen vorbereiteten Zustand: sonst
+  // wäre nicht gesagt, dass die Oberfläche ihn überhaupt weiterreicht (R6).
+  await wirt.getByRole('button', { name: /Neu holen/ }).click();
+  const blatt2 = page.getByRole('dialog');
+  await blatt2.getByRole('switch', { name: /Lehrkraft und Raum mitnehmen/ }).click();
+  await blatt2.getByRole('button', { name: 'Holen' }).click();
+  await page.waitForTimeout(400);
+  await expect(wirt.getByText('Frau Adam', { exact: false })).toBeVisible();
+});
+
+test('ein Bild wählen: erst mit Namen wird gespeichert', async ({ page }) => {
+  await mount(page, 'mountBildWaehlbar');
+  const wirt = page.locator(HOST);
+
+  await wirt.getByRole('button', { name: /Bild hinzufügen/ }).click();
+  const blatt = page.getByRole('dialog');
+  await expect(blatt).toBeVisible();
+  // Der Weg zum PDF steht da — nicht eine Absage ohne Grund (P14).
+  await expect(blatt.getByText(/Bildschirmfoto/)).toBeVisible();
+
+  // Ohne Bild und ohne Namen geht nichts — und zwar sichtbar, nicht still.
+  await expect(blatt.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+
+  await blatt.locator('input[type="file"]').setInputFiles({
+    name: 'plan.png',
+    mimeType: 'image/png',
+    // 1×1-Punkt — geprüft wird der WEG, nicht wie das Bild aussieht.
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  });
+  await page.waitForTimeout(400);
+  // Bild da, Name fehlt noch: immer noch gesperrt. Ein namenloses Bild wäre
+  // für die Sprachausgabe eine stumme Fläche (R5) — darum ist der Name hier
+  // Pflichtfeld und nicht Beiwerk.
+  await expect(blatt.getByRole('button', { name: 'Speichern' })).toBeDisabled();
+
+  await blatt.getByRole('textbox', { name: 'Name des Bildes' }).fill('Stundenplan 4b');
+  await blatt.getByRole('button', { name: 'Speichern' }).click();
+  await page.waitForTimeout(500);
+
+  await expect(wirt.getByRole('img', { name: 'Stundenplan 4b' })).toHaveCount(1);
+  // Und es reist: der Plan ZUM VERTEILEN gemeldet — und der Blob eigens
+  // hinterher. Beides ist nötig; nur der Plan hiesse, beim anderen stünde
+  // dauerhaft „Das Bild ist noch unterwegs.", ohne dass hier etwas auffiele.
+  expect(await page.evaluate(() => window.__ttAnnounced)).toBeGreaterThan(0);
+  const anhaenge = await page.evaluate(() => window.__ttAttachments);
+  expect(anhaenge.length, 'das Bild selbst wurde nie gefächert').toBeGreaterThan(0);
+  expect(anhaenge[0].empfaenger, 'gefächert, aber an niemanden').toBeGreaterThan(0);
+  // Und der Blob trägt IM SPEICHER die Gruppen-Kennung: daran — und nur daran
+  // — findet ihn das Aufräumen beim Austritt wieder (`deleteAttachmentsForGroup`,
+  // R6). Gemessen am gespeicherten Blob, nicht am Fanout-Ereignis: das trägt
+  // seine Kennung getrennt und sähe auch dann richtig aus, wenn im Speicher
+  // eine Waise läge.
+  const gespeichert = await page.evaluate(async (id) => {
+    const mod = (await import('/tests/group-timetable-ui.mount.ts')) as unknown as
+      { blobGruppe: (a: string) => Promise<string | null> };
+    return mod.blobGruppe(id);
+  }, anhaenge[0].attachmentId);
+  expect(gespeichert, 'Blob ohne Gruppen-Kennung: bleibt beim Austritt liegen').toBe('g-test');
 });

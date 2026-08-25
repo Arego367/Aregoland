@@ -144,9 +144,7 @@
       "namePlaceholder": "pvz., šeima, komanda, projektas…",
       "membersLabel": "Pridėti narius ({{n}})",
       "noContacts": "Kol kas neturite jokių kontaktų. Pirmiausia pridėkite kontaktų, tada galėsite kurti grupes.",
-      "create": "Sukurti grupę",
-      "areasLabel": "Sritys",
-      "areasHint": "Pagal numatytuosius nustatymus išjungtos. Įjunkite tai, ko jums reikia — vėliau bet kada galėsite pakeisti."
+      "create": "Sukurti grupę"
     },
     "areaEvents": "Susitikimai",
     "areaTasks": "Užduotys",

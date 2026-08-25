@@ -144,9 +144,7 @@
       "namePlaceholder": "f.eks. familie, hold, projekt…",
       "membersLabel": "Tilføj medlemmer ({{n}})",
       "noContacts": "Du har endnu ingen kontakter. Tilføj først kontakter, så kan du oprette grupper.",
-      "create": "Opret gruppe",
-      "areasLabel": "Områder",
-      "areasHint": "Slået fra som standard. Slå til det, I har brug for — kan altid ændres senere."
+      "create": "Opret gruppe"
     },
     "areaEvents": "Aftaler",
     "areaTasks": "Opgaver",

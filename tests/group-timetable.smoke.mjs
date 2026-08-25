@@ -1,4 +1,4 @@
-// Smoke-Test für den Gruppen-Stundenplan (src/app/lib/group-timetable.ts, 11.28).
+// Smoke-Test für den Gruppen-Stundenplan (src/app/lib/group-timetable.ts, 11.31).
 //
 // Abgesichert (lokale Kern-Logik):
 //   • createTimetablePlan: Felder, Standard-Zeitraster, Wechselwochen aus.
@@ -17,6 +17,16 @@
 //   • removeGroupTimetableLocal: Räumung beim Gruppen-Austritt (R6) — auch aus
 //     den Outboxen.
 //   • Fanout-Event-Vertrag: announce feuert mit `recipientDeviceIds`.
+//   • Drei Quellen an EINEM Plan (Schritt I): eigene und übernommene Stücke
+//     liegen nebeneinander und überschreiben sich nie; die Maske und die
+//     Stunden-Schreiber fassen nur Eigenes an.
+//   • wirksameQuelle: eine leere Quelle nimmt dem Plan nicht die Sicht auf das,
+//     was er hat (Aras' „ersetzbar" — der Jonas-Fall aus den Entwürfen).
+//   • applyTimetableFromSpace: Wochentag 1–5 → 0–4, Raster aus den Zeiten,
+//     abgeleitete Ids (zweites Holen verdoppelt nicht), Gestrichenes wird
+//     markiert, Lehrkraft/Raum nur mit Schalter (R6), Ausfall/Vertretung immer.
+//   • Bild: LWW-Anker am Plan, damit ein WEGGENOMMENES Bild sich durchsetzt.
+//   • setTimetableDay + bringForDay am Bild-Plan (kein Raster, Tag statt Stunde).
 //
 // Läuft als:  npx tsx tests/group-timetable.smoke.mjs
 
@@ -57,6 +67,14 @@ const {
   removeTimetablePending,
   removeGroupTimetableLocal,
   announceTimetablePlan,
+  applyTimetableFromSpace,
+  dayInfo,
+  eigeneSlots,
+  quelleHatInhalt,
+  setTimetableDay,
+  setTimetableImage,
+  wirksameQuelle,
+  zeigtRaster,
 } = await import("../src/app/lib/group-timetable.ts");
 
 let pass = 0, fail = 0;
@@ -259,6 +277,202 @@ ok(fired === null, "announce: nichts zu melden → kein Event");
 const r1 = defaultTimetableSlots();
 const r2 = defaultTimetableSlots();
 ok(r1[0].id !== r2[0].id, "defaultSlots: eigene Ids je Aufruf");
+
+// ── Schritt I: die beiden anderen Quellen ───────────────────────────────────
+
+// 15. Haus-Übernahme: Wochentag-Umrechnung, Raster aus den Zeiten, R6-Sparsamkeit.
+const GI = "gi";
+const hausPlan = createTimetablePlan(GI, "Mila", { deviceId: "dev1" });
+setTimetableLesson(hausPlan.id, {
+  weekday: 1, slotId: planSlots(hausPlan)[0].id, subject: "Eigenes Fach", bring: ["Eigener Posten"],
+});
+const hausEintraege = [
+  { id: "e1", subject: "Mathe", weekday: 1, startTime: "08:10", endTime: "08:55", room: "R1", teacherName: "Frau A" },
+  { id: "e2", subject: "Sport", weekday: 3, startTime: "09:00", endTime: "09:45", room: "Halle", teacherName: "Herr B",
+    status: "cancelled", statusNote: "Halle gesperrt" },
+  { id: "e3", subject: "Deutsch", weekday: 5, startTime: "08:10", endTime: "08:55", room: "R2", teacherName: "Frau C",
+    status: "substitution", substituteTeacherName: "Herr D", substituteRoom: "R3" },
+  // Unbrauchbar: Wochenende gibt es im Stundenplan nicht.
+  { id: "e4", subject: "Nichts", weekday: 6, startTime: "10:00", endTime: "10:45" },
+];
+const nachHaus = applyTimetableFromSpace(hausPlan.id, { spaceId: "sp1", spaceName: "Grundschule", withDetails: false }, hausEintraege);
+ok(nachHaus.source === "space", "Haus: Übernehmen setzt die Quelle");
+ok(nachHaus.spaceLink && nachHaus.spaceLink.spaceId === "sp1", "Haus: die Herkunft steht am Plan");
+// Montag ist im Haus die 1 und hier die 0 — die eine Stelle, wo die Zählungen
+// aufeinandertreffen. Ohne Umrechnung stünde Mathe am Dienstag.
+const mo = lessonsForDay(nachHaus, 0, "A");
+ok(mo.length === 1 && mo[0].subject === "Mathe", "Haus: Montag (1) landet auf Index 0");
+ok(lessonsForDay(nachHaus, 4, "A").some((l) => l.subject === "Deutsch"), "Haus: Freitag (5) landet auf Index 4");
+ok(!nachHaus.lessons.some((l) => l.subject === "Nichts"), "Haus: Wochenend-Eintrag fällt raus");
+ok(planSlots(nachHaus).length === 2, "Haus: gleiche Zeitspanne = eine Raster-Zeile");
+ok(planSlots(nachHaus)[0].from === "08:10", "Haus: Raster nach Beginn sortiert");
+ok(mo[0].room === undefined && mo[0].teacher === undefined, "Haus: ohne Schalter reisen Raum/Lehrkraft NICHT mit (R6)");
+const sport = lessonsForDay(nachHaus, 2, "A")[0];
+ok(sport.status === "cancelled", "Haus: Ausfall reist immer mit");
+ok(sport.statusNote === "Halle gesperrt", "Haus: und sein Grund dazu");
+const deutsch = lessonsForDay(nachHaus, 4, "A")[0];
+ok(deutsch.status === "substitution", "Haus: Vertretung reist immer mit");
+ok(deutsch.substituteTeacher === undefined, "Haus: der Vertretungs-NAME aber nur mit Schalter (R6)");
+
+// 16. Mit Schalter kommen die Namen mit.
+const mitDetails = applyTimetableFromSpace(hausPlan.id, { spaceId: "sp1", spaceName: "Grundschule", withDetails: true }, hausEintraege);
+ok(lessonsForDay(mitDetails, 0, "A")[0].teacher === "Frau A", "Haus: mit Schalter kommt die Lehrkraft mit");
+ok(lessonsForDay(mitDetails, 4, "A")[0].substituteTeacher === "Herr D", "Haus: und die Vertretung");
+
+// 17. Zweites Holen verdoppelt nichts (abgeleitete Ids) und lässt Ruhendes ruhen.
+// Die 2 ms sind Pflicht, nicht Zierde: die Stempel kommen aus der echten Uhr,
+// und fielen Holen und Nachholen in dieselbe Millisekunde, wäre ein NEUER
+// Stempel vom alten nicht zu unterscheiden — die Prüfung ginge auch dann durch,
+// wenn jedes Stück blind neu gestempelt würde.
+await new Promise((r) => setTimeout(r, 2));
+const vorZahl = mitDetails.lessons.length;
+const stempelVorher = lessonsForDay(mitDetails, 0, "A")[0].updatedAt;
+const nochmal = applyTimetableFromSpace(hausPlan.id, { spaceId: "sp1", spaceName: "Grundschule", withDetails: true }, hausEintraege);
+ok(nochmal.lessons.length === vorZahl, "Haus: zweites Holen legt nichts doppelt an");
+ok(lessonsForDay(nochmal, 0, "A")[0].updatedAt === stempelVorher,
+   "Haus: unverändertes Stück behält seinen Stempel (sonst überschriebe ein Neu-Holen fremde Stände)");
+
+// 18. Was das Haus nicht mehr schickt, ist dort gestrichen worden.
+const wenigerEntfernt = applyTimetableFromSpace(
+  hausPlan.id, { spaceId: "sp1", spaceName: "Grundschule", withDetails: true },
+  hausEintraege.filter((e) => e.id !== "e2"),
+);
+ok(!lessonsForDay(wenigerEntfernt, 2, "A").some((l) => l.subject === "Sport"), "Haus: gestrichene Stunde verschwindet");
+ok(wenigerEntfernt.lessons.some((l) => l.subject === "Sport" && l.removed === true),
+   "Haus: und zwar als MARKE, damit ein Nachzügler sie nicht zurückholt");
+
+// 19. Der eigene Zweig hat das alles überlebt — Aras' „ersetzbar".
+ok(wenigerEntfernt.lessons.some((l) => l.subject === "Eigenes Fach" && !l.removed),
+   "ersetzbar: die eigene Stunde liegt unangetastet daneben");
+const zurueck = setTimetableSettings(hausPlan.id, { source: "own" });
+const eigenerMo = lessonsForDay(zurueck, 1, "A");
+ok(eigenerMo.length === 1 && eigenerMo[0].subject === "Eigenes Fach", "ersetzbar: Zurückschalten zeigt wieder das Eigene");
+ok(bringForDay(zurueck, 1, "A")[0] === "Eigener Posten", "ersetzbar: samt seiner Pack-Posten");
+ok(!lessonsForDay(zurueck, 0, "A").some((l) => l.subject === "Mathe"), "ersetzbar: und NICHT das Haus-Fach");
+
+// 20. Die Maske fasst nur die eigenen Raster-Zeilen an.
+ok(eigeneSlots(zurueck).length === defaultTimetableSlots().length, "eigeneSlots: nur die selbst gesetzten Zeilen");
+const nurEine = [eigeneSlots(zurueck)[0]];
+const nachMaske = setTimetableSlots(hausPlan.id, nurEine);
+ok(nachMaske.slots.some((s) => s.src === "space" && !s.removed),
+   "Maske: das Haus-Raster überlebt ein Speichern der Zeitraster-Maske");
+ok(eigeneSlots(nachMaske).length === 1, "Maske: die eigenen Zeilen folgen ihr aber");
+// Ohne diese Prüfung reicht schon, dass IRGENDWO eine unmarkierte Fassung
+// liegt — die markierte daneben fiele nicht auf, und beim nächsten Merge
+// gewönne mal die eine, mal die andere.
+ok(new Set(nachMaske.slots.map((s) => s.id)).size === nachMaske.slots.length,
+   "Maske: keine Raster-Zeile liegt doppelt im Plan");
+// Genau die Haus-Zeilen, die vorher standen, stehen danach noch. (Nicht
+// „keine ist markiert" — eine IST zu Recht markiert, das Haus hat Sport
+// gestrichen. Die Prüfung muss den Unterschied treffen, nicht den Zustand.)
+const hausVorher = zurueck.slots.filter((x) => x.src === "space" && !x.removed).map((x) => x.id).sort();
+const hausNachher = nachMaske.slots.filter((x) => x.src === "space" && !x.removed).map((x) => x.id).sort();
+ok(hausVorher.length > 0 && hausVorher.join(",") === hausNachher.join(","),
+   "Maske: dieselben Haus-Zeilen stehen davor wie danach");
+
+// 21. Eine übernommene Stunde wird von hier aus nie geändert oder gestrichen.
+const hausStunde = nachMaske.lessons.find((l) => l.src === "space" && !l.removed);
+const vorherFach = hausStunde.subject;
+const versucht = setTimetableLesson(hausPlan.id, {
+  id: hausStunde.id, weekday: 0, slotId: hausStunde.slotId, subject: "Umgeschrieben",
+});
+ok(versucht.lessons.find((l) => l.id === hausStunde.id).subject === vorherFach,
+   "Haus-Stunde: von hier aus nicht änderbar (sie gehört den Lehrkräften)");
+const versuchtWeg = removeTimetableLesson(hausPlan.id, hausStunde.id);
+ok(versuchtWeg.lessons.find((l) => l.id === hausStunde.id).removed !== true,
+   "Haus-Stunde: und auch nicht streichbar");
+
+// 22. wirksameQuelle — der Jonas-Fall: gewählte Quelle leer, Plan zeigt trotzdem.
+const jonas = createTimetablePlan(GI, "Jonas", { deviceId: "dev1" });
+setTimetableImage(jonas.id, { attachmentId: "att-1", mime: "image/jpeg", name: "Plan 3a" });
+const jonasHaus = setTimetableSettings(jonas.id, { source: "space" });
+ok(quelleHatInhalt(jonasHaus, "image"), "Jonas: sein Bild liegt da");
+ok(!quelleHatInhalt(jonasHaus, "space"), "Jonas: aus dem Haus kam nichts");
+ok(jonasHaus.source === "space", "Jonas: gewählt ist trotzdem das Haus");
+ok(wirksameQuelle(jonasHaus) === "image", "Jonas: gezeigt wird sein Bild — Umschalten nimmt nichts weg");
+ok(!zeigtRaster(jonasHaus), "Jonas: und darum eine Bild-Ansicht, keine leere Tabelle");
+
+// 23. Bild-Plan: kein Raster, „was muss mit" hängt am TAG.
+const nachTag = setTimetableDay(jonas.id, 2, { endTime: "13:15", bring: ["Schwimmzeug", "Handtuch"] });
+ok(dayInfo(nachTag, 2).endTime === "13:15", "Bild-Plan: Schluss-Zeit steht am Wochentag");
+ok(bringForDay(nachTag, 2, "A").join(",") === "Schwimmzeug,Handtuch", "Bild-Plan: die Posten kommen vom Tag");
+ok(lessonsForDay(nachTag, 2, "A").length === 0, "Bild-Plan: hat keine Stunden (aus einem Foto liest die App nichts)");
+ok(setTimetableDay(jonas.id, 7, { endTime: "13:15" }) === null, "Bild-Plan: es gibt keinen achten Wochentag");
+
+// 24. Der Bild-Stempel liegt am PLAN, sonst könnte ein weggenommenes Bild
+//     sich gegen einen Nachzügler nicht durchsetzen.
+const mitBild = loadTimetablePlans(GI).find((p) => p.id === jonas.id);
+const alterStand = JSON.parse(JSON.stringify(mitBild));
+await new Promise((r) => setTimeout(r, 2));
+const ohneBild = setTimetableImage(jonas.id, null);
+ok(ohneBild.image === undefined, "Bild: weggenommen");
+ok(typeof ohneBild.imageUpdatedAt === "string" && ohneBild.imageUpdatedAt > alterStand.imageUpdatedAt,
+   "Bild: das Wegnehmen trägt einen NEUEN Stempel am Plan");
+applyReceivedTimetablePlan(alterStand);
+ok(loadTimetablePlans(GI).find((p) => p.id === jonas.id).image === undefined,
+   "Bild: ein Nachzügler mit altem Stempel holt das Bild nicht zurück");
+
+// 25. Und andersherum setzt sich ein NEUERES Bild durch.
+const neuerAnkommend = { ...alterStand, imageUpdatedAt: new Date(Date.now() + 60_000).toISOString() };
+applyReceivedTimetablePlan(neuerAnkommend);
+ok(loadTimetablePlans(GI).find((p) => p.id === jonas.id).image?.attachmentId === "att-1",
+   "Bild: ein neuerer Stand bringt es zurück");
+
+// 26. Empfang: die Wochentage des Bild-Plans mergen je Tag (nicht als Block).
+const lokalTag = setTimetableDay(jonas.id, 0, { endTime: "12:00" });
+const fremdTag = JSON.parse(JSON.stringify(lokalTag));
+fremdTag.days = [{ weekday: 1, endTime: "11:30", updatedAt: new Date(Date.now() + 60_000).toISOString() }];
+applyReceivedTimetablePlan(fremdTag);
+const beide = loadTimetablePlans(GI).find((p) => p.id === jonas.id);
+ok(dayInfo(beide, 0)?.endTime === "12:00", "Empfang: der eigene Tag bleibt");
+ok(dayInfo(beide, 1)?.endTime === "11:30", "Empfang: der fremde Tag kommt dazu");
+// Und die Richtung: ein ÄLTERER Stand desselben Tages verliert. Ohne diese
+// Prüfung wäre „je Tag mergen" von „stumpf überschreiben" nicht zu
+// unterscheiden — beide bestünden den Test darüber.
+const alterTag = JSON.parse(JSON.stringify(beide));
+alterTag.days = [{ weekday: 0, endTime: "09:00", updatedAt: "1999-01-01T00:00:00.000Z" }];
+applyReceivedTimetablePlan(alterTag);
+ok(dayInfo(loadTimetablePlans(GI).find((p) => p.id === jonas.id), 0)?.endTime === "12:00",
+   "Empfang: ein älterer Stand desselben Tages setzt sich NICHT durch");
+
+// 27. Empfang: kaputte Zusatz-Felder fallen raus, statt durchzurutschen.
+const dreck = JSON.parse(JSON.stringify(beide));
+dreck.days = [{ weekday: 9, endTime: "13:00", updatedAt: new Date(Date.now() + 90_000).toISOString() }];
+dreck.image = { attachmentId: "", mime: 5, name: 7 };
+dreck.imageUpdatedAt = new Date(Date.now() + 90_000).toISOString();
+dreck.spaceLink = { spaceId: "", spaceName: "x", withDetails: true, updatedAt: "z" };
+applyReceivedTimetablePlan(dreck);
+const sauber = loadTimetablePlans(GI).find((p) => p.id === jonas.id);
+ok(!(sauber.days ?? []).some((d) => d.weekday === 9), "Empfang: unmöglicher Wochentag fällt raus");
+ok(sauber.image === undefined, "Empfang: Bild ohne Kennung fällt raus");
+ok(sauber.spaceLink === undefined || sauber.spaceLink.spaceId !== "", "Empfang: Haus-Verweis ohne Kennung fällt raus");
+
+// 28. Der Herkunfts-Filter im Leser trägt gegen einen EINGEHENDEN Plan.
+//     Über die eigene Oberfläche kann eine eigene Stunde nie auf einer
+//     Haus-Raster-Zeile landen — über die Leitung sehr wohl: ein fremdes Gerät
+//     schickt eine Stunde ohne Herkunfts-Marke, die auf eine Haus-Zeile zeigt.
+//     Ohne Filter stünde sie mitten im Plan, der aus der Schule zu kommen
+//     vorgibt (**S13**: Eingehendes wird geprüft, nicht geglaubt).
+const hausAktiv = applyTimetableFromSpace(
+  hausPlan.id, { spaceId: "sp1", spaceName: "Grundschule", withDetails: false }, hausEintraege,
+);
+const hausSlot = planSlots(hausAktiv)[0];
+const untergeschoben = JSON.parse(JSON.stringify(hausAktiv));
+untergeschoben.lessons.push({
+  id: "tl-fremd", weekday: 0, slotId: hausSlot.id, subject: "Untergeschoben",
+  updatedAt: new Date(Date.now() + 60_000).toISOString(),
+});
+applyReceivedTimetablePlan(untergeschoben);
+const nachEingang = loadTimetablePlans(GI).find((p) => p.id === hausPlan.id);
+ok(nachEingang.lessons.some((l) => l.id === "tl-fremd"), "Empfang: der Eintrag liegt im Plan");
+ok(!lessonsForDay(nachEingang, 0, "A").some((l) => l.subject === "Untergeschoben"),
+   "Empfang: aber die Haus-Ansicht zeigt ihn NICHT — sie zeigt nur, was aus dem Haus kam");
+ok(lessonAt(nachEingang, 0, hausSlot.id, "A")?.subject !== "Untergeschoben",
+   "Empfang: und auch die einzelne Zelle nicht");
+
+// 29. Räumen nimmt auch die neuen Töpfe mit (R6).
+removeGroupTimetableLocal(GI);
+ok(timetablePlanCount(GI) === 0, "teardown: auch die Pläne mit Bild und Haus-Quelle sind weg");
 
 console.log(`${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

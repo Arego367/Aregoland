@@ -145,9 +145,7 @@
       "namePlaceholder": "p. ex. Famille, Équipe, Projet…",
       "membersLabel": "Ajouter des membres ({{n}})",
       "noContacts": "Tu n'as encore aucun contact. Ajoute d'abord des contacts, puis tu pourras créer des groupes.",
-      "create": "Créer le groupe",
-      "areasLabel": "Domaines",
-      "areasHint": "Désactivés par défaut. Active ce dont vous avez besoin — modifiable à tout moment."
+      "create": "Créer le groupe"
     },
     "areaEvents": "Rendez-vous",
     "areaTasks": "Tâches",

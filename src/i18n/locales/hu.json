@@ -145,9 +145,7 @@
       "namePlaceholder": "pl. Család, Csapat, Projekt…",
       "membersLabel": "Tagok hozzáadása ({{n}})",
       "noContacts": "Még nincsenek névjegyeid. Előbb adj hozzá névjegyeket, utána tudsz csoportokat létrehozni.",
-      "create": "Csoport létrehozása",
-      "areasLabel": "Területek",
-      "areasHint": "Alapból ki vannak kapcsolva. Kapcsold be, amire szükségetek van — később bármikor módosítható."
+      "create": "Csoport létrehozása"
     },
     "areaEvents": "Találkozók",
     "areaTasks": "Feladatok",

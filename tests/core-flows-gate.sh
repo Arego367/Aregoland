@@ -390,6 +390,23 @@ SMOKE_TESTS=(
   #        wie das Aendern — die Pruefung „bekommt einen neuen Stempel" ginge
   #        dann auch dann durch, wenn der Code gar keinen setzte. Genau diese
   #        Mutation ist damit gefangen (ohne die Wartezeit war sie gruen).
+  #
+  #        DREI QUELLEN (Schritt I): 22 weitere Mutationen einzeln, alle 22 rot
+  #        — Wochentag-Umrechnung Haus(1=Mo) -> hier(0=Mo) weg; Lehrkraft/Raum
+  #        reisen ohne Schalter mit (R6); Ausfall nicht uebernommen; Kennungen
+  #        gewuerfelt statt aus Haus+Stunde abgeleitet (je Zeile und Stunde);
+  #        Neu-Holen stempelt alles neu; Gestrichenes hart geloescht; die
+  #        Zeitraster-Maske fasst fremde Zeilen an (2); eine Haus-Stunde ist von
+  #        hier aus aenderbar bzw. streichbar; `wirksameQuelle` ohne Rueckfall;
+  #        `bringForDay` ignoriert den Tag; Bild-Stempel am Plan fehlt;
+  #        `sanitizeDays`/`sanitizeImage` ohne Pruefung; Tage als Block statt je
+  #        Tag gemergt; Herkunfts-Filter im Leser weg; `eigeneSlots` = alle
+  #        Zeilen; `zeigtRaster` immer wahr.
+  #
+  #        Auch hier eine 2-ms-Stelle, und sie ist NICHT dieselbe: zwischen
+  #        Holen und Nachholen. Ohne sie fielen beide in dieselbe Millisekunde,
+  #        und die Mutation „stempelt beim Neu-Holen alles neu" war gruen — sie
+  #        ist es nachweislich gewesen, bevor die Wartezeit dazukam.
   tests/group-timetable.smoke.mjs
   # PC-APP IM HINTERGRUND (5.7 / 0.13): Die zwei Schalter („mit dem PC starten",
   #        „X schiebt in den Hintergrund") leben an ZWEI Stellen — Oberflaeche
@@ -3171,6 +3188,37 @@ PLAYWRIGHT_TESTS=(
   # liefert Doppelte) bleibt hier gruen — sie ist Lib-Logik und liegt beim
   # Smoke (`group-timetable.smoke.mjs`), der sie faengt. Bewusst nicht doppelt
   # geprueft.
+  #
+  # DREI QUELLEN (Schritt I): 8 weitere Faelle (19 gesamt, ~25 s), 0 von 8 rot
+  # gegen den heilen Stand. Gegenprobe 19 Mutationen einzeln, alle 19 rot —
+  # Bild ohne Namen (fuer die Sprachausgabe IST der Name das Bild, R5); Raster
+  # auch bei Bild-Quelle; Wochentage nicht antippbar; Haus-Zellen doch
+  # antippbar; Ausfall-Schildchen bzw. -Grund weg; Hinweis auf die leere
+  # Quelle weg; Herkunfts-Zeile weg; Quellen-Umschalter weg; Bild-Ansicht weg;
+  # Lehrkraft ohne Schalter mitgereist; Tages-Posten am Plan statt am Tag;
+  # der Details-Schalter wird nicht weitergereicht; Speichern nie gesperrt;
+  # `announceAttachment` weg; Blob ohne Gruppen-Kennung; Fanout an niemanden;
+  # Haus-Blatt ohne Kandidaten; PDF-Weg-Hinweis weg.
+  #
+  # Die letzten sechs treffen die ZWEI Faelle, die den Weg KLICKEN statt ihn
+  # aufzubauen (Blatt „Aus einem Haus holen", Blatt „Bild des Plans"). Ohne sie
+  # blieb die Haelfte des Wegs ungeprueft: der Zustand wurde im Pruefstand
+  # gesetzt, die Blaetter selbst nie bedient.
+  #
+  # Zwei stille Fehler haengen daran, die man am eigenen Geraet NIE saehe:
+  # ein fehlendes `announceAttachment` (der Plan kommt beim anderen an, das
+  # Bild nie — dort steht dauerhaft „Das Bild ist noch unterwegs.") und ein
+  # Blob ohne Gruppen-Kennung (der Austritt raeumt ihn nicht mit weg, R6).
+  # Die Kennung wird am GESPEICHERTEN Blob gemessen, nicht am Fanout-Ereignis:
+  # das traegt seine eigene Kopie und sah auch dann richtig aus, wenn im
+  # Speicher eine Waise lag — die Mutation war so nachweislich gruen.
+  #
+  # Zwei Prueffallen, beide erst durch die Gegenprobe sichtbar: „Was muss mit"
+  # muss am HEUTIGEN Tag gemessen werden (sonst bleibt „nimm irgendeinen Tag"
+  # gruen — und der Kasten sagte an jedem Wochentag dasselbe, das Gegenteil
+  # von Aras' „morgen ist was anders drin"); und beim Haus-Raster braucht es
+  # die Gegenprobe am eigenen Plan, sonst waere „keine antippbare Zelle" auch
+  # dann gruen, wenn das Raster gar keine Zellen mehr zeichnete.
   tests/group-timetable-ui.spec.ts
   # ZUWEISUNGS-BLATT IM KREIS: MENSCHEN, NICHT GERAETE (11.30, Aufgabe 1326b) —
   # der Befund kam mit einem Bild: neben „Ich selbst" stand nochmal der eigene

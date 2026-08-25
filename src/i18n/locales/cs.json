@@ -144,9 +144,7 @@
       "namePlaceholder": "např. rodina, tým, projekt…",
       "membersLabel": "Přidat členy ({{n}})",
       "noContacts": "Zatím nemáš žádné kontakty. Nejdřív přidej kontakty, pak budeš moct vytvářet skupiny.",
-      "create": "Vytvořit skupinu",
-      "areasLabel": "Oblasti",
-      "areasHint": "Ve výchozím nastavení vypnuto. Zapni, co potřebujete — kdykoli později lze změnit."
+      "create": "Vytvořit skupinu"
     },
     "areaEvents": "Termíny",
     "areaTasks": "Úkoly",
