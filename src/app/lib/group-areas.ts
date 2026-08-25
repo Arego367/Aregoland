@@ -33,7 +33,8 @@ export type GroupAreaKey =
   | "costs"
   | "budget"
   | "polls"
-  | "bring";
+  | "bring"
+  | "timetable";
 
 /** Alle Bereiche in der Reihenfolge, in der sie in der Karte erscheinen. */
 export const GROUP_AREA_KEYS: GroupAreaKey[] = [
@@ -46,6 +47,7 @@ export const GROUP_AREA_KEYS: GroupAreaKey[] = [
   "budget",
   "polls",
   "bring",
+  "timetable",
 ];
 
 const CONFIG_KEY = "aregoland_group_area_config"; // Record<groupId, GroupAreaConfig> (geteilt, LWW)

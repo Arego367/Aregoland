@@ -931,3 +931,126 @@ test.describe('Anlege-Knopf (0.1.49)', () => {
     }
   });
 });
+
+/**
+ * 0.1.57 Raster — Spalten mal Zeilen, Zellen antippbar.
+ *
+ * Warum diese Fälle: Der Baustein trägt seine Bedeutung fast vollständig über
+ * POSITION („welches Fach an welchem Tag") — genau das, was eine Sprachausgabe
+ * nur über echte Tabellen-Auszeichnung erfährt und was am Code niemandem
+ * auffällt. Und er hat eine Zusicherung, die man beim Bauen leicht wieder
+ * verliert: er rollt nie quer. Ein `overflow-x-auto` ist schnell dazugeschrieben
+ * und sieht am Schreibtisch sogar besser aus — auf dem Handy ist es dann keine
+ * Übersicht mehr.
+ */
+test.describe('Raster (0.1.57)', () => {
+  const RASTER = `${HOST} #raster`;
+
+  test('es ist eine echte Tabelle — mit Bezug für die Sprachausgabe', async ({ page }) => {
+    await mount(page);
+    const tabelle = page.locator(`${RASTER} table`);
+    await expect(tabelle).toHaveCount(1);
+    // Ohne caption weiss niemand, worum es überhaupt geht.
+    await expect(page.locator(`${RASTER} caption`)).toHaveText('Prüfstand-Raster');
+    // Jede Spalte und jede Zeile hat ihre Kopfzelle MIT scope — ein aus Kästen
+    // nachgebautes Raster sähe gleich aus und wäre ein Haufen loser Wörter.
+    expect(await page.locator(`${RASTER} th[scope="col"]`).count()).toBe(6); // 5 Spalten + die Ecke
+    expect(await page.locator(`${RASTER} th[scope="row"]`).count()).toBe(2);
+  });
+
+  test('es rollt nie quer — der Text wird kürzer, nicht das Raster', async ({ page }) => {
+    await mount(page);
+    for (const breite of [320, 375, 430]) {
+      await page.setViewportSize({ width: breite, height: 900 });
+      await page.waitForTimeout(120);
+      const mass = await page.locator(RASTER).evaluate((el) => {
+        const t = el.querySelector('table')!;
+        const raus: { name: string; kind: number; zelle: number }[] = [];
+        for (const td of el.querySelectorAll('td')) {
+          const tdR = td.getBoundingClientRect();
+          for (const kind of td.querySelectorAll('span')) {
+            const kR = kind.getBoundingClientRect();
+            if (kR.width > tdR.width + 1) {
+              raus.push({ name: (kind.textContent ?? '').trim(), kind: Math.round(kR.width), zelle: Math.round(tdR.width) });
+            }
+          }
+        }
+        return { quer: t.scrollWidth - t.clientWidth, ueberlauf: raus, wirtQuer: el.scrollWidth - el.clientWidth };
+      });
+      expect(mass.quer, `${breite} px: die Tabelle rollt quer`).toBeLessThanOrEqual(1);
+      expect(mass.wirtQuer, `${breite} px: der Wirt rollt quer`).toBeLessThanOrEqual(1);
+      expect(mass.ueberlauf, `${breite} px: Zell-Inhalt ragt über seine Spalte`).toEqual([]);
+    }
+    await page.setViewportSize({ width: 390, height: 900 });
+  });
+
+  test('jede Zelle hält 44 px — auch mit einbuchstabiger Beschriftung', async ({ page }) => {
+    await mount(page);
+    await page.setViewportSize({ width: 320, height: 900 });
+    await waitForAppCss(page);
+    // Gemessen wird die TREFFERFLÄCHE, nicht nur die Zelle: ein 44 px hohes
+    // Kästchen mit einem 24 px hohen Knopf darin erfüllt R5 nicht, sieht aber
+    // genauso aus. Darum beides — der Knopf zuerst.
+    const knoepfe = page.locator(`${RASTER} td button`);
+    const nb = await knoepfe.count();
+    expect(nb, 'kein antippbarer Platz im Prüfstand').toBeGreaterThan(0);
+    for (let i = 0; i < nb; i++) {
+      const box = await stableBoundingBox(knoepfe.nth(i));
+      expect(box.height, `Trefferfläche ${i} nur ${Math.round(box.height)} px hoch`).toBeGreaterThanOrEqual(44);
+      expect(box.width, `Trefferfläche ${i} nur ${Math.round(box.width)} px breit`).toBeGreaterThanOrEqual(44);
+    }
+    const zellen = page.locator(`${RASTER} td`);
+    const n = await zellen.count();
+    expect(n).toBeGreaterThan(0);
+    for (let i = 0; i < n; i++) {
+      const box = await stableBoundingBox(zellen.nth(i));
+      expect(box.height, `Zelle ${i} nur ${Math.round(box.height)} px hoch`).toBeGreaterThanOrEqual(44);
+    }
+    await page.setViewportSize({ width: 390, height: 900 });
+  });
+
+  test('antippbar ODER anzeigend — nie ein Knopf, der nichts tut', async ({ page }) => {
+    await mount(page);
+    // Zeile 1 ist antippbar: fünf Knöpfe, jeder mit einem Namen, der den ORT nennt.
+    const knoepfe = page.locator(`${RASTER} tbody tr`).first().locator('button');
+    await expect(knoepfe).toHaveCount(5);
+    await expect(knoepfe.first()).toHaveAttribute('aria-label', /Spalte A, Zeile eins/);
+    // Die leere Zelle sagt, dass sie leer ist UND was Antippen bewirkt.
+    await expect(knoepfe.nth(2)).toHaveAttribute('aria-label', /leer, antippen zum Eintragen/);
+    // Zeile 2 ist anzeigend: KEIN Knopf. Ein Knopf ohne Wirkung wird von der
+    // Sprachausgabe angekündigt und fängt die Tastatur ein.
+    await expect(page.locator(`${RASTER} tbody tr`).nth(1).locator('button')).toHaveCount(0);
+  });
+
+  test('eine Zelle löst aus, und zwar ihre eigene', async ({ page }) => {
+    await mount(page);
+    await page.locator(`${RASTER} button`).first().click();
+    await page.locator(`${RASTER} button`).nth(1).click();
+    expect(await fired(page)).toEqual(['raster:a1', 'raster:b1']);
+  });
+
+  test('die Hervorhebung trägt ein Wort, nicht nur Farbe', async ({ page }) => {
+    await mount(page);
+    const koepfe = page.locator(`${RASTER} thead th[scope="col"]`);
+    const kopfB = koepfe.nth(2);   // Spalte B ist hervorgehoben
+    const kopfC = koepfe.nth(3);   // Spalte C nicht — die Gegenprobe
+
+    // Das Wort ist DA (sonst bliebe nur Farbe) …
+    expect(await kopfB.evaluate((el) => el.textContent ?? '')).toContain('hervorgehoben');
+    // … und es ist NICHT im Bild: es steckt in einem sr-only-Träger, im
+    // sichtbaren Teil steht allein der Buchstabe.
+    await expect(kopfB.locator('.sr-only')).toHaveCount(1);
+    expect(await kopfB.locator('abbr').innerText()).toBe('B');
+    // Ohne Hervorhebung gibt es das Wort nicht — sonst hinge es überall dran
+    // und sagte nichts mehr.
+    expect(await kopfC.evaluate((el) => el.textContent ?? '')).not.toContain('hervorgehoben');
+    await expect(kopfC.locator('.sr-only')).toHaveCount(0);
+  });
+
+  test('eine leere Zelle bleibt still — kein Anlege-Knopf je Zelle', async ({ page }) => {
+    await mount(page);
+    // Der gestrichelte Anlege-Knopf (0.1.49) taucht im Raster nirgends auf:
+    // fünfundzwanzig davon nebeneinander wären eine gestrichelte Wand (P13).
+    await expect(page.locator(`${RASTER} .border-dashed`)).toHaveCount(0);
+  });
+});

@@ -73,6 +73,7 @@ import type {
   BringListMessage,
   ShoppingListMessage,
   PollMessage,
+  TimetablePlanMessage,
   CostItemMessage,
   BudgetItemMessage,
 } from "@/app/lib/p2p-manager";
@@ -82,6 +83,7 @@ import { addBringPending, type BringList } from "@/app/lib/bring-list";
 import { addShoppingPending } from "@/app/lib/shopping-list";
 import type { ShoppingListPayload } from "@/app/types";
 import { addPollPending, type Poll } from "@/app/lib/poll";
+import { addTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
 import { addCostPending, type Expense, type Settlement, type CostItemKind } from "@/app/lib/cost-split";
 import { addBudgetPending, type BudgetConfig, type BudgetEntry, type BudgetItemKind } from "@/app/lib/group-budget";
 import { addAttachmentPending } from "@/app/lib/group-attachments";
@@ -946,6 +948,23 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
+    // Stundenplan (11.28): P2P an alle Gruppen-Mitglieder-Geräte.
+    const onSendTimetable = async (e: Event) => {
+      const detail = (e as CustomEvent<{ plan: TimetablePlan; recipientDeviceIds: string[] }>).detail;
+      if (!detail?.plan || !Array.isArray(detail.recipientDeviceIds)) return;
+      const msg: TimetablePlanMessage = { _t: 'timetable_plan', senderDeviceId: myDeviceId, plan: detail.plan };
+      for (const target of detail.recipientDeviceIds) {
+        if (!target || target === myDeviceId) continue;
+        const roomId = deriveRoomId(myDeviceId, target);
+        manager.connect(roomId);
+        const sent = await manager.sendTimetablePlan(roomId, msg);
+        if (!sent) {
+          addTimetablePending(roomId, detail.plan);
+          wakePeer(target, 'family');
+        }
+      }
+    };
+
     // Kosten-Item (11.22): Ausgabe/Ausgleich P2P an alle Gruppen-Mitglieder-Geräte.
     const onSendCostItem = async (e: Event) => {
       const detail = (e as CustomEvent<{ kind: CostItemKind; item: Expense | Settlement; recipientDeviceIds: string[] }>).detail;
@@ -1014,6 +1033,7 @@ export function useCalendarSyncOutbox(opts: {
     window.addEventListener('aregoland-send-bring-list', onSendBringList);
     window.addEventListener('aregoland-send-shopping-list', onSendShoppingList);
     window.addEventListener('aregoland-send-poll', onSendPoll);
+    window.addEventListener('aregoland-send-timetable', onSendTimetable);
     window.addEventListener('aregoland-send-cost-item', onSendCostItem);
     window.addEventListener('aregoland-send-attachment', onSendAttachment);
     window.addEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
@@ -1130,6 +1150,7 @@ export function useCalendarSyncOutbox(opts: {
       window.removeEventListener('aregoland-send-bring-list', onSendBringList);
       window.removeEventListener('aregoland-send-shopping-list', onSendShoppingList);
       window.removeEventListener('aregoland-send-poll', onSendPoll);
+      window.removeEventListener('aregoland-send-timetable', onSendTimetable);
       window.removeEventListener('aregoland-send-cost-item', onSendCostItem);
       window.removeEventListener('aregoland-send-budget-item', onSendBudgetItem);
       window.removeEventListener('aregoland-send-attachment', onSendAttachment);

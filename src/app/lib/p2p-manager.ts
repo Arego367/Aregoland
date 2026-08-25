@@ -41,6 +41,7 @@ import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/mensche
 import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { loadIdentity } from '@/app/auth/identity';
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
+import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
@@ -1190,6 +1191,23 @@ export interface PollMessage {
   };
 }
 
+/**
+ * Ein Stundenplan (11.28) — EIN Paket traegt den ganzen Plan: Zeitraster und
+ * Eintraege. Der Empfaenger merged pro Feld, pro Raster-Zeile und pro Eintrag
+ * per LWW.
+ *
+ * Die Form kommt als `import type` direkt aus der Lib statt hier abgeschrieben
+ * zu werden: eine Kopie liefe beim naechsten Feld auseinander, und die Netz-
+ * Form MUSS dieselbe sein wie die gespeicherte — der Merge liest genau diese
+ * Felder. Reiner Typ-Import, zur Laufzeit bleibt nichts davon uebrig (kein
+ * Import-Ring mit `menschen-group-members`).
+ */
+export interface TimetablePlanMessage {
+  _t: 'timetable_plan';
+  senderDeviceId: string;
+  plan: TimetablePlan;
+}
+
 /** Ein Kosten-Item (11.22) — Ausgabe ODER Ausgleich; Union-nach-Id + LWW. */
 export interface CostItemMessage {
   _t: 'cost_item';
@@ -1597,6 +1615,7 @@ export class P2PManager {
   private bringListCb: ((roomId: string, msg: BringListMessage) => void) | null = null;
   private shoppingListCb: ((roomId: string, msg: ShoppingListMessage) => void) | null = null;
   private pollCb: ((roomId: string, msg: PollMessage) => void) | null = null;
+  private timetableCb: ((roomId: string, msg: TimetablePlanMessage) => void) | null = null;
   private costItemCb: ((roomId: string, msg: CostItemMessage) => void) | null = null;
   private budgetItemCb: ((roomId: string, msg: BudgetItemMessage) => void) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
@@ -1873,6 +1892,7 @@ export class P2PManager {
   onBringList(cb: (roomId: string, msg: BringListMessage) => void) { this.bringListCb = cb; }
   onShoppingList(cb: (roomId: string, msg: ShoppingListMessage) => void) { this.shoppingListCb = cb; }
   onPoll(cb: (roomId: string, msg: PollMessage) => void) { this.pollCb = cb; }
+  onTimetablePlan(cb: (roomId: string, msg: TimetablePlanMessage) => void) { this.timetableCb = cb; }
   onCostItem(cb: (roomId: string, msg: CostItemMessage) => void) { this.costItemCb = cb; }
   onBudgetItem(cb: (roomId: string, msg: BudgetItemMessage) => void) { this.budgetItemCb = cb; }
   onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) { this.attachmentCb = cb; }
@@ -2726,6 +2746,18 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'poll_post');
+      c.channel.send(encrypted);
+      return true;
+    } catch { return false; }
+  }
+
+  /** Sendet einen Stundenplan (11.28) an ein Mitglieder-Gerät. */
+  async sendTimetablePlan(roomId: string, msg: TimetablePlanMessage): Promise<boolean> {
+    const c = this.conns.get(roomId);
+    if (!this.isEncryptionReady(c)) return false;
+    if (await this.chatFailClosed(roomId)) return false;
+    try {
+      const encrypted = await this.encryptForConn(c, JSON.stringify(msg), 'timetable_plan');
       c.channel.send(encrypted);
       return true;
     } catch { return false; }
@@ -4405,6 +4437,11 @@ export class P2PManager {
           try {
             const pl = JSON.parse(text) as PollMessage;
             if (pl._t === 'poll_post') this.pollCb?.(c.roomId, pl);
+          } catch { /* ignorieren */ }
+        } else if (msg.t === 'timetable_plan') {
+          try {
+            const tp = JSON.parse(text) as TimetablePlanMessage;
+            if (tp._t === 'timetable_plan') this.timetableCb?.(c.roomId, tp);
           } catch { /* ignorieren */ }
         } else if (msg.t === 'cost_item') {
           try {

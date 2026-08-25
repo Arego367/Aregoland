@@ -95,6 +95,14 @@ import {
   isDefaultGroupAreaOrder,
   type GroupAreaKey,
 } from "@/app/lib/group-areas";
+import GroupTimetableSection from "@/app/components/GroupTimetableSection";
+import {
+  TIMETABLE_EVENT,
+  loadTimetablePlans,
+  timetablePlanCount,
+  announceTimetablePlan,
+  type TimetablePlan,
+} from "@/app/lib/group-timetable";
 import {
   PINBOARD_EVENT,
   loadPinboardEntries,
@@ -358,6 +366,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(PINBOARD_EVENT, refresh);
     window.addEventListener(BRING_EVENT, refresh);
     window.addEventListener(POLL_EVENT, refresh);
+    window.addEventListener(TIMETABLE_EVENT, refresh);
     window.addEventListener(COST_EVENT, refresh);
     window.addEventListener(BUDGET_EVENT, refresh);
     window.addEventListener(ATTACHMENT_EVENT, refresh);
@@ -378,6 +387,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(PINBOARD_EVENT, refresh);
       window.removeEventListener(BRING_EVENT, refresh);
       window.removeEventListener(POLL_EVENT, refresh);
+      window.removeEventListener(TIMETABLE_EVENT, refresh);
       window.removeEventListener(COST_EVENT, refresh);
       window.removeEventListener(BUDGET_EVENT, refresh);
       window.removeEventListener(ATTACHMENT_EVENT, refresh);
@@ -1016,6 +1026,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   pinboard: pinboardCount(chat.id) > 0,
                   bring: bringListCount(chat.id) > 0,
                   polls: pollCount(chat.id) > 0,
+                  timetable: timetablePlanCount(chat.id) > 0,
                   costs: costCount(chat.id) > 0,
                   budget: budgetCount(chat.id) > 0,
                 };
@@ -1023,6 +1034,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 const removePinboard = (id: string) => announcePinboardEntry(removeOwnPinboardEntry(id), memberDevicesWithMe);
                 const announceBring = (list: BringList | null) => announceBringList(list, memberDevicesWithMe);
                 const announcePollTo = (p: Poll | null) => announcePoll(p, memberDevicesWithMe);
+                const announceTimetableTo = (p: TimetablePlan | null) => announceTimetablePlan(p, memberDevicesWithMe);
                 const announceCostTo = (kind: "expense" | "settlement", item: Expense | import("@/app/lib/cost-split").Settlement | null) =>
                   announceCostItem(kind, item, memberDevicesWithMe);
                 const visible = visibleGroupAreas(chat.id, activity);
@@ -1079,6 +1091,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                         myDeviceId={identity?.deviceId ?? ""} myName={ownDisplayName()}
                         canAdd={canCreateGroup} onCreate={() => setComposePoll(chat)} onAnnounce={announcePollTo}
                         onHide={() => hideArea("polls")} groupName={chat.name} />,
+                    );
+                  } else if (area === "timetable") {
+                    sections.push(
+                      <GroupTimetableSection key="timetable" groupId={chat.id} groupName={chat.name}
+                        myDeviceId={identity?.deviceId ?? ""} plans={loadTimetablePlans(chat.id)}
+                        canEdit={canCreateGroup} onAnnounce={announceTimetableTo}
+                        onHide={() => hideArea("timetable")} />,
                     );
                   } else if (area === "budget") {
                     sections.push(
@@ -3343,6 +3362,7 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onRe
     budget: { label: t("kreis.areaBudget"), desc: t("kreis.areaBudgetDesc") },
     polls: { label: t("kreis.areaPolls"), desc: t("kreis.areaPollsDesc") },
     bring: { label: t("kreis.areaBring"), desc: t("kreis.areaBringDesc") },
+    timetable: { label: t("kreis.areaTimetable"), desc: t("kreis.areaTimetableDesc") },
   };
   // Gezeigt wird MEINE Reihenfolge (ohne eigenen Stand die kanonische).
   const order = groupAreaOrder(group.id);

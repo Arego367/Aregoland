@@ -27,6 +27,7 @@ import {
 import AddEntryButton from '@/app/components/AddEntryButton';
 import { applyTheme, loadTheme } from '@/app/lib/theme';
 import Badge from '@/app/components/Badge';
+import Raster from '@/app/components/Raster';
 import Breadcrumb from '@/app/components/Breadcrumb';
 import ProgressBar from '@/app/components/ProgressBar';
 import ColorPicker from '@/app/components/ColorPicker';
@@ -123,6 +124,26 @@ const RSVP_OPTIONS = [
   { value: 'maybe', label: 'Vielleicht' },
 ];
 
+/**
+ * Der Raster-Prüfstand (0.1.57) steht bewusst mit EINBUCHSTABIGEN Spalten und
+ * einem sehr langen Zellen-Wort da. Mit den echten Wörtern des Stundenplans
+ * („Mo", „Deutsch") fände kein Test je, dass die Zelle ihre Trefferfläche nur
+ * so lange hält, wie das Wort lang genug ist — dieselbe Falle wie an der
+ * Reiter-Leiste (0.3: „ein Test mit den echten Wörtern der Seite findet das
+ * nie").
+ */
+const RASTER_SPALTEN = [
+  { key: 'a', short: 'A', label: 'Spalte A' },
+  { key: 'b', short: 'B', label: 'Spalte B', highlight: true },
+  { key: 'c', short: 'C', label: 'Spalte C' },
+  { key: 'd', short: 'D', label: 'Spalte D' },
+  { key: 'e', short: 'E', label: 'Spalte E' },
+];
+const RASTER_ZEILEN = [
+  { key: '1', short: '1', label: 'Zeile eins' },
+  { key: '2', short: '2', label: 'Zeile zwei' },
+];
+
 function Harness() {
   const [tags, setTags] = useState<string[]>(['Urlaub', 'Rezept']);
   const [rsvp, setRsvp] = useState<string>('no');
@@ -135,6 +156,36 @@ function Harness() {
   return React.createElement(
     'div',
     { style: { padding: 40 } },
+
+    // ---- Raster (0.1.57) --------------------------------------------------
+    React.createElement(
+      'div',
+      // Der Prüfstand hat 40 px Rand rundum, der echte Bereich hat ihn nicht.
+      // Ohne das Herausziehen misst der Lauf 240 statt 320 px verfügbare Breite
+      // und meldet ein zu schmales Antipp-Ziel, das es in der App nie gibt.
+      { key: 'raster', id: 'raster', style: { marginBottom: 24, marginInline: -40 } },
+      React.createElement(Raster, {
+        caption: 'Prüfstand-Raster',
+        rowHeaderLabel: 'Zeilen-Kennung',
+        highlightWord: 'hervorgehoben',
+        columns: RASTER_SPALTEN,
+        rows: RASTER_ZEILEN,
+        cell: (zeile: { key: string; label?: string; short: string }, spalte: { key: string; label?: string; short: string }) => {
+          const ort = `${spalte.label}, ${zeile.label}`;
+          // Zeile 1 ist antippbar, Zeile 2 rein anzeigend — beide Sorten in
+          // EINEM Prüfstand, sonst bliebe die zweite ungemessen.
+          if (zeile.key === '1') {
+            const text = spalte.key === 'a' ? 'Aussergewoehnlichkeitswort' : spalte.key === 'b' ? 'X' : undefined;
+            return {
+              text,
+              ariaLabel: text ? `${ort}, ${text}` : `${ort}, leer, antippen zum Eintragen`,
+              onSelect: () => fired.push(`raster:${spalte.key}${zeile.key}`),
+            };
+          }
+          return { text: spalte.key === 'c' ? 'Nur Text' : undefined, ariaLabel: ort };
+        },
+      }),
+    ),
 
     // ---- Schildchen (0.1.39) ----------------------------------------------
     React.createElement(Badge, { key: 'fsk', tone: 'warning', icon: Shield }, 'FSK 12'),

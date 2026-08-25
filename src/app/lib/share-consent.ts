@@ -31,6 +31,7 @@ export type ShareKind =
   | "shopping_list"
   | "bring_list"
   | "poll"
+  | "timetable"
   | "pinboard"
   | "cost"
   | "budget"

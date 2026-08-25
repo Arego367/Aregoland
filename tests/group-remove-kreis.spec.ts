@@ -29,6 +29,21 @@
 
 import { test, expect, type Locator, type Page } from '@playwright/test';
 
+/**
+ * Wie viele Bereiche das Register kennt — GELESEN, nicht eingetragen.
+ *
+ * Hier stand zweimal eine harte `9`, und die ist beim ersten neuen Bereich
+ * hochgegangen (Stundenplan, 11.31): zwei rote Prüfungen, die mit dem
+ * Umsortieren nichts zu tun hatten. Die Zusicherung ist „JEDE Zeile hat einen
+ * Griff", nicht „es sind neun Zeilen" — also wird gegen das Register gemessen.
+ */
+async function bereichsZahl(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const { GROUP_AREA_KEYS } = await import('/src/app/lib/group-areas.ts');
+    return GROUP_AREA_KEYS.length;
+  });
+}
+
 const GROUP_ID = 'group-e2e-weg';
 const GROUP_NAME = 'Alte Wandergruppe';
 
@@ -204,7 +219,7 @@ test('Kreis: Bereiche im Verwalten-Blatt per Tastatur umsortieren', async ({ pag
   //    Bereich nicht überall hin schieben. Die Zahl wird mit einer wartenden
   //    Zusicherung genommen, nicht mit einem blanken Lesen — sonst haengt das
   //    Ergebnis daran, ob React seine Zeilen schon gestellt hat.
-  await expect(page.locator('[aria-roledescription="verschiebbar"]')).toHaveCount(9);
+  await expect(page.locator('[aria-roledescription="verschiebbar"]')).toHaveCount(await bereichsZahl(page));
   const start = await sheetOrder(page);
   expect(start.slice(0, 3)).toEqual(['Termine', 'Aufgaben', 'Listen']);
 
@@ -256,7 +271,7 @@ test('Kreis: Bereiche im Verwalten-Blatt mit der Maus umsortieren', async ({ pag
   await bootApp(page);
   await seedGroup(page, GROUP_ID, GROUP_NAME);
   await openManageSheet(page, GROUP_NAME);
-  await expect(page.locator('[aria-roledescription="verschiebbar"]')).toHaveCount(9);
+  await expect(page.locator('[aria-roledescription="verschiebbar"]')).toHaveCount(await bereichsZahl(page));
 
   // Zwei Bereiche einschalten, damit sie auf der Gruppen-Karte überhaupt
   // stehen — sonst ließe sich am Ende nicht sehen, ob der Zug dort ankommt.

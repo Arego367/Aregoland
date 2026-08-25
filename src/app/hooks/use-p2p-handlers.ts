@@ -138,6 +138,7 @@ import { applyReceivedPinboardEntry, loadPinboardEntries, loadPinboardPending, r
 import { applyReceivedBringList, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
 import { applyReceivedPoll, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
+import { applyReceivedTimetablePlan, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
 import { applyReceivedCostItem, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
 import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/app/lib/share-consent";
@@ -233,6 +234,13 @@ registerShareHandler("poll", {
     return loadPolls(poll.groupId).some((x) => x.id === poll.id);
   },
   apply: (p) => applyReceivedPoll((p as { poll: Parameters<typeof applyReceivedPoll>[0] }).poll),
+});
+registerShareHandler("timetable", {
+  isKnown: (p) => {
+    const plan = (p as { plan: { id: string; groupId: string } }).plan;
+    return loadTimetablePlans(plan.groupId).some((x) => x.id === plan.id);
+  },
+  apply: (p) => applyReceivedTimetablePlan((p as { plan: Parameters<typeof applyReceivedTimetablePlan>[0] }).plan),
 });
 registerShareHandler("pinboard", {
   isKnown: (p) => {
@@ -942,6 +950,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     }
 
+    // Stundenpläne (11.28) — pro Peer-Room nachreichen
+    async function flushPendingTimetable(roomId: string) {
+      const items = loadTimetablePending(roomId);
+      for (const plan of items) {
+        const me = loadIdentity();
+        if (!me) return;
+        const ok = await manager.sendTimetablePlan(roomId, { _t: 'timetable_plan', senderDeviceId: me.deviceId, plan });
+        if (ok) removeTimetablePending(roomId, plan.id);
+        else break;
+      }
+    }
+
     // Kosten-Items (11.22) — Ausgaben/Ausgleiche pro Peer-Room nachreichen
     async function flushPendingCost(roomId: string) {
       const items = loadCostPending(roomId);
@@ -1362,6 +1382,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         .then(() => flushPendingBring(roomId))
         .then(() => flushPendingShoppingList(roomId))
         .then(() => flushPendingPoll(roomId))
+        .then(() => flushPendingTimetable(roomId))
         .then(() => flushPendingCost(roomId))
         .then(() => flushPendingBudget(roomId))
         .then(() => flushPendingAttachments(roomId));
@@ -2062,6 +2083,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // fließen Stimmen/Änderungen zur angenommenen Umfrage (isKnown) ohne Abfrage.
       if (gateIncomingShare({ kind: 'poll', objectId: msg.poll.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.poll.question, payload: { poll: msg.poll } }) !== 'apply') return;
       applyReceivedPoll(msg.poll);
+    });
+
+    // Stundenplan (11.28): der SENDER muss ein Mitglied der Gruppe sein —
+    // konto-gebunden zum Peer + in loadGroupMembers. Merge pro Feld/Zeile/Eintrag.
+    manager.onTimetablePlan((roomId, msg) => {
+      if (!msg?.plan?.groupId) return;
+      const me = loadIdentity();
+      if (!me) return;
+      const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
+      if (!peerId || !isSenderAccountBound(msg.senderDeviceId, peerId)) return;
+      if (!isTimetableSenderMember(msg.plan.groupId, msg.senderDeviceId)) return;
+      // Zustimmung beim Teilen (864): ein neuer Plan erst nach Annehmen; danach
+      // fließen Änderungen am angenommenen Plan (isKnown) ohne Abfrage.
+      if (gateIncomingShare({ kind: 'timetable', objectId: msg.plan.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.plan.name, payload: { plan: msg.plan } }) !== 'apply') return;
+      applyReceivedTimetablePlan(msg.plan);
     });
 
     // Kosten-Item (11.22): der SENDER muss ein Mitglied der Gruppe sein —

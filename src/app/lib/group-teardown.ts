@@ -14,7 +14,7 @@
  * Was geräumt wird (R6 — Daten nur so lange wie nötig): nicht nur die
  * Stammdaten (Meta + Mitglieder), sondern JEDER Topf, der an der Gruppen-
  * Kennung hängt — Momente, Pinnwand, Abstimmungen, Kosten, Wer-bringt-was,
- * Budget, Bereichs-Schalter, Anhang-Blobs, Chat-Verlauf samt Medien, wartende
+ * Budget, Stundenpläne, Bereichs-Schalter, Anhang-Blobs, Chat-Verlauf samt Medien, wartende
  * Pakete in den Outboxen und die angefangenen Entwürfe. Sonst bliebe genau das
  * liegen, was am meisten über die Gruppe erzählt — unsichtbar, aber da.
  *
@@ -33,6 +33,7 @@ import { removeGroupMomentsLocal } from "@/app/lib/moments";
 import { removeGroupPinboardLocal } from "@/app/lib/pinboard";
 import { removeGroupPollsLocal } from "@/app/lib/poll";
 import { removeGroupBringListsLocal } from "@/app/lib/bring-list";
+import { removeGroupTimetableLocal } from "@/app/lib/group-timetable";
 import { removeGroupCostsLocal } from "@/app/lib/cost-split";
 import { removeGroupBudgetLocal } from "@/app/lib/group-budget";
 import { removeGroupAreaState } from "@/app/lib/group-areas";
@@ -60,6 +61,7 @@ export function purgeGroupContentLocal(groupId: string): void {
   removeGroupPinboardLocal(groupId);
   removeGroupPollsLocal(groupId);
   removeGroupBringListsLocal(groupId);
+  removeGroupTimetableLocal(groupId);
   removeGroupCostsLocal(groupId);
   removeGroupBudgetLocal(groupId);
 

@@ -363,6 +363,34 @@ SMOKE_TESTS=(
   #        Standard doch speichern -> 1 rot; `removeGroupAreaState` raeumt die
   #        Reihenfolge nicht mehr -> 2 rot. Im heilen Zustand 42 ok, 0 fail.
   tests/group-areas.smoke.mjs
+  # STUNDENPLAN JE GRUPPE (11.28): Ein Plan je Kind, geteilt mit der Gruppe —
+  #        Zeitraster + Eintraege in EINEM P2P-Paket, gemerged pro Feld, pro
+  #        Raster-Zeile und pro Eintrag per LWW. Warum das ins Gate gehoert:
+  #        der Merge ist die einzige Stelle, an der zwei Geraete denselben Plan
+  #        gleichzeitig aendern, und ein Fehler dort faellt beim Klicken NIE
+  #        auf — er zeigt sich erst, wenn Oma und Vater am selben Tag etwas
+  #        eintragen und einer davon still verschwindet. Dazu die Raeumung beim
+  #        Gruppen-Austritt (R6): ein liegengebliebener Stundenplan ist genau
+  #        das, was am meisten ueber ein Kind erzaehlt. Rein rechnerisch, ohne
+  #        Browser (~1 s).
+  #
+  #        Verlaesslichkeit gemessen: heiler Stand 0 von 24 Laeufen rot
+  #        (55 ok). Gegenprobe vor dem Eintragen, 20 Mutationen einzeln, Rest
+  #        heil, danach zurueckgedreht — ALLE 20 rot. Die schaerfsten:
+  #        Eintrag-LWW ausgehebelt -> 1 rot; Raster-LWW ausgehebelt -> 1 rot;
+  #        Wochentag-Pruefung im Struktur-Schutz entfernt -> 1 rot; geaenderte
+  #        Raster-Zeile ohne neuen Stempel -> 1 rot; weggenommene Raster-Zeile
+  #        hart geloescht statt markiert -> 1 rot; `applyToSubject` greift auf
+  #        FREMDE Faecher -> 1 rot; dieselbe Zelle wird nicht wiedergefunden
+  #        (Doppel-Eintrag) -> 4 rot; Teardown raeumt ALLE Gruppen weg -> 3 rot;
+  #        Teardown laesst die Outboxen stehen -> 2 rot.
+  #
+  #        Eine Stelle im Test wartet 2 ms: die Stempel kommen aus `new Date()`,
+  #        und ohne die Wartezeit laege das Anlegen in DERSELBEN Millisekunde
+  #        wie das Aendern — die Pruefung „bekommt einen neuen Stempel" ginge
+  #        dann auch dann durch, wenn der Code gar keinen setzte. Genau diese
+  #        Mutation ist damit gefangen (ohne die Wartezeit war sie gruen).
+  tests/group-timetable.smoke.mjs
   # PC-APP IM HINTERGRUND (5.7 / 0.13): Die zwei Schalter („mit dem PC starten",
   #        „X schiebt in den Hintergrund") leben an ZWEI Stellen — Oberflaeche
   #        (TypeScript) und Huelle (Rust, die sie speichert und beim
@@ -3097,6 +3125,37 @@ PLAYWRIGHT_TESTS=(
   # ganze Weg, die Einzel-Faelle blieben alle gruen. Zurueckgedreht jedes Mal
   # wieder 8 von 8 gruen.
   tests/kreis-anlegen-rueckkehr.spec.ts
+  # STUNDENPLAN-BEREICH IM KREIS (11.28): Der Bereich zeigt den heutigen Tag —
+  # und darunter, WAS MIT MUSS. Genau diese Verbindung ist die, die man
+  # verlieren kann, ohne dass irgendwo etwas rot wird: die Pack-Posten haengen
+  # an der STUNDE, nicht am Tag. Loest sich das, stehen die Faecher weiter
+  # richtig da und nur der Turnbeutel bleibt zu Hause. Das ist der Grund, aus
+  # dem Aras den Bereich ueberhaupt wollte, und der Smoke erreicht es nicht: er
+  # kennt `bringForDay`, aber nicht, ob die Oberflaeche es auch zeigt.
+  #
+  # Dazu zwei Zusicherungen, die nur an der Oberflaeche haengen: eine
+  # eingetragene Stunde erscheint SOFORT im Plan UND wird verteilt (ohne den
+  # zweiten Teil steht sie nur auf einem Geraet), und wer nichts aendern darf,
+  # sieht den Plan trotzdem — aber keine Knoepfe, die nichts tun (R5: ein
+  # Bedienelement ohne Wirkung ist fuer die Sprachausgabe eine Sackgasse).
+  #
+  # Der Wirt ist ein eigenes Scroll-Fenster (`position:fixed;inset:0`), kein
+  # angehaengtes div: die App nagelt das Dokument fest (app-lock.css, 501c),
+  # `body` scrollt nicht, und ohne das lief jeder Klick unterhalb des ersten
+  # Schirms in „element is outside of the viewport" statt in eine Aussage.
+  #
+  # Gemessen, nicht geschaetzt — 6 Faelle, ~8 s. Verlaesslichkeit: 8 Laeufe
+  # gegen den heilen Stand, 0 von 8 rot. Gegenprobe vor dem Eintragen, jede
+  # Mutation einzeln, Rest heil, danach zurueckgedreht — 9 von 10 rot:
+  # Pack-Kasten umgangen 1 rot; Morgen-Zeile ohne Posten 1 rot; Raum/Lehrkraft
+  # nicht gezeigt 1 rot; Eintrag-Knopf trotz fehlendem Recht 1 rot;
+  # Stunden-Zeile auch ohne Recht ein Knopf 1 rot; eingetragene Stunde wird
+  # nicht verteilt 1 rot; leerer Bereich sagt nichts 1 rot; Zellen-Hoehe unter
+  # 44 px 1 rot; Ausblenden-Knopf ohne Namen 1 rot. Die zehnte (`bringForDay`
+  # liefert Doppelte) bleibt hier gruen — sie ist Lib-Logik und liegt beim
+  # Smoke (`group-timetable.smoke.mjs`), der sie faengt. Bewusst nicht doppelt
+  # geprueft.
+  tests/group-timetable-ui.spec.ts
   # ZUWEISUNGS-BLATT IM KREIS: MENSCHEN, NICHT GERAETE (11.30, Aufgabe 1326b) —
   # der Befund kam mit einem Bild: neben „Ich selbst" stand nochmal der eigene
   # Klarname, ein Mensch stand zweimal da, und eine Zeile trug statt eines

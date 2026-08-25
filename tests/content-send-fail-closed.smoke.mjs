@@ -90,6 +90,9 @@ const CONTENT_SENDS = [
   'sendFamilyReward', 'sendFamilyRound', 'sendGroupAreaConfig',
   'sendPinboard', 'sendBringList', 'sendShoppingList', 'sendPoll',
   'sendCostItem', 'sendBudgetItem', 'sendAttachment',
+  // Stundenplan (11.31) — Faecher, Raeume, Lehrkraefte eines Kindes; Outbox:
+  // addTimetablePending
+  'sendTimetablePlan',
   // Profil/Geräte-Liste — Nachlieferung ist der Neu-Versand bei jedem 'connected'
   // (flushProfileShare / flushDeviceRoster)
   'sendProfileShare', 'sendAvatarChunks', 'sendDeviceRoster',
