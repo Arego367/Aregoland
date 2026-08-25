@@ -1,0 +1,135 @@
+name: SSH-Flut-Wächter — hält der Schutz noch?
+
+# Deckblatt 1359e. Aras will die Flut nicht nur unterbunden haben, sondern auch
+# mitbekommen, wenn sie zurueckkommt — aber KEINEN regelmaessigen
+# „alles ruhig"-Bericht: der wird nach drei Wochen zu Rauschen, das niemand mehr
+# liest. Dieser Waechter schweigt darum im Normalfall vollstaendig.
+#
+# Gemeldet wird nur, was wirklich weh tut (Urteil in ssh-flut-waechter.py):
+#   * unsere eigenen Verbindungen werden wieder weggeworfen,
+#   * sshd drosselt ueberhaupt,
+#   * der Schutz selbst ist weg oder falsch eingestellt,
+#   * die Stufen-Sperre hat einen neuen Bereich aufgenommen.
+# Eine sauber abgefangene Flut ist ausdruecklich KEIN Befund — Millionen
+# geworfener Pakete sind der Schutz bei der Arbeit.
+#
+# Warum hier und nicht als Cron auf den Maschinen: dieselbe Begruendung wie beim
+# Deploy-Waechter (0.38). Ein Cron dort braeuchte einen eigenen Forgejo-Schreib-
+# Token auf der Maschine — ein Geheimnis von Hand, das ein Server-Neuaufbau
+# still verliert; und ein Waechter, der still verschwindet, ist schlimmer als
+# keiner. Hier laeuft alles mit den Mitteln, die die anderen Workflows schon
+# benutzen (P2), und steht vollstaendig im Repo.
+
+on:
+  # Stuendlich. Die Flut lief tagelang, bevor sie jemandem auffiel — eine Stunde
+  # Entdeckungszeit ist dafuer reichlich. Haeufiger waere schaedlich: der Runner
+  # nimmt nur EINEN Job gleichzeitig, jeder Waechter-Lauf schiebt also einen
+  # Deploy nach hinten. Um :17, damit er nicht mit dem Deploy-Waechter
+  # (:09/:39) um denselben Platz streitet.
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ssh-flut-waechter
+  cancel-in-progress: true
+
+jobs:
+  waechter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Pflicht: die Skripte SIND der Job.
+      - name: Skripte holen
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          for host in "${{ secrets.SERVER_HOST }}" "${{ secrets.BUILD_HOST }}"; do
+            keyscan_ok=""
+            for i in 1 2 3 4 5; do
+              ssh-keyscan -p 1612 "$host" > /tmp/keyscan.out 2>/dev/null || true
+              if [ -s /tmp/keyscan.out ]; then cat /tmp/keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
+              echo "[setup-ssh] ssh-keyscan $host Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+            done
+            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key von $host nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+          done
+
+      # Nur lesen: Journal-Zaehlungen, Dienst-Zustaende, nft-Zaehler. Kein Lock,
+      # keine Aenderung. Ein zweiter Anlauf kann darum nichts doppelt tun —
+      # wiederholt wird die GANZE Messung, auch ein Abbruch mitten in der Sitzung.
+      #
+      # Wiederholt wird in einem ZEITFENSTER, nicht in einer Anzahl: eine
+      # Stoerung (Netz, Neustart, sshd-Reload, die naechste Flut vor dem
+      # Eintragen ihrer Bereiche) kommt in Episoden, und drei schnelle Versuche
+      # waeren nur drei Blicke auf denselben Augenblick. Dieselbe Lehre wie beim
+      # Deploy-Waechter (Aufgabe 1361).
+      - name: Beide Maschinen messen
+        run: |
+          set -o pipefail
+          messen() {   # $1=nutzer $2=host $3=zieldatei
+            ENDE=$(( $(date +%s) + 180 ))
+            versuch=0
+            while :; do
+              rest=$(( ENDE - $(date +%s) )); [ "$rest" -gt 0 ] || break
+              versuch=$(( versuch + 1 ))
+              grenze=60; [ "$grenze" -le "$rest" ] || grenze="$rest"
+              if timeout "$grenze" ssh -i ~/.ssh/deploy_key -p 1612 \
+                   -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o BatchMode=yes \
+                   "$1@$2" 'bash -s' < .forgejo/scripts/ssh-flut-measure.sh > "$3" \
+                 && grep -q '^host ' "$3"; then
+                echo "[waechter] $2 gemessen (Versuch $versuch)."; return 0
+              fi
+              rest=$(( ENDE - $(date +%s) )); [ "$rest" -gt 0 ] || break
+              pause=20; [ "$pause" -le "$rest" ] || pause="$rest"
+              echo "[waechter] $2 Versuch $versuch fehlgeschlagen — neuer Versuch in ${pause}s…"
+              sleep "$pause"
+            done
+            echo "[waechter] $2 in 180 s ($versuch Versuche) nicht messbar."
+            return 1
+          }
+          messen "${{ secrets.SERVER_USER }}" "${{ secrets.SERVER_HOST }}" /tmp/mess-app.txt
+          messen "${{ secrets.BUILD_USER }}"  "${{ secrets.BUILD_HOST }}"  /tmp/mess-bau.txt
+
+      - name: Urteilen und nur bei Befund melden
+        env:
+          REPO_API: ${{ secrets.REPO_API }}
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          # Der Waechter laeuft von sich aus im Takt. Ohne diesen Schalter
+          # haenge er bei einem stehenden Befund 24x am Tag einen Kommentar an —
+          # und die KZ macht aus JEDEM Kommentar einen neuen Developer-Schritt.
+          REPORT_ONLY_NEW: '1'
+        run: |
+          set +e
+          python3 .forgejo/scripts/ssh-flut-waechter.py /tmp/mess-app.txt /tmp/mess-bau.txt
+          urteil=$?
+          case "$urteil" in
+            0) echo "[waechter] Alles ruhig — keine Meldung."; exit 0 ;;
+            1) echo "[waechter] Befund — Meldung wird angelegt."
+               python3 .forgejo/scripts/report-failure.py /tmp/issue.json
+               exit 0 ;;
+            *) echo "[waechter] Messung unbrauchbar — der Fehler-Zweig meldet das."; exit 1 ;;
+          esac
+
+      # Ein blinder Waechter meldet sich selbst. Faellt der Lauf aus (Checkout,
+      # SSH, Skript-Fehler), waere er sonst still weg — und ein still
+      # verschwundener Waechter ist genauso schlimm wie der Zustand, den er
+      # finden soll.
+      - name: Wächter selbst gescheitert
+        if: failure()
+        env:
+          REPO_API: ${{ secrets.REPO_API }}
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          REPORT_ONLY_NEW: '1'
+        run: |
+          cat > /tmp/issue.json <<JSON
+          {"title": "[SSH-Schutz-Failure] Der SSH-Flut-Wächter läuft nicht",
+           "body": "Der stündliche SSH-Flut-Wächter ist selbst gescheitert — er hat also gerade **nicht** geprüft, ob der SSH-Schutz auf App- und Bau-Server noch steht.\n\nLauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWas zu prüfen ist:\n* Kamen beide Maschinen überhaupt ans Telefon? (SSH auf Port 1612)\n* Steht die Erlaubnis-Liste noch richtig — kommt der Bau-Server auf den App-Server? (Card 0.46)\n* Liegen die Skripte im Checkout? (\`.forgejo/scripts/ssh-flut-*\`)\n\nHintergrund: \`0 App Modul.md\` Cards 0.44, 0.45, 0.46."}
+          JSON
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json || true

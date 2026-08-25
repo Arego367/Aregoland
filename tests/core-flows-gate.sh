@@ -178,6 +178,32 @@ python3 -B tests/deploy-watchdog-selftest.py
 # Urteil faellt am grep darunter; Fall-Matrix ueber fuenf Faelle identisch).
 bash tests/deploy-ssh-retry-selftest.sh
 
+# Selbsttest des SSH-Flut-Waechters (Aufgabe 1359e). Dieselbe Klasse wie die
+# drei darueber: reine Rechen-Pruefung mit erfundenen Messwerten, kein Netz,
+# kein Server, kein Browser.
+#
+# Anlass: Auf Port 1612 lief tagelang ein Einbruchs-Flood, und fail2ban sperrte
+# dabei auf Port 22 statt 1612 — die Sperr-Liste sah voll aus, die Regel hat nie
+# ein Paket beruehrt. Gemerkt hat es niemand, weil JEDE Statusabfrage gesund
+# antwortete. Der Waechter meldet genau solche Zustaende (0 App Modul.md 0.44).
+#
+# Warum das ins Netz gehoert: Der Waechter tut im Normalfall NICHTS — man sieht
+# ihm nicht an, ob er noch richtig urteilt. Verrutscht eine Regel, faellt es erst
+# bei der naechsten echten Flut auf (dann schweigt er) oder er meldet Unsinn und
+# wird abgeschaltet. Besonders empfindlich ist die Gegenrichtung: eine sauber
+# ABGEFANGENE Flut darf NICHT melden. Wer dort eine Schwelle verrutscht, baut
+# genau den regelmaessigen "alles ruhig"-Bericht, den Aras ausdruecklich nicht
+# will — nur mit grossen Zahlen davor. Der Test nagelt beide Richtungen fest.
+#
+# Gemessen vor dem Eintragen: 30 Laeufe gegen den heilen Stand -> 30x gruen,
+# 0x falsch-rot, langsamster Lauf 30 ms. Gegen kaputte Staende (je eine Regel
+# mutiert, danach zurueckgedreht) -> rot bei allen neun: eigene weggeworfene
+# Verbindungen ignoriert; Drosselung ignoriert; fehlende nftables-Tabelle
+# ignoriert; toter Dienst ignoriert; falscher fail2ban-Port ignoriert; leere
+# Erlaubnis-Liste ignoriert; neu eskalierte Bereiche ignoriert; Messung ohne
+# Hostnamen als gesund gewertet; Wurf-Zaehler loest faelschlich aus.
+python3 -B tests/ssh-flut-waechter-selftest.py
+
 echo "Phase 0 gruen."
 
 # ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────
