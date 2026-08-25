@@ -2074,13 +2074,31 @@ SMOKE_TESTS=(
   # drueben durfte den hier liegenden Anspruch ersetzen — der entscheidet, WELCHE
   # Gruppe beglaubigt wird, und ist damit so schutzwuerdig wie die Liste.
   #
+  # FUENFTE RUNDE (Befund 1323w) — und der Grund, warum die Tuer jetzt anders
+  # gebaut ist. `removedBy` war das DRITTE Feld derselben Sorte, das ein Paket
+  # mitbringen konnte, und das schwerste: `applyModerationRemoval` steigt bei einer
+  # schon vorhandenen Marke aus („schon markiert, nichts zu tun"). Ein Autor schickte
+  # seinen Moment also mit fertiger Marke — und war damit DAUERHAFT IMMUN gegen die
+  # Moderation, genau das, was dieses Deckblatt verhindern soll. Der Knopf der
+  # Gruenderin stand da, die Rueckfrage kam, und auf allen anderen Geraeten passierte
+  # nichts. Dazu stand vor der Gruppe „Von {Name} entfernt" mit frei gewaehltem Namen
+  # an einem Beitrag, den dieser Mensch nie angefasst hat.
+  #
+  # Dreimal dasselbe Muster (1323u `groupIdClaimed`, jetzt `removedBy`) heisst: die
+  # STREICH-Liste war die falsche Form. Ein Paket geht jetzt durch eine POSITIV-Liste
+  # (`momentFromWire`) — nur benannte Felder kommen durch. Wer kuenftig eins vergisst,
+  # verliert ein FELD (faellt im Test auf) statt einen RIEGEL (faellt im Angriff auf).
+  # Die Prueflaeufe halten darum BEIDE Richtungen: nichts Fremdes kommt durch, und
+  # alles, was reisen soll, kommt an. Der Geraete-Verteiler behaelt bewusst die andere
+  # Regel — von dort kommen nur eigene Geraete, und dorthin gehoeren diese Felder.
+  #
   # WAS DIESE PRUEFUNG NICHT ZEIGT: die zwei Quellen sind nicht unabhaengig. Der
   # Autor baut seine Liste aus SEINEM Spiegel, und der ist genauso faelschbar wie
   # meiner. Wer BEIDE faelscht, bekommt zwei Ja. Der Angriff ist teurer geworden,
   # nicht unmoeglich — die Wurzel ist Deckblatt 1380.
   #
   # Gemessen vor dem Eintragen (nicht geschaetzt): heiler Stand 0 von 24 Laeufen
-  # rot bei 129 Checks. 31 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
+  # rot bei 142 Checks. 35 Gegenproben, je 3 Laeufe, Zahlen ueber alle drei stabil
   # — JEDE schlaegt an: Rollen-Pruefung auf `return true` -> 5 rot; Beglaubigung
   # ignoriert -> 6 rot; Renn-Fall-Behauptung wieder weggeworfen -> 4 rot;
   # Nachhol-Lauf liest die geratene Kennung -> 1 rot; Nachhol-Lauf prueft die
@@ -2091,7 +2109,9 @@ SMOKE_TESTS=(
   # gar nicht mehr herueber -> 1 rot (letztere blieb zuerst bei 0 rot: der Testfall
   # lief ueber den `newer`-Zweig und erreichte die Zeile nicht); Anspruch aus dem
   # PAKET wird uebernommen -> 1 rot; Abgleich saeubert den hereinkommenden Stand
-  # nicht -> 1 rot; Verteiler ersetzt den hier liegenden Anspruch -> 2 rot; Autoren-Liste ignoriert (nur noch der Spiegel) -> 7 rot;
+  # nicht -> 1 rot; Verteiler ersetzt den hier liegenden Anspruch -> 2 rot;
+  # `removedBy` aus dem Paket uebernommen -> 5 rot; Positiv-Liste laesst das Foto
+  # fallen -> 1 rot; Positiv-Liste laesst die Moderations-Liste fallen -> 9 rot; Autoren-Liste ignoriert (nur noch der Spiegel) -> 7 rot;
   # leere Autoren-Liste als Freibrief -> 4 rot; Spiegel-Pruefung faellt weg (nur
   # noch die Autoren-Liste) -> 1 rot; Autoren-Liste reist beim Posten nicht mit ->
   # 2 rot; Deckel der Liste faellt weg -> 1 rot; Nachzug beglaubigt seine geratene
@@ -2104,6 +2124,13 @@ SMOKE_TESTS=(
   # 4 rot; Stempel nicht angehoben -> 1 rot; Nachzuegler laesst den Moment
   # auferstehen -> 1 rot; Markierung nimmt wieder Herzen/Kommentare an -> 2 rot;
   # wartende Pakete nicht geraeumt -> 1 rot.
+  #
+  # EINE der 35 schlaegt NICHT an, und das ist so richtig: `keepRemovedEmpty` beim
+  # FRISCHEN Einbau -> 0 rot. Seit der Positiv-Liste kann dort gar keine Marke mehr
+  # ankommen, der Griff ist also unerreichbare Doppel-Sicherung. Er bleibt trotzdem
+  # stehen: „dieser Zustand kann hier nicht auftreten" ist die Sorte Annahme, die
+  # beim naechsten Umbau von allein falsch wird — und vor der Positiv-Liste lag
+  # genau hier der Zustand „Marke UND voller Inhalt" (Befund 1323w).
   tests/moment-moderation.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im

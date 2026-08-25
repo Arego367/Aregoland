@@ -518,6 +518,63 @@ ok(loadMoments()[0].groupIdClaimed === "group-echt",
 applySyncedMoment({ ...rohesPaket({ id: "m-a3", updatedAt: t(9, 12) }), groupIdClaimed: "x".repeat(400) });
 ok(loadMoments()[0].groupIdClaimed === "group-echt", "… und eine unbrauchbare Form erst recht nicht");
 
+// ── 3g) Die Tür von außen ist eine POSITIV-Liste (Befund 1323w) ───────────
+//
+// `removedBy` war das dritte Feld derselben Sorte, das ein Paket mitbringen
+// konnte. Die Folge war die schwerste von allen: `applyModerationRemoval` steigt
+// bei einer schon vorhandenen Marke aus („schon markiert, nichts zu tun") — ein
+// Autor machte seinen Beitrag damit dauerhaft immun, und der Knopf der Gründerin
+// tat nur bei ihr selbst etwas. Dazu stand vor der Gruppe „Von {Name} entfernt"
+// mit einem frei gewählten Namen an einem Beitrag, den dieser Mensch nie
+// angefasst hat (P11 sagt: die Zeile nennt WER — dann muss es stimmen).
+//
+// Darum ist die Tür jetzt umgedreht: `momentFromWire` nimmt NUR benannte Felder.
+// Wer künftig eins vergisst, verliert ein Feld (fällt im Test auf) statt einen
+// Riegel (fällt im Angriff auf).
+
+store.clear(); alsIch(); spiegel(GRUPPE);
+const mitMarke = {
+  ...momentVon("MITGLIED", { id: "m-wire" }),
+  removedBy: { name: "Mama", at: t(2) },
+  groupIdVetted: true,
+  groupIdClaimed: "group-ab",
+  boesesFeld: "sollte nicht ankommen",
+};
+applyReceivedMoment(mitMarke, "MITGLIED");
+const angekommen = loadMoments()[0];
+ok(!angekommen.removedBy, "eine im Paket mitgeschickte Entfernungs-Zeile wird verworfen");
+ok(!isMomentRemoved(angekommen), "… der Moment gilt nicht als entfernt");
+ok(!("boesesFeld" in angekommen), "ein unbekanntes Feld kommt gar nicht erst durch");
+// Die Folge, um die es eigentlich geht: die Gründerin kommt weiter an den Moment.
+ok(applyRemoteMomentRevoke(paket({ momentId: "m-wire" }), "GRUENDER") === true,
+   "die echte Gründerin kann den Moment entfernen (sonst hätte der Autor sich immun gemacht)");
+ok(loadMoments().find((m) => m.id === "m-wire") === undefined, "… und er ist weg");
+
+// Kein Zustand „Marke UND voller Inhalt": beim FRISCHEN Einbau lief
+// `keepRemovedEmpty` nicht, nur im LWW-Zweig.
+store.clear(); alsIch(); spiegel(GRUPPE);
+applyReceivedMoment({ ...momentVon("MEIN-HANDY", { id: "m-frisch" }), removedBy: { name: "X", at: t(2) } }, "MEIN-HANDY");
+const frisch = loadMoments()[0];
+ok(!frisch.removedBy && frisch.text !== "", "frischer Einbau: keine Marke, Inhalt normal");
+
+// Die Gegenrichtung der Positiv-Liste, und der Grund, warum sie hier steht:
+// ihre Bruchart ist ein FEHLENDES Feld. Alles, was reisen SOLL, muss ankommen.
+store.clear(); alsIch(); spiegel(GRUPPE);
+applyReceivedMoment(momentVon("MITGLIED", {
+  id: "m-voll", photo: "data:image/jpeg;base64,AAAA", family: true,
+  hearts: [{ deviceId: "MITGLIED", name: "Lea", at: t(1), on: true }],
+  comments: [{ id: "c-1", authorDeviceId: "MITGLIED", authorName: "Lea", text: "hi", createdAt: t(1) }],
+}), "MITGLIED");
+const voll = loadMoments()[0];
+ok(voll.photo === "data:image/jpeg;base64,AAAA", "Positiv-Liste: das Foto reist");
+ok(voll.family === true, "… die Familien-Fahne reist");
+ok((voll.hearts ?? []).length === 1, "… Herzen reisen");
+ok((voll.comments ?? []).length === 1, "… Kommentare reisen");
+ok(JSON.stringify(voll.moderators) === JSON.stringify(["GRUENDER", "ADMIN"]), "… die Moderations-Liste reist");
+ok(voll.authorName === "Lea" && voll.text === "Hallo Gruppe" && voll.recipients.length === 2,
+   "… Autor, Text und Empfänger reisen");
+ok(voll.createdAt === t(0) && voll.updatedAt === t(0), "… beide Stempel reisen");
+
 // ── 4) Beim Verfasser bleibt die Stelle stehen ──────────────────────────────
 lege(momentVon("MEIN-HANDY", { authorName: "Ich" }));
 ok(applyRemoteMomentRevoke(paket({ authorDeviceId: "MEIN-HANDY" }), "GRUENDER") === true, "beim Verfasser wird das Paket angenommen");

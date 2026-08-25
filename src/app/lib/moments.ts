@@ -368,6 +368,48 @@ function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | unde
 }
 
 /**
+ * Was ein Paket von außen überhaupt beitragen darf — eine POSITIV-Liste.
+ *
+ * Vorher wurden die Felder, die nur ICH setzen darf, einzeln weggeworfen. Das ist
+ * dreimal schiefgegangen (1323u: `groupIdClaimed`; 1323w: `removedBy`), und zwar
+ * jedes Mal gleich: ein Feld kam dazu, der Strip wurde vergessen, und weil die
+ * Wire-Typen zur Laufzeit nichts filtern (`p2p-manager` reicht das geparste
+ * Objekt roh durch), lag es im Speicher. Eine Streich-Liste muss man pflegen; wer
+ * sie vergisst, bekommt ein Loch. Diese hier muss man auch pflegen — wer sie
+ * vergisst, bekommt ein FEHLENDES FELD, und das fällt im Test auf statt im Angriff.
+ *
+ * NICHT dabei und darum nie aus einem Paket: `groupIdVetted` (meine Feststellung),
+ * `groupIdClaimed` (mein aufgehobener Anspruch), `removedBy` (die Entfernungs-Zeile,
+ * die ausschließlich `markMomentRemoved` setzt).
+ *
+ * Der Geräte-Verteiler hat bewusst eine ANDERE Regel: von dort kommen nur meine
+ * eigenen Geräte, und dorthin gehören diese drei Felder sehr wohl — die Zeile beim
+ * Verfasser soll auf allen meinen Geräten stehen. Siehe `applySyncedMoment`.
+ */
+function momentFromWire(incoming: Moment): Moment {
+  const wire: Moment = {
+    id: incoming.id,
+    authorDeviceId: incoming.authorDeviceId,
+    authorName: incoming.authorName,
+    text: incoming.text,
+    createdAt: incoming.createdAt,
+    updatedAt: incoming.updatedAt,
+    recipients: incoming.recipients,
+  };
+  if (incoming.groupId !== undefined) wire.groupId = incoming.groupId;
+  if (incoming.moderators !== undefined) wire.moderators = incoming.moderators;
+  if (incoming.family !== undefined) wire.family = incoming.family;
+  if (incoming.photo !== undefined) wire.photo = incoming.photo;
+  if (incoming.video !== undefined) wire.video = incoming.video;
+  // Sammel-Felder: sie reisen mit einem Re-Fanout und werden unten VEREINIGT.
+  // Wer sie geschrieben hat, prüft diese Tür nicht — das ist eine eigene Frage
+  // und älter als 11.27 (eigenes Deckblatt).
+  if (incoming.hearts !== undefined) wire.hearts = incoming.hearts;
+  if (incoming.comments !== undefined) wire.comments = incoming.comments;
+  return wire;
+}
+
+/**
  * Die mitgereiste Gruppen-Kennung prüfen. Sie ist eine BEHAUPTUNG des Absenders
  * und entscheidet nur, WO der Moment angezeigt wird — sie zählt darum nur, wenn
  * der Autor in MEINER Sicht auch Mitglied dieser Gruppe ist (dieselbe Tür wie
@@ -383,15 +425,11 @@ function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | unde
  * trägt die Kennung nach, sobald die Gruppe da ist.
  */
 function vetClaimedGroupId(incoming: Moment): Moment {
-  // Beglaubigung UND aufgehobener Anspruch sind Felder, die nur ICH vergebe —
-  // beide werden aus dem Paket IMMER weggeworfen und unten neu gesetzt.
-  //
-  // Der Anspruch gehört hier ausdrücklich dazu (Befund 1323u): trägt das Paket gar
-  // keine `groupId`, kehrt die Funktion gleich unten um — und nahm einen im Paket
-  // mitgeschickten Anspruch UNGEPRÜFT mit in den Speicher, vorbei an der Form- und
-  // Längen-Schranke. Ein einziges Paket eines ganz normalen Kontakts schrieb so
-  // 2 MB. Dass das Feld nicht auf `MomentWire` steht, hält zur Laufzeit nichts ab.
-  const { groupIdVetted: _mark, groupIdClaimed: _claim, ...bare } = incoming;
+  // Dass hier weder eine mitgereiste Beglaubigung noch ein mitgereister Anspruch
+  // ankommen kann, garantiert `momentFromWire` — EINE Tür, ein Eigentümer. Früher
+  // stand der Strip hier, und genau daran ist es zweimal gescheitert: er lag im
+  // späten Zweig, und ein Paket ohne `groupId` kehrte vorher um (1323u).
+  const bare = incoming;
   const claimed = typeof bare.groupId === "string" ? bare.groupId : "";
   if (!claimed) return bare as Moment;
   const authorIsMember = loadGroupMembers(claimed).some(
@@ -424,7 +462,9 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
   if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
   if (!Array.isArray(incoming.recipients)) return false;
   if (!isSenderAccountBound(incoming.authorDeviceId, transportPeerId)) return false;
-  const vetted = vetClaimedGroupId(incoming);
+  // ERST durch die Positiv-Liste, dann alles Weitere: alles, was nur ich setzen
+  // darf, ist ab hier garantiert nicht mehr am Objekt.
+  const vetted = vetClaimedGroupId(momentFromWire(incoming));
   // Die Moderations-Liste ist die Aussage des AUTORS über seinen eigenen Beitrag
   // (11.27) — sie wird nicht umgeschrieben, nur auf Form und Deckel gebracht. Sie
   // gilt, weil das Paket oben an den Autor gebunden wurde; ein Dritter kann keinen
@@ -457,8 +497,12 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
     stored = keepRemovedEmpty(stored);
     all[idx] = stored;
   } else {
-    stored = vetted;
-    all.unshift(vetted);
+    // Auch beim FRISCHEN Einbau (Befund 1323w): eine Marke kann hier seit der
+    // Positiv-Liste nicht mehr ankommen — aber „kann hier nicht auftreten" ist die
+    // Sorte Annahme, die beim nächsten Umbau von allein falsch wird. Der Griff
+    // kostet nichts und hält den Zustand „Marke UND voller Inhalt" unmöglich.
+    stored = keepRemovedEmpty(vetted);
+    all.unshift(stored);
   }
   writeMoments(all);
   notify();
