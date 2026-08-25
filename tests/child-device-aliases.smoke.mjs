@@ -17,6 +17,10 @@
 //   • Keine Doppel-Gutschrift, wenn die Kennung zwischen zwei Läufen wechselt.
 //   • Eigene Seite: ein Gerät findet seinen eigenen Stand über die
 //     Konto-Geräte-Liste (Kind-Zweitgerät).
+//   • Gedächtnis (1347h): fällt eine Geräte-Zeile aus der Server-Liste, bleibt
+//     der Bestand darunter erreichbar — über die Gruppen-Geschichte UND über
+//     die AL-ID, auch über zwei Wegfälle hinweg. Wird das Kind gelöst, fällt
+//     sein ganzes Gedächtnis mit (R6).
 //   • Drift-Wächter: die im Modul gespiegelten Speicher-Schlüssel stehen so
 //     auch bei ihren Eigentümer-Modulen.
 //
@@ -47,6 +51,7 @@ globalThis.CustomEvent = class CustomEvent extends Event {
 const { childDeviceAliases, childAliasSet } = await import("../src/app/lib/child-device-aliases.ts");
 const {
   getChildProfile, writeChildProfileEntry, saveLinkedChildrenFromServer, loadLinkedChildren,
+  removeLinkedChildFromCache,
 } = await import("../src/app/lib/guardian-children.ts");
 const {
   setPocketMoneyConfig, getPocketMoneyConfig, loadPocketMoneyLedger, pocketMoneyBalanceCents,
@@ -185,7 +190,11 @@ check("fremdes Kind zählt nicht mit", familyRewardBalance(D, "2026-08-21").poin
 
 // ── 5) Eigene Seite (Kind-Zweitgerät) ────────────────────────────────────────
 console.log("Eigene Seite");
+// Kinder-Liste UND Gedächtnis leeren: hier soll ALLEIN die Konto-Geräte-Liste
+// die Aliasse liefern. Ohne das Leeren rettet das Gedächtnis aus den Abschnitten
+// davor die Kette — und die Gegenprobe „eigene Konto-Geräte weg" bliebe grün.
 store.delete("aregoland_linked_children");
+store.delete("aregoland_child_alias_memory");
 store.set("aregoland_identity", JSON.stringify({ deviceId: C }));
 store.set("aregoland_account_devices", JSON.stringify({
   [A]: { deviceId: A, isMain: true },
@@ -196,7 +205,94 @@ check("eigenes Gerät kennt seine Konto-Geschwister", eigene[0] === C && eigene.
 check("Taschengeld des Verwalters ist auf dem Zweitgerät sichtbar", getPocketMoneyConfig(C)?.amountCents === 500);
 check("childAliasSet liefert dieselbe Menge", childAliasSet(C).size === eigene.length);
 
-// ── 6) Drift-Wächter für die gespiegelten Speicher-Schlüssel ─────────────────
+// ── 6) Gedächtnis: eine weggefallene Zeile kappt die Brücke NICHT (1347h) ────
+console.log("Gedächtnis");
+function frischerStand() {
+  for (const k of [
+    "aregoland_linked_children", "aregoland_child_alias_memory", "aregoland_child_profiles",
+    "aregoland_pocket_money_config", "aregoland_pocket_money_ledger", "aregoland_pocket_money_requests",
+    "aregoland_identity", "aregoland_account_devices",
+  ]) store.delete(k);
+}
+const M_ALT = "AC-M-ALT", M_HANDY = "AC-M-HANDY", M_NEU = "AC-M-NEU", M_FREMD = "AC-M-FREMD";
+
+// (a) Vertreter-Gerät wird entfernt — die Gruppen-Kennung wandert aufs nächste.
+frischerStand();
+saveLinkedChildrenFromServer([
+  { child_id: M_ALT, al_id: "AL-64", group_id: M_ALT },
+  { child_id: M_HANDY, al_id: "AL-64", group_id: M_ALT },
+]);
+writeChildProfileEntry(M_ALT, { firstName: "Emma", updatedAt: "2026-08-01T00:00:00Z" });
+setPocketMoneyConfig({ childId: M_ALT, amountCents: 500, rhythm: "weekly", weekday: 6, active: true, configuredBy: V });
+addPocketMoneyExpense({ childId: M_ALT, amountCents: 150, note: "Eis", createdBy: V });
+check("Aufbau steht", pocketMoneyBalanceCents(M_ALT) === -150 && getChildProfile(M_ALT)?.firstName === "Emma");
+// Server meldet das alte Gerät nicht mehr; der Vertreter ist jetzt das Handy.
+saveLinkedChildrenFromServer([{ child_id: M_HANDY, al_id: "AL-64", group_id: M_HANDY }]);
+check("alte Kennung bleibt erreichbar", childDeviceAliases(M_HANDY).includes(M_ALT));
+check("Profil überlebt den Wegfall", getChildProfile(M_HANDY)?.firstName === "Emma");
+check("Taschengeld-Einstellung überlebt", getPocketMoneyConfig(M_HANDY)?.amountCents === 500);
+check("Stand überlebt (nicht still auf 0)", pocketMoneyBalanceCents(M_HANDY) === -150);
+check("Name und Geld kommen GEMEINSAM durch", loadLinkedChildren()[0]?.displayName === "Emma" && pocketMoneyBalanceCents(M_HANDY) === -150);
+
+// (b) Einziges Gerät geleert — es kommt unter NEUER Kennung zurück, nur die
+//     AL-ID verbindet noch.
+frischerStand();
+saveLinkedChildrenFromServer([{ child_id: M_ALT, al_id: "AL-64", group_id: M_ALT }]);
+setPocketMoneyConfig({ childId: M_ALT, amountCents: 300, rhythm: "weekly", weekday: 6, active: true, configuredBy: V });
+addPocketMoneyExpense({ childId: M_ALT, amountCents: 100, note: "Heft", createdBy: V });
+saveLinkedChildrenFromServer([{ child_id: M_NEU, al_id: "AL-64", group_id: M_NEU }]);
+check("AL-ID trägt über den Kennungs-Wechsel", childDeviceAliases(M_NEU).includes(M_ALT));
+check("Kassenbuch des einzigen Geräts überlebt", pocketMoneyBalanceCents(M_NEU) === -100);
+
+// (c) R6: ist das Kind ganz gelöst, fällt sein Gedächtnis mit.
+saveLinkedChildrenFromServer([{ child_id: M_FREMD, al_id: "AL-3D", group_id: M_FREMD }]);
+check("gelöstes Kind: Gedächtnis geräumt", JSON.stringify(childDeviceAliases(M_NEU)) === JSON.stringify([M_NEU]));
+check("nichts vom gelösten Kind bleibt liegen", !(store.get("aregoland_child_alias_memory") ?? "").includes(M_ALT));
+check("das verbliebene Kind steht noch drin", (store.get("aregoland_child_alias_memory") ?? "").includes(M_FREMD));
+check("fremdes Kind zieht nichts herein", JSON.stringify(childDeviceAliases(M_FREMD)) === JSON.stringify([M_FREMD]));
+
+// (c2) ZWEI Wegfälle nacheinander, und KEINE AL-ID, die aushilft. Nur die
+//      Gruppen-Geschichte trägt hier — der Fall, an dem sich zeigt, ob das
+//      Weiterziehen beim Aufräumen wirklich läuft und ob mehr als die jüngste
+//      Gruppe gemerkt wird.
+frischerStand();
+const K1 = "AC-K1", K2 = "AC-K2", K3 = "AC-K3";
+saveLinkedChildrenFromServer([
+  { child_id: K1, al_id: null, group_id: K1 },
+  { child_id: K2, al_id: null, group_id: K1 },
+]);
+setPocketMoneyConfig({ childId: K1, amountCents: 800, rhythm: "weekly", weekday: 6, active: true, configuredBy: V });
+addPocketMoneyExpense({ childId: K1, amountCents: 250, note: "Kino", createdBy: V });
+// K1 fällt weg, K3 kommt dazu — Vertreter ist jetzt K2.
+saveLinkedChildrenFromServer([
+  { child_id: K2, al_id: null, group_id: K2 },
+  { child_id: K3, al_id: null, group_id: K2 },
+]);
+check("erster Wegfall hält (ohne AL-ID)", pocketMoneyBalanceCents(K2) === -250);
+// Jetzt fällt auch K2 weg — nur noch K3 steht in der Liste.
+saveLinkedChildrenFromServer([{ child_id: K3, al_id: null, group_id: K3 }]);
+check("zweiter Wegfall hält — zwei Glieder Kette", childDeviceAliases(K3).includes(K1) && childDeviceAliases(K3).includes(K2));
+check("Kassenbuch über zwei Wegfälle hinweg", pocketMoneyBalanceCents(K3) === -250);
+check("Einstellung über zwei Wegfälle hinweg", getPocketMoneyConfig(K3)?.amountCents === 800);
+// Und auch diese Kette fällt vollständig, wenn das Kind gelöst wird.
+saveLinkedChildrenFromServer([{ child_id: M_FREMD, al_id: "AL-3D", group_id: M_FREMD }]);
+check("gelöste Kette wird vollständig geräumt",
+  !(store.get("aregoland_child_alias_memory") ?? "").includes(K1)
+  && !(store.get("aregoland_child_alias_memory") ?? "").includes(K2)
+  && !(store.get("aregoland_child_alias_memory") ?? "").includes(K3));
+
+// (d) Ein einzeln entferntes Kind räumt sein Gedächtnis ebenfalls.
+frischerStand();
+saveLinkedChildrenFromServer([
+  { child_id: M_ALT, al_id: "AL-64", group_id: M_ALT },
+  { child_id: M_FREMD, al_id: "AL-3D", group_id: M_FREMD },
+]);
+removeLinkedChildFromCache(M_ALT);
+check("removeLinkedChildFromCache räumt mit", !(store.get("aregoland_child_alias_memory") ?? "").includes(M_ALT));
+check("und lässt das andere Kind stehen", (store.get("aregoland_child_alias_memory") ?? "").includes(M_FREMD));
+frischerStand();
+
+// ── 7) Drift-Wächter für die gespiegelten Speicher-Schlüssel ─────────────────
 console.log("Drift-Wächter");
 const aliasQuelle = readFileSync(new URL("../src/app/lib/child-device-aliases.ts", import.meta.url), "utf8");
 const gespiegelt = [

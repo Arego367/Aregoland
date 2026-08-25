@@ -31,7 +31,10 @@ interface ExportCategory {
 const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
   {
     category: "profil",
-    keys: ["aregoland_identity", "aregoland_profile", "aregoland_child_profiles"],
+    // 1347h: `aregoland_child_alias_memory` gehört dazu — es ist eine Zuordnung
+    // „diese Geräte-Kennungen gehören diesem Kind", also Kennungen, die wir auf
+    // dem Gerät halten. Was wir halten, gehört in die Auskunft.
+    keys: ["aregoland_identity", "aregoland_profile", "aregoland_child_profiles", "aregoland_child_alias_memory"],
   },
   {
     category: "kontakte",
@@ -814,7 +817,10 @@ export function validateGdprImport(data: unknown): data is GdprExportResult {
 
 /** Mapping GDPR-Kategorien → localStorage-Keys. */
 const GDPR_KEY_MAP: Record<string, string[]> = {
-  profil: ['aregoland_identity', 'aregoland_profile', 'aregoland_child_profiles'],
+  // 1347h: spiegelt die Export-Liste oben — was exportiert wird, muss sich auch
+  // wieder einspielen lassen, sonst fehlt nach dem Rückspielen genau die
+  // Zuordnung, an der Profil und Taschengeld der Kinder hängen.
+  profil: ['aregoland_identity', 'aregoland_profile', 'aregoland_child_profiles', 'aregoland_child_alias_memory'],
   kontakte: ['aregoland_contacts', 'aregoland_contact_status', 'aregoland_blocked', 'aregoland_contact_categories'],
   kalender: ['aregoland_calendar_events'],
   spaces: ['aregoland_spaces', 'aregoland_deleted_spaces', 'aregoland_space_deaths', 'aregoland_space_appearance', 'aregoland_space_custom_emojis', 'aregoland_space_image_refs', 'aregoland_space_chats', 'aregoland_space_versions'],

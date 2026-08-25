@@ -240,6 +240,10 @@ const CATEGORY_SOURCES: Record<CloudBackupCategoryId, CategorySource> = {
       'aregoland_language', 'aregoland_dark_mode', 'aregoland_discoverable', 'aregoland_start_screen',
       'aregoland_tabs', 'aregoland_notifications', 'aregoland_privacy_visibility', 'aregoland_fsk',
       'aregoland_child_profiles', 'aregoland_child_settings',
+      // 1347h: das Kind-Geräte-Gedächtnis (child-device-aliases.ts) — ohne das
+      // findet ein wiederhergestelltes Gerät den Bestand unter einer Kennung
+      // nicht mehr, die inzwischen aus der Server-Liste gefallen ist.
+      'aregoland_child_alias_memory',
     ],
   },
   // Wolke: der INDEX (Ordnerbaum, Dateinamen, Versionen, Etiketten, Einstellungen,

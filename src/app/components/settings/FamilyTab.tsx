@@ -2004,12 +2004,19 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               </NoticeBox>
               </>}
 
-              {/* 503c: Geräte des Kindes — ein Kind kann mehrere Geräte haben (alle
-                  mit demselben Account-Anker). Hier listet der Verwalter sie und kann
-                  ein einzelnes Gerät entfernen (löst nur dessen Verwalter-Slot). */}
               {/* 503c/510i: Geräte des Kindes — aufklappbare Karte (Struktur A),
-                  je Gerät zwei ActionRows: der Steckbrief mit „Entfernen" (löst
-                  nur dessen Verwalter-Slot) und darunter „Umbenennen". */}
+                  je Gerät zwei ActionRows: der Steckbrief mit „Löschen" und
+                  darunter „Umbenennen".
+                  1347g: „Löschen" entfernt NICHT nur dieses Gerät. Der Aufruf
+                  geht auf `/child-unlink`, und das schreibt seit 1046 über
+                  `setAccountGuardians` auf JEDE Geräte-Zeile des Kindes — das
+                  Kind ist danach ganz gelöst. Der eigene Server-Prüflauf klagt
+                  genau das als gewolltes Verhalten ein
+                  (`signaling-server/guardian-account-wide.smoke.mjs`). Bis das
+                  echte geräteweise Entfernen steht (Deckblatt 1347, Schritt K),
+                  sagen Karten-Hinweis und Bestätigungs-Dialog darum die
+                  Wahrheit, statt das Gegenteil zu versprechen. Wer hier baut:
+                  erst den Server, dann diese Texte — nicht umgekehrt. */}
               <CollapsibleSection
                 variant="card"
                 title={t('settings.childDevicesTitle')}
@@ -2352,7 +2359,7 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
           <DialogTitle className="text-lg font-bold mb-1">{t('settings.childDeviceRemoveConfirmTitle')}</DialogTitle>
           <DialogDescription className="text-sm text-fg-muted mb-4">
             {groupDevices.length > 1
-              ? t('settings.childDeviceRemoveConfirmMulti', { device: removeDeviceTarget?.label ?? '', name: childDisplayName })
+              ? t('settings.childDeviceRemoveConfirmMulti', { device: removeDeviceTarget?.label ?? '', name: childDisplayName, count: groupDevices.length })
               : t('settings.childDeviceRemoveConfirmSingle', { name: childDisplayName })}
           </DialogDescription>
           <div className="flex gap-2 justify-end">

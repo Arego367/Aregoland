@@ -13,7 +13,7 @@
  * Lesepfad: read-only Helfer in Aggregator + UI-Komponenten.
  */
 
-import { childDeviceAliases, type ChildAliasHint } from '@/app/lib/child-device-aliases';
+import { childDeviceAliases, rememberChildAliases, type ChildAliasHint } from '@/app/lib/child-device-aliases';
 import { getLearnedIdentityKey } from '@/app/lib/learned-identity-keys';
 import { loadContacts } from '@/app/auth/contacts';
 import i18n from '@/i18n/i18n';
@@ -303,6 +303,11 @@ export function saveLinkedChildrenFromServer(rawList: unknown): void {
     });
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+  // 1347h: NACH der Auflösung oben (die liest noch den vorigen Stand) und mit
+  // der VOLLSTÄNDIGEN neuen Liste — das Gedächtnis hält die Brücke zu Geräten,
+  // die gerade aus der Server-Liste gefallen sind, und räumt im selben Zug die
+  // Kinder weg, die gar nicht mehr verknüpft sind.
+  rememberChildAliases(cleaned);
   window.dispatchEvent(new Event('aregoland-linked-children-updated'));
 }
 
@@ -316,6 +321,10 @@ export function removeLinkedChildFromCache(childId: string): void {
   if (!childId) return;
   const next = loadLinkedChildren().filter((c) => c.childId !== childId);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  // 1347h: gleiches Aufräumen wie beim Server-Stand — ein gelöstes Kind soll
+  // seine Geräte-Zuordnung nicht überleben (R6), ein bloß entferntes Gerät
+  // bleibt über die Kette seiner Geschwister erreichbar.
+  rememberChildAliases(next);
   window.dispatchEvent(new Event('aregoland-linked-children-updated'));
 }
 

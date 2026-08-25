@@ -37,7 +37,33 @@
  *    nicht-leere `alId`. Die AL-ID ist die konto-weite, server-vergebene
  *    Kennung des MENSCHEN (`al_id_account_anchor`) — sie überlebt den
  *    Geräte-Tausch, den die `groupId` nicht übersteht.
- *  * KIND-Seite (bzw. jedes eigene Gerät) — die eigene Konto-Geräte-Liste.
+ *  * KIND-SEITE (bzw. jedes eigene Gerät) — die eigene Konto-Geräte-Liste.
+ *
+ * **Das Gedächtnis (1347h).** Der Zwischenspeicher trägt nur die Geräte, die
+ * der Server GERADE meldet. Fällt eine Zeile heraus — Gerät entfernt, oder das
+ * einzige Gerät des Kindes kommt nach dem Speicher-Leeren unter neuer Kennung
+ * zurück —, wäre die Brücke zu allem gekappt, was unter der alten Kennung
+ * geschrieben wurde. Die Daten lägen weiter im Speicher, nur fände sie niemand
+ * mehr; die Karte sähe dabei gesund aus und meldete still „noch kein
+ * Taschengeld eingerichtet". Darum merkt sich dieses Modul jede Zeile, die es
+ * je gesehen hat ({@link rememberChildAliases}, Speicher
+ * `aregoland_child_alias_memory`), und faltet sie mit.
+ *
+ * **Es wächst nicht ins Unendliche (R6).** Direkt nach dem Merken wird
+ * aufgeräumt — über die KETTE, nicht über die einzelne Zeile: ein Eintrag
+ * überlebt, solange er über eine seiner Gruppen oder seine AL-ID an etwas
+ * anschließt, das die aktuelle Liste nennt (auch mehrere Glieder weit, siehe
+ * {@link rememberChildAliases}). Ist das Kind ganz weg (Verknüpfung gelöst),
+ * fällt sein ganzes Gedächtnis im selben Zug mit — die Zuordnung „diese Geräte
+ * gehören diesem Kind" hat dann keinen Zweck mehr.
+ *
+ * **Grenze, bewusst so:** Das Gedächtnis reist NICHT zwischen den Geräten des
+ * Verwalters (kein Sync-Topf). Jedes Verwalter-Gerät baut es selbst auf,
+ * während es die Zeilen sieht — was für jedes Gerät gilt, das zu der Zeit
+ * schon dabei war. Ein Verwalter-Gerät, das ERST NACH dem Wegfall einer Zeile
+ * eingerichtet wird, kennt die alte Kennung nicht und sieht den Bestand
+ * darunter nicht. Es reist mit der Wolke-Sicherung mit (Kategorie `settings`,
+ * neben den Kind-Profilen), das deckt den Regelfall ab.
  *
  * Bewusst abhängigkeits-arm: dieses Modul liest den localStorage direkt und
  * importiert KEINEN App-Code — gleiche Bauart und gleiche Begründung wie
@@ -54,6 +80,15 @@ const LINKED_CHILDREN_KEY = 'aregoland_linked_children';
 const ACCOUNT_DEVICES_KEY = 'aregoland_account_devices';
 /** Spiegel des Identitäts-Schlüssels aus `auth/identity.ts`. */
 const IDENTITY_KEY = 'aregoland_identity';
+/** Eigener Speicher: gesehene Kind-Geräte-Zeilen (1347h). Gehört DIESEM Modul. */
+const ALIAS_MEMORY_KEY = 'aregoland_child_alias_memory';
+
+/**
+ * Obergrenze des Gedächtnisses. Es fasst Geräte-Zeilen VERKNÜPFTER Kinder —
+ * ein Verwalter kommt nie in die Nähe. Der Deckel ist der Notnagel gegen eine
+ * verbogene Ablage; ausgeworfen wird der älteste Eintrag zuerst.
+ */
+const MAX_MEMORY = 200;
 
 /**
  * Obergrenze der zurückgegebenen Kennungen. Ein Mensch hat keine 32 Geräte;
@@ -115,6 +150,156 @@ function linkedChildRows(): LinkedChildRow[] {
   return Array.isArray(raw) ? (raw as LinkedChildRow[]) : [];
 }
 
+// ── Gedächtnis: einmal gesehene Kind-Geräte-Zeilen (1347h) ───────────────────
+
+/**
+ * Ein gemerktes Kind-Gerät.
+ *
+ * `groups` sind ALLE Gruppen-Kennungen, unter denen dieses Gerät je gemeldet
+ * wurde — nicht nur die letzte. Das ist der Punkt: die Gruppen-Kennung ist die
+ * des ältesten Geräts, und die WANDERT, sobald dieses Gerät wegfällt. Nur die
+ * jüngste zu behalten hieße, die Kette genau an der Stelle zu kappen, an der
+ * sie gebraucht wird. `seenAt` ordnet allein den Auswurf beim Deckel.
+ */
+interface RememberedRow {
+  groups: string[];
+  alId?: string | null;
+  seenAt: string;
+}
+
+function readMemory(): Record<string, RememberedRow> {
+  const raw = readRaw(ALIAS_MEMORY_KEY);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, RememberedRow> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    const v = value as Partial<RememberedRow> | null;
+    if (!v || typeof v !== 'object') continue;
+    const groups = Array.isArray(v.groups) ? v.groups.filter((g) => !!trimmed(g)) : [];
+    out[id] = { groups, alId: trimmed(v.alId) || null, seenAt: trimmed(v.seenAt) };
+  }
+  return out;
+}
+
+function writeMemory(map: Record<string, RememberedRow>): void {
+  try { localStorage.setItem(ALIAS_MEMORY_KEY, JSON.stringify(map)); } catch { /* Quota */ }
+}
+
+/**
+ * Die gemerkten Zeilen in derselben Form wie die des Zwischenspeichers — je
+ * Gerät EINE Zeile pro gemerkter Gruppe. So verbindet die Faltung unten die
+ * alte Gruppen-Kennung mit der neuen, ohne eine eigene Regel dafür zu brauchen.
+ */
+function rememberedRows(): LinkedChildRow[] {
+  const out: LinkedChildRow[] = [];
+  for (const [childId, r] of Object.entries(readMemory())) {
+    const groups = r.groups.length ? r.groups : [childId];
+    for (const groupId of groups) out.push({ childId, groupId, alId: r.alId ?? null });
+  }
+  return out;
+}
+
+/**
+ * Merkt sich die übergebenen Kind-Geräte-Zeilen und räumt im selben Zug auf.
+ *
+ * Gerufen von `saveLinkedChildrenFromServer` und `removeLinkedChildFromCache`
+ * (`guardian-children.ts`) mit dem Stand, der ab jetzt gilt. `rows` ist die
+ * VOLLSTÄNDIGE neue Liste — nicht ein Ausschnitt, sonst räumt das Aufräumen
+ * unten die übrigen Kinder weg.
+ *
+ * **Aufgeräumt wird über die Kette, nicht über die einzelne Zeile.** Lebendig
+ * ist zunächst, was die aktuelle Liste nennt (Gruppen + AL-IDs, dazu das schon
+ * Gemerkte dieser Geräte). Dann wird so lange weitergezogen, wie ein gemerkter
+ * Eintrag über eine seiner Gruppen oder seine AL-ID an etwas Lebendiges
+ * anschließt. Ohne dieses Weiterziehen fiele genau der Fall durch, für den das
+ * Gedächtnis da ist: Wird das ÄLTESTE Gerät entfernt, wandert die
+ * Gruppen-Kennung auf das nächste — die alte Gruppe steht dann in keiner
+ * aktuellen Zeile mehr, obwohl das Kind unverändert da ist.
+ *
+ * Was am Ende an nichts Lebendigem hängt, fällt weg: das Kind ist nicht mehr
+ * verknüpft, und die Zuordnung „diese Geräte gehören diesem Kind" hat keinen
+ * Zweck mehr (**R6**).
+ */
+export function rememberChildAliases(
+  rows: ReadonlyArray<{ childId?: unknown; groupId?: unknown; alId?: unknown }>,
+): void {
+  if (!Array.isArray(rows)) return;
+  const map = readMemory();
+  const jetzt = new Date().toISOString();
+  for (const row of rows) {
+    const id = trimmed(row?.childId);
+    if (!id) continue;
+    const groupId = trimmed(row?.groupId) || id;
+    const alId = trimmed(row?.alId);
+    const bisher = map[id];
+    const groups = bisher?.groups ? [...bisher.groups] : [];
+    if (!groups.includes(groupId)) groups.push(groupId);
+    map[id] = {
+      // Ein Gerät wandert nicht durch beliebig viele Gruppen; der Schnitt hält
+      // eine verbogene Ablage klein und behält das Jüngste.
+      groups: groups.slice(-MAX_ALIASES),
+      // Eine einmal bekannte AL-ID nicht gegen eine leere tauschen: der Server
+      // liefert sie nicht in jedem Paket, und sie ist die stärkere Klammer.
+      alId: alId || bisher?.alId || null,
+      seenAt: jetzt,
+    };
+  }
+
+  const lebendeGruppen = new Set<string>();
+  const lebendeAlIds = new Set<string>();
+  const anschliessen = (groups: string[], alId: string | null | undefined): boolean => {
+    let gewachsen = false;
+    for (const g of groups) {
+      const wert = trimmed(g);
+      if (wert && !lebendeGruppen.has(wert)) { lebendeGruppen.add(wert); gewachsen = true; }
+    }
+    const a = trimmed(alId);
+    if (a && !lebendeAlIds.has(a)) { lebendeAlIds.add(a); gewachsen = true; }
+    return gewachsen;
+  };
+  for (const row of rows) {
+    const id = trimmed(row?.childId);
+    if (!id) continue;
+    anschliessen([trimmed(row?.groupId) || id, ...(map[id]?.groups ?? [])], trimmed(row?.alId) || map[id]?.alId);
+  }
+  // Weiterziehen, bis nichts Neues mehr dazukommt. Die Grenze ist keine
+  // Schätzung: die beiden Mengen wachsen nur, und mehr Elemente als hier
+  // gezählt kann es nicht geben — jede Runde, die weiterläuft, legt mindestens
+  // eines nach. Sie ist der Notnagel gegen eine verbogene Ablage, nicht die
+  // Abbruch-Bedingung.
+  const obergrenze = Object.keys(map).length * (MAX_ALIASES + 1) + rows.length * 2 + 2;
+  for (let runde = 0; runde < obergrenze; runde += 1) {
+    let gewachsen = false;
+    for (const [id, eintrag] of Object.entries(map)) {
+      const groups = eintrag.groups.length ? eintrag.groups : [id];
+      const haengtDran =
+        groups.some((g) => lebendeGruppen.has(trimmed(g)))
+        || (!!trimmed(eintrag.alId) && lebendeAlIds.has(trimmed(eintrag.alId)));
+      if (!haengtDran) continue;
+      if (anschliessen(groups, eintrag.alId)) gewachsen = true;
+    }
+    if (!gewachsen) break;
+  }
+  // Geprüft wird NUR noch über die Gruppen. Das ist keine Lücke: wer über seine
+  // AL-ID an etwas Lebendiges anschließt, hat oben im Weiterziehen seine eigene
+  // Gruppe lebendig gemacht. Eine zweite AL-ID-Abfrage hier wäre ein Zweig, den
+  // kein Prüflauf mehr rot bekommt — und genau solche Zweige verrotten.
+  for (const [id, eintrag] of Object.entries(map)) {
+    const groups = eintrag.groups.length ? eintrag.groups : [id];
+    if (groups.some((g) => lebendeGruppen.has(trimmed(g)))) continue;
+    delete map[id];
+  }
+
+  // Notnagel-Deckel: ältester Eintrag fliegt zuerst.
+  const ids = Object.keys(map);
+  if (ids.length > MAX_MEMORY) {
+    ids
+      .sort((a, b) => (map[a]?.seenAt ?? '').localeCompare(map[b]?.seenAt ?? ''))
+      .slice(0, ids.length - MAX_MEMORY)
+      .forEach((id) => delete map[id]);
+  }
+  writeMemory(map);
+}
+
 /**
  * Alle Geräte-Kennungen, unter denen Daten zu DIESEM Kind liegen können —
  * die gefragte Kennung immer zuerst, danach die übrigen Geräte desselben
@@ -142,7 +327,9 @@ export function childDeviceAliases(childId: string, hint?: ChildAliasHint): stri
   // Verwalter-Sicht: Zeilen desselben Kindes über Gruppen-Kennung ODER AL-ID
   // einsammeln, bis nichts Neues mehr dazukommt (eine Zeile kann über die
   // Gruppe hereinkommen und eine weitere über ihre AL-ID nachziehen).
-  const rows = linkedChildRows();
+  // 1347h: aktuelle Zeilen PLUS die einmal gesehenen — sonst reißt die Brücke
+  // in dem Moment, in dem eine Zeile aus der Server-Liste fällt.
+  const rows = [...linkedChildRows(), ...rememberedRows()];
   const ids = new Set<string>([self]);
   const groups = new Set<string>();
   const alIds = new Set<string>();

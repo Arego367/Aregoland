@@ -1873,8 +1873,17 @@ SMOKE_TESTS=(
   # ein fremdes Kind, dass Profil/Taschengeld/Punkte ihr Kind unter jeder
   # seiner Kennungen finden, dass ein Kennungs-Wechsel keine Gutschrift
   # doppelt bucht, und den Drift-Waechter ueber die gespiegelten
-  # Speicher-Schluessel. Gegenproben: 6 Mutationen (Aliasse je Speicher weg,
-  # AL-ID-Faltung weg, Dedup weg) machen ihn rot; heiler Stand 30/30 gruen.
+  # Speicher-Schluessel.
+  # 1347h dazu: das GEDAECHTNIS. Faellt eine Geraete-Zeile aus der
+  # Server-Liste (Geraet entfernt; einziges Geraet kommt unter neuer Kennung
+  # zurueck), bleibt der Bestand darunter erreichbar — ueber die
+  # Gruppen-Geschichte und ueber die AL-ID, auch ueber ZWEI Wegfaelle hinweg.
+  # Und wird das Kind geloest, faellt sein ganzes Gedaechtnis mit (R6).
+  # Der Zwei-Wegfall-Fall steht hier mit Absicht: mit nur EINEM Kettenglied
+  # liessen drei Mutationen den Prueflauf gruen durch, weil jeweils ein
+  # anderer Pfad rettete.
+  # Gemessen: heiler Stand 30/30 gruen; 13 Gegenproben einzeln, Rest heil —
+  # 13 von 13 rot.
   tests/child-device-aliases.smoke.mjs
   # UPLOAD-DROSSEL (524z) — der Nutzer stellt ein, wie viel Leitung die Wolke
   # nehmen darf. Zwei Klassen von Fehlern haengen hier: (1) die Drossel bremst

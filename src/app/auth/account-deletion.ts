@@ -91,6 +91,16 @@ export async function wipeLocalAccount(): Promise<void> {
   } catch {}
 }
 
+// 1347l: Was hier verschwindet, kann NIEMAND für den Nutzer zurückholen — der
+// Server hält nichts davon (**S2**). Ein Verwalter verliert dabei auch die Namen
+// und Kassenbücher seiner Kinder: die liegen nur auf seinen Geräten (368i/11.14).
+// Hat er ein zweites eigenes Gerät, bringt der Abgleich das meiste zurück; hat er
+// keines, ist es weg. Der Bestätigungs-Dialog sagt das jetzt vorher
+// (`settings.localDeleteConfirmDesc`) — vorher stand dort nur, was BLEIBT, plus
+// die für ein Ein-Geräte-Konto schlicht falsche Zusage „beim nächsten Start
+// kannst du die Daten wiederherstellen". Wer diese Liste unten ändert, ändert
+// den Text mit.
+//
 // Aufgabe 1137b: „Lokal löschen" — leert App-Cache und alle Konto-Daten,
 // behält aber Auth-Material (Aregoland-ID + Schlüssel + EUDI-Hash) und
 // UI-Settings (Sprache, Dunkelmodus). Nach `location.reload()` startet die
