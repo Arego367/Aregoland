@@ -72,8 +72,8 @@ export const CASES: AuditCases = {
     seed: ohneZustimmung,
   },
   /**
-   * Die Tuer-Wahl dahinter: neues Konto, Kind-Konto ueber einen Verwalter,
-   * Geraet hinzufuegen, Konto wiederherstellen.
+   * Die Weg-Wahl dahinter. Seit 1348a sind es ZWEI Karten: ein neues Konto
+   * anlegen oder ein vorhandenes auf dieses Geraet dazunehmen.
    */
   'willkommen/tuer-wahl': {
     deck: '2',
@@ -82,14 +82,19 @@ export const CASES: AuditCases = {
     seed: mitZustimmung,
   },
   /**
-   * Der Verwalter-Weg (`mode: 'guardian'`) — der Weg eines KINDES in die App.
-   * Innerer Zustand des Schirms, erreicht ueber denselben Knopf wie beim
-   * Nutzer.
+   * Weg 2 (`mode: 'device'`) — dieses Geraet kommt zu einem vorhandenen Konto
+   * dazu. Innerer Zustand des Schirms, erreicht ueber die zweite Karte.
+   *
+   * Trat bis 1348a als `willkommen/verwalter-weg` an: dort fuehrte dieselbe
+   * Stelle in den Kind-Verwalter-Scanner, den Aras vom Einstieg genommen hat
+   * („DAS mit Kind Einfuegen brauchen wir dort nicht"). Gemessen wird weiter der
+   * innere Zustand hinter der Wahl — nur ist es jetzt der QR-Schirm mit dem
+   * Wartehinweis und dem stillen Ausweg zur Konto-Rueckholung.
    */
-  'willkommen/verwalter-weg': {
+  'willkommen/geraet-dazu': {
     deck: '2',
     modus: 'ansicht',
-    open: ['button:has-text("Kind")'],
+    open: ['button:has-text("Vorhandenes Konto")'],
     render: () => React.createElement(OnboardingScreen, { onComplete: NOOP } as never),
     seed: mitZustimmung,
   },

@@ -35,7 +35,7 @@ async function freshAccount(page: import('@playwright/test').Page) {
   await expect(page.getByText('Willkommen bei Aregoland')).toBeVisible({ timeout: 20_000 });
   await page.getByText('Ich habe die Datenschutzerkl').click();
   await page.getByRole('button', { name: 'Weiter' }).click();
-  await page.getByText('Eigenes Konto einrichten').first().click();
+  await page.getByText('Neues Konto anlegen').first().click();
   await expect(page.getByTestId('dashboard-tile-menschen')).toBeVisible({ timeout: 25_000 });
 }
 

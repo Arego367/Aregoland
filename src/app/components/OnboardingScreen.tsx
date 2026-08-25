@@ -1,19 +1,16 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
-import { ShieldCheck, Users, Camera, X, ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy } from "lucide-react";
-import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
+import { ArrowLeft, Sparkles, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy } from "lucide-react";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
-  decodeChildLinkPayload,
   recoverByEudiHash,
   addThisDeviceToEudi,
   defaultDeviceName,
 } from "@/app/auth/identity";
 import { setAccountSecret } from "@/app/auth/account-secret";
-import { createOwnAccount, linkToGuardian } from "@/app/lib/fsk-actions";
+import { createOwnAccount } from "@/app/lib/fsk-actions";
 import { markOnboardingDone } from "@/app/auth/fsk";
-import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import {
   buildDeviceAddQrPayload,
   decodeReceivedAccountAnchor,
@@ -22,8 +19,8 @@ import {
 } from "@/app/lib/device-pairing";
 import { markDeviceNeedsInitialSnapshot } from "@/app/lib/device-sync";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
-import { confirmThisDeviceWithLocalProof } from "@/app/auth/device-trust";
-// 867 — Tür D: Konto zurückholen per EUDI (ohne Bestandsgerät).
+// Konto zurückholen per Nest-Tresor (867) — kein eigener Weg mehr auf dem
+// Einstiegs-Bild, sondern der Notausgang INNERHALB von Weg 2 (1348a).
 import {
   isSelfEudiProofValue, normalizeEudiProofValue, setLocalEudiProof, type EudiProof,
 } from "@/app/auth/eudi-recovery";
@@ -39,38 +36,56 @@ import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-conse
  * Türen-Onboarding (Aufgabe 441h, schlank gemacht mit 1056m).
  *
  * Erster Eindruck der App. **Er ist keine Schranke mehr — und kein Text-Berg.**
- * 1056x: Auf dem Bildschirm stehen nur noch die Überschrift und die vier
- * Karten-Titel. Aras: „Das sind tonnen weiß Text was erklärt es genau, brauchen
- * wir nicht. Reicht nur diesen Überschrift, Nutzer sind keine Idioten das es
- * solche Erklärungen brauchen würde." Wer doch eine Erklärung sucht, findet alle
- * vier Wege ausführlich in der Bedienung; und was wirklich zu tun ist, sagt
- * ohnehin erst der Schritt NACH dem Tippen (der Scanner nennt den Code).
- * Für Screenreader trägt der Titel den Namen der Karte allein — an den
- * Beschreibungen hing kein `aria-label`/`aria-describedby` (geprüft, R5).
+ * 1056x: Auf dem Bildschirm stehen nur die Überschrift und die Karten-Titel.
+ * Aras: „Das sind tonnen weiß Text was erklärt es genau, brauchen wir nicht.
+ * Reicht nur diesen Überschrift, Nutzer sind keine Idioten das es solche
+ * Erklärungen brauchen würde." Wer doch eine Erklärung sucht, findet die Wege
+ * ausführlich in der Bedienung; und was wirklich zu tun ist, sagt ohnehin erst
+ * der Schritt NACH dem Tippen. Für Screenreader trägt der Titel den Namen der
+ * Karte allein — an den Beschreibungen hing kein `aria-label`/`aria-describedby`
+ * (geprüft, R5).
  *
  * 1056m davor: Aras hat den Weg durchgespielt und gekürzt — „Ich wollte auch gar
  * keine Sperre von Anfang an haben, ein Nutzer darf reingehen aber eben mit FSK 0
  * Konto, so wie mit funktionierendem EUDI wäre das." Übrig sind zwei Griffe: der
  * Datenschutz-Haken (den schreibt die DSGVO vor, nicht wir) und ein Tipp auf
- * einen der vier Wege.
+ * einen der beiden Wege.
  *
- *  - Tür A „Eigenes Konto einrichten" → EIN Tipp. Legt still den Konto-Anker und
- *    das Konto-Geheimnis an, dann ist der Mensch drin — auf FSK 0. Kein Name
- *    (den pflegt er in „Mein Konto" nach, wenn er mag), keine Alters-Auswahl
- *    (die gibt es seit 1056b nicht mehr, P1), kein Warte-Bildschirm.
- *  - Tür B „Dieses Gerät gehört einem Kind" → Verwalter-Anbinden (QR vom Eltern-
- *    Gerät scannen). Koppelt das Gerät an einen Verwalter; die Stufe setzt danach
- *    der Verwalter.
- *  - Tür C „Dieses Gerät einem Konto zuordnen" → Geräte-Kopplung; Name und Stufe
- *    kommen mit dem Konto mit, darum fragt diese Tür nichts davon ab.
- *  - Tür D „Konto zurückholen" (867) → für den, dessen EINZIGES Gerät weg ist.
- *    Ohne sie endete jeder Geräte-Verlust hier: die App würfelte still eine neue
- *    Identität, und alles Alte blieb unerreichbar verschlossen. Tür C hilft da
- *    nicht — sie braucht ein Bestandsgerät zum Scannen. Diese Tür braucht nur den
- *    EUDI-Nachweis und die Adresse des eigenen Nests: von dort kommt der
- *    verschlossene Tresor mit Konto-Anker + Konto-Geheimnis, den nur der
- *    Nachweis öffnet. Danach ist dieses Gerät ein vollwertiges Konto-Gerät und
- *    zieht sich den Rest wie jedes frisch gekoppelte.
+ * **ZWEI Wege, nicht vier (1348a).** Aras ist beim Zweitgerät seines Kindes genau
+ * hier steckengeblieben: „Also Mann hat da 4 Optionen die einige verwirren sind.
+ * DAS mit Kind Einfügen brauchen wir dort nicht. Reicht nur zwei Optionen eines
+ * das ist für ein neues Konto und andere bereits vorhandenen Konto hinzufügen."
+ *
+ *  - Weg 1 „Neues Konto anlegen" → EIN Tipp. Legt still den Konto-Anker und das
+ *    Konto-Geheimnis an, dann ist der Mensch drin — auf FSK 0. Kein Name (den
+ *    pflegt er in „Mein Konto" nach, wenn er mag), keine Alters-Auswahl (die gibt
+ *    es seit 1056b nicht mehr, P1), kein Warte-Bildschirm.
+ *  - Weg 2 „Vorhandenes Konto hinzufügen" → Geräte-Kopplung: dieses Gerät zeigt
+ *    seinen Code, ein Bestandsgerät des Kontos scannt ihn. Name und Stufe kommen
+ *    mit dem Konto mit, darum fragt dieser Weg nichts davon ab.
+ *
+ * **Was raus ist und wo es geblieben ist.**
+ *  - Das Verwalter-Anbinden („Dieses Gerät gehört einem Kind") war die Falle: es
+ *    legt ein NEUES Kind-Konto an, während man ein VORHANDENES aufs zweite Gerät
+ *    holen will. Es ist nicht verschwunden, nur nicht mehr am Eingang — der Weg
+ *    läuft nach dem Anlegen über Kreis → Verwalter anbinden (`FamilyTab`) und
+ *    über den allgemeinen Scanner (`QRCodeScreen`), beide über dieselbe
+ *    Kernaktion `linkToGuardian`.
+ *  - „Konto zurückholen" (867) ist kein eigener Weg mehr, sondern der Notausgang
+ *    INNERHALB von Weg 2 („Kein anderes Gerät mehr?"). Inhaltlich ist es dasselbe
+ *    — ein vorhandenes Konto auf dieses Gerät holen —, nur ohne Bestandsgerät
+ *    zum Scannen: Nachweis + Nest-Adresse öffnen den Tresor mit Konto-Anker und
+ *    Konto-Geheimnis. Wegfallen darf er nicht, sonst endet jeder Geräte-Verlust
+ *    in einer Sackgasse (P5/P14).
+ *  - Der Siegel-Schritt „Mit EUDI bestätigen" nach der Kopplung ist weg (Aras:
+ *    „Verwirrend ist auch noch das mit EUDI bestätigung. Hier sollte dieses
+ *    Hinweis erstmal gar nicht geben, denn wir haben es noch nicht richtig. Wenn
+ *    wir Sandbox einbauen, dann kann dieser Hinweis wieder kommen."). Er hat
+ *    **nichts durchgesetzt**: die Sperre kritischer Aktionen ist der Server-Flag
+ *    `eudi_verified` und steht unverändert; das Angebot zum Bestätigen lebt
+ *    weiter im `DeviceConfirmBanner` — dort, wo eine gesperrte Aktion es braucht
+ *    (P14). Ohne den Schritt verhält sich die Kopplung wie früher „Später
+ *    bestätigen": neu starten, Rest wie gehabt.
  *
  * **Die FSK-0-Mauer bleibt** — sie steht unverändert in `isAccountUnverified()`
  * und gated die sozialen AKTIONEN (Kontakt hinzufügen, Haus beitreten, scannen).
@@ -87,7 +102,7 @@ import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-conse
  * ist. `markOnboardingDone()` (auth/fsk.ts) ist der Anker dafür — NICHT mehr
  * `fsk.verified`, denn ein FSK-0-Konto ist jetzt ein gültiger Endzustand.
  *
- * Datenschutz-Zustimmung (Aufgabe 535h, DSGVO-Befund 2): Bevor eine Tür gewählt
+ * Datenschutz-Zustimmung (Aufgabe 535h, DSGVO-Befund 2): Bevor ein Weg gewählt
  * werden kann, muss der Nutzer (bzw. beim Kind das koppelnde Elternteil) die
  * Datenschutzerklärung lesen können und aktiv zustimmen. Die Zustimmung wird rein
  * lokal festgehalten (`privacy-consent.ts`), nie zum Server geschickt. Ist sie
@@ -98,7 +113,13 @@ interface Props {
   onComplete: () => void;
 }
 
-type Mode = "choice" | "guardian" | "device" | "recover";
+/**
+ * „recover" ist KEIN Eintrag auf dem Wahl-Bild (1348a), sondern ein Unter-Zustand
+ * von „device": derselbe Zweck (vorhandenes Konto auf dieses Gerät), nur ohne
+ * Bestandsgerät. Zurück aus „recover" führt darum nach „device", nicht nach
+ * „choice".
+ */
+type Mode = "choice" | "device" | "recover";
 
 export default function OnboardingScreen({ onComplete }: Props) {
   const { t } = useTranslation();
@@ -156,92 +177,13 @@ export default function OnboardingScreen({ onComplete }: Props) {
     }
   }, [verifying, onComplete]);
 
-  // ── Tür B: Verwalter-Anbinden ───────────────────────────────────────────────
-  const scannerRef = useRef<QrCameraScanner | null>(null);
-  const scanProcessed = useRef(false);
-  const [scanActive, setScanActive] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [linking, setLinking] = useState(false);
-
-  const stopScanner = useCallback(() => {
-    if (scannerRef.current) {
-      scannerRef.current.stop().catch(() => {});
-      scannerRef.current.clear();
-      scannerRef.current = null;
-    }
-    setScanActive(false);
-  }, []);
-
-  const startScanner = useCallback(async () => {
-    setScanError(null);
-    setScanActive(true);
-    scanProcessed.current = false;
-    await new Promise((r) => setTimeout(r, 100));
-    const el = document.getElementById("onboarding-scan-region");
-    if (!el) { setScanError(t("settings.fskParentCameraError")); setScanActive(false); return; }
-    try {
-      const cameras = await Promise.race([
-        getCameras(),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 5000)),
-      ]);
-      if (!cameras.length) { setScanError(t("settings.fskParentNoCamera")); setScanActive(false); return; }
-      const scanner = new QrCameraScanner("onboarding-scan-region");
-      scannerRef.current = scanner;
-      await scanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        async (decoded) => {
-          if (scanProcessed.current) return;
-          const parentId = decodeChildLinkPayload(decoded.trim());
-          if (!parentId) return;
-          scanProcessed.current = true;
-          try { await scanner.stop(); } catch { /* schon gestoppt */ }
-          try { scanner.clear(); } catch { /* schon geleert */ }
-          scannerRef.current = null;
-          setScanActive(false);
-
-          const identity = loadIdentity();
-          const childId = identity?.deviceId ?? "";
-          if (!identity || !childId) return;
-          if (parentId === childId) { setScanError(t("qrScreen.childLinkSelf")); return; }
-
-          setLinking(true);
-          const res = await linkToGuardian(identity, parentId);
-          setLinking(false);
-          if (res.ok) {
-            markOnboardingDone();
-            onComplete();
-          } else if (res.errorCode === "network") {
-            setScanError(t("qrScreen.childLinkNetworkError"));
-          } else {
-            setScanError(childLinkErrorMessage(t, res.status, res.errorCode));
-          }
-        },
-        () => {},
-      );
-    } catch (e) {
-      console.error("Onboarding-Scanner-Fehler:", e);
-      setScanError(t("settings.fskParentCameraError"));
-      setScanActive(false);
-    }
-  }, [t, onComplete]);
-
-  // Kamera sauber stoppen, wenn die Tür verlassen oder das Onboarding beendet wird.
-  useEffect(() => {
-    if (mode !== "guardian") stopScanner();
-    return () => stopScanner();
-  }, [mode, stopScanner]);
-
-  // ── Tür C: Dieses Gerät zu meinem Konto hinzufügen (503e) ────────────────────
+  // ── Weg 2: Vorhandenes Konto hinzufügen (503e) ───────────────────────────────
   // Dieses (neue) Gerät zeigt einen QR mit NUR seiner öffentlichen Identität und
   // wartet, bis ein bestehendes Gerät den verschlüsselten Account-Anker zustellt.
   const [deviceQr, setDeviceQr] = useState<string | null>(null);
-  const [deviceState, setDeviceState] = useState<"waiting" | "joining" | "confirm" | "error">("waiting");
+  const [deviceState, setDeviceState] = useState<"waiting" | "joining" | "error">("waiting");
   const [deviceError, setDeviceError] = useState<string | null>(null);
-  const [confirmBusy, setConfirmBusy] = useState(false);
   const deviceProcessed = useRef(false);
-  // 717 (Welle C): Der Neustart wartet auf den Siegel-Schritt — hier gemerkt.
-  const deviceReloadRef = useRef<(() => void) | null>(null);
 
   // QR erzeugen, sobald die Tür betreten wird.
   useEffect(() => {
@@ -322,21 +264,31 @@ export default function OnboardingScreen({ onComplete }: Props) {
             let done = false;
             return () => { if (!done) { done = true; window.location.reload(); } };
           })();
-          deviceReloadRef.current = reloadOnce;
           // 582i: dem scannenden Gerät bestätigen, dass der Anker ankam und die
           // Kopplung hier vollzogen ist — erst dann zeigt es echten Erfolg. 601:
-          // mit der ursprünglichen QR-ID, nicht der frisch vergebenen. (Der Ack
-          // läuft unabhängig vom Siegel-Schritt unten — best-effort.)
+          // mit der ursprünglichen QR-ID, nicht der frisch vergebenen.
+          //
+          // 1348a: Hier steht wieder EXAKT die 602-Fassung. Zwischen Kopplung und
+          // Neustart lag seit 717 der Siegel-Schritt; er hat das Zeitfenster für den
+          // Ack nebenbei mitgeliefert. Mit ihm fällt es weg — und ein sofortiger
+          // Reload würgt den eben geöffneten Relay ab, worauf das scannende Gerät
+          // fälschlich „Noch nicht bestätigt" zeigt, obwohl hier alles geklappt hat.
+          // Genau dagegen war 602 gebaut, darum nichts Neues erfunden:
+          //   • Der Rückruf hängt an `ws.onopen` (`relayToInbox` → `onFirstSend`),
+          //     nicht an einer geratenen Frist.
+          //   • Die 1,5 s Nachlauf decken die erste Wiederholung der Sende-Treppe
+          //     ab (`relayToInbox` sendet bei 0/1500/4000/9000 ms).
+          //   • Der 8-s-Fallback greift, wenn die WS nie öffnet (Gegenseite offline).
+          // `reloadOnce` ist idempotent, doppeltes Feuern schadet nicht.
           if (typeof from === "string" && from) {
-            sendAccountAnchorAck(from, ackDeviceId, () => {});
+            sendAccountAnchorAck(from, ackDeviceId, () => setTimeout(reloadOnce, 1500));
+            setTimeout(reloadOnce, 8000);
+          } else {
+            // Ohne `from` öffnet `sendAccountAnchorAck` gar keine WS — es gibt
+            // nichts abzuwürgen. Die 1,5 s bleiben trotzdem stehen wie in 602:
+            // sie geben den Schreibvorgängen der Kopplung Zeit, fertig zu werden.
+            setTimeout(reloadOnce, 1500);
           }
-          // 717 (Welle C): Statt sofort neu zu starten, das EUDI-Siegel anbieten —
-          // der Nachweis (EUDI-Hash) ist eben per E2E-Kopplungs-Umschlag mitgereist,
-          // EIN Tipp bestätigt das Gerät (Testphase; 2027 fragt hier die Wallet).
-          // Der Neustart (bootet den Konto-Abgleich, siehe 602-Kommentar oben)
-          // folgt nach dem Tipp bzw. nach „Später" — dann übernimmt der
-          // DeviceConfirmBanner in den Einstellungen das Siegel.
-          setDeviceState("confirm");
         } catch (err) {
           console.error("Gerät-Pairing fehlgeschlagen:", err);
           deviceProcessed.current = false;
@@ -349,18 +301,16 @@ export default function OnboardingScreen({ onComplete }: Props) {
     return () => window.removeEventListener(DEVICE_ADD_ANCHOR_EVENT, handler);
   }, [mode, t]);
 
-  // ── Tür D: Konto zurückholen per EUDI (867) ─────────────────────────────────
-  // Der Weg für „einziges Gerät weg". Zwei Angaben genügen: der EUDI-Nachweis
+  // ── Notausgang in Weg 2: Konto zurückholen (867) ────────────────────────────
+  // Der Weg für „einziges Gerät weg". Zwei Angaben genügen: der Nachweis
   // (öffnet den Tresor) und die Adresse des eigenen Nests (dort liegt er). Die
   // Adresse kann NICHT vom Server kommen — er speichert nichts und soll auch
   // nicht wissen, wo die Nester stehen; es ist dieselbe, die der Mensch beim
   // Einrichten seines Nests eingetippt hat.
   const [recoverUrl, setRecoverUrl] = useState("");
   const [recoverProof, setRecoverProof] = useState("");
-  const [recoverState, setRecoverState] = useState<"form" | "busy" | "confirm">("form");
+  const [recoverState, setRecoverState] = useState<"form" | "busy">("form");
   const [recoverError, setRecoverError] = useState<string | null>(null);
-  const [recoverConfirmBusy, setRecoverConfirmBusy] = useState(false);
-  const recoverReloadRef = useRef<(() => void) | null>(null);
 
   const runRecover = useCallback(async () => {
     if (recoverState === "busy") return;
@@ -433,14 +383,12 @@ export default function OnboardingScreen({ onComplete }: Props) {
       // 607g: frisch verknüpft, noch keine Daten → so lange einen
       // Erst-Schnappschuss anfordern, bis er ankommt.
       markDeviceNeedsInitialSnapshot();
-      markOnboardingDone(); // 1056m: siehe Tür C — vor dem Reload, sonst kommt die Tür-Auswahl zurück.
-      recoverReloadRef.current = (() => {
-        let done = false;
-        return () => { if (!done) { done = true; window.location.reload(); } };
-      })();
-      // 717 Welle C: Siegel anbieten wie nach der Geräte-Kopplung. Der Neustart
-      // (bootet den Konto-Abgleich) folgt nach dem Tipp bzw. nach „Später".
-      setRecoverState("confirm");
+      markOnboardingDone(); // 1056m: vor dem Reload, sonst kommt die Weg-Auswahl zurück.
+      // 1348a: Direkt neu starten. Hier stand seit 717 der Siegel-Schritt („Mit
+      // EUDI bestätigen"); der ist raus, und anders als bei der Geräte-Kopplung
+      // hängt an dieser Stelle keine Empfangs-Bestätigung, auf die zu warten
+      // wäre. Der Neustart bootet den Konto-Abgleich (siehe Weg 2).
+      window.location.reload();
     } catch (err) {
       console.error("Konto-Rückholung fehlgeschlagen:", err);
       setRecoverError(t("onboarding.recoverErrGeneric"));
@@ -448,7 +396,9 @@ export default function OnboardingScreen({ onComplete }: Props) {
     }
   }, [recoverState, recoverUrl, recoverProof, t]);
 
-  const goBackToChoice = () => { stopScanner(); setMode("choice"); setScanError(null); setDeviceError(null); setRecoverError(null); };
+  const goBackToChoice = () => { setMode("choice"); setDeviceError(null); setRecoverError(null); };
+  /** Aus dem Notausgang zurück in Weg 2 — nicht bis auf das Wahl-Bild (1348a). */
+  const goBackToDevice = () => { setMode("device"); setRecoverError(null); };
 
   return (
     // 1043a: `inset-visible` statt `fixed inset-0` — auf dieser Fläche werden
@@ -510,9 +460,15 @@ export default function OnboardingScreen({ onComplete }: Props) {
             </div>
           )}
 
-          {/* ── Wahl der vier Wege ── */}
+          {/* ── Wahl der ZWEI Wege (1348a) ──
+              Vorher standen hier vier Karten. Aras blieb genau hier stehen, als
+              er dem Handy seines Kindes ein zweites Gerät geben wollte: „Also
+              Mann hat da 4 Optionen die einige verwirren sind." Zwei Karten
+              tragen die Sache vollständig — anlegen oder dazunehmen —, und was
+              wegfiel, ist nicht verschwunden, sondern steht dort, wo es hingehört
+              (siehe Kopf-Kommentar). */}
           {consentGiven && mode === "choice" && (
-            <div className="space-y-3">
+            <div className="space-y-3" data-testid="onboarding-ways">
               <button
                 type="button"
                 onClick={createAccount}
@@ -520,24 +476,10 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 className="w-full text-start flex items-center gap-4 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <span className="shrink-0 w-12 h-12 rounded-xl bg-accent text-accent-fg flex items-center justify-center">
-                  <ShieldCheck size={24} aria-hidden="true" />
+                  <Sparkles size={24} aria-hidden="true" />
                 </span>
                 <span className="flex-1">
                   <span className="block font-semibold text-fg">{t("onboarding.doorEudiTitle")}</span>
-                </span>
-                <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMode("guardian")}
-                className="w-full text-start flex items-center gap-4 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <span className="shrink-0 w-12 h-12 rounded-xl bg-icon-green-solid text-white flex items-center justify-center">
-                  <Users size={24} aria-hidden="true" />
-                </span>
-                <span className="flex-1">
-                  <span className="block font-semibold text-fg">{t("onboarding.doorGuardianTitle")}</span>
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
@@ -555,73 +497,10 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
-
-              {/* Tür D (867): der Weg zurück, wenn das EINZIGE Gerät weg ist —
-                  ohne Bestandsgerät, nur mit EUDI-Nachweis. */}
-              <button
-                type="button"
-                onClick={() => setMode("recover")}
-                className="w-full text-start flex items-center gap-4 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <span className="shrink-0 w-12 h-12 rounded-xl bg-icon-amber-solid text-white flex items-center justify-center">
-                  <LifeBuoy size={24} aria-hidden="true" />
-                </span>
-                <span className="flex-1">
-                  <span className="block font-semibold text-fg">{t("onboarding.doorRecoverTitle")}</span>
-                </span>
-                <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
-              </button>
             </div>
           )}
 
-          {/* ── Tür B: Verwalter-Anbinden ── */}
-          {mode === "guardian" && (
-            <div className="space-y-4">
-              <Button variant="ghost" size="sm" onClick={goBackToChoice} aria-label={t("common.back")}>
-                <ArrowLeft size={18} className="rtl-mirror" aria-hidden="true" />
-                {t("onboarding.backToChoice")}
-              </Button>
-
-              <div className="flex items-center gap-3">
-                <span className="shrink-0 w-11 h-11 rounded-xl bg-icon-green-solid text-white flex items-center justify-center">
-                  <Users size={22} aria-hidden="true" />
-                </span>
-                <div>
-                  <h2 className="font-semibold text-fg">{t("onboarding.doorGuardianTitle")}</h2>
-                  <p className="text-sm text-fg-muted">{t("onboarding.guardianScanHint")}</p>
-                </div>
-              </div>
-
-              {scanError && (
-                <NoticeBox tone="danger">
-                  <p role="alert">{scanError}</p>
-                </NoticeBox>
-              )}
-
-              {scanActive ? (
-                <div className="space-y-3">
-                  {/* bg-black bleibt: das ist die Flaeche, auf der das Kamerabild
-                      laeuft — wie in AddDeviceByQrCard und ThemeTab. */}
-                  <div
-                    id="onboarding-scan-region"
-                    /* rollen-umbau: nicht anfassen — Kamerabild-Flaeche */
-                    className="w-full aspect-square rounded-2xl overflow-hidden bg-black"
-                  />
-                  <Button variant="secondary" block onClick={stopScanner}>
-                    <X size={18} aria-hidden="true" />
-                    {t("common.cancel")}
-                  </Button>
-                </div>
-              ) : (
-                <Button block onClick={startScanner} disabled={linking}>
-                  <Camera size={18} aria-hidden="true" />
-                  {linking ? t("common.loading") : t("onboarding.guardianScanBtn")}
-                </Button>
-              )}
-            </div>
-          )}
-
-          {/* ── Tür C: Dieses Gerät zu meinem Konto hinzufügen ── */}
+          {/* ── Weg 2: Vorhandenes Konto hinzufügen ── */}
           {mode === "device" && (
             <div className="space-y-4">
               <Button variant="ghost" size="sm" onClick={goBackToChoice} aria-label={t("common.back")}>
@@ -645,53 +524,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </NoticeBox>
               )}
 
-              {deviceState === "confirm" ? (
-                /* 717 (Welle C): Siegel-Schritt — Gerät ist verbunden, EIN Tipp
-                   bestätigt es per EUDI (mitgereister Nachweis). „Später" startet
-                   ohne Siegel neu; der DeviceConfirmBanner übernimmt dann. */
-                <div className="space-y-4">
-                  <NoticeBox tone="accent" icon={<ShieldCheck size={20} aria-hidden="true" />}>
-                    <p className="text-sm font-medium text-fg">{t("onboarding.deviceConfirmTitle")}</p>
-                    <p className="mt-1 leading-relaxed">{t("onboarding.deviceConfirmBody")}</p>
-                  </NoticeBox>
-                  {deviceError && (
-                    <NoticeBox tone="danger"><p role="alert">{deviceError}</p></NoticeBox>
-                  )}
-                  <Button
-                    block
-                    disabled={confirmBusy}
-                    onClick={() => {
-                      setConfirmBusy(true);
-                      setDeviceError(null);
-                      void confirmThisDeviceWithLocalProof().then((res) => {
-                        setConfirmBusy(false);
-                        if (!res.ok) {
-                          // Siegel scheitert (Netz o.ä.) → trotzdem neu starten;
-                          // der Banner in den Einstellungen bietet es erneut an.
-                          setDeviceError(t("onboarding.deviceConfirmFailed"));
-                          setTimeout(() => deviceReloadRef.current?.(), 2500);
-                          return;
-                        }
-                        deviceReloadRef.current?.();
-                      });
-                    }}
-                  >
-                    {confirmBusy
-                      ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                      : <ShieldCheck size={16} aria-hidden="true" />}
-                    {t("onboarding.deviceConfirmBtn")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    block
-                    disabled={confirmBusy}
-                    onClick={() => deviceReloadRef.current?.()}
-                  >
-                    {t("onboarding.deviceConfirmLater")}
-                  </Button>
-                </div>
-              ) : deviceState === "joining" ? (
+              {deviceState === "joining" ? (
                 <div className="flex flex-col items-center gap-3 py-8 text-fg-muted" role="status">
                   <Loader2 size={28} className="animate-spin text-accent" aria-hidden="true" />
                   <p className="text-sm">{t("onboarding.deviceJoining")}</p>
@@ -719,24 +552,37 @@ export default function OnboardingScreen({ onComplete }: Props) {
                   <NoticeBox tone="info">
                     <p>{t("onboarding.deviceWaiting")}</p>
                   </NoticeBox>
+
+                  {/* Notausgang (1348a): Wer hier steht, WILL ein vorhandenes
+                      Konto auf dieses Gerät holen — hat aber vielleicht kein
+                      Bestandsgerät mehr, das den Code scannen könnte. Genau dafür
+                      ist die Rückholung (867) da. Sie war bis 1348a eine eigene
+                      vierte Karte auf dem Wahl-Bild; als eigener Weg gelesen
+                      verwirrt sie (dasselbe Ziel, zweimal angeboten), als stiller
+                      Ausweg an genau dieser Stelle steht sie da, wo sie gebraucht
+                      wird. Leise gehalten (P13): der Normalfall ist das Scannen. */}
+                  <Button variant="ghost" size="sm" block onClick={() => setMode("recover")}>
+                    {t("onboarding.deviceNoOtherDevice")}
+                  </Button>
                 </div>
               )}
             </div>
           )}
 
-          {/* ── Tür D: Konto zurückholen per EUDI (867) ── */}
+          {/* ── Notausgang in Weg 2: Konto zurückholen (867) ── */}
           {mode === "recover" && (
             <div className="space-y-4">
-              {/* Zurück gibt es NUR im Formular. Läuft die Rückholung oder ist sie
+              {/* Zurück gibt es NUR im Formular — und führt nach Weg 2 zurück,
+                  nicht aufs Wahl-Bild (1348a). Läuft die Rückholung oder ist sie
                   durch, würde ein Tipp auf Zurück den Neustart umgehen: das Gerät
                   wäre bereits mit dem Konto verknüpft und trüge dessen Geheimnis,
-                  stünde aber wieder in der Tür-Auswahl — wer dann „eigenes Konto
-                  einrichten" wählt, legt ein zweites Konto über das eben
+                  stünde aber wieder in der Auswahl — wer dann „neues Konto
+                  anlegen" wählt, legt ein zweites Konto über das eben
                   zurückgeholte. Darum weg damit, sobald es losgeht. */}
               {recoverState === "form" && (
-                <Button variant="ghost" size="sm" onClick={goBackToChoice} aria-label={t("common.back")}>
+                <Button variant="ghost" size="sm" onClick={goBackToDevice} aria-label={t("common.back")}>
                   <ArrowLeft size={18} className="rtl-mirror" aria-hidden="true" />
-                  {t("onboarding.backToChoice")}
+                  {t("common.back")}
                 </Button>
               )}
 
@@ -750,121 +596,65 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </div>
               </div>
 
-              {recoverState === "confirm" ? (
-                /* Geschafft — dasselbe Siegel-Angebot wie nach der Geräte-Kopplung
-                   (717 Welle C): EIN Tipp bestätigt dieses Gerät per EUDI. */
-                <div className="space-y-4">
-                  <NoticeBox tone="accent" icon={<ShieldCheck size={20} aria-hidden="true" />}>
-                    <div role="status">
-                      <p className="text-sm font-medium text-fg">{t("onboarding.recoverDoneTitle")}</p>
-                      <p className="mt-1 leading-relaxed">{t("onboarding.recoverDoneBody")}</p>
-                    </div>
+              <div className="space-y-4">
+                <NoticeBox tone="info">
+                  <p>{t("onboarding.recoverHint")}</p>
+                </NoticeBox>
+
+                {/* Eingabefeld (0.1.37). Die Tastatur-Angaben reisen mit: der
+                    Schlüssel wird abgetippt, ohne `characters` käme er klein an
+                    und ohne `autoCorrect="off"` verbessert die Tastatur ihn kaputt. */}
+                <TextField
+                  id="onboarding-recover-proof"
+                  label={t("onboarding.recoverProofLabel")}
+                  value={recoverProof}
+                  onChange={(v) => { setRecoverProof(v); if (recoverError) setRecoverError(null); }}
+                  placeholder={t("onboarding.recoverProofPlaceholder")}
+                  hint={t("onboarding.recoverProofHint")}
+                  charwise
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+
+                {/* `type="url"` ist keine eigene Form des Bausteins — es ändert nur
+                    die Bildschirm-Tastatur, nicht Aussehen und nicht Bedienung.
+                    Darum die Form `text` mit `inputMode="url"` (0.1.37). */}
+                <TextField
+                  id="onboarding-recover-url"
+                  label={t("onboarding.recoverUrlLabel")}
+                  value={recoverUrl}
+                  onChange={(v) => { setRecoverUrl(v); if (recoverError) setRecoverError(null); }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void runRecover(); } }}
+                  placeholder={t("onboarding.recoverUrlPlaceholder")}
+                  hint={t("onboarding.recoverUrlHint")}
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+
+                {recoverError && (
+                  <NoticeBox tone="danger">
+                    <p role="alert">{recoverError}</p>
                   </NoticeBox>
-                  {recoverError && (
-                    <NoticeBox tone="danger"><p role="alert">{recoverError}</p></NoticeBox>
-                  )}
-                  <Button
-                    block
-                    disabled={recoverConfirmBusy}
-                    onClick={() => {
-                      setRecoverConfirmBusy(true);
-                      setRecoverError(null);
-                      void confirmThisDeviceWithLocalProof().then((res) => {
-                        setRecoverConfirmBusy(false);
-                        if (!res.ok) {
-                          // Siegel scheitert (Netz o.ä.) → trotzdem neu starten;
-                          // der Banner in den Einstellungen bietet es erneut an.
-                          setRecoverError(t("onboarding.deviceConfirmFailed"));
-                          setTimeout(() => recoverReloadRef.current?.(), 2500);
-                          return;
-                        }
-                        recoverReloadRef.current?.();
-                      }).catch(() => {
-                        // Ohne diesen Zweig bliebe „busy" für immer stehen und
-                        // BEIDE Knöpfe (auch „Später") wären gesperrt — das Konto
-                        // ist zurück, aber der Neustart käme nie. Sackgasse.
-                        setRecoverConfirmBusy(false);
-                        setRecoverError(t("onboarding.deviceConfirmFailed"));
-                        setTimeout(() => recoverReloadRef.current?.(), 2500);
-                      });
-                    }}
-                  >
-                    {recoverConfirmBusy
-                      ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                      : <ShieldCheck size={16} aria-hidden="true" />}
-                    {t("onboarding.deviceConfirmBtn")}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    block
-                    disabled={recoverConfirmBusy}
-                    onClick={() => recoverReloadRef.current?.()}
-                  >
-                    {t("onboarding.deviceConfirmLater")}
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <NoticeBox tone="info">
-                    <p>{t("onboarding.recoverHint")}</p>
-                  </NoticeBox>
+                )}
 
-                  {/* Eingabefeld (0.1.37). Die Tastatur-Angaben reisen mit: der
-                      Schlüssel wird abgetippt, ohne `characters` käme er klein an
-                      und ohne `autoCorrect="off"` verbessert die Tastatur ihn kaputt. */}
-                  <TextField
-                    id="onboarding-recover-proof"
-                    label={t("onboarding.recoverProofLabel")}
-                    value={recoverProof}
-                    onChange={(v) => { setRecoverProof(v); if (recoverError) setRecoverError(null); }}
-                    placeholder={t("onboarding.recoverProofPlaceholder")}
-                    hint={t("onboarding.recoverProofHint")}
-                    charwise
-                    inputMode="text"
-                    autoCapitalize="characters"
-                    autoCorrect="off"
-                    spellCheck={false}
-                  />
-
-                  {/* `type="url"` ist keine eigene Form des Bausteins — es ändert nur
-                      die Bildschirm-Tastatur, nicht Aussehen und nicht Bedienung.
-                      Darum die Form `text` mit `inputMode="url"` (0.1.37). */}
-                  <TextField
-                    id="onboarding-recover-url"
-                    label={t("onboarding.recoverUrlLabel")}
-                    value={recoverUrl}
-                    onChange={(v) => { setRecoverUrl(v); if (recoverError) setRecoverError(null); }}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void runRecover(); } }}
-                    placeholder={t("onboarding.recoverUrlPlaceholder")}
-                    hint={t("onboarding.recoverUrlHint")}
-                    inputMode="url"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                  />
-
-                  {recoverError && (
-                    <NoticeBox tone="danger">
-                      <p role="alert">{recoverError}</p>
-                    </NoticeBox>
-                  )}
-
-                  <Button
-                    block
-                    onClick={() => void runRecover()}
-                    disabled={recoverState === "busy" || !recoverUrl.trim() || !recoverProof.trim()}
-                  >
-                    {recoverState === "busy"
-                      ? <Loader2 size={18} className="animate-spin" aria-hidden="true" />
-                      : <LifeBuoy size={18} aria-hidden="true" />}
-                    {recoverState === "busy" ? t("onboarding.recoverBusy") : t("onboarding.recoverStart")}
-                  </Button>
-                  {recoverState === "busy" && (
-                    <p role="status" className="sr-only">{t("onboarding.recoverBusy")}</p>
-                  )}
-                </div>
+                <Button
+                  block
+                  onClick={() => void runRecover()}
+                  disabled={recoverState === "busy" || !recoverUrl.trim() || !recoverProof.trim()}
+                >
+                  {recoverState === "busy"
+                    ? <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                    : <LifeBuoy size={18} aria-hidden="true" />}
+                  {recoverState === "busy" ? t("onboarding.recoverBusy") : t("onboarding.recoverStart")}
+                </Button>
+              {recoverState === "busy" && (
+                <p role="status" className="sr-only">{t("onboarding.recoverBusy")}</p>
               )}
+              </div>
             </div>
           )}
 

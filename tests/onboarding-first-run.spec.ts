@@ -34,6 +34,14 @@ import { test, expect } from '@playwright/test';
  *    ist `aregoland_onboarding_done`, NICHT mehr `fsk.verified` (ein FSK-0-Konto
  *    ist jetzt ein gültiger Endzustand).
  *
+ * 6. ES SIND ZWEI WEGE, NICHT VIER (1348a). Aras blieb genau hier stehen, als er
+ *    dem Handy seines Kindes ein zweites Gerät geben wollte: „Also Mann hat da 4
+ *    Optionen die einige verwirren sind. DAS mit Kind Einfügen brauchen wir dort
+ *    nicht. Reicht nur zwei Optionen eines das ist für ein neues Konto und andere
+ *    bereits vorhandenen Konto hinzufügen." Der Test zählt die Wege, statt nur
+ *    ihre Namen zu lesen — eine fünfte Karte, die sich später wieder
+ *    hereinschleicht, fällt sonst niemandem auf.
+ *
  * Geprüft wird der ECHTE Weg über die echte App (keine nachgebaute Oberfläche),
  * mit frischem Profil je Test — sonst prüfte der Test einen Zustand, den nur er
  * selbst herstellen kann, und hätte die Lücke nie bemerkt.
@@ -42,13 +50,19 @@ import { test, expect } from '@playwright/test';
  * wieder grün):
  *   • `setShowOnboarding` zurück auf `!fsk.verified` allein, also ohne den Merker
  *     → „einmal ist einmal" rot.
- *   • `doorEudiTitle` zurück auf „Mit EUDI bestätigen" → alle fünf rot (die Tür
- *     ist der Einstieg in jeden dieser Wege).
+ *   • `doorEudiTitle` zurück auf „Mit EUDI bestätigen" → alle rot, die durch die
+ *     Tür gehen (sie ist der Einstieg in jeden dieser Wege).
+ *   • 1348a, für die beiden neuen Prüfungen gemessen statt geschätzt:
+ *     eine dritte Karte zurück ins Wahl-Bild → „genau zwei Wege" rot, 1 von 1 Lauf,
+ *     und NUR diese eine (die übrigen 6 blieben grün). `onboarding.deviceConfirmBody`
+ *     zurück in Weg 2 → „kein EUDI-Versprechen" rot, 1 von 1 Lauf, ebenfalls allein.
+ *     Gegen den heilen Stand: 35 von 35 Läufen grün (`--repeat-each=5`), kein
+ *     falsches Rot. Läuft im Deploy-Gate (Phase 2), Eintrag stand schon.
  *
  * Zwei Dinge, die dabei herauskamen und hier stehen bleiben sollen:
  *   • `markOnboardingDone()` allein aus `createAccount` zu entfernen macht NICHTS
  *     rot — `onComplete` in App.tsx setzt den Merker ohnehin. Der Aufruf in der
- *     Tür bleibt trotzdem: die Türen C und D rufen kein `onComplete`, sondern
+ *     Tür bleibt trotzdem: Weg 2 und die Rückholung rufen kein `onComplete`, sondern
  *     laden neu, und für sie ist er der einzige Weg.
  *   • Eine reine Abwesenheits-Prüfung nach `reload()` („Willkommen" nicht da) ist
  *     TRIVIAL erfüllt — das DOM ist in dem Moment leer. Genau daran ging die
@@ -81,10 +95,10 @@ async function expectInsideApp(page: import('@playwright/test').Page) {
   await expect(page.getByText('Willkommen bei Aregoland')).toHaveCount(0);
 }
 
-/** Der Weg ganz durch: Datenschutz + ein Tipp auf „Eigenes Konto einrichten". */
+/** Der Weg ganz durch: Datenschutz + ein Tipp auf „Neues Konto anlegen". */
 async function rightIn(page: import('@playwright/test').Page) {
   await throughConsentGate(page);
-  await page.getByText('Eigenes Konto einrichten').first().click();
+  await page.getByText('Neues Konto anlegen').first().click();
 }
 
 test.describe('Erst-Start von außen', () => {
@@ -93,7 +107,7 @@ test.describe('Erst-Start von außen', () => {
 
     // Ein Fremder muss an der Tür erkennen, dass sie SEIN Weg ist. „EUDI"/
     // „EU-Wallet" als Titel liest sich wie eine App, die er erst besorgen muss.
-    const tuer = page.getByText('Eigenes Konto einrichten').first();
+    const tuer = page.getByText('Neues Konto anlegen').first();
     await expect(tuer).toBeVisible();
     const titel = await tuer.innerText();
     expect(titel.toLowerCase()).not.toContain('eudi');
@@ -109,7 +123,7 @@ test.describe('Erst-Start von außen', () => {
 
     // Und die Tür ist selbst die Aktion — kein Zwischenbildschirm mit
     // Bestätigen-Knopf mehr.
-    await page.getByText('Eigenes Konto einrichten').first().click();
+    await page.getByText('Neues Konto anlegen').first().click();
     await expectInsideApp(page);
   });
 
@@ -153,5 +167,37 @@ test.describe('Erst-Start von außen', () => {
     await expectInsideApp(page);
     const fsk = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_fsk') || '{}'));
     expect(fsk.verified, 'Der Test prüft gerade nicht mehr, was er soll').not.toBe(true);
+  });
+
+  test('genau zwei Wege — anlegen oder dazunehmen, sonst nichts', async ({ page }) => {
+    await throughConsentGate(page);
+
+    // Gezählt wird im Wege-Kasten selbst, nicht auf der ganzen Seite: so misst der
+    // Test die Auswahl und nicht zufälliges Beiwerk drumherum.
+    const wege = page.getByTestId('onboarding-ways');
+    await expect(wege).toBeVisible();
+    await expect(wege.getByRole('button')).toHaveCount(2);
+
+    await expect(wege.getByText('Neues Konto anlegen')).toBeVisible();
+    await expect(wege.getByText('Vorhandenes Konto hinzuf')).toBeVisible();
+
+    // Die zwei Wege, die Aras hier weghaben wollte. „Kind einfügen" gehört nicht
+    // auf ein frisches Gerät (der Weg lebt in Kreis → Elternteil verknüpfen), und
+    // „Konto zurückholen" ist dasselbe Ziel wie Weg 2 — es steht jetzt als stiller
+    // Ausweg INNERHALB von Weg 2, nicht als eigene Karte.
+    await expect(page.getByText('Dieses Gerät gehört einem Kind')).toHaveCount(0);
+    await expect(page.getByText('Konto zurückholen')).toHaveCount(0);
+  });
+
+  test('kein EUDI-Versprechen im Einstieg', async ({ page }) => {
+    await throughConsentGate(page);
+
+    // Aras: „Verwirrend ist auch noch das mit EUDI bestätigung. Hier sollte dieses
+    // Hinweis erstmal gar nicht geben, denn wir haben es noch nicht richtig."
+    // Solange es keine Wallet gibt, darf der Einstieg sie nicht erwähnen — weder
+    // auf dem Wahl-Bild noch auf dem Weg, auf dem ein Gerät dazukommt.
+    await expect(page.getByText(/EUDI/i)).toHaveCount(0);
+    await page.getByText('Vorhandenes Konto hinzuf').first().click();
+    await expect(page.getByText(/EUDI/i)).toHaveCount(0);
   });
 });

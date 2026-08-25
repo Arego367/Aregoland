@@ -130,6 +130,13 @@ export default function ReplaceChildDeviceCard({
         <AddDeviceByQrCard
           t={t}
           deliver={deliver}
+          /* 1348a: Kein „Code einfügen" auf diesem Weg. Hier kommt immer ein
+             Handy dazu, und ein Handy zeigt im Einstieg einen QR — einen Code
+             zum Abtippen gibt es dabei nirgends. Aras stand genau vor diesem
+             Knopf: „diesen CODE gibts es nirgendwo und wir brauchen es nicht."
+             In der allgemeinen Geräte-Liste bleibt er, weil dort ein Nest ohne
+             Kamera gekoppelt wird, das seinen Code auf die Konsole druckt. */
+          allowPasteCode={false}
           title={t('settings.childDeviceReplaceConnectTitle')}
           hint={t('settings.childDeviceReplaceConnectHint', { name: childName })}
           sentText={t('settings.childDeviceReplaceSent', { name: childName })}

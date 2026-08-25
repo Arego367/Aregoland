@@ -35,6 +35,18 @@ export interface AddDeviceByQrCardProps {
    * Fehler-/Erfolgs-Zustände — bleibt derselbe Baustein.
    */
   deliver?: (target: DeviceAddQr) => Promise<void>;
+  /**
+   * 1348a: Zeigt „Stattdessen Code einfügen" an. Standard `true` — hier wird ein
+   * Nest-Speicher-Gerät gekoppelt, das keine Kamera und keinen Bildschirm für
+   * einen QR hat und seinen Koppel-Code stattdessen als Zeile auf die Konsole
+   * druckt (`daemon/nest/nest-config.js`, Print-Code-Only). Für den Weg dagegen,
+   * auf dem ein zweites HANDY dazukommt, gibt es diesen Code nirgends: das neue
+   * Handy zeigt im Einstieg einen QR, sonst nichts. Aras stand genau davor —
+   * „diesen CODE gibts es nirgendwo und wir brauchen es nicht". Darum dort
+   * `false`; gelöscht wird der Weg NICHT, sonst wäre ein Nest ohne Kamera gar
+   * nicht mehr koppelbar (P5).
+   */
+  allowPasteCode?: boolean;
   /** Überschreibt Titel/Erklärung/Erfolgstext für den Verwalter-Weg. */
   title?: string;
   hint?: string;
@@ -43,7 +55,7 @@ export interface AddDeviceByQrCardProps {
 }
 
 export default function AddDeviceByQrCard({
-  t, onLinked, deliver, title, hint, sentText, sendErrorText,
+  t, onLinked, deliver, allowPasteCode = true, title, hint, sentText, sendErrorText,
 }: AddDeviceByQrCardProps) {
   // 593a: Weitere Geräte hinzufügen ist eine kritische Aktion — ein unbestätigtes
   // Gerät darf seinen Konto-Anker nicht an ein neues Gerät weitergeben.
@@ -229,9 +241,11 @@ export default function AddDeviceByQrCard({
           <Button block onClick={startScanner}>
             <Camera size={18} aria-hidden="true" /> {t('settings.deviceAddScanBtn')}
           </Button>
-          <Button variant="secondary" block onClick={() => { setPasteActive(true); setError(null); setState('idle'); }}>
-            {t('settings.deviceAddPasteBtn')}
-          </Button>
+          {allowPasteCode && (
+            <Button variant="secondary" block onClick={() => { setPasteActive(true); setError(null); setState('idle'); }}>
+              {t('settings.deviceAddPasteBtn')}
+            </Button>
+          )}
         </div>
       )}
     </SettingsCard>
