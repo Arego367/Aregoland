@@ -64,16 +64,16 @@ const {
   dropNotificationTap,
   peekPendingNotificationTarget,
 } = await import("../src/app/lib/notification-target.ts");
-const { resolveTargetChat, screenForTarget, notificationStartState } =
+const { resolveTargetChat, screenForTarget, notificationStartState, messageFallbackScreen } =
   await import("../src/app/lib/notification-start.ts");
 const { savePersistedChat, incrementChatUnread, updateChatLastMessage } =
   await import("../src/app/lib/chats.ts");
 
 const resetChats = () => localStorage.removeItem("aregoland_chats");
 /** Legt einen Chat an. `alter` = wie lange die letzte Nachricht her ist. */
-const addChat = (id, unread = 0, alterMs = 0) => {
+const addChat = (id, unread = 0, alterMs = 0, isGroup = false) => {
   savePersistedChat({
-    id, name: id, avatarUrl: "", isGroup: false,
+    id, name: id, avatarUrl: "", isGroup,
     lastMessage: "", time: "12:00", sortKey: Date.now() - alterMs, unreadCount: 0, roomId: `r:${id}`,
   });
   for (let i = 0; i < unread; i++) incrementChatUnread(id);
@@ -203,6 +203,64 @@ ok(
 // einen Chat ohne Raum und es kommt nie eine Verbindung zustande.
 ok("aufgelöster Chat trägt seinen Raum mit",
   resolveTargetChat({ screen: "chat", chatId: "anna" })?.roomId === "r:anna");
+
+// ── 2b. Welche LISTE, wenn kein einzelner Chat feststeht ────────────────────
+// Der zweite Teil von 1336: Das Ziel war richtig und der Tap landete trotzdem
+// im Leeren. Ein grobes Nachrichten-Ziel führte fest auf die Menschen-Liste —
+// aber `buildMenschenEntries` blendet seit 11.4 JEDEN `isGroup`-Chat aus. Wer
+// auf eine Kreis-Gruppen-Meldung tippte, stand danach vor einer Liste, in der
+// genau der gemeldete Chat nicht vorkommt.
+console.log("\n— Grobes Ziel: Gruppe führt in den Kreis, 1:1 zu den Menschen —");
+
+resetChats();
+addChat("familie", 2, 0, true);
+addChat("verein", 3, 0, true);
+ok(
+  "nur Gruppen ungelesen → Kreis (dort stehen sie)",
+  messageFallbackScreen() === "kreis",
+);
+ok("und screenForTarget zieht mit", screenForTarget({ screen: "messages" }) === "kreis");
+
+// Gemischt: Der Nutzer muss selbst wählen, und die Menschen-Liste ist der Ort,
+// an dem 1:1-Chats UND Kontakt-Anfragen zusammenlaufen. Ein Kreis-Sprung würde
+// hier den 1:1-Chat verstecken — also bleibt es bei den Menschen.
+addChat("anna", 1);
+ok(
+  "gemischt (Gruppe + 1:1) → Menschen, nicht raten",
+  messageFallbackScreen() === "menschen",
+);
+
+resetChats();
+addChat("anna", 1);
+addChat("bert", 1);
+ok("nur 1:1 ungelesen → Menschen wie bisher", messageFallbackScreen() === "menschen");
+
+// Kaltstart: Die gemeldete Nachricht liegt noch gar nicht lokal, es gibt also
+// nichts Frisches. Dann bleibt es bei den Menschen — von dort holt die
+// Tap-Vormerkung den Chat ab, sobald er eintrifft.
+resetChats();
+ok("nichts Frisches (Kaltstart) → Menschen", messageFallbackScreen() === "menschen");
+
+// Eine ALTE Gruppe darf den Sprung nicht an sich reißen — dieselbe Frisch-Regel
+// wie oben. Sonst zöge ein vor Tagen liegengelassener Gruppen-Chat jeden Tap in
+// den Kreis, auch wenn die Meldung von einem 1:1-Chat kam.
+resetChats();
+addChat("altegruppe", 2, 0, true);
+ageChat("altegruppe", 3 * 24 * 60 * 60_000);
+ok("alte Gruppe zieht den Sprung NICHT in den Kreis", messageFallbackScreen() === "menschen");
+
+// Und der Start-Bildschirm muss dieselbe Wahl treffen: Bei ZWEI frischen
+// Gruppen ist kein einzelner Chat bestimmbar (resolveTargetChat gibt null) —
+// genau der Fall, in dem die App früher auf der falschen Liste startete.
+resetChats();
+addChat("familie", 2, 0, true);
+addChat("verein", 3, 0, true);
+deliverNotificationTarget({ screen: "messages" });
+const gruppenStart = notificationStartState();
+ok("Start-Bildschirm bei Gruppen-Meldung ist der Kreis", gruppenStart?.screen === "kreis");
+ok("und kein leerer Chat wird aufgemacht", gruppenStart?.chat === null);
+dropNotificationTap();
+resetChats();
 
 // ── 3. Start-Bildschirm ─────────────────────────────────────────────────────
 console.log("\n— Womit die App startet —");

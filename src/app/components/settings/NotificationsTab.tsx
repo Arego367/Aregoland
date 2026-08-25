@@ -8,6 +8,7 @@ import {
   nativeBatteryUnrestricted,
   nativeRequestBatteryUnrestricted,
 } from "@/app/lib/native/bridge";
+import { notifCapability } from "@/app/lib/notif-capability";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
@@ -338,6 +339,44 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
   // egal was gespeichert ist.
   const pushBlocked = !isNativeShell() && ("Notification" in window)
     && Notification.permission === "denied";
+
+  // 1336 (**P14**): Kann dieses Gerät überhaupt etwas anzeigen? Aras hatte auf
+  // dem PC sechs Schalter auf „an" und bekam nie eine Meldung. Den roten Hinweis
+  // dazu gab es schon — aber er steckte in der Karte „Grundeinstellungen", und
+  // die ist beim Öffnen ZU (`openSection` startet auf `null`). Er stand also
+  // hinter einem Klick, den niemand macht, der glaubt, es sei alles an.
+  //
+  // Darum steht der Grund jetzt GANZ OBEN, offen, noch vor den Karten — dort,
+  // wo der Nutzer hinsieht. Er nennt, was los ist, und wer es auflösen kann:
+  // der Mensch (Browser-Erlaubnis) oder wir (fehlender Weck-Weg).
+  // Der Stand wird bei jedem Rendern frisch gelesen — er kann sich aber ändern,
+  // ohne dass React davon erfährt: Der Nutzer erlaubt Meldungen im Browser-Dialog
+  // oder in den Browser-Einstellungen, und `Notification.permission` springt um.
+  // Ohne einen Anstoß bliebe der Hinweis dann stehen, obwohl er erledigt ist —
+  // und der Nutzer, der gerade getan hat, worum wir ihn gebeten haben, sähe
+  // weiter „geht nicht". Zwei Anstöße: unser eigenes Melde-Ereignis (nach der
+  // Erlaubnis-Abfrage) und die Rückkehr zur App (Erlaubnis in den Browser-
+  // Einstellungen umgestellt) — dasselbe Muster wie beim Vollbild-Hinweis oben.
+  const [capTick, setCapTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => setCapTick((n) => n + 1);
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("aregoland:notifications-changed", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("aregoland:notifications-changed", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+  void capTick; // nur der Anstoß zum Neu-Rendern; gelesen wird direkt unten.
+  const cap = notifCapability();
+  const deadReason = cap.reason;
+  const deadText =
+    deadReason === "permission-denied" ? t("settings.notifDeadDenied")
+    : deadReason === "permission-default" ? t("settings.notifDeadDefault")
+    : deadReason === "no-wake-channel" ? t("settings.notifDeadNoWake")
+    : deadReason === "unsupported" ? t("settings.notifDeadUnsupported")
+    : null;
   const masterOn = notif.push && !pushBlocked;
   const effectiveChecked = (key: keyof NotifSettings) => (key === "push" ? masterOn : notif[key]);
 
@@ -353,6 +392,41 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
       />
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
+
+          {/* 1336 (**P14**): Der Grund steht dort, wo es nicht geht — offen,
+              über allem, und er bleibt stehen, bis er behoben ist. Bei
+              „no-wake-channel" ist es kein Fehler des Nutzers, sondern eine
+              Lücke bei uns: dann warnend statt rot, und ohne Handlungs-Knopf,
+              denn er kann nichts tun. Bei „noch nicht gefragt" steht der Knopf
+              dabei, der genau das nachholt. */}
+          {deadText && (
+            <NoticeBox
+              tone={deadReason === "no-wake-channel" ? "warning" : "danger"}
+              icon={<BellRing size={16} aria-hidden="true" />}
+            >
+              <div className="space-y-2">
+                <p className="font-semibold">
+                  {deadReason === "no-wake-channel"
+                    ? t("settings.notifDeadTitleNoWake")
+                    : t("settings.notifDeadTitle")}
+                </p>
+                <p>{deadText}</p>
+                {deadReason === "permission-default" && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      Notification.requestPermission().then(() => {
+                        window.dispatchEvent(new CustomEvent("aregoland:notifications-changed"));
+                      });
+                    }}
+                  >
+                    {t("settings.notifDeadDefaultAction")}
+                  </Button>
+                )}
+              </div>
+            </NoticeBox>
+          )}
 
           {/* 510l: Grundeinstellungen — Master-Schalter + die drei Kanäle. */}
           <CollapsibleSection
@@ -377,11 +451,10 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 />
               ))}
               <GuardianLockNotice kategorie="notifications" />
-              {pushBlocked && (
-                <NoticeBox tone="danger">
-                  {t("settings.notifBlocked")}
-                </NoticeBox>
-              )}
+              {/* 1336: Der frühere rote Hinweis „im Browser blockiert" stand
+                  genau hier — in einer Karte, die beim Öffnen zu ist. Er sagt
+                  jetzt dasselbe ganz oben auf der Seite und offen; ihn hier
+                  stehen zu lassen hieße, dieselbe Ansage zweimal zu machen. */}
               {/* 650a: Anruf am gesperrten Bildschirm braucht die Vollbild-
                   Sonderberechtigung (Android 14+). Fehlt sie, erklären und den
                   Nutzer direkt auf die System-Sonderseite schicken. */}

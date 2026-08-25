@@ -89,12 +89,36 @@ export function resolveTargetChat(target: NotificationTarget): TargetChat | null
   return null;
 }
 
+/**
+ * Wohin ein GROBES Nachrichten-Ziel führt, wenn sich kein einzelner Chat
+ * bestimmen lässt.
+ *
+ * Nicht fest „Menschen": Seit dem Umzug der Gruppen in den Kreis (11.4) blendet
+ * `buildMenschenEntries` JEDEN `isGroup`-Chat aus. Kam die Meldung aus einem
+ * Gruppen-Chat, landete der Tap damit auf einer Liste, in der dieser Chat gar
+ * nicht vorkommt — der Nutzer sah nichts von dem, was ihm gemeldet worden war.
+ *
+ * Also entscheidet der eigene Speicher: Ist alles frisch Ungelesene eine Gruppe,
+ * führt der Tap in den Kreis; sonst (auch bei gemischt oder gar nichts) bleibt
+ * es bei den Menschen, wo 1:1-Chats UND Kontakt-Anfragen zusammenlaufen. Rein
+ * lokal, wie die ganze Ziel-Auflösung.
+ */
+export function messageFallbackScreen(): StartScreen {
+  const now = Date.now();
+  const fresh = loadPersistedChats().filter(
+    (c) => c.unreadCount > 0 && now - c.sortKey <= MESSAGE_TARGET_FRESH_MS,
+  );
+  return fresh.length > 0 && fresh.every((c) => c.isGroup) ? "kreis" : "menschen";
+}
+
 /** Der Bildschirm, auf dem ein Ziel gröbstenfalls landet. */
 export function screenForTarget(target: NotificationTarget): StartScreen {
   switch (target.screen) {
-    // Beide leben auf dem Menschen-Screen: ungelesene Chats und offene
-    // Kontakt-Anfragen laufen dort nebeneinander auf.
+    // Eine Nachricht kann aus einem 1:1-Chat ODER einer Kreis-Gruppe kommen —
+    // wohin, sagt der eigene Speicher (siehe messageFallbackScreen).
     case "messages":
+      return messageFallbackScreen();
+    // Kontakt-Anfragen leben fest auf dem Menschen-Screen.
     case "contacts":
       return "menschen";
     case "chat":
@@ -126,7 +150,12 @@ export function notificationStartState(): { screen: StartScreen; chat: TargetCha
   if (!target) return null;
   const chat = resolveTargetChat(target);
   // Ohne auflösbaren Chat wäre „chatConversation" ein leerer Bildschirm —
-  // dann auf die Liste, wo der ungelesene Chat sein Zeichen trägt.
-  const screen = chat ? "chatConversation" : screenForTarget(target);
-  return { screen: screen === "chatConversation" && !chat ? "menschen" : screen, chat };
+  // dann auf die Liste, wo der ungelesene Chat sein Zeichen trägt. Welche Liste
+  // das ist, entscheidet screenForTarget: bei einer Gruppen-Nachricht der Kreis,
+  // sonst die Menschen.
+  if (!chat) {
+    const screen = screenForTarget(target);
+    return { screen: screen === "chatConversation" ? messageFallbackScreen() : screen, chat: null };
+  }
+  return { screen: "chatConversation", chat };
 }

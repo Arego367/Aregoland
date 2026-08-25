@@ -57,6 +57,7 @@
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import { notifCapability, wakeChannelText } from "@/app/lib/notif-capability";
 import { appStateLabel } from "@/app/lib/app-state";
 import { getStoragePersistState } from "@/app/lib/storage-persist";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
@@ -906,6 +907,15 @@ export function getSettingsInfo(): SettingsInfoRow[] {
 
   add("notifications", "System-Berechtigung", notificationPermission());
   add("notifications", "Weck-Kanal", wakeChannelLabel());
+  // 1336: Was das Gerät WIRKLICH kann. Die Schalter darüber sind der gespeicherte
+  // Wunsch des Nutzers — sie stehen auf „an", auch wenn das Betriebssystem alles
+  // abweist. Genau so war der Mitschnitt von Aras' PC zu lesen: sechs Schalter
+  // „an", und angekommen ist nie etwas. Ohne diese zwei Zeilen muss jeder Leser
+  // sich das aus „System-Berechtigung" selbst zusammenreimen — und wer es
+  // übersieht, sucht den Fehler im Versand statt am Gerät.
+  const cap = notifCapability();
+  add("notifications", "Meldungen möglich", cap.systemNotifications ? "ja" : "nein");
+  add("notifications", "Wecken bei geschlossener App", cap.wakeWhenClosed ? "ja" : "nein");
 
   const spaces = countSpacesWithMutedNotifications();
   add("notifications", "Häuser stummgeschaltet", `${spaces.muted} von ${spaces.total}`);
@@ -1052,10 +1062,19 @@ function notificationPermission(): string {
   return "unbekannt";
 }
 
-/** Über welchen Kanal kann dieses Gerät bei geschlossener App geweckt werden? */
+/**
+ * Über welchen Kanal kann dieses Gerät bei geschlossener App geweckt werden?
+ *
+ * 1336: Kommt jetzt aus `notif-capability.ts` — derselben Stelle, aus der auch
+ * der sichtbare Hinweis in den Einstellungen stammt. Vorher rechnete diese Zeile
+ * es selbst aus und sagte für ALLES, was keine native Hülle ist, „Web-Push/PWA".
+ * Für die PC-App stimmte das nicht: Sie liegt auf `tauri.localhost`, bekommt dort
+ * keinen Service Worker (siehe `main-app.tsx`) und hat damit gar keinen Kanal.
+ * Der Mitschnitt behauptete also einen Weck-Weg, den es nicht gab — und wer ihn
+ * las, suchte den Fehler anschließend an der falschen Stelle.
+ */
 function wakeChannelLabel(): string {
-  const info = getShellInfo();
-  return info ? (info.fcmAvailable ? "FCM" : "keiner") : isNativeShell() ? "nativ" : "Web-Push/PWA";
+  return wakeChannelText();
 }
 
 /**

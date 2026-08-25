@@ -29,6 +29,7 @@ const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'
 const fcm = read('desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandFcmService.kt');
 const sw = read('src/sw.ts');
 const tab = read('src/app/components/settings/NotificationsTab.tsx');
+const cap = read('src/app/lib/notif-capability.ts');
 
 // ── 1. Native Hülle: Anruf + verpasster Anruf ohne Master-Schalter ───────────
 {
@@ -67,8 +68,36 @@ const tab = read('src/app/components/settings/NotificationsTab.tsx');
     'Umschalten: Browser-Riegel greift nur außerhalb der nativen Hülle');
   ok(/const pushBlocked = !isNativeShell\(\)/.test(tab),
     'Anzeige: „blockiert" gilt nur außerhalb der nativen Hülle');
-  ok(/\{pushBlocked && \(/.test(tab),
-    'der rote Hinweis hängt am selben Merkmal (nicht an einer zweiten Kopie)');
+  // 1336: Der Hinweis steht nicht mehr IN der Karte „Grundeinstellungen",
+  // sondern ganz oben auf der Seite — dort stand er hinter einer zugeklappten
+  // Karte und erreichte niemanden (siehe 2.4.9). Die Eigenschaft, die dieser
+  // Wächter schützt, ist unverändert: Er darf seine Bedingung NICHT selbst
+  // zusammenbauen, sondern kommt aus EINER abgeleiteten Stelle. Baut sie jemand
+  // erneut aus `Notification.permission` zusammen, taucht der Kasten in der
+  // nativen Hülle auf — dort ist die Web-Erlaubnis bedeutungslos und meldet
+  // dauerhaft „denied", also sähe JEDER Android-Nutzer „Meldungen sind
+  // blockiert", während sein Handy tadellos meldet.
+  ok(/const cap = notifCapability\(\)/.test(tab),
+    'die Bedingung stammt aus notifCapability() — einer Stelle');
+  ok(/const deadText =[\s\S]{0,600}notifDead/.test(tab),
+    'der Hinweis-Text wird daraus EINMAL abgeleitet (deadText)');
+  ok(/\{deadText && \(/.test(tab),
+    'der Hinweis hängt an genau diesem Wert (nicht an einer zweiten Kopie)');
+  // Und die Quelle selbst muss die native Hülle abfangen, BEVOR die
+  // Web-Erlaubnis überhaupt gelesen wird. Genau diese Reihenfolge ist der
+  // Schutz — steht sie andersherum, greift der Riegel wieder am Handy.
+  // Über Positionen statt über einen Abstands-Regex: Der Abstand wächst mit
+  // jedem Kommentar dazwischen, und ein zu enges Fenster ließe den Wächter
+  // eines Tages rot werden, ohne dass sich die Reihenfolge geändert hat.
+  const capFn = cap.slice(cap.indexOf('export function notifCapability('));
+  const shellAt = capFn.indexOf('getShellInfo()');
+  const permAt = capFn.indexOf('browserPermission()');
+  ok(shellAt >= 0 && permAt >= 0 && shellAt < permAt,
+    'notifCapability fragt die native Hülle ab, BEVOR die Web-Erlaubnis zählt');
+  // Und der Hüllen-Zweig muss dort auch wirklich AUSSTEIGEN (eigenes return),
+  // sonst liefe die Erlaubnis-Prüfung darunter trotzdem noch mit.
+  ok(/if \(shell\) \{\s*return \{/.test(capFn),
+    'und steigt in diesem Zweig sofort aus (eigenes return)');
 }
 
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');

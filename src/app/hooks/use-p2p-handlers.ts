@@ -674,7 +674,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // Ansage derselben Nachricht neben dem Törtchen. Hier zählt die
             // SICHTBARKEIT, nicht der Fokus: Es ist genau die Frage, die die
             // Hülle sich selbst stellt (`isAppVisible`).
-            if (decision.show && previewLevel !== 'none' && !appIsVisible()) {
+            // 1336: NICHT mehr an `previewLevel !== 'none'` gekoppelt. Das
+            // Anreichern trägt zweierlei: den sichtbaren TEXT (Absender/Vorschau)
+            // und das SPRUNG-ZIEL. Nur der Text geht die Vorschau-Stufe etwas an;
+            // das Ziel ist rein lokal gebildet, steht in keiner Meldung und
+            // verrät nichts. Wer „none" gewählt hatte, bekam vorher eine Meldung,
+            // deren Tap NIE in seinen Chat führen konnte — die Stufe schaltete
+            // still die Navigation mit ab. Bei „none" bleiben Titel/Text nun
+            // generisch, nur das Ziel wird nachgereicht.
+            if (decision.show && !appIsVisible()) {
               // Das Sprung-Ziel gleich mitgeben: Hier steht fest, WER geschrieben
               // hat — also führt der Tap direkt in diesen Chat statt nur auf die
               // Menschen-Liste. Rein lokal aufgelöst wie Name und Vorschau.
@@ -2521,9 +2529,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             roomId: groupRoomId,
           });
         };
+        // 1336: Der Kreis zählt mit. Ein Gruppen-Tap setzt den Nutzer seit 11.4
+        // dort ab (Gruppen stehen nicht mehr unter Menschen) — ohne den Kreis in
+        // dieser Liste bliebe die Vormerkung liegen und die Gruppe ginge nicht
+        // auf, obwohl der Nutzer genau dafür getippt hat.
         const groupCanOpenNow =
           !!groupDecision.show &&
-          (currentScreenRef.current === 'menschen' || currentScreenRef.current === 'dashboard');
+          (currentScreenRef.current === 'menschen' ||
+            currentScreenRef.current === 'dashboard' ||
+            currentScreenRef.current === 'kreis');
         const groupTapAlreadySeen = groupCanOpenNow && claimNotificationTapFor(groupRoomId);
         if (groupTapAlreadySeen) {
           openThisGroup();
@@ -2557,7 +2571,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // der Hinweis in der App (sonst zweimal dieselbe Ansage). Die
           // Anreicherung fragt nach der Sichtbarkeit (so entscheidet die Hülle
           // selbst), die Browser-Meldung zusätzlich nach dem Fokus.
-          if (groupDecision.show && groupPreviewLevel !== 'none' && !appIsVisible()) {
+          // 1336: wie im 1:1-Zweig — das Ziel hängt NICHT an der Vorschau-Stufe.
+          // Titel/Text bleiben bei „none" generisch (groupNotifTitle/-Body sind
+          // dann schon die generischen), das Sprung-Ziel wird trotzdem
+          // nachgereicht, sonst führte der Tap nie in die Gruppe.
+          if (groupDecision.show && !appIsVisible()) {
             nativeEnrichWakeup(
               groupIsFile ? 'file' : 'message',
               groupNotifTitle,

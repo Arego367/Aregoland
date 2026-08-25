@@ -20,6 +20,7 @@
     "test:reminder-sync-storm": "tsx tests/reminder-sync-storm.smoke.mjs",
     "test:notification-target-parity": "tsx tests/notification-target-native-parity.smoke.mjs",
     "test:notification-open": "tsx tests/notification-open.smoke.mjs",
+    "test:notif-capability": "tsx tests/notif-capability.smoke.mjs",
     "test:call-accept-window": "tsx tests/call-accept-window.smoke.mjs",
     "test:reminder-title-switch": "playwright test tests/reminder-title-switch.spec.ts",
     "test:menschen": "tsx tests/menschen-build.smoke.mjs",

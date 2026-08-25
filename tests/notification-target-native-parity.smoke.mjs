@@ -99,6 +99,68 @@ for (const kind of kotlinKinds) {
   ok(targetForWakeupKind(kind) !== null, `Kotlin kennt „${kind}" — TypeScript auch`);
 }
 
+// ── Das Ziel muss auch ANKOMMEN ────────────────────────────────────────────
+// Die Prüfungen oben halten die beiden Mapping-Tabellen zusammen. Sie sagen
+// aber nichts darüber, ob das Ziel den Weg in die App je schafft — und genau
+// dort riss die Kette (1336): Der Tap trug ein tadelloses Ziel und landete
+// trotzdem auf der Startseite, während dieser Wächter grün blieb.
+//
+// Grund: Android vergleicht einen startenden Intent per `filterEquals` mit dem
+// Wurzel-Intent der laufenden Task — Action, Kategorie, Komponente, Daten, aber
+// NICHT die Extras. Der blanke Launch-Intent aus `getLaunchIntentForPackage`
+// ist damit ununterscheidbar von „App-Symbol angetippt": Android holt die Task
+// nach vorn, ruft kein `onNewIntent`, und das Ziel-Extra ist still weg.
+//
+// Der Fehler ist von außen unsichtbar (die Meldung erscheint, sie ist nur
+// wirkungslos) und fällt beim Lesen nicht auf — die Zeile SIEHT richtig aus.
+// Darum steht er hier fest verdrahtet und nicht im Ermessen des nächsten Lesers.
+console.log('\n— Der Tap-Intent trägt eine eigene Action (sonst verwirft Android das Ziel) —');
+{
+  const fnAt = src.indexOf('private fun openAppPendingIntent(');
+  ok(fnAt > 0, 'WakeupNotifier.openAppPendingIntent gefunden');
+  if (fnAt > 0) {
+    const fn = src.slice(fnAt, src.indexOf('\n    }', fnAt));
+    // Der Rumpf muss das ACTION_MAIN des Launch-Intents überschreiben.
+    ok(
+      /\bintent\.action\s*=\s*ACTION_NOTIFICATION_TAP\b/.test(fn),
+      'openAppPendingIntent setzt intent.action = ACTION_NOTIFICATION_TAP',
+    );
+    // Und sie muss VOR dem Anhängen des Ziels stehen: steht das Extra auf einem
+    // Intent, der noch als Launcher-Intent gilt, ist die Reihenfolge zwar
+    // technisch egal — die Lesbarkeit aber nicht, und genau diese Stelle wurde
+    // schon einmal falsch gelesen.
+    const actAt = fn.search(/\bintent\.action\s*=/);
+    const extraAt = fn.indexOf('putExtra(EXTRA_TARGET');
+    ok(extraAt > 0, 'openAppPendingIntent hängt EXTRA_TARGET an');
+    ok(actAt > 0 && extraAt > 0 && actAt < extraAt, 'die Action steht vor dem Ziel-Extra');
+    // Die Action darf nie wieder ACTION_MAIN werden — dann wäre der Tap
+    // buchstabengleich mit dem Start über das App-Symbol.
+    ok(
+      !/\bintent\.action\s*=\s*Intent\.ACTION_MAIN\b/.test(fn),
+      'die Action ist NICHT Intent.ACTION_MAIN',
+    );
+  }
+  // Die Action selbst muss eigen und paket-eindeutig sein.
+  ok(
+    /const val ACTION_NOTIFICATION_TAP = "eu\.aregoland\.[^"]+"/.test(src),
+    'ACTION_NOTIFICATION_TAP ist eine eigene, paket-eindeutige Action',
+  );
+  // Gegenprobe am funktionierenden Vorbild: Der Anruf-Weg entkommt derselben
+  // Sperre seit jeher, indem er seine Action setzt. Läuft das dort je zurück,
+  // sind die Anrufe genauso still kaputt — dann soll es hier auffallen.
+  const CALL_KT = new URL(
+    '../desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/IncomingCallNotifier.kt',
+    import.meta.url,
+  );
+  const callSrc = readFileSync(CALL_KT, 'utf8');
+  const callAt = callSrc.indexOf('private fun activityPendingIntent(');
+  ok(callAt > 0, 'IncomingCallNotifier.activityPendingIntent gefunden');
+  if (callAt > 0) {
+    const callFn = callSrc.slice(callAt, callSrc.indexOf('\n    }', callAt));
+    ok(/\bintent\.action\s*=\s*action\b/.test(callFn), 'der Anruf-Weg setzt weiterhin seine eigene Action');
+  }
+}
+
 console.log('');
 if (failed === 0) {
   console.log('— Native Ziel-Parität OK —');

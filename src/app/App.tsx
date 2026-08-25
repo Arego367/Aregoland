@@ -207,7 +207,7 @@ import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 
 import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, ownDisplayName } from "@/app/lib/app-helpers";
 import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notification-target";
-import { notificationStartState, resolveTargetChat } from "@/app/lib/notification-start";
+import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { addGroupEventPending, clearSupersededGroupEventPending } from "@/app/lib/group-event-pending";
 
@@ -598,11 +598,6 @@ export default function App() {
   // ── P2P-Manager-Callbacks registrieren ─────────────────────────────────────
   // P2P-Messages, Calls, Calendar-Invites, Tasks, Groups, Contact-Discover/-Removed.
   // Refs werden reingereicht, damit der ChatScreen seine live-Handler registrieren kann.
-  // 448bx: Fallback-Ziel für den Tap auf die Nachrichten-Benachrichtigung, wenn
-  // (noch) keine Chat-Kennung feststeht — die Menschen-Liste. Stabil memoisiert,
-  // damit der P2P-Handler-Effekt nicht neu aufsetzt.
-  const openMessageList = useCallback(() => setCurrentScreen("menschen"), []);
-
   useP2PHandlers({
     manager,
     activeChatHandlerRef, activeChatStatusRef, activeChatCallRef,
@@ -865,9 +860,12 @@ export default function App() {
           // Nicht eindeutig (mehrere ungelesene Chats) oder die Nachricht liegt
           // noch gar nicht lokal (Kaltstart — sie kommt erst über die frisch
           // aufgebaute Leitung): Liste zeigen, wo jeder Chat sein Zeichen trägt.
+          // WELCHE Liste sagt der eigene Speicher: Gruppen-Chats stehen seit 11.4
+          // nur noch im Kreis, nie unter Menschen — ein Gruppen-Tap lief dort in
+          // eine Liste, in der es den gemeldeten Chat gar nicht gibt.
           // Trifft die Nachricht gleich darauf ein, löst sie den vorgemerkten
           // Tap ein und der Chat öffnet sich von selbst (use-p2p-handlers).
-          openMessageList();
+          setCurrentScreen(messageFallbackScreen() === "kreis" ? "kreis" : "menschen");
           return;
         }
         case "contacts":
@@ -908,7 +906,7 @@ export default function App() {
           return;
       }
     });
-  }, [openMessageList]);
+  }, []);
 
   // 955: Startete die App direkt IM Chat (Meldung angetippt, Chat lokal
   // auflösbar), ist der Melde-Tap damit beantwortet. Ohne dieses Abräumen bliebe

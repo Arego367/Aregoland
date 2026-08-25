@@ -680,6 +680,25 @@ SMOKE_TESTS=(
   #        statt in der App ein zweites Mal anzusagen. Gegenproben stehen im
   #        Kopf der Datei.
   tests/notification-open.smoke.mjs
+  # MELDUNG/NATIV — dasselbe Ziel gibt es ZWEIMAL (TypeScript + Kotlin), weil der
+  #        FCM-Dienst melden koennen muss, wenn die WebView gar nicht laeuft, und
+  #        das Ziel nie ueber den Push kommen darf. Der Waechter haelt beide
+  #        Tabellen zusammen UND prueft, dass der Tap-Intent eine EIGENE Action
+  #        traegt: ohne die ist er fuer Android buchstabengleich mit "App-Symbol
+  #        angetippt", es liefert den Intent nie aus und wirft das Ziel-Extra
+  #        still weg (1336 — Aras landete auf der Startseite). Lief bis 1336 NUR
+  #        von Hand ueber `npm run test:notification-target-parity` und damit
+  #        faktisch nie; genau deshalb blieb der Fall unbemerkt. Gegenprobe:
+  #        die Action-Zeile raus -> 5/5 rot, heil 5/5 gruen.
+  tests/notification-target-native-parity.smoke.mjs
+  # MELDUNG/GERAET — was das Geraet ueberhaupt kann, und WER es aufloesen kann
+  #        (**P14**). Auf Aras' PC standen sechs Schalter auf "an", waehrend das
+  #        System alles abwies; der Mitschnitt meldete obendrein einen Weck-Kanal
+  #        "Web-Push/PWA", den es dort nie gab. Eine Stelle beantwortet das jetzt
+  #        fuer den sichtbaren Hinweis UND die Diagnose — laufen die auseinander,
+  #        sagt die App etwas anderes als der Mitschnitt. Gegenprobe: den
+  #        "no-wake-channel"-Zweig raus -> 5/5 rot, heil 5/5 gruen.
+  tests/notif-capability.smoke.mjs
   # ANRUF — das Aufbau-Fenster nach "Annehmen". Waechter am Quelltext, weil der
   #        Zustand zwischen React-Effekten, nativen Ereignissen und dem
   #        CallManager lebt und sich nicht als Verhalten pruefen laesst. Er

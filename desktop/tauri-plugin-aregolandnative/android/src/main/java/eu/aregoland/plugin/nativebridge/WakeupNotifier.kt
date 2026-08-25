@@ -47,6 +47,29 @@ object WakeupNotifier {
     /** Intent-Extra mit dem Sprung-Ziel (JSON, siehe notification-target.ts). */
     const val EXTRA_TARGET = "aregoland_notification_target"
 
+    /**
+     * EIGENE Action für den Tap auf eine Weck-Meldung — sie ist der Grund, warum
+     * das Ziel überhaupt ankommt, und darf nie wieder wegfallen.
+     *
+     * Android vergleicht einen startenden Intent per `filterEquals` mit dem
+     * Wurzel-Intent der schon laufenden Task. Verglichen werden Action,
+     * Kategorie, Komponente und Daten — **Extras nicht**. Der blanke
+     * Launch-Intent aus `getLaunchIntentForPackage` ist Zeichen für Zeichen
+     * derselbe wie der, mit dem der Nutzer die App vom Startbildschirm aus
+     * geöffnet hat. Ohne eigene Action gilt der Tap Android deshalb als „App-
+     * Symbol nochmal angetippt": Es holt die vorhandene Task nach vorn, ruft
+     * KEIN `onNewIntent` und wirft das Ziel-Extra still weg. Der Nutzer landet
+     * da, wo er die App zuletzt verlassen hat — auf der Startseite (1336).
+     *
+     * Mit eigener Action schlägt `filterEquals` fehl, der Intent wird wirklich
+     * zugestellt und `consumeNotificationTargetIntent` findet sein Extra. Genau
+     * dieselbe Sperre umgeht der Anruf-Weg seit jeher, indem er seine
+     * `ACTION_CALL_*` setzt (siehe `IncomingCallNotifier.activityPendingIntent`)
+     * — und nur deshalb hat der Anruf funktioniert, während die Meldung nicht
+     * ans Ziel führte.
+     */
+    const val ACTION_NOTIFICATION_TAP = "eu.aregoland.plugin.nativebridge.NOTIFICATION_TAP"
+
     /** Kanal-Kategorie: lauter Kanal (Ton/Vibration) + leise Variante. */
     private enum class Category(
         val loudId: String,
@@ -303,6 +326,13 @@ object WakeupNotifier {
     private fun openAppPendingIntent(ctx: Context, notificationId: Int, target: String?): PendingIntent {
         val intent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
             ?: Intent(Intent.ACTION_MAIN).setPackage(ctx.packageName)
+        // Die eigene Action ERSETZT das ACTION_MAIN des Launch-Intents (die
+        // Komponente bleibt gesetzt, also startet weiterhin die richtige
+        // Activity). Ohne sie wirft Android das Ziel-Extra weg — die ganze
+        // Begründung steht bei ACTION_NOTIFICATION_TAP. Sie steht VOR dem
+        // putExtra, damit unmissverständlich ist, dass das Extra ohne sie nie
+        // ankommt.
+        intent.action = ACTION_NOTIFICATION_TAP
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (target != null) intent.putExtra(EXTRA_TARGET, target)
         return PendingIntent.getActivity(
