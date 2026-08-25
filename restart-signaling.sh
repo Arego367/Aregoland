@@ -170,6 +170,43 @@ fi
 rm -f "$BUILD_LOG"
 echo "  ✓ Image(s) bereit"
 
+# ── Bau-Zwischenstände wegräumen ─────────────────────────────────────────────
+#
+# Der Bau oben läuft mit `--no-cache`: BuildKit LIEST den Bau-Cache also nie.
+# Es SCHREIBT ihn aber trotzdem, bei jedem Lauf aufs Neue. Der dicke Brocken ist
+# die Werkzeug-Schicht der ersten Stufe (`apk add python3 make g++`, 313 MB) —
+# `Usage count: 1`, danach liegt sie nur noch da. Zusammen rund 414 MB pro Bau.
+#
+# Ohne Wegräumen wächst das mit jedem Deploy weiter. Auf dem App-Server standen
+# so 31,5 GB aus 76 Bau-Generationen (Aufgabe 1324): mehr als die Hälfte der
+# belegten Platte, kein Byte davon je ein zweites Mal gelesen.
+#
+# ZWEI FALLEN, beide gemessen (1324):
+#  • `--max-used-space` wird vom eingebauten docker-Treiber STILL geschluckt —
+#    kein Fehler, keine Meldung, es passiert schlicht nichts (`Total: 0B`).
+#    Nicht darauf bauen; der Deckel muss über `--filter until=` kommen.
+#  • Ohne `-a` bleiben die dicken Schichten liegen: sie stehen als `Shared: true`
+#    (ihre Blöcke hängen mit am Image), und ohne `-a` fasst prune die nicht an.
+#    Von 31,5 GB kamen so nur 1,1 GB zurück.
+#
+# `until=` misst ab LETZTER BENUTZUNG, nicht ab Bauzeit. Der Lauf von eben hat
+# seine Datensätze gerade angefasst — die bleiben also immer liegen, und mit
+# ihnen die letzten Tage. Genau das ist die „nach und nach"-Bremse aus P6 an der
+# einzigen Stelle, an der sie hier möglich ist: BuildKits Ablage steckt im
+# Docker-Daemon und lässt sich nicht in die Datenmülltonne schieben, ohne den
+# Daemon zu zerlegen. Beweglich ist nur das Fenster.
+#
+# Images fasst `buildx prune` nicht an — das laufende `aregoland-signaling:app`
+# bleibt unberührt. Und scheitert das Wegräumen, hält das den Deploy nicht auf:
+# dann liegt beim nächsten Mal eben etwas mehr da.
+BUILD_CACHE_FENSTER="${AREGOLAND_BUILD_CACHE_FENSTER:-72h}"
+echo "→ Bau-Zwischenstände älter als $BUILD_CACHE_FENSTER wegräumen ..."
+if docker buildx prune --all --force --filter "until=$BUILD_CACHE_FENSTER" >/dev/null 2>&1; then
+  echo "  ✓ Bau-Cache jetzt $(docker buildx du 2>/dev/null | awk '/^Total:/ {print $NF}')"
+else
+  echo "  ! Wegräumen fehlgeschlagen — übersprungen, der Deploy läuft weiter" >&2
+fi
+
 for unit in "${UNITS[@]}"; do
   echo "→ $unit neu starten ..."
   # enable falls noch nicht eingerichtet (idempotent)
