@@ -3045,6 +3045,39 @@ PLAYWRIGHT_TESTS=(
   # ganze Weg, die Einzel-Faelle blieben alle gruen. Zurueckgedreht jedes Mal
   # wieder 8 von 8 gruen.
   tests/kreis-anlegen-rueckkehr.spec.ts
+  # ZUWEISUNGS-BLATT IM KREIS: MENSCHEN, NICHT GERAETE (11.30, Aufgabe 1326b) —
+  # der Befund kam mit einem Bild: neben „Ich selbst" stand nochmal der eigene
+  # Klarname, ein Mensch stand zweimal da, und eine Zeile trug statt eines
+  # Namens eine nackte Kennung. Alle drei kamen aus EINER Stelle: die Liste
+  # wurde roh aus `loadGroupMembers()` gebaut — ein Eintrag pro GERAET, Name so
+  # wie beim Beitritt festgehalten.
+  #
+  # Warum im Gate: das ist keine Logik, die ein Smoke-Test sieht. Die Liste
+  # entsteht in einem `useMemo` des Schirms und fuehrt drei Quellen zusammen
+  # (Konto-Liste = meine Geraete, Personen-Index = fremde Zweitgeraete,
+  # Namens-Kaskade = wie der Mensch heisst). Faellt eine davon weg, stuerzt
+  # nichts ab — es steht nur wieder Unsinn in der Auswahl, mit der der Nutzer
+  # dann einen Termin verteilt.
+  #
+  # Der Aufbau steckt alle vier Fallen in EINE Gruppe, damit ein Lauf jeden Weg
+  # durch dieselbe Liste misst. Die vierte ist eine Gegenprobe nach unten und
+  # der eigentliche Grund fuer ihre Existenz: ein Mensch, den ich AUSSCHLIESS-
+  # LICH aus dieser Gruppe kenne, muss seinen Gruppen-Namen behalten. Die
+  # Namens-Kaskade kennt ihn nicht (sie kennt Kontakte, verknuepfte Kinder,
+  # geteilte Steckbriefe, 1:1-Chats) — ohne den Rueckfall auf die
+  # Mitglieder-Liste haette das Aufraeumen aus einem gut lesbaren Namen ein
+  # „Unbekannt" gemacht. Diese Verschlimmbesserung meldet niemand.
+  #
+  # Gemessen, nicht geschaetzt — 5 Faelle, ~9 s, ein Browser-Kontext.
+  # Verlaesslichkeit: 10 Laeufe gegen den heilen Stand (6x workers=1, 2x mit
+  # Standard-Workern, 2x im CI-Modus) — 10 von 10 gruen, kein einziger flaky.
+  # Gegenprobe vor dem Eintragen, jede Mutation einzeln, Rest heil, jedes Mal
+  # rot: eigene Geraete nur am aktuellen gefiltert 2 von 5 rot; Faltung auf die
+  # Person entfernt 2 rot; Name wieder roh aus der Mitglieder-Liste 2 rot;
+  # Rueckfall auf die Mitglieder-Liste entfernt (die Gegenprobe oben) 2 rot;
+  # die ganze Liste zurueck auf den gemeldeten Stand 4 von 5 rot.
+  # Zurueckgedreht jedes Mal wieder 5 von 5 gruen.
+  tests/kreis-zuweisen-personen.spec.ts
   # HAUS — alle Knoepfe im Kanal-Kopf (SpacesScreen), EAA: Zurueck, Sprach-
   # anruf, Videoanruf, Rollen-Uebersicht. Dieselbe Luecke wie bei
   # call-overlay-ui, nur eine Ebene hoeher: den Kopf, der den Haus-Anruf

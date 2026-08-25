@@ -158,7 +158,8 @@ import Toggle from "./Toggle";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isChildAccount, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildPersons, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { resolveSenderDisplayName, ownDisplayName, resolveMemberName } from "@/app/lib/app-helpers";
+import { resolveSenderDisplayName, ownDisplayName, resolveMemberName, resolveKnownMemberName } from "@/app/lib/app-helpers";
+import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { eventDatesInRange } from "@/app/lib/event-span";
@@ -700,16 +701,59 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   }, [momentGroupCandidates, snapshot.moments]);
 
   // Die Gruppen-PERSONEN (ohne mich) fürs Momente-Compose (Anzeige + recipients).
+  //
+  // EIN MENSCH, EINE ZEILE (1326b). Die Liste kam vorher roh aus
+  // `loadGroupMembers()` — also ein Eintrag pro GERÄT und der Name so, wie er
+  // beim Beitritt in die Mitglieder-Liste geschrieben wurde. Aras sah dadurch
+  // drei Fehler auf einmal: sein eigenes Zweitgerät stand als fremde Person
+  // neben „Ich selbst", ein Mensch mit zwei Geräten stand doppelt da, und beim
+  // Zweitgerät ohne eigenen Namen las er die rohe AL-ID als „Name".
   const groupMemberPersonsById = useMemo(() => {
     const map: Record<string, AvatarPerson[]> = {};
     if (!identity) return map;
     for (const chat of allGroups) {
-      map[chat.id] = loadGroupMembers(chat.id)
-        .filter((m) => m.deviceId !== identity.deviceId)
-        .map((m) => ({ id: m.deviceId, name: m.displayName }));
+      const seen = new Set<string>();
+      const persons: AvatarPerson[] = [];
+      for (const m of loadGroupMembers(chat.id)) {
+        // Meine eigenen Geräte gehören nicht in die Liste — für mich steht
+        // „Ich selbst" ganz oben (5.66). Maßstab ist die Konto-Liste, also
+        // ALLE meine Geräte, nicht nur das gerade benutzte. Bewusst nicht über
+        // den Personen-Index: der führt aus geteilten Listen zusammen, die
+        // Konto-Liste ist die belegte Quelle für „das bin ich".
+        if (ownDeviceIds.has(m.deviceId)) continue;
+        // Zweitgeräte fallen auf ihre Person zusammen. `personIdOf` ist die
+        // kanonische Kennung (Hauptgerät, wo bekannt) und damit ein stabiler
+        // Schlüssel — welches der Geräte zuerst in der Liste steht, spielt
+        // keine Rolle mehr.
+        const personId = personIndex.personIdOf(m.deviceId);
+        if (seen.has(personId)) continue;
+        seen.add(personId);
+        // Der Name kommt zuerst aus der app-weiten Kaskade und erst danach roh
+        // aus der Mitglieder-Liste: die haelt den Namen vom Beitritt fest und
+        // weiß nichts von einer späteren Umbenennung. Gefragt wird zuerst die
+        // kanonische Kennung — ein Zweitgerät hat oft keinen eigenen
+        // Kontakt-Eintrag und fiele sonst auf seine AL-ID zurück.
+        //
+        // Die Mitglieder-Liste bleibt aber als Rueckfall stehen, und das ist
+        // kein Beiwerk: die Kaskade kennt nur Kontakte, verknüpfte Kinder,
+        // geteilte Steckbriefe und 1:1-Chats — ein Mensch, den ich AUSSCHLIESS-
+        // LICH aus dieser Gruppe kenne, steht in keiner davon. Ohne diesen
+        // Schritt würde aus seinem gut lesbaren Gruppen-Namen ein
+        // „Unbekannt". Nur eine Geräte-Kennung wird nie als Name gezeigt
+        // (439k/711) — die fällt durch auf den Platzhalter.
+        const fromRoster = m.displayName?.trim();
+        persons.push({
+          id: m.deviceId,
+          name: resolveKnownMemberName(personId, identity.deviceId)
+            ?? resolveKnownMemberName(m.deviceId, identity.deviceId)
+            ?? (fromRoster && !isDeviceId(fromRoster) ? fromRoster : null)
+            ?? resolveMemberName(m.deviceId, identity.deviceId),
+        });
+      }
+      map[chat.id] = persons;
     }
     return map;
-  }, [allGroups, identity]);
+  }, [allGroups, identity, ownDeviceIds, personIndex]);
 
   // Der Kreis wird beim Verlassen abgebaut — seine offenen Karten sind danach
   // weg. Kommt der Nutzer aus dem Alltag zurück, weil er dort einen Termin/eine
