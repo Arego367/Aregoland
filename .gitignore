@@ -20,6 +20,24 @@ tests/accounts/data/
 dev-dist
 secrets/
 
+# SQLite-Dateien gehoeren NIE ins Repo — es ist oeffentlich (R9).
+#
+# Es lagen zwei drin: `spaces.db` (Wurzel) und `signaling-server/spaces.db`.
+# Beide waren in jeder committeten Fassung leer (4096 Bytes, null Tabellen,
+# nachgeprueft ueber die ganze Historie, Aufgabe 1324) — es ist also nie ein
+# Nutzerdatensatz oeffentlich geworden. Gefaehrlich war die Anlage trotzdem:
+# ein Signaling-Start mit falschem DB_PATH schreibt in genau diese Pfade, und
+# die auf dem App-Server liegende `signaling-server/spaces.db` hatte auf diesem
+# Weg schon ein volles Schema (36 Tabellen) bekommen. Da der Aufgaben-Abschluss
+# mit `git add -A` committet, waere der naechste Inhalt automatisch gepusht
+# worden. `signaling-server/data/` allein reicht dagegen nicht: eine bereits
+# verfolgte Datei kuemmert .gitignore nicht — sie musste aus dem Index raus.
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
 # Python-Bytecode. Seit dem Deploy-Waechter (1161) importiert ein Skript ein
 # anderes (deploy-watchdog.py → report-failure.py), dabei legt Python neben der
 # Quelle ein __pycache__/ an. Das gehoert nicht ins Repo — und ein mitgelieferter
