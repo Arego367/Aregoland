@@ -10,7 +10,7 @@
  * Nachbar-Bereiche liegen dort inline, weil sie je zwei Handvoll Zeilen sind.
  */
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Clock, EyeOff, Image as ImageIcon, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { CalendarDays, Check, Clock, EyeOff, Image as ImageIcon, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import ChoicePills from "@/app/components/ChoicePills";
@@ -23,6 +23,7 @@ import Badge from "@/app/components/Badge";
 import AddEntryButton from "@/app/components/AddEntryButton";
 import Raster from "@/app/components/Raster";
 import {
+  PACKED_EVENT,
   TIMETABLE_WEEKDAYS,
   TIMETABLE_WEEKDAYS_SHORT,
   applyTimetableFromSpace,
@@ -34,7 +35,9 @@ import {
   lessonsForDay,
   planSlots,
   neueRasterZeile,
+  packedToday,
   removeTimetableLesson,
+  setPacked,
   setTimetableDay,
   setTimetableImage,
   setTimetableLesson,
@@ -759,6 +762,73 @@ function HausBlatt({ plan, onClose, onTake }: {
   );
 }
 
+/**
+ * Was heute mitmuss — mit Häkchen zum Einpacken.
+ *
+ * Aras' Wortlaut: „So wird ein Kind wissen was er einpacken muss, das könnte
+ * gerne als Aufgaben für ein Kind automatisch erscheinen die er nur an diesem
+ * Tag als erledigt markieren kann oder lassen, morgen ist was anders drin."
+ *
+ * Drei Sachen, die dieser Kasten NICHT tut:
+ *
+ * * **Er drängt nicht** (**P13**). Kein Zähler „2 von 3", keine Belohnung, kein
+ *   Rot für „noch nicht". Ein offener Posten sieht aus wie ein Posten; ein
+ *   eingepackter ist ruhiger. Wer nicht abhakt, hat nichts falsch gemacht —
+ *   das ist Aras' „oder lassen".
+ * * **Er erzählt nichts weiter** (**P9**). Das Häkchen bleibt auf dem Gerät.
+ *   Die LISTE sehen alle in der Gruppe, die Häkchen nur der, der sie setzt.
+ * * **Er wird nicht gepflegt.** Nichts wird von Hand angelegt, nichts bleibt
+ *   stehen; die Liste entsteht aus dem heutigen Tag und ist morgen die von
+ *   morgen.
+ */
+function PackListe({ planId, posten }: { planId: string; posten: string[] }) {
+  const { t } = useTranslation();
+  // KEIN gespiegelter Zustand: die Häkchen werden bei jedem Zeichnen frisch
+  // gelesen. Ein Spiegel liefe auseinander, und zwar genau an der Stelle, auf
+  // die es Aras ankommt — liegt die App über Mitternacht offen, kennt der
+  // Spiegel den Tageswechsel nicht und zeigt weiter die Häkchen von gestern
+  // („morgen ist was anders drin"). `tick` erzwingt nur das Neuzeichnen nach
+  // einem Klick; die Wahrheit steht im Speicher, nicht hier.
+  const [tick, setTick] = useState(0);
+  const packed = packedToday(planId);
+  useEffect(() => {
+    const load = () => setTick((n) => n + 1);
+    window.addEventListener(PACKED_EVENT, load);
+    return () => window.removeEventListener(PACKED_EVENT, load);
+  }, []);
+  void tick;
+
+  if (posten.length === 0) {
+    return <p className="mt-1 text-xs text-fg-muted">{t("kreis.timetableBringNone")}</p>;
+  }
+  return (
+    <ul className="mt-1 space-y-0.5">
+      {posten.map((s) => {
+        const drin = packed.includes(s);
+        return (
+          <li key={s}>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={drin}
+              onClick={() => { setPacked(planId, s, !drin); setTick((n) => n + 1); }}
+              className="w-full min-h-[44px] flex items-center gap-2 rounded-lg px-1 -mx-1 text-start hover:bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span
+                aria-hidden="true"
+                className={`shrink-0 w-5 h-5 rounded-md border-2 flex items-center justify-center transition-colors ${drin ? "bg-accent border-accent" : "border-line"}`}
+              >
+                {drin && <Check size={12} className="text-accent-fg" />}
+              </span>
+              <span className={`min-w-0 flex-1 text-sm ${drin ? "text-fg-muted line-through" : "text-fg"}`}>{s}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export default function GroupTimetableSection({ groupId, groupName, myDeviceId, memberDeviceIds, plans, canEdit, onAnnounce, onHide }: {
   groupId: string;
   groupName: string;
@@ -917,16 +987,12 @@ export default function GroupTimetableSection({ groupId, groupName, myDeviceId, 
           )}
 
           {/* Was heute mitmuss. Der Kasten steht auch leer da: „heute nichts" ist
-              eine Antwort, ein verschwundener Kasten wäre keine. */}
+              eine Antwort, ein verschwundener Kasten wäre keine. Dieselbe Stelle
+              für Kind und Erwachsene — Kind-Konten sind in einer Gruppe normale
+              Mitglieder (11.10/11.11), es braucht keine Sonderrolle. */}
           <div className="rounded-xl bg-surface-2 border border-line px-3 py-2">
             <p className="text-[11px] font-bold uppercase tracking-wide text-fg-muted">{t("kreis.timetableBring")}</p>
-            {heutigesMit.length > 0 ? (
-              <div className="mt-1 flex flex-wrap gap-1.5">
-                {heutigesMit.map((s) => <Badge key={s} tone="accent">{s}</Badge>)}
-              </div>
-            ) : (
-              <p className="mt-1 text-xs text-fg-muted">{t("kreis.timetableBringNone")}</p>
-            )}
+            <PackListe planId={plan.id} posten={heutigesMit} />
           </div>
 
           <p className="text-xs text-fg-muted">

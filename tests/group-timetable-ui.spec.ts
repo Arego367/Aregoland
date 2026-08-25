@@ -447,3 +447,94 @@ test('ein Bild wählen: erst mit Namen wird gespeichert', async ({ page }) => {
   }, anhaenge[0].attachmentId);
   expect(gespeichert, 'Blob ohne Gruppen-Kennung: bleibt beim Austritt liegen').toBe('g-test');
 });
+
+// ── Schritt J: die Pack-Liste ──────────────────────────────────────────────
+
+test('was mitmuss lässt sich einpacken — oder lassen', async ({ page }) => {
+  await mount(page, 'mountMitPlan');
+  const wirt = page.locator(HOST);
+
+  const schwimmzeug = wirt.getByRole('checkbox', { name: 'Schwimmzeug' });
+  const handtuch = wirt.getByRole('checkbox', { name: 'Handtuch' });
+  await expect(schwimmzeug).toHaveAttribute('aria-checked', 'false');
+  await expect(handtuch).toHaveAttribute('aria-checked', 'false');
+
+  await schwimmzeug.click();
+  await expect(schwimmzeug).toHaveAttribute('aria-checked', 'true');
+  // Das andere bleibt offen — „oder lassen" ist ein gültiger Zustand, kein
+  // halbfertiger. Und der Zustand ist ANSAGBAR, nicht nur sichtbar (R5).
+  await expect(handtuch).toHaveAttribute('aria-checked', 'false');
+
+  await schwimmzeug.click();
+  await expect(schwimmzeug).toHaveAttribute('aria-checked', 'false');
+});
+
+test('nichts drängt: kein Zähler, keine Belohnung, kein Rot fürs Offene (P13)', async ({ page }) => {
+  await mount(page, 'mountMitPlan');
+  const wirt = page.locator(HOST);
+  const kasten = wirt.locator('div').filter({ hasText: /^Was muss mit/ }).last();
+
+  await wirt.getByRole('checkbox', { name: 'Schwimmzeug' }).click();
+  await page.waitForTimeout(200);
+
+  // Kein Fortschritts-Zähler („1 von 2", „1/2", „50 %") — er machte aus einer
+  // Hilfe eine Aufgabe, die man schafft oder eben nicht.
+  const text = (await kasten.innerText()).replace(/\s+/g, ' ');
+  expect(text, `Zähler im Kasten: „${text}"`).not.toMatch(/\d\s*(von|\/)\s*\d|\d+\s*%/);
+
+  // Und der OFFENE Posten trägt keine Warnfarbe: „noch nicht eingepackt" ist
+  // kein Fehler. Gemessen an der Farbe, die der Text wirklich hat.
+  const farbeOffen = await wirt.getByRole('checkbox', { name: 'Handtuch' })
+    .locator('span').last().evaluate((el) => getComputedStyle(el).color);
+  const farbeNormal = await wirt.getByText('Deutsch', { exact: true })
+    .evaluate((el) => getComputedStyle(el).color);
+  expect(farbeOffen, 'der offene Posten ist eingefärbt').toBe(farbeNormal);
+});
+
+test('das Häkchen bleibt auf dem Gerät und reist nicht (P9)', async ({ page }) => {
+  await mount(page, 'mountMitPlan');
+  const wirt = page.locator(HOST);
+  const vorher = await page.evaluate(() => window.__ttAnnounced);
+  const sendsVorher = await page.evaluate(() => window.__ttSends.length);
+
+  await wirt.getByRole('checkbox', { name: 'Schwimmzeug' }).click();
+  await page.waitForTimeout(300);
+
+  // Abhaken meldet NICHTS zum Verteilen. Ein Häkchen, das bei den Eltern
+  // aufleuchtet, macht aus einer Hilfe eine Kontrolle — die Liste sehen alle,
+  // die Häkchen nur, wer sie setzt.
+  expect(await page.evaluate(() => window.__ttAnnounced), 'Abhaken hat etwas verteilt').toBe(vorher);
+  // Und zwar an der ECHTEN Leitung gemessen, nicht nur am Rückruf dieses
+  // Prüfstands: wer am Rückruf vorbei feuert, geht trotzdem hinaus.
+  expect(
+    await page.evaluate(() => window.__ttSends.length),
+    'Abhaken hat am Rückruf vorbei etwas auf die Leitung gegeben',
+  ).toBe(sendsVorher);
+  // Und es steht auch nicht im Plan, der beim nächsten Anlass ohnehin reist.
+  const imPlan = await page.evaluate(() => localStorage.getItem('aregoland_group_timetable') ?? '');
+  expect(imPlan.includes('Schwimmzeug') && imPlan.includes('packed'), 'Häkchen im Plan').toBe(false);
+  // Der Beleg, dass der Klick überhaupt etwas getan hat — sonst wäre alles
+  // oben auch dann grün, wenn der Knopf gar nicht reagierte.
+  const lokal = await page.evaluate(() => localStorage.getItem('aregoland_timetable_packed') ?? '');
+  expect(lokal, 'das Häkchen liegt nirgends').toContain('Schwimmzeug');
+});
+
+test('morgen ist die Liste von morgen — gestern gilt heute nicht', async ({ page }) => {
+  await mount(page, 'mountMitPlan');
+  const wirt = page.locator(HOST);
+  await wirt.getByRole('checkbox', { name: 'Schwimmzeug' }).click();
+  await expect(wirt.getByRole('checkbox', { name: 'Schwimmzeug' })).toHaveAttribute('aria-checked', 'true');
+
+  // Die Uhr des Geräts stellen wir nicht — wir setzen den Speicher auf einen
+  // anderen Tag, genau so, wie er nach Mitternacht dastünde.
+  await page.evaluate(() => {
+    const roh = JSON.parse(localStorage.getItem('aregoland_timetable_packed')!);
+    localStorage.setItem('aregoland_timetable_packed', JSON.stringify({ ...roh, tag: '2020-01-01' }));
+  });
+  await page.evaluate(() => window.__ttRedraw());
+  await page.waitForTimeout(300);
+  await expect(
+    wirt.getByRole('checkbox', { name: 'Schwimmzeug' }),
+    'das Häkchen von gestern steht heute noch',
+  ).toHaveAttribute('aria-checked', 'false');
+});

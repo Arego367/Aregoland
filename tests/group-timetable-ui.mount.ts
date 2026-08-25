@@ -43,6 +43,16 @@ declare global {
      * auch das fällt nirgends auf.
      */
     __ttAttachments: { attachmentId: string; groupId: string; empfaenger: number }[];
+    /**
+     * Die Plan-Fanouts auf der ECHTEN Leitung (`aregoland-send-timetable`) —
+     * das Ereignis, das in der App die Outbox fängt.
+     *
+     * `__ttAnnounced` zählt nur die `onAnnounce`-Prop, also den Weg, den dieser
+     * Prüfstand selbst gelegt hat. Wer am Prop vorbei feuert, bliebe darin
+     * unsichtbar und ginge trotzdem hinaus — genau so blieb die Mutation
+     * „Abhaken verteilt den Plan" grün.
+     */
+    __ttSends: unknown[];
     /** Den Bereich mit dem aktuellen Stand neu zeichnen. */
     __ttRedraw: () => void;
   }
@@ -128,6 +138,10 @@ async function aufbauen(opts: { heute: number; morgen: number; canEdit?: boolean
   await i18n.changeLanguage('de');
   window.__ttAnnounced = 0;
   window.__ttAttachments = [];
+  window.__ttSends = [];
+  window.addEventListener('aregoland-send-timetable', ((e: CustomEvent) => {
+    window.__ttSends.push(e.detail);
+  }) as EventListener);
   window.addEventListener('aregoland-send-attachment', ((e: CustomEvent) => {
     window.__ttAttachments.push({
       attachmentId: String(e.detail?.attachmentId ?? ''),

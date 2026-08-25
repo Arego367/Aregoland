@@ -27,6 +27,9 @@
 //     markiert, Lehrkraft/Raum nur mit Schalter (R6), Ausfall/Vertretung immer.
 //   • Bild: LWW-Anker am Plan, damit ein WEGGENOMMENES Bild sich durchsetzt.
 //   • setTimetableDay + bringForDay am Bild-Plan (kein Raster, Tag statt Stunde).
+//   • Pack-Liste (Schritt J): Häkchen liegen NUR lokal (P9) — nie im Plan, nie
+//     im Fanout; sie gelten für EINEN Tag und werden beim Tageswechsel
+//     verworfen, nicht überschrieben (R6); der Gruppen-Austritt nimmt sie mit.
 //
 // Läuft als:  npx tsx tests/group-timetable.smoke.mjs
 
@@ -75,6 +78,9 @@ const {
   setTimetableImage,
   wirksameQuelle,
   zeigtRaster,
+  heutigerTag,
+  packedToday,
+  setPacked,
 } = await import("../src/app/lib/group-timetable.ts");
 
 let pass = 0, fail = 0;
@@ -470,9 +476,72 @@ ok(!lessonsForDay(nachEingang, 0, "A").some((l) => l.subject === "Untergeschoben
 ok(lessonAt(nachEingang, 0, hausSlot.id, "A")?.subject !== "Untergeschoben",
    "Empfang: und auch die einzelne Zelle nicht");
 
-// 29. Räumen nimmt auch die neuen Töpfe mit (R6).
+// ── Schritt J: die Pack-Liste ───────────────────────────────────────────────
+
+// 29. Abhaken und wieder abwählen.
+const packPlan = createTimetablePlan(GI, "Pack", { deviceId: "dev1" });
+ok(packedToday(packPlan.id).length === 0, "Pack: frischer Plan hat nichts eingepackt");
+setPacked(packPlan.id, "Schwimmzeug", true);
+setPacked(packPlan.id, "Turnbeutel", true);
+ok(packedToday(packPlan.id).join(",") === "Schwimmzeug,Turnbeutel", "Pack: beide abgehakt");
+setPacked(packPlan.id, "Schwimmzeug", true);
+ok(packedToday(packPlan.id).length === 2, "Pack: zweimal abhaken legt nichts doppelt an");
+setPacked(packPlan.id, "Schwimmzeug", false);
+ok(packedToday(packPlan.id).join(",") === "Turnbeutel", "Pack: Häkchen lässt sich wieder wegnehmen");
+
+// 30. Je Plan eigene Häkchen — zwei Kinder packen verschieden.
+const packPlan2 = createTimetablePlan(GI, "Pack2", { deviceId: "dev1" });
+setPacked(packPlan2.id, "Blockflöte", true);
+ok(packedToday(packPlan.id).join(",") === "Turnbeutel", "Pack: der erste Plan bleibt unberührt");
+ok(packedToday(packPlan2.id).join(",") === "Blockflöte", "Pack: der zweite hat seine eigenen");
+
+// 31. **P9** — das Häkchen reist NICHT. Weder steht es im Plan, noch geht es
+//     mit hinaus. Ein Häkchen, das bei den Eltern aufleuchtet, machte aus einer
+//     Hilfe eine Kontrolle. Geprüft wird beides: der gespeicherte Plan UND das,
+//     was der Fanout trägt.
+const planNachPacken = loadTimetablePlans(GI).find((p) => p.id === packPlan.id);
+ok(!JSON.stringify(planNachPacken).includes("Turnbeutel"),
+   "P9: das Häkchen steht NICHT im Plan (und reist damit auch nicht mit ihm)");
+let packFanout = null;
+addEventListener("aregoland-send-timetable", (e) => { packFanout = e.detail; });
+announceTimetablePlan(planNachPacken, ["dev2"]);
+ok(packFanout && !JSON.stringify(packFanout).includes("Turnbeutel"),
+   "P9: und auch der Fanout trägt es nicht hinaus");
+
+// 32. Der Tag: gestern wird VERWORFEN, nicht überschrieben. Sonst überlebte das
+//     Häkchen von gestern genau so lange, bis heute jemand etwas anhakt.
+const gestern = JSON.parse(localStorage.getItem("aregoland_timetable_packed"));
+ok(gestern.tag === heutigerTag(), "Pack: der Speicher trägt den heutigen Tag");
+localStorage.setItem("aregoland_timetable_packed", JSON.stringify({
+  tag: "2020-01-01",
+  items: { [packPlan.id]: ["Von gestern"], [packPlan2.id]: ["Auch von gestern"] },
+}));
+ok(packedToday(packPlan.id).length === 0, "Pack: was von gestern ist, gilt heute nicht");
+ok(packedToday(packPlan2.id).length === 0, "Pack: und zwar für ALLE Pläne, nicht nur den gefragten");
+setPacked(packPlan.id, "Heute", true);
+const nachWechsel = JSON.parse(localStorage.getItem("aregoland_timetable_packed"));
+ok(nachWechsel.tag === heutigerTag(), "Pack: der Speicher wird auf heute gesetzt");
+ok(!JSON.stringify(nachWechsel).includes("gestern"),
+   "Pack: und die alten Häkchen sind weg, nicht bloss unsichtbar (R6)");
+
+// 33. Kaputter Speicher legt nichts lahm.
+localStorage.setItem("aregoland_timetable_packed", "{kaputt");
+ok(packedToday(packPlan.id).length === 0, "Pack: kaputter Speicher liest sich als leer");
+setPacked(packPlan.id, "Wieder da", true);
+ok(packedToday(packPlan.id).join(",") === "Wieder da", "Pack: und lässt sich danach normal füllen");
+
+// 34. Räumen nimmt auch die neuen Töpfe mit (R6) — inklusive der Häkchen. Der
+//     Tageswechsel räumte sie zwar ohnehin, aber erst morgen; „so lange wie
+//     nötig" heisst nicht „bis Mitternacht", wenn die Gruppe schon weg ist.
+setPacked(packPlan2.id, "Bleibt nicht", true);
+const fremderPlan = createTimetablePlan("g-fremd", "Fremd", { deviceId: "dev1" });
+setPacked(fremderPlan.id, "Fremdes Häkchen", true);
 removeGroupTimetableLocal(GI);
 ok(timetablePlanCount(GI) === 0, "teardown: auch die Pläne mit Bild und Haus-Quelle sind weg");
+ok(packedToday(packPlan.id).length === 0, "teardown: die Häkchen der Gruppe sind weg");
+ok(packedToday(packPlan2.id).length === 0, "teardown: die des zweiten Plans auch");
+ok(packedToday(fremderPlan.id).join(",") === "Fremdes Häkchen",
+   "teardown: die einer FREMDEN Gruppe bleiben — sonst räumte ein Austritt fremde Tage mit ab");
 
 console.log(`${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -407,6 +407,18 @@ SMOKE_TESTS=(
   #        Holen und Nachholen. Ohne sie fielen beide in dieselbe Millisekunde,
   #        und die Mutation „stempelt beim Neu-Holen alles neu" war gruen — sie
   #        ist es nachweislich gewesen, bevor die Wartezeit dazukam.
+  #
+  #        PACK-LISTE (Schritt J): 125 Pruefungen gesamt, 0 von 24 Laeufen rot.
+  #        9 weitere Mutationen einzeln, alle 9 rot — Tag beim Lesen bzw. beim
+  #        Schreiben ignoriert; Abhaken legt doppelt an; Haekchen nicht
+  #        wegnehmbar; Haekchen gelten planuebergreifend; Austritt laesst sie
+  #        liegen bzw. raeumt ALLE weg (auch fremde Gruppen); kaputter Speicher
+  #        wirft; Haekchen landet IM Plan.
+  #
+  #        Die wichtigste ist die letzte: das Haekchen darf NIE im Plan stehen
+  #        und nie im Fanout (**P9**) — es gehoert dem, der es setzt, und
+  #        niemandem sonst. Geprueft wird beides einzeln, der gespeicherte Plan
+  #        UND was `announceTimetablePlan` traegt.
   tests/group-timetable.smoke.mjs
   # PC-APP IM HINTERGRUND (5.7 / 0.13): Die zwei Schalter („mit dem PC starten",
   #        „X schiebt in den Hintergrund") leben an ZWEI Stellen — Oberflaeche
@@ -3219,6 +3231,25 @@ PLAYWRIGHT_TESTS=(
   # von Aras' „morgen ist was anders drin"); und beim Haus-Raster braucht es
   # die Gegenprobe am eigenen Plan, sonst waere „keine antippbare Zelle" auch
   # dann gruen, wenn das Raster gar keine Zellen mehr zeichnete.
+  #
+  # PACK-LISTE (Schritt J): 4 weitere Faelle (23 gesamt, ~28 s), 0 von 8 rot.
+  # 8 Mutationen einzeln, alle 8 rot — Haekchen wieder gespiegelt (siehe
+  # unten); Zustand nicht ansagbar (kein `aria-checked`); Abhaken tut nichts
+  # bzw. laesst sich nicht abwaehlen; offener Posten rot eingefaerbt;
+  # Fortschritts-Zaehler im Kasten; Abhaken verteilt den Plan; Antipp-Ziel
+  # unter 44 px.
+  #
+  # DER SPIEGEL IST DIE FALLE. `PackListe` haelt KEINEN eigenen Zustand — die
+  # Haekchen werden bei jedem Zeichnen frisch gelesen. Mit Spiegel ging genau
+  # die Zusicherung kaputt, auf die es Aras ankommt: liegt die App ueber
+  # Mitternacht offen, kennt der Spiegel den Tageswechsel nicht und zeigt
+  # weiter die Haekchen von gestern („morgen ist was anders drin"). Der
+  # Prueflauf hat das gefunden, nicht das Auge.
+  #
+  # Und P9 wird an der ECHTEN Leitung gemessen (`aregoland-send-timetable`),
+  # nicht am `onAnnounce`-Rueckruf des Pruefstands: wer am Rueckruf vorbei
+  # feuert, geht trotzdem hinaus — auch das war nachweislich gruen, bevor der
+  # Mitschnitt dazukam.
   tests/group-timetable-ui.spec.ts
   # ZUWEISUNGS-BLATT IM KREIS: MENSCHEN, NICHT GERAETE (11.30, Aufgabe 1326b) —
   # der Befund kam mit einem Bild: neben „Ich selbst" stand nochmal der eigene

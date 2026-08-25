@@ -1020,8 +1020,97 @@ export function isTimetableSenderMember(groupId: string, senderDeviceId: string)
  * `deleted`-Marke: Aufräumen beim eigenen Austritt (11.26), kein „für alle
  * löschen". Wartende Stände dieser Gruppe fliegen aus allen Outboxen.
  */
+// ── Pack-Liste fürs Kind (die Häkchen) ──────────────────────────────────────
+
+/**
+ * Was heute schon eingepackt ist.
+ *
+ * **Das Häkchen bleibt auf dem Gerät und reist NIE.** Es steht in keinem Paket,
+ * in keiner Outbox, in keinem `announce` — und das ist keine Sparsamkeit,
+ * sondern der Punkt: das Werkzeug gibt seinem Nutzer etwas, es gibt niemandem
+ * etwas über einen anderen (**P9**). Ein Häkchen, das bei den Eltern
+ * aufleuchtet, macht aus einer Hilfe eine Kontrolle — und aus Aras' „oder
+ * lassen" eine Pflicht.
+ *
+ * **Es ist an den Tag gebunden.** Morgen steht die Liste von morgen da, leer.
+ * Alte Häkchen werden beim ersten Lesen des Tages weggeräumt (**R6**) — es gibt
+ * kein Nachtragen und keine Vergangenheit, aus der jemand etwas ablesen könnte.
+ */
+const PACKED_KEY = "aregoland_timetable_packed";
+
+export const PACKED_EVENT = "aregoland-timetable-packed-changed";
+
+/** Der heutige Tag als `YYYY-MM-DD` in der Zeit des Geräts. */
+export function heutigerTag(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+type PackedStore = { tag: string; items: Record<string, string[]> };
+
+function readPacked(): PackedStore {
+  const heute = heutigerTag();
+  try {
+    const raw = JSON.parse(localStorage.getItem(PACKED_KEY) ?? "null");
+    // Ein anderer Tag wird nicht gelesen, sondern verworfen — nicht erst beim
+    // Schreiben. Sonst überlebte das Häkchen von gestern genau so lange, bis
+    // jemand heute etwas anhakt.
+    if (raw && typeof raw === "object" && raw.tag === heute && raw.items && typeof raw.items === "object") {
+      const items: Record<string, string[]> = {};
+      for (const [k, v] of Object.entries(raw.items)) {
+        if (Array.isArray(v)) items[k] = v.filter((x): x is string => typeof x === "string");
+      }
+      return { tag: heute, items };
+    }
+  } catch { /* kaputt = leer */ }
+  return { tag: heute, items: {} };
+}
+
+function writePacked(store: PackedStore): void {
+  try {
+    if (Object.keys(store.items).length === 0) localStorage.removeItem(PACKED_KEY);
+    else localStorage.setItem(PACKED_KEY, JSON.stringify(store));
+  } catch { /* Quota */ }
+  if (typeof window !== "undefined") {
+    try { window.dispatchEvent(new Event(PACKED_EVENT)); } catch { /* noop */ }
+  }
+}
+
+/** Die heute abgehakten Posten eines Plans. */
+export function packedToday(planId: string): string[] {
+  return readPacked().items[planId] ?? [];
+}
+
+/** Einen Posten für heute abhaken oder das Häkchen wieder wegnehmen. */
+export function setPacked(planId: string, item: string, packed: boolean): string[] {
+  const store = readPacked();
+  const cur = store.items[planId] ?? [];
+  const next = packed ? (cur.includes(item) ? cur : [...cur, item]) : cur.filter((x) => x !== item);
+  if (next.length === 0) delete store.items[planId];
+  else store.items[planId] = next;
+  writePacked(store);
+  return next;
+}
+
+/**
+ * Die Häkchen der Pläne einer Gruppe wegräumen (Austritt, **R6**).
+ *
+ * Der Tageswechsel räumt zwar ohnehin auf — aber erst morgen. „So lange wie
+ * nötig" heisst nicht „bis Mitternacht", wenn die Gruppe schon weg ist.
+ */
+function removePackedForPlans(planIds: string[]): void {
+  if (planIds.length === 0) return;
+  const store = readPacked();
+  let geaendert = false;
+  for (const id of planIds) {
+    if (id in store.items) { delete store.items[id]; geaendert = true; }
+  }
+  if (geaendert) writePacked(store);
+}
+
 export function removeGroupTimetableLocal(groupId: string): void {
   const all = readAll();
+  removePackedForPlans(all.filter((p) => p.groupId === groupId).map((p) => p.id));
   const rest = all.filter((p) => p.groupId !== groupId);
   if (rest.length !== all.length) {
     writeAll(rest);
