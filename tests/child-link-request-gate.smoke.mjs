@@ -39,7 +39,8 @@
 //  17. Endgültige Server-Absagen räumen die wartende Bitte weg, vorübergehende
 //      lassen sie liegen.
 //  18. Jede endgültige Absage hat ihren eigenen Text — keine fällt in den
-//      generischen „versuche es noch einmal".
+//      generischen „versuche es noch einmal". Und die zwei Zeitstempel-Codes
+//      sind auseinandergehalten: Alter der Bitte vs. Uhr des Verwalters.
 //
 // Gegenprobe (dass der Test nicht bloß mitläuft): in
 // `acceptIncomingChildLinkRequest` die `isKeySelfCertifying`-Zeile entfernen
@@ -330,6 +331,10 @@ for (const code of ["link_ticket_required", "link_request_spent", "timestamp_exp
 // Und die Gegenprobe: was NICHT endgültig ist, bleibt liegen und darf erneut.
 const { nochDa: netzNochDa } = await absageVomServer("", 503);
 ok(netzNochDa, "17 vorübergehende Absage → Bitte bleibt liegen");
+// Und die falsch gehende Uhr des VERWALTERS ist ebenfalls nicht endgültig: nach
+// dem Stellen der Uhr trägt dieselbe Bestätigung, also darf die Bitte nicht weg.
+const { nochDa: uhrNochDa } = await absageVomServer("guardian_timestamp_expired", 400);
+ok(uhrNochDa, "17 falsch gehende Uhr des Verwalters → Bitte bleibt liegen");
 
 // 18. Und der Grund steht auch dran: `link_ticket_required` darf nicht in den
 //     generischen Satz „Bitte versuche es noch einmal" fallen — der schickt den
@@ -339,6 +344,14 @@ ok(childLinkErrorMessage(uebersetzt, 400, "link_ticket_required") === "qrScreen.
   "18 link_ticket_required bekommt seinen eigenen Text");
 ok(childLinkErrorMessage(uebersetzt, 400, "irgendwas_neues") === "qrScreen.childLinkErrGeneric",
   "18 ein unbekannter Code fällt weiterhin auf den generischen Satz");
+// 1357p: Die beiden Zeitstempel-Codes sehen sich ähnlich und meinen Verschiedenes
+// — `timestamp_expired` das Alter der Bitte, `guardian_timestamp_expired` die Uhr
+// DIESES Geräts. Ein gemeinsamer Text schickte den Verwalter mit falscher Uhr im
+// Kreis (neuer Code, gleiche Uhr, gleiche Meldung).
+ok(childLinkErrorMessage(uebersetzt, 400, "timestamp_expired") === "qrScreen.childLinkErrTimestamp",
+  "18 timestamp_expired bleibt beim Text über das Alter der Bitte");
+ok(childLinkErrorMessage(uebersetzt, 400, "guardian_timestamp_expired") === "qrScreen.childLinkErrGuardianClock",
+  "18 guardian_timestamp_expired bekommt den Text über die Uhr");
 
 // 9. Die Absage zurück ans Kind — gleiche Härte, sonst könnte jeder dem
 //    wartenden Kind ein „abgelehnt" unterschieben.

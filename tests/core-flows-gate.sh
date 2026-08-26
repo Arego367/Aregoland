@@ -272,6 +272,12 @@ SMOKE_TESTS=(
   #        dasteht und jedes Mal scheitert. Gemessen: die Zeile aus der
   #        Endgueltig-Liste genommen -> 1 rot; den `case` aus
   #        `childLinkErrorMessage` genommen -> 1 rot.
+  #        1357p haelt die zwei Zeitstempel-Codes auseinander: `timestamp_expired`
+  #        meint das ALTER der Bitte, `guardian_timestamp_expired` die UHR des
+  #        bestaetigenden Geraets. Ein gemeinsamer Text schickte den Verwalter mit
+  #        falscher Uhr im Kreis (neuer Code, gleiche Uhr, gleiche Meldung) — und
+  #        der Uhr-Fall ist als einziger NICHT endgueltig, die Bitte bleibt stehen.
+  #        Gemessen: beide wieder zusammengelegt -> 1 rot.
   tests/child-link-request-gate.smoke.mjs
   # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Modul.md 0.1.32,
   #        "Waehlen und Verwalten trennen"): die Dauer-Vorschlaege am Termin sind

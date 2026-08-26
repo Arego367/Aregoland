@@ -3500,6 +3500,7 @@
     "childLinkNetworkError": "Der Server ist gerade nicht erreichbar. Die Verknüpfung wurde nicht angelegt — bitte versuche es später noch einmal.",
     "childLinkErrMaxParents": "Dieses Kind-Konto hat schon zwei Verwalter. Eine weitere Verknüpfung ist nicht möglich.",
     "childLinkErrTimestamp": "Diese Bitte ist einen Tag alt und gilt nicht mehr. Zeig deinem Kind einen neuen Code und lass es ihn noch einmal scannen.",
+    "childLinkErrGuardianClock": "Die Uhr auf diesem Gerät geht mehr als fünf Minuten falsch — deshalb ließ sich die Bestätigung nicht abschicken. Stell die Uhrzeit richtig (am besten auf automatisch) und bestätige dann noch einmal. Die Bitte deines Kindes bleibt so lange stehen.",
     "childLinkErrSignature": "Die Unterschrift zu dieser Bitte passt nicht. Sie kommt nicht von dem Gerät, das sie behauptet — bestätige sie nicht. Bitte das Kind, es noch einmal zu versuchen.",
     "childLinkErrGeneric": "Die Verknüpfung hat nicht geklappt (Fehler {{status}}). Bitte versuche es noch einmal.",
     "recoveryDetected": "Wiederherstellungs-Code",
