@@ -1,5 +1,5 @@
 /**
- * Gründer-Bindung einer Kreis-Gruppe (Aufgabe 1380, Card 4.83).
+ * Gründer-Bindung einer Kreis-Gruppe (Aufgabe 1380, Card 11.35 im Kreis-Modul).
  *
  * PROBLEM. Eine Gruppen-Kennung waren 12 Zufalls-Bytes und an niemanden
  * gebunden — jedes Mitglied kennt sie. Wer eine Gruppe bei jemandem ankündigte,
@@ -17,7 +17,11 @@
  * zuerst kommt. Der einzige prüfbare Bezug, den ein Empfänger ohne Vorwissen
  * hat, ist die Kennung selbst. Also trägt sie den Anker:
  *
- *     gb-<24 Hex Fingerabdruck des Gründer-Konto-Schlüssels><24 Hex Zufall>
+ *     group-g<24 Hex Fingerabdruck des Gründer-Konto-Schlüssels><24 Hex Zufall>
+ *
+ * Das gebundene Präfix liegt bewusst INNERHALB des alten (`group-`), damit eine
+ * App-Fassung von vor 1380 die Gruppe weiter als Gruppe behandelt statt eine
+ * sichtbare, tote Karte anzulegen — Begründung in `room-id.ts`.
  *
  * Gebunden wird der KONTO-Schlüssel (`account-key.ts`, 635), nicht die
  * Geräte-Identität: er liegt auf ALLEN Geräten der Gründerin (E2E-Geräte-Sync,
@@ -47,13 +51,15 @@
  *     und heilt nichts.
  *
  * KEIN VOLLAPPARAT WIE 6.76. Im Kreis gibt es genau eine privilegierte Person;
- * `setGroupMemberRole` hat keinen Aufrufer, `admin` wird nirgends vergeben, es
- * gibt keine Übergabe und keine Nachfolge. Vollmachten, Widerruf und Laufzeiten
+ * `setGroupMemberRole` hat keinen Aufrufer, es gibt keine Übergabe und keine
+ * Nachfolge. Die frühere zweite Rolle `admin` ist mit 1380 weg — was das
+ * bestehenden Verwaltern migrierter Familien-Gruppen nimmt, steht bei
+ * `GroupMemberRole` in `menschen-group-members.ts`. Vollmachten, Widerruf und Laufzeiten
  * hätten hier nichts zu regeln (**P9**). Kommt später eine echte
  * Gründer-Befugnis, setzt sie als eigenes signiertes Artefakt auf DIESEM Anker
  * auf — Blaupause dann `space-fsk-grant.ts`, ein Artefakt auf einer Kette.
  *
- * BEWUSST NICHT ABGEDECKT (steht so auch in Card 4.83): Gruppen der alten Sorte
+ * BEWUSST NICHT ABGEDECKT (steht so auch in Card 11.35): Gruppen der alten Sorte
  * (`group-`, `fg-`) tragen keinen Anker und können keinen nachrüsten, ohne ihren
  * Verlauf zu verlieren. Bei ihnen bleibt der Erst-Bootstrap in einen leeren
  * Spiegel Vertrauen-beim-ersten-Kontakt — dieselbe Eigenschaft, die das Haus
@@ -63,7 +69,7 @@
 
 import { deriveDeviceIdFromJwk, verifyData } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { BOUND_GROUP_ROOM_PREFIX, isBoundGroupId } from "@/app/lib/room-id";
+import { BOUND_GROUP_ROOM_PREFIX, boundGroupBody, isBoundGroupId } from "@/app/lib/room-id";
 
 /** Länge des Anker-Teils in der Kennung (24 Hex = 96 Bit, wie eine Arego-ID). */
 export const FOUNDER_ANCHOR_HEX = 24;
@@ -125,12 +131,12 @@ export async function accountKeyAnchor(jwk: JsonWebKey | null | undefined): Prom
 /**
  * Der in der Kennung stehende Anker, oder null bei einer Kennung der alten
  * Sorte bzw. einer verstümmelten neuen. Die Längen-Prüfung ist Teil der
- * Bindung: `gb-` mit zu kurzem Anker darf nie als „gebunden, aber Anker leer"
- * durchgehen.
+ * Bindung: ein gebundenes Präfix mit zu kurzem Anker darf nie als „gebunden,
+ * aber Anker leer" durchgehen.
  */
 export function founderAnchorOf(groupId: string): string | null {
-  if (!isBoundGroupId(groupId)) return null;
-  const rest = groupId.slice(BOUND_GROUP_ROOM_PREFIX.length);
+  const rest = boundGroupBody(groupId);
+  if (rest === null) return null;
   if (rest.length < FOUNDER_ANCHOR_HEX + GROUP_RANDOM_HEX) return null;
   const anchor = rest.slice(0, FOUNDER_ANCHOR_HEX);
   return /^[0-9a-f]{24}$/.test(anchor) ? anchor : null;

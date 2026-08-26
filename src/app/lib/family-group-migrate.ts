@@ -147,10 +147,14 @@ export function migrateFamilyGroupsToNormalGroups(
     if (loadGroupMembers(g.id).length === 0) {
       // Der Ersteller bleibt Eigentümer, alle anderen sind Mitglieder. Die
       // frühere Zwischenrolle für Verwalter (`admin`) fiel mit 1380 weg: im
-      // Kreis gibt es genau eine privilegierte Person, und eine Rolle, die man
-      // nirgends vergeben kann, in einer Wanderung noch zu VERTEILEN wäre der
-      // letzte Weg, auf dem sie doch entsteht. Sie war ohnehin nur die
-      // Projektion des Familien-Modells, das Aras abgebaut hat (1039b).
+      // Kreis gibt es genau eine privilegierte Person.
+      //
+      // GENAU HIER lag der einzige Vergabe-Weg dieser Rolle, und er war legitim
+      // — ein Verwalter einer migrierten Familie konnte damit Mitglieder
+      // aufnehmen, die Gruppe umbenennen und Momente moderieren. Das nimmt ihm
+      // die Änderung. Sie war aber nur die Projektion des Familien-Modells, das
+      // Aras abgebaut hat (1039b), und ohne laufenden Vergabe-Weg wäre sie ein
+      // Zombie: nirgends neu zu bekommen, aber überall noch gültig.
       const members: GroupMember[] = g.members
         .filter((m) => !!m?.deviceId)
         .map((m) => ({

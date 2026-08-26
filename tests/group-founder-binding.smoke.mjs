@@ -1,4 +1,4 @@
-// Smoke für die Gründer-Bindung einer Kreis-Gruppe (1380, Card 4.83).
+// Smoke für die Gründer-Bindung einer Kreis-Gruppe (1380, Card 11.35 im Kreis-Modul).
 //
 // Der Befund (1323k des Testers): Eine Gruppen-Kennung waren 12 Zufalls-Bytes
 // und an niemanden gebunden — jedes Mitglied kennt sie. Wer eine Gruppe bei
@@ -23,8 +23,19 @@
 //   • Das ZWEITGERÄT der Gründerin trägt durch — gebunden ist das Konto, nicht
 //     das Gerät.
 //   • Die BESTANDSSORTE (`group-`, `fg-`) läuft unverändert weiter.
-//   • Rollen-Deckel: aus dem Draht kommt nie mehr als `member`, und die tote
-//     Rolle `admin` ist weg — auch aus schon gespeicherten Spiegeln.
+//   • Rollen-Deckel: aus dem Draht kommt nie mehr als `member`, und die Rolle
+//     `admin` ist weg — auch aus schon gespeicherten Spiegeln.
+//   • **Der Nachweis überlebt ein Umbenennen** (Befund des Testers): `meta_updated`
+//     baut die Meta aus dem Draht neu zusammen und ließ dabei Nachweis UND
+//     Rückspul-Stempel fallen. Mit `founderProofAt = 0` heilte danach jeder alte
+//     echte Nachweis wieder — ein einfaches Mitglied konnte damit einen später
+//     Aufgenommenen aus meinem Spiegel werfen. Geprüft wird darum ÜBER
+//     `saveGroupMeta`, nicht an `evaluateGroupFounderBinding` vorbei; genau in
+//     dieser Lücke lag der Fehler.
+//   • **Die neue Sorte liegt INNERHALB des alten Präfixes** (`group-g…`, nicht
+//     `gb-…`): eine App-Fassung von vor 1380 hält sie darum weiter für eine
+//     Gruppe, statt eine sichtbare tote Karte anzulegen. Gemessen gegen die
+//     echte alte Weiche aus `git show 95d782b8^`.
 //
 // Läuft als:  npx tsx tests/group-founder-binding.smoke.mjs
 
@@ -64,6 +75,8 @@ const {
 } = await import("../src/app/lib/group-founder-binding.ts");
 const {
   createGroup,
+  deleteGroupMeta,
+  groupWireMeta,
   healGroupMirror,
   loadGroupMembers,
   loadGroupMeta,
@@ -71,7 +84,7 @@ const {
   saveGroupMeta,
   upsertGroupMirror,
 } = await import("../src/app/lib/menschen-group-members.ts");
-const { isGroupRoomId } = await import("../src/app/lib/room-id.ts");
+const { isBoundGroupId, isGroupRoomId } = await import("../src/app/lib/room-id.ts");
 const { loadHistory, saveHistory } = await import("../src/app/lib/chats.ts");
 const { generateIdentityKeyPair, exportKeyPairAsJWK, signData } = await import("../src/app/auth/crypto.ts");
 
@@ -123,17 +136,41 @@ const gruppe = await createGroup({
 const GID = gruppe.id;
 const ANKER = await accountKeyAnchor(GRUENDERIN.publicKeyJwk);
 
-ok(GID.startsWith("gb-"), "1a neue Gruppe trägt die gebundene Sorte");
+ok(GID.startsWith("group-g"), "1a neue Gruppe trägt die gebundene Sorte");
 ok(founderAnchorOf(GID) === ANKER, "1a der Anker in der Kennung ist der Fingerabdruck des Gründer-Konto-Schlüssels");
-ok(GID.length === 3 + 24 + 24, "1a Kennung = Präfix + 24 Hex Anker + 24 Hex Zufall");
+ok(GID.length === 7 + 24 + 24, "1a Kennung = Präfix + 24 Hex Anker + 24 Hex Zufall");
 ok(isGroupRoomId(GID), "1b die Raum-Weiche kennt die neue Sorte");
+// Gegen-Anker: die Weiche darf die BESTANDSSORTEN dabei nicht verlieren — an
+// ihnen hängen Verlauf, Verbindung und Versand aller heutigen Gruppen. (Die
+// Gegenprobe „Weiche kennt `group-` nicht mehr" blieb ohne diese zwei Zeilen
+// grün, weil die neue Sorte über zwei Wege erkannt wird.)
+ok(isGroupRoomId("group-" + "1".repeat(24)), "1b … und weiterhin die Bestandssorte");
+ok(isGroupRoomId("fg-" + "2".repeat(24)), "1b … und die frühere Familien-Kennung");
 ok(founderAnchorOf("group-abc") === null, "1b eine Kennung der alten Sorte hat keinen Anker");
-ok(founderAnchorOf("gb-kurz") === null, "1b eine verstümmelte gebundene Kennung gilt nicht als „gebunden ohne Anker“");
-ok(founderAnchorOf("gb-" + "Z".repeat(48)) === null, "1b ein Anker, der kein Hex ist, gilt nicht");
+ok(founderAnchorOf("group-gkurz") === null, "1b eine verstümmelte gebundene Kennung gilt nicht als „gebunden ohne Anker“");
+ok(founderAnchorOf("group-g" + "Z".repeat(48)) === null, "1b ein Anker, der kein Hex ist, gilt nicht");
+// Die kurzlebige erste Fassung des Präfixes bleibt gültig — wer in dem Fenster
+// eine Gruppe angelegt hat, behält sie samt Verlauf.
+ok(founderAnchorOf("gb-" + ANKER + "c".repeat(24)) === ANKER, "1b das Alt-Präfix `gb-` löst weiter auf");
+ok(isBoundGroupId("gb-" + ANKER + "c".repeat(24)), "1b … und gilt weiter als gebunden");
+// Eine Kennung der ALTEN Sorte darf nie als gebunden durchgehen: an der Stelle,
+// wo das `g` steht, kann sie nur ein Hex-Zeichen tragen.
+ok(!isBoundGroupId("group-" + "f".repeat(24)), "1b eine Bestandskennung ist nicht gebunden");
+ok(founderAnchorOf("group-" + "f".repeat(24)) === null, "1b … und hat keinen Anker");
 
 const ECHTER = loadGroupMeta(GID)?.founderProof;
 ok(!!ECHTER, "1a der Gründer-Nachweis wird beim Anlegen gleich mit ausgestellt");
 ok(ECHTER?.founder_member_id === F_HANDY, "1a der Nachweis benennt die Gründerin");
+
+// Ohne Bühne kein Prüflauf: steht hier kein Nachweis, ist alles Weitere
+// gegenstandslos, und ein Stapel-Abbruch dreißig Zeilen später zeigt auf die
+// falsche Stelle. Lieber ein Satz, der sagt, was fehlt.
+if (!ECHTER) {
+  console.error("ABBRUCH: keine gebundene Gruppe angelegt — die Kennung trägt keinen Anker,");
+  console.error("         oder der Nachweis wird beim Anlegen nicht mehr ausgestellt.");
+  console.log(`\ngroup-founder-binding: ${pass} ok, ${fail} fehlgeschlagen (abgebrochen)`);
+  process.exit(1);
+}
 
 // Ohne Konto-Schlüssel (frisch verknüpftes Gerät vor dem Erst-Schnappschuss):
 // zurück auf die alte Sorte statt eines Wegwerf-Ankers.
@@ -143,7 +180,8 @@ const ohneSchluessel = await createGroup({
   owner: { deviceId: F_HANDY, displayName: "Mama", role: "owner" },
   members: [],
 });
-ok(ohneSchluessel.id.startsWith("group-"), "1c ohne Konto-Schlüssel entsteht eine ungebundene Kennung, kein halber Anker");
+ok(ohneSchluessel.id.startsWith("group-") && !ohneSchluessel.id.startsWith("group-g"),
+  "1c ohne Konto-Schlüssel entsteht eine ungebundene Kennung, kein halber Anker");
 ok(await generateBoundGroupId() === null, "1c generateBoundGroupId sagt ohne Konto-Schlüssel ehrlich nichts");
 alsGeraet(GRUENDERIN, F_HANDY, "Mama");
 
@@ -243,7 +281,7 @@ ok(!spiegel3c.some((m) => m.role === "owner"),
   "3c wen der Nachweis nicht benennt, den macht die Liste nicht zum Eigentümer");
 
 // 3d — Bestandssorte: unverändertes Verhalten (Rolle aus der Bootstrap-Liste).
-const ALT = "group-" + "1".repeat(24);
+const ALT = "group-" + "1".repeat(24);   // Bestandssorte: 24 Hex, nie ein `g` vorn
 const urteilAlt = await evaluateGroupFounderBinding({ groupId: ALT, members: ECHTE_LISTE, proof: undefined });
 ok(urteilAlt.kind === "unbound", "3d eine Kennung der alten Sorte wird nicht gebunden geprüft");
 upsertGroupMirror({ groupId: ALT, members: ECHTE_LISTE, verdict: urteilAlt, me: ICH });
@@ -255,15 +293,23 @@ ok((await evaluateGroupFounderBinding({ groupId: FAMILIE, members: [], proof: un
 
 // ── 4. Es heilt ─────────────────────────────────────────────────────────────
 
-// Der Endzustand des Angriffs: mein Spiegel sagt, der Angreifer sei Gründer,
-// die echte Gründerin steht gar nicht darin. Vor 1380 blieb das für immer so.
-const VERLAUF = [{ id: "m1", text: "hallo", sender: "them", timestamp: "10:00", status: "delivered", type: "text" }];
-saveHistory(GID, VERLAUF);
-saveGroupMembers(GID, [
+/** Opfer-Zustand von vorn: Gruppe bekannt, aber noch NIE ein Nachweis angenommen. */
+const alsFrischesOpfer = (mitglieder) => {
+  deleteGroupMeta(GID);
+  saveGroupMembers(GID, mitglieder);
+  saveGroupMeta({ id: GID, name: "Kochabend", createdAt: new Date().toISOString() });
+};
+
+/** Der Endzustand des Angriffs: der Angreifer steht als Gründer in meinem Spiegel. */
+const GEFAELSCHT = [
   { deviceId: A_HANDY, displayName: "Lea", role: "owner" },
   { deviceId: ICH.deviceId, displayName: "Ich", role: "member" },
-]);
-saveGroupMeta({ id: GID, name: "Kochabend", createdAt: new Date().toISOString() });
+];
+
+// Vor 1380 blieb dieser Stand für immer stehen.
+const VERLAUF = [{ id: "m1", text: "hallo", sender: "them", timestamp: "10:00", status: "delivered", type: "text" }];
+saveHistory(GID, VERLAUF);
+alsFrischesOpfer(GEFAELSCHT);
 
 const urteilHeilung = await evaluateGroupFounderBinding({
   groupId: GID, members: ECHTE_LISTE, proof: ECHTER,
@@ -276,13 +322,11 @@ ok(spiegel4.find((m) => m.deviceId === F_HANDY)?.role === "owner", "4a nach der 
 ok(spiegel4.find((m) => m.deviceId === A_HANDY)?.role === "member", "4a der Angreifer ist wieder einfaches Mitglied");
 ok(spiegel4.some((m) => m.deviceId === ICH.deviceId), "4a ich bleibe Mitglied");
 ok(loadHistory(GID).length === 1 && loadHistory(GID)[0].id === "m1", "4b der Chat-Verlauf bleibt bei der Heilung unberührt");
+ok(loadGroupMeta(GID)?.founderProofAt === ECHTER.issued_at, "4b die Heilung setzt den Rückspul-Stempel");
 
 // 4c — Rückspulen: derselbe echte Nachweis kommt nochmal, der Stempel ist nicht
 // neuer als der zuletzt angenommene → er heilt nichts mehr.
-saveGroupMembers(GID, [
-  { deviceId: A_HANDY, displayName: "Lea", role: "owner" },
-  { deviceId: ICH.deviceId, displayName: "Ich", role: "member" },
-]);
+saveGroupMembers(GID, GEFAELSCHT);
 const urteilRueckspul = await evaluateGroupFounderBinding({
   groupId: GID, members: ECHTE_LISTE, proof: ECHTER,
   localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
@@ -302,6 +346,76 @@ const urteilNeuer = await evaluateGroupFounderBinding({
   localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
 });
 ok(urteilNeuer.kind === "accept" && urteilNeuer.heals === true, "4d ein neuerer beglaubigter Nachweis heilt wieder");
+
+// ── 4e. Der Nachweis überlebt ein Umbenennen ────────────────────────────────
+//
+// Befund des Testers: `meta_updated` baut die Meta aus dem Draht neu zusammen.
+// Es dachte an die System-Marke und nicht an die Bindung — also verloren beim
+// Umbenennen ALLE Mitglieder Nachweis und Rückspul-Stempel, und danach heilte
+// jeder alte echte Nachweis wieder. Ein einfaches Mitglied konnte damit einen
+// später Aufgenommenen aus meinem Spiegel werfen.
+//
+// Gefahren wird darum ÜBER `saveGroupMeta` — genau in der Lücke zwischen ihm
+// und `evaluateGroupFounderBinding` lag der Fehler.
+
+/** Wörtlich, was der `meta_updated`-Zweig in `use-p2p-handlers.ts` tut. */
+const umbenennenWieImHandler = (neuerName) => {
+  const current = loadGroupMeta(GID);
+  saveGroupMeta({
+    id: GID,
+    name: neuerName,
+    avatar: current?.avatar,
+    createdAt: current?.createdAt ?? new Date().toISOString(),
+    system: current?.system,
+  });
+};
+
+const MAX = "MAX-HANDY";
+const LISTE_MIT_MAX = [...ECHTE_LISTE, { deviceId: MAX, displayName: "Max", role: "member" }];
+
+// Nachweis Nr. 1 = die Gründungs-Liste (ECHTER). Nr. 2 nimmt Max auf.
+const nachweisMitMax = await nachweisVonHand(GRUENDERIN, {
+  group_id: GID,
+  founder_member_id: F_HANDY,
+  members_digest: await membersDigest(LISTE_MIT_MAX),
+  issued_at: ECHTER.issued_at + 5000,
+});
+
+alsFrischesOpfer(GEFAELSCHT);
+const urteilMitMax = await evaluateGroupFounderBinding({
+  groupId: GID, members: LISTE_MIT_MAX, proof: nachweisMitMax,
+  localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+});
+healGroupMirror({ groupId: GID, members: LISTE_MIT_MAX, verdict: urteilMitMax, me: ICH });
+ok(loadGroupMembers(GID).some((m) => m.deviceId === MAX), "4e Max ist über den neueren Nachweis in meinem Spiegel");
+
+const stempelVorher = loadGroupMeta(GID)?.founderProofAt;
+umbenennenWieImHandler("Kochabend am Freitag");
+const metaNachher = loadGroupMeta(GID);
+ok(metaNachher?.name === "Kochabend am Freitag", "4e das Umbenennen kommt an");
+ok(!!metaNachher?.founderProof, "4e der Gründer-Nachweis überlebt das Umbenennen");
+ok(metaNachher?.founderProofAt === stempelVorher, "4e … und der Rückspul-Stempel steht unverändert");
+
+// Und der eigentliche Angriff: ein Mitglied spielt Nachweis Nr. 1 wieder ein.
+const urteilNachUmbenennen = await evaluateGroupFounderBinding({
+  groupId: GID, members: ECHTE_LISTE, proof: ECHTER,
+  localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+});
+ok(urteilNachUmbenennen.kind === "accept" && urteilNachUmbenennen.heals === false,
+  "4e nach dem Umbenennen heilt der ALTE Nachweis nicht mehr durch");
+if (urteilNachUmbenennen.heals) healGroupMirror({ groupId: GID, members: ECHTE_LISTE, verdict: urteilNachUmbenennen, me: ICH });
+ok(loadGroupMembers(GID).some((m) => m.deviceId === MAX),
+  "4e … Max bleibt in der Gruppe (ein einfaches Mitglied wirft ihn nicht heraus)");
+
+// Zweite Folge desselben Verlusts: ohne Nachweis in der Meta trägt kein
+// ausgehendes Gruppen-Paket ihn mehr, und ein Dritter bekäme von mir `reject`
+// statt eines Spiegels — der zweite Bootstrap-Weg, der wegen S12 gebaut wurde.
+const wireNachUmbenennen = groupWireMeta(GID);
+ok(!!wireNachUmbenennen?.founderProof, "4e meine ausgehenden Pakete tragen den Nachweis weiter");
+const urteilDritter = await evaluateGroupFounderBinding({
+  groupId: GID, members: LISTE_MIT_MAX, proof: wireNachUmbenennen?.founderProof,
+});
+ok(urteilDritter.kind === "accept", "4e … ein Dritter kann darüber weiterhin bootstrappen");
 
 // ── 5. Das Zweitgerät der Gründerin trägt durch ─────────────────────────────
 
@@ -358,6 +472,24 @@ ok(!/senderRole === 'admin'|senderRole === "admin"/.test(handler),
   "6d der Erlaubnis-Zweig `admin` ist weg");
 ok(/const senderPrivileged = senderRole === 'owner';/.test(handler),
   "6d privilegiert ist im Kreis nur noch die Gründerin");
+
+// ── 7. Verträglichkeit mit einer App-Fassung von vor 1380 ──────────────────
+//
+// Die erste Fassung stellte das gebundene Präfix NEBEN das alte (`gb-`). Eine
+// nicht aktualisierte App fiel damit überall durch: die Einladung legte eine
+// sichtbare Gruppe an, in der weder Verlauf noch Senden ging und die auch nicht
+// sagte, warum (Befund des Testers, dieselbe `fg-`-Falle wie 2024). Seit dem
+// Präfix-Wechsel liegt die Sorte INNERHALB von `group-`.
+//
+// Hier steht die alte Regel WÖRTLICH nachgebaut, nicht importiert — sie lebt in
+// einer Fassung, die es im Baum nicht mehr gibt. Gegen die echte alte Datei
+// (`git show 95d782b8^:src/app/lib/room-id.ts`) ist sie einmal von Hand
+// gemessen; das Ergebnis steht im Gate-Kommentar.
+const alteWeiche = (roomId) => roomId.startsWith("group-") || roomId.startsWith("fg-");
+ok(alteWeiche(GID), "7a eine App-Fassung von vor 1380 hält die neue Sorte weiter für eine Gruppe");
+ok(alteWeiche("group-" + "1".repeat(24)), "7a … und die Bestandssorte natürlich auch");
+ok(!alteWeiche("gb-" + ANKER + "c".repeat(24)),
+  "7b das erste, danebengestellte Präfix fiel bei ihr durch — genau darum ist es weg");
 
 console.log(`\ngroup-founder-binding: ${pass} ok, ${fail} fehlgeschlagen`);
 process.exit(fail === 0 ? 0 : 1);

@@ -27,18 +27,40 @@ export const LEGACY_FAMILY_GROUP_ROOM_PREFIX = "fg-";
 
 /**
  * Präfix der an ihre Gründerin GEBUNDENEN Gruppen (1380). Die Kennung trägt den
- * Anker selbst: `gb-<24 Hex Fingerabdruck des Gründer-Konto-Schlüssels><24 Hex
- * Zufall>`. Wer einen leeren Spiegel mit einer solchen Gruppe füllen will, muss
- * den Gründer-Nachweis mitbringen (`group-founder-binding.ts`) — die
+ * Anker selbst: `group-g<24 Hex Fingerabdruck des Gründer-Konto-Schlüssels><24
+ * Hex Zufall>`. Wer einen leeren Spiegel mit einer solchen Gruppe füllen will,
+ * muss den Gründer-Nachweis mitbringen (`group-founder-binding.ts`) — die
  * Selbst-Auskunft „ich bin owner" aus einer mitgeschickten Liste zählt dort
  * nicht mehr.
  *
- * Eine NEUE Sorte statt eines Format-Wechsels an der alten: bestehende Gruppen
- * behalten ihre `group-`/`fg-`-Kennung samt Verlauf, Momenten und geteilten
- * Inhalten und ziehen nirgends um. Was dafür bei ihnen offen bleibt, steht in
- * Card 4.83 unter „bewusst nicht abgedeckt".
+ * **Die neue Sorte liegt INNERHALB des alten Präfixes, nicht daneben.** Eine
+ * App-Fassung von vor 1380 prüft hier stumpf `startsWith("group-")` — sie hält
+ * `group-g…` darum für eine ganz normale Gruppe, und Verlauf, Verbindung und
+ * Senden laufen bei ihr weiter. Ein danebengestelltes Präfix (`gb-`, die erste
+ * Fassung dieser Card) fiel bei ihr überall durch: die Einladung legte eine
+ * sichtbare Gruppe an, in der nichts ging und die auch nichts erklärte — genau
+ * die `fg-`-Falle von oben, und schlimmer als ein sauberes Nein (**P14**).
+ * Das `g` ist der Kniff: es ist kein Hex-Zeichen, eine Kennung der alten Sorte
+ * (`group-` + 24 Hex) kann an dieser Stelle also nie ein `g` tragen.
+ *
+ * Sicherheit verliert das nichts: eine alte Fassung kennt den Nachweis ohnehin
+ * nicht und prüft ihn nicht — sie ist bei einer neuen Gruppe genauso ungeschützt
+ * wie bei einer alten, also nicht schlechter als vorher. Neue Fassungen erkennen
+ * die Sorte am längeren Präfix und bleiben fail-closed.
+ *
+ * Auch hier kein Format-Wechsel an der alten Sorte: bestehende Gruppen behalten
+ * ihre `group-`/`fg-`-Kennung samt Verlauf, Momenten und geteilten Inhalten und
+ * ziehen nirgends um. Was dafür bei ihnen offen bleibt, steht in Card 11.35
+ * unter „bewusst nicht abgedeckt".
  */
-export const BOUND_GROUP_ROOM_PREFIX = "gb-";
+export const BOUND_GROUP_ROOM_PREFIX = "group-g";
+
+/**
+ * Erste, kurzlebige Fassung des gebundenen Präfixes (stand neben `group-`
+ * statt darin). Wird nicht mehr erzeugt, gilt aber weiter — eine in diesem
+ * Fenster angelegte Gruppe bleibt gültig und behält ihren Verlauf.
+ */
+export const LEGACY_BOUND_GROUP_ROOM_PREFIX = "gb-";
 
 /** Trägt die Id das Alt-Präfix einer zur normalen Gruppe gewordenen Familie? */
 export function isLegacyFamilyGroupId(id: string): boolean {
@@ -47,7 +69,20 @@ export function isLegacyFamilyGroupId(id: string): boolean {
 
 /** Trägt die Id den Gründer-Anker (neue Sorte, 1380)? */
 export function isBoundGroupId(id: string): boolean {
-  return typeof id === "string" && id.startsWith(BOUND_GROUP_ROOM_PREFIX);
+  return typeof id === "string"
+    && (id.startsWith(BOUND_GROUP_ROOM_PREFIX) || id.startsWith(LEGACY_BOUND_GROUP_ROOM_PREFIX));
+}
+
+/**
+ * Was hinter dem gebundenen Präfix steht (Anker + Zufall), oder `null` bei
+ * einer Kennung anderer Sorte. Eine Stelle für beide Präfix-Fassungen — wer
+ * selbst abschneidet, schneidet früher oder später die falsche Zahl Zeichen ab.
+ */
+export function boundGroupBody(id: string): string | null {
+  if (typeof id !== "string") return null;
+  if (id.startsWith(BOUND_GROUP_ROOM_PREFIX)) return id.slice(BOUND_GROUP_ROOM_PREFIX.length);
+  if (id.startsWith(LEGACY_BOUND_GROUP_ROOM_PREFIX)) return id.slice(LEGACY_BOUND_GROUP_ROOM_PREFIX.length);
+  return null;
 }
 
 /** Ist die `roomId` ein Gruppen-Raum (gleich welcher Sorte)? */

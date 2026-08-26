@@ -2308,14 +2308,22 @@ SMOKE_TESTS=(
   # genau hier der Zustand „Marke UND voller Inhalt" (Befund 1323w).
   #
   # ACHTUNG, PROVENIENZ DER ZAHLEN: gemessen VOR 1380. Dort fiel die Rolle
-  # `admin` aus dem Kreis weg (sie konnte niemand vergeben und war nur ueber die
-  # Draht-Luecke im `member_added` erreichbar), und vier Pruefzeilen dieses Tests
-  # drehten sich mit — aus „der Admin darf" wurde „ein gespeicherter Admin darf
-  # NICHT". Der Test selbst ist gruen und deckt dasselbe ab; die Trefferzahlen
-  # oben koennen um einzelne Zeilen daneben liegen. Wer sich auf eine davon
-  # stuetzen will, misst sie neu — hier wird nichts geraten.
+  # `admin` aus dem Kreis weg, und vier Pruefzeilen dieses Tests drehten sich mit
+  # — aus „der Admin darf" wurde „ein gespeicherter Admin darf NICHT". Der Test
+  # selbst ist gruen und deckt dasselbe ab; die Trefferzahlen oben koennen um
+  # einzelne Zeilen daneben liegen. Wer sich auf eine davon stuetzen will, misst
+  # sie neu — hier wird nichts geraten.
+  #
+  # Und die Rollen-Wegnahme richtig eingeordnet: `admin` war KEIN toter Zweig.
+  # Es gab genau einen Vergabe-Weg, und der war legitim — der Familien-Rueckbau
+  # (`family-group-migrate.ts`) machte jeden Verwalter einer migrierten Familie
+  # zum `admin`. Diese Menschen verlieren mit 1380 echte Rechte (keine Aufnahme,
+  # kein Umbenennen, keine fremde Moderation). LAUFEND vergeben liess sich die
+  # Rolle nirgends, und NEU erreichbar war sie nur ueber die Draht-Luecke im
+  # `member_added` — darum ist sie weg. Wer hier spaeter liest „konnte niemand
+  # vergeben", liest die alte, falsche Fassung dieses Absatzes.
   tests/moment-moderation.smoke.mjs
-  # KREIS — Gruender-Bindung der Gruppen-Kennung (1380, Card 4.83). Die Wurzel
+  # KREIS — Gruender-Bindung der Gruppen-Kennung (1380, Card 11.35 im Kreis-Modul). Die Wurzel
   # unter dem Moderations-Befund oben: eine Gruppen-Kennung waren 12
   # Zufalls-Bytes und an niemanden gebunden. Wer eine Gruppe bei jemandem
   # ankuendigte, der ihre Kennung noch nicht hatte, fuellte dessen leeren
@@ -2323,10 +2331,29 @@ SMOKE_TESTS=(
   # EIGENEN Liste als owner eintraegt. Ein einfaches Mitglied konnte sich damit
   # bei jedem Dritten zur Gruenderin ernennen, und der gefaelschte Stand heilte
   # nie (die echte Gruenderin stand darin gar nicht). Seit 1380 traegt eine NEUE
-  # Sorte (`gb-`) den Anker in der Kennung: den Fingerabdruck des
+  # Sorte (`group-g<48 Hex>`) den Anker in der Kennung: den Fingerabdruck des
   # Gruender-KONTO-Schluessels. Der Bootstrap ist fail-closed, `owner` wird nur
   # noch, wen der Nachweis benennt, und ein beglaubigter Stand HEILT einen schon
   # gefaelschten Spiegel.
+  #
+  # Das Praefix liegt INNERHALB des alten (`group-`), nicht daneben. Die erste
+  # Fassung stellte es daneben (`gb-`), und eine nicht aktualisierte App fiel
+  # damit ueberall durch: die Einladung legte eine sichtbare Gruppe an, in der
+  # weder Verlauf noch Senden ging und die auch nicht sagte, warum (P14). Das
+  # `g` traegt den Unterschied — es ist kein Hex-Zeichen, eine Bestandskennung
+  # kann an der Stelle also nie eines tragen. Gemessen gegen die ECHTE alte
+  # Weiche (`git show 95d782b8^:src/app/lib/room-id.ts`): `group-g…` -> true,
+  # `group-…` -> true, `fg-…` -> true, `gb-…` -> false. Im Test steht die alte
+  # Regel woertlich nachgebaut (Abschnitt 7), weil es die Fassung im Baum nicht
+  # mehr gibt.
+  #
+  # Zwei Loecher hat erst die unabhaengige Nachpruefung des Testers gefunden,
+  # beide sind hier festgenagelt: (a) `meta_updated` baute die Meta aus dem
+  # Draht neu und liess dabei Nachweis UND Rueckspul-Stempel fallen — nach einem
+  # Umbenennen heilte jeder alte echte Nachweis wieder, ein einfaches Mitglied
+  # konnte damit einen spaeter Aufgenommenen aus fremden Spiegeln werfen; der
+  # Prueflauf faehrt jetzt UEBER `saveGroupMeta` statt daran vorbei, genau in
+  # dieser Luecke lag der Fehler. (b) Das danebengestellte Praefix, siehe oben.
   #
   # Warum das ins Netz gehoert: die Pruefung sitzt auf einem Weg, den niemand
   # von Hand geht — sie faellt lautlos aus. Ein weggefallener Anker-Vergleich
@@ -2334,18 +2361,30 @@ SMOKE_TESTS=(
   # sind festgenagelt: der ECHTE Nachweis muss durchkommen (sonst bricht das
   # Anlegen jeder Gruppe), der gefaelschte nicht.
   #
-  # Gemessen vor dem Eintragen: 30 Laeufe gegen den heilen Stand -> 30x gruen,
-  # 0x falsch-rot, langsamster Lauf 540 ms. Gegen 15 kaputte Staende (je eine
-  # Regel mutiert, danach zurueckgedreht) -> rot bei allen 15: Anker-Vergleich
-  # faellt weg -> 2 rot; Unterschrift nicht geprueft -> 2 rot; Zukunfts-Stempel
-  # erlaubt -> 1 rot; gebundene Kennung gar nicht geprueft -> 11 rot; Liste gilt
-  # immer als beglaubigt -> 2 rot; Rueckspul-Sperre faellt weg -> 1 rot; Rolle
-  # kommt wieder aus dem Draht -> 4 rot; Anker-Laengenpruefung faellt weg -> 2
-  # rot; neue Gruppe bleibt ungebunden -> 18 rot; Nachweis wird beim Anlegen
-  # nicht ausgestellt -> 10 rot; gespeicherter `admin` nicht eingeebnet -> 1 rot;
-  # Heilung ergaenzt statt zu ersetzen -> 1 rot; Raum-Weiche kennt `gb-` nicht ->
-  # 2 rot; `member_added` nimmt die Rolle wieder aus dem Draht -> 1 rot; `admin`
-  # ist wieder privilegiert -> 2 rot.
+  # Gemessen (Stand nach den zwei Tester-Befunden, 70 Checks): 30 Laeufe gegen
+  # den heilen Stand -> 30x gruen, 0x falsch-rot, langsamster Lauf 548 ms. Gegen
+  # 19 kaputte Staende (je eine Regel mutiert, danach zurueckgedreht) -> rot bei
+  # ALLEN 19: Anker-Vergleich faellt weg -> 2 rot; Unterschrift nicht geprueft ->
+  # 2 rot; Zukunfts-Stempel erlaubt -> 1 rot; gebundene Kennung gar nicht
+  # geprueft -> 16 rot; Liste gilt immer als beglaubigt -> 2 rot; Rueckspul-
+  # Sperre faellt weg -> 3 rot; Rolle kommt wieder aus dem Draht -> 4 rot;
+  # Anker-Laengenpruefung faellt weg -> 2 rot; neue Gruppe bleibt ungebunden ->
+  # 5 rot; Nachweis beim Anlegen nicht ausgestellt -> 2 rot; gespeicherter
+  # `admin` nicht eingeebnet -> 1 rot; Heilung ergaenzt statt zu ersetzen -> 1
+  # rot; **Meta-Schreiben rettet die Bindung nicht -> 4 rot**; nur der Nachweis
+  # wird gerettet, der Stempel nicht -> 3 rot; **gebundenes Praefix steht wieder
+  # NEBEN `group-` -> 3 rot**; Alt-Praefix `gb-` nicht mehr erkannt -> 1 rot;
+  # Raum-Weiche verliert die Bestandssorte -> 1 rot; `member_added` nimmt die
+  # Rolle wieder aus dem Draht -> 1 rot; `admin` ist wieder privilegiert -> 2 rot.
+  #
+  # Zwei dieser Gegenproben haben beim Messen selbst etwas gefunden, darum
+  # stehen sie hier: „Raum-Weiche verliert die Bestandssorte" blieb zuerst bei
+  # 0 rot (die neue Sorte wird ueber zwei Wege erkannt, also fiel der Verlust von
+  # `group-` gar nicht auf) — dagegen stehen jetzt zwei Gegen-Anker in
+  # Abschnitt 1b. Und zwei Gegenproben stuerzten ab statt sauber rot zu werden;
+  # der Prueflauf bricht nun mit einem Satz ab, wenn die Buehne nicht steht,
+  # statt dreissig Zeilen spaeter mit einem Stapel auf die falsche Stelle zu
+  # zeigen.
   tests/group-founder-binding.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im

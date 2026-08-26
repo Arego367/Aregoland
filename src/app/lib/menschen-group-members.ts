@@ -32,12 +32,25 @@ import { hasFskFor } from "@/app/lib/fsk-catalog";
 
 /**
  * Im Kreis gibt es GENAU EINE privilegierte Person: die Gründerin. Die frühere
- * dritte Rolle `admin` ist mit 1380 weg — sie wurde nirgends vergeben
- * (`setGroupMemberRole` hatte keinen Aufrufer, die Oberfläche kannte keine
- * Ernennung) und war nur über die Lücke daneben erreichbar: ein `member_added`
- * durfte die Rolle aus dem Draht setzen. Ein Erlaubnis-Zweig, den niemand
- * vergeben kann, gehört weg statt „vorsichtshalber" stehenzubleiben; ohne
- * Grund kommt keine zweite Rolle zurück (P9).
+ * dritte Rolle `admin` ist mit 1380 weg.
+ *
+ * **Das ist eine WEGNAHME, kein Entfernen eines toten Zweigs.** Es gab genau
+ * einen Vergabe-Weg, und der war legitim: `family-group-migrate.ts` machte beim
+ * Rückbau der Familien-Gruppen (1039b) jeden Verwalter zum `admin`. Wer heute
+ * eine migrierte Familie hat, hatte dort echte Admins mit echten Rechten. Ab
+ * jetzt kann ein Verwalter, der die Gruppe nicht erstellt hat, dort keine
+ * Mitglieder mehr aufnehmen, sie nicht umbenennen und keine fremden Momente
+ * entfernen. Auch ein schon gespeicherter `admin` gilt nicht mehr — er wird beim
+ * Lesen eingeebnet ({@link loadGroupMembers}).
+ *
+ * **Warum trotzdem:** LAUFEND vergeben ließ sich die Rolle nirgends
+ * (`setGroupMemberRole` hat keinen Aufrufer, die Oberfläche kennt keine
+ * Ernennung) — sie war ein Rest der Familien-Zeit, den Aras abgebaut hat. Was
+ * blieb, war ein Erlaubnis-Zweig ohne Vergabe-Weg, und der einzige Weg, ihn NEU
+ * zu erreichen, war ausgerechnet die Lücke daneben: ein `member_added` durfte
+ * die Rolle aus dem Draht setzen. Ohne Grund kommt keine zweite Rolle zurück
+ * (P9); käme sie, dann mit einem eigenen, signierten Vergabe-Weg auf dem
+ * Gründer-Anker — nicht zurück in den offenen Draht.
  */
 export type GroupMemberRole = "owner" | "member";
 
@@ -71,7 +84,7 @@ export interface GroupMeta {
    */
   updatedAt?: string;
   /**
-   * Der Gründer-Nachweis dieser Gruppe (1380, nur neue Sorte `gb-`). Liegt bei
+   * Der Gründer-Nachweis dieser Gruppe (1380, nur neue Sorte `group-g…`). Liegt bei
    * JEDEM Mitglied, nicht nur bei der Gründerin: er ist ein weiterreichbares
    * Artefakt und hängt an den eigenen Gruppen-Paketen mit dran, damit auch ein
    * Bootstrap über die erste Nachricht geprüft werden kann.
@@ -134,11 +147,13 @@ export function loadGroupMembers(groupId: string): GroupMember[] {
 }
 
 /**
- * Alles außer `owner` ist `member` — auch ein `admin`, der vor 1380 über den
- * offenen Draht in einen Spiegel geschrieben wurde. Der Zweig, der ihn gelten
- * ließ, ist weg; die Einträge liegen aber noch da. Sie hier beim LESEN
- * einzuebnen ist billiger als eine Wanderung und lässt nichts zurück, das beim
- * nächsten Umbau von allein wieder etwas bedeutet.
+ * Alles außer `owner` ist `member` — auch ein `admin`, der vor 1380 in einen
+ * Spiegel geschrieben wurde, sei es legitim über den Familien-Rückbau oder über
+ * den offenen Draht. Der Zweig, der ihn gelten ließ, ist weg; die Einträge
+ * liegen aber noch da. Sie hier beim LESEN einzuebnen ist billiger als eine
+ * Wanderung und lässt nichts zurück, das beim nächsten Umbau von allein wieder
+ * etwas bedeutet. Dass das einem migrierten Familien-Verwalter echte Rechte
+ * nimmt, ist gewollt und oben bei {@link GroupMemberRole} begründet.
  */
 function normalizeStoredRole(m: GroupMember): GroupMember {
   return m?.role === "owner" ? m : { ...m, role: "member" };
@@ -264,9 +279,38 @@ export function loadGroupMeta(groupId: string): GroupMeta | null {
   return readAllMeta()[groupId] ?? null;
 }
 
+/**
+ * Meta schreiben. **Ersetzt den Eintrag**, mischt nicht — mit EINER Ausnahme:
+ * die Gründer-Bindung (`founderProof`/`founderProofAt`) bleibt stehen, wenn der
+ * Aufrufer sie nicht selbst mitbringt.
+ *
+ * Warum die Ausnahme hier unten sitzt und nicht an der Aufruf-Stelle (**S12**):
+ * Die meisten Aufrufer bauen ihre Meta aus dem, was am Draht ankam — Name,
+ * Bild, sonst nichts. Wer so baut, lässt jedes Feld fallen, an das er nicht
+ * gedacht hat, und merkt es nie. Genau das ist passiert: der `meta_updated`-
+ * Zweig dachte an die System-Marke (`system: current?.system`) und nicht an die
+ * Bindung, also verloren beim Umbenennen einer Gruppe ALLE Mitglieder ihren
+ * Nachweis — und mit `founderProofAt = 0` fiel die Rückspul-Sperre, sodass
+ * jeder alte echte Nachweis wieder heilen durfte (Befund des Testers zu 1380).
+ * Ein Riegel an der einen Aufruf-Stelle hätte den nächsten Bauer nicht gehalten.
+ *
+ * Die Grenze ist scharf und nicht „alles mischen": gerettet wird genau, was der
+ * Empfänger sich **verdient** hat (eine geprüfte Unterschrift), nie das, was er
+ * **bekommen** hat (Name, Bild, alles aus dem Paket). Ein Wire-getriebener
+ * Neubau kann eine geprüfte Bindung gar nicht legitim erzeugen — also darf er
+ * sie auch nicht löschen. Wer sie WIRKLICH ändern will, gibt sie mit
+ * (`refreshOwnFounderProof`, `rememberFounderProof`); wer die Gruppe loswerden
+ * will, nimmt `deleteGroupMeta`, und dann ist auch nichts mehr zu retten.
+ */
 export function saveGroupMeta(meta: GroupMeta): void {
   const all = readAllMeta();
-  all[meta.id] = { ...meta, updatedAt: new Date().toISOString() };
+  const prev = all[meta.id];
+  all[meta.id] = {
+    ...meta,
+    founderProof: meta.founderProof ?? prev?.founderProof,
+    founderProofAt: meta.founderProofAt ?? prev?.founderProofAt,
+    updatedAt: new Date().toISOString(),
+  };
   writeAllMeta(all);
   dispatchChanged(meta.id);
   broadcastGroup(meta.id);

@@ -2655,12 +2655,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const senderRole = members.find(
         (m) => m.deviceId === evt.senderDeviceId || isSenderAccountBound(m.deviceId, evt.senderDeviceId),
       )?.role;
-      // 1380: NUR `owner`. `admin` war ein toter Erlaubnis-Zweig — die Rolle
-      // wird im Kreis nirgends vergeben (`setGroupMemberRole` hat keinen
-      // Aufrufer, die Oberfläche kennt keine Ernennung). Erreichbar war sie
-      // ausgerechnet über die Lücke daneben: ein `member_added` durfte die
-      // Rolle aus dem Draht setzen. Ein Erlaubnis-Zweig, den niemand vergeben
-      // kann, gehört weg — ohne Grund kommt keine zweite Rolle (P9).
+      // 1380: NUR `owner`. `admin` ist weg — und das ist eine WEGNAHME, kein
+      // Entfernen eines toten Zweigs: der Familien-Rückbau hatte die Rolle
+      // legitim an Verwalter migrierter Familien-Gruppen vergeben, die dort
+      // damit echte Rechte verloren haben. LAUFEND vergeben ließ sie sich aber
+      // nirgends (`setGroupMemberRole` hat keinen Aufrufer, die Oberfläche
+      // kennt keine Ernennung), und NEU erreichbar war sie nur über die Lücke
+      // daneben: ein `member_added` durfte die Rolle aus dem Draht setzen.
+      // Begründung vollständig bei `GroupMemberRole` (menschen-group-members).
       const senderPrivileged = senderRole === 'owner';
 
       if (evt.action === 'group_announce') {
@@ -2670,7 +2672,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // der Absender oben bereits gebunden; WAS ihn hier berechtigt, hängt an
         // der Sorte der Kennung (siehe direkt darunter).
         const announced = Array.isArray(evt.members) ? evt.members : [];
-        // 1380: Bei einer GEBUNDENEN Kennung (`gb-`) entscheidet der
+        // 1380: Bei einer GEBUNDENEN Kennung (`group-g…`) entscheidet der
         // Gründer-Nachweis gegen den Anker IN der Kennung — fail-closed, ohne
         // gültigen Nachweis entsteht hier nichts. Bei der alten Sorte liefert
         // das Urteil `unbound` und alles bleibt wie zuvor.
@@ -2795,8 +2797,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 1380: aus dem Draht kommt NIE mehr als `member`. Ein bestehender
           // Eintrag behält seine Rolle (`addGroupMember`) — der NEUE war die
           // Lücke: ein Absender konnte ein bis dahin unbekanntes Mitglied
-          // direkt als `owner` in meinen Spiegel schreiben und damit eine
-          // Rolle vergeben, die im Kreis niemand vergeben kann.
+          // direkt als `owner` in meinen Spiegel schreiben und sich damit eine
+          // Rolle geben, die sonst niemand hätte vergeben können.
           role: 'member',
         });
       } else if (evt.action === 'left' && evt.memberDeviceId) {
@@ -2826,6 +2828,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           createdAt: current?.createdAt ?? new Date().toISOString(),
           // System-Kennzeichnung (Safe-Space) übersteht ein Meta-Update.
           system: current?.system,
+          // Die Gründer-Bindung steht hier bewusst NICHT — `saveGroupMeta`
+          // rettet sie selbst. Der Grund steht dort: an dieser Stelle ging sie
+          // genau deshalb verloren, weil hier jemand an ein Feld nicht dachte.
         });
         const persisted = loadPersistedChats().find((c) => c.id === evt.groupId);
         if (persisted) {
