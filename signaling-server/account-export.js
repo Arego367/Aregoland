@@ -330,6 +330,13 @@ export const EXPORT_TABELLEN = {
       'size_bytes', 'content_hash', 'public_url', 'seal_json', 'updated_at'],
     weggelassen: {},
   },
+  public_space_site: {
+    gruppe: 'haus_webseite',
+    beschreibung: 'Die Bausteine der Webseite deiner Häuser — was du unter der Haus-Adresse öffentlich gestellt hast, mit dem Text, den du dafür geschrieben hast.',
+    wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
+    spalten: ['space_id', 'block_id', 'enabled', 'payload_json', 'updated_at'],
+    weggelassen: {},
+  },
   invite_registry: {
     gruppe: 'einladungen',
     beschreibung: 'Einladungs-Codes, die du ausgestellt hast.',

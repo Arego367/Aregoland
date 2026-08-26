@@ -2434,6 +2434,30 @@ async function initDb() {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_public_space_downloads_space ON public_space_downloads(space_id)`);
+  // Aufgabe 1421 (Entwurf A) — die Bausteine der Haus-Webseite. Ein Gründer
+  // stellt in der App ein, was von seinem Haus unter `aregoland.eu/<kürzel>`
+  // erscheint; hier liegt genau das, was er dafür eingeschaltet hat.
+  //
+  // Dieselbe gewollte S2-Ausnahme wie `calendar_feed` und
+  // `public_space_downloads`: eine Seite im offenen Web kann nicht P2P sein.
+  // Wer hier etwas findet, hat es in einem Dialog ausdrücklich hinausgeschoben
+  // (S6/P16) — ein Vorgabewert schreibt in diese Tabelle nie.
+  //
+  // KEINE Reihenfolge-Spalte, und das ist Absicht: die Bausteine stehen in
+  // fester Folge auf der Seite, der Leser kennt sie. Es gibt nichts zu
+  // schieben — das ist der Unterschied zwischen festen Bausteinen und einem
+  // Webseiten-Baukasten.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS public_space_site (
+      space_id      TEXT NOT NULL,
+      block_id      TEXT NOT NULL,
+      enabled       INTEGER NOT NULL DEFAULT 0,
+      payload_json  TEXT NOT NULL,
+      updated_at    TEXT NOT NULL,
+      PRIMARY KEY (space_id, block_id)
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_public_space_site_space ON public_space_site(space_id)`);
   // Aufgabe 1161: zusätzliche Felder für RFC-5545-Treue im externen CalDAV-Feed.
   // Werden vom Mitglied-Broadcast befüllt; alte Snapshots bleiben kompatibel (NULL).
   try { db.run(`ALTER TABLE calendar_feed ADD COLUMN event_end_time TEXT DEFAULT NULL`); } catch {}
@@ -3175,6 +3199,9 @@ export function purgeSpaceBoundRows(spaceId) {
   try { db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [sid]); } catch {}
   // Card 6.94: die öffentlich gestellten Dateien gehen mit dem Haus.
   try { db.run(`DELETE FROM public_space_downloads WHERE space_id = ?`, [sid]); } catch {}
+  // Aufgabe 1421: und die Bausteine der Webseite ebenso — sie sind Inhalt des
+  // Hauses und dürfen es nicht überleben (R6).
+  try { db.run(`DELETE FROM public_space_site WHERE space_id = ?`, [sid]); } catch {}
   try { db.run(`DELETE FROM al_id_registry WHERE device_id = ? AND kind = 'space'`, [sid]); } catch {}
 }
 
@@ -5788,6 +5815,10 @@ export function runMaintenanceTick() {
   db.run(`DELETE FROM calendar_subscriptions WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   db.run(`DELETE FROM calendar_feed WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   db.run(`DELETE FROM public_space_downloads WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
+  // Aufgabe 1421: Webseiten-Bausteine eines Hauses, das aus dem Verzeichnis
+  // gefallen ist (Inaktivitäts-Löschung oben). Ohne diese Zeile bliebe der
+  // öffentliche Text liegen, obwohl seine Seite längst 404 antwortet.
+  db.run(`DELETE FROM public_space_site WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
   // 242b: Verwaiste URL-Slugs mit-räumen, wenn der Raum (Inaktivitäts-Löschung
   // oben) aus public_spaces verschwunden ist. Sonst meldet /space-url-active den
   // Slug weiter als aktiv und der Impressum-Snapshot bliebe liegen.
@@ -8226,6 +8257,94 @@ function readBody(req, maxBytes = 8192) {
 // bevor überhaupt gepuffert wird. Wer diese Grenze ändert, hält den nginx-Wall
 // darüber.
 const SPACE_SYNC_MAX_BODY_BYTES = 1_048_576;
+
+// ── Aufgabe 1421: die Bausteine der Haus-Webseite ──────────────────────────
+//
+// Feste Liste, nicht erweiterbar — das ist der Unterschied zwischen Bausteinen
+// und einem Baukasten. Eine `Map` statt eines Objekts, weil ein Objekt-Lookup
+// mit `__proto__` als Schlüssel eine Funktion zurückgibt statt `undefined` und
+// der Riegel dann still danebengreift; `Map.get` kennt das Problem nicht.
+//
+// `felder` sind die Zeichen-Obergrenzen je Feld, `maxEintraege` die Anzahl bei
+// Listen-Bausteinen. Was länger ankommt, wird gekappt statt abgewiesen — genau
+// wie beim Termin- und Datei-Push, damit ein zu langer Text nicht den ganzen
+// Baustein verliert.
+const SITE_BLOCKS = new Map([
+  // Kopfzeile: trägt nur, ob die Mitglieder-Zahl dasteht. Kein Eintrag = aus.
+  ['kopf',              { felder: {}, maxEintraege: 0 }],
+  // Pflicht — eine Seite unter unserer Domain ohne Verantwortlichen gibt es
+  // nicht (§ 5 DDG). `enabled` wird für diesen Baustein serverseitig erzwungen.
+  ['impressum',         { felder: { name: 200, address: 400, contact: 300, vertretung: 200, register: 200, ustid: 60 }, maxEintraege: 0 }],
+  ['willkommen',        { felder: { heading: 120, text: 2_000 }, maxEintraege: 0 }],
+  ['angebot',           { felder: { title: 120, text: 400 }, maxEintraege: 12 }],
+  ['kontakt',           { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 }],
+  ['news',              { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 }],
+  // Die drei Rechtstexte sind EIN Baustein-Typ in drei Fächern, aber je ein
+  // eigener Eintrag — sonst müsste ein Push alle drei tragen und der Rumpf
+  // würde dreimal so groß.
+  ['recht:datenschutz', { felder: { text: 20_000 }, maxEintraege: 0 }],
+  ['recht:agb',         { felder: { text: 20_000 }, maxEintraege: 0 }],
+  ['recht:widerruf',    { felder: { text: 20_000 }, maxEintraege: 0 }],
+]);
+
+// Body-Limit von POST /spaces/:id/site-block. Der größte einzelne Baustein ist
+// ein Rechtstext mit 20.000 Zeichen; deutscher Text liegt bei ~1,1 Byte je
+// Zeichen, im UTF-8-Extremfall bei 4. 256 KiB trägt auch den Extremfall samt
+// JSON-Escaping mit Puffer und bleibt weit unter der Voll-Sync-Leitung.
+//
+// Wall (nginx) > maßgebliche Grenze (Node), wie bei /space-sync: `location
+// /spaces` in deploy/nginx/snippets/aregoland-api-locations.conf setzt KEIN
+// eigenes client_max_body_size, es gilt also der nginx-Standard 1 MiB. Der
+// liegt bewusst über dieser Grenze, damit ein zu großer Rumpf Node erreicht
+// und hier eine JSON-Antwort bekommt statt einer stummen nginx-HTML-Seite.
+// Wer diese Zahl über 1 MiB hebt, braucht dort einen eigenen Wall.
+const SITE_BLOCK_MAX_BODY_BYTES = 262_144;
+
+/**
+ * Baut aus dem, was der Client schickt, genau die Felder, die der Baustein
+ * kennt — und nichts sonst.
+ *
+ * Der Punkt ist nicht das Kappen, sondern das WEGLASSEN: gespeichert wird eine
+ * frisch gebaute Struktur, nie das entgegengenommene Objekt. Ein Feld, das in
+ * `SITE_BLOCKS` nicht steht, kommt damit gar nicht erst in die Tabelle und kann
+ * auf der öffentlichen Seite auch nicht auftauchen — ein Typ allein filtert zur
+ * Laufzeit nichts.
+ *
+ * Zu langer Text wird gekappt statt abgewiesen, wie beim Termin- und
+ * Datei-Push: ein zu langer Absatz soll nicht den ganzen Baustein kosten.
+ * Die Oberfläche zeigt die Grenze vorher an, hier ist der letzte Riegel.
+ */
+function sanitizeSiteBlockPayload(blockId, roh) {
+  const spec = SITE_BLOCKS.get(blockId);
+  if (!spec) return null;
+  const quelle = (roh && typeof roh === 'object' && !Array.isArray(roh)) ? roh : {};
+  const felder = Object.entries(spec.felder);
+
+  if (spec.maxEintraege > 0) {
+    const rohListe = Array.isArray(quelle.items) ? quelle.items.slice(0, spec.maxEintraege) : [];
+    const items = [];
+    for (const eintrag of rohListe) {
+      if (!eintrag || typeof eintrag !== 'object' || Array.isArray(eintrag)) continue;
+      const sauber = {};
+      let hatInhalt = false;
+      for (const [feld, max] of felder) {
+        const wert = typeof eintrag[feld] === 'string' ? eintrag[feld].slice(0, max) : '';
+        sauber[feld] = wert;
+        if (wert) hatInhalt = true;
+      }
+      // Ein durchweg leerer Eintrag ist kein Eintrag — er stünde sonst als
+      // leere Karte auf der Seite.
+      if (hatInhalt) items.push(sauber);
+    }
+    return { items };
+  }
+
+  const sauber = {};
+  for (const [feld, max] of felder) {
+    sauber[feld] = typeof quelle[feld] === 'string' ? quelle[feld].slice(0, max) : '';
+  }
+  return sauber;
+}
 
 // 857: Rate-Limit-Grenze für POST /space-sync — max Anfragen pro 60 s je
 // bewiesener Aufrufer-Identität (spaceSyncRateLimit). Bewusst weit höher als die
@@ -11988,6 +12107,134 @@ const server = createServer(async (req, res) => {
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, count: list.length }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /spaces/:id/site-block — einen Webseiten-Baustein setzen ─────────
+  //
+  // Aufgabe 1421 (Entwurf A). Spiegelt `downloads-broadcast` Zeile für Zeile:
+  // der Gründer schiebt, was er in der App ausdrücklich öffentlich gestellt
+  // hat, signiert an den Server. KEIN neues Verfahren, kein neuer
+  // Berechtigungs-Begriff.
+  //
+  // EIN Baustein je Aufruf, Voll-Ersatz für genau diesen einen. Nicht der ganze
+  // Satz auf einmal: so bleibt jeder Rumpf klein (ein Rechtstext trägt schon
+  // 20.000 Zeichen), und die Oberfläche arbeitet ohnehin Baustein für Baustein
+  // — ein Schalter, ein Aufruf.
+  const siteBlockMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/site-block$/);
+  if (siteBlockMatch) {
+    try {
+      const spaceId = decodeURIComponent(siteBlockMatch[1]);
+      const exists = db.exec(`SELECT space_id, gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
+      if (!exists.length || !exists[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'public space not found' }));
+        return;
+      }
+      const gruenderId = exists[0].values[0][1];
+
+      let body;
+      try {
+        body = await readBody(req, SITE_BLOCK_MAX_BODY_BYTES);
+      } catch (e) {
+        if (e?.code === 'body_too_large') {
+          res.writeHead(413, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'body_too_large', max_bytes: SITE_BLOCK_MAX_BODY_BYTES }));
+          return;
+        }
+        throw e;
+      }
+      const data = JSON.parse(body);
+
+      // Baustein-Kennung gegen die feste Liste. `SITE_BLOCKS` ist eine Map, also
+      // liefert ein Schlüssel wie `__proto__` sauber `undefined` statt einer
+      // Funktion — der Riegel greift auch dort.
+      const blockId = typeof data?.block_id === 'string' ? data.block_id : '';
+      if (!SITE_BLOCKS.has(blockId)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_block' }));
+        return;
+      }
+
+      const payloadJson = typeof data?.payload_json === 'string' ? data.payload_json : null;
+      const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
+      const signature = typeof data?.signature === 'string' ? data.signature : null;
+      const timestamp = typeof data?.timestamp === 'number' ? data.timestamp : NaN;
+      const senderJwk = data?.public_key_jwk && typeof data.public_key_jwk === 'object' ? data.public_key_jwk : null;
+      const enabled = data?.enabled === true ? 1 : 0;
+
+      // Das Impressum ist Pflicht (§ 5 DDG) — eine Seite unter unserer Domain
+      // ohne Verantwortlichen gibt es nicht. Der Versuch, es abzuschalten, wird
+      // ABGEWIESEN und nicht still auf „an" gedreht. Zwei Gründe: ein stiller
+      // Zwang liesse den Aufrufer ein 200 für etwas bekommen, das er nicht
+      // wollte (**P16** — ein Ja muss wahr sein), und er würde die Signatur
+      // gegen einen anderen Wert prüfen, als der Absender unterschrieben hat.
+      // Dann käme als Absage „ungültige Signatur" heraus, was den Fehler
+      // verschleiert statt ihn zu nennen (**P14**).
+      if (blockId === 'impressum' && enabled === 0) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'impressum_required' }));
+        return;
+      }
+
+      if (payloadJson === null || !signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (senderId !== gruenderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_founder' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `site-block|${spaceId}|${blockId}|${senderId}|${timestamp}|${enabled}|${payloadJson}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+
+      // Das gesperrte Haus darf nichts NEUES hinausstellen — dieselbe Linie wie
+      // Termin- und Datei-Push. Zurücknehmen und berichtigen bleibt aber offen,
+      // und zwar aus zwei Gründen: ein Nutzer muss IMMER weniger veröffentlichen
+      // dürfen (S6/P16 wären sonst an eine Zahlung geknüpft), und das Impressum
+      // ist eine Pflichtangabe (§ 5 DDG) — die Seite rendert bei gesperrtem Abo
+      // weiter, also muss ihr Verantwortlicher berichtigt werden können. Eine
+      // weiterlaufende Seite mit eingefrorener Pflichtangabe wäre schlechter als
+      // beides. Am Render-Verhalten ändert das nichts (1421d, Punkt 5).
+      const nimmtZurueck = enabled === 0;
+      const istPflichtangabe = blockId === 'impressum' || blockId === 'kopf';
+      if (!nimmtZurueck && !istPflichtangabe) {
+        const siteSub = loadSpaceSubscription(spaceId);
+        if (siteSub) {
+          const effective = computePayStatusFromExpiry(siteSub.pay_status, siteSub.paid_until);
+          if (effective === 'suspended' || effective === 'deleted_pending') {
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'space_suspended' }));
+            return;
+          }
+        }
+      }
+
+      let rohPayload;
+      try { rohPayload = JSON.parse(payloadJson); } catch { rohPayload = null; }
+      const sauber = sanitizeSiteBlockPayload(blockId, rohPayload);
+      const now = new Date().toISOString();
+      db.run(
+        `INSERT OR REPLACE INTO public_space_site (space_id, block_id, enabled, payload_json, updated_at) VALUES (?, ?, ?, ?, ?)`,
+        [spaceId, blockId, enabled, JSON.stringify(sauber), now]
+      );
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, block_id: blockId, enabled: enabled === 1, updated_at: now }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -17979,6 +18226,56 @@ const server = createServer(async (req, res) => {
         entry_id, title, description, version, file_name, size_bytes, content_hash, public_url, seal_json, updated_at,
       })) : [];
 
+      // Aufgabe 1421: die Bausteine, die der Gründer eingeschaltet hat. Nur
+      // `enabled = 1` — ein ausgeschalteter Baustein wird gar nicht erst
+      // erwähnt, sonst verriete die Antwort, was es alles gäbe.
+      const siteRows = db.exec(
+        `SELECT block_id, payload_json, updated_at FROM public_space_site
+         WHERE space_id = ? AND enabled = 1`,
+        [spaceId]
+      );
+      const blocks = {};
+      if (siteRows.length) {
+        for (const [blockId, payloadJson, updatedAt] of siteRows[0].values) {
+          // Eine Kennung, die es nicht mehr gibt (Baustein später ausgebaut),
+          // fällt hier heraus statt roh nach draußen zu gehen.
+          if (!SITE_BLOCKS.has(blockId)) continue;
+          let payload;
+          try { payload = JSON.parse(payloadJson); } catch { continue; }
+          blocks[blockId] = { ...sanitizeSiteBlockPayload(blockId, payload), updated_at: updatedAt };
+        }
+      }
+
+      // Das Impressum kommt aus dem Baustein, wenn der Gründer es je bearbeitet
+      // hat — sonst aus dem Schnappschuss, den der Adress-Antrag hinterlassen
+      // hat. Bis 1421 gab es nur den Schnappschuss und keinen Weg, ihn zu
+      // ändern; eine Firma, die umzieht, konnte ihre Pflichtangabe nicht
+      // berichtigen.
+      const impressumBlock = blocks.impressum;
+      const impressum = impressumBlock
+        ? {
+            name: impressumBlock.name || impressumName || '',
+            address: impressumBlock.address || impressumAddress || '',
+            contact: impressumBlock.contact || impressumContact || '',
+            vertretung: impressumBlock.vertretung || '',
+            register: impressumBlock.register || '',
+            ustid: impressumBlock.ustid || '',
+          }
+        : { name: impressumName, address: impressumAddress, contact: impressumContact };
+
+      // Ob die Mitglieder-Zahl auf der Seite stehen darf, sagt der Kopf-Baustein.
+      // Die Zahl selbst bleibt in dieser Welle noch in der Antwort: dieser
+      // Schritt ist rein ADDITIV, und der heutige Leser (`PublicSpace.tsx`)
+      // schreibt sie unbedingt in die Kopfzeile. Nähme ich sie hier schon
+      // heraus, stünde im Deploy-Fenster — Frontend und Signaling-Container
+      // gehen nicht gleichzeitig hoch — „undefined Mitglieder" auf jeder Seite.
+      //
+      // WER DIE SEITE UMBAUT, NIMMT SIE MIT: `show_member_count` ist das Feld,
+      // nach dem der neue Leser fragt; `space.member_count` und die beiden
+      // Stub-Blöcke `news`/`channels` fallen in DEMSELBEN Zug weg wie ihre
+      // Leser, nicht davor (1421j, P5 — ein Umbau lässt nichts zurück).
+      const showMemberCount = !!blocks.kopf;
+
       res.writeHead(200, {
         'Content-Type': 'application/json',
         // Render-Seite cached 60s — schlanker Hit, aber lebendig genug für Edits.
@@ -17987,11 +18284,13 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify({
         slug,
         space,
-        impressum: { name: impressumName, address: impressumAddress, contact: impressumContact },
+        impressum,
         granted_at: grantedAt,
         events,
         downloads,
-        // Stub-Bereiche (Sub c liefert die Publikations-Pipeline).
+        site: { blocks },
+        show_member_count: showMemberCount,
+        // Stub-Bereiche des alten Lesers — sie gehen mit ihm (1421j).
         news: { available: false, items: [] },
         channels: { available: false, items: [] },
       }));

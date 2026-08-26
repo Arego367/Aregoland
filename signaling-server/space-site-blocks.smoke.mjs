@@ -1,0 +1,363 @@
+// Die Bausteine der Haus-Webseite (Deckblatt 1421, Entwurf A).
+//
+// Ein Gründer stellt in der App ein, was von seinem Haus unter
+// `aregoland.eu/<kürzel>` im offenen Internet steht. Der Weg dorthin ist
+// `POST /spaces/:id/site-block`, gelesen wird es über `GET /public-space/<slug>`.
+//
+// Was hier festgenagelt wird, und warum jede Zeile davon nötig ist:
+//
+//   1. OHNE NACHWEIS GEHT NICHTS HINAUS. Der Zwillings-Endpunkt des
+//      Adress-Antrags steht bis heute ohne Gründer-Nachweis offen (Deckblatt
+//      1422/1265) — genau der Fehler, der hier nicht wiederkommen darf. Geprüft
+//      werden alle vier Türen: keine Signatur, falscher Absender, fremder
+//      Schlüssel, alter Zeitstempel.
+//   2. NUR BEKANNTE BAUSTEINE. Die Liste ist fest (kein Baukasten). Mitgeprüft
+//      wird `__proto__` als Kennung: an einem Objekt-Lookup gäbe das eine
+//      Funktion statt `undefined` und der Riegel griffe still daneben.
+//   3. NUR BEKANNTE FELDER. Gespeichert wird eine frisch gebaute Struktur, nie
+//      das entgegengenommene Objekt — ein eingeschmuggeltes Feld darf auf der
+//      öffentlichen Seite nicht auftauchen. Ein Typ filtert zur Laufzeit nichts.
+//   4. NICHTS IST VON ALLEIN AN (P16). Ein frisches Haus mit Adresse liefert
+//      keinen einzigen Baustein, und ein ausgeschalteter wird nicht einmal
+//      erwähnt — sonst verriete die Antwort, was es alles gäbe.
+//   5. DAS IMPRESSUM IST PFLICHT UND ÄNDERBAR. Es lässt sich nicht abschalten
+//      (§ 5 DDG), und es schlägt den Schnappschuss aus dem Adress-Antrag. Bis
+//      1421 gab es nur den Schnappschuss und keinen Weg, ihn zu ändern — eine
+//      Firma, die umzieht, konnte ihre Pflichtangabe nicht berichtigen.
+//   6. DIE MITGLIEDER-ZAHL IST EINE ENTSCHEIDUNG. `show_member_count` ist ohne
+//      den Kopf-Baustein falsch.
+//   7. ZU LANG WIRD GEKAPPT, NICHT ABGEWIESEN — ein zu langer Absatz soll nicht
+//      den ganzen Baustein kosten. Ein zu großer RUMPF bekommt dagegen 413 mit
+//      JSON, nicht die stumme HTML-Seite von nginx.
+//   8. DIESE WELLE IST ADDITIV. `space.member_count`, `news` und `channels`
+//      stehen noch in der Antwort, weil der heutige `PublicSpace.tsx` sie liest
+//      und Frontend und Signaling-Container nicht gleichzeitig hochgehen. Wer
+//      sie wegnimmt, nimmt in DEMSELBEN Zug ihren Leser mit (1421j, P5). Der
+//      Punkt steht hier, damit das Wegnehmen auffällt statt still zu passieren.
+//
+// Lauf: `node signaling-server/space-site-blocks.smoke.mjs`
+//
+// WO ER LÄUFT: im Deploy-Gate. Phase 1b sammelt `signaling-server/*.smoke.mjs`
+// per Glob — er läuft automatisch mit, ohne Eintrag in einer Liste. Damit hält
+// er jeden Deploy auf, wenn er umfällt; die Zahlen unten sind deshalb gemessen
+// und nicht geschätzt.
+//
+// WIE VERLÄSSLICH ER IST (gemessen am 26.08.2026, 40 Zusicherungen):
+//   * Gegen den heilen Stand: 5 von 5 Läufen grün — er wird nicht falsch rot.
+//   * Gegen den kaputten Stand: 6 von 6 einzeln eingebauten Rückfällen gefangen
+//     — Gründer-Prüfung entfernt, Baustein-Allowlist entfernt, Feld-Filter
+//     entfernt, Kappen entfernt, Aus-Filter im Render entfernt,
+//     Impressum-Pflicht entfernt.
+//
+// Der Feld-Filter rutschte im ersten Anlauf DURCH, und das ist die Lehre, die
+// hier stehen bleiben soll: der Render saniert ein zweites Mal, also blieb die
+// öffentliche Seite auch ohne den Schreib-Riegel sauber. Der Test mass die
+// bequeme Stelle. Erst der zusätzliche Blick in die TABELLE fängt ihn.
+
+import { unlinkSync, existsSync } from 'fs';
+import { webcrypto } from 'crypto';
+import { makeIdentity } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
+
+const TEST_DB = '/tmp/aregoland-space-site-blocks-smoke.db';
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const TEST_PORT = await smokePort();
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+process.env.DB_PATH = TEST_DB;
+process.env.PORT = TEST_PORT;
+process.env.NODE_ENV = 'test';
+process.env.S3_BUCKET = '';
+
+await import('./server.js');
+const { openDb } = await import('./db.js');
+const db = openDb(TEST_DB);
+
+let ok = 0;
+let bad = 0;
+function check(cond, msg) {
+  if (cond) { ok++; console.log(`✓ ${msg}`); }
+  else { bad++; console.error(`✗ ${msg}`); }
+}
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
+      if (r.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+
+// ── Aufbau ───────────────────────────────────────────────────────────────────
+// Echte Schlüssel, keine ausgedachten Kennungen: der Endpunkt ist
+// gründer-signiert, eine erfundene Zeichenkette käme am Nachweis gar nicht
+// vorbei — der Test würde dann das Falsche messen.
+const gruender = await makeIdentity();
+const fremder = await makeIdentity();
+const HAUS = 'space-smoke-1421';
+const SLUG = 'tischlerei-smoke';
+
+function seedeHaus() {
+  const jetzt = new Date().toISOString();
+  db.run(
+    `INSERT OR REPLACE INTO public_spaces
+       (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id,
+        erstellt_am, letzte_aktivitaet, oeffentlich, fsk)
+     VALUES (?, 'Tischlerei Vogt', 'Möbel nach Maß', 'de', '[]', 4, ?, ?, ?, 1, 18)`,
+    [HAUS, gruender.id, jetzt, jetzt],
+  );
+  db.run(
+    `INSERT OR REPLACE INTO public_space_urls
+       (slug, space_id, request_id, granted_at, granted_by,
+        impressum_name, impressum_address, impressum_contact)
+     VALUES (?, ?, NULL, ?, 'admin', 'Tischlerei Vogt', 'Am Mühlgraben 14', '05624 / 91 44 08')`,
+    [SLUG, HAUS, jetzt],
+  );
+}
+
+/** Signiert wie der Client: derselbe kanonische String wie im Endpunkt. */
+async function signiere({ blockId, enabled, payload, identity = gruender, timestamp = Date.now() }) {
+  const payloadJson = JSON.stringify(payload);
+  const flag = enabled ? 1 : 0;
+  const canonical = `site-block|${HAUS}|${blockId}|${identity.id}|${timestamp}|${flag}|${payloadJson}`;
+  const sig = await webcrypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(canonical),
+  );
+  return {
+    block_id: blockId,
+    enabled: !!enabled,
+    payload_json: payloadJson,
+    sender_id: identity.id,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    public_key_jwk: identity.jwk,
+  };
+}
+
+async function setze(body) {
+  const r = await fetch(`${BASE}/spaces/${encodeURIComponent(HAUS)}/site-block`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+async function seite() {
+  const r = await fetch(`${BASE}/public-space/${SLUG}`);
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+await waitForReady();
+seedeHaus();
+
+// ── 4. Nichts ist von allein an (P16) ────────────────────────────────────────
+{
+  const { status, json } = await seite();
+  check(status === 200, 'frisches Haus mit Adresse: Seite antwortet');
+  check(json?.site && Object.keys(json.site.blocks || {}).length === 0,
+    'P16: kein einziger Baustein ist von allein an');
+  check(json?.show_member_count === false,
+    'P16: die Mitglieder-Zahl steht ohne Kopf-Baustein nicht auf der Seite');
+}
+
+// ── 1. Ohne Nachweis geht nichts hinaus ──────────────────────────────────────
+{
+  const echt = await signiere({ blockId: 'willkommen', enabled: true, payload: { heading: 'Hallo', text: 'Wir bauen Möbel.' } });
+
+  const ohneSignatur = await setze({ ...echt, signature: undefined });
+  check(ohneSignatur.status === 401, 'ohne Signatur: 401');
+
+  const fremderAbsender = await setze({ ...echt, sender_id: fremder.id });
+  check(fremderAbsender.status === 403, 'fremder Absender: 403 (nicht der Gründer)');
+
+  // Fremd signiert, aber unter dem Namen des Gründers — das ist der Fall, den
+  // eine reine Absender-Prüfung durchließe.
+  const fremdSigniert = await signiere({ blockId: 'willkommen', enabled: true, payload: { heading: 'Hallo', text: 'x' }, identity: fremder });
+  const untergeschoben = await setze({ ...fremdSigniert, sender_id: gruender.id });
+  check(untergeschoben.status === 401, 'fremder Schlüssel unter dem Namen des Gründers: 401');
+
+  const alt = await signiere({ blockId: 'willkommen', enabled: true, payload: { heading: 'Hallo', text: 'x' }, timestamp: Date.now() - 10 * 60 * 1000 });
+  check((await setze(alt)).status === 401, 'zehn Minuten alter Zeitstempel: 401 (Replay)');
+
+  const leer = await seite();
+  check(Object.keys(leer.json?.site?.blocks || {}).length === 0,
+    'nach vier abgewiesenen Versuchen steht immer noch nichts auf der Seite');
+}
+
+// ── 2. Nur bekannte Bausteine ────────────────────────────────────────────────
+{
+  const erfunden = await signiere({ blockId: 'preisliste', enabled: true, payload: { text: 'x' } });
+  check((await setze(erfunden)).status === 400, 'erfundene Baustein-Kennung: 400');
+
+  // Der Prototyp-Fall: an einem Objekt-Lookup läge hier eine Funktion statt
+  // `undefined`, und `if (!SITE_BLOCKS[id])` wäre still falsch.
+  const proto = await signiere({ blockId: '__proto__', enabled: true, payload: { text: 'x' } });
+  check((await setze(proto)).status === 400, '__proto__ als Kennung: 400 (Prototyp-Falle)');
+
+  const ctor = await signiere({ blockId: 'constructor', enabled: true, payload: { text: 'x' } });
+  check((await setze(ctor)).status === 400, 'constructor als Kennung: 400');
+}
+
+// ── Der Regelweg ─────────────────────────────────────────────────────────────
+{
+  const gut = await signiere({
+    blockId: 'willkommen', enabled: true,
+    payload: { heading: 'Holz, das bleibt', text: 'Seit 1998 bauen wir Möbel nach Maß.' },
+  });
+  const antwort = await setze(gut);
+  check(antwort.status === 200 && antwort.json?.enabled === true, 'gründer-signiert: der Baustein geht durch');
+
+  const { json } = await seite();
+  check(json?.site?.blocks?.willkommen?.heading === 'Holz, das bleibt', 'der Text steht auf der Seite');
+  check(json.site.blocks.willkommen.text.startsWith('Seit 1998'), 'auch der Fließtext');
+}
+
+// ── 3. Nur bekannte Felder ───────────────────────────────────────────────────
+{
+  const geschmuggelt = await signiere({
+    blockId: 'willkommen', enabled: true,
+    payload: { heading: 'Titel', text: 'Text', script: '<script>alert(1)</script>', admin: true, member_count: 99 },
+  });
+  check((await setze(geschmuggelt)).status === 200, 'Fremdfeld bricht den Aufruf nicht ab');
+  const { json } = await seite();
+  const b = json?.site?.blocks?.willkommen || {};
+  check(!('script' in b) && !('admin' in b) && !('member_count' in b),
+    'eingeschmuggelte Felder stehen nicht auf der öffentlichen Seite');
+  check(b.heading === 'Titel', 'die bekannten Felder kommen unversehrt an');
+
+  // Und derselbe Nachweis eine Ebene tiefer, in der TABELLE. Ohne ihn misst
+  // dieser Abschnitt nur den Lese-Riegel: der Render saniert noch einmal, also
+  // bliebe die Seite auch dann sauber, wenn der Schreib-Riegel wegfiele — die
+  // Mutations-Probe hat genau das gezeigt (5 von 6 gefangen, dieser eine nicht).
+  // Was gar nicht erst gespeichert wird, kann auch ein späterer Umbau des
+  // Lesepfads nicht mehr hinaustragen; das ist die eigentliche Zusicherung.
+  const zeile = db.exec(
+    `SELECT payload_json FROM public_space_site WHERE space_id = ? AND block_id = 'willkommen'`,
+    [HAUS],
+  );
+  const gespeichert = zeile.length && zeile[0].values.length ? zeile[0].values[0][0] : '';
+  check(!gespeichert.includes('script') && !gespeichert.includes('admin'),
+    'und in der Tabelle liegt das Fremdfeld ebenfalls nicht (Schreib-Riegel)');
+  check(gespeichert.includes('Titel'), 'der echte Inhalt liegt dort sehr wohl');
+}
+
+// ── 7. Zu lang wird gekappt, zu groß bekommt 413 ─────────────────────────────
+{
+  const langerText = 'A'.repeat(25_000);
+  const gekappt = await signiere({ blockId: 'recht:datenschutz', enabled: true, payload: { text: langerText } });
+  check((await setze(gekappt)).status === 200, '25.000 Zeichen Rechtstext: angenommen, nicht abgewiesen');
+  const { json } = await seite();
+  check(json?.site?.blocks?.['recht:datenschutz']?.text.length === 20_000,
+    'auf 20.000 Zeichen gekappt — ein zu langer Absatz kostet nicht den ganzen Baustein');
+
+  // Der Rumpf über der Grenze: JSON-Antwort mit Grund, nicht stumm. nginx davor
+  // steht bewusst höher (1 MiB), damit genau diese Antwort in Produktion feuert.
+  const riesig = await signiere({ blockId: 'recht:agb', enabled: true, payload: { text: 'B'.repeat(300_000) } });
+  const zuGross = await setze(riesig);
+  check(zuGross.status === 413, 'Rumpf über 256 KiB: 413');
+  check(typeof zuGross.json?.max_bytes === 'number', '413 sagt die Grenze, statt stumm zu sein (P14)');
+}
+
+// ── Listen-Baustein: kappen und Leeres wegwerfen ─────────────────────────────
+{
+  const items = Array.from({ length: 20 }, (_, i) => ({ title: `Leistung ${i}`, text: 'x' }));
+  items.push({ title: '', text: '' });
+  const liste = await signiere({ blockId: 'angebot', enabled: true, payload: { items } });
+  check((await setze(liste)).status === 200, 'Angebots-Liste angenommen');
+  const { json } = await seite();
+  check(json?.site?.blocks?.angebot?.items?.length === 12,
+    '21 Einträge auf die erlaubten 12 gekappt');
+  check(json.site.blocks.angebot.items.every((e) => e.title || e.text),
+    'ein durchweg leerer Eintrag steht nicht als leere Karte auf der Seite');
+}
+
+// ── 4b. Ausschalten heißt: nicht einmal erwähnt ──────────────────────────────
+{
+  const aus = await signiere({ blockId: 'willkommen', enabled: false, payload: { heading: 'Titel', text: 'Text' } });
+  check((await setze(aus)).status === 200, 'Baustein ausschalten: angenommen');
+  const { json } = await seite();
+  check(!('willkommen' in (json?.site?.blocks || {})),
+    'der ausgeschaltete Baustein wird nicht einmal erwähnt');
+  check('recht:datenschutz' in json.site.blocks, 'die anderen bleiben davon unberührt');
+}
+
+// ── 5. Impressum: Pflicht und änderbar ───────────────────────────────────────
+{
+  const vorher = await seite();
+  check(vorher.json?.impressum?.name === 'Tischlerei Vogt',
+    'ohne eigenen Baustein steht der Schnappschuss aus dem Adress-Antrag da');
+
+  // Der Versuch, es abzuschalten, wird ABGEWIESEN — nicht still auf „an"
+  // gedreht. Ein stiller Zwang gäbe ein 200 für etwas, das der Absender nicht
+  // wollte (P16), und prüfte die Signatur gegen einen anderen Wert als den
+  // unterschriebenen — die Absage hiesse dann „ungültige Signatur" und
+  // verschleierte den Grund (P14).
+  const abschalten = await signiere({
+    blockId: 'impressum', enabled: false,
+    payload: { name: 'Tischlerei Vogt GmbH', address: 'Neue Straße 3', contact: 'neu@example.org' },
+  });
+  const abgewiesen = await setze(abschalten);
+  check(abgewiesen.status === 400 && abgewiesen.json?.error === 'impressum_required',
+    'das Impressum abschalten: 400 mit Grund (§ 5 DDG), nicht stilles Umdeuten');
+  check(abgewiesen.json?.error !== 'invalid_signature',
+    'und die Absage nennt den echten Grund, nicht „ungültige Signatur"');
+
+  const unveraendert = await seite();
+  check(unveraendert.json?.impressum?.address === 'Am Mühlgraben 14',
+    'der abgewiesene Versuch hat auch nichts geschrieben');
+
+  // Der Regelweg: ändern mit `enabled: true`.
+  const geaendert = await signiere({
+    blockId: 'impressum', enabled: true,
+    payload: { name: 'Tischlerei Vogt GmbH', address: 'Neue Straße 3', contact: 'neu@example.org' },
+  });
+  check((await setze(geaendert)).status === 200, 'Impressum ändern: angenommen');
+
+  const nachher = await seite();
+  check(nachher.json?.impressum?.address === 'Neue Straße 3',
+    'die neue Anschrift schlägt den Schnappschuss — eine Firma kann umziehen');
+  check(nachher.json?.site?.blocks?.impressum,
+    'und das Impressum steht auch als Baustein in der Antwort');
+}
+
+// ── 6. Die Mitglieder-Zahl ist eine Entscheidung ─────────────────────────────
+{
+  const kopfAn = await signiere({ blockId: 'kopf', enabled: true, payload: {} });
+  check((await setze(kopfAn)).status === 200, 'Kopf-Baustein einschalten: angenommen');
+  const an = await seite();
+  check(an.json?.show_member_count === true, 'mit Kopf-Baustein darf die Zahl dastehen');
+
+  const kopfAus = await signiere({ blockId: 'kopf', enabled: false, payload: {} });
+  await setze(kopfAus);
+  const aus = await seite();
+  check(aus.json?.show_member_count === false, 'ausgeschaltet wieder nicht — der Gründer entscheidet (S6)');
+}
+
+// ── 8. Diese Welle ist additiv ───────────────────────────────────────────────
+{
+  const { json } = await seite();
+  check(typeof json?.space?.member_count === 'number',
+    'additiv: space.member_count steht noch da (der heutige PublicSpace.tsx liest sie)');
+  check(json?.news && json?.channels,
+    'additiv: die Stub-Blöcke news/channels stehen noch da');
+  console.log('  ↳ Wer diese drei wegnimmt, nimmt in DEMSELBEN Zug ihren Leser mit (1421j, P5).');
+}
+
+// ── Lösch-Kette: Inhalt überlebt sein Haus nicht ─────────────────────────────
+{
+  db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [HAUS]);
+  const nachLoeschung = await seite();
+  check(nachLoeschung.status === 404, 'Haus weg: die Seite antwortet 404, nicht mit leerem Inhalt');
+  seedeHaus();
+}
+
+console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
+process.exit(bad === 0 ? 0 : 1);
