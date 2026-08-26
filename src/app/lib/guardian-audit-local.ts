@@ -1,30 +1,39 @@
 /**
- * Verwalter-Änderungsverlauf — Detail mit Namen, lokal + Device-Sync (Aufgabe
- * 368l / Weg A, zweiter Teil).
+ * Der Verwalter-Verlauf AUF DEM VERWALTER-GERÄT (1375i).
  *
- * Hintergrund (368g/368k): Der Server hält vom Verwalter-Verlauf nur noch ART +
- * DATUM (`guardian_audit_log.aktion` = 'approve_contact', NIE welcher Kontakt) —
- * sonst hielte er die verbotene Verknüpfung Kind ↔ konkreter-Kontakt/-Raum. Der
- * AUSFÜHRLICHE Verlauf mit Namen („Kontakt Lena freigegeben", „Raum Fußball-AG
- * abonniert") lebt deshalb LOKAL beim Verwalter-Gerät und gleicht über die
- * eigenen Geräte ab — derselbe Device-Sync-Mechanismus wie das Kind-Profil
- * (368i), als zusätzlicher Event-Typ.
+ * Aras, 1375g: „Wir sollten keine Listen auf dem Server halten." Der Verlauf der
+ * eigenen Verwalter-Handlungen lag bis dahin auf dem Server
+ * (`guardian_audit_log`, 90 Tage) und hier nur eine BEILAGE dazu: der
+ * Klartext-Name („Kontakt Lena freigegeben"), angehängt per `auditId` an die
+ * Server-Zeile und geschrieben nur von zwei der zehn Arten. Fiele die Tabelle,
+ * verlöre der Aktivität-Tab damit Liste UND Schlüssel.
  *
- * JOIN-Schlüssel zum server-blinden Verlauf ist die Server-Zeilen-ID
- * (`guardian_audit_log.id`), die die Approve-Endpunkte als `audit_id` in der
- * Antwort zurückgeben: Der server-blinde Eintrag liefert Art + Datum, der lokale
- * Detail-Eintrag mit derselben `auditId` den Namen. Fehlt der Detail-Eintrag
- * (z.B. frisch nach Reinstall, bevor ein anderes eigenes Gerät online war),
- * zeigt die Anzeige nur die Art — der bestätigte Reinstall-Trade-off, kein
- * Server-Block.
+ * Seit 1375i trägt dieser Topf den ganzen Eintrag: Art, Kategorie, Zeitpunkt,
+ * Handelnder, betroffenes Kind — und den Namen, wo es einen gibt. Eigene
+ * Kennung statt der Server-Zeilen-Nummer, also kein Server im Spiel.
  *
- * Schreibseite: die Approve-Pfade (`approveContactForChild`,
- * `approveCalendarSubscriptionForChild`, Schein-Erneuerung in `FamilyTab`) rufen
- * nach erfolgreichem POST {@link recordGuardianAudit} mit der `audit_id` + dem
- * Namen — das schreibt lokal und broadcastet an die eigenen Geräte.
+ * ── Zwei Verläufe, absichtlich getrennt ─────────────────────────────────────
  *
- * Empfangsseite: der Verteiler (Topf `guardian_audit`) merged idempotent nach
- * `auditId` (kein Re-Broadcast → keine Schleife); Insert-only, kein Löschen.
+ * Der Verwalter hat diesen, das Kind seinen eigenen
+ * (`child-guardian-audit.ts`). Sie werden NICHT abgeglichen und sollen es nicht
+ * sein: Der Name zu einer Freigabe bleibt allein hier (Weg A aus 368g — der
+ * Server hielt nie eine Verknüpfung „Kind ↔ konkreter Kontakt/Raum", und ein
+ * Abgleich brächte sie über den Umweg wieder herein), und der Verlauf des
+ * Kindes gehört dem Kind, nicht dem Verwalter. Was hier steht, ist:
+ * **was habe ICH getan.**
+ *
+ * Was ein Kind allein tut (`removed_by_child`, Verwalter entfernen ab Stufe 12)
+ * steht darum nur in dessen Verlauf. Verloren geht dadurch nichts: wer entfernt
+ * wurde, ist kein Verwalter mehr, und der Server-Verlauf war ihm ab diesem
+ * Augenblick ohnehin verschlossen (`isGuardianMatch`).
+ *
+ * ── Speicher ────────────────────────────────────────────────────────────────
+ *
+ * Topf `guardian_audit` am gemeinsamen Daten-Verteiler, gespiegelt über die
+ * eigenen Geräte, Insert-only (dedupe nach `id`), FIFO-Grenze 200 — alles
+ * unverändert. Bestands-Einträge aus der Beilage-Zeit werden beim Lesen auf die
+ * neue Form gehoben und behalten ihren Platz (**S15**: ein Umbau bringt den Weg
+ * für die alten Daten mit).
  */
 
 import { registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
@@ -35,83 +44,154 @@ const POT_GUARDIAN_AUDIT = "guardian_audit";
 /** FIFO-Cap, damit der lokale Speicher nicht unbegrenzt wächst. */
 const MAX_ENTRIES = 200;
 
-/** Update-Event für die Anzeige (FamilyTab lädt die Detail-Map neu). */
+/** Update-Event für die Anzeige (FamilyTab lädt den Verlauf neu). */
 export const GUARDIAN_AUDIT_UPDATED_EVENT = "aregoland-guardian-audit-updated";
 
-/**
- * Lokaler Detail-Eintrag zum server-blinden Verlauf. `auditId` ist die
- * Server-Zeilen-ID (`guardian_audit_log.id`) und damit der JOIN-Schlüssel zur
- * Anzeige; `detail` ist der Klartext-Name, der NICHT mehr beim Server liegt.
- */
-export interface GuardianAuditDetail {
-  /** Server-Audit-Zeilen-ID — JOIN-Schlüssel zum server-blinden Eintrag. */
-  auditId: number;
-  /** Kind, auf das sich die Aktion bezieht. */
+/** Ein Eintrag im Verlauf des Verwalters. */
+export interface GuardianAuditEntry {
+  /**
+   * Eigene Kennung des Vorgangs, vom handelnden Gerät vergeben — zugleich
+   * Dedupe-Schlüssel. Bis 1375i war das die Zeilen-Nummer aus
+   * `guardian_audit_log`; gehobene Alt-Einträge tragen `srv:<nummer>`, damit
+   * sie sich mit keiner frisch vergebenen Kennung stoßen können.
+   */
+  id: string;
+  /** Kind, auf das sich die Handlung bezieht (Geräte-Kennung). */
   childId: string;
-  /** Verwalter, der die Aktion ausgelöst hat. */
+  /** Verwalter-Gerät, das gehandelt hat. */
   guardianId: string;
-  /** Kategorie (deckungsgleich mit dem Server-Eintrag, z.B. 'contact_approval'). */
+  /** Worum es ging (`contact_approval`, `konto`, `guardian_link`, …). */
   kategorie: string;
-  /** Art-Typ (deckungsgleich mit dem Server-Eintrag, z.B. 'approve_contact'). */
+  /** Was geschah (`approve_contact`, `account_anchor_read`, …). */
   aktion: string;
-  /** Der Klartext-Name (Kontakt- bzw. Raum-Name), den der Server nicht hält. */
+  /**
+   * Klartext-Name, wo es einen gibt („Lena", „Fußball-AG") — sonst leer. Er hat
+   * den Server nie gesehen und soll ihn nie sehen.
+   */
   detail: string;
-  /** Zeitpunkt der Aktion (ISO). */
+  /** Zeitpunkt der Handlung (ISO), zugleich `updatedAt` des Topfs. */
   zeitstempel: string;
 }
 
-// ── Speicher ─────────────────────────────────────────────────────────────────
+/** Die Form aus der Beilage-Zeit (vor 1375i). Nur zum Heben gebraucht. */
+interface LegacyGuardianAuditDetail {
+  auditId?: number;
+  childId?: string;
+  guardianId?: string;
+  kategorie?: string;
+  aktion?: string;
+  detail?: string;
+  zeitstempel?: string;
+}
 
-export function loadGuardianAuditDetails(): GuardianAuditDetail[] {
+// ── Speicher ────────────────────────────────────────────────────────────────
+
+/**
+ * Hebt einen Bestands-Eintrag auf die heutige Form. `null`, wenn selbst das
+ * nicht geht — dann fehlte schon dem alten Eintrag das Nötigste.
+ */
+function liftLegacy(raw: LegacyGuardianAuditDetail): GuardianAuditEntry | null {
+  if (typeof raw?.auditId !== "number") return null;
+  return {
+    id: `srv:${raw.auditId}`,
+    childId: typeof raw.childId === "string" ? raw.childId : "",
+    guardianId: typeof raw.guardianId === "string" ? raw.guardianId : "",
+    kategorie: typeof raw.kategorie === "string" ? raw.kategorie : "",
+    aktion: typeof raw.aktion === "string" ? raw.aktion : "",
+    detail: typeof raw.detail === "string" ? raw.detail : "",
+    zeitstempel: typeof raw.zeitstempel === "string" ? raw.zeitstempel : "",
+  };
+}
+
+function isValidEntry(e: unknown): e is GuardianAuditEntry {
+  if (!e || typeof e !== "object") return false;
+  const x = e as Record<string, unknown>;
+  return (
+    typeof x.id === "string" && !!x.id &&
+    typeof x.childId === "string" &&
+    typeof x.guardianId === "string" &&
+    typeof x.kategorie === "string" &&
+    typeof x.aktion === "string" &&
+    typeof x.detail === "string" &&
+    typeof x.zeitstempel === "string"
+  );
+}
+
+/**
+ * Der ganze Verlauf in heutiger Form. Liegt noch etwas in der alten Form da,
+ * wird es gehoben UND zurückgeschrieben — sonst hätte derselbe Vorgang auf zwei
+ * Geräten zwei verschiedene Kennungen und stünde nach dem nächsten Abgleich
+ * doppelt.
+ */
+export function loadGuardianAuditEntries(): GuardianAuditEntry[] {
+  let raw: unknown[];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as GuardianAuditDetail[]) : [];
+    const text = localStorage.getItem(STORAGE_KEY);
+    const parsed = text ? JSON.parse(text) : [];
+    raw = Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
-}
-
-function saveGuardianAuditDetails(list: GuardianAuditDetail[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  window.dispatchEvent(new CustomEvent(GUARDIAN_AUDIT_UPDATED_EVENT));
-}
-
-/**
- * Detail-Map `auditId → Name` für die Anzeige. Optional auf ein Kind gefiltert.
- */
-export function getGuardianAuditDetailMap(childId?: string): Map<number, string> {
-  const map = new Map<number, string>();
-  for (const e of loadGuardianAuditDetails()) {
-    if (childId && e.childId !== childId) continue;
-    if (e.detail) map.set(e.auditId, e.detail);
+  let gehoben = false;
+  const list: GuardianAuditEntry[] = [];
+  for (const item of raw) {
+    if (isValidEntry(item)) { list.push(item); continue; }
+    const lifted = liftLegacy(item as LegacyGuardianAuditDetail);
+    if (lifted) { list.push(lifted); gehoben = true; }
   }
-  return map;
+  if (gehoben) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch { /* Quota */ }
+  }
+  return list;
+}
+
+function save(list: GuardianAuditEntry[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    /* Quota — Best-Effort */
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(GUARDIAN_AUDIT_UPDATED_EVENT));
+  }
 }
 
 /**
- * Fügt einen Detail-Eintrag lokal ein (dedupe nach `auditId`, FIFO-Cap). Gibt
- * `true` zurück, wenn etwas Neues gespeichert wurde.
+ * Der Verlauf zu EINEM Kind, jüngster Eintrag zuerst. `childDeviceIds` ist das
+ * ganze Konto des Kindes: Handlungen können an jedem seiner Geräte hängen, und
+ * der Verwalter will seinen Verlauf zu diesem Menschen sehen, nicht zu einem
+ * Gerät.
  */
-function insertLocal(entry: GuardianAuditDetail): boolean {
-  if (!entry || typeof entry.auditId !== "number" || !entry.detail) return false;
-  const list = loadGuardianAuditDetails();
-  if (list.some((e) => e.auditId === entry.auditId)) return false;
+export function getGuardianAuditForChild(childDeviceIds: string[]): GuardianAuditEntry[] {
+  const ids = new Set(childDeviceIds.filter(Boolean));
+  return loadGuardianAuditEntries()
+    .filter((e) => ids.has(e.childId))
+    .sort((a, b) => new Date(b.zeitstempel).getTime() - new Date(a.zeitstempel).getTime());
+}
+
+/**
+ * Fügt einen Eintrag lokal ein (dedupe nach `id`, FIFO-Cap). Gibt `true`
+ * zurück, wenn etwas Neues gespeichert wurde.
+ */
+function insertLocal(entry: GuardianAuditEntry): boolean {
+  if (!isValidEntry(entry)) return false;
+  const list = loadGuardianAuditEntries();
+  if (list.some((e) => e.id === entry.id)) return false;
   list.push(entry);
   while (list.length > MAX_ENTRIES) list.shift();
-  saveGuardianAuditDetails(list);
+  save(list);
   return true;
 }
 
-// ── Schreibseite (lokale Verwalter-Aktion → lokal speichern + broadcasten) ────
+// ── Schreibseite (eigene Verwalter-Handlung → lokal speichern + broadcasten) ──
 
 /**
- * Einziger Schreib-Chokepoint: legt den Detail-Eintrag lokal ab und verteilt
- * ihn an die eigenen Geräte. Wird von den Approve-Pfaden nach erfolgreichem POST
- * mit der vom Server gelieferten `auditId` aufgerufen.
+ * Einziger Schreib-Chokepoint: legt den Eintrag lokal ab und verteilt ihn an die
+ * eigenen Geräte. Aufgerufen von `guardian-audit-notify.ts` — also von der
+ * einen Stelle, die auch die Notiz ans Kind schickt, damit die beiden Verläufe
+ * nicht auseinanderlaufen können.
  */
-export function recordGuardianAudit(entry: GuardianAuditDetail): void {
+export function recordGuardianAudit(entry: GuardianAuditEntry): void {
   if (insertLocal(entry)) {
     syncUpsert(POT_GUARDIAN_AUDIT, entry);
   }
@@ -119,8 +199,8 @@ export function recordGuardianAudit(entry: GuardianAuditDetail): void {
 
 // ── Registrierung am Verteiler ────────────────────────────────────────────────
 //
-// Insert-only-Topf: Einträge werden nie geändert oder gelöscht, nur nach
-// `auditId` dedupliziert (insertLocal). Kein Löschen → applyRemove ist ein No-Op.
+// Insert-only-Topf: Einträge werden nie geändert oder gelöscht, nur nach `id`
+// dedupliziert (insertLocal). Kein Löschen → applyRemove ist ein No-Op.
 
 let guardianAuditSyncWired = false;
 
@@ -128,12 +208,12 @@ export function initGuardianAuditSync(): void {
   if (guardianAuditSyncWired) return;
   guardianAuditSyncWired = true;
 
-  registerSyncPot<GuardianAuditDetail>({
+  registerSyncPot<GuardianAuditEntry>({
     pot: POT_GUARDIAN_AUDIT,
-    idOf: (e) => String(e.auditId),
+    idOf: (e) => String(e.id ?? ""),
     updatedAtOf: (e) => e.zeitstempel ?? "",
     applyUpsert: insertLocal,
     applyRemove: () => false,
-    readState: loadGuardianAuditDetails,
+    readState: loadGuardianAuditEntries,
   });
 }

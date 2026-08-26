@@ -36,7 +36,7 @@ import {
 } from "@/app/auth/crypto";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
+import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
@@ -454,22 +454,13 @@ export async function approveContactForChild(args: {
     signature: sig,
     timestamp: ts,
   });
-  // 368l: Den Klartext-Namen NUR lokal + geräte-synchron festhalten — der Server
-  // hält vom Verlauf nur Art + Datum (368g). JOIN über die Server-Audit-ID.
-  if (contactDisplayName) {
-    try {
-      const data = await resp.json();
-      if (typeof data?.audit_id === "number") {
-        recordGuardianAudit({
-          auditId: data.audit_id,
-          childId,
-          guardianId,
-          kategorie: "contact_approval",
-          aktion: "approve_contact",
-          detail: contactDisplayName,
-          zeitstempel: ts,
-        });
-      }
-    } catch { /* keine audit_id lesbar — Anzeige fällt auf reine Art zurück */ }
-  }
+  // 1375h/i: Der Vorgang kommt in beide Verläufe — den eigenen und den des
+  // Kindes. Nicht mehr an der Server-Zeilen-Nummer aufgehängt: der Verlauf zieht
+  // vom Server auf die Geräte (Aras 1375g), und der Klartext-Name bleibt dabei
+  // wie bisher allein hier (368g, Weg A). Ohne Namen wird der Eintrag trotzdem
+  // geschrieben — Art und Datum sind das, worauf es dem Kind ankommt.
+  noteGuardianAction({ deviceId: guardianId }, childId, "contact_approval", "approve_contact", {
+    detail: contactDisplayName || "",
+    signedTimestamp: ts,
+  });
 }

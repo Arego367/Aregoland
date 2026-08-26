@@ -155,6 +155,7 @@ import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
 import { initWorldSync } from "@/app/lib/world-sync";
 import { initChildProfileSync } from "@/app/lib/child-profile-sync";
 import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
+import { initChildGuardianAuditSync } from "@/app/lib/child-guardian-audit";
 import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
 import { initAccountDevices } from "@/app/lib/account-devices";
 import { initAccountKeySync } from "@/app/lib/account-key";
@@ -1281,7 +1282,10 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupSync(); initMomentSync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initSpaceMemberDevices(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupSync(); initMomentSync(); initFamilyRoundSync(); initCalendarSync(); initTasksSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync();
+    // 1375h: Der Verlauf des Kindes gleicht über seine eigenen Geräte ab — wie
+    // der des Verwalters, nur auf der anderen Seite.
+    initChildGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initSpaceMemberDevices(); initChatMirrorSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP

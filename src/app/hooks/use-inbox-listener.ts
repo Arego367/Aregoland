@@ -1404,6 +1404,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 1375h: Kind — Verlaufs-Notiz zu einer Verwalter-Handlung, die sonst
+        // kein Paket ans Kind schickt (Anker holen, Verknüpfung lösen, Daten
+        // herunterladen). Die Echtheit prüft der Handler; hier wird nur verteilt.
+        if (msg.type === 'guardian_audit_note' && msg.child_id && msg.aktion) {
+          void child.handleGuardianAuditNote(msg);
+          return;
+        }
+
         // Kontakt-Entfernung über Inbox empfangen
         if (msg.type === 'contact_removed' && typeof msg.deviceId === 'string') {
           const removedId = msg.deviceId;

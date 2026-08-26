@@ -937,6 +937,31 @@ export function setVerwalterConfirmed(confirmed: boolean): void {
   } catch { /* Speicher nicht lesbar — der Riegel liegt ohnehin am Server. */ }
 }
 
+/**
+ * 1375h — Hatte diese Kennung je Verwalterschaft über dieses Konto?
+ *
+ * `getVerwalter()` sagt nur, wer es GERADE ist, und genau das reicht an einer
+ * Stelle nicht: Die Verlaufs-Notiz „dein Verwalter hat die Verknüpfung gelöst"
+ * kommt in dem Augenblick an, in dem er keiner mehr ist. Der `child_unlinked`-
+ * Push und die Notiz laufen unabhängig voneinander; wer zuerst da ist, steht
+ * nicht fest. Ohne dieses Gedächtnis wäre die Notiz je nach Reihenfolge mal
+ * angenommen und mal verworfen — ein Verlauf, der ausgerechnet das Ende
+ * verschweigt, und zwar zufällig.
+ *
+ * Wachstums-only, wie der bezeugte Anker (834): Ein Eintrag verschwindet nie,
+ * auch nicht beim Lösen. Er ist keine Berechtigung — er sagt allein, WESSEN
+ * Unterschrift dieses Konto je etwas angeht. Eine Liste von höchstens ein paar
+ * Kennungen, kein Verlauf.
+ */
+export function wasEverVerwalter(deviceId: string): boolean {
+  if (!deviceId) return false;
+  try {
+    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    const seen: string[] = Array.isArray(id.guardians_seen) ? id.guardians_seen : [];
+    return seen.includes(deviceId) || (Array.isArray(id.guardians) && id.guardians.includes(deviceId));
+  } catch { return false; }
+}
+
 /** Setzt das Konto als Kind-Konto mit Verwalter (max 2) */
 export function setKindStatus(parentId: string): void {
   try {
@@ -947,6 +972,12 @@ export function setKindStatus(parentId: string): void {
       guardians.push(parentId);
     }
     id.guardians = guardians;
+    // 1375h: Gedächtnis mitschreiben — siehe {@link wasEverVerwalter}. Hier, weil
+    // das die EINE Stelle ist, an der eine Verwalterschaft entsteht; ein zweiter
+    // Weg daneben liefe irgendwann auseinander.
+    const seen: string[] = Array.isArray(id.guardians_seen) ? id.guardians_seen : [];
+    if (parentId && !seen.includes(parentId)) seen.push(parentId);
+    id.guardians_seen = seen;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(id));
   } catch {}
 }

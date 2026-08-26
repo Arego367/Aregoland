@@ -70,3 +70,68 @@ export function spaceJoinApprovalSignedData(
     childId + "approve_space_join" + spaceId + gruenderId + timestamp + sealed + spaceNameEncrypted
   );
 }
+
+/**
+ * 1375h — Die drei Verwalter-Handlungen, die dem Kind bis dahin GAR NICHT
+ * zugestellt wurden, und ihre bereits vorhandenen signierten Strings.
+ *
+ * Der Verwalter-Verlauf zieht vom Server auf die Geräte (Aras 1375g). Damit muss
+ * jede Handlung beim Kind ankommen — auch die drei, die es bisher nur aus der
+ * Server-Zeile erfahren hätte und die ausgerechnet gegen das Kind gehen können:
+ * jemand liest seinen Konto-Anker, ein Verwalter löst die Verknüpfung, ein
+ * Verwalter lädt seine Daten herunter.
+ *
+ * WARUM KEIN EIGENER „NOTIZ"-STRING: Ein zweiter Aufruf von `signData` ist bei
+ * einem schlüssel-gebundenen Konto (Passkey / Android-Keystore) ein zweiter
+ * Fingerabdruck-Dialog — pro Handlung. Diese Strings sind längst unterschrieben,
+ * weil der Server sie so verlangt; die Notiz reist mit genau dieser Unterschrift.
+ *
+ * Das ist obendrein der STRENGERE Nachweis: Eine eigene Notiz-Unterschrift
+ * belegte nur, dass jemand eine Notiz geschrieben hat. Diese hier belegt, dass
+ * er die HANDLUNG autorisiert hat — dieselbe Unterschrift, die der Server
+ * annehmen musste, damit sie überhaupt geschah.
+ *
+ * Reines Blatt-Modul: Server (`server.js`), Verwalter-Gerät und Kind-Gerät
+ * bilden dieselbe Zeichenkette und müssen sie aus einer Quelle beziehen.
+ */
+
+/** `POST /child-unlink` — der Verwalter löst die Verknüpfung (`removed_by_guardian`). */
+export function childUnlinkSignedData(childId: string, timestamp: string): string {
+  return childId + "child_unlink" + timestamp;
+}
+
+/**
+ * `POST /child-settings/account-anchor` — der Verwalter holt den Konto-Anker
+ * seines Kindes (`account_anchor_read` / `account_anchor_created`).
+ *
+ * EHRLICHE GRENZE: Ob der Anker beim Abruf ANGELEGT oder nur GELESEN wurde,
+ * entscheidet der Server (`minted`) und steht darum nicht in dieser
+ * Unterschrift. Ein bösartiges Relay könnte die beiden Arten also vertauschen.
+ * Beide sagen dem Kind dasselbe Wesentliche — „jemand hat meinen Anker geholt,
+ * und zwar dann" —, und das ist gedeckt. Es zu decken hieße ein zweites Mal zu
+ * unterschreiben, also einen zweiten Fingerabdruck-Dialog pro Notfall-Abruf.
+ */
+export function childAccountAnchorSignedData(childId: string, timestamp: string): string {
+  return childId + "child_account_anchor" + timestamp;
+}
+
+/** `GET /child-settings/export/:child_id` — der Verwalter lädt die Daten (`art20_export`). */
+export function childExportSignedData(childId: string, timestamp: string): string {
+  return childId + "export" + timestamp;
+}
+
+/**
+ * `POST /child-settings/update` — eine Verwalter-Einstellung (`update`).
+ *
+ * Der String steht schon so im Server-Aufruf; die Zustellung ans Kind trug ihn
+ * bis 1375h nur nicht mit. Er deckt Kind, Kategorie und Zeit ab — nicht den
+ * verschlossenen Wert. Für den Verlauf reicht das genau: dort steht „dein
+ * Verwalter hat die Sprache gesetzt", nie welche.
+ */
+export function guardianSettingSignedData(
+  childId: string,
+  kategorie: string,
+  timestamp: string,
+): string {
+  return childId + kategorie + timestamp;
+}

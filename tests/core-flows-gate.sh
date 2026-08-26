@@ -3774,7 +3774,31 @@ PLAYWRIGHT_TESTS=(
   #       zurueckgedreht -> alle 6 rot; eigene Zweitgeraete aus dem Vergleich
   #       genommen -> 1 rot. Mount statt Anmeldung, kein Signaling, kein WebRTC
   #       -> ~9 s, deterministisch.
+  #       1375h/i: Der Verlauf kommt NICHT mehr vom Server (`guardian_audit_log`
+  #       faellt, Aras 1375g: keine Listen auf dem Server) — der Lauf liest jetzt
+  #       den lokalen Topf. Dazu ein achter Fall: die KIND-Sicht, ab Stufe 6
+  #       statt erst ab 12, und ohne dass der Server dafuer gefragt wird.
   tests/child-audit-entries.spec.ts
+  # KIND-VERLAUF: DIE TUER (1375h) — wer darf in den Verlauf eines Kindes
+  #       schreiben. Der Verlauf ist seit 1375h die EINZIGE Stelle, an der ein
+  #       Kind erfaehrt, was Verwalter an seinem Konto getan haben; er kommt
+  #       ueber den offenen Inbox-Relay, und der authentifiziert seinen Absender
+  #       nicht. Ein Verlauf, in den Fremde schreiben koennen, ist schlimmer als
+  #       keiner: er sieht vollstaendig aus und ist es nicht — und der
+  #       Anzeige-Lauf darueber merkt davon NICHTS, er schiebt den fertigen
+  #       Verlauf unter. Hier laeuft die echte Empfangsseite mit echten
+  #       Schluesseln im Browser: echte Notiz kommt an, verbogene Unterschrift /
+  #       Fremder / fremde Unterschrift unter fremder Kennung (S17) / kein
+  #       Schluessel / fremdes Konto / Art mit eigenem Zustellweg /
+  #       umetikettierte echte Unterschrift bleiben draussen, der EX-Verwalter
+  #       darf sein eigenes Loesen noch melden (sonst verschwiege der Verlauf
+  #       ausgerechnet sein Ende), und dieselbe Notiz zweimal ergibt EINEN
+  #       Eintrag. Gegenproben gemessen — jeder Mutant faerbt GENAU einen Lauf
+  #       rot: Signaturpruefung festgenagelt, Verwalter-Riegel entfernt,
+  #       `wasEverVerwalter` weggelassen, `noteSignedData` mit Rueckfall statt
+  #       `null`. Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen (zusammen mit
+  #       dem Lauf darueber, 18/18). Kein Signaling, kein WebRTC -> ~9 s.
+  tests/child-audit-note.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service
   #       Workers (sonst laedt jeder wieder alle 27 vorab); dass die App trotzdem

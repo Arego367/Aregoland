@@ -140,6 +140,10 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "own_profile",
       "guardian_anchor",
       "guardian_audit",
+      // 1375h: Der Verlauf des Kindes gehört in dieselbe Gruppe wie der des
+      // Verwalters. Er liegt seit 1375h NUR noch auf dem Gerät — beim Server ist
+      // nichts mehr, was ein Wiederherstellen nachreichen könnte.
+      "child_guardian_audit",
       "child_profile",
       "cloud_access",
       "allow_links",

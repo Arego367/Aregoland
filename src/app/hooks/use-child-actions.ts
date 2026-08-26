@@ -2,6 +2,12 @@ import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
 import { showAppToast } from '@/app/lib/app-toast';
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
 import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import {
+  recordVerifiedGuardianAction,
+  acceptGuardianAuditNote,
+} from "@/app/lib/child-guardian-audit";
+import { auditNoteDeliveryKey } from "@/app/lib/guardian-audit-notify";
+import { guardianSettingSignedData } from "@/app/lib/guardian-grant-signing";
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
@@ -151,6 +157,7 @@ export interface ChildActionHandlers {
   handleChildContactApproved: (msg: any) => void;
   handleChildContactRevoked: (msg: any) => void;
   handleChildSettingsUpdate: (msg: any) => void;
+  handleGuardianAuditNote: (msg: any) => Promise<void>;
   handleGuardianRelay: (msg: any) => void;
   handleStrangerRequest: (msg: any) => void;
   handleChildRequestDecision: (msg: any) => void;
@@ -262,6 +269,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[835] child_contact_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       return false;
     }
+    // 1375h: Ab hier ist die Freigabe echt — die Unterschrift des Verwalters ist
+    // geprüft. Genau das ist der Verlaufs-Eintrag wert: „dein Verwalter hat dir
+    // einen Kontakt freigegeben, und zwar dann". WELCHEN, steht bewusst nicht
+    // dabei; das bleibt beim Verwalter (368g, Weg A).
+    recordVerifiedGuardianAction(parentId, 'contact_approval', 'approve_contact', timestamp);
 
     // 368c: Der Anzeigename kommt als PWCv1-Ciphertext (`display_name_encrypted`,
     // E2E vom Verwalter). Lokal mit dem eigenen Private-Key entschlüsseln. Schlägt
@@ -899,7 +911,53 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           }
         });
     }
+    // 1375h: Der Verlaufs-Eintrag hängt an der Unterschrift, die der Verwalter
+    // ohnehin für den Server erzeugt hat und die seit 1375h mitreist. Er hängt
+    // BEWUSST NICHT an der Übernahme darüber: die läuft über den verschlossenen
+    // Wert und ist eine andere Frage. Ein Paket aus der Zeit davor bringt keine
+    // Unterschrift mit und damit auch keinen Eintrag — der Rückstand heilt sich
+    // mit der nächsten Einstellung.
+    void (async () => {
+      const sig = typeof msg.signature === 'string' ? msg.signature : '';
+      const ts = typeof msg.timestamp === 'string' ? msg.timestamp : '';
+      if (!identity || !guardianId || !kategorie || !sig || !ts) return;
+      if (!getVerwalter().includes(guardianId)) return;
+      const fallback = (msg.guardian_public_key_jwk && typeof msg.guardian_public_key_jwk === 'object')
+        ? msg.guardian_public_key_jwk as JsonWebKey : null;
+      const key = await resolveGuardianPublicKey(guardianId, fallback);
+      if (!key) return;
+      const ok = await verifyAnyIdentitySignature(
+        key, sig, guardianSettingSignedData(identity.deviceId, kategorie, ts),
+      ).catch(() => false);
+      if (!ok) {
+        console.warn('[1375h] child_settings_update mit ungültiger Unterschrift — kein Verlaufs-Eintrag');
+        return;
+      }
+      recordVerifiedGuardianAction(guardianId, kategorie, 'update', ts);
+    })();
     window.dispatchEvent(new CustomEvent('aregoland-child-settings-update', { detail: msg }));
+  };
+
+  /**
+   * 1375h: Verlaufs-Notiz für die drei Verwalter-Handlungen, die dem Kind bis
+   * dahin gar nicht zugestellt wurden — Konto-Anker holen, Verknüpfung lösen,
+   * Daten herunterladen. Ausgerechnet die drei, die gegen das Kind gehen können.
+   *
+   * Geprüft wird in `acceptGuardianAuditNote` gegen die Unterschrift der
+   * HANDLUNG (nicht gegen eine eigene Notiz-Unterschrift). Angenommen quittieren
+   * wir dem Verwalter, damit seine Outbox loslässt — sonst weckt sie das Kind
+   * endlos für etwas, das längst dasteht (836).
+   */
+  const handleGuardianAuditNote: ChildActionHandlers['handleGuardianAuditNote'] = async (msg) => {
+    if (!identity) return;
+    const ok = await acceptGuardianAuditNote(msg ?? {}, resolveGuardianPublicKey);
+    if (!ok) return;
+    const guardianId = typeof msg?.guardian_id === 'string' ? msg.guardian_id : '';
+    const aktion = typeof msg?.aktion === 'string' ? msg.aktion : '';
+    const ts = typeof msg?.timestamp === 'string' ? msg.timestamp : '';
+    if (guardianId && aktion && ts) {
+      void sendGuardianDeliveryAck(identity, guardianId, auditNoteDeliveryKey(aktion, ts));
+    }
   };
 
   // Verwalter: Kind-Gerät hat eine fremde Kontaktanfrage weitergereicht (302 — Bridge).
@@ -1219,6 +1277,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[835] child_calendar_sub_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       return;
     }
+    // 1375h: hinter der geprüften Unterschrift — siehe Kontakt-Freigabe.
+    recordVerifiedGuardianAction(parentId, 'calendar_sub_approval', 'approve_calendar_sub', timestamp);
     // 368c: Raum-Name kommt als PWCv1-Ciphertext (`space_name_encrypted`, E2E vom
     // Verwalter). Lokal entschlüsseln; bei Fehler/Fehlen bleibt die Raum-ID stehen.
     // KEIN Klartext-Rückfall mehr (nicht von der Signatur gedeckt, siehe oben).
@@ -1297,6 +1357,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[835] child_space_join_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
       return;
     }
+    // 1375h: hinter der geprüften Unterschrift — siehe Kontakt-Freigabe.
+    recordVerifiedGuardianAction(parentId, 'space_join_approval', 'approve_space_join', timestamp);
     // 368c: Haus-Name kommt als PWCv1-Ciphertext (E2E vom Verwalter). Lokal
     // entschlüsseln; bei Fehler/Fehlen bleibt die Haus-ID stehen. KEIN
     // Klartext-Rückfall (nicht von der Signatur gedeckt).
@@ -1342,6 +1404,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildContactApproved,
     handleChildContactRevoked,
     handleChildSettingsUpdate,
+    handleGuardianAuditNote,
     handleGuardianRelay,
     handleStrangerRequest,
     handleChildRequestDecision,

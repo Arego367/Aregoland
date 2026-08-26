@@ -90,7 +90,15 @@ import { postChildSwitches } from "@/app/lib/child-switches-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
-import { getGuardianAuditDetailMap, GUARDIAN_AUDIT_UPDATED_EVENT } from "@/app/lib/guardian-audit-local";
+import { loadGuardianAuditEntries, GUARDIAN_AUDIT_UPDATED_EVENT, type GuardianAuditEntry } from "@/app/lib/guardian-audit-local";
+import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
+import {
+  loadChildGuardianAuditNewestFirst,
+  recordOwnAuditEntry,
+  CHILD_AUDIT_UPDATED_EVENT,
+  type ChildGuardianAuditEntry,
+} from "@/app/lib/child-guardian-audit";
+import { childUnlinkSignedData, childExportSignedData } from "@/app/lib/guardian-grant-signing";
 import { loadContacts, updateContactDisplayName, type StoredContact } from "@/app/auth/contacts";
 import { resolveContactAlId, resolveSenderDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadSharedContactProfiles, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
@@ -211,17 +219,23 @@ function auditEntryActor(
   childName: string,
   myDeviceId: string | undefined,
 ): string {
-  // 1353j: Der Verwalter hat die Verknüpfung selbst gelöst (`/child-unlink`).
-  // Diese Zeile trägt in `guardian_id` das KIND — nicht weil das Kind gehandelt
-  // hätte, sondern weil die Fremdschlüssel-Bindung der Tabelle eine
-  // `user_auth`-Zeile verlangt und ein nie verbundener Verwalter keine hat
-  // (Begründung an der Schreib-Stelle in `server.js`). Wer gehandelt hat, sagt
-  // hier also allein die Aktion — und sie muss VOR dem Kind-Zweig darunter
-  // stehen, der sonst greifen und die Handlung dem Kind zuschreiben würde.
-  if (entry.aktion === "removed_by_guardian") {
+  // Trägt die Zeile im Handelnden-Feld die Kennung des KINDES? Dann kommt sie
+  // aus der Server-Zeit (bis 1375i): Die Tabelle verlangte dort eine
+  // `user_auth`-Zeile als Fremdschlüssel, und ein nie verbundener Verwalter
+  // hatte keine — also schrieb der Server ersatzweise das Kind hinein (1353j,
+  // Begründung an der Schreib-Stelle in `server.js`). Wer wirklich gehandelt
+  // hat, sagte dort allein die Aktion.
+  //
+  // 1375i: Frische Zeilen tragen den ECHTEN Handelnden — der Verlauf liegt jetzt
+  // auf dem Gerät dessen, der handelt. Die Sonderbehandlung darf darum nicht
+  // mehr an der Aktion allein hängen: sonst läse ein Verwalter „von deinem
+  // Verwalter" über eine Verknüpfung, die er selbst gelöst hat. Sie greift jetzt
+  // genau dort, wo die alte Lüge wirklich steht.
+  const traegtKindKennung = childDeviceIds.includes(entry.guardian_id);
+  if (entry.aktion === "removed_by_guardian" && traegtKindKennung) {
     return t("settings.childAuditBy", { who: t("settings.childAuditByGuardian") });
   }
-  if (entry.aktion === "removed_by_child" || childDeviceIds.includes(entry.guardian_id)) {
+  if (entry.aktion === "removed_by_child" || traegtKindKennung) {
     return t("settings.childAuditBy", { who: t("settings.childAuditByChild", { name: childName }) });
   }
   const ichSelbst = entry.guardian_id === myDeviceId || loadOwnLinkedDeviceIds().includes(entry.guardian_id);
@@ -341,15 +355,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const childAvatarInputRef = useRef<HTMLInputElement>(null);
   const [guardianNames, setVerwalterNames] = useState<{ id: string; name: string }[]>([]);
   const [childSettingsView, setChildSettingsView] = useState<'profile' | 'settings' | 'audit'>('profile');
-  const [childAuditLog, setChildAuditLog] = useState<{ id: number; guardian_id: string; aktion: string; kategorie: string; zeitstempel: string }[]>([]);
-  const [childAuditLoading, setChildAuditLoading] = useState(false);
-  // 1142g: „schon geholt" ist NICHT dasselbe wie „Liste leer". Die Eigen-Sicht
-  // holt den Verlauf erst auf Knopfdruck; ohne diesen Merker stünde „Noch keine
-  // Änderungen protokolliert." schon da, bevor überhaupt jemand gefragt hat.
-  const [childAuditLoaded, setChildAuditLoaded] = useState(false);
-  // 368l: Klartext-Detail (Kontakt-/Raum-Name) zum server-blinden Verlauf, lokal
-  // + geräte-synchron gepflegt. JOIN über die Server-Audit-ID (entry.id).
-  const [auditDetailMap, setAuditDetailMap] = useState<Map<number, string>>(new Map());
+  // 1375h/i: Beide Verläufe liegen jetzt auf dem Gerät — kein Laden, kein
+  // Ladezustand, kein „schon geholt"-Merker mehr. Sie sind sofort da und
+  // frischen sich über das Änderungs-Ereignis ihres Topfs auf.
+  const [guardianAuditLog, setGuardianAuditLog] = useState<GuardianAuditEntry[]>([]);
+  const [ownAuditLog, setOwnAuditLog] = useState<ChildGuardianAuditEntry[]>([]);
   const [childSettingSaving, setChildSettingSaving] = useState(false);
   // 417k: „Verknüpfung lösen" (Kind aus der Familie entfernen) + Bestätigungsdialog.
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
@@ -476,15 +486,28 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener("aregoland-child-cloud-log-updated", refresh);
     return () => window.removeEventListener("aregoland-child-cloud-log-updated", refresh);
   }, [isChildAccount]);
-  // 368l: Detail-Map (Server-Audit-ID → Kontakt-/Raum-Name) laden und bei jeder
-  // lokalen/geräte-synchronen Änderung auffrischen. Nur Verwalter-Seite — der
-  // Klartext-Name liegt ausschließlich auf den Geräten des Verwalters.
+  // 1375i: Der eigene Verwalter-Verlauf zu diesem Kind — lokal, geräte-synchron,
+  // ohne Server. Frischt bei jeder Änderung des Topfs auf (eigene Handlung ODER
+  // Abgleich von einem anderen eigenen Gerät).
+  // Gehalten wird der GANZE eigene Verlauf, gefiltert wird beim Anzeigen: welche
+  // Geräte zu dem gerade geöffneten Kind gehören, steht erst weiter unten im
+  // Baum fest (`groupDevices`), und ein Effekt, der davon abhängt, liefe bei
+  // jedem Kind-Wechsel neu an, ohne dass sich die Daten ändern.
   useEffect(() => {
     if (isChildAccount) return;
-    const refresh = () => setAuditDetailMap(getGuardianAuditDetailMap());
+    const refresh = () => setGuardianAuditLog(loadGuardianAuditEntries());
     refresh();
     window.addEventListener(GUARDIAN_AUDIT_UPDATED_EVENT, refresh);
     return () => window.removeEventListener(GUARDIAN_AUDIT_UPDATED_EVENT, refresh);
+  }, [isChildAccount]);
+  // 1375h: Der eigene Verlauf des Kindes — was Verwalter an seinem Konto getan
+  // haben. Ab Stufe 6 und dauerhaft; niemand kann ihn ihm wegnehmen.
+  useEffect(() => {
+    if (!isChildAccount) return;
+    const refresh = () => setOwnAuditLog(loadChildGuardianAuditNewestFirst());
+    refresh();
+    window.addEventListener(CHILD_AUDIT_UPDATED_EVENT, refresh);
+    return () => window.removeEventListener(CHILD_AUDIT_UPDATED_EVENT, refresh);
   }, [isChildAccount]);
   // 550a: Die Schein-Erneuerung entfällt — es gibt keine Anruf-Erlaubnis-Scheine
   // mehr (Aras: Server speichert nichts, keine Erlaubnis-Zettel). Das Anruf-Gate
@@ -595,6 +618,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // Kein Erfolgs-Toast: der Verwalter verschwindet aus der Liste — das
         // ist die Rückmeldung (0.1.56).
         removeVerwalter(removeGuardianTarget.id);
+        // 1375h: Das Kind hat selbst gehandelt — der Eintrag entsteht hier, ohne
+        // Zustellweg und ohne Prüfung. Er bleibt: was ein Kind über sein eigenes
+        // Konto weiß, nimmt ihm niemand mehr weg.
+        recordOwnAuditEntry('guardian_link', 'removed_by_child');
         setVerwalterNames(prev => prev.filter(v => v.id !== removeGuardianTarget.id));
         // 1353j: Mit dem Lösen ist JEDE wartende Bitte verbraucht — der Server
         // nimmt sie nicht mehr an. Stünde hier weiter „warte auf Bestätigung",
@@ -1307,23 +1334,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // 569a: Diagnose-Schalter fürs Kind entfernt — das Kind schaltet die Diagnose
     // auf seinem eigenen Gerät selbst (sie enthält keine Info über das Kind).
 
-    const loadAuditLog = async () => {
-      if (!identity) return;
-      setChildAuditLoading(true);
-      try {
-        const ts = new Date().toISOString();
-        const sig = await signData(getSigningKey(identity), activeChild.child_id + 'audit' + ts);
-        const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
-        const resp = await fetch(`/child-settings/audit/${encodeURIComponent(activeChild.child_id)}?${params}`);
-        if (resp.ok) {
-          const data = await resp.json();
-          setChildAuditLog(data.audits ?? []);
-        }
-      } catch (err) {
-        console.error('audit-log Fehler:', err);
-      }
-      setChildAuditLoading(false);
-    };
+    // 1375i: `loadAuditLog` ist ERSATZLOS weg. Der Verlauf kommt nicht mehr vom
+    // Server (`GET /child-settings/audit/:child_id`), sondern aus dem eigenen
+    // Topf — er ist ohne Netz und ohne Warten da, und der Server hält keine
+    // Liste mehr (Aras 1375g). Gefiltert wird auf die Geräte dieses Kindes.
+    const childAuditEntries = guardianAuditLog.filter((e) =>
+      groupDevices.some((d) => d.child_id === e.childId),
+    );
 
     const handleSaveChildProfile = () => {
       if (!identity) return;
@@ -1524,7 +1541,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const unlinkOneDevice = async (childId: string): Promise<{ ok: boolean; code?: string }> => {
       if (!identity) return { ok: false, code: 'no_identity' };
       const ts = new Date().toISOString();
-      const sig = await signData(getSigningKey(identity), childId + 'child_unlink' + ts);
+      const sig = await signData(getSigningKey(identity), childUnlinkSignedData(childId, ts));
       const resp = await fetch('/child-unlink', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1542,6 +1559,20 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       if (resp.ok) {
         // 483h: ganze gehaltene Verwalter→Kind-Outbox für dieses Gerät löschen.
         clearGuardianDeliveriesForChild(childId);
+        // 1375h: DANACH die Verlaufs-Notiz einreihen — die Reihenfolge ist der
+        // ganze Punkt. `clearGuardianDeliveriesForChild` wirft ALLES für dieses
+        // Kind weg; vorher eingereiht wäre die Notiz im selben Atemzug wieder
+        // draußen, und beim offline-Kind bliebe nur der eine Sofort-Versuch aus
+        // `sendGuardianDelivery` — also meistens nichts. Genau die Nachricht, die
+        // ein Kind am wenigsten verpassen darf, wäre die unzuverlässigste.
+        //
+        // Bis dahin erfuhr es vom Lösen nur über den `child_unlinked`-Push, und
+        // der ist unauthentifiziert (siehe [[2.5.3a]]) — jetzt steht es
+        // unterschrieben in seinem Verlauf.
+        noteGuardianAction(identity, childId, 'guardian_link', 'removed_by_guardian', {
+          signature: sig,
+          signedTimestamp: ts,
+        });
         return { ok: true };
       }
       const err = await resp.json().catch(() => ({}));
@@ -1676,7 +1707,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         <div className="border-b border-line bg-background sticky top-16 z-10 px-4 py-2">
           <Tabs<'profile' | 'settings' | 'audit'>
             value={childSettingsView}
-            onChange={(v) => { setChildSettingsView(v); if (v === 'audit') loadAuditLog(); }}
+            onChange={(v) => setChildSettingsView(v)}
             ariaLabel={childDisplayName}
             options={[
               { value: 'profile', label: t('common.profile') },
@@ -2302,33 +2333,32 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             {/* AKTIVITAET TAB */}
             {childSettingsView === 'audit' && <>
               <SettingsCard padding="none">
-                <div className="p-4 border-b border-line flex items-center justify-between">
-                  <div className="flex items-center gap-2"><History size={16} className="text-icon-pink" /><h3 className="font-medium text-sm">{t('settings.childAuditTitle')}</h3></div>
-                  {/* Nachladen ist eine leichte Aktion → `ghost` (0.1.7); nackte
-                      Akzent-Schrift zeigt auf dem Handy keine Fläche zum Tippen. */}
-                  <Button variant="ghost" size="sm" onClick={loadAuditLog}>{t('common.refresh')}</Button>
+                <div className="p-4 border-b border-line flex items-center gap-2">
+                  <History size={16} className="text-icon-pink" aria-hidden="true" />
+                  <h3 className="font-medium text-sm">{t('settings.childAuditTitle')}</h3>
                 </div>
-                {childAuditLoading ? (
-                  <div className="p-8 text-center text-fg-muted text-sm">{t('common.loading')}</div>
-                ) : childAuditLog.length === 0 ? (
+                {/* 1375i: Kein „Aktualisieren"-Knopf mehr — der Verlauf liegt auf
+                    diesem Gerät und frischt sich selbst auf, sobald etwas
+                    dazukommt. Ein Knopf, der nichts zu holen hat, ist Zierde
+                    (**P13**). Auch kein Ladezustand: es gibt nichts zu laden. */}
+                {childAuditEntries.length === 0 ? (
                   <div className="p-8 text-center text-fg-muted text-sm">
-                    <History size={32} className="mx-auto mb-2 opacity-30" />
+                    <History size={32} className="mx-auto mb-2 opacity-30" aria-hidden="true" />
                     {t('settings.childAuditEmpty')}
                   </div>
                 ) : (
                   <div className="divide-y divide-line max-h-96 overflow-y-auto">
-                    {childAuditLog.map(entry => (
+                    {childAuditEntries.map(entry => (
                       <div key={entry.id} className="p-3 hover:bg-surface-2">
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs font-medium text-accent bg-accent-soft px-2 py-0.5 rounded">{auditEntryLabel(t, entry.kategorie, entry.aktion)}</span>
                           <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
                         </div>
-                        {/* 368l: Klartext-Name aus dem lokalen, geräte-synchronen Detail-Verlauf
-                            (der Server hält ihn nicht). Fehlt er, bleibt nur die Art sichtbar. */}
-                        {auditDetailMap.get(entry.id) && (
-                          <p className="text-xs text-fg">{auditDetailMap.get(entry.id)}</p>
-                        )}
-                        <p className="text-[10px] text-fg-muted mt-0.5">{auditEntryActor(t, entry, groupDevices.map(d => d.child_id), childDisplayName, identity?.deviceId)}</p>
+                        {/* Der Klartext-Name liegt weiterhin AUSSCHLIESSLICH hier
+                            (368g, Weg A) — der Server hat ihn nie gesehen und
+                            sieht ihn nie. Ohne Namen bleibt die Art sichtbar. */}
+                        {entry.detail && <p className="text-xs text-fg">{entry.detail}</p>}
+                        <p className="text-[10px] text-fg-muted mt-0.5">{auditEntryActor(t, { guardian_id: entry.guardianId, aktion: entry.aktion }, groupDevices.map(d => d.child_id), childDisplayName, identity?.deviceId)}</p>
                       </div>
                     ))}
                   </div>
@@ -2349,10 +2379,18 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 if (!identity) return;
                 try {
                   const ts = new Date().toISOString();
-                  const sig = await signData(getSigningKey(identity), activeChild.child_id + 'export' + ts);
+                  const sig = await signData(getSigningKey(identity), childExportSignedData(activeChild.child_id, ts));
                   const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
                   const resp = await fetch(`/child-settings/export/${encodeURIComponent(activeChild.child_id)}?${params}`);
                   if (resp.ok) {
+                    // 1375h: Dass der Verwalter die Daten seines Kindes
+                    // heruntergeladen hat, gehört in dessen Verlauf — es stand
+                    // bis dahin nur in der Server-Zeile, die das Kind unter
+                    // Stufe 12 nie zu sehen bekam.
+                    noteGuardianAction(identity, activeChild.child_id, 'export', 'art20_export', {
+                      signature: sig,
+                      signedTimestamp: ts,
+                    });
                     const data = await resp.json();
                     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
                     const url = URL.createObjectURL(blob);
@@ -3045,41 +3083,24 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               zweiter Schalter für dieselbe Aussage, der nur den Eindruck erweckte,
               es gäbe noch etwas zu erlauben. */}
 
-          {isChildAccount && (loadFsk()?.level ?? 6) >= 12 && identity && (
+          {/* 1375h: DER VERLAUF DES KINDES — ab Stufe 6 statt erst ab 12.
+              Vorher hing hier `(loadFsk()?.level ?? 6) >= 12`, weil der Server
+              ihn dem Kind erst ab 12 herausgab. Genau die Jahre, in denen ein
+              Verwalter überhaupt etwas einstellen darf, sah das Kind also
+              nichts. Jetzt liegt der Verlauf auf diesem Gerät: sofort da, ohne
+              Netz, dauerhaft, und kein Verwalter kann ihn löschen. */}
+          {isChildAccount && identity && (
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2">{t('settings.childAuditTitle')}</h3>
               <SettingsCard>
-                {/* Echte Neben-Aktion mit eigener Fläche → `secondary` (0.1.7).
-                    Vorher nackte Akzent-Schrift ohne erkennbaren Knopf. */}
-                <Button variant="secondary" size="sm" block onClick={async () => {
-                  if (!identity) return;
-                  setChildAuditLoading(true);
-                  try {
-                    const ts = new Date().toISOString();
-                    const sig = await signData(getSigningKey(identity), identity.deviceId + 'audit' + ts);
-                    const params = new URLSearchParams({ requester_id: identity.deviceId, signature: sig, timestamp: ts });
-                    const resp = await fetch(`/child-settings/audit/${encodeURIComponent(identity.deviceId)}?${params}`);
-                    if (resp.ok) { const data = await resp.json(); setChildAuditLog(data.audits ?? []); setChildAuditLoaded(true); }
-                  } catch (err) { console.error('audit-log Fehler:', err); }
-                  setChildAuditLoading(false);
-                }}>
-                  <History size={16} aria-hidden="true" /> {t('settings.childAuditShow')}
-                </Button>
-                {/* 1142g: Leerfall und Ladezustand anzeigen — wie im Verwalter-Zweig
-                    darüber. Vorher hing hier nur `childAuditLog.length > 0`: wer den
-                    Knopf drückte und keine Einträge hatte, sah GAR NICHTS, und der
-                    Knopf wirkte kaputt. Seit 1142g ist genau das der Normalfall — ab
-                    FSK 12 weist der Server jeden Verwalter-Schreibweg ab, und der
-                    eigene Daten-Export schreibt keine Zeile mehr; die Liste eines
-                    selbstbestimmten Kontos ist also meistens leer. */}
-                {childAuditLoading ? (
-                  <p className="mt-3 text-center text-fg-muted text-sm">{t('common.loading')}</p>
-                ) : childAuditLoaded && childAuditLog.length === 0 ? (
-                  <p className="mt-3 text-center text-fg-muted text-sm">{t('settings.childAuditEmpty')}</p>
-                ) : null}
-                {childAuditLog.length > 0 && (
-                  <div className="mt-3 divide-y divide-line max-h-64 overflow-y-auto">
-                    {childAuditLog.map(entry => (
+                {/* Kein „anzeigen"-Knopf und kein Ladezustand mehr: es gibt
+                    nichts zu holen. Der Leerfall bleibt benannt — wer nichts
+                    sieht, soll wissen, dass nichts da ist, statt zu rätseln. */}
+                {ownAuditLog.length === 0 ? (
+                  <p className="text-center text-fg-muted text-sm">{t('settings.childAuditEmpty')}</p>
+                ) : (
+                  <div className="divide-y divide-line max-h-64 overflow-y-auto">
+                    {ownAuditLog.map(entry => (
                       <div key={entry.id} className="py-2">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-medium text-accent">{auditEntryLabel(t, entry.kategorie, entry.aktion)}</span>

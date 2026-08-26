@@ -14,7 +14,7 @@ import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { notifyGuardiansOfChildCalendarSubscription, requestCalendarSubscriptionApproval, type ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
 import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
+import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, calendarDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { calendarApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 
@@ -458,23 +458,14 @@ export async function approveCalendarSubscriptionForChild(args: {
         timestamp: ts,
       });
     }
-    // 368l: Raum-Namen NUR lokal + geräte-synchron festhalten (Server hält nur
-    // Art + Datum, 368g). JOIN über die Server-Audit-ID.
-    if (res.ok && spaceName) {
-      try {
-        const data = await res.json();
-        if (typeof data?.audit_id === "number") {
-          recordGuardianAudit({
-            auditId: data.audit_id,
-            childId,
-            guardianId: identity.deviceId,
-            kategorie: "calendar_sub_approval",
-            aktion: "approve_calendar_sub",
-            detail: spaceName,
-            zeitstempel: ts,
-          });
-        }
-      } catch { /* keine audit_id lesbar — Anzeige fällt auf reine Art zurück */ }
+    // 1375h/i: Der Vorgang kommt in den eigenen Verlauf; beim Kind entsteht er
+    // aus dem Freigabe-Paket, das es ohnehin bekommt und prüft. Der Raum-Name
+    // bleibt wie bisher allein hier (368g, Weg A) — der Server sieht ihn nie.
+    if (res.ok) {
+      noteGuardianAction(identity, childId, "calendar_sub_approval", "approve_calendar_sub", {
+        detail: spaceName || "",
+        signedTimestamp: ts,
+      });
     }
     return res.ok;
   } catch {

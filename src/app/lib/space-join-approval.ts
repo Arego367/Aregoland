@@ -18,7 +18,7 @@
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
+import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 import { sendGuardianDelivery, spaceJoinDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { spaceJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 
@@ -90,24 +90,13 @@ export async function approveSpaceJoinForChild(args: {
       type: "child_space_join_approved",
       ...payload,
     });
-    // 368l: Haus-Namen NUR lokal + geräte-synchron festhalten (Server hält nur
-    // Art + Datum, 368g). JOIN über die Server-Audit-ID.
-    if (spaceName) {
-      try {
-        const data = await res.json();
-        if (typeof data?.audit_id === "number") {
-          recordGuardianAudit({
-            auditId: data.audit_id,
-            childId,
-            guardianId: identity.deviceId,
-            kategorie: "space_join_approval",
-            aktion: "approve_space_join",
-            detail: spaceName,
-            zeitstempel: ts,
-          });
-        }
-      } catch { /* keine audit_id lesbar — Anzeige fällt auf reine Art zurück */ }
-    }
+    // 1375h/i: eigener Verlauf; beim Kind entsteht der Eintrag aus dem
+    // Zustimmungs-Paket, das es ohnehin bekommt und prüft. Der Haus-Name bleibt
+    // allein hier (368g, Weg A).
+    noteGuardianAction(identity, childId, "space_join_approval", "approve_space_join", {
+      detail: spaceName || "",
+      signedTimestamp: ts,
+    });
     return true;
   } catch {
     return false;

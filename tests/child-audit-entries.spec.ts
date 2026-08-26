@@ -123,6 +123,21 @@ test('bei den Verwalter-Zeilen bleibt „von dir" / „von einem anderen Verwalt
   expect(rows.find(r => r.art === 'Raum-Kalender freigegeben')?.von).toBe('von dir');
 });
 
+/**
+ * 1375i — Die Gegenrichtung: Seit der Verlauf auf dem Geraet des Handelnden
+ * liegt, traegt er den ECHTEN Handelnden. Haenge die Sonderbehandlung fuer
+ * „Verwalter hat die Verknuepfung geloest" weiter an der Aktion ALLEIN, dann
+ * liest ein Verwalter „von deinem Verwalter" ueber etwas, das er selbst getan
+ * hat — dieselbe falsche Zuschreibung wie 1180, nur andersherum.
+ */
+test('„Verwalter hat die Verknuepfung geloest" nennt mich, wenn ich es war', async ({ page }) => {
+  await mount(page);
+  const rows = await zeilen(page);
+  const geloest = rows.filter(r => r.art === 'Verwalter hat die Verknüpfung gelöst');
+  expect(geloest.length).toBe(1);
+  expect(geloest[0].von).toBe('von dir');
+});
+
 test('ohne Kind-Namen bleibt die Zeile wahr (Rueckfall auf die AL-ID)', async ({ page }) => {
   await mount(page, { named: false });
   const rows = await zeilen(page);
@@ -229,3 +244,46 @@ for (const modus of ['light', 'dark'] as const) {
     }
   });
 }
+
+/**
+ * 1375h — Die KIND-Sicht: sein eigener Verlauf, auf seinem eigenen Geraet.
+ *
+ * Warum das ein eigener Lauf ist und nicht nebenbei mitfaellt: Bis 1375h hing
+ * diese Anzeige an FSK >= 12 und holte den Verlauf vom Server. Beides ist weg —
+ * sie steht ab Stufe 6, liest den lokalen Topf und kennt eine Art mehr
+ * (`removed_by_child`, die Handlung des Kindes selbst). Faellt einer dieser
+ * Punkte zurueck, sieht ein Kind wieder nichts, und zwar still.
+ */
+test('das Kind sieht seinen Verlauf ab Stufe 6 — mit Beschriftung, ohne Server', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/child-audit-entries.mount.ts');
+    await m.mountOwnAudit();
+  });
+  await page.waitForSelector(`${HOST} :text("Konto-Anker angelegt")`, { state: 'visible' });
+
+  const arten = await page.evaluate((sel) => {
+    const host = document.querySelector(sel);
+    if (!host) return [];
+    return Array.from(host.querySelectorAll('span'))
+      .map((e) => e.textContent?.trim() ?? '')
+      .filter(Boolean);
+  }, HOST);
+
+  // Keine nackte Kennung: die Kategorien und Arten, die der Rueckfall ausgeben
+  // wuerde, duerfen nirgends stehen.
+  const roh = await page.evaluate(async () => {
+    const m = await import('/tests/child-audit-entries.mount.ts');
+    return Array.from(new Set(m.CHILD_AUDIT_ROWS.flatMap((r) => [r.kategorie, r.aktion])));
+  });
+  for (const k of roh) expect(arten, `rohe Kennung „${k}" steht in der Oberflaeche`).not.toContain(k);
+
+  // Die Art, die es NUR im Kind-Verlauf gibt, ist beschriftet da.
+  await expect(page.locator(`${HOST} :text("Verwalter entfernt")`).first()).toBeVisible();
+
+  // Und der Server wurde dafuer nicht gefragt.
+  const serverGefragt = await page.evaluate(() =>
+    performance.getEntriesByType('resource').some((e) => e.name.includes('/child-settings/audit/')),
+  );
+  expect(serverGefragt, 'der Verlauf wurde beim Server geholt statt lokal gelesen').toBe(false);
+});

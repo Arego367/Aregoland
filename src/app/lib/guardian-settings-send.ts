@@ -23,8 +23,10 @@
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
+import { guardianSettingSignedData } from "@/app/lib/guardian-grant-signing";
 import { getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 
 export interface GuardianSettingSendResult {
   /** Anzahl Kind-Geräte, an die die Einstellung tatsächlich rausging. */
@@ -51,6 +53,12 @@ export async function sendGuardianSettingToChildDevices(
 ): Promise<GuardianSettingSendResult> {
   let delivered = 0;
   let anyKey = false;
+  // 1375h: EIN Zeitpunkt für den ganzen Vorgang, nicht einer je Gerät. Er geht
+  // in den signierten String und damit in die Verlaufs-Kennung, die das Kind
+  // daraus rechnet — mit einem eigenen Zeitpunkt je Gerät stünde dieselbe
+  // Einstellung nach dem Geräte-Abgleich mehrfach in seinem Verlauf. Die
+  // Unterschrift bleibt je Gerät eigen (die Kind-Kennung steckt mit drin).
+  const ts = new Date().toISOString();
   for (const childId of childDeviceIds) {
     try {
       let payloadEncrypted = '';
@@ -62,8 +70,7 @@ export async function sendGuardianSettingToChildDevices(
       } else {
         anyKey = true;
       }
-      const ts = new Date().toISOString();
-      const sig = await signData(getSigningKey(identity), childId + kategorie + ts);
+      const sig = await signData(getSigningKey(identity), guardianSettingSignedData(childId, kategorie, ts));
       const resp = await fetch('/child-settings/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -93,10 +100,24 @@ export async function sendGuardianSettingToChildDevices(
         kategorie,
         aktion,
         payload_encrypted: payloadEncrypted,
+        // 1375h: Unterschrift und Zeitpunkt reisen jetzt MIT. Sie waren immer
+        // schon da (der Server verlangt sie), nur die Zustellung ans Kind trug
+        // sie nicht — das Kind konnte also nicht prüfen, ob eine Einstellung
+        // wirklich von seinem Verwalter kommt, und schrieb darum auch keinen
+        // Verlaufs-Eintrag. Die ÜBERNAHME der Einstellung hängt weiterhin nicht
+        // daran (sie kommt aus dem verschlossenen Wert); geprüft wird für den
+        // Verlauf, und ein Paket aus der Zeit davor bringt eben keinen Eintrag.
+        signature: sig,
+        timestamp: ts,
       });
     } catch (err) {
       console.error('child-settings/update Netzwerkfehler:', err);
     }
+  }
+  // 1375h/i: Einmal je Vorgang, nicht je Gerät — der Verwalter hat EINE
+  // Einstellung gesetzt. Beim Kind entsteht der Eintrag aus dem Paket oben.
+  if (delivered > 0) {
+    noteGuardianAction(identity, childDeviceIds[0] ?? '', kategorie, aktion, { signedTimestamp: ts });
   }
   return { delivered, missingKey: !!payload && !anyKey };
 }

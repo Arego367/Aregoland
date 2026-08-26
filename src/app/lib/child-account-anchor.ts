@@ -25,6 +25,8 @@
 
 import { loadIdentity, getSigningKey, generateEudiHashCandidate } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
+import { childAccountAnchorSignedData } from "@/app/lib/guardian-grant-signing";
+import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
 
 /** Server-Antwort auf einen erfolgreichen Anker-Abruf. */
 export interface ChildAccountAnchor {
@@ -76,10 +78,15 @@ export async function fetchChildAccountAnchor(
   const identity = loadIdentity();
   if (!identity || !childId) return { ok: false, errorCode: 'no_identity', status: 0 };
   let resp: Response;
+  // 1375h: Zeitpunkt und Unterschrift stehen ausserhalb des `try` — die
+  // Verlaufs-Notiz weiter unten reist mit GENAU dieser Unterschrift (kein
+  // zweites `signData`, das bei einem Passkey-Konto einen zweiten
+  // Fingerabdruck-Dialog auslöste).
+  const timestamp = new Date().toISOString();
+  let signature: string;
   try {
-    const timestamp = new Date().toISOString();
-    const signature = await signData(
-      getSigningKey(identity), childId + 'child_account_anchor' + timestamp,
+    signature = await signData(
+      getSigningKey(identity), childAccountAnchorSignedData(childId, timestamp),
     );
     resp = await fetch('/child-settings/account-anchor', {
       method: 'POST',
@@ -105,6 +112,17 @@ export async function fetchChildAccountAnchor(
   }
   const data = await resp.json().catch(() => null);
   if (!data?.account_anchor) return { ok: false, errorCode: 'no_anchor', status: resp.status };
+  // 1375h: Der Abruf steht ab hier auch im Verlauf des KINDES — bis dahin erfuhr
+  // es davon nie (Card 2.5.19: kein Push ans Kind-Gerät, und der Server-Verlauf
+  // war ihm unter Stufe 12 verschlossen). Ausgerechnet dieser Vorgang gehört
+  // dorthin: der Anker sperrt Konto und Nest-Tresor auf.
+  noteGuardianAction(
+    identity,
+    childId,
+    'konto',
+    data.minted ? 'account_anchor_created' : 'account_anchor_read',
+    { signature, signedTimestamp: timestamp },
+  );
   return {
     ok: true,
     anchor: {
