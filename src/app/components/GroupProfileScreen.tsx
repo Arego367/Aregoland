@@ -324,7 +324,7 @@ export default function GroupProfileScreen({
           <ul className="divide-y divide-line bg-surface rounded-xl overflow-hidden">
             {members.map((m) => {
               const isMe = m.deviceId === myDeviceId;
-              const RoleIcon = m.role === "owner" ? Crown : m.role === "admin" ? Shield : null;
+              const RoleIcon = m.role === "owner" ? Crown : null;
               return (
                 <li
                   key={m.deviceId}
@@ -496,7 +496,7 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
   }, [member]);
 
   const open = member !== null;
-  const RoleIcon = member?.role === "owner" ? Crown : member?.role === "admin" ? Shield : null;
+  const RoleIcon = member?.role === "owner" ? Crown : null;
   const roleLabel = t(`groupProfile.role.${member?.role ?? "member"}`);
 
   // 377: sichtbare Personen-Kennung ist die AL-ID, nicht die Geräte-ID. Sie kommt

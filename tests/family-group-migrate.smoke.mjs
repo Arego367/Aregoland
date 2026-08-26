@@ -10,8 +10,11 @@
 //     Umbenennen/Mitglieder/Verlassen in der Oberfläche offen) — Mitglieder,
 //     Name und Verlauf bleiben unangetastet.
 //   • Ein Familien-Datensatz OHNE Karte (Gerät, das den Kreis nie geöffnet
-//     hatte) wird als normale Gruppe angelegt: Chat + Meta + Mitglieder, Rollen
-//     Ersteller=owner / Verwalter=admin / Kind=member, Name aus dem Ersteller.
+//     hatte) wird als normale Gruppe angelegt: Chat + Meta + Mitglieder, Name
+//     aus dem Ersteller. Rollen: Ersteller=owner, alle anderen=member — die
+//     frühere Zwischenrolle für Verwalter (`admin`) fiel mit 1380 weg, und eine
+//     Rolle, die man nirgends vergeben kann, darf eine Wanderung nicht doch
+//     noch verteilen.
 //   • Eine Familie, in der ich NICHT Mitglied bin, wird nicht angelegt.
 //   • Die Alt-Speicher fallen: Datensätze, Wartetopf, Sende-Warteschlangen und
 //     eine offene Aufnahme-Frage (Zustimmungs-Gate) — sie gehören zu einer
@@ -120,7 +123,7 @@ ok(loadGroupMeta(NO_CARD)?.system === undefined, "neu angelegte Gruppe ist KEINE
 const m2 = loadGroupMembers(NO_CARD);
 ok(m2.length === 3, "3 Mitglieder übernommen");
 ok(m2.find((m) => m.deviceId === "B")?.role === "owner", "Ersteller B = owner");
-ok(m2.find((m) => m.deviceId === "A")?.role === "admin", "Verwalter A = admin");
+ok(m2.find((m) => m.deviceId === "A")?.role === "member", "Verwalter A = member (die Rolle `admin` gibt es seit 1380 nicht mehr)");
 ok(m2.find((m) => m.deviceId === "A")?.displayName === "Anna", "eigener Name aus ownName");
 ok(m2.find((m) => m.deviceId === "C")?.role === "member", "Kind C = member");
 ok(m2.find((m) => m.deviceId === "C")?.displayName === "Kai", "fremder Name via resolveName");

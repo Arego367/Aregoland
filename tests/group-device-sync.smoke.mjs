@@ -67,7 +67,7 @@ const receiveRemove = (id, atMs) =>
 ok(Array.isArray(buildFullState((pot) => pot === "group").pots.group ?? []), "Topf `group` ist angemeldet");
 
 // ── 1) Anlegen: der volle Stand steht im Topf ───────────────────────────────
-const meta = createGroup({
+const meta = await createGroup({
   name: "Test",
   owner: { deviceId: "ME", displayName: "Ich", role: "owner" },
   members: [{ deviceId: "B", displayName: "Ben" }],

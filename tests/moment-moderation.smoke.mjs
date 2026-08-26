@@ -1,9 +1,10 @@
 // Smoke für das Gründer-Entfernen bei Momenten (moments.ts, 11.8 — Aufgabe 1323).
 //
 // Aras 1323: „Ich als Gruppen Gründer würde gerne es auch moderieren können. Ich
-// meine Momente, auch löschen können wo andere angelegt haben." Der Gründer
-// (`owner`) und der von ihm ernannte `admin` schicken dafür ein `moment_revoke`
-// mit gesetztem `removedBy`. Das Paket LÖSCHT Daten auf fremden Geräten — die
+// meine Momente, auch löschen können wo andere angelegt haben." Die Gründerin
+// (`owner`) schickt dafür ein `moment_revoke` mit gesetztem `removedBy`. Seit
+// 1380 ist sie die EINZIGE privilegierte Person im Kreis — die frühere zweite
+// Rolle `admin` konnte niemand vergeben und ist weg. Das Paket LÖSCHT Daten auf fremden Geräten — die
 // Erlaubnis dafür entscheidet allein die Rollen-Prüfung beim EMPFÄNGER.
 //
 // Abgesichert (die drei Wege, auf denen sich das Recht erschleichen ließe):
@@ -92,10 +93,10 @@ const GRUPPE = {
   ],
 };
 
-/** Wie der Kreis-Schirm die Liste beim Posten baut: owner + admin aus MEINEM Spiegel. */
+/** Wie der Kreis-Schirm die Liste beim Posten baut: der owner aus MEINEM Spiegel. */
 const loadGroupMembersFuerTest = (groupId) =>
   (JSON.parse(store.get("aregoland_group_members") ?? "{}")[groupId] ?? [])
-    .filter((m) => m.role === "owner" || m.role === "admin")
+    .filter((m) => m.role === "owner")
     .map((m) => m.deviceId);
 
 const momentVon = (authorDeviceId, over = {}) => ({
@@ -141,7 +142,10 @@ const paket = (over = {}) => ({
 // ── 1) Wer darf moderieren — die Regel für sich ─────────────────────────────
 store.clear(); alsIch(); spiegel(GRUPPE);
 ok(mayModerateGroup("group-ab", "GRUENDER") === true, "Gründer darf moderieren");
-ok(mayModerateGroup("group-ab", "ADMIN") === true, "vom Gründer ernannter Admin darf moderieren");
+// 1380: `admin` ist keine Rolle mehr. Ein noch gespeicherter Eintrag aus der
+// Zeit, in der ein `member_added` die Rolle aus dem Draht setzen konnte, gilt
+// nicht — sonst bliebe die tote Rolle über den Bestand doch am Leben.
+ok(mayModerateGroup("group-ab", "ADMIN") === false, "ein gespeicherter `admin` darf NICHT moderieren");
 ok(mayModerateGroup("group-ab", "MITGLIED") === false, "einfaches Mitglied darf NICHT moderieren");
 ok(mayModerateGroup("group-ab", "UNBEKANNT") === false, "wer gar nicht in der Gruppe ist, darf nicht");
 ok(mayModerateGroup("group-fremd", "GRUENDER") === false, "der Gründer von nebenan hat hier keine Rolle");
@@ -151,7 +155,7 @@ ok(mayModerateGroup("group-ab", "") === false, "ohne Gerät keine Rolle");
 // Personen-Auflösung treffen (sie fällt auf die Geräte-ID selbst zurück).
 ok(mayModerateGroup("group-ab", "FREMD-GRUENDER") === false, "fremdes Gerät bekommt keine Rolle geschenkt");
 
-// ── 2) Annahme des Pakets: nur der Gründer/Admin kommt durch ────────────────
+// ── 2) Annahme des Pakets: nur die Gründerin kommt durch ────────────────────
 lege(momentVon("MITGLIED"));
 ok(applyRemoteMomentRevoke(paket(), "MITGLIED") === false, "einfaches Mitglied wird abgewiesen");
 ok(loadMoments().length === 1, "… und der Moment liegt unversehrt weiter da");
@@ -182,8 +186,8 @@ ok(applyRemoteMomentRevoke(paket(), "GRUENDER") === true, "der Gründer wird ang
 ok(loadMoments().length === 0, "… bei einem übrigen Mitglied ist der Moment spurlos weg");
 
 lege(momentVon("MITGLIED"));
-ok(applyRemoteMomentRevoke(paket(), "ADMIN") === true, "der Admin wird angenommen");
-ok(loadMoments().length === 0, "… Moment weg");
+ok(applyRemoteMomentRevoke(paket(), "ADMIN") === false, "ein gespeicherter `admin` wird abgewiesen");
+ok(loadMoments().length === 1, "… Moment bleibt");
 
 // ── 3) Ohne vergebene Gruppen-Kennung: fail-closed ──────────────────────────
 lege(momentVon("MITGLIED", { groupId: undefined }));
@@ -227,9 +231,9 @@ const eigenerMitListe = addOwnMoment({
   groupId: "group-ab", recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
   moderators: loadGroupMembersFuerTest("group-ab"),
 });
-ok(JSON.stringify(eigenerMitListe.moderators) === JSON.stringify(["GRUENDER", "ADMIN"]),
+ok(JSON.stringify(eigenerMitListe.moderators) === JSON.stringify(["GRUENDER"]),
    "… und trägt die Moderations-Liste des Autors mit hinaus");
-ok(loadMoments().find((m) => m.id === eigenerMitListe.id)?.moderators?.length === 2,
+ok(loadMoments().find((m) => m.id === eigenerMitListe.id)?.moderators?.length === 1,
    "… sie liegt auch im Speicher");
 
 store.clear(); alsIch(); spiegel(GRUPPE);
@@ -329,8 +333,8 @@ spiegel({
 const bobsPost = {
   id: "moment-bob2", authorDeviceId: "BOB", authorName: "Bob", text: "Bobs Beitrag",
   createdAt: t(0), updatedAt: t(0), groupId: "group-echt",
-  // Bobs Spiegel ist der ECHTE: Carla ist Gründerin, Dana Admin, Mallory nur Mitglied.
-  moderators: ["CARLA", "DANA"],
+  // Bobs Spiegel ist der ECHTE: Carla ist Gründerin, Mallory nur Mitglied.
+  moderators: ["CARLA"],
   recipients: [{ deviceId: "ALICE", name: "Alice" }, { deviceId: "MALLORY", name: "Mallory" }],
 };
 ok(applyReceivedMoment(bobsPost, "BOB") === true, "Bobs Moment kommt bei Alice an");
@@ -355,7 +359,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: "ALICE", displayName:
 spiegel({
   "group-echt": [
     { deviceId: "CARLA", displayName: "Carla", role: "owner" },
-    { deviceId: "DANA", displayName: "Dana", role: "admin" },
+    { deviceId: "DANA", displayName: "Dana", role: "member" },
     { deviceId: "BOB", displayName: "Bob", role: "member" },
     { deviceId: "MALLORY", displayName: "Mallory", role: "member" },
     { deviceId: "ALICE", displayName: "Alice", role: "member" },
@@ -364,7 +368,7 @@ spiegel({
 applyReceivedMoment({ ...bobsPost }, "BOB");
 const echt = loadMoments()[0];
 ok(mayModerateMoment(echt, "CARLA") === true, "Gegenprobe: die echte Gründerin darf");
-ok(mayModerateMoment(echt, "DANA") === true, "… der von ihr ernannte Admin auch");
+ok(mayModerateMoment(echt, "DANA") === false, "… sonst niemand — eine zweite Rolle gibt es im Kreis nicht (1380)");
 ok(mayModerateMoment(echt, "MALLORY") === false, "… das einfache Mitglied nicht");
 ok(applyRemoteMomentRevoke({ _t: "moment_revoke", momentId: "moment-bob2", authorDeviceId: "BOB", deletedAt: t(1), removedBy: { name: "Carla" } }, "CARLA") === true,
    "… und Carlas Paket wird angenommen");

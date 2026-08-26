@@ -91,7 +91,7 @@ export default function NewGroupModal({
     });
   };
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     const trimmedName = name.trim();
     if (!trimmedName) return;
     const memberContacts = contacts.filter((c) => picked.has(c.deviceId));
@@ -108,7 +108,9 @@ export default function NewGroupModal({
       displayName: resolvePeerName(c.deviceId, c.displayName),
       role: "member",
     }));
-    const meta = createGroup({ name: trimmedName, owner, members });
+    // 1380: legt die Kennung an das eigene Konto gebunden an und stellt den
+    // Gründer-Nachweis gleich mit aus — die Einladung im Anschluss trägt ihn.
+    const meta = await createGroup({ name: trimmedName, owner, members });
     // PersistedChat-Eintrag anlegen.
     savePersistedChat({
       id: meta.id,
@@ -190,7 +192,7 @@ export default function NewGroupModal({
         <Button variant="secondary" onClick={onClose} className="flex-1">
           {t("common.cancel")}
         </Button>
-        <Button onClick={handleCreate} disabled={!name.trim()} className="flex-1">
+        <Button onClick={() => void handleCreate()} disabled={!name.trim()} className="flex-1">
           {t("kreis.newGroup.create")}
         </Button>
       </footer>

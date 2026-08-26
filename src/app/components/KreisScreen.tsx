@@ -1484,12 +1484,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               // auch wenn später jemand sie verlässt. Wer ihn bekommt, sagt
               // weiter allein `recipients`.
               groupId: composeGroup.id,
-              // Wen ICH als Moderation dieser Gruppe anerkenne (11.27): Gründer und
-              // Admins aus MEINEM Spiegel, festgehalten im Augenblick des Postens.
-              // Beim Empfänger ist das die zweite, nicht erschleichbare Quelle —
-              // sein eigener Spiegel allein genügt nicht (Befund 1323k).
+              // Wen ICH als Moderation dieser Gruppe anerkenne (11.27): die
+              // Gründerin aus MEINEM Spiegel, festgehalten im Augenblick des
+              // Postens. Beim Empfänger ist das die zweite Quelle — sein
+              // eigener Spiegel allein genügt nicht (Befund 1323k). Sie hängt
+              // aber am selben Hebel wie meiner (Befund 1323r), darum ist der
+              // Wurzel-Fix die Gründer-Bindung der Kennung (1380), nicht sie.
               moderators: loadGroupMembers(composeGroup.id)
-                .filter((m) => m.role === "owner" || m.role === "admin")
+                .filter((m) => m.role === "owner")
                 .map((m) => m.deviceId),
             });
             const targets = new Set(groupMemberDevicesById[composeGroup.id] ?? []);

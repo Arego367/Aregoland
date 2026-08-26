@@ -2282,7 +2282,47 @@ SMOKE_TESTS=(
   # stehen: „dieser Zustand kann hier nicht auftreten" ist die Sorte Annahme, die
   # beim naechsten Umbau von allein falsch wird — und vor der Positiv-Liste lag
   # genau hier der Zustand „Marke UND voller Inhalt" (Befund 1323w).
+  #
+  # ACHTUNG, PROVENIENZ DER ZAHLEN: gemessen VOR 1380. Dort fiel die Rolle
+  # `admin` aus dem Kreis weg (sie konnte niemand vergeben und war nur ueber die
+  # Draht-Luecke im `member_added` erreichbar), und vier Pruefzeilen dieses Tests
+  # drehten sich mit — aus „der Admin darf" wurde „ein gespeicherter Admin darf
+  # NICHT". Der Test selbst ist gruen und deckt dasselbe ab; die Trefferzahlen
+  # oben koennen um einzelne Zeilen daneben liegen. Wer sich auf eine davon
+  # stuetzen will, misst sie neu — hier wird nichts geraten.
   tests/moment-moderation.smoke.mjs
+  # KREIS — Gruender-Bindung der Gruppen-Kennung (1380, Card 4.83). Die Wurzel
+  # unter dem Moderations-Befund oben: eine Gruppen-Kennung waren 12
+  # Zufalls-Bytes und an niemanden gebunden. Wer eine Gruppe bei jemandem
+  # ankuendigte, der ihre Kennung noch nicht hatte, fuellte dessen leeren
+  # Spiegel SAMT ROLLEN — geprueft wurde nur, ob der Absender sich in seiner
+  # EIGENEN Liste als owner eintraegt. Ein einfaches Mitglied konnte sich damit
+  # bei jedem Dritten zur Gruenderin ernennen, und der gefaelschte Stand heilte
+  # nie (die echte Gruenderin stand darin gar nicht). Seit 1380 traegt eine NEUE
+  # Sorte (`gb-`) den Anker in der Kennung: den Fingerabdruck des
+  # Gruender-KONTO-Schluessels. Der Bootstrap ist fail-closed, `owner` wird nur
+  # noch, wen der Nachweis benennt, und ein beglaubigter Stand HEILT einen schon
+  # gefaelschten Spiegel.
+  #
+  # Warum das ins Netz gehoert: die Pruefung sitzt auf einem Weg, den niemand
+  # von Hand geht — sie faellt lautlos aus. Ein weggefallener Anker-Vergleich
+  # sieht im Betrieb aus wie „laeuft", bis jemand ihn benutzt. Beide Richtungen
+  # sind festgenagelt: der ECHTE Nachweis muss durchkommen (sonst bricht das
+  # Anlegen jeder Gruppe), der gefaelschte nicht.
+  #
+  # Gemessen vor dem Eintragen: 30 Laeufe gegen den heilen Stand -> 30x gruen,
+  # 0x falsch-rot, langsamster Lauf 540 ms. Gegen 15 kaputte Staende (je eine
+  # Regel mutiert, danach zurueckgedreht) -> rot bei allen 15: Anker-Vergleich
+  # faellt weg -> 2 rot; Unterschrift nicht geprueft -> 2 rot; Zukunfts-Stempel
+  # erlaubt -> 1 rot; gebundene Kennung gar nicht geprueft -> 11 rot; Liste gilt
+  # immer als beglaubigt -> 2 rot; Rueckspul-Sperre faellt weg -> 1 rot; Rolle
+  # kommt wieder aus dem Draht -> 4 rot; Anker-Laengenpruefung faellt weg -> 2
+  # rot; neue Gruppe bleibt ungebunden -> 18 rot; Nachweis wird beim Anlegen
+  # nicht ausgestellt -> 10 rot; gespeicherter `admin` nicht eingeebnet -> 1 rot;
+  # Heilung ergaenzt statt zu ersetzen -> 1 rot; Raum-Weiche kennt `gb-` nicht ->
+  # 2 rot; `member_added` nimmt die Rolle wieder aus dem Draht -> 1 rot; `admin`
+  # ist wieder privilegiert -> 2 rot.
+  tests/group-founder-binding.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
   # lokalen Gruppen-Verlauf ab — ein aus der Gruppe ENTFERNTES Mitglied konnte

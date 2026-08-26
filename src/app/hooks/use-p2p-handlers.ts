@@ -31,9 +31,9 @@ import { externalizeMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
-  mayTakePartInGroups,
-  type GroupMember,
+  mayTakePartInGroups, groupWireMeta, upsertGroupMirror, healGroupMirror,
 } from "@/app/lib/menschen-group-members";
+import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
 import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/profile-share-guard";
 import { targetForChat, encodeNotificationTarget, deliverNotificationTarget, claimNotificationTapFor } from "@/app/lib/notification-target";
@@ -1206,7 +1206,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 expired.push(item.msgId);
                 continue;
               }
-              const meta = loadGroupMeta(item.groupId);
               const results = await manager.sendGroupText({
                 groupId: item.groupId,
                 msgId: item.msgId,
@@ -1214,7 +1213,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 senderDeviceId: flushMe.deviceId,
                 senderName: flushMe.displayName,
                 perMemberRoomIds: [{ deviceId: flushPeerId, roomId }],
-                groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+                groupMeta: groupWireMeta(item.groupId),
                 members,
               });
               if (results[0]?.delivered) {
@@ -1291,7 +1290,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 fileExpired.push(f.msgId);
                 continue;
               }
-              const meta = loadGroupMeta(f.groupId);
               const source = await pendingFileSource(f);
               if (!source) { fileExpired.push(f.msgId); continue; }
               const results = await manager.sendGroupFile({
@@ -1303,7 +1301,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 senderDeviceId: fileMe.deviceId,
                 senderName: fileMe.displayName,
                 perMemberRoomIds: [{ deviceId: filePeerId, roomId }],
-                groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+                groupMeta: groupWireMeta(f.groupId),
                 members,
               });
               if (results[0]?.delivered) {
@@ -2394,7 +2392,24 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         allowBootstrap: mayTakePartInGroups(),
       })) return;
 
-      if (msg.groupMeta && !loadGroupMeta(msg.groupId)) {
+      // 1380: Die erste Gruppen-NACHRICHT ist der zweite Weg, auf dem hier ein
+      // Spiegel entsteht — sie bringt Meta + Mitglieder selbst mit. Wäre nur
+      // die Einladung gegen den Gründer-Anker gesichert, stünde neben der
+      // verschlossenen Tür eine offene (S12). Darum dieselbe Frage, dieselbe
+      // Antwort: bei gebundener Kennung ohne gültigen Nachweis entsteht hier
+      // NICHTS. Eine schon bekannte Gruppe läuft unberührt weiter — der
+      // Nachweis gatet das ENTSTEHEN, nicht das Reden.
+      const mirrorEmpty = loadGroupMembers(msg.groupId).length === 0;
+      const groupKnown = !mirrorEmpty || loadGroupMeta(msg.groupId) !== null;
+      const verdict = await evaluateGroupFounderBinding({
+        groupId: msg.groupId,
+        members: msg.members,
+        proof: msg.groupMeta?.founderProof,
+        localProofAt: loadGroupMeta(msg.groupId)?.founderProofAt ?? 0,
+      });
+      if (verdict.kind === 'reject' && !groupKnown) return;
+
+      if (msg.groupMeta && !loadGroupMeta(msg.groupId) && verdict.kind !== 'reject') {
         saveGroupMeta({
           id: msg.groupId,
           name: msg.groupMeta.name,
@@ -2402,17 +2417,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           createdAt: new Date().toISOString(),
         });
       }
-      if (Array.isArray(msg.members) && loadGroupMembers(msg.groupId).length === 0) {
-        const mirror: GroupMember[] = msg.members.map((m) => ({
-          deviceId: m.deviceId,
-          displayName: m.displayName,
-          avatar: m.avatar,
-          role: m.role ?? 'member',
-        }));
-        if (!mirror.some((m) => m.deviceId === me.deviceId)) {
-          mirror.push({ deviceId: me.deviceId, displayName: me.displayName, role: 'member' });
-        }
-        for (const m of mirror) addGroupMember(msg.groupId, m);
+      if (verdict.kind !== 'reject' && Array.isArray(msg.members) && mirrorEmpty) {
+        upsertGroupMirror({ groupId: msg.groupId, members: msg.members, verdict, me });
+      } else if (verdict.kind === 'accept' && verdict.heals && Array.isArray(msg.members)) {
+        // Der weitergereichte Nachweis heilt auch hier — beglaubigt und neuer
+        // als das, was zuletzt hier angenommen wurde.
+        healGroupMirror({ groupId: msg.groupId, members: msg.members, verdict, me });
       }
 
       // 63a-Fallback: Name aus eingehender Nachricht nachführen, falls der
@@ -2629,7 +2639,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     //   2. Fehlende Rollen-Prüfung: nur Owner/Admin dürfen steuern. Ein einfaches
     //      Mitglied kann andere nicht entfernen oder die Gruppe umbenennen.
     //      Selbst-Austritt (`left`) bleibt jedem erlaubt, aber nur für sich selbst.
-    manager.onGroupEvent((connRoomId, evt) => {
+    manager.onGroupEvent(async (connRoomId, evt) => {
       const me = loadIdentity();
       if (!me) return;
 
@@ -2645,24 +2655,42 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const senderRole = members.find(
         (m) => m.deviceId === evt.senderDeviceId || isSenderAccountBound(m.deviceId, evt.senderDeviceId),
       )?.role;
-      const senderPrivileged = senderRole === 'owner' || senderRole === 'admin';
+      // 1380: NUR `owner`. `admin` war ein toter Erlaubnis-Zweig — die Rolle
+      // wird im Kreis nirgends vergeben (`setGroupMemberRole` hat keinen
+      // Aufrufer, die Oberfläche kennt keine Ernennung). Erreichbar war sie
+      // ausgerechnet über die Lücke daneben: ein `member_added` durfte die
+      // Rolle aus dem Draht setzen. Ein Erlaubnis-Zweig, den niemand vergeben
+      // kann, gehört weg — ohne Grund kommt keine zweite Rolle (P9).
+      const senderPrivileged = senderRole === 'owner';
 
       if (evt.action === 'group_announce') {
         // 541a: Einladung in eine brandneue Gruppe. Vollständigen lokalen Spiegel
         // anlegen (Meta + Mitglieder + Chat-Eintrag) — genau wie der group_msg-
-        // Bootstrap, aber ohne Inhalts-Nachricht. Der Absender muss sich in der
-        // mitgeschickten Mitgliederliste als Owner ausweisen (an die Transport-
-        // Identität ist er oben bereits gebunden).
+        // Bootstrap, aber ohne Inhalts-Nachricht. An die Transport-Identität ist
+        // der Absender oben bereits gebunden; WAS ihn hier berechtigt, hängt an
+        // der Sorte der Kennung (siehe direkt darunter).
         const announced = Array.isArray(evt.members) ? evt.members : [];
+        // 1380: Bei einer GEBUNDENEN Kennung (`gb-`) entscheidet der
+        // Gründer-Nachweis gegen den Anker IN der Kennung — fail-closed, ohne
+        // gültigen Nachweis entsteht hier nichts. Bei der alten Sorte liefert
+        // das Urteil `unbound` und alles bleibt wie zuvor.
+        const verdict = await evaluateGroupFounderBinding({
+          groupId: evt.groupId,
+          members: announced,
+          proof: evt.groupMeta?.founderProof,
+          localProofAt: loadGroupMeta(evt.groupId)?.founderProofAt ?? 0,
+        });
+        if (verdict.kind === 'reject') return;
         const senderIsOwner = announced.some(
           (m) => m.deviceId === evt.senderDeviceId && m.role === 'owner',
         );
-        // Unbekannte Gruppe: der Owner-Nachweis kann nur aus der mitgeschickten
-        // Liste kommen. Bekannte Gruppe: der LOKALE Spiegel ist die stärkere
-        // Rechte-Basis — er lässt auch das Re-Add-announce eines Admins durch
-        // (der sich in der Liste nicht als Owner ausweist) und blockt einen
-        // längst Entfernten trotz Owner-Selbst-Auskunft.
-        if (!senderIsOwner && !(members.length > 0 && senderPrivileged)) return;
+        // Unbekannte Gruppe der ALTEN Sorte: der Owner-Nachweis kann nur aus der
+        // mitgeschickten Liste kommen (Vertrauen beim ersten Kontakt — die
+        // bewusst getragene Grenze aus 1380). Bekannte Gruppe: der LOKALE
+        // Spiegel ist die stärkere Rechte-Basis — er blockt einen längst
+        // Entfernten trotz Owner-Selbst-Auskunft. Bei der neuen Sorte hat der
+        // geprüfte Nachweis beides ersetzt: er trägt die Erlaubnis selbst.
+        if (verdict.kind !== 'accept' && !senderIsOwner && !(members.length > 0 && senderPrivileged)) return;
         // FSK (1358): „Gruppe anlegen" trägt Stufe 12 (`contact:group-create`).
         // Bei einer Gruppe vermittelt kein Server (S2) — belastbar ist allein,
         // was das eigene Gerät für sich selbst entscheidet, und das ist die
@@ -2681,16 +2709,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           });
         }
         if (loadGroupMembers(evt.groupId).length === 0) {
-          const mirror: GroupMember[] = announced.map((m) => ({
-            deviceId: m.deviceId,
-            displayName: m.displayName,
-            avatar: m.avatar,
-            role: m.role ?? 'member',
-          }));
-          if (!mirror.some((m) => m.deviceId === me.deviceId)) {
-            mirror.push({ deviceId: me.deviceId, displayName: me.displayName, role: 'member' });
-          }
-          for (const m of mirror) addGroupMember(evt.groupId, m);
+          upsertGroupMirror({ groupId: evt.groupId, members: announced, verdict, me });
+        } else if (verdict.kind === 'accept' && verdict.heals) {
+          // ES HEILT (1380): der beglaubigte Stand der Gründerin ERSETZT den
+          // vorhandenen Spiegel. Ohne das bliebe ein einmal gefälschter Stand
+          // für immer stehen — die echte Gründerin steht darin gar nicht und
+          // käme über den Rollen-Weg (`senderPrivileged`) nie wieder hinein.
+          // Der Chat-Verlauf hängt an der Kennung und bleibt unberührt.
+          healGroupMirror({ groupId: evt.groupId, members: announced, verdict, me });
         } else if (senderPrivileged) {
           // Re-Add-Heilung: der Empfänger kennt die Gruppe schon — z.B. wurde
           // er entfernt und wieder hinzugefügt, dann fehlt im nicht-leeren
@@ -2704,7 +2730,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               deviceId: m.deviceId,
               displayName: m.displayName,
               avatar: m.avatar,
-              role: m.role ?? 'member',
+              // 1380: NIE die Rolle aus dem Draht. Ein bestehender Eintrag
+              // behält seine ohnehin (`addGroupMember`); ein NEUER käme sonst
+              // als `owner` herein, obwohl ihn niemand dazu gemacht hat.
+              role: 'member',
             });
           }
         }
@@ -2763,7 +2792,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           deviceId: evt.member.deviceId,
           displayName: evt.member.displayName,
           avatar: evt.member.avatar,
-          role: evt.member.role ?? 'member',
+          // 1380: aus dem Draht kommt NIE mehr als `member`. Ein bestehender
+          // Eintrag behält seine Rolle (`addGroupMember`) — der NEUE war die
+          // Lücke: ein Absender konnte ein bis dahin unbekanntes Mitglied
+          // direkt als `owner` in meinen Spiegel schreiben und damit eine
+          // Rolle vergeben, die im Kreis niemand vergeben kann.
+          role: 'member',
         });
       } else if (evt.action === 'left' && evt.memberDeviceId) {
         // Selbst-Austritt: man darf ausschließlich sich selbst austragen (exakt).

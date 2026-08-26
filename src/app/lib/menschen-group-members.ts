@@ -15,12 +15,31 @@
  * Mitglieder- und Metadaten-Schicht.
  */
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
-import { GROUP_ROOM_PREFIX, isGroupRoomId } from "@/app/lib/room-id";
+import { GROUP_ROOM_PREFIX, isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
+import {
+  buildGroupFounderProof,
+  generateBoundGroupId,
+  isMyBoundGroup,
+  membersDigest,
+  mirrorRoleFor,
+  type GroupFounderProof,
+  type GroupFounderVerdict,
+  type WireMember,
+} from "@/app/lib/group-founder-binding";
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 
-export type GroupMemberRole = "owner" | "admin" | "member";
+/**
+ * Im Kreis gibt es GENAU EINE privilegierte Person: die Gründerin. Die frühere
+ * dritte Rolle `admin` ist mit 1380 weg — sie wurde nirgends vergeben
+ * (`setGroupMemberRole` hatte keinen Aufrufer, die Oberfläche kannte keine
+ * Ernennung) und war nur über die Lücke daneben erreichbar: ein `member_added`
+ * durfte die Rolle aus dem Draht setzen. Ein Erlaubnis-Zweig, den niemand
+ * vergeben kann, gehört weg statt „vorsichtshalber" stehenzubleiben; ohne
+ * Grund kommt keine zweite Rolle zurück (P9).
+ */
+export type GroupMemberRole = "owner" | "member";
 
 export interface GroupMember {
   deviceId: string;
@@ -51,6 +70,18 @@ export interface GroupMeta {
    * Bestands-Gruppen ihn noch nicht tragen; er entsteht beim ersten Schreiben.
    */
   updatedAt?: string;
+  /**
+   * Der Gründer-Nachweis dieser Gruppe (1380, nur neue Sorte `gb-`). Liegt bei
+   * JEDEM Mitglied, nicht nur bei der Gründerin: er ist ein weiterreichbares
+   * Artefakt und hängt an den eigenen Gruppen-Paketen mit dran, damit auch ein
+   * Bootstrap über die erste Nachricht geprüft werden kann.
+   */
+  founderProof?: GroupFounderProof;
+  /**
+   * Stempel des zuletzt hier angenommenen, BEGLAUBIGTEN Nachweises (ms). Hält
+   * den Rückspul-Angriff auf: ein älterer echter Nachweis heilt nichts mehr.
+   */
+  founderProofAt?: number;
 }
 
 const MEMBERS_KEY = "aregoland_group_members";
@@ -99,7 +130,18 @@ function writeAllMembers(map: Record<string, GroupMember[]>): void {
 }
 
 export function loadGroupMembers(groupId: string): GroupMember[] {
-  return readAllMembers()[groupId] ?? [];
+  return (readAllMembers()[groupId] ?? []).map(normalizeStoredRole);
+}
+
+/**
+ * Alles außer `owner` ist `member` — auch ein `admin`, der vor 1380 über den
+ * offenen Draht in einen Spiegel geschrieben wurde. Der Zweig, der ihn gelten
+ * ließ, ist weg; die Einträge liegen aber noch da. Sie hier beim LESEN
+ * einzuebnen ist billiger als eine Wanderung und lässt nichts zurück, das beim
+ * nächsten Umbau von allein wieder etwas bedeutet.
+ */
+function normalizeStoredRole(m: GroupMember): GroupMember {
+  return m?.role === "owner" ? m : { ...m, role: "member" };
 }
 
 export function saveGroupMembers(groupId: string, members: GroupMember[]): void {
@@ -113,6 +155,11 @@ export function saveGroupMembers(groupId: string, members: GroupMember[]): void 
   touchGroupMeta(groupId);
   dispatchChanged(groupId);
   broadcastGroup(groupId);
+  // 1380: Ist das MEINE gebundene Gruppe, deckt der Gründer-Nachweis ab jetzt
+  // eine veraltete Liste. Hier nachziehen statt an den Aufruf-Stellen (S12):
+  // sonst vergisst es der nächste, der Mitglieder ändert, und die Heilung bei
+  // den anderen liefe auf einen Stand, den es nicht mehr gibt.
+  void refreshOwnFounderProof(groupId);
 }
 
 export function addGroupMember(groupId: string, member: GroupMember): GroupMember[] {
@@ -410,6 +457,125 @@ export function initGroupSync(): void {
   });
 }
 
+// ── Gründer-Bindung (1380) ──────────────────────────────────────────────────
+//
+// Die Regel und ihre Begründung stehen in `group-founder-binding.ts`. Hier liegt
+// nur, was den Nachweis mit dem SPEICHER verbindet: ausstellen für die eigene
+// Gruppe, ablegen für die Weitergabe, und die zwei Schreib-Wege in den Spiegel.
+
+/**
+ * Den Gründer-Nachweis der EIGENEN gebundenen Gruppe auf den aktuellen
+ * Mitgliedsstand bringen. Tut nichts, wenn die Gruppe nicht gebunden ist, mir
+ * nicht gehört oder der vorhandene Nachweis die Liste schon deckt — sonst
+ * würfelte jeder Spiegel-Anfasser eine neue Unterschrift.
+ */
+export async function refreshOwnFounderProof(
+  groupId: string,
+  members?: ReadonlyArray<GroupMember>,
+): Promise<void> {
+  if (!isBoundGroupId(groupId) || applying) return;
+  if (!await isMyBoundGroup(groupId)) return;
+  const meta = loadGroupMeta(groupId);
+  if (!meta) return;
+  const list = members ?? loadGroupMembers(groupId);
+  if (meta.founderProof && meta.founderProof.members_digest === await membersDigest(list)) return;
+  const founderMemberId = meta.founderProof?.founder_member_id
+    ?? list.find((m) => m.role === "owner")?.deviceId
+    ?? "";
+  if (!founderMemberId) return;
+  const proof = await buildGroupFounderProof({ groupId, founderMemberId, members: list });
+  if (!proof) return;
+  const fresh = loadGroupMeta(groupId);
+  if (!fresh) return; // Gruppe ist inzwischen weg — nichts wiederbeleben
+  saveGroupMeta({ ...fresh, founderProof: proof, founderProofAt: proof.issued_at });
+}
+
+/**
+ * Die Gruppen-Stammdaten, wie sie am Draht reisen — EINE Stelle für alle
+ * Sende-Wege (Einladung, Nachricht, Datei, Umbenennen). Der Gründer-Nachweis
+ * hängt hier mit dran, weil er weitergereicht wird: ein Empfänger, der die
+ * Gruppe noch nicht kennt, prüft ihn gegen den Anker in ihrer Kennung.
+ */
+export function groupWireMeta(groupId: string): {
+  name: string;
+  avatar?: string;
+  founderProof?: GroupFounderProof;
+} | undefined {
+  const meta = loadGroupMeta(groupId);
+  if (!meta) return undefined;
+  return { name: meta.name, avatar: meta.avatar, founderProof: meta.founderProof };
+}
+
+/** Den geprüften Nachweis ablegen — zum Weiterreichen und als Rückspul-Sperre. */
+function rememberFounderProof(groupId: string, verdict: GroupFounderVerdict): void {
+  if (verdict.kind !== "accept") return;
+  const meta = loadGroupMeta(groupId);
+  if (!meta) return;
+  const nextAt = verdict.attested
+    ? Math.max(meta.founderProofAt ?? 0, verdict.proof.issued_at)
+    : meta.founderProofAt;
+  // Abgelegt wird auch ein Nachweis, dessen Liste hier nicht mehr passt: er ist
+  // echt und trägt bei der Weitergabe weiterhin den Eigentümer. Nur der
+  // Rückspul-Stempel wandert allein mit einer BEGLAUBIGTEN Liste.
+  if (meta.founderProof?.issued_at === verdict.proof.issued_at && meta.founderProofAt === nextAt) return;
+  saveGroupMeta({ ...meta, founderProof: verdict.proof, founderProofAt: nextAt });
+}
+
+/**
+ * Mitglieder in einen Spiegel schreiben, der die Gruppe noch nicht kennt oder
+ * sie gerade nachgereicht bekommt (Re-Add). Vorhandene Einträge behalten ihre
+ * Rolle (`addGroupMember`), nichts wird entfernt.
+ */
+export function upsertGroupMirror(args: {
+  groupId: string;
+  members: ReadonlyArray<WireMember>;
+  verdict: GroupFounderVerdict;
+  me: { deviceId: string; displayName: string };
+}): void {
+  const mirror = buildMirror(args.members, args.verdict, args.me);
+  for (const m of mirror) addGroupMember(args.groupId, m);
+  rememberFounderProof(args.groupId, args.verdict);
+}
+
+/**
+ * ES HEILT: die vom Gründer beglaubigte Liste ERSETZT den vorhandenen Spiegel.
+ * Ohne das bliebe ein einmal gefälschter Stand für immer stehen — genau die
+ * Härte an 1380: die echte Gründerin steht im gefälschten Spiegel gar nicht,
+ * käme also über den Rollen-Weg nie wieder hinein.
+ *
+ * Der Chat-Verlauf hängt an der Kennung und bleibt unberührt; die eigene
+ * Mitgliedschaft bleibt erhalten, auch wenn die Liste sie nicht führt.
+ */
+export function healGroupMirror(args: {
+  groupId: string;
+  members: ReadonlyArray<WireMember>;
+  verdict: GroupFounderVerdict;
+  me: { deviceId: string; displayName: string };
+}): void {
+  saveGroupMembers(args.groupId, buildMirror(args.members, args.verdict, args.me));
+  rememberFounderProof(args.groupId, args.verdict);
+}
+
+/** Die Draht-Liste in Spiegel-Form — Rollen nach `mirrorRoleFor`, ich immer dabei. */
+function buildMirror(
+  members: ReadonlyArray<WireMember>,
+  verdict: GroupFounderVerdict,
+  me: { deviceId: string; displayName: string },
+): GroupMember[] {
+  const mirror: GroupMember[] = members
+    .filter((m) => m && typeof m.deviceId === "string" && !!m.deviceId)
+    .map((m) => ({
+      deviceId: m.deviceId,
+      displayName: m.displayName ?? "",
+      avatar: m.avatar,
+      role: mirrorRoleFor(verdict, m),
+    }));
+  if (!mirror.some((m) => m.deviceId === me.deviceId)) {
+    mirror.push({ deviceId: me.deviceId, displayName: me.displayName, role: "member" });
+  }
+  return mirror;
+}
+
 // ── Group-ID-Format ─────────────────────────────────────────────────────────
 // Das Präfix kommt aus der zentralen Raum-Kennungs-Weiche (`room-id.ts`),
 // damit Erzeuger und Erkenner nie auseinanderlaufen.
@@ -469,16 +635,23 @@ export function mayTakePartInGroups(): boolean {
 // ── Erstellen / Verlassen / Löschen ─────────────────────────────────────────
 
 /**
- * Legt eine neue Gruppe an. `myMember` ist der Owner; `initialMembers`
- * (ohne `myMember`) werden als reguläre Mitglieder eingetragen.
+ * Legt eine neue Gruppe an. `args.owner` ist die Gründerin; `args.members`
+ * (ohne sie) werden als reguläre Mitglieder eingetragen.
+ *
+ * Die Kennung ist seit 1380 an das KONTO der Gründerin gebunden
+ * (`generateBoundGroupId`) und der Gründer-Nachweis wird gleich mit ausgestellt.
+ * Fehlt der Konto-Schlüssel — das Fenster eines frisch verknüpften Geräts, das
+ * seinen Erst-Schnappschuss noch erwartet —, entsteht wie früher eine
+ * ungebundene Kennung: eine Gruppe ohne Bindung ist besser als eine mit einem
+ * Wegwerf-Schlüssel als Anker, der bei der nächsten Konvergenz wertlos wird.
  */
-export function createGroup(args: {
+export async function createGroup(args: {
   name: string;
   owner: GroupMember;
   members: GroupMember[];
   avatar?: string;
-}): GroupMeta {
-  const id = generateGroupId();
+}): Promise<GroupMeta> {
+  const id = await generateBoundGroupId() ?? generateGroupId();
   const meta: GroupMeta = {
     id,
     name: args.name,
@@ -492,8 +665,12 @@ export function createGroup(args: {
     if (m.deviceId === args.owner.deviceId) continue;
     if (!dedup.has(m.deviceId)) dedup.set(m.deviceId, { role: "member", ...m });
   }
-  saveGroupMembers(id, Array.from(dedup.values()));
-  return meta;
+  const members = Array.from(dedup.values());
+  saveGroupMembers(id, members);
+  // Vor der Rückgabe ausstellen, nicht nebenher: die Einladung geht direkt im
+  // Anschluss raus (`announceNewGroup`) und muss den Nachweis schon tragen.
+  await refreshOwnFounderProof(id, members);
+  return loadGroupMeta(id) ?? meta;
 }
 
 /**

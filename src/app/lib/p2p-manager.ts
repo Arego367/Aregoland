@@ -143,6 +143,27 @@ export interface P2PIncomingMessage {
 }
 
 /**
+ * Gruppen-Stammdaten am Draht — dieselbe Form für Einladung (`group_event`),
+ * Nachricht (`group_msg`) und Datei (`group_file_start`).
+ *
+ * Der Gründer-Nachweis (1380) reist hier mit, weil er an JEDEM dieser Pakete
+ * hängen muss: ein Empfänger, der die Gruppe noch nicht kennt, entscheidet
+ * allein an ihm, ob und mit welchem Eigentümer sein Spiegel entsteht. Läge er
+ * nur an der Einladung, stünde neben der verschlossenen Tür eine offene (S12).
+ * Der Typ ist bewusst EINER: ein neuer Gruppen-Weg zieht ihn und trägt den
+ * Nachweis damit von selbst.
+ *
+ * `founderProof` ist ungeprüfter Absender-Text, bis
+ * `verifyGroupFounderProof` ihn gegen den Anker in der Kennung hält — darum
+ * `unknown` und kein fertiger Typ (S13/S17).
+ */
+export interface GroupWireMeta {
+  name: string;
+  avatar?: string;
+  founderProof?: unknown;
+}
+
+/**
  * Gruppen-Fanout-Nachricht (1188). Vom Sender pro Mitglied über die jeweilige
  * 1:1-Pair-Room verschlüsselt verschickt; Empfänger erkennt die Gruppen-ID
  * im Wrapper und schreibt die Nachricht in den lokalen Gruppen-Verlauf statt
@@ -151,7 +172,7 @@ export interface P2PIncomingMessage {
  */
 export interface P2PIncomingGroupMessage extends P2PIncomingMessage {
   groupId: string;
-  groupMeta?: { name: string; avatar?: string };
+  groupMeta?: GroupWireMeta;
   members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   senderDeviceId: string;
   senderName: string;
@@ -167,7 +188,7 @@ export interface P2PGroupEvent {
   groupId: string;
   action: 'member_added' | 'member_removed' | 'left' | 'meta_updated' | 'group_announce';
   /** Bei `meta_updated` und `group_announce` */
-  groupMeta?: { name: string; avatar?: string };
+  groupMeta?: GroupWireMeta;
   /** Bei `member_added` */
   member?: { deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' };
   /**
@@ -1546,7 +1567,7 @@ export class P2PManager {
     fileName: string; fileMime: string; totalChunks: number;
     chunks: (string | null)[]; received: number; roomId: string;
     groupId: string; senderDeviceId: string; senderName: string;
-    groupMeta?: { name: string; avatar?: string };
+    groupMeta?: GroupWireMeta;
     members?: P2PIncomingGroupMessage['members'];
   }> | null = null;
   /**
@@ -1558,7 +1579,7 @@ export class P2PManager {
   private streamingFiles = new Map<string, {
     tid: string; roomId: string; fileName: string; fileMime: string; totalChunks: number;
     groupId?: string; senderDeviceId?: string; senderName?: string;
-    groupMeta?: { name: string; avatar?: string };
+    groupMeta?: GroupWireMeta;
     members?: P2PIncomingGroupMessage['members'];
   }>();
   /**
@@ -3190,7 +3211,7 @@ export class P2PManager {
     senderDeviceId: string;
     senderName: string;
     perMemberRoomIds: Array<{ deviceId: string; roomId: string }>;
-    groupMeta?: { name: string; avatar?: string };
+    groupMeta?: GroupWireMeta;
     members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];
@@ -3239,7 +3260,7 @@ export class P2PManager {
     senderDeviceId: string;
     senderName: string;
     perMemberRoomIds: Array<{ deviceId: string; roomId: string }>;
-    groupMeta?: { name: string; avatar?: string };
+    groupMeta?: GroupWireMeta;
     members?: Array<{ deviceId: string; displayName: string; avatar?: string; role?: 'owner' | 'admin' | 'member' }>;
   }): Promise<Array<{ deviceId: string; delivered: boolean }>> {
     const results: Array<{ deviceId: string; delivered: boolean }> = [];

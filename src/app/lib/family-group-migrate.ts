@@ -145,15 +145,18 @@ export function migrateFamilyGroupsToNormalGroups(
       changed = true;
     }
     if (loadGroupMembers(g.id).length === 0) {
-      // Rollen wie in der früheren Projektion: der Ersteller bleibt Eigentümer,
-      // Verwalter sind Verwaltende, Kinder normale Mitglieder — ab jetzt aber
-      // frei änderbar wie in jeder Gruppe.
+      // Der Ersteller bleibt Eigentümer, alle anderen sind Mitglieder. Die
+      // frühere Zwischenrolle für Verwalter (`admin`) fiel mit 1380 weg: im
+      // Kreis gibt es genau eine privilegierte Person, und eine Rolle, die man
+      // nirgends vergeben kann, in einer Wanderung noch zu VERTEILEN wäre der
+      // letzte Weg, auf dem sie doch entsteht. Sie war ohnehin nur die
+      // Projektion des Familien-Modells, das Aras abgebaut hat (1039b).
       const members: GroupMember[] = g.members
         .filter((m) => !!m?.deviceId)
         .map((m) => ({
           deviceId: m.deviceId,
           displayName: m.deviceId === myDeviceId ? ownName : resolveName(m.deviceId),
-          role: m.deviceId === g.creatorId ? "owner" : m.role === "guardian" ? "admin" : "member",
+          role: m.deviceId === g.creatorId ? "owner" : "member",
         }));
       if (members.length > 0) {
         saveGroupMembers(g.id, members);

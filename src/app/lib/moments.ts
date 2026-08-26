@@ -669,7 +669,9 @@ export function mayModerateGroup(groupId: string | null | undefined, deviceId: s
   const role = loadGroupMembers(groupId).find(
     (m) => m.deviceId === deviceId || isSenderAccountBound(m.deviceId, deviceId),
   )?.role;
-  return role === "owner" || role === "admin";
+  // 1380: nur noch die Gründerin. `admin` gab es im Kreis nie zu vergeben —
+  // die Rolle war allein über die Draht-Lücke im `member_added` erreichbar.
+  return role === "owner";
 }
 
 /**

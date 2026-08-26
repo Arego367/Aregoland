@@ -96,7 +96,7 @@ import { dueSupportTickets, refreshSupportTicket } from "@/app/lib/supportTicket
 import i18n from "@/i18n/i18n";
 
 import {
-  loadGroupMembers, loadGroupMeta, isGroupId,
+  loadGroupMembers, loadGroupMeta, isGroupId, groupWireMeta, refreshOwnFounderProof,
 } from "@/app/lib/menschen-group-members";
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { runMenschenMigrationOnce } from "@/app/lib/menschen-migration";
@@ -1957,6 +1957,13 @@ export default function App() {
   const sendGroupEventToMembers = useCallback(async (groupId: string, partial: Omit<import("@/app/lib/p2p-manager").P2PGroupEvent, '_t' | 'senderDeviceId' | 'senderName' | 'ts' | 'groupId'>) => {
     const me = identity ?? loadIdentity();
     if (!me) return;
+    // 1380: Ist das meine gebundene Gruppe, den Gründer-Nachweis VOR dem Bauen
+    // des Ereignisses auf den jetzigen Mitgliedsstand bringen. Sonst reiste die
+    // neue Liste mit dem Fingerabdruck der alten, und der Empfänger nähme sie
+    // nur als Hörensagen (er könnte damit keinen gefälschten Spiegel heilen).
+    // Nachziehen tut das ohnehin `saveGroupMembers` — aber nebenher, also ohne
+    // Zusage, dass es vor dem Senden fertig ist.
+    await refreshOwnFounderProof(groupId);
     const members = loadGroupMembers(groupId);
     const recipients = buildGroupRecipients(me.deviceId, members);
     if (recipients.length === 0) return;
@@ -1972,11 +1979,10 @@ export default function App() {
       const toAdded = recipients.filter((r) => r.deviceId === addedId);
       const toRest = recipients.filter((r) => r.deviceId !== addedId);
       if (toAdded.length > 0) {
-        const meta = loadGroupMeta(groupId);
         void dispatchGroupEvent(me, {
           ...base,
           action: 'group_announce',
-          groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+          groupMeta: groupWireMeta(groupId),
           members: members.map((m) => ({
             deviceId: m.deviceId,
             displayName: m.displayName,
@@ -2001,15 +2007,15 @@ export default function App() {
   const announceNewGroup = useCallback(async (groupId: string) => {
     const me = identity ?? loadIdentity();
     if (!me) return;
+    await refreshOwnFounderProof(groupId); // 1380, wie oben: Nachweis deckt die gesendete Liste
     const members = loadGroupMembers(groupId);
-    const meta = loadGroupMeta(groupId);
     const recipients = buildGroupRecipients(me.deviceId, members);
     if (recipients.length === 0) return;
     const evt: import("@/app/lib/p2p-manager").P2PGroupEvent = {
       _t: 'group_event',
       groupId,
       action: 'group_announce',
-      groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+      groupMeta: groupWireMeta(groupId),
       members: members.map((m) => ({
         deviceId: m.deviceId,
         displayName: m.displayName,
@@ -2388,7 +2394,6 @@ export default function App() {
     if (data.isGroup && isGroupId(data.roomId)) {
       // 1188: Gruppen-Fanout über die jeweiligen 1:1-Pair-Rooms.
       const members = loadGroupMembers(data.roomId);
-      const meta = loadGroupMeta(data.roomId);
       const recipients = buildGroupRecipients(me.deviceId, members);
       if (recipients.length === 0) return 'delivered'; // niemand außer mir
       const results = await manager.sendGroupText({
@@ -2398,7 +2403,7 @@ export default function App() {
         senderDeviceId: me.deviceId,
         senderName: me.displayName,
         perMemberRoomIds: recipients,
-        groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+        groupMeta: groupWireMeta(data.roomId),
         members,
       });
       // 664: Nicht erreichte Mitglieder (offline ODER fail-closed auf der noch
@@ -2447,7 +2452,6 @@ export default function App() {
     if (!me) return false;
     if (data.isGroup && isGroupId(data.roomId)) {
       const members = loadGroupMembers(data.roomId);
-      const meta = loadGroupMeta(data.roomId);
       const recipients = buildGroupRecipients(me.deviceId, members);
       if (recipients.length === 0) return true;
       const results = await manager.sendGroupFile({
@@ -2459,7 +2463,7 @@ export default function App() {
         senderDeviceId: me.deviceId,
         senderName: me.displayName,
         perMemberRoomIds: recipients,
-        groupMeta: meta ? { name: meta.name, avatar: meta.avatar } : undefined,
+        groupMeta: groupWireMeta(data.roomId),
         members,
       });
       // 664: wie beim Gruppen-Text — nicht erreichte Mitglieder (offline ODER

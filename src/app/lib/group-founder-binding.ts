@@ -1,0 +1,349 @@
+/**
+ * Gründer-Bindung einer Kreis-Gruppe (Aufgabe 1380, Card 4.83).
+ *
+ * PROBLEM. Eine Gruppen-Kennung waren 12 Zufalls-Bytes und an niemanden
+ * gebunden — jedes Mitglied kennt sie. Wer eine Gruppe bei jemandem ankündigte,
+ * der ihre Kennung noch nicht hatte, füllte dessen leeren Spiegel samt ROLLEN:
+ * geprüft wurde nur, ob der Absender sich in seiner EIGENEN mitgeschickten
+ * Liste als `owner` einträgt. Ein einfaches Mitglied konnte sich damit bei
+ * jedem Dritten zur Gründerin ernennen, mit frei erfundener Mitglieder-Liste —
+ * und der gefälschte Spiegel heilte nie: die echte Gründerin stand darin gar
+ * nicht, ihre spätere Ankündigung fiel still durch.
+ *
+ * DER ANKER MUSS IN DER KENNUNG STEHEN. Ein bloßes Signat „ich bin Gründerin
+ * von X" reicht nicht: der Angreifer signiert denselben Satz über dieselbe
+ * Kennung mit seinem eigenen Schlüssel, und ein Empfänger ohne Vorwissen kann
+ * die beiden nicht unterscheiden — er landet im TOFU, und dort gewinnt, wer
+ * zuerst kommt. Der einzige prüfbare Bezug, den ein Empfänger ohne Vorwissen
+ * hat, ist die Kennung selbst. Also trägt sie den Anker:
+ *
+ *     gb-<24 Hex Fingerabdruck des Gründer-Konto-Schlüssels><24 Hex Zufall>
+ *
+ * Gebunden wird der KONTO-Schlüssel (`account-key.ts`, 635), nicht die
+ * Geräte-Identität: er liegt auf ALLEN Geräten der Gründerin (E2E-Geräte-Sync,
+ * server-blind) und signiert touch-frei. Am Zweitgerät bleibt sie also
+ * Gründerin — dieselbe Falle, die `isSenderAccountBound` im Handler schon
+ * abfängt (1039g). Der Fingerabdruck ist derselbe 96-Bit-SHA-256 wie eine
+ * Arego-ID (`deriveDeviceIdFromJwk`, A13: übernommen, nicht neu erfunden) —
+ * damit ist die Kennung selbst-zertifizierend, ohne Server und ohne dass die
+ * Gründerin online sein muss.
+ *
+ * DER NACHWEIS REIST DURCH JEDE HAND. Wie der Stufen-Nachweis im Haus
+ * (`space-fsk-grant.ts`) ist der Gründer-Nachweis ein weiterreichbares
+ * Artefakt: jedes Mitglied legt ihn ab und hängt ihn an seine eigenen
+ * Gruppen-Pakete. Nur so kann auch ein Bootstrap über die erste Gruppen-
+ * NACHRICHT (nicht nur über die Einladung) geprüft werden — sonst stünde
+ * neben der verschlossenen Tür eine offene (**S12**).
+ *
+ * WAS DER NACHWEIS SAGT — und was nicht:
+ *   • „Das Konto mit diesem Schlüssel hat `gb-…` gegründet und steht in der
+ *     Mitglieder-Liste unter `founder_member_id`." Daraus, und NUR daraus,
+ *     entsteht im Spiegel ein `owner`.
+ *   • Zusätzlich deckt er per `members_digest` die Liste ab, mit der er
+ *     ausgestellt wurde. Kommt er mit GENAU dieser Liste an, ist sie
+ *     beglaubigt (erste Hand) und darf einen bestehenden Spiegel HEILEN.
+ *     Kommt er mit einer anderen Liste (weitergereicht, inzwischen veraltet),
+ *     trägt er trotzdem noch den `owner` — aber die Liste gilt als Hörensagen
+ *     und heilt nichts.
+ *
+ * KEIN VOLLAPPARAT WIE 6.76. Im Kreis gibt es genau eine privilegierte Person;
+ * `setGroupMemberRole` hat keinen Aufrufer, `admin` wird nirgends vergeben, es
+ * gibt keine Übergabe und keine Nachfolge. Vollmachten, Widerruf und Laufzeiten
+ * hätten hier nichts zu regeln (**P9**). Kommt später eine echte
+ * Gründer-Befugnis, setzt sie als eigenes signiertes Artefakt auf DIESEM Anker
+ * auf — Blaupause dann `space-fsk-grant.ts`, ein Artefakt auf einer Kette.
+ *
+ * BEWUSST NICHT ABGEDECKT (steht so auch in Card 4.83): Gruppen der alten Sorte
+ * (`group-`, `fg-`) tragen keinen Anker und können keinen nachrüsten, ohne ihren
+ * Verlauf zu verlieren. Bei ihnen bleibt der Erst-Bootstrap in einen leeren
+ * Spiegel Vertrauen-beim-ersten-Kontakt — dieselbe Eigenschaft, die das Haus
+ * bewusst hat. Eine schon bekannte Gruppe ist nicht betroffen (ihr Spiegel ist
+ * nicht leer). Die Restfläche läuft mit den alten Gruppen aus.
+ */
+
+import { deriveDeviceIdFromJwk, verifyData } from "@/app/auth/crypto";
+import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { BOUND_GROUP_ROOM_PREFIX, isBoundGroupId } from "@/app/lib/room-id";
+
+/** Länge des Anker-Teils in der Kennung (24 Hex = 96 Bit, wie eine Arego-ID). */
+export const FOUNDER_ANCHOR_HEX = 24;
+
+/** Länge des Zufalls-Teils dahinter (24 Hex = 12 Bytes, wie die alte Sorte). */
+const GROUP_RANDOM_HEX = 24;
+
+/**
+ * Toleranz gegen Uhren-Versatz für Stempel aus der ZUKUNFT — wörtlich wie beim
+ * Stufen-Nachweis (`space-fsk-grant.ts`) und aus demselben Grund: ein signiertes
+ * `issued_at` lässt sich nicht kappen, ein zu weit vorausdatierter Nachweis
+ * überstimmte sonst per LWW jede spätere echte Beglaubigung dauerhaft.
+ */
+export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+
+/** Mitglieder-Form, so wie sie am Draht reist (Rolle ist Absender-Text). */
+export interface WireMember {
+  deviceId: string;
+  displayName?: string;
+  avatar?: string;
+  role?: string;
+}
+
+/**
+ * Die von der Gründerin unterschriebene Aussage über ihre Gruppe.
+ * Selbst-tragend: jeder Empfänger prüft sie allein gegen den Anker IN DER
+ * KENNUNG — ohne Server, ohne Kontakt-Vorwissen, ohne dass die Gründerin
+ * gerade online ist.
+ */
+export interface GroupFounderProof {
+  v: 1;
+  group_id: string;
+  /** Unter dieser Kennung steht die Gründerin in der Mitglieder-Liste. */
+  founder_member_id: string;
+  /** Fingerabdruck der Liste, mit der der Nachweis ausgestellt wurde. */
+  members_digest: string;
+  /** Ausstell-Zeitpunkt (ms) — LWW-Anker der Heilung UND Teil der Signatur. */
+  issued_at: number;
+  founder_account_key_jwk: JsonWebKey;
+  account_signature: string;
+}
+
+// ── Anker ────────────────────────────────────────────────────────────────────
+
+/**
+ * Der Anker eines Konto-Schlüssels: sein 96-Bit-SHA-256-Fingerabdruck, gebildet
+ * mit derselben Ableitung wie eine Arego-ID (`deriveDeviceIdFromJwk`). Leer,
+ * wenn der Schlüssel unbrauchbar ist.
+ */
+export async function accountKeyAnchor(jwk: JsonWebKey | null | undefined): Promise<string> {
+  if (!jwk) return "";
+  try {
+    return await deriveDeviceIdFromJwk(jwk);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Der in der Kennung stehende Anker, oder null bei einer Kennung der alten
+ * Sorte bzw. einer verstümmelten neuen. Die Längen-Prüfung ist Teil der
+ * Bindung: `gb-` mit zu kurzem Anker darf nie als „gebunden, aber Anker leer"
+ * durchgehen.
+ */
+export function founderAnchorOf(groupId: string): string | null {
+  if (!isBoundGroupId(groupId)) return null;
+  const rest = groupId.slice(BOUND_GROUP_ROOM_PREFIX.length);
+  if (rest.length < FOUNDER_ANCHOR_HEX + GROUP_RANDOM_HEX) return null;
+  const anchor = rest.slice(0, FOUNDER_ANCHOR_HEX);
+  return /^[0-9a-f]{24}$/.test(anchor) ? anchor : null;
+}
+
+/**
+ * Kennung der neuen Sorte für das eigene Konto würfeln. Null, wenn dieses Gerät
+ * (noch) keinen Konto-Schlüssel hat — dann fällt der Aufrufer auf die alte
+ * Sorte zurück. Das ist genau das Fenster eines frisch verknüpften Geräts, das
+ * seinen Erst-Schnappschuss noch erwartet (`account-key.ts`): dort einen
+ * Wegwerf-Schlüssel zu erzeugen wäre schlimmer als eine ungebundene Gruppe.
+ */
+export async function generateBoundGroupId(): Promise<string | null> {
+  const anchor = await accountKeyAnchor(getAccountPublicKeyJwk());
+  if (anchor.length !== FOUNDER_ANCHOR_HEX) return null;
+  const random = crypto.getRandomValues(new Uint8Array(GROUP_RANDOM_HEX / 2));
+  const hex = Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${BOUND_GROUP_ROOM_PREFIX}${anchor}${hex}`;
+}
+
+/** Gehört die gebundene Gruppe dem Konto DIESES Geräts? */
+export async function isMyBoundGroup(groupId: string): Promise<boolean> {
+  const anchor = founderAnchorOf(groupId);
+  if (!anchor) return false;
+  return anchor === await accountKeyAnchor(getAccountPublicKeyJwk());
+}
+
+// ── Fingerabdruck der Mitglieder-Liste ───────────────────────────────────────
+
+/**
+ * Kanonische Form der Liste für den Fingerabdruck: nach Kennung sortiert,
+ * je Eintrag Kennung + Rolle + Anzeigename. JSON statt Trennzeichen, damit kein
+ * Name eine Feld-Grenze verschieben kann.
+ *
+ * Das Bild ist bewusst NICHT gedeckt: ein Avatar ist kosmetisch und würde den
+ * Fingerabdruck bei jedem Bild-Nachzug brechen.
+ */
+export function membersDigestInput(members: ReadonlyArray<WireMember> | undefined): string {
+  const rows = (members ?? [])
+    .filter((m) => m && typeof m.deviceId === "string" && !!m.deviceId)
+    .map((m) => [m.deviceId, typeof m.role === "string" ? m.role : "member", m.displayName ?? ""])
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return JSON.stringify(rows);
+}
+
+/** SHA-256 der kanonischen Liste, hex. */
+export async function membersDigest(members: ReadonlyArray<WireMember> | undefined): Promise<string> {
+  const bytes = new TextEncoder().encode(membersDigestInput(members));
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// ── Signier-String ───────────────────────────────────────────────────────────
+
+/**
+ * Kanonischer Signier-String. Eigenes Präfix (`group-founder`) — verschieden von
+ * allen anderen Nachweisen auf dem Konto-Schlüssel (`space-fsk`, `space-role-*`,
+ * `space-al-id`, `space-death`), damit keine echte Unterschrift aus einem anderen
+ * Verfahren hier als Gründer-Nachweis umgedeutet werden kann
+ * (Cross-Protocol-Schutz). Alle Felder haben ein festes Format (Kennungen, Hex,
+ * Zahl) — es gibt keine verschiebbare Feld-Grenze.
+ */
+export function groupFounderCanonical(
+  p: Pick<GroupFounderProof, "group_id" | "founder_member_id" | "members_digest" | "issued_at">,
+): string {
+  return `group-founder|v1|${p.group_id}|${p.founder_member_id}|${p.issued_at}|${p.members_digest}`;
+}
+
+// ── Ausstellen ───────────────────────────────────────────────────────────────
+
+/**
+ * Nachweis für die EIGENE gebundene Gruppe ausstellen. Null, wenn die Gruppe
+ * nicht gebunden ist, der Anker nicht zum eigenen Konto-Schlüssel passt (dann
+ * bin ich nicht die Gründerin) oder das Signieren scheitert.
+ */
+export async function buildGroupFounderProof(args: {
+  groupId: string;
+  founderMemberId: string;
+  members: ReadonlyArray<WireMember>;
+  issuedAt?: number;
+}): Promise<GroupFounderProof | null> {
+  const anchor = founderAnchorOf(args.groupId);
+  if (!anchor || !args.founderMemberId) return null;
+  const publicKeyJwk = getAccountPublicKeyJwk();
+  if (!publicKeyJwk) return null;
+  if (await accountKeyAnchor(publicKeyJwk) !== anchor) return null;
+  const core = {
+    group_id: args.groupId,
+    founder_member_id: args.founderMemberId,
+    members_digest: await membersDigest(args.members),
+    issued_at: args.issuedAt ?? Date.now(),
+  };
+  const signature = await signWithAccountKey(groupFounderCanonical(core));
+  if (!signature) return null;
+  return {
+    v: 1,
+    ...core,
+    founder_account_key_jwk: publicKeyJwk,
+    account_signature: signature,
+  };
+}
+
+// ── Prüfen ───────────────────────────────────────────────────────────────────
+
+function looksLikeProof(raw: unknown): raw is GroupFounderProof {
+  const p = raw as GroupFounderProof | null;
+  return !!p
+    && p.v === 1
+    && typeof p.group_id === "string"
+    && typeof p.founder_member_id === "string" && !!p.founder_member_id
+    && typeof p.members_digest === "string"
+    && typeof p.issued_at === "number" && Number.isFinite(p.issued_at)
+    && !!p.founder_account_key_jwk && typeof p.founder_account_key_jwk === "object"
+    && typeof p.account_signature === "string" && !!p.account_signature;
+}
+
+/**
+ * Nachweis gegen den Anker der Kennung prüfen. Liefert den Nachweis zurück,
+ * wenn ALLE Glieder aufgehen, sonst null (fail-closed, kein Rückfall):
+ *   1. die Kennung ist gebunden und trägt einen wohlgeformten Anker,
+ *   2. der Nachweis spricht über GENAU diese Kennung,
+ *   3. der mitgeschickte Konto-Schlüssel hasht auf den Anker,
+ *   4. seine Unterschrift deckt den kanonischen Satz,
+ *   5. der Stempel liegt nicht in der Zukunft.
+ */
+export async function verifyGroupFounderProof(
+  raw: unknown,
+  groupId: string,
+): Promise<GroupFounderProof | null> {
+  const anchor = founderAnchorOf(groupId);
+  if (!anchor) return null;
+  if (!looksLikeProof(raw)) return null;
+  const proof = raw;
+  if (proof.group_id !== groupId) return null;
+  if (proof.issued_at > Date.now() + FUTURE_TOLERANCE_MS) return null;
+  if (await accountKeyAnchor(proof.founder_account_key_jwk) !== anchor) return null;
+  const ok = await verifyData(
+    proof.founder_account_key_jwk,
+    proof.account_signature,
+    groupFounderCanonical(proof),
+  );
+  return ok ? proof : null;
+}
+
+// ── Der eine Urteilsspruch für jeden Spiegel-Schreiber ────────────────────────
+
+/**
+ * Was der Empfänger mit einem eingehenden Gruppen-Stand tun darf.
+ *
+ * `unbound` — Gruppe der alten Sorte: alles bleibt wie vor 1380.
+ * `reject`  — gebundene Gruppe ohne gültigen Nachweis: NICHTS anlegen.
+ * `accept`  — Nachweis gilt. `ownerMemberId` ist die EINZIGE Kennung, die im
+ *             Spiegel `owner` werden darf; `attested` sagt, ob die mitgereiste
+ *             Liste die vom Nachweis gedeckte ist; `heals` sagt zusätzlich, ob
+ *             sie einen bestehenden Spiegel überschreiben darf.
+ */
+export type GroupFounderVerdict =
+  | { kind: "unbound" }
+  | { kind: "reject" }
+  | {
+      kind: "accept";
+      ownerMemberId: string;
+      attested: boolean;
+      heals: boolean;
+      proof: GroupFounderProof;
+    };
+
+/**
+ * DIE Frage, die jeder Weg stellt, auf dem ein Gruppen-Spiegel entsteht oder
+ * sich ändert (Einladung, erste Gruppen-Nachricht, erste Gruppen-Datei). Eine
+ * Stelle für alle — ein neuer Weg, der sie nicht stellt, fiele beim Lesen auf.
+ *
+ * `localProofAt` ist der Stempel des zuletzt hier angenommenen Nachweises (0,
+ * wenn noch keiner). Er hält den Rückspul-Angriff auf: ein alter, echter
+ * Nachweis heilt nichts mehr.
+ */
+export async function evaluateGroupFounderBinding(args: {
+  groupId: string;
+  members: ReadonlyArray<WireMember> | undefined;
+  proof: unknown;
+  localProofAt?: number;
+}): Promise<GroupFounderVerdict> {
+  if (!isBoundGroupId(args.groupId)) return { kind: "unbound" };
+  const proof = await verifyGroupFounderProof(args.proof, args.groupId);
+  if (!proof) return { kind: "reject" };
+  const attested = await membersDigest(args.members) === proof.members_digest;
+  return {
+    kind: "accept",
+    ownerMemberId: proof.founder_member_id,
+    attested,
+    heals: attested && proof.issued_at > (args.localProofAt ?? 0),
+    proof,
+  };
+}
+
+/**
+ * Die Rolle, mit der ein Mitglied in den Spiegel geschrieben wird.
+ *
+ * Bei einer gebundenen Gruppe kommt sie AUSSCHLIESSLICH aus dem Nachweis: genau
+ * die beglaubigte Gründer-Kennung wird `owner`, alle anderen `member`. Die
+ * Rolle am Draht ist damit dort vollständig entwertet.
+ *
+ * Bei der alten Sorte bleibt es beim bisherigen Verhalten (Rolle aus der
+ * Bootstrap-Liste) — sonst hätte eine Bestandsgruppe nach dem ersten Bootstrap
+ * keinen Eigentümer mehr und ihre Gründerin könnte niemanden mehr aufnehmen
+ * oder die Gruppe umbenennen.
+ */
+export function mirrorRoleFor(
+  verdict: GroupFounderVerdict,
+  member: WireMember,
+): "owner" | "member" {
+  if (verdict.kind === "accept") {
+    return member.deviceId === verdict.ownerMemberId ? "owner" : "member";
+  }
+  return member.role === "owner" ? "owner" : "member";
+}
