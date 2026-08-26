@@ -255,6 +255,23 @@ SMOKE_TESTS=(
   #        entfernt -> genau 2 Faelle rot (erfundener Teil, verbrauchter Teil bei
   #        einem anderen Kind); Einmal-Teil aus `childLinkSignedData` genommen ->
   #        8 Faelle rot (die Bindung an die Unterschrift).
+  #        1357j haengt die SCHREIBWEISE dazu: Beide Haelften des Codes sind Hex,
+  #        also derselbe Wert in Gross wie in Klein — die App las ihn aber
+  #        buchstabengetreu weiter und schickte die Bitte an `inbox:<GROSS>`, wo
+  #        niemand zuhoert. Angenommen, abgeschickt, nie angekommen. Trifft jedes
+  #        Kind mit Feststelltaste, und das ist der Weg fuer Kinder ohne Kamera
+  #        (Support #84). Gemessen: 10 Laeufe heil -> 10x gruen. Die drei Teile des
+  #        Fixes haengen nicht aneinander, jeder wird einzeln rot — je 2 Faelle,
+  #        wenn `withCanonicalStamp`, `canonicalDeviceId` oder das Kleinschreiben
+  #        des Einmal-Teils herausgenommen wird.
+  #        1357i haelt dazu fest, welche Server-Absagen ENDGUELTIG sind und die
+  #        wartende Bitte wegraeumen (`link_ticket_required`, `link_request_spent`,
+  #        `timestamp_expired`, `child_is_adult`) — und dass jede davon ihren
+  #        eigenen Text bekommt statt des generischen „versuche es noch einmal".
+  #        Eine liegengebliebene endgueltige Absage ist ein Knopf, der bis zu 24 h
+  #        dasteht und jedes Mal scheitert. Gemessen: die Zeile aus der
+  #        Endgueltig-Liste genommen -> 1 rot; den `case` aus
+  #        `childLinkErrorMessage` genommen -> 1 rot.
   tests/child-link-request-gate.smoke.mjs
   # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Modul.md 0.1.32,
   #        "Waehlen und Verwalten trennen"): die Dauer-Vorschlaege am Termin sind

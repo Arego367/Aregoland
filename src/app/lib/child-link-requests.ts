@@ -214,13 +214,21 @@ export async function confirmChildLinkRequest(
   if (!resp.ok) {
     let errorCode = "";
     try { errorCode = ((await resp.json()) as { error?: string })?.error ?? ""; } catch { /* kein JSON-Body */ }
-    // 1353j: Diese drei Absagen sind endgültig — die Bitte kann nie mehr tragen
+    // 1353j: Diese Absagen sind endgültig — die Bitte kann nie mehr tragen
     // (verbraucht, weil die Verknüpfung zwischendurch gelöst wurde; abgelaufen;
     // oder das Konto ist ein bestätigtes Erwachsenen-Konto). Sie stehen zu lassen
     // hieße, dem Menschen einen Knopf hinzustellen, der immer scheitert (**P14**);
     // was zu tun ist, sagt die Meldung. Alles andere (Netz, Server weg) bleibt
     // liegen und darf noch einmal versucht werden.
-    if (errorCode === 'link_request_spent' || errorCode === 'timestamp_expired' || errorCode === 'child_is_adult') {
+    //
+    // 1357i: `link_ticket_required` gehört dazu — eine Bitte aus der Zeit vor dem
+    // Einmal-Teil (1357) trägt keinen und bekommt auch keinen mehr; unterschrieben
+    // hat das Kind einmal, beim Scannen. Sie blieb bis zu 24 h als scheiternder
+    // Knopf stehen.
+    if (
+      errorCode === 'link_request_spent' || errorCode === 'timestamp_expired'
+      || errorCode === 'child_is_adult' || errorCode === 'link_ticket_required'
+    ) {
       removeIncomingChildLinkRequest(req.childId);
     }
     return { ok: false, status: resp.status, errorCode };

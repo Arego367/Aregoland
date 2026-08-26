@@ -990,6 +990,51 @@ export function isChildLinkTicket(value: unknown): value is string {
   return typeof value === "string" && CHILD_LINK_TICKET_RE.test(value);
 }
 
+/**
+ * 1357j — Einen abgetippten Kind-Code auf die Schreibweise bringen, in der die
+ * Kennung wirklich entsteht.
+ *
+ * Warum das nötig ist: Beide Hälften sind Hex, und Hex kennt keine zwei
+ * Schreibweisen desselben Werts — für einen Menschen ist `AB` dasselbe wie `ab`.
+ * Für die App war es das nicht. `isDeviceId` **erkennt** beide Schreibweisen,
+ * aber die Kennung wird danach unverändert weiterbenutzt: sie geht in den
+ * unterschriebenen String, in den Verwalter-Anker (834) und vor allem in den
+ * Raum, an den die Bitte geht (`inbox:<parentId>`). Eine groß getippte Kennung
+ * landete damit in einem Raum, in dem niemand zuhört — angenommen, abgeschickt,
+ * nie angekommen, und niemand erfuhr warum. Mit 1357 fiel dazu der letzte
+ * schreibweise-tolerante Ausweg weg (die bar getippte Kennung), also trifft es
+ * jeden mit Feststelltaste.
+ *
+ * **Zwei Formen, zwei Kanons** — darum nicht pauschal kleinschreiben:
+ *  - Heutige Kennung: reines Hex ohne Präfix, KLEIN (`formatDeviceId`, `crypto.ts`).
+ *  - Bestands-Kennung `AC-…`: GROSS, samt Präfix (der frühere `deriveAregoId`
+ *    schrieb ausdrücklich `.toUpperCase()`, am ältesten Stand nachgesehen).
+ *
+ * Am Schutz ändert das nichts: Groß wie klein bezeichnen denselben Wert, der
+ * Einmal-Teil behält seine 48 Bit.
+ */
+function canonicalDeviceId(typed: string): string {
+  const v = typed.trim();
+  return /^ac-/i.test(v) ? v.toUpperCase() : v.toLowerCase();
+}
+
+/**
+ * 1357j — Auch der Stempel wird abgetippt.
+ *
+ * `parseAregoCode` verlangt das Typ-Zeichen exakt klein (`AG1k:`). Wer den Code
+ * mit Feststelltaste abtippt, schreibt aber `AG1K:` — und wer ganz klein tippt,
+ * `ag1k:`. Beides ergäbe „kein Aregoland-Code", obwohl genau der richtige Code
+ * dasteht. Die Kennung schreibweise-blind zu lesen nützt nichts, wenn der Code
+ * schon fünf Zeichen davor abprallt.
+ *
+ * Umgeschrieben wird **nur der Kopf**, nie der Rumpf: Andere Code-Typen tragen
+ * dort base64 (`AG1c`), und für base64 IST die Schreibweise bedeutungstragend.
+ * Der Kopf ist genau fünf Zeichen lang und trägt nur Schema und Typ.
+ */
+function withCanonicalStamp(typed: string): string {
+  return /^ag1k:/i.test(typed) ? "AG1k:" + typed.slice(5) : typed;
+}
+
 /** Was in einem Kind-Code steht: an wen er bindet, und der Einmal-Teil dazu. */
 export interface ChildLinkCode {
   /** Geräte-Kennung des Verwalters — out-of-band bezeugt, Grundlage des Ankers (834). */
@@ -1023,16 +1068,23 @@ export function createChildLinkPayload(parentIdentity: UserIdentity, ticket: str
  * angenommen. Kein Rückfall auf den alten Weg (**S10**) — sonst wäre der
  * Einmal-Teil eine Bitte statt einer Bedingung, und wer die öffentliche Kennung
  * kennt, käme weiter durch.
+ *
+ * **Die Schreibweise ist egal** (1357j) — am Stempel ({@link withCanonicalStamp})
+ * wie an beiden Hälften ({@link canonicalDeviceId}, Einmal-Teil klein). Alles
+ * davon ist Hex bzw. ein festes Kennzeichen, derselbe Wert in Groß wie in Klein.
+ * Sonst kommt ein Kind mit Feststelltaste nicht durch, und das ist der Weg für
+ * Kinder ohne Kamera (Support #84).
  */
 export function decodeChildLinkPayload(scanned: string): ChildLinkCode | null {
   // 599i: gestempelten Kind-Code (`AG1k:…`) abtragen. Ohne Stempel ist es kein
   // Kind-Code mehr — die bare Kennung trägt seit 1357 keinen Einmal-Teil und
   // kann darum keiner sein.
-  const stamped = parseAregoCode(scanned.trim());
+  const stamped = parseAregoCode(withCanonicalStamp(scanned.trim()));
   if (stamped?.type !== "child") return null;
   const parts = stamped.body.trim().split(CHILD_LINK_SEP);
   if (parts.length !== 2) return null;
-  const [parentId, ticket] = parts;
+  const parentId = canonicalDeviceId(parts[0]);
+  const ticket = parts[1].trim().toLowerCase();
   // Geräte-ID-Format: reines Hex (12/24 Zeichen) oder Bestands-`AC-…`.
   // `isDeviceId` deckt beide Breiten/Formate ab (Aufgabe 376).
   if (!isDeviceId(parentId) || !isChildLinkTicket(ticket)) return null;

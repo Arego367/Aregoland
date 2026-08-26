@@ -33,6 +33,13 @@
 //      abfotografierten Code den Platz des echten Kindes.
 //  15. Der Code selbst: erzeugen → lesen ergibt wieder Kennung + Teil; ein Code
 //      ohne Teil und eine bare Kennung ergeben nichts.
+//  16. Abgetippt mit Feststelltaste → dieselbe Kennung, kanonisch geschrieben.
+//      Beide Hälften sind Hex, die Schreibweise trägt keine Bedeutung; die
+//      Bestands-Kennung `AC-…` wird GROSS kanonisiert, nicht klein.
+//  17. Endgültige Server-Absagen räumen die wartende Bitte weg, vorübergehende
+//      lassen sie liegen.
+//  18. Jede endgültige Absage hat ihren eigenen Text — keine fällt in den
+//      generischen „versuche es noch einmal".
 //
 // Gegenprobe (dass der Test nicht bloß mitläuft): in
 // `acceptIncomingChildLinkRequest` die `isKeySelfCertifying`-Zeile entfernen
@@ -49,6 +56,16 @@
 //     String ergibt als den unterschriebenen. Der Feld-Riegel ist der frühe,
 //     ausgesprochene Ausstieg davor (**S10**) — dieser Prüflauf hält ihn nicht
 //     fest, das tut die Absicht im Code.
+//
+// Und für die Schreibweise (1357j), ebenfalls jede Mutation einmal gefahren —
+// die drei Teile des Fixes hängen NICHT aneinander, jeder wird einzeln rot:
+//   * `withCanonicalStamp` entfernt  → 2 rot (ganz groß; Stempel ganz klein)
+//   * `canonicalDeviceId` entfernt   → 2 rot (ganz groß; Bestands-`AC-…`)
+//   * Einmal-Teil nicht kleingeschr. → 2 rot (ganz groß; nur der Teil groß)
+//
+// Und für die endgültigen Absagen (1357i), ebenfalls gemessen:
+//   * `link_ticket_required` aus der Endgültig-Liste genommen → 1 rot (17)
+//   * sein `case` aus `childLinkErrorMessage` genommen        → 1 rot (18)
 //
 // Läuft als:  npx tsx tests/child-link-request-gate.smoke.mjs
 
@@ -258,6 +275,70 @@ ok(decodeChildLinkPayload(verwalter.id) === null,
   "15 bar getippte Kennung → null");
 ok(decodeChildLinkPayload(`AG1k:${verwalter.id}.${gezeigterTeil}.${gezeigterTeil}`) === null,
   "15 zwei Trennzeichen → null");
+
+// 16. Abgetippt mit Feststelltaste (1357j). Beide Hälften sind Hex — derselbe
+//     Wert in Groß wie in Klein. Was herauskommt, muss die KANONISCHE Schreibweise
+//     sein, nicht die getippte: die Kennung geht in den unterschriebenen String,
+//     in den Verwalter-Anker und vor allem in den Raum `inbox:<parentId>`. Eine
+//     groß stehengelassene Kennung landete in einem Raum, in dem niemand zuhört —
+//     angenommen, abgeschickt, nie angekommen.
+const gross = decodeChildLinkPayload(`AG1k:${verwalter.id}.${gezeigterTeil}`.toUpperCase());
+ok(gross?.parentId === verwalter.id && gross?.ticket === gezeigterTeil,
+  "16 ganz in Großbuchstaben getippt → kanonisch klein zurück");
+const teilGross = decodeChildLinkPayload(`AG1k:${verwalter.id}.${gezeigterTeil.toUpperCase()}`);
+ok(teilGross?.ticket === gezeigterTeil, "16 nur der Einmal-Teil groß → kanonisch klein zurück");
+// Und die Bestands-Kennung `AC-…` geht den anderen Weg: ihr Kanon ist GROSS
+// (der frühere `deriveAregoId` schrieb `.toUpperCase()`), also nicht pauschal
+// kleinschreiben.
+const bestand = decodeChildLinkPayload(`AG1k:ac-ef68-41c2-20fe-97f3-a8b6-f98f.${gezeigterTeil}`);
+ok(bestand?.parentId === "AC-EF68-41C2-20FE-97F3-A8B6-F98F",
+  "16 Bestands-Kennung klein getippt → kanonisch GROSS zurück");
+const kleinerStempel = decodeChildLinkPayload(`ag1k:${verwalter.id}.${gezeigterTeil}`);
+ok(kleinerStempel?.parentId === verwalter.id, "16 Stempel ganz klein getippt → erkannt");
+// Gegenprobe, dass 16 wirklich etwas misst: eine groß getippte Kennung ist ein
+// ANDERER String als die kanonische — ohne die Umschreibung liefe sie ins Leere.
+ok(verwalter.id.toUpperCase() !== verwalter.id, "16 groß und klein sind wirklich verschiedene Strings");
+
+// 17. Eine endgültige Absage des Servers räumt die Bitte weg (1357i). Sonst steht
+//     beim Verwalter bis zu 24 h ein Knopf, der jedes Mal scheitert (**P14**) —
+//     genau der Fall, den `link_ticket_required` im Übergangs-Fenster von 1357
+//     erzeugt: Eine Bitte von VOR dem Umbau trägt keinen Einmal-Teil und bekommt
+//     auch keinen mehr, denn unterschrieben hat das Kind einmal, beim Scannen.
+const { confirmChildLinkRequest } = await import("../src/app/lib/child-link-requests.ts");
+const { childLinkErrorMessage } = await import("../src/app/lib/child-link-error.ts");
+
+/** Stellt EINE wartende Bitte her und lässt den Server sie mit `code` abweisen. */
+async function absageVomServer(code, status) {
+  const kindX = await makeIdentity();
+  await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kindX, verwalter.id));
+  globalThis.fetch = async () => ({
+    ok: false, status, json: async () => ({ error: code }),
+  });
+  const res = await confirmChildLinkRequest(
+    { deviceId: verwalter.id, publicKeyJwk: verwalter.jwk, privateKeyJwk: verwalterPriv, keyType: "jwk" },
+    loadIncomingChildLinkRequests().find((e) => e.childId === kindX.id),
+  );
+  const nochDa = loadIncomingChildLinkRequests().some((e) => e.childId === kindX.id);
+  return { res, nochDa };
+}
+
+const verwalterPriv = await subtle.exportKey("jwk", verwalter.priv);
+for (const code of ["link_ticket_required", "link_request_spent", "timestamp_expired", "child_is_adult"]) {
+  const { res, nochDa } = await absageVomServer(code, 400);
+  ok(res.errorCode === code && !nochDa, `17 ${code} → endgültig, Bitte weggeräumt`);
+}
+// Und die Gegenprobe: was NICHT endgültig ist, bleibt liegen und darf erneut.
+const { nochDa: netzNochDa } = await absageVomServer("", 503);
+ok(netzNochDa, "17 vorübergehende Absage → Bitte bleibt liegen");
+
+// 18. Und der Grund steht auch dran: `link_ticket_required` darf nicht in den
+//     generischen Satz „Bitte versuche es noch einmal" fallen — der schickt den
+//     Verwalter auf einen zweiten Anlauf, den es nicht gibt.
+const uebersetzt = (k) => k;
+ok(childLinkErrorMessage(uebersetzt, 400, "link_ticket_required") === "qrScreen.childLinkErrTicketRequired",
+  "18 link_ticket_required bekommt seinen eigenen Text");
+ok(childLinkErrorMessage(uebersetzt, 400, "irgendwas_neues") === "qrScreen.childLinkErrGeneric",
+  "18 ein unbekannter Code fällt weiterhin auf den generischen Satz");
 
 // 9. Die Absage zurück ans Kind — gleiche Härte, sonst könnte jeder dem
 //    wartenden Kind ein „abgelehnt" unterschieben.

@@ -31,6 +31,13 @@ export function childLinkErrorMessage(t: Translate, status: number, code: string
     // 1353j: Die Verknüpfung wurde zwischendurch gelöst — die Bitte ist verbraucht.
     case 'link_request_spent':
       return t('qrScreen.childLinkErrSpent');
+    // 1357i: Eine Bitte aus der Zeit VOR dem Einmal-Teil (1357). Sie liegt beim
+    // Verwalter noch bis zu 24 h in der Liste, trägt aber kein `link_ticket` —
+    // der Server weist sie ab, und zwar endgültig. Ohne diesen Fall las der
+    // Verwalter „Bitte versuche es noch einmal" (der `default:` unten) unter
+    // einem Knopf, der nie mehr klappen kann (**P14**).
+    case 'link_ticket_required':
+      return t('qrScreen.childLinkErrTicketRequired');
     default:
       return t('qrScreen.childLinkErrGeneric', { status });
   }

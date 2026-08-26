@@ -3267,6 +3267,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       </Button>
                     ) : (
                       <div className="space-y-2">
+                        {/* 1357j: Die Bildschirm-Tastatur darf hier nichts
+                            eigenmächtig groß schreiben oder „verbessern" — der
+                            Code ist Hex plus Punkt, jede Korrektur macht ihn
+                            kaputt. Die Schreibweise selbst ist seither egal
+                            (`canonicalDeviceId`), aber ein eingefügtes Leer-
+                            oder Satzzeichen wäre es nicht. */}
                         <TextField
                           value={parentManualCode}
                           onChange={setParentManualCode}
@@ -3274,6 +3280,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           ariaLabel={t('settings.fskParentManualPlaceholder')}
                           autoComplete="off"
                           spellCheck={false}
+                          autoCapitalize="none"
+                          autoCorrect="off"
                           size="sm"
                         />
                         <Button onClick={submitParentCode} block disabled={!parentManualCode.trim()}>
