@@ -163,3 +163,56 @@ export async function publishSiteBlock(
     return { ok: false, grund: "Keine Verbindung — die Änderung ist nicht angekommen." };
   }
 }
+
+/**
+ * Die Laufzeit der Webseite neu setzen — und eine ruhende Seite dabei wecken.
+ *
+ * EIN Weg für beides, weil es dieselbe Sache ist. Solange die Adresse
+ * reserviert ist, ist der Weg zurück ein einziger Druck; einen neuen Antrag
+ * braucht es nie.
+ */
+export async function renewSite(
+  spaceId: string,
+): Promise<{ ok: true; laeuftBis: string; aufgeweckt: boolean } | { ok: false; grund: string }> {
+  const identity = loadIdentity();
+  if (!identity) return { ok: false, grund: "Kein Konto auf diesem Gerät." };
+  const base = signalingBaseUrl();
+  if (!base) return { ok: false, grund: "Keine Verbindung zum Server." };
+
+  const timestamp = Date.now();
+  const canonical = `site-renew|${spaceId}|${identity.deviceId}|${timestamp}`;
+  let signature: string;
+  try {
+    signature = await signData(getSigningKey(identity), canonical);
+  } catch {
+    return { ok: false, grund: "Dieses Gerät konnte nicht unterschreiben." };
+  }
+
+  try {
+    const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/site-renew`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender_id: identity.deviceId,
+        signature,
+        timestamp,
+        public_key_jwk: identity.publicKeyJwk,
+      }),
+    });
+    const json = (await res.json().catch(() => null)) as
+      { ok?: boolean; laeuft_bis?: string; aufgeweckt?: boolean; error?: string } | null;
+    if (res.ok && json?.ok && json.laeuft_bis) {
+      return { ok: true, laeuftBis: json.laeuft_bis, aufgeweckt: !!json.aufgeweckt };
+    }
+    switch (json?.error) {
+      case "not_founder":
+        return { ok: false, grund: "Nur der Gründer dieses Hauses kann die Laufzeit ändern." };
+      case "no_address":
+        return { ok: false, grund: "Dieses Haus hat keine Adresse." };
+      default:
+        return { ok: false, grund: "Der Server hat die Verlängerung nicht angenommen. Bitte versuch es noch einmal." };
+    }
+  } catch {
+    return { ok: false, grund: "Keine Verbindung — die Verlängerung ist nicht angekommen." };
+  }
+}

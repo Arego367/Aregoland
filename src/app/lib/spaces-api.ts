@@ -2069,6 +2069,9 @@ export interface SpaceUrlRequest {
   // Aufgabe 1178b: Reject-Grund (vom Admin-Reject-Body) — wird im Settings-Tab
   // als Sub-Hinweis unter „Antrag abgelehnt" angezeigt.
   rejection_reason?: string | null;
+  // Aufgabe 1421l: die angeschriebene Laufzeit der Webseite und ihr Ruhe-Stand.
+  laeuft_bis?: string | null;
+  ruht_seit?: string | null;
 }
 
 /** Aufgabe 1178b: aktiver Slug für einen Raum, falls Admin schon freigeschaltet hat. */

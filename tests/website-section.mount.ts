@@ -32,22 +32,31 @@ const TEILS: Stand = {
   'recht:datenschutz': { enabled: true, payload: { text: 'A'.repeat(11_240) } },
 };
 
-function Huelle({ start }: { start: Stand }) {
+function Huelle({ start, laeuftBis, ruht }: { start: Stand; laeuftBis: string | null; ruht: boolean }) {
   const [stand, setStand] = useState<Stand>(start);
   return React.createElement(WebsiteSection, {
     spaceId: 'space-1',
     slug: 'tischlerei-vogt',
     bausteine: stand,
+    laeuftBis,
+    ruht,
     onGeaendert: () => setStand({ ...stand }),
   });
 }
 
-export async function mount(zustand: 'leer' | 'teils' = 'leer'): Promise<void> {
+export async function mount(zustand: 'leer' | 'teils' | 'ruht' = 'leer'): Promise<void> {
   gesendet.length = 0;
 
   const echtesFetch = window.fetch.bind(window);
   window.fetch = (async (eingabe: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof eingabe === 'string' ? eingabe : String((eingabe as Request).url ?? eingabe);
+    if (url.includes('/site-renew')) {
+      gesendet.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
+      return new Response(JSON.stringify({
+        ok: true, slug: 'tischlerei-vogt',
+        laeuft_bis: '2027-08-26T10:00:00.000Z', aufgeweckt: zustand === 'ruht',
+      }), { status: 200 });
+    }
     if (url.includes('/site-block')) {
       gesendet.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -71,7 +80,13 @@ export async function mount(zustand: 'leer' | 'teils' = 'leer'): Promise<void> {
     document.body.appendChild(host);
   }
   createRoot(host).render(
-    React.createElement(Huelle, { start: zustand === 'teils' ? TEILS : LEER }),
+    React.createElement(Huelle, {
+      start: zustand === 'teils' ? TEILS : LEER,
+      // Eine ruhende Seite hat keine laufende Laufzeit mehr — sie hat einen
+      // Zurückholen-Knopf.
+      laeuftBis: zustand === 'ruht' ? null : '2026-12-24T10:00:00.000Z',
+      ruht: zustand === 'ruht',
+    }),
   );
   await new Promise((r) => setTimeout(r, 250));
 }

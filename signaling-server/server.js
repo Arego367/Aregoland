@@ -161,6 +161,26 @@ const KNOWN_COMMITS_PATH = `${VERSION_DATA_DIR}/known-commits-${INSTANCE_ID}.log
 const KNOWN_COMMITS_LIMIT = 20;
 const INACTIVITY_DAYS = 30;
 
+// ── Aufgabe 1421: die drei Fristen der Haus-Webseite ────────────────────────
+//
+// Sie stehen hier zusammen, weil sie zusammen gelesen werden müssen, und sie
+// sind **fest und öffentlich** (**R6**). Keine davon ist neu erfunden:
+//
+//   * `SITE_LIFETIME_DAYS` — wie lange die Seite läuft. Angeschrieben wie bei
+//     einer Domain; jedes Lebenszeichen des Gründers zieht sie nach, und der
+//     Knopf in der App setzt sie ausdrücklich neu.
+//   * `SITE_WARN_DAYS` — wie lange vorher wir Bescheid sagen. Die Seite
+//     verschwindet nie unangekündigt.
+//   * `SITE_DORMANT_KEEP_DAYS` — wie lange eine ruhende Seite noch zurückgeholt
+//     werden kann. Das ist **keine neue Frist**: so lange bleibt die
+//     Antrags-Zeile in `space_url_requests` ohnehin liegen und hält das Kürzel
+//     für den Gründer reserviert (siehe Aufbewahrungs-Fristen). Die Aufbewahrung
+//     ist damit an einen Zweck gebunden — ohne den Inhalt gäbe es nichts
+//     zurückzuholen, und die reservierte Adresse wäre eine leere Zusage.
+const SITE_LIFETIME_DAYS = 365;
+const SITE_WARN_DAYS = 30;
+const SITE_DORMANT_KEEP_DAYS = 182;
+
 // ── Aufbewahrungs-Fristen der Datenarten, die Konto und Haus überleben (1018d) ──
 //
 // R6 verlangt für JEDE Datenart eine feste Frist, nach der sie von selbst
@@ -2773,6 +2793,30 @@ async function initDb() {
     )
   `);
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_public_space_urls_space ON public_space_urls(space_id)`); } catch {}
+  // ── Aufgabe 1421: die Laufzeit der Webseite ────────────────────────────────
+  //
+  // Bis hierher hing die Seite an derselben 30-Tage-Frist wie jeder
+  // Verzeichnis-Eintrag — und die misst das Falsche: ob ein bestimmter Mensch
+  // ein bestimmtes Gerät benutzt hat. Zwei Wochen Urlaub sind die halbe Frist,
+  // und eine Firmen-Webseite, die deswegen verschwindet, ist kaputt.
+  //
+  // Die Frist BLEIBT (**R6** — Daten nur so lange wie nötig, mit festen,
+  // öffentlich stehenden Fristen). Sie bekommt nur einen eigenen, ANGESCHRIEBENEN
+  // Zähler, wie bei einer Domain: der Gründer sieht, bis wann seine Seite läuft,
+  // statt es zu erraten. Und sie fällt nicht wie ein Fallbeil, sondern als
+  // Leiter — anschreiben, ruhen, erst dann weg.
+  try { db.run(`ALTER TABLE public_space_urls ADD COLUMN laeuft_bis  TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE public_space_urls ADD COLUMN ruht_seit   TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE public_space_urls ADD COLUMN gewarnt_am  TEXT DEFAULT NULL`); } catch {}
+  // Bestands-Adressen ohne Laufzeit bekommen sie beim Start — sonst gälten sie
+  // sofort als abgelaufen und ruhten beim nächsten Takt. Ein Umbau lässt nichts
+  // zurück (**P5**).
+  try {
+    db.run(
+      `UPDATE public_space_urls SET laeuft_bis = ? WHERE laeuft_bis IS NULL`,
+      [new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString()],
+    );
+  } catch {}
 
   // Aufgabe 1217a: Knoten-Datenmodell (Card 6.73 — dedizierte Haus-Verteiler).
   // Eigene Identitäts-Schicht ohne EUDI-Hash: Node.id ist gebunden an genau
@@ -5674,15 +5718,148 @@ function loadSpaceAclVersion(spaceId) {
 // Verzeichnis-Abgang NICHT anfassen darf) und über den mitlaufenden Heir-Tick
 // den echten Haus-Abbau. Produktiv läuft die Funktion weiterhin nur über den
 // Stunden-Takt unten; den Export nutzt sonst niemand.
+/**
+ * Die Leiter der Haus-Webseite (Aufgabe 1421) — anschreiben, ruhen, weg.
+ *
+ * Vorher fiel die Seite wie ein Fallbeil: 30 Tage ohne Lebenszeichen, dann war
+ * die Verzeichnis-Zeile weg und mit ihr die Adresse, der Termin-Feed, die
+ * Dateien — und der Aufruf antwortete mit 404. Ohne Vorwarnung, ohne Weg
+ * zurück, und gemessen an der falschen Sache.
+ *
+ * Drei Stufen, alle mit fester, hier stehender Frist (**R6**):
+ *
+ *   1. **30 Tage vorher wird angeschrieben.** Einmal, nicht täglich — dafür ist
+ *      `gewarnt_am` da. Die Seite verschwindet nie unangekündigt.
+ *   2. **Am Stichtag ruht sie.** Sie ist NICHT weg: die Adresse antwortet mit
+ *      einer ehrlichen Zeile statt 404, der Inhalt bleibt liegen, und ein
+ *      einziger Druck holt sie zurück. Der Verzeichnis-Eintrag geht dagegen —
+ *      ein ruhendes Haus gehört nicht in die Suche.
+ *   3. **Ein halbes Jahr später ist alles weg**, und das Kürzel ist frei. Das
+ *      ist der Punkt, an dem auch die Antrags-Zeile ohnehin ausläuft.
+ *
+ * WAS HIER NICHT STEHT: die E-Mail. Entwurf A sieht sie vor — „wer im Urlaub
+ * ist, liest keine App-Meldung" —, aber dieser Server kann keine E-Mail
+ * versenden, und Forgejo hat den Mailer abgeschaltet. Es gibt dafür keinen
+ * halben Weg: entweder ein Mailer kommt dazu (neue Fremd-Abhängigkeit,
+ * **P2** — Aras' Entscheidung, gemeldet) oder es bleibt beim Push. Ein
+ * `sendMail`, das nichts tut, wäre die schlimmste Lösung von allen (**P16**).
+ */
+function siteLifecycleTick() {
+  const jetzt = Date.now();
+  const jetztIso = new Date(jetzt).toISOString();
+
+  let rows;
+  try {
+    rows = db.exec(
+      `SELECT slug, space_id, laeuft_bis, ruht_seit, gewarnt_am FROM public_space_urls`,
+    );
+  } catch { return; }
+  if (!rows.length) return;
+
+  for (const [slug, spaceId, laeuftBis, ruhtSeit, gewarntAm] of rows[0].values) {
+    if (!laeuftBis) continue;
+    const ende = Date.parse(laeuftBis);
+    if (!Number.isFinite(ende)) continue;
+
+    // ── 3. Endgültig: ein halbes Jahr nach dem Einschlafen ──────────────────
+    if (ruhtSeit) {
+      const geruht = Date.parse(ruhtSeit);
+      if (Number.isFinite(geruht) && jetzt - geruht > SITE_DORMANT_KEEP_DAYS * 24 * 60 * 60 * 1000) {
+        try {
+          db.run(`DELETE FROM public_space_site WHERE space_id = ?`, [spaceId]);
+          db.run(`DELETE FROM public_space_urls WHERE slug = ?`, [slug]);
+        } catch {}
+      }
+      continue;
+    }
+
+    // ── 2. Ruhen: die Laufzeit ist abgelaufen ───────────────────────────────
+    if (jetzt > ende) {
+      try {
+        db.run(`UPDATE public_space_urls SET ruht_seit = ? WHERE slug = ?`, [jetztIso, slug]);
+        // Ein ruhendes Haus gehört nicht mehr in die Suche. Der INHALT bleibt
+        // liegen — sonst gäbe es beim Zurückholen nichts zurückzuholen, und die
+        // reservierte Adresse wäre eine leere Zusage.
+        db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [spaceId]);
+      } catch {}
+      continue;
+    }
+
+    // ── 1. Anschreiben, einmal ──────────────────────────────────────────────
+    const warnAb = ende - SITE_WARN_DAYS * 24 * 60 * 60 * 1000;
+    if (jetzt >= warnAb && !gewarntAm) {
+      try {
+        db.run(`UPDATE public_space_urls SET gewarnt_am = ? WHERE slug = ?`, [jetztIso, slug]);
+        warneGruenderUeberAblauf(spaceId);
+      } catch {}
+    }
+  }
+}
+
+/**
+ * Weckt die Geräte des Gründers, wenn seine Webseite ausläuft.
+ *
+ * **Und mehr ist es nicht — das gehört hier ausgeschrieben**, damit niemand
+ * mehr hineinliest, als da ist:
+ *
+ *   * Der Push ist **inhaltsfrei** (`{ _t: 'wakeup' }`, wie überall im Server).
+ *     Es steht kein Text darin und soll keiner darin stehen; was der Nutzer
+ *     liest, entsteht auf seinem Gerät. Der Gründer sieht den Hinweis also in
+ *     der Webseite-Sektion, sobald die App aufwacht.
+ *   * Damit erreicht diese Stufe **nicht**, was Entwurf A ihr zugedacht hat.
+ *     Dort steht ausdrücklich „eine E-Mail an die Kontaktadresse aus dem
+ *     Impressum … wer im Urlaub ist, liest keine App-Meldung". Genau dafür
+ *     taugt ein Wakeup nicht.
+ *   * Eine E-Mail kann dieser Server nicht senden — es gibt keinen Mailer, und
+ *     Forgejo hat seinen abgeschaltet. Das wäre eine neue Fremd-Abhängigkeit
+ *     und damit **P2**: Aras' Entscheidung, nicht meine. Sie ist gemeldet.
+ *
+ * Ein `sendMail`, das nichts tut, wäre die schlimmste Lösung von allen
+ * (**P16** — ein Ja der App muss wahr sein). Darum steht hier der Weg, den es
+ * gibt, und daneben, was er nicht leistet.
+ */
+function warneGruenderUeberAblauf(spaceId) {
+  let gruender;
+  try {
+    const r = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ? LIMIT 1`, [spaceId]);
+    gruender = r.length && r[0].values.length ? r[0].values[0][0] : null;
+  } catch { return; }
+  if (!gruender) return;
+  try {
+    wakeupTargetDevices(gruender);
+  } catch (e) {
+    console.warn('[1421] Ablauf-Weckruf ging nicht raus:', String(e?.message || e));
+  }
+}
+
 export function runMaintenanceTick() {
   if (!db) return;
   const spaceCutoff = new Date(Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000).toISOString();
   // Aufgabe 1138: Inaktivitäts-Löschung in den Lifetime-Counter eintragen, bevor die Zeile weg ist.
+  //
+  // Aufgabe 1421: Ein Haus mit einer LAUFENDEN Webseiten-Adresse ist hier
+  // ausgenommen. Für die Seite gilt ihre eigene, angeschriebene Laufzeit
+  // (`siteLifecycleTick` gleich unten) — nicht die Frage, ob der Gründer sein
+  // Haus in den letzten 30 Tagen mit diesem einen Gerät aufgemacht hat. Eine
+  // Firmen-Webseite, die verschwindet, weil der Chef im Urlaub war, ist kaputt.
+  //
+  // Häuser OHNE Adresse fallen unverändert unter die 30 Tage: dort misst die
+  // Frist genau das Richtige — ein Verzeichnis-Eintrag, den niemand mehr
+  // auffrischt, gehört weg (**R6**).
   const inactiveSpaces = singleScalar(
-    `SELECT COUNT(*) FROM public_spaces WHERE letzte_aktivitaet < ?`, [spaceCutoff]
+    `SELECT COUNT(*) FROM public_spaces
+      WHERE letzte_aktivitaet < ?
+        AND space_id NOT IN (SELECT space_id FROM public_space_urls WHERE ruht_seit IS NULL)`,
+    [spaceCutoff]
   );
-  db.run(`DELETE FROM public_spaces WHERE letzte_aktivitaet < ?`, [spaceCutoff]);
+  db.run(
+    `DELETE FROM public_spaces
+      WHERE letzte_aktivitaet < ?
+        AND space_id NOT IN (SELECT space_id FROM public_space_urls WHERE ruht_seit IS NULL)`,
+    [spaceCutoff]
+  );
   if (inactiveSpaces > 0) bumpLifetimeCounter('spaces_deleted', inactiveSpaces);
+  siteLifecycleTick();
   const directoryCutoff = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM user_directory WHERE updated_at < ?`, [directoryCutoff]);
   // 1162g: Mitgenommene Bann-Anker aufräumen, deren Bann nicht mehr läuft. Sie
@@ -5818,11 +5995,29 @@ export function runMaintenanceTick() {
   // Aufgabe 1421: Webseiten-Bausteine eines Hauses, das aus dem Verzeichnis
   // gefallen ist (Inaktivitäts-Löschung oben). Ohne diese Zeile bliebe der
   // öffentliche Text liegen, obwohl seine Seite längst 404 antwortet.
-  db.run(`DELETE FROM public_space_site WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
+  //
+  // AUSGENOMMEN: eine RUHENDE Seite. Ihr Haus ist mit Absicht aus dem
+  // Verzeichnis genommen (`siteLifecycleTick`), aber ihr Inhalt muss liegen
+  // bleiben — sonst gäbe es beim Zurückholen nichts zurückzuholen, und die
+  // reservierte Adresse wäre eine leere Zusage. Ohne diese Ausnahme räumte der
+  // Takt die Seite in DEMSELBEN Durchlauf ab, in dem er sie schlafen legt.
+  db.run(
+    `DELETE FROM public_space_site
+      WHERE space_id NOT IN (SELECT space_id FROM public_spaces)
+        AND space_id NOT IN (SELECT space_id FROM public_space_urls WHERE ruht_seit IS NOT NULL)`
+  );
   // 242b: Verwaiste URL-Slugs mit-räumen, wenn der Raum (Inaktivitäts-Löschung
   // oben) aus public_spaces verschwunden ist. Sonst meldet /space-url-active den
   // Slug weiter als aktiv und der Impressum-Snapshot bliebe liegen.
-  db.run(`DELETE FROM public_space_urls WHERE space_id NOT IN (SELECT space_id FROM public_spaces)`);
+  // Aufgabe 1421: dieselbe Ausnahme für die Adress-Zeile selbst. Sie ist das,
+  // was das Kürzel für seinen Gründer reserviert hält — sie MUSS eine ruhende
+  // Seite überleben, sonst wäre „ein Druck holt sie zurück" nicht wahr. Ihre
+  // eigene Frist steht in `siteLifecycleTick` (ein halbes Jahr Ruhe, dann weg).
+  db.run(
+    `DELETE FROM public_space_urls
+      WHERE space_id NOT IN (SELECT space_id FROM public_spaces)
+        AND ruht_seit IS NULL`
+  );
   // Aufgabe 1137a: Tombstones nach 30 Tagen löschen — danach sind alle bekannten
   // Geräte sicher über 410/account_deleted resetet, der Tombstone wird obsolet.
   const tombstoneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
@@ -12721,6 +12916,25 @@ const server = createServer(async (req, res) => {
           join_identity = excluded.join_identity
       `, [space_id, name.slice(0, 100), (beschreibung ?? '').slice(0, 500), sprache ?? 'de', tagsJson, mitgliederzahl ?? 1, gruender_id, now, now, fskNum, fskLevelsJson, joinIdentity]);
 
+      // Aufgabe 1421: Das Lebenszeichen zieht die Laufzeit der Webseite mit.
+      // Wer Aregoland benutzt, muss nichts drücken — der Knopf in der App ist
+      // für den, der sichergehen will, nicht die Regel. `gewarnt_am` fällt
+      // dabei weg, sonst bliebe die einmalige Warnung für die neue Laufzeit
+      // schon verbraucht.
+      //
+      // Eine RUHENDE Seite weckt das hier NICHT auf: dafür gibt es
+      // `site-renew`, und das ist eine bewusste Handlung mit eigener
+      // Unterschrift. Ein Haus, das nach Monaten wieder auftaucht, soll seine
+      // Seite nicht nebenbei und unbemerkt wieder ins Netz stellen (**P16** —
+      // im Zweifel bleibt der ruhige Zustand stehen).
+      try {
+        db.run(
+          `UPDATE public_space_urls SET laeuft_bis = ?, gewarnt_am = NULL
+            WHERE space_id = ? AND ruht_seit IS NULL`,
+          [new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString(), space_id],
+        );
+      } catch {}
+
       // Aufgabe 359 (Schritt P): Jedes öffentlich registrierte Haus bekommt
       // einmalig eine eigene AL-H-ID (eigener Zähler, getrennt von Personen,
       // first-wins/unveränderlich). Die optionale Wunsch-Adresse (space_url_*)
@@ -17395,6 +17609,27 @@ const server = createServer(async (req, res) => {
         return;
       }
       const [id, slug_wish, issue_number, status, created_at, updated_at, rejection_reason] = rows[0].values[0];
+
+      // Aufgabe 1421l: die angeschriebene Laufzeit der Seite und ob sie ruht.
+      // Der Gründer sieht in seiner Sektion „läuft bis <Datum>", statt es zu
+      // erraten — und bei einer ruhenden Seite den Knopf zum Zurückholen.
+      //
+      // Hier und nicht im öffentlichen Render: die Laufzeit geht einen Besucher
+      // nichts an, sie hat dort keinen Zweck (**R6**). Dass dieser Endpunkt
+      // heute ohne Nachweis offensteht, ist bekannt und liegt auf einem eigenen
+      // Deckblatt (1422/1265) — er trägt schon jetzt deutlich Sensibleres, den
+      // ganzen Impressum-Schnappschuss. Der Nachweis dort schützt beides
+      // zusammen; eine zweite Baustelle dafür hier wäre der falsche Ort.
+      let laufzeit = { laeuft_bis: null, ruht_seit: null };
+      try {
+        const l = db.exec(
+          `SELECT laeuft_bis, ruht_seit FROM public_space_urls WHERE space_id = ? LIMIT 1`, [spaceId],
+        );
+        if (l.length && l[0].values.length) {
+          laufzeit = { laeuft_bis: l[0].values[0][0], ruht_seit: l[0].values[0][1] };
+        }
+      } catch {}
+
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         request: {
@@ -17403,6 +17638,8 @@ const server = createServer(async (req, res) => {
           html_url: issue_number
             ? `${FORGEJO_BASE}/${FORGEJO_REPO}/issues/${issue_number}`
             : null,
+          laeuft_bis: laufzeit.laeuft_bis,
+          ruht_seit: laufzeit.ruht_seit,
         },
       }));
     } catch {
@@ -18119,10 +18356,13 @@ const server = createServer(async (req, res) => {
 
       const nowIso = new Date().toISOString();
       db.run(
+        // Aufgabe 1421: Die Seite bekommt beim Freischalten ihre angeschriebene
+        // Laufzeit. Ohne sie gälte sie beim ersten Takt sofort als abgelaufen.
         `INSERT INTO public_space_urls
-         (slug, space_id, request_id, granted_at, granted_by, impressum_name, impressum_address, impressum_contact)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [slug, spaceId, requestId, nowIso, 'admin', impressumName, impressumAddress, impressumContact]
+         (slug, space_id, request_id, granted_at, granted_by, impressum_name, impressum_address, impressum_contact, laeuft_bis)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [slug, spaceId, requestId, nowIso, 'admin', impressumName, impressumAddress, impressumContact,
+         new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString()]
       );
       db.run(
         `UPDATE space_url_requests SET status = 'approved', slug_wish = ?, updated_at = ? WHERE id = ?`,
@@ -18212,6 +18452,101 @@ const server = createServer(async (req, res) => {
       console.error('[1178b] reject error:', e?.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── POST /spaces/:id/site-renew — Laufzeit verlängern / Seite zurückholen ──
+  //
+  // Aufgabe 1421. EIN Endpunkt für beides, weil es dieselbe Sache ist: die
+  // Laufzeit neu setzen. Eine ruhende Seite wacht dabei auf — mit ihrem ganzen
+  // Inhalt, ohne neuen Antrag. Solange die Adresse reserviert ist, ist der Weg
+  // zurück ein einziger Druck.
+  const renewMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/site-renew$/);
+  if (renewMatch) {
+    try {
+      const spaceId = decodeURIComponent(renewMatch[1]);
+      // Die Adress-Zeile ist die Quelle der Wahrheit, NICHT `public_spaces`:
+      // bei einer ruhenden Seite ist der Verzeichnis-Eintrag längst weg, und
+      // genau die soll dieser Weg ja zurückholen.
+      const urlRows = db.exec(
+        `SELECT slug, ruht_seit FROM public_space_urls WHERE space_id = ? LIMIT 1`, [spaceId],
+      );
+      if (!urlRows.length || !urlRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_address' }));
+        return;
+      }
+      const [slug, ruhtSeit] = urlRows[0].values[0];
+
+      // Wem gehört das Haus? Bei einer ruhenden Seite steht das nicht mehr in
+      // `public_spaces`, also aus dem Antrag lesen — dort hat es die
+      // Freischaltung festgehalten.
+      const gRows = db.exec(
+        `SELECT gruender_id FROM public_spaces WHERE space_id = ? LIMIT 1`, [spaceId],
+      );
+      const antragRows = db.exec(
+        `SELECT gruender_id FROM space_url_requests WHERE space_id = ? AND status = 'approved' ORDER BY id DESC LIMIT 1`,
+        [spaceId],
+      );
+      const gruenderId = (gRows.length && gRows[0].values.length)
+        ? gRows[0].values[0][0]
+        : (antragRows.length && antragRows[0].values.length ? antragRows[0].values[0][0] : null);
+      if (!gruenderId) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'no_founder' }));
+        return;
+      }
+
+      const body = await readBody(req);
+      const data = JSON.parse(body);
+      const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
+      const signature = typeof data?.signature === 'string' ? data.signature : null;
+      const timestamp = typeof data?.timestamp === 'number' ? data.timestamp : NaN;
+      const senderJwk = data?.public_key_jwk && typeof data.public_key_jwk === 'object' ? data.public_key_jwk : null;
+
+      if (!signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (senderId !== gruenderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_founder' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `site-renew|${spaceId}|${senderId}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+
+      const neuBis = new Date(Date.now() + SITE_LIFETIME_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      // `gewarnt_am` wird mit zurückgesetzt: sonst bekäme der Gründer beim
+      // nächsten Ablauf keine Warnung mehr — die Warnung feuert nur einmal je
+      // Laufzeit.
+      db.run(
+        `UPDATE public_space_urls SET laeuft_bis = ?, ruht_seit = NULL, gewarnt_am = NULL WHERE space_id = ?`,
+        [neuBis, spaceId],
+      );
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        slug,
+        laeuft_bis: neuBis,
+        // Sagt dem Aufrufer, ob er gerade eine SCHLAFENDE Seite geweckt hat —
+        // die App kann daraus einen anderen Satz machen als beim Verlängern.
+        aufgeweckt: !!ruhtSeit,
+      }));
+    } catch {
+      res.writeHead(400); res.end();
     }
     return;
   }
@@ -18364,7 +18699,7 @@ const server = createServer(async (req, res) => {
     try {
       const slug = decodeURIComponent(publicSpaceMatch[1]).toLowerCase();
       const urlRows = db.exec(
-        `SELECT space_id, granted_at, impressum_name, impressum_address, impressum_contact
+        `SELECT space_id, granted_at, impressum_name, impressum_address, impressum_contact, ruht_seit
          FROM public_space_urls WHERE slug = ? LIMIT 1`,
         [slug]
       );
@@ -18373,7 +18708,25 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [spaceId, grantedAt, impressumName, impressumAddress, impressumContact] = urlRows[0].values[0];
+      const [spaceId, grantedAt, impressumName, impressumAddress, impressumContact, ruhtSeit] = urlRows[0].values[0];
+
+      // Aufgabe 1421: eine RUHENDE Seite antwortet mit einer ehrlichen Zeile,
+      // nicht mit 404. Der Unterschied ist keine Kosmetik: 404 sagt „diese
+      // Adresse gibt es nicht" — und das stimmt nicht, sie ist für ihren
+      // Gründer reserviert und einen Druck weit von der Rückkehr entfernt.
+      //
+      // Was dabei NICHT hinausgeht: kein Inhalt, kein Impressum, kein Name.
+      // Eine ruhende Seite trägt nichts, wofür jemand verantwortlich wäre, also
+      // steht dort auch niemand (**R6** — nichts liegt öffentlich, was gerade
+      // keinen Zweck hat).
+      if (ruhtSeit) {
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'public, max-age=300',
+        });
+        res.end(JSON.stringify({ slug, dormant: true }));
+        return;
+      }
 
       const spaceRows = db.exec(
         `SELECT name, beschreibung, sprache, tags, mitgliederzahl, erstellt_am

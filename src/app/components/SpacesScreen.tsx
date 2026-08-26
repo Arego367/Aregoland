@@ -1236,6 +1236,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // stösst das Nachlesen nach jeder Änderung an.
   const [siteBlocks, setSiteBlocks] = useState<Record<string, { enabled: boolean; payload: Record<string, unknown> }>>({});
   const [siteReloadTick, setSiteReloadTick] = useState(0);
+  // 1421l: die angeschriebene Laufzeit der Seite und ob sie gerade ruht.
+  const [siteLaufzeit, setSiteLaufzeit] = useState<{ laeuftBis: string | null; ruht: boolean }>({ laeuftBis: null, ruht: false });
   const [urlRequestLoading, setUrlRequestLoading] = useState(false);
   const [urlSheetOpen, setUrlSheetOpen] = useState(false);
   const [urlSlug, setUrlSlug] = useState("");
@@ -2063,8 +2065,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setUrlRequest(req);
     }).finally(() => { if (!cancelled) setUrlRequestLoading(false); });
     return () => { cancelled = true; };
+    // 1421l: `siteReloadTick` hängt mit drin — nach dem Verlängern oder
+    // Zurückholen muss die Laufzeit neu gelesen werden, sonst zeigt die Sektion
+    // weiter das alte Datum und der Gründer glaubt, es habe nicht geklappt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedSpace?.id, view, activeTab]);
+  }, [selectedSpace?.id, view, activeTab, siteReloadTick]);
 
   // 1421k: Der Stand der Webseiten-Bausteine — gelesen aus derselben Quelle,
   // die auch der Besucher sieht (`/public-space/<kürzel>`). Damit steht in der
@@ -2083,8 +2088,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     let cancelled = false;
     fetch(apiUrl(`/public-space/${encodeURIComponent(slug)}`))
       .then((r) => (r.ok ? r.json() : null))
-      .then((json: { site?: { blocks?: Record<string, Record<string, unknown>> } } | null) => {
-        if (cancelled || !json?.site?.blocks) return;
+      .then((json: { site?: { blocks?: Record<string, Record<string, unknown>> }; dormant?: boolean } | null) => {
+        if (cancelled || !json) return;
+        // Eine RUHENDE Seite antwortet nur mit `dormant` — kein Inhalt, kein
+        // Impressum. Die Sektion zeigt dann den Zurückholen-Knopf.
+        if (json.dormant) { setSiteBlocks({}); setSiteLaufzeit({ laeuftBis: null, ruht: true }); return; }
+        if (!json.site?.blocks) return;
         // Was der Server liefert, ist bereits die Liste der EINGESCHALTETEN
         // Bausteine — ein ausgeschalteter fehlt dort ganz. Also ist alles,
         // was ankommt, an.
@@ -2656,6 +2665,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, [deepLink]);
 
   // Stiller Heartbeat für öffentliche Spaces (alle 3 Tage, für Nutzer unsichtbar)
+  //
+  // Aufgabe 1421l: Er läuft jetzt für JEDES eigene öffentliche Haus, sobald die
+  // App den Haus-Bildschirm zeigt — nicht mehr nur für das eine, das der
+  // Gründer gerade geöffnet hat. Das war die Wurzel des Frist-Problems: die
+  // 30 Tage maßen nicht, ob das Haus lebt, sondern ob ein bestimmter Mensch ein
+  // bestimmtes Haus mit einem bestimmten Gerät AUFGEMACHT hat. Wer die App
+  // benutzte, ohne dieses Haus anzutippen, verlor es trotzdem.
+  //
+  // `maybeHeartbeat` drosselt selbst auf 3 Tage je Haus, ein Durchlauf über
+  // alle eigenen Häuser kostet also im Regelfall nichts.
+  useEffect(() => {
+    if (!identity) return;
+    const meine = spaces.filter(
+      (s) => (s.visibility ?? "private") === "public" && s.founderId === identity.deviceId,
+    );
+    for (const haus of meine) {
+      maybeHeartbeat({
+        space_id: haus.id,
+        name: haus.name,
+        beschreibung: haus.description,
+        sprache: localStorage.getItem('aregoland_language') ?? 'de',
+        tags: haus.tags ?? [],
+        mitgliederzahl: haus.members.length,
+        gruender_id: identity.deviceId,
+        fsk: haus.fsk,
+        join_identity: haus.joinIdentityRequirement ?? 'displayName',
+      }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk }).catch(() => {
+        // Kein Netz: der nächste Start versucht es wieder. Ein Fehler hier darf
+        // den Haus-Bildschirm nicht mitreißen.
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [identity?.deviceId, spaces.length]);
+
+  // Der frühere, an das GEÖFFNETE Haus gebundene Heartbeat — er bleibt für den
+  // Nachzug von AL-H-ID und Stufen-Menge stehen (die braucht nur das Haus, das
+  // gerade auf dem Schirm ist).
   useEffect(() => {
     if (!selectedSpace || !identity) return;
     if ((selectedSpace.visibility ?? "private") !== "public") return;
@@ -13043,6 +13089,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       spaceId={selectedSpace.id}
                       slug={urlRequest?.slug_wish ?? ""}
                       bausteine={siteBlocks}
+                      laeuftBis={urlRequest?.laeuft_bis ?? null}
+                      ruht={!!urlRequest?.ruht_seit || siteLaufzeit.ruht}
                       onGeaendert={() => setSiteReloadTick((n) => n + 1)}
                     />
                   </SettingsSection>

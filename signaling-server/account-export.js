@@ -311,7 +311,9 @@ export const EXPORT_TABELLEN = {
     // `granted_by` trägt konstant 'admin', ist also kein fremder Mensch.
     wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),
     spalten: ['slug', 'space_id', 'request_id', 'granted_at', 'granted_by',
-      'impressum_name', 'impressum_address', 'impressum_contact'],
+      'impressum_name', 'impressum_address', 'impressum_contact',
+      // Aufgabe 1421: die Laufzeit der Webseite und ihr Ruhe-Zustand.
+      'laeuft_bis', 'ruht_seit', 'gewarnt_am'],
     weggelassen: {},
   },
   calendar_feed: {

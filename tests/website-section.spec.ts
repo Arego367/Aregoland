@@ -20,11 +20,11 @@ const HOST = '#website-section-test-host';
 
 test.use({ viewport: { width: 1280, height: 1800 } });
 
-async function mount(page: Page, zustand: 'leer' | 'teils' = 'leer'): Promise<void> {
+async function mount(page: Page, zustand: 'leer' | 'teils' | 'ruht' = 'leer'): Promise<void> {
   await page.goto('/');
   await page.evaluate(async (z) => {
     const m = await import('/tests/website-section.mount.ts');
-    await m.mount(z as 'leer' | 'teils');
+    await m.mount(z as 'leer' | 'teils' | 'ruht');
   }, zustand);
   await page.waitForSelector(HOST);
 }
@@ -146,4 +146,47 @@ test('Tap-Ziele und Namen halten (R5)', async ({ page }) => {
     });
     expect(name, `Bedienelement ${i} hat keinen Namen`).not.toBe('');
   }
+});
+
+test.describe('Webseite-Sektion — die angeschriebene Laufzeit (1421l)', () => {
+  test('zeigt, bis wann die Seite läuft — statt es raten zu lassen', async ({ page }) => {
+    await mount(page, 'teils');
+    await expect(page.locator(HOST)).toContainText('Läuft bis');
+    await expect(page.locator(HOST)).toContainText('24. Dezember 2026');
+    // Und den Satz, der die Sorge nimmt: von selbst passiert nichts Böses.
+    await expect(page.locator(HOST)).toContainText('verlängert sie sich von selbst');
+    await expect(page.locator(HOST)).toContainText('bevor sie ausläuft');
+  });
+
+  test('verlängern schickt eine gründer-signierte Erneuerung', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('button', { name: 'Um ein Jahr verlängern' }).click();
+    await page.waitForTimeout(300);
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    const renew = raus.filter((r: { url: string }) => r.url.includes('/site-renew'));
+    expect(renew).toHaveLength(1);
+    const body = renew[0].body as { signature?: string; timestamp?: number; sender_id?: string };
+    expect(body.signature, 'ohne Unterschrift nähme der Server sie ohnehin nicht').toBeTruthy();
+    expect(typeof body.timestamp).toBe('number');
+  });
+
+  test('eine ruhende Seite hat einen Zurückholen-Knopf, keinen Verlängern-Knopf', async ({ page }) => {
+    await mount(page, 'ruht');
+    // Der Fall OHNE Laufzeit: dort ist gerade nichts am Laufen, und genau dann
+    // braucht der Gründer den Knopf. Eine frühere Fassung zeigte hier gar
+    // nichts, weil sie nur an der Laufzeit hing.
+    await expect(page.locator(HOST)).toContainText('Deine Seite ruht gerade');
+    await expect(page.locator(HOST)).toContainText('weiter für dich reserviert');
+    await expect(page.locator(HOST).getByRole('button', { name: 'Seite zurückholen' })).toBeVisible();
+    await expect(page.locator(HOST).getByRole('button', { name: 'Um ein Jahr verlängern' })).toHaveCount(0);
+  });
+
+  test('sagt bei einer ruhenden Seite nicht, sie sei weg', async ({ page }) => {
+    await mount(page, 'ruht');
+    const text = (await page.locator(HOST).innerText()).toLowerCase();
+    // „gelöscht" / „verloren" wäre unwahr: die Adresse ist reserviert und der
+    // Inhalt liegt noch da (S7 — nichts behaupten, was nicht stimmt).
+    expect(text).not.toContain('gelöscht');
+    expect(text).not.toContain('verloren');
+  });
 });

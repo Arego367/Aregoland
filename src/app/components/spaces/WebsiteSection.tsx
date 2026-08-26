@@ -34,7 +34,7 @@ import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import Toggle from "../Toggle";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import {
-  publishSiteBlock, SITE_LIMITS,
+  publishSiteBlock, renewSite, SITE_LIMITS,
   type SiteBlockId, type SiteBlockPayload,
 } from "@/app/lib/space-site-publish";
 
@@ -105,16 +105,22 @@ export interface WebsiteSectionProps {
   bausteine: Partial<Record<string, { enabled: boolean; payload: SiteBlockPayload }>>;
   /** Nach jeder Änderung: den Stand neu holen. */
   onGeaendert: () => void;
+  /** Wann die Seite ausläuft (ISO). Fehlt sie, gibt es noch keine Laufzeit. */
+  laeuftBis?: string | null;
+  /** Ruht die Seite gerade? Dann ist der Knopf „zurückholen", nicht „verlängern". */
+  ruht?: boolean;
   /** „Adresse abgeben" — liegt beim Aufrufer, weil es die Adresse betrifft. */
   onAdresseAbgeben?: () => void;
 }
 
 export default function WebsiteSection({
-  spaceId, slug, bausteine, onGeaendert, onAdresseAbgeben,
+  spaceId, slug, bausteine, onGeaendert, onAdresseAbgeben, laeuftBis, ruht = false,
 }: WebsiteSectionProps) {
   const [frage, setFrage] = useState<{ def: BausteinDef; einschalten: boolean } | null>(null);
   const [laeuft, setLaeuft] = useState<string | null>(null);
   const [fehler, setFehler] = useState<{ id: string; grund: string } | null>(null);
+  const [laeuftRenew, setLaeuftRenew] = useState(false);
+  const [renewFehler, setRenewFehler] = useState<string | null>(null);
 
   const alle = [...BAUSTEINE, ...ANHAENGE];
   const anzahlAn = alle.filter((b) => bausteine[b.id]?.enabled).length;
@@ -194,6 +200,49 @@ export default function WebsiteSection({
           </p>
         </div>
       </div>
+
+      {/* ── Die Laufzeit, angeschrieben (1421l) ──────────────────────
+          Wie bei einer Domain: der Gründer SIEHT, bis wann seine Seite läuft,
+          statt es zu erraten. Jedes Benutzen von Aregoland zieht sie ohnehin
+          nach — der Knopf ist für den, der sichergehen will. */}
+      {/* Auch OHNE Laufzeit sichtbar, wenn die Seite ruht: dort ist ja gerade
+          nichts mehr am Laufen, und genau dann braucht der Gründer den Knopf. */}
+      {(laeuftBis || ruht) && (
+        <div className={`rounded-xl p-3 border ${
+          ruht
+            ? "bg-warning-soft border-warning/30"
+            : "bg-surface border-line"
+        }`}>
+          <p className={`text-sm font-semibold ${ruht ? "text-warning" : "text-fg"}`}>
+            {ruht ? "Deine Seite ruht gerade" : `Läuft bis ${datum(laeuftBis!)}`}
+          </p>
+          <p className="text-[11px] text-fg-muted leading-snug mt-0.5">
+            {ruht
+              ? "Die Adresse ist weiter für dich reserviert. Ein Druck holt die Seite mit allem Inhalt zurück."
+              : "Solange du Aregoland benutzt, verlängert sie sich von selbst. Wir sagen Bescheid, bevor sie ausläuft."}
+          </p>
+          <Button
+            variant={ruht ? "primary" : "secondary"}
+            size="sm"
+            className="mt-2"
+            disabled={laeuftRenew}
+            onClick={async () => {
+              setLaeuftRenew(true);
+              setRenewFehler(null);
+              const a = await renewSite(spaceId);
+              setLaeuftRenew(false);
+              // 0.1.56: die Absage steht unter dem Knopf und bleibt, bis der
+              // nächste Versuch startet. Gelingt es, sagt der geänderte
+              // Zustand es — kein Erfolgs-Toast.
+              if (!a.ok) { setRenewFehler(a.grund); return; }
+              onGeaendert();
+            }}
+          >
+            {ruht ? "Seite zurückholen" : "Um ein Jahr verlängern"}
+          </Button>
+          {renewFehler && <InlineError className="mt-2">{renewFehler}</InlineError>}
+        </div>
+      )}
 
       <div>
         <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">Bausteine</p>
@@ -278,6 +327,12 @@ export default function WebsiteSection({
       </ConfirmDialog>
     </div>
   );
+}
+
+/** Datum in der Form, die ein Mensch liest. */
+function datum(iso: string): string {
+  try { return new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" }); }
+  catch { return iso.slice(0, 10); }
 }
 
 /** Kurzer Stand einer Zeile — was drinsteht, nicht was möglich wäre. */
