@@ -18153,6 +18153,133 @@ const server = createServer(async (req, res) => {
   // `<child_id>child_unlink<ts>`, geprüft gegen seinen Verzeichnis-Schlüssel.
   // Geleert wird ausschließlich der Slot, der zu DIESEM Verwalter(-Menschen)
   // gehört — der zweite Verwalter (falls vorhanden) bleibt unberührt.
+  // ── POST /child-remove-device — EIN Gerät des Kindes aus seinem Konto nehmen ─
+  //
+  // 1347k. Bis dahin gab es diesen Weg nicht: die Oberfläche bot je Gerät ein
+  // „Löschen", das in Wahrheit `/child-unlink` rief — und das schreibt seit 1046
+  // über `setAccountGuardians` auf JEDE Geräte-Zeile des Kindes. Ein einzelnes
+  // Gerät zu entfernen löste damit das ganze Kind vom Verwalter, während der
+  // Dialog das Gegenteil versprach (Aras 1336c: „Eigentlich das ganze Konto ist
+  // dann weg"). Der Server war nicht falsch — es fehlte schlicht der Endpunkt.
+  //
+  // **Die 1046-Regel bleibt unangetastet.** Entfernt wird die GERÄTE-ZEILE selbst
+  // (`user_auth` + `eudi_identity_link`), NICHT der Verwalter darauf. Die
+  // verbleibenden Zeilen tragen ihn unverändert weiter, und eine Zeile, die es in
+  // `user_auth` gar nicht mehr gibt, zählt für `healAccountGuardians` nicht als
+  // „kennt ihn nicht" (siehe dort). `guardian-account-wide.smoke.mjs` bleibt grün.
+  //
+  // **Das letzte Gerät ist kein Entfernen.** Bleibt nur noch eines übrig, wäre das
+  // faktisch das Lösen der Verknüpfung — und das ist eine eigene, ausgesprochene
+  // Handlung (`/child-unlink`), nicht derselbe Griff. Darum 409 `last_device`.
+  //
+  // **Was mit dem Gerät passiert:** Es fällt aus dem Konto des Kindes heraus und
+  // steht danach für sich (beim nächsten Anmelden legt der WS-Handshake ihm eine
+  // frische, verwalter-lose Zeile an, FSK 0). Es wird NICHT gelöscht und nicht
+  // ferngelöscht — ein Fern-Löschbefehl ist eine Waffe, und wer den Server
+  // übernimmt, darf keine vorfinden (**S9**, Aras 1018n). Dass das Gerät danach
+  // ohne Verwalter dasteht, ist derselbe Zustand wie nach dem Lösen der ganzen
+  // Verknüpfung — Aras 987l: „das Konto bleibt bestehen und läuft normal weiter,
+  // es ist von Grund auf sicher eingestellt".
+  //
+  // Body: { child_id (das ZIEL-Gerät), guardian_id, signature, timestamp,
+  //         guardian_public_key_jwk? }
+  if (req.method === 'POST' && req.url === '/child-remove-device') {
+    try {
+      const body = await readBody(req);
+      const { child_id, guardian_id, signature, timestamp, guardian_public_key_jwk } = JSON.parse(body);
+      if (!child_id || !guardian_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_id, guardian_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      const rdTsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(rdTsAge) || rdTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      // Eigentümer-Nachweis wie bei /child-unlink (417r): live bewiesener ODER
+      // mitgelieferter selbst-zertifizierender Schlüssel. Das ZIEL-Gerät steht mit
+      // im signierten String, damit die Signatur nicht auf ein anderes Gerät
+      // umgebogen werden kann.
+      const rdValid = await verifyIdentityOwnership(
+        guardian_id, signature, child_id + 'child_remove_device' + timestamp, guardian_public_key_jwk
+      );
+      if (!rdValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 593a: kritische Aktion — nur von einem EUDI-bestätigten Verwalter-Gerät.
+      if (!isDeviceEudiVerified(guardian_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
+        return;
+      }
+      const rdRows = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [child_id]);
+      if (!rdRows.length || !rdRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_found' }));
+        return;
+      }
+      // Verwalter-Beziehung kontoweit lesen, slot-genau über denselben Menschen
+      // matchen — identisch zu /child-unlink.
+      const { v1: rdV1, v2: rdV2 } = getAccountGuardians(child_id);
+      const rdLinked = getLinkedDeviceIds(guardian_id);
+      const rdMatch =
+        (rdV1 != null && (rdV1 === guardian_id || rdLinked.has(rdV1)))
+        || (rdV2 != null && (rdV2 === guardian_id || rdLinked.has(rdV2)));
+      if (!rdMatch) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
+        return;
+      }
+      // 987: Ab FSK 12 bestimmt das Kind selbst — jeder Verwalter-Auftrag an
+      // seinem Konto wird abgewiesen. Ein Gerät aus dem Konto zu nehmen ist so
+      // ein Auftrag. NICHT betroffen bleibt das Lösen der Verknüpfung; dort steht
+      // bewusst kein Riegel (Aras 987k), und es ist der Weg, der hier offen bleibt.
+      if (isChildSelfDetermined(child_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_self_verified', message: 'Ab 12 entscheidet das Kind über seine Geräte' }));
+        return;
+      }
+      // Das LETZTE Gerät ist kein Entfernen — siehe Kopf.
+      const rdAccountIds = getAccountGuardianRowIds(child_id);
+      if (rdAccountIds.length <= 1) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'last_device', message: 'Das letzte Gerät kann nicht entfernt werden' }));
+        return;
+      }
+      const rdAnchor = findEudiHashForDeviceId(child_id);
+      db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [child_id]);
+      db.run(`DELETE FROM user_auth WHERE device_id = ?`, [child_id]);
+      // 1162g (wie /identity/unlink): Das Gerät ist jetzt ankerlos. Lief gegen den
+      // Anker, den es gerade verlassen hat, ein Bann, dann galt dieses Gerät bis
+      // eben als die gebannte Person — ohne diesen Satz verschwände das mit der
+      // Link-Zeile. Der Satz verbietet nichts, er hält nur die Bann-Bindung.
+      if (rdAnchor) noteBanAnchorCarry(child_id, rdAnchor);
+
+      // Beide Seiten auffrischen. Für die Verwalter-Geräte ist genau DIESE
+      // Geräte-Kennung aus der Kinder-Liste gefallen — dieselbe Nachricht wie
+      // beim Lösen, nur eben für ein Gerät statt für alle.
+      pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
+      // Und das entfernte Gerät selbst: es hat diesen Verwalter nicht mehr.
+      const rdSockets = onlineUsers.get(child_id);
+      let rdDelivered = false;
+      if (rdSockets) {
+        const rdNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
+        for (const ws of rdSockets) { if (ws.readyState === 1) { ws.send(rdNotify); rdDelivered = true; } }
+      }
+      if (!rdDelivered) wakeupTargetDevices(child_id);
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, removed_device_id: child_id, remaining: rdAccountIds.length - 1 }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
   if (req.method === 'POST' && req.url === '/child-unlink') {
     try {
       const body = await readBody(req);

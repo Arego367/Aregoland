@@ -3614,6 +3614,20 @@ PLAYWRIGHT_TESTS=(
   #       dem Befund. Der UI-Standard-Pruefer, der so etwas sonst faende, laeuft
   #       bewusst NICHT im Gate. Ohne WebRTC, ~5 s, deterministisch.
   tests/button-tap-target.spec.ts
+  # SPERR-GRUND an der Aktions-Zeile (1347b, 0.1.14 / P14) — dieselbe Bruchart
+  #       wie das Tap-Ziel darueber: eine Zusage, die an EINEM Baustein haengt
+  #       und an ueber einem Dutzend Aufrufstellen wirkt. `disabledHint` lag
+  #       allein im `title` des Knopfs, also hinter einem Mauszeiger, den es auf
+  #       einem Finger-Geraet nicht gibt — jede gesperrte Aktion war damit ein
+  #       wortloses „geht nicht". Aras stand genau davor: „Konto zuruecksetzen"
+  #       war auf dem Geraet seines Kindes gesperrt und nichts sagte es ihm
+  #       (1336b). Geprueft in beide Richtungen: gesperrt -> der Grund hat eine
+  #       Flaeche und haengt per aria-describedby am Knopf; OFFEN -> derselbe
+  #       Aufruf zeigt ihn NICHT (ohne diese Gegenrichtung waere „rendere ihn
+  #       immer" gruen). Je in Hell und Dunkel. Gegenproben: Grund nur im title,
+  #       aria-describedby weg, Grund immer sichtbar, title weg — 4 von 4 rot.
+  #       Ohne WebRTC, ~5 s, deterministisch.
+  tests/action-row-disabled-reason.spec.ts
   # AENDERUNGSVERLAUF am Schirm (1180) — die Gegenstelle zum statischen
   #       Waechter oben: der misst, dass es fuer jede Art eine Beschriftung GIBT,
   #       dieser, dass beim Menschen auch die richtige ANKOMMT. Zwei Zusagen

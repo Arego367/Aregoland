@@ -209,6 +209,20 @@ function auditEntryActor(
 // 417o/503c: /child-unlink-Fehlercode → ehrliche, konkrete deutsche Meldung.
 // Wird sowohl beim Lösen der ganzen Verknüpfung (alle Geräte) als auch beim
 // Entfernen eines einzelnen Geräts genutzt.
+/**
+ * 1347k: Absagen beim Entfernen EINES Kind-Geräts. Eigene Abbildung statt
+ * {@link unlinkErrorMessage}: die beiden Codes, die diesen Weg auszeichnen,
+ * gibt es beim Lösen der ganzen Verknüpfung nicht — und ein „das ging nicht"
+ * ohne den Weg daraus ist keine Antwort (**P14**).
+ */
+function removeDeviceErrorMessage(t: TranslateFn, code: string): string {
+  switch (code) {
+    case "last_device": return t("settings.childDeviceRemoveErrorLast");
+    case "child_self_verified": return t("settings.childDeviceRemoveErrorSelfVerified");
+    default: return unlinkErrorMessage(t, code);
+  }
+}
+
 function unlinkErrorMessage(t: TranslateFn, code: string): string {
   switch (code) {
     case "invalid_signature": return t("settings.childUnlinkErrorSignature");
@@ -1461,27 +1475,64 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
       setUnlinking(false);
     };
 
-    // 503c: Ein EINZELNES Gerät des Kindes entfernen. Bleiben weitere Geräte übrig,
-    // bleibt das Kind in der Familie; war es das letzte (bzw. das gerade geöffnete
-    // Hauptgerät), schließt die Detailansicht. Liste danach frisch vom Server holen.
+    // 1347k: EIN Gerät des Kindes aus seinem Konto nehmen — eigener Server-Weg
+    // (`/child-remove-device`), der die Geräte-Zeile entfernt statt den Verwalter
+    // auf allen Zeilen zu löschen. Vorher lief dieser Knopf über `unlinkOneDevice`
+    // (`/child-unlink`), und das löste das GANZE Kind (1046 schreibt kontoweit).
+    // Das letzte Gerät weist der Server ab (`last_device`) — dafür gibt es
+    // „Verknüpfung lösen".
+    const removeOneChildDevice = async (deviceId: string): Promise<{ ok: boolean; code?: string }> => {
+      if (!identity) return { ok: false, code: 'no_identity' };
+      const ts = new Date().toISOString();
+      const sig = await signData(getSigningKey(identity), deviceId + 'child_remove_device' + ts);
+      const resp = await fetch('/child-remove-device', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          child_id: deviceId,
+          guardian_id: identity.deviceId,
+          signature: sig,
+          timestamp: ts,
+          guardian_public_key_jwk: identity.publicKeyJwk,
+        }),
+      });
+      if (resp.ok) {
+        // 483h: gehaltene Verwalter→Kind-Outbox für genau dieses Gerät räumen —
+        // sie zeigt auf eine Kennung, die zu diesem Kind nicht mehr gehört.
+        clearGuardianDeliveriesForChild(deviceId);
+        return { ok: true };
+      }
+      const err = await resp.json().catch(() => ({}));
+      const code = (err && typeof err === 'object' ? (err as { error?: string }).error : '') || '';
+      console.error('child-remove-device Fehler:', resp.status, code);
+      return { ok: false, code };
+    };
+
+    // 503c: Ein EINZELNES Gerät des Kindes entfernen. Die übrigen Geräte bleiben
+    // mit dem Verwalter verknüpft; war es das gerade geöffnete Hauptgerät,
+    // schließt die Detailansicht. Liste danach frisch vom Server holen.
     const handleRemoveDevice = async (deviceId: string) => {
       if (!identity || removingDevice) return;
       setRemoveDeviceError(null);
       setRemovingDevice(true);
       try {
-        const r = await unlinkOneDevice(deviceId);
+        const r = await removeOneChildDevice(deviceId);
         if (r.ok) {
           setLinkedChildren(prev => prev.filter(c => c.child_id !== deviceId));
           setRemoveDeviceTarget(null);
-          if (deviceId === activeChild.child_id || groupDevices.length <= 1) setSelectedChild(null);
+          // 1347k: War es der Vertreter der Gruppe, zeigt der Deep-Link auf eine
+          // Kennung, die es nicht mehr gibt — zurück zur Liste. Das Kind selbst
+          // bleibt; das letzte Gerät kommt hier gar nicht mehr an (der Knopf ist
+          // dort gesperrt, der Server weist es zusätzlich ab).
+          if (deviceId === activeChild.child_id) setSelectedChild(null);
           setFamilyRefreshBump(v => v + 1);
         } else {
           // Das Ziel bleibt stehen — der Dialog trägt den Grund, statt sich zu
           // schließen und ihn einem Toast mitzugeben.
-          setRemoveDeviceError(unlinkErrorMessage(t, r.code ?? ''));
+          setRemoveDeviceError(removeDeviceErrorMessage(t, r.code ?? ''));
         }
       } catch (err) {
-        console.error('child-unlink (Gerät) Fehler:', err);
+        console.error('child-remove-device Fehler:', err);
         setRemoveDeviceError(t('settings.childDeviceRemoveNetworkError'));
       }
       setRemovingDevice(false);
@@ -2007,16 +2058,13 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               {/* 503c/510i: Geräte des Kindes — aufklappbare Karte (Struktur A),
                   je Gerät zwei ActionRows: der Steckbrief mit „Löschen" und
                   darunter „Umbenennen".
-                  1347g: „Löschen" entfernt NICHT nur dieses Gerät. Der Aufruf
-                  geht auf `/child-unlink`, und das schreibt seit 1046 über
-                  `setAccountGuardians` auf JEDE Geräte-Zeile des Kindes — das
-                  Kind ist danach ganz gelöst. Der eigene Server-Prüflauf klagt
-                  genau das als gewolltes Verhalten ein
-                  (`signaling-server/guardian-account-wide.smoke.mjs`). Bis das
-                  echte geräteweise Entfernen steht (Deckblatt 1347, Schritt K),
-                  sagen Karten-Hinweis und Bestätigungs-Dialog darum die
-                  Wahrheit, statt das Gegenteil zu versprechen. Wer hier baut:
-                  erst den Server, dann diese Texte — nicht umgekehrt. */}
+                  1347k: „Löschen" nimmt jetzt WIRKLICH nur dieses Gerät
+                  (`/child-remove-device` entfernt die Geräte-Zeile). Vorher lief
+                  der Knopf über `/child-unlink`, und das schreibt seit 1046 über
+                  `setAccountGuardians` auf JEDE Geräte-Zeile — das Kind war
+                  danach ganz gelöst, während der Dialog das Gegenteil versprach.
+                  Beim LETZTEN Gerät ist der Knopf gesperrt: das wäre das Lösen
+                  der Verknüpfung, und das ist ein eigener Griff. */}
               <CollapsibleSection
                 variant="card"
                 title={t('settings.childDevicesTitle')}
@@ -2060,7 +2108,14 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                             actionLabel={t('common.delete')}
                             actionAriaLabel={t('settings.childDeviceRemoveAria', { device: label, name: childDisplayName })}
                             actionVariant="danger"
-                            onAction={() => setRemoveDeviceTarget({ deviceId: d.child_id, label })}
+                            // 1347k: Das LETZTE Gerät ist kein Entfernen, sondern
+                            // das Lösen der Verknüpfung — eine eigene, ausgesprochene
+                            // Handlung. Der Server weist es ohnehin ab
+                            // (`last_device`); hier steht der Grund vorher da, samt
+                            // dem Weg dorthin (P14, sichtbar seit 1347b).
+                            disabled={groupDevices.length <= 1}
+                            disabledHint={groupDevices.length <= 1 ? t('settings.childDeviceRemoveLastHint') : undefined}
+                            onAction={() => { if (groupDevices.length > 1) setRemoveDeviceTarget({ deviceId: d.child_id, label }); }}
                           />
                           {isRenamingThis ? (
                             <div className="flex items-center gap-2 p-3">
@@ -2357,10 +2412,11 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
         {/* 503c: Einzelnes Gerät entfernen — Bestätigung */}
         <CenteredDialog open={!!removeDeviceTarget} onClose={() => setRemoveDeviceTarget(null)} size="sm" ariaLabel={t('settings.childDeviceRemoveConfirmAria')}>
           <DialogTitle className="text-lg font-bold mb-1">{t('settings.childDeviceRemoveConfirmTitle')}</DialogTitle>
+          {/* 1347k: KEIN Einzel-Zweig mehr — bei nur einem Gerät ist der Knopf
+              gesperrt, dieser Dialog geht dort gar nicht auf. Ein Zweig, den
+              nichts mehr erreicht, verrottet. */}
           <DialogDescription className="text-sm text-fg-muted mb-4">
-            {groupDevices.length > 1
-              ? t('settings.childDeviceRemoveConfirmMulti', { device: removeDeviceTarget?.label ?? '', name: childDisplayName, count: groupDevices.length })
-              : t('settings.childDeviceRemoveConfirmSingle', { name: childDisplayName })}
+            {t('settings.childDeviceRemoveConfirmMulti', { device: removeDeviceTarget?.label ?? '', name: childDisplayName })}
           </DialogDescription>
           <div className="flex gap-2 justify-end">
             <Button variant="secondary" onClick={() => { setRemoveDeviceTarget(null); setRemoveDeviceError(null); }} disabled={removingDevice}>{t('common.cancel')}</Button>

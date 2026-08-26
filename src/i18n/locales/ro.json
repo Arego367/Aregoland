@@ -2312,7 +2312,6 @@
     "childUnlinkConfirmDesc": "Elimini {{name}} din familia ta. Contul de copil rămâne. Îl poți asocia din nou oricând mai târziu.",
     "childDeviceRemoveConfirmAria": "Confirmă eliminarea dispozitivului",
     "childDeviceRemoveConfirmTitle": "Elimini dispozitivul?",
-    "childDeviceRemoveConfirmSingle": "Acesta este singurul dispozitiv al lui {{name}}. Dacă îl elimini, copilul nu mai este asociat cu tine. Contul în sine rămâne.",
     "childDeviceRemoveAction": "Elimină dispozitivul",
     "childAuditTitle": "Istoricul modificărilor",
     "childAuditEmpty": "Încă nicio modificare înregistrată.",
