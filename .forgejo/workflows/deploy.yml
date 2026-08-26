@@ -537,6 +537,27 @@ jobs:
                   *) echo "API-Pfad /$P antwortet nicht als JSON (content-type: $CT) — fehlt eine nginx-location in deploy/nginx/snippets/?"; exit 1 ;;
                 esac
               done
+              # 1407: Der Selbst-Updater der PC-Huelle fragt NICHT /api/desktop-update,
+              # sondern den Plattform-Pfad aus desktop/src-tauri/tauri.conf.json
+              # (plugins.updater.endpoints = .../api/desktop-update/{{target}}/{{arch}},
+              # Tauri setzt windows/linux bzw. x86_64 ein). Dafuer stand im Snippet nur
+              # ein Exakt-Match auf den nackten Pfad — der deckt den Unterpfad NICHT ab,
+              # der Aufruf fiel in den SPA-Fallback und bekam 200 + index.html. Der
+              # Updater war damit auf Windows UND Linux komplett tot, waehrend der
+              # Sammel-Pfad und der Server-Smoke gruen blieben (Aras-Befund 1407).
+              # Geprueft wird darum der Pfad, den das Plugin WIRKLICH aufruft, und zwar
+              # am INHALT statt am Status: der Fehlerfall war 200, ein Status-Check
+              # haette ihn durchgelassen. 204 ist gesund (kein signiertes Release fuer
+              # diese Fassung) und beweist die Route trotzdem — der SPA-Fallback kann
+              # kein 204, der liefert immer 200 + HTML.
+              for PLAT in windows/x86_64 linux/x86_64; do
+                UP=$(curl -sk -o /dev/null -w "%{http_code} %{content_type}" https://app.aregoland.eu/api/desktop-update/$PLAT)
+                case "$UP" in
+                  "200 application/json"*) echo "  ok: /api/desktop-update/$PLAT liefert das Update-Manifest" ;;
+                  204*) echo "  ok: /api/desktop-update/$PLAT -> 204 (kein Release fuer diese Fassung, Route steht)" ;;
+                  *) echo "Update-Pfad /api/desktop-update/$PLAT antwortet [$UP] statt JSON — das ist der Endpoint aus tauri.conf.json; deckt die location in deploy/nginx/snippets/ den Unterpfad ab (Prefix statt =)?"; exit 1 ;;
+                esac
+              done
               # 588a: Nest-Installer öffentlich erreichbar (Skript + Bundle).
               curl -sf -o /dev/null https://aregoland.eu/nest/install || { echo "Nest-Installer (aregoland.eu/nest/install) nicht erreichbar"; exit 1; }
               curl -sf -o /dev/null https://aregoland.eu/nest/nest-bundle.tar.gz || { echo "Nest-Bundle (aregoland.eu/nest/nest-bundle.tar.gz) nicht erreichbar"; exit 1; }
