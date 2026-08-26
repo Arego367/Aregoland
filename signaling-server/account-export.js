@@ -251,15 +251,11 @@ export const EXPORT_TABELLEN = {
   },
 
   // ── Verwalter ───────────────────────────────────────────────────────────
-  guardian_audit_log: {
-    gruppe: 'verwalter_verlauf',
-    beschreibung: 'Verwalter-Verlauf zu deinem Konto: welche Art von Verwalter-Vorgang wann stattfand.',
-    wo: (ctx) => ({ sql: inListe('child_id', ctx.geraete), params: ctx.geraete }),
-    spalten: ['id', 'child_id', 'aktion', 'kategorie', 'zeitstempel'],
-    weggelassen: {
-      guardian_id: 'Kennung eines anderen Menschen (der handelnde Verwalter). Was getan wurde und wann, steht dabei.',
-    },
-  },
+  // 1375j: `guardian_audit_log` und damit die Gruppe `verwalter_verlauf` sind
+  // hier WEG. Der Verlauf liegt auf den Geräten (1375h/i) und geht über den
+  // lokalen Eigen-Export mit hinaus (`gdpr-export.ts`, Kategorie
+  // `verwalter_verlauf`) — die Auskunft verliert also nichts, sie holt es nur
+  // woanders her.
 
   // ── Häuser, die dieser Mensch gegründet hat ─────────────────────────────
   public_spaces: {

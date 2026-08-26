@@ -59,6 +59,17 @@ const EXPORT_KEYS: { category: string; keys: string[]; prefix?: string }[] = [
     prefix: "aregoland_msg_",
   },
   {
+    // 1375j: Der Verwalter-Verlauf. Bis dahin holte ihn `fetchOwnGuardianAuditData`
+    // vom Server; seit 1375h/i liegt er auf dem Gerät, und ohne diesen Eintrag
+    // fiele er still aus der Auskunft — genau das, was Card 2.6 ausschließt
+    // („Eine Lücke bleibt nie still"). Beide Seiten stehen hier, weil beide
+    // vorkommen können: `child_guardian_audit` ist der Verlauf, den ein Kind über
+    // sich führt, `guardian_audit_detail` der, den ein Verwalter über sein
+    // eigenes Handeln führt.
+    category: "verwalter_verlauf",
+    keys: ["aregoland_child_guardian_audit", "aregoland_guardian_audit_detail"],
+  },
+  {
     category: "einstellungen",
     keys: [
       "aregoland_tabs",
@@ -189,7 +200,7 @@ function sanitizeExport(categories: ExportCategory[]): ExportCategory[] {
 /**
  * Warum eine Kategorie fehlt. Nur Gründe, bei denen wirklich etwas fehlt —
  * „der Server gibt dazu bewusst nichts heraus" ist keine Lücke, sondern die
- * richtige Antwort (siehe {@link fetchOwnGuardianAuditData}).
+ * richtige Antwort.
  */
 export type GdprExportGapReason =
   /** Das Signieren scheiterte (Fingerabdruck abgebrochen, Schlüssel nicht nutzbar). */
@@ -280,47 +291,11 @@ export async function fetchServerAccountData(identity: UserIdentity): Promise<Gd
 }
 
 /**
- * 987f: Holt den Verwalter-Verlauf zum EIGENEN Konto (wer hat wann was an meinem
- * Konto getan) — derselbe Datensatz, den bisher nur der Verwalter über
- * `/child-settings/export/:child_id` ziehen konnte. Ab FSK 12 weist der Server
- * den Verwalter-Export ab und gibt ihn nur noch dem Kontoinhaber selbst heraus
- * (`isSelf`, ab FSK 12). Damit dabei kein Recht verloren geht, holt der Eigen-
- * Export ihn hier mit: das Kind bekommt über Wolke → „Deine Daten" alles, was
- * der Verwalter vorher hatte, und mehr.
- *
- * Der übrige Export bleibt von einem Fehlschlag unberührt. Ob ein Fehlschlag
- * eine LÜCKE ist, hängt an der Antwort des Servers: 403/404 heißt „diesen
- * Verlauf gibt es für dich nicht" (kein Konto-Eintrag, oder unter FSK 12 liegt
- * er beim Verwalter) — dann fehlt nichts. Alles andere (offline, abgebrochene
- * Signatur, Server-Fehler) heißt „wir kamen nicht heran" und wird gemeldet.
+ * 1375j: `fetchOwnGuardianAuditData` ist ENTFERNT. Den Verwalter-Verlauf holte
+ * es von `GET /child-settings/export/:child_id`; seit 1375h/i liegt er auf dem
+ * Gerät und geht über {@link EXPORT_KEYS} (Kategorie `verwalter_verlauf`) mit
+ * hinaus. Die Auskunft verliert nichts, sie holt es näher.
  */
-export async function fetchOwnGuardianAuditData(identity: UserIdentity): Promise<GdprServerPart> {
-  const category = "verwalter_verlauf";
-  const ts = new Date().toISOString();
-  let sig: string;
-  try {
-    sig = await signData(getSigningKey(identity), identity.deviceId + "export" + ts);
-  } catch {
-    return { data: null, gap: { category, reason: "signature_failed" } };
-  }
-  try {
-    const params = new URLSearchParams({
-      requester_id: identity.deviceId,
-      signature: sig,
-      timestamp: ts,
-    });
-    const resp = await fetch(`/child-settings/export/${encodeURIComponent(identity.deviceId)}?${params}`);
-    if (!resp.ok) {
-      if (resp.status === 403 || resp.status === 404) return { data: null, gap: null };
-      return { data: null, gap: { category, reason: "server_error", status: resp.status } };
-    }
-    const data = await resp.json();
-    return { data: data?.export ?? null, gap: null };
-  } catch {
-    return { data: null, gap: { category, reason: "unreachable" } };
-  }
-}
-
 /**
  * Wie collectGdprExport, aber inkl. der server-seitigen Konto-Daten (Art. 15).
  * Ohne Identität (nicht eingeloggt) entfällt der Server-Teil — der lokale
@@ -331,30 +306,24 @@ export async function collectGdprExportFull(identity: UserIdentity | null): Prom
   const base = collectGdprExport();
   if (!identity) return base;
 
-  // NACHEINANDER, nicht per Promise.all (1178): Beide Holer signieren vorher,
-  // und bei einem Passkey-Konto (`keyType: 'webauthn'`) ist jede Signatur ein
-  // `navigator.credentials.get()`. Davon lässt der Browser nur EINE gleichzeitig
-  // zu — die zweite scheitert sofort mit „A request is already pending.".
-  // Parallel geholt fehlte darum bei jedem Fingerabdruck-Konto genau eine der
-  // beiden Kategorien im Export, ohne Fehler und ohne Hinweis (nachgestellt in
-  // tests/gdpr-export-hardware-key.spec.ts). Ein Passkey-Konto fragt damit
-  // zweimal nach dem Finger — einmal je Signatur. Das ist der ehrliche Preis:
-  // vorher war es EIN Dialog, weil der zweite gar nicht erst zustande kam und
-  // seine Kategorie stillschweigend wegfiel.
+  // 1375j: Es ist wieder nur EIN Server-Teil zu holen — der Verwalter-Verlauf
+  // kommt aus dem lokalen Topf. Damit fällt auch der Grund für das
+  // Nacheinander-Holen aus 1178 weg: Dort standen ZWEI Holer, die je vorher
+  // signieren, und bei einem Passkey-Konto (`keyType: 'webauthn'`) ist jede
+  // Signatur ein `navigator.credentials.get()`. Davon lässt der Browser nur EINE
+  // gleichzeitig zu — parallel geholt fehlte darum bei jedem Fingerabdruck-Konto
+  // genau eine Kategorie im Export, ohne Fehler und ohne Hinweis. Der Preis dafür
+  // war ein zweiter Fingerabdruck-Dialog. Beides ist jetzt erledigt: ein Holer,
+  // eine Signatur, ein Dialog, keine stille Lücke.
   const server = await fetchServerAccountData(identity);
-  const guardian = await fetchOwnGuardianAuditData(identity);
 
   if (server.data) {
     // Defensives Netz auch über die Server-Daten (der Server hält zwar kein
     // privates Schlüsselmaterial, aber die Export-Garantie gilt überall gleich).
     base.categories.push({ category: "server_konto", data: stripPrivateJwksDeep(server.data) });
   }
-  if (guardian.data) {
-    // 987f: Verwalter-Verknüpfungen + Verwalter-Verlauf zum eigenen Konto.
-    base.categories.push({ category: "verwalter_verlauf", data: stripPrivateJwksDeep(guardian.data) });
-  }
 
-  const gaps = [server.gap, guardian.gap].filter((g): g is GdprExportGap => g !== null);
+  const gaps = [server.gap].filter((g): g is GdprExportGap => g !== null);
   if (gaps.length) base.gaps = gaps;
   return base;
 }

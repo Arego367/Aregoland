@@ -4358,7 +4358,7 @@
       },
       {
         "q": "How long is server data retained?",
-        "a": "Aregoland's principle is „as little as possible, as briefly as possible\". Categories: Aregoland profile → until you delete it, at the latest 180 days without a sign of life (365 with an EUDI wallet). Profile cache (directory search) → 3 days. Push tokens → 90 days without a refresh. Public room entry (only the member count, no member list) → 30 days after the room's last activity heartbeat. Guardian audit log → 90 days (GDPR Art. 15). „Tombstone\" of deleted IDs → 30 days. Offline messages → not stored server-side at all (no store-and-forward; they wait locally with the sender). Nginx access logs → not written at all (the web server does not log accesses). No analytics, no tracking pixel."
+        "a": "Aregoland's principle is „as little as possible, as briefly as possible\". Categories: Aregoland profile → until you delete it, at the latest 180 days without a sign of life (365 with an EUDI wallet). Profile cache (directory search) → 3 days. Push tokens → 90 days without a refresh. Public room entry (only the member count, no member list) → 30 days after the room's last activity heartbeat. „Tombstone\" of deleted IDs → 30 days. Offline messages → not stored server-side at all (no store-and-forward; they wait locally with the sender). Nginx access logs → not written at all (the web server does not log accesses). No analytics, no tracking pixel."
       },
       {
         "q": "What happens if I lose my device without EUDI?",

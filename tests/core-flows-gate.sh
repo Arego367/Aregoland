@@ -2432,18 +2432,29 @@ SMOKE_TESTS=(
   #        stuerzt ab, nichts wird rot — es steht nur Unsinn auf dem Schirm eines
   #        Menschen, und aufgefallen ist es erst zufaellig bei einer anderen
   #        Aufgabe. Der Test schreibt die Liste NICHT ab (das waere derselbe
-  #        Fehler eine Datei weiter), sondern holt sie aus server.js (jede
-  #        Einfuege-Stelle mit ihren Klartext-Werten) und aus
+  #        Fehler eine Datei weiter), sondern holt sie aus den Stellen, die sie
+  #        bestimmen.
+  #        1375j: Das ist seit dem Server-Ausbau der APP-Code, nicht mehr
+  #        server.js — `guardian_audit_log` gibt es nicht mehr (Aras 1375g:
+  #        keine Listen auf dem Server), beide Seiten fuehren ihren Verlauf auf
+  #        dem Geraet. Gelesen werden `noteGuardianAction` (Verwalter-Seite),
+  #        `recordVerifiedGuardianAction` + `recordOwnAuditEntry` + die
+  #        Arten-Liste in `noteSignedData` (Kind-Seite) und
   #        GUARDIAN_SETTING_CATEGORIES (fuer die eine Stelle, die ihre Kategorie
-  #        aus dem Auftrag uebernimmt). Weil Quelltext-Lesen still verrottet
-  #        (siehe Kopf dieser Datei), prueft der Lauf ZUERST sich selbst: Zahl
-  #        der Stellen, Zahl der uebernommenen Kategorien, Pflicht-Kennungen —
-  #        bricht das Lesen, wird er ROT statt still gruen. Gegenproben vor dem
-  #        Eintragen: neue Server-Kategorie ohne Beschriftung -> rot; neue
-  #        Einstellung in GUARDIAN_SETTING_CATEGORIES -> rot; Fall fuer `konto`
-  #        entfernt -> 2 rot; Schluessel zeigt ins Leere -> rot; SQL
-  #        umgeschrieben bzw. Einfuegen hinter einen Helfer gezogen -> 6 rot mit
-  #        „0 Einfuege-Stellen". Rein rechnerisch, kein Browser (<1 s).
+  #        aus dem Auftrag uebernimmt).
+  #        UND ER PRUEFT SEITDEM MEHR: Kommt jede Verwalter-Handlung ueberhaupt
+  #        beim KIND an? Solange der Server mitschrieb, war das eine
+  #        Anzeige-Frage; jetzt ist es der Kern — was nicht ankommt, erfaehrt das
+  #        Kind NIE, es gibt keine Zeile mehr zum Nachlesen. Eine vergessene
+  #        Zustellung ist damit ein unsichtbares Loch im Kinderschutz.
+  #        Weil Quelltext-Lesen still verrottet (siehe Kopf dieser Datei),
+  #        prueft der Lauf ZUERST sich selbst: Zahl der Aufrufe je Marke, Zahl
+  #        der uebernommenen Kategorien, Pflicht-Kennungen, Zahl der Arten in
+  #        `noteSignedData` — bricht das Lesen, wird er ROT statt still gruen.
+  #        Gegenproben gemessen (1375j): eine Art aus `noteSignedData` nehmen ->
+  #        2 rot, darunter „kommt beim Kind nicht an" mit Namen der Handlung;
+  #        einen `noteGuardianAction`-Aufruf umbenennen -> 2 rot mit „nur 6
+  #        Aufrufe gefunden". Rein rechnerisch, kein Browser (<1 s).
   tests/guardian-audit-categories.smoke.mjs
   # KIND-SCHALTER (986) — die drei Server-Schalter am Kind-Konto (Anrufen an/aus,
   # Obergrenze Anruf-Teilnehmer, "Spitzname selbst aendern") sind ECDSA-signiert.

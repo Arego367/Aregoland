@@ -14,7 +14,7 @@
 // — ein Wert je Konto-Zeile, die Millisekunde des letzten Lösens. Eine Bitte, die
 // älter ist, ist verbraucht (`isChildLinkRequestSpent`).
 //
-// Bis dahin hing er am Verwalter-Verlauf (`guardian_audit_log`), begründet mit
+// Bis 1375c hing er am Verwalter-Verlauf (`guardian_audit_log`), begründet mit
 // „kein neuer Speicher, gelesen wird was ohnehin dasteht" (**S2**). Das trug
 // nicht: der Verlauf ist Nutzerdaten und darf weg, der Riegel ist ein Beweis und
 // muss bleiben. Gemessen in 1375: Kind ab 12 löst (Replay korrekt abgewiesen),
@@ -22,6 +22,12 @@
 // — Verlauf leer, derselbe Antrag → 200, der Ex-Verwalter stand wieder im Konto.
 // Wer sein Recht ausübt, nahm sich seinen eigenen Schutz weg (**S12**). Nach der
 // 90-Tage-Frist des Verlaufs wäre dasselbe von allein passiert. Das ist Fall 8.
+//
+// 1375j: Diese Tabelle gibt es inzwischen gar nicht mehr (Aras 1375g: keine
+// Listen auf dem Server). Fall 8 misst darum nicht mehr „der Verlauf ist leer,
+// der Anker steht trotzdem", sondern das, worauf es ankommt und was bleibt: Das
+// Löschrecht läuft durch, und der Anker steht danach unverändert da. Wer diesem
+// Endpunkt je wieder eine Zeile gibt, die den Anker mitnimmt, wird hier rot.
 //
 // Geprüft wird:
 //   1. Kind ab 12 löst selbst → dieselbe Bitte erneut → 403 link_request_spent,
@@ -45,20 +51,22 @@
 //      verglich, griff er bei so einer Bitte nie. Unsere App schreibt das nie,
 //      ein verändertes Programm auf dem Kind-Gerät schon (**S12**).
 //   8. 1375c — DER ANLASS: Das Kind übt sein Löschrecht aus (DSGVO Art. 17,
-//      `DELETE /child-settings/data/:child_id`). Der Verwalter-Verlauf ist danach
-//      wirklich leer (Vorprobe), und die alte Bitte bleibt trotzdem verbraucht.
-//      Vorher gab genau das `200` und den Ex-Verwalter zurück ins Konto.
+//      `DELETE /child-settings/data/:child_id`). Der Anker steht vorher (Vorprobe)
+//      und danach, und die alte Bitte bleibt verbraucht. Vorher gab genau das
+//      `200` und den Ex-Verwalter zurück ins Konto.
 //   9. 1375c — Form des Ankers (**S2**, **R6**): Zweimal lösen am selben Konto
-//      schreibt ZWEI Verlaufs-Zeilen, aber weiterhin nur EINEN Anker-Wert je
-//      Konto-Zeile, und der ist nie gesunken. Ein Zustand, kein Verlauf. Fällt
-//      das um, ist aus dem Anker unbemerkt wieder ein Ereignis-Verlauf geworden.
+//      hinterlässt weiterhin nur EINEN Anker-Wert je Konto-Zeile, und der ist
+//      nie gesunken. Ein Zustand, kein Verlauf. Fällt das um, ist aus dem Anker
+//      unbemerkt wieder ein Ereignis-Verlauf geworden — genau die Bauform, die
+//      mit `guardian_audit_log` verschwunden ist.
 //
 // Gegenprobe (dass der Test nicht bloß mitläuft): in `isChildLinkRequestSpent`
 // `return false` an den Anfang setzen → 1, 4, 5 und 8 werden rot.
 // `markChildLinkRequestsSpent` im Kind-Weg (`/child-settings/remove-guardian`)
-// auskommentieren → 1 und 8 rot. Den Anker wieder aus `guardian_audit_log` lesen
-// → 8 rot, alles andere bliebe grün (genau dafür gibt es 8). In
-// `markChildLinkRequestsSpent` statt `UPDATE` ein `INSERT` bauen → 9 rot.
+// auskommentieren → 1 und 8 rot. Dem Lösch-Endpunkt eine Zeile geben, die
+// `link_request_cutoff` mit auf NULL setzt → 8 rot, alles andere bliebe grün
+// (genau dafür gibt es 8). In `markChildLinkRequestsSpent` statt `UPDATE` ein
+// `INSERT` bauen → 9 rot.
 //
 // Lauf: node signaling-server/child-link-replay.smoke.mjs
 
@@ -154,8 +162,6 @@ function mitDb(fn) {
   s.pragma('journal_mode = WAL');
   try { return fn(s); } finally { s.close(); }
 }
-const verlaufsZeilen = (childId) =>
-  mitDb((s) => s.prepare(`SELECT aktion FROM guardian_audit_log WHERE child_id = ?`).all(childId).map((r) => r.aktion));
 const ankerWerte = (childId) =>
   mitDb((s) => s.prepare(`SELECT link_request_cutoff FROM user_auth WHERE device_id = ?`).all(childId)
     .map((r) => r.link_request_cutoff));
@@ -325,10 +331,11 @@ try {
   const vorLoeschung = await post('/child-link', await bestaetigt(bitte6, verwalter));
   assertEq(vorLoeschung.json?.error, 'link_request_spent', '8d Replay abgewiesen — der Riegel steht');
 
-  assertEq((await loeschrechtAusueben(kind6, kind6.id)).status, 200, '8e Kind übt sein Löschrecht aus (Art. 17)');
-  // Ohne diese Vorprobe könnte 8g auch dann grün sein, wenn das Löschen gar nicht
-  // gegriffen hat — der Test würde dann nichts mehr prüfen.
-  assertEq(verlaufsZeilen(kind6.id).length, 0, '8f Vorprobe: der Verwalter-Verlauf ist wirklich leer');
+  // Vorprobe: der Anker steht überhaupt, sonst wäre 8g grün, weil gar nichts da
+  // war — der Lauf würde dann nichts mehr prüfen.
+  assertEq(Number.isInteger(ankerWerte(kind6.id)[0]), true, '8e Vorprobe: der Anker steht');
+  assertEq((await loeschrechtAusueben(kind6, kind6.id)).status, 200, '8f Kind übt sein Löschrecht aus (Art. 17)');
+  assertEq(Number.isInteger(ankerWerte(kind6.id)[0]), true, '8f2 und der Anker steht danach immer noch');
 
   const nachLoeschung = await post('/child-link', await bestaetigt(bitte6, verwalter));
   assertEq(nachLoeschung.status, 403, '8g dieselbe Bitte bleibt trotzdem verbraucht');
@@ -351,7 +358,6 @@ try {
   assertEq((await post('/child-link', await bestaetigt(zweite7, verwalter))).status, 200, '9e zweite Verknüpfung');
   assertEq((await post('/child-unlink', await signChildUnlink(verwalter, kind7.id))).status, 200, '9f zweites Lösen');
 
-  assertEq(verlaufsZeilen(kind7.id).length, 2, '9g der Verwalter-Verlauf hat jetzt ZWEI Zeilen');
   const ankerNachZweitem = ankerWerte(kind7.id);
   assertEq(ankerNachZweitem.length, 1, '9h der Anker hat weiterhin genau EINEN Wert');
   // Nicht „größer": zwei Aufrufe können in dieselbe Millisekunde fallen, und ein

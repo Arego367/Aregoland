@@ -1233,9 +1233,8 @@ async function initDb() {
   // Migration (Aufgabe 1066): deutsche → englische Identifier in DB-Schema
   // Tabellen umbenennen, dann Spalten umbenennen — vor CREATE TABLE IF NOT EXISTS,
   // sonst kollidiert die neue Definition mit der alten Tabelle.
-  try { db.run(`ALTER TABLE verwalter_audit_log RENAME TO guardian_audit_log`); } catch {}
-  try { db.run(`ALTER TABLE guardian_audit_log RENAME COLUMN verwalter_id TO guardian_id`); } catch {}
-  try { db.run(`ALTER TABLE guardian_audit_log RENAME COLUMN kind_id TO child_id`); } catch {}
+  // 1375j: Die RENAME-Migrationen für `verwalter_audit_log`/`guardian_audit_log`
+  // entfallen — die Tabelle wird unten per DROP abgeräumt.
   // 483h: guardian_settings_sync ist ausgebaut — die früheren RENAME-Migrationen
   // dafür entfallen (die Tabelle wird unten ohnehin per DROP abgeräumt).
   try { db.run(`ALTER TABLE user_auth RENAME COLUMN verwalter_1 TO guardian_1`); } catch {}
@@ -1877,45 +1876,29 @@ async function initDb() {
   // Zahl kann diesen Fehler nicht noch einmal machen.
   try { db.run(`ALTER TABLE user_auth ADD COLUMN link_request_cutoff INTEGER DEFAULT NULL`); } catch {}
 
-  // Verwalter-Audit-Log (nur Metadaten, keine Hashes — CR-1).
-  // 368g (Weg A): `aktion` enthält nur noch den ART-Typ (z.B. 'approve_contact'),
-  // NIE die konkrete Kontakt-/Raum-ID. Der Server hält damit vom Verlauf nur
-  // ART + DATUM (+ die ohnehin erlaubte Kind<->Verwalter-Verknüpfung). Der
-  // ausführliche Verlauf mit Namen lebt lokal beim Verwalter-Gerät (Device-Sync).
-  // HINWEIS (Aras-Entscheidung 661g): KEINE dauerhafte Server-Ausnahme. Bei der
-  // Kinderschutz-/Verwalter-Überholung wandert der Nachweis auf die Kind-/
-  // Verwalter-Geräte (client-seitig, aufbewahrt bis manuell gelöscht;
-  // gesetzliche Mindestfrist als Untergrenze, FALLS DSGVO/Kinderschutz einen
-  // Verwalter-Audit verpflichtend macht — das wird dann geklärt). Ist er nicht
-  // verpflichtend, Tabelle samt Schreib-/Lesepfaden ganz entfernen. Bis dahin
-  // nichts umbauen und nicht erweitern.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS guardian_audit_log (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      guardian_id TEXT NOT NULL,
-      child_id TEXT NOT NULL,
-      aktion TEXT NOT NULL,
-      kategorie TEXT NOT NULL,
-      zeitstempel TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (guardian_id) REFERENCES user_auth(device_id),
-      FOREIGN KEY (child_id) REFERENCES user_auth(device_id)
-    )
-  `);
-  // 1142g: Bestands-Zeilen aus dem EIGEN-Export wegräumen. Bis dahin schrieb
-  // GET /child-settings/export/:child_id bedingungslos eine Zeile — auch wenn
-  // jemand seine eigenen Daten holte. Weil der Eigen-Export der App diesen Weg
-  // bei jedem Nutzer mitgeht, sammelten sich so Verwalter-Verlaufs-Zeilen bei
-  // Menschen ganz ohne Verwalter. Sie dokumentieren keinen Verwalter-Vorgang und
-  // sind darum Zeilen ohne Zweck (R6/S2); bei einem selbstbestimmten Kind wären
-  // sie zusätzlich für einen Verwalter lesbar, sobald die FSK-Stufe wieder
-  // gesenkt wird (R2). Geschrieben wird so etwas seit 1142g nicht mehr.
+  // 1375j: Verwalter-Audit-Log (`guardian_audit_log`) ENTFERNT — samt allen
+  // Schreib- und Lesepfaden. Der Verlauf dessen, was Verwalter am Konto eines
+  // Kindes getan haben, liegt jetzt auf den GERÄTEN beider Seiten
+  // (`child-guardian-audit.ts`, `guardian-audit-local.ts`, 1375h/i).
   //
-  // Eng gefasst auf 'art20_export': `guardian_id = child_id` allein träfe auch
-  // 'removed_by_child' (Kind entfernt seinen Verwalter selbst) — das ist ein
-  // echter Verwalter-Vorgang und bleibt stehen.
-  try {
-    db.run(`DELETE FROM guardian_audit_log WHERE aktion = 'art20_export' AND guardian_id = child_id`);
-  } catch {}
+  // Aras, 1375g im Wortlaut: „Wir sollten keine Listen auf dem Server halten. Es
+  // ist egal was da auf dem Server verloren geht. Es muss behoben werden."
+  //
+  // Diese Tabelle war die EINZIGE im ganzen Bestand, die einen zeitgestempelten
+  // Ereignis-Verlauf über ein Paar führte — kein Zustand („diese beiden sind
+  // verbunden"), sondern der Rhythmus zweier Menschen über die Zeit. Genau die
+  // Bauform, die **S2** mit „auch keine Liste, kein Index über Metadaten von
+  // Nutzerdaten" fernhalten will. Die Schema-Stelle sah ihr eigenes Ende selbst
+  // vor: „Ist er nicht verpflichtend, Tabelle samt Schreib-/Lesepfaden ganz
+  // entfernen." Eine Pflicht wurde in 1375 gesucht und nicht gefunden.
+  //
+  // Das Kind gewinnt dabei: Es sah den Verlauf beim Server erst ab Stufe 12,
+  // nur 90 Tage lang, und ein Verwalter konnte ihn löschen. Auf seinem Gerät
+  // sieht es ihn ab Stufe 6, dauerhaft, und niemand nimmt ihn ihm weg.
+  //
+  // Bestands-Zeilen werden nicht gerettet (Aras, s.o.) — hart weg, wie bei
+  // `guardian_settings_sync` (483h).
+  try { db.run(`DROP TABLE IF EXISTS guardian_audit_log`); } catch {}
 
   // 483h: Verwalter-Settings-Sync (guardian_settings_sync) ENTFERNT — der Server
   // puffert keine Verwalter→Kind-Zustellungen mehr (eiserne Regel). Bestands-DBs
@@ -3218,7 +3201,6 @@ async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {}) {
   // 379e: pre_key_bundles entfernt — kein Cascade mehr nötig.
   try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
-  try { db.run(`DELETE FROM guardian_audit_log WHERE child_id = ? OR guardian_id = ?`, [deviceId, deviceId]); } catch {}
   // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim
   // Konto-Reset nichts mehr zu löschen (keine Verwalter→Kind-Server-Puffer mehr).
   // 550a: pending_call_permits ist entfernt — nichts mehr zu löschen.
@@ -5771,9 +5753,8 @@ export function runMaintenanceTick() {
   try { purgeForcedAlIdNotices(); } catch (err) {
     console.error('[AL-ID-Zwangstausch] Tick-Aufruf fehlgeschlagen:', err.message);
   }
-  // Audit-Log: Einträge älter als 90 Tage automatisch löschen
-  const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-  db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
+  // 1375j: Die 90-Tage-Frist des Verwalter-Verlaufs entfällt — die Tabelle gibt
+  // es nicht mehr (Aras 1375g: keine Listen auf dem Server).
   // 1375c: Replay-Anker nach 24 h räumen — dieselbe Frist, die eine Bitte um
   // Verknüpfung überhaupt lebt (`CHILD_LINK_REQUEST_TTL_MS`). Länger wäre
   // Datenhaltung ohne Zweck (**R6**): `/child-link` weist eine ältere Bitte
@@ -18704,31 +18685,12 @@ const server = createServer(async (req, res) => {
       const remaining1 = slot1Match ? null : v1;
       const remaining2 = slot2Match ? null : v2;
       const childRowIds = setAccountGuardians(child_id, remaining1, remaining2);
-      // 1353j: Das Lösen bekommt eine Zeile im Verlauf — bis dahin schrieb nur der
-      // Kind-Weg (`removed_by_child`) eine, dieser hier gar keine. Zwei Gründe:
-      // das Kind sieht in seinem Verlauf, dass sein Verwalter die Verknüpfung
-      // gelöst hat (vorher stand dort nichts), UND die Zeile ist der Anker für
-      // `isChildLinkRequestSpent` — ohne sie wäre eine gelöste Verknüpfung nur auf
-      // dem einen der beiden Löse-Wege gegen einen Replay geschützt.
-      //
-      // In `guardian_id` steht das KIND, nicht der Verwalter — genau wie bei
-      // `removed_by_child` (987h). Grund ist die Fremdschlüssel-Bindung der
-      // Tabelle: `guardian_id` muss auf eine `user_auth`-Zeile zeigen, und ein
-      // Verwalter, der nie per WS verbunden war, hat keine. Er kann trotzdem
-      // lösen (417r, mit mitgeliefertem Schlüssel) — die Zeile darf daran nicht
-      // scheitern, sonst bricht das Lösen selbst (400). Wer gehandelt hat, sagt
-      // deshalb `aktion`; `auditEntryActor` (FamilyTab) liest genau das. Lesen
-      // kann diese Zeile ohnehin nur noch das Kind: der Verwalter ist nach dem
-      // Lösen keiner mehr und kommt an den Verlauf nicht mehr heran.
-      db.run(
-        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [child_id, child_id, 'removed_by_guardian', 'guardian_link', new Date().toISOString()]
-      );
-      // 1375c: Der Replay-Riegel hängt seit hier an einem EIGENEN Anker, nicht
-      // mehr an der Zeile darüber. Der Verlauf ist Nutzerdaten und darf gelöscht
-      // werden; der Riegel ist ein Beweis und muss stehen bleiben. Solange die
-      // Zeile darüber existiert, sieht das Kind das Lösen weiterhin in seinem
-      // Verlauf — sie trägt jetzt nur keinen Schutz mehr.
+      // 1375j: HIER STAND EINE ZEILE FÜR DEN SERVER-VERLAUF — sie ist weg.
+      // Der Verlauf liegt auf den Geräten (1375h/i); was das Kind vom Lösen
+      // erfährt, schickt das Verwalter-Gerät seit 1375h selbst als
+      // unterschriebene Notiz (`guardian_audit_note`). Der Replay-Riegel, der bis
+      // 1353j ebenfalls an dieser Zeile hing, steht seit 1375c auf einem eigenen
+      // Anker.
       markChildLinkRequestsSpent(child_id);
 
       // Rück-Sperre (441l): War das der LETZTE Verwalter, fällt das Kind-Konto
@@ -18959,13 +18921,9 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: rateCheck.reason }));
         return;
       }
-      // Audit-Log schreiben (nur Metadaten — CR-1)
-      const now = new Date().toISOString();
-      db.run(
-        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [guardian_id, child_id, aktion.slice(0, 100), kategorie.slice(0, 50), now]
-      );
-      const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
+      // 1375j: Kein Server-Verlauf mehr. Das Kind schreibt seinen Eintrag selbst,
+      // sobald es die Zustellung geprüft hat (`recordVerifiedGuardianAction`) —
+      // mit genau der Unterschrift, die dieser Endpunkt oben ohnehin prüft.
       // Zustellung: WebSocket oder Sync-Queue
       let delivered = false;
       const notify = JSON.stringify({
@@ -18989,7 +18947,7 @@ const server = createServer(async (req, res) => {
       // quittiert. Der Server reicht den Online-Push nur durch (Relay) und hält
       // bei FSK zusätzlich den server-autoritativen Anker (oben, erlaubte Ausnahme).
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
+      res.end(JSON.stringify({ ok: true, delivered }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -19180,12 +19138,12 @@ const server = createServer(async (req, res) => {
         }
       }
 
-      // Audit (nur Metadaten): Der Abruf steht im Verwalter-Protokoll des Kindes
-      // (GET /child-settings/audit/:child_id) — nichts passiert hier unsichtbar.
-      db.run(
-        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [guardian_id, child_id, minted ? 'account_anchor_created' : 'account_anchor_read', 'konto', new Date().toISOString()]
-      );
+      // 1375j: Kein Server-Verlauf mehr — und für dieses Kind ist das eine
+      // Verbesserung, keine Lücke. Die Server-Zeile bekam es nie zu sehen (der
+      // Verlauf war ihm unter Stufe 12 verschlossen, dieser Endpunkt gilt nur
+      // bis 11). Seit 1375h schickt das Verwalter-Gerät den Abruf als
+      // unterschriebene Notiz an ALLE Geräte des Kindes — es erfährt also
+      // erstmals überhaupt, dass jemand seinen Anker geholt hat.
 
       // 1139: Die EINZIGE Stelle, an der ein EUDI-Anker den Server rechtmäßig
       // verlässt — und darum die einzige mit einer Freigabe. Sie gilt nur für
@@ -19306,12 +19264,12 @@ const server = createServer(async (req, res) => {
       // contact_device_id darf nicht in den Server-Verlauf, sonst hielte der
       // Server die Verknüpfung Kind<->konkreter-Kontakt. Der ausführliche
       // Verlauf ("Kontakt Lena freigegeben") lebt lokal beim Verwalter-Gerät.
-      const now = new Date().toISOString();
-      db.run(
-        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [parent_id, child_id, 'approve_contact', 'contact_approval', now]
-      );
-      const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
+      // 1375j: Kein Server-Verlauf mehr (Aras 1375g) — und damit auch kein
+      // `now` mehr: Beide Seiten schreiben ihren Eintrag selbst, der Verwalter
+      // beim Absenden, das Kind hinter der Signaturprüfung des Freigabe-Pakets,
+      // das es ohnehin bekommt. Beide nehmen dafür den Zeitpunkt aus der
+      // Unterschrift, nicht einen, den der Server erfindet. Der Klartext-Name
+      // blieb schon immer beim Verwalter (368g, Weg A).
       // Zustellung ans Kind: nur Live-WS (kein Server-Puffer, 483h).
       // 297: Die Verwalter-Signatur (parent_id + signature + timestamp) wird ans
       // Kind-Gerät durchgereicht. Das Kind prüft sie gegen den Public-Key seines
@@ -19363,7 +19321,7 @@ const server = createServer(async (req, res) => {
       // die Kontakt-Freigabe (child_contact_approved) ans Kind durch — kein Schein,
       // kein Zustellpuffer.
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
+      res.end(JSON.stringify({ ok: true, delivered }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -19453,12 +19411,12 @@ const server = createServer(async (req, res) => {
       // space_id darf nicht in den Server-Verlauf, sonst hielte der Server die
       // Verknüpfung Kind<->konkreter-Raum. Der ausführliche Verlauf
       // ("Raum X abonniert") lebt lokal beim Verwalter-Gerät.
-      const now = new Date().toISOString();
-      db.run(
-        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [parent_id, child_id, 'approve_calendar_sub', 'calendar_sub_approval', now]
-      );
-      const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
+      // 1375j: Kein Server-Verlauf mehr (Aras 1375g) — und damit auch kein
+      // `now` mehr: Beide Seiten schreiben ihren Eintrag selbst, der Verwalter
+      // beim Absenden, das Kind hinter der Signaturprüfung des Freigabe-Pakets,
+      // das es ohnehin bekommt. Beide nehmen dafür den Zeitpunkt aus der
+      // Unterschrift, nicht einen, den der Server erfindet. Der Klartext-Name
+      // blieb schon immer beim Verwalter (368g, Weg A).
       // Zustellung ans Kind: nur Live-WS (kein Server-Puffer, 483h). Die Verwalter-Signatur
       // (parent_id + signature + timestamp) wird durchgereicht; das Kind prüft sie
       // gegen den Public-Key seines Verwalters, bevor es das Abo anlegt.
@@ -19495,7 +19453,7 @@ const server = createServer(async (req, res) => {
       // outbox) und stellt sie über den Inbox-Relay (Hold-und-Pull) erneut zu, bis
       // das Kind quittiert.
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
+      res.end(JSON.stringify({ ok: true, delivered }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -19634,12 +19592,12 @@ const server = createServer(async (req, res) => {
       // space_id darf nicht in den Server-Verlauf, sonst hielte der Server die
       // Verknüpfung Kind<->konkretes-Haus. Der ausführliche Verlauf („Haus X
       // freigegeben") lebt lokal beim Verwalter-Gerät.
-      const now = new Date().toISOString();
-      db.run(
-        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [parent_id, child_id, 'approve_space_join', 'space_join_approval', now]
-      );
-      const auditId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
+      // 1375j: Kein Server-Verlauf mehr (Aras 1375g) — und damit auch kein
+      // `now` mehr: Beide Seiten schreiben ihren Eintrag selbst, der Verwalter
+      // beim Absenden, das Kind hinter der Signaturprüfung des Freigabe-Pakets,
+      // das es ohnehin bekommt. Beide nehmen dafür den Zeitpunkt aus der
+      // Unterschrift, nicht einen, den der Server erfindet. Der Klartext-Name
+      // blieb schon immer beim Verwalter (368g, Weg A).
       // Die eigentliche Beitrittsanfrage — identisch zu der, die ein Konto ab
       // FSK 12 selbst erzeugt.
       recordJoinRequest({ userId: child_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed });
@@ -19674,7 +19632,7 @@ const server = createServer(async (req, res) => {
       // Die Beitrittsanfrage steht davon unabhängig schon — sie hängt nicht
       // daran, dass das Kind die Zusage sieht.
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, audit_id: auditId, delivered }));
+      res.end(JSON.stringify({ ok: true, delivered }));
     } catch {
       res.writeHead(400); res.end();
     }
@@ -19682,73 +19640,12 @@ const server = createServer(async (req, res) => {
   }
 
   // ── GET /child-settings/audit/:child_id — Audit-Log abrufen ─────────────────
-  const auditMatch = req.method === 'GET' && req.url?.match(/^\/child-settings\/audit\/([^?]+)/);
-  if (auditMatch) {
-    try {
-      const kindId = decodeURIComponent(auditMatch[1]);
-      const url = new URL(req.url, `http://localhost:${PORT}`);
-      const requesterId = url.searchParams.get('requester_id');
-      const sig = url.searchParams.get('signature');
-      const ts = url.searchParams.get('timestamp');
-      if (!requesterId || !sig || !ts) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
-        return;
-      }
-      // 1177: Zeitstempel-Frist wie an den beiden Export-Endpunkten (1142d). Der
-      // Zeitstempel hing bisher nur in der Signatur, sein ALTER prüfte niemand.
-      // Beim GET stehen Kennung, Zeit und Signatur aber komplett in der Adresse:
-      // eine einmal erzeugte Adresse war damit ein unbegrenzt gültiger Schlüssel
-      // zum ganzen Verwalter-Verlauf dieses Kindes — wer sie irgendwo aufschnappt
-      // (Verlauf, Protokoll, geteilter Bildschirm), liest ihn Jahre später noch.
-      // Vor der Signaturprüfung, damit die Frist als erstes greift.
-      if (!isTimestampFresh(ts)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_expired' }));
-        return;
-      }
-      // ECDSA-Signaturverifikation
-      const valid = await verifyEcdsaSignature(requesterId, sig, kindId + 'audit' + ts);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
-      const rows = db.exec(
-        `SELECT fsk_stufe FROM user_auth WHERE device_id = ?`,
-        [kindId]
-      );
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_not_found' }));
-        return;
-      }
-      const [fsk] = rows[0].values[0];
-      // 1046: Verwalter kontoweit lesen (siehe getAccountGuardians).
-      const { v1, v2 } = getAccountGuardians(kindId);
-      const isVerwalter = isGuardianMatch(requesterId, v1, v2);
-      const isSelf = requesterId === kindId && fsk >= 12;
-      if (!isVerwalter && !isSelf) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'access_denied' }));
-        return;
-      }
-      // Audit-Log abfragen
-      const auditRows = db.exec(
-        `SELECT id, guardian_id, aktion, kategorie, zeitstempel FROM guardian_audit_log WHERE child_id = ? ORDER BY zeitstempel DESC LIMIT 200`,
-        [kindId]
-      );
-      const audits = auditRows.length ? auditRows[0].values.map(r => ({
-        id: r[0], guardian_id: r[1], aktion: r[2], kategorie: r[3], zeitstempel: r[4],
-      })) : [];
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ audits }));
-    } catch {
-      res.writeHead(500); res.end();
-    }
-    return;
-  }
+  // 1375j: `GET /child-settings/audit/:child_id` ist ENTFERNT — mit der Tabelle,
+  // die er auslieferte. Der Verlauf liegt auf den Geräten beider Seiten
+  // (`child-guardian-audit.ts` beim Kind, `guardian-audit-local.ts` beim
+  // Verwalter, 1375h/i); es gibt hier nichts mehr zu holen. Mit ihm fallen seine
+  // Riegel weg, weil sie gegenstandslos sind: die Zeitstempel-Frist aus 1177 und
+  // die Zugriffsprüfung „Verwalter oder Kind ab 12".
 
   // 987b: POST /child-settings/self-determination ENTFERNT (mit dem Schalter
   // „Verwalter-Einstellungen erlauben", ab FSK 16). Er war ein zweiter Schalter für
@@ -19837,11 +19734,9 @@ const server = createServer(async (req, res) => {
         return;
       }
       const rgChildRowIds = setAccountGuardians(child_id, rgSlot1 ? null : rgV1, rgSlot2 ? null : rgV2);
-      // Audit-Log: Art + Datum, kein Inhalt (368g). Handelnder ist das Kind selbst.
-      db.run(
-        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-        [child_id, child_id, 'removed_by_child', 'guardian_link', new Date().toISOString()]
-      );
+      // 1375j: Kein Server-Verlauf mehr. Das Kind hat selbst gehandelt und
+      // schreibt seinen Eintrag auf seinem eigenen Gerät (`recordOwnAuditEntry`)
+      // — dort kann ihn auch kein Verwalter mehr löschen.
       // 1375c: Der eigentliche Replay-Riegel — eigener Anker statt der Zeile
       // darüber. Genau hier lag der gemessene Riss: das Kind löst, übt danach
       // sein Löschrecht aus, und der alte Antrag des Ex-Verwalters trug wieder.
@@ -19937,48 +19832,16 @@ const server = createServer(async (req, res) => {
         return;
       }
       const now = new Date().toISOString();
-      // 1142g: Geloggt wird NUR, wenn wirklich ein Verwalter auf das Konto eines
-      // Kindes sieht. Der Eigen-Abruf schreibt nichts mehr.
-      //
-      // Vorher lief die Zeile bedingungslos — und weil der Eigen-Export der App
-      // („Deine Daten") diesen Weg bei JEDEM Nutzer mitgeht, legte auch ein
-      // Erwachsener ganz ohne Verwalter-Verhältnis bei jedem Download einen
-      // neuen dauerhaften Datensatz über sich auf dem Server an. Ein
-      // Verwalter-Verlauf ohne Verwalter dokumentiert nichts (R6/S2: keine
-      // Zeile ohne Zweck), und wer sein Auskunftsrecht ausübt, soll dabei nicht
-      // erst neue Spuren erzeugen.
-      //
-      // R2 hängt mit dran: die Einträge, die ein selbstbestimmtes Kind (ab
-      // FSK 12) durch seinen EIGENEN Export erzeugte, konnte ein Verwalter
-      // später lesen, sobald die Stufe wieder gesenkt wurde — genau der
-      // Bereich, in den Sorgeberechtigte nicht hineinsehen. Bestands-Zeilen
-      // dieser Art räumt die Migration in initDb weg.
-      //
-      // Die Bedingung fragt BEIDES ab — Verwalter-Rolle und „nicht ich selbst".
-      // `isVerwalter` allein würde eine Zeile mit guardian_id == child_id
-      // zulassen, falls je ein Konto als eigener Verwalter einträte; dann liefen
-      // diese Stelle und die Migration auseinander (die räumt genau solche
-      // Zeilen weg), und der Verlauf bekäme wieder Einträge, die niemandem
-      // etwas sagen.
-      const isGuardianAccess = isVerwalter && requesterId !== kindId;
-      if (isGuardianAccess) {
-        db.run(
-          `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
-          [requesterId, kindId, 'art20_export', 'export', now]
-        );
-      }
+      // 1375j: Der Abruf schreibt keine Server-Zeile mehr — es gibt keine
+      // Tabelle mehr, in die er schriebe. Dass ein Verwalter die Daten seines
+      // Kindes heruntergeladen hat, erfährt das Kind seit 1375h direkt: sein
+      // Verwalter-Gerät schickt eine unterschriebene Notiz an alle seine Geräte.
+      // Der frühere Riegel dafür (`isGuardianAccess`, 1142g — nur ein echter
+      // Verwalter-Zugriff schrieb, nie der Eigen-Abruf) ist damit gegenstandslos.
       // Export-Daten zusammenstellen
       const guardianRelations = [];
       if (v1) guardianRelations.push({ guardian_id: v1, rolle: 'guardian_1' });
       if (v2) guardianRelations.push({ guardian_id: v2, rolle: 'guardian_2' });
-      // Audit-Log
-      const auditRows = db.exec(
-        `SELECT id, guardian_id, aktion, kategorie, zeitstempel FROM guardian_audit_log WHERE child_id = ? ORDER BY zeitstempel DESC`,
-        [kindId]
-      );
-      const auditLog = auditRows.length ? auditRows[0].values.map(r => ({
-        id: r[0], guardian_id: r[1], aktion: r[2], kategorie: r[3], zeitstempel: r[4],
-      })) : [];
       // 483h: pending_sync entfällt aus dem Export — der Server hält keinen
       // Verwalter→Kind-Puffer mehr (guardian_settings_sync ausgebaut).
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -19991,7 +19854,9 @@ const server = createServer(async (req, res) => {
           // der Schalter „Verwalter-Einstellungen erlauben" gibt es nicht mehr,
           // ab FSK 12 ist ohnehin nichts mehr erlaubt.
           fsk_stufe: fsk,
-          audit_log: auditLog,
+          // 1375j: `audit_log` entfällt — der Verlauf liegt auf den Geräten und
+          // geht über den lokalen Eigen-Export mit hinaus (`gdpr-export.ts`,
+          // Kategorie `verwalter_verlauf`), nicht mehr über diesen Endpunkt.
         },
       }));
     } catch {
@@ -20106,11 +19971,20 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Art. 17: Ohne Vorbehalt löschen — keine Aufbewahrungspflicht.
-      // 483h: guardian_settings_sync ist ausgebaut — es gibt keinen Server-Puffer
-      // mehr zu löschen (die gehaltene Outbox liegt rein lokal beim Verwalter).
-      db.run(`DELETE FROM guardian_audit_log WHERE child_id = ?`, [kindId]);
+      // 483h: guardian_settings_sync ist ausgebaut, 1375j: guardian_audit_log
+      // ebenfalls. Zu diesem Kind liegt damit HIER nichts mehr, was dieser
+      // Endpunkt löschen könnte.
+      //
+      // Er bleibt trotzdem stehen (Auftrag 1375j: „das Löschrecht bleibt"), sagt
+      // aber die Wahrheit: `deleted` ist leer. Vorher antwortete er
+      // `{audit_log: true}` — nach dem Ausbau wäre das eine Zusage über eine
+      // Löschung, die gar nicht mehr stattfindet (**P14**, **S7**: ein
+      // Versprechen ohne Beleg ist Werbung).
+      //
+      // Was das Kind wirklich löschen will, liegt auf seinen Geräten; der Weg
+      // dorthin ist das Konto-Löschen (`/account/delete`), nicht dieser Aufruf.
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, deleted: { audit_log: true } }));
+      res.end(JSON.stringify({ ok: true, deleted: {} }));
     } catch {
       res.writeHead(400); res.end();
     }

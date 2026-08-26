@@ -221,7 +221,15 @@ try {
   assertEq(exportByGuardian.json?.error, 'child_self_verified', '8a Verwalter-Export → child_self_verified');
   const exportBySelf = await get(`/child-settings/export/${encodeURIComponent(childId)}${await signChildExportQuery(childIdent, childId)}`);
   assertEq(exportBySelf.status, 200, '8b Kind exportiert selbst → 200');
-  assertEq(Array.isArray(exportBySelf.json?.export?.audit_log), true, '8b Eigen-Export enthält den Verwalter-Verlauf');
+  // 1375j: `audit_log` kommt hier NICHT mehr — der Verwalter-Verlauf liegt auf
+  // den Geräten (Aras 1375g: keine Listen auf dem Server) und geht über den
+  // lokalen Eigen-Export mit hinaus (`gdpr-export.ts`, Kategorie
+  // `verwalter_verlauf`, gemessen in `tests/gdpr-export-hardware-key.spec.ts`).
+  // Geprüft wird darum, dass das Feld wirklich WEG ist: bliebe es als leere
+  // Liste stehen, sähe die Auskunft vollständig aus und wäre es nicht.
+  assertEq(exportBySelf.json?.export?.audit_log, undefined, '8b kein Server-Verlauf mehr im Export');
+  assertEq(Array.isArray(exportBySelf.json?.export?.guardian_relations), true,
+    '8c die Verwalter-Verknüpfungen stehen weiterhin drin');
 
   // ── 9) Keine stehengebliebene Sperre ─────────────────────────────────────
   // Das Anrufen wurde in Schritt 1b mit FSK 6 abgeschaltet. Nähme man dem

@@ -1,11 +1,17 @@
-// Deckblatt 1177 — die beiden signierten Kind-GETs lassen ihren Zeitstempel ablaufen.
+// Deckblatt 1177 — der signierte Kind-GET lässt seinen Zeitstempel ablaufen.
 //
 // Befund (aufgefallen bei 1142d): Nachdem die beiden Export-Endpunkte eine Frist
 // bekommen hatten, blieben zwei signierte GETs übrig, die das ALTER ihres
 // Zeitstempels nie prüften:
 //   * GET /child-settings/audit/:child_id — der ganze Verwalter-Verlauf eines Kindes.
 //   * GET /child-settings/:child_id       — FSK-Stufe, Verwalter-Beziehung, Kind-Schalter.
-// Beide verlangen requester_id + signature + timestamp und binden die Zeit in die
+//
+// 1375j: Den ERSTEN gibt es nicht mehr — der Verwalter-Verlauf liegt auf den
+// Geräten, der Endpunkt ist mit `guardian_audit_log` entfallen (Aras 1375g).
+// Geprüft wird darum nur noch der zweite; die Bauform der Prüfung bleibt, weil
+// sie für jeden künftigen signierten GET dieselbe ist.
+//
+// Beide verlangten requester_id + signature + timestamp und binden die Zeit in die
 // Signatur ein — aber gegen die Uhr hielt sie niemand. Beim GET stehen Kennung,
 // Zeit und Signatur komplett in der ADRESSE: eine einmal erzeugte Adresse war
 // damit ein unbegrenzt gültiger Schlüssel zu diesen Daten. Wer sie irgendwo
@@ -96,7 +102,6 @@ const childId = childIdent.id;
 // Die beiden Endpunkte, Seite an Seite geprüft: Adresse + der Zweck-String, den
 // die Signatur deckt.
 const ENDPUNKTE = [
-  { name: 'Verlauf', pfad: (id) => `/child-settings/audit/${encodeURIComponent(id)}`, zweck: 'audit' },
   { name: 'Kind-Einstellungen', pfad: (id) => `/child-settings/${encodeURIComponent(id)}`, zweck: 'child_settings' },
 ];
 
@@ -109,8 +114,12 @@ try {
   // Signaturen werden gegen den live im WS-Login bewiesenen Schlüssel geprüft
   // (374) — wer unterschreibt, muss online sein und bleiben.
   sockets = [await online(TEST_PORT, guardian), await online(TEST_PORT, childIdent)];
-  assertEq((await get('/child-settings/audit/' + encodeURIComponent(childId))).status, 400,
+  assertEq((await get('/child-settings/' + encodeURIComponent(childId))).status, 400,
     '0a ohne Parameter gar nichts (Vorbedingung)');
+  // 1375j: Und der weggefallene Endpunkt ist wirklich weg — nicht bloß
+  // unbenutzt. Sonst stünde er still offen und niemand merkte es.
+  assertEq((await get('/child-settings/audit/' + encodeURIComponent(childId))).status, 404,
+    '0a2 GET /child-settings/audit/:child_id gibt es nicht mehr');
   const { status: linkStatus } = await (async () => {
     const r = await fetch(`${BASE}/child-link`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
