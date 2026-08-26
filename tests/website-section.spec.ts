@@ -190,3 +190,43 @@ test.describe('Webseite-Sektion — die angeschriebene Laufzeit (1421l)', () => 
     expect(text).not.toContain('verloren');
   });
 });
+
+test.describe('Webseite-Sektion — der Ausgang (1421m)', () => {
+  test('„Adresse abgeben" sagt, was wirklich passiert — nicht „gelöscht"', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('button', { name: 'Abgeben' }).click();
+
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('Adresse abgeben?');
+    await expect(dialog).toContainText('ein halbes Jahr für dich reserviert');
+    await expect(dialog).toContainText('mit einem Druck zurück');
+    // Das Haus bleibt — nur der Auftritt geht. Bis 1421 war „lösche das Haus"
+    // der einzige Ausweg, und genau den soll niemand hier wiederfinden.
+    await expect(dialog).toContainText('Dein Haus bleibt');
+    const text = (await dialog.innerText()).toLowerCase();
+    expect(text).not.toContain('haus löschen');
+    expect(text).not.toContain('lösche das haus');
+  });
+
+  test('abgeben schickt eine Erneuerung, die das Abgeben mit unterschreibt', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('button', { name: 'Abgeben' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Adresse abgeben' }).click();
+    await page.waitForTimeout(300);
+
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    const renew = raus.filter((r: { url: string }) => r.url.includes('/site-renew'));
+    expect(renew).toHaveLength(1);
+    const body = renew[0].body as { abgeben?: boolean; signature?: string };
+    // Der Schalter muss MITGESCHICKT werden — der Server prüft ihn gegen die
+    // Unterschrift, ein Weglassen wäre eine Verlängerung statt eines Abgebens.
+    expect(body.abgeben).toBe(true);
+    expect(body.signature).toBeTruthy();
+  });
+
+  test('eine ruhende Seite bietet das Abgeben nicht noch einmal an', async ({ page }) => {
+    await mount(page, 'ruht');
+    await expect(page.locator(HOST).getByRole('button', { name: 'Abgeben' })).toHaveCount(0);
+    await expect(page.locator(HOST).getByRole('button', { name: 'Seite zurückholen' })).toBeVisible();
+  });
+});

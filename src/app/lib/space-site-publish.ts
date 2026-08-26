@@ -173,14 +173,19 @@ export async function publishSiteBlock(
  */
 export async function renewSite(
   spaceId: string,
-): Promise<{ ok: true; laeuftBis: string; aufgeweckt: boolean } | { ok: false; grund: string }> {
+  /** true = die Seite ABGEBEN statt verlängern. Deckt die Unterschrift mit. */
+  abgeben = false,
+): Promise<
+  | { ok: true; laeuftBis?: string; aufgeweckt?: boolean; abgegeben?: boolean }
+  | { ok: false; grund: string }
+> {
   const identity = loadIdentity();
   if (!identity) return { ok: false, grund: "Kein Konto auf diesem Gerät." };
   const base = signalingBaseUrl();
   if (!base) return { ok: false, grund: "Keine Verbindung zum Server." };
 
   const timestamp = Date.now();
-  const canonical = `site-renew|${spaceId}|${identity.deviceId}|${timestamp}`;
+  const canonical = `site-renew|${spaceId}|${identity.deviceId}|${timestamp}|${abgeben ? 1 : 0}`;
   let signature: string;
   try {
     signature = await signData(getSigningKey(identity), canonical);
@@ -196,13 +201,15 @@ export async function renewSite(
         sender_id: identity.deviceId,
         signature,
         timestamp,
+        abgeben,
         public_key_jwk: identity.publicKeyJwk,
       }),
     });
     const json = (await res.json().catch(() => null)) as
-      { ok?: boolean; laeuft_bis?: string; aufgeweckt?: boolean; error?: string } | null;
-    if (res.ok && json?.ok && json.laeuft_bis) {
-      return { ok: true, laeuftBis: json.laeuft_bis, aufgeweckt: !!json.aufgeweckt };
+      { ok?: boolean; laeuft_bis?: string; aufgeweckt?: boolean; abgegeben?: boolean; error?: string } | null;
+    if (res.ok && json?.ok) {
+      if (json.abgegeben) return { ok: true, abgegeben: true };
+      if (json.laeuft_bis) return { ok: true, laeuftBis: json.laeuft_bis, aufgeweckt: !!json.aufgeweckt };
     }
     switch (json?.error) {
       case "not_founder":

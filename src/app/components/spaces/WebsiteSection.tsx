@@ -33,6 +33,7 @@ import InlineError from "../InlineError";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import Toggle from "../Toggle";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
+import ActionRow from "../ActionRow";
 import {
   publishSiteBlock, renewSite, SITE_LIMITS,
   type SiteBlockId, type SiteBlockPayload,
@@ -109,18 +110,18 @@ export interface WebsiteSectionProps {
   laeuftBis?: string | null;
   /** Ruht die Seite gerade? Dann ist der Knopf „zurückholen", nicht „verlängern". */
   ruht?: boolean;
-  /** „Adresse abgeben" — liegt beim Aufrufer, weil es die Adresse betrifft. */
-  onAdresseAbgeben?: () => void;
 }
 
 export default function WebsiteSection({
-  spaceId, slug, bausteine, onGeaendert, onAdresseAbgeben, laeuftBis, ruht = false,
+  spaceId, slug, bausteine, onGeaendert, laeuftBis, ruht = false,
 }: WebsiteSectionProps) {
   const [frage, setFrage] = useState<{ def: BausteinDef; einschalten: boolean } | null>(null);
   const [laeuft, setLaeuft] = useState<string | null>(null);
   const [fehler, setFehler] = useState<{ id: string; grund: string } | null>(null);
   const [laeuftRenew, setLaeuftRenew] = useState(false);
   const [renewFehler, setRenewFehler] = useState<string | null>(null);
+  const [frageAbgeben, setFrageAbgeben] = useState(false);
+  const [abgebenFehler, setAbgebenFehler] = useState<string | null>(null);
 
   const alle = [...BAUSTEINE, ...ANHAENGE];
   const anzahlAn = alle.filter((b) => bausteine[b.id]?.enabled).length;
@@ -281,12 +282,56 @@ export default function WebsiteSection({
         er ist kein Baustein und lässt sich nicht ausschalten.
       </NoticeBox>
 
-      {onAdresseAbgeben && (
-        <Button variant="soft" tone="danger" block onClick={onAdresseAbgeben}>
-          <Trash2 size={15} aria-hidden="true" />
-          Adresse abgeben
-        </Button>
+      {!ruht && (
+        <>
+          <ActionRow
+            icon={<Trash2 size={16} aria-hidden="true" />}
+            iconTone="danger"
+            title="Adresse abgeben"
+            subtitle="Die Seite geht offline, das Haus bleibt"
+            actionLabel="Abgeben"
+            actionVariant="soft"
+            onAction={() => setFrageAbgeben(true)}
+          />
+          {abgebenFehler && <InlineError>{abgebenFehler}</InlineError>}
+        </>
       )}
+
+      {/* Aufhören muss so einfach sein wie anfangen. Und der Dialog sagt, was
+          wirklich passiert — nicht „gelöscht": die Adresse bleibt ein halbes
+          Jahr für den Gründer reserviert, und der Weg zurück ist derselbe eine
+          Druck wie bei einer ausgelaufenen Seite. */}
+      <ConfirmDialog
+        open={frageAbgeben}
+        onOpenChange={(offen: boolean) => { if (!offen) setFrageAbgeben(false); }}
+        title="Adresse abgeben?"
+        description="Die Seite geht sofort offline. Dein Haus bleibt, mit allem was darin ist — nur der Auftritt im Internet ist weg."
+        confirmLabel="Adresse abgeben"
+        variant="destructive"
+        busy={laeuftRenew}
+        onConfirm={async () => {
+          setFrageAbgeben(false);
+          setLaeuftRenew(true);
+          setAbgebenFehler(null);
+          const a = await renewSite(spaceId, true);
+          setLaeuftRenew(false);
+          if (!a.ok) { setAbgebenFehler(a.grund); return; }
+          onGeaendert();
+        }}
+      >
+        <div className="mb-5 p-3 bg-surface-2 rounded-xl text-[13px] leading-relaxed text-fg-muted">
+          <p>
+            <span className="font-mono text-fg">aregoland.eu/{slug}</span> bleibt danach
+            <b className="text-fg"> ein halbes Jahr für dich reserviert</b>. In dieser Zeit kann sie
+            niemand anders bekommen, und du holst sie mit einem Druck zurück — ohne neuen Antrag.
+            Erst danach ist sie frei.
+          </p>
+          <p className="mt-2">
+            Dein Text bleibt so lange liegen. Was Suchmaschinen oder Leser schon kopiert haben,
+            können wir nicht zurückholen.
+          </p>
+        </div>
+      </ConfirmDialog>
 
       {/* ── Der Dialog vor dem Schalten (S6) ──────────────────────── */}
       {/* Der kanonische Bestätigungs-Dialog (0.1.8), kein Eigenbau: Titel,

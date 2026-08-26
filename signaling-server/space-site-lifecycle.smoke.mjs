@@ -32,12 +32,14 @@
 // Lauf: `node signaling-server/space-site-lifecycle.smoke.mjs`
 // Im Deploy-Gate: Phase 1b nimmt `signaling-server/*.smoke.mjs` per Glob.
 //
-// WIE VERLÄSSLICH ER IST (gemessen am 26.08.2026, 26 Zusicherungen):
-//   * Gegen den heilen Stand: 5 von 5 Läufen grün.
-//   * Gegen den kaputten Stand: 6 von 6 einzeln eingebauten Rückfällen gefangen
-//     — 30-Tage-Ausnahme entfernt, Warnung feuert bei jedem Takt, ruhende Seite
-//     antwortet wieder mit Inhalt, Verwaisten-Regel räumt die ruhende Adresse,
-//     Gründer-Prüfung beim Zurückholen entfernt, endgültige Frist ignoriert.
+// WIE VERLÄSSLICH ER IST (gemessen am 26.08.2026, 35 Zusicherungen):
+//   * Gegen den heilen Stand: 5 von 5 Läufen grün, in zwei Runden gemessen.
+//   * Laufzeit (1421l): 6 von 6 Rückfällen gefangen — 30-Tage-Ausnahme entfernt,
+//     Warnung feuert bei jedem Takt, ruhende Seite antwortet wieder mit Inhalt,
+//     Verwaisten-Regel räumt die ruhende Adresse, Gründer-Prüfung beim
+//     Zurückholen entfernt, endgültige Frist ignoriert.
+//   * Abgeben (1421m): 3 von 3 gefangen —  nicht in der Unterschrift,
+//     Abgeben nimmt den Inhalt mit, Abgeben lässt das Haus in der Suche.
 //
 // Der vierte Punkt war beim Schreiben ein ECHTER Fehler, kein erfundener: der
 // Takt legte die Seite schlafen und räumte sie ein paar Zeilen später im selben
@@ -142,8 +144,8 @@ async function seite() {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
-async function erneuere(identity = gruender, timestamp = Date.now()) {
-  const canonical = `site-renew|${MIT}|${identity.id}|${timestamp}`;
+async function erneuere(identity = gruender, timestamp = Date.now(), abgeben = 0) {
+  const canonical = `site-renew|${MIT}|${identity.id}|${timestamp}|${abgeben}`;
   const sig = await webcrypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(canonical),
   );
@@ -154,6 +156,7 @@ async function erneuere(identity = gruender, timestamp = Date.now()) {
       sender_id: identity.id,
       signature: Buffer.from(sig).toString('base64'),
       timestamp,
+      abgeben: abgeben === 1,
       public_key_jwk: identity.jwk,
     }),
   });
@@ -281,6 +284,53 @@ await waitForReady();
   const nachher = adressZeile();
   check(!!nachher.ruht_seit,
     'eine ruhende Seite weckt das Lebenszeichen NICHT auf — dafür ist site-renew da (P16)');
+}
+
+// ── Abgeben: aufhören ist so einfach wie anfangen (1421m) ───────────────────
+{
+  seedeHaus(MIT, tage(-1));
+  seedeAdresse({ laeuftBis: tage(+300) });
+  db.run(
+    `INSERT OR REPLACE INTO public_space_site (space_id, block_id, enabled, payload_json, updated_at)
+     VALUES (?, 'willkommen', 1, '{heading:Holz}', ?)`, [MIT, tage(-1)],
+  );
+
+  // Der Schalter steckt IN der Unterschrift. Ohne das könnte ein Zwischenglied
+  // einer gültigen Verlängerung ein `abgeben: true` beilegen und die Seite
+  // abschalten, ohne die Unterschrift zu brechen.
+  const untergeschoben = await fetch(`${BASE}/spaces/${encodeURIComponent(MIT)}/site-renew`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ...(await (async () => {
+        const ts = Date.now();
+        const canonical = `site-renew|${MIT}|${gruender.id}|${ts}|0`;   // signiert OHNE Abgeben
+        const sig = await webcrypto.subtle.sign(
+          { name: 'ECDSA', hash: 'SHA-256' }, gruender.priv, new TextEncoder().encode(canonical),
+        );
+        return { sender_id: gruender.id, signature: Buffer.from(sig).toString('base64'), timestamp: ts, public_key_jwk: gruender.jwk };
+      })()),
+      abgeben: true,                                                  // … aber mitgeschickt
+    }),
+  });
+  check(untergeschoben.status === 401,
+    'ein untergeschobenes abgeben bricht die Unterschrift: 401');
+  check(!adressZeile().ruht_seit, 'und die Seite läuft weiter');
+
+  const echt = await erneuere(gruender, Date.now(), 1);
+  check(echt.status === 200 && echt.json?.abgegeben === true, 'gründer-signiert: die Adresse ist abgegeben');
+  check(echt.json?.reserviert_tage === 182, 'die Antwort nennt die Reservierungs-Frist');
+
+  const z = adressZeile();
+  check(!!z.ruht_seit, 'die Seite ruht');
+  check(!hausDa(MIT), 'aus der Suche ist das Haus raus');
+  check(bausteineDa() > 0, 'der Inhalt bleibt liegen — der Weg zurück ist derselbe eine Druck');
+
+  const s2 = await seite();
+  check(s2.json?.dormant === true, 'die Adresse antwortet als ruhend, nicht mit 404');
+
+  const zurueck = await erneuere();
+  check(zurueck.status === 200 && zurueck.json?.aufgeweckt === true, 'und ein Druck holt sie zurück');
 }
 
 console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);

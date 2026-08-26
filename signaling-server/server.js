@@ -18520,10 +18520,38 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_skew' }));
         return;
       }
-      const canonical = `site-renew|${spaceId}|${senderId}|${timestamp}`;
+      // Die Unterschrift deckt AUCH das Abgeben. Ohne das könnte ein
+      // Zwischenglied einer gültigen Verlängerung ein `abgeben: true`
+      // beilegen und die Seite abschalten, ohne die Unterschrift zu brechen —
+      // dieselbe Bruchart wie beim erzwungenen Impressum-Schalter in 1421h.
+      const abgeben = data?.abgeben === true ? 1 : 0;
+      const canonical = `site-renew|${spaceId}|${senderId}|${timestamp}|${abgeben}`;
       if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+
+      // Aufgabe 1421m: derselbe Weg trägt auch das ABGEBEN. Aufhören muss so
+      // einfach sein wie anfangen — und es ist dieselbe Mechanik, nur in die
+      // andere Richtung: die Seite geht schlafen, die Adresse bleibt ein halbes
+      // Jahr reserviert, ein Druck holt sie zurück. Ein eigener Endpunkt dafür
+      // wäre eine zweite Stelle mit denselben Fristen, die auseinanderlaufen
+      // kann.
+      if (abgeben) {
+        const jetztIso = new Date().toISOString();
+        db.run(
+          `UPDATE public_space_urls SET ruht_seit = ?, gewarnt_am = NULL WHERE space_id = ?`,
+          [jetztIso, spaceId],
+        );
+        // Aus der Suche geht das Haus mit — genau wie beim Auslaufen. Der
+        // INHALT bleibt liegen, sonst gäbe es nichts zurückzuholen.
+        db.run(`DELETE FROM public_spaces WHERE space_id = ?`, [spaceId]);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          ok: true, slug, abgegeben: true, ruht_seit: jetztIso,
+          reserviert_tage: SITE_DORMANT_KEEP_DAYS,
+        }));
         return;
       }
 

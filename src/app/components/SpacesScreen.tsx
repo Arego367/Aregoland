@@ -56,6 +56,7 @@ import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import WebsiteSection from "./spaces/WebsiteSection";
+import { renewSite } from "@/app/lib/space-site-publish";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
 import WorldTab from "./spaces/WorldTab";
@@ -12724,9 +12725,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         const urlActive = urlRequest?.status === 'approved';
                         if (!urlActive) return null;
                         return (
-                          <div className="bg-warning-soft border border-warning/30 rounded-xl p-3 mb-3">
-                            <p className="text-[11px] text-warning leading-relaxed">
-                              {t('spaces.visibilityLockedByUrl', { defaultValue: 'Dieses Haus hat eine öffentliche URL — darum bleibt es in der Suche zu finden. Wenn du das nicht mehr willst, lösche das Haus.' })}
+                          <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 mb-3">
+                            {/* 1421m: Vorher stand hier „Wenn du das nicht mehr
+                                willst, lösche das Haus" — ein „geht nicht" ohne
+                                auflösbaren Grund (P14), und für eine Firma, die
+                                zumacht oder sich umbenennt, keine Antwort.
+                                Jetzt steht die FOLGE da, und der Schalter ist
+                                wieder wählbar. */}
+                            <p className="text-[11px] text-accent leading-relaxed">
+                              Dieses Haus hat eine Webseite unter{' '}
+                              <span className="font-mono">aregoland.eu/{urlRequest?.slug_wish}</span>.
+                              Nimmst du es aus der Suche, geht die Seite mit offline — die Adresse
+                              bleibt danach ein halbes Jahr für dich reserviert.
                             </p>
                           </div>
                         );
@@ -12762,8 +12772,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           { id: "private" as const, label: "Nicht zu finden", icon: <EyeOff size={14}  aria-hidden="true" />, desc: "Beitritt nur per Einladung" },
                         ]).map(opt => {
                           const urlActive = urlRequest?.status === 'approved';
-                          // „Nicht zu finden" bei aktivem Slug deaktiviert.
-                          const disabled = urlActive && opt.id === 'private';
+                          // 1421m: NICHT mehr gesperrt. Aufhören muss so einfach
+                          // sein wie anfangen; ein gesperrter Knopf mit „lösche
+                          // das Haus" daneben war der falsche Weg (P14). Der
+                          // Schalter fragt jetzt nach und nimmt die Seite mit —
+                          // sie ruht danach, die Adresse bleibt ein halbes Jahr
+                          // reserviert, ein Druck holt sie zurück.
+                          const nimmtSeiteMit = urlActive && opt.id === 'private';
+                          const disabled = false;
                           return (
                           <button key={opt.id}
                             disabled={disabled}
@@ -12773,6 +12789,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             aria-pressed={(selectedSpace.visibility ?? "private") === opt.id}
                             onClick={async () => {
                               if (disabled) return;
+                              if (nimmtSeiteMit) {
+                                // Die Folge ausdrücklich bestätigen lassen: sie
+                                // trifft etwas, das im offenen Internet steht.
+                                const weiter = window.confirm(
+                                  'Damit geht auch deine Webseite offline.\n\n'
+                                  + `aregoland.eu/${urlRequest?.slug_wish ?? ''} bleibt danach ein halbes Jahr `
+                                  + 'für dich reserviert. Ein Druck holt sie mit allem Inhalt zurück.',
+                                );
+                                if (!weiter) return;
+                                // Erst die Seite schlafen legen, DANN die
+                                // Sichtbarkeit umstellen. Andersherum stünde das
+                                // Haus kurz als „nicht zu finden" da, während
+                                // seine Seite noch im Netz ist (P16 — im Zweifel
+                                // bleibt der sichere Zustand stehen).
+                                const a = await renewSite(selectedSpace.id, true);
+                                if (!a.ok) { window.alert(a.grund); return; }
+                                setSiteReloadTick((tick) => tick + 1);
+                              }
                               const updated = { ...selectedSpace, visibility: opt.id };
                               saveSettings(updated);
                               if (opt.id === "public" && identity) {
