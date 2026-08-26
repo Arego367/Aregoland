@@ -31,6 +31,7 @@ import { externalizeMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
+  mayTakePartInGroups,
   type GroupMember,
 } from "@/app/lib/menschen-group-members";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
@@ -2383,6 +2384,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         priorMembers: loadGroupMembers(msg.groupId),
         broughtMembers: msg.members,
         matches: isSenderAccountBound,
+        // FSK (1358): Der Bootstrap ist der zweite Weg, auf dem hier eine bis
+        // dahin unbekannte Gruppe ENTSTEHT — die erste Nachricht bringt Meta +
+        // Mitgliederliste selbst mit. „Gruppe anlegen" trägt Stufe 12
+        // (`contact:group-create`); unter 12 entsteht auf diesem Gerät keine
+        // Gruppe, sonst wäre die Zahl über diesen Weg zu umgehen. Eine BEKANNTE
+        // Gruppe bleibt unberührt (nicht-leere Autorität) — gestuft ist das
+        // Entstehen, nicht das Reden in einer Gruppe, die schon da ist.
+        allowBootstrap: mayTakePartInGroups(),
       })) return;
 
       if (msg.groupMeta && !loadGroupMeta(msg.groupId)) {
@@ -2654,6 +2663,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // (der sich in der Liste nicht als Owner ausweist) und blockt einen
         // längst Entfernten trotz Owner-Selbst-Auskunft.
         if (!senderIsOwner && !(members.length > 0 && senderPrivileged)) return;
+        // FSK (1358): „Gruppe anlegen" trägt Stufe 12 (`contact:group-create`).
+        // Bei einer Gruppe vermittelt kein Server (S2) — belastbar ist allein,
+        // was das eigene Gerät für sich selbst entscheidet, und das ist die
+        // EIGENE Stufe vom Anker. Unter 12 entsteht hier keine Gruppe: kein
+        // Spiegel, kein Chat-Eintrag, kein Hinweis. Eine schon bekannte Gruppe
+        // läuft weiter (Re-Add-Heilung, Mitglieder-Nachzug) — gestuft ist das
+        // Entstehen einer Gruppe, nicht ihr Weiterleben.
+        const groupKnown = members.length > 0 || loadGroupMeta(evt.groupId) !== null;
+        if (!groupKnown && !mayTakePartInGroups()) return;
         if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {
           saveGroupMeta({
             id: evt.groupId,

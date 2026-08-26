@@ -18,6 +18,7 @@ import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 import { GROUP_ROOM_PREFIX, isGroupRoomId } from "@/app/lib/room-id";
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 
 export type GroupMemberRole = "owner" | "admin" | "member";
 
@@ -426,6 +427,43 @@ export function generateGroupId(): string {
  */
 export function isGroupId(id: string): boolean {
   return isGroupRoomId(id);
+}
+
+// ── FSK: Stufe 12 für Gruppen ───────────────────────────────────────────────
+
+/**
+ * Nimmt dieses Konto überhaupt an Gruppen teil? (FSK-Katalog,
+ * `contact:group-create` = Stufe 12; `Doku/Agenten/FSK-Stufen.md` → Menschen)
+ *
+ * EINE Frage für beide Seiten, damit sie nicht auseinanderlaufen können:
+ *
+ *  - **Anlegen** (Oberfläche, `KreisScreen`): unter 12 fehlt der Menü-Eintrag
+ *    GANZ — kein abgeblendeter Knopf, kein Hinweis (Katalog-Regel 1).
+ *  - **Beitreten** (Empfang, `use-p2p-handlers`): unter 12 legt dieses Gerät
+ *    für eine bislang unbekannte Gruppe keinen Spiegel an — weder aus einer
+ *    Einladung (`group_announce`) noch aus dem Bootstrap der ersten
+ *    Gruppen-Nachricht.
+ *
+ * Warum der Empfang zählt: bei einer Gruppe vermittelt kein Server (**S2**), es
+ * gibt also keine Stelle, die einem Fremden das Anlegen verweigern könnte.
+ * Belastbar ist allein, was das eigene Gerät für sich selbst entscheidet — es
+ * kennt seine EIGENE Stufe vom Anker (`/whoami`), und nur die. Eine im Paket
+ * mitgeschickte Stufe zählt nie (Katalog-Regel 3). Dieselbe Bauform wie das
+ * Empfangs-Gate beim Teilen (`share-consent.ts`, Card 4.81).
+ *
+ * Und das wird nicht schöngeredet (**S7**): ein verändertes Gerät der Gegenseite
+ * nimmt an, was es will. Bei Ende-zu-Ende ist das die Grenze des Machbaren — es
+ * ist die beste Stelle, die es hier gibt, aber kein Server-Riegel.
+ *
+ * Die Frage ist bewusst NICHT `isChildLocked()` (FSK 0/6 UND Kind-Flag): die 12
+ * hängt an der Stufe, nicht am Flag. Ein frisches Konto ohne jeden Nachweis
+ * trägt das Kind-Flag nie und käme sonst durch (1358).
+ *
+ * Gestuft ist das ENTSTEHEN einer Gruppe, nicht das Reden in einer, die schon
+ * da ist: eine bekannte Gruppe bleibt unberührt.
+ */
+export function mayTakePartInGroups(): boolean {
+  return hasFskFor("contact:group-create");
 }
 
 // ── Erstellen / Verlassen / Löschen ─────────────────────────────────────────

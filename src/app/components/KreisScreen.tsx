@@ -62,7 +62,7 @@ import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
-import { loadGroupMeta, loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { loadGroupMeta, loadGroupMembers, mayTakePartInGroups } from "@/app/lib/menschen-group-members";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
@@ -164,7 +164,6 @@ import {
 } from "@/app/lib/group-attachments";
 import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
-import { isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isChildAccount, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildPersons, type CachedLinkedChild } from "@/app/lib/guardian-children";
 import { resolveSenderDisplayName, ownDisplayName, resolveMemberName, resolveKnownMemberName } from "@/app/lib/app-helpers";
@@ -193,6 +192,7 @@ import {
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { areChildRoomLikesBlocked } from "@/app/lib/child-lock";
+import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 
 /**
  * Kreis — privater Raum für Familie & enge Freunde (Variante B „Kreis-Karten").
@@ -341,7 +341,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const loadSnapshot = () => ({
     groupChats: loadKreisGroupChats(),
     personIndex: buildPersonIndex(),
-    childLocked: isChildLocked(),
+    // FSK 12 (`contact:group-create`) — die Stufe, nicht das Kind-Flag (1358).
+    mayGroup: mayTakePartInGroups(),
     events: loadCalendarEvents(),
     invitations: loadInvitations(),
     tasks: loadTasks(),
@@ -374,6 +375,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(MOMENTS_EVENT, refresh);
     window.addEventListener("aregoland-linked-children-updated", refresh);
     window.addEventListener("aregoland-group-members-changed", refresh);
+    // Ohne diesen Draht bliebe ein frisch freigeschaltetes „Gruppe erstellen"
+    // bis zum nächsten App-Start weg (und eine zurückgenommene Stufe stehen).
+    window.addEventListener(FSK_UPDATED_EVENT, refresh);
     // Forgejo #98: Kommt eine Gruppen-Nachricht an, während der Kreis offen
     // ist, änderte sich hier bisher nichts — der Ungelesen-Zähler an der Karte
     // stand erst nach einem Neuaufbau des Bildschirms da. Die Chat-Liste meldet
@@ -399,6 +403,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(MOMENTS_EVENT, refresh);
       window.removeEventListener("aregoland-linked-children-updated", refresh);
       window.removeEventListener("aregoland-group-members-changed", refresh);
+      window.removeEventListener(FSK_UPDATED_EVENT, refresh);
       window.removeEventListener(CHATS_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
       window.removeEventListener(POCKET_MONEY_EVENT, refresh);
@@ -535,9 +540,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   );
 
 
-  // Gruppen-Erstellung: nur eingeloggt und ohne aktive Kind-Sperre (gleiche
-  // Regel wie der Menschen-Einstieg).
-  const canCreateGroup = identity !== null && !snapshot.childLocked;
+  // Gruppen-Erstellung: eingeloggt UND Stufe 12 — der Katalog stuft „Gruppe
+  // anlegen" auf 12 (`contact:group-create`). Bis 1358 hing das an
+  // `isChildLocked()`, also am Kind-Flag: ein frisches Konto ohne jeden
+  // Nachweis trägt das Flag nie und durfte darum Gruppen anlegen. Unter 12
+  // fehlt der Eintrag GANZ (Katalog-Regel 1) — der Menü-Eintrag wird nicht
+  // gerendert, nicht abgeblendet, und nirgends steht ein Alter dabei.
+  // Durchgesetzt wird die Zahl beim Empfänger (`mayTakePartInGroups`), hier ist
+  // nur der sichtbare Teil.
+  const canCreateGroup = identity !== null && snapshot.mayGroup;
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
 
 

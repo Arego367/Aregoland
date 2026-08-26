@@ -4123,6 +4123,28 @@ PLAYWRIGHT_TESTS=(
   # Dazu die Gegenrichtung: der Hinweis verschwindet, sobald eine Stufe da ist.
   # Ohne WebRTC → ~10 s.
   tests/fsk0-wall-way-out.spec.ts
+  # GRUPPE ANLEGEN = STUFE 12, NICHT KIND-FLAG (1358). Der Katalog stuft „Gruppe
+  # anlegen" auf 12 (`contact:group-create`); der Code fragte
+  # `canCreateGroup = !isChildLocked()` — und das verlangt ein KIND-Konto auf
+  # 0/6. Ein frisches Konto ohne jeden Nachweis traegt das Kind-Flag nie, lag
+  # also auf Stufe 0 und durfte trotzdem Gruppen anlegen (Tester, 1354a).
+  #
+  # Warum im Gate: Das ist Kinderschutz (R1) an einer Stelle, die beim Umbauen
+  # unsichtbar kippt — beide Ausdruecke lesen sich wie „ist das ein Kind?", nur
+  # meint einer die STUFE und der andere ein Flag, das genau die gefaehrdete
+  # Gruppe nicht traegt. Von Hand faellt das nie auf: wer mit seinem eigenen
+  # FSK-18-Konto klickt, sieht in beiden Faellen dasselbe Menue.
+  #
+  # Gefahren wird der ECHTE Weg (frisches Konto anlegen → Kreis → Kopf-Menue),
+  # nicht ein Pruefstand mit gesetztem Speicher: die Verwechslung steckt darin,
+  # WELCHE Frage gestellt wird, nicht in einem Wert. Der Gegen-Anker „Kind
+  # hinzufuegen" haelt fest, dass das Menue ueberhaupt steht — sonst waere
+  # „Eintrag nicht da" auch bei einem gar nicht gerenderten Kreis gruen.
+  #
+  # Gemessen (nicht geschaetzt): Kind-Flag statt Stufe zurueckgebaut → 10 von 10
+  # Laeufen rot; `mayTakePartInGroups()` fest auf `false` → 10 von 10 rot;
+  # heiler Stand → 0 von 20 Laeufen rot. Ohne WebRTC → ~7 s.
+  tests/kreis-gruppe-fsk.spec.ts
   # STUFE BEIM ANMELDEN — die Hand-Freischaltung kommt beim ERSTEN Start an (1079).
   # Vorher brauchte sie zwei: der Server hebt die Stufe erst IM WS-Handshake, der
   # Boot-`/whoami` laeuft davor, und das `auth_ok` trug sie zwar mit, las sie aber
