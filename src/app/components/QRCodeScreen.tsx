@@ -62,7 +62,7 @@ interface QRCodeScreenProps {
  *                  parseDeviceAddQrPayload geprüft (deshalb async, siehe classifyScanAsync).
  *
  *  - "child-link"  Eltern-Verwalter-QR — Eltern-Geräte-ID, ab 599i mit Typ-Kennzeichen
- *                  AG1k:<deviceId> (Bestands-Codes bar). Erkannt über decodeChildLinkPayload,
+ *                  AG1k:<deviceId>.<einmal-teil> (1357). Erkannt über decodeChildLinkPayload,
  *                  das den Stempel selbst abträgt und die ID-Form (Hex 12/24 bzw. AC-…) prüft.
  *
  *  - "recovery"    Wiederherstellungs-QR — Base64(JSON) mit privateKeyJwk. Wird hier NICHT
@@ -84,7 +84,7 @@ interface QRCodeScreenProps {
 type ScanResult =
   | { type: "device"; target: DeviceAddQr }
   | { type: "contact"; payload: ContactSharePayload }
-  | { type: "child-link"; parentId: string }
+  | { type: "child-link"; parentId: string; ticket: string }
   | { type: "recovery" }
   | { type: "space-invite"; raw: string; spaceName: string }
   | { type: "link"; url: string }
@@ -124,9 +124,11 @@ function classifyScan(raw: string): ScanResult {
   if (arego?.type === "contact") trimmed = arego.body.trim();
   // Kind-Codes (AG1k) trägt decodeChildLinkPayload selbst ab (siehe unten).
 
-  // 1. child-link (nackte AregolandID oder gestempelt AG1k — Bindestrich schließt Base64 aus)
-  const parentId = decodeChildLinkPayload(trimmed);
-  if (parentId) return { type: "child-link", parentId };
+  // 1. child-link: gestempelter `AG1k:<kennung>.<einmal-teil>`. Seit 1357 ist der
+  //    Einmal-Teil Pflicht — eine bar getippte Kennung und ein Code ohne Teil
+  //    ergeben hier nichts mehr (`decodeChildLinkPayload`).
+  const childLink = decodeChildLinkPayload(trimmed);
+  if (childLink) return { type: "child-link", parentId: childLink.parentId, ticket: childLink.ticket };
 
   // 2. Base64+JSON-Familie: einmal dekodieren und nach Form unterscheiden
   const obj = tryDecodeBase64Json(trimmed);
@@ -541,7 +543,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       // (er unterschreibt dann selbst). Bis dahin ändert sich am Konto nichts:
       // kein Kind-Status, keine FSK-Änderung. Die Bitte wartet lokal und geht
       // raus, sobald der Verwalter erreichbar ist (`child-link-pending.ts`).
-      const res = await requestGuardianLink(identity, scanResult.parentId);
+      const res = await requestGuardianLink(identity, scanResult.parentId, scanResult.ticket);
       if (!res.ok) {
         setScanError(t('qrScreen.childLinkSignError'));
         return;

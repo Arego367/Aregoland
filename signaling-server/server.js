@@ -10372,6 +10372,33 @@ const SELF_DETERMINATION_FSK = 12;
 const CHILD_LINK_REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * 1357 — Form des Einmal-Teils im Verwalter-Code: 12 Kleinbuchstaben-Hex
+ * (48 Bit). Spiegel von `CHILD_LINK_TICKET_RE` in `src/app/auth/identity.ts`.
+ */
+const CHILD_LINK_TICKET_RE = /^[0-9a-f]{12}$/;
+
+/**
+ * 1357 — Der String, den das Kind unterschreibt. Zeichengleich mit
+ * `childLinkSignedData` in `src/app/lib/child-link-pending.ts`; wer den einen
+ * ändert, ändert den anderen mit, sonst prallt jede Bitte an `invalid_signature`
+ * ab.
+ *
+ * Der Einmal-Teil hängt hinten dran, durch einen Punkt vom ISO-Zeitstempel
+ * getrennt — so bleiben die drei vorderen Felder dort, wo sie seit jeher stehen.
+ *
+ * **Der Server hält ihn NICHT** (**S2**). Er braucht ihn nur, um die Unterschrift
+ * nachzurechnen; ausgestellt und eingelöst wird er auf dem Verwalter-Gerät
+ * (`child-link-tickets.ts`) — also dort, wo auch die Zustimmung fällt. Ein
+ * Vorrat hier wäre Server-Wissen über eine Verknüpfung, die es noch gar nicht
+ * gibt. Was der Server tut, ist trotzdem mehr als Durchreichen: Er verlangt ihn.
+ * Ohne Teil kein Eintrag, auch nicht am Empfangs-Gate vorbei (**S12**) — damit
+ * sterben die Codes aus der Zeit vor 1357 an beiden Türen, nicht nur an einer.
+ */
+function childLinkSignedData(childId, parentId, timestamp, ticket) {
+  return childId + 'child_link' + parentId + timestamp + '.' + ticket;
+}
+
+/**
  * 1353j — Ist diese Bitte des Kindes schon verbraucht?
  *
  * Der Riss, den das schließt (gemessen in 1353i): Die Bitte gilt 24 h, weil sie
@@ -18156,20 +18183,31 @@ const server = createServer(async (req, res) => {
   // dieser Fremde stand danach als Verwalter über dem Konto, ohne je zugestimmt
   // zu haben.
   //
-  // **Der Code bekommt bewusst KEINE Frist.** Er trägt eine öffentliche Kennung;
-  // ein Ablauf-Datum darauf schützt nichts und behauptet Schutz (**S7**), und wer
-  // die Kennung kennt, tippt sie ohnehin ein — der Eingabe-Weg steht in der App
-  // direkt neben dem Scanner. Das Tor ist die Bestätigung, nicht die Uhr.
+  // **Der Code bekommt bewusst KEINE Frist.** Ein Ablauf-Datum auf einer
+  // öffentlichen Kennung schützt nichts und behauptet Schutz (**S7**). Das Tor ist
+  // die Bestätigung, nicht die Uhr — daran hat 1357 nichts geändert.
+  //
+  // **Aber er trägt seit 1357 einen Einmal-Teil** (`link_ticket`), und das ist
+  // etwas anderes als eine Frist. Der Satz von 1353d — „wer die Kennung kennt,
+  // tippt sie ohnehin ein" — hörte genau dort auf zu gelten, wo im Code etwas
+  // steht, das NICHT öffentlich ist. Neu ist also kein Ablauf, sondern ein
+  // Geheimnis: Der Verwalter würfelt es beim Öffnen von „Kind hinzufügen", es
+  // steht nur in dem Code, den er zeigt, und es trägt genau eine Bitte. Ohne
+  // Bestätigung wurde daraus zwar auch vorher keine Verknüpfung — aber der Schutz
+  // hing allein daran, dass niemand unachtsam bestätigt, und ein Schutz, der von
+  // Aufmerksamkeit lebt, ist keiner (**S12**).
   //
   // **Der Server hält dabei nichts vor** (**S2**): eine wartende Anfrage wäre
   // Server-Wissen. Sie liegt auf dem Gerät des Kindes (`child-link-pending.ts`)
   // und reist über den blinden Inbox-Relay zum Verwalter; erst dessen Bestätigung
-  // ruft diesen Endpunkt auf.
+  // ruft diesen Endpunkt auf. Für den Einmal-Teil gilt dasselbe: ausgestellt und
+  // eingelöst wird er auf dem Verwalter-Gerät (`child-link-tickets.ts`), hier
+  // geht er nur in den geprüften String ein und wird nirgends abgelegt.
   if (req.method === 'POST' && req.url === '/child-link') {
     try {
       const body = await readBody(req);
       const {
-        child_id, parent_id, child_public_key_jwk, signature, timestamp,
+        child_id, parent_id, child_public_key_jwk, signature, timestamp, link_ticket,
         guardian_signature, guardian_timestamp, guardian_public_key_jwk,
       } = JSON.parse(body);
       if (!child_id || !parent_id || !signature || !timestamp) {
@@ -18211,7 +18249,30 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      const dataToVerify = child_id + 'child_link' + parent_id + timestamp;
+      // ── 1357: ohne Einmal-Teil entsteht nichts ─────────────────────────────
+      //
+      // Er steht im Code, den der Verwalter zeigt, und NUR dort. Bis 1357 war der
+      // Code die nackte Geräte-Kennung des Verwalters — kein Geheimnis, jeder
+      // Kontakt hat sie liegen —, also konnte sich jeder, der sie kannte, als
+      // Kind anbieten, beliebig oft. Der Riegel, der ihn einmalig macht, sitzt
+      // auf dem Verwalter-Gerät (dort fällt die Zustimmung, und dort bleibt es
+      // ohne Server-Speicher, **S2**). Hier steht nur die Form-Prüfung — sie
+      // sorgt dafür, dass ein Code aus der Zeit davor auch am Endpunkt vorbei
+      // nicht mehr trägt (**S12**, **S10**: fail-closed).
+      //
+      // Sie steht VOR den Unterschriften, weil sie nichts über das Konto des
+      // Kindes verrät: Sie sieht nur den Aufruf selbst an. Die Riegel, die eine
+      // Auskunft wären (`child_is_adult`, `link_request_spent`), stehen weiter
+      // unten hinter beiden Unterschriften.
+      if (typeof link_ticket !== 'string' || !CHILD_LINK_TICKET_RE.test(link_ticket)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'link_ticket_required',
+          message: 'Dieser Code ist zu alt — der Verwalter muss einen neuen zeigen',
+        }));
+        return;
+      }
+      const dataToVerify = childLinkSignedData(child_id, parent_id, timestamp, link_ticket);
       // 374: kein Server-Schlüssel mehr. Das Kind belegt die Verknüpfung über
       // seinen selbst-zertifizierenden Public-Key (Fingerabdruck == child_id, 96
       // Bit) oder — falls es gerade per WS online ist — über den live bewiesenen

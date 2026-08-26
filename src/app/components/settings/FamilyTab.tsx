@@ -1,14 +1,15 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, AlertCircle, Hourglass, RefreshCw } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, AlertCircle, Hourglass } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
-import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild } from "@/app/auth/identity";
+import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
 import { requestGuardianLink } from "@/app/lib/fsk-actions";
+import { issueChildLinkTicket } from "@/app/lib/child-link-tickets";
 import {
   loadPendingChildLinks,
   clearPendingChildLink,
@@ -690,7 +691,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // 1353e: Gescannte/getippte Verwalter-Kennung, die noch NICHT abgeschickt ist —
   // erst kommt die Frage, was das Verknüpfen bedeutet, dann der Knopf. Vorher
   // verknüpfte der Scan sofort, ohne dass irgendwo stand, was danach gilt.
-  const [parentConfirm, setParentConfirm] = useState<string | null>(null);
+  // 1357: Der Bestätigungs-Schritt hält den GANZEN Code, nicht nur die Kennung —
+  // der Einmal-Teil muss bis zum Unterschreiben durchreisen.
+  const [parentConfirm, setParentConfirm] = useState<ChildLinkCode | null>(null);
   const [parentPending, setParentPending] = useState<PendingChildLink | null>(
     () => loadPendingChildLinks()[0] ?? null,
   );
@@ -732,15 +735,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // der manuellen Code-Eingabe genutzt. `parentId` ist die bereits dekodierte
   // Eltern-Geräte-ID (decodeChildLinkPayload). Signatur-Gate (281): erst Server
   // fragen, Kind-Status wird ERST nach bestätigter Verknüpfung gesetzt (316c).
-  const finishGuardianLink = useCallback(async (parentId: string) => {
+  const finishGuardianLink = useCallback(async (code: ChildLinkCode) => {
     const childId = identity?.deviceId ?? '';
     if (!childId) return;
-    if (parentId === childId) { setParentScanError(t('qrScreen.childLinkSelf')); return; }
+    if (code.parentId === childId) { setParentScanError(t('qrScreen.childLinkSelf')); return; }
     // 1353d: Scan/Eingabe legen die Verknüpfung nicht mehr an, sie BITTEN darum.
     // Wirksam wird sie erst mit der Unterschrift des Verwalters; bis dahin bleibt
     // das eigene Konto unverändert. Netz braucht es dafür nicht — die Bitte wartet
     // lokal und geht raus, sobald der Verwalter erreichbar ist.
-    const res = await requestGuardianLink(identity!, parentId);
+    const res = await requestGuardianLink(identity!, code.parentId, code.ticket);
     if (!res.ok) {
       setParentScanError(t('qrScreen.childLinkSignError'));
       return;
@@ -753,10 +756,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // 1353e: Der Zwischenschritt zwischen Erkennen und Verknüpfen. Der Selbst-Check
   // läuft schon hier, damit der Mensch den Fehler dort sieht, wo er getippt hat —
   // und nicht erst hinter einer Frage, die er umsonst beantwortet hat.
-  const askGuardianLink = useCallback((parentId: string) => {
+  const askGuardianLink = useCallback((code: ChildLinkCode) => {
     setParentScanError(null);
-    if (parentId === (identity?.deviceId ?? '')) { setParentScanError(t('qrScreen.childLinkSelf')); return; }
-    setParentConfirm(parentId);
+    if (code.parentId === (identity?.deviceId ?? '')) { setParentScanError(t('qrScreen.childLinkSelf')); return; }
+    setParentConfirm(code);
   }, [identity, t]);
 
   const startParentScanner = useCallback(async () => {
@@ -779,15 +782,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         { fps: 10, qrbox: { width: 250, height: 250 } },
         async (decoded) => {
           if (parentScanProcessed.current) return;
-          const parentId = decodeChildLinkPayload(decoded.trim());
-          if (!parentId) return;
+          const code = decodeChildLinkPayload(decoded.trim());
+          if (!code) return;
           parentScanProcessed.current = true;
           try { await scanner.stop(); } catch {}
           try { scanner.clear(); } catch {}
           parentScannerRef.current = null;
           setParentScanActive(false);
           // 1353e: Erst fragen, dann verknüpfen — der Scan allein entscheidet nichts.
-          askGuardianLink(parentId);
+          askGuardianLink(code);
         },
         () => {}
       );
@@ -802,9 +805,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // eintippen/einfügen (gestempelter `AG1k:…`-Code ODER bare Eltern-Geräte-ID).
   const submitParentCode = useCallback(async () => {
     setParentScanError(null);
-    const parentId = decodeChildLinkPayload(parentManualCode.trim());
-    if (!parentId) { setParentScanError(t('settings.fskParentInvalidQR')); return; }
-    askGuardianLink(parentId);
+    const code = decodeChildLinkPayload(parentManualCode.trim());
+    if (!code) { setParentScanError(t('settings.fskParentInvalidQR')); return; }
+    askGuardianLink(code);
   }, [parentManualCode, t, askGuardianLink]);
 
   // Load children from server
@@ -947,7 +950,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Software-Konten. Fire-and-forget — der QR erscheint sofort.
     void ensureAccountKeyCert({ allowTouch: true });
     // 599i: einheitliche QR-Schablone — gestempelter Kind-Code (AG1k) in QrCodeTile.
-    setChildLinkCode(createChildLinkPayload(identity));
+    // 1357: Jedes Öffnen würfelt einen frischen Einmal-Teil — zwei Kinder
+    // nacheinander bekommen also nie denselben Code, und jeder Code trägt genau
+    // eine Bitte. Rein lokal, kein Netz nötig: der Verwalter kann den Code auch
+    // offline zeigen (warum die früheren Teile dabei gültig bleiben, steht bei
+    // `issueChildLinkTicket`).
+    setChildLinkCode(createChildLinkPayload(identity, issueChildLinkTicket()));
     setShowAddChild(true);
   };
 
@@ -3200,14 +3208,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           ? t('settings.fskParentRequestExpired')
                           : t('settings.fskParentRequestPending', { name: parentPending.parentId })}
                     </NoticeBox>
-                    {(parentPending.declinedAt || isChildLinkExpired(parentPending)) ? (
-                      <Button
-                        block
-                        onClick={() => { const id = parentPending.parentId; clearPendingChildLink(id); void finishGuardianLink(id); }}
-                      >
-                        <RefreshCw size={18} aria-hidden="true" />{t('settings.fskParentRequestRetry')}
-                      </Button>
-                    ) : null}
+                    {/* 1357: Kein „Bitte neu stellen" mehr. Die Bitte trägt den
+                        Einmal-Teil aus dem Code, den das Kind gescannt hat — der ist
+                        nach einer Ablehnung verbraucht und nach einem Tag abgelaufen,
+                        genau wie die Bitte selbst. Ein Knopf, der ihn noch einmal
+                        einreicht, wäre ein Knopf ins Leere (**P14**): der Verwalter
+                        bekäme nichts zu sehen und das Kind erführe nie, warum. Was
+                        wirklich hilft, steht darum im Text darüber — einen neuen Code
+                        zeigen lassen und noch einmal scannen. */}
                     <Button
                       variant="secondary"
                       block
@@ -3224,7 +3232,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                      selbst steht nicht im Text (FSK-Katalog Regel 1). */
                   <div className="space-y-2 py-1">
                     <NoticeBox tone="accent" icon={<Baby size={16} aria-hidden="true" />}>
-                      {t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { parentId: parentConfirm })}
+                      {t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { parentId: parentConfirm.parentId })}
                     </NoticeBox>
                     <div className="flex gap-2">
                       <Button className="flex-1" onClick={() => void finishGuardianLink(parentConfirm)}>

@@ -245,6 +245,16 @@ SMOKE_TESTS=(
   #        `isKeySelfCertifying` -> rot (fremder Schluessel unter fremder
   #        Kennung); ohne `parentId !== myDeviceId` -> rot (mitgehoerte Bitte an
   #        einen anderen Verwalter).
+  #        1357 kommt der EINMAL-TEIL dazu: Die Bestaetigung allein verlegte den
+  #        Schutz auf die Aufmerksamkeit eines Menschen, der beliebig oft „moechte
+  #        dein Kind werden" wegtippen muss — die Verwalter-Kennung ist kein
+  #        Geheimnis, jeder Kontakt hat sie liegen. Jetzt kommt nur durch, wer den
+  #        gezeigten Code wirklich vor sich hatte, und nur einmal. Erneut gemessen
+  #        vor dem Eintragen: 10 Laeufe gegen den heilen Stand -> 10x gruen, 0x
+  #        falsch-rot. Gegen kaputte Staende: `claimChildLinkTicket`-Zeile
+  #        entfernt -> genau 2 Faelle rot (erfundener Teil, verbrauchter Teil bei
+  #        einem anderen Kind); Einmal-Teil aus `childLinkSignedData` genommen ->
+  #        8 Faelle rot (die Bindung an die Unterschrift).
   tests/child-link-request-gate.smoke.mjs
   # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Modul.md 0.1.32,
   #        "Waehlen und Verwalten trennen"): die Dauer-Vorschlaege am Termin sind

@@ -20,9 +20,35 @@
 //   9. Die Absage des Verwalters trägt dieselbe Härte: echt → erkannt,
 //      fremd unterschrieben / an ein anderes Kind gerichtet → verworfen.
 //
+// Und seit 1357 der Einmal-Teil aus dem gezeigten Code:
+//  10. Ohne Einmal-Teil (Code aus der Zeit davor)           → verworfen.
+//  11. Erfundener/nie ausgestellter Teil                    → verworfen.
+//  12. Teil eines FRÜHEREN Öffnens                          → angenommen; ein
+//      neu ausgestellter Teil macht die älteren bewusst nicht ungültig
+//      (Begründung bei `issueChildLinkTicket`).
+//  13. Verbrauchter Teil, jetzt von einem ANDEREN Kind      → verworfen.
+//      Dasselbe Kind darf ihn wiederholen (das ist Fall 8).
+//  14. Gefälschte Unterschrift auf einem ECHTEN Teil        → verworfen, UND der
+//      Teil ist danach noch da: sonst verbrennt ein Fremder mit einem
+//      abfotografierten Code den Platz des echten Kindes.
+//  15. Der Code selbst: erzeugen → lesen ergibt wieder Kennung + Teil; ein Code
+//      ohne Teil und eine bare Kennung ergeben nichts.
+//
 // Gegenprobe (dass der Test nicht bloß mitläuft): in
 // `acceptIncomingChildLinkRequest` die `isKeySelfCertifying`-Zeile entfernen
 // → 2 wird rot; die `parentId !== myDeviceId`-Zeile entfernen → 4 wird rot.
+//
+// Für den Einmal-Teil (1357) gemessen, nicht geschätzt — jede Mutation einmal
+// gefahren, heiler Stand dreimal grün:
+//   * `claimChildLinkTicket`-Zeile entfernt → genau 11 und 13 rot. Das ist der
+//     Einmal-/Nie-ausgestellt-Riegel, und nur er.
+//   * Einmal-Teil aus `childLinkSignedData` herausgenommen → 8 Fälle rot,
+//     darunter 10b, 12 und 14. Das ist die BINDUNG an die Unterschrift.
+//   * `!ticket` aus dem Feld-Riegel herausgenommen → 0 rot. Absicht, kein Loch:
+//     Fall 10 fällt schon an der Unterschrift, weil der leere Teil einen anderen
+//     String ergibt als den unterschriebenen. Der Feld-Riegel ist der frühe,
+//     ausgesprochene Ausstieg davor (**S10**) — dieser Prüflauf hält ihn nicht
+//     fest, das tut die Absicht im Code.
 //
 // Läuft als:  npx tsx tests/child-link-request-gate.smoke.mjs
 
@@ -61,20 +87,43 @@ async function sign(identity, data) {
   const sig = await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, identity.priv, enc.encode(data));
   return Buffer.from(sig).toString("base64");
 }
-/** Baut den Rahmen, den `child-link-pending.ts` über den Relay schickt. */
-async function bitte(child, parentId, { timestamp = new Date().toISOString(), signer = child } = {}) {
+const { acceptIncomingChildLinkRequest, loadIncomingChildLinkRequests, verifyChildLinkDecline } =
+  await import("../src/app/lib/child-link-requests.ts");
+const { issueChildLinkTicket } = await import("../src/app/lib/child-link-tickets.ts");
+
+/**
+ * Der unterschriebene String — hier BEWUSST ausgeschrieben statt aus
+ * `childLinkSignedData` geholt. Nähme der Prüflauf denselben Helfer wie der
+ * geprüfte Code, bewegten sich beide Seiten gemeinsam: Wer den Einmal-Teil aus
+ * dem String wieder herausnimmt, bekäme einen grünen Lauf. So steht das
+ * Wire-Format hier fest und eine Änderung daran wird rot.
+ */
+function signierterString(childId, parentId, timestamp, ticket) {
+  return childId + "child_link" + parentId + timestamp + "." + ticket;
+}
+
+/**
+ * Baut den Rahmen, den `child-link-pending.ts` über den Relay schickt.
+ *
+ * `ticket` per Vorgabe ein frisch ausgestellter Teil — dieser Prüflauf hat nur
+ * EINEN localStorage, der ist also der des Verwalters, und Ausstellen heißt hier
+ * „der Verwalter hat das Blatt geöffnet".
+ */
+async function bitte(child, parentId, {
+  timestamp = new Date().toISOString(),
+  signer = child,
+  ticket = issueChildLinkTicket(),
+} = {}) {
   return {
     type: "child_link_request",
     parent_id: parentId,
     child_id: child.id,
     child_public_key_jwk: child.jwk,
-    signature: await sign(signer, child.id + "child_link" + parentId + timestamp),
+    signature: await sign(signer, signierterString(child.id, parentId, timestamp, ticket)),
     timestamp,
+    link_ticket: ticket,
   };
 }
-
-const { acceptIncomingChildLinkRequest, loadIncomingChildLinkRequests, verifyChildLinkDecline } =
-  await import("../src/app/lib/child-link-requests.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -132,6 +181,83 @@ ok(loadIncomingChildLinkRequests().length === 1, "2-7 kein einziger Angriff hat 
 ok(await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kind, verwalter.id)),
   "8 dieselbe Bitte noch einmal wird angenommen");
 ok(loadIncomingChildLinkRequests().length === 1, "8 und liegt weiterhin genau einmal da");
+
+// ── 1357: der Einmal-Teil ────────────────────────────────────────────────────
+
+// 10. Ein Code aus der Zeit vor 1357 trägt gar keinen Teil. Er darf nicht mehr
+//     durchkommen, sonst wäre der Teil eine Bitte statt einer Bedingung.
+const ohneTeil = await bitte(kind, verwalter.id);
+delete ohneTeil.link_ticket;
+ok(!await acceptIncomingChildLinkRequest(verwalter.id, ohneTeil),
+  "10 Bitte ohne Einmal-Teil → verworfen");
+
+// 10b. Der Teil steckt IM unterschriebenen String, nicht als loses Feld daneben.
+//      Ein Rahmen, der nach dem alten Muster (ohne Teil) unterschrieben wurde und
+//      den echten Teil bloß danebenlegt, muss abprallen — sonst tauschte ihn der
+//      blinde Relay unterwegs aus.
+const teilFuerAlt = issueChildLinkTicket();
+const tsAlt = new Date().toISOString();
+ok(!await acceptIncomingChildLinkRequest(verwalter.id, {
+    type: "child_link_request",
+    parent_id: verwalter.id,
+    child_id: kind.id,
+    child_public_key_jwk: kind.jwk,
+    signature: await sign(kind, kind.id + "child_link" + verwalter.id + tsAlt),
+    timestamp: tsAlt,
+    link_ticket: teilFuerAlt,
+  }),
+  "10b nach altem Muster unterschrieben, Teil nur danebengelegt → verworfen");
+
+// 11. Ein Teil in richtiger Form, den dieses Gerät nie ausgestellt hat. Genau das
+//     ist der Fremde, der die (öffentliche) Verwalter-Kennung kennt und es auf
+//     gut Glück versucht.
+ok(!await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kind, verwalter.id, { ticket: "0123456789ab" })),
+  "11 erfundener Einmal-Teil → verworfen");
+
+// 12. Zwei Öffnungen hintereinander: der ältere Teil bleibt gültig. Sonst
+//     verlöre ein Verwalter, der das Blatt fürs zweite Kind aufmacht, still die
+//     noch unterwegs befindliche Bitte des ersten.
+const teilErstesOeffnen = issueChildLinkTicket();
+issueChildLinkTicket(); // zweites Öffnen
+const kindZwei = await makeIdentity();
+ok(await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kindZwei, verwalter.id, { ticket: teilErstesOeffnen })),
+  "12 Teil aus einem früheren Öffnen trägt weiterhin");
+
+// 13. Derselbe Teil, jetzt von einem ANDEREN Kind — der Fall „abfotografiert und
+//     hinterhergeschickt". Genau eine Bitte pro Code.
+const kindDrei = await makeIdentity();
+ok(!await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kindDrei, verwalter.id, { ticket: teilErstesOeffnen })),
+  "13 verbrauchter Teil bei einem anderen Kind → verworfen");
+
+// 14. Reihenfolge: Unterschrift VOR Einlösen. Ein Fremder mit echtem Teil und
+//     gefälschter Unterschrift darf ihn nicht verbrennen — sonst kommt das echte
+//     Kind danach nicht mehr durch.
+const teilFuerVier = issueChildLinkTicket();
+const kindVier = await makeIdentity();
+ok(!await acceptIncomingChildLinkRequest(verwalter.id,
+    await bitte(kindVier, verwalter.id, { ticket: teilFuerVier, signer: fremder })),
+  "14 echter Teil mit gefälschter Unterschrift → verworfen");
+ok(await acceptIncomingChildLinkRequest(verwalter.id, await bitte(kindVier, verwalter.id, { ticket: teilFuerVier })),
+  "14 und der Teil ist danach noch da — das echte Kind kommt durch");
+
+// 15. Der Code selbst: was der Verwalter zeigt, muss das Kind lesen können, und
+//     ein Code ohne Einmal-Teil darf nichts ergeben. Ohne diese Runde bräche ein
+//     abweichendes Trennzeichen zwischen Erzeugen und Lesen die App still —
+//     beide Seiten liegen in `identity.ts` und niemand sonst schaut hin.
+const { createChildLinkPayload, decodeChildLinkPayload } = await import("../src/app/auth/identity.ts");
+const gezeigterTeil = issueChildLinkTicket();
+const gezeigterCode = createChildLinkPayload({ deviceId: verwalter.id }, gezeigterTeil);
+const gelesen = decodeChildLinkPayload(gezeigterCode);
+ok(gelesen?.parentId === verwalter.id && gelesen?.ticket === gezeigterTeil,
+  "15 gezeigter Code wird als Kennung + Einmal-Teil wieder gelesen");
+ok(decodeChildLinkPayload(gezeigterCode.trim()) !== null && decodeChildLinkPayload(` ${gezeigterCode} `) !== null,
+  "15 Leerzeichen ringsum (kopiert/getippt) stören nicht");
+ok(decodeChildLinkPayload(`AG1k:${verwalter.id}`) === null,
+  "15 Code aus der Zeit vor 1357 (ohne Einmal-Teil) → null");
+ok(decodeChildLinkPayload(verwalter.id) === null,
+  "15 bar getippte Kennung → null");
+ok(decodeChildLinkPayload(`AG1k:${verwalter.id}.${gezeigterTeil}.${gezeigterTeil}`) === null,
+  "15 zwei Trennzeichen → null");
 
 // 9. Die Absage zurück ans Kind — gleiche Härte, sonst könnte jeder dem
 //    wartenden Kind ein „abgelehnt" unterschieben.

@@ -968,23 +968,75 @@ export function removeVerwalter(parentId: string): void {
 }
 
 /**
- * Erstellt QR-Payload fuer Kind-Verknuepfung — die Eltern-Geräte-ID, getragen vom
- * einheitlichen Typ-Kennzeichen (599i: `AG1k:<deviceId>`). So erkennt der eine
- * universelle Scanner den Code am Stempel; der Rumpf bleibt die nackte ID.
+ * Trennzeichen zwischen Verwalter-Kennung und Einmal-Teil im Kind-Code (1357).
+ * Ein Punkt kommt in keiner der beiden Hälften vor (beide sind Hex bzw. das
+ * Bestands-Format `AC-…`), der Code bleibt also eindeutig zerlegbar.
  */
-export function createChildLinkPayload(parentIdentity: UserIdentity): string {
-  return stampAregoCode("child", parentIdentity.deviceId);
+const CHILD_LINK_SEP = ".";
+
+/**
+ * Form des Einmal-Teils: 12 Kleinbuchstaben-Hex = 48 Bit (1357).
+ *
+ * Dieselbe Zeichen-Familie wie die Geräte-Kennung davor, damit der Code
+ * durchgehend abtippbar bleibt (Support #84, Kind ohne Kamera): keine
+ * Groß-/Kleinschreibung zu treffen und keine neue Verwechslungs-Gefahr — Hex
+ * kennt weder `l`/`1` noch `O`/`0`. Ausgestellt und eingelöst wird er auf dem
+ * Verwalter-Gerät (`child-link-tickets.ts`), hier steht nur seine Gestalt.
+ */
+export const CHILD_LINK_TICKET_RE = /^[0-9a-f]{12}$/;
+
+/** Hat dieser Wert die Form eines Einmal-Teils? */
+export function isChildLinkTicket(value: unknown): value is string {
+  return typeof value === "string" && CHILD_LINK_TICKET_RE.test(value);
 }
 
-/** Dekodiert QR-Payload — gibt Eltern-Geräte-ID zurueck oder null */
-export function decodeChildLinkPayload(scanned: string): string | null {
-  const raw = scanned.trim();
-  // 599i: gestempelten Kind-Code (`AG1k:…`) abtragen; Bestands-Codes sind bar.
-  const stamped = parseAregoCode(raw);
-  const id = stamped?.type === "child" ? stamped.body.trim() : raw;
-  // Geräte-ID-Format: neues reines Hex (12/24 Zeichen) oder Bestands-`AC-…`.
+/** Was in einem Kind-Code steht: an wen er bindet, und der Einmal-Teil dazu. */
+export interface ChildLinkCode {
+  /** Geräte-Kennung des Verwalters — out-of-band bezeugt, Grundlage des Ankers (834). */
+  parentId: string;
+  /** Der Einmal-Teil, den nur sieht, wer den Code vor sich hatte (1357). */
+  ticket: string;
+}
+
+/**
+ * Erstellt QR-Payload fuer Kind-Verknuepfung — `AG1k:<deviceId>.<einmal-teil>`,
+ * getragen vom einheitlichen Typ-Kennzeichen (599i). So erkennt der eine
+ * universelle Scanner den Code am Stempel.
+ *
+ * 1357: Der Rumpf ist nicht mehr die nackte Kennung. Sie bleibt drin — der
+ * Verwalter-Anker (834) lebt davon, dass das Kind sie unmittelbar aus dem Code
+ * bekommt und nie über den Server —, aber daneben steht jetzt ein Wert, den nur
+ * kennt, wer den Code wirklich gesehen hat. Die Kennung allein öffnet nichts
+ * mehr: sie ist kein Geheimnis (jeder Kontakt hat sie liegen), und ohne den
+ * Einmal-Teil wirft das Empfangs-Gate des Verwalters die Bitte stumm weg
+ * (**S12**). Den Teil stellt `issueChildLinkTicket()` aus.
+ */
+export function createChildLinkPayload(parentIdentity: UserIdentity, ticket: string): string {
+  return stampAregoCode("child", parentIdentity.deviceId + CHILD_LINK_SEP + ticket);
+}
+
+/**
+ * Dekodiert QR-Payload — gibt Verwalter-Kennung + Einmal-Teil zurück oder null.
+ *
+ * **Alte Codes sterben hier** (1357). Ein `AG1k:<kennung>` ohne Einmal-Teil und
+ * eine bar getippte Geräte-Kennung ergeben `null`; beide wurden bis 1357 noch
+ * angenommen. Kein Rückfall auf den alten Weg (**S10**) — sonst wäre der
+ * Einmal-Teil eine Bitte statt einer Bedingung, und wer die öffentliche Kennung
+ * kennt, käme weiter durch.
+ */
+export function decodeChildLinkPayload(scanned: string): ChildLinkCode | null {
+  // 599i: gestempelten Kind-Code (`AG1k:…`) abtragen. Ohne Stempel ist es kein
+  // Kind-Code mehr — die bare Kennung trägt seit 1357 keinen Einmal-Teil und
+  // kann darum keiner sein.
+  const stamped = parseAregoCode(scanned.trim());
+  if (stamped?.type !== "child") return null;
+  const parts = stamped.body.trim().split(CHILD_LINK_SEP);
+  if (parts.length !== 2) return null;
+  const [parentId, ticket] = parts;
+  // Geräte-ID-Format: reines Hex (12/24 Zeichen) oder Bestands-`AC-…`.
   // `isDeviceId` deckt beide Breiten/Formate ab (Aufgabe 376).
-  return isDeviceId(id) ? id : null;
+  if (!isDeviceId(parentId) || !isChildLinkTicket(ticket)) return null;
+  return { parentId, ticket };
 }
 
 // ── EUDI Hash ──────────────────────────────────────────────────────────────

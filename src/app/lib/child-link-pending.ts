@@ -11,8 +11,11 @@
  *
  * Jetzt entsteht beim Scannen nur eine **Bitte**, die hier liegen bleibt:
  *
- *  1. Das Kind unterschreibt `<childId>child_link<parentId><ts>` — denselben
- *     String, den `/child-link` schon immer prüft — und legt ihn hier ab.
+ *  1. Das Kind unterschreibt `<childId>child_link<parentId><ts>.<einmal-teil>` —
+ *     denselben String, den `/child-link` prüft — und legt ihn hier ab. Der
+ *     Einmal-Teil kommt aus dem gescannten Code (1357) und steckt IM
+ *     unterschriebenen String, nicht als loses Feld daneben: sonst tauschte ihn
+ *     der Relay unterwegs aus und die Unterschrift deckte ihn nicht.
  *  2. {@link flushChildLinkRequests} schickt ihn über den blinden Inbox-Relay
  *     (`inbox:<parentId>`) an die Geräte des Verwalters. Der Server reicht ihn
  *     nur durch und hält NICHTS vor (**S2**) — eine wartende Anfrage in seiner
@@ -55,12 +58,42 @@ export interface PendingChildLink {
   childId: string;
   /** Eigener öffentlicher Schlüssel — reist mit, der Verwalter prüft ihn gegen die ID. */
   publicKeyJwk: JsonWebKey;
-  /** Unterschrift über `<childId>child_link<parentId><timestamp>`. */
+  /** Unterschrift über `<childId>child_link<parentId><timestamp>.<ticket>`. */
   signature: string;
   /** ISO-Zeitstempel, Teil des unterschriebenen Strings. */
   timestamp: string;
+  /**
+   * Der Einmal-Teil aus dem gescannten/getippten Verwalter-Code (1357). Reist
+   * mit und steckt im unterschriebenen String; der Verwalter löst ihn auf
+   * seinem Gerät ein (`child-link-tickets.ts`), der Server prüft mit ihm nur
+   * die Unterschrift und legt ihn nirgends ab (**S2**).
+   */
+  ticket: string;
   /** Der Verwalter hat abgelehnt (Unix-ms). Der Eintrag bleibt sichtbar stehen. */
   declinedAt?: number;
+}
+
+/**
+ * Der String, den das Kind unterschreibt — die EINE Stelle, an der er entsteht.
+ *
+ * Drei Seiten müssen sich hier einig sein: das Kind beim Unterschreiben
+ * (`requestGuardianLink`), der Verwalter beim Prüfen der eingetroffenen Bitte
+ * (`acceptIncomingChildLinkRequest`) und der Server bei `/child-link`. Die
+ * Server-Fassung steht in `signaling-server/server.js` (`childLinkSignedData`)
+ * und muss zeichengleich bleiben; wer hier etwas ändert, ändert sie mit.
+ *
+ * 1357: Der Einmal-Teil hängt hinten dran, durch einen Punkt vom ISO-Zeitstempel
+ * getrennt. Hinten, weil der Zeitstempel fester Länge ist und mit `Z` endet —
+ * so bleibt die Zerlegung eindeutig und die drei vorderen Felder stehen
+ * unverändert dort, wo sie seit jeher stehen.
+ */
+export function childLinkSignedData(
+  childId: string,
+  parentId: string,
+  timestamp: string,
+  ticket: string,
+): string {
+  return childId + "child_link" + parentId + timestamp + "." + ticket;
 }
 
 function emitChanged(): void {
@@ -156,6 +189,7 @@ function sendOne(entry: PendingChildLink): void {
     child_public_key_jwk: entry.publicKeyJwk,
     signature: entry.signature,
     timestamp: entry.timestamp,
+    link_ticket: entry.ticket,
   });
 }
 

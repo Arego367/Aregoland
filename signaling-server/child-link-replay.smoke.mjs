@@ -41,7 +41,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeIdentity, signChildUnlink, signRemoveGuardian, signWhoamiQuery, signIdentityLink, online } from './test-child-identity.mjs';
+import { makeIdentity, signChildUnlink, signRemoveGuardian, signWhoamiQuery, signIdentityLink, online, makeChildLinkTicket } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 
 const { subtle } = webcrypto;
@@ -110,14 +110,18 @@ const sign = async (ident, data) =>
  * erneut einreichen könnte. `alterMs` schiebt sie in die Vergangenheit, um den
  * echten Ablauf nachzustellen (die Bitte wartet beim Verwalter).
  */
-async function bitte(childIdent, parentId, { alterMs = 0 } = {}) {
+async function bitte(childIdent, parentId, { alterMs = 0, ticket = makeChildLinkTicket() } = {}) {
   const timestamp = new Date(Date.now() - alterMs).toISOString();
   return {
     child_id: childIdent.id,
     parent_id: parentId,
     child_public_key_jwk: childIdent.jwk,
-    signature: await sign(childIdent, childIdent.id + 'child_link' + parentId + timestamp),
+    // 1357: Der Einmal-Teil steckt im unterschriebenen String. Für diesen
+    // Prüflauf ist er nur Beiwerk — was hier gemessen wird, ist der
+    // Replay-Riegel aus 1353j, und der hängt am Verlauf, nicht am Teil.
+    signature: await sign(childIdent, childIdent.id + 'child_link' + parentId + timestamp + '.' + ticket),
     timestamp,
+    link_ticket: ticket,
   };
 }
 

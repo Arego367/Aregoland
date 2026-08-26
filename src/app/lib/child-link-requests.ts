@@ -16,6 +16,14 @@
  * im gültigen Fenster. Sonst fliegt sie stumm weg — sonst könnte jeder Fremde
  * dem Verwalter beliebige Kennungen als „Kind" vorlegen.
  *
+ * **Seit 1357 kommt der Einmal-Teil dazu.** Die genannten Prüfungen belegen alle
+ * nur, dass die Bitte echt ist — nicht, dass sie erwünscht war. Die Kennung des
+ * Verwalters ist kein Geheimnis, also stand sein Inbox-Raum jedem offen, der sie
+ * kannte; unbegrenzt oft. Der Einmal-Teil (`child-link-tickets.ts`) schließt das:
+ * Er entsteht, wenn der Verwalter „Kind hinzufügen" öffnet, steht nur in dem
+ * Code, den er zeigt, und trägt genau eine Bitte. Wer ihn nicht hat, kommt hier
+ * gar nicht erst an (**S12**).
+ *
  * **Der Server hält nichts vor** (**S2**): Wartet die Bitte, liegt sie auf den
  * beiden Geräten, nicht in seiner Datenbank.
  *
@@ -27,7 +35,8 @@ import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { CHILD_LINK_REQUEST_TTL_MS } from "@/app/lib/child-link-pending";
+import { CHILD_LINK_REQUEST_TTL_MS, childLinkSignedData } from "@/app/lib/child-link-pending";
+import { claimChildLinkTicket } from "@/app/lib/child-link-tickets";
 
 const KEY = "aregoland_child_link_requests";
 
@@ -38,10 +47,17 @@ export interface IncomingChildLinkRequest {
   parentId: string;
   /** Öffentlicher Schlüssel des Kindes — geprüft: sein Fingerabdruck IST `childId`. */
   childPublicKeyJwk: JsonWebKey;
-  /** Unterschrift des Kindes über `<childId>child_link<parentId><timestamp>`. */
+  /** Unterschrift des Kindes über `<childId>child_link<parentId><timestamp>.<ticket>`. */
   signature: string;
   /** ISO-Zeitstempel aus dem unterschriebenen String. */
   timestamp: string;
+  /**
+   * Der Einmal-Teil aus dem Code, den dieses Gerät gezeigt hat (1357). Beim
+   * Empfang eingelöst; reist danach an `/child-link` mit, weil er im
+   * unterschriebenen String steckt und der Server sonst die Unterschrift des
+   * Kindes nicht nachrechnen kann.
+   */
+  ticket: string;
   /** Empfangs-Zeitpunkt (Unix-ms) — nur für die Anzeige. */
   receivedAt: number;
 }
@@ -96,6 +112,12 @@ export function removeIncomingChildLinkRequest(childId: string): void {
 /**
  * Eine über den Relay eingetroffene Bitte prüfen und ablegen. Liefert `false`,
  * wenn sie verworfen wurde (fail-closed) — der Aufrufer zeigt dann nichts an.
+ *
+ * **Verworfen heißt stumm.** Keine Anzeige, keine Absage, keine Antwort
+ * irgendeiner Art. Wer hier abprallt, darf nicht erfahren, WARUM — sonst wäre
+ * das Gate ein Auskunfts-Schalter darüber, ob hinter einer geratenen Kennung
+ * gerade ein „Kind hinzufügen"-Blatt offen steht. Die Absage
+ * (`declineChildLinkRequest`) gibt es nur, wenn der Mensch sie drückt.
  */
 export async function acceptIncomingChildLinkRequest(
   myDeviceId: string,
@@ -105,8 +127,9 @@ export async function acceptIncomingChildLinkRequest(
   const parentId = typeof msg.parent_id === "string" ? msg.parent_id : "";
   const signature = typeof msg.signature === "string" ? msg.signature : "";
   const timestamp = typeof msg.timestamp === "string" ? msg.timestamp : "";
+  const ticket = typeof msg.link_ticket === "string" ? msg.link_ticket : "";
   const jwk = msg.child_public_key_jwk as JsonWebKey | undefined;
-  if (!childId || !parentId || !signature || !timestamp || !jwk || typeof jwk !== "object") return false;
+  if (!childId || !parentId || !signature || !timestamp || !ticket || !jwk || typeof jwk !== "object") return false;
   // An MICH gerichtet? Der Raum `inbox:<id>` gehört zwar mir, aber der Relay
   // prüft das nicht — also selbst nachsehen.
   if (parentId !== myDeviceId) return false;
@@ -114,13 +137,28 @@ export async function acceptIncomingChildLinkRequest(
   if (childId === myDeviceId) return false;
   if (isExpired({ timestamp })) return false;
   if (!await isKeySelfCertifying(childId, jwk)) return false;
-  if (!await verifyAnyIdentitySignature(jwk, signature, childId + "child_link" + parentId + timestamp)) return false;
+  if (!await verifyAnyIdentitySignature(jwk, signature, childLinkSignedData(childId, parentId, timestamp, ticket))) return false;
+  // ── 1357: der Einmal-Teil, und zwar ZULETZT ────────────────────────────────
+  //
+  // Erst hier, weil das Einlösen verbraucht. Stünde es vor der Signatur-Prüfung,
+  // könnte ein Fremder mit einem abfotografierten Code und einem beliebigen
+  // Rahmen den Platz des echten Kindes verbrennen: der Teil wäre weg, bevor
+  // auffällt, dass nichts daran echt war.
+  //
+  // Was der Teil abwehrt: Die Kennung des Verwalters ist kein Geheimnis (jeder
+  // Kontakt hat sie liegen), sein Inbox-Raum steht damit jedem offen. Bis 1357
+  // konnte darum jeder dem Verwalter beliebig oft „möchte dein Kind werden"
+  // vorlegen — der Schutz hing allein daran, dass niemand unachtsam bestätigt.
+  // Jetzt kommt nur durch, wer den Code wirklich vor sich hatte, und nur einmal
+  // (**S12**).
+  if (!claimChildLinkTicket(ticket, childId)) return false;
 
   const entry: IncomingChildLinkRequest = {
-    childId, parentId, childPublicKeyJwk: jwk, signature, timestamp, receivedAt: Date.now(),
+    childId, parentId, childPublicKeyJwk: jwk, signature, timestamp, ticket, receivedAt: Date.now(),
   };
   // Mehrfach zugestellte Bitten desselben Kindes fassen wir zusammen — der Sender
-  // wiederholt absichtlich, bis sie ankommt (die jüngste gewinnt).
+  // wiederholt absichtlich, bis sie ankommt (die jüngste gewinnt). Darum lässt
+  // `claimChildLinkTicket` dasselbe Kind mit demselben Teil erneut durch.
   writeAll([...readAll().filter((e) => e.childId !== childId), entry]);
   return true;
 }
@@ -159,6 +197,12 @@ export async function confirmChildLinkRequest(
         child_public_key_jwk: req.childPublicKeyJwk,
         signature: req.signature,
         timestamp: req.timestamp,
+        // 1357: Der Einmal-Teil steckt im String, den das Kind unterschrieben
+        // hat — ohne ihn kann der Server die Unterschrift nicht nachrechnen. Er
+        // reist also mit, damit der Server prüfen kann; abgelegt wird er dort
+        // nicht (**S2**). Eingelöst war er schon beim Empfang, hier auf diesem
+        // Gerät.
+        link_ticket: req.ticket,
         guardian_signature: guardianSig,
         guardian_timestamp: guardianTs,
         guardian_public_key_jwk: identity.publicKeyJwk,

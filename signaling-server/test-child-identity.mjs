@@ -102,6 +102,18 @@ export async function signWhoamiQuery(identity) {
   return `?${params.toString()}`;
 }
 
+/**
+ * 1357 — Ein Einmal-Teil in der Form, die `/child-link` verlangt: 12
+ * Kleinbuchstaben-Hex. Der Server prüft nur die Form und rechnet ihn in den
+ * unterschriebenen String ein; einmalig gemacht wird er auf dem Verwalter-Gerät
+ * (`src/app/lib/child-link-tickets.ts`), nicht hier.
+ */
+export function makeChildLinkTicket() {
+  const bytes = new Uint8Array(6);
+  webcrypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 // Liefert den fertigen Body für POST /child-link.
 //
 // 1353d: Der Endpunkt verlangt ZWEI Unterschriften — die des Kindes (es hat den
@@ -111,10 +123,13 @@ export async function signWhoamiQuery(identity) {
 // `{ guardian: false }` setzt, bekommt einen Body OHNE Verwalter-Teil — genau
 // das, was der Server mit `guardian_confirmation_required` abweist (dafür gibt es
 // den Weg).
-export async function signChildLink(childIdentity, parent, { guardian = true } = {}) {
+export async function signChildLink(childIdentity, parent, { guardian = true, ticket = makeChildLinkTicket() } = {}) {
   const parentId = typeof parent === 'string' ? parent : parent.id;
   const timestamp = new Date().toISOString();
-  const data = childIdentity.id + 'child_link' + parentId + timestamp;
+  // 1357: Der Einmal-Teil hängt hinten dran, durch einen Punkt getrennt —
+  // zeichengleich mit `childLinkSignedData` in `server.js` und in
+  // `src/app/lib/child-link-pending.ts`.
+  const data = childIdentity.id + 'child_link' + parentId + timestamp + '.' + ticket;
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, childIdentity.priv, new TextEncoder().encode(data));
   const body = {
     child_id: childIdentity.id,
@@ -122,6 +137,7 @@ export async function signChildLink(childIdentity, parent, { guardian = true } =
     child_public_key_jwk: childIdentity.jwk,
     signature: Buffer.from(sig).toString('base64'),
     timestamp,
+    link_ticket: ticket,
   };
   if (guardian && typeof parent === 'object' && parent?.priv) {
     // Der Zeitstempel der Kind-Bitte steckt MIT im signierten String — die

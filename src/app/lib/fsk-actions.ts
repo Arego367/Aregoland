@@ -11,7 +11,7 @@ import { loadFsk } from "@/app/auth/fsk";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
-import { savePendingChildLink, flushChildLinkRequests } from "@/app/lib/child-link-pending";
+import { savePendingChildLink, flushChildLinkRequests, childLinkSignedData } from "@/app/lib/child-link-pending";
 
 /**
  * 1056b — `upgradeFskViaEudi` ist WEG.
@@ -71,8 +71,8 @@ export interface GuardianLinkResult {
  * Geheimnis; wer sie kannte, machte einen Fremden ungefragt zu seinem Verwalter.
  *
  * Was jetzt passiert:
- *  1. Das Kind unterschreibt `<childId>child_link<parentId><ts>` — genau den
- *     String, den `/child-link` schon immer prüft.
+ *  1. Das Kind unterschreibt `<childId>child_link<parentId><ts>.<einmal-teil>` —
+ *     genau den String, den `/child-link` prüft (`childLinkSignedData`).
  *  2. Die Bitte wird lokal abgelegt ({@link savePendingChildLink}) und über den
  *     blinden Inbox-Relay an die Geräte des Verwalters geschickt. Der Server
  *     hält dabei nichts vor (**S2**).
@@ -82,16 +82,26 @@ export interface GuardianLinkResult {
  *
  * Kein Netz nötig: Die Bitte entsteht auch offline und geht raus, sobald es geht.
  * Ein Fehlschlag heißt hier also nur, dass die Unterschrift nicht zustande kam.
+ * Der Einmal-Teil ändert daran nichts — er kommt aus dem Code, den das Kind
+ * gerade vor sich hat, nicht vom Server (1357).
+ *
+ * @param ticket Einmal-Teil aus dem gescannten/getippten Code
+ *               (`decodeChildLinkPayload`). Ohne ihn wirft das Empfangs-Gate des
+ *               Verwalters die Bitte stumm weg.
  */
 export async function requestGuardianLink(
   identity: UserIdentity,
   parentId: string,
+  ticket: string,
 ): Promise<GuardianLinkResult> {
   const childId = identity.deviceId;
   const timestamp = new Date().toISOString();
   let signature: string;
   try {
-    signature = await signData(getSigningKey(identity), childId + 'child_link' + parentId + timestamp);
+    signature = await signData(
+      getSigningKey(identity),
+      childLinkSignedData(childId, parentId, timestamp, ticket),
+    );
   } catch {
     return { ok: false, errorCode: 'sign' };
   }
@@ -107,6 +117,7 @@ export async function requestGuardianLink(
     publicKeyJwk: identity.publicKeyJwk,
     signature,
     timestamp,
+    ticket,
   });
   flushChildLinkRequests();
   // 834 (Weg a): Das Scannen ist der interaktive Einrichtungs-Moment — hier den

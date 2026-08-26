@@ -18,6 +18,9 @@
 //   7. Kind-Unterschrift ohne Verwalter-Teil           → 403 guardian_confirmation_required,
 //      und danach steht beim Verwalter NICHTS.
 //   8. Verwalter-Unterschrift von einem Fremden        → 403 invalid_guardian_signature.
+//  10. Aufruf nach dem Muster vor 1357, ohne Einmal-Teil → 400 link_ticket_required.
+//  11. Einmal-Teil in kaputter Form                     → 400 link_ticket_required.
+//  12. Einmal-Teil vertauscht (Unterschrift deckt ihn)  → 403 invalid_signature.
 //   9. Verwalter-Unterschrift auf eine ANDERE Bitte    → 403 (der Zeitstempel der
 //      Bitte steckt im signierten String, also nicht ummünzbar).
 //
@@ -28,7 +31,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
-import { makeChildIdentity, signChildLink, signWhoamiQuery } from './test-child-identity.mjs';
+import { makeChildIdentity, signChildLink, signWhoamiQuery, makeChildLinkTicket } from './test-child-identity.mjs';
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -98,12 +101,17 @@ try {
   const attackerKp = await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const attackerJwk = await subtle.exportKey('jwk', attackerKp.publicKey);
   const ts2 = new Date().toISOString();
+  // 1357: Der Einmal-Teil muss formgültig mitkommen, sonst prallt der Aufruf
+  // schon an `link_ticket_required` ab und dieser Fall misst nicht mehr den
+  // Schlüssel-Anker, den er messen soll.
+  const ticket2 = makeChildLinkTicket();
   const sig2Raw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
-    new TextEncoder().encode(victim.id + 'child_link' + ATTACKER + ts2));
+    new TextEncoder().encode(victim.id + 'child_link' + ATTACKER + ts2 + '.' + ticket2));
   const r2 = await post('/child-link', {
     child_id: victim.id, parent_id: ATTACKER,
     child_public_key_jwk: attackerJwk,
     signature: Buffer.from(sig2Raw).toString('base64'), timestamp: ts2,
+    link_ticket: ticket2,
   });
   assertEq(r2.status, 403, '2 fremder Public-Key Status');
   assertEq(r2.json?.error, 'key_id_mismatch', '2 fremder Public-Key Fehler');
@@ -111,12 +119,14 @@ try {
   // 3) Angreifer legt den ECHTEN Opfer-Key bei, signiert aber mit eigenem
   //    Private-Key (hat den privaten Schlüssel des Opfers nicht) → 403.
   const ts3 = new Date().toISOString();
+  const ticket3 = makeChildLinkTicket();
   const sig3Raw = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, attackerKp.privateKey,
-    new TextEncoder().encode(victim.id + 'child_link' + ATTACKER + ts3));
+    new TextEncoder().encode(victim.id + 'child_link' + ATTACKER + ts3 + '.' + ticket3));
   const r3 = await post('/child-link', {
     child_id: victim.id, parent_id: ATTACKER,
     child_public_key_jwk: victim.jwk,
     signature: Buffer.from(sig3Raw).toString('base64'), timestamp: ts3,
+    link_ticket: ticket3,
   });
   assertEq(r3.status, 403, '3 fremde Signatur Status');
   assertEq(r3.json?.error, 'invalid_signature', '3 fremde Signatur Fehler');
@@ -125,15 +135,42 @@ try {
   //    1353d: Das Fenster ist 24 h (die Bitte wartet beim Verwalter), nicht mehr
   //    5 Minuten — der Test misst darum ab 25 h.
   const staleTs = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+  const ticket4 = makeChildLinkTicket();
   const staleSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
-    new TextEncoder().encode(victim.id + 'child_link' + ATTACKER + staleTs));
+    new TextEncoder().encode(victim.id + 'child_link' + ATTACKER + staleTs + '.' + ticket4));
   const r4 = await post('/child-link', {
     child_id: victim.id, parent_id: ATTACKER,
     child_public_key_jwk: victim.jwk,
     signature: Buffer.from(staleSig).toString('base64'), timestamp: staleTs,
+    link_ticket: ticket4,
   });
   assertEq(r4.status, 400, '4 abgelaufener Timestamp Status');
   assertEq(r4.json?.error, 'timestamp_expired', '4 abgelaufener Timestamp Fehler');
+
+  // 10) 1357: Ein Aufruf nach dem Muster von VOR 1357 — vollständig und richtig
+  //     unterschrieben, nur ohne Einmal-Teil. Er muss abprallen, sonst stürbe der
+  //     alte Code nur am Empfangs-Gate des Verwalters und nicht am Endpunkt
+  //     (**S12**: unmöglich gemacht, nicht bloß in der Oberfläche verboten).
+  const parentFuerAlt = await makeChildIdentity();
+  const alterBody = await signChildLink(victim, parentFuerAlt);
+  delete alterBody.link_ticket;
+  const r10 = await post('/child-link', alterBody);
+  assertEq(r10.status, 400, '10 ohne Einmal-Teil Status');
+  assertEq(r10.json?.error, 'link_ticket_required', '10 ohne Einmal-Teil Fehler');
+
+  // 11) Ein Teil in falscher Form (zu kurz / falsches Alphabet) zählt genauso
+  //     wenig wie keiner.
+  for (const kaputt of ['', 'abc', 'ABCDEF012345', '0123456789abcd', 'zzzzzzzzzzzz']) {
+    const r11 = await post('/child-link', { ...(await signChildLink(victim, parentFuerAlt)), link_ticket: kaputt });
+    assertEq(r11.json?.error, 'link_ticket_required', `11 kaputter Einmal-Teil ${JSON.stringify(kaputt)} abgewiesen`);
+  }
+
+  // 12) Und die Unterschrift deckt den Teil wirklich: derselbe Body mit einem
+  //     ANDEREN, formgültigen Teil prallt an der Unterschrift ab. Sonst tauschte
+  //     ihn der blinde Relay unterwegs aus.
+  const r12 = await post('/child-link', { ...(await signChildLink(victim, parentFuerAlt)), link_ticket: makeChildLinkTicket() });
+  assertEq(r12.status, 403, '12 vertauschter Einmal-Teil Status');
+  assertEq(r12.json?.error, 'invalid_signature', '12 vertauschter Einmal-Teil Fehler');
 
   // 6a) Bis hierhin darf KEIN Eintrag fürs Opfer entstanden sein (kein FSK-0-
   //     Nebeneffekt, kein heimliches Anlegen durch fehlgeschlagene Versuche).
