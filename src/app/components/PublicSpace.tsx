@@ -1,31 +1,40 @@
 import { useEffect, useId, useState } from "react";
 import {
-  Newspaper, Calendar, FileText, Globe, ChevronRight,
-  ArrowLeft, Users, MapPin, Clock, Info, MessageSquare,
-  Package, Download, ShieldCheck, Fingerprint, Flag, Check,
+  Calendar, Globe, Users, MapPin, Clock, Info, MessageSquare,
+  Download, ShieldCheck, Fingerprint, Flag, Check,
 } from "lucide-react";
-import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
+import { MediaScrim } from "./MediaOverlay";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import InlineError from "./InlineError";
 import RadioCardGroup from "./RadioCardGroup";
 
 /**
- * Aufgabe 1178b — Öffentlicher Render eines Hauses unter aregoland.eu/<slug>.
+ * Öffentlicher Render eines Hauses unter aregoland.eu/<kürzel> (1178b, seit
+ * 1421 nach Entwurf A).
+ *
+ * EINE SEITE ZUM SCROLLEN, keine Reiter. Die Bausteine stehen untereinander in
+ * FESTER Reihenfolge — der Gründer schaltet sie an und aus, er schiebt sie
+ * nicht. Genau das ist der Unterschied zwischen festen Bausteinen und einem
+ * Webseiten-Baukasten, und darum liegt die Reihenfolge hier im Leser und nicht
+ * als Spalte in der Tabelle.
  *
  * Datenquellen:
- *   - public_space_urls  → Slug + Impressum
- *   - public_spaces      → Haus-Metadaten (Name, Beschreibung, Mitgliederzahl, Tags)
- *   - calendar_feed      → Events (gefiltert auf is_public = 1, kommt vom Gründer-Push
- *                          via /spaces/:id/calendar-broadcast inkl. public-Flag)
+ *   - public_space_urls  → Kürzel + Impressum-Schnappschuss aus dem Antrag
+ *   - public_spaces      → Haus-Metadaten (Name, Sprache, Schlagworte)
+ *   - public_space_site  → die Bausteine, die der Gründer eingeschaltet hat
+ *                          ([[6.102]], Push über /spaces/:id/site-block)
+ *   - calendar_feed      → Termine (nur is_public = 1)
+ *   - public_space_downloads → freigegebene Dateien (Card 6.94)
  *
- * Im ersten Wurf (Sub b) sind News-Posts und Channels Stubs („Inhalte werden noch
- * nicht synchronisiert") — die Publikations-Pipeline für arbiträre Haus-Inhalte
- * kommt mit Sub c. Aregoland Official lebt weiter unter / als hardcodierter
- * Sonderfall (siehe PublicOfficialSpace.tsx).
+ * WAS NICHT DA IST, STEHT NICHT DA. Ein ausgeschalteter Baustein ist kein
+ * leerer Platz mit einer Null daneben — er ist nicht auf der Seite. Bis 1421
+ * standen hier vier Kacheln mit „0 öffentlich" / „0 zum Laden" und hinter
+ * „Neuigkeiten" ein fest verdrahtetes „Inhalte werden noch nicht
+ * synchronisiert"; das konnte niemand abschalten, und genau dieser Zustand ist
+ * am ersten Tag der Normalfall. Eine Seite mit nur einem Impressum ist KURZ,
+ * nicht KAPUTT.
  */
-
-type Tab = "overview" | "news" | "events" | "downloads" | "impressum";
 
 interface PublicSpaceData {
   slug: string;
@@ -35,13 +44,19 @@ interface PublicSpaceData {
     description: string;
     language: string;
     tags: string[];
-    member_count: number;
+    /** Nur da, wenn der Gründer den Kopf-Baustein eingeschaltet hat (P16). */
+    member_count?: number;
     created_at: string;
+    /** Die Kennung des HAUSES — steht am Datei-Siegel, nie eine Geräte-Kennung. */
+    al_h_id: string | null;
   } | null;
   impressum: {
     name: string;
     address: string;
     contact: string;
+    vertretung?: string;
+    register?: string;
+    ustid?: string;
   };
   granted_at: string;
   events: Array<{
@@ -70,17 +85,26 @@ interface PublicSpaceData {
     seal_json: string | null;
     updated_at: string;
   }>;
-  news: { available: boolean; items: Array<unknown> };
-  channels: { available: boolean; items: Array<unknown> };
+  /** Die eingeschalteten Bausteine — ein ausgeschalteter fehlt hier ganz. */
+  site?: { blocks: Record<string, SiteBlock> };
+  show_member_count?: boolean;
 }
 
-const TAB_LABEL: Record<Tab, string> = {
-  overview: "Übersicht",
-  news: "Neuigkeiten",
-  events: "Termine",
-  downloads: "Dateien",
-  impressum: "Impressum",
-};
+/**
+ * Ein Baustein, wie er vom Server kommt. Die Felder je Kennung stehen in
+ * `SITE_BLOCKS` (`signaling-server/server.js`); was dort nicht steht, kommt gar
+ * nicht erst an — gefiltert wird beim Schreiben UND beim Lesen.
+ */
+interface SiteBlock {
+  updated_at?: string;
+  heading?: string;
+  text?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  hours?: string;
+  items?: Array<{ title?: string; text?: string; date?: string }>;
+}
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -90,19 +114,74 @@ function formatBytes(n: number): string {
 }
 
 /**
- * Wer das Siegel ausgestellt hat — die Aregoland-Kennung des Hauses. Sie IST der
- * Fingerabdruck des Schlüssels, mit dem unterschrieben wurde; wer sie von
- * woanders kennt, kann die Datei damit dem Haus zuordnen. Wir rechnen die
- * Unterschrift auf dieser Seite NICHT nach — und behaupten es auch nicht.
+ * Ist diese Datei überhaupt gesiegelt? Nur das — WER gesiegelt hat, steht nicht
+ * mehr hier drin.
+ *
+ * Bis 1421 zog diese Stelle die `founder_id` aus dem Siegel und die Seite
+ * schrieb sie hin: „Signiert vom Haus <Kennung>". Der Satz sagte „Haus" und
+ * zeigte die **Geräte-Kennung eines Menschen** — die einzige Person, die auf
+ * dieser Seite überhaupt vorkam. Jetzt steht dort die **AL-H-ID des Hauses**,
+ * die der Server nachschlägt (`readSpaceAlId`); er glaubt sie nicht dem Siegel.
+ * Die Kennung, die der Satz ohnehin meinte.
+ *
+ * Wir rechnen die Unterschrift auf dieser Seite NICHT nach — und behaupten es
+ * auch nicht (**S7**).
  */
-function sealSigner(sealJson: string | null): string | null {
-  if (!sealJson) return null;
+function hasSeal(sealJson: string | null): boolean {
+  if (!sealJson) return false;
   try {
     const seal = JSON.parse(sealJson) as { founder_id?: unknown };
-    return typeof seal.founder_id === 'string' && seal.founder_id ? seal.founder_id : null;
+    return typeof seal.founder_id === 'string' && seal.founder_id.length > 0;
   } catch {
-    return null;
+    return false;
   }
+}
+
+/** Ein Absatz-Block aus Klartext — Leerzeilen trennen, Einzelzeilen bleiben. */
+function Absaetze({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/\n{2,}/).map((absatz, i) => (
+        <p key={i} className="text-sm text-fg-muted leading-relaxed whitespace-pre-line mb-3 last:mb-0">
+          {absatz}
+        </p>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Ein langer Text steht angerissen da, mit „Ganzen Text lesen" darunter — eine
+ * Datenschutzerklärung hat rund 10.000 Zeichen und würde die Seite sonst
+ * erschlagen. Aufgeklappt bleibt sie offen.
+ */
+function LangerText({ text, titel }: { text: string; titel: string }) {
+  const [offen, setOffen] = useState(false);
+  const lang = text.length > 900;
+  return (
+    <div>
+      <div className={!offen && lang ? "max-h-[240px] overflow-hidden relative" : undefined}>
+        <Absaetze text={text} />
+        {!offen && lang && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-background"
+          />
+        )}
+      </div>
+      {lang && (
+        <Button variant="ghost" size="sm" onClick={() => setOffen((o) => !o)} aria-expanded={offen}>
+          {offen ? "Weniger zeigen" : `Ganzen Text lesen (${text.length.toLocaleString("de-DE")} Zeichen)`}
+        </Button>
+      )}
+      <span className="sr-only">{titel}</span>
+    </div>
+  );
+}
+
+/** Überschrift eines Bausteins — überall gleich, damit die Seite ruhig bleibt. */
+function BlockTitel({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-lg font-bold text-fg mb-3">{children}</h2>;
 }
 
 function formatDate(iso: string): string {
@@ -157,7 +236,16 @@ const FELD_KLASSE =
   "w-full bg-surface border border-line-strong rounded-xl px-3 py-2 text-sm text-fg " +
   "placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-function MeldeFuss({ slug, hausName }: { slug: string; hausName: string }) {
+function MeldeFuss({
+  slug,
+  hausName,
+  hatDatenschutz,
+}: {
+  slug: string;
+  hausName: string;
+  /** Ob es den Datenschutz-Abschnitt wirklich gibt — sonst steht kein Verweis. */
+  hatDatenschutz: boolean;
+}) {
   const [offen, setOffen] = useState(false);
   const [grund, setGrund] = useState<string>('illegal');
   const [detail, setDetail] = useState('');
@@ -203,7 +291,20 @@ function MeldeFuss({ slug, hausName }: { slug: string; hausName: string }) {
   return (
     <div className="mt-8 border-t border-line px-4 py-5">
       <div className="flex items-center gap-3 flex-wrap">
-        <p className="text-[11px] text-fg-muted flex-1 min-w-0">© {hausName}</p>
+        <p className="text-[11px] text-fg-muted">© {hausName}</p>
+        {/* Ein Verweis steht nur da, wenn er trägt. Ein Link auf einen
+            Abschnitt, den es nicht gibt, wäre ein „geht nicht" ohne Grund
+            (**P14**) — und auf einer Seite, an der fast nichts an ist, wären
+            das die meisten. */}
+        {hatDatenschutz && (
+          <a
+            href="#recht-datenschutz"
+            className="text-[11px] text-fg-muted underline underline-offset-2 inline-flex items-center min-h-[44px]"
+          >
+            Datenschutz
+          </a>
+        )}
+        <span className="flex-1 min-w-0" />
         {!offen && !nummer && (
           <Button
             variant="ghost"
@@ -315,7 +416,6 @@ function MeldeFuss({ slug, hausName }: { slug: string; hausName: string }) {
 }
 
 export default function PublicSpace({ slug }: { slug: string }) {
-  const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [data, setData] = useState<PublicSpaceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -369,6 +469,7 @@ export default function PublicSpace({ slug }: { slug: string }) {
   }
 
   const { space, impressum, events } = data;
+  const blocks = data.site?.blocks ?? {};
   // Ein Server ohne die Card-6.94-Welle liefert das Feld noch nicht — dann ist
   // der Bereich leer statt kaputt.
   const downloads = data.downloads ?? [];
@@ -377,177 +478,172 @@ export default function PublicSpace({ slug }: { slug: string }) {
     .filter((e) => Number.isFinite(e.ts))
     .sort((a, b) => a.ts - b.ts);
 
+  // Termine und Dateien haben ihre eigenen Wege (calendar-broadcast,
+  // downloads-broadcast) und ihren eigenen Schalter im Haus. Sie stehen auf der
+  // Seite, wenn der Gründer den Baustein eingeschaltet hat UND wirklich etwas
+  // freigegeben ist — ein eingeschalteter, aber leerer Abschnitt wäre wieder
+  // die „0 öffentlich"-Kachel, die hier gerade verschwunden ist.
+  const zeigeTermine = !!blocks.termine && upcomingEvents.length > 0;
+  const zeigeDateien = !!blocks.dateien && downloads.length > 0;
+
+  const rechtstexte = ([
+    ["recht:datenschutz", "Datenschutz"],
+    ["recht:agb", "AGB"],
+    ["recht:widerruf", "Widerruf"],
+  ] as const).filter(([id]) => (blocks[id]?.text ?? "").trim().length > 0);
+
   return (
     <div className="min-h-screen bg-background text-fg font-sans">
       <div className="mx-auto max-w-[960px]">
 
-        {/* ── Header ──────────────────────────────────────────────── */}
+        {/* ── Kopf ────────────────────────────────────────────────── */}
         {/* Banner = Medien-Fläche (0.1.27): Grund ist die Akzent-Rolle, die
-            Aufschrift darauf bleibt weiss und liegt auf dem MediaScrim. */}
-        <div
-          className={`relative ${activeTab === "overview" ? "h-36" : "h-20"} overflow-hidden bg-accent transition-all duration-200`}
-        >
+            Aufschrift darauf bleibt weiss und liegt auf dem MediaScrim. Feste
+            Höhe — es gibt keine Reiter mehr, zwischen denen er wachsen müsste. */}
+        <div className="relative h-36 overflow-hidden bg-accent">
           <MediaScrim side="bottom" />
-          {activeTab !== "overview" && (
-            <button
-              onClick={() => setActiveTab("overview")}
-              className={`absolute top-4 start-4 p-2 ${MEDIA_SURFACE} ${MEDIA_SURFACE_HOVER} backdrop-blur-md rounded-full z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent min-w-[44px] min-h-[44px] flex items-center justify-center`}
-              aria-label="Zurück"
-            >
-              <ArrowLeft className="rtl-mirror" size={20} aria-hidden="true" />
-            </button>
-          )}
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
-            <h1 className={`font-bold text-white ${activeTab === "overview" ? "text-2xl" : "text-lg ms-14"}`}>
-              {activeTab === "overview" ? space.name : TAB_LABEL[activeTab]}
-            </h1>
-            {activeTab === "overview" && (
-              <p className="text-xs text-white mt-1 flex items-center gap-1">
-                <Users size={11} aria-hidden="true" />
-                {space.member_count} {space.member_count === 1 ? "Mitglied" : "Mitglieder"}
-                <span className="mx-1 opacity-50">·</span>
-                <span className="font-mono opacity-75">aregoland.eu/{slug}</span>
-              </p>
-            )}
+            <h1 className="font-bold text-white text-2xl">{space.name}</h1>
+            <p className="text-xs text-white mt-1 flex items-center gap-1 flex-wrap">
+              {/* Die Mitglieder-Zahl steht hier NUR, wenn der Gründer sie
+                  eingeschaltet hat. Bis 1421 stand sie unbedingt da — für ein
+                  Unternehmen ist „1 Mitglied" keine Angabe, die es machen will,
+                  und abschalten konnte es das nicht (S6/P16). */}
+              {data.show_member_count && typeof space.member_count === "number" && (
+                <>
+                  <Users size={11} aria-hidden="true" />
+                  {space.member_count} {space.member_count === 1 ? "Mitglied" : "Mitglieder"}
+                  <span className="mx-1 opacity-50">·</span>
+                </>
+              )}
+              <span className="font-mono opacity-75">aregoland.eu/{slug}</span>
+            </p>
           </div>
         </div>
 
-        {/* ── Content ─────────────────────────────────────────────── */}
-        <div className="px-4 py-4">
+        {/* ── Die Bausteine, in fester Reihenfolge ─────────────────── */}
+        <div className="px-4 py-6 space-y-8">
 
-          {/* Overview */}
-          {activeTab === "overview" && (
-            <div className="space-y-4">
-              {space.description && (
-                <div className="bg-surface rounded-xl border border-line p-4">
-                  <p className="text-sm text-fg-muted leading-relaxed whitespace-pre-line">{space.description}</p>
-                </div>
-              )}
+          {blocks.willkommen && (
+            <section>
+              {blocks.willkommen.heading && <BlockTitel>{blocks.willkommen.heading}</BlockTitel>}
+              {blocks.willkommen.text && <Absaetze text={blocks.willkommen.text} />}
+            </section>
+          )}
 
-              {space.tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {space.tags.map((tag) => (
-                    <span key={tag} className="px-2 py-0.5 text-[10px] rounded-full bg-surface text-fg-muted border border-line">
-                      {tag}
-                    </span>
-                  ))}
-                </div>
-              )}
-
+          {blocks.angebot && (blocks.angebot.items?.length ?? 0) > 0 && (
+            <section>
+              <BlockTitel>Was wir machen</BlockTitel>
               <div className="space-y-2">
-                {([
-                  { id: "news" as const, icon: Newspaper, tone: "bg-icon-amber-solid text-white", label: "Neuigkeiten", desc: "Beiträge des Hauses" },
-                  { id: "events" as const, icon: Calendar, tone: "bg-icon-pink-solid text-white", label: "Termine", desc: `${upcomingEvents.length} öffentlich` },
-                  { id: "downloads" as const, icon: Package, tone: "bg-icon-indigo-solid text-white", label: "Dateien", desc: `${downloads.length} zum Laden` },
-                  { id: "impressum" as const, icon: FileText, tone: "bg-icon-green-solid text-white", label: "Impressum", desc: "Verantwortlich für diese Seite" },
-                ]).map((tile) => {
-                  const Icon = tile.icon;
-                  return (
-                    <button
-                      key={tile.id}
-                      onClick={() => setActiveTab(tile.id)}
-                      className="w-full relative bg-surface hover:bg-surface border border-line rounded-2xl p-4 text-start transition-all group flex items-center gap-4"
-                    >
-                      {/* `tile.tone` ist längst ein voll-deckender Palette-Ton; das
-                          frühere `bg-gradient-to-br` davor war eine tote Klasse ohne
-                          Farb-Halte. Glyph weiss — die dokumentierte Paarung (0.1.2). */}
-                      <div className={`w-12 h-12 rounded-xl ${tile.tone} flex items-center justify-center shrink-0`}>
-                        <Icon size={22} className="text-white" aria-hidden="true" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-bold text-fg group-hover:text-accent transition-colors">{tile.label}</div>
-                        <div className="text-[11px] text-fg-muted mt-0.5 leading-snug">{tile.desc}</div>
-                      </div>
-                      <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex items-start gap-2">
-                <Info size={14} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
-                <p className="text-[11px] text-accent leading-relaxed">
-                  Diese Seite zeigt nur Inhalte, die im Haus als öffentlich markiert sind. Der vollständige Haus-Inhalt ist nur in der Aregoland-App sichtbar.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* News — Stub für Sub b */}
-          {activeTab === "news" && (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <div className="w-16 h-16 rounded-full bg-warning-soft flex items-center justify-center mb-4">
-                <Newspaper size={28} className="text-warning" aria-hidden="true" />
-              </div>
-              <h2 className="text-lg font-bold mb-2">Inhalte werden noch nicht synchronisiert</h2>
-              <p className="text-sm text-fg-muted leading-relaxed max-w-xs">
-                Öffentliche Beiträge dieses Hauses werden im nächsten Aregoland-Update auf dieser Seite sichtbar.
-              </p>
-              <p className="text-[10px] text-fg-muted mt-3 max-w-xs leading-relaxed">
-                In der Aregoland-App ist das Haus für Mitglieder bereits vollständig nutzbar.
-              </p>
-            </div>
-          )}
-
-          {/* Events */}
-          {activeTab === "events" && (
-            <div className="space-y-3">
-              {upcomingEvents.length === 0 && (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <div className="w-16 h-16 rounded-full bg-icon-pink-soft flex items-center justify-center mb-4">
-                    <Calendar size={28} className="text-icon-pink" aria-hidden="true" />
-                  </div>
-                  <h2 className="text-lg font-bold mb-2">Keine öffentlichen Termine</h2>
-                  <p className="text-sm text-fg-muted leading-relaxed max-w-xs">
-                    Dieses Haus hat aktuell keine als öffentlich markierten Termine.
-                  </p>
-                </div>
-              )}
-              {upcomingEvents.map((ev) => (
-                <div key={ev.post_id} className="bg-surface border border-line rounded-xl p-4">
-                  <div className="flex items-center gap-2 mb-1.5 text-xs text-icon-pink">
-                    <Calendar size={12} aria-hidden="true" />
-                    <span>{formatDate(ev.event_date)}</span>
-                    {ev.event_time && (
-                      <>
-                        <span className="mx-1 text-fg-muted">·</span>
-                        <Clock size={11} aria-hidden="true" />
-                        <span>{ev.event_time}{ev.event_end_time ? ` – ${ev.event_end_time}` : ""}</span>
-                      </>
+                {blocks.angebot.items!.map((eintrag, i) => (
+                  <div key={i} className="bg-surface border border-line rounded-xl p-4">
+                    {eintrag.title && <h3 className="text-sm font-bold mb-1">{eintrag.title}</h3>}
+                    {eintrag.text && (
+                      <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{eintrag.text}</p>
                     )}
                   </div>
-                  <h3 className="text-sm font-bold mb-1">{ev.title}</h3>
-                  {ev.event_location && (
-                    <p className="text-[11px] text-fg-muted mb-2 flex items-center gap-1">
-                      <MapPin size={10} aria-hidden="true" />{ev.event_location}
+                ))}
+              </div>
+            </section>
+          )}
+
+          {blocks.kontakt && (
+            <section>
+              <BlockTitel>Kontakt</BlockTitel>
+              <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
+                {blocks.kontakt.address && (
+                  <div>
+                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Anschrift</p>
+                    <p className="text-sm text-fg-muted whitespace-pre-line">{blocks.kontakt.address}</p>
+                  </div>
+                )}
+                {blocks.kontakt.phone && (
+                  <div>
+                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Telefon</p>
+                    <p className="text-sm text-fg-muted">{blocks.kontakt.phone}</p>
+                  </div>
+                )}
+                {blocks.kontakt.email && (
+                  <div>
+                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
+                      <MessageSquare size={10} aria-hidden="true" />E-Mail
                     </p>
-                  )}
-                  {ev.description && (
-                    <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{ev.description}</p>
-                  )}
-                </div>
-              ))}
-            </div>
+                    <p className="text-sm text-fg-muted break-all">{blocks.kontakt.email}</p>
+                  </div>
+                )}
+                {blocks.kontakt.hours && (
+                  <div>
+                    <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
+                      <Clock size={10} aria-hidden="true" />Öffnungszeiten
+                    </p>
+                    <p className="text-sm text-fg-muted whitespace-pre-line">{blocks.kontakt.hours}</p>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
+          {blocks.news && (blocks.news.items?.length ?? 0) > 0 && (
+            <section>
+              <BlockTitel>Neuigkeiten</BlockTitel>
+              <div className="space-y-3">
+                {blocks.news.items!.map((beitrag, i) => (
+                  <article key={i} className="bg-surface border border-line rounded-xl p-4">
+                    {beitrag.date && (
+                      <p className="text-[11px] text-accent mb-1.5 flex items-center gap-1.5">
+                        <Calendar size={11} aria-hidden="true" />
+                        {formatDate(beitrag.date)}
+                      </p>
+                    )}
+                    {beitrag.title && <h3 className="text-sm font-bold mb-1">{beitrag.title}</h3>}
+                    {beitrag.text && (
+                      <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{beitrag.text}</p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {zeigeTermine && (
+            <section>
+              <BlockTitel>Termine</BlockTitel>
+              <div className="space-y-3">
+                {upcomingEvents.map((ev) => (
+                  <div key={ev.post_id} className="bg-surface border border-line rounded-xl p-4">
+                    <div className="flex items-center gap-2 mb-1.5 text-xs text-icon-pink">
+                      <Calendar size={12} aria-hidden="true" />
+                      <span>{formatDate(ev.event_date)}</span>
+                      {ev.event_time && (
+                        <>
+                          <span className="mx-1 text-fg-muted">·</span>
+                          <Clock size={11} aria-hidden="true" />
+                          <span>{ev.event_time}{ev.event_end_time ? ` – ${ev.event_end_time}` : ""}</span>
+                        </>
+                      )}
+                    </div>
+                    <h3 className="text-sm font-bold mb-1">{ev.title}</h3>
+                    {ev.event_location && (
+                      <p className="text-[11px] text-fg-muted mb-2 flex items-center gap-1">
+                        <MapPin size={10} aria-hidden="true" />{ev.event_location}
+                      </p>
+                    )}
+                    {ev.description && (
+                      <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{ev.description}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
 
           {/* Dateien — Card 6.94. Was hier steht, hat der GRÜNDER Datei für Datei
               freigegeben; eine Ableitung aus der Raum-Sicht gibt es nicht. */}
-          {activeTab === "downloads" && (
-            <div className="space-y-3">
-              {downloads.length === 0 && (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <div className="w-16 h-16 rounded-full bg-icon-indigo-soft flex items-center justify-center mb-4">
-                    <Package size={28} className="text-icon-indigo" aria-hidden="true" />
-                  </div>
-                  <h2 className="text-lg font-bold mb-2">Keine Dateien freigegeben</h2>
-                  <p className="text-sm text-fg-muted leading-relaxed max-w-xs">
-                    Dieses Haus stellt hier gerade nichts zum Laden bereit.
-                  </p>
-                </div>
-              )}
-              {downloads.map((d) => {
-                const signer = sealSigner(d.seal_json);
-                return (
+          {zeigeDateien && (
+            <section>
+              <BlockTitel>Dateien</BlockTitel>
+              <div className="space-y-3">
+                {downloads.map((d) => (
                   <div key={d.entry_id} className="bg-surface border border-line rounded-xl p-4">
                     <div className="flex items-start gap-3">
                       <div className="flex-1 min-w-0">
@@ -592,68 +688,97 @@ export default function PublicSpace({ slug }: { slug: string }) {
                         <Fingerprint size={10} aria-hidden="true" />SHA-256
                       </p>
                       <p className="text-[10px] text-fg-muted font-mono break-all leading-relaxed">{d.content_hash}</p>
-                      {signer && (
+                      {/* „Signiert vom Haus" nennt jetzt auch das HAUS: die
+                          AL-H-ID, die der Server nachschlägt. Bis 1421 stand
+                          hier die Geräte-Kennung des Gründers aus dem Siegel —
+                          der einzige Mensch, der auf dieser Seite vorkam. */}
+                      {hasSeal(d.seal_json) && space.al_h_id && (
                         <p className="text-[11px] text-fg-muted flex items-start gap-1.5 pt-1">
                           <ShieldCheck size={12} className="text-icon-green shrink-0 mt-0.5" aria-hidden="true" />
                           <span>
-                            Signiert vom Haus <span className="font-mono break-all">{signer}</span>
+                            Signiert vom Haus <span className="font-mono break-all">{space.al_h_id}</span>
                           </span>
                         </p>
                       )}
                     </div>
                   </div>
-                );
-              })}
+                ))}
+              </div>
 
-              {downloads.length > 0 && (
-                <div className="bg-surface border border-line rounded-xl p-3 flex items-start gap-2">
-                  <Info size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
-                  <p className="text-[11px] text-fg-muted leading-relaxed">
-                    Diese Dateien liegen im Speicher des Hauses — Aregoland liefert sie nicht aus
-                    und prüft ihren Inhalt nicht. Die Unterschrift und die Prüfsumme sagen dir,
-                    von wem eine Datei kommt und ob sie unterwegs dieselbe geblieben ist; nachrechnen
-                    musst du selbst. Dateien, die das Haus nur an bestimmte Konten gibt, stehen hier
-                    gar nicht — die gibt es allein in der App.
-                  </p>
-                </div>
-              )}
-            </div>
+              <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />} className="mt-3">
+                Diese Dateien liegen im Speicher des Hauses — Aregoland liefert sie nicht aus
+                und prüft ihren Inhalt nicht. Die Unterschrift und die Prüfsumme sagen dir,
+                von wem eine Datei kommt und ob sie unterwegs dieselbe geblieben ist; nachrechnen
+                musst du selbst. Dateien, die das Haus nur an bestimmte Konten gibt, stehen hier
+                gar nicht — die gibt es allein in der App.
+              </NoticeBox>
+            </section>
           )}
 
-          {/* Impressum */}
-          {activeTab === "impressum" && (
-            <div className="space-y-4">
-              <div className="bg-surface border border-line rounded-xl p-5">
-                <h3 className="text-sm font-bold mb-3 flex items-center gap-2">
-                  <FileText size={14} className="text-accent" aria-hidden="true" />
-                  Verantwortlich für diese Seite
-                </h3>
-                <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Name</p>
-                <p className="text-sm text-fg-muted whitespace-pre-line mb-4">{impressum.name}</p>
+          {rechtstexte.map(([id, titel]) => (
+            <section key={id} id={id.replace(":", "-")}>
+              <BlockTitel>{titel}</BlockTitel>
+              <LangerText text={blocks[id]!.text!} titel={titel} />
+            </section>
+          ))}
+
+          {/* Das Impressum steht IMMER — eine Seite unter unserer Domain ohne
+              Verantwortlichen gibt es nicht (§ 5 DDG). Es ist damit auch das,
+              was von einer Seite übrig bleibt, an der sonst nichts an ist: kurz,
+              vollständig, und kein Hinweis auf etwas, das fehlt. */}
+          <section>
+            <BlockTitel>Impressum</BlockTitel>
+            <div className="bg-surface border border-line rounded-xl p-5 space-y-4">
+              <div>
+                <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Verantwortlich</p>
+                <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.name}</p>
+              </div>
+              <div>
                 <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Anschrift</p>
-                <p className="text-sm text-fg-muted whitespace-pre-line mb-4">{impressum.address}</p>
+                <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.address}</p>
+              </div>
+              <div>
                 <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
                   <MessageSquare size={10} aria-hidden="true" />Kontakt
                 </p>
                 <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.contact}</p>
               </div>
-              <div className="bg-surface border border-line rounded-xl p-3 flex items-start gap-2">
-                <Info size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
-                <p className="text-[11px] text-fg-muted leading-relaxed">
-                  Aregoland stellt nur die Plattform — die Verantwortung für Inhalte und Impressum-Angaben dieses Hauses liegt beim oben genannten Verantwortlichen (§ 5 DDG).
-                </p>
-              </div>
+              {impressum.vertretung && (
+                <div>
+                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Vertreten durch</p>
+                  <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.vertretung}</p>
+                </div>
+              )}
+              {impressum.register && (
+                <div>
+                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Register</p>
+                  <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.register}</p>
+                </div>
+              )}
+              {impressum.ustid && (
+                <div>
+                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">USt-IdNr.</p>
+                  <p className="text-sm text-fg-muted">{impressum.ustid}</p>
+                </div>
+              )}
             </div>
-          )}
+            <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />} className="mt-3">
+              Aregoland stellt nur die Plattform — die Verantwortung für Inhalte und
+              Impressum-Angaben dieses Hauses liegt beim oben genannten Verantwortlichen (§ 5 DDG).
+            </NoticeBox>
+          </section>
 
         </div>
 
-        {/* Der Melde-Weg sitzt AUSSERHALB der Reiter-Logik — er steht damit auf
-            jeder Seite, auch auf der fast leeren, und lässt sich nicht durch
-            einen Reiter-Wechsel verlieren. DSA Art. 16 gilt für Hosting-Dienste
-            ohne Größen-Ausnahme, und die Pflicht ist unsere, nicht die des
-            Gründers: es gibt darum keine Bedingung, unter der er hier fehlt. */}
-        <MeldeFuss slug={slug} hausName={space.name} />
+        {/* Der Melde-Weg steht auf JEDER Seite, auch auf der fast leeren. DSA
+            Art. 16 gilt für Hosting-Dienste ohne Größen-Ausnahme, und die
+            Pflicht ist unsere, nicht die des Gründers: es gibt darum keine
+            Bedingung, unter der er hier fehlt. */}
+        <MeldeFuss
+          slug={slug}
+          hausName={space.name}
+          hatDatenschutz={rechtstexte.some(([id]) => id === "recht:datenschutz")}
+        />
       </div>
     </div>
   );

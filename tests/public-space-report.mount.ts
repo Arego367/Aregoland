@@ -26,12 +26,17 @@ export const gesendet: Array<{ url: string; body: unknown }> = [];
 /** Wie der vorgetäuschte Server auf die Meldung antwortet. */
 let antwort: 'ok' | 'fehler' = 'ok';
 
-/** Eine Seite, auf der FAST NICHTS eingeschaltet ist — der Normalfall am ersten Tag. */
+/**
+ * Eine Seite, auf der FAST NICHTS eingeschaltet ist — der Normalfall am ersten
+ * Tag. Kein Baustein, keine Mitglieder-Zahl; genau der Zustand, in dem eine
+ * Seite leicht nach Baustelle aussieht und in dem ein Melde-Weg leicht
+ * verlorengeht.
+ */
 const FAST_LEER = {
   slug: 'tischlerei-vogt',
   space: {
     id: 'space-1', name: 'Tischlerei Vogt', description: '', language: 'de',
-    tags: [], member_count: 4, created_at: '2026-05-12T10:00:00.000Z',
+    tags: [], created_at: '2026-05-12T10:00:00.000Z', al_h_id: 'AL-H-4192',
   },
   impressum: { name: 'Tischlerei Vogt', address: 'Am Mühlgraben 14', contact: 'kontakt@example.org' },
   granted_at: '2026-05-12T10:00:00.000Z',
@@ -39,17 +44,63 @@ const FAST_LEER = {
   downloads: [],
   site: { blocks: {} },
   show_member_count: false,
-  news: { available: false, items: [] },
-  channels: { available: false, items: [] },
 };
+
+const LANGER_TEXT = Array.from({ length: 14 }, (_, i) =>
+  `Absatz ${i + 1}. Verantwortlich für die Verarbeitung personenbezogener Daten auf dieser `
+  + 'Seite ist die Tischlerei Vogt. Wir setzen keine Cookies und binden keine Dienste Dritter ein.',
+).join('\n\n');
+
+/** Dieselbe Seite mit allem an — für die Bausteine, die Reihenfolge und das Siegel. */
+const VOLL = {
+  ...FAST_LEER,
+  space: { ...FAST_LEER.space, member_count: 4 },
+  show_member_count: true,
+  events: [{
+    post_id: 'e1', title: 'Tag der offenen Werkstatt', event_date: '2026-09-14',
+    event_time: '10:00', event_location: 'Am Mühlgraben 14', event_end_time: '16:00',
+    description: 'Hobeln, sägen, fragen.', rrule: null, updated_at: '2026-08-01T10:00:00.000Z',
+  }],
+  downloads: [{
+    entry_id: 'd1', title: 'Preisliste 2026', description: 'Stundensätze', version: null,
+    file_name: 'preisliste-2026.pdf', size_bytes: 188_600,
+    content_hash: '9f2c4b18ae0d7315c6ab84e2f0d91c73be5a2f88d417609ecb3a5d21f8470b6e',
+    public_url: 'https://example.org/p.pdf',
+    // Im Siegel steht die GERÄTE-Kennung des Gründers — sie darf auf der Seite
+    // nicht auftauchen; dort gehört die AL-H-ID des Hauses hin.
+    seal_json: JSON.stringify({ founder_id: 'GERAETE-KENNUNG-DES-GRUENDERS' }),
+    updated_at: '2026-08-01T10:00:00.000Z',
+  }],
+  site: {
+    blocks: {
+      kopf: {},
+      willkommen: { heading: 'Holz, das bleibt', text: 'Seit 1998 bauen wir Möbel nach Maß.' },
+      angebot: { items: [{ title: 'Möbel nach Maß', text: 'Geplant für Ihren Raum.' }] },
+      kontakt: { address: 'Am Mühlgraben 14', phone: '05624 / 91 44 08', email: 'kontakt@example.org', hours: 'Mo–Do 7:30–17:00' },
+      news: { items: [{ title: 'Betriebsurlaub', text: 'Die Werkstatt bleibt zu.', date: '2026-08-18' }] },
+      termine: {},
+      dateien: {},
+      'recht:datenschutz': { text: LANGER_TEXT },
+      impressum: { name: 'Tischlerei Vogt', address: 'Am Mühlgraben 14', contact: 'kontakt@example.org' },
+    },
+  },
+};
+
+/** Welcher Zustand gemountet wird. */
+let zustand: 'leer' | 'voll' = 'leer';
 
 export function setzeAntwort(a: 'ok' | 'fehler'): void {
   antwort = a;
 }
 
-export async function mount(): Promise<void> {
+export function setzeZustand(z: 'leer' | 'voll'): void {
+  zustand = z;
+}
+
+export async function mount(z: 'leer' | 'voll' = 'leer'): Promise<void> {
   gesendet.length = 0;
   antwort = 'ok';
+  zustand = z;
 
   const echtesFetch = window.fetch.bind(window);
   window.fetch = (async (eingabe: RequestInfo | URL, init?: RequestInit) => {
@@ -62,7 +113,7 @@ export async function mount(): Promise<void> {
       return new Response(JSON.stringify({ ok: true, reference: 'M-42' }), { status: 200 });
     }
     if (url.includes('/public-space/')) {
-      return new Response(JSON.stringify(FAST_LEER), { status: 200 });
+      return new Response(JSON.stringify(zustand === 'voll' ? VOLL : FAST_LEER), { status: 200 });
     }
     return echtesFetch(eingabe as RequestInfo, init);
   }) as typeof window.fetch;

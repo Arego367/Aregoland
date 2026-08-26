@@ -341,14 +341,38 @@ seedeHaus();
   check(aus.json?.show_member_count === false, 'ausgeschaltet wieder nicht — der Gründer entscheidet (S6)');
 }
 
-// ── 8. Diese Welle ist additiv ───────────────────────────────────────────────
+// ── 8. Der Umbau hat nichts zurückgelassen (P5) ──────────────────────────────
+//
+// Bis 1421j war diese Stelle das Gegenteil: sie hielt `space.member_count` und
+// die Stub-Blöcke `news`/`channels` fest, weil der damalige Leser sie brauchte
+// und Frontend und Signaling-Container beim Deploy nicht gleichzeitig hochgehen.
+// Der Leser ist umgebaut, also gehen sie mit ihm — in DEMSELBEN Zug, nicht
+// irgendwann. Genau dafür stand der Punkt hier.
 {
   const { json } = await seite();
-  check(typeof json?.space?.member_count === 'number',
-    'additiv: space.member_count steht noch da (der heutige PublicSpace.tsx liest sie)');
-  check(json?.news && json?.channels,
-    'additiv: die Stub-Blöcke news/channels stehen noch da');
-  console.log('  ↳ Wer diese drei wegnimmt, nimmt in DEMSELBEN Zug ihren Leser mit (1421j, P5).');
+  check(!('news' in json) && !('channels' in json),
+    'die Stub-Blöcke news/channels sind mit ihrem Leser gegangen');
+  check(!('member_count' in (json.space || {})),
+    'ohne Kopf-Baustein geht die Mitglieder-Zahl gar nicht erst hinaus');
+
+  // Und mit Kopf-Baustein ist sie da — sonst wäre der Riegel nur ein
+  // Weglassen und der Schalter ohne Wirkung.
+  const kopfAn = await signiere({ blockId: 'kopf', enabled: true, payload: {} });
+  await setze(kopfAn);
+  const mitKopf = await seite();
+  check(typeof mitKopf.json?.space?.member_count === 'number',
+    'mit Kopf-Baustein steht sie in der Antwort');
+  const kopfAus = await signiere({ blockId: 'kopf', enabled: false, payload: {} });
+  await setze(kopfAus);
+}
+
+// ── Die Kennung am Datei-Siegel ist das HAUS ─────────────────────────────────
+{
+  const { json } = await seite();
+  check('al_h_id' in (json.space || {}),
+    'die Antwort trägt die AL-H-ID des Hauses — die Seite schreibt sie ans Siegel');
+  check(json.space.al_h_id !== gruender.id,
+    'und sie ist NICHT die Geräte-Kennung des Gründers (bis 1421 stand genau die dort)');
 }
 
 // ── Lösch-Kette: Inhalt überlebt sein Haus nicht ─────────────────────────────

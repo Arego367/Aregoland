@@ -18388,8 +18388,16 @@ const server = createServer(async (req, res) => {
       try { tagsList = JSON.parse(tags || '[]'); } catch {}
       const space = {
         id: spaceId, name, description: beschreibung || '', language: sprache || 'de',
-        tags: Array.isArray(tagsList) ? tagsList : [], member_count: mitgliederzahl ?? 0,
+        tags: Array.isArray(tagsList) ? tagsList : [],
         created_at: erstelltAm,
+        // Aufgabe 1421: die Kennung des HAUSES. Die Seite schreibt am Datei-Siegel
+        // „Signiert vom Haus <Kennung>" und setzte dort bis hierher die
+        // GERÄTE-Kennung des Gründers aus dem Siegel ein — der Satz sagte „Haus"
+        // und meinte einen Menschen. Der Server schlägt die Kennung nach
+        // (`readSpaceAlId`), er glaubt sie nicht dem Siegel; VERGEBEN darf er sie
+        // hier nicht, das verbrennte für ein unbekanntes Haus eine Nummer aus dem
+        // nur vorwärts laufenden Zähler.
+        al_h_id: readSpaceAlId(spaceId) || null,
       };
 
       const eventRows = db.exec(
@@ -18451,18 +18459,17 @@ const server = createServer(async (req, res) => {
           }
         : { name: impressumName, address: impressumAddress, contact: impressumContact };
 
-      // Ob die Mitglieder-Zahl auf der Seite stehen darf, sagt der Kopf-Baustein.
-      // Die Zahl selbst bleibt in dieser Welle noch in der Antwort: dieser
-      // Schritt ist rein ADDITIV, und der heutige Leser (`PublicSpace.tsx`)
-      // schreibt sie unbedingt in die Kopfzeile. Nähme ich sie hier schon
-      // heraus, stünde im Deploy-Fenster — Frontend und Signaling-Container
-      // gehen nicht gleichzeitig hoch — „undefined Mitglieder" auf jeder Seite.
+      // Die Mitglieder-Zahl steht nur da, wenn der Gründer den Kopf-Baustein
+      // eingeschaltet hat — und sie geht auch nur dann überhaupt hinaus. Bis
+      // 1421 stand sie unbedingt in der Kopfzeile; „Muster GmbH · 1 Mitglied"
+      // ist nichts, was ein Unternehmen angeben will, und abschalten konnte es
+      // das nicht (**S6**/**P16**).
       //
-      // WER DIE SEITE UMBAUT, NIMMT SIE MIT: `show_member_count` ist das Feld,
-      // nach dem der neue Leser fragt; `space.member_count` und die beiden
-      // Stub-Blöcke `news`/`channels` fallen in DEMSELBEN Zug weg wie ihre
-      // Leser, nicht davor (1421j, P5 — ein Umbau lässt nichts zurück).
-      const showMemberCount = !!blocks.kopf;
+      // Sie fällt in DEMSELBEN Zug weg wie ihr Leser (1421j) — zusammen mit den
+      // Stub-Blöcken `news`/`channels`, die der Reiter-Aufbau brauchte. Ein
+      // Umbau lässt nichts zurück (**P5**); die additive Zwischenstufe aus
+      // 1421h hat genau dieses Fenster überbrückt.
+      if (blocks.kopf) space.member_count = mitgliederzahl ?? 0;
 
       res.writeHead(200, {
         'Content-Type': 'application/json',
@@ -18477,10 +18484,7 @@ const server = createServer(async (req, res) => {
         events,
         downloads,
         site: { blocks },
-        show_member_count: showMemberCount,
-        // Stub-Bereiche des alten Lesers — sie gehen mit ihm (1421j).
-        news: { available: false, items: [] },
-        channels: { available: false, items: [] },
+        show_member_count: !!blocks.kopf,
       }));
     } catch (e) {
       console.error('[1178b] public-space error:', e?.message);

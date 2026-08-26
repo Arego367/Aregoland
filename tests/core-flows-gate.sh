@@ -4142,6 +4142,32 @@ PLAYWRIGHT_TESTS=(
   #       gefangen. Gegen den heilen Stand 5 von 5 Laeufe gruen, ~7 s, kein
   #       WebRTC, deterministisch.
   tests/public-space-report.spec.ts
+  # OEFFENTLICHE HAUS-SEITE nach Entwurf A (1421j, Card 6.102). Die
+  #       Zusicherungen dieses Umbaus sind alle welche des BILDSCHIRMS, keine
+  #       des Servers: ob ein ausgeschalteter Baustein wirklich nicht dasteht,
+  #       ob eine fast leere Seite vollstaendig aussieht statt nach Baustelle,
+  #       und ob am Datei-Siegel das HAUS steht und nicht ein Mensch. Am Server
+  #       sieht man davon nichts — die Antwort ist in allen Faellen dieselbe.
+  #       Bis 1421 standen dort vier Kacheln mit „0 oeffentlich"/„0 zum Laden"
+  #       und ein fest verdrahtetes „wird noch nicht synchronisiert"; das konnte
+  #       niemand abschalten, und genau der Zustand ist am ersten Tag der
+  #       Normalfall. Im Siegel stand die GERAETE-Kennung des Gruenders unter
+  #       dem Satz „Signiert vom Haus" — der einzige Mensch auf der ganzen Seite.
+  #       Geprueft in beiden Zustaenden: fast leer -> GENAU EIN Abschnitt
+  #       (Impressum), keine Reiter, keine Mitglieder-Zahl, kein Verweis auf
+  #       einen Abschnitt, den es nicht gibt (P14); alles an -> feste
+  #       Reihenfolge der acht Ueberschriften, AL-H-ID statt Geraete-Kennung,
+  #       langer Text angerissen mit Zeichenzahl und aufklappbar.
+  #       Gegenprobe vor dem Eintragen, je einzeln eingebaut: Mitglieder-Zahl
+  #       immer -> rot; Siegel zeigt die Geraete-Kennung -> rot;
+  #       Datenschutz-Verweis immer -> rot; langer Text nie angerissen -> rot;
+  #       leerer Abschnitt trotzdem gerendert -> rot. 5 von 5 gefangen.
+  #       ACHTUNG beim Aendern: die Pruefung auf „genau ein Abschnitt" ist die
+  #       tragende — eine Suche nach dem alten Wortlaut („0 zum Laden") fing den
+  #       leeren Abschnitt NICHT, weil er den Text ja gar nicht mehr traegt
+  #       (erste Fassung: 4 von 5). Gegen den heilen Stand 5 von 5 Laeufe gruen,
+  #       ~11 s, kein WebRTC, deterministisch.
+  tests/public-space-seite.spec.ts
   # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
   #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat
   #       frueher beides gleichzeitig: an jeder Zeile ein Loeschen-Kreuz, unten
