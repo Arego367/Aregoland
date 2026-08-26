@@ -4794,6 +4794,30 @@ PLAYWRIGHT_TESTS=(
   # Gegenprobe vor dem Eintragen: die Bedingung umgedreht -> alle 3 rot,
   # zurueckgedreht -> gruen.
   tests/gdpr-export-two-prompts.spec.ts
+  # „HEUTE" IM ALLTAG (1388, `5 Alltag Modul.md` 5.3) — der Eintrag im
+  #       Profil-Menue und sein Sprung. Der Knopf sass bis zum 06.08.2026 als
+  #       Pille in der Kalender-Werkzeugleiste und ist von dort ins Menue
+  #       gewandert, damit die Leiste auf dem Seitenrand steht und trotzdem
+  #       einzeilig bleibt (0.1.50). Seither klagt `seitenrand.spec.ts` ein, dass
+  #       „Heute" NICHT in der Leiste steht — dass es im Menue ANKOMMT, klagte
+  #       nichts ein. Wer den Eintrag aus `actions` entfernt, macht damit BEIDE
+  #       Laeufe gruen und die Funktion unerreichbar: kein Fehler, keine leere
+  #       Flaeche, sie ist einfach weg. Genau so gemeldet worden (Support #118,
+  #       Aras: „der heute button ist weg aus alltag" — dort war es der Umzug,
+  #       nicht ein Bruch; die Luecke im Netz blieb trotzdem).
+  #       Geprueft wird das Paar (Eintrag da UND er springt) in allen drei
+  #       Ansichten: `goToday()` hat pro Ansicht einen eigenen Zweig, jeder kann
+  #       fuer sich brechen. Gemessen an der Datums-Anzeige der Leiste, also an
+  #       dem, was der Nutzer liest; erst wegblaettern, dann zurueckspringen —
+  #       ein Lauf, der nur „steht auf heute" prueft, waere auch dann gruen,
+  #       wenn „Heute" gar nichts tut. Ohne WebRTC, 1 Test, ~6 s.
+  #       Gegenproben vor dem Eintragen, gemessen: Menue-Eintrag entfernt -> rot
+  #       („Heute fehlt im Profil-Menue"); Alltag-Zweig lahmgelegt -> rot; Monat-
+  #       Zweig lahmgelegt -> rot; im Tage-Zweig NUR `setDaysAnchor(null)`
+  #       entfernt -> rot. Jede Mutation mit ihrer eigenen Meldung, keine faellt
+  #       durch eine andere mit. Gegen den heilen Stand 12 Laeufe: 12 von 12
+  #       gruen, kein Flaky.
+  tests/alltag-heute.spec.ts
 )
 
 echo
