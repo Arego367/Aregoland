@@ -13,6 +13,12 @@
  * Geräte mit derselben neuen Einstellung — es kann nie passieren, dass zwei
  * Geräte denselben Termin mit verschiedenen Beträgen errechnen.
  *
+ * Die Zäsur heilt darum KEINEN Vertipper: wer 25,00 € statt 2,50 € eintrug,
+ * hat die falsche Gutschrift schon im Buch, und die neue Einstellung gilt erst
+ * ab heute. Dafür gibt es die Richtigstellung (`addPocketMoneyCorrection`) —
+ * ein eigener `correction`-Datensatz neben der falschen Buchung, sichtbar für
+ * beide Seiten. Nichts wird überschrieben, nichts verschwindet.
+ *
  * Transport: eigene Geräte über die Sync-Töpfe `pocket_money_config` (LWW je
  * Kind) + `pocket_money_entry` (Insert-only je Buchung); Kind ↔ Verwalter
  * P2P über die versiegelten 1:1-Leitungen mit Pending-Outbox (Einstellungs-
@@ -58,14 +64,18 @@ export interface PocketMoneyConfig {
   updatedAt: string;
 }
 
-export type PocketMoneyEntryKind = "credit" | "expense" | "payout";
+export type PocketMoneyEntryKind = "credit" | "expense" | "payout" | "correction";
 
 export interface PocketMoneyEntry {
   /** Gutschrift: deterministisch `pm-<childId>-<datum>`; sonst zufällig. */
   id: string;
   childId: string;
   kind: PocketMoneyEntryKind;
-  /** Immer positiv; die Richtung bestimmt `kind` (credit +, expense/payout −). */
+  /**
+   * Immer positiv; die Richtung bestimmt `kind` (credit +, expense/payout −).
+   * Bei `correction` ist es der RICHTIGE Betrag der korrigierten Buchung —
+   * dort ist 0 erlaubt und bedeutet „gestrichen".
+   */
   amountCents: number;
   date: string;
   note?: string;
@@ -78,6 +88,12 @@ export interface PocketMoneyEntry {
   payoutStatus?: "pending_child" | "confirmed";
   /** Nur payout: LWW-Stempel für den Quittungs-Übergang. */
   updatedAt?: string;
+  /**
+   * Nur correction: die Buchung, die richtiggestellt wird. Die Korrektur ist
+   * ein EIGENER Datensatz — die falsche Buchung bleibt im Buch stehen, sie
+   * zählt nur nicht mehr mit ihrem alten Betrag.
+   */
+  refId?: string;
 }
 
 export type PocketMoneyRequestKind = "wish" | "cash";
@@ -238,6 +254,12 @@ export function applyIncomingPocketMoneyConfig(raw: unknown): boolean {
 
 // ── Kassenbuch ───────────────────────────────────────────────────────────────
 
+/**
+ * Der ROHE Buchbestand eines Kindes, neueste zuerst — inklusive der
+ * `correction`-Datensätze. Zum ANZEIGEN nimm `loadPocketMoneyRows`: dort ist
+ * jede Korrektur schon in ihre Buchung gefaltet, sonst stünde sie als eigene
+ * Zeile daneben und der Leser zählte sie doppelt.
+ */
 export function loadPocketMoneyLedger(childId: string): PocketMoneyEntry[] {
   const aliases = childAliasSet(childId); // 1347a: ein Kind, mehrere Geräte-Kennungen
   return readLedger()
@@ -249,12 +271,22 @@ export function loadPocketMoneyLedger(childId: string): PocketMoneyEntry[] {
  * Buchung übernehmen — Insert-only-Union per Id (keine Doppel-Buchung). Einzige
  * erlaubte Änderung an Bestand: der payout-Quittungs-Übergang
  * `pending_child → confirmed` mit neuerem LWW-Stempel (nie rückwärts).
+ *
+ * Eine Richtigstellung ändert darum NIE die falsche Buchung, sondern kommt als
+ * eigener `correction`-Datensatz dazu (`refId` zeigt auf sie). Insert-only
+ * bleibt heil, und im Kassenbuch bleibt sichtbar, dass korrigiert wurde.
  */
 export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
   const e = raw as Partial<PocketMoneyEntry>;
   if (!e || typeof e.id !== "string" || !e.id || typeof e.childId !== "string" || !e.childId) return false;
-  if (e.kind !== "credit" && e.kind !== "expense" && e.kind !== "payout") return false;
-  if (!Number.isInteger(e.amountCents) || (e.amountCents as number) <= 0) return false;
+  if (e.kind !== "credit" && e.kind !== "expense" && e.kind !== "payout" && e.kind !== "correction") return false;
+  // Eine Korrektur trägt den richtigen Betrag — 0 heißt „gestrichen" — und
+  // muss sagen, WELCHE Buchung sie richtigstellt. Ohne Bezug wäre sie eine
+  // Buchung ohne Richtung und würde still im Stand mitrechnen.
+  if (e.kind === "correction") {
+    if (typeof e.refId !== "string" || !e.refId || e.refId === e.id) return false;
+    if (!Number.isInteger(e.amountCents) || (e.amountCents as number) < 0) return false;
+  } else if (!Number.isInteger(e.amountCents) || (e.amountCents as number) <= 0) return false;
   if (typeof e.date !== "string" || typeof e.createdAt !== "string") return false;
   const ledger = readLedger();
   const idx = ledger.findIndex((x) => x.id === e.id);
@@ -283,12 +315,16 @@ export function applyIncomingPocketMoneyEntry(raw: unknown): boolean {
  * - `credit` NIE über P2P (jede Seite errechnet Gutschriften nur selbst).
  * - `expense` nur vom Verwalter.
  * - `payout` neu (pending_child) nur vom Verwalter; `confirmed` nur vom Kind.
+ * - `correction` nur vom Verwalter — Buchungen trägt nur er ein, also kann
+ *   auch nur er sich vertippt haben. Ein Kind, das seinen eigenen Stand
+ *   „richtigstellt", schriebe sich sonst Taschengeld dazu.
  */
 export function applyPocketMoneyEntryFromPeer(raw: unknown, senderIsChild: boolean): boolean {
   const e = raw as Partial<PocketMoneyEntry>;
   if (!e || typeof e.kind !== "string") return false;
   if (e.kind === "credit") return false;
   if (e.kind === "expense" && senderIsChild) return false;
+  if (e.kind === "correction" && senderIsChild) return false;
   if (e.kind === "payout") {
     const isConfirm = e.payoutStatus === "confirmed";
     if (isConfirm && !senderIsChild) return false;
@@ -323,6 +359,104 @@ export function addPocketMoneyExpense(args: {
   syncUpsert(POT_ENTRY, entry);
   notify();
   return entry;
+}
+
+/**
+ * Verwalter stellt eine falsch eingetragene Buchung richtig (Aras 1336g: „Ich
+ * kann das Taschengeld nicht bearbeiten, wenn es falsch eingetragen war.").
+ *
+ * Die falsche Buchung wird NICHT überschrieben — sie bleibt im Buch stehen und
+ * bekommt einen eigenen `correction`-Datensatz zur Seite, der den richtigen
+ * Betrag (und die richtige Notiz) trägt. `amountCents: 0` streicht die Buchung.
+ * So bleibt Insert-only heil, beide Seiten sehen DASS korrigiert wurde, und der
+ * Stand stimmt trotzdem.
+ *
+ * Nicht korrigierbar ist eine Korrektur selbst: wer sich beim Richtigstellen
+ * vertut, korrigiert wieder die ursprüngliche Buchung — die jüngste Korrektur
+ * gilt. Sonst entstünde eine Kette, deren Ende von der Ankunfts-Reihenfolge
+ * abhinge, und zwei Geräte rechneten verschiedene Stände.
+ */
+export function addPocketMoneyCorrection(args: {
+  childId: string;
+  refId: string;
+  /** Der richtige Betrag in Cent; 0 = Buchung gestrichen. */
+  amountCents: number;
+  note?: string;
+  createdBy: string;
+}): PocketMoneyEntry | null {
+  if (!Number.isInteger(args.amountCents) || args.amountCents < 0) return null;
+  const target = readLedger().find((e) => e.id === args.refId);
+  // Alias-Vergleich statt Gleichheit (1347a): die falsche Buchung kann unter
+  // einer FRÜHEREN Kennung desselben Kindes liegen — mit `!==` ließe sich
+  // ausgerechnet die alte Buchung nicht mehr richtigstellen, obwohl sie im
+  // Kassenbuch steht und der Knopf daran hängt.
+  if (!target || !childAliasSet(args.childId).has(target.childId) || target.kind === "correction") return null;
+  const entry: PocketMoneyEntry = {
+    id: randomId("pmc"),
+    childId: args.childId,
+    kind: "correction",
+    amountCents: args.amountCents,
+    // Das DATUM der ursprünglichen Buchung, nicht das von heute: die Zeile
+    // bleibt dort im Buch stehen, wo der Vorgang war.
+    date: target.date,
+    note: args.note?.trim() || undefined,
+    createdBy: args.createdBy,
+    createdAt: new Date().toISOString(),
+    refId: args.refId,
+  };
+  if (!applyIncomingPocketMoneyEntry(entry)) return null;
+  syncUpsert(POT_ENTRY, entry);
+  return entry;
+}
+
+/**
+ * Je Buchung die GÜLTIGE Korrektur (die jüngste). Bei gleichem Zeitstempel
+ * entscheidet die Id — zwei Verwalter dürfen dieselbe Buchung im selben
+ * Augenblick anfassen, und danach muss auf jedem Gerät dasselbe herauskommen.
+ */
+function latestCorrections(entries: PocketMoneyEntry[]): Map<string, PocketMoneyEntry> {
+  const best = new Map<string, PocketMoneyEntry>();
+  for (const e of entries) {
+    if (e.kind !== "correction" || !e.refId) continue;
+    const prev = best.get(e.refId);
+    const wins = !prev || (e.createdAt !== prev.createdAt ? e.createdAt > prev.createdAt : e.id > prev.id);
+    if (wins) best.set(e.refId, e);
+  }
+  return best;
+}
+
+/** Eine Zeile des Kassenbuchs, wie sie angezeigt wird — Korrektur schon gefaltet. */
+export interface PocketMoneyLedgerRow {
+  /** Die ursprüngliche Buchung, unverändert. */
+  entry: PocketMoneyEntry;
+  /** Betrag, der zählt: nach Korrektur, sonst der ursprüngliche. 0 = gestrichen. */
+  amountCents: number;
+  /** Notiz, die zählt (Korrektur schlägt Original). */
+  note?: string;
+  /** Gesetzt, wenn richtiggestellt wurde — daran hängt der sichtbare Hinweis. */
+  correction?: PocketMoneyEntry;
+}
+
+/**
+ * Das Kassenbuch zum ANZEIGEN, neueste zuerst: echte Buchungen als Zeilen,
+ * jede Korrektur in ihre Buchung gefaltet. Eine Korrektur ohne Buchung (das
+ * Paket kam vor der Gutschrift an, die jede Seite selbst errechnet) fällt
+ * still weg — sie greift, sobald ihre Buchung da ist.
+ */
+export function loadPocketMoneyRows(childId: string): PocketMoneyLedgerRow[] {
+  const entries = loadPocketMoneyLedger(childId);
+  const corrections = latestCorrections(entries);
+  return entries
+    .filter((e) => e.kind !== "correction")
+    .map((entry) => {
+      const correction = corrections.get(entry.id);
+      return {
+        entry,
+        amountCents: correction ? correction.amountCents : entry.amountCents,
+        note: correction ? (correction.note ?? entry.note) : entry.note,
+        correction,
+      };
+    });
 }
 
 /**
@@ -549,15 +683,25 @@ export function ensurePocketMoneyCredits(childId: string, today = new Date().toI
   return added;
 }
 
-/** Stand in Cent: Gutschriften − Ausgaben − BESTÄTIGTE Auszahlungen. */
+/**
+ * Stand in Cent: Gutschriften − Ausgaben − BESTÄTIGTE Auszahlungen, jede
+ * Buchung mit dem Betrag ihrer jüngsten Korrektur. Eine Korrektur zählt nie
+ * für sich — sie hat keine eigene Richtung, sondern ersetzt einen Betrag.
+ */
 export function pocketMoneyBalanceCents(childId: string): number {
-  const aliases = childAliasSet(childId); // 1347a
+  // Beides zusammen: die Buchungen ALLER Kennungen dieses Kindes (1347a) und je
+  // Buchung der Betrag ihrer jüngsten Korrektur (1350). Der Alias-Topf muss vor
+  // dem Falten stehen — eine Korrektur unter der NEUEN Kennung zeigt sonst auf
+  // eine Buchung unter der alten und fände sie nicht.
+  const aliases = childAliasSet(childId); // 1347a: ein Kind, mehrere Geräte-Kennungen
+  const mine = readLedger().filter((e) => aliases.has(e.childId));
+  const corrections = latestCorrections(mine);
+  const amountOf = (e: PocketMoneyEntry) => corrections.get(e.id)?.amountCents ?? e.amountCents;
   let sum = 0;
-  for (const e of readLedger()) {
-    if (!aliases.has(e.childId)) continue;
-    if (e.kind === "credit") sum += e.amountCents;
-    else if (e.kind === "expense") sum -= e.amountCents;
-    else if (e.kind === "payout" && e.payoutStatus === "confirmed") sum -= e.amountCents;
+  for (const e of mine) {
+    if (e.kind === "credit") sum += amountOf(e);
+    else if (e.kind === "expense") sum -= amountOf(e);
+    else if (e.kind === "payout" && e.payoutStatus === "confirmed") sum -= amountOf(e);
   }
   return sum;
 }

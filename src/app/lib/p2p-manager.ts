@@ -1042,14 +1042,19 @@ export interface FamilyRoundMessage {
   };
 }
 
-/** Taschengeld-Buchung (Ausgabe/Auszahlungs-Quittung) Kind ↔ Verwalter. */
+/**
+ * Taschengeld-Buchung (Ausgabe/Auszahlungs-Quittung/Richtigstellung) Kind ↔
+ * Verwalter. `correction` trägt in `amountCents` den RICHTIGEN Betrag der in
+ * `refId` genannten Buchung (0 = gestrichen) — wer die Art hier vergisst, kann
+ * eine Richtigstellung zwar anlegen, aber nie zur Gegenseite schicken.
+ */
 export interface PocketMoneyEntryMessage {
   _t: 'pocket_money_entry';
   senderDeviceId: string;
   entry: {
     id: string;
     childId: string;
-    kind: 'credit' | 'expense' | 'payout';
+    kind: 'credit' | 'expense' | 'payout' | 'correction';
     amountCents: number;
     date: string;
     note?: string;
@@ -1057,6 +1062,7 @@ export interface PocketMoneyEntryMessage {
     createdAt: string;
     payoutStatus?: 'pending_child' | 'confirmed';
     updatedAt?: string;
+    refId?: string;
   };
 }
 

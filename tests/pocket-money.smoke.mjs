@@ -9,6 +9,12 @@
 //   • setPocketMoneyConfig: Zäsur (startDate = heute); applyIncoming…Config
 //     ist LWW; applyIncoming…Entry ist Insert-only und validiert.
 //   • Pending-Outbox: je Kind nur die neueste Einstellung.
+//   • Richtigstellung (1350): eine falsch eingetragene Buchung wird korrigiert,
+//     ohne dass sie verschwindet oder überschrieben wird — inklusive des
+//     Falls, den Aras gemeldet hat (Vertipper im Betrag; die Zäsur allein
+//     heilt ihn NICHT). Dazu die Rollen-Sperre (nur Verwalter), die
+//     Reihenfolge-Unabhängigkeit und die Determinismus-Regel bei zwei
+//     Korrekturen an derselben Buchung.
 //
 // Läuft als:  npx tsx tests/pocket-money.smoke.mjs
 
@@ -40,6 +46,7 @@ const {
   addPocketMoneyExpense, addPocketMoneyRequest, resolvePocketMoneyRequest,
   markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests,
   applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer,
+  addPocketMoneyCorrection, loadPocketMoneyRows,
 } = await import("../src/app/lib/pocket-money.ts");
 
 let failures = 0;
@@ -141,6 +148,125 @@ addPocketMoneyPending("room-2", { kind: "entry", entry: confirmed });
 addPocketMoneyPending("room-2", { kind: "request", request: wish });
 const pend2 = loadPocketMoneyPending("room-2");
 check("Outbox: je Buchung nur die neueste Fassung + Anfrage daneben", pend2.length === 2 && pend2.some((x) => x.kind === "entry" && x.entry.payoutStatus === "confirmed") && pend2.some((x) => x.kind === "request"));
+
+
+// ── Teil 3: Richtigstellung falsch eingetragener Buchungen (1350) ────────────
+// Aras (1336g): „Ich kann das Taschengeld nicht bearbeiten, wenn es falsch
+// eingetragen war." Die Zäsur schützt vergangene Buchungen absichtlich vor
+// rückwirkender Änderung — genau darum braucht ein Vertipper einen eigenen,
+// SICHTBAREN Weg. Die falsche Buchung bleibt stehen, eine Korrektur tritt
+// daneben.
+localStorage.setItem("aregoland_pocket_money_ledger", "[]");
+localStorage.setItem("aregoland_pocket_money_requests", "[]");
+localStorage.setItem("aregoland_pocket_money_config", "{}");
+
+// 12) Der gemeldete Fall: 25,00 € statt 2,50 € eingetragen, Gutschrift ist schon da.
+//     Die Zäsur wird hier von Hand gesetzt statt über die Uhr — der Fall hängt
+//     nicht am heutigen Datum, und ein Prüfpunkt, der um Mitternacht anders
+//     ausgeht, hält irgendwann grundlos den Deploy auf.
+const heute = "2026-06-06"; // ein Samstag (weekday 6)
+applyIncomingPocketMoneyConfig({ childId: CHILD, amountCents: 2500, rhythm: "weekly", weekday: 6, startDate: heute, active: true, configuredBy: "AC-V", updatedAt: "2026-06-06T00:00:00Z" });
+ensurePocketMoneyCredits(CHILD, heute);
+check("Vertipper: Gutschrift steht mit 25,00 € im Buch", pocketMoneyBalanceCents(CHILD) === 2500);
+// Die EINSTELLUNG zu ändern heilt die schon gebuchte Gutschrift nicht: die neue
+// Zäsur liegt auf HEUTE, die falsche Buchung davor.
+setPocketMoneyConfig({ childId: CHILD, amountCents: 250, rhythm: "weekly", weekday: 6, active: true, configuredBy: "AC-V" });
+ensurePocketMoneyCredits(CHILD, heute);
+check("Einstellung ändern heilt die falsche Gutschrift NICHT (Zäsur)", pocketMoneyBalanceCents(CHILD) === 2500);
+const falscheGutschrift = creditIdFor(CHILD, heute);
+const korr = addPocketMoneyCorrection({ childId: CHILD, refId: falscheGutschrift, amountCents: 250, createdBy: "AC-V" });
+check("Richtigstellen: der Stand stimmt jetzt", korr !== null && pocketMoneyBalanceCents(CHILD) === 250);
+
+// 13) Sichtbar statt still: die falsche Buchung bleibt, die Korrektur hängt an ihr.
+const roh = loadPocketMoneyLedger(CHILD);
+check("Die falsche Buchung steht unverändert im Buch",
+  roh.find((e) => e.id === falscheGutschrift)?.amountCents === 2500);
+const zeilen = loadPocketMoneyRows(CHILD);
+check("Anzeige: EINE Zeile, keine zweite für die Korrektur", zeilen.length === 1);
+check("Zeile zeigt den richtigen Betrag und den alten daneben",
+  zeilen[0].amountCents === 250 && zeilen[0].entry.amountCents === 2500 && zeilen[0].correction?.id === korr.id);
+
+// 14) Streichen: Betrag 0 — zählt nicht mehr mit, bleibt aber sichtbar.
+const falscheAusgabe = addPocketMoneyExpense({ childId: CHILD, amountCents: 5000, note: "Kino", createdBy: "AC-V" });
+check("falsche Ausgabe senkt den Stand", pocketMoneyBalanceCents(CHILD) === 250 - 5000);
+check("Streichen: Buchung zählt nicht mehr",
+  addPocketMoneyCorrection({ childId: CHILD, refId: falscheAusgabe.id, amountCents: 0, createdBy: "AC-V" }) !== null
+  && pocketMoneyBalanceCents(CHILD) === 250);
+check("Gestrichene Buchung bleibt als Zeile sichtbar",
+  loadPocketMoneyRows(CHILD).some((r) => r.entry.id === falscheAusgabe.id && r.amountCents === 0 && r.correction));
+
+// 15) Nur der Verwalter korrigiert — ein Kind schriebe sich sonst Geld dazu.
+check("Korrektur vom Kind wird verworfen", applyPocketMoneyEntryFromPeer(
+  { id: "pmc-evil", childId: CHILD, kind: "correction", refId: falscheGutschrift, amountCents: 99999, date: heute, createdBy: CHILD, createdAt: new Date().toISOString() },
+  true) === false);
+check("Stand ist unangetastet", pocketMoneyBalanceCents(CHILD) === 250);
+check("Korrektur vom Verwalter wird angenommen", applyPocketMoneyEntryFromPeer(
+  { id: "pmc-ok", childId: CHILD, kind: "correction", refId: falscheGutschrift, amountCents: 100, date: heute, createdBy: "AC-V2", createdAt: new Date(Date.now() + 1000).toISOString() },
+  false) === true);
+check("… und wirkt (jüngste Korrektur gilt)", pocketMoneyBalanceCents(CHILD) === 100);
+
+// 16) Formprüfung am Empfang
+check("Korrektur ohne Bezug wird verworfen", applyIncomingPocketMoneyEntry(
+  { id: "pmc-noref", childId: CHILD, kind: "correction", amountCents: 100, date: heute, createdBy: "AC-V", createdAt: "2026-06-01T00:00:00Z" }) === false);
+check("Korrektur auf sich selbst wird verworfen", applyIncomingPocketMoneyEntry(
+  { id: "pmc-self", childId: CHILD, kind: "correction", refId: "pmc-self", amountCents: 100, date: heute, createdBy: "AC-V", createdAt: "2026-06-01T00:00:00Z" }) === false);
+check("negativer Korrektur-Betrag wird verworfen", applyIncomingPocketMoneyEntry(
+  { id: "pmc-neg", childId: CHILD, kind: "correction", refId: falscheGutschrift, amountCents: -5, date: heute, createdBy: "AC-V", createdAt: "2026-06-01T00:00:00Z" }) === false);
+check("Korrektur einer Korrektur wird verweigert",
+  addPocketMoneyCorrection({ childId: CHILD, refId: korr.id, amountCents: 1, createdBy: "AC-V" }) === null);
+check("Korrektur an fremdem Kind wird verweigert",
+  addPocketMoneyCorrection({ childId: "AC-FREMD", refId: falscheGutschrift, amountCents: 1, createdBy: "AC-V" }) === null);
+
+// 17) Reihenfolge egal: die Korrektur darf VOR ihrer Buchung ankommen (eine
+//     Gutschrift reist nie — jede Seite errechnet sie selbst, also später).
+localStorage.setItem("aregoland_pocket_money_ledger", "[]");
+const spaeterId = creditIdFor(CHILD, "2026-06-06");
+check("Korrektur ohne (noch) vorhandene Buchung wird angenommen", applyIncomingPocketMoneyEntry(
+  { id: "pmc-early", childId: CHILD, kind: "correction", refId: spaeterId, amountCents: 250, date: "2026-06-06", createdBy: "AC-V", createdAt: "2026-06-07T00:00:00Z" }) === true);
+check("… zählt für sich aber NICHT mit", pocketMoneyBalanceCents(CHILD) === 0);
+applyIncomingPocketMoneyEntry({ id: spaeterId, childId: CHILD, kind: "credit", amountCents: 2500, date: "2026-06-06", createdBy: "AC-V", createdAt: "2026-06-06T00:00:00Z" });
+check("… und greift, sobald die Buchung da ist", pocketMoneyBalanceCents(CHILD) === 250);
+
+// 18) Determinismus bei zwei Korrekturen: gleicher Stempel → die Id entscheidet,
+//     und zwar unabhängig davon, in welcher Reihenfolge sie ankamen. Sonst
+//     rechnen zwei Verwalter-Geräte verschiedene Stände.
+const gleich = "2026-06-08T00:00:00Z";
+const A = { id: "pmc-aaa", childId: CHILD, kind: "correction", refId: spaeterId, amountCents: 111, date: "2026-06-06", createdBy: "AC-V", createdAt: gleich };
+const B = { id: "pmc-bbb", childId: CHILD, kind: "correction", refId: spaeterId, amountCents: 222, date: "2026-06-06", createdBy: "AC-V2", createdAt: gleich };
+applyIncomingPocketMoneyEntry(A); applyIncomingPocketMoneyEntry(B);
+const standAB = pocketMoneyBalanceCents(CHILD);
+localStorage.setItem("aregoland_pocket_money_ledger", "[]");
+applyIncomingPocketMoneyEntry({ id: spaeterId, childId: CHILD, kind: "credit", amountCents: 2500, date: "2026-06-06", createdBy: "AC-V", createdAt: "2026-06-06T00:00:00Z" });
+applyIncomingPocketMoneyEntry(B); applyIncomingPocketMoneyEntry(A);
+check("gleicher Stempel: Ergebnis hängt nicht an der Ankunfts-Reihenfolge", standAB === pocketMoneyBalanceCents(CHILD));
+check("… und es gewinnt die höhere Id", standAB === 222);
+
+// ── Teil 4: Richtigstellen über einen Kennungs-Wechsel hinweg (1347a × 1350) ──
+// Die Geräte-Kennung eines Kindes WECHSELT (Gerät entfernt, Speicher geleert,
+// der Vertreter der Geräte-Gruppe rückt nach) — genau das ließ Aras' Kind samt
+// Taschengeld aus der Verwalter-Sicht verschwinden. Die alten Buchungen bleiben
+// dabei unter der ALTEN Kennung im Buch stehen, gelesen wird aber über die
+// neue. Ein Gleichheits-Vergleich (`target.childId !== args.childId`) verweigert
+// dann ausgerechnet die Richtigstellung der alten Buchung — obwohl ihre Zeile
+// mitsamt Knopf vor dem Verwalter steht. Es muss der Alias-Topf sein.
+localStorage.setItem("aregoland_pocket_money_ledger", "[]");
+localStorage.setItem("aregoland_pocket_money_config", "{}");
+const ALT = "AC-EMMA-ALT";
+const NEU = "AC-EMMA-NEU";
+// Verwalter-Sicht: beide Kennungen sind dasselbe Kind (gleiche Gruppe/AL-ID).
+localStorage.setItem("aregoland_linked_children", JSON.stringify([
+  { childId: ALT, displayName: "Emma", alId: "AL-64", groupId: ALT, fsk_stufe: 0 },
+  { childId: NEU, displayName: "", alId: "AL-64", groupId: ALT, fsk_stufe: 0 },
+]));
+applyIncomingPocketMoneyEntry({ id: "pm-alt-1", childId: ALT, kind: "expense", amountCents: 5000, note: "Kino", createdBy: "AC-V", createdAt: "2026-06-06T00:00:00Z", date: "2026-06-06" });
+check("Buchung unter der ALTEN Kennung zählt unter der neuen mit", pocketMoneyBalanceCents(NEU) === -5000);
+const ueberWechsel = addPocketMoneyCorrection({ childId: NEU, refId: "pm-alt-1", amountCents: 500, createdBy: "AC-V" });
+check("alte Buchung ist über den Kennungs-Wechsel hinweg richtigstellbar", ueberWechsel !== null);
+check("… und der Stand stimmt danach", pocketMoneyBalanceCents(NEU) === -500);
+check("… die Zeile trägt ihre Korrektur", loadPocketMoneyRows(NEU).some((r) => r.entry.id === "pm-alt-1" && r.amountCents === 500 && r.correction));
+// Gegenprobe: der Alias-Topf ist kein Freibrief — ein FREMDES Kind bleibt außen vor.
+check("fremdes Kind kann die Buchung nicht richtigstellen",
+  addPocketMoneyCorrection({ childId: "AC-ANDERES-KIND", refId: "pm-alt-1", amountCents: 1, createdBy: "AC-V" }) === null);
 
 console.log(failures === 0 ? "\n✓ alle Checks bestanden" : `\n✗ ${failures} Checks fehlgeschlagen`);
 process.exit(failures === 0 ? 0 : 1);

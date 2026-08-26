@@ -1885,6 +1885,27 @@ SMOKE_TESTS=(
   # Gemessen: heiler Stand 30/30 gruen; 13 Gegenproben einzeln, Rest heil —
   # 13 von 13 rot.
   tests/child-device-aliases.smoke.mjs
+  # KREIS — Taschengeld (pocket-money.ts): Kassenbuch Kind + Verwalter. Drei
+  # Zusicherungen hängen hier, die alle still reißen können. (1) ROLLE: eine
+  # Richtigstellung (`correction`, 1350) darf NUR vom Verwalter kommen — fällt
+  # die Sperre, schreibt sich ein Kind über die P2P-Leitung selbst Taschengeld
+  # zu, und im Buch sieht das aus wie eine normale Korrektur. (2) STAND: jede
+  # Buchung zählt mit dem Betrag ihrer JÜNGSTEN Korrektur, und bei gleichem
+  # Zeitstempel entscheidet die Id — sonst rechnen zwei Verwalter-Geräte
+  # verschiedene Stände aus demselben Buch. Dazu die Zäsur-Regel (eine geänderte
+  # Einstellung heilt eine falsch gebuchte Gutschrift NICHT — genau darum gibt
+  # es die Richtigstellung), Insert-only am Empfang und die payout-Quittung.
+  # (3) KENNUNGS-WECHSEL: die Geräte-Kennung eines Kindes wechselt (1347a), die
+  # alten Buchungen bleiben unter der ALTEN im Buch. Vergleicht die
+  # Richtigstellung auf Gleichheit statt über den Alias-Topf, ist ausgerechnet
+  # die alte Buchung nicht mehr zu reparieren — obwohl ihre Zeile samt Knopf vor
+  # dem Verwalter steht. Genau dieser Fall traf Aras.
+  # Gemessen vor dem Eintragen: heiler Stand 24 von 24 Läufen grün (kein
+  # Falsch-Rot); Rollen-Sperre entfernt 24 von 24 rot; Stand ignoriert die
+  # Korrektur 24 von 24 rot; Alias-Vergleich durch Gleichheit ersetzt 24 von
+  # 24 rot. Ohne Uhr-Abhängigkeit — die Zäsur-Prüfung setzt ihr Datum von Hand,
+  # damit der Eintrag nicht um Mitternacht kippt.
+  tests/pocket-money.smoke.mjs
   # UPLOAD-DROSSEL (524z) — der Nutzer stellt ein, wie viel Leitung die Wolke
   # nehmen darf. Zwei Klassen von Fehlern haengen hier: (1) die Drossel bremst
   # NICHT (Refill fuellt zu schnell, gespeicherter Ueberhang wird nach dem

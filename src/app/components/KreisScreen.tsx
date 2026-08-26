@@ -66,7 +66,8 @@ import { loadGroupMeta, loadGroupMembers } from "@/app/lib/menschen-group-member
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
-  ensurePocketMoneyCredits, loadPocketMoneyLedger, pocketMoneyBalanceCents,
+  ensurePocketMoneyCredits, loadPocketMoneyRows, pocketMoneyBalanceCents,
+  addPocketMoneyCorrection, type PocketMoneyLedgerRow,
   formatCents, POCKET_MONEY_EVENT,
   addPocketMoneyExpense, addPocketMoneyRequest, resolvePocketMoneyRequest,
   markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests,
@@ -446,7 +447,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // Taschengeld-Sheets: Einrichten/Ändern (Verwalter) + Voll-Verlauf.
   const [pocketSheet, setPocketSheet] = useState<{ childId: string; childName: string } | null>(null);
-  const [pocketLedgerSheet, setPocketLedgerSheet] = useState<{ childId: string; childName: string } | null>(null);
+  const [pocketLedgerSheet, setPocketLedgerSheet] = useState<{ childId: string; childName: string; canCorrect: boolean } | null>(null);
+  // Richtigstellung einer falsch eingetragenen Buchung (nur Verwalter, 11.14).
+  const [pocketCorrection, setPocketCorrection] = useState<{ childId: string; childName: string; row: PocketMoneyLedgerRow } | null>(null);
 
   // Empfänger-Runde fürs Taschengeld: Safe-Space-Mitglieder des Kindes
   // (Kind + beide Verwalter) plus alle Geräte des Kindes — ohne mich.
@@ -1214,7 +1217,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       childId={identity.deviceId}
                       childName={ownDisplayName()}
                       canConfigure={false}
-                      onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: ownDisplayName() })}
+                      onOpenLedger={() => identity && setPocketLedgerSheet({ childId: identity.deviceId, childName: ownDisplayName(), canCorrect: false })}
                       onAction={(mode) => setPocketAction({ mode, childId: identity.deviceId, childName: ownDisplayName() })}
                       onResolveRequest={handleResolveRequest}
                       onConfirmReceived={handleConfirmReceived}
@@ -1250,7 +1253,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                           childName={child.displayName}
                           canConfigure
                           onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
-                          onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName })}
+                          onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName, canCorrect: true })}
                           onAction={(mode) => setPocketAction({ mode, childId: child.childId, childName: child.displayName })}
                           onResolveRequest={handleResolveRequest}
                           onConfirmReceived={handleConfirmReceived}
@@ -1275,7 +1278,21 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           onSaved={savePocketMoney}
         />
       )}
-      <PocketMoneyLedgerSheet target={pocketLedgerSheet} onClose={() => setPocketLedgerSheet(null)} />
+      <PocketMoneyLedgerSheet
+        target={pocketLedgerSheet}
+        onClose={() => setPocketLedgerSheet(null)}
+        onCorrect={(row) => pocketLedgerSheet && setPocketCorrection({
+          childId: pocketLedgerSheet.childId, childName: pocketLedgerSheet.childName, row,
+        })}
+      />
+      {identity && (
+        <PocketCorrectionSheet
+          target={pocketCorrection}
+          myDeviceId={identity.deviceId}
+          onClose={() => setPocketCorrection(null)}
+          onSaved={sendPocketEntry}
+        />
+      )}
       <PocketActionSheet target={pocketAction} onClose={() => setPocketAction(null)} onSave={handlePocketAction} />
 
 
@@ -1575,6 +1592,43 @@ function budgetRhythmLine(t: (k: string, o?: Record<string, unknown>) => string,
 }
 
 /**
+ * Beschriftung einer Kassenbuch-Zeile. Die Notiz der Richtigstellung schlägt
+ * die ursprüngliche (`row.note` trägt das schon), sonst steht die Art da.
+ */
+function pocketRowLabel(t: (k: string, o?: Record<string, unknown>) => string, row: PocketMoneyLedgerRow): string {
+  return row.note ?? (row.entry.kind === "credit" ? t("kreis.pocketCredit") : t("kreis.pocketEntry"));
+}
+
+/** Betrag einer Kassenbuch-Zeile — nach Richtigstellung; 0 heißt „gestrichen". */
+function PocketRowAmount({ row }: { row: PocketMoneyLedgerRow }) {
+  const { t } = useTranslation();
+  if (row.correction && row.amountCents === 0) {
+    return <span className="font-semibold text-fg-muted shrink-0">{t("kreis.pocketVoided")}</span>;
+  }
+  return (
+    <span className={`font-semibold shrink-0 ${row.entry.kind === "credit" ? "text-icon-green" : "text-fg"}`}>
+      {row.entry.kind === "credit" ? "+" : "−"}{formatCents(row.amountCents)}
+    </span>
+  );
+}
+
+/**
+ * Der sichtbare Teil einer Richtigstellung: die falsche Buchung verschwindet
+ * nicht, sie steht mit ihrem alten Betrag daneben. Ohne diese Zeile wäre die
+ * Korrektur ein stilles Umschreiben — und niemand könnte nachvollziehen, was
+ * ursprünglich im Buch stand.
+ */
+function PocketCorrectedHint({ row }: { row: PocketMoneyLedgerRow }) {
+  const { t } = useTranslation();
+  if (!row.correction) return null;
+  return (
+    <p className="text-[11px] text-fg-muted">
+      {t("kreis.pocketCorrectedBefore", { amount: formatCents(row.entry.amountCents) })}
+    </p>
+  );
+}
+
+/**
  * Taschengeld (11.14) — reines Kassenbuch, kein echtes Geld: Stand +
  * Rhythmus + letzte Buchungen; der Verwalter richtet ein/ändert, das Kind
  * liest (Wünsche + Bargeld-Quittung folgen im zweiten Teil).
@@ -1600,10 +1654,16 @@ function PocketMoneySection({
 }) {
   const { t } = useTranslation();
   const config = getPocketMoneyConfig(childId);
-  const ledger = loadPocketMoneyLedger(childId);
+  // Zeilen, nicht Roh-Buchungen: eine Richtigstellung ist im Buch ein eigener
+  // Datensatz, steht aber NICHT als eigene Zeile da — sie gehört zu ihrer
+  // Buchung, sonst zählte der Leser denselben Betrag zweimal.
+  const rows = loadPocketMoneyRows(childId);
   const balance = pocketMoneyBalanceCents(childId);
   const openRequests = loadPocketMoneyRequests(childId).filter((r) => r.status === "open");
-  const pendingPayouts = ledger.filter((e) => e.kind === "payout" && e.payoutStatus === "pending_child");
+  // Eine GESTRICHENE Auszahlung legen wir dem Kind nicht mehr zur Quittung vor
+  // — „0,00 € bekommen?" wäre eine Frage ohne Sinn.
+  const pendingPayouts = rows.filter((r) =>
+    r.entry.kind === "payout" && r.entry.payoutStatus === "pending_child" && r.amountCents > 0);
   return (
     <div className="border-t border-line px-3 py-2.5 space-y-1.5">
       <h4 className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-fg-muted">
@@ -1635,40 +1695,41 @@ function PocketMoneySection({
             )}
           </div>
           <p className="text-xs text-fg-muted">{pocketRhythmLine(t, config)}</p>
-          {ledger.length > 0 && (
+          {rows.length > 0 && (
             <div className="space-y-0.5">
-              {ledger.slice(0, 2).map((e) => (
-                <div key={e.id} className="flex items-center justify-between gap-2 text-xs py-1">
-                  <span className="text-fg-muted truncate">
-                    {new Date(e.date + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}
-                    {" · "}
-                    {e.kind === "credit" ? t("kreis.pocketCredit") : e.note ?? t("kreis.pocketEntry")}
-                  </span>
-                  <span className={`font-semibold ${e.kind === "credit" ? "text-icon-green" : "text-fg"}`}>
-                    {e.kind === "credit" ? "+" : "−"}{formatCents(e.amountCents)}
-                  </span>
+              {rows.slice(0, 2).map((r) => (
+                <div key={r.entry.id} className="py-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className={`truncate ${r.amountCents === 0 && r.correction ? "text-fg-muted line-through" : "text-fg-muted"}`}>
+                      {new Date(r.entry.date + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}
+                      {" · "}
+                      {pocketRowLabel(t, r)}
+                    </span>
+                    <PocketRowAmount row={r} />
+                  </div>
+                  <PocketCorrectedHint row={r} />
                 </div>
               ))}
               {/* „Mehr zeigen" ist die leise Stufe (0.1.7): kein Akzent ohne
                    Fläche — auf dem Handy gibt es kein Überfahren, dort bliebe
                    nackte blaue Schrift ohne erkennbaren Knopf. */}
               <Button variant="ghost" size="sm" block onClick={onOpenLedger} className="justify-start">
-                {t("kreis.pocketLedgerAll", { count: ledger.length })}
+                {t("kreis.pocketLedgerAll", { count: rows.length })}
               </Button>
             </div>
           )}
           {/* Schwebende Bargeld-Quittungen: das Kind bestätigt „erhalten". */}
-          {pendingPayouts.map((e) => (
-            <div key={e.id} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-accent-soft text-xs">
+          {pendingPayouts.map((r) => (
+            <div key={r.entry.id} className="flex items-center gap-2 px-2.5 py-2 rounded-xl bg-accent-soft text-xs">
               <span className="flex-1 min-w-0 text-fg truncate">
                 {canConfigure
-                  ? t("kreis.pocketPayoutWaiting", { amount: formatCents(e.amountCents), name: childName })
-                  : t("kreis.pocketPayoutConfirmQ", { amount: formatCents(e.amountCents) })}
+                  ? t("kreis.pocketPayoutWaiting", { amount: formatCents(r.amountCents), name: childName })
+                  : t("kreis.pocketPayoutConfirmQ", { amount: formatCents(r.amountCents) })}
               </span>
               {!canConfigure && (
                 /* Die eine Handlung an dieser Quittung → Haupt-Aktion aus dem
                    Knopf-Baustein (0.1.7), nicht von Hand gemalte Akzent-Fläche. */
-                <Button size="sm" onClick={() => onConfirmReceived(e)}>
+                <Button size="sm" onClick={() => onConfirmReceived(r.entry)}>
                   {t("kreis.pocketReceived")}
                 </Button>
               )}
@@ -1916,16 +1977,23 @@ function PocketMoneySheet({
   );
 }
 
-/** Voll-Verlauf des Kassenbuchs (beide Seiten, read-only). */
+/**
+ * Voll-Verlauf des Kassenbuchs (beide Seiten). Für das KIND read-only; der
+ * Verwalter kann hier jede Buchung richtigstellen, die er falsch eingetragen
+ * hat — der Weg dorthin ist das Kassenbuch selbst, denn dort sieht er den
+ * Fehler (Aras 1336g).
+ */
 function PocketMoneyLedgerSheet({
   target,
   onClose,
+  onCorrect,
 }: {
-  target: { childId: string; childName: string } | null;
+  target: { childId: string; childName: string; canCorrect: boolean } | null;
   onClose: () => void;
+  onCorrect: (row: PocketMoneyLedgerRow) => void;
 }) {
   const { t } = useTranslation();
-  const ledger = target ? loadPocketMoneyLedger(target.childId) : [];
+  const rows = target ? loadPocketMoneyRows(target.childId) : [];
   return (
     <AdaptiveSheet open={target !== null} onClose={onClose} size="lg" className="max-h-[80vh] overflow-y-auto">
       {target && (
@@ -1934,23 +2002,137 @@ function PocketMoneyLedgerSheet({
             {t("kreis.pocketLedgerTitle", { name: target.childName })}
           </DialogTitle>
           <p className="text-sm font-bold text-fg">{formatCents(pocketMoneyBalanceCents(target.childId))}</p>
-          {ledger.length === 0 ? (
+          {rows.length === 0 ? (
             <p className="text-xs text-fg-muted">{t("kreis.pocketLedgerEmpty")}</p>
           ) : (
             <div className="divide-y divide-line">
-              {ledger.map((e) => (
-                <div key={e.id} className="flex items-center justify-between gap-2 py-2 text-sm">
-                  <span className="text-fg-muted truncate">
-                    {new Date(e.date + "T00:00:00").toLocaleDateString("de-DE")}
-                    {" · "}
-                    {e.kind === "credit" ? t("kreis.pocketCredit") : e.note ?? t("kreis.pocketEntry")}
-                  </span>
-                  <span className={`font-semibold ${e.kind === "credit" ? "text-icon-green" : "text-fg"}`}>
-                    {e.kind === "credit" ? "+" : "−"}{formatCents(e.amountCents)}
-                  </span>
+              {rows.map((r) => (
+                <div key={r.entry.id} className="py-2">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className={`truncate ${r.amountCents === 0 && r.correction ? "text-fg-muted line-through" : "text-fg-muted"}`}>
+                      {new Date(r.entry.date + "T00:00:00").toLocaleDateString("de-DE")}
+                      {" · "}
+                      {pocketRowLabel(t, r)}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <PocketRowAmount row={r} />
+                      {target.canCorrect && (
+                        /* Leise Stufe (0.1.7): richtigstellen ist der Ausnahme-
+                           fall, nicht die Haupt-Aktion des Kassenbuchs. */
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => onCorrect(r)}
+                          aria-label={t("kreis.pocketCorrectAria", {
+                            date: new Date(r.entry.date + "T00:00:00").toLocaleDateString("de-DE"),
+                            amount: formatCents(r.amountCents),
+                          })}
+                        >
+                          {t("kreis.pocketCorrect")}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <PocketCorrectedHint row={r} />
                 </div>
               ))}
             </div>
+          )}
+        </div>
+      )}
+    </AdaptiveSheet>
+  );
+}
+
+/**
+ * Eine falsch eingetragene Buchung richtigstellen (nur Verwalter). Betrag und
+ * Notiz kommen vorbelegt — der Verwalter ändert das, was er falsch getippt
+ * hat. „Streichen" setzt den Betrag auf null: die Buchung zählt dann nicht
+ * mehr mit, bleibt aber durchgestrichen im Buch stehen. Es wird nie etwas
+ * überschrieben und nie etwas gelöscht.
+ */
+function PocketCorrectionSheet({
+  target,
+  myDeviceId,
+  onClose,
+  onSaved,
+}: {
+  target: { childId: string; childName: string; row: PocketMoneyLedgerRow } | null;
+  myDeviceId: string;
+  onClose: () => void;
+  onSaved: (entry: PocketMoneyEntry) => void;
+}) {
+  const { t } = useTranslation();
+  // Betrag als Zahl in Euro (`NumberField`, 0.1.31/0.1.37) — leeres Feld = `null`.
+  const [amount, setAmount] = useState<number | null>(null);
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (!target) return;
+    // Bei einer schon gestrichenen Buchung den URSPRÜNGLICHEN Betrag anbieten:
+    // wer sie wiederherstellen will, soll nicht neu nachschlagen müssen.
+    const cents = target.row.amountCents || target.row.entry.amountCents;
+    setAmount(cents / 100);
+    setText(target.row.note ?? "");
+  }, [target]);
+  const parsedCents = Math.round((amount ?? 0) * 100);
+  const amountOk = amount !== null && Number.isFinite(parsedCents) && parsedCents > 0 && parsedCents <= 100000;
+  const commit = (cents: number) => {
+    if (!target) return;
+    const entry = addPocketMoneyCorrection({
+      childId: target.childId,
+      refId: target.row.entry.id,
+      amountCents: cents,
+      note: text.trim() || undefined,
+      createdBy: myDeviceId,
+    });
+    if (entry) onSaved(entry);
+    onClose();
+  };
+  return (
+    <AdaptiveSheet open={target !== null} onClose={onClose} size="md">
+      {target && (
+        <div className="space-y-4">
+          <DialogTitle className="text-lg font-bold text-fg">{t("kreis.pocketCorrectTitle")}</DialogTitle>
+          <NoticeBox tone="info">
+            {t("kreis.pocketCorrectOriginal", {
+              date: new Date(target.row.entry.date + "T00:00:00").toLocaleDateString("de-DE"),
+              amount: formatCents(target.row.entry.amountCents),
+            })}
+          </NoticeBox>
+          <div>
+            <label htmlFor="pocket-correct-amount" className="block mb-1.5 text-sm font-medium text-fg">
+              {t("kreis.pocketAmountLabel")}
+            </label>
+            <NumberField
+              id="pocket-correct-amount"
+              ariaLabel={t("kreis.pocketAmountLabel")}
+              value={amount}
+              onChange={setAmount}
+              min={0}
+              max={1000}
+              decimal
+              placeholder="2,50"
+            />
+          </div>
+          <TextField
+            id="pocket-correct-text"
+            label={t("kreis.pocketNoteLabel")}
+            value={text}
+            onChange={setText}
+            maxLength={120}
+            placeholder={t("kreis.pocketNotePlaceholder")}
+          />
+          <NoticeBox tone="accent">{t("kreis.pocketCorrectHint")}</NoticeBox>
+          <div className="flex gap-2">
+            <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
+            <Button className="flex-1" disabled={!amountOk} onClick={() => commit(parsedCents)}>{t("common.save")}</Button>
+          </div>
+          {target.row.amountCents > 0 && (
+            /* Streichen hat dieselbe Bedeutung, ist aber die NEBEN-Handlung
+               dieses Blattes → weiche Stufe im Gefahr-Ton (0.1.7). */
+            <Button variant="soft" tone="danger" block onClick={() => commit(0)}>
+              {t("kreis.pocketVoid")}
+            </Button>
           )}
         </div>
       )}
