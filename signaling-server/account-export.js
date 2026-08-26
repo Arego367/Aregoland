@@ -127,6 +127,7 @@ export const EXPORT_TABELLEN = {
       eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
       guardian_1: 'Kennung eines anderen Menschen (dein Verwalter). Statt der Kennung steht die Zahl deiner Verwalter dabei.',
       guardian_2: 'Kennung eines anderen Menschen (dein Verwalter). Statt der Kennung steht die Zahl deiner Verwalter dabei.',
+      link_request_cutoff: 'Technischer Sperr-Zeitpunkt: ab wann eine alte Bitte um eine Verwalter-Verknüpfung nicht mehr gilt. Er verfällt nach 24 Stunden von selbst. Dass eine Verwalter-Verknüpfung gelöst wurde, steht mit Art und Datum im Verwalter-Verlauf.',
     },
     // Die Verwalter-Beziehung IST dein Datum — nur die Kennung des Verwalters ist
     // seins. Also fällt die Kennung weg und die Tatsache bleibt (Maßstab 2).

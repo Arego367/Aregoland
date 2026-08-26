@@ -1860,6 +1860,23 @@ async function initDb() {
   // seitig, weil die Durchsetzung beim Senden passieren muss (Ziel evtl. offline).
   try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_unknown_requests INTEGER NOT NULL DEFAULT 1`); } catch {}
 
+  // 1375c: Der eigene Anker des Replay-Riegels (`isChildLinkRequestSpent`).
+  // Millisekunden seit Epoche des letzten Lösens an dieser Konto-Zeile; eine
+  // Bitte um Verknüpfung, die älter ist, ist verbraucht.
+  //
+  // WARUM EINE SPALTE AN `user_auth` UND KEINE EIGENE TABELLE: Die Zeile gibt es
+  // schon, also kann hier kein Verlauf entstehen — pro Gerät genau ein Wert,
+  // überschrieben statt angehängt (**S2**: ein Zustand, kein Ereignis-Verlauf).
+  // Zwei Eigenschaften fallen dabei von selbst an, statt an einer Merkliste zu
+  // hängen (**S12**): Der Anker überlebt `DELETE /child-settings/data/:child_id`
+  // (das Löschrecht rührt `user_auth` nicht an), und er fällt mit der
+  // Konto-Löschung, weil `purgeSingleDeviceId` die ganze Zeile entfernt.
+  //
+  // WARUM ZAHL UND NICHT ISO-TEXT: 1353l hat gemessen, dass ein Text-Vergleich
+  // an der Schreibweise scheitert (`…t02:53…` sortiert über `…T02:53…`). Eine
+  // Zahl kann diesen Fehler nicht noch einmal machen.
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN link_request_cutoff INTEGER DEFAULT NULL`); } catch {}
+
   // Verwalter-Audit-Log (nur Metadaten, keine Hashes — CR-1).
   // 368g (Weg A): `aktion` enthält nur noch den ART-Typ (z.B. 'approve_contact'),
   // NIE die konkrete Kontakt-/Raum-ID. Der Server hält damit vom Verlauf nur
@@ -5757,6 +5774,17 @@ export function runMaintenanceTick() {
   // Audit-Log: Einträge älter als 90 Tage automatisch löschen
   const auditCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM guardian_audit_log WHERE zeitstempel < ?`, [auditCutoff]);
+  // 1375c: Replay-Anker nach 24 h räumen — dieselbe Frist, die eine Bitte um
+  // Verknüpfung überhaupt lebt (`CHILD_LINK_REQUEST_TTL_MS`). Länger wäre
+  // Datenhaltung ohne Zweck (**R6**): `/child-link` weist eine ältere Bitte
+  // schon am Zeitfenster ab, bevor der Riegel gefragt wird. Der Tick läuft
+  // stündlich, ein Wert steht also höchstens gut 25 h — auch das ist Obergrenze,
+  // nicht Regeldauer.
+  db.run(
+    `UPDATE user_auth SET link_request_cutoff = NULL
+      WHERE link_request_cutoff IS NOT NULL AND link_request_cutoff < ?`,
+    [Date.now() - CHILD_LINK_REQUEST_TTL_MS]
+  );
   // 483h/483l: guardian_settings_sync- und pending_child_sync-TTL-Cleanup entfallen —
   // beide Server-Puffer sind ausgebaut (eiserne Regel). Kein Server-Speicher mehr für
   // Verwalter→Kind-Zustellungen; Ersatz ist die lokale Hold-und-Pull-Outbox.
@@ -10410,93 +10438,125 @@ function childLinkSignedData(childId, parentId, timestamp, ticket) {
  * damit in diesem Fenster nur noch ein Vorschlag. Ein Schutz, der davon lebt,
  * dass die Gegenseite ihre Kopie wegwirft, ist keiner (**S12**).
  *
- * **Woran es hängt — und warum das kein neuer Speicher ist** (**S2**): Das Lösen
- * hinterlässt ohnehin eine Zeile im Verwalter-Verlauf (`removed_by_child` seit
- * 987h, `removed_by_guardian` seit 1353j). Eine Bitte, die ÄLTER ist als die
- * jüngste dieser Zeilen, ist verbraucht. Es entsteht nichts Neues; gelesen wird,
- * was schon dasteht.
+ * **Woran es hängt** (**S2**): an `user_auth.link_request_cutoff` — EIN Wert je
+ * Konto-Zeile, die Millisekunde des letzten Lösens. Eine Bitte, die älter ist,
+ * ist verbraucht. Kein Verwalter-Feld, keine Kategorie, keine zweite Zeile: ein
+ * Zustand, kein Verlauf. Geschrieben von {@link markChildLinkRequestsSpent} an
+ * genau den zwei Stellen, an denen eine Verknüpfung endet.
  *
- * **Kontoweit gefragt** (1046): Die Löse-Zeile trägt das Gerät, VON DEM gelöst
- * wurde; die Bitte das Gerät, das gescannt hat. Bei einem Kind mit zwei Geräten
- * sind das verschiedene Kennungen — nur die eigene Zeile zu fragen ließe den
+ * **Bis 1375c hing er am Verwalter-Verlauf** (`guardian_audit_log`, Zeilen
+ * `removed_by_child`/`removed_by_guardian`) — „kein neuer Speicher, gelesen wird
+ * was ohnehin dasteht". Das trug nicht: Dieser Verlauf ist Nutzerdaten und darf
+ * weg, der Riegel ist ein Beweis und muss bleiben. Gemessen in 1375: Kind ab
+ * Stufe 12 löst seinen Verwalter (alter Antrag → korrekt abgewiesen), ruft dann
+ * SELBST sein Löschrecht auf (`DELETE /child-settings/data/:child_id`) — Verlauf
+ * leer, derselbe Antrag → 200, der Ex-Verwalter stand wieder im Konto. Wer sein
+ * Recht ausübt, nahm sich dabei seinen eigenen Schutz weg (**S12**). Dasselbe
+ * wäre nach der 90-Tage-Frist des Verlaufs von allein passiert.
+ *
+ * Der frühere Kommentar hielt nur den Fall „ein ZWEITER Verwalter löscht" für
+ * denkbar und wog ihn mit „das Kind kann ihn ja entfernen" ab. Der gemessene
+ * Fall braucht keinen Mitspieler, und das Kind kann ihn nicht kommen sehen.
+ *
+ * **Kontoweit gefragt** (1046): Gelöst wird von irgendeinem Gerät des Kindes,
+ * gescannt hat vielleicht ein anderes. Nur die eigene Zeile zu fragen ließe den
  * Replay durch (löse vom Zweitgerät, spiele die Bitte des Erstgeräts zurück).
+ * Darum schreibt der Anker auf ALLE Konto-Zeilen und liest den größten Wert.
  *
- * **Warum nur `child_id` und nicht das Paar:** `removed_by_child` trägt in
- * `guardian_id` bewusst das Kind selbst (der Handelnde, 987h) — welcher Verwalter
- * ging, steht dort nicht. Also gilt JEDES Lösen am Konto des Kindes. Das ist die
- * strengere Lesart (**R1**): eine zweite, gleichzeitig wartende Bitte an einen
- * anderen Verwalter verfällt mit; sie kostet einen erneuten Scan, mehr nicht.
+ * **Warum nur das Kind-Konto und nicht das Paar:** Es gilt JEDES Lösen am Konto
+ * des Kindes, egal welcher Verwalter ging. Das ist die strengere Lesart
+ * (**R1**): eine zweite, gleichzeitig wartende Bitte an einen anderen Verwalter
+ * verfällt mit; sie kostet einen erneuten Scan, mehr nicht.
  *
- * **Was es NICHT deckt, ausgesprochen statt versteckt:** Der Verlauf lässt sich
- * löschen (DSGVO Art. 17, `DELETE /child-settings/data/:child_id`) — das darf er,
- * ohne Vorbehalt. Das kann ein ZWEITER, noch verknüpfter Verwalter tun und dem
- * gelösten damit sein Fenster zurückgeben. Es braucht also einen Mitspieler, den
- * das Kind noch nicht entfernt hat — und genau das kann es (`remove-guardian`
- * trägt keine Vorbedingung). Ein eigener Speicher dafür wäre neuer Server-Speicher
- * für einen Fall, den das Kind selbst auflösen kann.
+ * **Frist 24 h**, geräumt im `runMaintenanceTick`. Länger wäre sinnlos: eine
+ * Bitte lebt `CHILD_LINK_REQUEST_TTL_MS` (24 h), und dieses Fenster prüft
+ * `/child-link` VOR diesem Riegel — ein abgelaufener Anker kann also nie den
+ * Ausschlag geben. Kürzer wäre ein Loch.
  *
- * **Wenn diese Tabelle einmal verschwindet** (die Schema-Stelle sagt: „Ist er
- * nicht verpflichtend, Tabelle samt Schreib-/Lesepfaden ganz entfernen“), dann
- * fällt DIESER Riegel mit — er braucht dann einen neuen Anker. Wer das anfasst,
- * wird von `signaling-server/child-link-replay.smoke.mjs` rot empfangen.
+ * Wer das anfasst, wird von `signaling-server/child-link-replay.smoke.mjs` rot
+ * empfangen.
  */
 function isChildLinkRequestSpent(childId, requestTimestamp) {
   if (!db || !childId || !requestTimestamp) return false;
   try {
-    // 1046: KONTOWEIT, nicht auf der Zeile des einen Geräts. Die Löse-Zeile
-    // trägt die Kennung des Geräts, VON DEM aus gelöst wurde, und die Bitte die
-    // des Geräts, das gescannt hat — bei einem Kind mit zwei Geräten sind das
-    // verschiedene. Nur die eigene Zeile zu fragen ließe genau den Replay durch,
-    // den dieser Riegel abwehren soll: löse vom Zweitgerät, spiele die Bitte des
-    // Erstgeräts zurück. Der Verwalter gehört dem Konto, also fragt auch dieser
-    // Riegel das Konto.
-    const rowIds = getAccountGuardianRowIds(childId);
-    const ids = rowIds.length ? rowIds : [childId];
+    const ids = childLinkAccountRowIds(childId);
     const rows = db.exec(
-      `SELECT zeitstempel FROM guardian_audit_log
-        WHERE child_id IN (${ids.map(() => '?').join(',')}) AND kategorie = 'guardian_link'
-          AND aktion IN ('removed_by_child', 'removed_by_guardian')`,
+      `SELECT MAX(link_request_cutoff) FROM user_auth
+        WHERE device_id IN (${ids.map(() => '?').join(',')})`,
       ids
     );
-    // 1353l: Verglichen wird ZEIT, nicht TEXT — an beiden Stellen.
+    // 1353l/1375c: Verglichen wird ZEIT, nicht TEXT.
     //
-    // Vorher stand hier `MAX(zeitstempel)` (SQL vergleicht Text) und darunter
-    // `letztesLoesen > requestTimestamp` (JavaScript vergleicht Text), begründet
-    // mit „beide Werte sind ISO-8601 in UTC, gleiche Form". Für die Löse-Zeile
-    // stimmt das — die schreibt der Server. Für die Bitte nicht: ihr Zeitstempel
-    // kommt vom Gerät des Kindes, und geprüft wird an ihm nur, ob `new Date()`
-    // ihn lesen kann. Gemessen (1353l): `2026-08-26t02:53:08.667Z` mit kleinem
-    // `t` meint denselben Augenblick, sortiert aber ÜBER jedem großen `T` — so
+    // Vorher lagen beide Seiten als ISO-Text vor, und der Vergleich hing an der
+    // Schreibweise: gemessen (1353l) meint `2026-08-26t02:53:08.667Z` mit
+    // kleinem `t` denselben Augenblick, sortiert aber ÜBER jedem großen `T` — so
     // eine Bitte war nie „älter" als ein Löse-Eintrag, der Riegel griff nie.
     // Unsere App schreibt das nie, ein verändertes Programm auf dem Kind-Gerät
-    // schon. Ein Kinderschutz-Riegel darf nicht auf einer Form stehen, die
-    // niemand durchsetzt (**S12**: unmöglich machen, nicht voraussetzen).
-    //
-    // Jetzt hängt nichts mehr an der Schreibweise: jede Zeile wird gelesen, in
-    // Millisekunden umgerechnet, und die jüngste zählt. Unlesbare Werte fallen
-    // dabei weg (server-geschrieben, kann nicht vorkommen) — sie wegzulassen ist
-    // der kleinere Schaden, als eine kaputte Zeile jede Verknüpfung sperren zu
-    // lassen.
+    // schon. Seit 1375c steht der Anker als Zahl in der Datenbank, dieser Fehler
+    // ist damit nicht mehr möglich (**S12**: unmöglich machen, nicht
+    // voraussetzen). Umgerechnet wird nur noch die Bitte — sie kommt von außen.
     const anfrageMs = new Date(requestTimestamp).getTime();
     if (!Number.isFinite(anfrageMs)) return false; // unlesbar — das Zeitfenster in /child-link hat sie längst abgewiesen
-    let letztesLoesenMs = -Infinity;
-    if (rows.length) {
-      for (const [wert] of rows[0].values) {
-        const ms = new Date(wert).getTime();
-        if (Number.isFinite(ms) && ms > letztesLoesenMs) letztesLoesenMs = ms;
-      }
-    }
-    if (letztesLoesenMs === -Infinity) return false;
+    const roh = (rows.length && rows[0].values.length) ? rows[0].values[0][0] : null;
+    const letztesLoesenMs = Number(roh);
+    if (roh == null || !Number.isFinite(letztesLoesenMs)) return false;
     // Die Uhr des Kindes kann bis zu 5 Minuten vorgehen (mehr lässt das
     // Zeitfenster in /child-link nicht durch); ein Lösen INNERHALB dieser fünf
     // Minuten nach der Bitte kann sie darum knapp verfehlen. Alles darüber
     // trifft zuverlässig.
     return letztesLoesenMs > anfrageMs;
   } catch {
-    // 1353j: Fail-closed wäre hier falsch — ein kaputter Verlauf sperrte sonst
+    // 1353j: Fail-closed wäre hier falsch — eine kaputte Abfrage sperrte sonst
     // JEDE Verknüpfung. Fail-open ist der kleinere Schaden: der Replay-Schutz
     // fällt weg, das Verknüpfen selbst hängt weiter an beiden Unterschriften.
     return false;
+  }
+}
+
+/**
+ * 1375c: Die Konto-Zeilen, auf denen der Replay-Anker steht — Schreib- und
+ * Leseseite fragen dieselbe Menge, damit sie nicht auseinanderlaufen können.
+ *
+ * `getAccountGuardianRowIds` liefert bei einem Speicher-Gerät bewusst nichts;
+ * dann bleibt die eigene Kennung übrig. Ein Kind ist nie ein Speicher-Gerät, der
+ * Fall kann hier also nur über einen falschen Aufruf kommen — und dafür ist die
+ * eigene Zeile die richtige, engste Antwort.
+ */
+function childLinkAccountRowIds(childId) {
+  const rowIds = getAccountGuardianRowIds(childId);
+  return rowIds.length ? rowIds : [childId];
+}
+
+/**
+ * 1375c: Alle Bitten um Verknüpfung, die vor JETZT unterschrieben wurden, sind
+ * für dieses Kind-Konto verbraucht. Aufgerufen von beiden Löse-Wegen —
+ * `/child-unlink` (Verwalter löst) und `/child-settings/remove-guardian` (Kind
+ * ab Stufe 12 löst selbst).
+ *
+ * Der Wert kann nur STEIGEN (`link_request_cutoff < ?`). Ein Riegel, den ein
+ * Zurückspringen der Server-Uhr aufmachen könnte, wäre keiner — und ein späteres
+ * Lösen darf ein früheres nie überschreiben (**S12**).
+ *
+ * Geschrieben wird auf ALLE Konto-Zeilen, nicht nur auf die des handelnden
+ * Geräts: Lesen und Schreiben treffen sich dann auch dann, wenn ein Gerät später
+ * aus dem Verbund fällt (`is_separated`) und die kontoweite Auflösung eine andere
+ * Menge liefert als beim Schreiben.
+ */
+function markChildLinkRequestsSpent(childId) {
+  if (!db || !childId) return;
+  try {
+    const ids = childLinkAccountRowIds(childId);
+    db.run(
+      `UPDATE user_auth SET link_request_cutoff = ?
+        WHERE device_id IN (${ids.map(() => '?').join(',')})
+          AND (link_request_cutoff IS NULL OR link_request_cutoff < ?)`,
+      [Date.now(), ...ids, Date.now()]
+    );
+  } catch (err) {
+    // Nicht verschlucken: fällt der Anker aus, ist der Replay-Schutz für dieses
+    // Konto weg, und das soll auffallen. Das Lösen selbst darf daran nicht
+    // scheitern — es ist das Recht des Kindes (**R12**).
+    console.error('[child-link] Replay-Anker konnte nicht gesetzt werden:', err.message);
   }
 }
 
@@ -18664,6 +18724,12 @@ const server = createServer(async (req, res) => {
         `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
         [child_id, child_id, 'removed_by_guardian', 'guardian_link', new Date().toISOString()]
       );
+      // 1375c: Der Replay-Riegel hängt seit hier an einem EIGENEN Anker, nicht
+      // mehr an der Zeile darüber. Der Verlauf ist Nutzerdaten und darf gelöscht
+      // werden; der Riegel ist ein Beweis und muss stehen bleiben. Solange die
+      // Zeile darüber existiert, sieht das Kind das Lösen weiterhin in seinem
+      // Verlauf — sie trägt jetzt nur keinen Schutz mehr.
+      markChildLinkRequestsSpent(child_id);
 
       // Rück-Sperre (441l): War das der LETZTE Verwalter, fällt das Kind-Konto
       // serverseitig auf FSK 0 zurück (stummer Zustand). Schließt das Schlupfloch
@@ -19776,6 +19842,10 @@ const server = createServer(async (req, res) => {
         `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
         [child_id, child_id, 'removed_by_child', 'guardian_link', new Date().toISOString()]
       );
+      // 1375c: Der eigentliche Replay-Riegel — eigener Anker statt der Zeile
+      // darüber. Genau hier lag der gemessene Riss: das Kind löst, übt danach
+      // sein Löschrecht aus, und der alte Antrag des Ex-Verwalters trug wieder.
+      markChildLinkRequestsSpent(child_id);
       // Beide Seiten benachrichtigen — dieselben Nachrichten wie /child-unlink,
       // damit die vorhandenen Handler (handleChildUnlinked) ohne Sonderfall greifen:
       // alle Geräte des Ex-Verwalters verlieren das Kind aus ihrer Liste, die

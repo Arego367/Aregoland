@@ -10,9 +10,18 @@
 // ein Vorschlag, und ein Schutz, der davon lebt, dass die Gegenseite ihre Kopie
 // wegwirft, ist keiner (**S12**).
 //
-// Der Riegel hängt an dem, was ohnehin dasteht (kein neuer Speicher, **S2**):
-// Das Lösen schreibt eine Zeile in den Verwalter-Verlauf. Eine Bitte, die älter
-// ist als die jüngste solche Zeile, ist verbraucht (`isChildLinkRequestSpent`).
+// Der Riegel hängt seit 1375c an einem EIGENEN Anker: `user_auth.link_request_cutoff`
+// — ein Wert je Konto-Zeile, die Millisekunde des letzten Lösens. Eine Bitte, die
+// älter ist, ist verbraucht (`isChildLinkRequestSpent`).
+//
+// Bis dahin hing er am Verwalter-Verlauf (`guardian_audit_log`), begründet mit
+// „kein neuer Speicher, gelesen wird was ohnehin dasteht" (**S2**). Das trug
+// nicht: der Verlauf ist Nutzerdaten und darf weg, der Riegel ist ein Beweis und
+// muss bleiben. Gemessen in 1375: Kind ab 12 löst (Replay korrekt abgewiesen),
+// übt danach SELBST sein Löschrecht aus (`DELETE /child-settings/data/:child_id`)
+// — Verlauf leer, derselbe Antrag → 200, der Ex-Verwalter stand wieder im Konto.
+// Wer sein Recht ausübt, nahm sich seinen eigenen Schutz weg (**S12**). Nach der
+// 90-Tage-Frist des Verlaufs wäre dasselbe von allein passiert. Das ist Fall 8.
 //
 // Geprüft wird:
 //   1. Kind ab 12 löst selbst → dieselbe Bitte erneut → 403 link_request_spent,
@@ -35,9 +44,21 @@
 //      sortiert als TEXT aber über jedem großen `T` — solange der Riegel Text
 //      verglich, griff er bei so einer Bitte nie. Unsere App schreibt das nie,
 //      ein verändertes Programm auf dem Kind-Gerät schon (**S12**).
+//   8. 1375c — DER ANLASS: Das Kind übt sein Löschrecht aus (DSGVO Art. 17,
+//      `DELETE /child-settings/data/:child_id`). Der Verwalter-Verlauf ist danach
+//      wirklich leer (Vorprobe), und die alte Bitte bleibt trotzdem verbraucht.
+//      Vorher gab genau das `200` und den Ex-Verwalter zurück ins Konto.
+//   9. 1375c — Form des Ankers (**S2**, **R6**): Zweimal lösen am selben Konto
+//      schreibt ZWEI Verlaufs-Zeilen, aber weiterhin nur EINEN Anker-Wert je
+//      Konto-Zeile, und der ist nie gesunken. Ein Zustand, kein Verlauf. Fällt
+//      das um, ist aus dem Anker unbemerkt wieder ein Ereignis-Verlauf geworden.
 //
 // Gegenprobe (dass der Test nicht bloß mitläuft): in `isChildLinkRequestSpent`
-// `return false` an den Anfang setzen → 1, 4 und 5 werden rot.
+// `return false` an den Anfang setzen → 1, 4, 5 und 8 werden rot.
+// `markChildLinkRequestsSpent` im Kind-Weg (`/child-settings/remove-guardian`)
+// auskommentieren → 1 und 8 rot. Den Anker wieder aus `guardian_audit_log` lesen
+// → 8 rot, alles andere bliebe grün (genau dafür gibt es 8). In
+// `markChildLinkRequestsSpent` statt `UPDATE` ein `INSERT` bauen → 9 rot.
 //
 // Lauf: node signaling-server/child-link-replay.smoke.mjs
 
@@ -46,6 +67,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
+import Database from 'better-sqlite3';
 import { makeIdentity, signChildUnlink, signRemoveGuardian, signWhoamiQuery, signIdentityLink, online, makeChildLinkTicket } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 
@@ -69,13 +91,16 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 const kind = await makeIdentity();
 const verwalter = await makeIdentity();
 const verwalter2 = await makeIdentity();
+// 1375c (Fall 8): eigenes Kind auf 12 — es muss BEIDES selbst dürfen, seinen
+// Verwalter entfernen (987k) und sein Löschrecht ausüben (`isSelf` verlangt 12).
+const kind6 = await makeIdentity();
 
 const childOutput = [];
 let childExit = null;
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env, DB_PATH: TEST_DB, PORT: String(TEST_PORT), NODE_ENV: 'test', S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [kind.id]: 12, [verwalter.id]: 18, [verwalter2.id]: 18 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [kind.id]: 12, [kind6.id]: 12, [verwalter.id]: 18, [verwalter2.id]: 18 }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -106,6 +131,34 @@ async function whoami(id, signer) {
   const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${await signWhoamiQuery(signer)}`);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
+/** 1375c: Das Löschrecht (DSGVO Art. 17) — signiert über `<child_id>delete<ts>`. */
+async function loeschrechtAusueben(requester, subjectId) {
+  const timestamp = new Date().toISOString();
+  const r = await fetch(`${BASE}/child-settings/data/${encodeURIComponent(subjectId)}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      requester_id: requester.id,
+      signature: await sign(requester, subjectId + 'delete' + timestamp),
+      timestamp,
+    }),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+/**
+ * 1375c: Direkt in die Datenbank sehen. Fall 8 und 9 messen, WORAN der Riegel
+ * hängt — das ist über die Endpunkte allein nicht zu unterscheiden.
+ */
+function mitDb(fn) {
+  const s = new Database(TEST_DB);
+  s.pragma('journal_mode = WAL');
+  try { return fn(s); } finally { s.close(); }
+}
+const verlaufsZeilen = (childId) =>
+  mitDb((s) => s.prepare(`SELECT aktion FROM guardian_audit_log WHERE child_id = ?`).all(childId).map((r) => r.aktion));
+const ankerWerte = (childId) =>
+  mitDb((s) => s.prepare(`SELECT link_request_cutoff FROM user_auth WHERE device_id = ?`).all(childId)
+    .map((r) => r.link_request_cutoff));
 const sign = async (ident, data) =>
   Buffer.from(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, ident.priv, new TextEncoder().encode(data)))
     .toString('base64');
@@ -257,6 +310,54 @@ try {
   assertEq(replay4.status, 403, '7e und ist danach verbraucht — die Schreibweise hilft nicht');
   assertEq(replay4.json?.error, 'link_request_spent', '7f Fehlercode link_request_spent');
   assertEq((await whoami(kind5.id, kind5)).json?.guardian_1, null, '7g kein Verwalter eingetragen');
+
+  // ── 8) 1375c: Das Löschrecht nimmt dem Kind nicht seinen Schutz ──────────
+  // Der Anlass für den eigenen Anker, in der Reihenfolge, in der es gemessen
+  // wurde: lösen → Replay abgewiesen → Art. 17 → Replay MUSS abgewiesen bleiben.
+  // Vorher hing der Riegel am Verwalter-Verlauf, und der Verlauf ging bei Art. 17
+  // mit — der Ex-Verwalter stand danach wieder im Konto (**S12**).
+  sockets.push(await online(TEST_PORT, kind6));
+  assertEq((await whoami(kind6.id, kind6)).json?.fsk_stufe, 12, '8a Vorprobe: Kind6 steht auf 12');
+  const bitte6 = await bitte(kind6, verwalter.id);
+  assertEq((await post('/child-link', await bestaetigt(bitte6, verwalter))).status, 200, '8b Verknüpfung entsteht');
+  assertEq((await post('/child-settings/remove-guardian', await signRemoveGuardian(kind6, verwalter.id))).status,
+    200, '8c Kind löst selbst');
+  const vorLoeschung = await post('/child-link', await bestaetigt(bitte6, verwalter));
+  assertEq(vorLoeschung.json?.error, 'link_request_spent', '8d Replay abgewiesen — der Riegel steht');
+
+  assertEq((await loeschrechtAusueben(kind6, kind6.id)).status, 200, '8e Kind übt sein Löschrecht aus (Art. 17)');
+  // Ohne diese Vorprobe könnte 8g auch dann grün sein, wenn das Löschen gar nicht
+  // gegriffen hat — der Test würde dann nichts mehr prüfen.
+  assertEq(verlaufsZeilen(kind6.id).length, 0, '8f Vorprobe: der Verwalter-Verlauf ist wirklich leer');
+
+  const nachLoeschung = await post('/child-link', await bestaetigt(bitte6, verwalter));
+  assertEq(nachLoeschung.status, 403, '8g dieselbe Bitte bleibt trotzdem verbraucht');
+  assertEq(nachLoeschung.json?.error, 'link_request_spent', '8h Fehlercode link_request_spent');
+  assertEq((await whoami(kind6.id, kind6)).json?.guardian_1, null, '8i und es steht KEIN Verwalter da');
+
+  // ── 9) 1375c: Der Anker ist ein Zustand, kein Verlauf ────────────────────
+  // Zweimal lösen am selben Konto. Der Verlauf wächst (zwei Zeilen), der Anker
+  // nicht: eine Zeile, ein Wert, überschrieben statt angehängt (**S2**, **R6**).
+  const kind7 = await makeIdentity();
+  sockets.push(await online(TEST_PORT, kind7));
+  const erste7 = await bitte(kind7, verwalter.id);
+  assertEq((await post('/child-link', await bestaetigt(erste7, verwalter))).status, 200, '9a erste Verknüpfung');
+  assertEq((await post('/child-unlink', await signChildUnlink(verwalter, kind7.id))).status, 200, '9b erstes Lösen');
+  const ankerNachErstem = ankerWerte(kind7.id);
+  assertEq(ankerNachErstem.length, 1, '9c genau eine Konto-Zeile trägt den Anker');
+  assertEq(Number.isInteger(ankerNachErstem[0]), true, '9d der Anker ist eine Zahl, kein Text (1353l kann sich nicht wiederholen)');
+
+  const zweite7 = await bitte(kind7, verwalter.id);
+  assertEq((await post('/child-link', await bestaetigt(zweite7, verwalter))).status, 200, '9e zweite Verknüpfung');
+  assertEq((await post('/child-unlink', await signChildUnlink(verwalter, kind7.id))).status, 200, '9f zweites Lösen');
+
+  assertEq(verlaufsZeilen(kind7.id).length, 2, '9g der Verwalter-Verlauf hat jetzt ZWEI Zeilen');
+  const ankerNachZweitem = ankerWerte(kind7.id);
+  assertEq(ankerNachZweitem.length, 1, '9h der Anker hat weiterhin genau EINEN Wert');
+  // Nicht „größer": zwei Aufrufe können in dieselbe Millisekunde fallen, und ein
+  // gleicher Wert ist richtig. Was nie passieren darf, ist ein Rückschritt — ein
+  // Riegel, der sich wieder öffnet, ist keiner.
+  assertEq(ankerNachZweitem[0] >= ankerNachErstem[0], true, '9i und er ist nicht gesunken');
 
   console.log('\nALL PASS');
 } catch (e) {
