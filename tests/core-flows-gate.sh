@@ -3849,6 +3849,27 @@ PLAYWRIGHT_TESTS=(
   #       `null`. Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen (zusammen mit
   #       dem Lauf darueber, 18/18). Kein Signaling, kein WebRTC -> ~9 s.
   tests/child-audit-note.spec.ts
+  # KIND-VERLAUF: WIE VIELE GERAETE BEKOMMEN DIE NOTIZ (1375o) — gezaehlt, nicht
+  #       gelesen. Bis 1375o ging die Verlaufs-Notiz an genau EINE Kennung: die,
+  #       mit der die Verwalter-Handlung aufgerufen wurde. Keiner der drei
+  #       Aufrufer gab die Geraete-Liste mit. Meistens faellt das nicht auf — das
+  #       angesprochene Geraet schreibt den Eintrag, der Topf-Abgleich traegt ihn
+  #       zu den Geschwistern. Einmal faellt es sehr wohl auf, und ausgerechnet
+  #       beim wichtigsten Eintrag: Der Konto-Anker wird ueber „Geraet meines
+  #       Kindes ersetzen" mit der Kennung des VERLORENEN Handys geholt; die
+  #       Notiz ging an ein Geraet, das nie wieder online geht, und die Outbox
+  #       filtert hart auf die Ziel-Kennung — ein Ersatzgeraet holt daraus
+  #       nichts nach. Ein Blick auf den Code haette das nicht gezeigt: der
+  #       Aufruf sah an allen drei Stellen richtig aus, es fehlte ein Argument
+  #       mit Vorgabewert. Darum ZAEHLT dieser Lauf die Ziele in der echten
+  #       Outbox: zwei Geraete/ein Kind -> beide (egal mit welcher der beiden
+  #       Kennungen die Handlung lief), Ein-Geraet-Kind -> genau eines,
+  #       unbekannte Kennung -> Rueckfall auf eines statt keines, ausdrueckliche
+  #       Ziel-Liste sticht die Aufloesung. Gegenprobe gemessen: die Aufloesung
+  #       in `noteGuardianAction` zurueck auf `[childAccountId]` -> genau Fall 1
+  #       rot. Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling,
+  #       kein WebRTC -> ~6 s.
+  tests/guardian-audit-fanout.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service
   #       Workers (sonst laedt jeder wieder alle 27 vorab); dass die App trotzdem

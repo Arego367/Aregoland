@@ -23,11 +23,11 @@
 // Wer sein Recht ausübt, nahm sich seinen eigenen Schutz weg (**S12**). Nach der
 // 90-Tage-Frist des Verlaufs wäre dasselbe von allein passiert. Das ist Fall 8.
 //
-// 1375j: Diese Tabelle gibt es inzwischen gar nicht mehr (Aras 1375g: keine
-// Listen auf dem Server). Fall 8 misst darum nicht mehr „der Verlauf ist leer,
-// der Anker steht trotzdem", sondern das, worauf es ankommt und was bleibt: Das
-// Löschrecht läuft durch, und der Anker steht danach unverändert da. Wer diesem
-// Endpunkt je wieder eine Zeile gibt, die den Anker mitnimmt, wird hier rot.
+// 1375j/n: Diese Tabelle gibt es inzwischen nicht mehr, und mit ihr ist der
+// Lösch-Endpunkt entfallen (er löschte nichts anderes). Fall 8 misst darum nicht
+// mehr einen einzelnen Endpunkt, sondern die Eigenschaft dahinter: dass KEIN
+// Nutzer-Weg den Anker leert. Wer je wieder eine Stelle baut, die ihn auf NULL
+// setzt, wird hier rot — auch wenn er einen ganz neuen Endpunkt dafür nimmt.
 //
 // Geprüft wird:
 //   1. Kind ab 12 löst selbst → dieselbe Bitte erneut → 403 link_request_spent,
@@ -50,10 +50,14 @@
 //      sortiert als TEXT aber über jedem großen `T` — solange der Riegel Text
 //      verglich, griff er bei so einer Bitte nie. Unsere App schreibt das nie,
 //      ein verändertes Programm auf dem Kind-Gerät schon (**S12**).
-//   8. 1375c — DER ANLASS: Das Kind übt sein Löschrecht aus (DSGVO Art. 17,
-//      `DELETE /child-settings/data/:child_id`). Der Anker steht vorher (Vorprobe)
-//      und danach, und die alte Bitte bleibt verbraucht. Vorher gab genau das
-//      `200` und den Ex-Verwalter zurück ins Konto.
+//   8. DER ANLASS von 1375c, in der Form von 1375n: Der Anker hängt an KEINEM
+//      Speicher, den jemand leeren kann. Früher lag der Riegel im
+//      Verwalter-Verlauf, und das Kind räumte ihn mit seinem eigenen Löschrecht
+//      weg — danach trug der alte Antrag wieder (gemessen: 200 statt 403). Der
+//      Endpunkt dafür ist mit 1375n weg; geprüft wird jetzt, dass es ihn nicht
+//      mehr gibt UND dass im ganzen Server genau EINE Stelle den Anker leert:
+//      die 24-Stunden-Frist im Wartungslauf. Ein Endpunkt allein sagte nichts
+//      über den nächsten, den jemand baut.
 //   9. 1375c — Form des Ankers (**S2**, **R6**): Zweimal lösen am selben Konto
 //      hinterlässt weiterhin nur EINEN Anker-Wert je Konto-Zeile, und der ist
 //      nie gesunken. Ein Zustand, kein Verlauf. Fällt das um, ist aus dem Anker
@@ -63,15 +67,15 @@
 // Gegenprobe (dass der Test nicht bloß mitläuft): in `isChildLinkRequestSpent`
 // `return false` an den Anfang setzen → 1, 4, 5 und 8 werden rot.
 // `markChildLinkRequestsSpent` im Kind-Weg (`/child-settings/remove-guardian`)
-// auskommentieren → 1 und 8 rot. Dem Lösch-Endpunkt eine Zeile geben, die
-// `link_request_cutoff` mit auf NULL setzt → 8 rot, alles andere bliebe grün
-// (genau dafür gibt es 8). In `markChildLinkRequestsSpent` statt `UPDATE` ein
-// `INSERT` bauen → 9 rot.
+// auskommentieren → 1 und 8 rot. Irgendeinem Endpunkt eine Zeile geben, die
+// `link_request_cutoff` auf NULL setzt → 8 rot (zwei Stellen statt einer), alles
+// andere bliebe grün — genau dafür gibt es 8. In `markChildLinkRequestsSpent`
+// statt `UPDATE` ein `INSERT` bauen → 9 rot.
 //
 // Lauf: node signaling-server/child-link-replay.smoke.mjs
 
 import { spawn } from 'child_process';
-import { unlinkSync, existsSync } from 'fs';
+import { unlinkSync, existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
@@ -317,30 +321,54 @@ try {
   assertEq(replay4.json?.error, 'link_request_spent', '7f Fehlercode link_request_spent');
   assertEq((await whoami(kind5.id, kind5)).json?.guardian_1, null, '7g kein Verwalter eingetragen');
 
-  // ── 8) 1375c: Das Löschrecht nimmt dem Kind nicht seinen Schutz ──────────
-  // Der Anlass für den eigenen Anker, in der Reihenfolge, in der es gemessen
-  // wurde: lösen → Replay abgewiesen → Art. 17 → Replay MUSS abgewiesen bleiben.
-  // Vorher hing der Riegel am Verwalter-Verlauf, und der Verlauf ging bei Art. 17
-  // mit — der Ex-Verwalter stand danach wieder im Konto (**S12**).
+  // ── 8) Der Anker hängt an keinem Speicher, den jemand leeren kann ────────
+  //
+  // Das war der Anlass für 1375c: Der Riegel lag im Verwalter-Verlauf, und den
+  // konnte das Kind mit seinem eigenen Löschrecht wegräumen — danach trug der
+  // alte Antrag des Ex-Verwalters wieder (gemessen, 200 statt 403).
+  //
+  // 1375n: Der Endpunkt, mit dem das ging, ist weg — er löschte nur den
+  // Verwalter-Verlauf, und den hält der Server seit 1375j nicht mehr. Damit
+  // fehlt diesem Fall sein alter Hebel. Ersetzt wird er NICHT durch nichts: Was
+  // hier bewacht wird, ist nicht ein Endpunkt, sondern die Eigenschaft, dass es
+  // KEINEN Nutzer-Weg gibt, der den Anker leert. Genau das steht jetzt hier —
+  // einmal am laufenden Server, einmal am Quelltext.
   sockets.push(await online(TEST_PORT, kind6));
   assertEq((await whoami(kind6.id, kind6)).json?.fsk_stufe, 12, '8a Vorprobe: Kind6 steht auf 12');
   const bitte6 = await bitte(kind6, verwalter.id);
   assertEq((await post('/child-link', await bestaetigt(bitte6, verwalter))).status, 200, '8b Verknüpfung entsteht');
   assertEq((await post('/child-settings/remove-guardian', await signRemoveGuardian(kind6, verwalter.id))).status,
     200, '8c Kind löst selbst');
-  const vorLoeschung = await post('/child-link', await bestaetigt(bitte6, verwalter));
-  assertEq(vorLoeschung.json?.error, 'link_request_spent', '8d Replay abgewiesen — der Riegel steht');
+  assertEq(Number.isInteger(ankerWerte(kind6.id)[0]), true, '8d der Anker steht');
 
-  // Vorprobe: der Anker steht überhaupt, sonst wäre 8g grün, weil gar nichts da
-  // war — der Lauf würde dann nichts mehr prüfen.
-  assertEq(Number.isInteger(ankerWerte(kind6.id)[0]), true, '8e Vorprobe: der Anker steht');
-  assertEq((await loeschrechtAusueben(kind6, kind6.id)).status, 200, '8f Kind übt sein Löschrecht aus (Art. 17)');
-  assertEq(Number.isInteger(ankerWerte(kind6.id)[0]), true, '8f2 und der Anker steht danach immer noch');
+  // Der Weg, über den der Riegel früher fiel, existiert nicht mehr.
+  assertEq((await loeschrechtAusueben(kind6, kind6.id)).status, 404,
+    '8e DELETE /child-settings/data gibt es nicht mehr (1375n)');
+  assertEq(Number.isInteger(ankerWerte(kind6.id)[0]), true, '8f und der Anker steht unverändert');
 
-  const nachLoeschung = await post('/child-link', await bestaetigt(bitte6, verwalter));
-  assertEq(nachLoeschung.status, 403, '8g dieselbe Bitte bleibt trotzdem verbraucht');
-  assertEq(nachLoeschung.json?.error, 'link_request_spent', '8h Fehlercode link_request_spent');
-  assertEq((await whoami(kind6.id, kind6)).json?.guardian_1, null, '8i und es steht KEIN Verwalter da');
+  // Und der eigentliche Ersatz-Hebel: Im ganzen Server darf es GENAU EINE
+  // Stelle geben, die den Anker leert — die 24-Stunden-Frist im
+  // `runMaintenanceTick`. Ein Endpunkt allein zu prüfen sagte nichts über den
+  // nächsten, den jemand baut; diese Zeile schon. Sie ist zugleich die
+  // Selbst-Prüfung: findet sie gar nichts, ist das Lesen kaputt und der Fall
+  // wird rot, statt still grün zu bleiben.
+  const serverQuelle = readFileSync(resolve(__dirname, 'server.js'), 'utf8');
+  const leerStellen = [...serverQuelle.matchAll(/link_request_cutoff\s*=\s*NULL/g)];
+  assertEq(leerStellen.length, 1, '8g genau eine Stelle im Server leert den Anker');
+  // Liegt sie WIRKLICH im Wartungslauf? Gemessen an den Grenzen der Funktion,
+  // nicht an einem Fenster davor — `runMaintenanceTick` ist lang, und ein
+  // Fenster fester Größe misst je nach Zeilenzahl mal so und mal so.
+  const tickStart = serverQuelle.indexOf('function runMaintenanceTick');
+  assertEq(tickStart !== -1, true, '8h Vorprobe: runMaintenanceTick im Quelltext gefunden');
+  const naechsteFunktion = serverQuelle.indexOf('\nfunction ', tickStart + 10);
+  const tickEnde = naechsteFunktion === -1 ? serverQuelle.length : naechsteFunktion;
+  assertEq(leerStellen[0].index > tickStart && leerStellen[0].index < tickEnde, true,
+    '8i und sie steht im Wartungslauf, nicht in einem Endpunkt');
+
+  const nachAllem = await post('/child-link', await bestaetigt(bitte6, verwalter));
+  assertEq(nachAllem.status, 403, '8j die alte Bitte bleibt verbraucht');
+  assertEq(nachAllem.json?.error, 'link_request_spent', '8k Fehlercode link_request_spent');
+  assertEq((await whoami(kind6.id, kind6)).json?.guardian_1, null, '8l und es steht KEIN Verwalter da');
 
   // ── 9) 1375c: Der Anker ist ein Zustand, kein Verlauf ────────────────────
   // Zweimal lösen am selben Konto. Der Verlauf wächst (zwei Zeilen), der Anker

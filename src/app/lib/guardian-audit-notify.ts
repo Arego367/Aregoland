@@ -49,6 +49,7 @@
 
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
 import { sendGuardianDelivery } from "@/app/lib/guardian-delivery-outbox";
+import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 
 /**
  * Dedupe-Schlüssel der Zustellung in der Outbox.
@@ -87,10 +88,43 @@ export interface GuardianActionNoteOptions {
   signature?: string;
   signedTimestamp?: string;
   /**
-   * Geräte des Kindes, die die Notiz bekommen sollen. Ohne Angabe geht sie an
-   * das Konto, auf das sich die Handlung bezieht.
+   * Geräte des Kindes, die die Notiz bekommen sollen. **Ohne Angabe werden sie
+   * aufgelöst** — alle Geräte desselben Kind-Menschen. Angeben muss man sie nur,
+   * wenn es aus gutem Grund WENIGER sein sollen.
    */
   childDeviceIds?: string[];
+}
+
+/**
+ * Alle Geräte des Kind-MENSCHEN, zu dem `childAccountId` gehört — dieselbe
+ * Auflösung, die auch eine Einstellung nimmt (`loadLinkedChildPersons`, ein
+ * Eintrag je Kind statt je Gerät).
+ *
+ * WARUM DAS HIER PASSIERT UND NICHT AN JEDER AUFRUF-STELLE (1375o): Bis dahin
+ * ging die Notiz an genau EINE Kennung — die, mit der die Handlung aufgerufen
+ * wurde. Meistens fiel das nicht auf, weil das angesprochene Gerät den Eintrag
+ * schreibt und der Topf-Abgleich ihn zu den Geschwistern trägt. Einmal fällt es
+ * sehr wohl auf, und ausgerechnet beim wichtigsten Eintrag: Der Konto-Anker wird
+ * über „Gerät meines Kindes ersetzen" mit der Kennung des VERLORENEN Handys
+ * geholt (`ReplaceChildDeviceCard`). Die Notiz ging damit an ein Gerät, das nie
+ * wieder online geht — und die Outbox filtert hart auf die Ziel-Kennung, ein
+ * Ersatzgerät holt daraus nichts nach.
+ *
+ * Die Auflösung steht darum an der EINEN Stelle, durch die alles muss, statt als
+ * Pflicht an jeder Aufruf-Stelle. Drei von drei Aufrufern hatten sie vergessen;
+ * eine Regel, die dreimal von drei Malen gerissen wird, ist keine (**S12**).
+ *
+ * Findet sich das Kind nicht in der Liste (kein Verwalter-Gerät, frischer
+ * Speicher), bleibt die übergebene Kennung — lieber ein Ziel als keines.
+ */
+function kindGeraete(childAccountId: string): string[] {
+  try {
+    const person = loadLinkedChildPersons().find((k) => k.deviceIds.includes(childAccountId));
+    if (person?.deviceIds.length) return person.deviceIds;
+  } catch {
+    /* Speicher nicht lesbar — Rückfall unten */
+  }
+  return [childAccountId];
 }
 
 /**
@@ -130,7 +164,7 @@ export function noteGuardianAction(
 
   // 2. Verlauf des Kindes — nur für die Arten ohne eigenes Paket.
   if (!opts.signature || !opts.signedTimestamp) return;
-  const ziele = (opts.childDeviceIds ?? [childAccountId]).filter(Boolean);
+  const ziele = (opts.childDeviceIds ?? kindGeraete(childAccountId)).filter(Boolean);
   for (const childId of ziele) {
     try {
       sendGuardianDelivery(childId, auditNoteDeliveryKey(aktion, zeitstempel), {

@@ -263,7 +263,7 @@ Fertig. Dein Kind ist mit demselben Konto zurück: **gleiche Aregoland-ID, gleic
 
 **Deine Einstellungen kommen von allein nach** — Sprache, Startbildschirm, Benachrichtigungen, Ruhezeiten, sichtbare Kalender-Layer, Welt, „Gefällt mir", Links und der Name deines Kindes. Nicht sofort: erst wenn dein Handy und das neue Handy einmal gleichzeitig online waren. **Eine Ausnahme: die freigegebenen Kontakte** — die gibst du einmal neu frei.
 
-**Die Rettung wird protokolliert.** Im Änderungsverlauf deines Kindes steht, dass du sie gemacht hast — du siehst ihn sofort, dein Kind selbst ab Altersfreigabe 12.
+**Die Rettung wird protokolliert.** Dein Kind sieht in seinem Änderungsverlauf, dass du sie gemacht hast — sofort und unabhängig von seiner Altersfreigabe. Du siehst sie in deinem. Beide Verläufe liegen auf euren Geräten, nicht auf unserem Server.
 
 ### Links erlauben (klickbare Links an/aus)
 

@@ -66,7 +66,8 @@
  *  (483h: GET /child-settings/pending entfernt — kein Server-Offline-Puffer mehr;
  *   Verwalter→Kind-Zustellung läuft P2P Hold-und-Pull, guardian-delivery-outbox.ts)
  *  GET  /child-settings/export/:child_id  → DSGVO Art. 20 Datenexport
- *  DELETE /child-settings/data/:child_id  → DSGVO Art. 17 Löschung ohne Vorbehalt
+ *  (1375n: DELETE /child-settings/data/:child_id entfernt — er löschte nur den
+ *   Verwalter-Verlauf, und den hält der Server seit 1375j nicht mehr)
  *
  * WebSocket:
  *  Räume vom Typ "chat:…" / normale IDs → max 2 Peers (P2P Chat)
@@ -1867,9 +1868,12 @@ async function initDb() {
   // schon, also kann hier kein Verlauf entstehen — pro Gerät genau ein Wert,
   // überschrieben statt angehängt (**S2**: ein Zustand, kein Ereignis-Verlauf).
   // Zwei Eigenschaften fallen dabei von selbst an, statt an einer Merkliste zu
-  // hängen (**S12**): Der Anker überlebt `DELETE /child-settings/data/:child_id`
-  // (das Löschrecht rührt `user_auth` nicht an), und er fällt mit der
-  // Konto-Löschung, weil `purgeSingleDeviceId` die ganze Zeile entfernt.
+  // hängen (**S12**): Kein Nutzer-Weg leert diesen Wert — geräumt wird er allein
+  // von der 24-Stunden-Frist im `runMaintenanceTick` —, und er fällt mit der
+  // Konto-Löschung, weil `purgeSingleDeviceId` die ganze Zeile entfernt. (Bis
+  // 1375n war das anders formuliert: „überlebt `DELETE /child-settings/data`".
+  // Diesen Endpunkt gibt es nicht mehr; die Eigenschaft ist damit stärker, nicht
+  // schwächer.)
   //
   // WARUM ZAHL UND NICHT ISO-TEXT: 1353l hat gemessen, dass ein Text-Vergleich
   // an der Schreibweise scheitert (`…t02:53…` sortiert über `…T02:53…`). Eine
@@ -19931,65 +19935,26 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── DELETE /child-settings/data/:child_id — DSGVO Art. 17 Löschung ohne Vorbehalt ──
-  const deleteDataMatch = req.method === 'DELETE' && req.url?.match(/^\/child-settings\/data\/([^?]+)/);
-  if (deleteDataMatch) {
-    try {
-      const kindId = decodeURIComponent(deleteDataMatch[1]);
-      const body = await readBody(req);
-      const { requester_id, signature, timestamp } = JSON.parse(body);
-      if (!requester_id || !signature || !timestamp) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'requester_id, signature, timestamp erforderlich' }));
-        return;
-      }
-      // ECDSA-Signaturverifikation
-      const valid = await verifyEcdsaSignature(requester_id, signature, kindId + 'delete' + timestamp);
-      if (!valid) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Zugriffsprüfung: Verwalter des Kindes ODER Kind selbst (ab FSK 12)
-      const rows = db.exec(
-        `SELECT fsk_stufe FROM user_auth WHERE device_id = ?`,
-        [kindId]
-      );
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_not_found' }));
-        return;
-      }
-      const [fsk] = rows[0].values[0];
-      // 1046: Verwalter kontoweit lesen (siehe getAccountGuardians).
-      const { v1, v2 } = getAccountGuardians(kindId);
-      const isVerwalter = isGuardianMatch(requester_id, v1, v2);
-      const isSelf = requester_id === kindId && fsk >= 12;
-      if (!isVerwalter && !isSelf) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'access_denied' }));
-        return;
-      }
-      // Art. 17: Ohne Vorbehalt löschen — keine Aufbewahrungspflicht.
-      // 483h: guardian_settings_sync ist ausgebaut, 1375j: guardian_audit_log
-      // ebenfalls. Zu diesem Kind liegt damit HIER nichts mehr, was dieser
-      // Endpunkt löschen könnte.
-      //
-      // Er bleibt trotzdem stehen (Auftrag 1375j: „das Löschrecht bleibt"), sagt
-      // aber die Wahrheit: `deleted` ist leer. Vorher antwortete er
-      // `{audit_log: true}` — nach dem Ausbau wäre das eine Zusage über eine
-      // Löschung, die gar nicht mehr stattfindet (**P14**, **S7**: ein
-      // Versprechen ohne Beleg ist Werbung).
-      //
-      // Was das Kind wirklich löschen will, liegt auf seinen Geräten; der Weg
-      // dorthin ist das Konto-Löschen (`/account/delete`), nicht dieser Aufruf.
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, deleted: {} }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
+  // 1375n: `DELETE /child-settings/data/:child_id` ist ENTFERNT.
+  //
+  // Er löschte genau eine Sache: die Zeilen des Kindes aus `guardian_audit_log`.
+  // Mit 1375j gibt es diese Tabelle nicht mehr, und damit war der Endpunkt eine
+  // erreichbare Fläche, die nichts mehr tat — gemessen: kein einziges `db.run`
+  // im ganzen Handler, nur noch die Abfrage für die Zugriffsprüfung. Er
+  // antwortete trotzdem `200 {ok:true}`; ein Ja der App muss wahr sein
+  // (**P16**), und wenn nichts mehr wahr zu sagen ist, gehört die Fläche weg
+  // statt umformuliert.
+  //
+  // KEIN Recht fällt damit weg. Was er löschte, existiert nicht mehr; alles
+  // andere, was der Server über ein Kind hält, geht mit der Konto-Löschung
+  // (`/account/delete` → `purgeSingleDeviceId`). Der Verlauf, um den es ging,
+  // liegt jetzt auf den Geräten und gehört dort dem Kind allein.
+  //
+  // Der Replay-Anker (`user_auth.link_request_cutoff`) hing seit 1375c ohnehin
+  // nicht mehr an dieser Tabelle — genau dafür bekam er seinen eigenen Speicher.
+  // Dass ihn niemand über einen Endpunkt leeren kann, klagt
+  // `signaling-server/child-link-replay.smoke.mjs` Fall 8 weiter ein.
+
 
   // ── GET /child-settings/:child_id — Kind-Einstellungen abrufen ─────────────
   // Aufgabe 285: Sensible Kind-Daten (Klarname, Verwalter-Beziehung, FSK-Stufe)
