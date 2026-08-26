@@ -32,6 +32,34 @@ const TEILS: Stand = {
   'recht:datenschutz': { enabled: true, payload: { text: 'A'.repeat(11_240) } },
 };
 
+export type Zustand = 'leer' | 'teils' | 'ruht' | 'laeuft-aus' | 'abgelaufen';
+
+const TAG = 24 * 60 * 60 * 1000;
+
+/**
+ * Die Laufzeit je Zustand — **relativ zu jetzt, nie ein festes Datum**.
+ *
+ * Vorher stand hier der 24.12.2026. Seit die Sektion in den letzten 30 Tagen
+ * warnt (1421u), wäre das eine Zeitbombe gewesen: am 24.11.2026 wäre dieselbe
+ * Laufzeit ins Warnfenster gerutscht, die Karte hätte „läuft in … Tagen ab"
+ * gezeigt statt „Läuft bis" — und der Test wäre rot geworden, ohne dass jemand
+ * eine Zeile Code angefasst hat.
+ *
+ *   * 120 Tage → weit außerhalb des Fensters (der Normalfall)
+ *   *   9 Tage → mitten im Fenster
+ *   *  -2 Tage → abgelaufen, aber der stündliche Takt war noch nicht da
+ *
+ * Gemessen wird damit die AUSGELIEFERTE Grenze (`SITE_WARN_DAYS`), nicht eine
+ * fürs Testen verkleinerte.
+ */
+function laufzeitFuer(zustand: Zustand): string | null {
+  // Eine ruhende Seite hat keine laufende Laufzeit mehr — sie hat einen
+  // Zurückholen-Knopf.
+  if (zustand === 'ruht') return null;
+  const tage = zustand === 'laeuft-aus' ? 9 : zustand === 'abgelaufen' ? -2 : 120;
+  return new Date(Date.now() + tage * TAG).toISOString();
+}
+
 function Huelle({ start, laeuftBis, ruht }: { start: Stand; laeuftBis: string | null; ruht: boolean }) {
   const [stand, setStand] = useState<Stand>(start);
   return React.createElement(WebsiteSection, {
@@ -44,7 +72,12 @@ function Huelle({ start, laeuftBis, ruht }: { start: Stand; laeuftBis: string | 
   });
 }
 
-export async function mount(zustand: 'leer' | 'teils' | 'ruht' = 'leer'): Promise<void> {
+/**
+ * Baut die Sektion auf und gibt die Laufzeit zurück, die sie bekommen hat —
+ * damit der Spec das gerenderte Datum gegen den echten Wert prüfen kann, statt
+ * eines mitzuraten.
+ */
+export async function mount(zustand: Zustand = 'leer'): Promise<{ laeuftBis: string | null }> {
   gesendet.length = 0;
 
   const echtesFetch = window.fetch.bind(window);
@@ -54,7 +87,8 @@ export async function mount(zustand: 'leer' | 'teils' | 'ruht' = 'leer'): Promis
       gesendet.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
       return new Response(JSON.stringify({
         ok: true, slug: 'tischlerei-vogt',
-        laeuft_bis: '2027-08-26T10:00:00.000Z', aufgeweckt: zustand === 'ruht',
+        laeuft_bis: new Date(Date.now() + 365 * TAG).toISOString(),
+        aufgeweckt: zustand === 'ruht',
       }), { status: 200 });
     }
     if (url.includes('/site-block')) {
@@ -79,14 +113,14 @@ export async function mount(zustand: 'leer' | 'teils' | 'ruht' = 'leer'): Promis
     host.style.maxWidth = '520px';
     document.body.appendChild(host);
   }
+  const laeuftBis = laufzeitFuer(zustand);
   createRoot(host).render(
     React.createElement(Huelle, {
       start: zustand === 'teils' ? TEILS : LEER,
-      // Eine ruhende Seite hat keine laufende Laufzeit mehr — sie hat einen
-      // Zurückholen-Knopf.
-      laeuftBis: zustand === 'ruht' ? null : '2026-12-24T10:00:00.000Z',
+      laeuftBis,
       ruht: zustand === 'ruht',
     }),
   );
   await new Promise((r) => setTimeout(r, 250));
+  return { laeuftBis };
 }

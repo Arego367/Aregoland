@@ -38,7 +38,7 @@
 //     Warnung feuert bei jedem Takt, ruhende Seite antwortet wieder mit Inhalt,
 //     Verwaisten-Regel räumt die ruhende Adresse, Gründer-Prüfung beim
 //     Zurückholen entfernt, endgültige Frist ignoriert.
-//   * Abgeben (1421m): 3 von 3 gefangen —  nicht in der Unterschrift,
+//   * Abgeben (1421m): 3 von 3 gefangen — `abgeben` nicht in der Unterschrift,
 //     Abgeben nimmt den Inhalt mit, Abgeben lässt das Haus in der Suche.
 //
 // Der vierte Punkt war beim Schreiben ein ECHTER Fehler, kein erfundener: der

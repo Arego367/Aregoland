@@ -4182,11 +4182,31 @@ PLAYWRIGHT_TESTS=(
   #       Ausschalten steht die Wahrheit da („sofort weg", „nicht
   #       zurueckholen") und ausdruecklich NICHT „wieder privat" (S7); der
   #       Stand-Text zeigt den Inhalt, nicht die Moeglichkeit.
+  #       Seit 1421u ausserdem die WARNUNG vor dem Ablauf: in den letzten 30
+  #       Tagen (SITE_WARN_DAYS, die ausgelieferte Zahl — keine fuers Testen
+  #       verkleinerte) steht dort, wie viele Tage bleiben, wann der Stichtag
+  #       ist und was dann passiert („geht sie schlafen", ein halbes Jahr
+  #       reserviert) — nie „geloescht"/„verloren" (S7); weit vor dem Ablauf
+  #       steht dort KEINE Warnung; eine bereits abgelaufene, aber noch nicht
+  #       schlafende Seite laesst sich weiter verlaengern (P14). Das ist die
+  #       einzige Stelle, an der der Gruender es erfaehrt: der Server schickt
+  #       nur einen inhaltsfreien Weckruf (Aras 1421u — informiert wird in der
+  #       App, dort wo die Seite bestellt wird, nicht anderswo). Ohne diesen
+  #       Zustand waere „Wir sagen Bescheid, bevor sie auslaeuft" ein Satz ohne
+  #       Einloesung (P16).
+  #       KEIN festes Datum im Test: die Laufzeit rechnet der Mount relativ zu
+  #       jetzt. Fest eingetragen (frueher 24.12.2026) waere sie am 24.11.2026
+  #       von selbst ins Warnfenster gerutscht und der Lauf rot geworden, ohne
+  #       dass jemand Code angefasst hat.
   #       Gegenprobe vor dem Eintragen, je einzeln eingebaut: Dialog
   #       uebersprungen -> rot; Feld-Liste weggelassen -> rot; Impressum
   #       bekommt einen Schalter -> rot; Ausschalt-Wahrheit beschoenigt -> rot;
-  #       Stand-Text zeigt Moeglichkeiten -> rot. Gegen den heilen Stand 5 von 5
-  #       Laeufe gruen, ~12 s, kein WebRTC, deterministisch.
+  #       Stand-Text zeigt Moeglichkeiten -> rot. Fuer die Warnung nachgemessen
+  #       (1421s), je 3 Laeufe: Warnung faellt ganz weg -> 3 von 3 rot;
+  #       Warnfenster von 30 auf 300 Tage geweitet -> 3 von 3 rot; Stichtag und
+  #       Folge aus dem Warntext gestrichen -> 3 von 3 rot. Gegen den heilen
+  #       Stand 5 von 5 Laeufe gruen, ~23 s fuer alle 18 Faelle, kein WebRTC,
+  #       deterministisch.
   tests/website-section.spec.ts
   # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
   #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat

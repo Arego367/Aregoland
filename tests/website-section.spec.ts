@@ -20,13 +20,32 @@ const HOST = '#website-section-test-host';
 
 test.use({ viewport: { width: 1280, height: 1800 } });
 
-async function mount(page: Page, zustand: 'leer' | 'teils' | 'ruht' = 'leer'): Promise<void> {
+type Zustand = 'leer' | 'teils' | 'ruht' | 'laeuft-aus' | 'abgelaufen';
+
+/** Baut die Sektion auf und gibt zurück, welche Laufzeit sie bekommen hat. */
+async function mount(page: Page, zustand: Zustand = 'leer'): Promise<string | null> {
   await page.goto('/');
-  await page.evaluate(async (z) => {
+  const laeuftBis = await page.evaluate(async (z) => {
     const m = await import('/tests/website-section.mount.ts');
-    await m.mount(z as 'leer' | 'teils' | 'ruht');
+    const r = await m.mount(z as Zustand);
+    return r.laeuftBis;
   }, zustand);
   await page.waitForSelector(HOST);
+  return laeuftBis;
+}
+
+/**
+ * Dasselbe Format wie `datum()` in der Sektion, aber eigenhändig gebaut —
+ * nicht dieselbe `Intl`-Zeile noch einmal aufgerufen. Sonst prüfte der Test
+ * die Formatierung gegen sich selbst.
+ */
+const MONATE = [
+  'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
+  'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember',
+];
+function deutschesDatum(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getDate()).padStart(2, '0')}. ${MONATE[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /** Alle Schalter der Sektion — das Impressum hat bewusst keinen. */
@@ -150,12 +169,61 @@ test('Tap-Ziele und Namen halten (R5)', async ({ page }) => {
 
 test.describe('Webseite-Sektion — die angeschriebene Laufzeit (1421l)', () => {
   test('zeigt, bis wann die Seite läuft — statt es raten zu lassen', async ({ page }) => {
-    await mount(page, 'teils');
+    const laeuftBis = await mount(page, 'teils');
     await expect(page.locator(HOST)).toContainText('Läuft bis');
-    await expect(page.locator(HOST)).toContainText('24. Dezember 2026');
+    // Das Datum kommt aus dem Mount zurück, statt hier fest zu stehen: ein
+    // festes Datum wäre mit dem Warnfenster unten von selbst rot geworden.
+    await expect(page.locator(HOST)).toContainText(deutschesDatum(laeuftBis!));
     // Und den Satz, der die Sorge nimmt: von selbst passiert nichts Böses.
     await expect(page.locator(HOST)).toContainText('verlängert sie sich von selbst');
     await expect(page.locator(HOST)).toContainText('bevor sie ausläuft');
+    // Weit vor dem Ablauf steht dort KEINE Warnung — sonst wäre der Ton
+    // dauernd laut und am Tag 29 nicht mehr zu unterscheiden.
+    await expect(page.locator(HOST)).not.toContainText('läuft in');
+    await expect(page.locator(HOST)).not.toContainText('geht sie schlafen');
+  });
+
+  test('sagt in den letzten 30 Tagen Bescheid — mit Tag, Stichtag und Folge', async ({ page }) => {
+    // Aras (1421u): „Kein EMail, das soll in der App Informiert werden, da wo
+    // es bestellt wird, nicht anderswo." Also GENAU hier — und der Server
+    // schickt dazu nur einen inhaltsfreien Weckruf. Ohne diesen Zustand wäre
+    // „Wir sagen Bescheid, bevor sie ausläuft" ein Satz ohne Einlösung (P16):
+    // die Karte sah am Tag 29 aus wie am Tag 300.
+    const laeuftBis = await mount(page, 'laeuft-aus');
+    await expect(page.locator(HOST)).toContainText('Deine Webseite läuft in');
+    await expect(page.locator(HOST)).toContainText('Tagen ab');
+    // Der Stichtag steht dabei, nicht nur die Restzeit.
+    await expect(page.locator(HOST)).toContainText(deutschesDatum(laeuftBis!));
+    // Und was am Stichtag passiert — schlafen, nicht weg (S7).
+    await expect(page.locator(HOST)).toContainText('geht sie schlafen');
+    await expect(page.locator(HOST)).toContainText('ein halbes Jahr für dich reserviert');
+    // Der Weg heraus steht daneben, nicht in einem Menü.
+    await expect(
+      page.locator(HOST).getByRole('button', { name: 'Um ein Jahr verlängern' }),
+    ).toBeVisible();
+  });
+
+  test('die Warnung behauptet nicht, die Seite sei gelöscht', async ({ page }) => {
+    await mount(page, 'laeuft-aus');
+    const text = (await page.locator(HOST).innerText()).toLowerCase();
+    // Am Stichtag ruht sie und ist ein halbes Jahr zurückzuholen. „Gelöscht"
+    // oder „verloren" wäre die falsche Angst (S7).
+    expect(text).not.toContain('gelöscht');
+    expect(text).not.toContain('verloren');
+    expect(text).not.toContain('unwiderruflich');
+  });
+
+  test('eine abgelaufene Seite lässt sich noch verlängern, statt nur zu melden', async ({ page }) => {
+    // Zwischen „Laufzeit vorbei" und „der stündliche Takt war da" liegt bis zu
+    // eine Stunde. In der Zeit ist die Seite noch online und der Server nimmt
+    // eine Verlängerung an — ein „geht nicht" wäre hier unwahr (P14).
+    await mount(page, 'abgelaufen');
+    await expect(page.locator(HOST)).toContainText('Deine Webseite ist abgelaufen');
+    await expect(page.locator(HOST)).toContainText('geht demnächst schlafen');
+    await page.locator(HOST).getByRole('button', { name: 'Um ein Jahr verlängern' }).click();
+    await page.waitForTimeout(300);
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus.filter((r: { url: string }) => r.url.includes('/site-renew'))).toHaveLength(1);
   });
 
   test('verlängern schickt eine gründer-signierte Erneuerung', async ({ page }) => {

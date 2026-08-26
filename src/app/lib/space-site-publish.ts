@@ -62,6 +62,19 @@ export const SITE_LIMITS: Record<SiteBlockId, { felder: Record<string, number>; 
   "recht:widerruf": { felder: { text: 20_000 }, maxEintraege: 0 },
 };
 
+/**
+ * Wie viele Tage vor dem Ablauf die App Bescheid sagt. Spiegel von
+ * `SITE_WARN_DAYS` in `signaling-server/server.js`: im selben Abstand feuert
+ * dort der Weckruf, der die App aufwachen lässt.
+ *
+ * **Der Weckruf IST die Nachricht nicht.** Er ist inhaltsfrei und soll es
+ * bleiben — was der Gründer liest, entsteht auf seinem Gerät, in der
+ * Webseite-Sektion. Also dort, wo er die Seite bestellt hat, und nirgends
+ * sonst (Aras, 1421u: „Kein EMail, das soll in der App Informiert werden, da
+ * wo es bestellt wird, nicht anderswo").
+ */
+export const SITE_WARN_DAYS = 30;
+
 export interface SiteBlockPayload {
   /** Impressum: die Pflichtangaben nach § 5 DDG. */
   name?: string;

@@ -35,7 +35,7 @@ import Toggle from "../Toggle";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import ActionRow from "../ActionRow";
 import {
-  publishSiteBlock, renewSite, SITE_LIMITS,
+  publishSiteBlock, renewSite, SITE_LIMITS, SITE_WARN_DAYS,
   type SiteBlockId, type SiteBlockPayload,
 } from "@/app/lib/space-site-publish";
 
@@ -126,6 +126,26 @@ export default function WebsiteSection({
   const alle = [...BAUSTEINE, ...ANHAENGE];
   const anzahlAn = alle.filter((b) => bausteine[b.id]?.enabled).length;
 
+  // ── Der Hinweis vor dem Ablauf (Aras, 1421u) ────────────────────────────
+  //
+  // Der Server merkt sich 30 Tage vorher, dass er gewarnt hat, und schickt
+  // einen INHALTSFREIEN Weckruf. Gelesen wird die Warnung erst hier: die Karte
+  // unten sagt in den letzten 30 Tagen, wie viele Tage bleiben und was am
+  // Stichtag passiert, statt weiter neutral ein Datum zu zeigen.
+  //
+  // **Hier und nirgends sonst.** Aras: „Kein EMail, das soll in der App
+  // Informiert werden, da wo es bestellt wird, nicht anderswo." Die Webseite
+  // wird in dieser Sektion bestellt — also steht der Hinweis in dieser
+  // Sektion. Kein zweiter Ort, keine Benachrichtigung daneben.
+  //
+  // Ohne das wäre „Wir sagen Bescheid, bevor sie ausläuft" ein Satz, den die
+  // App nicht einlöst (**P16**): der Weckruf trägt keinen Text, und die Karte
+  // sah am Tag 29 aus wie am Tag 300.
+  const restTage = !ruht && laeuftBis ? tageBis(laeuftBis) : null;
+  const laeuftAus = restTage !== null && restTage <= SITE_WARN_DAYS;
+  /** Warn-Ton: die Karte will etwas vom Gründer — ruhend oder gleich ruhend. */
+  const drueckt = ruht || laeuftAus;
+
   async function schalte(def: BausteinDef, einschalten: boolean) {
     setLaeuft(def.id);
     setFehler(null);
@@ -210,20 +230,30 @@ export default function WebsiteSection({
           nichts mehr am Laufen, und genau dann braucht der Gründer den Knopf. */}
       {(laeuftBis || ruht) && (
         <div className={`rounded-xl p-3 border ${
-          ruht
+          drueckt
             ? "bg-warning-soft border-warning/30"
             : "bg-surface border-line"
         }`}>
-          <p className={`text-sm font-semibold ${ruht ? "text-warning" : "text-fg"}`}>
-            {ruht ? "Deine Seite ruht gerade" : `Läuft bis ${datum(laeuftBis!)}`}
+          <p className={`text-sm font-semibold ${drueckt ? "text-warning" : "text-fg"}`}>
+            {ruht
+              ? "Deine Seite ruht gerade"
+              : laeuftAus
+                ? (restTage! <= 0
+                    ? "Deine Webseite ist abgelaufen"
+                    : `Deine Webseite läuft in ${restTage} ${restTage === 1 ? "Tag" : "Tagen"} ab`)
+                : `Läuft bis ${datum(laeuftBis!)}`}
           </p>
           <p className="text-[11px] text-fg-muted leading-snug mt-0.5">
             {ruht
               ? "Die Adresse ist weiter für dich reserviert. Ein Druck holt die Seite mit allem Inhalt zurück."
-              : "Solange du Aregoland benutzt, verlängert sie sich von selbst. Wir sagen Bescheid, bevor sie ausläuft."}
+              : laeuftAus
+                ? (restTage! <= 0
+                    ? `Sie ist am ${datum(laeuftBis!)} ausgelaufen und geht demnächst schlafen. Ein Druck verlängert sie jetzt noch um ein Jahr.`
+                    : `Am ${datum(laeuftBis!)} geht sie schlafen — sie steht dann nicht mehr im Netz, bleibt aber ein halbes Jahr für dich reserviert. Ein Druck verlängert um ein Jahr.`)
+                : "Solange du Aregoland benutzt, verlängert sie sich von selbst. Wir sagen Bescheid, bevor sie ausläuft."}
           </p>
           <Button
-            variant={ruht ? "primary" : "secondary"}
+            variant={drueckt ? "primary" : "secondary"}
             size="sm"
             className="mt-2"
             disabled={laeuftRenew}
@@ -375,6 +405,20 @@ export default function WebsiteSection({
 }
 
 /** Datum in der Form, die ein Mensch liest. */
+/**
+ * Wie viele Tage bleiben noch? `null`, wenn das Datum unlesbar ist.
+ *
+ * Aufgerundet: solange noch ein angefangener Tag übrig ist, steht „in 1 Tag"
+ * da und nicht „in 0 Tagen". Ein Wert **≤ 0** heißt nicht „weg", sondern
+ * „abgelaufen, der stündliche Takt hat sie nur noch nicht schlafen gelegt" —
+ * ein Druck verlängert dann immer noch.
+ */
+function tageBis(iso: string): number | null {
+  const ziel = new Date(iso).getTime();
+  if (!Number.isFinite(ziel)) return null;
+  return Math.ceil((ziel - Date.now()) / (24 * 60 * 60 * 1000));
+}
+
 function datum(iso: string): string {
   try { return new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" }); }
   catch { return iso.slice(0, 10); }
