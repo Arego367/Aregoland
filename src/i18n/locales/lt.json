@@ -2506,7 +2506,6 @@
     "deviceCoupleUnconfirmed": "Dar nepatvirtinta",
     "deviceCoupleUnconfirmedDesc": "Susiejimo kodas buvo išsiųstas, bet naujasis įrenginys neatsiliepė — greičiausiai jis nebuvo prisijungęs prie interneto. Įsitikinkite, kad jis įjungtas ir prijungtas prie interneto, tada nuskaitykite dar kartą.",
     "childLinkDetected": "Aptikta vaiko susiejimo nuoroda",
-    "childLinkConfirm": "Šis QR kodas susies jūsų paskyrą kaip vaiko paskyrą su globėju {{parentId}}. Ar tikrai norite sukurti šį susiejimą?",
     "childLinkConfirmButton": "Susieti",
     "childLinkSelf": "Negalite susieti savęs su savo paskyra.",
     "childLinkFsk18Blocked": "Patvirtinti suaugusieji (FSK 18) negali susieti savęs kaip vaiko.",

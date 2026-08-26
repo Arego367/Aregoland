@@ -2509,7 +2509,6 @@
     "deviceCoupleUnconfirmed": "Għadu mhux ikkonfermat",
     "deviceCoupleUnconfirmedDesc": "Il-kodiċi tat-tqabbid intbagħat, imma l-apparat il-ġdid ma weġibx — x’aktarx ma kienx onlajn. Kun ċert li huwa miftuħ u konness mal-internet, u mbagħad erġa’ skennja.",
     "childLinkDetected": "Kodiċi tal-Kustodju identifikat",
-    "childLinkConfirm": "Dan il-Kodiċi QR jorbot il-kont tiegħek bħala tifel/tifla mal-kustodju {{parentId}}. Żgur li trid toħloq din ir-rabta?",
     "childLinkConfirmButton": "Orbot",
     "childLinkSelf": "Ma tistax torbot lilek innifsek mal-kont tiegħek stess.",
     "childLinkFsk18Blocked": "Adulti verifikati (FSK 18) ma jistgħux jorbtu lilhom infushom bħala tifel/tifla.",

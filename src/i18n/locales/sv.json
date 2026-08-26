@@ -2501,7 +2501,6 @@
     "deviceCoupleUnconfirmed": "Ännu inte bekräftad",
     "deviceCoupleUnconfirmedDesc": "Kopplingskoden skickades, men den nya enheten svarade inte — den var förmodligen inte online. Se till att den är öppen och ansluten till internet, och skanna sedan igen.",
     "childLinkDetected": "Barnlänk upptäckt",
-    "childLinkConfirm": "Den här QR-koden kopplar ditt konto som barn till vårdnadshavaren {{parentId}}. Är du säker på att du vill skapa den här kopplingen?",
     "childLinkConfirmButton": "Koppla",
     "childLinkSelf": "Du kan inte koppla dig till ditt eget konto.",
     "childLinkFsk18Blocked": "Verifierade vuxna (FSK 18) kan inte koppla sig som barn.",

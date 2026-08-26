@@ -2507,7 +2507,6 @@
     "deviceCoupleUnconfirmed": "Veel kinnitamata",
     "deviceCoupleUnconfirmedDesc": "Sidumiskood saadeti välja, kuid uus seade ei andnud endast märku — see polnud ilmselt võrgus. Veendu, et see on avatud ja internetiga ühendatud, ning skaneeri siis uuesti.",
     "childLinkDetected": "Lapse sidumine tuvastatud",
-    "childLinkConfirm": "See QR-kood seob su konto lapsena eestkostjaga {{parentId}}. Kas oled kindel, et soovid seda seost luua?",
     "childLinkConfirmButton": "Seo",
     "childLinkSelf": "Sa ei saa siduda ennast oma enda kontoga.",
     "childLinkFsk18Blocked": "Kinnitatud täiskasvanud (FSK 18) ei saa end lapsena siduda.",

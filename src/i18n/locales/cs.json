@@ -2501,7 +2501,6 @@
     "deviceCoupleUnconfirmed": "Zatím nepotvrzeno",
     "deviceCoupleUnconfirmedDesc": "Párovací kód byl odeslán, ale nové zařízení se neozvalo — pravděpodobně nebylo online. Ujisti se, že je zapnuté a připojené k internetu, a pak naskenuj znovu.",
     "childLinkDetected": "Detekováno propojení dítěte",
-    "childLinkConfirm": "Tento QR kód propojí tvůj účet jako dítě s opatrovníkem {{parentId}}. Jsi si jistý/jistá, že chceš toto propojení vytvořit?",
     "childLinkConfirmButton": "Propojit",
     "childLinkSelf": "Nemůžeš se propojit se svým vlastním účtem.",
     "childLinkFsk18Blocked": "Ověření dospělí (FSK 18) se nemohou propojit jako dítě.",

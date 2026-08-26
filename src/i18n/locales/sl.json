@@ -2501,7 +2501,6 @@
     "deviceCoupleUnconfirmed": "Še ni potrjeno",
     "deviceCoupleUnconfirmedDesc": "Koda za povezovanje je bila poslana, vendar se nova naprava ni javila nazaj — verjetno ni bila povezana z internetom. Preveri, ali je odprta in povezana z internetom, nato pa znova skeniraj.",
     "childLinkDetected": "Zaznana povezava z otrokom",
-    "childLinkConfirm": "Ta QR-koda poveže tvoj račun kot otroka s skrbnikom {{parentId}}. Ali si prepričan/-a, da želiš ustvariti to povezavo?",
     "childLinkConfirmButton": "Poveži",
     "childLinkSelf": "Ne moreš se povezati s svojim lastnim računom.",
     "childLinkFsk18Blocked": "Preverjene odrasle osebe (FSK 18) se ne morejo povezati kot otrok.",

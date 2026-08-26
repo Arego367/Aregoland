@@ -2501,7 +2501,6 @@
     "deviceCoupleUnconfirmed": "Nog niet bevestigd",
     "deviceCoupleUnconfirmedDesc": "De koppelcode is verstuurd, maar het nieuwe apparaat heeft niet gereageerd — het was waarschijnlijk niet online. Zorg dat het open staat en met internet verbonden is, en scan dan opnieuw.",
     "childLinkDetected": "Kindkoppeling gedetecteerd",
-    "childLinkConfirm": "Deze QR-code koppelt je account als kind aan de voogd {{parentId}}. Weet je zeker dat je deze koppeling wilt aanmaken?",
     "childLinkConfirmButton": "Koppelen",
     "childLinkSelf": "Je kunt je niet koppelen aan je eigen account.",
     "childLinkFsk18Blocked": "Geverifieerde volwassenen (FSK 18) kunnen zich niet als kind koppelen.",

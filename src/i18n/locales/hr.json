@@ -2501,7 +2501,6 @@
     "deviceCoupleUnconfirmed": "Još nije potvrđeno",
     "deviceCoupleUnconfirmedDesc": "Kod za sparivanje poslan je, ali novi uređaj se nije javio natrag — vjerojatno nije bio na mreži. Provjeri je li otvoren i povezan s internetom, pa skeniraj ponovno.",
     "childLinkDetected": "Otkriveno povezivanje djeteta",
-    "childLinkConfirm": "Ovaj QR-kod povezuje tvoj račun kao dijete sa skrbnikom {{parentId}}. Jesi li siguran/sigurna da želiš stvoriti ovu vezu?",
     "childLinkConfirmButton": "Poveži",
     "childLinkSelf": "Ne možeš se povezati sa svojim vlastitim računom.",
     "childLinkFsk18Blocked": "Verificirane odrasle osobe (FSK 18) ne mogu se povezati kao dijete.",

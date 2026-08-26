@@ -2509,7 +2509,6 @@
     "deviceCoupleUnconfirmed": "Pas encore confirmé",
     "deviceCoupleUnconfirmedDesc": "Le code d'association est parti, mais le nouvel appareil n'a pas répondu — il n'était probablement pas en ligne. Assure-toi qu'il est ouvert et connecté à Internet, puis scanne à nouveau.",
     "childLinkDetected": "Code tuteur détecté",
-    "childLinkConfirm": "Ce code QR associe ton compte en tant qu'enfant au tuteur {{parentId}}. Es-tu sûr de vouloir créer cette association ?",
     "childLinkConfirmButton": "Associer",
     "childLinkSelf": "Tu ne peux pas t'associer à ton propre compte.",
     "childLinkFsk18Blocked": "Les adultes vérifiés (FSK 18) ne peuvent pas s'associer en tant qu'enfant.",

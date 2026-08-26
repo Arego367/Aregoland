@@ -2501,7 +2501,6 @@
     "deviceCoupleUnconfirmed": "Jeszcze niepotwierdzone",
     "deviceCoupleUnconfirmedDesc": "Kod połączenia został wysłany, ale nowe urządzenie się nie odezwało — prawdopodobnie nie było online. Upewnij się, że jest włączone i połączone z internetem, a następnie zeskanuj ponownie.",
     "childLinkDetected": "Wykryto powiązanie z dzieckiem",
-    "childLinkConfirm": "Ten kod QR powiąże Twoje konto jako konto dziecka z opiekunem {{parentId}}. Czy na pewno chcesz utworzyć to powiązanie?",
     "childLinkConfirmButton": "Powiąż",
     "childLinkSelf": "Nie możesz połączyć się z własnym kontem.",
     "childLinkFsk18Blocked": "Zweryfikowani dorośli (FSK 18) nie mogą powiązać się jako dziecko.",

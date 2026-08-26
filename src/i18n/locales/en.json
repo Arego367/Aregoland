@@ -2565,7 +2565,6 @@
     "deviceCoupleUnconfirmed": "Not confirmed yet",
     "deviceCoupleUnconfirmedDesc": "The linking code went out, but the new device didn't reply — it probably wasn't online. Make sure it's open and connected to the internet, then scan again.",
     "childLinkDetected": "Child link detected",
-    "childLinkConfirm": "This QR code links your account as a child to the Guardian {{parentId}}. Are you sure you want to create this link?",
     "childLinkConfirmButton": "Link",
     "childLinkSelf": "You can't link to your own account.",
     "childLinkFsk18Blocked": "Verified adults (FSK 18) can't link as a child.",

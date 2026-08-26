@@ -2509,7 +2509,6 @@
     "deviceCoupleUnconfirmed": "Aún sin confirmar",
     "deviceCoupleUnconfirmedDesc": "El código de vinculación se envió, pero el nuevo dispositivo no ha respondido — probablemente no estaba en línea. Asegúrate de que esté abierto y conectado a internet, y vuelve a escanear.",
     "childLinkDetected": "Código de tutor detectado",
-    "childLinkConfirm": "Este código QR vincula tu cuenta como niño con el tutor {{parentId}}. ¿Seguro que quieres crear esta vinculación?",
     "childLinkConfirmButton": "Vincular",
     "childLinkSelf": "No puedes vincularte con tu propia cuenta.",
     "childLinkFsk18Blocked": "Los adultos verificados (FSK 18) no pueden vincularse como niño.",

@@ -3051,7 +3051,6 @@
     "deviceCoupleUnconfirmed": "Încă neconfirmat",
     "deviceCoupleUnconfirmedDesc": "Codul de cuplare a fost trimis, dar noul dispozitiv nu a răspuns — probabil nu era online. Asigură-te că este deschis și conectat la internet, apoi scanează din nou.",
     "childLinkDetected": "Asociere copil detectată",
-    "childLinkConfirm": "Acest cod QR îți asociază contul ca și copil cu tutorele {{parentId}}. Ești sigur că vrei să creezi această asociere?",
     "childLinkConfirmButton": "Asociază",
     "childLinkSelf": "Nu te poți asocia cu propriul tău cont.",
     "childLinkFsk18Blocked": "Adulții verificați (FSK 18) nu se pot asocia ca și copil.",

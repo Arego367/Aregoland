@@ -2509,7 +2509,6 @@
     "deviceCoupleUnconfirmed": "لم يتم التأكيد بعد",
     "deviceCoupleUnconfirmedDesc": "تم إرسال رمز الربط، لكن الجهاز الجديد لم يرد — وربما لم يكن متصلاً. تأكد من أنه مفتوح ومتصل بالإنترنت، ثم امسح مرة أخرى.",
     "childLinkDetected": "تم اكتشاف ربط طفل",
-    "childLinkConfirm": "يربط رمز QR هذا حسابك كطفل بالوصي «{{parentId}}». هل أنت متأكد أنك تريد إنشاء هذا الربط؟",
     "childLinkConfirmButton": "ربط",
     "childLinkSelf": "لا يمكنك ربط نفسك بحسابك الخاص.",
     "childLinkFsk18Blocked": "البالغون المُتحقَّق منهم (FSK 18) لا يمكنهم الربط كطفل.",

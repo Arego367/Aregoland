@@ -21,6 +21,7 @@ import { setContactStatus } from "@/app/lib/chats";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
 import { ensureContactChat } from '@/app/lib/contact-link';
 import { loadFsk } from "@/app/auth/fsk";
+import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
@@ -516,6 +517,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     const fsk = loadFsk();
     return !!(fsk?.verified && fsk.level >= 18);
   })();
+
+  // 1353e: Ab Stufe 12 bestimmt das Kind selbst (987/987k) — die Verknüpfung
+  // nimmt ihm seine Stufe nicht mehr (1353c) und es löst sie selbst wieder. Der
+  // Bestätigungs-Text muss darum in beiden Fällen die WAHRHEIT sagen.
+  const childLinkSelfDetermined = (loadFsk()?.level ?? 0) >= SELF_DETERMINATION_FSK;
 
   const handleLinkParent = async () => {
     if (!identity || scanResult?.type !== "child-link" || childLinking) return;
@@ -1025,7 +1031,18 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <p className="text-xs text-icon-pink leading-relaxed">{t('qrScreen.childLinkFsk18Blocked')}</p>
                         </div>
                       ) : (
-                        <div className="text-sm text-fg-muted">{t('qrScreen.childLinkConfirm', { parentId: scanResult.parentId })}</div>
+                        /* 1353e: Der Text sagt vorher, was danach gilt und wer es
+                            wieder auflösen kann (**P14**) — stehend an der Stelle, an
+                            der entschieden wird, nicht als Toast (Aras 1138b). Zwei
+                            Fassungen, weil sich beides je nach Stufe unterscheidet:
+                            unter 12 stellt der Verwalter alles ein und nur er löst
+                            wieder, ab 12 bleibt beides beim Kind (987/987k, seit
+                            1353c auch beim Verknüpfen). Die Stufe steht NICHT im
+                            Text — sie begründet hier keine verborgene Funktion
+                            (FSK-Katalog Regel 1). */
+                        <div className="text-sm text-fg-muted">
+                          {t(childLinkSelfDetermined ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { parentId: scanResult.parentId })}
+                        </div>
                       )}
                       <div className="flex gap-3 pt-2">
                         <Button

@@ -2509,7 +2509,6 @@
     "deviceCoupleUnconfirmed": "Még nincs megerősítve",
     "deviceCoupleUnconfirmedDesc": "Az összekapcsoló kód kiment, de az új eszköz nem jelentkezett vissza — valószínűleg nem volt online. Győződj meg róla, hogy meg van nyitva és csatlakozik az internethez, majd olvasd be újra.",
     "childLinkDetected": "Gondviselői kód észlelve",
-    "childLinkConfirm": "Ez a QR-kód gyermekként összekapcsolja a fiókodat ezzel a gondviselővel: {{parentId}}. Biztosan létre szeretnéd hozni ezt az összekapcsolást?",
     "childLinkConfirmButton": "Összekapcsolás",
     "childLinkSelf": "Nem kapcsolhatod össze magadat a saját fiókoddal.",
     "childLinkFsk18Blocked": "Az ellenőrzött felnőttek (FSK 18) nem kapcsolhatják össze magukat gyermekként.",

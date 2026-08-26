@@ -672,6 +672,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // 1353d: Die eigene, noch unbestätigte Bitte um eine Verwalter-Verknüpfung. Sie
   // lebt im Speicher (`child-link-pending.ts`), nicht in diesem Bildschirm — sonst
   // wäre sie nach einem Wechsel oder Neustart unsichtbar, obwohl sie weiterläuft.
+  // 1353e: Gescannte/getippte Verwalter-Kennung, die noch NICHT abgeschickt ist —
+  // erst kommt die Frage, was das Verknüpfen bedeutet, dann der Knopf. Vorher
+  // verknüpfte der Scan sofort, ohne dass irgendwo stand, was danach gilt.
+  const [parentConfirm, setParentConfirm] = useState<string | null>(null);
   const [parentPending, setParentPending] = useState<PendingChildLink | null>(
     () => loadPendingChildLinks()[0] ?? null,
   );
@@ -699,7 +703,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // nicht geht oder kein QR zur Hand ist.
   const [parentManualOpen, setParentManualOpen] = useState(false);
   const [parentManualCode, setParentManualCode] = useState("");
-  const [parentLinkBusy, setParentLinkBusy] = useState(false);
 
   const stopParentScanner = useCallback(() => {
     if (parentScannerRef.current) {
@@ -727,6 +730,18 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       setParentScanError(t('qrScreen.childLinkSignError'));
       return;
     }
+    setParentConfirm(null);
+    setParentManualOpen(false);
+    setParentManualCode('');
+  }, [identity, t]);
+
+  // 1353e: Der Zwischenschritt zwischen Erkennen und Verknüpfen. Der Selbst-Check
+  // läuft schon hier, damit der Mensch den Fehler dort sieht, wo er getippt hat —
+  // und nicht erst hinter einer Frage, die er umsonst beantwortet hat.
+  const askGuardianLink = useCallback((parentId: string) => {
+    setParentScanError(null);
+    if (parentId === (identity?.deviceId ?? '')) { setParentScanError(t('qrScreen.childLinkSelf')); return; }
+    setParentConfirm(parentId);
   }, [identity, t]);
 
   const startParentScanner = useCallback(async () => {
@@ -756,8 +771,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           try { scanner.clear(); } catch {}
           parentScannerRef.current = null;
           setParentScanActive(false);
-          // Gemeinsamer Abschluss (Scan + manuelle Eingabe), siehe finishGuardianLink.
-          await finishGuardianLink(parentId);
+          // 1353e: Erst fragen, dann verknüpfen — der Scan allein entscheidet nichts.
+          askGuardianLink(parentId);
         },
         () => {}
       );
@@ -766,7 +781,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       setParentScanError(t('settings.fskParentCameraError'));
       setParentScanActive(false);
     }
-  }, [t, finishGuardianLink]);
+  }, [t, askGuardianLink]);
 
   // Manuelle Alternative zum Kamera-Scan: den Verknüpfungscode vom Elternteil
   // eintippen/einfügen (gestempelter `AG1k:…`-Code ODER bare Eltern-Geräte-ID).
@@ -774,10 +789,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     setParentScanError(null);
     const parentId = decodeChildLinkPayload(parentManualCode.trim());
     if (!parentId) { setParentScanError(t('settings.fskParentInvalidQR')); return; }
-    setParentLinkBusy(true);
-    await finishGuardianLink(parentId);
-    setParentLinkBusy(false);
-  }, [parentManualCode, t, finishGuardianLink]);
+    askGuardianLink(parentId);
+  }, [parentManualCode, t, askGuardianLink]);
 
   // Load children from server
   useEffect(() => {
@@ -3188,6 +3201,25 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <X size={18} aria-hidden="true" />{t('settings.fskParentRequestCancel')}
                     </Button>
                   </div>
+                ) : parentConfirm ? (
+                  /* 1353e: Was das Verknüpfen bedeutet, steht VOR dem Knopf — und
+                     zwar stehend, nicht als Toast (Aras 1138b). Vorher verknüpfte
+                     der Scan sofort und nichts sagte, was danach gilt. Welcher der
+                     beiden Sätze zutrifft, hängt an der eigenen Stufe; die Stufe
+                     selbst steht nicht im Text (FSK-Katalog Regel 1). */
+                  <div className="space-y-2 py-1">
+                    <NoticeBox tone="accent" icon={<Baby size={16} aria-hidden="true" />}>
+                      {t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { parentId: parentConfirm })}
+                    </NoticeBox>
+                    <div className="flex gap-2">
+                      <Button className="flex-1" onClick={() => void finishGuardianLink(parentConfirm)}>
+                        <LinkIcon size={18} aria-hidden="true" />{t('qrScreen.childLinkConfirmButton')}
+                      </Button>
+                      <Button variant="secondary" className="flex-1" onClick={() => { setParentConfirm(null); setParentScanError(null); }}>
+                        <X size={18} aria-hidden="true" />{t('common.cancel')}
+                      </Button>
+                    </div>
+                  </div>
                 ) : parentScanActive ? (
                   <>
                     <div id="parent-scan-region" className="w-full rounded-xl overflow-hidden" />
@@ -3221,8 +3253,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           spellCheck={false}
                           size="sm"
                         />
-                        <Button onClick={submitParentCode} block disabled={!parentManualCode.trim() || parentLinkBusy}>
-                          {parentLinkBusy ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <LinkIcon size={18} aria-hidden="true" />}
+                        <Button onClick={submitParentCode} block disabled={!parentManualCode.trim()}>
+                          <LinkIcon size={18} aria-hidden="true" />
                           {t('settings.fskParentManualConnect')}
                         </Button>
                         <p className="text-xs text-fg-muted text-center">{t('settings.fskParentManualHint')}</p>

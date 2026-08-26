@@ -2509,7 +2509,6 @@
     "deviceCoupleUnconfirmed": "Ei vielä vahvistettu",
     "deviceCoupleUnconfirmedDesc": "Yhdistämiskoodi lähti, mutta uusi laite ei ilmoittautunut takaisin — se ei luultavasti ollut verkossa. Varmista, että se on auki ja yhteydessä internetiin, ja skannaa sitten uudelleen.",
     "childLinkDetected": "Huoltajan koodi havaittu",
-    "childLinkConfirm": "Tämä QR-koodi yhdistää tilisi lapsena huoltajaan {{parentId}}. Oletko varma, että haluat luoda tämän yhteyden?",
     "childLinkConfirmButton": "Yhdistä",
     "childLinkSelf": "Et voi yhdistää itseäsi omaan tiliisi.",
     "childLinkFsk18Blocked": "Vahvistetut aikuiset (FSK 18) eivät voi liittyä lapsena.",
