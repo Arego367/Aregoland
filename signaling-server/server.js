@@ -9448,9 +9448,14 @@ const FSK_REQUIRED = {
 // Stufe zu umgehen, baut einen Code, der an ihm vorbeiläuft — das geht jetzt
 // gar nicht mehr, weil eine fremde ID keine gültige Signatur hat.
 //
-// 1057c — NICHT hier drin, obwohl der Katalog eine Stufe nennt: **Zweitgerät
-// koppeln (12)**. Server-seitig durchgesetzt (POST /identity/link) zerschlüge das
-// zwei gebaute Wege, die es GERADE UNTER FSK 12 gibt:
+// 1057c — NICHT hier drin, und das ist entschieden: **Zweitgerät koppeln trägt
+// bewusst keine Stufe** (`Agenten/FSK-Stufen.md` → Mein Konto). Der erste
+// Entwurf nannte 12, das war falsch und ist nach 1057i im Katalog korrigiert —
+// hier steht der Grund, warum der Riegel auch server-seitig fehlt.
+//
+// Ein zweites eigenes Gerät ist kein Alters-Risiko: gleiche Person, gleiche
+// Kontakte, gleiche Stufe. Durchgesetzt (POST /identity/link) zerschlüge eine
+// Schranke zwei gebaute Wege, die es GERADE UNTER FSK 12 gibt:
 //
 //  * **Konto-Rettung nach Geräteverlust** (P4, 1041g). Ein neues Gerät hängt sich
 //    an einen Hash, der schon ein Personen-Gerät hat — technisch derselbe Weg wie
@@ -9460,14 +9465,11 @@ const FSK_REQUIRED = {
 //    Verwalter-Weg beim verlorenen Kind-Handy. Der ist ausdrücklich NUR unter
 //    FSK 12 sichtbar; die Schranke träfe genau die, für die er gebaut wurde.
 //
-// Die 12 stammt dort nicht aus dem Kinderschutz, sondern ist technisch: unter
-// FSK 12 hat ein Kind keine eigene EUDI-Identifikation (server.js ~14224,
-// `AddDeviceByQrCard`), darum läuft die Kopplung über den Verwalter statt über
-// den EUDI-Rundlauf. Ein zweites eigenes Gerät ist kein Alters-Risiko — gleiche
-// Person, gleiche Kontakte, gleiche Stufe.
-//
-// Entscheidung liegt beim CEO (Schritt an ihn gestellt). Bis dahin bleibt die
-// bestehende Oberflächen-Sperre in `AddDeviceByQrCard` die einzige Schranke.
+// Die 12, die in der Oberfläche vorkommt, ist darum ein **Weg-Unterschied und
+// keine Altersgrenze**: unter FSK 12 hat ein Kind keine eigene
+// EUDI-Identifikation (`AddDeviceByQrCard`), also läuft die Kopplung über den
+// Verwalter statt über den EUDI-Rundlauf. Der Verwalter-Weg steht dort vorn, er
+// sperrt aber nicht — die eigenen Knöpfe bleiben darunter erreichbar (1349f).
 
 /**
  * 1057c — Die EINE Stelle, an der eine Alters-Anforderung geprüft wird.
@@ -20816,11 +20818,12 @@ const server = createServer(async (req, res) => {
         }
         const isFounder = !isStorageRole && !hasPersonDevice;
 
-        // 1057c: HIER steht bewusst KEIN Alters-Riegel — siehe FSK_REQUIRED, wo
-        // „Zweitgerät koppeln" als offene Frage vermerkt ist. Der Katalog nennt
-        // 12; server-seitig durchgesetzt zerschlüge das zwei gebaute Wege, die es
-        // gerade UNTER 12 gibt (Konto-Rettung nach Geräteverlust, P4; „Gerät
-        // ersetzen" fürs Kind, 876). Entscheidung liegt beim CEO.
+        // 1057c: HIER steht bewusst KEIN Alters-Riegel, und das ist entschieden:
+        // „Zweitgerät koppeln" trägt keine Stufe (`Agenten/FSK-Stufen.md` → Mein
+        // Konto, korrigiert nach 1057i; die lange Begründung steht bei
+        // FSK_REQUIRED). Durchgesetzt zerschlüge eine Schranke zwei gebaute Wege,
+        // die es gerade UNTER FSK 12 gibt (Konto-Rettung nach Geräteverlust, P4;
+        // „Gerät ersetzen" fürs Kind, 876).
 
         // Aufgabe 1138: neuer EUDI-Hash (erstes Personen-Gerät) → Lifetime-Counter +1.
         if (isFounder) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
