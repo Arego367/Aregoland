@@ -562,6 +562,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     if (msg.parent_id) {
       removeVerwalter(msg.parent_id);
+      // 1353j: Die wartenden Bitten werden hier BEWUSST NICHT geräumt, obwohl der
+      // Server sie nach einem Lösen abweist (`link_request_spent`). `child_unlinked`
+      // ist unauthentifiziert (siehe direkt darunter) — ein gefälschter Push
+      // könnte sonst jede laufende Verknüpfungs-Bitte wegwerfen, und anders als
+      // der Verwalter-Stand heilt eine weggeworfene Bitte sich nicht von selbst:
+      // das Kind müsste neu scannen. Geräumt wird darum nur dort, wo wir die
+      // Antwort des Servers selbst in der Hand haben (`handleRemoveGuardian` im
+      // FamilyTab). Bleibt eine Bitte stehen, verfällt sie spätestens mit ihrer
+      // 24-Stunden-Frist.
       // 834: Den bezeugten Anker bewusst NICHT entfernen (Anker ist wachstums-only).
       // child_unlinked ist unauthentifiziert; würde es den Anker löschen, könnte ein
       // gefälschtes Lösen ein Kind dauerhaft ent-sperren (kein Selbst-Heilen mehr

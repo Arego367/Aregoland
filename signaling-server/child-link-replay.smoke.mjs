@@ -1,0 +1,239 @@
+// Sicherheits-Regression 1353j — eine gelöste Verknüpfung lässt sich nicht
+// mit derselben Bitte nachbauen.
+//
+// Der Riss (gemessen in 1353i): Seit 1353d wartet die unterschriebene Bitte des
+// Kindes beim Verwalter, darum gilt sie 24 h statt 5 Minuten. Wer eine Kopie
+// aufhob, konnte sie in diesem Fenster ein ZWEITES Mal einreichen: Kind ab Stufe
+// 12 löst seinen Verwalter, der Verwalter hängt sich mit derselben Bitte und
+// frischer eigener Unterschrift wieder ein, das Kind löst wieder — die Schleife
+// endete nicht. Das Recht aus 987/987k (**R12**) war in diesem Fenster nur noch
+// ein Vorschlag, und ein Schutz, der davon lebt, dass die Gegenseite ihre Kopie
+// wegwirft, ist keiner (**S12**).
+//
+// Der Riegel hängt an dem, was ohnehin dasteht (kein neuer Speicher, **S2**):
+// Das Lösen schreibt eine Zeile in den Verwalter-Verlauf. Eine Bitte, die älter
+// ist als die jüngste solche Zeile, ist verbraucht (`isChildLinkRequestSpent`).
+//
+// Geprüft wird:
+//   1. Kind ab 12 löst selbst → dieselbe Bitte erneut → 403 link_request_spent,
+//      und es steht danach WIRKLICH kein Verwalter da.
+//   2. Der normale Fall bleibt heil: eine Bitte von vor Stunden (innerhalb der
+//      24 h) trägt weiter, solange nichts gelöst wurde.
+//   3. Kein Dauerbann: mit einer FRISCHEN Bitte des Kindes geht das Verknüpfen
+//      nach dem Lösen wieder.
+//   4. Der zweite Löse-Weg zählt auch: `/child-unlink` (der Verwalter nimmt sich
+//      selbst heraus) verbraucht die Bitte genauso.
+//   5. Bewusst streng: eine gleichzeitig wartende Bitte an einen ANDEREN
+//      Verwalter verfällt mit — `removed_by_child` sagt nicht, wer ging, also
+//      gilt jedes Lösen am Konto (**R1**: strenger ja, weicher nie).
+//   6. KONTOWEIT (1046): Kind mit zwei Geräten — gescannt hat Gerät 1, gelöst
+//      wird von Gerät 2. Die Bitte von Gerät 1 muss trotzdem verbraucht sein.
+//      Fragte der Riegel nur die eigene Zeile, ginge genau hier der Replay
+//      wieder auf.
+//
+// Gegenprobe (dass der Test nicht bloß mitläuft): in `isChildLinkRequestSpent`
+// `return false` an den Anfang setzen → 1, 4 und 5 werden rot.
+//
+// Lauf: node signaling-server/child-link-replay.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { webcrypto } from 'crypto';
+import { makeIdentity, signChildUnlink, signRemoveGuardian, signWhoamiQuery, signIdentityLink, online } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
+
+const { subtle } = webcrypto;
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = '/tmp/aregoland-child-link-replay-smoke.db';
+// 1254: Der Port wird vergeben, nicht ausgedacht — ein selbst gewählter kollidiert
+// früher oder später mit einem der über 110 festen Ports und hält dann den Deploy
+// für alle auf.
+const TEST_PORT = await smokePort();
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+// Die Identitäten entstehen VOR dem Start — ihre Kennungen müssen in die
+// Hand-Freischalt-Liste, die der Server beim Start einliest. Das Kind steht auf
+// 12: erst ab da darf es seinen Verwalter selbst entfernen (987k), und genau
+// diese Schleife ist der Anlass. Verwalter stehen auf 18 (1346).
+const kind = await makeIdentity();
+const verwalter = await makeIdentity();
+const verwalter2 = await makeIdentity();
+
+const childOutput = [];
+let childExit = null;
+const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: {
+    ...process.env, DB_PATH: TEST_DB, PORT: String(TEST_PORT), NODE_ENV: 'test', S3_BUCKET: '',
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [kind.id]: 12, [verwalter.id]: 18, [verwalter2.id]: 18 }),
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+child.stdout.on('data', (b) => childOutput.push(['out', b.toString()]));
+child.stderr.on('data', (b) => childOutput.push(['err', b.toString()]));
+child.on('exit', (code, signal) => { childExit = { code, signal }; });
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (childExit) throw new Error(`Server beim Start beendet (code=${childExit.code}, signal=${childExit.signal})`);
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+async function whoami(id, signer) {
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}${await signWhoamiQuery(signer)}`);
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+const sign = async (ident, data) =>
+  Buffer.from(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, ident.priv, new TextEncoder().encode(data)))
+    .toString('base64');
+
+/**
+ * Die unterschriebene BITTE des Kindes — der Teil, den ein Verwalter aufheben und
+ * erneut einreichen könnte. `alterMs` schiebt sie in die Vergangenheit, um den
+ * echten Ablauf nachzustellen (die Bitte wartet beim Verwalter).
+ */
+async function bitte(childIdent, parentId, { alterMs = 0 } = {}) {
+  const timestamp = new Date(Date.now() - alterMs).toISOString();
+  return {
+    child_id: childIdent.id,
+    parent_id: parentId,
+    child_public_key_jwk: childIdent.jwk,
+    signature: await sign(childIdent, childIdent.id + 'child_link' + parentId + timestamp),
+    timestamp,
+  };
+}
+
+/** Die Bestätigung des Verwalters — immer frisch, wie beim echten Tippen. */
+async function bestaetigt(bitteBody, guardianIdent) {
+  const guardian_timestamp = new Date().toISOString();
+  return {
+    ...bitteBody,
+    guardian_signature: await sign(
+      guardianIdent,
+      guardianIdent.id + 'child_link_confirm' + bitteBody.child_id + bitteBody.timestamp + guardian_timestamp,
+    ),
+    guardian_timestamp,
+    guardian_public_key_jwk: guardianIdent.jwk,
+  };
+}
+
+let failed = false;
+const sockets = [];
+try {
+  await waitForReady();
+  console.log('server ready');
+  sockets.push(await online(TEST_PORT, kind));
+  sockets.push(await online(TEST_PORT, verwalter));
+  sockets.push(await online(TEST_PORT, verwalter2));
+  assertEq((await whoami(kind.id, kind)).json?.fsk_stufe, 12, '0 Ausgangslage: Kind steht auf 12');
+
+  // ── 1) Der gemessene Fall: lösen, dann dieselbe Bitte erneut ──────────────
+  const bitte1 = await bitte(kind, verwalter.id);
+  assertEq((await post('/child-link', await bestaetigt(bitte1, verwalter))).status, 200, '1a Verknüpfung entsteht');
+  assertEq((await whoami(kind.id, kind)).json?.guardian_1, verwalter.id, '1b Verwalter steht');
+  assertEq((await post('/child-settings/remove-guardian', await signRemoveGuardian(kind, verwalter.id))).status,
+    200, '1c Kind ab 12 löst selbst');
+  assertEq((await whoami(kind.id, kind)).json?.guardian_1, null, '1d Verwalter ist weg');
+
+  const replay = await post('/child-link', await bestaetigt(bitte1, verwalter));
+  assertEq(replay.status, 403, '1e derselbe Antrag noch einmal → abgewiesen');
+  assertEq(replay.json?.error, 'link_request_spent', '1f Fehlercode link_request_spent');
+  assertEq((await whoami(kind.id, kind)).json?.guardian_1, null, '1g und es steht weiterhin KEIN Verwalter da');
+
+  // ── 3) Kein Dauerbann: mit frischer Zustimmung geht es wieder ─────────────
+  const frisch = await bitte(kind, verwalter.id);
+  assertEq((await post('/child-link', await bestaetigt(frisch, verwalter))).status, 200,
+    '3a frische Bitte des Kindes → Verknüpfung entsteht wieder');
+  assertEq((await whoami(kind.id, kind)).json?.guardian_1, verwalter.id, '3b Verwalter steht wieder');
+  assertEq((await whoami(kind.id, kind)).json?.fsk_stufe, 12, '3c Stufe bleibt 12 (1353c hält mit)');
+
+  // ── 4) Der zweite Löse-Weg zählt genauso ─────────────────────────────────
+  assertEq((await post('/child-unlink', await signChildUnlink(verwalter, kind.id))).status, 200,
+    '4a Verwalter nimmt sich selbst heraus');
+  const replay2 = await post('/child-link', await bestaetigt(frisch, verwalter));
+  assertEq(replay2.status, 403, '4b seine eigene alte Bitte trägt auch nicht mehr');
+  assertEq(replay2.json?.error, 'link_request_spent', '4c Fehlercode link_request_spent');
+  assertEq((await whoami(kind.id, kind)).json?.guardian_1, null, '4d kein Verwalter eingetragen');
+
+  // ── 2) Der normale Fall bleibt heil ──────────────────────────────────────
+  // Eine Bitte von vor sechs Stunden, ohne Lösen dazwischen: der Verwalter
+  // bestätigt sie jetzt, und sie trägt. Genau dafür gibt es die 24 h.
+  const kind2 = await makeIdentity();
+  sockets.push(await online(TEST_PORT, kind2));
+  const alt = await bitte(kind2, verwalter.id, { alterMs: 6 * 60 * 60 * 1000 });
+  assertEq((await post('/child-link', await bestaetigt(alt, verwalter))).status, 200,
+    '2a sechs Stunden alte Bitte trägt weiter (die 24 h sind unangetastet)');
+  assertEq((await whoami(kind2.id, kind2)).json?.guardian_1, verwalter.id, '2b Verwalter steht');
+
+  // ── 5) Bewusst streng: jedes Lösen am Konto zählt ────────────────────────
+  // Kind3 hat Verwalter 1 und lässt gleichzeitig eine Bitte an Verwalter 2
+  // warten. Löst es Verwalter 1, verfällt auch die wartende Bitte an Verwalter 2
+  // — `removed_by_child` sagt nicht, WER ging. Ein erneuter Scan kostet nichts,
+  // die andere Lesart wäre die weichere (**R1**).
+  const kind3 = await makeIdentity();
+  sockets.push(await online(TEST_PORT, kind3));
+  const anV1 = await bitte(kind3, verwalter.id);
+  const anV2 = await bitte(kind3, verwalter2.id);
+  assertEq((await post('/child-link', await bestaetigt(anV1, verwalter))).status, 200, '5a Verwalter 1 verknüpft');
+  assertEq((await post('/child-unlink', await signChildUnlink(verwalter, kind3.id))).status, 200, '5b Verwalter 1 löst');
+  const zweite = await post('/child-link', await bestaetigt(anV2, verwalter2));
+  assertEq(zweite.status, 403, '5c die wartende Bitte an Verwalter 2 verfällt mit');
+  assertEq(zweite.json?.error, 'link_request_spent', '5d Fehlercode link_request_spent');
+  const frischAnV2 = await bitte(kind3, verwalter2.id);
+  assertEq((await post('/child-link', await bestaetigt(frischAnV2, verwalter2))).status, 200,
+    '5e mit frischer Bitte geht Verwalter 2 sofort');
+
+  // ── 6) Kontoweit: gescannt auf Gerät 1, gelöst von Gerät 2 ───────────────
+  // Beide Geräte hängen über denselben Konto-Anker zusammen (/identity/link).
+  // Die Löse-Zeile trägt dann die Kennung von Gerät 2, die Bitte die von
+  // Gerät 1 — nur die eigene Zeile zu fragen ließe den Replay durch.
+  const kind4a = await makeIdentity();
+  const kind4b = await makeIdentity();
+  const EUDI_KIND4 = 'e4'.repeat(32);
+  sockets.push(await online(TEST_PORT, kind4a));
+  sockets.push(await online(TEST_PORT, kind4b));
+  assertEq((await post('/identity/link', await signIdentityLink(kind4a, EUDI_KIND4, { device_name: 'Kind Gerät 1' }))).status,
+    200, '6a Gerät 1 am Konto-Anker');
+  assertEq((await post('/identity/link', await signIdentityLink(kind4b, EUDI_KIND4, { device_name: 'Kind Gerät 2' }))).status,
+    200, '6b Gerät 2 am Konto-Anker');
+  const bitteVonG1 = await bitte(kind4a, verwalter.id);
+  assertEq((await post('/child-link', await bestaetigt(bitteVonG1, verwalter))).status, 200,
+    '6c Gerät 1 verknüpft das Konto');
+  assertEq((await post('/child-unlink', await signChildUnlink(verwalter, kind4b.id))).status, 200,
+    '6d gelöst über Gerät 2 (andere Kennung als in der Bitte)');
+  const replay3 = await post('/child-link', await bestaetigt(bitteVonG1, verwalter));
+  assertEq(replay3.status, 403, '6e die Bitte von Gerät 1 ist trotzdem verbraucht');
+  assertEq(replay3.json?.error, 'link_request_spent', '6f Fehlercode link_request_spent');
+  assertEq((await whoami(kind4a.id, kind4a)).json?.guardian_1, null, '6g kein Verwalter am Konto');
+
+  console.log('\nALL PASS');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.message || e));
+  for (const [s, l] of childOutput.slice(-20)) console.error(`[${s}] ${l.trimEnd()}`);
+} finally {
+  for (const ws of sockets) { try { ws.close(); } catch {} }
+  child.kill('SIGKILL');
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}

@@ -28,6 +28,9 @@ export function childLinkErrorMessage(t: Translate, status: number, code: string
     // 1353c: Das FSK-18-Tor, jetzt am Server statt nur in der Oberfläche.
     case 'child_is_adult':
       return t('qrScreen.childLinkErrChildIsAdult');
+    // 1353j: Die Verknüpfung wurde zwischendurch gelöst — die Bitte ist verbraucht.
+    case 'link_request_spent':
+      return t('qrScreen.childLinkErrSpent');
     default:
       return t('qrScreen.childLinkErrGeneric', { status });
   }

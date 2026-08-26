@@ -10360,13 +10360,92 @@ const SELF_DETERMINATION_FSK = 12;
  * gilt. Sie wartet auf dem Verwalter-Gerät, bis der Mensch sie sieht — das
  * Fünf-Minuten-Fenster der übrigen signierten Aufrufe reicht dafür nicht.
  *
- * Warum trotzdem kurz: Das Kind unterschreibt EINMAL, beim Scannen. Hebt ein
- * Verwalter seine Kopie auf, kann er eine gelöste Verknüpfung innerhalb dieser
- * Frist per Replay wiederherstellen. 24 h deckt „Verwalter war über Nacht
- * offline" ab, ohne daraus ein Druckmittel zu machen; danach unterschreibt das
- * Kind auf Knopfdruck neu.
+ * Warum trotzdem kurz: Das Kind unterschreibt EINMAL, beim Scannen. 24 h deckt
+ * „Verwalter war über Nacht offline" ab; danach unterschreibt das Kind auf
+ * Knopfdruck neu.
+ *
+ * 1353j: Dass ein aufgehobener Antrag in diesem Fenster eine GELÖSTE Verknüpfung
+ * wiederherstellen kann, hängt seitdem nicht mehr an der Länge der Frist —
+ * `isChildLinkRequestSpent` schließt das unabhängig davon. Die Frist regelt nur
+ * noch, wie lange ein Verwalter Zeit hat zu bestätigen.
  */
 const CHILD_LINK_REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 1353j — Ist diese Bitte des Kindes schon verbraucht?
+ *
+ * Der Riss, den das schließt (gemessen in 1353i): Die Bitte gilt 24 h, weil sie
+ * beim Verwalter warten muss. Wer eine Kopie aufhebt, konnte sie in diesem
+ * Fenster ein ZWEITES Mal einreichen — Kind ab Stufe 12 löst seinen Verwalter,
+ * der Verwalter hängt sich mit derselben Bitte und frischer eigener Unterschrift
+ * wieder ein, das Kind löst wieder, und so fort. Das Recht aus 987/987k („wenn
+ * ein Kind kein Bock auf Elternteil hat, kann er ihn entfernen“, **R12**) war
+ * damit in diesem Fenster nur noch ein Vorschlag. Ein Schutz, der davon lebt,
+ * dass die Gegenseite ihre Kopie wegwirft, ist keiner (**S12**).
+ *
+ * **Woran es hängt — und warum das kein neuer Speicher ist** (**S2**): Das Lösen
+ * hinterlässt ohnehin eine Zeile im Verwalter-Verlauf (`removed_by_child` seit
+ * 987h, `removed_by_guardian` seit 1353j). Eine Bitte, die ÄLTER ist als die
+ * jüngste dieser Zeilen, ist verbraucht. Es entsteht nichts Neues; gelesen wird,
+ * was schon dasteht.
+ *
+ * **Kontoweit gefragt** (1046): Die Löse-Zeile trägt das Gerät, VON DEM gelöst
+ * wurde; die Bitte das Gerät, das gescannt hat. Bei einem Kind mit zwei Geräten
+ * sind das verschiedene Kennungen — nur die eigene Zeile zu fragen ließe den
+ * Replay durch (löse vom Zweitgerät, spiele die Bitte des Erstgeräts zurück).
+ *
+ * **Warum nur `child_id` und nicht das Paar:** `removed_by_child` trägt in
+ * `guardian_id` bewusst das Kind selbst (der Handelnde, 987h) — welcher Verwalter
+ * ging, steht dort nicht. Also gilt JEDES Lösen am Konto des Kindes. Das ist die
+ * strengere Lesart (**R1**): eine zweite, gleichzeitig wartende Bitte an einen
+ * anderen Verwalter verfällt mit; sie kostet einen erneuten Scan, mehr nicht.
+ *
+ * **Was es NICHT deckt, ausgesprochen statt versteckt:** Der Verlauf lässt sich
+ * löschen (DSGVO Art. 17, `DELETE /child-settings/data/:child_id`) — das darf er,
+ * ohne Vorbehalt. Das kann ein ZWEITER, noch verknüpfter Verwalter tun und dem
+ * gelösten damit sein Fenster zurückgeben. Es braucht also einen Mitspieler, den
+ * das Kind noch nicht entfernt hat — und genau das kann es (`remove-guardian`
+ * trägt keine Vorbedingung). Ein eigener Speicher dafür wäre neuer Server-Speicher
+ * für einen Fall, den das Kind selbst auflösen kann.
+ *
+ * **Wenn diese Tabelle einmal verschwindet** (die Schema-Stelle sagt: „Ist er
+ * nicht verpflichtend, Tabelle samt Schreib-/Lesepfaden ganz entfernen“), dann
+ * fällt DIESER Riegel mit — er braucht dann einen neuen Anker. Wer das anfasst,
+ * wird von `signaling-server/child-link-replay.smoke.mjs` rot empfangen.
+ */
+function isChildLinkRequestSpent(childId, requestTimestamp) {
+  if (!db || !childId || !requestTimestamp) return false;
+  try {
+    // 1046: KONTOWEIT, nicht auf der Zeile des einen Geräts. Die Löse-Zeile
+    // trägt die Kennung des Geräts, VON DEM aus gelöst wurde, und die Bitte die
+    // des Geräts, das gescannt hat — bei einem Kind mit zwei Geräten sind das
+    // verschiedene. Nur die eigene Zeile zu fragen ließe genau den Replay durch,
+    // den dieser Riegel abwehren soll: löse vom Zweitgerät, spiele die Bitte des
+    // Erstgeräts zurück. Der Verwalter gehört dem Konto, also fragt auch dieser
+    // Riegel das Konto.
+    const rowIds = getAccountGuardianRowIds(childId);
+    const ids = rowIds.length ? rowIds : [childId];
+    const rows = db.exec(
+      `SELECT MAX(zeitstempel) FROM guardian_audit_log
+        WHERE child_id IN (${ids.map(() => '?').join(',')}) AND kategorie = 'guardian_link'
+          AND aktion IN ('removed_by_child', 'removed_by_guardian')`,
+      ids
+    );
+    const letztesLoesen = (rows.length && rows[0].values.length) ? rows[0].values[0][0] : null;
+    if (typeof letztesLoesen !== 'string' || !letztesLoesen) return false;
+    // Beide Werte sind ISO-8601 in UTC (`new Date().toISOString()`) — gleiche
+    // Länge, gleiche Form, also ist der Textvergleich der Zeitvergleich. Die Uhr
+    // des Kindes kann bis zu 5 Minuten vorgehen (mehr lässt das Zeitfenster oben
+    // nicht durch); ein Lösen INNERHALB dieser fünf Minuten nach der Bitte kann
+    // sie darum knapp verfehlen. Alles darüber trifft zuverlässig.
+    return letztesLoesen > requestTimestamp;
+  } catch {
+    // 1353j: Fail-closed wäre hier falsch — ein kaputter Verlauf sperrte sonst
+    // JEDE Verknüpfung. Fail-open ist der kleinere Schaden: der Replay-Schutz
+    // fällt weg, das Verknüpfen selbst hängt weiter an beiden Unterschriften.
+    return false;
+  }
+}
 
 /**
  * DIE eine Server-Regel für „ab 12 bestimmt das Kind selbst" (987).
@@ -18119,12 +18198,13 @@ const server = createServer(async (req, res) => {
       // ankommen. Das Fenster ist darum CHILD_LINK_REQUEST_TTL_MS (24 h), und die
       // Kürze ist Absicht: Das Kind unterschreibt EINMAL, im Moment des Scannens
       // (im Hintergrund nachzuunterschreiben ginge nicht, ohne bei schlüssel-
-      // gebundenen Konten eine Fingerabdruck-Abfrage auszulösen). Ein Verwalter,
-      // der seine Kopie aufhebt, könnte eine gelöste Verknüpfung sonst beliebig
-      // lange per Replay wiederherstellen — mit 24 h ist dieses Fenster kurz, und
-      // ab Stufe 12 löst das Kind sie über `/child-settings/remove-guardian`
-      // sofort wieder. Läuft die Frist ab, unterschreibt das Kind auf Knopfdruck
-      // neu (bewusste Handlung, Fingerabdruck also in Ordnung).
+      // gebundenen Konten eine Fingerabdruck-Abfrage auszulösen). Läuft die Frist
+      // ab, unterschreibt das Kind auf Knopfdruck neu (bewusste Handlung,
+      // Fingerabdruck also in Ordnung).
+      //
+      // Dass eine aufgehobene Bitte in diesem Fenster eine GELÖSTE Verknüpfung
+      // wiederherstellt, wehrt der Riegel weiter unten ab
+      // (`isChildLinkRequestSpent`, 1353j) — nicht die Länge der Frist.
       const tsDelta = Date.now() - new Date(timestamp).getTime();
       if (!Number.isFinite(tsDelta) || tsDelta > CHILD_LINK_REQUEST_TTL_MS || tsDelta < -5 * 60 * 1000) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -18206,6 +18286,20 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({
           error: 'child_is_adult',
           message: 'Ein bestätigtes Erwachsenen-Konto kann kein Kind-Konto werden',
+        }));
+        return;
+      }
+      // ── 1353j: Eine schon gelöste Verknüpfung lässt sich nicht nachbauen ────
+      //
+      // Steht hinter beiden Unterschriften, aus demselben Grund wie das Tor
+      // darüber: die Antwort sagt etwas über das Konto des Kindes, und die soll
+      // nur bekommen, wem das Kind selbst geschrieben hat. Volle Begründung bei
+      // `isChildLinkRequestSpent`.
+      if (isChildLinkRequestSpent(child_id, timestamp)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'link_request_spent',
+          message: 'Diese Bitte ist verbraucht — das Kind muss erneut zustimmen',
         }));
         return;
       }
@@ -18463,6 +18557,26 @@ const server = createServer(async (req, res) => {
       const remaining1 = slot1Match ? null : v1;
       const remaining2 = slot2Match ? null : v2;
       const childRowIds = setAccountGuardians(child_id, remaining1, remaining2);
+      // 1353j: Das Lösen bekommt eine Zeile im Verlauf — bis dahin schrieb nur der
+      // Kind-Weg (`removed_by_child`) eine, dieser hier gar keine. Zwei Gründe:
+      // das Kind sieht in seinem Verlauf, dass sein Verwalter die Verknüpfung
+      // gelöst hat (vorher stand dort nichts), UND die Zeile ist der Anker für
+      // `isChildLinkRequestSpent` — ohne sie wäre eine gelöste Verknüpfung nur auf
+      // dem einen der beiden Löse-Wege gegen einen Replay geschützt.
+      //
+      // In `guardian_id` steht das KIND, nicht der Verwalter — genau wie bei
+      // `removed_by_child` (987h). Grund ist die Fremdschlüssel-Bindung der
+      // Tabelle: `guardian_id` muss auf eine `user_auth`-Zeile zeigen, und ein
+      // Verwalter, der nie per WS verbunden war, hat keine. Er kann trotzdem
+      // lösen (417r, mit mitgeliefertem Schlüssel) — die Zeile darf daran nicht
+      // scheitern, sonst bricht das Lösen selbst (400). Wer gehandelt hat, sagt
+      // deshalb `aktion`; `auditEntryActor` (FamilyTab) liest genau das. Lesen
+      // kann diese Zeile ohnehin nur noch das Kind: der Verwalter ist nach dem
+      // Lösen keiner mehr und kommt an den Verlauf nicht mehr heran.
+      db.run(
+        `INSERT INTO guardian_audit_log (guardian_id, child_id, aktion, kategorie, zeitstempel) VALUES (?, ?, ?, ?, ?)`,
+        [child_id, child_id, 'removed_by_guardian', 'guardian_link', new Date().toISOString()]
+      );
 
       // Rück-Sperre (441l): War das der LETZTE Verwalter, fällt das Kind-Konto
       // serverseitig auf FSK 0 zurück (stummer Zustand). Schließt das Schlupfloch

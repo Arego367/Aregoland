@@ -64,13 +64,18 @@ export function auditEntryLabelKey(kategorie: string, aktion: string): string | 
       if (aktion === "account_anchor_read") return "settings.childAuditKindAnchorRead";
       return null;
 
-    // ── Das Kind hat selbst gehandelt ───────────────────────────────────────
-    // Ab FSK 12 darf es einen Verwalter entfernen
-    // (`/child-settings/remove-guardian`). Heute schreibt nur diese eine Aktion
-    // in die Kategorie; ein anderer Vorgang bekäme mit dieser Beschriftung eine
-    // FALSCHE Aussage und bleibt darum ohne, bis er hier benannt wird.
+    // ── Die Verknüpfung wurde gelöst ────────────────────────────────────────
+    // Zwei Wege, und sie sagen Verschiedenes: ab FSK 12 entfernt das Kind seinen
+    // Verwalter selbst (`/child-settings/remove-guardian`, 987h), und der
+    // Verwalter kann sich in jedem Alter selbst herausnehmen (`/child-unlink`,
+    // seit 1353j ebenfalls mit Zeile — vorher stand im Verlauf des Kindes
+    // nichts darüber). Ein dritter Vorgang bekäme mit einer dieser beiden
+    // Beschriftungen eine FALSCHE Aussage und bleibt darum ohne, bis er hier
+    // benannt wird.
     case "guardian_link":
-      return aktion === "removed_by_child" ? "settings.childAuditKindGuardianRemoved" : null;
+      if (aktion === "removed_by_child") return "settings.childAuditKindGuardianRemoved";
+      if (aktion === "removed_by_guardian") return "settings.childAuditKindGuardianLeft";
+      return null;
 
     case "export": return "settings.childAuditKindExport";
 

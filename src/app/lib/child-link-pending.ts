@@ -106,6 +106,17 @@ export function savePendingChildLink(entry: PendingChildLink): void {
   writeAll([...readAll().filter((e) => e.parentId !== entry.parentId), entry]);
 }
 
+/**
+ * 1353j: Am Konto wurde eine Verknüpfung gelöst — damit ist JEDE wartende Bitte
+ * verbraucht, auch eine an einen anderen Verwalter. Der Server sieht das genauso
+ * (`isChildLinkRequestSpent`, dort steht die Begründung); ohne diesen Satz stünde
+ * auf dem Kind-Gerät weiter „warte auf Bestätigung" für etwas, das nie mehr
+ * kommen kann (**P14**). Wer es noch will, scannt neu.
+ */
+export function clearAllPendingChildLinks(): void {
+  if (readAll().length) writeAll([]);
+}
+
 export function clearPendingChildLink(parentId: string): void {
   const before = readAll();
   const after = before.filter((e) => e.parentId !== parentId);

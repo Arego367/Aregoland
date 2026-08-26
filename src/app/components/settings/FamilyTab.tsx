@@ -12,6 +12,7 @@ import { requestGuardianLink } from "@/app/lib/fsk-actions";
 import {
   loadPendingChildLinks,
   clearPendingChildLink,
+  clearAllPendingChildLinks,
   isChildLinkExpired,
   type PendingChildLink,
 } from "@/app/lib/child-link-pending";
@@ -209,6 +210,16 @@ function auditEntryActor(
   childName: string,
   myDeviceId: string | undefined,
 ): string {
+  // 1353j: Der Verwalter hat die Verknüpfung selbst gelöst (`/child-unlink`).
+  // Diese Zeile trägt in `guardian_id` das KIND — nicht weil das Kind gehandelt
+  // hätte, sondern weil die Fremdschlüssel-Bindung der Tabelle eine
+  // `user_auth`-Zeile verlangt und ein nie verbundener Verwalter keine hat
+  // (Begründung an der Schreib-Stelle in `server.js`). Wer gehandelt hat, sagt
+  // hier also allein die Aktion — und sie muss VOR dem Kind-Zweig darunter
+  // stehen, der sonst greifen und die Handlung dem Kind zuschreiben würde.
+  if (entry.aktion === "removed_by_guardian") {
+    return t("settings.childAuditBy", { who: t("settings.childAuditByGuardian") });
+  }
   if (entry.aktion === "removed_by_child" || childDeviceIds.includes(entry.guardian_id)) {
     return t("settings.childAuditBy", { who: t("settings.childAuditByChild", { name: childName }) });
   }
@@ -584,6 +595,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // ist die Rückmeldung (0.1.56).
         removeVerwalter(removeGuardianTarget.id);
         setVerwalterNames(prev => prev.filter(v => v.id !== removeGuardianTarget.id));
+        // 1353j: Mit dem Lösen ist JEDE wartende Bitte verbraucht — der Server
+        // nimmt sie nicht mehr an. Stünde hier weiter „warte auf Bestätigung",
+        // wartete der Mensch auf etwas, das nie kommt (**P14**).
+        clearAllPendingChildLinks();
         setRemoveGuardianTarget(null);
       } else {
         const err = await resp.json().catch(() => ({}));
