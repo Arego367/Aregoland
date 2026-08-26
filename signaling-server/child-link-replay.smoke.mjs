@@ -30,6 +30,11 @@
 //      wird von Gerät 2. Die Bitte von Gerät 1 muss trotzdem verbraucht sein.
 //      Fragte der Riegel nur die eigene Zeile, ginge genau hier der Replay
 //      wieder auf.
+//   7. 1353l: Die Schreibweise des Zeitstempels darf nichts entscheiden. Eine
+//      Bitte mit kleinem `t` (`…t02:53:08.667Z`) meint denselben Augenblick,
+//      sortiert als TEXT aber über jedem großen `T` — solange der Riegel Text
+//      verglich, griff er bei so einer Bitte nie. Unsere App schreibt das nie,
+//      ein verändertes Programm auf dem Kind-Gerät schon (**S12**).
 //
 // Gegenprobe (dass der Test nicht bloß mitläuft): in `isChildLinkRequestSpent`
 // `return false` an den Anfang setzen → 1, 4 und 5 werden rot.
@@ -110,8 +115,12 @@ const sign = async (ident, data) =>
  * erneut einreichen könnte. `alterMs` schiebt sie in die Vergangenheit, um den
  * echten Ablauf nachzustellen (die Bitte wartet beim Verwalter).
  */
-async function bitte(childIdent, parentId, { alterMs = 0, ticket = makeChildLinkTicket() } = {}) {
-  const timestamp = new Date(Date.now() - alterMs).toISOString();
+async function bitte(childIdent, parentId, { alterMs = 0, ticket = makeChildLinkTicket(), schreibweise = null } = {}) {
+  const kanonisch = new Date(Date.now() - alterMs).toISOString();
+  // 1353l: `schreibweise` biegt NUR die Form des Zeitstempels um, nicht den
+  // Augenblick — so misst Fall 7 wirklich den Vergleich und nicht nebenbei eine
+  // andere Uhrzeit.
+  const timestamp = schreibweise ? schreibweise(kanonisch) : kanonisch;
   return {
     child_id: childIdent.id,
     parent_id: parentId,
@@ -227,6 +236,27 @@ try {
   assertEq(replay3.status, 403, '6e die Bitte von Gerät 1 ist trotzdem verbraucht');
   assertEq(replay3.json?.error, 'link_request_spent', '6f Fehlercode link_request_spent');
   assertEq((await whoami(kind4a.id, kind4a)).json?.guardian_1, null, '6g kein Verwalter am Konto');
+
+  // ── 7) Die Schreibweise des Zeitstempels entscheidet nichts ──────────────
+  // Gemessen in 1353l: kleines `t` statt großem — derselbe Augenblick, andere
+  // Sortierung. Solange der Riegel Text verglich, war so eine Bitte nie „älter"
+  // als ein Löse-Eintrag, und der Replay ging durch.
+  const kind5 = await makeIdentity();
+  sockets.push(await online(TEST_PORT, kind5));
+  const kleinT = await bitte(kind5, verwalter.id, {
+    alterMs: 2 * 60 * 60 * 1000,
+    schreibweise: (iso) => iso.replace('T', 't'),
+  });
+  assertEq(kleinT.timestamp.includes('t'), true, '7a Vorprobe: die Bitte trägt wirklich das kleine `t`');
+  assertEq(new Date(kleinT.timestamp).getTime(), Date.parse(kleinT.timestamp.replace('t', 'T')),
+    '7b Vorprobe: sie meint denselben Augenblick wie mit großem `T`');
+  assertEq((await post('/child-link', await bestaetigt(kleinT, verwalter))).status, 200,
+    '7c so eine Bitte verknüpft ganz normal');
+  assertEq((await post('/child-unlink', await signChildUnlink(verwalter, kind5.id))).status, 200, '7d gelöst');
+  const replay4 = await post('/child-link', await bestaetigt(kleinT, verwalter));
+  assertEq(replay4.status, 403, '7e und ist danach verbraucht — die Schreibweise hilft nicht');
+  assertEq(replay4.json?.error, 'link_request_spent', '7f Fehlercode link_request_spent');
+  assertEq((await whoami(kind5.id, kind5)).json?.guardian_1, null, '7g kein Verwalter eingetragen');
 
   console.log('\nALL PASS');
 } catch (e) {

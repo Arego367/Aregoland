@@ -10453,19 +10453,45 @@ function isChildLinkRequestSpent(childId, requestTimestamp) {
     const rowIds = getAccountGuardianRowIds(childId);
     const ids = rowIds.length ? rowIds : [childId];
     const rows = db.exec(
-      `SELECT MAX(zeitstempel) FROM guardian_audit_log
+      `SELECT zeitstempel FROM guardian_audit_log
         WHERE child_id IN (${ids.map(() => '?').join(',')}) AND kategorie = 'guardian_link'
           AND aktion IN ('removed_by_child', 'removed_by_guardian')`,
       ids
     );
-    const letztesLoesen = (rows.length && rows[0].values.length) ? rows[0].values[0][0] : null;
-    if (typeof letztesLoesen !== 'string' || !letztesLoesen) return false;
-    // Beide Werte sind ISO-8601 in UTC (`new Date().toISOString()`) — gleiche
-    // Länge, gleiche Form, also ist der Textvergleich der Zeitvergleich. Die Uhr
-    // des Kindes kann bis zu 5 Minuten vorgehen (mehr lässt das Zeitfenster oben
-    // nicht durch); ein Lösen INNERHALB dieser fünf Minuten nach der Bitte kann
-    // sie darum knapp verfehlen. Alles darüber trifft zuverlässig.
-    return letztesLoesen > requestTimestamp;
+    // 1353l: Verglichen wird ZEIT, nicht TEXT — an beiden Stellen.
+    //
+    // Vorher stand hier `MAX(zeitstempel)` (SQL vergleicht Text) und darunter
+    // `letztesLoesen > requestTimestamp` (JavaScript vergleicht Text), begründet
+    // mit „beide Werte sind ISO-8601 in UTC, gleiche Form". Für die Löse-Zeile
+    // stimmt das — die schreibt der Server. Für die Bitte nicht: ihr Zeitstempel
+    // kommt vom Gerät des Kindes, und geprüft wird an ihm nur, ob `new Date()`
+    // ihn lesen kann. Gemessen (1353l): `2026-08-26t02:53:08.667Z` mit kleinem
+    // `t` meint denselben Augenblick, sortiert aber ÜBER jedem großen `T` — so
+    // eine Bitte war nie „älter" als ein Löse-Eintrag, der Riegel griff nie.
+    // Unsere App schreibt das nie, ein verändertes Programm auf dem Kind-Gerät
+    // schon. Ein Kinderschutz-Riegel darf nicht auf einer Form stehen, die
+    // niemand durchsetzt (**S12**: unmöglich machen, nicht voraussetzen).
+    //
+    // Jetzt hängt nichts mehr an der Schreibweise: jede Zeile wird gelesen, in
+    // Millisekunden umgerechnet, und die jüngste zählt. Unlesbare Werte fallen
+    // dabei weg (server-geschrieben, kann nicht vorkommen) — sie wegzulassen ist
+    // der kleinere Schaden, als eine kaputte Zeile jede Verknüpfung sperren zu
+    // lassen.
+    const anfrageMs = new Date(requestTimestamp).getTime();
+    if (!Number.isFinite(anfrageMs)) return false; // unlesbar — das Zeitfenster in /child-link hat sie längst abgewiesen
+    let letztesLoesenMs = -Infinity;
+    if (rows.length) {
+      for (const [wert] of rows[0].values) {
+        const ms = new Date(wert).getTime();
+        if (Number.isFinite(ms) && ms > letztesLoesenMs) letztesLoesenMs = ms;
+      }
+    }
+    if (letztesLoesenMs === -Infinity) return false;
+    // Die Uhr des Kindes kann bis zu 5 Minuten vorgehen (mehr lässt das
+    // Zeitfenster in /child-link nicht durch); ein Lösen INNERHALB dieser fünf
+    // Minuten nach der Bitte kann sie darum knapp verfehlen. Alles darüber
+    // trifft zuverlässig.
+    return letztesLoesenMs > anfrageMs;
   } catch {
     // 1353j: Fail-closed wäre hier falsch — ein kaputter Verlauf sperrte sonst
     // JEDE Verknüpfung. Fail-open ist der kleinere Schaden: der Replay-Schutz
