@@ -1,18 +1,31 @@
 /**
- * RelinkThisDeviceCard — „Dieses Gerät neu koppeln" (Heilungsweg für den
- * Abgleich-Ausfall nach dem Konto-Geheimnis-Wechsel, Befund 662p).
+ * ShowThisDeviceCodePanel — „Code dieses Geräts zeigen".
  *
- * Ein BESTANDSGERÄT, dem das (richtige) Konto-Geheimnis fehlt — es trifft seine
- * Geschwister-Geräte, kann deren Abgleich aber nicht mehr entschlüsseln — holt
- * sich das Geheimnis hier neu, OHNE das Konto zurückzusetzen: dieselbe
- * Empfangs-Mechanik wie Onboarding-Tür C (QR zeigen, auf den E2E-verschlüsselten
- * Konto-Anker lauschen), nur dass Identität und lokale Daten unangetastet
- * bleiben. Aus dem Anker wird AUSSCHLIESSLICH das Konto-Geheimnis übernommen
- * (account-secret.ts) — keine neue Geräte-ID, kein /identity/link, kein Wipe.
+ * Die Empfangs-Seite der Geräte-Kopplung: dieses Gerät zeigt seinen `AG1d`-Code
+ * und wartet darauf, dass ein Gerät desselben Kontos ihn scannt und den
+ * Konto-Anker zustellt. Ein Gerät hat GENAU EINEN Code — derselbe, den ein
+ * frisches Gerät im Einstieg zeigt (Onboarding-Weg 2).
  *
- * Ablauf: „Empfang starten" → QR mit der EIGENEN öffentlichen Identität zeigen
+ * 1349f: Das Panel hieß bis hierher `RelinkThisDeviceCard` und saß als eigene
+ * aufklappbare Karte „Dieses Gerät neu koppeln" unter der Geräte-Liste. Damit
+ * war der Code eines eingerichteten Geräts NIRGENDS ohne Umweg zu finden: wer
+ * nur ein zweites Gerät dazunehmen wollte, klappte eine Karte nicht auf, die
+ * sich über Reparatur erklärt („wenn der Abgleich dauerhaft nicht mehr klappt").
+ * Aras' Befund „beim Kind-Konto gar kein QR-Bild" traf jedes Konto gleich. Jetzt
+ * ist es ein Zweig der Karte „Gerät verbinden" ({@link AddDeviceByQrCard}) —
+ * zeigen und scannen liegen nebeneinander, wie zwei Richtungen desselben Wegs.
+ * Die Reparatur bleibt einer von zwei Anlässen und wird im Panel erklärt.
+ *
+ * Zwei Anlässe, EIN Vorgang:
+ * - dieses Gerät kommt zu einem bestehenden Konto dazu / wechselt hinein;
+ * - dieses Bestandsgerät hat das (richtige) Konto-Geheimnis nicht mehr und holt
+ *   es sich neu, OHNE Reset (Heilungsweg für den Abgleich-Ausfall, Befund 662p).
+ *   Aus dem Anker wird dann AUSSCHLIESSLICH das Konto-Geheimnis übernommen
+ *   (account-secret.ts) — keine neue Geräte-ID, kein /identity/link, kein Wipe.
+ *
+ * Ablauf: Panel öffnen → QR mit der EIGENEN öffentlichen Identität zeigen
  * (buildDeviceAddQrPayload) → ein funktionierendes Gerät desselben Kontos scannt
- * ihn („Gerät per QR hinzufügen", AddDeviceByQrCard/QRCodeScreen) und stellt den
+ * ihn („Gerät verbinden", AddDeviceByQrCard/QRCodeScreen) und stellt den
  * Anker zu → hier prüfen, Konto-Geheimnis übernehmen, Erst-Schnappschuss-Marker
  * setzen (voller Aufhol-Abgleich nach dem Neustart) → Ack an das scannende Gerät,
  * dann Reload (die Boot-Kette leitet Sync-/Cloud-Schlüssel neu ab).
@@ -40,7 +53,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { RefreshCcw, Loader2, Copy, Check, X, ArrowRightLeft } from "lucide-react";
+import { Loader2, Copy, Check, X, ArrowRightLeft } from "lucide-react";
 import {
   loadIdentity,
   getEudiHash,
@@ -60,8 +73,6 @@ import {
   DEVICE_ADD_ANCHOR_EVENT,
 } from "@/app/lib/device-pairing";
 import { markDeviceNeedsInitialSnapshot, clearSyncDecryptFailure, stopDeviceSync } from "@/app/lib/device-sync";
-import CollapsibleSection from "../CollapsibleSection";
-import SectionTile from "../SectionTile";
 import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
@@ -70,8 +81,13 @@ type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
 interface Props {
   t: TFn;
+  /**
+   * Panel offen — der Empfang läuft NUR solange. Zugeklappt lauscht nichts im
+   * Hintergrund (und es gibt nie zwei Empfänger auf demselben Anker-Ereignis).
+   */
   isOpen: boolean;
-  onToggle: () => void;
+  /** Zurück zur Knopf-Auswahl der Karte. */
+  onClose: () => void;
 }
 
 type RelinkState = "idle" | "waiting" | "confirm" | "applying" | "error";
@@ -89,7 +105,7 @@ interface PendingSwitch {
   targetAlId: string | null;
 }
 
-export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
+export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
   const [state, setState] = useState<RelinkState>("idle");
   const [qr, setQr] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -123,10 +139,17 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
     setState("waiting");
   }, []);
 
-  // Karte zugeklappt → Empfang beenden (kein stiller Empfang im Hintergrund).
+  // Auf/zu → Empfang an/aus. Zu heißt: kein stiller Empfang im Hintergrund.
+  // Auf heißt: der Code steht sofort da. 1349f — bis hierher lag hinter dem
+  // Aufklappen noch ein zweiter Knopf („Empfang starten"); wer den Code sucht,
+  // hat mit dem Öffnen schon gesagt, was er will. Alle drei Abhängigkeiten sind
+  // stabil (useCallback/useMemo ohne Deps), der Effekt läuft also nur beim
+  // echten Auf/Zu-Wechsel und nicht bei jedem State-Schritt.
   useEffect(() => {
-    if (!isOpen) stopReceiving();
-  }, [isOpen, stopReceiving]);
+    if (!isOpen) { stopReceiving(); return; }
+    if (!canReceive) return;
+    startReceiving();
+  }, [isOpen, canReceive, startReceiving, stopReceiving]);
 
   // Auf den E2E-verschlüsselten Konto-Anker lauschen — nur solange der Empfang
   // aktiv ist (der Inbox-Listener reicht ihn app-weit als CustomEvent durch).
@@ -329,17 +352,10 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
     } catch { /* Clipboard nicht verfügbar — QR bleibt der Weg */ }
   }, [qr]);
 
-  return (
-    <CollapsibleSection
-      variant="card"
-      title={t("settings.deviceRelinkTitle")}
-      leading={<SectionTile icon={RefreshCcw} tone="cyan" />}
-      isOpen={isOpen}
-      onToggle={onToggle}
-    >
-      <div className="p-3 space-y-3">
-        <p className="text-xs text-fg-muted leading-relaxed">{t("settings.deviceRelinkIntro")}</p>
+  if (!isOpen) return null;
 
+  return (
+    <div className="space-y-3">
         {error && (
           <NoticeBox tone="danger" className="text-sm">
             <p role="alert">{error}</p>
@@ -347,9 +363,16 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
         )}
 
         {!canReceive ? (
-          <NoticeBox tone="warning" className="text-sm">
-            <p>{t("settings.deviceRelinkHardwareHint")}</p>
-          </NoticeBox>
+          // P14: der Grund steht dort, wo es nicht ging — und der Weg zurück
+          // gleich daneben, sonst ist das Panel eine Sackgasse.
+          <div className="space-y-3">
+            <NoticeBox tone="warning" className="text-sm">
+              <p>{t("settings.deviceRelinkHardwareHint")}</p>
+            </NoticeBox>
+            <Button variant="secondary" block onClick={onClose}>
+              <X size={18} aria-hidden="true" /> {t("common.cancel")}
+            </Button>
+          </div>
         ) : state === "applying" ? (
           <div className="flex flex-col items-center gap-3 py-6 text-fg-muted" role="status">
             <Loader2 size={24} className="animate-spin text-accent" aria-hidden="true" />
@@ -380,30 +403,42 @@ export default function RelinkThisDeviceCard({ t, isOpen, onToggle }: Props) {
             <div className="flex justify-center">
               <QrCodeTile
                 value={qr}
-                ariaLabel={t("settings.deviceRelinkQrAlt")}
+                ariaLabel={t("settings.deviceCodeQrAlt")}
                 maxWidthClass="max-w-[260px]"
               />
             </div>
             <NoticeBox tone="info">
-              <p>{t("settings.deviceRelinkWaiting")}</p>
+              <p>{t("settings.deviceCodeWaiting")}</p>
             </NoticeBox>
+            {/* Der Reparatur-Anlass steht dort, wo der Code steht — als zweiter
+                Grund, denselben Code zu zeigen, statt als eigene Karte, die
+                niemand aufklappt, der nur ein Gerät dazunehmen will (1349f). */}
+            <p className="text-xs text-fg-muted leading-relaxed">{t("settings.deviceCodeRepairHint")}</p>
             <div className="space-y-2">
               <Button variant="secondary" block onClick={copyCode}>
                 {copied
-                  ? <><Check size={18} aria-hidden="true" /> {t("settings.deviceRelinkCodeCopied")}</>
-                  : <><Copy size={18} aria-hidden="true" /> {t("settings.deviceRelinkCopyCode")}</>}
+                  ? <><Check size={18} aria-hidden="true" /> {t("settings.deviceCodeCopied")}</>
+                  : <><Copy size={18} aria-hidden="true" /> {t("settings.deviceCodeCopy")}</>}
               </Button>
-              <Button variant="secondary" block onClick={stopReceiving}>
-                <X size={18} aria-hidden="true" /> {t("common.cancel")}
+              <Button variant="secondary" block onClick={onClose}>
+                <X size={18} aria-hidden="true" /> {t("settings.deviceCodeHide")}
               </Button>
             </div>
           </div>
         ) : (
-          <Button block onClick={startReceiving}>
-            <RefreshCcw size={18} aria-hidden="true" /> {t("settings.deviceRelinkStart")}
-          </Button>
+          // Der Code wird gerade gebaut (`buildDeviceAddQrPayload` ist async und
+          // legt bei Hardware-Identität einmalig den Siegel-Schlüssel an), oder
+          // ein Fehler hat den Empfang angehalten: erneut anbieten, nie stumm
+          // leer bleiben (P14).
+          <div className="space-y-2">
+            <Button block onClick={startReceiving}>
+              <Copy size={18} aria-hidden="true" /> {t("settings.deviceCodeShowAgain")}
+            </Button>
+            <Button variant="secondary" block onClick={onClose}>
+              <X size={18} aria-hidden="true" /> {t("common.cancel")}
+            </Button>
+          </div>
         )}
-      </div>
-    </CollapsibleSection>
+    </div>
   );
 }

@@ -112,7 +112,6 @@ import TextField from "../TextField";
 import NestSection from "./NestSection";
 import TransferRateCard from "./TransferRateCard";
 import { TransferPrioritySection } from "./TransferSettingsTab";
-import RelinkThisDeviceCard from "./RelinkThisDeviceCard";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
@@ -183,6 +182,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // 510q: Akkordeon — genau eine Karte gleichzeitig offen (Geräte-Karten je
   // deviceId, plus die „Zusätzliche Sicherung"-Karte). Referenz: Menschen-Seite.
   const [openSection, setOpenSection] = useState<string | null>(null);
+  // 1349f: Sprung von den beiden Status-Karten oben („steht nicht in der Liste",
+  // „Abgleich-Ausfall") direkt an den Code dieses Geräts. Beide zeigten bis
+  // hierher auf die eigene Karte „Dieses Gerät neu koppeln"; die ist in der
+  // Karte „Gerät verbinden" aufgegangen. Ein Zähler statt eines Schalters, damit
+  // ein zweiter Druck auch dann wieder aufklappt, wenn der Nutzer zwischendurch
+  // geschlossen hat.
+  const [showCodeSignal, setShowCodeSignal] = useState(0);
   const toggleSection = (key: string) => setOpenSection((cur) => (cur === key ? null : key));
   // 662p: erwiesener Abgleich-Ausfall (dieses Gerät kann ein Geschwister-Gerät
   // nicht mehr entschlüsseln) — Dauer-Warnung oben, Weg: Relink-Karte öffnen.
@@ -598,8 +604,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               Die Liste zeigt die Server-Antwort unverändert und bemerkte das
               eigene Fehlen nicht — das war der stille Zustandswechsel. Ton
               „warning", nicht „danger": nichts ist kaputt und nichts gesperrt,
-              die App läuft weiter. Weg zurück ist die vorhandene Karte
-              „Dieses Gerät neu koppeln". */}
+              die App läuft weiter. Weg zurück ist der Code dieses Geräts in
+              der Karte „Gerät verbinden" (1349f — vorher die eigene Karte
+              „Dieses Gerät neu koppeln"). */}
           {unlisted && (
             <div role="status" aria-live="polite">
               <StatusCard
@@ -608,7 +615,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                 title={t('settings.deviceUnlistedTitle')}
                 description={t('settings.deviceUnlistedDesc')}
                 action={
-                  <Button size="sm" variant="secondary" onClick={() => setOpenSection('relink')}>
+                  <Button size="sm" variant="secondary" onClick={() => setShowCodeSignal((v) => v + 1)}>
                     {t('settings.deviceUnlistedRelink')}
                   </Button>
                 }
@@ -618,7 +625,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
 
           {/* 662p: Abgleich-Ausfall — die Geräte treffen sich, können sich aber
               nicht mehr entschlüsseln (Konto-Geheimnis passt nicht). Dauer-
-              Warnung mit direktem Weg zur Karte „Dieses Gerät neu koppeln". */}
+              Warnung mit direktem Weg an den Code dieses Geräts (1349f). */}
           {syncBroken && (
             <div role="alert">
               <StatusCard
@@ -627,7 +634,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                 title={t('settings.deviceSyncBrokenTitle')}
                 description={t('settings.deviceSyncBrokenDesc')}
                 action={
-                  <Button size="sm" variant="danger" onClick={() => setOpenSection('relink')}>
+                  <Button size="sm" variant="danger" onClick={() => setShowCodeSignal((v) => v + 1)}>
                     {t('settings.deviceSyncBrokenAction')}
                   </Button>
                 }
@@ -955,21 +962,19 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           )}
           </div>
 
-          {/* Gerät hinzufügen — steht bewusst direkt an der Geräte-Liste: wer ein
+          {/* Gerät verbinden — steht bewusst direkt an der Geräte-Liste: wer ein
               Gerät dazunehmen will, sucht es hier. 578 hatte die Karte in die
               Wolke-Einstellung verschoben; dort fand sie niemand mehr, seit 598k
               das Nest ins Wolke-Modul zog und Liste und Hinzufügen dadurch an
-              zwei verschiedenen Orten lagen. Nicht erneut dorthin verschieben. */}
-          <AddDeviceByQrCard t={t} onLinked={refresh} />
+              zwei verschiedenen Orten lagen. Nicht erneut dorthin verschieben.
 
-          {/* Dieses Gerät neu koppeln — Heilungsweg, wenn der Abgleich das
-              Konto-Geheimnis der anderen Geräte nicht (mehr) hat: Empfang wie
-              Onboarding-Tür C, aber ohne Reset und ohne Identitäts-Wechsel. */}
-          <RelinkThisDeviceCard
-            t={t}
-            isOpen={openSection === 'relink'}
-            onToggle={() => toggleSection('relink')}
-          />
+              1349f: Die Karte trägt jetzt BEIDE Richtungen — den Scanner und den
+              eigenen Code zum Herzeigen. Darunter stand bis hierher die eigene
+              Karte „Dieses Gerät neu koppeln"; sie war das einzige Zuhause des
+              Codes und erklärte sich über Reparatur, also klappte sie niemand
+              auf, der nur ein zweites Gerät dazunehmen wollte. Ein Gerät hat
+              einen Code, und der liegt dort, wo man Geräte verbindet. */}
+          <AddDeviceByQrCard t={t} onLinked={refresh} showCodeSignal={showCodeSignal} />
 
           {/* NEST (577b) — ersetzt die frühere versteckte Box „Zusätzliche
               Sicherung". Pro Bereich die Drei-Wege-Wahl je Gerät (Alle Geräte /

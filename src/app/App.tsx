@@ -1479,8 +1479,9 @@ export default function App() {
   const openDevices = () => { setPendingCloudNest("home"); setCurrentScreen("cloud"); };
 
   // 662p: Der Abgleich-Ausfall-Toast (device-sync.ts) ist antippbar und feuert
-  // dieses Signal — es öffnet die Geräte-Verwaltung, wo die Dauer-Warnung und
-  // die Karte „Dieses Gerät neu koppeln" stehen.
+  // dieses Signal — es öffnet die Geräte-Verwaltung, wo die Dauer-Warnung steht.
+  // Ihr Knopf führt von dort an den Code dieses Geräts (1349f; bis dahin auf die
+  // eigene Karte „Dieses Gerät neu koppeln", die in „Gerät verbinden" aufging).
   useEffect(() => {
     const handler = () => { setPendingCloudNest("home"); setCurrentScreen("cloud"); };
     window.addEventListener("aregoland-open-device-settings", handler);

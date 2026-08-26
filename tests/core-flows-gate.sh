@@ -4486,6 +4486,31 @@ PLAYWRIGHT_TESTS=(
   # gesetzter localStorage-Stand. 4 Tests, ~9 s lokal. Gegenprobe vor dem
   # Eintragen: alter roher Filter wieder eingesetzt -> 2 rot.
   tests/device-list-cluster.spec.ts
+
+  # 1349f — Der Geraete-Bereich zeigt BEIDE Richtungen ohne Umweg (Card 2.7.2).
+  # Der Befund: kein eingerichtetes Geraet zeigte seinen eigenen Code. Er lag
+  # hinter der Karte "Dieses Geraet neu koppeln", die sich ueber Reparatur
+  # erklaerte ("wenn der Abgleich dauerhaft nicht mehr klappt") — wer nur ein
+  # zweites Geraet dazunehmen wollte, klappte sie nie auf. Aras' Eindruck "beim
+  # Kind-Konto gar kein QR-Bild" traf zu, war aber keine Kind-Sache: der Tester
+  # sah bei FSK 6, 12 und 18 dreimal denselben Schirm (Bestandsaufnahme 1349d).
+  #
+  # Warum ins Gate: die Zusicherungen brechen LEISE. Ein Knopf, der in einen
+  # anderen Zweig rutscht, ein Text, der seinen Klickpfad verliert, ein Riegel,
+  # der aus Versehen auch den Zeigen-Weg trifft — nichts davon wirft einen
+  # Fehler, und gesehen haette es wieder niemand, bis jemand vor seinem Geraet
+  # steht. Der Weg-Unterschied unter 12 ist der heikelste Fall: ein Riegel dort
+  # schloesse die Konto-Rueckholung nach Geraeteverlust zu (P4), und die trifft
+  # gerade Kinder unter 12.
+  #
+  # Deterministisch, kein WebRTC, kein Signaling: gestubbtes /identity/list und
+  # gesetzter localStorage-Stand mit einem ECHTEN P-256-Paar (der Code entsteht
+  # aus dem rohen EC-Punkt; an einem Fantasie-JWK wuerde der Lauf stumm den
+  # Fallback-Zweig messen statt des Codes). 6 Tests, ~8 s lokal.
+  # Gegenproben vor dem Eintragen, gemessen: Zeigen-Zweig ausgebaut -> 5 von 6
+  # rot; Verwalter-Hinweis ausgebaut -> 1 rot; alter EUDI-Text zurueck -> 1 rot.
+  # Gegen den heilen Stand 6 Laeufe hintereinander: 36 von 36 gruen, kein Flaky.
+  tests/device-connect-both-ways.spec.ts
   # AUSKUNFT MIT HARDWARE-SCHLUESSEL (1178, `2 Mein Konto Modul.md` 2.6.7) —
   # der Bruch, den kein Klick-Test sieht. `collectGdprExportFull` holte seine
   # beiden Server-Teile per `Promise.all`; beide signieren vorher, und bei einem

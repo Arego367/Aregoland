@@ -1,16 +1,29 @@
 /**
- * AddDeviceByQrCard — „Gerät per QR hinzufügen" (Aufgabe 503e). Sitzt an der
+ * AddDeviceByQrCard — „Gerät verbinden" (Aufgabe 503e). Sitzt an der
  * Geräte-Liste (CloudDeviceBackupTab), wo ein Gerät dazukommt; 578 hatte die
  * Karte in die Wolke-Einstellung verschoben, 755 hat sie zurückgeholt.
  *
- * Dieses (bestehende) Gerät scannt den QR eines NEUEN Geräts (das in seinem
- * Onboarding den QR zeigt), prüft die Selbst-Zertifizierung und stellt den
- * eigenen Account-Anker (eudi_hash) Ende-zu-Ende verschlüsselt per Inbox-Relay
- * zu. Das neue Gerät verknüpft sich dann selbst.
+ * **Ein Gerät hat einen Code, und es gibt zwei Richtungen** (1349f). Beide
+ * liegen hier nebeneinander, ohne Umweg:
+ *
+ * - **Scannen** — dieses (bestehende) Gerät liest den `AG1d`-Code eines ANDEREN
+ *   Geräts, prüft die Selbst-Zertifizierung und stellt den eigenen Konto-Anker
+ *   (eudi_hash + Konto-Geheimnis) Ende-zu-Ende verschlüsselt per Inbox-Relay
+ *   zu. Das andere Gerät verknüpft sich damit selbst.
+ * - **Zeigen** — dieses Gerät zeigt seinen EIGENEN Code und wartet auf den
+ *   Anker ({@link ShowThisDeviceCodePanel}). Bis 1349f lag das ausschließlich
+ *   hinter der Karte „Dieses Gerät neu koppeln", die sich über Reparatur
+ *   erklärte: kein eingerichtetes Gerät zeigte seinen Code ohne Umweg, egal bei
+ *   welcher FSK-Stufe. Das war Aras' Befund „beim Kind-Konto gar kein QR-Bild",
+ *   nur traf er jedes Konto gleich.
+ *
+ * Der Verwalter-Weg („Kind-Gerät ersetzen", {@link ReplaceChildDeviceCard})
+ * nutzt denselben Baustein mit abweichendem Zustell-Weg (`deliver`) — dort geht
+ * es um das Gerät des KINDES, darum hat er den Zeigen-Zweig nicht.
  */
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Check, X, Loader2, QrCode, Camera } from "lucide-react";
+import { Check, X, Loader2, QrCode, Camera, Terminal, Users } from "lucide-react";
 import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
@@ -21,6 +34,7 @@ import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import TextField from "../TextField";
+import ShowThisDeviceCodePanel from "./ShowThisDeviceCodePanel";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -47,6 +61,15 @@ export interface AddDeviceByQrCardProps {
    * nicht mehr koppelbar (P5).
    */
   allowPasteCode?: boolean;
+  /**
+   * 1349f: Signal von außen, den Zeigen-Zweig aufzuklappen. Jede Erhöhung öffnet
+   * ihn (der Wert selbst zählt nicht). Daran hängen die beiden Status-Karten
+   * oben auf der Geräte-Seite — „dieses Gerät steht nicht in der Liste" (1131b)
+   * und der erwiesene Abgleich-Ausfall (662p): ihr Knopf führte bis hierher auf
+   * die eigene Karte „Dieses Gerät neu koppeln", und die gibt es nicht mehr.
+   * Der Weg, den sie meinen, ist der Code dieses Geräts.
+   */
+  showCodeSignal?: number;
   /** Überschreibt Titel/Erklärung/Erfolgstext für den Verwalter-Weg. */
   title?: string;
   hint?: string;
@@ -55,7 +78,7 @@ export interface AddDeviceByQrCardProps {
 }
 
 export default function AddDeviceByQrCard({
-  t, onLinked, deliver, allowPasteCode = true, title, hint, sentText, sendErrorText,
+  t, onLinked, deliver, allowPasteCode = true, showCodeSignal = 0, title, hint, sentText, sendErrorText,
 }: AddDeviceByQrCardProps) {
   // 593a: Weitere Geräte hinzufügen ist eine kritische Aktion — ein unbestätigtes
   // Gerät darf seinen Konto-Anker nicht an ein neues Gerät weitergeben.
@@ -69,15 +92,28 @@ export default function AddDeviceByQrCard({
   // Testphasen-Hack): ab FSK 12 ist EUDI ohnehin Pflicht (siehe auth/fsk.ts), da
   // greift die normale „Gerät bestätigen"-Bestätigung wie beim Erwachsenen-Konto.
   const childBelowEudiAge = isChildAccount() && loadFskLevel() < 12;
+  /**
+   * Darf dieses Gerät einen Konto-Anker WEITERGEBEN — also scannen oder einen
+   * eingefügten Code annehmen? Genau die Bedingung, die hier bis 1349f am
+   * gemeinsamen Knopf-Block hing; sie steht jetzt benannt da, weil der
+   * Zeigen-Zweig sie ausdrücklich NICHT teilt.
+   */
+  const canDeliverAnchor = trusted || childBelowEudiAge;
+  // 1349f: Der Zeigen-Zweig gehört zu DIESEM Gerät. Der Verwalter-Weg (`deliver`)
+  // handelt vom Gerät des Kindes — dort wäre der eigene Code das falsche Angebot.
+  const canShowOwnCode = !deliver;
   const scannerRef = useRef<QrCameraScanner | null>(null);
   const scanProcessed = useRef(false);
   const [scanActive, setScanActive] = useState(false);
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'unconfirmed' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
-  // Manueller Pfad für Geräte ohne Kamera (Nest-Speicher-Gerät auf einem Server,
-  // Aufgabe 577c): den im Terminal angezeigten Koppel-Code einfügen statt scannen.
+  // Manueller Pfad für Geräte ohne Bildschirm (Nest-Speicher-Gerät auf einem
+  // Server, Aufgabe 577c): den im Terminal gedruckten Code einfügen statt scannen.
   const [pasteActive, setPasteActive] = useState(false);
   const [pasteCode, setPasteCode] = useState('');
+  // Zeigen-Zweig: dieses Gerät hält seinen eigenen Code hin (ShowThisDeviceCodePanel).
+  const [showCodeActive, setShowCodeActive] = useState(false);
+  const cardRef = useRef<HTMLDivElement | null>(null);
 
   // 582i: Anker zustellen UND auf die Empfangs-Bestätigung des neuen Geräts warten,
   // bevor wir Erfolg melden. Der Relay selbst ist best-effort (kein Zustell-Beleg) —
@@ -128,6 +164,24 @@ export default function AddDeviceByQrCard({
 
   useEffect(() => () => stopScanner(), [stopScanner]);
 
+  // Sprung von den Status-Karten oben auf der Seite direkt an den Code (1349f).
+  // Nur auf ECHTE Erhöhungen reagieren, sonst risse der erste Render das Panel
+  // von selbst auf. `block: "start"` ohne `behavior` — ruhig, kein Smooth-Scroll
+  // (P13, und damit auch nichts, was `prefers-reduced-motion` verletzt).
+  const lastShowSignal = useRef(showCodeSignal);
+  useEffect(() => {
+    if (showCodeSignal === lastShowSignal.current) return;
+    lastShowSignal.current = showCodeSignal;
+    if (!canShowOwnCode) return;
+    stopScanner();
+    setPasteActive(false);
+    setPasteCode('');
+    setError(null);
+    setState('idle');
+    setShowCodeActive(true);
+    cardRef.current?.scrollIntoView({ block: 'start' });
+  }, [showCodeSignal, canShowOwnCode, stopScanner]);
+
   const startScanner = useCallback(async () => {
     setError(null);
     setState('idle');
@@ -170,6 +224,10 @@ export default function AddDeviceByQrCard({
   }, [t, deliverAnchor]);
 
   return (
+    // Der Wrapper trägt nur das Ref für den Sprung von oben (1349f) — der
+    // Baustein `SettingsCard` bleibt unangetastet (P3), ein reines `div` ohne
+    // Klassen ändert am Layout nichts.
+    <div ref={cardRef}>
     <SettingsCard className="space-y-3">
       <div className="flex items-start gap-3">
         <div className="p-2 rounded-lg shrink-0 bg-accent-soft text-accent">
@@ -234,20 +292,60 @@ export default function AddDeviceByQrCard({
           <Loader2 size={18} className="animate-spin" aria-hidden="true" />
           <span className="text-sm">{t('settings.deviceAddSending')}</span>
         </div>
-      ) : (!trusted && !childBelowEudiAge) ? (
-        <DeviceConfirmBanner />
+      ) : showCodeActive ? (
+        <ShowThisDeviceCodePanel t={t} isOpen onClose={() => setShowCodeActive(false)} />
       ) : (
         <div className="space-y-2">
-          <Button block onClick={startScanner}>
-            <Camera size={18} aria-hidden="true" /> {t('settings.deviceAddScanBtn')}
-          </Button>
-          {allowPasteCode && (
-            <Button variant="secondary" block onClick={() => { setPasteActive(true); setError(null); setState('idle'); }}>
-              {t('settings.deviceAddPasteBtn')}
+          {/* Kind unter 12: der Verwalter-Weg steht VORN, der QR-Weg bleibt
+              darunter erreichbar (`Agenten/FSK-Stufen.md` — „Zweitgerät koppeln
+              trägt bewusst keine Stufe … unter 12 sieht ein Kind den QR-Weg
+              nicht, sondern den Verwalter-Weg"). Ein Riegel wäre hier falsch: er
+              schlösse die Konto-Rückholung nach Geräteverlust zu (P4), und die
+              trifft gerade Kinder unter 12. Also Weg-Unterschied statt Sperre —
+              was zuerst dasteht, ist der gemeinte Weg. Der Klickpfad ist am Code
+              nachgesehen (FamilyTab → „Geräte" → „Neues Gerät verbinden", nur
+              unter FSK 12 gerendert), nicht geraten (A4). */}
+          {canShowOwnCode && childBelowEudiAge && (
+            <NoticeBox tone="info" icon={<Users size={16} aria-hidden="true" />}>
+              <p>{t('settings.deviceAddChildGuardianWay')}</p>
+            </NoticeBox>
+          )}
+
+          {canDeliverAnchor ? (
+            <Button block onClick={startScanner}>
+              <Camera size={18} aria-hidden="true" /> {t('settings.deviceAddScanBtn')}
             </Button>
+          ) : (
+            // 593a: Den Anker WEITERGEBEN ist die kritische Aktion — die bleibt
+            // dem unbestätigten Gerät verwehrt. Seinen eigenen Code ZEIGEN ist
+            // das Gegenteil (dieses Gerät empfängt) und bleibt darum offen; sonst
+            // hätte der Umbau den Weg zurück ins Konto zugemacht (P5).
+            <DeviceConfirmBanner />
+          )}
+
+          {canShowOwnCode && (
+            <Button variant="secondary" block onClick={() => { setShowCodeActive(true); setError(null); setState('idle'); }}>
+              <QrCode size={18} aria-hidden="true" /> {t('settings.deviceAddShowBtn')}
+            </Button>
+          )}
+
+          {allowPasteCode && canDeliverAnchor && (
+            <div className="pt-1 space-y-1">
+              <Button variant="secondary" block onClick={() => { setPasteActive(true); setError(null); setState('idle'); }}>
+                <Terminal size={18} aria-hidden="true" /> {t('settings.deviceAddPasteBtn')}
+              </Button>
+              {/* Der Knopf sagt jetzt, wofür er da ist — vorher hieß er
+                  „Stattdessen Code einfügen" und meinte einen Text-Code, den ein
+                  Handy nirgends zeigt. Aras stand genau davor: „diesen CODE gibts
+                  es nirgendwo." Gedacht ist er für ein Gerät ohne Bildschirm (ein
+                  Nest-Speicher auf einem Server druckt seinen Code als Zeile,
+                  `daemon/nest/nest-config.js`), und genau das steht jetzt dran. */}
+              <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceAddPasteWhy')}</p>
+            </div>
           )}
         </div>
       )}
     </SettingsCard>
+    </div>
   );
 }

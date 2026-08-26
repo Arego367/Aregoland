@@ -79,9 +79,12 @@ test('verdient: sagt das Ehrliche und nennt den Weg zurück', async ({ page }) =
   // Er behauptet NICHT, dass jemand das Gerät entfernt hat — das weiß es nicht.
   expect(text).toContain('steht nicht in der geräte-liste');
   expect(text).toContain('weiß dieses gerät nicht');
-  // Was daraus folgt und wie man zurückkommt, steht dabei.
+  // Was daraus folgt und wie man zurückkommt, steht dabei. 1349f: der Weg heißt
+  // nicht mehr „neu koppeln" (die Karte gibt es nicht mehr), sondern nennt die
+  // Handlung selbst — Code zeigen und mit einem anderen Gerät scannen. Geprüft
+  // wird weiter DASS der Weg dasteht, nicht welches Wort er trägt.
   expect(text).toContain('abgleich');
-  expect(text).toContain('koppeln');
+  expect(text).toContain('code zeigen');
 });
 
 test('lässt sich nicht wegklicken', async ({ page }) => {
