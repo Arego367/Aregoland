@@ -1,10 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   Newspaper, Calendar, FileText, Globe, ChevronRight,
   ArrowLeft, Users, MapPin, Clock, Info, MessageSquare,
-  Package, Download, ShieldCheck, Fingerprint,
+  Package, Download, ShieldCheck, Fingerprint, Flag, Check,
 } from "lucide-react";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
+import Button from "./Button";
+import NoticeBox from "./NoticeBox";
+import InlineError from "./InlineError";
+import RadioCardGroup from "./RadioCardGroup";
 
 /**
  * Aufgabe 1178b — Öffentlicher Render eines Hauses unter aregoland.eu/<slug>.
@@ -109,6 +113,205 @@ function formatDate(iso: string): string {
   } catch {
     return iso;
   }
+}
+
+/**
+ * Der Melde-Weg (Aufgabe 1421, Card 6.103).
+ *
+ * DSA Art. 16 verlangt für Hosting-Dienste ein Melde- und Abhilfeverfahren,
+ * ohne Größen-Ausnahme. Bis 1421 hatte diese Seite keinen: kein Knopf, kein
+ * Hinweis, kein Wort. Drei Sachen stehen dabei nicht zur Auswahl:
+ *
+ *   * Er steht auf JEDER Seite, auch der fast leeren — darum sitzt er im
+ *     äußeren Rahmen und nicht in einem Reiter.
+ *   * Er braucht KEIN KONTO. Die Seite ist ohne Konto erreichbar, also muss
+ *     der Weg es auch sein; wer erst eines anlegen muss, meldet nicht.
+ *   * Er fragt NIEMANDEN NACH DEM ALTER (**R12**).
+ *
+ * Er ist kein Baustein, den der Gründer einschaltet: die Pflicht ist unsere,
+ * nicht seine. Darum gibt es hier auch keine Bedingung, unter der er fehlt.
+ */
+const MELDE_GRUENDE = [
+  { value: 'illegal',   label: 'Verstößt gegen ein Gesetz' },
+  { value: 'impressum', label: 'Impressum fehlt oder stimmt nicht' },
+  { value: 'privacy',   label: 'Hier stehen Daten über mich' },
+  { value: 'scam',      label: 'Betrug oder Täuschung' },
+  { value: 'minors',    label: 'Gefährdet Kinder oder Jugendliche' },
+  { value: 'other',     label: 'Etwas anderes' },
+] as const;
+
+const DETAIL_MAX = 4000;
+
+/**
+ * Die Felder tragen die Theme-Rollen direkt statt des kanonischen
+ * Eingabefeldes (0.1.37). Das ist kein Eigenbau aus Bequemlichkeit: `TextField`
+ * zieht `useTranslation` mit, und damit käme der ganze Wortschatz-Apparat der
+ * App in dieses Bündel — genau das, was der eigene Bau der öffentlichen Seite
+ * abgeschafft hat (Deckblatt 1163, **P10**: ein Besucher, der ein Impressum
+ * lesen will, lädt nicht die halbe App). Knopf, Hinweis, Absage und die
+ * Grund-Auswahl sind dagegen die kanonischen Bausteine — die kommen ohne
+ * Wortschatz aus. Ein wortschatz-freies Eingabefeld fehlt; das ist gemeldet
+ * (**P3**: fehlt ein Baustein, wird er definiert, nicht im Screen erfunden).
+ */
+const FELD_KLASSE =
+  "w-full bg-surface border border-line-strong rounded-xl px-3 py-2 text-sm text-fg " +
+  "placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
+function MeldeFuss({ slug, hausName }: { slug: string; hausName: string }) {
+  const [offen, setOffen] = useState(false);
+  const [grund, setGrund] = useState<string>('illegal');
+  const [detail, setDetail] = useState('');
+  const [stelle, setStelle] = useState('');
+  const [email, setEmail] = useState('');
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [nummer, setNummer] = useState<string | null>(null);
+  const formId = useId();
+  const detailId = `${formId}-detail`;
+  const stelleId = `${formId}-stelle`;
+  const emailId = `${formId}-email`;
+
+  async function senden() {
+    setLaeuft(true);
+    setFehler(null);
+    try {
+      const r = await fetch(`/public-space/${encodeURIComponent(slug)}/report`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: grund, detail, where: stelle, email }),
+      });
+      const json = await r.json().catch(() => null);
+      // **P16** — bestätigt wird erst, wenn die Meldung wirklich angekommen ist.
+      // Was nicht abgeschickt wurde, gilt als nicht geschehen; ein „danke" für
+      // eine Meldung, die niemand hat, wäre die schlimmste Antwort von allen.
+      if (r.ok && json?.ok && json?.reference) {
+        setNummer(String(json.reference));
+        return;
+      }
+      setFehler(
+        r.status === 429 ? 'Gerade kamen viele Meldungen von hier. Bitte in ein paar Minuten noch einmal.'
+        : json?.error === 'detail_required' ? 'Bitte schreib kurz, worum es geht.'
+        : 'Die Meldung ist nicht angekommen. Bitte versuch es noch einmal.',
+      );
+    } catch {
+      setFehler('Die Meldung ist nicht angekommen — keine Verbindung. Bitte versuch es noch einmal.');
+    } finally {
+      setLaeuft(false);
+    }
+  }
+
+  return (
+    <div className="mt-8 border-t border-line px-4 py-5">
+      <div className="flex items-center gap-3 flex-wrap">
+        <p className="text-[11px] text-fg-muted flex-1 min-w-0">© {hausName}</p>
+        {!offen && !nummer && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setOffen(true)}
+            aria-expanded={false}
+            aria-controls={formId}
+          >
+            <Flag size={14} aria-hidden="true" />
+            Diese Seite melden
+          </Button>
+        )}
+      </div>
+
+      {/* Die gelungene Meldung hinterlässt nichts Sichtbares — darum steht die
+          Bestätigung als accent-Box mit Haken an derselben Stelle wie sonst die
+          Absage, und sie bleibt stehen (0.1.12). Kein Erfolgs-Toast. */}
+      {nummer && (
+        <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />} className="mt-3">
+          Deine Meldung ist bei Aregoland angekommen. Merk dir die Nummer{' '}
+          <span className="font-mono font-bold">{nummer}</span>, wenn du nachfragen willst.
+        </NoticeBox>
+      )}
+
+      {offen && !nummer && (
+        <div id={formId} className="mt-4 space-y-4">
+          <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+            Deine Meldung geht an <b>Aregoland</b>, nicht an dieses Haus. Du brauchst dafür kein Konto,
+            und wir fragen dich nicht nach deinem Alter.
+          </NoticeBox>
+
+          <div>
+            <p className="text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-2">Worum geht es?</p>
+            <RadioCardGroup
+              options={MELDE_GRUENDE.map((g) => ({ value: g.value, label: g.label }))}
+              value={grund}
+              onChange={setGrund}
+              ariaLabel="Grund der Meldung"
+            />
+          </div>
+
+          <div>
+            <label htmlFor={detailId} className="block text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1">
+              Was genau?
+            </label>
+            <textarea
+              id={detailId}
+              className={`${FELD_KLASSE} min-h-[104px] resize-y`}
+              value={detail}
+              maxLength={DETAIL_MAX}
+              onChange={(e) => setDetail(e.target.value)}
+              placeholder="Beschreib kurz, was hier nicht stimmt."
+            />
+            <p className="text-[10px] text-fg-muted text-end mt-1">
+              {detail.length} / {DETAIL_MAX}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor={stelleId} className="block text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1">
+              Wo auf der Seite? <span className="normal-case font-normal tracking-normal">(freiwillig)</span>
+            </label>
+            <input
+              id={stelleId}
+              className={FELD_KLASSE}
+              value={stelle}
+              maxLength={200}
+              onChange={(e) => setStelle(e.target.value)}
+              placeholder="z. B. im Impressum"
+            />
+          </div>
+
+          <div>
+            <label htmlFor={emailId} className="block text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1">
+              Deine E-Mail <span className="normal-case font-normal tracking-normal">(freiwillig — nur, wenn du eine Antwort willst)</span>
+            </label>
+            <input
+              id={emailId}
+              type="email"
+              className={FELD_KLASSE}
+              value={email}
+              maxLength={200}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="du@example.org"
+            />
+          </div>
+
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => { setOffen(false); setFehler(null); }} disabled={laeuft}>
+              Abbrechen
+            </Button>
+            <Button
+              variant="primary"
+              onClick={senden}
+              disabled={laeuft || detail.trim().length < 5}
+              aria-describedby={fehler ? `${formId}-fehler` : undefined}
+            >
+              {laeuft ? 'Wird gesendet…' : 'Melden'}
+            </Button>
+          </div>
+          {/* Die Absage steht als Zeile unter dem Knopf und bleibt stehen, bis
+              der nächste Versuch startet (0.1.56) — kein Toast, der weg ist,
+              bevor der Melder überlegt hat, was er ändern soll. */}
+          {fehler && <InlineError id={`${formId}-fehler`}>{fehler}</InlineError>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function PublicSpace({ slug }: { slug: string }) {
@@ -444,6 +647,13 @@ export default function PublicSpace({ slug }: { slug: string }) {
           )}
 
         </div>
+
+        {/* Der Melde-Weg sitzt AUSSERHALB der Reiter-Logik — er steht damit auf
+            jeder Seite, auch auf der fast leeren, und lässt sich nicht durch
+            einen Reiter-Wechsel verlieren. DSA Art. 16 gilt für Hosting-Dienste
+            ohne Größen-Ausnahme, und die Pflicht ist unsere, nicht die des
+            Gründers: es gibt darum keine Bedingung, unter der er hier fehlt. */}
+        <MeldeFuss slug={slug} hausName={space.name} />
       </div>
     </div>
   );

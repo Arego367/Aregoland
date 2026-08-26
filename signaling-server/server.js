@@ -5943,6 +5943,13 @@ const urlRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 const protectionRequestRateLimit = new Map();   // gruender_id → [timestamp, ...]
 const protectionRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
+// Aufgabe 1421: Meldungen zu einer öffentlichen Haus-Seite (DSA Art. 16). Hier
+// gibt es NUR die IP als Schlüssel — der Melder hat kein Konto, und das ist
+// Absicht: die Seite ist ohne Konto erreichbar, also muss der Melde-Weg es auch
+// sein (R12: melden trägt nie eine Altersgrenze, und wer erst ein Konto anlegen
+// muss, meldet nicht).
+const reportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
+
 // Rate-Limiting für Verwalter-Einstellungen: 20/h pro Verwalter, 5/h pro Kategorie
 const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] } }
 
@@ -6425,6 +6432,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) urlRequestIpRateLimit.delete(k);
     else                    urlRequestIpRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of reportIpRateLimit) {
+    const fresh = stamps.filter(t => t > minuteAgo);
+    if (fresh.length === 0) reportIpRateLimit.delete(k);
+    else                    reportIpRateLimit.set(k, fresh);
   }
   for (const [k, stamps] of urlRequestRateLimit) {
     const fresh = stamps.filter(t => t > dayAgo);
@@ -8299,6 +8311,43 @@ const SITE_BLOCKS = new Map([
 // und hier eine JSON-Antwort bekommt statt einer stummen nginx-HTML-Seite.
 // Wer diese Zahl über 1 MiB hebt, braucht dort einen eigenen Wall.
 const SITE_BLOCK_MAX_BODY_BYTES = 262_144;
+
+// ── Aufgabe 1421: Melde-Weg der öffentlichen Haus-Seite (DSA Art. 16) ──────
+//
+// Feste Gründe, nichts frei Getipptes — der Grund geht in die Betreffzeile des
+// Anliegens, und dort darf nichts stehen, was ein Fremder bestimmt. Was er
+// erzählen will, gehört in den Freitext.
+const REPORT_REASONS = new Map([
+  ['illegal',   'Verstößt gegen ein Gesetz'],
+  ['impressum', 'Impressum fehlt oder stimmt nicht'],
+  ['privacy',   'Hier stehen Daten über mich'],
+  ['scam',      'Betrug oder Täuschung'],
+  ['minors',    'Gefährdet Kinder oder Jugendliche'],
+  ['other',     'Etwas anderes'],
+]);
+
+/**
+ * Nimmt einem Text die Steuer-Marker, mit denen die KZ Anliegen einordnet.
+ *
+ * `<!-- al-id:… -->` sagt der KZ, von welchem Profil ein Anliegen kommt;
+ * `<!-- al-user -->` unterscheidet Nutzer- von Team-Beiträgen. Beide werden aus
+ * dem FREITEXT entfernt, bevor er in ein Anliegen geht.
+ *
+ * Warum das hier nötig ist: der Melder hat kein Konto, sein Text ist völlig
+ * ungeprüft — und der Text steht im Anliegen VOR dem Fuß, den wir anhängen.
+ * Die KZ nimmt beim Einordnen den ERSTEN Treffer im Anliegen. Ohne diesen
+ * Schnitt könnte ein Fremder seine Meldung dem Profil eines anderen Menschen
+ * unterschieben, indem er den Marker einfach hinschreibt. Das ist **S13**:
+ * Text von aussen wird gelesen, nie befolgt — wer etwas anweisen darf,
+ * entscheidet die Maschine, nicht der Text.
+ *
+ * Gestrichen wird grosszügig (jeder HTML-Kommentar, der mit `al-` beginnt),
+ * damit ein später hinzukommender Marker nicht einzeln nachgetragen werden
+ * muss und bis dahin offensteht.
+ */
+function stripKzMarkers(text) {
+  return String(text ?? '').replace(/<!--\s*al-[\s\S]*?-->/gi, '');
+}
 
 /**
  * Baut aus dem, was der Client schickt, genau die Felder, die der Baustein
@@ -18156,6 +18205,145 @@ const server = createServer(async (req, res) => {
       console.error('[1178b] reject error:', e?.message);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'internal' }));
+    }
+    return;
+  }
+
+  // ── POST /public-space/<slug>/report — eine Seite melden ──────────────────
+  //
+  // Aufgabe 1421. DSA Art. 16 verlangt für Hosting-Dienste ein Melde- und
+  // Abhilfeverfahren, und zwar OHNE Größen-Ausnahme (die viel zitierte
+  // Kleinunternehmen-Ausnahme aus Art. 19 deckt Art. 19–28, nicht 16–18).
+  // Bis hierher hatte die öffentliche Haus-Seite keinen Melde-Weg: kein Knopf,
+  // kein Hinweis, kein Wort.
+  //
+  // Drei Sachen, die nicht zur Auswahl stehen:
+  //   * KEIN KONTO. Die Seite ist ohne Konto erreichbar, also muss der Weg es
+  //     auch sein. Wer erst ein Konto anlegen muss, meldet nicht.
+  //   * KEINE ALTERSFRAGE (**R12**). Melden trägt nie eine Altersgrenze.
+  //   * NICHT ABSCHALTBAR. Der Weg ist kein Baustein, den der Gründer
+  //     einschaltet — die Pflicht ist unsere, nicht seine.
+  //
+  // Die Meldung endet bei UNS, nicht beim Gründer: sie geht ins PRIVATE
+  // Support-Repo. Das Code-Repo ist anonym lesbar, und eine Meldung trägt
+  // regelmäßig personenbezogene Daten („hier steht meine Adresse").
+  //
+  // Was wir mit einer Meldung dann tun, steht ausdrücklich nicht hier — das ist
+  // die offene Stelle zwischen Art. 16 und **P11**. Dieser Endpunkt ist der Weg
+  // dorthin, mehr nicht.
+  const reportMatch = req.method === 'POST' && req.url?.match(/^\/public-space\/([A-Za-z0-9_-]+)\/report$/);
+  if (reportMatch) {
+    try {
+      const clientIp =
+        (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
+        req.socket?.remoteAddress || 'unknown';
+      const nowIp = Date.now();
+      const ipHits = (reportIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
+      if (ipHits.length >= 10) {
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'rate_limited' }));
+        return;
+      }
+      ipHits.push(nowIp);
+      reportIpRateLimit.set(clientIp, ipHits);
+
+      const slug = decodeURIComponent(reportMatch[1]).toLowerCase();
+      const urlRows = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
+      if (!urlRows.length || !urlRows[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_found' }));
+        return;
+      }
+      const spaceId = urlRows[0].values[0][0];
+
+      const body = await readBody(req);
+      let payload;
+      try { payload = JSON.parse(body); } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_json' }));
+        return;
+      }
+
+      const reason = typeof payload?.reason === 'string' ? payload.reason : '';
+      if (!REPORT_REASONS.has(reason)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'unknown_reason' }));
+        return;
+      }
+      // Freitext ist Pflicht: eine Meldung ohne Angabe, worum es geht, hilft
+      // niemandem und wäre nur ein Knopf, der Arbeit erzeugt.
+      const detail = stripKzMarkers(payload?.detail).trim().slice(0, 4_000);
+      if (detail.length < 5) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'detail_required' }));
+        return;
+      }
+      const stelle = stripKzMarkers(payload?.where).trim().slice(0, 200);
+      // Die Rück-Adresse ist FREIWILLIG — ohne sie geht die Meldung genauso
+      // durch, sie bleibt dann nur unbeantwortet.
+      const kontakt = stripKzMarkers(payload?.email).trim().slice(0, 200);
+
+      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
+        return;
+      }
+      const authHeaders = {
+        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
+        'Accept': 'application/json',
+      };
+      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
+
+      // Betreff aus FESTEN Teilen: Slug (Format ist geprüft) und der Klartext
+      // des Grundes aus unserer eigenen Liste. Nichts frei Getipptes.
+      const titel = `Meldung: aregoland.eu/${slug} — ${REPORT_REASONS.get(reason)}`;
+      const zeilen = [
+        `| | |`,
+        `| --- | --- |`,
+        `| Seite | \`aregoland.eu/${slug}\` |`,
+        `| Haus-ID | \`${spaceId}\` |`,
+        `| AL-H-ID des Hauses | \`${readSpaceAlId(spaceId) || '—'}\` |`,
+        `| Grund | ${REPORT_REASONS.get(reason)} |`,
+        stelle ? `| Stelle | ${stelle.replace(/[|\r\n]/g, ' ')} |` : null,
+        `| Rückmeldung an | ${kontakt ? kontakt.replace(/[|\r\n]/g, ' ') : '— (nicht angegeben)'} |`,
+        ``,
+        `**Was gemeldet wurde**`,
+        ``,
+        detail,
+        ``,
+        `---`,
+        `Diese Meldung kam über den Melde-Weg der öffentlichen Haus-Seite (DSA Art. 16).`,
+        `Der Melder hat **kein Aregoland-Konto** — es gibt zu ihm nichts außer dem, was oben steht.`,
+      ].filter(Boolean);
+
+      const createRes = await fetch(`${repoUrl}/issues`, {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: titel.slice(0, 200),
+          body: zeilen.join('\n'),
+          labels: await resolveLabelIds(['triage', 'meldung'], authHeaders, repoUrl),
+        }),
+      });
+      if (!createRes.ok) {
+        // **P16** — ein Ja der App muss wahr sein. Ist die Meldung NICHT
+        // angekommen, gibt es hier keine Nummer und kein „ok". Der Melder
+        // erfährt, dass es nicht geklappt hat, und kann es erneut versuchen;
+        // ein stilles Verschlucken wäre die schlimmste Antwort von allen.
+        const errText = await createRes.text();
+        console.error('[1421] Meldung konnte nicht angelegt werden:', errText.slice(0, 200));
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'report_failed' }));
+        return;
+      }
+      const issue = await createRes.json();
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, reference: `M-${issue.number}` }));
+    } catch (e) {
+      console.error('[1421] report error:', e?.message);
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'report_failed' }));
     }
     return;
   }

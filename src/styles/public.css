@@ -20,3 +20,13 @@
 @source '../public-main.tsx';
 @source '../app/components/PublicSpace.tsx';
 @source '../app/components/MediaOverlay.tsx';
+/* Aufgabe 1421 — der Melde-Weg (DSA Art. 16) benutzt die kanonischen Bausteine
+ * statt eigener Knoepfe und Kaesten (P3). Genau diese vier kommen ohne den
+ * Wortschatz-Apparat der App aus und passen darum in dieses Buendel; das
+ * kanonische Eingabefeld (0.1.37) zieht `useTranslation` mit und bleibt
+ * draussen (P10, siehe FELD_KLASSE in PublicSpace.tsx). */
+@source '../app/components/Button.tsx';
+@source '../app/components/NoticeBox.tsx';
+@source '../app/components/InlineError.tsx';
+@source '../app/components/RadioCardGroup.tsx';
+@source '../app/components/ui/utils.ts';

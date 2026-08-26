@@ -4121,6 +4121,27 @@ PLAYWRIGHT_TESTS=(
   #       Eintragen: Sprung ausgebaut -> rot; Marken-Format geaendert -> rot;
   #       zurueckgedreht -> gruen. Ohne WebRTC -> ~12 s, deterministisch.
   tests/help-link-jump.spec.ts
+  # MELDE-WEG der oeffentlichen Haus-Seite (1421, Card 6.103). DSA Art. 16
+  #       verlangt fuer Hosting-Dienste ein Melde- und Abhilfeverfahren, OHNE
+  #       Groessen-Ausnahme — die Ausnahme aus Art. 19 deckt Art. 19-28, nicht
+  #       16-18. Bis 1421 hatte die Seite keines: kein Knopf, kein Hinweis, kein
+  #       Wort. Die Zusicherung ist keine Server-Frage (die haengt in
+  #       signaling-server/public-space-report.smoke.mjs), sondern eine des
+  #       Bildschirms: ob der Weg wirklich DASTEHT, auch auf der fast leeren
+  #       Seite, ob er ohne Konto geht und ob er bedienbar ist, sieht man erst
+  #       im echten DOM. Gemessen wird darum auf einer Seite, auf der FAST
+  #       NICHTS eingeschaltet ist — der Normalfall am ersten Tag und genau der
+  #       Fall, in dem so ein Weg leicht verlorengeht.
+  #       Geprueft: der Knopf steht da; kein Feld fragt nach dem Alter (R12);
+  #       jedes Bedienelement ist benannt und hoch genug (R5); die Bestaetigung
+  #       erscheint ERST, wenn die Meldung wirklich angekommen ist, sonst die
+  #       Absage unter dem Knopf (P16); Grund und Text gehen wirklich raus.
+  #       Gegenprobe vor dem Eintragen, je einzeln eingebaut: Fusszeile
+  #       ausgebaut -> rot; Bestaetigung auch ohne Erfolg -> rot; Absende-Knopf
+  #       nie gesperrt -> rot; Grund nicht mitgeschickt -> rot. 4 von 4
+  #       gefangen. Gegen den heilen Stand 5 von 5 Laeufe gruen, ~7 s, kein
+  #       WebRTC, deterministisch.
+  tests/public-space-report.spec.ts
   # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
   #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat
   #       frueher beides gleichzeitig: an jeder Zeile ein Loeschen-Kreuz, unten
