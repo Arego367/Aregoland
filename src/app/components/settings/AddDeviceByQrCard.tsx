@@ -298,10 +298,10 @@ export default function AddDeviceByQrCard({
         <div className="space-y-2">
           {/* Kind unter 12: der Verwalter-Weg steht VORN, der QR-Weg bleibt
               darunter erreichbar (`Agenten/FSK-Stufen.md` — „Zweitgerät koppeln
-              trägt bewusst keine Stufe … unter 12 sieht ein Kind den QR-Weg
-              nicht, sondern den Verwalter-Weg"). Ein Riegel wäre hier falsch: er
-              schlösse die Konto-Rückholung nach Geräteverlust zu (P4), und die
-              trifft gerade Kinder unter 12. Also Weg-Unterschied statt Sperre —
+              trägt bewusst keine Stufe … Unter 12 führt der Verwalter-Weg — er
+              sperrt aber nicht"). Ein Riegel wäre hier falsch: er schlösse die
+              Konto-Rückholung nach Geräteverlust zu (P4), und die trifft gerade
+              Kinder unter 12. Also Weg-Unterschied statt Sperre —
               was zuerst dasteht, ist der gemeinte Weg. Der Klickpfad ist am Code
               nachgesehen (FamilyTab → „Geräte" → „Neues Gerät verbinden", nur
               unter FSK 12 gerendert), nicht geraten (A4). */}
