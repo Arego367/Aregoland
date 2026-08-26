@@ -55,6 +55,7 @@ import Toggle, { ToggleTrack } from "./Toggle";
 import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
+import WebsiteSection from "./spaces/WebsiteSection";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
 import WorldTab from "./spaces/WorldTab";
@@ -310,7 +311,7 @@ import { purgeSpaceData, allowSpaceAgain } from "@/app/lib/space-purge";
 // auch die Raum-Wolke-Rechte vergeben — der Kreis speist den Vollmacht-Planer.
 import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
-import { signalingWsUrl } from "@/app/lib/server-base";
+import { signalingWsUrl, apiUrl } from "@/app/lib/server-base";
 
 // 1171b: Long-Press-Handler für Chat-Nachrichten. `onContextMenu` deckt sowohl
 // den Desktop-Rechtsklick als auch das Long-Press-Gesto auf iOS/Android
@@ -1229,6 +1230,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [roomVoucherCode, setRoomVoucherCode] = useState("");
   // 1178a: Öffentliche URL — Antrag-Flow
   const [urlRequest, setUrlRequest] = useState<SpaceUrlRequest | null>(null);
+  // Aufgabe 1421k: der Stand der Webseiten-Bausteine. Gelesen wird er aus
+  // derselben Quelle, die auch der Besucher sieht (/public-space/<kürzel>) —
+  // so steht in der Einstellung nie etwas anderes als draußen. Der Zähler
+  // stösst das Nachlesen nach jeder Änderung an.
+  const [siteBlocks, setSiteBlocks] = useState<Record<string, { enabled: boolean; payload: Record<string, unknown> }>>({});
+  const [siteReloadTick, setSiteReloadTick] = useState(0);
   const [urlRequestLoading, setUrlRequestLoading] = useState(false);
   const [urlSheetOpen, setUrlSheetOpen] = useState(false);
   const [urlSlug, setUrlSlug] = useState("");
@@ -2058,6 +2065,39 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id, view, activeTab]);
+
+  // 1421k: Der Stand der Webseiten-Bausteine — gelesen aus derselben Quelle,
+  // die auch der Besucher sieht (`/public-space/<kürzel>`). Damit steht in der
+  // Einstellung nie etwas anderes als draußen; ein zweiter, lokaler Stand
+  // liefe früher oder später auseinander, und dann wüsste der Gründer nicht
+  // mehr, was wirklich öffentlich ist (**S6**).
+  //
+  // Nur bei freigeschalteter Adresse: ohne sie gibt es keine Seite und
+  // entsprechend nichts zu lesen.
+  useEffect(() => {
+    const slug = urlRequest?.status === "approved" ? urlRequest.slug_wish : null;
+    if (!slug || !selectedSpace || view !== "detail" || activeTab !== "settings") {
+      setSiteBlocks({});
+      return;
+    }
+    let cancelled = false;
+    fetch(apiUrl(`/public-space/${encodeURIComponent(slug)}`))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { site?: { blocks?: Record<string, Record<string, unknown>> } } | null) => {
+        if (cancelled || !json?.site?.blocks) return;
+        // Was der Server liefert, ist bereits die Liste der EINGESCHALTETEN
+        // Bausteine — ein ausgeschalteter fehlt dort ganz. Also ist alles,
+        // was ankommt, an.
+        const stand: Record<string, { enabled: boolean; payload: Record<string, unknown> }> = {};
+        for (const [id, payload] of Object.entries(json.site.blocks)) {
+          stand[id] = { enabled: true, payload };
+        }
+        setSiteBlocks(stand);
+      })
+      .catch(() => { /* Kein Netz: der Stand bleibt, wie er war. */ });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSpace?.id, view, activeTab, urlRequest?.status, urlRequest?.slug_wish, siteReloadTick]);
 
   // 1134a: Freigabe-Stand des Hauses laden, sobald der Gründer in den
   // Settings-Tab wechselt — gleicher Weg wie beim URL-Antrag darüber. Nur der
@@ -12984,6 +13024,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         </div>
                       );
                     })()}
+                  </SettingsSection>
+
+                  {/* ── Webseite — die Bausteine (Aufgabe 1421k, Entwurf A) ──
+                      Steht nur da, wenn die Adresse wirklich freigeschaltet ist:
+                      ohne Adresse gibt es keine Seite, und ein Abschnitt zum
+                      Einstellen von etwas, das es nicht gibt, wäre ein leeres
+                      Versprechen. Der Antrag darüber ist der Weg dorthin. */}
+                  <SettingsSection
+                    id="website"
+                    icon={<Globe size={16} aria-hidden="true" />}
+                    title="Webseite"
+                    visible={myRole === "founder" && urlRequest?.status === "approved" && !!urlRequest?.slug_wish}
+                    isOpen={settingsOpen["website"] ?? false}
+                    onToggle={() => toggleSection("website")}
+                  >
+                    <WebsiteSection
+                      spaceId={selectedSpace.id}
+                      slug={urlRequest?.slug_wish ?? ""}
+                      bausteine={siteBlocks}
+                      onGeaendert={() => setSiteReloadTick((n) => n + 1)}
+                    />
                   </SettingsSection>
 
                   {/* ── Externer Kalender-Feed (Aufgabe 1161) ── */}

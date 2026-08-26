@@ -1,0 +1,149 @@
+import { test, expect, type Page } from '@playwright/test';
+import { stableBoundingBox } from './stable-box';
+
+/**
+ * Die Webseite-Sektion in den Haus-Einstellungen (Deckblatt 1421k, Card 6.102).
+ *
+ * Warum es diesen Test gibt: An dieser Stelle entscheidet ein Mensch, was von
+ * seinem Haus die Ende-zu-Ende-Verschlüsselung verlässt. Die Zusicherungen sind
+ * darum alle welche des Bildschirms — ob wirklich nichts von allein an ist
+ * (**P16**), ob der erste Druck fragt statt zu schalten (**S6**), und ob beim
+ * Ausschalten die Wahrheit dasteht statt eines beruhigenden Satzes.
+ *
+ * Am Server sieht man davon nichts: dort kommt in allen Fällen derselbe
+ * Aufruf an — oder eben keiner.
+ *
+ * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
+ */
+
+const HOST = '#website-section-test-host';
+
+test.use({ viewport: { width: 1280, height: 1800 } });
+
+async function mount(page: Page, zustand: 'leer' | 'teils' = 'leer'): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async (z) => {
+    const m = await import('/tests/website-section.mount.ts');
+    await m.mount(z as 'leer' | 'teils');
+  }, zustand);
+  await page.waitForSelector(HOST);
+}
+
+/** Alle Schalter der Sektion — das Impressum hat bewusst keinen. */
+const SCHALTER = `${HOST} [role="switch"]`;
+
+test.describe('Webseite-Sektion — nichts ist von allein an (P16)', () => {
+  test('bei frischer Adresse steht jeder Schalter auf aus', async ({ page }) => {
+    await mount(page, 'leer');
+    const n = await page.locator(SCHALTER).count();
+    expect(n).toBeGreaterThan(5);
+    for (let i = 0; i < n; i++) {
+      await expect(page.locator(SCHALTER).nth(i)).toHaveAttribute('aria-checked', 'false');
+    }
+    await expect(page.locator(HOST)).toContainText('Noch kein Baustein an');
+  });
+
+  test('das Impressum hat ein Schloss statt eines Schalters', async ({ page }) => {
+    await mount(page, 'leer');
+    // Ein GESPERRTER Schalter wäre ein „geht nicht" ohne Erklärung (P14) —
+    // hier steht stattdessen, warum es immer an ist.
+    await expect(page.locator(HOST)).toContainText('Steht immer');
+    await expect(page.locator(HOST)).toContainText('Pflicht');
+    await expect(
+      page.locator(HOST).getByRole('switch', { name: /Impressum/ }),
+    ).toHaveCount(0);
+  });
+});
+
+test.describe('Webseite-Sektion — der erste Druck fragt (S6)', () => {
+  test('nennt Feld für Feld, was hinausgeht — und schaltet noch nicht', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('switch', { name: /Kontakt/ }).click();
+
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('verlässt die Ende-zu-Ende-Verschlüsselung');
+    await expect(dialog).toContainText('ohne Aregoland-Konto');
+    // Feld für Feld — nicht „deine Daten".
+    await expect(dialog).toContainText('die Anschrift');
+    await expect(dialog).toContainText('die Telefonnummer');
+    await expect(dialog).toContainText('die Öffnungszeiten');
+    // Und was NICHT hinausgeht, steht auch da.
+    await expect(dialog).toContainText('Alles andere aus dem Haus');
+
+    // Es ging nichts zum Server — der Dialog ist noch offen.
+    let raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus).toHaveLength(0);
+
+    // Und nach dem Schließen steht der Schalter immer noch auf aus. Erst
+    // danach geprüft: solange der Dialog offen ist, verdeckt sein Overlay den
+    // Hintergrund für die Sprachausgabe — der Schalter ist dann richtigerweise
+    // gar nicht erreichbar.
+    await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+    await expect(page.locator(HOST).getByRole('switch', { name: /Kontakt/ }))
+      .toHaveAttribute('aria-checked', 'false');
+    raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus).toHaveLength(0);
+  });
+
+  test('Abbrechen schaltet nichts', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('switch', { name: /Angebot/ }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Abbrechen' }).click();
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus).toHaveLength(0);
+  });
+
+  test('erst der zweite Druck schickt wirklich etwas los', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('switch', { name: /Willkommen/ }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Öffentlich schalten' }).click();
+    await page.waitForTimeout(300);
+
+    // Ohne Konto auf diesem Gerät kommt der Aufruf gar nicht bis zum Server —
+    // dann steht der Grund als Zeile unter der Zeile (0.1.56), und ein „Ja"
+    // gibt es nicht (**P16**). Mit Konto ginge der Aufruf raus. Beides ist ein
+    // Beweis dafür, dass der zweite Druck etwas auslöst und der erste nicht.
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    const absage = await page.locator(`${HOST} [role="alert"], ${HOST} .text-danger`).count();
+    expect(raus.length > 0 || absage > 0).toBe(true);
+  });
+});
+
+test.describe('Webseite-Sektion — beim Ausschalten die Wahrheit', () => {
+  test('sagt, dass Kopiertes nicht zurückzuholen ist', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('switch', { name: /Willkommen/ }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('sofort weg');
+    await expect(dialog).toContainText('nicht zurückholen');
+    // Kein beruhigendes „ist wieder privat" — das wäre eine Zusage, die wir
+    // nicht halten können (**S7**).
+    await expect(dialog).not.toContainText('wieder privat');
+  });
+
+  test('zeigt den Stand jedes Bausteins, nicht was möglich wäre', async ({ page }) => {
+    await mount(page, 'teils');
+    const text = await page.locator(HOST).innerText();
+    expect(text).toContain('11.240 Zeichen');       // der lange Rechtstext
+    expect(text).toContain('Am Mühlgraben 14');      // das Impressum
+    expect(text).toContain('Noch nichts eingetragen'); // die leeren Bausteine
+  });
+});
+
+test('Tap-Ziele und Namen halten (R5)', async ({ page }) => {
+  await mount(page, 'teils');
+  const bedienbar = page.locator(`${HOST} button, ${HOST} [role="switch"]`);
+  const n = await bedienbar.count();
+  expect(n).toBeGreaterThan(8);
+  for (let i = 0; i < n; i++) {
+    const el = bedienbar.nth(i);
+    if (!(await el.isVisible())) continue;
+    const box = await stableBoundingBox(el);
+    expect(box.height, `Bedienelement ${i} ist zu flach`).toBeGreaterThanOrEqual(38);
+    const name = await el.evaluate((node) => {
+      const e = node as HTMLElement;
+      return (e.getAttribute('aria-label') || e.textContent || '').trim();
+    });
+    expect(name, `Bedienelement ${i} hat keinen Namen`).not.toBe('');
+  }
+});

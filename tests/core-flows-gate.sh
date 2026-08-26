@@ -4168,6 +4168,26 @@ PLAYWRIGHT_TESTS=(
   #       (erste Fassung: 4 von 5). Gegen den heilen Stand 5 von 5 Laeufe gruen,
   #       ~11 s, kein WebRTC, deterministisch.
   tests/public-space-seite.spec.ts
+  # WEBSEITE-SEKTION im Haus (1421k, Card 6.102) — die Gegenstelle zur Seite
+  #       darueber: dort wird gemessen, was ANKOMMT, hier, wie ein Mensch
+  #       entscheidet, was ueberhaupt hinausgeht. An dieser Stelle verlaesst
+  #       Inhalt die Ende-zu-Ende-Verschluesselung, und die Zusicherungen sind
+  #       alle welche des Bildschirms: am Server kommt in allen Faellen derselbe
+  #       Aufruf an — oder eben keiner.
+  #       Geprueft: bei frischer Adresse steht JEDER Schalter auf aus (P16);
+  #       das Impressum hat ein Schloss mit Grund statt eines gesperrten
+  #       Schalters (P14); der erste Druck OEFFNET NUR den Dialog und nennt
+  #       Feld fuer Feld, was hinausgeht (S6) — es geht dabei nichts zum Server;
+  #       Abbrechen schaltet nichts; erst der zweite Druck loest aus; beim
+  #       Ausschalten steht die Wahrheit da („sofort weg", „nicht
+  #       zurueckholen") und ausdruecklich NICHT „wieder privat" (S7); der
+  #       Stand-Text zeigt den Inhalt, nicht die Moeglichkeit.
+  #       Gegenprobe vor dem Eintragen, je einzeln eingebaut: Dialog
+  #       uebersprungen -> rot; Feld-Liste weggelassen -> rot; Impressum
+  #       bekommt einen Schalter -> rot; Ausschalt-Wahrheit beschoenigt -> rot;
+  #       Stand-Text zeigt Moeglichkeiten -> rot. Gegen den heilen Stand 5 von 5
+  #       Laeufe gruen, ~12 s, kein WebRTC, deterministisch.
+  tests/website-section.spec.ts
   # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
   #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat
   #       frueher beides gleichzeitig: an jeder Zeile ein Loeschen-Kreuz, unten

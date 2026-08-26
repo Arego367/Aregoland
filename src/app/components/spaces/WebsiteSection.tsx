@@ -1,0 +1,302 @@
+/**
+ * Die Webseite-Sektion in den Haus-Einstellungen (Deckblatt 1421k, Entwurf A).
+ *
+ * Hier stellt der Gründer ein, was von seinem Haus unter `aregoland.eu/<kürzel>`
+ * im offenen Internet steht. **Feste Bausteine zum An- und Ausschalten, kein
+ * Seiten-Editor** — wer eine große Webseite will, baut sie woanders.
+ *
+ * Die drei Sätze, die diese Datei trägt:
+ *
+ *   * **Nichts ist von allein an** (**P16**). Kein Baustein kommt vorbelegt,
+ *     auch die Haus-Beschreibung nicht. Eine frisch freigeschaltete Adresse
+ *     zeigt nur das Impressum.
+ *   * **Der erste Druck schaltet nicht ein, er fragt** (**S6**). Der Dialog
+ *     nennt Feld für Feld, was hinausgeht, und sagt den einen Satz: dieser
+ *     Baustein verlässt die Ende-zu-Ende-Verschlüsselung. Erst der zweite
+ *     Druck schaltet.
+ *   * **Beim Ausschalten die Wahrheit.** Von unserer Seite ist er sofort weg —
+ *     was andere schon kopiert haben, kann niemand zurückholen. Das steht da,
+ *     statt es zu verschweigen (**S7**).
+ *
+ * Eigene Datei, weil `SpacesScreen.tsx` schon über 16.000 Zeilen hat. Sie hängt
+ * dort als eine `SettingsSection` wie jede andere.
+ */
+
+import { useState } from "react";
+import {
+  Globe, FileText, Home, Star, MapPin, Newspaper, Calendar, Package,
+  Lock, Pencil, Trash2, Info, Users,
+} from "lucide-react";
+import Button from "../Button";
+import NoticeBox from "../NoticeBox";
+import InlineError from "../InlineError";
+import { ConfirmDialog } from "@/app/components/ui/AppDialog";
+import Toggle from "../Toggle";
+import SectionTile, { type SectionTileTone } from "../SectionTile";
+import {
+  publishSiteBlock, SITE_LIMITS,
+  type SiteBlockId, type SiteBlockPayload,
+} from "@/app/lib/space-site-publish";
+
+/** Ein Baustein, wie ihn der Gründer sieht. */
+interface BausteinDef {
+  id: SiteBlockId;
+  name: string;
+  ton: SectionTileTone;
+  icon: typeof Globe;
+  /** Das Impressum trägt ein Schloss statt eines Schalters — Pflicht (§ 5 DDG). */
+  pflicht?: boolean;
+  /** Was hinausgeht — Feld für Feld, für den Dialog vor dem Einschalten (S6). */
+  raus: string[];
+}
+
+/**
+ * Die feste Liste. Sie ist nicht erweiterbar, und das ist der Unterschied
+ * zwischen festen Bausteinen und einem Baukasten. Die Reihenfolge hier ist die
+ * Reihenfolge auf der Seite.
+ */
+const BAUSTEINE: BausteinDef[] = [
+  {
+    id: "impressum", name: "Impressum", ton: "green", icon: FileText, pflicht: true,
+    raus: ["Name des Verantwortlichen", "Anschrift", "Kontakt", "Vertretung, Register und USt-IdNr., wenn du sie einträgst"],
+  },
+  {
+    id: "willkommen", name: "Willkommen", ton: "teal", icon: Home,
+    raus: ["die Überschrift", "deinen Text"],
+  },
+  {
+    id: "angebot", name: "Angebot", ton: "amber", icon: Star,
+    raus: ["Titel und Text jedes Eintrags"],
+  },
+  {
+    id: "kontakt", name: "Kontakt", ton: "blue", icon: MapPin,
+    raus: ["die Anschrift", "die Telefonnummer", "die E-Mail-Adresse", "die Öffnungszeiten"],
+  },
+  {
+    id: "news", name: "Neuigkeiten", ton: "violet", icon: Newspaper,
+    raus: ["jeden Beitrag mit Datum, Titel und Text", "NICHT: wer im Haus ihn geschrieben hat"],
+  },
+  {
+    id: "recht:datenschutz", name: "Datenschutz", ton: "cyan", icon: FileText,
+    raus: ["deinen ganzen Datenschutz-Text"],
+  },
+  {
+    id: "recht:agb", name: "AGB", ton: "indigo", icon: FileText,
+    raus: ["deinen ganzen AGB-Text"],
+  },
+  {
+    id: "recht:widerruf", name: "Widerruf", ton: "pink", icon: FileText,
+    raus: ["deine ganze Widerrufsbelehrung"],
+  },
+];
+
+/** Termine und Dateien haben ihre eigenen Wege — hier nur der Schalter. */
+const ANHAENGE: BausteinDef[] = [
+  { id: "termine", name: "Termine", ton: "pink", icon: Calendar,
+    raus: ["Titel, Datum, Uhrzeit und Ort jedes öffentlichen Termins", "NICHT: wer zugesagt hat"] },
+  { id: "dateien", name: "Dateien", ton: "indigo", icon: Package,
+    raus: ["Titel, Dateiname, Größe und Prüfsumme jeder freigegebenen Datei", "die Kennung des HAUSES im Siegel — nicht deine Geräte-Kennung"] },
+];
+
+export interface WebsiteSectionProps {
+  spaceId: string;
+  slug: string;
+  /** Was gerade an ist — kommt aus /public-space/<slug> bzw. dem lokalen Stand. */
+  bausteine: Partial<Record<string, { enabled: boolean; payload: SiteBlockPayload }>>;
+  /** Nach jeder Änderung: den Stand neu holen. */
+  onGeaendert: () => void;
+  /** „Adresse abgeben" — liegt beim Aufrufer, weil es die Adresse betrifft. */
+  onAdresseAbgeben?: () => void;
+}
+
+export default function WebsiteSection({
+  spaceId, slug, bausteine, onGeaendert, onAdresseAbgeben,
+}: WebsiteSectionProps) {
+  const [frage, setFrage] = useState<{ def: BausteinDef; einschalten: boolean } | null>(null);
+  const [laeuft, setLaeuft] = useState<string | null>(null);
+  const [fehler, setFehler] = useState<{ id: string; grund: string } | null>(null);
+
+  const alle = [...BAUSTEINE, ...ANHAENGE];
+  const anzahlAn = alle.filter((b) => bausteine[b.id]?.enabled).length;
+
+  async function schalte(def: BausteinDef, einschalten: boolean) {
+    setLaeuft(def.id);
+    setFehler(null);
+    const stand = bausteine[def.id]?.payload ?? {};
+    const antwort = await publishSiteBlock(spaceId, def.id, einschalten, stand);
+    setLaeuft(null);
+    // 0.1.56: die Absage steht als Zeile unter der Zeile, die sie ausgelöst
+    // hat — kein Toast, der weg ist, bevor der Gründer überlegt hat.
+    if (!antwort.ok) { setFehler({ id: def.id, grund: antwort.grund }); return; }
+    onGeaendert();
+  }
+
+  function zeile(def: BausteinDef) {
+    const an = !!bausteine[def.id]?.enabled;
+    const stand = standText(def, bausteine[def.id]?.payload);
+    return (
+      <div key={def.id} className="border-t border-line first:border-t-0">
+        <div className="flex items-center gap-3 py-2.5">
+          <SectionTile icon={def.icon} tone={def.ton} className="w-8 h-8 rounded-lg shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold">{def.name}</p>
+            <p className="text-[11px] text-fg-muted leading-snug">
+              {def.pflicht && <span className="text-warning font-semibold">Pflicht · </span>}
+              {stand}
+            </p>
+          </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`${def.name} bearbeiten`}
+            onClick={() => { /* Das Bearbeiten-Blatt hängt der Aufrufer ein. */ }}
+          >
+            <Pencil size={15} aria-hidden="true" />
+          </Button>
+          {def.pflicht ? (
+            // Kein Schalter, sondern ein Schloss mit Grund daneben: ein
+            // gesperrter Schalter wäre ein „geht nicht" ohne Erklärung (P14).
+            <span
+              className="w-11 flex items-center justify-center text-fg-muted"
+              title="Eine Seite unter unserer Domain ohne Verantwortlichen gibt es nicht (§ 5 DDG)"
+            >
+              <Lock size={16} aria-hidden="true" />
+              <span className="sr-only">Steht immer — Pflichtangabe</span>
+            </span>
+          ) : (
+            <Toggle
+              checked={an}
+              onChange={() => setFrage({ def, einschalten: !an })}
+              disabled={laeuft === def.id}
+              aria-label={`${def.name} öffentlich zeigen`}
+            />
+          )}
+        </div>
+        {fehler?.id === def.id && <InlineError className="pb-2">{fehler.grund}</InlineError>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-fg-muted leading-relaxed">
+        Was hier an ist, steht im offenen Internet — lesbar ohne Aregoland-Konto.
+      </p>
+
+      <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex items-center gap-3">
+        <Globe size={18} className="text-accent shrink-0" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-accent break-all">aregoland.eu/{slug}</p>
+          <p className="text-[11px] text-fg-muted">
+            {anzahlAn === 0
+              ? "Noch kein Baustein an — die Seite zeigt nur dein Impressum."
+              : `${anzahlAn} von ${alle.length} Bausteinen öffentlich`}
+          </p>
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">Bausteine</p>
+        <div className="bg-surface border border-line rounded-xl px-3">
+          {BAUSTEINE.map(zeile)}
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">
+          Aus dem Haus
+        </p>
+        <div className="bg-surface border border-line rounded-xl px-3">
+          {ANHAENGE.map(zeile)}
+        </div>
+        <p className="text-[11px] text-fg-muted mt-1.5 leading-snug">
+          Termine und Dateien kommen aus dem Haus selbst. Hier steht nur, ob sie auch
+          auf der Webseite erscheinen.
+        </p>
+      </div>
+
+      <div>
+        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">
+          Was die Kopfzeile zeigt
+        </p>
+        <div className="bg-surface border border-line rounded-xl px-3">
+          {zeile({
+            id: "kopf", name: "Mitglieder-Zahl zeigen", ton: "green", icon: Users,
+            raus: ["wie viele Menschen im Haus sind — nur die Zahl, nie ein Name"],
+          })}
+        </div>
+      </div>
+
+      <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
+        Auf jeder Seite steht unten „Diese Seite melden". Den Weg gibt es immer —
+        er ist kein Baustein und lässt sich nicht ausschalten.
+      </NoticeBox>
+
+      {onAdresseAbgeben && (
+        <Button variant="soft" tone="danger" block onClick={onAdresseAbgeben}>
+          <Trash2 size={15} aria-hidden="true" />
+          Adresse abgeben
+        </Button>
+      )}
+
+      {/* ── Der Dialog vor dem Schalten (S6) ──────────────────────── */}
+      {/* Der kanonische Bestätigungs-Dialog (0.1.8), kein Eigenbau: Titel,
+          Beschreibung, zwei Knöpfe — und die Feld-Liste als `children`
+          dazwischen, genau dafür ist der Schlitz da. */}
+      <ConfirmDialog
+        open={!!frage}
+        onOpenChange={(offen: boolean) => { if (!offen) setFrage(null); }}
+        title={
+          frage?.einschalten
+            ? `„${frage.def.name}" öffentlich zeigen?`
+            : `„${frage?.def.name ?? ""}" wieder verstecken?`
+        }
+        description={
+          frage?.einschalten
+            ? "Dieser Baustein verlässt die Ende-zu-Ende-Verschlüsselung. Ab dem Einschalten liegt er auf unserem Server und kann von jedem im Internet gelesen werden — ohne Aregoland-Konto, ohne Anmeldung."
+            : "Von deiner Seite ist der Baustein sofort weg. Was Suchmaschinen oder Leser bereits kopiert haben, können wir nicht zurückholen — das kann niemand."
+        }
+        confirmLabel={frage?.einschalten ? "Öffentlich schalten" : "Verstecken"}
+        variant={frage?.einschalten ? "default" : "destructive"}
+        busy={!!frage && laeuft === frage.def.id}
+        onConfirm={() => {
+          const f = frage;
+          setFrage(null);
+          if (f) void schalte(f.def, f.einschalten);
+        }}
+      >
+        {frage?.einschalten && (
+          <div className="mb-5 p-3 bg-surface-2 rounded-xl text-[13px] leading-relaxed">
+            <p className="font-semibold mb-1">Was hinausgeht:</p>
+            <ul className="list-disc ps-5 space-y-0.5 text-fg-muted">
+              {frage.def.raus.map((r) => <li key={r}>{r}</li>)}
+            </ul>
+            <p className="font-semibold mt-2 mb-1">Was nicht hinausgeht:</p>
+            <p className="text-fg-muted">Alles andere aus dem Haus — Räume, Chats, Mitglieder.</p>
+          </div>
+        )}
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+/** Kurzer Stand einer Zeile — was drinsteht, nicht was möglich wäre. */
+function standText(def: BausteinDef, payload?: SiteBlockPayload): string {
+  if (def.id === "kopf") return "Steht sonst in der Kopfzeile neben dem Namen";
+  if (def.id === "termine") return "Die als öffentlich markierten Termine des Hauses";
+  if (def.id === "dateien") return "Die freigegebenen Dateien des Hauses";
+  if (!payload) return "Noch nichts eingetragen";
+
+  const grenzen = SITE_LIMITS[def.id];
+  if (grenzen?.maxEintraege) {
+    const n = payload.items?.length ?? 0;
+    return n === 0 ? "Noch nichts eingetragen" : `${n} ${n === 1 ? "Eintrag" : "Einträge"}`;
+  }
+  if (def.id === "impressum") {
+    const i = payload as { name?: string; address?: string };
+    return [i.name, i.address].filter(Boolean).join(" · ") || "Noch nichts eingetragen";
+  }
+  const text = payload.text ?? "";
+  if (!text.trim()) return "Noch nichts eingetragen";
+  return `${text.length.toLocaleString("de-DE")} Zeichen`;
+}

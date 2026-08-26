@@ -8291,6 +8291,13 @@ const SITE_BLOCKS = new Map([
   ['angebot',           { felder: { title: 120, text: 400 }, maxEintraege: 12 }],
   ['kontakt',           { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 }],
   ['news',              { felder: { title: 200, text: 2_000, date: 20 }, maxEintraege: 20 }],
+  // Termine und Dateien tragen KEINEN eigenen Inhalt — der kommt aus dem Haus
+  // über `calendar-broadcast` und `downloads-broadcast`. Hier steht nur der
+  // Schalter: ob sie auch auf der Webseite erscheinen. Ohne diese beiden
+  // Einträge hätte der Gründer keinen Weg, sie einzuschalten, und die Seite
+  // zeigte sie nie (P16 gilt auch für sie — nichts ist von allein an).
+  ['termine',           { felder: {}, maxEintraege: 0 }],
+  ['dateien',           { felder: {}, maxEintraege: 0 }],
   // Die drei Rechtstexte sind EIN Baustein-Typ in drei Fächern, aber je ein
   // eigener Eintrag — sonst müsste ein Push alle drei tragen und der Rumpf
   // würde dreimal so groß.
