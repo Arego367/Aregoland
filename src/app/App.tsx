@@ -61,6 +61,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
 import { setDeviceTrust } from "@/app/auth/device-trust";
 import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, type FskLevel, type FskStatus } from "@/app/auth/fsk";
+import { startChildLinkRequestFlusher } from "@/app/lib/child-link-pending";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
@@ -811,6 +812,12 @@ export default function App() {
     window.addEventListener("aregoland-open-emergency-help", open);
     return () => window.removeEventListener("aregoland-open-emergency-help", open);
   }, []);
+
+  // 1353d: Eine noch unbestätigte Bitte um eine Verwalter-Verknüpfung liegt auf
+  // DIESEM Gerät (der Server puffert nichts, **S2**). Sie geht raus, sobald der
+  // Verwalter erreichbar ist — also beim Start, bei Netz und beim Zurückkommen in
+  // den Vordergrund. Läuft von selbst leer, wenn nichts wartet.
+  useEffect(() => { startChildLinkRequestFlusher(); }, []);
 
   // Forgejo #98: EINE Quelle für beide Ungelesen-Zähler (Menschen-Kachel = alle
   // Chats, Kreis-Kachel = nur Gruppen). Die Chat-Liste meldet jede Änderung
@@ -3605,7 +3612,6 @@ export default function App() {
           <FamilyTab
             onBack={() => setCurrentScreen("kreis")}
             t={i18n.t.bind(i18n)}
-            onFskUpdated={() => setFskStatus(loadFsk())}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}

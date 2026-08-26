@@ -10354,6 +10354,19 @@ function healAccountGuardians(deviceId, { full = false } = {}) {
 const SELF_DETERMINATION_FSK = 12;
 
 /**
+ * 1353d: Wie lange die unterschriebene Bitte eines Kindes um eine Verknüpfung
+ * gilt. Sie wartet auf dem Verwalter-Gerät, bis der Mensch sie sieht — das
+ * Fünf-Minuten-Fenster der übrigen signierten Aufrufe reicht dafür nicht.
+ *
+ * Warum trotzdem kurz: Das Kind unterschreibt EINMAL, beim Scannen. Hebt ein
+ * Verwalter seine Kopie auf, kann er eine gelöste Verknüpfung innerhalb dieser
+ * Frist per Replay wiederherstellen. 24 h deckt „Verwalter war über Nacht
+ * offline" ab, ohne daraus ein Druckmittel zu machen; danach unterschreibt das
+ * Kind auf Knopfdruck neu.
+ */
+const CHILD_LINK_REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
  * DIE eine Server-Regel für „ab 12 bestimmt das Kind selbst" (987).
  *
  * Ab FSK 12 hat das Kind sein (später EUDI-verbürgtes) eigenes Alter; ab da wird
@@ -18052,10 +18065,32 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /child-link — Kind mit Elternteil verknüpfen (in user_auth) ──────
+  //
+  // 1353d: Der Endpunkt braucht ZWEI Unterschriften — die des Kindes (es hat den
+  // Code gescannt) UND die des Verwalters (er hat die Anfrage auf seinem Gerät
+  // bestätigt). Vorher genügte die des Kindes, und der Verwalter erfuhr die
+  // Verknüpfung erst hinterher per Benachrichtigung. Der Verwalter-Code trägt
+  // aber nur seine Geräte-Kennung, und die ist kein Geheimnis — jeder Kontakt
+  // hat sie liegen. Wer sie kannte, hängte sich als Kind an einen Fremden, und
+  // dieser Fremde stand danach als Verwalter über dem Konto, ohne je zugestimmt
+  // zu haben.
+  //
+  // **Der Code bekommt bewusst KEINE Frist.** Er trägt eine öffentliche Kennung;
+  // ein Ablauf-Datum darauf schützt nichts und behauptet Schutz (**S7**), und wer
+  // die Kennung kennt, tippt sie ohnehin ein — der Eingabe-Weg steht in der App
+  // direkt neben dem Scanner. Das Tor ist die Bestätigung, nicht die Uhr.
+  //
+  // **Der Server hält dabei nichts vor** (**S2**): eine wartende Anfrage wäre
+  // Server-Wissen. Sie liegt auf dem Gerät des Kindes (`child-link-pending.ts`)
+  // und reist über den blinden Inbox-Relay zum Verwalter; erst dessen Bestätigung
+  // ruft diesen Endpunkt auf.
   if (req.method === 'POST' && req.url === '/child-link') {
     try {
       const body = await readBody(req);
-      const { child_id, parent_id, child_public_key_jwk, signature, timestamp } = JSON.parse(body);
+      const {
+        child_id, parent_id, child_public_key_jwk, signature, timestamp,
+        guardian_signature, guardian_timestamp, guardian_public_key_jwk,
+      } = JSON.parse(body);
       if (!child_id || !parent_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_id, parent_id, signature, timestamp erforderlich' }));
@@ -18076,8 +18111,20 @@ const server = createServer(async (req, res) => {
       // Schlüssel). Ohne diesen Nachweis könnte jeder, der eine fremde
       // Aregoland-ID kennt, sich blind als Verwalter eintragen und das Opfer
       // dabei auf FSK 0 herabstufen. Der Server glaubt den IDs NICHT mehr blind.
-      const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      //
+      // 1353d: Die Bitte des Kindes wartet jetzt auf dem Verwalter-Gerät, bis der
+      // Mensch sie sieht — sie kann also nicht mehr binnen fünf Minuten hier
+      // ankommen. Das Fenster ist darum CHILD_LINK_REQUEST_TTL_MS (24 h), und die
+      // Kürze ist Absicht: Das Kind unterschreibt EINMAL, im Moment des Scannens
+      // (im Hintergrund nachzuunterschreiben ginge nicht, ohne bei schlüssel-
+      // gebundenen Konten eine Fingerabdruck-Abfrage auszulösen). Ein Verwalter,
+      // der seine Kopie aufhebt, könnte eine gelöste Verknüpfung sonst beliebig
+      // lange per Replay wiederherstellen — mit 24 h ist dieses Fenster kurz, und
+      // ab Stufe 12 löst das Kind sie über `/child-settings/remove-guardian`
+      // sofort wieder. Läuft die Frist ab, unterschreibt das Kind auf Knopfdruck
+      // neu (bewusste Handlung, Fingerabdruck also in Ordnung).
+      const tsDelta = Date.now() - new Date(timestamp).getTime();
+      if (!Number.isFinite(tsDelta) || tsDelta > CHILD_LINK_REQUEST_TTL_MS || tsDelta < -5 * 60 * 1000) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
@@ -18101,6 +18148,65 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Verknüpfung nicht vom Kind autorisiert' }));
         return;
       }
+      // ── 1353d: Und jetzt die Unterschrift des VERWALTERS ────────────────────
+      //
+      // Fail-closed (**S10**): fehlt sie, entsteht nichts. Der signierte String
+      // trägt den Zeitstempel der Kind-Bitte mit — die Bestätigung gilt damit für
+      // GENAU diese eine Anfrage und lässt sich nicht auf eine andere ummünzen
+      // (gleiche Härtung wie bei `/child-settings/remove-guardian`, 986).
+      if (!guardian_signature || !guardian_timestamp) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'guardian_confirmation_required',
+          message: 'Die Verknüpfung muss der Verwalter selbst bestätigen',
+        }));
+        return;
+      }
+      const gTsAge = Math.abs(Date.now() - new Date(guardian_timestamp).getTime());
+      if (!Number.isFinite(gTsAge) || gTsAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'guardian_timestamp_expired' }));
+        return;
+      }
+      // Der mitgelieferte Verwalter-Schlüssel muss zur parent_id hashen — sonst
+      // zählt er nicht (gleicher Anker-Nachweis wie beim Kind, 374).
+      const gKeyErr = await suppliedKeyAnchorError(parent_id, guardian_public_key_jwk);
+      if (gKeyErr) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: gKeyErr, message: suppliedKeyAnchorMessage(gKeyErr) }));
+        return;
+      }
+      const gDataToVerify = parent_id + 'child_link_confirm' + child_id + timestamp + guardian_timestamp;
+      if (!await verifyIdentityOwnership(parent_id, guardian_signature, gDataToVerify, guardian_public_key_jwk)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'invalid_guardian_signature',
+          message: 'Verknüpfung nicht vom Verwalter bestätigt',
+        }));
+        return;
+      }
+      // ── 1353c: Das FSK-18-Tor gehört an den Server ─────────────────────────
+      //
+      // Ein bestätigter Erwachsener kann sich nicht zum Kind machen. Bis 1353c
+      // stand diese Sperre allein in der Oberfläche (`childLinkBlocked` in
+      // `QRCodeScreen.tsx` / das Gate im `FamilyTab`) — eine Stufe, die in der
+      // Oberfläche entscheidet, ist keine Regel (FSK-Regel 2, dahinter **S17**).
+      // Die Oberfläche bleibt als Höflichkeit stehen.
+      //
+      // Die Stufe kommt kontoweit aus dem Anker (`getAccountFsk`), nie aus dem
+      // Aufruf. Der Riegel steht bewusst HINTER beiden Unterschriften: sonst
+      // verriete die Absage jedem Fremden, ob hinter einer bekannten Kennung ein
+      // bestätigter Erwachsener steht (**R4**, Katalog-Regel 3 „der Nachweis kommt
+      // vor der Stufe"). So antwortet er nur einem Paar, das sich beidseitig
+      // ausgewiesen hat.
+      if (isConfirmedAdultAccount(child_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          error: 'child_is_adult',
+          message: 'Ein bestätigtes Erwachsenen-Konto kann kein Kind-Konto werden',
+        }));
+        return;
+      }
       // Aktuellen Verwalter-Status prüfen — 1046: KONTOWEIT, nicht auf der Zeile
       // des Geräts, das gerade den QR gescannt hat. Sonst trug nur dieses eine
       // Gerät den Verwalter, und die schon gekoppelten Geschwister-Zeilen liefen
@@ -18118,10 +18224,26 @@ const server = createServer(async (req, res) => {
         return;
       }
       // Freien Platz belegen und den Stand auf allen Konto-Zeilen festschreiben.
-      // `fsk_stufe = 0` gilt jetzt fürs ganze Konto: die FSK wird kontoweit als
-      // Maximum gelesen (getAccountFsk), ein Zurücksetzen nur auf einer Zeile war
-      // also wirkungslos, sobald ein Geschwister-Gerät eine höhere Stufe trug.
-      setAccountGuardians(child_id, v1 ?? parent_id, v1 ? parent_id : v2, { fsk_stufe: 0 });
+      const linkedRowIds = setAccountGuardians(child_id, v1 ?? parent_id, v1 ? parent_id : v2);
+      // 1353c: FSK 0 nur, wo die Stufe UNTER 12 liegt — derselbe Riegel wie im
+      // Gegenstück `/child-unlink` (441l/755), dort mit derselben Begründung: eine
+      // Stufe ab 12 stammt nicht vom Verwalter (der setzt nur 0/6), sondern aus
+      // einer eigenständigen Bestätigung. Also rührt keine Verwalter-Handlung sie
+      // an. Beim Verknüpfen fehlte dieser Riegel und riss zwei Entscheidungen ein:
+      // 987/987k gibt dem Kind ab 12 das Recht, seinen Verwalter selbst zu
+      // entfernen (`/child-settings/remove-guardian` verlangt genau diese Stufe) —
+      // fiel das Konto beim Verknüpfen auf 0, griff das Recht nie, und wer gescannt
+      // hatte, kam allein nicht mehr heraus.
+      //
+      // Unter 12 bleibt FSK 0 richtig: ein Kind-Konto beginnt im sichersten
+      // Zustand (**P1**), die Stufe setzt danach der Verwalter.
+      //
+      // Kontoweit geschrieben (1046): die FSK wird als Maximum über alle Geräte
+      // gelesen (getAccountFsk), ein Zurücksetzen nur auf einer Zeile war
+      // wirkungslos, sobald ein Geschwister-Gerät eine höhere Stufe trug.
+      for (const id of linkedRowIds) {
+        db.run(`UPDATE user_auth SET fsk_stufe = 0 WHERE device_id = ? AND fsk_stufe < 12`, [id]);
+      }
 
       // Beide per WebSocket benachrichtigen
       const notifyParent = JSON.stringify({ type: 'child_linked', child_id, role: 'parent' });

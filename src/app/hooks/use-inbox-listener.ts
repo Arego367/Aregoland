@@ -29,6 +29,8 @@ import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
 import { handleContactRevokedAck, flushPendingContactRevokes } from "@/app/lib/contact-grants";
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import { acceptIncomingChildLinkRequest, verifyChildLinkDecline } from "@/app/lib/child-link-requests";
+import { markPendingChildLinkDeclined, clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { flushGuardianDeliveries, handleGuardianDeliveryAck } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
@@ -751,6 +753,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                 if (isGuardianAnchored(parentId)) setKindStatus(parentId);
                 else console.warn('[834] auth_ok-Verwalter ohne bezeugten Anker verworfen:', parentId);
               }
+              // 1353d: Steht dieser Verwalter, ist eine noch wartende Bitte an ihn
+              // erledigt — auch wenn das Gerät den `child_linked`-Push verpasst hat
+              // (offline im Moment der Bestätigung). Ohne diesen Satz schickt die
+              // Outbox sie weiter im Minuten-Takt an jemanden, der längst zugestimmt
+              // hat, und der Verwalter bekommt sie immer wieder vorgelegt.
+              if (typeof parentId === 'string' && parentId) clearPendingChildLink(parentId);
             }
           }
 
@@ -987,6 +995,34 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Kind-Eltern-Verknuepfung — Toast anzeigen (Dedup: nur einmal pro child_id/parent_id)
         if (msg.type === 'child_linked') {
           child.handleChildLinked(msg);
+          return;
+        }
+
+        // 1353d: Ein Kind bittet darum, sich mit MIR als Verwalter zu verknüpfen.
+        // Der Rahmen kommt über den BLINDEN Inbox-Relay — in einen Inbox-Raum kann
+        // jeder schreiben. `acceptIncomingChildLinkRequest` rechnet darum nach, ob
+        // er an mich gerichtet ist, der mitgeschickte Schlüssel die behauptete
+        // Kind-ID ergibt und die Unterschrift dazu passt; sonst fliegt er stumm weg
+        // (fail-closed). Angelegt wird nichts — die Bitte wartet im Familien-Tab,
+        // bis der Mensch sie bestätigt.
+        if (msg.type === 'child_link_request') {
+          const me = identity?.deviceId;
+          if (me) void acceptIncomingChildLinkRequest(me, msg as Record<string, unknown>);
+          return;
+        }
+
+        // 1353d: Gegenstück — der Verwalter hat abgelehnt. Der wartende Eintrag auf
+        // dem Kind-Gerät bleibt sichtbar stehen und trägt jetzt den Grund, statt
+        // dass das Kind endlos wartet (**P14**). Auch hier gilt die Unterschrift,
+        // nicht der Absender-Rahmen.
+        if (msg.type === 'child_link_declined') {
+          const me = identity?.deviceId;
+          if (me) {
+            void (async () => {
+              const parentId = await verifyChildLinkDecline(me, msg as Record<string, unknown>);
+              if (parentId) markPendingChildLinkDeclined(parentId);
+            })();
+          }
           return;
         }
 

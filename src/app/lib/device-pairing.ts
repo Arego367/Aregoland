@@ -333,7 +333,7 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
  *    Ein frisches Ersatzgerät hat keinen Anker-Satz und — mangels Geschwister-
  *    Gerät — auch keinen Weg, ihn per Geräte-Abgleich zu lernen. Der Verwalter
  *    steht physisch am Kind-Handy und scannt dessen QR: genau dieser Akt IST das
- *    Bezeugen, wie umgekehrt beim `linkToGuardian`-Scan. Untergeschoben werden
+ *    Bezeugen, wie umgekehrt beim `requestGuardianLink`-Scan. Untergeschoben werden
  *    kann damit nichts — der Empfänger übernimmt nur die SCHNITTMENGE aus
  *    bezeugten und vom Server gemeldeten Verwaltern (`use-inbox-listener`).
  */

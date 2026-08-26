@@ -113,7 +113,7 @@ try {
   const B = await makeIdentity();
   const childIdent = await makeChildIdentity();
   const C = childIdent.id;
-  const link = await post('/child-link', await signChildLink(childIdent, B.id));
+  const link = await post('/child-link', await signChildLink(childIdent, B));
   assertEq(link.status, 200, 'child-link status');
 
   // 1. MIT gültiger Signatur → sensible Felder vorhanden.

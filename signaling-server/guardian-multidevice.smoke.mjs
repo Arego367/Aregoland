@@ -129,7 +129,7 @@ try {
 
   // --- Verknüpfen durch Gerät A ---
   console.log('--- A verknüpft Kind C ---');
-  const link = await post('/child-link', await signChildLink(childIdent, A.id));
+  const link = await post('/child-link', await signChildLink(childIdent, A));
   assertEq(link.status, 200, 'child-link status');
   await new Promise((r) => setTimeout(r, 300));
 

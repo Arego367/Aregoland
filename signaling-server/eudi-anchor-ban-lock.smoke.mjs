@@ -634,7 +634,7 @@ async function run() {
 
   // Ein Konto zum Kind machen: /child-link, dann muss der Verwalter bestätigt sein.
   async function machZuKind(kind, guardian, guardianAnchor) {
-    const r = await post('/child-link', await signChildLink(kind, guardian.id));
+    const r = await post('/child-link', await signChildLink(kind, guardian));
     if (r.status !== 200) throw new Error(`child-link: ${r.status} ${JSON.stringify(r.json)}`);
     // Der Verwalter muss EUDI-bestätigt sein, sonst 403 device_not_verified.
     await confirmDevice(guardian, guardianAnchor);

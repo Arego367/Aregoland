@@ -250,7 +250,7 @@ try {
   // Ein Kind steht NIE im Verzeichnis (R4/1186d) und weist sich über seinen
   // selbst-zertifizierenden Schlüssel aus — genau der Fall, der vorher offenlag.
   const kind = await makeChildIdentity();
-  const link = await post('/child-link', await signChildLink(kind, a.id));
+  const link = await post('/child-link', await signChildLink(kind, a));
   assertEq(link.status, 200, '7 /child-link für das Kind');
   const kindEigen = await whoami(kind.id, kind);
   const alIdKind = kindEigen.json?.al_id;

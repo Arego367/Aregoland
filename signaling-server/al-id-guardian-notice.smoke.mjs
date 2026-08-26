@@ -159,7 +159,7 @@ try {
   await post('/identity/link', await signIdentityLink(kind2, EUDI_KIND, { device_name: 'Kind-Tablet' }));
   devK1 = await new Device(kind1).connect(6);
   devK2 = await new Device(kind2).connect(6);
-  assertEq((await post('/child-link', await signChildLink(kind1, verwalter.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kind1, verwalter))).status, 200,
     '0 Kind-Konto mit Verwalter verknüpft');
   // 1057c: „AL-ID wechseln" liegt bei FSK 12. Das Kind steht darum auf 12 statt
   // auf 6 — die geprüfte Sache bleibt dieselbe (das Kind wechselt selbst, der

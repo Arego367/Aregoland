@@ -78,7 +78,7 @@ try {
   // /child-link wird vom KIND signiert; parent_id ist die Verwalter-ID.
   const guardian = await makeIdentityWide();
   const kid = await makeIdentityWide();
-  const link = await post('/child-link', await signChildLink(kid, guardian.id));
+  const link = await post('/child-link', await signChildLink(kid, guardian));
   assertEq(link.status, 200, 'setup /child-link akzeptiert');
   assertEq(link.json?.ok, true, 'setup /child-link ok');
 
@@ -91,7 +91,7 @@ try {
 
   // ── 2) Verwalter OHNE WS und OHNE Public-Key → 403 invalid_signature ────────
   // Neu verknüpfen, dann ohne Key lösen.
-  const link2 = await post('/child-link', await signChildLink(kid, guardian.id));
+  const link2 = await post('/child-link', await signChildLink(kid, guardian));
   assertEq(link2.json?.already_linked ?? link2.json?.ok, true, '2 setup re-link ok');
   const r2 = await post('/child-unlink', await signChildUnlink(guardian, kid.id, { withKey: false }));
   assertEq(r2.status, 403, '2 ohne Key + ohne Live-WS abgewiesen (Status)');

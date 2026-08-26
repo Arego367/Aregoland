@@ -183,7 +183,7 @@ try {
   const devK1 = await new Device(k1).connect(6); offen.push(devK1);
   const devK2 = await new Device(k2).connect(6); offen.push(devK2);
   const devK3 = await new Device(k3).connect(6); offen.push(devK3);
-  assertEq((await post('/child-link', await signChildLink(k1, verwalter.id))).status, 200, 'Kind verknüpft');
+  assertEq((await post('/child-link', await signChildLink(k1, verwalter))).status, 200, 'Kind verknüpft');
   assertEq(zeile(k2.id).g1, verwalter.id, 'alle drei Zeilen tragen den Verwalter');
   assertEq((await whoami(verwalter)).linked_children.length, 3, 'Verwalter sieht drei Geräte');
 
@@ -249,7 +249,7 @@ try {
   await post('/identity/link', await signIdentityLink(z2, EUDI_Z, { device_name: 'Zwoelf-Tablet' }));
   const devZ1 = await new Device(z1).connect(6); offen.push(devZ1);
   const devZ2 = await new Device(z2).connect(6); offen.push(devZ2);
-  assertEq((await post('/child-link', await signChildLink(z1, verwalter.id))).status, 200, '12er-Kind verknüpft');
+  assertEq((await post('/child-link', await signChildLink(z1, verwalter))).status, 200, '12er-Kind verknüpft');
   // Die Stufe kommt aus der hand-geprüften Freischalt-Liste (1056b) und greift
   // beim Login — also Neustart mit Eintrag, wie in Produktion.
   await neustart({ [z1.id]: 12 });

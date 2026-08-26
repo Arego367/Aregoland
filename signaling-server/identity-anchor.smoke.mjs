@@ -87,7 +87,9 @@ try {
 
   // ── 2) /child-link mit voller 96-Bit-Identität → 200 (self-zertifizierend). ──
   const childFull = await makeIdentity(); // Default ist 96 Bit (Aufgabe 374)
-  const r2 = await post('/child-link', await signChildLink(childFull, 'are-parent-374-a'));
+  // 1353d: Der Verwalter unterschreibt mit — hier also eine echte Identität.
+  const parent374a = await makeIdentity();
+  const r2 = await post('/child-link', await signChildLink(childFull, parent374a));
   assertEq(r2.status, 200, '2 96-Bit child-link akzeptiert (Status)');
   assertEq(r2.json?.ok, true, '2 96-Bit child-link ok');
 

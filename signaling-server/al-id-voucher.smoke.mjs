@@ -293,7 +293,7 @@ try {
   const kind = await makeIdentity();
   const devV = await new Device(verwalter).connect(18);
   const devK = await new Device(kind).connect(6);
-  assertEq((await post('/child-link', await signChildLink(kind, verwalter.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kind, verwalter))).status, 200,
     '8 Kind-Konto mit Verwalter verknüpft');
   setFsk(kind.id, 6);
   const CODE_KIND = codeAus(voucherTool('create', 'AL-Sonne').out);

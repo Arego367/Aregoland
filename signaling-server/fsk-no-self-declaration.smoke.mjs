@@ -22,6 +22,9 @@
 //   3. Der Verwalter-Weg funktioniert weiter (0 ↔ 6) und bleibt bei 12 dicht.
 //   4. Die Hand-Freischaltung (AREGOLAND_ACCOUNT_FSK) setzt die Stufe, und bei
 //      18 löst sie die Verwalter-Aufsicht wie früher automatisch (555c).
+//      1353c: Umgekehrt kommt ein Konto, das schon auf 18 steht, gar nicht mehr
+//      in eine Verknüpfung hinein (`child_is_adult`) — der Riegel steht seitdem
+//      am Server statt nur in der Oberfläche.
 //   5. 1346: Ein UNBESTÄTIGTES Konto als Verwalter setzt keine Stufe — sonst
 //      wäre die Selbstauskunft bloß auf zwei Konten verteilt.
 //
@@ -62,11 +65,16 @@ const kind = await makeChildIdentity();
 const erwachsen = await makeChildIdentity();
 const verwalter = await makeChildIdentity();
 const unbestaetigt = await makeChildIdentity();
+// 1353c: Steht ebenfalls auf 18 in der Liste, meldet sich aber ERST NACH dem
+// Verknüpfen an. Nur so ist der Zustand „hat Verwalter UND ist freigeschaltet"
+// überhaupt noch herstellbar — `/child-link` weist ein Konto, das schon auf 18
+// steht, jetzt mit `child_is_adult` ab.
+const nachtraeglich = await makeChildIdentity();
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [erwachsen.id]: 18, [verwalter.id]: 18 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [erwachsen.id]: 18, [verwalter.id]: 18, [nachtraeglich.id]: 18 }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -122,7 +130,7 @@ try {
   sockets.push(await online(TEST_PORT, verwalter));
 
   // Vorbereitung: Verwalter sauber (vom Kind signiert) verknüpfen → FSK 0.
-  const link = await post('/child-link', await signChildLink(kind, verwalter.id));
+  const link = await post('/child-link', await signChildLink(kind, verwalter));
   assertEq(link.status, 200, '0 Vorbereitung: Verwalter verknüpft');
   const linked = await whoami(kind.id, kind);
   assertEq(linked.json?.guardian_1, verwalter.id, '0 Verwalter gesetzt');
@@ -162,18 +170,27 @@ try {
   assertEq((await whoami(erwachsen.id, erwachsen)).json?.fsk_stufe, 18,
     '4 Hand-Freischaltung setzt FSK 18');
 
-  //    Und sie löst bei 18 die Verwalter-Aufsicht — wie früher der EUDI-Weg (555c).
-  //    Dafür das Kind nachträglich freischalten geht nicht (Liste ist beim Start
-  //    fest); stattdessen prüfen wir die Loslösung an einem Konto, das beides hat:
-  //    wir hängen `erwachsen` an einen Verwalter und melden es erneut an.
-  const relink = await post('/child-link', await signChildLink(erwachsen, verwalter.id));
-  assertEq(relink.status, 200, '4 Vorbereitung: erwachsen bekommt Verwalter');
-  // Der /child-link setzt die Stufe kontoweit auf 0 zurück (13710) — genau der
-  // Zustand, in dem die Hand-Freischaltung beim nächsten Login greifen muss.
-  assertEq((await whoami(erwachsen.id, erwachsen)).json?.fsk_stufe, 0, '4 nach Verknüpfung wieder 0');
+  //    1353c: Ein Konto, das JETZT SCHON bestätigt auf 18 steht, kann sich nicht
+  //    mehr zum Kind machen — der Riegel steht am Server, nicht nur in der
+  //    Oberfläche (FSK-Regel 2, dahinter S17). Vorher ging genau das: scannen,
+  //    und das Erwachsenen-Konto fiel auf FSK 0.
+  const adultLink = await post('/child-link', await signChildLink(erwachsen, verwalter));
+  assertEq(adultLink.status, 403, '4 bestätigtes Erwachsenen-Konto kann sich nicht verknüpfen');
+  assertEq(adultLink.json?.error, 'child_is_adult', '4 Fehlercode child_is_adult');
+  assertEq((await whoami(erwachsen.id, erwachsen)).json?.fsk_stufe, 18, '4 seine Stufe bleibt 18');
+  assertEq((await whoami(erwachsen.id, erwachsen)).json?.guardian_1, null, '4 und es bekommt keinen Verwalter');
 
-  sockets.push(await loginClaiming(erwachsen.id, 0));
-  const geloest = await whoami(erwachsen.id, erwachsen);
+  //    Und die Hand-Freischaltung löst bei 18 die Verwalter-Aufsicht — wie früher
+  //    der EUDI-Weg (555c). Herstellbar ist dieser Zustand nur noch in dieser
+  //    Reihenfolge: erst verknüpfen (Konto steht auf 0), dann anmelden.
+  const relink = await post('/child-link', await signChildLink(nachtraeglich, verwalter));
+  assertEq(relink.status, 200, '4 Vorbereitung: nachträglich Freigeschalteter bekommt Verwalter');
+  // Der /child-link setzt die Stufe kontoweit auf 0 zurück — genau der Zustand,
+  // in dem die Hand-Freischaltung beim nächsten Login greifen muss.
+  assertEq((await whoami(nachtraeglich.id, nachtraeglich)).json?.fsk_stufe, 0, '4 nach Verknüpfung wieder 0');
+
+  sockets.push(await loginClaiming(nachtraeglich.id, 0));
+  const geloest = await whoami(nachtraeglich.id, nachtraeglich);
   assertEq(geloest.json?.fsk_stufe, 18, '4 Hand-Freischaltung greift erneut');
   assertEq(geloest.json?.guardian_1, null, '4 Verwalter-Verknüpfung automatisch gelöst');
 
@@ -187,7 +204,7 @@ try {
   //    dann wäre der Endpunkt eine Alters-Auskunft über Dritte (R4, dieselbe
   //    Falle wie bei `founderFskLevels`). Wirkungslos ist sie trotzdem.
   sockets.push(await online(TEST_PORT, unbestaetigt));
-  const zweiterLink = await post('/child-link', await signChildLink(kind, unbestaetigt.id));
+  const zweiterLink = await post('/child-link', await signChildLink(kind, unbestaetigt));
   assertEq(zweiterLink.status, 200, '5 unbestätigtes Konto darf sich eintragen');
   const versuch = await post('/child-settings/update',
     await signGuardianSettingUpdate(unbestaetigt, kind.id, 'fsk', { fsk_level: 6 }));
@@ -196,7 +213,7 @@ try {
 
   //    Gegenprobe in der anderen Richtung: `kind` (FSK 6, unbestätigt) ist jetzt
   //    selbst als Verwalter eingetragen — und setzt beim anderen genauso nichts.
-  const kindLink = await post('/child-link', await signChildLink(unbestaetigt, kind.id));
+  const kindLink = await post('/child-link', await signChildLink(unbestaetigt, kind));
   assertEq(kindLink.status, 200, '5 Gegenrichtung: Verknüpfung angelegt');
   const gegen = await post('/child-settings/update',
     await signGuardianSettingUpdate(kind, unbestaetigt.id, 'fsk', { fsk_level: 6 }));

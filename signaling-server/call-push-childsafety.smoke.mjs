@@ -125,7 +125,7 @@ try {
     await online(TEST_PORT, childIdent, { fsk: 0 }),
   ];
   // Kind anlegen + Verwalter-Beziehung (guardian_1 = guardian) — Kind signiert.
-  assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, 'child-link');
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian))).status, 200, 'child-link');
 
   const room = `${friend.id}:${childId}`;
 

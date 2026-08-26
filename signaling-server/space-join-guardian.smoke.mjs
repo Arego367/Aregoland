@@ -175,7 +175,7 @@ try {
 
   // SPACE_OPEN wird bewusst NICHT gelistet — privat, also ohne Server-Stufe.
   assertEq((await registerSpace(SPACE_ADULT, 18, 'Erwachsenen-Haus')).status, 200, '0b Haus auf FSK 18 gelistet');
-  assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, '0c Verwalter verknüpft');
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian))).status, 200, '0c Verwalter verknüpft');
   assertEq((await post('/child-settings/update',
     await signGuardianSettingUpdate(guardian, childId, 'fsk', { fsk_level: 6 }))).status, 200, '0d Verwalter setzt FSK 6');
 

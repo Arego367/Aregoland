@@ -11,6 +11,16 @@
 //   6. Kein FSK-0-Nebeneffekt ohne gültige Verknüpfung (Opfer ohne Eintrag
 //      bleibt ohne Eintrag, kein heimliches Anlegen).
 //
+// 1353d: Die Unterschrift des Kindes allein reicht nicht mehr — der VERWALTER
+// muss die Verknüpfung selbst bestätigen. Sein Code trägt nur seine
+// Geräte-Kennung, und die hat jeder Kontakt liegen; wer sie kannte, hängte sich
+// ungefragt als Kind an einen Fremden. Dazu geprüft:
+//   7. Kind-Unterschrift ohne Verwalter-Teil           → 403 guardian_confirmation_required,
+//      und danach steht beim Verwalter NICHTS.
+//   8. Verwalter-Unterschrift von einem Fremden        → 403 invalid_guardian_signature.
+//   9. Verwalter-Unterschrift auf eine ANDERE Bitte    → 403 (der Zeitstempel der
+//      Bitte steckt im signierten String, also nicht ummünzbar).
+//
 // Lauf: node signaling-server/child-link-auth.smoke.mjs
 
 import { spawn } from 'child_process';
@@ -111,8 +121,10 @@ try {
   assertEq(r3.status, 403, '3 fremde Signatur Status');
   assertEq(r3.json?.error, 'invalid_signature', '3 fremde Signatur Fehler');
 
-  // 4) Gültige Signatur, aber Timestamp 10 Minuten alt → 400.
-  const staleTs = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  // 4) Gültige Signatur, aber Timestamp älter als das Fenster → 400.
+  //    1353d: Das Fenster ist 24 h (die Bitte wartet beim Verwalter), nicht mehr
+  //    5 Minuten — der Test misst darum ab 25 h.
+  const staleTs = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
   const staleSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, victim.priv,
     new TextEncoder().encode(victim.id + 'child_link' + ATTACKER + staleTs));
   const r4 = await post('/child-link', {
@@ -128,9 +140,55 @@ try {
   const beforeValid = await whoami(victim.id);
   assertEq(beforeValid.status, 404, '6a Opfer hat nach Angriffen KEINEN Eintrag');
 
-  // 5) Echte, vom Kind selbst signierte Verknüpfung → 200, Verwalter gesetzt.
-  const PARENT = 'are-real-parent-281';
-  const r5 = await post('/child-link', await signChildLink(victim, PARENT));
+  // 7) 1353d: Kind unterschreibt, VERWALTER nicht → nichts entsteht.
+  const parent = await makeChildIdentity();
+  const r7 = await post('/child-link', await signChildLink(victim, parent, { guardian: false }));
+  assertEq(r7.status, 403, '7 ohne Verwalter-Bestätigung Status');
+  assertEq(r7.json?.error, 'guardian_confirmation_required', '7 ohne Verwalter-Bestätigung Fehler');
+  const after7 = await whoami(victim.id);
+  assertEq(after7.status, 404, '7 Opfer hat weiterhin KEINEN Eintrag');
+
+  // 8) 1353d: Ein Fremder unterschreibt den Verwalter-Teil → abgewiesen.
+  const stranger = await makeChildIdentity();
+  const body8 = await signChildLink(victim, parent, { guardian: false });
+  const gTs8 = new Date().toISOString();
+  const gSig8 = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, stranger.priv,
+    new TextEncoder().encode(parent.id + 'child_link_confirm' + victim.id + body8.timestamp + gTs8));
+  const r8 = await post('/child-link', {
+    ...body8,
+    guardian_signature: Buffer.from(gSig8).toString('base64'),
+    guardian_timestamp: gTs8,
+    guardian_public_key_jwk: stranger.jwk,
+  });
+  assertEq(r8.status, 403, '8 fremde Verwalter-Signatur Status');
+  assertEq(r8.json?.error, 'key_id_mismatch', '8 fremder Verwalter-Schlüssel Fehler');
+
+  // 9) 1353d: Der Verwalter bestätigt eine ANDERE Bitte, die Unterschrift wird auf
+  //    diese hier umgemünzt. Der Zeitstempel der Bitte steckt im signierten
+  //    String, also passt sie nicht.
+  const fremdeBitte = await signChildLink(victim, parent);
+  // Die beiden Bitten müssen verschiedene Zeitstempel tragen — sonst sind sie
+  // dieselbe Bitte, und der Test misst nichts. `new Date()` löst in Millisekunden
+  // auf, zwei Aufrufe hintereinander fallen also regelmäßig zusammen (in 8 Läufen
+  // dreimal gemessen). Darum kurz warten UND nachrechnen, statt sich darauf zu
+  // verlassen.
+  await new Promise((r) => setTimeout(r, 5));
+  const eigeneBitte = await signChildLink(victim, parent, { guardian: false });
+  assertEq(eigeneBitte.timestamp !== fremdeBitte.timestamp, true, '9 die zwei Bitten sind wirklich verschieden');
+  const r9 = await post('/child-link', {
+    ...eigeneBitte,
+    guardian_signature: fremdeBitte.guardian_signature,
+    guardian_timestamp: fremdeBitte.guardian_timestamp,
+    guardian_public_key_jwk: fremdeBitte.guardian_public_key_jwk,
+  });
+  assertEq(r9.status, 403, '9 ummünzte Verwalter-Signatur Status');
+  assertEq(r9.json?.error, 'invalid_guardian_signature', '9 ummünzte Verwalter-Signatur Fehler');
+  const after9 = await whoami(victim.id);
+  assertEq(after9.status, 404, '9 Opfer hat NACH allen Angriffen keinen Eintrag');
+
+  // 5) Echte Verknüpfung: Kind UND Verwalter unterschreiben → 200, Verwalter gesetzt.
+  const PARENT = parent.id;
+  const r5 = await post('/child-link', await signChildLink(victim, parent));
   assertEq(r5.status, 200, '5 gültige Verknüpfung Status');
   assertEq(r5.json?.ok, true, '5 gültige Verknüpfung ok');
 

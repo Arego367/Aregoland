@@ -148,7 +148,7 @@ try {
   const halb2 = await makeIdentity();
   await post('/identity/link', await signIdentityLink(halb1, EUDI_HALB, { device_name: 'Handy' }));
   await post('/identity/link', await signIdentityLink(halb2, EUDI_HALB, { device_name: 'Tablet' }));
-  assertEq((await post('/child-link', await signChildLink(halb1, verwalter.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(halb1, verwalter))).status, 200,
     'Aufbau: Konto „halb gelöst" verknüpft');
 
   // Konto „FSK 18 trotz Verwalter".
@@ -156,7 +156,7 @@ try {
   const acht2 = await makeIdentity();
   await post('/identity/link', await signIdentityLink(acht1, EUDI_18, { device_name: 'Handy' }));
   await post('/identity/link', await signIdentityLink(acht2, EUDI_18, { device_name: 'Tablet' }));
-  assertEq((await post('/child-link', await signChildLink(acht1, verwalter.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(acht1, verwalter))).status, 200,
     'Aufbau: Konto „FSK 18" verknüpft');
 
   // Gesundes Kind-Konto.
@@ -164,7 +164,7 @@ try {
   const ges2 = await makeIdentity();
   await post('/identity/link', await signIdentityLink(ges1, EUDI_GESUND, { device_name: 'Handy' }));
   await post('/identity/link', await signIdentityLink(ges2, EUDI_GESUND, { device_name: 'Tablet' }));
-  assertEq((await post('/child-link', await signChildLink(ges1, verwalter.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(ges1, verwalter))).status, 200,
     'Aufbau: gesundes Kind-Konto verknüpft');
 
   // Erwachsener ohne Verwalter.

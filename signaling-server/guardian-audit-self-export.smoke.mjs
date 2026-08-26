@@ -140,7 +140,7 @@ try {
     await online(TEST_PORT, adult),
     await online(TEST_PORT, childIdent),
   ];
-  assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, '0 Kind verknüpft');
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian))).status, 200, '0 Kind verknüpft');
   assertEq(verlauf().length, 0, '0 Verlauf startet leer');
 
   // ── 1) Gegenprobe: der Verwalter sieht auf das Kind-Konto → Zeile bleibt ──

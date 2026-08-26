@@ -70,7 +70,8 @@ import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-conse
  *    holen will. Es ist nicht verschwunden, nur nicht mehr am Eingang — der Weg
  *    läuft nach dem Anlegen über Kreis → Verwalter anbinden (`FamilyTab`) und
  *    über den allgemeinen Scanner (`QRCodeScreen`), beide über dieselbe
- *    Kernaktion `linkToGuardian`.
+ *    Kernaktion `requestGuardianLink` (1353d: der Scan BITTET nur noch um die
+ *    Verknüpfung, wirksam wird sie mit der Bestätigung des Verwalters).
  *  - „Konto zurückholen" (867) ist kein eigener Weg mehr, sondern der Notausgang
  *    INNERHALB von Weg 2 („Kein anderes Gerät mehr?"). Inhaltlich ist es dasselbe
  *    — ein vorhandenes Konto auf dieses Gerät holen —, nur ohne Bestandsgerät

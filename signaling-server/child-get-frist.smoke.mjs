@@ -114,7 +114,7 @@ try {
   const { status: linkStatus } = await (async () => {
     const r = await fetch(`${BASE}/child-link`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(await signChildLink(childIdent, guardian.id)),
+      body: JSON.stringify(await signChildLink(childIdent, guardian)),
     });
     return { status: r.status };
   })();

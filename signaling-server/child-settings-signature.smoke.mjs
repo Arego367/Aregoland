@@ -95,7 +95,7 @@ try {
     await online(TEST_PORT, attacker, { fsk: 18 }),
     await online(TEST_PORT, childIdent, { fsk: 6 }),
   ];
-  assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, 'child-link');
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian))).status, 200, 'child-link');
   assertEq(await callsEnabled(childId), true, 'Ausgangslage: Anrufen ist an');
 
   // 1) Der Angriff von damals: Angreifer kennt Kind-ID + Verwalter-ID und

@@ -117,7 +117,9 @@ try {
   sockets = [await online(TEST_PORT, guardianKeys, { fsk: 18 })];
   const link = await realFetch(`${BASE}/child-link`, {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(await signChildLink(childKeys, guardian.deviceId)),
+    // 1353d: `/child-link` verlangt jetzt AUCH die Unterschrift des Verwalters —
+    // darum die ganze Identität übergeben, nicht nur seine Kennung.
+    body: JSON.stringify(await signChildLink(childKeys, guardianKeys)),
   });
   assert.equal(link.status, 200, "child-link");
   assert.equal(await callsEnabled(childKeys.id), true, "Ausgangslage: Anrufen ist an");

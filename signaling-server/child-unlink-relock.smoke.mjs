@@ -106,7 +106,7 @@ try {
 
   // ── 1) Verknüpfen + FSK 6 setzen ────────────────────────────────────────────
   const kid = await makeIdentityWide();
-  const link = await post('/child-link', await signChildLink(kid, guardian.id));
+  const link = await post('/child-link', await signChildLink(kid, guardian));
   assertEq(link.status, 200, '1 /child-link akzeptiert');
   await setFskViaGuardian(guardian, kid.id, 6);
   assertEq(await whoamiFsk(kid.id), 6, '1 Kind auf FSK 6');
@@ -118,8 +118,8 @@ try {
 
   // ── 3) Zwei Verwalter, nur einer löst → Stufe bleibt ────────────────────────
   const kid2 = await makeIdentityWide();
-  await post('/child-link', await signChildLink(kid2, g1.id));
-  await post('/child-link', await signChildLink(kid2, g2.id));
+  await post('/child-link', await signChildLink(kid2, g1));
+  await post('/child-link', await signChildLink(kid2, g2));
   await setFskViaGuardian(g1, kid2.id, 6);
   assertEq(await whoamiFsk(kid2.id), 6, '3 Kind mit zwei Verwaltern auf FSK 6');
   const r3 = await post('/child-unlink', await signChildUnlink(g1, kid2.id, { withKey: true }));
@@ -132,7 +132,7 @@ try {
   // an `eudi_hash IS NULL` hängen. FSK 0/6 fällt beim letzten Verwalter auf 0 —
   // auch mit gesetztem Anker (Kriterium ist jetzt fsk_stufe < 12).
   const kid3 = await makeIdentityWide();
-  await post('/child-link', await signChildLink(kid3, g3.id));
+  await post('/child-link', await signChildLink(kid3, g3));
   const reg = await post('/eudi/register', await signEudiRegister(kid3, 'a'.repeat(64)));
   assertEq(reg.status, 200, '4 /eudi/register (Kind-Anker) akzeptiert');
   await setFskViaGuardian(g3, kid3.id, 6);

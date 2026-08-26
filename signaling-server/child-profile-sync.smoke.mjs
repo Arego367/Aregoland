@@ -89,13 +89,18 @@ try {
   await waitForReady();
   console.log('server ready');
 
-  const PARENT = 'are-parent-55';
+  // 1353d: `/child-link` verlangt auch die Unterschrift des Verwalters — die
+  // Eltern-Seite braucht darum ein echtes Schlüsselpaar statt einer erfundenen
+  // Kennung. Für den Profil-Relay selbst bleibt sie unverändert unsigniert
+  // (`new Device(PARENT)` ohne Identität), genau das prüft dieser Test.
+  const parentIdent = await makeChildIdentity();
+  const PARENT = parentIdent.id;
   const childIdent = await makeChildIdentity();
   const CHILD = childIdent.id;
 
   // Kind verknüpfen wie QRCodeScreen.handleLinkParent (Kind ruft /child-link
   // und signiert die Verknüpfung mit seinem privaten Schlüssel).
-  const link = await post('/child-link', await signChildLink(childIdent, PARENT));
+  const link = await post('/child-link', await signChildLink(childIdent, parentIdent));
   assertEq(link.status, 200, 'child-link status');
 
   // ── Test 1: Kind online beim Save -> Live-Sync ──────────────────────────

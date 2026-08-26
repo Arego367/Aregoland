@@ -28,6 +28,9 @@
 //  11. /child-settings/remove-guardian: das Kind entfernt einen Verwalter selbst.
 //      Unsigniert / fremd signiert / auf einen anderen Verwalter ummünzen → ab.
 //      Unter FSK 12 → fsk_zu_niedrig. Echt signiert ab 12 → 200, Verwalter weg.
+//  12. 1353c: Eine NEUE Verknüpfung senkt eine Stufe ab 12 nicht mehr — sonst
+//      nähme das Verknüpfen dem Kind genau das Recht aus 11 wieder weg, und die
+//      Verknüpfung wäre eine Einbahnstraße.
 //
 // Gegenprobe (dass der Test nicht bloß mitläuft): `isChildSelfDetermined` in
 // server.js auf `return false` setzen → 3–9 werden rot.
@@ -132,8 +135,8 @@ try {
     await online(TEST_PORT, someone),
     await online(TEST_PORT, childIdent),
   ];
-  assertEq((await post('/child-link', await signChildLink(childIdent, guardian.id))).status, 200, 'child-link (Verwalter 1)');
-  assertEq((await post('/child-link', await signChildLink(childIdent, guardian2.id))).status, 200, 'child-link (Verwalter 2)');
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian))).status, 200, 'child-link (Verwalter 1)');
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian2))).status, 200, 'child-link (Verwalter 2)');
 
   // 1056b: FSK 6 kommt jetzt vom Verwalter — die im WS-Login gemeldete Stufe
   // zählt nicht mehr. Das ist ohnehin der einzige Weg, auf dem ein Kind je zu
@@ -265,6 +268,19 @@ try {
   assertEq(after?.fsk_stufe, 12, '11g Konto bleibt bestehen und behält seine eigene Stufe');
   const nowNoGuardian = await post('/child-settings/remove-guardian', await signRemoveGuardian(childIdent, guardian.id));
   assertEq(nowNoGuardian.status, 404, '11h derselbe Verwalter noch einmal → 404 (ist keiner mehr)');
+
+  // ── 12) 1353c: Eine neue Verknüpfung nimmt dem Kind sein Recht nicht ──────
+  // Der Riss, den das schließt: `/child-link` schrieb `fsk_stufe: 0` kontoweit,
+  // ohne auf den Stand zu sehen. Wer mit 12+ scannte, stand danach auf 0 — und
+  // damit griff Schritt 11 nie mehr: das Recht, den Verwalter selbst zu
+  // entfernen, hängt genau an dieser Stufe. Die Einbahnstraße war komplett.
+  // Jetzt gilt derselbe Riegel wie im Gegenstück /child-unlink (`fsk_stufe < 12`).
+  assertEq((await post('/child-link', await signChildLink(childIdent, guardian))).status,
+    200, '12a Kind ab 12 verknüpft sich neu → 200');
+  const nachNeuemLink = await whoami(childId);
+  assertEq(nachNeuemLink?.fsk_stufe, 12, '12b seine Stufe fällt NICHT auf 0');
+  assertEq((await post('/child-settings/remove-guardian', await signRemoveGuardian(childIdent, guardian.id))).status,
+    200, '12c und es kommt allein wieder heraus');
 
   console.log('\nALL PASS');
 } catch (e) {

@@ -5,12 +5,13 @@
  * sowie von FskTab (EUDI) und FamilyTab (Verwalter-Anbinden), damit die
  * Netzwerk-/Krypto-Logik nur an einer Stelle lebt.
  */
-import { getSigningKey, setKindStatus, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, type UserIdentity } from "@/app/auth/identity";
+import { getSigningKey, isChildAccount, getEudiHash, generateEudiHashCandidate, registerEudiHash, ensureEudiHashRegistered, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { saveFsk, loadFsk } from "@/app/auth/fsk";
+import { loadFsk } from "@/app/auth/fsk";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { savePendingChildLink, flushChildLinkRequests } from "@/app/lib/child-link-pending";
 
 /**
  * 1056b — `upgradeFskViaEudi` ist WEG.
@@ -56,67 +57,65 @@ export async function createOwnAccount(): Promise<string> {
 
 export interface GuardianLinkResult {
   ok: boolean;
-  /** HTTP-Status der `/child-link`-Antwort (0 bei Netzwerkfehler). */
-  status: number;
-  /** Server-Fehlercode für childLinkErrorMessage; `'network'` bei Verbindungsfehler. */
+  /** Nur bei `ok: false` gesetzt — heute ausschließlich `'sign'` (Unterschrift kam nicht zustande). */
   errorCode: string;
 }
 
 /**
- * Tür B — Kind-Gerät an einen Verwalter koppeln. Signiert die Verknüpfung
- * (`<childId>child_link<parentId><ts>`) und fragt den Server. Erst bei
- * bestätigter Verknüpfung werden Kind-Status + FSK-0-Default lokal gesetzt
- * (sonst verwaister Zustand, Aufgabe 316c). `verified` bleibt false — die Stufe
- * setzt der Verwalter (applyGuardianFsk).
+ * Tür B — Kind-Gerät an einen Verwalter koppeln.
+ *
+ * 1353d: Der Scan legt die Verknüpfung NICHT mehr an, er bittet nur darum.
+ * Vorher rief diese Funktion direkt `POST /child-link`, und der Server trug die
+ * Verknüpfung allein auf die Unterschrift des Kindes ein — der Verwalter erfuhr
+ * es hinterher. Sein Code trägt aber nur seine Geräte-Kennung, und die ist kein
+ * Geheimnis; wer sie kannte, machte einen Fremden ungefragt zu seinem Verwalter.
+ *
+ * Was jetzt passiert:
+ *  1. Das Kind unterschreibt `<childId>child_link<parentId><ts>` — genau den
+ *     String, den `/child-link` schon immer prüft.
+ *  2. Die Bitte wird lokal abgelegt ({@link savePendingChildLink}) und über den
+ *     blinden Inbox-Relay an die Geräte des Verwalters geschickt. Der Server
+ *     hält dabei nichts vor (**S2**).
+ *  3. Erst wenn der Verwalter bestätigt, ruft SEIN Gerät `/child-link`; das Kind
+ *     erfährt es über den Push `child_linked` und wird DANN lokal zum
+ *     Kind-Konto (`handleChildLinked`).
+ *
+ * Kein Netz nötig: Die Bitte entsteht auch offline und geht raus, sobald es geht.
+ * Ein Fehlschlag heißt hier also nur, dass die Unterschrift nicht zustande kam.
  */
-export async function linkToGuardian(
+export async function requestGuardianLink(
   identity: UserIdentity,
   parentId: string,
 ): Promise<GuardianLinkResult> {
   const childId = identity.deviceId;
-  let resp: Response;
+  const timestamp = new Date().toISOString();
+  let signature: string;
   try {
-    const ts = new Date().toISOString();
-    const sig = await signData(getSigningKey(identity), childId + 'child_link' + parentId + ts);
-    resp = await fetch('/child-link', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        child_id: childId,
-        parent_id: parentId,
-        child_public_key_jwk: identity.publicKeyJwk,
-        signature: sig,
-        timestamp: ts,
-      }),
-    });
+    signature = await signData(getSigningKey(identity), childId + 'child_link' + parentId + timestamp);
   } catch {
-    return { ok: false, status: 0, errorCode: 'network' };
+    return { ok: false, errorCode: 'sign' };
   }
-  if (!resp.ok) {
-    let errorCode = "";
-    try { errorCode = (await resp.json())?.error ?? ""; } catch { /* kein JSON-Body */ }
-    return { ok: false, status: resp.status, errorCode };
-  }
-  // 834: Den gescannten/getippten Verwalter OUT-OF-BAND verankern, BEVOR der
-  // Kind-Status gesetzt wird. Der Anker ist die Wahrheitsquelle dafür, wer
-  // Verwalter sein darf — nur eine hier bezeugte ID darf das server-autoritative
-  // auth_ok/child_linked später lokal nachziehen.
+  // 834: Den gescannten/getippten Verwalter OUT-OF-BAND verankern. Der Anker ist
+  // die Wahrheitsquelle dafür, wer Verwalter sein darf — nur eine hier bezeugte
+  // ID darf das server-autoritative `child_linked` später lokal nachziehen. Er
+  // entsteht schon jetzt, denn bezeugt hat das Kind die ID in DIESEM Moment
+  // (Scan/Eingabe); er erlaubt für sich genommen nichts.
   addGuardianAnchor(parentId);
-  setKindStatus(parentId);
-  saveFsk({ level: 0, verified: false, verifiedAt: null, method: null });
-  // 755 (Support #84): dem frisch verknüpften Kind sofort den Konto-Anker geben,
-  // damit es später ein zweites Gerät koppeln kann (der Verwalter richtet es auf
-  // dem Kind-Handy ein). Fire-and-forget — der lokale Hash + das Konto-Geheimnis
-  // sind synchron gesetzt, die Server-Registrierung läuft best-effort im
-  // Hintergrund. Die Verknüpfung selbst gilt bereits (Server hat bestätigt).
-  void ensureChildAccountAnchor();
-  // 834 (Weg a): Das Verknüpfen ist ein interaktiver Einrichtungs-Moment — hier den
-  // einmaligen Beglaubigungs-Tipp setzen, der den (touch-freien) Konto-Schlüssel des
-  // Kindes an sein Gerät bindet. Nötig für die signierte Kind→Verwalter-Bridge (834p);
-  // bei Software-Konten läuft es touch-frei. Fire-and-forget: die Verknüpfung selbst
-  // gilt schon (Server hat bestätigt), die Beglaubigung ist Zusatz.
+  savePendingChildLink({
+    parentId,
+    childId,
+    publicKeyJwk: identity.publicKeyJwk,
+    signature,
+    timestamp,
+  });
+  flushChildLinkRequests();
+  // 834 (Weg a): Das Scannen ist der interaktive Einrichtungs-Moment — hier den
+  // einmaligen Beglaubigungs-Tipp setzen, der den (touch-freien) Konto-Schlüssel
+  // des Kindes an sein Gerät bindet. Nötig für die signierte Kind→Verwalter-Bridge
+  // (834p). Bleibt bewusst HIER und wandert nicht ans Bestätigen: dort sitzt
+  // niemand am Kind-Gerät, eine Fingerabdruck-Abfrage ginge ins Leere.
   void ensureAccountKeyCert({ allowTouch: true });
-  return { ok: true, status: resp.status, errorCode: "" };
+  return { ok: true, errorCode: '' };
 }
 
 /**

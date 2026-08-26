@@ -117,7 +117,7 @@ try {
 
   // A verknüpft C1 als Kind.
   console.log('--- A verknüpft Kind-Gerät C1 ---');
-  assertEq((await post('/child-link', await signChildLink(C1, A.id))).status, 200, 'child-link C1 status');
+  assertEq((await post('/child-link', await signChildLink(C1, A))).status, 200, 'child-link C1 status');
   await new Promise((r) => setTimeout(r, 200));
 
   // Kind linkt ZWEITES Gerät C2 unter denselben Kind-EUDI-Hash.

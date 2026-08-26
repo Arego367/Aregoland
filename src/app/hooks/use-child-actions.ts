@@ -23,7 +23,9 @@ import { getAccountRoster } from "@/app/lib/account-devices";
 import { ownKnownDisplayName } from "@/app/lib/app-helpers";
 import { approveContactForChild } from "@/app/lib/contact-grants";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
-import { relockAfterGuardianLoss } from "@/app/auth/fsk";
+import { relockAfterGuardianLoss, loadFsk, saveFsk } from "@/app/auth/fsk";
+import { clearPendingChildLink } from "@/app/lib/child-link-pending";
+import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 import { deviceIdHex, getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
@@ -445,11 +447,40 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
 
     if (msg.role === 'child' && msg.parent_id) {
       // 834: Verwalter lokal speichern — aber nur mit OUT-OF-BAND bezeugtem Anker.
-      // role:'child' geht laut Server nur an das Gerät, das die Verknüpfung selbst
-      // signiert hat (es hat also gerade gescannt/getippt und dabei verankert); eine
+      // role:'child' geht laut Server nur an das Gerät, dessen Bitte gerade
+      // bestätigt wurde (es hat also gescannt/getippt und dabei verankert); eine
       // nicht-bezeugte ID wird verworfen und still geloggt (Server = Bote).
-      if (isGuardianAnchored(msg.parent_id)) setKindStatus(msg.parent_id);
-      else console.warn('[834] child_linked-Verwalter ohne bezeugten Anker verworfen:', msg.parent_id);
+      if (isGuardianAnchored(msg.parent_id)) {
+        setKindStatus(msg.parent_id);
+        // 1353d: HIER wird das Konto zum Kind-Konto — nicht mehr beim Scannen.
+        // Der Scan legt nur eine Bitte an (`requestGuardianLink`); erst die
+        // Bestätigung des Verwalters trägt die Verknüpfung ein, und dieser Push
+        // ist ihre Quittung. Die wartende Bitte ist damit erledigt.
+        clearPendingChildLink(msg.parent_id);
+        // 1353c: Die Stufe fällt nur, wenn sie UNTER 12 liegt — genau die Regel,
+        // die der Server beim Verknüpfen fährt (`fsk_stufe < 12`, wie im
+        // Gegenstück /child-unlink). Ein Konto ab 12 behält seine Stufe und damit
+        // sein Recht, den Verwalter selbst wieder zu entfernen (987/987k).
+        // Darunter gilt der sicherste Zustand (**P1**); die Stufe setzt der
+        // Verwalter. Der Konto-Anker bleibt stehen — er ist der Treffpunkt fürs
+        // Gerät-Koppeln, keine Alters-Aussage.
+        const currentFsk = loadFsk();
+        if ((currentFsk?.level ?? 0) < 12) {
+          saveFsk({
+            level: 0,
+            verified: false,
+            verifiedAt: null,
+            method: null,
+            eudiHash: currentFsk?.eudiHash ?? null,
+          });
+        }
+        // 755: dem frisch verknüpften Kind seinen Konto-Anker geben, damit es
+        // später ein zweites Gerät koppeln kann. Läuft erst jetzt — die Funktion
+        // prüft `isChildAccount()`, und das gilt erst nach `setKindStatus`.
+        void ensureChildAccountAnchor();
+      } else {
+        console.warn('[834] child_linked-Verwalter ohne bezeugten Anker verworfen:', msg.parent_id);
+      }
     }
 
     // Automatisch als Kontakte verknüpfen — eigene Identität an Gegenseite senden

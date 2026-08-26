@@ -1,4 +1,4 @@
-import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil } from "lucide-react";
+import { Share2, RotateCcw, Download, Clock, Camera, UserPlus, Baby, Calendar as CalendarIcon, ExternalLink, TriangleAlert, FileText, X, KeyRound, ShieldCheck, Home, Smartphone, Loader2, Check, QrCode, Hash, Copy, RefreshCw, Pencil, Hourglass } from "lucide-react";
 import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
 import Tabs from "./Tabs";
@@ -12,20 +12,19 @@ import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAn
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { loadIdentity, decodeChildLinkPayload, setKindStatus, getSigningKey, loadAlId, saveAlId, buildWhoamiUrl } from "@/app/auth/identity";
-import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
-import { signData, isDeviceId } from "@/app/auth/crypto";
+import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUrl } from "@/app/auth/identity";
+import { isDeviceId } from "@/app/auth/crypto";
 import { ownDisplayName } from "@/app/lib/app-helpers";
 import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, type ContactSharePayload } from "@/app/auth/share";
 import { sendSymPairing, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { setContactStatus } from "@/app/lib/chats";
 import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from "@/app/auth/contacts";
 import { ensureContactChat } from '@/app/lib/contact-link';
-import { loadFsk, saveFsk, type FskStatus } from "@/app/auth/fsk";
+import { loadFsk } from "@/app/auth/fsk";
 import { isChildLocked, isAccountUnverified } from "@/app/lib/child-lock";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
-import { childLinkErrorMessage } from "@/app/lib/child-link-error";
+import { requestGuardianLink } from "@/app/lib/fsk-actions";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
 import { linkBlockedHintKey } from "@/app/lib/allow-links";
 import { useLinkSafetyCheck } from "@/app/hooks/use-link-safety";
@@ -504,11 +503,15 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   };
 
   const [childLinking, setChildLinking] = useState(false);
-  const [childLinked, setChildLinked] = useState(false);
+  const [childLinkRequested, setChildLinkRequested] = useState(false);
 
   // FSK-18-Gate wie im Familien-Tab (FamilyTab.tsx: !(isFsk18 && loadFsk()?.verified)):
   // Ein verifizierter Erwachsener (FSK 18) darf sich nicht über einen Kind-Link-QR
   // selbst zum Kind/FSK 0 herabstufen. Spiegelt die Sperre des Eltern-Scanners.
+  // 1353c: Der TRAGENDE Riegel steht seitdem am Server (`/child-link` weist ein
+  // bestätigtes Erwachsenen-Konto mit `child_is_adult` ab); dies hier ist die
+  // Höflichkeit davor — eine Stufe, die in der Oberfläche entscheidet, ist keine
+  // Regel (FSK-Regel 2, dahinter **S17**).
   const childLinkBlocked = (() => {
     const fsk = loadFsk();
     return !!(fsk?.verified && fsk.level >= 18);
@@ -527,51 +530,17 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     setChildLinking(true);
     setScanError("");
     try {
-      // Seit dem Signatur-Gate (281) kann der Server die Verknüpfung ablehnen
-      // (ungültige Signatur, abgelaufener Zeitstempel, schon zwei Verwalter, …).
-      // Deshalb FIRST den Server fragen und das Ergebnis prüfen — der lokale
-      // Kind-Status + FSK-0-Abstufung werden ERST nach bestätigter Verknüpfung
-      // gesetzt. Sonst stuft sich das Kind lokal herab, ohne dass server-seitig
-      // ein Verwalter eingetragen ist (verwaister Zustand, Befund Audit 99/3.2).
-      const ts = new Date().toISOString();
-      const sig = await signData(getSigningKey(identity), identity.deviceId + 'child_link' + scanResult.parentId + ts);
-      let res: Response;
-      try {
-        res = await fetch('/child-link', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            child_id: identity.deviceId,
-            parent_id: scanResult.parentId,
-            child_public_key_jwk: identity.publicKeyJwk,
-            signature: sig,
-            timestamp: ts,
-          }),
-        });
-      } catch {
-        // Server nicht erreichbar — Verknüpfung wurde NICHT angelegt.
-        setScanError(t('qrScreen.childLinkNetworkError'));
-        return;
-      }
+      // 1353d: Der Scan legt die Verknüpfung NICHT mehr an — er bittet darum.
+      // Wirksam wird sie erst, wenn der Verwalter sie auf seinem Gerät bestätigt
+      // (er unterschreibt dann selbst). Bis dahin ändert sich am Konto nichts:
+      // kein Kind-Status, keine FSK-Änderung. Die Bitte wartet lokal und geht
+      // raus, sobald der Verwalter erreichbar ist (`child-link-pending.ts`).
+      const res = await requestGuardianLink(identity, scanResult.parentId);
       if (!res.ok) {
-        let errCode = "";
-        try { errCode = (await res.json())?.error ?? ""; } catch { /* kein JSON-Body */ }
-        setScanError(childLinkErrorMessage(t, res.status, errCode));
+        setScanError(t('qrScreen.childLinkSignError'));
         return;
       }
-      // Server hat die Verknüpfung bestätigt → jetzt lokal als Kind einrichten.
-      // 834: Den gescannten Verwalter zuerst OUT-OF-BAND verankern (Wahrheitsquelle
-      // dafür, wer Verwalter sein darf), dann den Kind-Status setzen.
-      addGuardianAnchor(scanResult.parentId);
-      setKindStatus(scanResult.parentId);
-      const fskUpdate: FskStatus = {
-        level: 0,
-        verified: false,
-        verifiedAt: null,
-        method: null,
-      };
-      saveFsk(fskUpdate);
-      setChildLinked(true);
+      setChildLinkRequested(true);
     } finally {
       setChildLinking(false);
     }
@@ -582,7 +551,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     setScanError("");
     setContactAdded(false);
     setContactPairingWarning("");
-    setChildLinked(false);
+    setChildLinkRequested(false);
     setDeviceCoupleState("idle");
     startScanner();
   };
@@ -1044,7 +1013,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   )}
 
                   {/* Child link — Eltern-Kind-Verknüpfung */}
-                  {scanResult.type === "child-link" && !childLinked && (
+                  {scanResult.type === "child-link" && !childLinkRequested && (
                     <div className="bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-5 text-center space-y-3">
                       <div className="w-16 h-16 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
                         <Baby size={28} className="text-icon-pink" />
@@ -1081,14 +1050,17 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     </div>
                   )}
 
-                  {/* Child link — Erfolg */}
-                  {scanResult.type === "child-link" && childLinked && (
-                    <div role="status" className="bg-accent-soft border border-accent/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center mx-auto">
-                        <Baby size={28} className="text-accent" />
+                  {/* Child link — die Bitte ist raus, jetzt ist der Verwalter dran.
+                      1353d: Kein „fertig" mehr an dieser Stelle — verknüpft ist
+                      erst, wenn der Verwalter bestätigt hat. Was fehlt und wer es
+                      auflösen kann, steht darum hier (**P14**). */}
+                  {scanResult.type === "child-link" && childLinkRequested && (
+                    <div role="status" className="bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-5 text-center space-y-3">
+                      <div className="w-16 h-16 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
+                        <Hourglass size={28} className="text-icon-pink" aria-hidden="true" />
                       </div>
-                      <div className="font-bold text-lg text-accent">{t('qrScreen.childLinkDone')}</div>
-                      <div className="text-sm text-fg-muted">{t('qrScreen.childLinkDoneDesc')}</div>
+                      <div className="font-bold text-lg">{t('qrScreen.childLinkPending')}</div>
+                      <div className="text-sm text-fg-muted">{t('qrScreen.childLinkPendingDesc', { parentId: scanResult.parentId })}</div>
                       <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
                         {t('qrScreen.scanAnother')}
                       </Button>

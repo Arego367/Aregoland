@@ -189,7 +189,7 @@ try {
   // Das Kind scannt den QR des Elternteils und signiert die Verknüpfung selbst
   // (der Elternteil unterschreibt dabei nichts — er ist beim Scan nicht am
   // Gerät). Danach setzt der bestätigte Verwalter die Stufe, hoch UND runter.
-  assertEq((await post('/child-link', await signChildLink(kind, bestaetigt.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kind, bestaetigt))).status, 200,
     '1a Kind verknüpft sich mit dem bestätigten Verwalter');
   assertEq((await setFsk(bestaetigt, kind, 6)).status, 200, '1b bestätigter Verwalter setzt FSK 6');
   assertEq((await whoami(kind)).json?.fsk_stufe, 6, '1c Kind steht auf 6');
@@ -199,7 +199,7 @@ try {
   assertEq((await whoami(kind)).json?.guardian_confirmed, true, '1g Verwalterschaft trägt');
 
   // ── 2) Das gemessene Loch: zwei frische Konten, in beide Richtungen ────────
-  assertEq((await post('/child-link', await signChildLink(b, a.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(b, a))).status, 200,
     '2a B erklärt A zu seinem Verwalter (Verknüpfung entsteht, siehe Kopf)');
   const versuch = await setFsk(a, b, 6);
   assertEq(versuch.status, 403, '2b A (FSK 0) setzt B NICHT auf 6');
@@ -207,7 +207,7 @@ try {
   assertEq((await whoami(b)).json?.fsk_stufe, 0, '2d B bleibt auf FSK 0');
   assertEq((await whoami(b)).json?.guardian_confirmed, false, '2e Verwalterschaft trägt nicht');
 
-  assertEq((await post('/child-link', await signChildLink(a, b.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(a, b))).status, 200,
     '2f Gegenrichtung: A erklärt B zu seinem Verwalter');
   assertEq((await setFsk(b, a, 6)).status, 403, '2g Gegenrichtung ebenfalls abgewiesen');
   assertEq((await whoami(a)).json?.fsk_stufe, 0, '2h A bleibt auf FSK 0');
@@ -216,7 +216,7 @@ try {
   // Das Kind hat schon einen bestätigten Verwalter (Schritt 1). Sein eigenes
   // Zweitkonto in den freien Platz zu setzen ist erlaubt — es soll daraus nur
   // keine Vollmacht entstehen.
-  assertEq((await post('/child-link', await signChildLink(kind, zweitkonto.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kind, zweitkonto))).status, 200,
     '3a Zweitkonto belegt den zweiten Platz');
   // Jede neue Verknüpfung setzt die Stufe kontoweit auf 0 zurück — das tut
   // `/child-link` seit 1046 von sich aus, unabhängig von 1346. Wer sich also
@@ -310,7 +310,7 @@ try {
   // B hat A als Verwalter (Schritt 2f). A ist unbestätigt — aber `bestaetigt`
   // ist es, und derselbe Aufruf, der oben abgewiesen wurde, geht für ihn durch,
   // ohne dass jemand neu verknüpfen musste.
-  assertEq((await post('/child-link', await signChildLink(a, bestaetigt.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(a, bestaetigt))).status, 200,
     '8b A holt sich zusätzlich einen bestätigten Verwalter');
   assertEq((await setFsk(bestaetigt, a, 6)).status, 200, '8c derselbe Aufruf kommt jetzt durch');
   assertEq((await whoami(a)).json?.fsk_stufe, 6, '8d A steht auf 6');
@@ -327,7 +327,7 @@ try {
   const alIdVorher = (await whoami(nachtrag)).json?.al_id;
   if (!alIdVorher) throw new Error('FAIL 9: keine AL-ID für den Nachtrag-Verwalter');
   assertEq((await whoami(nachtrag)).json?.fsk_stufe, 0, '9a Nachtrag-Verwalter startet auf 0');
-  assertEq((await post('/child-link', await signChildLink(kindB, nachtrag.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kindB, nachtrag))).status, 200,
     '9b sein Kind verknüpft sich');
   assertEq((await setFsk(nachtrag, kindB, 6)).status, 403, '9c ohne Freischaltung: kein Stufen-Setzen');
 

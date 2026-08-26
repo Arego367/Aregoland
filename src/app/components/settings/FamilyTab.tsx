@@ -1,14 +1,26 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, AlertCircle } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, AlertCircle, Hourglass, RefreshCw } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
-import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, type LinkedChild } from "@/app/auth/identity";
+import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild } from "@/app/auth/identity";
 import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
-import { linkToGuardian } from "@/app/lib/fsk-actions";
+import { requestGuardianLink } from "@/app/lib/fsk-actions";
+import {
+  loadPendingChildLinks,
+  clearPendingChildLink,
+  isChildLinkExpired,
+  type PendingChildLink,
+} from "@/app/lib/child-link-pending";
+import {
+  loadIncomingChildLinkRequests,
+  confirmChildLinkRequest,
+  declineChildLinkRequest,
+  type IncomingChildLinkRequest,
+} from "@/app/lib/child-link-requests";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/contact-grants";
 import {
@@ -238,7 +250,6 @@ type GuardianSettingDialog = "language" | "start_screen" | "notifications" | "qu
 interface FamilyTabProps {
   onBack: () => void;
   t: TranslateFn;
-  onFskUpdated?: () => void;
   onOpenProfile: () => void;
   onOpenQRCode: () => void;
   onOpenSettings: () => void;
@@ -253,7 +264,7 @@ interface FamilyTabProps {
   initialShowAddChild?: boolean;
 }
 
-export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialChildId, initialShowAddChild }: FamilyTabProps) {
+export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialChildId, initialShowAddChild }: FamilyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => {
     try { const id = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}"); return id.is_child === true || id.accountType === "child"; }
@@ -480,6 +491,39 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     }
     return map;
   }, [linkedChildren, t]);
+  // 1353d: Die Bitte eines Kindes bestätigen — hier unterschreibt der Verwalter
+  // selbst, und ERST damit trägt der Server die Verknüpfung ein.
+  const handleConfirmChildLink = async (req: IncomingChildLinkRequest) => {
+    if (!identity) return;
+    setChildLinkBusy(req.childId);
+    setChildLinkError(null);
+    try {
+      const res = await confirmChildLinkRequest(identity, req);
+      if (!res.ok) {
+        setChildLinkError(res.errorCode === 'network'
+          ? t('qrScreen.childLinkNetworkError')
+          : childLinkErrorMessage(t, res.status, res.errorCode));
+        return;
+      }
+      window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
+    } finally {
+      setChildLinkBusy(null);
+    }
+  };
+
+  // Ablehnen sagt dem Kind Bescheid (unterschrieben) — ein stummes Verwerfen
+  // ließe es endlos warten (**P14**).
+  const handleDeclineChildLink = async (req: IncomingChildLinkRequest) => {
+    if (!identity) return;
+    setChildLinkBusy(req.childId);
+    setChildLinkError(null);
+    try {
+      await declineChildLinkRequest(identity, req);
+    } finally {
+      setChildLinkBusy(null);
+    }
+  };
+
   const handleAcceptRequest = async (req: PendingChildRequest) => {
     acceptPendingChildRequest(req.id);
     if (!identity) return;
@@ -620,7 +664,34 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
   // Parent-Link Scanner State
   const [parentScanActive, setParentScanActive] = useState(false);
   const [parentScanError, setParentScanError] = useState<string | null>(null);
-  const [parentLinked, setParentLinked] = useState<string | null>(null);
+  // 1353d: Verknüpft ist das Konto erst, wenn der Server es bestätigt hat — der
+  // Stand steht darum im Verwalter-Speicher (`setKindStatus` aus dem
+  // `child_linked`-Push), nicht in einer Bildschirm-Variable, die ein Wechsel
+  // vergisst.
+  const parentLinked = getVerwalter()[0] ?? null;
+  // 1353d: Die eigene, noch unbestätigte Bitte um eine Verwalter-Verknüpfung. Sie
+  // lebt im Speicher (`child-link-pending.ts`), nicht in diesem Bildschirm — sonst
+  // wäre sie nach einem Wechsel oder Neustart unsichtbar, obwohl sie weiterläuft.
+  const [parentPending, setParentPending] = useState<PendingChildLink | null>(
+    () => loadPendingChildLinks()[0] ?? null,
+  );
+  useEffect(() => {
+    const refresh = () => setParentPending(loadPendingChildLinks()[0] ?? null);
+    window.addEventListener("aregoland-child-link-pending-changed", refresh);
+    return () => window.removeEventListener("aregoland-child-link-pending-changed", refresh);
+  }, []);
+  // 1353d: Bitten von Kindern, die MICH als Verwalter wollen — sie warten hier,
+  // bis der Mensch sie bestätigt oder ablehnt.
+  const [childLinkRequests, setChildLinkRequests] = useState<IncomingChildLinkRequest[]>(
+    () => loadIncomingChildLinkRequests(),
+  );
+  const [childLinkBusy, setChildLinkBusy] = useState<string | null>(null);
+  const [childLinkError, setChildLinkError] = useState<string | null>(null);
+  useEffect(() => {
+    const refresh = () => setChildLinkRequests(loadIncomingChildLinkRequests());
+    window.addEventListener("aregoland-child-link-requests-changed", refresh);
+    return () => window.removeEventListener("aregoland-child-link-requests-changed", refresh);
+  }, []);
   const parentScannerRef = useRef<QrCameraScanner | null>(null);
   const parentScanProcessed = useRef(false);
   // Manuelle Code-Eingabe als Alternative zum Kamera-Scan (Support #84): das
@@ -647,19 +718,16 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
     const childId = identity?.deviceId ?? '';
     if (!childId) return;
     if (parentId === childId) { setParentScanError(t('qrScreen.childLinkSelf')); return; }
-    const res = await linkToGuardian(identity!, parentId);
+    // 1353d: Scan/Eingabe legen die Verknüpfung nicht mehr an, sie BITTEN darum.
+    // Wirksam wird sie erst mit der Unterschrift des Verwalters; bis dahin bleibt
+    // das eigene Konto unverändert. Netz braucht es dafür nicht — die Bitte wartet
+    // lokal und geht raus, sobald der Verwalter erreichbar ist.
+    const res = await requestGuardianLink(identity!, parentId);
     if (!res.ok) {
-      if (res.errorCode === 'network') {
-        setParentScanError(t('qrScreen.childLinkNetworkError'));
-      } else {
-        console.error('child-link fehlgeschlagen:', res.status);
-        setParentScanError(childLinkErrorMessage(t, res.status, res.errorCode));
-      }
+      setParentScanError(t('qrScreen.childLinkSignError'));
       return;
     }
-    onFskUpdated?.();
-    setParentLinked(parentId);
-  }, [identity, t, onFskUpdated]);
+  }, [identity, t]);
 
   const startParentScanner = useCallback(async () => {
     setParentScanError(null);
@@ -2458,6 +2526,71 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
               jetzt in der Anleitung; der Hilfe-Verweis unten zeigt darauf
               (0.1.12/0.1.34). */}
 
+          {/* 1353d: Kinder, die sich mit MIR verknüpfen wollen. Bis hier jemand
+              „Bestätigen" tippt, existiert die Verknüpfung nicht — kein Eintrag,
+              keine FSK-Änderung. Vorher genügte der Scan des Kindes, und der
+              Verwalter erfuhr es erst hinterher; sein Code trägt aber nur seine
+              Geräte-Kennung, und die hat jeder Kontakt liegen. */}
+          {!isChildAccount && childLinkRequests.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Baby size={14} className="text-icon-pink" aria-hidden="true" />
+                {t('settings.childLinkRequestTitle')}
+                <Badge
+                  form="count"
+                  tone="accent"
+                  count={childLinkRequests.length}
+                  ariaLabel={`${t('settings.childLinkRequestTitle')}: ${childLinkRequests.length}`}
+                  className="ms-1"
+                />
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {childLinkRequests.map((req) => (
+                  <div key={req.childId} className="p-4 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-full bg-icon-pink-solid flex items-center justify-center shrink-0">
+                        <Baby size={18} className="text-white" aria-hidden="true" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium text-sm text-fg">{t('settings.childLinkRequestFrom')}</div>
+                        <div className="text-[11px] text-fg-muted font-mono break-all">{req.childId}</div>
+                        <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
+                      </div>
+                    </div>
+                    <NoticeBox tone="info" icon={<Shield size={16} aria-hidden="true" />}>
+                      {t('settings.childLinkRequestHint')}
+                    </NoticeBox>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="flex-1"
+                        disabled={childLinkBusy === req.childId}
+                        onClick={() => void handleConfirmChildLink(req)}
+                        aria-describedby={childLinkError ? "kind-bitte-absage" : undefined}
+                      >
+                        {childLinkBusy === req.childId
+                          ? <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                          : <Check size={14} aria-hidden="true" />}
+                        {t('settings.childLinkRequestAccept')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="flex-1"
+                        disabled={childLinkBusy === req.childId}
+                        onClick={() => void handleDeclineChildLink(req)}
+                      >
+                        <X size={14} aria-hidden="true" /> {t('settings.childLinkRequestReject')}
+                      </Button>
+                    </div>
+                    {childLinkError && <InlineError id="kind-bitte-absage">{childLinkError}</InlineError>}
+                  </div>
+                ))}
+              </SettingsCard>
+            </div>
+          )}
+
           {!isChildAccount && pendingRequests.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
@@ -3019,6 +3152,41 @@ export default function FamilyTab({ onBack, t, onFskUpdated, onOpenProfile, onOp
                   <div className="flex items-center gap-2 justify-center py-2">
                     <Check size={18} className="text-accent" />
                     <p className="text-sm text-accent">{t('settings.fskParentLinked', { name: parentLinked || t('settings.fskParentDefault') })}</p>
+                  </div>
+                ) : parentPending ? (
+                  /* 1353d: Die Bitte ist raus — verknüpft ist noch nichts. Was
+                     fehlt und wer es auflösen kann, steht hier stehend statt als
+                     Toast (**P14**). Lehnt der Verwalter ab oder läuft die Frist
+                     ab, wechselt derselbe Block auf den Grund und bietet einen
+                     neuen Anlauf an. */
+                  <div className="space-y-2 py-1" role="status">
+                    <NoticeBox
+                      tone={parentPending.declinedAt ? "warning" : "info"}
+                      icon={parentPending.declinedAt
+                        ? <X size={16} aria-hidden="true" />
+                        : <Hourglass size={16} aria-hidden="true" />}
+                    >
+                      {parentPending.declinedAt
+                        ? t('settings.fskParentDeclined')
+                        : isChildLinkExpired(parentPending)
+                          ? t('settings.fskParentRequestExpired')
+                          : t('settings.fskParentRequestPending', { name: parentPending.parentId })}
+                    </NoticeBox>
+                    {(parentPending.declinedAt || isChildLinkExpired(parentPending)) ? (
+                      <Button
+                        block
+                        onClick={() => { const id = parentPending.parentId; clearPendingChildLink(id); void finishGuardianLink(id); }}
+                      >
+                        <RefreshCw size={18} aria-hidden="true" />{t('settings.fskParentRequestRetry')}
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant="secondary"
+                      block
+                      onClick={() => clearPendingChildLink(parentPending.parentId)}
+                    >
+                      <X size={18} aria-hidden="true" />{t('settings.fskParentRequestCancel')}
+                    </Button>
                   </div>
                 ) : parentScanActive ? (
                   <>

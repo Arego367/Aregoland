@@ -79,7 +79,7 @@ export function isGuardianAnchored(guardianId: string): boolean {
 
 /**
  * Einen out-of-band bezeugten Verwalter verankern — beim QR-Scan / bei der
- * Code-Eingabe der Kind→Verwalter-Kopplung ({@link linkToGuardian},
+ * Code-Eingabe der Kind→Verwalter-Kopplung ({@link requestGuardianLink},
  * `QRCodeScreen`). Idempotent. Der Anker wird an die eigenen weiteren Geräte
  * angekündigt (P2P, server-blind); der Sync-Aufruf ist ein No-op, solange der
  * Topf noch nicht registriert ist ({@link initGuardianAnchorSync}, 834c).

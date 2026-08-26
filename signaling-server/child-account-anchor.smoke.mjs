@@ -113,7 +113,7 @@ try {
   // Verwalter-Prüfung, die sie eigentlich testen soll.
   assertEq((await post('/identity/link', await signIdentityLink(B, EUDI_FREMD, { device_name: 'Fremder' }))).status, 200, 'link B status');
   assertEq((await post('/identity/link', await signIdentityLink(C1, EUDI_CHILD, { device_name: 'Kind Handy' }))).status, 200, 'link C1 status');
-  assertEq((await post('/child-link', await signChildLink(C1, A.id))).status, 200, 'child-link C1 status');
+  assertEq((await post('/child-link', await signChildLink(C1, A))).status, 200, 'child-link C1 status');
 
   // ── 1) Echter Verwalter bekommt den Anker ────────────────────────────────
   console.log('--- 1) Verwalter holt den Konto-Anker ---');
@@ -153,7 +153,7 @@ try {
 
   // ── 5) Alt-Bestand ohne Anker ────────────────────────────────────────────
   console.log('--- 5) Kind ohne Anker (Alt-Bestand) ---');
-  assertEq((await post('/child-link', await signChildLink(C2, A.id))).status, 200, 'child-link C2 status');
+  assertEq((await post('/child-link', await signChildLink(C2, A))).status, 200, 'child-link C2 status');
   const ohne = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C2.id));
   assertEq(ohne.status, 404, 'ohne Vorschlag kein Anker (Status)');
   assertEq(ohne.json?.error, 'no_anchor', 'ohne Vorschlag kein Anker (Code)');
@@ -185,7 +185,7 @@ try {
 
   // ── 6) Fremd vergebener Anker-Vorschlag ──────────────────────────────────
   console.log('--- 6) Vorschlag gehört schon einem anderen Konto ---');
-  assertEq((await post('/child-link', await signChildLink(C3, A.id))).status, 200, 'child-link C3 status');
+  assertEq((await post('/child-link', await signChildLink(C3, A))).status, 200, 'child-link C3 status');
   const konflikt = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C3.id, { proposedAnchor: EUDI_CHILD }));
   assertEq(konflikt.status, 409, 'fremder Anker abgewiesen (Status)');
   assertEq(konflikt.json?.error, 'anchor_conflict', 'fremder Anker abgewiesen (Code)');

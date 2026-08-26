@@ -231,6 +231,21 @@ SMOKE_TESTS=(
   #        in de.json eingeschleust -> A rot; `disabled={!canCreateProfile}`
   #        wiederhergestellt -> B rot.
   tests/fsk-no-age-hints.smoke.mjs
+  # VERWALTER-BESTAETIGUNG beim Verknuepfen (1353d): Die Bitte eines Kindes reist
+  #        ueber den BLINDEN Inbox-Relay — in `inbox:<id>` kann jeder schreiben,
+  #        der Server prueft dort nichts. Was auf dem Verwalter-Geraet als „Kind
+  #        moechte sich verknuepfen" erscheint, entscheidet darum allein das
+  #        Empfangs-Gate; ein „Bestaetigen"-Knopf unter einer erfundenen Kennung
+  #        waere genau die Falle, die 1353d schliessen soll. Der Server-Riegel
+  #        (zwei Unterschriften) haengt in Phase 1b (`child-link-auth.smoke.mjs`),
+  #        hier steht die Empfangsseite. Reine Rechnung, kein Browser, kein Netz
+  #        (<1 s). Gemessen vor dem Eintragen: 10 Laeufe gegen den heilen Stand ->
+  #        10x gruen, 0x falsch-rot. Gegen kaputte Staende (je eine Zeile aus
+  #        `acceptIncomingChildLinkRequest` entfernt, danach zurueckgedreht): ohne
+  #        `isKeySelfCertifying` -> rot (fremder Schluessel unter fremder
+  #        Kennung); ohne `parentId !== myDeviceId` -> rot (mitgehoerte Bitte an
+  #        einen anderen Verwalter).
+  tests/child-link-request-gate.smoke.mjs
   # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Modul.md 0.1.32,
   #        "Waehlen und Verwalten trennen"): die Dauer-Vorschlaege am Termin sind
   #        die erste Umsetzung der Regel. Die Liste haengt seither an ZWEI Stellen

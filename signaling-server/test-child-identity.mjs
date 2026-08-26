@@ -102,18 +102,38 @@ export async function signWhoamiQuery(identity) {
   return `?${params.toString()}`;
 }
 
-// Liefert den fertigen Body für POST /child-link mit gültiger Kind-Signatur.
-export async function signChildLink(childIdentity, parentId) {
+// Liefert den fertigen Body für POST /child-link.
+//
+// 1353d: Der Endpunkt verlangt ZWEI Unterschriften — die des Kindes (es hat den
+// Code gescannt) und die des Verwalters (er hat die Bitte bestätigt). `parent`
+// ist darum normalerweise eine ganze Identität ({id, jwk, priv}); dann entsteht
+// die Verwalter-Unterschrift hier mit. Wer nur eine ID (String) übergibt oder
+// `{ guardian: false }` setzt, bekommt einen Body OHNE Verwalter-Teil — genau
+// das, was der Server mit `guardian_confirmation_required` abweist (dafür gibt es
+// den Weg).
+export async function signChildLink(childIdentity, parent, { guardian = true } = {}) {
+  const parentId = typeof parent === 'string' ? parent : parent.id;
   const timestamp = new Date().toISOString();
   const data = childIdentity.id + 'child_link' + parentId + timestamp;
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, childIdentity.priv, new TextEncoder().encode(data));
-  return {
+  const body = {
     child_id: childIdentity.id,
     parent_id: parentId,
     child_public_key_jwk: childIdentity.jwk,
     signature: Buffer.from(sig).toString('base64'),
     timestamp,
   };
+  if (guardian && typeof parent === 'object' && parent?.priv) {
+    // Der Zeitstempel der Kind-Bitte steckt MIT im signierten String — die
+    // Bestätigung gilt damit für genau diese eine Anfrage.
+    const guardianTs = new Date().toISOString();
+    const gData = parentId + 'child_link_confirm' + childIdentity.id + timestamp + guardianTs;
+    const gSig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, parent.priv, new TextEncoder().encode(gData));
+    body.guardian_signature = Buffer.from(gSig).toString('base64');
+    body.guardian_timestamp = guardianTs;
+    body.guardian_public_key_jwk = parent.jwk;
+  }
+  return body;
 }
 
 // Aufgabe 417r: Liefert den fertigen Body für POST /child-unlink mit gültiger

@@ -81,8 +81,11 @@ try {
   // ── 1) Volle 12-Byte-ID zertifiziert sich selbst. ───────────────────────────
   const wide = await makeIdentityWide();
   assert(wide.id.replace(/^AC-/, '').replace(/-/g, '').length === 24, '1 neue ID hat 24 Hex-Zeichen (96 Bit)');
-  const PARENT = 'are-parent-329-a';
-  const r1 = await post('/child-link', await signChildLink(wide, PARENT));
+  // 1353d: Der Verwalter unterschreibt mit — also braucht der Test hier eine
+  // ganze Identität statt einer erfundenen Kennung.
+  const parent = await makeIdentityWide();
+  const PARENT = parent.id;
+  const r1 = await post('/child-link', await signChildLink(wide, parent));
   assertEq(r1.status, 200, '1 /child-link mit 12-Byte-ID akzeptiert');
   assertEq(r1.json?.ok, true, '1 /child-link ok');
   const w1 = await whoami(wide.id, wide);

@@ -194,7 +194,7 @@ try {
   const devK1 = await new Device(kind1).connect(6); offen.push(devK1);
   const devK2 = await new Device(kind2).connect(6); offen.push(devK2);
 
-  assertEq((await post('/child-link', await signChildLink(kind1, verwalter.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kind1, verwalter))).status, 200,
     '1 Verwalter verknüpft das Kind über dessen Erstgerät');
   // Der Kern: die Zeile des ZWEITGERÄTS trägt den Verwalter jetzt auch.
   assertEq(zeile(kind2.id).g1, verwalter.id, '1 Zweitgerät-Zeile trägt den Verwalter');
@@ -209,10 +209,10 @@ try {
   const verwalter3 = await makeIdentity();
   await post('/identity/link', await signIdentityLink(verwalter2, EUDI_V2, { device_name: 'Zweiter Verwalter' }));
   await post('/identity/link', await signIdentityLink(verwalter3, EUDI_V3, { device_name: 'Dritter Verwalter' }));
-  assertEq((await post('/child-link', await signChildLink(kind2, verwalter2.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kind2, verwalter2))).status, 200,
     '5 zweiter Verwalter über das Zweitgerät verknüpft');
   assertEq(zeile(kind1.id).g2, verwalter2.id, '5 und steht auch auf der Erstgerät-Zeile');
-  const dritter = await post('/child-link', await signChildLink(kind2, verwalter3.id));
+  const dritter = await post('/child-link', await signChildLink(kind2, verwalter3));
   assertEq(dritter.status, 409, '5 dritter Verwalter wird abgewiesen');
   assertEq(dritter.json?.error, 'max_parents', '5 mit max_parents (Plätze kontoweit gezählt)');
 
@@ -240,7 +240,7 @@ try {
   const kindS2 = await makeIdentity();
   await post('/identity/link', await signIdentityLink(kindS1, EUDI_KS, { device_name: 'Kind-S-Handy' }));
   await post('/identity/link', await signIdentityLink(kindS2, EUDI_KS, { device_name: 'Kind-S-Tablet' }));
-  assertEq((await post('/child-link', await signChildLink(kindS1, verwalter.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kindS1, verwalter))).status, 200,
     '2b Kind S verknüpft');
   const devKS2 = await new Device(kindS2).connect(6); offen.push(devKS2);
   // Von Hand schief ziehen — genau der Alt-Zustand.
@@ -263,7 +263,7 @@ try {
   const kindB1 = await makeIdentity();
   const kindB2 = await makeIdentity();
   await post('/identity/link', await signIdentityLink(kindB1, EUDI_K2, { device_name: 'Kind-B-Handy' }));
-  assertEq((await post('/child-link', await signChildLink(kindB1, verwalter.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kindB1, verwalter))).status, 200,
     '3 Kind B verknüpft');
   await post('/identity/link', await signIdentityLink(kindB2, EUDI_K2, { device_name: 'Kind-B-Tablet' }));
   assertEq(zeile(kindB2.id).g1, verwalter.id, '3 Zweitgerät erbt den Verwalter beim Koppeln');
@@ -298,7 +298,7 @@ try {
   const kindC1 = await makeIdentity();
   const kindC2 = await makeIdentity();
   await post('/identity/link', await signIdentityLink(kindC1, EUDI_K3, { device_name: 'Kind-C-Handy' }));
-  assertEq((await post('/child-link', await signChildLink(kindC1, verwalter.id))).status, 200,
+  assertEq((await post('/child-link', await signChildLink(kindC1, verwalter))).status, 200,
     '4 Kind C verknüpft');
   await post('/identity/link', await signIdentityLink(kindC2, EUDI_K3, { device_name: 'Kind-C-Tablet' }));
   const devKC2 = await new Device(kindC2).connect(12); offen.push(devKC2);
