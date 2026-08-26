@@ -16,6 +16,7 @@ import { isGroupRoomId } from "@/app/lib/room-id";
 import type { MomentWire, MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountBound } from "@/app/lib/task-invitations";
 import { registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { writeLocal, dropLocal, localWriteFailure, type LocalWriteFailure } from "@/app/lib/local-store";
 
 /**
  * Herz einer Person — hält den LETZTEN Stand pro Person (Union pro deviceId,
@@ -261,12 +262,65 @@ export function loadMoments(): Moment[] {
   }
 }
 
-function writeMoments(moments: Moment[]): void {
+/**
+ * Den Momente-Topf schreiben. **`false` heißt: es liegt nichts** — der Aufrufer
+ * darf ab da nichts behaupten, was er nicht getan hat (1381).
+ *
+ * Vorher schluckte diese Stelle einen vollen Speicher stillschweigend, und jeder
+ * Aufrufer lief weiter, als wäre geschrieben worden: die Meldung „Neuer Moment"
+ * ging raus, der Moment reiste an die eigenen Geräte — und der Verteiler nahm ihn
+ * dem Schwestergerät beim nächsten Delta wieder weg, weil er einen Eintrag, den er
+ * hier nicht wiederfindet, als GELÖSCHT liest ({@link momentSyncState}). Aus dem
+ * stillen `catch` wurde damit eine Löschung auf allen Geräten.
+ *
+ * Gemessen (1381a): der Fall ist nicht theoretisch. Der Deckel liegt bei ~5 MiB
+ * für die ganze App; ein Moment mit einem normalen Foto kostet ~155 KB, ein
+ * Kurzvideo an der 3-MB-Grenze allein ~4,2 MB. Der 200er-Deckel unten wird also
+ * nie erreicht — Schluss ist bei rund 23–33 Momenten mit Foto bzw. beim ersten
+ * Video.
+ */
+function writeMoments(moments: Moment[]): boolean {
   // Neueste zuerst halten, Deckel anwenden. Der Stempel wird defensiv gelesen:
   // ein Eintrag ohne `createdAt` (Alt-Bestand, fremder App-Stand) darf die
   // Sortierung nicht werfen — sonst bliebe der ganze Schreibvorgang liegen.
   const sorted = [...moments].sort((a, b) => (b?.createdAt ?? "").localeCompare(a?.createdAt ?? "")).slice(0, MOMENTS_CAP);
-  try { localStorage.setItem(MOMENTS_KEY, JSON.stringify(sorted)); } catch { /* Quota */ }
+  return writeLocal(MOMENTS_KEY, JSON.stringify(sorted));
+}
+
+/**
+ * Warum eine eigene Handlung am Moment nicht durchging — `null` gibt es hier
+ * nicht, ein Ergebnis ohne Grund wäre keine Antwort (**P14**).
+ *
+ * * `gone` — der Moment ist nicht (mehr) da, oder er trägt die Entfernungs-Zeile
+ *   und nimmt nichts mehr an.
+ * * `storage` — der Browser-Speicher hat den Schreibvorgang abgelehnt. Nichts
+ *   liegt, nichts ist rausgegangen; der Mensch kann das selbst auflösen.
+ * * `empty` — es gab nichts zu tun (leeres Feld). Kein Fehler und darum auch
+ *   keine Absage; steht hier nur, damit der Fall einen eigenen Namen hat statt
+ *   sich als einer der anderen beiden auszugeben.
+ */
+export type MomentBlocked = "gone" | "storage" | "empty";
+
+/**
+ * Ergebnis einer eigenen Handlung: entweder das, was jetzt hinausgeht, oder der
+ * Grund, warum nichts hinausgeht. Bewusst KEIN `| null`: wer das Ergebnis
+ * benutzen will, muss den Fehlerfall erst wegnehmen — die Absage lässt sich so
+ * nicht versehentlich überspringen (**S12**).
+ */
+export type MomentAction<T> = { done: T } | { blocked: MomentBlocked };
+
+/**
+ * Warum der Momente-Speicher gerade nichts annimmt — `null` heißt: er nimmt an.
+ * Deckt den Feed UND die Leitungs-Outboxen ab; für den Menschen ist beides
+ * dieselbe Auskunft: hier kommt gerade nichts an.
+ *
+ * Der Grund wird durchgereicht und nicht zu einem `true` eingedampft, weil an
+ * ihm der Ausweg hängt (**P14**): bei `full` schafft der Mensch Platz, bei
+ * `blocked` speichert sein Browser grundsätzlich nichts und Aufräumen hilft
+ * nicht. Ein „schaff Platz" an den zweiten Fall schickt ihn ins Leere.
+ */
+export function momentsStorageFailure(): LocalWriteFailure | null {
+  return localWriteFailure(MOMENTS_KEY, PENDING_PREFIX);
 }
 
 /**
@@ -301,7 +355,17 @@ function newMomentId(): string {
   return `moment-${Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** Eigenen Moment lokal anlegen (der Versand läuft über das Send-Event des Aufrufers). */
+/**
+ * Eigenen Moment lokal anlegen (der Versand läuft über das Send-Event des
+ * Aufrufers).
+ *
+ * `blocked: "storage"` heißt: der Moment liegt NICHT, und er geht auch nicht
+ * hinaus (1381). Beides gehört zusammen — ein Moment, den nur die Empfänger
+ * haben, steht in keinem eigenen Feed, lässt sich nicht zurückziehen und kann
+ * hier auch nichts mehr auslösen. Der Aufrufer sagt es dem Menschen als Absage
+ * unter dem Knopf (`0 App Modul.md` 0.1.56) und lässt das Blatt offen, damit der
+ * Entwurf nicht mit verloren geht.
+ */
 export function addOwnMoment(input: {
   authorDeviceId: string;
   authorName: string;
@@ -319,7 +383,7 @@ export function addOwnMoment(input: {
   moderators?: string[];
   /** 11.15: markiert einen Familien-Moment (Publikum = Familien-Gruppe(n) des Kindes). */
   family?: boolean;
-}): Moment {
+}): MomentAction<Moment> {
   const now = new Date().toISOString();
   const moment: Moment = {
     id: newMomentId(),
@@ -340,12 +404,16 @@ export function addOwnMoment(input: {
     updatedAt: now,
     recipients: input.recipients,
   };
-  writeMoments([moment, ...loadMoments()]);
+  // Erst schreiben, dann alles Weitere. Weder die Anzeige noch der Geräte-Abgleich
+  // dürfen von einem Moment ausgehen, den es hier nicht gibt: `mirrorMoment` legt
+  // einen Historien-Eintrag an, und der wird beim nächsten Delta zur LÖSCH-
+  // Anweisung, wenn der Eintrag hier fehlt (1381, nachgestellt).
+  if (!writeMoments([moment, ...loadMoments()])) return { blocked: "storage" };
   notify();
   // Geräte-Abgleich (1060): der eigene Moment gehört auf ALLE meine Geräte.
   // Die Empfänger-Runde deckt das NICHT ab — sie enthält andere Menschen.
   mirrorMoment(moment, true);
-  return moment;
+  return { done: moment };
 }
 
 /** Union der Herzen (pro Person, LWW über `at`) — für den Voll-Stand-Merge. */
@@ -504,7 +572,14 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
     stored = keepRemovedEmpty(vetted);
     all.unshift(stored);
   }
-  writeMoments(all);
+  // Liegt er nicht, ist er nicht angekommen — und dann wird auch nichts
+  // gemeldet und nichts weitergereicht (1381). Der Aufrufer hängt die Meldung
+  // „Neuer Moment" an genau dieses `true` (`use-p2p-handlers.ts`); und ein
+  // Weiterreichen hier hieße, dem Schwestergerät den Moment beim nächsten
+  // Delta wieder wegzunehmen. Der Absender erfährt davon nichts (**P9**) —
+  // eine Rückmeldung „bei ihm hat es nicht gepasst" gäbe ihm etwas über das
+  // Gerät eines anderen Menschen.
+  if (!writeMoments(all)) return false;
   notify();
   // Auch ein FREMDER Moment wird an meine anderen Geräte weitergereicht: der
   // Absender kennt meine Zweitgeräte nur, soweit meine Geräte-Liste bei ihm
@@ -516,23 +591,30 @@ export function applyReceivedMoment(incoming: Moment, transportPeerId: string | 
 
 // ── Herzen + Kommentare ───────────────────────────────────────────────────────
 
-function mutateMoment(momentId: string, mutate: (m: Moment) => Moment): boolean {
+/**
+ * Einen liegenden Moment ändern. Liefert den Grund mit, wenn nichts passiert ist
+ * — „ging nicht" allein reicht der Absage nicht (**P14**).
+ */
+function mutateMoment(momentId: string, mutate: (m: Moment) => Moment): MomentBlocked | null {
   const all = loadMoments();
   const idx = all.findIndex((m) => m.id === momentId);
-  if (idx < 0) return false;
+  if (idx < 0) return "gone";
   // Eine Entfernungs-Markierung nimmt nichts mehr an — weder ein Herz noch einen
   // Kommentar. Sonst füllte ein Nachzügler aus der Outbox die leere Stelle beim
   // Verfasser wieder mit Zählern auf.
-  if (all[idx].removedBy) return false;
+  if (all[idx].removedBy) return "gone";
   all[idx] = mutate(all[idx]);
-  writeMoments(all);
+  // Auch hier gilt: nichts geschrieben, nichts gemeldet, nichts hinausgeschickt.
+  // Ein Herz, das nur bei den anderen ankommt, steht bei mir beim nächsten Blick
+  // nicht da — und über den Verteiler würde es dem Schwestergerät wieder genommen.
+  if (!writeMoments(all)) return "storage";
   notify();
   // Herz/Kommentar an die eigenen Geräte — OHNE Medien-Bytes: für eine Reaktion
   // das ganze Foto noch einmal über die Leitung zu schicken wäre reine
   // Verschwendung. Fehlt der Moment drüben, entsteht daraus ein Eintrag ohne
   // Bild; er heilt, sobald der volle Stand nachkommt (siehe `applySyncedMoment`).
   mirrorMoment(all[idx], false);
-  return true;
+  return null;
 }
 
 /** Eigenes Herz setzen/zurücknehmen — liefert die Wire-Reaktion für den Fanout. */
@@ -540,14 +622,14 @@ export function setOwnMomentHeart(
   momentId: string,
   me: { deviceId: string; name: string },
   on: boolean,
-): MomentReactMessage | null {
+): MomentAction<MomentReactMessage> {
   const at = new Date().toISOString();
-  const ok = mutateMoment(momentId, (m) => ({
+  const blocked = mutateMoment(momentId, (m) => ({
     ...m,
     hearts: unionHearts(m.hearts, [{ deviceId: me.deviceId, name: me.name, at, on }]),
   }));
-  if (!ok) return null;
-  return { _t: "moment_react", momentId, deviceId: me.deviceId, name: me.name, on, at };
+  if (blocked) return { blocked };
+  return { done: { _t: "moment_react", momentId, deviceId: me.deviceId, name: me.name, on, at } };
 }
 
 /** Fern-Reaktion übernehmen (Bindung: reagierendes Gerät ↔ Transport-Peer). */
@@ -558,7 +640,7 @@ export function applyMomentReaction(msg: MomentReactMessage, transportPeerId: st
     ...m,
     // Union-LWW pro Person — ein stale Paket (älterer Stempel) verliert.
     hearts: unionHearts(m.hearts, [{ deviceId: msg.deviceId, name: msg.name, at: msg.at, on: msg.on }]),
-  }));
+  })) === null;
 }
 
 /** Eigenen Kommentar anlegen — liefert die Wire-Nachricht für den Fanout. */
@@ -566,9 +648,10 @@ export function addOwnMomentComment(
   momentId: string,
   me: { deviceId: string; name: string },
   text: string,
-): MomentCommentMessage | null {
+): MomentAction<MomentCommentMessage> {
   const trimmed = text.trim();
-  if (!trimmed) return null;
+  // Ein leeres Feld ist keine Absage-Lage: der Knopf ist dann ohnehin aus.
+  if (!trimmed) return { blocked: "empty" };
   const comment: MomentComment = {
     id: newMomentId().replace("moment-", "comment-"),
     authorDeviceId: me.deviceId,
@@ -576,9 +659,9 @@ export function addOwnMomentComment(
     text: trimmed,
     createdAt: new Date().toISOString(),
   };
-  const ok = mutateMoment(momentId, (m) => ({ ...m, comments: unionComments(m.comments, [comment]) }));
-  if (!ok) return null;
-  return { _t: "moment_comment", momentId, comment };
+  const blocked = mutateMoment(momentId, (m) => ({ ...m, comments: unionComments(m.comments, [comment]) }));
+  if (blocked) return { blocked };
+  return { done: { _t: "moment_comment", momentId, comment } };
 }
 
 /** Fern-Kommentar übernehmen (Bindung auf den Kommentar-Autor, Insert-only). */
@@ -589,7 +672,7 @@ export function applyMomentComment(msg: MomentCommentMessage, transportPeerId: s
   return mutateMoment(msg.momentId, (m) => {
     if ((m.comments ?? []).some((c) => c.id === msg.comment.id)) return m;
     return { ...m, comments: unionComments(m.comments, [msg.comment]) };
-  });
+  }) === null;
 }
 
 /** Moment lokal entfernen (eigener Rückzug bzw. angenommener Fern-Rückzug). */
@@ -597,7 +680,11 @@ export function removeMomentLocal(momentId: string): boolean {
   const all = loadMoments();
   const next = all.filter((m) => m.id !== momentId);
   if (next.length === all.length) return false;
-  writeMoments(next);
+  // Wegnehmen macht den Topf kleiner und geht darum auch bei vollem Speicher —
+  // scheitert es trotzdem (gesperrter Seiten-Speicher), liegt der Moment hier
+  // WEITER. Dann darf auch keine Lösch-Notiz hinaus: sie nähme ihn den anderen
+  // Geräten weg, während er hier steht (1381).
+  if (!writeMoments(next)) return false;
   notify();
   // Der Rückzug ist eine Konto-Entscheidung, keine des einen Geräts: die
   // Lösch-Notiz nimmt den Moment auf ALLEN meinen Geräten weg — und hält ihn
@@ -622,17 +709,17 @@ export function removeGroupMomentsLocal(groupId: string): number {
   const goneIds = all.filter((m) => m?.groupId === groupId).map((m) => m.id);
   if (goneIds.length === 0) return 0;
   const gone = new Set(goneIds);
-  writeMoments(all.filter((m) => !gone.has(m.id)));
+  // Gleiche Regel wie beim einzelnen Rückzug: keine Lösch-Notizen für Momente,
+  // die hier noch liegen.
+  if (!writeMoments(all.filter((m) => !gone.has(m.id)))) return 0;
   notify();
   if (!applyingSynced) for (const id of goneIds) syncRemove(POT_MOMENT, id);
   for (const roomId of listMomentPendingRooms()) {
     const items = loadMomentPending(roomId);
     const keep = items.filter((x) => !gone.has(x.momentId));
     if (keep.length === items.length) continue;
-    try {
-      if (keep.length === 0) localStorage.removeItem(pendingKey(roomId));
-      else localStorage.setItem(pendingKey(roomId), JSON.stringify(keep));
-    } catch { /* Quota */ }
+    if (keep.length === 0) dropLocal(pendingKey(roomId));
+    else writeLocal(pendingKey(roomId), JSON.stringify(keep));
   }
   return goneIds.length;
 }
@@ -685,7 +772,9 @@ function markMomentRemoved(momentId: string, byName: string): boolean {
   if (idx < 0) return false;
   const at = stampAfter(all[idx].updatedAt);
   all[idx] = keepRemovedEmpty({ ...all[idx], updatedAt: at, removedBy: { name: byName, at } });
-  writeMoments(all);
+  // Steht die Zeile hier nicht, darf sie auch nicht an die eigenen Geräte reisen
+  // — sonst trüge das Schwestergerät eine Markierung, die dieses Gerät nicht hat.
+  if (!writeMoments(all)) return false;
   notify();
   // An meine anderen Geräte als INHALTS-Änderung, NICHT als Lösch-Notiz: eine
   // Notiz nähme dem Verfasser die Zeile drüben doch wieder weg — und mit ihr die
@@ -785,10 +874,8 @@ export function dropMomentFromPending(momentId: string): void {
     const items = loadMomentPending(roomId);
     const keep = items.filter((x) => x.momentId !== momentId);
     if (keep.length === items.length) continue;
-    try {
-      if (keep.length === 0) localStorage.removeItem(pendingKey(roomId));
-      else localStorage.setItem(pendingKey(roomId), JSON.stringify(keep));
-    } catch { /* Quota */ }
+    if (keep.length === 0) dropLocal(pendingKey(roomId));
+    else writeLocal(pendingKey(roomId), JSON.stringify(keep));
   }
 }
 
@@ -878,7 +965,9 @@ export function assignMissingMomentGroupIds(candidates: MomentGroupCandidate[]):
     assigned += 1;
   }
   if (!assigned) return 0;
-  writeMoments(all);
+  // Nicht geschrieben heißt: nichts zugeordnet. Der Lauf ist idempotent und
+  // versucht es beim nächsten Mal erneut.
+  if (!writeMoments(all)) return 0;
   notify();
   return assigned;
 }
@@ -921,7 +1010,7 @@ export function revetClaimedMomentGroups(): number {
     vetted += 1;
   }
   if (!vetted) return 0;
-  writeMoments(all);
+  if (!writeMoments(all)) return 0;
   notify();
   return vetted;
 }
@@ -1024,7 +1113,12 @@ export function applySyncedMoment(raw: Moment): boolean {
   const all = loadMoments();
   const idx = all.findIndex((m) => m.id === incoming.id);
   if (idx < 0) {
-    writeMoments([keepRemovedEmpty(incoming), ...all]);
+    // `false` heißt für den Verteiler: nicht übernommen — er merkt sich diesen
+    // Stand darum NICHT als gesehen (`applyIncomingUpsert` schreibt Historie und
+    // Lösch-Notiz nur bei `true`) und bietet ihn beim nächsten Zustands-Austausch
+    // erneut an. Genau die Wiederholung, die wir wollen: eine, die auf das
+    // nächste Treffen wartet, statt den vollen Speicher im Takt anzurennen.
+    if (!writeMoments([keepRemovedEmpty(incoming), ...all])) return false;
     notify();
     return true;
   }
@@ -1082,7 +1176,7 @@ export function applySyncedMoment(raw: Moment): boolean {
       });
   if (JSON.stringify(merged) === JSON.stringify(local)) return false;
   all[idx] = merged;
-  writeMoments(all);
+  if (!writeMoments(all)) return false;
   notify();
   return true;
 }
@@ -1101,7 +1195,10 @@ function backfillMomentsToOwnDevices(): void {
     return;
   }
   for (const moment of loadMoments().slice(0, SYNC_BACKFILL_CAP)) syncUpsert(POT_MOMENT, moment);
-  try { localStorage.setItem(SYNC_BACKFILL_KEY, new Date().toISOString()); } catch { /* Quota */ }
+  // Klappt der Merker nicht, läuft der Nachreiche-Lauf beim nächsten Start noch
+  // einmal. Das ist der harmlose Ausgang (der Verteiler entdoppelt über die Id) —
+  // „erledigt" zu vermerken, obwohl er es nicht ist, wäre der schädliche.
+  writeLocal(SYNC_BACKFILL_KEY, new Date().toISOString());
 }
 
 let momentSyncWired = false;
@@ -1160,31 +1257,35 @@ export function loadMomentPending(roomId: string): PendingMomentItem[] {
  * ein Rückzug räumt ALLES Wartende zum Moment (Post/Reaktion/Kommentar dürfen
  * ihn nicht überholen) — war der Post nie zugestellt, entfällt der Rückzug.
  * Deckel je Leitung, älteste fallen raus.
+ *
+ * `false` = das Paket wartet NICHT; der Empfänger bekommt es nie. Der Absender
+ * erfährt daraus nur, dass sein eigener Speicher dicht ist ({@link
+ * momentsStorageBlocked}) — nie, wer es bekommen hat und wer nicht (**P9**).
+ *
+ * Gemessen (1381a): hier liegt der eigentliche Verbrauch. Ein Post reist mit
+ * seinen Medien-Bytes in JEDE Leitung, deren Gegenstelle gerade offline ist —
+ * bei sechs offline Empfängern füllen fünf Posts mit normalem Foto den gesamten
+ * 5-MiB-Speicher der App, lange bevor der 20er-Deckel je Leitung greift.
  */
-export function addMomentPending(roomId: string, item: PendingMomentItem): void {
+export function addMomentPending(roomId: string, item: PendingMomentItem): boolean {
   const before = loadMomentPending(roomId);
   if (item.kind === "revoke") {
     const hadPost = before.some((x) => x.momentId === item.momentId && x.kind === "post");
     const items = before.filter((x) => x.momentId !== item.momentId);
     if (!hadPost) items.push(item);
-    try {
-      if (items.length === 0) localStorage.removeItem(pendingKey(roomId));
-      else localStorage.setItem(pendingKey(roomId), JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
-    } catch { /* Quota */ }
-    return;
+    if (items.length === 0) { dropLocal(pendingKey(roomId)); return true; }
+    return writeLocal(pendingKey(roomId), JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
   }
   const slot = pendingSlot(item);
   const items = [...before.filter((x) => pendingSlot(x) !== slot), item].slice(-PENDING_CAP_PER_ROOM);
-  try { localStorage.setItem(pendingKey(roomId), JSON.stringify(items)); } catch { /* Quota */ }
+  return writeLocal(pendingKey(roomId), JSON.stringify(items));
 }
 
 export function removeMomentPending(roomId: string, item: PendingMomentItem): void {
   const slot = pendingSlot(item);
   const items = loadMomentPending(roomId).filter((x) => pendingSlot(x) !== slot);
-  try {
-    if (items.length === 0) localStorage.removeItem(pendingKey(roomId));
-    else localStorage.setItem(pendingKey(roomId), JSON.stringify(items));
-  } catch { /* Quota */ }
+  if (items.length === 0) dropLocal(pendingKey(roomId));
+  else writeLocal(pendingKey(roomId), JSON.stringify(items));
 }
 
 export function listMomentPendingRooms(): string[] {

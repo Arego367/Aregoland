@@ -2129,6 +2129,24 @@ SMOKE_TESTS=(
   # entfernt → 1 rot; Mitglieds-Pruefung beim Empfang auf `true` verkuerzt →
   # 2 rot; Erhalt der schon vergebenen Kennung weg → 1 rot.
   tests/moments.smoke.mjs
+  # KREIS — voller Browser-Speicher bei Momenten (1381). `writeMoments` schluckte
+  # einen Quota-Fehler still (`catch { /* Quota */ }`) und jeder Aufrufer lief
+  # weiter, als waere geschrieben worden. Zwei Schaeden, beide leise: die Meldung
+  # „Neuer Moment" ging raus, obwohl nichts lag (der Mensch tippt darauf und
+  # findet nichts) — und der nicht abgelegte Moment ging trotzdem an die EIGENEN
+  # Geraete, wo der Verteiler ihn beim naechsten Delta als GELOESCHT las und dem
+  # Schwestergeraet wegnahm. Aus einem `catch { }` wurde eine Loeschung auf allen
+  # Geraeten. Gemessen (1381a, echtes Chromium): Deckel ~5 MiB fuer die ganze App,
+  # ein Moment mit normalem Foto ~155 KB, ein Kurzvideo an der 3-MB-Grenze ~4,2 MB
+  # — Schluss bei 23-33 Fotos bzw. beim ERSTEN Video, der 200er-Deckel des Feeds
+  # wird nie erreicht. Prueft: nichts gespeichert => nichts gemeldet, nichts
+  # weitergereicht, KEINE Loesch-Anweisung; jede eigene Handlung liefert den Grund
+  # (`storage` vs. `gone`, die Absage muss sagen wer ihn aufloest, P14); der
+  # Zustand ist abfragbar und geht von selbst weg, wenn wieder Platz ist.
+  # Gemessen, nicht geschaetzt: gegen den kaputten Stand (writeMoments schluckt
+  # und meldet `true`) 24 von 24 Laeufen rot, gegen den heilen 0 von 24 —
+  # deterministisch, kein Browser, keine Ports, keine feste Uhr.
+  tests/moment-storage-full.smoke.mjs
   # KREIS — Gruender-Entfernen bei Momenten (1323). Aras: „Ich als Gruppen
   # Gruender wuerde gerne es auch moderieren koennen. Ich meine Momente, auch
   # loeschen koennen wo andere angelegt haben." Der Gruender (`owner`) und sein

@@ -219,10 +219,11 @@ ok(loadMoments().length === 1, "… der Moment bleibt");
 
 // Wer beglaubigt, beglaubigt sich nicht selbst.
 store.clear(); alsIch(); spiegel(GRUPPE);
+// 1381: `.done` — der Rueckgabewert traegt jetzt Ergebnis ODER Grund.
 const eigener = addOwnMoment({
   authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "meiner",
   groupId: "group-ab", recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
-});
+}).done;
 ok(eigener.groupIdVetted === true, "mein EIGENER Post ist beglaubigt — die Gruppe habe ich selbst gewählt");
 // Der Post trägt die Moderations-Liste MIT hinaus — ohne sie käme beim Empfänger
 // ein Moment an, den niemand entfernen darf, und die Funktion wäre still tot.
@@ -230,7 +231,7 @@ const eigenerMitListe = addOwnMoment({
   authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "meiner",
   groupId: "group-ab", recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
   moderators: loadGroupMembersFuerTest("group-ab"),
-});
+}).done;
 ok(JSON.stringify(eigenerMitListe.moderators) === JSON.stringify(["GRUENDER"]),
    "… und trägt die Moderations-Liste des Autors mit hinaus");
 ok(loadMoments().find((m) => m.id === eigenerMitListe.id)?.moderators?.length === 1,
@@ -793,7 +794,7 @@ store.clear(); alsIch(); spiegel(GRUPPE);
 const eigenerPost = addOwnMoment({
   authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "meiner", groupId: "group-ab",
   moderators: loadGroupMembersFuerTest("group-ab"), recipients: [{ deviceId: "MITGLIED", name: "Lea" }],
-});
+}).done;
 addMomentPending("room-lea", { kind: "post", momentId: eigenerPost.id, moment: eigenerPost });
 ok(loadMomentPending("room-lea").length === 1, "das Paket wartet in der Outbox (Empfänger offline)");
 ok(applyRemoteMomentRevoke({ _t: "moment_revoke", momentId: eigenerPost.id, authorDeviceId: "MEIN-HANDY", deletedAt: t(2), removedBy: { name: "Mama" } }, "GRUENDER") === true,

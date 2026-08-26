@@ -11,6 +11,7 @@ import {
   EyeOff,
   X,
   GripVertical,
+  HardDrive,
   Heart,
   Image as ImageIcon,
   Link as LinkIcon,
@@ -58,6 +59,8 @@ import {
   AlertDialogCancel,
 } from "./ui/AppDialog";
 import InlineError from "./InlineError";
+import StatusCard from "./StatusCard";
+import { LOCAL_WRITE_EVENT } from "@/app/lib/local-store";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
@@ -179,7 +182,9 @@ import {
   addOwnMoment,
   addOwnMomentComment,
   assignMissingMomentGroupIds,
+  momentsStorageFailure,
   revetClaimedMomentGroups,
+  type MomentBlocked,
   compressPhotoToDataUrl,
   dropMomentFromPending,
   isMomentRemoved,
@@ -879,6 +884,40 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   // Momente: Vollansicht + Compose-Sheet.
   const [momentView, setMomentView] = useState<Moment | null>(null);
+  /**
+   * Absage zu einer eigenen Handlung am Moment (1381). `where` sagt, unter
+   * WELCHEM Knopf sie steht — in einer Ansicht mit Herz, Kommentar und
+   * Zurückziehen wäre sonst nicht zu sehen, welcher gemeint ist
+   * (`0 App Modul.md` 0.1.56).
+   */
+  const [momentError, setMomentError] = useState<{ where: string; text: string } | null>(null);
+  /**
+   * Der Momente-Speicher dieses Geräts ist dicht — ein ZUSTAND, kein Ereignis
+   * (1381). Er trifft auch, was im Hintergrund eintrifft: ein Moment, den mir
+   * jemand schickt, wird dann nicht gespeichert und meldet sich (richtigerweise)
+   * auch nicht. Dafür gibt es keinen Knopf, unter den eine Absage gehörte —
+   * das steht als Status-Karte an der betroffenen Stelle und bleibt, bis es
+   * vorbei ist (`0 App Modul.md` 0.1.13).
+   */
+  const [storageFailure, setStorageFailure] = useState(() => momentsStorageFailure());
+  useEffect(() => {
+    const sync = () => setStorageFailure(momentsStorageFailure());
+    sync();
+    window.addEventListener(LOCAL_WRITE_EVENT, sync);
+    return () => window.removeEventListener(LOCAL_WRITE_EVENT, sync);
+  }, []);
+  /**
+   * Der Satz zur Absage — er nennt den Ausweg, nicht nur das Scheitern (**P14**).
+   * Ein gesperrter Seiten-Speicher bekommt einen eigenen: „schaff Platz" wäre
+   * dort ein Rat, der ins Leere läuft.
+   */
+  const momentBlockedText = useCallback(
+    (blocked: MomentBlocked) => {
+      if (blocked !== "storage") return t("kreis.momentGone");
+      return momentsStorageFailure() === "blocked" ? t("kreis.storageBlockedBody") : t("kreis.momentStorageFull");
+    },
+    [t],
+  );
   /** Rückfrage vor der Moderations-Entfernung (1323) — der Moment, um den es geht. */
   const [moderateConfirm, setModerateConfirm] = useState<Moment | null>(null);
 
@@ -908,36 +947,50 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const toggleMomentHeart = useCallback(
     (moment: Moment, on: boolean) => {
       if (!identity) return;
-      const msg = setOwnMomentHeart(moment.id, { deviceId: identity.deviceId, name: ownDisplayName() }, on);
-      if (!msg) return;
+      setMomentError(null);
+      const result = setOwnMomentHeart(moment.id, { deviceId: identity.deviceId, name: ownDisplayName() }, on);
+      // Nichts gespeichert heißt: nichts gesendet. Ein Herz, das nur bei den
+      // anderen ankäme, stünde hier beim nächsten Blick nicht da (1381).
+      if ("blocked" in result) {
+        setMomentError({ where: `heart:${moment.id}`, text: momentBlockedText(result.blocked) });
+        return;
+      }
       window.dispatchEvent(
         new CustomEvent("aregoland-send-moment-react", {
-          detail: { msg, recipientDeviceIds: momentFanoutTargets(moment) },
+          detail: { msg: result.done, recipientDeviceIds: momentFanoutTargets(moment) },
         }),
       );
     },
-    [identity, momentFanoutTargets],
+    [identity, momentFanoutTargets, momentBlockedText],
   );
 
   /** Eigenen Kommentar anlegen + an Autor und Empfänger fächern. */
   const commentMoment = useCallback(
     (moment: Moment, text: string) => {
-      if (!identity) return;
-      const msg = addOwnMomentComment(moment.id, { deviceId: identity.deviceId, name: ownDisplayName() }, text);
-      if (!msg) return;
+      if (!identity) return false;
+      setMomentError(null);
+      const result = addOwnMomentComment(moment.id, { deviceId: identity.deviceId, name: ownDisplayName() }, text);
+      if ("blocked" in result) {
+        // `empty` ist kein Fehler — da war schlicht nichts zu senden.
+        if (result.blocked !== "empty") {
+          setMomentError({ where: `comment:${moment.id}`, text: momentBlockedText(result.blocked) });
+        }
+        return false;
+      }
       window.dispatchEvent(
         new CustomEvent("aregoland-send-moment-comment", {
-          detail: { msg, recipientDeviceIds: momentFanoutTargets(moment) },
+          detail: { msg: result.done, recipientDeviceIds: momentFanoutTargets(moment) },
         }),
       );
+      return true;
     },
-    [identity, momentFanoutTargets],
+    [identity, momentFanoutTargets, momentBlockedText],
   );
 
   /** Eigenen Moment zurückziehen: Fern-Rückzug an alle Ziel-Geräte + lokal löschen. */
   const revokeOwnMoment = useCallback(
     (moment: Moment) => {
-      if (!identity) return;
+      if (!identity) return false;
       const ids = new Set<string>();
       for (const r of moment.recipients ?? []) {
         for (const d of personIndex.devicesOf(r.deviceId)) ids.add(d.deviceId);
@@ -945,6 +998,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // Eigene Geräte raus (1060): zu ihnen führt keine 1:1-Leitung. Der Rückzug
       // erreicht sie über die Lösch-Notiz des Verteilers (`removeMomentLocal`).
       for (const id of ownDeviceIds) ids.delete(id);
+      // ERST lokal wegnehmen, dann senden (1381): geht das Wegnehmen nicht
+      // durch, läge der Moment hier weiter, während er bei allen anderen
+      // verschwindet — und zurückziehen ließe er sich nie wieder.
+      setMomentError(null);
+      if (!removeMomentLocal(moment.id)) {
+        setMomentError({ where: `revoke:${moment.id}`, text: momentBlockedText("storage") });
+        return false;
+      }
       const msg: MomentRevokeMessage = {
         _t: "moment_revoke",
         momentId: moment.id,
@@ -956,9 +1017,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           detail: { msg, recipientDeviceIds: Array.from(ids) },
         }),
       );
-      removeMomentLocal(moment.id);
+      return true;
     },
-    [identity, personIndex, ownDeviceIds],
+    [identity, personIndex, ownDeviceIds, momentBlockedText],
   );
 
   /**
@@ -973,7 +1034,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    */
   const removeForeignMoment = useCallback(
     (moment: Moment) => {
-      if (!identity) return;
+      if (!identity) return false;
+      // Wie beim eigenen Rückzug: erst hier weg, dann hinaus (1381).
+      setMomentError(null);
+      dropMomentFromPending(moment.id);
+      if (!removeMomentLocal(moment.id)) {
+        setMomentError({ where: `moderate:${moment.id}`, text: momentBlockedText("storage") });
+        return false;
+      }
       const msg: MomentRevokeMessage = {
         _t: "moment_revoke",
         momentId: moment.id,
@@ -986,10 +1054,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           detail: { msg, recipientDeviceIds: momentFanoutTargets(moment) },
         }),
       );
-      dropMomentFromPending(moment.id);
-      removeMomentLocal(moment.id);
+      return true;
     },
-    [identity, momentFanoutTargets],
+    [identity, momentFanoutTargets, momentBlockedText],
   );
 
   /**
@@ -1043,6 +1110,31 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-3 ${SCREEN_BODY_TOP}`}>
         <div className="max-w-2xl mx-auto space-y-3 pb-8">
+
+          {/* Der Speicher dieses Geräts nimmt keine Momente mehr an (1381).
+              Ein Zustand im Hintergrund, kein Knopfdruck — darum die Status-Karte
+              an der Stelle, die er betrifft, mit dem Knopf, der ihn auflöst; sie
+              bleibt stehen, bis wieder etwas durchgeht (`0 App Modul.md` 0.1.13).
+              Der Satz sagt beides: was gerade nicht passiert UND was hilft (P14). */}
+          {storageFailure && (
+            <StatusCard
+              tone="danger"
+              icon={<HardDrive size={18} aria-hidden="true" />}
+              title={t("kreis.storageFullTitle")}
+              description={storageFailure === "blocked" ? t("kreis.storageBlockedBody") : t("kreis.storageFullBody")}
+              // Der Weg in die Speicher-Einstellung nur da, wo er auch hilft:
+              // bei gesperrtem Seiten-Speicher schafft kein Aufräumen Platz.
+              action={storageFailure === "full" ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => window.dispatchEvent(new Event("aregoland-open-storage"))}
+                >
+                  {t("kreis.storageFullAction")}
+                </Button>
+              ) : undefined}
+            />
+          )}
 
 
           {/* Selbst-erstellte Gruppen — die Haupt-Ansicht des Kreises (Aras 609cx:
@@ -1343,10 +1435,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 actionLabel={t("kreis.momentRemovedDismiss")}
                 actionAriaLabel={t("kreis.momentRemovedDismissAria")}
                 onAction={() => {
-                  removeMomentLocal(live.id);
-                  setMomentView(null);
+                  if (removeMomentLocal(live.id)) { setMomentError(null); setMomentView(null); }
+                  else setMomentError({ where: `dismiss:${live.id}`, text: momentBlockedText("storage") });
                 }}
               />
+              {momentError?.where === `dismiss:${live.id}` && <InlineError>{momentError.text}</InlineError>}
             </div>
           );
           return (
@@ -1386,6 +1479,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {activeHearts(live).length}
               </Button>
             )}
+            {momentError?.where === `heart:${live.id}` && <InlineError>{momentError.text}</InlineError>}
 
             {/* Kommentare — Insert-only, Union per Id. */}
             <div className="space-y-2">
@@ -1402,6 +1496,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               ))}
               {identity && <MomentCommentInput onSend={(text) => commentMoment(live, text)} />}
+              {momentError?.where === `comment:${live.id}` && <InlineError>{momentError.text}</InlineError>}
             </div>
 
             {ownDeviceIds.has(live.authorDeviceId) && (
@@ -1413,12 +1508,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 actionLabel={t("kreis.memberRemoveAction")}
                 actionAriaLabel={t("kreis.momentRevokeAria")}
                 actionVariant="danger"
-                onAction={() => {
-                  revokeOwnMoment(live);
-                  setMomentView(null);
-                }}
+                onAction={() => { if (revokeOwnMoment(live)) setMomentView(null); }}
               />
             )}
+            {momentError?.where === `revoke:${live.id}` && <InlineError>{momentError.text}</InlineError>}
 
             {/* Moderation (1323): dieselbe Stelle wie das eigene „Zurückziehen",
                 nur für den Gründer/Admin am FREMDEN Moment. Rückfrage davor —
@@ -1435,6 +1528,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 onAction={() => setModerateConfirm(live)}
               />
             )}
+            {momentError?.where === `moderate:${live.id}` && <InlineError>{momentError.text}</InlineError>}
           </div>
           );
         })()}
@@ -1453,9 +1547,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         cancelLabel={t("common.cancel")}
         variant="destructive"
         onConfirm={() => {
-          if (moderateConfirm) removeForeignMoment(moderateConfirm);
+          // Ging es nicht, bleibt die Vollansicht mit ihrer Absage offen — sonst
+          // stünde der Moment nach dem Schließen unverändert da und niemand
+          // wüsste warum (1381).
+          const done = moderateConfirm ? removeForeignMoment(moderateConfirm) : false;
           setModerateConfirm(null);
-          setMomentView(null);
+          if (done) setMomentView(null);
         }}
       />
 
@@ -1473,7 +1570,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           onShare={(text, photo, video) => {
             const persons = groupMemberPersonsById[composeGroup.id] ?? [];
             const recipients = persons.map((m) => ({ deviceId: m.id, name: m.name }));
-            const moment = addOwnMoment({
+            const result = addOwnMoment({
               authorDeviceId: identity.deviceId,
               authorName: ownDisplayName(),
               text,
@@ -1494,14 +1591,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 .filter((m) => m.role === "owner")
                 .map((m) => m.deviceId),
             });
+            // Nichts abgelegt heißt: nichts gesendet, Blatt bleibt offen (1381).
+            // Ein Moment, den nur die anderen haben, stünde in keinem eigenen
+            // Feed und ließe sich nie zurückziehen.
+            if ("blocked" in result) return momentBlockedText(result.blocked);
             const targets = new Set(groupMemberDevicesById[composeGroup.id] ?? []);
             targets.delete(identity.deviceId);
             window.dispatchEvent(
               new CustomEvent("aregoland-send-moment", {
-                detail: { moment, recipientDeviceIds: Array.from(targets) },
+                detail: { moment: result.done, recipientDeviceIds: Array.from(targets) },
               }),
             );
             setComposeGroup(null);
+            return null;
           }}
         />
       )}
@@ -4096,14 +4198,15 @@ function MomentTile({ moment, onOpen, likesBlocked }: { moment: Moment; onOpen: 
 }
 
 /** Kommentar-Eingabe der Vollansicht (Enter oder Knopf sendet). */
-function MomentCommentInput({ onSend }: { onSend: (text: string) => void }) {
+function MomentCommentInput({ onSend }: { onSend: (text: string) => boolean }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const send = () => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    onSend(trimmed);
-    setText("");
+    // Nur leeren, wenn der Kommentar wirklich liegt — sonst wäre der Text weg
+    // UND nirgends angekommen (1381).
+    if (onSend(trimmed)) setText("");
   };
   return (
     <div className="flex items-center gap-2">
@@ -4136,7 +4239,13 @@ function MomentComposeSheet({
   circleLabel: string;
   members: AvatarPerson[];
   onClose: () => void;
-  onShare: (text: string, photo?: string, video?: string) => void;
+  /**
+   * Teilen. Gibt die ABSAGE zurück, wenn nichts abgelegt wurde (`null` = ging
+   * durch, 1381) — dann bleibt das Blatt offen und der Entwurf steht noch da.
+   * Ein zugegangenes Blatt könnte den Grund nur einem Toast mitgeben, und der
+   * ist weg, bevor der Mensch das nächste Mal hinschaut (0.1.56).
+   */
+  onShare: (text: string, photo?: string, video?: string) => string | null;
 }) {
   const { t } = useTranslation();
   // Support #91: angefangener Moment-Text überlebt das Schließen des Blattes
@@ -4147,6 +4256,8 @@ function MomentComposeSheet({
   const [video, setVideo] = useState<string | undefined>(undefined);
   // Absage zum gewählten Bild/Video — im Blatt, wo ausgewählt wird (0.1.56).
   const [mediaError, setMediaError] = useState<string | null>(null);
+  // Absage zum Teilen selbst — steht unter dem Teilen-Knopf (1381).
+  const [shareError, setShareError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const canShare = !busy && (text.trim().length > 0 || !!photo || !!video);
 
@@ -4240,9 +4351,22 @@ function MomentComposeSheet({
         {/* Die Absage zum gewählten Bild/Video steht im Blatt, unter der
             Stelle, an der ausgewählt wird, und bleibt bis zur nächsten Wahl. */}
         {mediaError && <InlineError>{mediaError}</InlineError>}
-        <Button block disabled={!canShare} onClick={() => { const t = text.trim(); clearTextDraft(); onShare(t, photo, video); }}>
+        <Button
+          block
+          disabled={!canShare}
+          aria-describedby={shareError ? "moment-share-error" : undefined}
+          onClick={() => {
+            // Die Absage geht weg, BEVOR es erneut versucht wird (0.1.56).
+            setShareError(null);
+            const failed = onShare(text.trim(), photo, video);
+            if (failed) { setShareError(failed); return; }
+            // Erst jetzt: der Entwurf ist erst verzichtbar, wenn der Moment liegt.
+            clearTextDraft();
+          }}
+        >
           {busy ? t("kreis.composeBusy") : t("kreis.composeShare")}
         </Button>
+        {shareError && <InlineError id="moment-share-error">{shareError}</InlineError>}
       </div>
     </AdaptiveSheet>
   );

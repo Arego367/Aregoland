@@ -534,7 +534,13 @@
     "timetableNoEndTime": "keine Zeit eingetragen",
     "timetableEditDayAria": "{{day}} eintragen",
     "timetableBringDayHint": "Mehrere mit Komma trennen. Gilt für diesen Wochentag.",
-    "timetableNothingYet": "noch nichts eingetragen"
+    "timetableNothingYet": "noch nichts eingetragen",
+    "momentStorageFull": "Der Speicher dieses Geräts ist voll. Es wurde nichts gespeichert und nichts gesendet. Schaffe Platz, dann geht es wieder.",
+    "momentGone": "Diesen Moment gibt es hier nicht mehr.",
+    "storageFullTitle": "Momente kommen gerade nicht an",
+    "storageFullBody": "Der Speicher dieses Geräts ist voll. Neue Momente werden nicht gespeichert — auch nicht die, die dir jemand schickt. Schaffe Platz, dann geht es weiter.",
+    "storageFullAction": "Speicher",
+    "storageBlockedBody": "Dein Browser lässt uns auf diesem Gerät nichts speichern. Neue Momente werden nicht abgelegt. Prüfe, ob du ein privates Fenster benutzt oder ob Seiten-Daten gesperrt sind."
   },
   "diary": {
     "title": "Tagebuch",

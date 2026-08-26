@@ -1,0 +1,172 @@
+// Smoke fuer den vollen Browser-Speicher bei Momenten (moments.ts, 1381).
+//
+// Anlass: `writeMoments` schluckte einen Quota-Fehler stillschweigend
+// (`catch { /* Quota */ }`) und JEDER Aufrufer lief danach weiter, als waere
+// geschrieben worden. Die Bruchart ist leise und teuer:
+//
+//   • `applyReceivedMoment` meldete `true` — daran haengt die Meldung
+//     "Neuer Moment" (`use-p2p-handlers.ts`). Der Mensch tippt darauf und
+//     findet nichts, und beim naechsten Start ist es genauso.
+//   • Schlimmer: der nicht abgelegte Moment ging trotzdem an die EIGENEN
+//     Geraete (`mirrorMoment` -> `syncUpsert`). Das legt einen Historien-
+//     Eintrag an, und der Verteiler liest einen Eintrag, den er in
+//     `momentSyncState()` nicht wiederfindet, beim naechsten Delta als
+//     GELOESCHT. Aus dem stillen `catch` wurde damit eine LOESCHUNG auf allen
+//     Geraeten — auf einem Schwestergeraet, das noch reichlich Platz hatte.
+//
+// Gemessen (1381a, echtes Chromium): der Deckel liegt bei ~5 MiB fuer die ganze
+// App. Ein Moment mit normalem Foto kostet ~155 KB, ein Kurzvideo an der 3-MB-
+// Grenze allein ~4,2 MB. Der 200er-Deckel des Feeds wird also NIE erreicht —
+// Schluss ist bei rund 23-33 Fotos bzw. beim ersten Video. Der Fall ist der
+// Normalfall, nicht die Ausnahme.
+//
+// Abgesichert:
+//   • Nichts gespeichert => nichts gemeldet, nichts weitergereicht, KEINE
+//     Loesch-Anweisung an die eigenen Geraete.
+//   • Jede eigene Handlung (posten, Herz, Kommentar) liefert den GRUND zurueck,
+//     statt still nichts zu tun — die Absage muss sagen, wer ihn aufloest (P14).
+//   • Der Zustand ist abfragbar (`momentsStorageFailure`) und geht von selbst
+//     weg, sobald wieder etwas durchgeht — die Status-Karte darf nicht kleben.
+//   • Gegenprobe mit Platz: alles geht ganz normal durch (sonst waere der Test
+//     gruen, weil er nichts misst).
+//
+// Laeuft als:  npx tsx tests/moment-storage-full.smoke.mjs
+
+// ── localStorage-Ersatz MIT Deckel (vor dem Import setzen) ───────────────────
+// Gedeckelt wird NUR der Momente-Topf. Der Daten-Verteiler braucht seine eigenen
+// Schluessel weiter, sonst misst der Test seinen Aufbau statt den Befund.
+const store = new Map();
+const GEDECKELT = "aregoland_moments";
+/** Zeichen-Deckel fuer die Momente-Schluessel. `Infinity` = Platz genug. */
+let deckel = Infinity;
+const belegt = () => {
+  let n = 0;
+  for (const [k, v] of store) if (k.startsWith(GEDECKELT)) n += k.length + v.length;
+  return n;
+};
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => {
+    const s = String(v);
+    if (k.startsWith(GEDECKELT)) {
+      const alt = store.has(k) ? k.length + store.get(k).length : 0;
+      if (belegt() - alt + k.length + s.length > deckel) {
+        const e = new Error("QuotaExceededError");
+        e.name = "QuotaExceededError";
+        throw e;
+      }
+    }
+    store.set(k, s);
+  },
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
+
+store.set("aregoland_identity", JSON.stringify({ deviceId: "MEIN-HANDY", displayName: "Ich" }));
+
+const {
+  addOwnMoment, addOwnMomentComment, addMomentPending, applyReceivedMoment,
+  initMomentSync, loadMomentPending, loadMoments, momentsStorageFailure,
+  setOwnMomentHeart,
+} = await import("../src/app/lib/moments.ts");
+const { exportChangesSince } = await import("../src/app/lib/sync-engine.ts");
+
+let pass = 0, fail = 0;
+const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
+
+// Zeit-Achse relativ zur echten Uhr (Fehler #81): nie ein festes Kalender-Datum.
+const ANKER = Date.now() - 10 * 86_400_000;
+const t = (tage, stunden = 10) => new Date(ANKER + tage * 86_400_000 + stunden * 3_600_000).toISOString();
+
+/** Ein Foto in der Groessenordnung, die 1381a gemessen hat (~155 KB Zeichen). */
+const FOTO = "data:image/jpeg;base64," + "A".repeat(4000);
+
+const post = (text, extra = {}) => addOwnMoment({
+  authorDeviceId: "MEIN-HANDY", authorName: "Ich", text,
+  recipients: [{ deviceId: "MIA", name: "Mia" }], ...extra,
+});
+const fremd = (id, extra = {}) => ({
+  id, authorDeviceId: "MIA", authorName: "Mia", text: "Gruss von Mia",
+  createdAt: t(1), updatedAt: t(1), recipients: [{ deviceId: "MEIN-HANDY", name: "Ich" }], ...extra,
+});
+
+initMomentSync();
+
+// ── 1) Gegenprobe: mit Platz laeuft alles wie immer ─────────────────────────
+console.log("── 1) Mit Platz (Gegenprobe) ──");
+const heil = post("geht", { photo: FOTO });
+ok("done" in heil, "mit Platz: der Moment wird abgelegt");
+ok(loadMoments().some((m) => m.id === heil.done?.id), "… und liegt im Speicher");
+ok(momentsStorageFailure() === null, "… kein Speicher-Zustand gemeldet");
+ok(applyReceivedMoment(fremd("m-heil"), "MIA") === true, "mit Platz: fremder Moment wird angenommen");
+ok(addMomentPending("room-1", { kind: "post", momentId: "m-heil", moment: fremd("m-heil") }) === true,
+   "mit Platz: das Paket wartet in der Outbox");
+
+// ── 2) Deckel zu: der eigene Post ─────────────────────────────────────────────
+console.log("── 2) Speicher voll ──");
+const seqVorPost = exportChangesSince(null).maxSeq;
+deckel = belegt();   // ab hier passt nichts Groesseres mehr hinein — genau der
+                     // Zustand, in dem ein Handy nach ~30 Fotos steckt (1381a).
+const voll = post("passt nicht", { photo: FOTO });
+ok("blocked" in voll && voll.blocked === "storage",
+   "addOwnMoment sagt WARUM nichts passiert ist (storage), statt still einen Moment zu behaupten");
+ok(momentsStorageFailure() === "full", "der Zustand ist abfragbar — die Status-Karte haengt daran");
+
+// Der Kern: NICHTS darf an die eigenen Geraete gegangen sein. Ein Historien-
+// Eintrag ohne Moment im Bestand wird beim naechsten Delta zur Loesch-Anweisung.
+const delta = exportChangesSince(seqVorPost).changes.filter((c) => c.pot === "moment");
+ok(delta.length === 0,
+   "KEIN Eintrag an die eigenen Geraete — sonst wuerde das naechste Delta ihn dort LOESCHEN");
+ok(!delta.some((c) => c.op === "remove"),
+   "… und erst recht keine Loesch-Anweisung fuer einen Moment, den es nie gab");
+
+// ── 3) Empfang: keine Meldung fuer etwas, das nicht liegt ──────────────────
+const angenommen = applyReceivedMoment(fremd("m-voll", { photo: FOTO }), "MIA");
+ok(angenommen === false,
+   "applyReceivedMoment meldet false — an dieses `true` haengt die Meldung 'Neuer Moment'");
+ok(!loadMoments().some((m) => m.id === "m-voll"), "… und der Moment liegt tatsaechlich nicht");
+const deltaEmpfang = exportChangesSince(seqVorPost).changes.filter((c) => c.pot === "moment" && c.id === "m-voll");
+ok(deltaEmpfang.length === 0, "… auch der FREMDE Moment wird nicht an die eigenen Geraete weitergereicht");
+
+// ── 4) Herz und Kommentar an einem liegenden Moment ────────────────────────
+const liegt = loadMoments().find((m) => m.id === heil.done?.id);
+ok(!!liegt, "Vorbedingung: der Moment aus Schritt 1 liegt noch");
+const herz = setOwnMomentHeart(liegt.id, { deviceId: "MEIN-HANDY", name: "Ich" }, true);
+ok("blocked" in herz && herz.blocked === "storage", "setOwnMomentHeart nennt den Grund statt still null");
+ok((loadMoments().find((m) => m.id === liegt.id)?.hearts ?? []).length === 0,
+   "… und das Herz ist NICHT gesetzt (kein Herz, das nur die anderen sehen)");
+const kommentar = addOwnMomentComment(liegt.id, { deviceId: "MEIN-HANDY", name: "Ich" }, "Schoen!");
+ok("blocked" in kommentar && kommentar.blocked === "storage", "addOwnMomentComment nennt den Grund");
+ok((loadMoments().find((m) => m.id === liegt.id)?.comments ?? []).length === 0, "… und der Kommentar liegt nicht");
+
+// Ein nicht vorhandener Moment ist ein ANDERER Grund — die Absage sagt etwas anderes.
+const weg = setOwnMomentHeart("gibt-es-nicht", { deviceId: "MEIN-HANDY", name: "Ich" }, true);
+ok("blocked" in weg && weg.blocked === "gone", "fehlender Moment => `gone`, nicht `storage`");
+
+// ── 5) Leitungs-Outbox ────────────────────────────────────────────────────
+const gequeut = addMomentPending("room-2", { kind: "post", momentId: "m-out", moment: fremd("m-out", { photo: FOTO }) });
+ok(gequeut === false, "addMomentPending meldet false — das Paket wartet nicht, es ist weg");
+ok(loadMomentPending("room-2").length === 0, "… die Outbox ist wirklich leer");
+ok(momentsStorageFailure() === "full", "… auch die Outbox hebt den Zustand (dieselbe Auskunft fuer den Menschen)");
+
+// ── 6) Vorbei ist vorbei: der Zustand klebt nicht ──────────────────────────
+console.log("── 3) Wieder Platz ──");
+deckel = Infinity;
+const wieder = post("geht wieder");
+ok("done" in wieder, "mit wieder freiem Platz laeuft der Post durch");
+ok(momentsStorageFailure() === null,
+   "… und der Speicher-Zustand ist von selbst weg — die Status-Karte verschwindet, statt zu kleben");
+
+console.log(`\n${fail === 0 ? "✓" : "✗"} ${pass} Checks bestanden, ${fail} rot`);
+process.exit(fail === 0 ? 0 : 1);

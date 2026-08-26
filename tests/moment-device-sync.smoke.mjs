@@ -104,13 +104,16 @@ ok(!!store.get("aregoland_moments_sync_backfill"), "Nachlauf merkt sich, dass er
 
 // ── 2) Neuer eigener Moment geht an die eigenen Geräte ──────────────────────
 const seqVorPost = exportChangesSince(null).maxSeq;
+// 1381: `addOwnMoment` liefert Ergebnis-ODER-Grund. `.done` gibt es nur, wenn
+// der Moment wirklich liegt — ein nicht abgelegter Moment darf nicht an die
+// eigenen Geraete gehen, sonst nimmt ihn das naechste Delta dem Schwestergeraet.
 const eigener = addOwnMoment({
   authorDeviceId: "MEIN-HANDY",
   authorName: "Ich",
   text: "frisch gepostet",
   photo: "data:image/jpeg;base64,BBBB",
   recipients: [{ deviceId: "MIA", name: "Mia" }],
-});
+}).done;
 ok(inDeltaSince(seqVorPost, eigener.id), "eigener Moment wird an die eigenen Geräte weitergegeben");
 ok(!!stateOf(eigener.id), "eigener Moment steht im Stand");
 
@@ -121,7 +124,7 @@ const dick = addOwnMoment({
   text: "riesiges Video",
   video: "d".repeat(7_000_000),
   recipients: [{ deviceId: "MIA", name: "Mia" }],
-});
+}).done;
 const alleIds = new Set(momentSyncState().map((m) => m.id));
 ok(loadMoments().every((m) => alleIds.has(m.id)),
    "JEDER lokale Moment steht im Stand — ein fehlender läse sich beim Delta als geloescht");

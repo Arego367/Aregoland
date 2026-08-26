@@ -73,7 +73,12 @@ const wire = (id, over = {}) => ({
 
 console.log("── Eigene Momente ──");
 store.clear();
-const own = addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Erster!", recipients: [{ deviceId: "peer-a", name: "Mama" }] });
+// 1381: `addOwnMoment` liefert jetzt Ergebnis-ODER-Grund. Ein blosses `.id` am
+// Rueckgabewert traegt nicht mehr — genau das ist der Punkt: wer den Moment
+// benutzen will, muss den Fehlerfall vorher wegnehmen.
+const ownResult = addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Erster!", recipients: [{ deviceId: "peer-a", name: "Mama" }] });
+expect("addOwnMoment meldet Erfolg", "done" in ownResult, true);
+const own = ownResult.done;
 expect("addOwnMoment vergibt moment-Id", own.id.startsWith("moment-"), true);
 expect("… und speichert lokal", loadMoments().length, 1);
 expect("removeMomentLocal räumt", (removeMomentLocal(own.id), loadMoments().length), 0);
@@ -111,7 +116,7 @@ console.log("── Herzen + Kommentare (Teil 2) ──");
 store.clear();
 applyReceivedMoment(wire("moment-h"), "peer-a");
 const react = setOwnMomentHeart("moment-h", { deviceId: "me-1", name: "Ich" }, true);
-expect("eigenes Herz liefert Wire-Reaktion", react?._t, "moment_react");
+expect("eigenes Herz liefert Wire-Reaktion", react.done?._t, "moment_react");
 expect("… Herz gespeichert", activeHearts(loadMoments()[0]).length, 1);
 expect("Fern-Herz mit Bindung angenommen", applyMomentReaction({ _t: "moment_react", momentId: "moment-h", deviceId: "peer-b", name: "Papa", on: true, at: "2026-07-12T10:00:00.000Z" }, "peer-b"), true);
 expect("… zwei Herzen", activeHearts(loadMoments()[0]).length, 2);
@@ -122,7 +127,7 @@ applyMomentReaction({ _t: "moment_react", momentId: "moment-h", deviceId: "peer-
 expect("stale Reaktion (älterer Stempel) ändert nichts", activeHearts(loadMoments()[0]).length, 1);
 
 const cmt = addOwnMomentComment("moment-h", { deviceId: "me-1", name: "Ich" }, "Schön!");
-expect("eigener Kommentar liefert Wire-Nachricht", cmt?._t, "moment_comment");
+expect("eigener Kommentar liefert Wire-Nachricht", cmt.done?._t, "moment_comment");
 expect("Fern-Kommentar mit Bindung angenommen", applyMomentComment({ _t: "moment_comment", momentId: "moment-h", comment: { id: "c-2", authorDeviceId: "peer-b", authorName: "Papa", text: "Toll", createdAt: "2026-07-12T10:00:00.000Z" } }, "peer-b"), true);
 expect("… zwei Kommentare", loadMoments()[0].comments.length, 2);
 expect("Duplikat-Kommentar (gleiche Id) ignoriert (idempotent)", (applyMomentComment({ _t: "moment_comment", momentId: "moment-h", comment: { id: "c-2", authorDeviceId: "peer-b", authorName: "Papa", text: "Toll", createdAt: "2026-07-12T10:00:00.000Z" } }, "peer-b"), loadMoments()[0].comments.length), 2);
@@ -183,7 +188,7 @@ expect("Mitglied unter anderer Geräte-Kennung zählt mit",
     [{ groupId: "group-a", roundDeviceIds: ["me-1", "peer-a", "peer-a-tablet"], memberDeviceIds: [["peer-a", "peer-a-tablet"]] }]), "group-a");
 
 store.clear();
-const bestand = addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Alt", recipients: [{ deviceId: "peer-a", name: "Mama" }, { deviceId: "peer-b", name: "Papa" }] });
+const bestand = addOwnMoment({ authorDeviceId: "me-1", authorName: "Ich", text: "Alt", recipients: [{ deviceId: "peer-a", name: "Mama" }, { deviceId: "peer-b", name: "Papa" }] }).done;
 expect("Bestands-Moment hat noch keine Kennung", bestand.groupId, undefined);
 expect("Nachzug ordnet ihn zu", assignMissingMomentGroupIds([gruppeAB, gruppeC]), 1);
 expect("… Kennung sitzt am Moment", loadMoments()[0].groupId, "group-ab");
