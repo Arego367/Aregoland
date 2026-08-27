@@ -630,6 +630,36 @@ SMOKE_TESTS=(
   #        CLDR-Ableitung auf n=2 beschnitten -> die drei Selbstpruefungen rot;
   #        Platzhalter aus ru kreis.memberCount_one entfernt -> Regel 3 rot.
   tests/plural-hardcoded-number.smoke.mjs
+  # DIE ZWEI PFLICHT-SEITEN (1420, Card 6.10). Impressum (Paragraf 5 DDG) und
+  #       Datenschutzerklaerung (Art. 13 DSGVO) muessen ihre Angaben tragen —
+  #       und die Erklaerung liegt in ZWEI unabhaengigen Fassungen, die dasselbe
+  #       sagen muessen: public/datenschutz.html fuer aregoland.eu/datenschutz
+  #       und der Wortschatz der App (spaces.officialPrivacy*). Bis 1420 stand
+  #       an der Stelle des Verantwortlichen in BEIDEN ein Platzhalter, und ein
+  #       Impressum gab es ueberhaupt nicht. Wer kuenftig nur eine Fassung
+  #       anfasst, laesst die andere falsch stehen — das faellt niemandem auf,
+  #       und es ist eine Rechtspflicht, kein Schoenheitsfehler.
+  #       Der Deploy-Health-Check prueft, dass die Seiten LIVE ausgeliefert
+  #       werden; die App-Fassung sieht er nicht. Genau die steht hier.
+  #       Geprueft: beide statischen Seiten tragen Ueberschrift, Anschrift und
+  #       Kontakt und keinen Platzhalter mehr; das Impressum sperrt sich nicht
+  #       selbst vor Suchmaschinen aus; die Anschrift steht in ALLEN 27 Sprachen
+  #       (sie wird nicht uebersetzt) und der alte Schluessel
+  #       ...S1P3Placeholder ist ueberall weg; und beide Fassungen nennen
+  #       dieselbe Anschrift.
+  #       ACHTUNG beim Aendern: die Platzhalter-Suche laeuft Wert fuer Wert ueber
+  #       das geparste JSON, NICHT ueber die Rohdatei — `[...]` steht in JSON
+  #       auch um jede Liste, und ein Muster ueber den Rohtext spannt vom
+  #       Listen-Anfang bis zur schliessenden Klammer. Die erste Fassung schlug
+  #       genau so bei securityFaqItems an, wo gar kein Platzhalter steht.
+  #       Gegenprobe vor dem Eintragen, je einzeln eingebaut: Platzhalter kehrt
+  #       in die statische Seite zurueck -> 3 rot; Platzhalter kehrt in die
+  #       App-Fassung zurueck (nur de) -> 3 rot; Kontakt-Adresse laeuft
+  #       auseinander -> 1 rot; Impressum stellt sich auf noindex -> 1 rot; die
+  #       zwei Fassungen nennen verschiedene Anschriften -> 2 rot. 5 von 5
+  #       gefangen. Gegen den heilen Stand 22 Zusicherungen gruen, <1 s, kein
+  #       Server, kein Browser, deterministisch.
+  tests/rechts-seiten.smoke.mjs
   # FEHLENDER TEXT (1048) — die Gegenrichtung zu deadkeys.mjs: der Code ruft
   #        einen Schluessel, den es in de.json nicht gibt. i18next hat dafuer
   #        KEINEN Rueckfall — es zeigt den Schluesselnamen selbst. Auf dem
@@ -4235,6 +4265,33 @@ PLAYWRIGHT_TESTS=(
   #       5 von 5 Laeufe gruen, ~4,5 s, kein WebRTC, kein Signaling-Server
   #       (fetch ist vorgetaeuscht), deterministisch.
   tests/wurzel-haus.spec.ts
+  # DIE APP UNTERSCHREIBT IHRE ANTRAEGE (1420, Card 6.66). Anlass: Aras kam
+  #       ueber die App nicht an eine oeffentliche Haus-Adresse und bekam
+  #       „(signature_required)" (1420m). Ursache war ein Versionsversatz — der
+  #       Server verlangt die Unterschrift seit 1422, seine App hatte den Stand
+  #       noch nicht; das heilt sich mit dem naechsten OTA-Bundle von selbst.
+  #       Was sich NICHT von selbst heilt, ist die Luecke daneben: geprueft war
+  #       nur die SERVER-Haelfte (antrag-kennung.smoke.mjs baut seine Anfragen
+  #       selbst). Ob die APP eine Unterschrift mitschickt — und ob sie ueber
+  #       genau dem String liegt, den der Server nachrechnet — sah niemand.
+  #       Faellt das beim naechsten Umbau heraus, bekaeme JEDER Gruender wieder
+  #       Aras' Meldung, und kein Lauf wuerde rot.
+  #       Beide Antraege stehen zusammen, weil es derselbe Nachweis ist (der
+  #       Adress-Antrag hat ihn mit 1422 vom Schutz-Antrag aus 1206 uebernommen).
+  #       Geprueft je Antrag: Unterschrift ist da und nicht leer; Zeitstempel ist
+  #       eine ZAHL (der Server weist `typeof !== 'number'` mit 401 ab) und
+  #       hoechstens 5 min alt; der Public-Key reist mit (Aufrufer ohne offene
+  #       WS-Verbindung); die Unterschrift traegt ueber
+  #       `<praefix>|<space_id>|<gruender_id>|<timestamp>` — mit Gegenprobe, dass
+  #       sie ueber einem ANDEREN String NICHT traegt (sonst misst die Pruefung
+  #       nichts).
+  #       Gegenprobe vor dem Eintragen, je einzeln eingebaut: Unterschrift faellt
+  #       aus dem Adress-Antrag heraus (genau Aras' Fehler) -> 2 von 4 rot;
+  #       Zeitstempel faellt aus dem kanonischen String -> 1 rot; Zeitstempel als
+  #       Text statt Zahl -> 1 rot; Public-Key nicht mitgeschickt -> 1 rot. 4 von
+  #       4 gefangen. Gegen den heilen Stand 5 von 5 Laeufe gruen, ~5,5 s, kein
+  #       WebRTC, kein Server (fetch ist vorgetaeuscht), deterministisch.
+  tests/antrag-unterschrift.spec.ts
   # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
   #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat
   #       frueher beides gleichzeitig: an jeder Zeile ein Loeschen-Kreuz, unten

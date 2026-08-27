@@ -588,7 +588,11 @@ function oeffentlicheSeiteBauenPlugin(): Plugin {
  * `/datenschutz` die „Diese Seite existiert nicht"-Ansicht der öffentlichen
  * Seite: das Kürzel-Format trifft auf diese Pfade nämlich zu.
  */
-const NGINX_STATISCHE_SEITEN = ['datenschutz', 'konto-loeschen'];
+// Die statischen Rechts-Seiten, die live an `public.html` vorbeilaufen (je eine
+// eigene `location =` in deploy/nginx/aregoland.conf). Wer hier eine vergisst,
+// merkt es nur beim Entwickeln: der Pfad faellt dann in den Kuerzel-Rueckfall
+// und die Seite meldet „Diese Seite existiert nicht" — live steht sie da.
+const NGINX_STATISCHE_SEITEN = ['datenschutz', 'konto-loeschen', 'impressum'];
 
 /** Einmal gewarnt reicht — sonst pro Seitenaufruf eine Zeile im Terminal. */
 let pwaRestGemeldet = false;

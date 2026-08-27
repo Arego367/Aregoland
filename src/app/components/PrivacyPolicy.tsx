@@ -31,14 +31,17 @@ export default function PrivacyPolicy() {
           <p className="text-sm text-fg-muted leading-relaxed mb-2">
             {t("spaces.officialPrivacyS1P1")}
           </p>
-          <p className="text-sm text-fg-muted italic leading-relaxed mb-2">
+          {/* 1420: Hier stand bis zur Anschrift ein Platzhalter, kursiv und
+              grau gesetzt. Beides ist weg — eine echte Pflichtangabe kursiv zu
+              setzen liest sich wie „noch nicht endgültig". `whitespace-pre-line`,
+              damit die Anschrift als Block steht wie auf `aregoland.eu/impressum`;
+              beide Fassungen müssen dasselbe sagen (Card 6.66). */}
+          <p className="text-sm text-fg-muted leading-relaxed mb-2 whitespace-pre-line">
             {t("spaces.officialPrivacyS1P2")}
           </p>
           <p className="text-sm text-fg-muted leading-relaxed">
             {t("spaces.officialPrivacyS1P3Pre")}{" "}
-            <span className="text-fg-muted italic">
-              {t("spaces.officialPrivacyS1P3Placeholder")}
-            </span>
+            {t("spaces.officialPrivacyS1P3Contact")}
           </p>
         </>
       ),

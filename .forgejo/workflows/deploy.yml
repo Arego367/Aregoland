@@ -566,8 +566,20 @@ jobs:
               # Abschnitt 9 beider Fassungen nennt genau diese URL, und die
               # Datenschutz-Angabe des Play-Store-Eintrags zeigt darauf. Ein 404
               # wäre ein Rechts-Problem, kein Schönheitsfehler.
+              # 1420: Gemessen wird der INHALT, nicht der Status. Faellt eine
+              # `location =` aus deploy/nginx/aregoland.conf heraus, rutscht der
+              # Pfad in den Kuerzel-Rueckfall und antwortet mit 200 und der
+              # App-Huelle — ein Status-Check bliebe gruen, waehrend die
+              # Pflichtangabe weg ist.
               DS_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/datenschutz)
               [ "$DS_CODE" = "200" ] || { echo "aregoland.eu/datenschutz antwortet $DS_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
+              curl -sk https://aregoland.eu/datenschutz | grep -q "Verantwortlicher" \
+                || { echo "aregoland.eu/datenschutz antwortet zwar, traegt aber die Erklaerung nicht (Kuerzel-Rueckfall statt location = /datenschutz?)"; exit 1; }
+              # Das Impressum (§ 5 DDG) liegt seit 1420 daneben, gleiche Bauart.
+              IM_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/impressum)
+              [ "$IM_CODE" = "200" ] || { echo "aregoland.eu/impressum antwortet $IM_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
+              curl -sk https://aregoland.eu/impressum | grep -q "Angaben gemaess\|Angaben gemäß" \
+                || { echo "aregoland.eu/impressum antwortet zwar, traegt aber das Impressum nicht (Kuerzel-Rueckfall statt location = /impressum?)"; exit 1; }
               # 1420: Die Wurzel zeigt das Haus, dessen Kürzel in
               # `$aregoland_wurzel_haus` steht (deploy/nginx/aregoland.conf) —
               # ohne Eintrag weiter die App. Beide Zustände sind richtig, ein
