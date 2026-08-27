@@ -8,6 +8,7 @@ import Button from "./Button";
 import NoticeBox from "./NoticeBox";
 import InlineError from "./InlineError";
 import RadioCardGroup from "./RadioCardGroup";
+import { TextFieldPlain } from "./TextFieldCore";
 
 /**
  * Öffentlicher Render eines Hauses unter aregoland.eu/<kürzel> (1178b, seit
@@ -221,21 +222,6 @@ const MELDE_GRUENDE = [
 
 const DETAIL_MAX = 4000;
 
-/**
- * Die Felder tragen die Theme-Rollen direkt statt des kanonischen
- * Eingabefeldes (0.1.37). Das ist kein Eigenbau aus Bequemlichkeit: `TextField`
- * zieht `useTranslation` mit, und damit käme der ganze Wortschatz-Apparat der
- * App in dieses Bündel — genau das, was der eigene Bau der öffentlichen Seite
- * abgeschafft hat (Deckblatt 1163, **P10**: ein Besucher, der ein Impressum
- * lesen will, lädt nicht die halbe App). Knopf, Hinweis, Absage und die
- * Grund-Auswahl sind dagegen die kanonischen Bausteine — die kommen ohne
- * Wortschatz aus. Ein wortschatz-freies Eingabefeld fehlt; das ist gemeldet
- * (**P3**: fehlt ein Baustein, wird er definiert, nicht im Screen erfunden).
- */
-const FELD_KLASSE =
-  "w-full bg-surface border border-line-strong rounded-xl px-3 py-2 text-sm text-fg " +
-  "placeholder:text-fg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
-
 function MeldeFuss({
   slug,
   hausName,
@@ -350,12 +336,20 @@ function MeldeFuss({
             <label htmlFor={detailId} className="block text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1">
               Was genau?
             </label>
-            <textarea
+            {/* Das kanonische Eingabefeld (0.1.37) in seiner wortlosen Hülle —
+                derselbe Kern wie in der App, nur ohne den Wortschatz-Apparat,
+                der nicht in dieses Bündel gehört (P10). Die Überschrift steht
+                sichtbar darüber wie bei der Grund-Auswahl, darum trägt das Feld
+                seinen Namen über `ariaLabel` statt über den eigenen
+                Beschriftungs-Slot. */}
+            <TextFieldPlain
               id={detailId}
-              className={`${FELD_KLASSE} min-h-[104px] resize-y`}
+              ariaLabel="Was genau?"
+              form="multiline"
+              rows={4}
               value={detail}
               maxLength={DETAIL_MAX}
-              onChange={(e) => setDetail(e.target.value)}
+              onChange={setDetail}
               placeholder="Beschreib kurz, was hier nicht stimmt."
             />
             <p className="text-[10px] text-fg-muted text-end mt-1">
@@ -367,12 +361,12 @@ function MeldeFuss({
             <label htmlFor={stelleId} className="block text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1">
               Wo auf der Seite? <span className="normal-case font-normal tracking-normal">(freiwillig)</span>
             </label>
-            <input
+            <TextFieldPlain
               id={stelleId}
-              className={FELD_KLASSE}
+              ariaLabel="Wo auf der Seite? (freiwillig)"
               value={stelle}
               maxLength={200}
-              onChange={(e) => setStelle(e.target.value)}
+              onChange={setStelle}
               placeholder="z. B. im Impressum"
             />
           </div>
@@ -381,13 +375,20 @@ function MeldeFuss({
             <label htmlFor={emailId} className="block text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1">
               Deine E-Mail <span className="normal-case font-normal tracking-normal">(freiwillig — nur, wenn du eine Antwort willst)</span>
             </label>
-            <input
+            {/* Kein `type="email"`: das ändert nur die Bildschirm-Tastatur,
+                nicht Aussehen oder Bedienung — daraus wird die Form `text` mit
+                `inputMode`, wie bei `url` (0.1.37). */}
+            <TextFieldPlain
               id={emailId}
-              type="email"
-              className={FELD_KLASSE}
+              ariaLabel="Deine E-Mail (freiwillig — nur, wenn du eine Antwort willst)"
               value={email}
               maxLength={200}
-              onChange={(e) => setEmail(e.target.value)}
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={setEmail}
               placeholder="du@example.org"
             />
           </div>

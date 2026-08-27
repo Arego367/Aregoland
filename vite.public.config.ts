@@ -34,19 +34,26 @@ const projectDir = typeof __dirname !== 'undefined' ? __dirname : path.dirname(f
 /** Die Stil-Datei mit dem Suchbereich der öffentlichen Seite. */
 const PUBLIC_CSS = path.resolve(projectDir, 'src/styles/public.css');
 
+/** Der Wortschatz-Apparat der App — genau das, was hier draussen bleiben soll. */
+const WORTSCHATZ_DIR = path.resolve(projectDir, 'src/i18n') + path.sep;
+
 /**
- * Vite plugin: prüft, dass jede Quelldatei im öffentlichen Bündel auch im
- * Suchbereich von `public.css` steht.
+ * Vite plugin: die zwei Riegel des öffentlichen Bündels.
  *
- * Ohne diese Prüfung ist die Trennung leise kaputt zu machen: wer der Seite eine
- * weitere Komponente gibt und die `@source`-Zeile vergisst, bekommt eine Seite
- * OHNE deren Stile — auf dem Entwickler-Rechner nicht sichtbar (der Dev-Server
- * kennt die Aufteilung nicht), sondern erst live. Der Bau weiß es besser: hier
- * ist der Modul-Graph fertig, also lässt sich beides vergleichen.
+ *   1. Jede Quelldatei darin steht auch im Suchbereich von `public.css` —
+ *      sonst käme die Seite ohne die Stile dieser Datei heraus.
+ *   2. Der Wortschatz-Apparat der App ist NICHT darin — sonst wäre der eigene
+ *      Bau umsonst (Deckblatt 1424).
+ *
+ * Beide Fehler sind leise: wer der Seite eine weitere Komponente gibt und die
+ * `@source`-Zeile vergisst — oder eine mitbringt, die im Verborgenen
+ * `useTranslation` benutzt —, merkt auf dem eigenen Rechner nichts davon (der
+ * Dev-Server kennt die Aufteilung nicht), sondern erst live. Der Bau weiß es
+ * besser: hier ist der Modul-Graph fertig, also lässt sich beides nachsehen.
  */
-function quellenAbdeckungPruefen(): Plugin {
+function oeffentlichesBuendelPruefen(): Plugin {
   return {
-    name: 'aregoland-public-source-coverage',
+    name: 'aregoland-public-bundle-guard',
     apply: 'build',
     generateBundle(_options, bundle) {
       const css = readFileSync(PUBLIC_CSS, 'utf-8');
@@ -55,6 +62,7 @@ function quellenAbdeckungPruefen(): Plugin {
         .map((m) => path.resolve(path.dirname(PUBLIC_CSS), m[1]));
 
       const fehlend: string[] = [];
+      const wortschatz: string[] = [];
       for (const teil of Object.values(bundle)) {
         if (teil.type !== 'chunk') continue;
         for (const id of Object.keys(teil.modules)) {
@@ -62,9 +70,35 @@ function quellenAbdeckungPruefen(): Plugin {
           // und virtuelle Module (\0…) haben keine Datei.
           if (!id.startsWith(projectDir) || id.includes('node_modules') || id.startsWith('\0')) continue;
           if (!/\.(tsx|ts|jsx|js)$/.test(id)) continue;
+          if (id.startsWith(WORTSCHATZ_DIR)) wortschatz.push(path.relative(projectDir, id));
           if (muster.some((p) => id === p || abdeckt(p, id))) continue;
           fehlend.push(path.relative(projectDir, id));
         }
+      }
+
+      // Der zweite Riegel: der Wortschatz-Apparat gehört nicht in dieses
+      // Bündel. Er ist der Grund, warum es diesen Bau überhaupt gibt — die
+      // 27 Sprachdateien samt Nachschlagewerk wiegen mehr als die ganze Seite.
+      // Und er kommt nie geradeheraus herein, sondern immer über eine
+      // Komponente, die harmlos aussieht: `TextField` zog ihn über
+      // `useTranslation` mit, `DateTimePickers` tut es bis heute. Wer den
+      // Baustein baut, sieht auf seinem Rechner nichts davon (der Dev-Server
+      // kennt die Aufteilung nicht) — erst hier ist der Modul-Graph fertig
+      // (Deckblatt 1424).
+      if (wortschatz.length) {
+        throw new Error(
+          `[Öffentliche Seite] Der Wortschatz-Apparat der App ist im Bündel gelandet:\n` +
+          [...new Set(wortschatz)].map((f) => `    ${f}`).join('\n') +
+          `\n\n  Die Seite soll ohne ihn auskommen (P10) — ein Besucher, der ein Impressum ` +
+          `lesen will, lädt nicht die 27 Sprachdateien der App.\n` +
+          `  Meist zieht ihn eine Komponente herein, die man ihr nicht ansieht. Den Weg ` +
+          `dorthin findet man über die Import-Kette der zuletzt hinzugefügten Datei.\n` +
+          `  Ein Baustein, der eigene Texte hat, bekommt sie von aussen gereicht statt sie ` +
+          `sich zu holen — Vorbild ist das Eingabefeld (0.1.37, TextFieldCore.tsx + ` +
+          `TextFieldPlain).\n` +
+          `  Soll die öffentliche Seite wirklich übersetzt werden, ist das eine ` +
+          `Produktentscheidung und diese Prüfung fällt bewusst weg — nicht nebenbei.`,
+        );
       }
 
       if (fehlend.length) {
@@ -114,7 +148,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   plugins: [
-    quellenAbdeckungPruefen(),
+    oeffentlichesBuendelPruefen(),
     react(),
     tailwindcss(),
   ],
