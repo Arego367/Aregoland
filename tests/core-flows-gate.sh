@@ -4221,6 +4221,58 @@ PLAYWRIGHT_TESTS=(
   #       (erste Fassung: 4 von 5). Gegen den heilen Stand 5 von 5 Laeufe gruen,
   #       ~11 s, kein WebRTC, deterministisch.
   tests/public-space-seite.spec.ts
+  # DIE FARBEN DER OEFFENTLICHEN SEITE (1436). Bis dahin stand die Seite fest im
+  #       Hell-Theme: sie lud dieselben Farb-Rollen wie die App, aber niemand
+  #       setzte die Klasse `.dark`/`.light` ans <html> — ohne sie greifen die
+  #       Hell-Kanaele als Vorgabe, und heraus kam das weisse Blatt, das Aras
+  #       gemeldet hat (1420ao). Genau das ist der Grund fuer den Eintrag: der
+  #       Fehler ist LEISE. Kein Bau bricht ab, kein anderer Lauf wird rot, kein
+  #       Server sieht etwas davon — die Seite sieht bloss nach nichts aus. Faellt
+  #       das Kopf-Skript beim naechsten Aufraeumen heraus, faellt es wieder
+  #       niemandem auf.
+  #       Gemessen wird die ECHTE Seite ueber ihre eigene Adresse (`public.html`
+  #       samt Kopf-Skript und `public-main.tsx`), nicht die Komponente an einem
+  #       Einhaeng-Punkt in der App-Huelle: die Zusicherung entsteht VOR dem
+  #       Rumpf, im Kopf des Dokuments. Wer sie in die App-Huelle mountet, misst
+  #       deren Theme-Klasse und sieht davon nichts.
+  #       Geprueft: der Kopf traegt `color-scheme: dark light` UND ein
+  #       SYNCHRONES Skript (kein defer/async/module — sonst blitzt erst die
+  #       helle Fassung auf, und das faellt bei schnellem Netz niemandem auf);
+  #       die Skript-Datei antwortet wirklich mit JavaScript (bei Ausfall
+  #       beantwortet nginx den Pfad mit dem SPA-Rueckfall, also HTML unter
+  #       Status 200 — darum am Inhaltstyp gemessen, nicht am Status); dunkel ->
+  #       dunkel, hell -> hell; kennt der Browser die Frage nicht -> dunkel wie
+  #       die App; stellt der Besucher sein Geraet um, zieht die Seite mit (R5);
+  #       jede Farbe der Seite kommt aus einer Theme-Variablen (P3) — verglichen
+  #       gegen die zur Laufzeit eingesammelte Menge, nicht gegen ein
+  #       Schreibweisen-Muster, denn Tailwinds eigene Palette ist seit v4
+  #       ebenfalls OKLCH; und WCAG-AA in BEIDEN Fassungen.
+  #       Der Kontrast wird zweigleisig gemessen, weil ein Verfahren allein
+  #       falsch liegt: der Rumpf ueber die Vorfahren-Kette (Farben per 1x1-
+  #       Canvas aufgeloest, halbdurchsichtige Flaechen komponiert), der KOPF an
+  #       echten Bildpunkten. Seine wirksame Flaeche ist der Verlauf eines
+  #       GESCHWISTERS (MediaScrim) und steht in keinem Vorfahren — die
+  #       Vorfahren-Messung meldete dort 2,67:1, wo wirklich 5,23:1 stehen.
+  #       Gemessen (dunkel / hell): schwaechste Textstelle im Rumpf 6,31 / 6,54
+  #       gegen 4,5; Haus-Name im Kopf 5,23 / 10,79 gegen 3; Kopfzeile 7,49 /
+  #       13,20 gegen 4,5; die zwei gedaempften Stellen darin (75 %) 5,03 /
+  #       8,04 gegen 4,5 — der engste Fall der ganzen Seite und der Grund,
+  #       warum der Kopf ueberhaupt Stelle fuer Stelle gemessen wird.
+  #       Gegenprobe vor dem Eintragen, je einzeln eingebaut: Skript aus dem
+  #       Kopf entfernt -> 6 von 9 rot; `color-scheme`-Angabe entfernt -> 1 rot;
+  #       Skript mit `defer` -> 1 rot; nach `dark` statt `light` gefragt -> 5
+  #       rot; Klasse gar nicht gesetzt -> 5 rot; Mitziehen beim Umstellen
+  #       gekappt -> 1 rot; Trennpunkt im Kopf wieder gedaempft (`opacity-50`)
+  #       -> 2 rot, und schon `opacity-60` -> 1 rot; harte Tailwind-Farbe
+  #       (`bg-blue-600`) auf einer Karte -> 2 rot. 8 von 8 gefangen.
+  #       ACHTUNG beim Kappen des Mitziehens: `addListener` ist der Rueckfall
+  #       neben `addEventListener` — wer nur den einen Zweig ausbaut, laesst den
+  #       anderen greifen und die Mutation laeuft gruen durch (genau so
+  #       passiert, erste Zaehlung 7 von 8).
+  #       Gegen den heilen Stand 5 von 5 Laeufe gruen, ~6 s, kein WebRTC, kein
+  #       Signaling-Server (die Haus-Daten kommen aus der Leitung),
+  #       deterministisch.
+  tests/public-space-farben.spec.ts
   # WEBSEITE-SEKTION im Haus (1421k, Card 6.102) — die Gegenstelle zur Seite
   #       darueber: dort wird gemessen, was ANKOMMT, hier, wie ein Mensch
   #       entscheidet, was ueberhaupt hinausgeht. An dieser Stelle verlaesst

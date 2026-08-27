@@ -517,7 +517,17 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
         {/* ── Kopf ────────────────────────────────────────────────── */}
         {/* Banner = Medien-Fläche (0.1.27): Grund ist die Akzent-Rolle, die
             Aufschrift darauf bleibt weiss und liegt auf dem MediaScrim. Feste
-            Höhe — es gibt keine Reiter mehr, zwischen denen er wachsen müsste. */}
+            Höhe — es gibt keine Reiter mehr, zwischen denen er wachsen müsste.
+
+            Die zwei gedämpften Stellen sind auf DENSELBEN Wert gezogen (1436).
+            Der Trennpunkt stand auf `opacity-50` und riss damit WCAG-AA in
+            beiden Fassungen — an echten Bildpunkten gemessen 3,17:1 (dunkel)
+            und 4,40:1 (hell) gegen 4,5:1. Das Kürzel daneben trug schon
+            `opacity-75` und hielt (5,03 / 8,04); es bleibt darum, wie es war.
+            75 % für beide statt Voll-Weiss für beide: die Aufschrift soll ruhig
+            bleiben, und gemessen ist sie es auch mit Marge. Wer den Punkt
+            wieder dämpft, macht ihn unlesbar — festgehalten in
+            `tests/public-space-farben.spec.ts`. */}
         <div className="relative h-36 overflow-hidden bg-accent">
           <MediaScrim side="bottom" />
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
@@ -534,7 +544,7 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
                     {space.member_count} {space.member_count === 1 ? "Mitglied" : "Mitglieder"}
                   </>
                 )}
-                {zeigeZahl && zeigeKuerzel && <span className="mx-1 opacity-50">·</span>}
+                {zeigeZahl && zeigeKuerzel && <span aria-hidden="true" className="mx-1 opacity-75">·</span>}
                 {zeigeKuerzel && <span className="font-mono opacity-75">aregoland.eu/{slug}</span>}
               </p>
             )}

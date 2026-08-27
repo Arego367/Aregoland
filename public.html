@@ -13,6 +13,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.ico" />
     <title>Aregoland</title>
+
+    <!-- Hell/Dunkel (1436), zwei Augenblicke. Die Angabe gilt SOFORT: der
+         Browser malt seine Grundfläche danach, noch vor dem Stylesheet — das
+         nimmt der Seite den weißen Blitz, ohne dass hier ein Farbwert stünde
+         (P3/A13); `dark` zuerst, weil er ohne Vorliebe den ersten Wert nimmt.
+         Das Skript setzt danach die Klasse, aus der die Rollen lesen. Es steht
+         klassisch (kein defer/module) im Kopf und läuft damit vor dem ersten
+         Zeichnen. Der Rest steht in `public/public-theme.js`. -->
+    <meta name="color-scheme" content="dark light" />
+    <script src="/public-theme.js"></script>
+
     <meta name="theme-color" content="#1D4ED8" />
     <meta name="description" content="P2P Messenger & Social Media. Kindersicher ab FSK 6 — by Design." />
   </head>
