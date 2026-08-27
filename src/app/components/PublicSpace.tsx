@@ -196,6 +196,49 @@ function formatDate(iso: string): string {
 }
 
 /**
+ * Fußzeilen-Verweis: gedämpft wie die Zeile ringsum, aber mit vollem Tap-Ziel
+ * (**R5**). Ein Ort für alle Verweise der Fußzeile — ein zweiter Klassen-String
+ * liefe von der gemessenen Farbe weg. Gemessen in
+ * `public-space-farben.spec.ts`, das jede dieser Stellen namentlich erfasst:
+ * 7,69:1 im dunklen und 7,14:1 im hellen Bild gegen 4,5:1 gefordert.
+ */
+const FUSS_LINK =
+  'text-[11px] text-fg-muted underline underline-offset-2 inline-flex items-center min-h-[44px]';
+
+/**
+ * Der Weg zu AREGOLANDS eigenen Rechtsseiten (1420ar).
+ *
+ * Er steht auf JEDER öffentlichen Haus-Seite, aus demselben Grund wie der
+ * Melde-Weg darüber: wer `aregoland.eu/<kürzel>` besucht, ist auf UNSEREM
+ * Server. Das Impressum des Hauses sagt ihm, wer das HAUS verantwortet — nicht,
+ * wer Aregoland betreibt. Diese Lücke kann kein Haus schließen, und keins soll
+ * sie schließen müssen; sie ist unsere Pflicht, nicht die des Gründers.
+ *
+ * Bis hierher gab es den Weg nicht. Der einzige Verweis der Fußzeile sprang in
+ * den Datenschutz-BAUSTEIN des Hauses — und stand dort „Datenschutz kommt
+ * Bald.", las ein Besucher auf `aregoland.de`, Aregoland habe keine
+ * Datenschutzerklärung. Die gibt es unter `/datenschutz` längst; von der Seite
+ * aus kam nur niemand hin (gemessen in 1420aq).
+ *
+ * ZWEI SACHEN, ZWEI VERANTWORTLICHE — und die Beschriftung trägt das. Der
+ * Haus-Verweis heißt „Datenschutz dieses Hauses", unserer „Datenschutz von
+ * Aregoland". Der Zusatz steht ausdrücklich IM LINKTEXT und nicht nur im Satz
+ * davor: eine Sprachausgabe liest Verweise auch einzeln und außerhalb ihres
+ * Satzes vor, und zwei Verweise namens „Datenschutz" mit verschiedenen Zielen
+ * wären dort nicht auseinanderzuhalten (WCAG 2.4.4).
+ *
+ * Die Ziele sind statische Dateien an eigenen `location =`-Zeilen
+ * (`deploy/nginx/aregoland.conf`) im selben `server`-Block wie `/<kürzel>` und
+ * die Wurzel. Sie gelten damit auf allen drei Wurzel-Domains, brauchen kein
+ * Konto und hängen an keinem Baustein — auch nicht daran, ob das Haus gerade
+ * trägt.
+ */
+const PLATTFORM_RECHTSSEITEN = [
+  { href: '/impressum', text: 'Impressum von Aregoland' },
+  { href: '/datenschutz', text: 'Datenschutz von Aregoland' },
+] as const;
+
+/**
  * Der Melde-Weg (Aufgabe 1421, Card 6.103).
  *
  * DSA Art. 16 verlangt für Hosting-Dienste ein Melde- und Abhilfeverfahren,
@@ -222,6 +265,13 @@ const MELDE_GRUENDE = [
 
 const DETAIL_MAX = 4000;
 
+/**
+ * Die Fußzeile der Seite. Sie trägt zwei Sachen, und beide sind UNSERE Pflicht
+ * und nicht die des Gründers: den Melde-Weg (DSA Art. 16) und den Verweis auf
+ * Aregolands eigene Rechtsseiten (§ 5 DDG, Art. 13 DSGVO). Beide stehen darum
+ * ohne Bedingung da; das Einzige, was hier vom Gründer abhängt, ist der
+ * Verweis auf SEINEN eigenen Datenschutz-Abschnitt.
+ */
 function MeldeFuss({
   slug,
   hausName,
@@ -283,11 +333,8 @@ function MeldeFuss({
             (**P14**) — und auf einer Seite, an der fast nichts an ist, wären
             das die meisten. */}
         {hatDatenschutz && (
-          <a
-            href="#recht-datenschutz"
-            className="text-[11px] text-fg-muted underline underline-offset-2 inline-flex items-center min-h-[44px]"
-          >
-            Datenschutz
+          <a href="#recht-datenschutz" className={FUSS_LINK}>
+            Datenschutz dieses Hauses
           </a>
         )}
         <span className="flex-1 min-w-0" />
@@ -303,6 +350,19 @@ function MeldeFuss({
             Diese Seite melden
           </Button>
         )}
+      </div>
+
+      {/* Unsere eigene Angabe — sie steht IMMER, an keine Bedingung geknüpft.
+          Der Haus-Verweis darüber hängt daran, ob es den Abschnitt gibt; dieser
+          hier darf das nicht, sonst fehlte er genau auf der fast leeren Seite,
+          die am ersten Tag der Normalfall ist. */}
+      <div className="flex items-center gap-x-3 flex-wrap">
+        <p className="text-[11px] text-fg-muted">Diese Seite läuft auf Aregoland.</p>
+        {PLATTFORM_RECHTSSEITEN.map((seite) => (
+          <a key={seite.href} href={seite.href} className={FUSS_LINK}>
+            {seite.text}
+          </a>
+        ))}
       </div>
 
       {/* Die gelungene Meldung hinterlässt nichts Sichtbares — darum steht die

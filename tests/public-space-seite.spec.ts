@@ -198,3 +198,91 @@ test.describe('Kürzel-Zeile im Kopf', () => {
     await expect(page.locator(`${HOST} h1`)).toHaveText('Tischlerei Vogt');
   });
 });
+
+/**
+ * Der Weg zu AREGOLANDS eigenen Rechtsseiten (1420ar).
+ *
+ * Warum das hier festgenagelt wird: Wer `aregoland.eu/<kürzel>` besucht, ist auf
+ * UNSEREM Server. Das Impressum des Hauses sagt ihm, wer das HAUS verantwortet
+ * — nicht, wer Aregoland betreibt. Bis hierher führte von der Seite kein Weg
+ * dorthin: der einzige Verweis der Fußzeile sprang in den Datenschutz-BAUSTEIN
+ * des Hauses, und stand dort „Datenschutz kommt Bald.", las ein Besucher auf
+ * `aregoland.de`, Aregoland habe keine Datenschutzerklärung (gemessen 1420aq).
+ *
+ * Alle drei Zusicherungen sind solche des BILDSCHIRMS — am Server sieht man
+ * davon nichts, seine Antwort ist in jedem Fall dieselbe.
+ */
+test.describe('Weg zu Aregolands Rechtsseiten', () => {
+  test('steht auf der fast leeren Seite, ohne jeden Baustein', async ({ page }) => {
+    // Der Fall, der zählt: kein einziger Rechts-Baustein ist an — am ersten Tag
+    // der Normalfall. Genau hier fehlte der Weg, und genau hier darf er nicht an
+    // einer Bedingung hängen, die der Gründer in der Hand hat.
+    await mount(page, 'leer');
+    await expect(page.locator(`${HOST} a[href="/impressum"]`)).toHaveCount(1);
+    await expect(page.locator(`${HOST} a[href="/datenschutz"]`)).toHaveCount(1);
+    // Gegenprobe zur Abgrenzung: der Verweis des HAUSES fehlt hier weiterhin,
+    // weil es seinen Abschnitt nicht gibt (**P14**).
+    await expect(page.locator(`${HOST} a[href="#recht-datenschutz"]`)).toHaveCount(0);
+  });
+
+  test('ist vom gleichnamigen Baustein des Hauses zu unterscheiden', async ({ page }) => {
+    await mount(page, 'voll');
+    const verweise = page.locator(
+      `${HOST} a[href="#recht-datenschutz"], ${HOST} a[href="/impressum"], ${HOST} a[href="/datenschutz"]`,
+    );
+    const namen = (await verweise.allInnerTexts()).map((n) => n.trim());
+    expect(namen).toHaveLength(3);
+
+    // Zwei Sachen, zwei Verantwortliche: kein Name darf doppelt vorkommen.
+    // „Datenschutz" und „Datenschutz" nebeneinander wäre genau die Verwechslung,
+    // die dieser Weg auflösen soll.
+    expect(new Set(namen).size).toBe(3);
+
+    // Und der Besitzer steht IM LINKTEXT, nicht nur im Satz davor: eine
+    // Sprachausgabe liest Verweise auch einzeln und außerhalb ihres Satzes vor
+    // (WCAG 2.4.4). Ein bloß unterschiedlicher Satz drumherum genügt nicht.
+    for (const name of namen) {
+      expect(
+        /dieses Hauses|von Aregoland/.test(name),
+        `„${name}" sagt nicht, wem der Text gehört`,
+      ).toBe(true);
+    }
+  });
+
+  test('die Ziele tragen wirklich — kein Verweis ins Leere', async ({ page }) => {
+    await mount(page, 'leer');
+    // Die Adressen werden aus der SEITE gelesen und nicht hier eingetippt: ein
+    // Tippfehler im Verweis soll hier auffallen und nicht erst beim Besucher.
+    const ziele = await page
+      .locator(`${HOST} a[href^="/"]`)
+      .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute('href') ?? ''));
+    expect(ziele).toEqual(['/impressum', '/datenschutz']);
+
+    for (const [ziel, ueberschrift] of [
+      ['/impressum', 'Impressum'],
+      ['/datenschutz', 'Datenschutzerklärung'],
+    ] as const) {
+      const antwort = await page.goto(ziel);
+      expect(antwort?.status(), `${ziel} antwortet nicht`).toBe(200);
+      // Gemessen wird der INHALT, nicht der Status. Fällt die eigene
+      // `location =` aus der nginx-Datei (bzw. der Eintrag in
+      // `NGINX_STATISCHE_SEITEN` beim Entwickeln), rutscht der Pfad in den
+      // Kürzel-Rückfall und antwortet mit **200 und der öffentlichen Seite** —
+      // die dort „Diese Seite existiert nicht" schreibt. Ein Status-Check bliebe
+      // dabei grün, während die Pflichtangabe weg ist.
+      await expect(page.locator('h1')).toHaveText(ueberschrift);
+      expect(await page.locator('body').innerText()).not.toContain('Diese Seite existiert nicht');
+    }
+  });
+
+  test('die Verweise haben ein volles Tap-Ziel (R5)', async ({ page }) => {
+    await mount(page, 'leer');
+    const verweise = page.locator(`${HOST} a[href^="/"]`);
+    const anzahl = await verweise.count();
+    expect(anzahl).toBe(2);
+    for (let i = 0; i < anzahl; i++) {
+      const box = await verweise.nth(i).boundingBox();
+      expect(box!.height, `Verweis ${i} ist zu flach`).toBeGreaterThanOrEqual(44);
+    }
+  });
+});

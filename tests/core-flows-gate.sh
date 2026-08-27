@@ -4215,11 +4215,38 @@ PLAYWRIGHT_TESTS=(
   #       Register stehen da, die bis 1435 niemand eintragen konnte.
   #       Gegenprobe (1435), 3 Laeufe: Ueberschrift wieder „USt-IdNr." -> 3 von
   #       3 rot. Gegen den heilen Stand 3 von 3 gruen, ~14 s.
+  #       Seit 1420ar der WEG ZU AREGOLANDS EIGENEN RECHTSSEITEN. Wer
+  #       aregoland.eu/<kuerzel> besucht, ist auf UNSEREM Server; das Impressum
+  #       des Hauses sagt ihm, wer das HAUS verantwortet — nicht, wer Aregoland
+  #       betreibt. Bis dahin fuehrte von der Seite kein Weg dorthin: der
+  #       einzige Verweis der Fusszeile sprang in den Datenschutz-BAUSTEIN des
+  #       Hauses, und stand dort „Datenschutz kommt Bald.", las ein Besucher auf
+  #       aregoland.de, Aregoland habe keine Datenschutzerklaerung (1420aq).
+  #       Geprueft: beide Verweise stehen auf der FAST LEEREN Seite, ohne jeden
+  #       Baustein (dort fehlten sie, und dort darf der Weg an keiner Bedingung
+  #       haengen, die der Gruender in der Hand hat); kein Verweis-Name kommt
+  #       doppelt vor und jeder sagt, WEM der Text gehoert („dieses Hauses" /
+  #       „von Aregoland") — der Zusatz muss IM LINKTEXT stehen, weil eine
+  #       Sprachausgabe Verweise auch einzeln und ausserhalb ihres Satzes
+  #       vorliest (WCAG 2.4.4); die Ziele TRAGEN wirklich, gemessen durch
+  #       Hingehen; Tap-Ziel 44 px (R5).
+  #       Die Adressen werden dabei aus der SEITE gelesen statt im Test
+  #       eingetippt — sonst faengt er einen Tippfehler im Verweis nicht.
+  #       Und gemessen wird am INHALT der Zielseite, nicht am Status: faellt die
+  #       eigene `location =` (bzw. der Eintrag in NGINX_STATISCHE_SEITEN beim
+  #       Entwickeln), rutscht der Pfad in den Kuerzel-Rueckfall und antwortet
+  #       mit 200 und der oeffentlichen Seite — ein Status-Check bliebe gruen,
+  #       waehrend die Pflichtangabe weg ist.
+  #       Gegenprobe (1420ar), je einzeln eingebaut: Plattform-Zeile haengt am
+  #       Haus-Baustein -> 3 rot; Zeile ganz weg -> 4 rot; Haus-Verweis heisst
+  #       wieder nur „Datenschutz" -> 1 rot; unser Verweis heisst nur
+  #       „Datenschutz" -> 1 rot; Tippfehler im Ziel (/impressumm) -> 3 rot;
+  #       Tap-Ziel (min-h-44) weg -> 1 rot. 6 von 6 gefangen.
   #       ACHTUNG beim Aendern: die Pruefung auf „genau ein Abschnitt" ist die
   #       tragende — eine Suche nach dem alten Wortlaut („0 zum Laden") fing den
   #       leeren Abschnitt NICHT, weil er den Text ja gar nicht mehr traegt
   #       (erste Fassung: 4 von 5). Gegen den heilen Stand 5 von 5 Laeufe gruen,
-  #       ~11 s, kein WebRTC, deterministisch.
+  #       ~17,7 s (17 Faelle), kein WebRTC, deterministisch.
   tests/public-space-seite.spec.ts
   # DIE FARBEN DER OEFFENTLICHEN SEITE (1436). Bis dahin stand die Seite fest im
   #       Hell-Theme: sie lud dieselben Farb-Rollen wie die App, aber niemand
