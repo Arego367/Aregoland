@@ -17,6 +17,7 @@ import {
   markDeviceForAuditRebind,
   flushAuditRebind,
   hasAuditRebindPending,
+  syncAuditRebindFromState,
 } from '@/app/lib/guardian-audit-notify';
 import { loadGuardianDeliveries } from '@/app/lib/guardian-delivery-outbox';
 import {
@@ -39,6 +40,7 @@ async function machePartei(): Promise<Partei> {
 }
 
 const KEYS = [
+  'aregoland_audit_rebind_done',
   'aregoland_identity',
   'aregoland_linked_children',
   'aregoland_pending_guardian_deliveries',
@@ -187,6 +189,86 @@ export async function unbekanntesGeraetUndNichtsOffen(): Promise<SenderErgebnis>
   localStorage.removeItem('aregoland_pending_guardian_deliveries');
   localStorage.setItem('aregoland_linked_children', JSON.stringify([]));
   markDeviceForAuditRebind(neuesGeraet.deviceId);
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/**
+ * 1375w — DER PUSH GEHT VERLOREN. `child_linked` ist live-only: kommt er nicht
+ * an, sendet der Server nur einen inhaltslosen Weck-Ruf und puffert nichts.
+ * Hier wird also NICHT vorgemerkt; stattdessen holt der Verwalter den Zustand
+ * beim naechsten `auth_ok` (Cache frisch) selbst nach.
+ *
+ * Ohne die Ableitung passiert gar nichts: Cache kennt beide Geraete, die Notiz
+ * liegt da — und niemand haengt sie um.
+ */
+export async function ohnePushDannAuthOk(): Promise<SenderErgebnis> {
+  if (!verwalter || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  // Kein markDeviceForAuditRebind — der Push ist weg.
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/**
+ * 1375w — der Weg ganz ohne Push: Das KIND geht online und fragt seine Verwalter
+ * nach Offenem (`child_pull_guardian_settings`). Derselbe Zustands-Abgleich.
+ */
+export async function ohnePushDannKindPull(): Promise<SenderErgebnis> {
+  if (!verwalter || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/**
+ * 1375w — der Abgleich darf NICHT bei jedem Verbindungsaufbau neu unterschreiben.
+ * Die Notizen des toten Geraets bleiben ja liegen, die Bedingung waere sonst fuer
+ * immer wahr — bei einem Passkey-Konto ein Fingerabdruck-Dialog je `auth_ok`.
+ */
+export async function zweiterAbgleichUnterschreibtNichtNochmal(): Promise<{ ersteRunde: number; zweiteRunde: number }> {
+  if (!verwalter || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  const ersteRunde = senderErgebnis().pakete.length;
+  // Das Kind quittiert — das Umhaeng-Paket faellt aus der Outbox, die alte Notiz
+  // fuer das tote Geraet bleibt (sie wird nie quittiert). Genau der Zustand, in
+  // dem ein naiver Abgleich erneut vormerken wuerde.
+  const rest = loadGuardianDeliveries().filter(
+    (i) => (i.message as { type?: string }).type !== 'guardian_audit_rebind',
+  );
+  localStorage.setItem('aregoland_pending_guardian_deliveries', JSON.stringify(rest));
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return { ersteRunde, zweiteRunde: senderErgebnis().pakete.length };
+}
+
+/**
+ * 1375w — zwei LEBENDE Geraete duerfen den Abgleich nicht ausloesen. Beide haben
+ * aus dem Fan-out je eine eigene Notiz zum selben Vorgang; da ist nichts
+ * umzuhaengen, und niemand soll dafuer unterschreiben.
+ */
+export async function zweiLebendeGeraeteLoesenNichtsAus(): Promise<SenderErgebnis> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  const vorhandene = loadGuardianDeliveries();
+  // Dem neuen Geraet seine EIGENE Notiz zum selben Vorgang danebenlegen.
+  vorhandene.push({
+    childId: neuesGeraet.deviceId,
+    key: `audit:${VORGANG.aktion}:${VORGANG.timestamp}`,
+    createdAt: 1_755_000_000_000,
+    message: {
+      type: 'guardian_audit_note',
+      child_id: neuesGeraet.deviceId,
+      guardian_id: verwalter.deviceId,
+      kategorie: VORGANG.kategorie,
+      aktion: VORGANG.aktion,
+      timestamp: VORGANG.timestamp,
+      signature: 'eigene-handlungs-unterschrift',
+      guardian_public_key_jwk: verwalter.publicKeyJwk,
+    },
+  } as never);
+  localStorage.setItem('aregoland_pending_guardian_deliveries', JSON.stringify(vorhandene));
+  syncAuditRebindFromState();
   await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
   return senderErgebnis();
 }

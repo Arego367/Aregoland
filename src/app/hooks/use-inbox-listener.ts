@@ -23,6 +23,7 @@ import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updat
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer, loadLinkedChildren } from "@/app/lib/guardian-children";
+import { syncAuditRebindFromState } from "@/app/lib/guardian-audit-notify";
 import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest } from "@/app/lib/contact-requests";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
@@ -731,6 +732,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           // den geräte-synchron gepflegten Kind-Profil-Speicher zurück.
           if (msg.linked_children !== undefined) {
             saveLinkedChildrenFromServer(msg.linked_children);
+            // 1375w: Direkt hinter dem frischen Cache die Umhaeng-Auftraege aus
+            // dem ZUSTAND ableiten. Der `child_linked`-Push, an dem sie bisher
+            // allein hingen, ist live-only und wird nicht gepuffert — verpasst
+            // ihn das Geraet, das die Notiz haelt, entstuende sonst nie ein
+            // Merker. Dieselbe Kur wie 448ax eine Person weiter: nicht dem
+            // Ereignis nachlaufen, sondern den Zustand lesen.
+            syncAuditRebindFromState();
           }
 
           // 448ax: Verwalter-Liste (guardians) aus dem auth_ok server-autoritativ
@@ -1322,6 +1330,11 @@ export function useInboxListener(args: InboxListenerArgs) {
         // nach offenen Verwalter→Kind-Zustellungen → gehaltene Outbox für genau
         // dieses Kind erneut zustellen (Pull). Kein Server-Speicher.
         if (msg.type === 'child_pull_guardian_settings' && typeof msg.child_id === 'string') {
+          // 1375w: Der Pull ist der Weg, der ganz OHNE Push auskommt — das Kind
+          // stoesst ihn selbst an. Vorher pruefen, ob fuer dieses Geraet noch
+          // Notizen eines toten Geschwister-Geraets umzuhaengen sind; die Outbox
+          // filtert hart auf die Ziel-Kennung und fasst sie sonst nie an.
+          syncAuditRebindFromState();
           void flushGuardianDeliveries(msg.child_id);
           return;
         }

@@ -61,7 +61,8 @@
  *  POST /child-settings/account-anchor  → Verwalter holt den Konto-Anker seines Kindes (< FSK 12, ECDSA-signiert)
  *  POST /child-settings/approve-contact → Verwalter genehmigt fremden Kontakt für Kind (ECDSA-signiert)
  *  POST /child-settings/approve-space-join → Verwalter lässt sein Kind (< FSK 12) in ein Haus (ECDSA-signiert)
- *  GET  /child-settings/audit/:child_id  → Audit-Log abrufen (Verwalter + Kind ab FSK 12)
+ *  (1375j: GET /child-settings/audit/:child_id entfernt — mit der Tabelle, die er
+ *   auslieferte; der Verlauf liegt auf den Geräten beider Seiten, 1375h/i)
  *  POST /child-settings/remove-guardian → Kind ab FSK 12 entfernt einen Verwalter (987h)
  *  (483h: GET /child-settings/pending entfernt — kein Server-Offline-Puffer mehr;
  *   Verwalter→Kind-Zustellung läuft P2P Hold-und-Pull, guardian-delivery-outbox.ts)

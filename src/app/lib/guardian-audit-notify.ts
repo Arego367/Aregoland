@@ -207,6 +207,46 @@ export function noteGuardianAction(
 /** Vorgemerkte Umhäng-Aufträge: Kennung des neu gekoppelten Kind-Geräts. */
 const REBIND_PENDING_KEY = "aregoland_audit_rebind_pending";
 
+/**
+ * Geräte, für die das Umhängen erledigt ist.
+ *
+ * Ohne dieses Gedächtnis würde der Zustands-Abgleich unten bei JEDEM `auth_ok`
+ * erneut vormerken: Die Notizen des toten Geräts bleiben ja liegen (sie werden
+ * nie quittiert), die Bedingung wäre also für immer wahr — und bei einem
+ * schlüssel-gebundenen Konto hieße das ein Fingerabdruck-Dialog nach jedem
+ * Verbindungsaufbau.
+ *
+ * Einmal je Gerät genügt, weil der Rückstand endlich ist: Sobald das neue Gerät
+ * in der Geräte-Liste des Kindes steht, bekommt es jede WEITERE Handlung von
+ * `noteGuardianAction` ohnehin direkt (1375o). Umzuhängen ist nur, was vor
+ * seinem Beitritt entstand.
+ */
+const REBIND_DONE_KEY = "aregoland_audit_rebind_done";
+
+function readRebindDone(): string[] {
+  try {
+    const raw = localStorage.getItem(REBIND_DONE_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string" && !!x) : [];
+  } catch {
+    return [];
+  }
+}
+
+function markRebindDone(childDeviceId: string): void {
+  try {
+    const list = readRebindDone();
+    if (list.includes(childDeviceId)) return;
+    list.push(childDeviceId);
+    // Nach oben begrenzt: das Gedächtnis darf nicht unbegrenzt wachsen. 500
+    // Kind-Geräte je Verwalter sind weit jenseits des Denkbaren, und fällt das
+    // älteste heraus, entsteht daraus höchstens EIN zusätzlicher Umhäng-Versuch.
+    localStorage.setItem(REBIND_DONE_KEY, JSON.stringify(list.slice(-500)));
+  } catch {
+    /* Quota — Best-Effort */
+  }
+}
+
 function readRebindPending(): string[] {
   try {
     const raw = localStorage.getItem(REBIND_PENDING_KEY);
@@ -241,10 +281,52 @@ export function hasAuditRebindPending(): boolean {
  */
 export function markDeviceForAuditRebind(newChildDeviceId: string): void {
   if (!newChildDeviceId) return;
+  if (readRebindDone().includes(newChildDeviceId)) return;
   const list = readRebindPending();
   if (list.includes(newChildDeviceId)) return;
   list.push(newChildDeviceId);
   writeRebindPending(list);
+}
+
+/**
+ * Umhäng-Aufträge aus dem ZUSTAND ableiten, statt auf ein Ereignis zu warten
+ * (1375w).
+ *
+ * **Warum das nötig ist.** Der Merker hing an genau einem Ereignis: dem
+ * `child_linked`-Push. Der ist live-only — kommt er nicht an, sendet der Server
+ * nur einen inhaltslosen Weck-Ruf (gedrosselt, ohne Push-Token gar nichts) und
+ * puffert nichts. Verpasste ihn das Verwalter-Gerät, entstand nie ein Merker,
+ * und einen nächsten Anlass gab es nicht: Der Verwalter wusste alles, was er
+ * zum Umhängen braucht — Cache kennt beide Geräte, Notiz liegt vor ihm —, und
+ * tat trotzdem nichts.
+ *
+ * Verschärft dadurch, dass die Outbox rein GERÄTE-lokal ist, der Push aber an
+ * ALLE Geräte des Verwalter-Menschen geht: Hat er den Anker am Handy geholt und
+ * ist nur das Tablet online, merkt das Tablet vor, findet in seiner eigenen
+ * Outbox nichts — und das Handy, das die Notiz hält, erfährt nie davon.
+ *
+ * Dieselbe Kur wie 448ax eine Person weiter: nicht dem Ereignis nachlaufen,
+ * sondern den Zustand lesen. Wird nach `auth_ok` (Cache frisch) und beim
+ * Kind-Pull gerufen — letzterer stößt das KIND an, kommt also ganz ohne Push aus.
+ *
+ * Die Bedingung ist genau „Y kam nach dem Vorgang dazu": ein Geschwister hält
+ * eine offene Notiz, die Y NICHT auch hat. Bei zwei lebenden Geräten hat Y seine
+ * eigene Notiz aus dem Fan-out — dann entsteht hier nichts, und niemand
+ * unterschreibt umsonst.
+ */
+export function syncAuditRebindFromState(): void {
+  let personen;
+  try {
+    personen = loadLinkedChildPersons();
+  } catch {
+    return;
+  }
+  for (const person of personen) {
+    for (const geraet of person.deviceIds) {
+      const offen = offeneNotizenFuerGeschwister(geraet);
+      if (offen && offen.length) markDeviceForAuditRebind(geraet);
+    }
+  }
 }
 
 /** Liegt überhaupt irgendeine Verlaufs-Notiz offen — für irgendein Gerät? */
@@ -285,6 +367,18 @@ function offeneNotizenFuerGeschwister(newChildDeviceId: string): {
   if (!person) return null;
   const geschwister = new Set(person.deviceIds.filter((id) => id !== newChildDeviceId));
   if (!geschwister.size) return [];
+  // Vorgänge, für die DIESES Gerät schon eine eigene offene Notiz hat, sind
+  // nichts zum Umhängen — sie werden ganz normal zugestellt. Ohne diesen Filter
+  // hielte der Zustands-Abgleich oben auch zwei lebende Geräte für umhäng-
+  // bedürftig (beide haben aus dem Fan-out je eine Notiz zum selben Vorgang) und
+  // ließe bei jedem Verbindungsaufbau umsonst unterschreiben.
+  const eigene = new Set<string>();
+  for (const item of loadGuardianDeliveries()) {
+    if (item.childId !== newChildDeviceId) continue;
+    const m = item.message as Record<string, unknown>;
+    if (m.type !== "guardian_audit_note") continue;
+    eigene.add(`${String(m.kategorie ?? "")}.${String(m.aktion ?? "")}@${String(m.timestamp ?? "")}`);
+  }
   const gesehen = new Set<string>();
   const out: { kategorie: string; aktion: string; timestamp: string }[] = [];
   for (const item of loadGuardianDeliveries()) {
@@ -298,7 +392,7 @@ function offeneNotizenFuerGeschwister(newChildDeviceId: string): {
     // Derselbe Vorgang kann für mehrere tote Geräte offen liegen — er wird
     // einmal umgehängt, nicht je Gerät.
     const key = `${kategorie}.${aktion}@${timestamp}`;
-    if (gesehen.has(key)) continue;
+    if (gesehen.has(key) || eigene.has(key)) continue;
     gesehen.add(key);
     out.push({ kategorie, aktion, timestamp });
   }
@@ -342,6 +436,9 @@ export async function flushAuditRebind(identity: GuardianActor & { publicKeyJwk?
     if (!eintraege.length) {
       // Gerät bekannt, nichts offen — der Merker hat seinen Zweck erfüllt. Das
       // ist der Normalfall: die meisten Kopplungen folgen keinem Geräte-Verlust.
+      // Ins Gedächtnis, damit der Zustands-Abgleich es nicht gleich wieder
+      // vormerkt (1375w).
+      markRebindDone(childId);
       erledigt.push(childId);
       continue;
     }
@@ -358,6 +455,9 @@ export async function flushAuditRebind(identity: GuardianActor & { publicKeyJwk?
         signature,
         guardian_public_key_jwk: identity.publicKeyJwk,
       });
+      // Erst NACH dem erfolgreichen Einreihen ins Gedächtnis — ein Fehlschlag
+      // darf das Gerät nicht als erledigt zurücklassen (**P16**).
+      markRebindDone(childId);
       erledigt.push(childId);
     } catch (err) {
       // Unterschrift abgelehnt oder Schlüssel gerade nicht greifbar: liegen

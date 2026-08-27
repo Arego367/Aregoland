@@ -133,6 +133,53 @@ test('unbekanntes Geraet und gar nichts offen: der Merker darf weg', async ({ pa
   expect(r.offen).toBe(false);
 });
 
+test('der child_linked-Push geht verloren: auth_ok holt es nach', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.ohnePushDannAuthOk();
+  });
+  // Ohne die Zustands-Ableitung entstuende hier NICHTS: der Push ist live-only
+  // und wird nicht gepuffert, ein Merker kaeme nie zustande.
+  expect(r.pakete.length).toBe(1);
+  expect(r.pakete[0].erster).toBe('account_anchor_read@2026-08-20T10:00:00.000Z');
+  expect(r.offen).toBe(false);
+});
+
+test('ganz ohne Push: der Kind-Pull holt es nach', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.ohnePushDannKindPull();
+  });
+  expect(r.pakete.length).toBe(1);
+  expect(r.offen).toBe(false);
+});
+
+test('der Abgleich unterschreibt nicht bei jedem Verbindungsaufbau neu', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.zweiterAbgleichUnterschreibtNichtNochmal();
+  });
+  expect(r.ersteRunde).toBe(1);
+  // Die Notiz des toten Geraets bleibt fuer immer liegen — ohne Gedaechtnis
+  // waere die Bedingung ewig wahr und ein Passkey-Konto bekaeme einen
+  // Fingerabdruck-Dialog nach JEDEM auth_ok.
+  expect(r.zweiteRunde).toBe(0);
+});
+
+test('zwei lebende Geraete loesen kein Umhaengen aus', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.zweiLebendeGeraeteLoesenNichtsAus();
+  });
+  // Beide haben aus dem Fan-out ihre eigene Notiz zum selben Vorgang.
+  expect(r.pakete.length).toBe(0);
+  expect(r.offen).toBe(false);
+});
+
 test('das Ersatzgeraet nimmt das Paket an — mit der Zeit des ECHTEN Vorgangs', async ({ page }) => {
   await senderAufbauen(page);
   const r = await page.evaluate(async () => {

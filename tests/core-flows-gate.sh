@@ -3936,7 +3936,7 @@ PLAYWRIGHT_TESTS=(
   #       WARUM EINE EIGENE SIGNATUR-DOMAENE: die Handlungs-Unterschrift fuer die
   #       neue Kennung neu zu erzeugen hiesse, eine echte, einloesbare Vollmacht
   #       fuer ein Geraet zu praegen, an dem nie jemand gehandelt hat — und sie
-  #       ueber einen offenen Relay zu schicken. Geprueft (10 Faelle): Paket
+  #       ueber einen offenen Relay zu schicken. Geprueft (14 Faelle): Paket
   #       entsteht mit dem haengengebliebenen Vorgang; nichts offen -> kein
   #       Paket, Merker trotzdem weg; Unterschrift scheitert -> Merker BLEIBT
   #       (P16); das Ersatzgeraet nimmt an, mit der Zeit des ECHTEN Vorgangs;
@@ -3965,7 +3965,26 @@ PLAYWRIGHT_TESTS=(
   #       der Dedupe-Fall NICHT — die Vorgangs-Kennung rechnet sich weiter aus dem
   #       echten Zeitpunkt, der Eintrag staende nur mit falscher Zeit da; genau
   #       darum prueft der Empfangs-Fall die Zeit ausdruecklich mit.
-  #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling -> ~9 s.
+  #       VIER FAELLE ZUM AUSLOESER (1375w): Der Merker hing an genau einem
+  #       Ereignis, dem `child_linked`-Push — und der ist live-only. Kommt er
+  #       nicht an, sendet der Server nur einen inhaltslosen Weck-Ruf (gedrosselt,
+  #       ohne Push-Token gar nichts) und puffert nichts; verpasst ihn das Geraet,
+  #       das die Notiz HAELT, entstand nie ein Merker und es gab keinen naechsten
+  #       Anlass. Verschaerft dadurch, dass die Outbox geraete-lokal ist, der Push
+  #       aber an ALLE Verwalter-Geraete geht: das Tablet merkt vor und findet
+  #       nichts, das Handy mit der Notiz erfaehrt es nie. Darum wird der Auftrag
+  #       jetzt aus dem ZUSTAND abgeleitet (`syncAuditRebindFromState`), gerufen
+  #       nach `auth_ok` und beim Kind-Pull — letzterer stoesst das KIND an, kommt
+  #       also ohne Push aus. Dieselbe Kur wie 448ax eine Person weiter. Geprueft:
+  #       Push verloren -> auth_ok holt es nach; ganz ohne Push -> Kind-Pull holt
+  #       es nach; zweiter Abgleich unterschreibt NICHT nochmal (sonst ein
+  #       Fingerabdruck-Dialog je Verbindungsaufbau, denn die Notiz des toten
+  #       Geraets bleibt ewig liegen); zwei LEBENDE Geraete loesen nichts aus
+  #       (beide haben aus dem Fan-out ihre eigene Notiz).
+  #       Gegenproben gemessen: Ableitung ausgebaut -> GENAU die drei Push-losen
+  #       Faelle rot; Filter der eigenen Notizen entfernt -> GENAU der Fall mit
+  #       zwei lebenden Geraeten rot.
+  #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling -> ~11 s.
   tests/guardian-audit-rebind.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service
