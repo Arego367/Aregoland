@@ -8926,6 +8926,40 @@ function buildSupportFooter({ version, platform, locale, alId }) {
   return `\n\n— Aregoland Support${parts.length ? ' · ' + parts.join(' · ') : ''}\n${SUPPORT_USER_MARKER}${alIdMarker}`;
 }
 
+/**
+ * Der Rumpf einer Support-Nachricht: erst den Nutzer-Teil entschärfen, dann
+ * unseren Fuß anhängen. Nie umgekehrt — der Fuß ist das, was gelten soll.
+ *
+ * Warum der Schnitt hier sitzt und nicht an jedem einzelnen Feld: die KZ nimmt
+ * beim Einordnen den ERSTEN `al-id`-Marker im Anliegen, und ihr Muster erlaubt
+ * zwischen Kennung und `-->` beliebigen Leerraum — auch einen Zeilenumbruch.
+ * Zwei Felder, die je für sich harmlos aussehen, ergeben zusammengesetzt also
+ * einen gültigen Marker (Nachricht endet auf `<!-- al-id:AL-FREMD`, die erste
+ * Anhang-Zeile beginnt mit `-->`). Geschnitten wird darum der FERTIG
+ * ZUSAMMENGESETZTE Nutzer-Teil, nicht seine Bausteine.
+ *
+ * Das ist **S13** und **S17**: was ein Aufrufer über sich behauptet, gilt nicht —
+ * wer ein Anliegen welchem Profil zuordnet, entscheidet die Maschine (der Fuß,
+ * den die App anhängt), nicht der Text, den jemand tippt.
+ */
+function buildSupportBody(nutzerTeil, footer) {
+  return `${stripKzMarkers(nutzerTeil)}${footer}`;
+}
+
+/**
+ * Betreff eines neuen Support-Anliegens: die erste Zeile der Nachricht.
+ *
+ * Auch hier fliegen die Marker raus. Fürs Einordnen liest die KZ zwar nur den
+ * Rumpf (`forgejoZiel(issue.body)`), aber der Betreff geht als Aufgaben-Titel
+ * durch die ganze KZ — ein HTML-Kommentar darin ist bestenfalls Müll und
+ * schlimmstenfalls die nächste Stelle, die ihn doch auswertet.
+ */
+function buildSupportTitle(message) {
+  const ersteZeile = stripKzMarkers(message).split('\n')[0].trim();
+  const gekappt = ersteZeile.slice(0, 80) + (ersteZeile.length > 80 ? '…' : '');
+  return gekappt || 'Support-Anfrage';
+}
+
 // 651c — EINE Support-Datei live zu Forgejo durchreichen (streamen), OHNE sie komplett
 // in den Speicher zu laden. Der Client-Body (die rohe Datei) fließt Chunk für Chunk in
 // einen multipart/form-data-Strom zum Forgejo-Asset-Endpunkt. Nur ein kleines Fenster
@@ -16858,14 +16892,13 @@ const server = createServer(async (req, res) => {
       const isComment = !!issueNumber;
 
       if (!isComment) {
-        const firstLine = String(message).split('\n')[0].trim();
-        const title = firstLine.slice(0, 80) + (firstLine.length > 80 ? '…' : '');
-        const initialBody = `${message}${supportFooter()}`;
+        const title = buildSupportTitle(message);
+        const initialBody = buildSupportBody(message, supportFooter());
         const labelIds = await resolveLabelIds(Array.isArray(labels) ? labels : SUPPORT_LABEL_DEFAULTS, authHeaders, repoUrl);
         const createRes = await fetch(`${repoUrl}/issues`, {
           method: 'POST',
           headers: { ...authHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: title || 'Support-Anfrage', body: initialBody, labels: labelIds }),
+          body: JSON.stringify({ title, body: initialBody, labels: labelIds }),
         });
         if (!createRes.ok) {
           const errText = await createRes.text();
@@ -16956,7 +16989,10 @@ const server = createServer(async (req, res) => {
       // Schritt 3: Bei Kommentar einen neuen Comment anhängen; bei neuem Issue
       // PATCH den Body, damit Screenshots inline erscheinen
       if (isComment) {
-        const commentBody = `${message}${attachmentLines.length ? '\n\n' + attachmentLines.join('\n') : ''}${supportFooter()}`;
+        const commentBody = buildSupportBody(
+          `${message}${attachmentLines.length ? '\n\n' + attachmentLines.join('\n') : ''}`,
+          supportFooter(),
+        );
         const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments`, {
           method: 'POST',
           headers: { ...authHeaders, 'Content-Type': 'application/json' },
@@ -16985,7 +17021,7 @@ const server = createServer(async (req, res) => {
           }
         }
       } else if (attachmentLines.length) {
-        const newBody = `${message}\n\n${attachmentLines.join('\n')}${supportFooter()}`;
+        const newBody = buildSupportBody(`${message}\n\n${attachmentLines.join('\n')}`, supportFooter());
         await fetch(`${repoUrl}/issues/${issueNumber}`, {
           method: 'PATCH',
           headers: { ...authHeaders, 'Content-Type': 'application/json' },
@@ -17135,14 +17171,13 @@ const server = createServer(async (req, res) => {
       }
 
       // Neues Anliegen: Issue mit der Nachricht als Body anlegen + Antwort-Token vergeben.
-      const firstLine = String(message).split('\n')[0].trim();
-      const title = firstLine.slice(0, 80) + (firstLine.length > 80 ? '…' : '');
-      const initialBody = `${message}${footer}`;
+      const title = buildSupportTitle(message);
+      const initialBody = buildSupportBody(message, footer);
       const labelIds = await resolveLabelIds(Array.isArray(labels) ? labels : SUPPORT_LABEL_DEFAULTS, authHeaders, repoUrl);
       const createRes = await fetch(`${repoUrl}/issues`, {
         method: 'POST',
         headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: title || 'Support-Anfrage', body: initialBody, labels: labelIds }),
+        body: JSON.stringify({ title, body: initialBody, labels: labelIds }),
       });
       if (!createRes.ok) {
         const errText = await createRes.text();
@@ -17322,7 +17357,7 @@ const server = createServer(async (req, res) => {
         // Body um die Anhang-Links ergänzen (Nachricht steht seit /support/open bereits
         // als Body). Nur nötig, wenn es Links gibt.
         if (lines.length) {
-          const newBody = `${message}${linkBlock}${footer}`;
+          const newBody = buildSupportBody(`${message}${linkBlock}`, footer);
           const pRes = await fetch(`${repoUrl}/issues/${issueNumber}`, {
             method: 'PATCH',
             headers: { ...authHeaders, 'Content-Type': 'application/json' },
@@ -17354,7 +17389,7 @@ const server = createServer(async (req, res) => {
           res.end(JSON.stringify({ error: 'ticket_closed_final' }));
           return;
         }
-        const commentBody = `${message}${linkBlock}${footer}`;
+        const commentBody = buildSupportBody(`${message}${linkBlock}`, footer);
         const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments`, {
           method: 'POST',
           headers: { ...authHeaders, 'Content-Type': 'application/json' },
@@ -18182,13 +18217,22 @@ const server = createServer(async (req, res) => {
       }
 
       // Eine Tabellen-Zelle darf weder umbrechen noch die Spalten sprengen.
-      const cell = (v, max) => String(v ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
+      //
+      // 1423: und sie darf der KZ nichts vormachen. Ein Schutz-Antrag ist ein
+      // Anliegen im Support-Repo wie jedes andere — die KZ ordnet ihn über den
+      // ERSTEN `al-id`-Marker im Text einem Profil zu. Ohne den Schnitt hier
+      // reicht ein `<!-- al-id:AL-FREMD -->` in der Begründung (oder als
+      // E-Mail-Ortsteil, der Prüf-Ausdruck lässt spitze Klammern durch), und
+      // der Antrag steht unter dem Namen eines anderen Menschen (**S13**).
+      // Der Marker, der gilt, kommt aus `buildSupportFooter` — von uns, nicht
+      // aus dem Antrag.
+      const cell = (v, max) => stripKzMarkers(v).replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
       const institutionStr = cell(institution, 200);
       const websiteStr = cell(website, 200);
       const spaceNameStr = cell(space_name, 100);
       // Begründung steht als eigener Absatz unter der Tabelle, darf also
       // mehrzeilig bleiben; nur gedeckelt.
-      const justificationStr = String(justification).trim().slice(0, 4000);
+      const justificationStr = stripKzMarkers(justification).trim().slice(0, 4000);
       const fieldLabel = fieldKey === 'fsk' ? 'FSK-Stufe des Hauses' : 'FSK-Modul abschalten';
       // 1156: Die Menge steht ausgeschrieben da („FSK 0, 6, 12") — sie geht in
       // die Betreffzeile und muss ohne Nachschlagen lesbar sein.
@@ -18225,7 +18269,13 @@ const server = createServer(async (req, res) => {
         `| **Zielwert** | ${targetLabel} |`,
         `| **Institution** | ${institutionStr} |`,
         `| **Webseite** | ${websiteStr || '—'} |`,
-        `| **E-Mail** | ${emailStr} |`,
+        // Auch die Adresse läuft durch `cell` — die Formprüfung oben lässt `|`
+        // durch (`[^\s@]+` vor dem `@`), eine Zelle mit Pipe zerlegt die Tabelle.
+        // Deckel 254 statt 200: das ist die RFC-Obergrenze einer Adresse, also
+        // kappt er keine gültige. Bei einem Schutz-Antrag geht das über Kosmetik
+        // hinaus — der Antragsteller ist NUR über diese Adresse erreichbar
+        // (in seiner App entsteht dabei kein Anliegen, siehe `Agenten/Aufgaben.md`).
+        `| **E-Mail** | ${cell(emailStr, 254)} |`,
         `| **Datum** | ${nowIso} |`,
         ``,
         `### Begründung (Angabe des Gründers, ungeprüft)`,
