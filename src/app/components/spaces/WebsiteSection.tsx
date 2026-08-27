@@ -61,7 +61,11 @@ interface BausteinDef {
 const BAUSTEINE: BausteinDef[] = [
   {
     id: "impressum", name: "Impressum", ton: "green", icon: FileText, pflicht: true,
-    raus: ["Name des Verantwortlichen", "Anschrift", "Kontakt", "Vertretung, Register und USt-IdNr., wenn du sie einträgst"],
+    // „Umsatzsteuer", nicht „USt-IdNr." — gleiche Wortwahl wie das Feld im
+    // Bearbeiten-Blatt und die Überschrift auf der Seite (1435). Eine
+    // Aufzählung, die eine NUMMER ankündigt, passt nicht zu der Angabe, die
+    // die meisten kleinen Häuser wirklich machen: einer Verneinung.
+    raus: ["Name des Verantwortlichen", "Anschrift", "Kontakt", "Vertretung, Register und Umsatzsteuer, wenn du sie einträgst"],
   },
   {
     id: "willkommen", name: "Willkommen", ton: "teal", icon: Home,
