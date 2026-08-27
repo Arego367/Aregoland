@@ -587,7 +587,7 @@ jobs:
               PR_CT=$(curl -sk -o /dev/null -w "%{content_type}" https://aregoland.eu/public-root)
               case "$PR_CT" in
                 application/json*) ;;
-                *) echo "aregoland.eu/public-root antwortet als '$PR_CT' statt JSON — fehlt die location in deploy/nginx/aregoland.conf?"; exit 1 ;;
+                *) echo "aregoland.eu/public-root antwortet nicht als JSON (content-type: $PR_CT) — fehlt die location in deploy/nginx/aregoland.conf?"; exit 1 ;;
               esac
               echo "dev + app health check passed"
             '
