@@ -2377,13 +2377,23 @@ SMOKE_TESTS=(
   # Regel woertlich nachgebaut (Abschnitt 7), weil es die Fassung im Baum nicht
   # mehr gibt.
   #
-  # Zwei Loecher hat erst die unabhaengige Nachpruefung des Testers gefunden,
-  # beide sind hier festgenagelt: (a) `meta_updated` baute die Meta aus dem
+  # DREI Loecher hat erst die unabhaengige Nachpruefung des Testers gefunden,
+  # alle sind hier festgenagelt: (a) `meta_updated` baute die Meta aus dem
   # Draht neu und liess dabei Nachweis UND Rueckspul-Stempel fallen — nach einem
   # Umbenennen heilte jeder alte echte Nachweis wieder, ein einfaches Mitglied
   # konnte damit einen spaeter Aufgenommenen aus fremden Spiegeln werfen; der
   # Prueflauf faehrt jetzt UEBER `saveGroupMeta` statt daran vorbei, genau in
   # dieser Luecke lag der Fehler. (b) Das danebengestellte Praefix, siehe oben.
+  # (c) Derselbe Schaden durch eine ZWEITE Tuer: der Geraete-Abgleich
+  # (`applyIncomingGroup`) schrieb den eingehenden Stand roh in den Meta-Topf,
+  # ganz an `saveGroupMeta` vorbei. Ein eigenes Zweitgeraet mit einer Fassung
+  # von vor 1380 verliert die Bindung beim Umbenennen und schickt den Verlust
+  # mit frischem `updatedAt` herueber. Dazu kannte der Riegel keine Monotonie:
+  # gerettet war er gegen WEGLASSEN, nicht gegen UNTERSETZEN — ein kleinerer
+  # `founderProofAt` senkte die Sperre. Beides sitzt jetzt in EINEM Riegel
+  # (`keepFounderBinding`), durch den BEIDE Schreib-Wege gehen; Abschnitt 4f
+  # faehrt ueber `applyIncomingGroup` und nagelt zusaetzlich per Quelltext-Anker
+  # fest, dass keiner der beiden wieder daran vorbeischreibt.
   #
   # Warum das ins Netz gehoert: die Pruefung sitzt auf einem Weg, den niemand
   # von Hand geht — sie faellt lautlos aus. Ein weggefallener Anker-Vergleich
@@ -2391,30 +2401,43 @@ SMOKE_TESTS=(
   # sind festgenagelt: der ECHTE Nachweis muss durchkommen (sonst bricht das
   # Anlegen jeder Gruppe), der gefaelschte nicht.
   #
-  # Gemessen (Stand nach den zwei Tester-Befunden, 70 Checks): 30 Laeufe gegen
-  # den heilen Stand -> 30x gruen, 0x falsch-rot, langsamster Lauf 548 ms. Gegen
-  # 19 kaputte Staende (je eine Regel mutiert, danach zurueckgedreht) -> rot bei
-  # ALLEN 19: Anker-Vergleich faellt weg -> 2 rot; Unterschrift nicht geprueft ->
-  # 2 rot; Zukunfts-Stempel erlaubt -> 1 rot; gebundene Kennung gar nicht
-  # geprueft -> 16 rot; Liste gilt immer als beglaubigt -> 2 rot; Rueckspul-
-  # Sperre faellt weg -> 3 rot; Rolle kommt wieder aus dem Draht -> 4 rot;
-  # Anker-Laengenpruefung faellt weg -> 2 rot; neue Gruppe bleibt ungebunden ->
-  # 5 rot; Nachweis beim Anlegen nicht ausgestellt -> 2 rot; gespeicherter
-  # `admin` nicht eingeebnet -> 1 rot; Heilung ergaenzt statt zu ersetzen -> 1
-  # rot; **Meta-Schreiben rettet die Bindung nicht -> 4 rot**; nur der Nachweis
-  # wird gerettet, der Stempel nicht -> 3 rot; **gebundenes Praefix steht wieder
-  # NEBEN `group-` -> 3 rot**; Alt-Praefix `gb-` nicht mehr erkannt -> 1 rot;
-  # Raum-Weiche verliert die Bestandssorte -> 1 rot; `member_added` nimmt die
-  # Rolle wieder aus dem Draht -> 1 rot; `admin` ist wieder privilegiert -> 2 rot.
+  # GEMESSEN, Stand nach dem dritten Tester-Befund (91 Checks) — die Zahlen sind
+  # hier KOMPLETT neu erhoben, nicht fortgeschrieben: 30 Laeufe gegen den heilen
+  # Stand -> 30x gruen, 0x falsch-rot, langsamster Lauf 555 ms. Gegen 25 kaputte
+  # Staende (je EINE Regel mutiert, danach zurueckgedreht) -> rot bei ALLEN 25.
+  # Jede Mutation ist unten so benannt, dass sie sich ohne Raten nachbauen
+  # laesst; wer eine Zahl braucht, misst sie damit neu.
+  #   Anker-Vergleich faellt weg -> 2; Unterschrift nicht geprueft -> 2;
+  #   Zukunfts-Stempel im Nachweis erlaubt -> 1; gebundene Kennung gar nicht
+  #   geprueft (immer `unbound`) -> 26; Liste gilt immer als beglaubigt -> 2;
+  #   Rueckspul-Sperre faellt weg (`heals: attested`) -> 7; Rolle kommt wieder
+  #   aus dem Draht (`mirrorRoleFor`) -> 4; Anker-Laengenpruefung faellt weg
+  #   -> 1; neue Gruppe bleibt ungebunden (`generateGroupId` statt gebunden)
+  #   -> 5; Nachweis beim Anlegen nicht ausgestellt -> 2; gespeicherter `admin`
+  #   nicht eingeebnet -> 1; Heilung ergaenzt statt zu ersetzen -> 1;
+  #   `saveGroupMeta` ohne Riegel (`...meta`) -> 10; nur der Nachweis wird
+  #   gerettet, der Stempel nicht -> 11; gebundenes Praefix steht wieder NEBEN
+  #   `group-` -> 3; Alt-Praefix `gb-` nicht mehr erkannt -> 1; Raum-Weiche
+  #   verliert die Bestandssorte -> 1; `member_added` nimmt die Rolle wieder aus
+  #   dem Draht -> 1; `admin` ist wieder privilegiert -> 2;
+  #   **Abgleich schreibt wieder roh (`metaMap[g.id] = meta`) -> 13**;
+  #   **Stempel darf sinken (`||` statt `Math.max`) -> 5**; Zukunfts-Schranke am
+  #   Riegel weg -> 3; Nachweis-Herkunft (`group_id`) ungeprueft -> 2;
+  #   Nachweis-Rettung weg (kein `?? prev`) -> 7; Stempel waechst nie mit
+  #   (immer nur lokal) -> 11.
   #
-  # Zwei dieser Gegenproben haben beim Messen selbst etwas gefunden, darum
-  # stehen sie hier: „Raum-Weiche verliert die Bestandssorte" blieb zuerst bei
-  # 0 rot (die neue Sorte wird ueber zwei Wege erkannt, also fiel der Verlust von
-  # `group-` gar nicht auf) — dagegen stehen jetzt zwei Gegen-Anker in
-  # Abschnitt 1b. Und zwei Gegenproben stuerzten ab statt sauber rot zu werden;
-  # der Prueflauf bricht nun mit einem Satz ab, wenn die Buehne nicht steht,
-  # statt dreissig Zeilen spaeter mit einem Stapel auf die falsche Stelle zu
-  # zeigen.
+  # DREI dieser Gegenproben haben beim Messen selbst etwas gefunden, darum
+  # stehen sie hier: (1) „Raum-Weiche verliert die Bestandssorte" blieb zuerst
+  # bei 0 rot (die neue Sorte wird ueber zwei Wege erkannt, also fiel der
+  # Verlust von `group-` gar nicht auf) — dagegen stehen jetzt zwei Gegen-Anker
+  # in Abschnitt 1b. (2) „Anker-Laengenpruefung faellt weg" blieb bei 0 rot: die
+  # verstuemmelte Kennung im Test scheitert schon an der Hex-Regel, nie an der
+  # Laenge. Der Fall, an dem die Regel ALLEIN haengt, ist `group-g` + genau 24
+  # Hex (Anker vollstaendig, Zufalls-Teil abgeschnitten) — ohne sie loeste das
+  # auf, und jede Gruenderin haette genau eine solche Kennung. Steht jetzt in
+  # 1b. (3) Zwei Gegenproben stuerzten ab statt sauber rot zu werden; der
+  # Prueflauf bricht nun mit einem Satz ab, wenn die Buehne nicht steht, statt
+  # dreissig Zeilen spaeter mit einem Stapel auf die falsche Stelle zu zeigen.
   tests/group-founder-binding.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im

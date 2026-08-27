@@ -22,6 +22,7 @@ import {
   isMyBoundGroup,
   membersDigest,
   mirrorRoleFor,
+  FUTURE_TOLERANCE_MS,
   type GroupFounderProof,
   type GroupFounderVerdict,
   type WireMember,
@@ -280,19 +281,22 @@ export function loadGroupMeta(groupId: string): GroupMeta | null {
 }
 
 /**
- * Meta schreiben. **Ersetzt den Eintrag**, mischt nicht — mit EINER Ausnahme:
- * die Gründer-Bindung (`founderProof`/`founderProofAt`) bleibt stehen, wenn der
- * Aufrufer sie nicht selbst mitbringt.
+ * Die Gründer-Bindung über einen Meta-Neubau retten — **der eine Riegel für
+ * BEIDE Schreib-Wege** in den Meta-Topf: {@link saveGroupMeta} (lokal) und
+ * `applyIncomingGroup` (Geräte-Abgleich). Er ersetzt den Eintrag wie bisher und
+ * nimmt nur `founderProof`/`founderProofAt` davon aus.
  *
- * Warum die Ausnahme hier unten sitzt und nicht an der Aufruf-Stelle (**S12**):
+ * Warum der Riegel hier unten sitzt und nicht an den Aufruf-Stellen (**S12**):
  * Die meisten Aufrufer bauen ihre Meta aus dem, was am Draht ankam — Name,
  * Bild, sonst nichts. Wer so baut, lässt jedes Feld fallen, an das er nicht
- * gedacht hat, und merkt es nie. Genau das ist passiert: der `meta_updated`-
- * Zweig dachte an die System-Marke (`system: current?.system`) und nicht an die
- * Bindung, also verloren beim Umbenennen einer Gruppe ALLE Mitglieder ihren
- * Nachweis — und mit `founderProofAt = 0` fiel die Rückspul-Sperre, sodass
- * jeder alte echte Nachweis wieder heilen durfte (Befund des Testers zu 1380).
- * Ein Riegel an der einen Aufruf-Stelle hätte den nächsten Bauer nicht gehalten.
+ * gedacht hat, und merkt es nie. Genau das ist zweimal passiert: der
+ * `meta_updated`-Zweig dachte an die System-Marke (`system: current?.system`)
+ * und nicht an die Bindung, und der Geräte-Abgleich schrieb den eingehenden
+ * Stand ganz roh in den Topf. Beide Male verloren ALLE Mitglieder ihren
+ * Nachweis, und mit `founderProofAt = 0` fiel die Rückspul-Sperre: jeder alte
+ * echte Nachweis heilte wieder, ein einfaches Mitglied warf damit einen später
+ * Aufgenommenen aus dem Spiegel (Befunde des Testers zu 1380). Ein Riegel an
+ * der einen Aufruf-Stelle hat den zweiten Weg schon nicht gehalten.
  *
  * Die Grenze ist scharf und nicht „alles mischen": gerettet wird genau, was der
  * Empfänger sich **verdient** hat (eine geprüfte Unterschrift), nie das, was er
@@ -301,14 +305,49 @@ export function loadGroupMeta(groupId: string): GroupMeta | null {
  * sie auch nicht löschen. Wer sie WIRKLICH ändern will, gibt sie mit
  * (`refreshOwnFounderProof`, `rememberFounderProof`); wer die Gruppe loswerden
  * will, nimmt `deleteGroupMeta`, und dann ist auch nichts mehr zu retten.
+ *
+ * Drei Feinheiten, jede ein gemessener Weg am Riegel vorbei:
+ *
+ *  1. **Der Stempel wächst nur** (`Math.max`, nicht `??`). Gerettet gegen
+ *     Weglassen war er schon; gegen UNTERSETZEN nicht. Ein Aufrufer mit einem
+ *     kleineren Wert senkte die Sperre, und danach heilte der alte Nachweis
+ *     wieder — derselbe Schaden, nur durch eine andere Tür. Kein Aufrufer
+ *     braucht das Gegenteil: die Stempel kommen aus `issued_at` geprüfter
+ *     Nachweise, und wer die Gruppe wirklich loswerden will, löscht sie.
+ *  2. **Ein Stempel aus der Zukunft zählt nicht.** Er kann nur von einem
+ *     kaputten eigenen Gerät kommen (`verifyGroupFounderProof` weist
+ *     vorausdatierte Nachweise ab), fröre hier aber die Heilung dauerhaft ein —
+ *     und gerade die Heilung ist die Reparatur gegen einen gefälschten Spiegel.
+ *     Dieselbe Toleranz wie dort, aus demselben Grund (Uhren-Versatz).
+ *  3. **Ein Nachweis, der über eine andere Gruppe spricht, ersetzt nichts.**
+ *     Jeder geprüfte Nachweis trägt `group_id === id` (das prüft
+ *     `verifyGroupFounderProof`), lokal ist die Bedingung also folgenlos; sie
+ *     hält nur Schrott aus dem Abgleich vom Weitergabe-Weg fern.
+ */
+function keepFounderBinding(prev: GroupMeta | undefined, next: GroupMeta): GroupMeta {
+  const stamp = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const incomingAt = stamp(next.founderProofAt);
+  const at = Math.max(
+    stamp(prev?.founderProofAt),
+    incomingAt <= Date.now() + FUTURE_TOLERANCE_MS ? incomingAt : 0,
+  );
+  const incomingProof = next.founderProof;
+  const usableProof = incomingProof && incomingProof.group_id === next.id ? incomingProof : undefined;
+  return {
+    ...next,
+    founderProof: usableProof ?? prev?.founderProof,
+    founderProofAt: at || undefined,
+  };
+}
+
+/**
+ * Meta schreiben. **Ersetzt den Eintrag**, mischt nicht — mit der einen
+ * Ausnahme, die {@link keepFounderBinding} beschreibt.
  */
 export function saveGroupMeta(meta: GroupMeta): void {
   const all = readAllMeta();
-  const prev = all[meta.id];
   all[meta.id] = {
-    ...meta,
-    founderProof: meta.founderProof ?? prev?.founderProof,
-    founderProofAt: meta.founderProofAt ?? prev?.founderProofAt,
+    ...keepFounderBinding(all[meta.id], meta),
     updatedAt: new Date().toISOString(),
   };
   writeAllMeta(all);
@@ -398,8 +437,17 @@ function isValidGroupShape(g: Partial<SyncedGroup>): boolean {
  * Schreibt DIREKT in den Speicher, nicht über `saveGroupMeta`/`saveGroupMembers`:
  * die stempeln `updatedAt` neu und würden den Stand zurückschicken — eine
  * Endlosschleife, und der LWW-Vergleich hätte keinen festen Anker mehr.
+ *
+ * Der ZWEITE Schreib-Weg in den Meta-Topf, und darum geht auch er über
+ * {@link keepFounderBinding}. Dass Name, Bild und Mitglieder hier vom anderen
+ * Gerät gewinnen sollen, ist gewollt — die geprüfte Unterschrift LÖSCHEN zu
+ * dürfen folgt daraus nicht. Ein eigenes Zweitgerät mit einer App-Fassung von
+ * vor 1380 verlor sie beim Umbenennen und schickte den Verlust mit frischem
+ * `updatedAt` herüber; danach heilte hier jeder alte echte Nachweis wieder
+ * (Befund des Testers zu 1380). Exportiert, weil dieser Weg zur Bindung gehört
+ * und beim Lesen nicht unter `registerSyncPot` verschwinden soll.
  */
-function applyIncomingGroup(raw: unknown): boolean {
+export function applyIncomingGroup(raw: unknown): boolean {
   const g = raw as SyncedGroup;
   if (!isValidGroupShape(g)) return false;
   const metaMap = readAllMeta();
@@ -408,7 +456,7 @@ function applyIncomingGroup(raw: unknown): boolean {
   const { members, ...meta } = g;
   applying = true;
   try {
-    metaMap[g.id] = meta;
+    metaMap[g.id] = keepFounderBinding(local, meta);
     writeAllMeta(metaMap);
     const allMembers = readAllMembers();
     allMembers[g.id] = members;

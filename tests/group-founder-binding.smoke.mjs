@@ -83,6 +83,7 @@ const {
   saveGroupMembers,
   saveGroupMeta,
   upsertGroupMirror,
+  applyIncomingGroup,
 } = await import("../src/app/lib/menschen-group-members.ts");
 const { isBoundGroupId, isGroupRoomId } = await import("../src/app/lib/room-id.ts");
 const { loadHistory, saveHistory } = await import("../src/app/lib/chats.ts");
@@ -148,6 +149,12 @@ ok(isGroupRoomId("group-" + "1".repeat(24)), "1b … und weiterhin die Bestandss
 ok(isGroupRoomId("fg-" + "2".repeat(24)), "1b … und die frühere Familien-Kennung");
 ok(founderAnchorOf("group-abc") === null, "1b eine Kennung der alten Sorte hat keinen Anker");
 ok(founderAnchorOf("group-gkurz") === null, "1b eine verstümmelte gebundene Kennung gilt nicht als „gebunden ohne Anker“");
+// Der Fall, an dem die LÄNGEN-Regel allein hängt: Anker vollständig, Zufalls-
+// Teil abgeschnitten. Ohne sie löste das auf — und jede Gründerin hätte genau
+// eine solche Kennung, der Zufalls-Teil wäre umgehbar. (Die Gegenprobe
+// „Anker-Längenprüfung fällt weg" blieb ohne diese Zeile grün: die kurze
+// Kennung oben scheitert schon an der Hex-Regel, nicht an der Länge.)
+ok(founderAnchorOf("group-g" + ANKER) === null, "1b ein Anker ohne Zufalls-Teil dahinter gilt nicht");
 ok(founderAnchorOf("group-g" + "Z".repeat(48)) === null, "1b ein Anker, der kein Hex ist, gilt nicht");
 // Die kurzlebige erste Fassung des Präfixes bleibt gültig — wer in dem Fenster
 // eine Gruppe angelegt hat, behält sie samt Verlauf.
@@ -416,6 +423,101 @@ const urteilDritter = await evaluateGroupFounderBinding({
   groupId: GID, members: LISTE_MIT_MAX, proof: wireNachUmbenennen?.founderProof,
 });
 ok(urteilDritter.kind === "accept", "4e … ein Dritter kann darüber weiterhin bootstrappen");
+
+// ── 4f. Der Nachweis überlebt auch den GERÄTE-ABGLEICH ──────────────────────
+//
+// Zweiter Befund des Testers zu 1380, gleicher Schaden durch eine andere Tür:
+// `applyIncomingGroup` schrieb den eingehenden Stand ROH in den Meta-Topf, ganz
+// an `saveGroupMeta` vorbei. Ein eigenes Zweitgerät mit einer App-Fassung von
+// vor 1380 verliert die Bindung beim Umbenennen (genau der Fehler aus 4e, nur
+// hat jene Fassung die Reparatur nicht) und schickt den Verlust mit frischem
+// `updatedAt` herüber — danach heilte hier wieder jeder alte echte Nachweis.
+//
+// Gefahren wird darum über `applyIncomingGroup` selbst: `registerSyncPot`
+// reicht nur durch (`applyUpsert: (g) => applyIncomingGroup(g)`).
+
+let abgleichZaehler = 0;
+/** Ein eingehender Stand vom eigenen Zweitgerät — immer mit frischerem LWW-Anker. */
+const vomZweitgeraetEmpfangen = (felder) => applyIncomingGroup({
+  id: GID,
+  name: loadGroupMeta(GID)?.name ?? "Kochabend",
+  createdAt: loadGroupMeta(GID)?.createdAt,
+  members: loadGroupMembers(GID),
+  updatedAt: new Date(Date.now() + ++abgleichZaehler * 1000).toISOString(),
+  ...felder,
+});
+
+const stempel4f = loadGroupMeta(GID)?.founderProofAt;
+ok(stempel4f > 0, "4f Bühne: der Rückspul-Stempel steht vor dem Abgleich");
+
+// 4f-1 — der Angriff des Testers: das alte Zweitgerät benennt um und lässt
+// Nachweis UND Stempel weg.
+ok(vomZweitgeraetEmpfangen({ name: "Kochabend am Samstag" }) === true, "4f-1 der Abgleich nimmt den Stand an");
+ok(loadGroupMeta(GID)?.name === "Kochabend am Samstag", "4f-1 … Name und Bild gewinnen weiterhin vom Zweitgerät");
+ok(!!loadGroupMeta(GID)?.founderProof, "4f-1 … der Gründer-Nachweis überlebt den Abgleich");
+ok(loadGroupMeta(GID)?.founderProofAt === stempel4f, "4f-1 … und der Rückspul-Stempel steht unverändert");
+
+const urteilNachAbgleich = await evaluateGroupFounderBinding({
+  groupId: GID, members: ECHTE_LISTE, proof: ECHTER,
+  localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+});
+ok(urteilNachAbgleich.kind === "accept" && urteilNachAbgleich.heals === false,
+  "4f-1 nach dem Abgleich heilt der ALTE Nachweis nicht mehr durch");
+if (urteilNachAbgleich.heals) healGroupMirror({ groupId: GID, members: ECHTE_LISTE, verdict: urteilNachAbgleich, me: ICH });
+ok(loadGroupMembers(GID).some((m) => m.deviceId === MAX),
+  "4f-1 … Max bleibt in der Gruppe (ein einfaches Mitglied wirft ihn nicht heraus)");
+ok(!!groupWireMeta(GID)?.founderProof, "4f-1 … und meine ausgehenden Pakete tragen den Nachweis weiter (S12)");
+
+// 4f-2 — der Stempel WÄCHST NUR. Gegen Weglassen war er schon gerettet, gegen
+// Untersetzen nicht: ein kleinerer Wert senkte die Sperre, und danach heilte der
+// alte Nachweis wieder. Beide Schreib-Wege müssen das abweisen.
+saveGroupMeta({ ...loadGroupMeta(GID), founderProofAt: stempel4f - 60_000 });
+ok(loadGroupMeta(GID)?.founderProofAt === stempel4f, "4f-2 ein kleinerer Stempel senkt die Sperre lokal nicht");
+vomZweitgeraetEmpfangen({ founderProofAt: stempel4f - 60_000 });
+ok(loadGroupMeta(GID)?.founderProofAt === stempel4f, "4f-2 … und über den Abgleich auch nicht");
+ok((await evaluateGroupFounderBinding({
+  groupId: GID, members: ECHTE_LISTE, proof: ECHTER, localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+})).heals === false, "4f-2 der alte Nachweis heilt darum weiterhin nicht");
+
+// 4f-3 — ein Stempel aus der ZUKUNFT zählt nicht. Er kann nur von einem kaputten
+// eigenen Gerät kommen, fröre hier aber die Heilung dauerhaft ein — und gerade
+// sie ist die Reparatur gegen einen gefälschten Spiegel.
+vomZweitgeraetEmpfangen({ founderProofAt: Date.now() + 60 * 60 * 1000 });
+ok(loadGroupMeta(GID)?.founderProofAt === stempel4f, "4f-3 ein vorausdatierter Stempel wird nicht übernommen");
+const nochNeuer = await nachweisVonHand(GRUENDERIN, {
+  group_id: GID, founder_member_id: F_HANDY,
+  members_digest: await membersDigest(LISTE_MIT_MAX), issued_at: stempel4f + 1000,
+});
+ok((await evaluateGroupFounderBinding({
+  groupId: GID, members: LISTE_MIT_MAX, proof: nochNeuer, localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+})).heals === true, "4f-3 … die Heilung ist danach nicht eingefroren");
+
+// 4f-4 — ein Nachweis über eine ANDERE Gruppe ersetzt meinen nicht. Sonst trüge
+// mein ausgehendes Paket Schrott und ein Dritter bekäme von mir `reject`.
+const meinNachweisVorher = loadGroupMeta(GID)?.founderProof;
+vomZweitgeraetEmpfangen({ founderProof: { ...meinNachweisVorher, group_id: ALT } });
+ok(loadGroupMeta(GID)?.founderProof?.group_id === GID, "4f-4 ein Nachweis über eine andere Gruppe ersetzt meinen nicht");
+ok((await evaluateGroupFounderBinding({
+  groupId: GID, members: LISTE_MIT_MAX, proof: groupWireMeta(GID)?.founderProof,
+})).kind === "accept", "4f-4 … ein Dritter kann über mein Paket weiterhin bootstrappen");
+
+// 4f-5 — und die Gegenrichtung: ein ECHT neuerer Stand meines Zweitgeräts trägt
+// seine Sperre zu mir herüber. Ohne das bliebe dieses Gerät rückspulbar.
+vomZweitgeraetEmpfangen({ founderProof: nochNeuer, founderProofAt: nochNeuer.issued_at });
+ok(loadGroupMeta(GID)?.founderProofAt === nochNeuer.issued_at, "4f-5 ein echt neuerer Stempel vom Zweitgerät kommt an");
+ok((await evaluateGroupFounderBinding({
+  groupId: GID, members: LISTE_MIT_MAX, proof: nochNeuer, localProofAt: loadGroupMeta(GID)?.founderProofAt ?? 0,
+})).heals === false, "4f-5 … und hebt die Sperre auf denselben Stand");
+
+// 4f-6 — Quelltext-Anker: der Riegel sitzt an BEIDEN Schreib-Wegen. Genau das
+// war zweimal die Lücke, und eine Rückkehr wäre je ein Einzeiler.
+const modul = readFileSync(new URL("../src/app/lib/menschen-group-members.ts", import.meta.url), "utf8");
+ok(/\.\.\.keepFounderBinding\(all\[meta\.id\], meta\)/.test(modul),
+  "4f-6 `saveGroupMeta` schreibt über den Riegel");
+ok(/metaMap\[g\.id\] = keepFounderBinding\(local, meta\)/.test(modul),
+  "4f-6 der Geräte-Abgleich schreibt über den Riegel");
+ok(!/metaMap\[g\.id\] = meta;/.test(modul),
+  "4f-6 der rohe Direkt-Schreiber aus dem Abgleich ist weg");
 
 // ── 5. Das Zweitgerät der Gründerin trägt durch ─────────────────────────────
 
