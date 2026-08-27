@@ -5737,12 +5737,12 @@ function loadSpaceAclVersion(spaceId) {
  *   3. **Ein halbes Jahr später ist alles weg**, und das Kürzel ist frei. Das
  *      ist der Punkt, an dem auch die Antrags-Zeile ohnehin ausläuft.
  *
- * WAS HIER NICHT STEHT: die E-Mail. Entwurf A sieht sie vor — „wer im Urlaub
- * ist, liest keine App-Meldung" —, aber dieser Server kann keine E-Mail
- * versenden, und Forgejo hat den Mailer abgeschaltet. Es gibt dafür keinen
- * halben Weg: entweder ein Mailer kommt dazu (neue Fremd-Abhängigkeit,
- * **P2** — Aras' Entscheidung, gemeldet) oder es bleibt beim Push. Ein
- * `sendMail`, das nichts tut, wäre die schlimmste Lösung von allen (**P16**).
+ * KEINE E-MAIL — entschieden, nicht offen. Entwurf A sah sie vor („wer im
+ * Urlaub ist, liest keine App-Meldung"); Aras hat sie abgelehnt (1421u): „Kein
+ * EMail, das soll in der App Informiert werden, da wo es bestellt wird, nicht
+ * anderswo." Damit ist der Weg festgelegt und kein Rückstand: Weckruf plus der
+ * Hinweis in der Webseite-Sektion. Es gibt keinen Mailer, und es soll keiner
+ * kommen — wer hier eine offene **P2**-Frage vermutet, liest einen alten Stand.
  */
 function siteLifecycleTick() {
   const jetzt = Date.now();
@@ -5800,23 +5800,27 @@ function siteLifecycleTick() {
  * Weckt die Geräte des Gründers, wenn seine Webseite ausläuft.
  *
  * **Und mehr ist es nicht — das gehört hier ausgeschrieben**, damit niemand
- * mehr hineinliest, als da ist:
+ * mehr hineinliest, als da ist, und niemand etwas danebenbaut:
  *
  *   * Der Push ist **inhaltsfrei** (`{ _t: 'wakeup' }`, wie überall im Server).
  *     Es steht kein Text darin und soll keiner darin stehen; was der Nutzer
- *     liest, entsteht auf seinem Gerät. Der Gründer sieht den Hinweis also in
- *     der Webseite-Sektion, sobald die App aufwacht.
- *   * Damit erreicht diese Stufe **nicht**, was Entwurf A ihr zugedacht hat.
- *     Dort steht ausdrücklich „eine E-Mail an die Kontaktadresse aus dem
- *     Impressum … wer im Urlaub ist, liest keine App-Meldung". Genau dafür
- *     taugt ein Wakeup nicht.
- *   * Eine E-Mail kann dieser Server nicht senden — es gibt keinen Mailer, und
- *     Forgejo hat seinen abgeschaltet. Das wäre eine neue Fremd-Abhängigkeit
- *     und damit **P2**: Aras' Entscheidung, nicht meine. Sie ist gemeldet.
+ *     liest, entsteht auf seinem Gerät.
+ *   * **Gelesen wird die Warnung in der Webseite-Sektion** — also dort, wo der
+ *     Gründer seine Seite bestellt hat. Aras hat das ausdrücklich so verlangt
+ *     (1421u): „das soll in der App Informiert werden, da wo es bestellt wird,
+ *     **nicht anderswo**." Das ist eine Anforderung, keine Nebenbemerkung: kein
+ *     Banner am Start, kein Eintrag in einer allgemeinen Hinweis-Liste, kein
+ *     zweiter Ort. Der Text dort steht in `WebsiteSection.tsx`, das Fenster
+ *     spiegelt `SITE_WARN_DAYS`.
+ *   * **Eine E-Mail gibt es nicht und soll es nicht geben.** Entwurf A sah eine
+ *     an die Kontaktadresse aus dem Impressum vor; Aras hat sie im selben Zug
+ *     abgelehnt („Kein EMail"). Der Satz aus dem Entwurf ist damit überholt —
+ *     er ist kein Rückstand, den jemand noch nachbauen müsste. Ein Mailer wäre
+ *     eine neue Fremd-Abhängigkeit (**P2**) und ist nicht gewollt.
  *
  * Ein `sendMail`, das nichts tut, wäre die schlimmste Lösung von allen
  * (**P16** — ein Ja der App muss wahr sein). Darum steht hier der Weg, den es
- * gibt, und daneben, was er nicht leistet.
+ * gibt, und daneben, wo er ankommt.
  */
 function warneGruenderUeberAblauf(spaceId) {
   let gruender;
