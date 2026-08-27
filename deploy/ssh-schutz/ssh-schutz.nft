@@ -78,6 +78,7 @@ table inet aregoland-ssh {
 		comment "Duerfen SSH neu aufmachen (IPv4)"
 		elements = {
 			195.14.216.0/21,    # NetCologne-Einwahl-Pool — dahinter sitzt die KZ
+			2.29.2.145,         # KZ auf dem eigenen Server (Server-Monitor misst per SSH)
 			204.168.253.41,     # Bau-Server (Deploy)
 			46.225.115.51,      # App-Server (naechtliche Sicherung zum Bau-Server)
 			172.16.0.0/12,      # Docker-Bruecken — der Forgejo-Runner meldet sich von 172.18.0.6 an
@@ -90,7 +91,8 @@ table inet aregoland-ssh {
 		flags interval
 		comment "Duerfen SSH neu aufmachen (IPv6)"
 		elements = {
-			2001:4dd3::/32,     # NC-DIAL-IN-POOL-V6 — derselbe Anschluss ueber IPv6
+			2001:4dd3::/32,        # NC-DIAL-IN-POOL-V6 — derselbe Anschluss ueber IPv6
+			2a01:4f9:c014:e8d4::/64, # KZ auf dem eigenen Server (dasselbe /64 wie ihre IPv4-Zeile)
 			::1
 		}
 	}
