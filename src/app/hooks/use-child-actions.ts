@@ -5,8 +5,9 @@ import { getVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningK
 import {
   recordVerifiedGuardianAction,
   acceptGuardianAuditNote,
+  acceptGuardianAuditRebind,
 } from "@/app/lib/child-guardian-audit";
-import { auditNoteDeliveryKey } from "@/app/lib/guardian-audit-notify";
+import { auditNoteDeliveryKey, markDeviceForAuditRebind } from "@/app/lib/guardian-audit-notify";
 import { guardianSettingSignedData } from "@/app/lib/guardian-grant-signing";
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
@@ -158,6 +159,7 @@ export interface ChildActionHandlers {
   handleChildContactRevoked: (msg: any) => void;
   handleChildSettingsUpdate: (msg: any) => void;
   handleGuardianAuditNote: (msg: any) => Promise<void>;
+  handleGuardianAuditRebind: (msg: any) => Promise<void>;
   handleGuardianRelay: (msg: any) => void;
   handleStrangerRequest: (msg: any) => void;
   handleChildRequestDecision: (msg: any) => void;
@@ -493,6 +495,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       } else {
         console.warn('[834] child_linked-Verwalter ohne bezeugten Anker verworfen:', msg.parent_id);
       }
+    }
+
+    // 1375r: Ich bin Verwalter und ein GERÄT meines Kindes ist neu dazugekommen.
+    // Liegen für seine anderen Geräte noch Verlaufs-Notizen offen — typisch,
+    // wenn das alte Handy verloren ging und nie wieder online geht —, werden sie
+    // an dieses Gerät neu gebunden. Nur vormerken: das Umhängen braucht eine
+    // Unterschrift, und die kann gerade scheitern.
+    //
+    // Der Auslöser hängt HIER und nicht an der Ersatz-Karte: Ein Ersatzgerät
+    // kann auf mehr als einem Weg dazukommen, und eine Regel an der Aufrufstelle
+    // wird beim nächsten Weg vergessen (die Lehre aus 1375o).
+    if (msg.role === 'parent' && typeof msg.child_id === 'string' && msg.child_id) {
+      markDeviceForAuditRebind(msg.child_id);
     }
 
     // Automatisch als Kontakte verknüpfen — eigene Identität an Gegenseite senden
@@ -960,6 +975,21 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
+  /**
+   * 1375r: Verlaufs-Notizen, die an ein VERLORENES Gerät dieses Kindes gingen,
+   * weitergereicht an dieses (Ersatz-)Gerät. Geprüft wird in
+   * `acceptGuardianAuditRebind` — eigene Unterschrift-Domäne, alles oder nichts.
+   */
+  const handleGuardianAuditRebind: ChildActionHandlers['handleGuardianAuditRebind'] = async (msg) => {
+    if (!identity) return;
+    const ok = await acceptGuardianAuditRebind(msg ?? {}, resolveGuardianPublicKey);
+    if (!ok) return;
+    const guardianId = typeof msg?.guardian_id === 'string' ? msg.guardian_id : '';
+    if (guardianId) {
+      void sendGuardianDeliveryAck(identity, guardianId, `audit-rebind:${identity.deviceId}`);
+    }
+  };
+
   // Verwalter: Kind-Gerät hat eine fremde Kontaktanfrage weitergereicht (302 — Bridge).
   // Der Server hat sie via pushToGuardianDevices an alle Verwalter-Geräte gefächert
   // (online WS + Offline-Inbox). Wir legen sie in die lokale Verwalter-Inbox, damit
@@ -1405,6 +1435,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildContactRevoked,
     handleChildSettingsUpdate,
     handleGuardianAuditNote,
+    handleGuardianAuditRebind,
     handleGuardianRelay,
     handleStrangerRequest,
     handleChildRequestDecision,

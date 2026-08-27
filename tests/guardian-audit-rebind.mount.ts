@@ -1,0 +1,268 @@
+/**
+ * Test-Helfer zu `guardian-audit-rebind.spec.ts` (Deckblatt 1375r).
+ *
+ * Fährt BEIDE Seiten des Umhängens mit den echten Modulen und echten Schlüsseln:
+ * `flushAuditRebind` (Verwalter-Gerät) und `acceptGuardianAuditRebind`
+ * (Kind-Gerät). Kein Nachbau — nachgebaute Krypto prüft am Ende nur sich selbst.
+ *
+ * WORUM ES GEHT: Eine Verlaufs-Notiz erreicht nur das Gerät, für das sie
+ * unterschrieben wurde. Hat ein Kind nur EIN Gerät und geht genau das verloren,
+ * kommt sie nirgends an — beim Konto-Anker ist das der Regelfall, weil „Gerät
+ * meines Kindes ersetzen" ihn mit der Kennung des verlorenen Handys holt
+ * (gemessen 1375o). Der Verwalter bindet sie darum beim Koppeln des
+ * Ersatzgeräts neu, mit EINER Unterschrift über die ganze Liste.
+ */
+import { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } from '@/app/auth/crypto';
+import {
+  markDeviceForAuditRebind,
+  flushAuditRebind,
+  hasAuditRebindPending,
+} from '@/app/lib/guardian-audit-notify';
+import { loadGuardianDeliveries } from '@/app/lib/guardian-delivery-outbox';
+import {
+  acceptGuardianAuditRebind,
+  loadChildGuardianAudit,
+  recordVerifiedGuardianAction,
+} from '@/app/lib/child-guardian-audit';
+
+interface Partei {
+  deviceId: string;
+  publicKeyJwk: JsonWebKey;
+  privateKeyJwk: JsonWebKey;
+}
+
+/** Kennung aus dem Schlüssel gerechnet — sonst greift der Selbst-Zertifizierungs-Riegel. */
+async function machePartei(): Promise<Partei> {
+  const pair = await generateIdentityKeyPair();
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
+}
+
+const KEYS = [
+  'aregoland_identity',
+  'aregoland_linked_children',
+  'aregoland_pending_guardian_deliveries',
+  'aregoland_guardian_audit_detail',
+  'aregoland_child_guardian_audit',
+  'aregoland_audit_rebind_pending',
+];
+
+let verwalter: Partei | null = null;
+let altesGeraet: Partei | null = null;
+let neuesGeraet: Partei | null = null;
+
+/** Der Vorgang, der beim alten Gerät hängen blieb. */
+const VORGANG = { kategorie: 'konto', aktion: 'account_anchor_read', timestamp: '2026-08-20T10:00:00.000Z' };
+
+// ── Verwalter-Seite ──────────────────────────────────────────────────────────
+
+/**
+ * Ein Kind mit einem VERLORENEN Gerät und einem frisch gekoppelten Ersatz. Für
+ * das alte Gerät liegt eine Verlaufs-Notiz in der Outbox — genau der Zustand,
+ * den der Anker-Abruf beim Geräte-Ersatz hinterlässt.
+ */
+export async function senderAufbauen(): Promise<void> {
+  for (const k of KEYS) localStorage.removeItem(k);
+  verwalter = await machePartei();
+  altesGeraet = await machePartei();
+  neuesGeraet = await machePartei();
+
+  // Beide Geräte gehören DEMSELBEN Kind-Menschen (gleiche `groupId`).
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: altesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+      { childId: neuesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  // Die hängengebliebene Notiz — genau so legt `noteGuardianAction` sie ab.
+  localStorage.setItem(
+    'aregoland_pending_guardian_deliveries',
+    JSON.stringify([
+      {
+        childId: altesGeraet.deviceId,
+        key: `audit:${VORGANG.aktion}:${VORGANG.timestamp}`,
+        createdAt: 1_755_000_000_000,
+        message: {
+          type: 'guardian_audit_note',
+          child_id: altesGeraet.deviceId,
+          guardian_id: verwalter.deviceId,
+          kategorie: VORGANG.kategorie,
+          aktion: VORGANG.aktion,
+          timestamp: VORGANG.timestamp,
+          signature: 'alte-handlungs-unterschrift',
+          guardian_public_key_jwk: verwalter.publicKeyJwk,
+        },
+      },
+    ]),
+  );
+}
+
+export interface SenderErgebnis {
+  /** Steht der Umhäng-Auftrag noch offen? */
+  offen: boolean;
+  /** Die eingereihten Umhäng-Pakete: Ziel + Zahl der Einträge. */
+  pakete: { ziel: string; anzahl: number; erster: string }[];
+}
+
+function senderErgebnis(): SenderErgebnis {
+  const pakete = loadGuardianDeliveries()
+    .filter((i) => (i.message as { type?: string }).type === 'guardian_audit_rebind')
+    .map((i) => {
+      const m = i.message as { entries?: { kategorie: string; aktion: string; timestamp: string }[] };
+      return {
+        ziel: i.childId,
+        anzahl: m.entries?.length ?? 0,
+        erster: m.entries?.[0] ? `${m.entries[0].aktion}@${m.entries[0].timestamp}` : '',
+      };
+    });
+  return { offen: hasAuditRebindPending(), pakete };
+}
+
+/** Das Ersatzgerät koppelt → vormerken → abarbeiten. */
+export async function koppelnUndUmhaengen(): Promise<SenderErgebnis> {
+  if (!verwalter || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  markDeviceForAuditRebind(neuesGeraet.deviceId);
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/**
+ * Dasselbe, aber das Unterschreiben scheitert (Fingerabdruck abgelehnt / kein
+ * Schlüssel greifbar). Der Merker muss LIEGEN BLEIBEN (**P16**).
+ */
+export async function umhaengenMitFehlschlag(): Promise<SenderErgebnis> {
+  if (!verwalter || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  markDeviceForAuditRebind(neuesGeraet.deviceId);
+  // Ein Schlüssel, den `signData` nicht importieren kann → wirft.
+  await flushAuditRebind(verwalter, { privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'kaputt' } as JsonWebKey });
+  return senderErgebnis();
+}
+
+/**
+ * Der ECHTE Zustand unmittelbar nach dem Koppeln: Der Verwalter-Cache
+ * `aregoland_linked_children` kennt das frische Gerät noch NICHT — er füllt sich
+ * nur aus `auth_ok`, und der Verwalter hängt schon an einer offenen Verbindung.
+ *
+ * Wird das mit „nichts umzuhängen" verwechselt, räumt der Hintergrund-Takt den
+ * Merker binnen 30 s ab und die Notizen sind für immer verwaist — ausgerechnet
+ * im Ein-Geräte-Fall, für den dieser Weg gebaut ist. Der Merker muss also
+ * LIEGEN BLEIBEN, bis der Cache aufholt.
+ */
+export async function koppelnBevorDerCacheAufholt(): Promise<SenderErgebnis> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: altesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  markDeviceForAuditRebind(neuesGeraet.deviceId);
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/** Und sobald der Cache aufgeholt hat (`auth_ok`), läuft das Umhängen nach. */
+export async function cacheHoltAufUndDannUmhaengen(): Promise<SenderErgebnis> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  await koppelnBevorDerCacheAufholt();
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: altesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+      { childId: neuesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/**
+ * Unbekanntes Gerät UND gar keine Notiz offen: Dann ist beweisbar nichts mehr
+ * umzuhängen, der Merker darf weg — sonst bliebe er unsterblich, wenn das Gerät
+ * nie auftaucht (Kind zwischenzeitlich gelöst).
+ */
+export async function unbekanntesGeraetUndNichtsOffen(): Promise<SenderErgebnis> {
+  if (!verwalter || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  localStorage.removeItem('aregoland_pending_guardian_deliveries');
+  localStorage.setItem('aregoland_linked_children', JSON.stringify([]));
+  markDeviceForAuditRebind(neuesGeraet.deviceId);
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/** Ein Gerät koppelt, ohne dass etwas offen liegt — es darf kein Paket entstehen. */
+export async function koppelnOhneOffenes(): Promise<SenderErgebnis> {
+  if (!verwalter || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  localStorage.removeItem('aregoland_pending_guardian_deliveries');
+  markDeviceForAuditRebind(neuesGeraet.deviceId);
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+// ── Kind-Seite ───────────────────────────────────────────────────────────────
+
+/** Das Ersatzgerät als aktuelles Konto, mit dem Verwalter im Gedächtnis. */
+export async function empfaengerAufbauen(): Promise<void> {
+  if (!verwalter || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  localStorage.removeItem('aregoland_child_guardian_audit');
+  localStorage.removeItem('aregoland_identity');
+  const identity = await import('@/app/auth/identity');
+  localStorage.setItem(
+    'aregoland_identity',
+    JSON.stringify({
+      deviceId: neuesGeraet.deviceId,
+      displayName: 'Mia',
+      publicKeyJwk: neuesGeraet.publicKeyJwk,
+      privateKeyJwk: neuesGeraet.privateKeyJwk,
+      createdAt: '2026-01-01T08:00:00.000Z',
+      keyType: 'jwk',
+    }),
+  );
+  identity.setKindStatus(verwalter.deviceId);
+}
+
+async function aufloesen(guardianId: string, fallback: JsonWebKey | null): Promise<JsonWebKey | null> {
+  if (!fallback) return null;
+  const { isKeySelfCertifying } = await import('@/app/lib/learned-identity-keys');
+  return (await isKeySelfCertifying(guardianId, fallback)) ? fallback : null;
+}
+
+export interface EmpfangWunsch {
+  /** Das Paket an ein ANDERES Konto richten. */
+  fremdesKonto?: boolean;
+  /** Der Liste nach dem Unterschreiben einen Eintrag anhängen. */
+  eintragUnterschieben?: boolean;
+  /** Vorher denselben Vorgang als frisch geprüfte Handlung ablegen. */
+  vorherSchonDa?: boolean;
+}
+
+export interface EmpfangErgebnis {
+  ok: boolean;
+  anzahl: number;
+  /** Zeitstempel der abgelegten Einträge — muss der des ECHTEN Vorgangs sein. */
+  zeiten: string[];
+}
+
+/** Nimmt das zuletzt eingereihte Umhäng-Paket und reicht es der Empfangsseite. */
+export async function paketEinreichen(w: EmpfangWunsch = {}): Promise<EmpfangErgebnis> {
+  if (!verwalter || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  if (w.vorherSchonDa) {
+    recordVerifiedGuardianAction(verwalter.deviceId, VORGANG.kategorie, VORGANG.aktion, VORGANG.timestamp);
+  }
+  const paket = loadGuardianDeliveries().find(
+    (i) => (i.message as { type?: string }).type === 'guardian_audit_rebind',
+  );
+  if (!paket) throw new Error('kein Umhäng-Paket in der Outbox');
+  const msg = { ...(paket.message as Record<string, unknown>) };
+  if (w.fremdesKonto) msg.child_id = 'jemand-anders-0001';
+  if (w.eintragUnterschieben) {
+    msg.entries = [
+      ...(msg.entries as unknown[]),
+      { kategorie: 'guardian_link', aktion: 'removed_by_guardian', timestamp: '2026-08-21T10:00:00.000Z' },
+    ];
+  }
+  const ok = await acceptGuardianAuditRebind(msg, aufloesen);
+  const liste = loadChildGuardianAudit();
+  return { ok, anzahl: liste.length, zeiten: liste.map((e) => e.zeitstempel) };
+}

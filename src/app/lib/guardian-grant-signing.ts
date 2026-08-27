@@ -135,3 +135,76 @@ export function guardianSettingSignedData(
 ): string {
   return childId + kategorie + timestamp;
 }
+
+/**
+ * 1375r — Signierter String, um eine Verlaufs-Notiz an ein ERSATZGERÄT des
+ * Kindes neu zu binden.
+ *
+ * ── Warum das eine eigene Domäne braucht und nicht die Handlungs-Unterschrift ──
+ *
+ * Eine Notiz erreicht nur das Gerät, für das sie unterschrieben wurde: Die
+ * Kennung steckt im signierten String der HANDLUNG, und das Kind nimmt nur an,
+ * was auf seine eigene Kennung lautet. Hat ein Kind nur ein Gerät und geht genau
+ * das verloren, kommt die Notiz nirgends an — beim Konto-Anker ist das der
+ * Regelfall, weil „Gerät meines Kindes ersetzen" ihn mit der Kennung des
+ * verlorenen Handys holt (1375o/1375q).
+ *
+ * Der naheliegende Weg wäre, die Handlungs-Unterschrift einfach für die NEUE
+ * Kennung noch einmal zu erzeugen. **Das darf nicht passieren.** Ein solcher
+ * String ist kein Beiwerk, sondern genau das, was der Server als Berechtigung
+ * annimmt: `childId + 'child_account_anchor' + timestamp` unterschrieben zu
+ * haben HEISST, einen Anker-Abruf für dieses Gerät autorisiert zu haben. Wer ihn
+ * fürs Umhängen erzeugt, prägt eine echte, einlösbare Vollmacht für ein Gerät,
+ * an dem nie jemand gehandelt hat — und legt sie auch noch in ein Paket, das
+ * über einen offenen Relay reist.
+ *
+ * Darum diese eigene Domäne (`guardian_audit_rebind`), die KEIN Endpunkt kennt.
+ *
+ * ── Was der Nachweis dadurch schwächer macht, offen gesagt ──
+ *
+ * Eine frische Notiz belegt, dass die Handlung wirklich geschah: sie trägt die
+ * Unterschrift, die der Server annehmen musste. Eine neu gebundene belegt nur,
+ * dass der Verwalter es SAGT. Das ist hinnehmbar, aber es soll dastehen:
+ *
+ *  - Eine Notiz beschreibt immer die Handlung des Unterzeichners selbst. Wer
+ *    hier etwas erfindet, erfindet es über sich — er könnte die Handlung ebenso
+ *    gut wirklich tun.
+ *  - Einem ANDEREN Verwalter etwas anzuhängen geht nicht: `guardianId` steckt im
+ *    String, und die Empfangsseite prüft die Unterschrift gegen genau diese
+ *    Kennung (**S17**).
+ *  - Die Gegenrichtung — das Kind erfährt gar nichts — ist der schlechtere
+ *    Fehler (**G1**: Kinderschutz vor Beweiskraft).
+ *
+ * Der ursprüngliche Zeitpunkt steckt mit im String: Der Eintrag soll die Zeit
+ * des echten Vorgangs tragen, nicht die des Umhängens, und beide Seiten rechnen
+ * daraus dieselbe Kennung — eine neu gebundene Notiz steht damit neben einer
+ * frisch zugestellten NICHT doppelt.
+ *
+ * `eintraege` ist die kanonische Form der ganzen Liste (siehe
+ * {@link guardianAuditRebindListe}): EINE Unterschrift für alle offenen Notizen
+ * eines Kindes, damit ein schlüssel-gebundenes Konto nicht je Notiz einen
+ * Fingerabdruck-Dialog bekommt.
+ */
+export function guardianAuditRebindSignedData(
+  childId: string,
+  guardianId: string,
+  eintraege: string,
+): string {
+  return childId + "guardian_audit_rebind" + guardianId + eintraege;
+}
+
+/**
+ * Die kanonische Form der Notiz-Liste für {@link guardianAuditRebindSignedData}.
+ *
+ * Sortiert, damit Sender und Empfänger unabhängig voneinander dieselbe
+ * Zeichenkette bilden — sonst hinge die Unterschrift an der Reihenfolge, in der
+ * die Pakete zufällig im Speicher lagen.
+ */
+export function guardianAuditRebindListe(
+  eintraege: { kategorie: string; aktion: string; timestamp: string }[],
+): string {
+  return eintraege
+    .map((e) => `${e.kategorie}.${e.aktion}@${e.timestamp}`)
+    .sort()
+    .join("|");
+}

@@ -1,0 +1,186 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * Verlaufs-Notizen an ein Ersatzgerät neu binden (Deckblatt 1375r).
+ *
+ * Der Fall, den das schließt: Eine Notiz erreicht nur das Gerät, für das sie
+ * unterschrieben wurde — die Kennung steckt im signierten String der Handlung,
+ * und das Kind nimmt nur an, was auf seine eigene Kennung lautet. Hat ein Kind
+ * nur EIN Gerät und geht genau das verloren, kommt sie nirgends an. Beim
+ * Konto-Anker ist das der Regelfall, weil „Gerät meines Kindes ersetzen" ihn mit
+ * der Kennung des verlorenen Handys holt (gemessen 1375o).
+ *
+ * Und der Anker-Eintrag ist der wichtigste, den ein Kind haben kann: der Anker
+ * sperrt Konto und Nest-Tresor auf.
+ *
+ * ── Warum das Umhängen eine EIGENE Unterschrift-Domäne hat ──
+ *
+ * Der naheliegende Weg wäre, die Handlungs-Unterschrift für die neue Kennung
+ * noch einmal zu erzeugen. Das darf nicht passieren: `childId +
+ * 'child_account_anchor' + timestamp` unterschrieben zu haben HEISST, einen
+ * Anker-Abruf für dieses Gerät autorisiert zu haben — man prägte eine echte,
+ * einlösbare Vollmacht für ein Gerät, an dem nie jemand gehandelt hat, und legte
+ * sie in ein Paket, das über einen offenen Relay reist. Darum
+ * `guardian_audit_rebind`, eine Domäne, die kein Endpunkt kennt.
+ *
+ * Gemessen wird — Sender:
+ *   1. Koppeln → das Umhäng-Paket liegt für das NEUE Gerät in der Outbox und
+ *      trägt den hängengebliebenen Vorgang.
+ *   2. Nichts offen → kein Paket, und der Merker ist trotzdem abgeräumt (sonst
+ *      versuchte es der Takt ewig weiter).
+ *   3. Unterschreiben scheitert → der Merker BLEIBT (**P16**: was nicht
+ *      zugestellt wurde, gilt als nicht zugestellt — nichts verschwindet still).
+ *
+ * Empfänger:
+ *   4. Das echte Paket kommt an, und der Eintrag trägt die Zeit des ECHTEN
+ *      Vorgangs, nicht die des Umhängens.
+ *   5. Ein Paket für ein anderes Konto → draußen.
+ *   6. Ein nach dem Unterschreiben angehängter Eintrag → die GANZE Liste fällt.
+ *      Alles oder nichts: sonst schmuggelte ein Relay einzelne Einträge dazu und
+ *      der Rest bürgte für sie.
+ *   7. Steht der Vorgang schon (frisch zugestellt), bleibt es bei EINEM Eintrag
+ *      — beide Wege rechnen dieselbe Vorgangs-Kennung.
+ *
+ * Gegenprobe, gemessen (1375r) — jeder Mutant färbt GENAU einen Lauf rot:
+ * Signaturprüfung in `acceptGuardianAuditRebind` auf „gültig" festnageln → 6 rot
+ * (der untergeschobene Eintrag kommt durch). In `flushAuditRebind` den Merker
+ * auch im `catch` abräumen → 3 rot (der Auftrag verschwände beim ersten
+ * Fehlschlag). Beim Ablegen den Original-Zeitpunkt durch `new Date()` ersetzen →
+ * 4 rot.
+ *
+ * Ehrlich dazu: Lauf 7 (Dedupe) bleibt bei diesem dritten Mutanten GRÜN — die
+ * Vorgangs-Kennung rechnet sich weiter aus dem echten Zeitpunkt, der Eintrag
+ * steht also nach wie vor einmal da, nur mit falscher Zeit. Genau dafür prüft
+ * Lauf 4 die Zeit ausdrücklich mit; ein Zähl-Test allein hätte das durchgelassen.
+ *
+ * Laeuft ueber die baseURL gegen den Dev-Server DIESES Arbeitsordners.
+ */
+
+async function senderAufbauen(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    await m.senderAufbauen();
+  });
+}
+
+test('Koppeln haengt die haengengebliebene Notiz ans neue Geraet um', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.koppelnUndUmhaengen();
+  });
+  expect(r.pakete.length).toBe(1);
+  expect(r.pakete[0].anzahl).toBe(1);
+  expect(r.pakete[0].erster).toBe('account_anchor_read@2026-08-20T10:00:00.000Z');
+  expect(r.offen).toBe(false);
+});
+
+test('nichts offen: kein Paket, und der Merker ist trotzdem weg', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.koppelnOhneOffenes();
+  });
+  expect(r.pakete.length).toBe(0);
+  // Bliebe er stehen, versuchte der Hintergrund-Takt es endlos — bei einem
+  // Passkey-Konto waere das ein Fingerabdruck-Dialog ohne Anlass.
+  expect(r.offen).toBe(false);
+});
+
+test('Unterschrift scheitert: der Merker bleibt liegen', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.umhaengenMitFehlschlag();
+  });
+  expect(r.pakete.length).toBe(0);
+  expect(r.offen).toBe(true);
+});
+
+test('der Cache kennt das frische Geraet noch nicht: der Merker BLEIBT', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.koppelnBevorDerCacheAufholt();
+  });
+  // Noch kein Paket — der Verwalter weiss ja noch nicht, zu wem das Geraet gehoert.
+  expect(r.pakete.length).toBe(0);
+  // Aber der Auftrag darf NICHT verschwinden: „weiss ich noch nicht" ist nicht
+  // „nichts da". Sonst waeren die Notizen fuer immer verwaist (**P16**).
+  expect(r.offen).toBe(true);
+});
+
+test('sobald der Cache aufholt, laeuft das Umhaengen nach', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.cacheHoltAufUndDannUmhaengen();
+  });
+  expect(r.pakete.length).toBe(1);
+  expect(r.pakete[0].erster).toBe('account_anchor_read@2026-08-20T10:00:00.000Z');
+  expect(r.offen).toBe(false);
+});
+
+test('unbekanntes Geraet und gar nichts offen: der Merker darf weg', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.unbekanntesGeraetUndNichtsOffen();
+  });
+  expect(r.pakete.length).toBe(0);
+  // Sonst bliebe er unsterblich, wenn das Geraet nie auftaucht.
+  expect(r.offen).toBe(false);
+});
+
+test('das Ersatzgeraet nimmt das Paket an — mit der Zeit des ECHTEN Vorgangs', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    await m.koppelnUndUmhaengen();
+    await m.empfaengerAufbauen();
+    return m.paketEinreichen();
+  });
+  expect(r.ok).toBe(true);
+  expect(r.anzahl).toBe(1);
+  expect(r.zeiten).toEqual(['2026-08-20T10:00:00.000Z']);
+});
+
+test('ein Paket fuer ein anderes Konto kommt nicht herein', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    await m.koppelnUndUmhaengen();
+    await m.empfaengerAufbauen();
+    return m.paketEinreichen({ fremdesKonto: true });
+  });
+  expect(r.ok).toBe(false);
+  expect(r.anzahl).toBe(0);
+});
+
+test('ein untergeschobener Eintrag reisst die GANZE Liste mit', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    await m.koppelnUndUmhaengen();
+    await m.empfaengerAufbauen();
+    return m.paketEinreichen({ eintragUnterschieben: true });
+  });
+  expect(r.ok).toBe(false);
+  // Auch der ECHTE Eintrag darf nicht durchrutschen — sonst buergte er fuer den
+  // untergeschobenen daneben.
+  expect(r.anzahl).toBe(0);
+});
+
+test('steht der Vorgang schon da, bleibt es bei EINEM Eintrag', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    await m.koppelnUndUmhaengen();
+    await m.empfaengerAufbauen();
+    return m.paketEinreichen({ vorherSchonDa: true });
+  });
+  expect(r.ok).toBe(true);
+  expect(r.anzahl).toBe(1);
+  expect(r.zeiten).toEqual(['2026-08-20T10:00:00.000Z']);
+});

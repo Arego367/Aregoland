@@ -3923,6 +3923,50 @@ PLAYWRIGHT_TESTS=(
   #       rot. Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling,
   #       kein WebRTC -> ~6 s.
   tests/guardian-audit-fanout.spec.ts
+  # KIND-VERLAUF: UMHAENGEN ANS ERSATZGERAET (1375r) — der Rest, den der Fan-out
+  #       nicht erreicht. Eine Notiz kommt nur bei dem Geraet an, fuer das sie
+  #       unterschrieben wurde: die Kennung steckt im signierten String der
+  #       HANDLUNG, und das Kind nimmt nur an, was auf seine eigene lautet. Hat
+  #       ein Kind nur EIN Geraet und geht genau das verloren, kommt sie
+  #       nirgends an — beim Konto-Anker ist das der Regelfall („Geraet meines
+  #       Kindes ersetzen" holt ihn mit der Kennung des verlorenen Handys), und
+  #       der Anker sperrt Konto und Nest-Tresor auf. Der Verwalter bindet die
+  #       offenen Notizen darum beim KOPPELN eines neuen Geraets neu, mit EINER
+  #       Unterschrift ueber die ganze Liste (ein Dialog, nicht einer je Notiz).
+  #       WARUM EINE EIGENE SIGNATUR-DOMAENE: die Handlungs-Unterschrift fuer die
+  #       neue Kennung neu zu erzeugen hiesse, eine echte, einloesbare Vollmacht
+  #       fuer ein Geraet zu praegen, an dem nie jemand gehandelt hat — und sie
+  #       ueber einen offenen Relay zu schicken. Geprueft (10 Faelle): Paket
+  #       entsteht mit dem haengengebliebenen Vorgang; nichts offen -> kein
+  #       Paket, Merker trotzdem weg; Unterschrift scheitert -> Merker BLEIBT
+  #       (P16); das Ersatzgeraet nimmt an, mit der Zeit des ECHTEN Vorgangs;
+  #       fremdes Konto raus; ein nach dem Unterschreiben angehaengter Eintrag
+  #       reisst die GANZE Liste mit; steht der Vorgang schon da, bleibt es bei
+  #       EINEM Eintrag.
+  #       DREI FAELLE ZUR CACHE-ABFOLGE, und die sind der eigentliche Grund, warum
+  #       dieser Lauf im Gate steht: `aregoland_linked_children` fuellt sich NUR
+  #       aus `auth_ok` — es gibt keinen Einzel-Schreiber, der beim
+  #       `child_linked`-Push eine Zeile nachtraegt. Direkt nach dem Koppeln kennt
+  #       der Verwalter das frische Geraet also noch nicht, und weil er schon an
+  #       einer offenen Verbindung haengt, kommt vor dem naechsten Reconnect auch
+  #       kein neues `auth_ok`. Wird das mit „nichts umzuhaengen" verwechselt,
+  #       raeumt der Hintergrund-Takt den Merker binnen 30 s ab und die Notizen
+  #       sind FUER IMMER verwaist — ausgerechnet im Ein-Geraete-Fall, fuer den
+  #       der ganze Weg gebaut ist (gemessen vor dem Fix: 0 Pakete, Merker weg,
+  #       Notiz liegt weiter fuer das tote Geraet). Geprueft: unbekanntes Geraet
+  #       -> Merker BLEIBT; Cache holt auf -> Umhaengen laeuft nach; unbekanntes
+  #       Geraet UND gar nichts offen -> Merker darf weg (sonst unsterblich).
+  #       Gegenproben gemessen — jeder Mutant faerbt GENAU die genannten Laeufe
+  #       rot: Signaturpruefung festgenagelt -> der untergeschobene Eintrag kommt
+  #       durch (1 Lauf); Merker im `catch` abgeraeumt -> der Fehlschlag-Fall
+  #       (1 Lauf); Original-Zeitpunkt durch `new Date()` ersetzt -> der Zeit-Fall
+  #       (1 Lauf); `null` wieder als `[]` ausgelegt (der Fix zurueckgenommen) ->
+  #       GENAU die zwei Cache-Faelle. Ehrlich dazu: den Zeitpunkt-Mutanten faengt
+  #       der Dedupe-Fall NICHT — die Vorgangs-Kennung rechnet sich weiter aus dem
+  #       echten Zeitpunkt, der Eintrag staende nur mit falscher Zeit da; genau
+  #       darum prueft der Empfangs-Fall die Zeit ausdruecklich mit.
+  #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling -> ~9 s.
+  tests/guardian-audit-rebind.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service
   #       Workers (sonst laedt jeder wieder alle 27 vorab); dass die App trotzdem

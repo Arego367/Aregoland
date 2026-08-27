@@ -80,6 +80,8 @@ import {
   childUnlinkSignedData,
   childAccountAnchorSignedData,
   childExportSignedData,
+  guardianAuditRebindSignedData,
+  guardianAuditRebindListe,
 } from "@/app/lib/guardian-grant-signing";
 import { registerJsonArrayPot, syncUpsert } from "@/app/lib/sync-engine";
 
@@ -377,6 +379,114 @@ export async function acceptGuardianAuditNote(
     aktion,
     zeitstempel: timestamp,
   });
+  return true;
+}
+
+/**
+ * 1375r — Neu gebundene Notizen annehmen: Handlungen, die an ein VERLORENES
+ * Gerät dieses Kindes gingen, weitergereicht an dieses (Ersatz-)Gerät.
+ *
+ * Warum es diesen zweiten Weg gibt: Eine Notiz erreicht nur das Gerät, für das
+ * sie unterschrieben wurde. Hat ein Kind nur ein Gerät und geht genau das
+ * verloren, käme sie nirgends an — beim Konto-Anker ist das der Regelfall
+ * (1375o/1375q). Der Verwalter bindet sie darum beim Koppeln des Ersatzgeräts
+ * neu, mit EINER Unterschrift über die ganze Liste.
+ *
+ * Dieselben vier Riegel wie bei einer frischen Notiz, mit einem Unterschied:
+ * Unterschrieben ist die eigene Domäne `guardian_audit_rebind`, nicht die
+ * Handlung. Der Nachweis ist damit schwächer — er belegt, dass der Verwalter es
+ * SAGT, nicht dass der Server es angenommen hat. Die Begründung steht bei
+ * {@link guardianAuditRebindSignedData}; kurz: eine Notiz beschreibt immer die
+ * Handlung des Unterzeichners selbst, einem anderen Verwalter lässt sich nichts
+ * anhängen, und „das Kind erfährt gar nichts" ist der schlechtere Fehler.
+ *
+ * ALLES ODER NICHTS: Die Unterschrift deckt die ganze Liste. Stimmt sie nicht,
+ * kommt kein einziger Eintrag herein — sonst könnte ein Relay einzelne Einträge
+ * dazuschmuggeln und der Rest bürgte für sie.
+ */
+export async function acceptGuardianAuditRebind(
+  payload: Record<string, unknown>,
+  resolveKey: (guardianId: string, fallback: JsonWebKey | null) => Promise<JsonWebKey | null>,
+): Promise<boolean> {
+  const str = (k: string): string => (typeof payload[k] === "string" ? (payload[k] as string) : "");
+  const me = loadIdentity()?.deviceId;
+  if (!me) return false;
+
+  const childId = str("child_id");
+  const guardianId = str("guardian_id");
+  const signature = str("signature");
+  const roh = Array.isArray(payload.entries) ? (payload.entries as unknown[]) : [];
+
+  if (childId !== me) {
+    console.warn("[1375r] Neu gebundene Notizen für ein anderes Konto verworfen");
+    return false;
+  }
+  if (!guardianId || !signature || roh.length === 0) {
+    console.warn("[1375r] Neu gebundene Notizen unvollständig verworfen");
+    return false;
+  }
+  // Erst die Form, dann die Unterschrift: Ein Eintrag ohne lesbaren Zeitpunkt
+  // würde sonst in die kanonische Liste einfließen und den Vergleich verbiegen.
+  const eintraege: { kategorie: string; aktion: string; timestamp: string }[] = [];
+  for (const e of roh) {
+    if (!e || typeof e !== "object") return false;
+    const x = e as Record<string, unknown>;
+    const kategorie = typeof x.kategorie === "string" ? x.kategorie : "";
+    const aktion = typeof x.aktion === "string" ? x.aktion : "";
+    const timestamp = typeof x.timestamp === "string" ? x.timestamp : "";
+    if (!kategorie || !aktion || !Number.isFinite(new Date(timestamp).getTime())) {
+      console.warn("[1375r] Neu gebundene Notizen: unlesbarer Eintrag — ganze Liste verworfen");
+      return false;
+    }
+    // Auch hier nur Arten, die überhaupt als eigene Notiz reisen dürfen — sonst
+    // wäre dies ein zweiter Weg an der Prüfung des eigentlichen Pakets vorbei.
+    if (noteSignedData(me, aktion, timestamp) === null) {
+      console.warn("[1375r] Neu gebundene Notizen: Art ohne eigenen Zustellweg — verworfen:", aktion);
+      return false;
+    }
+    eintraege.push({ kategorie, aktion, timestamp });
+  }
+  if (!getVerwalter().includes(guardianId) && !wasEverVerwalter(guardianId)) {
+    console.warn("[1375r] Neu gebundene Notizen von einem Fremden verworfen");
+    return false;
+  }
+  const fallback =
+    payload.guardian_public_key_jwk && typeof payload.guardian_public_key_jwk === "object"
+      ? (payload.guardian_public_key_jwk as JsonWebKey)
+      : null;
+  let jwk: JsonWebKey | null = null;
+  try {
+    jwk = await resolveKey(guardianId, fallback);
+  } catch {
+    jwk = null;
+  }
+  if (!jwk) {
+    console.warn("[1375r] Neu gebundene Notizen: Verwalter-Schlüssel nicht auflösbar — verworfen");
+    return false;
+  }
+  try {
+    const daten = guardianAuditRebindSignedData(me, guardianId, guardianAuditRebindListe(eintraege));
+    if (!(await verifyAnyIdentitySignature(jwk, signature, daten))) {
+      console.warn("[1375r] Neu gebundene Notizen mit ungültiger Unterschrift verworfen");
+      return false;
+    }
+  } catch {
+    console.warn("[1375r] Neu gebundene Notizen: Unterschrift nicht prüfbar — verworfen");
+    return false;
+  }
+
+  // Der Zeitpunkt bleibt der des ECHTEN Vorgangs — daraus rechnet sich die
+  // Kennung, also steht eine neu gebundene Notiz neben einer frisch
+  // zugestellten nicht doppelt.
+  for (const e of eintraege) {
+    insertAndSync({
+      id: childAuditEntryId(guardianId, e.kategorie, e.aktion, e.timestamp),
+      guardianId,
+      kategorie: e.kategorie,
+      aktion: e.aktion,
+      zeitstempel: e.timestamp,
+    });
+  }
   return true;
 }
 

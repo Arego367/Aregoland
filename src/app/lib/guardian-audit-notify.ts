@@ -47,9 +47,14 @@
  * gemeldet wird er trotzdem, still Verlorenes ist das Gegenteil eines Verlaufs.
  */
 
+import { signData, type SigningKey } from "@/app/auth/crypto";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
-import { sendGuardianDelivery } from "@/app/lib/guardian-delivery-outbox";
+import { sendGuardianDelivery, loadGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
+import {
+  guardianAuditRebindSignedData,
+  guardianAuditRebindListe,
+} from "@/app/lib/guardian-grant-signing";
 
 /**
  * Dedupe-Schlüssel der Zustellung in der Outbox.
@@ -184,4 +189,181 @@ export function noteGuardianAction(
       console.error("[1375h] Verlaufs-Notiz ans Kind fehlgeschlagen:", err);
     }
   }
+}
+
+// ── 1375r: Notizen an ein Ersatzgerät neu binden ─────────────────────────────
+//
+// Eine Notiz erreicht nur das Gerät, für das sie unterschrieben wurde. Hat ein
+// Kind nur EIN Gerät und geht genau das verloren, käme sie nirgends an — und
+// beim Konto-Anker ist das der Regelfall, weil „Gerät meines Kindes ersetzen"
+// ihn mit der Kennung des verlorenen Handys holt (gemessen 1375o, entschieden
+// 1375r).
+//
+// Der Auslöser ist das KOPPELN eines neuen Geräts, nicht die Ersatz-Karte. Sonst
+// bekäme dieser Weg genau die Bauform, die 1375o gerade abgeräumt hat: eine
+// Regel, die an einer Aufrufstelle klebt und beim nächsten neuen Weg wieder
+// vergessen wird.
+
+/** Vorgemerkte Umhäng-Aufträge: Kennung des neu gekoppelten Kind-Geräts. */
+const REBIND_PENDING_KEY = "aregoland_audit_rebind_pending";
+
+function readRebindPending(): string[] {
+  try {
+    const raw = localStorage.getItem(REBIND_PENDING_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string" && !!x) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeRebindPending(list: string[]): void {
+  try {
+    if (list.length) localStorage.setItem(REBIND_PENDING_KEY, JSON.stringify(list));
+    else localStorage.removeItem(REBIND_PENDING_KEY);
+  } catch {
+    /* Quota — Best-Effort */
+  }
+}
+
+export function hasAuditRebindPending(): boolean {
+  return readRebindPending().length > 0;
+}
+
+/**
+ * Ein neu gekoppeltes Kind-Gerät vormerken. Aufgerufen aus dem
+ * `child_linked`-Zweig des Verwalters.
+ *
+ * Nur VORMERKEN, nicht sofort erledigen: Das Umhängen braucht eine Unterschrift,
+ * und die kann gerade scheitern (Fingerabdruck abgelehnt, Schlüssel nicht
+ * greifbar). Ein Merker, der einen Neustart überlebt, ist der Unterschied
+ * zwischen „kommt später an" und „ist weg" (**P16**).
+ */
+export function markDeviceForAuditRebind(newChildDeviceId: string): void {
+  if (!newChildDeviceId) return;
+  const list = readRebindPending();
+  if (list.includes(newChildDeviceId)) return;
+  list.push(newChildDeviceId);
+  writeRebindPending(list);
+}
+
+/** Liegt überhaupt irgendeine Verlaufs-Notiz offen — für irgendein Gerät? */
+function irgendeineNotizOffen(): boolean {
+  return loadGuardianDeliveries().some(
+    (i) => (i.message as { type?: unknown }).type === "guardian_audit_note",
+  );
+}
+
+/**
+ * Die offenen Verlaufs-Notizen für die ANDEREN Geräte desselben Kindes.
+ *
+ * **`null` heißt „weiß ich noch nicht", nicht „nichts da".** Der Verwalter-Cache
+ * `aregoland_linked_children` füllt sich ausschließlich aus `auth_ok`
+ * (`saveLinkedChildrenFromServer`) — es gibt keinen Einzel-Schreiber, der beim
+ * `child_linked`-Push eine Zeile nachträgt. Unmittelbar nach dem Koppeln steht
+ * das frische Gerät also noch NICHT im Cache, und der Verwalter hängt bereits an
+ * einer offenen Verbindung, bekommt vor dem nächsten Reconnect somit auch kein
+ * neues `auth_ok`.
+ *
+ * Würden wir das mit „nichts umzuhängen" verwechseln, räumte der Hintergrund-Takt
+ * den Merker binnen 30 s ab und die Notizen wären für immer verwaist — und zwar
+ * ausgerechnet im Ein-Geräte-Fall, für den dieser ganze Weg gebaut ist
+ * (gemessen: 0 Pakete, Merker weg, Notiz liegt weiter für das tote Gerät).
+ * Darum die Unterscheidung: unbekanntes Gerät → warten, der Cache holt auf.
+ */
+function offeneNotizenFuerGeschwister(newChildDeviceId: string): {
+  kategorie: string;
+  aktion: string;
+  timestamp: string;
+}[] | null {
+  let person;
+  try {
+    person = loadLinkedChildPersons().find((k) => k.deviceIds.includes(newChildDeviceId));
+  } catch {
+    return null; // Speicher nicht lesbar — nicht als „nichts da" auslegen.
+  }
+  if (!person) return null;
+  const geschwister = new Set(person.deviceIds.filter((id) => id !== newChildDeviceId));
+  if (!geschwister.size) return [];
+  const gesehen = new Set<string>();
+  const out: { kategorie: string; aktion: string; timestamp: string }[] = [];
+  for (const item of loadGuardianDeliveries()) {
+    if (!geschwister.has(item.childId)) continue;
+    const m = item.message as Record<string, unknown>;
+    if (m.type !== "guardian_audit_note") continue;
+    const kategorie = typeof m.kategorie === "string" ? m.kategorie : "";
+    const aktion = typeof m.aktion === "string" ? m.aktion : "";
+    const timestamp = typeof m.timestamp === "string" ? m.timestamp : "";
+    if (!kategorie || !aktion || !timestamp) continue;
+    // Derselbe Vorgang kann für mehrere tote Geräte offen liegen — er wird
+    // einmal umgehängt, nicht je Gerät.
+    const key = `${kategorie}.${aktion}@${timestamp}`;
+    if (gesehen.has(key)) continue;
+    gesehen.add(key);
+    out.push({ kategorie, aktion, timestamp });
+  }
+  return out;
+}
+
+/**
+ * Die vorgemerkten Umhäng-Aufträge abarbeiten.
+ *
+ * **Eine Unterschrift für die ganze Liste** — bei einem schlüssel-gebundenen
+ * Konto ist jedes `signData` ein Fingerabdruck-Dialog, und ein Dialog je offener
+ * Notiz wäre unzumutbar.
+ *
+ * Die alten Einträge bleiben stehen. Sie gehören dem Gerät, für das sie
+ * unterschrieben sind; lebt es doch noch (war nur lange offline), soll es sie
+ * bekommen. Umgehängt wird eine KOPIE — und weil beide dieselbe Vorgangs-Kennung
+ * ergeben, steht der Eintrag beim Kind trotzdem nur einmal.
+ *
+ * Schlägt das Unterschreiben fehl, bleibt der Merker liegen und der nächste
+ * Anlauf versucht es erneut (**P16**). Nichts wird still verworfen.
+ */
+export async function flushAuditRebind(identity: GuardianActor & { publicKeyJwk?: JsonWebKey }, signer: SigningKey): Promise<void> {
+  const offen = readRebindPending();
+  if (!offen.length) return;
+  const erledigt: string[] = [];
+  for (const childId of offen) {
+    const eintraege = offeneNotizenFuerGeschwister(childId);
+    if (eintraege === null) {
+      // Der Cache kennt das frisch gekoppelte Gerät noch nicht (er füllt sich
+      // erst beim nächsten `auth_ok`). Der Merker BLEIBT — sonst verwechselten
+      // wir „weiß ich noch nicht" mit „nichts da" und verlören die Notizen still
+      // (**P16**). Unterschrieben wird dabei nichts, es kostet also keinen
+      // Fingerabdruck-Dialog.
+      //
+      // Damit er nicht unsterblich wird, wenn das Gerät NIE auftaucht (Kind
+      // zwischenzeitlich gelöst): Liegt überhaupt keine Verlaufs-Notiz mehr
+      // offen, ist beweisbar nichts mehr umzuhängen — dann darf er weg.
+      if (!irgendeineNotizOffen()) erledigt.push(childId);
+      continue;
+    }
+    if (!eintraege.length) {
+      // Gerät bekannt, nichts offen — der Merker hat seinen Zweck erfüllt. Das
+      // ist der Normalfall: die meisten Kopplungen folgen keinem Geräte-Verlust.
+      erledigt.push(childId);
+      continue;
+    }
+    try {
+      const signature = await signData(
+        signer,
+        guardianAuditRebindSignedData(childId, identity.deviceId, guardianAuditRebindListe(eintraege)),
+      );
+      sendGuardianDelivery(childId, `audit-rebind:${childId}`, {
+        type: "guardian_audit_rebind",
+        child_id: childId,
+        guardian_id: identity.deviceId,
+        entries: eintraege,
+        signature,
+        guardian_public_key_jwk: identity.publicKeyJwk,
+      });
+      erledigt.push(childId);
+    } catch (err) {
+      // Unterschrift abgelehnt oder Schlüssel gerade nicht greifbar: liegen
+      // lassen, nicht wegwerfen.
+      console.error("[1375r] Umhängen der Verlaufs-Notizen fehlgeschlagen:", err);
+    }
+  }
+  if (erledigt.length) writeRebindPending(offen.filter((id) => !erledigt.includes(id)));
 }

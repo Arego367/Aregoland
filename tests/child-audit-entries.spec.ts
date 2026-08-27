@@ -281,6 +281,11 @@ test('das Kind sieht seinen Verlauf ab Stufe 6 — mit Beschriftung, ohne Server
   // Die Art, die es NUR im Kind-Verlauf gibt, ist beschriftet da.
   await expect(page.locator(`${HOST} :text("Verwalter entfernt")`).first()).toBeVisible();
 
+  // 1375r: Der Verlauf sagt selbst, dass er nicht lueckenlos sein muss. Ohne
+  // diesen Satz saehe er vollstaendig aus, obwohl nach einem Geraete-Ersatz
+  // etwas fehlen kann — und das Kind koennte es nicht wissen (**P14**).
+  await expect(page.locator(`${HOST} :text("kann davor etwas fehlen")`).first()).toBeVisible();
+
   // Und der Server wurde dafuer nicht gefragt.
   const serverGefragt = await page.evaluate(() =>
     performance.getEntriesByType('resource').some((e) => e.name.includes('/child-settings/audit/')),

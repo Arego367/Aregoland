@@ -201,6 +201,7 @@ import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
 import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/contact-grants";
 import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
 import { flushChildSettingsResend, hasChildSettingsResend } from "@/app/lib/child-settings-resend";
+import { flushAuditRebind, hasAuditRebindPending } from "@/app/lib/guardian-audit-notify";
 import { flushSpaceDeaths } from "@/app/lib/space-death-sync";
 import { hasPendingSpaceDeaths } from "@/app/lib/space-death";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
@@ -1051,7 +1052,7 @@ export default function App() {
     const MAX_DELAY = 17 * 60_000;
     const tick = () => {
       if (cancelled) return;
-      const hasWork = hasPendingContactRevokes() || hasGuardianDeliveries() || hasChildSettingsResend() || hasPendingSpaceDeaths();
+      const hasWork = hasPendingContactRevokes() || hasGuardianDeliveries() || hasChildSettingsResend() || hasPendingSpaceDeaths() || hasAuditRebindPending();
       if (!hasWork) { delay = 30_000; }
       else {
         void flushPendingContactRevokes();
@@ -1066,6 +1067,19 @@ export default function App() {
         // verbunden war, erfuhr es nie (der Server puffert nichts, 379a). Jetzt
         // hält der Sender sie, bis der Empfänger quittiert.
         void flushSpaceDeaths();
+        // 1375r: Verlaufs-Notizen an ein neu gekoppeltes Kind-Gerät neu binden.
+        //
+        // NUR wenn das Unterschreiben still geht (`keyType: 'jwk'`): Bei einem
+        // Passkey- oder Keystore-Konto ist jedes `signData` ein
+        // Fingerabdruck-Dialog, und einer aus dem Nichts — mitten in einem
+        // Hintergrund-Takt — ist genau das, wovor Menschen zu Recht gewarnt
+        // werden. Dort läuft der Versuch beim Koppeln selbst (`child_linked`)
+        // und beim Öffnen des Kindes im Familien-Tab; der Merker bleibt so lange
+        // stehen (**P16**: nichts verschwindet still).
+        const rebindIdentity = loadIdentity();
+        if (rebindIdentity && (rebindIdentity.keyType ?? 'jwk') === 'jwk') {
+          void flushAuditRebind(rebindIdentity, getSigningKey(rebindIdentity));
+        }
         delay = Math.min(delay * 2, MAX_DELAY);
       }
       timer = setTimeout(tick, delay);

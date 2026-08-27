@@ -2538,6 +2538,7 @@
     "childAuditKindAnchorRead": "Konto-Anker abgerufen",
     "childAuditKindAnchorCreated": "Konto-Anker angelegt",
     "childAuditKindGuardianRemoved": "Verwalter entfernt",
+    "childAuditMaybeIncomplete": "Hier steht, was auf diesem Gerät angekommen ist. Wurde ein früheres Gerät von dir ersetzt, kann davor etwas fehlen.",
     "childAuditKindGuardianLeft": "Verwalter hat die Verknüpfung gelöst",
     "childUnlinkErrorSignature": "Geht gerade nicht: Dein Verwalter-Konto lässt sich nicht bestätigen. Bitte richte dein Konto einmal neu ein (abmelden und neu anmelden) und versuche es dann erneut.",
     "childUnlinkErrorNotGuardian": "Du bist nicht als Verwalter dieses Kindes hinterlegt.",

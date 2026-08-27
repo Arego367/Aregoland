@@ -1412,6 +1412,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 1375r: Kind — Notizen, die an ein verlorenes Gerät dieses Kindes
+        // gingen, neu gebunden an dieses Gerät. Echtheit prüft der Handler.
+        if (msg.type === 'guardian_audit_rebind' && msg.child_id && Array.isArray(msg.entries)) {
+          void child.handleGuardianAuditRebind(msg);
+          return;
+        }
+
         // Kontakt-Entfernung über Inbox empfangen
         if (msg.type === 'contact_removed' && typeof msg.deviceId === 'string') {
           const removedId = msg.deviceId;

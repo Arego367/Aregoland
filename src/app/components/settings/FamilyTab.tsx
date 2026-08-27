@@ -91,7 +91,7 @@ import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children"
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { loadGuardianAuditEntries, GUARDIAN_AUDIT_UPDATED_EVENT, type GuardianAuditEntry } from "@/app/lib/guardian-audit-local";
-import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
+import { noteGuardianAction, flushAuditRebind, hasAuditRebindPending } from "@/app/lib/guardian-audit-notify";
 import {
   loadChildGuardianAuditNewestFirst,
   recordOwnAuditEntry,
@@ -500,6 +500,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     window.addEventListener(GUARDIAN_AUDIT_UPDATED_EVENT, refresh);
     return () => window.removeEventListener(GUARDIAN_AUDIT_UPDATED_EVENT, refresh);
   }, [isChildAccount]);
+  // 1375r: Offene Umhäng-Aufträge hier abarbeiten — der Familien-Bereich ist der
+  // ÜBERLEGTE Moment dafür. Bei einem Passkey- oder Keystore-Konto verlangt das
+  // Umhängen eine Unterschrift, also einen Fingerabdruck-Dialog; der
+  // Hintergrund-Takt versucht es aus gutem Grund nur bei still signierenden
+  // Konten (App.tsx). Hier hat der Mensch die Familie gerade selbst geöffnet —
+  // ein Dialog ist erklärbar. Läuft nichts an, weil nichts offen ist.
+  useEffect(() => {
+    if (isChildAccount || !identity || !hasAuditRebindPending()) return;
+    void flushAuditRebind(identity, getSigningKey(identity));
+  }, [isChildAccount, identity]);
   // 1375h: Der eigene Verlauf des Kindes — was Verwalter an seinem Konto getan
   // haben. Ab Stufe 6 und dauerhaft; niemand kann ihn ihm wegnehmen.
   useEffect(() => {
@@ -3110,6 +3120,17 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     ))}
                   </div>
                 )}
+                {/* 1375r: Der Verlauf sagt selbst, dass er nicht lückenlos sein
+                    MUSS. Ein Rest bleibt trotz Umhängen: Wurde ein Gerät
+                    ersetzt und der Verwalter hat die Notizen noch nicht neu
+                    gebunden (oder tut es nie), fehlt hier etwas — und das Kind
+                    kann das von sich aus nicht wissen, die Kenntnis darüber
+                    liegt auf dem Verwalter-Gerät. Ein Verlauf, der lückenlos
+                    AUSSIEHT und es nicht ist, ist schlimmer als einer, der
+                    seine Grenze nennt (**P14**). Steht immer da, nicht nur im
+                    Verdachtsfall: „manchmal" wäre selbst schon eine Auskunft
+                    darüber, was der Verwalter gerade tut. */}
+                <p className="mt-3 text-[10px] text-fg-muted leading-relaxed">{t('settings.childAuditMaybeIncomplete')}</p>
               </SettingsCard>
             </div>
           )}
