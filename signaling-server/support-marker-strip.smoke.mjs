@@ -24,8 +24,10 @@
 //      für sich harmlos aussehen, ergeben zusammengesetzt einen gültigen Marker
 //      — deshalb wird der FERTIG ZUSAMMENGESETZTE Nutzer-Teil geschnitten und
 //      nicht jedes Feld für sich.
-//   4. AUCH DER SCHUTZ-ANTRAG. Er ist ein Anliegen im selben Repo und läuft
-//      durch dieselbe Zuordnung; seine Begründung ist freier Text.
+//   4. ALLE DREI WEGE NACH FORGEJO, nicht nur der Support-Chat. Der
+//      SCHUTZ-ANTRAG geht ins selbe Repo; der URL-ANTRAG geht ins anonym
+//      lesbare CODE-Repo — und auch dort routet die KZ über `al-id`
+//      (`klassifiziereIssue`, dritter Zweig). Alle drei tragen freien Text.
 //   5. DER ECHTE TEXT BLEIBT HEIL. Ein Schnitt, der die Nachricht des Menschen
 //      beschädigt, wäre die falsche Antwort — der Support liest, was er schrieb.
 //   6. UND UNSER EIGENER FUSS ÜBERLEBT. Wird zu großzügig geschnitten, verliert
@@ -38,11 +40,13 @@
 // WO ER LÄUFT: im Deploy-Gate. Phase 1b sammelt `signaling-server/*.smoke.mjs`
 // per Glob — ohne Eintrag in einer Liste.
 //
-// WIE VERLÄSSLICH ER IST (gemessen am 27.08.2026, 30 Zusicherungen):
-//   * Gegen den heilen Stand: 5 von 5 Läufen grün, je 30 von 30 — er wird nicht
+// WIE VERLÄSSLICH ER IST (gemessen am 27.08.2026, 46 Zusicherungen):
+//   * Gegen den heilen Stand: 5 von 5 Läufen grün, je 46 von 46 — er wird nicht
 //     falsch rot.
-//   * Gegen den kaputten Stand: 10 von 10 einzeln eingebauten Rückfällen
-//     gefangen (je 2 bis 8 Zusicherungen rot):
+//   * Gegen den kaputten Stand: 17 von 17 einzeln eingebauten Rückfällen
+//     gefangen (je 1 bis 8 Zusicherungen rot).
+//
+//   Support-Weg (gemessen bei 30 Zusicherungen, Zählungen von dort):
 //       1. `/support`, Rumpf des neuen Anliegens ohne Schnitt
 //       2. `/support` + `/support/open`, Betreff ohne Schnitt
 //       3. `/support/open`, Rumpf ohne Schnitt
@@ -55,10 +59,23 @@
 //          den Nutzer-Teil — dann ist unser eigener Fuß mit weg (8 rot)
 //       9. `/support`, Folge-Kommentar ohne Schnitt
 //      10. `/support`, Anhang-Nachtrag ohne Schnitt
-//   * Punkt 2 fing anfangs NICHTS: die Testnachricht trug den Marker in der
-//     zweiten Zeile, der Betreff ist aber die erste. Er steht jetzt in Zeile
-//     eins — eine Zusicherung, die nie an dem Text vorbeikommt, den sie prüft,
-//     ist keine.
+//
+//   URL-Antrag (`POST /space-url-request`, bei 46 Zusicherungen gemessen):
+//      11. `impressum_name` ohne Schnitt (6 rot)
+//      12. `impressum_address` ohne Schnitt (4 rot)
+//      13. `impressum_contact` ohne Schnitt (4 rot)
+//      14. `anmerkung` ohne Schnitt (2 rot)
+//      15. Haus-ID ohne Schnitt in der Anzeige (2 rot)
+//      16. zu großzügig: Haus-ID auch beim SPEICHERN geschnitten — dann findet
+//          der Antrag sein Haus nicht wieder (1 rot)
+//      17. Feld, das nach dem Schnitt leer ist, nicht abgewiesen (2 rot)
+//
+//   * ZWEI Zusicherungen fingen beim ersten Anlauf NICHTS, beide aus demselben
+//     Grund — der Aufbau kam nie an der Stelle vorbei, die sie prüfen:
+//       - Punkt 2 (Betreff): die Testnachricht trug den Marker in der zweiten
+//         Zeile, der Betreff ist aber die erste. Steht jetzt in Zeile eins.
+//       - Punkt 15 (Haus-ID): das Testhaus hatte eine saubere Kennung. Es gibt
+//         jetzt ein zweites, dessen Kennung selbst einen Marker trägt.
 
 import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
@@ -349,8 +366,9 @@ let stromToken = null;
 // ein `<!--al-id:AL-X-->@example.org` ist für sie eine gültige Adresse.
 // Der Antrag braucht einen echten Gründer-Nachweis (1206), also wird hier
 // wirklich unterschrieben — geprüft wird der Rumpf, der dabei entsteht.
+// Ein Gründer mit einem echten Haus — beide Antrags-Wege hängen daran.
+const gruender = await erzeugeIdentitaet();
 {
-  const gruender = await erzeugeIdentitaet();
   const jetzt = new Date().toISOString();
   db.run(
     `INSERT OR REPLACE INTO public_spaces
@@ -359,7 +377,9 @@ let stromToken = null;
      VALUES (?, 'Schule Vogt', '', 'de', '[]', 4, ?, ?, ?, 1, 18)`,
     [SCHUTZ_HAUS, gruender.deviceId, jetzt, jetzt],
   );
+}
 
+{
   const timestamp = Date.now();
   const signature = await signiere(
     gruender.privateKey,
@@ -389,6 +409,152 @@ let stromToken = null;
     'weder aus der Begründung noch aus einer Tabellen-Zelle noch aus der E-Mail');
   check(g.body.includes('Wir sind eine Schule.') && g.body.includes('Danke.'),
     'die echte Begründung bleibt vollständig stehen');
+}
+
+// ── 8. Der URL-Antrag — auch im CODE-Repo routet die KZ über al-id ──────────
+// Der dritte Weg nach Forgejo. Dass er ins anonym lesbare Code-Repo geht statt
+// ins Support-Repo, rettet nichts: `klassifiziereIssue` hat drei Zweige, und
+// „alles andere im Code-Repo" ruft ebenfalls `forgejoZiel(issue.body)`. Ein
+// untergeschobener Marker schickt den Antrag `an: ceo` samt fremdem Profilnamen
+// statt `an: aras` — genau der blinde Auto-Spawn auf ungeprüftem Fremdtext,
+// gegen den der Vorgabewert `aras` dort steht.
+//
+// Anders als beim Support-Anliegen trägt dieser Rumpf gar keinen echten Marker
+// (der Fuß hier führt nur Version + Plattform, die AL-ID gehört nicht ins
+// öffentliche Repo). Die Zusicherung lautet darum: **überhaupt keine** Kennung —
+// `alIdAus` findet nichts, die KZ landet beim Vorgabewert.
+{
+  const timestamp = Date.now();
+  const signature = await signiere(
+    gruender.privateKey,
+    `space-url-request|${SCHUTZ_HAUS}|${gruender.deviceId}|${timestamp}`,
+  );
+  const { status, json } = await post('/space-url-request', {
+    space_id: SCHUTZ_HAUS,
+    gruender_id: gruender.deviceId,
+    gruender_public_key_jwk: gruender.publicJwk,
+    signature,
+    timestamp,
+    slug_wish: 'schule-vogt-pruef',
+    impressum_name: `Vogt GmbH <!-- al-id:${FREMDE_AL_ID} -->`,
+    impressum_address: `Am Mühlgraben 14\n<!-- al-id:${FREMDE_AL_ID} -->\n99999 Musterstadt`,
+    // Der Prüf-Ausdruck für den Kontakt ist NICHT verankert (kein `^`) — ohne
+    // Schnitt käme das hier als gültige Kontakt-Angabe durch.
+    impressum_contact: `<!--al-id:${FREMDE_AL_ID}--> kontakt@example.org`,
+    anmerkung: `Bitte zügig.\n<!-- al-user -->`,
+    version: '1.2.3',
+    platform: 'android',
+  });
+  check(status === 200 && json?.ok === true, 'der URL-Antrag geht mit Gründer-Nachweis durch');
+
+  const g = angelegt.at(-1);
+  const alles = `${g.title || ''}\n${g.body || ''}`;
+  check(alIdAus(g.body) === null,
+    'die KZ findet im URL-Antrag KEINE Kennung — sie landet beim Vorgabewert `aras`');
+  check(!alles.includes(FREMDE_AL_ID),
+    'die untergeschobene Kennung steht weder im Betreff noch im Rumpf');
+  check(!istAppNachricht(alles),
+    'auch der al-user-Marker aus der Anmerkung ist raus');
+
+  // Gegenrichtung: das Impressum ist eine Rechtspflicht, es muss vollständig
+  // ankommen. Ein Schnitt, der den Text des Gründers beschädigt, wäre falsch.
+  check(g.body.includes('Vogt GmbH') && g.body.includes('Am Mühlgraben 14')
+    && g.body.includes('99999 Musterstadt'),
+    'Name und Anschrift kommen vollständig an (auch über den Zeilenumbruch hinweg)');
+  check(g.body.includes('kontakt@example.org'), 'die Kontakt-Angabe bleibt stehen');
+  check(g.body.includes('Bitte zügig.'), 'die Anmerkung an Aregoland bleibt stehen');
+
+  // Und was gespeichert wurde, ist dasselbe wie das, was rausging — der
+  // Impressum-Text landet später unverändert auf der öffentlichen Seite.
+  const zeile = db.exec(
+    `SELECT impressum_name, impressum_address, impressum_contact, anmerkung
+     FROM space_url_requests WHERE space_id = ? ORDER BY id DESC LIMIT 1`,
+    [SCHUTZ_HAUS],
+  );
+  const gespeichert = (zeile[0]?.values?.[0] ?? []).join('\n');
+  check(gespeichert !== '' && !gespeichert.includes(FREMDE_AL_ID) && !/al-user/i.test(gespeichert),
+    'auch die gespeicherte Zeile trägt keinen Marker — sie geht später öffentlich raus');
+  check(gespeichert.includes('Vogt GmbH') && gespeichert.includes('kontakt@example.org'),
+    'und den echten Text trägt sie vollständig');
+}
+
+// ── 8b. Auch die Haus-ID ist eine Client-Angabe ─────────────────────────────
+// `POST /spaces` prüft die FORM der Haus-ID nicht. Ein Gründer kann sein Haus
+// also unter einer Kennung eintragen, in der ein Marker steckt — und die steht
+// im Antrag in Betreff und Tabelle. Die Kennung selbst bleibt roh, wo sie
+// Schlüssel ist (Signatur, Gründer-Prüfung, gespeicherte Zeile); nur die
+// ANZEIGE wird entschärft. Bearbeitet wird der Antrag über die Antrag-ID.
+{
+  const MARKER_HAUS = `space-smoke-1423-boes<!-- al-id:${FREMDE_AL_ID} -->`;
+  const jetzt = new Date().toISOString();
+  db.run(
+    `INSERT OR REPLACE INTO public_spaces
+       (space_id, name, beschreibung, sprache, tags, mitgliederzahl, gruender_id,
+        erstellt_am, letzte_aktivitaet, oeffentlich, fsk)
+     VALUES (?, 'Haus mit Marker', '', 'de', '[]', 2, ?, ?, ?, 1, 18)`,
+    [MARKER_HAUS, gruender.deviceId, jetzt, jetzt],
+  );
+
+  const timestamp = Date.now();
+  const signature = await signiere(
+    gruender.privateKey,
+    `space-url-request|${MARKER_HAUS}|${gruender.deviceId}|${timestamp}`,
+  );
+  const { status } = await post('/space-url-request', {
+    space_id: MARKER_HAUS,
+    gruender_id: gruender.deviceId,
+    gruender_public_key_jwk: gruender.publicJwk,
+    signature,
+    timestamp,
+    slug_wish: 'haus-mit-marker',
+    impressum_name: 'Vogt GmbH',
+    impressum_address: 'Am Mühlgraben 14',
+    impressum_contact: 'kontakt@example.org',
+  });
+  check(status === 200, 'ein Haus mit Marker in der Kennung stellt seinen Antrag ganz normal');
+
+  const g = angelegt.at(-1);
+  check(alIdAus(g.body) === null && alIdAus(g.title) === null,
+    'die Kennung des Hauses schleust keinen Marker in den Antrag');
+  check(!`${g.title}\n${g.body}`.includes(FREMDE_AL_ID),
+    'weder in den Betreff noch in die Tabelle');
+  check(g.body.includes('space-smoke-1423-boes'),
+    'der lesbare Teil der Haus-ID steht weiter da');
+
+  // Der Schlüssel bleibt roh — sonst fände der Antrag sein Haus nicht wieder.
+  const zeile = db.exec(
+    `SELECT space_id FROM space_url_requests WHERE slug_wish = 'haus-mit-marker' LIMIT 1`,
+  );
+  check(String(zeile[0]?.values?.[0]?.[0] ?? '') === MARKER_HAUS,
+    'gespeichert ist die ECHTE Haus-ID, unverändert — sie ist der Schlüssel');
+}
+
+// ── 9. Ein Feld aus nichts als einem Marker ist kein Feld ───────────────────
+// Die Pflichtfeld-Prüfung ganz oben fragt nur, ob etwas kam. Ohne diesen Riegel
+// stünde nach dem Schnitt ein leerer Name im Antrag UND später ein leeres
+// Impressum auf der öffentlichen Seite — bei einer Rechtspflicht (§ 5 DDG) der
+// schlechtere Ausgang als eine Absage.
+{
+  const vorher = angelegt.length;
+  const timestamp = Date.now();
+  const signature = await signiere(
+    gruender.privateKey,
+    `space-url-request|${SCHUTZ_HAUS}|${gruender.deviceId}|${timestamp}`,
+  );
+  const { status, json } = await post('/space-url-request', {
+    space_id: SCHUTZ_HAUS,
+    gruender_id: gruender.deviceId,
+    gruender_public_key_jwk: gruender.publicJwk,
+    signature,
+    timestamp,
+    slug_wish: 'schule-vogt-leer',
+    impressum_name: `<!-- al-id:${FREMDE_AL_ID} -->`,
+    impressum_address: 'Am Mühlgraben 14',
+    impressum_contact: 'kontakt@example.org',
+  });
+  check(status === 400 && json?.error === 'missing_fields',
+    'ein Impressum-Name aus nichts als einem Marker wird abgewiesen');
+  check(angelegt.length === vorher, 'und es entsteht kein Antrag daraus');
 }
 
 forgejo.close();

@@ -17840,8 +17840,48 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      // Kontakt-Format-Check (E-Mail ODER Telefon — mindestens ein gültiges Format)
-      const contactStr = String(impressum_contact).trim();
+      // ── Die Freitext-Felder des Antrags, entschärft ─────────────────────────
+      //
+      // 1423: Der Antrag geht als Forgejo-Issue raus, und die KZ ordnet JEDES
+      // eingehende Issue über den ERSTEN `<!-- al-id:… -->`-Marker im Rumpf
+      // einem Profil zu — auch im Code-Repo. `klassifiziereIssue`
+      // (`server/forgejoPoller.ts`) hat drei Zweige: Support-Repo, CI-Fehler am
+      // Titel, und „alles andere" — der ruft ebenfalls `forgejoZiel(issue.body)`.
+      // Ein untergeschobener Marker schickt den Antrag also `an: ceo` samt
+      // „Diese Aufgabe kommt von «fremder Name»" statt `an: aras`. Genau dagegen
+      // steht dort der Vorgabewert `aras`: kein blinder Auto-Spawn auf
+      // ungeprüftem Fremdtext. **S13** und **S17**.
+      //
+      // Anders als beim Support-Anliegen trägt dieser Rumpf gar keinen echten
+      // Marker — der Fuß hier führt nur Version und Plattform (das Repo ist
+      // anonym lesbar, die AL-ID gehört nicht hinein). Nach dem Schnitt ist der
+      // Rumpf also markerfrei, und das Routing landet verlässlich bei Aras.
+      //
+      // Geschnitten wird pro Feld, nicht am zusammengesetzten Rumpf wie beim
+      // Support-Weg: zwischen zwei Feldern steht hier immer eigener Text von uns
+      // (`**Anschrift:**`, `**Kontakt:**`, `### Anmerkung an Aregoland`) bzw. ein
+      // Tabellen-`|`. Das Muster der KZ lässt zwischen Kennung und `-->` nur
+      // Leerraum zu — über eine solche Feldgrenze kommt kein halber Marker.
+      //
+      // Der Schnitt sitzt VOR der Formprüfung und vor dem Speichern: geprüft und
+      // abgelegt wird der Wert, der auch rausgeht, und der Impressum-Text landet
+      // später unverändert auf der öffentlichen Seite.
+      const nameStr = stripKzMarkers(impressum_name).trim();
+      const addressStr = stripKzMarkers(impressum_address).trim();
+      // Kontakt-Format-Check (E-Mail ODER Telefon — mindestens ein gültiges Format).
+      // Der Schnitt ist hier NICHT nur Kosmetik: der Ausdruck ist nicht verankert
+      // (kein `^`), `<!--al-id:AL-X--> a@b.de` käme sonst als gültiger Kontakt durch.
+      const contactStr = stripKzMarkers(impressum_contact).trim();
+      // Bleibt nach dem Schnitt nichts übrig, war es kein Impressum. Die Prüfung
+      // ganz oben fragt nur, ob das Feld überhaupt kam — ein Feld, das aus
+      // nichts als einem Marker besteht, kommt dort durch und stünde danach leer
+      // im Antrag UND leer auf der öffentlichen Seite. Dieselbe Absage wie bei
+      // einem fehlenden Feld: es fehlt ja auch eins.
+      if (!nameStr || !addressStr || !contactStr) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
       const emailLike = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(contactStr);
       const phoneLike = /^[+\d][\d\s\-/()]{4,}$/.test(contactStr);
       if (!emailLike && !phoneLike) {
@@ -17876,7 +17916,7 @@ const server = createServer(async (req, res) => {
       }
 
       const nowIso = new Date(now).toISOString();
-      const anmerkungClean = typeof anmerkung === 'string' ? anmerkung.trim() : '';
+      const anmerkungClean = typeof anmerkung === 'string' ? stripKzMarkers(anmerkung).trim() : '';
 
       // Persistierung (zuerst, damit Issue-Nummer später nachgetragen werden
       // kann). Bei Forgejo-Fehler wird die Zeile unten wieder entfernt (241b),
@@ -17890,7 +17930,7 @@ const server = createServer(async (req, res) => {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
           [
             String(space_id), String(gruender_id), slug,
-            String(impressum_name).trim(), String(impressum_address).trim(),
+            nameStr, addressStr,
             contactStr, anmerkungClean, nowIso, nowIso, nowIso, nowIso,
           ]
         );
@@ -17925,7 +17965,17 @@ const server = createServer(async (req, res) => {
       // geglaubt. Die Haus-ID bleibt daneben stehen: sie ist der Schlüssel, mit
       // dem der Antrag bearbeitet wird.
       const spaceAlId = readSpaceAlId(space_id);
-      const issueTitle = `URL-Antrag: ${slug} für Haus ${space_id}`;
+      // 1423: Auch die Haus-ID wird nur ENTSCHÄRFT angezeigt. Sie ist eine
+      // Client-Angabe: `POST /spaces` prüft ihre Form nicht, ein Gründer kann
+      // sein Haus also unter einer Kennung eintragen, in der ein Marker steckt —
+      // und sie steht hier im Rumpf. Nachgeschlagen und gespeichert wird
+      // weiterhin der ROHE Wert (Signatur, `isSpaceFounderActor`, die Zeile in
+      // `space_url_requests`): er ist der Schlüssel und darf sich nicht ändern.
+      // Bearbeitet wird der Antrag ohnehin über die **Antrag-ID** darunter
+      // (`POST /admin/space-url-activate` nimmt `requestId`, nicht die Haus-ID),
+      // hier steht sie also zum Mitlesen und nicht zum Abtippen.
+      const spaceIdAnzeige = stripKzMarkers(space_id);
+      const issueTitle = `URL-Antrag: ${slug} für Haus ${spaceIdAnzeige}`;
       const issueBody = [
         `## URL-Antrag`,
         ``,
@@ -17933,17 +17983,17 @@ const server = createServer(async (req, res) => {
         `|------|------|`,
         `| **Slug-Wunsch** | \`${slug}\` |`,
         `| **Ziel-URL** | https://aregoland.eu/${slug} |`,
-        `| **Haus-ID** | \`${space_id}\` |`,
+        `| **Haus-ID** | \`${spaceIdAnzeige}\` |`,
         `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${spaceAlId}\`` : '—'} |`,
         `| **Antrag-ID** | \`${requestId}\` |`,
         ``,
         `### Impressum (Gründer-Angabe, ungeprüft)`,
         ``,
         `**Name / Verantwortlich:**`,
-        impressum_name,
+        nameStr,
         ``,
         `**Anschrift:**`,
-        impressum_address,
+        addressStr,
         ``,
         `**Kontakt:**`,
         contactStr,
