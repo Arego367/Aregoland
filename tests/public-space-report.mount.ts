@@ -97,7 +97,15 @@ export function setzeZustand(z: 'leer' | 'voll'): void {
   zustand = z;
 }
 
-export async function mount(z: 'leer' | 'voll' = 'leer'): Promise<void> {
+export async function mount(
+  z: 'leer' | 'voll' = 'leer',
+  /**
+   * Wie die Seite steht: unter ihrem Kürzel (`kuerzel`, der Normalfall) oder
+   * auf einer Wurzel-Domain (`wurzel`, `aregoland.de` ohne Pfad). Im
+   * Wurzel-Fall lässt der Kopf die Kürzel-Zeile weg (1420am).
+   */
+  wo: 'kuerzel' | 'wurzel' = 'kuerzel',
+): Promise<void> {
   gesendet.length = 0;
   antwort = 'ok';
   zustand = z;
@@ -143,6 +151,8 @@ export async function mount(z: 'leer' | 'voll' = 'leer'): Promise<void> {
     host.id = HOST_ID;
     document.body.appendChild(host);
   }
-  createRoot(host).render(React.createElement(PublicSpace, { slug: 'tischlerei-vogt' }));
+  createRoot(host).render(React.createElement(PublicSpace, {
+    slug: 'tischlerei-vogt', vonWurzel: wo === 'wurzel',
+  }));
   await new Promise((r) => setTimeout(r, 250));
 }

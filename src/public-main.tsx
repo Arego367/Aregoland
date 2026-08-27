@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import PublicSpace from "./app/components/PublicSpace";
 import "./styles/public.css";
-import { extractSlug, rootSpaceSlug } from "./public-root";
+import { seitenZiel } from "./public-root";
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
 // (z.B. von einer früheren App-Variante auf dieser Domain) noch läuft,
@@ -42,17 +42,10 @@ function normalizedPath(): string {
   return window.location.pathname.replace(/^\//, "").replace(/\/$/, "");
 }
 
-function zeigeHaus(kuerzel: string): void {
-  createRoot(document.getElementById("root")!).render(<PublicSpace slug={kuerzel} />);
-}
-
-const slug = extractSlug(normalizedPath());
-
-if (slug) {
-  zeigeHaus(slug);
-} else {
-  rootSpaceSlug().then((wurzelHaus) => {
-    if (wurzelHaus) zeigeHaus(wurzelHaus);
-    else window.location.replace("/index.html");
-  });
-}
+// Entschieden wird in `public-root.ts`, hier wird nur noch gerendert. Das
+// Ergebnis geht als Ganzes weiter (`{...ziel}`) — so kann `vonWurzel` auf dem
+// Weg nicht verlorengehen, und die Entscheidung hängt an EINEM Prüflauf.
+seitenZiel(normalizedPath()).then((ziel) => {
+  if (ziel) createRoot(document.getElementById("root")!).render(<PublicSpace {...ziel} />);
+  else window.location.replace("/index.html");
+});

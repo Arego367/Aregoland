@@ -64,3 +64,26 @@ export async function rootSpaceSlug(): Promise<string | null> {
     return null;
   }
 }
+
+/** Was die Seite zeigen soll — genau die Eigenschaften, die `PublicSpace` braucht. */
+export interface SeitenZiel {
+  slug: string;
+  vonWurzel: boolean;
+}
+
+/**
+ * Die ganze Weg-Entscheidung an EINER Stelle: welches Haus, und steht es auf
+ * der Wurzel? `null` heißt „nichts zu zeigen" — dann geht es in die App.
+ *
+ * Warum das hier liegt und nicht im Einstieg: der Einstieg reicht das Ergebnis
+ * nur noch als Ganzes weiter (`<PublicSpace {...ziel} />`). Damit kann das
+ * `vonWurzel` unterwegs nicht verlorengehen — es gibt keine Stelle mehr, an der
+ * jemand die Kennung nimmt und die Flagge vergisst. Vorher gab es die, und kein
+ * Prüflauf hätte es gemerkt (gemessen in 1420am: die Mutation lief grün durch).
+ */
+export async function seitenZiel(pfad: string): Promise<SeitenZiel | null> {
+  const slug = extractSlug(pfad);
+  if (slug) return { slug, vonWurzel: false };
+  const wurzel = await rootSpaceSlug();
+  return wurzel ? { slug: wurzel, vonWurzel: true } : null;
+}

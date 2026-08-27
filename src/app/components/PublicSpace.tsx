@@ -416,7 +416,19 @@ function MeldeFuss({
   );
 }
 
-export default function PublicSpace({ slug }: { slug: string }) {
+export default function PublicSpace({ slug, vonWurzel = false }: {
+  slug: string;
+  /**
+   * Steht diese Seite auf einer WURZEL-Domain (`aregoland.de` statt
+   * `aregoland.de/<kürzel>`)? Dann fällt die Kürzel-Zeile im Kopf weg (1420am).
+   *
+   * Grund: dort verweist sie auf einen Ort, an dem der Besucher längst ist —
+   * die Adresse steht in seiner Adresszeile. Schlimmer noch, sie zeigt ihm eine
+   * ANDERE Adresse als die, die er aufgerufen hat, und legt das Kürzel offen,
+   * das ein Besucher nie zu sehen bekommen soll (Aras' Zusage, 1420s).
+   */
+  vonWurzel?: boolean;
+}) {
   const [data, setData] = useState<PublicSpaceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -487,6 +499,11 @@ export default function PublicSpace({ slug }: { slug: string }) {
   const zeigeTermine = !!blocks.termine && upcomingEvents.length > 0;
   const zeigeDateien = !!blocks.dateien && downloads.length > 0;
 
+  // Was im Kopf unter dem Namen steht. Beides kann fehlen — dann fällt die
+  // ganze Zeile weg, statt als leerer Absatz Platz zu nehmen.
+  const zeigeZahl = !!data.show_member_count && typeof space.member_count === "number";
+  const zeigeKuerzel = !vonWurzel;
+
   const rechtstexte = ([
     ["recht:datenschutz", "Datenschutz"],
     ["recht:agb", "AGB"],
@@ -505,20 +522,22 @@ export default function PublicSpace({ slug }: { slug: string }) {
           <MediaScrim side="bottom" />
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
             <h1 className="font-bold text-white text-2xl">{space.name}</h1>
-            <p className="text-xs text-white mt-1 flex items-center gap-1 flex-wrap">
-              {/* Die Mitglieder-Zahl steht hier NUR, wenn der Gründer sie
-                  eingeschaltet hat. Bis 1421 stand sie unbedingt da — für ein
-                  Unternehmen ist „1 Mitglied" keine Angabe, die es machen will,
-                  und abschalten konnte es das nicht (S6/P16). */}
-              {data.show_member_count && typeof space.member_count === "number" && (
-                <>
-                  <Users size={11} aria-hidden="true" />
-                  {space.member_count} {space.member_count === 1 ? "Mitglied" : "Mitglieder"}
-                  <span className="mx-1 opacity-50">·</span>
-                </>
-              )}
-              <span className="font-mono opacity-75">aregoland.eu/{slug}</span>
-            </p>
+            {(zeigeZahl || zeigeKuerzel) && (
+              <p className="text-xs text-white mt-1 flex items-center gap-1 flex-wrap">
+                {/* Die Mitglieder-Zahl steht hier NUR, wenn der Gründer sie
+                    eingeschaltet hat. Bis 1421 stand sie unbedingt da — für ein
+                    Unternehmen ist „1 Mitglied" keine Angabe, die es machen will,
+                    und abschalten konnte es das nicht (S6/P16). */}
+                {zeigeZahl && (
+                  <>
+                    <Users size={11} aria-hidden="true" />
+                    {space.member_count} {space.member_count === 1 ? "Mitglied" : "Mitglieder"}
+                  </>
+                )}
+                {zeigeZahl && zeigeKuerzel && <span className="mx-1 opacity-50">·</span>}
+                {zeigeKuerzel && <span className="font-mono opacity-75">aregoland.eu/{slug}</span>}
+              </p>
+            )}
           </div>
         </div>
 

@@ -24,12 +24,14 @@ const HOST = '#public-space-report-test-host';
 // Bündel); ein hoher Ausschnitt misst dieselbe Sache ohne den Umweg.
 test.use({ viewport: { width: 1280, height: 2400 } });
 
-async function mount(page: Page, zustand: 'leer' | 'voll'): Promise<void> {
+async function mount(
+  page: Page, zustand: 'leer' | 'voll', wo: 'kuerzel' | 'wurzel' = 'kuerzel',
+): Promise<void> {
   await page.goto('/');
-  await page.evaluate(async (z) => {
+  await page.evaluate(async ([z, w]) => {
     const m = await import('/tests/public-space-report.mount.ts');
-    await m.mount(z as 'leer' | 'voll');
-  }, zustand);
+    await m.mount(z as 'leer' | 'voll', w as 'kuerzel' | 'wurzel');
+  }, [zustand, wo]);
   await page.waitForSelector(HOST);
 }
 
@@ -133,5 +135,41 @@ test.describe('Öffentliche Haus-Seite — alles an', () => {
     await expect(verweis).toHaveCount(1);
     // Das Ziel gibt es wirklich — ein Verweis ins Leere wäre schlimmer als keiner.
     await expect(page.locator(`${HOST} #recht-datenschutz`)).toHaveCount(1);
+  });
+});
+
+/**
+ * Die Kürzel-Zeile im Kopf (1420am).
+ *
+ * Steht die Seite auf einer WURZEL-Domain, zeigte sie dem Besucher bis hierher
+ * eine ANDERE Adresse als die, die er aufgerufen hat („aregoland.eu/manoland"
+ * auf `aregoland.de`) — und legte damit ein Kürzel offen, das er nach unserer
+ * eigenen Zusage nie zu sehen bekommt (1420s). Auf `/<kürzel>` ist dieselbe
+ * Zeile richtig und bleibt.
+ *
+ * Beide Richtungen stehen hier: ohne den Gegenfall („auf dem Kürzel steht sie")
+ * ginge auch ein Umbau durch, der die Zeile ÜBERALL entfernt.
+ */
+test.describe('Kürzel-Zeile im Kopf', () => {
+  test('steht auf der eigenen Kürzel-Adresse', async ({ page }) => {
+    await mount(page, 'voll', 'kuerzel');
+    await expect(page.locator(HOST)).toContainText('aregoland.eu/tischlerei-vogt');
+  });
+
+  test('fällt auf der Wurzel weg', async ({ page }) => {
+    await mount(page, 'voll', 'wurzel');
+    await expect(page.locator(HOST)).not.toContainText('aregoland.eu/tischlerei-vogt');
+    // Der Rest des Kopfes bleibt: Name und Mitglieder-Zahl stehen weiter da.
+    await expect(page.locator(`${HOST} h1`)).toHaveText('Tischlerei Vogt');
+    await expect(page.locator(HOST)).toContainText('4 Mitglieder');
+  });
+
+  test('auf der Wurzel ohne Mitglieder-Zahl bleibt keine leere Zeile stehen', async ({ page }) => {
+    // Der Fall, der beim Umbau leicht übrig bleibt: beide Teile der Zeile sind
+    // weg, der Absatz drumherum aber nicht — er nimmt dann Platz und schiebt
+    // den Namen hoch. Gemessen wird darum das ELEMENT, nicht der Text.
+    await mount(page, 'leer', 'wurzel');
+    await expect(page.locator(`${HOST} h1 + p`)).toHaveCount(0);
+    await expect(page.locator(`${HOST} h1`)).toHaveText('Tischlerei Vogt');
   });
 });

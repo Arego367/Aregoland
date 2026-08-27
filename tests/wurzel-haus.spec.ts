@@ -95,3 +95,40 @@ test.describe('Das Haus auf der Wurzel', () => {
     expect(ergebnis).toBeNull();
   });
 });
+
+/**
+ * Die ganze Weg-Entscheidung (1420am) — welches Haus, und steht es auf der
+ * Wurzel? Der Einstieg reicht sie als Ganzes an `PublicSpace` weiter.
+ *
+ * Warum das hier steht: die Seiten-Spec mountet `PublicSpace` mit der Flagge
+ * DIREKT und misst darum nie, ob der Einstieg sie überhaupt setzt. Genau diese
+ * Mutation lief grün durch, bevor die Entscheidung hierher gezogen wurde.
+ */
+test.describe('Was die Seite zeigen soll', () => {
+  async function ziel(page: Page, pfad: string, antworten: Record<string, unknown>) {
+    await page.goto('/');
+    return page.evaluate(async ([pf, a]) => {
+      const m = await import('/tests/wurzel-haus.mount.ts');
+      return m.frageZiel(pf as string, a as Record<string, never>);
+    }, [pfad, antworten]) as Promise<{ slug: string; vonWurzel: boolean } | null>;
+  }
+
+  test('ein Kürzel im Pfad ist NICHT die Wurzel', async ({ page }) => {
+    const z = await ziel(page, 'tischlerei-vogt', {});
+    expect(z).toEqual({ slug: 'tischlerei-vogt', vonWurzel: false });
+  });
+
+  test('der leere Pfad ist die Wurzel — und sagt das auch', async ({ page }) => {
+    const z = await ziel(page, '', {
+      '/public-root': { status: 200, body: { slug: KUERZEL } },
+      [HAUS_ADRESSE]: LEBENDIG,
+    });
+    // `vonWurzel` ist das Feld, an dem die Kürzel-Zeile im Kopf hängt.
+    expect(z).toEqual({ slug: KUERZEL, vonWurzel: true });
+  });
+
+  test('nichts zu zeigen bleibt null', async ({ page }) => {
+    const z = await ziel(page, '', { '/public-root': { status: 200, body: { slug: '' } } });
+    expect(z).toBeNull();
+  });
+});

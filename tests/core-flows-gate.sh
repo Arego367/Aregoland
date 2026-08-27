@@ -4192,6 +4192,17 @@ PLAYWRIGHT_TESTS=(
   #       immer -> rot; Siegel zeigt die Geraete-Kennung -> rot;
   #       Datenschutz-Verweis immer -> rot; langer Text nie angerissen -> rot;
   #       leerer Abschnitt trotzdem gerendert -> rot. 5 von 5 gefangen.
+  #       Seit 1420am zusaetzlich die KUERZEL-ZEILE im Kopf: sie steht auf der
+  #       eigenen Kuerzel-Adresse und faellt auf einer WURZEL-Domain weg. Dort
+  #       zeigte sie dem Besucher eine ANDERE Adresse als die aufgerufene
+  #       ("aregoland.eu/manoland" auf aregoland.de) und legte ein Kuerzel
+  #       offen, das er nach unserer eigenen Zusage nie sieht (1420s). Beide
+  #       Richtungen stehen drin — ohne den Gegenfall ginge auch ein Umbau
+  #       durch, der die Zeile UEBERALL entfernt. Dazu der Fall, der beim Umbau
+  #       leicht uebrig bleibt: ohne Mitglieder-Zahl UND ohne Kuerzel darf kein
+  #       leerer Absatz stehenbleiben (gemessen am ELEMENT, nicht am Text).
+  #       Gegenprobe: Zeile steht wieder immer -> 2 rot; Zeile ueberall weg ->
+  #       1 rot; leerer Absatz bleibt -> 1 rot.
   #       ACHTUNG beim Aendern: die Pruefung auf „genau ein Abschnitt" ist die
   #       tragende — eine Suche nach dem alten Wortlaut („0 zum Laden") fing den
   #       leeren Abschnitt NICHT, weil er den Text ja gar nicht mehr traegt
@@ -4264,6 +4275,16 @@ PLAYWRIGHT_TESTS=(
   #       genommen -> 1 rot. 4 von 4 Mutationen gefangen. Gegen den heilen Stand
   #       5 von 5 Laeufe gruen, ~4,5 s, kein WebRTC, kein Signaling-Server
   #       (fetch ist vorgetaeuscht), deterministisch.
+  #       Seit 1420am haengt hier auch die WEG-ENTSCHEIDUNG (`seitenZiel`):
+  #       welches Haus, und steht es auf der Wurzel? Der Einstieg reicht sie als
+  #       Ganzes an PublicSpace weiter (`{...ziel}`), damit die `vonWurzel`-
+  #       Flagge unterwegs nicht verlorengehen kann. Vorher konnte sie das: die
+  #       Seiten-Spec mountet PublicSpace mit der Flagge DIREKT und misst nie,
+  #       ob der Einstieg sie setzt — die Mutation "Einstieg reicht sie nicht
+  #       durch" lief nachweislich GRUEN durch. Darum liegt die Entscheidung
+  #       jetzt in public-root.ts und wird hier gemessen.
+  #       Gegenprobe dazu: Wurzel wird nicht als Wurzel gemeldet -> 1 rot;
+  #       Kuerzel-Pfad gilt faelschlich als Wurzel -> 1 rot.
   tests/wurzel-haus.spec.ts
   # DIE APP UNTERSCHREIBT IHRE ANTRAEGE (1420, Card 6.66). Anlass: Aras kam
   #       ueber die App nicht an eine oeffentliche Haus-Adresse und bekam
