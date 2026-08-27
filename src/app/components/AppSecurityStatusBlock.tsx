@@ -18,6 +18,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
+import { serverHost } from "@/app/lib/server-base";
 import { CheckCircle2, ShieldCheck, ShieldAlert, Smartphone, Globe, RefreshCw, Package } from "lucide-react";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { getBundleIntegrityStatus, getLocalBundleCommit } from "@/app/lib/bundle-integrity";
@@ -136,7 +137,15 @@ export function AppSecurityStatusBlock() {
             className="bg-warning-soft border border-warning/30 rounded-lg px-3 py-2 mt-2 text-[11px] text-warning leading-relaxed"
             role="status"
           >
-            {t("spaces.officialStatusUnsigned", { domain: "app.aregoland.eu" })}
+            {/* 1420v: Der Host stand hier fest auf `app.aregoland.eu`. Seit alle
+                drei App-Adressen die App selbst ausliefern, wäre das für jeden
+                Zweiten die FALSCHE Adresse — der Satz sagt „wenn du sie von
+                dort hast, ist alles in Ordnung", und ein Sicherheits-Satz, der
+                die falsche Herkunft nennt, ist schlimmer als keiner (**S7**).
+                `serverHost()` nennt den Ort, von dem diese App wirklich kommt:
+                im Browser den eigenen Ursprung, in der eingebetteten Hülle
+                weiterhin `app.aregoland.eu`. */}
+            {t("spaces.officialStatusUnsigned", { domain: serverHost() })}
           </div>
         )}
 

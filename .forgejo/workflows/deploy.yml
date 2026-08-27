@@ -580,6 +580,14 @@ jobs:
               [ "$IM_CODE" = "200" ] || { echo "aregoland.eu/impressum antwortet $IM_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
               curl -sk https://aregoland.eu/impressum | grep -q "Angaben gemaess\|Angaben gemäß" \
                 || { echo "aregoland.eu/impressum antwortet zwar, traegt aber das Impressum nicht (Kuerzel-Rueckfall statt location = /impressum?)"; exit 1; }
+              # 1420v: Alle drei App-Adressen liefern die App SELBST aus — kein
+              # Sprung mehr von .de/.com auf .eu (Aras: keine Verlinkung, das
+              # werde als Spam gesehen). Ein 301/302 hier hiesse, der
+              # Weiterleitungs-Block ist zurueck; gemessen wird darum auf 200.
+              for H in app.aregoland.eu app.aregoland.de app.aregoland.com; do
+                A_CODE=$(curl -sk -o /dev/null -w "%{http_code}" "https://$H/")
+                [ "$A_CODE" = "200" ] || { echo "$H/ antwortet $A_CODE statt 200 — liefert die Adresse die App nicht selbst aus (Weiterleitung zurueck)?"; exit 1; }
+              done
               # 1420: Die Wurzel zeigt das Haus, dessen Kürzel in
               # `$aregoland_wurzel_haus` steht (deploy/nginx/aregoland.conf) —
               # ohne Eintrag weiter die App. Beide Zustände sind richtig, ein

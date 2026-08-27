@@ -27,8 +27,20 @@ import { isTauri } from '@/app/lib/tauri-bridge';
 /** Produktions-Backend — Ziel im eingebetteten Modus. */
 const BACKEND_HOST = 'app.aregoland.eu';
 
-/** Hosts, die SELBST das Backend sind (dann ist `location` schon richtig). */
-const BACKEND_ORIGIN_HOSTS = new Set([BACKEND_HOST, 'dev.aregoland.eu']);
+/**
+ * Hosts, die SELBST das Backend sind (dann ist `location` schon richtig).
+ *
+ * Seit 1420v liefern alle drei `app.`-Adressen die App aus, nicht nur die .eu —
+ * sie sind damit ebenfalls Backend-Ursprünge. Im reinen Browser ändert das
+ * nichts (dort greift `isEmbeddedShell()` ohnehin nie); es zählt für eine
+ * Hülle, die von einer dieser Adressen lädt: ohne den Eintrag hielte sie sich
+ * für eingebettet und spräche quer zu `app.aregoland.eu`, statt bei ihrem
+ * eigenen Ursprung zu bleiben. `BACKEND_HOST` bleibt die .eu — das ist das
+ * Ziel für die WIRKLICH eingebettete Hülle, die von keinem dieser Namen lädt.
+ */
+const BACKEND_ORIGIN_HOSTS = new Set([
+  BACKEND_HOST, 'app.aregoland.de', 'app.aregoland.com', 'dev.aregoland.eu',
+]);
 
 /**
  * Läuft die App als eingebettetes lokales Bundle (Oberfläche NICHT vom Backend
