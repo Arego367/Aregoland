@@ -18,6 +18,12 @@
 @import './theme.css';
 
 @source '../public-main.tsx';
+/* Aufgabe 1420 — beim leeren Pfad fragt der Einstieg, welches Haus auf der
+ * Wurzel steht. Die Datei traegt keine einzige Klasse; aufgezaehlt wird sie
+ * trotzdem, weil der Waechter oben JEDE Buendel-Datei verlangt. Eine Ausnahme
+ * fuer „traegt gerade keine Klassen" waere in dem Moment still falsch, in dem
+ * jemand die erste hinzufuegt. */
+@source '../public-root.ts';
 @source '../app/components/PublicSpace.tsx';
 @source '../app/components/MediaOverlay.tsx';
 /* Aufgabe 1421 — der Melde-Weg (DSA Art. 16) benutzt die kanonischen Bausteine

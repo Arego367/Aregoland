@@ -568,6 +568,27 @@ jobs:
               # wäre ein Rechts-Problem, kein Schönheitsfehler.
               DS_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/datenschutz)
               [ "$DS_CODE" = "200" ] || { echo "aregoland.eu/datenschutz antwortet $DS_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
+              # 1420: Die Wurzel zeigt das Haus, dessen Kürzel in
+              # `$aregoland_wurzel_haus` steht (deploy/nginx/aregoland.conf) —
+              # ohne Eintrag weiter die App. Beide Zustände sind richtig, ein
+              # DRITTER wäre der Fehler: 404 oder 500 auf der Wurzel-Domain
+              # heißt, dass die nginx-Zeile kaputt ist, und dort hängt dann auch
+              # das Impressum. Kein Prüflauf deckt das ab, nginx-Verhalten sieht
+              # man nur am laufenden Server.
+              for H in aregoland.eu aregoland.de aregoland.com; do
+                W_CODE=$(curl -sk -o /dev/null -w "%{http_code}" "https://$H/")
+                case "$W_CODE" in
+                  200|302) ;;
+                  *) echo "$H/ antwortet $W_CODE — erwartet 302 (in die App) oder 200 (Wurzel-Haus)"; exit 1 ;;
+                esac
+              done
+              # Und die Zeile selbst muss lesbar sein: die Seite fragt sie beim
+              # Start ab. Kommt dort kein JSON, findet die Wurzel ihr Haus nie.
+              PR_CT=$(curl -sk -o /dev/null -w "%{content_type}" https://aregoland.eu/public-root)
+              case "$PR_CT" in
+                application/json*) ;;
+                *) echo "aregoland.eu/public-root antwortet als '$PR_CT' statt JSON — fehlt die location in deploy/nginx/aregoland.conf?"; exit 1 ;;
+              esac
               echo "dev + app health check passed"
             '
 

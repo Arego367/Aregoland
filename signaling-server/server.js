@@ -1176,8 +1176,9 @@ const RESERVED_URL_SLUGS = new Set([
   'profil', 'me', 'oauth', 'auth', 'callback', 'about', 'ueber',
   // 242b: real existierende Hauptseiten-Pfade — als Slug beantragbar, aber von
   // public-main.tsx/nginx überschattet (→ toter Slug). 'konto-loeschen'
-  // (statische Seite), 'get' (Empfänger-Seite 1254c).
-  'konto-loeschen', 'get',
+  // (statische Seite), 'get' (Empfänger-Seite 1254c), 'public-root' (nginx
+  // sagt dort, welches Haus auf der Wurzel steht — 1420).
+  'konto-loeschen', 'get', 'public-root',
 ]);
 
 // Aufgabe 1138 — Transparenz-Stats: Datenschutz-Threshold + monatliche Server-Kosten.

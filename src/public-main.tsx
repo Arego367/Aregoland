@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import PublicSpace from "./app/components/PublicSpace";
 import "./styles/public.css";
+import { extractSlug, rootSpaceSlug } from "./public-root";
 
 // Self-Unregister: Hauptseite darf keinen SW haben. Wenn ein alter SW
 // (z.B. von einer früheren App-Variante auf dieser Domain) noch läuft,
@@ -19,35 +20,39 @@ if (typeof caches !== "undefined") {
 /**
  * Routing für die Hauptseite:
  *   /<kürzel>        → PublicSpace (Haus mit freigeschalteter Adresse)
- *   /                → App (die Sonder-Ansicht ist ausgebaut, siehe unten)
+ *   /                → das Haus, das auf der Wurzel steht (siehe unten)
  *   /datenschutz, /konto-loeschen, /assets/* → static (von nginx vor uns geroutet)
  *
  * Kürzel-Format: 3–40 Zeichen, Kleinbuchstaben/Zahlen/`_`/`-`, beginnt+endet mit
- * alphanumerisch. Reservierte Kürzel (`app`, `datenschutz`, …) fängt nginx und der
- * Antrag-Validator schon vorher ab — hier nur Format-Check.
+ * alphanumerisch (`SLUG_FORMAT`). Reservierte Kürzel (`app`, `datenschutz`, …)
+ * fängt nginx und der Antrag-Validator schon vorher ab — hier nur Format-Check.
  *
- * Die Sonder-Ansicht ohne Kürzel (`PublicOfficialSpace`, Schaufenster mit
- * Neuigkeiten/Download/Über/Datenschutz) gibt es nicht mehr: das Aregoland-Haus
- * entsteht als Haus wie jedes andere und bekommt dann eine Adresse wie jedes
- * andere. Ohne Kürzel geht es darum in die App. `/index.html` statt einer festen
- * Adresse, weil nginx genau diesen Pfad auf `aregoland.eu` schon auf
- * `app.aregoland.eu` umleitet (Schaufenster-Härtung) — und beim Entwickeln liegt
- * dort die App-Hülle desselben Bau-Ordners.
+ * Die Wurzel (1420): dort steht das Haus, dessen Kürzel in nginx eingetragen
+ * ist — dieselbe Seite wie `/<kürzel>`, nur ohne dass sich die Adresse bewegt.
+ * Steht dort keins, liefert nginx diese Seite auf der Wurzel gar nicht erst aus
+ * (302 in die App). Hierher kommt die Wurzel also nur MIT Eintrag; die Absage
+ * unten ist der Fall, dass er ins Leere zeigt — dann geht es weiter wie
+ * vorher. Welches Haus und ob es trägt: `public-root.ts`.
+ *
+ * `/index.html` statt einer festen Adresse, weil nginx genau diesen Pfad auf
+ * `aregoland.eu` schon auf `app.aregoland.eu` umleitet (Schaufenster-Härtung)
+ * — und beim Entwickeln liegt dort die App-Hülle desselben Bau-Ordners.
  */
 function normalizedPath(): string {
   return window.location.pathname.replace(/^\//, "").replace(/\/$/, "");
 }
 
-function extractSlug(path: string): string | null {
-  if (!path) return null;
-  if (!/^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/.test(path)) return null;
-  return path;
+function zeigeHaus(kuerzel: string): void {
+  createRoot(document.getElementById("root")!).render(<PublicSpace slug={kuerzel} />);
 }
 
 const slug = extractSlug(normalizedPath());
 
 if (slug) {
-  createRoot(document.getElementById("root")!).render(<PublicSpace slug={slug} />);
+  zeigeHaus(slug);
 } else {
-  window.location.replace("/index.html");
+  rootSpaceSlug().then((wurzelHaus) => {
+    if (wurzelHaus) zeigeHaus(wurzelHaus);
+    else window.location.replace("/index.html");
+  });
 }

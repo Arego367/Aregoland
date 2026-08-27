@@ -4208,6 +4208,33 @@ PLAYWRIGHT_TESTS=(
   #       Stand 5 von 5 Laeufe gruen, ~23 s fuer alle 18 Faelle, kein WebRTC,
   #       deterministisch.
   tests/website-section.spec.ts
+  # DAS HAUS AUF DER WURZEL (1420, Card 6.106). `aregoland.de`, `.eu` und
+  #       `.com` zeigen nicht mehr pauschal in die App, sondern das Haus, dessen
+  #       Kuerzel in nginx steht (`$aregoland_wurzel_haus`). Damit haengt an
+  #       diesem Weg das IMPRESSUM und die Datenschutz-Angabe — und das Haus
+  #       darunter kann verschwinden: eine Haus-Adresse darf ruhen (1421l), ein
+  #       Haus kann aus dem Verzeichnis fallen. Dann antwortet
+  #       /public-space/<kuerzel> ohne Haus, und `PublicSpace` schriebe „Diese
+  #       Seite existiert nicht" auf DREI Wurzel-Domains. Genau davor steht die
+  #       zweite Frage in `rootSpaceSlug()`; sie sieht wie eine doppelte Abfrage
+  #       aus und verschwindet ohne Prueflauf beim naechsten Aufraeumen.
+  #       Am Server sieht man davon nichts: /public-root gibt in jedem Fall
+  #       dieselbe Konfigurations-Zeile zurueck. Was daraus wird, entscheidet
+  #       allein die Seite.
+  #       Geprueft: ohne Eintrag bleibt die Wurzel die App und es wird NICHTS
+  #       nachgeschlagen; ein eingetragenes lebendiges Haus wird gezeigt und
+  #       genau die Adresse geholt, die `PublicSpace` gleich darauf selbst holt
+  #       (Zwischenspeicher-Treffer statt zweitem Netzgang); ruhende Seite ->
+  #       App; verschwundenes Haus (404) -> App; ein kaputter Eintrag wandert
+  #       NICHT als Pfad in eine zweite Anfrage; Netzfehler -> App (P16).
+  #       Gegenprobe vor dem Eintragen, je einzeln eingebaut:
+  #       Lebendigkeits-Pruefung ganz weg -> 3 von 6 rot; Format-Pruefung des
+  #       eingetragenen Werts weg -> 1 rot; Haus-Feld beim Nachschlagen
+  #       ignoriert -> 1 rot; Netzfehler verschluckt und Kuerzel trotzdem
+  #       genommen -> 1 rot. 4 von 4 Mutationen gefangen. Gegen den heilen Stand
+  #       5 von 5 Laeufe gruen, ~4,5 s, kein WebRTC, kein Signaling-Server
+  #       (fetch ist vorgetaeuscht), deterministisch.
+  tests/wurzel-haus.spec.ts
   # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
   #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat
   #       frueher beides gleichzeitig: an jeder Zeile ein Loeschen-Kreuz, unten

@@ -1,0 +1,66 @@
+/**
+ * Welches Haus auf der Wurzel steht — `aregoland.eu`, `aregoland.de`,
+ * `aregoland.com` (Deckblatt 1420, Card 6.106; Aras 1342bz: „das der
+ * Aregoland Haus direkt auf aregoland.de geht").
+ *
+ * Das Kürzel selbst liegt in nginx (`deploy/nginx/aregoland.conf`,
+ * `$aregoland_wurzel_haus`) — an genau der Stelle, die auch entscheidet, ob die
+ * Wurzel diese Seite überhaupt ausliefert. Ein Ort, kein zweiter, der davon
+ * abweichen könnte. `/public-root` gibt den Wert zurück, wie er dort steht;
+ * ohne Eintrag steht dort ein leerer String und die Wurzel bleibt die App.
+ *
+ * Warum danach NOCH einmal gefragt wird: „eingetragen" heißt nicht „lebendig".
+ * Eine Haus-Adresse kann ruhen (1421l) oder mit ihrem Haus verschwinden — dann
+ * antwortet `/public-space/<kürzel>` mit 404 bzw. ohne Haus, und `PublicSpace`
+ * schriebe „Diese Seite existiert nicht" auf DREI Wurzel-Domains, Impressum
+ * inklusive. In dem Fall geht die Wurzel dorthin zurück, wo sie vorher war: in
+ * die App (**P16** — im Zweifel bleibt der Zustand stehen, der trägt).
+ *
+ * Die zweite Frage kostet nichts weiter: die Antwort ist 60 s
+ * zwischengespeichert, und `PublicSpace` holt gleich darauf dieselbe Adresse.
+ */
+
+/** 3–40 Zeichen, klein, beginnt und endet alphanumerisch — wie der Antrag. */
+export const SLUG_FORMAT = /^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/;
+
+/** Ein Pfad-Abschnitt, sofern er als Haus-Kürzel durchgeht — sonst `null`. */
+export function extractSlug(path: string): string | null {
+  if (!path) return null;
+  if (!SLUG_FORMAT.test(path)) return null;
+  return path;
+}
+
+/** Das Kürzel des Wurzel-Hauses, wenn es eins gibt und seine Seite trägt. */
+export async function rootSpaceSlug(): Promise<string | null> {
+  let slug: string | null;
+  try {
+    const antwort = await fetch("/public-root", { headers: { Accept: "application/json" } });
+    if (!antwort.ok) return null;
+    const gelesen: unknown = await antwort.json();
+    const roh =
+      typeof gelesen === "object" && gelesen !== null
+        ? (gelesen as { slug?: unknown }).slug
+        : null;
+    // Der Wert kommt aus unserer eigenen Konfiguration und wird trotzdem
+    // geprüft: ein Tippfehler in der nginx-Zeile soll hier enden und nicht als
+    // Pfad in die nächste Anfrage wandern.
+    slug = typeof roh === "string" ? extractSlug(roh) : null;
+    if (!slug) return null;
+  } catch {
+    return null;
+  }
+
+  try {
+    const antwort = await fetch(`/public-space/${encodeURIComponent(slug)}`);
+    if (!antwort.ok) return null;
+    const daten: unknown = await antwort.json();
+    // `space` fehlt bei einer ruhenden Seite (`{ slug, dormant: true }`) genau
+    // so wie bei einer, die es nicht mehr gibt. Beides ist derselbe Fall: die
+    // Wurzel hat nichts zu zeigen.
+    const traegt =
+      typeof daten === "object" && daten !== null && !!(daten as { space?: unknown }).space;
+    return traegt ? slug : null;
+  } catch {
+    return null;
+  }
+}
