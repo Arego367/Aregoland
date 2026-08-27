@@ -48,7 +48,10 @@ export type SiteBlockId =
 /** Die Zeichen-Obergrenzen je Feld — dieselben, die der Server durchsetzt. */
 export const SITE_LIMITS: Record<SiteBlockId, { felder: Record<string, number>; maxEintraege: number }> = {
   kopf: { felder: {}, maxEintraege: 0 },
-  impressum: { felder: { name: 200, address: 400, contact: 300, vertretung: 200, register: 200, ustid: 60 }, maxEintraege: 0 },
+  // `ustid` trägt die ANGABE zur Umsatzsteuer, nicht nur eine Nummer: bei
+  // kleinen Häusern ist das ein Satz („Kleinunternehmer nach § 19 UStG — keine
+  // Umsatzsteuer-Identifikationsnummer"), und der ist länger als 60 Zeichen.
+  impressum: { felder: { name: 200, address: 400, contact: 300, vertretung: 200, register: 200, ustid: 200 }, maxEintraege: 0 },
   willkommen: { felder: { heading: 120, text: 2_000 }, maxEintraege: 0 },
   angebot: { felder: { title: 120, text: 400 }, maxEintraege: 12 },
   kontakt: { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 },
@@ -89,6 +92,35 @@ export interface SiteBlockPayload {
   email?: string;
   hours?: string;
   items?: Array<{ title?: string; text?: string; date?: string }>;
+}
+
+/**
+ * Trägt dieser Baustein überhaupt etwas? (Aufgabe 1435)
+ *
+ * Spiegel von `siteBlockHatInhalt` in `signaling-server/server.js` — dieselbe
+ * Frage auf beiden Seiten. Hier entscheidet sie, was in der Zeile steht und ob
+ * der Schalter überhaupt schalten darf; dort ist sie der Riegel.
+ */
+export function siteBlockHatInhalt(blockId: SiteBlockId, payload?: SiteBlockPayload): boolean {
+  const spec = SITE_LIMITS[blockId];
+  if (!spec || !payload) return false;
+  if (spec.maxEintraege > 0) return (payload.items?.length ?? 0) > 0;
+  return Object.keys(spec.felder).some(
+    (feld) => String((payload as Record<string, unknown>)[feld] ?? "").trim() !== "",
+  );
+}
+
+/**
+ * Braucht dieser Baustein eigenen Inhalt, bevor er öffentlich stehen darf?
+ *
+ * Nein bei `kopf`, `termine`, `dateien` — die tragen keinen eigenen Inhalt,
+ * sondern sind reine Schalter für das, was im Haus schon freigegeben ist. Nein
+ * beim `impressum` — es fällt auf den Schnappschuss aus dem Adress-Antrag
+ * zurück und steht darum nie leer da. Ja bei allen anderen (**P16**).
+ */
+export function siteBlockBrauchtInhalt(blockId: SiteBlockId): boolean {
+  if (blockId === "impressum") return false;
+  return Object.keys(SITE_LIMITS[blockId]?.felder ?? {}).length > 0;
 }
 
 /** Bin ich der eingetragene Gründer dieses Hauses? */
@@ -169,11 +201,84 @@ export async function publishSiteBlock(
         return { ok: false, grund: "Der Text ist zu lang für einen Zug. Kürze ihn und versuch es noch einmal." };
       case "unknown_block":
         return { ok: false, grund: "Diesen Baustein kennt der Server nicht — die App ist vermutlich älter als er." };
+      case "block_empty":
+        return { ok: false, grund: "Ohne Inhalt kann der Baustein nicht öffentlich stehen. Trag zuerst etwas ein." };
       default:
         return { ok: false, grund: "Der Server hat die Änderung nicht angenommen. Bitte versuch es noch einmal." };
     }
   } catch {
     return { ok: false, grund: "Keine Verbindung — die Änderung ist nicht angekommen." };
+  }
+}
+
+/** Der Stand aller Bausteine, wie ihn nur der Gründer sieht. */
+export interface SiteBlockStand {
+  enabled: boolean;
+  payload: SiteBlockPayload;
+  updatedAt?: string;
+}
+
+/**
+ * Liest den EIGENEN Stand aller Bausteine — auch der ausgeschalteten
+ * (Aufgabe 1435).
+ *
+ * `/public-space/<kürzel>` zeigt, was ein Besucher sieht, und erwähnt einen
+ * ausgeschalteten Baustein bewusst nicht einmal. Für die Einstellung reicht das
+ * nicht: der Gründer muss den Text eines ausgeschalteten Bausteins bearbeiten
+ * können, ohne ihn dabei blind zu überschreiben — und die Zeile muss sagen, was
+ * darin liegt, statt „Noch nichts eingetragen" zu behaupten.
+ *
+ * `null` heißt: konnte nicht gelesen werden (kein Netz, älterer Server). Der
+ * Aufrufer bleibt dann beim öffentlich sichtbaren Stand — weniger Wissen, aber
+ * nie ein falsches (**P16**).
+ */
+export async function fetchSiteBlocks(
+  spaceId: string,
+): Promise<{ blocks: Record<string, SiteBlockStand>; impressumSnapshot: SiteBlockPayload } | null> {
+  const identity = loadIdentity();
+  if (!identity) return null;
+  const base = signalingBaseUrl();
+  if (!base) return null;
+
+  const timestamp = Date.now();
+  const canonical = `site-blocks-read|${spaceId}|${identity.deviceId}|${timestamp}`;
+  let signature: string;
+  try {
+    signature = await signData(getSigningKey(identity), canonical);
+  } catch {
+    return null;
+  }
+
+  try {
+    const res = await fetch(`${base}/spaces/${encodeURIComponent(spaceId)}/site-blocks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sender_id: identity.deviceId,
+        signature,
+        timestamp,
+        public_key_jwk: identity.publicKeyJwk,
+      }),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      blocks?: Record<string, { enabled?: boolean; payload?: SiteBlockPayload; updated_at?: string }>;
+      impressum_snapshot?: SiteBlockPayload;
+    } | null;
+    if (!json?.ok || !json.blocks) return null;
+
+    const blocks: Record<string, SiteBlockStand> = {};
+    for (const [id, eintrag] of Object.entries(json.blocks)) {
+      blocks[id] = {
+        enabled: eintrag?.enabled === true,
+        payload: (eintrag?.payload ?? {}) as SiteBlockPayload,
+        updatedAt: eintrag?.updated_at,
+      };
+    }
+    return { blocks, impressumSnapshot: json.impressum_snapshot ?? {} };
+  } catch {
+    return null;
   }
 }
 

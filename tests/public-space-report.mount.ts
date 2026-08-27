@@ -55,6 +55,14 @@ const LANGER_TEXT = Array.from({ length: 14 }, (_, i) =>
 const VOLL = {
   ...FAST_LEER,
   space: { ...FAST_LEER.space, member_count: 4 },
+  // 1435: Die Umsatzsteuer-Angabe eines kleinen Hauses ist eine VERNEINUNG, kein
+  // Nummernblock — genau das musste die Überschrift auf der Seite tragen.
+  impressum: {
+    ...FAST_LEER.impressum,
+    vertretung: 'Anna Vogt',
+    register: 'Amtsgericht Kassel, HRB 12345',
+    ustid: 'Kleinunternehmer nach § 19 UStG — keine Umsatzsteuer-Identifikationsnummer',
+  },
   show_member_count: true,
   events: [{
     post_id: 'e1', title: 'Tag der offenen Werkstatt', event_date: '2026-09-14',

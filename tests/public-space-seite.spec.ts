@@ -100,6 +100,31 @@ test.describe('Öffentliche Haus-Seite — alles an', () => {
     ]);
   });
 
+  test('die Umsatzsteuer-Angabe steht unter einer Überschrift, die sie trägt (1435)', async ({ page }) => {
+    await mount(page, 'voll');
+    const text = await page.locator(HOST).innerText();
+    // Die Feld-Überschriften stehen in Versalien auf der Seite — also gegen die
+    // gerenderte Form geprüft und nicht gegen die im Quelltext. Sonst hinge die
+    // Zusicherung an einer Zeichenkette, die im WERT ebenfalls vorkommt
+    // („…Umsatzsteuer-Identifikationsnummer") und ginge auch dann durch, wenn
+    // die Überschrift wieder „USt-IdNr." hieße.
+    const marken = (await page.locator(`${HOST} .uppercase`).allInnerTexts())
+      .map((m) => m.trim().toUpperCase());
+
+    // Die häufigste wahre Angabe eines kleinen Hauses ist eine VERNEINUNG. Unter
+    // „USt-IdNr." gelesen — einer Überschrift, die eine Nummer ankündigt —
+    // stünde sie schief. Die neutrale Überschrift trägt beide Fälle.
+    expect(marken).toContain('UMSATZSTEUER');
+    expect(marken.some((m) => m.includes('UST-IDNR'))).toBe(false);
+    expect(text).toContain('Kleinunternehmer nach § 19 UStG');
+    // Und die beiden anderen Kür-Felder stehen ebenfalls da — bis 1435 konnte
+    // sie niemand eintragen, weil der Weg ins Impressum fehlte.
+    expect(marken).toContain('VERTRETEN DURCH');
+    expect(marken).toContain('REGISTER');
+    expect(text).toContain('Anna Vogt');
+    expect(text).toContain('Amtsgericht Kassel, HRB 12345');
+  });
+
   test('am Datei-Siegel steht das HAUS, nicht ein Gerät', async ({ page }) => {
     await mount(page, 'voll');
     const text = await page.locator(HOST).innerText();

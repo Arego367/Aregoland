@@ -56,7 +56,7 @@ import { QrCameraScanner, getCameras } from "@/app/lib/qr-scanner";
 import { DragArea, DragPreview, SortableList, moveItem, type DragMoveInfo } from "@/app/components/ui/DragDrop";
 import SettingsSection from "./spaces/SettingsSection";
 import WebsiteSection from "./spaces/WebsiteSection";
-import { renewSite } from "@/app/lib/space-site-publish";
+import { renewSite, fetchSiteBlocks, type SiteBlockPayload } from "@/app/lib/space-site-publish";
 import { OrgDraggable, OrgDroppable } from "./spaces/OrgDragDrop";
 import SortableTile from "./spaces/SortableTile";
 import WorldTab from "./spaces/WorldTab";
@@ -1237,6 +1237,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // stösst das Nachlesen nach jeder Änderung an.
   const [siteBlocks, setSiteBlocks] = useState<Record<string, { enabled: boolean; payload: Record<string, unknown> }>>({});
   const [siteReloadTick, setSiteReloadTick] = useState(0);
+  // 1435: das Impressum aus dem Adress-Antrag. Solange der Gruender es nie
+  // angefasst hat, steht GENAU DAS auf der Seite — das Bearbeiten-Blatt fuellt
+  // seine Felder damit vor.
+  const [siteImpressum, setSiteImpressum] = useState<SiteBlockPayload | undefined>(undefined);
   // 1421l: die angeschriebene Laufzeit der Seite und ob sie gerade ruht.
   const [siteLaufzeit, setSiteLaufzeit] = useState<{ laeuftBis: string | null; ruht: boolean }>({ laeuftBis: null, ruht: false });
   const [urlRequestLoading, setUrlRequestLoading] = useState(false);
@@ -2087,24 +2091,44 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       return;
     }
     let cancelled = false;
-    fetch(apiUrl(`/public-space/${encodeURIComponent(slug)}`))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json: { site?: { blocks?: Record<string, Record<string, unknown>> }; dormant?: boolean } | null) => {
-        if (cancelled || !json) return;
-        // Eine RUHENDE Seite antwortet nur mit `dormant` — kein Inhalt, kein
-        // Impressum. Die Sektion zeigt dann den Zurückholen-Knopf.
-        if (json.dormant) { setSiteBlocks({}); setSiteLaufzeit({ laeuftBis: null, ruht: true }); return; }
-        if (!json.site?.blocks) return;
-        // Was der Server liefert, ist bereits die Liste der EINGESCHALTETEN
-        // Bausteine — ein ausgeschalteter fehlt dort ganz. Also ist alles,
-        // was ankommt, an.
-        const stand: Record<string, { enabled: boolean; payload: Record<string, unknown> }> = {};
-        for (const [id, payload] of Object.entries(json.site.blocks)) {
-          stand[id] = { enabled: true, payload };
+    (async () => {
+      const oeffentlich = await fetch(apiUrl(`/public-space/${encodeURIComponent(slug)}`))
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null) as
+          { site?: { blocks?: Record<string, Record<string, unknown>> }; dormant?: boolean } | null;
+      if (cancelled || !oeffentlich) return;
+      // Eine RUHENDE Seite antwortet nur mit `dormant` — kein Inhalt, kein
+      // Impressum. Die Sektion zeigt dann den Zurückholen-Knopf.
+      if (oeffentlich.dormant) {
+        setSiteBlocks({}); setSiteImpressum(undefined);
+        setSiteLaufzeit({ laeuftBis: null, ruht: true });
+        return;
+      }
+      if (!oeffentlich.site?.blocks) return;
+
+      // 1435: Was die öffentliche Antwort liefert, ist die Liste der
+      // EINGESCHALTETEN Bausteine — ein ausgeschalteter fehlt dort ganz, und
+      // das bleibt so. Für die Einstellung reicht es damit nicht: der Gründer
+      // muss auch den Text eines ausgeschalteten Bausteins bearbeiten können,
+      // ohne ihn blind zu überschreiben. Dafür gibt es die zweite, signierte
+      // Tür — sie liest denselben Tisch, nur vollständig.
+      const stand: Record<string, { enabled: boolean; payload: Record<string, unknown> }> = {};
+      for (const [id, payload] of Object.entries(oeffentlich.site.blocks)) {
+        stand[id] = { enabled: true, payload };
+      }
+
+      const eigen = selectedSpace ? await fetchSiteBlocks(selectedSpace.id) : null;
+      if (cancelled) return;
+      if (eigen) {
+        for (const [id, eintrag] of Object.entries(eigen.blocks)) {
+          stand[id] = { enabled: eintrag.enabled, payload: eintrag.payload as Record<string, unknown> };
         }
-        setSiteBlocks(stand);
-      })
-      .catch(() => { /* Kein Netz: der Stand bleibt, wie er war. */ });
+        setSiteImpressum(eigen.impressumSnapshot);
+      }
+      // Ohne die zweite Tür (kein Netz, älterer Server) bleibt der öffentlich
+      // sichtbare Stand stehen: weniger Wissen, aber nie ein falsches (**P16**).
+      setSiteBlocks(stand);
+    })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id, view, activeTab, urlRequest?.status, urlRequest?.slug_wish, siteReloadTick]);
@@ -13123,6 +13147,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       spaceId={selectedSpace.id}
                       slug={urlRequest?.slug_wish ?? ""}
                       bausteine={siteBlocks}
+                      impressumSchnappschuss={siteImpressum}
                       laeuftBis={urlRequest?.laeuft_bis ?? null}
                       ruht={!!urlRequest?.ruht_seit || siteLaufzeit.ruht}
                       onGeaendert={() => setSiteReloadTick((n) => n + 1)}

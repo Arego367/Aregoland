@@ -544,7 +544,11 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
         {/* ── Die Bausteine, in fester Reihenfolge ─────────────────── */}
         <div className="px-4 py-6 space-y-8">
 
-          {blocks.willkommen && (
+          {/* Nur MIT Inhalt (1435): ein eingeschalteter, aber leerer Baustein
+              stuende sonst als leerer Abschnitt bzw. als leere Karte auf der
+              Seite. Der Server nimmt das seit 1435 gar nicht mehr an; hier
+              steht der Riegel fuer die Zeilen, die es vorher schon gab. */}
+          {(blocks.willkommen?.heading || blocks.willkommen?.text) && (
             <section>
               {blocks.willkommen.heading && <BlockTitel>{blocks.willkommen.heading}</BlockTitel>}
               {blocks.willkommen.text && <Absaetze text={blocks.willkommen.text} />}
@@ -567,7 +571,7 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
             </section>
           )}
 
-          {blocks.kontakt && (
+          {blocks.kontakt && (blocks.kontakt.address || blocks.kontakt.phone || blocks.kontakt.email || blocks.kontakt.hours) && (
             <section>
               <BlockTitel>Kontakt</BlockTitel>
               <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
@@ -775,10 +779,15 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
                   <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.register}</p>
                 </div>
               )}
+              {/* „Umsatzsteuer", nicht „USt-IdNr." (1435): die haeufigste wahre
+                  Angabe kleiner Haeuser ist eine VERNEINUNG — „Kleinunternehmer
+                  nach § 19 UStG, keine Umsatzsteuer-Identifikationsnummer".
+                  Unter einer Ueberschrift, die eine Nummer ankuendigt, stuende
+                  sie schief. Die neutrale Ueberschrift traegt beides. */}
               {impressum.ustid && (
                 <div>
-                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">USt-IdNr.</p>
-                  <p className="text-sm text-fg-muted">{impressum.ustid}</p>
+                  <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Umsatzsteuer</p>
+                  <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.ustid}</p>
                 </div>
               )}
             </div>

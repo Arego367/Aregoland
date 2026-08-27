@@ -4203,6 +4203,18 @@ PLAYWRIGHT_TESTS=(
   #       leerer Absatz stehenbleiben (gemessen am ELEMENT, nicht am Text).
   #       Gegenprobe: Zeile steht wieder immer -> 2 rot; Zeile ueberall weg ->
   #       1 rot; leerer Absatz bleibt -> 1 rot.
+  #       Seit 1435 dazu die UMSATZSTEUER-UEBERSCHRIFT im Impressum: die
+  #       haeufigste wahre Angabe eines kleinen Hauses ist eine VERNEINUNG
+  #       („Kleinunternehmer nach § 19 UStG"), und unter „USt-IdNr." gelesen —
+  #       einer Ueberschrift, die eine Nummer ankuendigt — stuende sie schief.
+  #       Geprueft an der GERENDERTEN Form (die Feld-Ueberschriften stehen in
+  #       Versalien): sonst haengt die Zusicherung an einer Zeichenkette, die im
+  #       WERT ebenfalls vorkommt („…Umsatzsteuer-Identifikationsnummer") und
+  #       ginge auch dann durch, wenn die Ueberschrift wieder „USt-IdNr." hiesse
+  #       — genau so lief die erste Fassung gruen. Mitgeprueft: Vertretung und
+  #       Register stehen da, die bis 1435 niemand eintragen konnte.
+  #       Gegenprobe (1435), 3 Laeufe: Ueberschrift wieder „USt-IdNr." -> 3 von
+  #       3 rot. Gegen den heilen Stand 3 von 3 gruen, ~14 s.
   #       ACHTUNG beim Aendern: die Pruefung auf „genau ein Abschnitt" ist die
   #       tragende — eine Suche nach dem alten Wortlaut („0 zum Laden") fing den
   #       leeren Abschnitt NICHT, weil er den Text ja gar nicht mehr traegt
@@ -4239,15 +4251,41 @@ PLAYWRIGHT_TESTS=(
   #       jetzt. Fest eingetragen (frueher 24.12.2026) waere sie am 24.11.2026
   #       von selbst ins Warnfenster gerutscht und der Lauf rot geworden, ohne
   #       dass jemand Code angefasst hat.
+  #       Seit 1435 dazu das BEARBEITEN-BLATT: bis dahin trug der Stift-Knopf
+  #       an jeder Zeile einen Kommentar statt einer Handlung („das Blatt haengt
+  #       der Aufrufer ein"), einen Prop dafuer gab es nie — ein Gruender konnte
+  #       seine Bausteine an- und ausschalten, aber nie fuellen, und darum stand
+  #       in der Tabelle kein einziger. Geprueft: JEDER Baustein mit eigenem
+  #       Inhalt hat einen Stift und die drei reinen Schalter (Termine, Dateien,
+  #       Kopfzeile) ausdruecklich KEINEN (R5/P14 — lieber kein Knopf als einer,
+  #       der sich ankuendigt und schweigt); der Stift oeffnet wirklich etwas;
+  #       das Impressum-Blatt kennt alle sechs Felder, heisst „Umsatzsteuer"
+  #       statt „USt-IdNr." und ist aus dem Adress-Antrag vorgefuellt; was
+  #       eingetragen wird, geht SIGNIERT hinaus und steht danach in der Zeile;
+  #       eine fehlende Pflichtangabe steht am FELD und schickt nichts; ein
+  #       leerer Baustein laesst sich nicht einschalten, der Schalter fuehrt ins
+  #       Blatt (P16); erst nach dem Speichern fragt der S6-Dialog, und der
+  #       frisch eingetragene Stand reist mit; einen laufenden Baustein leeren
+  #       sagt VORHER, dass er ausgeht; ein ausgeschalteter Baustein zeigt
+  #       trotzdem seinen Inhalt.
   #       Gegenprobe vor dem Eintragen, je einzeln eingebaut: Dialog
   #       uebersprungen -> rot; Feld-Liste weggelassen -> rot; Impressum
   #       bekommt einen Schalter -> rot; Ausschalt-Wahrheit beschoenigt -> rot;
   #       Stand-Text zeigt Moeglichkeiten -> rot. Fuer die Warnung nachgemessen
   #       (1421s), je 3 Laeufe: Warnung faellt ganz weg -> 3 von 3 rot;
   #       Warnfenster von 30 auf 300 Tage geweitet -> 3 von 3 rot; Stichtag und
-  #       Folge aus dem Warntext gestrichen -> 3 von 3 rot. Gegen den heilen
-  #       Stand 5 von 5 Laeufe gruen, ~23 s fuer alle 18 Faelle, kein WebRTC,
-  #       deterministisch.
+  #       Folge aus dem Warntext gestrichen -> 3 von 3 rot. Fuer das Blatt
+  #       nachgemessen (1435), je 3 Laeufe und je 3 von 3 rot: Stift wieder tot;
+  #       Stift auch an den reinen Schaltern; leerer Baustein direkt
+  #       einschaltbar; S6-Dialog nach dem Speichern uebersprungen; Einschalten
+  #       ohne den frischen Stand; Zeile behauptet wieder Leere. Gegen den
+  #       heilen Stand 3 von 3 Laeufe gruen, ~45 s fuer alle 29 Faelle, kein
+  #       WebRTC, deterministisch.
+  #       ACHTUNG beim Aendern des Helfers: er zieht den gespeicherten Stand NUR
+  #       auf ausdrueckliches `nachladen()` nach. Zog er ihn synchron mit dem
+  #       Abschicken, entstand das Fenster nie, in dem „Einschalten ohne den
+  #       frischen Stand" lebt — in der App holt `onGeaendert` den Stand erst
+  #       beim Server. Die Mutation lief so 3 von 3 Laeufen gruen durch.
   tests/website-section.spec.ts
   # DAS HAUS AUF DER WURZEL (1420, Card 6.106). `aregoland.de`, `.eu` und
   #       `.com` zeigen nicht mehr pauschal in die App, sondern das Haus, dessen

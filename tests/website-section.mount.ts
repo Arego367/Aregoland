@@ -22,17 +22,53 @@ export const gesendet: Array<{ url: string; body: unknown }> = [];
 
 type Stand = Record<string, { enabled: boolean; payload: SiteBlockPayload }>;
 
+const SPACE_ID = 'space-1';
+
 /** Alles aus — der Zustand einer frisch freigeschalteten Adresse. */
 const LEER: Stand = {};
 
-/** Ein paar Bausteine an, mit Inhalt. */
+/**
+ * Ein paar Bausteine an, mit Inhalt — und einer, der Inhalt trägt und trotzdem
+ * AUS ist (1435). Diesen Zustand konnte die Sektion bis dahin gar nicht sehen:
+ * `/public-space/<kürzel>` erwähnt einen ausgeschalteten Baustein nicht, also
+ * stand in seiner Zeile „Noch nichts eingetragen" und ein Einschalten hätte den
+ * Text überschrieben. Seit 1435 liest der Gründer seinen eigenen Stand.
+ */
 const TEILS: Stand = {
   impressum: { enabled: true, payload: { name: 'Tischlerei Vogt', address: 'Am Mühlgraben 14' } },
   willkommen: { enabled: true, payload: { heading: 'Holz, das bleibt', text: 'Seit 1998.' } },
   'recht:datenschutz': { enabled: true, payload: { text: 'A'.repeat(11_240) } },
+  kontakt: { enabled: false, payload: { address: 'Am Mühlgraben 14', phone: '', email: '', hours: '' } },
 };
 
 export type Zustand = 'leer' | 'teils' | 'ruht' | 'laeuft-aus' | 'abgelaufen';
+
+/**
+ * Ein echtes Konto auf diesem „Gerät" (1435).
+ *
+ * Ohne es kommt `publishSiteBlock` gar nicht bis zum Server — es signiert mit
+ * dem Geräteschlüssel und prüft vorher, ob dieses Gerät der GRÜNDER des Hauses
+ * ist. Genau das ist aber der Weg, den 1435 beweisen soll: ein Gründer trägt
+ * etwas ein, und es geht wirklich hinaus. Also legen wir hier ein Konto an und
+ * tragen dasselbe Gerät als Gründer des Hauses ein — echte ECDSA-P-256-Schlüssel
+ * wie in der App, keine ausgedachte Kennung.
+ */
+async function legeKontoAn(): Promise<void> {
+  const paar = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'],
+  ) as CryptoKeyPair;
+  const deviceId = 'AL-TEST-1435';
+  localStorage.setItem('aregoland_identity', JSON.stringify({
+    deviceId,
+    keyType: 'jwk',
+    privateKeyJwk: await crypto.subtle.exportKey('jwk', paar.privateKey),
+    publicKeyJwk: await crypto.subtle.exportKey('jwk', paar.publicKey),
+    createdAt: new Date().toISOString(),
+  }));
+  localStorage.setItem('aregoland_spaces', JSON.stringify([
+    { id: SPACE_ID, name: 'Tischlerei Vogt', founderId: deviceId, role: 'founder', fsk: 18 },
+  ]));
+}
 
 const TAG = 24 * 60 * 60 * 1000;
 
@@ -60,14 +96,53 @@ function laufzeitFuer(zustand: Zustand): string | null {
   return new Date(Date.now() + tage * TAG).toISOString();
 }
 
+/**
+ * Was der Server nach allem, was abgeschickt wurde, zurückgäbe.
+ *
+ * Ein winziger Server statt eines Neuzeichnens mit demselben Stand: sonst
+ * bliebe nach dem Speichern im Blatt dasselbe „Noch nichts eingetragen" stehen,
+ * und der Test könnte gar nicht sehen, ob das Eingetragene ankommt.
+ */
+function standAusGesendet(start: Stand): Stand {
+  const stand: Stand = { ...start };
+  for (const g of gesendet) {
+    const body = g.body as { block_id?: string; enabled?: boolean; payload_json?: string } | null;
+    if (!body?.block_id || typeof body.payload_json !== 'string') continue;
+    try {
+      stand[body.block_id] = { enabled: !!body.enabled, payload: JSON.parse(body.payload_json) };
+    } catch { /* kaputter Rumpf: dann bleibt der alte Stand */ }
+  }
+  return stand;
+}
+
+/**
+ * Den Stand nachladen — von Hand, nicht von selbst.
+ *
+ * Der echte `onGeaendert` stösst ein Nachlesen BEIM SERVER an; bis dessen
+ * Antwort da ist, hält die Sektion noch den alten Stand. Würde der Helfer ihn
+ * synchron mitziehen, entstünde genau das Fenster nie, in dem der Fehler lebt:
+ * ein Einschalten unmittelbar nach dem Speichern schickte dann den alten,
+ * leeren Stand hinaus und niemand sähe es. (Gemessen: mit synchronem Nachziehen
+ * rutschte die Mutation „Einschalten ohne den frischen Stand" 3 von 3 Läufen
+ * durch.) Wer die Server-Antwort sehen will, holt sie hier ausdrücklich.
+ */
+let nachladenFn: (() => void) | null = null;
+export function nachladen(): void { nachladenFn?.(); }
+
 function Huelle({ start, laeuftBis, ruht }: { start: Stand; laeuftBis: string | null; ruht: boolean }) {
   const [stand, setStand] = useState<Stand>(start);
+  nachladenFn = () => setStand(standAusGesendet(start));
   return React.createElement(WebsiteSection, {
-    spaceId: 'space-1',
+    spaceId: SPACE_ID,
     slug: 'tischlerei-vogt',
     bausteine: stand,
+    // Der Schnappschuss aus dem Adress-Antrag — er füllt das Impressum-Blatt
+    // vor, solange der Gründer es nie angefasst hat.
+    impressumSchnappschuss: { name: 'Tischlerei Vogt', address: 'Am Mühlgraben 14', contact: '05624 / 91 44 08' },
     laeuftBis,
     ruht,
+    // Nur ein Neuzeichnen — den neuen Stand bringt erst `nachladen()`, so wie
+    // in der App erst die Antwort des Servers.
     onGeaendert: () => setStand({ ...stand }),
   });
 }
@@ -79,6 +154,7 @@ function Huelle({ start, laeuftBis, ruht }: { start: Stand; laeuftBis: string | 
  */
 export async function mount(zustand: Zustand = 'leer'): Promise<{ laeuftBis: string | null }> {
   gesendet.length = 0;
+  await legeKontoAn();
 
   const echtesFetch = window.fetch.bind(window);
   window.fetch = (async (eingabe: RequestInfo | URL, init?: RequestInit) => {

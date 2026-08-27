@@ -1,0 +1,375 @@
+/**
+ * Das Bearbeiten-Blatt der Webseite-Bausteine (Deckblatt 1435, Card 6.107).
+ *
+ * Bis hierher konnte ein Gründer seine Bausteine nur AN- und AUSSCHALTEN. Der
+ * Stift-Knopf an jeder Zeile trug einen Kommentar statt einer Handlung („das
+ * Blatt hängt der Aufrufer ein"), einen Prop dafür gab es nie — die Seite aus
+ * 1421 war damit nicht benutzbar (**P5**), und in der Tabelle stand kein
+ * einziger Baustein.
+ *
+ * Die vier Sätze, die diese Datei trägt:
+ *
+ *   * **Ein Blatt für alle Bausteine, kein Sonderweg fürs Impressum.** Was ein
+ *     Baustein an Feldern hat, steht unten in EINER Tabelle; das Blatt baut
+ *     sich daraus. Ein neuer Baustein bekommt eine Zeile dort und ist damit
+ *     bearbeitbar — es gibt keinen zweiten Ort, an dem er nachgetragen werden
+ *     müsste.
+ *   * **Das Blatt füllt, der Schalter schaltet.** Speichern ändert nie, ob ein
+ *     Baustein öffentlich steht. Der Weg nach draußen bleibt der Dialog aus
+ *     **S6**, der Feld für Feld nennt, was hinausgeht — ein Speichern-Knopf,
+ *     der nebenbei veröffentlicht, wäre genau die stille Zustandsänderung, die
+ *     es hier nicht geben darf.
+ *   * **Leer geht nichts hinaus** (**P16**). Wer einen laufenden Baustein leer
+ *     speichert, schaltet ihn damit aus — das steht vorher da, nicht danach.
+ *   * **Die Grenzen kommen aus `SITE_LIMITS`**, derselben Tabelle, die der
+ *     Server durchsetzt. Eine zweite Zahl im Formular liefe früher oder später
+ *     auseinander, und dann kappte der Server, was das Feld noch erlaubt hat.
+ */
+
+import { useState } from "react";
+import { X, Plus, Trash2 } from "lucide-react";
+import Button from "../Button";
+import TextField from "../TextField";
+import InlineError from "../InlineError";
+import NoticeBox from "../NoticeBox";
+import { AdaptiveSheet, DialogTitle, DialogClose } from "@/app/components/ui/AppDialog";
+import {
+  publishSiteBlock, siteBlockBrauchtInhalt, siteBlockHatInhalt, SITE_LIMITS,
+  type SiteBlockId, type SiteBlockPayload,
+} from "@/app/lib/space-site-publish";
+
+/** Ein Feld im Formular. Die Höchstlänge steht nicht hier — sie kommt aus `SITE_LIMITS`. */
+export interface BausteinFeld {
+  key: string;
+  label: string;
+  form?: "text" | "multiline" | "date";
+  hint?: string;
+  placeholder?: string;
+  /** Ohne dieses Feld nimmt das Blatt nichts an. Heute nur das Impressum (§ 5 DDG). */
+  pflicht?: boolean;
+  rows?: number;
+  inputMode?: "tel" | "email";
+}
+
+/** Wie ein Baustein bearbeitet wird — Einzelfelder ODER eine Liste gleichartiger Einträge. */
+export interface BausteinFormular {
+  /** Ein Satz darüber: was aus dem Eingetragenen auf der Seite wird. */
+  intro: string;
+  felder?: BausteinFeld[];
+  liste?: { eintragName: string; felder: BausteinFeld[] };
+}
+
+/**
+ * Was jeder Baustein an Feldern hat — die EINE Tabelle.
+ *
+ * `kopf`, `termine` und `dateien` stehen bewusst nicht drin: sie tragen keinen
+ * eigenen Inhalt, sondern schalten nur, was im Haus schon freigegeben ist. Ein
+ * Stift-Knopf an ihrer Zeile hätte nichts zu öffnen — und ein Bedienelement,
+ * das sich ankündigt und dann schweigt, gibt es nicht (**R5**, **P14**).
+ */
+export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> = {
+  impressum: {
+    intro: "Diese Angaben stehen unten auf deiner Seite. Sie sind Pflicht (§ 5 DDG) und lassen sich nicht abschalten.",
+    felder: [
+      { key: "name", label: "Verantwortlich", pflicht: true,
+        hint: "Der Mensch oder die Firma, die für diese Seite geradesteht.",
+        placeholder: "Tischlerei Vogt" },
+      { key: "address", label: "Anschrift", form: "multiline", rows: 3, pflicht: true,
+        hint: "Straße, Postleitzahl, Ort, Land — eine Anschrift, an der dich Post erreicht.",
+        placeholder: "Am Mühlgraben 14\n34212 Melsungen\nDeutschland" },
+      { key: "contact", label: "Kontakt", form: "multiline", rows: 2, pflicht: true,
+        hint: "E-Mail oder Telefonnummer, unter der dich jemand wirklich erreicht.",
+        placeholder: "post@example.org" },
+      { key: "vertretung", label: "Vertreten durch",
+        hint: "Nur bei Firmen und Vereinen: wer sie vertritt. Sonst leer lassen." },
+      { key: "register", label: "Register",
+        hint: "Registergericht und Nummer. Leer lassen, wenn du in keinem Register stehst.",
+        placeholder: "Amtsgericht Kassel, HRB 12345" },
+      // Die Überschrift auf der Seite heißt „Umsatzsteuer", nicht „USt-IdNr." —
+      // die häufigste wahre Angabe ist bei kleinen Häusern eine VERNEINUNG
+      // („Kleinunternehmer nach § 19 UStG"), und unter „USt-IdNr." gelesen
+      // stünde sie schief. Das Feld nimmt darum einen Satz, nicht nur eine
+      // Nummer, und ist mehrzeilig.
+      { key: "ustid", label: "Umsatzsteuer", form: "multiline", rows: 2,
+        hint: "Deine USt-IdNr. — oder der Satz, der bei dir gilt.",
+        placeholder: "DE123456789" },
+    ],
+  },
+  willkommen: {
+    intro: "Der erste Abschnitt deiner Seite, ganz oben über allem anderen.",
+    felder: [
+      { key: "heading", label: "Überschrift", placeholder: "Holz, das bleibt" },
+      { key: "text", label: "Text", form: "multiline", rows: 6,
+        hint: "Leerzeilen bleiben Leerzeilen — Absätze stehen auf der Seite so, wie du sie hier setzt." },
+    ],
+  },
+  angebot: {
+    intro: "Steht als Abschnitt „Was wir machen“ auf der Seite — eine Karte je Eintrag, in dieser Reihenfolge.",
+    liste: {
+      eintragName: "Eintrag",
+      felder: [
+        { key: "title", label: "Titel", placeholder: "Möbel nach Maß" },
+        { key: "text", label: "Text", form: "multiline", rows: 3 },
+      ],
+    },
+  },
+  kontakt: {
+    intro: "Steht als eigener Abschnitt „Kontakt“ auf der Seite. Was du leer lässt, fällt dort weg.",
+    felder: [
+      { key: "address", label: "Anschrift", form: "multiline", rows: 3 },
+      { key: "phone", label: "Telefon", inputMode: "tel", placeholder: "05661 / 91 44 08" },
+      { key: "email", label: "E-Mail", inputMode: "email", placeholder: "post@example.org" },
+      { key: "hours", label: "Öffnungszeiten", form: "multiline", rows: 3,
+        placeholder: "Mo–Fr 9–17 Uhr\nSa nach Absprache" },
+    ],
+  },
+  news: {
+    intro: "Steht als Abschnitt „Neuigkeiten“ auf der Seite, in dieser Reihenfolge. Wer im Haus einen Beitrag geschrieben hat, geht nie mit hinaus.",
+    liste: {
+      eintragName: "Beitrag",
+      felder: [
+        { key: "date", label: "Datum", form: "date" },
+        { key: "title", label: "Titel" },
+        { key: "text", label: "Text", form: "multiline", rows: 4 },
+      ],
+    },
+  },
+  "recht:datenschutz": {
+    intro: "Dein ganzer Datenschutz-Text. Er bekommt einen eigenen Abschnitt und wird von jeder Seite aus verlinkt.",
+    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12 }],
+  },
+  "recht:agb": {
+    intro: "Deine ganzen Geschäftsbedingungen. Sie bekommen einen eigenen Abschnitt auf der Seite.",
+    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12 }],
+  },
+  "recht:widerruf": {
+    intro: "Deine ganze Widerrufsbelehrung. Sie bekommt einen eigenen Abschnitt auf der Seite.",
+    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12 }],
+  },
+};
+
+/** Was das Blatt zurückgibt, wenn wirklich gespeichert wurde. */
+export interface BausteinGespeichert {
+  payload: SiteBlockPayload;
+  enabled: boolean;
+  /** Der Gründer wollte den Baustein einschalten — jetzt darf der S6-Dialog fragen. */
+  wollteEinschalten: boolean;
+}
+
+export interface WebsiteBlockSheetProps {
+  spaceId: string;
+  blockId: SiteBlockId;
+  /** Der Name, wie ihn der Gründer in der Zeile gelesen hat. */
+  name: string;
+  formular: BausteinFormular;
+  /** Was heute drinsteht. */
+  payload: SiteBlockPayload;
+  /** Steht der Baustein gerade öffentlich? */
+  enabled: boolean;
+  /** Das Blatt kam aus einem Druck auf den SCHALTER — nach dem Speichern fragt der S6-Dialog. */
+  wollteEinschalten?: boolean;
+  onClose: () => void;
+  onGespeichert: (ergebnis: BausteinGespeichert) => void;
+}
+
+type Werte = Record<string, string>;
+
+function ausPayload(felder: BausteinFeld[], payload: Record<string, unknown> | undefined): Werte {
+  const werte: Werte = {};
+  for (const f of felder) werte[f.key] = String(payload?.[f.key] ?? "");
+  return werte;
+}
+
+/** Trägt dieser Eintrag/dieses Formular irgendetwas? */
+function irgendwasDrin(werte: Werte): boolean {
+  return Object.values(werte).some((v) => v.trim() !== "");
+}
+
+export default function WebsiteBlockSheet({
+  spaceId, blockId, name, formular, payload, enabled, wollteEinschalten = false,
+  onClose, onGespeichert,
+}: WebsiteBlockSheetProps) {
+  const grenzen = SITE_LIMITS[blockId];
+  const listenFelder = formular.liste?.felder ?? [];
+
+  const [werte, setWerte] = useState<Werte>(() =>
+    ausPayload(formular.felder ?? [], payload as Record<string, unknown>));
+  const [eintraege, setEintraege] = useState<Werte[]>(() =>
+    (payload.items ?? []).map((e) => ausPayload(listenFelder, e as Record<string, unknown>)));
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [feldFehler, setFeldFehler] = useState<Record<string, string>>({});
+
+  const maxEintraege = grenzen?.maxEintraege ?? 0;
+  const istListe = !!formular.liste;
+
+  /** Was beim Speichern hinausginge — genau das, was auch geprüft wird. */
+  function baueNutzlast(): SiteBlockPayload {
+    if (istListe) {
+      return {
+        items: eintraege
+          .filter(irgendwasDrin)
+          .map((e) => Object.fromEntries(listenFelder.map((f) => [f.key, e[f.key] ?? ""]))),
+      } as SiteBlockPayload;
+    }
+    return Object.fromEntries(
+      (formular.felder ?? []).map((f) => [f.key, werte[f.key] ?? ""]),
+    ) as SiteBlockPayload;
+  }
+
+  const nutzlast = baueNutzlast();
+  const hatInhalt = siteBlockHatInhalt(blockId, nutzlast);
+  const brauchtInhalt = siteBlockBrauchtInhalt(blockId);
+  /** Leer speichern, während er läuft → er geht aus. Das steht VORHER da. */
+  const schaltetAus = enabled && brauchtInhalt && !hatInhalt;
+
+  async function speichere() {
+    setFehler(null);
+    setFeldFehler({});
+
+    // Pflichtfelder: die Absage steht unter GENAU dem Feld, das fehlt — nicht
+    // „Angaben unvollständig" (0.1.56).
+    const fehlend: Record<string, string> = {};
+    for (const f of formular.felder ?? []) {
+      if (f.pflicht && !(werte[f.key] ?? "").trim()) fehlend[f.key] = "Diese Angabe ist Pflicht.";
+    }
+    if (Object.keys(fehlend).length) { setFeldFehler(fehlend); return; }
+
+    // Aus dem Schalter gekommen und immer noch leer: dann gibt es nichts
+    // einzuschalten. Der Grund steht unter dem Knopf, der nicht ging (**P14**).
+    if (wollteEinschalten && brauchtInhalt && !hatInhalt) {
+      setFehler("Trag zuerst etwas ein — leer kann der Baustein nicht öffentlich stehen.");
+      return;
+    }
+
+    // Der Schalter bleibt, wo er ist. Einzige Ausnahme: leer kann er nicht
+    // öffentlich stehen, dann geht er aus (**P16** — im Zweifel der sichere
+    // Zustand). Das Impressum ist immer an, der Server nimmt es anders gar
+    // nicht erst an (§ 5 DDG).
+    const neuesEnabled = blockId === "impressum" ? true : schaltetAus ? false : enabled;
+
+    setLaeuft(true);
+    const antwort = await publishSiteBlock(spaceId, blockId, neuesEnabled, nutzlast);
+    setLaeuft(false);
+    if (!antwort.ok) { setFehler(antwort.grund); return; }
+    onGespeichert({ payload: nutzlast, enabled: neuesEnabled, wollteEinschalten });
+  }
+
+  function feld(f: BausteinFeld, wert: string, setze: (v: string) => void) {
+    const max = grenzen?.felder?.[f.key];
+    return (
+      <TextField
+        key={f.key}
+        value={wert}
+        onChange={setze}
+        label={f.label}
+        form={f.form ?? "text"}
+        rows={f.rows}
+        size="sm"
+        placeholder={f.placeholder}
+        inputMode={f.inputMode}
+        maxLength={max}
+        hint={feldFehler[f.key] ? undefined : f.hint}
+        error={feldFehler[f.key]}
+      />
+    );
+  }
+
+  return (
+    <AdaptiveSheet
+      open
+      onClose={onClose}
+      dismissable={!laeuft}
+      layer="stacked"
+      size="md"
+      className="space-y-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <DialogTitle className="text-lg font-bold text-fg">{name} bearbeiten</DialogTitle>
+        <DialogClose asChild>
+          <Button variant="ghost" size="icon" disabled={laeuft} aria-label="Schließen" className="text-fg-muted hover:text-fg">
+            <X size={20} aria-hidden="true" />
+          </Button>
+        </DialogClose>
+      </div>
+
+      <p className="text-xs text-fg-muted leading-relaxed">{formular.intro}</p>
+
+      {/* Was gerade gilt — der Gründer soll beim Tippen wissen, ob er an einem
+          öffentlichen oder an einem stillen Baustein schreibt (**S6**). */}
+      <p className="text-[11px] text-fg-muted">
+        {enabled
+          ? "Dieser Baustein steht gerade öffentlich. Gespeicherte Änderungen sind sofort draußen."
+          : "Dieser Baustein steht gerade nicht öffentlich. Was du hier einträgst, bleibt liegen, bis du ihn einschaltest."}
+      </p>
+
+      <div className="space-y-3">
+        {(formular.felder ?? []).map((f) =>
+          feld(f, werte[f.key] ?? "", (v) => setWerte((w) => ({ ...w, [f.key]: v }))))}
+      </div>
+
+      {istListe && (
+        <div className="space-y-3">
+          {eintraege.map((eintrag, i) => (
+            <div key={i} className="bg-surface-2 rounded-xl p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold text-fg-muted uppercase tracking-wider">
+                  {formular.liste!.eintragName} {i + 1}
+                </p>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`${formular.liste!.eintragName} ${i + 1} entfernen`}
+                  className="text-danger hover:text-danger hover:bg-danger-soft focus-visible:ring-danger"
+                  onClick={() => setEintraege((liste) => liste.filter((_, j) => j !== i))}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                </Button>
+              </div>
+              {listenFelder.map((f) =>
+                feld(f, eintrag[f.key] ?? "", (v) =>
+                  setEintraege((liste) => liste.map((e, j) => (j === i ? { ...e, [f.key]: v } : e)))))}
+            </div>
+          ))}
+
+          {/* Die Grenze steht dabei, statt den Knopf wortlos zu sperren (P14). */}
+          <Button
+            variant="secondary"
+            size="sm"
+            block
+            disabled={eintraege.length >= maxEintraege}
+            onClick={() => setEintraege((liste) => [...liste, ausPayload(listenFelder, {})])}
+          >
+            <Plus size={14} aria-hidden="true" />
+            {formular.liste!.eintragName} hinzufügen
+          </Button>
+          <p className="text-[11px] text-fg-muted">
+            {eintraege.length >= maxEintraege
+              ? `Mehr als ${maxEintraege} ${formular.liste!.eintragName}e gehen nicht — nimm einen weg, um einen neuen anzulegen.`
+              : `${eintraege.length} von ${maxEintraege}`}
+          </p>
+        </div>
+      )}
+
+      {schaltetAus && (
+        <NoticeBox tone="warning">
+          Du hast alles geleert. Speicherst du so, geht der Baustein aus — leer kann er nicht
+          öffentlich stehen.
+        </NoticeBox>
+      )}
+
+      <div className="flex gap-2 pt-1">
+        <Button variant="secondary" onClick={onClose} disabled={laeuft} className="flex-1">
+          Abbrechen
+        </Button>
+        <Button onClick={() => void speichere()} disabled={laeuft} className="flex-1">
+          {laeuft ? "Wird gespeichert …" : "Speichern"}
+        </Button>
+      </div>
+
+      {/* Die Absage steht unter dem Knopf, der sie ausgelöst hat, und bleibt
+          dort stehen (0.1.56) — kein Toast, der weg ist, bevor er gelesen ist. */}
+      {fehler && <InlineError>{fehler}</InlineError>}
+    </AdaptiveSheet>
+  );
+}

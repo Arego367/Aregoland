@@ -8494,7 +8494,12 @@ const SITE_BLOCKS = new Map([
   ['kopf',              { felder: {}, maxEintraege: 0 }],
   // Pflicht — eine Seite unter unserer Domain ohne Verantwortlichen gibt es
   // nicht (§ 5 DDG). `enabled` wird für diesen Baustein serverseitig erzwungen.
-  ['impressum',         { felder: { name: 200, address: 400, contact: 300, vertretung: 200, register: 200, ustid: 60 }, maxEintraege: 0 }],
+  // `ustid` trägt seit 1435 nicht nur eine Nummer, sondern die ANGABE zur
+  // Umsatzsteuer — und die ist bei den meisten kleinen Häusern ein Satz statt
+  // einer Nummer („Kleinunternehmer nach § 19 UStG — keine
+  // Umsatzsteuer-Identifikationsnummer", 74 Zeichen). Mit den früheren 60 wäre
+  // genau die häufigste Angabe mitten im Wort gekappt worden.
+  ['impressum',         { felder: { name: 200, address: 400, contact: 300, vertretung: 200, register: 200, ustid: 200 }, maxEintraege: 0 }],
   ['willkommen',        { felder: { heading: 120, text: 2_000 }, maxEintraege: 0 }],
   ['angebot',           { felder: { title: 120, text: 400 }, maxEintraege: 12 }],
   ['kontakt',           { felder: { address: 400, phone: 60, email: 120, hours: 400 }, maxEintraege: 0 }],
@@ -8608,6 +8613,41 @@ function sanitizeSiteBlockPayload(blockId, roh) {
     sauber[feld] = typeof quelle[feld] === 'string' ? quelle[feld].slice(0, max) : '';
   }
   return sauber;
+}
+
+/**
+ * Trägt dieser Baustein überhaupt etwas? (Aufgabe 1435)
+ *
+ * Geprüft wird die schon SANIERTE Struktur — was der Filter oben weggeworfen
+ * hat, zählt hier nicht mehr mit; sonst machte ein eingeschmuggeltes Fremdfeld
+ * einen leeren Baustein „voll".
+ */
+function siteBlockHatInhalt(blockId, sauber) {
+  const spec = SITE_BLOCKS.get(blockId);
+  if (!spec || !sauber) return false;
+  if (spec.maxEintraege > 0) return Array.isArray(sauber.items) && sauber.items.length > 0;
+  return Object.keys(spec.felder).some((feld) => String(sauber[feld] ?? '').trim() !== '');
+}
+
+/**
+ * Bausteine, die auch LEER eingeschaltet werden dürfen (Aufgabe 1435).
+ *
+ *   * `kopf`, `termine`, `dateien` tragen gar keinen eigenen Inhalt — sie sind
+ *     reine Schalter, ihr Inhalt kommt aus dem Haus. „Leer" gibt es dort nicht.
+ *   * `impressum` fällt auf den Schnappschuss aus dem Adress-Antrag zurück
+ *     (siehe `GET /public-space/<slug>`), steht also nie leer auf der Seite —
+ *     und abschalten lässt es sich ohnehin nicht (§ 5 DDG).
+ *
+ * Für alle anderen gilt: **ein eingeschalteter Baustein ohne Inhalt
+ * veröffentlicht nichts Leeres** (**P16**). Der Riegel steht hier und nicht nur
+ * in der Oberfläche — was der Server annimmt, ist die Zusage, nicht was der
+ * Client vorher prüft.
+ */
+function siteBlockDarfLeerAn(blockId) {
+  const spec = SITE_BLOCKS.get(blockId);
+  if (!spec) return false;
+  if (blockId === 'impressum') return true;
+  return Object.keys(spec.felder).length === 0;
 }
 
 // 857: Rate-Limit-Grenze für POST /space-sync — max Anfragen pro 60 s je
@@ -12525,6 +12565,20 @@ const server = createServer(async (req, res) => {
       let rohPayload;
       try { rohPayload = JSON.parse(payloadJson); } catch { rohPayload = null; }
       const sauber = sanitizeSiteBlockPayload(blockId, rohPayload);
+
+      // Aufgabe 1435: ein eingeschalteter Baustein ohne Inhalt veröffentlicht
+      // nichts Leeres. Abgewiesen wird nur das EINSCHALTEN — ausschalten und
+      // leeren geht immer, ein Nutzer muss stets weniger veröffentlichen
+      // dürfen. Der Grund steht in der Antwort, statt still auf „aus" zu
+      // drehen: der Absender hat `enabled` mit unterschrieben, ein stilles
+      // Umdeuten gäbe ihm ein 200 für etwas, das er nicht wollte (**P16**,
+      // gleiche Linie wie `impressum_required` oben).
+      if (enabled === 1 && !siteBlockDarfLeerAn(blockId) && !siteBlockHatInhalt(blockId, sauber)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'block_empty' }));
+        return;
+      }
+
       const now = new Date().toISOString();
       db.run(
         `INSERT OR REPLACE INTO public_space_site (space_id, block_id, enabled, payload_json, updated_at) VALUES (?, ?, ?, ?, ?)`,
@@ -12533,6 +12587,104 @@ const server = createServer(async (req, res) => {
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, block_id: blockId, enabled: enabled === 1, updated_at: now }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /spaces/:id/site-blocks — der Gründer liest SEINEN Stand ─────────
+  //
+  // Aufgabe 1435. `GET /public-space/<slug>` zeigt, was ein BESUCHER sieht —
+  // ein ausgeschalteter Baustein wird dort nicht einmal erwähnt, und das bleibt
+  // so. Genau deshalb braucht der Gründer eine zweite Tür: ohne sie sieht er
+  // den Text eines ausgeschalteten Bausteins nicht, das Bearbeiten-Blatt ginge
+  // leer auf, und der nächste Speichern-Druck überschriebe stillschweigend, was
+  // dort liegt.
+  //
+  // POST statt GET, weil der Aufruf gründer-signiert ist — dieselbe Tür wie
+  // `site-block` daneben, nur lesend. Der Pfad endet auf `site-blockS`; die
+  // beiden Muster sind auf `$` verankert und schneiden sich nicht.
+  const siteBlocksReadMatch = req.method === 'POST' && req.url?.match(/^\/spaces\/([^/]+)\/site-blocks$/);
+  if (siteBlocksReadMatch) {
+    try {
+      const spaceId = decodeURIComponent(siteBlocksReadMatch[1]);
+      const exists = db.exec(`SELECT gruender_id FROM public_spaces WHERE space_id = ? AND oeffentlich = 1`, [spaceId]);
+      if (!exists.length || !exists[0].values.length) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'public space not found' }));
+        return;
+      }
+      const gruenderId = exists[0].values[0][0];
+
+      const data = JSON.parse(await readBody(req, 8192));
+      const senderId = typeof data?.sender_id === 'string' ? data.sender_id : null;
+      const signature = typeof data?.signature === 'string' ? data.signature : null;
+      const timestamp = typeof data?.timestamp === 'number' ? data.timestamp : NaN;
+      const senderJwk = data?.public_key_jwk && typeof data.public_key_jwk === 'object' ? data.public_key_jwk : null;
+
+      if (!signature || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (senderId !== gruenderId) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_founder' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const canonical = `site-blocks-read|${spaceId}|${senderId}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(senderId, signature, canonical, senderJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+
+      // Hier ALLE Zeilen, auch `enabled = 0` — das ist der ganze Unterschied
+      // zur öffentlichen Antwort. Saniert wird trotzdem, mit demselben Filter
+      // wie beim Schreiben und beim Lesen der öffentlichen Seite: eine alte
+      // Zeile aus einer früheren Feld-Liste soll auch hier nicht roh heraus.
+      const rows = db.exec(
+        `SELECT block_id, enabled, payload_json, updated_at FROM public_space_site WHERE space_id = ?`,
+        [spaceId],
+      );
+      const blocks = {};
+      if (rows.length) {
+        for (const [blockId, enabled, payloadJson, updatedAt] of rows[0].values) {
+          if (!SITE_BLOCKS.has(blockId)) continue;
+          let payload;
+          try { payload = JSON.parse(payloadJson); } catch { continue; }
+          blocks[blockId] = {
+            enabled: enabled === 1,
+            payload: sanitizeSiteBlockPayload(blockId, payload),
+            updated_at: updatedAt,
+          };
+        }
+      }
+
+      // Der Schnappschuss aus dem Adress-Antrag. Er ist das, was auf der Seite
+      // steht, solange der Gründer das Impressum nie angefasst hat — das
+      // Bearbeiten-Blatt füllt seine Felder damit vor, statt ihm drei leere
+      // Zeilen zu zeigen und beim Speichern den Schnappschuss zu verdrängen.
+      const urlRows = db.exec(
+        `SELECT impressum_name, impressum_address, impressum_contact
+         FROM public_space_urls WHERE space_id = ? LIMIT 1`,
+        [spaceId],
+      );
+      const [iName, iAddress, iContact] = urlRows.length && urlRows[0].values.length
+        ? urlRows[0].values[0] : ['', '', ''];
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        ok: true,
+        blocks,
+        impressum_snapshot: { name: iName || '', address: iAddress || '', contact: iContact || '' },
+      }));
     } catch {
       res.writeHead(400); res.end();
     }

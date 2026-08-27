@@ -34,6 +34,22 @@
 //      und Frontend und Signaling-Container nicht gleichzeitig hochgehen. Wer
 //      sie wegnimmt, nimmt in DEMSELBEN Zug ihren Leser mit (1421j, P5). Der
 //      Punkt steht hier, damit das Wegnehmen auffällt statt still zu passieren.
+//   9. LEER GEHT NICHTS HINAUS (P16, Aufgabe 1435). Seit es ein Bearbeiten-Blatt
+//      gibt, kann ein Gründer einen Baustein wirklich füllen — und damit auch
+//      einen leeren einschalten. Ein eingeschalteter, aber leerer Baustein
+//      stünde als leerer Abschnitt auf der Seite. Abgewiesen wird nur das
+//      EINSCHALTEN; ausschalten und leeren muss immer gehen.
+//  10. DER GRÜNDER SIEHT SEINEN GANZEN STAND (1435). `GET /public-space/<slug>`
+//      erwähnt einen ausgeschalteten Baustein bewusst nicht einmal — und das
+//      bleibt so. Der Gründer braucht darum eine zweite, signierte Tür
+//      (`POST /spaces/:id/site-blocks`): ohne sie ginge sein Bearbeiten-Blatt
+//      bei einem ausgeschalteten Baustein leer auf und der nächste
+//      Speichern-Druck überschriebe stillschweigend, was dort liegt. Geprüft
+//      werden dieselben vier Türen wie beim Schreiben.
+//  11. DIE UMSATZSTEUER-ANGABE IST EIN SATZ, KEINE NUMMER (1435). Die häufigste
+//      wahre Angabe eines kleinen Hauses ist eine Verneinung
+//      („Kleinunternehmer nach § 19 UStG …", 74 Zeichen). Mit der früheren
+//      Grenze von 60 wäre genau sie mitten im Wort gekappt worden.
 //
 // Lauf: `node signaling-server/space-site-blocks.smoke.mjs`
 //
@@ -42,12 +58,16 @@
 // er jeden Deploy auf, wenn er umfällt; die Zahlen unten sind deshalb gemessen
 // und nicht geschätzt.
 //
-// WIE VERLÄSSLICH ER IST (gemessen am 26.08.2026, 40 Zusicherungen):
-//   * Gegen den heilen Stand: 5 von 5 Läufen grün — er wird nicht falsch rot.
-//   * Gegen den kaputten Stand: 6 von 6 einzeln eingebauten Rückfällen gefangen
-//     — Gründer-Prüfung entfernt, Baustein-Allowlist entfernt, Feld-Filter
-//     entfernt, Kappen entfernt, Aus-Filter im Render entfernt,
-//     Impressum-Pflicht entfernt.
+// WIE VERLÄSSLICH ER IST (gemessen am 27.08.2026, 66 Zusicherungen):
+//   * Gegen den heilen Stand: 3 von 3 Läufen grün, ~8 s — er wird nicht falsch
+//     rot. (Stand 26.08.2026, 40 Zusicherungen: 5 von 5.)
+//   * Gegen den kaputten Stand: 10 von 10 einzeln eingebauten Rückfällen
+//     gefangen. Aus 1421, je 1 Lauf: Gründer-Prüfung entfernt,
+//     Baustein-Allowlist entfernt, Feld-Filter entfernt, Kappen entfernt,
+//     Aus-Filter im Render entfernt, Impressum-Pflicht entfernt. Aus 1435, je 3
+//     Läufe und je 3 von 3 rot: `block_empty`-Riegel entfernt,
+//     Gründer-Prüfung im Lesepfad entfernt, Lesepfad zeigt nur
+//     Eingeschaltetes, `ustid` zurück auf 60 Zeichen.
 //
 // Der Feld-Filter rutschte im ersten Anlauf DURCH, und das ist die Lehre, die
 // hier stehen bleiben soll: der Render saniert ein zweites Mal, also blieb die
@@ -139,6 +159,29 @@ async function signiere({ blockId, enabled, payload, identity = gruender, timest
     timestamp,
     public_key_jwk: identity.jwk,
   };
+}
+
+/** Signiert den Gründer-Lesepfad (1435) — eigener kanonischer String. */
+async function signiereLesen({ identity = gruender, timestamp = Date.now() } = {}) {
+  const canonical = `site-blocks-read|${HAUS}|${identity.id}|${timestamp}`;
+  const sig = await webcrypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(canonical),
+  );
+  return {
+    sender_id: identity.id,
+    signature: Buffer.from(sig).toString('base64'),
+    timestamp,
+    public_key_jwk: identity.jwk,
+  };
+}
+
+async function lies(body) {
+  const r = await fetch(`${BASE}/spaces/${encodeURIComponent(HAUS)}/site-blocks`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
 }
 
 async function setze(body) {
@@ -373,6 +416,107 @@ seedeHaus();
     'die Antwort trägt die AL-H-ID des Hauses — die Seite schreibt sie ans Siegel');
   check(json.space.al_h_id !== gruender.id,
     'und sie ist NICHT die Geräte-Kennung des Gründers (bis 1421 stand genau die dort)');
+}
+
+// ── 9. Leer geht nichts hinaus (P16, Aufgabe 1435) ──────────────────────────
+//
+// Bis 1435 konnte ein Gründer gar nichts eintragen — der Stift-Knopf in der
+// App war tot. Mit dem Bearbeiten-Blatt wird die Frage scharf: ein
+// eingeschalteter, aber leerer Baustein stünde als leerer Abschnitt auf der
+// Seite. Abgewiesen wird nur das EINSCHALTEN; ausschalten und leeren muss immer
+// gehen, ein Nutzer darf stets weniger veröffentlichen.
+{
+  const leerAn = await signiere({ blockId: 'kontakt', enabled: true, payload: { address: '', phone: '', email: '', hours: '' } });
+  const abgewiesen = await setze(leerAn);
+  check(abgewiesen.status === 400 && abgewiesen.json?.error === 'block_empty',
+    'leerer Baustein einschalten: 400 mit Grund (P14), nicht stilles Umdeuten');
+
+  const nurLeerzeichen = await signiere({ blockId: 'kontakt', enabled: true, payload: { address: '   \n  ', phone: '', email: '', hours: '' } });
+  check((await setze(nurLeerzeichen)).json?.error === 'block_empty',
+    'auch Leerzeichen und Zeilenumbrüche sind kein Inhalt');
+
+  // Der Feld-Filter läuft VOR der Frage: ein eingeschmuggeltes Fremdfeld darf
+  // einen leeren Baustein nicht „voll" machen.
+  const geschmuggelt = await signiere({ blockId: 'kontakt', enabled: true, payload: { schmuggel: 'x' } });
+  check((await setze(geschmuggelt)).json?.error === 'block_empty',
+    'ein Fremdfeld macht den leeren Baustein nicht voll');
+
+  const nachher = await seite();
+  check(!('kontakt' in (nachher.json?.site?.blocks || {})),
+    'nach drei abgewiesenen Versuchen steht der Baustein nicht auf der Seite');
+
+  // Mit Inhalt geht derselbe Aufruf durch — sonst wäre der Riegel nur ein
+  // Verbot und kein Riegel.
+  const mitInhalt = await signiere({ blockId: 'kontakt', enabled: true, payload: { address: 'Am Mühlgraben 14', phone: '', email: '', hours: '' } });
+  check((await setze(mitInhalt)).status === 200, 'mit einem einzigen gefüllten Feld geht er durch');
+
+  // Und wieder leer speichern, während er LÄUFT: das ist Ausschalten, kein
+  // Fehler. Die App schaltet dabei selbst auf aus (P16 — der sichere Zustand).
+  const wiederLeer = await signiere({ blockId: 'kontakt', enabled: false, payload: {} });
+  check((await setze(wiederLeer)).status === 200, 'leer AUSSCHALTEN geht immer — weniger veröffentlichen darf jeder');
+
+  // Die Bausteine ohne eigenen Inhalt sind ausgenommen: sie schalten nur, was
+  // im Haus schon freigegeben ist. „Leer" gibt es dort nicht.
+  for (const id of ['termine', 'dateien']) {
+    const an = await signiere({ blockId: id, enabled: true, payload: {} });
+    check((await setze(an)).status === 200, `${id}: leer einschalten ist erlaubt — der Baustein trägt keinen eigenen Inhalt`);
+    await setze(await signiere({ blockId: id, enabled: false, payload: {} }));
+  }
+}
+
+// ── 10. Der Gründer sieht seinen GANZEN Stand (Aufgabe 1435) ─────────────────
+//
+// Die öffentliche Antwort erwähnt einen ausgeschalteten Baustein bewusst nicht
+// einmal — und das bleibt so. Genau deshalb braucht der Gründer eine zweite,
+// signierte Tür: ohne sie ginge sein Bearbeiten-Blatt bei einem
+// ausgeschalteten Baustein LEER auf, und der nächste Speichern-Druck
+// überschriebe stillschweigend, was dort liegt.
+{
+  // `willkommen` ist seit Abschnitt 4b aus, trägt aber Inhalt — genau der Fall.
+  const oeffentlich = await seite();
+  check(!('willkommen' in (oeffentlich.json?.site?.blocks || {})),
+    'Vorbedingung: der Besucher sieht den ausgeschalteten Baustein nicht');
+
+  const ohne = await lies({ ...(await signiereLesen()), signature: undefined });
+  check(ohne.status === 401, 'Lesepfad ohne Signatur: 401');
+
+  const fremdAbsender = await lies({ ...(await signiereLesen()), sender_id: fremder.id });
+  check(fremdAbsender.status === 403, 'Lesepfad, fremder Absender: 403 (nicht der Gründer)');
+
+  const fremdSigniert = await signiereLesen({ identity: fremder });
+  const untergeschoben = await lies({ ...fremdSigniert, sender_id: gruender.id });
+  check(untergeschoben.status === 401, 'Lesepfad, fremder Schlüssel unter dem Namen des Gründers: 401');
+
+  const alt = await signiereLesen({ timestamp: Date.now() - 10 * 60 * 1000 });
+  check((await lies(alt)).status === 401, 'Lesepfad, zehn Minuten alter Zeitstempel: 401 (Replay)');
+
+  const eigen = await lies(await signiereLesen());
+  check(eigen.status === 200 && eigen.json?.ok === true, 'gründer-signiert: der Lesepfad antwortet');
+  const w = eigen.json?.blocks?.willkommen;
+  check(w && w.enabled === false, 'der ausgeschaltete Baustein steht drin — mit seinem Schalter-Stand');
+  check(w?.payload?.heading === 'Titel',
+    'UND mit seinem Inhalt — sonst überschriebe das Bearbeiten-Blatt ihn blind');
+  check(!('schmuggel' in (eigen.json?.blocks?.kontakt?.payload || {})),
+    'auch der Lesepfad saniert: ein Fremdfeld kommt hier ebenso wenig heraus');
+  check(eigen.json?.impressum_snapshot?.name === 'Tischlerei Vogt',
+    'der Schnappschuss aus dem Adress-Antrag kommt mit — das Blatt füllt damit vor');
+}
+
+// ── 11. Die Umsatzsteuer-Angabe ist ein SATZ, keine Nummer (1435) ────────────
+//
+// Die häufigste wahre Angabe eines kleinen Hauses ist eine Verneinung. Mit den
+// früheren 60 Zeichen wäre genau sie mitten im Wort gekappt worden — die
+// Pflichtangabe hätte dann etwas anderes gesagt als gemeint.
+{
+  const SATZ = 'Kleinunternehmer nach § 19 UStG — keine Umsatzsteuer-Identifikationsnummer';
+  check(SATZ.length > 60, 'Vorbedingung: der Satz ist länger als die alten 60 Zeichen');
+  const mitSatz = await signiere({
+    blockId: 'impressum', enabled: true,
+    payload: { name: 'Tischlerei Vogt GmbH', address: 'Neue Straße 3', contact: 'neu@example.org', ustid: SATZ },
+  });
+  check((await setze(mitSatz)).status === 200, 'Impressum mit Umsatzsteuer-Satz: angenommen');
+  const { json } = await seite();
+  check(json?.impressum?.ustid === SATZ, 'und er steht ungekürzt auf der Seite');
 }
 
 // ── Lösch-Kette: Inhalt überlebt sein Haus nicht ─────────────────────────────

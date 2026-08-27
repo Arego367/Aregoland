@@ -76,7 +76,9 @@ test.describe('Webseite-Sektion — nichts ist von allein an (P16)', () => {
 
 test.describe('Webseite-Sektion — der erste Druck fragt (S6)', () => {
   test('nennt Feld für Feld, was hinausgeht — und schaltet noch nicht', async ({ page }) => {
-    await mount(page, 'leer');
+    // Ein Baustein, der schon Inhalt trägt: bei einem LEEREN führt der Schalter
+    // seit 1435 zuerst ins Bearbeiten-Blatt, denn leer geht nichts hinaus.
+    await mount(page, 'teils');
     await page.locator(HOST).getByRole('switch', { name: /Kontakt/ }).click();
 
     const dialog = page.getByRole('alertdialog');
@@ -105,26 +107,29 @@ test.describe('Webseite-Sektion — der erste Druck fragt (S6)', () => {
   });
 
   test('Abbrechen schaltet nichts', async ({ page }) => {
-    await mount(page, 'leer');
-    await page.locator(HOST).getByRole('switch', { name: /Angebot/ }).click();
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('switch', { name: /Kontakt/ }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Abbrechen' }).click();
     const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
     expect(raus).toHaveLength(0);
   });
 
   test('erst der zweite Druck schickt wirklich etwas los', async ({ page }) => {
-    await mount(page, 'leer');
-    await page.locator(HOST).getByRole('switch', { name: /Willkommen/ }).click();
+    // Ein Baustein, der schon Inhalt trägt und nur aus ist — bei einem LEEREN
+    // führt der Schalter seit 1435 zuerst ins Bearbeiten-Blatt (eigener Fall
+    // weiter unten), denn leer geht nichts hinaus (**P16**).
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('switch', { name: /Kontakt/ }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Öffentlich schalten' }).click();
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
 
-    // Ohne Konto auf diesem Gerät kommt der Aufruf gar nicht bis zum Server —
-    // dann steht der Grund als Zeile unter der Zeile (0.1.56), und ein „Ja"
-    // gibt es nicht (**P16**). Mit Konto ginge der Aufruf raus. Beides ist ein
-    // Beweis dafür, dass der zweite Druck etwas auslöst und der erste nicht.
     const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
-    const absage = await page.locator(`${HOST} [role="alert"], ${HOST} .text-danger`).count();
-    expect(raus.length > 0 || absage > 0).toBe(true);
+    const blocks = raus.filter((r: { url: string }) => r.url.includes('/site-block'));
+    expect(blocks, 'der zweite Druck löst aus, der erste nicht').toHaveLength(1);
+    const body = blocks[0].body as { block_id?: string; enabled?: boolean; signature?: string };
+    expect(body.block_id).toBe('kontakt');
+    expect(body.enabled).toBe(true);
+    expect(body.signature, 'ohne Unterschrift nähme der Server ihn ohnehin nicht').toBeTruthy();
   });
 });
 
@@ -146,6 +151,213 @@ test.describe('Webseite-Sektion — beim Ausschalten die Wahrheit', () => {
     expect(text).toContain('11.240 Zeichen');       // der lange Rechtstext
     expect(text).toContain('Am Mühlgraben 14');      // das Impressum
     expect(text).toContain('Noch nichts eingetragen'); // die leeren Bausteine
+  });
+});
+
+/**
+ * Deckblatt 1435 — das Bearbeiten-Blatt.
+ *
+ * Bis dahin trug der Stift-Knopf einen Kommentar statt einer Handlung („das
+ * Blatt hängt der Aufrufer ein"), einen Prop dafür gab es nie. Ein Gründer
+ * konnte seine Bausteine an- und ausschalten, aber nie füllen — und darum stand
+ * in der Datenbank kein einziger. Genau das misst dieser Abschnitt: nicht ob
+ * ein Blatt aufgeht, sondern ob das Eingetragene wirklich hinausgeht.
+ */
+test.describe('Webseite-Sektion — das Bearbeiten-Blatt (1435)', () => {
+  test('jeder Baustein mit eigenem Inhalt hat einen Stift — die reinen Schalter nicht', async ({ page }) => {
+    await mount(page, 'leer');
+    for (const name of ['Impressum', 'Willkommen', 'Angebot', 'Kontakt', 'Neuigkeiten', 'Datenschutz', 'AGB', 'Widerruf']) {
+      await expect(
+        page.locator(HOST).getByRole('button', { name: `${name} bearbeiten` }),
+        `${name} muss sich füllen lassen — ein Blatt für alle (P5)`,
+      ).toHaveCount(1);
+    }
+    // Termine, Dateien und die Kopfzeile tragen keinen eigenen Inhalt: sie
+    // schalten nur, was im Haus schon freigegeben ist. Lieber KEIN Knopf als
+    // einer, der sich der Sprachausgabe ankündigt und dann schweigt (R5/P14).
+    for (const name of ['Termine', 'Dateien', 'Mitglieder-Zahl zeigen']) {
+      await expect(
+        page.locator(HOST).getByRole('button', { name: `${name} bearbeiten` }),
+        `${name} hat nichts zu bearbeiten — dort steht kein Stift`,
+      ).toHaveCount(0);
+    }
+  });
+
+  test('kein toter Knopf: der Stift öffnet wirklich etwas', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('button', { name: 'Willkommen bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    await expect(blatt).toBeVisible();
+    await expect(blatt).toContainText('Willkommen bearbeiten');
+    await expect(blatt.getByLabel('Überschrift')).toBeVisible();
+    await expect(blatt.getByLabel('Text')).toBeVisible();
+  });
+
+  test('das Impressum-Blatt kennt alle sechs Felder — und heißt „Umsatzsteuer"', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('button', { name: 'Impressum bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    for (const feld of ['Verantwortlich', 'Anschrift', 'Kontakt', 'Vertreten durch', 'Register', 'Umsatzsteuer']) {
+      await expect(blatt.getByLabel(feld), `Feld „${feld}" fehlt`).toBeVisible();
+    }
+    // „USt-IdNr." kündigt eine Nummer an. Die häufigste wahre Angabe eines
+    // kleinen Hauses ist aber eine Verneinung („Kleinunternehmer nach § 19
+    // UStG") — darunter gelesen stünde sie schief. Das FELD heißt darum
+    // „Umsatzsteuer"; in der Hilfszeile darf die Nummer weiter vorkommen, sie
+    // ist ja der andere gültige Fall. Dieselbe Überschrift auf der
+    // öffentlichen Seite prüft `public-space-seite.spec.ts`.
+    await expect(blatt.getByLabel('USt-IdNr.')).toHaveCount(0);
+
+    // Und die Pflichtangaben stehen vorgefüllt drin: solange der Gründer das
+    // Impressum nie angefasst hat, steht der Schnappschuss aus dem
+    // Adress-Antrag auf der Seite. Drei leere Zeilen zu zeigen und ihn beim
+    // ersten Speichern zu verdrängen, wäre der stille Datenverlust.
+    await expect(blatt.getByLabel('Verantwortlich')).toHaveValue('Tischlerei Vogt');
+    await expect(blatt.getByLabel('Anschrift')).toHaveValue('Am Mühlgraben 14');
+  });
+
+  test('was eingetragen wird, geht wirklich hinaus — signiert', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('button', { name: 'Willkommen bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    await blatt.getByLabel('Überschrift').fill('Holz, das bleibt');
+    await blatt.getByLabel('Text').fill('Seit 1998 bauen wir Möbel nach Maß.');
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForTimeout(400);
+
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    const blocks = raus.filter((r: { url: string }) => r.url.includes('/site-block'));
+    expect(blocks, 'genau ein Aufruf, für genau diesen Baustein').toHaveLength(1);
+    const body = blocks[0].body as { block_id?: string; payload_json?: string; signature?: string; enabled?: boolean };
+    expect(body.block_id).toBe('willkommen');
+    expect(JSON.parse(body.payload_json!)).toMatchObject({
+      heading: 'Holz, das bleibt', text: 'Seit 1998 bauen wir Möbel nach Maß.',
+    });
+    expect(body.signature, 'ohne Unterschrift nähme der Server nichts an').toBeTruthy();
+    // Das Blatt FÜLLT, es schaltet nicht: der Baustein war an und bleibt an.
+    expect(body.enabled).toBe(true);
+    // Und wenn der Server geantwortet hat, steht es in der Zeile — nicht nur im
+    // Netzverkehr. Bis 1435 stand dort auch bei vollem Baustein „Noch nichts
+    // eingetragen", sobald er kein `text`-Feld hatte.
+    await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).nachladen());
+    await expect(page.locator(HOST)).toContainText('Holz, das bleibt');
+  });
+
+  test('ein Pflichtfeld fehlt: die Absage steht am Feld, und nichts geht hinaus', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('button', { name: 'Impressum bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    await blatt.getByLabel('Verantwortlich').fill('');
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForTimeout(300);
+
+    await expect(blatt).toContainText('Diese Angabe ist Pflicht');
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus.filter((r: { url: string }) => r.url.includes('/site-block'))).toHaveLength(0);
+  });
+
+  test('ein leerer Baustein lässt sich nicht einschalten — der Schalter führt ins Blatt', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('switch', { name: /Willkommen/ }).click();
+
+    // Kein Dialog „öffentlich schalten?" — es gäbe nichts zu schalten. Statt
+    // einer Absage steht da, wo es weitergeht (P14).
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toContainText('Willkommen bearbeiten');
+
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus, 'ein leerer Baustein geht nicht hinaus (P16)').toHaveLength(0);
+  });
+
+  test('und leer speichern schaltet ihn auch nicht ein', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('switch', { name: /Willkommen/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForTimeout(300);
+
+    await expect(page.getByRole('dialog')).toContainText('Trag zuerst etwas ein');
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus).toHaveLength(0);
+  });
+
+  test('gefüllt und gespeichert: DANN fragt der Dialog, und erst er schaltet (S6)', async ({ page }) => {
+    await mount(page, 'leer');
+    await page.locator(HOST).getByRole('switch', { name: /Willkommen/ }).click();
+    const blatt = page.getByRole('dialog');
+    await blatt.getByLabel('Überschrift').fill('Holz, das bleibt');
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForTimeout(400);
+
+    // Das Speichern hat den Inhalt abgelegt — aber NICHT eingeschaltet.
+    let raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus).toHaveLength(1);
+    expect((raus[0].body as { enabled?: boolean }).enabled).toBe(false);
+
+    // Jetzt erst kommt die Frage aus S6 — Feld für Feld, wie bei jedem anderen
+    // Weg nach draußen.
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('verlässt die Ende-zu-Ende-Verschlüsselung');
+    await dialog.getByRole('button', { name: 'Öffentlich schalten' }).click();
+    await page.waitForTimeout(400);
+
+    raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    expect(raus).toHaveLength(2);
+    const zweiter = raus[1].body as { enabled?: boolean; payload_json?: string };
+    expect(zweiter.enabled).toBe(true);
+    // Der frisch eingetragene Text reist mit. Ginge hier der ALTE (leere) Stand
+    // hinaus, hätte der Gründer sein eben Getipptes mit dem Einschalten
+    // gelöscht — und der Server wiese es als leer ab.
+    expect(JSON.parse(zweiter.payload_json!).heading).toBe('Holz, das bleibt');
+  });
+
+  test('einen laufenden Baustein leeren sagt VORHER, dass er ausgeht', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('button', { name: 'Willkommen bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    await blatt.getByLabel('Überschrift').fill('');
+    await blatt.getByLabel('Text').fill('');
+    await expect(blatt, 'die Folge steht vor dem Druck da, nicht danach').toContainText('geht der Baustein aus');
+
+    await blatt.getByRole('button', { name: 'Speichern' }).click();
+    await page.waitForTimeout(400);
+    const raus = await page.evaluate(async () => (await import('/tests/website-section.mount.ts')).gesendet);
+    const letzte = raus[raus.length - 1].body as { enabled?: boolean };
+    // Im Zweifel bleibt der sichere Zustand stehen (P16) — leer und öffentlich
+    // gibt es nicht.
+    expect(letzte.enabled).toBe(false);
+  });
+
+  test('ein ausgeschalteter Baustein zeigt trotzdem, was in ihm steht', async ({ page }) => {
+    // Der Fall, den die öffentliche Antwort gar nicht kennt: aus, aber gefüllt.
+    // Stünde hier „Noch nichts eingetragen", überschriebe der nächste
+    // Speichern-Druck den Text blind.
+    await mount(page, 'teils');
+    const zeile = page.locator(HOST).locator('div', { hasText: /^Kontakt/ }).first();
+    await expect(zeile).toContainText('Am Mühlgraben 14');
+    await expect(page.locator(HOST).getByRole('switch', { name: /Kontakt/ }))
+      .toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('Tap-Ziele und Namen halten auch im Blatt (R5)', async ({ page }) => {
+    await mount(page, 'teils');
+    await page.locator(HOST).getByRole('button', { name: 'Neuigkeiten bearbeiten' }).click();
+    const blatt = page.getByRole('dialog');
+    await blatt.getByRole('button', { name: /hinzufügen/ }).click();
+
+    const bedienbar = blatt.locator('button');
+    const n = await bedienbar.count();
+    expect(n).toBeGreaterThan(3);
+    for (let i = 0; i < n; i++) {
+      const el = bedienbar.nth(i);
+      if (!(await el.isVisible())) continue;
+      const box = await stableBoundingBox(el);
+      expect(box.height, `Bedienelement ${i} im Blatt ist zu flach`).toBeGreaterThanOrEqual(38);
+      const name = await el.evaluate((node) => {
+        const e = node as HTMLElement;
+        return (e.getAttribute('aria-label') || e.textContent || '').trim();
+      });
+      expect(name, `Bedienelement ${i} im Blatt hat keinen Namen`).not.toBe('');
+    }
   });
 });
 

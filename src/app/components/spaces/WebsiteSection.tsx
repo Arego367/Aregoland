@@ -34,8 +34,10 @@ import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import Toggle from "../Toggle";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import ActionRow from "../ActionRow";
+import WebsiteBlockSheet, { BAUSTEIN_FORMULARE } from "./WebsiteBlockSheet";
 import {
-  publishSiteBlock, renewSite, SITE_LIMITS, SITE_WARN_DAYS,
+  publishSiteBlock, renewSite, siteBlockBrauchtInhalt, siteBlockHatInhalt,
+  SITE_LIMITS, SITE_WARN_DAYS,
   type SiteBlockId, type SiteBlockPayload,
 } from "@/app/lib/space-site-publish";
 
@@ -104,6 +106,13 @@ export interface WebsiteSectionProps {
   slug: string;
   /** Was gerade an ist — kommt aus /public-space/<slug> bzw. dem lokalen Stand. */
   bausteine: Partial<Record<string, { enabled: boolean; payload: SiteBlockPayload }>>;
+  /**
+   * Das Impressum aus dem Adress-Antrag (1435). Solange der Gründer es nie
+   * angefasst hat, steht GENAU DAS auf der Seite — das Bearbeiten-Blatt füllt
+   * seine Felder damit vor, statt drei leere Zeilen zu zeigen und den
+   * Schnappschuss beim ersten Speichern zu verdrängen.
+   */
+  impressumSchnappschuss?: SiteBlockPayload;
   /** Nach jeder Änderung: den Stand neu holen. */
   onGeaendert: () => void;
   /** Wann die Seite ausläuft (ISO). Fehlt sie, gibt es noch keine Laufzeit. */
@@ -113,9 +122,11 @@ export interface WebsiteSectionProps {
 }
 
 export default function WebsiteSection({
-  spaceId, slug, bausteine, onGeaendert, laeuftBis, ruht = false,
+  spaceId, slug, bausteine, onGeaendert, laeuftBis, ruht = false, impressumSchnappschuss,
 }: WebsiteSectionProps) {
-  const [frage, setFrage] = useState<{ def: BausteinDef; einschalten: boolean } | null>(null);
+  const [frage, setFrage] = useState<{ def: BausteinDef; einschalten: boolean; payload?: SiteBlockPayload } | null>(null);
+  /** Das offene Bearbeiten-Blatt (1435). `wollteEinschalten`: es kam aus dem Schalter. */
+  const [blatt, setBlatt] = useState<{ def: BausteinDef; wollteEinschalten: boolean } | null>(null);
   const [laeuft, setLaeuft] = useState<string | null>(null);
   const [fehler, setFehler] = useState<{ id: string; grund: string } | null>(null);
   const [laeuftRenew, setLaeuftRenew] = useState(false);
@@ -146,10 +157,31 @@ export default function WebsiteSection({
   /** Warn-Ton: die Karte will etwas vom Gründer — ruhend oder gleich ruhend. */
   const drueckt = ruht || laeuftAus;
 
-  async function schalte(def: BausteinDef, einschalten: boolean) {
+  /**
+   * Was in einem Baustein steht — beim Impressum ergänzt um den Schnappschuss
+   * aus dem Adress-Antrag. Feld für Feld, genau wie der Server es beim Rendern
+   * auflöst: der eigene Wert schlägt den Schnappschuss, ein leerer nicht.
+   */
+  function standVon(def: BausteinDef): SiteBlockPayload {
+    const eigen = bausteine[def.id]?.payload ?? {};
+    if (def.id !== "impressum" || !impressumSchnappschuss) return eigen;
+    const gemischt: Record<string, unknown> = { ...eigen };
+    for (const [feld, wert] of Object.entries(impressumSchnappschuss)) {
+      if (!String((eigen as Record<string, unknown>)[feld] ?? "").trim()) gemischt[feld] = wert;
+    }
+    return gemischt as SiteBlockPayload;
+  }
+
+  /**
+   * `payload` überschreibt den bekannten Stand — gebraucht direkt nach dem
+   * Speichern im Blatt: der frisch eingetragene Text ist dann noch nicht vom
+   * Server zurück, und ohne ihn schickte der Schalter den ALTEN (leeren) Stand
+   * hinaus und überschriebe damit, was gerade eingetragen wurde.
+   */
+  async function schalte(def: BausteinDef, einschalten: boolean, payload?: SiteBlockPayload) {
     setLaeuft(def.id);
     setFehler(null);
-    const stand = bausteine[def.id]?.payload ?? {};
+    const stand = payload ?? standVon(def);
     const antwort = await publishSiteBlock(spaceId, def.id, einschalten, stand);
     setLaeuft(null);
     // 0.1.56: die Absage steht als Zeile unter der Zeile, die sie ausgelöst
@@ -160,7 +192,12 @@ export default function WebsiteSection({
 
   function zeile(def: BausteinDef) {
     const an = !!bausteine[def.id]?.enabled;
-    const stand = standText(def, bausteine[def.id]?.payload);
+    const inhalt = standVon(def);
+    const stand = standText(def, inhalt);
+    // Ein Baustein ohne eigene Felder (Kopfzeile, Termine, Dateien) hat nichts
+    // zu bearbeiten — dort steht darum KEIN Stift. Lieber kein Knopf als einer,
+    // der sich der Sprachausgabe ankündigt und dann schweigt (**R5**/**P14**).
+    const formular = BAUSTEIN_FORMULARE[def.id];
     return (
       <div key={def.id} className="border-t border-line first:border-t-0">
         <div className="flex items-center gap-3 py-2.5">
@@ -172,14 +209,16 @@ export default function WebsiteSection({
               {stand}
             </p>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={`${def.name} bearbeiten`}
-            onClick={() => { /* Das Bearbeiten-Blatt hängt der Aufrufer ein. */ }}
-          >
-            <Pencil size={15} aria-hidden="true" />
-          </Button>
+          {formular && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`${def.name} bearbeiten`}
+              onClick={() => setBlatt({ def, wollteEinschalten: false })}
+            >
+              <Pencil size={15} aria-hidden="true" />
+            </Button>
+          )}
           {def.pflicht ? (
             // Kein Schalter, sondern ein Schloss mit Grund daneben: ein
             // gesperrter Schalter wäre ein „geht nicht" ohne Erklärung (P14).
@@ -193,7 +232,18 @@ export default function WebsiteSection({
           ) : (
             <Toggle
               checked={an}
-              onChange={() => setFrage({ def, einschalten: !an })}
+              onChange={() => {
+                // 1435: Einschalten, wo nichts drinsteht, führt nicht in eine
+                // Absage, sondern dorthin, wo es weitergeht — ins Blatt. Nach
+                // dem Speichern fragt der S6-Dialog wie sonst auch; der
+                // Schalter selbst schaltet nach wie vor nicht (**P16**).
+                if (!an && siteBlockBrauchtInhalt(def.id) && !siteBlockHatInhalt(def.id, standVon(def))) {
+                  setFehler(null);
+                  setBlatt({ def, wollteEinschalten: true });
+                  return;
+                }
+                setFrage({ def, einschalten: !an });
+              }}
               disabled={laeuft === def.id}
               aria-label={`${def.name} öffentlich zeigen`}
             />
@@ -386,7 +436,7 @@ export default function WebsiteSection({
         onConfirm={() => {
           const f = frage;
           setFrage(null);
-          if (f) void schalte(f.def, f.einschalten);
+          if (f) void schalte(f.def, f.einschalten, f.payload);
         }}
       >
         {frage?.einschalten && (
@@ -400,6 +450,35 @@ export default function WebsiteSection({
           </div>
         )}
       </ConfirmDialog>
+
+      {/* ── Das Bearbeiten-Blatt (1435) ──────────────────────────────
+          Es hängt HIER, nicht beim Aufrufer: bis 1435 trug der Stift-Knopf
+          einen Kommentar („das Blatt hängt der Aufrufer ein") statt einer
+          Handlung, einen Prop dafür gab es nie, und kein Gründer konnte je
+          einen Baustein füllen. Wer die Sektion einbaut, bekommt das Blatt
+          jetzt mit — es gibt nichts mehr zu verkabeln. */}
+      {blatt && BAUSTEIN_FORMULARE[blatt.def.id] && (
+        <WebsiteBlockSheet
+          spaceId={spaceId}
+          blockId={blatt.def.id}
+          name={blatt.def.name}
+          formular={BAUSTEIN_FORMULARE[blatt.def.id]!}
+          payload={standVon(blatt.def)}
+          enabled={!!bausteine[blatt.def.id]?.enabled}
+          wollteEinschalten={blatt.wollteEinschalten}
+          onClose={() => setBlatt(null)}
+          onGespeichert={({ payload, wollteEinschalten }) => {
+            const def = blatt.def;
+            setBlatt(null);
+            onGeaendert();
+            // Kam das Blatt aus dem Schalter, geht es jetzt weiter, wo es
+            // stehengeblieben ist: mit der Frage aus **S6**. Der frisch
+            // eingetragene Stand reist mit — vom Server ist er noch nicht
+            // zurück, und ohne ihn schickte der Schalter den alten hinaus.
+            if (wollteEinschalten) setFrage({ def, einschalten: true, payload });
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -429,18 +508,36 @@ function standText(def: BausteinDef, payload?: SiteBlockPayload): string {
   if (def.id === "kopf") return "Steht sonst in der Kopfzeile neben dem Namen";
   if (def.id === "termine") return "Die als öffentlich markierten Termine des Hauses";
   if (def.id === "dateien") return "Die freigegebenen Dateien des Hauses";
-  if (!payload) return "Noch nichts eingetragen";
+  if (!siteBlockHatInhalt(def.id, payload)) return "Noch nichts eingetragen";
+  const inhalt = (payload ?? {}) as Record<string, unknown>;
 
   const grenzen = SITE_LIMITS[def.id];
   if (grenzen?.maxEintraege) {
-    const n = payload.items?.length ?? 0;
-    return n === 0 ? "Noch nichts eingetragen" : `${n} ${n === 1 ? "Eintrag" : "Einträge"}`;
+    const n = payload?.items?.length ?? 0;
+    return `${n} ${n === 1 ? "Eintrag" : "Einträge"}`;
   }
   if (def.id === "impressum") {
-    const i = payload as { name?: string; address?: string };
-    return [i.name, i.address].filter(Boolean).join(" · ") || "Noch nichts eingetragen";
+    return [inhalt.name, inhalt.address].filter(Boolean).map(String).join(" · ");
   }
-  const text = payload.text ?? "";
-  if (!text.trim()) return "Noch nichts eingetragen";
-  return `${text.length.toLocaleString("de-DE")} Zeichen`;
+  // Die Überschrift zuerst — sie ist das, was der Gründer geschrieben hat und
+  // wiedererkennt. Eine reine Zeichenzahl sagt ihm nicht, WAS dort steht.
+  const kopf = String(inhalt.heading ?? "").trim();
+  const text = String(inhalt.text ?? "");
+  if (kopf && text.trim()) return `${einzeilig(kopf)} · ${text.length.toLocaleString("de-DE")} Zeichen`;
+  if (kopf) return einzeilig(kopf);
+  if (text.trim()) return `${text.length.toLocaleString("de-DE")} Zeichen`;
+
+  // Alles Übrige — Kontakt zum Beispiel hat gar kein `text`-Feld und stand bis
+  // 1435 auch mit voller Anschrift auf „Noch nichts eingetragen". Hier zählt,
+  // was wirklich gefüllt ist.
+  const gefuellt = Object.keys(grenzen?.felder ?? {})
+    .map((feld) => String(inhalt[feld] ?? "").trim())
+    .filter(Boolean);
+  return gefuellt.slice(0, 2).map(einzeilig).join(" · ");
+}
+
+/** Erste Zeile, auf Zeilenbreite gekürzt — die Zeile hat nur eine Zeile. */
+function einzeilig(wert: string): string {
+  const erste = wert.split("\n")[0].trim();
+  return erste.length > 40 ? `${erste.slice(0, 39)}…` : erste;
 }
