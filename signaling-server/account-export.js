@@ -301,7 +301,11 @@ export const EXPORT_TABELLEN = {
     spalten: ['id', 'space_id', 'gruender_id', 'slug_wish', 'impressum_name',
       'impressum_address', 'impressum_contact', 'anmerkung', 'disclaimer_accepted_at',
       'forgejo_issue_number', 'status', 'created_at', 'updated_at', 'rejection_reason',
-      'address_removed_at'],
+      'address_removed_at',
+      // 1422: Wann du dich beim Antrag als Gründer ausgewiesen hast. Dein
+      // eigener Zeitstempel, kein Wert eines anderen Menschen — er geht mit
+      // hinaus.
+      'founder_verified_at'],
     weggelassen: {},
   },
   public_space_urls: {

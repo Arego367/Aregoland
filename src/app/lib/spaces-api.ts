@@ -2115,7 +2115,17 @@ export async function fetchSpaceUrlRequest(spaceId: string): Promise<SpaceUrlReq
   }
 }
 
-/** Reicht einen URL-Antrag ein. Server legt parallel ein Forgejo-Issue an. */
+/**
+ * Reicht einen URL-Antrag ein. Server legt parallel ein Forgejo-Issue an.
+ *
+ * 1422: Der Antrag ist gründer-signiert — wie der Schutz-Antrag seit 1206.
+ * `gruender_id` war bis dahin eine blanke Behauptung, und `GET /spaces` gibt
+ * Haus- und Gründer-Kennung jedes Hauses ohne Konto heraus: ein Fremder konnte
+ * damit einen Antrag stellen, in dem alle Kennungen echt sind und nur das
+ * Impressum ihm gehört (**S17**). Signiert wird mit der EIGENEN Identität; sie
+ * ist die einzige, die wir beweisen können, und der Server hält sie gegen den
+ * Gründer, den er zum Haus kennt.
+ */
 export async function submitSpaceUrlRequest(data: {
   space_id: string;
   gruender_id: string;
@@ -2126,12 +2136,15 @@ export async function submitSpaceUrlRequest(data: {
   anmerkung?: string;
   version?: string;
   platform?: string;
-}): Promise<{ ok: true; request_id: number; issue_number: number | null; html_url: string | null } | { ok: false; error: string; reason?: UrlSlugReason }> {
+}, auth: SpaceOwnerAuth): Promise<{ ok: true; request_id: number; issue_number: number | null; html_url: string | null } | { ok: false; error: string; reason?: UrlSlugReason }> {
   try {
+    const timestamp = Date.now();
+    const canonical = `space-url-request|${data.space_id}|${data.gruender_id}|${timestamp}`;
+    const signature = await signData(auth.signingKey, canonical);
     const res = await fetch(`${BASE}/space-url-request`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {

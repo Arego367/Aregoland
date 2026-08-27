@@ -16623,6 +16623,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     ].filter(Boolean).join('\n');
                     const result = await submitSpaceUrlRequest({
                       space_id: selectedSpace.id,
+                      // 1422: Der Antrag ist jetzt gründer-signiert, und
+                      // unterschreiben können wir nur mit der EIGENEN Identität
+                      // — darum steht hier `identity.deviceId`. Für einen
+                      // Gründer ist das dieselbe ID (die Sektion ist
+                      // gründer-only); laufen die beiden auseinander, sagt der
+                      // Server das ehrlich, statt eine fremde Kennung
+                      // unbewiesen durchzuwinken.
                       gruender_id: identity.deviceId,
                       slug_wish: urlSlug.trim().toLowerCase(),
                       impressum_name: urlName.trim(),
@@ -16631,7 +16638,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       anmerkung: urlNotes.trim(),
                       version: window.__APP_VERSION ?? '',
                       platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
-                    });
+                    }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                     if (result.ok) {
                       // Kein Erfolgs-Toast: die Karte trägt danach „Antrag in
                       // Prüfung (Issue #…)" — derselbe Satz, aber er bleibt
@@ -16648,6 +16655,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       setUrlSlugStatus(result.reason);
                     } else if (result.error === 'rate_limited') {
                       setUrlError(t('spaces.publicUrlRateLimited'));
+                    } else if (result.error === 'not_space_founder'
+                            || result.error === 'signature_required'
+                            || result.error === 'invalid_signature'
+                            || result.error === 'timestamp_skew') {
+                      // 1422: Der Gründer-Nachweis hat nicht getragen. Für einen
+                      // echten Gründer bleibt genau ein Grund übrig: der Server
+                      // kennt sein Haus noch nicht (die Anker-Zeile entsteht
+                      // beim Öffnen des Hauses mit Internet). Das ist behebbar,
+                      // also sagen wir wie — ein „geht nicht" ohne Grund ist
+                      // keine Antwort (**P14**). Wortgleich zum Schutz-Antrag
+                      // (1206), es ist derselbe Nachweis.
+                      setUrlError(t('spaces.publicUrlNotFounder'));
                     } else {
                       // Nicht seine Angaben — also auch keine Aufforderung, sie zu
                       // ändern. Der Kenn-Code steht dabei, damit ein Bildschirmfoto

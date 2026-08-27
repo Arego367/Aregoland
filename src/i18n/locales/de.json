@@ -5319,6 +5319,7 @@
     "publicUrlSubmitting": "Wird gesendet…",
     "publicUrlRateLimited": "Zu viele Anträge. Bitte morgen erneut versuchen.",
     "publicUrlSubmitFailedServer": "Das lag an uns, nicht an deinen Angaben: Wir konnten den Antrag gerade nicht eintragen. Bitte später noch einmal absenden. ({{code}})",
+    "publicUrlNotFounder": "Wir konnten nicht bestätigen, dass du dieses Haus gegründet hast. Öffne dein Haus einmal mit Internet-Verbindung und sende dann erneut. Geht es weiter nicht, prüfe die Uhrzeit deines Geräts.",
     "settingsGroupAccess": "Zugang & Sichtbarkeit",
     "settingsGroupManagement": "Verwaltung",
     "settingsGroupSecurity": "Sicherheit",

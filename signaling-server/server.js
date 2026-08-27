@@ -2764,6 +2764,14 @@ async function initDb() {
   // stempelt hier EINMAL, sobald er einen genehmigten Antrag ohne aktive Adresse
   // sieht; ab dann läuft die halbe Jahresfrist.
   try { db.run(`ALTER TABLE space_url_requests ADD COLUMN address_removed_at TEXT DEFAULT NULL`); } catch {}
+  // 1422: Wann der Gründer-Nachweis am Antrag geführt wurde. Eine Signatur lässt
+  // sich beim Freischalten nicht ein zweites Mal prüfen — der Gründer ist dann
+  // längst offline, und seinen Schlüssel legen wir nicht ab (374/S2). Also hält
+  // die Zeile fest, DASS er geführt wurde; `POST /admin/space-url-activate`
+  // verlangt diese Marke. Alt-Anträge von vor 1422 tragen sie nicht und laufen
+  // darum nicht ungeprüft durch — sie müssen neu gestellt werden. Kein Verlust:
+  // live gab es zu diesem Zeitpunkt weder einen Antrag noch eine Adresse.
+  try { db.run(`ALTER TABLE space_url_requests ADD COLUMN founder_verified_at TEXT DEFAULT NULL`); } catch {}
   // Aufgabe 521d (Eiserne Regel): Alt-Bestand säubern — bereits abgelehnte
   // Anträge dürfen keine personenbezogenen Impressum-Daten mehr halten (keine
   // Nutzer-Einwilligung). Einmaliger Lauf; betrifft nur Zeilen, die noch Daten
@@ -17657,7 +17665,12 @@ const server = createServer(async (req, res) => {
   // Body (JSON):
   //   space_id            — Pflicht
   //   gruender_id         — Pflicht (Rate-Limit-Schlüssel + Rückkanal zum
-  //                         Gründer; steht seit 1146a NICHT mehr im Issue)
+  //                         Gründer; steht seit 1146a NICHT mehr im Issue).
+  //                         Seit 1422 nachgewiesen statt behauptet.
+  //   signature           — Pflicht (1422), ECDSA über
+  //                         `space-url-request|<space_id>|<gruender_id>|<ts>`
+  //   timestamp           — Pflicht (1422), ±5 min
+  //   gruender_public_key_jwk — optional, für Aufrufer ohne offene WS-Verbindung
   //   slug_wish           — Pflicht, alphanumerisch + _/- 3–40 Zeichen, eindeutig
   //   impressum_name      — Pflicht
   //   impressum_address   — Pflicht (Freitext: Straße, PLZ, Ort, Land)
@@ -17667,10 +17680,11 @@ const server = createServer(async (req, res) => {
   // Antwort: { ok, request_id, issue_number, html_url }
   if (req.method === 'POST' && req.url === '/space-url-request') {
     try {
-      // Pro-IP-Bremse ZUERST — vor dem Body-Read (241b). gruender_id ist frei
-      // wählbar; wer sie rotiert, umgeht das Tages-Limit komplett. Die IP deckelt
-      // die anonyme Slug-Squatting-/Issue-Flut (max 20/60 s, analog /support —
-      // Audit 188b). Jeder Versuch zählt hier, auch fehlgeschlagene.
+      // Pro-IP-Bremse ZUERST — vor dem Body-Read (241b). Sie deckelt die Flut,
+      // die gar nicht erst bis zum Nachweis kommt (max 20/60 s, analog /support
+      // — Audit 188b); jeder Versuch zählt hier, auch fehlgeschlagene. Bis 1422
+      // war sie die EINZIGE Bremse, die trug: die `gruender_id` war frei
+      // wählbar, wer sie rotierte, hatte beliebig viele Tages-Kontingente.
       const nowIp = Date.now();
       const clientIp =
         (req.headers['x-forwarded-for']?.toString().split(',')[0].trim()) ||
@@ -17695,11 +17709,70 @@ const server = createServer(async (req, res) => {
       const {
         space_id, gruender_id, slug_wish, impressum_name, impressum_address,
         impressum_contact, anmerkung, version, platform,
+        signature, timestamp, gruender_public_key_jwk,
       } = payload;
 
       if (!space_id || !gruender_id || !slug_wish || !impressum_name || !impressum_address || !impressum_contact) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'missing_fields' }));
+        return;
+      }
+
+      // ── 1422: Gründer-Nachweis. Er steht VOR allem, was das Haus betrifft ───
+      //
+      // Bis hierher war `gruender_id` eine blanke Behauptung — kein Nachweis,
+      // kein Sitzungs-Token, nicht einmal die Frage, ob es das Haus gibt. Der
+      // Zwillings-Endpunkt darunter (`/space-protection-request`) hat den
+      // Nachweis mit 1206 bekommen, dieser hier wurde damals nicht mitgenommen.
+      //
+      // Warum das trug, obwohl jede Adresse von Hand freigeschaltet wird:
+      // `GET /spaces` gibt ohne Konto `space_id` UND `gruender_id` jedes Hauses
+      // heraus. Damit ließ sich ein Antrag stellen, in dem alle Kennungen echt
+      // sind und nur das Impressum dem Fremden gehört — und danach stünde das
+      // Haus eines anderen unter einer Adresse, die er nie beantragt hat, mit
+      // einem Fremden als Verantwortlichem im Impressum. Ändern könnte er es
+      // nicht (dafür gibt es keinen Weg) und sein Haus auch nicht einfach auf
+      // privat stellen (der Schalter ist bei aktiver Adresse gesperrt). Das ist
+      // der S17-Riss: wer er ist und was er darf, wird dort gelesen, wo es
+      // hinterlegt ist — sonst hat er es sich selbst gegeben.
+      //
+      // Die REIHENFOLGE ist wie beim Zwilling Teil der Sache: alles, was über
+      // das HAUS entscheidet, liegt hinter dem Nachweis. Die Slug-Auskunft
+      // davor zu verlieren kostet nichts — dafür gibt es `GET
+      // /space-url-slug-available`, das bewusst offen steht (die Adresse ist
+      // öffentlich, ob sie frei ist auch).
+      //
+      // Mechanik wörtlich vom Zwilling: Signatur über einen kanonischen String
+      // mit Zeitstempel (±5 min gegen Replay), geprüft via
+      // `verifyIdentityOwnership` (Live-Schlüssel der offenen WS-Verbindung ODER
+      // mitgelieferter selbst-zertifizierender Public-Key). Der Server speichert
+      // dabei keinen Schlüssel (374).
+      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'signature_required' }));
+        return;
+      }
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_skew' }));
+        return;
+      }
+      const urlAntragCanonical = `space-url-request|${String(space_id)}|${String(gruender_id)}|${timestamp}`;
+      const urlAntragJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object'
+        ? gruender_public_key_jwk : null;
+      if (!(await verifyIdentityOwnership(String(gruender_id), signature, urlAntragCanonical, urlAntragJwk))) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // Die Signatur belegt nur den Schlüsselbesitz — noch nicht, dass diese ID
+      // dieses Haus gegründet hat. Das sagt allein der Server-Stand
+      // (`public_spaces.gruender_id`, sonst der Anker `space_subscriptions`,
+      // beide beim Erb-Wechsel synchron geschwenkt). Fail-closed: kennt der
+      // Server das Haus nicht, ist niemand sein Gründer.
+      if (!isSpaceFounderActor(space_id, gruender_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
 
@@ -17747,6 +17820,11 @@ const server = createServer(async (req, res) => {
       // damit ein Server-seitiger Fehler (503 Token, 502 Forgejo) dem Gründer
       // keinen seiner zehn Tagesversuche wegnimmt. Die Flut-Bremse ist die IP
       // (oben), die jeden Versuch zählt.
+      //
+      // 1422: Diese Bremse trägt erst jetzt wirklich. Ihr Schlüssel war eine
+      // frei behauptete `gruender_id` — durch Rotieren zu umgehen. Seit dem
+      // Nachweis darüber ist es eine bewiesene ID, die zum Haus gehört: zehn
+      // Anträge pro Tag und Gründer, nicht pro Behauptung.
       const now = Date.now();
       const dayAgo = now - 24 * 60 * 60 * 1000;
       const stamps = (urlRequestRateLimit.get(gruender_id) ?? []).filter(t => t > dayAgo);
@@ -17773,12 +17851,12 @@ const server = createServer(async (req, res) => {
           `INSERT INTO space_url_requests
            (space_id, gruender_id, slug_wish, impressum_name, impressum_address,
             impressum_contact, anmerkung, disclaimer_accepted_at, status,
-            created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+            created_at, updated_at, founder_verified_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
           [
             String(space_id), String(gruender_id), slug,
             String(impressum_name).trim(), String(impressum_address).trim(),
-            contactStr, anmerkungClean, nowIso, nowIso, nowIso,
+            contactStr, anmerkungClean, nowIso, nowIso, nowIso, nowIso,
           ]
         );
       } catch {
@@ -18290,7 +18368,7 @@ const server = createServer(async (req, res) => {
 
       const reqRows = db.exec(
         `SELECT space_id, gruender_id, slug_wish, impressum_name, impressum_address,
-                impressum_contact, forgejo_issue_number, status
+                impressum_contact, forgejo_issue_number, status, founder_verified_at
          FROM space_url_requests WHERE id = ?`,
         [requestId]
       );
@@ -18299,7 +18377,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'request_not_found' }));
         return;
       }
-      const [spaceId, gruenderId, slugWish, impressumName, impressumAddress, impressumContact, issueNumber, currentStatus] = reqRows[0].values[0];
+      const [spaceId, gruenderId, slugWish, impressumName, impressumAddress, impressumContact, issueNumber, currentStatus, founderVerifiedAt] = reqRows[0].values[0];
       if (currentStatus === 'rejected') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'already_rejected' }));
@@ -18311,6 +18389,36 @@ const server = createServer(async (req, res) => {
         const existingSlug = existing.length && existing[0].values.length ? existing[0].values[0][0] : slugWish;
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, already_active: true, slug: existingSlug, url: `https://aregoland.eu/${existingSlug}` }));
+        return;
+      }
+
+      // ── 1422: Der Nachweis wird beim FREISCHALTEN noch einmal gehalten ──────
+      //
+      // Der Antrag oben ist seit 1422 gründer-signiert — das allein genügt hier
+      // nicht, aus zwei Gründen. Erstens gibt es Anträge, die VOR dem Nachweis
+      // gestellt wurden; ohne diese Stelle liefen genau sie ungeprüft durch, und
+      // ein Fremder brauchte nur einen Antrag, der lange genug liegt. Zweitens
+      // kann ein Haus zwischen Antrag und Freischaltung den Gründer wechseln
+      // (Erbfolge) — die Adresse gehört dann dem, der das Haus heute hat.
+      //
+      // Zwei Bedingungen also, und beide sind nötig: die Marke sagt, DASS der
+      // Nachweis am Antrag geführt wurde (die Signatur selbst ist hier nicht
+      // mehr prüfbar, siehe `founder_verified_at`), und `isSpaceFounderActor`
+      // sagt, dass der Antragsteller HEUTE noch der Gründer dieses Hauses ist.
+      // Die Marke allein wäre blind für den Wechsel; die Gründer-Prüfung allein
+      // wäre blind für den Alt-Antrag, in dem ein Fremder die aus `GET /spaces`
+      // abgelesene echte Gründer-Kennung eingetragen hat — sie stimmt ja.
+      //
+      // Beide Absagen gehen an einen Admin mit Token, nicht an einen Fremden:
+      // hier verrät ein genauer Grund nichts, er spart Aras das Raten (**P14**).
+      if (!founderVerifiedAt) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'founder_unverified' }));
+        return;
+      }
+      if (!isSpaceFounderActor(spaceId, gruenderId)) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'founder_mismatch' }));
         return;
       }
 

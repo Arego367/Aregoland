@@ -27,13 +27,37 @@
 //   6. Kein Endpunkt VERGIBT eine Kennung — eine Vergabe dort ließe Nummern aus
 //      dem Zähler verbrennen und Zeilen für Häuser anlegen, die es nicht gibt
 //      (S2). Nötig ist sie auch nicht: der Gründer-Anker vergibt sie bei jedem
-//      Mount, hier steht nur der Nachschlag (`readSpaceAlId`). Beim URL-Antrag
-//      (6.66) kommt dazu, dass er weiterhin ohne Gründer-Nachweis offen steht.
+//      Mount, hier steht nur der Nachschlag (`readSpaceAlId`).
 //   7. Die Tages-Bremse je Gründer greift unverändert (5 Schutz-Anträge,
 //      10 URL-Anträge) — sie hängt an der Geräte-ID, und die darf beim Umbau
 //      nicht mit ihr aus dem Code verschwinden. Gemessen wird sie mit je
 //      frischer Absender-IP, sonst schlägt die IP-Bremse zuerst zu und der
 //      Punkt wäre blind.
+//
+// Seit 1422 kommen zwei Punkte dazu, die den GRÜNDER-NACHWEIS am URL-Antrag
+// festnageln. Sie stehen hier und nicht in einem zweiten Smoke daneben, weil
+// dieser hier beide Antrags-Wege ohnehin schon fährt und das gefälschte Forgejo
+// mitbringt — ohne angelegtes Issue gibt es keine Antrags-Zeile, und ohne Zeile
+// nichts freizuschalten:
+//
+//   8. Der Antrag verlangt den Nachweis: ohne Unterschrift 401 und KEINE Zeile
+//      (also auch keine Kürzel-Sperre auf Vorrat), fremde Unterschrift auf echte
+//      Kennungen 401, alte Unterschrift 401, gültig unterschriebener
+//      Nicht-Gründer 403, der Gründer kommt durch und seine Zeile trägt
+//      `founder_verified_at`. Dazu die REIHENFOLGE: der Nachweis steht vor den
+//      Kürzel-Prüfungen (belegtes und reserviertes Kürzel geben 401 statt 409),
+//      während die offene Auskunft `GET /space-url-slug-available` unverändert
+//      antwortet.
+//   9. Die Freischaltung hält ihn ein zweites Mal: Alt-Antrag ohne Marke →
+//      409 `founder_unverified` (und er bleibt liegen), Gründer inzwischen
+//      gewechselt → 409 `founder_mismatch`, der nachgewiesene Antrag des
+//      heutigen Gründers → 200 mit Adresse.
+//
+// GEMESSEN (nicht geschätzt), Stand 1422: gegen den heilen Stand 10 von 10
+// Läufen grün, jedes Mal alle 45 Checks. Gegen den kaputten Stand je 5 von 5
+// rot, in beiden Richtungen einzeln mutiert — Nachweis am Antrag entfernt: 10
+// gefallene Checks (der Angriff aus Punkt 8d geht dann mit 200 durch); Nachweis
+// beim Freischalten entfernt: 5 gefallene Checks. Kein Flackern beobachtet.
 //
 // Lauf: `node signaling-server/antrag-kennung.smoke.mjs`
 
@@ -55,6 +79,7 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 const TEST_PORT = await smokePort();
 const FORGEJO_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const ADMIN_TOKEN = 'smoke-admin-1422';
 
 // ── Gefälschtes Forgejo ──────────────────────────────────────────────────────
 // Nimmt Issues an und legt sie ab. `/labels` antwortet 404 — `resolveLabelIds`
@@ -88,6 +113,8 @@ process.env.NODE_ENV = 'test';
 process.env.S3_BUCKET = '';
 process.env.FORGEJO_BASE = `http://127.0.0.1:${FORGEJO_PORT}`;
 process.env.FORGEJO_SUPPORT_BOT_TOKEN = 'smoke-token';
+// 1422: Punkt 8/9 fahren die Freischaltung mit — sie hängt am Admin-Token.
+process.env.AREGOLAND_ADMIN_TOKEN = ADMIN_TOKEN;
 
 await import('./server.js');
 const { openDb } = await import('./db.js');
@@ -115,11 +142,15 @@ async function waitForReady(timeoutMs = 8000) {
 // Jede Anfrage mit eigener Absender-IP: die Pro-IP-Bremse (20/Minute) darf der
 // Messung der Gründer-Bremse nicht in die Quere kommen.
 let ipZaehler = 0;
-async function post(pfad, body) {
+async function post(pfad, body, kopf = {}) {
   ipZaehler++;
   const r = await fetch(`${BASE}${pfad}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-forwarded-for': `203.0.113.${ipZaehler % 250}` },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-forwarded-for': `203.0.113.${ipZaehler % 250}`,
+      ...kopf,
+    },
     body: JSON.stringify(body),
   });
   return { status: r.status, json: await r.json().catch(() => null) };
@@ -136,6 +167,17 @@ const letztes = () => {
 // Kennung käme gar nicht mehr am Nachweis vorbei.
 const gruender = await makeIdentity();
 const zweitGruender = await makeIdentity();
+// 1422: Der Gründer-Nachweis am URL-Antrag (Punkt 8/9) bekommt eigene
+// Identitäten und eigene Häuser. Grund: die Tages-Bremse oben hängt am Gründer,
+// und ein erfolgreicher Antrag verbraucht einen Slot — mit `gruender` gemessen
+// würde Punkt 7 mit-verschoben, sobald hier einer durchgeht.
+//   `nachweis` — Gründer der Nachweis-Häuser.
+//   `fremd`    — hat einen gültigen Schlüssel, aber keines dieser Häuser. Er
+//                ist der Angreifer aus dem Befund.
+//   `erbe`     — übernimmt eines der Häuser zwischen Antrag und Freischaltung.
+const nachweis = await makeIdentity();
+const fremd = await makeIdentity();
+const erbe = await makeIdentity();
 const GRUENDER = gruender.id;
 const HAUS = 'space-smoke-1146';
 const HAUS_ALHID = 'AL-H-1146SMOKE';
@@ -146,12 +188,18 @@ const HAUS_OHNE = 'space-smoke-1146-ohne';
 const HAUS_ZWEI = 'space-smoke-1206-zwei';
 const HAUS_ZWEI_ALHID = 'AL-H-1206ZWEI';
 const ANTRAGSTELLER_ALID = 'AL-1146ANTRAG';
+// 1422: die Häuser des Nachweis-Blocks.
+const HAUS_NACHWEIS = 'space-smoke-1422';
+const HAUS_ERBE = 'space-smoke-1422-erbe';
 
-// 1206: Der kanonische Signier-String des Schutz-Antrags — Spiegel von
-// `submitSpaceProtectionRequest` (`spaces-api.ts`) und des Endpunkts.
-async function schutzSigniert(body, identity) {
-  const timestamp = Date.now();
-  const canonical = `space-protection-request|${body.space_id}|${body.gruender_id}|${timestamp}`;
+// 1206/1422: Die kanonischen Signier-Strings der beiden Anträge — Spiegel von
+// `submitSpaceProtectionRequest` / `submitSpaceUrlRequest` (`spaces-api.ts`)
+// und der Endpunkte. Beide Wege tragen seit 1422 denselben Nachweis; nur der
+// Präfix unterscheidet sie, damit eine Unterschrift nicht auf den jeweils
+// anderen Antrag passt.
+async function antragSigniert(praefix, body, identity, { alter = 0 } = {}) {
+  const timestamp = Date.now() - alter;
+  const canonical = `${praefix}|${body.space_id}|${body.gruender_id}|${timestamp}`;
   const sig = await webcrypto.subtle.sign(
     { name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(canonical),
   );
@@ -162,6 +210,8 @@ async function schutzSigniert(body, identity) {
     gruender_public_key_jwk: identity.jwk,
   };
 }
+const schutzSigniert = (body, identity) => antragSigniert('space-protection-request', body, identity);
+const urlSigniert = (body, identity, opt) => antragSigniert('space-url-request', body, identity, opt);
 // Der Server erfährt erst über den Gründer-Anker, wem ein Haus gehört. Im
 // Betrieb legt ihn der Gründer bei jedem Mount an; hier wird die Zeile geseedet
 // — der Anker selbst ist in `space-protection-request.smoke.mjs` end-to-end
@@ -196,6 +246,9 @@ try {
   seedeAnker(HAUS, GRUENDER);
   seedeAnker(HAUS_OHNE, GRUENDER);
   seedeAnker(HAUS_ZWEI, zweitGruender.id);
+  // 1422 (Punkt 8/9): zwei Häuser des Nachweis-Gründers.
+  seedeAnker(HAUS_NACHWEIS, nachweis.id);
+  seedeAnker(HAUS_ERBE, nachweis.id);
 
   const schutzAntrag = (extra = {}) => ({
     space_id: HAUS,
@@ -255,7 +308,7 @@ try {
     '4e auch beim zweiten Haus steht die Geräte-ID des Gründers nirgends');
 
   // ── 1./2./3./4. URL-Antrag ────────────────────────────────────────────────
-  const url = await post('/space-url-request', urlAntrag('smoke-haus'));
+  const url = await post('/space-url-request', await urlSigniert(urlAntrag('smoke-haus'), gruender));
   check(url.status === 200, `1 URL-Antrag angenommen (${url.status})`);
   const urlText = letztes();
   check(!urlText.includes(GRUENDER), '1 URL-Antrag: Geräte-ID des Gründers steht nirgends');
@@ -298,11 +351,131 @@ try {
   // ein zweites Mal derselbe wäre 409 und würde die Bremse nie erreichen.
   let urlBremse = null;
   for (let i = 0; i < 12 && urlBremse === null; i++) {
-    const r = await post('/space-url-request', urlAntrag(`smoke-haus-${i}`));
+    const r = await post('/space-url-request', await urlSigniert(urlAntrag(`smoke-haus-${i}`), gruender));
     if (r.status === 429) urlBremse = { nach: i, json: r.json };
   }
   check(urlBremse !== null, '7d URL-Antrag: Tages-Bremse je Gründer greift weiter');
   check(urlBremse?.nach === 9, `7e und zwar beim 11. Antrag des Tages (hier nach ${urlBremse?.nach})`);
+
+  // ── 8. Gründer-Nachweis am URL-Antrag (1422) ──────────────────────────────
+  //
+  // Der Fall: `gruender_id` war eine blanke Behauptung — kein Nachweis, kein
+  // Sitzungs-Token, nicht einmal die Frage, ob es das Haus gibt. `GET /spaces`
+  // gibt ohne jedes Konto `space_id` UND `gruender_id` jedes Hauses heraus; ein
+  // Fremder konnte damit einen Antrag stellen, in dem alle Kennungen echt sind
+  // und nur das Impressum ihm gehört (**S17**).
+  //
+  // Zwei Zähne hatte das, und beide fallen mit dem Nachweis:
+  //   * Veröffentlichung im Namen eines anderen — nach der Freischaltung stünde
+  //     das Haus eines Fremden unter einer Adresse, die er nie beantragt hat.
+  //   * Namens-Blockade auf Vorrat — ein Wunsch-Kürzel ist ab dem Antrag für
+  //     alle gesperrt (`slug_wish`, `status IN ('pending','approved')`), und die
+  //     Tages-Bremse hing an der frei wählbaren Kennung: wer sie rotierte,
+  //     blockierte Kürzel, ohne je Gründer zu sein. Punkt 8c misst genau das —
+  //     ohne Nachweis entsteht KEINE Zeile, also auch keine Sperre.
+  const nachweisAntrag = (slug, extra = {}) => ({
+    space_id: HAUS_NACHWEIS,
+    gruender_id: nachweis.id,
+    slug_wish: slug,
+    impressum_name: 'Nachweis-Träger e.V.',
+    impressum_address: 'Musterweg 1\n12345 Musterstadt\nDeutschland',
+    impressum_contact: 'kontakt@nachweis-traeger.de',
+    ...extra,
+  });
+
+  const ohneSig = await post('/space-url-request', nachweisAntrag('smoke-ohne-sig'));
+  check(ohneSig.status === 401, `8 URL-Antrag ohne Unterschrift abgewiesen (${ohneSig.status})`);
+  check(ohneSig.json?.error === 'signature_required', '8b mit signature_required');
+  const keineZeile = db.exec(
+    `SELECT id FROM space_url_requests WHERE slug_wish = 'smoke-ohne-sig'`);
+  check(!keineZeile.length || !keineZeile[0].values.length,
+    '8c und es entsteht keine Zeile — also auch keine Kürzel-Sperre auf Vorrat');
+
+  // Der Angriff aus dem Befund: echte Haus-ID, echte Gründer-Kennung, fremd
+  // unterschrieben. Die Unterschrift trägt die fremde Kennung nicht.
+  const uebernahme = await post('/space-url-request',
+    await urlSigniert(nachweisAntrag('smoke-uebernahme'), fremd));
+  check(uebernahme.status === 401, `8d fremde Unterschrift auf echte Kennungen abgewiesen (${uebernahme.status})`);
+  check(uebernahme.json?.error === 'invalid_signature', '8e mit invalid_signature');
+
+  const altSig = await post('/space-url-request',
+    await urlSigniert(nachweisAntrag('smoke-alt-sig'), nachweis, { alter: 6 * 60 * 1000 }));
+  check(altSig.status === 401 && altSig.json?.error === 'timestamp_skew',
+    `8f Unterschrift älter als 5 Minuten abgewiesen (${altSig.status}/${altSig.json?.error})`);
+
+  // Gültig unterschrieben, aber nicht Gründer DIESES Hauses.
+  const nichtGruender = await post('/space-url-request',
+    await urlSigniert(nachweisAntrag('smoke-nicht-gruender', { gruender_id: fremd.id }), fremd));
+  check(nichtGruender.status === 403, `8g Nicht-Gründer abgewiesen (${nichtGruender.status})`);
+  check(nichtGruender.json?.error === 'not_space_founder', '8h mit not_space_founder');
+
+  // Der Nachweis steht VOR den Kürzel-Prüfungen: sonst bliebe aus der
+  // 409-Antwort ablesbar, welche Kürzel belegt sind, ohne dass je ein Antrag
+  // entsteht. `smoke-haus` ist oben (Punkt 1) vergeben, `aregoland` reserviert.
+  const belegt = await post('/space-url-request', nachweisAntrag('smoke-haus'));
+  check(belegt.status === 401 && belegt.json?.error === 'signature_required',
+    `8i belegtes Kürzel ohne Nachweis: 401 statt 409 (${belegt.status}/${belegt.json?.error})`);
+  const reserviert = await post('/space-url-request', nachweisAntrag('aregoland'));
+  check(reserviert.status === 401 && reserviert.json?.error === 'signature_required',
+    `8j reserviertes Kürzel ohne Nachweis: 401 statt 409 (${reserviert.status}/${reserviert.json?.error})`);
+  // Die offene Auskunft bleibt offen — sie soll es sein (die Adresse ist
+  // öffentlich, ob sie frei ist auch).
+  const auskunft = await fetch(`${BASE}/space-url-slug-available?slug=smoke-haus`);
+  const auskunftJson = await auskunft.json().catch(() => null);
+  check(auskunft.status === 200 && auskunftJson?.available === false,
+    '8k die offene Kürzel-Auskunft antwortet unverändert');
+
+  // Und der Gründer kommt durch.
+  const echt = await post('/space-url-request',
+    await urlSigniert(nachweisAntrag('smoke-nachweis'), nachweis));
+  check(echt.status === 200, `8l der Gründer kommt durch (${echt.status})`);
+  const zeile = db.exec(
+    `SELECT founder_verified_at FROM space_url_requests WHERE id = ?`, [echt.json?.request_id]);
+  check(zeile.length && zeile[0].values.length && !!zeile[0].values[0][0],
+    '8m und seine Zeile trägt die Nachweis-Marke');
+
+  // ── 9. Der Nachweis wird beim Freischalten noch einmal gehalten (1422) ─────
+  //
+  // Sonst liefen genau die Anträge ungeprüft durch, die VOR dem Nachweis
+  // gestellt wurden — ein Fremder bräuchte nur einen, der lange genug liegt.
+  // Und ein Haus kann zwischen Antrag und Freischaltung den Gründer wechseln.
+  const status = (id) => {
+    const r = db.exec(`SELECT status FROM space_url_requests WHERE id = ?`, [id]);
+    return r.length && r[0].values.length ? r[0].values[0][0] : null;
+  };
+  const jetzt = new Date().toISOString();
+  db.run(
+    `INSERT INTO space_url_requests
+       (space_id, gruender_id, slug_wish, impressum_name, impressum_address,
+        impressum_contact, anmerkung, disclaimer_accepted_at, status,
+        created_at, updated_at, founder_verified_at)
+     VALUES (?, ?, 'smoke-alt-antrag', 'Fremd GmbH', 'Fremdweg 2', 'fremd@example.org',
+             '', ?, 'pending', ?, ?, NULL)`,
+    [HAUS_NACHWEIS, nachweis.id, jetzt, jetzt, jetzt],
+  );
+  const altId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
+  const altAktiv = await post('/admin/space-url-activate', { requestId: altId },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(altAktiv.status === 409, `9 Alt-Antrag ohne Nachweis-Marke nicht freischaltbar (${altAktiv.status})`);
+  check(altAktiv.json?.error === 'founder_unverified', '9b mit founder_unverified');
+  check(status(altId) === 'pending', '9c und er bleibt liegen statt genehmigt zu werden');
+
+  const erbAntrag = await post('/space-url-request',
+    await urlSigniert(nachweisAntrag('smoke-erbe', { space_id: HAUS_ERBE }), nachweis));
+  check(erbAntrag.status === 200, `9d Antrag am Erb-Haus gestellt (${erbAntrag.status})`);
+  seedeAnker(HAUS_ERBE, erbe.id); // Erbfolge: das Haus hat einen neuen Gründer
+  const erbAktiv = await post('/admin/space-url-activate', { requestId: erbAntrag.json?.request_id },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(erbAktiv.status === 409, `9e nach Gründer-Wechsel nicht freischaltbar (${erbAktiv.status})`);
+  check(erbAktiv.json?.error === 'founder_mismatch', '9f mit founder_mismatch');
+
+  const aktiv = await post('/admin/space-url-activate', { requestId: echt.json?.request_id },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(aktiv.status === 200, `9g der nachgewiesene Antrag wird freigeschaltet (${aktiv.status})`);
+  const adresse = db.exec(
+    `SELECT space_id FROM public_space_urls WHERE slug = 'smoke-nachweis'`);
+  check(adresse.length && adresse[0].values.length && adresse[0].values[0][0] === HAUS_NACHWEIS,
+    '9h und die Adresse zeigt auf sein Haus');
 
   console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
   failed = bad > 0;
