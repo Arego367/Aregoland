@@ -1181,6 +1181,36 @@ const RESERVED_URL_SLUGS = new Set([
   'konto-loeschen', 'get', 'public-root',
 ]);
 
+// Die Teilmenge, die auch der Weg VON HAND nicht vergeben darf (1434).
+//
+// Die Liste oben mischt zwei ganz verschiedene Gründe, und das ist erst
+// aufgefallen, als Aras unser eigenes Haus unter unserem eigenen Namen haben
+// wollte:
+//
+//  (a) NAMENS-RESERVIERUNG — 'app', 'admin', 'www', 'aregoland', 'support'.
+//      Nichts an der Adresse ist kaputt; wir halten den Namen bloß frei. Das
+//      ist eine Entscheidung, und Entscheidungen kann der Weg von Hand
+//      überstimmen — genau dafür gibt es ihn (Aras' Freibrief 1099b: ein
+//      eingetragener Firmenname darf an einer Wortliste nicht scheitern).
+//  (b) BESCHATTETER PFAD — 'konto-loeschen', 'public-root', 'datenschutz',
+//      'impressum', 'assets', 'get'. Diese Adresse gibt es auf dem
+//      Hauptseiten-Host schon; ein Haus mit diesem Kürzel bekäme eine Adresse,
+//      die seine Seite NIE ausliefert. Da hilft kein Freibrief — das ist keine
+//      Meinung, sondern die Route. Hart, auch für Aras (**S11**).
+//
+// Die Selbstbedienung (Vorab-Auskunft und Antrag) prüft weiterhin die GANZE
+// Liste oben; für sie ändert sich nichts. Diese hier greift allein am
+// Admin-Weg.
+//
+// Die Menge ist bewusst großzügig: ein Kürzel zu viel darin kostet höchstens
+// eine Nachfrage, ein Kürzel zu wenig kostet eine tote Adresse. 'get' steht
+// darum mit drin, obwohl auf dem Hauptseiten-Host heute kein Pfad `/get` mehr
+// zu finden ist (27.08.2026 nachgesehen) — die Zeile oben führt ihn als echten
+// Pfad, und dagegen wird hier nicht auf Verdacht entschieden.
+const SHADOWED_URL_SLUGS = new Set([
+  'assets', 'datenschutz', 'impressum', 'konto-loeschen', 'get', 'public-root',
+]);
+
 // Aufgabe 1138 — Transparenz-Stats: Datenschutz-Threshold + monatliche Server-Kosten.
 // Server-Kosten als Festwert in der Env (signaling-server/.env via aregoland-signaling.service);
 // Aras pflegt den Wert, wenn sich Hetzner/Domains/S3-Kosten ändern. Default 0 → "—" in UI.
@@ -18595,6 +18625,57 @@ const server = createServer(async (req, res) => {
     if (!delivered) wakeupTargetDevices(gruenderId); // 379a: kein Puffer, nur Weck-Ruf
   }
 
+  // ── Was JEDER schreibende Admin-Weg am Antrag hält ─────────────────────────
+  //
+  // 1422: Der Nachweis wird beim FREISCHALTEN noch einmal gehalten — und seit
+  // 1434 beim UMBENENNEN genauso. Der Antrag ist zwar gründer-signiert, das
+  // allein genügt hier aber nicht, aus zwei Gründen. Erstens gibt es Anträge,
+  // die VOR dem Nachweis gestellt wurden; ohne diese Stelle liefen genau sie
+  // ungeprüft durch, und ein Fremder brauchte nur einen Antrag, der lange genug
+  // liegt. Zweitens kann ein Haus zwischen Antrag und Freischaltung den Gründer
+  // wechseln (Erbfolge) — die Adresse gehört dann dem, der das Haus heute hat.
+  //
+  // Zwei Bedingungen also, und beide sind nötig: die Marke sagt, DASS der
+  // Nachweis am Antrag geführt wurde (die Signatur selbst ist hier nicht mehr
+  // prüfbar, siehe `founder_verified_at`), und `isSpaceFounderActor` sagt, dass
+  // der Antragsteller HEUTE noch der Gründer dieses Hauses ist. Die Marke allein
+  // wäre blind für den Wechsel; die Gründer-Prüfung allein wäre blind für den
+  // Alt-Antrag, in dem ein Fremder die aus `GET /spaces` abgelesene echte
+  // Gründer-Kennung eingetragen hat — sie stimmt ja.
+  //
+  // Beide Absagen gehen an einen Admin mit Token, nicht an einen Fremden: hier
+  // verrät ein genauer Grund nichts, er spart Aras das Raten (**P14**).
+  function urlAntragSchreibsperre(founderVerifiedAt, spaceId, gruenderId) {
+    if (!founderVerifiedAt) return 'founder_unverified';
+    if (!isSpaceFounderActor(spaceId, gruenderId)) return 'founder_mismatch';
+    return null;
+  }
+
+  // Form und Beschattung — dieselbe Prüfung für Freischalten und Umbenennen.
+  // Die beiden Wort-Sperrlisten (2.1.14) prüft der Admin-Weg BEWUSST nicht: er
+  // ist der Weg VON HAND, der Antrag mit Impressum liegt vor, und wer hier
+  // drückt, weiß mehr als die Liste (1099b/1099c). Was er NICHT überstimmen
+  // kann, ist ein beschatteter Pfad — siehe `SHADOWED_URL_SLUGS`.
+  function urlSlugSperre(slug) {
+    if (!SLUG_FORMAT_RE.test(slug)) return 'invalid_format';
+    if (SHADOWED_URL_SLUGS.has(slug)) return 'reserved';
+    return null;
+  }
+
+  // Ist der Slug schon vergeben? Der eigene Antrag zählt nicht als „belegt",
+  // eine fremde Adress-Zeile immer — auch eine, die demselben Haus gehört: zwei
+  // Adressen an einem Haus gibt es nicht, und beim Freischalten liefe das INSERT
+  // sonst in den PK-Konflikt (242b) und lieferte 500 statt einer sauberen 409.
+  function urlSlugBelegt(slug, requestId) {
+    const konflikt = db.exec(
+      `SELECT id FROM space_url_requests WHERE slug_wish = ? AND status IN ('pending','approved') AND id != ? LIMIT 1`,
+      [slug, requestId]
+    );
+    if (konflikt.length && konflikt[0].values.length) return true;
+    const belegt = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
+    return !!(belegt.length && belegt[0].values.length);
+  }
+
   // ── POST /admin/space-url-activate ─────────────────────────────────────────
   if (req.method === 'POST' && req.url === '/admin/space-url-activate') {
     const auth = checkAdminAuth(req);
@@ -18636,84 +18717,113 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'already_rejected' }));
         return;
       }
-      // Bereits aktiv? Dann ist der Aufruf idempotent — Bestandsdaten zurückgeben.
+      // Bereits aktiv? Dann sind es zwei verschiedene Fälle (1434).
+      //
+      // OHNE anderen `finalSlug` ist der Aufruf idempotent — Bestandsdaten
+      // zurückgeben, nichts schreiben. Das ist die Wiederhol-Sicherheit: ein
+      // zweiter Druck darf nie etwas kaputtmachen, auch nicht, wenn das Haus
+      // inzwischen vererbt wurde. Darum stehen die Gründer-Prüfungen bewusst
+      // NICHT vor dieser Zeile.
+      //
+      // MIT anderem `finalSlug` ist es eine Umbenennung. Bis 1434 gab es die
+      // nicht: `finalSlug` wurde auf diesem Zweig gar nicht erst gelesen, der
+      // Aufruf antwortete 200 mit dem ALTEN Kürzel und änderte nichts — ein
+      // „Ja", das nicht wahr war (**P16**). Aufgefallen an genau diesem Fall:
+      // Aras wollte unser eigenes Haus von `manoland` auf `aregoland` umziehen.
+      //
+      // Kein eigener Endpunkt dafür, aus demselben Grund wie beim Abgeben der
+      // Adresse ([[6.105]]): ein zweiter Weg wäre eine zweite Stelle mit
+      // denselben Prüfungen und denselben Fristen, die auseinanderlaufen kann.
       if (currentStatus === 'approved') {
         const existing = db.exec(`SELECT slug FROM public_space_urls WHERE space_id = ? LIMIT 1`, [spaceId]);
-        const existingSlug = existing.length && existing[0].values.length ? existing[0].values[0][0] : slugWish;
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, already_active: true, slug: existingSlug, url: `https://aregoland.eu/${existingSlug}` }));
-        return;
-      }
+        const existingSlug = existing.length && existing[0].values.length ? String(existing[0].values[0][0]) : null;
 
-      // ── 1422: Der Nachweis wird beim FREISCHALTEN noch einmal gehalten ──────
-      //
-      // Der Antrag oben ist seit 1422 gründer-signiert — das allein genügt hier
-      // nicht, aus zwei Gründen. Erstens gibt es Anträge, die VOR dem Nachweis
-      // gestellt wurden; ohne diese Stelle liefen genau sie ungeprüft durch, und
-      // ein Fremder brauchte nur einen Antrag, der lange genug liegt. Zweitens
-      // kann ein Haus zwischen Antrag und Freischaltung den Gründer wechseln
-      // (Erbfolge) — die Adresse gehört dann dem, der das Haus heute hat.
-      //
-      // Zwei Bedingungen also, und beide sind nötig: die Marke sagt, DASS der
-      // Nachweis am Antrag geführt wurde (die Signatur selbst ist hier nicht
-      // mehr prüfbar, siehe `founder_verified_at`), und `isSpaceFounderActor`
-      // sagt, dass der Antragsteller HEUTE noch der Gründer dieses Hauses ist.
-      // Die Marke allein wäre blind für den Wechsel; die Gründer-Prüfung allein
-      // wäre blind für den Alt-Antrag, in dem ein Fremder die aus `GET /spaces`
-      // abgelesene echte Gründer-Kennung eingetragen hat — sie stimmt ja.
-      //
-      // Beide Absagen gehen an einen Admin mit Token, nicht an einen Fremden:
-      // hier verrät ein genauer Grund nichts, er spart Aras das Raten (**P14**).
-      if (!founderVerifiedAt) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'founder_unverified' }));
-        return;
-      }
-      if (!isSpaceFounderActor(spaceId, gruenderId)) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'founder_mismatch' }));
-        return;
-      }
+        if (!finalSlugRaw || finalSlugRaw === existingSlug) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({
+            ok: true, already_active: true,
+            slug: existingSlug ?? slugWish,
+            url: `https://aregoland.eu/${existingSlug ?? slugWish}`,
+          }));
+          return;
+        }
 
-      const slug = finalSlugRaw || slugWish;
-      if (!SLUG_FORMAT_RE.test(slug)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'invalid_format' }));
-        return;
-      }
-      if (RESERVED_URL_SLUGS.has(slug)) {
-        res.writeHead(409, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_slug', reason: 'reserved' }));
-        return;
-      }
-      // 1099f: Die beiden Sperrlisten (2.1.14) prüft dieser Endpunkt BEWUSST
-      // nicht. Er ist der Weg VON HAND: Admin-Token, der Antrag mit Impressum
-      // (Name, Anschrift, Kontakt) liegt vor, und der Slug lässt sich hier frei
-      // überschreiben (`finalSlug`). Genau das ist die Stelle, an der Aras'
-      // Auflage greift — ein offiziell eingetragener Firmenname darf an einer
-      // Wortliste nicht scheitern (1099b/1099c), und wer hier drückt, weiß mehr
-      // als die Liste. Die Listen halten die SELBSTBEDIENUNG (Vorab-Auskunft und
-      // Antrag oben); ohne diesen Weg wäre die Auflage nicht umsetzbar, weil ein
-      // gesperrter Slug schon nicht beantragt werden kann.
-      // Wenn Aras den Slug ändert, prüfen ob der neue noch frei ist (eigener
-      // Antrag zählt nicht als „belegt").
-      if (finalSlugRaw && finalSlugRaw !== slugWish) {
-        const conflict = db.exec(
-          `SELECT id FROM space_url_requests WHERE slug_wish = ? AND status IN ('pending','approved') AND id != ? LIMIT 1`,
-          [slug, requestId]
-        );
-        if (conflict.length && conflict[0].values.length) {
+        // Steht der Antrag auf `approved`, ist aber keine Adress-Zeile mehr da
+        // (die Seite ist nach ihrem halben Jahr ausgeräumt worden), gibt es
+        // nichts umzubenennen. Das ehrlich sagen, statt `space_url_requests`
+        // allein umzuschreiben und eine Adresse zu behaupten, die es nicht gibt.
+        if (!existingSlug) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'no_active_address' }));
+          return;
+        }
+
+        // Umbenennen ist ein Schreibvorgang am Haus — also derselbe Nachweis wie
+        // beim Freischalten. Ohne ihn ließe sich ein alter, vor 1422 gestellter
+        // (und womöglich untergeschobener) Antrag nachträglich auf ein besseres
+        // Kürzel schieben, ohne je durch das Tor gegangen zu sein.
+        const nachweisFehlt = urlAntragSchreibsperre(founderVerifiedAt, spaceId, gruenderId);
+        if (nachweisFehlt) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: nachweisFehlt }));
+          return;
+        }
+        const formFehler = urlSlugSperre(finalSlugRaw);
+        if (formFehler) {
+          res.writeHead(formFehler === 'invalid_format' ? 400 : 409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'invalid_slug', reason: formFehler }));
+          return;
+        }
+        if (urlSlugBelegt(finalSlugRaw, requestId)) {
           res.writeHead(409, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
           return;
         }
+
+        // Umziehen, nicht neu ausstellen: `granted_at`, `laeuft_bis`,
+        // `ruht_seit`, `gewarnt_am` und der Impressum-Schnappschuss bleiben
+        // stehen. Eine Umbenennung ist keine frische Laufzeit — sonst
+        // verlängerte ein Schreibfehler im Namen nebenbei das Jahr ([[6.104]]).
+        const umbenanntAm = new Date().toISOString();
+        db.run(`UPDATE public_space_urls SET slug = ? WHERE space_id = ?`, [finalSlugRaw, spaceId]);
+        db.run(
+          `UPDATE space_url_requests SET slug_wish = ?, updated_at = ? WHERE id = ?`,
+          [finalSlugRaw, umbenanntAm, requestId]
+        );
+
+        // Der Gründer erfährt es dort, wo er die Adresse bestellt hat — in der
+        // App (Aras zur Ablauf-Warnung: „nicht anderswo"). Das Forgejo-Anliegen
+        // bleibt unangetastet: es ist mit der Freischaltung geschlossen worden,
+        // und die Umbenennung ist unsere Korrektur, nicht seine Nachfrage.
+        const neueUrl = `https://aregoland.eu/${finalSlugRaw}`;
+        notifyFounderSpaceUrlChanged(gruenderId, {
+          space_id: spaceId, status: 'approved', slug: finalSlugRaw, html_url: neueUrl,
+        });
+
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          ok: true, renamed: true, previous_slug: existingSlug, slug: finalSlugRaw, url: neueUrl,
+        }));
+        return;
       }
-      // 242b: PK-Schutz gegen Doppel-Aktivierung. Unbedingt (auch ohne
-      // finalSlug-Override) prüfen, ob der Slug schon in public_space_urls liegt —
-      // sonst läuft das INSERT in einen PK-Konflikt und liefert 500 'internal'
-      // statt der sauberen 409 'taken'.
-      const slugTaken = db.exec(`SELECT slug FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
-      if (slugTaken.length && slugTaken[0].values.length) {
+
+      // Der Nachweis am Antrag — Begründung an `urlAntragSchreibsperre` oben,
+      // die dieselbe Prüfung für die Umbenennung hält.
+      const nachweisFehlt = urlAntragSchreibsperre(founderVerifiedAt, spaceId, gruenderId);
+      if (nachweisFehlt) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: nachweisFehlt }));
+        return;
+      }
+
+      const slug = finalSlugRaw || slugWish;
+      const formFehler = urlSlugSperre(slug);
+      if (formFehler) {
+        res.writeHead(formFehler === 'invalid_format' ? 400 : 409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_slug', reason: formFehler }));
+        return;
+      }
+      if (urlSlugBelegt(slug, requestId)) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_slug', reason: 'taken' }));
         return;

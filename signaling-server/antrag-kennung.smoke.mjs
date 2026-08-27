@@ -53,13 +53,39 @@
 //      gewechselt → 409 `founder_mismatch`, der nachgewiesene Antrag des
 //      heutigen Gründers → 200 mit Adresse.
 //
+// Mit 1434 kommt ein zehnter Punkt dazu — die UMBENENNUNG einer laufenden
+// Adresse. Sie steht hier, weil dieser Smoke die Freischaltung schon fährt und
+// eine echte, aktive Adresse hinterlässt; ohne die gäbe es nichts umzubenennen:
+//
+//  10. Ohne anderen `finalSlug` bleibt der Aufruf idempotent (Wiederhol-
+//      Sicherheit). Mit anderem zieht die Adresse wirklich um — und NUR die
+//      Adresse: Ausstellungsdatum, Laufzeit und Impressum-Schnappschuss bleiben
+//      stehen, der Antrag zieht mit (die App zeigt das neue Kürzel). Dazu die
+//      Trennlinie der beiden Sperrlisten: ein reservierter NAME (`aregoland`,
+//      `welt`) geht am Weg von Hand durch — das ist Aras' Freibrief 1099b —,
+//      ein echter Pfad der Hauptseite (`konto-loeschen`, `public-root`) nie,
+//      weder beim Umbenennen noch beim Freischalten. Die Selbstbedienung bleibt
+//      dabei zu: `aregoland` ist weder abfragbar noch beantragbar, auch voll
+//      unterschrieben nicht. Belegte Kürzel geben 409, und nach einem
+//      Gründer-Wechsel ist nicht mehr umbenennbar.
+//
 // GEMESSEN (nicht geschätzt), Stand 1422: gegen den heilen Stand 10 von 10
 // Läufen grün, jedes Mal alle 45 Checks. Gegen den kaputten Stand je 5 von 5
 // rot, in beiden Richtungen einzeln mutiert — Nachweis am Antrag entfernt: 10
 // gefallene Checks (der Angriff aus Punkt 8d geht dann mit 200 durch); Nachweis
 // beim Freischalten entfernt: 5 gefallene Checks. Kein Flackern beobachtet.
 //
+// GEMESSEN, Stand 1434: 5 von 5 Läufen grün, jedes Mal alle 66 Checks. Sieben
+// einzeln eingebaute Rückfälle, je 3 von 3 Läufen rot, kein Flackern —
+// Umbenennung ganz weg (der alte Kurzschluss, 9 gefallene Checks) · Freibrief
+// weg, also die ganze Reserviert-Liste auch am Weg von Hand (7) ·
+// Beschattungs-Riegel ganz weg (4) · Umbenennen stellt Laufzeit und Datum neu
+// aus (2) · der Antrag zieht nicht mit (1) · Belegt-Prüfung weg (1) ·
+// Gründer-Nachweis beim Umbenennen weg (2).
+//
 // Lauf: `node signaling-server/antrag-kennung.smoke.mjs`
+// Im Deploy-Gate: ja — Phase 1b sammelt `signaling-server/*.smoke.mjs` per GLOB,
+// dieser Punkt läuft also ohne eigenen Eintrag mit.
 
 import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
@@ -476,6 +502,126 @@ try {
     `SELECT space_id FROM public_space_urls WHERE slug = 'smoke-nachweis'`);
   check(adresse.length && adresse[0].values.length && adresse[0].values[0][0] === HAUS_NACHWEIS,
     '9h und die Adresse zeigt auf sein Haus');
+
+  // ── 10. Umbenennen einer laufenden Adresse (1434) ──────────────────────────
+  //
+  // Der Fall, an dem es aufgefallen ist: Aras wollte unser eigenes Haus von
+  // `manoland` auf `aregoland` umziehen. Bis dahin las der Endpunkt `finalSlug`
+  // auf dem `approved`-Zweig gar nicht — er antwortete 200 mit dem ALTEN Kürzel
+  // und änderte nichts. Ein „Ja", das nicht wahr war (**P16**).
+  //
+  // Zugesichert werden hier drei Dinge, die zusammengehören:
+  //   * ohne anderen Wunsch bleibt der Aufruf idempotent (Wiederhol-Sicherheit),
+  //   * mit anderem Wunsch zieht die Adresse wirklich um — und NUR die Adresse:
+  //     Laufzeit, Ausstellungsdatum und Impressum bleiben stehen,
+  //   * der Weg von Hand darf einen reservierten NAMEN überstimmen, aber nie
+  //     einen echten Pfad der Hauptseite (der gäbe eine tote Adresse).
+  const antragId = echt.json?.request_id;
+  const adressZeile = () => {
+    const r = db.exec(
+      `SELECT slug, granted_at, laeuft_bis, impressum_name FROM public_space_urls WHERE space_id = ?`,
+      [HAUS_NACHWEIS]);
+    return r.length && r[0].values.length ? r[0].values[0] : null;
+  };
+  const vorher = adressZeile();
+  const aktivieren = (extra) => post('/admin/space-url-activate', { requestId: antragId, ...extra },
+    { Authorization: `Bearer ${ADMIN_TOKEN}` });
+
+  const nochmal = await aktivieren({});
+  check(nochmal.status === 200 && nochmal.json?.already_active === true,
+    `10 ohne finalSlug bleibt der Aufruf idempotent (${nochmal.status})`);
+  check(nochmal.json?.slug === 'smoke-nachweis', '10b und gibt das bestehende Kürzel zurück');
+
+  const gleich = await aktivieren({ finalSlug: 'smoke-nachweis' });
+  check(gleich.status === 200 && gleich.json?.already_active === true,
+    '10c derselbe finalSlug ist keine Umbenennung');
+  check(String(adressZeile()?.[0]) === 'smoke-nachweis', '10d und die Zeile ist unangetastet');
+
+  // Ein echter Pfad der Hauptseite bleibt hart — auch für Aras (**S11**). Ein
+  // Haus mit diesem Kürzel bekäme eine Adresse, die seine Seite nie ausliefert.
+  const beschattet = await aktivieren({ finalSlug: 'konto-loeschen' });
+  check(beschattet.status === 409 && beschattet.json?.reason === 'reserved',
+    `10e ein beschatteter Pfad geht auch von Hand nicht (${beschattet.status}/${beschattet.json?.reason})`);
+  check(String(adressZeile()?.[0]) === 'smoke-nachweis', '10f und nichts wurde geschrieben');
+
+  // Ein fremdes Kürzel ist belegt, auch wenn es zu keinem Antrag gehört.
+  db.run(
+    `INSERT INTO public_space_urls
+       (slug, space_id, request_id, granted_at, granted_by, impressum_name, impressum_address, impressum_contact)
+     VALUES ('smoke-belegt', 'space-smoke-1434-fremd', NULL, ?, 'admin', 'Fremd', 'Weg 1', 'f@example.org')`,
+    [new Date().toISOString()],
+  );
+  const schonVergeben = await aktivieren({ finalSlug: 'smoke-belegt' });
+  check(schonVergeben.status === 409 && schonVergeben.json?.reason === 'taken',
+    `10g ein belegtes Kürzel wird abgewiesen (${schonVergeben.status}/${schonVergeben.json?.reason})`);
+
+  // Der Freibrief (1099b): ein reservierter NAME ist eine Entscheidung, und die
+  // darf der Weg von Hand überstimmen. `aregoland` ist genau dieser Fall.
+  const umbenannt = await aktivieren({ finalSlug: 'aregoland' });
+  check(umbenannt.status === 200 && umbenannt.json?.renamed === true,
+    `10h ein reservierter Name geht am Weg von Hand durch (${umbenannt.status})`);
+  check(umbenannt.json?.previous_slug === 'smoke-nachweis' && umbenannt.json?.slug === 'aregoland',
+    '10i und die Antwort nennt beide Kürzel');
+  const nachher = adressZeile();
+  check(String(nachher?.[0]) === 'aregoland', '10j die Adress-Zeile trägt das neue Kürzel');
+  check(db.exec(`SELECT 1 FROM public_space_urls WHERE slug = 'smoke-nachweis'`)[0] === undefined,
+    '10k und das alte ist frei');
+  // Umziehen ist kein neues Ausstellen: sonst verlängerte ein Schreibfehler im
+  // Namen nebenbei die Laufzeit der Seite ([[6.104]]).
+  check(String(nachher?.[1]) === String(vorher?.[1]), '10l das Ausstellungsdatum bleibt stehen');
+  check(String(nachher?.[2]) === String(vorher?.[2]), '10m die Laufzeit bleibt stehen');
+  check(String(nachher?.[3]) === String(vorher?.[3]), '10n der Impressum-Schnappschuss bleibt stehen');
+
+  // Der Gründer sieht die neue Adresse dort, wo er sie bestellt hat.
+  const sicht = await fetch(`${BASE}/space-url-request?space_id=${encodeURIComponent(HAUS_NACHWEIS)}`)
+    .then((r) => r.json()).catch(() => null);
+  check(sicht?.request?.slug_wish === 'aregoland', '10o der Antrag zieht mit — die App zeigt das neue Kürzel');
+
+  // Und die Selbstbedienung bleibt trotzdem zu: einen fremden Antrag auf
+  // `aregoland` fängt weiter die Wortliste, an BEIDEN Stellen.
+  const auskunftAregoland = await fetch(`${BASE}/space-url-slug-available?slug=aregoland`)
+    .then((r) => r.json()).catch(() => null);
+  check(auskunftAregoland?.available === false,
+    '10p von außen ist „aregoland" weiter nicht zu haben');
+  // Voll unterschrieben, echter Gründer eines echten Hauses — und trotzdem zu.
+  // Sonst bliebe unbewiesen, dass die Sperre die Selbstbedienung noch hält: der
+  // Nachweis steht davor, und ohne ihn käme ohnehin nur ein 401 zurück (8j).
+  const fremdAntrag = await post('/space-url-request', await urlSigniert(
+    nachweisAntrag('aregoland', { space_id: HAUS_ERBE, gruender_id: erbe.id }), erbe));
+  check(fremdAntrag.status === 409 && fremdAntrag.json?.reason === 'reserved',
+    `10q und beantragen lässt es sich auch nicht (${fremdAntrag.status}/${fremdAntrag.json?.reason})`);
+
+  // Dieselbe Linie beim FREISCHALTEN, nicht nur beim Umbenennen.
+  const jetzt10 = new Date().toISOString();
+  db.run(
+    `INSERT INTO space_url_requests
+       (space_id, gruender_id, slug_wish, impressum_name, impressum_address,
+        impressum_contact, anmerkung, disclaimer_accepted_at, status,
+        created_at, updated_at, founder_verified_at)
+     VALUES ('space-smoke-1434-neu', ?, 'smoke-frisch', 'Neu GmbH', 'Neuweg 3', 'neu@example.org',
+             '', ?, 'pending', ?, ?, ?)`,
+    [erbe.id, jetzt10, jetzt10, jetzt10, jetzt10],
+  );
+  const frischId = db.exec(`SELECT last_insert_rowid()`)[0].values[0][0];
+  seedeAnker('space-smoke-1434-neu', erbe.id);
+  const frischBeschattet = await post('/admin/space-url-activate',
+    { requestId: frischId, finalSlug: 'public-root' }, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(frischBeschattet.status === 409 && frischBeschattet.json?.reason === 'reserved',
+    `10r auch beim Freischalten bleibt ein echter Pfad hart (${frischBeschattet.status})`);
+  const frischName = await post('/admin/space-url-activate',
+    { requestId: frischId, finalSlug: 'welt' }, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  check(frischName.status === 200 && frischName.json?.slug === 'welt',
+    `10s und ein reservierter Name geht auch dort von Hand durch (${frischName.status})`);
+
+  // Zuletzt, weil es den Anker verstellt: Umbenennen ist ein Schreibvorgang am
+  // Haus und hält denselben Nachweis wie das Freischalten (Punkt 9). Ohne ihn
+  // ließe sich ein alter, vor 1422 gestellter Antrag nachträglich auf ein
+  // besseres Kürzel schieben, ohne je durch das Tor gegangen zu sein.
+  seedeAnker(HAUS_NACHWEIS, erbe.id); // Erbfolge nach der Freischaltung
+  const nachErbe = await aktivieren({ finalSlug: 'smoke-nach-erbe' });
+  check(nachErbe.status === 409 && nachErbe.json?.error === 'founder_mismatch',
+    `10t nach Gründer-Wechsel nicht umbenennbar (${nachErbe.status}/${nachErbe.json?.error})`);
+  check(String(adressZeile()?.[0]) === 'aregoland', '10u und die Adresse bleibt, wie sie war');
 
   console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
   failed = bad > 0;
