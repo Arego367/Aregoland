@@ -31,6 +31,7 @@ import { externalizeMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { areChildCallsBlocked } from "@/app/lib/child-lock";
 import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
+  noteWireFounderProof,
   mayTakePartInGroups, groupWireMeta, upsertGroupMirror, healGroupMirror,
 } from "@/app/lib/menschen-group-members";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
@@ -2664,6 +2665,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // daneben: ein `member_added` durfte die Rolle aus dem Draht setzen.
       // Begründung vollständig bei `GroupMemberRole` (menschen-group-members).
       const senderPrivileged = senderRole === 'owner';
+
+      // 1380: Jede geprüfte Gründer-Aussage hebt den Rückspul-Stempel, auch die,
+      // die keine Liste mitbringt. Die Ereignisse hier ändern den Spiegel als
+      // DELTA (`member_added`, `member_removed`, `left`, `meta_updated`) — ohne
+      // diese Zeile bliebe der Stempel auf dem Nachweis VOR der Änderung stehen,
+      // und der alte Nachweis samt alter Liste könnte eine frische Aufnahme
+      // wieder ausräumen. Fail-closed und ohne Nebenwirkung: ungebundene
+      // Kennung, fehlender oder ungültiger Nachweis tun schlicht nichts.
+      await noteWireFounderProof(evt.groupId, evt.groupMeta?.founderProof);
 
       if (evt.action === 'group_announce') {
         // 541a: Einladung in eine brandneue Gruppe. Vollständigen lokalen Spiegel

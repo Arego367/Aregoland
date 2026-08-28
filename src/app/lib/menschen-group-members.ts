@@ -22,6 +22,7 @@ import {
   isMyBoundGroup,
   membersDigest,
   mirrorRoleFor,
+  evaluateGroupFounderBinding,
   FUTURE_TOLERANCE_MS,
   type GroupFounderProof,
   type GroupFounderVerdict,
@@ -324,8 +325,13 @@ export function loadGroupMeta(groupId: string): GroupMeta | null {
  *     `verifyGroupFounderProof`), lokal ist die Bedingung also folgenlos; sie
  *     hält nur Schrott aus dem Abgleich vom Weitergabe-Weg fern.
  */
+/** Ein Rückspul-Stempel als Zahl — Schrott zählt als „kein Stempel", nie als NaN. */
+function proofStamp(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
 function keepFounderBinding(prev: GroupMeta | undefined, next: GroupMeta): GroupMeta {
-  const stamp = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const stamp = proofStamp;
   const incomingAt = stamp(next.founderProofAt);
   const at = Math.max(
     stamp(prev?.founderProofAt),
@@ -446,6 +452,24 @@ function isValidGroupShape(g: Partial<SyncedGroup>): boolean {
  * `updatedAt` herüber; danach heilte hier jeder alte echte Nachweis wieder
  * (Befund des Testers zu 1380). Exportiert, weil dieser Weg zur Bindung gehört
  * und beim Lesen nicht unter `registerSyncPot` verschwinden soll.
+ *
+ * DER SPIEGEL FOLGT DER BINDUNG. Bei einer gebundenen Gruppe ist die
+ * Mitglieder-Liste kein freier Stand, sondern das, was die Gründerin zuletzt
+ * unterschrieben hat. Ein eigenes Gerät, dessen Bindung ÄLTER ist als meine,
+ * kennt diese Unterschrift also noch nicht — seine Liste ist per Definition ein
+ * Rückschritt, und sie zu übernehmen ist genau das Rückspulen, das der Riegel
+ * oben verhindern soll. Sie wird darum nicht übernommen; Name und Bild kommen
+ * weiterhin an (die hängen an keiner Unterschrift), und der LWW-Anker zieht
+ * normal mit, damit derselbe Stand nicht ewig wiederkommt.
+ *
+ * Bei GLEICHEM Stempel wird nichts abgewiesen — dort sitzt der Normalfall:
+ * beide Geräte stehen auf derselben Gründer-Aussage, und wer von ihnen ein
+ * `member_added` zuerst gesehen hat, soll es weitergeben dürfen. Und bei der
+ * alten Sorte greift die Regel gar nicht, dort gibt es keine Bindung.
+ *
+ * Das ist die VORBEUGUNG; die Heilung daneben (`heals` bei `>=`) ist die
+ * Reparatur für einen Stand, der schon zurückgespult ist. Beides braucht es:
+ * die eine verhindert das Loch, die andere macht ein bestehendes wieder zu.
  */
 export function applyIncomingGroup(raw: unknown): boolean {
   const g = raw as SyncedGroup;
@@ -454,13 +478,17 @@ export function applyIncomingGroup(raw: unknown): boolean {
   const local = metaMap[g.id];
   if (local && Date.parse(local.updatedAt ?? "") >= (Date.parse(g.updatedAt) || 0)) return false;
   const { members, ...meta } = g;
+  const bindungAelter = isBoundGroupId(g.id)
+    && proofStamp(meta.founderProofAt) < proofStamp(local?.founderProofAt);
   applying = true;
   try {
     metaMap[g.id] = keepFounderBinding(local, meta);
     writeAllMeta(metaMap);
-    const allMembers = readAllMembers();
-    allMembers[g.id] = members;
-    writeAllMembers(allMembers);
+    if (!bindungAelter) {
+      const allMembers = readAllMembers();
+      allMembers[g.id] = members;
+      writeAllMembers(allMembers);
+    }
     // Ohne Chat-Eintrag stünde die Gruppe in keiner Liste. Name/Bild ziehen mit,
     // damit ein Umbenennen auf dem einen Gerät auf dem anderen ankommt; der
     // Verlaufs-Zustand (Vorschau, Ungelesen, Sortierung) bleibt lokal — den
@@ -598,19 +626,50 @@ export function groupWireMeta(groupId: string): {
   return { name: meta.name, avatar: meta.avatar, founderProof: meta.founderProof };
 }
 
-/** Den geprüften Nachweis ablegen — zum Weiterreichen und als Rückspul-Sperre. */
+/**
+ * Den geprüften Nachweis ablegen — zum Weiterreichen und als Rückspul-Sperre.
+ *
+ * Der Stempel wandert mit **jeder geprüften** Gründer-Aussage, nicht nur mit
+ * einer beglaubigten Liste. Er heißt darum „neueste hier geprüfte Aussage",
+ * nicht „letzte Heilung". Das ist die Voraussetzung dafür, dass die Heilung bei
+ * `>=` greifen darf (`evaluateGroupFounderBinding`): sonst hinkte der Stempel
+ * hinter einem `member_added` her — die Gründerin nimmt jemanden auf und stellt
+ * dabei einen neuen Nachweis aus, mein Spiegel zieht über das Ereignis mit,
+ * mein Stempel bliebe aber auf dem Nachweis DAVOR stehen. Wer dann den ALTEN
+ * Nachweis samt alter Liste einspielt, träfe `issued_at >= localProofAt` und
+ * räumte die frische Aufnahme wieder aus. Mit dem Stempel an der Aussage statt
+ * an der Liste prallt er ab, weil die Gründerin längst weiter ist.
+ *
+ * Strenger wird der Riegel dadurch nur: ein weitergereichter Nachweis hebt die
+ * Latte auf den Stand der Gründerin, und höher als ihr neuestes `issued_at`
+ * kommt niemand — es ist unterschrieben, und Vordatieren fängt
+ * `verifyGroupFounderProof` ab.
+ */
 function rememberFounderProof(groupId: string, verdict: GroupFounderVerdict): void {
   if (verdict.kind !== "accept") return;
   const meta = loadGroupMeta(groupId);
   if (!meta) return;
-  const nextAt = verdict.attested
-    ? Math.max(meta.founderProofAt ?? 0, verdict.proof.issued_at)
-    : meta.founderProofAt;
+  const nextAt = Math.max(proofStamp(meta.founderProofAt), verdict.proof.issued_at);
   // Abgelegt wird auch ein Nachweis, dessen Liste hier nicht mehr passt: er ist
-  // echt und trägt bei der Weitergabe weiterhin den Eigentümer. Nur der
-  // Rückspul-Stempel wandert allein mit einer BEGLAUBIGTEN Liste.
+  // echt und trägt bei der Weitergabe weiterhin den Eigentümer.
   if (meta.founderProof?.issued_at === verdict.proof.issued_at && meta.founderProofAt === nextAt) return;
   saveGroupMeta({ ...meta, founderProof: verdict.proof, founderProofAt: nextAt });
+}
+
+/**
+ * Einen am Draht mitgereisten Gründer-Nachweis prüfen und ablegen, ohne den
+ * Spiegel anzufassen — für die Ereignisse, die den Spiegel als DELTA ändern
+ * (`member_added`, `member_removed`, `left`, `meta_updated`). Sie tragen keine
+ * Liste, können also nichts beglaubigen; ihre Nachweise sind aber genau die
+ * Aussagen, hinter denen der Stempel sonst zurückbliebe (siehe oben).
+ *
+ * Tut nichts bei ungebundener Kennung, fehlendem oder ungültigem Nachweis:
+ * fail-closed wie überall in dieser Datei.
+ */
+export async function noteWireFounderProof(groupId: string, proof: unknown): Promise<void> {
+  if (!proof || !isBoundGroupId(groupId) || !loadGroupMeta(groupId)) return;
+  const verdict = await evaluateGroupFounderBinding({ groupId, members: undefined, proof });
+  rememberFounderProof(groupId, verdict);
 }
 
 /**
