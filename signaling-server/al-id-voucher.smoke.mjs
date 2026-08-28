@@ -24,6 +24,14 @@
 //      ist der einzige Ort, an dem JS-Faltung gegen SQL-Faltung über eine echte
 //      Datenbank läuft; weichen sie ab, wird dieselbe AL-ID zweimal vergeben.
 //      Kyrillisch nie, ein getarntes `AL-Ħ-…` nie, `AL-SCHEIß` nie.
+//  2d. Der OFFENE Gutschein (1342es): einer, der statt einer ID nur ein MUSTER
+//      trägt (Präfix + Kern-Länge) — der Einlösende wählt beim Einlösen. Der
+//      Server fragt zuerst nach der Wahl (`wish_required` samt Muster), misst
+//      die Länge gegen die verkaufte Stufe, lässt beide Sperrlisten UNGEBROCHEN
+//      darüber laufen und prüft, ob die ID frei ist. Die Wahl ist MITSIGNIERT:
+//      wer sie unterwegs austauscht, bekommt 403. Und das Massen-Anlegen
+//      (`create-offen`) gibt eine Zeile je Code auf die Ausgabe, alles andere
+//      daneben — sonst wäre die Liste nicht hochladbar.
 //   3. Unbekannter Code → 404, und Unfug-Eingaben sehen genauso aus (wer rät,
 //      erfährt nicht, ob er wenigstens die Form getroffen hat).
 //   4. Erfolg: die Anzeige-Schreibweise bleibt (`AL-Arego`, nicht `AL-AREGO`),
@@ -51,7 +59,7 @@
 // Lauf: node signaling-server/al-id-voucher.smoke.mjs
 //
 // WO ER LÄUFT: im Deploy-Gate. Phase 1b sammelt `signaling-server/*.smoke.mjs`
-// per GLOB ein — dieser Smoke steht dort seit 1042a, die Abschnitte 2b und 2c
+// per GLOB ein — dieser Smoke steht dort seit 1042a, die Abschnitte 2b bis 2d
 // laufen also ohne einen eigenen Eintrag in `tests/core-flows-gate.sh` mit.
 //
 // GEMESSEN (1342dx, Abschnitt 2b), je gegen den kaputten und den heilen Stand:
@@ -71,6 +79,21 @@
 // NICHT gefangen wird hier die Faltung nach statt vor `toUpperCase` (`ß`→`SS`):
 // 0 von 8 rot, weil dieser Smoke keine Länge misst. Den nagelt Abschnitt 19 in
 // `al-id-policy.smoke.mjs` fest (12 von 12 rot).
+//
+// GEMESSEN (1342es, Abschnitt 2d), je 6 Läufe gegen den kaputten und den
+// heilen Stand:
+//   * Wahl nicht mitsigniert                 → 6 von 6 rot.
+//   * Versprochene ID zählt nicht mehr
+//     (`ignoreVouchers` immer an)            → 6 von 6 rot.
+//   * Liste 2 beim offenen Gutschein
+//     übersprungen                           → 6 von 6 rot.
+//   * Die Kern-Länge nicht mehr geprüft      → 6 von 6 rot.
+//   * Heiler Stand                           → 6 von 6 grün, kein Flackern.
+// Die ersten beiden fallen NUR hier auf: die Form-Prüfung kennt weder
+// Unterschrift noch Datenbank, `al-id-policy.smoke.mjs` bleibt bei beiden grün
+// (0 von 12 rot). Umgekehrt fängt dieser Smoke den Freibrief-vor-R3-Rückfall
+// nicht (0 von 6 rot) — er hat keinen Freibrief; das steht in Abschnitt 20
+// drüben (12 von 12 rot).
 
 import { spawn, spawnSync } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
@@ -154,7 +177,11 @@ function voucherTool(...args) {
   const r = spawnSync(process.execPath, [resolve(__dirname, 'al-id-voucher.mjs'), ...args], {
     env: { ...process.env, DB_PATH: TEST_DB }, encoding: 'utf8',
   });
-  return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+  // `out` ist beides zusammen — für „steht das im Satz?" ist das das Bequemere.
+  // 1342es: `nurAusgabe` ist die NORMALE Ausgabe allein. Beim Massen-Anlegen ist
+  // sie die Datei zum Hochladen (nur Codes, einer je Zeile), und genau das muss
+  // sich messen lassen: mit der Zusammenfassung dazwischen wäre sie es nicht.
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), nurAusgabe: r.stdout || '' };
 }
 // 1099c: dasselbe für das Freibrief-Werkzeug — der Weg, auf dem ein offiziell
 // eingetragener Name überhaupt einen Gutschein bekommen kann.
@@ -353,6 +380,147 @@ try {
   // gewöhnlichen ihren Platz weg.
   assertEq(voucherTool('create', 'AL-ST26-MUENCHEN').code, 0,
     '2c AL-ST26-MUENCHEN bleibt eine eigene, freie Nummer');
+
+  // ── 2d) Der OFFENE Gutschein (1342es). ───────────────────────────────────
+  //
+  // Ein Zettel OHNE Nummer: er trägt ein Muster (Präfix + Länge), und der
+  // Einlösende sucht sich seine Nummer selbst aus. Nur so lassen sich die Codes
+  // anlegen, BEVOR jemand seinen Wunsch genannt hat — genau das braucht
+  // Startnext, wenn die Codes zum Herunterladen bereitstehen.
+  //
+  // Der gefährliche Teil ist nicht das Anlegen, sondern das Einlösen: hier wählt
+  // zum ersten Mal ein FREMDER die Nummer, und alles, was ein Gutschein sonst
+  // sticht, muss dabei stehen bleiben.
+  const offen4 = voucherTool('create-offen', '3', 'ST26', '4');
+  assertEq(offen4.code, 0, '2d drei offene Gutscheine angelegt');
+  // Die normale Ausgabe ist die Datei zum Hochladen: NUR Codes, einer je Zeile.
+  // Stünde eine Kopfzeile dazwischen, müsste jemand sie von Hand herausnehmen.
+  const offenCodes = offen4.nurAusgabe.split('\n').filter((z) => z.trim() !== '');
+  assertEq(offenCodes.length, 3, '2d und die Ausgabe trägt genau drei Zeilen');
+  assertEq(offenCodes.every((z) => /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(z.trim())), true,
+    '2d jede Zeile ist nichts als ein Code');
+  assertEq(voucherTool('list').out.includes('AL-ST26-????'), true, '2d list zeigt das Muster');
+
+  // Ein Präfix, mit dem sich kein Wunsch einlösen ließe, wäre nur ein Stapel
+  // wertloser Zettel — darum wird es beim Anlegen an dem gemessen, was am Ende
+  // dabei herauskommt.
+  assertEq(voucherTool('create-offen', '3', 'H', '4').code, 1, '2d Präfix H abgelehnt (wäre ein Haus)');
+  assertEq(voucherTool('create-offen', '3', 'ST 26', '4').code, 1, '2d Präfix mit Leerzeichen abgelehnt');
+  assertEq(voucherTool('create-offen', '3', 'ST26', '9').code, 1, '2d Stufe 9 gibt es nicht');
+  assertEq(voucherTool('create-offen', '0', 'ST26', '4').code, 1, '2d null Stück gibt es nicht');
+
+  // ── Einlösen: erst fragt der Server nach der Wahl ────────────────────────
+  const EUDI_OFFEN = 'eudi-hash-1342es-offen';
+  const e = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(e, EUDI_OFFEN, { device_name: 'Handy E' }));
+  setFsk(e.id, 18);
+  const CODE_2D = offenCodes[0].trim();
+
+  // Ohne Wahl kann der Server nichts vergeben — und die App weiß noch gar nicht,
+  // dass dieser Zettel einer ohne Nummer ist. Also kommt das Muster zurück:
+  // ohne es könnte sie nicht zeigen, was einzutippen ist.
+  const ohneWahl = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(e, CODE_2D));
+  assertEq(ohneWahl.status, 400, '2d ohne Wahl → 400');
+  assertEq(ohneWahl.json?.error, 'wish_required', '2d und der eigene Grund „wish_required"');
+  assertEq(ohneWahl.json?.praefix, 'ST26', '2d das Präfix kommt mit zurück');
+  assertEq(ohneWahl.json?.kern_min, 4, '2d und die Länge');
+  assertEq(ohneWahl.json?.kern_max, 4, '2d nach oben wie nach unten');
+
+  // Die Länge IST die verkaufte Stufe. Wer vier Zeichen gekauft hat, darf sich
+  // kein einzelnes nehmen — sonst wäre die ganze Staffel hinfällig.
+  const zuKurz = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(e, CODE_2D, { wish: '7' }));
+  assertEq(zuKurz.json?.error, 'wrong_length', '2d ein Zeichen bei Stufe 4 → wrong_length');
+  const zuLang = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(e, CODE_2D, { wish: 'Nordwind' }));
+  assertEq(zuLang.json?.error, 'wrong_length', '2d acht Zeichen genauso');
+
+  // Beide Sperrlisten gelten hier ungebrochen — anders als beim festen
+  // Gutschein, denn dort wählen WIR, hier ein Fremder.
+  for (const [wahl, was] of [['FUCK', 'Schimpfwort'], ['TEAM', 'wir selbst'], ['HELP', 'Notfall-Hilfe']]) {
+    const r = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(e, CODE_2D, { wish: wahl }));
+    assertEq(r.json?.error, 'blocked', `2d ${wahl} abgelehnt (${was})`);
+  }
+  // Unmögliche Form: der Bindestrich am Rand, das kyrillische A.
+  assertEq((await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(e, CODE_2D, { wish: '-abc' }))).json?.error,
+    'invalid', '2d Bindestrich am Anfang → invalid');
+  assertEq((await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(e, CODE_2D, { wish: '\u0410BCD' }))).json?.error,
+    'invalid', '2d kyrillisches А → invalid');
+
+  // Die Wahl ist MITSIGNIERT. Ohne das ließe sich ein abgefangener Aufruf auf
+  // eine andere Nummer umbiegen, und der Käufer bekäme etwas, das er nie
+  // eingetippt hat — derselbe Grund, aus dem schon der Code mitsigniert ist.
+  const umgebogen = await post('/identity/redeem-al-id-voucher',
+    await signAlIdVoucher(e, CODE_2D, { wish: 'Lisa', signedWish: 'Bass' }));
+  assertEq(umgebogen.status, 403, '2d umgebogene Wahl → 403');
+  assertEq(umgebogen.json?.error, 'invalid_signature', '2d und zwar an der Unterschrift');
+
+  // Und der ganze Weg.
+  const gewaehlt = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(e, CODE_2D, { wish: 'Lisa' }));
+  assertEq(gewaehlt.status, 200, '2d AL-ST26-Lisa eingelöst');
+  assertEq(gewaehlt.json?.al_id, 'AL-ST26-Lisa', '2d und die Schreibweise ist die getippte');
+  assertEq(await whoamiAlId(e), 'AL-ST26-Lisa', '2d /whoami liefert sie zurück');
+  // Einmalig wie jeder andere Zettel.
+  assertEq((await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(e, CODE_2D, { wish: 'Bass' }))).json?.error,
+    'voucher_used', '2d derselbe Code ein zweites Mal → voucher_used');
+
+  // ── Der Vorrat bleibt erreichbar, die Schutz-Muster nicht ────────────────
+  //
+  // Das ist der Kern der Sache und KEIN Sonderfall im Code: Ein Vorrat-Wort
+  // steht exakt da und trifft nur eine AL-ID, die genau dieses Wort IST — mit
+  // Präfix davor ist sie das nicht mehr. Ein Schutz-Muster steht breit und
+  // trifft überall, auch hinter einem Präfix.
+  const offen5 = voucherTool('create-offen', '4', 'ST26', '5+');
+  assertEq(offen5.code, 0, '2d vier offene Gutscheine „ab fünf Zeichen"');
+  const codes5 = offen5.nurAusgabe.split('\n').filter((z) => z.trim() !== '').map((z) => z.trim());
+  const einloesen = async (identity, code, wish) =>
+    post('/identity/redeem-al-id-voucher', await signAlIdVoucher(identity, code, { wish }));
+
+  const EUDI_MUC2 = 'eudi-hash-1342es-vorrat';
+  const f = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(f, EUDI_MUC2, { device_name: 'Handy F' }));
+  setFsk(f.id, 18);
+  // `ZUERICH` steht im Vorrat und ist als blanke AL-ID reserviert — mit Präfix
+  // davor ist sie nicht mehr die Stadt, und genau darum geht sie hier durch.
+  // (Nicht `MUENCHEN`: auf die hat Abschnitt 2c schon einen festen Zettel
+  //  ausgestellt, und ein Versprechen zählt hier mit.)
+  const vorrat = await einloesen(f, codes5[0], 'ZUERICH');
+  assertEq(vorrat.json?.al_id, 'AL-ST26-ZUERICH', '2d AL-ST26-ZUERICH geht — der Vorrat steht exakt da');
+  // Die Gegenprobe dazu: blank ist dieselbe Stadt weiterhin nicht zu wünschen.
+  assertEq((await post('/identity/wish-al-id', await signAlIdWish(a, 'ZUERICH'))).json?.error, 'blocked',
+    '2d dieselbe Stadt blank bleibt reserviert');
+
+  const EUDI_R3 = 'eudi-hash-1342es-notruf';
+  const g = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(g, EUDI_R3, { device_name: 'Handy G' }));
+  setFsk(g.id, 18);
+  // R3 ist von außen bindend und für uns nicht abwägbar (G1) — ein Käufer darf
+  // sich nie hinter einen Notfall-Namen stellen, auch nicht hinter einem Präfix.
+  assertEq((await einloesen(g, codes5[1], 'NOTRUF')).json?.error, 'blocked', '2d NOTRUF abgelehnt (R3)');
+  assertEq((await einloesen(g, codes5[1], 'POLIZEI')).json?.error, 'blocked', '2d POLIZEI genauso');
+  assertEq((await einloesen(g, codes5[1], 'AREGOLAND')).json?.error, 'blocked', '2d und wir selbst auch');
+
+  // ── Ein Versprechen ist hier sehr wohl Besitz ────────────────────────────
+  //
+  // Beim FESTEN Gutschein zählen offene Versprechen nicht mit: der Einlöser ist
+  // ja der, dem versprochen wurde. Bei der freien Wahl ist er das gerade nicht —
+  // ohne diese Unterscheidung könnte er sich genau die Nummer nehmen, die auf
+  // einem festen Zettel längst jemand anderem versprochen ist, und der zweite
+  // stünde mit Papier da.
+  assertEq(voucherTool('create', 'AL-ST26-Reserviert').code, 0, '2d (Testdaten: eine Nummer ist versprochen)');
+  assertEq((await einloesen(g, codes5[1], 'Reserviert')).json?.error, 'taken',
+    '2d eine versprochene Nummer lässt sich nicht wegwählen');
+  // Gegenprobe: eine nicht versprochene geht.
+  assertEq((await einloesen(g, codes5[1], 'Nordwind')).json?.al_id, 'AL-ST26-Nordwind',
+    '2d eine freie Nummer geht');
+  // Und was gerade vergeben wurde, ist danach weg.
+  const EUDI_ZWEIT = 'eudi-hash-1342es-zweiter';
+  const h = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(h, EUDI_ZWEIT, { device_name: 'Handy H' }));
+  setFsk(h.id, 18);
+  assertEq((await einloesen(h, codes5[2], 'Nordwind')).json?.error, 'taken',
+    '2d dieselbe Nummer ein zweites Mal → taken');
+  // Auch in der anderen Schreibweise — gefaltet wird hier wie überall.
+  assertEq((await einloesen(h, codes5[2], 'N0rdwind')).json?.error, 'taken',
+    '2d und in der gefalteten Schreibweise auch (0 wie O)');
 
   assertEq(voucherTool('list').out.includes(CODE_AREGO), true, '2 list zeigt den offenen Gutschein');
   // Und die Datenbank hält es auch dann, wenn jemand am Skript vorbei schreibt:

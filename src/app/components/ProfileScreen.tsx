@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff } from "lucide-react";
+import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriangle, AlertCircle, X, Trash2, Pencil, Home, Briefcase, Package, FileText, Smartphone, Printer, Lock, Cake, Globe, Users, EyeOff, Ticket } from "lucide-react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
 import {
@@ -7,7 +7,7 @@ import {
   buildWhoamiUrl,
   wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN,
   redeemAlIdVoucherOnServer,
-  type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason,
+  type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster,
 } from "@/app/auth/identity";
 import { appendSupportDraft } from "@/app/lib/supportTickets";
 import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
@@ -314,7 +314,11 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
    * anderes, ist es hinfällig; sonst stünde „schon eingelöst" unter einem
    * frisch getippten Code.
    */
-  const [voucherDenied, setVoucherDenied] = useState<{ code: string; reason: AlIdVoucherReason } | null>(null);
+  const [voucherDenied, setVoucherDenied] = useState<{ code: string; wish: string; reason: AlIdVoucherReason } | null>(null);
+  // 1342es: Der offene Gutschein. `voucherMuster` steht erst, wenn der Server es
+  // gesagt hat — die App sieht dem Code nicht an, welche Sorte er ist.
+  const [voucherWish, setVoucherWish] = useState("");
+  const [voucherMuster, setVoucherMuster] = useState<AlIdVoucherMuster | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -628,6 +632,8 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
 
   const openIdVoucher = () => {
     setVoucherInput("");
+    setVoucherWish("");
+    setVoucherMuster(null);
     setVoucherDenied(null);
     setShowIdVoucher(true);
   };
@@ -642,7 +648,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     const code = voucherInput.trim();
     if (!identity || voucherBusy || !code) return;
     setVoucherBusy(true);
-    const res = await redeemAlIdVoucherOnServer(identity, code);
+    const res = await redeemAlIdVoucherOnServer(identity, code, voucherWish.trim());
     setVoucherBusy(false);
     if (res.ok) {
       // Kein Erfolgs-Toast: die eingelöste AL-ID steht oben im Profil.
@@ -650,17 +656,32 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
       setIdActionError(null);
       return;
     }
+    // 1342es: Auf einem OFFENEN Gutschein steht keine Nummer, sondern ein Muster.
+    // Das erfährt die App erst hier — sie hat ja nur den Code. Also klappt jetzt
+    // das zweite Feld auf, und der Mensch sieht, was er eintippen darf.
+    //
+    // Das Muster bleibt stehen, sobald es einmal da war: die nächste Ablehnung
+    // („zu kurz", „schon vergeben") kommt ohne es zurück, und ohne diese Zeile
+    // verschwände das Feld mitten im Tippen wieder.
+    if (res.muster) setVoucherMuster(res.muster);
     // Der Grund bleibt am Feld stehen und das Blatt offen — wer sich vertippt
     // hat, soll gleich weitertippen können, ohne den Weg neu zu öffnen.
-    setVoucherDenied({ code, reason: res.reason });
+    setVoucherDenied({ code, wish: voucherWish.trim(), reason: res.reason });
   };
 
   /**
    * Steht das Urteil noch? Es gehört zu genau dem Code, der abgeschickt wurde.
    * Tippt der Mensch etwas anderes, ist es hinfällig.
    */
+  //
+  // 1342es: Bei einem offenen Gutschein gehört es zu BEIDEM — Code und Wahl.
+  // Tippt der Mensch eine andere Nummer, ist „schon vergeben" hinfällig, auch
+  // wenn der Code derselbe blieb.
   const voucherDeniedNow =
-    voucherDenied && voucherDenied.code === voucherInput.trim() ? voucherDenied : null;
+    voucherDenied
+    && voucherDenied.code === voucherInput.trim()
+    && voucherDenied.wish === voucherWish.trim()
+      ? voucherDenied : null;
   /** Jede Ablehnung ist ein Satz, nie ein Fehlercode. */
   const voucherError = voucherDeniedNow
     ? t(`profile.idVoucherReason.${voucherDeniedNow.reason}`)
@@ -670,8 +691,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
    * da war das Netz weg, die Unterschrift weggeklickt oder die Bremse dran.
    * Derselbe Code muss dann noch einmal drückbar sein (die Sätze sagen genau das).
    */
+  //
+  // 1342es: `wish_required` gehört ebenfalls dazu — es ist keine Ablehnung des
+  // Codes, sondern die Rückfrage „such dir eine Nummer aus". Der Knopf muss
+  // danach drückbar bleiben, sonst käme der Mensch nicht weiter.
   const voucherBlocked =
-    !!voucherDeniedNow && voucherDeniedNow.reason !== 'failed' && voucherDeniedNow.reason !== 'rate_limit';
+    !!voucherDeniedNow
+    && voucherDeniedNow.reason !== 'failed'
+    && voucherDeniedNow.reason !== 'rate_limit'
+    && voucherDeniedNow.reason !== 'wish_required';
 
   const openIdReport = () => {
     // Die eigene ID ist der häufigste Fall und steht darum schon drin — sie lässt
@@ -1087,7 +1115,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 label={t('profile.idVoucherLabel')}
                 hint={t('profile.idVoucherHint')}
                 placeholder={t('profile.idVoucherPlaceholder')}
-                error={voucherError}
+                error={voucherMuster ? undefined : voucherError}
                 charwise
                 autoCapitalize="characters"
                 autoCorrect="off"
@@ -1095,12 +1123,58 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 maxLength={24}
                 disabled={voucherBusy}
               />
+              {/*
+                1342es: Steht auf dem Gutschein keine Nummer, sondern ein Muster,
+                sucht der Mensch sich seine selbst aus. Das Feld klappt erst auf,
+                wenn der Server das gesagt hat — vorher weiß niemand, welche Sorte
+                Zettel das ist, und ein leeres Feld „nur für den Fall" stünde bei
+                jedem gewöhnlichen Gutschein im Weg (P13).
+
+                Die Ablehnung hängt ab hier an DIESEM Feld: „zu kurz" und „schon
+                vergeben" gelten der Wahl, nicht dem Code.
+              */}
+              {voucherMuster && (
+                <>
+                  {/*
+                    Das Muster gehoert NICHT in die `hint`-Zeile des Feldes: dort
+                    tritt ein `error` an seine Stelle (0.1.37), und beim offenen
+                    Gutschein steht IMMER einer da — die Absage ist ja der Grund,
+                    aus dem das Feld ueberhaupt aufgeklappt ist. Der Mensch saehe
+                    dann ein Feld und nie, was hineingehoert. Also ein eigener
+                    Kasten, der stehen bleibt (P14).
+                  */}
+                  <NoticeBox tone="info" icon={<Ticket size={14} />}>
+                    {t(
+                      voucherMuster.max === null
+                        ? 'profile.idVoucherWishHintAb'
+                        : 'profile.idVoucherWishHintGenau',
+                      { praefix: voucherMuster.praefix, n: voucherMuster.min },
+                    )}
+                  </NoticeBox>
+                  <TextField
+                    value={voucherWish}
+                    onChange={setVoucherWish}
+                    label={t('profile.idVoucherWishLabel')}
+                    placeholder={t('profile.idVoucherWishPlaceholder')}
+                    error={voucherError}
+                    autoCorrect="off"
+                    spellCheck={false}
+                    maxLength={32}
+                    disabled={voucherBusy}
+                  />
+                </>
+              )}
               <Button
                 block
                 onClick={handleRedeemVoucher}
-                disabled={voucherBusy || !voucherInput.trim() || voucherBlocked}
+                disabled={
+                  voucherBusy
+                  || !voucherInput.trim()
+                  || voucherBlocked
+                  || (!!voucherMuster && !voucherWish.trim())
+                }
               >
-                {t('profile.idVoucherSubmit')}
+                {t(voucherMuster ? 'profile.idVoucherWishSubmit' : 'profile.idVoucherSubmit')}
               </Button>
             </div>
           </BottomSheet>

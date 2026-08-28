@@ -55,6 +55,10 @@
 //      nur beim Gutschein, nie Kyrillisch/Griechisch, nie ein getarntes `H-`;
 //      und beide Listen greifen über das Zeichen hinweg — sowohl gefaltet
 //      (`AL-AREGØ`) als auch ausgeschrieben (`AL-SCHEIß`, `AL-KÖLN`).
+//  20. Der OFFENE Gutschein (1342es): Präfix und Länge als Muster, und die
+//      beiden Sperrlisten gelten dabei UNGEBROCHEN — hier wählt zum ersten Mal
+//      ein Fremder. Dass der Vorrat trotzdem erreichbar bleibt, fällt aus der
+//      Breite der Muster und nicht aus einem Sonderfall.
 //
 // Lauf: node signaling-server/al-id-policy.smoke.mjs
 //
@@ -74,6 +78,18 @@
 //     Flackern.
 // Der dritte davon (`ß`→`SS`) fällt NUR hier auf — der Gutschein-Smoke bleibt
 // dabei grün (0 von 8 rot), weil er keine Länge misst.
+// GEMESSEN (1342es), je 12 Läufe gegen den kaputten und den heilen Stand:
+//   * Die Kern-Länge nicht mehr geprüft            → 12 von 12 rot (20).
+//   * Liste 2 beim offenen Gutschein übersprungen  → 12 von 12 rot (20).
+//   * R3 erst NACH dem Freibrief gefragt           → 12 von 12 rot (20).
+//   * Heiler Stand                                 → 12 von 12 grün, kein
+//     Flackern.
+// Der dritte ist der wichtigste und fällt NUR hier auf: mit einem Freibrief in
+// der Hand wäre `AL-ST26-NOTRUF` durchgegangen, und ein Freibrief ist eine
+// Zeile in der Datenbank. Der Gutschein-Smoke bleibt dabei grün (0 von 6 rot),
+// weil er keinen Freibrief hat. Umgekehrt fangen zwei Rückfälle NUR dort:
+// die Wahl unsigniert (0 von 12 hier) und ein Versprechen, das nicht mehr
+// zählt (0 von 12 hier) — beides steckt im Server, nicht in der Form.
 
 import Database from 'better-sqlite3';
 import { readdirSync, readFileSync, writeFileSync, unlinkSync } from 'fs';
@@ -85,6 +101,7 @@ import {
   AL_ID_BLOCKED_PATTERNS, AL_ID_RESERVED_PATTERNS, alIdSwappingPatterns,
   normalizeVoucherAlId, normalizeWishAlId, alIdSwapHit, AL_ID_WISH_MAX_LEN,
   AL_ID_LATIN_ZEICHEN,
+  normalizeVoucherPraefix, normalizeOpenVoucherWish, AL_ID_OPEN_STUFEN,
 } from './al-id-policy.js';
 
 function assertEq(a, e, label) {
@@ -937,6 +954,94 @@ try {
       'AL-Größe', 'AL-Ñuño', 'AL-Sønder']) {
       assertEq(alIdWordBlock(v), null, `19 ${v} bleibt frei`);
     }
+  }
+
+  // ── 20) Der offene Gutschein (1342es). ────────────────────────────────────
+  //
+  // Ein Zettel ohne Nummer, dafür mit einem Muster. Der Unterschied zum festen
+  // ist nicht die Technik, sondern WER wählt: bis hierher haben wir die Nummer
+  // ausgesucht, ab jetzt der Käufer. Alles, was ein Gutschein sonst sticht, muss
+  // deshalb wieder stehen.
+  {
+    const st = (k) => ({ praefix: 'ST26', kernMin: AL_ID_OPEN_STUFEN[k].min, kernMax: AL_ID_OPEN_STUFEN[k].max });
+    const alId = (r) => r.alId ?? null;
+    const err = (r) => r.error ?? null;
+
+    // ── Das Präfix ────────────────────────────────────────────────────────
+    assertEq(normalizeVoucherPraefix('ST26').praefix, 'ST26', '20 ST26 geht als Präfix');
+    // Gemessen wird es an dem, was am Ende dabei herauskommt — ein Präfix, mit
+    // dem sich kein Wunsch einlösen ließe, wäre nur ein Stapel wertloser Zettel.
+    assertEq(normalizeVoucherPraefix('H').error, 'house', '20 H wäre ein Haus');
+    assertEq(normalizeVoucherPraefix('h').error, 'house', '20 auch klein geschrieben');
+    assertEq(normalizeVoucherPraefix('ST 26').error, 'invalid', '20 Leerzeichen → ab');
+    assertEq(normalizeVoucherPraefix('\u0410REGO').error, 'invalid', '20 kyrillisch → ab');
+    assertEq(normalizeVoucherPraefix('').error, 'invalid', '20 leer → ab');
+    // Ein Präfix ist EIN Stück. `ST26-X` ergäbe `AL-ST26-X-<Wahl>` — möglich,
+    // aber die Länge der Wahl stünde plötzlich an dritter Stelle.
+    assertEq(normalizeVoucherPraefix('ST26-X').error, 'invalid', '20 mit Bindestrich → ab');
+    // Europäische Zeichen gehen auch im Präfix (1342em gilt hier genauso).
+    assertEq(normalizeVoucherPraefix('Grün').praefix, 'Grün', '20 Zeichen gehen auch im Präfix');
+
+    // ── Die Länge IST die verkaufte Stufe ─────────────────────────────────
+    assertEq(alId(normalizeOpenVoucherWish('7', st('1'))), 'AL-ST26-7', '20 ein Zeichen bei Stufe 1');
+    assertEq(err(normalizeOpenVoucherWish('77', st('1'))), 'wrong_length', '20 zwei bei Stufe 1 → ab');
+    assertEq(alId(normalizeOpenVoucherWish('Lisa', st('4'))), 'AL-ST26-Lisa', '20 vier bei Stufe 4');
+    assertEq(err(normalizeOpenVoucherWish('Lis', st('4'))), 'wrong_length', '20 drei bei Stufe 4 → ab');
+    assertEq(err(normalizeOpenVoucherWish('Lisas', st('4'))), 'wrong_length', '20 fünf bei Stufe 4 → ab');
+    // „Ab fünf" hat keine eigene Obergrenze — nach oben deckelt die Länge einer
+    // ganzen AL-ID. Eine zweite Grenze hier wäre eine, die man vergisst.
+    assertEq(alId(normalizeOpenVoucherWish('Nordwind', st('5+'))), 'AL-ST26-Nordwind', '20 acht Zeichen bei „ab fünf"');
+    assertEq(err(normalizeOpenVoucherWish('Nord', st('5+'))), 'wrong_length', '20 vier bei „ab fünf" → ab');
+    assertEq(err(normalizeOpenVoucherWish('A'.repeat(40), st('5+'))), 'too_long', '20 vierzig → too_long');
+    assertEq(err(normalizeOpenVoucherWish('', st('4'))), 'wrong_length', '20 gar nichts → ab');
+    // Gezählt wird die WAHL, nicht der ganze Kern — das Präfix gehört uns.
+    assertEq(alId(normalizeOpenVoucherWish('7', st('1'))).length, 'AL-ST26-7'.length, '20 (das Präfix zählt nicht mit)');
+
+    // ── Beide Listen gelten, und zwar ungebrochen ─────────────────────────
+    for (const [wahl, was] of [['FUCK', 'Liste 1'], ['TEAM', 'wir selbst'], ['HELP', 'Hilfe-Wort']]) {
+      assertEq(err(normalizeOpenVoucherWish(wahl, st('4'))), 'blocked', `20 ${wahl} abgelehnt (${was})`);
+    }
+    assertEq(err(normalizeOpenVoucherWish('NOTRUF', st('5+'))), 'blocked', '20 NOTRUF abgelehnt (R3)');
+    assertEq(err(normalizeOpenVoucherWish('AREGOLAND', st('5+'))), 'blocked', '20 und wir selbst auch');
+
+    // ── Der Vorrat bleibt erreichbar — aus der BREITE, nicht aus einer Ausnahme
+    //
+    // Ein Vorrat-Wort steht exakt da und trifft nur eine AL-ID, die genau dieses
+    // Wort IST; mit Präfix davor ist sie das nicht mehr. Ein Schutz-Muster steht
+    // breit und trifft überall. Im Code steht dafür KEINE einzige Zeile — es
+    // fällt aus 1100e. Genau deshalb steht es hier: sonst hielte es jemand für
+    // Zufall und baute beim nächsten Mal eine Ausnahme.
+    assertEq(alId(normalizeOpenVoucherWish('MUENCHEN', st('5+'))), 'AL-ST26-MUENCHEN', '20 Vorrat mit Präfix geht');
+    assertEq(alIdWordBlock('AL-MUENCHEN'), 'reserved', '20 (blank ist dieselbe Stadt reserviert)');
+    assertEq(alIdWordBlock('AL-ST26-NOTRUF'), 'reserved', '20 (ein breites Muster trifft auch hinter dem Präfix)');
+
+    // ── R3 steht über einem Freibrief ─────────────────────────────────────
+    //
+    // Der Freibrief ist die Ausnahme „diese Nummer darf trotz Muster vergeben
+    // werden" — bei den Notfall-Namen darf es sie nicht geben (R3 ist von außen
+    // bindend, G1). Gefragt wird deshalb VOR ihm; andersherum hinge ein
+    // Notfall-Name an einem Datenbank-Eintrag.
+    const allesFrei = { exempt: () => true };
+    assertEq(err(normalizeOpenVoucherWish('NOTRUF', { ...st('5+'), ...allesFrei })), 'blocked',
+      '20 NOTRUF bleibt gesperrt, auch mit Freibrief');
+    assertEq(err(normalizeOpenVoucherWish('POLIZEI', { ...st('5+'), ...allesFrei })), 'blocked',
+      '20 POLIZEI genauso');
+    // Gegenprobe: ein bloß reservierter Name geht mit Freibrief sehr wohl — sonst
+    // wäre der Freibrief für den offenen Weg gar nicht da.
+    assertEq(alId(normalizeOpenVoucherWish('TEAMS', { ...st('5+'), ...allesFrei })), 'AL-ST26-TEAMS',
+      '20 ein reservierter Name geht mit Freibrief');
+
+    // ── Form ──────────────────────────────────────────────────────────────
+    assertEq(err(normalizeOpenVoucherWish('-abcd', st('5+'))), 'invalid', '20 Bindestrich am Anfang → ab');
+    assertEq(err(normalizeOpenVoucherWish('abcd-', st('5+'))), 'invalid', '20 am Ende → ab');
+    assertEq(err(normalizeOpenVoucherWish('ab--cd', st('5+'))), 'invalid', '20 zwei hintereinander → ab');
+    assertEq(err(normalizeOpenVoucherWish('\u0410BCDE', st('5+'))), 'invalid', '20 kyrillisch → ab');
+    assertEq(alId(normalizeOpenVoucherWish('München', st('5+'))), 'AL-ST26-München', '20 Zeichen gehen (1342em)');
+    // Ein Bindestrich MITTENDRIN ist erlaubt — auch in der Wahl.
+    assertEq(alId(normalizeOpenVoucherWish('A-B-C', st('5+'))), 'AL-ST26-A-B-C', '20 Bindestrich mittendrin geht');
+    // Ohne Präfix gibt es keinen offenen Gutschein: er wäre ein Weg in den
+    // blanken Vorrat, und die 33 einstelligen Nummern sollen dort bleiben.
+    assertEq(err(normalizeOpenVoucherWish('ABCDE', { kernMin: 5, kernMax: null })), 'invalid', '20 ohne Präfix → ab');
   }
 
   console.log('\nALL PASS');

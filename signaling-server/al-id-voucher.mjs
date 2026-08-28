@@ -23,10 +23,12 @@
 import { openDb } from './db.js';
 import {
   normalizeVoucherAlId,
+  normalizeVoucherPraefix,
   canonVoucherCode,
   canonAlId,
   alIdCanonSql,
   alIdEmergencyReserved,
+  AL_ID_OPEN_STUFEN,
   VOUCHER_CODE_ALPHABET,
   VOUCHER_CODE_LEN,
 } from './al-id-policy.js';
@@ -41,9 +43,12 @@ const DB_PATH = process.env.DB_PATH || './spaces.db';
 const VOUCHER_DDL = `
   CREATE TABLE IF NOT EXISTS al_id_vouchers (
     code        TEXT PRIMARY KEY NOT NULL,
-    al_id       TEXT NOT NULL,
+    al_id       TEXT,
     created_at  TEXT NOT NULL,
-    redeemed_at TEXT
+    redeemed_at TEXT,
+    praefix     TEXT,
+    kern_min    INTEGER,
+    kern_max    INTEGER
   )
 `;
 
@@ -86,8 +91,22 @@ function hasExemption(db, alId) {
 function usage() {
   console.log(`Verwendung:
   node al-id-voucher.mjs create <AL-ID>   Gutschein für diese AL-ID anlegen
+  node al-id-voucher.mjs create-offen <Anzahl> <Präfix> <Stufe>
+                                          viele offene Gutscheine auf einmal
   node al-id-voucher.mjs list             alle Gutscheine anzeigen
   node al-id-voucher.mjs remove <Code>    noch nicht eingelösten Gutschein löschen
+
+OFFENE Gutscheine tragen keine AL-ID, sondern ein Muster: Präfix und Länge. Der
+Käufer sucht sich seine Nummer beim Einlösen in der App selbst aus — geprüft wird
+sie dabei am Server (Schimpfwörter, Notfall-Namen, schon vergeben). Damit lassen
+sie sich anlegen, BEVOR jemand seinen Wunsch genannt hat.
+
+  node al-id-voucher.mjs create-offen 1000 ST26 4 > codes.txt
+
+  Stufe: 1 | 2 | 3 | 4 | 5+   — die Länge dessen, was der Käufer wählt.
+  Das Präfix zählt nicht mit: Stufe 4 mit Präfix ST26 ergibt AL-ST26-Lisa.
+  Auf die normale Ausgabe geht NUR je ein Code pro Zeile, damit die Umleitung
+  gleich die fertige Datei ist; alles andere geht auf die Fehler-Ausgabe.
 
 Beispiel: node al-id-voucher.mjs create AL-Arego
 Die Schreibweise, die du hier eintippst, ist die, in der die AL-ID später angezeigt
@@ -167,21 +186,12 @@ Verwechseln ähnlich, und niemand könnte den Unterschied am Bildschirm sehen.`)
     return 1;
   }
 
-  // Code ziehen, bis einer frei ist. Bei 60 Bit ist der erste Zug praktisch immer
-  // frei; die Schleife ist nur da, damit ein Treffer nicht still überschreibt.
-  let printed = '';
-  let canon = '';
-  for (let attempt = 0; attempt < 20; attempt++) {
-    printed = drawVoucherCode();
-    canon = canonVoucherCode(printed);
-    const clash = db.exec(`SELECT 1 FROM al_id_vouchers WHERE code = ? LIMIT 1`, [canon]);
-    if (!clash.length || !clash[0].values.length) break;
-    canon = '';
-  }
-  if (!canon) {
+  const gezogen = freierCode(db);
+  if (!gezogen) {
     console.error('Abgelehnt: kein freier Code gefunden. Noch einmal versuchen.');
     return 1;
   }
+  const { printed, canon } = gezogen;
 
   db.run(
     `INSERT INTO al_id_vouchers (code, al_id, created_at, redeemed_at) VALUES (?, ?, ?, NULL)`,
@@ -197,9 +207,105 @@ Groß-/Kleinschreibung und die Striche sind egal.`);
   return 0;
 }
 
+/**
+ * Zieht einen Code, der noch nicht in der Tabelle steht — `{ printed, canon }`
+ * oder `null`.
+ *
+ * Bei 60 Bit ist der erste Zug praktisch immer frei; die Schleife ist nur da,
+ * damit ein Treffer nicht still einen bestehenden Zettel überschreibt. Beim
+ * Massen-Anlegen (`create-offen`) wird sie tausendfach durchlaufen — auch dort
+ * bleibt die Wahrscheinlichkeit eines Treffers verschwindend.
+ */
+function freierCode(db) {
+  for (let versuch = 0; versuch < 20; versuch++) {
+    const printed = drawVoucherCode();
+    const canon = canonVoucherCode(printed);
+    const clash = db.exec(`SELECT 1 FROM al_id_vouchers WHERE code = ? LIMIT 1`, [canon]);
+    if (!clash.length || !clash[0].values.length) return { printed, canon };
+  }
+  return null;
+}
+
+/**
+ * Legt VIELE offene Gutscheine auf einmal an (1342es).
+ *
+ * Ein offener Gutschein trägt keine AL-ID, sondern ein Muster: Präfix und die
+ * Länge dessen, was der Käufer sich aussuchen darf. Damit lässt er sich anlegen,
+ * BEVOR irgendjemand seinen Wunsch genannt hat — genau das braucht Startnext,
+ * wenn die Codes zum Herunterladen bereitstehen sollen.
+ *
+ * ── Die Ausgabe ist zum Hochladen gedacht ────────────────────────────────
+ *
+ * Auf die normale Ausgabe geht NUR je ein Code pro Zeile, sonst nichts. Alles
+ * andere — Kopfzeile, Zusammenfassung, Fehler — geht auf die Fehler-Ausgabe.
+ * Damit ist `… create-offen 1000 ST26 4 > codes.txt` schon die fertige Datei;
+ * mit einer Kopfzeile mittendrin wäre sie es nicht, und jemand müsste sie von
+ * Hand nachbearbeiten. Wer nur schauen will, sieht beides zusammen.
+ *
+ * Angelegt wird in EINER Transaktion: tausend Zettel halb angelegt wären
+ * schlimmer als keine — man wüsste nicht, welche gedruckt sind.
+ */
+function createOffen(db, rawAnzahl, rawPraefix, rawStufe) {
+  const anzahl = Number(rawAnzahl);
+  if (!Number.isInteger(anzahl) || anzahl < 1 || anzahl > 10000) {
+    console.error(`Abgelehnt: „${rawAnzahl}" ist keine Anzahl zwischen 1 und 10000.`);
+    return 1;
+  }
+  const stufe = String(rawStufe ?? '').trim();
+  if (!Object.prototype.hasOwnProperty.call(AL_ID_OPEN_STUFEN, stufe)) {
+    console.error(`Abgelehnt: „${rawStufe}" ist keine Stufe. Möglich: ${Object.keys(AL_ID_OPEN_STUFEN).join(' | ')}
+Die Stufe ist die Länge dessen, was der Käufer sich aussucht — das Präfix zählt nicht mit.`);
+    return 1;
+  }
+  const { min, max } = AL_ID_OPEN_STUFEN[stufe];
+
+  const p = normalizeVoucherPraefix(rawPraefix);
+  if (p.error === 'house') {
+    console.error(`Abgelehnt: mit dem Präfix „${rawPraefix}" ergäbe sich eine HAUS-Adresse (AL-H-…), keine Personen-AL-ID.`);
+    return 1;
+  }
+  if (p.error) {
+    console.error(`Abgelehnt: „${rawPraefix}" geht als Präfix nicht.
+Erlaubt sind Buchstaben, Ziffern und europäische Zeichen — ohne Bindestrich, ohne
+Leerzeichen, und nicht kyrillisch oder griechisch. Beispiel: ST26 ergibt AL-ST26-<Wahl>.`);
+    return 1;
+  }
+  const praefix = p.praefix;
+
+  const jetzt = new Date().toISOString();
+  const codes = [];
+  db.run('BEGIN IMMEDIATE');
+  try {
+    for (let i = 0; i < anzahl; i++) {
+      const gezogen = freierCode(db);
+      if (!gezogen) throw new Error('kein freier Code gefunden');
+      db.run(
+        `INSERT INTO al_id_vouchers (code, al_id, created_at, redeemed_at, praefix, kern_min, kern_max)
+         VALUES (?, NULL, ?, NULL, ?, ?, ?)`,
+        [gezogen.canon, jetzt, praefix, min, max]
+      );
+      codes.push(gezogen.printed);
+    }
+    db.run('COMMIT');
+  } catch (e) {
+    db.run('ROLLBACK');
+    console.error(`Abgebrochen: ${e?.message || e}. Es wurde KEIN Gutschein angelegt.`);
+    return 1;
+  }
+
+  const wahl = max === null ? `${min} Zeichen und mehr` : `genau ${min} Zeichen`;
+  console.error(`${anzahl} offene Gutscheine angelegt.
+  Muster: AL-${praefix}-<Wahl>   (die Wahl: ${wahl})
+  Einlösen in der App unter Mein Konto → AL-ID; die Nummer sucht der Käufer sich dort selbst aus.
+  Unten steht je ein Code pro Zeile — zum Umleiten in eine Datei.`);
+  for (const c of codes) console.log(c);
+  return 0;
+}
+
 function list(db) {
   const rows = db.exec(
-    `SELECT code, al_id, created_at, redeemed_at FROM al_id_vouchers ORDER BY created_at`);
+    `SELECT code, al_id, created_at, redeemed_at, praefix, kern_min, kern_max
+       FROM al_id_vouchers ORDER BY created_at`);
   if (!rows.length || !rows[0].values.length) {
     console.log('Keine Gutscheine angelegt.');
     return 0;
@@ -208,9 +314,18 @@ function list(db) {
   // AL-ID statt nach einer festen Breite. Seit die Obergrenze bei 32 Zeichen
   // liegt (`AL_ID_WISH_MAX_LEN`), sprengte eine feste 14 die Tabelle beim ersten
   // langen Namen — und wer hier hinsieht, will Codes und IDs untereinander lesen.
-  const zeilen = rows[0].values.map(([code, alId, createdAt, redeemedAt]) => ({
+  //
+  // 1342es: Ein OFFENER Gutschein hat keine AL-ID, sondern ein Muster. In die
+  // AL-ID-Spalte kommt darum das Muster selbst (`AL-ST26-????`) — das ist das,
+  // was auf dem Zettel steht. Ein leeres Feld wäre hier das Schlimmste: man
+  // sähe einen Zettel und wüsste nicht, was er kann.
+  const muster = (praefix, min, max) => {
+    const wahl = max === null || max === undefined ? '?'.repeat(min) + '…' : '?'.repeat(min);
+    return `AL-${praefix}-${wahl}`;
+  };
+  const zeilen = rows[0].values.map(([code, alId, createdAt, redeemedAt, praefix, kernMin, kernMax]) => ({
     code: String(code).replace(/(.{4})(?=.)/g, '$1-'),
-    alId: String(alId),
+    alId: alId ? String(alId) : muster(praefix, kernMin, kernMax),
     stand: redeemedAt
       ? `eingelöst am ${String(redeemedAt).slice(0, 10)}`
       : `offen (angelegt am ${String(createdAt).slice(0, 10)})`,
@@ -229,12 +344,16 @@ function remove(db, rawCode) {
     console.error('Abgelehnt: das ist kein Code.');
     return 1;
   }
-  const rows = db.exec(`SELECT al_id, redeemed_at FROM al_id_vouchers WHERE code = ?`, [canon]);
+  const rows = db.exec(
+    `SELECT al_id, redeemed_at, praefix FROM al_id_vouchers WHERE code = ?`, [canon]);
   if (!rows.length || !rows[0].values.length) {
     console.error('Abgelehnt: diesen Gutschein gibt es nicht.');
     return 1;
   }
-  const [alId, redeemedAt] = rows[0].values[0];
+  const [festeAlId, redeemedAt, praefix] = rows[0].values[0];
+  // Ein offener Gutschein hat keine AL-ID — benannt wird er über sein Muster,
+  // sonst stünde im Satz eine Leerstelle.
+  const alId = festeAlId || `AL-${praefix}-… (offen)`;
   // Ein eingelöster Gutschein bleibt stehen. Löschte man ihn, wäre sein Code wieder
   // frei und derselbe Zettel ein zweites Mal gültig — die Einmaligkeit hängt an
   // genau dieser Zeile.
@@ -247,7 +366,7 @@ function remove(db, rawCode) {
   return 0;
 }
 
-const [command, argument] = process.argv.slice(2);
+const [command, argument, argument2, argument3] = process.argv.slice(2);
 if (!command || command === 'help' || command === '--help') {
   usage();
   process.exit(command ? 0 : 1);
@@ -274,6 +393,11 @@ Auf dem Server läuft das Skript im Container, der DB_PATH schon gesetzt hat:
   if (command === 'create') {
     if (!argument) { console.error('Fehlt: die AL-ID. Beispiel: create AL-Arego'); code = 1; }
     else code = create(db, argument);
+  } else if (command === 'create-offen') {
+    if (!argument || !argument2 || !argument3) {
+      console.error('Fehlt: Anzahl, Präfix und Stufe. Beispiel: create-offen 1000 ST26 4');
+      code = 1;
+    } else code = createOffen(db, argument, argument2, argument3);
   } else if (command === 'list') {
     code = list(db);
   } else if (command === 'remove') {

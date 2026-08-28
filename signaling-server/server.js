@@ -118,6 +118,7 @@ import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-fin
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
 import {
   canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode,
+  normalizeOpenVoucherWish,
   // 1094b/1094d — der GRUND hinter „gesperrt", zu einem schon abgelegten Wort:
   // Sprache und Bedeutung (Liste 1) bzw. warum der Name geschützt ist (Liste 2).
   // Daraus besteht die Nachricht zum Zwangstausch (2.1.19).
@@ -1651,17 +1652,68 @@ async function initDb() {
   db.run(`
     CREATE TABLE IF NOT EXISTS al_id_vouchers (
       code        TEXT PRIMARY KEY NOT NULL,
-      al_id       TEXT NOT NULL,
+      al_id       TEXT,
       created_at  TEXT NOT NULL,
-      redeemed_at TEXT
+      redeemed_at TEXT,
+      praefix     TEXT,
+      kern_min    INTEGER,
+      kern_max    INTEGER
     )
   `);
+  // ── Zwei Sorten Gutschein in einer Tabelle (1342es) ──────────────────────
+  //
+  // FEST: `al_id` steht drin, `praefix` ist leer. Wir wissen, was der Mensch
+  // bekommt, und legen den Zettel dafür an.
+  // OFFEN: `al_id` ist NULL, dafür `praefix` + `kern_min`/`kern_max`. Der Zettel
+  // trägt ein MUSTER, und der Einlösende sucht sich seine Nummer selbst aus.
+  //
+  // Warum in derselben Tabelle und nicht in einer zweiten: Beide sind derselbe
+  // Zettel — ein Code, einmal einlösbar, entwertet über dasselbe `redeemed_at`
+  // in derselben Transaktion. Zwei Tabellen hießen zwei Einlöse-Wege, und einer
+  // von beiden wäre irgendwann der schlechter gepflegte.
+  //
+  // `al_id` war bis 1342es NOT NULL. SQLite kann das nicht per ALTER lösen, also
+  // wird die Tabelle einmal neu gefasst — mit allen Zeilen. Bestehende Zettel
+  // sind alle feste, sie behalten ihre AL-ID und bekommen leere Muster-Felder.
+  try {
+    const vInfo = db.exec(`SELECT sql FROM sqlite_master WHERE type='table' AND name='al_id_vouchers'`);
+    const vDdl = vInfo.length && vInfo[0].values.length ? String(vInfo[0].values[0][0]) : '';
+    if (/al_id\s+TEXT\s+NOT\s+NULL/i.test(vDdl)) {
+      db.run('BEGIN IMMEDIATE');
+      try {
+        db.run(`CREATE TABLE al_id_vouchers_new (
+          code        TEXT PRIMARY KEY NOT NULL,
+          al_id       TEXT,
+          created_at  TEXT NOT NULL,
+          redeemed_at TEXT,
+          praefix     TEXT,
+          kern_min    INTEGER,
+          kern_max    INTEGER
+        )`);
+        db.run(`INSERT INTO al_id_vouchers_new (code, al_id, created_at, redeemed_at)
+                SELECT code, al_id, created_at, redeemed_at FROM al_id_vouchers`);
+        db.run('DROP TABLE al_id_vouchers');
+        db.run('ALTER TABLE al_id_vouchers_new RENAME TO al_id_vouchers');
+        db.run('COMMIT');
+        console.log('[al-id] al_id_vouchers neu gefasst — al_id darf jetzt NULL sein (offener Gutschein)');
+      } catch (e) {
+        db.run('ROLLBACK');
+        console.warn('[al-id] al_id_vouchers konnte nicht neu gefasst werden:', e?.message || e);
+      }
+    }
+  } catch {}
   // Höchstens EIN offener Gutschein je AL-ID — in vereinheitlichter Form, sonst
   // rutschte ein zweiter über die Schreibweise durch. Das Anlege-Skript prüft es
   // auch, aber ohne Transaktion; hier hält es die Datenbank. Zwei Zettel auf
   // dieselbe ID wären eine Enttäuschung mit Ansage: einlösbar ist nur einer.
   // Eingelöste bleiben ausgenommen (`WHERE redeemed_at IS NULL`) — sie sind
   // Geschichte und dürfen einen späteren Gutschein nicht blockieren.
+  //
+  // OFFENE Gutscheine (1342es) tragen `al_id = NULL` und stehen sich deshalb hier
+  // nicht gegenseitig im Weg: In einem UNIQUE-Index gilt jedes NULL als für sich,
+  // tausend offene Zettel sind also tausend verschiedene Werte. Das ist genau
+  // richtig — sie versprechen ja keine bestimmte Nummer. Wer welche bekommt,
+  // entscheidet erst das Einlösen, und dort hält `isAlIdTaken` die Einmaligkeit.
   dropStaleCanonIndex('idx_al_id_vouchers_open');
   try {
     db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_vouchers_open
@@ -7501,6 +7553,11 @@ function hasOwnPersonAlId(deviceId) {
 }
 
 function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) {
+  // 1342es: Bei einem OFFENEN Gutschein bringt der Einlösende seine Wahl mit.
+  // Bewusst ein eigener Weg neben `wish`: der Wunsch (2.1.15) ist die freie
+  // Wahl eines Erwachsenen und hat eigene Regeln (FSK 18, fünf Zeichen,
+  // reservierte Liste); die Wahl hier hängt am Zettel und an seinem Muster.
+  const voucherWish = typeof opts.voucherWish === 'string' ? opts.voucherWish : null;
   // 1094b: Der Zwangstausch ist der VIERTE Weg durch diese Funktion — genau der
   // Fall, für den sie eine Funktion und nicht drei ist (siehe der Absatz am Ende
   // über die Verwalter-Meldung). Er unterscheidet sich in zwei Dingen: die
@@ -7625,14 +7682,40 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
     let seq;
     if (voucherCode) {
       const vRows = db.exec(
-        `SELECT al_id, redeemed_at FROM al_id_vouchers WHERE code = ?`, [voucherCode]);
+        `SELECT al_id, redeemed_at, praefix, kern_min, kern_max FROM al_id_vouchers WHERE code = ?`,
+        [voucherCode]);
       if (!vRows.length || !vRows[0].values.length) { db.run('ROLLBACK'); return { error: 'unknown_voucher' }; }
-      const [voucherAlId, redeemedAt] = vRows[0].values[0];
+      const [festeAlId, redeemedAt, vPraefix, vKernMin, vKernMax] = vRows[0].values[0];
       // Einmalig. Zwei Anfragen im selben Moment kommen hier nicht beide durch:
       // BEGIN IMMEDIATE hält den Schreib-Riegel über die ganze Transaktion, die
       // zweite liest erst NACH dem Festschreiben der ersten — und sieht dann das
       // gesetzte redeemed_at.
       if (redeemedAt) { db.run('ROLLBACK'); return { error: 'voucher_used' }; }
+
+      // ── Offener Gutschein: der Einlösende wählt (1342es) ─────────────────
+      //
+      // Steht keine AL-ID auf dem Zettel, trägt er ein Muster — und die Wahl
+      // kommt aus dem Aufruf. Sie ist MITSIGNIERT (siehe Endpunkt): sonst ließe
+      // sich ein abgefangener Aufruf auf eine andere Nummer umbiegen, und der
+      // Käufer bekäme etwas, das er nie eingetippt hat.
+      //
+      // Geprüft wird hier drin, nicht davor: Zwischen Prüfen und Schreiben darf
+      // niemand dieselbe Nummer wegschnappen, und der Schreib-Riegel dieser
+      // Transaktion ist genau das, was das verhindert.
+      let offeneAlId = null;
+      if (!festeAlId) {
+        if (!voucherWish) { db.run('ROLLBACK'); return { error: 'wish_required', praefix: vPraefix, kernMin: vKernMin, kernMax: vKernMax }; }
+        const gewaehlt = normalizeOpenVoucherWish(voucherWish, {
+          praefix: vPraefix,
+          kernMin: vKernMin,
+          kernMax: vKernMax,
+          exempt: (id) => isAlIdExempt(id),
+        });
+        if (gewaehlt.error) { db.run('ROLLBACK'); return { error: gewaehlt.error, praefix: vPraefix, kernMin: vKernMin, kernMax: vKernMax }; }
+        offeneAlId = gewaehlt.alId;
+      }
+      const voucherAlId = festeAlId || offeneAlId;
+
       // Die Schimpfwort-Liste sticht der Gutschein NIE (Aras). Geprüft wird sie
       // hier ein zweites Mal, obwohl das Anlegen sie schon abweist: die Liste
       // wächst, und ein alter Gutschein darf durch ein neu aufgenommenes Wort
@@ -7649,7 +7732,14 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
       // mit derselben ID darf es nie geben. Offene Gutscheine zählen HIER nicht
       // mit (`ignoreVouchers`): ein Versprechen ist kein Besitz, und der Einlöser
       // ist der, dem versprochen wurde.
-      if (isAlIdTaken(voucherAlId, { ignoreVouchers: true })) { db.run('ROLLBACK'); return { error: 'taken' }; }
+      //
+      // 1342es: Beim OFFENEN Gutschein zählen sie sehr wohl mit. `ignoreVouchers`
+      // steht für „der Einlöser ist der, dem versprochen wurde" — bei einer frei
+      // gewählten Nummer ist er das gerade nicht. Ohne diese Unterscheidung
+      // könnte sich der Halter eines offenen Zettels genau die Nummer nehmen,
+      // die auf einem festen Zettel längst jemand anderem versprochen ist, und
+      // der zweite stünde mit Papier da.
+      if (isAlIdTaken(voucherAlId, { ignoreVouchers: !!festeAlId })) { db.run('ROLLBACK'); return { error: 'taken' }; }
       alId = voucherAlId;
       // seq = 0 wie beim Wunsch: nicht aus dem Zähler.
       seq = 0;
@@ -23278,7 +23368,7 @@ const server = createServer(async (req, res) => {
   }
 
   // ── POST /identity/redeem-al-id-voucher — Gutschein einlösen (1042a) ────────
-  // Body: { device_id, code, signature, timestamp, public_key_jwk? }.
+  // Body: { device_id, code, signature, timestamp, public_key_jwk?, wish? }.
   //
   // Warum es das gibt: Es gibt AL-IDs, die niemand selbst bekommen kann — der
   // Vorrat unter fünf Zeichen (1000) und die reservierte Liste (1001a). Der
@@ -23300,7 +23390,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/redeem-al-id-voucher') {
     try {
       const body = await readBody(req);
-      const { device_id, code, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      const { device_id, code, signature, timestamp, public_key_jwk, wish } = JSON.parse(body);
       if (!device_id || !code || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'device_id, code, signature und timestamp erforderlich' }));
@@ -23318,7 +23408,19 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: voucherKeyErr, message: suppliedKeyAnchorMessage(voucherKeyErr) }));
         return;
       }
-      const voucherDataToVerify = device_id + 'al_id_voucher' + code + timestamp;
+      // 1342es: Die WAHL ist mitsigniert, und zwar an dieser Stelle — zwischen
+      // Code und Zeitstempel. Ohne sie ließe sich ein abgefangener Aufruf auf
+      // eine andere Nummer umbiegen, und der Käufer bekäme etwas, das er nie
+      // eingetippt hat. Genau der Grund, aus dem schon der Code mitsigniert ist.
+      //
+      // Fehlt sie, geht ein leerer String in die Unterschrift — dann ist der
+      // signierte Text Zeichen für Zeichen derselbe wie vor 1342es. Das ist kein
+      // Zufall, sondern der Grund für die Reihenfolge: eine App, die noch nichts
+      // von offenen Gutscheinen weiß, löst ihren festen Zettel weiter ein. Ein
+      // Signier-Text, der sich unter einer laufenden App ändert, wäre ein
+      // Ausfall, den niemand vorher sieht.
+      const voucherWish = typeof wish === 'string' ? wish : '';
+      const voucherDataToVerify = device_id + 'al_id_voucher' + code + voucherWish + timestamp;
       if (!(await verifyIdentityOwnership(device_id, signature, voucherDataToVerify, public_key_jwk))) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature', message: 'Einlösen nicht vom Konto-Inhaber autorisiert' }));
@@ -23346,13 +23448,18 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      const redeemed = changeAlIdForAccount(device_id, null, code);
+      const redeemed = changeAlIdForAccount(device_id, null, code, { voucherWish });
       // Jeder Ablehnungsgrund einzeln, damit die App einen passenden Satz zeigen
       // kann statt „ging nicht". `blocked` steht hier nur als Notnagel: eine
       // Schimpfwort-AL-ID kommt schon beim Anlegen des Gutscheins nicht durch.
       const voucherStatus = {
         unknown_voucher: 404, voucher_used: 409, taken: 409, blocked: 400,
         storage_device: 403, no_al_id: 404,
+        // 1342es, der offene Gutschein. `wish_required` ist keine Ablehnung,
+        // sondern eine Rückfrage: „auf diesem Zettel steht keine Nummer, such
+        // dir eine aus." Die App braucht dafür das Muster, also gehen Präfix und
+        // Länge mit zurück — anders könnte sie nicht zeigen, was einzutippen ist.
+        wish_required: 400, wrong_length: 400, invalid: 400, house: 400, too_long: 400,
       };
       if (redeemed.error || !redeemed.alId) {
         // Nur FEHLversuche zählen. Ein geglücktes Einlösen belastet das
@@ -23360,7 +23467,23 @@ const server = createServer(async (req, res) => {
         voucherTries.push(voucherNow);
         voucherRedeemRateLimit.set(device_id, voucherTries);
         res.writeHead(voucherStatus[redeemed.error] || 500, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: redeemed.error || 'change_failed' }));
+        // Das Muster geht nur mit, wenn der Zettel wirklich einer ist — es steht
+        // in der Antwort von `changeAlIdForAccount` und dort nur beim offenen
+        // Gutschein. Damit erfährt niemand aus einem geratenen Code etwas, was
+        // nicht ohnehin dranhinge; wer den Zettel hat, braucht es.
+        //
+        // Dass ein gültiger offener Code sich damit von einem unbekannten
+        // unterscheiden lässt, ist der Preis der Sache: Ohne das Muster könnte
+        // der Käufer gar nichts eintippen. Dahinter stehen unverändert 60 Bit
+        // Code-Länge und dieselbe Stunden-Bremse — und die zählt diesen Aufruf
+        // als Fehlversuch mit, sonst wäre er ein freier Weg zum Durchprobieren.
+        const antwort = { error: redeemed.error || 'change_failed' };
+        if (redeemed.praefix) {
+          antwort.praefix = redeemed.praefix;
+          antwort.kern_min = redeemed.kernMin;
+          antwort.kern_max = redeemed.kernMax;
+        }
+        res.end(JSON.stringify(antwort));
         return;
       }
       // Geklappt: Schiefertafel wischen statt einen (meist leeren) Eintrag

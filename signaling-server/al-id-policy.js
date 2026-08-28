@@ -1418,6 +1418,120 @@ export function normalizeWishAlId(raw) {
   return { core: s };
 }
 
+// ── Der OFFENE Gutschein: ein Muster statt einer AL-ID (1342es) ─────────────
+//
+// Ein gewöhnlicher Gutschein trägt SEINE AL-ID mit sich — wir legen ihn an, wenn
+// wir wissen, was der Mensch will. Für die Startnext-Kampagne trägt das nicht:
+// Startnext stellt die Codes zum Herunterladen bereit, also muss der Code
+// existieren, BEVOR irgendjemand seinen Wunsch genannt hat. Und bei tausend
+// Käufern wäre ein Zettel je Wunsch tausendmal Handarbeit (Aras: „dann bin ich
+// am Arsch mit erstellen von Gutscheinen").
+//
+// Der offene Gutschein trägt darum statt einer Nummer ein MUSTER, und der
+// Einlösende sucht sich seine Nummer beim Einlösen selbst aus — geprüft wird
+// dabei am Server, nicht in der App.
+//
+// Das Muster besteht aus genau zwei Angaben:
+//
+//   * Das PRÄFIX — `ST26` ergibt `AL-ST26-<Wahl>`. Pflicht, kein Weglassen.
+//     Ohne Präfix wäre der offene Gutschein ein Weg in den blanken Vorrat: wer
+//     einen mit Stufe 1 hätte, nähme eine der 33 einstelligen AL-IDs weg, und
+//     genau die will Aras behalten. Wer eine davon verschenken will, legt einen
+//     Gutschein MIT fester Nummer an — das ist der Weg „von Hand", den er für
+//     die teuren Stufen ohnehin gehen wollte.
+//   * Die LÄNGE der Wahl — genau 1, 2, 3, 4 oder „5 und mehr". Das ist die
+//     verkaufte Stufe: Wer die 10-€-Stufe gekauft hat, darf sich kein einzelnes
+//     Zeichen nehmen. Gezählt wird nur, was der Mensch aussucht — das Präfix
+//     gehört uns und zählt nicht mit.
+export const AL_ID_OPEN_STUFEN = {
+  '1': { min: 1, max: 1 },
+  '2': { min: 2, max: 2 },
+  '3': { min: 3, max: 3 },
+  '4': { min: 4, max: 4 },
+  // Nach oben deckelt ohnehin AL_ID_WISH_MAX_LEN den ganzen Kern (mit Präfix
+  // und Bindestrich). Eine zweite Obergrenze hier wäre eine, die man vergisst
+  // mitzuziehen.
+  '5+': { min: 5, max: null },
+};
+
+/**
+ * Prüft das Präfix eines offenen Gutscheins — `{ praefix }` oder `{ error }`.
+ *
+ * Geprüft wird nicht die Form für sich, sondern das, was am Ende dabei
+ * herauskommt: `AL-<praefix>-A` muss eine mögliche AL-ID sein. So kann hier
+ * nichts durchkommen, was der Einlöse-Weg danach ablehnen würde — ein Präfix,
+ * mit dem sich kein einziger Wunsch einlösen ließe, wäre tausend wertlose
+ * Zettel.
+ *
+ * Damit fällt auch `H` als Präfix von selbst weg (`AL-H-A` wäre ein Haus), und
+ * ebenso jedes Zeichen, das in keiner AL-ID stehen darf.
+ */
+export function normalizeVoucherPraefix(raw) {
+  const s = String(raw ?? '').normalize('NFC').trim();
+  if (!s) return { error: 'invalid' };
+  const probe = normalizeVoucherAlId(`AL-${s}-A`);
+  if (probe.error) return { error: probe.error };
+  // Das Präfix soll ein Stück bleiben, kein Satz aus mehreren. `ST26-X` als
+  // Präfix ergäbe `AL-ST26-X-<Wahl>` — möglich, aber niemand hätte das gemeint,
+  // und die Länge der Wahl stünde plötzlich an dritter Stelle.
+  if (s.includes('-')) return { error: 'invalid' };
+  return { praefix: s };
+}
+
+/**
+ * Die Wahl des Einlösenden gegen das Muster prüfen und daraus die AL-ID bauen —
+ * `{ alId }` oder `{ error }` mit `'invalid'`, `'wrong_length'`, `'house'`,
+ * `'too_long'` oder `'blocked'`.
+ *
+ * ── Was hier NICHT sticht, und das ist der Kern ───────────────────────────
+ *
+ * Ein gewöhnlicher Gutschein sticht die reservierte Liste — genau dafür ist sie
+ * da: nicht frei wählbar, aber von UNS vergebbar. Beim offenen Gutschein wählt
+ * aber nicht mehr wir, sondern der Käufer. Darum gilt hier BEIDE Listen, und
+ * zwar ungebrochen: `alIdWordBlock` in voller Breite.
+ *
+ * Dass der Vorrat trotzdem erreichbar bleibt (`AL-ST26-MUENCHEN` geht, obwohl
+ * `MUENCHEN` reserviert ist), ist kein Sonderfall und keine Ausnahme — es fällt
+ * aus der BREITE der Muster (1100e). Ein Vorrat-Wort steht exakt da und trifft
+ * nur eine AL-ID, die genau dieses Wort IST; mit Präfix davor ist sie das nicht
+ * mehr. Ein Schutz-Muster steht breit (`*NOTRUF*`, `*AREGO*`) und trifft überall
+ * — auch hinter einem Präfix. Genau so soll es sein: Die Stadt kann ihr
+ * `AL-MUENCHEN` später immer noch bekommen, aber niemand kauft sich ein
+ * `AL-ST26-NOTRUF`.
+ *
+ * Wer je ein Vorrat-Wort BREIT einträgt, sperrt es damit auch hinter jedem
+ * Präfix. Das ist die richtige Folge — breit heißt „nirgends in einer AL-ID" —,
+ * aber man sollte es beim Eintragen wissen.
+ *
+ * ── Die Notfall-Namen stehen auch über einem Freibrief ─────────────────────
+ *
+ * `alIdEmergencyReserved` wird VOR dem Freibrief gefragt. R3 ist von außen
+ * bindend und für uns nicht abwägbar (G1): Bei `HILFE`, `NOTRUF` und ihren
+ * Geschwistern lautet die Antwort nie ja, auch nicht mit Nachweis. Fragte man
+ * den Freibrief zuerst, hinge ein R3-Name an einem Datenbank-Eintrag.
+ *
+ * ── Ein Grund für beide Listen ────────────────────────────────────────────
+ *
+ * Verboten und reserviert kommen als EIN `blocked` zurück, wie beim Wunsch
+ * (`changeAlIdForAccount`): welche der beiden Listen greift, geht den Fragenden
+ * nichts an, und zu tun ist in beiden Fällen dasselbe — etwas anderes wählen.
+ */
+export function normalizeOpenVoucherWish(wish, { praefix, kernMin, kernMax, exempt = null } = {}) {
+  const p = normalizeVoucherPraefix(praefix);
+  if (p.error) return { error: 'invalid' };
+  const w = String(wish ?? '').normalize('NFC').trim();
+  if (!w) return { error: 'wrong_length' };
+  const min = Number.isFinite(kernMin) ? kernMin : 1;
+  const max = Number.isFinite(kernMax) ? kernMax : null;
+  // Gezählt wird die WAHL, nicht der ganze Kern — das Präfix gehört uns.
+  if (w.length < min || (max !== null && w.length > max)) return { error: 'wrong_length' };
+  const norm = normalizeVoucherAlId(`AL-${p.praefix}-${w}`, { exempt });
+  if (norm.error) return { error: norm.error };
+  if (alIdEmergencyReserved(norm.alId)) return { error: 'blocked' };
+  if (alIdWordBlock(norm.alId) && !(exempt && exempt(norm.alId))) return { error: 'blocked' };
+  return { alId: norm.alId };
+}
+
 // ── Gutschein: Code und mitgeführte AL-ID (Aufgabe 1042a) ───────────────────
 //
 // Ein Gutschein ist der einzige Weg, auf dem eine AL-ID aus dem Vorrat unter fünf

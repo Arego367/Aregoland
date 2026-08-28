@@ -839,28 +839,59 @@ export type AlIdVoucherReason =
   | 'no_al_id'
   /** Zu viele Fehlversuche in kurzer Zeit. */
   | 'rate_limit'
+  /**
+   * 1342es: Auf diesem Gutschein steht keine AL-ID, sondern ein Muster — der
+   * Mensch muss sich seine Nummer selbst aussuchen. Keine Ablehnung, eine
+   * Rückfrage: das Muster kommt in `muster` mit zurück.
+   */
+  | 'wish_required'
+  /** 1342es: Die gewählte Nummer hat nicht die Länge, die der Gutschein trägt. */
+  | 'wrong_length'
+  /** 1342es: Die gewählte Nummer ist keine mögliche AL-ID (Zeichen, Bindestriche). */
+  | 'invalid'
+  /** 1342es: Zu lang — mit Präfix passt die Nummer nicht mehr in eine AL-ID. */
+  | 'too_long'
   /** Signieren abgebrochen, Server nicht erreichbar, oder sonst etwas schiefgelaufen. */
   | 'failed';
+
+/**
+ * Das Muster eines offenen Gutscheins (1342es) — was der Mensch eintippen darf.
+ *
+ * `max === null` heißt „so viele Zeichen und mehr" (die Stufe „ab fünf"); nach
+ * oben deckelt dann nur noch die Länge einer ganzen AL-ID.
+ */
+export type AlIdVoucherMuster = { praefix: string; min: number; max: number | null };
 
 /** Ergebnis einer Gutschein-Einlösung — genau ein Fall trifft zu. */
 export type AlIdVoucherResult =
   /** Geschafft: `alId` ist die neue, ab sofort gültige ID (schon lokal gespiegelt). */
   | { ok: true; alId: string }
-  | { ok: false; reason: AlIdVoucherReason };
+  /**
+   * Nicht geklappt. Bei einem offenen Gutschein steht in `muster`, was der
+   * Mensch eintippen darf — die App kann ihm sonst nicht zeigen, worum es geht.
+   */
+  | { ok: false; reason: AlIdVoucherReason; muster?: AlIdVoucherMuster };
 
 /**
  * 1042: Signiert eine POST /identity/redeem-al-id-voucher-Anfrage. Der Code ist
- * MITSIGNIERT (`<device_id>al_id_voucher<code><ts>`) — sonst ließe sich ein
+ * MITSIGNIERT (`<device_id>al_id_voucher<code><wish><ts>`) — sonst ließe sich ein
  * abgefangener Aufruf auf einen fremden Gutschein umbiegen. Signiert wird der
  * Code so, wie er gesendet wird; vereinheitlicht wird erst der Server.
+ *
+ * 1342es: Bei einem offenen Gutschein steht die gewählte Nummer mit drin, aus
+ * demselben Grund — sonst bekäme der Käufer eine Nummer, die er nie eingetippt
+ * hat. Ohne Wahl geht ein leerer String hinein: der signierte Text ist dann
+ * Zeichen für Zeichen derselbe wie vorher, ein fester Gutschein löst also
+ * unverändert ein.
  */
 export async function signAlIdVoucher(
   identity: UserIdentity,
   code: string,
+  wish = '',
 ): Promise<{ signature: string; timestamp: string }> {
   const timestamp = new Date().toISOString();
   const signature = await signData(
-    getSigningKey(identity), identity.deviceId + 'al_id_voucher' + code + timestamp,
+    getSigningKey(identity), identity.deviceId + 'al_id_voucher' + code + wish + timestamp,
   );
   return { signature, timestamp };
 }
@@ -882,9 +913,10 @@ export async function signAlIdVoucher(
 export async function redeemAlIdVoucherOnServer(
   identity: UserIdentity,
   code: string,
+  wish = '',
 ): Promise<AlIdVoucherResult> {
   try {
-    const { signature, timestamp } = await signAlIdVoucher(identity, code);
+    const { signature, timestamp } = await signAlIdVoucher(identity, code, wish);
     const res = await fetch('/identity/redeem-al-id-voucher', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -894,6 +926,7 @@ export async function redeemAlIdVoucherOnServer(
         signature,
         timestamp,
         public_key_jwk: identity.publicKeyJwk,
+        wish,
       }),
     });
     const data = await res.json().catch(() => null);
@@ -907,9 +940,20 @@ export async function redeemAlIdVoucherOnServer(
     // `storage_device` fällt bewusst mit auf 'no_al_id': für den Menschen davor
     // ist beides dasselbe („dieses Gerät hat keine AL-ID").
     if (data?.error === 'storage_device') return { ok: false, reason: 'no_al_id' };
-    const known: AlIdVoucherReason[] = ['unknown_voucher', 'voucher_used', 'taken', 'blocked', 'no_al_id'];
+    const known: AlIdVoucherReason[] = [
+      'unknown_voucher', 'voucher_used', 'taken', 'blocked', 'no_al_id',
+      'wish_required', 'wrong_length', 'invalid', 'too_long',
+    ];
     const reason = known.find((r) => r === data?.error);
-    return { ok: false, reason: reason ?? 'failed' };
+    // 1342es: Bei einem offenen Gutschein schickt der Server das Muster mit —
+    // ohne es könnte die App nicht zeigen, was einzutippen ist. `max` ist bewusst
+    // `null` und nicht `undefined`, wenn es keine Obergrenze gibt: „ab fünf" ist
+    // eine Aussage, „nicht gesetzt" wäre keine.
+    const muster: AlIdVoucherMuster | undefined =
+      typeof data?.praefix === 'string' && data.praefix && Number.isFinite(data?.kern_min)
+        ? { praefix: data.praefix, min: data.kern_min, max: Number.isFinite(data?.kern_max) ? data.kern_max : null }
+        : undefined;
+    return { ok: false, reason: reason ?? 'failed', muster };
   } catch {
     // Signieren abgebrochen (WebAuthn-Touch weggeklickt) oder kein Netz.
     return { ok: false, reason: 'failed' };

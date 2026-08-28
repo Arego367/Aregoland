@@ -42,7 +42,7 @@ interface MountOpts {
    * gesendeten Code und antwortet je nachdem, damit ein Test „falsch getippt"
    * und „richtig" nacheinander durchspielen kann.
    */
-  voucher?: (code: string) => Stub;
+  voucher?: (code: string, wish: string) => Stub;
   /**
    * Attrappe für die Sofort-Auskunft (1001) — bekommt die angefragte ID und
    * antwortet je nachdem, damit ein Test „frei" und „vergeben" nacheinander
@@ -77,7 +77,9 @@ async function mount(page: Page, alId: string | null, opts: MountOpts = {}): Pro
   if (opts.voucher) {
     await page.route('**/identity/redeem-al-id-voucher', (route) => {
       const geschickt = String(route.request().postDataJSON()?.code ?? '');
-      const antwort = opts.voucher!(geschickt);
+      // 1342es: Der offene Gutschein schickt die selbst gewaehlte ID mit.
+      const gewuenscht = String(route.request().postDataJSON()?.wish ?? '');
+      const antwort = opts.voucher!(geschickt, gewuenscht);
       if (!antwort) return route.continue();
       return route.fulfill({
         status: antwort.status, contentType: 'application/json', body: JSON.stringify(antwort.body),
@@ -577,6 +579,9 @@ const voucherBtn = (page: Page) => host(page).getByRole('button', { name: 'Gutsc
 const voucherSheet = (page: Page) => page.getByRole('dialog', { name: 'Gutschein einlösen' });
 const voucherField = (page: Page) => voucherSheet(page).getByLabel('Dein Gutschein-Code');
 const voucherSubmit = (page: Page) => voucherSheet(page).getByRole('button', { name: 'Gutschein einlösen' });
+// 1342es: das zweite Feld des OFFENEN Gutscheins und sein eigener Knopf.
+const vWishField = (page: Page) => voucherSheet(page).getByLabel('Deine Wunsch-ID');
+const vWishSubmit = (page: Page) => voucherSheet(page).getByRole('button', { name: 'ID nehmen' });
 
 test('Den Gutschein können ALLE einlösen — auch ein Kind, benannt und groß genug zum Tippen', async ({ page }) => {
   await mount(page, OLD_ID, { fskLevel: 6 });
@@ -826,4 +831,143 @@ test('Zu viele Versuche kommen als Satz an — und sperren den Code nicht für i
 
   await expect(voucherSheet(page)).toContainText('Das waren zu viele Versuche. Probier es in einer Stunde noch einmal.');
   await expect(voucherSubmit(page)).toBeEnabled();
+});
+
+// ── 1342es: Der OFFENE Gutschein in der Oberfläche ──────────────────────────
+//
+// Auf dem Zettel steht kein Name, sondern ein Muster. Der Server sagt das erst
+// auf den ersten Versuch hin (`wish_required` samt Muster) — klappt das zweite
+// Feld daraufhin nicht auf, kann der Käufer seinen Gutschein GAR NICHT einlösen
+// und sieht dazu einen Satz, der ihn auf ein Feld verweist, das es nicht gibt.
+// Genau das prüfen die vier Tests hier; die Server-Seite steht in
+// `signaling-server/al-id-voucher.smoke.mjs` (2d).
+
+const OFFEN_MUSTER = { praefix: 'ST26', kern_min: 4, kern_max: 4 };
+
+test('Der offene Gutschein klappt sein zweites Feld auf — mit dem Muster im Klartext', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: (_code, wish) => wish
+      ? { status: 200, body: { ok: true, al_id: 'AL-ST26-Lisa' } }
+      : { status: 400, body: { error: 'wish_required', ...OFFEN_MUSTER } },
+  });
+  await voucherBtn(page).click();
+  const sheet = voucherSheet(page);
+  // Vorher steht das Feld NICHT da — bei einem gewöhnlichen Gutschein wäre es im Weg.
+  await expect(vWishField(page)).toHaveCount(0);
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText('Auf diesem Gutschein steht noch keine ID.');
+  await expect(vWishField(page)).toBeVisible();
+  // Das Muster im Klartext, nicht als Zahlenpaar.
+  await expect(sheet).toContainText('AL-ST26- und genau 4 Zeichen von dir.');
+  // „Such dir unten eine aus" ist kein Nein zum Code — der Knopf darf nicht
+  // gesperrt sein, sonst steht der Mensch in einer Sackgasse. Er wartet nur
+  // noch auf die Wahl.
+  await expect(vWishSubmit(page)).toBeDisabled();
+  await vWishField(page).fill('Lisa');
+  await expect(vWishSubmit(page)).toBeEnabled();
+  await vWishSubmit(page).click();
+
+  await expect(sheet).toBeHidden();
+  await expect(host(page).getByText('AL-ST26-Lisa', { exact: true })).toBeVisible();
+});
+
+test('Die Wahl reist mit — und die Absage hängt am Wunsch-Feld, nicht am Code', async ({ page }) => {
+  let gesehen = '';
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: (_code, wish) => {
+      gesehen = wish;
+      if (!wish) return { status: 400, body: { error: 'wish_required', ...OFFEN_MUSTER } };
+      return wish.length === 4
+        ? { status: 409, body: { error: 'taken' } }
+        : { status: 400, body: { error: 'wrong_length', ...OFFEN_MUSTER } };
+    },
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+  await expect(vWishField(page)).toBeVisible();
+
+  // Zu kurz: ein Satz, der sagt, was zu ändern ist — kein „ging nicht" (P14).
+  await vWishField(page).fill('Li');
+  await vWishSubmit(page).click();
+  const sheet = voucherSheet(page);
+  await expect(sheet).toContainText('Das passt nicht zur Länge auf deinem Gutschein.');
+  expect(gesehen, 'die Wahl geht wirklich mit zum Server').toBe('Li');
+  await expect(sheet).not.toContainText('wrong_length');
+  // Das Muster bleibt stehen: die zweite Absage bringt es nicht noch einmal mit,
+  // und ein vergessenes Muster ließe das Feld mitten im Tippen verschwinden.
+  await expect(sheet).toContainText('AL-ST26- und genau 4 Zeichen von dir.');
+
+  // Nur die WAHL ändern macht den Knopf wieder auf — der Code blieb derselbe.
+  await vWishField(page).fill('Lisa');
+  await expect(vWishSubmit(page)).toBeEnabled();
+  await vWishSubmit(page).click();
+  await expect(sheet).toContainText('Die AL-ID von diesem Gutschein hat inzwischen jemand anderes.');
+  await expect(vWishSubmit(page)).toBeDisabled();
+  // Und dieselbe Wahl noch einmal bleibt gesperrt — das Urteil gilt ihr.
+  await vWishField(page).fill('Lis');
+  await expect(vWishSubmit(page)).toBeEnabled();
+  await vWishField(page).fill('Lisa');
+  await expect(vWishSubmit(page)).toBeDisabled();
+  await expect(host(page).getByText(OLD_ID, { exact: true })).toBeVisible();
+});
+
+test('„5 und mehr" steht auch so da — nicht als „genau 5"', async ({ page }) => {
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 400, body: { error: 'wish_required', praefix: 'ST26', kern_min: 5, kern_max: null } }),
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+
+  const sheet = voucherSheet(page);
+  await expect(sheet).toContainText('AL-ST26- und 5 Zeichen oder mehr von dir.');
+  await expect(sheet).not.toContainText('genau 5 Zeichen');
+});
+
+test('Der gewöhnliche Gutschein bleibt einfeldrig — kein Wunsch-Feld, kein Wunsch im Aufruf', async ({ page }) => {
+  let gesehen: string | null = null;
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: (_code, wish) => { gesehen = wish; return { status: 200, body: { ok: true, al_id: 'AL-Arego' } }; },
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await expect(vWishField(page)).toHaveCount(0);
+  await voucherSubmit(page).click();
+
+  await expect(voucherSheet(page)).toBeHidden();
+  await expect(host(page).getByText('AL-Arego', { exact: true })).toBeVisible();
+  // Leer, nicht „undefined": genau so bleibt der signierte Text derselbe wie
+  // vor 1342es, und eine ältere App löst ihren festen Zettel weiter ein.
+  expect(gesehen, 'ohne Muster geht eine leere Wahl mit').toBe('');
+});
+
+test('Ein zweites „such dir eine aus" sperrt den Knopf nicht — sonst wäre das Blatt tot', async ({ page }) => {
+  // Der Server bleibt bei der Rückfrage, obwohl eine Wahl mitkam (Aussetzer,
+  // verlorener Zustand). Wäre das ein Urteil über die Eingabe, stünde der Mensch
+  // vor einem gesperrten Knopf UND einem ausgefüllten Feld — ohne Ausweg. Es ist
+  // keins: es ist dieselbe Rückfrage wie beim ersten Mal.
+  await mount(page, OLD_ID, {
+    fskLevel: 6,
+    voucher: () => ({ status: 400, body: { error: 'wish_required', ...OFFEN_MUSTER } }),
+  });
+  await voucherBtn(page).click();
+  await voucherField(page).fill(VOUCHER_CODE);
+  await voucherSubmit(page).click();
+  await expect(vWishField(page)).toBeVisible();
+
+  await vWishField(page).fill('Lisa');
+  await vWishSubmit(page).click();
+  const sheet = voucherSheet(page);
+  await expect(sheet).toContainText('Auf diesem Gutschein steht noch keine ID.');
+  // Dieselbe Wahl noch einmal drücken können — und das Muster steht weiter da.
+  await expect(vWishSubmit(page)).toBeEnabled();
+  await expect(sheet).toContainText('AL-ST26- und genau 4 Zeichen von dir.');
 });

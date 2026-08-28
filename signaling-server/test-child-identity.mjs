@@ -381,20 +381,24 @@ export async function signAlIdWish(identity, alId, { withKey = true, signedAlId 
 }
 
 // 1042a: AL-ID-Gutschein einlösen. Signatur über
-// `<device_id>al_id_voucher<code><ts>` — der Code ist MITSIGNIERT, sonst ließe
-// sich ein abgefangener Aufruf auf einen anderen Gutschein umbiegen.
-// `signedCode`/`signedTimestamp` überschreiben NUR den signierten Teil
-// (Manipulations-Gegenprobe: signiert wird A, gesendet B → der Server muss
+// `<device_id>al_id_voucher<code><wish><ts>` — der Code ist MITSIGNIERT, sonst
+// ließe sich ein abgefangener Aufruf auf einen anderen Gutschein umbiegen.
+// 1342es: Bei einem OFFENEN Gutschein steht die gewählte Nummer mit drin, aus
+// demselben Grund. Ohne Wahl geht ein leerer String hinein — der signierte Text
+// ist dann Zeichen für Zeichen derselbe wie vor 1342es.
+// `signedCode`/`signedWish`/`signedTimestamp` überschreiben NUR den signierten
+// Teil (Manipulations-Gegenprobe: signiert wird A, gesendet B → der Server muss
 // ablehnen).
-export async function signAlIdVoucher(identity, code, { withKey = true, signedCode = null, signedTimestamp = null } = {}) {
+export async function signAlIdVoucher(identity, code, { withKey = true, signedCode = null, signedWish = null, signedTimestamp = null, wish = '' } = {}) {
   const timestamp = new Date().toISOString();
-  const data = identity.id + 'al_id_voucher' + (signedCode ?? code) + (signedTimestamp ?? timestamp);
+  const data = identity.id + 'al_id_voucher' + (signedCode ?? code) + (signedWish ?? wish) + (signedTimestamp ?? timestamp);
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, identity.priv, new TextEncoder().encode(data));
   const body = {
     device_id: identity.id,
     code,
     signature: Buffer.from(sig).toString('base64'),
     timestamp,
+    wish,
   };
   if (withKey) body.public_key_jwk = identity.jwk;
   return body;
