@@ -223,6 +223,65 @@ const REBIND_PENDING_KEY = "aregoland_audit_rebind_pending";
  */
 const REBIND_DONE_KEY = "aregoland_audit_rebind_done";
 
+/**
+ * Verwaiste Verlaufs-Notizen eines ENTFERNTEN Kind-Geräts, nach Kind-Gruppe.
+ *
+ * **Warum es diesen Zwischenspeicher braucht** (1375aa): Die App rät dem
+ * Verwalter selbst, nach dem Koppeln das alte Gerät zu entfernen
+ * (`childDeviceReplaceOldHint`), und der Knopf liegt im selben Bild. Das
+ * Entfernen räumt die gehaltene Outbox dieses Geräts
+ * (`clearGuardianDeliveriesForChild`, 483h) — richtig für Einstellungen und
+ * Freigaben, die auf eine Kennung zeigen, die zum Kind nicht mehr gehört. Für
+ * eine Verlaufs-Notiz ist es falsch: die gehört dem **Kind**, nicht dem Gerät.
+ * Gemessen ohne diesen Speicher: Anker geholt → Ersatz gekoppelt → altes Gerät
+ * entfernt → Notiz weg, Merker weg, und das Kind erfährt nie, dass jemand
+ * seinen Konto-Anker gelesen hat.
+ *
+ * **Warum nach GRUPPE und nicht nach Geschwister-Gerät:** Beim Entfernen kennt
+ * der Cache das frisch gekoppelte Ersatzgerät oft noch gar nicht (er füllt sich
+ * nur aus `auth_ok`, und das Entfernen passiert wenige Griffe später in
+ * derselben Sitzung). Ein Ziel-Gerät ließe sich also gar nicht sicher benennen.
+ * Die Gruppe steht dagegen fest — sie kommt vom Gerät, das gerade entfernt wird.
+ * Taucht das Ersatzgerät später mit derselben Gruppe auf, findet es die Notizen.
+ *
+ * Dass dabei überhaupt ein Gerät übrig bleibt, ist gesichert: Das **letzte**
+ * Gerät weist der Server ab (`last_device`) — eine erfolgreiche Entfernung heißt
+ * also, dass das Kind noch mindestens ein Gerät hat.
+ */
+const REBIND_ORPHANS_KEY = "aregoland_audit_rebind_orphans";
+
+type Notiz = { kategorie: string; aktion: string; timestamp: string };
+
+function readOrphans(): Record<string, Notiz[]> {
+  try {
+    const raw = localStorage.getItem(REBIND_ORPHANS_KEY);
+    const obj = raw ? JSON.parse(raw) : {};
+    return obj && typeof obj === "object" && !Array.isArray(obj) ? (obj as Record<string, Notiz[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeOrphans(map: Record<string, Notiz[]>): void {
+  try {
+    if (Object.keys(map).length) localStorage.setItem(REBIND_ORPHANS_KEY, JSON.stringify(map));
+    else localStorage.removeItem(REBIND_ORPHANS_KEY);
+  } catch {
+    /* Quota — Best-Effort */
+  }
+}
+
+/** Die Kind-Gruppe zu einer Geräte-Kennung; ersatzweise das Gerät selbst. */
+function kindGruppe(childDeviceId: string): string {
+  try {
+    const person = loadLinkedChildPersons().find((k) => k.deviceIds.includes(childDeviceId));
+    if (person?.groupId) return person.groupId;
+  } catch {
+    /* Speicher nicht lesbar */
+  }
+  return childDeviceId;
+}
+
 function readRebindDone(): string[] {
   try {
     const raw = localStorage.getItem(REBIND_DONE_KEY);
@@ -331,9 +390,65 @@ export function syncAuditRebindFromState(): void {
 
 /** Liegt überhaupt irgendeine Verlaufs-Notiz offen — für irgendein Gerät? */
 function irgendeineNotizOffen(): boolean {
+  if (Object.values(readOrphans()).some((l) => Array.isArray(l) && l.length)) return true;
   return loadGuardianDeliveries().some(
     (i) => (i.message as { type?: unknown }).type === "guardian_audit_note",
   );
+}
+
+/** Die Verlaufs-Notiz-Beschreibungen, die für ein Gerät gehalten werden. */
+function notizenFuerGeraet(childDeviceId: string): Notiz[] {
+  const out: Notiz[] = [];
+  for (const item of loadGuardianDeliveries()) {
+    if (item.childId !== childDeviceId) continue;
+    const m = item.message as Record<string, unknown>;
+    if (m.type !== "guardian_audit_note") continue;
+    const kategorie = typeof m.kategorie === "string" ? m.kategorie : "";
+    const aktion = typeof m.aktion === "string" ? m.aktion : "";
+    const timestamp = typeof m.timestamp === "string" ? m.timestamp : "";
+    if (kategorie && aktion && timestamp) out.push({ kategorie, aktion, timestamp });
+  }
+  return out;
+}
+
+/**
+ * 1375aa — Vor dem Entfernen eines Kind-Geräts seine Verlaufs-Notizen retten.
+ *
+ * **Muss VOR `clearGuardianDeliveriesForChild` laufen**, sonst ist nichts mehr
+ * da: Das Räumen wirft alles für diese Kennung weg, und ein Verlaufs-Eintrag
+ * gehört dem Kind, nicht dem Gerät. Der Rest — Einstellungen, Freigaben — wird
+ * zu Recht geräumt und bleibt unangetastet.
+ *
+ * Gerettet wird nur die **Beschreibung** (Art, Kategorie, Zeitpunkt); die
+ * Unterschrift des alten Geräts ist für ein anderes Gerät ohnehin wertlos, das
+ * Umhängen unterschreibt neu (`guardian_audit_rebind`).
+ */
+export function rescueAuditNotesBeforeDeviceRemoval(childDeviceId: string): void {
+  if (!childDeviceId) return;
+  const notizen = notizenFuerGeraet(childDeviceId);
+  if (!notizen.length) return;
+  const gruppe = kindGruppe(childDeviceId);
+  const map = readOrphans();
+  const vorhanden = Array.isArray(map[gruppe]) ? map[gruppe] : [];
+  const gesehen = new Set(vorhanden.map((e) => `${e.kategorie}.${e.aktion}@${e.timestamp}`));
+  for (const n of notizen) {
+    const key = `${n.kategorie}.${n.aktion}@${n.timestamp}`;
+    if (gesehen.has(key)) continue;
+    gesehen.add(key);
+    vorhanden.push(n);
+  }
+  map[gruppe] = vorhanden;
+  writeOrphans(map);
+  // Die bereits bekannten Geschwister gleich vormerken; taucht das Ersatzgerät
+  // erst später im Cache auf, holt `syncAuditRebindFromState` es nach.
+  try {
+    const person = loadLinkedChildPersons().find((k) => (k.groupId ?? k.childId) === gruppe);
+    for (const id of person?.deviceIds ?? []) {
+      if (id !== childDeviceId) markDeviceForAuditRebind(id);
+    }
+  } catch {
+    /* Cache nicht lesbar — der Zustands-Abgleich holt es nach */
+  }
 }
 
 /**
@@ -366,7 +481,12 @@ function offeneNotizenFuerGeschwister(newChildDeviceId: string): {
   }
   if (!person) return null;
   const geschwister = new Set(person.deviceIds.filter((id) => id !== newChildDeviceId));
-  if (!geschwister.size) return [];
+  // 1375aa: Die Notizen eines ENTFERNTEN Geschwister-Geräts liegen nicht mehr in
+  // der Outbox (das Entfernen räumt sie), sondern im Waisen-Speicher der Gruppe.
+  // Ohne sie wäre der Ersatz-Ablauf, für den dieser ganze Weg gebaut ist, genau
+  // der Fall, der leer ausgeht.
+  const waisen = readOrphans()[person.groupId ?? person.childId] ?? [];
+  if (!geschwister.size && !waisen.length) return [];
   // Vorgänge, für die DIESES Gerät schon eine eigene offene Notiz hat, sind
   // nichts zum Umhängen — sie werden ganz normal zugestellt. Ohne diesen Filter
   // hielte der Zustands-Abgleich oben auch zwei lebende Geräte für umhäng-
@@ -395,6 +515,12 @@ function offeneNotizenFuerGeschwister(newChildDeviceId: string): {
     if (gesehen.has(key) || eigene.has(key)) continue;
     gesehen.add(key);
     out.push({ kategorie, aktion, timestamp });
+  }
+  for (const w of waisen) {
+    const key = `${w.kategorie}.${w.aktion}@${w.timestamp}`;
+    if (gesehen.has(key) || eigene.has(key)) continue;
+    gesehen.add(key);
+    out.push({ kategorie: w.kategorie, aktion: w.aktion, timestamp: w.timestamp });
   }
   return out;
 }
@@ -458,6 +584,11 @@ export async function flushAuditRebind(identity: GuardianActor & { publicKeyJwk?
       // Erst NACH dem erfolgreichen Einreihen ins Gedächtnis — ein Fehlschlag
       // darf das Gerät nicht als erledigt zurücklassen (**P16**).
       markRebindDone(childId);
+      // Die geretteten Notizen sind übergeben — der Waisen-Speicher der Gruppe
+      // darf weg. Vorher nicht: bis hierher ist nichts zugestellt.
+      const gruppe = kindGruppe(childId);
+      const map = readOrphans();
+      if (map[gruppe]) { delete map[gruppe]; writeOrphans(map); }
       erledigt.push(childId);
     } catch (err) {
       // Unterschrift abgelehnt oder Schlüssel gerade nicht greifbar: liegen

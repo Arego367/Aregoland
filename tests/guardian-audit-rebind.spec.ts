@@ -180,6 +180,43 @@ test('zwei lebende Geraete loesen kein Umhaengen aus', async ({ page }) => {
   expect(r.offen).toBe(false);
 });
 
+test('der angeleitete Ablauf: altes Geraet entfernen loescht die Notiz NICHT', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.ersatzAblaufMitEntfernen();
+  });
+  // Das Raeumen nimmt die Notiz aus der Outbox — das ist richtig und bleibt so.
+  expect(r.notizenNachEntfernen).toBe(0);
+  // Aber der Vorgang selbst darf nicht verloren sein: er wird umgehaengt.
+  expect(r.pakete.length).toBe(1);
+  expect(r.pakete[0].erster).toBe('account_anchor_read@2026-08-20T10:00:00.000Z');
+  expect(r.offen).toBe(false);
+});
+
+test('entfernen, wenn das Ersatzgeraet schon bekannt ist', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.entfernenWennErsatzSchonBekannt();
+  });
+  expect(r.pakete.length).toBe(1);
+  expect(r.pakete[0].erster).toBe('account_anchor_read@2026-08-20T10:00:00.000Z');
+});
+
+test('nach dem Entfernen: Fehlschlag verliert die geretteten Notizen nicht', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.entfernenDannFehlschlagDannErfolg();
+  });
+  expect(r.nachFehlschlag).toBe(0);
+  // Die Notiz ist aus der Outbox raus — ohne den Waisen-Speicher waere sie jetzt
+  // unwiederbringlich weg (**P16**).
+  expect(r.offenNachFehlschlag).toBe(true);
+  expect(r.nachErfolg).toBe(1);
+});
+
 test('das Ersatzgeraet nimmt das Paket an — mit der Zeit des ECHTEN Vorgangs', async ({ page }) => {
   await senderAufbauen(page);
   const r = await page.evaluate(async () => {

@@ -18,7 +18,9 @@ import {
   flushAuditRebind,
   hasAuditRebindPending,
   syncAuditRebindFromState,
+  rescueAuditNotesBeforeDeviceRemoval,
 } from '@/app/lib/guardian-audit-notify';
+import { clearGuardianDeliveriesForChild } from '@/app/lib/guardian-delivery-outbox';
 import { loadGuardianDeliveries } from '@/app/lib/guardian-delivery-outbox';
 import {
   acceptGuardianAuditRebind,
@@ -41,6 +43,7 @@ async function machePartei(): Promise<Partei> {
 
 const KEYS = [
   'aregoland_audit_rebind_done',
+  'aregoland_audit_rebind_orphans',
   'aregoland_identity',
   'aregoland_linked_children',
   'aregoland_pending_guardian_deliveries',
@@ -271,6 +274,85 @@ export async function zweiLebendeGeraeteLoesenNichtsAus(): Promise<SenderErgebni
   syncAuditRebindFromState();
   await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
   return senderErgebnis();
+}
+
+/**
+ * 1375aa — DER ANGELEITETE ABLAUF: Nach dem Koppeln rät die App selbst, das alte
+ * Gerät zu entfernen (`childDeviceReplaceOldHint`), und der Knopf liegt im
+ * selben Bild. Das Entfernen räumt die Outbox dieses Geräts — und damit die
+ * Verlaufs-Notiz, bevor sie umgehängt werden konnte.
+ *
+ * In der gemessenen Reihenfolge: Anker -> koppeln -> Takt (Cache kennt B noch
+ * nicht) -> ENTFERNEN -> Takt. Ohne die Rettung steht am Ende nichts.
+ */
+export async function ersatzAblaufMitEntfernen(): Promise<SenderErgebnis & { notizenNachEntfernen: number }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  // Der Cache kennt das frisch gekoppelte Geraet noch nicht — so ist es echt.
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: altesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  markDeviceForAuditRebind(neuesGeraet.deviceId);
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+
+  // Der Verwalter entfernt das alte Geraet — genau so, wie die App es ihm sagt.
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  const notizenNachEntfernen = loadGuardianDeliveries().filter(
+    (i) => (i.message as { type?: string }).type === 'guardian_audit_note',
+  ).length;
+
+  // Danach holt der Cache auf (auth_ok) und der Takt laeuft erneut.
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: neuesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  syncAuditRebindFromState();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return { ...senderErgebnis(), notizenNachEntfernen };
+}
+
+/**
+ * 1375aa — dasselbe, aber das Ersatzgerät steht beim Entfernen schon im Cache.
+ * Dann darf es gar nicht erst zum Waisen-Umweg kommen.
+ */
+export async function entfernenWennErsatzSchonBekannt(): Promise<SenderErgebnis> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: neuesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return senderErgebnis();
+}
+
+/**
+ * 1375aa — scheitert die Unterschrift NACH dem Entfernen, dürfen die geretteten
+ * Notizen nicht verloren sein: der naechste Anlauf stellt sie zu (**P16**).
+ */
+export async function entfernenDannFehlschlagDannErfolg(): Promise<{ nachFehlschlag: number; offenNachFehlschlag: boolean; nachErfolg: number }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: neuesGeraet.deviceId, groupId: altesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  await flushAuditRebind(verwalter, { privateKeyJwk: { kty: 'EC', crv: 'P-256', x: 'kaputt' } as JsonWebKey });
+  const nachFehlschlag = senderErgebnis().pakete.length;
+  const offenNachFehlschlag = hasAuditRebindPending();
+  await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
+  return { nachFehlschlag, offenNachFehlschlag, nachErfolg: senderErgebnis().pakete.length };
 }
 
 /** Ein Gerät koppelt, ohne dass etwas offen liegt — es darf kein Paket entstehen. */

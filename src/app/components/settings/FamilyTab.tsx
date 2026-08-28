@@ -91,7 +91,7 @@ import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children"
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { loadGuardianAuditEntries, GUARDIAN_AUDIT_UPDATED_EVENT, type GuardianAuditEntry } from "@/app/lib/guardian-audit-local";
-import { noteGuardianAction, flushAuditRebind, hasAuditRebindPending } from "@/app/lib/guardian-audit-notify";
+import { noteGuardianAction, flushAuditRebind, hasAuditRebindPending, rescueAuditNotesBeforeDeviceRemoval } from "@/app/lib/guardian-audit-notify";
 import {
   loadChildGuardianAuditNewestFirst,
   recordOwnAuditEntry,
@@ -1642,6 +1642,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         }),
       });
       if (resp.ok) {
+        // 1375aa: ZUERST die Verlaufs-Notizen retten — die Reihenfolge ist der
+        // ganze Punkt. Sie gehören dem KIND, nicht dem Gerät; das Räumen unten
+        // wirft sie sonst weg, und weil die App direkt darunter zum Entfernen
+        // rät (`childDeviceReplaceOldHint`), ist genau das der angeleitete
+        // Normalfall nach einem Geräte-Ersatz. Das letzte Gerät weist der Server
+        // ab, es bleibt also immer eines übrig, das sie bekommen kann.
+        rescueAuditNotesBeforeDeviceRemoval(deviceId);
         // 483h: gehaltene Verwalter→Kind-Outbox für genau dieses Gerät räumen —
         // sie zeigt auf eine Kennung, die zu diesem Kind nicht mehr gehört.
         clearGuardianDeliveriesForChild(deviceId);

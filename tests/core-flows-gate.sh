@@ -3971,7 +3971,7 @@ PLAYWRIGHT_TESTS=(
   #       WARUM EINE EIGENE SIGNATUR-DOMAENE: die Handlungs-Unterschrift fuer die
   #       neue Kennung neu zu erzeugen hiesse, eine echte, einloesbare Vollmacht
   #       fuer ein Geraet zu praegen, an dem nie jemand gehandelt hat — und sie
-  #       ueber einen offenen Relay zu schicken. Geprueft (14 Faelle): Paket
+  #       ueber einen offenen Relay zu schicken. Geprueft (17 Faelle): Paket
   #       entsteht mit dem haengengebliebenen Vorgang; nichts offen -> kein
   #       Paket, Merker trotzdem weg; Unterschrift scheitert -> Merker BLEIBT
   #       (P16); das Ersatzgeraet nimmt an, mit der Zeit des ECHTEN Vorgangs;
@@ -4019,7 +4019,27 @@ PLAYWRIGHT_TESTS=(
   #       Gegenproben gemessen: Ableitung ausgebaut -> GENAU die drei Push-losen
   #       Faelle rot; Filter der eigenen Notizen entfernt -> GENAU der Fall mit
   #       zwei lebenden Geraeten rot.
-  #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling -> ~11 s.
+  #       DREI FAELLE ZUM ANGELEITETEN ABLAUF (1375aa): Nach dem Koppeln raet die
+  #       App SELBST, das alte Geraet zu entfernen (`childDeviceReplaceOldHint`),
+  #       und der Knopf liegt im selben Bild. Das Entfernen raeumt die Outbox
+  #       dieses Geraets (`clearGuardianDeliveriesForChild`, 483h) — richtig fuer
+  #       Einstellungen und Freigaben, die auf eine tote Kennung zeigen, FALSCH
+  #       fuer eine Verlaufs-Notiz: die gehoert dem KIND, nicht dem Geraet.
+  #       Gemessen vor dem Fix: Anker -> koppeln -> Takt -> entfernen -> Takt
+  #       ergab 0 Notizen, 0 Merker, 0 Pakete; das Kind erfuhr nie, dass jemand
+  #       seinen Konto-Anker gelesen hat. Darum rettet
+  #       `rescueAuditNotesBeforeDeviceRemoval` die Beschreibungen VOR dem
+  #       Raeumen in einen Waisen-Speicher, und zwar nach KIND-GRUPPE statt nach
+  #       Geschwister-Geraet: beim Entfernen kennt der Cache das frisch
+  #       gekoppelte Ersatzgeraet oft noch gar nicht, ein Ziel liesse sich also
+  #       nicht benennen. Dass ueberhaupt eines uebrig bleibt, sichert der Server
+  #       (`last_device` wird abgewiesen). Geprueft: der ganze Ablauf in dieser
+  #       Reihenfolge; Entfernen mit schon bekanntem Ersatz; Fehlschlag NACH dem
+  #       Entfernen verliert die geretteten Notizen nicht (P16 — hier besonders,
+  #       weil die Outbox-Kopie zu dem Zeitpunkt schon weg ist).
+  #       Gegenprobe gemessen: die Rettung ausgebaut (Stand vor 1375aa) -> GENAU
+  #       diese drei Faelle rot.
+  #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling -> ~13 s.
   tests/guardian-audit-rebind.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service
