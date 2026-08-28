@@ -19,6 +19,7 @@ import {
   hasAuditRebindPending,
   syncAuditRebindFromState,
   rescueAuditNotesBeforeDeviceRemoval,
+  farewellAuditAndClear,
 } from '@/app/lib/guardian-audit-notify';
 import { clearGuardianDeliveriesForChild } from '@/app/lib/guardian-delivery-outbox';
 import { loadGuardianDeliveries } from '@/app/lib/guardian-delivery-outbox';
@@ -274,6 +275,56 @@ export async function zweiLebendeGeraeteLoesenNichtsAus(): Promise<SenderErgebni
   syncAuditRebindFromState();
   await flushAuditRebind(verwalter, { privateKeyJwk: verwalter.privateKeyJwk });
   return senderErgebnis();
+}
+
+/**
+ * 1375af — Beim LÖSEN wird zugestellt, dann geräumt.
+ *
+ * Vorher warf das Räumen die noch offene Notiz weg; danach erreicht sie niemand
+ * mehr, weil der Weg zum Umhängen allein über die Kind-Liste geht. Jetzt reist
+ * sie im selben Zug mit — und der Speicher des Verwalters ist danach leer.
+ */
+export async function loesenStelltVorherZu(): Promise<{ pakete: number; ziele: string[]; anzahl: number; notizenDanach: number; waisenDanach: boolean }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  await farewellAuditAndClear(verwalter, { privateKeyJwk: verwalter.privateKeyJwk }, altesGeraet.deviceId);
+  const alle = loadGuardianDeliveries();
+  const pakete = alle.filter((i) => (i.message as { type?: string }).type === 'guardian_audit_rebind');
+  const waisen = localStorage.getItem('aregoland_audit_rebind_orphans');
+  return {
+    pakete: pakete.length,
+    ziele: pakete.map((i) => i.childId).sort(),
+    anzahl: (pakete[0]?.message as { entries?: unknown[] })?.entries?.length ?? 0,
+    notizenDanach: alle.filter((i) => (i.message as { type?: string }).type === 'guardian_audit_note').length,
+    waisenDanach: !!waisen && waisen !== '[]',
+  };
+}
+
+/**
+ * 1375af — auch die schon GERETTETEN Beschreibungen eines entfernten Geräts
+ * reisen beim Lösen mit. Sonst bliebe genau der Rest liegen, den 1375ae als
+ * unzustellbar gemessen hat.
+ */
+export async function loesenNimmtAuchDieWaisenMit(): Promise<{ anzahl: number; waisenDanach: boolean }> {
+  if (!verwalter || !altesGeraet || !neuesGeraet) throw new Error('senderAufbauen() zuerst rufen');
+  // Altes Gerät entfernen -> Beschreibung liegt als Waise.
+  rescueAuditNotesBeforeDeviceRemoval(altesGeraet.deviceId);
+  clearGuardianDeliveriesForChild(altesGeraet.deviceId);
+  localStorage.setItem(
+    'aregoland_linked_children',
+    JSON.stringify([
+      { childId: neuesGeraet.deviceId, groupId: neuesGeraet.deviceId, alId: 'AL-KIND', displayName: 'Mia', fsk_stufe: 6 },
+    ]),
+  );
+  // Und jetzt wird die ganze Verknüpfung gelöst.
+  await farewellAuditAndClear(verwalter, { privateKeyJwk: verwalter.privateKeyJwk }, neuesGeraet.deviceId);
+  const paket = loadGuardianDeliveries().find(
+    (i) => (i.message as { type?: string }).type === 'guardian_audit_rebind',
+  );
+  const waisen = localStorage.getItem('aregoland_audit_rebind_orphans');
+  return {
+    anzahl: (paket?.message as { entries?: unknown[] })?.entries?.length ?? 0,
+    waisenDanach: !!waisen && waisen !== '[]',
+  };
 }
 
 /**

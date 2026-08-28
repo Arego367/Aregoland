@@ -91,7 +91,7 @@ import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children"
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { persistChildProfile } from "@/app/lib/child-profile-sync";
 import { loadGuardianAuditEntries, GUARDIAN_AUDIT_UPDATED_EVENT, type GuardianAuditEntry } from "@/app/lib/guardian-audit-local";
-import { noteGuardianAction, flushAuditRebind, hasAuditRebindPending, rescueAuditNotesBeforeDeviceRemoval } from "@/app/lib/guardian-audit-notify";
+import { noteGuardianAction, flushAuditRebind, hasAuditRebindPending, rescueAuditNotesBeforeDeviceRemoval, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
 import {
   loadChildGuardianAuditNewestFirst,
   recordOwnAuditEntry,
@@ -1567,8 +1567,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         }),
       });
       if (resp.ok) {
-        // 483h: ganze gehaltene Verwalter→Kind-Outbox für dieses Gerät löschen.
-        clearGuardianDeliveriesForChild(childId);
+        // 483h + 1375af: ganze gehaltene Verwalter→Kind-Outbox für dieses Gerät
+        // löschen — aber die noch nicht zugestellten VERLAUFS-Notizen vorher
+        // einsammeln und danach zustellen. Nach dem Lösen erreicht sie sonst
+        // niemand mehr (der Weg zum Umhängen geht allein über die Kind-Liste),
+        // und der Augenblick des Lösens ist genau der, in dem die letzten
+        // Handlungen zählen. Reihenfolge steckt in der Funktion.
+        await farewellAuditAndClear(identity, getSigningKey(identity), childId);
         // 1375h: DANACH die Verlaufs-Notiz einreihen — die Reihenfolge ist der
         // ganze Punkt. `clearGuardianDeliveriesForChild` wirft ALLES für dieses
         // Kind weg; vorher eingereiht wäre die Notiz im selben Atemzug wieder

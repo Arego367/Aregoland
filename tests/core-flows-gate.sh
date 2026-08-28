@@ -3963,7 +3963,7 @@ PLAYWRIGHT_TESTS=(
   #       WARUM EINE EIGENE SIGNATUR-DOMAENE: die Handlungs-Unterschrift fuer die
   #       neue Kennung neu zu erzeugen hiesse, eine echte, einloesbare Vollmacht
   #       fuer ein Geraet zu praegen, an dem nie jemand gehandelt hat — und sie
-  #       ueber einen offenen Relay zu schicken. Geprueft (21 Faelle): Paket
+  #       ueber einen offenen Relay zu schicken. Geprueft (23 Faelle): Paket
   #       entsteht mit dem haengengebliebenen Vorgang; nichts offen -> kein
   #       Paket, Merker trotzdem weg; Unterschrift scheitert -> Merker BLEIBT
   #       (P16); das Ersatzgeraet nimmt an, mit der Zeit des ECHTEN Vorgangs;
@@ -4052,7 +4052,21 @@ PLAYWRIGHT_TESTS=(
   #       entfernte Geraet wieder als Ziel -> genau der L4-Fall rot; Waisen
   #       sofort nach dem ersten Erfolg weggeworfen -> genau der Zwei-Geraete-
   #       Fall rot.
-  #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling -> ~16 s.
+  #       ZWEI FAELLE ZUM LOESEN (1375af): Beim Loesen warf das Raeumen die noch
+  #       offene Verlaufs-Notiz weg. Fuer Einstellungen und Freigaben ist das
+  #       richtig — die Beziehung ist vorbei. Fuer eine Verlaufs-Notiz nicht:
+  #       danach erreicht sie niemand mehr, weil der Weg zum Umhaengen allein
+  #       ueber die Kind-Liste geht (gemessen 1375ae). Also unzustellbar statt
+  #       unzugestellt — P16 traegt dort nicht mehr, R6 trifft voll. Jetzt gilt
+  #       erst zustellen, dann raeumen; die geretteten Waisen reisen mit, und der
+  #       Verwalter haelt danach nichts mehr. Die Reihenfolge steckt in EINER
+  #       Funktion (`farewellAuditAndClear`), nicht in drei Aufrufstellen — und
+  #       ihr synchroner Teil laeuft fertig, bevor die Aufrufer ihren Cache
+  #       abbauen, sonst liessen sich Geraete und AL-ID nicht mehr aufloesen.
+  #       Gegenprobe gemessen: den Abschied auf blosses Raeumen zurueckgedreht ->
+  #       GENAU diese zwei Faelle rot.
+  #       Verlaesslichkeit gemessen: 5 von 5 Laeufen gruen. Kein Signaling ->
+  #       ~17 s frei gemessen; laeuft parallel das ganze Gate, bis ~22 s.
   tests/guardian-audit-rebind.spec.ts
   # SPRACHE OHNE NETZ — die Zusage hinter Card 0.30: einmal geladen, dann fuer
   #       immer. Die Sprach-Stuecke liegen bewusst NICHT im Vorrat des Service

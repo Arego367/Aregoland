@@ -49,7 +49,11 @@
 
 import { signData, type SigningKey } from "@/app/auth/crypto";
 import { recordGuardianAudit } from "@/app/lib/guardian-audit-local";
-import { sendGuardianDelivery, loadGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
+import {
+  sendGuardianDelivery,
+  loadGuardianDeliveries,
+  clearGuardianDeliveriesForChild,
+} from "@/app/lib/guardian-delivery-outbox";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import {
   guardianAuditRebindSignedData,
@@ -607,6 +611,100 @@ function waisenAufraeumenWennAlleBedient(childDeviceId: string): void {
   if (!offen.length || !offen.every((id) => done.has(id))) return;
   const rest = readOrphans().filter((w) => !waisenPassenZu(w, person));
   writeOrphans(rest);
+}
+
+/**
+ * 1375af — Beim LÖSEN der Verknüpfung: erst zustellen, dann räumen.
+ *
+ * **Warum das nötig ist.** Beim Lösen wirft `clearGuardianDeliveriesForChild`
+ * die gehaltene Outbox weg. Für Einstellungen und Freigaben ist das richtig —
+ * die Beziehung ist vorbei. Eine noch nicht zugestellte Verlaufs-Notiz ist aber
+ * kein Rest der Beziehung, sondern das, was das Kind über sie erfahren sollte;
+ * und der Augenblick des Lösens ist genau der, in dem die letzten Handlungen
+ * zählen (der Anker-Abruf ist der Eintrag, den 1375h den wichtigsten nennt).
+ * Danach erreicht sie niemand mehr: Der Weg zum Umhängen geht allein über
+ * `loadLinkedChildPersons()`, und ist das Kind dort weg, sucht nie wieder jemand
+ * (gemessen 1375ae). Es wäre also nicht „unzugestellt, wird weiter versucht",
+ * sondern unzustellbar — darauf passt **P16** nicht mehr, und **R6** trifft voll.
+ *
+ * **Die Reihenfolge ist der ganze Punkt** (die Lehre aus 1375aa, und dieselbe,
+ * die der `removed_by_guardian`-Eintrag schon befolgt): Erst einsammeln, DANN
+ * räumen, DANN einreihen. Vorher eingereiht wäre das Paket im selben Atemzug
+ * wieder draußen.
+ *
+ * **Alles vor dem ersten `await` läuft synchron** — Einsammeln, Räumen und das
+ * Verwerfen der Waisen. Das ist Absicht: Die Aufrufer bauen unmittelbar danach
+ * ihren Cache ab (`removeLinkedChildFromCache`), und ohne ihn ließen sich weder
+ * die Geräte des Kindes noch seine AL-ID noch auflösen.
+ *
+ * Gilt ausdrücklich auch, wenn das KIND den Verwalter entfernt hat — dort zählt
+ * es am meisten. Ein Kanal für etwas anderes entsteht daraus nicht: Der Inhalt
+ * ist fest (Art, Kategorie, Zeitpunkt einer bereits geschehenen eigenen
+ * Handlung), und neue Handlungen kann ein Ex-Verwalter nicht erzeugen.
+ *
+ * Was danach übrig bleibt, ist wieder der gewöhnliche Fall: zugestellt, sobald
+ * das Kind zieht; kommt es nie, liegt es weiter — dafür gilt 1375v unverändert.
+ */
+export async function farewellAuditAndClear(
+  identity: GuardianActor & { publicKeyJwk?: JsonWebKey },
+  signer: SigningKey,
+  childDeviceId: string,
+): Promise<void> {
+  if (!childDeviceId) return;
+
+  // ── synchroner Teil: einsammeln, solange der Cache noch steht ──────────────
+  let person;
+  try {
+    person = loadLinkedChildPersons().find((k) => k.deviceIds.includes(childDeviceId));
+  } catch {
+    person = undefined;
+  }
+  const entfernt = entfernteGeraete();
+  const alleGeraete = person?.deviceIds ?? [childDeviceId];
+  const ziele = alleGeraete.filter((id) => !entfernt.has(id));
+
+  const gesehen = new Set<string>();
+  const eintraege: Notiz[] = [];
+  const merke = (n: Notiz): void => {
+    const key = `${n.kategorie}.${n.aktion}@${n.timestamp}`;
+    if (gesehen.has(key)) return;
+    gesehen.add(key);
+    eintraege.push(n);
+  };
+  for (const id of alleGeraete) for (const n of notizenFuerGeraet(id)) merke(n);
+  if (person) {
+    for (const w of readOrphans()) if (waisenPassenZu(w, person)) w.entries.forEach(merke);
+  }
+
+  // Räumen — genau das, was der Aufrufer bisher selbst tat.
+  clearGuardianDeliveriesForChild(childDeviceId);
+  // Die Waisen dieses Kindes sind hiermit abgegolten: Entweder reisen sie gleich
+  // mit, oder es gibt kein Ziel mehr, an das sie je gehen könnten.
+  if (person) writeOrphans(readOrphans().filter((w) => !waisenPassenZu(w, person)));
+
+  if (!eintraege.length || !ziele.length) return;
+
+  // ── ab hier async: EINE Unterschrift für die ganze Liste ───────────────────
+  try {
+    const signature = await signData(
+      signer,
+      guardianAuditRebindSignedData(childDeviceId, identity.deviceId, guardianAuditRebindListe(eintraege)),
+    );
+    for (const ziel of ziele) {
+      sendGuardianDelivery(ziel, `audit-rebind:${ziel}`, {
+        type: "guardian_audit_rebind",
+        child_id: ziel,
+        guardian_id: identity.deviceId,
+        entries: eintraege,
+        signature,
+        guardian_public_key_jwk: identity.publicKeyJwk,
+      });
+    }
+  } catch (err) {
+    // Die Verknüpfung ist so oder so gelöst — ein misslungener Abschied darf das
+    // nicht aufhalten. Gemeldet wird er trotzdem.
+    console.error("[1375af] Abschieds-Zustellung des Verlaufs fehlgeschlagen:", err);
+  }
 }
 
 /**

@@ -7,7 +7,7 @@ import {
   acceptGuardianAuditNote,
   acceptGuardianAuditRebind,
 } from "@/app/lib/child-guardian-audit";
-import { auditNoteDeliveryKey, markDeviceForAuditRebind } from "@/app/lib/guardian-audit-notify";
+import { auditNoteDeliveryKey, markDeviceForAuditRebind, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
 import { guardianSettingSignedData } from "@/app/lib/guardian-grant-signing";
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
@@ -579,10 +579,21 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // Re-Link-Toast nach einem späteren Neu-Verknüpfen wieder zulassen
       // (Verwalter-Push trägt keine parent_id → Dedup-Key endet auf „_").
       sessionStorage.removeItem(`child_linked_${msg.child_id}_`);
+      // 1375af: ZUERST — und ausdruecklich VOR `removeLinkedChildFromCache`.
+      // Der Abschied sammelt die noch offenen Verlaufs-Notizen ein, raeumt dann
+      // die Outbox (483h) und stellt sie danach zu. Ohne den Cache liessen sich
+      // weder die Geraete des Kindes noch seine AL-ID aufloesen — der
+      // synchrone Teil der Funktion laeuft darum fertig, bevor es hier weitergeht.
+      // Das gilt auch hier, wo das KIND den Verwalter entfernt hat: dort zaehlt es
+      // am meisten.
+      const abschiedIdentity = identity ?? loadIdentity();
+      if (abschiedIdentity) {
+        void farewellAuditAndClear(abschiedIdentity, getSigningKey(abschiedIdentity), msg.child_id);
+      } else {
+        clearGuardianDeliveriesForChild(msg.child_id);
+      }
       removeLinkedChildFromCache(msg.child_id);
       removeChildProfile(msg.child_id);
-      // 483h: Kontakt-Abbruch → gehaltene Verwalter→Kind-Outbox für dieses Kind löschen.
-      clearGuardianDeliveriesForChild(msg.child_id);
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
       showFlashToast('Kind wurde aus deiner Familie entfernt.', 'blue');
       return;
@@ -854,9 +865,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // Verwalter: Kind aus linkedChildren entfernen (368i: lokal + an die eigenen
       // Geräte broadcasten, damit das Profil auf allen Geräten verschwindet).
       try {
+        // 1375af: erst zustellen, dann raeumen — VOR `removeChildProfile`, damit
+        // der Cache die Geraete des Kindes noch hergibt. Beim eigenstaendig
+        // gewordenen Kind ist der Verlust reiner Verlust: es ist sicher
+        // erreichbar und sicher berechtigt.
+        const abschiedId = identity ?? loadIdentity();
+        if (typeof msg.child_id === 'string') {
+          if (abschiedId) void farewellAuditAndClear(abschiedId, getSigningKey(abschiedId), msg.child_id);
+          else clearGuardianDeliveriesForChild(msg.child_id);
+        }
         removeChildProfile(msg.child_id);
-        // 483h: eigenständig gewordenes Kind → gehaltene Outbox dafür löschen.
-        if (typeof msg.child_id === 'string') clearGuardianDeliveriesForChild(msg.child_id);
         window.dispatchEvent(new Event('aregoland-child-profile-updated'));
       } catch {}
       showFlashToast(`Dein Kind (FSK ${msg.new_fsk}) ist jetzt eigenständig.`, 'blue', { durationMs: 5000 });

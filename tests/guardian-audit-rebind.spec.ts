@@ -263,6 +263,30 @@ test('zwei verbliebene Geraete bekommen BEIDE ein Paket', async ({ page }) => {
   expect(r.anzahlen).toEqual([1, 1]);
 });
 
+test('beim Loesen wird zugestellt, dann geraeumt', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.loesenStelltVorherZu();
+  });
+  // Die wartende Notiz reist mit — vorher war sie hier ersatzlos weg.
+  expect(r.pakete).toBe(2);
+  expect(r.anzahl).toBe(1);
+  // Und danach haelt der Verwalter nichts mehr: geraeumt ist geraeumt (R6).
+  expect(r.notizenDanach).toBe(0);
+  expect(r.waisenDanach).toBe(false);
+});
+
+test('beim Loesen reisen auch die geretteten Waisen mit', async ({ page }) => {
+  await senderAufbauen(page);
+  const r = await page.evaluate(async () => {
+    const m = await import('/tests/guardian-audit-rebind.mount.ts');
+    return m.loesenNimmtAuchDieWaisenMit();
+  });
+  expect(r.anzahl).toBe(1);
+  expect(r.waisenDanach).toBe(false);
+});
+
 test('das Ersatzgeraet nimmt das Paket an — mit der Zeit des ECHTEN Vorgangs', async ({ page }) => {
   await senderAufbauen(page);
   const r = await page.evaluate(async () => {
